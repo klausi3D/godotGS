@@ -904,6 +904,9 @@ public:
                 PagedArray<RID> mesh_instances;
                 PagedArray<RID> fog_volumes;
                 PagedArray<RID> gaussian_splats;
+                // GodotGS: every shadow-casting splat slot of the scenario, filled after the cull (not by it): a node
+                // outside the camera frustum hides its instance, so the cull never names it.
+                PagedArray<RID> gaussian_shadow_casters;
 
 		struct DirectionalShadow {
 			PagedArray<RenderGeometryInstance *> cascade_geometry_instances[RendererSceneRender::MAX_DIRECTIONAL_LIGHT_CASCADES];
@@ -923,6 +926,7 @@ public:
                         mesh_instances.clear();
                         fog_volumes.clear();
                         gaussian_splats.clear();
+                        gaussian_shadow_casters.clear();
 			for (int i = 0; i < RendererSceneRender::MAX_DIRECTIONAL_LIGHTS; i++) {
 				for (int j = 0; j < RendererSceneRender::MAX_DIRECTIONAL_LIGHT_CASCADES; j++) {
 					directional_shadows[i].cascade_geometry_instances[j].clear();
@@ -949,6 +953,7 @@ public:
                         mesh_instances.reset();
                         fog_volumes.reset();
                         gaussian_splats.reset();
+                        gaussian_shadow_casters.reset();
 			for (int i = 0; i < RendererSceneRender::MAX_DIRECTIONAL_LIGHTS; i++) {
 				for (int j = 0; j < RendererSceneRender::MAX_DIRECTIONAL_LIGHT_CASCADES; j++) {
 					directional_shadows[i].cascade_geometry_instances[j].reset();
@@ -1002,6 +1007,7 @@ public:
                         mesh_instances.set_page_pool(p_rid_pool);
                         fog_volumes.set_page_pool(p_rid_pool);
                         gaussian_splats.set_page_pool(p_rid_pool);
+                        gaussian_shadow_casters.set_page_pool(p_rid_pool);
 			for (int i = 0; i < RendererSceneRender::MAX_DIRECTIONAL_LIGHTS; i++) {
 				for (int j = 0; j < RendererSceneRender::MAX_DIRECTIONAL_LIGHT_CASCADES; j++) {
 					directional_shadows[i].cascade_geometry_instances[j].set_page_pool(p_geometry_instance_pool);

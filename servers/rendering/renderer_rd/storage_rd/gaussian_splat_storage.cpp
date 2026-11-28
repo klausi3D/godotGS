@@ -53,6 +53,8 @@ RID GaussianSplatStorage::gaussian_allocate() {
 
 void GaussianSplatStorage::gaussian_initialize(RID p_rid) {
         gaussian_owner.initialize_rid(p_rid, GaussianSplat());
+        MutexLock lock(slot_mutex);
+        initialized_slots.insert(p_rid);
 }
 
 void GaussianSplatStorage::gaussian_free(RID p_rid) {
@@ -70,6 +72,7 @@ void GaussianSplatStorage::gaussian_free(RID p_rid) {
                 splat->renderer.unref();
         }
 #endif
+        initialized_slots.erase(p_rid);
         gaussian_owner.free(p_rid);
 }
 
@@ -141,3 +144,30 @@ bool GaussianSplatStorage::gaussian_get_casts_shadow(RID p_rid) const {
 	ERR_FAIL_NULL_V(splat, false);
 	return splat->casts_shadow;
 }
+
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+void GaussianSplatStorage::gaussian_get_shadow_casters(RID p_scenario, PagedArray<RID> &r_slots) const {
+	if (!p_scenario.is_valid()) {
+		return;
+	}
+	// Copy under the leaf lock, decide after it: no renderer call while slot_mutex is held. The Refs are dropped after
+	// the lock is released, as in gaussian_free().
+	LocalVector<RID> slots;
+	LocalVector<Ref<GaussianSplatRenderer>> renderers;
+	{
+		MutexLock lock(slot_mutex);
+		for (const RID &rid : initialized_slots) {
+			const GaussianSplat *splat = gaussian_owner.get_or_null(rid);
+			if (splat && splat->casts_shadow && splat->renderer.is_valid()) {
+				slots.push_back(rid);
+				renderers.push_back(splat->renderer);
+			}
+		}
+	}
+	for (uint32_t i = 0; i < slots.size(); i++) {
+		if (renderers[i]->get_shadow_scenario() == p_scenario) {
+			r_slots.push_back(slots[i]);
+		}
+	}
+}
+#endif

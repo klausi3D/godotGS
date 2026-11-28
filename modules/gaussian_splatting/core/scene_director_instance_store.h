@@ -89,6 +89,9 @@ public:
     bool has_instance(ObjectID p_node_id) const { return instance_lookup.has(p_node_id); }
     uint64_t generation() const { return instance_generation; }
     uint64_t asset_generation() const { return instance_asset_generation; }
+    // The canonical consumers' asset generation: every asset_generation() bump plus a frustum flip, which those consumers
+    // draw as a visibility change (`visible && !frustum_culled`). The HLOD route ignores frustum flips (owner decision 34).
+    uint64_t canonical_asset_generation() const { return instance_canonical_asset_generation; }
 
     const InstanceRecord *find(ObjectID p_node_id) const {
         const uint32_t *index_ptr = instance_lookup.getptr(p_node_id);
@@ -141,7 +144,8 @@ public:
     // Saturating generation bumps (skip 0, the "unset" sentinel). Defined in
     // the .cpp so they can reuse the file-local saturating-increment helper.
     void bump_generation();
-    void bump_asset_generation();
+    void bump_asset_generation(); // Also bumps canonical_asset_generation().
+    void bump_canonical_asset_generation(); // A frustum flip: the canonical consumers only.
 
     void rebuild_sort_identity();
 
@@ -179,6 +183,7 @@ private:
     HashMap<ObjectID, uint32_t> instance_lookup;
     uint64_t instance_generation = 1;
     uint64_t instance_asset_generation = 1;
+    uint64_t instance_canonical_asset_generation = 1;
     HashMap<uint64_t, AssetRecord> asset_records;
 };
 

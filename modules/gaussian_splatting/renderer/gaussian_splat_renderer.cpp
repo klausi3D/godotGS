@@ -2226,14 +2226,25 @@ gs_shadow_light_view::Caps GaussianSplatRenderer::hlod_light_view_caps() const {
     return caps;
 }
 
+void GaussianSplatRenderer::set_shadow_scenario(RID p_scenario) {
+    shadow_scenario = p_scenario;
+}
+
+RID GaussianSplatRenderer::get_shadow_scenario() const {
+    return shadow_scenario;
+}
+
 void GaussianSplatRenderer::collect_hlod_shadow_refresh_owners(const PagedArray<RID> &p_visible,
-        LocalVector<gs_shadow_refresh::Owner> &r_owners) {
+        const PagedArray<RID> &p_scenario_casters, LocalVector<gs_shadow_refresh::Owner> &r_owners) {
     r_owners.clear();
     auto *storage = RendererRD::GaussianSplatStorage::get_singleton();
     if (!storage) { return; }
     HashSet<uint64_t> indexed_renderers; // Publish one stable list owner per shared renderer, not per storage RID.
-    for (uint64_t i = 0; i < p_visible.size(); ++i) {
-        const RID owner_rid = p_visible[i];
+    // The camera's slots first, so a renderer with an on-screen caster keeps the owner (and bounds) it had; then the
+    // scenario's casting slots, so a renderer whose casters are all off screen still refreshes its lights (decision 34).
+    const uint64_t visible_count = p_visible.size();
+    for (uint64_t i = 0; i < visible_count + p_scenario_casters.size(); ++i) {
+        const RID owner_rid = i < visible_count ? p_visible[i] : p_scenario_casters[i - visible_count];
         if (!storage->gaussian_get_casts_shadow(owner_rid)) { continue; }
         // The existing storage slot_mutex protects these short copies, and is released before renderer/director calls.
         const Ref<GaussianSplatRenderer> renderer = storage->gaussian_get_renderer(owner_rid);
@@ -2288,7 +2299,7 @@ void GaussianSplatRenderer::collect_hlod_shadow_refresh_owners(const PagedArray<
 
 bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_light_projection,
         const Transform3D &p_light_transform, const Rect2i &p_atlas_rect, RID p_shadow_framebuffer, bool p_flip_y,
-        ShadowRenderResult &r_result) {
+        bool p_offscreen_only, ShadowRenderResult &r_result) {
     auto &state = get_resource_state();
     // Also covers directional-only scenes and direct shadow hooks. The generation check makes repeated passes
     // upload-free; rows are never deferred until prepare_hlod_frame (which runs after these passes).
@@ -2429,6 +2440,12 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
         listed_view = view_list;
         listed_records = list_stats.listed;
         available_records = list_stats.total;
+        // Off-screen route (owner decision 34): no casting row of this renderer reaches the view and none is on screen, so
+        // the view gets nothing from it. Skipped, not drawn and not a cast or refused pass; counted.
+        if (gs_shadow_caster::offscreen_pass_out_of_reach(p_offscreen_only, view_list, plan)) {
+            state.hlod_shadow_offscreen_stats.record_no_reach();
+            return false;
+        }
         state.hlod_shadow_caster_stats.source = content.source;
         String error;
         if (plan.draws() && !splat_shadow_caster->draw(main_device, p_shadow_framebuffer, p_atlas_rect, light_from_frame, inputs, error)) {
@@ -2439,6 +2456,9 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
     }
     state.hlod_shadow_caster_stats.record(get_frame_state().frame_counter, plan);
     state.hlod_shadow_caster_stats.record_list(plan, listed_view, listed_records, available_records);
+    if (p_offscreen_only && plan.draws()) {
+        state.hlod_shadow_offscreen_stats.record_cast();
+    }
     r_result.hlod_refusal = plan.refusal;
     r_result.rastered_splat_count = plan.draws() ? plan.casters : 0;
     r_result.proven_empty = plan.draws() && plan.proven_empty;
@@ -2453,7 +2473,7 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
 
 bool GaussianSplatRenderer::render_shadow_depth_map(const Projection &p_light_projection, const Transform3D &p_light_transform,
         const Rect2i &p_atlas_rect, RID p_shadow_framebuffer, bool p_flip_y, RID p_light,
-        int p_light_type, int p_omni_shadow_mode, int p_shadow_pass) {
+        int p_light_type, int p_omni_shadow_mode, int p_shadow_pass, bool p_offscreen_only) {
     ShadowRenderResult result;
     // Render-thread frame key: begin_frame() advances it once before all viewport/shadow work. Canonical shadow
     // rasterization may advance our renderer counter, but never this key. Standalone calls without an RS compositor
@@ -2477,6 +2497,17 @@ bool GaussianSplatRenderer::render_shadow_depth_map(const Projection &p_light_pr
         result.light_pass.kind = gs_shadow_caster::LightKind::SPOT;
     }
     result.atlas_rect = p_atlas_rect;
+    if (p_offscreen_only) {
+        // A pass this renderer gets only through an off-screen caster (owner decision 34): counted per RS frame.
+        get_resource_state().hlod_shadow_offscreen_stats.begin_pass(result.server_frame);
+#ifdef TESTS_ENABLED
+        // Forcing control: the behaviour before decision 34, where Godot handed such a renderer no pass at all. Nothing
+        // is drawn or recorded, so the off-screen gate (tests/runtime/test_hlod_resident_main_view.gd) must turn red.
+        if (OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_SHADOW_OFFSCREEN_PASS_DISABLED") == "1") {
+            return false;
+        }
+#endif
+    }
     static bool logged_once = false;
     if (!logged_once) {
         logged_once = true;
@@ -2505,7 +2536,7 @@ bool GaussianSplatRenderer::render_shadow_depth_map(const Projection &p_light_pr
         // HLOD route (#1095, #1163): real casters from the main view's draw list, or an explicit refusal. Never the
         // color pipeline: a light view there would refuse the route and could release or idle the HLOD bundle.
         return _render_hlod_shadow_casters(p_light_projection, p_light_transform, p_atlas_rect, p_shadow_framebuffer, p_flip_y,
-                result);
+                p_offscreen_only, result);
     }
 
     // Off the HLOD route (one-route PR-2, ADR section 12.7.2 path (a)): the canonical shadow pass is gone. It ran the colour
