@@ -623,6 +623,9 @@ func _run() -> void:
 		# One-route PR-8: a world placed by a rigid node transform renders on the HLOD route (own wall-clock bound).
 		if not await _run_world_transform_proof():
 			return
+		# PR-8 review: a world off the HLOD route keeps its culling bounds at its authored payload (own bound).
+		if not await _run_world_canonical_bounds_proof():
+			return
 		# Splat shadow casters (#1095, #1163): the same route casts into Godot's directional shadow map (own wall-clock bound).
 		# Both world kinds: a streamed (paged) world idles its bundle at the end of every frame and draws its objects alone
 		# while its cut loads, and must cast all the same.
@@ -3234,6 +3237,105 @@ func _run_world_transform_proof() -> bool:
 		return false
 	summary["rebuilds"] = {"at_T1": t1["stats"]["hlod_bundle_builds"], "after_motion": mst_end["hlod_bundle_builds"],
 			"at_S": scaled["stats"]["hlod_bundle_builds"], "at_NU": summary["NU"]["bundle_builds"], "at_T1_again": again["stats"]["hlod_bundle_builds"]}
+	_scene = null
+	scene.queue_free()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	return true
+
+
+# PR-8 review (Codex P2 on #1579): off the HLOD route a world is drawn at its authored positions whatever its node
+# transform, so its culling bounds must stay there too. A world without an HLOD tree (never on the HLOD route) is moved
+# 200 m at runtime while the camera keeps looking at its authored payload: it must keep drawing. If the render
+# instance's AABB followed the node, RendererSceneCull would cull it and the slab would vanish.
+const WB_TIMEOUT_MSEC := 60_000
+const WB_FRAMES := 12
+const WB_MIN_PIXELS := 200 # The slab covers a few thousand pixels of the 256 x 256 target.
+
+
+func _wb_slab_pixels() -> int:
+	var img := get_root().get_texture().get_image()
+	if img == null:
+		return -1
+	var count := 0
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var c := img.get_pixel(x, y)
+			if c.r > 0.05 or c.g > 0.05 or c.b > 0.05:
+				count += 1
+	return count
+
+
+func _run_world_canonical_bounds_proof() -> bool:
+	var deadline := Time.get_ticks_msec() + WB_TIMEOUT_MSEC
+	get_root().size = WI_SIZE
+	var n := 48
+	var data := GaussianData.new()
+	data.resize(n * n)
+	var pos := PackedVector3Array()
+	var sc := PackedVector3Array()
+	var rot: Array[Quaternion] = []
+	var op := PackedFloat32Array()
+	var sh := PackedFloat32Array()
+	var grey := _wi_dc(Color(0.7, 0.7, 0.7))
+	for iz in range(n):
+		for ix in range(n):
+			pos.append(Vector3(-1.5 + 3.0 * (ix + 0.5) / n, -1.5 + 3.0 * (iz + 0.5) / n, -6.0))
+			sc.append(Vector3(0.05, 0.05, 0.01))
+			rot.append(Quaternion())
+			op.append(0.97)
+			sh.append_array(grey)
+	data.set_positions(pos)
+	data.set_scales(sc)
+	data.set_rotations(rot)
+	data.set_opacities(op)
+	data.set_spherical_harmonics(sh)
+	var world := GaussianSplatWorld.new()
+	world.gaussian_data = data # No HLOD tree: the world never takes the HLOD route.
+	var scene := Node3D.new()
+	get_root().add_child(scene)
+	_scene = scene
+	var camera := Camera3D.new()
+	camera.fov = 60.0
+	camera.near = 0.1
+	camera.far = 100.0
+	scene.add_child(camera)
+	camera.make_current()
+	var world_node := GaussianSplatWorld3D.new()
+	world_node.set_auto_apply_on_ready(false)
+	world_node.world = world
+	scene.add_child(world_node)
+	world_node.apply_world()
+	var summary := {}
+	_metrics["world_canonical_bounds"] = summary
+	var stable := 0
+	var pixels := 0
+	var renderer: GaussianSplatRenderer = null
+	while Time.get_ticks_msec() < deadline and stable < WB_FRAMES:
+		await RenderingServer.frame_post_draw
+		renderer = world_node.get_renderer()
+		pixels = _wb_slab_pixels()
+		stable = stable + 1 if renderer != null and pixels >= WB_MIN_PIXELS else 0
+	summary["unmoved_pixels"] = pixels
+	if not _check(stable >= WB_FRAMES, "canonical bounds: the unmoved tree-less world never drew (%d pixels)" % pixels):
+		return false
+	var st := renderer.get_render_stats()
+	summary["route_reason"] = st.get("hlod_reason", "MISSING")
+	if not _check(int(st.get("hlod_world_draw_records", 0)) == 0, "canonical bounds: the tree-less world is on the HLOD route (%s)" % st.get("hlod_reason", "MISSING")):
+		return false
+	# Moved far away at runtime: the payload stays where it was authored, so the camera still sees it.
+	world_node.position = Vector3(0.0, 0.0, 200.0)
+	var min_pixels := 1 << 30
+	for f in range(WB_FRAMES + 4):
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "canonical bounds: deadline"):
+			return false
+		if f < 4:
+			continue # The move reaches the render instance within a frame or two.
+		min_pixels = min(min_pixels, _wb_slab_pixels())
+	summary["moved_min_pixels"] = min_pixels
+	if not _check(min_pixels >= WB_MIN_PIXELS, "canonical bounds: the world off the HLOD route vanished after a runtime move (%d pixels): its culling bounds followed the node, its payload did not" % min_pixels):
+		return false
 	_scene = null
 	scene.queue_free()
 	await RenderingServer.frame_post_draw
