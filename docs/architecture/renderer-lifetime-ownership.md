@@ -78,7 +78,7 @@ GaussianSplatRenderer                               renderer/gaussian_splat_rend
 │   └── Ref<PainterlyRenderer>, Ref<PainterlyMaterialManager>
 ├── tile_renderer_state (TileRendererState)         ── Ref<TileRenderer> renderer
 ├── test_data_state (TestDataState)                 ── test vertex/position/scale/rotation/SH buffers
-├── shadow_output_compositor (Ref<OutputCompositor>), shadow_blit_state (ShadowBlitState)
+├── shadow_blit_state (ShadowBlitState)
 ├── render_thread_dispatcher (std::unique_ptr<IRenderThreadDispatcher>)
 ├── resource_orchestrator (RenderResourceOrchestrator)
 │   ├── resource_state (ResourceState)              ── Ref<GPUBufferManager> buffer_manager,
@@ -248,8 +248,9 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
    above. The buckets are:
    - On the renderer: `SubsystemState` (the ten `Ref<>` sub-owners), `TileRendererState`,
      `TestDataState` (vertex, position, scale, rotation and SH buffers), `ShadowBlitState`
-     (`shader_source`, `shader`, `shader_owner`, `pipeline_cache`, `sampler`, `sampler_owner`)
-     and `shadow_output_compositor`.
+     (`shader_source`, `shader`, `shader_owner`, `pipeline_cache`, `sampler`, `sampler_owner`).
+     The shadow output compositor went with the canonical shadow pass (one-route PR-2); since then only a
+     test-build forcing control blits a shadow depth.
    - In `RenderResourceOrchestrator`: `ResourceState`. It holds `buffer_manager`, the
      `deletion_queue`, eight instance-pipeline buffers (`instance_buffer`,
      `instance_grading_buffer`, `instance_visible_chunk_buffer`, `instance_splat_ref_buffer`,
@@ -273,7 +274,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
    - `tile_renderer_state.renderer` and `rasterizer` are created in
      `RenderResourceOrchestrator::create_gpu_resources_safe()`, which also initializes
      `GPUBufferManager` under `GS_STARTUP_SCOPE("gpu_buffer_manager_init")`.
-   - `shadow_output_compositor` is created on demand by `_ensure_shadow_output_compositor()`.
 4. **Destroyed where:**
    - `~GaussianSplatRenderer()` runs, in order:
      1. Disconnect the ProjectSettings `settings_changed` handler.
@@ -288,30 +288,29 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      2. `_release_shared_dynamic_asset()`, then `deletion_queue.flush_all()`.
      3. Primary `output_compositor`: `clear_cached_framebuffers()`,
         `clear_viewport_blit_resources()`, `shutdown()`, `unref()`.
-     4. `shadow_output_compositor`: the same four calls.
-     5. `shadow_blit_state.clear(rd)`.
-     6. `registered_gaussian_buffer`: forget its owner, then
+     4. `shadow_blit_state.clear(rd)`.
+     5. `registered_gaussian_buffer`: forget its owner, then
         `GaussianSplatManager::unregister_gaussian_buffer()`, then reset it.
-     7. TileRenderer: `_forget_tile_renderer_outputs()`, `cleanup()`, `unref()`.
-     8. `test_data_state.mesh_instances.clear()`.
-     9. `current_streaming_system.unref()`.
-     10. `memory_stream->shutdown()`, then `unref()`.
-     11. `_invalidate_static_chunk_caches(true)`.
-     12. `gpu_culler`, `interactive_state_manager`, `debug_overlay_system`: `shutdown()` then
+     6. TileRenderer: `_forget_tile_renderer_outputs()`, `cleanup()`, `unref()`.
+     7. `test_data_state.mesh_instances.clear()`.
+     8. `current_streaming_system.unref()`.
+     9. `memory_stream->shutdown()`, then `unref()`.
+     10. `_invalidate_static_chunk_caches(true)`.
+     11. `gpu_culler`, `interactive_state_manager`, `debug_overlay_system`: `shutdown()` then
          `unref()` each, in that order.
-     13. `sorting_pipeline`: rebind sink and host context, `release_sort_buffers()`,
+     12. `sorting_pipeline`: rebind sink and host context, `release_sort_buffers()`,
          `shutdown()`, `unref()`.
-     14. `painterly_renderer->free_painterly_resources(this)`, then `unref()`.
-     15. `buffer_manager.unref()`.
-     16. `gpu_sorter->shutdown()`, then `unref()`.
-     17. `_release_resident_contract_buffers()`: frees the five resident contract buffers
+     13. `painterly_renderer->free_painterly_resources(this)`, then `unref()`.
+     14. `buffer_manager.unref()`.
+     15. `gpu_sorter->shutdown()`, then `unref()`.
+     16. `_release_resident_contract_buffers()`: frees the five resident contract buffers
          through their recorded owner (an RID with no owner is just nulled), then zeroes the
          atlas counters.
-     18. Only if the device is non-null: `version_free` the gaussian shader, then
+     17. Only if the device is non-null: `version_free` the gaussian shader, then
          `_free_owned_resource()` on the eight instance-pipeline buffers and then the five
          TestData buffers.
-     19. `memdelete(gaussian_shader_source)`.
-     20. `device_manager->shutdown()`, snapshot its counts for the lifetime fixture, then
+     18. `memdelete(gaussian_shader_source)`.
+     19. `device_manager->shutdown()`, snapshot its counts for the lifetime fixture, then
          `unref()`. The device manager is released last.
 
      `painterly_material_manager`, `overflow_auto_tuner`, `rasterizer` and the orchestrators are
@@ -379,8 +378,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      kind.
    - `final_render_texture`, plus a `Ref<RenderDeviceManager> device_manager`.
 3. **Created where:**
-   - The primary compositor is instantiated in the `GaussianSplatRenderer` constructor; the
-     shadow compositor in `_ensure_shadow_output_compositor()`.
+   - The compositor is instantiated in the `GaussianSplatRenderer` constructor.
    - `initialize()` is called by `RenderOutputOrchestrator`, by the raster stage, and by the
      shadow path.
    - Framebuffers are created lazily by `get_cached_framebuffer()`, and scratch entries by

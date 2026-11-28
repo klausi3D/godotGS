@@ -404,53 +404,6 @@ static bool _projection_nearly_equal(const Projection &p_a, const Projection &p_
 
 } // namespace
 
-class GaussianSplatRenderer::ScopedShadowPassState {
-	GaussianSplatRenderer &renderer;
-	ViewState &view_state;
-	Size2i saved_manual_viewport;
-	RD::DataFormat saved_manual_format = RD::DATA_FORMAT_MAX;
-	Transform3D saved_camera_transform;
-	int64_t saved_camera_render_frame = -1;
-	Projection saved_camera_projection;
-	bool saved_using_scene_data = false;
-	Ref<OutputCompositor> saved_output_compositor;
-	bool saved_shadow_instance_filter = false;
-
-public:
-	ScopedShadowPassState(GaussianSplatRenderer &p_renderer, const ShadowPassDescriptor &p_descriptor,
-			const Ref<OutputCompositor> &p_shadow_output_compositor) :
-			renderer(p_renderer),
-			view_state(p_renderer.get_view_state()),
-			saved_manual_viewport(p_renderer.get_view_state().manual_viewport_override),
-			saved_manual_format(p_renderer.get_view_state().manual_viewport_format_override),
-			saved_camera_transform(p_renderer.get_view_state().last_camera_to_world_transform),
-			saved_camera_render_frame(p_renderer.get_view_state().last_camera_render_frame),
-			saved_camera_projection(p_renderer.get_view_state().last_camera_projection),
-			saved_using_scene_data(p_renderer.get_view_state().using_scene_data),
-			saved_output_compositor(p_renderer.subsystem_state.output_compositor),
-			saved_shadow_instance_filter(p_renderer.shadow_instance_filter_enabled) {
-		view_state.manual_viewport_override = p_descriptor.atlas_rect.size;
-		view_state.manual_viewport_format_override = p_descriptor.viewport_format;
-		view_state.last_camera_to_world_transform = p_descriptor.light_transform;
-		view_state.last_camera_render_frame = -1;
-		view_state.last_camera_projection = p_descriptor.light_projection;
-		view_state.using_scene_data = false;
-		renderer.subsystem_state.output_compositor = p_shadow_output_compositor;
-		renderer.shadow_instance_filter_enabled = true;
-	}
-
-	~ScopedShadowPassState() {
-		view_state.manual_viewport_override = saved_manual_viewport;
-		view_state.manual_viewport_format_override = saved_manual_format;
-		view_state.last_camera_to_world_transform = saved_camera_transform;
-		view_state.last_camera_render_frame = saved_camera_render_frame;
-		view_state.last_camera_projection = saved_camera_projection;
-		view_state.using_scene_data = saved_using_scene_data;
-		renderer.subsystem_state.output_compositor = saved_output_compositor;
-		renderer.shadow_instance_filter_enabled = saved_shadow_instance_filter;
-	}
-};
-
 const char *GaussianSplatRenderer::_shadow_failure_reason_label(ShadowRenderFailureReason p_reason) {
 	switch (p_reason) {
 		case ShadowRenderFailureReason::NONE:
@@ -459,18 +412,10 @@ const char *GaussianSplatRenderer::_shadow_failure_reason_label(ShadowRenderFail
 			return "SHADOW_FAIL_INVALID_ATLAS_RECT";
 		case ShadowRenderFailureReason::NO_RENDERING_DEVICE:
 			return "SHADOW_FAIL_NO_DEVICE";
-		case ShadowRenderFailureReason::SHADOW_COMPOSITOR_UNAVAILABLE:
-			return "SHADOW_FAIL_COMPOSITOR_UNAVAILABLE";
-		case ShadowRenderFailureReason::RASTERIZER_UNAVAILABLE:
-			return "SHADOW_FAIL_RASTERIZER_UNAVAILABLE";
-		case ShadowRenderFailureReason::DEPTH_TEXTURE_INVALID:
-			return "SHADOW_FAIL_DEPTH_INVALID";
-		case ShadowRenderFailureReason::DEPTH_OWNER_ALIAS_INVALID:
-			return "SHADOW_FAIL_DEPTH_OWNER_ALIAS_INVALID";
-		case ShadowRenderFailureReason::BLIT_FAILED:
-			return "SHADOW_FAIL_BLIT";
 		case ShadowRenderFailureReason::NO_CASTER_RASTERED:
 			return "SHADOW_SKIP_NO_CASTER_RASTERED";
+		case ShadowRenderFailureReason::ROUTE_NOT_HLOD:
+			return "SHADOW_SKIP_ROUTE_NOT_HLOD";
 	}
 	return "SHADOW_FAIL_UNKNOWN";
 }
@@ -501,6 +446,10 @@ bool GaussianSplatRenderer::_finish_shadow_render_result(const ShadowRenderResul
 		last.atlas_width = last_shadow_render_result.atlas_rect.size.x;
 		last.atlas_height = last_shadow_render_result.atlas_rect.size.y;
 		last.renderer_frame = last_shadow_render_result.renderer_frame;
+		if (last_shadow_render_result.failure_reason == ShadowRenderFailureReason::ROUTE_NOT_HLOD) {
+			++state.shadow_route_not_hlod_passes;
+			state.shadow_route_not_hlod_reason = last_shadow_render_result.route_refusal ? last_shadow_render_result.route_refusal : "";
+		}
 	}
 	return last_shadow_render_result.success;
 }
@@ -1423,13 +1372,6 @@ void GaussianSplatRenderer::_teardown_resources() {
         subsystem_state.output_compositor->shutdown();
         subsystem_state.output_compositor.unref();
     }
-    if (shadow_output_compositor.is_valid()) {
-        shadow_output_compositor->clear_cached_framebuffers();
-        shadow_output_compositor->clear_viewport_blit_resources();
-        shadow_output_compositor->shutdown();
-        shadow_output_compositor.unref();
-    }
-    shadow_output_device_id = 0;
     // Unconditional: the shadow-blit shader/sampler are created on
     // RenderingDevice::get_singleton() (see _blit_shadow_depth), independently of
     // device_state.rd. Skipping teardown when device_state.rd is null would strand
@@ -1911,28 +1853,6 @@ void GaussianRenderFacadeState::ShadowBlitState::clear(RenderingDevice *p_device
     device_id = 0;
 }
 
-bool GaussianSplatRenderer::_ensure_shadow_output_compositor(RenderingDevice *p_device) {
-    if (!p_device) {
-        return false;
-    }
-    if (!shadow_output_compositor.is_valid()) {
-        shadow_output_compositor.instantiate();
-        shadow_output_compositor->set_device_manager(subsystem_state.device_manager);
-        shadow_output_compositor->set_texture_format_callback([this](RenderingDevice *p_dev, RID p_texture) -> RD::TextureFormat {
-            return _get_texture_format(p_dev, p_texture);
-        });
-    }
-    uint64_t device_id = p_device->get_device_instance_id();
-    if (shadow_output_device_id != device_id) {
-        shadow_output_compositor->shutdown();
-        shadow_output_device_id = device_id;
-    }
-    if (!shadow_output_compositor->is_initialized()) {
-        shadow_output_compositor->initialize(p_device);
-    }
-    return shadow_output_compositor->is_initialized();
-}
-
 bool GaussianSplatRenderer::_ensure_shadow_blit_resources(RenderingDevice *p_device) {
     if (!p_device) {
         return false;
@@ -2073,27 +1993,30 @@ bool GaussianSplatRenderer::_blit_shadow_depth(RID p_source_depth, RID p_shadow_
     return true;
 }
 
-bool GaussianSplatRenderer::_is_hlod_shadow_route_owner() const {
+const char *GaussianSplatRenderer::_hlod_shadow_route_refusal() const {
     const auto &state = get_resource_state();
     // The objects-only bundle (P0 absent, ADR one-route section 12.7, PR-1) owns the shadow route of its node instances: they
-    // cast through the same caster, with or without LOD, or the pass refuses with its reason. There is no canonical caster.
+    // cast through the same caster, with or without LOD, or the pass refuses with its reason. There is no canonical caster
+    // (PR-2 deleted it): a renderer that owns no HLOD shadow route casts nothing and says why. Every key below has a row in
+    // docs/reference/hlod_refusal_owners.json (CLN-RT01).
     if (state.hlod_objects_only) {
 #ifdef TESTS_ENABLED
-        // Forcing control (a): the snapshot gate as it was before PR-1. The canonical shadow pass then runs and rasters
-        // no caster (#1565), so the node-only scene gate must turn red.
+        // Forcing control (a): the snapshot gate as it was before PR-1. The pass then refuses as off the route (#1565),
+        // so the node-only scene gate must turn red.
         if (OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_HLOD_SHADOW_OWNER_REQUIRES_SNAPSHOT") == "1") {
-            return false;
+            return "hlod_no_world_snapshot";
         }
 #endif
-        return true;
+        return nullptr;
     }
     const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
-    return state.hlod_snapshot.is_valid() && director &&
-            gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton()) &&
-            director->has_hlod_world_submission(this, state.hlod_owner_key) &&
-            // LOD off draws the canonical leaves, not a relative list: no caster record is published, so those frames
-            // keep the canonical shadow path they used before the HLOD casters existed.
-            get_lod_enabled();
+    if (!director) { return "hlod_no_scene_director"; }
+    if (!gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) { return "hlod_runtime_cut_disabled"; }
+    if (!state.hlod_snapshot.is_valid()) { return "hlod_no_world_snapshot"; }
+    if (!director->has_hlod_world_submission(this, state.hlod_owner_key)) { return "hlod_world_submission_inactive"; }
+    // LOD off draws the canonical leaves, not a relative list: no caster record is published (one-route PR-7, OD-3).
+    if (!get_lod_enabled()) { return "lod_disabled_canonical_leaves"; }
+    return nullptr;
 }
 
 // Render-thread-only. At most one entry per live light that actually scheduled an intersecting HLOD shadow pass;
@@ -2487,98 +2410,40 @@ bool GaussianSplatRenderer::render_shadow_depth_map(const Projection &p_light_pr
         return _finish_shadow_render_result(result);
     }
 
-    if (_is_hlod_shadow_route_owner()) {
+    const char *route_refusal = _hlod_shadow_route_refusal();
+    if (route_refusal == nullptr) {
         // HLOD route (#1095, #1163): real casters from the main view's draw list, or an explicit refusal. Never the
         // color pipeline: a light view there would refuse the route and could release or idle the HLOD bundle.
         return _render_hlod_shadow_casters(p_light_projection, p_light_transform, p_atlas_rect, p_shadow_framebuffer, p_flip_y,
                 result);
     }
 
-    if (!_ensure_shadow_output_compositor(rd)) {
-        result.failure_reason = ShadowRenderFailureReason::SHADOW_COMPOSITOR_UNAVAILABLE;
-        return _finish_shadow_render_result(result);
+    // Off the HLOD route (one-route PR-2, ADR section 12.7.2 path (a)): the canonical shadow pass is gone. It ran the colour
+    // pipeline for the light view and never rastered a caster (it failed closed as NO_CASTER_RASTERED, #1089). This pass
+    // writes nothing, is counted (shadow_route_not_hlod_passes and the per-light accounting) and names its cause.
+    result.failure_reason = ShadowRenderFailureReason::ROUTE_NOT_HLOD;
+    result.route_refusal = route_refusal;
+    result.hlod_refusal = gs_shadow_caster::Refusal::ROUTE_NOT_HLOD;
+    result.route_label = String("SHADOW_SKIP_ROUTE_NOT_HLOD:") + route_refusal;
+    if (shadow_route_not_hlod_warned != route_refusal) {
+        shadow_route_not_hlod_warned = route_refusal;
+        WARN_PRINT(vformat("[GS Shadow] The splats of this renderer cast no shadow (%s): it does not own an HLOD shadow route "
+                           "and there is no canonical shadow pass. See the render stats shadow_route_not_hlod_reason and "
+                           "shadow_route_not_hlod_passes.", route_refusal));
     }
-
-    ShadowPassDescriptor shadow_pass;
-    shadow_pass.light_projection = p_light_projection;
-    shadow_pass.light_transform = p_light_transform;
-    shadow_pass.atlas_rect = p_atlas_rect;
-    shadow_pass.shadow_framebuffer = p_shadow_framebuffer;
-    shadow_pass.flip_y = p_flip_y;
-
-    // Whole-row flip, the engine's convention (#1159); see apply_flip_y().
-    const bool gs_flip_y = !p_flip_y;
-    const Projection projection = apply_flip_y(p_light_projection, gs_flip_y);
-    const Projection render_projection = projection;
-
-    ScopedShadowPassState shadow_state_guard(*this, shadow_pass, shadow_output_compositor);
-
-    // #351: the shadow pass is not a route-selection frame. Clear any authoritative
-    // decision committed by the main color frame so this pass's stage stamping derives
-    // from instance_backend_policy exactly as it did before this change.
-    reset_authoritative_route_decision();
-    RasterStageOutput shadow_raster;
-    render_sorted_splats(nullptr, p_light_transform.affine_inverse(), projection, render_projection, false,
-            RenderPassKind::SHADOW_MAP, &shadow_raster);
-    result.rastered_splat_count = shadow_raster.rastered_splat_count;
-
-    if (!subsystem_state.rasterizer.is_valid()) {
-        WARN_PRINT_ONCE("[GS Shadow] render_shadow_depth_map: rasterizer not valid after render_sorted_splats");
-        result.failure_reason = ShadowRenderFailureReason::RASTERIZER_UNAVAILABLE;
-        return _finish_shadow_render_result(result);
-    }
-    RenderingDevice *main_device = RenderingDevice::get_singleton();
-
-    // Fail closed (#1089, #1095 slice 1). The shadow atlas may only receive a depth
-    // image THIS pass rasterized from the light's view. Every path that rasters
-    // nothing (no visible or sorted splats, zero raster work, a cached reuse,
-    // painterly) still leaves the rasterizer holding the last depth image it wrote,
-    // which is the main camera's; blitting that is what put camera-space splat
-    // depth into every cascade. So: at least one splat rasterized by this pass, into
-    // the rasterizer's current depth target, at exactly the atlas-rect size.
-    // Anything else writes nothing, and the splats cast no shadow from this pass.
-    const RID rasterizer_depth = subsystem_state.rasterizer->get_depth_texture();
-    if (main_device && rasterizer_depth.is_valid() && main_device->texture_is_valid(rasterizer_depth)) {
-        const RD::TextureFormat depth_format = main_device->texture_get_format(rasterizer_depth);
-        result.depth_size = Size2i(int(depth_format.width), int(depth_format.height));
-    }
-    const bool rastered_this_pass = shadow_raster.rastered_splat_count > 0 &&
-            !shadow_raster.reused_cached_render && !shadow_raster.painterly_active &&
-            shadow_raster.depth.is_valid() && shadow_raster.depth == rasterizer_depth &&
-            result.depth_size == p_atlas_rect.size;
-    if (!rastered_this_pass) {
-        result.failure_reason = ShadowRenderFailureReason::NO_CASTER_RASTERED;
-        return _finish_shadow_render_result(result);
-    }
-
-    RID depth_texture = shadow_raster.depth;
-    RenderingDevice *depth_owner = subsystem_state.rasterizer->get_depth_texture_owner();
-    result.depth_texture = depth_texture;
-    result.depth_owner_valid = depth_owner != nullptr;
-    if (!depth_texture.is_valid() || !depth_owner) {
-        WARN_PRINT_ONCE(vformat("[GS Shadow] render_shadow_depth_map: depth invalid: tex=%s owner=%s",
-                depth_texture.is_valid() ? "valid" : "null", depth_owner ? "valid" : "null"));
-        result.failure_reason = ShadowRenderFailureReason::DEPTH_TEXTURE_INVALID;
-        return _finish_shadow_render_result(result);
-    }
-    if (main_device && depth_owner && depth_owner != main_device) {
-        if (!main_device->texture_is_valid(depth_texture)) {
-            GS_LOG_WARN_DEFAULT("[GS Shadow] Depth texture is not visible on the main RenderingDevice; skipping shadow blit.");
-            result.failure_reason = ShadowRenderFailureReason::DEPTH_OWNER_ALIAS_INVALID;
-            return _finish_shadow_render_result(result);
+#ifdef TESTS_ENABLED
+    // Forcing control (one-route PR-2): re-enable a canonical blit. The pass copies the depth image the shared rasterizer
+    // still holds (the main camera's) into the atlas, as the canonical pass did before the #1089 guard; the atlas-untouched
+    // GPU case (tests/test_shadow_pass_isolation.h) must then fail.
+    if (OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_CANONICAL_SHADOW_BLIT") == "1") {
+        WARN_PRINT("[GS Shadow] TEST CONTROL GODOTGS_TEST_CANONICAL_SHADOW_BLIT: canonical blit re-enabled");
+        const RID held_depth = subsystem_state.rasterizer.is_valid() ? subsystem_state.rasterizer->get_depth_texture() : RID();
+        if (held_depth.is_valid()) {
+            result.blit_attempted = true;
+            _blit_shadow_depth(held_depth, p_shadow_framebuffer, p_atlas_rect, p_flip_y);
         }
-        GS_LOG_WARN_DEFAULT("[GS Shadow] Depth texture owner mismatch; using main RenderingDevice alias for shadow blit");
     }
-
-    bool blit_ok = _blit_shadow_depth(depth_texture, p_shadow_framebuffer, p_atlas_rect, p_flip_y);
-    result.blit_attempted = true;
-    static bool blit_logged = false;
-    if (!blit_logged) {
-        blit_logged = true;
-        WARN_PRINT(vformat("[GS Shadow] Shadow blit result: %s", blit_ok ? "SUCCESS" : "FAILED"));
-    }
-    result.success = blit_ok;
-    result.failure_reason = blit_ok ? ShadowRenderFailureReason::NONE : ShadowRenderFailureReason::BLIT_FAILED;
+#endif
     return _finish_shadow_render_result(result);
 }
 
@@ -3253,7 +3118,7 @@ void GaussianSplatRenderer::render_gaussians(RenderDataRD *p_render_data, const 
 
 void GaussianSplatRenderer::render_sorted_splats(RenderDataRD *p_render_data,
 		const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Projection &p_render_projection,
-	bool p_defer_render_buffers_commit, RenderPassKind p_pass_kind, RasterStageOutput *r_raster_output) {
+	bool p_defer_render_buffers_commit) {
 	if (debug_state_orchestrator) {
 		DebugState &debug_state = get_debug_state();
 		debug_state.sort_route_uid = RenderRouteUID::COMMON_UNSET_SORT_ROUTE;
@@ -3262,7 +3127,6 @@ void GaussianSplatRenderer::render_sorted_splats(RenderDataRD *p_render_data,
 	RenderFrameContext frame_context;
 	_prepare_render_frame_context(p_render_data, p_world_to_camera_transform, p_projection, p_render_projection,
 			p_defer_render_buffers_commit, frame_context);
-	frame_context.pass_kind = p_pass_kind;
 	frame_context.metrics = &stage_metrics;
 	FrameStateProvider frame_provider(this, &frame_context.deps);
 	const IFrameStateView &state_view = frame_provider;
@@ -3271,10 +3135,9 @@ void GaussianSplatRenderer::render_sorted_splats(RenderDataRD *p_render_data,
 	frame_context.mutation_access = &state_mut;
     if (get_resource_state().has_hlod_prepared_bundle()) {
         // Shared sort indices belong to the last bundle. Rebuild the complete
-        // canonical shadow/manual contract before raster; never reuse HLOD indices.
+        // canonical manual contract before raster; never reuse HLOD indices.
         pipeline_stages->execute_frame_entry(frame_context, true, String(), String(),
                 RenderFallbackReason::NONE, RenderFallbackReason::NONE, false, false);
-        if (r_raster_output) { *r_raster_output = stage_metrics.raster; }
         return;
     }
 	const InstancePipelineBuffers *instance_buffers = has_instance_pipeline_buffers() ? &get_instance_pipeline_buffers() : nullptr;
@@ -3297,9 +3160,6 @@ void GaussianSplatRenderer::render_sorted_splats(RenderDataRD *p_render_data,
 			IndexDomain::SPLAT_REF :
 			IndexDomain::GAUSSIAN_GLOBAL;
 	pipeline_stages->render_sorted_splats_with_context(frame_context);
-	if (r_raster_output) {
-		*r_raster_output = stage_metrics.raster;
-	}
 }
 
 RID GaussianSplatRenderer::get_final_texture() const {
@@ -3807,74 +3667,6 @@ bool GaussianSplatRenderer::test_has_current_streaming_system() const {
 
 bool GaussianSplatRenderer::test_has_output_compositor() const {
     return get_subsystem_state().output_compositor.is_valid();
-}
-
-bool GaussianSplatRenderer::test_shadow_pass_guard_restores_after_scope() {
-    ViewState &view_state = get_view_state();
-    const Size2i original_manual_viewport = view_state.manual_viewport_override;
-    const RD::DataFormat original_manual_format = view_state.manual_viewport_format_override;
-    const Transform3D original_camera_transform = view_state.last_camera_to_world_transform;
-    const Projection original_camera_projection = view_state.last_camera_projection;
-    const bool original_using_scene_data = view_state.using_scene_data;
-    const Ref<OutputCompositor> original_output_compositor = subsystem_state.output_compositor;
-    const bool original_shadow_filter = shadow_instance_filter_enabled;
-
-    Ref<OutputCompositor> main_output_compositor;
-    main_output_compositor.instantiate();
-    Ref<OutputCompositor> shadow_compositor;
-    shadow_compositor.instantiate();
-    ERR_FAIL_COND_V(!main_output_compositor.is_valid() || !shadow_compositor.is_valid(), false);
-
-    const Size2i saved_manual_viewport(321, 123);
-    const RD::DataFormat saved_manual_format = RD::DATA_FORMAT_R16G16B16A16_SFLOAT;
-    const Transform3D saved_camera_transform(Basis(), Vector3(3.0, 4.0, 5.0));
-    Projection saved_camera_projection;
-    saved_camera_projection.set_perspective(60.0, 1.5, 0.25, 250.0);
-
-    ShadowPassDescriptor descriptor;
-    descriptor.light_transform = Transform3D(Basis(), Vector3(-4.0, 2.0, 9.0));
-    descriptor.light_projection.set_perspective(45.0, 1.0, 0.1, 100.0);
-    descriptor.atlas_rect = Rect2i(8, 16, 64, 32);
-
-    view_state.manual_viewport_override = saved_manual_viewport;
-    view_state.manual_viewport_format_override = saved_manual_format;
-    view_state.last_camera_to_world_transform = saved_camera_transform;
-    view_state.last_camera_projection = saved_camera_projection;
-    view_state.using_scene_data = true;
-    subsystem_state.output_compositor = main_output_compositor;
-    shadow_instance_filter_enabled = false;
-
-    bool guard_applied_expected_state = false;
-    {
-        ScopedShadowPassState guard(*this, descriptor, shadow_compositor);
-        guard_applied_expected_state =
-                view_state.manual_viewport_override == descriptor.atlas_rect.size &&
-                view_state.manual_viewport_format_override == descriptor.viewport_format &&
-                view_state.last_camera_to_world_transform == descriptor.light_transform &&
-                _projection_nearly_equal(view_state.last_camera_projection, descriptor.light_projection) &&
-                !view_state.using_scene_data &&
-                subsystem_state.output_compositor == shadow_compositor &&
-                shadow_instance_filter_enabled;
-    }
-
-    const bool restored_expected_state =
-            view_state.manual_viewport_override == saved_manual_viewport &&
-            view_state.manual_viewport_format_override == saved_manual_format &&
-            view_state.last_camera_to_world_transform == saved_camera_transform &&
-            _projection_nearly_equal(view_state.last_camera_projection, saved_camera_projection) &&
-            view_state.using_scene_data &&
-            subsystem_state.output_compositor == main_output_compositor &&
-            !shadow_instance_filter_enabled;
-
-    view_state.manual_viewport_override = original_manual_viewport;
-    view_state.manual_viewport_format_override = original_manual_format;
-    view_state.last_camera_to_world_transform = original_camera_transform;
-    view_state.last_camera_projection = original_camera_projection;
-    view_state.using_scene_data = original_using_scene_data;
-    subsystem_state.output_compositor = original_output_compositor;
-    shadow_instance_filter_enabled = original_shadow_filter;
-
-    return guard_applied_expected_state && restored_expected_state;
 }
 
 RID GaussianSplatRenderer::test_get_cached_render_depth() const {

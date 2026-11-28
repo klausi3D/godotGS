@@ -82,10 +82,8 @@ private:
 	HashMap<uint32_t, uint32_t> instance_pipeline_lod_mask_cache;
 	HashMap<uint32_t, uint32_t> instance_pipeline_asset_versions;
 	uint64_t instance_pipeline_asset_snapshot_generation = 0;
-	bool instance_pipeline_asset_snapshot_shadow_only = false;
 	uint32_t instance_pipeline_empty_asset_sync_streak = 0;
 	uint64_t visible_lod_selection_generation = 0;
-	bool visible_lod_selection_shadow_only = false;
 	uint64_t streaming_bootstrap_retry_after_frame = 0;
 	String streaming_bootstrap_last_error = "none";
 

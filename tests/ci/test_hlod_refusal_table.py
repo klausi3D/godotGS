@@ -1,0 +1,211 @@
+"""CLN-RT01: the HLOD route's setup refusal keys, derived from source, against the owner table.
+
+Source/wiring contracts only; not runtime or GPU evidence. The key set is derived from the four functions that
+decide whether a setup can take the HLOD route (docs/reference/hlod_refusal_owners.json names them), so the table
+cannot drift: a new key without a row fails, and so does a row whose key no source emits any more. A source that
+returns anything other than a string literal or nullptr fails too, because its keys could not be derived.
+"""
+import importlib.util
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+MODULE = ROOT / "modules/gaussian_splatting"
+TABLE = ROOT / "docs/reference/hlod_refusal_owners.json"
+ADR = ROOT / "docs/architecture/adr-one-route-many-producers.md"
+PUBLISHER = MODULE / "renderer/resident_instance_contract_publisher.cpp"
+RENDERER = MODULE / "renderer/gaussian_splat_renderer.cpp"
+WORLD_3D = MODULE / "nodes/gaussian_splat_world_3d.cpp"
+AUTO_ROUTE = MODULE / "lod/hlod_auto_route.h"
+DIAGNOSTICS = MODULE / "renderer/render_diagnostics_orchestrator.cpp"
+
+LITERAL = r'"([A-Za-z0-9_:]+)"'
+
+
+def strip_comments(text):
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return re.sub(r"//[^\n]*", "", text)
+
+
+def body(text, signature):
+    if text.count(signature) != 1:
+        raise AssertionError(f"expected exactly one definition of {signature!r}, found {text.count(signature)}")
+    start = text.index("{", text.index(signature))
+    depth, end = 1, start + 1
+    while depth:
+        depth += (text[end] == "{") - (text[end] == "}")
+        end += 1
+    return text[start:end]
+
+
+def source_body(path, signature):
+    return body(strip_comments(path.read_text(encoding="utf-8")), signature)
+
+
+def returned_literals(code, what, allowed_other=("nullptr",)):
+    """Every `return X;` in code: a string literal (collected) or one of allowed_other. Anything else fails."""
+    keys = set()
+    returns = re.findall(r"\breturn\b([^;]*);", code)
+    if not returns:
+        raise AssertionError(f"{what}: no return statement found; the parser no longer sees this function")
+    for expr in returns:
+        expr = expr.strip()
+        match = re.fullmatch(LITERAL, expr)
+        if match:
+            keys.add(match.group(1))
+        elif expr not in allowed_other:
+            raise AssertionError(f"{what}: `return {expr};` is not a string literal, so its key cannot be derived")
+    return keys
+
+
+def streaming_unsupported_keys():
+    return returned_literals(source_body(PUBLISHER, "GaussianSplatRenderer::hlod_streaming_unsupported_reason("),
+                             "hlod_streaming_unsupported_reason()")
+
+
+def auto_route_refusal_keys():
+    return returned_literals(source_body(WORLD_3D, "GaussianSplatWorld3D::_hlod_auto_route_refusal("),
+                             "_hlod_auto_route_refusal()")
+
+
+def shadow_route_refusal_keys():
+    return returned_literals(source_body(RENDERER, "GaussianSplatRenderer::_hlod_shadow_route_refusal("),
+                             "_hlod_shadow_route_refusal()")
+
+
+def plan_world_keys(domain_keys):
+    code = source_body(AUTO_ROUTE, "inline WorldPlan plan_world(")
+    keys = set()
+    assignments = re.findall(r"\bplan\.reason\s*=\s*([^;]*);", code)
+    if not assignments:
+        raise AssertionError("plan_world(): no plan.reason assignment found; the parser no longer sees this function")
+    for expr in assignments:
+        expr = expr.strip()
+        literal = re.fullmatch(LITERAL, expr)
+        if literal:
+            keys.add(literal.group(1))
+        elif expr == "String(AUTO_ROUTE_UNAVAILABLE_PREFIX) + p_in.domain_refusal":
+            prefix = re.search(r'AUTO_ROUTE_UNAVAILABLE_PREFIX\s*=\s*"([^"]+)"', AUTO_ROUTE.read_text(encoding="utf-8"))
+            if not prefix:
+                raise AssertionError("AUTO_ROUTE_UNAVAILABLE_PREFIX is not a string literal")
+            keys.update(prefix.group(1) + domain for domain in domain_keys)
+        else:
+            raise AssertionError(f"plan_world(): `plan.reason = {expr};` is not a form this test can derive")
+    returns = {r.strip() for r in re.findall(r"\breturn\b([^;]*);", code)}
+    if returns != {"plan"}:
+        raise AssertionError(f"plan_world(): unexpected returns {sorted(returns)}")
+    return keys
+
+
+def derived_rows():
+    domains = auto_route_refusal_keys()
+    rows = set()
+    rows.update(("hlod_streaming_unsupported_reason", key) for key in streaming_unsupported_keys())
+    rows.update(("hlod_auto_route_refusal", key) for key in domains)
+    rows.update(("plan_world", key) for key in plan_world_keys(domains))
+    rows.update(("hlod_shadow_route_refusal", key) for key in shadow_route_refusal_keys())
+    return rows
+
+
+def emitted_reason_literals():
+    """Every reason string the publisher can store or emit: hlod_reason assignments, fallback() calls, and the
+    returns of its reason functions. A demotion or paged-key mapping whose input is not in this set is dead."""
+    publisher = strip_comments(PUBLISHER.read_text(encoding="utf-8"))
+    instancing = strip_comments((MODULE / "renderer/render_instancing_orchestrator.cpp").read_text(encoding="utf-8"))
+    found = set()
+    for text in (publisher, instancing):
+        for stmt in re.findall(r"\bhlod_reason\s*=\s*([^;]*);", text):
+            found.update(re.findall(LITERAL, stmt))
+        for stmt in re.findall(r"\bfallback\(([^;]*);", text):
+            found.update(re.findall(LITERAL, stmt))
+    found.update(returned_literals(body(publisher, "static const char *hlod_paged_reason_key("),
+                                   "hlod_paged_reason_key()", allowed_other=("p_base",)))
+    found.update(streaming_unsupported_keys())
+    return found
+
+
+def load_table():
+    return json.loads(TABLE.read_text(encoding="utf-8"))
+
+
+class HlodRefusalTable(unittest.TestCase):
+    def test_derived_keys_equal_the_owner_table(self):
+        derived = derived_rows()
+        # Lower bound: the parsers must still see each source. Every source emits at least one key today.
+        for source in ("hlod_streaming_unsupported_reason", "hlod_auto_route_refusal", "plan_world",
+                       "hlod_shadow_route_refusal"):
+            self.assertTrue(any(s == source for s, _ in derived), f"no key derived from {source}")
+        table = {(row["source"], row["key"]) for row in load_table()["rows"]}
+        self.assertEqual(len(table), len(load_table()["rows"]), "duplicate (source, key) rows in the owner table")
+        self.assertEqual(sorted(derived - table), [], "refusal keys without an owner row in " + str(TABLE.relative_to(ROOT)))
+        self.assertEqual(sorted(table - derived), [], "owner rows whose key no source emits any more")
+
+    def test_every_row_names_a_real_owner_and_a_published_diagnostic(self):
+        adr = ADR.read_text(encoding="utf-8")
+        diagnostics = DIAGNOSTICS.read_text(encoding="utf-8")
+        published = set(re.findall(r'stats\["([a-z0-9_]+)"\]', diagnostics))
+        self.assertTrue("hlod_reason" in published, "the stats parser no longer sees the render stats")
+        for row in load_table()["rows"]:
+            what = f'{row["source"]}:{row["key"]}'
+            owner = row["owner"]
+            issue = re.fullmatch(r"#[1-9][0-9]*", owner)
+            task = re.fullmatch(r"CLN-[A-Z]+[0-9]+(?:-[0-9]+)?", owner)
+            pr = re.fullmatch(r"one-route PR-([0-9]+)", owner)
+            case = re.fullmatch(r"one-route (C[0-9][a-z]?)", owner)
+            self.assertTrue(issue or task or pr or case, f"{what}: owner {owner!r} is not an issue, task, PR or case")
+            if task:
+                self.assertIn(owner, adr, f"{what}: task {owner} is not in the one-route ADR")
+            if pr:
+                self.assertIn(f"| PR-{pr.group(1)} |", adr, f"{what}: PR-{pr.group(1)} is not in ADR section 12.7.4")
+            if case:
+                self.assertIn(f"**{case.group(1)}**", adr, f"{what}: case {case.group(1)} is not in ADR section 12.7.2")
+            self.assertTrue(row["diagnostic"], f"{what}: no diagnostic")
+            for stat in row["diagnostic"]:
+                self.assertTrue(stat in published, f"{what}: diagnostic {stat} is not a published render stat")
+
+    def test_shadow_instance_filter_is_gone(self):
+        # Path (a) and its shadow-caster instance filter were deleted (one-route PR-2): no source may emit or map it.
+        self.assertNotIn("shadow_instance_filter", {key for _, key in derived_rows()})
+        for path in (PUBLISHER, RENDERER, WORLD_3D, AUTO_ROUTE, MODULE / "renderer/gaussian_splat_renderer.h"):
+            self.assertNotIn("shadow_instance_filter", strip_comments(path.read_text(encoding="utf-8")), str(path))
+
+    def test_demotion_and_paged_key_mappings_only_name_emitted_reasons(self):
+        emitted = emitted_reason_literals()
+        demotion = body(strip_comments(AUTO_ROUTE.read_text(encoding="utf-8")), "inline const char *demotion_cause(")
+        inputs = set(re.findall(r"\breason\s*==\s*" + LITERAL, demotion))
+        self.assertTrue(inputs, "the parser no longer sees demotion_cause()'s mappings")
+        self.assertEqual(sorted(inputs - emitted), [], "demotion_cause() maps reasons no source emits")
+        paged = body(strip_comments(PUBLISHER.read_text(encoding="utf-8")), "static const char *hlod_paged_reason_key(")
+        paged_inputs = set(re.findall(r"\bbase\s*==\s*" + LITERAL, paged))
+        self.assertTrue(paged_inputs, "the parser no longer sees hlod_paged_reason_key()'s mappings")
+        self.assertEqual(sorted(paged_inputs - emitted), [], "hlod_paged_reason_key() maps reasons no source emits")
+
+    def test_parsers_fail_closed(self):
+        with self.assertRaises(AssertionError):
+            returned_literals('{ if (x) { return "a"; } return some_key; }', "probe")
+        with self.assertRaises(AssertionError):
+            returned_literals("{ int x = 0; }", "probe")
+        self.assertEqual(returned_literals('{ if (x) { return "a"; } return nullptr; }', "probe"), {"a"})
+        with self.assertRaises(AssertionError):
+            body("int f() { return 0; } int f() { return 1; }", "int f(")
+
+    def test_guard_lane_runs_this_suite_and_fails_closed(self):
+        spec = importlib.util.spec_from_file_location("rt01_runner", ROOT / "tests/ci/run_module_tests.py")
+        runner = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = runner
+        spec.loader.exec_module(runner)
+        self.assertEqual(runner.HLOD_REFUSAL_TABLE_TEST_SCRIPT.resolve(), Path(__file__).resolve())
+        with mock.patch.object(runner, "_run_message_guard", return_value=None) as invoke:
+            runner._run_required_message_guards()
+        self.assertIn(runner._run_hlod_refusal_table_tests, [c.args[0] for c in invoke.call_args_list])
+        # Exit 0 without unittest's nonempty OK footer (a deleted unittest.main(), zero cases) is not a pass.
+        with mock.patch.object(runner, "_run_command", return_value=(0, "", "")):
+            self.assertFalse(runner._run_hlod_refusal_table_tests()[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

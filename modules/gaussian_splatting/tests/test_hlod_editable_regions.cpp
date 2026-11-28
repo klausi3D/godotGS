@@ -1795,8 +1795,8 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] a committed edit forces the streamed 
 	CHECK(Renderer::decide_hlod_route(true, true, false, false, nullptr, reason) == Renderer::HlodRouteDecision::BUILD_STREAMED);
 	CHECK(Renderer::decide_hlod_route(true, true, true, false, nullptr, reason) == Renderer::HlodRouteDecision::BUILD_STREAMED);
 	// Streaming unsupported for this setup: refused, with the cause.
-	CHECK(Renderer::decide_hlod_route(true, true, false, false, "shadow_instance_filter", reason) == Renderer::HlodRouteDecision::REFUSE);
-	CHECK(reason == String("hlod_edit_requires_streamed_route:shadow_instance_filter"));
+	CHECK(Renderer::decide_hlod_route(true, true, false, false, "unsupported_view_or_material", reason) == Renderer::HlodRouteDecision::REFUSE);
+	CHECK(reason == String("hlod_edit_requires_streamed_route:unsupported_view_or_material"));
 	// The committed edit could not be laid over this capture (rebase refused): refused, not served unedited.
 	CHECK(Renderer::decide_hlod_route(true, false, false, true, nullptr, reason) == Renderer::HlodRouteDecision::REFUSE);
 	CHECK(reason == String("hlod_edit_rebase_refused"));

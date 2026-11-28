@@ -52,6 +52,7 @@ enum class Refusal : uint8_t {
 	OMNI_PARABOLOID_UNSUPPORTED, // Direct nonlinear hemisphere rasterization is not implemented by these quads.
 	ROWS_MISMATCH, // The previous list's ordered row identities/assets no longer name the current rows.
 	ROWS_NOT_CURRENT, // Current rows could not be uploaded or changed during the sync.
+	ROUTE_NOT_HLOD, // The renderer owns no HLOD shadow route (one-route PR-2: there is no canonical shadow pass).
 };
 
 inline const char *refusal_reason(Refusal p_refusal) {
@@ -80,6 +81,8 @@ inline const char *refusal_reason(Refusal p_refusal) {
 			return "shadow_caster_rows_mismatch";
 		case Refusal::ROWS_NOT_CURRENT:
 			return "shadow_caster_rows_not_current";
+		case Refusal::ROUTE_NOT_HLOD:
+			return "shadow_caster_route_not_hlod";
 	}
 	return "shadow_caster_unknown";
 }

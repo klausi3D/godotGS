@@ -16,14 +16,6 @@
 
 #include <cstring>
 
-TEST_CASE("[GaussianSplatting][Renderer] scoped shadow pass guard restores renderer state after failure scope") {
-	Ref<GaussianSplatRenderer> renderer;
-	renderer.instantiate();
-	REQUIRE(renderer.is_valid());
-
-	CHECK(renderer->test_shadow_pass_guard_restores_after_scope());
-}
-
 // Color replay may reuse its snapshot; shadow replay needs pass-specific caster evidence.
 TEST_CASE("[GaussianSplatting][ViewTransform] raster takes the snapshot sorted count when no sort stage filled the metrics (#1163)") {
 	GaussianSplatRenderer::StageMetrics stage_metrics{};
@@ -274,13 +266,12 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Shadow pass leaves the at
 					written, size.x * size.y, first_written, sentinel, result.route_label));
 }
 
-// #1519: a canonical (non-HLOD) shadow pass runs the whole splat pipeline, and every completed
-// pass advances the renderer's pass serial `frame_count`. One directional light with four
-// cascades therefore moved it by five per frame in GS-COMBINED-1 variant A, so the gate's
-// freshness filter, which keyed on it, judged one frame of 600. Frame identity is
-// `main_view_frame_count`: one per completed main view, never per shadow pass.
-// Property: between two main views, any number of shadow passes leaves it at +1.
-TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Canonical shadow passes do not advance the main-view frame serial (#1519)") {
+// #1519, one-route PR-2: the canonical shadow pass (path (a), ADR one-route section 12.7.2) is deleted. A renderer
+// that does not own an HLOD shadow route runs no splat pipeline for a light view: every pass refuses explicitly as
+// SHADOW_SKIP_ROUTE_NOT_HLOD:<cause>, is counted in shadow_route_not_hlod_passes, and writes nothing. Before, the
+// canonical pass ran the whole pipeline, rastered no caster, and advanced the pass serial `frame_count` once per pass
+// (five per frame in GS-COMBINED-1 variant A). Frame identity stays `main_view_frame_count`: one per main view.
+TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Shadow passes off the HLOD route refuse explicitly and run no pipeline (#1519, one-route PR-2)") {
 	if (RenderingServer::get_singleton() == nullptr) {
 		FAIL("RenderingServer unavailable in a [SceneTree][RequiresGPU] case - the harness is required to provide one");
 		return;
@@ -313,6 +304,11 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Canonical shadow passes d
 		FAIL(vformat("render_for_view never reported a rendered frame: %s", outcome.describe()));
 		return;
 	}
+	if (renderer->uses_hlod_shadow_casters()) {
+		renderer.unref();
+		FAIL("premise: a bare renderer (no world submission, no node instances) owns the HLOD shadow route");
+		return;
+	}
 	const Dictionary before = renderer->get_render_stats();
 	if (!before.has("main_view_frame_count") || !before.has("frame_count")) {
 		FAIL("get_render_stats() publishes no main_view_frame_count (or no frame_count): no frame-identity signal (#1519)");
@@ -320,21 +316,30 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Canonical shadow passes d
 	}
 	const int64_t main_before = int64_t(before["main_view_frame_count"]);
 	const int64_t pass_before = int64_t(before["frame_count"]);
+	const int64_t refused_before = int64_t(before.get("shadow_route_not_hlod_passes", int64_t(-1)));
 
 	// Four cascades of one directional light; the light looks down -Z at the cluster.
 	Projection light_projection;
 	light_projection.set_orthogonal(-4.0f, 4.0f, -4.0f, 4.0f, 0.1f, 20.0f);
 	for (int cascade = 0; cascade < 4; cascade++) {
-		renderer->render_shadow_depth_map(light_projection, Transform3D(), Rect2i(Point2i(), size), RID(), true);
+		const bool written = renderer->render_shadow_depth_map(light_projection, Transform3D(), Rect2i(Point2i(), size), RID(), true);
+		const GaussianSplatRenderer::ShadowRenderResult result = renderer->get_last_shadow_render_result();
+		CHECK_MESSAGE(!written, vformat("cascade %d reported a written shadow off the HLOD route", cascade));
+		const bool refused_not_hlod = result.route_label.begins_with("SHADOW_SKIP_ROUTE_NOT_HLOD:") &&
+				result.route_label.length() > String("SHADOW_SKIP_ROUTE_NOT_HLOD:").length();
+		CHECK_MESSAGE(refused_not_hlod,
+				vformat("cascade %d: route %s, want SHADOW_SKIP_ROUTE_NOT_HLOD:<cause>", cascade, result.route_label));
+		CHECK_MESSAGE(result.rastered_splat_count == 0, vformat("cascade %d rastered %d splats", cascade, int64_t(result.rastered_splat_count)));
+		CHECK_MESSAGE(!result.blit_attempted, vformat("cascade %d attempted an atlas write", cascade));
 	}
 	const Dictionary mid = renderer->get_render_stats();
-	const int64_t pass_mid = int64_t(mid.get("frame_count", int64_t(-1)));
-	if (pass_mid <= pass_before) {
-		renderer.unref();
-		FAIL(vformat("premise: the canonical shadow passes ran no pipeline pass (frame_count %d -> %d), so this case cannot see #1519",
-				pass_before, pass_mid));
-		return;
-	}
+	CHECK_MESSAGE(int64_t(mid.get("frame_count", int64_t(-1))) == pass_before,
+			vformat("refused shadow passes ran a pipeline pass: frame_count %d -> %d", pass_before, int64_t(mid.get("frame_count", int64_t(-1)))));
+	const bool counted = refused_before >= 0 && int64_t(mid.get("shadow_route_not_hlod_passes", int64_t(-1))) == refused_before + 4;
+	CHECK_MESSAGE(counted,
+			vformat("shadow_route_not_hlod_passes %d -> %d across 4 refused passes (want +4)", refused_before,
+					int64_t(mid.get("shadow_route_not_hlod_passes", int64_t(-1)))));
+	CHECK_MESSAGE(!String(mid.get("shadow_route_not_hlod_reason", String())).is_empty(), "shadow_route_not_hlod_reason is empty after a refused pass");
 	CHECK_MESSAGE(int64_t(mid.get("main_view_frame_count", int64_t(-1))) == main_before,
 			vformat("shadow passes advanced main_view_frame_count %d -> %d", main_before,
 					int64_t(mid.get("main_view_frame_count", int64_t(-1)))));
@@ -343,10 +348,6 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Canonical shadow passes d
 	const Dictionary after = renderer->get_render_stats();
 	renderer.unref();
 	const int64_t main_after = int64_t(after.get("main_view_frame_count", int64_t(-1)));
-	const int64_t pass_after = int64_t(after.get("frame_count", int64_t(-1)));
 	CHECK_MESSAGE(main_after == main_before + 1,
 			vformat("one main view after %d shadow passes moved main_view_frame_count %d -> %d (want +1)", 4, main_before, main_after));
-	// The pass serial is not frame identity: it moved once per shadow pass and once for the view.
-	CHECK_MESSAGE(pass_after - pass_before >= 2,
-			vformat("frame_count moved %d -> %d across 4 shadow passes and one main view", pass_before, pass_after));
 }

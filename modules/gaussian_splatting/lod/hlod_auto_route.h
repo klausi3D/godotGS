@@ -30,8 +30,8 @@ struct WorldInputs {
 	bool identity_transform = true; // the world node's global transform is the identity
 	bool route_policy_streaming = true; // route_policy == streaming (the project default)
 	// A setup of this world that the HLOD route never serves, known at submission (nullptr, or one of the keys of
-	// GaussianSplatWorld3D::_hlod_auto_route_refusal(): lod_disabled, painterly_enabled,
-	// shadow_instance_filter).
+	// GaussianSplatWorld3D::_hlod_auto_route_refusal(): lod_disabled, painterly_enabled; owners in
+	// docs/reference/hlod_refusal_owners.json).
 	const char *domain_refusal = nullptr;
 	// The node was demoted (see "Sticky demotion" below): it keeps the route it had without the automatic route until
 	// it is applied again. The cause is the caller's; the plan only needs to know.
@@ -82,7 +82,7 @@ inline bool residency_hint_resident(bool p_route_policy_streaming, bool p_snapsh
 }
 
 // Sticky demotion. Some refusals only appear once the world is on the route: a domain that starts after the submission
-// (painterly, the shadow instance filter, effector nodes, wind), or quantization over a tree with mixed DC encodings. Where the world has a canonical copy
+// (painterly), or quantization over a tree with mixed DC encodings. Where the world has a canonical copy
 // that serves the frame (a whole-tree resident bundle) the publisher's own fallback draws it. Where it has none (a
 // streamed or paged world), or where that copy is a resident one the atlas budget thins (a world too large for its whole
 // tree), the world would draw less than without the automatic route. Such a refusal demotes the world: the renderer asks
@@ -133,15 +133,12 @@ inline const char *demotion_cause(const RefusalInputs &p_in) {
 		}
 		// The gate shares this key between the views and painterly (a renderer setting): only painterly demotes.
 		if (reason == "unsupported_view_or_material") { return p_in.view_only ? nullptr : "painterly_enabled"; }
-		if (reason == "deformation_or_instance_domain" || reason == "hlod_paged_deformation_or_instance_domain") { return "deformation_or_instance_domain"; }
 		if (reason == "lod_disabled_canonical_leaves" || reason == "hlod_paged_lod_disabled") { return "lod_disabled"; }
 		return nullptr;
 	}
 	// PUBLISH: GaussianSplatRenderer::hlod_streaming_unsupported_reason() keys.
 	if (reason == "lod_disabled_canonical_leaves") { return "lod_disabled"; }
-	if (reason == "shadow_instance_filter") { return "shadow_instance_filter"; }
 	if (reason == "unsupported_view_or_material") { return "painterly_enabled"; }
-	if (reason == "deformation_or_instance_domain") { return "deformation_or_instance_domain"; }
 	if (reason == "unsupported_instance_transform_domain") { return "unsupported_instance_transform_domain"; }
 	return nullptr;
 }

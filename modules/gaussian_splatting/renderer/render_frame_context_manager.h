@@ -60,9 +60,9 @@ public:
 		std::atomic<uint32_t> visible_splat_count{0};
 		// Render-context metadata, alongside the existing count/stat state. -1 is unknown.
 		int64_t visible_splat_count_source_frame = -1;
-		// Renderer pass serial: one per completed pipeline pass, including each canonical shadow
-		// pass (render_shadow_depth_map runs the whole pipeline per light view), so it can move by
-		// several per RenderingServer frame. Caches and sort/stats provenance key on it.
+		// Renderer pass serial: one per completed pipeline pass. Until one-route PR-2 each canonical
+		// shadow pass ran the whole pipeline per light view and moved it too; no shadow pass runs the
+		// pipeline now. Caches and sort/stats provenance key on it.
 		uint32_t frame_counter = 0;
 		// Frame identity (#1519): one per completed MAIN_VIEW pass, never per shadow pass. With one
 		// view per frame it moves by exactly one per frame on every route.

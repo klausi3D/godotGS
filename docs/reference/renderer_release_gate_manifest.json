@@ -142,8 +142,8 @@
   "requires_gpu_test_snapshot": {
     "source_glob": "modules/gaussian_splatting/tests/**/*.{h,cpp}",
     "test_count": 252,
-    "sha256": "6ab05a3b5e3abdb8e6a404a003ada68a88638c763588a2f3e9c0deef36cd64d9",
-    "sha256_last_changed_by": "Merge of #1544 (overlap-total-order: three new cases in test_tile_overlap_total_order.h, RendererSceneTree batch) with #1571 (one-route PR-1: one new case in test_hlod_runtime_gpu_identity.cpp, SceneDirectorSceneTree batch). Count and digest derived with check_renderer_release_gates._extract_requires_gpu_tests/_requires_gpu_snapshot on the merged tree (origin/master 15316e870c0 + #1544). Filters, required batches, waivers, thresholds and gates unchanged.",
+    "sha256": "b7aa6df48a82763b86517f3c3f889cd80b07e2508f207f845905966e5192e3f7",
+    "sha256_last_changed_by": "One-route PR-2: the #1519 case in test_shadow_pass_isolation.h (RendererSceneTree batch) is renamed and rewritten for the deleted canonical shadow pass (\"Shadow passes off the HLOD route refuse explicitly and run no pipeline\"); count unchanged. Count and digest derived with check_renderer_release_gates._extract_requires_gpu_tests/_requires_gpu_snapshot on the tree based on origin/master eb777b31f57. Filters, required batches, waivers, thresholds and gates unchanged.",
     "deferred_tags_any": [
       "Importer"
     ],
