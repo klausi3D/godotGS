@@ -1304,7 +1304,22 @@ const SC_PHASES := {"cast": [true, true], "row_off": [true, false], "world_off":
 		"world_faded": [false, false]}
 const SC_STAT_KEYS := ["frame_count", "hlod_reason", "hlod_world_draw_records", "hlod_instance_draw_records",
 		"shadow_caster_frame", "shadow_casters_rastered", "shadow_caster_passes_cast", "shadow_caster_passes_refused",
-		"shadow_caster_last_refusal", "shadow_caster_source"]
+		"shadow_caster_last_refusal", "shadow_caster_source", "shadow_caster_faces_proven_empty"]
+
+
+# S1 per light face (one-route ADR 12.7, PR-3): a cast pass reports only the splats its own view list submitted, and a
+# cascade whose list holds only the placeholder is proven empty (0 casters). The per-pass count below is the frame's total
+# over the cast passes that are NOT proven empty, and it must divide exactly: a face that saw only part of the casters
+# leaves a remainder or changes the count, so the exact expectations of the callers still bind every non-empty face.
+# -1 (with a failed check) when no cast pass is left to judge.
+func _sc_casters_per_casting_pass(st: Dictionary, what: String) -> int:
+	var casting := int(st["shadow_caster_passes_cast"]) - int(st["shadow_caster_faces_proven_empty"])
+	if not _check(casting > 0 and int(st["shadow_caster_faces_proven_empty"]) >= 0, "%s: no cast pass that is not proven empty (passes cast %s, proven empty %s)" % [what, st["shadow_caster_passes_cast"], st["shadow_caster_faces_proven_empty"]]):
+		return -1
+	var total := int(st["shadow_casters_rastered"])
+	if not _check(total % casting == 0, "%s: %d casters over %d non-empty cast passes do not divide: a face saw only part of the casters" % [what, total, casting]):
+		return -1
+	return total / casting
 
 
 func _sc_slab(paged: bool) -> GaussianSplatWorld:
@@ -1567,7 +1582,9 @@ func _run_shadow_caster_proof(mode: String) -> bool:
 				return false
 			if not _check(str(st["shadow_caster_source"]) == "hlod_main_view_draw_list", "%s: caster source %s" % [what, st["shadow_caster_source"]]):
 				return false
-			var casters := int(st["shadow_casters_rastered"]) / int(st["shadow_caster_passes_cast"])
+			var casters := _sc_casters_per_casting_pass(st, what)
+			if casters < 0:
+				return false
 			casters_min = casters if casters_min < 0 else min(casters_min, casters)
 			casters_max = max(casters_max, casters)
 			sample.erase("image")
@@ -1741,7 +1758,9 @@ const SC_IDLE_REASON := "hlod_test_world_held_idle"
 func _sc_judge_idle(st: Dictionary, what: String) -> bool:
 	if not _check(int(st["shadow_caster_frame"]) == int(st["frame_count"]) - 1 and int(st["shadow_caster_passes_cast"]) > 0, "%s: the objects the idle world still draws cast nothing (passes cast %s, refused %s, last refusal %s)" % [what, st["shadow_caster_passes_cast"], st["shadow_caster_passes_refused"], st["shadow_caster_last_refusal"]]):
 		return false
-	var per_pass := int(st["shadow_casters_rastered"]) / int(st["shadow_caster_passes_cast"])
+	var per_pass := _sc_casters_per_casting_pass(st, what)
+	if per_pass < 0:
+		return false
 	return _check(per_pass == WI_INSTANCE_SPLATS, "%s: cast %d per pass (expected the node's %d, no world records)" % [what, per_pass, WI_INSTANCE_SPLATS])
 
 

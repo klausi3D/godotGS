@@ -437,4 +437,137 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][ViewLists] frame stats count
 	CHECK(stats.view_list_records == 0);
 }
 
+// S1 per light face (one-route ADR 12.7, PR-3). A view-list pass reports the splats of its own listed records, never the
+// whole list's casters; a placeholder-only view is proven empty: it still draws (the face gets exactly the whole list's
+// depth, none) but reports 0 casters and its own outcome. Without this, an empty face claimed every caster of the list.
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][ViewLists] a view list reports its own splats; an empty face is proven empty") {
+	// Draws: 0 world (behind the face, 100 splats), 1 world (in view, 40), 2 object of a non-casting row (in view, 7),
+	// 3 object with unknown support (row 1, 5).
+	gs_shadow_refresh::PublishedContent content;
+	content.gpu_draws.resize(4);
+	content.geometry.resize(4);
+	const uint32_t draw_rows[4] = { 0, 0, 2, 1 };
+	const uint32_t draw_splats[4] = { 100, 40, 7, 5 };
+	for (uint32_t i = 0; i < 4; ++i) {
+		content.gpu_draws[i] = DrawnNodeGPU{};
+		content.gpu_draws[i].instance_id = draw_rows[i];
+		content.geometry[i].splats = draw_splats[i];
+	}
+	content.geometry[0].bounds = AABB(Vector3(-1, -1, 50), Vector3(2, 2, 2));
+	content.geometry[0].support_kind = SUPPORT_WORLD_NODE_AABB;
+	content.geometry[1].bounds = AABB(Vector3(-1, -1, -10), Vector3(2, 2, 2));
+	content.geometry[1].support_kind = SUPPORT_WORLD_NODE_AABB;
+	content.geometry[2].bounds = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2));
+	content.geometry[2].support_kind = SUPPORT_LOCAL_SPHERE;
+	content.geometry[2].support_radius = 1.0f;
+	content.geometry[3].bounds = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2)); // support_kind unknown: never culled
+	LocalVector<InstanceDataGPU> rows;
+	LocalVector<real_t> margins;
+	for (int r = 0; r < 3; ++r) {
+		rows.push_back(identity_row());
+		margins.push_back(0.0f);
+	}
+	rows[2].translation_scale[2] = -10.0f;
+	LocalVector<uint32_t> casts;
+	casts.push_back(1);
+	casts.push_back(1);
+	casts.push_back(0);
+	Snapshot snapshot;
+	snapshot.build(record_of(4), content, rows, margins, 5);
+	if (!snapshot.valid || snapshot.splats.size() != 4) {
+		FAIL("snapshot refused a consistent list or lost its per-record splats");
+		return;
+	}
+	Projection cube;
+	cube.set_perspective(90.0f, 1.0f, 0.025f, 32.0f);
+	const View view(gs_shadow_caster::frame_relative_shadow_clip(cube, Transform3D(), false, Vector3()), Vector3(), Vector2i(512, 512), true);
+	LocalVector<uint32_t> list;
+	ListStats stats;
+	build_view_list(snapshot, casts, view, list, stats);
+	CHECK(list.size() == 2); // draws 1 and 3
+	CHECK_FALSE(stats.placeholder);
+	CHECK(stats.listed_splats == 45); // 40 + 5: not the culled world record, not the non-casting object
+	gs_shadow_caster::PassPlan plan;
+	plan.casters = 152; // The whole list's casters, as plan_pass forms them.
+	plan.instance_slots = 4 * 64;
+	apply_view_list(plan, stats);
+	CHECK(plan.draws());
+	CHECK(plan.casters == 45);
+	CHECK_FALSE(plan.proven_empty);
+
+	// Every casting record outside the face: only the placeholder is listed. 0 casters, proven empty, still drawn.
+	rows[1].translation_scale[2] = 80.0f;
+	content.geometry[3].support_kind = SUPPORT_LOCAL_SPHERE;
+	content.geometry[3].support_radius = 1.0f;
+	content.geometry[1].bounds = AABB(Vector3(-1, -1, 60), Vector3(2, 2, 2));
+	snapshot.build(record_of(4), content, rows, margins, 5);
+	build_view_list(snapshot, casts, view, list, stats);
+	CHECK(stats.placeholder);
+	CHECK(stats.listed_splats == 0);
+	plan = gs_shadow_caster::PassPlan();
+	plan.casters = 152;
+	apply_view_list(plan, stats);
+	CHECK(plan.draws());
+	CHECK(plan.casters == 0);
+	CHECK(plan.proven_empty);
+
+	// A refused plan is never turned into a proven-empty face.
+	gs_shadow_caster::PassPlan refused;
+	refused.refusal = gs_shadow_caster::Refusal::BUNDLE_CHANGED;
+	apply_view_list(refused, stats);
+	CHECK_FALSE(refused.draws());
+	CHECK_FALSE(refused.proven_empty);
+	CHECK(refused.casters == 0);
+}
+
+// Light-level predicate unchanged (PR-3 never loosens S1): a light whose every face was proven empty still has 0 casters
+// and still counts in no_caster_lights; the proof is a separate counter, and only a successful pass can carry it.
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][ViewLists] proven-empty faces are counted per light and per frame, never as casters") {
+	gs_shadow_caster::LightPassInfo cube;
+	cube.kind = gs_shadow_caster::LightKind::OMNI_CUBE;
+	gs_shadow_caster::LightFrameStats lights;
+	// Light 1: six faces, five proven empty, one casting 30. Light 2: two faces proven empty, nothing else.
+	// Light 3: one face refused (claims a proof it cannot have), one face cast 0 without proof.
+	for (int face = 0; face < 6; ++face) {
+		lights.record(9, 4, 1, true, face == 2 ? 30 : 0, cube, gs_shadow_caster::Refusal::NONE, face != 2);
+	}
+	lights.record(9, 4, 2, true, 0, cube, gs_shadow_caster::Refusal::NONE, true);
+	lights.record(9, 4, 2, true, 0, cube, gs_shadow_caster::Refusal::NONE, true);
+	lights.record(9, 4, 3, false, 0, cube, gs_shadow_caster::Refusal::BUNDLE_CHANGED, true);
+	lights.record(9, 4, 3, true, 0, cube, gs_shadow_caster::Refusal::NONE, false);
+	const gs_shadow_caster::LightFrameStats::Snapshot snap = lights.snapshot();
+	if (snap.lights.size() != 3) {
+		FAIL("expected three lights, got ", snap.lights.size());
+		return;
+	}
+	CHECK(snap.lights[0].casters == 30);
+	CHECK(snap.lights[0].no_caster_passes == 5);
+	CHECK(snap.lights[0].proven_empty_passes == 5);
+	CHECK(snap.lights[1].casters == 0);
+	CHECK(snap.lights[1].no_caster_passes == 2);
+	CHECK(snap.lights[1].proven_empty_passes == 2);
+	CHECK(snap.lights[2].no_caster_passes == 2);
+	CHECK(snap.lights[2].proven_empty_passes == 0);
+	CHECK(snap.no_caster_count == 2); // Lights 2 and 3: a fully proven-empty light is still a no-caster light.
+
+	gs_shadow_caster::FrameStats frame;
+	gs_shadow_caster::PassPlan empty;
+	empty.proven_empty = true;
+	gs_shadow_caster::PassPlan cast;
+	cast.casters = 30;
+	gs_shadow_caster::PassPlan refused;
+	refused.refusal = gs_shadow_caster::Refusal::BUNDLE_CHANGED;
+	refused.proven_empty = true;
+	frame.record(4, empty);
+	frame.record(4, cast);
+	frame.record(4, refused);
+	CHECK(frame.casters == 30);
+	CHECK(frame.passes_cast == 2);
+	CHECK(frame.faces_proven_empty == 1);
+	CHECK(frame.total_faces_proven_empty == 1);
+	frame.record(5, cast);
+	CHECK(frame.faces_proven_empty == 0);
+	CHECK(frame.total_faces_proven_empty == 1);
+}
+
 } // namespace TestHlodShadowFaceCull

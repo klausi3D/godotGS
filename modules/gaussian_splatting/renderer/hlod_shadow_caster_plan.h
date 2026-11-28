@@ -213,6 +213,9 @@ struct PassPlan {
 	Refusal refusal = Refusal::NONE;
 	uint32_t instance_slots = 0;
 	uint64_t casters = 0;
+	// The pass's per-view list proved that no record can reach its light face (hlod_shadow_face_cull.h placeholder): it
+	// draws, writes the face's (empty) depth and submits 0 casters. Its own outcome, never a dropped face (PR-3).
+	bool proven_empty = false;
 
 	bool draws() const { return refusal == Refusal::NONE; }
 };
@@ -423,6 +426,9 @@ struct FrameStats {
 	uint32_t whole_list_passes = 0;
 	uint64_t view_list_records = 0;
 	uint64_t view_list_available = 0;
+	// Cast passes whose view list proved the face empty (PassPlan::proven_empty), this frame and over the lifetime.
+	uint32_t faces_proven_empty = 0;
+	uint64_t total_faces_proven_empty = 0;
 
 	void record(uint64_t p_frame, const PassPlan &p_plan) {
 		if (frame != p_frame) {
@@ -432,12 +438,17 @@ struct FrameStats {
 			last_refusal = Refusal::NONE;
 			view_list_passes = whole_list_passes = 0;
 			view_list_records = view_list_available = 0;
+			faces_proven_empty = 0;
 		}
 		if (p_plan.draws()) {
 			++passes_cast;
 			++total_passes_cast;
 			casters += p_plan.casters;
 			instance_slots += p_plan.instance_slots;
+			if (p_plan.proven_empty) {
+				++faces_proven_empty;
+				++total_faces_proven_empty;
+			}
 		} else {
 			++passes_refused;
 			++total_passes_refused;
@@ -470,7 +481,10 @@ struct LightFrameStats {
 		uint64_t id = 0;
 		uint64_t casters = 0;
 		uint64_t passes = 0;
-		uint64_t no_caster_passes = 0;
+		uint64_t no_caster_passes = 0; // Passes that submitted 0 casters, proven-empty faces included.
+		// Successful passes whose view list proved the face empty (PassPlan::proven_empty). A pass in no_caster_passes but
+		// not here rastered nothing without that proof: a dropped face (S1 per face, PR-3).
+		uint64_t proven_empty_passes = 0;
 		uint64_t cast_passes = 0;
 		uint64_t ortho_passes = 0;
 		LightKind kind = LightKind::UNKNOWN;
@@ -489,7 +503,7 @@ struct LightFrameStats {
 	LocalVector<Light> lights;
 	uint64_t overflow_passes = 0;
 
-	void record(uint64_t p_server_frame, uint64_t p_renderer_frame, uint64_t p_light_id, bool p_success, uint64_t p_rastered_splat_count, const LightPassInfo &p_pass = LightPassInfo(), Refusal p_refusal = Refusal::NONE) {
+	void record(uint64_t p_server_frame, uint64_t p_renderer_frame, uint64_t p_light_id, bool p_success, uint64_t p_rastered_splat_count, const LightPassInfo &p_pass = LightPassInfo(), Refusal p_refusal = Refusal::NONE, bool p_proven_empty = false) {
 		if (p_light_id == 0) {
 			return;
 		}
@@ -528,6 +542,8 @@ struct LightFrameStats {
 		++light.passes;
 		if (casters == 0) {
 			++light.no_caster_passes;
+			// Only a successful pass that submitted nothing can carry the proof; a refusal or failure never does.
+			light.proven_empty_passes += p_success && p_proven_empty ? 1 : 0;
 		}
 	}
 

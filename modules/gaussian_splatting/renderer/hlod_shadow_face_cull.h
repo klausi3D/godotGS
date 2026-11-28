@@ -116,6 +116,7 @@ struct Snapshot {
 	LocalVector<uint32_t> rows; // DrawnNodeGPU::instance_id per record.
 	LocalVector<AABB> boxes; // World-space caster support per record.
 	LocalVector<uint8_t> known; // 0: unbounded, never culled.
+	LocalVector<uint32_t> splats; // gs_shadow_refresh::Geometry::splats per record: what a listed record submits.
 
 	void clear() {
 		valid = false;
@@ -123,6 +124,7 @@ struct Snapshot {
 		rows.clear();
 		boxes.clear();
 		known.clear();
+		splats.clear();
 	}
 
 	void build(const gs_shadow_caster::FrameRecord &p_record, const gs_shadow_refresh::PublishedContent &p_content,
@@ -135,9 +137,11 @@ struct Snapshot {
 		rows.resize(p_record.draw_count);
 		boxes.resize(p_record.draw_count);
 		known.resize(p_record.draw_count);
+		splats.resize(p_record.draw_count);
 		for (uint32_t i = 0; i < p_record.draw_count; ++i) {
 			const uint32_t row = p_content.gpu_draws[i].instance_id;
 			rows[i] = row;
+			splats[i] = p_content.geometry[i].splats;
 			known[i] = row < p_rows.size() && record_support(p_content.geometry[i], row, p_rows[row], p_margins[row], boxes[i]);
 		}
 		bundle_builds = p_record.bundle_builds;
@@ -258,6 +262,8 @@ struct ListStats {
 	uint32_t culled_noncasting = 0;
 	uint32_t unbounded = 0;
 	bool placeholder = false; // Nothing survived; one rejected record keeps the pass's side effects (no fragment).
+	// Splats of the listed casting records (Snapshot::splats), never the placeholder's: what this view was submitted.
+	uint64_t listed_splats = 0;
 };
 
 // The records of p_snapshot that the view can receive, in list order, as indices into the published list. A record
@@ -282,12 +288,24 @@ inline void build_view_list(const Snapshot &p_snapshot, const LocalVector<uint32
 			continue;
 		}
 		r_list.push_back(i);
+		r_stats.listed_splats += p_snapshot.splats[i];
 	}
 	if (r_list.is_empty() && p_snapshot.draw_count > 0) {
 		r_list.push_back(0); // Proven to emit nothing into this view.
 		r_stats.placeholder = true;
 	}
 	r_stats.listed = r_list.size();
+}
+
+// S1 per light face (one-route ADR 12.7, PR-3): a pass drawn from a view list reports the splats of ITS listed records,
+// not the whole list's casters. A view whose list is only the placeholder is proven empty: it still draws (so the face
+// receives exactly the depth the whole list would give it, none) but submits 0 casters and says so with its own outcome.
+// A view list that keeps records yet sums to 0 splats is NOT proven empty: it reports 0 casters like any face that cast
+// nothing. A whole-list pass (no snapshot for this list) keeps the plan's full count. Refused plans are untouched.
+inline void apply_view_list(gs_shadow_caster::PassPlan &r_plan, const ListStats &p_stats) {
+	if (!r_plan.draws()) { return; }
+	r_plan.proven_empty = p_stats.placeholder;
+	r_plan.casters = p_stats.placeholder ? 0 : p_stats.listed_splats;
 }
 
 } // namespace gs_shadow_face_cull

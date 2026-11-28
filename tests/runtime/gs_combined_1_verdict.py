@@ -135,7 +135,7 @@ ASSERTIONS: Tuple[Tuple[str, str, int, str], ...] = (
     ("L1", "lights", FAMILY_MIN_FRAMES, "directional light ROI luminance follows its intensity ramp (Pearson r >= 0.95)"),
     ("L2", "lights", FAMILY_MIN_FRAMES, "each omni light ROI luminance follows its intensity ramp (Pearson r >= 0.95)"),
     ("L3", "lights", FAMILY_MIN_FRAMES, "lights_dropped == 0"),
-    ("S1", "shadows", FAMILY_MIN_FRAMES, "shadow_casters_rastered[light] > 0 for every shadowed light, NO_CASTER_RASTERED == 0"),
+    ("S1", "shadows", FAMILY_MIN_FRAMES, "shadow_casters_rastered[light] > 0 for every shadowed light, NO_CASTER_RASTERED == 0, no light face rastered nothing without an empty-face proof"),
     ("S2", "shadows", FAMILY_MIN_FRAMES, "mesh floor under a splat object: receiver ROI luminance ratio <= 0.6"),
     ("S3", "shadows", FAMILY_MIN_FRAMES, "splat ground under a mesh: receiver ROI luminance ratio <= 0.6"),
     ("S4", "shadows", FAMILY_MIN_FRAMES, "splat object over the splat world: receiver ROI luminance ratio <= 0.6"),
@@ -534,7 +534,46 @@ def _eval_s1(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
         codes.append(code)
     elif no_caster != 0:
         codes.append("value:NO_CASTER_RASTERED")
+    codes.extend(_s1_face_codes(frame, casters if isinstance(casters, dict) else {}))
     return codes
+
+
+S1_FACE_KEYS = ("passes", "cast_passes", "no_caster_passes", "proven_empty_passes")
+
+
+def _s1_face_codes(frame: Dict[str, Any], casters: Dict[str, Any]) -> List[str]:
+    """S1 per light face (one-route ADR 12.7, PR-3); only ever adds failures to S1.
+
+    A face whose per-view caster list proved it empty submits 0 casters with its own
+    outcome (proven_empty_passes). Any other face that submitted nothing
+    (no_caster_passes - proven_empty_passes) is a dropped face and fails S1 even when
+    the light's other faces cast. A light whose every face was proven empty still
+    fails the caster predicate above; it is reported with its own code as well.
+    """
+    faces, code = _stat(frame, "shadow_light_faces")
+    if code:
+        return [code]
+    if not isinstance(faces, dict):
+        return ["nan_or_type:shadow_light_faces"]
+    for light in SHADOWED_LIGHTS:
+        face = faces.get(light)
+        if not isinstance(face, dict):
+            return ["missing:shadow_light_faces[light]"]
+        values = [_number(face.get(key)) for key in S1_FACE_KEYS]
+        if any(v is None for v in values):
+            return ["missing:shadow_light_faces[light]"]
+        passes, cast, no_caster, proven = values
+        if not (0 <= proven <= no_caster <= passes and 0 <= cast <= passes):
+            return ["value:shadow_light_faces_inconsistent"]
+        codes: List[str] = []
+        if no_caster - proven > 0:
+            codes.append("value:shadow_face_dropped")
+        total = _number(casters.get(light))
+        if total is not None and total <= 0 and passes > 0 and proven == passes:
+            codes.append("value:shadow_light_all_faces_proven_empty")
+        if codes:
+            return codes
+    return []
 
 
 def _make_s_eval(setup_id: str) -> FrameEval:
@@ -979,6 +1018,12 @@ def _ctl_disable_caster_pass(record):
                 stats["shadow_casters_rastered"] = {k: 0 for k in stats["shadow_casters_rastered"]}
             if "shadow_no_caster_rastered" in stats:
                 stats["shadow_no_caster_rastered"] = 1
+            faces = stats.get("shadow_light_faces")
+            if isinstance(faces, dict):
+                for face in faces.values():
+                    if isinstance(face, dict) and isinstance(face.get("passes"), (int, float)):
+                        # Every pass refused: none cast, none submitted a caster, none carries an empty-face proof.
+                        face.update(cast_passes=0, no_caster_passes=face["passes"], proven_empty_passes=0)
 
 
 def _ctl_delete_object_drawn(record):

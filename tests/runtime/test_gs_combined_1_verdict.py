@@ -47,6 +47,9 @@ def _frame(i: int, variant: str) -> dict:
         "lights_dropped": 0,
         "shadow_casters_rastered": {light: 100 for light in V.SHADOWED_LIGHTS},
         "shadow_no_caster_rastered": 0,
+        # One proven-empty face per light (a cascade or cube face the casters never reach) is a legitimate outcome.
+        "shadow_light_faces": {light: {"passes": 4, "cast_passes": 4, "no_caster_passes": 1, "proven_empty_passes": 1}
+                               for light in V.SHADOWED_LIGHTS},
         "ledger_bytes": 1_000_000,
         "device_allocated_bytes": 1_010_000,
         "ledger_budget_bytes": 2_000_000,
@@ -363,7 +366,14 @@ class PerAssertionTests(unittest.TestCase):
         "S1": [("value", lambda f: f["stats"]["shadow_casters_rastered"].__setitem__("omni_2", 0)),
                ("value", lambda f: f["stats"].__setitem__("shadow_no_caster_rastered", 3)),
                ("missing", lambda f: f["stats"]["shadow_casters_rastered"].pop("directional")),
-               ("missing", lambda f: f["stats"].pop("shadow_no_caster_rastered"))],
+               ("missing", lambda f: f["stats"].pop("shadow_no_caster_rastered")),
+               # PR-3: a face that rastered nothing without an empty-face proof is dropped, even if the light cast.
+               ("value", lambda f: f["stats"]["shadow_light_faces"]["omni_1"].__setitem__("proven_empty_passes", 0)),
+               ("value", lambda f: f["stats"]["shadow_light_faces"]["directional"].__setitem__("no_caster_passes", 2)),
+               ("value", lambda f: f["stats"]["shadow_light_faces"]["omni_0"].__setitem__("proven_empty_passes", 2)),
+               ("missing", lambda f: f["stats"].pop("shadow_light_faces")),
+               ("missing", lambda f: f["stats"]["shadow_light_faces"].pop("omni_3")),
+               ("missing", lambda f: f["stats"]["shadow_light_faces"]["directional"].pop("proven_empty_passes"))],
         "S2": [("value", lambda f: f["shadow_rois"]["mesh_floor_under_splat_object"].__setitem__("shadow_luma", 0.3)),
                ("missing", lambda f: f["shadow_rois"].pop("mesh_floor_under_splat_object"))],
         "S3": [("value", lambda f: f["shadow_rois"]["splat_ground_under_mesh"].__setitem__("control_luma", 0.0)),
@@ -388,6 +398,36 @@ class PerAssertionTests(unittest.TestCase):
                     codes = v["assertions"][aid]["codes"]
                     if kind == "missing":
                         self.assertTrue(any(c.startswith(("missing:", "nan_or_type:")) for c in codes), codes)
+
+    def test_s1_tells_a_proven_empty_light_from_a_dropped_face(self):
+        # PR-3. Every face of omni_2 proven empty: 0 casters fails S1 (never loosened) with its own code, and no
+        # dropped-face code. The same zero without the proof is a dropped face instead.
+        record = passing_record()
+        for frame in record["frames"]:
+            frame["stats"]["shadow_casters_rastered"]["omni_2"] = 0
+            frame["stats"]["shadow_no_caster_rastered"] = 1
+            frame["stats"]["shadow_light_faces"]["omni_2"] = {"passes": 6, "cast_passes": 6, "no_caster_passes": 6,
+                                                              "proven_empty_passes": 6}
+        states, v = _states(record)
+        codes = v["assertions"]["S1"]["codes"]
+        self.assertEqual(states["S1"], "live-fail")
+        self.assertIn("value:shadow_light_all_faces_proven_empty", codes)
+        self.assertIn("value:shadow_casters_rastered[light]<=0", codes)
+        self.assertNotIn("value:shadow_face_dropped", codes)
+        for frame in record["frames"]:
+            frame["stats"]["shadow_light_faces"]["omni_2"]["proven_empty_passes"] = 0
+        states, v = _states(record)
+        codes = v["assertions"]["S1"]["codes"]
+        self.assertEqual(states["S1"], "live-fail")
+        self.assertIn("value:shadow_face_dropped", codes)
+        self.assertNotIn("value:shadow_light_all_faces_proven_empty", codes)
+
+    def test_s1_control_3_marks_every_face_dropped(self):
+        record = passing_record()
+        V._ctl_disable_caster_pass(record)
+        states, v = _states(record)
+        self.assertEqual(states["S1"], "live-fail")
+        self.assertIn("value:shadow_face_dropped", v["assertions"]["S1"]["codes"])
 
     def test_character_pose_assertions_are_separate(self):
         record = passing_record()

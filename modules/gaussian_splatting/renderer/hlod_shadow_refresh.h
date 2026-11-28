@@ -53,6 +53,9 @@ struct Geometry {
 	// support (loader-validated). 2 = object chunk: the sphere of radius `support_radius` about bounds' centre does.
 	uint8_t support_kind = 0;
 	real_t support_radius = -1;
+	// Splats the record submits to the caster (world node payload, object chunk payload), so a per-view list reports
+	// what reached its light face (S1 per face, PR-3), not the whole list. Never part of the refresh digest.
+	uint32_t splats = 0;
 };
 
 struct PublishedContent {

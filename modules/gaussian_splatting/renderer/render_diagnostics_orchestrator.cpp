@@ -1796,6 +1796,9 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["shadow_caster_whole_list_passes"] = int64_t(sc.whole_list_passes);
         stats["shadow_caster_view_list_records"] = int64_t(sc.view_list_records);
         stats["shadow_caster_view_list_available"] = int64_t(sc.view_list_available);
+        // S1 per light face (PR-3): cast passes whose view list proved the face empty (0 casters, own outcome).
+        stats["shadow_caster_faces_proven_empty"] = int64_t(sc.faces_proven_empty);
+        stats["shadow_caster_total_faces_proven_empty"] = int64_t(sc.total_faces_proven_empty);
         stats["shadow_caster_source"] = "hlod_main_view_draw_list";
         gs_shadow_caster::RowSyncSnapshot rows;
         GaussianRenderFacadeState::ResourceState::ShadowLastPass last_pass;
@@ -1834,6 +1837,9 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             kind["passes"] = int64_t(light.passes);
             kind["cast_passes"] = int64_t(light.cast_passes);
             kind["ortho_passes"] = int64_t(light.ortho_passes);
+            // Per face (PR-3): no_caster_passes - proven_empty_passes passes rastered nothing without proof (dropped).
+            kind["no_caster_passes"] = int64_t(light.no_caster_passes);
+            kind["proven_empty_passes"] = int64_t(light.proven_empty_passes);
             kind["last_pass"] = light.last_pass.pass_index;
             kind["light_type"] = light.last_pass.light_type;
             kind["omni_shadow_mode"] = light.last_pass.omni_shadow_mode;
