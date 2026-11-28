@@ -267,6 +267,10 @@ struct ResourceState {
         int32_t atlas_width = 0, atlas_height = 0;
         uint64_t renderer_frame = 0;
     } shadow_last_pass;
+    // Shadow passes of a renderer that owns no HLOD shadow route (one-route PR-2): each writes nothing and is counted here,
+    // with its cause (a key of GaussianSplatRenderer::_hlod_shadow_route_refusal()). Guarded by shadow_light_snapshot_mutex.
+    uint64_t shadow_route_not_hlod_passes = 0;
+    String shadow_route_not_hlod_reason;
     // Instance keys refused in the last main view, read by GaussianSplatSceneDirector::get_hlod_instance_refusal_for_node
     // from the main thread; guarded by hlod_instance_refusal_mutex (written on the render thread only).
     Mutex hlod_instance_refusal_mutex;

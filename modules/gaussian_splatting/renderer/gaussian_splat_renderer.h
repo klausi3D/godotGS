@@ -318,14 +318,12 @@ public:
         NONE = 0,
         INVALID_ATLAS_RECT,
         NO_RENDERING_DEVICE,
-        SHADOW_COMPOSITOR_UNAVAILABLE,
-        RASTERIZER_UNAVAILABLE,
-        DEPTH_TEXTURE_INVALID,
-        DEPTH_OWNER_ALIAS_INVALID,
-        BLIT_FAILED,
         // Fail closed (#1089, #1095): this pass rasterized no splat into a depth
         // target of the atlas-rect size, so it writes nothing to the shadow map.
         NO_CASTER_RASTERED,
+        // One-route PR-2: the renderer does not own an HLOD shadow route. There is no canonical
+        // shadow pass; the pass writes nothing and reports SHADOW_SKIP_ROUTE_NOT_HLOD:<cause>.
+        ROUTE_NOT_HLOD,
     };
 
     struct ShadowRenderResult {
@@ -338,9 +336,9 @@ public:
         bool success = false;
         ShadowRenderFailureReason failure_reason = ShadowRenderFailureReason::NONE;
         String route_label;
+        // ROUTE_NOT_HLOD only: the cause, a key of _hlod_shadow_route_refusal().
+        const char *route_refusal = nullptr;
         Rect2i atlas_rect;
-        RID depth_texture;
-        bool depth_owner_valid = false;
         bool blit_attempted = false;
         // What this pass itself rasterized, as reported by its own raster stage.
         uint64_t rastered_splat_count = 0; // Preserve the HLOD plan's full count, also used by FrameStats.
@@ -791,8 +789,7 @@ public:
             IndexDomain p_input_domain = IndexDomain::UNKNOWN);
     void render_sorted_splats(RenderDataRD *p_render_data, const Transform3D &p_world_to_camera_transform,
             const Projection &p_projection, const Projection &p_render_projection,
-            bool p_defer_render_buffers_commit = false, RenderPassKind p_pass_kind = RenderPassKind::MAIN_VIEW,
-            RasterStageOutput *r_raster_output = nullptr);
+            bool p_defer_render_buffers_commit = false);
     void render_instanced(RenderDataRD *p_render_data, const GaussianSplatManager::SharedDynamicAssetHandle &p_handle,
             const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Projection &p_render_projection,
             const LocalVector<Transform3D> &p_instance_transforms);
@@ -801,30 +798,21 @@ public:
     void _on_painterly_material_changed();
     void _synchronize_tile_submission(RenderingDevice *p_device, const char *p_context);
 
-    Ref<class OutputCompositor> shadow_output_compositor;
-    uint64_t shadow_output_device_id = 0;
+    // Only the TESTS_ENABLED forcing control of render_shadow_depth_map() writes through the blit (one-route PR-2 deleted
+    // the canonical shadow pass that used it); it goes with that control.
     ShadowBlitState shadow_blit_state;
-    bool shadow_instance_filter_enabled = false;
     ShadowRenderResult last_shadow_render_result;
+    String shadow_route_not_hlod_warned; // Render thread only: the cause last warned about.
 
-    struct ShadowPassDescriptor {
-        Projection light_projection;
-        Transform3D light_transform;
-        Rect2i atlas_rect;
-        RID shadow_framebuffer;
-        bool flip_y = false;
-        RD::DataFormat viewport_format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
-    };
-
-    class ScopedShadowPassState;
-
-    bool _ensure_shadow_output_compositor(RenderingDevice *p_device);
     bool _ensure_shadow_blit_resources(RenderingDevice *p_device);
     bool _blit_shadow_depth(RID p_source_depth, RID p_shadow_fb, const Rect2i &p_atlas_rect, bool p_flip_y);
     bool _finish_shadow_render_result(const ShadowRenderResult &p_result);
     // Splat shadow casters on the HLOD route (#1095, #1163; renderer/hlod_shadow_caster_plan.h). An HLOD world owner never
     // enters the color pipeline for a light view: the pass draws the last active main view's draw list or refuses.
-    bool _is_hlod_shadow_route_owner() const;
+    bool _is_hlod_shadow_route_owner() const { return _hlod_shadow_route_refusal() == nullptr; }
+    // Why this renderer does not own the HLOD shadow route (nullptr: it does). Every key has a row in
+    // docs/reference/hlod_refusal_owners.json (tests/ci/test_hlod_refusal_table.py derives them from this body).
+    const char *_hlod_shadow_route_refusal() const;
     bool _render_hlod_shadow_casters(const Projection &p_light_projection, const Transform3D &p_light_transform,
             const Rect2i &p_atlas_rect, RID p_shadow_framebuffer, bool p_flip_y, ShadowRenderResult &r_result);
     std::unique_ptr<class GsSplatShadowCaster> splat_shadow_caster;
@@ -1152,8 +1140,6 @@ public:
     void set_manual_viewport_format(RD::DataFormat p_format, const char *p_context) { _set_manual_viewport_format(p_format, p_context); }
     void set_active_viewport_format(RD::DataFormat p_format, const char *p_context) { _set_active_viewport_format(p_format, p_context); }
     void update_pipeline_features(RenderingDevice *p_device);
-    void set_shadow_instance_filter_enabled(bool p_enabled) { shadow_instance_filter_enabled = p_enabled; }
-    bool is_shadow_instance_filter_enabled() const { return shadow_instance_filter_enabled; }
     CullStageOutput cull_for_view(const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Size2i &p_viewport_size) {
         return _cull_for_view(p_world_to_camera_transform, p_projection, p_viewport_size);
     }
@@ -1942,12 +1928,14 @@ public:
      * @param p_light_type RS::LightType, or -1 for legacy callers without an explicit type.
      * @param p_omni_shadow_mode RS::LightOmniShadowMode, or -1 for non-omni/unknown.
      * @param p_shadow_pass Godot's cascade, cube face or paraboloid pass index; -1 if unknown.
-     * @return True if shadow depth was rendered and blitted.
+     * @return True if splat caster depth was written into the atlas rect (HLOD shadow route only; every other
+     *         renderer refuses with SHADOW_SKIP_ROUTE_NOT_HLOD:<cause> and writes nothing).
      */
     bool render_shadow_depth_map(const Projection &p_light_projection, const Transform3D &p_light_transform,
             const Rect2i &p_atlas_rect, RID p_shadow_framebuffer, bool p_flip_y, RID p_light = RID(),
             int p_light_type = -1, int p_omni_shadow_mode = -1, int p_shadow_pass = -1);
-    // Render-thread query: HLOD cube casters run before Godot's cube-to-atlas copy; canonical casters keep their path.
+    // Render-thread query: HLOD cube casters run before Godot's cube-to-atlas copy. Other renderers keep their dispatch
+    // slot, where every pass refuses (one-route PR-2: no canonical shadow pass).
     bool uses_hlod_shadow_casters() const { return _is_hlod_shadow_route_owner(); }
     static void collect_hlod_shadow_refresh_owners(const PagedArray<RID> &p_visible,
             LocalVector<gs_shadow_refresh::Owner> &r_owners);
@@ -2283,7 +2271,6 @@ public:
     // returns the previous one. The caller must swap the original back before
     // the renderer is destroyed (the destructor dispatches teardown).
     std::unique_ptr<IRenderThreadDispatcher> test_swap_render_thread_dispatcher(std::unique_ptr<IRenderThreadDispatcher> p_dispatcher);
-    bool test_shadow_pass_guard_restores_after_scope();
 #endif // TESTS_ENABLED
 
     // NOTE: the four test_*_last_teardown_rdm_counts() statics below are

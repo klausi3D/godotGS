@@ -476,7 +476,6 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
 	// until an unrelated content/topology change lands.
 	instance_generation = _mix_generation(instance_generation,
 			p_renderer->get_resource_state().instance_grading_defaults_generation.load(std::memory_order_relaxed));
-	instance_generation = _mix_generation(instance_generation, p_renderer->is_shadow_instance_filter_enabled() ? 1ULL : 0ULL);
 	instance_generation = _mix_generation(instance_generation, uint64_t(p_renderer->get_performance_settings().max_splats));
 
 	const uint64_t source_generation = _mix_generation(atlas_generation, instance_generation);
@@ -524,8 +523,7 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
 	const bool director_owns_instance_set = director != nullptr &&
 			(director->has_world_submission_for_renderer(p_renderer) || director->get_instance_count_for_renderer(p_renderer) != 0u);
 	if (director != nullptr) {
-		director->build_instance_buffer_for_renderer(p_renderer, instances,
-				p_renderer->is_shadow_instance_filter_enabled(), &instance_submission_asset_ids);
+		director->build_instance_buffer_for_renderer(p_renderer, instances, false, &instance_submission_asset_ids);
 	}
 	if (instances.is_empty() && has_primary_data && !director_owns_instance_set) {
 		InstanceDataGPU bootstrap_instance = {};
@@ -1218,8 +1216,7 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
 	{
 		LocalVector<InstanceGradingGPU> gradings;
 		if (director != nullptr) {
-			director->build_instance_grading_buffer_for_renderer(p_renderer, gradings,
-					p_renderer->is_shadow_instance_filter_enabled());
+			director->build_instance_grading_buffer_for_renderer(p_renderer, gradings);
 		}
 		if (gradings.is_empty() && !instances.is_empty()) {
 			// If director records are absent but the resident direct-data path
@@ -1899,7 +1896,7 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
         change.world_device_source_current = false;
         return gs_hlod_bundle::hlod_contract_change_action(change);
     }
-    if (is_shadow_instance_filter_enabled() || state.hlod_instance_rows == 0 ||
+    if (state.hlod_instance_rows == 0 ||
             state.hlod_grading_generation != state.instance_grading_defaults_generation.load(std::memory_order_relaxed) ||
             subsystem_state.sorting_pipeline.is_null() || subsystem_state.sorting_pipeline->get_sort_resource_device() != rd) {
         return resources_changed();
@@ -2357,7 +2354,6 @@ const char *GaussianSplatRenderer::hlod_streaming_unsupported_reason(const Insta
     // Conditions under which the HLOD cut can never become active; a streamed bundle would then draw nothing for
     // ever, so these setups keep the whole-tree / legacy resident route (reason keys as in prepare_hlod_frame).
     if (!get_lod_enabled()) { return "lod_disabled_canonical_leaves"; }
-    if (is_shadow_instance_filter_enabled()) { return "shadow_instance_filter"; }
     if (get_painterly_config().enabled) { return "unsupported_view_or_material"; } // Persistent renderer setting, known at publish.
     if (p_instance) {
         const bool identity = (p_instance->ids[1] & GS_INSTANCE_FLAG_ROTATION_IDENTITY) != 0 && p_instance->translation_scale[0] == 0.0f &&
@@ -2374,8 +2370,6 @@ const char *GaussianSplatRenderer::hlod_streaming_unsupported_reason(const Insta
 static const char *hlod_paged_reason_key(const char *p_base, bool p_publish) {
     const String base = p_base;
     if (base == "lod_disabled_canonical_leaves") { return "hlod_paged_lod_disabled"; }
-    if (base == "shadow_instance_filter") { return "hlod_paged_shadow_instance_filter"; }
-    if (base == "deformation_or_instance_domain") { return "hlod_paged_deformation_or_instance_domain"; }
     if (base == "unsupported_instance_transform_domain") { return "hlod_paged_non_identity_instance_transform"; }
     if (p_publish && base == "unsupported_view_or_material") { return "hlod_paged_painterly_enabled"; }
     return p_base;
@@ -3062,10 +3056,6 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     RenderingDevice *rd = get_device_state().rd;
     if (!rd || subsystem_state.sorting_pipeline.is_null() || subsystem_state.sorting_pipeline->get_sort_resource_device() != rd) {
         state.hlod_reason = "hlod_current_device_or_sort_resources_unavailable";
-        return 0;
-    }
-    if (is_shadow_instance_filter_enabled()) {
-        state.hlod_reason = "shadow_instance_filter";
         return 0;
     }
     const bool quantized = g_quantization_config.per_chunk_quantization;
