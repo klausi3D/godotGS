@@ -252,6 +252,9 @@ private:
     // scenario-wide teardown (see the NOTIFICATION_PREDELETE handler in the .cpp).
     RID last_known_scenario;
     bool visible_in_viewport = false;
+    // One-route PR-4: visible_in_viewport is false because of the camera-frustum test alone (not distance, tree or
+    // parent). The director keeps such a node's HLOD row so it can cast shadows from outside the camera's view.
+    bool viewport_frustum_culled = false;
     bool parent_visible = true;
     Node *parent_visibility_target = nullptr;
 

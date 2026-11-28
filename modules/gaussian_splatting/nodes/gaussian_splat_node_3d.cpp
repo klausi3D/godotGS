@@ -2169,7 +2169,9 @@ void GaussianSplatNode3D::_update_bounds() {
 
 void GaussianSplatNode3D::_update_visibility() {
     const bool previous_visibility = visible_in_viewport;
+    const bool previous_frustum_culled = viewport_frustum_culled;
     bool new_visibility = false;
+    bool new_frustum_culled = false;
 
     // In editor, preview_enabled controls actual rendering visibility (not just gizmos).
     // At runtime, preview_enabled is ignored so splats always render when visible.
@@ -2224,6 +2226,7 @@ void GaussianSplatNode3D::_update_visibility() {
                     RendererSceneCull::InstanceBounds bounds(visibility_bounds);
                     if (!bounds.in_frustum(frustum)) {
                         new_visibility = false;
+                        new_frustum_culled = true;
                     }
                 }
             }
@@ -2231,6 +2234,7 @@ void GaussianSplatNode3D::_update_visibility() {
     }
 
     visible_in_viewport = new_visibility;
+    viewport_frustum_culled = new_frustum_culled;
 
     if (render_instance.is_valid()) {
         if (RenderingServer *rs = RS::get_singleton()) {
@@ -2238,8 +2242,10 @@ void GaussianSplatNode3D::_update_visibility() {
         }
     }
 
-    if (previous_visibility != visible_in_viewport) {
+    if (previous_visibility != visible_in_viewport || previous_frustum_culled != viewport_frustum_culled) {
         _update_instance_params_in_director();
+    }
+    if (previous_visibility != visible_in_viewport) {
         emit_signal("viewport_visibility_changed", visible_in_viewport);
     }
 }
@@ -2846,6 +2852,10 @@ void GaussianSplatNode3D::_register_instance_in_director() {
             /*has_desired_residency_hint=*/true,
             GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT,
             effect_position_scale, effect_opacity_scale);
+    // One-route PR-4: registered with the pre-split visibility, so no consumer ever sees an off-screen node as drawable;
+    // then the frustum flag, then the scene visibility the HLOD rows follow (_update_instance_params_in_director).
+    director->set_instance_frustum_culled(get_instance_id(), viewport_frustum_culled);
+    _update_instance_params_in_director();
     // Push color grading to the freshly-registered director record so it lands
     // in the InstanceGradingGPU row on the next buffer rebuild. Without this,
     // the earlier setter/signal attempts that fired before registration were
@@ -2891,13 +2901,20 @@ void GaussianSplatNode3D::_update_instance_params_in_director() {
         return;
     }
     if (GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
+        // One-route PR-4: scene visibility (parent, tree, max distance) and the camera-frustum cull travel apart. The
+        // director's canonical consumers draw visible && !frustum_culled, which is the old visibility exactly; the HLOD
+        // rows follow `visible` alone. Ordered so that no consumer sees an off-screen node as drawable in between: the
+        // cull flag is raised before, and lowered after, the visibility update.
+        const bool scene_visible = parent_visible && (visible_in_viewport || viewport_frustum_culled) && is_visible_in_tree();
+        if (viewport_frustum_culled) { director->set_instance_frustum_culled(get_instance_id(), true); }
         director->update_instance_params(get_instance_id(), opacity, lod_bias, _get_instance_flags(), cast_shadow,
                 _get_instance_wind_intensity(), _get_instance_wind_mode(),
                 _get_instance_wind_direction(), _get_instance_wind_frequency(),
-                parent_visible && visible_in_viewport && is_visible_in_tree(),
+                scene_visible,
                 /*has_desired_residency_hint=*/true,
                 GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT,
                 effect_position_scale, effect_opacity_scale);
+        if (!viewport_frustum_culled) { director->set_instance_frustum_culled(get_instance_id(), false); }
 
         // Cache the scene-effector filter state on the InstanceRecord so the
         // render thread never has to read these properties back from the live

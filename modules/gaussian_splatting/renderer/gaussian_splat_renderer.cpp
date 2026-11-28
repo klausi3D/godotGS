@@ -2146,12 +2146,91 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     return refuse(gs_shadow_caster::Refusal::NONE);
 }
 
+bool GaussianSplatRenderer::prepare_hlod_light_view_casters() {
+    auto &state = get_resource_state();
+    const gs_shadow_caster::FrameRecord &record = state.hlod_shadow_caster_record;
+    const uint64_t server_frame = gs_live_rasterizer() ? gs_live_rasterizer()->get_frame_number() : UINT64_MAX;
+    gs_shadow_caster::CasterSource source = gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND;
+#ifdef TESTS_ENABLED
+    // PR-4 forcing control, a runtime switch: the light views take the main view's object records only (the pre-PR-4
+    // list). An object outside the camera frustum then casts nothing, so the light-view gate must turn red.
+    if (OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_SHADOW_CASTERS_MAIN_VIEW_ONLY") == "1") {
+        source = gs_shadow_caster::CasterSource::MAIN_VIEW_LIST;
+    }
+#endif
+    auto &content = state.hlod_shadow_light_view;
+    const auto &rows = state.hlod_instance_row_data.instances;
+    if (content.matches(server_frame, record, source) && state.hlod_shadow_light_record.valid &&
+            state.hlod_shadow_face_cull.matches(state.hlod_shadow_light_record, server_frame) &&
+            state.hlod_shadow_row_margins.size() == rows.size()) {
+        return true;
+    }
+    content.clear();
+    state.hlod_shadow_light_record = gs_shadow_caster::FrameRecord();
+    state.hlod_shadow_face_cull.clear();
+    if (!record.valid || record.row_casts.size() != rows.size()) { return false; }
+    // Per-row displacement bound of every row (wind and position effectors), formed from the rows alone: an object
+    // outside the camera frustum carries its own margin into its light-view support (hlod_shadow_face_cull.h).
+    const auto wind = gs::settings::get_wind_settings(ProjectSettings::get_singleton());
+    GaussianSplatting::TileRenderParams params;
+    // Uses the existing director world_mutex only to copy its selected payload, exactly as the caster does.
+    gs_wind::fill_frame_params(this, 0.0, params);
+    GsSplatShadowCaster::DeformationUniform effects;
+    GaussianSplatting::pack_deformation_effectors(params, effects.effector_meta, effects.effector_spheres,
+            effects.effector_configs, effects.effector_opacity_configs);
+    double effector_push = 0.0;
+    for (uint32_t slot = 0; slot < uint32_t(effects.effector_meta[0]); ++slot) {
+        if (effects.effector_configs[slot][0] > 0.5f && effects.effector_opacity_configs[slot][0] > 0.5f) {
+            effector_push += std::abs(double(effects.effector_configs[slot][1]));
+        }
+    }
+    auto &row_animated = state.hlod_shadow_row_animated;
+    auto &row_margins = state.hlod_shadow_row_margins;
+    row_animated.resize(rows.size());
+    row_margins.resize(rows.size());
+    real_t owner_margin = 0;
+    for (uint32_t row = 0; row < rows.size(); ++row) {
+        const bool casts = record.row_casts[row] != 0;
+        row_animated[row] = gs_wind::wind_active_on_casting_row(wind, rows[row], casts) ||
+                gs_shadow_refresh::effectors_active_on_casting_row(rows[row], casts, effects.effector_meta,
+                        effects.effector_spheres, effects.effector_configs, effects.effector_opacity_configs);
+        const double margin = gs_wind::frame_displacement_bound(wind, &rows[row], 1, effector_push,
+                effects.effector_meta[3] <= 0.5f);
+        real_t rounded = real_t(margin);
+        if (double(rounded) < margin) { rounded = std::nextafter(rounded, std::numeric_limits<real_t>::infinity()); }
+        row_margins[row] = rounded;
+        owner_margin = MAX(owner_margin, rounded);
+    }
+    state.hlod_shadow_owner_margin = owner_margin;
+    if (!gs_shadow_light_view::build_content(record, state.hlod_shadow_content, state.hlod_instance_region,
+                state.hlod_instance_row_data, state.hlod_relative.shadow_instance_geometry, source, server_frame, content)) {
+        return false;
+    }
+    gs_shadow_light_view::light_record(record, content, state.hlod_shadow_light_record);
+    // Same rows and margins as the refresh index: this RS frame's per-view caster lists cull against it.
+    state.hlod_shadow_face_cull.build(state.hlod_shadow_light_record, content.list, rows, row_margins, server_frame);
+    return state.hlod_shadow_face_cull.valid;
+}
+
+gs_shadow_light_view::Caps GaussianSplatRenderer::hlod_light_view_caps() const {
+    gs_shadow_light_view::Caps caps;
+    // One light view never submits more object splats than one main view's cap (C, the cap objects reserve from).
+    caps.max_splats = get_hlod_view_splat_cap();
+#ifdef TESTS_ENABLED
+    // PR-4 cap control, a runtime switch: a small object cap must refuse and count, never silently drop.
+    const String max_objects = OS::get_singleton() ? OS::get_singleton()->get_environment("GODOTGS_TEST_SHADOW_LIGHT_VIEW_MAX_OBJECTS") : String();
+    if (!max_objects.is_empty() && max_objects.is_valid_int() && max_objects.to_int() >= 0) {
+        caps.max_objects = uint32_t(MIN(max_objects.to_int(), int64_t(UINT32_MAX)));
+    }
+#endif
+    return caps;
+}
+
 void GaussianSplatRenderer::collect_hlod_shadow_refresh_owners(const PagedArray<RID> &p_visible,
         LocalVector<gs_shadow_refresh::Owner> &r_owners) {
     r_owners.clear();
     auto *storage = RendererRD::GaussianSplatStorage::get_singleton();
     if (!storage) { return; }
-    const auto wind = gs::settings::get_wind_settings(ProjectSettings::get_singleton());
     HashSet<uint64_t> indexed_renderers; // Publish one stable list owner per shared renderer, not per storage RID.
     for (uint64_t i = 0; i < p_visible.size(); ++i) {
         const RID owner_rid = p_visible[i];
@@ -2177,38 +2256,12 @@ void GaussianSplatRenderer::collect_hlod_shadow_refresh_owners(const PagedArray<
         // World-space bounds (the World3D/Node3D producers transform their local bounds). gaussian_get_aabb() is
         // instance-local: the scene cull applies the instance transform to it (#1548).
         owner.bounds = storage->gaussian_get_world_aabb(owner_rid);
-        GaussianSplatting::TileRenderParams params;
-        // Uses the existing director world_mutex only to copy its selected payload, exactly as the caster does.
-        gs_wind::fill_frame_params(renderer.ptr(), 0.0, params);
-        GsSplatShadowCaster::DeformationUniform effects;
-        GaussianSplatting::pack_deformation_effectors(params, effects.effector_meta, effects.effector_spheres,
-                effects.effector_configs, effects.effector_opacity_configs);
-        double effector_push = 0.0;
-        for (uint32_t slot = 0; slot < uint32_t(effects.effector_meta[0]); ++slot) {
-            if (effects.effector_configs[slot][0] > 0.5f && effects.effector_opacity_configs[slot][0] > 0.5f) {
-                effector_push += std::abs(double(effects.effector_configs[slot][1]));
-            }
-        }
+        // The light views' caster list of this RS frame (light-view demand, PR-4) with its per-row margins; the per-view
+        // lists cull against the same snapshot, so the index and the casters describe one set.
+        if (!renderer->prepare_hlod_light_view_casters()) { continue; }
         const auto &rows = state.hlod_instance_row_data.instances;
-        LocalVector<uint32_t> row_animated;
-        LocalVector<real_t> row_margins;
-        row_animated.resize(rows.size());
-        row_margins.resize(rows.size());
-        real_t owner_margin = 0;
-        for (uint32_t row = 0; row < rows.size(); ++row) {
-            const bool casts = record.row_casts[row] != 0;
-            row_animated[row] = gs_wind::wind_active_on_casting_row(wind, rows[row], casts) ||
-                    gs_shadow_refresh::effectors_active_on_casting_row(rows[row], casts, effects.effector_meta,
-                            effects.effector_spheres, effects.effector_configs, effects.effector_opacity_configs);
-            const double margin = gs_wind::frame_displacement_bound(wind, &rows[row], 1, effector_push,
-                    effects.effector_meta[3] <= 0.5f);
-            real_t rounded = real_t(margin);
-            if (double(rounded) < margin) { rounded = std::nextafter(rounded, std::numeric_limits<real_t>::infinity()); }
-            row_margins[row] = rounded;
-            owner_margin = MAX(owner_margin, rounded);
-        }
         auto &index = state.hlod_shadow_index;
-        auto region_content = state.hlod_shadow_content;
+        auto region_content = state.hlod_shadow_light_view.list;
         for (uint32_t i = 0; i < region_content.geometry.size() && i < region_content.draws.size(); ++i) {
             const uint32_t row = region_content.draws[i].instance_id;
             if (row >= rows.size()) { continue; }
@@ -2217,15 +2270,17 @@ void GaussianSplatRenderer::collect_hlod_shadow_refresh_owners(const PagedArray<
                 region_content.geometry[i].payload = gs_shadow_refresh::hash_value(region_content.geometry[i].payload, *digest);
             }
         }
-        index.rebuild(region_content, record, rows, row_margins, row_animated);
-        // Same rows and margins as the index: this RS frame's per-view caster lists cull against it.
-        state.hlod_shadow_face_cull.build(record, state.hlod_shadow_content, rows, row_margins,
-                gs_live_rasterizer() ? gs_live_rasterizer()->get_frame_number() : UINT64_MAX);
+        index.rebuild(region_content, state.hlod_shadow_light_record, rows, state.hlod_shadow_row_margins,
+                state.hlod_shadow_row_animated);
+        // Capped light views admit objects in camera order: that order joins the light's content identity when it binds.
+        gs_shadow_light_view::set_index_selection(index, state.hlod_shadow_light_view, state.hlod_shadow_light_record,
+                renderer->hlod_light_view_caps());
         owner.content = &index;
         indexed_renderers.insert(renderer_key);
-        owner.bounds.grow_by(owner_margin);
-        // A shared world's admitted objects can move beyond the world's storage AABB. Keep the coarse test enclosing
-        // the whole published set; only the per-record query below decides whether this particular lamp has content.
+        owner.bounds.grow_by(state.hlod_shadow_owner_margin);
+        // A shared renderer's casting objects can lie beyond the visible owner's storage AABB (off-screen casters are in
+        // the light views' list). Keep the coarse test enclosing that whole set; only the per-record query below decides
+        // whether this particular lamp has content.
         if (!index.cells.is_empty()) { owner.bounds = gs_shadow_refresh::enclosing_merge(owner.bounds, index.cells[0].bounds); }
         r_owners.push_back(owner);
     }
@@ -2237,8 +2292,16 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
     auto &state = get_resource_state();
     // Also covers directional-only scenes and direct shadow hooks. The generation check makes repeated passes
     // upload-free; rows are never deferred until prepare_hlod_frame (which runs after these passes).
-    const gs_shadow_caster::Refusal rows_refusal = refresh_hlod_shadow_rows();
-    const gs_shadow_caster::FrameRecord &record = state.hlod_shadow_caster_record;
+    gs_shadow_caster::Refusal rows_refusal = refresh_hlod_shadow_rows();
+    // Light-view demand (renderer/hlod_shadow_light_view.h, one-route PR-4): the passes plan against the light views'
+    // list (the main view's world records plus every casting object of the current rows), never the main view's objects.
+    if (rows_refusal == gs_shadow_caster::Refusal::NONE && state.hlod_shadow_caster_record.valid &&
+            !prepare_hlod_light_view_casters()) {
+        rows_refusal = gs_shadow_caster::Refusal::ROWS_MISMATCH;
+    }
+    const bool light_list = rows_refusal == gs_shadow_caster::Refusal::NONE && state.hlod_shadow_light_record.valid;
+    const gs_shadow_caster::FrameRecord &record = light_list ? state.hlod_shadow_light_record : state.hlod_shadow_caster_record;
+    const gs_shadow_light_view::Content &content = state.hlod_shadow_light_view;
     const InstancePipelineBuffers &buffers = state.hlod_relative.buffers;
     RenderingDevice *main_device = RenderingDevice::get_singleton();
     // The record must name the relative bundle that still exists: same build, the draw list it was recorded with (no
@@ -2254,7 +2317,10 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
             valid_buffer(buffers.visible_chunk_buffer);
     // Cube views arrive before Godot converts this light's combined mesh/splat cube into the atlas. Explicit type
     // and projection checks prevent identity cameras or direct paraboloids from masquerading as directional views.
-    gs_shadow_caster::PassPlan plan = gs_shadow_caster::plan_pass(record, r_result.light_pass, bundle_current, rows_refusal);
+    // The instance-slot limit binds the list this view finally draws (finish_slots below), not the uncapped light list.
+    gs_shadow_caster::PassPlan plan = light_list
+            ? gs_shadow_light_view::plan_light_pass(record, r_result.light_pass, bundle_current, rows_refusal)
+            : gs_shadow_caster::plan_pass(record, r_result.light_pass, bundle_current, rows_refusal);
 #ifdef TESTS_ENABLED
     // GS-COMBINED-1 forcing control 3 (disable_shadow_caster_pass), as a runtime switch: the caster pass draws nothing and
     // refuses, so S1 must turn red (tests/runtime/gs_combined_1_verdict.py CONTROLS[3]).
@@ -2308,40 +2374,64 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
         deformation.frame_anchor[2] = record.camera.z;
         const Projection light_from_frame = gs_shadow_caster::frame_relative_shadow_clip(p_light_projection,
                 p_light_transform, p_flip_y, record.camera);
-        // Per-view caster list (renderer/hlod_shadow_face_cull.h): only records whose caster support can reach this
-        // view, uploaded byte for byte from the published list. Without a snapshot for this exact list and RS frame the
-        // view draws the whole list as before. Either way the depth written is identical.
+        // Per-view caster list (renderer/hlod_shadow_face_cull.h): only records of the light views' list whose caster
+        // support can reach this view, uploaded byte for byte. The whole-list reference (TEST-ONLY SVW) takes every
+        // casting record instead; either way the depth written is identical. Then the per-light-view caps
+        // (hlod_shadow_light_view.h) admit the reaching objects whole, and count every object they refuse.
         const uint64_t server_frame = gs_live_rasterizer() ? gs_live_rasterizer()->get_frame_number() : UINT64_MAX;
-        bool view_list = state.hlod_shadow_face_cull.matches(record, server_frame) &&
-                state.hlod_shadow_content.gpu_draws.size() == record.draw_count;
+        bool view_list = state.hlod_shadow_face_cull.matches(record, server_frame) && content.size() == record.draw_count;
         bool unsafe_view_list = false;
 #ifdef TESTS_ENABLED
         view_list = view_list && !GSSplatIdentityTestControl::shadow_view_lists_disabled.load();
         unsafe_view_list = GSSplatIdentityTestControl::shadow_view_lists_unsafe.load();
 #endif
         gs_shadow_face_cull::ListStats list_stats;
+        auto &list = state.hlod_shadow_view_list;
         if (view_list) {
             const gs_shadow_face_cull::View view(light_from_frame, record.camera, p_atlas_rect.size, inputs.perspective,
                     unsafe_view_list ? 0.0 : gs_shadow_face_cull::kGuardTexels);
-            gs_shadow_face_cull::build_view_list(state.hlod_shadow_face_cull, record.row_casts, view,
-                    state.hlod_shadow_view_list, list_stats, unsafe_view_list);
-            auto &view_draws = state.hlod_shadow_view_draws;
-            view_draws.resize(state.hlod_shadow_view_list.size());
-            for (uint32_t i = 0; i < view_draws.size(); ++i) {
-                view_draws[i] = state.hlod_shadow_content.gpu_draws[state.hlod_shadow_view_list[i]];
+            gs_shadow_face_cull::build_view_list(state.hlod_shadow_face_cull, record.row_casts, view, list, list_stats,
+                    unsafe_view_list);
+        } else {
+            // Whole list: every casting record (the shader rejects the others exactly so). It proves no face empty.
+            list.clear();
+            list_stats.total = content.size();
+            for (uint32_t i = 0; i < content.size(); ++i) {
+                const uint32_t row = content.list.gpu_draws[i].instance_id;
+                if (row < record.row_casts.size() && record.row_casts[row] == 0) {
+                    ++list_stats.culled_noncasting;
+                    continue;
+                }
+                list.push_back(i);
+                list_stats.listed_splats += content.list.geometry[i].splats;
             }
-            inputs.view_draws = &view_draws;
-            inputs.draw_count = view_draws.size();
-            inputs.instance_slots = uint32_t(uint64_t(view_draws.size()) * uint64_t(record.max_chunk_splats));
-            plan.instance_slots = inputs.instance_slots;
+            if (list.is_empty() && content.size() > 0) { list.push_back(0); } // Non-casting: emits nothing.
+            list_stats.listed = list.size();
+        }
+        gs_shadow_light_view::CapStats cap_stats;
+        gs_shadow_light_view::apply_caps(content, hlod_light_view_caps(), list, list_stats, cap_stats);
+        auto &view_draws = state.hlod_shadow_view_draws;
+        view_draws.resize(list.size());
+        for (uint32_t i = 0; i < view_draws.size(); ++i) {
+            view_draws[i] = content.list.gpu_draws[list[i]];
+        }
+        inputs.view_draws = &view_draws;
+        inputs.draw_count = view_draws.size();
+        if (view_list) {
             // S1 per light face (PR-3): this view reports its own listed splats; a placeholder-only list is proven empty.
             gs_shadow_face_cull::apply_view_list(plan, list_stats);
-            listed_view = true;
-            listed_records = list_stats.listed;
-            available_records = list_stats.total;
+        } else {
+            plan.casters = list_stats.listed_splats;
         }
+        gs_shadow_light_view::apply_cap_outcome(plan, cap_stats);
+        gs_shadow_light_view::finish_slots(plan, view_draws.size(), record.max_chunk_splats);
+        inputs.instance_slots = plan.instance_slots;
+        listed_view = view_list;
+        listed_records = list_stats.listed;
+        available_records = list_stats.total;
+        state.hlod_shadow_caster_stats.source = content.source;
         String error;
-        if (!splat_shadow_caster->draw(main_device, p_shadow_framebuffer, p_atlas_rect, light_from_frame, inputs, error)) {
+        if (plan.draws() && !splat_shadow_caster->draw(main_device, p_shadow_framebuffer, p_atlas_rect, light_from_frame, inputs, error)) {
             WARN_PRINT_ONCE(vformat("[GS Shadow] HLOD splat caster pass not drawn: %s", error));
             plan = gs_shadow_caster::PassPlan();
             plan.refusal = gs_shadow_caster::Refusal::PIPELINE_UNAVAILABLE;

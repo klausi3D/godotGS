@@ -942,6 +942,12 @@ public:
     bool refresh_hlod_instance_rows(gs_shadow_caster::Refusal *r_shadow_refusal = nullptr);
     // Render thread, before positional cache decisions or the first directional shadow pass; retains the previous list.
     gs_shadow_caster::Refusal refresh_hlod_shadow_rows();
+    // Render thread, after refresh_hlod_shadow_rows() succeeded for this RS frame: forms the light views' caster list
+    // (renderer/hlod_shadow_light_view.h: the main view's world records plus every casting object of the current rows),
+    // the per-row margins and the per-view culling snapshot over it, once per RS frame. False when they cannot be formed.
+    bool prepare_hlod_light_view_casters();
+    // The per-light-view caster caps (hlod_shadow_light_view.h).
+    gs_shadow_light_view::Caps hlod_light_view_caps() const;
     // Row freshness for HLOD instance rows: instance-store generation mixed with the sphere-effector generation.
     uint64_t hlod_row_generation(const GaussianSplatSceneDirector *p_director) const;
     bool hlod_shadow_rows_latched() const;

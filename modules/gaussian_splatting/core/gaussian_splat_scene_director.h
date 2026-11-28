@@ -170,6 +170,10 @@ public:
 			bool p_visible = true, bool p_has_desired_residency_hint = false,
 			int32_t p_desired_residency_hint = SUBMISSION_RESIDENCY_HINT_RESIDENT,
 			float p_effect_position_scale = 1.0f, float p_effect_opacity_scale = 1.0f);
+	// One-route PR-4: the node's CPU camera-frustum cull, apart from its scene visibility (`p_visible` above). The HLOD
+	// route's rows and shadow caster keys ignore it (an off-screen object still casts into a light view); every other
+	// consumer draws only visible && !frustum_culled. A flip invalidates exactly as a visibility flip does.
+	void set_instance_frustum_culled(ObjectID p_node_id, bool p_frustum_culled);
 	void unregister_instance(ObjectID p_node_id);
     void update_instance_lods_for_renderer(const GaussianSplatRenderer *p_renderer, const Vector3 &p_camera_pos,
             const LODConfig &p_lod_config, float p_hysteresis_zone);

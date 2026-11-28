@@ -6,6 +6,7 @@
 #include "core/math/math_funcs.h"
 #include <cstring>
 #include <limits>
+#include <vector>
 
 namespace gs_shadow_refresh {
 
@@ -94,6 +95,7 @@ struct SpatialRecord {
 	uint64_t digest = 0;
 	bool animated = false;
 	uint32_t next = UINT32_MAX;
+	uint32_t source = UINT32_MAX; // Index of the record in the published list the index was rebuilt from.
 };
 
 // Fixed-depth sparse octree of record centres, with aggregate *full inflated bounds* at every node (large records
@@ -116,6 +118,28 @@ struct ContentIndex {
 			animated |= p_record.animated;
 		}
 	};
+	// Per-light-view caps (hlod_shadow_light_view.h, one-route PR-4). The digest above is deliberately camera- and
+	// order-free, but a capped light view admits its objects in camera-distance order: when the casters a light can
+	// reach exceed the caps, which of them cast depends on that order. `selection` lets prepare_light() add the
+	// light's admission order to its content identity exactly then (selection_digest).
+	struct Selection {
+		LocalVector<uint32_t> record_caster; // Per published record: caster index (priority order) or UINT32_MAX.
+		LocalVector<uint64_t> caster_keys; // Stable row key per caster, in priority order.
+		LocalVector<uint64_t> caster_splats;
+		uint64_t total_splats = 0;
+		uint32_t max_objects = UINT32_MAX;
+		uint64_t max_splats = UINT64_MAX;
+		bool may_cap() const { return caster_keys.size() > max_objects || total_splats > max_splats; }
+		void clear() {
+			record_caster.clear();
+			caster_keys.clear();
+			caster_splats.clear();
+			total_splats = 0;
+			max_objects = UINT32_MAX;
+			max_splats = UINT64_MAX;
+		}
+	};
+	Selection selection;
 	LocalVector<SpatialRecord> records;
 	LocalVector<Cell> cells;
 	void build() {
@@ -153,6 +177,10 @@ struct ContentIndex {
 			const LocalVector<uint32_t> &p_animated);
 	void query(uint32_t p_cell, const Vector3 &p_center, real_t p_radius,
 			uint64_t &r_digest, uint32_t &r_count, bool &r_animated) const;
+	void collect_casters(uint32_t p_cell, const Vector3 &p_center, real_t p_radius, bool p_enclosed, std::vector<uint8_t> &r_reached) const;
+	// 0 when the caps cannot bind for this light's sphere; otherwise a digest of the casters it can reach, in admission
+	// order. Over-approximates per view: a face that reaches fewer casters is refreshed with its light.
+	uint64_t selection_digest(const Vector3 &p_center, real_t p_radius) const;
 };
 
 // Godot's spot shadow projection has axial length range and base radius range*tan(angle). The apex-centred sphere
@@ -201,6 +229,43 @@ inline void ContentIndex::query(uint32_t p_cell, const Vector3 &p_center, real_t
 	}
 }
 
+inline void ContentIndex::collect_casters(uint32_t p_cell, const Vector3 &p_center, real_t p_radius, bool p_enclosed,
+		std::vector<uint8_t> &r_reached) const {
+	const Cell &cell = cells[p_cell];
+	if (!p_enclosed && !sphere_intersects_bounds(p_center, p_radius, cell.bounds)) { return; }
+	const bool enclosed = p_enclosed || sphere_contains_bounds(p_center, p_radius, cell.bounds);
+	for (uint32_t i = cell.head; i != UINT32_MAX; i = records[i].next) {
+		const SpatialRecord &record = records[i];
+		if (!enclosed && !sphere_intersects_bounds(p_center, p_radius, record.bounds)) { continue; }
+		if (record.source < selection.record_caster.size()) {
+			const uint32_t caster = selection.record_caster[record.source];
+			if (caster < r_reached.size()) { r_reached[caster] = 1; }
+		}
+	}
+	for (uint32_t child : cell.children) {
+		if (child != UINT32_MAX) { collect_casters(child, p_center, p_radius, enclosed, r_reached); }
+	}
+}
+
+inline uint64_t ContentIndex::selection_digest(const Vector3 &p_center, real_t p_radius) const {
+	if (!selection.may_cap() || cells.is_empty()) { return 0; }
+	std::vector<uint8_t> reached(selection.caster_keys.size(), 0);
+	collect_casters(0, p_center, p_radius, false, reached);
+	uint32_t count = 0;
+	uint64_t splats = 0;
+	for (uint32_t c = 0; c < reached.size(); ++c) {
+		if (!reached[c]) { continue; }
+		++count;
+		splats += c < selection.caster_splats.size() ? selection.caster_splats[c] : 0;
+	}
+	if (count <= selection.max_objects && splats <= selection.max_splats) { return 0; }
+	uint64_t digest = hash_value(HASH_SEED, count);
+	for (uint32_t c = 0; c < reached.size(); ++c) {
+		if (reached[c]) { digest = hash_value(digest, selection.caster_keys[c]); } // Priority order is the caster order.
+	}
+	return digest;
+}
+
 // No camera, list upload/build counter, whole-cut revision, or dense row index in the content identity.
 inline uint64_t record_digest(const DrawnNodeGPU &p_draw, const Geometry &p_geometry, uint64_t p_row_digest) {
 	uint64_t digest = hash_value(p_row_digest, p_geometry.chunk_key);
@@ -245,6 +310,7 @@ inline void ContentIndex::rebuild(const PublishedContent &p_content, const gs_sh
 		spatial.bounds = record_bounds(p_content.geometry[i], row, p_rows[row], p_margins[row]);
 		spatial.digest = record_digest(draw, p_content.geometry[i], row_digests[row]);
 		spatial.animated = p_animated[row] != 0;
+		spatial.source = i;
 		records.push_back(spatial);
 	}
 	build();
@@ -314,6 +380,8 @@ inline LightUpdate prepare_light(const LocalVector<Owner> &p_owners, const Vecto
 			owner.animated = false;
 			if (!source.content->cells.is_empty()) {
 				source.content->query(0, p_center, p_radius, owner.revision, owner.record_count, owner.animated);
+				// A capped light view's admitted casters follow the camera's distance order (one-route PR-4).
+				owner.revision += source.content->selection_digest(p_center, p_radius);
 			}
 			if (owner.record_count == 0) { continue; }
 		}

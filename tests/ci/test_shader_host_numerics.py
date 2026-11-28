@@ -933,14 +933,26 @@ class HlodPositionalRefreshTests(unittest.TestCase):
                          "record.bundle_builds != state.hlod_bundle_builds", "record.draw_list_upload != state.hlod_draw_list_uploads",
                          "record.row_casts.size() != state.hlod_instance_row_data.instances.size()",
                          "owner.bounds = storage->gaussian_get_world_aabb(owner_rid)",
-                         "gs_wind::wind_active_on_casting_row(wind, rows[row], casts)",
-                         "effectors_active_on_casting_row(rows[row], casts, effects.effector_meta,",
-                         "pack_deformation_effectors", "owner.bounds.grow_by",
-                         "frame_displacement_bound(wind, &rows[row], 1, effector_push",
-                         "index.rebuild(region_content, record, rows, row_margins, row_animated)",
+                         "if (!renderer->prepare_hlod_light_view_casters()) { continue; }",
+                         "auto region_content = state.hlod_shadow_light_view.list;",
+                         "owner.bounds.grow_by(state.hlod_shadow_owner_margin)",
+                         "index.rebuild(region_content, state.hlod_shadow_light_record, rows, state.hlod_shadow_row_margins,",
                          "owner.content = &index", "indexed_renderers.has(renderer_key)", "indexed_renderers.insert(renderer_key)",
                          "owner.owner = renderer_key", "gs_shadow_refresh::enclosing_merge(owner.bounds, index.cells[0].bounds)"):
             self.assertIn(required, collect)
+        # One-route PR-4: the per-row wind/effector margins and animation flags the index and the per-view caster lists
+        # share are formed once per RS frame with the light views' list (prepare_hlod_light_view_casters), from the rows.
+        prepare = host[host.index("bool GaussianSplatRenderer::prepare_hlod_light_view_casters("):host.index("gs_shadow_light_view::Caps GaussianSplatRenderer::hlod_light_view_caps(")]
+        for required in ("gs_wind::wind_active_on_casting_row(wind, rows[row], casts)",
+                         "effectors_active_on_casting_row(rows[row], casts, effects.effector_meta,",
+                         "pack_deformation_effectors",
+                         "frame_displacement_bound(wind, &rows[row], 1, effector_push",
+                         "state.hlod_shadow_owner_margin = owner_margin;",
+                         "gs_shadow_light_view::build_content(record, state.hlod_shadow_content,",
+                         "state.hlod_shadow_face_cull.build(state.hlod_shadow_light_record, content.list, rows, row_margins, server_frame)"):
+            self.assertIn(required, prepare)
+        self.assertLess(host.index("bool GaussianSplatRenderer::prepare_hlod_light_view_casters("),
+                        host.index("void GaussianSplatRenderer::collect_hlod_shadow_refresh_owners("))
         self.assertNotRegex(collect, r"owner\.revision\s*[+^|*/-]?=", "collector must not supply a global list key")
         self.assertIn("(p_meta[3] > 0.5f && (mask & (1u << slot)) == 0)", self.source)
         self.assertIn("if (!p_casts) { return false; }", self.source)
@@ -976,7 +988,14 @@ class HlodPositionalRefreshTests(unittest.TestCase):
             self.assertIn(required, digest)
         prepare = self.source[self.source.index("inline LightUpdate prepare_light("):]
         self.assertIn("owner.revision = 0;", prepare)
-        self.assertEqual(re.findall(r"owner\.revision\s*[+^|*/-]?=", prepare), ["owner.revision ="])
+        # One-route PR-4 (Codex P2 on #1575): the single admitted exception. A capped light view admits its casters in camera
+        # order, so exactly that order joins the key, and only when the caps bind for this light's sphere.
+        self.assertEqual(re.findall(r"owner\.revision\s*[+^|*/-]?=", prepare), ["owner.revision =", "owner.revision +="])
+        self.assertIn("owner.revision += source.content->selection_digest(p_center, p_radius);", prepare)
+        selection = self.source[self.source.index("inline uint64_t ContentIndex::selection_digest("):self.source.index("inline uint64_t record_digest(")]
+        self.assertIn("if (!selection.may_cap() || cells.is_empty()) { return 0; }", selection)
+        self.assertIn("if (count <= selection.max_objects && splats <= selection.max_splats) { return 0; }", selection)
+        self.assertNotIn("camera", re.sub(r"//[^\n]*", "", selection), "the admission order enters as caster order, never as a camera position")
         self.assertNotIn("source.revision", prepare, "light-local digest must not mix in a whole-owner/list revision")
         self.assertIn("owner.animated = false;", prepare)
         self.assertIn("source.content->query(0, p_center, p_radius, owner.revision, owner.record_count, owner.animated)", prepare)

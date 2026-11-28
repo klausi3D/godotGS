@@ -4,12 +4,14 @@
 // Splat shadow casters on the HLOD route (#1095, #1163; docs/architecture/adr-one-route-many-producers.md, F5 "light
 // views"). Device-free planning for the light-view caster pass, shared by the renderer and the CPU doctests.
 //
-// Caster list: the main view's HLOD draw list, exactly as that view uploaded it (world records of its cut plus the
-// admitted node instances' records, one DrawnNodeGPU per node or chunk). Every caster the shadow map receives is a splat
-// the color view drew; objects the budget rule refused cast nothing, and nothing outside the view's cut casts (the
-// light-view cut is a later slice). Forward+ renders the shadow passes of a frame BEFORE that frame's GS main view, so a
-// shadow pass consumes the previous main view's draw list and atlas, but CURRENT rows (ADR dynamics §6.6.1, O9).
-// World offsets retain that view's camera; instance offsets use current translation minus that same camera.
+// Caster list: formed per light view, never copied from the main view's object records (one-route ADR 12.7 PR-4,
+// renderer/hlod_shadow_light_view.h). Its world part is the world records of the previous main view's cut, exactly as
+// that view uploaded them (the per-light world cut is PR-5). Its object part is light-view demand: every casting node
+// instance of the CURRENT bundle rows (resident whole), whether or not the main view drew it, admitted whole against
+// per-light-view caps with a counted refusal. Forward+ renders the shadow passes of a frame BEFORE that frame's GS main
+// view, so a shadow pass consumes the previous main view's world records, anchor and atlas, but CURRENT rows (ADR
+// dynamics §6.6.1, O9). World offsets retain that view's camera; instance offsets use current translation minus that
+// same camera, so frame 0 (no main view yet) still refuses with NO_ACTIVE_HLOD_VIEW.
 //
 // Representation: depth only, written into Godot's directional/spot atlas rect or omni cube face with Godot's projection
 // and depth convention (reverse-Z, depth correction, directional pancake clamp). Godot converts the combined mesh/splat
@@ -53,6 +55,9 @@ enum class Refusal : uint8_t {
 	ROWS_MISMATCH, // The previous list's ordered row identities/assets no longer name the current rows.
 	ROWS_NOT_CURRENT, // Current rows could not be uploaded or changed during the sync.
 	ROUTE_NOT_HLOD, // The renderer owns no HLOD shadow route (one-route PR-2: there is no canonical shadow pass).
+	// Casters reached this light view, but its per-light caps admitted none of them (hlod_shadow_light_view.h). Every
+	// refused object is counted (PassPlan::objects_refused); the view draws nothing rather than a silent subset.
+	LIGHT_VIEW_CAP,
 };
 
 inline const char *refusal_reason(Refusal p_refusal) {
@@ -83,6 +88,8 @@ inline const char *refusal_reason(Refusal p_refusal) {
 			return "shadow_caster_rows_not_current";
 		case Refusal::ROUTE_NOT_HLOD:
 			return "shadow_caster_route_not_hlod";
+		case Refusal::LIGHT_VIEW_CAP:
+			return "shadow_caster_light_view_cap_exceeded";
 	}
 	return "shadow_caster_unknown";
 }
@@ -112,6 +119,9 @@ struct FrameRecord {
 	LocalVector<uint64_t> row_asset_ids;
 	LocalVector<uint32_t> row_in_list; // One bit per row, for admission/entry accounting (not a new cut).
 	uint64_t world_list_splats = 0; // World payload before applying this frame's cast flag.
+	// Chunk-table index of the instance region's first chunk (the world's node count; 0 when P0 is absent): an object
+	// record names chunk object_chunk_base + asset.first_chunk + c, exactly as the main view's object records do.
+	uint32_t object_chunk_base = 0;
 
 	uint64_t casters() const { return world_splats + instance_splats; }
 };
@@ -212,6 +222,14 @@ inline void complete_record(FrameRecord &r_record, uint32_t p_world_records, uin
 	r_record.valid = true;
 }
 
+// Where a light view's object casters come from (hlod_shadow_light_view.h). MAIN_VIEW_LIST is the pre-PR-4 source: a
+// TEST-ONLY forcing control (GODOTGS_TEST_SHADOW_CASTERS_MAIN_VIEW_ONLY), never a production fallback.
+enum class CasterSource : uint8_t { LIGHT_VIEW_DEMAND, MAIN_VIEW_LIST };
+
+inline const char *caster_source_name(CasterSource p_source) {
+	return p_source == CasterSource::MAIN_VIEW_LIST ? "hlod_main_view_draw_list" : "hlod_light_view_demand";
+}
+
 struct PassPlan {
 	Refusal refusal = Refusal::NONE;
 	uint32_t instance_slots = 0;
@@ -219,6 +237,13 @@ struct PassPlan {
 	// The pass's per-view list proved that no record can reach its light face (hlod_shadow_face_cull.h placeholder): it
 	// draws, writes the face's (empty) depth and submits 0 casters. Its own outcome, never a dropped face (PR-3).
 	bool proven_empty = false;
+	// Per-light-view caps (hlod_shadow_light_view.h): objects that reached this view and were admitted or refused whole,
+	// the refused objects' splats, and the admitted objects the previous main view did not draw. Counted on refused
+	// passes too (a LIGHT_VIEW_CAP refusal refuses every object that reached the view).
+	uint32_t objects_admitted = 0;
+	uint32_t objects_refused = 0;
+	uint64_t splats_refused = 0;
+	uint32_t objects_off_main = 0;
 
 	bool draws() const { return refusal == Refusal::NONE; }
 };
@@ -253,7 +278,9 @@ struct LightPassInfo {
 };
 
 // One supported light view. The bool overload retains legacy callers; typed callers also get mode-specific refusals.
-inline PassPlan plan_pass(const FrameRecord &p_record, bool p_supported_light, bool p_bundle_current) {
+// p_check_slots false: the caller checks the instance-slot limit on the list it finally draws (a light view's culled and
+// capped list, hlod_shadow_light_view.h finish_slots); every other refusal is unchanged.
+inline PassPlan plan_pass(const FrameRecord &p_record, bool p_supported_light, bool p_bundle_current, bool p_check_slots = true) {
 	PassPlan plan;
 	if (!p_supported_light) {
 		plan.refusal = Refusal::NOT_DIRECTIONAL;
@@ -265,6 +292,8 @@ inline PassPlan plan_pass(const FrameRecord &p_record, bool p_supported_light, b
 		plan.refusal = Refusal::QUANTIZED_PAYLOAD;
 	} else if (p_record.draw_count == 0 || p_record.max_chunk_splats == 0 || p_record.casters() == 0) {
 		plan.refusal = Refusal::EMPTY_DRAW_LIST;
+	} else if (!p_check_slots) {
+		plan.casters = p_record.casters();
 	} else {
 		const uint64_t slots = uint64_t(p_record.draw_count) * uint64_t(p_record.max_chunk_splats);
 		if (slots > kMaxInstanceSlots) {
@@ -278,13 +307,13 @@ inline PassPlan plan_pass(const FrameRecord &p_record, bool p_supported_light, b
 }
 
 inline PassPlan plan_pass(const FrameRecord &p_record, const LightPassInfo &p_light, bool p_bundle_current,
-		Refusal p_rows_refusal = Refusal::NONE) {
+		Refusal p_rows_refusal = Refusal::NONE, bool p_check_slots = true) {
 	if (p_light.kind == LightKind::OMNI_PARABOLOID) {
 		PassPlan plan;
 		plan.refusal = Refusal::OMNI_PARABOLOID_UNSUPPORTED;
 		return plan;
 	}
-	PassPlan plan = plan_pass(p_record, p_light.supports_hlod_casters(), p_bundle_current);
+	PassPlan plan = plan_pass(p_record, p_light.supports_hlod_casters(), p_bundle_current, p_check_slots);
 	if (plan.draws() && p_rows_refusal != Refusal::NONE) {
 		plan = PassPlan();
 		plan.refusal = p_rows_refusal;
@@ -432,6 +461,15 @@ struct FrameStats {
 	// Cast passes whose view list proved the face empty (PassPlan::proven_empty), this frame and over the lifetime.
 	uint32_t faces_proven_empty = 0;
 	uint64_t total_faces_proven_empty = 0;
+	// Light-view object demand (hlod_shadow_light_view.h), summed over this frame's passes (an object counts once per
+	// light view it reaches): admitted, refused by the per-light caps (with their splats), and admitted objects the
+	// previous main view did not draw. `source` names where the last pass's object casters came from.
+	uint64_t light_view_objects = 0;
+	uint64_t light_view_objects_refused = 0;
+	uint64_t light_view_splats_refused = 0;
+	uint64_t light_view_objects_off_main = 0;
+	uint64_t total_light_view_objects_refused = 0;
+	CasterSource source = CasterSource::LIGHT_VIEW_DEMAND;
 
 	void record(uint64_t p_frame, const PassPlan &p_plan) {
 		if (frame != p_frame) {
@@ -442,7 +480,13 @@ struct FrameStats {
 			view_list_passes = whole_list_passes = 0;
 			view_list_records = view_list_available = 0;
 			faces_proven_empty = 0;
+			light_view_objects = light_view_objects_refused = light_view_splats_refused = light_view_objects_off_main = 0;
 		}
+		light_view_objects += p_plan.objects_admitted;
+		light_view_objects_refused += p_plan.objects_refused;
+		light_view_splats_refused += p_plan.splats_refused;
+		light_view_objects_off_main += p_plan.objects_off_main;
+		total_light_view_objects_refused += p_plan.objects_refused;
 		if (p_plan.draws()) {
 			++passes_cast;
 			++total_passes_cast;
