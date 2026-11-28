@@ -988,7 +988,14 @@ class HlodPositionalRefreshTests(unittest.TestCase):
             self.assertIn(required, digest)
         prepare = self.source[self.source.index("inline LightUpdate prepare_light("):]
         self.assertIn("owner.revision = 0;", prepare)
-        self.assertEqual(re.findall(r"owner\.revision\s*[+^|*/-]?=", prepare), ["owner.revision ="])
+        # One-route PR-4 (Codex P2 on #1575): the single admitted exception. A capped light view admits its casters in camera
+        # order, so exactly that order joins the key, and only when the caps bind for this light's sphere.
+        self.assertEqual(re.findall(r"owner\.revision\s*[+^|*/-]?=", prepare), ["owner.revision =", "owner.revision +="])
+        self.assertIn("owner.revision += source.content->selection_digest(p_center, p_radius);", prepare)
+        selection = self.source[self.source.index("inline uint64_t ContentIndex::selection_digest("):self.source.index("inline uint64_t record_digest(")]
+        self.assertIn("if (!selection.may_cap() || cells.is_empty()) { return 0; }", selection)
+        self.assertIn("if (count <= selection.max_objects && splats <= selection.max_splats) { return 0; }", selection)
+        self.assertNotIn("camera", re.sub(r"//[^\n]*", "", selection), "the admission order enters as caster order, never as a camera position")
         self.assertNotIn("source.revision", prepare, "light-local digest must not mix in a whole-owner/list revision")
         self.assertIn("owner.animated = false;", prepare)
         self.assertIn("source.content->query(0, p_center, p_radius, owner.revision, owner.record_count, owner.animated)", prepare)
