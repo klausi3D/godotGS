@@ -341,7 +341,9 @@ public:
         Rect2i atlas_rect;
         bool blit_attempted = false;
         // What this pass itself rasterized, as reported by its own raster stage.
-        uint64_t rastered_splat_count = 0; // Preserve the HLOD plan's full count, also used by FrameStats.
+        // HLOD: the plan's count, which a per-view list narrows to its own records (PR-3); also used by FrameStats.
+        uint64_t rastered_splat_count = 0;
+        bool proven_empty = false; // HLOD view list proved the face empty (gs_shadow_caster::PassPlan::proven_empty).
         Size2i depth_size;
     };
 

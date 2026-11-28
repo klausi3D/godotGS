@@ -948,6 +948,21 @@ func _run() -> void:
 				if per_light.has(light_id):
 					named[light_name] = per_light[light_id]
 			copied["shadow_casters_rastered"] = named
+		# S1 per light face (PR-3): each named light's pass outcomes, so the verdict can tell a face proven empty by its
+		# view list from a face that rastered nothing without proof. Missing lights or keys stay absent (never zero).
+		if stats.has("shadow_light_pass_kinds") and stats["shadow_light_pass_kinds"] is Dictionary:
+			var kinds: Dictionary = stats["shadow_light_pass_kinds"]
+			var faces := {}
+			for light_name in shadow_light_ids:
+				var light_id: int = shadow_light_ids[light_name]
+				if kinds.has(light_id) and kinds[light_id] is Dictionary:
+					var kind: Dictionary = kinds[light_id]
+					var face := {}
+					for face_key in ["passes", "cast_passes", "no_caster_passes", "proven_empty_passes"]:
+						if kind.has(face_key):
+							face[face_key] = kind[face_key]
+					faces[light_name] = face
+			copied["shadow_light_faces"] = faces
 		var timing := _resolve_timing(stats)
 		for key in timing["values"]:
 			copied[key] = timing["values"][key]

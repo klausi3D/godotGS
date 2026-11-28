@@ -1667,6 +1667,7 @@ bool hlod_build_bundle(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd,
         ChunkMetaGPU meta = p_instances.chunk_meta[k];
         auto &geometry = r_bundle.shadow_instance_geometry[k];
         geometry.chunk_key = k - region.assets[meta.asset_id - 1u].first_chunk;
+        geometry.splats = meta.splat_count;
         const real_t radius = meta.bounds_radius_local;
         geometry.bounds = AABB(Vector3(meta.bounds_center_local[0], meta.bounds_center_local[1], meta.bounds_center_local[2]) -
                 Vector3(radius, radius, radius), Vector3(2 * radius, 2 * radius, 2 * radius));
@@ -3254,6 +3255,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 // Node slot + stable source epoch + per-node revision survive camera motion and unrelated leaf edits.
                 g.payload = gs_shadow_refresh::hash_value(world_shadow_versions[i], source->source_epoch);
                 g.chunk_key = chunk;
+                // The same per-node payload the record's world_list_splats sums (complete_record).
+                g.splats = node.topology.payload_count;
             } else {
                 geometry[i] = state.hlod_relative.shadow_instance_geometry[chunk - source_nodes];
             }

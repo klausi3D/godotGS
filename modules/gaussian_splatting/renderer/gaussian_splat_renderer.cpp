@@ -424,7 +424,7 @@ bool GaussianSplatRenderer::_finish_shadow_render_result(const ShadowRenderResul
 	// Every hook exit, including pre-device failures and canonical refusals, records exactly one pass.
 	auto &state = get_resource_state();
 	state.shadow_light_stats.record(p_result.server_frame, p_result.renderer_frame, p_result.light_id,
-			p_result.success, p_result.rastered_splat_count, p_result.light_pass, p_result.hlod_refusal);
+			p_result.success, p_result.rastered_splat_count, p_result.light_pass, p_result.hlod_refusal, p_result.proven_empty);
 	// Publish every exit (including refusals), so no route depends on a later successful pass to expose its data.
 	// At most 256 plain light entries; readers copy under the same lock and never touch the live recorder.
 	{
@@ -2334,6 +2334,8 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
             inputs.draw_count = view_draws.size();
             inputs.instance_slots = uint32_t(uint64_t(view_draws.size()) * uint64_t(record.max_chunk_splats));
             plan.instance_slots = inputs.instance_slots;
+            // S1 per light face (PR-3): this view reports its own listed splats; a placeholder-only list is proven empty.
+            gs_shadow_face_cull::apply_view_list(plan, list_stats);
             listed_view = true;
             listed_records = list_stats.listed;
             available_records = list_stats.total;
@@ -2349,11 +2351,13 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
     state.hlod_shadow_caster_stats.record_list(plan, listed_view, listed_records, available_records);
     r_result.hlod_refusal = plan.refusal;
     r_result.rastered_splat_count = plan.draws() ? plan.casters : 0;
+    r_result.proven_empty = plan.draws() && plan.proven_empty;
     r_result.depth_size = p_atlas_rect.size;
     r_result.success = plan.draws();
     r_result.failure_reason = plan.draws() ? ShadowRenderFailureReason::NONE : ShadowRenderFailureReason::NO_CASTER_RASTERED;
-    r_result.route_label = plan.draws() ? String("SHADOW_HLOD_SPLAT_CASTERS")
-                                        : String("SHADOW_SKIP_") + gs_shadow_caster::refusal_reason(plan.refusal);
+    r_result.route_label = !plan.draws() ? String("SHADOW_SKIP_") + gs_shadow_caster::refusal_reason(plan.refusal)
+            : r_result.proven_empty      ? String("SHADOW_HLOD_FACE_PROVEN_EMPTY")
+                                         : String("SHADOW_HLOD_SPLAT_CASTERS");
     return _finish_shadow_render_result(r_result);
 }
 
