@@ -883,4 +883,109 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][LightView] an off-screen swa
 	CHECK(lists_b(1.0f));
 }
 
+// Codex P2 on #1575: the uncapped light list may exceed the 2^31 instance slots while one light view draws a few records.
+// The limit binds the list a view finally draws, and still refuses that list when it is over.
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][LightView] the instance-slot limit binds the final light-view list") {
+	gs_shadow_caster::FrameRecord light = record_of(40000);
+	light.max_chunk_splats = 65536; // 40000 x 65536 > 2^31.
+	light.instance_records = 40000;
+	light.instance_splats = 1000;
+	gs_shadow_caster::LightPassInfo directional;
+	directional.kind = gs_shadow_caster::LightKind::DIRECTIONAL;
+	directional.orthographic = true;
+	// The whole-list planner still refuses the uncapped list (unchanged).
+	CHECK(gs_shadow_caster::plan_pass(light, directional, true).refusal == gs_shadow_caster::Refusal::INSTANCE_SLOT_OVERFLOW);
+	gs_shadow_caster::PassPlan plan = gs_shadow_light_view::plan_light_pass(light, directional, true, gs_shadow_caster::Refusal::NONE);
+	CHECK(plan.draws());
+	gs_shadow_light_view::finish_slots(plan, 2, light.max_chunk_splats);
+	CHECK(plan.draws());
+	CHECK(plan.instance_slots == 2u * 65536u);
+	// Exactly at the limit still draws; one record more refuses with the existing reason, never a truncated list.
+	gs_shadow_caster::PassPlan at_limit = gs_shadow_light_view::plan_light_pass(light, directional, true, gs_shadow_caster::Refusal::NONE);
+	gs_shadow_light_view::finish_slots(at_limit, 32768, light.max_chunk_splats);
+	CHECK(at_limit.draws());
+	CHECK(uint64_t(at_limit.instance_slots) == gs_shadow_caster::kMaxInstanceSlots);
+	gs_shadow_caster::PassPlan over = gs_shadow_light_view::plan_light_pass(light, directional, true, gs_shadow_caster::Refusal::NONE);
+	over.objects_refused = 3;
+	gs_shadow_light_view::finish_slots(over, 32769, light.max_chunk_splats);
+	CHECK_FALSE(over.draws());
+	CHECK(over.refusal == gs_shadow_caster::Refusal::INSTANCE_SLOT_OVERFLOW);
+	CHECK(String(gs_shadow_caster::refusal_reason(over.refusal)) == "shadow_caster_instance_slot_overflow");
+	CHECK(over.objects_refused == 3); // The cap refusals of the view stay counted.
+	// Every other refusal of the planner is unchanged.
+	CHECK(gs_shadow_light_view::plan_light_pass(light, directional, false, gs_shadow_caster::Refusal::NONE).refusal ==
+			gs_shadow_caster::Refusal::BUNDLE_CHANGED);
+	CHECK(gs_shadow_light_view::plan_light_pass(light, directional, true, gs_shadow_caster::Refusal::ROWS_MISMATCH).refusal ==
+			gs_shadow_caster::Refusal::ROWS_MISMATCH);
+	gs_shadow_caster::FrameRecord empty = light;
+	empty.instance_splats = 0;
+	CHECK(gs_shadow_light_view::plan_light_pass(empty, directional, true, gs_shadow_caster::Refusal::NONE).refusal ==
+			gs_shadow_caster::Refusal::EMPTY_DRAW_LIST);
+}
+
+// Codex P2 on #1575: a positional light whose reachable casters exceed the per-light caps casts the objects nearest the
+// camera, so a camera move that changes which of them are admitted must refresh its cached shadow, although no content
+// changed. Below the caps a camera move still never refreshes.
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][LightView] a capped light refreshes when the camera changes its admitted casters") {
+	LightView::Scene s = LightView::scene();
+	LocalVector<uint32_t> animated;
+	for (uint32_t r = 0; r < s.rows.count(); ++r) { animated.push_back(0); }
+	gs_shadow_light_view::Content content;
+	gs_shadow_caster::FrameRecord light;
+	gs_shadow_refresh::ContentIndex index;
+	auto rebuild = [&](const Vector3 &p_camera, uint32_t p_max_objects) {
+		s.record.camera = p_camera;
+		if (!gs_shadow_light_view::build_content(s.record, s.main, s.region, s.rows, s.instance_geometry,
+					gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, content)) {
+			return false;
+		}
+		gs_shadow_light_view::light_record(s.record, content, light);
+		index.rebuild(content.list, light, s.rows.instances, s.margins, animated);
+		gs_shadow_light_view::Caps caps;
+		caps.max_objects = p_max_objects;
+		gs_shadow_light_view::set_index_selection(index, content, light, caps);
+		return true;
+	};
+	gs_shadow_refresh::Owner owner;
+	owner.owner = owner.renderer = 1;
+	owner.bounds = AABB(Vector3(-50, -50, -50), Vector3(100, 100, 100));
+	owner.content = &index;
+	LocalVector<gs_shadow_refresh::Owner> owners;
+	owners.push_back(owner);
+	const Vector3 lamp(0, 0, -17);
+	const real_t range = 20.0f; // Reaches A (row 1) and B (row 2).
+	const Vector3 near_b(0, 0, -10); // B first.
+	const Vector3 near_a(3, 0, -30); // A first.
+	for (uint32_t cap : { 1u, 2u }) {
+		if (!rebuild(near_b, cap)) {
+			FAIL("a consistent bundle was refused");
+			return;
+		}
+		CHECK(content.casters[0].row == 2);
+		gs_shadow_refresh::LightState state;
+		gs_shadow_refresh::LightUpdate update = gs_shadow_refresh::prepare_light(owners, lamp, range, state);
+		CHECK(update.refresh); // First sight.
+		state.commit(update);
+		CHECK_FALSE(gs_shadow_refresh::prepare_light(owners, lamp, range, state).refresh); // Nothing moved.
+		rebuild(near_a, cap);
+		CHECK(content.casters[0].row == 1);
+		update = gs_shadow_refresh::prepare_light(owners, lamp, range, state);
+		// Cap 1 of 2 reachable casters: the admitted object changed (B -> A), so the map must refresh. Cap 2: both cast
+		// either way, and a camera move alone keeps the cached map.
+		CHECK_MESSAGE(update.refresh == (cap == 1u), "cap=", cap);
+		state.commit(update);
+		CHECK_FALSE(gs_shadow_refresh::prepare_light(owners, lamp, range, state).refresh);
+	}
+	// A light reaching one caster is never capped by a cap of 1: the camera order of casters it cannot reach is irrelevant.
+	if (!rebuild(near_b, 1u)) {
+		FAIL("a consistent bundle was refused");
+		return;
+	}
+	const Vector3 only_a(3, 0, -20);
+	gs_shadow_refresh::LightState state;
+	state.commit(gs_shadow_refresh::prepare_light(owners, only_a, 2.5f, state));
+	rebuild(near_a, 1u);
+	CHECK_FALSE(gs_shadow_refresh::prepare_light(owners, only_a, 2.5f, state).refresh);
+}
+
 } // namespace TestHlodShadowFaceCull

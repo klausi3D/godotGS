@@ -298,6 +298,45 @@ inline void apply_cap_outcome(gs_shadow_caster::PassPlan &r_plan, const CapStats
 	}
 }
 
+// A light view's pass before its list is formed: every refusal of plan_pass but the instance-slot limit, which binds the
+// list the view finally draws (finish_slots). The uncapped light record may exceed the limit while one view draws little.
+inline gs_shadow_caster::PassPlan plan_light_pass(const gs_shadow_caster::FrameRecord &p_light_record,
+		const gs_shadow_caster::LightPassInfo &p_light, bool p_bundle_current, gs_shadow_caster::Refusal p_rows_refusal) {
+	return gs_shadow_caster::plan_pass(p_light_record, p_light, p_bundle_current, p_rows_refusal, false);
+}
+
+// The instance-slot limit on the culled and capped list: p_records records at the bundle's slot stride. Over the limit
+// the pass refuses with INSTANCE_SLOT_OVERFLOW (its cap counters kept); never a truncated list.
+inline void finish_slots(gs_shadow_caster::PassPlan &r_plan, uint64_t p_records, uint32_t p_stride) {
+	if (!r_plan.draws()) { return; }
+	const uint64_t slots = p_records * uint64_t(p_stride);
+	if (slots > gs_shadow_caster::kMaxInstanceSlots) {
+		const gs_shadow_caster::PassPlan counted = r_plan;
+		r_plan = gs_shadow_caster::PassPlan();
+		r_plan.refusal = gs_shadow_caster::Refusal::INSTANCE_SLOT_OVERFLOW;
+		r_plan.objects_refused = counted.objects_refused;
+		r_plan.splats_refused = counted.splats_refused;
+		return;
+	}
+	r_plan.instance_slots = uint32_t(slots);
+}
+
+// Hands the refresh index (rebuilt from p_content.list) the light views' admission order and caps, so a positional light
+// whose reachable casters exceed the caps refreshes when the camera reorders them (ContentIndex::selection_digest).
+inline void set_index_selection(gs_shadow_refresh::ContentIndex &r_index, const Content &p_content,
+		const gs_shadow_caster::FrameRecord &p_record, const Caps &p_caps) {
+	auto &selection = r_index.selection;
+	selection.clear();
+	selection.record_caster = p_content.record_caster;
+	for (const Caster &caster : p_content.casters) {
+		selection.caster_keys.push_back(caster.row < p_record.row_keys.size() ? p_record.row_keys[caster.row] : uint64_t(caster.row));
+		selection.caster_splats.push_back(caster.splats);
+		selection.total_splats += caster.splats;
+	}
+	selection.max_objects = p_caps.max_objects;
+	selection.max_splats = p_caps.max_splats;
+}
+
 } // namespace gs_shadow_light_view
 
 #endif // GS_HLOD_SHADOW_LIGHT_VIEW_H

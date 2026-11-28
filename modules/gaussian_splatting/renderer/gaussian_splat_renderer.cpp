@@ -2272,6 +2272,9 @@ void GaussianSplatRenderer::collect_hlod_shadow_refresh_owners(const PagedArray<
         }
         index.rebuild(region_content, state.hlod_shadow_light_record, rows, state.hlod_shadow_row_margins,
                 state.hlod_shadow_row_animated);
+        // Capped light views admit objects in camera order: that order joins the light's content identity when it binds.
+        gs_shadow_light_view::set_index_selection(index, state.hlod_shadow_light_view, state.hlod_shadow_light_record,
+                renderer->hlod_light_view_caps());
         owner.content = &index;
         indexed_renderers.insert(renderer_key);
         owner.bounds.grow_by(state.hlod_shadow_owner_margin);
@@ -2314,7 +2317,10 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
             valid_buffer(buffers.visible_chunk_buffer);
     // Cube views arrive before Godot converts this light's combined mesh/splat cube into the atlas. Explicit type
     // and projection checks prevent identity cameras or direct paraboloids from masquerading as directional views.
-    gs_shadow_caster::PassPlan plan = gs_shadow_caster::plan_pass(record, r_result.light_pass, bundle_current, rows_refusal);
+    // The instance-slot limit binds the list this view finally draws (finish_slots below), not the uncapped light list.
+    gs_shadow_caster::PassPlan plan = light_list
+            ? gs_shadow_light_view::plan_light_pass(record, r_result.light_pass, bundle_current, rows_refusal)
+            : gs_shadow_caster::plan_pass(record, r_result.light_pass, bundle_current, rows_refusal);
 #ifdef TESTS_ENABLED
     // GS-COMBINED-1 forcing control 3 (disable_shadow_caster_pass), as a runtime switch: the caster pass draws nothing and
     // refuses, so S1 must turn red (tests/runtime/gs_combined_1_verdict.py CONTROLS[3]).
@@ -2411,8 +2417,6 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
         }
         inputs.view_draws = &view_draws;
         inputs.draw_count = view_draws.size();
-        inputs.instance_slots = uint32_t(uint64_t(view_draws.size()) * uint64_t(record.max_chunk_splats));
-        plan.instance_slots = inputs.instance_slots;
         if (view_list) {
             // S1 per light face (PR-3): this view reports its own listed splats; a placeholder-only list is proven empty.
             gs_shadow_face_cull::apply_view_list(plan, list_stats);
@@ -2420,6 +2424,8 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
             plan.casters = list_stats.listed_splats;
         }
         gs_shadow_light_view::apply_cap_outcome(plan, cap_stats);
+        gs_shadow_light_view::finish_slots(plan, view_draws.size(), record.max_chunk_splats);
+        inputs.instance_slots = plan.instance_slots;
         listed_view = view_list;
         listed_records = list_stats.listed;
         available_records = list_stats.total;

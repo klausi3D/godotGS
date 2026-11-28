@@ -278,7 +278,9 @@ struct LightPassInfo {
 };
 
 // One supported light view. The bool overload retains legacy callers; typed callers also get mode-specific refusals.
-inline PassPlan plan_pass(const FrameRecord &p_record, bool p_supported_light, bool p_bundle_current) {
+// p_check_slots false: the caller checks the instance-slot limit on the list it finally draws (a light view's culled and
+// capped list, hlod_shadow_light_view.h finish_slots); every other refusal is unchanged.
+inline PassPlan plan_pass(const FrameRecord &p_record, bool p_supported_light, bool p_bundle_current, bool p_check_slots = true) {
 	PassPlan plan;
 	if (!p_supported_light) {
 		plan.refusal = Refusal::NOT_DIRECTIONAL;
@@ -290,6 +292,8 @@ inline PassPlan plan_pass(const FrameRecord &p_record, bool p_supported_light, b
 		plan.refusal = Refusal::QUANTIZED_PAYLOAD;
 	} else if (p_record.draw_count == 0 || p_record.max_chunk_splats == 0 || p_record.casters() == 0) {
 		plan.refusal = Refusal::EMPTY_DRAW_LIST;
+	} else if (!p_check_slots) {
+		plan.casters = p_record.casters();
 	} else {
 		const uint64_t slots = uint64_t(p_record.draw_count) * uint64_t(p_record.max_chunk_splats);
 		if (slots > kMaxInstanceSlots) {
@@ -303,13 +307,13 @@ inline PassPlan plan_pass(const FrameRecord &p_record, bool p_supported_light, b
 }
 
 inline PassPlan plan_pass(const FrameRecord &p_record, const LightPassInfo &p_light, bool p_bundle_current,
-		Refusal p_rows_refusal = Refusal::NONE) {
+		Refusal p_rows_refusal = Refusal::NONE, bool p_check_slots = true) {
 	if (p_light.kind == LightKind::OMNI_PARABOLOID) {
 		PassPlan plan;
 		plan.refusal = Refusal::OMNI_PARABOLOID_UNSUPPORTED;
 		return plan;
 	}
-	PassPlan plan = plan_pass(p_record, p_light.supports_hlod_casters(), p_bundle_current);
+	PassPlan plan = plan_pass(p_record, p_light.supports_hlod_casters(), p_bundle_current, p_check_slots);
 	if (plan.draws() && p_rows_refusal != Refusal::NONE) {
 		plan = PassPlan();
 		plan.refusal = p_rows_refusal;
