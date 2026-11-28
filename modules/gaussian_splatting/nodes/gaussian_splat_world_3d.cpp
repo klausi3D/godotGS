@@ -898,9 +898,6 @@ const char *GaussianSplatWorld3D::_hlod_auto_route_refusal() const {
         if (renderer->get_painterly_config().enabled) {
             return "painterly_enabled";
         }
-        if (renderer->is_shadow_instance_filter_enabled()) {
-            return "shadow_instance_filter";
-        }
     }
     return nullptr;
 }
@@ -989,8 +986,6 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             fallback_reason = "hlod_paged_non_identity_world_transform";
         } else if (renderer.is_valid() && renderer->get_painterly_config().enabled) {
             fallback_reason = "hlod_paged_painterly_enabled";
-        } else if (renderer.is_valid() && renderer->is_shadow_instance_filter_enabled()) {
-            fallback_reason = "hlod_paged_shadow_instance_filter";
         }
         if (!fallback_reason.is_empty()) {
             if (!demoted) { // A demotion printed its own warning.

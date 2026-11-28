@@ -742,27 +742,21 @@ void RenderStreamingOrchestrator::invalidate_instance_pipeline_caches() {
 	// fresh streaming system is created (see ensure_instance_streaming_system) and it
 	// self-cleans per asset via _release_streaming_asset_slot in the unregister path.
 	instance_pipeline_asset_snapshot_generation = 0;
-	instance_pipeline_asset_snapshot_shadow_only = false;
 	instance_pipeline_empty_asset_sync_streak = 0;
 	visible_lod_selection._internal_get_instances().clear();
 	visible_lod_selection.residency_request_count = 0;
 	visible_lod_selection_generation = 0;
-	visible_lod_selection_shadow_only = false;
 }
 
 bool RenderStreamingOrchestrator::refresh_instance_asset_snapshot(GaussianSplatSceneDirector *p_director, bool p_trace_enabled) {
 	if (!p_director) {
 		instance_pipeline_assets_cache.clear();
 		instance_pipeline_asset_snapshot_generation = 0;
-		instance_pipeline_asset_snapshot_shadow_only = false;
 		return false;
 	}
 
-	const bool shadow_only = renderer->is_shadow_instance_filter_enabled();
 	const uint64_t asset_generation = p_director->get_instance_asset_generation_for_renderer(renderer);
-	const bool cache_hit = asset_generation != 0 &&
-			instance_pipeline_asset_snapshot_generation == asset_generation &&
-			instance_pipeline_asset_snapshot_shadow_only == shadow_only;
+	const bool cache_hit = asset_generation != 0 && instance_pipeline_asset_snapshot_generation == asset_generation;
 	if (cache_hit) {
 		if (p_trace_enabled) {
 			GaussianSplatting::debug_trace_record_event("instance_pipeline",
@@ -775,7 +769,7 @@ bool RenderStreamingOrchestrator::refresh_instance_asset_snapshot(GaussianSplatS
 	}
 
 	instance_pipeline_assets_cache.clear();
-	p_director->collect_instance_assets_for_renderer(renderer, instance_pipeline_assets_cache, shadow_only);
+	p_director->collect_instance_assets_for_renderer(renderer, instance_pipeline_assets_cache);
 	if (instance_pipeline_assets_cache.size() > 1) {
 		InstanceAssetRegistration *asset_cache_ptr = instance_pipeline_assets_cache.ptr();
 		std::sort(asset_cache_ptr, asset_cache_ptr + instance_pipeline_assets_cache.size(),
@@ -784,7 +778,6 @@ bool RenderStreamingOrchestrator::refresh_instance_asset_snapshot(GaussianSplatS
 				});
 	}
 	instance_pipeline_asset_snapshot_generation = asset_generation;
-	instance_pipeline_asset_snapshot_shadow_only = shadow_only;
 	if (p_trace_enabled) {
 		GaussianSplatting::debug_trace_record_event("instance_pipeline",
 				vformat("SyncAssets collected=%d generation=%d", instance_pipeline_assets_cache.size(),
@@ -812,19 +805,15 @@ const RenderStreamingOrchestrator::VisibleLODSelection &RenderStreamingOrchestra
 	const uint64_t instance_generation = _mix_content_generation(
 			p_director->get_instance_generation_for_renderer(renderer),
 			p_director->get_sphere_effector_generation_for_renderer(renderer));
-	const bool shadow_only = renderer->is_shadow_instance_filter_enabled();
-	if (instance_generation != 0 &&
-			visible_lod_selection_generation == instance_generation &&
-			visible_lod_selection_shadow_only == shadow_only) {
+	if (instance_generation != 0 && visible_lod_selection_generation == instance_generation) {
 		return visible_lod_selection;
 	}
 
 	visible_lod_selection._internal_get_instances().clear();
 	visible_lod_selection._internal_get_submission_asset_ids().clear();
 	p_director->build_instance_buffer_for_renderer(renderer, visible_lod_selection._internal_get_instances(),
-			shadow_only, &visible_lod_selection._internal_get_submission_asset_ids());
+			false, &visible_lod_selection._internal_get_submission_asset_ids());
 	visible_lod_selection_generation = instance_generation;
-	visible_lod_selection_shadow_only = shadow_only;
 
 	return visible_lod_selection;
 }
@@ -2117,8 +2106,7 @@ bool RenderStreamingOrchestrator::render_streaming_frame(RenderDataRD *p_render_
 					// renderer, so this tolerates the empty-director (shim) case too.
 					LocalVector<InstanceGradingGPU> gradings;
 					if (director) {
-						director->build_instance_grading_buffer_for_renderer(renderer, gradings,
-								renderer->is_shadow_instance_filter_enabled());
+						director->build_instance_grading_buffer_for_renderer(renderer, gradings);
 					}
 					// If the instance cache is populated but the director produced no grading
 					// rows, mirror the cache length with the renderer's default grading so the

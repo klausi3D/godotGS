@@ -542,11 +542,7 @@ static uint64_t _compute_color_grading_signature(const GaussianSplatRenderer::Re
 	// need to hash p_render_config.color_grading separately.
 	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
 	if (director && p_renderer) {
-		// Mirror the shadow filter used by build_instance_grading_buffer_for_renderer
-		// so shadow-pass caches only invalidate on shadow-caster grading edits.
-		const bool shadow_only = const_cast<GaussianSplatRenderer *>(p_renderer)
-				->is_shadow_instance_filter_enabled();
-		seed = _hash_u64(director->compute_color_grading_signature_for_renderer(p_renderer, shadow_only), seed);
+		seed = _hash_u64(director->compute_color_grading_signature_for_renderer(p_renderer), seed);
 	} else {
 		// Fallback to the legacy single-slot hash when the director is not accessible
 		// (tests, tear-down paths).
@@ -805,7 +801,7 @@ uint64_t RenderPipelineStages::compute_raster_params_signature(const GaussianSpl
 	seed = _hash_u64(static_cast<uint64_t>(p_viewport_format), seed);
 	// Overrides alter raster content independently of instance transforms/content generation.
 	seed = _hash_u64(p_renderer.get_region_override_revision(), seed);
-	if (!p_renderer.get_instance_pipeline_buffers().hlod_relative && !p_renderer.is_shadow_instance_filter_enabled()) {
+	if (!p_renderer.get_instance_pipeline_buffers().hlod_relative) {
 		// A hint must reach the next chunk raster, even when its pose is unchanged.
 		seed = _hash_u64(p_renderer.get_camera_cut_hint_generation(), seed);
 	}
@@ -2382,7 +2378,7 @@ Error RenderPipelineStages::RasterStage::render_tile_fallback(const Size2i &p_vi
 	render_params.frame_serial = GaussianSplatting::GpuPassTiming::current_frame_serial();
 	render_params.viewport_size = Vector2i(width, height);
 	render_params.world_to_camera_transform = p_world_to_camera_transform;
-	render_params.track_camera_cuts = !renderer->is_shadow_instance_filter_enabled();
+	render_params.track_camera_cuts = true;
 	render_params.camera_cut_hint_generation = renderer->get_camera_cut_hint_generation();
 	render_params.projection = p_projection;
 	render_params.render_projection = p_render_projection;

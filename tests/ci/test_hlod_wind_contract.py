@@ -45,7 +45,8 @@ class HlodWindContract(unittest.TestCase):
         predicate = body(source, "GaussianSplatRenderer::hlod_streaming_unsupported_reason(")
         self.assertNotIn("get_wind_settings", predicate)
         self.assertNotIn("get_sphere_effector_count", predicate)
-        self.assertIn("shadow_instance_filter", predicate)
+        # The canonical shadow pass and its instance filter were deleted (one-route PR-2); the key must stay gone.
+        self.assertNotIn("shadow_instance_filter", predicate)
         self.assertIn("painterly", predicate)
         frame = body(source, "GaussianSplatRenderer::prepare_hlod_frame(")
         self.assertNotRegex(frame, r'return fallback\([^;]*deformation_or_instance_domain')

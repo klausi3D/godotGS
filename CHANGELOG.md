@@ -30,6 +30,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The canonical splat shadow pass is removed** (one-route ADR §12.7, PR-2). It ran the colour pipeline once per light
+  view on renderers off the HLOD route and never rastered a caster (#1089). Such a renderer now refuses each shadow pass
+  without running a pipeline: route label `SHADOW_SKIP_ROUTE_NOT_HLOD:<cause>`, render stats
+  `shadow_route_not_hlod_passes` and `shadow_route_not_hlod_reason`, one warning per cause. What casts is unchanged:
+  splats off the HLOD route cast no shadow before or after. The internal shadow-caster instance filter and its
+  `shadow_instance_filter` refusal keys are gone; the refusal keys left have owners in
+  `docs/reference/hlod_refusal_owners.json` (CLN-RT01). The pass serial `frame_count` no longer advances per shadow pass.
 - **Behaviour change: node instances without a world cut take the HLOD route as an objects-only bundle** (ADR
   `docs/architecture/adr-one-route-many-producers.md` §12.7, owner decisions OD-2, 2026-11-27).
   - A scene whose `GaussianSplatNode3D` instances have no HLOD world next to them (no world, or a world without an HLOD

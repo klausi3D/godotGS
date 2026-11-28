@@ -1773,9 +1773,9 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // Per-light accounting covers every hook exit on every route, keyed by the scene instance RID's id
     // (Light3D.get_instance().get_id()). Only successful atlas writes add casters. Zero-total lights count once in
     // shadow_no_caster_rastered; unsubmitted lights are absent.
-    // Reset on the RS frame, not the renderer counter (canonical shadow rasterization advances that counter).
+    // Reset on the RS frame, not the renderer counter (before one-route PR-2, canonical shadow rasterization advanced it).
     // shadow_light_frame is the renderer counter at the first identified pass: frame_count - 1 for fresh HLOD data,
-    // the pre-first-shadow counter on the canonical route, or -1 before any identified light pass.
+    // the counter at the first refused pass off the HLOD route, or -1 before any identified light pass.
     // Invalid light RIDs are ignored. At the per-frame light cap, omitted new-light passes increment the overflow stat.
     // Every hook exit publishes a mutex-protected value snapshot; main-thread callers never read the live recorder.
     // shadow_light_pass_kinds records explicit RS type/mode, pass counts and actual projection orthogonality, so an
@@ -1799,11 +1799,19 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["shadow_caster_source"] = "hlod_main_view_draw_list";
         gs_shadow_caster::RowSyncSnapshot rows;
         GaussianRenderFacadeState::ResourceState::ShadowLastPass last_pass;
+        uint64_t route_not_hlod_passes = 0;
+        String route_not_hlod_reason;
         {
             MutexLock lock(resource_state.shadow_light_snapshot_mutex);
             rows = resource_state.hlod_shadow_rows_snapshot;
             last_pass = resource_state.shadow_last_pass;
+            route_not_hlod_passes = resource_state.shadow_route_not_hlod_passes;
+            route_not_hlod_reason = resource_state.shadow_route_not_hlod_reason;
         }
+        // Shadow passes off the HLOD route (one-route PR-2): no canonical shadow pass exists, so each refuses, writes
+        // nothing and is counted, with the cause of the last one (docs/reference/hlod_refusal_owners.json).
+        stats["shadow_route_not_hlod_passes"] = int64_t(route_not_hlod_passes);
+        stats["shadow_route_not_hlod_reason"] = route_not_hlod_reason;
         // The last shadow hook exit of any route (route label, rastered splats, written depth size, requested atlas rect).
         stats["shadow_last_pass_valid"] = last_pass.valid;
         stats["shadow_last_route_label"] = last_pass.route_label;
