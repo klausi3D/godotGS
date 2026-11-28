@@ -379,8 +379,7 @@
       "tree|!= nullptr|045d8d132a"
     ],
     "modules/gaussian_splatting/tests/test_shadow_pass_isolation.h": [
-      "renderer|is_valid()|035539e9fc",
-      "renderer|is_valid()|43b746af14"
+      "renderer|is_valid()|035539e9fc"
     ],
     "modules/gaussian_splatting/tests/test_spz_importer.h": [
       "asset|is_valid()|64b366dfc4",
