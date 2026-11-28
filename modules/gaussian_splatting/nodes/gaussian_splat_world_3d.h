@@ -161,6 +161,8 @@ private:
     void _update_render_instance();
     void _update_deformation_visibility_margin();
     void _on_global_transform_changed();
+    Transform3D _render_instance_transform() const;
+    void _refresh_render_instance_placement();
     void _ensure_gaussian_base();
     void _release_gaussian_base();
     void _sync_gaussian_storage();

@@ -1104,6 +1104,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     submitted_transform_supported = route_inputs.rigid_transform;
     if (!director->submit_world_submission(submission)) {
         hlod_world_placed = false;
+        _refresh_render_instance_placement();
         if (_is_world_debug_enabled()) {
             GS_LOG_RENDERER_DEBUG(vformat("[GSWORLD-DBG] Skipping apply_world: scenario %d ownership is held by another world",
                     (uint64_t)submission.scenario.get_id()));
@@ -1112,41 +1113,53 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     }
 
     was_world_submission_active = true;
+    // A route switch (a rigidity flip, a demotion, the opt-out) moves the culling bounds between the node's placement
+    // and the authored payload.
+    _refresh_render_instance_placement();
     _ensure_renderer();
+}
+
+Transform3D GaussianSplatWorld3D::_render_instance_transform() const {
+    // PR-8 review (Codex P2 on #1579): only the HLOD route places the world by this node's transform. Every other route
+    // draws the payload at its authored world-space positions, so its culling bounds stay there: placing them by the node
+    // would let RendererSceneCull cull splats the camera sees.
+    return hlod_world_placed && is_inside_tree() ? get_global_transform() : Transform3D();
+}
+
+void GaussianSplatWorld3D::_refresh_render_instance_placement() {
+    if (!is_inside_tree()) {
+        return;
+    }
+    bounds_dirty = true;
+    _update_bounds();
+    if (!render_instance.is_valid()) {
+        return;
+    }
+    if (RenderingServer *rs = RS::get_singleton()) {
+        rs->instance_set_transform(render_instance, _render_instance_transform());
+    }
+    _sync_gaussian_storage();
+    _update_deformation_visibility_margin();
 }
 
 void GaussianSplatWorld3D::_on_global_transform_changed() {
     if (!is_inside_tree()) {
         return;
     }
-    // The render instance and the storage bounds follow the node, as an apply would set them.
-    bounds_dirty = true;
-    _update_bounds();
-    if (render_instance.is_valid()) {
-        if (RenderingServer *rs = RS::get_singleton()) {
-            rs->instance_set_transform(render_instance, get_global_transform());
-        }
-        _sync_gaussian_storage();
-        _update_deformation_visibility_margin();
-    }
-    if (!was_world_submission_active || world.is_null()) {
-        return;
-    }
     GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
-    if (!director) {
-        return;
+    if (was_world_submission_active && world.is_valid() && director) {
+        const Transform3D transform = get_global_transform();
+        const bool supported = gs_hlod_world_placement::transform_supported(transform);
+        if (supported != submitted_transform_supported) {
+            // The route decision changes (a placeable transform became non-rigid, or the reverse): submit again, which
+            // captures a snapshot or refuses with hlod_world_transform_unsupported (counted), and moves the bounds.
+            _resubmit_world_submission_if_registered();
+        } else if (hlod_world_placed && !director->update_world_submission_transform(get_instance_id(), transform)) {
+            _resubmit_world_submission_if_registered();
+        }
     }
-    const Transform3D transform = get_global_transform();
-    const bool supported = gs_hlod_world_placement::transform_supported(transform);
-    if (supported != submitted_transform_supported) {
-        // The route decision changes (a placeable transform became non-rigid, or the reverse): submit again, which
-        // captures a snapshot or refuses with hlod_world_transform_unsupported (counted).
-        _resubmit_world_submission_if_registered();
-        return;
-    }
-    if (hlod_world_placed && !director->update_world_submission_transform(get_instance_id(), transform)) {
-        _resubmit_world_submission_if_registered();
-    }
+    // The bounds follow the node only while the HLOD route places the world (_render_instance_transform()).
+    _refresh_render_instance_placement();
 }
 
 void GaussianSplatWorld3D::_unregister_shared_renderer() {
@@ -1173,7 +1186,7 @@ void GaussianSplatWorld3D::_update_bounds() {
         }
     }
 
-    Transform3D xform = get_global_transform();
+    const Transform3D xform = _render_instance_transform();
     world_aabb = local_aabb.has_volume() ? xform.xform(local_aabb) : AABB();
     bounds_dirty = false;
 }
@@ -1207,8 +1220,7 @@ void GaussianSplatWorld3D::_update_render_instance() {
             rs->instance_set_scenario(render_instance, world_3d->get_scenario());
         }
 
-        Transform3D xform = get_global_transform();
-        rs->instance_set_transform(render_instance, xform);
+        rs->instance_set_transform(render_instance, _render_instance_transform());
         rs->instance_set_visible(render_instance, is_visible_in_tree());
     }
 
@@ -1232,7 +1244,7 @@ void GaussianSplatWorld3D::_update_deformation_visibility_margin() {
     row.params[3] = float(_world_row_wind_mode(wind_mode));
     row.effect_params[0] = effectors_enabled ? 1.0f : 0.0f;
     const double scene_margin = GaussianSplatSceneDirector::deformation_visibility_margin_for_renderer(renderer.ptr(), row);
-    const real_t local_margin = gs_wind::local_visibility_margin(scene_margin, get_global_transform().basis);
+    const real_t local_margin = gs_wind::local_visibility_margin(scene_margin, _render_instance_transform().basis);
     if (deformation_visibility_margin != local_margin) {
         rs->instance_set_extra_visibility_margin(render_instance, local_margin);
         deformation_visibility_margin = local_margin;
