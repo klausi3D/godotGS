@@ -1,16 +1,5 @@
 var NAVTREEINDEX23 =
 {
-"gs__payload__page__store_8h_source.html":[2,0,0,0,6,19],
-"gs__payload__read__service_8cpp.html":[2,0,0,0,6,20],
-"gs__payload__read__service_8h.html":[2,0,0,0,6,21],
-"gs__payload__read__service_8h_source.html":[2,0,0,0,6,21],
-"gs__project__settings_8h.html":[2,0,0,0,3,59],
-"gs__project__settings_8h.html#aa24702d6e3a1d0e99ca1980dfdbdbc16":[2,0,0,0,3,59,3],
-"gs__project__settings_8h_source.html":[2,0,0,0,3,59],
-"gs__raster__thresholds_8h.html":[2,0,0,0,5,10],
-"gs__raster__thresholds_8h_source.html":[2,0,0,0,5,10],
-"gs__region__override__buffer_8h.html":[2,0,0,0,12,29],
-"gs__region__override__buffer_8h_source.html":[2,0,0,0,12,29],
 "gs__scene__depth__linearize_8h.html":[2,0,0,0,5,11],
 "gs__scene__depth__linearize_8h.html#a5dfd987b7d9b21be572dc03a51bf5d9c":[2,0,0,0,5,11,1],
 "gs__scene__depth__linearize_8h_source.html":[2,0,0,0,5,11],
@@ -249,5 +238,16 @@ var NAVTREEINDEX23 =
 "namespaceGaussianSHRotation_1_1detail.html#ab2fe58192d0399dc31aa4ce802f672bb":[0,0,10,0,0],
 "namespaceGaussianSHRotation_1_1detail.html#ad734015f3f1ae644ea38155f79555845":[0,0,10,0,1],
 "namespaceGaussianSHRotation_1_1detail.html#aef036a4c356f103f60d36e54e5768c7c":[0,0,10,0,2],
-"namespaceGaussianSplatSourcePath.html":[0,0,11]
+"namespaceGaussianSplatSourcePath.html":[0,0,11],
+"namespaceGaussianSplatting.html":[0,0,12],
+"namespaceGaussianSplatting.html#a00c95599047b9feec787475781225887":[0,0,12,94],
+"namespaceGaussianSplatting.html#a00c95599047b9feec787475781225887a0dda3249de3efdf2a6a33708ec5aa1c3":[0,0,12,94,2],
+"namespaceGaussianSplatting.html#a00c95599047b9feec787475781225887a392253eaea22aafdb199bc238bafc082":[0,0,12,94,1],
+"namespaceGaussianSplatting.html#a00c95599047b9feec787475781225887a6c9f7af0b3d765adfa41f8a5ecb6bd5b":[0,0,12,94,0],
+"namespaceGaussianSplatting.html#a05be61efd5bb2dc9484285c11fe9cb73":[0,0,12,101],
+"namespaceGaussianSplatting.html#a05be61efd5bb2dc9484285c11fe9cb73a4cc58d806c6b6a9cd0c890f5104c1b45":[0,0,12,101,2],
+"namespaceGaussianSplatting.html#a05be61efd5bb2dc9484285c11fe9cb73a720b556cb0eb235fd8bbc3a3d28bc7aa":[0,0,12,101,3],
+"namespaceGaussianSplatting.html#a05be61efd5bb2dc9484285c11fe9cb73ab50339a10e1de285ac99d4c3990b8693":[0,0,12,101,0],
+"namespaceGaussianSplatting.html#a05be61efd5bb2dc9484285c11fe9cb73aed5137c562c73ba7dcee203d32c421c6":[0,0,12,101,4],
+"namespaceGaussianSplatting.html#a05be61efd5bb2dc9484285c11fe9cb73af0c1640c1b7a985c2f3863b8c0fc9438":[0,0,12,101,1]
 };

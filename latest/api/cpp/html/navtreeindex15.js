@@ -1,16 +1,5 @@
 var NAVTREEINDEX15 =
 {
-"classRenderDeviceManager.html#aaf0a30247ded3e0e2f9649f9ae23d2b2":[1,0,228,11],
-"classRenderDeviceManager.html#ab2c7598bc89b400f9850e31bbd79415d":[1,0,228,18],
-"classRenderDeviceManager.html#ab6bf6075c39c3c5caa830ede595eeff2":[1,0,228,15],
-"classRenderDeviceManager.html#ac6c64f61d76b7d97f7b4e6efe760a770":[1,0,228,20],
-"classRenderDeviceManager.html#ac9e2a10cb699d52a10c90fd33f141a4d":[1,0,228,9],
-"classRenderDeviceManager.html#ad8bce29518e94f720475313fd49363f0":[1,0,228,5],
-"classRenderDeviceManager.html#ae2ef7e55a6e3e6454fe4a5299b484c5f":[1,0,228,10],
-"classRenderDeviceOrchestrator.html":[1,0,229],
-"classRenderDeviceOrchestrator.html#a009d108e3c931224f3c3421c6e11e0af":[1,0,229,3],
-"classRenderDeviceOrchestrator.html#a019c692ee1c6e973d10a50c3c8a36cb5":[1,0,229,15],
-"classRenderDeviceOrchestrator.html#a097b9a890ee265361f2b712a334ccffa":[1,0,229,22],
 "classRenderDeviceOrchestrator.html#a17b20915fcf2a425f7d3e2fcbedb7b86":[1,0,229,0],
 "classRenderDeviceOrchestrator.html#a1c1ca5442d4a98cabc8c08b6b64d1000":[1,0,229,2],
 "classRenderDeviceOrchestrator.html#a2536a44c04b25adb9ad36f5bf2e58d44":[1,0,229,16],
@@ -249,5 +238,16 @@ var NAVTREEINDEX15 =
 "classResourceFormatLoaderGaussianSplatWorld.html#a2807f17faf4a8cf97052ba44d99c9dd9":[1,0,245,0],
 "classResourceFormatLoaderGaussianSplatWorld.html#a36b859b302b5db21d43fca399ea6a634":[1,0,245,1],
 "classResourceFormatLoaderGaussianSplatWorld.html#a3afce8960ef4b63d446d0421b778d2b7":[1,0,245,6],
-"classResourceFormatLoaderGaussianSplatWorld.html#a6029a231036112d18f201a42cd2311eb":[1,0,245,3]
+"classResourceFormatLoaderGaussianSplatWorld.html#a6029a231036112d18f201a42cd2311eb":[1,0,245,3],
+"classResourceFormatLoaderGaussianSplatWorld.html#a88b3bac8dcba4f0615b9cd109b9177e3":[1,0,245,5],
+"classResourceFormatLoaderGaussianSplatWorld.html#a9ad08c61d4c5ac4b5b6a838c678f6092":[1,0,245,4],
+"classResourceFormatLoaderGaussianSplatWorld.html#a9c5c5f124cf6f1bc7e2f0e19d42f2646":[1,0,245,2],
+"classResourceFormatLoaderImportedGaussianSplatWorld.html":[1,0,246],
+"classResourceFormatLoaderImportedGaussianSplatWorld.html#a09c3bcb19bd1e5fdfad6b0aae236ab06":[1,0,246,0],
+"classResourceFormatLoaderImportedGaussianSplatWorld.html#a7216b60a658ccb4cc4ad1eca64fe13e2":[1,0,246,6],
+"classResourceFormatLoaderImportedGaussianSplatWorld.html#a831c2208773800dcedf81fc68ffdbe89":[1,0,246,5],
+"classResourceFormatLoaderImportedGaussianSplatWorld.html#a8d9492329f8961e8b77c0aa66a3576a7":[1,0,246,7],
+"classResourceFormatLoaderImportedGaussianSplatWorld.html#a9cf9db47e166897c031457534212574c":[1,0,246,2],
+"classResourceFormatLoaderImportedGaussianSplatWorld.html#ac095384279140e9d17ed33e4c20f9b25":[1,0,246,3],
+"classResourceFormatLoaderImportedGaussianSplatWorld.html#ac46a5c18ecf2358dceb5b67097bdcdb6":[1,0,246,4]
 };

@@ -173,5 +173,7 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "shadow_last_pass", "structGaussianRenderFacadeState_1_1ResourceState.html#ac6b5c7aff6ef90f37b2fda7f1a8c3df5", null ],
     [ "shadow_light_snapshot", "structGaussianRenderFacadeState_1_1ResourceState.html#a64920323dd4c17638e968d76168dce4b", null ],
     [ "shadow_light_snapshot_mutex", "structGaussianRenderFacadeState_1_1ResourceState.html#aaa9d25a111ff5e591c7cee3a626de9ea", null ],
-    [ "shadow_light_stats", "structGaussianRenderFacadeState_1_1ResourceState.html#a4230911ca54a78ec4fc2d626de3ae898", null ]
+    [ "shadow_light_stats", "structGaussianRenderFacadeState_1_1ResourceState.html#a4230911ca54a78ec4fc2d626de3ae898", null ],
+    [ "shadow_route_not_hlod_passes", "structGaussianRenderFacadeState_1_1ResourceState.html#ade560693e144dc985f3544a6634afb69", null ],
+    [ "shadow_route_not_hlod_reason", "structGaussianRenderFacadeState_1_1ResourceState.html#aa514ebf2aeb917da7e9328fe2c1c75f0", null ]
 ];

@@ -110,9 +110,8 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:aedc9104de73c58558c7f0d4766c68791" id="r_aedc9104de73c58558c7f0d4766c68791"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aedc9104de73c58558c7f0d4766c68791">success</a> = false</td></tr>
 <tr class="memitem:a5891e696d9ab7f1fdbf2f9f2f95e5667" id="r_a5891e696d9ab7f1fdbf2f9f2f95e5667"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classGaussianSplatRenderer.html#ac53990eecb7f4716998bddf61df1f808">ShadowRenderFailureReason</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5891e696d9ab7f1fdbf2f9f2f95e5667">failure_reason</a> = <a class="el" href="classGaussianSplatRenderer.html#ac53990eecb7f4716998bddf61df1f808ab50339a10e1de285ac99d4c3990b8693">ShadowRenderFailureReason::NONE</a></td></tr>
 <tr class="memitem:a059c14316dc4bb1a8d2757c0d71c1e25" id="r_a059c14316dc4bb1a8d2757c0d71c1e25"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a059c14316dc4bb1a8d2757c0d71c1e25">route_label</a></td></tr>
+<tr class="memitem:a15bfb9eb7309bab4615d0b081cccc6b3" id="r_a15bfb9eb7309bab4615d0b081cccc6b3"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a15bfb9eb7309bab4615d0b081cccc6b3">route_refusal</a> = nullptr</td></tr>
 <tr class="memitem:afc90196cd95e8805e8d748149fb6bcb1" id="r_afc90196cd95e8805e8d748149fb6bcb1"><td class="memItemLeft" align="right" valign="top">Rect2i&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afc90196cd95e8805e8d748149fb6bcb1">atlas_rect</a></td></tr>
-<tr class="memitem:a27eee8676c4a69e220dfccdd05c858f3" id="r_a27eee8676c4a69e220dfccdd05c858f3"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a27eee8676c4a69e220dfccdd05c858f3">depth_texture</a></td></tr>
-<tr class="memitem:a81d8a4c800597ac054bc9a655ebda989" id="r_a81d8a4c800597ac054bc9a655ebda989"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a81d8a4c800597ac054bc9a655ebda989">depth_owner_valid</a> = false</td></tr>
 <tr class="memitem:ab6b0606bb1741d1f19dc0eda8b4b1c21" id="r_ab6b0606bb1741d1f19dc0eda8b4b1c21"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab6b0606bb1741d1f19dc0eda8b4b1c21">blit_attempted</a> = false</td></tr>
 <tr class="memitem:ad8ebb58da30a43084603b7e2326f5a8b" id="r_ad8ebb58da30a43084603b7e2326f5a8b"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad8ebb58da30a43084603b7e2326f5a8b">rastered_splat_count</a> = 0</td></tr>
 <tr class="memitem:a9547e0de3c28135ae919ad9aa3fb3a73" id="r_a9547e0de3c28135ae919ad9aa3fb3a73"><td class="memItemLeft" align="right" valign="top">Size2i&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9547e0de3c28135ae919ad9aa3fb3a73">depth_size</a></td></tr>
@@ -146,20 +145,6 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="a81d8a4c800597ac054bc9a655ebda989" name="a81d8a4c800597ac054bc9a655ebda989"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a81d8a4c800597ac054bc9a655ebda989">&#9670;&#160;</a></span>depth_owner_valid</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool GaussianSplatRenderer::ShadowRenderResult::depth_owner_valid = false</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="a9547e0de3c28135ae919ad9aa3fb3a73" name="a9547e0de3c28135ae919ad9aa3fb3a73"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a9547e0de3c28135ae919ad9aa3fb3a73">&#9670;&#160;</a></span>depth_size</h2>
 
@@ -168,20 +153,6 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">Size2i GaussianSplatRenderer::ShadowRenderResult::depth_size</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a27eee8676c4a69e220dfccdd05c858f3" name="a27eee8676c4a69e220dfccdd05c858f3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a27eee8676c4a69e220dfccdd05c858f3">&#9670;&#160;</a></span>depth_texture</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">RID GaussianSplatRenderer::ShadowRenderResult::depth_texture</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -294,6 +265,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">String GaussianSplatRenderer::ShadowRenderResult::route_label</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a15bfb9eb7309bab4615d0b081cccc6b3" name="a15bfb9eb7309bab4615d0b081cccc6b3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a15bfb9eb7309bab4615d0b081cccc6b3">&#9670;&#160;</a></span>route_refusal</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">const char* GaussianSplatRenderer::ShadowRenderResult::route_refusal = nullptr</td>
         </tr>
       </table>
 </div><div class="memdoc">

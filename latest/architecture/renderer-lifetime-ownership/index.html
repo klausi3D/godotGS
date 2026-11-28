@@ -5417,9 +5417,9 @@ which mutexes or threading rules guard the owner. It exists because leaks such a
 leak and failed-init cascades can only be reasoned about against one ownership map.</p>
 <p>The doc complements:</p>
 <ul>
-<li><a href="https://github.com/klausi3D/godotGS/blob/eb777b31f57362d2bb2fff448ea73f81b424e373/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/61ca76cc72de77260bf627cca986225b5a790ca7/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
   — subsystem composition and data flow.</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/eb777b31f57362d2bb2fff448ea73f81b424e373/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/61ca76cc72de77260bf627cca986225b5a790ca7/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
   — VRAM-budget policy and persistent-buffer sizing.</li>
 <li><a href="../stage-first-ownership-inventory/"><code>docs/architecture/stage-first-ownership-inventory.md</code></a>
   — stage-level write ownership for the decomposition work package (#356). That page is a
@@ -5463,7 +5463,7 @@ GaussianSplatRenderer                               renderer/gaussian_splat_rend
 │   └── Ref&lt;PainterlyRenderer&gt;, Ref&lt;PainterlyMaterialManager&gt;
 ├── tile_renderer_state (TileRendererState)         ── Ref&lt;TileRenderer&gt; renderer
 ├── test_data_state (TestDataState)                 ── test vertex/position/scale/rotation/SH buffers
-├── shadow_output_compositor (Ref&lt;OutputCompositor&gt;), shadow_blit_state (ShadowBlitState)
+├── shadow_blit_state (ShadowBlitState)
 ├── render_thread_dispatcher (std::unique_ptr&lt;IRenderThreadDispatcher&gt;)
 ├── resource_orchestrator (RenderResourceOrchestrator)
 │   ├── resource_state (ResourceState)              ── Ref&lt;GPUBufferManager&gt; buffer_manager,
@@ -5635,8 +5635,9 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
    above. The buckets are:</li>
 <li>On the renderer: <code>SubsystemState</code> (the ten <code>Ref&lt;&gt;</code> sub-owners), <code>TileRendererState</code>,
      <code>TestDataState</code> (vertex, position, scale, rotation and SH buffers), <code>ShadowBlitState</code>
-     (<code>shader_source</code>, <code>shader</code>, <code>shader_owner</code>, <code>pipeline_cache</code>, <code>sampler</code>, <code>sampler_owner</code>)
-     and <code>shadow_output_compositor</code>.</li>
+     (<code>shader_source</code>, <code>shader</code>, <code>shader_owner</code>, <code>pipeline_cache</code>, <code>sampler</code>, <code>sampler_owner</code>).
+     The shadow output compositor went with the canonical shadow pass (one-route PR-2); since then only a
+     test-build forcing control blits a shadow depth.</li>
 <li>In <code>RenderResourceOrchestrator</code>: <code>ResourceState</code>. It holds <code>buffer_manager</code>, the
      <code>deletion_queue</code>, eight instance-pipeline buffers (<code>instance_buffer</code>,
      <code>instance_grading_buffer</code>, <code>instance_visible_chunk_buffer</code>, <code>instance_splat_ref_buffer</code>,
@@ -5660,7 +5661,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <li><code>tile_renderer_state.renderer</code> and <code>rasterizer</code> are created in
      <code>RenderResourceOrchestrator::create_gpu_resources_safe()</code>, which also initializes
      <code>GPUBufferManager</code> under <code>GS_STARTUP_SCOPE("gpu_buffer_manager_init")</code>.</li>
-<li><code>shadow_output_compositor</code> is created on demand by <code>_ensure_shadow_output_compositor()</code>.</li>
 <li><strong>Destroyed where:</strong></li>
 <li><code>~GaussianSplatRenderer()</code> runs, in order:<ol>
 <li>Disconnect the ProjectSettings <code>settings_changed</code> handler.</li>
@@ -5679,7 +5679,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <li><code>_release_shared_dynamic_asset()</code>, then <code>deletion_queue.flush_all()</code>.</li>
 <li>Primary <code>output_compositor</code>: <code>clear_cached_framebuffers()</code>,
     <code>clear_viewport_blit_resources()</code>, <code>shutdown()</code>, <code>unref()</code>.</li>
-<li><code>shadow_output_compositor</code>: the same four calls.</li>
 <li><code>shadow_blit_state.clear(rd)</code>.</li>
 <li><code>registered_gaussian_buffer</code>: forget its owner, then
     <code>GaussianSplatManager::unregister_gaussian_buffer()</code>, then reset it.</li>
@@ -5773,8 +5772,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      kind.</li>
 <li><code>final_render_texture</code>, plus a <code>Ref&lt;RenderDeviceManager&gt; device_manager</code>.</li>
 <li><strong>Created where:</strong></li>
-<li>The primary compositor is instantiated in the <code>GaussianSplatRenderer</code> constructor; the
-     shadow compositor in <code>_ensure_shadow_output_compositor()</code>.</li>
+<li>The compositor is instantiated in the <code>GaussianSplatRenderer</code> constructor.</li>
 <li><code>initialize()</code> is called by <code>RenderOutputOrchestrator</code>, by the raster stage, and by the
      shadow path.</li>
 <li>Framebuffers are created lazily by <code>get_cached_framebuffer()</code>, and scratch entries by
@@ -6275,11 +6273,11 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <ul>
 <li><a href="../stage-first-ownership-inventory/"><code>docs/architecture/stage-first-ownership-inventory.md</code></a>
   — stage-level write ownership for #356 (a 2026-05-20 snapshot).</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/eb777b31f57362d2bb2fff448ea73f81b424e373/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/61ca76cc72de77260bf627cca986225b5a790ca7/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
   — subsystem map and data flow.</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/eb777b31f57362d2bb2fff448ea73f81b424e373/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/61ca76cc72de77260bf627cca986225b5a790ca7/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
   — VRAM budget policy and persistent-buffer right-sizing (PR #344).</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/eb777b31f57362d2bb2fff448ea73f81b424e373/modules/gaussian_splatting/READING_ORDER.md"><code>modules/gaussian_splatting/READING_ORDER.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/61ca76cc72de77260bf627cca986225b5a790ca7/modules/gaussian_splatting/READING_ORDER.md"><code>modules/gaussian_splatting/READING_ORDER.md</code></a>
   — recommended reading sequence for new contributors.</li>
 <li>Related work-package issues and PRs:</li>
 <li><strong>#352</strong>: Renderer Lifetime Proof (this work package). Follow-ups #383, #386, #387, #388
@@ -6309,7 +6307,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-10-01
+    Source updated: 2026-11-28
   </span>
 
     

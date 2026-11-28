@@ -155,7 +155,7 @@ var searchData=
   ['render_5froute_5fbackend_5fto_5fstring_152',['render_route_backend_to_string',['../namespaceGaussianRenderPipeline.html#a10afbcc8d75b1ef8362c10f3ea77f3b5',1,'GaussianRenderPipeline']]],
   ['render_5fscene_5finstance_153',['render_scene_instance',['../classGaussianSplatRenderer.html#a9135c858e7c512ce0e473f382aefcbeb',1,'GaussianSplatRenderer']]],
   ['render_5fshadow_5fdepth_5fmap_154',['render_shadow_depth_map',['../classGaussianSplatRenderer.html#a975ccfae03ac4dd9ba66310762388dbd',1,'GaussianSplatRenderer']]],
-  ['render_5fsorted_5fsplats_155',['render_sorted_splats',['../classGaussianSplatRenderer.html#ab4cd3648ef0173301459ea61ad6c3ed0',1,'GaussianSplatRenderer']]],
+  ['render_5fsorted_5fsplats_155',['render_sorted_splats',['../classGaussianSplatRenderer.html#a8ccfa520dd681c68a9c76121b09708dd',1,'GaussianSplatRenderer']]],
   ['render_5fsorted_5fsplats_5fwith_5fcontext_156',['render_sorted_splats_with_context',['../classRenderPipelineStages.html#a6de166b0adf47c97a81a69c153721a89',1,'RenderPipelineStages']]],
   ['render_5fstreaming_5fframe_157',['render_streaming_frame',['../classRenderStreamingOrchestrator.html#a179452a8c0a2ca9832df953603ea5eac',1,'RenderStreamingOrchestrator']]],
   ['render_5ftile_5ffallback_158',['render_tile_fallback',['../structRenderPipelineStages_1_1RasterStage.html#a3cde8391672a5b06234914689cb09108',1,'RenderPipelineStages::RasterStage']]],

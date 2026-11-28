@@ -121,10 +121,8 @@ Classes</h2></td></tr>
 <tr class="memitem:SortStageInput" id="r_SortStageInput"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatRenderer_1_1SortStageInput.html">SortStageInput</a></td></tr>
 <tr class="memitem:RasterStageInput" id="r_RasterStageInput"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatRenderer_1_1RasterStageInput.html">RasterStageInput</a></td></tr>
 <tr class="memitem:CompositeStageInput" id="r_CompositeStageInput"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatRenderer_1_1CompositeStageInput.html">CompositeStageInput</a></td></tr>
-<tr class="memitem:ShadowPassDescriptor" id="r_ShadowPassDescriptor"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatRenderer_1_1ShadowPassDescriptor.html">ShadowPassDescriptor</a></td></tr>
 <tr class="memitem:MonitorStreamingSnapshot" id="r_MonitorStreamingSnapshot"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html">MonitorStreamingSnapshot</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Read-only snapshot consumed by performance monitor callbacks.  <a href="structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#details">More...</a><br /></td></tr>
-<tr class="memitem:ScopedShadowPassState" id="r_ScopedShadowPassState"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classGaussianSplatRenderer_1_1ScopedShadowPassState.html">ScopedShadowPassState</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-types" class="groupheader"><a id="pub-types" name="pub-types"></a>
 Public Types</h2></td></tr>
@@ -157,14 +155,9 @@ Public Types</h2></td></tr>
 &#160;&#160;<a class="el" href="#ac53990eecb7f4716998bddf61df1f808ab50339a10e1de285ac99d4c3990b8693">NONE</a> = 0
 , <a class="el" href="#ac53990eecb7f4716998bddf61df1f808a633f928923d512534d4527792a79b61c">INVALID_ATLAS_RECT</a>
 , <a class="el" href="#ac53990eecb7f4716998bddf61df1f808a861ab2b244c5011d24d93e7902da9741">NO_RENDERING_DEVICE</a>
-, <a class="el" href="#ac53990eecb7f4716998bddf61df1f808a59d406388757abca20b26249431d4383">SHADOW_COMPOSITOR_UNAVAILABLE</a>
+, <a class="el" href="#ac53990eecb7f4716998bddf61df1f808a31405b78ce3830f5cc8350e4c2df8066">NO_CASTER_RASTERED</a>
 , <br />
-&#160;&#160;<a class="el" href="#ac53990eecb7f4716998bddf61df1f808ab96feb264f316b54d3ef98ef51691482">RASTERIZER_UNAVAILABLE</a>
-, <a class="el" href="#ac53990eecb7f4716998bddf61df1f808afa22a349b8a1dd56ee0731e291449a29">DEPTH_TEXTURE_INVALID</a>
-, <a class="el" href="#ac53990eecb7f4716998bddf61df1f808a56349e818ef03bb895c644286cdfdab0">DEPTH_OWNER_ALIAS_INVALID</a>
-, <a class="el" href="#ac53990eecb7f4716998bddf61df1f808ae8aa7968d4f7c4766b1f119c5d07f580">BLIT_FAILED</a>
-, <br />
-&#160;&#160;<a class="el" href="#ac53990eecb7f4716998bddf61df1f808a31405b78ce3830f5cc8350e4c2df8066">NO_CASTER_RASTERED</a>
+&#160;&#160;<a class="el" href="#ac53990eecb7f4716998bddf61df1f808ac0c59fc91b5afb1758a9838c7200dbc2">ROUTE_NOT_HLOD</a>
 <br />
  }</td></tr>
 <tr class="memitem:a4fe913b621c42458abe46319b239caf6" id="r_a4fe913b621c42458abe46319b239caf6"><td class="memItemLeft" align="right" valign="top">using&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4fe913b621c42458abe46319b239caf6">StaticChunk</a> = ::StaticChunk</td></tr>
@@ -276,17 +269,17 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:aeb7466e33a62fd872b54a19dec9bdf2e" id="r_aeb7466e33a62fd872b54a19dec9bdf2e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeb7466e33a62fd872b54a19dec9bdf2e">_finish_skipped_scene_instance_frame</a> (const <a class="el" href="#a6fd67817a61a753ef5db575293a067c9">StageMetrics</a> &amp;p_stage_metrics)</td></tr>
 <tr class="memitem:aa57d5b5e7951f712f5ca84adade637cf" id="r_aa57d5b5e7951f712f5ca84adade637cf"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structGaussian.html">Gaussian</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa57d5b5e7951f712f5ca84adade637cf">_get_streamed_gaussian</a> (uint32_t p_index) const</td></tr>
 <tr class="memitem:a3eef318603c71fd3d871cdebc8334694" id="r_a3eef318603c71fd3d871cdebc8334694"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a5f3053e06a2a079ef05c50ac9f5b3510">SortStageSummary</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3eef318603c71fd3d871cdebc8334694">sort_gaussians_for_view</a> (const Transform3D &amp;p_world_to_camera_transform, <a class="el" href="namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8">IndexDomain</a> p_input_domain=IndexDomain::UNKNOWN)</td></tr>
-<tr class="memitem:ab4cd3648ef0173301459ea61ad6c3ed0" id="r_ab4cd3648ef0173301459ea61ad6c3ed0"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab4cd3648ef0173301459ea61ad6c3ed0">render_sorted_splats</a> (RenderDataRD *p_render_data, const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Projection &amp;p_render_projection, bool p_defer_render_buffers_commit=false, <a class="el" href="#a2ab78261871dc4851f8f7e71a30e6b79">RenderPassKind</a> p_pass_kind=<a class="el" href="#a2ab78261871dc4851f8f7e71a30e6b79a9f90fa1bbf9b14c38ecd8c7fd5ae04b1">RenderPassKind::MAIN_VIEW</a>, <a class="el" href="#ae54af27b94801611f42f281b28c052ec">RasterStageOutput</a> *r_raster_output=nullptr)</td></tr>
+<tr class="memitem:a8ccfa520dd681c68a9c76121b09708dd" id="r_a8ccfa520dd681c68a9c76121b09708dd"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8ccfa520dd681c68a9c76121b09708dd">render_sorted_splats</a> (RenderDataRD *p_render_data, const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Projection &amp;p_render_projection, bool p_defer_render_buffers_commit=false)</td></tr>
 <tr class="memitem:aca2929295ceb258881bcf9edf093fbd7" id="r_aca2929295ceb258881bcf9edf093fbd7"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aca2929295ceb258881bcf9edf093fbd7">render_instanced</a> (RenderDataRD *p_render_data, const <a class="el" href="structGaussianSplatManager_1_1SharedDynamicAssetHandle.html">GaussianSplatManager::SharedDynamicAssetHandle</a> &amp;p_handle, const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Projection &amp;p_render_projection, const LocalVector&lt; Transform3D &gt; &amp;p_instance_transforms)</td></tr>
 <tr class="memitem:a48662fe5c457ec5be370dc8df159882f" id="r_a48662fe5c457ec5be370dc8df159882f"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a75a4ce0ccc972c8edf6b7282d76b29f8">CullStageOutput</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a48662fe5c457ec5be370dc8df159882f">_cull_for_view</a> (const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Size2i &amp;p_viewport_size)</td></tr>
 <tr class="memitem:abe46f20e019f7fa72acacd806cd88fec" id="r_abe46f20e019f7fa72acacd806cd88fec"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abe46f20e019f7fa72acacd806cd88fec">_get_painterly_depth_texture</a> () const</td></tr>
 <tr class="memitem:a4b9eee6a037ce39ec7d8b2d16e400244" id="r_a4b9eee6a037ce39ec7d8b2d16e400244"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4b9eee6a037ce39ec7d8b2d16e400244">_on_painterly_material_changed</a> ()</td></tr>
 <tr class="memitem:a2715cc2bac737911c63ac27049bb6f9b" id="r_a2715cc2bac737911c63ac27049bb6f9b"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2715cc2bac737911c63ac27049bb6f9b">_synchronize_tile_submission</a> (RenderingDevice *p_device, const char *p_context)</td></tr>
-<tr class="memitem:acc3a031fedc3798a5543b1b74a828fbb" id="r_acc3a031fedc3798a5543b1b74a828fbb"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acc3a031fedc3798a5543b1b74a828fbb">_ensure_shadow_output_compositor</a> (RenderingDevice *p_device)</td></tr>
 <tr class="memitem:a4fd8c431fea2f9e1877b824e6a189c7d" id="r_a4fd8c431fea2f9e1877b824e6a189c7d"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4fd8c431fea2f9e1877b824e6a189c7d">_ensure_shadow_blit_resources</a> (RenderingDevice *p_device)</td></tr>
 <tr class="memitem:a691058b2f63bf1c227d52e4366267ea6" id="r_a691058b2f63bf1c227d52e4366267ea6"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a691058b2f63bf1c227d52e4366267ea6">_blit_shadow_depth</a> (RID p_source_depth, RID p_shadow_fb, const Rect2i &amp;p_atlas_rect, bool p_flip_y)</td></tr>
 <tr class="memitem:a32377facdc4b0f22b0ec64b211213fe8" id="r_a32377facdc4b0f22b0ec64b211213fe8"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a32377facdc4b0f22b0ec64b211213fe8">_finish_shadow_render_result</a> (const <a class="el" href="structGaussianSplatRenderer_1_1ShadowRenderResult.html">ShadowRenderResult</a> &amp;p_result)</td></tr>
 <tr class="memitem:a2f7e837139f62f301c4adc6287289a85" id="r_a2f7e837139f62f301c4adc6287289a85"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2f7e837139f62f301c4adc6287289a85">_is_hlod_shadow_route_owner</a> () const</td></tr>
+<tr class="memitem:aeb4770387dfc3c7acfddbbb18d5e63d8" id="r_aeb4770387dfc3c7acfddbbb18d5e63d8"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeb4770387dfc3c7acfddbbb18d5e63d8">_hlod_shadow_route_refusal</a> () const</td></tr>
 <tr class="memitem:a3bb59860271b90882f2617ef32b9dfab" id="r_a3bb59860271b90882f2617ef32b9dfab"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3bb59860271b90882f2617ef32b9dfab">_render_hlod_shadow_casters</a> (const Projection &amp;p_light_projection, const Transform3D &amp;p_light_transform, const Rect2i &amp;p_atlas_rect, RID p_shadow_framebuffer, bool p_flip_y, <a class="el" href="structGaussianSplatRenderer_1_1ShadowRenderResult.html">ShadowRenderResult</a> &amp;r_result)</td></tr>
 <tr class="memitem:a8857b70873e25a02d15787e3517fb7f7" id="r_a8857b70873e25a02d15787e3517fb7f7"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8857b70873e25a02d15787e3517fb7f7">_release_shared_dynamic_asset</a> ()</td></tr>
 <tr class="memitem:a968296463834c8706f0699fa26252dca" id="r_a968296463834c8706f0699fa26252dca"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a968296463834c8706f0699fa26252dca">GaussianSplatRenderer</a> (RenderingDevice *p_device=nullptr)</td></tr>
@@ -681,11 +674,9 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ae99c8f3d343d52e2ef96f59e3e9bbc08" id="r_ae99c8f3d343d52e2ef96f59e3e9bbc08"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structPipelineFeatureSet.html">PipelineFeatureSet</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae99c8f3d343d52e2ef96f59e3e9bbc08">pipeline_features_effective</a></td></tr>
 <tr class="memitem:a173e5f5d7f50ac8ffec98a7dbef73b99" id="r_a173e5f5d7f50ac8ffec98a7dbef73b99"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a173e5f5d7f50ac8ffec98a7dbef73b99">pipeline_features_warning_cache</a></td></tr>
 <tr class="memitem:ab23cfba83a8c40305a4e0db00d51b3e5" id="r_ab23cfba83a8c40305a4e0db00d51b3e5"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a94bc9473e61007006fc36f9695f5a8c8">JacobianDebugConfig</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab23cfba83a8c40305a4e0db00d51b3e5">jacobian_debug</a></td></tr>
-<tr class="memitem:a4e8e4cfe5b8bcdce952eee4d9d5218db" id="r_a4e8e4cfe5b8bcdce952eee4d9d5218db"><td class="memItemLeft" align="right" valign="top">Ref&lt; class <a class="el" href="classOutputCompositor.html">OutputCompositor</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4e8e4cfe5b8bcdce952eee4d9d5218db">shadow_output_compositor</a></td></tr>
-<tr class="memitem:a45eb656f2c2d5d98fdff59318756f1cf" id="r_a45eb656f2c2d5d98fdff59318756f1cf"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a45eb656f2c2d5d98fdff59318756f1cf">shadow_output_device_id</a> = 0</td></tr>
 <tr class="memitem:a96a7ff9eeaa5178b74b2877c29d3d729" id="r_a96a7ff9eeaa5178b74b2877c29d3d729"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a0ca53c175a37080729b24cdeb573438a">ShadowBlitState</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a96a7ff9eeaa5178b74b2877c29d3d729">shadow_blit_state</a></td></tr>
-<tr class="memitem:a389f07d9bdd6e51ca900814537fb3627" id="r_a389f07d9bdd6e51ca900814537fb3627"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a389f07d9bdd6e51ca900814537fb3627">shadow_instance_filter_enabled</a> = false</td></tr>
 <tr class="memitem:afbc3b193e6b4cd591c992262501f12a6" id="r_afbc3b193e6b4cd591c992262501f12a6"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatRenderer_1_1ShadowRenderResult.html">ShadowRenderResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afbc3b193e6b4cd591c992262501f12a6">last_shadow_render_result</a></td></tr>
+<tr class="memitem:a4927d94b9ff71feaf0e02f62ff389180" id="r_a4927d94b9ff71feaf0e02f62ff389180"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4927d94b9ff71feaf0e02f62ff389180">shadow_route_not_hlod_warned</a></td></tr>
 <tr class="memitem:a4114843be735ae8da45806e9631102c5" id="r_a4114843be735ae8da45806e9631102c5"><td class="memItemLeft" align="right" valign="top">std::unique_ptr&lt; class <a class="el" href="classGsSplatShadowCaster.html">GsSplatShadowCaster</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4114843be735ae8da45806e9631102c5">splat_shadow_caster</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-attribs" class="groupheader"><a id="pub-static-attribs" name="pub-static-attribs"></a>
@@ -863,8 +854,6 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a866b56d834ba7047476862851d062f80" id="r_a866b56d834ba7047476862851d062f80"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a866b56d834ba7047476862851d062f80">set_manual_viewport_format</a> (RD::DataFormat p_format, const char *p_context)</td></tr>
 <tr class="memitem:ae772e2b9836c5bfc23917e39720975f4" id="r_ae772e2b9836c5bfc23917e39720975f4"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae772e2b9836c5bfc23917e39720975f4">set_active_viewport_format</a> (RD::DataFormat p_format, const char *p_context)</td></tr>
 <tr class="memitem:aba361686592813d7f9a2f643d109b06d" id="r_aba361686592813d7f9a2f643d109b06d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aba361686592813d7f9a2f643d109b06d">update_pipeline_features</a> (RenderingDevice *p_device)</td></tr>
-<tr class="memitem:addfc92aca44dff0feec6bc47b4846705" id="r_addfc92aca44dff0feec6bc47b4846705"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#addfc92aca44dff0feec6bc47b4846705">set_shadow_instance_filter_enabled</a> (bool p_enabled)</td></tr>
-<tr class="memitem:a7c3f996716d66cf34a96bfbcdb285221" id="r_a7c3f996716d66cf34a96bfbcdb285221"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7c3f996716d66cf34a96bfbcdb285221">is_shadow_instance_filter_enabled</a> () const</td></tr>
 <tr class="memitem:a792d2d40b60ecae6d4cca63821266a11" id="r_a792d2d40b60ecae6d4cca63821266a11"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a75a4ce0ccc972c8edf6b7282d76b29f8">CullStageOutput</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a792d2d40b60ecae6d4cca63821266a11">cull_for_view</a> (const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Size2i &amp;p_viewport_size)</td></tr>
 <tr class="memitem:a23145cb868a3ae67b6ebd62ff05b36fa" id="r_a23145cb868a3ae67b6ebd62ff05b36fa"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a23145cb868a3ae67b6ebd62ff05b36fa">reset_legacy_streaming_data_path_state</a> ()</td></tr>
 <tr class="memitem:aa1b662b3bc08cb921e7ad77034a8ff06" id="r_aa1b662b3bc08cb921e7ad77034a8ff06"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa1b662b3bc08cb921e7ad77034a8ff06">run_cull_sort_pipeline_frame</a> (RenderDataRD *p_render_data, const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Projection &amp;p_render_projection, RenderSceneBuffersRD *p_render_buffers, bool p_has_render_data, const String &amp;p_cull_skip_reason, const String &amp;p_sort_skip_reason, <a class="el" href="namespaceGaussianRenderPipeline.html#ac9ecc7299776a37b03192d26f3ad8a27">RenderFallbackReason</a> p_cull_skip_reason_code, <a class="el" href="namespaceGaussianRenderPipeline.html#ac9ecc7299776a37b03192d26f3ad8a27">RenderFallbackReason</a> p_sort_skip_reason_code, bool p_set_skip_metrics, bool p_clear_cull_state_on_skip)</td></tr>
@@ -1848,12 +1837,8 @@ Usage</h2>
 <tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="ac53990eecb7f4716998bddf61df1f808ab50339a10e1de285ac99d4c3990b8693" name="ac53990eecb7f4716998bddf61df1f808ab50339a10e1de285ac99d4c3990b8693"></a>NONE&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="ac53990eecb7f4716998bddf61df1f808a633f928923d512534d4527792a79b61c" name="ac53990eecb7f4716998bddf61df1f808a633f928923d512534d4527792a79b61c"></a>INVALID_ATLAS_RECT&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="ac53990eecb7f4716998bddf61df1f808a861ab2b244c5011d24d93e7902da9741" name="ac53990eecb7f4716998bddf61df1f808a861ab2b244c5011d24d93e7902da9741"></a>NO_RENDERING_DEVICE&#160;</td><td class="fielddoc"></td></tr>
-<tr><td class="fieldname"><a id="ac53990eecb7f4716998bddf61df1f808a59d406388757abca20b26249431d4383" name="ac53990eecb7f4716998bddf61df1f808a59d406388757abca20b26249431d4383"></a>SHADOW_COMPOSITOR_UNAVAILABLE&#160;</td><td class="fielddoc"></td></tr>
-<tr><td class="fieldname"><a id="ac53990eecb7f4716998bddf61df1f808ab96feb264f316b54d3ef98ef51691482" name="ac53990eecb7f4716998bddf61df1f808ab96feb264f316b54d3ef98ef51691482"></a>RASTERIZER_UNAVAILABLE&#160;</td><td class="fielddoc"></td></tr>
-<tr><td class="fieldname"><a id="ac53990eecb7f4716998bddf61df1f808afa22a349b8a1dd56ee0731e291449a29" name="ac53990eecb7f4716998bddf61df1f808afa22a349b8a1dd56ee0731e291449a29"></a>DEPTH_TEXTURE_INVALID&#160;</td><td class="fielddoc"></td></tr>
-<tr><td class="fieldname"><a id="ac53990eecb7f4716998bddf61df1f808a56349e818ef03bb895c644286cdfdab0" name="ac53990eecb7f4716998bddf61df1f808a56349e818ef03bb895c644286cdfdab0"></a>DEPTH_OWNER_ALIAS_INVALID&#160;</td><td class="fielddoc"></td></tr>
-<tr><td class="fieldname"><a id="ac53990eecb7f4716998bddf61df1f808ae8aa7968d4f7c4766b1f119c5d07f580" name="ac53990eecb7f4716998bddf61df1f808ae8aa7968d4f7c4766b1f119c5d07f580"></a>BLIT_FAILED&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="ac53990eecb7f4716998bddf61df1f808a31405b78ce3830f5cc8350e4c2df8066" name="ac53990eecb7f4716998bddf61df1f808a31405b78ce3830f5cc8350e4c2df8066"></a>NO_CASTER_RASTERED&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="ac53990eecb7f4716998bddf61df1f808ac0c59fc91b5afb1758a9838c7200dbc2" name="ac53990eecb7f4716998bddf61df1f808ac0c59fc91b5afb1758a9838c7200dbc2"></a>ROUTE_NOT_HLOD&#160;</td><td class="fielddoc"></td></tr>
 </table>
 
 </div>
@@ -2104,23 +2089,6 @@ Usage</h2>
 
 </div>
 </div>
-<a id="acc3a031fedc3798a5543b1b74a828fbb" name="acc3a031fedc3798a5543b1b74a828fbb"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#acc3a031fedc3798a5543b1b74a828fbb">&#9670;&#160;</a></span>_ensure_shadow_output_compositor()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool GaussianSplatRenderer::_ensure_shadow_output_compositor </td>
-          <td>(</td>
-          <td class="paramtype">RenderingDevice *</td>          <td class="paramname"><span class="paramname"><em>p_device</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="a196b77542a3ad2035fb51938061a7f0f" name="a196b77542a3ad2035fb51938061a7f0f"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a196b77542a3ad2035fb51938061a7f0f">&#9670;&#160;</a></span>_ensure_submission_device()</h2>
 
@@ -2358,6 +2326,23 @@ Usage</h2>
 
 </div>
 </div>
+<a id="aeb4770387dfc3c7acfddbbb18d5e63d8" name="aeb4770387dfc3c7acfddbbb18d5e63d8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aeb4770387dfc3c7acfddbbb18d5e63d8">&#9670;&#160;</a></span>_hlod_shadow_route_refusal()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">const char * GaussianSplatRenderer::_hlod_shadow_route_refusal </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a77d4380d66219d89f8d455a1b0c166cb" name="a77d4380d66219d89f8d455a1b0c166cb"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a77d4380d66219d89f8d455a1b0c166cb">&#9670;&#160;</a></span>_initialize_on_render_thread()</h2>
 
@@ -2431,6 +2416,9 @@ Usage</h2>
 
 <div class="memitem">
 <div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
       <table class="memname">
         <tr>
           <td class="memname">bool GaussianSplatRenderer::_is_hlod_shadow_route_owner </td>
@@ -2439,6 +2427,11 @@ Usage</h2>
           <td> const</td>
         </tr>
       </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>
@@ -8608,31 +8601,6 @@ Usage</h2>
 
 </div>
 </div>
-<a id="a7c3f996716d66cf34a96bfbcdb285221" name="a7c3f996716d66cf34a96bfbcdb285221"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a7c3f996716d66cf34a96bfbcdb285221">&#9670;&#160;</a></span>is_shadow_instance_filter_enabled()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool GaussianSplatRenderer::is_shadow_instance_filter_enabled </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="aead0a0dde4b7ebe90159e5143ef7b086" name="aead0a0dde4b7ebe90159e5143ef7b086"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aead0a0dde4b7ebe90159e5143ef7b086">&#9670;&#160;</a></span>is_solid_coverage_enabled()</h2>
 
@@ -9418,12 +9386,12 @@ Usage</h2>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>True if shadow depth was rendered and blitted. </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>True if splat caster depth was written into the atlas rect (HLOD shadow route only; every other renderer refuses with SHADOW_SKIP_ROUTE_NOT_HLOD:&lt;cause&gt; and writes nothing). </dd></dl>
 
 </div>
 </div>
-<a id="ab4cd3648ef0173301459ea61ad6c3ed0" name="ab4cd3648ef0173301459ea61ad6c3ed0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab4cd3648ef0173301459ea61ad6c3ed0">&#9670;&#160;</a></span>render_sorted_splats()</h2>
+<a id="a8ccfa520dd681c68a9c76121b09708dd" name="a8ccfa520dd681c68a9c76121b09708dd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8ccfa520dd681c68a9c76121b09708dd">&#9670;&#160;</a></span>render_sorted_splats()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -9451,17 +9419,7 @@ Usage</h2>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_defer_render_buffers_commit</em></span><span class="paramdefsep"> = </span><span class="paramdefval">false</span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype"><a class="el" href="#a2ab78261871dc4851f8f7e71a30e6b79">RenderPassKind</a></td>          <td class="paramname"><span class="paramname"><em>p_pass_kind</em></span><span class="paramdefsep"> = </span><span class="paramdefval"><a class="el" href="#a2ab78261871dc4851f8f7e71a30e6b79a9f90fa1bbf9b14c38ecd8c7fd5ae04b1">RenderPassKind::MAIN_VIEW</a></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype"><a class="el" href="#ae54af27b94801611f42f281b28c052ec">RasterStageOutput</a> *</td>          <td class="paramname"><span class="paramname"><em>r_raster_output</em></span><span class="paramdefsep"> = </span><span class="paramdefval">nullptr</span>&#160;)</td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_defer_render_buffers_commit</em></span><span class="paramdefsep"> = </span><span class="paramdefval">false</span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -11500,31 +11458,6 @@ Usage</h2>
 
 </div>
 </div>
-<a id="addfc92aca44dff0feec6bc47b4846705" name="addfc92aca44dff0feec6bc47b4846705"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#addfc92aca44dff0feec6bc47b4846705">&#9670;&#160;</a></span>set_shadow_instance_filter_enabled()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">void GaussianSplatRenderer::set_shadow_instance_filter_enabled </td>
-          <td>(</td>
-          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_enabled</em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="ae1f78ba2a87f5c1bae28f02f3b09ea3b" name="ae1f78ba2a87f5c1bae28f02f3b09ea3b"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ae1f78ba2a87f5c1bae28f02f3b09ea3b">&#9670;&#160;</a></span>set_solid_coverage_alpha_floor()</h2>
 
@@ -12940,42 +12873,14 @@ Usage</h2>
 
 </div>
 </div>
-<a id="a389f07d9bdd6e51ca900814537fb3627" name="a389f07d9bdd6e51ca900814537fb3627"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a389f07d9bdd6e51ca900814537fb3627">&#9670;&#160;</a></span>shadow_instance_filter_enabled</h2>
+<a id="a4927d94b9ff71feaf0e02f62ff389180" name="a4927d94b9ff71feaf0e02f62ff389180"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4927d94b9ff71feaf0e02f62ff389180">&#9670;&#160;</a></span>shadow_route_not_hlod_warned</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">bool GaussianSplatRenderer::shadow_instance_filter_enabled = false</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a4e8e4cfe5b8bcdce952eee4d9d5218db" name="a4e8e4cfe5b8bcdce952eee4d9d5218db"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4e8e4cfe5b8bcdce952eee4d9d5218db">&#9670;&#160;</a></span>shadow_output_compositor</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">Ref&lt;class <a class="el" href="classOutputCompositor.html">OutputCompositor</a>&gt; GaussianSplatRenderer::shadow_output_compositor</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a45eb656f2c2d5d98fdff59318756f1cf" name="a45eb656f2c2d5d98fdff59318756f1cf"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a45eb656f2c2d5d98fdff59318756f1cf">&#9670;&#160;</a></span>shadow_output_device_id</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">uint64_t GaussianSplatRenderer::shadow_output_device_id = 0</td>
+          <td class="memname">String GaussianSplatRenderer::shadow_route_not_hlod_warned</td>
         </tr>
       </table>
 </div><div class="memdoc">

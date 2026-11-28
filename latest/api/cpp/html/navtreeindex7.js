@@ -1,13 +1,5 @@
 var NAVTREEINDEX7 =
 {
-"classGaussianSplatRenderer.html#afd0b0f54c5691bc4d1f40b5759b4fc48":[1,0,114,412],
-"classGaussianSplatRenderer.html#afee438c3fc17fa6315a21286552ca4d9":[1,0,114,260],
-"classGaussianSplatRenderer.html#aff72062684f872bd67faf008c391081d":[1,0,114,450],
-"classGaussianSplatRenderer.html#aff9b54979d6c711437ce733ba59ebe82":[1,0,114,442],
-"classGaussianSplatRenderer.html#affcea0a29ee7beafd2cabfdce25f7d68":[1,0,114,371],
-"classGaussianSplatRenderer_1_1FrameStateProvider.html":[1,0,114,7],
-"classGaussianSplatRenderer_1_1FrameStateProvider.html#a0644f2079905dadd343c8c99900fc764":[1,0,114,7,2],
-"classGaussianSplatRenderer_1_1FrameStateProvider.html#a0d8d2c9d622e39b714e8d056f32499b2":[1,0,114,7,16],
 "classGaussianSplatRenderer_1_1FrameStateProvider.html#a183240915fab8d22f7468a020f793a7a":[1,0,114,7,1],
 "classGaussianSplatRenderer_1_1FrameStateProvider.html#a1bd3c9a473169b8068b39c0d02846137":[1,0,114,7,6],
 "classGaussianSplatRenderer_1_1FrameStateProvider.html#a4032e8cf13432bf420e75d4a751fb5f0":[1,0,114,7,0],
@@ -62,9 +54,6 @@ var NAVTREEINDEX7 =
 "classGaussianSplatRenderer_1_1IFrameStateView.html#a76c5a41cac0ee969eddb48c846b74bf8":[1,0,114,5,4],
 "classGaussianSplatRenderer_1_1IFrameStateView.html#accb9571231db1c76e923a1d06d8278a2":[1,0,114,5,9],
 "classGaussianSplatRenderer_1_1IFrameStateView.html#acdbc4272e8a7ba35e7763c0ef089ae08":[1,0,114,5,2],
-"classGaussianSplatRenderer_1_1ScopedShadowPassState.html":[1,0,114,14],
-"classGaussianSplatRenderer_1_1ScopedShadowPassState.html#a2b599fde9f61ebfed93eacb8955ea065":[1,0,114,14,0],
-"classGaussianSplatRenderer_1_1ScopedShadowPassState.html#aa9097e19a1eea1ef7b068e4b0be6cdc2":[1,0,114,14,1],
 "classGaussianSplatSceneDirector.html":[1,0,115],
 "classGaussianSplatSceneDirector.html#a0023b9b67986e1c984ddb9ead91eb2c3":[1,0,115,61],
 "classGaussianSplatSceneDirector.html#a03424b91d2d3a5971404d9f8cac9c163":[1,0,115,32],
@@ -249,5 +238,16 @@ var NAVTREEINDEX7 =
 "classGaussianSplatWorld.html#a52fe5502e8d5755f5ae7ade3369369c9":[1,0,119,20],
 "classGaussianSplatWorld.html#a55b3fa56e584b56464b50cfe36813056":[1,0,119,25],
 "classGaussianSplatWorld.html#a59ec530eccc905922d44bdef272a35ec":[1,0,119,28],
-"classGaussianSplatWorld.html#a63c8ce147e980bd0fa3221b2169ff963":[1,0,119,12]
+"classGaussianSplatWorld.html#a63c8ce147e980bd0fa3221b2169ff963":[1,0,119,12],
+"classGaussianSplatWorld.html#a6810948383154cc06e648c37deb59a51":[1,0,119,29],
+"classGaussianSplatWorld.html#a6e9fe19e2518e3d32dd4d3d85bb86d31":[1,0,119,7],
+"classGaussianSplatWorld.html#a6ef04a7a32fa2283f352210345bec52d":[1,0,119,47],
+"classGaussianSplatWorld.html#a6f147b2db0492ae56af3966df1784d7f":[1,0,119,1],
+"classGaussianSplatWorld.html#a713349167f77ca11ad95c070c36811d2":[1,0,119,0],
+"classGaussianSplatWorld.html#a769445adfd0033916330faf1c097ccd4":[1,0,119,33],
+"classGaussianSplatWorld.html#a7b04e560ed87faa07003739fa1ecf629":[1,0,119,48],
+"classGaussianSplatWorld.html#a8daa3127255ef55a1e128f13fc67f4f0":[1,0,119,49],
+"classGaussianSplatWorld.html#a93925d1b61aadb4514e091ba94a821cc":[1,0,119,39],
+"classGaussianSplatWorld.html#a952c0bb1c193d2318cd11f15a618406b":[1,0,119,23],
+"classGaussianSplatWorld.html#a9cc51385fb9217b377821e9a1310ad19":[1,0,119,42]
 };

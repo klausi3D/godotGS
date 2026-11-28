@@ -1,16 +1,5 @@
 var NAVTREEINDEX9 =
 {
-"classGaussianSplatting_1_1GaussianIncrementalSaver.html#a5e6dd3c6aa7ef0e57333b35d808ba7af":[1,0,9,26,10],
-"classGaussianSplatting_1_1GaussianIncrementalSaver.html#a621edfe9eacfd33a7c1198e910410991":[0,0,12,27,22],
-"classGaussianSplatting_1_1GaussianIncrementalSaver.html#a621edfe9eacfd33a7c1198e910410991":[1,0,9,26,22],
-"classGaussianSplatting_1_1GaussianIncrementalSaver.html#a6908144512b2ad28fbca5ea242a0df24":[0,0,12,27,19],
-"classGaussianSplatting_1_1GaussianIncrementalSaver.html#a6908144512b2ad28fbca5ea242a0df24":[1,0,9,26,19],
-"classGaussianSplatting_1_1GaussianIncrementalSaver.html#a75bd2d2224879d35d071ccc3eb606e0e":[0,0,12,27,7],
-"classGaussianSplatting_1_1GaussianIncrementalSaver.html#a75bd2d2224879d35d071ccc3eb606e0e":[1,0,9,26,7],
-"classGaussianSplatting_1_1GaussianIncrementalSaver.html#a7c1f5742cb535a0c9a4d06a0139c5d18":[0,0,12,27,9],
-"classGaussianSplatting_1_1GaussianIncrementalSaver.html#a7c1f5742cb535a0c9a4d06a0139c5d18":[1,0,9,26,9],
-"classGaussianSplatting_1_1GaussianIncrementalSaver.html#a8512ee0b8635538cda51ccb8d0584b16":[0,0,12,27,31],
-"classGaussianSplatting_1_1GaussianIncrementalSaver.html#a8512ee0b8635538cda51ccb8d0584b16":[1,0,9,26,31],
 "classGaussianSplatting_1_1GaussianIncrementalSaver.html#a8ea544b48cd8c369eec74fe4f65b55e3":[0,0,12,27,32],
 "classGaussianSplatting_1_1GaussianIncrementalSaver.html#a8ea544b48cd8c369eec74fe4f65b55e3":[1,0,9,26,32],
 "classGaussianSplatting_1_1GaussianIncrementalSaver.html#a8ed3377de1dce0c096fbc61bdead0996":[0,0,12,27,4],
@@ -249,5 +238,16 @@ var NAVTREEINDEX9 =
 "classGaussianStreamingSystem.html#a154a1529e76d98abbd55b700b336db66":[1,0,124,51],
 "classGaussianStreamingSystem.html#a1842d9df92b7c4ffb1c1633b3e9ffca9":[1,0,124,55],
 "classGaussianStreamingSystem.html#a18f94312fc9025e8f7f7f9d0c1deff1a":[1,0,124,100],
-"classGaussianStreamingSystem.html#a1a241833868171dee44a0e1142a08236":[1,0,124,106]
+"classGaussianStreamingSystem.html#a1a241833868171dee44a0e1142a08236":[1,0,124,106],
+"classGaussianStreamingSystem.html#a1b4551ae1651ed8f1b4ac5195c4697db":[1,0,124,83],
+"classGaussianStreamingSystem.html#a217730ba2716c395aa8c6a4279adcf20":[1,0,124,74],
+"classGaussianStreamingSystem.html#a2335c5833179e8c03b316a876c55d1da":[1,0,124,68],
+"classGaussianStreamingSystem.html#a259624ed8743a7fc399f7afb96a7b996":[1,0,124,69],
+"classGaussianStreamingSystem.html#a26e4115125b8aefd33a7bb93987fee6e":[1,0,124,56],
+"classGaussianStreamingSystem.html#a270e8e6f658dfbdc82f6471130c350f2":[1,0,124,20],
+"classGaussianStreamingSystem.html#a273d6d28cdd262a310d9c752f4f673f7":[1,0,124,34],
+"classGaussianStreamingSystem.html#a27557525eb8d9d00429f9eaec4737784":[1,0,124,9],
+"classGaussianStreamingSystem.html#a2982b5cc33001c345e9e4b1a1dfd225f":[1,0,124,65],
+"classGaussianStreamingSystem.html#a2d2756064dbbc5d6d97dd1661c99b8d3":[1,0,124,84],
+"classGaussianStreamingSystem.html#a2eefefb5b5b5c4c2dad4cd1600442516":[1,0,124,31]
 };

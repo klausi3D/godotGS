@@ -29,7 +29,8 @@ var hlod__shadow__caster__plan_8h =
       [ "gs_shadow_caster::Refusal::INVALID_ATLAS_RECT", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a633f928923d512534d4527792a79b61c", null ],
       [ "gs_shadow_caster::Refusal::OMNI_PARABOLOID_UNSUPPORTED", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a8afeeaa19a179234e8735e553ffacdf0", null ],
       [ "gs_shadow_caster::Refusal::ROWS_MISMATCH", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a6e401d9a781549f2a0640512643edf8d", null ],
-      [ "gs_shadow_caster::Refusal::ROWS_NOT_CURRENT", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a07e5e06d2e07b6979e880c85b87610a2", null ]
+      [ "gs_shadow_caster::Refusal::ROWS_NOT_CURRENT", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a07e5e06d2e07b6979e880c85b87610a2", null ],
+      [ "gs_shadow_caster::Refusal::ROUTE_NOT_HLOD", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39ac0c59fc91b5afb1758a9838c7200dbc2", null ]
     ] ],
     [ "gs_shadow_caster::admitted_instance_splats", "namespacegs__shadow__caster.html#a1743fed0e72a00512985a671ccb97160", null ],
     [ "gs_shadow_caster::build_row_casts", "namespacegs__shadow__caster.html#aa288b7c9de63f8f24266a4ad98605bcf", null ],
