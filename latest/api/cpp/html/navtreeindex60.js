@@ -1,5 +1,7 @@
 var NAVTREEINDEX60 =
 {
+"structgs__gsq_1_1EncodeParams.html#af92ea50300a7d6ddef430253a8a9cdcb":[1,0,13,0,3],
+"structgs__gsq_1_1EncodeParams.html#af9cd9e94b74e703d827dc7de11d56ce7":[0,0,20,0,2],
 "structgs__gsq_1_1EncodeParams.html#af9cd9e94b74e703d827dc7de11d56ce7":[1,0,13,0,2],
 "structgs__gsq_1_1PageBuildStats.html":[0,0,20,5],
 "structgs__gsq_1_1PageBuildStats.html":[1,0,13,5],
@@ -247,7 +249,5 @@ var NAVTREEINDEX60 =
 "structgs__hlod_1_1OfflineJobScope.html#a077c64d8b18fe8da788681e926e6189d":[1,0,14,8,2],
 "structgs__hlod_1_1OfflineJobScope.html#a5cbae9e5eea0c71b8ebb12aa7fa348a8":[0,0,21,8,0],
 "structgs__hlod_1_1OfflineJobScope.html#a5cbae9e5eea0c71b8ebb12aa7fa348a8":[1,0,14,8,0],
-"structgs__hlod_1_1OfflineJobScope.html#acb2ff70a4b6a71c04fa6a4123a6e7f64":[0,0,21,8,1],
-"structgs__hlod_1_1OfflineJobScope.html#acb2ff70a4b6a71c04fa6a4123a6e7f64":[1,0,14,8,1],
-"structgs__hlod_1_1QualityBandResult.html":[0,0,21,27]
+"structgs__hlod_1_1OfflineJobScope.html#acb2ff70a4b6a71c04fa6a4123a6e7f64":[0,0,21,8,1]
 };

@@ -8,5 +8,6 @@ var structgs__shadow__caster_1_1LightFrameStats_1_1Light =
     [ "last_refusal", "structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#a5aae1dcc116a9c05038351e40e8fa91a", null ],
     [ "no_caster_passes", "structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#a5065d183ad7a651ebfdb8d7d0170009f", null ],
     [ "ortho_passes", "structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#a224edfab94bf8a91e68fdb3e8c3b9e62", null ],
-    [ "passes", "structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#a0f52c20be49198d646e31c02bcf1d616", null ]
+    [ "passes", "structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#a0f52c20be49198d646e31c02bcf1d616", null ],
+    [ "proven_empty_passes", "structgs__shadow__caster_1_1LightFrameStats_1_1Light.html#af42b77a585a0bac4a27562971017ceef", null ]
 ];

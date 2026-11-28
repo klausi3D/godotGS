@@ -1,5 +1,6 @@
 var NAVTREEINDEX32 =
 {
+"structGaussianMemoryStream_1_1StreamBuffer.html#a90720d427fd1564e8f6cde280605dc17":[1,0,84,0,7],
 "structGaussianMemoryStream_1_1StreamBuffer.html#a909cfebf139b74845237bbe5999c57ec":[1,0,84,0,1],
 "structGaussianMemoryStream_1_1StreamBuffer.html#a94497968af26bfd4b6f3ceb3308367a3":[1,0,84,0,15],
 "structGaussianMemoryStream_1_1StreamBuffer.html#aaeae0d52ebbf61f43d873430ce16580a":[1,0,84,0,8],
@@ -248,6 +249,5 @@ var NAVTREEINDEX32 =
 "structGaussianRenderDebug_1_1JacobianDebugConfig.html#a860abea9dfdfed23cae5d1c118ff7be8":[1,0,2,3,0],
 "structGaussianRenderDebug_1_1JacobianDebugConfig.html#ad6f5de0308e9c54fa92a72a42423f306":[0,0,3,3,3],
 "structGaussianRenderDebug_1_1JacobianDebugConfig.html#ad6f5de0308e9c54fa92a72a42423f306":[1,0,2,3,3],
-"structGaussianRenderDebug_1_1JacobianDebugConfig.html#aeb806c2c78e3003fe5ac93d3a2ae4bc6":[0,0,3,3,1],
-"structGaussianRenderDebug_1_1JacobianDebugConfig.html#aeb806c2c78e3003fe5ac93d3a2ae4bc6":[1,0,2,3,1]
+"structGaussianRenderDebug_1_1JacobianDebugConfig.html#aeb806c2c78e3003fe5ac93d3a2ae4bc6":[0,0,3,3,1]
 };

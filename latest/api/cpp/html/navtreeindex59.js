@@ -1,5 +1,7 @@
 var NAVTREEINDEX59 =
 {
+"structTileRendererDebugStats.html#a9237680eff696aa0184356953f58c020":[1,0,300,54],
+"structTileRendererDebugStats.html#a9838607badcb424fd668a1e99512c039":[1,0,300,25],
 "structTileRendererDebugStats.html#a9e00c10b62aaf933564e1c4a0bd854a8":[1,0,300,16],
 "structTileRendererDebugStats.html#aa1b66a5895c050f6a729cbd7ab682361":[1,0,300,14],
 "structTileRendererDebugStats.html#aa4e92851250d38397bbb38859d683a73":[1,0,300,23],
@@ -247,7 +249,5 @@ var NAVTREEINDEX59 =
 "structgs__gsq_1_1EncodeParams.html#a30dc4c4dd403ff95a172296cf97cf5c8":[1,0,13,0,1],
 "structgs__gsq_1_1EncodeParams.html#a54a727b86a510c879256699271f36ec7":[0,0,20,0,0],
 "structgs__gsq_1_1EncodeParams.html#a54a727b86a510c879256699271f36ec7":[1,0,13,0,0],
-"structgs__gsq_1_1EncodeParams.html#af92ea50300a7d6ddef430253a8a9cdcb":[0,0,20,0,3],
-"structgs__gsq_1_1EncodeParams.html#af92ea50300a7d6ddef430253a8a9cdcb":[1,0,13,0,3],
-"structgs__gsq_1_1EncodeParams.html#af9cd9e94b74e703d827dc7de11d56ce7":[0,0,20,0,2]
+"structgs__gsq_1_1EncodeParams.html#af92ea50300a7d6ddef430253a8a9cdcb":[0,0,20,0,3]
 };

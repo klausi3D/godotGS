@@ -1,5 +1,7 @@
 var NAVTREEINDEX41 =
 {
+"structGaussianSplatWorldSubmissionRuntimeStateSnapshot.html#a9e733d86da31732ef9f20b11305efab4":[1,0,123,9],
+"structGaussianSplatWorldSubmissionRuntimeStateSnapshot.html#aa48664f39b79c319533ff9f3ff062370":[1,0,123,18],
 "structGaussianSplatWorldSubmissionRuntimeStateSnapshot.html#aa64f4f326a1f860b298e274a2e5275ec":[1,0,123,21],
 "structGaussianSplatWorldSubmissionRuntimeStateSnapshot.html#aaca7a0087450bab1f95692fbadb19e64":[1,0,123,15],
 "structGaussianSplatWorldSubmissionRuntimeStateSnapshot.html#aae4b01d3176615fd7698e0474b46b8e8":[1,0,123,19],
@@ -247,7 +249,5 @@ var NAVTREEINDEX41 =
 "structGaussianSplatting_1_1GaussianSplatLODConfig.html#a230f9eaeca34a9eba54eea16161ac701":[1,0,9,13,14],
 "structGaussianSplatting_1_1GaussianSplatLODConfig.html#a26673c71349bfdf7db72ab08ee54b46d":[0,0,12,14,4],
 "structGaussianSplatting_1_1GaussianSplatLODConfig.html#a26673c71349bfdf7db72ab08ee54b46d":[1,0,9,13,4],
-"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a281f3fbff7792360373054644c389895":[0,0,12,14,10],
-"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a281f3fbff7792360373054644c389895":[1,0,9,13,10],
-"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a376bc7301cf9707900de9a219ba862f0":[0,0,12,14,15]
+"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a281f3fbff7792360373054644c389895":[0,0,12,14,10]
 };

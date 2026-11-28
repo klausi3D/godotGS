@@ -1,5 +1,6 @@
 var NAVTREEINDEX37 =
 {
+"structGaussianRenderPipeline_1_1PainterlyCompositePushConstant.html#ac05bc55e2b4c6c4b42b22258e296f6d1":[1,0,6,12,4],
 "structGaussianRenderPipeline_1_1PipelineEvent.html":[0,0,7,11],
 "structGaussianRenderPipeline_1_1PipelineEvent.html":[1,0,6,11],
 "structGaussianRenderPipeline_1_1PipelineEvent.html#a64335cc91457fee07bf0172496473a84":[0,0,7,11,2],
@@ -248,6 +249,5 @@ var NAVTREEINDEX37 =
 "structGaussianRenderPipeline_1_1StageResult.html#ab9cdb62be12c88c189008c7b2254a1ed":[1,0,6,2,18],
 "structGaussianRenderPipeline_1_1StageResult.html#ac9c0e12f38326fa6e52cb880783d6c2b":[0,0,7,2,23],
 "structGaussianRenderPipeline_1_1StageResult.html#ac9c0e12f38326fa6e52cb880783d6c2b":[1,0,6,2,23],
-"structGaussianRenderPipeline_1_1StageResult.html#adbd1dd437b8d64d6ce10f073921cebc8":[0,0,7,2,2],
-"structGaussianRenderPipeline_1_1StageResult.html#adbd1dd437b8d64d6ce10f073921cebc8":[1,0,6,2,2]
+"structGaussianRenderPipeline_1_1StageResult.html#adbd1dd437b8d64d6ce10f073921cebc8":[0,0,7,2,2]
 };

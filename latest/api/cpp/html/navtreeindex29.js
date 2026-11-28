@@ -1,5 +1,6 @@
 var NAVTREEINDEX29 =
 {
+"sorting__config_8h.html":[2,0,0,0,12,101],
 "sorting__config_8h_source.html":[2,0,0,0,12,101],
 "sorting__contract_8h.html":[2,0,0,0,12,102],
 "sorting__contract_8h_source.html":[2,0,0,0,12,102],
@@ -248,6 +249,5 @@ var NAVTREEINDEX29 =
 "structChunkSpatialGrid.html#a6dcc83ac3f117af00225d4253bed1264":[1,0,57,2],
 "structChunkSpatialGrid.html#a6e8e4b271213dbb5b8832bb95719dbc3":[1,0,57,4],
 "structChunkSpatialGrid.html#a9cba5ec820ebda109056f0e36764ce61":[1,0,57,13],
-"structChunkSpatialGrid.html#a9efa398af6de8f187f36873b209b5492":[1,0,57,5],
-"structChunkSpatialGrid.html#ad4efdf0b6a796a9bbf843a1148204f8a":[1,0,57,9]
+"structChunkSpatialGrid.html#a9efa398af6de8f187f36873b209b5492":[1,0,57,5]
 };

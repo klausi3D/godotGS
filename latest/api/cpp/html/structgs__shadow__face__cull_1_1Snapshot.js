@@ -10,5 +10,6 @@ var structgs__shadow__face__cull_1_1Snapshot =
     [ "known", "structgs__shadow__face__cull_1_1Snapshot.html#adceff9ccf163a4ae0889e61c8fe10320", null ],
     [ "rows", "structgs__shadow__face__cull_1_1Snapshot.html#a2dc9afedd65caa874eaa741f36d0f8a0", null ],
     [ "server_frame", "structgs__shadow__face__cull_1_1Snapshot.html#aad4b7341d6b0b4e3746741cec9134aa0", null ],
+    [ "splats", "structgs__shadow__face__cull_1_1Snapshot.html#a4325085b78efb7b00fbe6aab39bbeb1b", null ],
     [ "valid", "structgs__shadow__face__cull_1_1Snapshot.html#ab59c3e2c40a94ccce1e399f0f37d0566", null ]
 ];

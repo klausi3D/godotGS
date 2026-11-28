@@ -1,5 +1,6 @@
 var NAVTREEINDEX28 =
 {
+"overlap__drop__accounting_8h_source.html":[2,0,0,0,12,48],
 "pages.html":[],
 "painterly__manager_8cpp.html":[2,0,0,0,3,65],
 "painterly__manager_8h.html":[2,0,0,0,3,66],
@@ -248,6 +249,5 @@ var NAVTREEINDEX28 =
 "sort__benchmark__metrics_8h_source.html":[2,0,0,0,12,98],
 "sort__fallback__policy_8h.html":[2,0,0,0,12,99],
 "sort__fallback__policy_8h_source.html":[2,0,0,0,12,99],
-"sorting__config_8cpp.html":[2,0,0,0,12,100],
-"sorting__config_8h.html":[2,0,0,0,12,101]
+"sorting__config_8cpp.html":[2,0,0,0,12,100]
 };

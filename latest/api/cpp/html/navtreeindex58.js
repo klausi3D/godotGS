@@ -1,5 +1,7 @@
 var NAVTREEINDEX58 =
 {
+"structTileAdaptiveController.html#a95859628ede51f78edae09f084fa9b5d":[1,0,292,12],
+"structTileAdaptiveController.html#a9f92e82292e6f7d9993a33385f3a4b79":[1,0,292,9],
 "structTileAdaptiveController.html#aa1e368986e588561d5851598251b6322":[1,0,292,3],
 "structTileAdaptiveController.html#aadb5f195f3c4e3e3cb9daa18dad1921d":[1,0,292,2],
 "structTileAdaptiveController.html#abe9b131282070bd1773164e825dd8d10":[1,0,292,1],
@@ -247,7 +249,5 @@ var NAVTREEINDEX58 =
 "structTileRendererDebugStats.html#a8d5b363564381f1f5b2569a9e49c13eb":[1,0,300,22],
 "structTileRendererDebugStats.html#a8f9f7ae7f3fc94d5f8d799366d6b08b3":[1,0,300,49],
 "structTileRendererDebugStats.html#a906420e62ab4f1a4eaac2c55cc5e5c52":[1,0,300,51],
-"structTileRendererDebugStats.html#a919372bb0ff8f348b560e2143545ecb6":[1,0,300,5],
-"structTileRendererDebugStats.html#a9237680eff696aa0184356953f58c020":[1,0,300,54],
-"structTileRendererDebugStats.html#a9838607badcb424fd668a1e99512c039":[1,0,300,25]
+"structTileRendererDebugStats.html#a919372bb0ff8f348b560e2143545ecb6":[1,0,300,5]
 };

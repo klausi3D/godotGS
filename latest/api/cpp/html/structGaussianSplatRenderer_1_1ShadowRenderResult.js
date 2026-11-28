@@ -8,6 +8,7 @@ var structGaussianSplatRenderer_1_1ShadowRenderResult =
     [ "light_id", "structGaussianSplatRenderer_1_1ShadowRenderResult.html#a602111e5e66676bea710ab1d8281ff92", null ],
     [ "light_pass", "structGaussianSplatRenderer_1_1ShadowRenderResult.html#a26a604caff92848a432b81428fcf2a8b", null ],
     [ "pass_kind", "structGaussianSplatRenderer_1_1ShadowRenderResult.html#afbd742fcc7b6932b4d9af8c0f7a8e736", null ],
+    [ "proven_empty", "structGaussianSplatRenderer_1_1ShadowRenderResult.html#a5045423f90d4f4e82e701f830d8dd370", null ],
     [ "rastered_splat_count", "structGaussianSplatRenderer_1_1ShadowRenderResult.html#ad8ebb58da30a43084603b7e2326f5a8b", null ],
     [ "renderer_frame", "structGaussianSplatRenderer_1_1ShadowRenderResult.html#aefa3d0e5e151387eab303441060ace86", null ],
     [ "route_label", "structGaussianSplatRenderer_1_1ShadowRenderResult.html#a059c14316dc4bb1a8d2757c0d71c1e25", null ],
