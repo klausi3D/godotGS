@@ -5,6 +5,7 @@ var hlod__shadow__refresh_8h =
     [ "gs_shadow_refresh::SpatialRecord", "structgs__shadow__refresh_1_1SpatialRecord.html", "structgs__shadow__refresh_1_1SpatialRecord" ],
     [ "gs_shadow_refresh::ContentIndex", "structgs__shadow__refresh_1_1ContentIndex.html", "structgs__shadow__refresh_1_1ContentIndex" ],
     [ "gs_shadow_refresh::ContentIndex::Cell", "structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html", "structgs__shadow__refresh_1_1ContentIndex_1_1Cell" ],
+    [ "gs_shadow_refresh::ContentIndex::Selection", "structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html", "structgs__shadow__refresh_1_1ContentIndex_1_1Selection" ],
     [ "gs_shadow_refresh::Owner", "structgs__shadow__refresh_1_1Owner.html", "structgs__shadow__refresh_1_1Owner" ],
     [ "gs_shadow_refresh::LightUpdate", "structgs__shadow__refresh_1_1LightUpdate.html", "structgs__shadow__refresh_1_1LightUpdate" ],
     [ "gs_shadow_refresh::LightState", "structgs__shadow__refresh_1_1LightState.html", "structgs__shadow__refresh_1_1LightState" ],

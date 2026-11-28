@@ -321,6 +321,12 @@ var annotated_dup =
       [ "View", "structgs__shadow__face__cull_1_1View.html", "structgs__shadow__face__cull_1_1View" ],
       [ "ListStats", "structgs__shadow__face__cull_1_1ListStats.html", "structgs__shadow__face__cull_1_1ListStats" ]
     ] ],
+    [ "gs_shadow_light_view", "namespacegs__shadow__light__view.html", [
+      [ "Caps", "structgs__shadow__light__view_1_1Caps.html", "structgs__shadow__light__view_1_1Caps" ],
+      [ "Caster", "structgs__shadow__light__view_1_1Caster.html", "structgs__shadow__light__view_1_1Caster" ],
+      [ "Content", "structgs__shadow__light__view_1_1Content.html", "structgs__shadow__light__view_1_1Content" ],
+      [ "CapStats", "structgs__shadow__light__view_1_1CapStats.html", "structgs__shadow__light__view_1_1CapStats" ]
+    ] ],
     [ "gs_shadow_refresh", "namespacegs__shadow__refresh.html", [
       [ "Geometry", "structgs__shadow__refresh_1_1Geometry.html", "structgs__shadow__refresh_1_1Geometry" ],
       [ "PublishedContent", "structgs__shadow__refresh_1_1PublishedContent.html", "structgs__shadow__refresh_1_1PublishedContent" ],

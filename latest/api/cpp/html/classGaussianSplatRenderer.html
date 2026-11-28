@@ -770,6 +770,8 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a8e8e12075a27cba3b34f504619c5ddff" id="r_a8e8e12075a27cba3b34f504619c5ddff"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8e8e12075a27cba3b34f504619c5ddff">publish_hlod_bundle</a> (bool p_relative)</td></tr>
 <tr class="memitem:aebcb97f66c8f423ef16c5a5d4e7d9f8e" id="r_aebcb97f66c8f423ef16c5a5d4e7d9f8e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aebcb97f66c8f423ef16c5a5d4e7d9f8e">refresh_hlod_instance_rows</a> (<a class="el" href="namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39">gs_shadow_caster::Refusal</a> *r_shadow_refusal=nullptr)</td></tr>
 <tr class="memitem:af359689811c8a3231f95a8484f109f9d" id="r_af359689811c8a3231f95a8484f109f9d"><td class="memItemLeft" align="right" valign="top"><a class="el" href="namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39">gs_shadow_caster::Refusal</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af359689811c8a3231f95a8484f109f9d">refresh_hlod_shadow_rows</a> ()</td></tr>
+<tr class="memitem:af5532882d3981b8208f8113370d293dc" id="r_af5532882d3981b8208f8113370d293dc"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af5532882d3981b8208f8113370d293dc">prepare_hlod_light_view_casters</a> ()</td></tr>
+<tr class="memitem:aa80e27f9fc11c5bb1cd0e5a95b8649cb" id="r_aa80e27f9fc11c5bb1cd0e5a95b8649cb"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__light__view_1_1Caps.html">gs_shadow_light_view::Caps</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa80e27f9fc11c5bb1cd0e5a95b8649cb">hlod_light_view_caps</a> () const</td></tr>
 <tr class="memitem:a31e8e0a3c112daf12194d7b1e6a3f1b4" id="r_a31e8e0a3c112daf12194d7b1e6a3f1b4"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a31e8e0a3c112daf12194d7b1e6a3f1b4">hlod_row_generation</a> (const <a class="el" href="classGaussianSplatSceneDirector.html">GaussianSplatSceneDirector</a> *p_director) const</td></tr>
 <tr class="memitem:ad6071d7b2b4bc7642e1ca6f6b017c9cc" id="r_ad6071d7b2b4bc7642e1ca6f6b017c9cc"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad6071d7b2b4bc7642e1ca6f6b017c9cc">hlod_shadow_rows_latched</a> () const</td></tr>
 <tr class="memitem:a89e1cbd9ad13ec987a52e7072b3bbc01" id="r_a89e1cbd9ad13ec987a52e7072b3bbc01"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a89e1cbd9ad13ec987a52e7072b3bbc01">hlod_shadow_colour_refused</a> () const</td></tr>
@@ -8050,6 +8052,23 @@ Usage</h2>
 
 </div>
 </div>
+<a id="aa80e27f9fc11c5bb1cd0e5a95b8649cb" name="aa80e27f9fc11c5bb1cd0e5a95b8649cb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa80e27f9fc11c5bb1cd0e5a95b8649cb">&#9670;&#160;</a></span>hlod_light_view_caps()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structgs__shadow__light__view_1_1Caps.html">gs_shadow_light_view::Caps</a> GaussianSplatRenderer::hlod_light_view_caps </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a0e27a446324f8526acb2d7c7bce438e9" name="a0e27a446324f8526acb2d7c7bce438e9"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a0e27a446324f8526acb2d7c7bce438e9">&#9670;&#160;</a></span>hlod_prepared_contract_change()</h2>
 
@@ -8688,6 +8707,23 @@ Usage</h2>
           <td class="memname">bool GaussianSplatRenderer::prepare_hlod_frame </td>
           <td>(</td>
           <td class="paramtype">const <a class="el" href="structGaussianSplatRenderer_1_1RenderFrameContext.html">RenderFrameContext</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_context</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="af5532882d3981b8208f8113370d293dc" name="af5532882d3981b8208f8113370d293dc"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af5532882d3981b8208f8113370d293dc">&#9670;&#160;</a></span>prepare_hlod_light_view_casters()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatRenderer::prepare_hlod_light_view_casters </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>

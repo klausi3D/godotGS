@@ -8,6 +8,7 @@ var structgs__shadow__caster_1_1FrameRecord =
     [ "instance_records", "structgs__shadow__caster_1_1FrameRecord.html#ac7642282557588f68ec8edd1f5bd023e", null ],
     [ "instance_splats", "structgs__shadow__caster_1_1FrameRecord.html#af871aed5ca646c4004533bff95bb1c87", null ],
     [ "max_chunk_splats", "structgs__shadow__caster_1_1FrameRecord.html#a20ba327c64639f0ce131dcd5120b6c7f", null ],
+    [ "object_chunk_base", "structgs__shadow__caster_1_1FrameRecord.html#a6a988cd9d0d148e09854346cf7a20cbf", null ],
     [ "origin_revision", "structgs__shadow__caster_1_1FrameRecord.html#a728331273a49efdd95221ec1ced50e8a", null ],
     [ "quantized", "structgs__shadow__caster_1_1FrameRecord.html#ae1f3a0c9f2dbaa771fbd12d0b492f14c", null ],
     [ "renderer_frame", "structgs__shadow__caster_1_1FrameRecord.html#ad3fd155f6d9b814900004204ab587884", null ],

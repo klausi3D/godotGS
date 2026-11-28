@@ -75,6 +75,7 @@ var classGaussianSplatSceneDirector =
     [ "release_world_submission", "classGaussianSplatSceneDirector.html#a31357804607e3e0a4dd27dfdd629c745", null ],
     [ "remove_world_origin_hook", "classGaussianSplatSceneDirector.html#a0023b9b67986e1c984ddb9ead91eb2c3", null ],
     [ "request_hlod_auto_route_demotion", "classGaussianSplatSceneDirector.html#a3574afbefc62843c290317011ffc3ed2", null ],
+    [ "set_instance_frustum_culled", "classGaussianSplatSceneDirector.html#a3599b6d311f5e37de3a6c7d77ffb53e4", null ],
     [ "set_world_origin", "classGaussianSplatSceneDirector.html#a162c3e5409620a89bd6bc480ac78462c", null ],
     [ "set_world_submission_casts_shadow", "classGaussianSplatSceneDirector.html#a7b70bf65e73924b428f09ed94ebb8c1b", null ],
     [ "shift_world_origin_by", "classGaussianSplatSceneDirector.html#a1bf90d637d2d994389daf54ae6719169", null ],

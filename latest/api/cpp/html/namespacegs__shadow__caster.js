@@ -8,6 +8,10 @@ var namespacegs__shadow__caster =
     [ "DepthGradient", "structgs__shadow__caster_1_1DepthGradient.html", "structgs__shadow__caster_1_1DepthGradient" ],
     [ "FrameStats", "structgs__shadow__caster_1_1FrameStats.html", "structgs__shadow__caster_1_1FrameStats" ],
     [ "LightFrameStats", "structgs__shadow__caster_1_1LightFrameStats.html", "structgs__shadow__caster_1_1LightFrameStats" ],
+    [ "CasterSource", "namespacegs__shadow__caster.html#a17ba2ddb7fc4ca6645821430e47f1b5c", [
+      [ "LIGHT_VIEW_DEMAND", "namespacegs__shadow__caster.html#a17ba2ddb7fc4ca6645821430e47f1b5cafe03c479b8d2dcb478a46e5539745573", null ],
+      [ "MAIN_VIEW_LIST", "namespacegs__shadow__caster.html#a17ba2ddb7fc4ca6645821430e47f1b5ca2fac972ae10676a602047a305a5bf11c", null ]
+    ] ],
     [ "LightKind", "namespacegs__shadow__caster.html#a9562ea175d6832e74a9349c2e4778b5b", [
       [ "UNKNOWN", "namespacegs__shadow__caster.html#a9562ea175d6832e74a9349c2e4778b5ba696b031073e74bf2cb98e5ef201d4aa3", null ],
       [ "DIRECTIONAL", "namespacegs__shadow__caster.html#a9562ea175d6832e74a9349c2e4778b5bab6f2249394a4def60a78b342dcc925b9", null ],
@@ -28,13 +32,15 @@ var namespacegs__shadow__caster =
       [ "OMNI_PARABOLOID_UNSUPPORTED", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a8afeeaa19a179234e8735e553ffacdf0", null ],
       [ "ROWS_MISMATCH", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a6e401d9a781549f2a0640512643edf8d", null ],
       [ "ROWS_NOT_CURRENT", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a07e5e06d2e07b6979e880c85b87610a2", null ],
-      [ "ROUTE_NOT_HLOD", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39ac0c59fc91b5afb1758a9838c7200dbc2", null ]
+      [ "ROUTE_NOT_HLOD", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39ac0c59fc91b5afb1758a9838c7200dbc2", null ],
+      [ "LIGHT_VIEW_CAP", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a5aa3aa7a23282290c433f9bab908fecd", null ]
     ] ],
     [ "admitted_instance_splats", "namespacegs__shadow__caster.html#a1743fed0e72a00512985a671ccb97160", null ],
     [ "build_row_casts", "namespacegs__shadow__caster.html#aa288b7c9de63f8f24266a4ad98605bcf", null ],
     [ "caster_atlas_sample", "namespacegs__shadow__caster.html#a7e6dd078a22fb4babe3367de98fe88a9", null ],
     [ "caster_depth_gradient", "namespacegs__shadow__caster.html#adf39fceec9aee97a82e768cacd58f41e", null ],
     [ "caster_fragment_depth", "namespacegs__shadow__caster.html#aa753a4ab049fc0e80897f759c4ad9f47", null ],
+    [ "caster_source_name", "namespacegs__shadow__caster.html#a0ddaa997dd7c89d1ae80e1858767ec24", null ],
     [ "complete_record", "namespacegs__shadow__caster.html#ab074dbdded9cab471cfe99f80bffa99e", null ],
     [ "current_rows_refusal", "namespacegs__shadow__caster.html#aace4081ef16c2eb94e4798ec4b295020", null ],
     [ "entered_rows", "namespacegs__shadow__caster.html#acbe9c384f888f2616c6e8a99b4419e82", null ],
@@ -44,8 +50,8 @@ var namespacegs__shadow__caster =
     [ "godot_shadow_clip", "namespacegs__shadow__caster.html#a44e15650d12733e02d2e5a380d1ca5c1", null ],
     [ "light_kind_name", "namespacegs__shadow__caster.html#aef6ee597d1c8d6e467838f82756eb1fc", null ],
     [ "pancake_depth", "namespacegs__shadow__caster.html#ac47dc1db35c8847dfc1c043040fb8ca7", null ],
-    [ "plan_pass", "namespacegs__shadow__caster.html#aff003a55db76b71fb54c713e5d2cc050", null ],
-    [ "plan_pass", "namespacegs__shadow__caster.html#a9b34abe03680e5107bcbfa9fcd0446e0", null ],
+    [ "plan_pass", "namespacegs__shadow__caster.html#a3d9a881e6dc3e47c569d441f1ea108d2", null ],
+    [ "plan_pass", "namespacegs__shadow__caster.html#a3495bc96b468dfcf7f858ebe9f8cb32c", null ],
     [ "refusal_reason", "namespacegs__shadow__caster.html#a4d6ba6859aae020258df49fee09a6ca7", null ],
     [ "retained_refusal_frame", "namespacegs__shadow__caster.html#ae1c38d414d99962c624a53134d31d611", null ],
     [ "rows_frame_latched", "namespacegs__shadow__caster.html#a12f7968aa175b3cf0a31ef97cae6a2c5", null ]

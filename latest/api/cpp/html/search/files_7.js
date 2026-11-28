@@ -25,9 +25,10 @@ var searchData=
   ['hlod_5fruntime_5fselection_2eh_22',['hlod_runtime_selection.h',['../hlod__runtime__selection_8h.html',1,'']]],
   ['hlod_5fshadow_5fcaster_5fplan_2eh_23',['hlod_shadow_caster_plan.h',['../hlod__shadow__caster__plan_8h.html',1,'']]],
   ['hlod_5fshadow_5fface_5fcull_2eh_24',['hlod_shadow_face_cull.h',['../hlod__shadow__face__cull_8h.html',1,'']]],
-  ['hlod_5fshadow_5frefresh_2eh_25',['hlod_shadow_refresh.h',['../hlod__shadow__refresh_8h.html',1,'']]],
-  ['hlod_5ftransition_2eh_26',['hlod_transition.h',['../hlod__transition_8h.html',1,'']]],
-  ['hlod_5fview_5fset_2ecpp_27',['hlod_view_set.cpp',['../hlod__view__set_8cpp.html',1,'']]],
-  ['hlod_5fview_5fset_2eh_28',['hlod_view_set.h',['../hlod__view__set_8h.html',1,'']]],
-  ['hlod_5fworld_5finstances_2eh_29',['hlod_world_instances.h',['../hlod__world__instances_8h.html',1,'']]]
+  ['hlod_5fshadow_5flight_5fview_2eh_25',['hlod_shadow_light_view.h',['../hlod__shadow__light__view_8h.html',1,'']]],
+  ['hlod_5fshadow_5frefresh_2eh_26',['hlod_shadow_refresh.h',['../hlod__shadow__refresh_8h.html',1,'']]],
+  ['hlod_5ftransition_2eh_27',['hlod_transition.h',['../hlod__transition_8h.html',1,'']]],
+  ['hlod_5fview_5fset_2ecpp_28',['hlod_view_set.cpp',['../hlod__view__set_8cpp.html',1,'']]],
+  ['hlod_5fview_5fset_2eh_29',['hlod_view_set.h',['../hlod__view__set_8h.html',1,'']]],
+  ['hlod_5fworld_5finstances_2eh_30',['hlod_world_instances.h',['../hlod__world__instances_8h.html',1,'']]]
 ];

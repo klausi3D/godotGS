@@ -122,7 +122,11 @@ Enumerations</h2></td></tr>
 , <a class="el" href="#a3d82421984d4cb0270b1196113a64d39a07e5e06d2e07b6979e880c85b87610a2">ROWS_NOT_CURRENT</a>
 , <br />
 &#160;&#160;<a class="el" href="#a3d82421984d4cb0270b1196113a64d39ac0c59fc91b5afb1758a9838c7200dbc2">ROUTE_NOT_HLOD</a>
+, <a class="el" href="#a3d82421984d4cb0270b1196113a64d39a5aa3aa7a23282290c433f9bab908fecd">LIGHT_VIEW_CAP</a>
 <br />
+ }</td></tr>
+<tr class="memitem:a17ba2ddb7fc4ca6645821430e47f1b5c" id="r_a17ba2ddb7fc4ca6645821430e47f1b5c"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a17ba2ddb7fc4ca6645821430e47f1b5c">CasterSource</a> : uint8_t { <a class="el" href="#a17ba2ddb7fc4ca6645821430e47f1b5cafe03c479b8d2dcb478a46e5539745573">LIGHT_VIEW_DEMAND</a>
+, <a class="el" href="#a17ba2ddb7fc4ca6645821430e47f1b5ca2fac972ae10676a602047a305a5bf11c">MAIN_VIEW_LIST</a>
  }</td></tr>
 <tr class="memitem:a9562ea175d6832e74a9349c2e4778b5b" id="r_a9562ea175d6832e74a9349c2e4778b5b"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9562ea175d6832e74a9349c2e4778b5b">LightKind</a> { <br />
 &#160;&#160;<a class="el" href="#a9562ea175d6832e74a9349c2e4778b5ba696b031073e74bf2cb98e5ef201d4aa3">UNKNOWN</a>
@@ -144,9 +148,10 @@ Functions</h2></td></tr>
 <tr class="memitem:aa288b7c9de63f8f24266a4ad98605bcf" id="r_aa288b7c9de63f8f24266a4ad98605bcf"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa288b7c9de63f8f24266a4ad98605bcf">build_row_casts</a> (const LocalVector&lt; uint64_t &gt; &amp;p_row_keys, bool p_world_casts, const LocalVector&lt; uint64_t &gt; &amp;p_caster_keys, LocalVector&lt; uint32_t &gt; &amp;r_row_casts)</td></tr>
 <tr class="memitem:a1743fed0e72a00512985a671ccb97160" id="r_a1743fed0e72a00512985a671ccb97160"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1743fed0e72a00512985a671ccb97160">admitted_instance_splats</a> (const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">gs_hlod_bundle::InstanceRegion</a> &amp;p_region, const <a class="el" href="structgs__hlod__bundle_1_1ObjectDemand.html">gs_hlod_bundle::ObjectDemand</a> *p_demands, uint32_t p_demand_count, const <a class="el" href="structgs__hlod__bundle_1_1Admission.html">gs_hlod_bundle::Admission</a> &amp;p_admission, const LocalVector&lt; uint32_t &gt; &amp;p_row_casts)</td></tr>
 <tr class="memitem:ab074dbdded9cab471cfe99f80bffa99e" id="r_ab074dbdded9cab471cfe99f80bffa99e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab074dbdded9cab471cfe99f80bffa99e">complete_record</a> (<a class="el" href="structgs__shadow__caster_1_1FrameRecord.html">FrameRecord</a> &amp;r_record, uint32_t p_world_records, uint64_t p_world_record_splats)</td></tr>
+<tr class="memitem:a0ddaa997dd7c89d1ae80e1858767ec24" id="r_a0ddaa997dd7c89d1ae80e1858767ec24"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0ddaa997dd7c89d1ae80e1858767ec24">caster_source_name</a> (<a class="el" href="#a17ba2ddb7fc4ca6645821430e47f1b5c">CasterSource</a> p_source)</td></tr>
 <tr class="memitem:aef6ee597d1c8d6e467838f82756eb1fc" id="r_aef6ee597d1c8d6e467838f82756eb1fc"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aef6ee597d1c8d6e467838f82756eb1fc">light_kind_name</a> (<a class="el" href="#a9562ea175d6832e74a9349c2e4778b5b">LightKind</a> p_kind)</td></tr>
-<tr class="memitem:aff003a55db76b71fb54c713e5d2cc050" id="r_aff003a55db76b71fb54c713e5d2cc050"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__caster_1_1PassPlan.html">PassPlan</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aff003a55db76b71fb54c713e5d2cc050">plan_pass</a> (const <a class="el" href="structgs__shadow__caster_1_1FrameRecord.html">FrameRecord</a> &amp;p_record, bool p_supported_light, bool p_bundle_current)</td></tr>
-<tr class="memitem:a9b34abe03680e5107bcbfa9fcd0446e0" id="r_a9b34abe03680e5107bcbfa9fcd0446e0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__caster_1_1PassPlan.html">PassPlan</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9b34abe03680e5107bcbfa9fcd0446e0">plan_pass</a> (const <a class="el" href="structgs__shadow__caster_1_1FrameRecord.html">FrameRecord</a> &amp;p_record, const <a class="el" href="structgs__shadow__caster_1_1LightPassInfo.html">LightPassInfo</a> &amp;p_light, bool p_bundle_current, <a class="el" href="#a3d82421984d4cb0270b1196113a64d39">Refusal</a> p_rows_refusal=<a class="el" href="#a3d82421984d4cb0270b1196113a64d39ab50339a10e1de285ac99d4c3990b8693">Refusal::NONE</a>)</td></tr>
+<tr class="memitem:a3d9a881e6dc3e47c569d441f1ea108d2" id="r_a3d9a881e6dc3e47c569d441f1ea108d2"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__caster_1_1PassPlan.html">PassPlan</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3d9a881e6dc3e47c569d441f1ea108d2">plan_pass</a> (const <a class="el" href="structgs__shadow__caster_1_1FrameRecord.html">FrameRecord</a> &amp;p_record, bool p_supported_light, bool p_bundle_current, bool p_check_slots=true)</td></tr>
+<tr class="memitem:a3495bc96b468dfcf7f858ebe9f8cb32c" id="r_a3495bc96b468dfcf7f858ebe9f8cb32c"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__caster_1_1PassPlan.html">PassPlan</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3495bc96b468dfcf7f858ebe9f8cb32c">plan_pass</a> (const <a class="el" href="structgs__shadow__caster_1_1FrameRecord.html">FrameRecord</a> &amp;p_record, const <a class="el" href="structgs__shadow__caster_1_1LightPassInfo.html">LightPassInfo</a> &amp;p_light, bool p_bundle_current, <a class="el" href="#a3d82421984d4cb0270b1196113a64d39">Refusal</a> p_rows_refusal=<a class="el" href="#a3d82421984d4cb0270b1196113a64d39ab50339a10e1de285ac99d4c3990b8693">Refusal::NONE</a>, bool p_check_slots=true)</td></tr>
 <tr class="memitem:a44e15650d12733e02d2e5a380d1ca5c1" id="r_a44e15650d12733e02d2e5a380d1ca5c1"><td class="memItemLeft" align="right" valign="top">Projection&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a44e15650d12733e02d2e5a380d1ca5c1">godot_shadow_clip</a> (const Projection &amp;p_light_projection, const Transform3D &amp;p_light_transform, bool p_flip_y)</td></tr>
 <tr class="memitem:a02074877ccf6387f5fc504c1c3562ef8" id="r_a02074877ccf6387f5fc504c1c3562ef8"><td class="memItemLeft" align="right" valign="top">Projection&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a02074877ccf6387f5fc504c1c3562ef8">frame_relative_shadow_clip</a> (const Projection &amp;p_light_projection, const Transform3D &amp;p_light_transform, bool p_flip_y, const Vector3 &amp;p_frame_camera)</td></tr>
 <tr class="memitem:aeeab84752eb77e8258694a46d1c5b3a9" id="r_aeeab84752eb77e8258694a46d1c5b3a9"><td class="memItemLeft" align="right" valign="top">Vector3&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeeab84752eb77e8258694a46d1c5b3a9">godot_directional_receiver_sample</a> (const Projection &amp;p_light_projection, const Transform3D &amp;p_light_transform, const Rect2 &amp;p_atlas_rect_normalized, const Vector3 &amp;p_world)</td></tr>
@@ -157,6 +162,32 @@ Functions</h2></td></tr>
 <tr class="memitem:adf39fceec9aee97a82e768cacd58f41e" id="r_adf39fceec9aee97a82e768cacd58f41e"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__caster_1_1DepthGradient.html">DepthGradient</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adf39fceec9aee97a82e768cacd58f41e">caster_depth_gradient</a> (float p_a, float p_b, float p_c, float p_low_pass, float p_cx, float p_cy)</td></tr>
 </table>
 <a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
+<a id="a17ba2ddb7fc4ca6645821430e47f1b5c" name="a17ba2ddb7fc4ca6645821430e47f1b5c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a17ba2ddb7fc4ca6645821430e47f1b5c">&#9670;&#160;</a></span>CasterSource</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="#a17ba2ddb7fc4ca6645821430e47f1b5c">gs_shadow_caster::CasterSource</a> : uint8_t</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a17ba2ddb7fc4ca6645821430e47f1b5cafe03c479b8d2dcb478a46e5539745573" name="a17ba2ddb7fc4ca6645821430e47f1b5cafe03c479b8d2dcb478a46e5539745573"></a>LIGHT_VIEW_DEMAND&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a17ba2ddb7fc4ca6645821430e47f1b5ca2fac972ae10676a602047a305a5bf11c" name="a17ba2ddb7fc4ca6645821430e47f1b5ca2fac972ae10676a602047a305a5bf11c"></a>MAIN_VIEW_LIST&#160;</td><td class="fielddoc"></td></tr>
+</table>
+
+</div>
+</div>
 <a id="a9562ea175d6832e74a9349c2e4778b5b" name="a9562ea175d6832e74a9349c2e4778b5b"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a9562ea175d6832e74a9349c2e4778b5b">&#9670;&#160;</a></span>LightKind</h2>
 
@@ -219,6 +250,7 @@ Functions</h2></td></tr>
 <tr><td class="fieldname"><a id="a3d82421984d4cb0270b1196113a64d39a6e401d9a781549f2a0640512643edf8d" name="a3d82421984d4cb0270b1196113a64d39a6e401d9a781549f2a0640512643edf8d"></a>ROWS_MISMATCH&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="a3d82421984d4cb0270b1196113a64d39a07e5e06d2e07b6979e880c85b87610a2" name="a3d82421984d4cb0270b1196113a64d39a07e5e06d2e07b6979e880c85b87610a2"></a>ROWS_NOT_CURRENT&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="a3d82421984d4cb0270b1196113a64d39ac0c59fc91b5afb1758a9838c7200dbc2" name="a3d82421984d4cb0270b1196113a64d39ac0c59fc91b5afb1758a9838c7200dbc2"></a>ROUTE_NOT_HLOD&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a3d82421984d4cb0270b1196113a64d39a5aa3aa7a23282290c433f9bab908fecd" name="a3d82421984d4cb0270b1196113a64d39a5aa3aa7a23282290c433f9bab908fecd"></a>LIGHT_VIEW_CAP&#160;</td><td class="fielddoc"></td></tr>
 </table>
 
 </div>
@@ -418,6 +450,31 @@ Functions</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_pancake_pass</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0ddaa997dd7c89d1ae80e1858767ec24" name="a0ddaa997dd7c89d1ae80e1858767ec24"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0ddaa997dd7c89d1ae80e1858767ec24">&#9670;&#160;</a></span>caster_source_name()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">const char * gs_shadow_caster::caster_source_name </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#a17ba2ddb7fc4ca6645821430e47f1b5c">CasterSource</a></td>          <td class="paramname"><span class="paramname"><em>p_source</em></span></td><td>)</td>
+          <td></td>
         </tr>
       </table>
   </td>
@@ -727,8 +784,8 @@ Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="aff003a55db76b71fb54c713e5d2cc050" name="aff003a55db76b71fb54c713e5d2cc050"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aff003a55db76b71fb54c713e5d2cc050">&#9670;&#160;</a></span>plan_pass() <span class="overload">[1/2]</span></h2>
+<a id="a3d9a881e6dc3e47c569d441f1ea108d2" name="a3d9a881e6dc3e47c569d441f1ea108d2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3d9a881e6dc3e47c569d441f1ea108d2">&#9670;&#160;</a></span>plan_pass() <span class="overload">[1/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -749,7 +806,12 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_bundle_current</em></span>&#160;)</td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_bundle_current</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_check_slots</em></span><span class="paramdefsep"> = </span><span class="paramdefval">true</span>&#160;)</td>
         </tr>
       </table>
   </td>
@@ -761,8 +823,8 @@ Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="a9b34abe03680e5107bcbfa9fcd0446e0" name="a9b34abe03680e5107bcbfa9fcd0446e0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9b34abe03680e5107bcbfa9fcd0446e0">&#9670;&#160;</a></span>plan_pass() <span class="overload">[2/2]</span></h2>
+<a id="a3495bc96b468dfcf7f858ebe9f8cb32c" name="a3495bc96b468dfcf7f858ebe9f8cb32c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3495bc96b468dfcf7f858ebe9f8cb32c">&#9670;&#160;</a></span>plan_pass() <span class="overload">[2/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -788,7 +850,12 @@ Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype"><a class="el" href="#a3d82421984d4cb0270b1196113a64d39">Refusal</a></td>          <td class="paramname"><span class="paramname"><em>p_rows_refusal</em></span><span class="paramdefsep"> = </span><span class="paramdefval"><a class="el" href="#a3d82421984d4cb0270b1196113a64d39ab50339a10e1de285ac99d4c3990b8693">Refusal::NONE</a></span>&#160;)</td>
+          <td class="paramtype"><a class="el" href="#a3d82421984d4cb0270b1196113a64d39">Refusal</a></td>          <td class="paramname"><span class="paramname"><em>p_rows_refusal</em></span><span class="paramdefsep"> = </span><span class="paramdefval"><a class="el" href="#a3d82421984d4cb0270b1196113a64d39ab50339a10e1de285ac99d4c3990b8693">Refusal::NONE</a></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_check_slots</em></span><span class="paramdefsep"> = </span><span class="paramdefval">true</span>&#160;)</td>
         </tr>
       </table>
   </td>

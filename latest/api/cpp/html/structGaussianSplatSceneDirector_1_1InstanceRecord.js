@@ -8,6 +8,7 @@ var structGaussianSplatSceneDirector_1_1InstanceRecord =
     [ "effect_opacity_scale", "structGaussianSplatSceneDirector_1_1InstanceRecord.html#ad804c2c35bb8c7a7dc9c8b5a38b8f652", null ],
     [ "effect_position_scale", "structGaussianSplatSceneDirector_1_1InstanceRecord.html#aa02a4627825be0a45c6256d551da6e6e", null ],
     [ "flags", "structGaussianSplatSceneDirector_1_1InstanceRecord.html#ab641d759e3b37adc6203f95dbfa527c1", null ],
+    [ "frustum_culled", "structGaussianSplatSceneDirector_1_1InstanceRecord.html#a27d71b167bb65a1af484e19a08909439", null ],
     [ "has_desired_residency_hint", "structGaussianSplatSceneDirector_1_1InstanceRecord.html#a5a376df7b643504e34ad5b6115f41ccb", null ],
     [ "last_lod", "structGaussianSplatSceneDirector_1_1InstanceRecord.html#aeabec469ddeaf1973d529909073e1bda", null ],
     [ "lod_bias", "structGaussianSplatSceneDirector_1_1InstanceRecord.html#a51e877eec8599d9e463a19eb04f1165a", null ],

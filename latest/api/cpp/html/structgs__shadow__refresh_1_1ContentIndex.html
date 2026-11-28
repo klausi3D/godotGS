@@ -93,19 +93,28 @@ $(function(){initNavTree('structgs__shadow__refresh_1_1ContentIndex.html','','st
 <div class="contents">
 
 <p><code>#include &lt;<a class="el" href="hlod__shadow__refresh_8h_source.html">hlod_shadow_refresh.h</a>&gt;</code></p>
+<div class="dynheader">
+Collaboration diagram for gs_shadow_refresh::ContentIndex:</div>
+<div class="dyncontent">
+<div class="center"><img src="structgs__shadow__refresh_1_1ContentIndex__coll__graph.png" border="0" usemap="#ags__shadow__refresh_1_1ContentIndex_coll__map" loading="lazy" alt="Collaboration graph"/></div>
+<center><span class="legend">[<a target="top" href="graph_legend.html">legend</a>]</span></center></div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
 <tr class="memitem:Cell" id="r_Cell"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html">Cell</a></td></tr>
+<tr class="memitem:Selection" id="r_Selection"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html">Selection</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:a3531c10850b642bc35e2fde251f36ffd" id="r_a3531c10850b642bc35e2fde251f36ffd"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3531c10850b642bc35e2fde251f36ffd">build</a> ()</td></tr>
 <tr class="memitem:ac3abbfe0345d0c288bdbd2929cfdd9d8" id="r_ac3abbfe0345d0c288bdbd2929cfdd9d8"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac3abbfe0345d0c288bdbd2929cfdd9d8">rebuild</a> (const <a class="el" href="structgs__shadow__refresh_1_1PublishedContent.html">PublishedContent</a> &amp;p_content, const <a class="el" href="structgs__shadow__caster_1_1FrameRecord.html">gs_shadow_caster::FrameRecord</a> &amp;p_record, const LocalVector&lt; <a class="el" href="structInstanceDataGPU.html">InstanceDataGPU</a> &gt; &amp;p_rows, const LocalVector&lt; real_t &gt; &amp;p_margins, const LocalVector&lt; uint32_t &gt; &amp;p_animated)</td></tr>
 <tr class="memitem:ada782402d9280bf84620a6d7bd2ec099" id="r_ada782402d9280bf84620a6d7bd2ec099"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ada782402d9280bf84620a6d7bd2ec099">query</a> (uint32_t p_cell, const Vector3 &amp;p_center, real_t p_radius, uint64_t &amp;r_digest, uint32_t &amp;r_count, bool &amp;r_animated) const</td></tr>
+<tr class="memitem:ab6bc7fac82430620a161a348f2f16a1f" id="r_ab6bc7fac82430620a161a348f2f16a1f"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab6bc7fac82430620a161a348f2f16a1f">collect_casters</a> (uint32_t p_cell, const Vector3 &amp;p_center, real_t p_radius, bool p_enclosed, std::vector&lt; uint8_t &gt; &amp;r_reached) const</td></tr>
+<tr class="memitem:af457ab87d9056d7875490f49a6b8d858" id="r_af457ab87d9056d7875490f49a6b8d858"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af457ab87d9056d7875490f49a6b8d858">selection_digest</a> (const Vector3 &amp;p_center, real_t p_radius) const</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
+<tr class="memitem:ae821b11992bf6175a305dcf3e3302683" id="r_ae821b11992bf6175a305dcf3e3302683"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html">Selection</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae821b11992bf6175a305dcf3e3302683">selection</a></td></tr>
 <tr class="memitem:a5356956bad5cc4f34e75123c900c7af0" id="r_a5356956bad5cc4f34e75123c900c7af0"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; <a class="el" href="structgs__shadow__refresh_1_1SpatialRecord.html">SpatialRecord</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5356956bad5cc4f34e75123c900c7af0">records</a></td></tr>
 <tr class="memitem:a069c527f02c4f1906ea18f0f220478aa" id="r_a069c527f02c4f1906ea18f0f220478aa"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; <a class="el" href="structgs__shadow__refresh_1_1ContentIndex_1_1Cell.html">Cell</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a069c527f02c4f1906ea18f0f220478aa">cells</a></td></tr>
 </table>
@@ -124,6 +133,50 @@ Public Attributes</h2></td></tr>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ab6bc7fac82430620a161a348f2f16a1f" name="ab6bc7fac82430620a161a348f2f16a1f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab6bc7fac82430620a161a348f2f16a1f">&#9670;&#160;</a></span>collect_casters()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void gs_shadow_refresh::ContentIndex::collect_casters </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_cell</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const Vector3 &amp;</td>          <td class="paramname"><span class="paramname"><em>p_center</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">real_t</td>          <td class="paramname"><span class="paramname"><em>p_radius</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_enclosed</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">std::vector&lt; uint8_t &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>r_reached</em></span>&#160;) const</td>
         </tr>
       </table>
   </td>
@@ -228,6 +281,35 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="af457ab87d9056d7875490f49a6b8d858" name="af457ab87d9056d7875490f49a6b8d858"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af457ab87d9056d7875490f49a6b8d858">&#9670;&#160;</a></span>selection_digest()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_shadow_refresh::ContentIndex::selection_digest </td>
+          <td>(</td>
+          <td class="paramtype">const Vector3 &amp;</td>          <td class="paramname"><span class="paramname"><em>p_center</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">real_t</td>          <td class="paramname"><span class="paramname"><em>p_radius</em></span>&#160;) const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
 <a id="a069c527f02c4f1906ea18f0f220478aa" name="a069c527f02c4f1906ea18f0f220478aa"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a069c527f02c4f1906ea18f0f220478aa">&#9670;&#160;</a></span>cells</h2>
@@ -251,6 +333,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">LocalVector&lt;<a class="el" href="structgs__shadow__refresh_1_1SpatialRecord.html">SpatialRecord</a>&gt; gs_shadow_refresh::ContentIndex::records</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ae821b11992bf6175a305dcf3e3302683" name="ae821b11992bf6175a305dcf3e3302683"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae821b11992bf6175a305dcf3e3302683">&#9670;&#160;</a></span>selection</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html">Selection</a> gs_shadow_refresh::ContentIndex::selection</td>
         </tr>
       </table>
 </div><div class="memdoc">
