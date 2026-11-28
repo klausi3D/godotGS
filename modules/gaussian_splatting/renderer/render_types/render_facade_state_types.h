@@ -15,6 +15,7 @@
 #include "../hlod_shadow_caster_plan.h"
 #include "../hlod_shadow_refresh.h"
 #include "../hlod_shadow_face_cull.h"
+#include "../hlod_shadow_light_view.h"
 #include "../../lod/hlod_auto_route.h"
 #include "core/os/mutex.h"
 #include "core/math/color.h"
@@ -236,8 +237,16 @@ struct ResourceState {
     gs_shadow_caster::FrameRecord hlod_shadow_caster_record;
     gs_shadow_refresh::PublishedContent hlod_shadow_content; // Render thread; one bounded CPU snapshot, no GPU ownership.
     gs_shadow_refresh::ContentIndex hlod_shadow_index; // Rebuilt once per owner/view before all light queries.
-    // Per light view caster lists (hlod_shadow_face_cull.h): the records' caster support, rebuilt with the index above and
-    // valid for exactly one draw list and RS frame; otherwise a view draws the whole list. Render thread only.
+    // Light-view caster demand (hlod_shadow_light_view.h, one-route PR-4): the light views' list of one RS frame (the main
+    // view's world records plus every casting object of the current rows), the record the passes plan against, and the
+    // per-row displacement margins both the list's culling and the refresh index use. Render thread only.
+    gs_shadow_light_view::Content hlod_shadow_light_view;
+    gs_shadow_caster::FrameRecord hlod_shadow_light_record;
+    LocalVector<real_t> hlod_shadow_row_margins;
+    LocalVector<uint32_t> hlod_shadow_row_animated;
+    real_t hlod_shadow_owner_margin = 0;
+    // Per light view caster lists (hlod_shadow_face_cull.h): the records' caster support over the light views' list above,
+    // rebuilt with it for exactly one list and RS frame. Render thread only.
     gs_shadow_face_cull::Snapshot hlod_shadow_face_cull;
     LocalVector<uint32_t> hlod_shadow_view_list; // Scratch, per light view.
     LocalVector<DrawnNodeGPU> hlod_shadow_view_draws; // Scratch, per light view: the listed records byte for byte.

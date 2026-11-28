@@ -1799,7 +1799,15 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         // S1 per light face (PR-3): cast passes whose view list proved the face empty (0 casters, own outcome).
         stats["shadow_caster_faces_proven_empty"] = int64_t(sc.faces_proven_empty);
         stats["shadow_caster_total_faces_proven_empty"] = int64_t(sc.total_faces_proven_empty);
-        stats["shadow_caster_source"] = "hlod_main_view_draw_list";
+        // Light-view demand (renderer/hlod_shadow_light_view.h, one-route PR-4): where the last pass's object casters came
+        // from, and over this frame's passes the objects the per-light-view caps admitted, refused (with their splats) and
+        // the admitted objects the previous main view did not draw. Refusals are also counted over the lifetime.
+        stats["shadow_caster_source"] = String(gs_shadow_caster::caster_source_name(sc.source));
+        stats["shadow_caster_light_view_objects"] = int64_t(sc.light_view_objects);
+        stats["shadow_caster_light_view_objects_refused"] = int64_t(sc.light_view_objects_refused);
+        stats["shadow_caster_light_view_splats_refused"] = int64_t(sc.light_view_splats_refused);
+        stats["shadow_caster_light_view_objects_off_main"] = int64_t(sc.light_view_objects_off_main);
+        stats["shadow_caster_total_light_view_objects_refused"] = int64_t(sc.total_light_view_objects_refused);
         gs_shadow_caster::RowSyncSnapshot rows;
         GaussianRenderFacadeState::ResourceState::ShadowLastPass last_pass;
         uint64_t route_not_hlod_passes = 0;

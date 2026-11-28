@@ -1846,6 +1846,8 @@ void GaussianSplatRenderer::release_hlod_resources(bool p_renderer_teardown) {
     state.hlod_shadow_content = gs_shadow_refresh::PublishedContent();
     state.hlod_shadow_index = gs_shadow_refresh::ContentIndex();
     state.hlod_shadow_face_cull.clear();
+    state.hlod_shadow_light_view.clear();
+    state.hlod_shadow_light_record = gs_shadow_caster::FrameRecord();
     state.hlod_shadow_rows_server_frame = UINT64_MAX;
     state.hlod_shadow_rows_bundle_builds = 0;
     state.hlod_shadow_rows_contract_refused_frame = refused_frame;
@@ -3232,6 +3234,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 ? state.hlod_streamer->get_data() : state.hlod_prepared_snapshot;
         // P0 absent: no world record exists (p_world_records == 0), so `source` is only the world node count, 0.
         const uint32_t source_nodes = source.is_valid() ? uint32_t(source->nodes.size()) : 0u;
+        // Light-view object demand (hlod_shadow_light_view.h) names object chunks from the same base as this list.
+        caster.object_chunk_base = source_nodes;
         LocalVector<gs_shadow_refresh::Geometry> geometry;
         geometry.resize(caster.draw_count);
         for (uint32_t i = 0; i < caster.draw_count; ++i) {

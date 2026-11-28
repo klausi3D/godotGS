@@ -1,6 +1,7 @@
 extern "C" int test_hlod_shadow_face_cull_cpp_force_link() { return 0; }
 #include "test_macros.h"
 #include "../renderer/hlod_shadow_face_cull.h"
+#include "../renderer/hlod_shadow_light_view.h"
 #include "../renderer/gaussian_gpu_layout.h"
 
 #include "core/math/random_pcg.h"
@@ -568,6 +569,318 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][ViewLists] proven-empty face
 	frame.record(5, cast);
 	CHECK(frame.faces_proven_empty == 0);
 	CHECK(frame.total_faces_proven_empty == 1);
+}
+
+// Light-view demand for objects (renderer/hlod_shadow_light_view.h, one-route ADR 12.7 PR-4). A light view's object
+// casters are every casting row of the current bundle, never only the objects the main view drew, and the per-light caps
+// admit them whole with a counted refusal.
+namespace LightView {
+// Region: asset 10 (2 chunks: 30 + 20 splats), asset 20 (1 chunk: 50 splats). Rows: 0 world, 1 = A (asset 10, drawn by
+// the main view), 2 = B (asset 20, not drawn by the main view, nearest the camera), 3 = C (asset 10, cast_shadow off).
+struct Scene {
+	gs_hlod_bundle::InstanceRegion region;
+	gs_hlod_bundle::Rows rows;
+	LocalVector<gs_shadow_refresh::Geometry> instance_geometry;
+	gs_shadow_refresh::PublishedContent main;
+	gs_shadow_caster::FrameRecord record;
+	LocalVector<real_t> margins;
+};
+
+static gs_shadow_refresh::Geometry chunk_geometry(uint32_t p_splats) {
+	gs_shadow_refresh::Geometry g;
+	g.bounds = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2));
+	g.support_kind = SUPPORT_LOCAL_SPHERE;
+	g.support_radius = 1.0f;
+	g.splats = p_splats;
+	return g;
+}
+
+static Scene scene() {
+	Scene s;
+	gs_hlod_bundle::InstanceAsset a;
+	a.asset_id = 10;
+	a.first_chunk = 0;
+	a.chunk_count = 2;
+	a.splat_count = 50;
+	s.region.assets.push_back(a);
+	gs_hlod_bundle::InstanceAsset b;
+	b.asset_id = 20;
+	b.first_chunk = 2;
+	b.chunk_count = 1;
+	b.splat_count = 50;
+	s.region.assets.push_back(b);
+	s.region.chunk_count = 3;
+	s.instance_geometry.push_back(chunk_geometry(30));
+	s.instance_geometry.push_back(chunk_geometry(20));
+	s.instance_geometry.push_back(chunk_geometry(50));
+	const uint64_t assets[4] = { 0, 10, 20, 10 };
+	const Vector3 at[4] = { Vector3(), Vector3(3, 0, -20), Vector3(-3, 0, -14), Vector3(0, 0, -25) };
+	for (uint32_t r = 0; r < 4; ++r) {
+		InstanceDataGPU row = identity_row();
+		if (r != 0) {
+			row.ids[1] = 0;
+			row.translation_scale[0] = at[r].x;
+			row.translation_scale[1] = at[r].y;
+			row.translation_scale[2] = at[r].z;
+		}
+		s.rows.instances.push_back(row);
+		s.rows.asset_ids.push_back(assets[r]);
+		s.margins.push_back(0.0f);
+	}
+	// The main view's list: one world record (100 splats, at the origin) and A's two chunks.
+	s.record = record_of(3);
+	s.record.camera = Vector3(0, 0, -10);
+	s.record.object_chunk_base = 4;
+	const uint32_t casts[4] = { 1, 1, 1, 0 };
+	const uint32_t in_list[4] = { 1, 1, 0, 0 };
+	for (uint32_t r = 0; r < 4; ++r) {
+		s.record.row_casts.push_back(casts[r]);
+		s.record.row_in_list.push_back(in_list[r]);
+		s.record.row_keys.push_back(100 + r);
+		s.record.row_asset_ids.push_back(assets[r]);
+	}
+	DrawnNodeGPU world = gs_hlod_gpu::make_drawn_node(0, 0, Vector3(0, 0, 10));
+	gs_shadow_refresh::Geometry world_geometry;
+	world_geometry.bounds = AABB(Vector3(-1, -1, -21), Vector3(2, 2, 2));
+	world_geometry.support_kind = SUPPORT_WORLD_NODE_AABB;
+	world_geometry.splats = 100;
+	LocalVector<DrawnNodeGPU> draws;
+	draws.push_back(world);
+	draws.push_back(gs_hlod_gpu::make_drawn_node(1, 4, Vector3(3, 0, -10)));
+	draws.push_back(gs_hlod_gpu::make_drawn_node(1, 5, Vector3(3, 0, -10)));
+	LocalVector<gs_shadow_refresh::Geometry> geometry;
+	geometry.push_back(world_geometry);
+	geometry.push_back(s.instance_geometry[0]);
+	geometry.push_back(s.instance_geometry[1]);
+	s.main.publish(s.record, draws.ptr(), geometry);
+	return s;
+}
+
+// A directional cascade at the origin looking down -Z, 20 m wide: A, B and the world record are inside it.
+static View cascade(const Vector3 &p_camera) {
+	Projection ortho;
+	ortho.set_orthogonal(-10.0f, 10.0f, -10.0f, 10.0f, 0.1f, 60.0f);
+	return View(gs_shadow_caster::frame_relative_shadow_clip(ortho, Transform3D(), true, p_camera), p_camera, Vector2i(512, 512), false);
+}
+} // namespace LightView
+
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][LightView] every casting object row is listed, not only the main view's objects") {
+	const LightView::Scene s = LightView::scene();
+	gs_shadow_light_view::Content content;
+	if (!gs_shadow_light_view::build_content(s.record, s.main, s.region, s.rows, s.instance_geometry,
+				gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, content)) {
+		FAIL("a consistent bundle was refused");
+		return;
+	}
+	CHECK(content.world_records == 1);
+	CHECK(content.world_splats == 100);
+	CHECK(content.object_records == 3); // A's two chunks and B's one; C does not cast.
+	CHECK(content.object_splats == 100);
+	if (content.casters.size() != 2 || content.size() != 4) {
+		FAIL("expected 2 object casters in 4 records, got ", content.casters.size(), " in ", content.size());
+		return;
+	}
+	// Nearest the frame camera first: B (5 m) before A (10.4 m). B is not in the main view's list.
+	CHECK(content.casters[0].row == 2);
+	CHECK_FALSE(content.casters[0].in_main_view);
+	CHECK(content.casters[1].row == 1);
+	CHECK(content.casters[1].in_main_view);
+	// B's record names its chunk exactly as the main view would: base + first_chunk, with T - camera as the offset.
+	const DrawnNodeGPU &b = content.list.gpu_draws[content.casters[0].first_record];
+	CHECK(b.instance_id == 2);
+	CHECK(b.chunk_id == 4 + 2);
+	CHECK(b.camera_offset[2] == doctest::Approx(-4.0f));
+	CHECK(content.list.draws[content.casters[0].first_record].camera_offset[2] == 0.0f);
+	CHECK(content.list.geometry[content.casters[0].first_record].splats == 50);
+	gs_shadow_caster::FrameRecord light;
+	gs_shadow_light_view::light_record(s.record, content, light);
+	CHECK(light.draw_count == 4);
+	CHECK(light.casters() == 200);
+	CHECK(light.row_keys.size() == 4);
+
+	// The forcing control: the main view's object records only, as before PR-4. B is absent.
+	gs_shadow_light_view::Content main_only;
+	if (!gs_shadow_light_view::build_content(s.record, s.main, s.region, s.rows, s.instance_geometry,
+				gs_shadow_caster::CasterSource::MAIN_VIEW_LIST, 9, main_only)) {
+		FAIL("the main-view-only control refused a consistent bundle");
+		return;
+	}
+	CHECK(main_only.source == gs_shadow_caster::CasterSource::MAIN_VIEW_LIST);
+	CHECK(main_only.casters.size() == 1);
+	CHECK(main_only.object_records == 2);
+	CHECK(main_only.object_splats == 50);
+	for (uint32_t i = 0; i < main_only.size(); ++i) { CHECK(main_only.list.gpu_draws[i].instance_id != 2); }
+
+	// The light-view list feeds the per-view culling: B reaches the cascade although the main view never drew it.
+	Snapshot snapshot;
+	snapshot.build(light, content.list, s.rows.instances, s.margins, 9);
+	if (!snapshot.valid) {
+		FAIL("the light-view list did not form a culling snapshot");
+		return;
+	}
+	LocalVector<uint32_t> list;
+	ListStats stats;
+	build_view_list(snapshot, light.row_casts, LightView::cascade(s.record.camera), list, stats);
+	CHECK(list.size() == 4);
+	CHECK(stats.listed_splats == 200);
+
+	// Inconsistent inputs never form a list.
+	gs_hlod_bundle::Rows missing_asset = s.rows;
+	missing_asset.asset_ids[2] = 99;
+	CHECK_FALSE(gs_shadow_light_view::build_content(s.record, s.main, s.region, missing_asset, s.instance_geometry,
+			gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, content));
+	CHECK_FALSE(content.valid);
+	LocalVector<gs_shadow_refresh::Geometry> short_geometry = s.instance_geometry;
+	short_geometry.resize(2);
+	CHECK_FALSE(gs_shadow_light_view::build_content(s.record, s.main, s.region, s.rows, short_geometry,
+			gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, content));
+	gs_shadow_caster::FrameRecord short_casts = s.record;
+	short_casts.row_casts.resize(3);
+	CHECK_FALSE(gs_shadow_light_view::build_content(short_casts, s.main, s.region, s.rows, s.instance_geometry,
+			gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, content));
+	CHECK_FALSE(gs_shadow_light_view::build_content(gs_shadow_caster::FrameRecord(), s.main, s.region, s.rows,
+			s.instance_geometry, gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, content));
+	// A content serves one RS frame, bundle, list and source.
+	CHECK(gs_shadow_light_view::build_content(s.record, s.main, s.region, s.rows, s.instance_geometry,
+			gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, content));
+	CHECK(content.matches(9, s.record, gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND));
+	CHECK_FALSE(content.matches(10, s.record, gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND));
+	CHECK_FALSE(content.matches(9, s.record, gs_shadow_caster::CasterSource::MAIN_VIEW_LIST));
+	gs_shadow_caster::FrameRecord uploaded = s.record;
+	uploaded.draw_list_upload++;
+	CHECK_FALSE(content.matches(9, uploaded, gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND));
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][LightView] per-light caps admit objects whole and count every refusal") {
+	LightView::Scene s = LightView::scene();
+	gs_shadow_light_view::Content content;
+	if (!gs_shadow_light_view::build_content(s.record, s.main, s.region, s.rows, s.instance_geometry,
+				gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, content)) {
+		FAIL("a consistent bundle was refused");
+		return;
+	}
+	gs_shadow_caster::FrameRecord light;
+	gs_shadow_light_view::light_record(s.record, content, light);
+	Snapshot snapshot;
+	snapshot.build(light, content.list, s.rows.instances, s.margins, 9);
+	const View view = LightView::cascade(s.record.camera);
+	auto run = [&](const gs_shadow_light_view::Caps &p_caps, LocalVector<uint32_t> &r_list, ListStats &r_stats,
+					   gs_shadow_light_view::CapStats &r_caps) {
+		build_view_list(snapshot, light.row_casts, view, r_list, r_stats);
+		gs_shadow_light_view::apply_caps(content, p_caps, r_list, r_stats, r_caps);
+		gs_shadow_caster::PassPlan plan = gs_shadow_caster::plan_pass(light, true, true);
+		apply_view_list(plan, r_stats);
+		gs_shadow_light_view::apply_cap_outcome(plan, r_caps);
+		return plan;
+	};
+	LocalVector<uint32_t> list;
+	ListStats stats;
+	gs_shadow_light_view::CapStats caps;
+
+	// No cap reached: both objects and the world record.
+	gs_shadow_caster::PassPlan plan = run(gs_shadow_light_view::Caps(), list, stats, caps);
+	CHECK(plan.draws());
+	CHECK(plan.casters == 200);
+	CHECK(caps.reached == 2);
+	CHECK(plan.objects_admitted == 2);
+	CHECK(plan.objects_refused == 0);
+	CHECK(plan.objects_off_main == 1); // B.
+
+	// Cap 1 with 2 casters: B (nearest) is admitted whole, A is refused whole and counted, never silently dropped.
+	gs_shadow_light_view::Caps one;
+	one.max_objects = 1;
+	plan = run(one, list, stats, caps);
+	CHECK(plan.draws());
+	CHECK(plan.objects_admitted == 1);
+	CHECK(plan.objects_refused == 1);
+	CHECK(plan.splats_refused == 50); // Both of A's chunks.
+	CHECK(plan.casters == 150); // The world's 100 and B's 50.
+	CHECK(list.size() == 2);
+	for (uint32_t index : list) { CHECK(content.list.gpu_draws[index].instance_id != 1); }
+	gs_shadow_caster::FrameStats frame;
+	frame.record(3, plan);
+	frame.record(3, plan); // A second cascade refuses A again.
+	CHECK(frame.light_view_objects == 2);
+	CHECK(frame.light_view_objects_refused == 2);
+	CHECK(frame.light_view_splats_refused == 100);
+	CHECK(frame.light_view_objects_off_main == 2);
+	frame.record(4, gs_shadow_caster::PassPlan());
+	CHECK(frame.light_view_objects_refused == 0);
+	CHECK(frame.total_light_view_objects_refused == 2);
+
+	// Splat cap: 60 admits B (50); A's 50 more would exceed it.
+	gs_shadow_light_view::Caps splats;
+	splats.max_splats = 60;
+	plan = run(splats, list, stats, caps);
+	CHECK(plan.objects_admitted == 1);
+	CHECK(plan.objects_refused == 1);
+	CHECK(plan.casters == 150);
+
+	// Cap 0: every object refused; the world record still casts (its cut is not capped here, PR-5).
+	gs_shadow_light_view::Caps none;
+	none.max_objects = 0;
+	plan = run(none, list, stats, caps);
+	CHECK(plan.draws());
+	CHECK(plan.objects_refused == 2);
+	CHECK(plan.casters == 100);
+	// Without a casting world, cap 0 leaves nothing: the view refuses LIGHT_VIEW_CAP and still counts both refusals.
+	light.row_casts[0] = 0;
+	light.world_splats = 0;
+	plan = run(none, list, stats, caps);
+	CHECK_FALSE(plan.draws());
+	CHECK(plan.refusal == gs_shadow_caster::Refusal::LIGHT_VIEW_CAP);
+	CHECK(String(gs_shadow_caster::refusal_reason(plan.refusal)) == "shadow_caster_light_view_cap_exceeded");
+	CHECK(plan.objects_refused == 2);
+	CHECK(plan.splats_refused == 100);
+	CHECK(plan.casters == 0);
+	CHECK(caps.emptied);
+	frame.record(5, plan);
+	CHECK(frame.passes_refused == 1);
+	CHECK(frame.light_view_objects_refused == 2);
+	CHECK(frame.last_refusal == gs_shadow_caster::Refusal::LIGHT_VIEW_CAP);
+
+	// A proven-empty face is not touched by the caps: nothing reached it, nothing is refused.
+	Projection far_ortho;
+	far_ortho.set_orthogonal(40.0f, 60.0f, -10.0f, 10.0f, 0.1f, 60.0f);
+	const View elsewhere(gs_shadow_caster::frame_relative_shadow_clip(far_ortho, Transform3D(), true, s.record.camera), s.record.camera,
+			Vector2i(512, 512), false);
+	build_view_list(snapshot, light.row_casts, elsewhere, list, stats);
+	CHECK(stats.placeholder);
+	gs_shadow_light_view::apply_caps(content, none, list, stats, caps);
+	CHECK(list.size() == 1);
+	CHECK(caps.reached == 0);
+	CHECK(caps.refused == 0);
+	CHECK_FALSE(caps.emptied);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][LightView] an off-screen swaying caster keeps its reach through its row margin") {
+	// B sits just beyond the cascade's +x edge: without wind it cannot reach the view; with its row's displacement bound
+	// (the renderer's per-row margin, formed from the rows and never from the main view) it can, so it stays listed.
+	LightView::Scene s = LightView::scene();
+	s.rows.instances[2].translation_scale[0] = 11.5f;
+	gs_shadow_light_view::Content content;
+	if (!gs_shadow_light_view::build_content(s.record, s.main, s.region, s.rows, s.instance_geometry,
+				gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, content)) {
+		FAIL("a consistent bundle was refused");
+		return;
+	}
+	gs_shadow_caster::FrameRecord light;
+	gs_shadow_light_view::light_record(s.record, content, light);
+	const View view = LightView::cascade(s.record.camera);
+	auto lists_b = [&](real_t p_margin) {
+		LocalVector<real_t> margins = s.margins;
+		margins[2] = p_margin;
+		Snapshot snapshot;
+		snapshot.build(light, content.list, s.rows.instances, margins, 9);
+		LocalVector<uint32_t> list;
+		ListStats stats;
+		build_view_list(snapshot, light.row_casts, view, list, stats);
+		bool listed = false;
+		for (uint32_t index : list) { listed = listed || content.list.gpu_draws[index].instance_id == 2; }
+		return listed;
+	};
+	CHECK_FALSE(lists_b(0.0f));
+	CHECK(lists_b(1.0f));
 }
 
 } // namespace TestHlodShadowFaceCull

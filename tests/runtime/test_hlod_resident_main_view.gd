@@ -617,6 +617,9 @@ func _run() -> void:
 			return
 		if not await _run_streamed_wind_proof():
 			return
+		# One-route PR-4: an object behind the camera shadows the visible floor from the light-view list (own bound).
+		if not await _run_light_view_object_proof():
+			return
 		# Splat shadow casters (#1095, #1163): the same route casts into Godot's directional shadow map (own wall-clock bound).
 		# Both world kinds: a streamed (paged) world idles its bundle at the end of every frame and draws its objects alone
 		# while its cut loads, and must cast all the same.
@@ -1580,7 +1583,7 @@ func _run_shadow_caster_proof(mode: String) -> bool:
 				return false
 			if not _check(int(st["shadow_casters_rastered"]) > 0 and int(st["shadow_caster_passes_cast"]) > 0, "%s: shadow_casters_rastered=%s passes=%s (last refusal %s)" % [what, st["shadow_casters_rastered"], st["shadow_caster_passes_cast"], st["shadow_caster_last_refusal"]]):
 				return false
-			if not _check(str(st["shadow_caster_source"]) == "hlod_main_view_draw_list", "%s: caster source %s" % [what, st["shadow_caster_source"]]):
+			if not _check(str(st["shadow_caster_source"]) == "hlod_light_view_demand", "%s: caster source %s" % [what, st["shadow_caster_source"]]):
 				return false
 			var casters := _sc_casters_per_casting_pass(st, what)
 			if casters < 0:
@@ -2590,4 +2593,302 @@ func _run_node_only_proof() -> bool:
 		return false
 	summary["g1_2"] = g12
 	await _no_free(built["scene"])
+	return true
+
+
+# Light-view demand for object casters (one-route ADR 12.7, PR-4; renderer/hlod_shadow_light_view.h). The gate: a node
+# instance BEHIND the camera, outside the main view's frustum and so absent from the main view's draw list, shadows a mesh
+# floor the camera sees. An anchor ball in view also casts (Godot hands the shared renderer a shadow pass only when one of
+# its on-screen instances casts; see the observation phase). One orthogonal directional pass per frame. Phases, every
+# judged frame checked:
+#   control   - both balls cast_shadow off: the floor ROIs give the lit reference values;
+#   cast      - both cast: the behind ball's floor shadow and the anchor's are darker than the control by SC_MAX_RATIO or
+#               more, the lit reference ROI unchanged; the main view drew one object only, yet this frame's pass rastered
+#               both balls (2 x WI_INSTANCE_SPLATS) from the light-view list (source hlod_light_view_demand, one admitted
+#               object off the main view);
+#   main_only - forcing control (GODOTGS_TEST_SHADOW_CASTERS_MAIN_VIEW_ONLY=1, the pre-PR-4 list): the predicate above
+#               must hold on no judged frame; the behind ball's shadow is gone and the pass rasters the anchor alone;
+#   cap_1     - cap control (GODOTGS_TEST_SHADOW_LIGHT_VIEW_MAX_OBJECTS=1, 2 casters reach the view): the nearer ball (the
+#               behind one) casts, the anchor is refused whole and counted (objects_refused == 1 per frame), never dropped
+#               silently; its shadow is gone.
+# An externally set GODOTGS_TEST_SHADOW_CASTERS_MAIN_VIEW_ONLY=1 makes the cast phase run on the old list: the
+# route-neutral red run of this gate.
+const LV_TIMEOUT_MSEC := 120_000
+const LV_FRAMES := 20
+const LV_SETTLE_FRAMES := 4 # A runtime switch lands on the next RS frame's light-view list.
+const LV_LIGHT_DIR := Vector3(0.0, -1.0, -2.0)
+const LV_CAMERA := Vector3(0.0, 3.0, 5.0)
+const LV_CAMERA_TARGET := Vector3(0.0, 0.0, -3.0)
+const LV_BEHIND_CENTER := Vector3(0.0, 3.5, 9.0) # Behind the camera (it looks toward -Z from z = 5).
+const LV_ANCHOR_CENTER := Vector3(2.5, 1.0, -3.0)
+const LV_REFERENCE := Vector3(-2.5, 0.0, 0.0)
+const LV_MAIN_ONLY_ENV := "GODOTGS_TEST_SHADOW_CASTERS_MAIN_VIEW_ONLY"
+const LV_MAX_OBJECTS_ENV := "GODOTGS_TEST_SHADOW_LIGHT_VIEW_MAX_OBJECTS"
+const LV_STAT_KEYS := ["frame_count", "hlod_reason", "hlod_objects_only", "hlod_instance_visible_objects",
+		"hlod_instance_draw_records", "shadow_caster_frame", "shadow_casters_rastered", "shadow_caster_passes_cast",
+		"shadow_caster_last_refusal", "shadow_caster_source", "shadow_last_route_label", "shadow_last_rastered_splats",
+		"shadow_caster_light_view_objects", "shadow_caster_light_view_objects_refused",
+		"shadow_caster_light_view_splats_refused", "shadow_caster_light_view_objects_off_main",
+		"shadow_caster_total_light_view_objects_refused"]
+
+
+func _lv_floor_point(center: Vector3) -> Vector3:
+	var d := LV_LIGHT_DIR.normalized()
+	return center + d * (center.y / -d.y)
+
+
+func _lv_set_env(key: String, value: String) -> void:
+	if value.is_empty():
+		OS.unset_environment(key)
+	else:
+		OS.set_environment(key, value)
+
+
+func _lv_sample(camera: Camera3D, renderer: GaussianSplatRenderer, what: String) -> Dictionary:
+	var img := get_root().get_texture().get_image()
+	if not _check(img != null and img.get_size() == WI_SIZE, "%s: viewport capture missing" % what):
+		return {}
+	var out := {}
+	var points := {"behind": _lv_floor_point(LV_BEHIND_CENTER), "anchor": _lv_floor_point(LV_ANCHOR_CENTER), "reference": LV_REFERENCE}
+	for key in points:
+		if not _check(camera.is_position_in_frustum(points[key]), "%s: the %s floor ROI is not in the camera's view" % [what, key]):
+			return {}
+		var lum := _sc_roi(img, camera.unproject_position(points[key]))
+		if not _check(lum >= 0.0, "%s: %s ROI outside the target" % [what, key]):
+			return {}
+		out[key] = lum
+	var st := renderer.get_render_stats()
+	for key in LV_STAT_KEYS:
+		if not _check(st.has(key), "%s: missing renderer field %s" % [what, key]):
+			return {}
+	out["stats"] = st
+	return out
+
+
+# The gate predicate on one frame (the empty string when it holds, otherwise why not).
+func _lv_cast_predicate(sample: Dictionary, control: Dictionary) -> String:
+	var st: Dictionary = sample["stats"]
+	if str(st["hlod_reason"]) != "active" or not bool(st["hlod_objects_only"]):
+		return "route %s (objects only %s)" % [st["hlod_reason"], st["hlod_objects_only"]]
+	if int(st["hlod_instance_visible_objects"]) != 1 or int(st["hlod_instance_draw_records"]) <= 0:
+		return "the main view saw %s objects (%s records); only the anchor is in view" % [st["hlod_instance_visible_objects"], st["hlod_instance_draw_records"]]
+	if int(st["shadow_caster_frame"]) != int(st["frame_count"]) - 1 or str(st["shadow_last_route_label"]) != "SHADOW_HLOD_SPLAT_CASTERS":
+		return "no fresh cast pass (route %s, shadow_caster_frame %s, frame_count %s, last refusal %s)" % [st["shadow_last_route_label"], st["shadow_caster_frame"], st["frame_count"], st["shadow_caster_last_refusal"]]
+	if int(st["shadow_last_rastered_splats"]) != 2 * WI_INSTANCE_SPLATS or int(st["shadow_casters_rastered"]) != 2 * WI_INSTANCE_SPLATS:
+		return "rastered %s (frame %s), expected both balls (%d)" % [st["shadow_last_rastered_splats"], st["shadow_casters_rastered"], 2 * WI_INSTANCE_SPLATS]
+	if str(st["shadow_caster_source"]) != "hlod_light_view_demand" or int(st["shadow_caster_light_view_objects"]) != 2 or int(st["shadow_caster_light_view_objects_off_main"]) != 1 or int(st["shadow_caster_light_view_objects_refused"]) != 0:
+		return "light-view list: source %s, objects %s, off main %s, refused %s" % [st["shadow_caster_source"], st["shadow_caster_light_view_objects"], st["shadow_caster_light_view_objects_off_main"], st["shadow_caster_light_view_objects_refused"]]
+	var behind := float(sample["behind"]) / float(control["behind"])
+	var anchor := float(sample["anchor"]) / float(control["anchor"])
+	var reference := float(sample["reference"]) / float(control["reference"])
+	if behind > SC_MAX_RATIO:
+		return "the ball behind the camera casts no shadow on the visible floor (ROI ratio %.3f > %.2f)" % [behind, SC_MAX_RATIO]
+	if anchor > SC_MAX_RATIO:
+		return "the anchor ball casts no shadow (ROI ratio %.3f > %.2f)" % [anchor, SC_MAX_RATIO]
+	if abs(reference - 1.0) > 1.0 - SC_GONE_RATIO:
+		return "the lit reference ROI changed (ratio %.3f): the darkening is not a local shadow" % reference
+	return ""
+
+
+func _lv_ratios(sample: Dictionary, control: Dictionary) -> Dictionary:
+	return {"behind": float(sample["behind"]) / float(control["behind"]), "anchor": float(sample["anchor"]) / float(control["anchor"]),
+			"reference": float(sample["reference"]) / float(control["reference"])}
+
+
+func _lv_brief(sample: Dictionary, control: Dictionary) -> Dictionary:
+	var st: Dictionary = sample["stats"]
+	var out := _lv_ratios(sample, control)
+	for key in ["frame_count", "shadow_caster_frame", "shadow_last_route_label", "shadow_last_rastered_splats", "shadow_caster_source",
+			"shadow_caster_light_view_objects", "shadow_caster_light_view_objects_refused", "shadow_caster_light_view_splats_refused",
+			"shadow_caster_light_view_objects_off_main", "shadow_caster_total_light_view_objects_refused", "hlod_instance_visible_objects",
+			"shadow_caster_last_refusal"]:
+		out[key] = st[key]
+	return out
+
+
+func _run_light_view_object_proof() -> bool:
+	var main_only_before := OS.get_environment(LV_MAIN_ONLY_ENV)
+	var cap_before := OS.get_environment(LV_MAX_OBJECTS_ENV)
+	var ok: bool = await _run_light_view_object_proof_body()
+	_lv_set_env(LV_MAIN_ONLY_ENV, main_only_before)
+	_lv_set_env(LV_MAX_OBJECTS_ENV, cap_before)
+	return ok
+
+
+func _run_light_view_object_proof_body() -> bool:
+	var deadline := Time.get_ticks_msec() + LV_TIMEOUT_MSEC
+	var summary := {"external_main_only_env": OS.get_environment(LV_MAIN_ONLY_ENV) == "1"}
+	_metrics["light_view_objects"] = summary
+	var scene := Node3D.new()
+	get_root().add_child(scene)
+	_scene = scene
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color.BLACK
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 0.08
+	var world_env := WorldEnvironment.new()
+	world_env.environment = env
+	scene.add_child(world_env)
+	var camera := Camera3D.new()
+	camera.fov = 60.0
+	camera.near = 0.1
+	camera.far = 60.0
+	scene.add_child(camera)
+	camera.look_at_from_position(LV_CAMERA, LV_CAMERA_TARGET, Vector3.UP)
+	camera.make_current()
+	var light := DirectionalLight3D.new()
+	light.shadow_enabled = true
+	light.light_energy = 0.5
+	light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL # One pass per frame.
+	light.directional_shadow_max_distance = 30.0
+	scene.add_child(light)
+	light.look_at_from_position(Vector3(0.0, 12.0, 0.0), Vector3(0.0, 12.0, 0.0) + LV_LIGHT_DIR.normalized(), Vector3.UP)
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(30.0, 30.0)
+	var floor_material := StandardMaterial3D.new()
+	floor_material.albedo_color = Color.WHITE
+	floor_material.roughness = 1.0
+	floor_mesh.material = floor_material
+	var floor_node := MeshInstance3D.new()
+	floor_node.mesh = floor_mesh
+	floor_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	scene.add_child(floor_node)
+	var behind := GaussianSplatNode3D.new()
+	behind.set_splat_asset(_wi_ball(Color(0.8, 0.2, 0.2), 21))
+	behind.set_cast_shadow(false)
+	behind.position = LV_BEHIND_CENTER
+	scene.add_child(behind)
+	var anchor := GaussianSplatNode3D.new()
+	anchor.set_splat_asset(_wi_ball(Color(0.2, 0.8, 0.2), 22))
+	anchor.set_cast_shadow(false)
+	anchor.position = LV_ANCHOR_CENTER
+	scene.add_child(anchor)
+	if not _check(not camera.is_position_in_frustum(LV_BEHIND_CENTER) and camera.is_position_in_frustum(LV_ANCHOR_CENTER), "light-view objects: the scene does not put one ball behind the camera and one in view"):
+		return false
+	# Warm-up (wall clock): the objects-only route active with the anchor drawn.
+	var renderer: GaussianSplatRenderer = null
+	var stable := 0
+	var last := {}
+	while Time.get_ticks_msec() < deadline and stable < 10:
+		await RenderingServer.frame_post_draw
+		renderer = anchor.get_renderer()
+		if renderer == null:
+			continue
+		last = renderer.get_render_stats()
+		if str(last.get("hlod_reason", "")) == "active" and int(last.get("hlod_instance_draw_records", 0)) > 0:
+			stable += 1
+		else:
+			stable = 0
+	if not _check(stable >= 10 and renderer == behind.get_renderer(), "light-view objects: the route never became active with one shared renderer (reason=%s)" % last.get("hlod_reason", "MISSING")):
+		return false
+	# Control: nothing casts.
+	var control_samples: Array = []
+	for f in range(LV_FRAMES):
+		if not await _no_frame(deadline, "light-view objects, control"):
+			return false
+		var sample := _lv_sample(camera, renderer, "light-view objects, control frame %d" % f)
+		if sample.is_empty():
+			return false
+		control_samples.append(sample)
+	var control := {"behind": _sc_mean(control_samples, "behind"), "anchor": _sc_mean(control_samples, "anchor"), "reference": _sc_mean(control_samples, "reference")}
+	summary["control"] = control
+	if not _check(control["behind"] > 0.1 and control["anchor"] > 0.1 and control["reference"] > 0.1 and control["reference"] < 0.95, "light-view objects: the control floor is unlit or saturated (%s)" % control):
+		return false
+	behind.set_cast_shadow(true)
+	anchor.set_cast_shadow(true)
+	# Cast: the gate. Wait (wall clock) for the first frame that holds, then every judged frame must hold.
+	var why := "no frame"
+	var sample := {}
+	while Time.get_ticks_msec() < deadline:
+		if not await _no_frame(deadline, "light-view objects, cast"):
+			return false
+		sample = _lv_sample(camera, renderer, "light-view objects, cast")
+		if sample.is_empty():
+			return false
+		why = _lv_cast_predicate(sample, control)
+		summary["cast_wait_last"] = why
+		if why.is_empty():
+			break
+	if not sample.is_empty():
+		summary["cast_first"] = _lv_brief(sample, control)
+	if not _check(why.is_empty(), "light-view objects (gate): an object behind the camera never shadowed the visible floor: %s" % why):
+		return false
+	for f in range(LV_FRAMES):
+		if not await _no_frame(deadline, "light-view objects, cast"):
+			return false
+		sample = _lv_sample(camera, renderer, "light-view objects, cast frame %d" % f)
+		if sample.is_empty():
+			return false
+		why = _lv_cast_predicate(sample, control)
+		if not _check(why.is_empty(), "light-view objects (gate) frame %d: %s" % [f, why]):
+			return false
+	summary["cast_last"] = _lv_brief(sample, control)
+	if not _sc_save(get_root().get_texture().get_image(), "light_view_cast", summary):
+		return false
+	# Forcing control: the main view's list only (pre-PR-4). The gate predicate must flip on every judged frame.
+	_lv_set_env(LV_MAIN_ONLY_ENV, "1")
+	var held := 0
+	var judged := 0
+	for f in range(LV_FRAMES + LV_SETTLE_FRAMES):
+		if not await _no_frame(deadline, "light-view objects, main view only"):
+			return false
+		sample = _lv_sample(camera, renderer, "light-view objects, main view only frame %d" % f)
+		if sample.is_empty():
+			return false
+		if f < LV_SETTLE_FRAMES:
+			continue
+		judged += 1
+		held += 1 if _lv_cast_predicate(sample, control).is_empty() else 0
+		var st: Dictionary = sample["stats"]
+		var ratios := _lv_ratios(sample, control)
+		if not _check(str(st["shadow_caster_source"]) == "hlod_main_view_draw_list", "light-view objects, main view only frame %d: control not applied (source %s)" % [f, st["shadow_caster_source"]]):
+			return false
+		if not _check(ratios["behind"] >= SC_GONE_RATIO and int(st["shadow_last_rastered_splats"]) == WI_INSTANCE_SPLATS and int(st["shadow_caster_frame"]) == int(st["frame_count"]) - 1, "light-view objects, main view only frame %d: expected the anchor alone and no behind shadow (%s)" % [f, _lv_brief(sample, control)]):
+			return false
+	_lv_set_env(LV_MAIN_ONLY_ENV, "")
+	summary["main_only"] = {"judged": judged, "predicate_held": held, "last": _lv_brief(sample, control)}
+	if not _check(judged == LV_FRAMES and held == 0, "light-view objects: the main-view-only control held the gate predicate on %d of %d frames" % [held, judged]):
+		return false
+	# Cap control: one object per light view, two reach it. The nearer (the behind ball) casts; the anchor is refused and
+	# counted on every frame, its shadow gone.
+	_lv_set_env(LV_MAX_OBJECTS_ENV, "1")
+	var refused_before := -1
+	for f in range(LV_FRAMES + LV_SETTLE_FRAMES):
+		if not await _no_frame(deadline, "light-view objects, cap 1"):
+			return false
+		sample = _lv_sample(camera, renderer, "light-view objects, cap 1 frame %d" % f)
+		if sample.is_empty():
+			return false
+		var st: Dictionary = sample["stats"]
+		if f < LV_SETTLE_FRAMES:
+			refused_before = int(st["shadow_caster_total_light_view_objects_refused"])
+			continue
+		var ratios := _lv_ratios(sample, control)
+		if not _check(int(st["shadow_caster_frame"]) == int(st["frame_count"]) - 1 and str(st["shadow_last_route_label"]) == "SHADOW_HLOD_SPLAT_CASTERS", "light-view objects, cap 1 frame %d: no fresh cast pass (%s)" % [f, _lv_brief(sample, control)]):
+			return false
+		if not _check(int(st["shadow_caster_light_view_objects"]) == 1 and int(st["shadow_caster_light_view_objects_refused"]) == 1 and int(st["shadow_caster_light_view_splats_refused"]) == WI_INSTANCE_SPLATS and int(st["shadow_last_rastered_splats"]) == WI_INSTANCE_SPLATS, "light-view objects, cap 1 frame %d: the refusal is not counted exactly (%s)" % [f, _lv_brief(sample, control)]):
+			return false
+		if not _check(ratios["behind"] <= SC_MAX_RATIO and ratios["anchor"] >= SC_GONE_RATIO, "light-view objects, cap 1 frame %d: expected the behind ball admitted and the anchor refused (%s)" % [f, _lv_brief(sample, control)]):
+			return false
+	var refused_total := int(sample["stats"]["shadow_caster_total_light_view_objects_refused"]) - refused_before
+	_lv_set_env(LV_MAX_OBJECTS_ENV, "")
+	summary["cap_1"] = {"last": _lv_brief(sample, control), "total_refused_delta": refused_total}
+	if not _check(refused_before >= 0 and refused_total >= LV_FRAMES, "light-view objects, cap 1: the lifetime refusal counter moved by %d over %d judged frames" % [refused_total, LV_FRAMES]):
+		return false
+	# Observation, not a gate (documented follow-up): with the anchor's cast_shadow off, no on-screen instance of the
+	# shared renderer casts, so Godot hands it no shadow pass and the behind ball casts nothing.
+	anchor.set_cast_shadow(false)
+	for f in range(LV_SETTLE_FRAMES + 4):
+		if not await _no_frame(deadline, "light-view objects, no on-screen caster"):
+			return false
+	sample = _lv_sample(camera, renderer, "light-view objects, no on-screen caster")
+	if sample.is_empty():
+		return false
+	summary["observed_no_onscreen_caster"] = _lv_brief(sample, control)
+	_scene = null
+	scene.queue_free()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
 	return true
