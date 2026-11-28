@@ -1286,4 +1286,47 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] objects-only rows
 	}
 }
 
+// One-route PR-4: a node outside the camera frustum keeps its HLOD row (it can cast into a light view), while every other
+// consumer sees it exactly as before the split: not visible. A frustum flip invalidates like a visibility flip.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a frustum-culled node keeps its HLOD row and stays hidden elsewhere") {
+	DirectorScene scene;
+	GS_NEED(scene.init());
+	Ref<GaussianSplatAsset> asset = blob_asset(7);
+	for (uint32_t i = 0; i < 2; ++i) {
+		Node3D *node = scene.add_node();
+		Transform3D t;
+		t.origin = Vector3(float(i), 0.0f, -4.0f);
+		scene.director->register_instance(node->get_instance_id(), asset, t, 1.0f, 0.0f, 0u, true, 1.0f,
+				GaussianSplatSceneDirector::INSTANCE_WIND_INHERIT, Vector3(), 1.0f, /*visible=*/true);
+	}
+	const ObjectID culled = scene.nodes[1]->get_instance_id();
+	auto row_count = [&]() {
+		Rows rows;
+		LocalVector<uint64_t> keys;
+		scene.director->test_build_hlod_instance_rows_for_scenario(scene.scenario, rows.instances, rows.grading, rows.asset_ids, keys, true);
+		return rows.count();
+	};
+	GaussianSplatSceneDirector::InstanceSubmission submission;
+	CHECK(row_count() == 3);
+	const uint64_t generation = scene.director->test_instance_generation_for_scenario(scene.scenario);
+	scene.director->set_instance_frustum_culled(culled, true);
+	CHECK(scene.director->test_instance_generation_for_scenario(scene.scenario) != generation);
+	CHECK(row_count() == 3); // Still a row: the light views can list it.
+	if (!scene.director->get_instance_submission(culled, &submission)) {
+		FAIL("the culled node lost its submission");
+		return;
+	}
+	CHECK_FALSE(submission.visible); // Every other consumer: hidden, as before the split.
+	const uint64_t culled_generation = scene.director->test_instance_generation_for_scenario(scene.scenario);
+	scene.director->set_instance_frustum_culled(culled, true); // No flip: no invalidation.
+	CHECK(scene.director->test_instance_generation_for_scenario(scene.scenario) == culled_generation);
+	scene.director->set_instance_frustum_culled(culled, false);
+	CHECK(scene.director->get_instance_submission(culled, &submission));
+	CHECK(submission.visible);
+	// Scene visibility still removes the row (tree, parent, max distance).
+	scene.director->update_instance_params(culled, 1.0f, 0.0f, 0u, true, 1.0f, GaussianSplatSceneDirector::INSTANCE_WIND_INHERIT,
+			Vector3(), 1.0f, /*visible=*/false);
+	CHECK(row_count() == 2);
+}
+
 } // namespace TestHlodWorldInstances

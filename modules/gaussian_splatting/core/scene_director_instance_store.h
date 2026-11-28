@@ -25,7 +25,13 @@ struct GaussianSplatSceneDirector::InstanceRecord {
 	uint32_t flags = 0;
     uint32_t last_lod = 0;
     bool casts_shadow = false;
+    // Scene visibility: parent, tree and the node's max render distance. One-route PR-4: the HLOD route's rows, shadow
+    // caster keys and (registered) asset set follow this alone, so an object outside the camera frustum keeps its row and
+    // can cast into a light view.
     bool visible = true;
+    // The node's own CPU camera-frustum cull (GaussianSplatNode3D::_update_visibility). Every other consumer draws only
+    // `visible && !frustum_culled`, exactly what `visible` meant before the split (GaussianSplatSceneDirector setter).
+    bool frustum_culled = false;
     bool has_desired_residency_hint = false;
     int32_t desired_residency_hint = SUBMISSION_RESIDENCY_HINT_RESIDENT;
     bool dirty = true;

@@ -3503,7 +3503,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             const Quaternion rotation(r.rotation[0], r.rotation[1], r.rotation[2], r.rotation[3]);
             const Vector3 center = rotation.xform(asset.bounds_center * scale) + translation;
             gs_hlod_bundle::ObjectDemand demand;
-            if (!gs_hlod_bundle::object_view_demand(asset, center, scale, view_frustum, get_frustum_culling(), view_to_world.origin,
+            // One-route PR-4: the frustum test is the main view's own, independent of the renderer's GPU-culler setting.
+            // Off-screen nodes now keep their rows (they cast into light views); the main view must still not draw them.
+            if (!gs_hlod_bundle::object_view_demand(asset, center, scale, view_frustum, true, view_to_world.origin,
                         view_focal, view_tile_area, demand.importance, demand.records, row_displaced(r) ? wind_d_max : 0.0)) {
                 continue; // Outside this view: it reserves nothing and is not refused.
             }

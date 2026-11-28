@@ -1502,6 +1502,24 @@ void GaussianSplatSceneDirector::update_instance_params(ObjectID p_node_id, floa
 	}
 }
 
+void GaussianSplatSceneDirector::set_instance_frustum_culled(ObjectID p_node_id, bool p_frustum_culled) {
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	SharedWorld *world = _find_world_for_instance(p_node_id);
+	if (!world) {
+		return;
+	}
+	InstanceRecord *record = world->instance_store.find_mutable(p_node_id);
+	if (!record || record->frustum_culled == p_frustum_culled) {
+		return;
+	}
+	record->frustum_culled = p_frustum_culled;
+	// The same invalidation a visibility flip had before the split: the canonical consumers draw
+	// `visible && !frustum_culled` and key their caches on these generations.
+	record->dirty = true;
+	world->instance_store.bump_generation();
+	world->instance_store.bump_asset_generation();
+}
+
 void GaussianSplatSceneDirector::unregister_instance(ObjectID p_node_id) {
 	// #611/#628: declared before the lock so both the apply that
 	// _get_or_create_world_for_scenario may queue (when it lazily creates this
@@ -1591,7 +1609,7 @@ bool GaussianSplatSceneDirector::get_instance_submission(ObjectID p_node_id, Ins
 		r_submission->flags = record.flags;
 		r_submission->last_lod = record.last_lod;
 		r_submission->casts_shadow = record.casts_shadow;
-		r_submission->visible = record.visible;
+		r_submission->visible = record.visible && !record.frustum_culled;
 		r_submission->has_desired_residency_hint = record.has_desired_residency_hint;
 		r_submission->desired_residency_hint = record.desired_residency_hint;
 		return true;
@@ -1726,7 +1744,7 @@ void GaussianSplatSceneDirector::build_instance_buffer(LocalVector<InstanceDataG
 		LocalVector<SphereEffectorSelection> scene_payload;
 		_build_sorted_sphere_effector_payload(world_const_ref, scene_payload);
 		for (const InstanceRecord &record : world_const_ref.instance_store.records()) {
-			if (!record.visible || !record.sort_identity_refusal.is_empty()) {
+			if (!record.visible || record.frustum_culled || !record.sort_identity_refusal.is_empty()) {
 				continue;
 			}
 			const AssetRecord *asset_record = world_const_ref.instance_store.find_asset(record.asset_id);
@@ -2157,7 +2175,7 @@ void GaussianSplatSceneDirector::build_instance_buffer_for_renderer(const Gaussi
 	uint32_t traced_translation_zero = 0;
 	uint32_t traced_fully_identity = 0;
 	for (const InstanceRecord &record : world->instance_store.records()) {
-		if (!record.visible || !record.sort_identity_refusal.is_empty()) {
+		if (!record.visible || record.frustum_culled || !record.sort_identity_refusal.is_empty()) {
 			continue;
 		}
 		if (p_shadow_casters_only && !record.casts_shadow) {
@@ -2277,7 +2295,7 @@ void GaussianSplatSceneDirector::build_instance_grading_buffer_for_renderer(cons
 
 	out.reserve(world->instance_store.instance_count());
 	for (const InstanceRecord &record : world->instance_store.records()) {
-		if (!record.visible || !record.sort_identity_refusal.is_empty()) {
+		if (!record.visible || record.frustum_culled || !record.sort_identity_refusal.is_empty()) {
 			continue;
 		}
 		if (p_shadow_casters_only && !record.casts_shadow) {
@@ -2423,7 +2441,7 @@ uint64_t GaussianSplatSceneDirector::compute_color_grading_signature_for_rendere
 		// set of gradings the shader will actually see. Without the shadow filter,
 		// grading edits on non-shadow-caster nodes would spuriously bust the shadow
 		// sort/raster cache.
-		if (!record.visible || !record.sort_identity_refusal.is_empty()) {
+		if (!record.visible || record.frustum_culled || !record.sort_identity_refusal.is_empty()) {
 			continue;
 		}
 		if (p_shadow_casters_only && !record.casts_shadow) {
@@ -3294,7 +3312,7 @@ void GaussianSplatSceneDirector::collect_instance_assets_for_renderer(const Gaus
 	HashSet<uint64_t> selected_asset_ids;
 	selected_asset_ids.reserve(world->instance_store.asset_count());
 	for (const InstanceRecord &record : world->instance_store.records()) {
-		if (!record.visible || !record.sort_identity_refusal.is_empty()) {
+		if (!record.visible || record.frustum_culled || !record.sort_identity_refusal.is_empty()) {
 			continue;
 		}
 		if (p_shadow_casters_only && !record.casts_shadow) {
