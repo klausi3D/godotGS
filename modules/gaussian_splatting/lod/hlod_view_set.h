@@ -94,6 +94,18 @@ struct SnapshotInstance {
 	Caps caps;
 };
 
+// Uniform scale and rotation only: distances scale together with geometric error, so a cut computed in
+// the instance frame needs no scale correction. Shear and non-uniform scale are refused (relative tolerance 1e-4).
+// A reflection passes this test: a caller that cannot represent one (the camera-relative frame rotates by a
+// quaternion) refuses a non-positive determinant itself (renderer/hlod_world_placement.h).
+bool rigid_uniform(const Basis &p_basis);
+
+// A frame-space camera and frustum expressed in an instance frame: `p_frame_transform` maps instance positions to the
+// frame (rigid + uniform scale). Planes are renormalised and only transformed when `p_frustum_enabled`. False for a
+// degenerate plane (r_frustum is then unspecified). ViewSet::select() forms every instance's cut request with it.
+bool view_in_instance_frame(const Transform3D &p_frame_transform, const Vector3 &p_camera, const Plane *p_frustum,
+		bool p_frustum_enabled, Vector3 &r_camera, Plane *r_frustum);
+
 struct ViewSpec {
 	uint64_t view_key = 0;
 	Vector3 camera; // Frame space: world minus the snapshot origin. Float: used for selection.

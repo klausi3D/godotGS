@@ -7,6 +7,7 @@
 #include "pipeline_feature_set.h"
 #include "sh_config.h"
 #include "splat_identity.h"
+#include "hlod_world_placement.h"
 
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
@@ -1751,6 +1752,9 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_objects_only"] = resource_state.hlod_objects_only;
     stats["hlod_world_producer_reason"] = resource_state.hlod_world_producer_reason;
     stats["hlod_world_producer_dropped_frames"] = int64_t(resource_state.hlod_world_producer_dropped_frames);
+    // One-route PR-8: world submissions refused the HLOD route for a transform it cannot place (non-uniform scale, shear,
+    // reflection; hlod_world_transform_unsupported or hlod_paged_non_rigid_world_transform). Process-wide, all worlds.
+    stats["hlod_world_transform_refusals_total"] = int64_t(gs_hlod_world_placement::transform_refusals().load(std::memory_order_relaxed));
     stats["hlod_instance_draw_records"] = int64_t(resource_state.hlod_instance_draw_records);
     stats["hlod_instance_visible_objects"] = int64_t(resource_state.hlod_instance_visible_objects);
     stats["hlod_instance_admitted_objects"] = int64_t(resource_state.hlod_instance_admitted_objects);

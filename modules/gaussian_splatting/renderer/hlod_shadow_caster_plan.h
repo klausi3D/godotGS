@@ -19,6 +19,7 @@
 // fragment of a splat is an occluder when its Gaussian alpha reaches kAlphaThreshold.
 
 #include "hlod_world_instances.h"
+#include "hlod_world_placement.h"
 
 #include "core/math/projection.h"
 #include "core/math/rect2.h"
@@ -105,6 +106,9 @@ struct FrameRecord {
 	uint64_t world_splats = 0; // Splats of the world records (sum of the selected nodes' payloads).
 	uint64_t instance_splats = 0; // Splats of the admitted objects whose rows cast (refused objects are not in the list).
 	Vector3 camera; // Camera position the list's offsets were formed against (origin 0: the route refuses a shift).
+	// Row 0 (the world's placement, one-route PR-8) the world records' offsets were formed for. The light views' list
+	// re-forms them for the current row when the world moved since (renderer/hlod_world_placement.h reform_offset).
+	InstanceDataGPU world_row = gs_hlod_world_placement::identity_row();
 	uint64_t origin_revision = 0;
 	uint64_t renderer_frame = 0;
 	uint64_t bundle_builds = 0; // ResourceState::hlod_bundle_builds when recorded.

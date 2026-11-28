@@ -7,6 +7,7 @@ extern "C" int test_hlod_shadow_face_cull_cpp_force_link() { return 0; }
 #include "core/math/random_pcg.h"
 
 #include <cmath>
+#include <cstring>
 
 // Per light view caster lists (renderer/hlod_shadow_face_cull.h). CPU only. The central property: a record the list drops
 // from a view has no splat whose quad gs_shadow_caster.glsl would keep, so the view's depth is unchanged. The shader's
@@ -302,12 +303,61 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][ViewLists] lists keep unboun
 	CHECK(stats.culled_noncasting == 1);
 	CHECK(stats.unbounded == 2);
 	CHECK_FALSE(stats.placeholder);
-	// A world row that is not identity-placed keeps every world record.
+	// One-route PR-8: a world placed by its node maps its node boxes by the row. Half a turn about Y and 45 m along +Z
+	// bring record 0 (z 50..52) in front of the face (z -7..-5) and record 1 (z -10..-8) behind it (z 53..55).
+	gs_hlod_world_placement::fill_row(Transform3D(Basis(Vector3(0, 1, 0), Math::PI), Vector3(0, 0, 45)), rows[0]);
+	snapshot.build(record_of(5), content, rows, margins, 42);
+	build_view_list(snapshot, casts, view, list, stats);
+	CHECK(snapshot.known[0] == 1);
+	CHECK(snapshot.known[1] == 1);
+	if (list.size() != 3) {
+		FAIL("placed world: expected draws 0, 2, 4; got ", list.size());
+		return;
+	}
+	CHECK(list[0] == 0);
+	CHECK(list[1] == 2);
+	CHECK(list[2] == 4);
+	CHECK(stats.culled_outside == 1);
+	// A world row the frame cannot represent keeps every world record.
 	rows[0].ids[1] = 0;
+	rows[0].translation_scale[3] = 0.0f;
 	snapshot.build(record_of(5), content, rows, margins, 42);
 	build_view_list(snapshot, casts, view, list, stats);
 	CHECK(stats.culled_outside == 0);
 	CHECK(list.size() == 4);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][ViewLists] a placed world's support encloses its mapped node box") {
+	// One-route PR-8: record_support of a world record placed by rotation, translation and uniform scale contains every
+	// corner of the node AABB mapped by the row exactly as the caster maps it (rotation by the row's quaternion, then the
+	// scale), plus the margin.
+	gs_shadow_refresh::Geometry geometry;
+	geometry.bounds = AABB(Vector3(-3.0f, 0.5f, 10.0f), Vector3(4.0f, 1.5f, 2.5f));
+	geometry.support_kind = SUPPORT_WORLD_NODE_AABB;
+	InstanceDataGPU row = identity_row();
+	const Transform3D placement(Basis(Vector3(1.0f, 2.0f, -0.5f).normalized(), 2.1f).scaled(Vector3(2.5f, 2.5f, 2.5f)), Vector3(300.0f, -20.0f, 75.0f));
+	gs_hlod_world_placement::fill_row(placement, row);
+	AABB box;
+	if (!record_support(geometry, 0, row, 0.25f, box)) {
+		FAIL("a placed world record was left unbounded");
+		return;
+	}
+	const Quaternion q(row.rotation[0], row.rotation[1], row.rotation[2], row.rotation[3]);
+	const Vector3 t(row.translation_scale[0], row.translation_scale[1], row.translation_scale[2]);
+	for (int corner = 0; corner < 8; ++corner) {
+		const Vector3 p = geometry.bounds.get_endpoint(corner);
+		const Vector3 mapped = q.xform(p * row.translation_scale[3]) + t;
+		CHECK(box.grow(-0.25f).has_point(mapped));
+		CHECK(box.has_point(mapped + Vector3(0.24f, -0.24f, 0.24f))); // The margin is kept around the mapped box.
+	}
+	// Discriminating: the identity-placed box does not contain the mapped corners.
+	CHECK_FALSE(geometry.bounds.grow(0.25f).has_point(q.xform(geometry.bounds.get_endpoint(0) * row.translation_scale[3]) + t));
+	// The identity row keeps the node box exactly.
+	if (!record_support(geometry, 0, identity_row(), 0.0f, box)) {
+		FAIL("an identity world record was left unbounded");
+		return;
+	}
+	CHECK(box == geometry.bounds);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][ViewLists] an empty view keeps one record proven to emit nothing") {
@@ -663,6 +713,49 @@ static View cascade(const Vector3 &p_camera) {
 	return View(gs_shadow_caster::frame_relative_shadow_clip(ortho, Transform3D(), true, p_camera), p_camera, Vector2i(512, 512), false);
 }
 } // namespace LightView
+
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][LightView] a world moved since the main view gets its records re-formed for the current row") {
+	// One-route PR-8: the caster takes a world record's offset as it is and the placement from the current row 0. The main
+	// view formed the world record (offset (0, 0, 10) against camera (0, 0, -10): node centre at the origin) for the
+	// identity row; the world has moved 5 m along +X and turned a quarter turn about Y since.
+	LightView::Scene s = LightView::scene();
+	gs_hlod_world_placement::fill_row(Transform3D(Basis(Vector3(0, 1, 0), Math::PI * 0.5f), Vector3(5, 0, 0)), s.rows.instances[0]);
+	gs_shadow_light_view::Content content;
+	if (!gs_shadow_light_view::build_content(s.record, s.main, s.region, s.rows, s.instance_geometry,
+				gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, content)) {
+		FAIL("a consistent bundle was refused");
+		return;
+	}
+	const DrawnNodeGPU &world = content.list.gpu_draws[0];
+	CHECK(world.instance_id == 0);
+	// R c + T - camera with c = 0: (5, 0, 10).
+	CHECK(world.camera_offset[0] == doctest::Approx(5.0f));
+	CHECK(world.camera_offset[1] == doctest::Approx(0.0f));
+	CHECK(world.camera_offset[2] == doctest::Approx(10.0f));
+	// The forcing control (renderer switch GODOTGS_TEST_WORLD_SHADOW_OFFSETS_NOT_REFORMED): the stale offset stays.
+	gs_shadow_light_view::Content stale;
+	if (!gs_shadow_light_view::build_content(s.record, s.main, s.region, s.rows, s.instance_geometry,
+				gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, stale, false)) {
+		FAIL("the not-re-formed control refused a consistent bundle");
+		return;
+	}
+	CHECK(stale.list.gpu_draws[0].camera_offset[0] == 0.0f);
+	// An unmoved world's records are byte for byte the main view's.
+	const LightView::Scene unmoved = LightView::scene();
+	gs_shadow_light_view::Content same;
+	if (!gs_shadow_light_view::build_content(unmoved.record, unmoved.main, unmoved.region, unmoved.rows, unmoved.instance_geometry,
+				gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, same)) {
+		FAIL("an unmoved bundle was refused");
+		return;
+	}
+	CHECK(std::memcmp(&same.list.gpu_draws[0], &unmoved.main.gpu_draws[0], sizeof(DrawnNodeGPU)) == 0);
+	// A current row the frame cannot represent refuses the list instead of drawing the world misplaced.
+	s.rows.instances[0].translation_scale[3] = 0.0f;
+	s.rows.instances[0].ids[1] &= ~GS_INSTANCE_FLAG_SCALE_IDENTITY;
+	gs_shadow_light_view::Content refused;
+	CHECK_FALSE(gs_shadow_light_view::build_content(s.record, s.main, s.region, s.rows, s.instance_geometry,
+			gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, refused));
+}
 
 TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][LightView] every casting object row is listed, not only the main view's objects") {
 	const LightView::Scene s = LightView::scene();

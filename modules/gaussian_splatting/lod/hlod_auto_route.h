@@ -27,7 +27,10 @@ struct WorldInputs {
 	// cut needs the resident payload), so such a world is not an HLOD-route world: it keeps its route and reports nothing.
 	bool resident_payload = false;
 	bool paged = false; // GaussianSplatWorld::has_hlod_paged_source(), after the paged fallback load (if any) ran
-	bool identity_transform = true; // the world node's global transform is the identity
+	// The world node's global transform is one the HLOD route places the world by: rigid with a positive uniform scale
+	// (gs_hlod_world_placement::transform_supported(), renderer/hlod_world_placement.h; one-route PR-8, CLN-RT03-1).
+	// Non-uniform scale, shear and reflections are refused with hlod_world_transform_unsupported.
+	bool rigid_transform = true;
 	bool route_policy_streaming = true; // route_policy == streaming (the project default)
 	// A setup of this world that the HLOD route never serves, known at submission (nullptr, or one of the keys of
 	// GaussianSplatWorld3D::_hlod_auto_route_refusal(): lod_disabled, painterly_enabled; owners in
@@ -58,7 +61,7 @@ inline WorldPlan plan_world(const WorldInputs &p_in) {
 	if (p_in.demoted) {
 		return plan; // The caller states hlod_auto_route_demoted:<cause>; a paged world loaded its payload for it.
 	}
-	if (!p_in.identity_transform) {
+	if (!p_in.rigid_transform) {
 		plan.reason = "hlod_world_transform_unsupported";
 		return plan;
 	}

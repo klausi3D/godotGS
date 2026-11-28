@@ -7,6 +7,7 @@
 #include "../lod/hlod_auto_route.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/gs_wind_bounds.h"
+#include "../renderer/hlod_world_placement.h"
 #include "../renderer/quantization_config.h"
 #include "../logger/gs_logger.h"
 #include "../io/gaussian_splat_world_io.h"
@@ -310,6 +311,9 @@ void GaussianSplatWorld3D::_notification(int p_what) {
     }
     switch (p_what) {
         case NOTIFICATION_ENTER_TREE: {
+            // One-route PR-8: the HLOD route places the world by this node's transform, so it follows every change
+            // (NOTIFICATION_TRANSFORM_CHANGED below).
+            set_notify_transform(true);
             if (RenderingServer *rs = RS::get_singleton()) {
                 const Callable callback = callable_mp(this, &GaussianSplatWorld3D::_update_deformation_visibility_margin);
                 if (!rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->connect(SNAME("frame_pre_draw"), callback); }
@@ -444,25 +448,14 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             }
             last_known_scenario = RID();
         } break;
-        // No NOTIFICATION_TRANSFORM_CHANGED case: this node does not call
-        // set_notify_transform(true), so Godot never delivers it, and that is
-        // intentional rather than an oversight (see #516). GaussianSplatWorld
-        // resources are authored in world space -- _apply_world_internal()
-        // above already treats a non-identity *global* transform as a
-        // compat-warned (or, under
-        // rendering/gaussian_splatting/world/strict_identity_transform,
-        // hard-rejected) misconfiguration, captured once at apply time
-        // (NOTIFICATION_READY / apply_world() / set_world()). Wiring live
-        // transform tracking would not fix that contract violation -- the
-        // GPU-submitted splat data stays fixed at its world-authored
-        // coordinates regardless, so continuously re-deriving local_aabb's
-        // world-space transform from a moving node would only walk the
-        // render instance's culling volume away from where the content
-        // actually is. A node that stays at identity (the supported,
-        // documented case) never needs a transform update in the first
-        // place. If this contract changes, revisit together with the
-        // strict_identity_transform gate and the warned_non_identity_transform
-        // one-shot warning below.
+        // One-route PR-8 (CLN-RT03-1) changed the #516 contract for the HLOD route: there the world is placed by this
+        // node's global transform when it is rigid with a positive uniform scale (renderer/hlod_world_placement.h), and a
+        // move updates only the world's row (no bundle rebuild). The other routes still draw the world at its authored
+        // world-space positions; for them a non-identity transform stays the compat-warned (or, under
+        // rendering/gaussian_splatting/world/strict_identity_transform, hard-rejected) misconfiguration it was.
+        case NOTIFICATION_TRANSFORM_CHANGED: {
+            _on_global_transform_changed();
+        } break;
         case NOTIFICATION_VISIBILITY_CHANGED: {
             _update_render_instance();
         } break;
@@ -882,9 +875,11 @@ void GaussianSplatWorld3D::_apply_world_internal() {
         GS_LOG_RENDERER_DEBUG("[GSWORLD-DBG] _apply_world_internal: _update_render_instance done");
     }
 
-    if (!warned_non_identity_transform && has_non_identity_transform) {
+    if (!warned_non_identity_transform && has_non_identity_transform && !hlod_world_placed) {
         warned_non_identity_transform = true;
-        GS_LOG_WARN_DEFAULT("GaussianSplatWorld3D: non-identity transform detected. World assets are assumed to be in world space.");
+        GS_LOG_WARN_DEFAULT("GaussianSplatWorld3D: non-identity transform detected. Only the HLOD route places a world by its node "
+                            "transform (rigid, positive uniform scale); this world is not on it (render stat hlod_reason), so its "
+                            "splats draw at their authored world-space positions.");
     }
 }
 
@@ -982,8 +977,10 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             fallback_reason = "hlod_paged_requires_runtime_cut";
         } else if (!lod_enabled) {
             fallback_reason = "hlod_paged_lod_disabled";
-        } else if (get_global_transform() != Transform3D()) {
-            fallback_reason = "hlod_paged_non_identity_world_transform";
+        } else if (!gs_hlod_world_placement::transform_supported(get_global_transform())) {
+            // One-route PR-8: a rigid transform with a positive uniform scale places the world on the HLOD route.
+            fallback_reason = "hlod_paged_non_rigid_world_transform";
+            ++gs_hlod_world_placement::transform_refusals();
         } else if (renderer.is_valid() && renderer->get_painterly_config().enabled) {
             fallback_reason = "hlod_paged_painterly_enabled";
         }
@@ -1025,11 +1022,23 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     route_inputs.has_hlod_tree = world->has_hlod_tree();
     route_inputs.resident_payload = world->has_resident_gaussian_data();
     route_inputs.paged = world->has_hlod_paged_source();
-    route_inputs.identity_transform = get_global_transform() == Transform3D();
+    const Transform3D world_transform = get_global_transform();
+    route_inputs.rigid_transform = gs_hlod_world_placement::transform_supported(world_transform);
+#ifdef TESTS_ENABLED
+    // PR-8 base-behaviour switch (route-neutral red proof): the pre-PR-8 predicate, identity only. A placed world then
+    // refuses with hlod_world_transform_unsupported exactly as on the base, so the placed-world gate must turn red.
+    if (OS::get_singleton()->get_environment("GODOTGS_TEST_WORLD_TRANSFORM_IDENTITY_ONLY") == "1") {
+        route_inputs.rigid_transform = world_transform == Transform3D();
+    }
+#endif
+    submission.transform = world_transform;
     route_inputs.route_policy_streaming = route_policy_streaming;
     route_inputs.domain_refusal = _hlod_auto_route_refusal();
     route_inputs.demoted = !hlod_auto_route_demoted_cause.is_empty();
     const gs_hlod_auto_route::WorldPlan route_plan = gs_hlod_auto_route::plan_world(route_inputs);
+    if (route_plan.reason == "hlod_world_transform_unsupported") {
+        ++gs_hlod_world_placement::transform_refusals(); // The counted refusal (render stat hlod_world_transform_refusals_total).
+    }
     if (submission.hlod_reason.is_empty()) {
         submission.hlod_reason = route_inputs.demoted
                 ? String(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) + hlod_auto_route_demoted_cause
@@ -1089,7 +1098,12 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         submission.hlod_demotion_callback = callable_mp(this, &GaussianSplatWorld3D::_on_hlod_auto_route_demoted)
                 .bind(hlod_auto_route_submission_generation);
     }
+    // What a later move needs to know (_on_global_transform_changed): whether this submission places the world, and
+    // whether its transform could be placed at all.
+    hlod_world_placed = submission.hlod_snapshot.is_valid();
+    submitted_transform_supported = route_inputs.rigid_transform;
     if (!director->submit_world_submission(submission)) {
+        hlod_world_placed = false;
         if (_is_world_debug_enabled()) {
             GS_LOG_RENDERER_DEBUG(vformat("[GSWORLD-DBG] Skipping apply_world: scenario %d ownership is held by another world",
                     (uint64_t)submission.scenario.get_id()));
@@ -1099,6 +1113,40 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
 
     was_world_submission_active = true;
     _ensure_renderer();
+}
+
+void GaussianSplatWorld3D::_on_global_transform_changed() {
+    if (!is_inside_tree()) {
+        return;
+    }
+    // The render instance and the storage bounds follow the node, as an apply would set them.
+    bounds_dirty = true;
+    _update_bounds();
+    if (render_instance.is_valid()) {
+        if (RenderingServer *rs = RS::get_singleton()) {
+            rs->instance_set_transform(render_instance, get_global_transform());
+        }
+        _sync_gaussian_storage();
+        _update_deformation_visibility_margin();
+    }
+    if (!was_world_submission_active || world.is_null()) {
+        return;
+    }
+    GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    if (!director) {
+        return;
+    }
+    const Transform3D transform = get_global_transform();
+    const bool supported = gs_hlod_world_placement::transform_supported(transform);
+    if (supported != submitted_transform_supported) {
+        // The route decision changes (a placeable transform became non-rigid, or the reverse): submit again, which
+        // captures a snapshot or refuses with hlod_world_transform_unsupported (counted).
+        _resubmit_world_submission_if_registered();
+        return;
+    }
+    if (hlod_world_placed && !director->update_world_submission_transform(get_instance_id(), transform)) {
+        _resubmit_world_submission_if_registered();
+    }
 }
 
 void GaussianSplatWorld3D::_unregister_shared_renderer() {

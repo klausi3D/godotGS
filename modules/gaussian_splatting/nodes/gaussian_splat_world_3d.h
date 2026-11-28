@@ -46,6 +46,11 @@ private:
     bool effectors_enabled = false;
     bool bounds_dirty = true;
     bool warned_non_identity_transform = false;
+    // One-route PR-8. hlod_world_placed: the last submission took the HLOD route (a snapshot), which places the world by
+    // this node's transform; a move then updates only the world's row. submitted_transform_supported: that submission's
+    // transform was rigid with a positive uniform scale; a move that changes it resubmits. Main thread.
+    bool hlod_world_placed = false;
+    bool submitted_transform_supported = true;
 
     // Sticky "this node has a live, successfully-registered world submission"
     // flag. Set true when _register_shared_renderer() successfully submits to
@@ -155,6 +160,7 @@ private:
     void _update_bounds();
     void _update_render_instance();
     void _update_deformation_visibility_margin();
+    void _on_global_transform_changed();
     void _ensure_gaussian_base();
     void _release_gaussian_base();
     void _sync_gaussian_storage();

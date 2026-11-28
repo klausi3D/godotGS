@@ -92,6 +92,9 @@ public:
         // The world's own cast_shadow (GaussianSplatWorld3D). Godot gives the shared renderer a shadow pass when ANY of its
         // Gaussian instances casts, so the HLOD shadow casters read the world's flag here (row 0) instead of assuming it.
         bool casts_shadow = true;
+        // The world node's global transform. The HLOD route places the world by it (row 0 of the bundle) when it is rigid
+        // with a positive uniform scale (renderer/hlod_world_placement.h, one-route PR-8); the other routes ignore it.
+        Transform3D transform;
         // W-S / O4: no baked semantics exist yet, so legacy worlds explicitly opt in. These fields are copied into
         // the submission record under world_mutex; row 0 never inherits a node instance's wind or effector policy.
         float wind_intensity = 1.0f;
@@ -478,6 +481,10 @@ public:
     bool collect_hlod_shadow_caster_keys_for_renderer(const GaussianSplatRenderer *p_renderer, LocalVector<uint64_t> &r_keys) const;
     // The world node's cast_shadow changed: update the active submission in place (no resubmission, no bundle rebuild).
     void set_world_submission_casts_shadow(ObjectID p_owner_id, bool p_casts_shadow);
+    // The world node moved (one-route PR-8): row 0 of the HLOD bundle follows the new placement. Only the rows change
+    // (row generation): the bundle, its snapshot and the cut history stay. False, with nothing changed, when no
+    // submission of p_owner_id is active or the transform is not one the route can place (the node resubmits then).
+    bool update_world_submission_transform(ObjectID p_owner_id, const Transform3D &p_transform);
     // p_empty_world_row (the P0-absent mode, ADR one-route section 12.7, PR-1): row 0 is an empty identity row (asset 0,
     // no wind, no effectors) whatever the world submission is, and the rows exist without any world submission. The
     // bundle draws no world record against it; it only keeps WORLD_ROW == 0.

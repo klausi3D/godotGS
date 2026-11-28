@@ -30,6 +30,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A `GaussianSplatWorld3D` with a rigid transform takes the HLOD route, placed by it** (one-route ADR §12.7, PR-8,
+  CLN-RT03-1). Rotation, translation and a positive uniform scale used to refuse the route with
+  `hlod_world_transform_unsupported` and draw the world on the chunk route at its authored world-space positions. Now the
+  world's row carries the node transform: the main view, the cut (selected in the world's own frame), the splat shadow
+  casters and wind/effectors follow it, and moving the node at runtime re-uploads the rows only (no bundle rebuild).
+  Non-uniform scale, shear and reflections still refuse with `hlod_world_transform_unsupported` (paged worlds:
+  `hlod_paged_non_rigid_world_transform`), counted in the render stat `hlod_world_transform_refusals_total`. The
+  chunk-streaming and resident canonical routes still ignore the transform.
 - **The canonical splat shadow pass is removed** (one-route ADR §12.7, PR-2). It ran the colour pipeline once per light
   view on renderers off the HLOD route and never rastered a caster (#1089). Such a renderer now refuses each shadow pass
   without running a pipeline: route label `SHADOW_SKIP_ROUTE_NOT_HLOD:<cause>`, render stats

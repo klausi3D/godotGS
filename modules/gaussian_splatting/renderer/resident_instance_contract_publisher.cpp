@@ -9,6 +9,7 @@
 #include "hlod_bundle_rows.h"
 #include "hlod_drawn_node.h"
 #include "hlod_world_instances.h"
+#include "hlod_world_placement.h"
 #include "hlod_objects_only.h"
 #include "hlod_node_pack.h"
 #include "gaussian_splat_renderer.h"
@@ -2358,11 +2359,10 @@ const char *GaussianSplatRenderer::hlod_streaming_unsupported_reason(const Insta
     // ever, so these setups keep the whole-tree / legacy resident route (reason keys as in prepare_hlod_frame).
     if (!get_lod_enabled()) { return "lod_disabled_canonical_leaves"; }
     if (get_painterly_config().enabled) { return "unsupported_view_or_material"; } // Persistent renderer setting, known at publish.
-    if (p_instance) {
-        const bool identity = (p_instance->ids[1] & GS_INSTANCE_FLAG_ROTATION_IDENTITY) != 0 && p_instance->translation_scale[0] == 0.0f &&
-                p_instance->translation_scale[1] == 0.0f && p_instance->translation_scale[2] == 0.0f && p_instance->translation_scale[3] == 1.0f;
-        if (!identity) { return "unsupported_instance_transform_domain"; }
-    }
+    // One-route PR-8 (CLN-RT03-1): the world's row places the world (rigid, positive uniform scale). Only a row the
+    // camera-relative frame cannot represent is refused; the world node refuses such a transform first, at submission
+    // (hlod_world_transform_unsupported), so this is the publisher's own check of what it was handed.
+    if (p_instance && !gs_hlod_world_placement::row_supported(*p_instance)) { return "unsupported_instance_transform_domain"; }
     return nullptr;
 }
 
@@ -3660,12 +3660,22 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     gs_hlod_bundle::world_view_caps(world.leaves(), get_performance_settings().max_splats, splat_cap, state.hlod_streaming, state.hlod_stream_atlas_records, double(records),
             admission, spec.caps.splat_budget, spec.caps.record_budget);
     spec.caps.node_budget = world_nodes;
+    // One-route PR-8: the world's placement, from the row the shaders read (row 0). The ViewSet selects in the world's
+    // own frame and forms each record's offset R s c + T - camera from it; the identity row gives exactly the identity.
+    Transform3D world_frame_transform;
+    if (world_present && (wind_rows.count() == 0 || !gs_hlod_world_placement::row_transform(wind_rows.instances[0], world_frame_transform) ||
+                !gs_hlod_world_placement::transform_supported(world_frame_transform))) {
+        return fallback("unsupported_instance_transform_domain");
+    }
     if (state.hlod_streaming && state.hlod_streamer.is_valid()) {
-        // Package F1: the streamer checks a staged edit's replacement cut against the caps of the views it knows.
+        // Package F1: the streamer checks a staged edit's replacement cut against the caps of the views it knows, in the
+        // world's frame (the frame the ViewSet selects in).
         gs_hlod_runtime::CutRequest known_view;
-        known_view.camera = spec.camera;
-        for (uint32_t i = 0; i < 6; ++i) { known_view.frustum[i] = spec.frustum[i]; }
         known_view.frustum_enabled = spec.frustum_enabled;
+        if (!gs_hlod_runtime::view_in_instance_frame(world_frame_transform, spec.camera, spec.frustum, spec.frustum_enabled,
+                    known_view.camera, known_view.frustum)) {
+            return fallback("hlod_view_failed");
+        }
         known_view.focal_pixels = spec.focal_pixels;
         known_view.tau_pixels = spec.tau_pixels;
         known_view.crossfade = spec.crossfade;
@@ -3733,6 +3743,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 demands.size(), admission, instance_casters.row_casts);
         instance_casters.quantized = g_quantization_config.per_chunk_quantization;
         instance_casters.camera = spec.camera; // The objects' offsets were formed against it (above).
+        // The world's placement its records' offsets are formed for: a shadow pass after a move re-forms them
+        // (gs_hlod_world_placement::reform_offset, renderer/hlod_shadow_light_view.h).
+        instance_casters.world_row = wind_rows.count() > 0 ? wind_rows.instances[0] : InstanceDataGPU{};
         instance_casters.origin_revision = snapshot.origin_revision;
         instance_casters_ready = true;
     }
@@ -3779,7 +3792,11 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         gs_hlod_runtime::SnapshotInstance &instance = snapshot.instances.write[0];
         instance.instance_key = 1;
         instance.asset_index = 0;
-        instance.placement = gs_world_frame::PrecisePlacement(); // World == asset frame (the tree origin is double).
+        // The world node's placement (row 0, one-route PR-8); the identity row gives the identity placement, world ==
+        // asset frame (the tree origin is double).
+        if (!gs_hlod_world_placement::row_placement(wind_rows.instances[0], snapshot.origin, instance.placement)) {
+            return fallback("unsupported_instance_transform_domain");
+        }
         instance.caps = spec.caps;
         instance.displacement_margin = wind_rows.count() > 0 && row_displaced(wind_rows.instances[0]) ? wind_d_max : 0.0;
 #ifdef TESTS_ENABLED
@@ -3912,7 +3929,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                     outcome.records[i].version.bake_rule_revision);
             const uint32_t node = actual_draw_node(i);
             // The ViewSet formed camera_offset in double for snapshot.origin_revision; every world record names the
-            // world's row (row 0, identity-placed). BV-04b: the record carries the node's HLOD level (height) so the
+            // world's row (row 0, placed by the world node's transform, one-route PR-8). BV-04b: the record carries the node's HLOD level (height) so the
             // emit pass can count records per splat per level.
             const uint32_t level = input->nodes[node].topology.height;
             bundle.draw_entries.write[i] = gs_hlod_gpu::make_drawn_node(gs_hlod_bundle::WORLD_ROW, node, outcome.records[i].camera_offset, level,

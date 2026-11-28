@@ -12,8 +12,10 @@
 // Why a dropped record has no surviving splat. Each record's world-space box contains the three-sigma support of every
 // splat it can emit, displaced by at most the row's wind/effector bound:
 //   - world nodes: the node AABB contains its payload's three-sigma support (validated when the world is loaded,
-//     io/gaussian_splat_world_paged.cpp, gaussian_splat_world_io.cpp; edits stay inside, lod/hlod_edit.h), and the
-//     world row must be identity-placed (otherwise the record is kept);
+//     io/gaussian_splat_world_paged.cpp, gaussian_splat_world_io.cpp; edits stay inside, lod/hlod_edit.h). A world row
+//     placed by its node (one-route PR-8) maps it by the row's rigid uniform transform, as the caster does
+//     (renderer/hlod_world_placement.h), into the enclosing box of the mapped AABB, grown by its float rounding; a row
+//     the frame cannot represent keeps the record;
 //   - object chunks: a sphere about the chunk centre of radius max(|p - c| + 3 * max(scale)) over its payload, placed
 //     by the row's translation with max(1, |uniform scale|) (both flag branches of gs_hlod_camera_relative_position).
 // The shader keeps a quad only if |ndc.xy| <= 1 + extent_ndc, extent = 1.177 sigma (alpha threshold 0.5) along the
@@ -27,6 +29,7 @@
 // tests/test_hlod_shadow_face_cull.cpp mirrors the shader's keep test against these rules.
 
 #include "hlod_shadow_refresh.h"
+#include "hlod_world_placement.h"
 
 #include "core/math/aabb.h"
 #include "core/math/projection.h"
@@ -82,12 +85,33 @@ inline bool record_support(const gs_shadow_refresh::Geometry &p_geometry, uint32
 		real_t p_margin, AABB &r_box) {
 	if (!(p_margin >= 0) || !std::isfinite(double(p_margin))) { return false; }
 	if (p_row == 0) {
-		// World records: offsets are the node centres of an identity-placed world (resident_instance_contract_publisher:
-		// make_drawn_node with WORLD_ROW). Any other placement keeps every world record.
-		const uint32_t identity = GS_INSTANCE_FLAG_ROTATION_IDENTITY | GS_INSTANCE_FLAG_SCALE_IDENTITY | GS_INSTANCE_FLAG_TRANSLATION_ZERO;
-		if (p_geometry.support_kind != SUPPORT_WORLD_NODE_AABB || (p_data.ids[1] & identity) != identity) { return false; }
-		r_box = p_geometry.bounds;
-		r_box.grow_by(p_margin);
+		// World records: the node AABB in the world's own frame (resident_instance_contract_publisher: make_drawn_node with
+		// WORLD_ROW). An identity row leaves it as it is.
+		if (p_geometry.support_kind != SUPPORT_WORLD_NODE_AABB) { return false; }
+		if (gs_hlod_world_placement::row_is_identity(p_data)) {
+			r_box = p_geometry.bounds;
+			r_box.grow_by(p_margin);
+			return true;
+		}
+		Transform3D placement;
+		if (!gs_hlod_world_placement::row_transform(p_data, placement) || !gs_hlod_world_placement::transform_supported(placement)) {
+			return false;
+		}
+		const AABB mapped = placement.xform(p_geometry.bounds);
+		const Vector3 lo = mapped.position, hi = mapped.position + mapped.size;
+		if (!lo.is_finite() || !hi.is_finite()) { return false; }
+		// Rounding of the float mapping (a few ulp of the largest coordinate involved), bounded generously.
+		double magnitude = 0.0;
+		for (int a = 0; a < 3; ++a) {
+			magnitude = std::fmax(magnitude, std::fmax(std::fabs(double(lo[a])), std::fabs(double(hi[a]))));
+			magnitude = std::fmax(magnitude, std::fabs(double(placement.origin[a])));
+		}
+		const double grow = magnitude * 1e-6 + double(p_margin);
+		if (!std::isfinite(grow)) { return false; }
+		real_t g = real_t(grow);
+		if (double(g) < grow) { g = std::nextafter(g, std::numeric_limits<real_t>::infinity()); }
+		r_box = gs_shadow_refresh::enclosing_bounds(lo, hi);
+		r_box.grow_by(g);
 		return true;
 	}
 	if (p_geometry.support_kind != SUPPORT_LOCAL_SPHERE || !(p_geometry.support_radius >= 0)) { return false; }
