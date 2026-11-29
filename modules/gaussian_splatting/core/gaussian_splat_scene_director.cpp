@@ -756,6 +756,7 @@ void GaussianSplatSceneDirector::InstanceStore::_evict_asset_data(AssetRecord &r
 	r_record.data = Ref<GaussianData>();
 	_bump_instance_generation(instance_generation);
 	_bump_instance_asset_generation(instance_asset_generation);
+	_bump_instance_asset_generation(instance_hlod_asset_generation);
 }
 
 void GaussianSplatSceneDirector::InstanceStore::rebuild_sort_identity() {
@@ -791,6 +792,11 @@ void GaussianSplatSceneDirector::InstanceStore::bump_generation() {
 }
 
 void GaussianSplatSceneDirector::InstanceStore::bump_asset_generation() {
+	_bump_instance_asset_generation(instance_asset_generation);
+	_bump_instance_asset_generation(instance_hlod_asset_generation);
+}
+
+void GaussianSplatSceneDirector::InstanceStore::bump_frustum_asset_generation() {
 	_bump_instance_asset_generation(instance_asset_generation);
 }
 
@@ -847,6 +853,7 @@ bool GaussianSplatSceneDirector::InstanceStore::retain_asset(const Ref<GaussianS
 		asset_records.insert(p_asset_id, new_record);
 		_bump_instance_generation(instance_generation);
 		_bump_instance_asset_generation(instance_asset_generation);
+		_bump_instance_asset_generation(instance_hlod_asset_generation);
 		return true;
 	}
 
@@ -866,6 +873,7 @@ bool GaussianSplatSceneDirector::InstanceStore::retain_asset(const Ref<GaussianS
 		record->payload_version = payload_version;
 		_bump_instance_generation(instance_generation);
 		_bump_instance_asset_generation(instance_asset_generation);
+		_bump_instance_asset_generation(instance_hlod_asset_generation);
 	}
 	record->refcount++;
 	return true;
@@ -902,6 +910,7 @@ bool GaussianSplatSceneDirector::InstanceStore::refresh_asset(const Ref<Gaussian
 	record->payload_version = payload_version;
 	_bump_instance_generation(instance_generation);
 	_bump_instance_asset_generation(instance_asset_generation);
+	_bump_instance_asset_generation(instance_hlod_asset_generation);
 	return true;
 }
 
@@ -916,6 +925,7 @@ void GaussianSplatSceneDirector::InstanceStore::release_asset(uint64_t p_asset_i
 	if (record->refcount == 0) {
 		asset_records.erase(p_asset_id);
 		_bump_instance_asset_generation(instance_asset_generation);
+		_bump_instance_asset_generation(instance_hlod_asset_generation);
 	}
 }
 
@@ -1518,10 +1528,11 @@ void GaussianSplatSceneDirector::set_instance_frustum_culled(ObjectID p_node_id,
 	}
 	record->frustum_culled = p_frustum_culled;
 	// The same invalidation a visibility flip had before the split: the canonical consumers draw
-	// `visible && !frustum_culled` and key their caches on these generations.
+	// `visible && !frustum_culled` and key their caches on these generations. The HLOD bundle's asset set does not change
+	// (its rows follow `visible`): only the canonical asset generation moves (InstanceStore::hlod_asset_generation()).
 	record->dirty = true;
 	world->instance_store.bump_generation();
-	world->instance_store.bump_asset_generation();
+	world->instance_store.bump_frustum_asset_generation();
 }
 
 void GaussianSplatSceneDirector::unregister_instance(ObjectID p_node_id) {
@@ -2546,6 +2557,15 @@ uint64_t GaussianSplatSceneDirector::get_instance_asset_generation_for_renderer(
 		return 0;
 	}
 	return world->instance_store.asset_generation();
+}
+
+uint64_t GaussianSplatSceneDirector::get_hlod_instance_asset_generation_for_renderer(const GaussianSplatRenderer *p_renderer) const {
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	const SharedWorld *world = _find_world_for_renderer(p_renderer);
+	if (!world) {
+		return 0;
+	}
+	return world->instance_store.hlod_asset_generation();
 }
 
 uint32_t GaussianSplatSceneDirector::get_instance_count_for_renderer(const GaussianSplatRenderer *p_renderer) const {

@@ -89,6 +89,10 @@ public:
     bool has_instance(ObjectID p_node_id) const { return instance_lookup.has(p_node_id); }
     uint64_t generation() const { return instance_generation; }
     uint64_t asset_generation() const { return instance_asset_generation; }
+    // The asset-set generation of the HLOD bundle: every asset_generation() change except a camera-frustum flip. The HLOD
+    // bundle packs every registered asset and its rows follow scene visibility, not the frustum (one-route PR-4), so a
+    // node leaving or entering the camera frustum must not rebuild it (PR-8 review, GPU CI run 46217227484).
+    uint64_t hlod_asset_generation() const { return instance_hlod_asset_generation; }
 
     const InstanceRecord *find(ObjectID p_node_id) const {
         const uint32_t *index_ptr = instance_lookup.getptr(p_node_id);
@@ -142,6 +146,8 @@ public:
     // the .cpp so they can reuse the file-local saturating-increment helper.
     void bump_generation();
     void bump_asset_generation();
+    // A camera-frustum flip: the canonical consumers' asset generation only (see hlod_asset_generation()).
+    void bump_frustum_asset_generation();
 
     void rebuild_sort_identity();
 
@@ -179,6 +185,7 @@ private:
     HashMap<ObjectID, uint32_t> instance_lookup;
     uint64_t instance_generation = 1;
     uint64_t instance_asset_generation = 1;
+    uint64_t instance_hlod_asset_generation = 1;
     HashMap<uint64_t, AssetRecord> asset_records;
 };
 

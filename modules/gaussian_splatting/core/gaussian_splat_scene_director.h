@@ -273,6 +273,8 @@ public:
 	static void notify_renderer_debug_hud_sources_changed(GaussianSplatRenderer *p_renderer);
 
     uint64_t get_instance_asset_generation_for_renderer(const GaussianSplatRenderer *p_renderer) const;
+    // The HLOD bundle's asset-set generation: get_instance_asset_generation_for_renderer() without camera-frustum flips.
+    uint64_t get_hlod_instance_asset_generation_for_renderer(const GaussianSplatRenderer *p_renderer) const;
     void register_sphere_effector(ObjectID p_effector_id, const Transform3D &p_transform,
             float p_radius, float p_strength, float p_falloff, float p_frequency,
             bool p_enabled = true, bool p_affect_position = true, bool p_affect_opacity = false,
