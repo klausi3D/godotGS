@@ -142,8 +142,8 @@
   "requires_gpu_test_snapshot": {
     "source_glob": "modules/gaussian_splatting/tests/**/*.{h,cpp}",
     "test_count": 252,
-    "sha256": "b7aa6df48a82763b86517f3c3f889cd80b07e2508f207f845905966e5192e3f7",
-    "sha256_last_changed_by": "One-route PR-2: the #1519 case in test_shadow_pass_isolation.h (RendererSceneTree batch) is renamed and rewritten for the deleted canonical shadow pass (\"Shadow passes off the HLOD route refuse explicitly and run no pipeline\"); count unchanged. Count and digest derived with check_renderer_release_gates._extract_requires_gpu_tests/_requires_gpu_snapshot on the tree based on origin/master eb777b31f57. Filters, required batches, waivers, thresholds and gates unchanged.",
+    "sha256": "614d9e70467b64a18cb05710ae327be3d3f90e7ef2800150a9e3488f875510ff",
+    "sha256_last_changed_by": "One-route PR-7 (OD-3): the paged LOD-off case in test_hlod_runtime_gpu_identity.cpp (same tags, PagedV4 batch) is renamed and rewritten because a paged world with LOD off now keeps its paged HLOD route instead of loading its payload (\"a paged World3D with LOD off keeps its paged HLOD route and loads nothing into memory\"); count unchanged. Count and digest derived with check_renderer_release_gates._extract_requires_gpu_tests/_requires_gpu_snapshot on the tree based on origin/master 29d7ac6fbbe. Filters, required batches, waivers, thresholds and gates unchanged.",
     "deferred_tags_any": [
       "Importer"
     ],

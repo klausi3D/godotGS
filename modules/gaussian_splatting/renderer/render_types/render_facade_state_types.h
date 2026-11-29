@@ -84,6 +84,9 @@ struct ResourceState {
     // a refused second view is otherwise masked by the main view's "active" in the same frame.
     String hlod_last_refusal_reason;
     uint64_t hlod_refused_views = 0;
+    // One-route PR-7 (OD-3): LOD-off main views whose leaves cut the view's caps refused (hlod_lod_off_leaves_not_admitted,
+    // renderer/hlod_lod_off_cut.h). Also counted in hlod_refused_views. Render thread.
+    uint64_t hlod_lod_off_not_admitted_frames = 0;
     // MF-1: a streamed or paged world's main view refused by the view itself (orthographic, multi-view/XR) was warned
     // about (once per renderer; the counters above count every such view). Render thread.
     bool hlod_view_refusal_warned = false;

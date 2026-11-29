@@ -33,7 +33,7 @@ struct WorldInputs {
 	bool rigid_transform = true;
 	bool route_policy_streaming = true; // route_policy == streaming (the project default)
 	// A setup of this world that the HLOD route never serves, known at submission (nullptr, or one of the keys of
-	// GaussianSplatWorld3D::_hlod_auto_route_refusal(): lod_disabled, painterly_enabled; owners in
+	// GaussianSplatWorld3D::_hlod_auto_route_refusal(): painterly_enabled; owners in
 	// docs/reference/hlod_refusal_owners.json).
 	const char *domain_refusal = nullptr;
 	// The node was demoted (see "Sticky demotion" below): it keeps the route it had without the automatic route until
@@ -136,11 +136,9 @@ inline const char *demotion_cause(const RefusalInputs &p_in) {
 		}
 		// The gate shares this key between the views and painterly (a renderer setting): only painterly demotes.
 		if (reason == "unsupported_view_or_material") { return p_in.view_only ? nullptr : "painterly_enabled"; }
-		if (reason == "lod_disabled_canonical_leaves" || reason == "hlod_paged_lod_disabled") { return "lod_disabled"; }
 		return nullptr;
 	}
 	// PUBLISH: GaussianSplatRenderer::hlod_streaming_unsupported_reason() keys.
-	if (reason == "lod_disabled_canonical_leaves") { return "lod_disabled"; }
 	if (reason == "unsupported_view_or_material") { return "painterly_enabled"; }
 	if (reason == "unsupported_instance_transform_domain") { return "unsupported_instance_transform_domain"; }
 	return nullptr;

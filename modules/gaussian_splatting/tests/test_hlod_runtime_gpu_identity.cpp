@@ -1020,7 +1020,10 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][World][SceneTree][RequiresGPU] a p
     CHECK(renderer->get_sorting_state().sorted_splat_count == 0);
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][PagedV4][World][SceneTree][RequiresGPU] a paged World3D with LOD off loads its payload and draws on the resident route") {
+// One-route PR-7 (OD-3): LOD off is a leaves cut on the relative path, so a paged world keeps its paged HLOD route and
+// loads nothing into memory (the hlod_paged_lod_disabled fallback is gone). Without a present target it behaves exactly as
+// the LOD-on case above; the target-backed leaves cut is the runtime scenario Resident HLOD Main View.
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4][World][SceneTree][RequiresGPU] a paged World3D with LOD off keeps its paged HLOD route and loads nothing into memory") {
     SceneTree *tree = SceneTree::get_singleton();
     RenderingDevice *rd = RenderingDevice::get_singleton();
     ProjectSettings *ps = ProjectSettings::get_singleton();
@@ -1035,32 +1038,33 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][World][SceneTree][RequiresGPU] a p
     if (!make_paged_world(harness.world, 4)) { FAIL("paged fixture failed"); return; }
     harness.node = memnew(GaussianSplatWorld3D);
     harness.node->set_auto_apply_on_ready(false);
-    harness.node->set_lod_enabled(false); // the HLOD route can never serve this setup
+    harness.node->set_lod_enabled(false); // a leaves cut on the HLOD route (OD-3), not a reason to leave it
     harness.node->set_world(harness.world);
     tree->get_root()->add_child(harness.node);
     tree->process(0.0);
     harness.node->apply_world();
     Ref<GaussianSplatRenderer> renderer = harness.node->get_renderer();
     if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
-    // The fallback ran at submission: the world is the resident v3 shape now.
-    CHECK_FALSE(harness.world->has_hlod_paged_source());
-    if (harness.world->get_gaussian_data().is_null()) { FAIL("fallback did not materialize the payload"); return; }
-    CHECK(harness.world->get_gaussian_data()->get_count() == 4);
+    // No fallback ran at submission: the world is still paged and holds no payload in memory.
+    CHECK(harness.world->has_hlod_paged_source());
+    CHECK(harness.world->get_gaussian_data().is_null());
+    CHECK_FALSE(renderer->get_lod_enabled());
     renderer->get_view_state().manual_viewport_override = Size2i(64, 64);
     RenderSceneDataRD scene;
     scene.cam_transform = Transform3D();
     scene.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
     RenderDataRD render;
     render.scene_data = &scene;
-    const auto ready = TestGaussianSplatting::gs_pump_until([&]() {
+    for (uint32_t frame = 0; frame < 6; ++frame) {
         tree->process(0.0);
         renderer->render_scene_instance(&render);
-        return renderer->is_instance_contract_ready() && renderer->has_rendered_content();
-    });
-    if (!ready.ready()) { FAIL("resident fallback output not reached: ", ready.describe()); return; }
-    CHECK(renderer->get_sorting_state().sorted_splat_count == 4);
+    }
     const auto &state = renderer->get_resource_state();
-    CHECK((state.hlod_snapshot.is_null() || !state.hlod_snapshot->is_paged()));
+    if (state.hlod_snapshot.is_null() || !state.hlod_snapshot->is_paged()) { FAIL("paged HLOD snapshot missing"); return; }
+    CHECK(state.hlod_reason != String("hlod_paged_lod_disabled"));
+    CHECK(state.hlod_reason == String("hlod_paged_provisioning_needs_render_target")); // as with LOD on, above
+    CHECK_FALSE(state.hlod_frame_active);
+    CHECK(harness.world->has_hlod_paged_source());
 }
 
 // N1: the HLOD texture ledgers must track the textures still owned. Resizing a viewport many times (an editor session)

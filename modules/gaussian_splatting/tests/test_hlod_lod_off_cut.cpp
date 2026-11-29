@@ -1,0 +1,193 @@
+extern "C" int test_hlod_lod_off_cut_cpp_force_link() { return 0; }
+#include "test_macros.h"
+#include "../lod/hlod_runtime_selection.h"
+#include "../renderer/hlod_lod_off_cut.h"
+
+#include <cstring>
+
+// One-route PR-7 (OD-3): LOD off is a leaves cut on the relative path; over the view's caps it is NOT_ADMITTED, never a
+// thinner cut. These cases drive the production selector (CutHistory::select) with the publisher's own policy and verdict
+// (renderer/hlod_lod_off_cut.h). The target-backed route (stats, GPU sort count) is the native runtime scenario
+// "Resident HLOD Main View" (tests/runtime/test_hlod_resident_main_view.gd).
+namespace TestHlodLodOffCut {
+
+#define LOD_OFF_NEED(cond) \
+	do { \
+		if (!(cond)) { \
+			FAIL("requirement failed: ", #cond); \
+			return; \
+		} \
+	} while (0)
+
+// Root (2 splats) -> two interiors (2 each) -> four leaves (4 each, 16 in all), far from the camera, so the default
+// threshold keeps the root alone: the LOD-on cut is one parent.
+static void far_tree(GaussianSplatHlodRuntimeData &r_data) {
+	r_data.nodes.resize(7);
+	for (int i = 0; i < 7; ++i) {
+		auto &n = r_data.nodes.write[i];
+		n.bounds_center = Vector3(0, 0, -1000);
+		n.topology.payload_count = i < 3 ? 2 : 4;
+		n.topology.geometric_error = i == 0 ? 4.0f : (i < 3 ? 2.0f : 0.0f);
+		if (i < 3) {
+			n.topology.first_child = i * 2 + 1;
+			n.topology.child_count = 2;
+		}
+	}
+	r_data.prepare_placement_reserve();
+}
+
+static gs_hlod_runtime::CutRequest lod_on_request() {
+	gs_hlod_runtime::CutRequest r;
+	r.frustum_enabled = false;
+	r.focal_pixels = 100;
+	r.tau_pixels = 1;
+	r.record_budget = 100000;
+	r.splat_budget = 100;
+	r.node_budget = 7;
+	r.crossfade = true;
+	r.fade_frames = gs_hlod_runtime::kDefaultFadeFrames;
+	return r;
+}
+
+static uint64_t leaf_splats(const GaussianSplatHlodRuntimeData &p_data) {
+	uint64_t total = 0;
+	for (int i = 0; i < p_data.nodes.size(); ++i) {
+		if (p_data.nodes[i].topology.is_leaf()) { total += p_data.nodes[i].topology.payload_count; }
+	}
+	return total;
+}
+
+static gs_hlod_lod_off::Verdict verdict(const GaussianSplatHlodRuntimeData &p_data, const gs_hlod_runtime::CutHistory &p_history,
+		const gs_hlod_runtime::CutHistory::Result &p_cut) {
+	gs_hlod_lod_off::CutFacts facts;
+	facts.cap_refused = p_cut.budget_bound || p_cut.first_cap_refused_node >= 0 || p_cut.page_refused_groups > 0;
+	facts.residency_missed = p_cut.residency_missed_count > 0;
+	return gs_hlod_lod_off::classify(p_data, p_cut.selected_count, [&](uint32_t i) { return p_history.selected_node(i); }, facts);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD off under the caps selects the complete leaves cut at full detail") {
+	GaussianSplatHlodRuntimeData data;
+	far_tree(data);
+	gs_hlod_runtime::CutHistory history;
+	LOD_OFF_NEED(history.reserve(7));
+	gs_hlod_runtime::CutRequest r = lod_on_request();
+	gs_hlod_lod_off::apply_leaves_policy(r);
+	for (int repeat = 0; repeat < 3; ++repeat) { // A parked camera keeps the same cut (no fade, no history drift).
+		const auto cut = history.select(data, r);
+		CHECK(cut.status == gs_hlod_runtime::CutHistory::COMPLETE);
+		CHECK_FALSE(cut.budget_bound);
+		CHECK(cut.first_cap_refused_node == -1);
+		CHECK(cut.fade_groups == 0u);
+		CHECK(cut.fade_pairs == 0u);
+		CHECK(cut.selected_count == 4u);
+		uint64_t drawn = 0;
+		for (uint32_t i = 0; i < cut.selected_count; ++i) {
+			const uint32_t node = history.selected_node(i);
+			CHECK_MESSAGE(data.nodes[node].topology.is_leaf(), "drawn node ", node, " is not a leaf");
+			CHECK(history.selected_fade(i) == 1.0f);
+			drawn += data.nodes[node].topology.payload_count;
+		}
+		CHECK(drawn == leaf_splats(data)); // The full detail level: every leaf splat.
+		CHECK(cut.selected_splats == 16u);
+		CHECK(verdict(data, history, cut) == gs_hlod_lod_off::Verdict::LEAVES);
+		CHECK(gs_hlod_lod_off::hlod_lod_off_refusal_reason(verdict(data, history, cut)) == nullptr);
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD off over a cap is NOT_ADMITTED with its key, never a thinner cut") {
+	GaussianSplatHlodRuntimeData data;
+	far_tree(data);
+	struct Cap {
+		const char *what;
+		uint64_t splats;
+		uint32_t nodes;
+		double records;
+	};
+	// Each cap alone one step below the leaves cut (16 splats, 4 nodes, 16 records at 80 percent admission).
+	const Cap caps[] = { { "splat cap", 15, 7, 100000 }, { "node cap", 100, 3, 100000 }, { "record cap", 100, 7, 19.0 } };
+	for (const Cap &cap : caps) {
+		gs_hlod_runtime::CutHistory history;
+		LOD_OFF_NEED(history.reserve(7));
+		gs_hlod_runtime::CutRequest r = lod_on_request();
+		gs_hlod_lod_off::apply_leaves_policy(r);
+		r.splat_budget = cap.splats;
+		r.node_budget = cap.nodes;
+		r.record_budget = cap.records;
+		const auto cut = history.select(data, r);
+		// The selector holds part of the tree coarse under the cap; that cut is what LOD off must never draw.
+		CHECK_MESSAGE(cut.selected_splats < 16u, cap.what);
+		const gs_hlod_lod_off::Verdict v = verdict(data, history, cut);
+		CHECK_MESSAGE(v == gs_hlod_lod_off::Verdict::NOT_ADMITTED, cap.what);
+		const char *key = gs_hlod_lod_off::hlod_lod_off_refusal_reason(v);
+		CHECK_MESSAGE((key != nullptr && strcmp(key, "hlod_lod_off_leaves_not_admitted") == 0), cap.what);
+	}
+	// Discrimination: the same caps one step up admit the leaves cut.
+	for (const Cap &cap : { Cap{ "splat cap", 16, 7, 100000 }, Cap{ "node cap", 100, 4, 100000 }, Cap{ "record cap", 100, 7, 20.0 } }) {
+		gs_hlod_runtime::CutHistory history;
+		LOD_OFF_NEED(history.reserve(7));
+		gs_hlod_runtime::CutRequest r = lod_on_request();
+		gs_hlod_lod_off::apply_leaves_policy(r);
+		r.splat_budget = cap.splats;
+		r.node_budget = cap.nodes;
+		r.record_budget = cap.records;
+		const auto cut = history.select(data, r);
+		CHECK_MESSAGE(verdict(data, history, cut) == gs_hlod_lod_off::Verdict::LEAVES, cap.what);
+		CHECK_MESSAGE(cut.selected_splats == 16u, cap.what);
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][LodOff] a streamed leaves cut waits for missing leaves and fails closed on an interior node") {
+	GaussianSplatHlodRuntimeData data;
+	far_tree(data);
+	gs_hlod_runtime::CutHistory history;
+	LOD_OFF_NEED(history.reserve(7));
+	gs_hlod_runtime::CutRequest r = lod_on_request();
+	gs_hlod_lod_off::apply_leaves_policy(r);
+	uint8_t resident[7] = { 1, 1, 1, 1, 1, 0, 1 }; // Leaf 5 is still loading.
+	r.resident = resident;
+	r.resident_count = 7;
+	const auto loading = history.select(data, r);
+	CHECK(loading.residency_missed_count > 0u);
+	CHECK(verdict(data, history, loading) == gs_hlod_lod_off::Verdict::LOADING);
+	CHECK(gs_hlod_lod_off::hlod_lod_off_refusal_reason(gs_hlod_lod_off::Verdict::LOADING) == nullptr);
+	resident[5] = 1;
+	const auto loaded = history.select(data, r);
+	CHECK(verdict(data, history, loaded) == gs_hlod_lod_off::Verdict::LEAVES);
+	// An interior node without a cause it could be explained by is refused, never drawn as a leaves cut.
+	gs_hlod_lod_off::CutFacts none;
+	CHECK(gs_hlod_lod_off::classify(data, 1u, [](uint32_t) { return 1u; }, none) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	CHECK(gs_hlod_lod_off::classify(data, 1u, [](uint32_t) { return 99u; }, none) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	gs_hlod_lod_off::CutFacts refused;
+	refused.cap_refused = true;
+	refused.residency_missed = true;
+	CHECK(gs_hlod_lod_off::classify(data, 1u, [](uint32_t) { return 3u; }, refused) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD on is unchanged: the policy touches only a LOD-off request") {
+	GaussianSplatHlodRuntimeData data;
+	far_tree(data);
+	// The LOD-on request selects exactly what it selected before PR-7: the root alone (one parent, 2 splats).
+	gs_hlod_runtime::CutHistory history;
+	LOD_OFF_NEED(history.reserve(7));
+	const gs_hlod_runtime::CutRequest on = lod_on_request();
+	const auto cut = history.select(data, on);
+	CHECK(cut.status == gs_hlod_runtime::CutHistory::COMPLETE);
+	CHECK(cut.selected_count == 1u);
+	CHECK(cut.selected_splats == 2u);
+	if (cut.selected_count == 1u) { CHECK(history.selected_node(0) == 0u); }
+	// The policy changes the threshold and the fades only; every cap and the view stay as they were.
+	gs_hlod_runtime::CutRequest off = on;
+	gs_hlod_lod_off::apply_leaves_policy(off);
+	CHECK(off.tau_pixels > 0.0);
+	CHECK(off.tau_pixels < on.tau_pixels);
+	CHECK_FALSE(off.crossfade);
+	CHECK(off.fade_frames == 0u);
+	CHECK(off.splat_budget == on.splat_budget);
+	CHECK(off.node_budget == on.node_budget);
+	CHECK(off.record_budget == on.record_budget);
+	CHECK(off.focal_pixels == on.focal_pixels);
+	CHECK(off.frustum_enabled == on.frustum_enabled);
+	CHECK(off.page_budget == on.page_budget);
+}
+
+} // namespace TestHlodLodOffCut

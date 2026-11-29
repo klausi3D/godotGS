@@ -170,8 +170,9 @@ static bool _renderer_requests_conservative_full_fidelity_runtime(const Gaussian
     }
     // PR1b (ADR one-route-many-producers): a world on the HLOD route draws the node instances as rows of its own bundle,
     // so their assets are not an unknown active source that calls for the conservative full-fidelity fallback below.
-    // That fallback disables LOD renderer-wide, which is what switches the HLOD cut off (lod_disabled_canonical_leaves):
-    // one node would take a whole-tree or streamed world off the route. An explicit full-fidelity request (above) still wins.
+    // That fallback disables LOD renderer-wide, which turns the HLOD cut into a leaves cut (one-route PR-7, OD-3): one node
+    // would draw a whole-tree or streamed world at full detail, or refuse it over the caps. An explicit full-fidelity
+    // request (above) still wins.
     if (p_renderer->get_resource_state().hlod_snapshot.is_valid() &&
             gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) {
         return false;
@@ -2014,8 +2015,7 @@ const char *GaussianSplatRenderer::_hlod_shadow_route_refusal() const {
     if (!gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) { return "hlod_runtime_cut_disabled"; }
     if (!state.hlod_snapshot.is_valid()) { return "hlod_no_world_snapshot"; }
     if (!director->has_hlod_world_submission(this, state.hlod_owner_key)) { return "hlod_world_submission_inactive"; }
-    // LOD off draws the canonical leaves, not a relative list: no caster record is published (one-route PR-7, OD-3).
-    if (!get_lod_enabled()) { return "lod_disabled_canonical_leaves"; }
+    // LOD off is a leaves cut on the relative path (one-route PR-7, OD-3): its casters are the main view's leaf records.
     return nullptr;
 }
 

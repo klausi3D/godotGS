@@ -11,6 +11,7 @@
 #include "hlod_world_instances.h"
 #include "hlod_world_placement.h"
 #include "hlod_objects_only.h"
+#include "hlod_lod_off_cut.h"
 #include "hlod_node_pack.h"
 #include "gaussian_splat_renderer.h"
 #include "gpu_sorting_config.h"
@@ -2372,7 +2373,7 @@ bool GaussianSplatRenderer::request_hlod_auto_route_demotion(const gs_hlod_auto_
 const char *GaussianSplatRenderer::hlod_streaming_unsupported_reason(const InstanceDataGPU *p_instance) const {
     // Conditions under which the HLOD cut can never become active; a streamed bundle would then draw nothing for
     // ever, so these setups keep the whole-tree / legacy resident route (reason keys as in prepare_hlod_frame).
-    if (!get_lod_enabled()) { return "lod_disabled_canonical_leaves"; }
+    // LOD off is not one of them (one-route PR-7, OD-3): it is a leaves cut on the relative path (renderer/hlod_lod_off_cut.h).
     if (get_painterly_config().enabled) { return "unsupported_view_or_material"; } // Persistent renderer setting, known at publish.
     // One-route PR-8 (CLN-RT03-1): the world's row places the world (rigid, positive uniform scale). Only a row the
     // camera-relative frame cannot represent is refused; the world node refuses such a transform first, at submission
@@ -2381,13 +2382,12 @@ const char *GaussianSplatRenderer::hlod_streaming_unsupported_reason(const Insta
     return nullptr;
 }
 
-// Reason keys of a V4 paged world. A paged world has no canonical copy to fall back to, so the resident keys
-// (lod_disabled_canonical_leaves, ...), which promise "the canonical leaves are drawn", would mislead. At publish time
+// Reason keys of a V4 paged world. A paged world has no canonical copy to fall back to, so the resident keys, which
+// promise that the canonical copy draws the frame, would mislead. At publish time
 // the painterly refusal shares the resident key unsupported_view_or_material; per frame (p_publish false) that key keeps
 // its D1 meaning (orthographic / XR / non-main pass) and is not renamed: those frames draw nothing for that view only.
 static const char *hlod_paged_reason_key(const char *p_base, bool p_publish) {
     const String base = p_base;
-    if (base == "lod_disabled_canonical_leaves") { return "hlod_paged_lod_disabled"; }
     if (base == "unsupported_instance_transform_domain") { return "hlod_paged_non_identity_instance_transform"; }
     if (p_publish && base == "unsupported_view_or_material") { return "hlod_paged_painterly_enabled"; }
     return p_base;
@@ -2733,8 +2733,8 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
         const uint64_t whole_atlas_bytes = uint64_t(input->leaf_count + input->parent_count) * record_stride + instance_atlas_bytes;
         // The tree streams whenever its whole-tree bundles cannot be admitted (atlas budget, HLOD-owned cap or
         // the device ledger), never because a limit was raised; every limit stays as it is. A setup that can
-        // never activate the cut (LOD off, deformation, non-identity placement, shadow filter) keeps the
-        // whole-tree/legacy behaviour instead: a streamed world has no canonical copy to fall back to.
+        // never activate the cut (painterly, a row the route cannot place) keeps the whole-tree/legacy behaviour
+        // instead: a streamed world has no canonical copy to fall back to. LOD off activates it as a leaves cut (OD-3).
         // D1: the whole tree is held to its deliberate budget (lod/hlod_whole_tree_vram_budget_mb); a streamed one to the ledger.
         const bool whole_fits = whole_atlas_bytes <= atlas_limit &&
                 ResidentAtlasBudget::hlod_candidate_fits(whole_candidate_bytes, device_bytes, route_limit, hlod_owned_cap_for(false, route_limit));
@@ -3322,10 +3322,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // with the reason) instead of a partial cut or a whole-world copy.
     auto fallback = [&](const char *p_reason, bool p_view_only = false) {
         state.hlod_reason = p_reason;
-        // Only a main/camera view that the route refused counts: shadow and manual passes are routine early exits, and so
-        // is a deliberate LOD-off of a world that draws its canonical leaves instead. A paged world with LOD off draws
-        // nothing (its reason is hlod_paged_lod_disabled), so it does count.
-        if (p_context.pass_kind == RenderPassKind::MAIN_VIEW && String(p_reason) != "lod_disabled_canonical_leaves") {
+        // Only a main/camera view that the route refused counts: shadow and manual passes are routine early exits.
+        if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
             state.hlod_last_refusal_reason = p_reason;
             ++state.hlod_refused_views;
         }
@@ -3363,12 +3361,13 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         }
         return false;
     };
-    // Public LOD-off means the current complete canonical leaf representation.
-    // Keep ordinary per-splat culling and budgets; never select coarse parents.
-    // An objects-only bundle has no cut: its objects are drawn whole with LOD on or off.
-    if (world_present && !get_lod_enabled()) {
-        return fallback(world.paged() ? hlod_paged_reason_key("lod_disabled_canonical_leaves", false) : "lod_disabled_canonical_leaves");
-    }
+    // One-route PR-7 (OD-3): public LOD-off is the world's leaves cut on this route (renderer/hlod_lod_off_cut.h): every
+    // visible leaf at full detail, never a coarse parent, never thinned and never the canonical route. Over the view's caps
+    // it is NOT_ADMITTED (below, after the selection). An objects-only bundle has no cut: its objects are drawn whole with
+    // LOD on or off.
+    const bool lod_off = world_present && !get_lod_enabled();
+    // The refusal key of a LOD-off view whose leaves cut the caps refused (nullptr: drawn, or not LOD off).
+    const char *lod_off_refusal = nullptr;
     if (p_context.pass_kind != RenderPassKind::MAIN_VIEW || !p_context.render_data || !p_context.render_buffers ||
             p_context.render_buffers->get_view_count() != 1 || p_context.projection.is_orthogonal() || p_context.painterly_enabled ||
             p_context.viewport_size.x <= 0 || p_context.viewport_size.y <= 0) {
@@ -3631,6 +3630,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     spec.tau_pixels = tau;
     spec.crossfade = gs::settings::get_hlod_crossfade_enabled(ps);
     spec.fade_frames = spec.crossfade ? gs_hlod_runtime::kDefaultFadeFrames : 0u;
+    if (lod_off) { gs_hlod_lod_off::apply_leaves_policy(spec); } // The selector's own cut at the smallest threshold.
     if (state.hlod_streaming) {
         // Plan the streamer's demand in atlas pages (ancestors of the cut included), not in splats.
         spec.page_splats = HlodNodeStreamer::Config::DEFAULT_PAGE_SPLATS;
@@ -3876,9 +3876,43 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 ++state.hlod_stream_loading_frames;
             }
         }
+        // One-route PR-7 (OD-3): a LOD-off view draws its complete leaves cut or no world splat at all. A cut that still
+        // names an interior node because a cap refused part of it, or a view the caps admit no frontier for, is
+        // NOT_ADMITTED: counted, warned once, drawn with its admitted objects only (no world record), never thinned and
+        // never handed to the canonical route. A streamed world whose leaves are still loading waits, as any loading cut.
+        if (lod_off) {
+            gs_hlod_lod_off::Verdict verdict = gs_hlod_lod_off::Verdict::LEAVES; // A loading or failed view keeps its reason below.
+            if (outcome.active()) {
+                const bool diagnostics = diagnostic_history && outcome.view.view_key == RenderFrameContextManager::hlod_view_key(identity) &&
+                        diagnostic_cut.status != gs_hlod_runtime::CutHistory::INVALID;
+                gs_hlod_lod_off::CutFacts facts;
+                // No diagnostics of this view's cut: what refused it cannot be told, so it is refused (fail closed).
+                facts.cap_refused = !diagnostics || outcome.view.budget_bound || diagnostic_cut.budget_bound ||
+                        diagnostic_cut.first_cap_refused_node >= 0 || diagnostic_cut.page_refused_groups > 0;
+                facts.residency_missed = diagnostics && diagnostic_cut.residency_missed_count > 0;
+                verdict = gs_hlod_lod_off::classify(*input.ptr(), outcome.record_count,
+                        [&](uint32_t i) { return outcome.records[i].node; }, facts);
+                if (verdict == gs_hlod_lod_off::Verdict::LOADING) {
+                    if (state.hlod_streaming) { return fallback("hlod_stream_loading"); }
+                    verdict = gs_hlod_lod_off::Verdict::NOT_ADMITTED; // A whole-tree bundle holds every node: nothing loads.
+                }
+            } else if (outcome.view.readiness == gs_hlod_runtime::ViewSet::NOT_ADMITTED && !outcome.view.reservation_exceeded) {
+                verdict = gs_hlod_lod_off::Verdict::NOT_ADMITTED;
+                state.hlod_budget_bound_frames += outcome.fallback.budget_bound_frames;
+            }
+            lod_off_refusal = gs_hlod_lod_off::hlod_lod_off_refusal_reason(verdict);
+            if (lod_off_refusal) {
+                ++state.hlod_lod_off_not_admitted_frames;
+                state.hlod_last_refusal_reason = lod_off_refusal;
+                ++state.hlod_refused_views;
+                WARN_PRINT_ONCE(vformat("[GaussianSplatRenderer] LOD off: the world's leaves cut does not fit this view's caps (%s); the view "
+                                        "draws no world splats instead of a thinner cut. See render stats hlod_lod_off_not_admitted_frames "
+                                        "and hlod_reason.", lod_off_refusal));
+            }
+        }
         // Every non-success readiness or admission result maps to the canonical non-HLOD route with an explicit
         // reason; an active cut is only ever a READY (complete) view, never an empty or partial one.
-        if (!outcome.active()) {
+        if (!lod_off_refusal && !outcome.active()) {
             if (served->has_edits() && outcome.view.edit_forced) { ++state.hlod_edit_forced_frames; }
             if (served->has_edits() && state.hlod_streaming && !state.hlod_streamer->root_failed() &&
                     outcome.view.readiness != gs_hlod_runtime::ViewSet::FAILED && outcome.view.edit_forced) {
@@ -3912,7 +3946,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // (depth_compute stores the chunk index per splat, tile_binning reads entries[index]); no consumer depends
         // on entry order, and the splat order itself comes from an atomic append plus the depth sort.
         if (served->has_edits() && outcome.view.edit_forced) { ++state.hlod_edit_forced_frames; } // A drawn cut that replaced a stale ancestor.
-        selected_count = outcome.record_count;
+        selected_count = lod_off_refusal ? 0u : outcome.record_count; // A refused LOD-off view draws no world record.
         if (selected_count > world_nodes || uint64_t(selected_count) + state.hlod_instance_draws.size() > uint64_t(bundle.draw_entries.size())) {
             return fallback("hlod_view_failed");
         }
@@ -3964,7 +3998,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             world_record_splats += input->nodes[outcome.records[i].node].topology.payload_count;
         }
         state.hlod_selected_nodes = selected_count;
-        state.hlod_selected_splats = outcome.view.selected_splats;
+        state.hlod_selected_splats = lod_off_refusal ? 0u : outcome.view.selected_splats;
         state.hlod_estimated_records = outcome.view.estimated_records;
         state.hlod_visited_nodes = uint32_t(std::min<uint64_t>(outcome.view.visited_nodes, UINT32_MAX));
         state.hlod_budget_bound_frames += outcome.view.budget_bound ? 1u : 0u;
@@ -4004,7 +4038,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     state.hlod_drawn_nodes_paged_total += state.hlod_drawn_nodes_paged;
     state.hlod_drawn_nodes_contiguous_total += state.hlod_drawn_nodes_contiguous;
     state.hlod_frame_active = true;
-    state.hlod_reason = "active";
+    state.hlod_reason = lod_off_refusal ? lod_off_refusal : "active";
     if (p_context.pass_kind == RenderPassKind::MAIN_VIEW && instance_casters_ready) {
         // The next frame's shadow passes draw exactly this list (renderer/hlod_shadow_caster_plan.h): its offsets were
         // formed against spec.camera, its objects are the admitted ones.

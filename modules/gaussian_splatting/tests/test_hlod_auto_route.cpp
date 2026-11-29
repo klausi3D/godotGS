@@ -50,7 +50,8 @@ static const char *ROUTE_KEY = "rendering/gaussian_splatting/streaming/route_pol
 static const char *MATERIALIZE_BUDGET_KEY = "rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb";
 
 TEST_CASE("[GaussianSplatting][HLOD] automatic route: the plan over tree x payload x opt-out x paged x route policy x transform x domain") {
-	const char *domains[] = { nullptr, "lod_disabled", "painterly_enabled" };
+	// LOD off is no domain refusal since one-route PR-7 (OD-3): the world takes the route and draws its leaves cut.
+	const char *domains[] = { nullptr, "painterly_enabled" };
 	for (int kind = 0; kind < 4; ++kind) { // 0 no tree, 1 tree over a resident payload, 2 paged package, 3 tree over a file-backed payload
 		for (bool cut : { true, false }) {
 			for (bool streaming : { true, false }) {
@@ -196,7 +197,7 @@ struct RouteCase {
 	bool opt_out = false; // lod/hlod_runtime_cut_enabled = false
 	uint32_t nodes = 0;
 	bool route_policy_resident = false; // false: route_policy left at its default (streaming)
-	bool lod_disabled = false; // a domain the HLOD route never serves
+	bool lod_disabled = false; // quality/lod_enabled = false: a leaves cut on the HLOD route (one-route PR-7, OD-3)
 	bool moved = false; // a rigid, non-identity world transform (translation + rotation + uniform scale; one-route PR-8)
 	bool non_rigid = false; // a world transform with a non-uniform scale
 	bool mixed_dc = false; // the tree's node mixes DC encodings
@@ -482,20 +483,21 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		CHECK(r.submission.desired_residency_hint == RESIDENT);
 	}
 	{
-		// LOD off under the default policy: the HLOD route never serves it, so the world keeps the chunk route and says why.
+		// One-route PR-7 (OD-3): LOD off under the default policy takes the HLOD route (a leaves cut there), with the node
+		// instances as rows of the same bundle. It no longer keeps the chunk route (hlod_auto_route_unavailable:lod_disabled).
 		RouteCase c;
 		c.tree = Tree::RESIDENT;
 		c.nodes = 2;
 		c.lod_disabled = true;
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("lod off: ", r.failure); return; }
-		CHECK_FALSE(r.has_snapshot);
-		CHECK(r.submission.hlod_reason == String("hlod_auto_route_unavailable:lod_disabled"));
-		CHECK(r.submission.desired_residency_hint == STREAMING);
+		CHECK(r.has_snapshot);
+		CHECK(r.hlod_world_submission);
+		CHECK(r.submission.hlod_reason.is_empty());
+		CHECK(r.submission.desired_residency_hint == RESIDENT);
 	}
 	{
-		// The same under route_policy = resident: the snapshot is captured as before, and the publisher draws the
-		// canonical leaves until LOD is enabled again.
+		// The same under route_policy = resident.
 		RouteCase c;
 		c.tree = Tree::RESIDENT;
 		c.lod_disabled = true;
@@ -503,20 +505,22 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("lod off resident: ", r.failure); return; }
 		CHECK(r.has_snapshot);
+		CHECK(r.submission.hlod_reason.is_empty());
 		CHECK(r.submission.desired_residency_hint == RESIDENT);
 	}
 	{
-		// A paged package with LOD off loads its payload (its existing fallback); it never gets the auto-route reason.
+		// A paged package with LOD off keeps its paged HLOD route: nothing is loaded into memory (no hlod_paged_lod_disabled).
 		RouteCase c;
 		c.tree = Tree::PAGED;
 		c.lod_disabled = true;
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("paged lod off: ", r.failure); return; }
-		CHECK_FALSE(r.has_snapshot);
-		CHECK(r.submission.hlod_reason == String("hlod_paged_lod_disabled"));
-		CHECK_FALSE(r.still_paged);
-		CHECK(r.world_count > 0);
-		CHECK(r.submission.desired_residency_hint == STREAMING);
+		CHECK(r.has_snapshot);
+		CHECK(r.snapshot_paged);
+		CHECK(r.still_paged);
+		CHECK(r.world_count == 0);
+		CHECK(r.submission.hlod_reason.is_empty());
+		CHECK(r.submission.desired_residency_hint == RESIDENT);
 	}
 	{
 		// One-route PR-8: a world moved rigidly (translation, rotation, uniform scale) takes the route, placed by its
@@ -579,8 +583,10 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the demotion state machine
 	CHECK(cause(P, "unsupported_view_or_material", true, true, false, false) == "painterly_enabled");
 	CHECK(cause(F, "deformation_or_instance_domain", true, true, false).is_empty());
 	CHECK(cause(F, "hlod_paged_deformation_or_instance_domain", true, true, false).is_empty());
-	CHECK(cause(F, "lod_disabled_canonical_leaves", true, true, false) == "lod_disabled");
-	CHECK(cause(F, "hlod_paged_lod_disabled", true, true, false) == "lod_disabled");
+	// One-route PR-7 (OD-3): no source emits the LOD-off keys any more, so nothing demotes for them.
+	CHECK(cause(F, "lod_disabled_canonical_leaves", true, true, false).is_empty());
+	CHECK(cause(F, "hlod_paged_lod_disabled", true, true, false).is_empty());
+	CHECK(cause(F, "hlod_lod_off_leaves_not_admitted", true, true, false).is_empty()); // A refused leaves cut never demotes.
 	// Never: a whole-tree world (its canonical copy draws the frame), a shadow or manual pass, an edited world, a transient
 	// or budget refusal, no reason.
 	CHECK(cause(F, "unsupported_view_or_material", true, false, false).is_empty());
@@ -593,13 +599,13 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the demotion state machine
 	}
 	CHECK(cause(F, nullptr, true, true, false).is_empty());
 	// At publish, a paged world or one too large for its whole tree, in a setup that cannot stream.
-	CHECK(cause(P, "lod_disabled_canonical_leaves", true, true, false) == "lod_disabled");
+	CHECK(cause(P, "lod_disabled_canonical_leaves", true, true, false).is_empty());
 	CHECK(cause(P, "shadow_instance_filter", true, true, false).is_empty()); // deleted with the canonical shadow pass
 	CHECK(cause(P, "unsupported_view_or_material", true, true, false) == "painterly_enabled");
 	CHECK(cause(P, "deformation_or_instance_domain", true, true, false).is_empty());
 	CHECK(cause(P, "unsupported_instance_transform_domain", true, true, false) == "unsupported_instance_transform_domain");
-	CHECK(cause(P, "lod_disabled_canonical_leaves", true, false, false).is_empty()); // a whole tree that fits builds and draws
-	CHECK(cause(P, "lod_disabled_canonical_leaves", true, true, true).is_empty());
+	CHECK(cause(P, "unsupported_view_or_material", true, false, false).is_empty()); // a whole tree that fits builds and draws
+	CHECK(cause(P, "unsupported_view_or_material", true, true, true).is_empty());
 	// Quantization over a mixed-DC tree demotes at publish whatever the copy (the copy is the resident one); never per frame.
 	CHECK(cause(P, "hlod_quantized_mixed_dc_node", true, false, false) == "quantized_mixed_dc_node");
 	CHECK(cause(P, "hlod_quantized_mixed_dc_node", true, true, false) == "quantized_mixed_dc_node");
@@ -612,7 +618,7 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the demotion state machine
 	CHECK(latch.request("unsupported_view_or_material"));
 	CHECK(latch.requested);
 	CHECK(latch.cause == String("unsupported_view_or_material"));
-	CHECK_FALSE(latch.request("lod_disabled"));
+	CHECK_FALSE(latch.request("painterly_enabled"));
 	CHECK(latch.cause == String("unsupported_view_or_material"));
 	latch.rearm();
 	CHECK_FALSE(latch.requested);
@@ -720,19 +726,14 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		cases.push_back(n);
 	}
 	{
-		Named n{ "lod disabled at submission", RouteCase() };
-		n.c.lod_disabled = true;
-		cases.push_back(n);
-	}
-	{
 		Named n{ "quantized mixed dc", RouteCase() };
 		n.c.mixed_dc = true;
 		n.c.quantized = true;
 		cases.push_back(n);
 	}
 	{
-		Named n{ "demotion lod_disabled", RouteCase() };
-		n.c.demote_cause = "lod_disabled";
+		Named n{ "demotion quantized_mixed_dc_node", RouteCase() };
+		n.c.demote_cause = "quantized_mixed_dc_node";
 		cases.push_back(n);
 	}
 	{
@@ -769,12 +770,12 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		// The budget concerns loading only: a resident world with a tree demotes as before at budget 0 (nothing to load).
 		RouteCase c;
 		c.tree = Tree::RESIDENT;
-		c.demote_cause = "lod_disabled";
+		c.demote_cause = "painterly_enabled";
 		c.materialize_budget_mb = 0;
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("resident demotion: ", r.failure); return; }
 		CHECK_FALSE(r.has_snapshot);
-		CHECK(r.submission.hlod_reason == String("hlod_auto_route_demoted:lod_disabled"));
+		CHECK(r.submission.hlod_reason == String("hlod_auto_route_demoted:painterly_enabled"));
 		CHECK(r.world_count > 0);
 	}
 }
