@@ -173,6 +173,62 @@ TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD off over a cap is NOT_ADMITTED 
 	}
 }
 
+// Codex review of #1583 (second P2): a residency miss the caps block is not loading. select_cut() counts the miss but,
+// when the missing group's transition does not fit a cap, demands nothing (lod/hlod_runtime_selection.cpp, the
+// `other_caps_fit` branch), so the leaves never arrive and LOADING would last for ever without the loud refusal. A ready
+// group a cap refuses stops the walk, so interiors after it are not even visited. Each selector intermediate state below
+// names its expected verdict; only a miss whose group the selector actually demanded may wait.
+TEST_CASE("[GaussianSplatting][HLOD][LodOff] selector intermediate states: only a demanded miss is loading, a cap-blocked miss is NOT_ADMITTED") {
+	GaussianSplatHlodRuntimeData data;
+	far_tree(data);
+	struct Case {
+		const char *what;
+		uint8_t resident[7];
+		uint64_t splats;
+		uint32_t nodes;
+		uint32_t page_splats;
+		uint64_t page_budget;
+		gs_hlod_lod_off::Verdict expected;
+	};
+	using V = gs_hlod_lod_off::Verdict;
+	const Case cases[] = {
+		// Leaves 5 and 6 missing; refining node 2 would give 16 splats over a 12-splat cap: counted miss, nothing demanded.
+		{ "splat cap blocks the missing group", { 1, 1, 1, 1, 1, 0, 0 }, 12, 7, 0, 0, V::NOT_ADMITTED },
+		// The same under a 3-node cap (the leaves cut needs 4).
+		{ "node cap blocks the missing group", { 1, 1, 1, 1, 1, 0, 0 }, 100, 3, 0, 0, V::NOT_ADMITTED },
+		// Pages of 4 splats (one per node): the closure of the leaves cut is 7 pages; 6 leave 5 for admission.
+		{ "page cap blocks the missing group", { 1, 1, 1, 1, 1, 0, 1 }, 100, 7, 4, 6, V::NOT_ADMITTED },
+		// Node 1's missing group is demanded first; node 2's ready group is then refused by the pages, stopping the walk.
+		{ "a demanded miss beside a page-refused ready group", { 1, 1, 1, 0, 1, 1, 1 }, 100, 7, 4, 6, V::NOT_ADMITTED },
+		// Partly resident, every cap fits: the group is demanded and the leaves are on their way.
+		{ "partly resident, demanded", { 1, 1, 1, 1, 1, 0, 1 }, 100, 7, 0, 0, V::LOADING },
+		{ "partly resident, demanded, pages fit", { 1, 1, 1, 1, 1, 0, 1 }, 100, 7, 4, 7, V::LOADING },
+		// The root over the splat cap and its children missing: the bootstrap reports missing residency, no complete cut.
+		{ "bootstrap missing residency", { 1, 0, 0, 1, 1, 1, 1 }, 1, 7, 0, 0, V::NOT_ADMITTED },
+		// Every leaf resident and every cap fits: the leaves cut.
+		{ "resident, fits", { 1, 1, 1, 1, 1, 1, 1 }, 100, 7, 4, 64, V::LEAVES },
+	};
+	for (const Case &c : cases) {
+		gs_hlod_runtime::CutHistory history;
+		LOD_OFF_NEED(history.reserve(7));
+		gs_hlod_runtime::CutRequest r = lod_on_request();
+		gs_hlod_lod_off::apply_leaves_policy(r);
+		uint8_t resident[7];
+		memcpy(resident, c.resident, sizeof(resident));
+		r.resident = resident;
+		r.resident_count = 7;
+		r.splat_budget = c.splats;
+		r.node_budget = c.nodes;
+		r.page_splats = c.page_splats;
+		r.page_budget = c.page_budget;
+		const auto cut = history.select(data, r);
+		const gs_hlod_lod_off::Verdict v = verdict(data, history, cut, r);
+		CHECK_MESSAGE(v == c.expected, String(c.what), ": verdict ", int(v), ", status ", int(cut.status), ", selected ", cut.selected_count,
+				", misses ", cut.residency_missed_count, ", demand ", history.demand_count(), ", page refusals ", cut.page_refused_groups,
+				", first refused ", cut.first_cap_refused_node);
+	}
+}
+
 TEST_CASE("[GaussianSplatting][HLOD][LodOff] a streamed leaves cut waits for missing leaves and fails closed on an interior node") {
 	GaussianSplatHlodRuntimeData data;
 	far_tree(data);
