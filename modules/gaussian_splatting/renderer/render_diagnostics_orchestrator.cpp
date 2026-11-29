@@ -1768,6 +1768,10 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_world_overlap_growths"] = int64_t(resource_state.hlod_world_overlap_growths);
     stats["hlod_overlap_growth_failures"] = int64_t(resource_state.hlod_overlap_growth_failures);
     stats["hlod_bundle_builds"] = int64_t(resource_state.hlod_bundle_builds);
+    // Why the last bundle build happened ("<ContractChangeReason>:<branch>" of the stale-contract check that released the
+    // previous bundle, or "no_prepared_bundle") and its renderer frame.
+    stats["hlod_last_rebuild_reason"] = resource_state.hlod_last_rebuild_reason;
+    stats["hlod_last_rebuild_frame"] = int64_t(resource_state.hlod_last_rebuild_frame);
     stats["hlod_instance_row_reuploads"] = int64_t(resource_state.hlod_instance_row_reuploads);
     // Splat shadow casters (#1095, #1163; renderer/hlod_shadow_caster_plan.h), per renderer frame shadow_caster_frame (the
     // shadow passes of a frame run before its main view, so a fresh value is frame_count - 1). shadow_casters_rastered:

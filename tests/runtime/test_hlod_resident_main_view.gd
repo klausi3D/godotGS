@@ -3200,7 +3200,7 @@ func _run_world_transform_proof() -> bool:
 			"bundle_builds_delta": int(mst_end["hlod_bundle_builds"]) - builds_before_motion,
 			"row_reuploads_delta": int(mst_end["hlod_instance_row_reuploads"]) - reuploads_before_motion}
 	# A moving world re-uploads its rows; it never rebuilds the bundle (T1 -> I -> T2 -> motion).
-	if not _check(int(mst_end["hlod_bundle_builds"]) == int(t1["stats"]["hlod_bundle_builds"]), "world transform: the bundle was rebuilt by a move (%d builds at T1, %d after the motion)" % [t1["stats"]["hlod_bundle_builds"], mst_end["hlod_bundle_builds"]]):
+	if not _check(int(mst_end["hlod_bundle_builds"]) == int(t1["stats"]["hlod_bundle_builds"]), "world transform: the bundle was rebuilt by a move (%d builds at T1, %d after the motion; last rebuild %s at renderer frame %s, T1 measured up to frame %s)" % [t1["stats"]["hlod_bundle_builds"], mst_end["hlod_bundle_builds"], mst_end.get("hlod_last_rebuild_reason", "MISSING"), mst_end.get("hlod_last_rebuild_frame", "MISSING"), t1["stats"]["frame_count"]]):
 		return false
 	if not _check(int(mst_end["hlod_instance_row_reuploads"]) - reuploads_before_motion >= WT_MOTION_FRAMES - 1, "world transform: %d row re-uploads over %d moved frames: a move was not picked up" % [int(mst_end["hlod_instance_row_reuploads"]) - reuploads_before_motion, WT_MOTION_FRAMES]):
 		return false

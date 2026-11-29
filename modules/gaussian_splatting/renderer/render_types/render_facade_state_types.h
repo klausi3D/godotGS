@@ -151,6 +151,12 @@ struct ResourceState {
     uint64_t hlod_content_serial = 0;
     uint64_t hlod_budget_bound_frames = 0;
     uint64_t hlod_object_tail_overflow_rebuilds = 0; // Cumulative fallback warnings, once per snapshot/asset generation.
+    // Why the last HLOD bundle build happened, "<ContractChangeReason>:<branch>" of the stale-contract check that released the
+    // previous bundle, or "no_prepared_bundle" when none was held (first build, or released elsewhere), and the renderer
+    // frame of that build (render stats hlod_last_rebuild_reason / hlod_last_rebuild_frame). Render thread.
+    String hlod_pending_rebuild_reason;
+    String hlod_last_rebuild_reason;
+    uint64_t hlod_last_rebuild_frame = 0;
     uint64_t hlod_tail_warned_snapshot = 0, hlod_tail_warned_asset_generation = 0;
     uint64_t hlod_root_dropped_frames = 0;
     uint64_t hlod_cpu_cut_usec = 0;

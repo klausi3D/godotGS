@@ -1870,13 +1870,26 @@ void GaussianSplatRenderer::release_hlod_resources(bool p_renderer_teardown) {
     }
 }
 
+// Every HLOD bundle build records why it happened and when (render stats hlod_last_rebuild_reason / _frame).
+static void hlod_record_bundle_build(GaussianRenderFacadeState::ResourceState &r_state, uint64_t p_frame) {
+    r_state.hlod_last_rebuild_reason = r_state.hlod_pending_rebuild_reason.is_empty() ? String("no_prepared_bundle")
+            : r_state.hlod_pending_rebuild_reason;
+    r_state.hlod_pending_rebuild_reason = String();
+    r_state.hlod_last_rebuild_frame = p_frame;
+}
+
 bool GaussianSplatRenderer::is_hlod_prepared_contract_current() const {
     return hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::FULL_REBUILD;
 }
 
-gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_contract_change() const {
+gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_contract_change(const char **r_branch) const {
     gs_hlod_bundle::ContractChange change;
-    const auto resources_changed = [&]() {
+    // r_branch names the check that decided a full rebuild (render stat hlod_last_rebuild_reason).
+    const auto branch = [&](const char *p_branch) {
+        if (r_branch) { *r_branch = p_branch; }
+    };
+    const auto resources_changed = [&](const char *p_branch) {
+        branch(p_branch);
         auto invalid = change;
         invalid.resources_current = false;
         return gs_hlod_bundle::hlod_contract_change_action(invalid);
@@ -1889,6 +1902,7 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     if (state.hlod_objects_only) {
         // P0 absent: current while no world can take the world path (a world that gains its cut rebuilds as a world bundle).
         if (!rd || !director || world.generation == 0 || hlod_world_route_available()) {
+            branch("objects_only_world_route");
             change.world_device_source_current = false;
             return gs_hlod_bundle::hlod_contract_change_action(change);
         }
@@ -1897,13 +1911,14 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
             !gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton()) ||
             !director->has_hlod_world_submission(this, state.hlod_owner_key) ||
             state.hlod_prepared_owner_key != state.hlod_owner_key) {
+        branch("world_device_or_source");
         change.world_device_source_current = false;
         return gs_hlod_bundle::hlod_contract_change_action(change);
     }
     if (state.hlod_instance_rows == 0 ||
             state.hlod_grading_generation != state.instance_grading_defaults_generation.load(std::memory_order_relaxed) ||
             subsystem_state.sorting_pipeline.is_null() || subsystem_state.sorting_pipeline->get_sort_resource_device() != rd) {
-        return resources_changed();
+        return resources_changed("rows_grading_or_sorter");
     }
     change.prepared_asset_generation = state.hlod_instance_asset_generation;
     change.asset_generation = director->get_instance_asset_generation_for_renderer(this);
@@ -1914,25 +1929,25 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     if (quantized && ((input.is_valid() && !input->quantized_eligible) ||
             state.hlod_position_bits != MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX) ||
             state.hlod_scale_bits != MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX) ||
-            state.hlod_quantize_scales != g_quantization_config.quantize_scales)) { return resources_changed(); }
+            state.hlod_quantize_scales != g_quantization_config.quantize_scales)) { return resources_changed("quantization"); }
     // PR1b: capacities include the packed node assets (an empty region gives PR1a's min(leaf_count, max_splats) and
     // leaf_count exactly); a max_splats change that moves them rebuilds.
     const gs_hlod_bundle::InstanceRegion &region = state.hlod_instance_region;
     const uint32_t relative_capacity = gs_hlod_bundle::relative_capacity(world.leaves(), get_performance_settings().max_splats, get_hlod_view_splat_cap(), region,
             world.present());
     const uint32_t canonical_capacity = gs_hlod_bundle::canonical_capacity(world.leaves(), region);
-    if (relative_capacity != state.hlod_relative_capacity || canonical_capacity != state.hlod_canonical_capacity) { return resources_changed(); }
+    if (relative_capacity != state.hlod_relative_capacity || canonical_capacity != state.hlod_canonical_capacity) { return resources_changed("capacity"); }
     const bool streaming = state.hlod_streaming;
     const uint32_t sort_capacity = streaming ? relative_capacity : MAX(canonical_capacity, relative_capacity);
     const SortBufferHandles sort = subsystem_state.sorting_pipeline->get_buffer_handles();
     if (!sort.valid || sort.capacity < sort_capacity ||
-            !rd->buffer_is_valid(sort.keys_buffer) || !rd->buffer_is_valid(sort.indices_buffer)) { return resources_changed(); }
-    if (streaming && hlod_streaming_unsupported_reason(nullptr) != nullptr) { return resources_changed(); } // Release; republish decides again.
+            !rd->buffer_is_valid(sort.keys_buffer) || !rd->buffer_is_valid(sort.indices_buffer)) { return resources_changed("sort_buffers"); }
+    if (streaming && hlod_streaming_unsupported_reason(nullptr) != nullptr) { return resources_changed("streaming_unsupported"); } // Release; republish decides again.
     if (streaming && (state.hlod_streamer.is_null() || !state.hlod_streamer->is_active() || !world.present() ||
             (world.paged() && !state.hlod_page_store) ||
             state.hlod_streamer->get_residency().device_generation() != rd->get_device_instance_id() ||
             state.hlod_streamer->get_residency().world_generation() != world.generation ||
-            state.hlod_stream_atlas_records == 0)) { return resources_changed(); }
+            state.hlod_stream_atlas_records == 0)) { return resources_changed("streamer_state"); }
     for (bool relative : { false, true }) {
         if (streaming && !relative) { continue; } // A streamed world has no canonical full-leaf copy.
         const auto &bundle = relative ? state.hlod_relative : state.hlod_canonical;
@@ -1946,10 +1961,10 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
                 uint64_t(bundle.draw_entries.size()) != (relative ? gs_hlod_bundle::visible_chunk_capacity(world.nodes(), true, region) : 0u) ||
                 bundle.owned_count != uint32_t(12 + 3 * int(relative) + int(quantized)) ||
                 bundle.bytes != hlod_bundle_bytes(world, relative, quantized, b.max_visible_splats, state.hlod_instance_rows,
-                        region, streaming ? state.hlod_stream_atlas_records : 0)) { return resources_changed(); }
+                        region, streaming ? state.hlod_stream_atlas_records : 0)) { return resources_changed("bundle_layout"); }
         for (uint32_t i = 0; i < bundle.owned_count; ++i) {
             if (!bundle.owned[i].is_valid() || get_resource_owner(bundle.owned[i], nullptr) != rd ||
-                    !rd->buffer_is_valid(bundle.owned[i])) { return resources_changed(); }
+                    !rd->buffer_is_valid(bundle.owned[i])) { return resources_changed("owned_buffer_invalid"); }
         }
         auto ready = b;
         ready.sort_key_buffer = sort.keys_buffer;
@@ -1962,11 +1977,11 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
                 get_resource_owner(b.hlod_page_owner_buffer, nullptr) != rd || !rd->buffer_is_valid(b.hlod_page_owner_buffer) ||
                 !b.hlod_draw_entry_buffer.is_valid() ||
                 get_resource_owner(b.hlod_draw_entry_buffer, nullptr) != rd ||
-                !rd->buffer_is_valid(b.hlod_draw_entry_buffer))) { return resources_changed(); }
+                !rd->buffer_is_valid(b.hlod_draw_entry_buffer))) { return resources_changed("page_or_draw_entry_buffer"); }
         if (!GaussianSplatting::InstancePipelineContract::has_atlas_buffers(ready) ||
                 !GaussianSplatting::InstancePipelineContract::has_cull_buffers(ready) ||
                 GaussianSplatting::InstancePipelineContract::first_sort_violation(ready) != InvariantViolationReason::NONE ||
-                GaussianSplatting::InstancePipelineContract::first_raster_violation(ready) != InvariantViolationReason::NONE) { return resources_changed(); }
+                GaussianSplatting::InstancePipelineContract::first_raster_violation(ready) != InvariantViolationReason::NONE) { return resources_changed("pipeline_contract"); }
     }
     const uint64_t budget = rd->get_device_memory_budget();
     const uint64_t limit = DeviceVramLedger::gs_limit_for_device(budget, GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT);
@@ -1983,12 +1998,12 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
             get_hlod_owned_byte_upper_bound(bytes) &&
             ResidentAtlasBudget::hlod_prepared_fits(state.hlod_canonical.bytes + state.hlod_relative.bytes, bytes, limit,
                     hlod_owned_cap_for(streaming, limit));
-    if (!fits) { return resources_changed(); }
+    if (!fits) { return resources_changed("memory_fit"); }
     if (change.prepared_asset_generation != change.asset_generation) {
 #ifdef TESTS_ENABLED
-        if (GSSplatIdentityTestControl::asset_set_reset.load()) { return resources_changed(); }
+        if (GSSplatIdentityTestControl::asset_set_reset.load()) { return resources_changed("test_asset_set_reset"); }
 #endif
-        if (!streaming || region.reserved_records == 0) { return resources_changed(); }
+        if (!streaming || region.reserved_records == 0) { return resources_changed("asset_set_not_streamed"); }
         const uint32_t page = state.hlod_streamer->get_residency().config().page_splats;
         const uint64_t records = hlod_instance_records(director, this);
         change.object_pages = records == UINT64_MAX ? UINT64_MAX : records / page + uint64_t(records % page != 0);
@@ -2529,7 +2544,11 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
         }
     }
     if (state.has_hlod_prepared_bundle()) {
-        const auto change = hlod_prepared_contract_change();
+        const char *rebuild_branch = "";
+        const auto change = hlod_prepared_contract_change(&rebuild_branch);
+        if (change.action == gs_hlod_bundle::ContractChangeAction::FULL_REBUILD) {
+            state.hlod_pending_rebuild_reason = String(gs_hlod_bundle::contract_change_reason_name(change.reason)) + ":" + rebuild_branch;
+        }
         if (hlod_shadow_colour_refused() || (hlod_shadow_rows_latched() && change.action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY)) {
             state.hlod_reason = "hlod_shadow_rows_contract_changed_within_frame";
             if (!hlod_shadow_colour_refused()) {
@@ -2977,6 +2996,7 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
         state.hlod_relative_capacity = relative_capacity;
         state.hlod_canonical_capacity = canonical_capacity;
         ++state.hlod_bundle_builds;
+        hlod_record_bundle_build(state, get_frame_state().frame_counter);
         state.hlod_grading_generation = grading_generation;
         state.hlod_prepared_owner_key = owner_key;
         state.hlod_position_bits = position_bits;
@@ -3175,6 +3195,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     state.hlod_relative_capacity = relative_capacity;
     state.hlod_canonical_capacity = canonical_capacity;
     ++state.hlod_bundle_builds;
+    hlod_record_bundle_build(state, get_frame_state().frame_counter);
     state.hlod_grading_generation = grading_generation;
     state.hlod_prepared_owner_key = owner_key;
     state.hlod_position_bits = position_bits;
