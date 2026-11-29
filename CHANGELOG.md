@@ -30,6 +30,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A resident `GaussianSplatWorld3D` world without an HLOD tree gets one at submission and takes the HLOD route**
+  (one-route ADR §12.7, PR-6, owner decision OD-1, case C2b). A world whose payload is in memory
+  (`set_gaussian_data()`, not a streamed file) and has no tree used to draw on the chunk route. The node now bakes a
+  private rule-1 tree (the same tree `GaussianSplatWorld.bake_hlod()` produces) without modifying the world resource,
+  within a fixed budget: 300,000 splats (the bake is synchronous at submission; about 1.6 s measured on a dev build),
+  a 1 GiB bake reservation and a 5 s deadline. Larger worlds are baked offline (`bake_hlod()` or the D2 auto tree).
+  Over the budget, or when the bake or its snapshot fails, the world keeps its route and says why: `hlod_reason` is one of the `hlod_auto_tree_*` keys
+  (docs/reference/hlod_refusal_owners.json), counted in the render stat `hlod_auto_tree_refusals_total`, and the node warns
+  once. An in-place edit of the payload after the bake leaves the tree (`hlod_auto_tree_source_edited`) until
+  `apply_world()`. Render stats `hlod_auto_tree_builds_total` and `hlod_auto_tree_last_build_usec` report the bakes.
+  The opt-out `lod/hlod_runtime_cut_enabled = false` keeps the old routing; streamed worlds without a tree (C2a) are
+  unchanged.
 - **A `GaussianSplatWorld3D` with a rigid transform takes the HLOD route, placed by it** (one-route ADR §12.7, PR-8,
   CLN-RT03-1). Rotation, translation and a positive uniform scale used to refuse the route with
   `hlod_world_transform_unsupported` and draw the world on the chunk route at its authored world-space positions. Now the

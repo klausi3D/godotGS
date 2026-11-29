@@ -26,6 +26,11 @@ var manager = null
 
 var _settings_captured := false
 var _prev_streaming_route_policy := STREAMING_ROUTE_STREAMING
+# One-route PR-6 (OD-1): a resident world without an HLOD tree now takes the HLOD route through an in-core tree. This gate
+# checks the chunk-streaming route of such a world, so it pins the documented opt-out (exact old routing) for its run.
+# Goes away with the opt-out (one-route PR-11) and the chunk route (PR-13).
+const HLOD_RUNTIME_CUT_PATH := "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled"
+var _prev_hlod_runtime_cut := true
 var _prev_instance_pipeline_enabled := false
 var _moved_to_near := false
 var _moved_back_far := false
@@ -76,6 +81,7 @@ func _capture_streaming_settings() -> void:
         return
     _prev_streaming_route_policy = int(ProjectSettings.get_setting(STREAMING_ROUTE_POLICY_PATH, STREAMING_ROUTE_STREAMING))
     _prev_instance_pipeline_enabled = bool(ProjectSettings.get_setting("rendering/gaussian_splatting/instance_pipeline/enabled", false))
+    _prev_hlod_runtime_cut = bool(ProjectSettings.get_setting(HLOD_RUNTIME_CUT_PATH, true))
     _settings_captured = true
 
 
@@ -83,6 +89,7 @@ func _apply_streaming_settings() -> void:
     _capture_streaming_settings()
     ProjectSettings.set_setting(STREAMING_ROUTE_POLICY_PATH, STREAMING_ROUTE_STREAMING)
     ProjectSettings.set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", true)
+    ProjectSettings.set_setting(HLOD_RUNTIME_CUT_PATH, false)
 
 
 func _restore_streaming_settings() -> void:
@@ -90,6 +97,7 @@ func _restore_streaming_settings() -> void:
         return
     ProjectSettings.set_setting(STREAMING_ROUTE_POLICY_PATH, _prev_streaming_route_policy)
     ProjectSettings.set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", _prev_instance_pipeline_enabled)
+    ProjectSettings.set_setting(HLOD_RUNTIME_CUT_PATH, _prev_hlod_runtime_cut)
 
 
 func _monitor_int(monitor_id: String) -> int:
