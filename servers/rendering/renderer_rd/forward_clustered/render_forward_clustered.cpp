@@ -213,8 +213,9 @@ static bool _gaussian_shadow_setup_omni_cube(RendererRD::LightStorage *p_light_s
 
 enum class GaussianShadowRoute { ALL, HLOD, CANONICAL };
 
-// Returns true if any renderer wrote splat depth into p_dispatch.framebuffer.
-static bool _gaussian_shadow_submit(const LocalVector<Ref<GaussianSplatRenderer>> &p_renderers, const GaussianShadowDispatch &p_dispatch, GaussianShadowRoute p_route = GaussianShadowRoute::ALL) {
+// Returns true if any renderer wrote splat depth into p_dispatch.framebuffer. Renderers from p_offscreen_begin on have no
+// on-screen caster (RenderDataRD::gaussian_shadow_offscreen_begin): they skip, and count, a view none of their rows reaches.
+static bool _gaussian_shadow_submit(const LocalVector<Ref<GaussianSplatRenderer>> &p_renderers, uint32_t p_offscreen_begin, const GaussianShadowDispatch &p_dispatch, GaussianShadowRoute p_route = GaussianShadowRoute::ALL) {
 	bool written = false;
 	for (int renderer_index = 0; renderer_index < p_renderers.size(); renderer_index++) {
 		const Ref<GaussianSplatRenderer> &renderer = p_renderers[renderer_index];
@@ -223,7 +224,7 @@ static bool _gaussian_shadow_submit(const LocalVector<Ref<GaussianSplatRenderer>
 				continue;
 			}
 			written = renderer->render_shadow_depth_map(p_dispatch.projection, p_dispatch.transform, p_dispatch.rect, p_dispatch.framebuffer, p_dispatch.flip_y, p_dispatch.light,
-					p_dispatch.light_type, p_dispatch.omni_shadow_mode, p_dispatch.shadow_pass) || written;
+					p_dispatch.light_type, p_dispatch.omni_shadow_mode, p_dispatch.shadow_pass, uint32_t(renderer_index) >= p_offscreen_begin) || written;
 		}
 	}
 	return written;
@@ -275,7 +276,7 @@ static void _gaussian_shadow_dispatch(const RenderDataRD *p_render_data, const L
 			written_light = light_instance;
 			light_written = false;
 		}
-		light_written = _gaussian_shadow_submit(p_render_data->gaussian_shadow_renderers, dispatch, p_route) || light_written;
+		light_written = _gaussian_shadow_submit(p_render_data->gaussian_shadow_renderers, p_render_data->gaussian_shadow_offscreen_begin, dispatch, p_route) || light_written;
 		p_finalize_func(shadow, light_instance, base_light, light_type, dispatch, light_written);
 	}
 }

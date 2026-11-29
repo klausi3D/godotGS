@@ -70,6 +70,9 @@ public:
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
 	LocalVector<Ref<GaussianSplatRenderer>> gaussian_splat_renderers;
 	LocalVector<Ref<GaussianSplatRenderer>> gaussian_shadow_renderers;
+	// Renderers at this index and after are in gaussian_shadow_renderers only through an off-screen caster (no on-screen
+	// instance casts): their passes draw only what reaches the light view, and skip and count the rest.
+	uint32_t gaussian_shadow_offscreen_begin = UINT32_MAX;
 	// GPU-001 Option B (pre-tonemap/pre-upscale composite contract): set by the
 	// forward-clustered renderer immediately before it runs the Gaussian-splat
 	// render+composite at the pre-upscale seam (before FSR2/MetalFX/TAA consume

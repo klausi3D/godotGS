@@ -31,6 +31,8 @@
 #pragma once
 
 #include "modules/modules_enabled.gen.h"
+#include "core/templates/hash_set.h"
+#include "core/templates/paged_array.h"
 #include "core/templates/rid_owner.h"
 #include "core/templates/vector.h"
 #include "servers/rendering/storage/utilities.h"
@@ -63,6 +65,9 @@ class GaussianSplatStorage {
         // the render thread. Leaf lock: nothing is called out while it is held, and a
         // replaced or freed renderer Ref is dropped only after it is released.
         mutable Mutex slot_mutex;
+        // Initialized slots, for gaussian_get_shadow_casters(). Guarded by slot_mutex; the owner's own list also names
+        // allocated slots that are not initialized yet.
+        HashSet<RID> initialized_slots;
 
 public:
         static GaussianSplatStorage *get_singleton();
@@ -86,6 +91,11 @@ public:
 	AABB gaussian_get_world_aabb(RID p_rid) const;
 	void gaussian_set_casts_shadow(RID p_rid, bool p_casts_shadow);
 	bool gaussian_get_casts_shadow(RID p_rid) const;
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+	// Appends every slot that casts shadows and whose renderer belongs to p_scenario
+	// (GaussianSplatRenderer::get_shadow_scenario()), on screen or not. Render thread, once per scene render.
+	void gaussian_get_shadow_casters(RID p_scenario, PagedArray<RID> &r_slots) const;
+#endif
 };
 
 } // namespace RendererRD

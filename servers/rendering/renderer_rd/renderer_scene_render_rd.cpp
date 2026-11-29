@@ -1356,7 +1356,7 @@ void RendererSceneRenderRD::_post_prepass_render(RenderDataRD *p_render_data, bo
 	}
 }
 
-void RendererSceneRenderRD::render_scene(const Ref<RenderSceneBuffers> &p_render_buffers, const CameraData *p_camera_data, const CameraData *p_prev_camera_data, const PagedArray<RenderGeometryInstance *> &p_instances, const PagedArray<RID> &p_lights, const PagedArray<RID> &p_reflection_probes, const PagedArray<RID> &p_voxel_gi_instances, const PagedArray<RID> &p_decals, const PagedArray<RID> &p_lightmaps, const PagedArray<RID> &p_fog_volumes, const PagedArray<RID> &p_gaussian_splats, RID p_environment, RID p_camera_attributes, RID p_compositor, RID p_shadow_atlas, RID p_occluder_debug_tex, RID p_reflection_atlas, RID p_reflection_probe, int p_reflection_probe_pass, float p_screen_mesh_lod_threshold, const RenderShadowData *p_render_shadows, int p_render_shadow_count, const RenderSDFGIData *p_render_sdfgi_regions, int p_render_sdfgi_region_count, const RenderSDFGIUpdateData *p_sdfgi_update_data, RenderingMethod::RenderInfo *r_render_info) {
+void RendererSceneRenderRD::render_scene(const Ref<RenderSceneBuffers> &p_render_buffers, const CameraData *p_camera_data, const CameraData *p_prev_camera_data, const PagedArray<RenderGeometryInstance *> &p_instances, const PagedArray<RID> &p_lights, const PagedArray<RID> &p_reflection_probes, const PagedArray<RID> &p_voxel_gi_instances, const PagedArray<RID> &p_decals, const PagedArray<RID> &p_lightmaps, const PagedArray<RID> &p_fog_volumes, const PagedArray<RID> &p_gaussian_splats, const PagedArray<RID> &p_gaussian_shadow_casters, RID p_environment, RID p_camera_attributes, RID p_compositor, RID p_shadow_atlas, RID p_occluder_debug_tex, RID p_reflection_atlas, RID p_reflection_probe, int p_reflection_probe_pass, float p_screen_mesh_lod_threshold, const RenderShadowData *p_render_shadows, int p_render_shadow_count, const RenderSDFGIData *p_render_sdfgi_regions, int p_render_sdfgi_region_count, const RenderSDFGIUpdateData *p_sdfgi_update_data, RenderingMethod::RenderInfo *r_render_info) {
 	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
 	RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
 
@@ -1528,6 +1528,31 @@ void RendererSceneRenderRD::render_scene(const Ref<RenderSceneBuffers> &p_render
 				}
 
 				render_data.gaussian_splat_renderers.push_back(gaussian_renderer);
+			}
+		}
+		// GodotGS (owner decision 34): the camera list above names no splat instance outside the camera frustum, so a
+		// renderer whose casters are all off screen got no shadow pass. Add, after the camera's, every HLOD shadow renderer
+		// with a casting slot in this scenario that no on-screen caster brought. Its passes draw only the rows that reach
+		// the light view and count the rest (GaussianSplatRenderer::render_shadow_depth_map); the camera's renderers and
+		// their order are unchanged. A renderer off the HLOD route has no shadow pass to give.
+		render_data.gaussian_shadow_offscreen_begin = render_data.gaussian_shadow_renderers.size();
+		if (gaussian_storage != nullptr && p_render_shadow_count > 0) {
+			HashSet<ObjectID> seen_offscreen_renderers;
+			for (uint64_t i = 0; i < p_gaussian_shadow_casters.size(); i++) {
+				Ref<GaussianSplatRenderer> gaussian_renderer = gaussian_storage->gaussian_get_renderer(p_gaussian_shadow_casters[i]);
+				if (gaussian_renderer.is_null() || !gaussian_renderer->uses_hlod_shadow_casters()) {
+					continue;
+				}
+				const ObjectID renderer_id = gaussian_renderer->get_instance_id();
+				bool on_camera_list = false;
+				for (uint32_t j = 0; j < render_data.gaussian_shadow_offscreen_begin; j++) {
+					on_camera_list = on_camera_list || render_data.gaussian_shadow_renderers[j]->get_instance_id() == renderer_id;
+				}
+				if (on_camera_list || seen_offscreen_renderers.has(renderer_id)) {
+					continue;
+				}
+				seen_offscreen_renderers.insert(renderer_id);
+				render_data.gaussian_shadow_renderers.push_back(gaussian_renderer);
 			}
 		}
 

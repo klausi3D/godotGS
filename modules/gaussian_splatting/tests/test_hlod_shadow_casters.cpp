@@ -1498,4 +1498,43 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] selected sphere effectors re
 	CHECK_FALSE(gs_shadow_refresh::effectors_active_on_casting_row(row, true, meta, spheres, configs, opacity));
 }
 
+// Off-screen route (owner decision 34): a renderer that no on-screen caster brought skips only a view its own list proved
+// empty. Its refusals stay refusals, and a renderer with an on-screen caster keeps drawing its proven-empty faces (PR-3).
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] an off-screen-only pass skips exactly the views no casting row reaches") {
+	PassPlan reaching = plan_pass(active_record(), true, true);
+	PassPlan empty = reaching;
+	empty.proven_empty = true;
+	const PassPlan refused = plan_pass(FrameRecord(), true, true);
+	CHECK(offscreen_pass_out_of_reach(true, true, empty));
+	CHECK_FALSE(offscreen_pass_out_of_reach(false, true, empty)); // On-screen caster: the proven-empty face draws.
+	CHECK_FALSE(offscreen_pass_out_of_reach(true, false, empty)); // Whole list: no per-view proof, never skipped.
+	CHECK_FALSE(offscreen_pass_out_of_reach(true, true, reaching));
+	PassPlan refused_empty = refused;
+	refused_empty.proven_empty = true;
+	CHECK_FALSE(offscreen_pass_out_of_reach(true, true, refused_empty)); // A refusal stays a counted refusal.
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] off-screen pass accounting groups by RenderingServer frame and keeps totals") {
+	OffscreenPassStats stats;
+	CHECK(stats.server_frame == UINT64_MAX);
+	stats.begin_pass(7);
+	stats.record_cast();
+	stats.begin_pass(7);
+	stats.record_no_reach();
+	stats.begin_pass(7); // Refused: neither cast nor out of reach.
+	CHECK(stats.server_frame == 7);
+	CHECK(stats.passes == 3);
+	CHECK(stats.passes_cast == 1);
+	CHECK(stats.passes_no_reach == 1);
+	stats.begin_pass(8);
+	stats.record_no_reach();
+	CHECK(stats.server_frame == 8);
+	CHECK(stats.passes == 1);
+	CHECK(stats.passes_cast == 0);
+	CHECK(stats.passes_no_reach == 1);
+	CHECK(stats.total_passes == 4);
+	CHECK(stats.total_passes_cast == 1);
+	CHECK(stats.total_passes_no_reach == 2);
+}
+
 } // namespace TestHlodShadowCasters

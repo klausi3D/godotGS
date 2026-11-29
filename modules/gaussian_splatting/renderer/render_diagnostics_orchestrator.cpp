@@ -1808,6 +1808,17 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["shadow_caster_light_view_splats_refused"] = int64_t(sc.light_view_splats_refused);
         stats["shadow_caster_light_view_objects_off_main"] = int64_t(sc.light_view_objects_off_main);
         stats["shadow_caster_total_light_view_objects_refused"] = int64_t(sc.total_light_view_objects_refused);
+        // Off-screen route (owner decision 34): passes handed to this renderer while none of its on-screen instances casts,
+        // grouped by RenderingServer frame (shadow_offscreen_frame, -1 before the first): cast, and skipped because no
+        // casting row reaches the view. The rest refused (and are in shadow_caster_passes_refused).
+        const gs_shadow_caster::OffscreenPassStats &off = resource_state.hlod_shadow_offscreen_stats;
+        stats["shadow_offscreen_frame"] = off.server_frame == UINT64_MAX ? int64_t(-1) : int64_t(off.server_frame);
+        stats["shadow_offscreen_passes"] = int64_t(off.passes);
+        stats["shadow_offscreen_passes_cast"] = int64_t(off.passes_cast);
+        stats["shadow_offscreen_passes_no_reach"] = int64_t(off.passes_no_reach);
+        stats["shadow_offscreen_total_passes"] = int64_t(off.total_passes);
+        stats["shadow_offscreen_total_passes_cast"] = int64_t(off.total_passes_cast);
+        stats["shadow_offscreen_total_passes_no_reach"] = int64_t(off.total_passes_no_reach);
         gs_shadow_caster::RowSyncSnapshot rows;
         GaussianRenderFacadeState::ResourceState::ShadowLastPass last_pass;
         uint64_t route_not_hlod_passes = 0;

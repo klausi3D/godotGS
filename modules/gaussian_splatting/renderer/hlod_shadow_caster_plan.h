@@ -516,6 +516,45 @@ struct FrameStats {
 	}
 };
 
+// Off-screen route (owner decision 34): passes handed to a renderer that no on-screen caster brought (its casting slots
+// are all outside the camera's view; RenderDataRD::gaussian_shadow_offscreen_begin). Grouped by RenderingServer frame,
+// because such a renderer may draw no main view and so never advance its own frame counter. A pass whose per-view list
+// proves that no casting row reaches the view is skipped: nothing drawn, not a cast or refused pass, counted here.
+// `passes - passes_cast - passes_no_reach` are the off-screen passes refused (they are also in FrameStats).
+struct OffscreenPassStats {
+	uint64_t server_frame = UINT64_MAX;
+	uint32_t passes = 0;
+	uint32_t passes_cast = 0;
+	uint32_t passes_no_reach = 0;
+	uint64_t total_passes = 0;
+	uint64_t total_passes_cast = 0;
+	uint64_t total_passes_no_reach = 0;
+
+	void begin_pass(uint64_t p_server_frame) {
+		if (server_frame != p_server_frame) {
+			server_frame = p_server_frame;
+			passes = passes_cast = passes_no_reach = 0;
+		}
+		++passes;
+		++total_passes;
+	}
+	void record_cast() {
+		++passes_cast;
+		++total_passes_cast;
+	}
+	void record_no_reach() {
+		++passes_no_reach;
+		++total_passes_no_reach;
+	}
+};
+
+// An off-screen-only pass is skipped exactly when it would draw and its own view list proved that no record reaches the
+// view (PassPlan::proven_empty). A pass of a renderer with an on-screen caster keeps drawing its proven-empty faces
+// (PR-3), and a refusal stays a counted refusal.
+inline bool offscreen_pass_out_of_reach(bool p_offscreen_only, bool p_view_list, const PassPlan &p_plan) {
+	return p_offscreen_only && p_view_list && p_plan.draws() && p_plan.proven_empty;
+}
+
 // All shadow routes, grouped by RenderingServer frame, independent of renderer-counter advances inside canonical
 // shadow passes. Publish the renderer counter observed at the first identified pass of each RS frame. HLOD shadow
 // passes do not advance that counter, so the stamp equals FrameStats::frame there. No GPU state or device access.

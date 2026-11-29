@@ -2598,9 +2598,9 @@ func _run_node_only_proof() -> bool:
 
 # Light-view demand for object casters (one-route ADR 12.7, PR-4; renderer/hlod_shadow_light_view.h). The gate: a node
 # instance BEHIND the camera, outside the main view's frustum and so absent from the main view's draw list, shadows a mesh
-# floor the camera sees. An anchor ball in view also casts (Godot hands the shared renderer a shadow pass only when one of
-# its on-screen instances casts; see the observation phase). One orthogonal directional pass per frame. Phases, every
-# judged frame checked:
+# floor the camera sees. An anchor ball in view also casts here; without any on-screen caster the same shadow comes from
+# the off-screen route (_run_offscreen_caster_proof). One orthogonal directional pass per frame. Phases, every judged
+# frame checked:
 #   control   - both balls cast_shadow off: the floor ROIs give the lit reference values;
 #   cast      - both cast: the behind ball's floor shadow and the anchor's are darker than the control by SC_MAX_RATIO or
 #               more, the lit reference ROI unchanged; the main view drew one object only, yet this frame's pass rastered
@@ -2610,7 +2610,10 @@ func _run_node_only_proof() -> bool:
 #               must hold on no judged frame; the behind ball's shadow is gone and the pass rasters the anchor alone;
 #   cap_1     - cap control (GODOTGS_TEST_SHADOW_LIGHT_VIEW_MAX_OBJECTS=1, 2 casters reach the view): the nearer ball (the
 #               behind one) casts, the anchor is refused whole and counted (objects_refused == 1 per frame), never dropped
-#               silently; its shadow is gone.
+#               silently; its shadow is gone;
+#   pan       - the camera turns away from both balls and back: the anchor's frustum flips rebuild no HLOD bundle
+#               (asserted after the off-screen proof; owner decision 34).
+# The cast phase also pins the pass count of an on-screen caster: one cast pass per frame, none refused.
 # An externally set GODOTGS_TEST_SHADOW_CASTERS_MAIN_VIEW_ONLY=1 makes the cast phase run on the old list: the
 # route-neutral red run of this gate.
 const LV_TIMEOUT_MSEC := 120_000
@@ -2709,15 +2712,18 @@ func _lv_brief(sample: Dictionary, control: Dictionary) -> Dictionary:
 func _run_light_view_object_proof() -> bool:
 	var main_only_before := OS.get_environment(LV_MAIN_ONLY_ENV)
 	var cap_before := OS.get_environment(LV_MAX_OBJECTS_ENV)
+	var offscreen_off_before := OS.get_environment(OFF_DISABLED_ENV)
 	var ok: bool = await _run_light_view_object_proof_body()
 	_lv_set_env(LV_MAIN_ONLY_ENV, main_only_before)
 	_lv_set_env(LV_MAX_OBJECTS_ENV, cap_before)
+	_lv_set_env(OFF_DISABLED_ENV, offscreen_off_before)
 	return ok
 
 
 func _run_light_view_object_proof_body() -> bool:
 	var deadline := Time.get_ticks_msec() + LV_TIMEOUT_MSEC
-	var summary := {"external_main_only_env": OS.get_environment(LV_MAIN_ONLY_ENV) == "1"}
+	var summary := {"external_main_only_env": OS.get_environment(LV_MAIN_ONLY_ENV) == "1",
+			"external_offscreen_disabled_env": OS.get_environment(OFF_DISABLED_ENV) == "1"}
 	_metrics["light_view_objects"] = summary
 	var scene := Node3D.new()
 	get_root().add_child(scene)
@@ -2815,6 +2821,10 @@ func _run_light_view_object_proof_body() -> bool:
 		summary["cast_first"] = _lv_brief(sample, control)
 	if not _check(why.is_empty(), "light-view objects (gate): an object behind the camera never shadowed the visible floor: %s" % why):
 		return false
+	# Non-regression, judged after the off-screen gate below (so a build without the off-screen route fails on the
+	# behaviour there, not on a missing field here): an on-screen casting instance keeps the shared renderer on the
+	# camera's list, so no pass of this phase takes the off-screen route.
+	var cast_phase_first: Dictionary = sample["stats"]
 	for f in range(LV_FRAMES):
 		if not await _no_frame(deadline, "light-view objects, cast"):
 			return false
@@ -2825,6 +2835,14 @@ func _run_light_view_object_proof_body() -> bool:
 		if not _check(why.is_empty(), "light-view objects (gate) frame %d: %s" % [f, why]):
 			return false
 	summary["cast_last"] = _lv_brief(sample, control)
+	var cast_phase_last: Dictionary = sample["stats"]
+	# Non-regression, every build: an on-screen caster gets exactly one splat pass per frame (one orthogonal directional
+	# pass), none refused. A base build passes this too, so it pins the pass count of the pre-change engine.
+	var cast_passes := int(cast_phase_last["shadow_caster_total_passes_cast"]) - int(cast_phase_first["shadow_caster_total_passes_cast"])
+	var cast_refused := int(cast_phase_last["shadow_caster_total_passes_refused"]) - int(cast_phase_first["shadow_caster_total_passes_refused"])
+	summary["cast_pass_counts"] = {"frames": LV_FRAMES, "cast": cast_passes, "refused": cast_refused}
+	if not _check(cast_passes == LV_FRAMES and cast_refused == 0, "light-view objects, cast: %d passes cast and %d refused over %d frames, expected one cast pass per frame" % [cast_passes, cast_refused, LV_FRAMES]):
+		return false
 	if not _sc_save(get_root().get_texture().get_image(), "light_view_cast", summary):
 		return false
 	# Forcing control: the main view's list only (pre-PR-4). The gate predicate must flip on every judged frame.
@@ -2877,18 +2895,260 @@ func _run_light_view_object_proof_body() -> bool:
 	summary["cap_1"] = {"last": _lv_brief(sample, control), "total_refused_delta": refused_total}
 	if not _check(refused_before >= 0 and refused_total >= LV_FRAMES, "light-view objects, cap 1: the lifetime refusal counter moved by %d over %d judged frames" % [refused_total, LV_FRAMES]):
 		return false
-	# Observation, not a gate (documented follow-up): with the anchor's cast_shadow off, no on-screen instance of the
-	# shared renderer casts, so Godot hands it no shadow pass and the behind ball casts nothing.
-	anchor.set_cast_shadow(false)
-	for f in range(LV_SETTLE_FRAMES + 4):
-		if not await _no_frame(deadline, "light-view objects, no on-screen caster"):
-			return false
-	sample = _lv_sample(camera, renderer, "light-view objects, no on-screen caster")
-	if sample.is_empty():
+	# Camera pan (judged after the off-screen gate, so a base build fails on the behaviour there): the anchor leaves the
+	# frustum and comes back. Recorded on every build, asserted below.
+	var pan := await _off_pan_bundle_builds(camera, renderer)
+	summary["pan"] = pan
+	if pan.is_empty():
 		return false
-	summary["observed_no_onscreen_caster"] = _lv_brief(sample, control)
+	if not await _run_offscreen_caster_proof(camera, renderer, behind, anchor, control, summary):
+		return false
+	# A camera pan flips frustum_culled, which no longer changes the HLOD asset set: no bundle rebuild (owner decision 34).
+	if not _check(int(pan["bundle_builds_delta"]) == 0, "camera pan: %d HLOD bundle rebuilds across a frustum leave and enter (%s)" % [int(pan["bundle_builds_delta"]), pan]):
+		return false
+	# The non-regression recorded in the cast phase above.
+	for key in OFF_STAT_KEYS:
+		if not _check(cast_phase_first.has(key) and cast_phase_last.has(key), "light-view objects, cast: missing renderer field %s" % key):
+			return false
+	if not _check(int(cast_phase_last["shadow_offscreen_total_passes"]) == int(cast_phase_first["shadow_offscreen_total_passes"]), "light-view objects, cast: %d passes took the off-screen route while an on-screen instance cast" % [int(cast_phase_last["shadow_offscreen_total_passes"]) - int(cast_phase_first["shadow_offscreen_total_passes"])]):
+		return false
 	_scene = null
 	scene.queue_free()
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	return true
+
+
+# Off-screen casters (follow-up of one-route PR-4, owner decision 34). Godot's camera cull hands a renderer a shadow pass
+# only when one of its on-screen instances casts, and a GaussianSplatNode3D outside the camera frustum hides its
+# RenderingServer instance, so the camera cull never names it. The scene cull now also hands every shadow-casting splat
+# slot of the scenario; a renderer that no on-screen caster brought takes the off-screen route: its light views draw what
+# reaches them, and a view none of its casting rows reaches is skipped and counted. After the light-view proof (the
+# behind ball off screen and casting), every judged frame checked:
+#   anchor_dark   - the gate: the anchor in view but cast_shadow off. The behind ball shadows the floor (ROI ratio <=
+#                   SC_MAX_RATIO) from a fresh pass, exactly one off-screen pass per frame; the anchor's floor stays lit;
+#   nothing_shown - the gate with no splat instance in view (the anchor moved behind the camera too): the renderer draws
+#                   no main view (frame_count stands still), and still exactly one off-screen pass per RS frame casts;
+#   disabled      - forcing control (GODOTGS_TEST_SHADOW_OFFSCREEN_PASS_DISABLED=1, the pre-fix behaviour): the gate
+#                   predicate holds on no judged frame and the floor is lit;
+#   no_reach      - control (b): the behind ball moved out of the light's reach. The pass is handed, draws nothing and is
+#                   counted in shadow_offscreen_passes_no_reach, never as a cast or refused pass;
+#   asset_added / asset_removed - the remaining limit (#1577): an object added, then removed, while nothing is on screen.
+#                   Only a main view rebuilds the asset set, so each frame's pass is handed, refused with its reason and
+#                   counted (shadow_caster_passes_refused), and draws nothing;
+#   no_caster     - control (a): the behind ball's cast_shadow off too. No splat instance casts, so no pass at all.
+# An externally set GODOTGS_TEST_SHADOW_OFFSCREEN_PASS_DISABLED=1 runs the gate phases without the route: the
+# route-neutral red run of this gate.
+const OFF_TIMEOUT_MSEC := 120_000
+const OFF_DISABLED_ENV := "GODOTGS_TEST_SHADOW_OFFSCREEN_PASS_DISABLED"
+const OFF_ANCHOR_HIDDEN := Vector3(-2.5, 3.5, 12.0) # Behind the camera, beside the behind ball.
+const OFF_BEHIND_FAR := Vector3(80.0, 3.5, 9.0) # Far outside the orthogonal light view (shadow max distance 30 m).
+const OFF_EXTRA_CENTER := Vector3(2.5, 3.5, 12.0) # Behind the camera: an object added while nothing is on screen.
+const OFF_PAN_TARGET := Vector3(20.0, 3.0, 5.0) # Looking along +X from LV_CAMERA: neither ball in view.
+const OFF_STAT_KEYS := ["shadow_offscreen_frame", "shadow_offscreen_passes", "shadow_offscreen_passes_cast",
+		"shadow_offscreen_passes_no_reach", "shadow_offscreen_total_passes", "shadow_offscreen_total_passes_cast",
+		"shadow_offscreen_total_passes_no_reach"]
+
+
+func _off_delta(sample: Dictionary, prev: Dictionary, key: String) -> int:
+	return int(sample["stats"][key]) - int(prev["stats"][key])
+
+
+# The gate on one frame from fields every build exports (the empty string when it holds, otherwise why not): a fresh pass
+# rastered the behind ball alone and darkened its floor ROI. `prev` is the previous frame's sample.
+func _off_gate_predicate(sample: Dictionary, prev: Dictionary, control: Dictionary, nothing_shown: bool) -> String:
+	var st: Dictionary = sample["stats"]
+	var passes := _off_delta(sample, prev, "shadow_caster_total_passes_cast")
+	if passes != 1:
+		return "%d splat passes cast this frame, expected 1 (last refusal %s)" % [passes, st["shadow_caster_last_refusal"]]
+	if not nothing_shown and int(st["shadow_caster_frame"]) != int(st["frame_count"]) - 1:
+		return "no fresh cast pass (shadow_caster_frame %s, frame_count %s)" % [st["shadow_caster_frame"], st["frame_count"]]
+	if str(st["shadow_last_route_label"]) != "SHADOW_HLOD_SPLAT_CASTERS" or int(st["shadow_last_rastered_splats"]) != WI_INSTANCE_SPLATS:
+		return "last pass %s rastered %s, expected the behind ball alone (%d)" % [st["shadow_last_route_label"], st["shadow_last_rastered_splats"], WI_INSTANCE_SPLATS]
+	var ratios := _lv_ratios(sample, control)
+	if ratios["behind"] > SC_MAX_RATIO:
+		return "the off-screen ball casts no shadow on the visible floor (ROI ratio %.3f > %.2f)" % [ratios["behind"], SC_MAX_RATIO]
+	if ratios["anchor"] < SC_GONE_RATIO:
+		return "the non-casting anchor's floor is dark (ROI ratio %.3f)" % ratios["anchor"]
+	if abs(ratios["reference"] - 1.0) > 1.0 - SC_GONE_RATIO:
+		return "the lit reference ROI changed (ratio %.3f): the darkening is not a local shadow" % ratios["reference"]
+	return ""
+
+
+# The off-screen counters on one frame: `handed` passes given to the off-screen route, of which `cast` drew and `no_reach`
+# were skipped for want of a reaching row (deltas of the lifetime totals, and this RS frame's counts when a pass ran).
+func _off_counters(sample: Dictionary, prev: Dictionary, handed: int, cast: int, no_reach: int) -> String:
+	var st: Dictionary = sample["stats"]
+	for key in OFF_STAT_KEYS:
+		if not st.has(key):
+			return "missing renderer field %s" % key
+	var got := [_off_delta(sample, prev, "shadow_offscreen_total_passes"), _off_delta(sample, prev, "shadow_offscreen_total_passes_cast"),
+			_off_delta(sample, prev, "shadow_offscreen_total_passes_no_reach")]
+	if got != [handed, cast, no_reach]:
+		return "off-screen passes handed/cast/no_reach this frame %s, expected %s" % [got, [handed, cast, no_reach]]
+	if handed > 0:
+		if int(st["shadow_offscreen_frame"]) <= int(prev["stats"]["shadow_offscreen_frame"]):
+			return "the off-screen counters did not move to a new RS frame (%s -> %s)" % [prev["stats"]["shadow_offscreen_frame"], st["shadow_offscreen_frame"]]
+		var frame := [int(st["shadow_offscreen_passes"]), int(st["shadow_offscreen_passes_cast"]), int(st["shadow_offscreen_passes_no_reach"])]
+		if frame != [handed, cast, no_reach]:
+			return "this RS frame's off-screen counts %s, expected %s" % [frame, [handed, cast, no_reach]]
+	return ""
+
+
+func _off_brief(sample: Dictionary, control: Dictionary) -> Dictionary:
+	var out := _lv_brief(sample, control)
+	var st: Dictionary = sample["stats"]
+	out["shadow_caster_total_passes_cast"] = st.get("shadow_caster_total_passes_cast", "MISSING")
+	for key in OFF_STAT_KEYS:
+		out[key] = st.get(key, "MISSING")
+	return out
+
+
+# One gate phase: wait (wall clock) for the first frame that holds, then every judged frame must hold, counters included.
+func _off_gate_phase(camera: Camera3D, renderer: GaussianSplatRenderer, control: Dictionary, summary: Dictionary,
+		deadline: int, phase: String, nothing_shown: bool) -> bool:
+	var what := "off-screen casters, %s" % phase
+	var prev := _lv_sample(camera, renderer, what)
+	if prev.is_empty():
+		return false
+	var why := "no frame"
+	var sample := {}
+	while true:
+		await RenderingServer.frame_post_draw
+		# The deadline binds the pass: a frame that ended past it is not an observation, and the failure below names the
+		# last judged frame's reason.
+		if Time.get_ticks_msec() > deadline:
+			break
+		sample = _lv_sample(camera, renderer, what)
+		if sample.is_empty():
+			return false
+		var reason := _off_gate_predicate(sample, prev, control, nothing_shown)
+		summary[phase + "_wait_last"] = reason
+		if reason.is_empty():
+			summary[phase + "_first"] = _off_brief(sample, control)
+			why = ""
+			break
+		why = reason
+		prev = sample
+	if not _check(why.is_empty(), "%s (gate): the off-screen caster never shadowed the visible floor: %s" % [what, why]):
+		return false
+	var main_frame := int(sample["stats"]["frame_count"])
+	for f in range(LV_FRAMES):
+		prev = sample
+		if not await _no_frame(deadline, what):
+			return false
+		sample = _lv_sample(camera, renderer, "%s frame %d" % [what, f])
+		if sample.is_empty():
+			return false
+		why = _off_gate_predicate(sample, prev, control, nothing_shown)
+		if why.is_empty():
+			why = _off_counters(sample, prev, 1, 1, 0)
+		if why.is_empty() and nothing_shown and int(sample["stats"]["frame_count"]) != main_frame:
+			why = "the renderer drew a main view (frame_count %d -> %s): a splat instance is in view" % [main_frame, sample["stats"]["frame_count"]]
+		if not _check(why.is_empty(), "%s (gate) frame %d: %s (%s)" % [what, f, why, _off_brief(sample, control)]):
+			return false
+	summary[phase + "_last"] = _off_brief(sample, control)
+	return _sc_save(get_root().get_texture().get_image(), "offscreen_" + phase, summary)
+
+
+# A control phase: settle, then every judged frame shows a lit floor under the behind ball, no cast splat pass and the
+# given off-screen counters. The gate predicate must hold on no judged frame.
+func _off_control_phase(camera: Camera3D, renderer: GaussianSplatRenderer, control: Dictionary, summary: Dictionary,
+		deadline: int, phase: String, handed: int, no_reach: int, refused := 0) -> bool:
+	var what := "off-screen casters, %s" % phase
+	for f in range(LV_SETTLE_FRAMES):
+		if not await _no_frame(deadline, what):
+			return false
+	var sample := _lv_sample(camera, renderer, what)
+	if sample.is_empty():
+		return false
+	var held := 0
+	for f in range(LV_FRAMES):
+		var prev := sample
+		if not await _no_frame(deadline, what):
+			return false
+		sample = _lv_sample(camera, renderer, "%s frame %d" % [what, f])
+		if sample.is_empty():
+			return false
+		held += 1 if _off_gate_predicate(sample, prev, control, true).is_empty() else 0
+		var why := _off_counters(sample, prev, handed, 0, no_reach)
+		var cast := _off_delta(sample, prev, "shadow_caster_total_passes_cast")
+		if why.is_empty() and cast != 0:
+			why = "%d splat passes cast" % cast
+		var refusals := _off_delta(sample, prev, "shadow_caster_total_passes_refused")
+		if why.is_empty() and refusals != refused:
+			why = "%d splat passes refused this frame, expected %d" % [refusals, refused]
+		if why.is_empty() and refused > 0 and str(sample["stats"]["shadow_caster_last_refusal"]) == "cast":
+			why = "a refused pass names no refusal"
+		if why.is_empty() and _lv_ratios(sample, control)["behind"] < SC_GONE_RATIO:
+			why = "the floor under the behind ball is dark (ROI ratio %.3f)" % _lv_ratios(sample, control)["behind"]
+		if not _check(why.is_empty(), "%s frame %d: %s (%s)" % [what, f, why, _off_brief(sample, control)]):
+			return false
+	summary[phase] = {"predicate_held": held, "last": _off_brief(sample, control)}
+	return _check(held == 0, "%s: the control held the gate predicate on %d of %d frames" % [what, held, LV_FRAMES])
+
+
+func _run_offscreen_caster_proof(camera: Camera3D, renderer: GaussianSplatRenderer, behind: GaussianSplatNode3D,
+		anchor: GaussianSplatNode3D, control: Dictionary, summary: Dictionary) -> bool:
+	var deadline := Time.get_ticks_msec() + OFF_TIMEOUT_MSEC
+	var off := {}
+	summary["offscreen"] = off
+	anchor.set_cast_shadow(false)
+	if not await _off_gate_phase(camera, renderer, control, off, deadline, "anchor_dark", false):
+		return false
+	anchor.position = OFF_ANCHOR_HIDDEN
+	if not _check(not camera.is_position_in_frustum(OFF_ANCHOR_HIDDEN) and not camera.is_position_in_frustum(LV_BEHIND_CENTER), "off-screen casters: a ball is still in the camera's view"):
+		return false
+	if not await _off_gate_phase(camera, renderer, control, off, deadline, "nothing_shown", true):
+		return false
+	_lv_set_env(OFF_DISABLED_ENV, "1")
+	var ok: bool = await _off_control_phase(camera, renderer, control, off, deadline, "disabled", 1, 0)
+	_lv_set_env(OFF_DISABLED_ENV, "")
+	if not ok:
+		return false
+	behind.position = OFF_BEHIND_FAR
+	if not await _off_control_phase(camera, renderer, control, off, deadline, "no_reach", 1, 1):
+		return false
+	behind.position = LV_BEHIND_CENTER
+	# The remaining limit (#1577): an object added, then removed, while no splat instance is on screen changes the asset
+	# set, which only a main view rebuilds. Each frame's off-screen pass is handed and refused, counted with its reason,
+	# and draws nothing: never a stale bundle.
+	var extra := GaussianSplatNode3D.new()
+	extra.set_splat_asset(_wi_ball(Color(0.2, 0.2, 0.8), 23))
+	extra.position = OFF_EXTRA_CENTER
+	behind.get_parent().add_child(extra)
+	if not await _off_control_phase(camera, renderer, control, off, deadline, "asset_added", 1, 0, 1):
+		return false
+	extra.queue_free()
+	if not await _off_control_phase(camera, renderer, control, off, deadline, "asset_removed", 1, 0, 1):
+		return false
+	behind.set_cast_shadow(false)
+	return await _off_control_phase(camera, renderer, control, off, deadline, "no_caster", 0, 0)
+
+
+# A camera pan: the view turns away until neither ball is in it (the anchor's frustum_culled flips), then back until the
+# main view draws again. Returns the HLOD bundle rebuilds across it ({} on failure).
+func _off_pan_bundle_builds(camera: Camera3D, renderer: GaussianSplatRenderer) -> Dictionary:
+	var deadline := Time.get_ticks_msec() + LV_TIMEOUT_MSEC
+	for f in range(LV_SETTLE_FRAMES):
+		if not await _no_frame(deadline, "camera pan"):
+			return {}
+	var before := renderer.get_render_stats()
+	if not _check(before.has("hlod_bundle_builds"), "camera pan: missing renderer field hlod_bundle_builds"):
+		return {}
+	camera.look_at_from_position(LV_CAMERA, OFF_PAN_TARGET, Vector3.UP)
+	if not _check(not camera.is_position_in_frustum(LV_ANCHOR_CENTER) and not camera.is_position_in_frustum(LV_BEHIND_CENTER), "camera pan: a ball is still in view"):
+		return {}
+	for f in range(LV_SETTLE_FRAMES + 4):
+		if not await _no_frame(deadline, "camera pan, away"):
+			return {}
+	camera.look_at_from_position(LV_CAMERA, LV_CAMERA_TARGET, Vector3.UP)
+	var stable := 0
+	var st := {}
+	while stable < LV_SETTLE_FRAMES:
+		if not await _no_frame(deadline, "camera pan, back"):
+			return {}
+		st = renderer.get_render_stats()
+		stable = stable + 1 if str(st.get("hlod_reason", "")) == "active" and int(st.get("hlod_instance_draw_records", 0)) > 0 else 0
+	return {"bundle_builds_before": int(before["hlod_bundle_builds"]), "bundle_builds_after": int(st["hlod_bundle_builds"]),
+			"bundle_builds_delta": int(st["hlod_bundle_builds"]) - int(before["hlod_bundle_builds"])}

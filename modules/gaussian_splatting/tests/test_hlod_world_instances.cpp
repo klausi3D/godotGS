@@ -1329,4 +1329,68 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a frustum-culled 
 	CHECK(row_count() == 2);
 }
 
+// Owner decision 34: a frustum flip invalidates the canonical consumers (which draw `visible && !frustum_culled`) exactly
+// as before, but not the HLOD asset generation, so a camera pan rebuilds no bundle and the off-screen shadow route keeps a
+// current bundle with no main view. A scene-visibility change (tree, parent, max distance) and an asset change still bump
+// both generations.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a frustum flip bumps the canonical asset generation, not the HLOD one") {
+	DirectorScene scene;
+	GS_NEED(scene.init());
+	Ref<GaussianSplatAsset> asset = blob_asset(7);
+	Node3D *node = scene.add_node();
+	const ObjectID id = node->get_instance_id();
+	Transform3D t;
+	t.origin = Vector3(0.0f, 0.0f, -4.0f);
+	auto reg = [&](const Ref<GaussianSplatAsset> &p_asset) {
+		scene.director->register_instance(id, p_asset, t, 1.0f, 0.0f, 0u, true, 1.0f,
+				GaussianSplatSceneDirector::INSTANCE_WIND_INHERIT, Vector3(), 1.0f, /*visible=*/true);
+	};
+	reg(asset);
+	auto hlod = [&]() { return scene.director->test_instance_asset_generation_for_scenario(scene.scenario); };
+	auto canonical = [&]() { return scene.director->test_instance_canonical_asset_generation_for_scenario(scene.scenario); };
+	auto rows = [&]() { return scene.director->test_instance_generation_for_scenario(scene.scenario); };
+	if (hlod() == 0 || canonical() == 0) {
+		FAIL("no world for the scenario");
+		return;
+	}
+	// Frustum flip, both directions: canonical and row generations move, the HLOD asset generation does not.
+	for (bool culled : { true, false }) {
+		const uint64_t h = hlod(), c = canonical(), r = rows();
+		scene.director->set_instance_frustum_culled(id, culled);
+		CHECK_MESSAGE(hlod() == h, "culled=", culled);
+		CHECK_MESSAGE(canonical() != c, "culled=", culled);
+		CHECK_MESSAGE(rows() != r, "culled=", culled);
+	}
+	// No flip: nothing moves.
+	{
+		const uint64_t h = hlod(), c = canonical(), r = rows();
+		scene.director->set_instance_frustum_culled(id, false);
+		CHECK(hlod() == h);
+		CHECK(canonical() == c);
+		CHECK(rows() == r);
+	}
+	// Scene visibility (the node folds tree, parent and max distance into `visible`): both move.
+	for (bool visible : { false, true }) {
+		const uint64_t h = hlod(), c = canonical();
+		scene.director->update_instance_params(id, 1.0f, 0.0f, 0u, true, 1.0f, GaussianSplatSceneDirector::INSTANCE_WIND_INHERIT,
+				Vector3(), 1.0f, visible);
+		CHECK_MESSAGE(hlod() != h, "visible=", visible);
+		CHECK_MESSAGE(canonical() != c, "visible=", visible);
+	}
+	// Asset change: both move.
+	{
+		const uint64_t h = hlod(), c = canonical();
+		reg(blob_asset(9));
+		CHECK(hlod() != h);
+		CHECK(canonical() != c);
+	}
+	// Unregistering the instance (its asset released): both move.
+	{
+		const uint64_t h = hlod(), c = canonical();
+		scene.director->unregister_instance(id);
+		CHECK(hlod() != h);
+		CHECK(canonical() != c);
+	}
+}
+
 } // namespace TestHlodWorldInstances
