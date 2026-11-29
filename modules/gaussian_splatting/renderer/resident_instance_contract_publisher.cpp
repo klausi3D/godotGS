@@ -1921,7 +1921,7 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
         return resources_changed("rows_grading_or_sorter");
     }
     change.prepared_asset_generation = state.hlod_instance_asset_generation;
-    change.asset_generation = director->get_hlod_instance_asset_generation_for_renderer(this);
+    change.asset_generation = director->get_instance_asset_generation_for_renderer(this);
     change.instance_refresh_failed_asset_generation = state.hlod_instance_refresh_failed_asset_generation;
     change.prepared_row_generation = state.hlod_instance_generation;
     change.row_generation = hlod_row_generation(director);
@@ -2095,7 +2095,7 @@ bool GaussianSplatRenderer::publish_hlod_bundle(bool p_relative) {
     }
     if (change.action == gs_hlod_bundle::ContractChangeAction::FULL_REBUILD) {
         if (change.reason == gs_hlod_bundle::ContractChangeReason::OBJECT_TAIL_OVERFLOW) {
-            hlod_warn_tail_overflow(state, GaussianSplatSceneDirector::get_singleton()->get_hlod_instance_asset_generation_for_renderer(this));
+            hlod_warn_tail_overflow(state, GaussianSplatSceneDirector::get_singleton()->get_instance_asset_generation_for_renderer(this));
         }
         if (state.hlod_objects_only) {
             release_hlod_resources();
@@ -2154,7 +2154,7 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
     RenderingDevice *rd = get_device_state().rd;
     auto *director = GaussianSplatSceneDirector::get_singleton();
     const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_prepared_snapshot;
-    const uint64_t asset_generation = director ? director->get_hlod_instance_asset_generation_for_renderer(this) : 0;
+    const uint64_t asset_generation = director ? director->get_instance_asset_generation_for_renderer(this) : 0;
     const auto refresh_failed = [&]() {
         // Record the attempted generation, not a concurrently edited replacement.
         if (asset_generation != 0) {
@@ -2216,7 +2216,7 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
             input != state.hlod_snapshot || !input->is_current() || input->source_data != get_scene_state().gaussian_data ||
             rd != get_device_state().rd || sorter->get_sort_resource_device() != rd ||
             row_generation != hlod_row_generation(director) ||
-            asset_generation != director->get_hlod_instance_asset_generation_for_renderer(this) ||
+            asset_generation != director->get_instance_asset_generation_for_renderer(this) ||
             grading_generation != state.instance_grading_defaults_generation.load(std::memory_order_relaxed) ||
             hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::INSTANCE_REGION_ONLY) {
         discard(); return refresh_failed();
@@ -2286,7 +2286,7 @@ bool GaussianSplatRenderer::refresh_hlod_instance_rows(gs_shadow_caster::Refusal
     GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
     RenderingDevice *rd = get_device_state().rd;
     if (!director || !rd) { return refuse(gs_shadow_caster::Refusal::ROWS_NOT_CURRENT); }
-    const uint64_t asset_generation = director->get_hlod_instance_asset_generation_for_renderer(this);
+    const uint64_t asset_generation = director->get_instance_asset_generation_for_renderer(this);
     if (asset_generation != state.hlod_instance_asset_generation) { return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED); }
     const uint64_t row_generation = hlod_row_generation(director);
     if (row_generation == state.hlod_instance_generation) { return true; }
@@ -2563,7 +2563,7 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
         }
         if (change.action == gs_hlod_bundle::ContractChangeAction::FULL_REBUILD) {
             if (change.reason == gs_hlod_bundle::ContractChangeReason::OBJECT_TAIL_OVERFLOW) {
-                hlod_warn_tail_overflow(state, director->get_hlod_instance_asset_generation_for_renderer(this));
+                hlod_warn_tail_overflow(state, director->get_instance_asset_generation_for_renderer(this));
             }
             release_hlod_resources();
         } else if (change.action == gs_hlod_bundle::ContractChangeAction::INSTANCE_REGION_ONLY && !refresh_hlod_instance_region()) { return 0; }
@@ -2612,7 +2612,7 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
         return 0;
     }
     const uint64_t instance_generation = hlod_row_generation(director);
-    const uint64_t instance_asset_generation = director->get_hlod_instance_asset_generation_for_renderer(this);
+    const uint64_t instance_asset_generation = director->get_instance_asset_generation_for_renderer(this);
     // PR1b: the bundle's rows (row 0 is the world, rows 1..N the visible node instances) and their packed node assets.
     // A current prepared bundle keeps its own (a moving node only re-uploads rows); anything else builds them here,
     // before the capacities, which depend on the assets the rows name.
@@ -2963,7 +2963,7 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
                 input != state.hlod_snapshot || input->source_data != get_scene_state().gaussian_data ||
                 rd != get_device_state().rd || subsystem_state.sorting_pipeline->get_sort_resource_device() != rd ||
                 instance_generation != hlod_row_generation(director) ||
-                instance_asset_generation != director->get_hlod_instance_asset_generation_for_renderer(this) ||
+                instance_asset_generation != director->get_instance_asset_generation_for_renderer(this) ||
                 grading_generation != state.instance_grading_defaults_generation.load(std::memory_order_relaxed) ||
                 quantized != g_quantization_config.per_chunk_quantization || owner_key != state.hlod_owner_key ||
                 (quantized && (position_bits != MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX) ||
@@ -3032,7 +3032,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     // candidate or the next refresh_hlod_instance_rows() re-uploads the rows. Read after, the old rows would carry the new
     // generation and never be uploaded again (Codex P1 on #1571).
     const uint64_t instance_generation = hlod_row_generation(director);
-    const uint64_t instance_asset_generation = director->get_hlod_instance_asset_generation_for_renderer(this);
+    const uint64_t instance_asset_generation = director->get_instance_asset_generation_for_renderer(this);
     // The rows this bundle would hold: an empty row 0, then the visible node instances with data (the director's rule).
     gs_hlod_bundle::Rows rows;
     LocalVector<uint64_t> row_keys;
@@ -3168,7 +3168,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     if (!handles.valid || handles.capacity < sort_capacity || hlod_world_route_available() ||
             rd != get_device_state().rd || subsystem_state.sorting_pipeline->get_sort_resource_device() != rd ||
             instance_generation != hlod_row_generation(director) ||
-            instance_asset_generation != director->get_hlod_instance_asset_generation_for_renderer(this) ||
+            instance_asset_generation != director->get_instance_asset_generation_for_renderer(this) ||
             grading_generation != state.instance_grading_defaults_generation.load(std::memory_order_relaxed) ||
             quantized != g_quantization_config.per_chunk_quantization || owner_key != state.hlod_owner_key ||
             (quantized && (position_bits != MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX) ||

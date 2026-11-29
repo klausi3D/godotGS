@@ -3410,6 +3410,14 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 	max_shadows_used = 0;
 
 	if (p_using_shadows) { //setup shadow maps
+#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
+		// GodotGS: a GaussianSplatNode3D outside the camera frustum hides its instance, so the cull above never names it and
+		// its renderer would get no shadow pass. Hand the shadow passes every shadow-casting splat slot of this scenario; the
+		// module culls each light view to the rows that reach it (owner decision 34, follow-up of #1575).
+		if (RendererRD::GaussianSplatStorage *gaussian_storage = RendererRD::GaussianSplatStorage::get_singleton()) {
+			gaussian_storage->gaussian_get_shadow_casters(scenario->self, scene_cull_result.gaussian_shadow_casters);
+		}
+#endif
 
 		// Directional Shadows
 
@@ -3432,7 +3440,8 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 		// Positional Shadows
 #ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED
 		LocalVector<gs_shadow_refresh::Owner> gs_shadow_owners;
-		GaussianSplatRenderer::collect_hlod_shadow_refresh_owners(scene_cull_result.gaussian_splats, gs_shadow_owners);
+		GaussianSplatRenderer::collect_hlod_shadow_refresh_owners(scene_cull_result.gaussian_splats,
+				scene_cull_result.gaussian_shadow_casters, gs_shadow_owners);
 #endif
 		for (uint32_t i = 0; i < (uint32_t)scene_cull_result.lights.size(); i++) {
 			Instance *ins = scene_cull_result.lights[i];
@@ -3647,7 +3656,7 @@ if (kLogGaussianSplatDebug) {
 	// // print_line(vformat("[GSP BEFORE RENDER] gaussian splats = %d", (int)scene_cull_result.gaussian_splats.size()));
 }
 #endif
-	scene_render->render_scene(p_render_buffers, p_camera_data, prev_camera_data, scene_cull_result.geometry_instances, scene_cull_result.light_instances, scene_cull_result.reflections, scene_cull_result.voxel_gi_instances, scene_cull_result.decals, scene_cull_result.lightmaps, scene_cull_result.fog_volumes, scene_cull_result.gaussian_splats, p_environment, camera_attributes, p_compositor, p_shadow_atlas, occluders_tex, p_reflection_probe.is_valid() ? RID() : scenario->reflection_atlas, p_reflection_probe, p_reflection_probe_pass, p_screen_mesh_lod_threshold, render_shadow_data, max_shadows_used, render_sdfgi_data, cull.sdfgi.region_count, &sdfgi_update_data, r_render_info);
+	scene_render->render_scene(p_render_buffers, p_camera_data, prev_camera_data, scene_cull_result.geometry_instances, scene_cull_result.light_instances, scene_cull_result.reflections, scene_cull_result.voxel_gi_instances, scene_cull_result.decals, scene_cull_result.lightmaps, scene_cull_result.fog_volumes, scene_cull_result.gaussian_splats, scene_cull_result.gaussian_shadow_casters, p_environment, camera_attributes, p_compositor, p_shadow_atlas, occluders_tex, p_reflection_probe.is_valid() ? RID() : scenario->reflection_atlas, p_reflection_probe, p_reflection_probe_pass, p_screen_mesh_lod_threshold, render_shadow_data, max_shadows_used, render_sdfgi_data, cull.sdfgi.region_count, &sdfgi_update_data, r_render_info);
 
 	if (p_viewport.is_valid()) {
 		RSG::viewport->viewport_set_prev_camera_data(p_viewport, p_camera_data);
@@ -3715,7 +3724,7 @@ void RendererSceneCull::render_empty_scene(const Ref<RenderSceneBuffers> &p_rend
 	RendererSceneRender::CameraData camera_data;
 	camera_data.set_camera(Transform3D(), Projection(), true, false, false);
 
-        scene_render->render_scene(p_render_buffers, &camera_data, &camera_data, PagedArray<RenderGeometryInstance *>(), PagedArray<RID>(), PagedArray<RID>(), PagedArray<RID>(), PagedArray<RID>(), PagedArray<RID>(), PagedArray<RID>(), PagedArray<RID>(), environment, RID(), compositor, p_shadow_atlas, RID(), scenario->reflection_atlas, RID(), 0, 0, nullptr, 0, nullptr, 0, nullptr);
+        scene_render->render_scene(p_render_buffers, &camera_data, &camera_data, PagedArray<RenderGeometryInstance *>(), PagedArray<RID>(), PagedArray<RID>(), PagedArray<RID>(), PagedArray<RID>(), PagedArray<RID>(), PagedArray<RID>(), PagedArray<RID>(), PagedArray<RID>(), environment, RID(), compositor, p_shadow_atlas, RID(), scenario->reflection_atlas, RID(), 0, 0, nullptr, 0, nullptr, 0, nullptr);
 #endif
 }
 

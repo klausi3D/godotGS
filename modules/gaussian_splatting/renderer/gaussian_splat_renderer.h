@@ -816,8 +816,10 @@ public:
     // docs/reference/hlod_refusal_owners.json (tests/ci/test_hlod_refusal_table.py derives them from this body).
     const char *_hlod_shadow_route_refusal() const;
     bool _render_hlod_shadow_casters(const Projection &p_light_projection, const Transform3D &p_light_transform,
-            const Rect2i &p_atlas_rect, RID p_shadow_framebuffer, bool p_flip_y, ShadowRenderResult &r_result);
+            const Rect2i &p_atlas_rect, RID p_shadow_framebuffer, bool p_flip_y, bool p_offscreen_only,
+            ShadowRenderResult &r_result);
     std::unique_ptr<class GsSplatShadowCaster> splat_shadow_caster;
+    RID shadow_scenario;
     static const char *_shadow_failure_reason_label(ShadowRenderFailureReason p_reason);
 
 
@@ -1937,16 +1939,26 @@ public:
      * @param p_light_type RS::LightType, or -1 for legacy callers without an explicit type.
      * @param p_omni_shadow_mode RS::LightOmniShadowMode, or -1 for non-omni/unknown.
      * @param p_shadow_pass Godot's cascade, cube face or paraboloid pass index; -1 if unknown.
+     * @param p_offscreen_only True when no on-screen instance of this renderer casts (the pass came through the scenario's
+     *        off-screen casters): a view none of the casting rows reaches is skipped and counted, not drawn.
      * @return True if splat caster depth was written into the atlas rect (HLOD shadow route only; every other
      *         renderer refuses with SHADOW_SKIP_ROUTE_NOT_HLOD:<cause> and writes nothing).
      */
     bool render_shadow_depth_map(const Projection &p_light_projection, const Transform3D &p_light_transform,
             const Rect2i &p_atlas_rect, RID p_shadow_framebuffer, bool p_flip_y, RID p_light = RID(),
-            int p_light_type = -1, int p_omni_shadow_mode = -1, int p_shadow_pass = -1);
+            int p_light_type = -1, int p_omni_shadow_mode = -1, int p_shadow_pass = -1, bool p_offscreen_only = false);
+    // The scenario of the World3D this renderer is shared in (set once by the scene director when it creates the renderer,
+    // before any slot names it). GaussianSplatStorage::gaussian_get_shadow_casters() matches slots to a scenario by it.
+    // Out of line on purpose: the class layout is not identical in every TU on MSVC (pointer-to-member sizing), so the
+    // field is read and written only in gaussian_splat_renderer.cpp.
+    void set_shadow_scenario(RID p_scenario);
+    RID get_shadow_scenario() const;
     // Render-thread query: HLOD cube casters run before Godot's cube-to-atlas copy. Other renderers keep their dispatch
     // slot, where every pass refuses (one-route PR-2: no canonical shadow pass).
     bool uses_hlod_shadow_casters() const { return _is_hlod_shadow_route_owner(); }
-    static void collect_hlod_shadow_refresh_owners(const PagedArray<RID> &p_visible,
+    // p_visible: the camera-visible slots; p_scenario_casters: every casting slot of the scenario (off-screen casters
+    // included), indexed after the camera's so an on-screen renderer keeps its owner exactly as before.
+    static void collect_hlod_shadow_refresh_owners(const PagedArray<RID> &p_visible, const PagedArray<RID> &p_scenario_casters,
             LocalVector<gs_shadow_refresh::Owner> &r_owners);
     static gs_shadow_refresh::LightUpdate prepare_hlod_shadow_light(RID p_light,
             const LocalVector<gs_shadow_refresh::Owner> &p_owners, const Vector3 &p_center, real_t p_range, real_t p_spot_angle);

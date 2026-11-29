@@ -921,7 +921,11 @@ class HlodPositionalRefreshTests(unittest.TestCase):
         host = (self.renderer / "gaussian_splat_renderer.cpp").read_text(encoding="utf-8")
         publisher = (self.renderer / "resident_instance_contract_publisher.cpp").read_text(encoding="utf-8")
         self.assertNotIn("has_hlod_shadow_owner", cull)
-        self.assertIn("collect_hlod_shadow_refresh_owners(scene_cull_result.gaussian_splats, gs_shadow_owners)", cull)
+        # Owner decision 34: the camera's slots, then every casting slot of the scenario (off-screen casters included).
+        self.assertRegex(cull, r"collect_hlod_shadow_refresh_owners\(scene_cull_result\.gaussian_splats,\s*"
+                         r"scene_cull_result\.gaussian_shadow_casters, gs_shadow_owners\)")
+        self.assertLess(cull.index("gaussian_get_shadow_casters(scenario->self, scene_cull_result.gaussian_shadow_casters)"),
+                        cull.index("collect_hlod_shadow_refresh_owners("))
         self.assertIn("prepare_hlod_shadow_light(light->instance, gs_shadow_owners,", cull)
         self.assertIn("ins->transform.origin, RSG::light_storage->light_get_param(ins->base, RS::LIGHT_PARAM_RANGE)", cull)
         self.assertIn("RS::LIGHT_PARAM_SPOT_ANGLE) : -1.0f", cull)

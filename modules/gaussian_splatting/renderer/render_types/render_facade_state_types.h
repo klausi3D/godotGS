@@ -258,6 +258,8 @@ struct ResourceState {
     LocalVector<DrawnNodeGPU> hlod_shadow_view_draws; // Scratch, per light view: the listed records byte for byte.
     uint64_t hlod_draw_list_uploads = 0;
     gs_shadow_caster::FrameStats hlod_shadow_caster_stats;
+    // Off-screen shadow route (owner decision 34). Render-thread written, read by get_render_stats() like the stats above.
+    gs_shadow_caster::OffscreenPassStats hlod_shadow_offscreen_stats;
     // Render-thread diagnostics: successful pre-shadow row sync in the RS frame, independently of main-view count.
     uint64_t hlod_shadow_rows_server_frame = UINT64_MAX;
     uint64_t hlod_shadow_rows_bundle_builds = 0;

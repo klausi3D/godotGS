@@ -1766,7 +1766,8 @@ bool RenderStreamingOrchestrator::render_streaming_frame(RenderDataRD *p_render_
 		instance_generation = _mix_content_generation(
 				generation_director->get_instance_generation_for_renderer(renderer),
 				generation_director->get_sphere_effector_generation_for_renderer(renderer));
-		instance_asset_generation = generation_director->get_instance_asset_generation_for_renderer(renderer);
+		// The canonical instance pipeline draws `visible && !frustum_culled`: its contract follows frustum flips too.
+		instance_asset_generation = generation_director->get_instance_canonical_asset_generation_for_renderer(renderer);
 	}
 	uint64_t atlas_generation = 0;
 	if (streaming_state.current_streaming_system.is_valid()) {

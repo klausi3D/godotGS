@@ -273,8 +273,8 @@ public:
 	static void notify_renderer_debug_hud_sources_changed(GaussianSplatRenderer *p_renderer);
 
     uint64_t get_instance_asset_generation_for_renderer(const GaussianSplatRenderer *p_renderer) const;
-    // The HLOD bundle's asset-set generation: get_instance_asset_generation_for_renderer() without camera-frustum flips.
-    uint64_t get_hlod_instance_asset_generation_for_renderer(const GaussianSplatRenderer *p_renderer) const;
+    // The canonical consumers' asset generation (InstanceStore::canonical_asset_generation(): asset changes and frustum flips).
+    uint64_t get_instance_canonical_asset_generation_for_renderer(const GaussianSplatRenderer *p_renderer) const;
     void register_sphere_effector(ObjectID p_effector_id, const Transform3D &p_transform,
             float p_radius, float p_strength, float p_falloff, float p_frequency,
             bool p_enabled = true, bool p_affect_position = true, bool p_affect_opacity = false,
@@ -445,6 +445,7 @@ public:
     // exercised in a headless [SceneDirector] doctest without a RenderingDevice.
     uint64_t test_instance_generation_for_scenario(const RID &p_scenario) const;
     uint64_t test_instance_asset_generation_for_scenario(const RID &p_scenario) const;
+    uint64_t test_instance_canonical_asset_generation_for_scenario(const RID &p_scenario) const;
     // Test-only: has_hlod_world_submission / build_hlod_instance_rows_for_renderer for the world of a scenario (same
     // code, located by scenario; rows use a null renderer-default grading). No RenderingDevice needed.
     bool test_has_hlod_world_submission_for_scenario(const RID &p_scenario, uint64_t p_owner) const;

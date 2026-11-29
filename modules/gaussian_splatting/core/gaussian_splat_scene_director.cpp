@@ -513,6 +513,9 @@ GaussianSplatSceneDirector::SharedWorld *GaussianSplatSceneDirector::_get_or_cre
 		}
 
 		entry->renderer_owner.create(device);
+		// Off-screen shadow casters (owner decision 34): GaussianSplatStorage matches a slot to the scenario being rendered
+		// by its renderer. Set once, before any node names this renderer in a slot.
+		entry->renderer_owner.ref()->set_shadow_scenario(p_scenario);
 		if (_is_scene_director_log_enabled()) {
 			GS_LOG_RENDERER_DEBUG("[SceneDirector] Created shared renderer (deferred initialization)");
 		}
@@ -755,8 +758,7 @@ void GaussianSplatSceneDirector::InstanceStore::_evict_asset_data(AssetRecord &r
 	}
 	r_record.data = Ref<GaussianData>();
 	_bump_instance_generation(instance_generation);
-	_bump_instance_asset_generation(instance_asset_generation);
-	_bump_instance_asset_generation(instance_hlod_asset_generation);
+	bump_asset_generation();
 }
 
 void GaussianSplatSceneDirector::InstanceStore::rebuild_sort_identity() {
@@ -793,11 +795,11 @@ void GaussianSplatSceneDirector::InstanceStore::bump_generation() {
 
 void GaussianSplatSceneDirector::InstanceStore::bump_asset_generation() {
 	_bump_instance_asset_generation(instance_asset_generation);
-	_bump_instance_asset_generation(instance_hlod_asset_generation);
+	_bump_instance_asset_generation(instance_canonical_asset_generation);
 }
 
-void GaussianSplatSceneDirector::InstanceStore::bump_frustum_asset_generation() {
-	_bump_instance_asset_generation(instance_asset_generation);
+void GaussianSplatSceneDirector::InstanceStore::bump_canonical_asset_generation() {
+	_bump_instance_asset_generation(instance_canonical_asset_generation);
 }
 
 void GaussianSplatSceneDirector::SphereEffectorStore::bump_generation() {
@@ -852,8 +854,7 @@ bool GaussianSplatSceneDirector::InstanceStore::retain_asset(const Ref<GaussianS
 		new_record.refcount = 1;
 		asset_records.insert(p_asset_id, new_record);
 		_bump_instance_generation(instance_generation);
-		_bump_instance_asset_generation(instance_asset_generation);
-		_bump_instance_asset_generation(instance_hlod_asset_generation);
+		bump_asset_generation();
 		return true;
 	}
 
@@ -872,8 +873,7 @@ bool GaussianSplatSceneDirector::InstanceStore::retain_asset(const Ref<GaussianS
 		record->edited_version = edited_version;
 		record->payload_version = payload_version;
 		_bump_instance_generation(instance_generation);
-		_bump_instance_asset_generation(instance_asset_generation);
-		_bump_instance_asset_generation(instance_hlod_asset_generation);
+		bump_asset_generation();
 	}
 	record->refcount++;
 	return true;
@@ -909,8 +909,7 @@ bool GaussianSplatSceneDirector::InstanceStore::refresh_asset(const Ref<Gaussian
 	record->edited_version = edited_version;
 	record->payload_version = payload_version;
 	_bump_instance_generation(instance_generation);
-	_bump_instance_asset_generation(instance_asset_generation);
-	_bump_instance_asset_generation(instance_hlod_asset_generation);
+	bump_asset_generation();
 	return true;
 }
 
@@ -924,8 +923,7 @@ void GaussianSplatSceneDirector::InstanceStore::release_asset(uint64_t p_asset_i
 	}
 	if (record->refcount == 0) {
 		asset_records.erase(p_asset_id);
-		_bump_instance_asset_generation(instance_asset_generation);
-		_bump_instance_asset_generation(instance_hlod_asset_generation);
+		bump_asset_generation();
 	}
 }
 
@@ -1527,12 +1525,13 @@ void GaussianSplatSceneDirector::set_instance_frustum_culled(ObjectID p_node_id,
 		return;
 	}
 	record->frustum_culled = p_frustum_culled;
-	// The same invalidation a visibility flip had before the split: the canonical consumers draw
-	// `visible && !frustum_culled` and key their caches on these generations. The HLOD bundle's asset set does not change
-	// (its rows follow `visible`): only the canonical asset generation moves (InstanceStore::hlod_asset_generation()).
+	// The same invalidation a visibility flip had before the split for the canonical consumers, which draw
+	// `visible && !frustum_culled`: the row generation and their own asset generation. The HLOD asset generation stays,
+	// because HLOD rows, caster keys and asset selection ignore frustum_culled: a camera pan rebuilds no bundle, and the
+	// off-screen shadow route keeps a current bundle with no main view (owner decision 34).
 	record->dirty = true;
 	world->instance_store.bump_generation();
-	world->instance_store.bump_frustum_asset_generation();
+	world->instance_store.bump_canonical_asset_generation();
 }
 
 void GaussianSplatSceneDirector::unregister_instance(ObjectID p_node_id) {
@@ -2559,13 +2558,13 @@ uint64_t GaussianSplatSceneDirector::get_instance_asset_generation_for_renderer(
 	return world->instance_store.asset_generation();
 }
 
-uint64_t GaussianSplatSceneDirector::get_hlod_instance_asset_generation_for_renderer(const GaussianSplatRenderer *p_renderer) const {
+uint64_t GaussianSplatSceneDirector::get_instance_canonical_asset_generation_for_renderer(const GaussianSplatRenderer *p_renderer) const {
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
 	const SharedWorld *world = _find_world_for_renderer(p_renderer);
 	if (!world) {
 		return 0;
 	}
-	return world->instance_store.hlod_asset_generation();
+	return world->instance_store.canonical_asset_generation();
 }
 
 uint32_t GaussianSplatSceneDirector::get_instance_count_for_renderer(const GaussianSplatRenderer *p_renderer) const {
@@ -3126,6 +3125,15 @@ uint64_t GaussianSplatSceneDirector::test_instance_asset_generation_for_scenario
 		return 0;
 	}
 	return world->instance_store.asset_generation();
+}
+
+uint64_t GaussianSplatSceneDirector::test_instance_canonical_asset_generation_for_scenario(const RID &p_scenario) const {
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	const SharedWorld *world = world_registry.find(p_scenario);
+	if (!world) {
+		return 0;
+	}
+	return world->instance_store.canonical_asset_generation();
 }
 #endif
 
