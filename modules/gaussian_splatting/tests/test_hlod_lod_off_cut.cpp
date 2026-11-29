@@ -94,6 +94,43 @@ TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD off under the caps selects the 
 	}
 }
 
+// Codex review of #1583 (P2): the selector sets budget_bound when the ROOT alone is over a cap and keeps it after the
+// bootstrap refined to a frontier that fits. The heavy-root shape of test_hlod_runtime_selection.cpp (root 100 splats,
+// interiors 40, leaves 4) under a 90-splat cap: the final cut is the four leaves (16 splats, far below every cap), so LOD
+// off must draw it. A verdict read from budget_bound refuses it.
+static void heavy_root_far_tree(GaussianSplatHlodRuntimeData &r_data) {
+	far_tree(r_data);
+	for (int i = 0; i < 7; ++i) {
+		r_data.nodes.write[i].topology.payload_count = i == 0 ? 100 : (i < 3 ? 40 : 4);
+	}
+	r_data.prepare_placement_reserve();
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][LodOff] a heavy root over the cap does not refuse a leaves cut that fits (bootstrap is not a refusal)") {
+	GaussianSplatHlodRuntimeData data;
+	heavy_root_far_tree(data);
+	gs_hlod_runtime::CutHistory history;
+	LOD_OFF_NEED(history.reserve(7));
+	gs_hlod_runtime::CutRequest r = lod_on_request();
+	gs_hlod_lod_off::apply_leaves_policy(r);
+	r.splat_budget = 90; // The root (100) alone is over it; the leaves cut (16) fits.
+	const auto cut = history.select(data, r);
+	CHECK(cut.status == gs_hlod_runtime::CutHistory::COMPLETE);
+	CHECK(cut.selected_count == 4u);
+	CHECK(cut.selected_splats == 16u);
+	for (uint32_t i = 0; i < cut.selected_count; ++i) {
+		CHECK(data.nodes[history.selected_node(i)].topology.is_leaf());
+	}
+	CHECK(cut.bootstrapped); // The intermediate state the verdict must not read as a refusal.
+	CHECK(verdict(data, history, cut) == gs_hlod_lod_off::Verdict::LEAVES);
+	// Discrimination: the same shape under a cap below the leaves cut (15 < 16) is refused.
+	gs_hlod_runtime::CutHistory capped_history;
+	LOD_OFF_NEED(capped_history.reserve(7));
+	r.splat_budget = 15;
+	const auto capped = capped_history.select(data, r);
+	CHECK(verdict(data, capped_history, capped) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+}
+
 TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD off over a cap is NOT_ADMITTED with its key, never a thinner cut") {
 	GaussianSplatHlodRuntimeData data;
 	far_tree(data);
