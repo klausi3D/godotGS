@@ -62,7 +62,8 @@ static gs_hlod_lod_off::Verdict verdict(const GaussianSplatHlodRuntimeData &p_da
 		const gs_hlod_runtime::CutHistory::Result &p_cut, const gs_hlod_runtime::CutRequest &p_request) {
 	const gs_hlod_lod_off::CutFacts facts = gs_hlod_lod_off::final_cut_facts(p_cut, p_request.splat_budget, p_request.node_budget,
 			p_request.record_budget);
-	return gs_hlod_lod_off::classify(p_data, p_cut.selected_count, [&](uint32_t i) { return p_history.selected_node(i); }, facts);
+	return gs_hlod_lod_off::classify(p_data, p_cut.selected_count, [&](uint32_t i) { return p_history.selected_node(i); },
+			[&](uint32_t p_node) { return gs_hlod_lod_off::miss_demanded(p_history, p_node); }, facts);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD off under the caps selects the complete leaves cut at full detail") {
@@ -202,7 +203,10 @@ TEST_CASE("[GaussianSplatting][HLOD][LodOff] selector intermediate states: only 
 		{ "a demanded miss beside a page-refused ready group", { 1, 1, 1, 0, 1, 1, 1 }, 100, 7, 4, 6, V::NOT_ADMITTED },
 		// Partly resident, every cap fits: the group is demanded and the leaves are on their way.
 		{ "partly resident, demanded", { 1, 1, 1, 1, 1, 0, 1 }, 100, 7, 0, 0, V::LOADING },
-		{ "partly resident, demanded, pages fit", { 1, 1, 1, 1, 1, 0, 1 }, 100, 7, 4, 7, V::LOADING },
+		{ "partly resident, demanded, pages fit", { 1, 1, 1, 1, 1, 0, 1 }, 100, 7, 4, 64, V::LOADING },
+		// At seven pages the page plan refuses the missing group (measured: one page-refused group, no demand), yet the
+		// miss is counted: the case the red commit expected as loading.
+		{ "partly resident, the page plan refuses the group", { 1, 1, 1, 1, 1, 0, 1 }, 100, 7, 4, 7, V::NOT_ADMITTED },
 		// The root over the splat cap and its children missing: the bootstrap reports missing residency, no complete cut.
 		{ "bootstrap missing residency", { 1, 0, 0, 1, 1, 1, 1 }, 1, 7, 0, 0, V::NOT_ADMITTED },
 		// Every leaf resident and every cap fits: the leaves cut.
@@ -257,25 +261,35 @@ TEST_CASE("[GaussianSplatting][HLOD][LodOff] a streamed leaves cut waits for mis
 	leaf.estimated_records = 4.0;
 	leaf.record_budget = 5.0; // 80 percent admits exactly 4.
 	auto leaf3 = [](uint32_t) { return 3u; };
-	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, leaf) == gs_hlod_lod_off::Verdict::LEAVES); // The legal route.
+	auto demanded_all = [](uint32_t) { return true; };
+	auto demanded_none = [](uint32_t) { return false; };
+	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, demanded_all, leaf) == gs_hlod_lod_off::Verdict::LEAVES); // The legal route.
 	gs_hlod_lod_off::CutFacts f = leaf;
 	f.diagnostics = false;
-	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
-	CHECK(gs_hlod_lod_off::classify(data, 1u, [](uint32_t) { return 1u; }, leaf) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
-	CHECK(gs_hlod_lod_off::classify(data, 1u, [](uint32_t) { return 99u; }, leaf) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
-	CHECK(gs_hlod_lod_off::classify(data, 2u, leaf3, leaf) == gs_hlod_lod_off::Verdict::NOT_ADMITTED); // Count mismatch.
+	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, demanded_all, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	CHECK(gs_hlod_lod_off::classify(data, 1u, [](uint32_t) { return 1u; }, demanded_none, leaf) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	CHECK(gs_hlod_lod_off::classify(data, 1u, [](uint32_t) { return 99u; }, demanded_all, leaf) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	CHECK(gs_hlod_lod_off::classify(data, 2u, leaf3, demanded_all, leaf) == gs_hlod_lod_off::Verdict::NOT_ADMITTED); // Count mismatch.
 	f = leaf;
 	f.selected_splats = 5;
-	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED); // Splat sum mismatch.
+	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, demanded_all, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED); // Splat sum mismatch.
 	f = leaf;
 	f.splat_cap = 3;
-	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, demanded_all, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
 	f = leaf;
 	f.node_cap = 0;
-	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, demanded_all, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
 	f = leaf;
 	f.record_budget = 4.9;
-	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, demanded_all, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	// An interior node waits only when its miss was demanded and no demand was dropped.
+	auto interior1 = [](uint32_t) { return 1u; };
+	f = leaf;
+	f.selected_splats = 2;
+	CHECK(gs_hlod_lod_off::classify(data, 1u, interior1, demanded_all, f) == gs_hlod_lod_off::Verdict::LOADING);
+	CHECK(gs_hlod_lod_off::classify(data, 1u, interior1, demanded_none, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	f.demand_truncated = true;
+	CHECK(gs_hlod_lod_off::classify(data, 1u, interior1, demanded_all, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD on is unchanged: the policy touches only a LOD-off request") {

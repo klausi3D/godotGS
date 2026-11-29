@@ -3891,15 +3891,32 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 gs_hlod_lod_off::CutFacts facts = gs_hlod_lod_off::final_cut_facts(diagnostic_cut, instance.caps.splat_budget,
                         instance.caps.node_budget, instance.caps.record_budget);
                 facts.diagnostics = facts.diagnostics && diagnostics;
+                facts.demand_truncated = outcome.view.desired_truncated;
+                // LOADING only where the selector demanded the missing children of every interior node it kept (MISS_DEMANDED),
+                // never for a miss a cap blocked (Codex review of #1583): that demands nothing and would wait for ever.
                 verdict = gs_hlod_lod_off::classify(*input.ptr(), outcome.record_count,
-                        [&](uint32_t i) { return outcome.records[i].node; }, facts);
+                        [&](uint32_t i) { return outcome.records[i].node; },
+                        [&](uint32_t p_node) { return diagnostics && gs_hlod_lod_off::miss_demanded(*diagnostic_history, p_node); },
+                        facts);
                 if (verdict == gs_hlod_lod_off::Verdict::LOADING) {
-                    if (state.hlod_streaming) { return fallback("hlod_stream_loading"); }
-                    verdict = gs_hlod_lod_off::Verdict::NOT_ADMITTED; // A whole-tree bundle holds every node: nothing loads.
+                    // The streamer must be making progress on that demand; the same stall rule as a loading view below.
+                    const bool streaming = state.hlod_streaming && state.hlod_streamer.is_valid();
+                    if (streaming && state.hlod_streamer->root_failed()) { return fallback("hlod_stream_root_load_failed"); }
+                    const HlodNodeStreamer::Telemetry *t = streaming ? &state.hlod_streamer->get_telemetry() : nullptr;
+                    if (t && t->stall_frames < 60) { return fallback("hlod_stream_loading"); }
+                    if (t && t->blocked_groups_this_frame > 0) { return fallback("hlod_stream_node_load_failed"); }
+                    // A whole-tree bundle holds every node (nothing loads), or the demand stalled waiting for page capacity.
+                    verdict = gs_hlod_lod_off::Verdict::NOT_ADMITTED;
                 }
             } else if (outcome.view.readiness == gs_hlod_runtime::ViewSet::NOT_ADMITTED && !outcome.view.reservation_exceeded) {
                 verdict = gs_hlod_lod_off::Verdict::NOT_ADMITTED;
                 state.hlod_budget_bound_frames += outcome.fallback.budget_bound_frames;
+            } else if (outcome.view.readiness == gs_hlod_runtime::ViewSet::LOADING && state.hlod_streaming && state.hlod_streamer.is_valid() &&
+                    !state.hlod_streamer->root_failed() && state.hlod_streamer->get_telemetry().stall_frames >= 60 &&
+                    state.hlod_streamer->get_telemetry().blocked_groups_this_frame == 0) {
+                // A bootstrap still missing residency whose demand stalled waiting for page capacity: the leaves cut does not
+                // fit the atlas (the LOD-on view reports hlod_stream_not_admitted_atlas_budget here).
+                verdict = gs_hlod_lod_off::Verdict::NOT_ADMITTED;
             }
             lod_off_refusal = gs_hlod_lod_off::hlod_lod_off_refusal_reason(verdict);
             if (lod_off_refusal) {
