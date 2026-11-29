@@ -6,6 +6,7 @@
 #include "core/math/aabb.h"
 
 #include "../core/gaussian_splat_world.h"
+#include "../lod/hlod_resident_auto_tree.h"
 
 // #862: the coalescing latch below is armed from whichever thread emitted
 // `changed` and cleared from the main thread, so it must be atomic.
@@ -75,6 +76,15 @@ private:
     // carries it, so a request queued for an older submission (set_world()/apply_world() ran before it was delivered)
     // is dropped instead of demoting its replacement. Main thread.
     uint64_t hlod_auto_route_submission_generation = 0;
+    // One-route PR-6 (OD-1, lod/hlod_resident_auto_tree.h): the in-core HLOD tree of a resident world without a tree.
+    // hlod_auto_tree_world is the private candidate this node submits instead of `world` (null when none is in use);
+    // hlod_auto_tree_key is the source it was built from or refused for, and hlod_auto_tree_refusal that refusal (NONE
+    // while the candidate is in use). A refusal is kept for its source, so a resubmission neither bakes nor counts again;
+    // apply_world() clears it. hlod_auto_tree_warned: the last refusal key warned about. Main thread.
+    Ref<GaussianSplatWorld> hlod_auto_tree_world;
+    gs_hlod_resident_auto_tree::SourceKey hlod_auto_tree_key;
+    gs_hlod_resident_auto_tree::Refusal hlod_auto_tree_refusal = gs_hlod_resident_auto_tree::Refusal::NONE;
+    String hlod_auto_tree_warned;
 
     // #862 coalescing latch. True from the moment a `changed` emission from the
     // assigned GaussianSplatWorld has queued a deferred resubmit until that
@@ -156,6 +166,14 @@ private:
     void _on_world_resource_changed();
     void _flush_world_resource_resubmit();
     void _register_shared_renderer();
+    // One-route PR-6: whether this submission is case C2b with nothing else keeping it off the HLOD route; and the world
+    // to submit for it (the candidate, or `world` with r_refusal set). _route_world() is the world the last submission used.
+    bool _hlod_auto_tree_wanted(bool p_rigid_transform) const;
+    Ref<GaussianSplatWorld> _resolve_hlod_auto_tree(gs_hlod_resident_auto_tree::Refusal &r_refusal);
+    void _refuse_hlod_auto_tree(gs_hlod_resident_auto_tree::Refusal p_refusal, const String &p_detail);
+    void _check_hlod_auto_tree_source();
+    void _on_frame_pre_draw();
+    Ref<GaussianSplatWorld> _route_world() const { return hlod_auto_tree_world.is_valid() ? hlod_auto_tree_world : world; }
     void _unregister_shared_renderer();
     void _update_bounds();
     void _update_render_instance();
@@ -239,6 +257,22 @@ public:
     // See world_resource_resubmit_run_count above. Test-only.
     uint64_t get_world_resource_resubmit_run_count_for_testing() const {
         return world_resource_resubmit_run_count;
+    }
+    // One-route PR-6: the private auto-tree candidate in use (null when none). Test-only.
+    Ref<GaussianSplatWorld> get_hlod_auto_tree_world_for_testing() const { return hlod_auto_tree_world; }
+    // The per-frame source check (frame_pre_draw), callable without a RenderingServer draw. Test-only.
+    void check_hlod_auto_tree_source_for_testing() { _check_hlod_auto_tree_source(); }
+    // Whether a submitted payload publishes p_source: p_source itself, or the payload of this node's auto-tree candidate
+    // baked from p_source at its current content revision (one-route PR-6). Exact source identity either way. Test-only.
+    bool submitted_payload_is_for_testing(const Ref<GaussianData> &p_submitted, const Ref<GaussianData> &p_source) const {
+        if (p_source.is_null()) {
+            return p_submitted.is_null();
+        }
+        if (p_submitted == p_source) {
+            return hlod_auto_tree_world.is_null();
+        }
+        return hlod_auto_tree_world.is_valid() && p_submitted.is_valid() && p_submitted == hlod_auto_tree_world->get_gaussian_data() &&
+                hlod_auto_tree_key.data == p_source->get_instance_id() && hlod_auto_tree_key.revision == p_source->get_content_revision();
     }
 #endif
 };

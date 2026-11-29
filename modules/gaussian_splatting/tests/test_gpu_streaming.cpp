@@ -27,6 +27,7 @@
 #include <cstring>
 #include <limits>
 #include <random>
+#include "gs_test_hlod_cut_opt_out.h"
 
 extern "C" int test_gpu_streaming_cpp_force_link() {
     return 0;
@@ -3745,6 +3746,8 @@ TEST_CASE("[Streaming Pipeline] Non-primary eviction scans resident chunks and p
 }
 
 TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streamed non-zero chunk") {
+    // One-route PR-6: this case checks the chunk-streaming route of a resident world without a tree; pin the opt-out.
+    const GsTestHlodCutOptOut hlod_cut_opt_out;
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
         FAIL("Rendering server unavailable");

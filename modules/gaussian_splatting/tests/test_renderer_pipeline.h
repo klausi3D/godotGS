@@ -46,6 +46,7 @@
 #include "servers/rendering/storage/render_scene_buffers.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
+#include "gs_test_hlod_cut_opt_out.h"
 
 namespace TestGaussianSplatting {
 
@@ -2026,6 +2027,8 @@ TEST_CASE("[GaussianSplatting] Active quality tier still fills pipeline keys lef
 // them - that is precisely how this assertion class stayed unverified. REQUIRE
 // does not abort in this build (#656), hence the explicit `FAIL(...); return;`.
 TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] World-backed RenderSceneInstance drives GPU streaming + sorting") {
+    // One-route PR-6: this case checks the chunk-streaming route of a resident world without a tree; pin the opt-out.
+    const GsTestHlodCutOptOut hlod_cut_opt_out;
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
         FAIL("RenderingServer unavailable in a [SceneTree][RequiresGPU] case - the harness is "

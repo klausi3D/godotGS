@@ -177,7 +177,7 @@ TEST_CASE("[GaussianSplatting][HLOD][Node][SceneTree] tau changes preserve expli
     GaussianSplatSceneDirector::WorldSubmission applied;
     if (!director->get_world_submission(fixture.owner->get_instance_id(), &applied)) { FAIL("applied owner lost submission"); return; }
     CHECK(applied.hlod_tau_px == 0.75f);
-    CHECK(applied.gaussian_data == data);
+    CHECK(fixture.owner->submitted_payload_is_for_testing(applied.gaussian_data, data));
     ERR_PRINT_OFF;
     fixture.owner->set_hlod_tau_px(-1.0f);
     fixture.owner->set_hlod_tau_px(std::numeric_limits<float>::quiet_NaN());

@@ -256,6 +256,10 @@ void GaussianSplatWorld3D::_bind_methods() {
     ClassDB::bind_method(D_METHOD("is_lod_enabled"), &GaussianSplatWorld3D::is_lod_enabled);
     ClassDB::bind_method(D_METHOD("set_hlod_tau_px", "tau"), &GaussianSplatWorld3D::set_hlod_tau_px);
     ClassDB::bind_method(D_METHOD("get_hlod_tau_px"), &GaussianSplatWorld3D::get_hlod_tau_px);
+#ifdef TESTS_ENABLED
+    // One-route PR-6: the private auto-tree candidate (null when none), for the isolated centre-snap comparison. Test builds only.
+    ClassDB::bind_method(D_METHOD("test_get_hlod_auto_tree_world"), &GaussianSplatWorld3D::get_hlod_auto_tree_world_for_testing);
+#endif
     ClassDB::bind_method(D_METHOD("set_lod_bias", "bias"), &GaussianSplatWorld3D::set_lod_bias);
     ClassDB::bind_method(D_METHOD("get_lod_bias"), &GaussianSplatWorld3D::get_lod_bias);
     ClassDB::bind_method(D_METHOD("set_max_render_distance", "distance"), &GaussianSplatWorld3D::set_max_render_distance);
@@ -315,7 +319,7 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             // (NOTIFICATION_TRANSFORM_CHANGED below).
             set_notify_transform(true);
             if (RenderingServer *rs = RS::get_singleton()) {
-                const Callable callback = callable_mp(this, &GaussianSplatWorld3D::_update_deformation_visibility_margin);
+                const Callable callback = callable_mp(this, &GaussianSplatWorld3D::_on_frame_pre_draw);
                 if (!rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->connect(SNAME("frame_pre_draw"), callback); }
             }
             // NOTIFICATION_READY only fires once per node lifetime, so a node
@@ -365,7 +369,7 @@ void GaussianSplatWorld3D::_notification(int p_what) {
         } break;
         case NOTIFICATION_EXIT_TREE: {
             if (RenderingServer *rs = RS::get_singleton()) {
-                const Callable callback = callable_mp(this, &GaussianSplatWorld3D::_update_deformation_visibility_margin);
+                const Callable callback = callable_mp(this, &GaussianSplatWorld3D::_on_frame_pre_draw);
                 if (rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->disconnect(SNAME("frame_pre_draw"), callback); }
             }
             _unregister_shared_renderer();
@@ -698,8 +702,14 @@ void GaussianSplatWorld3D::set_opacity(float p_opacity) {
 }
 
 void GaussianSplatWorld3D::apply_world() {
-    // Applying the world again is what re-promotes a demoted world to the automatic HLOD route.
+    // Applying the world again is what re-promotes a demoted world to the automatic HLOD route, and what bakes the
+    // automatic in-core tree again after a refusal (one-route PR-6).
     hlod_auto_route_demoted_cause = String();
+    // A candidate still current for its source is kept (a reparent re-applies without a second bake).
+    if (hlod_auto_tree_refusal != gs_hlod_resident_auto_tree::Refusal::NONE) {
+        hlod_auto_tree_key = gs_hlod_resident_auto_tree::SourceKey();
+        hlod_auto_tree_refusal = gs_hlod_resident_auto_tree::Refusal::NONE;
+    }
     _ensure_renderer();
     _apply_world_internal();
 }
@@ -711,6 +721,10 @@ void GaussianSplatWorld3D::clear_world() {
     // deliberate "stop showing a world" call and must NOT be auto-resumed on
     // the next NOTIFICATION_ENTER_TREE.
     was_world_submission_active = false;
+    // One-route PR-6: the auto-tree candidate (a whole baked copy of the payload) is not kept for a world no longer shown.
+    hlod_auto_tree_world.unref();
+    hlod_auto_tree_key = gs_hlod_resident_auto_tree::SourceKey();
+    hlod_auto_tree_refusal = gs_hlod_resident_auto_tree::Refusal::NONE;
     local_aabb = AABB();
     world_aabb = AABB();
     bounds_dirty = false;
@@ -935,6 +949,104 @@ void GaussianSplatWorld3D::_on_hlod_auto_route_demoted(const String &p_cause, ui
     }
 }
 
+bool GaussianSplatWorld3D::_hlod_auto_tree_wanted(bool p_rigid_transform) const {
+#ifdef TESTS_ENABLED
+    // One-route PR-6 base-behaviour switch (red proof): without the auto tree a resident world without a tree submits
+    // exactly as on the base (no snapshot, no reason), so the C2b gates must turn red.
+    if (OS::get_singleton()->get_environment("GODOTGS_TEST_RESIDENT_AUTO_TREE_OFF") == "1") {
+        return false;
+    }
+#endif
+    // Only where the automatic route would take the world once it has a tree: the opt-out, a demotion, a refused domain
+    // and a transform the route cannot place keep the route the world has without a tree, with no bake.
+    return world.is_valid() && gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton()) &&
+            hlod_auto_route_demoted_cause.is_empty() && _hlod_auto_route_refusal() == nullptr && p_rigid_transform &&
+            gs_hlod_resident_auto_tree::applies(**world);
+}
+
+void GaussianSplatWorld3D::_refuse_hlod_auto_tree(gs_hlod_resident_auto_tree::Refusal p_refusal, const String &p_detail) {
+    hlod_auto_tree_world.unref();
+    hlod_auto_tree_refusal = p_refusal;
+    ++gs_hlod_resident_auto_tree::refusals(); // The counted refusal (render stat hlod_auto_tree_refusals_total).
+    const String key = gs_hlod_resident_auto_tree::refusal_reason(p_refusal);
+    if (hlod_auto_tree_warned != key) {
+        hlod_auto_tree_warned = key;
+        WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' has no HLOD tree, and its automatic in-core tree was refused (%s: %s). It "
+                           "draws on the route it has without a tree (render stat hlod_reason). Bake the tree offline "
+                           "(GaussianSplatWorld.bake_hlod()) to take the HLOD route.",
+                String(get_path()), key, p_detail));
+    }
+}
+
+Ref<GaussianSplatWorld> GaussianSplatWorld3D::_resolve_hlod_auto_tree(gs_hlod_resident_auto_tree::Refusal &r_refusal) {
+    using gs_hlod_resident_auto_tree::Refusal;
+    const gs_hlod_resident_auto_tree::SourceKey key = gs_hlod_resident_auto_tree::source_key(**world);
+    const bool same_payload = key.data.is_valid() && hlod_auto_tree_key.world == key.world && hlod_auto_tree_key.data == key.data;
+    if (same_payload && hlod_auto_tree_refusal == Refusal::SOURCE_EDITED) {
+        hlod_auto_tree_key = key; // Sticky until apply_world(): further edits neither bake nor count again.
+        r_refusal = Refusal::SOURCE_EDITED;
+        return world;
+    }
+    if (same_payload && hlod_auto_tree_world.is_valid()) {
+        const Ref<GaussianData> data = world->get_gaussian_data();
+        const bool unsupported = data.is_null() || data->has_modifications() || data->get_animation_state_machine().is_valid();
+        if (key.revision != hlod_auto_tree_key.revision || unsupported) {
+            // The payload the candidate was baked from was edited in place: the candidate no longer shows it. Leave it,
+            // loudly, and draw the edited world on its own route; apply_world() bakes it again.
+            hlod_auto_tree_key = key;
+            _refuse_hlod_auto_tree(Refusal::SOURCE_EDITED, "the payload was edited in place after the bake; apply_world() bakes it again");
+            r_refusal = Refusal::SOURCE_EDITED;
+            return world;
+        }
+        r_refusal = Refusal::NONE;
+        return hlod_auto_tree_world;
+    }
+    if (key == hlod_auto_tree_key && hlod_auto_tree_refusal != Refusal::NONE) {
+        r_refusal = hlod_auto_tree_refusal; // Refused for this source already: no second bake, no second count.
+        return world;
+    }
+    // A new source (or the first submission): bake it.
+    hlod_auto_tree_world.unref();
+    hlod_auto_tree_key = key;
+    hlod_auto_tree_refusal = Refusal::NONE;
+    const gs_hlod_resident_auto_tree::Build build = gs_hlod_resident_auto_tree::build(world, gs_hlod_resident_auto_tree::effective_budget(),
+            gs_hlod_resident_auto_tree::effective_options());
+    if (build.world.is_null()) {
+        _refuse_hlod_auto_tree(build.refusal, build.detail);
+        r_refusal = build.refusal;
+        return world;
+    }
+    hlod_auto_tree_world = build.world;
+    hlod_auto_tree_warned = String();
+    ++gs_hlod_resident_auto_tree::builds();
+    gs_hlod_resident_auto_tree::last_build_usec().store(build.wall_usec, std::memory_order_relaxed);
+    print_verbose(vformat("[GaussianSplatWorld3D] '%s': automatic in-core HLOD tree baked in %d ms (%d splats, reservation %d MiB, "
+                          "%d centres snapped, max %f ulp).",
+            String(get_path()), int64_t(build.wall_usec / 1000u), int64_t(world->get_gaussian_data()->get_count()),
+            int64_t(build.reserved_bytes >> 20), int64_t(build.snapped_splats), build.max_snap_ulps));
+    r_refusal = Refusal::NONE;
+    return hlod_auto_tree_world;
+}
+
+void GaussianSplatWorld3D::_check_hlod_auto_tree_source() {
+    // One-route PR-6: the candidate shows the payload it was baked from. An in-place edit of the source (a new content
+    // revision, runtime modifications, an animation), a replaced payload or a tree baked into the source resubmits
+    // (deferred and coalesced like a `changed` emission), which leaves or rebuilds the candidate.
+    if (hlod_auto_tree_world.is_null() || world.is_null()) {
+        return;
+    }
+    const Ref<GaussianData> data = world->get_gaussian_data();
+    const bool unsupported = data.is_null() || data->has_modifications() || data->get_animation_state_machine().is_valid();
+    if (unsupported || !gs_hlod_resident_auto_tree::applies(**world) || gs_hlod_resident_auto_tree::source_key(**world) != hlod_auto_tree_key) {
+        _on_world_resource_changed();
+    }
+}
+
+void GaussianSplatWorld3D::_on_frame_pre_draw() {
+    _check_hlod_auto_tree_source();
+    _update_deformation_visibility_margin();
+}
+
 void GaussianSplatWorld3D::_register_shared_renderer() {
     if (!is_inside_tree()) {
         return;
@@ -1009,28 +1121,42 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             }
         }
     }
-    const uint64_t source_epoch = world->capture_render_input(submission.gaussian_data, submission.payload_source,
+    const Transform3D world_transform = get_global_transform();
+    bool rigid_transform = gs_hlod_world_placement::transform_supported(world_transform);
+#ifdef TESTS_ENABLED
+    // PR-8 base-behaviour switch (route-neutral red proof): the pre-PR-8 predicate, identity only. A placed world then
+    // refuses with hlod_world_transform_unsupported exactly as on the base, so the placed-world gate must turn red.
+    if (OS::get_singleton()->get_environment("GODOTGS_TEST_WORLD_TRANSFORM_IDENTITY_ONLY") == "1") {
+        rigid_transform = world_transform == Transform3D();
+    }
+#endif
+    // One-route PR-6 (OD-1, lod/hlod_resident_auto_tree.h): a resident world without a tree (case C2b) submits a private
+    // candidate with an in-core rule-1 tree, so the automatic route below takes it. Over the budget, or when the bake
+    // fails, the world itself is submitted with the refusal as its hlod_reason (counted and warned once).
+    Ref<GaussianSplatWorld> route_world = world;
+    gs_hlod_resident_auto_tree::Refusal auto_tree_refusal = gs_hlod_resident_auto_tree::Refusal::NONE;
+    if (_hlod_auto_tree_wanted(rigid_transform)) {
+        route_world = _resolve_hlod_auto_tree(auto_tree_refusal);
+    } else {
+        hlod_auto_tree_world.unref(); // Kept key: returning to C2b with the same source bakes again.
+    }
+    if (auto_tree_refusal != gs_hlod_resident_auto_tree::Refusal::NONE && submission.hlod_reason.is_empty()) {
+        submission.hlod_reason = gs_hlod_resident_auto_tree::refusal_reason(auto_tree_refusal);
+    }
+    const uint64_t source_epoch = route_world->capture_render_input(submission.gaussian_data, submission.payload_source,
             submission.static_chunks, submission.bounds, submission.metadata);
     submission.hlod_tau_px = hlod_tau_px;
-    submission.hlod_world_key = world.is_valid() ? uint64_t(world->get_instance_id()) : 0;
+    submission.hlod_world_key = uint64_t(route_world->get_instance_id());
     // The automatic HLOD route (lod/hlod_auto_route.h, ADR one-route-many-producers 4.7): a world that can carry an HLOD
     // snapshot takes the HLOD route with its node instances, whatever route_policy says; the cut setting is the opt-out.
     ProjectSettings *route_ps = ProjectSettings::get_singleton();
     const bool route_policy_streaming = gs::settings::get_streaming_route_policy(route_ps) == gs::settings::GS_ROUTE_STREAMING;
     gs_hlod_auto_route::WorldInputs route_inputs;
     route_inputs.cut_enabled = gs::settings::get_hlod_runtime_cut_enabled(route_ps);
-    route_inputs.has_hlod_tree = world->has_hlod_tree();
-    route_inputs.resident_payload = world->has_resident_gaussian_data();
-    route_inputs.paged = world->has_hlod_paged_source();
-    const Transform3D world_transform = get_global_transform();
-    route_inputs.rigid_transform = gs_hlod_world_placement::transform_supported(world_transform);
-#ifdef TESTS_ENABLED
-    // PR-8 base-behaviour switch (route-neutral red proof): the pre-PR-8 predicate, identity only. A placed world then
-    // refuses with hlod_world_transform_unsupported exactly as on the base, so the placed-world gate must turn red.
-    if (OS::get_singleton()->get_environment("GODOTGS_TEST_WORLD_TRANSFORM_IDENTITY_ONLY") == "1") {
-        route_inputs.rigid_transform = world_transform == Transform3D();
-    }
-#endif
+    route_inputs.has_hlod_tree = route_world->has_hlod_tree();
+    route_inputs.resident_payload = route_world->has_resident_gaussian_data();
+    route_inputs.paged = route_world->has_hlod_paged_source();
+    route_inputs.rigid_transform = rigid_transform;
     submission.transform = world_transform;
     route_inputs.route_policy_streaming = route_policy_streaming;
     route_inputs.domain_refusal = _hlod_auto_route_refusal();
@@ -1045,7 +1171,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
                 : route_plan.reason; // A paged fallback above keeps its own, more specific reason.
     }
     if (route_plan.capture_snapshot && !paged_fallback_refused) {
-        const Error snapshot_error = world->capture_hlod_runtime_snapshot(submission.hlod_snapshot, submission.hlod_reason);
+        const Error snapshot_error = route_world->capture_hlod_runtime_snapshot(submission.hlod_snapshot, submission.hlod_reason);
         if (snapshot_error == OK && (submission.hlod_snapshot->source_epoch != source_epoch ||
                 submission.hlod_snapshot->source_data != submission.gaussian_data)) {
             submission.hlod_snapshot.unref();
@@ -1068,9 +1194,18 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             }
         }
     }
+    if (route_world != world && submission.hlod_snapshot.is_null()) {
+        // The candidate's snapshot was refused (its reason is the detail): refuse the auto tree for this source, counted,
+        // and submit the world itself.
+        _refuse_hlod_auto_tree(gs_hlod_resident_auto_tree::Refusal::SNAPSHOT_REFUSED, submission.hlod_reason);
+        _register_shared_renderer();
+        return;
+    }
     // A world the automatic route concerns but that does not take it says so once per cause (the paged fallback above
-    // printed its own warning). The reason is also the render stat hlod_reason.
+    // printed its own warning; an auto-tree refusal warned in _refuse_hlod_auto_tree()). The reason is also the render
+    // stat hlod_reason.
     if (submission.hlod_snapshot.is_null() && !submission.hlod_reason.is_empty() && !submission.hlod_reason.begins_with("hlod_paged_") &&
+            !submission.hlod_reason.begins_with("hlod_auto_tree_") &&
             !submission.hlod_reason.begins_with(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) &&
             submission.hlod_reason != hlod_auto_route_warned_reason) {
         hlod_auto_route_warned_reason = submission.hlod_reason;
@@ -1176,10 +1311,12 @@ void GaussianSplatWorld3D::_update_bounds() {
     }
 
     local_aabb = AABB();
-    if (world.is_valid()) {
-        local_aabb = world->get_bounds();
+    // One-route PR-6: the submitted world's bounds; an auto-tree candidate's enclose its root's support.
+    const Ref<GaussianSplatWorld> bounds_world = _route_world();
+    if (bounds_world.is_valid()) {
+        local_aabb = bounds_world->get_bounds();
         if (!local_aabb.has_volume()) {
-            Ref<GaussianData> splat_data = world->get_gaussian_data();
+            Ref<GaussianData> splat_data = bounds_world->get_gaussian_data();
             if (splat_data.is_valid()) {
                 local_aabb = splat_data->get_aabb();
             }
