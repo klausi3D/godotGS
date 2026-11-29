@@ -3242,12 +3242,15 @@ func _wt_diff(a: Image, b: Image) -> Dictionary:
 	return {"pixels_over_tol": over, "max_channel_diff": max_diff, "mean_channel_diff": sum / float(a.get_width() * a.get_height())}
 
 
-# Pump (wall clock bound) until `p_until` holds on WT_STABLE_FRAMES consecutive frames.
+# Pump (wall clock bound) until `p_until` holds on WT_STABLE_FRAMES consecutive frames. A frame counts only if it ended
+# within the deadline (tests/AGENTS.md: the deadline binds the pass); a frame that ended past it fails the settle.
 func _wt_settle(renderer: GaussianSplatRenderer, deadline: int, what: String, p_until: Callable) -> Dictionary:
 	var stable := 0
 	var st := {}
-	while Time.get_ticks_msec() < deadline and stable < WT_STABLE_FRAMES:
+	while stable < WT_STABLE_FRAMES:
 		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "%s: deadline passed before %d consecutive settled frames (%d so far; reason %s)" % [what, WT_STABLE_FRAMES, stable, st.get("hlod_reason", "MISSING")]):
+			return {}
 		st = renderer.get_render_stats()
 		stable = stable + 1 if p_until.call(st) else 0
 	if not _check(stable >= WT_STABLE_FRAMES, "%s: never settled (reason %s, world records %s, producer %s)" % [what, st.get("hlod_reason", "MISSING"), st.get("hlod_world_draw_records", "MISSING"), st.get("hlod_world_producer_reason", "MISSING")]):
@@ -3376,8 +3379,10 @@ func _run_world_transform_proof() -> bool:
 	var summary := {}
 	_metrics["world_transform"] = summary
 	var renderer: GaussianSplatRenderer = null
-	while Time.get_ticks_msec() < deadline and renderer == null:
+	while renderer == null:
 		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "world transform: deadline passed before the world had a renderer"):
+			return false
 		renderer = world_node.get_renderer()
 	if not _check(renderer != null, "world transform: no renderer"):
 		return false
@@ -3392,6 +3397,8 @@ func _run_world_transform_proof() -> bool:
 	var control := {"slab": 0.0, "reference": 0.0}
 	for f in range(WT_FRAMES):
 		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "world transform control frame %d: deadline" % f):
+			return false
 		var rois := _wt_rois(get_root().get_texture().get_image(), camera, pivot, "world transform control frame %d" % f)
 		if rois.is_empty():
 			return false
@@ -3591,8 +3598,10 @@ func _run_world_canonical_bounds_proof() -> bool:
 	var stable := 0
 	var pixels := 0
 	var renderer: GaussianSplatRenderer = null
-	while Time.get_ticks_msec() < deadline and stable < WB_FRAMES:
+	while stable < WB_FRAMES:
 		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "canonical bounds: deadline passed before %d consecutive drawn frames (%d so far, %d pixels)" % [WB_FRAMES, stable, pixels]):
+			return false
 		renderer = world_node.get_renderer()
 		pixels = _wb_slab_pixels()
 		stable = stable + 1 if renderer != null and pixels >= WB_MIN_PIXELS else 0
