@@ -57,11 +57,11 @@ static uint64_t leaf_splats(const GaussianSplatHlodRuntimeData &p_data) {
 	return total;
 }
 
+// The publisher's verdict path (prepare_hlod_frame): the final cut's facts under the request's caps.
 static gs_hlod_lod_off::Verdict verdict(const GaussianSplatHlodRuntimeData &p_data, const gs_hlod_runtime::CutHistory &p_history,
-		const gs_hlod_runtime::CutHistory::Result &p_cut) {
-	gs_hlod_lod_off::CutFacts facts;
-	facts.cap_refused = p_cut.budget_bound || p_cut.first_cap_refused_node >= 0 || p_cut.page_refused_groups > 0;
-	facts.residency_missed = p_cut.residency_missed_count > 0;
+		const gs_hlod_runtime::CutHistory::Result &p_cut, const gs_hlod_runtime::CutRequest &p_request) {
+	const gs_hlod_lod_off::CutFacts facts = gs_hlod_lod_off::final_cut_facts(p_cut, p_request.splat_budget, p_request.node_budget,
+			p_request.record_budget);
 	return gs_hlod_lod_off::classify(p_data, p_cut.selected_count, [&](uint32_t i) { return p_history.selected_node(i); }, facts);
 }
 
@@ -89,8 +89,8 @@ TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD off under the caps selects the 
 		}
 		CHECK(drawn == leaf_splats(data)); // The full detail level: every leaf splat.
 		CHECK(cut.selected_splats == 16u);
-		CHECK(verdict(data, history, cut) == gs_hlod_lod_off::Verdict::LEAVES);
-		CHECK(gs_hlod_lod_off::hlod_lod_off_refusal_reason(verdict(data, history, cut)) == nullptr);
+		CHECK(verdict(data, history, cut, r) == gs_hlod_lod_off::Verdict::LEAVES);
+		CHECK(gs_hlod_lod_off::hlod_lod_off_refusal_reason(verdict(data, history, cut, r)) == nullptr);
 	}
 }
 
@@ -122,13 +122,13 @@ TEST_CASE("[GaussianSplatting][HLOD][LodOff] a heavy root over the cap does not 
 		CHECK(data.nodes[history.selected_node(i)].topology.is_leaf());
 	}
 	CHECK(cut.bootstrapped); // The intermediate state the verdict must not read as a refusal.
-	CHECK(verdict(data, history, cut) == gs_hlod_lod_off::Verdict::LEAVES);
+	CHECK(verdict(data, history, cut, r) == gs_hlod_lod_off::Verdict::LEAVES);
 	// Discrimination: the same shape under a cap below the leaves cut (15 < 16) is refused.
 	gs_hlod_runtime::CutHistory capped_history;
 	LOD_OFF_NEED(capped_history.reserve(7));
 	r.splat_budget = 15;
 	const auto capped = capped_history.select(data, r);
-	CHECK(verdict(data, capped_history, capped) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	CHECK(verdict(data, capped_history, capped, r) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD off over a cap is NOT_ADMITTED with its key, never a thinner cut") {
@@ -153,7 +153,7 @@ TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD off over a cap is NOT_ADMITTED 
 		const auto cut = history.select(data, r);
 		// The selector holds part of the tree coarse under the cap; that cut is what LOD off must never draw.
 		CHECK_MESSAGE(cut.selected_splats < 16u, cap.what);
-		const gs_hlod_lod_off::Verdict v = verdict(data, history, cut);
+		const gs_hlod_lod_off::Verdict v = verdict(data, history, cut, r);
 		CHECK_MESSAGE(v == gs_hlod_lod_off::Verdict::NOT_ADMITTED, cap.what);
 		const char *key = gs_hlod_lod_off::hlod_lod_off_refusal_reason(v);
 		CHECK_MESSAGE((key != nullptr && strcmp(key, "hlod_lod_off_leaves_not_admitted") == 0), cap.what);
@@ -168,7 +168,7 @@ TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD off over a cap is NOT_ADMITTED 
 		r.node_budget = cap.nodes;
 		r.record_budget = cap.records;
 		const auto cut = history.select(data, r);
-		CHECK_MESSAGE(verdict(data, history, cut) == gs_hlod_lod_off::Verdict::LEAVES, cap.what);
+		CHECK_MESSAGE(verdict(data, history, cut, r) == gs_hlod_lod_off::Verdict::LEAVES, cap.what);
 		CHECK_MESSAGE(cut.selected_splats == 16u, cap.what);
 	}
 }
@@ -185,19 +185,41 @@ TEST_CASE("[GaussianSplatting][HLOD][LodOff] a streamed leaves cut waits for mis
 	r.resident_count = 7;
 	const auto loading = history.select(data, r);
 	CHECK(loading.residency_missed_count > 0u);
-	CHECK(verdict(data, history, loading) == gs_hlod_lod_off::Verdict::LOADING);
+	CHECK(verdict(data, history, loading, r) == gs_hlod_lod_off::Verdict::LOADING);
 	CHECK(gs_hlod_lod_off::hlod_lod_off_refusal_reason(gs_hlod_lod_off::Verdict::LOADING) == nullptr);
 	resident[5] = 1;
 	const auto loaded = history.select(data, r);
-	CHECK(verdict(data, history, loaded) == gs_hlod_lod_off::Verdict::LEAVES);
-	// An interior node without a cause it could be explained by is refused, never drawn as a leaves cut.
-	gs_hlod_lod_off::CutFacts none;
-	CHECK(gs_hlod_lod_off::classify(data, 1u, [](uint32_t) { return 1u; }, none) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
-	CHECK(gs_hlod_lod_off::classify(data, 1u, [](uint32_t) { return 99u; }, none) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
-	gs_hlod_lod_off::CutFacts refused;
-	refused.cap_refused = true;
-	refused.residency_missed = true;
-	CHECK(gs_hlod_lod_off::classify(data, 1u, [](uint32_t) { return 3u; }, refused) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	CHECK(verdict(data, history, loaded, r) == gs_hlod_lod_off::Verdict::LEAVES);
+	// Fail closed: no diagnostics, an interior node without a cause, an out-of-range node, a count or splat sum that does
+	// not match the facts, or a final cut over any cap is refused, never drawn as a leaves cut.
+	gs_hlod_lod_off::CutFacts leaf;
+	leaf.diagnostics = true;
+	leaf.selected_nodes = 1;
+	leaf.selected_splats = 4;
+	leaf.splat_cap = 4;
+	leaf.node_cap = 1;
+	leaf.estimated_records = 4.0;
+	leaf.record_budget = 5.0; // 80 percent admits exactly 4.
+	auto leaf3 = [](uint32_t) { return 3u; };
+	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, leaf) == gs_hlod_lod_off::Verdict::LEAVES); // The legal route.
+	gs_hlod_lod_off::CutFacts f = leaf;
+	f.diagnostics = false;
+	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	CHECK(gs_hlod_lod_off::classify(data, 1u, [](uint32_t) { return 1u; }, leaf) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	CHECK(gs_hlod_lod_off::classify(data, 1u, [](uint32_t) { return 99u; }, leaf) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	CHECK(gs_hlod_lod_off::classify(data, 2u, leaf3, leaf) == gs_hlod_lod_off::Verdict::NOT_ADMITTED); // Count mismatch.
+	f = leaf;
+	f.selected_splats = 5;
+	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED); // Splat sum mismatch.
+	f = leaf;
+	f.splat_cap = 3;
+	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	f = leaf;
+	f.node_cap = 0;
+	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+	f = leaf;
+	f.record_budget = 4.9;
+	CHECK(gs_hlod_lod_off::classify(data, 1u, leaf3, f) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD on is unchanged: the policy touches only a LOD-off request") {

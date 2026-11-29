@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../core/gaussian_splat_hlod_runtime_data.h"
+#include "../lod/hlod_runtime_selection.h"
 
 #include <cfloat>
 #include <cstdint>
@@ -16,8 +17,11 @@
 // The selector (lod/hlod_runtime_selection.*, in the Tier A tree key) is not changed: a leaves cut is the selector's own
 // cut at the smallest positive threshold. A validated tree gives every interior node a positive geometric error
 // (core/gaussian_splat_hlod_tree.cpp), so every visible interior node asks for refinement and the cut reaches the
-// leaves unless a cap or missing residency stops it. The verdict below then decides; a cut that still names an interior
-// node is never drawn.
+// leaves unless a cap or missing residency stops it. The verdict below then decides from the FINAL cut alone; a cut that
+// still names an interior node is never drawn. Intermediate selection state is not a refusal: the selector sets
+// budget_bound (and first_cap_refused_node, page_refused_groups) when the root alone is over a cap and keeps it after its
+// bootstrap refined to a frontier that fits (Codex review of #1583), so a leaves cut far below every cap would read as
+// refused.
 namespace gs_hlod_lod_off {
 
 // The selection policy of a leaves cut, applied to a view request (gs_hlod_runtime::ViewSpec or CutRequest). No
@@ -30,22 +34,46 @@ inline void apply_leaves_policy(Request &r_request) {
 }
 
 enum class Verdict {
-	LEAVES, // Every drawn node is a leaf and no cap refused anything: the complete leaves cut of this view.
-	LOADING, // A streamed world whose leaves are not all resident yet, with nothing refused by a cap.
-	NOT_ADMITTED, // A cap refused part of the leaves cut, or the cut names an interior node for any other reason.
+	LEAVES, // The final cut is leaves only and fits the splat, node and record caps: the complete leaves cut of this view.
+	LOADING, // A streamed world whose leaves are not all resident yet: the final cut keeps an interior node for residency.
+	NOT_ADMITTED, // The final cut keeps an interior node, exceeds a cap, or cannot be checked (no diagnostics).
 };
 
+// The final cut of the view and the caps it was selected under (the world instance's caps).
 struct CutFacts {
-	bool cap_refused = false; // budget_bound, a first cap-refused node or a page-refused group of the selection
-	bool residency_missed = false; // the selection met a visible child that is not resident
+	bool diagnostics = false; // The selection's own result for this view is available. False: fail closed.
+	bool residency_missed = false; // The final cut met a visible child that is not resident.
+	uint32_t selected_nodes = 0;
+	uint64_t selected_splats = 0;
+	double estimated_records = 0.0;
+	uint64_t splat_cap = 0;
+	uint32_t node_cap = 0;
+	double record_budget = 0.0; // The record cap before the selector's admission factor.
 };
 
-// `p_node_of(i)` names the i-th drawn node.
+// The facts of a final cut. Deliberately ignores budget_bound, first_cap_refused_node and page_refused_groups: they
+// describe the selection's way to the cut (a bootstrap past an over-cap root), not the cut itself.
+inline CutFacts final_cut_facts(const gs_hlod_runtime::CutHistory::Result &p_cut, uint64_t p_splat_cap, uint32_t p_node_cap,
+		double p_record_budget) {
+	CutFacts facts;
+	facts.diagnostics = p_cut.status == gs_hlod_runtime::CutHistory::COMPLETE || p_cut.status == gs_hlod_runtime::CutHistory::EMPTY;
+	facts.residency_missed = p_cut.residency_missed_count > 0;
+	facts.selected_nodes = p_cut.selected_count;
+	facts.selected_splats = p_cut.selected_splats;
+	facts.estimated_records = p_cut.estimated_records;
+	facts.splat_cap = p_splat_cap;
+	facts.node_cap = p_node_cap;
+	facts.record_budget = p_record_budget;
+	return facts;
+}
+
+// `p_count` drawn nodes, `p_node_of(i)` names the i-th. They must be the cut the facts describe.
 template <typename NodeOf>
 inline Verdict classify(const GaussianSplatHlodRuntimeData &p_data, uint32_t p_count, NodeOf p_node_of, const CutFacts &p_facts) {
-	if (p_facts.cap_refused) {
+	if (!p_facts.diagnostics || p_count != p_facts.selected_nodes) {
 		return Verdict::NOT_ADMITTED;
 	}
+	uint64_t splats = 0;
 	for (uint32_t i = 0; i < p_count; ++i) {
 		const uint32_t node = p_node_of(i);
 		if (node >= uint32_t(p_data.nodes.size())) {
@@ -54,6 +82,12 @@ inline Verdict classify(const GaussianSplatHlodRuntimeData &p_data, uint32_t p_c
 		if (!p_data.nodes[node].topology.is_leaf()) {
 			return p_facts.residency_missed ? Verdict::LOADING : Verdict::NOT_ADMITTED;
 		}
+		splats += p_data.nodes[node].topology.payload_count;
+	}
+	// The drawn leaves themselves must fit every cap; the drawn splats are counted here and must match the selector's.
+	if (splats != p_facts.selected_splats || splats > p_facts.splat_cap || p_count > p_facts.node_cap ||
+			!(p_facts.estimated_records <= gs_hlod_runtime::kRecordAdmissionFactor * p_facts.record_budget)) {
+		return Verdict::NOT_ADMITTED;
 	}
 	return Verdict::LEAVES;
 }

@@ -506,8 +506,13 @@ func _run_lod_off_over_cap(after_frame: int) -> Dictionary:
 	var max_splats := _renderer.get_max_splats()
 	_renderer.set_max_splats(4)
 	var sample := {}
+	var expired := false
 	while Time.get_ticks_msec() < deadline:
 		await RenderingServer.frame_post_draw
+		# The deadline binds the observation (tests/AGENTS.md): a frame that ended past it is a failure, never a pass.
+		if Time.get_ticks_msec() >= deadline:
+			expired = true
+			break
 		var stats: Dictionary = _renderer.get_render_stats()
 		if int(stats.get("frame_count", 0)) <= after_frame or str(stats.get("hlod_reason", "")) != "hlod_lod_off_leaves_not_admitted":
 			continue
@@ -521,9 +526,9 @@ func _run_lod_off_over_cap(after_frame: int) -> Dictionary:
 		sample["refused_views_before"] = refused_views_before
 		sample["counter_before"] = counter_before
 		break
-	_renderer.set_max_splats(max_splats)
+	_renderer.set_max_splats(max_splats) # Restored on every path, before any verdict.
 	if sample.is_empty():
-		_fail("LOD-off over the splat cap was not refused as hlod_lod_off_leaves_not_admitted within its deadline")
+		_fail("LOD-off over the splat cap was not refused as hlod_lod_off_leaves_not_admitted within its deadline%s" % (" (the step deadline passed while waiting for a frame)" if expired else ""))
 		return {}
 	# Not thinned: no world record, nothing selected. Not redirected: the frame stays on the HLOD route.
 	if not _check(int(sample["hlod_world_draw_records"]) == 0 and int(sample["hlod_selected_nodes"]) == 0 and int(sample["hlod_selected_splats"]) == 0 and int(sample["hlod_selected_parents"]) == 0, "LOD-off over the cap drew a thinner world cut"):

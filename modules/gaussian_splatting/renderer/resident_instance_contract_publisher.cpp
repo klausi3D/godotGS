@@ -3885,11 +3885,12 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             if (outcome.active()) {
                 const bool diagnostics = diagnostic_history && outcome.view.view_key == RenderFrameContextManager::hlod_view_key(identity) &&
                         diagnostic_cut.status != gs_hlod_runtime::CutHistory::INVALID;
-                gs_hlod_lod_off::CutFacts facts;
-                // No diagnostics of this view's cut: what refused it cannot be told, so it is refused (fail closed).
-                facts.cap_refused = !diagnostics || outcome.view.budget_bound || diagnostic_cut.budget_bound ||
-                        diagnostic_cut.first_cap_refused_node >= 0 || diagnostic_cut.page_refused_groups > 0;
-                facts.residency_missed = diagnostics && diagnostic_cut.residency_missed_count > 0;
+                // The verdict reads the FINAL cut against the instance's caps, never budget_bound: the selector sets that for
+                // an over-cap root and keeps it after its bootstrap refined to a frontier that fits (Codex review of #1583).
+                // No diagnostics of this view's cut: it cannot be checked, so it is refused (fail closed).
+                gs_hlod_lod_off::CutFacts facts = gs_hlod_lod_off::final_cut_facts(diagnostic_cut, instance.caps.splat_budget,
+                        instance.caps.node_budget, instance.caps.record_budget);
+                facts.diagnostics = facts.diagnostics && diagnostics;
                 verdict = gs_hlod_lod_off::classify(*input.ptr(), outcome.record_count,
                         [&](uint32_t i) { return outcome.records[i].node; }, facts);
                 if (verdict == gs_hlod_lod_off::Verdict::LOADING) {
