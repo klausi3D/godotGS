@@ -1,5 +1,14 @@
 var NAVTREEINDEX53 =
 {
+"structNodeResidency_1_1Stats.html#a19aa3c361a178693fa721fb65aa97ff6":[1,0,186,3,4],
+"structNodeResidency_1_1Stats.html#a1b669b41e263735647962450249f1a07":[1,0,186,3,1],
+"structNodeResidency_1_1Stats.html#a1f312e89b27ee6c1adff93eac4b992d7":[1,0,186,3,10],
+"structNodeResidency_1_1Stats.html#a20d219ce3ddeee825ce23db675ccd986":[1,0,186,3,50],
+"structNodeResidency_1_1Stats.html#a26abbac68eeeac3076a7ae160069d47c":[1,0,186,3,39],
+"structNodeResidency_1_1Stats.html#a31d58109425bbabddab067e4fb6f21b6":[1,0,186,3,28],
+"structNodeResidency_1_1Stats.html#a32c3c072dc6c6c01428f23a0b9b70405":[1,0,186,3,35],
+"structNodeResidency_1_1Stats.html#a3b8acaef5f37e7623aad3040953d881f":[1,0,186,3,32],
+"structNodeResidency_1_1Stats.html#a3c01f413a01790e66a09349d586f1b8c":[1,0,186,3,37],
 "structNodeResidency_1_1Stats.html#a3cb0b36f0fc1dd79cf5dc38f45054460":[1,0,186,3,22],
 "structNodeResidency_1_1Stats.html#a3d7c38da078f378a37e6f26cc9130f7f":[1,0,186,3,26],
 "structNodeResidency_1_1Stats.html#a434295f30a1d5a09eaef71f38c14664d":[1,0,186,3,13],
@@ -240,14 +249,5 @@ var NAVTREEINDEX53 =
 "structPainterlyRenderResult.html#a7f4c58ca94bd996bc51c8ad83571d409":[1,0,205,3],
 "structPainterlyRenderResult.html#aabf15f3cff660d2ee1db2c6038715901":[1,0,205,2],
 "structPainterlyTextureInfo.html":[1,0,206],
-"structPainterlyTextureInfo.html#a70548eff79cc66a404054307a900d7a5":[1,0,206,3],
-"structPainterlyTextureInfo.html#a8366a89e39064d557e9f21fc4d623eb1":[1,0,206,5],
-"structPainterlyTextureInfo.html#a975fcf0f4c807bebab54478d65ea27a5":[1,0,206,2],
-"structPainterlyTextureInfo.html#aa69dd97c49de7edfd5703d1dae4b6ba5":[1,0,206,4],
-"structPainterlyTextureInfo.html#aaafae9c9c0323097ce6a99961bb0a3c3":[1,0,206,0],
-"structPainterlyTextureInfo.html#ad65fe822d9e82b04ff969f83283d11e0":[1,0,206,1],
-"structPassColors.html":[1,0,207],
-"structPayloadPageStore_1_1Config.html":[1,0,208,0],
-"structPayloadPageStore_1_1Config.html#a2c31914322f80da553ea520aa4ce61c3":[1,0,208,0,3],
-"structPayloadPageStore_1_1Config.html#a31d1e47a613c012bf1bff83c9bc14fb9":[1,0,208,0,2]
+"structPainterlyTextureInfo.html#a70548eff79cc66a404054307a900d7a5":[1,0,206,3]
 };

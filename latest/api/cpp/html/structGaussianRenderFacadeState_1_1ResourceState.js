@@ -95,6 +95,7 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "hlod_shadow_index", "structGaussianRenderFacadeState_1_1ResourceState.html#a18892222cbdb3b76228c1347465c9bb8", null ],
     [ "hlod_shadow_light_record", "structGaussianRenderFacadeState_1_1ResourceState.html#ad4375c64f785c02b2a012bfcbd3571d3", null ],
     [ "hlod_shadow_light_view", "structGaussianRenderFacadeState_1_1ResourceState.html#ad8e7856d7222fcc3644a3b0733ebe159", null ],
+    [ "hlod_shadow_offscreen_stats", "structGaussianRenderFacadeState_1_1ResourceState.html#a9625ae1083b3047fa26a2939eaa3a02f", null ],
     [ "hlod_shadow_owner_margin", "structGaussianRenderFacadeState_1_1ResourceState.html#aa45a242b4102508b717308b999b7f52f", null ],
     [ "hlod_shadow_row_animated", "structGaussianRenderFacadeState_1_1ResourceState.html#a46f982f708f549f968f53b3759cd94ad", null ],
     [ "hlod_shadow_row_margins", "structGaussianRenderFacadeState_1_1ResourceState.html#acf2299f9882b26cba4ad54a62f626b51", null ],

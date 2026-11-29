@@ -101,6 +101,7 @@ Classes</h2></td></tr>
 <tr class="memitem:FootprintEigen" id="r_FootprintEigen"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__shadow__caster_1_1FootprintEigen.html">FootprintEigen</a></td></tr>
 <tr class="memitem:DepthGradient" id="r_DepthGradient"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__shadow__caster_1_1DepthGradient.html">DepthGradient</a></td></tr>
 <tr class="memitem:FrameStats" id="r_FrameStats"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__shadow__caster_1_1FrameStats.html">FrameStats</a></td></tr>
+<tr class="memitem:OffscreenPassStats" id="r_OffscreenPassStats"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__shadow__caster_1_1OffscreenPassStats.html">OffscreenPassStats</a></td></tr>
 <tr class="memitem:LightFrameStats" id="r_LightFrameStats"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__shadow__caster_1_1LightFrameStats.html">LightFrameStats</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
@@ -160,6 +161,7 @@ Functions</h2></td></tr>
 <tr class="memitem:aa753a4ab049fc0e80897f759c4ad9f47" id="r_aa753a4ab049fc0e80897f759c4ad9f47"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa753a4ab049fc0e80897f759c4ad9f47">caster_fragment_depth</a> (float p_center, float p_plane_dz, float p_cap, bool p_pancake_pass)</td></tr>
 <tr class="memitem:a7259611851086d3fed95e68f968aa9d6" id="r_a7259611851086d3fed95e68f968aa9d6"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__caster_1_1FootprintEigen.html">FootprintEigen</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7259611851086d3fed95e68f968aa9d6">footprint_eigenvalues</a> (float p_a, float p_b, float p_c, float p_low_pass)</td></tr>
 <tr class="memitem:adf39fceec9aee97a82e768cacd58f41e" id="r_adf39fceec9aee97a82e768cacd58f41e"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__caster_1_1DepthGradient.html">DepthGradient</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adf39fceec9aee97a82e768cacd58f41e">caster_depth_gradient</a> (float p_a, float p_b, float p_c, float p_low_pass, float p_cx, float p_cy)</td></tr>
+<tr class="memitem:ab750dcf4962b07274f9f467a3713133e" id="r_ab750dcf4962b07274f9f467a3713133e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab750dcf4962b07274f9f467a3713133e">offscreen_pass_out_of_reach</a> (bool p_offscreen_only, bool p_view_list, const <a class="el" href="structgs__shadow__caster_1_1PassPlan.html">PassPlan</a> &amp;p_plan)</td></tr>
 </table>
 <a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
 <a id="a17ba2ddb7fc4ca6645821430e47f1b5c" name="a17ba2ddb7fc4ca6645821430e47f1b5c"></a>
@@ -748,6 +750,40 @@ Functions</h2></td></tr>
           <td>(</td>
           <td class="paramtype"><a class="el" href="#a9562ea175d6832e74a9349c2e4778b5b">LightKind</a></td>          <td class="paramname"><span class="paramname"><em>p_kind</em></span></td><td>)</td>
           <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ab750dcf4962b07274f9f467a3713133e" name="ab750dcf4962b07274f9f467a3713133e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab750dcf4962b07274f9f467a3713133e">&#9670;&#160;</a></span>offscreen_pass_out_of_reach()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_shadow_caster::offscreen_pass_out_of_reach </td>
+          <td>(</td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_offscreen_only</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_view_list</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__shadow__caster_1_1PassPlan.html">PassPlan</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_plan</em></span>&#160;)</td>
         </tr>
       </table>
   </td>

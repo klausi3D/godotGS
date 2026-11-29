@@ -1,5 +1,14 @@
 var NAVTREEINDEX60 =
 {
+"structgs_1_1settings_1_1GSWindSettings.html#a2757d6e9b83c0d8349fd5c5973f7e17d":[1,0,11,0,1,3],
+"structgs_1_1settings_1_1GSWindSettings.html#a51708effa8e79842db6a2d1b8e7e8734":[0,0,16,0,1,5],
+"structgs_1_1settings_1_1GSWindSettings.html#a51708effa8e79842db6a2d1b8e7e8734":[1,0,11,0,1,5],
+"structgs_1_1settings_1_1GSWindSettings.html#a6fcfdf1731e1d5e0e56706320bc847db":[0,0,16,0,1,0],
+"structgs_1_1settings_1_1GSWindSettings.html#a6fcfdf1731e1d5e0e56706320bc847db":[1,0,11,0,1,0],
+"structgs_1_1settings_1_1GSWindSettings.html#a8885c4b5e068c22d50102e3118dac586":[0,0,16,0,1,4],
+"structgs_1_1settings_1_1GSWindSettings.html#a8885c4b5e068c22d50102e3118dac586":[1,0,11,0,1,4],
+"structgs_1_1settings_1_1GSWindSettings.html#ac8f2f762066ec6ecc5369a148d507722":[0,0,16,0,1,1],
+"structgs_1_1settings_1_1GSWindSettings.html#ac8f2f762066ec6ecc5369a148d507722":[1,0,11,0,1,1],
 "structgs_1_1settings_1_1GSWindSettings.html#ae001cb3ba331e189fd91a3ceaa4892b3":[0,0,16,0,1,2],
 "structgs_1_1settings_1_1GSWindSettings.html#ae001cb3ba331e189fd91a3ceaa4892b3":[1,0,11,0,1,2],
 "structgs__count__provenance_1_1Sample.html":[0,0,18,0],
@@ -240,14 +249,5 @@ var NAVTREEINDEX60 =
 "structgs__hlod_1_1MergeScratch.html#ae100eb7562cd7e342b9465466f2497a1":[1,0,14,13,1],
 "structgs__hlod_1_1OfflineJob.html":[0,0,21,7],
 "structgs__hlod_1_1OfflineJob.html":[1,0,14,7],
-"structgs__hlod_1_1OfflineJob.html#a09c9f9c8a9cb4d7bc5376259a7b939c1":[0,0,21,7,15],
-"structgs__hlod_1_1OfflineJob.html#a09c9f9c8a9cb4d7bc5376259a7b939c1":[1,0,14,7,15],
-"structgs__hlod_1_1OfflineJob.html#a30e04a49644b4112ebdad804b3ad7b7f":[0,0,21,7,4],
-"structgs__hlod_1_1OfflineJob.html#a30e04a49644b4112ebdad804b3ad7b7f":[1,0,14,7,4],
-"structgs__hlod_1_1OfflineJob.html#a32eb2bbf50956bdd427c9e24c87d0e62":[0,0,21,7,17],
-"structgs__hlod_1_1OfflineJob.html#a32eb2bbf50956bdd427c9e24c87d0e62":[1,0,14,7,17],
-"structgs__hlod_1_1OfflineJob.html#a3ed657a9d49901e8bb4c43d5cafcd86f":[0,0,21,7,2],
-"structgs__hlod_1_1OfflineJob.html#a3ed657a9d49901e8bb4c43d5cafcd86f":[1,0,14,7,2],
-"structgs__hlod_1_1OfflineJob.html#a626da269ddab9ac0ba1c612f3e682072":[0,0,21,7,16],
-"structgs__hlod_1_1OfflineJob.html#a626da269ddab9ac0ba1c612f3e682072":[1,0,14,7,16]
+"structgs__hlod_1_1OfflineJob.html#a09c9f9c8a9cb4d7bc5376259a7b939c1":[0,0,21,7,15]
 };

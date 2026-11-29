@@ -49,6 +49,7 @@ var classGaussianSplatSceneDirector =
     [ "compute_color_grading_signature_for_renderer", "classGaussianSplatSceneDirector.html#a5c03a8a51ab8cc7350b3896d64aa86c0", null ],
     [ "get_hlod_instance_refusal_for_node", "classGaussianSplatSceneDirector.html#a269970737bade9539745b40b29d85389", null ],
     [ "get_instance_asset_generation_for_renderer", "classGaussianSplatSceneDirector.html#a9a366b86aa622c06cebcc57f25e87bca", null ],
+    [ "get_instance_canonical_asset_generation_for_renderer", "classGaussianSplatSceneDirector.html#a387218b1b26f27016ba15f43b4479104", null ],
     [ "get_instance_color_grading", "classGaussianSplatSceneDirector.html#a3c75bbf8a5415c955530e2a634efb5d4", null ],
     [ "get_instance_count_for_renderer", "classGaussianSplatSceneDirector.html#a0c0cbeacf9428b2b3ce384078266718f", null ],
     [ "get_instance_generation_for_renderer", "classGaussianSplatSceneDirector.html#a2dc8ebb7c8cc0ac3223f291df4e3cb57", null ],

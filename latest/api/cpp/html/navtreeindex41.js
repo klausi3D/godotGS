@@ -1,5 +1,14 @@
 var NAVTREEINDEX41 =
 {
+"structGaussianSplatSettingsManager_1_1DebugOverlaySettings.html#a0484e589262ed517e664e90fbd28d956":[1,0,117,0,2],
+"structGaussianSplatSettingsManager_1_1DebugOverlaySettings.html#aa6f304de4a956dc86f017a3df49f0a9f":[1,0,117,0,1],
+"structGaussianSplatSettingsManager_1_1DebugOverlaySettings.html#ad3acc41f92d83b76ff2e034cba07a626":[1,0,117,0,0],
+"structGaussianSplatSettingsManager_1_1DebugOverlaySettings.html#ae31a01bcfc22a38d3a8b4c79c29769c4":[1,0,117,0,3],
+"structGaussianSplatWorldSubmissionContract.html":[1,0,123],
+"structGaussianSplatWorldSubmissionContract.html#a0cf891ae8988590b17e3a2f9905f53d9":[1,0,123,16],
+"structGaussianSplatWorldSubmissionContract.html#a12a7799eed77657a41feac514e40cbc1":[1,0,123,12],
+"structGaussianSplatWorldSubmissionContract.html#a1e9a2345aae7ac1425ebffd26411a879":[1,0,123,7],
+"structGaussianSplatWorldSubmissionContract.html#a2afb5b9b471d2115124d3adc37a00c4a":[1,0,123,19],
 "structGaussianSplatWorldSubmissionContract.html#a45ca9c285c0622967882995ac113c8a4":[1,0,123,17],
 "structGaussianSplatWorldSubmissionContract.html#a4f1cce96ea3a46542ceed370b98947ab":[1,0,123,5],
 "structGaussianSplatWorldSubmissionContract.html#a57a6aa95f378b347e0a2802fb4b424a9":[1,0,123,15],
@@ -240,14 +249,5 @@ var NAVTREEINDEX41 =
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1UniformBindingContract.html#ab9a961e0ab078210f31be12d8c3e16b7":[1,0,9,0,3,0],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1UniformBindingContract.html#ae46d6359bc7c7eac4829dd75aa3cd06c":[0,0,12,0,3,3],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1UniformBindingContract.html#ae46d6359bc7c7eac4829dd75aa3cd06c":[1,0,9,0,3,3],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1UniformBindingContract.html#af9da00cc57004b1297dbdf0291927318":[0,0,12,0,3,2],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1UniformBindingContract.html#af9da00cc57004b1297dbdf0291927318":[1,0,9,0,3,2],
-"structGaussianSplatting_1_1GaussianData.html":[0,0,12,13],
-"structGaussianSplatting_1_1GaussianData.html":[1,0,9,12],
-"structGaussianSplatting_1_1GaussianData.html#a05f1ba043de48aec25abc62e53658c75":[0,0,12,13,8],
-"structGaussianSplatting_1_1GaussianData.html#a05f1ba043de48aec25abc62e53658c75":[1,0,9,12,8],
-"structGaussianSplatting_1_1GaussianData.html#a1bd625adc40308875e626b23db958af6":[0,0,12,13,7],
-"structGaussianSplatting_1_1GaussianData.html#a1bd625adc40308875e626b23db958af6":[1,0,9,12,7],
-"structGaussianSplatting_1_1GaussianData.html#a240ab38524238f40be96ba5f30ac03b5":[0,0,12,13,6],
-"structGaussianSplatting_1_1GaussianData.html#a240ab38524238f40be96ba5f30ac03b5":[1,0,9,12,6]
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1UniformBindingContract.html#af9da00cc57004b1297dbdf0291927318":[0,0,12,0,3,2]
 };

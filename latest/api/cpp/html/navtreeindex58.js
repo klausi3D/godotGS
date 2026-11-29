@@ -1,5 +1,14 @@
 var NAVTREEINDEX58 =
 {
+"structStreamingUploadPipeline_1_1UploadCoalescingCandidate.html#a92fbb69be8d6980dd3321f700b8f437c":[1,0,291,1,1],
+"structStreamingUploadPipeline_1_1UploadCoalescingCandidate.html#a9637c45a3c04099278d8bc9aea186652":[1,0,291,1,2],
+"structStreamingUploadPipeline_1_1UploadCoalescingCandidate.html#ac24266c3882d042d5c7ab919c77f3579":[1,0,291,1,0],
+"structStreamingUploadPipeline_1_1UploadCoalescingPlan.html":[1,0,291,2],
+"structStreamingUploadPipeline_1_1UploadCoalescingPlan.html#a3efe212979ed669faed405d321779d0a":[1,0,291,2,0],
+"structStreamingUploadPipeline_1_1UploadCoalescingPlan.html#a3fe0dfc797917717319942cfdef04904":[1,0,291,2,1],
+"structStreamingVisibilityController_1_1CameraVelocityTracker.html":[1,0,292,2],
+"structStreamingVisibilityController_1_1CameraVelocityTracker.html#a0a6a437e0ac28ab6d4e84cd9e690e146":[1,0,292,2,3],
+"structStreamingVisibilityController_1_1CameraVelocityTracker.html#a65c9ed775471636bcd6f7d6b0ceddba4":[1,0,292,2,2],
 "structStreamingVisibilityController_1_1CameraVelocityTracker.html#a83457d259508d7a113c372b73fdb33ef":[1,0,292,2,4],
 "structStreamingVisibilityController_1_1CameraVelocityTracker.html#ab5cdb97371ec33ea01770213fdad8546":[1,0,292,2,0],
 "structStreamingVisibilityController_1_1CameraVelocityTracker.html#ae8234cdf5b17f7e7b96b326875674bdd":[1,0,292,2,1],
@@ -240,14 +249,5 @@ var NAVTREEINDEX58 =
 "structTileRenderParamsGPU.html#ab2788a4b39d38342cafbb13a9927c274":[1,0,303,46],
 "structTileRenderParamsGPU.html#ab835754f234d72c19c7a78c0911b3d90":[1,0,303,11],
 "structTileRenderParamsGPU.html#abb23258e18b799b7e079a5da969ea686":[1,0,303,10],
-"structTileRenderParamsGPU.html#abfc663562e814140d55a1523b88abdf3":[1,0,303,6],
-"structTileRenderParamsGPU.html#ac14f568905c833f3c13d39c1e2045587":[1,0,303,39],
-"structTileRenderParamsGPU.html#ac94249908aa1de06ffbd3c6ed2b407ce":[1,0,303,0],
-"structTileRenderParamsGPU.html#adf1c53b1c4d5864022926a971d092b58":[1,0,303,43],
-"structTileRenderParamsGPU.html#ae591c36b81831e164b966c3a03f31702":[1,0,303,3],
-"structTileRenderParamsGPU.html#ae642ff2220a9477dcc2e429601893e95":[1,0,303,47],
-"structTileRenderParamsGPU.html#af57dda89e52430e49320a9aee0488c8c":[1,0,303,12],
-"structTileRenderParamsGPU.html#af73d872f8b62e0053ff85c43ac80275a":[1,0,303,14],
-"structTileRendererDebugStats.html":[1,0,301],
-"structTileRendererDebugStats.html#a0336c59c1deb29fa0b94175e16ca7441":[1,0,301,47]
+"structTileRenderParamsGPU.html#abfc663562e814140d55a1523b88abdf3":[1,0,303,6]
 };

@@ -1,5 +1,11 @@
 var NAVTREEINDEX15 =
 {
+"classRenderDeviceManager.html#ab6bf6075c39c3c5caa830ede595eeff2":[1,0,229,15],
+"classRenderDeviceManager.html#ac6c64f61d76b7d97f7b4e6efe760a770":[1,0,229,20],
+"classRenderDeviceManager.html#ac9e2a10cb699d52a10c90fd33f141a4d":[1,0,229,9],
+"classRenderDeviceManager.html#ad8bce29518e94f720475313fd49363f0":[1,0,229,5],
+"classRenderDeviceManager.html#ae2ef7e55a6e3e6454fe4a5299b484c5f":[1,0,229,10],
+"classRenderDeviceOrchestrator.html":[1,0,230],
 "classRenderDeviceOrchestrator.html#a009d108e3c931224f3c3421c6e11e0af":[1,0,230,3],
 "classRenderDeviceOrchestrator.html#a019c692ee1c6e973d10a50c3c8a36cb5":[1,0,230,15],
 "classRenderDeviceOrchestrator.html#a097b9a890ee265361f2b712a334ccffa":[1,0,230,22],
@@ -243,11 +249,5 @@ var NAVTREEINDEX15 =
 "classResourceFormatLoaderGaussianSplatWorld.html#a3afce8960ef4b63d446d0421b778d2b7":[1,0,246,6],
 "classResourceFormatLoaderGaussianSplatWorld.html#a6029a231036112d18f201a42cd2311eb":[1,0,246,3],
 "classResourceFormatLoaderGaussianSplatWorld.html#a88b3bac8dcba4f0615b9cd109b9177e3":[1,0,246,5],
-"classResourceFormatLoaderGaussianSplatWorld.html#a9ad08c61d4c5ac4b5b6a838c678f6092":[1,0,246,4],
-"classResourceFormatLoaderGaussianSplatWorld.html#a9c5c5f124cf6f1bc7e2f0e19d42f2646":[1,0,246,2],
-"classResourceFormatLoaderImportedGaussianSplatWorld.html":[1,0,247],
-"classResourceFormatLoaderImportedGaussianSplatWorld.html#a09c3bcb19bd1e5fdfad6b0aae236ab06":[1,0,247,0],
-"classResourceFormatLoaderImportedGaussianSplatWorld.html#a7216b60a658ccb4cc4ad1eca64fe13e2":[1,0,247,6],
-"classResourceFormatLoaderImportedGaussianSplatWorld.html#a831c2208773800dcedf81fc68ffdbe89":[1,0,247,5],
-"classResourceFormatLoaderImportedGaussianSplatWorld.html#a8d9492329f8961e8b77c0aa66a3576a7":[1,0,247,7]
+"classResourceFormatLoaderGaussianSplatWorld.html#a9ad08c61d4c5ac4b5b6a838c678f6092":[1,0,246,4]
 };

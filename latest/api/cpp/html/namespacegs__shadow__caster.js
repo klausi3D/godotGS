@@ -7,6 +7,7 @@ var namespacegs__shadow__caster =
     [ "FootprintEigen", "structgs__shadow__caster_1_1FootprintEigen.html", "structgs__shadow__caster_1_1FootprintEigen" ],
     [ "DepthGradient", "structgs__shadow__caster_1_1DepthGradient.html", "structgs__shadow__caster_1_1DepthGradient" ],
     [ "FrameStats", "structgs__shadow__caster_1_1FrameStats.html", "structgs__shadow__caster_1_1FrameStats" ],
+    [ "OffscreenPassStats", "structgs__shadow__caster_1_1OffscreenPassStats.html", "structgs__shadow__caster_1_1OffscreenPassStats" ],
     [ "LightFrameStats", "structgs__shadow__caster_1_1LightFrameStats.html", "structgs__shadow__caster_1_1LightFrameStats" ],
     [ "CasterSource", "namespacegs__shadow__caster.html#a17ba2ddb7fc4ca6645821430e47f1b5c", [
       [ "LIGHT_VIEW_DEMAND", "namespacegs__shadow__caster.html#a17ba2ddb7fc4ca6645821430e47f1b5cafe03c479b8d2dcb478a46e5539745573", null ],
@@ -49,6 +50,7 @@ var namespacegs__shadow__caster =
     [ "godot_directional_receiver_sample", "namespacegs__shadow__caster.html#aeeab84752eb77e8258694a46d1c5b3a9", null ],
     [ "godot_shadow_clip", "namespacegs__shadow__caster.html#a44e15650d12733e02d2e5a380d1ca5c1", null ],
     [ "light_kind_name", "namespacegs__shadow__caster.html#aef6ee597d1c8d6e467838f82756eb1fc", null ],
+    [ "offscreen_pass_out_of_reach", "namespacegs__shadow__caster.html#ab750dcf4962b07274f9f467a3713133e", null ],
     [ "pancake_depth", "namespacegs__shadow__caster.html#ac47dc1db35c8847dfc1c043040fb8ca7", null ],
     [ "plan_pass", "namespacegs__shadow__caster.html#a3d9a881e6dc3e47c569d441f1ea108d2", null ],
     [ "plan_pass", "namespacegs__shadow__caster.html#a3495bc96b468dfcf7f858ebe9f8cb32c", null ],

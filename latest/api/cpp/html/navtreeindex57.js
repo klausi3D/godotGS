@@ -1,5 +1,14 @@
 var NAVTREEINDEX57 =
 {
+"structSortingStrategyConfig.html#af1788d2db8b82f17b8ce85531fb77f95":[1,0,263,3],
+"structSortingStrategyConfig.html#af7fa9c862b244c58768b43c72b8f9e87":[1,0,263,2],
+"structSortingStrategyConfig.html#afae89cbb9c0f8bd44f44b9400d25cf2b":[1,0,263,1],
+"structSphereEffectorGPU.html":[1,0,273],
+"structSphereEffectorGPU.html#a8fb537e266cf7b37f73583e63aa14061":[1,0,273,2],
+"structSphereEffectorGPU.html#ac610c64957932919e62ed08c84814a0e":[1,0,273,0],
+"structSphereEffectorGPU.html#adc097d26e75055b784c1f71b12527797":[1,0,273,1],
+"structSplatRefGPU.html":[1,0,275],
+"structSplatRefGPU.html#a4ec21b985e28506edee4a3b2f90d6467":[1,0,275,0],
 "structSplatRefGPU.html#a9a6745d83edec100036ad2dbb2729c0f":[1,0,275,1],
 "structSpzExtensionNode.html":[1,0,276],
 "structSpzExtensionNode.html#a3dbf671fd423e11969015ad45c65212b":[1,0,276,1],
@@ -240,14 +249,5 @@ var NAVTREEINDEX57 =
 "structStreamingUploadPipeline_1_1UploadBudgetState.html#a9a1427824f27f468bee1e79cbe8f3584":[1,0,291,7,0],
 "structStreamingUploadPipeline_1_1UploadBudgetState.html#af8c721e150efa3cddb8b5825beae6137":[1,0,291,7,3],
 "structStreamingUploadPipeline_1_1UploadCoalescingCandidate.html":[1,0,291,1],
-"structStreamingUploadPipeline_1_1UploadCoalescingCandidate.html#a6b192575956f46f26b0a15b486cfb97a":[1,0,291,1,3],
-"structStreamingUploadPipeline_1_1UploadCoalescingCandidate.html#a92fbb69be8d6980dd3321f700b8f437c":[1,0,291,1,1],
-"structStreamingUploadPipeline_1_1UploadCoalescingCandidate.html#a9637c45a3c04099278d8bc9aea186652":[1,0,291,1,2],
-"structStreamingUploadPipeline_1_1UploadCoalescingCandidate.html#ac24266c3882d042d5c7ab919c77f3579":[1,0,291,1,0],
-"structStreamingUploadPipeline_1_1UploadCoalescingPlan.html":[1,0,291,2],
-"structStreamingUploadPipeline_1_1UploadCoalescingPlan.html#a3efe212979ed669faed405d321779d0a":[1,0,291,2,0],
-"structStreamingUploadPipeline_1_1UploadCoalescingPlan.html#a3fe0dfc797917717319942cfdef04904":[1,0,291,2,1],
-"structStreamingVisibilityController_1_1CameraVelocityTracker.html":[1,0,292,2],
-"structStreamingVisibilityController_1_1CameraVelocityTracker.html#a0a6a437e0ac28ab6d4e84cd9e690e146":[1,0,292,2,3],
-"structStreamingVisibilityController_1_1CameraVelocityTracker.html#a65c9ed775471636bcd6f7d6b0ceddba4":[1,0,292,2,2]
+"structStreamingUploadPipeline_1_1UploadCoalescingCandidate.html#a6b192575956f46f26b0a15b486cfb97a":[1,0,291,1,3]
 };

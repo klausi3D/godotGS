@@ -407,6 +407,7 @@ var hierarchy =
     [ "GaussianSplatting::HierarchicalSplatStructure::OctreeNode", "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html", null ],
     [ "gs_hlod::OfflineJob", "structgs__hlod_1_1OfflineJob.html", null ],
     [ "gs_hlod::OfflineJobScope", "structgs__hlod_1_1OfflineJobScope.html", null ],
+    [ "gs_shadow_caster::OffscreenPassStats", "structgs__shadow__caster_1_1OffscreenPassStats.html", null ],
     [ "gs_world_frame::OriginShiftHook", "classgs__world__frame_1_1OriginShiftHook.html", null ],
     [ "gs_hlod_pack::Output", "structgs__hlod__pack_1_1Output.html", null ],
     [ "OutputCompositor::OutputCacheState", "structOutputCompositor_1_1OutputCacheState.html", null ],

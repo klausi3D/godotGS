@@ -1,5 +1,12 @@
 var NAVTREEINDEX32 =
 {
+"structGaussianImportPresetDefinition.html#ae50a83435cfd0bc7b7b9a63984770386":[1,0,84,0],
+"structGaussianImportPresetDefinition.html#af5f162b0de04c3a16c318f32a1f415c3":[1,0,84,9],
+"structGaussianMemoryStream_1_1MemoryPool.html":[1,0,85,1],
+"structGaussianMemoryStream_1_1MemoryPool.html#a32dcc483c2f5b04ee7f6261cb53c4107":[1,0,85,1,8],
+"structGaussianMemoryStream_1_1MemoryPool.html#a4477eacacc4174026e282736aa82ea99":[1,0,85,1,1],
+"structGaussianMemoryStream_1_1MemoryPool.html#a468a75afb64eef5a00d0786c0830957e":[1,0,85,1,5],
+"structGaussianMemoryStream_1_1MemoryPool.html#a4ce493527386587c86ef4ba042aa5aea":[1,0,85,1,7],
 "structGaussianMemoryStream_1_1MemoryPool.html#a7aa2fe6ec1b4697080b3a110bdb4905b":[1,0,85,1,6],
 "structGaussianMemoryStream_1_1MemoryPool.html#a8d11b541aa6eefd9d7dd4d3d149e48d9":[1,0,85,1,4],
 "structGaussianMemoryStream_1_1MemoryPool.html#ae9cd1ac675893a8081a968dc88e5e616":[1,0,85,1,2],
@@ -242,12 +249,5 @@ var NAVTREEINDEX32 =
 "structGaussianRenderDebug_1_1DebugState.html#ac3e8a861d5426f7db874ba39bd8eaab9":[0,0,3,4,34],
 "structGaussianRenderDebug_1_1DebugState.html#ac3e8a861d5426f7db874ba39bd8eaab9":[1,0,2,4,34],
 "structGaussianRenderDebug_1_1DebugState.html#ac9a519140c8e5140b9e2dc73910455e3":[0,0,3,4,30],
-"structGaussianRenderDebug_1_1DebugState.html#ac9a519140c8e5140b9e2dc73910455e3":[1,0,2,4,30],
-"structGaussianRenderDebug_1_1DebugState.html#ac9f67070195d496caffdc24f54595854":[0,0,3,4,7],
-"structGaussianRenderDebug_1_1DebugState.html#ac9f67070195d496caffdc24f54595854":[1,0,2,4,7],
-"structGaussianRenderDebug_1_1DebugState.html#ade8885492ab546b5bcefcf908c1339df":[0,0,3,4,32],
-"structGaussianRenderDebug_1_1DebugState.html#ade8885492ab546b5bcefcf908c1339df":[1,0,2,4,32],
-"structGaussianRenderDebug_1_1DebugState.html#adf7fd52d9b60e2c805818fdf7911435b":[0,0,3,4,42],
-"structGaussianRenderDebug_1_1DebugState.html#adf7fd52d9b60e2c805818fdf7911435b":[1,0,2,4,42],
-"structGaussianRenderDebug_1_1DebugState.html#ae43ce59a175d0967fb414897acabef01":[0,0,3,4,4]
+"structGaussianRenderDebug_1_1DebugState.html#ac9a519140c8e5140b9e2dc73910455e3":[1,0,2,4,30]
 };

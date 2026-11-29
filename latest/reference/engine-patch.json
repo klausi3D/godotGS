@@ -68,7 +68,7 @@
     {
       "deletion_commit": null,
       "display_path": "drivers/gles3/rasterizer_scene_gles3.cpp",
-      "last_touch_commit": "aeeb1475cb347fc9724490e410733b50f59c9003",
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
       "lines_added": 1,
       "lines_deleted": 1,
       "new_path": "drivers/gles3/rasterizer_scene_gles3.cpp",
@@ -81,7 +81,7 @@
     {
       "deletion_commit": null,
       "display_path": "drivers/gles3/rasterizer_scene_gles3.h",
-      "last_touch_commit": "aeeb1475cb347fc9724490e410733b50f59c9003",
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
       "lines_added": 1,
       "lines_deleted": 1,
       "new_path": "drivers/gles3/rasterizer_scene_gles3.h",
@@ -250,7 +250,7 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/dummy/rasterizer_scene_dummy.h",
-      "last_touch_commit": "aeeb1475cb347fc9724490e410733b50f59c9003",
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
       "lines_added": 1,
       "lines_deleted": 1,
       "new_path": "servers/rendering/dummy/rasterizer_scene_dummy.h",
@@ -302,8 +302,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp",
-      "last_touch_commit": "9b456624ebad00cb384006d4c5f558a62fff646c",
-      "lines_added": 337,
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
+      "lines_added": 338,
       "lines_deleted": 3,
       "new_path": "servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp",
       "old_path": "servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp",
@@ -354,8 +354,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_rd/renderer_scene_render_rd.cpp",
-      "last_touch_commit": "873025f5783c765caec08a39a33909d1118b9d60",
-      "lines_added": 135,
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
+      "lines_added": 160,
       "lines_deleted": 9,
       "new_path": "servers/rendering/renderer_rd/renderer_scene_render_rd.cpp",
       "old_path": "servers/rendering/renderer_rd/renderer_scene_render_rd.cpp",
@@ -367,7 +367,7 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_rd/renderer_scene_render_rd.h",
-      "last_touch_commit": "aeeb1475cb347fc9724490e410733b50f59c9003",
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
       "lines_added": 10,
       "lines_deleted": 4,
       "new_path": "servers/rendering/renderer_rd/renderer_scene_render_rd.h",
@@ -393,8 +393,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_rd/storage_rd/render_data_rd.h",
-      "last_touch_commit": "873025f5783c765caec08a39a33909d1118b9d60",
-      "lines_added": 29,
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
+      "lines_added": 32,
       "lines_deleted": 3,
       "new_path": "servers/rendering/renderer_rd/storage_rd/render_data_rd.h",
       "old_path": "servers/rendering/renderer_rd/storage_rd/render_data_rd.h",
@@ -419,8 +419,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_scene_cull.cpp",
-      "last_touch_commit": "248a30908f3bd4b0a2a880c4330dd0947bff7f80",
-      "lines_added": 213,
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
+      "lines_added": 222,
       "lines_deleted": 45,
       "new_path": "servers/rendering/renderer_scene_cull.cpp",
       "old_path": "servers/rendering/renderer_scene_cull.cpp",
@@ -432,8 +432,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_scene_cull.h",
-      "last_touch_commit": "b2034d2ddfd1becbe6a66f6c95c1fa4a057cf974",
-      "lines_added": 46,
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
+      "lines_added": 52,
       "lines_deleted": 25,
       "new_path": "servers/rendering/renderer_scene_cull.h",
       "old_path": "servers/rendering/renderer_scene_cull.h",
@@ -445,8 +445,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_scene_render.h",
-      "last_touch_commit": "b2034d2ddfd1becbe6a66f6c95c1fa4a057cf974",
-      "lines_added": 2,
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
+      "lines_added": 4,
       "lines_deleted": 1,
       "new_path": "servers/rendering/renderer_scene_render.h",
       "old_path": "servers/rendering/renderer_scene_render.h",
@@ -1194,7 +1194,7 @@
     {
       "deletion_commit": null,
       "display_path": "drivers/gles3/rasterizer_scene_gles3.cpp",
-      "last_touch_commit": "aeeb1475cb347fc9724490e410733b50f59c9003",
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
       "lines_added": 1,
       "lines_deleted": 1,
       "new_path": "drivers/gles3/rasterizer_scene_gles3.cpp",
@@ -1207,7 +1207,7 @@
     {
       "deletion_commit": null,
       "display_path": "drivers/gles3/rasterizer_scene_gles3.h",
-      "last_touch_commit": "aeeb1475cb347fc9724490e410733b50f59c9003",
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
       "lines_added": 1,
       "lines_deleted": 1,
       "new_path": "drivers/gles3/rasterizer_scene_gles3.h",
@@ -2104,7 +2104,7 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/dummy/rasterizer_scene_dummy.h",
-      "last_touch_commit": "aeeb1475cb347fc9724490e410733b50f59c9003",
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
       "lines_added": 1,
       "lines_deleted": 1,
       "new_path": "servers/rendering/dummy/rasterizer_scene_dummy.h",
@@ -2169,8 +2169,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp",
-      "last_touch_commit": "9b456624ebad00cb384006d4c5f558a62fff646c",
-      "lines_added": 337,
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
+      "lines_added": 338,
       "lines_deleted": 3,
       "new_path": "servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp",
       "old_path": "servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp",
@@ -2221,8 +2221,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_rd/renderer_scene_render_rd.cpp",
-      "last_touch_commit": "873025f5783c765caec08a39a33909d1118b9d60",
-      "lines_added": 135,
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
+      "lines_added": 160,
       "lines_deleted": 9,
       "new_path": "servers/rendering/renderer_rd/renderer_scene_render_rd.cpp",
       "old_path": "servers/rendering/renderer_rd/renderer_scene_render_rd.cpp",
@@ -2234,7 +2234,7 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_rd/renderer_scene_render_rd.h",
-      "last_touch_commit": "aeeb1475cb347fc9724490e410733b50f59c9003",
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
       "lines_added": 10,
       "lines_deleted": 4,
       "new_path": "servers/rendering/renderer_rd/renderer_scene_render_rd.h",
@@ -2260,8 +2260,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_rd/storage_rd/render_data_rd.h",
-      "last_touch_commit": "873025f5783c765caec08a39a33909d1118b9d60",
-      "lines_added": 29,
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
+      "lines_added": 32,
       "lines_deleted": 3,
       "new_path": "servers/rendering/renderer_rd/storage_rd/render_data_rd.h",
       "old_path": "servers/rendering/renderer_rd/storage_rd/render_data_rd.h",
@@ -2286,8 +2286,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_scene_cull.cpp",
-      "last_touch_commit": "248a30908f3bd4b0a2a880c4330dd0947bff7f80",
-      "lines_added": 213,
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
+      "lines_added": 222,
       "lines_deleted": 45,
       "new_path": "servers/rendering/renderer_scene_cull.cpp",
       "old_path": "servers/rendering/renderer_scene_cull.cpp",
@@ -2299,8 +2299,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_scene_cull.h",
-      "last_touch_commit": "b2034d2ddfd1becbe6a66f6c95c1fa4a057cf974",
-      "lines_added": 46,
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
+      "lines_added": 52,
       "lines_deleted": 25,
       "new_path": "servers/rendering/renderer_scene_cull.h",
       "old_path": "servers/rendering/renderer_scene_cull.h",
@@ -2312,8 +2312,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_scene_render.h",
-      "last_touch_commit": "b2034d2ddfd1becbe6a66f6c95c1fa4a057cf974",
-      "lines_added": 2,
+      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
+      "lines_added": 4,
       "lines_deleted": 1,
       "new_path": "servers/rendering/renderer_scene_render.h",
       "old_path": "servers/rendering/renderer_scene_render.h",
@@ -2560,7 +2560,7 @@
       ]
     },
     "fork_base_commit": "876b290332ec6f2e6d173d08162a02aa7e6ca46d",
-    "head_commit": "03cc32306d7913ff441471a29bc7f6c96c510cd6",
+    "head_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
     "head_ref": "HEAD",
     "label": "Godot 4.5 stable fork-point commit",
     "rename_threshold": "70%",

@@ -314,6 +314,7 @@ var annotated_dup =
       [ "FootprintEigen", "structgs__shadow__caster_1_1FootprintEigen.html", "structgs__shadow__caster_1_1FootprintEigen" ],
       [ "DepthGradient", "structgs__shadow__caster_1_1DepthGradient.html", "structgs__shadow__caster_1_1DepthGradient" ],
       [ "FrameStats", "structgs__shadow__caster_1_1FrameStats.html", "structgs__shadow__caster_1_1FrameStats" ],
+      [ "OffscreenPassStats", "structgs__shadow__caster_1_1OffscreenPassStats.html", "structgs__shadow__caster_1_1OffscreenPassStats" ],
       [ "LightFrameStats", "structgs__shadow__caster_1_1LightFrameStats.html", "structgs__shadow__caster_1_1LightFrameStats" ]
     ] ],
     [ "gs_shadow_face_cull", "namespacegs__shadow__face__cull.html", [

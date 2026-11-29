@@ -1,5 +1,14 @@
 var NAVTREEINDEX36 =
 {
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a5c4dc754357b0da151851deb10191aa2":[0,0,6,2,11],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a5c4dc754357b0da151851deb10191aa2":[1,0,5,2,11],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a5c56b02f3bde85bfe00aa22e80ee850a":[0,0,6,2,26],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a5c56b02f3bde85bfe00aa22e80ee850a":[1,0,5,2,26],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a5f6d95802b3af97921036888e56f2973":[0,0,6,2,70],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a5f6d95802b3af97921036888e56f2973":[1,0,5,2,70],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a6545f724900f298b0ef4212aa50c5edd":[0,0,6,2,13],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a6545f724900f298b0ef4212aa50c5edd":[1,0,5,2,13],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a65d9a733ba99863a19bd3e8a4bfce114":[0,0,6,2,7],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a65d9a733ba99863a19bd3e8a4bfce114":[1,0,5,2,7],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a6a2c7c6040e674b1d796ff9d387c63cf":[0,0,6,2,105],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a6a2c7c6040e674b1d796ff9d387c63cf":[1,0,5,2,105],
@@ -240,14 +249,5 @@ var NAVTREEINDEX36 =
 "structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#ab8ffd2a962ef7b4e3a8f04e1bb25f558":[0,0,7,7,27],
 "structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#ab8ffd2a962ef7b4e3a8f04e1bb25f558":[1,0,6,7,27],
 "structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#abe101356083df440468a2c522154a0cb":[0,0,7,7,14],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#abe101356083df440468a2c522154a0cb":[1,0,6,7,14],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#ac0910c7653e0c51cbf45821c05c17d30":[0,0,7,7,5],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#ac0910c7653e0c51cbf45821c05c17d30":[1,0,6,7,5],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#ad31b561ebc4f6362ced01ea10e7b3c53":[0,0,7,7,4],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#ad31b561ebc4f6362ced01ea10e7b3c53":[1,0,6,7,4],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#ad5a95714d079186a0dbdba7b14fb9785":[0,0,7,7,7],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#ad5a95714d079186a0dbdba7b14fb9785":[1,0,6,7,7],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#ae1405a258ab29ed6867ab4f7670be777":[0,0,7,7,0],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#ae1405a258ab29ed6867ab4f7670be777":[1,0,6,7,0],
-"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#ae5f8748cc8e8faa7f3cade45250f168f":[0,0,7,7,22]
+"structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#abe101356083df440468a2c522154a0cb":[1,0,6,7,14]
 };

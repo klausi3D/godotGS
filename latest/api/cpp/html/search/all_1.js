@@ -96,7 +96,7 @@ var searchData=
   ['_5frelease_5fpooled_5ffile_93',['_release_pooled_file',['../classStagedFileChunkPayloadSource.html#ab4edd16d07edfc16415347629fa52304',1,'StagedFileChunkPayloadSource']]],
   ['_5frelease_5fresident_5fcontract_5fbuffers_94',['_release_resident_contract_buffers',['../classGaussianSplatRenderer.html#a3db8b02738aeb957882c96a0a73fa8b7',1,'GaussianSplatRenderer']]],
   ['_5frelease_5fshared_5fdynamic_5fasset_95',['_release_shared_dynamic_asset',['../classGaussianSplatRenderer.html#a8857b70873e25a02d15787e3517fb7f7',1,'GaussianSplatRenderer']]],
-  ['_5frender_5fhlod_5fshadow_5fcasters_96',['_render_hlod_shadow_casters',['../classGaussianSplatRenderer.html#a3bb59860271b90882f2617ef32b9dfab',1,'GaussianSplatRenderer']]],
+  ['_5frender_5fhlod_5fshadow_5fcasters_96',['_render_hlod_shadow_casters',['../classGaussianSplatRenderer.html#a2b0a18af75b7417722c16eb871ec8122',1,'GaussianSplatRenderer']]],
   ['_5frender_5fresident_5fframe_97',['_render_resident_frame',['../classGaussianSplatRenderer.html#a1395fc6458ca28d196e47e51eaf746b8',1,'GaussianSplatRenderer']]],
   ['_5freset_5flegacy_5fstreaming_5fdata_5fpath_5fstate_98',['_reset_legacy_streaming_data_path_state',['../classGaussianSplatRenderer.html#a6cdd25da093a33ac7cd828d9b894d4ce',1,'GaussianSplatRenderer']]],
   ['_5freset_5fpass_5funiform_5fsets_99',['_reset_pass_uniform_sets',['../classRadixSort.html#a4aa3fa66183c8345cac5616f604042b3',1,'RadixSort']]],

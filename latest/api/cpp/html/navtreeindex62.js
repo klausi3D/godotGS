@@ -1,5 +1,14 @@
 var NAVTREEINDEX62 =
 {
+"structgs__hlod_1_1TiledBakeChunk.html#abf0931524b083ecb7673ccefbe534b5b":[1,0,14,30,0],
+"structgs__hlod_1_1TiledBakeChunkInfo.html":[0,0,21,29],
+"structgs__hlod_1_1TiledBakeChunkInfo.html":[1,0,14,29],
+"structgs__hlod_1_1TiledBakeChunkInfo.html#a47bb27a019e49e5b3bdb3cd17246e0e2":[0,0,21,29,1],
+"structgs__hlod_1_1TiledBakeChunkInfo.html#a47bb27a019e49e5b3bdb3cd17246e0e2":[1,0,14,29,1],
+"structgs__hlod_1_1TiledBakeChunkInfo.html#a5b41bba72daf7d8eb397614cd660e00c":[0,0,21,29,0],
+"structgs__hlod_1_1TiledBakeChunkInfo.html#a5b41bba72daf7d8eb397614cd660e00c":[1,0,14,29,0],
+"structgs__hlod_1_1TiledBakeChunkInfo.html#ae2acd3770e6aa8998a1c9adaf1e9c55f":[0,0,21,29,2],
+"structgs__hlod_1_1TiledBakeChunkInfo.html#ae2acd3770e6aa8998a1c9adaf1e9c55f":[1,0,14,29,2],
 "structgs__hlod_1_1TiledBakeLimits.html":[0,0,21,32],
 "structgs__hlod_1_1TiledBakeLimits.html":[1,0,14,32],
 "structgs__hlod_1_1TiledBakeLimits.html#a3e226278e4aa3adac73aa58f7cbc74fa":[0,0,21,32,1],
@@ -240,14 +249,5 @@ var NAVTREEINDEX62 =
 "structgs__hlod__bundle_1_1InstanceAsset.html#a448c5431e95307da7af496c636883c21":[1,0,16,4,3],
 "structgs__hlod__bundle_1_1InstanceAsset.html#a49b29789fb1d7a28f041e7345cedddab":[0,0,23,4,4],
 "structgs__hlod__bundle_1_1InstanceAsset.html#a49b29789fb1d7a28f041e7345cedddab":[1,0,16,4,4],
-"structgs__hlod__bundle_1_1InstanceAsset.html#a7232468b4ea76c87c67e6fd72051b063":[0,0,23,4,6],
-"structgs__hlod__bundle_1_1InstanceAsset.html#a7232468b4ea76c87c67e6fd72051b063":[1,0,16,4,6],
-"structgs__hlod__bundle_1_1InstanceAsset.html#a7d300a75c094fc0909c21203096bc23b":[0,0,23,4,2],
-"structgs__hlod__bundle_1_1InstanceAsset.html#a7d300a75c094fc0909c21203096bc23b":[1,0,16,4,2],
-"structgs__hlod__bundle_1_1InstanceAsset.html#aaff97bdbc738575b90ff19ca09fc0b41":[0,0,23,4,0],
-"structgs__hlod__bundle_1_1InstanceAsset.html#aaff97bdbc738575b90ff19ca09fc0b41":[1,0,16,4,0],
-"structgs__hlod__bundle_1_1InstanceAsset.html#ad5a7a0882c367232d47fbbf059f673d4":[0,0,23,4,1],
-"structgs__hlod__bundle_1_1InstanceAsset.html#ad5a7a0882c367232d47fbbf059f673d4":[1,0,16,4,1],
-"structgs__hlod__bundle_1_1InstanceAsset.html#ada4f1968532913fd7d86c681aea5bb64":[0,0,23,4,5],
-"structgs__hlod__bundle_1_1InstanceAsset.html#ada4f1968532913fd7d86c681aea5bb64":[1,0,16,4,5]
+"structgs__hlod__bundle_1_1InstanceAsset.html#a7232468b4ea76c87c67e6fd72051b063":[0,0,23,4,6]
 };
