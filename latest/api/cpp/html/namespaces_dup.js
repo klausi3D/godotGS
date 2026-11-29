@@ -68,6 +68,7 @@ var namespaces_dup =
     ] ],
     [ "gs_hlod_objects_only", "namespacegs__hlod__objects__only.html", "namespacegs__hlod__objects__only" ],
     [ "gs_hlod_pack", "namespacegs__hlod__pack.html", "namespacegs__hlod__pack" ],
+    [ "gs_hlod_resident_auto_tree", "namespacegs__hlod__resident__auto__tree.html", "namespacegs__hlod__resident__auto__tree" ],
     [ "gs_hlod_runtime", "namespacegs__hlod__runtime.html", "namespacegs__hlod__runtime" ],
     [ "gs_hlod_world_placement", "namespacegs__hlod__world__placement.html", [
       [ "fill_row", "namespacegs__hlod__world__placement.html#af6606fa1bc7daf30a1b437f875063c1e", null ],

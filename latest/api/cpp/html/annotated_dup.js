@@ -281,6 +281,12 @@ var annotated_dup =
       [ "Output", "structgs__hlod__pack_1_1Output.html", "structgs__hlod__pack_1_1Output" ],
       [ "PayloadView", "structgs__hlod__pack_1_1PayloadView.html", "structgs__hlod__pack_1_1PayloadView" ]
     ] ],
+    [ "gs_hlod_resident_auto_tree", "namespacegs__hlod__resident__auto__tree.html", [
+      [ "Budget", "structgs__hlod__resident__auto__tree_1_1Budget.html", "structgs__hlod__resident__auto__tree_1_1Budget" ],
+      [ "SourceKey", "structgs__hlod__resident__auto__tree_1_1SourceKey.html", "structgs__hlod__resident__auto__tree_1_1SourceKey" ],
+      [ "Build", "structgs__hlod__resident__auto__tree_1_1Build.html", "structgs__hlod__resident__auto__tree_1_1Build" ],
+      [ "BuildOptions", "structgs__hlod__resident__auto__tree_1_1BuildOptions.html", "structgs__hlod__resident__auto__tree_1_1BuildOptions" ]
+    ] ],
     [ "gs_hlod_runtime", "namespacegs__hlod__runtime.html", [
       [ "LeafEdit", "structgs__hlod__runtime_1_1LeafEdit.html", "structgs__hlod__runtime_1_1LeafEdit" ],
       [ "NodeResidency", "classgs__hlod__runtime_1_1NodeResidency.html", "classgs__hlod__runtime_1_1NodeResidency" ],

@@ -23,9 +23,11 @@ digraph "gaussian_splat_hlod_tiled_bake.h"
   Node7 -> Node6 [id="edge9_Node000007_Node000006",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node7 -> Node9 [id="edge10_Node000007_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node9 [id="Node000009",label="gaussian_splat_hlod\l_tiled_workers.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__splat__hlod__tiled__workers_8cpp.html",tooltip=" "];
-  Node1 -> Node10 [id="edge11_Node000001_Node000010",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node10 [id="Node000010",label="gs_auto_tree_source.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gs__auto__tree__source_8h.html",tooltip=" "];
-  Node10 -> Node4 [id="edge12_Node000010_Node000004",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node10 -> Node11 [id="edge13_Node000010_Node000011",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node11 [id="Node000011",label="gs_auto_tree_source.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gs__auto__tree__source_8cpp.html",tooltip=" "];
+  Node7 -> Node10 [id="edge11_Node000007_Node000010",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node10 [id="Node000010",label="hlod_resident_auto\l_tree.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__resident__auto__tree_8cpp.html",tooltip=" "];
+  Node1 -> Node11 [id="edge12_Node000001_Node000011",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node11 [id="Node000011",label="gs_auto_tree_source.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gs__auto__tree__source_8h.html",tooltip=" "];
+  Node11 -> Node4 [id="edge13_Node000011_Node000004",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node11 -> Node12 [id="edge14_Node000011_Node000012",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node12 [id="Node000012",label="gs_auto_tree_source.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gs__auto__tree__source_8cpp.html",tooltip=" "];
 }

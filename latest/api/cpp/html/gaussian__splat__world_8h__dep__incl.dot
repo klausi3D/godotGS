@@ -29,6 +29,8 @@ digraph "gaussian_splat_world.h"
   Node1 -> Node12 [id="edge12_Node000001_Node000012",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node12 [id="Node000012",label="gs_auto_tree_source.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gs__auto__tree__source_8cpp.html",tooltip=" "];
   Node1 -> Node13 [id="edge13_Node000001_Node000013",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node13 [id="Node000013",label="ply_loader.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$ply__loader_8cpp.html",tooltip=" "];
-  Node1 -> Node9 [id="edge14_Node000001_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node13 [id="Node000013",label="hlod_resident_auto\l_tree.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__resident__auto__tree_8cpp.html",tooltip=" "];
+  Node1 -> Node14 [id="edge14_Node000001_Node000014",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node14 [id="Node000014",label="ply_loader.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$ply__loader_8cpp.html",tooltip=" "];
+  Node1 -> Node9 [id="edge15_Node000001_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
 }

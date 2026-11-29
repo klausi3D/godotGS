@@ -11,4 +11,6 @@ digraph "gaussian_splat_hlod_tiled_internal.h"
   Node3 [id="Node000003",label="gaussian_splat_hlod\l_tiled_bake.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__splat__hlod__tiled__bake_8cpp.html",tooltip=" "];
   Node1 -> Node4 [id="edge3_Node000001_Node000004",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node4 [id="Node000004",label="gaussian_splat_hlod\l_tiled_workers.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__splat__hlod__tiled__workers_8cpp.html",tooltip=" "];
+  Node1 -> Node5 [id="edge4_Node000001_Node000005",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node5 [id="Node000005",label="hlod_resident_auto\l_tree.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__resident__auto__tree_8cpp.html",tooltip=" "];
 }

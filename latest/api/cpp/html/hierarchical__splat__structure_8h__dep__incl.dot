@@ -147,14 +147,14 @@ digraph "hierarchical_splat_structure.h"
   Node72 [id="Node000072",label="gaussian_splat_world\l_io.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gaussian__splat__world__io_8cpp.html",tooltip=" "];
   Node67 -> Node28 [id="edge94_Node000067_Node000028",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node51 -> Node72 [id="edge95_Node000051_Node000072",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node51 -> Node76 [id="edge96_Node000051_Node000076",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node76 [id="Node000076",label="gaussian_splat_world\l_submission_contract.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__world__submission__contract_8h.html",tooltip=" "];
-  Node76 -> Node2 [id="edge97_Node000076_Node000002",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node51 -> Node77 [id="edge96_Node000051_Node000077",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node77 [id="Node000077",label="gaussian_splat_world\l_submission_contract.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gaussian__splat__world__submission__contract_8h.html",tooltip=" "];
+  Node77 -> Node2 [id="edge97_Node000077_Node000002",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node51 -> Node34 [id="edge98_Node000051_Node000034",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node51 -> Node17 [id="edge99_Node000051_Node000017",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node51 -> Node32 [id="edge100_Node000051_Node000032",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node51 -> Node9 [id="edge101_Node000051_Node000009",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node51 -> Node20 [id="edge102_Node000051_Node000020",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node77 [id="edge103_Node000001_Node000077",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node77 [id="Node000077",label="hierarchical_splat\l_structure.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hierarchical__splat__structure_8cpp.html",tooltip=" "];
+  Node1 -> Node78 [id="edge103_Node000001_Node000078",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node78 [id="Node000078",label="hierarchical_splat\l_structure.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hierarchical__splat__structure_8cpp.html",tooltip=" "];
 }
