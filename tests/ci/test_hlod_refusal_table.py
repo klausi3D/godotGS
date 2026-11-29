@@ -1,6 +1,6 @@
 """CLN-RT01: the HLOD route's setup refusal keys, derived from source, against the owner table.
 
-Source/wiring contracts only; not runtime or GPU evidence. The key set is derived from the four functions that
+Source/wiring contracts only; not runtime or GPU evidence. The key set is derived from the five functions that
 decide whether a setup can take the HLOD route, and from the LOD-off leaves-cut verdict (one-route PR-7, OD-3)
 (docs/reference/hlod_refusal_owners.json names them), so the table
 cannot drift: a new key without a row fails, and so does a row whose key no source emits any more. A source that
@@ -24,6 +24,7 @@ WORLD_3D = MODULE / "nodes/gaussian_splat_world_3d.cpp"
 AUTO_ROUTE = MODULE / "lod/hlod_auto_route.h"
 LOD_OFF = MODULE / "renderer/hlod_lod_off_cut.h"
 DIAGNOSTICS = MODULE / "renderer/render_diagnostics_orchestrator.cpp"
+RESIDENT_AUTO_TREE = MODULE / "lod/hlod_resident_auto_tree.cpp"
 
 LITERAL = r'"([A-Za-z0-9_:]+)"'
 
@@ -84,6 +85,11 @@ def lod_off_refusal_keys():
                              "hlod_lod_off_refusal_reason()")
 
 
+def resident_auto_tree_keys():
+    # One-route PR-6 (OD-1): the hlod_reason of a resident world without a tree whose in-core tree was refused.
+    return returned_literals(source_body(RESIDENT_AUTO_TREE, "const char *refusal_reason("), "refusal_reason()")
+
+
 def plan_world_keys(domain_keys):
     code = source_body(AUTO_ROUTE, "inline WorldPlan plan_world(")
     keys = set()
@@ -116,6 +122,7 @@ def derived_rows():
     rows.update(("plan_world", key) for key in plan_world_keys(domains))
     rows.update(("hlod_shadow_route_refusal", key) for key in shadow_route_refusal_keys())
     rows.update(("hlod_lod_off_refusal", key) for key in lod_off_refusal_keys())
+    rows.update(("hlod_resident_auto_tree_refusal", key) for key in resident_auto_tree_keys())
     return rows
 
 
@@ -145,7 +152,7 @@ class HlodRefusalTable(unittest.TestCase):
         derived = derived_rows()
         # Lower bound: the parsers must still see each source. Every source emits at least one key today.
         for source in ("hlod_streaming_unsupported_reason", "hlod_auto_route_refusal", "plan_world",
-                       "hlod_shadow_route_refusal", "hlod_lod_off_refusal"):
+                       "hlod_shadow_route_refusal", "hlod_lod_off_refusal", "hlod_resident_auto_tree_refusal"):
             self.assertTrue(any(s == source for s, _ in derived), f"no key derived from {source}")
         table = {(row["source"], row["key"]) for row in load_table()["rows"]}
         self.assertEqual(len(table), len(load_table()["rows"]), "duplicate (source, key) rows in the owner table")

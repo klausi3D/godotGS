@@ -124,6 +124,11 @@ func _run() -> void:
         return
 
     print("=== GPU Streaming & Sorter Stress Test ===")
+    # One-route PR-6 (OD-1): a resident world without an HLOD tree now takes the HLOD route through an in-core tree. This
+    # stress test measures the chunk-streaming route of such worlds (every tier's data_source must be a streaming one, per
+    # the tier budget's max_fallback_rate), so it pins the documented opt-out (exact old routing) for this process. Nothing
+    # is saved. Goes away with the opt-out (one-route PR-11) and the chunk route (PR-13).
+    ProjectSettings.set_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", false)
     renderer = GaussianSplatRenderer.new()
     if renderer == null:
         _record_failure("Failed to create GaussianSplatRenderer instance")

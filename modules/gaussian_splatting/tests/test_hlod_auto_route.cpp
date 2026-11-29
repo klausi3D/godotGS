@@ -4,9 +4,11 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
+#include "../core/gaussian_splat_hlod_job.h"
 #include "../core/gs_project_settings.h"
 #include "../io/gaussian_splat_world_io.h"
 #include "../lod/hlod_auto_route.h"
+#include "../lod/hlod_resident_auto_tree.h"
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/quantization_config.h"
@@ -166,7 +168,8 @@ static Ref<GaussianData> wall_data(uint32_t p_count, bool p_mixed_dc = false) {
 	return data;
 }
 
-enum class Tree { NONE, RESIDENT, PAGED, FILE_BACKED };
+// RESIDENT_NONE (one-route PR-6): a resident world without a tree, never saved - what set_gaussian_data() builds (case C2b).
+enum class Tree { NONE, RESIDENT, PAGED, FILE_BACKED, RESIDENT_NONE };
 
 // Every world is loaded from a file, as an imported world is. NONE and FILE_BACKED: the streamable v3 file a generic
 // ResourceSaver::save() writes (without / with the baked tree), loaded as ResourceLoader does (file-backed payload).
@@ -176,6 +179,9 @@ static Ref<GaussianSplatWorld> load_world(Tree p_tree, String &r_path, bool p_mi
 	Ref<GaussianSplatWorld> source;
 	source.instantiate();
 	source->set_gaussian_data(wall_data(4, p_mixed_dc));
+	if (p_tree == Tree::RESIDENT_NONE) {
+		return source;
+	}
 	const bool tree = p_tree != Tree::NONE;
 	if (tree && source->bake_hlod() != OK) { return Ref<GaussianSplatWorld>(); }
 	r_path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_auto_route_%d_%d.gsplatworld", int(p_tree), int64_t(OS::get_singleton()->get_ticks_usec())));
@@ -222,6 +228,10 @@ struct RouteResult {
 	int world_count = 0;
 	bool had_demotion_callback = false; // the first submission carried the node's demotion callback
 	bool before_had_snapshot = false; // the first submission (before demote_cause) carried a snapshot
+	// One-route PR-6: the node submitted a private auto-tree candidate, and the source world after the submission.
+	bool auto_tree_candidate = false;
+	bool source_has_tree = false;
+	bool source_data_unchanged = false;
 };
 
 static RouteResult run_case(const RouteCase &p_case) {
@@ -250,6 +260,8 @@ static RouteResult run_case(const RouteCase &p_case) {
 	const bool previous_quantized = g_quantization_config.per_chunk_quantization;
 	g_quantization_config.per_chunk_quantization = p_case.quantized;
 	Ref<GaussianSplatWorld> world = load_world(p_case.tree, path, p_case.mixed_dc);
+	const Ref<GaussianData> source_data = world.is_valid() ? world->get_gaussian_data() : Ref<GaussianData>();
+	const uint64_t source_revision = source_data.is_valid() ? source_data->get_content_revision() : 0u;
 	LocalVector<Node3D *> nodes;
 	GaussianSplatWorld3D *world_node = nullptr;
 	if (world.is_null()) {
@@ -298,6 +310,10 @@ static RouteResult run_case(const RouteCase &p_case) {
 			result.hlod_world_submission = director->test_has_hlod_world_submission_for_scenario(root->get_world_3d()->get_scenario(),
 					uint64_t(world_node->get_instance_id()));
 			result.still_paged = world->has_hlod_paged_source();
+			result.auto_tree_candidate = world_node->get_hlod_auto_tree_world_for_testing().is_valid();
+			result.source_has_tree = world->has_hlod_tree();
+			result.source_data_unchanged = world->get_gaussian_data() == source_data &&
+					(source_data.is_null() || source_data->get_content_revision() == source_revision);
 			result.world_count = world->get_gaussian_data().is_valid() ? world->get_gaussian_data()->get_count() : 0;
 		}
 	}
@@ -1049,3 +1065,541 @@ TEST_CASE("[GaussianSplatting][HLOD] world placement (one-route PR-8): a moved w
 }
 
 } // namespace TestHlodWorldPlacement
+
+// One-route PR-6 (owner decision OD-1, ADR one-route section 12.7.2 case C2b): a resident world without an HLOD tree gets
+// an automatic in-core rule-1 tree at submission (lod/hlod_resident_auto_tree.h) and takes the HLOD route; over the
+// budget, or when the bake fails, it is refused loudly with an hlod_auto_tree_* key and counted. CPU only (no
+// RenderingDevice). Red proof: GODOTGS_TEST_RESIDENT_AUTO_TREE_OFF=1 restores the base submission (no candidate), and
+// the success and refusal expectations below fail; the determinism case does not depend on the switch.
+namespace TestHlodResidentAutoTree {
+namespace art = gs_hlod_resident_auto_tree;
+using TestHlodAutoRoute::CUT_KEY;
+using TestHlodAutoRoute::ROUTE_KEY;
+using TestHlodAutoRoute::RouteCase;
+using TestHlodAutoRoute::RouteResult;
+using TestHlodAutoRoute::Tree;
+using TestHlodAutoRoute::run_case;
+using TestHlodAutoRoute::wall_data;
+
+// Deterministic splats spread over a 64 m box: more than kMaxNodeSplats, so the tree has interior payloads.
+static Ref<GaussianData> spread_data(uint32_t p_count, uint32_t p_seed) {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats;
+	splats.resize(p_count);
+	uint32_t state = p_seed;
+	auto next = [&state]() {
+		state = state * 1664525u + 1013904223u;
+		return float(state >> 8) / float(1u << 24);
+	};
+	for (uint32_t i = 0; i < p_count; ++i) {
+		// Centres on a 1/1024 m lattice: the resident snapshot admits only centres that its node-relative float form
+		// reconstructs exactly (hlod_center_reconstruction_not_exact); that contract is the route's, not this bake's.
+		auto snap = [](float p_value) { return std::round(p_value * 1024.0f) / 1024.0f; };
+		splats[i].position = Vector3(snap(next() * 64.0f - 32.0f), snap(next() * 8.0f), snap(next() * 64.0f - 32.0f));
+		const float s = 0.02f + next() * 0.1f;
+		splats[i].scale = Vector3(s, s * 0.5f, s);
+		splats[i].rotation = Quaternion();
+		splats[i].opacity = 0.25f + next() * 0.7f;
+		splats[i].sh_dc = Color(next(), next(), next(), 1.0f);
+	}
+	LocalVector<Vector3> sh;
+	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+	return data;
+}
+
+static bool same_node(const GaussianSplatHlodNode &a, const GaussianSplatHlodNode &b) {
+	return a.cell.ix == b.cell.ix && a.cell.iy == b.cell.iy && a.cell.iz == b.cell.iz && a.cell.e == b.cell.e &&
+			a.aabb_min == b.aabb_min && a.aabb_max == b.aabb_max && a.radius == b.radius && a.geometric_error == b.geometric_error &&
+			a.parent == b.parent && a.first_child == b.first_child && a.child_count == b.child_count &&
+			a.payload_first == b.payload_first && a.payload_count == b.payload_count && a.flags == b.flags;
+}
+
+// Byte-equal trees and payloads (leaves in leaf order, interiors).
+static String compare_worlds(const Ref<GaussianSplatWorld> &a, const Ref<GaussianSplatWorld> &b) {
+	if (a.is_null() || b.is_null() || !a->has_hlod_tree() || !b->has_hlod_tree()) { return "a world has no tree"; }
+	const GaussianSplatHlodTree &ta = a->get_hlod_tree();
+	const GaussianSplatHlodTree &tb = b->get_hlod_tree();
+	if (ta.nodes.size() != tb.nodes.size()) { return vformat("node count %d vs %d", ta.nodes.size(), tb.nodes.size()); }
+	if (ta.leaf_splat_count != tb.leaf_splat_count || ta.interior_splat_count != tb.interior_splat_count) { return "splat counts differ"; }
+	for (uint32_t i = 0; i < ta.nodes.size(); ++i) {
+		if (!same_node(ta.nodes[i], tb.nodes[i])) { return vformat("node %d differs", i); }
+	}
+	if (ta.interior_gaussians.size() != tb.interior_gaussians.size() ||
+			(ta.interior_gaussians.size() > 0 &&
+					std::memcmp(ta.interior_gaussians.ptr(), tb.interior_gaussians.ptr(), ta.interior_gaussians.size() * sizeof(Gaussian)) != 0)) {
+		return "interior payloads differ";
+	}
+	const Ref<GaussianData> da = a->get_gaussian_data(), db = b->get_gaussian_data();
+	if (da.is_null() || db.is_null() || da->get_count() != db->get_count()) { return "leaf payload counts differ"; }
+	if (std::memcmp(da->get_gaussians(), db->get_gaussians(), size_t(da->get_count()) * sizeof(Gaussian)) != 0) { return "leaf payloads differ"; }
+	return String();
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] resident auto tree (one-route PR-6): the in-core tree is the public rule-1 bake, deterministic, and leaves the source alone") {
+	Ref<GaussianSplatWorld> source;
+	source.instantiate();
+	const Ref<GaussianData> data = spread_data(40000u, 7u);
+	source->set_gaussian_data(data);
+	const uint64_t revision = data->get_content_revision();
+	CHECK(art::applies(**source));
+	const art::Build first = art::build(source, art::Budget());
+	const art::Build second = art::build(source, art::Budget());
+	if (first.world.is_null() || second.world.is_null()) {
+		FAIL("the in-core bake was refused: ", art::refusal_reason(first.refusal) ? art::refusal_reason(first.refusal) : "", " ", first.detail, " / ",
+				art::refusal_reason(second.refusal) ? art::refusal_reason(second.refusal) : "", " ", second.detail);
+		return;
+	}
+	CHECK(first.refusal == art::Refusal::NONE);
+	CHECK(first.reserved_bytes > 0u);
+	CHECK(first.world != second.world);
+	// Not vacuous: a tree with interior payloads over every source splat.
+	CHECK(first.world->get_hlod_tree().interior_splat_count > 0u);
+	CHECK(first.world->get_hlod_tree().nodes.size() > 1u);
+	CHECK(first.world->get_gaussian_data()->get_count() == 40000);
+	// Deterministic: two bakes of the same source are byte-equal.
+	const String repeat = compare_worlds(first.world, second.world);
+	CHECK_MESSAGE(repeat.is_empty(), repeat);
+	// The same tree as the public rule-1 bake (GaussianSplatWorld::bake_hlod()) outside any job.
+	Ref<GaussianSplatWorld> reference;
+	reference.instantiate();
+	reference->set_gaussian_data(data);
+	if (reference->bake_hlod() != OK) { FAIL("the reference bake failed"); return; }
+	const String identity = compare_worlds(first.world, reference);
+	CHECK_MESSAGE(identity.is_empty(), identity);
+	// The candidate's runtime snapshot is admitted (what the node submits).
+	Ref<GaussianSplatHlodRuntimeData> snapshot;
+	String reason;
+	CHECK_MESSAGE(first.world->capture_hlod_runtime_snapshot(snapshot, reason) == OK, reason);
+	// The source is untouched: no tree, the same payload object and revision.
+	CHECK_FALSE(source->has_hlod_tree());
+	CHECK(source->get_gaussian_data() == data);
+	CHECK(data->get_content_revision() == revision);
+	CHECK(art::applies(**source));
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] resident auto tree (one-route PR-6): each budget refuses before publishing, with its key") {
+	Ref<GaussianSplatWorld> source;
+	source.instantiate();
+	source->set_gaussian_data(spread_data(20000u, 3u));
+	struct Case {
+		art::Budget budget;
+		art::Refusal refusal;
+		const char *key;
+	};
+	art::Budget splats, bytes, wall;
+	splats.max_splats = 19999u;
+	bytes.max_bake_bytes = 1u << 20; // far below the reservation of 20000 splats
+	wall.max_wall_usec = 0u; // the deadline has passed at the job's first check
+	const Case cases[] = {
+		{ splats, art::Refusal::OVER_SPLAT_BUDGET, "hlod_auto_tree_over_splat_budget" },
+		{ bytes, art::Refusal::OVER_MEMORY_BUDGET, "hlod_auto_tree_over_memory_budget" },
+		{ wall, art::Refusal::OVER_TIME_BUDGET, "hlod_auto_tree_over_time_budget" },
+	};
+	for (const Case &c : cases) {
+		const art::Build b = art::build(source, c.budget);
+		CHECK_MESSAGE(b.world.is_null(), c.key);
+		CHECK_MESSAGE(b.refusal == c.refusal, c.key, " got ", art::refusal_reason(b.refusal) ? art::refusal_reason(b.refusal) : "none", " ", b.detail);
+		CHECK(String(art::refusal_reason(b.refusal) ? art::refusal_reason(b.refusal) : "") == String(c.key));
+		CHECK_FALSE(source->has_hlod_tree());
+	}
+	// At the budget, not over it: the same world bakes.
+	art::Budget exact;
+	exact.max_splats = 20000u;
+	CHECK(art::build(source, exact).world.is_valid());
+	// The process-wide job slot is held by another offline job: refused, not waited for.
+	gs_hlod::OfflineJob other;
+	{
+		gs_hlod::OfflineJobScope held(other);
+		if (!held.acquired) { FAIL("the offline job slot is busy before the case"); return; }
+		const art::Build b = art::build(source, art::Budget());
+		CHECK(b.refusal == art::Refusal::BAKE_BUSY);
+		CHECK(b.world.is_null());
+	}
+	CHECK(art::refusal_reason(art::Refusal::NONE) == nullptr);
+}
+
+// A SceneTree with the director, a resident world without a tree and its node, at the registered settings defaults.
+struct C2bScene {
+	SceneTree *tree = nullptr;
+	Window *root = nullptr;
+	ProjectSettings *ps = nullptr;
+	GaussianSplatSceneDirector *director = nullptr;
+	bool owns_director = false;
+	bool had_cut = false, had_route = false;
+	Variant prev_cut, prev_route;
+	Ref<GaussianSplatWorld> world;
+	GaussianSplatWorld3D *node = nullptr;
+	String failure;
+
+	explicit C2bScene(const art::Budget *p_budget) {
+		tree = SceneTree::get_singleton();
+		root = tree ? tree->get_root() : nullptr;
+		ps = ProjectSettings::get_singleton();
+		if (!root || !ps || root->get_world_3d().is_null()) { failure = "SceneTree root with a World3D required"; return; }
+		director = GaussianSplatSceneDirector::get_singleton();
+		owns_director = director == nullptr;
+		if (owns_director) { director = memnew(GaussianSplatSceneDirector); }
+		had_cut = ps->has_setting(CUT_KEY);
+		had_route = ps->has_setting(ROUTE_KEY);
+		prev_cut = had_cut ? ps->get_setting(CUT_KEY) : Variant();
+		prev_route = had_route ? ps->get_setting(ROUTE_KEY) : Variant();
+		ps->set_setting(CUT_KEY, ps->property_get_revert(CUT_KEY));
+		ps->set_setting(ROUTE_KEY, ps->property_get_revert(ROUTE_KEY));
+		art::set_budget_override_for_test(p_budget);
+		world.instantiate();
+		world->set_gaussian_data(wall_data(4));
+		node = memnew(GaussianSplatWorld3D);
+		node->set_auto_apply_on_ready(false);
+		node->set_world(world);
+		root->add_child(node);
+		tree->process(0.0);
+		node->apply_world();
+	}
+	bool submission(GaussianSplatSceneDirector::WorldSubmission &r_submission) const {
+		r_submission = GaussianSplatSceneDirector::WorldSubmission();
+		return director && node && director->get_world_submission(node->get_instance_id(), &r_submission);
+	}
+	void flush() const {
+		if (CallQueue *queue = MessageQueue::get_main_singleton()) { queue->flush(); }
+	}
+	~C2bScene() {
+		if (node) {
+			root->remove_child(node);
+			memdelete(node);
+		}
+		if (tree) { tree->process(0.0); }
+		world.unref();
+		art::set_budget_override_for_test(nullptr);
+		if (owns_director) { memdelete(director); }
+		if (ps) {
+			if (had_cut) { ps->set_setting(CUT_KEY, prev_cut); } else { ps->clear(CUT_KEY); }
+			if (had_route) { ps->set_setting(ROUTE_KEY, prev_route); } else { ps->clear(ROUTE_KEY); }
+		}
+	}
+};
+
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tree (one-route PR-6): a resident world without a tree takes the HLOD route; the opt-out and a refused domain keep theirs") {
+	const int32_t RESIDENT = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
+	const int32_t STREAMING = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
+	for (bool opt_out : { false, true }) {
+		for (uint32_t nodes : { 0u, 2u }) {
+			const uint64_t builds_before = art::builds().load();
+			const uint64_t refusals_before = art::refusals().load();
+			RouteCase c;
+			c.tree = Tree::RESIDENT_NONE;
+			c.opt_out = opt_out;
+			c.nodes = nodes;
+			const RouteResult r = run_case(c);
+			const String what = vformat("opt_out=%d nodes=%d", opt_out, nodes);
+			if (!r.ok) { FAIL(what, ": ", r.failure); return; }
+			const GaussianSplatSceneDirector::WorldSubmission &s = r.submission;
+			// The source world is never modified, on either route.
+			CHECK_MESSAGE(!r.source_has_tree, what);
+			CHECK_MESSAGE(r.source_data_unchanged, what);
+			CHECK_MESSAGE(art::refusals().load() == refusals_before, what);
+			if (!opt_out) {
+				// C2b: the automatic in-core tree, then the automatic route - a snapshot, the resident backend, the world's
+				// HLOD submission whatever the nodes, and the renderer can demote it.
+				if (!r.has_snapshot) { FAIL(what, ": no HLOD snapshot, reason ", s.hlod_reason); continue; }
+				CHECK_MESSAGE(r.auto_tree_candidate, what);
+				CHECK_MESSAGE(!r.snapshot_paged, what);
+				CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
+				CHECK_MESSAGE(s.desired_residency_hint == RESIDENT, what);
+				CHECK_MESSAGE(r.hlod_world_submission, what);
+				CHECK_MESSAGE(r.had_demotion_callback, what);
+				CHECK_MESSAGE(art::builds().load() == builds_before + 1, what);
+				CHECK_MESSAGE((s.gaussian_data.is_valid() && s.gaussian_data->get_count() == 4), what);
+			} else {
+				// The opt-out keeps the routing from before exactly: no bake, no snapshot, no reason, route_policy's hint.
+				CHECK_MESSAGE(!r.has_snapshot, what);
+				CHECK_MESSAGE(!r.auto_tree_candidate, what);
+				CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
+				CHECK_MESSAGE(s.desired_residency_hint == STREAMING, what);
+				CHECK_MESSAGE(art::builds().load() == builds_before, what);
+			}
+		}
+	}
+	{
+		// LOD off (one-route PR-7, OD-3): no longer a domain the route refuses, so the resident world without a tree gets
+		// its automatic in-core tree and takes the HLOD route, where LOD off draws the leaves cut (renderer/hlod_lod_off_cut.h).
+		const uint64_t builds_before = art::builds().load();
+		RouteCase c;
+		c.tree = Tree::RESIDENT_NONE;
+		c.lod_disabled = true;
+		const RouteResult r = run_case(c);
+		if (!r.ok) { FAIL("lod off: ", r.failure); return; }
+		CHECK(r.has_snapshot);
+		CHECK(r.auto_tree_candidate);
+		CHECK_FALSE(r.snapshot_paged);
+		CHECK(r.hlod_world_submission);
+		CHECK(r.submission.hlod_reason.is_empty());
+		CHECK(r.submission.desired_residency_hint == RESIDENT);
+		CHECK(art::builds().load() == builds_before + 1);
+		CHECK(!r.source_has_tree);
+		CHECK(r.source_data_unchanged);
+	}
+	{
+		// A streamed (file-backed) world without a tree is case C2a: the chunk route, no bake (not this PR).
+		const uint64_t builds_before = art::builds().load();
+		RouteCase c;
+		c.tree = Tree::NONE;
+		const RouteResult r = run_case(c);
+		if (!r.ok) { FAIL("streamed: ", r.failure); return; }
+		CHECK_FALSE(r.has_snapshot);
+		CHECK_FALSE(r.auto_tree_candidate);
+		CHECK(r.submission.hlod_reason.is_empty());
+		CHECK(r.submission.desired_residency_hint == STREAMING);
+		CHECK(art::builds().load() == builds_before);
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tree (one-route PR-6): over the budget the world is refused loudly, counted once, and keeps its route") {
+	const int32_t STREAMING = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
+	const int32_t RESIDENT = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
+	art::Budget splats, bytes, wall;
+	splats.max_splats = 3u; // the world has 4
+	bytes.max_bake_bytes = 1u;
+	wall.max_wall_usec = 0u;
+	const struct {
+		art::Budget budget;
+		const char *key;
+	} cases[] = {
+		{ splats, "hlod_auto_tree_over_splat_budget" },
+		{ bytes, "hlod_auto_tree_over_memory_budget" },
+		{ wall, "hlod_auto_tree_over_time_budget" },
+	};
+	for (const auto &c : cases) {
+		const uint64_t builds_before = art::builds().load();
+		const uint64_t refusals_before = art::refusals().load();
+		C2bScene scene(&c.budget);
+		if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+		GaussianSplatSceneDirector::WorldSubmission s;
+		if (!scene.submission(s)) { FAIL(c.key, ": the world submitted nothing"); return; }
+		// Loud: its own key as the submission's hlod_reason (render stat hlod_reason), counted; never a silent fallback.
+		CHECK_MESSAGE(s.hlod_reason == String(c.key), c.key, " got ", s.hlod_reason);
+		CHECK_MESSAGE(s.hlod_snapshot.is_null(), c.key);
+		CHECK_MESSAGE(s.desired_residency_hint == STREAMING, c.key); // the route it has without a tree
+		CHECK_MESSAGE((s.gaussian_data.is_valid() && s.gaussian_data == scene.world->get_gaussian_data()), c.key); // the world itself, whole
+		CHECK_MESSAGE(scene.node->get_hlod_auto_tree_world_for_testing().is_null(), c.key);
+		CHECK_MESSAGE(art::refusals().load() == refusals_before + 1, c.key);
+		CHECK_MESSAGE(art::builds().load() == builds_before, c.key);
+		// A resubmission (a property change) neither bakes nor counts again.
+		scene.node->set_opacity(0.5f);
+		if (!scene.submission(s)) { FAIL(c.key, ": no submission after the resubmit"); return; }
+		CHECK_MESSAGE(s.hlod_reason == String(c.key), c.key);
+		CHECK_MESSAGE(art::refusals().load() == refusals_before + 1, c.key);
+		CHECK_MESSAGE(art::builds().load() == builds_before, c.key);
+		// Within the budget again, apply_world() bakes and the world takes the HLOD route.
+		art::set_budget_override_for_test(nullptr);
+		scene.node->apply_world();
+		if (!scene.submission(s)) { FAIL(c.key, ": no submission after apply_world()"); return; }
+		CHECK_MESSAGE(s.hlod_snapshot.is_valid(), c.key, " reason ", s.hlod_reason);
+		CHECK_MESSAGE(s.hlod_reason.is_empty(), c.key);
+		CHECK_MESSAGE(s.desired_residency_hint == RESIDENT, c.key);
+		CHECK_MESSAGE(art::builds().load() == builds_before + 1, c.key);
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tree (one-route PR-6): an in-place edit leaves the tree loudly; a replaced payload bakes again") {
+	C2bScene scene(nullptr);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	GaussianSplatSceneDirector::WorldSubmission s;
+	if (!scene.submission(s) || s.hlod_snapshot.is_null()) { FAIL("the resident world did not take the HLOD route: ", s.hlod_reason); return; }
+	const Ref<GaussianSplatWorld> candidate = scene.node->get_hlod_auto_tree_world_for_testing();
+	CHECK(candidate.is_valid());
+	// Unchanged source: the frame check resubmits nothing and the candidate stays.
+	const uint64_t builds_before = art::builds().load();
+	const uint64_t refusals_before = art::refusals().load();
+	scene.node->check_hlod_auto_tree_source_for_testing();
+	scene.flush();
+	CHECK(scene.node->get_hlod_auto_tree_world_for_testing() == candidate);
+	// A reparent-style re-apply of the same source reuses the candidate (no second bake).
+	scene.node->apply_world();
+	CHECK(scene.node->get_hlod_auto_tree_world_for_testing() == candidate);
+	CHECK(art::builds().load() == builds_before);
+	// Edit the source payload in place: the candidate no longer shows it, so the node leaves it, counted, on its own route.
+	const Ref<GaussianData> data = scene.world->get_gaussian_data();
+	Gaussian g = data->get_gaussian(0);
+	g.opacity = 0.25f;
+	data->set_gaussian(0, g);
+	scene.node->check_hlod_auto_tree_source_for_testing();
+	scene.flush();
+	if (!scene.submission(s)) { FAIL("no submission after the edit"); return; }
+	CHECK(s.hlod_reason == String("hlod_auto_tree_source_edited"));
+	CHECK(s.hlod_snapshot.is_null());
+	CHECK(s.gaussian_data == data); // the edited payload itself
+	CHECK(scene.node->get_hlod_auto_tree_world_for_testing().is_null());
+	CHECK(art::refusals().load() == refusals_before + 1);
+	// Further edits stay refused without a second count.
+	g.opacity = 0.5f;
+	data->set_gaussian(0, g);
+	scene.node->set_opacity(0.75f);
+	if (!scene.submission(s)) { FAIL("no submission after the second edit"); return; }
+	CHECK(s.hlod_reason == String("hlod_auto_tree_source_edited"));
+	CHECK(art::refusals().load() == refusals_before + 1);
+	CHECK(art::builds().load() == builds_before);
+	// apply_world() bakes the edited payload again.
+	scene.node->apply_world();
+	if (!scene.submission(s)) { FAIL("no submission after apply_world()"); return; }
+	CHECK_MESSAGE(s.hlod_snapshot.is_valid(), s.hlod_reason);
+	CHECK(art::builds().load() == builds_before + 1);
+	// A replaced payload (set_gaussian_data, a `changed` emission) is a new source: baked again, not refused.
+	scene.world->set_gaussian_data(wall_data(6));
+	scene.flush();
+	if (!scene.submission(s)) { FAIL("no submission after the replacement"); return; }
+	CHECK_MESSAGE(s.hlod_snapshot.is_valid(), s.hlod_reason);
+	CHECK((s.gaussian_data.is_valid() && s.gaussian_data->get_count() == 6));
+	CHECK(art::builds().load() == builds_before + 2);
+	CHECK(art::refusals().load() == refusals_before + 1);
+	CHECK_FALSE(scene.world->has_hlod_tree());
+}
+
+} // namespace TestHlodResidentAutoTree
+
+// #1582 / centre snap: unquantized, off-centre float centres, as a scan has them.
+namespace TestHlodResidentAutoTreeSnap {
+namespace art = gs_hlod_resident_auto_tree;
+
+static Ref<GaussianData> float_scan_data(uint32_t p_count, uint32_t p_seed) {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats;
+	splats.resize(p_count);
+	uint32_t state = p_seed;
+	auto next = [&state]() {
+		state = state * 1664525u + 1013904223u;
+		return float(state >> 8) / float(1u << 24);
+	};
+	for (uint32_t i = 0; i < p_count; ++i) {
+		// Full-precision floats in [-24, 24) m; a third of them close to a world axis plane, at magnitudes from 1 m down to
+		// about 15 um, as the centres of a scan around the origin (their float ulp is far finer than a metre cell's).
+		const float near_plane = (next() < 0.5f ? -1.0f : 1.0f) * std::exp2(-16.0f * next());
+		const float x = (i % 3u) == 0u ? near_plane : next() * 48.0f - 24.0f;
+		const float y = next() * 6.0f - 3.0f;
+		const float z = next() * 48.0f - 24.0f;
+		// Off-centre, as a scan is: the tree's lattice then anchors at a non-dyadic origin (choose_root_cell()), so a cell
+		// centre is not a short binary fraction and the float cell-relative form of these centres is not exact.
+		splats[i].position = Vector3(x, y, z) + Vector3(37.123457f, -11.765432f, 5.432101f);
+		const float s = 0.02f + next() * 0.08f;
+		splats[i].scale = Vector3(s, s, s);
+		splats[i].rotation = Quaternion();
+		splats[i].opacity = 0.3f + next() * 0.6f;
+		splats[i].sh_dc = Color(next(), next(), next(), 1.0f);
+	}
+	LocalVector<Vector3> sh;
+	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+	return data;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] resident auto tree (one-route PR-6, #1582): float centres are snapped to the route's form, under 1 ulp, deterministically") {
+	Ref<GaussianSplatWorld> source;
+	source.instantiate();
+	const Ref<GaussianData> data = float_scan_data(30000u, 11u);
+	source->set_gaussian_data(data);
+	const uint64_t revision = data->get_content_revision();
+	// Without the snap: the bake's own centres, which the route's snapshot refuses.
+	art::BuildOptions raw;
+	raw.snap_centres = false;
+	const art::Build unsnapped = art::build(source, art::Budget(), raw);
+	if (unsnapped.world.is_null()) { FAIL("the unsnapped bake was refused: ", unsnapped.detail); return; }
+	{
+		Ref<GaussianSplatHlodRuntimeData> snapshot;
+		String reason;
+		CHECK(unsnapped.world->capture_hlod_runtime_snapshot(snapshot, reason) != OK);
+		CHECK_MESSAGE(reason == String("hlod_center_reconstruction_not_exact"), reason);
+	}
+	// With the snap: admitted.
+	const art::Build first = art::build(source, art::Budget());
+	const art::Build second = art::build(source, art::Budget());
+	if (first.world.is_null() || second.world.is_null()) { FAIL("the snapped bake was refused: ", first.detail, " / ", second.detail); return; }
+	CHECK(first.snapped_splats > 0u);
+	CHECK(first.max_snap_ulps <= 1.0);
+	{
+		Ref<GaussianSplatHlodRuntimeData> snapshot;
+		String reason;
+		CHECK_MESSAGE(first.world->capture_hlod_runtime_snapshot(snapshot, reason) == OK, reason);
+		String validation;
+		CHECK_MESSAGE(gs_hlod_validate_tree(first.world->get_hlod_tree(), &validation), validation);
+	}
+	// Deterministic: byte-equal across two bakes.
+	const String repeat = TestHlodResidentAutoTree::compare_worlds(first.world, second.world);
+	CHECK_MESSAGE(repeat.is_empty(), repeat);
+	// The move, measured independently of build(): same tree as the unsnapped bake, every leaf centre within 1 ulp of its
+	// cell-relative float position, and exactly what the route reconstructs.
+	const GaussianSplatHlodTree &tree = unsnapped.world->get_hlod_tree();
+	const GaussianSplatHlodTree &snapped_tree = first.world->get_hlod_tree();
+	if (tree.nodes.size() != snapped_tree.nodes.size()) { FAIL("the snap changed the topology"); return; }
+	for (uint32_t i = 0; i < tree.nodes.size(); ++i) {
+		CHECK(TestHlodResidentAutoTree::same_node(tree.nodes[i], snapped_tree.nodes[i]));
+	}
+	CHECK(tree.interior_gaussians.size() == snapped_tree.interior_gaussians.size());
+	const Gaussian *before = unsnapped.world->get_gaussian_data()->get_gaussians();
+	const Gaussian *after = first.world->get_gaussian_data()->get_gaussians();
+	double max_ulps = 0.0;
+	uint64_t moved = 0, inexact_after = 0, other_fields_changed = 0;
+	for (uint32_t i = 0; i < tree.nodes.size(); ++i) {
+		const GaussianSplatHlodNode &node = tree.nodes[i];
+		if (node.child_count != 0u) { continue; }
+		double c[3];
+		tree.node_cell_center(node, c);
+		for (uint32_t j = 0; j < node.payload_count; ++j) {
+			const Gaussian &b = before[node.payload_first + j];
+			const Gaussian &a = after[node.payload_first + j];
+			bool any = false;
+			for (int axis = 0; axis < 3; ++axis) {
+				const float rel = float(double(b.position[axis]) - c[axis]);
+				const double ulp = double(std::nextafter(std::fabs(rel), INFINITY)) - double(std::fabs(rel));
+				const double d = std::fabs(double(a.position[axis]) - double(b.position[axis]));
+				max_ulps = MAX(max_ulps, d / ulp);
+				any = any || d != 0.0;
+				const float rel_after = float(double(a.position[axis]) - c[axis]);
+				if (float(float(c[axis]) + rel_after) != a.position[axis]) { ++inexact_after; }
+			}
+			moved += any ? 1u : 0u;
+			Gaussian a_pos_free = a, b_pos_free = b;
+			a_pos_free.position = Vector3();
+			b_pos_free.position = Vector3();
+			if (std::memcmp(&a_pos_free, &b_pos_free, sizeof(Gaussian)) != 0) { ++other_fields_changed; }
+		}
+	}
+	CHECK(moved == first.snapped_splats);
+	CHECK(moved > 0u);
+	CHECK_MESSAGE(max_ulps <= 1.0, "max move ", max_ulps, " ulp");
+	CHECK(max_ulps == doctest::Approx(first.max_snap_ulps));
+	CHECK(inexact_after == 0u);
+	CHECK(other_fields_changed == 0u);
+	MESSAGE("snapped ", moved, " of 30000 centres, max ", max_ulps, " ulp of the cell-relative float form");
+	// The source is untouched.
+	CHECK_FALSE(source->has_hlod_tree());
+	CHECK(source->get_gaussian_data() == data);
+	CHECK(data->get_content_revision() == revision);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tree (one-route PR-6, #1582): a float-centred world takes the HLOD route only with the snap") {
+	for (bool snap : { true, false }) {
+		art::BuildOptions options;
+		options.snap_centres = snap;
+		art::set_options_override_for_test(&options);
+		const uint64_t refusals_before = art::refusals().load();
+		TestHlodResidentAutoTree::C2bScene scene(nullptr);
+		if (!scene.failure.is_empty()) { art::set_options_override_for_test(nullptr); FAIL(scene.failure); return; }
+		scene.world->set_gaussian_data(float_scan_data(20000u, 5u));
+		scene.flush();
+		GaussianSplatSceneDirector::WorldSubmission s;
+		const bool submitted = scene.submission(s);
+		art::set_options_override_for_test(nullptr);
+		if (!submitted) { FAIL("no submission"); return; }
+		if (snap) {
+			CHECK_MESSAGE(s.hlod_snapshot.is_valid(), s.hlod_reason);
+			CHECK(s.hlod_reason.is_empty());
+			CHECK(art::refusals().load() == refusals_before);
+		} else {
+			CHECK(s.hlod_snapshot.is_null());
+			CHECK(s.hlod_reason == String("hlod_auto_tree_snapshot_refused"));
+			CHECK(art::refusals().load() == refusals_before + 1);
+		}
+	}
+}
+
+} // namespace TestHlodResidentAutoTreeSnap

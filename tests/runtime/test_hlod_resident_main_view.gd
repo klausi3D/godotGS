@@ -679,6 +679,9 @@ func _run() -> void:
 		# PR-8 review: a world off the HLOD route keeps its culling bounds at its authored payload (own bound).
 		if not await _run_world_canonical_bounds_proof():
 			return
+		# One-route PR-6 (OD-1): a resident world without a tree draws on the HLOD route through its in-core tree (own bound).
+		if not await _run_resident_auto_tree_proof():
+			return
 		# Splat shadow casters (#1095, #1163): the same route casts into Godot's directional shadow map (own wall-clock bound).
 		# Both world kinds: a streamed (paged) world idles its bundle at the end of every frame and draws its objects alone
 		# while its cut loads, and must cast all the same.
@@ -2586,9 +2589,11 @@ func _run_node_only_proof() -> bool:
 	for i in range(4):
 		sh.append_array(_wi_dc(Color(1, 0, 0)))
 	data.set_spherical_harmonics(sh)
-	var plain := GaussianSplatWorld.new()
-	plain.gaussian_data = data
-	if not _check(not plain.has_hlod_tree(), "node only: the plain world unexpectedly has an HLOD tree"):
+	# A streamed world without a tree (case C2a): a resident one gets its tree at submission since one-route PR-6 (C2b,
+	# _run_resident_auto_tree_proof()) and is drawn, so only a streamed one is still dropped beside the node.
+	var plain := _streamed_plain_world(data, "node_only")
+	if not _check(plain != null and not plain.has_hlod_tree() and not plain.has_resident_gaussian_data(),
+			"node only: the plain world is not a streamed world without an HLOD tree"):
 		return false
 	var world_node := GaussianSplatWorld3D.new()
 	world_node.set_auto_apply_on_ready(false)
@@ -3630,8 +3635,12 @@ func _run_world_canonical_bounds_proof() -> bool:
 	data.set_rotations(rot)
 	data.set_opacities(op)
 	data.set_spherical_harmonics(sh)
-	var world := GaussianSplatWorld.new()
-	world.gaussian_data = data # No HLOD tree: the world never takes the HLOD route.
+	# A streamed world without an HLOD tree (case C2a) never takes the HLOD route. A resident one would: since one-route
+	# PR-6 it gets its tree at submission (C2b).
+	var world := _streamed_plain_world(data, "canonical_bounds")
+	if not _check(world != null and not world.has_hlod_tree() and not world.has_resident_gaussian_data(),
+			"canonical bounds: the world is not a streamed world without an HLOD tree"):
+		return false
 	var scene := Node3D.new()
 	get_root().add_child(scene)
 	_scene = scene
@@ -3678,6 +3687,134 @@ func _run_world_canonical_bounds_proof() -> bool:
 	summary["moved_min_pixels"] = min_pixels
 	if not _check(min_pixels >= WB_MIN_PIXELS, "canonical bounds: the world off the HLOD route vanished after a runtime move (%d pixels): its culling bounds followed the node, its payload did not" % min_pixels):
 		return false
+	_scene = null
+	scene.queue_free()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	return true
+
+
+# Saves a world without an HLOD tree as the generic ResourceSaver does (a streamable v3 file) and loads it back with a
+# file-backed payload: a streamed world without a tree (one-route case C2a), which keeps the chunk route.
+func _streamed_plain_world(data: GaussianData, tag: String) -> GaussianSplatWorld:
+	var plain := GaussianSplatWorld.new()
+	plain.gaussian_data = data
+	var path := "user://plain_streamed_%s_%d_%d.gsplatworld" % [tag, OS.get_process_id(), Time.get_ticks_usec()]
+	if ResourceSaver.save(plain, path) != OK:
+		return null
+	return ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE) as GaussianSplatWorld
+
+
+# One-route PR-6 (owner decision OD-1, case C2b): a resident world without an HLOD tree gets an in-core rule-1 tree when
+# it submits and draws on the HLOD route with its world records; the resource itself keeps no tree. Red with
+# GODOTGS_TEST_RESIDENT_AUTO_TREE_OFF=1 (test builds): the world then stays off the route and draws no world records.
+const AT_TIMEOUT_MSEC := 60_000
+const AT_FRAMES := 12
+
+
+func _run_resident_auto_tree_proof() -> bool:
+	var deadline := Time.get_ticks_msec() + AT_TIMEOUT_MSEC
+	get_root().size = WI_SIZE
+	var n := 48
+	var data := GaussianData.new()
+	data.resize(n * n)
+	var pos := PackedVector3Array()
+	var sc := PackedVector3Array()
+	var rot: Array[Quaternion] = []
+	var op := PackedFloat32Array()
+	var sh := PackedFloat32Array()
+	var grey := _wi_dc(Color(0.7, 0.7, 0.7))
+	for iz in range(n):
+		for ix in range(n):
+			pos.append(Vector3(-1.5 + 3.0 * (ix + 0.5) / n, -1.5 + 3.0 * (iz + 0.5) / n, -6.0))
+			sc.append(Vector3(0.05, 0.05, 0.01))
+			rot.append(Quaternion())
+			op.append(0.97)
+			sh.append_array(grey)
+	data.set_positions(pos)
+	data.set_scales(sc)
+	data.set_rotations(rot)
+	data.set_opacities(op)
+	data.set_spherical_harmonics(sh)
+	var world := GaussianSplatWorld.new()
+	world.gaussian_data = data # Resident, no HLOD tree.
+	if not _check(not world.has_hlod_tree() and world.has_resident_gaussian_data(), "auto tree: the fixture is not a resident world without a tree"):
+		return false
+	var summary := {}
+	_metrics["resident_auto_tree"] = summary
+	var scene := Node3D.new()
+	get_root().add_child(scene)
+	_scene = scene
+	var camera := Camera3D.new()
+	camera.fov = 60.0
+	camera.near = 0.1
+	camera.far = 100.0
+	scene.add_child(camera)
+	camera.make_current()
+	var world_node := GaussianSplatWorld3D.new()
+	world_node.set_auto_apply_on_ready(false)
+	world_node.world = world
+	scene.add_child(world_node)
+	var renderer: GaussianSplatRenderer = null
+	var builds_before := -1
+	var refusals_before := -1
+	var probe := world_node.get_renderer()
+	if probe != null:
+		var st0 := probe.get_render_stats()
+		builds_before = int(st0.get("hlod_auto_tree_builds_total", -1))
+		refusals_before = int(st0.get("hlod_auto_tree_refusals_total", -1))
+	world_node.apply_world()
+	var stable := 0
+	var pixels := 0
+	var st := {}
+	while stable < AT_FRAMES:
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "auto tree: deadline passed before %d consecutive HLOD frames (%d so far; reason=%s world_records=%s pixels=%d)" % [
+				AT_FRAMES, stable, st.get("hlod_reason", "MISSING"), st.get("hlod_world_draw_records", "MISSING"), pixels]):
+			return false
+		renderer = world_node.get_renderer()
+		if renderer == null:
+			stable = 0
+			continue
+		st = renderer.get_render_stats()
+		pixels = _wb_slab_pixels()
+		var on_route := str(st.get("hlod_reason", "")) == "active" and int(st.get("hlod_world_draw_records", 0)) > 0
+		stable = stable + 1 if on_route and pixels >= WB_MIN_PIXELS and renderer.has_rendered_content() else 0
+	summary["hlod_reason"] = str(st.get("hlod_reason", "MISSING"))
+	summary["hlod_world_draw_records"] = int(st.get("hlod_world_draw_records", -1))
+	summary["hlod_selected_nodes"] = int(st.get("hlod_selected_nodes", -1))
+	summary["pixels"] = pixels
+	summary["builds_total"] = int(st.get("hlod_auto_tree_builds_total", -1))
+	summary["refusals_total"] = int(st.get("hlod_auto_tree_refusals_total", -1))
+	summary["builds_before"] = builds_before
+	summary["last_build_usec"] = int(st.get("hlod_auto_tree_last_build_usec", -1))
+	if not _check(builds_before >= 0 and int(summary["builds_total"]) >= builds_before + 1,
+			"auto tree: hlod_auto_tree_builds_total did not count the bake (%s -> %s)" % [builds_before, summary["builds_total"]]):
+		return false
+	if not _check(refusals_before >= 0 and int(summary["refusals_total"]) == refusals_before,
+			"auto tree: a refusal was counted (%s -> %s)" % [refusals_before, summary["refusals_total"]]):
+		return false
+	# The resource itself is not modified: still no tree over the same resident payload.
+	if not _check(not world.has_hlod_tree() and world.gaussian_data == data and world.has_resident_gaussian_data(),
+			"auto tree: the submitted world resource was modified"):
+		return false
+	# One-route PR-7 (OD-3) on the automatic tree: LOD off draws the auto tree's leaves cut on the HLOD route - every source
+	# splat (the in-core tree's leaves hold the source payload), no parent. Own wall-clock bound, checked after each frame.
+	var lod_off_deadline := Time.get_ticks_msec() + AT_TIMEOUT_MSEC
+	world_node.set_lod_enabled(false)
+	var lod_off_stats := {}
+	while true:
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < lod_off_deadline, "auto tree, LOD off: no leaves cut within the deadline (reason=%s selected_splats=%s parents=%s)" % [
+				lod_off_stats.get("hlod_reason", "MISSING"), lod_off_stats.get("hlod_selected_splats", "MISSING"), lod_off_stats.get("hlod_selected_parents", "MISSING")]):
+			return false
+		lod_off_stats = renderer.get_render_stats()
+		if str(lod_off_stats.get("hlod_reason", "")) == "active" and int(lod_off_stats.get("hlod_selected_parents", -1)) == 0 and int(lod_off_stats.get("hlod_selected_splats", -1)) == n * n:
+			break
+	summary["lod_off_selected_splats"] = int(lod_off_stats.get("hlod_selected_splats", -1))
+	summary["lod_off_selected_nodes"] = int(lod_off_stats.get("hlod_selected_nodes", -1))
+	summary["lod_off_selected_parents"] = int(lod_off_stats.get("hlod_selected_parents", -1))
+	summary["lod_off_lod_on_selected_nodes"] = summary["hlod_selected_nodes"]
 	_scene = null
 	scene.queue_free()
 	await RenderingServer.frame_post_draw

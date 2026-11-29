@@ -15,6 +15,7 @@
 #include "servers/rendering_server.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
 #include "servers/rendering/storage/render_scene_buffers.h"
+#include "gs_test_hlod_cut_opt_out.h"
 
 #if defined(TESTS_ENABLED) || defined(TOOLS_ENABLED)
 
@@ -720,7 +721,7 @@ TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree] World submission surviv
 	CHECK_MESSAGE(director->get_world_submission(owner_id, &submission),
 			"NOTIFICATION_ENTER_TREE must restore a previously-active world submission on re-entry.");
 	CHECK(submission.owner_id == owner_id);
-	CHECK(submission.gaussian_data == world_resource->get_gaussian_data());
+	CHECK(world_node->submitted_payload_is_for_testing(submission.gaussian_data, world_resource->get_gaussian_data()));
 
 	world_node->clear_world();
 	root->remove_child(world_node);
@@ -891,6 +892,8 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 }
 
 TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] World submission renders through the resident instanced route without a streaming system") {
+	// One-route PR-6: this case checks the resident canonical route of a resident world without a tree; pin the opt-out.
+	const GsTestHlodCutOptOut hlod_cut_opt_out;
 	RenderingServer *rs = RenderingServer::get_singleton();
 	if (rs == nullptr) {
 		MESSAGE("Skipping test - Rendering server unavailable");
@@ -996,6 +999,8 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] World submission r
 }
 
 TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Resident rejection preserves resident diagnostics and skips streaming pivot") {
+	// One-route PR-6: this case checks the resident canonical route of a resident world without a tree; pin the opt-out.
+	const GsTestHlodCutOptOut hlod_cut_opt_out;
 	RenderingServer *rs = RenderingServer::get_singleton();
 	if (rs == nullptr) {
 		MESSAGE("Skipping test - Rendering server unavailable");
@@ -2026,6 +2031,8 @@ TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree][RequiresGPU] Mixed inst
 }
 
 TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree][RequiresGPU] Active world residency hint takes precedence over instance hints") {
+	// One-route PR-6: this case checks the route_policy residency hint of a resident world without a tree; pin the opt-out.
+	const GsTestHlodCutOptOut hlod_cut_opt_out;
 	SceneTree *tree = SceneTree::get_singleton();
 	REQUIRE_MESSAGE(tree != nullptr, "SceneTree singleton required");
 

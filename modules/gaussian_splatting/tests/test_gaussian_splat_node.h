@@ -54,6 +54,7 @@
 #if defined(TESTS_ENABLED) || defined(TOOLS_ENABLED)
 
 #include "gs_test_setting_guard.h"
+#include "gs_test_hlod_cut_opt_out.h"
 
 namespace {
 
@@ -1223,6 +1224,8 @@ TEST_CASE("[GaussianSplatting][Node] Configuration warnings follow asset-only so
 }
 
 TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Shared renderer ownership blocks foreign clear/mutate") {
+    // One-route PR-6: this case checks the canonical shared-renderer route of a resident world without a tree; pin the opt-out.
+    const GsTestHlodCutOptOut hlod_cut_opt_out;
     SceneTree *tree = SceneTree::get_singleton();
     REQUIRE_MESSAGE(tree != nullptr, "SceneTree singleton required");
 
@@ -5315,7 +5318,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] #862 Replacing an applied world'
              "payload mutation to update -- the rest of this case would be vacuous");
         return;
     }
-    CHECK_MESSAGE(at_apply.gaussian_data == data_a, "apply must publish the resource's payload");
+    CHECK_MESSAGE(node->submitted_payload_is_for_testing(at_apply.gaussian_data, data_a), "apply must publish the resource's payload");
 
     // The write under test. This is the bound, inspector- and script-settable
     // `gaussian_data` property (core/gaussian_splat_world.cpp:31-32).
@@ -5326,14 +5329,14 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] #862 Replacing an applied world'
     // cannot be silently reverted to a synchronous per-emission resubmit.
     GaussianSplatSceneDirector::WorldSubmission before_flush;
     CHECK(gs862_world_submission(node.get(), before_flush));
-    CHECK_MESSAGE(before_flush.gaussian_data == data_a,
+    CHECK_MESSAGE(node->submitted_payload_is_for_testing(before_flush.gaussian_data, data_a),
             "the resubmit must be deferred, not run synchronously from the resource setter");
 
     MessageQueue::get_singleton()->flush();
 
     GaussianSplatSceneDirector::WorldSubmission after_flush;
     CHECK(gs862_world_submission(node.get(), after_flush));
-    CHECK_MESSAGE(after_flush.gaussian_data == data_b,
+    CHECK_MESSAGE(node->submitted_payload_is_for_testing(after_flush.gaussian_data, data_b),
             "#862: the director must hold the resource's CURRENT payload, not the apply-time snapshot");
     CHECK(gs862_record_has_resident_payload(after_flush));
 }
@@ -5376,7 +5379,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] #862 A world applied while empty
 
     GaussianSplatSceneDirector::WorldSubmission after_fill;
     CHECK(gs862_world_submission(node.get(), after_fill));
-    CHECK_MESSAGE(after_fill.gaussian_data == arrived,
+    CHECK_MESSAGE(node->submitted_payload_is_for_testing(after_fill.gaussian_data, arrived),
             "#862: a payload that arrives after apply must reach the director");
     CHECK_MESSAGE(gs862_record_has_resident_payload(after_fill),
             "#862: record_has_renderable_payload must flip false -> true, or the world route is "
@@ -5565,7 +5568,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] #862 A detached world node ignor
 
     GaussianSplatSceneDirector::WorldSubmission after_reentry;
     CHECK(gs862_world_submission(node.get(), after_reentry));
-    CHECK_MESSAGE(after_reentry.gaussian_data == data_b,
+    CHECK_MESSAGE(node->submitted_payload_is_for_testing(after_reentry.gaussian_data, data_b),
             "#517 re-entry must republish, and must publish the CURRENT payload");
 }
 
@@ -5604,7 +5607,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] #862 A payload change does not h
     tree->process(0.0);
 
     GaussianSplatSceneDirector::WorldSubmission owner_at_apply;
-    if (!gs862_world_submission(owner.get(), owner_at_apply) || owner_at_apply.gaussian_data != data_a) {
+    if (!gs862_world_submission(owner.get(), owner_at_apply) || !owner->submitted_payload_is_for_testing(owner_at_apply.gaussian_data, data_a)) {
         FAIL("the first world node must own the scenario slot before arbitration can be tested");
         return;
     }
@@ -5620,7 +5623,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] #862 A payload change does not h
 
     GaussianSplatSceneDirector::WorldSubmission owner_after;
     CHECK(gs862_world_submission(owner.get(), owner_after));
-    CHECK_MESSAGE(owner_after.gaussian_data == data_b, "the owner keeps the slot, with the new payload");
+    CHECK_MESSAGE(owner->submitted_payload_is_for_testing(owner_after.gaussian_data, data_b), "the owner keeps the slot, with the new payload");
     CHECK_FALSE_MESSAGE(gs862_is_registered(peer.get()),
             "the rejected peer must not acquire the slot through the owner's resubmit");
 }
@@ -5669,7 +5672,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] #862 A world resource shared by 
 
     GaussianSplatSceneDirector::WorldSubmission owner_after;
     CHECK(gs862_world_submission(owner.get(), owner_after));
-    CHECK(owner_after.gaussian_data == data_b);
+    CHECK(owner->submitted_payload_is_for_testing(owner_after.gaussian_data, data_b));
     CHECK_FALSE_MESSAGE(gs862_is_registered(peer.get()),
             "the peer observes the same `changed` but holds no submission of its own");
 }
@@ -5852,7 +5855,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #862 A payload that
     MessageQueue::get_singleton()->flush();
     tree->process(0.0);
 
-    CHECK_MESSAGE(renderer->get_gaussian_data() == arrived,
+    CHECK_MESSAGE(node->submitted_payload_is_for_testing(renderer->get_gaussian_data(), arrived),
             "#862: the renderer must receive a payload that arrived after apply");
     CHECK_MESSAGE(director->has_world_submission_for_renderer(renderer.ptr()),
             "#862: the record must now read as renderable");
