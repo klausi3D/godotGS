@@ -3237,6 +3237,27 @@ func _run_world_transform_proof() -> bool:
 		return false
 	summary["rebuilds"] = {"at_T1": t1["stats"]["hlod_bundle_builds"], "after_motion": mst_end["hlod_bundle_builds"],
 			"at_S": scaled["stats"]["hlod_bundle_builds"], "at_NU": summary["NU"]["bundle_builds"], "at_T1_again": again["stats"]["hlod_bundle_builds"]}
+	# The object leaves the camera frustum and comes back (it moves aside; the world, the camera and every asset stay).
+	# Its HLOD row and asset stay (one-route PR-4), so the bundle must not be rebuilt: a frustum flip changes only the
+	# canonical consumers. A move can trigger the same flip for one frame when a node tests stale bounds.
+	var builds_before_turn := int(again["stats"]["hlod_bundle_builds"])
+	var ball_rest := ball.position
+	ball.position = ball_rest + Vector3(25.0, 0.0, 0.0)
+	var ball_left := func(s: Dictionary) -> bool: return int(s["hlod_world_draw_records"]) > 0 and int(s.get("hlod_instance_visible_objects", -1)) == 0
+	st = await _wt_settle(renderer, deadline, "world transform: object out of the camera frustum", ball_left)
+	if st.is_empty():
+		return false
+	if not _check(not camera.is_position_in_frustum(ball.global_position), "world transform: the camera still sees the moved object (no frustum flip to test)"):
+		return false
+	ball.position = ball_rest
+	var ball_back := func(s: Dictionary) -> bool: return _wt_placed(s) and int(s.get("hlod_instance_visible_objects", -1)) == 1
+	st = await _wt_settle(renderer, deadline, "world transform: object back in the camera frustum", ball_back)
+	if st.is_empty():
+		return false
+	summary["frustum_turn"] = {"bundle_builds_before": builds_before_turn, "bundle_builds_after": st["hlod_bundle_builds"],
+			"last_rebuild_reason": st.get("hlod_last_rebuild_reason", "MISSING"), "last_rebuild_frame": st.get("hlod_last_rebuild_frame", "MISSING")}
+	if not _check(int(st["hlod_bundle_builds"]) == builds_before_turn, "world transform: an object leaving and re-entering the camera frustum rebuilt the bundle (%d builds before, %d after; last rebuild %s at renderer frame %s)" % [builds_before_turn, st["hlod_bundle_builds"], st.get("hlod_last_rebuild_reason", "MISSING"), st.get("hlod_last_rebuild_frame", "MISSING")]):
+		return false
 	_scene = null
 	scene.queue_free()
 	await RenderingServer.frame_post_draw
