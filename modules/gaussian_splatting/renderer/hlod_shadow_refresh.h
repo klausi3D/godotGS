@@ -81,7 +81,9 @@ struct PublishedContent {
 
 inline AABB record_bounds(const Geometry &p_geometry, uint32_t p_row, const InstanceDataGPU &p_data, real_t p_margin) {
 	AABB bounds = p_geometry.bounds;
-	if (p_row != 0) {
+	// Row 0 (the world) is placed by its node since one-route PR-8; its identity row leaves the world's frame as it is.
+	const uint32_t identity = GS_INSTANCE_FLAG_ROTATION_IDENTITY | GS_INSTANCE_FLAG_SCALE_IDENTITY | GS_INSTANCE_FLAG_TRANSLATION_ZERO;
+	if (p_row != 0 || (p_data.ids[1] & identity) != identity) {
 		const Basis basis = Basis(Quaternion(p_data.rotation[0], p_data.rotation[1], p_data.rotation[2], p_data.rotation[3]))
 				.scaled(Vector3(p_data.translation_scale[3], p_data.translation_scale[3], p_data.translation_scale[3]));
 		bounds = Transform3D(basis, Vector3(p_data.translation_scale[0], p_data.translation_scale[1], p_data.translation_scale[2])).xform(bounds);

@@ -620,6 +620,12 @@ func _run() -> void:
 		# One-route PR-4: an object behind the camera shadows the visible floor from the light-view list (own bound).
 		if not await _run_light_view_object_proof():
 			return
+		# One-route PR-8: a world placed by a rigid node transform renders on the HLOD route (own wall-clock bound).
+		if not await _run_world_transform_proof():
+			return
+		# PR-8 review: a world off the HLOD route keeps its culling bounds at its authored payload (own bound).
+		if not await _run_world_canonical_bounds_proof():
+			return
 		# Splat shadow casters (#1095, #1163): the same route casts into Godot's directional shadow map (own wall-clock bound).
 		# Both world kinds: a streamed (paged) world idles its bundle at the end of every frame and draws its objects alone
 		# while its cut loads, and must cast all the same.
@@ -3152,3 +3158,475 @@ func _off_pan_bundle_builds(camera: Camera3D, renderer: GaussianSplatRenderer) -
 		stable = stable + 1 if str(st.get("hlod_reason", "")) == "active" and int(st.get("hlod_instance_draw_records", 0)) > 0 else 0
 	return {"bundle_builds_before": int(before["hlod_bundle_builds"]), "bundle_builds_after": int(st["hlod_bundle_builds"]),
 			"bundle_builds_delta": int(st["hlod_bundle_builds"]) - int(before["hlod_bundle_builds"])}
+
+# One-route PR-8 (CLN-RT03-1): a world placed by a rigid node transform renders on the HLOD route. Everything in the scene
+# (camera, light, floor, world, a node instance) hangs under one pivot, so a rigid pivot transform changes nothing the
+# camera sees: the placed world's frames must equal the identity-placed reference frame, its cut, its records and its
+# shadow casters exactly, and its image within WT_PIXEL_TOL (float rounding of the placement; see _wt_judge_image). The
+# pivot is moved at runtime, which must not rebuild the bundle (rows only). A non-uniform scale refuses, counted.
+# Runtime switches (TESTS_ENABLED builds), each of which must turn this proof red:
+#   GODOTGS_TEST_WORLD_TRANSFORM_IDENTITY_ONLY=1   the pre-PR-8 predicate (identity only): the placed world refuses;
+#   GODOTGS_TEST_WORLD_ROW_IGNORES_TRANSFORM=1     the world's row ignores the transform: the placed image differs;
+#   GODOTGS_TEST_WORLD_SHADOW_OFFSETS_NOT_REFORMED=1  a moving world's shadow keeps last frame's offsets.
+const WT_TIMEOUT_MSEC := 180_000
+const WT_FRAMES := 12
+const WT_MOTION_FRAMES := 24
+const WT_STABLE_FRAMES := 8
+# Per-channel difference that counts a pixel as different, and how many such pixels a placed frame may have. The
+# placement moves every position by float rounding only (coordinates near 100 m round to ~1e-5 m, a few 1e-4 px here).
+# That flips single texels where a value is a step function of position: the one-pixel row along the shadow outlines
+# (shadow-map texel boundaries under PCF) and the silhouettes. Measured on an RTX 3080 (contended): 42-55 pixels, all on
+# the slab's shadow edge and the ball's outline. The bound is one such line around every outline in view (slab shadow
+# ~4 x 32 px, ball silhouette and shadow ~2 x 2 pi x 10 px: ~256 px, 0.4 % of the target). Anything misplaced moves whole
+# surfaces: the forcing controls below differ in thousands of pixels.
+const WT_PIXEL_TOL := 2.0 / 255.0
+const WT_MAX_DIFF_PIXELS := 256
+const WT_REASON := "hlod_world_transform_unsupported"
+const WT_STAT_KEYS := ["frame_count", "hlod_reason", "hlod_world_draw_records", "hlod_instance_draw_records",
+		"hlod_selected_splats", "hlod_selected_nodes", "hlod_bundle_builds", "hlod_instance_row_reuploads",
+		"hlod_world_producer_reason", "hlod_world_transform_refusals_total", "shadow_caster_frame", "shadow_casters_rastered",
+		"shadow_caster_passes_cast", "shadow_caster_faces_proven_empty", "shadow_caster_last_refusal", "shadow_caster_source"]
+
+
+func _wt_pivots() -> Dictionary:
+	var t1 := Transform3D(Basis(Vector3(0, 1, 0), 0.6) * Basis(Vector3(1, 0, 0), 0.25), Vector3(37.0, -4.0, -21.5))
+	return {
+		"T1": t1,
+		"I": Transform3D(),
+		"T2": Transform3D(Basis(Vector3(0.3, 1.0, 0.2).normalized(), -1.9), Vector3(-120.0, 8.0, 64.0)),
+		"S": Transform3D(Basis(Vector3(0, 1, 0), 0.4).scaled(Vector3(1.5, 1.5, 1.5)), Vector3(10.0, 0.0, 5.0)),
+		"NU": Transform3D(t1.basis * Basis.from_scale(Vector3(1.0, 2.0, 1.0)), t1.origin),
+	}
+
+
+func _wt_stats(renderer: GaussianSplatRenderer, what: String) -> Dictionary:
+	var st := renderer.get_render_stats()
+	for key in WT_STAT_KEYS:
+		if not _check(st.has(key), "%s: missing renderer field %s" % [what, key]):
+			return {}
+	return st
+
+
+func _wt_placed(st: Dictionary) -> bool:
+	return str(st["hlod_reason"]) == "active" and int(st["hlod_world_draw_records"]) > 0 and int(st["hlod_instance_draw_records"]) > 0
+
+
+# The floor ROIs of the slab's shadow and of the lit reference, in pivot space, seen through the (pivoted) camera.
+func _wt_rois(img: Image, camera: Camera3D, pivot: Node3D, what: String) -> Dictionary:
+	var out := {}
+	var points := {"slab": _sc_floor_point(SC_SLAB_CENTER), "reference": SC_REFERENCE}
+	for key in points:
+		var p: Vector3 = pivot.global_transform * points[key]
+		if not _check(camera.is_position_in_frustum(p), "%s: the %s ROI is not in view" % [what, key]):
+			return {}
+		var lum := _sc_roi(img, camera.unproject_position(p))
+		if not _check(lum >= 0.0, "%s: %s ROI outside the target" % [what, key]):
+			return {}
+		out[key] = lum
+	return out
+
+
+func _wt_diff(a: Image, b: Image) -> Dictionary:
+	var over := 0
+	var max_diff := 0.0
+	var sum := 0.0
+	for y in range(a.get_height()):
+		for x in range(a.get_width()):
+			var pa := a.get_pixel(x, y)
+			var pb := b.get_pixel(x, y)
+			var d: float = max(abs(pa.r - pb.r), max(abs(pa.g - pb.g), abs(pa.b - pb.b)))
+			max_diff = max(max_diff, d)
+			sum += d
+			if d > WT_PIXEL_TOL:
+				over += 1
+	return {"pixels_over_tol": over, "max_channel_diff": max_diff, "mean_channel_diff": sum / float(a.get_width() * a.get_height())}
+
+
+# Pump (wall clock bound) until `p_until` holds on WT_STABLE_FRAMES consecutive frames. A frame counts only if it ended
+# within the deadline (tests/AGENTS.md: the deadline binds the pass); a frame that ended past it fails the settle.
+func _wt_settle(renderer: GaussianSplatRenderer, deadline: int, what: String, p_until: Callable) -> Dictionary:
+	var stable := 0
+	var st := {}
+	while stable < WT_STABLE_FRAMES:
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "%s: deadline passed before %d consecutive settled frames (%d so far; reason %s)" % [what, WT_STABLE_FRAMES, stable, st.get("hlod_reason", "MISSING")]):
+			return {}
+		st = renderer.get_render_stats()
+		stable = stable + 1 if p_until.call(st) else 0
+	if not _check(stable >= WT_STABLE_FRAMES, "%s: never settled (reason %s, world records %s, producer %s)" % [what, st.get("hlod_reason", "MISSING"), st.get("hlod_world_draw_records", "MISSING"), st.get("hlod_world_producer_reason", "MISSING")]):
+		return {}
+	return st
+
+
+# WT_FRAMES judged frames of a placed (or reference) phase: the route active with both producers, a fresh cast pass and
+# the slab's shadow on the floor. Returns the last frame's image, stats and the per-pass caster count.
+func _wt_measure(renderer: GaussianSplatRenderer, camera: Camera3D, pivot: Node3D, control: Dictionary, deadline: int, what: String) -> Dictionary:
+	var out := {}
+	var casters_per_pass := -1
+	for f in range(WT_FRAMES):
+		await RenderingServer.frame_post_draw
+		var w := "%s frame %d" % [what, f]
+		if not _check(Time.get_ticks_msec() < deadline, "%s: deadline" % w):
+			return {}
+		var img := get_root().get_texture().get_image()
+		if not _check(img != null and img.get_size() == WI_SIZE, "%s: viewport capture missing" % w):
+			return {}
+		var st := _wt_stats(renderer, w)
+		if st.is_empty():
+			return {}
+		if not _check(_wt_placed(st), "%s: not on the HLOD route with the world and the object (reason %s, world records %s, producer %s)" % [w, st["hlod_reason"], st["hlod_world_draw_records"], st["hlod_world_producer_reason"]]):
+			return {}
+		if not _check(int(st["shadow_caster_frame"]) == int(st["frame_count"]) - 1 and str(st["shadow_caster_source"]) == "hlod_light_view_demand", "%s: no fresh cast pass (last refusal %s)" % [w, st["shadow_caster_last_refusal"]]):
+			return {}
+		var casters := _sc_casters_per_casting_pass(st, w)
+		if casters < 0:
+			return {}
+		if not _check(casters_per_pass < 0 or casters == casters_per_pass, "%s: casters per pass changed within the phase (%d, then %d)" % [w, casters_per_pass, casters]):
+			return {}
+		casters_per_pass = casters
+		var rois := _wt_rois(img, camera, pivot, w)
+		if rois.is_empty():
+			return {}
+		var slab_ratio := float(rois["slab"]) / float(control["slab"])
+		var reference_ratio := float(rois["reference"]) / float(control["reference"])
+		if not _check(slab_ratio <= SC_MAX_RATIO, "%s: the placed world casts no shadow on the floor (ROI ratio %.3f > %.2f)" % [w, slab_ratio, SC_MAX_RATIO]):
+			return {}
+		if not _check(abs(reference_ratio - 1.0) <= 1.0 - SC_GONE_RATIO, "%s: the lit reference ROI changed (ratio %.3f)" % [w, reference_ratio]):
+			return {}
+		out = {"image": img, "stats": st, "casters_per_pass": casters, "slab_ratio": slab_ratio, "reference_ratio": reference_ratio}
+	return out
+
+
+# The placed frame against the identity-placed reference: the same cut, records and casters exactly, the image within
+# WT_PIXEL_TOL on all but WT_MAX_DIFF_PIXELS pixels.
+func _wt_judge(phase: Dictionary, reference: Dictionary, what: String, summary: Dictionary) -> bool:
+	var a: Dictionary = phase["stats"]
+	var b: Dictionary = reference["stats"]
+	var diff := _wt_diff(phase["image"], reference["image"])
+	summary[what] = {"diff": diff, "world_draw_records": a["hlod_world_draw_records"], "selected_splats": a["hlod_selected_splats"],
+			"selected_nodes": a["hlod_selected_nodes"], "instance_draw_records": a["hlod_instance_draw_records"],
+			"casters_per_pass": phase["casters_per_pass"], "slab_ratio": phase["slab_ratio"], "bundle_builds": a["hlod_bundle_builds"],
+			"row_reuploads": a["hlod_instance_row_reuploads"]}
+	for key in ["hlod_world_draw_records", "hlod_selected_splats", "hlod_selected_nodes", "hlod_instance_draw_records"]:
+		if not _check(int(a[key]) == int(b[key]), "%s: %s %s, the identity-placed reference %s" % [what, key, a[key], b[key]]):
+			return false
+	if not _check(int(phase["casters_per_pass"]) == int(reference["casters_per_pass"]), "%s: %s casters per pass, the reference %s" % [what, phase["casters_per_pass"], reference["casters_per_pass"]]):
+		return false
+	var path := "user://hlod_world_transform_%s_%d.png" % [what, OS.get_process_id()]
+	if not _check(phase["image"].save_png(path) == OK, "%s: cannot preserve the capture" % what):
+		return false
+	summary[what]["image"] = ProjectSettings.globalize_path(path)
+	return _check(int(diff["pixels_over_tol"]) <= WT_MAX_DIFF_PIXELS, "%s: %d pixels differ from the identity-placed reference by more than %.4f (max %.4f, allowed %d)" % [what, diff["pixels_over_tol"], WT_PIXEL_TOL, diff["max_channel_diff"], WT_MAX_DIFF_PIXELS])
+
+
+func _run_world_transform_proof() -> bool:
+	var deadline := Time.get_ticks_msec() + WT_TIMEOUT_MSEC
+	var pivots := _wt_pivots()
+	var world := _sc_slab(false)
+	if not _check(world != null, "world transform: slab world bake failed"):
+		return false
+	get_root().size = WI_SIZE
+	var scene := Node3D.new()
+	get_root().add_child(scene)
+	_scene = scene
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color.BLACK
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 0.08
+	var world_env := WorldEnvironment.new()
+	world_env.environment = env
+	scene.add_child(world_env)
+	var pivot := Node3D.new()
+	pivot.transform = pivots["T1"] # Submitted already placed (the submission path); later phases move it (the runtime path).
+	scene.add_child(pivot)
+	var camera := Camera3D.new()
+	camera.fov = 60.0
+	camera.near = 0.1
+	camera.far = 100.0
+	pivot.add_child(camera)
+	camera.transform = Transform3D(Basis.looking_at(-Vector3(0.0, 10.0, 10.0), Vector3.UP), Vector3(0.0, 10.0, 10.0))
+	camera.make_current()
+	var light := DirectionalLight3D.new()
+	light.shadow_enabled = true
+	light.light_energy = 0.5
+	light.directional_shadow_max_distance = 40.0
+	pivot.add_child(light)
+	light.transform = Transform3D(Basis.looking_at(SC_LIGHT_DIR.normalized(), Vector3.FORWARD), Vector3(0.0, 10.0, 0.0))
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(24.0, 24.0)
+	var floor_material := StandardMaterial3D.new()
+	floor_material.albedo_color = Color.WHITE
+	floor_material.roughness = 1.0
+	floor_mesh.material = floor_material
+	var floor_node := MeshInstance3D.new()
+	floor_node.mesh = floor_mesh
+	floor_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pivot.add_child(floor_node)
+	var world_node := GaussianSplatWorld3D.new()
+	world_node.set_auto_apply_on_ready(false)
+	world_node.world = world
+	world_node.set_hlod_tau_px(0.5)
+	world_node.set_cast_shadow(false)
+	pivot.add_child(world_node)
+	world_node.apply_world()
+	var ball := GaussianSplatNode3D.new()
+	ball.set_splat_asset(_wi_ball(Color(0.2, 0.8, 0.2), 11))
+	ball.set_cast_shadow(false)
+	ball.position = SC_BALL_CENTER
+	pivot.add_child(ball)
+	var summary := {}
+	_metrics["world_transform"] = summary
+	var renderer: GaussianSplatRenderer = null
+	while renderer == null:
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "world transform: deadline passed before the world had a renderer"):
+			return false
+		renderer = world_node.get_renderer()
+	if not _check(renderer != null, "world transform: no renderer"):
+		return false
+	var placed := func(st: Dictionary) -> bool: return _wt_placed(st)
+	# T1 from the start: the world must take the HLOD route placed (on the base it refuses with WT_REASON).
+	var st := await _wt_settle(renderer, deadline, "world transform T1 warm-up", placed)
+	if st.is_empty():
+		return false
+	if not _check(not str(st["hlod_world_producer_reason"]).contains(WT_REASON), "world transform T1: %s" % st["hlod_world_producer_reason"]):
+		return false
+	# Control: the world casts nothing (same pixels in every pivoted phase: the camera moves with the floor).
+	var control := {"slab": 0.0, "reference": 0.0}
+	for f in range(WT_FRAMES):
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "world transform control frame %d: deadline" % f):
+			return false
+		var rois := _wt_rois(get_root().get_texture().get_image(), camera, pivot, "world transform control frame %d" % f)
+		if rois.is_empty():
+			return false
+		control["slab"] += float(rois["slab"]) / WT_FRAMES
+		control["reference"] += float(rois["reference"]) / WT_FRAMES
+	summary["control"] = control
+	if not _check(control["slab"] > 0.1 and control["reference"] > 0.1 and control["reference"] < 0.95, "world transform: the control floor is unlit or saturated (%s)" % control):
+		return false
+	world_node.set_cast_shadow(true)
+	st = await _wt_settle(renderer, deadline, "world transform T1 casting", placed)
+	if st.is_empty():
+		return false
+	var t1 := await _wt_measure(renderer, camera, pivot, control, deadline, "world transform T1")
+	if t1.is_empty():
+		return false
+	# The identity-placed reference, reached by moving the pivot at runtime.
+	pivot.transform = pivots["I"]
+	st = await _wt_settle(renderer, deadline, "world transform I", placed)
+	if st.is_empty():
+		return false
+	var ref := await _wt_measure(renderer, camera, pivot, control, deadline, "world transform I")
+	if ref.is_empty():
+		return false
+	var ref_path := "user://hlod_world_transform_I_%d.png" % OS.get_process_id()
+	if not _check(ref["image"].save_png(ref_path) == OK, "world transform: cannot preserve the reference capture"):
+		return false
+	summary["reference"] = {"world_draw_records": ref["stats"]["hlod_world_draw_records"], "selected_splats": ref["stats"]["hlod_selected_splats"],
+			"casters_per_pass": ref["casters_per_pass"], "bundle_builds": ref["stats"]["hlod_bundle_builds"],
+			"image": ProjectSettings.globalize_path(ref_path)}
+	if not _wt_judge(t1, ref, "T1", summary):
+		return false
+	pivot.transform = pivots["T2"]
+	st = await _wt_settle(renderer, deadline, "world transform T2", placed)
+	if st.is_empty():
+		return false
+	var t2 := await _wt_measure(renderer, camera, pivot, control, deadline, "world transform T2")
+	if t2.is_empty() or not _wt_judge(t2, ref, "T2", summary):
+		return false
+	# Continuous motion: a new pivot every frame. Every frame must still equal the reference, shadows included (the light
+	# views draw the previous main view's world records re-formed for the current row).
+	var builds_before_motion := int(t2["stats"]["hlod_bundle_builds"])
+	var reuploads_before_motion := int(t2["stats"]["hlod_instance_row_reuploads"])
+	var motion_worst := {"pixels_over_tol": -1}
+	for f in range(WT_MOTION_FRAMES):
+		pivot.transform = Transform3D(Basis(Vector3(0, 1, 0), 0.05 * f) * Basis(Vector3(1, 0, 0), 0.02 * f), Vector3(0.75 * f, 0.1 * f, -0.5 * f))
+		await RenderingServer.frame_post_draw
+		var w := "world transform motion frame %d" % f
+		if not _check(Time.get_ticks_msec() < deadline, "%s: deadline" % w):
+			return false
+		var mst := _wt_stats(renderer, w)
+		if mst.is_empty():
+			return false
+		if not _check(_wt_placed(mst), "%s: not on the HLOD route with the world (reason %s)" % [w, mst["hlod_reason"]]):
+			return false
+		var diff := _wt_diff(get_root().get_texture().get_image(), ref["image"])
+		if int(diff["pixels_over_tol"]) > int(motion_worst["pixels_over_tol"]):
+			motion_worst = diff.duplicate()
+			motion_worst["frame"] = f
+		if not _check(int(diff["pixels_over_tol"]) <= WT_MAX_DIFF_PIXELS, "%s: %d pixels differ from the identity-placed reference (max %.4f, allowed %d): the moving world or its shadow is stale" % [w, diff["pixels_over_tol"], diff["max_channel_diff"], WT_MAX_DIFF_PIXELS]):
+			return false
+	var mst_end := _wt_stats(renderer, "world transform motion end")
+	if mst_end.is_empty():
+		return false
+	summary["motion"] = {"frames": WT_MOTION_FRAMES, "worst": motion_worst,
+			"bundle_builds_delta": int(mst_end["hlod_bundle_builds"]) - builds_before_motion,
+			"row_reuploads_delta": int(mst_end["hlod_instance_row_reuploads"]) - reuploads_before_motion}
+	# A moving world re-uploads its rows; it never rebuilds the bundle (T1 -> I -> T2 -> motion).
+	if not _check(int(mst_end["hlod_bundle_builds"]) == int(t1["stats"]["hlod_bundle_builds"]), "world transform: the bundle was rebuilt by a move (%d builds at T1, %d after the motion; last rebuild %s at renderer frame %s, T1 measured up to frame %s)" % [t1["stats"]["hlod_bundle_builds"], mst_end["hlod_bundle_builds"], mst_end.get("hlod_last_rebuild_reason", "MISSING"), mst_end.get("hlod_last_rebuild_frame", "MISSING"), t1["stats"]["frame_count"]]):
+		return false
+	if not _check(int(mst_end["hlod_instance_row_reuploads"]) - reuploads_before_motion >= WT_MOTION_FRAMES - 1, "world transform: %d row re-uploads over %d moved frames: a move was not picked up" % [int(mst_end["hlod_instance_row_reuploads"]) - reuploads_before_motion, WT_MOTION_FRAMES]):
+		return false
+	# A uniform scale is placed too (no image equivalence: Godot's shadow cascades are sized in absolute units).
+	pivot.transform = pivots["S"]
+	st = await _wt_settle(renderer, deadline, "world transform S", placed)
+	if st.is_empty():
+		return false
+	var scaled := await _wt_measure(renderer, camera, pivot, control, deadline, "world transform S")
+	if scaled.is_empty():
+		return false
+	summary["S"] = {"world_draw_records": scaled["stats"]["hlod_world_draw_records"], "slab_ratio": scaled["slab_ratio"],
+			"bundle_builds": scaled["stats"]["hlod_bundle_builds"]}
+	# Non-uniform scale: refused, with the reason and the counter, and the world draws nothing on the route.
+	var refusals_before := int(scaled["stats"]["hlod_world_transform_refusals_total"])
+	pivot.transform = pivots["NU"]
+	var refused := func(s: Dictionary) -> bool:
+		return int(s["hlod_world_draw_records"]) == 0 and (str(s["hlod_reason"]).contains(WT_REASON) or str(s["hlod_world_producer_reason"]).contains(WT_REASON))
+	st = await _wt_settle(renderer, deadline, "world transform NU", refused)
+	if st.is_empty():
+		return false
+	var refusal_delta := int(st["hlod_world_transform_refusals_total"]) - refusals_before
+	summary["NU"] = {"hlod_reason": st["hlod_reason"], "producer_reason": st["hlod_world_producer_reason"], "refusals_delta": refusal_delta,
+			"bundle_builds": st["hlod_bundle_builds"]}
+	if not _check(refusal_delta == 1, "world transform NU: the refusal counter moved by %d (expected 1)" % refusal_delta):
+		return false
+	# Back to a rigid transform: the world resubmits and is placed again, equal to the reference.
+	pivot.transform = pivots["T1"]
+	st = await _wt_settle(renderer, deadline, "world transform T1 again", placed)
+	if st.is_empty():
+		return false
+	var again := await _wt_measure(renderer, camera, pivot, control, deadline, "world transform T1 again")
+	if again.is_empty() or not _wt_judge(again, ref, "T1_again", summary):
+		return false
+	summary["rebuilds"] = {"at_T1": t1["stats"]["hlod_bundle_builds"], "after_motion": mst_end["hlod_bundle_builds"],
+			"at_S": scaled["stats"]["hlod_bundle_builds"], "at_NU": summary["NU"]["bundle_builds"], "at_T1_again": again["stats"]["hlod_bundle_builds"]}
+	# The object leaves the camera frustum and comes back (it moves aside; the world, the camera and every asset stay).
+	# Its HLOD row and asset stay (one-route PR-4), so the bundle must not be rebuilt: a frustum flip changes only the
+	# canonical consumers. A move can trigger the same flip for one frame when a node tests stale bounds.
+	var builds_before_turn := int(again["stats"]["hlod_bundle_builds"])
+	var ball_rest := ball.position
+	ball.position = ball_rest + Vector3(25.0, 0.0, 0.0)
+	var ball_left := func(s: Dictionary) -> bool: return int(s["hlod_world_draw_records"]) > 0 and int(s.get("hlod_instance_visible_objects", -1)) == 0
+	st = await _wt_settle(renderer, deadline, "world transform: object out of the camera frustum", ball_left)
+	if st.is_empty():
+		return false
+	if not _check(not camera.is_position_in_frustum(ball.global_position), "world transform: the camera still sees the moved object (no frustum flip to test)"):
+		return false
+	ball.position = ball_rest
+	var ball_back := func(s: Dictionary) -> bool: return _wt_placed(s) and int(s.get("hlod_instance_visible_objects", -1)) == 1
+	st = await _wt_settle(renderer, deadline, "world transform: object back in the camera frustum", ball_back)
+	if st.is_empty():
+		return false
+	summary["frustum_turn"] = {"bundle_builds_before": builds_before_turn, "bundle_builds_after": st["hlod_bundle_builds"],
+			"last_rebuild_reason": st.get("hlod_last_rebuild_reason", "MISSING"), "last_rebuild_frame": st.get("hlod_last_rebuild_frame", "MISSING")}
+	if not _check(int(st["hlod_bundle_builds"]) == builds_before_turn, "world transform: an object leaving and re-entering the camera frustum rebuilt the bundle (%d builds before, %d after; last rebuild %s at renderer frame %s)" % [builds_before_turn, st["hlod_bundle_builds"], st.get("hlod_last_rebuild_reason", "MISSING"), st.get("hlod_last_rebuild_frame", "MISSING")]):
+		return false
+	_scene = null
+	scene.queue_free()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	return true
+
+
+# PR-8 review (Codex P2 on #1579): off the HLOD route a world is drawn at its authored positions whatever its node
+# transform, so its culling bounds must stay there too. A world without an HLOD tree (never on the HLOD route) is moved
+# 200 m at runtime while the camera keeps looking at its authored payload: it must keep drawing. If the render
+# instance's AABB followed the node, RendererSceneCull would cull it and the slab would vanish.
+const WB_TIMEOUT_MSEC := 60_000
+const WB_FRAMES := 12
+const WB_MIN_PIXELS := 200 # The slab covers a few thousand pixels of the 256 x 256 target.
+
+
+func _wb_slab_pixels() -> int:
+	var img := get_root().get_texture().get_image()
+	if img == null:
+		return -1
+	var count := 0
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var c := img.get_pixel(x, y)
+			if c.r > 0.05 or c.g > 0.05 or c.b > 0.05:
+				count += 1
+	return count
+
+
+func _run_world_canonical_bounds_proof() -> bool:
+	var deadline := Time.get_ticks_msec() + WB_TIMEOUT_MSEC
+	get_root().size = WI_SIZE
+	var n := 48
+	var data := GaussianData.new()
+	data.resize(n * n)
+	var pos := PackedVector3Array()
+	var sc := PackedVector3Array()
+	var rot: Array[Quaternion] = []
+	var op := PackedFloat32Array()
+	var sh := PackedFloat32Array()
+	var grey := _wi_dc(Color(0.7, 0.7, 0.7))
+	for iz in range(n):
+		for ix in range(n):
+			pos.append(Vector3(-1.5 + 3.0 * (ix + 0.5) / n, -1.5 + 3.0 * (iz + 0.5) / n, -6.0))
+			sc.append(Vector3(0.05, 0.05, 0.01))
+			rot.append(Quaternion())
+			op.append(0.97)
+			sh.append_array(grey)
+	data.set_positions(pos)
+	data.set_scales(sc)
+	data.set_rotations(rot)
+	data.set_opacities(op)
+	data.set_spherical_harmonics(sh)
+	var world := GaussianSplatWorld.new()
+	world.gaussian_data = data # No HLOD tree: the world never takes the HLOD route.
+	var scene := Node3D.new()
+	get_root().add_child(scene)
+	_scene = scene
+	var camera := Camera3D.new()
+	camera.fov = 60.0
+	camera.near = 0.1
+	camera.far = 100.0
+	scene.add_child(camera)
+	camera.make_current()
+	var world_node := GaussianSplatWorld3D.new()
+	world_node.set_auto_apply_on_ready(false)
+	world_node.world = world
+	scene.add_child(world_node)
+	world_node.apply_world()
+	var summary := {}
+	_metrics["world_canonical_bounds"] = summary
+	var stable := 0
+	var pixels := 0
+	var renderer: GaussianSplatRenderer = null
+	while stable < WB_FRAMES:
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "canonical bounds: deadline passed before %d consecutive drawn frames (%d so far, %d pixels)" % [WB_FRAMES, stable, pixels]):
+			return false
+		renderer = world_node.get_renderer()
+		pixels = _wb_slab_pixels()
+		stable = stable + 1 if renderer != null and pixels >= WB_MIN_PIXELS else 0
+	summary["unmoved_pixels"] = pixels
+	if not _check(stable >= WB_FRAMES, "canonical bounds: the unmoved tree-less world never drew (%d pixels)" % pixels):
+		return false
+	var st := renderer.get_render_stats()
+	summary["route_reason"] = st.get("hlod_reason", "MISSING")
+	if not _check(int(st.get("hlod_world_draw_records", 0)) == 0, "canonical bounds: the tree-less world is on the HLOD route (%s)" % st.get("hlod_reason", "MISSING")):
+		return false
+	# Moved far away at runtime: the payload stays where it was authored, so the camera still sees it.
+	world_node.position = Vector3(0.0, 0.0, 200.0)
+	var min_pixels := 1 << 30
+	for f in range(WB_FRAMES + 4):
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "canonical bounds: deadline"):
+			return false
+		if f < 4:
+			continue # The move reaches the render instance within a frame or two.
+		min_pixels = min(min_pixels, _wb_slab_pixels())
+	summary["moved_min_pixels"] = min_pixels
+	if not _check(min_pixels >= WB_MIN_PIXELS, "canonical bounds: the world off the HLOD route vanished after a runtime move (%d pixels): its culling bounds followed the node, its payload did not" % min_pixels):
+		return false
+	_scene = null
+	scene.queue_free()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	return true

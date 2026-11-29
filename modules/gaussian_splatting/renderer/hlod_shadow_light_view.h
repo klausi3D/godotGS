@@ -28,6 +28,7 @@
 // frustum is culled from a light view only when no displaced splat can reach it.
 
 #include "hlod_shadow_face_cull.h"
+#include "hlod_world_placement.h"
 
 #include "core/templates/local_vector.h"
 
@@ -113,7 +114,7 @@ inline void push_record(Content &r_content, const DrawnNodeGPU &p_draw, const gs
 inline bool build_content(const gs_shadow_caster::FrameRecord &p_record, const gs_shadow_refresh::PublishedContent &p_main,
 		const gs_hlod_bundle::InstanceRegion &p_region, const gs_hlod_bundle::Rows &p_rows,
 		const LocalVector<gs_shadow_refresh::Geometry> &p_instance_geometry, gs_shadow_caster::CasterSource p_source,
-		uint64_t p_server_frame, Content &r_content) {
+		uint64_t p_server_frame, Content &r_content, bool p_reform_world_offsets = true) {
 	r_content.clear();
 	const uint32_t rows = p_rows.count();
 	if (!p_record.valid || p_main.gpu_draws.size() != p_record.draw_count || p_main.geometry.size() != p_record.draw_count ||
@@ -123,7 +124,15 @@ inline bool build_content(const gs_shadow_caster::FrameRecord &p_record, const g
 	const bool world_casts = p_record.row_casts[0] != 0;
 	for (uint32_t i = 0; i < p_record.draw_count; ++i) {
 		if (p_main.gpu_draws[i].instance_id != 0) { continue; }
-		push_record(r_content, p_main.gpu_draws[i], p_main.geometry[i], Producer::WORLD, UINT32_MAX);
+		// The caster takes a world record's offset as it is (gs_caster_camera_offset) and the placement from the current
+		// row 0: a world moved since the main view formed this offset (one-route PR-8) gets it re-formed for that row.
+		DrawnNodeGPU draw = p_main.gpu_draws[i];
+		if (p_reform_world_offsets &&
+				!gs_hlod_world_placement::reform_offset(p_record.world_row, p_rows.instances[0], p_record.camera, draw.camera_offset)) {
+			r_content.clear();
+			return false;
+		}
+		push_record(r_content, draw, p_main.geometry[i], Producer::WORLD, UINT32_MAX);
 		++r_content.world_records;
 		r_content.world_splats += world_casts ? p_main.geometry[i].splats : 0u;
 	}

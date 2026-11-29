@@ -8,6 +8,19 @@ namespace gs_hlod_bundle {
 enum class ContractChangeAction { ROWS_ONLY, INSTANCE_REGION_ONLY, FULL_REBUILD };
 enum class ContractChangeReason { UNCHANGED, ROWS_CHANGED, ASSETS_CHANGED, OBJECT_TAIL_OVERFLOW, WORLD_DEVICE_SOURCE_CHANGED, RESOURCES_CHANGED, INSTANCE_REFRESH_FAILED };
 
+inline const char *contract_change_reason_name(ContractChangeReason p_reason) {
+	switch (p_reason) {
+		case ContractChangeReason::UNCHANGED: return "unchanged";
+		case ContractChangeReason::ROWS_CHANGED: return "rows_changed";
+		case ContractChangeReason::ASSETS_CHANGED: return "assets_changed";
+		case ContractChangeReason::OBJECT_TAIL_OVERFLOW: return "object_tail_overflow";
+		case ContractChangeReason::WORLD_DEVICE_SOURCE_CHANGED: return "world_device_source_changed";
+		case ContractChangeReason::RESOURCES_CHANGED: return "resources_changed";
+		case ContractChangeReason::INSTANCE_REFRESH_FAILED: return "instance_refresh_failed";
+	}
+	return "unknown";
+}
+
 struct ContractChange {
 	bool world_device_source_current = true;
 	bool resources_current = true;

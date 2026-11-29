@@ -12,6 +12,7 @@
 #include "gaussian_splat_manager.h"
 #include "../renderer/gaussian_gpu_layout.h"
 #include "../renderer/gs_wind_bounds.h"
+#include "../renderer/hlod_world_placement.h"
 #include "../renderer/splat_identity.h"
 #include "gaussian_streaming.h"
 #include <algorithm>
@@ -20,6 +21,7 @@
 #include "scene/3d/node_3d.h"
 #include "scene/main/node.h"
 #include "servers/rendering_server.h"
+#include "core/os/os.h"
 
 #include <cstring>
 #include <utility>
@@ -949,6 +951,7 @@ void GaussianSplatSceneDirector::SubmissionStore::store_submission(WorldSubmissi
 	r_record.desired_residency_hint = p_submission.desired_residency_hint;
 	r_record.desired_renderer_overrides = p_submission.desired_renderer_overrides;
 	r_record.casts_shadow = p_submission.casts_shadow;
+	r_record.transform = p_submission.transform;
 	r_record.wind_intensity = MAX(0.0f, p_submission.wind_intensity);
 	r_record.wind_mode = MIN(p_submission.wind_mode, uint32_t(INSTANCE_WIND_SEMANTIC_INHERIT));
 	r_record.scene_effectors_enabled = p_submission.scene_effectors_enabled;
@@ -989,6 +992,7 @@ void GaussianSplatSceneDirector::_copy_world_submission_record(const SharedWorld
 	r_submission->desired_residency_hint = p_record.desired_residency_hint;
 	r_submission->desired_renderer_overrides = p_record.desired_renderer_overrides;
 	r_submission->casts_shadow = p_record.casts_shadow;
+	r_submission->transform = p_record.transform;
 	r_submission->wind_intensity = p_record.wind_intensity;
 	r_submission->wind_mode = p_record.wind_mode;
 	r_submission->scene_effectors_enabled = p_record.scene_effectors_enabled;
@@ -2044,6 +2048,24 @@ void GaussianSplatSceneDirector::set_world_submission_casts_shadow(ObjectID p_ow
 	}
 }
 
+bool GaussianSplatSceneDirector::update_world_submission_transform(ObjectID p_owner_id, const Transform3D &p_transform) {
+	if (!gs_hlod_world_placement::transform_supported(p_transform)) {
+		return false;
+	}
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	SharedWorld *world = _find_world_for_world_submission(p_owner_id);
+	if (!world || !world->submission_store.is_active()) {
+		return false;
+	}
+	Transform3D &transform = world->submission_store.mutable_record().transform;
+	if (transform != p_transform) {
+		transform = p_transform;
+		// The rows' generation (hlod_row_generation): the renderer re-uploads the rows, never rebuilds the bundle.
+		world->instance_store.bump_generation();
+	}
+	return true;
+}
+
 void GaussianSplatSceneDirector::_build_hlod_instance_rows_locked(const SharedWorld *p_world, const Ref<ColorGradingResource> &p_renderer_default,
 		LocalVector<InstanceDataGPU> &r_rows, LocalVector<InstanceGradingGPU> &r_grading, LocalVector<uint64_t> &r_asset_ids,
 		LocalVector<uint64_t> &r_instance_keys, bool p_empty_world_row) {
@@ -2063,8 +2085,9 @@ void GaussianSplatSceneDirector::_build_hlod_instance_rows_locked(const SharedWo
 	LocalVector<SphereEffectorSelection> scene_payload;
 	_build_sorted_sphere_effector_payload(*world, scene_payload);
 	r_rows.reserve(world->instance_store.instance_count() + 1);
-	// Row 0: the world, exactly the row build_instance_buffer_for_renderer emits for a world without node instances. In the
-	// P0-absent mode it is the identity row of an empty submission (no wind, no effectors): nothing draws against it.
+	// Row 0: the world, the row build_instance_buffer_for_renderer emits for a world without node instances, placed by the
+	// world node's transform (below). In the P0-absent mode it is the identity row of an empty submission (no wind, no
+	// effectors): nothing draws against it.
 	InstanceDataGPU world_row = {};
 	if (p_empty_world_row) {
 		WorldSubmissionRecord empty_world;
@@ -2072,7 +2095,22 @@ void GaussianSplatSceneDirector::_build_hlod_instance_rows_locked(const SharedWo
 		empty_world.casts_shadow = false;
 		_fill_world_identity_row(empty_world, LocalVector<SphereEffectorSelection>(), world_row);
 	} else {
-		_fill_world_identity_row(world->submission_store.get_record(), scene_payload, world_row);
+		const WorldSubmissionRecord &record = world->submission_store.get_record();
+		_fill_world_identity_row(record, scene_payload, world_row);
+		// One-route PR-8: the HLOD route places the world by its node's transform (the canonical rows above and in
+		// build_instance_buffer_for_renderer stay identity: those routes draw the world at its authored positions). A
+		// snapshot is only ever captured for a placeable transform, and update_world_submission_transform() keeps it so.
+		bool place = gs_hlod_world_placement::transform_supported(record.transform);
+#ifdef TESTS_ENABLED
+		// PR-8 FORCING control, a runtime switch: the world's row ignores the node transform (the world draws at its
+		// authored positions, as every route did before PR-8), so the placed-world equivalence gate must turn red.
+		if (OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_WORLD_ROW_IGNORES_TRANSFORM") == "1") {
+			place = false;
+		}
+#endif
+		if (place) {
+			gs_hlod_world_placement::fill_row(record.transform, world_row);
+		}
 	}
 	r_rows.push_back(world_row);
 	InstanceGradingGPU world_grading = {};

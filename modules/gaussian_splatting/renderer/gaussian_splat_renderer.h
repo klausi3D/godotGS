@@ -936,7 +936,8 @@ public:
     void release_hlod_resources(bool p_renderer_teardown = false);
     void release_hlod_bundle(GaussianRenderFacadeState::HlodBundle &r_bundle);
     bool is_hlod_prepared_contract_current() const;
-    gs_hlod_bundle::ContractChangeDecision hlod_prepared_contract_change() const;
+    // r_branch (optional): the check that decided a FULL_REBUILD (render stat hlod_last_rebuild_reason).
+    gs_hlod_bundle::ContractChangeDecision hlod_prepared_contract_change(const char **r_branch = nullptr) const;
     bool refresh_hlod_instance_region();
     bool publish_hlod_bundle(bool p_relative);
     // Re-uploads the prepared bundles' instance and grading rows in place when only the director's row generation moved

@@ -7,6 +7,7 @@
 #include "pipeline_feature_set.h"
 #include "sh_config.h"
 #include "splat_identity.h"
+#include "hlod_world_placement.h"
 
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
@@ -1751,6 +1752,9 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_objects_only"] = resource_state.hlod_objects_only;
     stats["hlod_world_producer_reason"] = resource_state.hlod_world_producer_reason;
     stats["hlod_world_producer_dropped_frames"] = int64_t(resource_state.hlod_world_producer_dropped_frames);
+    // One-route PR-8: world submissions refused the HLOD route for a transform it cannot place (non-uniform scale, shear,
+    // reflection; hlod_world_transform_unsupported or hlod_paged_non_rigid_world_transform). Process-wide, all worlds.
+    stats["hlod_world_transform_refusals_total"] = int64_t(gs_hlod_world_placement::transform_refusals().load(std::memory_order_relaxed));
     stats["hlod_instance_draw_records"] = int64_t(resource_state.hlod_instance_draw_records);
     stats["hlod_instance_visible_objects"] = int64_t(resource_state.hlod_instance_visible_objects);
     stats["hlod_instance_admitted_objects"] = int64_t(resource_state.hlod_instance_admitted_objects);
@@ -1764,6 +1768,10 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_world_overlap_growths"] = int64_t(resource_state.hlod_world_overlap_growths);
     stats["hlod_overlap_growth_failures"] = int64_t(resource_state.hlod_overlap_growth_failures);
     stats["hlod_bundle_builds"] = int64_t(resource_state.hlod_bundle_builds);
+    // Why the last bundle build happened ("<ContractChangeReason>:<branch>" of the stale-contract check that released the
+    // previous bundle, or "no_prepared_bundle") and its renderer frame.
+    stats["hlod_last_rebuild_reason"] = resource_state.hlod_last_rebuild_reason;
+    stats["hlod_last_rebuild_frame"] = int64_t(resource_state.hlod_last_rebuild_frame);
     stats["hlod_instance_row_reuploads"] = int64_t(resource_state.hlod_instance_row_reuploads);
     // Splat shadow casters (#1095, #1163; renderer/hlod_shadow_caster_plan.h), per renderer frame shadow_caster_frame (the
     // shadow passes of a frame run before its main view, so a fresh value is frame_count - 1). shadow_casters_rastered:

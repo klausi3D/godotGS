@@ -27,17 +27,6 @@ bool caps_valid(const Caps &p_caps) {
 	return p_caps.splat_budget != 0 && p_caps.node_budget != 0 && std::isfinite(p_caps.record_budget) &&
 			p_caps.record_budget >= 0.0 && p_caps.record_budget < 9.0e18;
 }
-// Uniform scale and rotation only: distances scale together with geometric error, so a cut computed in
-// the instance frame needs no scale correction. Shear and non-uniform scale are refused.
-bool rigid_uniform(const Basis &p_basis) {
-	const Vector3 c0 = p_basis.get_column(0), c1 = p_basis.get_column(1), c2 = p_basis.get_column(2);
-	if (!c0.is_finite() || !c1.is_finite() || !c2.is_finite()) { return false; }
-	const double s = c0.length();
-	if (!(s > 1.0e-12) || !std::isfinite(s)) { return false; }
-	const double tol = 1.0e-4 * s;
-	return std::abs(c1.length() - s) <= tol && std::abs(c2.length() - s) <= tol &&
-			std::abs(c0.dot(c1)) <= tol * s && std::abs(c0.dot(c2)) <= tol * s && std::abs(c1.dot(c2)) <= tol * s;
-}
 bool caps_fit(const Caps &p_part, const Caps &p_whole) {
 	return p_part.splat_budget <= p_whole.splat_budget && p_part.node_budget <= p_whole.node_budget &&
 			p_part.record_budget <= p_whole.record_budget;
@@ -109,6 +98,32 @@ bool compute_tie_rank(const GaussianSplatHlodRuntimeData &p_data, uint64_t p_ass
 	return true;
 }
 } // namespace
+
+bool rigid_uniform(const Basis &p_basis) {
+	const Vector3 c0 = p_basis.get_column(0), c1 = p_basis.get_column(1), c2 = p_basis.get_column(2);
+	if (!c0.is_finite() || !c1.is_finite() || !c2.is_finite()) { return false; }
+	const double s = c0.length();
+	if (!(s > 1.0e-12) || !std::isfinite(s)) { return false; }
+	const double tol = 1.0e-4 * s;
+	return std::abs(c1.length() - s) <= tol && std::abs(c2.length() - s) <= tol &&
+			std::abs(c0.dot(c1)) <= tol * s && std::abs(c0.dot(c2)) <= tol * s && std::abs(c1.dot(c2)) <= tol * s;
+}
+
+bool view_in_instance_frame(const Transform3D &p_frame_transform, const Vector3 &p_camera, const Plane *p_frustum,
+		bool p_frustum_enabled, Vector3 &r_camera, Plane *r_frustum) {
+	const Transform3D inverse = p_frame_transform.affine_inverse();
+	r_camera = inverse.xform(p_camera);
+	for (int p = 0; p < 6 && p_frustum_enabled; ++p) {
+		const Vector3 &n = p_frustum[p].normal;
+		const Basis &b = p_frame_transform.basis;
+		Vector3 local(b.get_column(0).dot(n), b.get_column(1).dot(n), b.get_column(2).dot(n));
+		double d = p_frustum[p].d - n.dot(p_frame_transform.origin);
+		const double len = local.length();
+		if (!(len > 0.0) || !std::isfinite(len)) { return false; }
+		r_frustum[p] = Plane(local / len, d / len);
+	}
+	return true;
+}
 
 bool NodeKey::operator==(const NodeKey &p_other) const {
 	return asset_key == p_other.asset_key && cell_e == p_other.cell_e && cell_x == p_other.cell_x &&
@@ -729,21 +744,13 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 			// Camera and frustum in the instance frame (rigid + uniform scale: error and distance scale together).
 			Transform3D frame_transform;
 			if (!inst.placement.to_frame_transform(p_snapshot.origin, frame_transform)) { any_failed = true; continue; }
-			const Transform3D inverse = frame_transform.affine_inverse();
 			CutRequest request;
-			request.camera = inverse.xform(spec->camera);
 			request.frustum_enabled = spec->frustum_enabled;
-			bool bad_frustum = false;
-			for (int p = 0; p < 6 && spec->frustum_enabled; ++p) {
-				const Vector3 &n = spec->frustum[p].normal;
-				const Basis &b = frame_transform.basis;
-				Vector3 local(b.get_column(0).dot(n), b.get_column(1).dot(n), b.get_column(2).dot(n));
-				double d = spec->frustum[p].d - n.dot(frame_transform.origin);
-				const double len = local.length();
-				if (!(len > 0.0) || !std::isfinite(len)) { bad_frustum = true; break; }
-				request.frustum[p] = Plane(local / len, d / len);
+			if (!view_in_instance_frame(frame_transform, spec->camera, spec->frustum, spec->frustum_enabled, request.camera,
+						request.frustum)) {
+				any_failed = true;
+				continue;
 			}
-			if (bad_frustum) { any_failed = true; continue; }
 			request.focal_pixels = spec->focal_pixels;
 			request.tau_pixels = spec->tau_pixels;
 			request.tile_area = spec->tile_area;

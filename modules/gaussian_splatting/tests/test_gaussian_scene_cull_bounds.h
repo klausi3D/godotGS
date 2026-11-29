@@ -31,7 +31,8 @@
 // #1548: the scene cull must transform a Gaussian instance's bounds exactly
 // once. The producers (GaussianSplatNode3D, GaussianSplatWorld3D) give the
 // render instance the node's global transform and its LOCAL bounds as the
-// custom AABB. Before the fix the GS case of
+// custom AABB (a GaussianSplatWorld3D only while the HLOD route places it; off
+// that route its transform is the identity, see run_world_scenario, #1579). Before the fix the GS case of
 // RendererSceneCull::_update_instance_aabb ignored custom_aabb and read the
 // storage AABB, which the producers had already transformed to world space,
 // and _update_instance then applied the instance transform a second time.
@@ -66,6 +67,8 @@
 #include "servers/rendering/renderer_scene_cull.h"
 #include "servers/rendering/rendering_server_globals.h"
 
+#include "../core/gaussian_data.h"
+#include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
@@ -316,7 +319,53 @@ TEST_CASE("[GaussianSplatting][SceneCull][SceneTree] The scene cull honours a Ga
 	memdelete(node);
 }
 
-static void run_world_scenario(const Transform3D &p_xform, bool p_expect_doubled_differs) {
+// The world's cull box follows the route that draws it (one-route PR-8, #1579; the once-only rule is #1548, the world
+// cases came with #1566):
+//   - Off the HLOD route (a world without an HLOD tree: chunk streaming or resident canonical) the payload is drawn at
+//     its authored positions whatever the node transform, so the cull box is exactly the local bounds plus the margin,
+//     NOT transformed, and the frame cull must collect the instance where it is drawn.
+//   - On the HLOD route (a world with a tree, submitted with a snapshot) the world is placed by the node transform, so
+//     the cull box is the local bounds transformed exactly once (never twice).
+enum class WorldRoute {
+	NOT_HLOD,
+	HLOD,
+};
+
+static Ref<GaussianSplatWorld> make_world(const AABB &p_local, WorldRoute p_route) {
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	if (p_route == WorldRoute::HLOD) {
+		// Eight splats inside the local box, baked into an HLOD tree over a resident payload.
+		Ref<GaussianData> data;
+		data.instantiate();
+		data->resize(8);
+		PackedVector3Array positions, scales;
+		PackedFloat32Array opacities, sh;
+		TypedArray<Quaternion> rotations;
+		for (int i = 0; i < 8; ++i) {
+			positions.push_back(Vector3((i & 1) ? 0.5f : -0.5f, (i & 2) ? 0.5f : -0.5f, (i & 4) ? 0.5f : -0.5f));
+			scales.push_back(Vector3(0.05f, 0.05f, 0.05f));
+			rotations.push_back(Quaternion());
+			opacities.push_back(0.9f);
+			sh.push_back(0.5f);
+			sh.push_back(0.5f);
+			sh.push_back(0.5f);
+		}
+		data->set_positions(positions);
+		data->set_scales(scales);
+		data->set_rotations(rotations);
+		data->set_opacities(opacities);
+		data->set_spherical_harmonics(sh);
+		world->set_gaussian_data(data);
+		if (world->bake_hlod() != OK || !world->has_hlod_tree()) {
+			return Ref<GaussianSplatWorld>();
+		}
+	}
+	world->set_bounds(p_local);
+	return world;
+}
+
+static void run_world_scenario(const Transform3D &p_xform, bool p_expect_doubled_differs, WorldRoute p_route) {
 	SceneTree *tree = SceneTree::get_singleton();
 	if (!tree || !tree->get_root()) {
 		FAIL("SceneTree with a root window required (provided by the [SceneTree] tag)");
@@ -328,64 +377,95 @@ static void run_world_scenario(const Transform3D &p_xform, bool p_expect_doubled
 		FAIL(install_error.utf8().get_data());
 		return;
 	}
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+	const bool owns_director = director == nullptr;
+	if (owns_director) {
+		director = memnew(GaussianSplatSceneDirector);
+	}
 
 	const AABB local(Vector3(-1, -1, -1), Vector3(2, 2, 2));
-	Ref<GaussianSplatWorld> world;
-	world.instantiate();
-	world->set_bounds(local);
-
-	GaussianSplatWorld3D *world_node = memnew(GaussianSplatWorld3D);
-	world_node->set_auto_apply_on_ready(false);
-	world_node->set_transform(p_xform);
-	tree->get_root()->add_child(world_node);
-	ERR_PRINT_OFF;
-	world_node->set_world(world);
-	world_node->apply_world();
-	ERR_PRINT_ON;
-	tree->process(0.0);
+	const Ref<GaussianSplatWorld> world = make_world(local, p_route);
+	GaussianSplatWorld3D *world_node = nullptr;
+	if (world.is_null()) {
+		FAIL("the HLOD world fixture did not bake a tree");
+	} else {
+		world_node = memnew(GaussianSplatWorld3D);
+		world_node->set_auto_apply_on_ready(false);
+		world_node->set_transform(p_xform);
+		tree->get_root()->add_child(world_node);
+		ERR_PRINT_OFF;
+		world_node->set_world(world);
+		world_node->apply_world();
+		ERR_PRINT_ON;
+		tree->process(0.0);
+	}
 
 	RendererSceneCull *scene = static_cast<RendererSceneCull *>(RSG::scene);
 	scene->update_dirty_instances();
-	RendererSceneCull::Instance *instance = find_gaussian_instance(world_node->get_instance_id());
-	if (!instance) {
+	RendererSceneCull::Instance *instance = world_node ? find_gaussian_instance(world_node->get_instance_id()) : nullptr;
+	GaussianSplatSceneDirector::WorldSubmission submission;
+	const bool submitted = world_node && director->get_world_submission(world_node->get_instance_id(), &submission);
+	if (!world_node) {
+		// Failed above.
+	} else if (!instance) {
 		FAIL("no Gaussian render instance is attached to the world node");
+	} else if (p_route == WorldRoute::HLOD && (!submitted || submission.hlod_snapshot.is_null())) {
+		// The HLOD case must reach the route it claims; it is never skipped silently.
+		FAIL("the HLOD world was not submitted with a snapshot (reason: ", String(submission.hlod_reason).utf8().get_data(), ")");
+	} else if (p_route == WorldRoute::NOT_HLOD && submitted && submission.hlod_snapshot.is_valid()) {
+		FAIL("the tree-less world was submitted with an HLOD snapshot");
 	} else {
 		const Transform3D global = world_node->get_global_transform();
 		AABB local_with_margin = local;
 		local_with_margin.grow_by(instance->extra_margin);
-		const AABB expected = global.xform(local_with_margin);
-		if (p_expect_doubled_differs && expected.intersects(global.xform(expected))) {
+		// Where the splats are drawn, hence where the cull box must be.
+		const Transform3D drawn = p_route == WorldRoute::HLOD ? global : Transform3D();
+		const AABB expected = drawn.xform(local_with_margin);
+		if (p_route == WorldRoute::HLOD && p_expect_doubled_differs && expected.intersects(global.xform(expected))) {
 			FAIL("the correct and double-transformed boxes overlap; choose a transform that separates them");
+		}
+		if (p_route == WorldRoute::NOT_HLOD && p_expect_doubled_differs && expected.intersects(global.xform(local_with_margin))) {
+			FAIL("the drawn and node-placed boxes overlap; choose a transform that separates them");
 		}
 		CAPTURE(expected);
 		CAPTURE(instance->transformed_aabb);
-		CHECK_MESSAGE(instance->transformed_aabb.position.is_equal_approx(expected.position),
-				"the world instance's cull AABB must be its local bounds transformed exactly once");
-		CHECK_MESSAGE(instance->transformed_aabb.size.is_equal_approx(expected.size),
-				"the world instance's cull AABB must be its local bounds transformed exactly once");
+		const char *contract = p_route == WorldRoute::HLOD
+				? "on the HLOD route the world's cull AABB must be its local bounds transformed exactly once"
+				: "off the HLOD route the world's cull AABB must be its local bounds, untransformed (where it is drawn)";
+		CHECK_MESSAGE(instance->transformed_aabb.position.is_equal_approx(expected.position), contract);
+		CHECK_MESSAGE(instance->transformed_aabb.size.is_equal_approx(expected.size), contract);
 
 		String error;
 		const bool collected_control = frame_cull_collects(instance, instance->transformed_aabb.get_center() + Vector3(0, 0, 15), error);
-		const bool collected = error.is_empty() && frame_cull_collects(instance, global.origin + Vector3(0, 0, 15), error);
+		const bool collected = error.is_empty() && frame_cull_collects(instance, drawn.xform(local.get_center()) + Vector3(0, 0, 15), error);
 		if (!error.is_empty()) {
 			FAIL(error.utf8().get_data());
 		} else if (!collected_control) {
 			FAIL("harness control: the frame cull did not collect the instance with its own cull box in view");
 		} else {
-			CHECK_MESSAGE(collected, "a world whose bounds are on screen must reach cull_result.gaussian_splats");
+			CHECK_MESSAGE(collected, "a world whose splats are on screen must reach cull_result.gaussian_splats");
 		}
 	}
 
-	tree->get_root()->remove_child(world_node);
-	memdelete(world_node);
+	if (world_node) {
+		tree->get_root()->remove_child(world_node);
+		memdelete(world_node);
+	}
+	if (owns_director) {
+		memdelete(director);
+	}
 }
 
 TEST_CASE("[GaussianSplatting][SceneCull][SceneTree] GaussianSplatWorld3D at identity is culled by its own bounds") {
-	run_world_scenario(Transform3D(), false);
+	run_world_scenario(Transform3D(), false, WorldRoute::NOT_HLOD);
 }
 
-TEST_CASE("[GaussianSplatting][SceneCull][SceneTree] GaussianSplatWorld3D bounds are transformed once by the scene cull (non-identity, compat-warned)") {
-	run_world_scenario(Transform3D(Basis(), Vector3(10, 0, 0)), true);
+TEST_CASE("[GaussianSplatting][SceneCull][SceneTree] GaussianSplatWorld3D off the HLOD route is culled where it is drawn: its untransformed bounds (non-identity, compat-warned)") {
+	run_world_scenario(Transform3D(Basis(), Vector3(10, 0, 0)), true, WorldRoute::NOT_HLOD);
+}
+
+TEST_CASE("[GaussianSplatting][SceneCull][SceneTree] GaussianSplatWorld3D on the HLOD route: bounds are transformed once by the scene cull") {
+	run_world_scenario(Transform3D(Basis(Vector3(0, 1, 0), 0.5f), Vector3(10, 0, 0)), true, WorldRoute::HLOD);
 }
 
 } // namespace TestGaussianSceneCullBounds

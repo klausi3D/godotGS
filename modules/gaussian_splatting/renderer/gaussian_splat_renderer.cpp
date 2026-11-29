@@ -2202,8 +2202,17 @@ bool GaussianSplatRenderer::prepare_hlod_light_view_casters() {
         owner_margin = MAX(owner_margin, rounded);
     }
     state.hlod_shadow_owner_margin = owner_margin;
+    bool reform_world_offsets = true;
+#ifdef TESTS_ENABLED
+    // PR-8 FORCING control, a runtime switch: a moved world's records keep the offsets the previous main view formed, so
+    // its shadow lags the world by a frame and the moving placed-world shadow gate must turn red.
+    if (OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_WORLD_SHADOW_OFFSETS_NOT_REFORMED") == "1") {
+        reform_world_offsets = false;
+    }
+#endif
     if (!gs_shadow_light_view::build_content(record, state.hlod_shadow_content, state.hlod_instance_region,
-                state.hlod_instance_row_data, state.hlod_relative.shadow_instance_geometry, source, server_frame, content)) {
+                state.hlod_instance_row_data, state.hlod_relative.shadow_instance_geometry, source, server_frame, content,
+                reform_world_offsets)) {
         return false;
     }
     gs_shadow_light_view::light_record(record, content, state.hlod_shadow_light_record);

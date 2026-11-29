@@ -11,6 +11,7 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/quantization_config.h"
 #include "../renderer/gaussian_splat_renderer.h"
+#include "../renderer/hlod_world_placement.h"
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
 #include "core/io/resource_saver.h"
@@ -21,6 +22,9 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 #include "scene/resources/3d/world_3d.h"
+
+#include <cmath>
+#include <cstring>
 
 // The automatic HLOD route (docs/architecture/adr-one-route-many-producers.md §4.7, decision 5): a world with an HLOD
 // tree takes the HLOD route with no project setting changed; lod/hlod_runtime_cut_enabled = false is the opt-out; a world
@@ -50,25 +54,25 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the plan over tree x paylo
 	for (int kind = 0; kind < 4; ++kind) { // 0 no tree, 1 tree over a resident payload, 2 paged package, 3 tree over a file-backed payload
 		for (bool cut : { true, false }) {
 			for (bool streaming : { true, false }) {
-				for (bool identity : { true, false }) {
+				for (bool rigid : { true, false }) {
 					for (const char *domain : domains) {
 						WorldInputs in;
 						in.cut_enabled = cut;
 						in.has_hlod_tree = kind == 1 || kind == 3;
 						in.resident_payload = kind != 3;
 						in.paged = kind == 2;
-						in.identity_transform = identity;
+						in.rigid_transform = rigid;
 						in.route_policy_streaming = streaming;
 						in.domain_refusal = domain;
 						const WorldPlan plan = plan_world(in);
-						const String what = vformat("kind=%d cut=%d streaming=%d identity=%d domain=%s", kind, int(cut), int(streaming), int(identity), domain ? domain : "none");
+						const String what = vformat("kind=%d cut=%d streaming=%d rigid=%d domain=%s", kind, int(cut), int(streaming), int(rigid), domain ? domain : "none");
 						if (kind == 0 || kind == 3 || !cut) {
 							// No snapshot-capable tree, or the opt-out: exactly the routing from before (no snapshot, no reason,
 							// route_policy decides). A file-backed tree cannot be snapshotted, so it is not an HLOD-route world.
 							CHECK_MESSAGE(!plan.capture_snapshot, what);
 							CHECK_MESSAGE(plan.reason.is_empty(), what);
 							CHECK_MESSAGE(residency_hint_resident(streaming, plan.capture_snapshot) == !streaming, what);
-						} else if (!identity) {
+						} else if (!rigid) {
 							CHECK_MESSAGE(!plan.capture_snapshot, what);
 							CHECK_MESSAGE(plan.reason == String("hlod_world_transform_unsupported"), what);
 							CHECK_MESSAGE(residency_hint_resident(streaming, false) == !streaming, what);
@@ -193,7 +197,8 @@ struct RouteCase {
 	uint32_t nodes = 0;
 	bool route_policy_resident = false; // false: route_policy left at its default (streaming)
 	bool lod_disabled = false; // a domain the HLOD route never serves
-	bool moved = false; // a non-identity world transform
+	bool moved = false; // a rigid, non-identity world transform (translation + rotation + uniform scale; one-route PR-8)
+	bool non_rigid = false; // a world transform with a non-uniform scale
 	bool mixed_dc = false; // the tree's node mixes DC encodings
 	bool quantized = false; // per-chunk quantization on (g_quantization_config) while the world submits
 	bool wind = false;
@@ -264,7 +269,10 @@ static RouteResult run_case(const RouteCase &p_case) {
 		world_node->set_wind_mode(p_case.wind_mode);
 		world_node->set_lod_enabled(!p_case.lod_disabled);
 		world_node->set_world(world);
-		if (p_case.moved) { world_node->set_position(Vector3(1.0f, 0.0f, 0.0f)); }
+		if (p_case.moved) {
+			world_node->set_transform(Transform3D(Basis(Vector3(0.0f, 1.0f, 0.0f), 0.7f).scaled(Vector3(1.5f, 1.5f, 1.5f)), Vector3(1.0f, 0.0f, 0.0f)));
+		}
+		if (p_case.non_rigid) { world_node->set_scale(Vector3(1.0f, 2.0f, 1.0f)); }
 		root->add_child(world_node);
 		tree->process(0.0);
 		world_node->apply_world();
@@ -459,7 +467,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 	}
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: route_policy, a refused domain and a moved world keep their routes") {
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: route_policy, a refused domain and a non-rigid world keep their routes; a rigid one takes the HLOD route") {
 	const int32_t RESIDENT = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
 	const int32_t STREAMING = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
 	{
@@ -511,15 +519,31 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		CHECK(r.submission.desired_residency_hint == STREAMING);
 	}
 	{
-		// A moved world cannot take the route: no snapshot, the transform reason, route_policy's hint.
+		// One-route PR-8: a world moved rigidly (translation, rotation, uniform scale) takes the route, placed by its
+		// transform, which the submission carries for row 0.
 		RouteCase c;
 		c.tree = Tree::RESIDENT;
 		c.moved = true;
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("moved: ", r.failure); return; }
+		CHECK(r.has_snapshot);
+		CHECK(r.submission.hlod_reason.is_empty());
+		CHECK(r.submission.desired_residency_hint == RESIDENT);
+		CHECK(r.submission.transform.origin.is_equal_approx(Vector3(1.0f, 0.0f, 0.0f)));
+		CHECK(r.submission.transform.basis.get_scale().is_equal_approx(Vector3(1.5f, 1.5f, 1.5f)));
+	}
+	{
+		// A non-uniform scale cannot be placed: no snapshot, the transform reason, route_policy's hint, and it is counted.
+		const uint64_t refusals_before = gs_hlod_world_placement::transform_refusals().load();
+		RouteCase c;
+		c.tree = Tree::RESIDENT;
+		c.non_rigid = true;
+		const RouteResult r = run_case(c);
+		if (!r.ok) { FAIL("non-rigid: ", r.failure); return; }
 		CHECK_FALSE(r.has_snapshot);
 		CHECK(r.submission.hlod_reason == String("hlod_world_transform_unsupported"));
 		CHECK(r.submission.desired_residency_hint == STREAMING);
+		CHECK(gs_hlod_world_placement::transform_refusals().load() == refusals_before + 1);
 	}
 }
 
@@ -888,3 +912,139 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 }
 
 } // namespace TestHlodAutoRoute
+
+namespace TestHlodWorldPlacement {
+namespace wp = gs_hlod_world_placement;
+
+static Transform3D placed_transform() {
+	return Transform3D(Basis(Vector3(0.3f, 1.0f, -0.2f).normalized(), 0.9f).scaled(Vector3(1.75f, 1.75f, 1.75f)), Vector3(12.5f, -3.0f, 40.25f));
+}
+
+// R s c + T - camera in double, from a float transform (the reference the placement must reproduce).
+static void reference_offset(const Transform3D &p_t, const double p_c[3], const double p_camera[3], double r_out[3]) {
+	for (int r = 0; r < 3; ++r) {
+		r_out[r] = double(p_t.basis[r][0]) * p_c[0] + double(p_t.basis[r][1]) * p_c[1] + double(p_t.basis[r][2]) * p_c[2] +
+				double(p_t.origin[r]) - p_camera[r];
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] world placement (one-route PR-8): which transforms the HLOD route places") {
+	CHECK(wp::transform_supported(Transform3D()));
+	CHECK(wp::transform_supported(Transform3D(Basis(), Vector3(3, -2, 9))));
+	CHECK(wp::transform_supported(Transform3D(Basis(Vector3(0, 1, 0), 1.2f), Vector3(3, -2, 9))));
+	CHECK(wp::transform_supported(placed_transform())); // Rotation, translation and a uniform scale.
+	CHECK_FALSE(wp::transform_supported(Transform3D(Basis().scaled(Vector3(1, 2, 1)), Vector3())));
+	Basis shear;
+	shear.set_column(1, Vector3(0.3f, 1.0f, 0.0f));
+	CHECK_FALSE(wp::transform_supported(Transform3D(shear, Vector3())));
+	CHECK_FALSE(wp::transform_supported(Transform3D(Basis().scaled(Vector3(-1, 1, 1)), Vector3()))); // A reflection.
+	CHECK_FALSE(wp::transform_supported(Transform3D(Basis().scaled(Vector3(-2, -2, -2)), Vector3()))); // Negative uniform.
+	CHECK_FALSE(wp::transform_supported(Transform3D(Basis().scaled(Vector3(0, 0, 0)), Vector3())));
+	CHECK_FALSE(wp::transform_supported(Transform3D(Basis(), Vector3(NAN, 0, 0))));
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] world placement (one-route PR-8): the world's row, its placement and the per-draw offset") {
+	// The identity transform is exactly the identity row the route drew before PR-8 (GC1 and every unmoved world unchanged).
+	InstanceDataGPU identity = {};
+	identity.ids[1] = GS_INSTANCE_FLAG_ANTIALIASED;
+	wp::fill_row(Transform3D(), identity);
+	const float unit_quat[4] = { 0, 0, 0, 1 };
+	const float unit_ts[4] = { 0, 0, 0, 1 };
+	CHECK(std::memcmp(identity.rotation, unit_quat, sizeof(unit_quat)) == 0);
+	CHECK(std::memcmp(identity.inv_rotation, unit_quat, sizeof(unit_quat)) == 0);
+	CHECK(std::memcmp(identity.translation_scale, unit_ts, sizeof(unit_ts)) == 0);
+	CHECK(identity.ids[1] == (GS_INSTANCE_FLAG_ANTIALIASED | wp::IDENTITY_FLAGS)); // Other flag bits are kept.
+	CHECK(wp::row_is_identity(identity));
+	gs_world_frame::PrecisePlacement identity_placement;
+	CHECK(wp::row_placement(identity, gs_world_frame::PreciseCoord(), identity_placement));
+	CHECK(identity_placement.basis == Basis());
+	CHECK(identity_placement.translation == gs_world_frame::PreciseCoord());
+
+	// A pure rotation keeps a unit scale exactly (the column lengths round to 1 +- ulp).
+	InstanceDataGPU rotated = {};
+	wp::fill_row(Transform3D(Basis(Vector3(1, 0, 0), 0.4f), Vector3()), rotated);
+	CHECK(rotated.translation_scale[3] == 1.0f);
+	CHECK((rotated.ids[1] & GS_INSTANCE_FLAG_SCALE_IDENTITY) != 0u);
+	CHECK((rotated.ids[1] & GS_INSTANCE_FLAG_ROTATION_IDENTITY) == 0u);
+	CHECK((rotated.ids[1] & GS_INSTANCE_FLAG_TRANSLATION_ZERO) != 0u);
+
+	const Transform3D t = placed_transform();
+	InstanceDataGPU row = {};
+	row.ids[1] = wp::IDENTITY_FLAGS; // A stale identity flag must not survive a placement.
+	wp::fill_row(t, row);
+	CHECK((row.ids[1] & wp::IDENTITY_FLAGS) == 0u);
+	CHECK(wp::row_supported(row));
+	Transform3D back;
+	if (!wp::row_transform(row, back)) {
+		FAIL("row_transform refused a placed row");
+		return;
+	}
+	for (int c = 0; c < 3; ++c) {
+		CHECK(back.basis.get_column(c).distance_to(t.basis.get_column(c)) < 1e-5f);
+	}
+	CHECK(back.origin == t.origin);
+	// Rotation then uniform scale, exactly as gs_hlod_camera_relative_position applies them.
+	const Vector3 p(0.25f, -1.5f, 2.0f);
+	const Quaternion q(row.rotation[0], row.rotation[1], row.rotation[2], row.rotation[3]);
+	CHECK(back.basis.xform(p).distance_to(q.xform(p * row.translation_scale[3])) < 1e-5f);
+
+	// The ViewSet's per-draw offset for the placed row equals R s c + T - camera (double reference), to float rounding.
+	gs_world_frame::PrecisePlacement placement;
+	if (!wp::row_placement(row, gs_world_frame::PreciseCoord(), placement)) {
+		FAIL("row_placement refused a placed row");
+		return;
+	}
+	const double c[3] = { 3.5, -0.75, 10.0 };
+	const double camera[3] = { 20.0, 4.0, 30.0 };
+	gs_world_frame::PreciseCoord center, cam;
+	CHECK(gs_world_frame::PreciseCoord::from_doubles(c, center));
+	CHECK(gs_world_frame::PreciseCoord::from_doubles(camera, cam));
+	Vector3 offset;
+	CHECK(gs_world_frame::camera_relative_offset(placement, center, cam, offset));
+	double expected[3];
+	reference_offset(back, c, camera, expected);
+	for (int a = 0; a < 3; ++a) { CHECK(std::abs(double(offset[a]) - expected[a]) < 1e-4); }
+
+	// A non-finite or degenerate row is not supported (the publisher's unsupported_instance_transform_domain).
+	InstanceDataGPU broken = row;
+	broken.translation_scale[3] = 0.0f;
+	CHECK_FALSE(wp::row_supported(broken));
+	broken = row;
+	broken.rotation[0] = NAN;
+	CHECK_FALSE(wp::row_supported(broken));
+	broken = row;
+	broken.rotation[3] *= 3.0f; // Not a unit quaternion.
+	CHECK_FALSE(wp::row_supported(broken));
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] world placement (one-route PR-8): a moved world's retained offsets are re-formed for the current row") {
+	InstanceDataGPU from = {}, to = {};
+	wp::fill_row(placed_transform(), from);
+	const Transform3D moved(Basis(Vector3(0, 0, 1), -0.5f).scaled(Vector3(0.8f, 0.8f, 0.8f)), Vector3(-6.0f, 2.0f, 15.0f));
+	wp::fill_row(moved, to);
+	Transform3D tf, tt;
+	if (!wp::row_transform(from, tf) || !wp::row_transform(to, tt)) {
+		FAIL("row_transform refused a placed row");
+		return;
+	}
+	const double c[3] = { -4.0, 1.25, 7.5 };
+	const Vector3 camera(10.0f, 3.0f, -2.0f);
+	const double cam[3] = { camera.x, camera.y, camera.z };
+	double formed[3], wanted[3];
+	reference_offset(tf, c, cam, formed);
+	reference_offset(tt, c, cam, wanted);
+	float offset[3] = { float(formed[0]), float(formed[1]), float(formed[2]) };
+	const float unchanged[3] = { offset[0], offset[1], offset[2] };
+	// Same placement: the offset is left byte for byte (the unmoved and identity worlds draw what they drew).
+	CHECK(wp::reform_offset(from, from, camera, offset));
+	CHECK(std::memcmp(offset, unchanged, sizeof(offset)) == 0);
+	CHECK(wp::reform_offset(from, to, camera, offset));
+	for (int a = 0; a < 3; ++a) { CHECK(std::abs(double(offset[a]) - wanted[a]) < 1e-4); }
+	// Discriminating: the retained offset is far from the moved one, so a missing re-form would show.
+	CHECK(std::abs(double(unchanged[0]) - wanted[0]) + std::abs(double(unchanged[1]) - wanted[1]) + std::abs(double(unchanged[2]) - wanted[2]) > 1.0);
+	InstanceDataGPU broken = to;
+	broken.translation_scale[3] = -1.0f;
+	CHECK_FALSE(wp::reform_offset(from, broken, camera, offset));
+}
+
+} // namespace TestHlodWorldPlacement
