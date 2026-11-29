@@ -94,5 +94,6 @@ var classGaussianSplatSceneDirector =
     [ "update_instance_submission_transform", "classGaussianSplatSceneDirector.html#a6dcd0eeae84ca553399fcc84f22f7c83", null ],
     [ "update_instance_transform", "classGaussianSplatSceneDirector.html#a13c25f4b8129f8837bcbedb6228998bf", null ],
     [ "update_region_overrides", "classGaussianSplatSceneDirector.html#a7d495e3467f2a35c479c1155b73c4c24", null ],
-    [ "update_sphere_effector", "classGaussianSplatSceneDirector.html#a9371a63414f131f899cc0696106125af", null ]
+    [ "update_sphere_effector", "classGaussianSplatSceneDirector.html#a9371a63414f131f899cc0696106125af", null ],
+    [ "update_world_submission_transform", "classGaussianSplatSceneDirector.html#ad59796412c3554ffb65ab4b63c49e17e", null ]
 ];

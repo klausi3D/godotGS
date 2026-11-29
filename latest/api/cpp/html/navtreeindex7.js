@@ -116,6 +116,7 @@ var NAVTREEINDEX7 =
 "classGaussianSplatSceneDirector.html#abfc74390fa1d11740fc34a6e3ec20a00":[1,0,116,42],
 "classGaussianSplatSceneDirector.html#ac3a963ecc4ab509a8648b4337aa5d76f":[1,0,116,72],
 "classGaussianSplatSceneDirector.html#ac83e6134b9753fb5be0d692e1a937340":[1,0,116,56],
+"classGaussianSplatSceneDirector.html#ad59796412c3554ffb65ab4b63c49e17e":[1,0,116,83],
 "classGaussianSplatSceneDirector.html#ad72f38c3102960d3202cdff722349a94":[1,0,116,19],
 "classGaussianSplatSceneDirector.html#ad72f38c3102960d3202cdff722349a94a18a213328c50ddf3f959ce85dab417f6":[1,0,116,19,0],
 "classGaussianSplatSceneDirector.html#ad72f38c3102960d3202cdff722349a94a470acc774e71e18ffa912889dac46e4d":[1,0,116,19,1],
@@ -248,6 +249,5 @@ var NAVTREEINDEX7 =
 "classGaussianSplatWorld.html#a55b3fa56e584b56464b50cfe36813056":[1,0,120,25],
 "classGaussianSplatWorld.html#a59ec530eccc905922d44bdef272a35ec":[1,0,120,28],
 "classGaussianSplatWorld.html#a63c8ce147e980bd0fa3221b2169ff963":[1,0,120,12],
-"classGaussianSplatWorld.html#a6810948383154cc06e648c37deb59a51":[1,0,120,29],
-"classGaussianSplatWorld.html#a6e9fe19e2518e3d32dd4d3d85bb86d31":[1,0,120,7]
+"classGaussianSplatWorld.html#a6810948383154cc06e648c37deb59a51":[1,0,120,29]
 };

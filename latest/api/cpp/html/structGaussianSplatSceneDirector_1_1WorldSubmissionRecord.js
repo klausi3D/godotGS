@@ -19,6 +19,7 @@ var structGaussianSplatSceneDirector_1_1WorldSubmissionRecord =
     [ "renderer_restore_state", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a4a0042d8e3c7de7474605c168d6e3190", null ],
     [ "scene_effectors_enabled", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#abe3efd8a0255bfa522f6b0c7ae941847", null ],
     [ "static_chunks", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ad1bcbaf405344ed7b8591de473d198b7", null ],
+    [ "transform", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a58948cd329411c453e3a9ff77308132d", null ],
     [ "wind_intensity", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a03f81698820043edd288a9a20a83025c", null ],
     [ "wind_mode", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a1e664a90c0c566b8d01cc6ada8f96055", null ]
 ];

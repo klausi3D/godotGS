@@ -69,6 +69,18 @@ var namespaces_dup =
     [ "gs_hlod_objects_only", "namespacegs__hlod__objects__only.html", "namespacegs__hlod__objects__only" ],
     [ "gs_hlod_pack", "namespacegs__hlod__pack.html", "namespacegs__hlod__pack" ],
     [ "gs_hlod_runtime", "namespacegs__hlod__runtime.html", "namespacegs__hlod__runtime" ],
+    [ "gs_hlod_world_placement", "namespacegs__hlod__world__placement.html", [
+      [ "fill_row", "namespacegs__hlod__world__placement.html#af6606fa1bc7daf30a1b437f875063c1e", null ],
+      [ "identity_row", "namespacegs__hlod__world__placement.html#abfd44a4c1d6458b280f88449a96e2974", null ],
+      [ "reform_offset", "namespacegs__hlod__world__placement.html#a11878fa428cd481ad7ae098a5f7672e6", null ],
+      [ "row_is_identity", "namespacegs__hlod__world__placement.html#a321dd70abf707d4f55bbb534bcf9cd7f", null ],
+      [ "row_placement", "namespacegs__hlod__world__placement.html#aa67b411f1c1c1d98555d045f55804158", null ],
+      [ "row_supported", "namespacegs__hlod__world__placement.html#ac4e3e5400e9bc01ea5ee39b5c719d922", null ],
+      [ "row_transform", "namespacegs__hlod__world__placement.html#a76d17b3259ee7e2c6649517b2325974d", null ],
+      [ "same_placement", "namespacegs__hlod__world__placement.html#ac458bfd756657ddf9448e7fb752efe6d", null ],
+      [ "transform_refusals", "namespacegs__hlod__world__placement.html#abcad471d2a8011954cae2b9216eee003", null ],
+      [ "transform_supported", "namespacegs__hlod__world__placement.html#adc79820c87a6fa890b6fe0ab52743f3e", null ]
+    ] ],
     [ "gs_layout_hint", "namespacegs__layout__hint.html", "namespacegs__layout__hint" ],
     [ "gs_logger", "namespacegs__logger.html", "namespacegs__logger" ],
     [ "gs_overlap_drop", "namespacegs__overlap__drop.html", [

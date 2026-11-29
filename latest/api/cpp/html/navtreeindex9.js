@@ -1,5 +1,6 @@
 var NAVTREEINDEX9 =
 {
+"classGaussianSplatting_1_1GaussianIncrementalSaver.html#a621edfe9eacfd33a7c1198e910410991":[0,0,12,27,22],
 "classGaussianSplatting_1_1GaussianIncrementalSaver.html#a621edfe9eacfd33a7c1198e910410991":[1,0,9,26,22],
 "classGaussianSplatting_1_1GaussianIncrementalSaver.html#a6908144512b2ad28fbca5ea242a0df24":[0,0,12,27,19],
 "classGaussianSplatting_1_1GaussianIncrementalSaver.html#a6908144512b2ad28fbca5ea242a0df24":[1,0,9,26,19],
@@ -248,6 +249,5 @@ var NAVTREEINDEX9 =
 "classGaussianStreamingSystem.html#a1842d9df92b7c4ffb1c1633b3e9ffca9":[1,0,125,55],
 "classGaussianStreamingSystem.html#a18f94312fc9025e8f7f7f9d0c1deff1a":[1,0,125,100],
 "classGaussianStreamingSystem.html#a1a241833868171dee44a0e1142a08236":[1,0,125,106],
-"classGaussianStreamingSystem.html#a1b4551ae1651ed8f1b4ac5195c4697db":[1,0,125,83],
-"classGaussianStreamingSystem.html#a217730ba2716c395aa8c6a4279adcf20":[1,0,125,74]
+"classGaussianStreamingSystem.html#a1b4551ae1651ed8f1b4ac5195c4697db":[1,0,125,83]
 };

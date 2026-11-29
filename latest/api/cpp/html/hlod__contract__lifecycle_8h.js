@@ -17,6 +17,7 @@ var hlod__contract__lifecycle_8h =
       [ "gs_hlod_bundle::ContractChangeReason::RESOURCES_CHANGED", "namespacegs__hlod__bundle.html#ade33512ce6b6d854bb1b8ed4965ad05da14916a41c2614189aa28b141266dd0e7", null ],
       [ "gs_hlod_bundle::ContractChangeReason::INSTANCE_REFRESH_FAILED", "namespacegs__hlod__bundle.html#ade33512ce6b6d854bb1b8ed4965ad05da6dd97f52ea2d60c1da260665dd5b315d", null ]
     ] ],
+    [ "gs_hlod_bundle::contract_change_reason_name", "namespacegs__hlod__bundle.html#a7abe2ccb93206b8223b43edd38b1da02", null ],
     [ "gs_hlod_bundle::hlod_contract_change_action", "namespacegs__hlod__bundle.html#ac0f506feec3593adc65f3b8f7a324e6b", null ],
     [ "gs_hlod_bundle::object_tail_pages", "namespacegs__hlod__bundle.html#ad66ec887a0ee65c17dd3418121fc4a2d", null ],
     [ "gs_hlod_bundle::place_object_tail", "namespacegs__hlod__bundle.html#a8c54fd38cbbaba9b9ce02489c4160d19", null ],

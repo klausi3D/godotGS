@@ -38,7 +38,7 @@ var searchData=
   ['build_5fband_35',['build_band',['../namespaceGaussianSHRotation_1_1detail.html#ab2fe58192d0399dc31aa4ce802f672bb',1,'GaussianSHRotation::detail']]],
   ['build_5fchunk_36',['build_chunk',['../classgs__gsq_1_1PageBuilder.html#abb8e1322fa0d0ec0310485a2bde7816b',1,'gs_gsq::PageBuilder']]],
   ['build_5fcommand_5fsink_37',['build_command_sink',['../classDebugOverlaySystem.html#aa6f714f25fec5d3760316596341415bb',1,'DebugOverlaySystem']]],
-  ['build_5fcontent_38',['build_content',['../namespacegs__shadow__light__view.html#af12d696957be43d264b5a174c6b3b77b',1,'gs_shadow_light_view']]],
+  ['build_5fcontent_38',['build_content',['../namespacegs__shadow__light__view.html#ae9ade73d95d2b3a98d1c5603820ca478',1,'gs_shadow_light_view']]],
   ['build_5fcontract_39',['build_contract',['../classGaussianSplatSceneDirector_1_1SubmissionStore.html#af6490789b55df2c6107224d14bb99295',1,'GaussianSplatSceneDirector::SubmissionStore']]],
   ['build_5fcpu_5fstate_40',['build_cpu_state',['../classStreamingGlobalAtlasRegistry.html#ab46882d54cdbe284ea845c99d685c6f4',1,'StreamingGlobalAtlasRegistry']]],
   ['build_5fcull_5fprojection_41',['build_cull_projection',['../classGaussianSplatRenderer.html#ae09308cd5f59024f5ab57c5beb460014',1,'GaussianSplatRenderer']]],

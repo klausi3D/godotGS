@@ -30,5 +30,6 @@ var searchData=
   ['hlod_5ftransition_2eh_27',['hlod_transition.h',['../hlod__transition_8h.html',1,'']]],
   ['hlod_5fview_5fset_2ecpp_28',['hlod_view_set.cpp',['../hlod__view__set_8cpp.html',1,'']]],
   ['hlod_5fview_5fset_2eh_29',['hlod_view_set.h',['../hlod__view__set_8h.html',1,'']]],
-  ['hlod_5fworld_5finstances_2eh_30',['hlod_world_instances.h',['../hlod__world__instances_8h.html',1,'']]]
+  ['hlod_5fworld_5finstances_2eh_30',['hlod_world_instances.h',['../hlod__world__instances_8h.html',1,'']]],
+  ['hlod_5fworld_5fplacement_2eh_31',['hlod_world_placement.h',['../hlod__world__placement_8h.html',1,'']]]
 ];

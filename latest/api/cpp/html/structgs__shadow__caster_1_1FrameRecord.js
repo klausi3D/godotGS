@@ -19,5 +19,6 @@ var structgs__shadow__caster_1_1FrameRecord =
     [ "valid", "structgs__shadow__caster_1_1FrameRecord.html#ab33c75284ac56c7b0b3b6e6df4dba5ce", null ],
     [ "world_list_splats", "structgs__shadow__caster_1_1FrameRecord.html#a0a3ab5ebb411351c26f3d6f2090f32d5", null ],
     [ "world_records", "structgs__shadow__caster_1_1FrameRecord.html#ae9c1eb29e527073fa94e3bb5c0c24456", null ],
+    [ "world_row", "structgs__shadow__caster_1_1FrameRecord.html#a8cd333e3722f801325ce3e5b8c8dce45", null ],
     [ "world_splats", "structgs__shadow__caster_1_1FrameRecord.html#a79bd16626d854488c02060a394787980", null ]
 ];

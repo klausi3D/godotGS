@@ -47,6 +47,7 @@ var dir_daa26d30b61fdbb555b4333281d6a287 =
     [ "hlod_shadow_light_view.h", "hlod__shadow__light__view_8h.html", "hlod__shadow__light__view_8h" ],
     [ "hlod_shadow_refresh.h", "hlod__shadow__refresh_8h.html", "hlod__shadow__refresh_8h" ],
     [ "hlod_world_instances.h", "hlod__world__instances_8h.html", "hlod__world__instances_8h" ],
+    [ "hlod_world_placement.h", "hlod__world__placement_8h.html", "hlod__world__placement_8h" ],
     [ "instance_pipeline_contract.h", "instance__pipeline__contract_8h.html", "instance__pipeline__contract_8h" ],
     [ "overlap_bootstrap_policy.h", "overlap__bootstrap__policy_8h.html", "overlap__bootstrap__policy_8h" ],
     [ "overlap_drop_accounting.h", "overlap__drop__accounting_8h.html", "overlap__drop__accounting_8h" ],

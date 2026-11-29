@@ -75,7 +75,7 @@ var searchData=
   ['hlod_5fmark_5ftile_5fstage_5frefused_72',['hlod_mark_tile_stage_refused',['../namespaceGaussianRenderFacadeState.html#aa8b0a25cbbf13eaed8838b1c97b8b964',1,'GaussianRenderFacadeState']]],
   ['hlod_5foptional_5fgrowth_5fheadroom_73',['hlod_optional_growth_headroom',['../namespaceResidentAtlasBudget.html#ace3937a25ef33fcb9eb9dd3851cf2792',1,'ResidentAtlasBudget']]],
   ['hlod_5fowned_5fcap_5fbytes_74',['hlod_owned_cap_bytes',['../namespaceResidentAtlasBudget.html#a8d25999e471da52d777f536840d944bc',1,'ResidentAtlasBudget']]],
-  ['hlod_5fprepared_5fcontract_5fchange_75',['hlod_prepared_contract_change',['../classGaussianSplatRenderer.html#a0e27a446324f8526acb2d7c7bce438e9',1,'GaussianSplatRenderer']]],
+  ['hlod_5fprepared_5fcontract_5fchange_75',['hlod_prepared_contract_change',['../classGaussianSplatRenderer.html#aa9dd2af7671643c227d7e1d4320f3570',1,'GaussianSplatRenderer']]],
   ['hlod_5fprepared_5ffits_76',['hlod_prepared_fits',['../namespaceResidentAtlasBudget.html#ad3a88f1f891d1c388758cab52828ab24',1,'ResidentAtlasBudget']]],
   ['hlod_5frelative_5fatlas_5frecords_77',['hlod_relative_atlas_records',['../namespaceResidentAtlasBudget.html#ae64d38527c62d7dfe72bd8e114e76c53',1,'ResidentAtlasBudget']]],
   ['hlod_5frow_5fgeneration_78',['hlod_row_generation',['../classGaussianSplatRenderer.html#a31e8e0a3c112daf12194d7b1e6a3f1b4',1,'GaussianSplatRenderer']]],

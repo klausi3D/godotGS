@@ -86,10 +86,11 @@ var searchData=
   ['update_5fupload_5fstall_5fwall_5fclock_83',['update_upload_stall_wall_clock',['../structGaussianStreamingTypes_1_1DiagnosticsState.html#aa4d586fb285612cb70ec1c56ff2af4f5',1,'GaussianStreamingTypes::DiagnosticsState']]],
   ['update_5fview_84',['update_view',['../classStreamingPipeline.html#a49eece1be38d6990b8f5f8f2b405c69e',1,'StreamingPipeline']]],
   ['update_5fvisible_5frange_85',['update_visible_range',['../classGaussianMemoryStream.html#abc6cf5b9fe8f5b5eb4a7ba0775d271e5',1,'GaussianMemoryStream::update_visible_range()'],['../classStreamingPipeline.html#ad17fa8a58f4e3b8690352a9555b7affb',1,'StreamingPipeline::update_visible_range()']]],
-  ['upload_5fasset_5fto_5frenderer_86',['upload_asset_to_renderer',['../classGaussianSplatNodeRendererHelper.html#a8a100d7de31490269bc79670474c45b1',1,'GaussianSplatNodeRendererHelper']]],
-  ['upload_5fgaussian_5fdata_87',['upload_gaussian_data',['../classGPUBufferManager.html#a3f3a5e4901c94f1c9d390bb9f4bf3916',1,'GPUBufferManager']]],
-  ['uses_5fhlod_5fshadow_5fcasters_88',['uses_hlod_shadow_casters',['../classGaussianSplatRenderer.html#af91a86b2b04f7cd1565f64e12821c607',1,'GaussianSplatRenderer']]],
-  ['uses_5fpage_5fstore_89',['uses_page_store',['../classHlodNodeStreamer.html#a79b528c60c63ad599f12e28cadcb46f4',1,'HlodNodeStreamer']]],
-  ['uses_5fretained_5fadmission_90',['uses_retained_admission',['../classPayloadPageStore.html#ae72bb77ac26cfd21b7561be8b8f13932',1,'PayloadPageStore']]],
-  ['usesfloat16_91',['usesFloat16',['../structspz_1_1PackedGaussians.html#a7344a1a095df9c9e48f6dadd0a2cfd06',1,'spz::PackedGaussians']]]
+  ['update_5fworld_5fsubmission_5ftransform_86',['update_world_submission_transform',['../classGaussianSplatSceneDirector.html#ad59796412c3554ffb65ab4b63c49e17e',1,'GaussianSplatSceneDirector']]],
+  ['upload_5fasset_5fto_5frenderer_87',['upload_asset_to_renderer',['../classGaussianSplatNodeRendererHelper.html#a8a100d7de31490269bc79670474c45b1',1,'GaussianSplatNodeRendererHelper']]],
+  ['upload_5fgaussian_5fdata_88',['upload_gaussian_data',['../classGPUBufferManager.html#a3f3a5e4901c94f1c9d390bb9f4bf3916',1,'GPUBufferManager']]],
+  ['uses_5fhlod_5fshadow_5fcasters_89',['uses_hlod_shadow_casters',['../classGaussianSplatRenderer.html#af91a86b2b04f7cd1565f64e12821c607',1,'GaussianSplatRenderer']]],
+  ['uses_5fpage_5fstore_90',['uses_page_store',['../classHlodNodeStreamer.html#a79b528c60c63ad599f12e28cadcb46f4',1,'HlodNodeStreamer']]],
+  ['uses_5fretained_5fadmission_91',['uses_retained_admission',['../classPayloadPageStore.html#ae72bb77ac26cfd21b7561be8b8f13932',1,'PayloadPageStore']]],
+  ['usesfloat16_92',['usesFloat16',['../structspz_1_1PackedGaussians.html#a7344a1a095df9c9e48f6dadd0a2cfd06',1,'spz::PackedGaussians']]]
 ];
