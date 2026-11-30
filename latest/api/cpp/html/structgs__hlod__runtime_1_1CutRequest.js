@@ -7,6 +7,7 @@ var structgs__hlod__runtime_1_1CutRequest =
     [ "frustum", "structgs__hlod__runtime_1_1CutRequest.html#a4ed4929e8966bf199d3fe66fd2e40b2d", null ],
     [ "frustum_enabled", "structgs__hlod__runtime_1_1CutRequest.html#ad051673cf17bb4730c6fd3e3ec8810dd", null ],
     [ "node_budget", "structgs__hlod__runtime_1_1CutRequest.html#ae25184485f6836ff8fedee584424cff0", null ],
+    [ "orthographic", "structgs__hlod__runtime_1_1CutRequest.html#a6581fa7d3d81f6b2185ace398964025d", null ],
     [ "page_budget", "structgs__hlod__runtime_1_1CutRequest.html#a893bd02ef563158de727d001075e5b57", null ],
     [ "page_splats", "structgs__hlod__runtime_1_1CutRequest.html#ae892d4c4543f885d3d59e6e184f3c38e", null ],
     [ "record_budget", "structgs__hlod__runtime_1_1CutRequest.html#aa058004ed6f80833f12dfbbc8139ce31", null ],

@@ -242,6 +242,7 @@ var hierarchy =
     [ "gs_world_paged::HeaderFields", "structgs__world__paged_1_1HeaderFields.html", null ],
     [ "gs_world_format::HeaderLayout", "structgs__world__format_1_1HeaderLayout.html", null ],
     [ "GaussianSplatting::HierarchicalSplatStructure", "classGaussianSplatting_1_1HierarchicalSplatStructure.html", null ],
+    [ "GaussianSplatWorld::HlodBakeCentreSnap", "structGaussianSplatWorld_1_1HlodBakeCentreSnap.html", null ],
     [ "GaussianRenderFacadeState::HlodBundle", "structGaussianRenderFacadeState_1_1HlodBundle.html", null ],
     [ "HlodCutTelemetry", "structHlodCutTelemetry.html", null ],
     [ "HlodFallback", "structHlodFallback.html", null ],

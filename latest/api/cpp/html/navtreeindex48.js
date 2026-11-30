@@ -1,5 +1,12 @@
 var NAVTREEINDEX48 =
 {
+"structGaussianSplatting_1_1TileRenderStats.html#abd8a38c7782279f842ae097bef44de46":[1,0,9,70,13],
+"structGaussianSplatting_1_1TileRenderStats.html#abe714f81af1aebaa58397d0546072be1":[0,0,12,71,29],
+"structGaussianSplatting_1_1TileRenderStats.html#abe714f81af1aebaa58397d0546072be1":[1,0,9,70,29],
+"structGaussianSplatting_1_1TileRenderStats.html#ac02a9238d3f1855e98fa82f1a66f5a31":[0,0,12,71,3],
+"structGaussianSplatting_1_1TileRenderStats.html#ac02a9238d3f1855e98fa82f1a66f5a31":[1,0,9,70,3],
+"structGaussianSplatting_1_1TileRenderStats.html#ae31ca57170eb82173679492108baf8ae":[0,0,12,71,26],
+"structGaussianSplatting_1_1TileRenderStats.html#ae31ca57170eb82173679492108baf8ae":[1,0,9,70,26],
 "structGaussianSplatting_1_1TileRenderStats.html#ae45b4deaf737a39e7da199b145f72b2d":[0,0,12,71,2],
 "structGaussianSplatting_1_1TileRenderStats.html#ae45b4deaf737a39e7da199b145f72b2d":[1,0,9,70,2],
 "structGaussianSplatting_1_1TileRenderStats.html#ae7bd7f4d0172cbcf9eba9d7bab14724f":[0,0,12,71,11],
@@ -242,12 +249,5 @@ var NAVTREEINDEX48 =
 "structGaussianSplatting_1_1TileShaderResources.html#af67c2c65a5ffc4e5453a4648775e8b37":[1,0,9,55,25],
 "structGaussianSplatting_1_1TileShaderResources.html#af8c47fca4f03b539a0f891a1149e5caf":[0,0,12,56,17],
 "structGaussianSplatting_1_1TileShaderResources.html#af8c47fca4f03b539a0f891a1149e5caf":[1,0,9,55,17],
-"structGaussianSplatting_1_1TileShaderResources.html#afb5d59f12cb3eb1cb7a19bec939f32af":[0,0,12,56,22],
-"structGaussianSplatting_1_1TileShaderResources.html#afb5d59f12cb3eb1cb7a19bec939f32af":[1,0,9,55,22],
-"structGaussianSplatting_1_1TileShaderResources.html#afbc379780d8f2608d79ced7cefdd708f":[0,0,12,56,19],
-"structGaussianSplatting_1_1TileShaderResources.html#afbc379780d8f2608d79ced7cefdd708f":[1,0,9,55,19],
-"structGaussianSplatting_1_1TileShaderResources.html#afc4ad77c3cb2766c93d8b90f9a48cebb":[0,0,12,56,35],
-"structGaussianSplatting_1_1TileShaderResources.html#afc4ad77c3cb2766c93d8b90f9a48cebb":[1,0,9,55,35],
-"structGaussianSplatting_1_1TileSplatAuditSnapshot.html":[0,0,12,69],
-"structGaussianSplatting_1_1TileSplatAuditSnapshot.html":[1,0,9,68]
+"structGaussianSplatting_1_1TileShaderResources.html#afb5d59f12cb3eb1cb7a19bec939f32af":[0,0,12,56,22]
 };

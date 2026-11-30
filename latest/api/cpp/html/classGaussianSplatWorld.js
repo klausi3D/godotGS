@@ -1,5 +1,6 @@
 var classGaussianSplatWorld =
 [
+    [ "HlodBakeCentreSnap", "structGaussianSplatWorld_1_1HlodBakeCentreSnap.html", "structGaussianSplatWorld_1_1HlodBakeCentreSnap" ],
     [ "_get", "classGaussianSplatWorld.html#a713349167f77ca11ad95c070c36811d2", null ],
     [ "_get_property_list", "classGaussianSplatWorld.html#a6f147b2db0492ae56af3966df1784d7f", null ],
     [ "bake_hlod", "classGaussianSplatWorld.html#ae937401ba22e07aca568f0b231e9831c", null ],
@@ -17,6 +18,7 @@ var classGaussianSplatWorld =
     [ "get_chunk_payload_source", "classGaussianSplatWorld.html#acadfdfd158ce4e549c111fe55b5bcda0", null ],
     [ "get_chunk_sizes", "classGaussianSplatWorld.html#a236963966d41c18a241cec581bf8ee05", null ],
     [ "get_gaussian_data", "classGaussianSplatWorld.html#ac6f1b4aa461a26fb099723fd71db50de", null ],
+    [ "get_hlod_bake_centre_snap", "classGaussianSplatWorld.html#ab4dcb096b76058459b02823b651982b7", null ],
     [ "get_hlod_info", "classGaussianSplatWorld.html#a2bd34f1de92459008712a972ef2bd987", null ],
     [ "get_hlod_paged_source", "classGaussianSplatWorld.html#ade74f9b86d6b95d07d58b04642d693a9", null ],
     [ "get_hlod_payload_source_generation", "classGaussianSplatWorld.html#acc61b8e8c8849d0bf564b1b3375dfbc9", null ],

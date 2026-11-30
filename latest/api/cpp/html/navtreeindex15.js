@@ -1,5 +1,6 @@
 var NAVTREEINDEX15 =
 {
+"classRenderDeviceManager.html#aab356a32f11b902856faa82d7afeea45":[1,0,231,17],
 "classRenderDeviceManager.html#aaf0a30247ded3e0e2f9649f9ae23d2b2":[1,0,231,11],
 "classRenderDeviceManager.html#ab2c7598bc89b400f9850e31bbd79415d":[1,0,231,18],
 "classRenderDeviceManager.html#ab6bf6075c39c3c5caa830ede595eeff2":[1,0,231,15],
@@ -248,6 +249,5 @@ var NAVTREEINDEX15 =
 "classResourceFormatLoaderGaussianSplatWorld.html":[1,0,248],
 "classResourceFormatLoaderGaussianSplatWorld.html#a2807f17faf4a8cf97052ba44d99c9dd9":[1,0,248,0],
 "classResourceFormatLoaderGaussianSplatWorld.html#a36b859b302b5db21d43fca399ea6a634":[1,0,248,1],
-"classResourceFormatLoaderGaussianSplatWorld.html#a3afce8960ef4b63d446d0421b778d2b7":[1,0,248,6],
-"classResourceFormatLoaderGaussianSplatWorld.html#a6029a231036112d18f201a42cd2311eb":[1,0,248,3]
+"classResourceFormatLoaderGaussianSplatWorld.html#a3afce8960ef4b63d446d0421b778d2b7":[1,0,248,6]
 };

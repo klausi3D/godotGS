@@ -150,6 +150,8 @@ Functions</h2></td></tr>
 <tr class="memitem:a8754e1ddfa3efaba90d869fff774e81e" id="r_a8754e1ddfa3efaba90d869fff774e81e"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8754e1ddfa3efaba90d869fff774e81e">prepare_semantic_bake</a> (const <a class="el" href="structgs__hlod_1_1BakeInput.html">BakeInput</a> &amp;p_input, const Array &amp;p_volumes, const Dictionary &amp;p_source, const String &amp;p_directory, <a class="el" href="structgs__hlod_1_1SplatList.html">SplatList</a> &amp;r_world, Dictionary &amp;r_metadata, Dictionary &amp;r_report, String &amp;r_reason, bool p_is_2d)</td></tr>
 <tr class="memitem:a8dd5ac5934d531f32a78e6aac240a9a2" id="r_a8dd5ac5934d531f32a78e6aac240a9a2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8dd5ac5934d531f32a78e6aac240a9a2">bake_allocation_probe</a> (uint64_t p_bytes, const char *p_where)</td></tr>
 <tr class="memitem:aaeb683cd5ab01edb2ebb90d8528e7ec5" id="r_aaeb683cd5ab01edb2ebb90d8528e7ec5"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaeb683cd5ab01edb2ebb90d8528e7ec5">choose_root_cell</a> (const double p_origin[3], const double p_min[3], const double p_max[3], <a class="el" href="structGaussianSplatHlodCell.html">GaussianSplatHlodCell</a> &amp;r_cell, bool &amp;r_origin_centred)</td></tr>
+<tr class="memitem:a41c1d454fb3f70f9b7941ee813173dcb" id="r_a41c1d454fb3f70f9b7941ee813173dcb"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a41c1d454fb3f70f9b7941ee813173dcb">leaf_axis_exact</a> (float p_position, double p_cell_center)</td></tr>
+<tr class="memitem:a3988be93240385e4ed2cec0d13802a78" id="r_a3988be93240385e4ed2cec0d13802a78"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3988be93240385e4ed2cec0d13802a78">snap_leaf_axis</a> (float p_position, double p_cell_center, float &amp;r_snapped)</td></tr>
 <tr class="memitem:adff2e145a6fd60d91ca6ee4a9b0160e7" id="r_adff2e145a6fd60d91ca6ee4a9b0160e7"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adff2e145a6fd60d91ca6ee4a9b0160e7">bake_world</a> (const <a class="el" href="structgs__hlod_1_1BakeInput.html">BakeInput</a> &amp;p_input, const <a class="el" href="structgs__hlod_1_1BakeParams.html">BakeParams</a> &amp;p_params, <a class="el" href="structgs__hlod_1_1BakeResult.html">BakeResult</a> &amp;r_result, String *r_error, Error *r_code)</td></tr>
 <tr class="memitem:a09411da063f05a8f69f9255e873c6b89" id="r_a09411da063f05a8f69f9255e873c6b89"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a09411da063f05a8f69f9255e873c6b89">offline_job_check</a> ()</td></tr>
 <tr class="memitem:a3a67ec2ebdfe3e2a24abf9f1c0dbd8f3" id="r_a3a67ec2ebdfe3e2a24abf9f1c0dbd8f3"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3a67ec2ebdfe3e2a24abf9f1c0dbd8f3">set_node_payload_semantics</a> (<a class="el" href="structGaussianSplatHlodNode.html">GaussianSplatHlodNode</a> &amp;r_node, const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;p_payload)</td></tr>
@@ -459,6 +461,27 @@ template&lt;typename T&gt; </div>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">LocalVector&lt; uint32_t &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>r_order</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a41c1d454fb3f70f9b7941ee813173dcb" name="a41c1d454fb3f70f9b7941ee813173dcb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a41c1d454fb3f70f9b7941ee813173dcb">&#9670;&#160;</a></span>leaf_axis_exact()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod::leaf_axis_exact </td>
+          <td>(</td>
+          <td class="paramtype">float</td>          <td class="paramname"><span class="paramname"><em>p_position</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_cell_center</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -1217,6 +1240,32 @@ template&lt;typename T&gt; </div>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_payload</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a3988be93240385e4ed2cec0d13802a78" name="a3988be93240385e4ed2cec0d13802a78"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3988be93240385e4ed2cec0d13802a78">&#9670;&#160;</a></span>snap_leaf_axis()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod::snap_leaf_axis </td>
+          <td>(</td>
+          <td class="paramtype">float</td>          <td class="paramname"><span class="paramname"><em>p_position</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_cell_center</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">float &amp;</td>          <td class="paramname"><span class="paramname"><em>r_snapped</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

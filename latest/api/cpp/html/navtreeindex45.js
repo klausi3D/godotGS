@@ -1,5 +1,12 @@
 var NAVTREEINDEX45 =
 {
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a7cca4fb2e163737b39586da0d1a2c90f":[1,0,9,75,40],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a7fa369047bca68e8ae6d225cf5e42258":[0,0,12,76,18],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a7fa369047bca68e8ae6d225cf5e42258":[1,0,9,75,18],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a7fcd7c0f8c02bb96a34fbf0e1f1a207e":[0,0,12,76,8],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a7fcd7c0f8c02bb96a34fbf0e1f1a207e":[1,0,9,75,8],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a866b99fc34677588f1f8e919242ec216":[0,0,12,76,26],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a866b99fc34677588f1f8e919242ec216":[1,0,9,75,26],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a8cec8bbee686f407458dd5a6b2776476":[0,0,12,76,38],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a8cec8bbee686f407458dd5a6b2776476":[1,0,9,75,38],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a914cf73c67b75c16c16d561fd9cd9989":[0,0,12,76,7],
@@ -242,12 +249,5 @@ var NAVTREEINDEX45 =
 "structGaussianSplatting_1_1TileOrderStatsGPU.html#afdc5bba4e87613de776de0c1577e862e":[1,0,9,43,2],
 "structGaussianSplatting_1_1TileOverflowSampleContext.html":[0,0,12,67],
 "structGaussianSplatting_1_1TileOverflowSampleContext.html":[1,0,9,66],
-"structGaussianSplatting_1_1TileOverflowSampleContext.html#a1a7b4e825dc30586adc994535fbfee2c":[0,0,12,67,4],
-"structGaussianSplatting_1_1TileOverflowSampleContext.html#a1a7b4e825dc30586adc994535fbfee2c":[1,0,9,66,4],
-"structGaussianSplatting_1_1TileOverflowSampleContext.html#a2a70f0495ae3848caed090aa0e2eeedb":[0,0,12,67,2],
-"structGaussianSplatting_1_1TileOverflowSampleContext.html#a2a70f0495ae3848caed090aa0e2eeedb":[1,0,9,66,2],
-"structGaussianSplatting_1_1TileOverflowSampleContext.html#a67e7dfe7096a8b37a271af07c79a3f67":[0,0,12,67,3],
-"structGaussianSplatting_1_1TileOverflowSampleContext.html#a67e7dfe7096a8b37a271af07c79a3f67":[1,0,9,66,3],
-"structGaussianSplatting_1_1TileOverflowSampleContext.html#a73c197c2a57a03e2c64a06c6679d9ef7":[0,0,12,67,1],
-"structGaussianSplatting_1_1TileOverflowSampleContext.html#a73c197c2a57a03e2c64a06c6679d9ef7":[1,0,9,66,1]
+"structGaussianSplatting_1_1TileOverflowSampleContext.html#a1a7b4e825dc30586adc994535fbfee2c":[0,0,12,67,4]
 };

@@ -38,4 +38,5 @@ digraph "gaussian_splat_hlod_bake.h"
   Node14 -> Node15 [id="edge18_Node000014_Node000015",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node15 [id="Node000015",label="gs_auto_tree_source.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gs__auto__tree__source_8cpp.html",tooltip=" "];
   Node1 -> Node5 [id="edge19_Node000001_Node000005",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node13 [id="edge20_Node000001_Node000013",dir="back",color="steelblue1",style="solid",tooltip=" "];
 }

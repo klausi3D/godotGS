@@ -16,7 +16,7 @@ var hlod__world__instances_8h =
     [ "gs_hlod_bundle::object_share_records", "namespacegs__hlod__bundle.html#ae1e3300ff5045890136755c3b4799836", null ],
     [ "gs_hlod_bundle::object_share_records", "namespacegs__hlod__bundle.html#a6b9847f6bcac53659df7f0c213f0f635", null ],
     [ "gs_hlod_bundle::object_share_splats", "namespacegs__hlod__bundle.html#a8d21fb4e90c60b0db1b0c492cfd6c5c0", null ],
-    [ "gs_hlod_bundle::object_view_demand", "namespacegs__hlod__bundle.html#a02b99a3a366167639187bf018e0c30c2", null ],
+    [ "gs_hlod_bundle::object_view_demand", "namespacegs__hlod__bundle.html#a8ed97c0f8b91cd089fefa3fddd29a406", null ],
     [ "gs_hlod_bundle::pack_instance_rows", "namespacegs__hlod__bundle.html#a516dfc9247839f48e871303ca79883ad", null ],
     [ "gs_hlod_bundle::relative_capacity", "namespacegs__hlod__bundle.html#af20e824b1a29ed4fc07dbde0a2b7efb1", null ],
     [ "gs_hlod_bundle::rows_refusal", "namespacegs__hlod__bundle.html#a7667be2d4b50290bc4ab701ec5885ed7", null ],

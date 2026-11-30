@@ -9,6 +9,7 @@ var structgs__hlod__runtime_1_1ViewSpec =
     [ "focal_pixels", "structgs__hlod__runtime_1_1ViewSpec.html#aba4d8fe595128d77ca9c4c67c0fa3ed0", null ],
     [ "frustum", "structgs__hlod__runtime_1_1ViewSpec.html#af14353d74f6b9f753695afdc0b4a340b", null ],
     [ "frustum_enabled", "structgs__hlod__runtime_1_1ViewSpec.html#af95fe2b688ab460fbf538deceeb3c9e9", null ],
+    [ "orthographic", "structgs__hlod__runtime_1_1ViewSpec.html#ac098df6922e5094c87515522dadf8f3c", null ],
     [ "page_budget", "structgs__hlod__runtime_1_1ViewSpec.html#a8dac42e9c8760e7630195a045237f18e", null ],
     [ "page_splats", "structgs__hlod__runtime_1_1ViewSpec.html#aaf8603642d33848937508bb846210952", null ],
     [ "tau_pixels", "structgs__hlod__runtime_1_1ViewSpec.html#a51a362f4f91f0ca6478434f838de19ef", null ],

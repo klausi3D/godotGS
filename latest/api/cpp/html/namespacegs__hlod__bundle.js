@@ -45,7 +45,7 @@ var namespacegs__hlod__bundle =
     [ "object_share_records", "namespacegs__hlod__bundle.html#a6b9847f6bcac53659df7f0c213f0f635", null ],
     [ "object_share_splats", "namespacegs__hlod__bundle.html#a8d21fb4e90c60b0db1b0c492cfd6c5c0", null ],
     [ "object_tail_pages", "namespacegs__hlod__bundle.html#ad66ec887a0ee65c17dd3418121fc4a2d", null ],
-    [ "object_view_demand", "namespacegs__hlod__bundle.html#a02b99a3a366167639187bf018e0c30c2", null ],
+    [ "object_view_demand", "namespacegs__hlod__bundle.html#a8ed97c0f8b91cd089fefa3fddd29a406", null ],
     [ "pack_instance_rows", "namespacegs__hlod__bundle.html#a516dfc9247839f48e871303ca79883ad", null ],
     [ "pack_instance_rows", "namespacegs__hlod__bundle.html#a4e841ec1dae151d4e89b6a8394f18635", null ],
     [ "place_object_tail", "namespacegs__hlod__bundle.html#a8c54fd38cbbaba9b9ce02489c4160d19", null ],

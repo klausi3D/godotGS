@@ -1,5 +1,6 @@
 var NAVTREEINDEX14 =
 {
+"classPainterlyRenderer.html#a7ad51afd683f4ae87f73a012a2fa853d":[1,0,205,26],
 "classPainterlyRenderer.html#a7bc86b725600907fe742db58af736aef":[1,0,205,29],
 "classPainterlyRenderer.html#a7bd252e17dcc76be8575654304e7306e":[1,0,205,2],
 "classPainterlyRenderer.html#a7eaab0ed889981886eabcc9ba68a152c":[1,0,205,6],
@@ -248,6 +249,5 @@ var NAVTREEINDEX14 =
 "classRenderDeviceManager.html#a9c648dece7ef4614805fc20bfc315486":[1,0,231,23],
 "classRenderDeviceManager.html#a9f709ae5ddb4c35e5a9205eb67ff8c27":[1,0,231,25],
 "classRenderDeviceManager.html#aa3445e5df5ef8e696b9248b800cabaaf":[1,0,231,14],
-"classRenderDeviceManager.html#aa87b1c7fbd4471b03d7a36f143ac1016":[1,0,231,13],
-"classRenderDeviceManager.html#aab356a32f11b902856faa82d7afeea45":[1,0,231,17]
+"classRenderDeviceManager.html#aa87b1c7fbd4471b03d7a36f143ac1016":[1,0,231,13]
 };

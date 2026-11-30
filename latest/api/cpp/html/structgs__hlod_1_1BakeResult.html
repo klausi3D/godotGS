@@ -105,6 +105,9 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ab2daa6051c98217edf0d0bae23720e76" id="r_ab2daa6051c98217edf0d0bae23720e76"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; <a class="el" href="structGaussian.html">Gaussian</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab2daa6051c98217edf0d0bae23720e76">leaf_gaussians</a></td></tr>
 <tr class="memitem:a9a25a7dc2132b92627ace804107fa60e" id="r_a9a25a7dc2132b92627ace804107fa60e"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; Vector3 &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9a25a7dc2132b92627ace804107fa60e">leaf_sh_high_order</a></td></tr>
 <tr class="memitem:ae31a9ff705a55d4ba422a6d5f09aecdb" id="r_ae31a9ff705a55d4ba422a6d5f09aecdb"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; uint32_t &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae31a9ff705a55d4ba422a6d5f09aecdb">leaf_source_index</a></td></tr>
+<tr class="memitem:a8fbb93ef484356d3ca39127d10579ae3" id="r_a8fbb93ef484356d3ca39127d10579ae3"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8fbb93ef484356d3ca39127d10579ae3">snapped_leaf_splats</a> = 0u</td></tr>
+<tr class="memitem:a9f3418754a05529ec6b4b7917b8fa227" id="r_a9f3418754a05529ec6b4b7917b8fa227"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9f3418754a05529ec6b4b7917b8fa227">unsnapped_leaf_splats</a> = 0u</td></tr>
+<tr class="memitem:a90d82f492e784628702510f79714abaf" id="r_a90d82f492e784628702510f79714abaf"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a90d82f492e784628702510f79714abaf">max_snap_ulps</a> = 0.0</td></tr>
 </table>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
 <a id="ab2daa6051c98217edf0d0bae23720e76" name="ab2daa6051c98217edf0d0bae23720e76"></a>
@@ -149,6 +152,34 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a90d82f492e784628702510f79714abaf" name="a90d82f492e784628702510f79714abaf"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a90d82f492e784628702510f79714abaf">&#9670;&#160;</a></span>max_snap_ulps</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">double gs_hlod::BakeResult::max_snap_ulps = 0.0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a8fbb93ef484356d3ca39127d10579ae3" name="a8fbb93ef484356d3ca39127d10579ae3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8fbb93ef484356d3ca39127d10579ae3">&#9670;&#160;</a></span>snapped_leaf_splats</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod::BakeResult::snapped_leaf_splats = 0u</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a34a0757ceccb1382c68b8c0de494557d" name="a34a0757ceccb1382c68b8c0de494557d"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a34a0757ceccb1382c68b8c0de494557d">&#9670;&#160;</a></span>tree</h2>
 
@@ -157,6 +188,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname"><a class="el" href="structGaussianSplatHlodTree.html">GaussianSplatHlodTree</a> gs_hlod::BakeResult::tree</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a9f3418754a05529ec6b4b7917b8fa227" name="a9f3418754a05529ec6b4b7917b8fa227"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9f3418754a05529ec6b4b7917b8fa227">&#9670;&#160;</a></span>unsnapped_leaf_splats</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod::BakeResult::unsnapped_leaf_splats = 0u</td>
         </tr>
       </table>
 </div><div class="memdoc">
