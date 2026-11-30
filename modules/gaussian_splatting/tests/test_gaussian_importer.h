@@ -1369,8 +1369,18 @@ TEST_CASE("[GaussianSplatting][Importer] GaussianSplatAsset serializes preview i
     _remove_user_file(save_path);
 }
 
-TEST_CASE("[GaussianSplatting][Importer][RequiresGPU] GaussianSplatAsset loads legacy ImageTexture thumbnails") {
-    REQUIRE_GPU_DEVICE();
+TEST_CASE("[GaussianSplatting][Importer][SceneTree] GaussianSplatAsset loads legacy ImageTexture thumbnails") {
+    // #1123: this case needs a RenderingServer, not a GPU device. Loading the legacy fixture
+    // instantiates an ImageTexture, and ImageTexture::set_image() calls
+    // RenderingServer::get_singleton()->texture_2d_create() unconditionally. Tagged
+    // [RequiresGPU] without [SceneTree], it got no RenderingServer under --gs-gpu-test and
+    // crashed with SIGSEGV inside ResourceLoader::load(). [SceneTree] makes the test listener
+    // create one (the dummy rasterizer under --headless --test), so the case runs in the strict
+    // headless [Importer] and [SceneTree] lanes. A missing RenderingServer fails the case.
+    if (RenderingServer::get_singleton() == nullptr) {
+        FAIL("RenderingServer is unavailable; the legacy ImageTexture fixture cannot be loaded without one.");
+        return;
+    }
 
     const String modern_path = "user://gaussian_asset_preview_modern.tres";
     const String legacy_path = "user://gaussian_asset_preview_legacy.tres";

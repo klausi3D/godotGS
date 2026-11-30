@@ -129,6 +129,9 @@ HEADLESS_GAUSSIAN_SCOPED_TAGS: tuple[str, ...] = (
     "D3Telemetry",  # #1439: promoted from the advisory [untagged] lane to a strict blocking lane.
     "DataAuthority",  # #846: promoted from the advisory [untagged] lane to a strict blocking lane.
     "Editor",
+    # #1123: the [GeneratePLY] fixture generator now runs in its own strict lane,
+    # with its output redirected to a temp directory (LANE_OUTPUT_REDIRECTS below).
+    "GeneratePLY",
     "HLOD",  # #1439: promoted from the advisory [untagged] lane to a strict blocking lane.
     "Importer",
     "MalformedCorpus",  # G2: the aggregate malformed-input gate (WorldIO/PLY/SPZ/Persistence).
@@ -143,14 +146,13 @@ HEADLESS_GAUSSIAN_SCOPED_TAGS: tuple[str, ...] = (
     "TestPump",  # #881: the wall-clock pump helper's own contract (gs_test_pump.h).
     "VRAMBudgetRegulator",
     "ViewTransform",
+    "World",  # #819/#1123: the headless [World] cases (incl. [NodeSurface][World]) run in a strict lane.
     "WorldIO",
 )
 UNTAGGED_GAUSSIAN_EXCLUDE_TAGS: tuple[str, ...] = HEADLESS_GAUSSIAN_SCOPED_TAGS + (
-    "GeneratePLY",  # fixture generator with disk side effects; invoked explicitly by prepare_synthetic_assets.py
     "Renderer",  # only aspirational stubs currently; advisory lane below
     "RequiresGPU",
     "Thumbnail",
-    "World",
 )
 UNTAGGED_GAUSSIAN_EXCLUDE_FILTERS: tuple[str, ...] = tuple(
     f"*GaussianSplatting*][{tag}]*" for tag in UNTAGGED_GAUSSIAN_EXCLUDE_TAGS
@@ -270,6 +272,58 @@ MODULE_TEST_FILTERS: tuple[tuple[str, tuple[str, ...], tuple[str, ...], bool], .
         ("*][RequiresGPU]*", "*][WorldIO]*"),
         True,
     ),
+    # #819/#1123: the headless [World] cases ran in NO lane: the [SceneTree] lane
+    # excludes "*][World][SceneTree]*" as if a [World] lane existed, and none did.
+    # This is that lane. It selects the two [World][SceneTree] world-submission
+    # cases and "[NodeSurface][World] strict_identity_transform setting
+    # round-trips"; every other [World] case carries [RequiresGPU] and runs in the
+    # required WorldSceneTree GPU batch.
+    ("GaussianSplatting [World]", ("*GaussianSplatting*][World]*",), ("*][RequiresGPU]*",), True),
+    # #1123: the [GeneratePLY] fixture generator, strict. It writes seven PLY files,
+    # so the lane runs only with SYNTHETIC_PLY_OUTPUT_DIR pointed at a fresh temp
+    # directory outside the tree (LANE_OUTPUT_REDIRECTS), and FAILS if the
+    # generator wrote nothing there or touched its default output directory
+    # (<binary>/../tests/fixtures). prepare_synthetic_assets.py still invokes the
+    # same case explicitly to produce the benchmark fixtures.
+    ("GaussianSplatting [GeneratePLY]", ("*GaussianSplatting*][GeneratePLY]*",), ("*][RequiresGPU]*",), True),
+    # #1123: the visual_compare.h self-tests carry no [GaussianSplatting] prefix,
+    # so the untagged safety net never reached them.
+    ("VisualCompare", ("*[VisualCompare]*",), ("*][RequiresGPU]*",), True),
+    # #1123: the one gaussian-relevant case in the ENGINE test tree
+    # (tests/servers/rendering/test_renderer_scene_cull.h): it asserts that
+    # RendererSceneCull::allows_hidden_visibility_indexing gates the
+    # INSTANCE_GAUSSIAN_SPLAT exemption, a contract on our engine delta. Selected
+    # by its exact name, so no upstream case is pulled into a gaussian lane.
+    (
+        "RendererSceneCull [Gaussian exemption]",
+        ("[RendererSceneCull] Hidden indexing policy gates Gaussian exemption",),
+        (),
+        True,
+    ),
+    # 2026-11-30 expiry triage (#1123): cases of still-declared families that passed
+    # 20/20 with the same non-zero assertion count under --headless --test and
+    # --gs-gpu-test at 02bbfef3f62. Each is selected by its EXACT name, so the
+    # failing, vacuous or partially-early-returning siblings stay declared in
+    # tests/ci/quarantine_manifest.json rather than being run green or excused here.
+    (
+        "Thumbnail [preview images]",
+        ("[GaussianSplatting][Thumbnail] Generator produces preview images for each style",),
+        (),
+        True,
+    ),
+    (
+        "Integration [host]",
+        (
+            "[Integration] API consistency validation",
+            "[Integration] Component instantiation and basic linkage",
+            "[Integration] Error handling and recovery",
+            "[Integration] Renderer debug overlay toggles reflected in stats",
+            "[Integration] Sync policy rejects null device",
+        ),
+        (),
+        True,
+    ),
+    ("GPU Memory Stream [pool allocation]", ("[GPU Memory Stream] Memory Pool Allocation",), (), True),
     # Safety-net lane for unscoped [GaussianSplatting] tests.  Advisory because
     # doctest's --test-case-exclude parsing is unreliable beyond ~10 repeated
     # flags, so the exclude list cannot guarantee precise filtering.  Real
@@ -315,6 +369,14 @@ MODULE_TEST_FILTERS: tuple[tuple[str, tuple[str, ...], tuple[str, ...], bool], .
     # No skip allowance is added: an unavailable prerequisite fails its GPU case.
     ("Streaming Pipeline", ("*[Streaming Pipeline]*",), ("*][RequiresGPU]*",), True),
 )
+# #1123: lanes whose cases write files. lane name -> (environment variable the case
+# reads its output directory from, that directory's default relative to the Godot
+# binary's directory). _execute_lane() points the variable at a fresh temp directory
+# OUTSIDE the tree and fails the lane when nothing arrived there (the redirect did not
+# take) or when the default directory changed during the run (output reached the tree).
+LANE_OUTPUT_REDIRECTS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "GaussianSplatting [GeneratePLY]": ("SYNTHETIC_PLY_OUTPUT_DIR", ("..", "tests", "fixtures")),
+}
 # Renderer-dependent (requires-RD) doctest lane.  Under Godot's --test mode
 # every test here will skip because no RenderingDevice is available.  This lane
 # exists for future use when a full-engine test harness is added; in the
@@ -2956,7 +3018,64 @@ class GodotRunResult(tuple):
         return self
 
 
-def _run_godot(godot: str, args: Iterable[str]) -> tuple[bool, bool, str]:
+def _directory_snapshot(directory: Path) -> dict[str, tuple[int, int]] | None:
+    """(size, mtime_ns) of every file below `directory`; None when it does not exist."""
+    if not directory.is_dir():
+        return None
+    snapshot: dict[str, tuple[int, int]] = {}
+    for path in directory.rglob("*"):
+        if path.is_file():
+            stat = path.stat()
+            snapshot[path.relative_to(directory).as_posix()] = (stat.st_size, stat.st_mtime_ns)
+    return snapshot
+
+
+def _run_godot_with_redirected_output(
+    godot: str,
+    args: Iterable[str],
+    env_var: str,
+    default_relative_to_binary: tuple[str, ...],
+) -> tuple[GodotRunResult, list[str]]:
+    """Run a file-writing lane with its output sent to a fresh temp directory (#1123).
+
+    Returns the run result and the redirect problems. Two are checked, both fail the
+    lane: nothing arrived in the temp directory (the case ignored the variable, or
+    wrote nothing at all -- either way the lane cannot show where its output went),
+    and the case's DEFAULT output directory changed during the run (output reached
+    the tree). The temp directory is deleted afterwards.
+    """
+    resolved = shutil.which(godot) or godot
+    default_dir = Path(resolved).resolve().parent.joinpath(*default_relative_to_binary).resolve()
+    before = _directory_snapshot(default_dir)
+    problems: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="gs_lane_output_") as temp_dir:
+        env = dict(os.environ)
+        env[env_var] = temp_dir
+        run_result = _run_godot(godot, args, env=env)
+        written = sorted(p.name for p in Path(temp_dir).rglob("*") if p.is_file())
+        skipped = bool(run_result[1])
+        if not written and not skipped:
+            problems.append(
+                f"no file arrived in the redirected {env_var}={temp_dir}; the lane cannot "
+                f"show that its output stayed out of the tree"
+            )
+        else:
+            print(f"[module-tests] {env_var} redirect received {len(written)} file(s): {', '.join(written)}")
+    after = _directory_snapshot(default_dir)
+    if after != before:
+        changed = sorted(
+            set((before or {}).items()).symmetric_difference((after or {}).items())
+        )
+        problems.append(
+            f"the default output directory {default_dir} changed during the run: "
+            + ", ".join(sorted({name for name, _ in changed})[:10])
+        )
+    return run_result, problems
+
+
+def _run_godot(
+    godot: str, args: Iterable[str], env: dict[str, str] | None = None
+) -> tuple[bool, bool, str]:
     normalized_godot = _normalize_process_arg(godot)
     command = [normalized_godot]
     command.extend(_normalize_process_arg(arg) for arg in args)
@@ -2974,6 +3093,7 @@ def _run_godot(godot: str, args: Iterable[str]) -> tuple[bool, bool, str]:
             text=True,
             encoding="utf-8",
             errors="replace",
+            env=env,
         )
     except (FileNotFoundError, PermissionError, OSError) as exc:
         return GodotRunResult(
@@ -5219,7 +5339,13 @@ def _execute_lane(
     behaviour -- every printed message and every exit code -- is unchanged; this
     function only *observes* what the baseline already decided.
     """
-    run_result = _run_godot(godot, run_args)
+    redirect_problems: list[str] = []
+    if name in LANE_OUTPUT_REDIRECTS:
+        run_result, redirect_problems = _run_godot_with_redirected_output(
+            godot, run_args, *LANE_OUTPUT_REDIRECTS[name]
+        )
+    else:
+        run_result = _run_godot(godot, run_args)
     ok, skipped, output = run_result
     raw_returncode = getattr(run_result, "returncode", None)
     # The availability is carried, not encoded into the value: -1 is a return
@@ -5277,6 +5403,14 @@ def _execute_lane(
         return None, result(
             LANE_OUTCOME_UNAVAILABLE, "binary does not support --test; lane skipped"
         )
+
+    if redirect_problems:
+        # Checked before the quarantine and the pass/fail verdict: a lane whose output
+        # escaped the redirect wrote into the tree, which no doctest result excuses.
+        for problem in redirect_problems:
+            print(f"[module-tests] '{name}' output redirect FAILED: {problem}")
+        _print_output_if_present(output)
+        return 1, result(LANE_OUTCOME_FAIL, "lane output redirect failed: " + "; ".join(redirect_problems))
 
     lane_entries = quarantine.get(name)
     if lane_entries:

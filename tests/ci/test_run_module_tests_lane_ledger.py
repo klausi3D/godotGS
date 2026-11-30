@@ -1411,6 +1411,7 @@ def _drive(
     with contextlib.ExitStack() as stack:
         stack.enter_context(mock.patch.dict(os.environ, {"CI": "1" if ci else ""}))
         stack.enter_context(godot_stub)
+        stack.enter_context(_stub_output_redirect())
         stack.enter_context(
             mock.patch.object(harness, "_load_quarantine", return_value=dict(quarantine or {}))
         )
@@ -1419,6 +1420,22 @@ def _drive(
         stack.enter_context(contextlib.redirect_stdout(buffer))
         rc = _call_lane_loop(test_runs, mode, allow_unavailable, lane_report)
     return rc, buffer.getvalue()
+
+
+def _stub_output_redirect():
+    """Route redirected lanes through the stubbed `_run_godot`, with no file checks.
+
+    These tests drive the lane loop with a fake process that writes nothing, so the
+    #1123 output-redirect checks (tested in OutputRedirectTests below)
+    would fail every redirected lane for a reason unrelated to the ledger. The lane
+    still goes through `_execute_lane`'s redirect branch; only the filesystem side is
+    replaced.
+    """
+    return mock.patch.object(
+        harness,
+        "_run_godot_with_redirected_output",
+        lambda godot, args, *_rest: (harness._run_godot(godot, args), []),
+    )
 
 
 def _run_main(argv, *, drop_lane: bool = False, godot_result=None):
@@ -1436,6 +1453,7 @@ def _run_main(argv, *, drop_lane: bool = False, godot_result=None):
             mock.patch.object(harness, "_prepare_synthetic_assets", return_value=(True, []))
         )
         stack.enter_context(mock.patch.object(harness, "_run_godot", return_value=result))
+        stack.enter_context(_stub_output_redirect())
         stack.enter_context(mock.patch.object(harness, "_load_quarantine", return_value={}))
         if drop_lane:
             original = harness._build_module_test_runs
@@ -4295,6 +4313,110 @@ class GuardScriptWiringTests(unittest.TestCase):
             "more, so every wiring assertion in it is dead. Re-wire "
             "_run_lane_ledger_guard.",
         )
+
+
+class OutputRedirectTests(unittest.TestCase):
+    """#1123: a file-writing lane runs only with its output redirected out of the tree.
+
+    The [GeneratePLY] fixture generator writes seven PLY files. It became a strict
+    lane on the condition that it never writes into the repository, so the redirect
+    is checked by the runner on every run, and these cases prove each half of that
+    check can fail. They live in this file because this file already runs in the
+    guard-only lane (_run_lane_ledger_guard), so they cannot become decorative.
+    """
+
+    LANE = "GaussianSplatting [GeneratePLY]"
+
+    def _layout(self, root: Path) -> tuple[str, Path]:
+        binary = root / "bin" / "godot.exe"
+        binary.parent.mkdir(parents=True)
+        default_dir = root / "tests" / "fixtures"
+        default_dir.mkdir(parents=True)
+        (default_dir / "keep.json").write_text("{}", encoding="utf-8")
+        return str(binary), default_dir
+
+    def _run(self, binary: str, writer):
+        def fake_run_godot(godot, args, env=None):
+            writer(env)
+            return _godot(True, False, PASS_OUTPUT, 0)
+
+        with mock.patch.object(harness, "_run_godot", side_effect=fake_run_godot):
+            return harness._run_godot_with_redirected_output(
+                binary, ["--headless", "--test"], "SYNTHETIC_PLY_OUTPUT_DIR", ("..", "tests", "fixtures")
+            )
+
+    def test_output_in_the_redirected_directory_passes_and_is_removed(self) -> None:
+        seen: list[Path] = []
+
+        def writer(env):
+            target = Path(env["SYNTHETIC_PLY_OUTPUT_DIR"])
+            seen.append(target)
+            (target / "synthetic_cube.ply").write_bytes(b"ply")
+
+        with tempfile.TemporaryDirectory() as root:
+            binary, _default = self._layout(Path(root))
+            _result, problems = self._run(binary, writer)
+        self.assertEqual(problems, [])
+        self.assertEqual(len(seen), 1)
+        self.assertFalse(seen[0].exists(), "the redirected directory must be deleted afterwards")
+        self.assertNotEqual(seen[0].resolve().parent, Path(root).resolve())
+
+    def test_nothing_in_the_redirected_directory_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            binary, _default = self._layout(Path(root))
+            _result, problems = self._run(binary, lambda env: None)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("no file arrived", problems[0])
+
+    def test_output_in_the_default_directory_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            binary, default_dir = self._layout(Path(root))
+
+            def writer(env):
+                (Path(env["SYNTHETIC_PLY_OUTPUT_DIR"]) / "a.ply").write_bytes(b"ply")
+                (default_dir / "synthetic_cube.ply").write_bytes(b"ply")
+
+            _result, problems = self._run(binary, writer)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("synthetic_cube.ply", problems[0])
+
+    def test_a_redirect_problem_fails_the_strict_lane(self) -> None:
+        """Wiring: _execute_lane routes the lane through the redirect and obeys it."""
+        totals = harness.DoctestTotals()
+        with mock.patch.object(
+            harness,
+            "_run_godot_with_redirected_output",
+            return_value=(_godot(True, False, PASS_OUTPUT, 0), ["no file arrived"]),
+        ) as redirected, mock.patch.object(harness, "_run_godot") as plain, contextlib.redirect_stdout(io.StringIO()):
+            code, result = harness._execute_lane(
+                "godot", self.LANE, ["--headless", "--test"], True, "strict", False, {}, totals
+            )
+        redirected.assert_called_once()
+        plain.assert_not_called()
+        self.assertEqual(code, 1)
+        self.assertEqual(result.outcome, harness.LANE_OUTCOME_FAIL)
+
+    def test_the_generator_lane_is_strict_redirected_and_out_of_the_safety_net(self) -> None:
+        lanes = {name: (filters, strict) for name, filters, _e, strict in harness.MODULE_TEST_FILTERS}
+        self.assertIn(self.LANE, lanes)
+        self.assertTrue(lanes[self.LANE][1], "the [GeneratePLY] lane must be strict")
+        self.assertEqual(harness.LANE_OUTPUT_REDIRECTS[self.LANE][0], "SYNTHETIC_PLY_OUTPUT_DIR")
+        case = "[GaussianSplatting][GeneratePLY] Generate high-quality synthetic PLY fixtures"
+        for name, filters, excludes, _strict in harness.MODULE_TEST_FILTERS:
+            if name == self.LANE:
+                continue
+            selects = any(_doctest_match(case, f) for f in filters)
+            excluded = any(_doctest_match(case, e) for e in excludes)
+            self.assertFalse(
+                selects and not excluded,
+                f"lane {name!r} would run the generator without the output redirect",
+            )
+
+
+def _doctest_match(text: str, pattern: str) -> bool:
+    """doctest wildcmp: only '*' and '?' are special, case-insensitive."""
+    regex = "".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in pattern)
+    return re.fullmatch(regex, text, flags=re.IGNORECASE | re.DOTALL) is not None
 
 
 if __name__ == "__main__":

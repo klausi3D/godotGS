@@ -236,6 +236,35 @@ corrected, and now runs in the `WorldSceneTree` GPU batch. The declaration
 covers the 2 remaining cases, which pass 20/20. They are not part of the
 #1123 lane-due set.
 
+**2026-11-30, expiry 2026-11-30 renewed to 2026-12-30.** Measured at
+`origin/master` `02bbfef3f62` with a `dev_build=yes tests=yes` editor binary
+built from that tree: 10 runs per mode, all 82 cases, exact case names,
+per-case doctest XML. The owner allowed a 30-day renewal for declarations that
+are not green or cannot be laned cleanly; the maintainer's written approval is
+the last `MAX_EXPIRY_APPROVALS` row. 19 cases left the manifest by **running**,
+none by deletion (82 -> 63 cases, 19 -> 12 declarations):
+
+| new home | cases |
+| --- | --- |
+| `GaussianSplatting [World]` (strict) | the two `[World][SceneTree]` cases and `[NodeSurface][World]`. `World node forwards desired overrides through director submission` had failed since one-route PR-6/PR-7; its expectations now state the HLOD route those PRs made the intended behaviour (auto-tree payload, `RESIDENT` hint, HLOD snapshot), each one as exact as the check it replaces |
+| `GaussianSplatting [GeneratePLY]` (strict) | the fixture generator, with `SYNTHETIC_PLY_OUTPUT_DIR` pointed at a fresh temp directory. The lane fails when nothing arrives there or when the generator's default directory (`<binary>/../tests/fixtures`) changes (`LANE_OUTPUT_REDIRECTS` in `run_module_tests.py`) |
+| `VisualCompare` (strict) | the three `visual_compare.h` self-tests. The round-trip case now writes its PNG to the OS temp directory and removes it; before, every run left `_gs_visual_compare_selftest.png` in the working directory |
+| `RendererSceneCull [Gaussian exemption]` (strict) | the engine-tree case, by exact name |
+| `Thumbnail [preview images]`, `Integration [host]`, `GPU Memory Stream [pool allocation]` (strict) | 1 + 5 + 1 cases of still-declared families that passed 20/20 with the same non-zero assertion count in both modes, each by exact name |
+| GPU batch `Lifetime` (required) | `Memory validator reset clears all tracked state` |
+| GPU batch `RendererPipeline` (required) | the two `test_renderer_pipeline.h` cases that assert without a RenderingServer |
+
+`[GaussianSplatting][Importer][RequiresGPU] GaussianSplatAsset loads legacy
+ImageTexture thumbnails` crashed 10/10 under `--gs-gpu-test` at `02bbfef3f62`
+(SIGSEGV in `ImageTexture::set_image`, reached from `ResourceLoader::load`). The
+cause was the test's bootstrap, not the GPU: loading the legacy fixture creates an
+`ImageTexture`, which needs a RenderingServer, and a case without `[SceneTree]`
+gets none under `--gs-gpu-test`. Its 2026-10-01 "10/10, 5 assertions" counted only
+the assertions before the load. It is retagged `[Importer][SceneTree]` (the test
+listener then creates a RenderingServer; a missing one FAILs the case) and runs
+20/20 with 10 assertions in the strict `[Importer]` and `[SceneTree]` lanes. Its
+`deferred_requires_gpu_waivers` entry and the `Importer` deferred tag are retired.
+
 ### Tracking-issue liveness, checked offline
 
 Every `issue_url` in either array must reference an issue that a human has
