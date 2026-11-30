@@ -288,12 +288,11 @@ MAX_EXPIRY_APPROVALS: tuple[tuple[str, str], ...] = (
         "2026-11-30T00:00:00Z",
         "https://github.com/klausi3D/godotGS/pull/1119#issuecomment-5935556044",
     ),
-    # 2026-11-30 expiry triage (#1123): PLACEHOLDER until the maintainer posts the
-    # approval comment on this PR. It deliberately fails MAINTAINER_APPROVAL_URL_RE,
-    # so the guard stays red until the real comment link replaces it.
+    # 2026-11-30 expiry triage (#1123): the maintainer's written approval of the
+    # one-time 30-day renewal, posted on #1589.
     (
         "2026-12-30T00:00:00Z",
-        "PLACEHOLDER-maintainer-approval-comment-link",
+        "https://github.com/klausi3D/godotGS/pull/1589#issuecomment-7284911337",
     ),
 )
 MAX_EXPIRY_APPROVALS_SEALED = 1
