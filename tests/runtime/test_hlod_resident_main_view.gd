@@ -2675,20 +2675,22 @@ func _run_node_only_proof() -> bool:
 		return false
 	if not _check(dropped_before >= 0 and int(drop["dropped_frames_delta"]) >= NO_FRAMES, "node + world without a tree: dropped frames counted %s (before %s)" % [drop["dropped_frames_delta"], dropped_before]):
 		return false
-	# Path (c): a view the HLOD route does not serve (orthographic, as an editor view) still draws the objects, through the
-	# objects-only bundle's GPU-culled canonical copy, and says why the route refused it.
+	# One-route PR-9: an orthographic view (as an editor view) takes the relative route like a perspective one: the
+	# objects-only bundle draws its objects there (reason active), no longer through path (c), the GPU-culled canonical copy.
 	var camera: Camera3D = built["camera"]
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 4.0
 	var ortho := {}
 	var ortho_pixels := 0
+	var ortho_last_reason := "no frame"
 	while Time.get_ticks_msec() < deadline:
-		if not await _no_frame(deadline, "node only, orthographic view"):
+		if not await _no_frame(deadline, "node only, orthographic view (last reason %s)" % ortho_last_reason):
 			return false
 		var st := _no_stats(renderer, "node only, orthographic view")
 		if st.is_empty():
 			return false
-		if str(st["hlod_reason"]) != "unsupported_view_or_material" or not bool(st["hlod_objects_only"]):
+		ortho_last_reason = str(st["hlod_reason"])
+		if str(st["hlod_reason"]) != "active" or not bool(st["hlod_objects_only"]):
 			continue
 		var img := get_root().get_texture().get_image()
 		if not _check(img != null and not img.is_empty(), "node only, orthographic view: capture missing"):
@@ -2703,7 +2705,7 @@ func _run_node_only_proof() -> bool:
 		if ortho_pixels > 0:
 			break
 	summary["orthographic"] = ortho
-	if not _check(not ortho.is_empty() and ortho_pixels > 0, "node only, orthographic view: the objects are not drawn on the refused view (%s)" % str(ortho)):
+	if not _check(not ortho.is_empty() and ortho_pixels > 0, "node only, orthographic view: the objects are not drawn on the relative route (%s)" % str(ortho)):
 		return false
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	await _no_free(built["scene"])
