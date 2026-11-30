@@ -103,8 +103,16 @@ GATE_PATH = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 # the old names carried it only in the descriptive tail (or, for Stage-B, not at all).
 # They leave the backlog by executing rather than by being deleted or excused, per
 # ADR docs/architecture/adr-phase1-guard-hardening.md section 5.2.
-BACKLOG_MAX_ENTRIES = 63
-BACKLOG_FINGERPRINT = "f4998c2e91696c4a0ae11ab4f444f04d6f905f967d477b6684224fe66c09fae7"
+# Re-pinned by the 2026-11-30 expiry triage (#1123; legitimate SHRINK, 63 -> 60). Three
+# cases leave the backlog by executing, each through a bracket-free phrase filter:
+# "Memory validator reset clears all tracked state" in the required Lifetime batch
+# (#907), and the two test_renderer_pipeline.h cases that assert without a
+# RenderingServer ("Instance cull failures that fall through to global CPU publish
+# global CPU routes", "Instance cull failures without fallback preserve explicit
+# no-data skip routes") in the required RendererPipeline batch (#906). Previous
+# fingerprint, for audit: f4998c2e91696c4a0ae11ab4f444f04d6f905f967d477b6684224fe66c09fae7.
+BACKLOG_MAX_ENTRIES = 60
+BACKLOG_FINGERPRINT = "58e00224a21f0168f7a5a0717102e00224e043650493bad9d7ddea0ecfc9cec0"
 
 
 # ---------------------------------------------------------------------------

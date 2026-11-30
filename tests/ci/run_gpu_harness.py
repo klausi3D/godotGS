@@ -251,6 +251,11 @@ BATCHES: tuple[BatchSpec, ...] = (
             # #722 slice 2: the post-teardown terminal-state contract for the culler-backed
             # inline getters. Bracket-free phrase so fnmatch and doctest agree (see note above).
             "*Post-teardown culler accessors return terminal-state defaults*",
+            # #906/#1123: the only two of the 38 bare-tagged test_renderer_pipeline.h cases that
+            # assert anything without a RenderingServer: 4 assertions each, 10/10 under
+            # --gs-gpu-test and 10/10 under --headless --test at 02bbfef3f62. Bracket-free phrases.
+            "*Instance cull failures that fall through to global CPU publish global CPU routes*",
+            "*Instance cull failures without fallback preserve explicit no-data skip routes*",
     ), timeout_seconds=180),
     # Lifetime batch: the renderer/RID leak + shutdown-lifetime proof scenarios that
     # carry #352's "zero rid_leak_bytes" evidence. Re-enabled now that the --gs-gpu-test
@@ -264,6 +269,10 @@ BATCHES: tuple[BatchSpec, ...] = (
             "*scene_director_reload lifetime proof*",
             "*asset_attach_detach lifetime proof*",
             "*tile_shader_recompile frees old shaders*",
+            # #907/#1123: the memory validator's reset contract (test_memory_leak_detection.h). It
+            # asserts only on a real device (0 assertions under --headless --test), so a GPU batch
+            # is its only lane; Lifetime is its natural, required home. Bracket-free exact phrase.
+            "*Memory validator reset clears all tracked state*",
     )),
     # ------------------------------------------------------------------
     # #329: the [SceneTree]+[RequiresGPU] corpus, which until now executed in

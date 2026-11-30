@@ -120,9 +120,10 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 )
 
-# 'unlaned_tests': 19 declarations covering 83 stranded cases, matching
-# check_test_lane_coverage.py's "83 stranded, all declared in 19 manifest
-# entries". Measured, not transcribed -- see --print-fingerprint.
+# 'unlaned_tests': 12 declarations covering 63 stranded cases since the
+# 2026-11-30 expiry triage, matching check_test_lane_coverage.py's "63 stranded,
+# all declared in 12 manifest entries". Measured, not transcribed -- see
+# --print-fingerprint. (The history below starts from 19 declarations / 83 cases.)
 #
 # Re-pinned by T4 (#906/#907/#908/#910, ADR
 # docs/architecture/adr-phase1-guard-hardening.md section 5.4). The TOTAL -- the
@@ -139,28 +140,33 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
 # NOTHING was newly stranded or newly quarantined -- this is the growth-by-split
 # the SAME-PR re-pin exception in the block comment above exists for, not the
 # path-of-least-resistance growth the max refuses.
-UNLANED_MAX_DECLARATIONS = 19
-UNLANED_MAX_TOTAL_COUNT = 82
+# 2026-11-30 expiry triage (#1123), a SHRINK: 19 -> 12 declarations, 82 -> 63
+# cases. LOST 7 declarations and 19 cases, GAINED 0, every one by RUNNING in a
+# strict lane or a required GPU batch, none by deletion: [GeneratePLY] (1, its own
+# lane with output redirected out of the tree), [World] (2) and [NodeSurface][World]
+# (1) in the new [World] lane, [VisualCompare] (3), [RendererSceneCull] (1),
+# Memory validator reset (1, Lifetime batch), the [Importer] legacy-thumbnail
+# case (1, retagged [Importer][SceneTree]: it needs a RenderingServer, and without
+# one it crashed with SIGSEGV under --gs-gpu-test; now the strict [Importer] and
+# [SceneTree] lanes), and per-case from still-declared
+# families: [Thumbnail] 2 -> 1, [GPU Memory Stream] 6 -> 5, [Integration] 9 -> 4,
+# the test_renderer_pipeline.h family 38 -> 36 (RendererPipeline batch).
+# Previous values, for audit: UNLANED_MAX_DECLARATIONS 19, UNLANED_MAX_TOTAL_COUNT 82.
+UNLANED_MAX_DECLARATIONS = 12
+UNLANED_MAX_TOTAL_COUNT = 63
 UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
-    ("[GPU Memory Stream]*", 6),
-    ("[GaussianSplatting][GeneratePLY]*", 1),
-    ("[GaussianSplatting][Importer][RequiresGPU] GaussianSplatAsset loads legacy ImageTexture thumbnails", 1),
-    ("[GaussianSplatting][NodeSurface][World]*", 1),
-    ("[GaussianSplatting][RequiresGPU] *", 38),
+    ("[GPU Memory Stream]*", 5),
+    ("[GaussianSplatting][RequiresGPU] *", 36),
     ("[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient", 1),
     ("[GaussianSplatting][RequiresGPU] GPU Sorting Performance", 1),
     ("[GaussianSplatting][RequiresGPU] GPU memory leak detection*", 2),
     ("[GaussianSplatting][RequiresGPU] GPUBufferManager*", 2),
-    ("[GaussianSplatting][RequiresGPU] Memory validator reset clears all tracked state", 1),
     ("[GaussianSplatting][RequiresGPU] OutputCompositor*", 2),
     ("[GaussianSplatting][RequiresGPU] Phase 1 Integration - Basic Components", 1),
     ("[GaussianSplatting][RequiresGPU] RenderDeviceManager*", 7),
-    ("[GaussianSplatting][Thumbnail]*", 2),
-    ("[GaussianSplatting][World]*", 2),
-    ("[Integration]*", 9),
-    ("[RendererSceneCull] Hidden indexing policy gates Gaussian exemption", 1),
+    ("[GaussianSplatting][Thumbnail]*", 1),
+    ("[Integration]*", 4),
     ("[Streaming VRAM]*", 1),
-    ("[VisualCompare]*", 3),
 )
 # Re-pinned in round 2 (Codex on #821) because the HASH INPUT widened, not
 # because the data moved: the fingerprint now covers every field of every
@@ -189,8 +195,12 @@ UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
 # in the WorldSceneTree GPU batch; its reason drops the #1115 failure text.
 # Previous value, for audit:
 # 3717f28440def21872d290e6d8b189b07fade1cbe9cd184d255fb5e960e0f944.
+# Re-pinned by the 2026-11-30 expiry triage (#1123): the 18-case SHRINK above,
+# plus every remaining reason rewritten with that day's run evidence at
+# 02bbfef3f62 and all twelve remaining expiries moved to 2026-12-30. Previous value,
+# for audit: fa8a2fea2d94582a60d4e596332c2fff52f04c11903f9de5efe0822a089b1e75.
 UNLANED_FINGERPRINT = (
-    "fa8a2fea2d94582a60d4e596332c2fff52f04c11903f9de5efe0822a089b1e75"
+    "5e457bde3bebe27fa52ae025e7928cfd5413bbf1dff30e3a2a8eae7895f0953c"
 )
 
 # ---------------------------------------------------------------------------
@@ -226,7 +236,17 @@ EXPIRY_HORIZON_DAYS = 180
 # window any declaration was originally granted (T4 set 2026-08-16 ->
 # 2026-10-15; #658 granted 88 days), so no declaration gets longer than it had.
 # Previous value, for audit: 2026-10-15T00:00:00Z.
-MAX_EXPIRY_UTC = "2026-11-30T00:00:00Z"
+#
+# Raised 2026-11-30 -> 2026-12-30 by the 2026-11-30 expiry triage (#1123). The
+# owner allowed a 30-day renewal on 2026-11-30 for declarations that are not green
+# or cannot be laned cleanly; the written approval is the LAST row of
+# MAX_EXPIRY_APPROVALS below. Every stranded case was re-run at origin/master
+# 02bbfef3f62 (10x per mode under --headless --test and --gs-gpu-test); per-case
+# verdicts are in each declaration's reason and in the PR body. Seven
+# declarations and 19 cases left the manifest by getting a lane instead. 30 days is
+# shorter than any window granted before. Previous value, for audit:
+# 2026-11-30T00:00:00Z.
+MAX_EXPIRY_UTC = "2026-12-30T00:00:00Z"
 
 # Every raise of MAX_EXPIRY_UTC needs the MAINTAINER'S WRITTEN APPROVAL, recorded
 # as a link to a maintainer comment (maintainer disposition on #1119,
@@ -267,6 +287,13 @@ MAX_EXPIRY_APPROVALS: tuple[tuple[str, str], ...] = (
     (
         "2026-11-30T00:00:00Z",
         "https://github.com/klausi3D/godotGS/pull/1119#issuecomment-5935556044",
+    ),
+    # 2026-11-30 expiry triage (#1123): PLACEHOLDER until the maintainer posts the
+    # approval comment on this PR. It deliberately fails MAINTAINER_APPROVAL_URL_RE,
+    # so the guard stays red until the real comment link replaces it.
+    (
+        "2026-12-30T00:00:00Z",
+        "PLACEHOLDER-maintainer-approval-comment-link",
     ),
 )
 MAX_EXPIRY_APPROVALS_SEALED = 1
@@ -338,8 +365,11 @@ LANE_DUE_SEAL = (
 # Same day, after the maintainer disposition on #1119: [Integration]* moved from
 # #876 (which owns only 1 of its 9 cases) to #1122, filed to own all nine; #876
 # stays cited in the reason as the failing-case reference. #1122 verified OPEN.
+# 2026-11-30 expiry triage: #814, #819, #906, #907, #910 and #1122 re-verified OPEN
+# with gh issue view on 2026-11-30. Previous verification date, for audit:
+# 2026-10-01T00:00:00Z.
 ISSUES_VERIFIED_OPEN = frozenset({814, 819, 906, 907, 910, 1122})
-ISSUES_VERIFIED_OPEN_UTC = "2026-10-01T00:00:00Z"
+ISSUES_VERIFIED_OPEN_UTC = "2026-11-30T00:00:00Z"
 # An allowlist can only answer "was this open when a human last looked". Bound
 # how stale that answer may get, so the verification cannot silently become
 # folklore. This horizon is deliberately LATER than MAX_EXPIRY_UTC: every

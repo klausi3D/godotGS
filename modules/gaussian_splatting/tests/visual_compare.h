@@ -335,7 +335,10 @@ TEST_CASE("[VisualCompare] save/load PNG round-trip is byte-identical for known 
 		}
 	}
 
-	const String tmp = String("_gs_visual_compare_selftest.png");
+	// #1123: written to the OS temp directory and removed below, so the strict VisualCompare
+	// lane leaves nothing in the working directory (the lanes run with the repo root as cwd).
+	const String tmp = OS::get_singleton()->get_temp_path().path_join(
+			vformat("_gs_visual_compare_selftest_%d.png", OS::get_singleton()->get_process_id()));
 	REQUIRE(save_image_png(fixture, tmp) == OK);
 
 	Ref<Image> loaded = load_image_png(tmp);
@@ -346,6 +349,7 @@ TEST_CASE("[VisualCompare] save/load PNG round-trip is byte-identical for known 
 	ComparisonResult same = compare_images(fixture, loaded, 1.0);
 	CHECK_MESSAGE(same.match, same.diff_summary.utf8().get_data());
 	CHECK(same.max_per_channel_diff_lsb <= 1);
+	DirAccess::remove_absolute(tmp);
 }
 
 TEST_CASE("[VisualCompare] mutated fixture is detected as a mismatch") {
