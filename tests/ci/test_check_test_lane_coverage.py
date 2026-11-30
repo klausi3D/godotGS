@@ -222,49 +222,29 @@ class RequiresRdIsNotCoverage(unittest.TestCase):
             )
 
     def test_gpu_world_cases_are_not_credited_to_the_requires_rd_catalogue(self):
-        """[RequiresGPU] [World] cases must be attributed, not treated as covered.
+        """No [World] case may be stranded: the headless ones have a strict lane.
 
-        DERIVED, never hardcoded. An earlier version asserted count == 7 ("3
-        non-GPU + 4 [RequiresGPU]"), which broke the moment #660 moved those 4
-        into real GPU batches - a genuine coverage IMPROVEMENT turned the suite
-        red. Pinning a number here re-creates the drift this guard exists to
-        catch, so assert the property instead: every stranded [World] case is
-        attributed to the [World] declaration, and the declared count equals
-        what is actually attributed.
+        DERIVED, never hardcoded. Until #1123 the headless [World] cases were
+        stranded and declared under '[GaussianSplatting][World]*'; this test pinned
+        that every stranded [World] case landed on that declaration. The strict
+        'GaussianSplatting [World]' lane in run_module_tests.py now runs them, and
+        every [World] case that carries [RequiresGPU] runs in a GPU batch, so the
+        property is stronger: NO case whose name carries '][World]' is stranded at
+        all, declared or not, and the old declaration is gone. A [World] case that
+        only the requires-RD catalogue matches would be stranded, and fail here.
         """
         analysis = GUARD.analyze()
+        world_cases = [name for name, _ in analysis.cases if "][World]" in name]
+        self.assertTrue(world_cases, "expected [World] cases in the corpus")
+        self.assertEqual(
+            [name for name, _ in analysis.stranded if "][World]" in name],
+            [],
+            "a [World] case reaches no lane and no GPU batch",
+        )
         declarations, _ = GUARD._load_unlaned_declarations()
-        index = next(
-            i
-            for i, e in enumerate(declarations)
-            if e["test_case"] == "[GaussianSplatting][World]*"
-        )
-        matched_by, undeclared = GUARD.attribute(analysis.stranded, declarations)
-
-        pattern = str(declarations[index]["test_case"])
-        world_stranded = [
-            name
-            for name, _ in analysis.stranded
-            if GUARD._doctest_wildcmp(name, pattern)
-        ]
-        self.assertEqual(
-            matched_by[index],
-            len(world_stranded),
-            "every stranded case matching the [World] pattern must land on that "
-            "declaration, not on a later catch-all",
-        )
-        # NOTE: cases whose tag ORDER puts [World] later (e.g.
-        # [GaussianSplatting][SceneDirector][World]...) do not match this
-        # pattern and are legitimately absorbed by the catch-all. They are
-        # still declared - `undeclared` below is the assertion that matters.
-        self.assertEqual(
-            declarations[index]["count"],
-            matched_by[index],
-            "declared [World] count must equal the attributed stranded count",
-        )
         self.assertFalse(
-            [name for name, _ in undeclared if "][World]" in name],
-            "no [World] case may be stranded-but-undeclared",
+            [e["test_case"] for e in declarations if "][World]" in str(e["test_case"])],
+            "a [World] declaration would be stale: every [World] case has a lane",
         )
 
 
