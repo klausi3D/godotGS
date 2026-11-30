@@ -3911,7 +3911,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 facts.demand_truncated = outcome.view.desired_truncated;
                 // LOADING only where the selector demanded the missing children of every interior node it kept (MISS_DEMANDED),
                 // never for a miss a cap blocked (Codex review of #1583): that demands nothing and would wait for ever.
-                verdict = gs_hlod_lod_off::classify(*input.ptr(), outcome.record_count,
+                // Against `served`, the snapshot this cut was selected from (#1586): hlod_lod_off_verdict() reads it.
+                verdict = hlod_lod_off_verdict(outcome.record_count,
                         [&](uint32_t i) { return outcome.records[i].node; },
                         [&](uint32_t p_node) { return diagnostics && gs_hlod_lod_off::miss_demanded(*diagnostic_history, p_node); },
                         facts);
@@ -4580,6 +4581,19 @@ Ref<GaussianSplatHlodRuntimeData> GaussianSplatRenderer::hlod_stream_commit_boun
         return Ref<GaussianSplatHlodRuntimeData>(); // A failed commit part-way: the caller releases the bundle.
     }
     return adopt_hlod_served_snapshot();
+}
+
+gs_hlod_lod_off::Verdict GaussianSplatRenderer::hlod_lod_off_verdict(uint32_t p_count, const std::function<uint32_t(uint32_t)> &p_node_of,
+        const std::function<bool(uint32_t)> &p_demanded, const gs_hlod_lod_off::CutFacts &p_facts) const {
+    const auto &state = get_resource_state();
+    // The streamer's data changes only at its begin_frame() commit, so after hlod_stream_commit_boundary() this is the
+    // snapshot it returned (`served` in prepare_hlod_frame), the one the selector cut.
+    const Ref<GaussianSplatHlodRuntimeData> &selected_from = state.hlod_streaming && state.hlod_streamer.is_valid()
+            ? state.hlod_streamer->get_data() : state.hlod_prepared_snapshot;
+    if (selected_from.is_null()) {
+        return gs_hlod_lod_off::Verdict::NOT_ADMITTED;
+    }
+    return gs_hlod_lod_off::classify(*selected_from.ptr(), p_count, p_node_of, p_demanded, p_facts);
 }
 
 void GaussianSplatRenderer::register_hlod_known_view(const HlodViewIdentity &p_identity, const gs_hlod_runtime::CutRequest &p_request) {

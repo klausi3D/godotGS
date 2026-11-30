@@ -78,6 +78,10 @@
 // Forward declarations for interface implementations
 class DebugOverlaySystem;
 class GaussianSplatSceneDirector;
+namespace gs_hlod_lod_off {
+enum class Verdict;
+struct CutFacts;
+} // namespace gs_hlod_lod_off
 class InteractiveStateManager;
 class TileRasterizer;
 class GPUCuller;
@@ -988,6 +992,13 @@ public:
     // commits a ready staged edit), then adopt_hlod_served_snapshot(). Null when the streamer is no longer active (the
     // caller releases the bundle).
     Ref<GaussianSplatHlodRuntimeData> hlod_stream_commit_boundary();
+    // One-route PR-7 (OD-3), #1586: the LOD-off verdict of this frame's final cut (gs_hlod_lod_off::classify()), read
+    // against the snapshot the cut was selected from. A streamed world selects from the streamer's served snapshot (the
+    // one hlod_stream_commit_boundary() returned; it carries the leaf payload counts of committed edits); the prepared
+    // snapshot keeps the original counts, and its splat sum would refuse a complete leaves cut that fits. Any other world
+    // selects from the prepared snapshot. prepare_hlod_frame's only verdict call. No snapshot: NOT_ADMITTED.
+    gs_hlod_lod_off::Verdict hlod_lod_off_verdict(uint32_t p_count, const std::function<uint32_t(uint32_t)> &p_node_of,
+            const std::function<bool(uint32_t)> &p_demanded, const gs_hlod_lod_off::CutFacts &p_facts) const;
     // Registers this frame's view with the streamer, judging expiry by THIS renderer's view bindings.
     void register_hlod_known_view(const HlodViewIdentity &p_identity, const gs_hlod_runtime::CutRequest &p_request);
 #ifdef TESTS_ENABLED
