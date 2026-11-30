@@ -68,13 +68,39 @@ struct BakeInput {
 struct BakeResult {
 	// Nodes, grid, counts and the resident interior payload (node-relative positions).
 	GaussianSplatHlodTree tree;
-	// The leaf section in payload order, ABSOLUTE positions (bit-identical to the input splats),
-	// for today's runtime; the saver makes them node-relative on disk.
+	// The leaf section in payload order, ABSOLUTE positions, for today's runtime; the saver makes them node-relative on
+	// disk. Bit-identical to the input splats except for the leaf centre snap below (#1582): a centre the HLOD route
+	// cannot reconstruct exactly from its cell-relative float form is moved, by less than one ulp of that form, to the
+	// nearest one it can. Every other field is the input's.
 	LocalVector<Gaussian> leaf_gaussians;
 	LocalVector<Vector3> leaf_sh_high_order;
 	// leaf_source_index[i] = index in the input of leaf payload splat i (a permutation).
 	LocalVector<uint32_t> leaf_source_index;
+	// Leaf centre snap (#1582, see snap_leaf_axis()): leaf splats with at least one moved axis, leaf splats with an axis
+	// that has no exact form within the search (left unchanged; the route's snapshot refuses them as before), and the
+	// largest move on any axis in ulps of that splat's cell-relative float position.
+	uint64_t snapped_leaf_splats = 0u;
+	uint64_t unsnapped_leaf_splats = 0u;
+	double max_snap_ulps = 0.0;
 };
+
+// Leaf centre snap (#1582, owner decision: snap at bake time, the load-time checks stay strict). The HLOD route stores a
+// leaf centre p of a leaf with cell centre c as the float r = float(p - c) and admits it only when both of its
+// reconstructions give p back exactly: the resident snapshot's float(float(c) + r)
+// (GaussianSplatWorld::capture_hlod_runtime_snapshot(), hlod_center_reconstruction_not_exact) and the V4 package's
+// float(r + c) (gs_world_paged::reconstruct_leaf_positions()/compute_node_metrics(), v4_center_reconstruction_not_exact).
+// An unquantized float scan fails that wherever |p - c| needs more float bits than p has (a centre nearer to a world
+// axis plane than its cell's half edge). leaf_axis_exact() is that rule for one axis. snap_leaf_axis() returns p when it
+// is exact, else the exact candidate float(float(c) + r') nearest to p, r' being r or one of its two float neighbours on
+// either side (bounded and deterministic); false when none is exact.
+bool leaf_axis_exact(float p_position, double p_cell_center);
+bool snap_leaf_axis(float p_position, double p_cell_center, float &r_snapped);
+
+#ifdef TESTS_ENABLED
+// Test-only: false makes bake_world() keep every leaf centre as the input has it (the behaviour before #1582), so a
+// test can show the refusal the snap avoids. Restore true.
+void set_leaf_centre_snap_enabled_for_test(bool p_enabled);
+#endif
 
 // Chooses the root for centres within [p_min, p_max] on the lattice with origin p_origin (§6.1):
 // the smallest cell (e >= -16) holding them all, or, if they straddle a plane through the origin,

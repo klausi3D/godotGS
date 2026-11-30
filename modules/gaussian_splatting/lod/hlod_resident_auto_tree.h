@@ -93,25 +93,25 @@ struct Build {
 	uint64_t wall_usec = 0;
 	uint64_t reserved_bytes = 0; // the job's reservation (0 when refused before it)
 	// Centre snap (see build()): leaf splats whose centre moved to the route's reconstructed form, and the largest move on
-	// any axis in ulps of that splat's cell-relative float position (at most 1 by construction).
+	// any axis in ulps of that splat's cell-relative float position (the bake's, gs_hlod::BakeResult).
 	uint64_t snapped_splats = 0;
 	double max_snap_ulps = 0.0;
 };
 
 struct BuildOptions {
-	bool snap_centres = true; // false (tests only): the candidate keeps the bake's centres, as bake_hlod() does
+	bool snap_centres = true; // false (tests only): the bake keeps the input's leaf centres, as bake_hlod() did before #1582
 };
 
 // Main thread. Bakes a candidate from p_source within p_budget. p_source is not modified.
 //
-// Centre snap (owner decision on #1582): the HLOD route's resident snapshot admits a node only when every splat centre
-// survives its float cell-relative form exactly (GaussianSplatWorld::capture_hlod_runtime_snapshot(),
+// Centre snap (owner decision on #1582): the HLOD route's snapshot admits a node only when every leaf centre survives its
+// float cell-relative form exactly (GaussianSplatWorld::capture_hlod_runtime_snapshot(),
 // hlod_center_reconstruction_not_exact). An unquantized float scan fails that wherever p - c needs more float bits than
-// p has (measured on two local scans: about half of the centres). The candidate is private, so build() moves each leaf centre p of a leaf with cell
-// centre c to exactly what the route reconstructs, float(float(c) + float(p - c)): a move below 1 ulp of the
-// cell-relative float position (nanometres for metre cells). Interiors are stored cell-relative already; they are
-// checked, and a failing interior refuses the bake (BAKE_FAILED). The tree's topology and bounds are kept; the
-// snapshot's own validation then decides (SNAPSHOT_REFUSED). Baked and paged worlds keep the contract as it is (#1582).
+// p has (measured on two local scans: about half of the centres). The bake itself (gs_hlod::bake_world(), shared by
+// bake_hlod(), the importer and the paged V4 bakes) moves each such leaf centre to the nearest exact form, below 1 ulp of
+// the cell-relative float position (nanometres for metre cells), before it derives bounds and interiors from them; the
+// candidate reports that move (snapped_splats, max_snap_ulps). The snapshot's own validation then decides
+// (SNAPSHOT_REFUSED).
 Build build(const Ref<GaussianSplatWorld> &p_source, const Budget &p_budget, const BuildOptions &p_options = BuildOptions());
 
 // The budget a node uses: the constants above, or (tests only) an override.
@@ -122,7 +122,7 @@ BuildOptions effective_options();
 #ifdef TESTS_ENABLED
 // Test-only budget override (nullptr restores the constants). Lets a CPU doctest drive each refusal with a tiny world.
 void set_budget_override_for_test(const Budget *p_budget);
-// Test-only options override (nullptr restores the defaults): snap_centres = false shows the refusal the snap avoids.
+// Test-only options override (nullptr restores the defaults): snap_centres = false shows the refusal the bake's snap avoids.
 void set_options_override_for_test(const BuildOptions *p_options);
 #endif
 

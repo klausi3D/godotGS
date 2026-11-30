@@ -4,6 +4,7 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
+#include "../core/gaussian_splat_hlod_bake.h"
 #include "../core/gaussian_splat_hlod_job.h"
 #include "../core/gs_project_settings.h"
 #include "../io/gaussian_splat_world_io.h"
@@ -1525,13 +1526,18 @@ TEST_CASE("[GaussianSplatting][HLOD] resident auto tree (one-route PR-6, #1582):
 	// Deterministic: byte-equal across two bakes.
 	const String repeat = TestHlodResidentAutoTree::compare_worlds(first.world, second.world);
 	CHECK_MESSAGE(repeat.is_empty(), repeat);
-	// The move, measured independently of build(): same tree as the unsnapped bake, every leaf centre within 1 ulp of its
-	// cell-relative float position, and exactly what the route reconstructs.
+	// The move, measured independently of build(): the same topology and leaf order as the unsnapped bake (the bake snaps
+	// before it derives bounds, so bounds and interiors follow the snapped centres), every leaf centre within 1 ulp of its
+	// cell-relative float position, and exactly what both of the route's reconstructions give back.
 	const GaussianSplatHlodTree &tree = unsnapped.world->get_hlod_tree();
 	const GaussianSplatHlodTree &snapped_tree = first.world->get_hlod_tree();
 	if (tree.nodes.size() != snapped_tree.nodes.size()) { FAIL("the snap changed the topology"); return; }
 	for (uint32_t i = 0; i < tree.nodes.size(); ++i) {
-		CHECK(TestHlodResidentAutoTree::same_node(tree.nodes[i], snapped_tree.nodes[i]));
+		const GaussianSplatHlodNode &a = tree.nodes[i];
+		const GaussianSplatHlodNode &b = snapped_tree.nodes[i];
+		CHECK((a.cell.ix == b.cell.ix && a.cell.iy == b.cell.iy && a.cell.iz == b.cell.iz && a.cell.e == b.cell.e &&
+				a.parent == b.parent && a.first_child == b.first_child && a.child_count == b.child_count &&
+				a.payload_first == b.payload_first && a.payload_count == b.payload_count && a.flags == b.flags));
 	}
 	CHECK(tree.interior_gaussians.size() == snapped_tree.interior_gaussians.size());
 	const Gaussian *before = unsnapped.world->get_gaussian_data()->get_gaussians();
@@ -1554,7 +1560,8 @@ TEST_CASE("[GaussianSplatting][HLOD] resident auto tree (one-route PR-6, #1582):
 				max_ulps = MAX(max_ulps, d / ulp);
 				any = any || d != 0.0;
 				const float rel_after = float(double(a.position[axis]) - c[axis]);
-				if (float(float(c[axis]) + rel_after) != a.position[axis]) { ++inexact_after; }
+				if (float(float(c[axis]) + rel_after) != a.position[axis]) { ++inexact_after; } // the resident snapshot's rule
+				if (float(double(rel_after) + c[axis]) != a.position[axis]) { ++inexact_after; } // the V4 package's rule
 			}
 			moved += any ? 1u : 0u;
 			Gaussian a_pos_free = a, b_pos_free = b;
@@ -1637,6 +1644,96 @@ TEST_CASE("[GaussianSplatting][HLOD] #1582: a baked and a paged float-centred wo
 		loaded.unref();
 	}
 	DirAccess::remove_absolute(path);
+}
+
+// #1582, the negative control and the move: the same bake with the test-only snap switch off is the behaviour before the
+// fix (the resident snapshot refuses, and save_hlod_paged() refuses through it); with it on, every leaf centre moved by at
+// most 1 ulp of its cell-relative float form, measured here independently of the bake, and nothing else changed.
+TEST_CASE("[GaussianSplatting][HLOD] #1582: bake_hlod() snaps leaf centres under 1 ulp; the snap switched off (tests only) is refused as before") {
+	const Ref<GaussianData> data = float_scan_data(30000u, 23u);
+	Ref<GaussianSplatWorld> raw_world;
+	raw_world.instantiate();
+	raw_world->set_gaussian_data(data);
+	gs_hlod::set_leaf_centre_snap_enabled_for_test(false);
+	const Error raw_baked = raw_world->bake_hlod();
+	gs_hlod::set_leaf_centre_snap_enabled_for_test(true);
+	if (raw_baked != OK) { FAIL("the unsnapped bake failed"); return; }
+	CHECK(raw_world->get_hlod_bake_centre_snap().snapped_leaf_splats == 0u);
+	{
+		Ref<GaussianSplatHlodRuntimeData> snapshot;
+		String reason;
+		CHECK(raw_world->capture_hlod_runtime_snapshot(snapshot, reason) != OK);
+		CHECK_MESSAGE(reason == String("hlod_center_reconstruction_not_exact"), reason);
+		const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_1582_raw_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+		ERR_PRINT_OFF;
+		CHECK(raw_world->save_hlod_paged(path) != OK);
+		ERR_PRINT_ON;
+		DirAccess::remove_absolute(path);
+	}
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(data);
+	if (world->bake_hlod() != OK) { FAIL("the snapped bake failed"); return; }
+	const GaussianSplatWorld::HlodBakeCentreSnap snap = world->get_hlod_bake_centre_snap();
+	CHECK(snap.snapped_leaf_splats > 0u);
+	CHECK(snap.unsnapped_leaf_splats == 0u);
+	{
+		Ref<GaussianSplatHlodRuntimeData> snapshot;
+		String reason;
+		CHECK_MESSAGE(world->capture_hlod_runtime_snapshot(snapshot, reason) == OK, reason);
+		String validation;
+		CHECK_MESSAGE(gs_hlod_validate_tree(world->get_hlod_tree(), &validation), validation);
+	}
+	// Independent measurement: same leaf order (the snap runs after the partition), so leaf i of both bakes is one splat.
+	const GaussianSplatHlodTree &tree = raw_world->get_hlod_tree();
+	const GaussianSplatHlodTree &snapped_tree = world->get_hlod_tree();
+	if (tree.nodes.size() != snapped_tree.nodes.size() || tree.leaf_splat_count != snapped_tree.leaf_splat_count) {
+		FAIL("the snap changed the topology");
+		return;
+	}
+	const Gaussian *before = raw_world->get_gaussian_data()->get_gaussians();
+	const Gaussian *after = world->get_gaussian_data()->get_gaussians();
+	double max_ulps = 0.0;
+	uint64_t moved = 0, inexact_before = 0, inexact_after = 0, other_fields_changed = 0;
+	for (uint32_t i = 0; i < tree.nodes.size(); ++i) {
+		const GaussianSplatHlodNode &node = tree.nodes[i];
+		const GaussianSplatHlodNode &snapped_node = snapped_tree.nodes[i];
+		if (node.child_count != 0u) { continue; }
+		if (snapped_node.payload_first != node.payload_first || snapped_node.payload_count != node.payload_count) {
+			FAIL("leaf ", i, " moved in the payload");
+			return;
+		}
+		double c[3];
+		tree.node_cell_center(node, c);
+		for (uint32_t j = 0; j < node.payload_count; ++j) {
+			const Gaussian &b = before[node.payload_first + j];
+			const Gaussian &a = after[node.payload_first + j];
+			bool any = false;
+			for (int axis = 0; axis < 3; ++axis) {
+				const float rel = float(double(b.position[axis]) - c[axis]);
+				const double ulp = double(std::nextafter(std::fabs(rel), INFINITY)) - double(std::fabs(rel));
+				const double d = std::fabs(double(a.position[axis]) - double(b.position[axis]));
+				max_ulps = MAX(max_ulps, d / ulp);
+				any = any || d != 0.0;
+				if (float(float(c[axis]) + rel) != b.position[axis]) { ++inexact_before; }
+				const float rel_after = float(double(a.position[axis]) - c[axis]);
+				if (float(float(c[axis]) + rel_after) != a.position[axis]) { ++inexact_after; } // the resident snapshot's rule
+				if (float(double(rel_after) + c[axis]) != a.position[axis]) { ++inexact_after; } // the V4 package's rule
+			}
+			moved += any ? 1u : 0u;
+			Gaussian a_pos_free = a, b_pos_free = b;
+			a_pos_free.position = Vector3();
+			b_pos_free.position = Vector3();
+			if (std::memcmp(&a_pos_free, &b_pos_free, sizeof(Gaussian)) != 0) { ++other_fields_changed; }
+		}
+	}
+	CHECK(inexact_before > 0u); // fixture proof: without inexact centres this case tests nothing
+	CHECK(moved == snap.snapped_leaf_splats);
+	CHECK_MESSAGE(max_ulps <= 1.0, "max move ", max_ulps, " ulp");
+	CHECK(max_ulps == doctest::Approx(snap.max_snap_ulps));
+	CHECK(inexact_after == 0u);
+	CHECK(other_fields_changed == 0u);
+	MESSAGE("bake_hlod(): snapped ", moved, " of 30000 centres (", inexact_before, " inexact axes before), max ", max_ulps, " ulp");
 }
 
 } // namespace TestHlodResidentAutoTreeSnap

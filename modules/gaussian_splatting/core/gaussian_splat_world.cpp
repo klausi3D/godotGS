@@ -1224,6 +1224,9 @@ Error GaussianSplatWorld::_bake_hlod(bool p_quality_selection, const Dictionary 
         antialiased_metadata = antialiased;
         bounds = baked_bounds;
         hlod_tree = std::move(result.tree);
+        hlod_bake_snapped_leaf_splats = result.snapped_leaf_splats;
+        hlod_bake_unsnapped_leaf_splats = result.unsnapped_leaf_splats;
+        hlod_bake_max_snap_ulps = result.max_snap_ulps;
         hlod_tree.leaf_payload_revision = baked->get_content_revision();
         hlod_tree.leaf_payload_revision_valid = true;
         static_chunks = leaf_chunks;
@@ -1251,6 +1254,15 @@ Error GaussianSplatWorld::_bake_hlod(bool p_quality_selection, const Dictionary 
     notify_property_list_changed();
     emit_changed();
     return OK;
+}
+
+GaussianSplatWorld::HlodBakeCentreSnap GaussianSplatWorld::get_hlod_bake_centre_snap() const {
+    MutexLock lock(render_input_mutex);
+    HlodBakeCentreSnap snap;
+    snap.snapped_leaf_splats = hlod_bake_snapped_leaf_splats;
+    snap.unsnapped_leaf_splats = hlod_bake_unsnapped_leaf_splats;
+    snap.max_snap_ulps = hlod_bake_max_snap_ulps;
+    return snap;
 }
 
 bool GaussianSplatWorld::is_hlod_payload_current() const {

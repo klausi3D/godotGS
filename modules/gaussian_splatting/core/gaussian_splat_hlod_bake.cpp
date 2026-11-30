@@ -10,6 +10,7 @@
 #include "core/os/os.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
@@ -19,6 +20,13 @@
 namespace gs_hlod {
 
 namespace {
+
+#ifdef TESTS_ENABLED
+std::atomic<bool> leaf_centre_snap_enabled{ true };
+#endif
+
+// Neighbours of the cell-relative float form tried on either side when it does not reconstruct exactly itself.
+constexpr int kSnapSearchSteps = 2;
 
 using bake_bounds::BoundsAccumulator;
 using bake_bounds::add_payload_bounds;
@@ -149,6 +157,86 @@ bool choose_root_cell(const double p_origin[3], const double p_min[3], const dou
 	return false;
 }
 
+bool leaf_axis_exact(float p_position, double p_cell_center) {
+	const float relative = float(double(p_position) - p_cell_center);
+	if (!std::isfinite(p_position) || !std::isfinite(relative)) {
+		return false;
+	}
+	const float payload_center = float(p_cell_center);
+	return float(payload_center + relative) == p_position && float(double(relative) + p_cell_center) == p_position;
+}
+
+bool snap_leaf_axis(float p_position, double p_cell_center, float &r_snapped) {
+	r_snapped = p_position;
+	if (leaf_axis_exact(p_position, p_cell_center)) {
+		return true;
+	}
+	const float relative = float(double(p_position) - p_cell_center);
+	const float payload_center = float(p_cell_center);
+	if (!std::isfinite(p_position) || !std::isfinite(relative) || !std::isfinite(payload_center)) {
+		return false;
+	}
+	bool found = false;
+	double best = 0.0;
+	auto consider = [&](float p_relative) {
+		const float candidate = float(payload_center + p_relative);
+		if (!leaf_axis_exact(candidate, p_cell_center)) {
+			return;
+		}
+		const double distance = std::fabs(double(candidate) - double(p_position));
+		if (!found || distance < best) { // the first found wins a tie: deterministic
+			found = true;
+			best = distance;
+			r_snapped = candidate;
+		}
+	};
+	consider(relative);
+	float below = relative;
+	float above = relative;
+	for (int k = 0; k < kSnapSearchSteps; ++k) {
+		below = std::nextafter(below, -INFINITY);
+		above = std::nextafter(above, INFINITY);
+		consider(below);
+		consider(above);
+	}
+	return found;
+}
+
+namespace {
+
+// Moves the centre of one leaf splat with cell centre p_center to the route's exact form (snap_leaf_axis()) and counts
+// the move in r_result.
+void snap_leaf_centre(Gaussian &r_g, const double p_center[3], BakeResult &r_result) {
+	bool moved = false;
+	bool unsnapped = false;
+	for (int a = 0; a < 3; ++a) {
+		const float p = r_g.position[a];
+		float snapped = p;
+		if (!snap_leaf_axis(p, p_center[a], snapped)) {
+			unsnapped = true;
+			continue;
+		}
+		if (snapped == p) {
+			continue;
+		}
+		const float relative = std::fabs(float(double(p) - p_center[a]));
+		const double ulp = double(std::nextafter(relative, INFINITY)) - double(relative);
+		r_result.max_snap_ulps = MAX(r_result.max_snap_ulps, std::fabs(double(snapped) - double(p)) / ulp);
+		r_g.position[a] = snapped;
+		moved = true;
+	}
+	r_result.snapped_leaf_splats += moved ? 1u : 0u;
+	r_result.unsnapped_leaf_splats += unsnapped ? 1u : 0u;
+}
+
+} // namespace
+
+#ifdef TESTS_ENABLED
+void set_leaf_centre_snap_enabled_for_test(bool p_enabled) {
+	leaf_centre_snap_enabled.store(p_enabled);
+}
+#endif
+
 bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult &r_result, String *r_error,
 		Error *r_code) {
 	const uint64_t t_start = OS::get_singleton()->get_ticks_usec();
@@ -178,6 +266,12 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 		return fail("Unknown HLOD bake mode.");
 	}
 	const bool quality_selection = p_params.mode == BakeParams::QUALITY_SELECTION;
+#ifdef TESTS_ENABLED
+	// #1582 controls, test builds only: the C++ switch, or GS_HLOD_BAKE_SNAP_CONTROL=0 for a scripted visual comparison.
+	const bool snap = leaf_centre_snap_enabled.load() && OS::get_singleton()->get_environment("GS_HLOD_BAKE_SNAP_CONTROL") != "0";
+#else
+	constexpr bool snap = true;
+#endif
 	const uint32_t n = p_input.count;
 	const uint32_t sh_count = p_input.sh_high_order_count;
 	if (n == 0u || p_input.gaussians == nullptr) {
@@ -600,9 +694,15 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 		}
 		node.payload_first = leaf_cursor;
 		node.payload_count = count;
+		// #1582: leaf centres in the route's exact cell-relative form, before any bound or interior is derived from them.
+		double leaf_center[3];
+		tree.node_cell_center(node, leaf_center);
 		for (uint32_t i = 0; i < count; i++) {
 			const uint32_t src = range[i];
 			r_result.leaf_gaussians[leaf_cursor + i] = p_input.gaussians[src];
+			if (snap) {
+				snap_leaf_centre(r_result.leaf_gaussians[leaf_cursor + i], leaf_center, r_result);
+			}
 			r_result.leaf_source_index[leaf_cursor + i] = src;
 			if (sh_count > 0u) {
 				memcpy(r_result.leaf_sh_high_order.ptr() + uint64_t(leaf_cursor + i) * sh_count,

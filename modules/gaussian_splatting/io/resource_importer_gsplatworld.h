@@ -29,7 +29,9 @@ public:
 	// 4: the v2 header world bounds must enclose the HLOD root (the loader refuses other bounds), so
 	// v2 copies baked at version 3 with the source's tighter bounds re-import.
 	// 5: new plain/HLOD exports use explicit-layout world v3; legacy v1/v2 remain readable.
-	int get_format_version() const override { return 5; }
+	// 6: the bake snaps leaf centres to the HLOD route's exact cell-relative form (#1582); copies baked at 5 with
+	//    unquantized float centres are refused by the route (hlod_center_reconstruction_not_exact), so they re-import.
+	int get_format_version() const override { return 6; }
 	virtual int get_preset_count() const override;
 	virtual String get_preset_name(int p_idx) const override;
 	virtual void get_import_options(const String &p_path, List<ImportOption> *r_options, int p_preset) const override;
