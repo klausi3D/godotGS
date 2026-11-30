@@ -201,7 +201,8 @@ class HlodRefusalTable(unittest.TestCase):
         # Wiring: the publisher applies the leaves policy and the verdict, reports the refusal key and counts it, and the
         # counter is a published render stat. A deleted call leaves the key in the table but never emitted.
         publisher = strip_comments(PUBLISHER.read_text(encoding="utf-8"))
-        for call in ("gs_hlod_lod_off::apply_leaves_policy(spec)", "gs_hlod_lod_off::classify(",
+        # The verdict goes through hlod_lod_off_verdict(), which reads the snapshot the cut was selected from (#1586).
+        for call in ("gs_hlod_lod_off::apply_leaves_policy(spec)", "gs_hlod_lod_off::classify(", "verdict = hlod_lod_off_verdict(",
                      "gs_hlod_lod_off::hlod_lod_off_refusal_reason(", "++state.hlod_lod_off_not_admitted_frames"):
             self.assertEqual(publisher.count(call), 1, f"publisher wiring {call!r}")
         diagnostics = strip_comments(DIAGNOSTICS.read_text(encoding="utf-8"))

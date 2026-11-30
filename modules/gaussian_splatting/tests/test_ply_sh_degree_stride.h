@@ -229,6 +229,53 @@ TEST_CASE("[GaussianSplatting][PLY] f_rest stride follows the declared SH degree
 	}
 }
 
+// #1568: GaussianData::save_to_file wrote at most 45 f_rest columns (degree 3),
+// so a degree-4 payload could not be exported with its band 4. The export must
+// carry all 72 coefficients (T = 24 per channel) and load back as the same
+// degree-4 payload. Degree 3 keeps its canonical 45 columns.
+TEST_CASE("[GaussianSplatting][PLY] save_to_file round-trips a degree-4 payload with all 72 f_rest coefficients (#1568)") {
+	using namespace TestPLYSHDegreeStride;
+	for (const int degree : { 3, 4 }) {
+		const String label = vformat("degree %d export", degree);
+		const String source_path = _fixture_path(vformat("export_src_d%d", degree));
+		const String export_path = _fixture_path(vformat("export_out_d%d", degree));
+		if (!_write_degree_ply(source_path, degree, true)) {
+			FAIL(label, ": could not write the source fixture");
+			continue;
+		}
+		Error err = OK;
+		Ref<::GaussianData> source = _load(source_path, err);
+		if (err != OK || source.is_null()) {
+			FAIL(label, ": source load returned ", err);
+			_remove_with_cache(source_path);
+			continue;
+		}
+		_check_payload(source, degree, label + " (source)");
+		const Error save_err = source->save_to_file(export_path);
+		CHECK_MESSAGE(save_err == OK, vformat("%s: save_to_file returned %d", label, save_err));
+		if (save_err == OK) {
+			// The export's own header: exactly 3 * T channel-major f_rest columns.
+			int rest_columns = 0;
+			Ref<FileAccess> f = FileAccess::open(export_path, FileAccess::READ);
+			for (int guard = 0; f.is_valid() && guard < 256 && !f->eof_reached(); guard++) {
+				const String line = f->get_line().strip_edges();
+				if (line == "end_header") {
+					break;
+				}
+				rest_columns += line.begins_with("property float f_rest_") ? 1 : 0;
+			}
+			f.unref();
+			CHECK_MESSAGE(rest_columns == 3 * _terms_for_degree(degree),
+					vformat("%s: %d f_rest columns, expected %d", label, rest_columns, 3 * _terms_for_degree(degree)));
+			Ref<::GaussianData> reloaded = _load(export_path, err);
+			CHECK_MESSAGE(err == OK, vformat("%s: reload returned %d", label, err));
+			_check_payload(reloaded, degree, label + " (reloaded)");
+		}
+		_remove_with_cache(source_path);
+		_remove_with_cache(export_path);
+	}
+}
+
 TEST_CASE("[GaussianSplatting][PLY] .gsplatcache round-trips every SH degree and a stale pre-#1546 cache is not served") {
 	using namespace TestPLYSHDegreeStride;
 	for (int degree = 0; degree <= 4; degree++) {
