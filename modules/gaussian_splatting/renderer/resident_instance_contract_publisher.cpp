@@ -4571,8 +4571,8 @@ gs_hlod_lod_off::Verdict GaussianSplatRenderer::hlod_lod_off_verdict(uint32_t p_
     const auto &state = get_resource_state();
     // The streamer's data changes only at its begin_frame() commit, so after hlod_stream_commit_boundary() this is the
     // snapshot it returned (`served` in prepare_hlod_frame), the one the selector cut.
-    // NEGATIVE CONTROL (#1586): the pre-fix input, the prepared snapshot, for every world.
-    const Ref<GaussianSplatHlodRuntimeData> &selected_from = state.hlod_prepared_snapshot;
+    const Ref<GaussianSplatHlodRuntimeData> &selected_from = state.hlod_streaming && state.hlod_streamer.is_valid()
+            ? state.hlod_streamer->get_data() : state.hlod_prepared_snapshot;
     if (selected_from.is_null()) {
         return gs_hlod_lod_off::Verdict::NOT_ADMITTED;
     }
