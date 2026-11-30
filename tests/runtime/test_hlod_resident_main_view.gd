@@ -205,6 +205,42 @@ func _check_orthographic_relative(camera: Camera3D, rd: RenderingDevice, last_po
 	return false
 
 
+# PR-9 negative control: with GS_HLOD_ORTHO_REFUSAL_CONTROL=1 (read by test builds only) the orthographic view is refused
+# as before PR-9 and draws on path (c), the GPU-culled canonical mode. Two consecutive such frames after the relative proof,
+# then the variable is cleared again. The deadline binds the pass.
+func _check_orthographic_refusal_control(rd: RenderingDevice, deadline: int) -> bool:
+	var after_frame := int(_metrics["orthographic_samples"][-1]["frame_count"])
+	OS.set_environment("GS_HLOD_ORTHO_REFUSAL_CONTROL", "1")
+	var previous: Dictionary = {}
+	var last := {}
+	var proved := false
+	while Time.get_ticks_msec() < deadline:
+		await RenderingServer.frame_post_draw
+		if Time.get_ticks_msec() >= deadline:
+			break
+		var stats := _renderer.get_render_stats()
+		if int(stats.get("frame_count", -1)) <= after_frame:
+			continue
+		last = {"frame_count": int(stats.get("frame_count", -1)), "hlod_active": stats.get("hlod_active", null),
+				"hlod_reason": stats.get("hlod_reason", ""), "cull_route_uid": stats.get("cull_route_uid", ""),
+				"sorted_splats": stats.get("sorted_splats", -1), "rendered_content": _renderer.has_rendered_content(),
+				"server_device_object_id": rd.get_instance_id()}
+		var refused: bool = last["hlod_active"] == false and str(last["hlod_reason"]) == "unsupported_view_or_material" \
+				and str(last["cull_route_uid"]) == "INSTANCE.CULL.GPU" and int(last["sorted_splats"]) == 2 and bool(last["rendered_content"])
+		if not refused:
+			previous = {}
+			continue
+		if not previous.is_empty() and int(last["frame_count"]) == int(previous["frame_count"]) + 1:
+			proved = true
+			break
+		previous = last
+	OS.unset_environment("GS_HLOD_ORTHO_REFUSAL_CONTROL")
+	_metrics["orthographic_refusal_control"] = last
+	if not _check(proved, "Negative control: GS_HLOD_ORTHO_REFUSAL_CONTROL=1 did not move the orthographic view to path (c) within the deadline; last: %s" % str(last)):
+		return false
+	return _check(Time.get_ticks_msec() < deadline, "Orthographic negative control completed after its deadline")
+
+
 func _deliver_publication_observation(observation: Dictionary) -> void:
 	publication_observed.emit(observation)
 
@@ -694,6 +730,11 @@ func _run() -> void:
 		# World3D then takes an orthographic view on the relative path (PR-9).
 		var ortho_proved := await _check_orthographic_relative(camera, rd, sample, deadline)
 		if not ortho_proved:
+			return
+		# PR-9 negative control (test builds only): GS_HLOD_ORTHO_REFUSAL_CONTROL=1 restores the old refusal of the
+		# orthographic view, and the same frames must then leave the relative path (path c). Proves the check above can fail.
+		var control_proved := await _check_orthographic_refusal_control(rd, deadline)
+		if not control_proved:
 			return
 		# The main-view and orthographic phases above are bound by `deadline`; each publication step binds its own.
 		var transitions_proved := await _run_publication_and_lod_proof(camera)

@@ -64,6 +64,7 @@ uint64_t refinement_policy_hash(const ViewSpec &p_spec, double p_local_margin) {
 	h = mix(h, bits_of(p_local_margin));
 	if (p_spec.crossfade) { h = mix(h, 0x58464144u); } // Band semantics differ (ADR 6.7); unchanged hash when off.
 	if (p_spec.fade_frames) { h = mix(h, 0x46414445u ^ p_spec.fade_frames); } // Fade length (S6b).
+	if (p_spec.orthographic) { h = mix(h, 0x4f525448u); } // PR-9: another error metric; unchanged hash for perspective.
 	return h;
 }
 // The instance caps (splat, node and record budgets). They change whenever instances enter or leave the view
@@ -208,7 +209,9 @@ static float demand_priority(const GaussianSplatHlodRuntimeData &p_data, const C
 	const double dy = double(n.bounds_center.y) - p_request.camera.y;
 	const double dz = double(n.bounds_center.z) - p_request.camera.z;
 	const double distance = MAX(std::sqrt(dx * dx + dy * dy + dz * dz) - double(n.topology.radius), 1.0e-6);
-	const double e = double(n.topology.geometric_error) * p_request.focal_pixels / distance;
+	// PR-9: an orthographic view's error does not depend on the distance (CutRequest::orthographic).
+	const double e = p_request.orthographic ? double(n.topology.geometric_error) * p_request.focal_pixels
+											: double(n.topology.geometric_error) * p_request.focal_pixels / distance;
 	return std::isfinite(e) ? float(e) : 0.0f;
 }
 
@@ -752,6 +755,14 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 				continue;
 			}
 			request.focal_pixels = spec->focal_pixels;
+			request.orthographic = spec->orthographic;
+			if (spec->orthographic) {
+				// PR-9: pixels per metre in the instance frame. A perspective error is scale-free (error and distance scale
+				// together); an orthographic one scales with the instance's uniform scale s (an instance metre is s frame metres).
+				const double scale = double(frame_transform.basis.get_column(0).length());
+				request.focal_pixels = spec->focal_pixels * scale;
+				if (!std::isfinite(request.focal_pixels) || request.focal_pixels <= 0.0) { any_failed = true; continue; }
+			}
 			request.tau_pixels = spec->tau_pixels;
 			request.tile_area = spec->tile_area;
 			request.record_budget = inst.caps.record_budget;

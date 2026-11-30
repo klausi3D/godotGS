@@ -3332,14 +3332,14 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         }
         // ADR 4.4: an idle streamed world still draws the objects of this view (world records = 0).
         if (state.hlod_streaming) {
-            // A streamed or paged world has no canonical copy, so a main view the route does not serve (orthographic,
-            // multi-view/XR) or a domain that started after the submission (painterly, ...) shows no world splats. A
-            // domain demotes the world to the route it had without it (lod/hlod_auto_route.h); a view never does (MF-1:
-            // one minimap or editor ortho view must not move the world off the route for every view, nor load a paged
-            // world into memory): it draws only the objects, loudly. Lifting these views on the route itself is follow-up F5.
+            // A streamed or paged world has no canonical copy, so a main view the route does not serve (multi-view/XR; an
+            // orthographic view takes the relative cut since PR-9) or a domain that started after the submission (painterly,
+            // ...) shows no world splats. A domain demotes the world to the route it had without it (lod/hlod_auto_route.h);
+            // a view never does (MF-1: one such view must not move the world off the route for every view, nor load a paged
+            // world into memory): it draws only the objects, loudly.
             if (p_view_only && p_context.pass_kind == RenderPassKind::MAIN_VIEW && !state.hlod_view_refusal_warned) {
                 state.hlod_view_refusal_warned = true;
-                WARN_PRINT(vformat("[GaussianSplatRenderer] A streamed or paged HLOD world draws no world splats in an orthographic or "
+                WARN_PRINT(vformat("[GaussianSplatRenderer] A streamed or paged HLOD world draws no world splats in a "
                                    "multi-view (XR) view (%s); the world stays on the HLOD route for its other views. Render stats "
                                    "hlod_last_refusal_reason / hlod_refused_views count these views.", p_reason));
             }
@@ -3368,8 +3368,16 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     const bool lod_off = world_present && !get_lod_enabled();
     // The refusal key of a LOD-off view whose leaves cut the caps refused (nullptr: drawn, or not LOD off).
     const char *lod_off_refusal = nullptr;
+    // One-route PR-9: an orthographic main view takes the relative cut (CutRequest::orthographic). Only a test build can
+    // refuse it as before, through the negative control GS_HLOD_ORTHO_REFUSAL_CONTROL=1 (path (c) for a resident world).
+#ifdef TESTS_ENABLED
+    const bool ortho_refused = p_context.projection.is_orthogonal() &&
+            OS::get_singleton()->get_environment("GS_HLOD_ORTHO_REFUSAL_CONTROL") == "1";
+#else
+    constexpr bool ortho_refused = false;
+#endif
     if (p_context.pass_kind != RenderPassKind::MAIN_VIEW || !p_context.render_data || !p_context.render_buffers ||
-            p_context.render_buffers->get_view_count() != 1 || p_context.projection.is_orthogonal() || p_context.painterly_enabled ||
+            p_context.render_buffers->get_view_count() != 1 || ortho_refused || p_context.painterly_enabled ||
             p_context.viewport_size.x <= 0 || p_context.viewport_size.y <= 0) {
         // The same reason key for both; only painterly (a renderer setting, not this view) may demote (MF-1).
         return fallback("unsupported_view_or_material", !p_context.painterly_enabled);
@@ -3526,7 +3534,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             // One-route PR-4: the frustum test is the main view's own, independent of the renderer's GPU-culler setting.
             // Off-screen nodes now keep their rows (they cast into light views); the main view must still not draw them.
             if (!gs_hlod_bundle::object_view_demand(asset, center, scale, view_frustum, true, view_to_world.origin,
-                        view_focal, view_tile_area, demand.importance, demand.records, row_displaced(r) ? wind_d_max : 0.0)) {
+                        view_focal, view_tile_area, demand.importance, demand.records, row_displaced(r) ? wind_d_max : 0.0,
+                        p_context.cull_projection.is_orthogonal())) {
                 continue; // Outside this view: it reserves nothing and is not refused.
             }
             demand.instance_key = state.hlod_instance_row_keys[row];
@@ -3626,7 +3635,10 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     for (uint32_t i = 0; i < 6; ++i) {
         spec.frustum[i] = camera_to_world.xform(p_context.cull_projection.get_projection_plane(Projection::Planes(i)));
     }
+    // Perspective: the focal length in pixels. Orthographic (PR-9): the same expression is the pixels per metre,
+    // columns[1][1] = 2 / (top - bottom), so f = height_px / (top - bottom).
     spec.focal_pixels = std::abs(double(p_context.cull_projection.columns[1][1])) * p_context.viewport_size.y * 0.5;
+    spec.orthographic = p_context.cull_projection.is_orthogonal();
     spec.tau_pixels = tau;
     spec.crossfade = gs::settings::get_hlod_crossfade_enabled(ps);
     spec.fade_frames = spec.crossfade ? gs_hlod_runtime::kDefaultFadeFrames : 0u;
@@ -3698,6 +3710,11 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             return fallback("hlod_view_failed");
         }
         known_view.focal_pixels = spec.focal_pixels;
+        known_view.orthographic = spec.orthographic;
+        if (spec.orthographic) {
+            // Pixels per metre of the world's own frame (as ViewSet::select() forms it per instance).
+            known_view.focal_pixels = spec.focal_pixels * double(world_frame_transform.basis.get_column(0).length());
+        }
         known_view.tau_pixels = spec.tau_pixels;
         known_view.crossfade = spec.crossfade;
         known_view.fade_frames = spec.fade_frames;

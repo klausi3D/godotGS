@@ -360,7 +360,7 @@ inline void world_view_caps(uint32_t p_leaf_count, int p_max_splats, uint64_t p_
 // kCostInsideDistanceFraction of the radius.
 inline bool object_view_demand(const InstanceAsset &p_asset, const Vector3 &p_world_center, float p_uniform_scale,
 		const Plane *p_frustum, bool p_frustum_enabled, const Vector3 &p_camera, double p_focal_pixels, double p_tile_area,
-		double &r_importance, double &r_records, double p_displacement_margin = 0.0) {
+		double &r_importance, double &r_records, double p_displacement_margin = 0.0, bool p_orthographic = false) {
 	const double scale = std::fabs(double(p_uniform_scale));
 	const double rest_radius = double(p_asset.bounds_radius) * scale;
 	const double radius = rest_radius + std::sqrt(3.0) * MAX(0.0, p_displacement_margin);
@@ -368,6 +368,14 @@ inline bool object_view_demand(const InstanceAsset &p_asset, const Vector3 &p_wo
 		for (int i = 0; i < 6; ++i) {
 			if (double(p_frustum[i].distance_to(p_world_center)) > radius) { return false; }
 		}
+	}
+	if (p_orthographic) {
+		// One-route PR-9: p_focal_pixels is the orthographic view's pixels per metre; neither term depends on the distance
+		// (the selector's orthographic cost rule).
+		const double tile_area = p_tile_area > 0.0 ? p_tile_area : 1.0;
+		r_importance = radius * p_focal_pixels;
+		r_records = double(p_asset.splat_count) + p_asset.footprint * scale * scale * p_focal_pixels * p_focal_pixels / tile_area;
+		return true;
 	}
 	const double dx = double(p_world_center.x) - double(p_camera.x);
 	const double dy = double(p_world_center.y) - double(p_camera.y);

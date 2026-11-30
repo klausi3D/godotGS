@@ -35,6 +35,10 @@ struct CutRequest {
 	Plane frustum[6];
 	bool frustum_enabled = true;
 	double focal_pixels = 0.0;
+	// One-route PR-9: an orthographic view. focal_pixels is then the view's pixels per metre (in this request's frame),
+	// and a node's screen error is geometric_error x focal_pixels, independent of the distance; the record estimate drops
+	// the distance the same way. false (every perspective view) leaves selection bit-identical to before.
+	bool orthographic = false;
 	double tau_pixels = 1.0;
 	double record_budget = 0.0;
 	double tile_area = 256.0;

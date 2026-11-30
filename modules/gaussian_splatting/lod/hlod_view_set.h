@@ -117,7 +117,8 @@ struct ViewSpec {
 	bool camera_precise_valid = false;
 	Plane frustum[6]; // Frame space.
 	bool frustum_enabled = true;
-	double focal_pixels = 0.0;
+	double focal_pixels = 0.0; // Perspective: focal length in pixels. Orthographic: pixels per frame metre.
+	bool orthographic = false; // CutRequest::orthographic (one-route PR-9) for every instance of this view.
 	double tau_pixels = 1.0;
 	double tile_area = 256.0;
 	Caps caps; // Whole-view caps; also what admission reserves.
