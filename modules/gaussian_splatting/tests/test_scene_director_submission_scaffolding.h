@@ -505,12 +505,15 @@ TEST_CASE("[GaussianSplatting][World][SceneTree] World node forwards desired ove
 	GaussianSplatSceneDirector::WorldSubmission submission;
 	CHECK(director->get_world_submission(node->get_instance_id(), &submission));
 	CHECK(submission.owner_id == node->get_instance_id());
-	CHECK(submission.gaussian_data == data);
+	// One-route PR-7 (OD-3) with PR-6 (OD-1): LOD off is no longer a domain refusal, so this resident world without a tree
+	// gets its automatic in-core tree and the HLOD route; the submitted payload is that tree's view of the same data.
+	CHECK(node->submitted_payload_is_for_testing(submission.gaussian_data, data));
 	CHECK(submission.static_chunks.size() == 1);
 	CHECK(submission.metadata[StringName("label")] == String("stage1b_world"));
 	CHECK(submission.metadata[StringName("world_path")] == String("res://stage1b_world.gsplatworld"));
 	CHECK(submission.has_desired_residency_hint);
-	CHECK(submission.desired_residency_hint == GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING);
+	CHECK(submission.desired_residency_hint == GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT); // The HLOD route's backend.
+	CHECK(submission.hlod_snapshot.is_valid());
 	CHECK_FALSE((bool)submission.desired_renderer_overrides[StringName("lod_enabled")]);
 	CHECK(float(submission.desired_renderer_overrides[StringName("lod_bias")]) == doctest::Approx(1.75f));
 	CHECK(float(submission.desired_renderer_overrides[StringName("lod_max_distance")]) == doctest::Approx(80.0f));
@@ -536,17 +539,18 @@ TEST_CASE("[GaussianSplatting][World][SceneTree] World node forwards desired ove
 		int32_t residency_hint = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
 		String residency_source;
 		CHECK(director->get_submission_residency_hint_for_renderer(renderer.ptr(), &residency_hint, &residency_source));
-		CHECK(residency_hint == GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING);
+		CHECK(residency_hint == GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT); // Same hint, read back per renderer.
 		CHECK(residency_source == String("world_submission"));
 		int32_t renderer_residency_hint = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
 		String renderer_residency_source;
 		CHECK(renderer->get_submission_residency_hint(&renderer_residency_hint, &renderer_residency_source));
-		CHECK(renderer_residency_hint == GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING);
+		CHECK(renderer_residency_hint == GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT);
 		CHECK(renderer_residency_source == String("world_submission"));
 		String backend_reason;
-		CHECK_FALSE(renderer->should_prefer_resident_backend(gs::settings::GS_ROUTE_STREAMING, &backend_reason));
-		CHECK(backend_reason == String("submission_hint_streaming:world_submission"));
-		CHECK(renderer->get_gaussian_data() == data);
+		// The RESIDENT hint makes the renderer prefer the resident backend even when asked for the streaming route.
+		CHECK(renderer->should_prefer_resident_backend(gs::settings::GS_ROUTE_STREAMING, &backend_reason));
+		CHECK(backend_reason == String("submission_hint_resident:world_submission"));
+		CHECK(node->submitted_payload_is_for_testing(renderer->get_gaussian_data(), data));
 		CHECK(renderer->get_static_chunks().size() == 1);
 		CHECK_FALSE(renderer->get_lod_enabled());
 		CHECK(renderer->get_lod_bias() == doctest::Approx(1.75f));

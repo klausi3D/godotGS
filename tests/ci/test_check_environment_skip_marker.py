@@ -1703,7 +1703,10 @@ class RealTreeTests(IsolatedTestCase):
         # its renderer-unavailable skip became a FAIL.
         # #1195: 374 -> 261. Streaming Pipeline device/runtime preconditions
         # now fail; the device-dependent cases receive a real GPU batch route.
-        self.assertEqual(261, sum(len(v) for v in found.values()))
+        # 261 -> 260 (#1123): the legacy ImageTexture thumbnail case in
+        # test_gaussian_importer.h is [Importer][SceneTree]; its REQUIRE_GPU_DEVICE()
+        # skip became a FAIL on a missing RenderingServer.
+        self.assertEqual(260, sum(len(v) for v in found.values()))
         self.assertEqual(27, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
