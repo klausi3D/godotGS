@@ -771,6 +771,9 @@ func _run() -> void:
 		var shadow_receivers_proved := await _run_shadow_receiver_proof()
 		if not shadow_receivers_proved:
 			return
+		# #1545: a contract rebuild pending at the shadow-row latch is committed, never latched over (own bound).
+		if not await _run_shadow_latch_commit_proof():
+			return
 		_metrics["hlod_main_view_proof_status"] = "passed"
 		_emit_metrics()
 		_report.emit_pass()
@@ -3878,6 +3881,154 @@ func _run_resident_auto_tree_proof() -> bool:
 	summary["lod_off_selected_nodes"] = int(lod_off_stats.get("hlod_selected_nodes", -1))
 	summary["lod_off_selected_parents"] = int(lod_off_stats.get("hlod_selected_parents", -1))
 	summary["lod_off_lod_on_selected_nodes"] = summary["hlod_selected_nodes"]
+	_scene = null
+	scene.queue_free()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	return true
+
+
+# #1545, commit before latch. A frame latches its shadow rows before the colour publication runs. A contract rebuild that
+# is already pending then (here a renderer grading change: rows_grading_or_sorter, which the rows themselves do not show)
+# used to be latched over: the publication refused the whole route (hlod_shadow_rows_contract_changed_within_frame),
+# and every later frame latched the same stale contract again, so the route never recovered. The gate: after the change
+# no frame refuses the route, the shadow rows refused the latch at least once (the change was pending at the latch), the
+# bundle is rebuilt and the route draws and casts again. The forcing control (GODOTGS_TEST_SHADOW_LATCH_BEFORE_COMMIT=1,
+# the pre-fix order) must then refuse the route on the same trigger, or the gate proved nothing; it names the site.
+const SL_TIMEOUT_MSEC := 90_000
+const SL_REFUSAL := "hlod_shadow_rows_contract_changed_within_frame"
+const SL_ENV := "GODOTGS_TEST_SHADOW_LATCH_BEFORE_COMMIT"
+const SL_STAT_KEYS := ["hlod_bundle_builds", "hlod_shadow_rows_commit_pending_refusals", "hlod_shadow_rows_contract_refusals",
+		"hlod_shadow_rows_contract_refusal_site"]
+
+
+func _sl_stats(renderer: GaussianSplatRenderer, what: String) -> Dictionary:
+	var st := _sc_stats(renderer, what)
+	if st.is_empty():
+		return {}
+	for key in SL_STAT_KEYS:
+		if not _check(st.has(key), "%s: missing renderer field %s" % [what, key]):
+			return {}
+	return st
+
+
+func _sl_casting(st: Dictionary) -> bool:
+	return str(st["hlod_reason"]) == "active" and int(st["hlod_world_draw_records"]) > 0 and int(st["hlod_instance_draw_records"]) > 0 \
+			and int(st["shadow_caster_frame"]) == int(st["frame_count"]) - 1 and int(st["shadow_caster_passes_cast"]) > 0
+
+
+# Pumps (wall clock bound) until 10 consecutive frames draw and cast on a bundle built after `builds`. Returns the last
+# stats, with "refused_frames" counting the frames that refused the route; {} on a failed check or the deadline.
+func _sl_recover(renderer: GaussianSplatRenderer, builds: int, deadline: int, what: String) -> Dictionary:
+	var stable := 0
+	var refused := 0
+	var st := {}
+	while stable < 10:
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "%s: deadline (reason %s, refused frames %d)" % [what, st.get("hlod_reason", "MISSING"), refused]):
+			return {}
+		st = _sl_stats(renderer, what)
+		if st.is_empty():
+			return {}
+		if str(st["hlod_reason"]) == SL_REFUSAL:
+			refused += 1
+		stable = stable + 1 if _sl_casting(st) and int(st["hlod_bundle_builds"]) > builds else 0
+	st["refused_frames"] = refused
+	return st
+
+
+func _run_shadow_latch_commit_proof() -> bool:
+	OS.unset_environment(SL_ENV)
+	var proved := await _run_shadow_latch_commit_proof_body()
+	OS.unset_environment(SL_ENV) # Restored on every path, before any verdict is read.
+	return proved
+
+
+func _run_shadow_latch_commit_proof_body() -> bool:
+	var deadline := Time.get_ticks_msec() + SL_TIMEOUT_MSEC
+	var world := _sc_slab(false)
+	if not _check(world != null, "shadow latch: slab world bake failed"):
+		return false
+	var scene := Node3D.new()
+	get_root().add_child(scene)
+	_scene = scene
+	var camera := Camera3D.new()
+	scene.add_child(camera)
+	camera.look_at_from_position(Vector3(0.0, 10.0, 10.0), Vector3.ZERO, Vector3.UP)
+	camera.make_current()
+	var light := DirectionalLight3D.new()
+	light.shadow_enabled = true
+	light.directional_shadow_max_distance = 40.0
+	scene.add_child(light)
+	light.look_at_from_position(Vector3(0.0, 10.0, 0.0), Vector3(0.0, 10.0, 0.0) + SC_LIGHT_DIR.normalized(), Vector3.FORWARD)
+	var world_node := GaussianSplatWorld3D.new()
+	world_node.set_auto_apply_on_ready(false)
+	world_node.world = world
+	world_node.set_hlod_tau_px(0.5)
+	world_node.set_cast_shadow(true)
+	scene.add_child(world_node)
+	world_node.apply_world()
+	var ball := GaussianSplatNode3D.new()
+	ball.set_splat_asset(_wi_ball(Color(0.2, 0.8, 0.2), 7))
+	ball.set_cast_shadow(true)
+	ball.position = SC_BALL_CENTER
+	scene.add_child(ball)
+	var renderer: GaussianSplatRenderer = null
+	var stable := 0
+	var st := {}
+	while stable < 10:
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "shadow latch: never drew and cast (reason %s)" % st.get("hlod_reason", "MISSING")):
+			return false
+		renderer = world_node.get_renderer()
+		if renderer == null:
+			continue
+		st = _sl_stats(renderer, "shadow latch warm-up")
+		if st.is_empty():
+			return false
+		stable = stable + 1 if _sl_casting(st) else 0
+	var summary := {}
+	_metrics["shadow_latch_commit"] = summary
+	# Gate: the grading change rebuilds the contract; the route is never refused for it.
+	var before := st
+	renderer.test_set_hlod_grading(ClassDB.instantiate("ColorGradingResource"))
+	var after := await _sl_recover(renderer, int(before["hlod_bundle_builds"]), deadline, "shadow latch gate")
+	if after.is_empty():
+		return false
+	summary["gate"] = {"refused_frames": after["refused_frames"], "builds": [before["hlod_bundle_builds"], after["hlod_bundle_builds"]],
+			"commit_pending_refusals": [before["hlod_shadow_rows_commit_pending_refusals"], after["hlod_shadow_rows_commit_pending_refusals"]],
+			"contract_refusals": [before["hlod_shadow_rows_contract_refusals"], after["hlod_shadow_rows_contract_refusals"]]}
+	if not _check(int(after["refused_frames"]) == 0 and int(after["hlod_shadow_rows_contract_refusals"]) == int(before["hlod_shadow_rows_contract_refusals"]),
+			"shadow latch gate: a pending rebuild refused the route (%s)" % summary["gate"]):
+		return false
+	if not _check(int(after["hlod_shadow_rows_commit_pending_refusals"]) > int(before["hlod_shadow_rows_commit_pending_refusals"]),
+			"shadow latch gate: the rows never refused a latch over the pending rebuild, so the trigger did not reach the latch (%s)" % summary["gate"]):
+		return false
+	# Forcing control: the pre-fix order on the same trigger must refuse the route, at the named publication site.
+	OS.set_environment(SL_ENV, "1")
+	var control_before := after
+	renderer.test_set_hlod_grading(ClassDB.instantiate("ColorGradingResource"))
+	var refused := {}
+	while refused.is_empty():
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "shadow latch control: the pre-fix order never refused the route; the gate is not evidence"):
+			return false
+		var cst := _sl_stats(renderer, "shadow latch control")
+		if cst.is_empty():
+			return false
+		if str(cst["hlod_reason"]) == SL_REFUSAL:
+			refused = cst
+	summary["control"] = {"site": refused["hlod_shadow_rows_contract_refusal_site"],
+			"contract_refusals": [control_before["hlod_shadow_rows_contract_refusals"], refused["hlod_shadow_rows_contract_refusals"]]}
+	if not _check(str(refused["hlod_shadow_rows_contract_refusal_site"]).begins_with("try_publish_rebuild:") and int(refused["hlod_shadow_rows_contract_refusals"]) > int(control_before["hlod_shadow_rows_contract_refusals"]),
+			"shadow latch control: the refusal did not name its publication site and pending change (%s)" % summary["control"]):
+		return false
+	# Back to the fixed order: the route recovers from the refused state the control left it in.
+	OS.unset_environment(SL_ENV)
+	var recovered := await _sl_recover(renderer, int(control_before["hlod_bundle_builds"]), deadline, "shadow latch recovery")
+	if recovered.is_empty():
+		return false
+	summary["recovered_builds"] = recovered["hlod_bundle_builds"]
 	_scene = null
 	scene.queue_free()
 	await RenderingServer.frame_post_draw
