@@ -61,6 +61,7 @@ var searchData=
   ['cullstage_58',['CullStage',['../structRenderPipelineStages_1_1CullStage.html',1,'RenderPipelineStages']]],
   ['cullstageinput_59',['CullStageInput',['../structGaussianSplatRenderer_1_1CullStageInput.html',1,'GaussianSplatRenderer']]],
   ['cullstageoutput_60',['CullStageOutput',['../structGaussianRenderState_1_1CullStageOutput.html',1,'GaussianRenderState']]],
-  ['cuthistory_61',['CutHistory',['../classgs__hlod__runtime_1_1CutHistory.html',1,'gs_hlod_runtime']]],
-  ['cutrequest_62',['CutRequest',['../structgs__hlod__runtime_1_1CutRequest.html',1,'gs_hlod_runtime']]]
+  ['cutfacts_61',['CutFacts',['../structgs__hlod__lod__off_1_1CutFacts.html',1,'gs_hlod_lod_off']]],
+  ['cuthistory_62',['CutHistory',['../classgs__hlod__runtime_1_1CutHistory.html',1,'gs_hlod_runtime']]],
+  ['cutrequest_63',['CutRequest',['../structgs__hlod__runtime_1_1CutRequest.html',1,'gs_hlod_runtime']]]
 ];

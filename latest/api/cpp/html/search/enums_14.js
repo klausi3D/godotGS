@@ -1,4 +1,5 @@
 var searchData=
 [
-  ['viewportupdatemode_0',['ViewportUpdateMode',['../classGaussianSplatNode3D.html#aeb07835ba918683703a77f1084b4bbcf',1,'GaussianSplatNode3D']]]
+  ['verdict_0',['Verdict',['../namespacegs__hlod__lod__off.html#a44292a62f5a23a2f5f8568b6aab2edc5',1,'gs_hlod_lod_off']]],
+  ['viewportupdatemode_1',['ViewportUpdateMode',['../classGaussianSplatNode3D.html#aeb07835ba918683703a77f1084b4bbcf',1,'GaussianSplatNode3D']]]
 ];

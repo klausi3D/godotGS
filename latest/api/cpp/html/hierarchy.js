@@ -121,6 +121,7 @@ var hierarchy =
     [ "RenderPipelineStages::CullStage", "structRenderPipelineStages_1_1CullStage.html", null ],
     [ "GaussianSplatRenderer::CullStageInput", "structGaussianSplatRenderer_1_1CullStageInput.html", null ],
     [ "GaussianRenderState::CullStageOutput", "structGaussianRenderState_1_1CullStageOutput.html", null ],
+    [ "gs_hlod_lod_off::CutFacts", "structgs__hlod__lod__off_1_1CutFacts.html", null ],
     [ "gs_hlod_runtime::CutHistory", "classgs__hlod__runtime_1_1CutHistory.html", null ],
     [ "gs_hlod_runtime::CutRequest", "structgs__hlod__runtime_1_1CutRequest.html", null ],
     [ "GaussianRenderPipeline::DataSourcePlan", "structGaussianRenderPipeline_1_1DataSourcePlan.html", null ],

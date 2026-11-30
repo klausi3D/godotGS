@@ -272,6 +272,9 @@ var annotated_dup =
       [ "ObjectShare", "structgs__hlod__bundle_1_1ObjectShare.html", "structgs__hlod__bundle_1_1ObjectShare" ],
       [ "Admission", "structgs__hlod__bundle_1_1Admission.html", "structgs__hlod__bundle_1_1Admission" ]
     ] ],
+    [ "gs_hlod_lod_off", "namespacegs__hlod__lod__off.html", [
+      [ "CutFacts", "structgs__hlod__lod__off_1_1CutFacts.html", "structgs__hlod__lod__off_1_1CutFacts" ]
+    ] ],
     [ "gs_hlod_objects_only", "namespacegs__hlod__objects__only.html", [
       [ "Inputs", "structgs__hlod__objects__only_1_1Inputs.html", "structgs__hlod__objects__only_1_1Inputs" ],
       [ "Plan", "structgs__hlod__objects__only_1_1Plan.html", "structgs__hlod__objects__only_1_1Plan" ]

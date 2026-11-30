@@ -1,5 +1,7 @@
 var NAVTREEINDEX24 =
 {
+"namespaceGaussianSHRotation.html#a590a0c6df23ffd00fc6ca7698cb19286":[0,0,10,5],
+"namespaceGaussianSHRotation.html#a9c19364486af6e11ceff94c4d845bb0e":[0,0,10,4],
 "namespaceGaussianSHRotation_1_1detail.html":[0,0,10,0],
 "namespaceGaussianSHRotation_1_1detail.html#aa1ce6939b2965ac3b2752b1d61c7969a":[0,0,10,0,3],
 "namespaceGaussianSHRotation_1_1detail.html#ab2fe58192d0399dc31aa4ce802f672bb":[0,0,10,0,0],
@@ -247,7 +249,5 @@ var NAVTREEINDEX24 =
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76aae0b397965547f0892e38cc2dd00da81":[0,0,12,3,2,29],
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76ab2c7d5a3be0fcc9c030844ee331d8a0a":[0,0,12,3,2,34],
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76ab50339a10e1de285ac99d4c3990b8693":[0,0,12,3,2,0],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76aba8ec9202c78851a5c6c08ee57a42227":[0,0,12,3,2,19],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76ad37bf7f14f94443997717a73db40b1d6":[0,0,12,3,2,12],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76ad6f174c6a48b4e12aebd3bea06a6738b":[0,0,12,3,2,27]
+"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76aba8ec9202c78851a5c6c08ee57a42227":[0,0,12,3,2,19]
 };

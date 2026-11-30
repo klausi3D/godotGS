@@ -108,7 +108,8 @@ var menudata={children:[
 {text:"r",url:"namespacemembers_enum.html#index_r"},
 {text:"s",url:"namespacemembers_enum.html#index_s"},
 {text:"t",url:"namespacemembers_enum.html#index_t"},
-{text:"u",url:"namespacemembers_enum.html#index_u"}]},
+{text:"u",url:"namespacemembers_enum.html#index_u"},
+{text:"v",url:"namespacemembers_enum.html#index_v"}]},
 {text:"Enumerator",url:"namespacemembers_eval.html",children:[
 {text:"a",url:"namespacemembers_eval.html#index_a"},
 {text:"c",url:"namespacemembers_eval.html#index_c"},
