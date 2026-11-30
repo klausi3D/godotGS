@@ -685,7 +685,12 @@ vec3 project_gaussian_2d(Gaussian g, bool antialiased, out vec2 screen_pos, out 
     mat3 view_rot = mat3(params.view_matrix);
     cov3d = view_rot * cov3d * transpose(view_rot);
 
-    vec4 clip_pos = params.projection_matrix * view_pos;
+    // One-route PR-9: on the HLOD route's camera-relative frame (gs_camera_relative.glsl) view_pos.w is
+    // GS_POSITION_FRAME_W = 0, so the view translation drops out. A perspective projection never reads w (its clip.w
+    // is -z), but an orthographic one does (clip.w = w, plus its translation column), so an orthographic view
+    // projects the view-space point with w = 1. Every other path already has w = 1 here; perspective is unchanged.
+    vec4 clip_pos = params.projection_matrix *
+            (abs(params.projection_matrix[2][3]) < 0.5 ? vec4(view_pos.xyz, 1.0) : view_pos);
 
     // Validate clip space coordinates before perspective divide
     if (abs(clip_pos.w) < 1e-6) {

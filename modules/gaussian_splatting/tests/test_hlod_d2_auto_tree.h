@@ -546,6 +546,10 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Codec-none auto-tree reopens n
 	D2_AUTO_NEED(oracle.tree.interior_gaussians.size() == oracle.tree.interior_splat_count);
 	// Independent expectation: the store/reconstruct arithmetic spelled out here,
 	// not the writer's or reader's helpers.
+	// #1582: the bake snaps leaf centres to the route's exact form, so the fixture proof (inexact coordinates exist) is
+	// taken on the bake's INPUT, mapped through leaf_source_index: the same near-plane coordinates as before the snap.
+	const gs_hlod::BakeInput input = resident.view();
+	D2_AUTO_NEED(oracle.leaf_source_index.size() == oracle.tree.leaf_splat_count);
 	LocalVector<Gaussian> expected_leaves = oracle.leaf_gaussians;
 	uint64_t inexact = 0;
 	for (const auto &node : oracle.tree.nodes) {
@@ -555,13 +559,17 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Codec-none auto-tree reopens n
 		double center[3];
 		oracle.tree.node_cell_center(node, center);
 		for (uint32_t j = 0; j < node.payload_count; ++j) {
+			const uint32_t source = oracle.leaf_source_index[node.payload_first + j];
+			D2_AUTO_NEED(source < input.count);
+			const Vector3 &input_pos = input.gaussians[source].position;
 			Vector3 &pos = expected_leaves[node.payload_first + j].position;
 			for (int axis = 0; axis < 3; ++axis) {
+				const float input_stored = float(double(input_pos[axis]) - center[axis]);
+				inexact += float(double(input_stored) + center[axis]) != input_pos[axis] ? 1u : 0u;
 				const float stored = float(double(pos[axis]) - center[axis]);
 				const float reconstructed = float(double(stored) + center[axis]);
 				// The writer's acceptance rule: the reconstruction is idempotent.
 				D2_AUTO_NEED(float(double(float(double(reconstructed) - center[axis])) + center[axis]) == reconstructed);
-				inexact += reconstructed != pos[axis] ? 1u : 0u;
 				pos[axis] = reconstructed;
 			}
 		}

@@ -17,6 +17,7 @@
 #include "../core/gaussian_splat_hlod_merge.h"
 #include "../core/gaussian_splat_hlod_quality.h"
 #include "../core/gaussian_splat_hlod_tree.h"
+#include "hlod_leaf_snap_oracle.h"
 #include "../core/gaussian_splat_world.h"
 #include "../core/gs_vector_alloc.h"
 #include "../io/gaussian_splat_world_io.h"
@@ -592,6 +593,12 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] bake: every splat in exactly one l
 	LocalVector<uint8_t> seen;
 	seen.resize(g.size());
 	memset(seen.ptr(), 0, seen.size());
+	// #1582: bit-exact except for the bake's leaf centre snap (independent oracle, hlod_leaf_snap_oracle.h).
+	LocalVector<double> centers;
+	if (!gs_test_leaf_snap::leaf_centers(tree, centers)) {
+		FAIL("the leaves do not tile the leaf section");
+		return;
+	}
 	bool exact = true;
 	for (uint32_t i = 0; i < g.size(); i++) {
 		const uint32_t src = result.leaf_source_index[i];
@@ -601,7 +608,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] bake: every splat in exactly one l
 		}
 		CHECK_EQ(seen[src], 0u);
 		seen[src] = 1u;
-		exact = exact && memcmp(&result.leaf_gaussians[i], &g[src], sizeof(Gaussian)) == 0;
+		exact = exact && gs_test_leaf_snap::leaf_matches_input(result.leaf_gaussians[i], g[src], centers.ptr() + uint64_t(i) * 3u);
 	}
 	CHECK(exact);
 
@@ -3202,7 +3209,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importer bakes a plain v3 source i
 
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
-	CHECK_EQ(importer->get_format_version(), 5);
+	CHECK_EQ(importer->get_format_version(), 6);
 	const String save_base = OS::get_singleton()->get_temp_path().path_join("godotgs_hlod_import_" + itos(OS::get_singleton()->get_ticks_usec()));
 	HashMap<StringName, Variant> options;
 	Variant metadata;
@@ -5230,13 +5237,18 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][HLODQuality] actual bake publishes
 			return;
 		}
 		CHECK(tree.bake_rule_version == kQualityBakeRuleVersion);
+		LocalVector<double> centers; // #1582: leaves are the input up to the leaf centre snap (hlod_leaf_snap_oracle.h)
+		if (!gs_test_leaf_snap::leaf_centers(tree, centers)) {
+			FAIL("the leaves do not tile the leaf section");
+			return;
+		}
 		for (uint32_t i = 0; i < input_count; ++i) {
 			const uint32_t src = result.leaf_source_index[i];
 			if (src >= input_count) {
 				FAIL("leaf permutation");
 				return;
 			}
-			CHECK(memcmp(&result.leaf_gaussians[i], &g[src], sizeof(Gaussian)) == 0);
+			CHECK(gs_test_leaf_snap::leaf_matches_input(result.leaf_gaussians[i], g[src], centers.ptr() + uint64_t(i) * 3u));
 			CHECK(memcmp(result.leaf_sh_high_order.ptr() + i * 21u, sh.ptr() + src * 21u, 21u * sizeof(Vector3)) == 0);
 		}
 		uint32_t interiors = 0, merged_winners = 0, selected_winners = 0, selected_children_consumed = 0;

@@ -807,7 +807,7 @@ def _classify_base_result(
 
 
 def _hlod_orthographic_proof_failures(samples: object, last_positive: object) -> List[str]:
-    """Require a later real view refusal without replacing the perspective proof."""
+    """Require a later orthographic view on the relative HLOD path (one-route PR-9) without replacing the perspective proof."""
     if not isinstance(samples, list) or len(samples) != 2:
         return ["Required HLOD orthographic proof needs exactly two consecutive actual samples."]
     if not isinstance(last_positive, dict):
@@ -815,12 +815,13 @@ def _hlod_orthographic_proof_failures(samples: object, last_positive: object) ->
     failures: List[str] = []
     exact = {
         "camera_projection": 1,  # Camera3D.PROJECTION_ORTHOGONAL, recorded by the producer.
-        "hlod_active": False, "hlod_reason": "unsupported_view_or_material",
-        "hlod_selected_nodes": 0, "hlod_selected_splats": 0, "hlod_selected_parents": 0,
+        "hlod_active": True, "hlod_reason": "active",
+        "hlod_selected_nodes": 1, "hlod_selected_splats": 2, "hlod_selected_parents": 0,
         "hlod_bound_relative": False, "hlod_bound_atlas_valid": True,
         "hlod_canonical_atlas_valid": True, "hlod_canonical_world_submission_active": False,
         "hlod_relative_world_submission_active": False, "stage_metrics_valid": True,
-        "stage_cull_route_uid": "INSTANCE.CULL.GPU", "cull_route_uid": "INSTANCE.CULL.GPU",
+        "stage_cull_route_uid": "INSTANCE.CULL.HLOD_CPU", "cull_route_uid": "INSTANCE.CULL.HLOD_CPU",
+        "cull_route_reason": "hlod_cpu_view_admission_selection_upload",
         "sort_route_uid": "INSTANCE.SORT.GPU", "stage_sort_sorted_count": 2,
         "sorted_splats": 2, "rendered_content": True,
         "stage_cull_status": "success", "stage_sort_status": "success",
@@ -850,8 +851,8 @@ def _hlod_orthographic_proof_failures(samples: object, last_positive: object) ->
         for key in ("engine_frame", "frame_count"):
             if type(first.get(key)) is not int or type(second.get(key)) is not int or second[key] != first[key] + 1:
                 failures.append(f"HLOD orthographic {key} samples are not consecutive.")
-    # No HLOD CPU-route timing or view-epoch advance: this gate refuses the
-    # view before history acquisition and renders through ordinary GPU culling.
+    # The orthographic view takes the same relative cut as the perspective view (CPU view admission and selection);
+    # the GPU-culled canonical mode (path c) is no longer its route.
     return failures
 
 

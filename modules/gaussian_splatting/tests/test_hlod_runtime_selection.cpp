@@ -2000,4 +2000,48 @@ TEST_CASE("[GaussianSplatting][HLOD] temporal merge from a frustum-filtered cut 
 	CHECK(w[0] < 1.0f);
 	CHECK(w[1] == 1.0f);
 }
+
+// One-route PR-9: the orthographic metric. focal_pixels is the view's pixels per metre (viewport height / ortho size), the
+// screen error is geometric_error x focal_pixels whatever the distance, and the cut is monotone in the ortho size: a
+// larger size shows fewer pixels per metre and never a finer cut.
+TEST_CASE("[GaussianSplatting][HLOD] orthographic cut: error from pixels per metre, distance-free and monotone in the ortho size") {
+	GaussianSplatHlodRuntimeData data;
+	tree(data); // root error 4, interiors 2, leaves 0; every node at z = -10
+	auto ortho_cut = [&](double p_ortho_size, const Vector3 &p_camera, uint32_t &r_count) {
+		gs_hlod_runtime::CutHistory history;
+		if (!history.reserve(7)) { return false; }
+		auto r = request();
+		r.orthographic = true;
+		r.focal_pixels = 64.0 / p_ortho_size; // a 64 px high viewport
+		r.camera = p_camera;
+		const auto result = history.select(data, r);
+		r_count = result.selected_count;
+		return result.status == gs_hlod_runtime::CutHistory::COMPLETE;
+	};
+	// Exact thresholds (tau = 1): root error 4 x f, interior error 2 x f.
+	uint32_t count = 0;
+	CHECK((ortho_cut(64.0 / 0.2, Vector3(), count) && count == 1)); // f = 0.2: root 0.8 <= tau, the root alone
+	CHECK((ortho_cut(64.0 / 0.4, Vector3(), count) && count == 2)); // f = 0.4: root 1.6 > tau, interiors 0.8: two nodes
+	CHECK((ortho_cut(64.0 / 1.0, Vector3(), count) && count == 4)); // f = 1: interiors 2 > tau: the four leaves
+	// Distance-free: the same cut 1 km further back along the view axis (perspective would show only the root there).
+	CHECK((ortho_cut(64.0 / 0.4, Vector3(0, 0, 1000), count) && count == 2));
+	{
+		gs_hlod_runtime::CutHistory history;
+		if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+		auto r = request();
+		r.focal_pixels = 0.4;
+		r.camera = Vector3(0, 0, 1000);
+		CHECK(history.select(data, r).selected_count == 1); // the perspective metric falls with the distance
+	}
+	// Monotone in the ortho size, and the sweep discriminates (it sees more than one cut).
+	uint32_t previous = UINT32_MAX;
+	uint32_t distinct = 0;
+	for (double size = 8.0; size <= 2048.0; size *= 2.0) {
+		if (!ortho_cut(size, Vector3(), count)) { FAIL("no complete orthographic cut at size ", size); return; }
+		CHECK_MESSAGE(count <= previous, "size ", size, ": ", count, " nodes after ", previous);
+		distinct += count != previous ? 1u : 0u;
+		previous = count;
+	}
+	CHECK(distinct >= 3);
+}
 }

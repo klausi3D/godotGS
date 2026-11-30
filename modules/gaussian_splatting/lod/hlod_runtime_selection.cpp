@@ -7,6 +7,13 @@
 
 namespace gs_hlod_runtime {
 
+// One-route PR-9: the overlap-record estimate of a node in an orthographic view. The cost rule of the perspective view
+// (payload + footprint x f^2 / (d^2 x tile area)) with the distance-free scale of the orthographic projection: the
+// footprint in square metres times the square of the pixels per metre, per tile.
+static double orthographic_cost(const GaussianSplatHlodRuntimeData::Node &p_node, const CutRequest &p_request) {
+	return double(p_node.topology.payload_count) + p_node.footprint * p_request.focal_pixels * p_request.focal_pixels / p_request.tile_area;
+}
+
 bool CutHistory::reserve(uint32_t p_nodes) {
 	if (p_nodes == 0 || p_nodes > GaussianSplatHlodRuntimeData::MAX_NODES) {
 		return false;
@@ -180,10 +187,17 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		return MAX(std::sqrt(dx * dx + dy * dy + dz * dz) - double(n.topology.radius), 1.0e-6);
 	};
 	auto error = [&](uint32_t p_node) {
+		if (p_request.orthographic) {
+			// One-route PR-9: an orthographic view's pixels per metre do not depend on the distance.
+			return double(p_data.nodes[p_node].topology.geometric_error) * p_request.focal_pixels;
+		}
 		return double(p_data.nodes[p_node].topology.geometric_error) * p_request.focal_pixels / distance(p_node);
 	};
 	auto cost = [&](uint32_t p_node) {
 		const auto &n = p_data.nodes[p_node];
+		if (p_request.orthographic) {
+			return orthographic_cost(n, p_request);
+		}
 		// Admission heuristic with no guaranteed upper bound (ADR 6.5; overflow_splats_clamped stays the tripwire and the
 		// overlap storage grows to 1.5x the measured demand). The footprint term uses the distance to the near surface of
 		// the node's bounding sphere. That distance is 0 for a camera inside the sphere, which makes the estimate unbounded
@@ -752,6 +766,9 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 	// top of the cut must fit the caps together with the cut and the groups admitted before it.
 	auto node_cost = [&](uint32_t p_node) {
 		const auto &n = p_data.nodes[p_node];
+		if (p_request.orthographic) {
+			return orthographic_cost(n, p_request);
+		}
 		const double dx = double(n.bounds_center.x) - p_request.camera.x;
 		const double dy = double(n.bounds_center.y) - p_request.camera.y;
 		const double dz = double(n.bounds_center.z) - p_request.camera.z;

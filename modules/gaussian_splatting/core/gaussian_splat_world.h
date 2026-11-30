@@ -36,6 +36,10 @@ private:
     // HLOD tree (ADR adr-hlod-streaming.md, slice S1a). Empty unless baked or loaded from a v2
     // file. Its leaf payload IS the gaussian payload above (same order); a new payload drops it.
     GaussianSplatHlodTree hlod_tree;
+    // #1582: the leaf centre snap of the last bake_hlod() that published (gs_hlod::BakeResult). Guarded by render_input_mutex.
+    uint64_t hlod_bake_snapped_leaf_splats = 0;
+    uint64_t hlod_bake_unsnapped_leaf_splats = 0;
+    double hlod_bake_max_snap_ulps = 0.0;
     // Package E1: set instead of gaussian_data / chunk_payload_source when the world was loaded from a V4 paged
     // package. The tree's node table is resident; node payloads stay in the file and are read on demand.
     Ref<GaussianSplatHlodPagedSource> hlod_paged_source;
@@ -131,6 +135,15 @@ public:
     // reorders the payload into leaf order and replaces the chunks with
     // the leaves. Opt-in: nothing bakes implicitly at export (ADR §7).
     Error bake_hlod(const Dictionary &p_options = Dictionary());
+    // #1582: the leaf centre snap of the last published bake (gs_hlod::BakeResult): leaf splats moved to the HLOD route's
+    // exact cell-relative form, leaf splats without one (the route refuses them), and the largest move in ulps of the
+    // cell-relative float position. All 0 before the first bake.
+    struct HlodBakeCentreSnap {
+        uint64_t snapped_leaf_splats = 0;
+        uint64_t unsnapped_leaf_splats = 0;
+        double max_snap_ulps = 0.0;
+    };
+    HlodBakeCentreSnap get_hlod_bake_centre_snap() const;
 	// Prepares a separate candidate, leaving this resource unchanged on success and failure.
 	// Process/host/disk admission and final publication belong to the offline CLI supervisor.
 	Dictionary bake_hlod_offline(const Dictionary &p_limits, const String &p_candidate_path) const;

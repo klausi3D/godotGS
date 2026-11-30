@@ -1,6 +1,7 @@
 #include "hlod_resident_auto_tree.h"
 
 #include "../core/gaussian_data.h"
+#include "../core/gaussian_splat_hlod_bake.h"
 #include "../core/gaussian_splat_hlod_job.h"
 // node_bound(): the D2 tile bound of a rule-1 tree's node count, reused for the in-core job.
 #include "../core/gaussian_splat_hlod_tiled_internal.h"
@@ -88,123 +89,6 @@ Budget budget_override;
 bool options_override_active = false;
 BuildOptions options_override;
 #endif
-
-// The snapshot's leaf rule for one axis (GaussianSplatWorld::capture_hlod_runtime_snapshot()): the centre survives its
-// float cell-relative form exactly.
-bool leaf_axis_exact(float p_position, double p_cell_center) {
-	const float relative = float(double(p_position) - p_cell_center);
-	const float reconstructed = float(float(p_cell_center) + relative);
-	return std::isfinite(p_position) && std::isfinite(relative) && reconstructed == p_position;
-}
-
-// The snapshot's interior rule for one axis: interiors are stored cell-relative.
-bool interior_axis_exact(float p_relative, double p_cell_center) {
-	const float canonical = float(p_cell_center + double(p_relative));
-	const float reconstructed = float(float(p_cell_center) + p_relative);
-	return std::isfinite(canonical) && std::isfinite(p_relative) && reconstructed == canonical;
-}
-
-// Moves every leaf centre of the candidate to the route's reconstructed form (see build() in the header) and installs the
-// snapped payload with the same tree. Returns a refusal (NONE on success).
-Refusal snap_centres(const Ref<GaussianSplatWorld> &p_candidate, Build &r_build, String &r_detail) {
-	const Ref<GaussianData> baked = p_candidate->get_gaussian_data();
-	const GaussianSplatHlodTree &tree = p_candidate->get_hlod_tree();
-	if (baked.is_null() || tree.is_empty() || uint64_t(baked->get_count()) != tree.leaf_splat_count) {
-		r_detail = "the baked candidate has no complete resident tree";
-		return Refusal::BAKE_FAILED;
-	}
-	for (uint32_t i = 0; i < tree.nodes.size(); ++i) {
-		const GaussianSplatHlodNode &node = tree.nodes[i];
-		if (node.child_count == 0u) {
-			continue;
-		}
-		double center[3];
-		tree.node_cell_center(node, center);
-		const uint64_t first = node.payload_first - tree.leaf_splat_count;
-		if (node.payload_first < tree.leaf_splat_count || first + node.payload_count > tree.interior_gaussians.size()) {
-			r_detail = vformat("interior node %d has a payload outside the interior range", i);
-			return Refusal::BAKE_FAILED;
-		}
-		for (uint32_t j = 0; j < node.payload_count; ++j) {
-			const Gaussian &g = tree.interior_gaussians[uint32_t(first + j)];
-			for (int a = 0; a < 3; ++a) {
-				if (!interior_axis_exact(g.position[a], center[a])) {
-					r_detail = vformat("interior node %d: a cell-relative centre is not exact", i);
-					return Refusal::BAKE_FAILED;
-				}
-			}
-		}
-	}
-	const uint32_t count = baked->get_count();
-	const uint32_t high = baked->get_sh_high_order_count();
-	LocalVector<Gaussian> gaussians;
-	gaussians.resize(count);
-	std::memcpy(gaussians.ptr(), baked->get_gaussians(), size_t(count) * sizeof(Gaussian));
-	uint64_t snapped = 0;
-	double max_ulps = 0.0;
-	for (uint32_t i = 0; i < tree.nodes.size(); ++i) {
-		const GaussianSplatHlodNode &node = tree.nodes[i];
-		if (node.child_count != 0u) {
-			continue;
-		}
-		if (node.payload_first + node.payload_count > count) {
-			r_detail = vformat("leaf node %d has a payload outside the leaf range", i);
-			return Refusal::BAKE_FAILED;
-		}
-		double center[3];
-		tree.node_cell_center(node, center);
-		for (uint32_t j = 0; j < node.payload_count; ++j) {
-			Gaussian &g = gaussians[uint32_t(node.payload_first) + j];
-			bool moved = false;
-			for (int a = 0; a < 3; ++a) {
-				const float p = g.position[a];
-				if (leaf_axis_exact(p, center[a])) {
-					continue;
-				}
-				const float relative = float(double(p) - center[a]);
-				const float next = float(float(center[a]) + relative);
-				if (!leaf_axis_exact(next, center[a])) {
-					r_detail = vformat("leaf node %d: a centre has no exact cell-relative form", i);
-					return Refusal::BAKE_FAILED;
-				}
-				const float magnitude = std::fabs(relative);
-				const double ulp = double(std::nextafter(magnitude, INFINITY)) - double(magnitude);
-				max_ulps = MAX(max_ulps, std::fabs(double(next) - double(p)) / ulp);
-				g.position[a] = next;
-				moved = true;
-			}
-			snapped += moved ? 1u : 0u;
-		}
-	}
-	r_build.snapped_splats = snapped;
-	r_build.max_snap_ulps = max_ulps;
-	if (snapped == 0u) {
-		return Refusal::NONE; // already the route's form: the candidate is the bake itself
-	}
-	LocalVector<Vector3> sh;
-	if (high > 0u) {
-		sh.resize(count * high);
-		std::memcpy(sh.ptr(), baked->get_sh_high_order_coefficients_ptr(), size_t(count) * high * sizeof(Vector3));
-	}
-	Ref<GaussianData> next;
-	next.instantiate();
-	next->set_gaussian_payload(gaussians, sh, baked->get_sh_first_order_count(), high, baked->get_2d_mode(), baked->get_antialiased());
-	GaussianSplatHlodTree kept = tree; // topology, bounds and interiors unchanged
-	Vector<StaticChunk> chunks;
-	if (!GaussianSplatWorld::build_hlod_leaf_chunks(kept, chunks)) {
-		r_detail = "cannot allocate the leaf chunks";
-		return Refusal::OVER_MEMORY_BUDGET;
-	}
-	// set_gaussian_data() drops the tree and its chunks; the same tree is installed again over the snapped leaves.
-	p_candidate->set_gaussian_data(next);
-	p_candidate->set_static_chunks(chunks);
-	p_candidate->set_hlod_tree(std::move(kept));
-	if (!p_candidate->has_hlod_tree() || p_candidate->get_gaussian_data() != next) {
-		r_detail = "the snapped payload could not be installed with its tree";
-		return Refusal::BAKE_FAILED;
-	}
-	return Refusal::NONE;
-}
 
 } // namespace
 
@@ -308,6 +192,20 @@ Build build(const Ref<GaussianSplatWorld> &p_source, const Budget &p_budget, con
 		if (!scope.acquired) {
 			return refuse(Refusal::BAKE_BUSY, "another offline HLOD job is running");
 		}
+#ifdef TESTS_ENABLED
+		// Tests only: snap_centres = false bakes with the leaf centres the input has (the behaviour before #1582).
+		struct SnapRestore {
+			bool active;
+			~SnapRestore() {
+				if (active) {
+					gs_hlod::set_leaf_centre_snap_enabled_for_test(true);
+				}
+			}
+		} snap_restore{ !p_options.snap_centres };
+		if (snap_restore.active) {
+			gs_hlod::set_leaf_centre_snap_enabled_for_test(false);
+		}
+#endif
 		error = candidate->bake_hlod();
 		if (error == OK) {
 			error = job.check(); // the deadline also binds the bake's final publication
@@ -323,13 +221,10 @@ Build build(const Ref<GaussianSplatWorld> &p_source, const Budget &p_budget, con
 	if (error != OK || !candidate->has_hlod_tree() || !candidate->has_resident_gaussian_data()) {
 		return refuse(Refusal::BAKE_FAILED, vformat("bake_hlod() returned error %d", int(error)));
 	}
-	if (p_options.snap_centres) {
-		String snap_detail;
-		const Refusal snap = snap_centres(candidate, out, snap_detail);
-		if (snap != Refusal::NONE) {
-			return refuse(snap, "centre snap: " + snap_detail);
-		}
-	}
+	// The centre snap is the bake's own (#1582, gs_hlod::snap_leaf_axis()); the snapshot's validation then decides.
+	const GaussianSplatWorld::HlodBakeCentreSnap snap = candidate->get_hlod_bake_centre_snap();
+	out.snapped_splats = snap.snapped_leaf_splats;
+	out.max_snap_ulps = snap.max_snap_ulps;
 	out.world = candidate;
 	out.wall_usec = OS::get_singleton()->get_ticks_usec() - started;
 	return out;
