@@ -5102,7 +5102,7 @@ page explains how known-failing module tests are tracked in-repo instead of in
 memory, and how the CI harness treats them.</p>
 <blockquote>
 <p><strong>Not authoritative.</strong> This page is a human-readable mirror. The authoritative
-source is the JSON manifest <a href="https://github.com/klausi3D/godotGS/blob/02bbfef3f620d4fa4b4fe1b84c256f7bd9251d65/tests/ci/quarantine_manifest.json"><code>tests/ci/quarantine_manifest.json</code></a>
+source is the JSON manifest <a href="https://github.com/klausi3D/godotGS/blob/86e67256c93d060992c711a3a8bc519fbc12af62/tests/ci/quarantine_manifest.json"><code>tests/ci/quarantine_manifest.json</code></a>
 and the harness logic in <code>tests/ci/run_module_tests.py</code>. When this page and the
 JSON/harness disagree, the JSON and harness win. The design rationale lives in
 the ADR <a href="../../architecture/adr-test-quarantine-manifest/"><code>docs/architecture/adr-test-quarantine-manifest.md</code></a>.</p>
@@ -5376,6 +5376,61 @@ numbers.</p>
 corrected, and now runs in the <code>WorldSceneTree</code> GPU batch. The declaration
 covers the 2 remaining cases, which pass 20/20. They are not part of the</p>
 <h1 id="1123-lane-due-set">1123 lane-due set.<a class="headerlink" href="#1123-lane-due-set" title="Permanent link">¶</a></h1>
+<p><strong>2026-11-30, expiry 2026-11-30 renewed to 2026-12-30.</strong> Measured at
+<code>origin/master</code> <code>02bbfef3f62</code> with a <code>dev_build=yes tests=yes</code> editor binary
+built from that tree: 10 runs per mode, all 82 cases, exact case names,
+per-case doctest XML. The owner allowed a 30-day renewal for declarations that
+are not green or cannot be laned cleanly; the maintainer's written approval is
+the last <code>MAX_EXPIRY_APPROVALS</code> row. 19 cases left the manifest by <strong>running</strong>,
+none by deletion (82 -&gt; 63 cases, 19 -&gt; 12 declarations):</p>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>new home</th>
+<th>cases</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GaussianSplatting [World]</code> (strict)</td>
+<td>the two <code>[World][SceneTree]</code> cases and <code>[NodeSurface][World]</code>. <code>World node forwards desired overrides through director submission</code> had failed since one-route PR-6/PR-7; its expectations now state the HLOD route those PRs made the intended behaviour (auto-tree payload, <code>RESIDENT</code> hint, HLOD snapshot), each one as exact as the check it replaces</td>
+</tr>
+<tr>
+<td><code>GaussianSplatting [GeneratePLY]</code> (strict)</td>
+<td>the fixture generator, with <code>SYNTHETIC_PLY_OUTPUT_DIR</code> pointed at a fresh temp directory. The lane fails when nothing arrives there or when the generator's default directory (<code>&lt;binary&gt;/../tests/fixtures</code>) changes (<code>LANE_OUTPUT_REDIRECTS</code> in <code>run_module_tests.py</code>)</td>
+</tr>
+<tr>
+<td><code>VisualCompare</code> (strict)</td>
+<td>the three <code>visual_compare.h</code> self-tests. The round-trip case now writes its PNG to the OS temp directory and removes it; before, every run left <code>_gs_visual_compare_selftest.png</code> in the working directory</td>
+</tr>
+<tr>
+<td><code>RendererSceneCull [Gaussian exemption]</code> (strict)</td>
+<td>the engine-tree case, by exact name</td>
+</tr>
+<tr>
+<td><code>Thumbnail [preview images]</code>, <code>Integration [host]</code>, <code>GPU Memory Stream [pool allocation]</code> (strict)</td>
+<td>1 + 5 + 1 cases of still-declared families that passed 20/20 with the same non-zero assertion count in both modes, each by exact name</td>
+</tr>
+<tr>
+<td>GPU batch <code>Lifetime</code> (required)</td>
+<td><code>Memory validator reset clears all tracked state</code></td>
+</tr>
+<tr>
+<td>GPU batch <code>RendererPipeline</code> (required)</td>
+<td>the two <code>test_renderer_pipeline.h</code> cases that assert without a RenderingServer</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>[GaussianSplatting][Importer][RequiresGPU] GaussianSplatAsset loads legacy
+ImageTexture thumbnails</code> crashed 10/10 under <code>--gs-gpu-test</code> at <code>02bbfef3f62</code>
+(SIGSEGV in <code>ImageTexture::set_image</code>, reached from <code>ResourceLoader::load</code>). The
+cause was the test's bootstrap, not the GPU: loading the legacy fixture creates an
+<code>ImageTexture</code>, which needs a RenderingServer, and a case without <code>[SceneTree]</code>
+gets none under <code>--gs-gpu-test</code>. Its 2026-10-01 "10/10, 5 assertions" counted only
+the assertions before the load. It is retagged <code>[Importer][SceneTree]</code> (the test
+listener then creates a RenderingServer; a missing one FAILs the case) and runs
+20/20 with 10 assertions in the strict <code>[Importer]</code> and <code>[SceneTree]</code> lanes. Its
+<code>deferred_requires_gpu_waivers</code> entry and the <code>Importer</code> deferred tag are retired.</p>
 <h3 id="tracking-issue-liveness-checked-offline">Tracking-issue liveness, checked offline<a class="headerlink" href="#tracking-issue-liveness-checked-offline" title="Permanent link">¶</a></h3>
 <p>Every <code>issue_url</code> in either array must reference an issue that a human has
 verified <strong>OPEN</strong>, listed in <code>ISSUES_VERIFIED_OPEN</code> in the guard. A declaration
@@ -5693,7 +5748,7 @@ stale-pass check will fail the build if a fixed lane is left quarantined.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-10-02
+    Source updated: 2026-11-30
   </span>
 
     
