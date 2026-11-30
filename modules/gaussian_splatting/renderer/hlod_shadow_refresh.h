@@ -4,7 +4,9 @@
 #include "hlod_shadow_caster_plan.h"
 #include "core/math/aabb.h"
 #include "core/math/math_funcs.h"
+#include <algorithm>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <vector>
 
@@ -181,7 +183,8 @@ struct ContentIndex {
 			uint64_t &r_digest, uint32_t &r_count, bool &r_animated) const;
 	void collect_casters(uint32_t p_cell, const Vector3 &p_center, real_t p_radius, bool p_enclosed, std::vector<uint8_t> &r_reached) const;
 	// 0 when the caps cannot bind for this light's sphere; otherwise a digest of the casters it can reach, in admission
-	// order. Over-approximates per view: a face that reaches fewer casters is refreshed with its light.
+	// order, and of the caps that bind (#1576). Over-approximates per view: a face that reaches fewer casters is
+	// refreshed with its light.
 	uint64_t selection_digest(const Vector3 &p_center, real_t p_radius) const;
 };
 
@@ -262,9 +265,25 @@ inline uint64_t ContentIndex::selection_digest(const Vector3 &p_center, real_t p
 	}
 	if (count <= selection.max_objects && splats <= selection.max_splats) { return 0; }
 	uint64_t digest = hash_value(HASH_SEED, count);
+	std::vector<uint64_t> reached_splats;
+	reached_splats.reserve(count);
 	for (uint32_t c = 0; c < reached.size(); ++c) {
-		if (reached[c]) { digest = hash_value(digest, selection.caster_keys[c]); } // Priority order is the caster order.
+		if (!reached[c]) { continue; }
+		digest = hash_value(digest, selection.caster_keys[c]); // Priority order is the caster order.
+		reached_splats.push_back(c < selection.caster_splats.size() ? selection.caster_splats[c] : 0);
 	}
+	// #1576: the caps that bind join the digest, so a runtime cap change (set_max_splats) re-renders the map. Not the
+	// admitted set formed here from whole casters: every view admits from its own list, where a caster can hold fewer
+	// splats, so a cap change can alter one face's admitted set while the whole-caster set stays the same. A cap value
+	// that no view can tell apart from another is clamped to one value instead, so it never refreshes: no view admits
+	// more than the `objects` casters this light reaches, and a splat cap at or above the sum of the `objects` largest
+	// of them never refuses one (each listed caster holds at most its whole splats).
+	const uint32_t objects = MIN(selection.max_objects, count);
+	std::sort(reached_splats.begin(), reached_splats.end(), std::greater<uint64_t>());
+	uint64_t largest = 0;
+	for (uint32_t i = 0; i < objects && i < reached_splats.size(); ++i) { largest += reached_splats[i]; }
+	digest = hash_value(digest, objects);
+	digest = hash_value(digest, MIN(selection.max_splats, largest));
 	return digest;
 }
 

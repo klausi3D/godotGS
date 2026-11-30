@@ -654,6 +654,13 @@ class ShadowCasterCurrentRowsTests(unittest.TestCase):
             self.assertLess(body.index("hlod_shadow_rows_latched()"), body.index("GaussianSplatSceneDirector::get_singleton()"))
         self.assertLess(colour.index("hlod_shadow_rows_latched()"), colour.index("build_hlod_instance_rows_for_renderer("))
         self.assertLess(colour.index("hlod_shadow_rows_latched()"), colour.index("rd->buffer_update("))
+        # #1545, commit before latch: a pending rebuild refuses the rows before any latch stamp or row upload, so the colour
+        # publication commits it instead of refusing the route over an already latched contract.
+        pending = re.search(r"hlod_prepared_contract_change\(\)\.action\s*!=\s*gs_hlod_bundle::ContractChangeAction::ROWS_ONLY\)\s*\{"
+                            r"[^{}]*return\s+refuse\(gs_shadow_caster::Refusal::BUNDLE_CHANGED\);", shadow)
+        self.assertIsNotNone(pending, "a pending contract rebuild must refuse the shadow rows before they latch")
+        self.assertLess(pending.start(), shadow.index("state.hlod_shadow_rows_server_frame ="))
+        self.assertLess(pending.start(), shadow.index("refresh_hlod_instance_rows(&upload_refusal)"))
         self.assertIn("bool GaussianSplatRenderer::hlod_shadow_rows_latched() const", host)
         self.assertIn("rows_frame_latched(", host, "real latch must use the tested frame/bundle predicate")
 

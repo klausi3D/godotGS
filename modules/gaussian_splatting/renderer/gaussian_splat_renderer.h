@@ -959,6 +959,9 @@ public:
     uint64_t hlod_row_generation(const GaussianSplatSceneDirector *p_director) const;
     bool hlod_shadow_rows_latched() const;
     bool hlod_shadow_colour_refused() const;
+    // #1545 diagnostics at every latched-contract refusal: counts it, keeps `site:change reason:branch` (render stats
+    // hlod_shadow_rows_contract_refusal_site) and prints it verbosely when it differs from the last one.
+    void note_hlod_shadow_rows_contract_refusal(const String &p_site);
     void publish_hlod_shadow_rows_snapshot();
     // Streamed bundle only: nothing is drawn (draw count and GPU counters zero) and the bundle is published.
     // PR1b (ADR 4.4): with `p_with_instances` the view's instance records (resource state hlod_instance_draws, offsets

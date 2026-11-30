@@ -2074,6 +2074,27 @@ bool GaussianSplatRenderer::hlod_shadow_colour_refused() const {
     return gs_live_rasterizer() && state.hlod_shadow_rows_contract_refused_frame == gs_live_rasterizer()->get_frame_number();
 }
 
+void GaussianSplatRenderer::note_hlod_shadow_rows_contract_refusal(const String &p_site) {
+    auto &state = get_resource_state();
+    // Once per RS frame: the first refusal stamps the frame, and the nested and outer publishers repeat it after that.
+    if (hlod_shadow_colour_refused()) { return; }
+    ++state.hlod_shadow_rows_contract_refusals;
+    String detail = p_site;
+    if (!state.has_hlod_prepared_bundle()) {
+        detail += ":no_prepared_bundle";
+    } else {
+        const char *branch = "";
+        const auto change = hlod_prepared_contract_change(&branch);
+        detail += String(":") + gs_hlod_bundle::contract_change_reason_name(change.reason) + ":" + branch;
+    }
+    if (detail != state.hlod_shadow_rows_contract_refusal_site) {
+        print_verbose(vformat("[GaussianSplatRenderer] HLOD shadow rows latched, contract publication refused (#1545): %s (server frame %d, refusals %d)",
+                detail, int64_t(gs_live_rasterizer() ? gs_live_rasterizer()->get_frame_number() : 0),
+                int64_t(state.hlod_shadow_rows_contract_refusals)));
+    }
+    state.hlod_shadow_rows_contract_refusal_site = detail;
+}
+
 gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     auto &state = get_resource_state();
     auto &record = state.hlod_shadow_caster_record;
@@ -2095,6 +2116,21 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     auto *director = GaussianSplatSceneDirector::get_singleton();
     if (!director || get_device_state().rd != RenderingDevice::get_singleton() || !get_device_state().rd) {
         return refuse(gs_shadow_caster::Refusal::ROWS_NOT_CURRENT);
+    }
+    // #1545, commit before latch: a frame latches only the rows of a contract its colour publication can keep. A pending
+    // rebuild (anything but a rows-only change, e.g. a grading or resource change the rows do not show) refuses this
+    // frame's casters here, before anything is latched, and the publication commits it. Latched first, the publication
+    // had to refuse the whole route (hlod_shadow_rows_contract_changed_within_frame), and every following frame latched
+    // the same stale contract again, so the route stayed refused. A change after the latch still refuses there.
+    bool commit_before_latch = true;
+#ifdef TESTS_ENABLED
+    // #1545 forcing control, a runtime switch: latch over a pending rebuild, as before the fix.
+    commit_before_latch = !(OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_SHADOW_LATCH_BEFORE_COMMIT") == "1");
+#endif
+    if (commit_before_latch && state.has_hlod_prepared_bundle() &&
+            hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY) {
+        ++state.hlod_shadow_rows_commit_pending_refusals;
+        return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
     }
     // The record names an exact ordered domain, not merely a row count. In particular a same-size visible-node swap
     // must never reinterpret the previous list's indices. The upload path checks freshly built rows before writing too.

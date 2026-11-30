@@ -292,6 +292,7 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
     if (hlod_result < 0 || p_renderer->hlod_shadow_colour_refused() ||
             (hlod_result == 0 && p_renderer->hlod_shadow_rows_latched())) {
         // A latched frame cannot replace its shadow rows through the ordinary resident fallback either.
+        p_renderer->note_hlod_shadow_rows_contract_refusal((hlod_result < 0 ? String("route_refused=") : String("route_not_taken=")) + hlod_reason);
         auto &state = p_renderer->get_resource_state();
         if (!p_renderer->hlod_shadow_colour_refused()) {
             state.hlod_shadow_rows_contract_refused_frame = state.hlod_shadow_rows_server_frame;
@@ -348,6 +349,7 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
     if (p_renderer->hlod_shadow_rows_latched() || p_renderer->hlod_shadow_colour_refused()) {
         // The edited-world branch above can release a bundle too. No canonical asset/row collection is legal after
         // any successful shadow snapshot in this frame, including an object-only edited-world fallback.
+        p_renderer->note_hlod_shadow_rows_contract_refusal("edited_world_fallback");
         auto &state = p_renderer->get_resource_state();
         if (!p_renderer->hlod_shadow_colour_refused()) {
             state.hlod_shadow_rows_contract_refused_frame = state.hlod_shadow_rows_server_frame;
@@ -2017,6 +2019,7 @@ bool GaussianSplatRenderer::idle_hlod_streaming_bundle(bool p_with_instances, ui
     auto &state = get_resource_state();
     const auto change = hlod_prepared_contract_change();
     if (hlod_shadow_colour_refused() || (hlod_shadow_rows_latched() && change.action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY)) {
+        note_hlod_shadow_rows_contract_refusal("idle_streaming_bundle");
         state.hlod_reason = "hlod_shadow_rows_contract_changed_within_frame";
         if (!hlod_shadow_colour_refused()) {
             state.hlod_shadow_rows_contract_refused_frame = state.hlod_shadow_rows_server_frame;
@@ -2078,6 +2081,7 @@ bool GaussianSplatRenderer::publish_hlod_bundle(bool p_relative) {
     // has fallen back, even if the caller captured its restore intent before B.
     const auto change = hlod_prepared_contract_change();
     if (hlod_shadow_colour_refused() || (hlod_shadow_rows_latched() && change.action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY)) {
+        note_hlod_shadow_rows_contract_refusal("publish_bundle");
         state.hlod_reason = "hlod_shadow_rows_contract_changed_within_frame";
         if (!hlod_shadow_colour_refused()) {
             state.hlod_shadow_rows_contract_refused_frame = state.hlod_shadow_rows_server_frame;
@@ -2550,6 +2554,7 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
             state.hlod_pending_rebuild_reason = String(gs_hlod_bundle::contract_change_reason_name(change.reason)) + ":" + rebuild_branch;
         }
         if (hlod_shadow_colour_refused() || (hlod_shadow_rows_latched() && change.action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY)) {
+            note_hlod_shadow_rows_contract_refusal("try_publish_rebuild");
             state.hlod_reason = "hlod_shadow_rows_contract_changed_within_frame";
             if (!hlod_shadow_colour_refused()) {
                 state.hlod_shadow_rows_contract_refused_frame = state.hlod_shadow_rows_server_frame;

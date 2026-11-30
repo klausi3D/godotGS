@@ -1856,6 +1856,11 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["shadow_last_atlas_size"] = Vector2i(last_pass.atlas_width, last_pass.atlas_height);
         stats["shadow_last_renderer_frame"] = int64_t(last_pass.renderer_frame);
         stats["shadow_caster_rows_current"] = rows.current;
+        // #1545: shadow rows that refused to latch over a pending contract rebuild (commit before latch), and every
+        // latched-contract refusal of a publication with its site and the pending change (lifetime counts).
+        stats["hlod_shadow_rows_commit_pending_refusals"] = int64_t(resource_state.hlod_shadow_rows_commit_pending_refusals);
+        stats["hlod_shadow_rows_contract_refusals"] = int64_t(resource_state.hlod_shadow_rows_contract_refusals);
+        stats["hlod_shadow_rows_contract_refusal_site"] = resource_state.hlod_shadow_rows_contract_refusal_site;
         stats["shadow_caster_rows_observed_server_frame"] = rows.observed_server_frame == UINT64_MAX ? int64_t(-1) : int64_t(rows.observed_server_frame);
         stats["shadow_caster_rows_server_frame"] = rows.synced_server_frame == UINT64_MAX ? int64_t(-1) : int64_t(rows.synced_server_frame);
         stats["shadow_caster_rows_generation"] = int64_t(rows.generation);

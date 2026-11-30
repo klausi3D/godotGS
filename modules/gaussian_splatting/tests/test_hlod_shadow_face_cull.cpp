@@ -1081,4 +1081,138 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][LightView] a capped light re
 	CHECK_FALSE(gs_shadow_refresh::prepare_light(owners, only_a, 2.5f, state).refresh);
 }
 
+// #1576: the light-view caps are runtime state (the splat cap is the view's, set_max_splats), so a cap change that can
+// change what a view admits must refresh a cached positional shadow although no content and no camera moved. A cap
+// change no view can tell apart must not.
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][LightView] a capped light refreshes when its caps change what a view can admit (#1576)") {
+	// Three static casters of 100k splats each in priority order, all inside one lamp's sphere.
+	gs_shadow_refresh::ContentIndex index;
+	for (uint32_t c = 0; c < 3; ++c) {
+		gs_shadow_refresh::SpatialRecord record;
+		record.bounds = AABB(Vector3(real_t(c) * 3.0f - 4.0f, -1.0f, -1.0f), Vector3(2.0f, 2.0f, 2.0f));
+		record.digest = UINT64_C(0x9e3779b97f4a7c15) * (c + 1);
+		record.source = c;
+		index.records.push_back(record);
+	}
+	index.build();
+	auto caps = [&](uint32_t p_max_objects, uint64_t p_max_splats) {
+		gs_shadow_refresh::ContentIndex::Selection &selection = index.selection;
+		selection.clear();
+		for (uint32_t c = 0; c < 3; ++c) {
+			selection.record_caster.push_back(c);
+			selection.caster_keys.push_back(100 + c);
+			selection.caster_splats.push_back(100000);
+			selection.total_splats += 100000;
+		}
+		selection.max_objects = p_max_objects;
+		selection.max_splats = p_max_splats;
+	};
+	gs_shadow_refresh::Owner owner;
+	owner.owner = owner.renderer = 1;
+	owner.bounds = AABB(Vector3(-50, -50, -50), Vector3(100, 100, 100));
+	owner.content = &index;
+	LocalVector<gs_shadow_refresh::Owner> owners;
+	owners.push_back(owner);
+	const Vector3 lamp(0, 0, 0);
+	const real_t range = 20.0f;
+	gs_shadow_refresh::LightState state;
+	// Returns whether the light refreshes under the given caps, and commits that pass.
+	auto refreshes = [&](uint32_t p_max_objects, uint64_t p_max_splats) {
+		caps(p_max_objects, p_max_splats);
+		const gs_shadow_refresh::LightUpdate update = gs_shadow_refresh::prepare_light(owners, lamp, range, state);
+		state.commit(update);
+		return update.refresh;
+	};
+	CHECK(refreshes(UINT32_MAX, 150000)); // First sight: one caster admitted.
+	CHECK_FALSE(refreshes(UINT32_MAX, 150000)); // Nothing changed.
+	// The issue's case: 150k -> 250k admits a second caster. Both configurations are saturated and reach the same casters
+	// in the same order, so only the caps tell them apart.
+	CHECK(refreshes(UINT32_MAX, 250000));
+	CHECK_FALSE(refreshes(UINT32_MAX, 250000));
+	CHECK(refreshes(UINT32_MAX, 150000)); // And back.
+	// Above everything the light reaches the caps cannot bind: one more raise to the full set refreshes (digest 0), a
+	// further raise does not.
+	CHECK(refreshes(UINT32_MAX, 300000));
+	CHECK_FALSE(refreshes(UINT32_MAX, 1000000));
+	// Cap changes no view can tell apart keep the cached map:
+	// - an object cap of 1 admits at most one caster of at most 100k splats, so splat caps of 150k and 250k are the same;
+	CHECK(refreshes(1, 150000));
+	CHECK_FALSE(refreshes(1, 250000));
+	CHECK_FALSE(refreshes(1, 100000)); // Exactly the largest caster still fits it.
+	CHECK(refreshes(1, 99999)); // One splat less refuses it in a view that lists all of it.
+	// - an object cap at or above the three reached casters binds nothing, whatever its value.
+	CHECK(refreshes(3, 150000));
+	CHECK_FALSE(refreshes(64, 150000));
+	CHECK_FALSE(refreshes(UINT32_MAX, 150000));
+	CHECK(refreshes(2, 150000)); // Below the reached count it binds.
+}
+
+// #1576, why the caps and not the whole-caster admitted set: each view admits from its own list (apply_caps), where a
+// caster can hold only some of its records. Here a view lists B whole and one of A's two chunks: a splat cap change from
+// 60 to 70 admits A's chunk in that view, while the whole-caster set (B 50 + A 50 > 70) stays {B}. The cached map must
+// refresh.
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][LightView] a cap change that alters only a partial view list still refreshes (#1576)") {
+	LightView::Scene s = LightView::scene();
+	gs_shadow_light_view::Content content;
+	if (!gs_shadow_light_view::build_content(s.record, s.main, s.region, s.rows, s.instance_geometry,
+				gs_shadow_caster::CasterSource::LIGHT_VIEW_DEMAND, 9, content)) {
+		FAIL("a consistent bundle was refused");
+		return;
+	}
+	if (content.casters.size() != 2 || content.casters[0].row != 2) {
+		FAIL("expected B then A as the two casters, got ", content.casters.size());
+		return;
+	}
+	gs_shadow_caster::FrameRecord light;
+	gs_shadow_light_view::light_record(s.record, content, light);
+	// The partial view list: B's record and A's 20-splat chunk.
+	LocalVector<uint32_t> partial;
+	for (uint32_t i = 0; i < content.size(); ++i) {
+		const uint32_t row = content.list.gpu_draws[i].instance_id;
+		if (row == 2 || (row == 1 && content.list.geometry[i].splats == 20)) { partial.push_back(i); }
+	}
+	if (partial.size() != 2) {
+		FAIL("expected B's record and A's 20-splat chunk, got ", partial.size(), " records");
+		return;
+	}
+	auto admitted = [&](uint64_t p_max_splats) {
+		LocalVector<uint32_t> list = partial;
+		ListStats stats;
+		stats.listed = list.size();
+		stats.listed_splats = 70;
+		gs_shadow_light_view::Caps view_caps;
+		view_caps.max_splats = p_max_splats;
+		gs_shadow_light_view::CapStats cap_stats;
+		gs_shadow_light_view::apply_caps(content, view_caps, list, stats, cap_stats);
+		return cap_stats.admitted;
+	};
+	CHECK(admitted(60) == 1); // B only: A's 20 more would exceed 60.
+	CHECK(admitted(70) == 2); // B and A's chunk.
+
+	LocalVector<uint32_t> animated;
+	for (uint32_t r = 0; r < s.rows.count(); ++r) { animated.push_back(0); }
+	gs_shadow_refresh::ContentIndex index;
+	index.rebuild(content.list, light, s.rows.instances, s.margins, animated);
+	gs_shadow_refresh::Owner owner;
+	owner.owner = owner.renderer = 1;
+	owner.bounds = AABB(Vector3(-50, -50, -50), Vector3(100, 100, 100));
+	owner.content = &index;
+	LocalVector<gs_shadow_refresh::Owner> owners;
+	owners.push_back(owner);
+	const Vector3 lamp(0, 0, -17);
+	const real_t range = 20.0f; // Reaches A and B.
+	gs_shadow_refresh::LightState state;
+	auto refreshes = [&](uint64_t p_max_splats) {
+		gs_shadow_light_view::Caps caps;
+		caps.max_splats = p_max_splats;
+		gs_shadow_light_view::set_index_selection(index, content, light, caps);
+		const gs_shadow_refresh::LightUpdate update = gs_shadow_refresh::prepare_light(owners, lamp, range, state);
+		state.commit(update);
+		return update.refresh;
+	};
+	CHECK(refreshes(60));
+	CHECK_FALSE(refreshes(60));
+	CHECK(refreshes(70));
+}
+
 } // namespace TestHlodShadowFaceCull

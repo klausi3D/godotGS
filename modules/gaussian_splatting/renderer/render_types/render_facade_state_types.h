@@ -267,6 +267,11 @@ struct ResourceState {
     uint64_t hlod_shadow_rows_server_frame = UINT64_MAX;
     uint64_t hlod_shadow_rows_bundle_builds = 0;
     uint64_t hlod_shadow_rows_contract_refused_frame = UINT64_MAX; // Terminal colour refusal, including nested publishers.
+    // #1545: frames whose shadow rows refused to latch over a pending contract rebuild (commit before latch), and every
+    // latched-contract refusal of a publication with the site and the pending change that caused it (lifetime counts).
+    uint64_t hlod_shadow_rows_commit_pending_refusals = 0;
+    uint64_t hlod_shadow_rows_contract_refusals = 0;
+    String hlod_shadow_rows_contract_refusal_site;
     uint64_t hlod_shadow_rows_generation = 0;
     gs_shadow_caster::Refusal hlod_shadow_rows_refusal = gs_shadow_caster::Refusal::ROWS_NOT_CURRENT;
     uint32_t hlod_shadow_rows_entered_this_frame_not_cast = 0; // Newly admitted rows absent from the retained list.
