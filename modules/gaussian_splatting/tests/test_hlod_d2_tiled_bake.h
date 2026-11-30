@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstring>
 #include <vector>
+#include "hlod_leaf_snap_oracle.h"
 
 namespace TestHlodD2TiledBake {
 
@@ -181,6 +182,12 @@ inline bool complete(const BakeResult &p_result, const Input &p_input) {
 	CHECK(next_child == t.nodes.size());
 	CHECK(interior_cursor == uint64_t(t.leaf_splat_count) + t.interior_splat_count);
 	std::vector<bool> seen(t.leaf_splat_count, false);
+	// #1582: the leaves are the input up to the bake's leaf centre snap (independent oracle, hlod_leaf_snap_oracle.h).
+	LocalVector<double> centers;
+	if (!gs_test_leaf_snap::leaf_centers(t, centers)) {
+		FAIL("the leaves do not tile the leaf section");
+		return false;
+	}
 	for (uint32_t i = 0; i < t.leaf_splat_count; ++i) {
 		const uint32_t src = p_result.leaf_source_index[i];
 		if (src >= seen.size() || seen[src]) {
@@ -188,7 +195,7 @@ inline bool complete(const BakeResult &p_result, const Input &p_input) {
 			return false;
 		}
 		seen[src] = true;
-		CHECK(std::memcmp(&p_result.leaf_gaussians[i], &p_input.gaussians[src], sizeof(Gaussian)) == 0);
+		CHECK(gs_test_leaf_snap::leaf_matches_input(p_result.leaf_gaussians[i], p_input.gaussians[src], centers.ptr() + uint64_t(i) * 3u));
 		for (uint32_t c = 0; c < t.sh_high_order_count; ++c) {
 			CHECK(std::memcmp(&p_result.leaf_sh_high_order[i * t.sh_high_order_count + c],
 					&p_input.sh[src * t.sh_high_order_count + c], sizeof(Vector3)) == 0);

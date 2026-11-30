@@ -513,9 +513,37 @@ static Status assemble_impl(const BakeInput &p_input, const BakeResult &p_bake, 
 					sizeof(Vector3) * high);
 		}
 	}
-	if (memcmp(r_arms.reference.gaussians.ptr(), p_bake.leaf_gaussians.ptr(), sizeof(Gaussian) * n) != 0 ||
-			(high && memcmp(r_arms.reference.sh_high_order.ptr(), p_bake.leaf_sh_high_order.ptr(),
-							 sizeof(Vector3) * uint64_t(n) * high) != 0)) {
+	// The baked leaves are the input splats except for the bake's leaf centre snap (#1582, gs_hlod::snap_leaf_axis()):
+	// the reference stays the input, and each baked leaf must be that input with exactly the snap applied.
+	uint64_t compared = 0u;
+	for (uint32_t id = 0; id < tree.nodes.size(); ++id) {
+		const GaussianSplatHlodNode &node = tree.nodes[id];
+		if (!node.is_leaf()) {
+			continue;
+		}
+		if (uint64_t(node.payload_first) + node.payload_count > n) {
+			r_reason = vformat("Leaf node %d has a payload outside the leaf range.", id);
+			return Status::REFERENCE_MISMATCH;
+		}
+		double center[3];
+		tree.node_cell_center(node, center);
+		for (uint32_t k = 0; k < node.payload_count; ++k) {
+			Gaussian expect = r_arms.reference.gaussians[node.payload_first + k];
+			for (int a = 0; a < 3; ++a) {
+				float snapped = expect.position[a];
+				if (snap_leaf_axis(expect.position[a], center[a], snapped)) {
+					expect.position[a] = snapped;
+				}
+			}
+			if (memcmp(&expect, &p_bake.leaf_gaussians[node.payload_first + k], sizeof(Gaussian)) != 0) {
+				r_reason = "All-leaf reference differs from the baked leaf payload beyond the leaf centre snap.";
+				return Status::REFERENCE_MISMATCH;
+			}
+		}
+		compared += node.payload_count;
+	}
+	if (compared != n || (high && memcmp(r_arms.reference.sh_high_order.ptr(), p_bake.leaf_sh_high_order.ptr(),
+										 sizeof(Vector3) * uint64_t(n) * high) != 0)) {
 		r_reason = "All-leaf reference differs from the baked leaf payload.";
 		return Status::REFERENCE_MISMATCH;
 	}
