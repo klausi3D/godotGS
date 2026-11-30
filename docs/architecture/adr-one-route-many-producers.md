@@ -932,7 +932,7 @@ All code PRs are R3.
 | PR-4 | Light-view demand for object casters, with per-light caps. Gate: an object behind the camera shadows an in-view receiver. | not hit |
 | PR-5 | Light-view world cut: a `ViewSet` per light, A7a multi-owner admission, commit-before-latch (#1545), light caps. Batched with PR-9. | likely hit |
 | PR-6 | OD-1: automatic in-core tree for resident tree-less worlds. | hit if the world or auto-tree sources change |
-| PR-7 | OD-3: LOD off as a leaves cut on the relative path; over the cap it is `NOT_ADMITTED`. | |
+| PR-7 | OD-3: LOD off as a leaves cut on the relative path; over the cap it is `NOT_ADMITTED` (`hlod_lod_off_leaves_not_admitted`, counter `hlod_lod_off_not_admitted_frames`). | not hit |
 | PR-8 | Rigid world transform (CLN-RT03-1). | |
 | PR-9 | Orthographic main views on the relative path (F5). | hit (selector) |
 | PR-10 | OD-4: painterly (CLN-RT03-4) and one `TileRenderParams` producer (CLN-RT02). | |

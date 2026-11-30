@@ -1528,10 +1528,10 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] a world with committed edits blanks e
 	state.hlod_committed_edit = edited;
 	state.hlod_edit_owner_key = 77;
 	state.hlod_owner_key = 77;
-	state.hlod_reason = "lod_disabled_canonical_leaves";
-	CHECK(renderer->hlod_edit_blanks_frame(reason)); // LOD off, materialized resident copy, released route: all redisplay old content.
+	state.hlod_reason = "unsupported_view_or_material";
+	CHECK(renderer->hlod_edit_blanks_frame(reason)); // Painterly, materialized resident copy, released route: all redisplay old content.
 	CHECK(reason.begins_with("hlod_edit_route_unavailable"));
-	CHECK(reason.contains("lod_disabled_canonical_leaves"));
+	CHECK(reason.contains("unsupported_view_or_material"));
 	state.hlod_owner_key = 78; // A different world is prepared: the old world's edit does not blank it.
 	CHECK_FALSE(renderer->hlod_edit_blanks_frame(reason));
 	state.hlod_owner_key = 77;
@@ -1790,7 +1790,7 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] a committed edit forces the streamed 
 	CHECK(Renderer::decide_hlod_route(false, false, false, false, nullptr, reason) == Renderer::HlodRouteDecision::BUILD_WHOLE_TREE);
 	CHECK(Renderer::decide_hlod_route(false, false, false, true, nullptr, reason) == Renderer::HlodRouteDecision::BUILD_STREAMED);
 	CHECK(Renderer::decide_hlod_route(false, false, true, false, nullptr, reason) == Renderer::HlodRouteDecision::BUILD_STREAMED);
-	CHECK(Renderer::decide_hlod_route(false, false, false, true, "lod_disabled_canonical_leaves", reason) == Renderer::HlodRouteDecision::BUILD_WHOLE_TREE);
+	CHECK(Renderer::decide_hlod_route(false, false, false, true, "unsupported_view_or_material", reason) == Renderer::HlodRouteDecision::BUILD_WHOLE_TREE);
 	// A committed edit on a world that FITS as a whole tree (the V4 cut toggle once the materialized world fits): streamed.
 	CHECK(Renderer::decide_hlod_route(true, true, false, false, nullptr, reason) == Renderer::HlodRouteDecision::BUILD_STREAMED);
 	CHECK(Renderer::decide_hlod_route(true, true, true, false, nullptr, reason) == Renderer::HlodRouteDecision::BUILD_STREAMED);

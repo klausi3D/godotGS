@@ -1,7 +1,8 @@
 """CLN-RT01: the HLOD route's setup refusal keys, derived from source, against the owner table.
 
 Source/wiring contracts only; not runtime or GPU evidence. The key set is derived from the five functions that
-decide whether a setup can take the HLOD route (docs/reference/hlod_refusal_owners.json names them), so the table
+decide whether a setup can take the HLOD route, and from the LOD-off leaves-cut verdict (one-route PR-7, OD-3)
+(docs/reference/hlod_refusal_owners.json names them), so the table
 cannot drift: a new key without a row fails, and so does a row whose key no source emits any more. A source that
 returns anything other than a string literal or nullptr fails too, because its keys could not be derived.
 """
@@ -21,6 +22,7 @@ PUBLISHER = MODULE / "renderer/resident_instance_contract_publisher.cpp"
 RENDERER = MODULE / "renderer/gaussian_splat_renderer.cpp"
 WORLD_3D = MODULE / "nodes/gaussian_splat_world_3d.cpp"
 AUTO_ROUTE = MODULE / "lod/hlod_auto_route.h"
+LOD_OFF = MODULE / "renderer/hlod_lod_off_cut.h"
 DIAGNOSTICS = MODULE / "renderer/render_diagnostics_orchestrator.cpp"
 RESIDENT_AUTO_TREE = MODULE / "lod/hlod_resident_auto_tree.cpp"
 
@@ -78,6 +80,11 @@ def shadow_route_refusal_keys():
                              "_hlod_shadow_route_refusal()")
 
 
+def lod_off_refusal_keys():
+    return returned_literals(source_body(LOD_OFF, "inline const char *hlod_lod_off_refusal_reason("),
+                             "hlod_lod_off_refusal_reason()")
+
+
 def resident_auto_tree_keys():
     # One-route PR-6 (OD-1): the hlod_reason of a resident world without a tree whose in-core tree was refused.
     return returned_literals(source_body(RESIDENT_AUTO_TREE, "const char *refusal_reason("), "refusal_reason()")
@@ -114,6 +121,7 @@ def derived_rows():
     rows.update(("hlod_auto_route_refusal", key) for key in domains)
     rows.update(("plan_world", key) for key in plan_world_keys(domains))
     rows.update(("hlod_shadow_route_refusal", key) for key in shadow_route_refusal_keys())
+    rows.update(("hlod_lod_off_refusal", key) for key in lod_off_refusal_keys())
     rows.update(("hlod_resident_auto_tree_refusal", key) for key in resident_auto_tree_keys())
     return rows
 
@@ -144,7 +152,7 @@ class HlodRefusalTable(unittest.TestCase):
         derived = derived_rows()
         # Lower bound: the parsers must still see each source. Every source emits at least one key today.
         for source in ("hlod_streaming_unsupported_reason", "hlod_auto_route_refusal", "plan_world",
-                       "hlod_shadow_route_refusal", "hlod_resident_auto_tree_refusal"):
+                       "hlod_shadow_route_refusal", "hlod_lod_off_refusal", "hlod_resident_auto_tree_refusal"):
             self.assertTrue(any(s == source for s, _ in derived), f"no key derived from {source}")
         table = {(row["source"], row["key"]) for row in load_table()["rows"]}
         self.assertEqual(len(table), len(load_table()["rows"]), "duplicate (source, key) rows in the owner table")
@@ -179,6 +187,25 @@ class HlodRefusalTable(unittest.TestCase):
         self.assertNotIn("shadow_instance_filter", {key for _, key in derived_rows()})
         for path in (PUBLISHER, RENDERER, WORLD_3D, AUTO_ROUTE, MODULE / "renderer/gaussian_splat_renderer.h"):
             self.assertNotIn("shadow_instance_filter", strip_comments(path.read_text(encoding="utf-8")), str(path))
+
+    def test_lod_off_is_a_leaves_cut_not_a_route_refusal(self):
+        # One-route PR-7 (OD-3): LOD off keeps the world on the HLOD route as a leaves cut. No setup source may refuse
+        # the route for it any more, and no reason, demotion or paged mapping may name the old canonical-leaves keys.
+        for _, key in derived_rows():
+            self.assertNotIn("lod_disabled", key)
+        old = ("lod_disabled_canonical_leaves", "hlod_paged_lod_disabled", "\"lod_disabled\"")
+        for path in (PUBLISHER, RENDERER, WORLD_3D, AUTO_ROUTE):
+            code = strip_comments(path.read_text(encoding="utf-8"))
+            for key in old:
+                self.assertNotIn(key, code, f"{path.relative_to(ROOT)} still names {key}")
+        # Wiring: the publisher applies the leaves policy and the verdict, reports the refusal key and counts it, and the
+        # counter is a published render stat. A deleted call leaves the key in the table but never emitted.
+        publisher = strip_comments(PUBLISHER.read_text(encoding="utf-8"))
+        for call in ("gs_hlod_lod_off::apply_leaves_policy(spec)", "gs_hlod_lod_off::classify(",
+                     "gs_hlod_lod_off::hlod_lod_off_refusal_reason(", "++state.hlod_lod_off_not_admitted_frames"):
+            self.assertEqual(publisher.count(call), 1, f"publisher wiring {call!r}")
+        diagnostics = strip_comments(DIAGNOSTICS.read_text(encoding="utf-8"))
+        self.assertIn('stats["hlod_lod_off_not_admitted_frames"]', diagnostics)
 
     def test_demotion_and_paged_key_mappings_only_name_emitted_reasons(self):
         emitted = emitted_reason_literals()

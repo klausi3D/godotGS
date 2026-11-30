@@ -871,12 +871,12 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
         if type(obj.get(key)) is not type(value) or obj[key] != value:
             fail(label, f"{key} must equal {value!r}")
 
-    def sample(value: object, label: str, count: int, mode: int = 0, *, lod_off: bool = False) -> dict:
+    def sample(value: object, label: str, count: int, mode: int = 0) -> dict:
         if not isinstance(value, dict) or not isinstance(value.get("stats"), dict):
             fail(label, "actual observation/stats missing")
             return {}
         stats = value["stats"]
-        active = mode == 0 and not lod_off
+        active = mode == 0
         for key, expected in (("source_leaf_count", count), ("bound_atlas_count", count),
                               ("source_first_order_count", 3), ("source_high_order_count", 12),
                               ("input_current", True), ("prepared_current", mode == 0),
@@ -899,7 +899,7 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
             if (not isinstance(raw, str) or len(raw) != size * 2
                     or any(c not in "0123456789abcdef" for c in raw) or raw != value.get(expected)):
                 fail(label, f"{actual} differs from complete current bytes")
-        reason = reasons[mode - 1] if mode else ("lod_disabled_canonical_leaves" if lod_off else "active")
+        reason = reasons[mode - 1] if mode else "active"
         for key, expected in (("hlod_active", active), ("hlod_reason", reason),
                               ("hlod_bound_relative", False), ("hlod_bound_atlas_valid", True),
                               ("stage_metrics_valid", True), ("sort_route_uid", "INSTANCE.SORT.GPU")):
@@ -1081,11 +1081,33 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
         fail("LOD", "actual parent-selecting on/off/on proof required")
     else:
         on = sample(lod.get("on"), "LOD.on", 8)
-        off = sample(lod.get("off"), "LOD.off", 8, lod_off=True)
+        # One-route PR-7 (OD-3): LOD off is the leaves cut on the HLOD route (active, every leaf, no parent).
+        off = sample(lod.get("off"), "LOD.off", 8)
         enabled = sample(lod.get("reenabled"), "LOD.reenabled", 8)
         later(last, on, "LOD.on")
         later(on, off, "LOD.off")
         later(off, enabled, "LOD.reenabled")
+        off_stats = off.get("stats", {})
+        exact(off_stats, "hlod_selected_parents", 0, "LOD.off")
+        exact(off_stats, "hlod_selected_splats", 8, "LOD.off")
+        # Over the splat cap the leaves cut is NOT_ADMITTED: its key and counter, no world record, still the HLOD route.
+        over = lod.get("off_over_cap")
+        if not isinstance(over, dict):
+            fail("LOD.off_over_cap", "actual over-cap refusal sample required")
+        else:
+            exact(over, "hlod_reason", "hlod_lod_off_leaves_not_admitted", "LOD.off_over_cap")
+            exact(over, "hlod_last_refusal_reason", "hlod_lod_off_leaves_not_admitted", "LOD.off_over_cap")
+            exact(over, "hlod_active", True, "LOD.off_over_cap")
+            for key in ("hlod_world_draw_records", "hlod_selected_nodes", "hlod_selected_splats", "hlod_selected_parents"):
+                exact(over, key, 0, "LOD.off_over_cap")
+            for key, base in (("hlod_lod_off_not_admitted_frames", "counter_before"), ("hlod_refused_views", "refused_views_before")):
+                if (type(over.get(key)) is not int or type(over.get(base)) is not int or over[base] < 0
+                        or over[key] <= over[base]):
+                    fail("LOD.off_over_cap", f"{key} must count the refusal")
+            frame = over.get("frame_count")
+            if (type(frame) is not int or type(off_stats.get("frame_count")) is not int
+                    or not off_stats["frame_count"] < frame < enabled.get("stats", {}).get("frame_count", -1)):
+                fail("LOD.off_over_cap", "refusal must lie between the LOD-off and the re-enabled samples")
         same(on, off, current_keys[:3] + ("device_instance_id",), "LOD.off")
         same(off, enabled, current_keys[:3] + ("device_instance_id",), "LOD.reenabled")
         for label, value in (("LOD.on", on), ("LOD.reenabled", enabled)):

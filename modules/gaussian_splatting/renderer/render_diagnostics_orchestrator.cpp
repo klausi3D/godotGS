@@ -1898,6 +1898,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_reason"] = resource_state.hlod_reason;
     stats["hlod_last_refusal_reason"] = resource_state.hlod_last_refusal_reason;
     stats["hlod_refused_views"] = int64_t(resource_state.hlod_refused_views);
+    stats["hlod_lod_off_not_admitted_frames"] = int64_t(resource_state.hlod_lod_off_not_admitted_frames);
     // Current submitted world's tie layout; no world means no folding. The
     // full baked node ID remains available to history and quantized addressing.
     const auto world_tie = resource_state.hlod_snapshot.is_valid()

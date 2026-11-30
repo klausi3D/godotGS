@@ -900,9 +900,7 @@ void GaussianSplatWorld3D::_apply_world_internal() {
 const char *GaussianSplatWorld3D::_hlod_auto_route_refusal() const {
     // The same domains as GaussianSplatRenderer::hlod_streaming_unsupported_reason() and the paged fallback below. The
     // renderer-held ones are only known once this node has its renderer; later changes are the publisher's (per frame).
-    if (!lod_enabled) {
-        return "lod_disabled";
-    }
+    // LOD off is not a refusal (one-route PR-7, OD-3): the world takes the HLOD route and draws its leaves cut.
     if (renderer.is_valid()) {
         if (renderer->get_painterly_config().enabled) {
             return "painterly_enabled";
@@ -1087,8 +1085,6 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             fallback_reason = String(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) + hlod_auto_route_demoted_cause;
         } else if (!gs::settings::get_hlod_runtime_cut_enabled(ps)) {
             fallback_reason = "hlod_paged_requires_runtime_cut";
-        } else if (!lod_enabled) {
-            fallback_reason = "hlod_paged_lod_disabled";
         } else if (!gs_hlod_world_placement::transform_supported(get_global_transform())) {
             // One-route PR-8: a rigid transform with a positive uniform scale places the world on the HLOD route.
             fallback_reason = "hlod_paged_non_rigid_world_transform";

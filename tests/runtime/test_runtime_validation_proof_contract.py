@@ -3052,9 +3052,20 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
             for key, value in (("hlod_selected_parents", 0), ("hlod_selected_splats", 8)):
                 changed = self._mutate_metrics(lambda m, p=phase, k=key, v=value: m["lod_policy_transition"][p]["stats"].__setitem__(k, v))
                 self.assertEqual(self._replay(changed).status, "failed")
-        for key, value in (("hlod_active", True), ("hlod_selected_splats", 1), ("hlod_reason", "active")):
+        # One-route PR-7 (OD-3): LOD off is the leaves cut on the HLOD route; a parent, a thinner cut, a canonical
+        # route or the old canonical-leaves reason is rejected.
+        for key, value in (("hlod_active", False), ("hlod_selected_parents", 1), ("hlod_selected_splats", 7),
+                           ("hlod_reason", "lod_disabled_canonical_leaves")):
             changed = self._mutate_metrics(lambda m, k=key, v=value: m["lod_policy_transition"]["off"]["stats"].__setitem__(k, v))
             self.assertEqual(self._replay(changed).status, "failed")
+        # Over the cap: NOT_ADMITTED with its key and counter, no world record; anything else is rejected.
+        for key, value in (("hlod_reason", "active"), ("hlod_last_refusal_reason", ""), ("hlod_active", False),
+                           ("hlod_world_draw_records", 1), ("hlod_selected_splats", 4), ("hlod_selected_parents", 1),
+                           ("hlod_lod_off_not_admitted_frames", 0)):
+            changed = self._mutate_metrics(lambda m, k=key, v=value: m["lod_policy_transition"]["off_over_cap"].__setitem__(k, v))
+            self.assertEqual(self._replay(changed).status, "failed")
+        changed = self._mutate_metrics(lambda m: m["lod_policy_transition"].pop("off_over_cap"))
+        self.assertEqual(self._replay(changed).status, "failed")
 
     def test_current_gpu_count_and_full_header_are_required(self) -> None:
         for phase in ("on", "off", "reenabled"):
@@ -3071,7 +3082,7 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
             with self.subTest(phase=phase, mutation="wrong_count"):
                 self.assertEqual(self._replay(self._mutate_metrics(replace_count)).status, "failed")
             for key, value in (("header_bytes", 16), ("header_hex", ""), ("overflow_flag", 1),
-                               ("count_buffer_rid", 0), ("relative", phase == "off")):
+                               ("count_buffer_rid", 0), ("relative", False)):
                 with self.subTest(phase=phase, key=key):
                     changed = self._mutate_metrics(lambda m, p=phase, k=key, v=value:
                         m["lod_policy_transition"][p]["gpu_sort_count"].__setitem__(k, v))

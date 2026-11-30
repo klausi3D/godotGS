@@ -299,9 +299,9 @@ func _wait_publication(source: GaussianData, count: int, active: bool, reason: S
 		_metrics["last_publication_observation"] = observation
 		if not _check(observation["rendered_content"] and stats["sort_route_uid"] == "INSTANCE.SORT.GPU" and not stats["hlod_bound_relative"], "Current route did not render and restore canonically"):
 			return {}
-		if not _check(bool(observation["prepared_current"]) == active or reason == "lod_disabled_canonical_leaves", "Prepared eligibility differs from publication phase"):
+		if not _check(bool(observation["prepared_current"]) == active, "Prepared eligibility differs from publication phase"):
 			return {}
-		if not active and reason != "lod_disabled_canonical_leaves":
+		if not active:
 			if not _check(int(observation["prepared_source_generation"]) == 0 and int(observation["failure_hits"]) > 0, "Failure seam did not invalidate the previous prepared route"):
 				return {}
 		if active:
@@ -473,18 +473,71 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 		return false
 	deadline = _step_deadline()
 	_node.set_lod_enabled(false)
-	var lod_off := await _wait_publication(parent_world.gaussian_data, 8, false, "lod_disabled_canonical_leaves", deadline, int(lod_on["stats"]["frame_count"]))
+	# One-route PR-7 (OD-3): LOD off stays on the HLOD route as the leaves cut: every leaf at full detail, no parent.
+	var lod_off := await _wait_publication(parent_world.gaussian_data, 8, true, "active", deadline, int(lod_on["stats"]["frame_count"]))
 	if lod_off.is_empty():
+		return false
+	if not _check(int(lod_off["stats"]["hlod_selected_parents"]) == 0 and int(lod_off["stats"]["hlod_selected_splats"]) == 8, "LOD-off did not draw the complete leaves cut (8 leaf splats, no parent)"):
+		return false
+	var over_cap := await _run_lod_off_over_cap(int(lod_off["stats"]["frame_count"]))
+	if over_cap.is_empty():
 		return false
 	deadline = _step_deadline()
 	_node.set_lod_enabled(true)
-	var lod_reenabled := await _wait_publication(parent_world.gaussian_data, 8, true, "active", deadline, int(lod_off["stats"]["frame_count"]))
+	var lod_reenabled := await _wait_publication(parent_world.gaussian_data, 8, true, "active", deadline, int(over_cap["frame_count"]))
 	if lod_reenabled.is_empty():
 		return false
 	if not _check(int(lod_reenabled["stats"]["hlod_selected_parents"]) > 0 and int(lod_reenabled["stats"]["hlod_selected_splats"]) < 8, "LOD re-enable did not restore parent selection"):
 		return false
-	_metrics["lod_policy_transition"] = {"on": lod_on, "off": lod_off, "reenabled": lod_reenabled}
+	_metrics["lod_policy_transition"] = {"on": lod_on, "off": lod_off, "off_over_cap": over_cap, "reenabled": lod_reenabled}
 	return _check(Time.get_ticks_msec() < deadline, "Publication and LOD proof completed after its step deadline")
+
+
+# One-route PR-7 (OD-3): a leaves cut the view's splat cap cannot hold is NOT_ADMITTED, with its key and counter. It is
+# never a thinner cut (no world record is drawn) and never the canonical route. The cap is the renderer's max_splats
+# (below the fixture's 8 leaf splats); it is restored before returning. Own wall-clock bound (tests/AGENTS.md).
+func _run_lod_off_over_cap(after_frame: int) -> Dictionary:
+	var deadline := _step_deadline()
+	var before: Dictionary = _renderer.get_render_stats()
+	var counter_before := int(before.get("hlod_lod_off_not_admitted_frames", -1))
+	if not _check(counter_before >= 0, "Render stat hlod_lod_off_not_admitted_frames is not published"):
+		return {}
+	var refused_views_before := int(before.get("hlod_refused_views", 0))
+	var max_splats := _renderer.get_max_splats()
+	_renderer.set_max_splats(4)
+	var sample := {}
+	var expired := false
+	while Time.get_ticks_msec() < deadline:
+		await RenderingServer.frame_post_draw
+		# The deadline binds the observation (tests/AGENTS.md): a frame that ended past it is a failure, never a pass.
+		if Time.get_ticks_msec() >= deadline:
+			expired = true
+			break
+		var stats: Dictionary = _renderer.get_render_stats()
+		if int(stats.get("frame_count", 0)) <= after_frame or str(stats.get("hlod_reason", "")) != "hlod_lod_off_leaves_not_admitted":
+			continue
+		if int(stats.get("hlod_lod_off_not_admitted_frames", 0)) <= counter_before:
+			continue
+		sample = {}
+		for key in ["frame_count", "hlod_active", "hlod_reason", "hlod_last_refusal_reason", "hlod_refused_views",
+				"hlod_lod_off_not_admitted_frames", "hlod_selected_nodes", "hlod_selected_splats", "hlod_selected_parents",
+				"hlod_world_draw_records", "hlod_bound_relative", "cull_route_uid"]:
+			sample[key] = stats.get(key)
+		sample["refused_views_before"] = refused_views_before
+		sample["counter_before"] = counter_before
+		break
+	_renderer.set_max_splats(max_splats) # Restored on every path, before any verdict.
+	if sample.is_empty():
+		_fail("LOD-off over the splat cap was not refused as hlod_lod_off_leaves_not_admitted within its deadline%s" % (" (the step deadline passed while waiting for a frame)" if expired else ""))
+		return {}
+	# Not thinned: no world record, nothing selected. Not redirected: the frame stays on the HLOD route.
+	if not _check(int(sample["hlod_world_draw_records"]) == 0 and int(sample["hlod_selected_nodes"]) == 0 and int(sample["hlod_selected_splats"]) == 0 and int(sample["hlod_selected_parents"]) == 0, "LOD-off over the cap drew a thinner world cut"):
+		return {}
+	if not _check(bool(sample["hlod_active"]) and str(sample["cull_route_uid"]) == CPU_ROUTE, "LOD-off over the cap left the HLOD route"):
+		return {}
+	if not _check(str(sample["hlod_last_refusal_reason"]) == "hlod_lod_off_leaves_not_admitted" and int(sample["hlod_refused_views"]) > refused_views_before, "LOD-off refusal is not counted as a refused view"):
+		return {}
+	return sample
 
 
 func _run() -> void:
@@ -3745,6 +3798,23 @@ func _run_resident_auto_tree_proof() -> bool:
 	if not _check(not world.has_hlod_tree() and world.gaussian_data == data and world.has_resident_gaussian_data(),
 			"auto tree: the submitted world resource was modified"):
 		return false
+	# One-route PR-7 (OD-3) on the automatic tree: LOD off draws the auto tree's leaves cut on the HLOD route - every source
+	# splat (the in-core tree's leaves hold the source payload), no parent. Own wall-clock bound, checked after each frame.
+	var lod_off_deadline := Time.get_ticks_msec() + AT_TIMEOUT_MSEC
+	world_node.set_lod_enabled(false)
+	var lod_off_stats := {}
+	while true:
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < lod_off_deadline, "auto tree, LOD off: no leaves cut within the deadline (reason=%s selected_splats=%s parents=%s)" % [
+				lod_off_stats.get("hlod_reason", "MISSING"), lod_off_stats.get("hlod_selected_splats", "MISSING"), lod_off_stats.get("hlod_selected_parents", "MISSING")]):
+			return false
+		lod_off_stats = renderer.get_render_stats()
+		if str(lod_off_stats.get("hlod_reason", "")) == "active" and int(lod_off_stats.get("hlod_selected_parents", -1)) == 0 and int(lod_off_stats.get("hlod_selected_splats", -1)) == n * n:
+			break
+	summary["lod_off_selected_splats"] = int(lod_off_stats.get("hlod_selected_splats", -1))
+	summary["lod_off_selected_nodes"] = int(lod_off_stats.get("hlod_selected_nodes", -1))
+	summary["lod_off_selected_parents"] = int(lod_off_stats.get("hlod_selected_parents", -1))
+	summary["lod_off_lod_on_selected_nodes"] = summary["hlod_selected_nodes"]
 	_scene = null
 	scene.queue_free()
 	await RenderingServer.frame_post_draw
