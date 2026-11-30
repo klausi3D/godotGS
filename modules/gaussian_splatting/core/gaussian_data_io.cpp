@@ -44,68 +44,55 @@ static constexpr float SAVE_TO_FILE_MAX_OPACITY = 0.999f;
 static constexpr float SAVE_TO_FILE_FALLBACK_OPACITY = 0.5f;
 
 // PLY f_rest layout written by save_to_file (#1170). The canonical Inria 3DGS
-// export stores the T non-DC coefficients per channel channel-major: f_rest_[0..T)
-// are the R values of SH terms 1..T, f_rest_[T..2T) the G values and
-// f_rest_[2T..3T) the B values. This is the exact inverse of
+// export stores the 15 non-DC coefficients of a degree-3 expansion channel-major:
+// f_rest_[0..14] are the R values of SH terms 1..15, f_rest_[15..29] the G values
+// and f_rest_[30..44] the B values. This is the exact inverse of
 // PLYLoader::assemble_sh_coefficients(), which reads term t (1-based) channel c
 // from f_rest_[(t - 1) + c * T], T being the per-channel term count it derives
-// from the file's f_rest count (#1546).
+// from the file's f_rest count (15 for these 45 columns; #1546).
 //
-// T is 15 (degree 3, 45 columns) for every payload up to degree 3: a payload of
-// degree < 3 is written zero-padded to all 45 columns, which every 3DGS reader
-// (including ours) decodes as a degree-3 asset whose missing bands are exactly
-// zero, i.e. the same radiance. (Before #1546 our loader assumed T = 15 for
-// every file, so this padding was also the only layout it read correctly.) A
-// payload that carries band 4 is written with T = 24 (degree 4, 72 columns), so
-// no coefficient is dropped (#1568); the loader accepts degree 4 since #1546.
-static constexpr int SAVE_TO_FILE_SH_REST_TERMS_DEGREE3 = 15;
-static constexpr int SAVE_TO_FILE_SH_REST_TERMS_DEGREE4 = 24;
-static constexpr int SAVE_TO_FILE_SH_REST_MAX_COMPONENTS = SAVE_TO_FILE_SH_REST_TERMS_DEGREE4 * 3;
+// A payload of degree < 3 is written zero-padded to all 45 columns: every 3DGS
+// reader (including ours) decodes it as a degree-3 asset whose missing bands
+// are exactly zero, i.e. the same radiance. (Before #1546 our loader assumed
+// T = 15 for every file, so this padding was also the only layout it read
+// correctly.)
+static constexpr int SAVE_TO_FILE_SH_REST_TERMS_PER_CHANNEL = 15;
+static constexpr int SAVE_TO_FILE_SH_REST_COMPONENTS = SAVE_TO_FILE_SH_REST_TERMS_PER_CHANNEL * 3;
 static constexpr uint32_t SAVE_TO_FILE_SH_FIRST_ORDER_TERMS = 3u;
-
-// Per-channel f_rest term count T for a payload with `p_high_order_count`
-// band-2+ terms: 15 up to degree 3, 24 when band 4 is present.
-static uint32_t _sh_rest_terms_per_channel(uint32_t p_high_order_count) {
-    const uint32_t degree3_high = uint32_t(SAVE_TO_FILE_SH_REST_TERMS_DEGREE3) - SAVE_TO_FILE_SH_FIRST_ORDER_TERMS;
-    return p_high_order_count > degree3_high ? uint32_t(SAVE_TO_FILE_SH_REST_TERMS_DEGREE4)
-                                             : uint32_t(SAVE_TO_FILE_SH_REST_TERMS_DEGREE3);
-}
 
 struct SaveToFileSnapshot {
     LocalVector<Gaussian> gaussians;
-    // High-order (band 2-4) SH sidecar, stride sh_high_order_count per splat.
+    // High-order (band 2-3) SH sidecar, stride sh_high_order_count per splat.
     LocalVector<Vector3> sh_high_order;
     uint32_t sh_first_order_count = 0;
     uint32_t sh_high_order_count = 0;
     bool is_2d_mode = false;
 };
 
-// Fill the 3 * p_terms channel-major f_rest values for one splat (see layout
-// note above). save_to_file has refused any payload whose high-order terms do
-// not fit p_terms, so every coefficient lands in a column.
-static void _build_sh_rest_row(const SaveToFileSnapshot &p_snapshot, uint32_t p_index, uint32_t p_terms,
-        float r_rest[SAVE_TO_FILE_SH_REST_MAX_COMPONENTS]) {
-    for (int i = 0; i < SAVE_TO_FILE_SH_REST_MAX_COMPONENTS; i++) {
+// Fill the 45 channel-major f_rest values for one splat (see layout note above).
+static void _build_sh_rest_row(const SaveToFileSnapshot &p_snapshot, uint32_t p_index,
+        float r_rest[SAVE_TO_FILE_SH_REST_COMPONENTS]) {
+    for (int i = 0; i < SAVE_TO_FILE_SH_REST_COMPONENTS; i++) {
         r_rest[i] = 0.0f;
     }
     const Gaussian &g = p_snapshot.gaussians[p_index];
     const uint32_t first = MIN(p_snapshot.sh_first_order_count, SAVE_TO_FILE_SH_FIRST_ORDER_TERMS);
     for (uint32_t term = 0; term < first; term++) {
         r_rest[term] = g.sh_1[term].x;
-        r_rest[term + p_terms] = g.sh_1[term].y;
-        r_rest[term + 2 * p_terms] = g.sh_1[term].z;
+        r_rest[term + SAVE_TO_FILE_SH_REST_TERMS_PER_CHANNEL] = g.sh_1[term].y;
+        r_rest[term + 2 * SAVE_TO_FILE_SH_REST_TERMS_PER_CHANNEL] = g.sh_1[term].z;
     }
     // High-order terms always start at rest index 3 (SH term 4), independent of
     // how many first-order terms are populated -- the loader's convention.
-    const uint32_t high_slots = p_terms - SAVE_TO_FILE_SH_FIRST_ORDER_TERMS;
+    const uint32_t high_slots = uint32_t(SAVE_TO_FILE_SH_REST_TERMS_PER_CHANNEL) - SAVE_TO_FILE_SH_FIRST_ORDER_TERMS;
     const uint32_t high = MIN(p_snapshot.sh_high_order_count, high_slots);
     const size_t base = size_t(p_index) * size_t(p_snapshot.sh_high_order_count);
     for (uint32_t term = 0; term < high; term++) {
         const Vector3 &coeff = p_snapshot.sh_high_order[base + term];
         const uint32_t rest_index = SAVE_TO_FILE_SH_FIRST_ORDER_TERMS + term;
         r_rest[rest_index] = coeff.x;
-        r_rest[rest_index + p_terms] = coeff.y;
-        r_rest[rest_index + 2 * p_terms] = coeff.z;
+        r_rest[rest_index + SAVE_TO_FILE_SH_REST_TERMS_PER_CHANNEL] = coeff.y;
+        r_rest[rest_index + 2 * SAVE_TO_FILE_SH_REST_TERMS_PER_CHANNEL] = coeff.z;
     }
 }
 
@@ -404,15 +391,12 @@ Error GaussianData::save_to_file(const String &p_path, bool p_include_painterly_
         ERR_FAIL_COND_V_MSG(g.semantic != 0u, ERR_UNAVAILABLE,
                 "semantic_export_unsupported: PLY export cannot carry the semantic word; save GSF or gsplatworld.");
     }
-    // Degree 3 (15 non-DC terms per channel) unless band 4 is present (24, #1568).
-    const uint32_t rest_terms = _sh_rest_terms_per_channel(snapshot.sh_high_order_count);
-    const uint32_t rest_components = rest_terms * 3u;
-    const uint32_t high_order_slots = rest_terms - SAVE_TO_FILE_SH_FIRST_ORDER_TERMS;
+    const uint32_t high_order_slots = uint32_t(SAVE_TO_FILE_SH_REST_TERMS_PER_CHANNEL) - SAVE_TO_FILE_SH_FIRST_ORDER_TERMS;
     if (snapshot.sh_high_order_count > high_order_slots) {
-        // A PLY (and our loader) has room for degree 4 (24 non-DC terms). Anything
-        // above that cannot be expressed; refuse rather than drop it silently.
+        // A PLY has room for degree 3 (15 non-DC terms). Anything above that cannot
+        // be expressed in the format; refuse rather than drop it silently.
         GS_LOG_ERROR_DEFAULT(vformat(
-                "[GaussianData] save_to_file refused %s: %d high-order SH terms exceed the PLY degree-4 limit (%d).",
+                "[GaussianData] save_to_file refused %s: %d high-order SH terms exceed the PLY degree-3 limit (%d).",
                 p_path, snapshot.sh_high_order_count, high_order_slots));
         return ERR_INVALID_DATA;
     }
@@ -479,9 +463,9 @@ Error GaussianData::save_to_file(const String &p_path, bool p_include_painterly_
     file->store_string("property float f_dc_1\n");
     file->store_string("property float f_dc_2\n");
 
-    // View-dependent SH (bands 1-3, or 1-4), channel-major. See the f_rest layout note.
+    // View-dependent SH (bands 1-3), channel-major. See SAVE_TO_FILE_SH_REST_*.
     if (write_sh_rest) {
-        for (uint32_t i = 0; i < rest_components; i++) {
+        for (int i = 0; i < SAVE_TO_FILE_SH_REST_COMPONENTS; i++) {
             file->store_string(vformat("property float f_rest_%d\n", i));
         }
     }
@@ -537,9 +521,9 @@ Error GaussianData::save_to_file(const String &p_path, bool p_include_painterly_
         file->store_float(g.sh_dc.b * SAVE_TO_FILE_SH_C0_INV);
 
         if (write_sh_rest) {
-            float sh_rest[SAVE_TO_FILE_SH_REST_MAX_COMPONENTS];
-            _build_sh_rest_row(snapshot, uint32_t(i), rest_terms, sh_rest);
-            for (uint32_t j = 0; j < rest_components; j++) {
+            float sh_rest[SAVE_TO_FILE_SH_REST_COMPONENTS];
+            _build_sh_rest_row(snapshot, uint32_t(i), sh_rest);
+            for (int j = 0; j < SAVE_TO_FILE_SH_REST_COMPONENTS; j++) {
                 file->store_float(sh_rest[j]);
             }
         }
