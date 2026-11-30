@@ -1,5 +1,12 @@
 var NAVTREEINDEX44 =
 {
+"structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html":[0,0,12,38],
+"structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html":[1,0,9,37],
+"structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html#a20de16929d7ef75a42909039070b5252":[0,0,12,38,0],
+"structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html#a20de16929d7ef75a42909039070b5252":[1,0,9,37,0],
+"structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html#a3c48deb7264af588d11219a83409adda":[0,0,12,38,1],
+"structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html#a3c48deb7264af588d11219a83409adda":[1,0,9,37,1],
+"structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html#a4e53043a1fe94ce06e01584010bcf5fd":[0,0,12,38,3],
 "structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html#a4e53043a1fe94ce06e01584010bcf5fd":[1,0,9,37,3],
 "structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html#a80d8b952eadf16737291f759311d29a8":[0,0,12,38,4],
 "structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html#a80d8b952eadf16737291f759311d29a8":[1,0,9,37,4],
@@ -242,12 +249,5 @@ var NAVTREEINDEX44 =
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a6798ab3ed3f939dc4b3052f4268c49df":[0,0,12,76,41],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a6798ab3ed3f939dc4b3052f4268c49df":[1,0,9,75,41],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a7171fcf98033deb8418497f04d4eec83":[0,0,12,76,13],
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a7171fcf98033deb8418497f04d4eec83":[1,0,9,75,13],
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a724009439da2558006a420453e0b05e6":[0,0,12,76,2],
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a724009439da2558006a420453e0b05e6":[1,0,9,75,2],
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a7712d8bce4d33a9a9ce79ec092d37db8":[0,0,12,76,14],
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a7712d8bce4d33a9a9ce79ec092d37db8":[1,0,9,75,14],
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a798446ba6b414a6eb2c93a0c59b9195a":[0,0,12,76,0],
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a798446ba6b414a6eb2c93a0c59b9195a":[1,0,9,75,0],
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a7cca4fb2e163737b39586da0d1a2c90f":[0,0,12,76,40]
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a7171fcf98033deb8418497f04d4eec83":[1,0,9,75,13]
 };

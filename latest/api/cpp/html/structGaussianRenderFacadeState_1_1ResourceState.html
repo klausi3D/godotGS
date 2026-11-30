@@ -231,6 +231,9 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a920604069f52bfa4ae4a27a3c6ab1c00" id="r_a920604069f52bfa4ae4a27a3c6ab1c00"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a920604069f52bfa4ae4a27a3c6ab1c00">hlod_shadow_rows_server_frame</a> = UINT64_MAX</td></tr>
 <tr class="memitem:aade66c568095a938ceb89cb48c1be321" id="r_aade66c568095a938ceb89cb48c1be321"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aade66c568095a938ceb89cb48c1be321">hlod_shadow_rows_bundle_builds</a> = 0</td></tr>
 <tr class="memitem:ac8c652b487c49d2d90f0be593cdae721" id="r_ac8c652b487c49d2d90f0be593cdae721"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac8c652b487c49d2d90f0be593cdae721">hlod_shadow_rows_contract_refused_frame</a> = UINT64_MAX</td></tr>
+<tr class="memitem:ae41272e980acb8c34e14508e1ab29243" id="r_ae41272e980acb8c34e14508e1ab29243"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae41272e980acb8c34e14508e1ab29243">hlod_shadow_rows_commit_pending_refusals</a> = 0</td></tr>
+<tr class="memitem:afef537d13d07fdda9d66d380218acdf7" id="r_afef537d13d07fdda9d66d380218acdf7"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afef537d13d07fdda9d66d380218acdf7">hlod_shadow_rows_contract_refusals</a> = 0</td></tr>
+<tr class="memitem:acee2f43872b8b009d61f475ad9192970" id="r_acee2f43872b8b009d61f475ad9192970"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acee2f43872b8b009d61f475ad9192970">hlod_shadow_rows_contract_refusal_site</a></td></tr>
 <tr class="memitem:a611c7640b40cdd59a56f4abd347f72ad" id="r_a611c7640b40cdd59a56f4abd347f72ad"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a611c7640b40cdd59a56f4abd347f72ad">hlod_shadow_rows_generation</a> = 0</td></tr>
 <tr class="memitem:afc04d94b8e365c166a689810fb9a781b" id="r_afc04d94b8e365c166a689810fb9a781b"><td class="memItemLeft" align="right" valign="top"><a class="el" href="namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39">gs_shadow_caster::Refusal</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afc04d94b8e365c166a689810fb9a781b">hlod_shadow_rows_refusal</a> = <a class="el" href="namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a07e5e06d2e07b6979e880c85b87610a2">gs_shadow_caster::Refusal::ROWS_NOT_CURRENT</a></td></tr>
 <tr class="memitem:a40d44e48fd08821b9b8cf945bee29f0f" id="r_a40d44e48fd08821b9b8cf945bee29f0f"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a40d44e48fd08821b9b8cf945bee29f0f">hlod_shadow_rows_entered_this_frame_not_cast</a> = 0</td></tr>
@@ -1754,6 +1757,48 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_shadow_rows_bundle_builds = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ae41272e980acb8c34e14508e1ab29243" name="ae41272e980acb8c34e14508e1ab29243"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae41272e980acb8c34e14508e1ab29243">&#9670;&#160;</a></span>hlod_shadow_rows_commit_pending_refusals</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_shadow_rows_commit_pending_refusals = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="acee2f43872b8b009d61f475ad9192970" name="acee2f43872b8b009d61f475ad9192970"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acee2f43872b8b009d61f475ad9192970">&#9670;&#160;</a></span>hlod_shadow_rows_contract_refusal_site</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">String GaussianRenderFacadeState::ResourceState::hlod_shadow_rows_contract_refusal_site</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="afef537d13d07fdda9d66d380218acdf7" name="afef537d13d07fdda9d66d380218acdf7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afef537d13d07fdda9d66d380218acdf7">&#9670;&#160;</a></span>hlod_shadow_rows_contract_refusals</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_shadow_rows_contract_refusals = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">

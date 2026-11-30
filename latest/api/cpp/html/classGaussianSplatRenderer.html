@@ -776,6 +776,7 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a31e8e0a3c112daf12194d7b1e6a3f1b4" id="r_a31e8e0a3c112daf12194d7b1e6a3f1b4"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a31e8e0a3c112daf12194d7b1e6a3f1b4">hlod_row_generation</a> (const <a class="el" href="classGaussianSplatSceneDirector.html">GaussianSplatSceneDirector</a> *p_director) const</td></tr>
 <tr class="memitem:ad6071d7b2b4bc7642e1ca6f6b017c9cc" id="r_ad6071d7b2b4bc7642e1ca6f6b017c9cc"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad6071d7b2b4bc7642e1ca6f6b017c9cc">hlod_shadow_rows_latched</a> () const</td></tr>
 <tr class="memitem:a89e1cbd9ad13ec987a52e7072b3bbc01" id="r_a89e1cbd9ad13ec987a52e7072b3bbc01"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a89e1cbd9ad13ec987a52e7072b3bbc01">hlod_shadow_colour_refused</a> () const</td></tr>
+<tr class="memitem:a25b77ca3b2502147ba58a7b00368cd3f" id="r_a25b77ca3b2502147ba58a7b00368cd3f"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a25b77ca3b2502147ba58a7b00368cd3f">note_hlod_shadow_rows_contract_refusal</a> (const String &amp;p_site)</td></tr>
 <tr class="memitem:a4798d9fffe3d18517263310139305229" id="r_a4798d9fffe3d18517263310139305229"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4798d9fffe3d18517263310139305229">publish_hlod_shadow_rows_snapshot</a> ()</td></tr>
 <tr class="memitem:a6bc10cc38decf63ab2c91d4128214daf" id="r_a6bc10cc38decf63ab2c91d4128214daf"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6bc10cc38decf63ab2c91d4128214daf">idle_hlod_streaming_bundle</a> (bool p_with_instances=false, uint64_t p_origin_revision=0)</td></tr>
 <tr class="memitem:a374cf5b81870031ca63346c1eb95f90d" id="r_a374cf5b81870031ca63346c1eb95f90d"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a374cf5b81870031ca63346c1eb95f90d">get_hlod_instance_refusal</a> (uint64_t p_instance_key)</td></tr>
@@ -8731,6 +8732,23 @@ Usage</h2>
 </div><div class="memdoc">
 
 <p>Returns true if static sort caching is enabled. </p>
+
+</div>
+</div>
+<a id="a25b77ca3b2502147ba58a7b00368cd3f" name="a25b77ca3b2502147ba58a7b00368cd3f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a25b77ca3b2502147ba58a7b00368cd3f">&#9670;&#160;</a></span>note_hlod_shadow_rows_contract_refusal()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::note_hlod_shadow_rows_contract_refusal </td>
+          <td>(</td>
+          <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_site</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
 
 </div>
 </div>

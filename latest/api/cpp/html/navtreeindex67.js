@@ -1,5 +1,12 @@
 var NAVTREEINDEX67 =
 {
+"structgs__shadow__caster_1_1LightPassInfo.html#abfa076106f8c763373ab31ef91a56c0f":[0,0,34,3,3],
+"structgs__shadow__caster_1_1LightPassInfo.html#abfa076106f8c763373ab31ef91a56c0f":[1,0,23,3,3],
+"structgs__shadow__caster_1_1OffscreenPassStats.html":[0,0,34,7],
+"structgs__shadow__caster_1_1OffscreenPassStats.html":[1,0,23,7],
+"structgs__shadow__caster_1_1OffscreenPassStats.html#a023e6840864263deb7ae2b8968e91d00":[0,0,34,7,2],
+"structgs__shadow__caster_1_1OffscreenPassStats.html#a023e6840864263deb7ae2b8968e91d00":[1,0,23,7,2],
+"structgs__shadow__caster_1_1OffscreenPassStats.html#a1fedacd8a7d16128ac28760b52b191ac":[0,0,34,7,8],
 "structgs__shadow__caster_1_1OffscreenPassStats.html#a1fedacd8a7d16128ac28760b52b191ac":[1,0,23,7,8],
 "structgs__shadow__caster_1_1OffscreenPassStats.html#a34b47fca4528dc55a94d217068153b01":[0,0,34,7,6],
 "structgs__shadow__caster_1_1OffscreenPassStats.html#a34b47fca4528dc55a94d217068153b01":[1,0,23,7,6],
@@ -242,12 +249,5 @@ var NAVTREEINDEX67 =
 "structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#adb6e42e2e8ca586664a42e8804f4b4a0":[0,0,37,3,1,1],
 "structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#adb6e42e2e8ca586664a42e8804f4b4a0":[1,0,26,3,1,1],
 "structgs__shadow__refresh_1_1Geometry.html":[0,0,37,0],
-"structgs__shadow__refresh_1_1Geometry.html":[1,0,26,0],
-"structgs__shadow__refresh_1_1Geometry.html#a1938d0280aede3ab80b10362c21d8f0f":[0,0,37,0,1],
-"structgs__shadow__refresh_1_1Geometry.html#a1938d0280aede3ab80b10362c21d8f0f":[1,0,26,0,1],
-"structgs__shadow__refresh_1_1Geometry.html#a7ded6fd5498335c15367dbb9f07c8df4":[0,0,37,0,2],
-"structgs__shadow__refresh_1_1Geometry.html#a7ded6fd5498335c15367dbb9f07c8df4":[1,0,26,0,2],
-"structgs__shadow__refresh_1_1Geometry.html#a9f882125d876dada50055e3b439cb8ce":[0,0,37,0,4],
-"structgs__shadow__refresh_1_1Geometry.html#a9f882125d876dada50055e3b439cb8ce":[1,0,26,0,4],
-"structgs__shadow__refresh_1_1Geometry.html#ab0bf13c1e1cee5d7eaafb2ea21c120ed":[0,0,37,0,0]
+"structgs__shadow__refresh_1_1Geometry.html":[1,0,26,0]
 };

@@ -1,5 +1,12 @@
 var NAVTREEINDEX70 =
 {
+"structgs__world__paged_1_1HeaderFields.html#afcfa3373706aaf74bce2c84085b88859":[0,0,47,1,16],
+"structgs__world__paged_1_1HeaderFields.html#afcfa3373706aaf74bce2c84085b88859":[1,0,34,1,16],
+"structgs__world__paged_1_1NodeMetrics.html":[0,0,47,0],
+"structgs__world__paged_1_1NodeMetrics.html":[1,0,34,0],
+"structgs__world__paged_1_1NodeMetrics.html#a8701f7db3a4cb0bd5dcbea0094a904a7":[0,0,47,0,2],
+"structgs__world__paged_1_1NodeMetrics.html#a8701f7db3a4cb0bd5dcbea0094a904a7":[1,0,34,0,2],
+"structgs__world__paged_1_1NodeMetrics.html#a98da242a7aa200618e0532320c5df37e":[0,0,47,0,3],
 "structgs__world__paged_1_1NodeMetrics.html#a98da242a7aa200618e0532320c5df37e":[1,0,34,0,3],
 "structgs__world__paged_1_1NodeMetrics.html#ac2b8da8ab513d69587f3ed50bb72c5ae":[0,0,47,0,0],
 "structgs__world__paged_1_1NodeMetrics.html#ac2b8da8ab513d69587f3ed50bb72c5ae":[1,0,34,0,0],
@@ -242,12 +249,5 @@ var NAVTREEINDEX70 =
 "structgs__world__writer_1_1WriterV4_1_1Impl.html#a2b340911ad81c1e611e241f72426505d":[0,0,48,15,0,24],
 "structgs__world__writer_1_1WriterV4_1_1Impl.html#a2b340911ad81c1e611e241f72426505d":[1,0,35,15,0,24],
 "structgs__world__writer_1_1WriterV4_1_1Impl.html#a38040ab15b239153ecf8e204b90d3ab9":[0,0,48,15,0,2],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a38040ab15b239153ecf8e204b90d3ab9":[1,0,35,15,0,2],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a38825a473b5023b1b7982f96b6265088":[0,0,48,15,0,8],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a38825a473b5023b1b7982f96b6265088":[1,0,35,15,0,8],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a39cd28e67133f1abc67d413ba616f312":[0,0,48,15,0,34],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a39cd28e67133f1abc67d413ba616f312":[1,0,35,15,0,34],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a4357ecfa661e8944ab05162061d56173":[0,0,48,15,0,35],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a4357ecfa661e8944ab05162061d56173":[1,0,35,15,0,35],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a49a82dc3834915263f03e985b2c89514":[0,0,48,15,0,22]
+"structgs__world__writer_1_1WriterV4_1_1Impl.html#a38040ab15b239153ecf8e204b90d3ab9":[1,0,35,15,0,2]
 };

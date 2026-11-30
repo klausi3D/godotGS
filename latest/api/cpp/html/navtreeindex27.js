@@ -1,5 +1,6 @@
 var NAVTREEINDEX27 =
 {
+"namespacegs__shadow__caster.html#a3d9a881e6dc3e47c569d441f1ea108d2":[0,0,34,28],
 "namespacegs__shadow__caster.html#a44e15650d12733e02d2e5a380d1ca5c1":[0,0,34,24],
 "namespacegs__shadow__caster.html#a4d6ba6859aae020258df49fee09a6ca7":[0,0,34,30],
 "namespacegs__shadow__caster.html#a7259611851086d3fed95e68f968aa9d6":[0,0,34,21],
@@ -248,6 +249,5 @@ var NAVTREEINDEX27 =
 "namespacespz.html#a2181ae359ad87cd5c70600b7bbc0fc01":[0,0,54,82],
 "namespacespz.html#a23fdfc9aaa3f963d8f4984f1fd60f807":[0,0,54,69],
 "namespacespz.html#a24c3423c2a343f5dfd437a31249e7444":[0,0,54,43],
-"namespacespz.html#a25f62366069254eb1692c656fed0b07f":[0,0,54,28],
-"namespacespz.html#a2802ef39537f460bf7dbe1dae153668b":[0,0,54,74]
+"namespacespz.html#a25f62366069254eb1692c656fed0b07f":[0,0,54,28]
 };

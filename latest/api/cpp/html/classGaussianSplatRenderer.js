@@ -383,6 +383,7 @@ var classGaussianSplatRenderer =
     [ "is_overflow_autotune_enabled", "classGaussianSplatRenderer.html#ac9292400fb833884700a98b2841c0e70", null ],
     [ "is_solid_coverage_enabled", "classGaussianSplatRenderer.html#aead0a0dde4b7ebe90159e5143ef7b086", null ],
     [ "is_static_sort_cache_enabled", "classGaussianSplatRenderer.html#ae63ea376f3dbca1916b7524314fee263", null ],
+    [ "note_hlod_shadow_rows_contract_refusal", "classGaussianSplatRenderer.html#a25b77ca3b2502147ba58a7b00368cd3f", null ],
     [ "notify_camera_cut", "classGaussianSplatRenderer.html#ac16caa34a9c48508f6c0f0bb8f41de48", null ],
     [ "prepare_hlod_frame", "classGaussianSplatRenderer.html#a1f317102714da2bf2286b7476c613f0b", null ],
     [ "prepare_hlod_light_view_casters", "classGaussianSplatRenderer.html#af5532882d3981b8208f8113370d293dc", null ],

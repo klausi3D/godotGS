@@ -1,5 +1,12 @@
 var NAVTREEINDEX51 =
 {
+"structGaussianStreamingTypes_1_1RequestedChunkState.html#aa085df3b9510d083f64a4b53c2e636b6":[0,0,14,2,1],
+"structGaussianStreamingTypes_1_1RequestedChunkState.html#aa085df3b9510d083f64a4b53c2e636b6":[1,0,10,2,1],
+"structGaussianStreamingTypes_1_1RequestedChunkState.html#aa7016bd2f9914b434701514855d1cdd7":[0,0,14,2,5],
+"structGaussianStreamingTypes_1_1RequestedChunkState.html#aa7016bd2f9914b434701514855d1cdd7":[1,0,10,2,5],
+"structGaussianStreamingTypes_1_1SchedulerState.html":[0,0,14,8],
+"structGaussianStreamingTypes_1_1SchedulerState.html":[1,0,10,8],
+"structGaussianStreamingTypes_1_1SchedulerState.html#a03e3e77ab984def61706099a824553ad":[0,0,14,8,9],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a03e3e77ab984def61706099a824553ad":[1,0,10,8,9],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a077cd73874296b110fd34893bbaff082":[0,0,14,8,47],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a077cd73874296b110fd34893bbaff082":[1,0,10,8,47],
@@ -242,12 +249,5 @@ var NAVTREEINDEX51 =
 "structGsSplatShadowCaster_1_1Inputs.html#a9055ac89a0320a3b4876f9b83c1678b8":[1,0,143,1,7],
 "structGsSplatShadowCaster_1_1Inputs.html#a9fbfa7a12729e558a9d843c6014157f3":[1,0,143,1,6],
 "structGsSplatShadowCaster_1_1Inputs.html#aa5652053e89d63be4506de56abb92e53":[1,0,143,1,5],
-"structGsSplatShadowCaster_1_1Inputs.html#ab8a5c83ec2bee76acc71454a36c985cd":[1,0,143,1,14],
-"structGsSplatShadowCaster_1_1Inputs.html#ada17e4c3746f63b9a9111fc84ea3fbc4":[1,0,143,1,1],
-"structGsSplatShadowCaster_1_1Inputs.html#adfef629021303a2410309ffcfad767e7":[1,0,143,1,9],
-"structGsSplatShadowCaster_1_1Inputs.html#ae99d3c511b6acab7bf580b74042e27d0":[1,0,143,1,11],
-"structGsqAutoTreeSource_1_1Stats.html":[1,0,138,0],
-"structGsqAutoTreeSource_1_1Stats.html#a3738b562f22728c460a061140698d47c":[1,0,138,0,1],
-"structGsqAutoTreeSource_1_1Stats.html#a8182ce9eb543d98a8345a1288635f0d3":[1,0,138,0,2],
-"structGsqAutoTreeSource_1_1Stats.html#a8b5655111af26e2bebf7076f56839762":[1,0,138,0,0]
+"structGsSplatShadowCaster_1_1Inputs.html#ab8a5c83ec2bee76acc71454a36c985cd":[1,0,143,1,14]
 };

@@ -1,5 +1,12 @@
 var NAVTREEINDEX54 =
 {
+"structPackedGaussianQuantized.html":[1,0,197],
+"structPackedGaussianQuantized.html#a2ff771ae251de67092e736d4ecc2f1c2":[1,0,197,3],
+"structPackedGaussianQuantized.html#a661fbe52eca77e599f0621adb211d3f2":[1,0,197,2],
+"structPackedGaussianQuantized.html#a8f16241c2940f19a81af3773e7daf8d7":[1,0,197,7],
+"structPackedGaussianQuantized.html#a909aed848a3578195cdb61162941572e":[1,0,197,5],
+"structPackedGaussianQuantized.html#a99c59f7596e92a6237a944dd44a2e635":[1,0,197,6],
+"structPackedGaussianQuantized.html#aa62c5e8f9c0bd158e43fca6b62181d53":[1,0,197,12],
 "structPackedGaussianQuantized.html#aac060848632fa5a46ae5ed87275df74a":[1,0,197,9],
 "structPackedGaussianQuantized.html#ab936e86ce2a20ca0dbab798da729f0be":[1,0,197,4],
 "structPackedGaussianQuantized.html#ac44bcb5da5cd716c375f4cc2cf80ef63":[1,0,197,0],
@@ -242,12 +249,5 @@ var NAVTREEINDEX54 =
 "structQuantizationChunkGPU.html#a2a52325737e92edb9851102d9a5e8979":[1,0,217,4],
 "structQuantizationChunkGPU.html#a4524a6842654b67fe86983ebd5408961":[1,0,217,3],
 "structQuantizationChunkGPU.html#ad11eee497aa4e3391b3c482b4739e034":[1,0,217,2],
-"structQuantizationChunkGPU.html#afa61d50738e2f67c731b127c207d6d85":[1,0,217,1],
-"structQuantizationConfig.html":[1,0,218],
-"structQuantizationConfig.html#a0c2f18e735471b2a1afbc5259db00416":[1,0,218,7],
-"structQuantizationConfig.html#a20842636b8e25ff8efc979c017f0aec6":[1,0,218,12],
-"structQuantizationConfig.html#a2fa680b92fdc5d974592010528dde34d":[1,0,218,3],
-"structQuantizationConfig.html#a511fcc008c0a65eccaf45c2da746c638":[1,0,218,14],
-"structQuantizationConfig.html#a53a7e1144e18e8a2fe187adb7602b3c2":[1,0,218,1],
-"structQuantizationConfig.html#a53f855c0fccb3140841202018ff7c1d4":[1,0,218,8]
+"structQuantizationChunkGPU.html#afa61d50738e2f67c731b127c207d6d85":[1,0,217,1]
 };

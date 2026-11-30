@@ -1,5 +1,12 @@
 var NAVTREEINDEX49 =
 {
+"structGaussianSplatting_1_1TileShaderResources.html#af635e740a784df2c6676431418eabd32":[0,0,12,56,14],
+"structGaussianSplatting_1_1TileShaderResources.html#af635e740a784df2c6676431418eabd32":[1,0,9,55,14],
+"structGaussianSplatting_1_1TileShaderResources.html#af67c2c65a5ffc4e5453a4648775e8b37":[0,0,12,56,25],
+"structGaussianSplatting_1_1TileShaderResources.html#af67c2c65a5ffc4e5453a4648775e8b37":[1,0,9,55,25],
+"structGaussianSplatting_1_1TileShaderResources.html#af8c47fca4f03b539a0f891a1149e5caf":[0,0,12,56,17],
+"structGaussianSplatting_1_1TileShaderResources.html#af8c47fca4f03b539a0f891a1149e5caf":[1,0,9,55,17],
+"structGaussianSplatting_1_1TileShaderResources.html#afb5d59f12cb3eb1cb7a19bec939f32af":[0,0,12,56,22],
 "structGaussianSplatting_1_1TileShaderResources.html#afb5d59f12cb3eb1cb7a19bec939f32af":[1,0,9,55,22],
 "structGaussianSplatting_1_1TileShaderResources.html#afbc379780d8f2608d79ced7cefdd708f":[0,0,12,56,19],
 "structGaussianSplatting_1_1TileShaderResources.html#afbc379780d8f2608d79ced7cefdd708f":[1,0,9,55,19],
@@ -242,12 +249,5 @@ var NAVTREEINDEX49 =
 "structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#aefbc5a7e3c2245dcc8476a3f7e96f508":[0,0,14,10,3],
 "structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#aefbc5a7e3c2245dcc8476a3f7e96f508":[1,0,10,10,3],
 "structGaussianStreamingTypes_1_1AtlasAssetState.html":[0,0,14,3],
-"structGaussianStreamingTypes_1_1AtlasAssetState.html":[1,0,10,3],
-"structGaussianStreamingTypes_1_1AtlasAssetState.html#a03504808700d5b58733791b0426fda2b":[0,0,14,3,11],
-"structGaussianStreamingTypes_1_1AtlasAssetState.html#a03504808700d5b58733791b0426fda2b":[1,0,10,3,11],
-"structGaussianStreamingTypes_1_1AtlasAssetState.html#a056726d750a4bca3cd8378b170c5a621":[0,0,14,3,17],
-"structGaussianStreamingTypes_1_1AtlasAssetState.html#a056726d750a4bca3cd8378b170c5a621":[1,0,10,3,17],
-"structGaussianStreamingTypes_1_1AtlasAssetState.html#a13ec7bbe8a221f0325b4fc2725ee28ac":[0,0,14,3,9],
-"structGaussianStreamingTypes_1_1AtlasAssetState.html#a13ec7bbe8a221f0325b4fc2725ee28ac":[1,0,10,3,9],
-"structGaussianStreamingTypes_1_1AtlasAssetState.html#a241afa5f1c761bac34b4a56ff618595a":[0,0,14,3,6]
+"structGaussianStreamingTypes_1_1AtlasAssetState.html":[1,0,10,3]
 };

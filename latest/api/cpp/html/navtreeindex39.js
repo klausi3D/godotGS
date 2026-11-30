@@ -1,5 +1,12 @@
 var NAVTREEINDEX39 =
 {
+"structGaussianRenderState_1_1StreamingState.html#a9da7eef29058c2feb2d4d0d46228a1cc":[1,0,7,3,7],
+"structGaussianRenderState_1_1StreamingState.html#a9dd9cb04d9e7efbfc98daaf38ec65dbc":[0,0,9,3,0],
+"structGaussianRenderState_1_1StreamingState.html#a9dd9cb04d9e7efbfc98daaf38ec65dbc":[1,0,7,3,0],
+"structGaussianRenderState_1_1StreamingState.html#ab50777206cdd9024d60b5553fbdd8fea":[0,0,9,3,19],
+"structGaussianRenderState_1_1StreamingState.html#ab50777206cdd9024d60b5553fbdd8fea":[1,0,7,3,19],
+"structGaussianRenderState_1_1StreamingState.html#ad33619f763bca2afceade427cf219ecb":[0,0,9,3,24],
+"structGaussianRenderState_1_1StreamingState.html#ad33619f763bca2afceade427cf219ecb":[1,0,7,3,24],
 "structGaussianRenderState_1_1StreamingState.html#ad516c005933f57ab42aec6820d57415e":[0,0,9,3,14],
 "structGaussianRenderState_1_1StreamingState.html#ad516c005933f57ab42aec6820d57415e":[1,0,7,3,14],
 "structGaussianRenderState_1_1StreamingState.html#ad577ee61687702ec7231e78f027d0047":[0,0,9,3,15],
@@ -242,12 +249,5 @@ var NAVTREEINDEX39 =
 "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#afe35a98e6ea822ab9637176ace650837":[1,0,114,1,18],
 "structGaussianSplatRenderer_1_1CompositeStageInput.html":[1,0,117,11],
 "structGaussianSplatRenderer_1_1CompositeStageInput.html#a24be42fc0551e9a3808ac0ef81cb9bfe":[1,0,117,11,4],
-"structGaussianSplatRenderer_1_1CompositeStageInput.html#a5a0a44fa434b41d0541fd9d3a000eb8a":[1,0,117,11,6],
-"structGaussianSplatRenderer_1_1CompositeStageInput.html#a5b8ea2e3d406bc08997c0b1062a82fa1":[1,0,117,11,3],
-"structGaussianSplatRenderer_1_1CompositeStageInput.html#a91fa43a2fef6aae81086540cae5bca1b":[1,0,117,11,2],
-"structGaussianSplatRenderer_1_1CompositeStageInput.html#aa829fa88cb27e3e750c6936f09e16fdd":[1,0,117,11,7],
-"structGaussianSplatRenderer_1_1CompositeStageInput.html#abe9f29e84e7e36551b2090e5f7f7654a":[1,0,117,11,5],
-"structGaussianSplatRenderer_1_1CompositeStageInput.html#ad740671e21cab96f93d90e0f19607d91":[1,0,117,11,1],
-"structGaussianSplatRenderer_1_1CompositeStageInput.html#adce2400780d37bf756d3d91a56065e93":[1,0,117,11,0],
-"structGaussianSplatRenderer_1_1CompositeStageInput.html#adea49290d96012147826acd9c542f202":[1,0,117,11,8]
+"structGaussianSplatRenderer_1_1CompositeStageInput.html#a5a0a44fa434b41d0541fd9d3a000eb8a":[1,0,117,11,6]
 };
