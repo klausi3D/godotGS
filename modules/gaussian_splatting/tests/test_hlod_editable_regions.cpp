@@ -9,6 +9,7 @@ extern "C" int test_hlod_editable_regions_cpp_force_link() { return 0; }
 #include "../lod/hlod_edit.h"
 #include "../lod/hlod_node_residency.h"
 #include "../lod/hlod_runtime_selection.h"
+#include "../renderer/hlod_lod_off_cut.h"
 #include "../renderer/hlod_node_pack.h"
 #include "../renderer/hlod_node_streamer.h"
 #include "../renderer/gaussian_splat_renderer.h"
@@ -1985,6 +1986,70 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] a committed edit that grows a leaf pa
 	// A streamer that is no longer active yields no snapshot: prepare_hlod_frame then releases the bundle.
 	second->shutdown();
 	CHECK(renderer->hlod_stream_commit_boundary().is_null());
+}
+
+// #1586 (Codex on #1583): a streamed world with a committed edit, LOD off, and a leaves cut within every cap must be
+// admitted. The selector cuts the SERVED snapshot (the commit boundary's), whose edited leaf holds half its splats; the
+// prepared snapshot keeps the original count, so a verdict that summed it saw a splat mismatch and refused the cut
+// (hlod_lod_off_leaves_not_admitted), and the world drew no world record.
+TEST_CASE("[GaussianSplatting][HLOD][Edit][LodOff] a streamed world with a committed edit admits its LOD-off leaves cut, judged on the served snapshot") {
+	World w;
+	if (!build_world(w, 0, false)) { return; }
+	const uint32_t leaf = pick_leaf(*w.resident.ptr());
+	GS_NEED(leaf != UINT32_MAX);
+	LeafEdit source;
+	GS_NEED(read_leaf(*w.resident.ptr(), leaf, source));
+	const LeafEdit edit = delete_half(source, 0);
+	Ref<GaussianSplatHlodRuntimeData> edited;
+	String reason;
+	GS_NEED(make_edited_snapshot(w.resident, 0, &edit, 1, edited, reason) == EditStatus::OK);
+	GS_NEED(edited->nodes[leaf].topology.payload_count != w.resident->nodes[leaf].topology.payload_count);
+
+	// The selector's leaves cut of the served snapshot, within every cap.
+	const uint32_t node_total = uint32_t(edited->nodes.size());
+	CutHistory history;
+	GS_NEED(history.reserve(node_total));
+	CutRequest request = far_view(node_total);
+	gs_hlod_lod_off::apply_leaves_policy(request);
+	const CutHistory::Result cut = history.select(*edited.ptr(), request);
+	GS_NEED(cut.status == CutHistory::COMPLETE);
+	const std::vector<uint32_t> drawn = cut_of(history, cut);
+	CHECK(std::count(drawn.begin(), drawn.end(), leaf) == 1);
+	for (uint32_t node : drawn) { CHECK(edited->nodes[node].topology.is_leaf()); }
+	const gs_hlod_lod_off::CutFacts facts = gs_hlod_lod_off::final_cut_facts(cut, request.splat_budget, request.node_budget, request.record_budget);
+	auto node_of = [&](uint32_t i) { return history.selected_node(i); };
+	auto demanded = [&](uint32_t p_node) { return gs_hlod_lod_off::miss_demanded(history, p_node); };
+	// The fixture discriminates: the same cut read against the prepared snapshot is refused (the defect).
+	CHECK(gs_hlod_lod_off::classify(*w.resident.ptr(), cut.selected_count, node_of, demanded, facts) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
+
+	Ref<GaussianSplatRenderer> renderer;
+	renderer.instantiate();
+	GS_NEED(renderer.is_valid());
+	auto &state = renderer->get_resource_state();
+	state.hlod_prepared_snapshot = w.resident; // Prepared from the capture; the streamer then committed the edit.
+	Ref<HlodNodeStreamer> streamer = install_streamer(*renderer.ptr(), edited, edited);
+	GS_NEED(streamer.is_valid());
+	const Ref<GaussianSplatHlodRuntimeData> served = renderer->hlod_stream_commit_boundary();
+	GS_NEED(served == edited);
+	// The publisher's verdict: admitted, no refusal key.
+	const gs_hlod_lod_off::Verdict verdict = renderer->hlod_lod_off_verdict(cut.selected_count, node_of, demanded, facts);
+	CHECK(verdict == gs_hlod_lod_off::Verdict::LEAVES);
+	CHECK(gs_hlod_lod_off::hlod_lod_off_refusal_reason(verdict) == nullptr);
+
+	// A world that is not streamed is cut from its prepared snapshot, and judged on it.
+	streamer->shutdown();
+	state.hlod_streamer.unref();
+	state.hlod_streaming = false;
+	state.hlod_committed_edit.unref();
+	history.invalidate();
+	const CutHistory::Result resident_cut = history.select(*w.resident.ptr(), request);
+	GS_NEED(resident_cut.status == CutHistory::COMPLETE);
+	const gs_hlod_lod_off::CutFacts resident_facts = gs_hlod_lod_off::final_cut_facts(resident_cut, request.splat_budget,
+			request.node_budget, request.record_budget);
+	CHECK(renderer->hlod_lod_off_verdict(resident_cut.selected_count, node_of, demanded, resident_facts) == gs_hlod_lod_off::Verdict::LEAVES);
+	// No snapshot at all: fail closed.
+	state.hlod_prepared_snapshot.unref();
+	CHECK(renderer->hlod_lod_off_verdict(resident_cut.selected_count, node_of, demanded, resident_facts) == gs_hlod_lod_off::Verdict::NOT_ADMITTED);
 }
 
 static HlodViewIdentity known_view_identity(uint64_t p_buffers, uint64_t p_target, uint64_t p_epoch) {
