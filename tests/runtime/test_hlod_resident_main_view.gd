@@ -109,26 +109,35 @@ func _check_sample(sample: Dictionary) -> bool:
 	return _check(sample["culling_time_ms"] == sample["stage_cull_time_ms"], "Stage and performance CPU times differ")
 
 
-func _check_orthographic_sample(sample: Dictionary, last_positive: Dictionary) -> bool:
+func _orthographic_sample_mismatch(sample: Dictionary) -> String:
+	# One-route PR-9: an orthographic main view takes the relative HLOD cut, exactly as the perspective view above does
+	# (the CPU view admission and selection, the restored canonical atlas), with its screen error from the orthographic
+	# pixels per metre instead of the distance. Path (c), the GPU-culled canonical mode, is no longer its route.
 	var exact := {
 		"camera_projection": Camera3D.PROJECTION_ORTHOGONAL,
-		"hlod_active": false, "hlod_reason": "unsupported_view_or_material",
-		"hlod_selected_nodes": 0, "hlod_selected_splats": 0, "hlod_selected_parents": 0,
+		"hlod_active": true, "hlod_reason": "active",
+		"hlod_selected_nodes": 1, "hlod_selected_splats": 2, "hlod_selected_parents": 0,
 		"hlod_bound_relative": false, "hlod_bound_atlas_valid": true,
 		"hlod_canonical_atlas_valid": true, "hlod_canonical_world_submission_active": false,
 		"hlod_relative_world_submission_active": false, "stage_metrics_valid": true,
-		"stage_cull_route_uid": "INSTANCE.CULL.GPU", "cull_route_uid": "INSTANCE.CULL.GPU",
+		"stage_cull_route_uid": CPU_ROUTE, "cull_route_uid": CPU_ROUTE,
+		"cull_route_reason": CPU_REASON,
 		"sort_route_uid": "INSTANCE.SORT.GPU", "stage_sort_sorted_count": 2,
 		"sorted_splats": 2, "rendered_content": true,
 		"stage_cull_status": "success", "stage_sort_status": "success",
 		"stage_raster_status": "success", "stage_composite_status": "success",
 	}
 	for key in exact:
-		if not _check(sample[key] == exact[key], "Orthographic %s: expected %s, got %s" % [key, exact[key], sample[key]]):
-			return false
-	# The prepared source and valid restored atlas must survive this view-only
-	# transition. Rejection precedes view-history acquisition; no new epoch or
-	# HLOD CPU-route timing is expected on the ordinary canonical GPU route.
+		if sample[key] != exact[key]:
+			return "Orthographic %s: expected %s, got %s" % [key, exact[key], sample[key]]
+	return ""
+
+
+func _check_orthographic_sample(sample: Dictionary, last_positive: Dictionary) -> bool:
+	var mismatch := _orthographic_sample_mismatch(sample)
+	if not _check(mismatch.is_empty(), mismatch):
+		return false
+	# The prepared source and valid restored atlas survive the lens change: the same world, bundle and device.
 	for key in ["hlod_source_generation", "hlod_bound_source_generation", "hlod_bound_atlas_rid", "hlod_canonical_atlas_rid", "renderer_device_object_id", "server_device_object_id"]:
 		if not _check(int(sample[key]) != 0 and sample[key] == last_positive[key], "Orthographic %s differs from the admitted perspective identity" % key):
 			return false
@@ -138,16 +147,17 @@ func _check_orthographic_sample(sample: Dictionary, last_positive: Dictionary) -
 	return true
 
 
-func _check_orthographic_fallback(camera: Camera3D, rd: RenderingDevice, last_positive: Dictionary, deadline: int) -> bool:
+func _check_orthographic_relative(camera: Camera3D, rd: RenderingDevice, last_positive: Dictionary, deadline: int) -> bool:
 	camera.set_orthogonal(2.0, 0.1, 100.0)
 	var previous: Dictionary = {}
+	var last_mismatch := "no fresh orthographic frame"
 	while Time.get_ticks_msec() < deadline:
 		await RenderingServer.frame_post_draw
 		if Time.get_ticks_msec() >= deadline:
 			break
 		var stats := _renderer.get_render_stats()
 		# A post-draw wake can still expose the previous renderer observation.
-		# It cannot count as either of the two new fallback frames.
+		# It cannot count as either of the two new orthographic frames.
 		if Engine.get_frames_drawn() <= int(last_positive["engine_frame"]) or int(stats.get("frame_count", -1)) <= int(last_positive["frame_count"]):
 			continue
 		var sample: Dictionary = {}
@@ -159,14 +169,39 @@ func _check_orthographic_fallback(camera: Camera3D, rd: RenderingDevice, last_po
 		sample["server_device_object_id"] = rd.get_instance_id()
 		sample["rendered_content"] = _renderer.has_rendered_content()
 		sample["camera_projection"] = camera.projection
+		# The lens change is a camera cut: a frame that is not yet on the relative path is not a pass, and two consecutive
+		# relative frames must follow before the deadline (the deadline binds the pass).
+		last_mismatch = _orthographic_sample_mismatch(sample)
+		if not last_mismatch.is_empty():
+			previous = {}
+			continue
 		_metrics["orthographic_samples"] = [sample] if previous.is_empty() else [previous, sample]
 		if not _check_orthographic_sample(sample, last_positive):
 			return false
 		if previous.is_empty() or int(sample["engine_frame"]) != int(previous["engine_frame"]) + 1 or int(sample["frame_count"]) != int(previous["frame_count"]) + 1:
 			previous = sample
 			continue
+		if not _check(int(sample["hlod_content_generation"]) > int(previous["hlod_content_generation"]), "Orthographic cut publication did not advance"):
+			return false
+		# A functional signal from the orthographic frame: scene RGB on a black background, as for the perspective view.
+		var image := get_root().get_texture().get_image()
+		if not _check(image != null and not image.is_empty(), "Orthographic post-draw target capture missing"):
+			return false
+		var path := "user://resident_hlod_main_view_ortho_%d.png" % OS.get_process_id()
+		if not _check(image.save_png(path) == OK, "Cannot preserve the orthographic viewport capture"):
+			return false
+		_metrics["orthographic_image_path"] = ProjectSettings.globalize_path(path)
+		var nonblack_rgb_pixels := 0
+		for y in range(image.get_height()):
+			for x in range(image.get_width()):
+				var pixel := image.get_pixel(x, y)
+				if pixel.r != 0.0 or pixel.g != 0.0 or pixel.b != 0.0:
+					nonblack_rgb_pixels += 1
+		_metrics["orthographic_image_nonblack_rgb_pixels"] = nonblack_rgb_pixels
+		if not _check(nonblack_rgb_pixels > 0 and nonblack_rgb_pixels < image.get_width() * image.get_height(), "The orthographic target must contain scene RGB signal and black background"):
+			return false
 		return _check(Time.get_ticks_msec() < deadline, "Orthographic proof completed after its deadline")
-	_fail("No two consecutive fresh orthographic fallback frames within deadline")
+	_fail("No two consecutive fresh orthographic frames on the relative HLOD path within deadline; last: %s" % last_mismatch)
 	return false
 
 
@@ -656,9 +691,9 @@ func _run() -> void:
 		if not _check(nonblack_rgb_pixels > 0 and nonblack_rgb_pixels < 64 * 64, "Actual target must contain scene RGB signal and black background"):
 			return
 		# Keep the complete perspective samples and image above. The same real
-		# World3D then exercises the late view gate with its prepared source intact.
-		var fallback_proved := await _check_orthographic_fallback(camera, rd, sample, deadline)
-		if not fallback_proved:
+		# World3D then takes an orthographic view on the relative path (PR-9).
+		var ortho_proved := await _check_orthographic_relative(camera, rd, sample, deadline)
+		if not ortho_proved:
 			return
 		# The main-view and orthographic phases above are bound by `deadline`; each publication step binds its own.
 		var transitions_proved := await _run_publication_and_lod_proof(camera)
@@ -1185,7 +1220,7 @@ func _run_world_plus_instances_proof() -> bool:
 		var proved := await _wi_run_mode(mode)
 		if not proved:
 			return false
-	return await _wi_run_ortho_demotion()
+	return await _wi_run_ortho_view()
 
 
 # Pumps frames until the world node's renderer reports the HLOD route active with world draws for 5 consecutive frames.
@@ -1211,59 +1246,44 @@ func _wi_wait_hlod_active(world_node: GaussianSplatWorld3D, deadline: int, what:
 	return st
 
 
-# Pumps frames in the orthographic view until 10 consecutive frames show the view refused and the world kept on its
-# route: the reason unsupported_view_or_material (also the last refusal), the refused-view counter counting past
-# p_refused_before, the demotion counter still at p_demotions, the world still paged (nothing loaded into memory), no
-# world splats drawn (hlod_world_draw_records 0 - reset for every main view before the gate - and a 3 x 3 pixel grid over
-# the wall all background). sorted_splats is not used: it is the sorter's last count and is not reset by a view that
-# sorts nothing. The deadline binds the pass. {} on failure.
-func _wi_wait_refused_view(world_node: GaussianSplatWorld3D, world: GaussianSplatWorld, deadline: int, p_demotions: int, p_refused_before: int, what: String) -> Dictionary:
-	var refused := 0
+# Pumps frames in the orthographic view until 10 consecutive frames show the paged world drawn on its HLOD route (one-route
+# PR-9: the orthographic view takes the relative cut): the reason active, world draw records, the demotion counter still at
+# p_demotions, the world still paged (nothing loaded into memory) and the wall at the centre pixel. The deadline binds the
+# pass. {} on failure.
+func _wi_wait_ortho_view(world_node: GaussianSplatWorld3D, world: GaussianSplatWorld, deadline: int, p_demotions: int, what: String) -> Dictionary:
+	var drawn := 0
 	var last := {}
 	var cls_center := ""
-	var last_count := p_refused_before
-	while Time.get_ticks_msec() < deadline and refused < 10:
+	while Time.get_ticks_msec() < deadline and drawn < 10:
 		await RenderingServer.frame_post_draw
-		if not _check(Time.get_ticks_msec() < deadline, "%s: exceeded its deadline before the view was refused (refused=%d)" % [what, refused]):
+		if not _check(Time.get_ticks_msec() < deadline, "%s: exceeded its deadline before the orthographic view was drawn (drawn=%d)" % [what, drawn]):
 			return {}
 		if not _check(world.has_hlod_paged_source() and not world.has_resident_gaussian_data(), "%s: the orthographic view loaded the paged world into memory" % what):
 			return {}
 		var renderer := world_node.get_renderer()
 		if renderer == null:
-			refused = 0
+			drawn = 0
 			continue
 		last = renderer.get_render_stats()
-		for key in ["hlod_reason", "hlod_last_refusal_reason", "hlod_refused_views", "hlod_auto_route_demotions", "hlod_world_draw_records"]:
+		for key in ["hlod_reason", "hlod_refused_views", "hlod_auto_route_demotions", "hlod_world_draw_records"]:
 			if not _check(last.has(key), "%s: missing renderer field %s" % [what, key]):
 				return {}
 		if not _check(int(last["hlod_auto_route_demotions"]) == p_demotions and not str(last["hlod_reason"]).begins_with("hlod_auto_route_demoted:"), "%s: the orthographic view demoted the world (reason=%s demotions=%s, expected %d)" % [what, last["hlod_reason"], last["hlod_auto_route_demotions"], p_demotions]):
 			return {}
-		var img := get_root().get_texture().get_image()
-		cls_center = _wi_classify(img.get_pixel(WI_SIZE.x / 2, WI_SIZE.y / 2))
-		var grid_background := true
-		for gy in [-1, 0, 1]:
-			for gx in [-1, 0, 1]:
-				if _wi_classify(img.get_pixel(WI_SIZE.x / 2 + gx * WI_SIZE.x / 6, WI_SIZE.y / 2 + gy * WI_SIZE.y / 6)) != "background":
-					grid_background = false
-		var count := int(last["hlod_refused_views"])
-		var ok: bool = str(last["hlod_reason"]) == "unsupported_view_or_material" and str(last["hlod_last_refusal_reason"]) == "unsupported_view_or_material" \
-				and count > last_count and int(last["hlod_world_draw_records"]) == 0 and grid_background
-		last_count = count
-		refused = refused + 1 if ok else 0
-	if not _check(refused >= 10, "%s: the orthographic view was never refused loudly (reason=%s last_refusal=%s refused_views=%s world_draw_records=%s centre=%s)" % [what, last.get("hlod_reason", "MISSING"), last.get("hlod_last_refusal_reason", "MISSING"), last.get("hlod_refused_views", "MISSING"), last.get("hlod_world_draw_records", "MISSING"), cls_center]):
+		cls_center = _wi_classify(get_root().get_texture().get_image().get_pixel(WI_SIZE.x / 2, WI_SIZE.y / 2))
+		var ok: bool = str(last["hlod_reason"]) == "active" and int(last["hlod_world_draw_records"]) > 0 and cls_center == "wall"
+		drawn = drawn + 1 if ok else 0
+	if not _check(drawn >= 10, "%s: the orthographic view never drew the paged world on its HLOD route (reason=%s refused_views=%s world_draw_records=%s centre=%s)" % [what, last.get("hlod_reason", "MISSING"), last.get("hlod_refused_views", "MISSING"), last.get("hlod_world_draw_records", "MISSING"), cls_center]):
 		return {}
 	return last
 
 
-# MF-1 (production review 2026-11-25; ADR beyond-VRAM I-8). A paged world has no canonical copy, so an orthographic main
-# view, which the HLOD route does not serve, draws no world splats. That refusal belongs to the view, not to the world:
-# the world is NOT demoted (before MF-1 one orthographic frame loaded the whole paged payload into memory, unbounded, and
-# kept the world off the HLOD route until apply_world()). The refused view says so (reason, last refusal, the refused-view
-# counter, a warning); the perspective view takes the HLOD route again at once, still paged. A replacement paged world on
-# the same node and renderer behaves the same. No nodes: on the canonical routes the world row is dropped when nodes exist
-# (follow-up F1). The demotion latch re-arm on replacement (Codex P2 on #1309) is covered by the CPU doctest of
-# install_snapshot(); no per-view refusal demotes any more, so this GPU proof no longer exercises it.
-func _wi_run_ortho_demotion() -> bool:
+# MF-1 (production review 2026-11-25; ADR beyond-VRAM I-8) and one-route PR-9. A paged world has no canonical copy. An
+# orthographic main view used to be refused by the route (no world splats, loudly); since PR-9 it takes the relative cut
+# like a perspective view, so it draws the paged world, still paged (never loaded into memory) and never demoted. The
+# perspective view after it and a replacement paged world on the same node and renderer behave the same. No nodes: on the
+# canonical routes the world row is dropped when nodes exist (follow-up F1).
+func _wi_run_ortho_view() -> bool:
 	var deadline := Time.get_ticks_msec() + WI_TIMEOUT_MSEC
 	var world := _wi_wall(true)
 	if not _check(world != null, "ortho: paged wall load failed"):
@@ -1291,13 +1311,13 @@ func _wi_run_ortho_demotion() -> bool:
 		return false
 	var summary := {"perspective": st.duplicate()}
 	camera.set_orthogonal(12.0, 0.1, 100.0)
-	var last := await _wi_wait_refused_view(world_node, world, deadline, demotions_before, int(st["hlod_refused_views"]), "ortho")
+	var last := await _wi_wait_ortho_view(world_node, world, deadline, demotions_before, "ortho")
 	if last.is_empty():
 		return false
-	var path := "user://hlod_world_instances_ortho_refused_%d.png" % OS.get_process_id()
+	var path := "user://hlod_world_instances_ortho_relative_%d.png" % OS.get_process_id()
 	if not _check(get_root().get_texture().get_image().save_png(path) == OK, "ortho: cannot preserve the capture"):
 		return false
-	summary["ortho_refused"] = last.duplicate()
+	summary["ortho_relative"] = last.duplicate()
 	summary["image_ortho"] = ProjectSettings.globalize_path(path)
 	# Not sticky: perspective again, the world takes the HLOD route again, still paged and never demoted.
 	camera.set_perspective(60.0, 0.1, 100.0)
@@ -1319,15 +1339,15 @@ func _wi_run_ortho_demotion() -> bool:
 	if not _check(int(replaced["hlod_auto_route_demotions"]) == demotions_before and replacement.has_hlod_paged_source(), "ortho replacement: demoted in perspective (demotions=%s paged=%s)" % [replaced["hlod_auto_route_demotions"], replacement.has_hlod_paged_source()]):
 		return false
 	summary["replacement_perspective"] = replaced.duplicate()
-	# A second unsupported view after the replacement is refused the same way, and still demotes nothing.
+	# A second orthographic view after the replacement draws the replacement the same way, and still demotes nothing.
 	camera.set_orthogonal(12.0, 0.1, 100.0)
-	var again := await _wi_wait_refused_view(world_node, replacement, deadline, demotions_before, int(replaced["hlod_refused_views"]), "ortho replacement")
+	var again := await _wi_wait_ortho_view(world_node, replacement, deadline, demotions_before, "ortho replacement")
 	if again.is_empty():
 		return false
-	summary["replacement_ortho_refused"] = again.duplicate()
+	summary["replacement_ortho_relative"] = again.duplicate()
 	if not _check(Time.get_ticks_msec() < deadline, "ortho: proof completed after its deadline"):
 		return false
-	_metrics["world_ortho_refusal"] = summary
+	_metrics["world_ortho_relative"] = summary
 	_scene = null
 	scene.queue_free()
 	await RenderingServer.frame_post_draw

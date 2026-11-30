@@ -1602,4 +1602,41 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tre
 	}
 }
 
+// #1582: an explicitly baked world (bake_hlod(), as the importer and scripts bake) and the paged V4 package saved from it
+// take the HLOD route with unquantized float centres. Before the bake snapped its leaf centres the resident snapshot
+// refused them (hlod_center_reconstruction_not_exact), and save_hlod_paged() refused through that snapshot.
+TEST_CASE("[GaussianSplatting][HLOD] #1582: a baked and a paged float-centred world take the HLOD route (bake-time centre snap)") {
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(float_scan_data(30000u, 11u));
+	if (world->bake_hlod() != OK || !world->has_hlod_tree()) { FAIL("bake_hlod() failed"); return; }
+	{
+		Ref<GaussianSplatHlodRuntimeData> snapshot;
+		String reason;
+		CHECK_MESSAGE(world->capture_hlod_runtime_snapshot(snapshot, reason) == OK, "resident baked snapshot: ", reason);
+		CHECK_MESSAGE(reason.is_empty(), reason);
+	}
+	// The paged V4 package from the same bake: written (its writer applies the same reconstruction rule), loaded, and its
+	// paged snapshot admitted.
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_1582_paged_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	const Error saved = world->save_hlod_paged(path);
+	CHECK_MESSAGE(saved == OK, "save_hlod_paged() returned ", int(saved));
+	if (saved == OK) {
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		Ref<GaussianSplatWorld> loaded = loader.load(path, "", &err);
+		CHECK(err == OK);
+		if (loaded.is_valid() && loaded->has_hlod_paged_source()) {
+			Ref<GaussianSplatHlodRuntimeData> snapshot;
+			String reason;
+			CHECK_MESSAGE(loaded->capture_hlod_runtime_snapshot(snapshot, reason) == OK, "paged snapshot: ", reason);
+			CHECK((snapshot.is_valid() && snapshot->is_paged()));
+		} else {
+			FAIL("the paged package did not load as a paged HLOD world");
+		}
+		loaded.unref();
+	}
+	DirAccess::remove_absolute(path);
+}
+
 } // namespace TestHlodResidentAutoTreeSnap

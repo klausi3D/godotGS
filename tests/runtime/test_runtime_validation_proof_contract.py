@@ -2949,12 +2949,13 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
 
     def test_orthographic_binding_route_and_payload_corruptions_fail(self) -> None:
         corruptions = {
-            "camera_projection": 0, "hlod_active": True, "hlod_reason": "resource_ledger_warmup_or_unavailable",
-            "hlod_selected_nodes": 1, "hlod_selected_splats": 2, "hlod_selected_parents": 1,
+            # One-route PR-9: the old refused-view values (path c) are now corruptions of an orthographic sample.
+            "camera_projection": 0, "hlod_active": False, "hlod_reason": "unsupported_view_or_material",
+            "hlod_selected_nodes": 0, "hlod_selected_splats": 1, "hlod_selected_parents": 1,
             "hlod_bound_relative": True, "hlod_bound_atlas_valid": False, "hlod_canonical_atlas_valid": False,
             "hlod_canonical_world_submission_active": True, "hlod_relative_world_submission_active": True,
-            "stage_metrics_valid": False, "stage_cull_route_uid": "INSTANCE.CULL.HLOD_CPU",
-            "cull_route_uid": "INSTANCE.CULL.HLOD_CPU", "sort_route_uid": "INSTANCE.SORT.CPU",
+            "stage_metrics_valid": False, "stage_cull_route_uid": "INSTANCE.CULL.GPU",
+            "cull_route_uid": "INSTANCE.CULL.GPU", "cull_route_reason": "stale_gpu_path", "sort_route_uid": "INSTANCE.SORT.CPU",
             "stage_sort_sorted_count": 0, "sorted_splats": 0, "rendered_content": False,
             "stage_cull_status": "failed", "stage_sort_status": "failed",
             "stage_raster_status": "failed", "stage_composite_status": "failed",
