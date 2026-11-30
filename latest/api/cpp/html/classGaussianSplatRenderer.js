@@ -355,6 +355,7 @@ var classGaussianSplatRenderer =
     [ "hlod_edit_committed_here", "classGaussianSplatRenderer.html#a2eaff5b07e3a740b849a32525074f72f", null ],
     [ "hlod_edit_served", "classGaussianSplatRenderer.html#a76ff858c863671bd8e3d0fc9b42bfb66", null ],
     [ "hlod_light_view_caps", "classGaussianSplatRenderer.html#aa80e27f9fc11c5bb1cd0e5a95b8649cb", null ],
+    [ "hlod_lod_off_verdict", "classGaussianSplatRenderer.html#a72909bb29bcb5caab39b18010f5093ae", null ],
     [ "hlod_prepared_contract_change", "classGaussianSplatRenderer.html#aa9dd2af7671643c227d7e1d4320f3570", null ],
     [ "hlod_row_generation", "classGaussianSplatRenderer.html#a31e8e0a3c112daf12194d7b1e6a3f1b4", null ],
     [ "hlod_shadow_colour_refused", "classGaussianSplatRenderer.html#a89e1cbd9ad13ec987a52e7072b3bbc01", null ],

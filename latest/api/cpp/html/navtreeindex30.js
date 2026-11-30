@@ -1,5 +1,6 @@
 var NAVTREEINDEX30 =
 {
+"structAutoTuneResult.html#a9564d44420118a8b2689aee44db45bb1":[1,0,50,0],
 "structAutoTuneResult.html#adc46344f3e1b36d1966ccfbe18f0511e":[1,0,50,3],
 "structAutoTuneResult.html#afb613b533ad167c2f47c563fe0afe56a":[1,0,50,1],
 "structBatchedAsyncReadback_1_1ReadbackRequest.html":[1,0,51,0],
@@ -248,6 +249,5 @@ var NAVTREEINDEX30 =
 "structFramebufferCopyParams.html#a6e886765374b69f60b04e95fdb82c74f":[1,0,77,1],
 "structFramebufferCopyParams.html#ad647a9f991ce27472f03a4f6c3871cbf":[1,0,77,4],
 "structFramebufferCopyParams.html#af215529a1edac9297abc23dd778cd6e6":[1,0,77,0],
-"structFrustumCullParamsGPU.html":[1,0,79],
-"structFrustumCullParamsGPU.html#a0be88b7d3d30a4e42874b1b67b7d35c3":[1,0,79,7]
+"structFrustumCullParamsGPU.html":[1,0,79]
 };

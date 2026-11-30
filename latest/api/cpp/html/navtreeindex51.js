@@ -1,5 +1,6 @@
 var NAVTREEINDEX51 =
 {
+"structGaussianStreamingTypes_1_1SchedulerState.html#a16618431a2e1d3c1349b268a368f4c81":[0,0,14,8,51],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a16618431a2e1d3c1349b268a368f4c81":[1,0,10,8,51],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a1baa4b3d071043f68ffbe6f82e082505":[0,0,14,8,24],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a1baa4b3d071043f68ffbe6f82e082505":[1,0,10,8,24],
@@ -248,6 +249,5 @@ var NAVTREEINDEX51 =
 "structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a05fca9e1698f0214fa7adbf3ae3a5ebc":[1,0,139,1,3],
 "structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a1786d8283033e9b5727ffe16946b6b85":[1,0,139,1,13],
 "structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a1a660b8d3541bfcea5009e0ded60acd7":[1,0,139,1,5],
-"structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a1c013988f2f7f0bfe5d76bf73ee89a9f":[1,0,139,1,11],
-"structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a21b153f16dc2ac6c4a9f0d0b16ef78e7":[1,0,139,1,6]
+"structGsqPagedChunkPayloadSource_1_1DecodeStats.html#a1c013988f2f7f0bfe5d76bf73ee89a9f":[1,0,139,1,11]
 };

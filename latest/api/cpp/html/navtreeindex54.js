@@ -1,5 +1,6 @@
 var NAVTREEINDEX54 =
 {
+"structPackedGaussianQuantized.html#af7458dd0caf2802772d45e0777769a2d":[1,0,197,10],
 "structPackedSphericalHarmonics.html":[1,0,198],
 "structPackedSphericalHarmonics.html#aa95e0a0f86965e209f621cd8eb456a46":[1,0,198,0],
 "structPackedSphericalHarmonics.html#ada6e22655e1b6ec81bc9f78148998f84":[1,0,198,1],
@@ -248,6 +249,5 @@ var NAVTREEINDEX54 =
 "structQuantizationConfig.html#a7fc069bd99f08bd9802a3c6fa10f8a56":[1,0,218,4],
 "structQuantizationConfig.html#a81621b07338b6554f8270edd6bfeee6f":[1,0,218,10],
 "structQuantizationConfig.html#aa210f350da9a1a1a96d0e1cd90c61344":[1,0,218,2],
-"structQuantizationConfig.html#aa4f106bf3b8f69b6770c2b1553fa7996":[1,0,218,9],
-"structQuantizationConfig.html#ad0b3efccc109aa22a66123e9a33b0e3e":[1,0,218,5]
+"structQuantizationConfig.html#aa4f106bf3b8f69b6770c2b1553fa7996":[1,0,218,9]
 };

@@ -1,5 +1,6 @@
 var NAVTREEINDEX32 =
 {
+"structGaussian.html#a289d33d9a7ec2038dc8c66038d93a7dc":[1,0,80,6],
 "structGaussian.html#a4572a3bdd045f048d01e9b27814e1c91":[1,0,80,4],
 "structGaussian.html#a66aa515b3549ef8892dbc9f2fa6b19ca":[1,0,80,3],
 "structGaussian.html#a70302f3f7c29a5f27c916f37aa62cfe9":[1,0,80,7],
@@ -248,6 +249,5 @@ var NAVTREEINDEX32 =
 "structGaussianRenderDebug_1_1DebugState.html#a630235636ee6ed3cc84ce7c12e2f1446":[1,0,2,4,12],
 "structGaussianRenderDebug_1_1DebugState.html#a67c657d8795b3928db49f1179c9bde8b":[0,0,3,4,10],
 "structGaussianRenderDebug_1_1DebugState.html#a67c657d8795b3928db49f1179c9bde8b":[1,0,2,4,10],
-"structGaussianRenderDebug_1_1DebugState.html#a683605bec446f4e754841134d355e995":[0,0,3,4,25],
-"structGaussianRenderDebug_1_1DebugState.html#a683605bec446f4e754841134d355e995":[1,0,2,4,25]
+"structGaussianRenderDebug_1_1DebugState.html#a683605bec446f4e754841134d355e995":[0,0,3,4,25]
 };

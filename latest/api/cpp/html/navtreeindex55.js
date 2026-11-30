@@ -1,5 +1,6 @@
 var NAVTREEINDEX55 =
 {
+"structQuantizationConfig.html#ad0b3efccc109aa22a66123e9a33b0e3e":[1,0,218,5],
 "structQuantizationConfig.html#ad7ab438a6234df1c10e2c948301445af":[1,0,218,0],
 "structRasterDebugCounters.html":[1,0,220],
 "structRasterDebugCounters.html#a129f75263054f0dd267db02df5f169e3":[1,0,220,9],
@@ -248,6 +249,5 @@ var NAVTREEINDEX55 =
 "structRenderInstancingOrchestrator_1_1InstanceReadinessResult.html#a008b1a5d6ae0611f3087c0d05c9a4efd":[1,0,236,1,0],
 "structRenderInstancingOrchestrator_1_1InstanceReadinessResult.html#a335c0640af8f6b247fd92320e3499c12":[1,0,236,1,1],
 "structRenderOutputOrchestrator_1_1Dependencies.html":[1,0,237,1],
-"structRenderOutputOrchestrator_1_1Dependencies.html#a3c951ce7fbe7caaea15cc566bea847a3":[1,0,237,1,3],
-"structRenderOutputOrchestrator_1_1Dependencies.html#a41112f4abb3ab59065e473a0fb518432":[1,0,237,1,2]
+"structRenderOutputOrchestrator_1_1Dependencies.html#a3c951ce7fbe7caaea15cc566bea847a3":[1,0,237,1,3]
 };

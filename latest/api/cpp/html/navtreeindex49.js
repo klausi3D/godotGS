@@ -1,5 +1,6 @@
 var NAVTREEINDEX49 =
 {
+"structGaussianSplatting_1_1TileSplatAuditSnapshot.html#a24b4b529e28c020eafa32c9b7a475339":[0,0,12,69,5],
 "structGaussianSplatting_1_1TileSplatAuditSnapshot.html#a24b4b529e28c020eafa32c9b7a475339":[1,0,9,68,5],
 "structGaussianSplatting_1_1TileSplatAuditSnapshot.html#a29a3bc2da33f25e292da46e55bcae3a1":[0,0,12,69,1],
 "structGaussianSplatting_1_1TileSplatAuditSnapshot.html#a29a3bc2da33f25e292da46e55bcae3a1":[1,0,9,68,1],
@@ -248,6 +249,5 @@ var NAVTREEINDEX49 =
 "structGaussianStreamingTypes_1_1AtlasAssetState.html#a340a0fd4c2b50451889c2fa7d2483759":[0,0,14,3,14],
 "structGaussianStreamingTypes_1_1AtlasAssetState.html#a340a0fd4c2b50451889c2fa7d2483759":[1,0,10,3,14],
 "structGaussianStreamingTypes_1_1AtlasAssetState.html#a36a50c30d7398bef89afb195bbfde498":[0,0,14,3,8],
-"structGaussianStreamingTypes_1_1AtlasAssetState.html#a36a50c30d7398bef89afb195bbfde498":[1,0,10,3,8],
-"structGaussianStreamingTypes_1_1AtlasAssetState.html#a37d59e9f267cd73c6fc2772d716ed4d9":[0,0,14,3,18]
+"structGaussianStreamingTypes_1_1AtlasAssetState.html#a36a50c30d7398bef89afb195bbfde498":[1,0,10,3,8]
 };

@@ -1,5 +1,6 @@
 var NAVTREEINDEX60 =
 {
+"structVRAMDebugStats.html#aee200bf57600bb063f1386971c866728":[1,0,310,3],
 "structVRAMDebugStats.html#af0f06aff415c274d8a2558dbf0a9d6cb":[1,0,310,4],
 "structVRAMDebugStats.html#af7ea32371b4e28176ffb14f2deead9ec":[1,0,310,22],
 "structVisibleChunkRefGPU.html":[1,0,307],
@@ -248,6 +249,5 @@ var NAVTREEINDEX60 =
 "structgs__hlod_1_1CellMergeMoments.html#af866ccb38358a3369fb7b3f352f602d6":[0,0,21,11,5],
 "structgs__hlod_1_1CellMergeMoments.html#af866ccb38358a3369fb7b3f352f602d6":[1,0,14,11,5],
 "structgs__hlod_1_1InteriorBakeParams.html":[0,0,21,14],
-"structgs__hlod_1_1InteriorBakeParams.html":[1,0,14,14],
-"structgs__hlod_1_1InteriorBakeParams.html#a365c16158502843dd76adde1cf4307a7":[0,0,21,14,5]
+"structgs__hlod_1_1InteriorBakeParams.html":[1,0,14,14]
 };

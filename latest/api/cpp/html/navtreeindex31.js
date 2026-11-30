@@ -1,5 +1,6 @@
 var NAVTREEINDEX31 =
 {
+"structFrustumCullParamsGPU.html#a0be88b7d3d30a4e42874b1b67b7d35c3":[1,0,79,7],
 "structFrustumCullParamsGPU.html#a1a284e8a2873374d6f30113b1713c186":[1,0,79,11],
 "structFrustumCullParamsGPU.html#a1bd01525894b711f4c8bf4c4ad7cdf0a":[1,0,79,10],
 "structFrustumCullParamsGPU.html#a37ebbd5ea5853a8459678a06b3c41e2d":[1,0,79,15],
@@ -248,6 +249,5 @@ var NAVTREEINDEX31 =
 "structGSUploadSizing_1_1Slice.html#afe4ac5107c92c5dc8b70ff18497d6554":[0,0,49,0,0],
 "structGSUploadSizing_1_1Slice.html#afe4ac5107c92c5dc8b70ff18497d6554":[1,0,36,0,0],
 "structGaussian.html":[1,0,80],
-"structGaussian.html#a188ec6841b6fbac05fe7420dbdd33157":[1,0,80,2],
-"structGaussian.html#a289d33d9a7ec2038dc8c66038d93a7dc":[1,0,80,6]
+"structGaussian.html#a188ec6841b6fbac05fe7420dbdd33157":[1,0,80,2]
 };

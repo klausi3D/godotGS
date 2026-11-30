@@ -1,5 +1,6 @@
 var NAVTREEINDEX25 =
 {
+"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76aba8ec9202c78851a5c6c08ee57a42227":[0,0,12,3,2,19],
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76ad37bf7f14f94443997717a73db40b1d6":[0,0,12,3,2,12],
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76ad6f174c6a48b4e12aebd3bea06a6738b":[0,0,12,3,2,27],
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76ad785262ce06b73c8d17c951f5cdbfe92":[0,0,12,3,2,39],
@@ -248,6 +249,5 @@ var NAVTREEINDEX25 =
 "namespacegs__hlod__bundle.html#a84ea7cd0bbb53ca7859883b6ba584688":[0,0,23,38],
 "namespacegs__hlod__bundle.html#a851658f14e579b533b96e30e59fbca30":[0,0,23,17],
 "namespacegs__hlod__bundle.html#a86025d47eff86c4acb8e9b91948bfae8":[0,0,23,56],
-"namespacegs__hlod__bundle.html#a8c54fd38cbbaba9b9ce02489c4160d19":[0,0,23,32],
-"namespacegs__hlod__bundle.html#a8d21fb4e90c60b0db1b0c492cfd6c5c0":[0,0,23,27]
+"namespacegs__hlod__bundle.html#a8c54fd38cbbaba9b9ce02489c4160d19":[0,0,23,32]
 };
