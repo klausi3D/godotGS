@@ -1,5 +1,10 @@
 var NAVTREEINDEX55 =
 {
+"structQuantizationChunkGPU.html#a004eefc8cde175a10bfbada7648bb129":[1,0,217,0],
+"structQuantizationChunkGPU.html#a2a52325737e92edb9851102d9a5e8979":[1,0,217,4],
+"structQuantizationChunkGPU.html#a4524a6842654b67fe86983ebd5408961":[1,0,217,3],
+"structQuantizationChunkGPU.html#ad11eee497aa4e3391b3c482b4739e034":[1,0,217,2],
+"structQuantizationChunkGPU.html#afa61d50738e2f67c731b127c207d6d85":[1,0,217,1],
 "structQuantizationConfig.html":[1,0,218],
 "structQuantizationConfig.html#a0c2f18e735471b2a1afbc5259db00416":[1,0,218,7],
 "structQuantizationConfig.html#a20842636b8e25ff8efc979c017f0aec6":[1,0,218,12],
@@ -244,10 +249,5 @@ var NAVTREEINDEX55 =
 "structRenderFrameContextManager_1_1FrameState.html#ad20a5c371b8265ed518c8e3e52825417":[1,0,234,0,5],
 "structRenderFrameContextManager_1_1FrameState.html#ae92190d5bccd62eed06a8868bac6aafd":[1,0,234,0,1],
 "structRenderFrameContextManager_1_1FrameState.html#af2999ecccf4180f560960474fc25199c":[1,0,234,0,2],
-"structRenderFrameContextManager_1_1ViewState.html":[1,0,234,1],
-"structRenderFrameContextManager_1_1ViewState.html#a074ae02964418718f5ca3d742297ab18":[1,0,234,1,5],
-"structRenderFrameContextManager_1_1ViewState.html#a214714b4fa0296399f7ab38d82922fe4":[1,0,234,1,1],
-"structRenderFrameContextManager_1_1ViewState.html#a2265f22649a01eb669192989c4caf861":[1,0,234,1,4],
-"structRenderFrameContextManager_1_1ViewState.html#a39cd6c0ab1d486d4a49f63a5a373549f":[1,0,234,1,2],
-"structRenderFrameContextManager_1_1ViewState.html#a66ef1a56fb3b0bef6fc2c3beb6e2b9a9":[1,0,234,1,6]
+"structRenderFrameContextManager_1_1ViewState.html":[1,0,234,1]
 };

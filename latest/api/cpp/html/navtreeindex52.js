@@ -1,5 +1,10 @@
 var NAVTREEINDEX52 =
 {
+"structGsSplatShadowCaster_1_1Inputs.html#a9fbfa7a12729e558a9d843c6014157f3":[1,0,143,1,6],
+"structGsSplatShadowCaster_1_1Inputs.html#aa5652053e89d63be4506de56abb92e53":[1,0,143,1,5],
+"structGsSplatShadowCaster_1_1Inputs.html#ab8a5c83ec2bee76acc71454a36c985cd":[1,0,143,1,16],
+"structGsSplatShadowCaster_1_1Inputs.html#ac10f2ad6ff31e850a008365e24d59611":[1,0,143,1,12],
+"structGsSplatShadowCaster_1_1Inputs.html#ad0890b7206824418da64db3d93a3cf37":[1,0,143,1,13],
 "structGsSplatShadowCaster_1_1Inputs.html#ada17e4c3746f63b9a9111fc84ea3fbc4":[1,0,143,1,1],
 "structGsSplatShadowCaster_1_1Inputs.html#adfef629021303a2410309ffcfad767e7":[1,0,143,1,9],
 "structGsSplatShadowCaster_1_1Inputs.html#ae99d3c511b6acab7bf580b74042e27d0":[1,0,143,1,11],
@@ -244,10 +249,5 @@ var NAVTREEINDEX52 =
 "structInteractiveUniformData.html#aa04fb0825c9d83be8b7c86b3bb4dfd82":[1,0,167,6],
 "structInteractiveUniformData.html#ab6355db1bb5cc1c6b6310a33bc9cadd8":[1,0,167,3],
 "structInteractiveUniformData.html#abe738d268fc2d79321582f53321fc8ad":[1,0,167,2],
-"structInteractiveUniformData.html#ac7cd2f4221c4736a233420808a1ac3bb":[1,0,167,0],
-"structLODBlendConfig.html":[1,0,185],
-"structLODBlendConfig.html#a5503b304ac0fec8ccc9b262d10b10b56":[1,0,185,0],
-"structLODBlendConfig.html#a811ddd9b6e13f3ba154a79963e3b5ffb":[1,0,185,2],
-"structLODBlendConfig.html#aef7f9630b89e9cf1a360b68aca960df7":[1,0,185,1],
-"structLODConfig.html":[1,0,186]
+"structInteractiveUniformData.html#ac7cd2f4221c4736a233420808a1ac3bb":[1,0,167,0]
 };

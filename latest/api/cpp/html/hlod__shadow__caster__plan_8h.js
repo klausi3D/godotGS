@@ -56,6 +56,7 @@ var hlod__shadow__caster__plan_8h =
     [ "gs_shadow_caster::pancake_depth", "namespacegs__shadow__caster.html#ac47dc1db35c8847dfc1c043040fb8ca7", null ],
     [ "gs_shadow_caster::plan_pass", "namespacegs__shadow__caster.html#a3d9a881e6dc3e47c569d441f1ea108d2", null ],
     [ "gs_shadow_caster::plan_pass", "namespacegs__shadow__caster.html#a3495bc96b468dfcf7f858ebe9f8cb32c", null ],
+    [ "gs_shadow_caster::quantized_payload_supported", "namespacegs__shadow__caster.html#afbd8914eec9c21a68e26b6e1b16cdb55", null ],
     [ "gs_shadow_caster::refusal_reason", "namespacegs__shadow__caster.html#a4d6ba6859aae020258df49fee09a6ca7", null ],
     [ "gs_shadow_caster::retained_refusal_frame", "namespacegs__shadow__caster.html#ae1c38d414d99962c624a53134d31d611", null ],
     [ "gs_shadow_caster::rows_frame_latched", "namespacegs__shadow__caster.html#a12f7968aa175b3cf0a31ef97cae6a2c5", null ]

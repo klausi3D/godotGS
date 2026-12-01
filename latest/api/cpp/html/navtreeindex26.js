@@ -229,7 +229,7 @@ var NAVTREEINDEX26 =
 "namespacegs__shadow__caster.html":[0,0,34],
 "namespacegs__shadow__caster.html#a02074877ccf6387f5fc504c1c3562ef8":[0,0,34,22],
 "namespacegs__shadow__caster.html#a0ddaa997dd7c89d1ae80e1858767ec24":[0,0,34,17],
-"namespacegs__shadow__caster.html#a12f7968aa175b3cf0a31ef97cae6a2c5":[0,0,34,32],
+"namespacegs__shadow__caster.html#a12f7968aa175b3cf0a31ef97cae6a2c5":[0,0,34,33],
 "namespacegs__shadow__caster.html#a1743fed0e72a00512985a671ccb97160":[0,0,34,12],
 "namespacegs__shadow__caster.html#a17ba2ddb7fc4ca6645821430e47f1b5c":[0,0,34,9],
 "namespacegs__shadow__caster.html#a17ba2ddb7fc4ca6645821430e47f1b5ca2fac972ae10676a602047a305a5bf11c":[0,0,34,9,1],

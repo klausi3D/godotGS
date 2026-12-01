@@ -1,5 +1,10 @@
 var NAVTREEINDEX53 =
 {
+"structLODBlendConfig.html":[1,0,185],
+"structLODBlendConfig.html#a5503b304ac0fec8ccc9b262d10b10b56":[1,0,185,0],
+"structLODBlendConfig.html#a811ddd9b6e13f3ba154a79963e3b5ffb":[1,0,185,2],
+"structLODBlendConfig.html#aef7f9630b89e9cf1a360b68aca960df7":[1,0,185,1],
+"structLODConfig.html":[1,0,186],
 "structLODConfig.html#a07b3af0c0dd4f1d3659e7ad793679df5":[1,0,186,3],
 "structLODConfig.html#a0c48597ee4402ee600483cb6ba289b7c":[1,0,186,1],
 "structLODConfig.html#a0e9afe203aa3de42de4880b7b94a7d4e":[1,0,186,10],
@@ -244,10 +249,5 @@ var NAVTREEINDEX53 =
 "structPackedGaussian.html":[1,0,196],
 "structPackedGaussian.html#a1c7dd053f79b596d2c6f4469cc75ece0":[1,0,196,3],
 "structPackedGaussian.html#a283d8602fda23b25723c9fa0acedb777":[1,0,196,7],
-"structPackedGaussian.html#a3697bf34a3c5860218afbdc37cc5d7fb":[1,0,196,2],
-"structPackedGaussian.html#a394844fbda496967b691fc0e131617aa":[1,0,196,6],
-"structPackedGaussian.html#a7390cb3986a67841e43f5c39008b5f9b":[1,0,196,4],
-"structPackedGaussian.html#a739e4376777d650c0c6fef846dc10fe0":[1,0,196,1],
-"structPackedGaussian.html#a9a2d441dac7f01c15f42d33a8767e2fe":[1,0,196,5],
-"structPackedGaussian.html#aa039c1bdbd2e806909fff61af98817b7":[1,0,196,0]
+"structPackedGaussian.html#a3697bf34a3c5860218afbdc37cc5d7fb":[1,0,196,2]
 };

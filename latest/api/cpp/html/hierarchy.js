@@ -137,6 +137,7 @@ var hierarchy =
     [ "ResourceOwnerMismatchContract::Decision", "structResourceOwnerMismatchContract_1_1Decision.html", null ],
     [ "gs_gsq::DecodeContext", "classgs__gsq_1_1DecodeContext.html", null ],
     [ "PayloadPageStore::DecodedPage", "structPayloadPageStore_1_1DecodedPage.html", null ],
+    [ "gs_shadow_face_cull::DecodedSupport", "structgs__shadow__face__cull_1_1DecodedSupport.html", null ],
     [ "PayloadPageStore::DecoderLease", "classPayloadPageStore_1_1DecoderLease.html", null ],
     [ "GsqPagedChunkPayloadSource::DecodeStats", "structGsqPagedChunkPayloadSource_1_1DecodeStats.html", null ],
     [ "GPUBufferManager::DeferredDeletionQueue", "classGPUBufferManager_1_1DeferredDeletionQueue.html", null ],

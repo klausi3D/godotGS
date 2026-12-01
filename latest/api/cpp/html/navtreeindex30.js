@@ -1,5 +1,8 @@
 var NAVTREEINDEX30 =
 {
+"structAttachmentValidationInfo.html":[1,0,49],
+"structAttachmentValidationInfo.html#a0910c15e1e8d99ece719a5712f950a4e":[1,0,49,2],
+"structAttachmentValidationInfo.html#a4f22f0fd76e8209182fb8808382c8689":[1,0,49,1],
 "structAttachmentValidationInfo.html#a538facd340fc17047f2a1ff779d74c54":[1,0,49,0],
 "structAutoTuneResult.html":[1,0,50],
 "structAutoTuneResult.html#a6e3268f6712aef26ca71bd2dcf58c4bf":[1,0,50,4],
@@ -246,8 +249,5 @@ var NAVTREEINDEX30 =
 "structFloat16Utils_1_1QuantizationChunk.html#aaabb18c195aa41dfb306a0fd0a48cf22":[1,0,0,0,3],
 "structFloat16Utils_1_1QuantizationChunk.html#af0567445cc3d13b9762ed7d652a3ff99":[0,0,0,0,1],
 "structFloat16Utils_1_1QuantizationChunk.html#af0567445cc3d13b9762ed7d652a3ff99":[1,0,0,0,1],
-"structFramebufferCopyParams.html":[1,0,77],
-"structFramebufferCopyParams.html#a238b10a2815e836b284dabefe4278a75":[1,0,77,3],
-"structFramebufferCopyParams.html#a3161062bd6b1ba7f2954f487d2fc4dbd":[1,0,77,2],
-"structFramebufferCopyParams.html#a51f42a9882c03dfa2ea282f7f884ecf5":[1,0,77,5]
+"structFramebufferCopyParams.html":[1,0,77]
 };

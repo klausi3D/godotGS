@@ -1,5 +1,10 @@
 var NAVTREEINDEX60 =
 {
+"structVRAMDebugStats.html#a18759b1d490974cc29a620a1c36ce744":[1,0,310,17],
+"structVRAMDebugStats.html#a1cd130cc9fe8307c88b8d5c6db568bde":[1,0,310,21],
+"structVRAMDebugStats.html#a2ce45af3db2f989d44fb6b2dd2a5e71e":[1,0,310,8],
+"structVRAMDebugStats.html#a319c404fb66949b272161fe9d60ca52d":[1,0,310,6],
+"structVRAMDebugStats.html#a31d82d0ea57d7c46b7a32998652e0f8d":[1,0,310,10],
 "structVRAMDebugStats.html#a3bf911272ffcf4bd88aa87513b5096e2":[1,0,310,13],
 "structVRAMDebugStats.html#a46da5450ac83b086319fdd86c07e9a2a":[1,0,310,16],
 "structVRAMDebugStats.html#a4dc8021682c203b949114a8710926cfd":[1,0,310,19],
@@ -244,10 +249,5 @@ var NAVTREEINDEX60 =
 "structgs__hlod_1_1BakeResult.html#ae31a9ff705a55d4ba422a6d5f09aecdb":[1,0,14,6,2],
 "structgs__hlod_1_1BoundsAccumulator.html":[0,0,21,38],
 "structgs__hlod_1_1BoundsAccumulator.html":[1,0,14,38],
-"structgs__hlod_1_1BoundsAccumulator.html#a6cfbfb5113fa8aecc0a20b8cd72df3cc":[0,0,21,38,3],
-"structgs__hlod_1_1BoundsAccumulator.html#a6cfbfb5113fa8aecc0a20b8cd72df3cc":[1,0,14,38,3],
-"structgs__hlod_1_1BoundsAccumulator.html#aa3e65aa53f83b2db64060d63d3aedc8f":[0,0,21,38,1],
-"structgs__hlod_1_1BoundsAccumulator.html#aa3e65aa53f83b2db64060d63d3aedc8f":[1,0,14,38,1],
-"structgs__hlod_1_1BoundsAccumulator.html#ab333d2353216788fd2cd775a6e859d35":[0,0,21,38,2],
-"structgs__hlod_1_1BoundsAccumulator.html#ab333d2353216788fd2cd775a6e859d35":[1,0,14,38,2]
+"structgs__hlod_1_1BoundsAccumulator.html#a6cfbfb5113fa8aecc0a20b8cd72df3cc":[0,0,21,38,3]
 };

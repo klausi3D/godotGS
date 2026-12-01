@@ -1,5 +1,8 @@
 var NAVTREEINDEX51 =
 {
+"structGaussianStreamingTypes_1_1RequestedChunkState.html#a53e111995a198cb9a3bef69ea0ff2738":[1,0,10,2,2],
+"structGaussianStreamingTypes_1_1RequestedChunkState.html#a9d5f7e34ea2dd7b7bbb1f398104ae07d":[0,0,14,2,4],
+"structGaussianStreamingTypes_1_1RequestedChunkState.html#a9d5f7e34ea2dd7b7bbb1f398104ae07d":[1,0,10,2,4],
 "structGaussianStreamingTypes_1_1RequestedChunkState.html#aa085df3b9510d083f64a4b53c2e636b6":[0,0,14,2,1],
 "structGaussianStreamingTypes_1_1RequestedChunkState.html#aa085df3b9510d083f64a4b53c2e636b6":[1,0,10,2,1],
 "structGaussianStreamingTypes_1_1RequestedChunkState.html#aa7016bd2f9914b434701514855d1cdd7":[0,0,14,2,5],
@@ -237,17 +240,14 @@ var NAVTREEINDEX51 =
 "structGsSplatShadowCaster_1_1DeformationUniform.html#a8eee593d7892662950e1ae8cc47f2853":[1,0,143,0,6],
 "structGsSplatShadowCaster_1_1DeformationUniform.html#ade9f82d07b8a4a0a47fd155ea0d38a0d":[1,0,143,0,2],
 "structGsSplatShadowCaster_1_1Inputs.html":[1,0,143,1],
-"structGsSplatShadowCaster_1_1Inputs.html#a1d91c203917731feca8e1d5704bf35a2":[1,0,143,1,13],
-"structGsSplatShadowCaster_1_1Inputs.html#a1f9997016c486f83bd2202b64f578f98":[1,0,143,1,12],
+"structGsSplatShadowCaster_1_1Inputs.html#a1d91c203917731feca8e1d5704bf35a2":[1,0,143,1,15],
+"structGsSplatShadowCaster_1_1Inputs.html#a1f9997016c486f83bd2202b64f578f98":[1,0,143,1,14],
 "structGsSplatShadowCaster_1_1Inputs.html#a2e06a3257a6d36e07b978791e34f10ec":[1,0,143,1,4],
 "structGsSplatShadowCaster_1_1Inputs.html#a3be47e0ac4959e09fa0d7578ea38d512":[1,0,143,1,3],
 "structGsSplatShadowCaster_1_1Inputs.html#a5fa413e7b7dc39f10479e9c717386a25":[1,0,143,1,0],
 "structGsSplatShadowCaster_1_1Inputs.html#a63d6aa029bc2ff65c7b22ea2dc522a99":[1,0,143,1,10],
 "structGsSplatShadowCaster_1_1Inputs.html#a69f75bf16a090277793a8fb58e7d5392":[1,0,143,1,8],
 "structGsSplatShadowCaster_1_1Inputs.html#a780decaf4951dfdfa935a26e31eab038":[1,0,143,1,2],
-"structGsSplatShadowCaster_1_1Inputs.html#a81ab06b91faeb8ae6184fc1fe70f5632":[1,0,143,1,15],
-"structGsSplatShadowCaster_1_1Inputs.html#a9055ac89a0320a3b4876f9b83c1678b8":[1,0,143,1,7],
-"structGsSplatShadowCaster_1_1Inputs.html#a9fbfa7a12729e558a9d843c6014157f3":[1,0,143,1,6],
-"structGsSplatShadowCaster_1_1Inputs.html#aa5652053e89d63be4506de56abb92e53":[1,0,143,1,5],
-"structGsSplatShadowCaster_1_1Inputs.html#ab8a5c83ec2bee76acc71454a36c985cd":[1,0,143,1,14]
+"structGsSplatShadowCaster_1_1Inputs.html#a81ab06b91faeb8ae6184fc1fe70f5632":[1,0,143,1,17],
+"structGsSplatShadowCaster_1_1Inputs.html#a9055ac89a0320a3b4876f9b83c1678b8":[1,0,143,1,7]
 };

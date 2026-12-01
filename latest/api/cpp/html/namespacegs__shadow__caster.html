@@ -142,6 +142,7 @@ Enumerations</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
 <tr class="memitem:a4d6ba6859aae020258df49fee09a6ca7" id="r_a4d6ba6859aae020258df49fee09a6ca7"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4d6ba6859aae020258df49fee09a6ca7">refusal_reason</a> (<a class="el" href="#a3d82421984d4cb0270b1196113a64d39">Refusal</a> p_refusal)</td></tr>
+<tr class="memitem:afbd8914eec9c21a68e26b6e1b16cdb55" id="r_afbd8914eec9c21a68e26b6e1b16cdb55"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afbd8914eec9c21a68e26b6e1b16cdb55">quantized_payload_supported</a> (uint32_t p_position_bits, uint32_t p_scale_bits)</td></tr>
 <tr class="memitem:aace4081ef16c2eb94e4798ec4b295020" id="r_aace4081ef16c2eb94e4798ec4b295020"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a3d82421984d4cb0270b1196113a64d39">Refusal</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aace4081ef16c2eb94e4798ec4b295020">current_rows_refusal</a> (const <a class="el" href="structgs__shadow__caster_1_1FrameRecord.html">FrameRecord</a> &amp;p_record, const <a class="el" href="structgs__hlod__bundle_1_1Rows.html">gs_hlod_bundle::Rows</a> &amp;p_rows, const LocalVector&lt; uint64_t &gt; &amp;p_keys)</td></tr>
 <tr class="memitem:acbe9c384f888f2616c6e8a99b4419e82" id="r_acbe9c384f888f2616c6e8a99b4419e82"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acbe9c384f888f2616c6e8a99b4419e82">entered_rows</a> (const <a class="el" href="structgs__shadow__caster_1_1FrameRecord.html">FrameRecord</a> &amp;p_previous, const <a class="el" href="structgs__shadow__caster_1_1FrameRecord.html">FrameRecord</a> &amp;p_current)</td></tr>
 <tr class="memitem:a12f7968aa175b3cf0a31ef97cae6a2c5" id="r_a12f7968aa175b3cf0a31ef97cae6a2c5"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a12f7968aa175b3cf0a31ef97cae6a2c5">rows_frame_latched</a> (uint64_t p_frame, uint64_t p_bundle, uint64_t p_synced_frame, uint64_t p_synced_bundle)</td></tr>
@@ -892,6 +893,35 @@ Functions</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_check_slots</em></span><span class="paramdefsep"> = </span><span class="paramdefval">true</span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="afbd8914eec9c21a68e26b6e1b16cdb55" name="afbd8914eec9c21a68e26b6e1b16cdb55"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afbd8914eec9c21a68e26b6e1b16cdb55">&#9670;&#160;</a></span>quantized_payload_supported()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_shadow_caster::quantized_payload_supported </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_position_bits</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_scale_bits</em></span>&#160;)</td>
         </tr>
       </table>
   </td>
