@@ -2370,7 +2370,10 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
             buffers.max_chunk_splats == record.max_chunk_splats && valid_buffer(buffers.atlas_gaussian_buffer) &&
             valid_buffer(buffers.instance_buffer) && valid_buffer(buffers.chunk_meta_buffer) &&
             valid_buffer(buffers.hlod_page_table_buffer) &&
-            valid_buffer(buffers.visible_chunk_buffer);
+            valid_buffer(buffers.visible_chunk_buffer) &&
+            // The payload layout the record names is the bundle's; a quantized one also needs its bounds table (A7b).
+            record.quantized == state.hlod_relative.quantized &&
+            (!record.quantized || (buffers.quantization_required && valid_buffer(buffers.quantization_buffer)));
     // Cube views arrive before Godot converts this light's combined mesh/splat cube into the atlas. Explicit type
     // and projection checks prevent identity cameras or direct paraboloids from masquerading as directional views.
     // The instance-slot limit binds the list this view finally draws (finish_slots below), not the uncapped light list.
@@ -2383,6 +2386,13 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
     if (OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_DISABLE_SHADOW_CASTER_PASS") == "1") {
         plan = gs_shadow_caster::PassPlan();
         plan.refusal = gs_shadow_caster::Refusal::PIPELINE_UNAVAILABLE;
+    }
+    // A7b forcing control (#1593): the behaviour before the quantized caster lift, where every quantized payload refused.
+    // The quantized shadow proof (tests/runtime/test_hlod_resident_main_view.gd) must then see no cast pass.
+    if (plan.draws() && record.quantized && OS::get_singleton() &&
+            OS::get_singleton()->get_environment("GODOTGS_TEST_SHADOW_CASTER_REFUSE_QUANTIZED") == "1") {
+        plan = gs_shadow_caster::PassPlan();
+        plan.refusal = gs_shadow_caster::Refusal::QUANTIZED_PAYLOAD;
     }
 #endif
     bool listed_view = false;
@@ -2399,6 +2409,8 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
         inputs.chunk_meta_buffer = buffers.chunk_meta_buffer;
         inputs.draw_list_buffer = buffers.visible_chunk_buffer;
         inputs.page_table_buffer = buffers.hlod_page_table_buffer;
+        inputs.quantized = record.quantized;
+        inputs.quantization_buffer = record.quantized ? buffers.quantization_buffer : RID();
         inputs.draw_count = record.draw_count;
         inputs.slot_stride = record.max_chunk_splats;
         inputs.instance_slots = plan.instance_slots;
@@ -2500,6 +2512,7 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
         }
     }
     state.hlod_shadow_caster_stats.record(get_frame_state().frame_counter, plan);
+    state.hlod_shadow_caster_stats.record_payload(plan, record.quantized);
     state.hlod_shadow_caster_stats.record_list(plan, listed_view, listed_records, available_records);
     if (p_offscreen_only && plan.draws()) {
         state.hlod_shadow_offscreen_stats.record_cast();

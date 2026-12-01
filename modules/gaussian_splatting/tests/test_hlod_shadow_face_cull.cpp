@@ -1215,4 +1215,69 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters][LightView] a cap change that
 	CHECK(refreshes(70));
 }
 
+// A7b (#1593): a quantized object chunk is bounded over its records as the caster decodes them, so it culls like the raw
+// chunk. The decoded support must be within one quantization step of the raw support, and must follow the decode
+// (a decode that ignored the quantized offset would collapse every splat onto the chunk minimum).
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] a quantized chunk's caster support is its decoded payload's (A7b, #1593)") {
+	RandomPCG rng(0x1593a7bu);
+	LocalVector<Gaussian> gaussians;
+	for (int i = 0; i < 48; ++i) {
+		Gaussian g;
+		g.position = Vector3(rng.random(-2.0f, 3.0f), rng.random(-1.0f, 1.0f), rng.random(0.5f, 4.0f));
+		g.scale = Vector3(rng.random(0.02f, 0.3f), rng.random(0.02f, 0.3f), rng.random(0.02f, 0.3f));
+		g.rotation = Quaternion();
+		g.opacity = 0.9f;
+		gaussians.push_back(g);
+	}
+	for (uint32_t bits : { 8u, 12u, 16u }) {
+		CAPTURE(bits);
+		ChunkQuantizationInfo info;
+		info.compute_from_gaussians(gaussians, 0, gaussians.size(), bits, bits, true);
+		ChunkQuantizationGPU quant = {};
+		for (int a = 0; a < 3; ++a) {
+			quant.position_min[a] = info.position_min[a];
+			quant.position_range[a] = info.position_range[a];
+			quant.scale_min[a] = info.scale_min[a];
+			quant.scale_range[a] = info.scale_range[a];
+		}
+		quant.position_bits = quant.scale_bits = bits;
+		LocalVector<PackedGaussian> raw;
+		LocalVector<PackedGaussianQuantized> packed;
+		raw.resize(gaussians.size());
+		packed.resize(gaussians.size());
+		SHCompressionMetrics metrics;
+		for (uint32_t i = 0; i < gaussians.size(); ++i) {
+			pack_gaussian(gaussians[i], raw[i], metrics, nullptr, 0, 0, 0);
+			pack_gaussian_quantized(gaussians[i], info, 0, packed[i], metrics, nullptr, 0, 0, 0);
+		}
+		double step_p = 0.0, step_s = 0.0;
+		for (int a = 0; a < 3; ++a) {
+			step_p += std::pow(0.5 * double(quant.position_range[a]) / double((1u << bits) - 1u), 2.0);
+			step_s = std::fmax(step_s, 0.5 * double(quant.scale_range[a]) / double((1u << bits) - 1u));
+		}
+		step_p = std::sqrt(step_p);
+		for (uint32_t i = 0; i < gaussians.size(); ++i) {
+			const gs_shadow_face_cull::DecodedSupport d = gs_shadow_face_cull::decode_quantized_support(packed[i], quant);
+			for (int a = 0; a < 3; ++a) {
+				CHECK(std::fabs(double(d.position[a]) - double(gaussians[i].position[a])) <= step_p + 1e-5);
+				CHECK(std::fabs(double(d.scale[a]) - double(gaussians[i].scale[a])) <= step_s + 1e-5);
+			}
+		}
+		const Vector3 center(0.5f, 0.0f, 2.0f);
+		real_t raw_radius = 0, quantized_radius = 0;
+		if (!gs_shadow_face_cull::local_support_radius(raw.ptr(), raw.size(), center, raw_radius) ||
+				!gs_shadow_face_cull::quantized_local_support_radius(packed.ptr(), packed.size(), quant, center, quantized_radius)) {
+			FAIL("support radius refused a finite fixture");
+			return;
+		}
+		CHECK(std::fabs(double(quantized_radius) - double(raw_radius)) <= step_p + 3.0 * step_s + 1e-5);
+		// Scales not quantized: the shared decode substitutes 1, so does the mirror.
+		ChunkQuantizationGPU unscaled = quant;
+		unscaled.scale_bits = 0;
+		CHECK(gs_shadow_face_cull::decode_quantized_support(packed[0], unscaled).scale[1] == 1.0f);
+	}
+	real_t unused = 0;
+	CHECK_FALSE(gs_shadow_face_cull::quantized_local_support_radius(nullptr, 1, ChunkQuantizationGPU{}, Vector3(), unused));
+}
+
 } // namespace TestHlodShadowFaceCull

@@ -48,6 +48,10 @@ public:
 		RID chunk_meta_buffer;
 		RID page_table_buffer;
 		RID draw_list_buffer; // DrawnNodeGPU[] of the relative bundle (visible_chunk_buffer).
+		// The atlas holds PackedGaussianQuantized records (A7b, #1593): the quantized shader variant draws them, with the
+		// bundle's ChunkQuantizationGPU table at binding 9. Planning has already refused an unsupported quantized layout.
+		bool quantized = false;
+		RID quantization_buffer;
 		uint32_t draw_count = 0;
 		uint32_t slot_stride = 0; // max_chunk_splats
 		uint32_t instance_slots = 0; // draw_count * slot_stride
@@ -71,13 +75,17 @@ public:
 	bool draw(RenderingDevice *p_device, RID p_shadow_framebuffer, const Rect2i &p_atlas_rect,
 			const Projection &p_light_from_frame, const Inputs &p_inputs, String &r_error);
 	void clear();
+	// The defines that select the payload variant of shaders/gs_shadow_caster.glsl (test defines excluded). The RD-only
+	// GPU tests compile the production shader with exactly these.
+	static Vector<String> payload_defines(bool p_quantized);
 	uint64_t get_owned_buffer_bytes() const {
 		return uint64_t(row_cast_capacity) * sizeof(uint32_t) + (deformation_buffer.is_valid() ? sizeof(DeformationUniform) : 0) +
 				uint64_t(view_draw_capacity) * sizeof(DrawnNodeGPU);
 	}
 
 private:
-	bool _ensure_shader(RenderingDevice *p_device, String &r_error);
+	bool _ensure_shader(RenderingDevice *p_device, bool p_quantized, String &r_error);
+	void _free_shader();
 	bool _upload_row_casts(RenderingDevice *p_device, const LocalVector<uint32_t> &p_row_casts, String &r_error);
 	void _free_row_cast_buffer();
 	bool _upload_deformation(RenderingDevice *p_device, const DeformationUniform &p_deformation, String &r_error);
@@ -91,6 +99,7 @@ private:
     uint32_t test_game_shader_variant = 0;
 #endif
 	RID shader;
+	bool shader_quantized = false; // The payload variant `shader` was compiled for.
 	GaussianSplatting::BufferOwnership shader_owner;
 	PipelineCacheRD pipeline_cache;
 	// Row cast flags (uint per row), re-uploaded only when they change. Freed by clear() through its owner.

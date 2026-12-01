@@ -1684,10 +1684,17 @@ bool hlod_build_bundle(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd,
                         size_t(meta.splat_count) * sizeof(PackedGaussian));
         geometry.payload = gs_shadow_refresh::hash_value(geometry.payload, meta.flags);
         // Per-view caster lists (hlod_shadow_face_cull.h) bound the chunk by its payload's own three-sigma support.
-        // The quantized payload never casts (Refusal::QUANTIZED_PAYLOAD), so it stays unbounded and never culled.
-        if (!p_quantized && uint64_t(meta.atlas_base) + meta.splat_count <= uint64_t(p_instances.raw.size()) &&
-                gs_shadow_face_cull::local_support_radius(p_instances.raw.ptr() + meta.atlas_base, meta.splat_count,
-                        geometry.bounds.get_center(), geometry.support_radius)) {
+        // A quantized chunk is bounded over its records as the caster decodes them (A7b, #1593), so it culls exactly as
+        // the raw chunk does; a chunk that cannot be bounded stays unbounded (never culled).
+        const bool bounded = p_quantized
+                ? k < p_instances.quantization.size() &&
+                        uint64_t(meta.atlas_base) + meta.splat_count <= uint64_t(p_instances.quantized.size()) &&
+                        gs_shadow_face_cull::quantized_local_support_radius(p_instances.quantized.ptr() + meta.atlas_base,
+                                meta.splat_count, p_instances.quantization[k], geometry.bounds.get_center(), geometry.support_radius)
+                : uint64_t(meta.atlas_base) + meta.splat_count <= uint64_t(p_instances.raw.size()) &&
+                        gs_shadow_face_cull::local_support_radius(p_instances.raw.ptr() + meta.atlas_base, meta.splat_count,
+                                geometry.bounds.get_center(), geometry.support_radius);
+        if (bounded) {
             geometry.support_kind = gs_shadow_face_cull::SUPPORT_LOCAL_SPHERE;
         }
         meta.atlas_base += records;
@@ -3784,7 +3791,10 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         instance_casters.instance_records = state.hlod_instance_draws.size();
         instance_casters.instance_splats = gs_shadow_caster::admitted_instance_splats(state.hlod_instance_region, demands.ptr(),
                 demands.size(), admission, instance_casters.row_casts);
-        instance_casters.quantized = g_quantization_config.per_chunk_quantization;
+        // The payload layout of the relative bundle the casters read, and the bit depths it was packed with (A7b, #1593).
+        instance_casters.quantized = state.hlod_relative.quantized;
+        instance_casters.position_bits = state.hlod_position_bits;
+        instance_casters.scale_bits = state.hlod_scale_bits;
         instance_casters.camera = spec.camera; // The objects' offsets were formed against it (above).
         // The world's placement its records' offsets are formed for: a shadow pass after a move re-forms them
         // (gs_hlod_world_placement::reform_offset, renderer/hlod_shadow_light_view.h).
@@ -4118,6 +4128,12 @@ void GaussianSplatRenderer::test_set_storage_buffer_range_override(int64_t p_byt
 
 void GaussianSplatRenderer::test_set_hlod_hold_world_idle(bool p_hold) {
     get_resource_state().hlod_test_hold_world_idle.store(p_hold, std::memory_order_release);
+}
+
+bool GaussianSplatRenderer::test_set_per_chunk_quantization(bool p_enabled) {
+    const bool previous = g_quantization_config.per_chunk_quantization;
+    g_quantization_config.per_chunk_quantization = p_enabled;
+    return previous;
 }
 
 void GaussianSplatRenderer::test_set_hlod_publication_failure(int p_failure) {

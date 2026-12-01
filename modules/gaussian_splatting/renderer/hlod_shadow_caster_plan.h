@@ -46,7 +46,9 @@ enum class Refusal : uint8_t {
 	NONE = 0,
 	NOT_DIRECTIONAL, // Legacy refusal name: unknown light or a projection inconsistent with the explicit light type.
 	NO_ACTIVE_HLOD_VIEW, // No main view published an active HLOD draw list since the bundle was (re)built.
-	QUANTIZED_PAYLOAD, // The caster shader reads the raw relative payload only.
+	// A quantized payload whose layout the caster cannot decode (quantized_payload_supported is false). A supported
+	// quantized payload casts through the quantized shader variant (ADR instanced HLOD A7b, #1593).
+	QUANTIZED_PAYLOAD,
 	EMPTY_DRAW_LIST,
 	INSTANCE_SLOT_OVERFLOW,
 	BUNDLE_CHANGED, // The relative bundle's buffers are not the ones the record names (rebuilt or released).
@@ -95,10 +97,26 @@ inline const char *refusal_reason(Refusal p_refusal) {
 	return "shadow_caster_unknown";
 }
 
+// Quantized payloads the caster reads (ADR instanced HLOD A7b, #1593): PackedGaussianQuantized records with their
+// ChunkQuantizationGPU bounds at ChunkMetaGPU.quant_base, decoded by the shared shaders/includes/quantization_dequant.glsl
+// exactly as depth_compute.glsl decodes them. Both bit depths must lie in the range that decode uses unclamped
+// (POSITION_BITS_MIN/SCALE_BITS_MIN = 8 there) and that the uint16 slots hold (GS_QUANTIZED_BITS_MAX = 16): a depth
+// outside it would be dequantized at another step than it was packed with, so the caster refuses instead. scale_bits 0
+// (scales not quantized) is outside too: the shared decode then substitutes scale 1.
+static constexpr uint32_t kQuantizedBitsMin = 8;
+static constexpr uint32_t kQuantizedBitsMax = 16;
+
+inline bool quantized_payload_supported(uint32_t p_position_bits, uint32_t p_scale_bits) {
+	return p_position_bits >= kQuantizedBitsMin && p_position_bits <= kQuantizedBitsMax && p_scale_bits >= kQuantizedBitsMin &&
+			p_scale_bits <= kQuantizedBitsMax;
+}
+
 // What the last main view uploaded (written on the render thread by prepare_hlod_frame, read by the shadow passes).
 struct FrameRecord {
 	bool valid = false;
-	bool quantized = false;
+	bool quantized = false; // The relative bundle's payload is PackedGaussianQuantized, packed at the bit depths below.
+	uint32_t position_bits = 0;
+	uint32_t scale_bits = 0;
 	uint32_t draw_count = 0; // World records + instance records in the uploaded list.
 	uint32_t world_records = 0;
 	uint32_t instance_records = 0;
@@ -292,7 +310,7 @@ inline PassPlan plan_pass(const FrameRecord &p_record, bool p_supported_light, b
 		plan.refusal = Refusal::NO_ACTIVE_HLOD_VIEW;
 	} else if (!p_bundle_current) {
 		plan.refusal = Refusal::BUNDLE_CHANGED;
-	} else if (p_record.quantized) {
+	} else if (p_record.quantized && !quantized_payload_supported(p_record.position_bits, p_record.scale_bits)) {
 		plan.refusal = Refusal::QUANTIZED_PAYLOAD;
 	} else if (p_record.draw_count == 0 || p_record.max_chunk_splats == 0 || p_record.casters() == 0) {
 		plan.refusal = Refusal::EMPTY_DRAW_LIST;
@@ -465,6 +483,9 @@ struct FrameStats {
 	// Cast passes whose view list proved the face empty (PassPlan::proven_empty), this frame and over the lifetime.
 	uint32_t faces_proven_empty = 0;
 	uint64_t total_faces_proven_empty = 0;
+	// Cast passes that read a quantized payload (A7b, #1593), this frame and over the lifetime.
+	uint32_t quantized_passes = 0;
+	uint64_t total_quantized_passes = 0;
 	// Light-view object demand (hlod_shadow_light_view.h), summed over this frame's passes (an object counts once per
 	// light view it reaches): admitted, refused by the per-light caps (with their splats), and admitted objects the
 	// previous main view did not draw. `source` names where the last pass's object casters came from.
@@ -484,7 +505,8 @@ struct FrameStats {
 			view_list_passes = whole_list_passes = 0;
 			view_list_records = view_list_available = 0;
 			faces_proven_empty = 0;
-			light_view_objects = light_view_objects_refused = light_view_splats_refused = light_view_objects_off_main = 0;
+			quantized_passes = 0;
+			light_view_objects =light_view_objects_refused = light_view_splats_refused = light_view_objects_off_main = 0;
 		}
 		light_view_objects += p_plan.objects_admitted;
 		light_view_objects_refused += p_plan.objects_refused;
@@ -505,6 +527,13 @@ struct FrameStats {
 			++total_passes_refused;
 			last_refusal = p_plan.refusal;
 		}
+	}
+
+	// After record() for the same pass: a cast pass that read a quantized payload.
+	void record_payload(const PassPlan &p_plan, bool p_quantized) {
+		if (!p_plan.draws() || !p_quantized) { return; }
+		++quantized_passes;
+		++total_quantized_passes;
 	}
 
 	// After record() for the same pass: how a cast pass chose its records.

@@ -642,6 +642,8 @@ void GaussianSplatRenderer::_bind_methods() {
     ClassDB::bind_method(D_METHOD("test_set_hlod_publication_failure", "failure"), &GaussianSplatRenderer::test_set_hlod_publication_failure);
     ClassDB::bind_method(D_METHOD("test_set_hlod_route_limit_override", "bytes"), &GaussianSplatRenderer::test_set_hlod_route_limit_override);
     ClassDB::bind_method(D_METHOD("test_set_hlod_hold_world_idle", "hold"), &GaussianSplatRenderer::test_set_hlod_hold_world_idle);
+    ClassDB::bind_static_method("GaussianSplatRenderer", D_METHOD("test_set_per_chunk_quantization", "enabled"),
+            &GaussianSplatRenderer::test_set_per_chunk_quantization);
     ClassDB::bind_method(D_METHOD("test_observe_hlod_publication", "request_id"), &GaussianSplatRenderer::test_observe_hlod_publication, DEFVAL(0));
     ClassDB::bind_method(D_METHOD("test_hlod_foreign_device_publication"), &GaussianSplatRenderer::test_hlod_foreign_device_publication);
     ClassDB::bind_method(D_METHOD("test_set_hlod_grading", "grading"), &GaussianSplatRenderer::set_color_grading);

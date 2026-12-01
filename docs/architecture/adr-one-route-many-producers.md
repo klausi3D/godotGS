@@ -899,8 +899,9 @@ The harness comments that PR-auto has not landed (`:97-99`, `:999`) are stale: P
 7. **An empty light face** pushes a placeholder record (`renderer/hlod_shadow_face_cull.h:286-289`),
    and the pass reports `rastered_splat_count = plan.casters` (`renderer.cpp:2382`). The S1 counter
    therefore overstates what reached the face (PR-3).
-8. **Quantized payloads** are refused as casters (`shadow_caster_quantized_payload_unsupported`,
-   `renderer/hlod_shadow_caster_plan.h:66`; instanced-HLOD ADR A7b).
+8. **Quantized payloads** were refused as casters (`shadow_caster_quantized_payload_unsupported`;
+   instanced-HLOD ADR A7b). Lifted by A7b (#1593): the caster decodes them like the depth pass, and only a
+   layout with bit depths outside 8 to 16 still refuses (`quantized_payload_supported`).
 9. **Origin shift** (`hlod_world_origin_shifted`, `publisher.cpp:3418`) falls back to path (c).
 10. **Instance identity.** Path (c) and the HLOD frame are entered only for one identity instance
     (`renderer/render_instancing_orchestrator.cpp:192`). The resident route passes exactly one

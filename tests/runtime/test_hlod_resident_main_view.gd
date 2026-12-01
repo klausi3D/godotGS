@@ -761,8 +761,17 @@ func _run() -> void:
 		# Splat shadow casters (#1095, #1163): the same route casts into Godot's directional shadow map (own wall-clock bound).
 		# Both world kinds: a streamed (paged) world idles its bundle at the end of every frame and draws its objects alone
 		# while its cut loads, and must cast all the same.
-		for sc_mode in ["whole", "paged"]:
+		# A7b (#1593): and a quantized world (per-chunk quantization on, process-wide, test builds only) casts the same.
+		for sc_mode in ["whole", "paged", "quantized"]:
+			var previous_quantization := false
+			if sc_mode == "quantized":
+				# Resolved at run time: the binding exists only in TESTS_ENABLED binaries.
+				if not _check(ClassDB.class_has_method("GaussianSplatRenderer", "test_set_per_chunk_quantization"), "shadow casters (quantized): GaussianSplatRenderer.test_set_per_chunk_quantization missing (a TESTS_ENABLED binary is required)"):
+					return
+				previous_quantization = bool(ClassDB.class_call_static("GaussianSplatRenderer", "test_set_per_chunk_quantization", true))
 			var shadow_casters_proved := await _run_shadow_caster_proof(sc_mode)
+			if sc_mode == "quantized":
+				ClassDB.class_call_static("GaussianSplatRenderer", "test_set_per_chunk_quantization", previous_quantization)
 			if not shadow_casters_proved:
 				return
 		var idle_casters_proved := await _run_shadow_caster_idle_world_proof()
@@ -1433,7 +1442,9 @@ const SC_PHASES := {"cast": [true, true], "row_off": [true, false], "world_off":
 		"world_faded": [false, false]}
 const SC_STAT_KEYS := ["frame_count", "hlod_reason", "hlod_world_draw_records", "hlod_instance_draw_records",
 		"shadow_caster_frame", "shadow_casters_rastered", "shadow_caster_passes_cast", "shadow_caster_passes_refused",
-		"shadow_caster_last_refusal", "shadow_caster_source", "shadow_caster_faces_proven_empty"]
+		"shadow_caster_last_refusal", "shadow_caster_source", "shadow_caster_faces_proven_empty", "shadow_caster_quantized_passes"]
+# A7b (#1593): the reason every quantized payload refused with before the quantized caster lift.
+const SC_QUANTIZED_REFUSAL := "shadow_caster_quantized_payload_unsupported"
 
 
 # S1 per light face (one-route ADR 12.7, PR-3): a cast pass reports only the splats its own view list submitted, and a
@@ -1711,6 +1722,13 @@ func _run_shadow_caster_proof(mode: String) -> bool:
 				return false
 			if not _check(str(st["shadow_caster_source"]) == "hlod_light_view_demand", "%s: caster source %s" % [what, st["shadow_caster_source"]]):
 				return false
+			# A7b (#1593): a quantized world casts through the quantized payload (every cast pass read it) and never
+			# refuses for it; the raw worlds never read one.
+			if not _check(str(st["shadow_caster_last_refusal"]) != SC_QUANTIZED_REFUSAL, "%s: a pass refused the quantized payload (%s)" % [what, st["shadow_caster_last_refusal"]]):
+				return false
+			var expected_quantized_passes := int(st["shadow_caster_passes_cast"]) if mode == "quantized" else 0
+			if not _check(int(st["shadow_caster_quantized_passes"]) == expected_quantized_passes, "%s: %s of %s cast passes read a quantized payload (expected %d)" % [what, st["shadow_caster_quantized_passes"], st["shadow_caster_passes_cast"], expected_quantized_passes]):
+				return false
 			var casters := _sc_casters_per_casting_pass(st, what)
 			if casters < 0:
 				return false
@@ -1743,6 +1761,9 @@ func _run_shadow_caster_proof(mode: String) -> bool:
 	# The faded node's row is still in the caster set (it casts and is drawn): its missing shadow is the opacity, not the mask.
 	if not _check(int(phases["faded"]["casters_per_pass_max"]) == int(phases["cast"]["casters_per_pass_min"]), "shadow casters (" + mode + "): faded cast %s per pass, cast %s (the faded node's row left the caster set)" % [phases["faded"]["casters_per_pass_max"], phases["cast"]["casters_per_pass_min"]]):
 		return false
+	# A7b negative control (#1593): with the old refusal forced back, the same quantized world must lose its casters.
+	if mode == "quantized" and not await _sc_quantized_refusal_control(renderer, camera, world_node, ball, control_slab, control_ball, deadline, summary):
+		return false
 	# Per-light accounting (#1313): only add the extra lights after all single-light checks above.
 	if not await _run_shadow_caster_per_light_proof(scene, world_node, ball, light, mode):
 		return false
@@ -1751,6 +1772,52 @@ func _run_shadow_caster_proof(mode: String) -> bool:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	return true
+
+
+# A7b negative control (#1593; test builds only): GODOTGS_TEST_SHADOW_CASTER_REFUSE_QUANTIZED=1 restores the refusal every
+# quantized payload met before the lift. With both blockers casting at full opacity, two consecutive fresh frames must
+# then show no cast pass, the old refusal named, and both floor ROIs back at their unshadowed control: the quantized
+# proof above can fail. The switch is cleared on every exit.
+func _sc_quantized_refusal_control(renderer: GaussianSplatRenderer, camera: Camera3D, world_node: GaussianSplatWorld3D,
+		ball: GaussianSplatNode3D, control_slab: float, control_ball: float, deadline: int, summary: Dictionary) -> bool:
+	world_node.set_opacity(1.0)
+	world_node.set_cast_shadow(true)
+	ball.set_opacity(1.0)
+	ball.set_cast_shadow(true)
+	OS.set_environment("GODOTGS_TEST_SHADOW_CASTER_REFUSE_QUANTIZED", "1")
+	var last := {}
+	var previous_frame := -1
+	var proved := false
+	while Time.get_ticks_msec() < deadline:
+		await RenderingServer.frame_post_draw
+		if Time.get_ticks_msec() >= deadline:
+			break
+		var what := "shadow casters (quantized) refusal control"
+		var sample := _sc_sample(camera, what)
+		if sample.is_empty():
+			break
+		var st := _sc_stats(renderer, what)
+		if st.is_empty():
+			break
+		last = {"frame_count": int(st["frame_count"]), "shadow_caster_frame": int(st["shadow_caster_frame"]),
+				"passes_cast": int(st["shadow_caster_passes_cast"]), "passes_refused": int(st["shadow_caster_passes_refused"]),
+				"last_refusal": str(st["shadow_caster_last_refusal"]), "slab_ratio": float(sample["slab"]) / control_slab,
+				"ball_ratio": float(sample["ball"]) / control_ball}
+		var refused: bool = int(last["shadow_caster_frame"]) == int(last["frame_count"]) - 1 and int(last["passes_cast"]) == 0 \
+				and int(last["passes_refused"]) > 0 and str(last["last_refusal"]) == SC_QUANTIZED_REFUSAL \
+				and float(last["slab_ratio"]) >= SC_GONE_RATIO and float(last["ball_ratio"]) >= SC_GONE_RATIO
+		if not refused:
+			previous_frame = -1
+			continue
+		if previous_frame >= 0 and int(last["frame_count"]) == previous_frame + 1:
+			proved = true
+			break
+		previous_frame = int(last["frame_count"])
+	OS.unset_environment("GODOTGS_TEST_SHADOW_CASTER_REFUSE_QUANTIZED")
+	summary["quantized_refusal_control"] = last
+	if not _check(proved, "Negative control: GODOTGS_TEST_SHADOW_CASTER_REFUSE_QUANTIZED=1 left the quantized world casting (or its shadows) within the deadline; last: %s" % str(last)):
+		return false
+	return _check(Time.get_ticks_msec() < deadline, "Quantized refusal control completed after its deadline")
 
 
 # Own wall-clock bound, reached by both whole/paged shadow proofs in Resident HLOD Main View.

@@ -194,6 +194,62 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] every pass that cannot cast 
 	CHECK(uint64_t(edge_plan.instance_slots) == kMaxInstanceSlots);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] a quantized payload casts when its layout decodes, and refuses by name when not (A7b, #1593)") {
+	const FrameRecord raw = active_record();
+	const PassPlan raw_plan = plan_pass(raw, true, true);
+	// Every bit depth the shared decode reads unclamped and the uint16 slots hold: the same plan as the raw payload.
+	for (uint32_t position_bits = kQuantizedBitsMin; position_bits <= kQuantizedBitsMax; ++position_bits) {
+		for (uint32_t scale_bits = kQuantizedBitsMin; scale_bits <= kQuantizedBitsMax; ++scale_bits) {
+			FrameRecord quantized = raw;
+			quantized.quantized = true;
+			quantized.position_bits = position_bits;
+			quantized.scale_bits = scale_bits;
+			const PassPlan plan = plan_pass(quantized, true, true);
+			CHECK_MESSAGE(plan.draws(), position_bits, "/", scale_bits);
+			CHECK(plan.casters == raw_plan.casters);
+			CHECK(plan.instance_slots == raw_plan.instance_slots);
+		}
+	}
+	// Layouts the caster cannot decode keep the named refusal: scales not quantized (0), depths below the decode's clamp
+	// or above the 16-bit slot, and a record that names no depths at all.
+	const uint32_t unsupported[][2] = { { 16, 0 }, { 0, 12 }, { 0, 0 }, { 7, 12 }, { 16, 7 }, { 17, 12 }, { 24, 12 }, { 16, 17 } };
+	for (const auto &bits : unsupported) {
+		FrameRecord quantized = raw;
+		quantized.quantized = true;
+		quantized.position_bits = bits[0];
+		quantized.scale_bits = bits[1];
+		const PassPlan plan = plan_pass(quantized, true, true);
+		CHECK_MESSAGE(plan.refusal == Refusal::QUANTIZED_PAYLOAD, bits[0], "/", bits[1]);
+		CHECK(String(refusal_reason(plan.refusal)) == "shadow_caster_quantized_payload_unsupported");
+		CHECK(plan.casters == 0);
+	}
+	// The bit depths only matter for a quantized payload.
+	FrameRecord raw_with_bits = raw;
+	raw_with_bits.position_bits = 99;
+	CHECK(plan_pass(raw_with_bits, true, true).draws());
+	// A cast pass of a quantized payload is counted as such; a refused one is not.
+	FrameStats stats;
+	FrameRecord quantized = raw;
+	quantized.quantized = true;
+	quantized.position_bits = 16;
+	quantized.scale_bits = 12;
+	const PassPlan cast = plan_pass(quantized, true, true);
+	stats.record(7, cast);
+	stats.record_payload(cast, true);
+	quantized.scale_bits = 0;
+	const PassPlan refused = plan_pass(quantized, true, true);
+	stats.record(7, refused);
+	stats.record_payload(refused, true);
+	stats.record(7, raw_plan);
+	stats.record_payload(raw_plan, false);
+	CHECK(stats.passes_cast == 2);
+	CHECK(stats.quantized_passes == 1);
+	CHECK(stats.total_quantized_passes == 1);
+	stats.record(8, cast);
+	CHECK(stats.quantized_passes == 0);
+	CHECK(stats.total_quantized_passes == 1);
+}
+
 TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] the caster budget is the view's admitted set: refused objects cast nothing") {
 	using namespace gs_hlod_bundle;
 	InstanceRegion region;
