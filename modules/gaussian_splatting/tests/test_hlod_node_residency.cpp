@@ -2580,4 +2580,79 @@ TEST_CASE("[GaussianSplatting][HLOD][Residency][A7a] owner holds end with the ow
 	CHECK(sim.res.stats().cancelled_total == 0);
 }
 
+// Codex P2 on #1597 (1): an owner whose whole transition was placement-blocked only by ANOTHER owner's lease retries as
+// soon as that lease is gone. The blocked-placement signature covers the shared protection, so the block is not kept
+// for an unchanged residency/allocation state.
+TEST_CASE("[GaussianSplatting][HLOD][Residency][A7a] a transition blocked by another owner's lease is placed once that owner withdraws it") {
+	Sim sim;
+	if (!one_page_tree(sim, 4, 0)) { FAIL("residency setup failed"); return; }
+	if (!make_resident_at(sim.res, 0, 1)) { FAIL("root did not load"); return; }
+	// Owner B refines the root: its transition leases 0, 1 and 2.
+	sim.res.begin_frame(2);
+	LocalVector<Residency::Ticket> b_tickets;
+	const uint32_t b_demand[2] = { 1, 2 };
+	if (!sim.res.begin_owner(202)) { FAIL("owner B refused"); return; }
+	sim.res.request(b_demand, 2, b_tickets);
+	if (b_tickets.size() != 2) { FAIL("owner B's transition was not admitted"); return; }
+	for (const Residency::Ticket &t : b_tickets) { sim.arrive(t); }
+	// Owner A refines node 1: it needs 2 pages, 1 is free, and the only other evictable node (2) is B's lease.
+	const uint32_t a_demand[2] = { 3, 4 };
+	LocalVector<Residency::Ticket> a_tickets;
+	if (!sim.res.begin_owner(101)) { FAIL("owner A refused"); return; }
+	sim.res.request(a_demand, 2, a_tickets);
+	CHECK(a_tickets.is_empty());
+	CHECK(sim.res.stats().transition_state == Residency::COARSE_PLACEMENT_BLOCKED);
+	CHECK(sim.res.state(2) == Residency::RESIDENT);
+	// Next frame B withdraws its transition (no demand). Nothing about residency or allocation changes.
+	sim.res.begin_frame(3);
+	LocalVector<Residency::Ticket> none;
+	sim.res.begin_owner(202);
+	sim.res.request(nullptr, 0, none);
+	Residency::TestHold hold;
+	CHECK(sim.res.test_hold(2, hold));
+	CHECK(hold.leases == 0);
+	// A's next pass must try again: node 2 is now free to evict, and the whole transition is placed.
+	sim.res.begin_owner(101);
+	sim.res.request(a_demand, 2, a_tickets);
+	CHECK(a_tickets.size() == 2);
+	CHECK(sim.res.state(2) == Residency::ABSENT);
+	CHECK(sim.res.stats().transition_state == Residency::NORMAL);
+}
+
+// Codex P2 on #1597 (2): owners that stopped updating are reclaimed before the slot capacity is checked, so a full
+// table of expired owners never refuses a live one. Their leases are given back with the slots, the current one too.
+TEST_CASE("[GaussianSplatting][HLOD][Residency][A7a] expired owners free their slots for a new owner when all slots were taken") {
+	Sim sim;
+	if (!one_page_tree(sim, 15, 0)) { FAIL("residency setup failed"); return; }
+	if (!make_resident_at(sim.res, 0, 1)) { FAIL("root did not load"); return; }
+	sim.res.begin_frame(2);
+	const uint32_t demand[2] = { 1, 2 };
+	for (uint64_t key = 1; key <= Residency::MAX_OWNERS; ++key) {
+		LocalVector<Residency::Ticket> tickets;
+		if (!sim.res.begin_owner(key)) { FAIL("owner refused while slots were free"); return; }
+		sim.res.request(demand, 2, tickets); // Every owner leases the same transition.
+	}
+	CHECK(sim.res.owner_count() == Residency::MAX_OWNERS);
+	CHECK_FALSE(sim.res.begin_owner(999)); // Full and nobody expired: refused, counted.
+	CHECK(sim.res.stats().owner_refused_total == 1);
+	// Nobody updates for longer than the expiry; then a new owner arrives.
+	const uint64_t later = 2 + sim.res.config().owner_expiry_frames + 1;
+	sim.res.begin_frame(later);
+	CHECK(sim.res.begin_owner(1000));
+	CHECK(sim.res.owner_count() == 1);
+	CHECK(sim.res.stats().owners_expired_total == Residency::MAX_OWNERS);
+	CHECK(sim.res.stats().owner_refused_total == 1);
+	for (uint32_t node : { 0u, 1u, 2u }) {
+		Residency::TestHold hold;
+		CHECK(sim.res.test_hold(node, hold));
+		CHECK(hold.leases == 0);
+		CHECK(hold.other_leases == 0);
+	}
+	// The expired owners' loads were never cancelled for it: undemanded, they end by the grace period.
+	CHECK(sim.res.stats().cancelled_total == 0);
+	LocalVector<Residency::Ticket> tickets;
+	sim.res.request(demand, 2, tickets);
+	CHECK(sim.res.state(1) != Residency::ABSENT);
+}
+
 }

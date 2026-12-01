@@ -2509,9 +2509,12 @@ void HlodNodeStreamer::split_protection_and_demand(const gs_hlod_runtime::Desire
 }
 
 uint64_t HlodNodeStreamer::transition_workspace_bytes() const {
+	// Residency (owner slots included) plus every render-thread reconciliation scratch, the ADR A7a owner buffers too.
 	return residency.transition_workspace_bytes() +
-			(uint64_t(kept_scratch.get_capacity()) + demand_scratch.get_capacity() + prefetch_scratch.get_capacity() + drawn_scratch.get_capacity()) * sizeof(uint32_t) +
-			uint64_t(transition_scratch.get_capacity()) * sizeof(gs_hlod_runtime::TransitionGroup);
+			(uint64_t(kept_scratch.get_capacity()) + demand_scratch.get_capacity() + prefetch_scratch.get_capacity() + drawn_scratch.get_capacity() +
+					owner_demand_scratch.get_capacity() + owner_kept_scratch.get_capacity() + owner_drawn_scratch.get_capacity()) * sizeof(uint32_t) +
+			(uint64_t(transition_scratch.get_capacity()) + owner_transition_scratch.get_capacity()) * sizeof(gs_hlod_runtime::TransitionGroup) +
+			(uint64_t(demand_instance_scratch.get_capacity()) + owner_instances_scratch.get_capacity()) * sizeof(uint64_t);
 }
 
 void HlodNodeStreamer::capture_placement_reserve(const gs_hlod_runtime::CutHistory::Result &p_cut) {

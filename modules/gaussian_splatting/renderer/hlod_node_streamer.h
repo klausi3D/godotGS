@@ -403,6 +403,23 @@ public:
 	Error _test_set_fault(TestFault p_fault);
 	// Cumulative owner/peak counters survive epoch replacement and shutdown.
 	TestSnapshot _test_snapshot() const;
+	// ADR A7a: the actual capacities (elements) of every render-thread reconciliation scratch buffer, read independently
+	// of transition_workspace_bytes() so a test can check that sum against them.
+	struct TestScratchCapacities {
+		uint64_t demand = 0, prefetch = 0, drawn = 0, kept = 0, transitions = 0;
+		uint64_t demand_instances = 0, owner_instances = 0; // uint64_t elements.
+		uint64_t owner_demand = 0, owner_kept = 0, owner_drawn = 0, owner_transitions = 0;
+	};
+	TestScratchCapacities _test_scratch_capacities() const {
+		TestScratchCapacities c;
+		c.demand = demand_scratch.get_capacity(); c.prefetch = prefetch_scratch.get_capacity();
+		c.drawn = drawn_scratch.get_capacity(); c.kept = kept_scratch.get_capacity();
+		c.transitions = transition_scratch.get_capacity();
+		c.demand_instances = demand_instance_scratch.get_capacity(); c.owner_instances = owner_instances_scratch.get_capacity();
+		c.owner_demand = owner_demand_scratch.get_capacity(); c.owner_kept = owner_kept_scratch.get_capacity();
+		c.owner_drawn = owner_drawn_scratch.get_capacity(); c.owner_transitions = owner_transition_scratch.get_capacity();
+		return c;
+	}
 	// F10: publication capture is opt-in and bounded. Without it, a tests-enabled binary (editor, QA, the game lane)
 	// would keep one entry per successful upload for the streamer's lifetime. Call after init(): init() installs a
 	// fresh ledger, so capture is off again and must be re-enabled. Clears the history and the drop count.

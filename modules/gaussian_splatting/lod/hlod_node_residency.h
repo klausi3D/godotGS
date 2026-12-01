@@ -537,6 +537,8 @@ private:
 	void switch_owner(uint32_t p_slot);
 	void release_holds(OwnerSlot &r_slot);
 	void drop_owner(uint32_t p_slot); // Not the current one.
+	void drop_current_owner();
+	void expire_owners(uint64_t p_keep); // Drops every owner but p_keep that was not current for owner_expiry_frames.
 	void release_current_transitions(); // Leases, groups and unissued reservations of the current owner; cancels nothing.
 	bool shared_protection() const { return !legacy_shared_owners; }
 	uint32_t owner_request_limit(uint32_t &r_window);

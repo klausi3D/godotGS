@@ -552,8 +552,31 @@ bool NodeResidency::adopt_single_owner(uint64_t p_owner) {
 	return true;
 }
 
+void NodeResidency::drop_current_owner() {
+	if (current_owner >= owners.size()) { return; }
+	// Its leases are the node fields: release them (and its groups and unissued reservations) without cancelling.
+	release_current_transitions();
+	release_holds(owners[current_owner]);
+	const uint32_t last = owners.size() - 1;
+	if (current_owner != last) { owners[current_owner] = std::move(owners[last]); }
+	owners.resize(last);
+	current_owner = UINT32_MAX;
+}
+
+void NodeResidency::expire_owners(uint64_t p_keep) {
+	for (uint32_t i = owners.size(); i-- > 0;) {
+		if (owners[i].key == p_keep || owners[i].last_frame + MAX(1u, cfg.owner_expiry_frames) >= current_frame) { continue; }
+		if (i == current_owner) { drop_current_owner(); }
+		else { drop_owner(i); }
+		++totals.owners_expired_total;
+	}
+}
+
 bool NodeResidency::begin_owner(uint64_t p_owner) {
 	if (nodes.is_empty()) { return false; }
+	// Owners that stopped updating give their slots, leases and holds back first, so a table full of expired owners
+	// never refuses a live one.
+	expire_owners(p_owner);
 	uint32_t slot = UINT32_MAX;
 	for (uint32_t i = 0; i < owners.size(); ++i) {
 		if (owners[i].key == p_owner) { slot = i; break; }
@@ -571,13 +594,6 @@ bool NodeResidency::begin_owner(uint64_t p_owner) {
 	}
 	switch_owner(slot);
 	owners[current_owner].last_frame = current_frame;
-	// Owners that stopped updating give their leases and holds back.
-	for (uint32_t i = owners.size(); i-- > 0;) {
-		if (i != current_owner && owners[i].last_frame + MAX(1u, cfg.owner_expiry_frames) < current_frame) {
-			drop_owner(i);
-			++totals.owners_expired_total;
-		}
-	}
 	return true;
 }
 
@@ -805,7 +821,10 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 			for (uint32_t page : n.page_list) { mix(page); }
 			mix(n.shadow_key); mix(n.shadow_pt_base); mix(n.shadow_state); mix(n.shadow_page_list.size());
 			for (uint32_t page : n.shadow_page_list) { mix(page); }
-			mix(n.protected_frame == current_frame || n.edit_hold || (cfg.pin_root && i == 0));
+			// Another owner's lease or drawn hold blocks a placement as much as a drawn stamp; when it is released, a
+			// placement blocked by it must be retried (ADR A7a). Both are zero with one owner.
+			mix(n.protected_frame == current_frame || n.edit_hold || (cfg.pin_root && i == 0) ||
+					(shared_protection() && (n.other_leases != 0 || n.draw_holds != 0)));
 		}
 		mix(pages_retiring);
 		for (const Retiring &run : retiring) {

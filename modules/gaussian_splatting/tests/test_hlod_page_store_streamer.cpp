@@ -817,6 +817,43 @@ TEST_CASE("[GaussianSplatting][HLOD] shared views admit missing demand and evict
 	if (!h.check_released()) { return; }
 }
 
+// ADR A7a (Codex P2 on #1597): the publisher charges transition_workspace_bytes() as the HLOD budget headroom and
+// asset.payload_bytes, so it must cover every reconciliation scratch buffer the streamer holds (the shared-owner
+// ones included) and the residency's owner slots. Checked against the buffers' actual capacities.
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][D3Store] transition workspace bytes cover every scratch capacity and the owner slots (A7a)") {
+	Harness h;
+	if (!h.init()) { return; }
+	auto expected = [&]() {
+		const Streamer::TestScratchCapacities c = h.streamer._test_scratch_capacities();
+		return h.streamer.get_residency().transition_workspace_bytes() +
+				(c.demand + c.prefetch + c.drawn + c.kept + c.owner_demand + c.owner_kept + c.owner_drawn) * sizeof(uint32_t) +
+				(c.transitions + c.owner_transitions) * sizeof(gs_hlod_runtime::TransitionGroup) +
+				(c.demand_instances + c.owner_instances) * sizeof(uint64_t);
+	};
+	const Streamer::TestScratchCapacities reserved = h.streamer._test_scratch_capacities();
+	// The shared-owner buffers are reserved at init, never while rendering, so they are real bytes from the start.
+	CHECK(reserved.demand_instances >= uint64_t(h.fixture.node_count) * 2);
+	CHECK(reserved.owner_demand >= uint64_t(h.fixture.node_count) * 2);
+	CHECK(reserved.owner_transitions >= uint64_t(h.fixture.node_count) * 2);
+	CHECK(reserved.owner_kept >= h.fixture.node_count);
+	CHECK(reserved.owner_drawn >= h.fixture.node_count);
+	CHECK(reserved.owner_instances >= gs_hlod_runtime::NodeResidency::MAX_OWNERS);
+	CHECK(h.streamer.transition_workspace_bytes() == expected());
+	const uint64_t single_residency = h.streamer.get_residency().transition_workspace_bytes();
+	// Two views make two owner slots; their parked state and holds are charged by the residency, and the sum follows.
+	gs_hlod_runtime::CutRequest view;
+	h.streamer.register_view(101, view);
+	h.streamer.register_view(202, view);
+	h.demand.clear();
+	h.streamer.begin_frame();
+	h.streamer.update(nullptr, Streamer::Buffers(), nullptr, 0, nullptr, 0, 101);
+	h.streamer.update(nullptr, Streamer::Buffers(), nullptr, 0, nullptr, 0, 202);
+	CHECK(h.streamer.get_telemetry().owners == 2);
+	// Each slot holds at least one byte (held flag) and one uint32 (hold list) per node.
+	CHECK(h.streamer.get_residency().transition_workspace_bytes() >= single_residency + 2 * uint64_t(h.fixture.node_count) * 5);
+	CHECK(h.streamer.transition_workspace_bytes() == expected());
+}
+
 TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][D3Store] placement reserve capture preserves zero and clears absent frames and lifecycle resets (#1483)") {
 	Harness h;
 	CHECK_FALSE(h.streamer.get_telemetry().placement_reserve_measured);
