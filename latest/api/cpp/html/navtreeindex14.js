@@ -1,5 +1,8 @@
 var NAVTREEINDEX14 =
 {
+"classPainterlyRenderer.html#a73a76ce923fc976e2480fc5c69e61946":[1,0,205,1],
+"classPainterlyRenderer.html#a753d0b11d73890aa459aa77f2da8cbcc":[1,0,205,31],
+"classPainterlyRenderer.html#a76ea1d83cd479db350b4fc9602ab5777":[1,0,205,40],
 "classPainterlyRenderer.html#a77d29877804bd830e3f472f57a4f5fb8":[1,0,205,5],
 "classPainterlyRenderer.html#a7ad51afd683f4ae87f73a012a2fa853d":[1,0,205,26],
 "classPainterlyRenderer.html#a7bc86b725600907fe742db58af736aef":[1,0,205,29],
@@ -246,8 +249,5 @@ var NAVTREEINDEX14 =
 "classRenderDeviceManager.html#a794e2aad7e44f5473bf75180ae00d365":[1,0,231,8],
 "classRenderDeviceManager.html#a80ee29cb2618f24aa6257a58ec4bd4a2":[1,0,231,31],
 "classRenderDeviceManager.html#a8d33e389709b05f9fcd82555efe9063d":[1,0,231,28],
-"classRenderDeviceManager.html#a990f5a02ed1514ae73e3f4f27233afa0":[1,0,231,33],
-"classRenderDeviceManager.html#a9c648dece7ef4614805fc20bfc315486":[1,0,231,23],
-"classRenderDeviceManager.html#a9f709ae5ddb4c35e5a9205eb67ff8c27":[1,0,231,25],
-"classRenderDeviceManager.html#aa3445e5df5ef8e696b9248b800cabaaf":[1,0,231,14]
+"classRenderDeviceManager.html#a990f5a02ed1514ae73e3f4f27233afa0":[1,0,231,33]
 };

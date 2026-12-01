@@ -1,5 +1,14 @@
 var NAVTREEINDEX30 =
 {
+"structAssetMetadata.html#a4a9f409960f7077532f0abbf614bf3ad":[1,0,47,7],
+"structAssetMetadata.html#a53af648d369d552ed1ae8c5718e986be":[1,0,47,10],
+"structAssetMetadata.html#a756b75ee89c2360cc9facd9c8922f5b4":[1,0,47,1],
+"structAssetMetadata.html#a8382f9c87f75e2a37abb15239bae85bc":[1,0,47,11],
+"structAssetMetadata.html#a8cfd2aa64aa14cce1abf9804a17aee86":[1,0,47,5],
+"structAssetMetadata.html#a982820f05211ef6420ec213b9bb02fad":[1,0,47,8],
+"structAssetMetadata.html#aae682a94e801019863fb9407c779fdb6":[1,0,47,9],
+"structAssetMetadata.html#ab74eef54455d3758252e7817211ba7d6":[1,0,47,2],
+"structAssetMetadata.html#afa6ce90958297613c30fc4a0c02d3dcb":[1,0,47,4],
 "structAttachmentValidationInfo.html":[1,0,49],
 "structAttachmentValidationInfo.html#a0910c15e1e8d99ece719a5712f950a4e":[1,0,49,2],
 "structAttachmentValidationInfo.html#a4f22f0fd76e8209182fb8808382c8689":[1,0,49,1],
@@ -240,14 +249,5 @@ var NAVTREEINDEX30 =
 "structFloat16Utils_1_1Float16ConversionStats.html#ae1777331f48264149ae2eaa0359df2be":[0,0,0,1,4],
 "structFloat16Utils_1_1Float16ConversionStats.html#ae1777331f48264149ae2eaa0359df2be":[1,0,0,1,4],
 "structFloat16Utils_1_1QuantizationChunk.html":[0,0,0,0],
-"structFloat16Utils_1_1QuantizationChunk.html":[1,0,0,0],
-"structFloat16Utils_1_1QuantizationChunk.html#a6fa413ba5ec5c598224d5432b5e359a5":[0,0,0,0,0],
-"structFloat16Utils_1_1QuantizationChunk.html#a6fa413ba5ec5c598224d5432b5e359a5":[1,0,0,0,0],
-"structFloat16Utils_1_1QuantizationChunk.html#a96550803efa5f0119e1fc078231728d6":[0,0,0,0,2],
-"structFloat16Utils_1_1QuantizationChunk.html#a96550803efa5f0119e1fc078231728d6":[1,0,0,0,2],
-"structFloat16Utils_1_1QuantizationChunk.html#aaabb18c195aa41dfb306a0fd0a48cf22":[0,0,0,0,3],
-"structFloat16Utils_1_1QuantizationChunk.html#aaabb18c195aa41dfb306a0fd0a48cf22":[1,0,0,0,3],
-"structFloat16Utils_1_1QuantizationChunk.html#af0567445cc3d13b9762ed7d652a3ff99":[0,0,0,0,1],
-"structFloat16Utils_1_1QuantizationChunk.html#af0567445cc3d13b9762ed7d652a3ff99":[1,0,0,0,1],
-"structFramebufferCopyParams.html":[1,0,77]
+"structFloat16Utils_1_1QuantizationChunk.html":[1,0,0,0]
 };

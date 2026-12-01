@@ -1,5 +1,14 @@
 var NAVTREEINDEX45 =
 {
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a3bc987effd24e2e2edb00bed1c8f56d3":[0,0,12,76,29],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a3bc987effd24e2e2edb00bed1c8f56d3":[1,0,9,75,29],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a50b775268203ae86b59fe26cfd4c1bec":[0,0,12,76,17],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a50b775268203ae86b59fe26cfd4c1bec":[1,0,9,75,17],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a51a99ca7c3d4ba0e0a809adb1be4f9e3":[0,0,12,76,9],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a51a99ca7c3d4ba0e0a809adb1be4f9e3":[1,0,9,75,9],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a5200915c0cd9cac741d4406810d5b548":[0,0,12,76,42],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a5200915c0cd9cac741d4406810d5b548":[1,0,9,75,42],
+"structGaussianSplatting_1_1TileDiagnosticsState.html#a6798ab3ed3f939dc4b3052f4268c49df":[0,0,12,76,41],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a6798ab3ed3f939dc4b3052f4268c49df":[1,0,9,75,41],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a7171fcf98033deb8418497f04d4eec83":[0,0,12,76,13],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a7171fcf98033deb8418497f04d4eec83":[1,0,9,75,13],
@@ -240,14 +249,5 @@ var NAVTREEINDEX45 =
 "structGaussianSplatting_1_1TileOrderControlGPU.html#abbc20befd018082878c086fa5dde70b1":[0,0,12,45,2],
 "structGaussianSplatting_1_1TileOrderControlGPU.html#abbc20befd018082878c086fa5dde70b1":[1,0,9,44,2],
 "structGaussianSplatting_1_1TileOrderStatsGPU.html":[0,0,12,44],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html":[1,0,9,43],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a1c76c428b260b32b156fe236b7f3a67a":[0,0,12,44,4],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a1c76c428b260b32b156fe236b7f3a67a":[1,0,9,43,4],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a7702bb6957336013ab49b0824cc9e5c8":[0,0,12,44,3],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a7702bb6957336013ab49b0824cc9e5c8":[1,0,9,43,3],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a7d9b7b2f4b99c48973d555138f11c9d9":[0,0,12,44,6],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a7d9b7b2f4b99c48973d555138f11c9d9":[1,0,9,43,6],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a91ad05d1d1feeab2b382cad908b9840d":[0,0,12,44,5],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a91ad05d1d1feeab2b382cad908b9840d":[1,0,9,43,5],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a9efccf4d323643a04388a01c96be5e09":[0,0,12,44,1]
+"structGaussianSplatting_1_1TileOrderStatsGPU.html":[1,0,9,43]
 };

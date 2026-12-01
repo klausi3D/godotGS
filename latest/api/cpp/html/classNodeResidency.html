@@ -100,6 +100,7 @@ Classes</h2></td></tr>
 <tr class="memitem:Config" id="r_Config"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structNodeResidency_1_1Config.html">Config</a></td></tr>
 <tr class="memitem:Ticket" id="r_Ticket"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structNodeResidency_1_1Ticket.html">Ticket</a></td></tr>
 <tr class="memitem:Stats" id="r_Stats"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structNodeResidency_1_1Stats.html">Stats</a></td></tr>
+<tr class="memitem:OwnerStats" id="r_OwnerStats"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structNodeResidency_1_1OwnerStats.html">OwnerStats</a></td></tr>
 <tr class="memitem:EvictionEvent" id="r_EvictionEvent"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structNodeResidency_1_1EvictionEvent.html">EvictionEvent</a></td></tr>
 <tr class="memitem:EditedLeaf" id="r_EditedLeaf"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structNodeResidency_1_1EditedLeaf.html">EditedLeaf</a></td></tr>
 <tr class="memitem:RequestResult" id="r_RequestResult"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structNodeResidency_1_1RequestResult.html">RequestResult</a></td></tr>
@@ -146,8 +147,11 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a1228a9d601c568de512dae994f68fcdf" id="r_a1228a9d601c568de512dae994f68fcdf"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1228a9d601c568de512dae994f68fcdf">eviction_event_count</a> () const</td></tr>
 <tr class="memitem:ab3c480c244ba46ec051cdb3c15c6fb7b" id="r_ab3c480c244ba46ec051cdb3c15c6fb7b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab3c480c244ba46ec051cdb3c15c6fb7b">eviction_event</a> (uint32_t p_index, <a class="el" href="structNodeResidency_1_1EvictionEvent.html">EvictionEvent</a> &amp;r_event) const</td></tr>
 <tr class="memitem:ac0ad6f8de040b7240907b2ff647b9b18" id="r_ac0ad6f8de040b7240907b2ff647b9b18"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structNodeResidency_1_1RequestResult.html">RequestResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac0ad6f8de040b7240907b2ff647b9b18">request</a> (const uint32_t *p_demand, uint32_t p_count, LocalVector&lt; <a class="el" href="structNodeResidency_1_1Ticket.html">Ticket</a> &gt; &amp;r_tickets, const TransitionGroup *p_transitions=nullptr, const uint32_t *p_kept=nullptr, uint32_t p_kept_count=0)</td></tr>
-<tr class="memitem:ac9eb899e2cca76ef98b4cab5cbc0c0af" id="r_ac9eb899e2cca76ef98b4cab5cbc0c0af"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structNodeResidency_1_1RequestResult.html">RequestResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac9eb899e2cca76ef98b4cab5cbc0c0af">request_legacy</a> (const uint32_t *p_demand, uint32_t p_count, LocalVector&lt; <a class="el" href="structNodeResidency_1_1Ticket.html">Ticket</a> &gt; &amp;r_tickets)</td></tr>
-<tr class="memitem:ae1554823298ef45a95a7d6488dfc049a" id="r_ae1554823298ef45a95a7d6488dfc049a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae1554823298ef45a95a7d6488dfc049a">release_transition_leases</a> ()</td></tr>
+<tr class="memitem:a8deae3fb3efda0c42d3e40e89dcd1a69" id="r_a8deae3fb3efda0c42d3e40e89dcd1a69"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8deae3fb3efda0c42d3e40e89dcd1a69">begin_owner</a> (uint64_t p_owner)</td></tr>
+<tr class="memitem:a93b744bdd76f98b9855dcc0ca86fa32e" id="r_a93b744bdd76f98b9855dcc0ca86fa32e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a93b744bdd76f98b9855dcc0ca86fa32e">adopt_single_owner</a> (uint64_t p_owner)</td></tr>
+<tr class="memitem:a23ddadea0ba646f9439bcab21ca65673" id="r_a23ddadea0ba646f9439bcab21ca65673"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a23ddadea0ba646f9439bcab21ca65673">end_owners</a> (uint64_t p_owner)</td></tr>
+<tr class="memitem:a56b1181116e5e3f52f69dfa4c327f810" id="r_a56b1181116e5e3f52f69dfa4c327f810"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a56b1181116e5e3f52f69dfa4c327f810">owner_count</a> () const</td></tr>
+<tr class="memitem:a666888d4222eabd80ad50efbf2376f09" id="r_a666888d4222eabd80ad50efbf2376f09"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a666888d4222eabd80ad50efbf2376f09">owner_stats</a> (uint64_t p_owner, <a class="el" href="structNodeResidency_1_1OwnerStats.html">OwnerStats</a> &amp;r_stats) const</td></tr>
 <tr class="memitem:a666dc3fd20aa6eedeaaa196cbaad7570" id="r_a666dc3fd20aa6eedeaaa196cbaad7570"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a666dc3fd20aa6eedeaaa196cbaad7570">withdraw_transitions</a> ()</td></tr>
 <tr class="memitem:a2f1d3cb84fd179e4cf6261425345cdd4" id="r_a2f1d3cb84fd179e4cf6261425345cdd4"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2f1d3cb84fd179e4cf6261425345cdd4">executable</a> (uint32_t p_node) const</td></tr>
 <tr class="memitem:a0858f6593a33bb6fadf57fdfcd704a89" id="r_a0858f6593a33bb6fadf57fdfcd704a89"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0858f6593a33bb6fadf57fdfcd704a89">was_cancelled</a> (const <a class="el" href="structNodeResidency_1_1Ticket.html">Ticket</a> &amp;p_ticket) const</td></tr>
@@ -196,6 +200,7 @@ Public Member Functions</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-attribs" class="groupheader"><a id="pub-static-attribs" name="pub-static-attribs"></a>
 Static Public Attributes</h2></td></tr>
+<tr class="memitem:aa0bad7319e9a8b7aaf306c42559b9082" id="r_aa0bad7319e9a8b7aaf306c42559b9082"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa0bad7319e9a8b7aaf306c42559b9082">MAX_OWNERS</a> = 16</td></tr>
 <tr class="memitem:a0a5c8ba4fd43928787a183c543da1606" id="r_a0a5c8ba4fd43928787a183c543da1606"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0a5c8ba4fd43928787a183c543da1606">EVICTION_EVENT_CAPACITY</a> = 4096</td></tr>
 <tr class="memitem:a43b6ace58f4c8fa8f5444d2becd8ad35" id="r_a43b6ace58f4c8fa8f5444d2becd8ad35"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a43b6ace58f4c8fa8f5444d2becd8ad35">FREE_PAGE</a> = HlodPagePool::FREE</td></tr>
 </table>
@@ -282,6 +287,23 @@ Static Public Attributes</h2></td></tr>
 </div>
 </div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
+<a id="a93b744bdd76f98b9855dcc0ca86fa32e" name="a93b744bdd76f98b9855dcc0ca86fa32e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a93b744bdd76f98b9855dcc0ca86fa32e">&#9670;&#160;</a></span>adopt_single_owner()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool <a class="el" href="classgs__hlod__runtime_1_1NodeResidency.html#a93b744bdd76f98b9855dcc0ca86fa32e">gs_hlod_runtime::NodeResidency::adopt_single_owner</a> </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_owner</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a5fed0cb1807b5c9d63666a5455f0cefe" name="a5fed0cb1807b5c9d63666a5455f0cefe"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a5fed0cb1807b5c9d63666a5455f0cefe">&#9670;&#160;</a></span>advance_edit()</h2>
 
@@ -326,6 +348,23 @@ Static Public Attributes</h2></td></tr>
           <td class="memname">void <a class="el" href="classgs__hlod__runtime_1_1NodeResidency.html#a6a8bb1b91285f54b914dc2da567a0941">gs_hlod_runtime::NodeResidency::begin_frame</a> </td>
           <td>(</td>
           <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_frame</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a8deae3fb3efda0c42d3e40e89dcd1a69" name="a8deae3fb3efda0c42d3e40e89dcd1a69"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8deae3fb3efda0c42d3e40e89dcd1a69">&#9670;&#160;</a></span>begin_owner()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool <a class="el" href="classgs__hlod__runtime_1_1NodeResidency.html#a8deae3fb3efda0c42d3e40e89dcd1a69">gs_hlod_runtime::NodeResidency::begin_owner</a> </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_owner</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
@@ -538,6 +577,23 @@ Static Public Attributes</h2></td></tr>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a23ddadea0ba646f9439bcab21ca65673" name="a23ddadea0ba646f9439bcab21ca65673"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a23ddadea0ba646f9439bcab21ca65673">&#9670;&#160;</a></span>end_owners()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool <a class="el" href="classgs__hlod__runtime_1_1NodeResidency.html#a23ddadea0ba646f9439bcab21ca65673">gs_hlod_runtime::NodeResidency::end_owners</a> </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_owner</em></span></td><td>)</td>
+          <td></td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -955,6 +1011,52 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a56b1181116e5e3f52f69dfa4c327f810" name="a56b1181116e5e3f52f69dfa4c327f810"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a56b1181116e5e3f52f69dfa4c327f810">&#9670;&#160;</a></span>owner_count()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t <a class="el" href="classgs__hlod__runtime_1_1NodeResidency.html#a56b1181116e5e3f52f69dfa4c327f810">gs_hlod_runtime::NodeResidency::owner_count</a> </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a666888d4222eabd80ad50efbf2376f09" name="a666888d4222eabd80ad50efbf2376f09"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a666888d4222eabd80ad50efbf2376f09">&#9670;&#160;</a></span>owner_stats()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool <a class="el" href="classgs__hlod__runtime_1_1NodeResidency.html#a666888d4222eabd80ad50efbf2376f09">gs_hlod_runtime::NodeResidency::owner_stats</a> </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_owner</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structNodeResidency_1_1OwnerStats.html">OwnerStats</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_stats</em></span>&#160;) const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a1942d1d6ccd68f53d9f845bfb147bd25" name="a1942d1d6ccd68f53d9f845bfb147bd25"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a1942d1d6ccd68f53d9f845bfb147bd25">&#9670;&#160;</a></span>page_allocation()</h2>
 
@@ -1077,23 +1179,6 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="ae1554823298ef45a95a7d6488dfc049a" name="ae1554823298ef45a95a7d6488dfc049a"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae1554823298ef45a95a7d6488dfc049a">&#9670;&#160;</a></span>release_transition_leases()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">void <a class="el" href="classgs__hlod__runtime_1_1NodeResidency.html#ae1554823298ef45a95a7d6488dfc049a">gs_hlod_runtime::NodeResidency::release_transition_leases</a> </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td></td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="ac0ad6f8de040b7240907b2ff647b9b18" name="ac0ad6f8de040b7240907b2ff647b9b18"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ac0ad6f8de040b7240907b2ff647b9b18">&#9670;&#160;</a></span>request()</h2>
 
@@ -1129,32 +1214,6 @@ Static Public Attributes</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_kept_count</em></span><span class="paramdefsep"> = </span><span class="paramdefval">0</span>&#160;)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="ac9eb899e2cca76ef98b4cab5cbc0c0af" name="ac9eb899e2cca76ef98b4cab5cbc0c0af"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac9eb899e2cca76ef98b4cab5cbc0c0af">&#9670;&#160;</a></span>request_legacy()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="structNodeResidency_1_1RequestResult.html">NodeResidency::RequestResult</a> <a class="el" href="classgs__hlod__runtime_1_1NodeResidency.html#ac9eb899e2cca76ef98b4cab5cbc0c0af">gs_hlod_runtime::NodeResidency::request_legacy</a> </td>
-          <td>(</td>
-          <td class="paramtype">const uint32_t *</td>          <td class="paramname"><span class="paramname"><em>p_demand</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_count</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">LocalVector&lt; <a class="el" href="structNodeResidency_1_1Ticket.html">Ticket</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>r_tickets</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -1563,6 +1622,28 @@ Static Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint32_t <a class="el" href="classgs__hlod__runtime_1_1NodeResidency.html#a43b6ace58f4c8fa8f5444d2becd8ad35">gs_hlod_runtime::NodeResidency::FREE_PAGE</a> = HlodPagePool::FREE</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa0bad7319e9a8b7aaf306c42559b9082" name="aa0bad7319e9a8b7aaf306c42559b9082"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa0bad7319e9a8b7aaf306c42559b9082">&#9670;&#160;</a></span>MAX_OWNERS</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t <a class="el" href="classgs__hlod__runtime_1_1NodeResidency.html#aa0bad7319e9a8b7aaf306c42559b9082">gs_hlod_runtime::NodeResidency::MAX_OWNERS</a> = 16</td>
         </tr>
       </table>
   </td>

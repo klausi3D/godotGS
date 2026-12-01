@@ -5,6 +5,7 @@ var hlod__node__residency_8h =
     [ "gs_hlod_runtime::NodeResidency::Config", "structgs__hlod__runtime_1_1NodeResidency_1_1Config.html", "structgs__hlod__runtime_1_1NodeResidency_1_1Config" ],
     [ "gs_hlod_runtime::NodeResidency::Ticket", "structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html", "structgs__hlod__runtime_1_1NodeResidency_1_1Ticket" ],
     [ "gs_hlod_runtime::NodeResidency::Stats", "structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html", "structgs__hlod__runtime_1_1NodeResidency_1_1Stats" ],
+    [ "gs_hlod_runtime::NodeResidency::OwnerStats", "structgs__hlod__runtime_1_1NodeResidency_1_1OwnerStats.html", "structgs__hlod__runtime_1_1NodeResidency_1_1OwnerStats" ],
     [ "gs_hlod_runtime::NodeResidency::EvictionEvent", "structgs__hlod__runtime_1_1NodeResidency_1_1EvictionEvent.html", "structgs__hlod__runtime_1_1NodeResidency_1_1EvictionEvent" ],
     [ "gs_hlod_runtime::NodeResidency::EditedLeaf", "structgs__hlod__runtime_1_1NodeResidency_1_1EditedLeaf.html", "structgs__hlod__runtime_1_1NodeResidency_1_1EditedLeaf" ],
     [ "gs_hlod_runtime::NodeResidency::RequestResult", "structgs__hlod__runtime_1_1NodeResidency_1_1RequestResult.html", "structgs__hlod__runtime_1_1NodeResidency_1_1RequestResult" ],

@@ -147,6 +147,12 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a906965e7dc77337f85a4dca42fe4f4ff" id="r_a906965e7dc77337f85a4dca42fe4f4ff"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a906965e7dc77337f85a4dca42fe4f4ff">edits_cancelled_total</a> = 0</td></tr>
 <tr class="memitem:acb58b377145f0c9bdbd8511e55a8ba10" id="r_acb58b377145f0c9bdbd8511e55a8ba10"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acb58b377145f0c9bdbd8511e55a8ba10">edits_rejected_total</a> = 0</td></tr>
 <tr class="memitem:acc387676084b37ad031448c68be87790" id="r_acc387676084b37ad031448c68be87790"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acc387676084b37ad031448c68be87790">committed_edit_revision</a> = 0</td></tr>
+<tr class="memitem:ac704d476be0a7bcd5cac9f3097895296" id="r_ac704d476be0a7bcd5cac9f3097895296"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac704d476be0a7bcd5cac9f3097895296">owners</a> = 0</td></tr>
+<tr class="memitem:a3e9ad6951a06a84d89f263f780a025ed" id="r_a3e9ad6951a06a84d89f263f780a025ed"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3e9ad6951a06a84d89f263f780a025ed">owner_starve_streak_max</a> = 0</td></tr>
+<tr class="memitem:a3c1e3d614ce4d02c30d37f8773813c70" id="r_a3c1e3d614ce4d02c30d37f8773813c70"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3c1e3d614ce4d02c30d37f8773813c70">owner_starved_passes_total</a> = 0</td></tr>
+<tr class="memitem:ac48d23761f7cac36cc23296ce3f3d1b6" id="r_ac48d23761f7cac36cc23296ce3f3d1b6"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac48d23761f7cac36cc23296ce3f3d1b6">owner_refused_total</a> = 0</td></tr>
+<tr class="memitem:a4b57ee958b7aec8bd82a0beecd16df75" id="r_a4b57ee958b7aec8bd82a0beecd16df75"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4b57ee958b7aec8bd82a0beecd16df75">owners_expired_total</a> = 0</td></tr>
+<tr class="memitem:aac942cbe3d14dc553dd35533342caa30" id="r_aac942cbe3d14dc553dd35533342caa30"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aac942cbe3d14dc553dd35533342caa30">evicted_owner_drawn_total</a> = 0</td></tr>
 </table>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
 <a id="a5c97418ca092e9e81f3dfa06708e37aa" name="a5c97418ca092e9e81f3dfa06708e37aa"></a>
@@ -443,6 +449,20 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="aac942cbe3d14dc553dd35533342caa30" name="aac942cbe3d14dc553dd35533342caa30"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aac942cbe3d14dc553dd35533342caa30">&#9670;&#160;</a></span>evicted_owner_drawn_total</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_runtime::NodeResidency::Stats::evicted_owner_drawn_total = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ac7fbac507d1b25d115d09916fa65b2a3" name="ac7fbac507d1b25d115d09916fa65b2a3"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ac7fbac507d1b25d115d09916fa65b2a3">&#9670;&#160;</a></span>evicted_total</h2>
 
@@ -619,6 +639,76 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t gs_hlod_runtime::NodeResidency::Stats::nodes_failed_permanently_total = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ac48d23761f7cac36cc23296ce3f3d1b6" name="ac48d23761f7cac36cc23296ce3f3d1b6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac48d23761f7cac36cc23296ce3f3d1b6">&#9670;&#160;</a></span>owner_refused_total</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_runtime::NodeResidency::Stats::owner_refused_total = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a3e9ad6951a06a84d89f263f780a025ed" name="a3e9ad6951a06a84d89f263f780a025ed"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3e9ad6951a06a84d89f263f780a025ed">&#9670;&#160;</a></span>owner_starve_streak_max</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_runtime::NodeResidency::Stats::owner_starve_streak_max = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a3c1e3d614ce4d02c30d37f8773813c70" name="a3c1e3d614ce4d02c30d37f8773813c70"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3c1e3d614ce4d02c30d37f8773813c70">&#9670;&#160;</a></span>owner_starved_passes_total</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_runtime::NodeResidency::Stats::owner_starved_passes_total = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ac704d476be0a7bcd5cac9f3097895296" name="ac704d476be0a7bcd5cac9f3097895296"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac704d476be0a7bcd5cac9f3097895296">&#9670;&#160;</a></span>owners</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_runtime::NodeResidency::Stats::owners = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a4b57ee958b7aec8bd82a0beecd16df75" name="a4b57ee958b7aec8bd82a0beecd16df75"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4b57ee958b7aec8bd82a0beecd16df75">&#9670;&#160;</a></span>owners_expired_total</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_runtime::NodeResidency::Stats::owners_expired_total = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">

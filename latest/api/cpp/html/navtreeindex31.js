@@ -1,5 +1,14 @@
 var NAVTREEINDEX31 =
 {
+"structFloat16Utils_1_1QuantizationChunk.html#a6fa413ba5ec5c598224d5432b5e359a5":[0,0,0,0,0],
+"structFloat16Utils_1_1QuantizationChunk.html#a6fa413ba5ec5c598224d5432b5e359a5":[1,0,0,0,0],
+"structFloat16Utils_1_1QuantizationChunk.html#a96550803efa5f0119e1fc078231728d6":[0,0,0,0,2],
+"structFloat16Utils_1_1QuantizationChunk.html#a96550803efa5f0119e1fc078231728d6":[1,0,0,0,2],
+"structFloat16Utils_1_1QuantizationChunk.html#aaabb18c195aa41dfb306a0fd0a48cf22":[0,0,0,0,3],
+"structFloat16Utils_1_1QuantizationChunk.html#aaabb18c195aa41dfb306a0fd0a48cf22":[1,0,0,0,3],
+"structFloat16Utils_1_1QuantizationChunk.html#af0567445cc3d13b9762ed7d652a3ff99":[0,0,0,0,1],
+"structFloat16Utils_1_1QuantizationChunk.html#af0567445cc3d13b9762ed7d652a3ff99":[1,0,0,0,1],
+"structFramebufferCopyParams.html":[1,0,77],
 "structFramebufferCopyParams.html#a238b10a2815e836b284dabefe4278a75":[1,0,77,3],
 "structFramebufferCopyParams.html#a3161062bd6b1ba7f2954f487d2fc4dbd":[1,0,77,2],
 "structFramebufferCopyParams.html#a51f42a9882c03dfa2ea282f7f884ecf5":[1,0,77,5],
@@ -240,14 +249,5 @@ var NAVTREEINDEX31 =
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#ae9512d7610d0d12c73aeeff31de3e43b":[1,0,135,0,12],
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#aec9c6c7de9a9436f843d2595e99918ba":[1,0,135,0,13],
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#aef856798318d52906479e9557fa37869":[1,0,135,0,24],
-"structGSSceneDepthLinearize.html":[1,0,142],
-"structGSSceneDepthLinearize.html#adbd4ae8a662c0982cd4a10201b995c5c":[1,0,142,1],
-"structGSSceneDepthLinearize.html#af57183a8378a4d332fec0ab90d8a870a":[1,0,142,0],
-"structGSStartupTraceSnapshot.html":[1,0,146],
-"structGSStartupTraceSnapshot.html#a7b97ad5c2faa77a4e7bec8b09306e250":[1,0,146,0],
-"structGSStartupTraceSnapshot.html#ab448a1eadb8a1f41be799c131714fa3f":[1,0,146,1],
-"structGSStartupTraceSnapshot.html#ae4e74f2c143787f1a9eac5bc75001bae":[1,0,146,2],
-"structGSUploadSizing_1_1Slice.html":[0,0,49,0],
-"structGSUploadSizing_1_1Slice.html":[1,0,36,0],
-"structGSUploadSizing_1_1Slice.html#a95ab0e28cc30b2717b73e412487510fc":[0,0,49,0,1]
+"structGSSceneDepthLinearize.html":[1,0,142]
 };

@@ -101,5 +101,6 @@ var searchData=
   ['queue_5fviewport_5fbootstrap_98',['queue_viewport_bootstrap',['../classGaussianSplatNodeViewportHelper.html#a06d989a827046ae283d58d807cd35204',1,'GaussianSplatNodeViewportHelper']]],
   ['queued_99',['queued',['../structPayloadReadService_1_1Stats.html#a8de2f70145b95b7a76dbbe14acf11300',1,'PayloadReadService::Stats']]],
   ['queued_5fchunk_5floads_5fthis_5fframe_100',['queued_chunk_loads_this_frame',['../classStreamingUploadPipeline.html#adaff1f9f90d6156c512eb32c09508a6c',1,'StreamingUploadPipeline']]],
-  ['queuepressuresnapshot_101',['QueuePressureSnapshot',['../structStreamingTelemetryAdapter_1_1QueuePressureSnapshot.html',1,'StreamingTelemetryAdapter']]]
+  ['queuepressuresnapshot_101',['QueuePressureSnapshot',['../structStreamingTelemetryAdapter_1_1QueuePressureSnapshot.html',1,'StreamingTelemetryAdapter']]],
+  ['quota_102',['quota',['../structgs__hlod__runtime_1_1NodeResidency_1_1OwnerStats.html#a069f90642bfcf0bb10b1532d619137e7',1,'gs_hlod_runtime::NodeResidency::OwnerStats::quota'],['../structNodeResidency_1_1OwnerStats.html#a069f90642bfcf0bb10b1532d619137e7',1,'NodeResidency::OwnerStats::quota']]]
 ];

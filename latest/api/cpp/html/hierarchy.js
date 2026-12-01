@@ -427,6 +427,8 @@ var hierarchy =
     [ "gs_hlod_bundle::OverlapWorldNeed", "structgs__hlod__bundle_1_1OverlapWorldNeed.html", null ],
     [ "gs_shadow_refresh::Owner", "structgs__shadow__refresh_1_1Owner.html", null ],
     [ "OwnerMismatchRemediationResult", "structOwnerMismatchRemediationResult.html", null ],
+    [ "gs_hlod_runtime::NodeResidency::OwnerStats", "structgs__hlod__runtime_1_1NodeResidency_1_1OwnerStats.html", null ],
+    [ "NodeResidency::OwnerStats", "structNodeResidency_1_1OwnerStats.html", null ],
     [ "PackedGaussian", "structPackedGaussian.html", null ],
     [ "spz::PackedGaussian", "structspz_1_1PackedGaussian.html", null ],
     [ "PackedGaussianQuantized", "structPackedGaussianQuantized.html", null ],

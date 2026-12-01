@@ -5,6 +5,7 @@ var structNodeResidency_1_1Config =
     [ "evictions_per_frame", "structNodeResidency_1_1Config.html#aba2fff829ba370981e55a8838526990b", null ],
     [ "max_failures", "structNodeResidency_1_1Config.html#a50b93f3dba6192171861f7244bc75c44", null ],
     [ "max_requests_per_frame", "structNodeResidency_1_1Config.html#aa768b91f34a497afa05f5cc18098e531", null ],
+    [ "owner_expiry_frames", "structNodeResidency_1_1Config.html#a49231c10786bace3490d885ff32d5470", null ],
     [ "page_capacity", "structNodeResidency_1_1Config.html#a80af57ed451dde2289b160bf2a7384a2", null ],
     [ "page_splats", "structNodeResidency_1_1Config.html#af1470558d533db89ef9796071de7ff95", null ],
     [ "pin_root", "structNodeResidency_1_1Config.html#a7c0846d6aaca8ac24d059cfd5a3cc8d0", null ],

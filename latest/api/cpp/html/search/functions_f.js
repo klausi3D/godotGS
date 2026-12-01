@@ -52,5 +52,7 @@ var searchData=
   ['overlap_5frecords_5fper_5fsplat_5fq8_49',['overlap_records_per_splat_q8',['../namespaceGaussianSplatting.html#af6ee745c57b6fe48f753f607c2f12d17',1,'GaussianSplatting']]],
   ['overlap_5fresize_5fpreflight_50',['overlap_resize_preflight',['../namespaceGaussianSplatting.html#abd0ef330a2a4296acc9406ce89e50852',1,'GaussianSplatting']]],
   ['overlap_5fsort_5ftotal_5fbytes_51',['overlap_sort_total_bytes',['../namespaceGPUSortingConstants.html#a275b1787bebeb947be42da11d9fcf2b6',1,'GPUSortingConstants']]],
-  ['owner_5fid_52',['owner_id',['../classGaussianSplatSceneDirector_1_1SubmissionStore.html#a00e293951b32b99d16380b1de1481fc3',1,'GaussianSplatSceneDirector::SubmissionStore']]]
+  ['owner_5fcount_52',['owner_count',['../classgs__hlod__runtime_1_1NodeResidency.html#a56b1181116e5e3f52f69dfa4c327f810',1,'gs_hlod_runtime::NodeResidency::owner_count()'],['../classNodeResidency.html#a56b1181116e5e3f52f69dfa4c327f810',1,'NodeResidency::owner_count()']]],
+  ['owner_5fid_53',['owner_id',['../classGaussianSplatSceneDirector_1_1SubmissionStore.html#a00e293951b32b99d16380b1de1481fc3',1,'GaussianSplatSceneDirector::SubmissionStore']]],
+  ['owner_5fstats_54',['owner_stats',['../classgs__hlod__runtime_1_1NodeResidency.html#a666888d4222eabd80ad50efbf2376f09',1,'gs_hlod_runtime::NodeResidency::owner_stats()'],['../classNodeResidency.html#a666888d4222eabd80ad50efbf2376f09',1,'NodeResidency::owner_stats()']]]
 ];

@@ -1,5 +1,14 @@
 var NAVTREEINDEX23 =
 {
+"gs__logger_8h.html#acfe208da9203bdef9bc6e47beeaf468b":[2,0,0,0,8,3,18],
+"gs__logger_8h.html#ad1f1e915fe65b78d861481f2df6b1804":[2,0,0,0,8,3,29],
+"gs__logger_8h.html#adf2bdd37529e8f3a7bf37a8c237345c6":[2,0,0,0,8,3,41],
+"gs__logger_8h.html#aec161806dfc37341d07e8d4decc1d368":[2,0,0,0,8,3,20],
+"gs__logger_8h.html#af1875d070365d9a9522241bb8cb2b82a":[2,0,0,0,8,3,40],
+"gs__logger_8h.html#af8193eeb45db057c8ff3cd05a416eea7":[2,0,0,0,8,3,8],
+"gs__logger_8h.html#afbffb1c36826db6d14a74f4f98b04c73":[2,0,0,0,8,3,6],
+"gs__logger_8h.html#afc4be8e663e95990b3f91226b129e5d6":[2,0,0,0,8,3,4],
+"gs__logger_8h_source.html":[2,0,0,0,8,3],
 "gs__payload__page__store_8cpp.html":[2,0,0,0,6,18],
 "gs__payload__page__store_8h.html":[2,0,0,0,6,19],
 "gs__payload__page__store_8h_source.html":[2,0,0,0,6,19],
@@ -240,14 +249,5 @@ var NAVTREEINDEX23 =
 "namespaceGaussianRenderRouteLabels.html#a5c2192f6c2c76c4123714043d664b8ed":[0,0,8,4],
 "namespaceGaussianRenderRouteLabels.html#a7c7835b2dbd1b3ec413490c6c8c5e79c":[0,0,8,2],
 "namespaceGaussianRenderRouteLabels.html#aa7575999894e0a33b05d7f265cf0ad5b":[0,0,8,1],
-"namespaceGaussianRenderRouteLabels.html#aee57c25563d34135764e8001a376362f":[0,0,8,6],
-"namespaceGaussianRenderRouteLabels.html#afed255357ea6477a01b4a5a29b831320":[0,0,8,3],
-"namespaceGaussianRenderState.html":[0,0,9],
-"namespaceGaussianRenderState.html#a4218918624f7d386c4ccda75fefab934":[0,0,9,6],
-"namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8":[0,0,9,5],
-"namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8a696b031073e74bf2cb98e5ef201d4aa3":[0,0,9,5,0],
-"namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8a90ae77b86c2fd923765b3e1b4387c0f0":[0,0,9,5,2],
-"namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8ac3abe2d624ac2d94e566153de21487b8":[0,0,9,5,1],
-"namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8ae69354a15e739ba3ec10d1704ed50213":[0,0,9,5,3],
-"namespaceGaussianSHRotation.html":[0,0,10]
+"namespaceGaussianRenderRouteLabels.html#aee57c25563d34135764e8001a376362f":[0,0,8,6]
 };

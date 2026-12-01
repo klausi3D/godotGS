@@ -1,5 +1,14 @@
 var NAVTREEINDEX22 =
 {
+"gaussian__splat__manager_8h_source.html":[2,0,0,0,3,43],
+"gaussian__splat__merge__utils_8cpp.html":[2,0,0,0,3,44],
+"gaussian__splat__merge__utils_8cpp.html#a3002d3560cbc804058caf4e3db322691":[2,0,0,0,3,44,0],
+"gaussian__splat__merge__utils_8h.html":[2,0,0,0,3,45],
+"gaussian__splat__merge__utils_8h.html#a3002d3560cbc804058caf4e3db322691":[2,0,0,0,3,45,2],
+"gaussian__splat__merge__utils_8h_source.html":[2,0,0,0,3,45],
+"gaussian__splat__node__3d_8cpp.html":[2,0,0,0,9,8],
+"gaussian__splat__node__3d_8h.html":[2,0,0,0,9,9],
+"gaussian__splat__node__3d_8h.html#a019510ceebc65d72facc5fa62295d64c":[2,0,0,0,9,9,2],
 "gaussian__splat__node__3d_8h.html#a32fc92aeff20bfc1a95e2e348447fd5f":[2,0,0,0,9,9,4],
 "gaussian__splat__node__3d_8h.html#a5f60591149eab8e43641e939437991fd":[2,0,0,0,9,9,3],
 "gaussian__splat__node__3d_8h.html#a6c2fd80564b092960a3b5c27610389ed":[2,0,0,0,9,9,1],
@@ -240,14 +249,5 @@ var NAVTREEINDEX22 =
 "gs__logger_8h.html#a9c8ac38284c0c06663a796d2307b361f":[2,0,0,0,8,3,25],
 "gs__logger_8h.html#aa8ab4bb97bc17f8a76ff208a47e12589":[2,0,0,0,8,3,30],
 "gs__logger_8h.html#aadbfb4a5d567548f85b20044bfe60b85":[2,0,0,0,8,3,31],
-"gs__logger_8h.html#abfebefa5d223970cfe268df2635a905d":[2,0,0,0,8,3,24],
-"gs__logger_8h.html#acfe208da9203bdef9bc6e47beeaf468b":[2,0,0,0,8,3,18],
-"gs__logger_8h.html#ad1f1e915fe65b78d861481f2df6b1804":[2,0,0,0,8,3,29],
-"gs__logger_8h.html#adf2bdd37529e8f3a7bf37a8c237345c6":[2,0,0,0,8,3,41],
-"gs__logger_8h.html#aec161806dfc37341d07e8d4decc1d368":[2,0,0,0,8,3,20],
-"gs__logger_8h.html#af1875d070365d9a9522241bb8cb2b82a":[2,0,0,0,8,3,40],
-"gs__logger_8h.html#af8193eeb45db057c8ff3cd05a416eea7":[2,0,0,0,8,3,8],
-"gs__logger_8h.html#afbffb1c36826db6d14a74f4f98b04c73":[2,0,0,0,8,3,6],
-"gs__logger_8h.html#afc4be8e663e95990b3f91226b129e5d6":[2,0,0,0,8,3,4],
-"gs__logger_8h_source.html":[2,0,0,0,8,3]
+"gs__logger_8h.html#abfebefa5d223970cfe268df2635a905d":[2,0,0,0,8,3,24]
 };

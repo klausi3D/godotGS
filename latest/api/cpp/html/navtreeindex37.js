@@ -1,5 +1,14 @@
 var NAVTREEINDEX37 =
 {
+"structGaussianRenderPerformance_1_1PerformanceState.html#abe561563051c0605d4ddf0fe0a6b304a":[1,0,5,3,0],
+"structGaussianRenderPerformance_1_1PerformanceState.html#acfcd22b389a95e5ac9635b3e76800b5a":[0,0,6,3,3],
+"structGaussianRenderPerformance_1_1PerformanceState.html#acfcd22b389a95e5ac9635b3e76800b5a":[1,0,5,3,3],
+"structGaussianRenderPerformance_1_1PerformanceState.html#afcaa8b946d353f64779d1a167b111fc7":[0,0,6,3,1],
+"structGaussianRenderPerformance_1_1PerformanceState.html#afcaa8b946d353f64779d1a167b111fc7":[1,0,5,3,1],
+"structGaussianRenderPerformance_1_1SortFrameMetrics.html":[0,0,6,1],
+"structGaussianRenderPerformance_1_1SortFrameMetrics.html":[1,0,5,1],
+"structGaussianRenderPerformance_1_1SortFrameMetrics.html#a2dd961dc8b907c39f4b7dc37d31d2005":[0,0,6,1,1],
+"structGaussianRenderPerformance_1_1SortFrameMetrics.html#a2dd961dc8b907c39f4b7dc37d31d2005":[1,0,5,1,1],
 "structGaussianRenderPerformance_1_1SortFrameMetrics.html#a36ed8352e767fac41a9cb03359909214":[0,0,6,1,9],
 "structGaussianRenderPerformance_1_1SortFrameMetrics.html#a36ed8352e767fac41a9cb03359909214":[1,0,5,1,9],
 "structGaussianRenderPerformance_1_1SortFrameMetrics.html#a3a89bf68ff386fc626ac1637c41c31dd":[0,0,6,1,6],
@@ -240,14 +249,5 @@ var NAVTREEINDEX37 =
 "structGaussianRenderPipeline_1_1SplatDataSource.html#a0ed8dfe235bf404b2cac6ce4f455705b":[1,0,6,5,2],
 "structGaussianRenderPipeline_1_1SplatDataSource.html#a10b18bc859cf92195537ad3228504cb0":[0,0,7,5,4],
 "structGaussianRenderPipeline_1_1SplatDataSource.html#a10b18bc859cf92195537ad3228504cb0":[1,0,6,5,4],
-"structGaussianRenderPipeline_1_1SplatDataSource.html#aa9f842b3c26135a01c97165d30cfd54f":[0,0,7,5,3],
-"structGaussianRenderPipeline_1_1SplatDataSource.html#aa9f842b3c26135a01c97165d30cfd54f":[1,0,6,5,3],
-"structGaussianRenderPipeline_1_1SplatDataSource.html#ad3c611fef6b01727bf80e3330f499527":[0,0,7,5,1],
-"structGaussianRenderPipeline_1_1SplatDataSource.html#ad3c611fef6b01727bf80e3330f499527":[1,0,6,5,1],
-"structGaussianRenderPipeline_1_1SplatDataSource.html#ae1ac7a4ad66cadaa0b1668636910c4dc":[0,0,7,5,0],
-"structGaussianRenderPipeline_1_1SplatDataSource.html#ae1ac7a4ad66cadaa0b1668636910c4dc":[1,0,6,5,0],
-"structGaussianRenderPipeline_1_1StageIO.html":[0,0,7,3],
-"structGaussianRenderPipeline_1_1StageIO.html":[1,0,6,3],
-"structGaussianRenderPipeline_1_1StageIO.html#a3c93c61c3752a371a6fe2eff41da85fc":[0,0,7,3,7],
-"structGaussianRenderPipeline_1_1StageIO.html#a3c93c61c3752a371a6fe2eff41da85fc":[1,0,6,3,7]
+"structGaussianRenderPipeline_1_1SplatDataSource.html#aa9f842b3c26135a01c97165d30cfd54f":[0,0,7,5,3]
 };

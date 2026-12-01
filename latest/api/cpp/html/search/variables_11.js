@@ -38,5 +38,6 @@ var searchData=
   ['queue_5fpressure_5freason_35',['queue_pressure_reason',['../classStreamingUploadPipeline.html#afe24079a62bde075cdfda4156dcd274d',1,'StreamingUploadPipeline']]],
   ['queue_5fpressure_5fsource_36',['queue_pressure_source',['../classStreamingUploadPipeline.html#a4d06e1a12f206db3a6c360dce328adfb',1,'StreamingUploadPipeline']]],
   ['queued_37',['queued',['../structPayloadReadService_1_1Stats.html#a8de2f70145b95b7a76dbbe14acf11300',1,'PayloadReadService::Stats']]],
-  ['queued_5fchunk_5floads_5fthis_5fframe_38',['queued_chunk_loads_this_frame',['../classStreamingUploadPipeline.html#adaff1f9f90d6156c512eb32c09508a6c',1,'StreamingUploadPipeline']]]
+  ['queued_5fchunk_5floads_5fthis_5fframe_38',['queued_chunk_loads_this_frame',['../classStreamingUploadPipeline.html#adaff1f9f90d6156c512eb32c09508a6c',1,'StreamingUploadPipeline']]],
+  ['quota_39',['quota',['../structgs__hlod__runtime_1_1NodeResidency_1_1OwnerStats.html#a069f90642bfcf0bb10b1532d619137e7',1,'gs_hlod_runtime::NodeResidency::OwnerStats::quota'],['../structNodeResidency_1_1OwnerStats.html#a069f90642bfcf0bb10b1532d619137e7',1,'NodeResidency::OwnerStats::quota']]]
 ];
