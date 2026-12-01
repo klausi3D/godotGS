@@ -3473,7 +3473,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         const bool displaced_world = wind_rows.count() > 0 && row_displaced(wind_rows.instances[0]) && wind_d_max > 0.0;
         // P0 absent: no ViewSet view, so nothing is reserved for its history.
         const uint64_t histories = world_present ? hlod_view_reservation_bytes(world.nodes(), views, displaced_world) : 0u;
-        const uint64_t transitions = state.hlod_streaming ? state.hlod_streamer->transition_workspace_bytes() : 0;
+        // #1598: with the owner slots the registered views will hold (equal to transition_workspace_bytes() for one view).
+        const uint64_t transitions = state.hlod_streaming ? state.hlod_streamer->admission_workspace_bytes() : 0;
         const uint64_t cpu_reservation = transitions > UINT64_MAX - histories ? UINT64_MAX : histories + transitions;
         mandatory_bytes = ResidentAtlasBudget::hlod_mandatory_outstanding_bytes(grid_bytes, tile->get_hlod_scratch_outstanding_bytes(scratch_params),
                 cpu_reservation);
@@ -3841,7 +3842,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             asset.resident.clear();
         }
         // Shared CPU transition metadata is charged once through the existing asset ledger, not job B or RD bytes.
-        asset.payload_bytes = state.hlod_streaming ? state.hlod_streamer->transition_workspace_bytes() : 0;
+        // #1598: the owner slot a newly registered view's first update() makes is charged here, before the ViewSet admits
+        // the view, so a tree near its budget refuses that view now instead of refusing an admitted view a frame later.
+        asset.payload_bytes = state.hlod_streaming ? state.hlod_streamer->admission_workspace_bytes() : 0;
         gs_hlod_runtime::SnapshotInstance &instance = snapshot.instances.write[0];
         instance.instance_key = 1;
         instance.asset_index = 0;

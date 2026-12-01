@@ -302,6 +302,13 @@ public:
 	bool was_cancelled(const Ticket &p_ticket) const;
 	void discard_known_cancelled(const Ticket &p_ticket); // Streamer holds the exact cancellation token, beyond the report ring.
 	uint64_t transition_workspace_bytes() const;
+	// #1598: an upper bound of what one more owner slot adds to transition_workspace_bytes() (make_owner_slot()'s
+	// allocations, each rounded as allocation_bytes() rounds). UINT64_MAX when it cannot be represented.
+	uint64_t owner_slot_bytes() const;
+	// #1598: transition_workspace_bytes() plus owner_slot_bytes() for every slot `p_owners` owners (at most MAX_OWNERS)
+	// would still have to make. A view is admitted against this BEFORE its first update makes its slot, so the slot never
+	// turns an admitted view into a budget refusal a frame later. UINT64_MAX on overflow.
+	uint64_t transition_workspace_bytes_for_owners(uint32_t p_owners) const;
 
 	// True while the ticket is the node's current request and its payload has not been handed to the upload
 	// yet (LOADING). Does not count as a dropped completion; used to skip work for cancelled requests.

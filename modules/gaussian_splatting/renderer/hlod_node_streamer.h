@@ -476,6 +476,11 @@ public:
 			LocalVector<uint32_t> &r_protected, LocalVector<uint32_t> &r_demand,
 			LocalVector<uint32_t> *r_kept = nullptr, LocalVector<gs_hlod_runtime::TransitionGroup> *r_groups = nullptr);
 	uint64_t transition_workspace_bytes() const;
+	// #1598: what a view is admitted against. transition_workspace_bytes() plus the owner slots every registered view will
+	// hold once it updates (ADR A7a: with more than one registered view each view is an owner of this residency, and its
+	// slot is made by its first update(), after the ViewSet admitted it). One registered view makes no slot, so this is
+	// transition_workspace_bytes() exactly. The world is one instance of the tree; instance owners are not anticipated.
+	uint64_t admission_workspace_bytes() const;
 
 	// Render-thread handoff after selection; begin_frame clears it if this frame never selects.
 	void capture_placement_reserve(const gs_hlod_runtime::CutHistory::Result &p_cut);
