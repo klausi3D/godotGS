@@ -1004,6 +1004,14 @@ public:
             const std::function<bool(uint32_t)> &p_demanded, const gs_hlod_lod_off::CutFacts &p_facts) const;
     // Registers this frame's view with the streamer, judging expiry by THIS renderer's view bindings.
     void register_hlod_known_view(const HlodViewIdentity &p_identity, const gs_hlod_runtime::CutRequest &p_request);
+    // #1598: prepare_hlod_frame's CPU reservation at the mandatory headroom: the views' histories plus the streamed world's
+    // transition charge (HlodNodeStreamer::admission_workspace_bytes(), so the owner slot of a view registered this frame is
+    // included). Saturates at UINT64_MAX. No streamed world: the histories alone.
+    uint64_t hlod_mandatory_cpu_reservation_bytes(uint64_t p_histories) const;
+    // #1598: the world asset of the selection snapshot prepare_hlod_frame hands the ViewSet (key, the served snapshot, the
+    // resident mask of a streamed world, and payload_bytes = the same transition charge). The view registered just before
+    // (register_hlod_known_view) is admitted against it, so its owner slot is charged at its admission.
+    void form_hlod_world_snapshot_asset(const Ref<GaussianSplatHlodRuntimeData> &p_served, gs_hlod_runtime::SnapshotAsset &r_asset) const;
 #ifdef TESTS_ENABLED
     RenderFrameContextManager &test_get_frame_context_manager() { return frame_context_manager; }
 #endif

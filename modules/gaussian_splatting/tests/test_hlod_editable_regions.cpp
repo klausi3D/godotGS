@@ -2168,4 +2168,146 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit][PagedV4] the renderer registers every
 	streamer->shutdown();
 }
 
+static bool every_view_live(const HlodViewIdentity &) { return true; }
+
+// #1598, Codex P1 on #1600: the publisher's own charge, not the streamer helper. prepare_hlod_frame registers the view
+// (register_hlod_known_view), forms the snapshot's world asset (form_hlod_world_snapshot_asset) and admits the view
+// through the frame context manager (select_hlod_view); its mandatory headroom reserves hlod_mandatory_cpu_reservation_bytes().
+// This case drives exactly those renderer functions in the publisher's order, per view and frame: register, commit
+// boundary, form the asset, select, update. TIGHT: the budget is the measured two-owner ledger minus one byte, so view B
+// fits without its owner's slot only: B is REFUSED_BUDGET at its admission, A stays admitted. FITS: the charge plus both
+// views: B is admitted and is not refused in the next frame.
+// Mutation control: GODOTGS_TEST_HLOD_PUBLISHER_TRANSITION_CHARGE=payload | headroom | both makes the named publisher site
+// charge transition_workspace_bytes() (as before #1598); each turns this case red.
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4] the publisher charges a second view's owner slot at its admission: a tight tree refuses it there, never a frame later (#1598)") {
+	World w;
+	if (!build_world(w, 0, true, 120000)) { return; }
+	const uint32_t nodes = uint32_t(w.paged->nodes.size());
+	GS_NEED(nodes > 1);
+	enum Phase { MEASURE, TIGHT, FITS };
+	uint64_t measured_total = 0; // The two-owner ledger (payload with both slots plus both views), from MEASURE.
+	uint64_t measured_views = 0; // Both views' reservations, from MEASURE.
+	for (Phase phase : { MEASURE, TIGHT, FITS }) {
+		CAPTURE(int(phase));
+		Ref<GaussianSplatRenderer> renderer;
+		renderer.instantiate();
+		GS_NEED(renderer.is_valid());
+		Ref<HlodNodeStreamer> streamer = install_streamer(*renderer.ptr(), w.paged, Ref<GaussianSplatHlodRuntimeData>());
+		GS_NEED(streamer.is_valid());
+		RenderFrameContextManager &manager = renderer->test_get_frame_context_manager();
+		manager.set_hlod_liveness_check(&every_view_live);
+		const HlodViewIdentity view_a = known_view_identity(301, 9, 5);
+		const HlodViewIdentity view_b = known_view_identity(302, 10, 5);
+		const uint64_t key_a = RenderFrameContextManager::hlod_view_key(view_a);
+		const uint64_t key_b = RenderFrameContextManager::hlod_view_key(view_b);
+		GS_NEED(key_a != key_b);
+		Caps caps;
+		caps.splat_budget = UINT32_MAX;
+		caps.node_budget = nodes;
+		caps.record_budget = 1e12;
+		ViewSpec spec;
+		spec.camera = Vector3(0, 0, 50);
+		spec.frustum_enabled = false;
+		spec.focal_pixels = 100.0;
+		spec.caps = caps;
+		const CutRequest known = far_view(nodes, 1.0e9);
+		uint64_t budget = UINT64_MAX;
+		// One view's frame of prepare_hlod_frame: register, commit boundary, the publisher's asset, admission/selection, update.
+		SelectionSnapshot snapshot;
+		uint64_t charged = 0;
+		auto view_frame = [&](const HlodViewIdentity &p_id, HlodViewOutcome &r_out) -> bool {
+			renderer->register_hlod_known_view(p_id, known);
+			const Ref<GaussianSplatHlodRuntimeData> served = renderer->hlod_stream_commit_boundary();
+			if (served.is_null()) {
+				FAIL("#1598 publisher gate: the commit boundary served no snapshot");
+				return false;
+			}
+			snapshot = SelectionSnapshot();
+			snapshot.hierarchy_revision = 1;
+			snapshot.budget.physical_bytes = budget;
+			snapshot.assets.resize(1);
+			snapshot.instances.resize(1);
+			renderer->form_hlod_world_snapshot_asset(served, snapshot.assets.write[0]);
+			charged = snapshot.assets[0].payload_bytes;
+			SnapshotInstance &instance = snapshot.instances.write[0];
+			instance.instance_key = 1;
+			instance.asset_index = 0;
+			instance.caps = caps;
+			r_out = manager.select_hlod_view(p_id, served->get_instance_id(), snapshot, spec);
+			streamer->update(nullptr, HlodNodeStreamer::Buffers(), nullptr, 0, nullptr, 0, RenderFrameContextManager::hlod_view_key(p_id));
+			return true;
+		};
+		if (phase == TIGHT) { budget = measured_total - 1; }
+		// Frame 1: view A alone. One registered view makes no owner slot: the charge is the workspace exactly.
+		HlodViewOutcome a;
+		if (!view_frame(view_a, a)) { return; }
+		CHECK(a.admit == ViewSet::ADMITTED);
+		CHECK(charged == streamer->transition_workspace_bytes());
+		CHECK(renderer->hlod_mandatory_cpu_reservation_bytes(0) == streamer->transition_workspace_bytes());
+		CHECK(streamer->get_telemetry().owners == 0);
+		// Frame 2: view A first, still alone, then view B.
+		HlodViewOutcome a_second;
+		if (!view_frame(view_a, a_second)) { return; }
+		CHECK(a_second.admit == ViewSet::ADMITTED);
+		CHECK_FALSE(a_second.admitted_now);
+		// View B: the publisher registers it first; both publisher sites then charge both owner slots. The bound
+		// is formed apart from the publisher and from admission_workspace_bytes(), so no mutation control moves it.
+		renderer->register_hlod_known_view(view_b, known);
+		const uint64_t without_slots = streamer->transition_workspace_bytes();
+		const uint64_t with_slots = without_slots - streamer->get_residency().transition_workspace_bytes() +
+				streamer->get_residency().transition_workspace_bytes_for_owners(2);
+		GS_NEED(with_slots > without_slots);
+		CHECK(renderer->hlod_mandatory_cpu_reservation_bytes(0) == with_slots); // The mandatory headroom site.
+		CHECK(renderer->hlod_mandatory_cpu_reservation_bytes(UINT64_MAX) == UINT64_MAX);
+		if (phase == FITS) { budget = with_slots + measured_views; }
+		HlodViewOutcome b_admission;
+		if (!view_frame(view_b, b_admission)) { return; }
+		CHECK(charged == with_slots); // The asset payload site: B's slot is in the snapshot B is admitted against.
+		if (phase == TIGHT) {
+			CHECK(without_slots + measured_views <= budget); // Without its slot, B would have been admitted.
+			CHECK(b_admission.admit == ViewSet::REFUSED_BUDGET); // Refused now, at admission.
+			CHECK_FALSE(b_admission.active());
+		} else {
+			CHECK(b_admission.admit == ViewSet::ADMITTED);
+			CHECK(b_admission.admitted_now);
+		}
+		// Frames 3 and 4: A, then B, as the next frames run them. A refused view still updates its known registration (as
+		// the publisher's does), so both owner slots exist after frame 3. An admitted view is never refused a frame later,
+		// and the ledger of the admitted views stays inside the budget.
+		HlodViewOutcome a_next, b_next;
+		for (int frame = 3; frame <= 4; ++frame) {
+			CAPTURE(frame);
+			if (!view_frame(view_a, a_next) || !view_frame(view_b, b_next)) { return; }
+			CHECK(a_next.admit == ViewSet::ADMITTED);
+			CHECK_FALSE(a_next.admitted_now);
+			CHECK_FALSE(a_next.view.reservation_exceeded);
+			if (phase == TIGHT) {
+				CHECK(b_next.admit == ViewSet::REFUSED_BUDGET); // The same verdict as at admission.
+			} else {
+				CHECK(b_next.admit == ViewSet::ADMITTED);
+				CHECK_FALSE(b_next.admitted_now); // Not dropped and re-admitted: its reservation held.
+				CHECK_FALSE(b_next.view.reservation_exceeded);
+			}
+		}
+		CHECK(streamer->get_telemetry().owners == 2);
+		const uint64_t actual = streamer->transition_workspace_bytes();
+		CHECK(actual > without_slots);
+		CHECK(actual <= with_slots); // The admission charge bounds the slots the updates made.
+		ViewSet::Ledger ledger;
+		CHECK(manager.get_hlod_view_set().ledger(snapshot, ledger));
+		CHECK(ledger.total() <= budget);
+		if (phase == MEASURE) {
+			CHECK(manager.get_hlod_view_set().view_count() == 2);
+			measured_total = ledger.total();
+			measured_views = ledger.view_bytes;
+			if (measured_total <= without_slots + measured_views || measured_views == 0) {
+				FAIL("#1598 publisher gate: the measuring run found no owner-slot or view bytes");
+				return;
+			}
+		}
+		manager.set_hlod_liveness_check(nullptr);
+		streamer->shutdown();
+	}
+}
+
 }
