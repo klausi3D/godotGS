@@ -95,16 +95,29 @@ bool GsSplatShadowCaster::_upload_row_casts(RenderingDevice *p_device, const Loc
 	return true;
 }
 
-void GsSplatShadowCaster::clear() {
-	_free_row_cast_buffer();
-	_free_deformation_buffer();
-	_free_view_draw_buffer();
+void GsSplatShadowCaster::_free_shader() {
 	pipeline_cache.clear();
 	if (shader.is_valid() && shader_owner.device) {
 		shader_owner.device->free(shader);
 	}
 	shader = RID();
+	shader_quantized = false;
 	shader_owner.clear();
+}
+
+void GsSplatShadowCaster::clear() {
+	_free_row_cast_buffer();
+	_free_deformation_buffer();
+	_free_view_draw_buffer();
+	_free_shader();
+}
+
+Vector<String> GsSplatShadowCaster::payload_defines(bool p_quantized) {
+	Vector<String> defines;
+	if (p_quantized) {
+		defines.push_back("#define USE_QUANTIZED_GAUSSIANS 1\n");
+	}
+	return defines;
 }
 
 void GsSplatShadowCaster::_free_deformation_buffer() {
@@ -188,13 +201,18 @@ bool GsSplatShadowCaster::_upload_view_draws(RenderingDevice *p_device, const Lo
 	return true;
 }
 
-bool GsSplatShadowCaster::_ensure_shader(RenderingDevice *p_device, String &r_error) {
+bool GsSplatShadowCaster::_ensure_shader(RenderingDevice *p_device, bool p_quantized, String &r_error) {
 #ifdef TESTS_ENABLED
     if (test_game_shader_variant != GSSplatIdentityTestControl::shader_variant()) { clear(); }
     test_game_shader_variant = GSSplatIdentityTestControl::shader_variant();
 #endif
 	if (shader.is_valid() && !shader_owner.matches(p_device)) {
 		clear();
+	}
+	// The payload layout changed (the bundle was rebuilt raw or quantized): recompile on the same device; the caster-owned
+	// buffers do not depend on the payload and stay.
+	if (shader.is_valid() && shader_quantized != p_quantized) {
+		_free_shader();
 	}
 	if (shader.is_valid()) {
 		return true;
@@ -219,17 +237,19 @@ bool GsSplatShadowCaster::_ensure_shader(RenderingDevice *p_device, String &r_er
 		r_error = "shadow caster shader stages missing";
 		return false;
 	}
-	Vector<String> test_defines;
+	Vector<String> defines = payload_defines(p_quantized);
 #ifdef TESTS_ENABLED
-    test_defines.push_back(GSSplatIdentityTestControl::shader_defines());
+    defines.push_back(GSSplatIdentityTestControl::shader_defines());
 #endif
     String compile_error;
 	shader = ShaderCompilationHelper::compile_graphics_shader_on_device(p_device, stage_sources[RD::SHADER_STAGE_VERTEX],
-			stage_sources[RD::SHADER_STAGE_FRAGMENT], "gs_shadow_caster", test_defines, &compile_error);
+			stage_sources[RD::SHADER_STAGE_FRAGMENT], p_quantized ? "gs_shadow_caster_quantized" : "gs_shadow_caster", defines,
+			&compile_error);
 	if (!shader.is_valid()) {
 		r_error = "shadow caster shader compile failed: " + compile_error;
 		return false;
 	}
+	shader_quantized = p_quantized;
 	shader_owner.set(p_device);
 
 	RD::PipelineRasterizationState raster_state;
@@ -264,7 +284,11 @@ bool GsSplatShadowCaster::draw(RenderingDevice *p_device, RID p_shadow_framebuff
 			return false;
 		}
 	}
-	if (!_ensure_shader(p_device, r_error)) {
+	if (p_inputs.quantized && (!p_inputs.quantization_buffer.is_valid() || !p_device->buffer_is_valid(p_inputs.quantization_buffer))) {
+		r_error = "quantized caster payload without a valid quantization table on the shadow device";
+		return false;
+	}
+	if (!_ensure_shader(p_device, p_inputs.quantized, r_error)) {
 		return false;
 	}
 	if (!p_inputs.row_casts || !_upload_row_casts(p_device, *p_inputs.row_casts, r_error)) {
@@ -302,6 +326,9 @@ bool GsSplatShadowCaster::draw(RenderingDevice *p_device, RID p_shadow_framebuff
     uniforms.push_back(storage_uniform(5, buffers[4]));
     uniforms.push_back(storage_uniform(6, deformation_buffer));
     uniforms.push_back(storage_uniform(7, buffers[5]));
+    if (p_inputs.quantized) {
+        uniforms.push_back(storage_uniform(9, p_inputs.quantization_buffer)); // ChunkQuantizationGPU[], read at quant_base.
+    }
 #ifdef TESTS_ENABLED
     if (GSSplatIdentityTestControl::capture_enabled.load()) {
         if (GSSplatIdentityTestControl::capture_device_id != p_device->get_device_instance_id() ||

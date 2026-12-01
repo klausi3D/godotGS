@@ -1813,6 +1813,9 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         // S1 per light face (PR-3): cast passes whose view list proved the face empty (0 casters, own outcome).
         stats["shadow_caster_faces_proven_empty"] = int64_t(sc.faces_proven_empty);
         stats["shadow_caster_total_faces_proven_empty"] = int64_t(sc.total_faces_proven_empty);
+        // A7b (#1593): cast passes that read a quantized payload (the quantized caster variant), this frame and lifetime.
+        stats["shadow_caster_quantized_passes"] = int64_t(sc.quantized_passes);
+        stats["shadow_caster_total_quantized_passes"] = int64_t(sc.total_quantized_passes);
         // Light-view demand (renderer/hlod_shadow_light_view.h, one-route PR-4): where the last pass's object casters came
         // from, and over this frame's passes the objects the per-light-view caps admitted, refused (with their splats) and
         // the admitted objects the previous main view did not draw. Refusals are also counted over the lifetime.

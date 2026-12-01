@@ -664,9 +664,15 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
         key="gs_shadow_caster",
         source=SHADERS_DIR / "gs_shadow_caster.glsl",
         stages=("vertex", "fragment"),
-        issue_ids=("#1095",),
+        issue_ids=("#1095", "#1593"),
         variants=(*(Variant("game_" + name, GAME_TEST_COMMON + fault) for name, fault in GAME_TEST_VARIANTS),
+                  # A7b (#1593): the quantized payload variant GsSplatShadowCaster selects for a quantized bundle.
+                  *(Variant("game_quantized_" + name, _merge_defines(GAME_TEST_COMMON, fault, ("USE_QUANTIZED_GAUSSIANS=1",)))
+                    for name, fault in GAME_TEST_VARIANTS),
                   Variant("default", (), ("#1095",)),
+                  Variant("quantized", ("USE_QUANTIZED_GAUSSIANS=1",), ("#1593",)),
+                  Variant("quantized_region_controls", ("USE_QUANTIZED_GAUSSIANS=1", "GS_TESTS_ENABLED=1", "GS_TEST_REGION_CONTROLS=1"), ("#1593",)),
+                  Variant("quantized_no_dequant_control", ("USE_QUANTIZED_GAUSSIANS=1", "GS_TESTS_ENABLED=1", "GS_TEST_CASTER_NO_DEQUANT=1"), ("#1593",)),
                   Variant("legacy_wind_weight_control", ("GS_TESTS_ENABLED=1", "GS_TEST_LEGACY_WIND_WEIGHT=1"))),
     ),
     ShaderMatrixEntry(
@@ -766,6 +772,9 @@ REQUIRED_VARIANT_DEFINES: dict[str, tuple[str, ...]] = {
         "GS_PACKED_STAGE_DATA=1",     # packed projection payload (tile_projection_common.glsl:13)
         "GS_SH_AMORTIZATION=1",       # SH color cache binding (tile_binning.glsl:283)
         "GS_ENABLE_SUBGROUPS=1",      # subgroup extensions (platform_compat.glsl:18)
+    ),
+    "modules/gaussian_splatting/shaders/gs_shadow_caster.glsl": (
+        "USE_QUANTIZED_GAUSSIANS=1",  # quantized payload variant (GsSplatShadowCaster::payload_defines, #1593)
     ),
     "modules/gaussian_splatting/shaders/tile_prefix_scan.glsl": (
         "GS_ENABLE_SUBGROUPS=1",      # subgroup extensions via _build_prefix_defines (platform_compat.glsl:18)

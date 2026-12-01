@@ -28,8 +28,10 @@
 // bound by that footprint at the box's smallest w (View::box_outside). The CPU sweep in
 // tests/test_hlod_shadow_face_cull.cpp mirrors the shader's keep test against these rules.
 
+#include "gaussian_gpu_layout.h"
 #include "hlod_shadow_refresh.h"
 #include "hlod_world_placement.h"
+#include "../core/streaming_quantization.h"
 
 #include "core/math/aabb.h"
 #include "core/math/projection.h"
@@ -78,6 +80,43 @@ inline bool local_support_radius(const T *p_splats, uint32_t p_count, const Vect
 	if (!std::isfinite(double(rounded))) { return false; }
 	r_radius = rounded;
 	return true;
+}
+
+// One quantized record's position and scale as the caster decodes them (A7b, #1593): the float mirror of
+// shaders/includes/quantization_dequant.glsl dequantize_position / LOAD_SCALE_QUANTIZED (bit depths clamped to 8..16, scale
+// 1 when scales are not quantized). Float rounding against the GPU is a few ulps, far inside the three-sigma support and
+// the guard band.
+struct DecodedSupport {
+	float position[3];
+	float scale[3];
+};
+
+inline DecodedSupport decode_quantized_support(const PackedGaussianQuantized &p_record, const ChunkQuantizationGPU &p_quant) {
+	auto inv_max = [](uint32_t p_bits) {
+		const uint32_t bits = MIN(MAX(p_bits, 8u), 16u);
+		return 1.0f / float((1u << bits) - 1u);
+	};
+	DecodedSupport d;
+	const float position_inv = inv_max(p_quant.position_bits);
+	const float scale_inv = inv_max(p_quant.scale_bits);
+	for (int a = 0; a < 3; ++a) {
+		d.position[a] = p_quant.position_min[a] + float(p_record.quantized_position[a]) * position_inv * p_quant.position_range[a];
+		d.scale[a] = p_quant.scale_bits > 0u ? p_quant.scale_min[a] + float(p_record.quantized_scale[a]) * scale_inv * p_quant.scale_range[a]
+											 : 1.0f;
+	}
+	return d;
+}
+
+// local_support_radius of a quantized chunk, over its decoded records. False (never culled) as for the raw payload.
+inline bool quantized_local_support_radius(const PackedGaussianQuantized *p_records, uint32_t p_count,
+		const ChunkQuantizationGPU &p_quant, const Vector3 &p_center, real_t &r_radius) {
+	if (!p_records || p_count == 0) { return false; }
+	LocalVector<DecodedSupport> decoded;
+	decoded.resize(p_count);
+	for (uint32_t i = 0; i < p_count; ++i) {
+		decoded[i] = decode_quantized_support(p_records[i], p_quant);
+	}
+	return local_support_radius(decoded.ptr(), p_count, p_center, r_radius);
 }
 
 // World-space caster support of one record, or false when it cannot be bounded (the record is then always drawn).

@@ -111,9 +111,17 @@ class CRegionOverrideNumerics(unittest.TestCase):
         self.assertGreater(binning.index("final_color += region_emissive_opacity.rgb"), binning.index("final_color += ambient"))
         self.assertLess(binning.index("final_color += region_emissive_opacity.rgb"), binning.index("if (!gs_color_is_finite(final_color))"))
         self.assertIn("GS_REGION_NO_SHADOW", caster)
-        self.assertNotIn("USE_QUANTIZED_GAUSSIANS", caster)
+        # A7b (#1593): the caster reads quantized payloads through the shared decode, with the bounds the depth pass uses;
+        # only a layout that decode cannot read still refuses.
+        self.assertIn('#include "includes/quantization_dequant.glsl"', caster)
+        self.assertIn("quantization_buffer.chunks[chunk.quant_base]", caster)
+        self.assertIn("quantization_buffer.chunks[quant_id]", depth)
+        self.assertIn("uint quant_id = chunk.quant_base;", depth)
+        for macro in ("LOAD_POSITION_QUANTIZED(", "LOAD_SCALE_QUANTIZED(", "LOAD_ROTATION_QUANTIZED("):
+            self.assertIn(macro, caster)
         plan = (module / "renderer/hlod_shadow_caster_plan.h").read_text(encoding="utf-8")
-        self.assertIn("} else if (p_record.quantized) {\n\t\tplan.refusal = Refusal::QUANTIZED_PAYLOAD;", plan)
+        self.assertIn("} else if (p_record.quantized && !quantized_payload_supported(p_record.position_bits, p_record.scale_bits)) {"
+                      "\n\t\tplan.refusal = Refusal::QUANTIZED_PAYLOAD;", plan)
         refresh = host[host.index("gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows()"):
                        host.index("void GaussianSplatRenderer::collect_hlod_shadow_refresh_owners(")]
         self.assertLess(refresh.index("sync_region_overrides()"), refresh.index("hlod_shadow_rows_latched()"))

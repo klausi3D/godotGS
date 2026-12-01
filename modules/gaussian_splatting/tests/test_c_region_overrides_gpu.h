@@ -114,7 +114,8 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU][C] R3 hidden regions all
                 uint32_t count; memcpy(&count,bytes.ptr(),sizeof(count));
                 CHECK(count == (sample == 0 || sample == 2 ? 1u : 0u));
             }
-            // The dedicated HLOD caster remains raw-only (ADR 6.6.1).
+            // This record names no quantized bit depths, a layout the caster cannot decode, so it still refuses; the
+            // quantized caster itself is covered by test_hlod_shadow_caster_quantized_gpu.cpp (A7b, #1593).
             // Quantized input still runs every sort-counter assertion above.
             gs_shadow_caster::FrameRecord caster_record;
             caster_record.valid = true; caster_record.quantized = quantized;

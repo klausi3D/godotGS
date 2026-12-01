@@ -6,6 +6,11 @@
 // in, so the clip transform is exactly Godot's directional shadow transform (correction * P * V, reverse-Z), and the
 // pancake clamp matches Godot's mesh casters. The hardware depth test (GREATER_OR_EQUAL) keeps the nearest occluder; a
 // fragment occludes when its Gaussian alpha reaches the threshold (renderer/hlod_shadow_caster_plan.h). No sort.
+//
+// USE_QUANTIZED_GAUSSIANS (ADR instanced HLOD A7b, #1593): the relative payload is PackedGaussianQuantized. Position,
+// scale and rotation are decoded by the shared includes/quantization_dequant.glsl with the bounds at ChunkMetaGPU.quant_base,
+// exactly as compute/depth_compute.glsl decodes them; opacity and semantic are stored unquantized. Host side:
+// GsSplatShadowCaster (renderer/gs_shadow_caster.cpp) binds the bounds at binding 9 and selects this variant.
 
 #[vertex]
 
@@ -18,7 +23,18 @@
 #include "includes/gs_region_override.glsl"
 #include "includes/gs_camera_relative.glsl"
 #include "includes/gs_deformation.glsl"
+#include "includes/quantization_dequant.glsl"
 
+#if defined(USE_QUANTIZED_GAUSSIANS)
+layout(set = 0, binding = 0, std430) readonly buffer AtlasGaussianBuffer {
+    GaussianQuantized gaussians[];
+} atlas_gaussian_buffer;
+
+// ChunkQuantizationGPU per chunk, indexed by ChunkMetaGPU.quant_base (the relative bundle's quantization_buffer).
+layout(set = 0, binding = 9, std430) readonly buffer QuantizationChunkBuffer {
+    ChunkQuantization chunks[];
+} quantization_buffer;
+#else
 // Raw relative payload; same layout as PackedGaussian in compute/depth_compute.glsl and Gaussian in tile_binning.glsl.
 struct CasterGaussian {
     vec3 position;
@@ -35,6 +51,7 @@ struct CasterGaussian {
 layout(set = 0, binding = 0, std430) readonly buffer AtlasGaussianBuffer {
     CasterGaussian gaussians[];
 } atlas_gaussian_buffer;
+#endif
 
 layout(set = 0, binding = 1, std430) readonly buffer InstanceBuffer {
     InstanceDataGPU instances[];
@@ -204,9 +221,25 @@ void main() {
 #endif
     if ((region_override.flags & reject_flags) != 0u || region_emissive_opacity.w == 0.0) { gs_caster_reject(); return; }
     float opacity_multiplier = uintBitsToFloat(params.counts.w);
+#if defined(USE_QUANTIZED_GAUSSIANS)
+    // The chunk's bounds, as depth_compute.glsl reads them (ChunkMetaGPU.quant_base, one bounds set per chunk).
+    if (chunk.quant_count == 0u || chunk.quant_base >= uint(quantization_buffer.chunks.length())) {
+        gs_caster_reject();
+        return;
+    }
+    ChunkQuantization quant = quantization_buffer.chunks[chunk.quant_base];
+    vec3 local_position = LOAD_POSITION_QUANTIZED(atlas_gaussian_buffer.gaussians[atlas_index], quant);
+#if defined(GS_TESTS_ENABLED) && defined(GS_TEST_CASTER_NO_DEQUANT)
+    // Negative control (test variant only): the quantized offset is dropped, every splat sits at its chunk's minimum.
+    local_position = quant.position_min;
+#endif
+    vec3 local_scale = LOAD_SCALE_QUANTIZED(atlas_gaussian_buffer.gaussians[atlas_index], quant);
+    vec4 local_rotation = LOAD_ROTATION_QUANTIZED(atlas_gaussian_buffer.gaussians[atlas_index]);
+#else
     vec3 local_position = atlas_gaussian_buffer.gaussians[atlas_index].position;
     vec3 local_scale = atlas_gaussian_buffer.gaussians[atlas_index].scale;
     vec4 local_rotation = atlas_gaussian_buffer.gaussians[atlas_index].rotation;
+#endif
     float quat_length_sq = dot(local_rotation, local_rotation);
     if (!(quat_length_sq >= 0.81 && quat_length_sq <= 1.21) || any(lessThan(local_scale, vec3(1e-6))) ||
             any(greaterThan(local_scale, vec3(100.0)))) {
