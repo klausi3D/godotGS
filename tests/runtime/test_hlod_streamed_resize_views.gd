@@ -12,6 +12,7 @@ const STARTUP_MSEC := 40_000
 const STARTUP_MSEC_ARG := "--startup-msec="
 const MAIN := Vector2i(320, 180)
 const SPLATS := 120000
+const PATH_FRAMES := 180
 
 var _report := GsRuntimeReport.new(SCENARIO)
 var _scene: Node3D
@@ -115,6 +116,18 @@ func _frame() -> Dictionary:
 		"page_store_active": bool(stats.get("hlod_stream_page_store_active", false)),
 		"nonresident_drawn": int(stats.get("hlod_stream_nonresident_drawn", -1)),
 		"payload_reads": int(stats.get("hlod_stream_payload_reads_total", 0)),
+		# ADR A7a: shared-owner admission. Absent (-1) is never read as a pass.
+		"owners": int(stats["hlod_stream_owners"]) if stats.get("hlod_stream_owners") != null else -1,
+		"transition_state": int(stats.get("hlod_stream_transition_state", -1)),
+		"owner_drawn_evicted": int(stats["hlod_stream_evicted_owner_drawn_total"]) if stats.get("hlod_stream_evicted_owner_drawn_total") != null else -1,
+		"owner_starved": int(stats["hlod_stream_owner_starved_passes_total"]) if stats.get("hlod_stream_owner_starved_passes_total") != null else -1,
+		"evicted_total": int(stats.get("hlod_stream_evicted_total", -1)),
+		"stall_frames": int(stats.get("hlod_stream_stall_frames", -1)),
+		"legacy_forced": bool(stats.get("hlod_stream_legacy_shared_owners_forced", false)),
+		"pages_capacity": int(stats.get("hlod_stream_pages_capacity", -1)),
+		"pages_resident": int(stats.get("hlod_stream_pages_resident", -1)),
+		"desired_nodes": int(stats.get("hlod_stream_desired_nodes", -1)),
+		"drawn_nodes": int(stats.get("hlod_stream_drawn_nodes", -1)),
 		"lit": _lit(get_root().get_texture().get_image()),
 		"sub_lit": 0,
 		"win": get_root().size,
@@ -232,6 +245,82 @@ func _run_paged_page_store_proof(world: GaussianSplatWorld) -> bool:
 		return false
 	if not _check(observed_source and sampled > 0 and reads > 0 and stable >= 3, "Paged page-store route did not publish a new source, read payloads, and finish active and lit"):
 		return false
+	return true
+
+
+func _run_two_owner_path(camera: Camera3D, subcam: Camera3D) -> bool:
+	var frames := 0
+	var sub_lit_frames := 0
+	var owner_frames := 0
+	var max_stall := 0
+	var max_owner_drawn_evicted := 0
+	var max_desired := 0
+	var max_drawn := 0
+	var states := {}
+	# The second view looks closely at the left half of the cloud, the main view orbits the right half: different,
+	# overlapping cuts (both share the coarse ancestors).
+	subcam.position = Vector3(-2.2, 0.0, -3.5)
+	subcam.look_at(Vector3(-1.5, 0.0, -6.0), Vector3.UP)
+	if not await _settle_two_views("two-owner path start"):
+		return false
+	var start: Dictionary = await _frame()
+	var start_evicted := int(start["evicted_total"])
+	for i in range(PATH_FRAMES):
+		if not _check(Time.get_ticks_msec() < _deadline, "deadline during the two-owner camera path"):
+			return false
+		var t := TAU * float(i) / float(PATH_FRAMES)
+		camera.position = Vector3(1.5 + 2.0 * sin(t), 0.3 * sin(2.0 * t), -6.0 + 2.0 * cos(t))
+		camera.look_at(Vector3(1.5, 0.0, -6.0), Vector3.UP)
+		var row: Dictionary = await _frame()
+		# The deadline binds every sample (tests/AGENTS.md, PR #881).
+		if not _check(Time.get_ticks_msec() < _deadline, "deadline during the two-owner camera path"):
+			return false
+		frames += 1
+		if not _check(bool(row["active"]) and int(row["lit"]) > 0, "two-owner path frame %d: main view not active+lit (reason %s)" % [i, row["reason"]]):
+			return false
+		if int(row["sub_lit"]) > 0:
+			sub_lit_frames += 1
+		if not _check(int(row["nonresident_drawn"]) == 0, "two-owner path frame %d: a drawn node was not resident" % i):
+			return false
+		if not _check(int(row["owners"]) >= 0 and int(row["owner_drawn_evicted"]) >= 0, "two-owner path frame %d: shared-owner stats missing" % i):
+			return false
+		if int(row["owners"]) >= 2:
+			owner_frames += 1
+		states[int(row["transition_state"])] = true
+		max_stall = maxi(max_stall, int(row["stall_frames"]))
+		max_desired = maxi(max_desired, int(row["desired_nodes"]))
+		max_drawn = maxi(max_drawn, int(row["drawn_nodes"]))
+		max_owner_drawn_evicted = maxi(max_owner_drawn_evicted, int(row["owner_drawn_evicted"]))
+	var last: Dictionary = await _frame()
+	_metrics["two_owner_path"] = {"frames": frames, "sub_lit_frames": sub_lit_frames, "owner_frames": owner_frames,
+		"transition_states": states.keys(), "max_stall_frames": max_stall, "owner_drawn_evicted": max_owner_drawn_evicted,
+		"evicted_during_path": int(last["evicted_total"]) - start_evicted, "owner_starved_passes": int(last["owner_starved"]),
+		"legacy_forced": bool(last["legacy_forced"]), "pages_capacity": int(last["pages_capacity"]),
+		"pages_resident": int(last["pages_resident"]), "max_desired_nodes": max_desired, "max_drawn_nodes": max_drawn}
+	if not _check(sub_lit_frames == frames, "two-owner path: second view blank in %d of %d frames" % [frames - sub_lit_frames, frames]):
+		return false
+	if not _check(owner_frames == frames, "two-owner path: shared-owner admission served %d of %d frames" % [owner_frames, frames]):
+		return false
+	if not _check(not states.has(3), "two-owner path: the legacy shared-owner path (unsupported_owners) was taken"):
+		return false
+	if not _check(max_owner_drawn_evicted == 0, "two-owner path: %d nodes another view's latest cut draws were evicted" % max_owner_drawn_evicted):
+		return false
+	if not _check(max_stall < 60, "two-owner path: demand stalled for %d frames (LOADING livelock)" % max_stall):
+		return false
+	# evicted_during_path is reported, not required: the view caps keep this small tree's two cuts inside the atlas, so
+	# the owner-hold zero rule is proven by the CPU doctest (two owners keep each other's drawn and transition nodes).
+	camera.transform = Transform3D.IDENTITY # Later sections run from the startup pose.
+	return await _settle_two_views("two-owner path end")
+
+
+# Pumps until both views draw for 5 consecutive frames, bound by the scenario deadline (each sample checked).
+func _settle_two_views(label: String) -> bool:
+	var stable := 0
+	while stable < 5:
+		var row: Dictionary = await _frame()
+		if not _check(Time.get_ticks_msec() < _deadline, "%s: both views did not draw again before the deadline" % label):
+			return false
+		stable = stable + 1 if bool(row["active"]) and int(row["lit"]) > 0 and int(row["sub_lit"]) > 0 else 0
 	return true
 
 
@@ -403,6 +492,12 @@ func _run() -> void:
 	if not _check(sub_lit_frames == rows.size(), "Second view blank in %d of %d frames" % [rows.size() - sub_lit_frames, rows.size()]):
 		return
 	if not _check(int(rows[-1]["refused_views"]) == baseline_refused, "A view was refused while both views fit (refused %d, baseline %d, last %s)" % [rows[-1]["refused_views"], baseline_refused, rows[-1]["last_refusal"]]):
+		return
+	# 3b. ADR A7a: the two views are two owners of the one streamed tree. The main camera flies a path through the
+	# cloud while the second view stays: both draw every frame (no LOADING livelock), no drawn node is ever non-resident
+	# (H1), no node either view's latest cut draws is evicted by the other's requests, and both are served by shared-owner
+	# admission with transition leases, never by the legacy path.
+	if not await _run_two_owner_path(camera, subcam):
 		return
 	_subvp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_scene.remove_child(_subvp)

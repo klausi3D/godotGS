@@ -35,6 +35,16 @@
 //   cancel_edit()   gives the reservation back; the world is exactly as before the edit was staged.
 // One edit is staged at a time and its revision must follow the committed one (expected prior revision).
 //
+// ADR A7a (several owners of one tree): every view (and every instance of the tree within one view) that selects a cut
+// is an owner. begin_owner() makes an owner current; protect_drawn() and request() then act for it with the same
+// transition semantics a single owner has (whole groups, leases on resident siblings, parents held until the children
+// are ready, arbitration and abandonment of its own lower groups). Leases are counted per owner, and an owner's last
+// drawn cut stays held until that owner protects its next one, so a node is freed only when NO owner draws it or
+// holds it for a transition. The per-frame request budget stays one shared cap: each owner gets a deterministic share
+// and an owner that got nothing although it had admissible demand is counted as starved and served first next frame.
+// The owner set is not tied to "one tree": an owner is any key, and the per-owner state lives in the owner's slot.
+// Without begin_owner() (one owner) nothing of this runs and the single-owner behaviour is unchanged.
+//
 // Threading: not thread-safe; call from the thread that owns the selection state (the render thread).
 
 #include "../core/gaussian_splat_hlod_runtime_data.h"
@@ -67,7 +77,8 @@ inline FailureClass classify_load_error(Error p_error) {
 class NodeResidency {
 public:
 	// Stable, report-only protocol. No complete cut is manufactured by a blocked transition.
-	// UNSUPPORTED_OWNERS means legacy admission is active, without transition leases or abandonment.
+	// UNSUPPORTED_OWNERS means legacy admission is active, without transition leases or abandonment. Since ADR A7a it is
+	// reached only through the TESTS_ENABLED forcing control test_set_legacy_shared_owners().
 	enum TransitionState { TRANSITIONS_ABSENT = -1, NORMAL = 0, RETIREMENT_WAIT = 1,
 		COARSE_PLACEMENT_BLOCKED = 2, UNSUPPORTED_OWNERS = 3 };
 	enum State : uint8_t {
@@ -105,7 +116,10 @@ public:
 		uint32_t max_failures = 3;
 		bool pin_root = true; // The root is the complete coarse fallback; it is never evicted.
 		uint64_t committed_edit_revision = 0; // Package F1: the edit revision of the snapshot this table describes.
+		// ADR A7a: an owner that did not call begin_owner() for this many frames is dropped with its leases and holds.
+		uint32_t owner_expiry_frames = 8;
 	};
+	static constexpr uint32_t MAX_OWNERS = 16;
 
 	// A request handle. Every field is checked on completion: the world generation (which world/snapshot the
 	// request was made for), the device generation (which RenderingDevice the run lives on) and the request
@@ -177,6 +191,23 @@ public:
 		uint64_t edits_cancelled_total = 0;
 		uint64_t edits_rejected_total = 0;
 		uint64_t committed_edit_revision = 0;
+		// ADR A7a, several owners. owners = 0 while one owner is served without begin_owner().
+		uint32_t owners = 0;
+		uint32_t owner_starve_streak_max = 0; // Longest current run of starved passes over the live owners.
+		uint64_t owner_starved_passes_total = 0; // Passes with admissible demand that got no request from the shared cap.
+		uint64_t owner_refused_total = 0; // begin_owner() refusals (MAX_OWNERS reached or no memory): that owner admits nothing.
+		uint64_t owners_expired_total = 0;
+		// A node that a live owner's latest drawn cut holds was evicted. Zero by construction; only the legacy forcing
+		// control can make it move.
+		uint64_t evicted_owner_drawn_total = 0;
+	};
+	struct OwnerStats {
+		uint64_t key = 0;
+		uint64_t requested_total = 0;
+		uint64_t starved_passes_total = 0;
+		uint32_t starve_streak = 0;
+		uint32_t quota = 0; // Requests reserved for this owner in the last pass that computed shares.
+		uint32_t held_nodes = 0; // Nodes of its latest drawn cut and their ancestors.
 	};
 
 	enum EvictionClass : uint8_t {
@@ -251,13 +282,20 @@ public:
 	// emissions and keeps form one revocable plan; no partial bootstrap bundle is admitted.
 	RequestResult request(const uint32_t *p_demand, uint32_t p_count, LocalVector<Ticket> &r_tickets,
 			const TransitionGroup *p_transitions = nullptr, const uint32_t *p_kept = nullptr, uint32_t p_kept_count = 0);
-	// Shared-owner fallback uses the pre-transition-policy consecutive missing-demand groups, protection
-	// stamps and grace cancellation. It never acquires transition leases or abandons another group.
-	RequestResult request_legacy(const uint32_t *p_demand, uint32_t p_count, LocalVector<Ticket> &r_tickets);
-	// Drop only transition policy state on entering legacy admission. Preserve tickets, drawn/edit holds
-	// and cancellation tombstones. Call before edit allocation even when metadata clears defer requests.
-	void release_transition_leases();
-	// Single-owner reconciliation only. The streamer uses request_legacy() for concurrent owners.
+	// ADR A7a. Makes p_owner the current owner (creating its slot on first use) and drops owners that were not current
+	// for owner_expiry_frames. Following protect_drawn()/request() calls act for it. The first call ends single-owner
+	// service: the transition state served so far is released without cancelling anything, unless adopt_single_owner()
+	// named its owner first. False (counted in owner_refused_total) when no slot can be made: that owner admits nothing.
+	bool begin_owner(uint64_t p_owner);
+	// The transition state served without begin_owner() belongs to p_owner: it keeps it when owners start.
+	bool adopt_single_owner(uint64_t p_owner);
+	// Back to one owner: p_owner keeps its transition state when it is known (true); every other owner's leases and
+	// every drawn hold are dropped without cancelling work (undemanded loads end by the grace period). Unknown p_owner:
+	// all transition state is released (false), as on entering shared service.
+	bool end_owners(uint64_t p_owner);
+	uint32_t owner_count() const { return owners.size(); }
+	bool owner_stats(uint64_t p_owner, OwnerStats &r_stats) const;
+	// Single-owner reconciliation only: cancels the transitions of the one owner that is replaced.
 	// Owner-thread only, like the rest of this class; never clear drawn/edited protection when withdrawing.
 	void withdraw_transitions();
 	bool executable(uint32_t p_node) const;
@@ -339,10 +377,23 @@ public:
 #ifdef TESTS_ENABLED
 	void test_set_require_contiguous(bool p_enabled) { allocator.test_set_require_contiguous(p_enabled); }
 	void test_reverse_free_pages() { allocator.test_reverse_free_pages(); }
+	// FORCING control (ADR A7a negative control; env GODOTGS_TEST_HLOD_LEGACY_SHARED_OWNERS=1 through the streamer):
+	// while several owners are live, request() takes the pre-A7a shared-owner path again (request_legacy(): no
+	// transition leases, no abandonment, the bootstrap keeps only stamped), and other owners' leases and drawn holds stop
+	// protecting. Owner bookkeeping and evicted_owner_drawn_total keep running, so the control is observable.
+	void test_set_legacy_shared_owners(bool p_enabled) { legacy_shared_owners = p_enabled; }
+	bool test_legacy_shared_owners() const { return legacy_shared_owners; }
+	// The pre-A7a shared-owner admission, kept only for the forcing control above: consecutive missing-demand groups,
+	// protection stamps and grace cancellation; never a transition lease or an abandoned group.
+	RequestResult request_legacy(const uint32_t *p_demand, uint32_t p_count, LocalVector<Ticket> &r_tickets);
+	// Drops the transition policy state on entering legacy admission. Preserves tickets, drawn/edit holds and
+	// cancellation tombstones.
+	void release_transition_leases();
 	// GS-GAME-1 churn diagnosis (read-only): why a RESIDENT node is still held. Every input of is_protected() and of
 	// evict_for()'s least-recently-drawn order.
 	struct TestHold {
 		uint32_t leases = 0, sibling_leases = 0;
+		uint32_t other_leases = 0, draw_holds = 0; // ADR A7a: leases of the owners that are not current, drawn holds of all owners.
 		uint64_t last_drawn_frame = 0;
 		bool drawn_this_frame = false, edit_hold = false, pinned_root = false;
 	};
@@ -351,6 +402,8 @@ public:
 		const Node &n = nodes[p_node];
 		r_hold.leases = n.leases;
 		r_hold.sibling_leases = n.sibling_leases;
+		r_hold.other_leases = n.other_leases;
+		r_hold.draw_holds = n.draw_holds;
 		r_hold.last_drawn_frame = n.last_drawn_frame;
 		r_hold.drawn_this_frame = n.protected_frame == current_frame;
 		r_hold.edit_hold = n.edit_hold;
@@ -386,8 +439,11 @@ private:
 		uint64_t refined_frame = UINT64_MAX; // == current_frame once protect_drawn() walked it as an ancestor.
 		uint64_t last_demand_frame = 0;
 		uint64_t protected_frame = UINT64_MAX; // == current_frame while protected.
-		// Owner-thread transition leases are independent of the non-revocable drawn stamp above.
+		// Owner-thread transition leases are independent of the non-revocable drawn stamp above. leases and
+		// sibling_leases belong to the current owner; other_* are the sums over the owners that are not current (ADR A7a).
 		uint32_t leases = 0, sibling_leases = 0;
+		uint32_t other_leases = 0, other_sibling_leases = 0;
+		uint32_t draw_holds = 0; // ADR A7a: owners whose latest drawn cut holds this node (itself or a drawn descendant).
 		uint32_t first_child = UINT32_MAX, next_sibling = UINT32_MAX;
 		uint32_t offered_group = UINT32_MAX, next_demand = UINT32_MAX;
 		bool offered_keep = false;
@@ -449,6 +505,43 @@ private:
 	uint64_t reconciliation = 0;
 	uint64_t transition_signature = 0;
 	uint32_t arbitration_head = UINT32_MAX;
+	// ADR A7a. The current owner's transition state lives in the fields above (groups, group_order, arbitration_head,
+	// transition_signature and the per-node lease/offer fields); an owner that is not current keeps it parked in its slot.
+	struct OwnerNode {
+		uint64_t demand_pass = 0;
+		uint32_t leases = 0, sibling_leases = 0;
+		uint32_t offered_group = UINT32_MAX, next_demand = UINT32_MAX;
+		bool offered_keep = false, bootstrap_sibling = false;
+	};
+	struct OwnerSlot {
+		uint64_t key = 0;
+		uint64_t last_frame = 0; // Last frame begin_owner() selected it.
+		uint64_t served_frame = UINT64_MAX; // Frame of its last request() pass.
+		Vector<Group> groups; // Parked while not current.
+		LocalVector<uint32_t> group_order;
+		uint32_t arbitration_head = UINT32_MAX;
+		uint64_t transition_signature = 0;
+		LocalVector<OwnerNode> parked;
+		// Drawn holds stay with the slot (never swapped): the nodes of its latest drawn cut and their ancestors.
+		LocalVector<uint8_t> held;
+		LocalVector<uint32_t> hold_list;
+		uint64_t hold_frame = UINT64_MAX;
+		// Shared request cap.
+		uint32_t quota = 0, blocked_need = 0, starve_streak = 0;
+		uint64_t starved_total = 0, requested_total = 0;
+	};
+	LocalVector<OwnerSlot> owners;
+	uint32_t current_owner = UINT32_MAX;
+	bool legacy_shared_owners = false; // TESTS_ENABLED forcing control only; always false otherwise.
+	bool make_owner_slot(OwnerSlot &r_slot, uint64_t p_key);
+	void switch_owner(uint32_t p_slot);
+	void release_holds(OwnerSlot &r_slot);
+	void drop_owner(uint32_t p_slot); // Not the current one.
+	void drop_current_owner();
+	void expire_owners(uint64_t p_keep); // Drops every owner but p_keep that was not current for owner_expiry_frames.
+	void release_current_transitions(); // Leases, groups and unissued reservations of the current owner; cancels nothing.
+	bool shared_protection() const { return !legacy_shared_owners; }
+	uint32_t owner_request_limit(uint32_t &r_window);
 	void lease_group(uint32_t p_group, bool p_acquire);
 	void abandon_group(uint32_t p_group, bool p_count);
 	bool group_complete(uint32_t p_group) const;

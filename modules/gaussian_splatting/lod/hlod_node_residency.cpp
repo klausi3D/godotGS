@@ -36,6 +36,8 @@ bool NodeResidency::reset(const Vector<NodeInfo> &p_nodes, const Config &p_confi
 	need_scratch.clear();
 	reconciliation = transition_signature = 0;
 	arbitration_head = UINT32_MAX;
+	owners.clear();
+	current_owner = UINT32_MAX;
 	allocator.clear();
 	totals = Stats();
 	pages_retiring = 0;
@@ -121,6 +123,22 @@ void NodeResidency::begin_frame(uint64_t p_frame) {
 }
 
 void NodeResidency::protect_drawn(const uint32_t *p_nodes, uint32_t p_count) {
+	if (current_owner < owners.size()) {
+		// ADR A7a: the owner's drawn cut (and its ancestors, the cut's fallback) stays held until this owner protects
+		// its next cut, so an owner that updates earlier in a later frame cannot evict what this one still draws.
+		OwnerSlot &o = owners[current_owner];
+		if (o.hold_frame != current_frame) {
+			release_holds(o);
+			o.hold_frame = current_frame;
+		}
+		for (uint32_t i = 0; i < p_count; ++i) {
+			for (uint32_t n = p_nodes[i]; n < uint32_t(nodes.size()) && !o.held[n]; n = nodes[n].parent) {
+				o.held[n] = 1;
+				o.hold_list.push_back(n);
+				++nodes.write[n].draw_holds;
+			}
+		}
+	}
 	for (uint32_t i = 0; i < p_count; ++i) {
 		// Keep report marks independent of protection: transition leases also hold nodes that are not
 		// part of the current drawn cut.
@@ -163,6 +181,8 @@ void NodeResidency::observe_demand(const uint32_t *p_demand, uint32_t p_count) {
 
 void NodeResidency::record_eviction(uint32_t p_node) {
 	const Node &n = nodes[p_node];
+	// Only the legacy forcing control reaches this. A committed edit's stale node is replaced by design, never counted.
+	if (n.draw_holds != 0 && !n.stale) { ++totals.evicted_owner_drawn_total; }
 	EvictionEvent event;
 	event.sequence = totals.evicted_total;
 	event.frame = current_frame;
@@ -234,7 +254,9 @@ bool NodeResidency::is_protected(uint32_t p_node) const {
 	if (n.stale) {
 		return false;
 	}
-	return n.protected_frame == current_frame || n.leases != 0 || (cfg.pin_root && p_node == 0) || n.state == LOADING || n.state == UPLOADING || n.edit_hold;
+	// ADR A7a: another owner's lease or any owner's latest drawn cut holds the node as well (both zero with one owner).
+	return n.protected_frame == current_frame || n.leases != 0 || (cfg.pin_root && p_node == 0) || n.state == LOADING || n.state == UPLOADING || n.edit_hold ||
+			(shared_protection() && (n.other_leases != 0 || n.draw_holds != 0));
 }
 
 void NodeResidency::release_run_now(Node &r_node) {
@@ -376,12 +398,13 @@ void NodeResidency::abandon_group(uint32_t p_group, bool p_count) {
 	for (uint32_t n = g.head; n != UINT32_MAX; n = nodes[n].next_demand) {
 		Node &node = nodes.write[n];
 		// Another dependency or a genuine drawn/edit hold is non-revocable by this group.
-		if ((node.state == LOADING || node.state == UPLOADING) && node.leases == 0 &&
+		// ADR A7a: another owner's lease is such a dependency (zero with one owner).
+		if ((node.state == LOADING || node.state == UPLOADING) && node.leases == 0 && node.other_leases == 0 &&
 				node.protected_frame != current_frame && !(cfg.pin_root && n == 0) && !node.edit_hold) {
 			node.abandoned_generation = node.request_generation;
 			killed = cancel(n) || killed;
 		}
-		if (node.leases == 0) { release_unrequested_run(node); }
+		if (node.leases == 0 && node.other_leases == 0) { release_unrequested_run(node); }
 	}
 	if (p_count && (was_active || killed)) {
 		++totals.abandoned_transitions_total;
@@ -405,6 +428,7 @@ void NodeResidency::withdraw_transitions() {
 	transition_signature = 0;
 }
 
+#ifdef TESTS_ENABLED
 void NodeResidency::release_transition_leases() {
 	if (nodes.is_empty()) { return; }
 	totals.transition_state = UNSUPPORTED_OWNERS;
@@ -420,6 +444,223 @@ void NodeResidency::release_transition_leases() {
 	arbitration_head = UINT32_MAX;
 	transition_signature = 0;
 }
+#endif
+
+// ---------------------------------------------------------------------------------------------------------------------
+// ADR A7a: several owners of one tree.
+// ---------------------------------------------------------------------------------------------------------------------
+
+bool NodeResidency::make_owner_slot(OwnerSlot &r_slot, uint64_t p_key) {
+	const uint32_t count = nodes.size();
+	r_slot = OwnerSlot();
+	r_slot.key = p_key;
+	r_slot.last_frame = current_frame;
+	if (!gs_resize_or_fail(r_slot.groups, uint64_t(count) + 2, "HLOD owner transition groups")) { return false; }
+	r_slot.parked.resize(count);
+	r_slot.held.resize(count);
+	if (r_slot.parked.size() != count || r_slot.held.size() != count) { return false; }
+	for (uint32_t i = 0; i < count; ++i) { r_slot.held[i] = 0; }
+	// Reserved once per owner, never while rendering.
+	r_slot.group_order.reserve(count + 2);
+	r_slot.hold_list.reserve(count);
+	return true;
+}
+
+void NodeResidency::release_holds(OwnerSlot &r_slot) {
+	for (uint32_t node : r_slot.hold_list) {
+		if (node < uint32_t(nodes.size()) && r_slot.held[node]) {
+			r_slot.held[node] = 0;
+			Node &n = nodes.write[node];
+			if (n.draw_holds) { --n.draw_holds; }
+		}
+	}
+	r_slot.hold_list.clear();
+}
+
+void NodeResidency::switch_owner(uint32_t p_slot) {
+	if (p_slot == current_owner || p_slot >= owners.size()) { return; }
+	const uint32_t count = nodes.size();
+	OwnerSlot *from = current_owner < owners.size() ? &owners[current_owner] : nullptr;
+	OwnerSlot &to = owners[p_slot];
+	for (uint32_t i = 0; i < count; ++i) {
+		Node &n = nodes.write[i];
+		if (from) {
+			OwnerNode &p = from->parked[i];
+			p.leases = n.leases; p.sibling_leases = n.sibling_leases;
+			p.offered_group = n.offered_group; p.next_demand = n.next_demand;
+			p.demand_pass = n.demand_pass; p.offered_keep = n.offered_keep; p.bootstrap_sibling = n.bootstrap_sibling;
+			n.other_leases += n.leases;
+			n.other_sibling_leases += n.sibling_leases;
+		}
+		const OwnerNode &q = to.parked[i];
+		n.leases = q.leases; n.sibling_leases = q.sibling_leases;
+		n.offered_group = q.offered_group; n.next_demand = q.next_demand;
+		n.demand_pass = q.demand_pass; n.offered_keep = q.offered_keep; n.bootstrap_sibling = q.bootstrap_sibling;
+		n.other_leases -= MIN(n.other_leases, q.leases);
+		n.other_sibling_leases -= MIN(n.other_sibling_leases, q.sibling_leases);
+	}
+	if (from) {
+		from->groups = std::move(groups);
+		from->group_order = std::move(group_order);
+		from->arbitration_head = arbitration_head;
+		from->transition_signature = transition_signature;
+	}
+	groups = std::move(to.groups);
+	group_order = std::move(to.group_order);
+	arbitration_head = to.arbitration_head;
+	transition_signature = to.transition_signature;
+	current_owner = p_slot;
+}
+
+void NodeResidency::release_current_transitions() {
+	for (uint32_t i = 0; i < uint32_t(nodes.size()); ++i) {
+		Node &n = nodes.write[i];
+		n.leases = n.sibling_leases = 0;
+		if (n.other_leases == 0) { release_unrequested_run(n); }
+	}
+	groups.fill(Group());
+	group_order.clear();
+	arbitration_head = UINT32_MAX;
+	transition_signature = 0;
+}
+
+void NodeResidency::drop_owner(uint32_t p_slot) {
+	if (p_slot >= owners.size() || p_slot == current_owner) { return; }
+	OwnerSlot &o = owners[p_slot];
+	for (uint32_t i = 0; i < uint32_t(nodes.size()); ++i) {
+		Node &n = nodes.write[i];
+		n.other_leases -= MIN(n.other_leases, o.parked[i].leases);
+		n.other_sibling_leases -= MIN(n.other_sibling_leases, o.parked[i].sibling_leases);
+	}
+	release_holds(o);
+	// Its loads keep their tickets: undemanded ones end by the grace period, as a view that moved on.
+	const uint32_t last = owners.size() - 1;
+	if (p_slot != last) {
+		owners[p_slot] = std::move(owners[last]);
+		if (current_owner == last) { current_owner = p_slot; }
+	}
+	owners.resize(last);
+}
+
+bool NodeResidency::adopt_single_owner(uint64_t p_owner) {
+	if (nodes.is_empty() || !owners.is_empty()) { return false; }
+	OwnerSlot slot;
+	if (!make_owner_slot(slot, p_owner)) { ++totals.owner_refused_total; return false; }
+	slot.groups.clear(); // The current state (main fields) is this owner's; the slot parks it only when another is current.
+	owners.push_back(std::move(slot));
+	current_owner = 0;
+	return true;
+}
+
+void NodeResidency::drop_current_owner() {
+	if (current_owner >= owners.size()) { return; }
+	// Its leases are the node fields: release them (and its groups and unissued reservations) without cancelling.
+	release_current_transitions();
+	release_holds(owners[current_owner]);
+	const uint32_t last = owners.size() - 1;
+	if (current_owner != last) { owners[current_owner] = std::move(owners[last]); }
+	owners.resize(last);
+	current_owner = UINT32_MAX;
+}
+
+void NodeResidency::expire_owners(uint64_t p_keep) {
+	for (uint32_t i = owners.size(); i-- > 0;) {
+		if (owners[i].key == p_keep || owners[i].last_frame + MAX(1u, cfg.owner_expiry_frames) >= current_frame) { continue; }
+		if (i == current_owner) { drop_current_owner(); }
+		else { drop_owner(i); }
+		++totals.owners_expired_total;
+	}
+}
+
+bool NodeResidency::begin_owner(uint64_t p_owner) {
+	if (nodes.is_empty()) { return false; }
+	// Owners that stopped updating give their slots, leases and holds back first, so a table full of expired owners
+	// never refuses a live one.
+	expire_owners(p_owner);
+	uint32_t slot = UINT32_MAX;
+	for (uint32_t i = 0; i < owners.size(); ++i) {
+		if (owners[i].key == p_owner) { slot = i; break; }
+	}
+	if (slot == UINT32_MAX) {
+		if (owners.size() >= MAX_OWNERS) { ++totals.owner_refused_total; return false; }
+		OwnerSlot made;
+		if (!make_owner_slot(made, p_owner)) { ++totals.owner_refused_total; return false; }
+		if (owners.is_empty()) {
+			// Shared service starts and nobody adopted the single-owner state: release it, cancel nothing.
+			release_current_transitions();
+		}
+		owners.push_back(std::move(made));
+		slot = owners.size() - 1;
+	}
+	switch_owner(slot);
+	owners[current_owner].last_frame = current_frame;
+	return true;
+}
+
+bool NodeResidency::end_owners(uint64_t p_owner) {
+	if (owners.is_empty()) { return false; }
+	uint32_t keep = UINT32_MAX;
+	for (uint32_t i = 0; i < owners.size(); ++i) {
+		if (owners[i].key == p_owner) { keep = i; break; }
+	}
+	if (keep != UINT32_MAX) { switch_owner(keep); }
+	for (OwnerSlot &o : owners) { release_holds(o); }
+	for (uint32_t i = 0; i < uint32_t(nodes.size()); ++i) {
+		Node &n = nodes.write[i];
+		n.other_leases = n.other_sibling_leases = 0;
+		n.draw_holds = 0;
+	}
+	if (keep == UINT32_MAX) { release_current_transitions(); }
+	owners.clear();
+	current_owner = UINT32_MAX;
+	return keep != UINT32_MAX;
+}
+
+bool NodeResidency::owner_stats(uint64_t p_owner, OwnerStats &r_stats) const {
+	for (const OwnerSlot &o : owners) {
+		if (o.key != p_owner) { continue; }
+		r_stats.key = o.key;
+		r_stats.requested_total = o.requested_total;
+		r_stats.starved_passes_total = o.starved_total;
+		r_stats.starve_streak = o.starve_streak;
+		r_stats.quota = o.quota;
+		r_stats.held_nodes = o.hold_list.size();
+		return true;
+	}
+	return false;
+}
+
+// The current owner's share of the shared per-frame cap (ADR A7a). With K live owners each owner is reserved C/K
+// requests; the owner with the longest starvation streak (ties: the lower slot) is reserved what its blocked group
+// needs, and the others share the rest. An owner may take everything that is not reserved for an owner that was not
+// served yet this frame, so whatever order the owners update in, each one finds at least its own reservation. Returns
+// the bound for requests_this_frame; r_window is the owner's own reservation (the incremental-bootstrap threshold).
+uint32_t NodeResidency::owner_request_limit(uint32_t &r_window) {
+	const uint32_t cap = cfg.max_requests_per_frame;
+	r_window = cap;
+	if (current_owner >= owners.size() || owners.size() < 2) {
+		if (current_owner < owners.size()) { owners[current_owner].quota = cap; }
+		return cap;
+	}
+	const uint32_t k = owners.size();
+	uint32_t boosted = UINT32_MAX;
+	for (uint32_t i = 0; i < k; ++i) {
+		if (owners[i].starve_streak != 0 && (boosted == UINT32_MAX || owners[i].starve_streak > owners[boosted].starve_streak)) { boosted = i; }
+	}
+	const uint32_t fair = cap / k;
+	uint32_t boost = 0;
+	if (boosted != UINT32_MAX) { boost = MIN(cap, MAX(fair, owners[boosted].blocked_need)); }
+	const uint32_t rest = boosted == UINT32_MAX ? fair : (cap - boost) / (k - 1);
+	uint32_t reserved = 0;
+	for (uint32_t i = 0; i < k; ++i) {
+		owners[i].quota = i == boosted ? boost : rest;
+		if (i != current_owner && owners[i].served_frame != current_frame) { reserved += owners[i].quota; }
+	}
+	r_window = owners[current_owner].quota;
+	const uint32_t used = MIN(requests_this_frame, cap);
+	const uint32_t free = cap - used;
+	return used + (free > reserved ? free - reserved : 0);
+}
 
 bool NodeResidency::executable(uint32_t p_node) const {
 	if (p_node >= uint32_t(nodes.size())) { return false; }
@@ -433,13 +674,33 @@ uint64_t NodeResidency::transition_workspace_bytes() const {
 	// The node table now owns lease references/tombstones, so charge its complete rounded storage too.
 	uint64_t bytes = 0, node_bytes = 0;
 	if (!allocation_bytes(groups.size(), sizeof(Group), bytes) || !allocation_bytes(nodes.size(), sizeof(Node), node_bytes)) { return UINT64_MAX; }
-	return bytes + node_bytes + (uint64_t(group_order.get_capacity()) + need_scratch.get_capacity()) * sizeof(uint32_t);
+	uint64_t total = bytes + node_bytes + (uint64_t(group_order.get_capacity()) + need_scratch.get_capacity()) * sizeof(uint32_t);
+	// ADR A7a: every owner slot (parked groups and per-node state, drawn holds) is charged as well.
+	for (const OwnerSlot &o : owners) {
+		uint64_t slot_groups = 0, slot_nodes = 0;
+		if (!allocation_bytes(o.groups.size(), sizeof(Group), slot_groups) || !allocation_bytes(o.parked.get_capacity(), sizeof(OwnerNode), slot_nodes)) {
+			return UINT64_MAX;
+		}
+		total += slot_groups + slot_nodes + o.held.get_capacity() + (uint64_t(o.group_order.get_capacity()) + o.hold_list.get_capacity()) * sizeof(uint32_t);
+	}
+	return total;
 }
 
 NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, uint32_t p_count, LocalVector<Ticket> &r_tickets,
 		const TransitionGroup *p_transitions, const uint32_t *p_kept, uint32_t p_kept_count) {
 	RequestResult out;
 	if (nodes.is_empty()) { return out; }
+#ifdef TESTS_ENABLED
+	if (legacy_shared_owners && !owners.is_empty()) {
+		// FORCING control: the pre-A7a streamer path for several owners (keeps stamped, legacy admission).
+		protect_drawn(p_kept, p_kept_count);
+		return request_legacy(p_demand, p_count, r_tickets);
+	}
+#endif
+	// ADR A7a: one owner keeps the whole cap; several share it (owner_request_limit()).
+	uint32_t bootstrap_window = cfg.max_requests_per_frame;
+	const uint32_t request_limit = owner_request_limit(bootstrap_window);
+	uint32_t capped_need = 0;
 	observe_demand(p_demand, p_count);
 	++reconciliation;
 	group_order.clear();
@@ -530,9 +791,10 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 	for (uint32_t i = 0; i < count; ++i) {
 		Node &n = nodes.write[i];
 		if (n.state != ABSENT || n.alloc_key == 0 || n.request_generation == 0) { continue; }
-		const bool owned = n.demand_pass == reconciliation && n.offered_group < uint32_t(groups.size()) &&
+		// Another owner's lease means another owner's bootstrap still owns the reservation (ADR A7a).
+		const bool owned = n.other_leases != 0 || (n.demand_pass == reconciliation && n.offered_group < uint32_t(groups.size()) &&
 				groups[n.offered_group].descriptor.kind == TRANSITION_BOOTSTRAP && groups[n.offered_group].active &&
-				!groups[n.offered_group].suppressed && !groups[n.offered_group].coarse_blocked;
+				!groups[n.offered_group].suppressed && !groups[n.offered_group].coarse_blocked);
 		if (!owned) { release_unrequested_run(n); }
 	}
 	bool priority_changed = false;
@@ -559,7 +821,10 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 			for (uint32_t page : n.page_list) { mix(page); }
 			mix(n.shadow_key); mix(n.shadow_pt_base); mix(n.shadow_state); mix(n.shadow_page_list.size());
 			for (uint32_t page : n.shadow_page_list) { mix(page); }
-			mix(n.protected_frame == current_frame || n.edit_hold || (cfg.pin_root && i == 0));
+			// Another owner's lease or drawn hold blocks a placement as much as a drawn stamp; when it is released, a
+			// placement blocked by it must be retried (ADR A7a). Both are zero with one owner.
+			mix(n.protected_frame == current_frame || n.edit_hold || (cfg.pin_root && i == 0) ||
+					(shared_protection() && (n.other_leases != 0 || n.draw_holds != 0)));
 		}
 		mix(pages_retiring);
 		for (const Retiring &run : retiring) {
@@ -618,7 +883,7 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 			if (terminal_dependency) { abandon_group(key, false); }
 			else if (g.active) { lease_group(key, false); g.active = false; }
 			for (uint32_t n = g.head; n != UINT32_MAX; n = nodes[n].next_demand) {
-				if (nodes[n].leases == 0) { release_unrequested_run(nodes.write[n]); }
+				if (nodes[n].leases == 0 && nodes[n].other_leases == 0) { release_unrequested_run(nodes.write[n]); }
 			}
 			if (arbitration_head == key) {
 				arbitration_head = UINT32_MAX;
@@ -632,10 +897,10 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 			continue;
 		}
 		const bool incremental_bootstrap = g.descriptor.kind == TRANSITION_BOOTSTRAP &&
-				(reserved_bootstrap || need_scratch.size() > cfg.max_requests_per_frame);
-		if (requests_this_frame >= cfg.max_requests_per_frame ||
-				(!incremental_bootstrap && requests_this_frame + need_scratch.size() > cfg.max_requests_per_frame)) {
-			out.capped = true; break;
+				(reserved_bootstrap || need_scratch.size() > bootstrap_window);
+		if (requests_this_frame >= request_limit ||
+				(!incremental_bootstrap && requests_this_frame + need_scratch.size() > request_limit)) {
+			out.capped = true; capped_need = need_scratch.size(); break;
 		}
 		// Preserve the existing largest-node-first admission order.
 		for (uint32_t a = 1; a < need_scratch.size(); ++a) {
@@ -703,7 +968,7 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 			Node &n = nodes.write[node];
 			// Reserve every generation with the whole plan; only emitted tickets become LOADING.
 			if (n.request_generation == 0) { n.request_generation = ++request_serial; }
-			if (requests_this_frame == cfg.max_requests_per_frame) { n.state = ABSENT; out.capped = true; continue; }
+			if (requests_this_frame >= request_limit) { n.state = ABSENT; out.capped = true; continue; }
 			for (uint32_t e = 0; e < evicted_log.size(); ++e) {
 				if (evicted_log[e] == node) { evicted_log[e] = evicted_log[evicted_log.size() - 1]; evicted_log.resize(evicted_log.size() - 1); break; }
 			}
@@ -717,9 +982,23 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 		if (out.capped) { break; } // Keep lower-priority groups behind the unfinished bootstrap.
 	}
 	// Undemanded legacy work retains the established grace period. Explicitly abandoned work was cancelled above.
+	// Work another owner leases is still demanded (ADR A7a).
 	for (uint32_t i = 0; i < count; ++i) {
 		const Node &n = nodes[i];
-		if (n.state == LOADING && n.leases == 0 && current_frame > n.last_demand_frame + cfg.cancel_grace_frames) { cancel(i); }
+		if (n.state == LOADING && n.leases == 0 && n.other_leases == 0 && current_frame > n.last_demand_frame + cfg.cancel_grace_frames) { cancel(i); }
+	}
+	if (current_owner < owners.size()) {
+		// ADR A7a: an owner that had admissible demand and got nothing from the shared cap is starved: counted, and
+		// served first by the next frame's shares.
+		OwnerSlot &o = owners[current_owner];
+		o.served_frame = current_frame;
+		o.requested_total += out.requested;
+		if (out.capped && out.requested == 0 && owners.size() > 1) {
+			++o.starve_streak; ++o.starved_total; ++totals.owner_starved_passes_total;
+			o.blocked_need = MAX(capped_need, 1u);
+		} else {
+			o.starve_streak = 0; o.blocked_need = 0;
+		}
 	}
 	transition_signature = signature();
 	for (uint32_t key : group_order) {
@@ -728,6 +1007,7 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 	return out;
 }
 
+#ifdef TESTS_ENABLED
 // Shared-owner fallback preserves the pre-transition-policy request algorithm. Deduplication uses
 // the same monotonic stamp as request(), and its existing charged scratch, so mode switches cannot
 // mistake a previous policy pass for this demand or allocate another persistent workspace.
@@ -878,6 +1158,7 @@ NodeResidency::RequestResult NodeResidency::request_legacy(const uint32_t *p_dem
 	}
 	return out;
 }
+#endif
 
 bool NodeResidency::ticket_current(const Ticket &p_ticket, State p_expected) const {
 	return p_ticket.valid() && !p_ticket.shadow && p_ticket.world_generation == world_gen && p_ticket.device_generation == device_gen &&
@@ -1067,7 +1348,7 @@ NodeResidency::Stats NodeResidency::stats() const {
 	Stats s = totals;
 	for (uint32_t i = 0; i < uint32_t(nodes.size()); ++i) {
 		const Node &n = nodes[i];
-		if (n.state == RESIDENT && n.sibling_leases != 0) { ++s.protected_sibling_nodes; }
+		if (n.state == RESIDENT && (n.sibling_leases != 0 || n.other_sibling_leases != 0)) { ++s.protected_sibling_nodes; }
 		switch (n.state) {
 			case ABSENT:
 				++s.absent;
@@ -1100,6 +1381,8 @@ NodeResidency::Stats NodeResidency::stats() const {
 	s.pages_retiring = pages_retiring;
 	s.pages_free = allocator.get_free_page_count();
 	s.largest_free_run = s.pages_free;
+	s.owners = owners.size();
+	for (const OwnerSlot &o : owners) { s.owner_starve_streak_max = MAX(s.owner_starve_streak_max, o.starve_streak); }
 	return s;
 }
 

@@ -133,6 +133,13 @@ void HlodNodeStreamer::prioritize_demand() {
 	}
 	demand_scratch = nodes;
 	transition_scratch = groups;
+	if (demand_instance_scratch.size() == count) {
+		// ADR A7a: the instance of each entry (several instance owners in one update) moves with it.
+		LocalVector<uint64_t> instances;
+		instances.resize(count);
+		for (uint32_t i = 0; i < count; ++i) { instances[i] = demand_instance_scratch[order[i]]; }
+		demand_instance_scratch = instances;
+	}
 }
 
 void HlodNodeStreamer::stamp_demand_priority() {
@@ -887,6 +894,10 @@ bool HlodNodeStreamer::init(const Ref<GaussianSplatHlodRuntimeData> &p_data, con
 	// FORCING control: restores the pre-fix first-in-first-out service of both queues (request order, IO completion
 	// order) so the same binary can measure the old order; the inversion metric stays on either way.
 	fifo_service = OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_HLOD_FIFO_SERVICE") == "1";
+	// FORCING control (ADR A7a negative control): several owners take the pre-A7a legacy admission again.
+	residency.test_set_legacy_shared_owners(OS::get_singleton() &&
+			OS::get_singleton()->get_environment("GODOTGS_TEST_HLOD_LEGACY_SHARED_OWNERS") == "1");
+	telemetry.legacy_shared_owners_forced = residency.test_legacy_shared_owners();
 #endif
 	telemetry.priority_fifo_forced = fifo_service;
 	active = true;
@@ -897,6 +908,12 @@ bool HlodNodeStreamer::init(const Ref<GaussianSplatHlodRuntimeData> &p_data, con
 	drawn_scratch.reserve(node_count);
 	kept_scratch.reserve(node_count);
 	transition_scratch.reserve(uint64_t(node_count) * 2);
+	demand_instance_scratch.reserve(uint64_t(node_count) * 2);
+	owner_demand_scratch.reserve(uint64_t(node_count) * 2);
+	owner_transition_scratch.reserve(uint64_t(node_count) * 2);
+	owner_kept_scratch.reserve(node_count);
+	owner_drawn_scratch.reserve(node_count);
+	owner_instances_scratch.reserve(gs_hlod_runtime::NodeResidency::MAX_OWNERS);
 	return true;
 }
 
@@ -2257,21 +2274,46 @@ void HlodNodeStreamer::update(RenderingDevice *p_device, const Buffers &p_buffer
 	telemetry.desired = 0;
 	for (uint32_t node : demand_scratch) { if (residency.state(node) != NodeResidency::RESIDENT) { ++telemetry.desired; } }
 	telemetry.drawn = p_drawn_count;
-	bool multiple_owners = views.size() > 1;
+	// ADR A7a: every registered view, and every instance of the tree within one view, is an owner of this residency.
 	uint64_t instance = 0;
 	bool instance_seen = false;
+	owner_instances_scratch.clear();
 	auto observe_instance = [&](uint64_t key) {
-		if (instance_seen && instance != key) { multiple_owners = true; }
 		instance = key; instance_seen = true;
+		for (uint64_t seen : owner_instances_scratch) { if (seen == key) { return; } }
+		owner_instances_scratch.push_back(key);
 	};
 	for (uint32_t i = 0; i < p_desired_count; ++i) { observe_instance(p_desired[i].instance_key); }
 	for (uint32_t i = 0; i < p_drawn_count; ++i) { observe_instance(p_drawn[i].instance_key); }
+	const uint32_t instance_count = owner_instances_scratch.size();
+	const bool multiple_owners = views.size() > 1 || instance_count > 1;
+	// One instance: the owner is the view itself. Several: each instance of the view is its own owner.
+	auto owner_key = [&](uint32_t p_instance) {
+		return instance_count > 1 ? p_owner ^ (owner_instances_scratch[p_instance] * 0x9E3779B97F4A7C15ULL + 0x632BE59BD9B4E019ULL) : p_owner;
+	};
+	demand_instance_scratch.clear();
+	if (instance_count > 1) {
+		for (uint32_t i = 0; i < p_desired_count; ++i) {
+			if (!p_desired[i].keep) { demand_instance_scratch.push_back(p_desired[i].instance_key); }
+		}
+	}
 	if (multiple_owners) {
-		// Shared views use legacy admission: release B's soft protection without cancelling work.
-		// Do this before edit allocation, even when metadata clearing defers this update's requests.
-		residency.release_transition_leases();
+		// Shared owners keep the single-owner transition semantics, each with its own leases (NodeResidency::begin_owner).
+		// The single-owner state served so far stays with its owner.
+		if (residency.owner_count() == 0 && transition_owner_bound) { residency.adopt_single_owner(transition_owner); }
 		transition_owner_bound = false;
+#ifdef TESTS_ENABLED
+		// FORCING control: the pre-A7a path released B's soft protection here, before edit allocation.
+		if (residency.test_legacy_shared_owners()) { residency.release_transition_leases(); }
+#endif
 	} else {
+		if (residency.owner_count() != 0 && residency.end_owners(p_owner)) {
+			// Back to one owner: it keeps its own transition state; every other owner's leases and holds were dropped
+			// without cancelling work. An owner the shared service never saw starts unbound, as after legacy service.
+			transition_owner = p_owner;
+			if (instance_seen) { transition_instance = instance; }
+			transition_owner_bound = true;
+		}
 		if (transition_owner_bound && (transition_owner != p_owner || (instance_seen && transition_instance != instance))) {
 			residency.withdraw_transitions(); cancel_withdrawn_jobs();
 		}
@@ -2295,6 +2337,13 @@ void HlodNodeStreamer::update(RenderingDevice *p_device, const Buffers &p_buffer
 			prefetch_scratch.push_back(demand_scratch[i]);
 		}
 		demand_scratch = prefetch_scratch;
+		if (instance_count > 1) {
+			// The edit's prefetch is served by the update's first owner.
+			const uint32_t instance_entries = demand_instance_scratch.size();
+			demand_instance_scratch.resize(edit_count + instance_entries);
+			for (uint32_t i = instance_entries; i-- > 0;) { demand_instance_scratch[edit_count + i] = demand_instance_scratch[i]; }
+			for (uint32_t i = 0; i < edit_count; ++i) { demand_instance_scratch[i] = owner_instances_scratch[0]; }
+		}
 		// Keep view descriptors intact behind the edit's existing higher-priority prefetch ordering.
 		telemetry.desired = 0;
 		for (uint32_t node : demand_scratch) { if (residency.state(node) != NodeResidency::RESIDENT) { ++telemetry.desired; } }
@@ -2309,8 +2358,24 @@ void HlodNodeStreamer::update(RenderingDevice *p_device, const Buffers &p_buffer
 	stamp_demand_priority();
 	telemetry.priority_measured = true;
 	// Protection first (ADR 14.1): drawn versions and their ancestors cannot be evicted by this frame's requests.
-	residency.protect_drawn(drawn_scratch.ptr(), drawn_scratch.size());
-	if (multiple_owners) { residency.protect_drawn(kept_scratch.ptr(), kept_scratch.size()); } // Legacy bootstrap keep protection.
+	// Several owners: each owner protects (and holds, ADR A7a) its own drawn cut.
+	const uint32_t owner_passes = multiple_owners ? MAX(instance_count, 1u) : 0u;
+	if (!multiple_owners) {
+		residency.protect_drawn(drawn_scratch.ptr(), drawn_scratch.size());
+	} else {
+		for (uint32_t o = 0; o < owner_passes; ++o) {
+			if (!residency.begin_owner(owner_key(o))) { continue; } // Refused: counted; this owner admits nothing.
+			if (instance_count <= 1) {
+				residency.protect_drawn(drawn_scratch.ptr(), drawn_scratch.size());
+				continue;
+			}
+			owner_drawn_scratch.clear();
+			for (uint32_t i = 0; i < p_drawn_count; ++i) {
+				if (p_drawn[i].instance_key == owner_instances_scratch[o]) { owner_drawn_scratch.push_back(p_drawn[i].node); }
+			}
+			residency.protect_drawn(owner_drawn_scratch.ptr(), owner_drawn_scratch.size());
+		}
+	}
 	residency.observe_demand(demand_scratch.ptr(), demand_scratch.size()); // Victim classification only, before edit-era eviction too.
 	tickets_scratch.clear();
 	const bool draining_metadata = !pending_metadata_clears.is_empty();
@@ -2327,9 +2392,43 @@ void HlodNodeStreamer::update(RenderingDevice *p_device, const Buffers &p_buffer
 			telemetry.edit_event = "timeout";
 		}
 	}
-	const NodeResidency::RequestResult requested = draining_metadata ? NodeResidency::RequestResult() :
-			(multiple_owners ? residency.request_legacy(demand_scratch.ptr(), demand_scratch.size(), tickets_scratch) :
-					residency.request(demand_scratch.ptr(), demand_scratch.size(), tickets_scratch, transition_scratch.ptr(), kept_scratch.ptr(), kept_scratch.size()));
+	NodeResidency::RequestResult requested;
+	if (draining_metadata) {
+		// Metadata clears defer this update's requests.
+	} else if (!multiple_owners || instance_count <= 1) {
+		if (!multiple_owners || residency.begin_owner(owner_key(0))) {
+			requested = residency.request(demand_scratch.ptr(), demand_scratch.size(), tickets_scratch, transition_scratch.ptr(), kept_scratch.ptr(), kept_scratch.size());
+		}
+	} else {
+		// One reconciliation per instance owner, each over its own share of the (already prioritized) demand.
+		for (uint32_t o = 0; o < owner_passes; ++o) {
+			const uint64_t key = owner_instances_scratch[o];
+			owner_demand_scratch.clear();
+			owner_transition_scratch.clear();
+			owner_kept_scratch.clear();
+			for (uint32_t i = 0; i < demand_scratch.size(); ++i) {
+				if (i < demand_instance_scratch.size() && demand_instance_scratch[i] == key) {
+					owner_demand_scratch.push_back(demand_scratch[i]);
+					if (i < transition_scratch.size()) { owner_transition_scratch.push_back(transition_scratch[i]); }
+				}
+			}
+			for (uint32_t i = 0; i < p_desired_count; ++i) {
+				if (p_desired[i].keep && p_desired[i].instance_key == key) { owner_kept_scratch.push_back(p_desired[i].node); }
+			}
+			if (!residency.begin_owner(owner_key(o))) { continue; }
+			const NodeResidency::RequestResult part = residency.request(owner_demand_scratch.ptr(), owner_demand_scratch.size(), tickets_scratch,
+					owner_transition_scratch.size() == owner_demand_scratch.size() ? owner_transition_scratch.ptr() : nullptr,
+					owner_kept_scratch.ptr(), owner_kept_scratch.size());
+			requested.requested += part.requested;
+			requested.satisfied += part.satisfied;
+			requested.skipped_groups += part.skipped_groups;
+			requested.evicted += part.evicted;
+			requested.capped = requested.capped || part.capped;
+			requested.blocked_groups += part.blocked_groups;
+			requested.fragmented_groups += part.fragmented_groups;
+			requested.pending_retire_groups += part.pending_retire_groups;
+		}
+	}
 	for (const auto &ticket : tickets_scratch) {
 		pending.push_back(ticket);
 		if (ticket.node < uint32_t(service.size())) { service.write[ticket.node].requested_frame = frame; }
@@ -2388,7 +2487,6 @@ void HlodNodeStreamer::update(RenderingDevice *p_device, const Buffers &p_buffer
 	gate_counted_frame = frame;
 	telemetry.gate_measured = true;
 	refresh_telemetry();
-	if (multiple_owners) { telemetry.transition_state = NodeResidency::UNSUPPORTED_OWNERS; } // B protection off; legacy admission active.
 }
 
 void HlodNodeStreamer::split_protection_and_demand(const gs_hlod_runtime::DesiredRecord *p_desired, uint32_t p_desired_count,
@@ -2411,9 +2509,12 @@ void HlodNodeStreamer::split_protection_and_demand(const gs_hlod_runtime::Desire
 }
 
 uint64_t HlodNodeStreamer::transition_workspace_bytes() const {
+	// Residency (owner slots included) plus every render-thread reconciliation scratch, the ADR A7a owner buffers too.
 	return residency.transition_workspace_bytes() +
-			(uint64_t(kept_scratch.get_capacity()) + demand_scratch.get_capacity() + prefetch_scratch.get_capacity() + drawn_scratch.get_capacity()) * sizeof(uint32_t) +
-			uint64_t(transition_scratch.get_capacity()) * sizeof(gs_hlod_runtime::TransitionGroup);
+			(uint64_t(kept_scratch.get_capacity()) + demand_scratch.get_capacity() + prefetch_scratch.get_capacity() + drawn_scratch.get_capacity() +
+					owner_demand_scratch.get_capacity() + owner_kept_scratch.get_capacity() + owner_drawn_scratch.get_capacity()) * sizeof(uint32_t) +
+			(uint64_t(transition_scratch.get_capacity()) + owner_transition_scratch.get_capacity()) * sizeof(gs_hlod_runtime::TransitionGroup) +
+			(uint64_t(demand_instance_scratch.get_capacity()) + owner_instances_scratch.get_capacity()) * sizeof(uint64_t);
 }
 
 void HlodNodeStreamer::capture_placement_reserve(const gs_hlod_runtime::CutHistory::Result &p_cut) {
@@ -2430,6 +2531,12 @@ void HlodNodeStreamer::refresh_telemetry() {
 	telemetry.abandoned_transitions_total = s.abandoned_transitions_total;
 	telemetry.abandoned_transitions_this_frame = s.abandoned_transitions_this_frame;
 	telemetry.transition_state = active ? s.transition_state : NodeResidency::TRANSITIONS_ABSENT;
+	telemetry.owners = s.owners;
+	telemetry.owner_starve_streak_max = s.owner_starve_streak_max;
+	telemetry.owner_starved_passes_total = s.owner_starved_passes_total;
+	telemetry.owner_refused_total = s.owner_refused_total;
+	telemetry.owners_expired_total = s.owners_expired_total;
+	telemetry.evicted_owner_drawn_total = s.evicted_owner_drawn_total;
 	telemetry.resident = s.resident;
 	telemetry.edit_staged = s.edit_staged;
 	telemetry.edit_waiting_for_space = s.edit_waiting_for_space;

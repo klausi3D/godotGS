@@ -150,6 +150,11 @@ public:
 		uint32_t protected_sibling_nodes = 0, abandoned_transitions_this_frame = 0;
 		uint64_t abandoned_transitions_total = 0;
 		gs_hlod_runtime::NodeResidency::TransitionState transition_state = gs_hlod_runtime::NodeResidency::TRANSITIONS_ABSENT;
+		// ADR A7a: owners served with transition leases (0 = one owner, served without owner slots), starvation from the
+		// shared request cap, refused owners, and evictions of a node some owner's latest drawn cut holds (zero rule).
+		uint32_t owners = 0, owner_starve_streak_max = 0;
+		uint64_t owner_starved_passes_total = 0, owner_refused_total = 0, owners_expired_total = 0, evicted_owner_drawn_total = 0;
+		bool legacy_shared_owners_forced = false; // TESTS_ENABLED forcing control GODOTGS_TEST_HLOD_LEGACY_SHARED_OWNERS=1.
 		// Selection observation, render-thread-owned. No selection is absent; an unprepared selection uses no reserve.
 		gs_hlod_runtime::CutHistory::PlacementReserveState placement_reserve_state = gs_hlod_runtime::CutHistory::RESERVE_ABSENT;
 		bool placement_reserve_measured = false;
@@ -398,6 +403,23 @@ public:
 	Error _test_set_fault(TestFault p_fault);
 	// Cumulative owner/peak counters survive epoch replacement and shutdown.
 	TestSnapshot _test_snapshot() const;
+	// ADR A7a: the actual capacities (elements) of every render-thread reconciliation scratch buffer, read independently
+	// of transition_workspace_bytes() so a test can check that sum against them.
+	struct TestScratchCapacities {
+		uint64_t demand = 0, prefetch = 0, drawn = 0, kept = 0, transitions = 0;
+		uint64_t demand_instances = 0, owner_instances = 0; // uint64_t elements.
+		uint64_t owner_demand = 0, owner_kept = 0, owner_drawn = 0, owner_transitions = 0;
+	};
+	TestScratchCapacities _test_scratch_capacities() const {
+		TestScratchCapacities c;
+		c.demand = demand_scratch.get_capacity(); c.prefetch = prefetch_scratch.get_capacity();
+		c.drawn = drawn_scratch.get_capacity(); c.kept = kept_scratch.get_capacity();
+		c.transitions = transition_scratch.get_capacity();
+		c.demand_instances = demand_instance_scratch.get_capacity(); c.owner_instances = owner_instances_scratch.get_capacity();
+		c.owner_demand = owner_demand_scratch.get_capacity(); c.owner_kept = owner_kept_scratch.get_capacity();
+		c.owner_drawn = owner_drawn_scratch.get_capacity(); c.owner_transitions = owner_transition_scratch.get_capacity();
+		return c;
+	}
 	// F10: publication capture is opt-in and bounded. Without it, a tests-enabled binary (editor, QA, the game lane)
 	// would keep one entry per successful upload for the streamer's lifetime. Call after init(): init() installs a
 	// fresh ledger, so capture is off again and must be re-enabled. Clears the history and the drop count.
@@ -745,6 +767,11 @@ private:
 	LocalVector<uint32_t> demand_scratch;
 	LocalVector<uint32_t> kept_scratch;
 	LocalVector<gs_hlod_runtime::TransitionGroup> transition_scratch;
+	// ADR A7a: the instance of every demand entry (parallel to demand_scratch while several instances share an update),
+	// the update's distinct instances, and one owner's share of the update's demand, keeps and drawn nodes.
+	LocalVector<uint64_t> demand_instance_scratch, owner_instances_scratch;
+	LocalVector<uint32_t> owner_demand_scratch, owner_kept_scratch, owner_drawn_scratch;
+	LocalVector<gs_hlod_runtime::TransitionGroup> owner_transition_scratch;
 	// Render-thread confined; workers never read ownership or reconciliation scratch.
 	uint64_t transition_owner = 0;
 	uint64_t transition_instance = 0;

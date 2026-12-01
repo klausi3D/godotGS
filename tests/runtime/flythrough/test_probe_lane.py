@@ -2931,6 +2931,13 @@ class HlodProbe(unittest.TestCase):
             # id 2. A codec-1 world in the lane is a stale-cache defect and stays visible as "unknown".
             ('int(codec_params.get("codec_id", -1)) == 1 else "unknown",\n',
              'int(codec_params.get("codec_id", -1)) == 2 else "unknown",\n'),
+            # ADR A7a: shared-owner admission telemetry joins the pressure trace columns.
+            ('\t["hlod_stream_transition_state", "q"], # -1 absent, 0 normal, 1 retirement wait, 2 coarse blocked, 3 unsupported owners.\n',
+             '\t["hlod_stream_transition_state", "q"], # -1 absent, 0 normal, 1 retirement wait, 2 coarse blocked, 3 unsupported owners.\n'
+             '\t# ADR A7a shared owners (0 = one owner), shared request cap starvation, refused/expired owners, owner-drawn evictions.\n'
+             '\t["hlod_stream_owners", "q"], ["hlod_stream_owner_starved_passes_total", "q"], ["hlod_stream_owner_starve_streak_max", "q"],\n'
+             '\t["hlod_stream_owner_refused_total", "q"], ["hlod_stream_owners_expired_total", "q"],\n'
+             '\t["hlod_stream_evicted_owner_drawn_total", "q"], ["hlod_stream_legacy_shared_owners_forced", "q"],\n'),
         )
         for before, after in additions:
             self.assertEqual(baseline.count(before), 1, "telemetry pin must match exactly one immutable anchor")

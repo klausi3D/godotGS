@@ -1679,6 +1679,15 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_stream_abandoned_transitions_total"] = t.transitions_measured ? Variant(int64_t(t.abandoned_transitions_total)) : Variant();
         stats["hlod_stream_abandoned_transitions_this_frame"] = t.transitions_measured ? Variant(int64_t(t.abandoned_transitions_this_frame)) : Variant();
         stats["hlod_stream_transition_state"] = int64_t(t.transition_state); // TRANSITIONS_ABSENT remains -1, never normal/zero.
+        // ADR A7a: shared owners (0 = one owner), starvation from the shared request cap, refused and expired owners, and
+        // evictions of a node some owner's latest drawn cut holds (zero rule; only the legacy forcing control moves it).
+        stats["hlod_stream_owners"] = t.transitions_measured ? Variant(int64_t(t.owners)) : Variant();
+        stats["hlod_stream_owner_starved_passes_total"] = t.transitions_measured ? Variant(int64_t(t.owner_starved_passes_total)) : Variant();
+        stats["hlod_stream_owner_starve_streak_max"] = t.transitions_measured ? Variant(int64_t(t.owner_starve_streak_max)) : Variant();
+        stats["hlod_stream_owner_refused_total"] = t.transitions_measured ? Variant(int64_t(t.owner_refused_total)) : Variant();
+        stats["hlod_stream_owners_expired_total"] = t.transitions_measured ? Variant(int64_t(t.owners_expired_total)) : Variant();
+        stats["hlod_stream_evicted_owner_drawn_total"] = t.transitions_measured ? Variant(int64_t(t.evicted_owner_drawn_total)) : Variant();
+        stats["hlod_stream_legacy_shared_owners_forced"] = t.legacy_shared_owners_forced;
         stats["hlod_stream_pressure_epoch"] = t.pressure_measured ? int64_t(t.pressure_epoch) : -1;
         stats["hlod_stream_pages_free"] = t.pressure_measured ? int64_t(t.pages_free) : -1;
         stats["hlod_stream_largest_free_run"] = t.pressure_measured ? int64_t(t.largest_free_run) : -1;
