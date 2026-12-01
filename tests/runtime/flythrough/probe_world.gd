@@ -126,6 +126,10 @@ const HLOD_PRESSURE_FIELDS := [
 	["hlod_stream_protected_sibling_nodes", "q"], ["hlod_stream_abandoned_transitions_total", "q"],
 	["hlod_stream_abandoned_transitions_this_frame", "q"],
 	["hlod_stream_transition_state", "q"], # -1 absent, 0 normal, 1 retirement wait, 2 coarse blocked, 3 unsupported owners.
+	# ADR A7a shared owners (0 = one owner), shared request cap starvation, refused/expired owners, owner-drawn evictions.
+	["hlod_stream_owners", "q"], ["hlod_stream_owner_starved_passes_total", "q"], ["hlod_stream_owner_starve_streak_max", "q"],
+	["hlod_stream_owner_refused_total", "q"], ["hlod_stream_owners_expired_total", "q"],
+	["hlod_stream_evicted_owner_drawn_total", "q"], ["hlod_stream_legacy_shared_owners_forced", "q"],
 	["hlod_stream_bootstrap_bypass_pages", "q"], ["hlod_stream_resident_refinement_bypass_pages", "q"],
 	["hlod_stream_bootstrap_bypass_over_budget", "q"], ["hlod_stream_resident_refinement_bypass_over_budget", "q"],
 	["hlod_stream_page_budget", "q"],

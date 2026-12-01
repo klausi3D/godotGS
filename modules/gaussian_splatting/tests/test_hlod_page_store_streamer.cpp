@@ -661,7 +661,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][D3Store] transition telem
 	CHECK(idle.transitions_measured); // A copied checkpoint cannot alias the lifecycle reset.
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][D3Store] shared owners fail closed without cancelling another owners work (#1483 B)") {
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][D3Store] shared owners keep transition admission without cancelling another owners work (#1483 B, A7a)") {
 	for (bool reverse : { false, true }) {
 		CAPTURE(reverse);
 		Harness h;
@@ -678,7 +678,9 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][D3Store] shared owners fa
 		h.streamer.register_view(reverse ? 101 : 202, view);
 		for (uint64_t owner : { 101u, 202u, 101u }) {
 			h.streamer.update(nullptr, Streamer::Buffers(), h.demand.ptr(), h.demand.size(), nullptr, 0, owner);
-			CHECK(h.streamer.get_telemetry().transition_state == Residency::UNSUPPORTED_OWNERS);
+			// ADR A7a: shared owners are admitted with transition leases, no longer by the legacy path.
+			CHECK(h.streamer.get_telemetry().transition_state == Residency::NORMAL);
+			CHECK(h.streamer.get_telemetry().owners >= 2);
 			CHECK(h.streamer.get_telemetry().transitions_measured);
 			CHECK(h.streamer.get_telemetry().desired > 0);
 			CHECK(h.streamer.get_residency().stats().cancelled_total == before.cancelled_total);
@@ -692,7 +694,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][D3Store] shared owners fa
 		instances[0].instance_key = 1; instances[0].node = 4;
 		instances[1].instance_key = 2; instances[1].node = 4;
 		h.streamer.update(nullptr, Streamer::Buffers(), instances, 2, nullptr, 0, 101);
-		CHECK(h.streamer.get_telemetry().transition_state == Residency::UNSUPPORTED_OWNERS);
+		CHECK(h.streamer.get_telemetry().transition_state == Residency::NORMAL); // ADR A7a: one owner per instance.
 		CHECK(h.streamer.get_residency().stats().cancelled_total == 0);
 		CHECK(h.streamer.get_residency().state(4) == Residency::LOADING);
 		// Once only one owner remains, replacing the old single owner explicitly withdraws its work.
@@ -708,7 +710,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][D3Store] shared owners fa
 	}
 }
 
-TEST_CASE("[GaussianSplatting][HLOD] shared views admit missing demand and evict through the legacy path (#1483 B)") {
+TEST_CASE("[GaussianSplatting][HLOD] shared views admit missing demand and evict through shared-owner admission (#1483 B, A7a)") {
 	Harness h;
 	if (!h.init()) { return; }
 	h.streamer.shutdown();
@@ -766,9 +768,17 @@ TEST_CASE("[GaussianSplatting][HLOD] shared views admit missing demand and evict
 		CHECK(h.bound_ok);
 		CHECK(h.streamer.get_residency().stats().cancelled_total == before.cancelled_total);
 		CHECK(h.streamer.get_residency().stats().late_dropped_total == 0);
-		CHECK(h.streamer.get_telemetry().protected_sibling_nodes == 0);
+		// ADR A7a: a shared owner leases its transition's resident child as a single owner does (the legacy path leased
+		// nothing, so this was 0 for every phase). The single-owner phase loads the root, which has no sibling.
+		if (p_shared) { CHECK(h.streamer.get_telemetry().protected_sibling_nodes >= 1); }
+		else { CHECK(h.streamer.get_telemetry().protected_sibling_nodes == 0); }
 		CHECK(h.streamer.get_telemetry().abandoned_transitions_total == 0);
-		if (p_shared) { CHECK(h.streamer.get_telemetry().transition_state == Residency::UNSUPPORTED_OWNERS); }
+		if (p_shared) {
+			CHECK(h.streamer.get_telemetry().transition_state == Residency::NORMAL);
+			// Served by owner slots; only the updating view is live, the other expired while this phase pumped alone.
+			CHECK(h.streamer.get_telemetry().owners >= 1);
+			CHECK(h.streamer.get_telemetry().evicted_owner_drawn_total == 0);
+		}
 		return true;
 	};
 	if (!load_missing(0, 0, false, false)) { return; }
@@ -784,6 +794,11 @@ TEST_CASE("[GaussianSplatting][HLOD] shared views admit missing demand and evict
 	if (!load_missing(1, 101, true, false) || !load_missing(2, 202, true, false)) { return; }
 	CHECK(h.streamer.get_residency().state(1) == Residency::RESIDENT);
 	CHECK(h.streamer.get_residency().stats().pages_free == 0);
+	// ADR A7a: owner 202 still holds node 2 for its transition until it withdraws it. It moves on (one update with no
+	// demand) before owner 101 needs that page.
+	h.demand.clear();
+	step_owner(202);
+	CHECK(h.streamer.get_residency().state(2) == Residency::RESIDENT);
 	// Parent 1 and pinned root 0 survive node 3's allocation; the actual served node 2 pays for it.
 	if (!load_missing(3, 101, true, true)) { return; }
 	CHECK(h.streamer.get_residency().state(0) == Residency::RESIDENT);

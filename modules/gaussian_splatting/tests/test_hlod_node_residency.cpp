@@ -3,6 +3,7 @@ extern "C" int test_hlod_node_residency_cpp_force_link() { return 0; }
 #include "../lod/hlod_node_residency.h"
 #include "../lod/hlod_runtime_selection.h"
 #include "../renderer/hlod_node_streamer.h"
+#include "core/os/os.h"
 #include <algorithm>
 #include <vector>
 
@@ -2241,6 +2242,342 @@ TEST_CASE("[GaussianSplatting][HLOD][Residency] a cross-fade keeps the parent an
 	}
 	CHECK(fade_frames > 10);
 	CHECK(sim.drawn == std::vector<uint32_t>{ 1, 2 }); // Past the band: the children alone.
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// ADR A7a: several owners (a main view and a light view) of one tree, each with its own transition leases.
+// ---------------------------------------------------------------------------------------------------------------------
+
+// One owner of the scripted two-owner scene: the set of nodes it wants refined (its camera), its drawn cut, and what it
+// holds for a transition. The cut follows the selector's rule: a wanted refinement replaces its parent only once every
+// child is resident; until then the parent is drawn (and must be resident: a drawn node that is not is a hole).
+struct ScriptedOwner {
+	uint64_t key = 0;
+	std::vector<uint32_t> refine;
+	std::vector<uint32_t> cut;
+	std::vector<uint32_t> demand;
+	std::vector<TransitionGroup> transitions;
+	std::vector<uint32_t> held; // Cut, its ancestors, and the resident children of its unfinished transitions.
+	uint32_t holes = 0;
+
+	bool wants(uint32_t p_node) const { return std::find(refine.begin(), refine.end(), p_node) != refine.end(); }
+	void select(const Residency &p_res, uint32_t p_count) {
+		cut.clear(); demand.clear(); transitions.clear(); held.clear();
+		if (p_res.state(0) != Residency::RESIDENT) {
+			demand.push_back(0);
+			TransitionGroup root;
+			root.kind = TRANSITION_ROOT;
+			transitions.push_back(root);
+			return;
+		}
+		std::vector<uint32_t> stack{ 0 };
+		while (!stack.empty()) {
+			const uint32_t n = stack.back();
+			stack.pop_back();
+			const uint32_t left = 2 * n + 1, right = 2 * n + 2;
+			const bool refinable = right < p_count && wants(n);
+			const bool children_ready = refinable && p_res.state(left) == Residency::RESIDENT && p_res.state(right) == Residency::RESIDENT;
+			if (children_ready) {
+				stack.push_back(right);
+				stack.push_back(left);
+				continue;
+			}
+			cut.push_back(n);
+			if (p_res.state(n) != Residency::RESIDENT) { ++holes; }
+			if (!refinable) { continue; }
+			TransitionGroup group;
+			group.kind = TRANSITION_REFINEMENT;
+			group.parent = n;
+			group.first_child = left;
+			group.visible_mask = 0x3;
+			for (uint32_t child : { left, right }) {
+				if (p_res.state(child) == Residency::RESIDENT) { held.push_back(child); }
+				else { demand.push_back(child); transitions.push_back(group); }
+			}
+		}
+		for (uint32_t n : cut) {
+			for (uint32_t a = n;; a = (a - 1) / 2) {
+				held.push_back(a);
+				if (a == 0) { break; }
+			}
+		}
+	}
+	bool holds(uint32_t p_node) const { return std::find(held.begin(), held.end(), p_node) != held.end(); }
+};
+
+struct TwoOwnerResult {
+	uint32_t foreign_evictions = 0; // Evictions of a node the OTHER owner draws or holds for its transition.
+	uint32_t holes = 0;
+	uint32_t evicted = 0;
+	bool legacy_reported = false; // UNSUPPORTED_OWNERS seen.
+	std::vector<uint32_t> main_cut, light_cut;
+	Residency::Stats stats;
+};
+
+// The streamer's per-owner protocol on the residency model: per frame, each owner in turn becomes current, selects
+// against the resident mask, protects its drawn cut and requests its missing children. Payloads arrive at the end of
+// the frame, except node 14 (a child of the light view's transition), which is held until frame 15. From frame 11 the
+// main view pans: it wants two more refinements (4 pages) in an atlas the two cuts already fill.
+static bool run_two_owners(bool p_legacy, TwoOwnerResult &r_out) {
+	Sim sim;
+	if (!one_page_tree(sim, 11)) { FAIL("two-owner residency setup failed"); return false; }
+#ifdef TESTS_ENABLED
+	sim.res.test_set_legacy_shared_owners(p_legacy);
+#else
+	if (p_legacy) { FAIL("the legacy forcing control needs TESTS_ENABLED"); return false; }
+#endif
+	const uint32_t count = sim.res.node_count();
+	ScriptedOwner main_view, light_view;
+	main_view.key = 101;
+	main_view.refine = { 0, 1 };
+	light_view.key = 202;
+	light_view.refine = { 0, 2, 5, 6 };
+	ScriptedOwner *owners[2] = { &main_view, &light_view };
+	Residency::Ticket held_ticket;
+	LocalVector<Residency::Ticket> arrivals;
+	for (uint64_t frame = 1; frame <= 24; ++frame) {
+		if (frame == 11) { main_view.refine = { 0, 1, 3, 4 }; }
+		sim.res.begin_frame(frame);
+		arrivals.clear();
+		for (ScriptedOwner *owner : owners) {
+			if (!sim.res.begin_owner(owner->key)) { FAIL("owner refused"); return false; }
+			owner->select(sim.res, count);
+			sim.res.protect_drawn(owner->cut.data(), uint32_t(owner->cut.size()));
+			LocalVector<Residency::Ticket> tickets;
+			sim.res.request(owner->demand.data(), uint32_t(owner->demand.size()), tickets, owner->transitions.data());
+			r_out.legacy_reported = r_out.legacy_reported || sim.res.stats().transition_state == Residency::UNSUPPORTED_OWNERS;
+			LocalVector<uint32_t> evicted;
+			sim.res.take_evicted(evicted);
+			r_out.evicted += evicted.size();
+			const ScriptedOwner *other = owner == &main_view ? &light_view : &main_view;
+			for (uint32_t node : evicted) {
+				CAPTURE(frame);
+				CAPTURE(node);
+				if (other->holds(node)) { ++r_out.foreign_evictions; }
+			}
+			for (const Residency::Ticket &ticket : tickets) {
+				if (ticket.node == 14) { held_ticket = ticket; }
+				else { arrivals.push_back(ticket); }
+			}
+		}
+		for (const Residency::Ticket &ticket : arrivals) { sim.arrive(ticket); }
+		if (frame == 15 && held_ticket.valid()) { sim.arrive(held_ticket); }
+	}
+	r_out.holes = main_view.holes + light_view.holes;
+	r_out.main_cut = main_view.cut;
+	r_out.light_cut = light_view.cut;
+	r_out.stats = sim.res.stats();
+	return true;
+}
+
+static bool legacy_shared_owners_requested() {
+	return OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_HLOD_LEGACY_SHARED_OWNERS") == "1";
+}
+
+// Gate 1. Run with GODOTGS_TEST_HLOD_LEGACY_SHARED_OWNERS=1 for the red proof: the same scene on the pre-A7a path.
+TEST_CASE("[GaussianSplatting][HLOD][Residency][A7a] two owners keep each other's drawn and transition nodes, and a transition holds its parent until the children are ready") {
+	TwoOwnerResult result;
+	if (!run_two_owners(legacy_shared_owners_requested(), result)) { return; }
+	CHECK(result.foreign_evictions == 0); // No node another owner draws or holds for its transition was evicted.
+	CHECK(result.stats.evicted_owner_drawn_total == 0);
+	CHECK(result.holes == 0); // Every drawn node was resident: parents stayed until their children were ready.
+	CHECK_FALSE(result.legacy_reported);
+	CHECK(result.stats.owners == 2);
+	// The light view's transition completed once its held child arrived; the main view kept its cut, because the
+	// atlas holds both cuts and nothing either owner draws is free to evict.
+	CHECK(result.light_cut == std::vector<uint32_t>({ 1, 11, 12, 13, 14 }));
+	CHECK(result.main_cut == std::vector<uint32_t>({ 3, 4, 2 }));
+	CHECK(result.stats.late_dropped_total == 0);
+}
+
+// Negative control, always on: the same scene on the forced pre-A7a path must show the defect the gate rules out, so the
+// gate can fail. The legacy path evicts the light view's cut and its half-finished transition from the main view's pass.
+TEST_CASE("[GaussianSplatting][HLOD][Residency][A7a] the legacy shared-owner forcing control evicts another owner's drawn nodes in the same scene") {
+	TwoOwnerResult result;
+	if (!run_two_owners(true, result)) { return; }
+	CHECK(result.foreign_evictions > 0);
+	CHECK(result.stats.evicted_owner_drawn_total > 0);
+	CHECK(result.legacy_reported);
+}
+
+// Gate 2. Several owners share the one per-frame request cap: under overload every owner makes progress every frame,
+// and an owner whose group does not fit its share is counted as starved and served first on the next frame.
+static bool fan_tree(Residency &r_res, uint32_t p_cap) {
+	// Root 0 with four children 1..4; nodes 1..4 have two children each (5..12). One page per node.
+	Vector<Residency::NodeInfo> infos;
+	infos.resize(13);
+	for (uint32_t i = 0; i < 13; ++i) {
+		Residency::NodeInfo &info = infos.write[i];
+		info.splat_count = 1000;
+		info.parent = i == 0 ? UINT32_MAX : (i <= 4 ? 0u : 1u + (i - 5) / 2);
+		info.height = i == 0 ? 2 : (i <= 4 ? 1 : 0);
+	}
+	Residency::Config c = config(64, 0);
+	c.max_requests_per_frame = p_cap;
+	return r_res.reset(infos, c, 1, 1);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][Residency][A7a] the shared request cap gives every owner progress and reports a starved owner") {
+	SUBCASE("overload: both owners progress every frame") {
+		Residency res;
+		if (!fan_tree(res, 4)) { FAIL("fan tree setup failed"); return; }
+		// Each owner demands four 2-child groups; together 16 requests against a cap of 4 per frame.
+		const uint32_t a_demand[8] = { 5, 6, 7, 8, 9, 10, 11, 12 };
+		const uint32_t b_demand[8] = { 11, 12, 9, 10, 7, 8, 5, 6 };
+		uint32_t a_total = 0, b_total = 0;
+		// Shares are reserved for the owners the residency knows: both views exist from the first frame on (an owner is
+		// known from its first begin_owner()).
+		res.begin_frame(1);
+		LocalVector<Residency::Ticket> warm;
+		res.begin_owner(1);
+		res.request(nullptr, 0, warm);
+		res.begin_owner(2);
+		res.request(nullptr, 0, warm);
+		for (uint64_t frame = 2; frame <= 3; ++frame) {
+			res.begin_frame(frame);
+			LocalVector<Residency::Ticket> a, b;
+			if (!res.begin_owner(1)) { FAIL("owner A refused"); return; }
+			res.request(a_demand, 8, a);
+			if (!res.begin_owner(2)) { FAIL("owner B refused"); return; }
+			res.request(b_demand, 8, b);
+			CAPTURE(frame);
+			CHECK(a.size() == 2); // Each owner gets its share, whichever updates first.
+			CHECK(b.size() == 2);
+			a_total += a.size();
+			b_total += b.size();
+		}
+		CHECK(a_total == 4);
+		CHECK(b_total == 4);
+		CHECK(res.stats().owner_starved_passes_total == 0);
+		Residency::OwnerStats a_stats, b_stats;
+		CHECK(res.owner_stats(1, a_stats));
+		CHECK(res.owner_stats(2, b_stats));
+		CHECK(a_stats.quota == 2);
+		CHECK(a_stats.requested_total == 4);
+		CHECK(b_stats.requested_total == 4);
+#ifdef TESTS_ENABLED
+		// Control: on the forced pre-A7a path the owner that updates first takes the whole cap and the other gets nothing.
+		Residency legacy;
+		if (!fan_tree(legacy, 4)) { FAIL("fan tree setup failed"); return; }
+		legacy.test_set_legacy_shared_owners(true);
+		legacy.begin_frame(1);
+		LocalVector<Residency::Ticket> la, lb;
+		legacy.begin_owner(1);
+		legacy.request(a_demand, 8, la);
+		legacy.begin_owner(2);
+		legacy.request(b_demand, 8, lb);
+		CHECK(la.size() == 4);
+		CHECK(lb.size() == 0);
+#endif
+	}
+	SUBCASE("a group larger than the owner's share starves once, is counted, and is served next frame") {
+		Residency res;
+		if (!fan_tree(res, 4)) { FAIL("fan tree setup failed"); return; }
+		LocalVector<Residency::Ticket> root;
+		const uint32_t root_demand[1] = { 0 };
+		res.begin_frame(1);
+		res.request(root_demand, 1, root); // One owner, served without owner slots, as before A7a.
+		if (root.size() != 1 || !res.begin_upload(root[0]) || !res.finish_upload(root[0], true)) { FAIL("root did not load"); return; }
+		const uint32_t a_demand[2] = { 5, 6 };
+		const uint32_t b_demand[4] = { 1, 2, 3, 4 }; // One 4-child transition: more than B's share of 2.
+		res.begin_frame(2);
+		LocalVector<Residency::Ticket> a, b;
+		res.begin_owner(1);
+		res.request(a_demand, 2, a);
+		res.begin_owner(2);
+		const Residency::RequestResult starved = res.request(b_demand, 4, b);
+		CHECK(a.size() == 2);
+		CHECK(b.size() == 0);
+		CHECK(starved.capped);
+		Residency::OwnerStats b_stats;
+		CHECK(res.owner_stats(2, b_stats));
+		CHECK(b_stats.starve_streak == 1);
+		CHECK(b_stats.starved_passes_total == 1);
+		CHECK(res.stats().owner_starved_passes_total == 1);
+		CHECK(res.stats().owner_starve_streak_max == 1);
+		// Next frame B is served first by the shares, whatever the update order: its whole group fits.
+		res.begin_frame(3);
+		a.clear(); b.clear();
+		const uint32_t a_more[2] = { 7, 8 };
+		res.begin_owner(1);
+		res.request(a_more, 2, a);
+		res.begin_owner(2);
+		res.request(b_demand, 4, b);
+		CHECK(b.size() == 4);
+		CHECK(res.owner_stats(2, b_stats));
+		CHECK(b_stats.starve_streak == 0);
+		CHECK(b_stats.starved_passes_total == 1);
+		// A gave its share up for one frame: counted as well, never silent, and served on the next frame.
+		Residency::OwnerStats a_stats;
+		CHECK(res.owner_stats(1, a_stats));
+		CHECK(a_stats.starved_passes_total == 1);
+		res.begin_frame(4);
+		a.clear();
+		res.begin_owner(1);
+		res.request(a_more, 2, a);
+		CHECK(a.size() == 2);
+		CHECK(res.stats().owner_starved_passes_total == 2);
+	}
+}
+
+// Owner lifetime: a second owner's leases and drawn holds are released when it stops updating (expiry) and when the
+// service returns to one owner, and the single-owner state served before is kept by its owner (no withdrawal).
+TEST_CASE("[GaussianSplatting][HLOD][Residency][A7a] owner holds end with the owner, and one owner keeps its transition state across shared service") {
+	Sim sim;
+	if (!one_page_tree(sim, 15)) { FAIL("residency setup failed"); return; }
+	if (!make_resident_at(sim.res, 0, 1) || !make_resident_at(sim.res, 1, 2) || !make_resident_at(sim.res, 2, 3)) {
+		FAIL("could not prepare the coarse cut"); return;
+	}
+	// Single owner: transition 1 -> {3, 4}, both loading.
+	sim.res.begin_frame(4);
+	const uint32_t drawn[2] = { 1, 2 };
+	sim.res.protect_drawn(drawn, 2);
+	const uint32_t demand[2] = { 3, 4 };
+	LocalVector<Residency::Ticket> tickets;
+	sim.res.request(demand, 2, tickets);
+	if (tickets.size() != 2) { FAIL("the single owner's transition was not admitted"); return; }
+	CHECK(sim.res.adopt_single_owner(101));
+	// A second owner draws node 2's children region coarsely: it holds node 2 from its own cut.
+	sim.res.begin_frame(5);
+	CHECK(sim.res.begin_owner(202));
+	const uint32_t light_drawn[1] = { 2 };
+	sim.res.protect_drawn(light_drawn, 1);
+	LocalVector<Residency::Ticket> none;
+	sim.res.request(nullptr, 0, none);
+	CHECK(sim.res.owner_count() == 2);
+	// The single owner's leases survived: its loading children are not cancelled while the other owner reconciles.
+	CHECK(sim.res.state(3) == Residency::LOADING);
+	CHECK(sim.res.state(4) == Residency::LOADING);
+	CHECK(sim.res.stats().cancelled_total == 0);
+	Residency::TestHold hold;
+	CHECK(sim.res.test_hold(1, hold));
+	CHECK(hold.other_leases == 1); // Owner 101's lease on its refined parent, parked while 202 is current.
+	CHECK(sim.res.test_hold(2, hold));
+	CHECK(hold.draw_holds == 1);
+	// Owner 202 stops updating: past the expiry its hold and leases are gone; nothing was cancelled for it.
+	for (uint64_t frame = 6; frame <= 6 + sim.res.config().owner_expiry_frames + 1; ++frame) {
+		sim.res.begin_frame(frame);
+		CHECK(sim.res.begin_owner(101));
+		sim.res.protect_drawn(drawn, 2);
+		LocalVector<Residency::Ticket> renewed;
+		sim.res.request(demand, 2, renewed);
+		CHECK(renewed.is_empty());
+	}
+	CHECK(sim.res.owner_count() == 1);
+	CHECK(sim.res.stats().owners_expired_total == 1);
+	CHECK(sim.res.test_hold(2, hold));
+	CHECK(hold.draw_holds == 1); // Owner 101's own cut, no longer 202's.
+	// Back to one owner: 101 keeps its transition (its loads stay leased), every hold ends.
+	CHECK(sim.res.end_owners(101));
+	CHECK(sim.res.owner_count() == 0);
+	CHECK(sim.res.test_hold(1, hold));
+	CHECK(hold.leases == 1);
+	CHECK(hold.other_leases == 0);
+	CHECK(sim.res.test_hold(2, hold));
+	CHECK(hold.draw_holds == 0);
+	CHECK(sim.res.state(3) == Residency::LOADING);
+	CHECK(sim.res.stats().cancelled_total == 0);
 }
 
 }

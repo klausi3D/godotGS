@@ -150,6 +150,11 @@ public:
 		uint32_t protected_sibling_nodes = 0, abandoned_transitions_this_frame = 0;
 		uint64_t abandoned_transitions_total = 0;
 		gs_hlod_runtime::NodeResidency::TransitionState transition_state = gs_hlod_runtime::NodeResidency::TRANSITIONS_ABSENT;
+		// ADR A7a: owners served with transition leases (0 = one owner, served without owner slots), starvation from the
+		// shared request cap, refused owners, and evictions of a node some owner's latest drawn cut holds (zero rule).
+		uint32_t owners = 0, owner_starve_streak_max = 0;
+		uint64_t owner_starved_passes_total = 0, owner_refused_total = 0, owners_expired_total = 0, evicted_owner_drawn_total = 0;
+		bool legacy_shared_owners_forced = false; // TESTS_ENABLED forcing control GODOTGS_TEST_HLOD_LEGACY_SHARED_OWNERS=1.
 		// Selection observation, render-thread-owned. No selection is absent; an unprepared selection uses no reserve.
 		gs_hlod_runtime::CutHistory::PlacementReserveState placement_reserve_state = gs_hlod_runtime::CutHistory::RESERVE_ABSENT;
 		bool placement_reserve_measured = false;
@@ -745,6 +750,11 @@ private:
 	LocalVector<uint32_t> demand_scratch;
 	LocalVector<uint32_t> kept_scratch;
 	LocalVector<gs_hlod_runtime::TransitionGroup> transition_scratch;
+	// ADR A7a: the instance of every demand entry (parallel to demand_scratch while several instances share an update),
+	// the update's distinct instances, and one owner's share of the update's demand, keeps and drawn nodes.
+	LocalVector<uint64_t> demand_instance_scratch, owner_instances_scratch;
+	LocalVector<uint32_t> owner_demand_scratch, owner_kept_scratch, owner_drawn_scratch;
+	LocalVector<gs_hlod_runtime::TransitionGroup> owner_transition_scratch;
 	// Render-thread confined; workers never read ownership or reconciliation scratch.
 	uint64_t transition_owner = 0;
 	uint64_t transition_instance = 0;

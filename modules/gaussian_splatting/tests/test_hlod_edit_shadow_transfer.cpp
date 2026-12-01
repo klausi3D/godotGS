@@ -405,7 +405,7 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit][WorldIO][D3Shadow] noncontiguous edit
 	}
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][Edit] an admitted edit transfers and commits while shared view transition ownership is unsupported") {
+TEST_CASE("[GaussianSplatting][HLOD][Edit] an admitted edit transfers and commits while two views share transition ownership (A7a)") {
 	bool timeout = false;
 	SUBCASE("admitted transfer commits") {}
 	SUBCASE("timeout drains a held admitted worker") { timeout = true; }
@@ -442,7 +442,10 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] an admitted edit transfers and commit
 		}
 		CHECK(h.observation_ok);
 		CHECK(h.streamer.get_telemetry().transitions_measured);
-		CHECK(h.streamer.get_telemetry().transition_state == Residency::UNSUPPORTED_OWNERS);
+		// ADR A7a: two registered views are served by shared-owner admission (one owner slot per updating view), not the
+		// legacy path. Only the harness's view updates, so it is the one owner.
+		CHECK(h.streamer.get_telemetry().transition_state != Residency::UNSUPPORTED_OWNERS);
+		CHECK(h.streamer.get_telemetry().owners == 1);
 		CHECK(h.streamer.get_residency().stats().requested_total == ordinary_before.requested_total);
 		CHECK(h.streamer.get_residency().stats().cancelled_total == ordinary_before.cancelled_total);
 		CHECK(h.streamer.get_residency().stats().abandoned_transitions_total == ordinary_before.abandoned_transitions_total);
@@ -482,7 +485,8 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] an admitted edit transfers and commit
 			CHECK(h.streamer.get_telemetry().edits_committed_total == 1);
 			CHECK(h.revision(true) == REVISION_OK);
 		}
-		CHECK(h.streamer.get_telemetry().transition_state == Residency::UNSUPPORTED_OWNERS);
+		CHECK(h.streamer.get_telemetry().transition_state != Residency::UNSUPPORTED_OWNERS); // ADR A7a, as above.
+		CHECK(h.streamer.get_telemetry().owners == 1);
 		CHECK(h.streamer.get_telemetry().edit_commit_failures_total == 0);
 		CHECK(h.streamer.get_residency().stats().requested_total == ordinary_before.requested_total);
 		CHECK(h.streamer.get_residency().stats().cancelled_total == ordinary_before.cancelled_total);
