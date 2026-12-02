@@ -1,10 +1,22 @@
 #!/usr/bin/env python3
 """Contracts of scripts/tools/painterly_reference/capture_plates.py (CLN-PT05-0). No GPU, no engine.
 
-The tool runs are replaced by a fake runner that writes what the real tool writes (file names and keys
-read from gs_combined_1_harness.gd, gs_combined_1_plate_variant.gd, hlod_pop_capture.gd and
-gs_game_1_harness.gd). These are constructed interface inputs, not captured producer output; the
-GPU runs that produce the real files are local evidence in the PR, not this suite.
+The tool runs are replaced by a fake spawner that writes producer output. Where the producer was run
+locally, that output is a capture, not a hand-written imitation (tests/AGENTS.md, producer-format fixtures):
+
+- fixtures/painterly_capture_plates/combined_1_plate_record.json: record.json written by
+  tests/runtime/gs_combined_1_plate_variant.gd (route A, gate sun) on an optimized build at 44b35ed8367,
+  RTX 3090. Its 600 per-frame records are cut to the first; every other key is verbatim.
+- fixtures/painterly_capture_plates/pop_{meta,dolly,static}.json: hlod_pop_capture.gd output, verbatim, on
+  the synthetic GS-COMBINED-1 route-B world (repo content from SEED 1306; no real scan), with a `lights`
+  plan, 64x36, dolly steps 1, static 2 frames.
+
+The defect cases (missing frame, late warm-up, image error, no rows, ...) are constructed edits of those
+captures. Images are placeholder bytes: the tool only hashes them.
+
+GS-GAME-1's png_index.json is CONSTRUCTED and unverified against its producer: the GS-GAME-1 lane needs
+flock (world_cache.cache_lock) and cannot run on the Windows machine this was written on. Its keys follow
+_save_plate_png in tests/runtime/gs_game_1_harness.gd.
 
 GS_CAPTURE_PLATES_UNDER_TEST (test-only) points the suite at another copy of the tool, so a mutated
 copy can be shown to turn it red without editing the tool in place.
@@ -17,8 +29,11 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -26,11 +41,16 @@ ROOT = Path(__file__).resolve().parents[2]
 TOOL = Path(os.environ.get("GS_CAPTURE_PLATES_UNDER_TEST")
             or ROOT / "scripts" / "tools" / "painterly_reference" / "capture_plates.py")
 SET_V1 = ROOT / "scripts" / "tools" / "painterly_reference" / "set_v1.json"
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "painterly_capture_plates"
 SPEC = importlib.util.spec_from_file_location("capture_plates_under_test", TOOL)
 cp = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(cp)
 
-PNG = b"\x89PNG\r\n\x1a\nfake"
+PNG = b"\x89PNG\r\n\x1a\nplaceholder"
+
+
+def fixture(name):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
 def plan_with(*shots, scene="P3"):
@@ -43,25 +63,34 @@ def combined(shot_id="P3-repo", frames=(0, 199), **extra):
 
 
 def pop(shot_id="P3-local", world="w/world.gsplatworld", **extra):
+    # The dolly matches the captured run (pop_dolly.json); the fake replays the capture.
     return dict({"id": shot_id, "fassung": "local", "tool": "pop_capture", "scan": {"world": world},
-                 "dolly": {"from": [0, 5, 5], "to": [0, 1, 1], "look_at": [0, 0, 0], "steps": 1}}, **extra)
+                 "dolly": {"from": [0.0, 1.8, 2.0], "to": [0.0, 1.8, 1.0], "look_at": [0.0, 1.4, -10.0],
+                           "steps": 1}}, **extra)
 
 
 class FakeTools:
-    """Plays the tools' file contracts. `mode` selects a defect for one tool."""
+    """Replays captured producer output. `mode` selects one constructed defect."""
 
     def __init__(self, mode=""):
         self.mode = mode
         self.calls = []
 
     def __call__(self, cmd, **kwargs):
+        """The quick-command runner (git, nvidia-smi, --version)."""
         cmd = [str(c) for c in cmd]
         self.calls.append(cmd)
-        if self.mode == "timeout" and "--script" in cmd:
-            raise subprocess.TimeoutExpired(cmd, 5)
-        if cmd[0] == "git" or cmd[0] == "nvidia-smi" or cmd[-1] == "--version":
-            out = {"git": "abc\n", "nvidia-smi": "NVIDIA GeForce RTX 3080, 999.99\n"}.get(cmd[0], "4.5.rc.custom_build.44b35ed83\n")
-            return subprocess.CompletedProcess(cmd, 0, stdout=out if cmd[1] != "status" else "", stderr="")
+        out = {"git": "abc\n", "nvidia-smi": "NVIDIA GeForce RTX 3080, 999.99\n"}.get(cmd[0], "4.5.rc.custom_build.44b35ed83\n")
+        return subprocess.CompletedProcess(cmd, 0, stdout=out if cmd[1:2] != ["status"] else "", stderr="")
+
+    def spawn(self, cmd, log, timeout, env):
+        """The long-tool spawner (cp.run_tree in production)."""
+        cmd = [str(c) for c in cmd]
+        self.calls.append(cmd)
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("fake\n", encoding="utf-8")
+        if self.mode in ("timeout", "timeout_survivor"):
+            raise cp.ToolTimeout(timeout, self.mode == "timeout", "fake")
         if "--script" in cmd:
             return self._combined(cmd)
         if cmd[1].endswith("run_pop_capture.py"):
@@ -72,71 +101,57 @@ class FakeTools:
 
     def _combined(self, cmd):
         out = Path(cmd[cmd.index("--out-dir") + 1])
-        route = cmd[cmd.index("--route") + 1]
-        frames, shots = {}, {}
-        for f in (0, 100, 199, 240, 300, 399, 450, 599):
-            if self.mode == "missing_frame" and f == 199:
-                continue
-            path = out / f"frame_{f:03d}.png"
-            path.write_bytes(PNG + bytes([f % 256]))
-            shots[str(f)] = str(path)
-            frames[str(f)] = {"path": str(path), "camera_transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 2.0],
-                              "fov_deg": 75.0, "near_m": 0.1, "far_m": 1500.0,
-                              "sun_transform": [1] * 12, "sun_energy": 1.0}
-        warm = {"ready": True, "frames": 40, "msec": 900, "timeout_msec": 240000}
+        record = fixture("combined_1_plate_record.json")
+        for f in record["plate"]["frames"]:
+            (out / f"frame_{int(f):03d}.png").write_bytes(PNG + f.encode())
+        if self.mode == "missing_frame":
+            del record["plate"]["frames"]["199"]
+            (out / "frame_199.png").unlink()
         if self.mode == "late_warmup":
-            warm["msec"] = 250000
-        record = {"schema": "gs-combined-1/record/v1", "variant": route, "gpu_adapter": "NVIDIA GeForce RTX 3080",
-                  "warmup": warm, "screenshots": shots, "taa_enabled": False, "pinned_settings": {},
-                  "plate": {"route": route, "sun_direction": [0, -0.94, -0.34], "sun_is_gate_default": True,
-                            "view_size": [1280, 720], "frames": frames}}
+            record["warmup"]["msec"] = record["warmup"]["timeout_msec"] + 1
         if self.mode == "no_plate_block":
             record.pop("plate")
         (out / "record.json").write_text(json.dumps(record), encoding="utf-8")
-        return subprocess.CompletedProcess(cmd, 1 if self.mode == "combined_exit" else 0)
+        return 1 if self.mode == "combined_exit" else 0
 
     def _pop(self, cmd):
         plan = json.loads(Path(cmd[cmd.index("--plan") + 1]).read_text(encoding="utf-8"))
         out = Path(plan["out_dir"])
+        meta, dolly, static = (fixture(f"pop_{n}.json") for n in ("meta", "dolly", "static"))
         (out / "frames").mkdir(parents=True)
-        rows = []
-        for i in range(0 if self.mode == "no_rows" else plan["dolly"]["steps"] + 1):
-            name = f"frames/{i:04d}.png"
-            (out / name).write_bytes(PNG)
-            settled = not (self.mode == "unsettled" and i == 1)
-            rows.append({"step": i, "frame": 10 + i, "cam_pos": [0, 5 - i, 5 - i], "look_at": [0, 0, 0],
-                         "settle": {"settled": settled, "frames": 4, "wall_s": 0.1}, "shot": name,
-                         "shot_error": "save failed" if self.mode == "shot_error" else ""})
-        (out / "meta.json").write_text(json.dumps({"adapter": "NVIDIA GeForce RTX 3080", "camera": {},
-                                                    "settings_readback": {}, "lights": plan.get("lights")}), encoding="utf-8")
-        (out / "dolly.json").write_text(json.dumps({"first_settle": {}, "rows": rows}), encoding="utf-8")
-        if "static" in plan:
-            (out / "static").mkdir()
-            srows = []
-            for i in range(plan["static"]["frames"]):
-                (out / f"static/{i:03d}.png").write_bytes(PNG)
-                srows.append({"frame": 20 + i, "shot": f"static/{i:03d}.png", "shot_error": ""})
-            (out / "static.json").write_text(json.dumps({"step": plan["static"]["step"],
-                                                          "settle": {"settled": True}, "rows": srows}), encoding="utf-8")
-        return subprocess.CompletedProcess(cmd, 0)
+        (out / "static").mkdir()
+        if self.mode == "no_rows":
+            dolly["rows"] = []
+        if self.mode == "unsettled":
+            dolly["rows"][1]["settle"]["settled"] = False
+        if self.mode == "shot_error":
+            for row in dolly["rows"]:
+                row["shot_error"] = "save failed"
+        for row in dolly["rows"] + static["rows"]:
+            (out / row["shot"]).write_bytes(PNG)
+        for name, value in (("meta", meta), ("dolly", dolly), ("static", static)):
+            if name != "static" or "static" in plan:
+                (out / f"{name}.json").write_text(json.dumps(value), encoding="utf-8")
+        return 0
 
     def _game(self, cmd):
         lane = Path(cmd[cmd.index("--out") + 1])
         lane.mkdir(parents=True)
         if self.mode == "game_not_run":
             (lane / "raw.json").write_text(json.dumps({"reason": "NOT_RUN: GS-GAME-1 T0 cache absent/stale"}), encoding="utf-8")
-            return subprocess.CompletedProcess(cmd, 3)
+            return 3
         png = Path(cmd[cmd.index("--png-dir") + 1])
         png.mkdir(parents=True)
         index = []
         if self.mode != "game_no_images":
+            # CONSTRUCTED, unverified against the producer (see the module docstring).
             (png / "image_000.png").write_bytes(PNG)
             index.append({"file": "image_000.png", "saved": True, "frame": 7, "raw_sha256": "f" * 64,
                           "camera_transform": [1] * 12, "fov_deg": 75.0, "near_m": 0.05, "far_m": 4000.0,
                           "control": "none", "dynamics": True, "source_image_format": 10})
         (png / "png_index.json").write_text(json.dumps(index), encoding="utf-8")
         (lane / "raw.json").write_text(json.dumps({"subject": {"adapter": "NVIDIA GeForce RTX 3080"}}), encoding="utf-8")
-        return subprocess.CompletedProcess(cmd, 0)
+        return 0
 
 
 class Harness(unittest.TestCase):
@@ -164,7 +179,7 @@ class Harness(unittest.TestCase):
                 "--set-plan", str(plan_path), "--out", str(out), *extra]
         # The OS temp directory is on C: on Windows; the C: refusal has its own test below.
         with mock.patch.object(cp, "_on_drive_c", return_value=False), contextlib.redirect_stdout(io.StringIO()):
-            code = cp.main(argv, runner=tools)
+            code = cp.main(argv, runner=tools, spawn=tools.spawn)
         manifest_path = out / "manifest.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else None
         return code, manifest, tools
@@ -308,7 +323,8 @@ class ManifestTests(Harness):
         self.assertEqual(self.shots(manifest)["P3-local"]["status"], "blocked")
 
     def test_pop_capture_shot_hashes_inputs_and_keeps_unsettled_steps_visible(self):
-        lights = [{"type": "directional", "direction": [0, -0.57, -0.82], "energy": 1.0}]
+        meta = fixture("pop_meta.json")
+        lights = meta["lights"]  # the lights the captured run was given and echoed back
         shot = pop(lights=lights, static={"step": 1, "frames": 2}, resolution=[64, 36])
         shot["scan"]["ply"] = ["a.ply"]
         code, manifest, tools = self.capture(plan_with(shot), FakeTools("unsettled"), ("--scan-dir", str(self.scans)))
@@ -317,17 +333,22 @@ class ManifestTests(Harness):
         self.assertEqual(result["status"], "ok")
         self.assertEqual([i["scan"] for i in result["inputs"]], ["w/world.gsplatworld", "a.ply"])
         self.assertTrue(all(len(i["sha256"]) == 64 for i in result["inputs"]))
+        # Step 1 is the constructed unsettled edit; everything else is as captured (all settled).
         self.assertEqual([(f["kind"], f["settled"]) for f in result["frames"]],
                          [("dolly", True), ("dolly", False), ("static", True), ("static", True)])
         self.assertEqual(result["render_settings"]["lights"], lights)
+        self.assertEqual(result["render_settings"]["resolution"], meta["resolution"])
         plan = json.loads((self.last_out / "P3-local" / "plan.json").read_text(encoding="utf-8"))
         self.assertEqual(plan["lights"], lights)
+        row = fixture("pop_dolly.json")["rows"][0]
         transform = result["frames"][0]["camera"]["transform"]
-        # looking_at: the camera's -z axis points from (0, 5, 5) at the origin.
-        self.assertAlmostEqual(transform[6], 0.0)
-        self.assertAlmostEqual(transform[7], 5 / 50 ** 0.5)
-        self.assertAlmostEqual(transform[8], 5 / 50 ** 0.5)
-        self.assertEqual(transform[9:], [0.0, 5.0, 5.0])
+        # looking_at: basis z is the unit vector from look_at to the captured camera position.
+        z = [p - t for p, t in zip(row["cam_pos"], row["look_at"])]
+        n = sum(c * c for c in z) ** 0.5
+        for got, want in zip(transform[6:9], (c / n for c in z)):
+            self.assertAlmostEqual(got, want)
+        self.assertEqual(transform[9:], [float(c) for c in row["cam_pos"]])
+        self.assertEqual(result["frames"][0]["camera"]["fov_deg"], meta["camera"]["fov_deg"])
 
     def test_pop_capture_image_error_or_no_image_fails_the_shot(self):
         for mode in ("shot_error", "no_rows"):
@@ -363,6 +384,74 @@ class ManifestTests(Harness):
         self.assertEqual(cp.scene_status([ok, ok]), "ok")
         self.assertEqual(cp.scene_status([ok, bl]), "blocked")
         self.assertEqual(cp.scene_status([bl, fa, ok]), "failed")
+
+
+# The child stops by itself once its heartbeat directory is gone: open() in append mode never creates
+# a directory, so the next write raises and the loop ends. The test owns and removes that directory in a
+# finally block, so even a red run (a tree kill that missed the child) leaves no process behind.
+CHILD = """import sys, time
+while True:
+    try:
+        with open(sys.argv[1], 'a') as handle:
+            handle.write('x')
+    except OSError:
+        raise SystemExit(0)
+    time.sleep(0.05)
+"""
+PARENT = """import subprocess, sys, time
+subprocess.Popen([sys.executable, '-c', sys.argv[1], sys.argv[2]])
+time.sleep(300)
+"""
+
+
+class ProcessTreeTests(Harness):
+    def test_timeout_kills_the_whole_tree_the_tool_started(self):
+        """A wrapper whose child keeps running is the lane/pop-capture shape (python -> godot)."""
+        beat_dir = self.base / "heartbeat"
+        beat_dir.mkdir()
+        beat = beat_dir / "heartbeat.txt"
+        log = self.base / "tree.log"
+        try:
+            with self.assertRaises(cp.ToolTimeout) as caught:
+                cp.run_tree([sys.executable, "-c", PARENT, CHILD, str(beat)], log, 3.0)
+            self.assertTrue(caught.exception.tree_dead, str(caught.exception))
+            self.assertTrue(beat.is_file() and beat.stat().st_size > 0, "the child never ran; the test proves nothing")
+            size = beat.stat().st_size
+            time.sleep(1.0)
+            self.assertEqual(beat.stat().st_size, size, "the grandchild still writes after the tree kill")
+        finally:
+            # Remove the directory until it stays gone; a surviving child then exits on its next write.
+            deadline = time.monotonic() + 10
+            while beat_dir.exists() and time.monotonic() < deadline:
+                shutil.rmtree(beat_dir, ignore_errors=True)
+                time.sleep(0.2)
+            time.sleep(0.3)
+            if beat_dir.exists():
+                shutil.rmtree(beat_dir, ignore_errors=True)
+            self.assertFalse(beat_dir.exists(), "heartbeat directory could not be removed; a child may survive")
+
+    def test_a_normal_exit_returns_its_code(self):
+        self.assertEqual(cp.run_tree([sys.executable, "-c", "raise SystemExit(7)"], self.base / "x.log", 60.0), 7)
+
+    def test_timeout_fails_the_shot_and_an_unconfirmed_tree_aborts_the_run(self):
+        code, manifest, _ = self.capture(plan_with(combined(), combined(shot_id="P3-repo-2")), FakeTools("timeout"))
+        shots = self.shots(manifest)
+        self.assertEqual(code, cp.EXIT_FAILED)
+        self.assertEqual(shots["P3-repo"]["process_tree"], "killed")
+        self.assertIn("timed out", shots["P3-repo"]["reason"])
+        self.assertIsNone(manifest["aborted"])
+        self.assertIn("timed out", shots["P3-repo-2"]["reason"], "a confirmed kill lets later shots run")
+        blocked = {"id": "P3-x", "fassung": "repo", "tool": "blocked", "reason": "L5: x"}
+        code, manifest, tools = self.capture(plan_with(combined(), combined(shot_id="P3-repo-2"), blocked),
+                                             FakeTools("timeout_survivor"))
+        shots = self.shots(manifest)
+        self.assertEqual(code, cp.EXIT_FAILED)
+        self.assertEqual(shots["P3-repo"]["process_tree"], "survival_unconfirmed")
+        self.assertEqual(shots["P3-repo-2"]["status"], "failed")
+        self.assertTrue(shots["P3-repo-2"]["reason"].startswith("not run:"))
+        self.assertEqual(shots["P3-x"]["status"], "blocked")
+        self.assertIn("P3-repo", manifest["aborted"])
+        self.assertEqual(sum(1 for c in tools.calls if "--script" in c), 1, "no tool may start after an unconfirmed kill")
 
 
 class HarnessWiringTests(unittest.TestCase):

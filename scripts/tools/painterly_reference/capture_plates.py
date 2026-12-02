@@ -21,7 +21,11 @@ observed. Only `settled: true` frames are signable.
 Outputs never go to drive C: or into the repository, and the output directory must be new or empty.
 Real scans are read through --scan-dir only; their paths and hashes appear in the local manifest only.
 
-Exit 0: no shot failed (blocked shots are listed in the summary); 1: a shot failed;
+Each tool runs in its own process group (Windows) or session (POSIX). On a timeout the whole tree it
+started is killed by PID or process group, never by image name, and waited for; if the tree cannot be
+confirmed dead, the shot fails and every later non-blocked shot is not run (manifest `aborted`).
+
+Exit 0: no shot failed (blocked shots are listed in the summary); 1: a shot failed or the run aborted;
 2: the plan or the arguments were refused before anything ran.
 """
 from __future__ import annotations
@@ -35,8 +39,10 @@ import os
 from pathlib import Path, PureWindowsPath
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import time
 from typing import Callable, Dict, List, Optional, Sequence
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -66,10 +72,74 @@ CONTENTION = "contended (process check not available)"
 EXIT_OK, EXIT_FAILED, EXIT_REFUSED = 0, 1, 2
 
 Runner = Callable[..., subprocess.CompletedProcess]
+# spawn(cmd, log, timeout, env) -> exit code; raises ToolTimeout after killing the process tree.
+Spawner = Callable[[List[str], Path, float, Optional[dict]], int]
 
 
 class PlanError(ValueError):
     """The plan or the arguments are refused; nothing runs."""
+
+
+class ToolTimeout(Exception):
+    """A tool outlived its timeout. `tree_dead` says whether its whole process tree was confirmed gone."""
+
+    def __init__(self, timeout: float, tree_dead: bool, detail: str):
+        super().__init__(f"timed out after {timeout} s; process tree "
+                         + ("killed" if tree_dead else "NOT confirmed dead") + f" ({detail})")
+        self.timeout = timeout
+        self.tree_dead = tree_dead
+
+
+def _kill_tree(proc: subprocess.Popen) -> tuple:
+    """Kill the tree rooted at the process this tool started, by its PID or process group only."""
+    if os.name == "nt":
+        try:
+            # /T follows the parent links from this one PID; never an image-name kill.
+            kill = subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True,
+                                  text=True, timeout=60)
+            detail = f"taskkill exit {kill.returncode}"
+            killed = kill.returncode == 0
+        except (OSError, subprocess.SubprocessError) as exc:
+            killed, detail = False, f"taskkill failed: {exc}"
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+            killed, detail = True, "SIGKILL to the process group"
+        except ProcessLookupError:
+            killed, detail = True, "process group already gone"
+        except OSError as exc:
+            killed, detail = False, f"killpg failed: {exc}"
+    try:
+        proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        return False, detail + "; the started process did not exit"
+    if os.name != "nt" and killed:
+        # The group is gone once no member can be signalled (bounded wait).
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                os.killpg(proc.pid, 0)
+            except ProcessLookupError:
+                break
+            except OSError:
+                break
+            if time.monotonic() > deadline:
+                return False, detail + "; group members still present after 10 s"
+            time.sleep(0.1)
+    return killed, detail
+
+
+def run_tree(cmd: List[str], log: Path, timeout: float, env: Optional[dict] = None) -> int:
+    """Run a tool in its own process group/session; on timeout kill that whole tree before returning."""
+    group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("w", encoding="utf-8", errors="replace") as handle:
+        proc = subprocess.Popen(cmd, stdout=handle, stderr=subprocess.STDOUT, env=env, cwd=str(ROOT), **group)
+        try:
+            return proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            dead, detail = _kill_tree(proc)
+            raise ToolTimeout(timeout, dead, detail) from None
 
 
 # --------------------------------------------------------------------------
@@ -313,10 +383,12 @@ def looking_at(pos: Sequence[float], target: Sequence[float]) -> List[float]:
 
 
 class Context:
-    def __init__(self, args, out: Path, runner: Runner):
+    def __init__(self, args, out: Path, runner: Runner, spawn: Spawner = run_tree):
         self.args = args
         self.out = out
         self.runner = runner
+        self.spawn = spawn
+        self.abort_reason = ""
         self.adapters: set = set()
         self.game_1_run: Optional[dict] = None
 
@@ -332,11 +404,7 @@ def _shot_result(shot: dict, status: str, reason: str = "", **extra) -> dict:
 
 
 def _run_logged(ctx: Context, cmd: List[str], log: Path, timeout: float, env: Optional[dict] = None):
-    log.parent.mkdir(parents=True, exist_ok=True)
-    with log.open("w", encoding="utf-8", errors="replace") as handle:
-        proc = ctx.runner(cmd, stdout=handle, stderr=subprocess.STDOUT, timeout=timeout,
-                          env=env, cwd=str(ROOT))
-    return proc.returncode
+    return ctx.spawn(cmd, log, timeout, env)
 
 
 def _frame_entry(ctx: Context, path: Path, **fields) -> dict:
@@ -542,10 +610,15 @@ RUNNERS = {"combined_1": run_combined_1, "pop_capture": run_pop_capture, "game_1
 
 
 def run_shot(shot: dict, ctx: Context) -> dict:
+    if ctx.abort_reason and shot["tool"] != "blocked":
+        return _shot_result(shot, "failed", "not run: " + ctx.abort_reason)
     try:
         result = RUNNERS[shot["tool"]](shot, ctx)
-    except subprocess.TimeoutExpired as exc:
-        result = _shot_result(shot, "failed", f"timed out after {exc.timeout} s")
+    except ToolTimeout as exc:
+        result = _shot_result(shot, "failed", str(exc), process_tree="killed" if exc.tree_dead else "survival_unconfirmed")
+        if not exc.tree_dead:
+            # A tool that may still hold the GPU voids every later shot of this run.
+            ctx.abort_reason = f"the process tree of {shot['id']} could not be confirmed dead"
     except (OSError, ValueError, KeyError, TypeError) as exc:
         result = _shot_result(shot, "failed", f"{type(exc).__name__}: {exc}")
     # Never an empty or silent ok: an ok shot has images, a blocked or failed one a reason.
@@ -570,8 +643,8 @@ def scene_status(shots: List[dict]) -> str:
 # --------------------------------------------------------------------------
 
 
-def build_manifest(plan: dict, plan_path: Path, args, out: Path, runner: Runner) -> dict:
-    ctx = Context(args, out, runner)
+def build_manifest(plan: dict, plan_path: Path, args, out: Path, runner: Runner, spawn: Spawner = run_tree) -> dict:
+    ctx = Context(args, out, runner, spawn)
     wanted = set(args.scenes.split(",")) if args.scenes else None
     scenes = []
     for scene in plan["scenes"]:
@@ -594,6 +667,7 @@ def build_manifest(plan: dict, plan_path: Path, args, out: Path, runner: Runner)
                         "scan_dir": str(args.scan_dir) if args.scan_dir else None},
         "signable_rule": "only frames with settled: true from shots with status ok",
         "summary": counts,
+        "aborted": ctx.abort_reason or None,
         "scenes": scenes,
     }
 
@@ -612,7 +686,7 @@ def parse_args(argv: Optional[Sequence[str]] = None):
     return ap.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None, runner: Runner = subprocess.run) -> int:
+def main(argv: Optional[Sequence[str]] = None, runner: Runner = subprocess.run, spawn: Spawner = run_tree) -> int:
     args = parse_args(argv)
     try:
         plan = load_plan(args.set_plan)
@@ -632,7 +706,7 @@ def main(argv: Optional[Sequence[str]] = None, runner: Runner = subprocess.run) 
         print(f"capture_plates: refused: {exc}", file=sys.stderr)
         return EXIT_REFUSED
     out.mkdir(parents=True, exist_ok=True)
-    manifest = build_manifest(plan, args.set_plan.resolve(), args, out, runner)
+    manifest = build_manifest(plan, args.set_plan.resolve(), args, out, runner, spawn)
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf-8")
     summary = manifest["summary"]
     print(f"capture_plates: ok={summary['ok']} blocked={summary['blocked']} failed={summary['failed']} "
@@ -641,7 +715,7 @@ def main(argv: Optional[Sequence[str]] = None, runner: Runner = subprocess.run) 
         for shot in scene["shots"]:
             if shot["status"] != "ok":
                 print(f"  {shot['id']}: {shot['status']}: {shot['reason']}")
-    return EXIT_FAILED if summary["failed"] else EXIT_OK
+    return EXIT_FAILED if summary["failed"] or manifest["aborted"] else EXIT_OK
 
 
 if __name__ == "__main__":
