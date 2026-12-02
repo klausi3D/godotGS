@@ -24,6 +24,9 @@
 #include "../renderer/splat_identity_test_control.h"
 #include "../compute/instance_count_clamp.glsl.gen.h"
 #include "../compute/instance_chunk_dispatch.glsl.gen.h"
+#include "../compute/depth_sort_order_audit.glsl.gen.h"
+#include "../renderer/sort_order_contract.h"
+#include "core/object/callable_method_pointer.h"
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
 #include "core/math/math_defs.h"
@@ -544,6 +547,7 @@ Error GPUSortingPipeline::initialize(RenderingDevice *p_device, uint32_t p_initi
 void GPUSortingPipeline::shutdown() {
     neutral_region_overrides.clear();
     release_buffers();
+    _release_depth_order_audit_resources();
 
     if (gpu_sorter.is_valid()) {
         gpu_sorter->shutdown();
@@ -1408,7 +1412,8 @@ void GPUSortingPipeline::ensure_depth_resources(RenderingDevice *p_device) {
     const bool quantized_storage = g_quantization_config.per_chunk_quantization;
     bool identity_variant_changed = false;
 #ifdef TESTS_ENABLED
-    identity_variant_changed = depth_game_shader_variant != GSSplatIdentityTestControl::shader_variant();
+    identity_variant_changed = depth_game_shader_variant != GSSplatIdentityTestControl::shader_variant() ||
+            depth_sort_order_shader_variant != GSSortOrderTestControl::depth_shader_variant();
 #endif
     if (depth_compute_shader.is_valid() && (quantized_storage != depth_quantization_enabled || instance_inputs.hlod_relative != depth_hlod_relative_enabled || identity_variant_changed)) {
         RenderingDevice *resource_device = sort_resource_device ? sort_resource_device : device;
@@ -1424,6 +1429,7 @@ void GPUSortingPipeline::ensure_depth_resources(RenderingDevice *p_device) {
 #ifdef TESTS_ENABLED
     depth_address_identity_enabled = GSSplatIdentityTestControl::get_force_address_keying();
     depth_game_shader_variant = GSSplatIdentityTestControl::shader_variant();
+    depth_sort_order_shader_variant = GSSortOrderTestControl::depth_shader_variant();
 #endif
 
     if (!depth_compute_shader.is_valid()) {
@@ -1472,7 +1478,8 @@ void GPUSortingPipeline::ensure_depth_resources(RenderingDevice *p_device) {
         {
             const int version_end = compute_source.find("\n", compute_source.find("#version"));
             if (version_end < 0) { last_compute_error = "Identity control depth source lacks version"; return; }
-            compute_source = compute_source.insert(version_end + 1, GSSplatIdentityTestControl::shader_defines());
+            compute_source = compute_source.insert(version_end + 1,
+                    GSSplatIdentityTestControl::shader_defines() + GSSortOrderTestControl::depth_shader_defines());
         }
 #endif
         if (depth_hlod_relative_enabled) {
@@ -3158,7 +3165,9 @@ SortOperationResult GPUSortingPipeline::sort(const SortOperationParams &p_params
             result.error = "Sorter does not support indirect count";
             return result;
         }
+        _arm_depth_order_audit(p_params);
         err = gpu_sorter->sort_indirect(p_params.keys_buffer, p_params.values_buffer, p_params.count_buffer);
+        _finish_depth_order_audit(err == OK);
     } else {
         if (p_params.element_count == 0) {
             result.error_code = SortOperationErrorCode::INVALID_ELEMENT_COUNT;
@@ -3166,7 +3175,9 @@ SortOperationResult GPUSortingPipeline::sort(const SortOperationParams &p_params
             result.error = "Invalid element count";
             return result;
         }
+        _arm_depth_order_audit(p_params);
         err = gpu_sorter->sort(p_params.keys_buffer, p_params.values_buffer, p_params.element_count);
+        _finish_depth_order_audit(err == OK);
     }
     if (err != OK) {
         result.error_code = _map_preflight_error(gpu_sorter->get_last_preflight_error());
@@ -3267,7 +3278,9 @@ SortOperationResult GPUSortingPipeline::sort_async(const SortOperationParams &p_
             sorting_in_progress = false;
             return result;
         }
+        _arm_depth_order_audit(p_params);
         result.timeline_value = gpu_sorter->sort_indirect_async(p_params.keys_buffer, p_params.values_buffer, p_params.count_buffer);
+        _finish_depth_order_audit(result.timeline_value != 0);
     } else {
         if (p_params.element_count == 0) {
             result.error_code = SortOperationErrorCode::INVALID_ELEMENT_COUNT;
@@ -3276,7 +3289,9 @@ SortOperationResult GPUSortingPipeline::sort_async(const SortOperationParams &p_
             sorting_in_progress = false;
             return result;
         }
+        _arm_depth_order_audit(p_params);
         result.timeline_value = gpu_sorter->sort_async(p_params.keys_buffer, p_params.values_buffer, p_params.element_count);
+        _finish_depth_order_audit(result.timeline_value != 0);
     }
     current_sort_timeline_value = result.timeline_value;
     last_sort_submission_value = result.timeline_value;
@@ -3352,3 +3367,263 @@ bool GPUSortingPipeline::get_allocated_buffer_bytes(uint64_t &r_bytes) const {
     }
     return true;
 }
+
+// #1544 (A2b-1): sort order contract of the depth stage and the depth-sort order audit.
+//
+// The audit (compute/depth_sort_order_audit.glsl) is recorded into the depth sort's own compute list
+// through the sorter's post-sort recorder, like the overlap sort's total-order pass (tile_render_order.cpp).
+// Only RadixSort's indirect path calls the recorder; a depth sort that ran without it is counted in
+// depth_order_audit_missing_sorts and warned once, never passed off as audited.
+void GPUSortingPipeline::_arm_depth_order_audit(const SortOperationParams &p_params) {
+    depth_order_audit_recorded = false;
+    if (!gpu_sorter.is_valid()) {
+        return;
+    }
+    gpu_sorter->set_post_sort_recorder(nullptr);
+#ifdef TESTS_ENABLED
+    if (GSSortOrderTestControl::disable_depth_order_audit.load()) {
+        return;
+    }
+#endif
+    if (!p_params.count_buffer.is_valid() || !p_params.keys_buffer.is_valid()) {
+        return;
+    }
+    RenderingDevice *fallback_device = sort_resource_device ? sort_resource_device : rd;
+    RenderingDevice *keys_device = _resolve_buffer_owner_device(device_manager, p_params.keys_buffer, fallback_device);
+    if (!keys_device) {
+        return;
+    }
+    // Resources are created here, outside the sort's compute list (buffer creation uploads data).
+    _ensure_depth_order_audit_resources(keys_device);
+    if (!depth_order_audit_pipeline.is_valid() || !depth_order_audit_stats_buffer.is_valid()) {
+        return;
+    }
+    _poll_depth_order_audit();
+    const RID keys_buffer = p_params.keys_buffer;
+    const RID count_buffer = p_params.count_buffer;
+    const uint32_t key_words = _get_sort_key_stride_bytes() / sizeof(uint32_t);
+    const uint32_t capacity = gpu_sorter->get_max_elements();
+    GPUSortingPipeline *self = this;
+    gpu_sorter->set_post_sort_recorder([self, keys_buffer, count_buffer, key_words, capacity](RenderingDevice *p_device,
+                                               RenderingDevice::ComputeListID p_compute_list) {
+        return self->_record_depth_order_audit(p_device, p_compute_list, keys_buffer, count_buffer, key_words, capacity);
+    });
+}
+
+void GPUSortingPipeline::_finish_depth_order_audit(bool p_sort_ran) {
+    if (!gpu_sorter.is_valid()) {
+        return;
+    }
+    gpu_sorter->set_post_sort_recorder(nullptr);
+    if (!p_sort_ran) {
+        return;
+    }
+    // The contract reads the report of the sorter that actually ran, not the requested algorithm.
+    const bool stable = gpu_sorter->is_stable_sort();
+    depth_sort_report.record(stable, gpu_sorter->get_algorithm_name());
+    if (!stable && depth_sort_report.not_stable_sorts == 1u) {
+        GS_LOG_WARN_DEFAULT(vformat("[GPUSortingPipeline] #1544: the depth sort ran on an unstable sorter (%s); the sort order contract reports instanced_sort_not_stable",
+                gpu_sorter->get_algorithm_name()));
+    }
+    if (!depth_order_audit_recorded) {
+        const uint64_t missing = ++depth_order_audit_missing_sorts;
+        if (missing == 1u) {
+            GS_LOG_WARN_DEFAULT("[GPUSortingPipeline] #1544: a depth sort ran without its order audit; depth_sort_equal_key_pairs does not cover it (depth_order_audit_missing_sorts)");
+        }
+    }
+}
+
+bool GPUSortingPipeline::_record_depth_order_audit(RenderingDevice *p_device, RenderingDevice::ComputeListID p_compute_list,
+        RID p_keys_buffer, RID p_count_buffer, uint32_t p_key_words, uint32_t p_capacity) {
+    depth_order_audit_recorded = false;
+    if (!p_device || p_compute_list == RenderingDevice::INVALID_ID || p_device != depth_order_audit_device ||
+            !depth_order_audit_pipeline.is_valid() || !depth_order_audit_shader.is_valid() ||
+            !depth_order_audit_stats_buffer.is_valid() || p_capacity == 0u) {
+        return false;
+    }
+    // The previous sort's set has been submitted; release it before building this one.
+    if (depth_order_audit_uniform_set.is_valid()) {
+        _free_owned_resource(depth_order_audit_device, depth_order_audit_uniform_set, true);
+        depth_order_audit_uniform_set = RID();
+    }
+    Vector<RenderingDevice::Uniform> uniforms;
+    auto bind = [&](int p_binding, RID p_buffer) {
+        RenderingDevice::Uniform uniform;
+        uniform.uniform_type = RenderingDevice::UNIFORM_TYPE_STORAGE_BUFFER;
+        uniform.binding = p_binding;
+        uniform.append_id(p_buffer);
+        uniforms.push_back(uniform);
+    };
+    bind(0, p_keys_buffer);
+    {
+        // IndirectDispatchLayout (element_count at byte 12); pinned to AuditCount (binding 1) by
+        // check_gaussian_layout_sync.py.
+        RD::Uniform count_uniform;
+        count_uniform.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
+        count_uniform.binding = 1;
+        count_uniform.append_id(p_count_buffer);
+        uniforms.push_back(count_uniform);
+    }
+    bind(2, depth_order_audit_stats_buffer);
+    const RID uniform_set = p_device->uniform_set_create(uniforms, depth_order_audit_shader, 0);
+    if (!uniform_set.is_valid()) {
+        ERR_PRINT_ONCE("[GPUSortingPipeline] #1544: failed to create the depth-sort order audit uniform set");
+        return false;
+    }
+    depth_order_audit_uniform_set = uniform_set;
+    _track_resource(depth_order_audit_uniform_set, p_device, true, "depth_order_audit_uniform_set");
+
+    GaussianSplatting::DepthSortOrderControlGPU control;
+    control.key_words = p_key_words >= 2u ? 2u : 1u;
+    control.capacity = p_capacity;
+    p_device->compute_list_bind_compute_pipeline(p_compute_list, depth_order_audit_pipeline);
+    p_device->compute_list_bind_uniform_set(p_compute_list, uniform_set, 0);
+    p_device->compute_list_set_push_constant(p_compute_list, &control, sizeof(control));
+    // A direct, bounded dispatch: the count buffer is bound as storage in this list, and the shader
+    // loops (grid stride) up to its element_count.
+    const uint32_t groups = CLAMP((p_capacity + GaussianSplatting::kDepthSortOrderAuditLocalSize - 1u) /
+                    GaussianSplatting::kDepthSortOrderAuditLocalSize,
+            1u, 65535u);
+    p_device->compute_list_dispatch(p_compute_list, groups, 1, 1);
+    depth_order_audit_recorded = true;
+    return true;
+}
+
+void GPUSortingPipeline::_ensure_depth_order_audit_resources(RenderingDevice *p_device) {
+    if (!p_device) {
+        return;
+    }
+    if (depth_order_audit_device && depth_order_audit_device != p_device) {
+        _release_depth_order_audit_resources();
+    }
+    if (!depth_order_audit_shader.is_valid()) {
+        static DepthSortOrderAuditShaderRD audit_shader_source;
+        static std::once_flag audit_shader_once;
+        std::call_once(audit_shader_once, []() {
+            audit_shader_source.~DepthSortOrderAuditShaderRD();
+            new (&audit_shader_source) DepthSortOrderAuditShaderRD();
+            Vector<String> versions;
+            versions.push_back("");
+            audit_shader_source.initialize(versions);
+        });
+        RID version = audit_shader_source.version_create();
+        if (!version.is_valid()) {
+            GS_LOG_WARN_DEFAULT("[GPUSortingPipeline] #1544: failed to create the depth-sort order audit shader version");
+            return;
+        }
+        RS::ShaderNativeSourceCode native_source = audit_shader_source.version_get_native_source_code(version);
+        audit_shader_source.version_free(version);
+        String compute_source;
+        if (!native_source.versions.is_empty()) {
+            const RS::ShaderNativeSourceCode::Version &native_version = native_source.versions[0];
+            for (int i = 0; i < native_version.stages.size(); i++) {
+                if (native_version.stages[i].name == "compute") {
+                    compute_source = native_version.stages[i].code;
+                    break;
+                }
+            }
+        }
+        if (compute_source.is_empty()) {
+            GS_LOG_WARN_DEFAULT("[GPUSortingPipeline] #1544: embedded depth-sort order audit shader missing compute stage");
+            return;
+        }
+        GaussianSplatting::ComputeInfrastructure::StageResult compile_result =
+                GaussianSplatting::ComputeInfrastructure::compile_compute_shader_from_source(
+                        p_device, "GPUSort.DepthOrderAudit.ShaderCompile", compute_source,
+                        "GaussianDepthSortOrderAudit", depth_order_audit_shader);
+        if (!compile_result.ok()) {
+            GS_LOG_WARN_DEFAULT(_format_stage_failure_with_fallback(compile_result, true, true));
+            return;
+        }
+        _track_resource(depth_order_audit_shader, p_device, true, "depth_order_audit_shader");
+        depth_order_audit_device = p_device;
+    }
+    if (!depth_order_audit_pipeline.is_valid()) {
+        GaussianSplatting::ComputeInfrastructure::StageResult pipeline_result =
+                GaussianSplatting::ComputeInfrastructure::create_pipeline_checked(
+                        p_device, depth_order_audit_shader,
+                        "GPUSort.DepthOrderAudit.PipelineCreate", depth_order_audit_pipeline);
+        if (!pipeline_result.ok()) {
+            GS_LOG_WARN_DEFAULT(_format_stage_failure_with_fallback(pipeline_result, true, true));
+            return;
+        }
+        _track_resource(depth_order_audit_pipeline, p_device, true, "depth_order_audit_pipeline");
+        depth_order_audit_device = p_device;
+    }
+    if (!depth_order_audit_stats_buffer.is_valid()) {
+        Vector<uint8_t> zeros;
+        zeros.resize(sizeof(GaussianSplatting::DepthSortOrderStatsGPU));
+        zeros.fill(0);
+        depth_order_audit_stats_buffer = p_device->storage_buffer_create(zeros.size(), zeros);
+        if (!depth_order_audit_stats_buffer.is_valid()) {
+            GS_LOG_ERROR_DEFAULT("[GPUSortingPipeline] #1544: failed to allocate the depth-sort order audit counters");
+            return;
+        }
+        p_device->set_resource_name(depth_order_audit_stats_buffer, "GS_GPUSortingPipeline_DepthOrderAuditStats");
+        _track_resource(depth_order_audit_stats_buffer, p_device, true, "depth_order_audit_stats_buffer");
+        depth_order_audit_device = p_device;
+        depth_order_audit_readback_pending = false;
+        cached_depth_order_audit_stats = GaussianSplatting::DepthSortOrderStatsGPU();
+        depth_order_audit_samples = 0;
+    }
+}
+
+void GPUSortingPipeline::_release_depth_order_audit_resources() {
+    RenderingDevice *device = depth_order_audit_device ? depth_order_audit_device : (sort_resource_device ? sort_resource_device : rd);
+    if (device_manager.is_valid()) {
+        // The set binds the stats buffer; free it first.
+        _free_owned_resource(device, depth_order_audit_uniform_set, true);
+        _free_owned_resource(device, depth_order_audit_pipeline, true);
+        _free_owned_resource(device, depth_order_audit_shader);
+        _free_owned_resource(device, depth_order_audit_stats_buffer);
+    }
+    depth_order_audit_uniform_set = RID();
+    depth_order_audit_pipeline = RID();
+    depth_order_audit_shader = RID();
+    depth_order_audit_stats_buffer = RID();
+    depth_order_audit_device = nullptr;
+    depth_order_audit_recorded = false;
+    // A callback still in flight finds no pending read and is dropped.
+    depth_order_audit_readback_pending = false;
+}
+
+void GPUSortingPipeline::_poll_depth_order_audit() {
+    // A 16-byte async copy, issued only while no prior read is in flight; never a sync stall.
+    if (!depth_order_audit_device || !depth_order_audit_stats_buffer.is_valid() || depth_order_audit_readback_pending) {
+        return;
+    }
+    Callable callback = callable_mp(this, &GPUSortingPipeline::_on_depth_order_audit_readback);
+    if (depth_order_audit_device->buffer_get_data_async(depth_order_audit_stats_buffer, callback, 0,
+                sizeof(GaussianSplatting::DepthSortOrderStatsGPU)) == OK) {
+        depth_order_audit_readback_pending = true;
+    }
+}
+
+void GPUSortingPipeline::_on_depth_order_audit_readback(const Vector<uint8_t> &p_data) {
+    if (!depth_order_audit_readback_pending) {
+        return;
+    }
+    depth_order_audit_readback_pending = false;
+    if ((size_t)p_data.size() < sizeof(GaussianSplatting::DepthSortOrderStatsGPU)) {
+        return;
+    }
+    GaussianSplatting::DepthSortOrderStatsGPU sample;
+    std::memcpy(&sample, p_data.ptr(), sizeof(sample));
+    cached_depth_order_audit_stats = sample;
+    depth_order_audit_samples++;
+}
+
+#ifdef TESTS_ENABLED
+bool GPUSortingPipeline::test_read_depth_order_audit_stats(GaussianSplatting::DepthSortOrderStatsGPU &r_stats) const {
+    if (!depth_order_audit_device || !depth_order_audit_stats_buffer.is_valid()) {
+        return false;
+    }
+    const Vector<uint8_t> bytes = _read_buffer_data_slice(depth_order_audit_device, depth_order_audit_stats_buffer, 0,
+            sizeof(GaussianSplatting::DepthSortOrderStatsGPU));
+    if ((size_t)bytes.size() < sizeof(GaussianSplatting::DepthSortOrderStatsGPU)) {
+        return false;
+    }
+    std::memcpy(&r_stats, bytes.ptr(), sizeof(r_stats));
+    return true;
+}
+#endif

@@ -11,6 +11,7 @@
 #include "servers/rendering/rendering_device.h"
 #include "../renderer/gpu_sorter.h"
 #include "../renderer/gpu_sorting_config.h"
+#include "../renderer/sort_order_contract.h"
 
 class GaussianSplatRenderer;
 
@@ -126,6 +127,23 @@ public:
 #endif
     String get_last_compute_error() const { return last_compute_error; }
 
+    // #1544 (A2b-1): stability report of the depth sorts that ran (sort order contract), and the
+    // depth-sort order audit (compute/depth_sort_order_audit.glsl). The audit sample is the last
+    // completed async read of its cumulative counters; r_samples counts completed reads (0 = never read,
+    // so the counters are not measured). Missing audits are depth sorts that ran without it.
+    const GaussianSplatting::SortStageReport &get_depth_sort_report() const { return depth_sort_report; }
+    GaussianSplatting::DepthSortOrderStatsGPU get_depth_order_audit_sample(uint64_t *r_samples = nullptr) const {
+        if (r_samples) {
+            *r_samples = depth_order_audit_samples;
+        }
+        return cached_depth_order_audit_stats;
+    }
+    uint64_t get_depth_order_audit_missing_sorts() const { return depth_order_audit_missing_sorts; }
+#ifdef TESTS_ENABLED
+    // Synchronous read of the cumulative audit counters (tests only).
+    bool test_read_depth_order_audit_stats(GaussianSplatting::DepthSortOrderStatsGPU &r_stats) const;
+#endif
+
     // IGPUSortingPipeline interface - Depth compute resources
     void ensure_depth_resources(RenderingDevice *p_device) override;
     RID get_depth_compute_shader() const override { return depth_compute_shader; }
@@ -231,6 +249,7 @@ private:
 #ifdef TESTS_ENABLED
     bool depth_address_identity_enabled = false;
     uint32_t depth_game_shader_variant = 0;
+    uint32_t depth_sort_order_shader_variant = 0; // #1544 GSSortOrderTestControl::depth_shader_variant()
 #endif
     RID instance_param_buffer = RID();
     RenderingDevice *instance_resource_device = nullptr;
@@ -276,6 +295,21 @@ private:
     bool instance_overflow_reset_pending = true;
     String last_compute_error;
 
+    // #1544 (A2b-1): sort order contract state of the depth stage and its order audit. The audit's
+    // resources live until shutdown() (not release_buffers()), so its cumulative counters survive a
+    // sort buffer resize; they are re-created only when the keys' owner device changes.
+    GaussianSplatting::SortStageReport depth_sort_report;
+    RID depth_order_audit_shader = RID();
+    RID depth_order_audit_pipeline = RID();
+    RID depth_order_audit_stats_buffer = RID();
+    RID depth_order_audit_uniform_set = RID();
+    RenderingDevice *depth_order_audit_device = nullptr;
+    bool depth_order_audit_recorded = false;
+    bool depth_order_audit_readback_pending = false;
+    uint64_t depth_order_audit_samples = 0;
+    uint64_t depth_order_audit_missing_sorts = 0;
+    GaussianSplatting::DepthSortOrderStatsGPU cached_depth_order_audit_stats;
+
     // BUF-3 optimization: Store reference to culler instead of copying data.
     // The original pattern copied indices/distances/importance from culler state
     // into temporary vectors, then copied them back after sorting. This caused
@@ -315,6 +349,15 @@ private:
     // C4b (G4): count + WARN an instance-count overflow at most once per production frame,
     // regardless of whether the sample came from the sync path or the async callback.
     void _note_instance_count_overflow(uint32_t p_frame_counter);
+    // #1544 (A2b-1): depth-sort order audit and stability report around one sort submission.
+    void _arm_depth_order_audit(const SortOperationParams &p_params);
+    void _finish_depth_order_audit(bool p_sort_ran);
+    bool _record_depth_order_audit(RenderingDevice *p_device, RenderingDevice::ComputeListID p_compute_list,
+            RID p_keys_buffer, RID p_count_buffer, uint32_t p_key_words, uint32_t p_capacity);
+    void _ensure_depth_order_audit_resources(RenderingDevice *p_device);
+    void _release_depth_order_audit_resources();
+    void _poll_depth_order_audit();
+    void _on_depth_order_audit_readback(const Vector<uint8_t> &p_data);
 #ifdef TESTS_ENABLED
 public:
 #endif

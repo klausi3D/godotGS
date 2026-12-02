@@ -675,6 +675,8 @@ INDIRECT_DISPATCH_SHADER_MIRRORS: tuple[tuple[Path, str, int, int], ...] = (
     ),
     (ROOT / "modules" / "gaussian_splatting" / "compute" / "instance_count_clamp.glsl", "IndirectDispatch", 0, 1),
     (ROOT / "modules" / "gaussian_splatting" / "compute" / "instance_count_clamp.glsl", "InstanceCount", 0, 3),
+    # #1544 (A2b-1): the depth-sort order audit reads the depth sort's element_count.
+    (ROOT / "modules" / "gaussian_splatting" / "compute" / "depth_sort_order_audit.glsl", "AuditCount", 0, 1),
     # Embedded GLSL in C++ raw string literals, in file order: the histogram, workgroup-prefix and
     # scatter prefix views of the radix sort's count buffer, then the dispatch-args shader's full
     # view (which reads global_sort_resources.indirect_dispatch_buffer).
@@ -719,6 +721,12 @@ INDIRECT_DISPATCH_HOST_BINDING_PINS: tuple[tuple[Path, str, int, int], ...] = (
         "global_sort_resources.indirect_dispatch_buffer",
         6,
         2,  # fragment + compute rasterizer variants
+    ),
+    (
+        ROOT / "modules" / "gaussian_splatting" / "interfaces" / "gpu_sorting_pipeline.cpp",
+        "p_count_buffer",
+        1,  # #1544 (A2b-1): compute/depth_sort_order_audit.glsl AuditCount
+        1,
     ),
     (
         ROOT / "modules" / "gaussian_splatting" / "renderer" / "tile_render_binning.cpp",
@@ -1432,6 +1440,12 @@ PUSH_CONSTANT_MIRRORS: tuple[tuple[Path, str, tuple[tuple[Path, str], ...]], ...
         ROOT / "modules" / "gaussian_splatting" / "renderer" / "tile_order_contract.h",
         "TileOrderControlGPU",
         ((ROOT / "modules" / "gaussian_splatting" / "shaders" / "tile_prefix_scan.glsl", "OrderControl"),),
+    ),
+    (
+        # #1544 (A2b-1): depth-sort order audit.
+        ROOT / "modules" / "gaussian_splatting" / "renderer" / "sort_order_contract.h",
+        "DepthSortOrderControlGPU",
+        ((ROOT / "modules" / "gaussian_splatting" / "compute" / "depth_sort_order_audit.glsl", "AuditControl"),),
     ),
     (
         RENDER_PIPELINE_IO_TYPES_H,

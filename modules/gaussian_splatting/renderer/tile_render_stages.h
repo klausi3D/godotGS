@@ -118,6 +118,8 @@
         GaussianSplatting::TileOrderStatsGPU cached_tile_order_stats;
         uint64_t cached_tile_order_frame_serial = 0; // 0: never sampled
         bool tile_order_overflow_warned = false;
+        // #1544 (A2b-1): stability report of the overlap sorts that ran (sort order contract).
+        GaussianSplatting::SortStageReport overlap_sort_report;
 
         mutable DebugCounterSnapshot cached_debug_counters;
         mutable OverflowStatsSnapshot cached_overflow_stats;

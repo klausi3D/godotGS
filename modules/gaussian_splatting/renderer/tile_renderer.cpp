@@ -1244,6 +1244,16 @@ private:
 				// warned about, never passed off as ordered.
 				const bool sort_ran = sort_outcome == GaussianSplatting::GlobalSortAttemptOutcome::SUBMITTED ||
 						sort_outcome == GaussianSplatting::GlobalSortAttemptOutcome::SYNC_FALLBACK_OK;
+				// #1544 (A2b-1): the sort order contract reads the stability of the sorter that ran.
+				if (sort_ran) {
+					const bool overlap_stable = renderer.global_sort_resources.sorter->is_stable_sort();
+					renderer.debug_stats.overlap_sort_report.record(overlap_stable,
+							renderer.global_sort_resources.sorter->get_algorithm_name());
+					if (!overlap_stable && renderer.debug_stats.overlap_sort_report.not_stable_sorts == 1u) {
+						GS_LOG_WARN_DEFAULT(vformat("[TileRenderer] #1544: the overlap sort ran on an unstable sorter (%s); the sort order contract reports instanced_sort_not_stable",
+								renderer.global_sort_resources.sorter->get_algorithm_name()));
+					}
+				}
 				if (sort_ran && !renderer.debug_stats.tile_order_pass_recorded) {
 					const uint64_t missing = ++renderer.debug_stats.tile_order_pass_missing_frames;
 					if (missing == 1u) {

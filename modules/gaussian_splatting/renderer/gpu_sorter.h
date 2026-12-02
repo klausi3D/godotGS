@@ -245,6 +245,10 @@ public:
 
     // Algorithm-specific info
     virtual String get_algorithm_name() const = 0;
+    // #1544 (A2b-1): whether this sorter's algorithm keeps equal keys in input order. The sort order
+    // contract (sort_order_contract.h) reads this from the sorter that actually ran, so it refuses an
+    // unstable sort instead of only preferring a stable one. Unknown means unstable: the default is false.
+    virtual bool is_stable_sort() const { return false; }
     virtual uint32_t get_max_elements() const { return max_elements; }
     // Successful live owned buffer payload allocations only; input keys/values are borrowed.
     // false means unknown ownership/generation, never a zero-byte admission.
@@ -443,6 +447,9 @@ public:
     void wait_for_completion() override;
 
     String get_algorithm_name() const override { return "Radix Sort"; }
+    // LSD radix: each scatter ranks a workgroup's keys per digit in lane order and places workgroups in
+    // order, one key per thread (the dispatch covers the element count), so equal keys keep input order.
+    bool is_stable_sort() const override;
     bool supports_non_power_of_two() const override { return true; }
     float get_theoretical_complexity() const override { return 1.0f; } // O(n) parallel
     bool supports_indirect() const override { return true; } // RadixSort supports indirect
