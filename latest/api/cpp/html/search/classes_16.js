@@ -15,7 +15,8 @@ var searchData=
   ['visiblechunkrefgpu_12',['VisibleChunkRefGPU',['../structVisibleChunkRefGPU.html',1,'']]],
   ['visiblelodselection_13',['VisibleLODSelection',['../structRenderStreamingOrchestrator_1_1VisibleLODSelection.html',1,'RenderStreamingOrchestrator']]],
   ['visiblescanstarvationinput_14',['VisibleScanStarvationInput',['../structStreamingQueuePressureController_1_1VisibleScanStarvationInput.html',1,'StreamingQueuePressureController']]],
-  ['vrambudgetconfig_15',['VRAMBudgetConfig',['../structVRAMBudgetConfig.html',1,'']]],
-  ['vrambudgetregulator_16',['VRAMBudgetRegulator',['../classVRAMBudgetRegulator.html',1,'']]],
-  ['vramdebugstats_17',['VRAMDebugStats',['../structVRAMDebugStats.html',1,'']]]
+  ['volume_15',['Volume',['../structgs__light__view__cut_1_1Volume.html',1,'gs_light_view_cut']]],
+  ['vrambudgetconfig_16',['VRAMBudgetConfig',['../structVRAMBudgetConfig.html',1,'']]],
+  ['vrambudgetregulator_17',['VRAMBudgetRegulator',['../classVRAMBudgetRegulator.html',1,'']]],
+  ['vramdebugstats_18',['VRAMDebugStats',['../structVRAMDebugStats.html',1,'']]]
 ];

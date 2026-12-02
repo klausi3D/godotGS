@@ -96,6 +96,7 @@ $(function(){initNavTree('classRenderFrameContextManager.html','','classRenderFr
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
+<tr class="memitem:HlodLightViewIdentity" id="r_HlodLightViewIdentity"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structRenderFrameContextManager_1_1HlodLightViewIdentity.html">HlodLightViewIdentity</a></td></tr>
 <tr class="memitem:FrameState" id="r_FrameState"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structRenderFrameContextManager_1_1FrameState.html">FrameState</a></td></tr>
 <tr class="memitem:ViewState" id="r_ViewState"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structRenderFrameContextManager_1_1ViewState.html">ViewState</a></td></tr>
 </table><table class="memberdecls">
@@ -115,6 +116,9 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a30265631d1245c5652b910d6bd1dee81" id="r_a30265631d1245c5652b910d6bd1dee81"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a30265631d1245c5652b910d6bd1dee81">release_hlod_snapshot_data</a> ()</td></tr>
 <tr class="memitem:aee8cbde2671a26d870c85003d011c66b" id="r_aee8cbde2671a26d870c85003d011c66b"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structHlodViewOutcome.html">HlodViewOutcome</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aee8cbde2671a26d870c85003d011c66b">select_hlod_view</a> (const <a class="el" href="structHlodViewIdentity.html">HlodViewIdentity</a> &amp;p_identity, uint64_t p_source, <a class="el" href="structgs__hlod__runtime_1_1SelectionSnapshot.html">gs_hlod_runtime::SelectionSnapshot</a> &amp;p_snapshot, <a class="el" href="structgs__hlod__runtime_1_1ViewSpec.html">gs_hlod_runtime::ViewSpec</a> p_spec)</td></tr>
 <tr class="memitem:a14f4e135b964ff19a1c61485a382dad8" id="r_a14f4e135b964ff19a1c61485a382dad8"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a14f4e135b964ff19a1c61485a382dad8">hlod_bound_view_count</a> () const</td></tr>
+<tr class="memitem:ac46f736347e3f737c52bb032c83aeefb" id="r_ac46f736347e3f737c52bb032c83aeefb"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structHlodViewOutcome.html">HlodViewOutcome</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac46f736347e3f737c52bb032c83aeefb">select_hlod_light_view</a> (const <a class="el" href="structRenderFrameContextManager_1_1HlodLightViewIdentity.html">HlodLightViewIdentity</a> &amp;p_identity, uint64_t p_source, uint64_t p_server_frame, <a class="el" href="structgs__hlod__runtime_1_1SelectionSnapshot.html">gs_hlod_runtime::SelectionSnapshot</a> &amp;p_snapshot, <a class="el" href="structgs__hlod__runtime_1_1ViewSpec.html">gs_hlod_runtime::ViewSpec</a> p_spec)</td></tr>
+<tr class="memitem:ae31c3d8f91ed1fd9cdf46e6f3dbb30dc" id="r_ae31c3d8f91ed1fd9cdf46e6f3dbb30dc"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae31c3d8f91ed1fd9cdf46e6f3dbb30dc">retire_light_views</a> (uint64_t p_viewport, const LocalVector&lt; uint64_t &gt; &amp;p_keep, uint64_t p_server_frame, LocalVector&lt; uint64_t &gt; *r_retired=nullptr)</td></tr>
+<tr class="memitem:ae25de9ccbe005d4e725bb973fde2119c" id="r_ae25de9ccbe005d4e725bb973fde2119c"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae25de9ccbe005d4e725bb973fde2119c">hlod_bound_light_view_count</a> () const</td></tr>
 <tr class="memitem:a666c2d4e9b436df430ad4825590b5c89" id="r_a666c2d4e9b436df430ad4825590b5c89"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a666c2d4e9b436df430ad4825590b5c89">is_hlod_view_live</a> (uint64_t p_view_key) const</td></tr>
 <tr class="memitem:a245974f4f12ce8b537dc3463785b1b78" id="r_a245974f4f12ce8b537dc3463785b1b78"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="classgs__hlod__runtime_1_1ViewSet.html">gs_hlod_runtime::ViewSet</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a245974f4f12ce8b537dc3463785b1b78">get_hlod_view_set</a> () const</td></tr>
 <tr class="memitem:a641a8395a84f7fa28c0b8a1fdb57ec84" id="r_a641a8395a84f7fa28c0b8a1fdb57ec84"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__runtime_1_1SelectionSnapshot.html">gs_hlod_runtime::SelectionSnapshot</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a641a8395a84f7fa28c0b8a1fdb57ec84">get_hlod_snapshot</a> ()</td></tr>
@@ -137,6 +141,9 @@ Static Public Member Functions</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-attribs" class="groupheader"><a id="pub-static-attribs" name="pub-static-attribs"></a>
 Static Public Attributes</h2></td></tr>
 <tr class="memitem:a9e40ec47b7ff623247ed371e280a3df3" id="r_a9e40ec47b7ff623247ed371e280a3df3"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9e40ec47b7ff623247ed371e280a3df3">HLOD_MAX_VIEWS</a> = 4</td></tr>
+<tr class="memitem:aeac9f3567987e2cd8545e416d686f1ab" id="r_aeac9f3567987e2cd8545e416d686f1ab"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aeac9f3567987e2cd8545e416d686f1ab">HLOD_MAX_LIGHT_VIEWS</a> = 4 * <a class="el" href="#a9e40ec47b7ff623247ed371e280a3df3">HLOD_MAX_VIEWS</a></td></tr>
+<tr class="memitem:af9d570f4351e8d373b11279856d57f62" id="r_af9d570f4351e8d373b11279856d57f62"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af9d570f4351e8d373b11279856d57f62">HLOD_MAX_ALL_VIEWS</a> = <a class="el" href="#a9e40ec47b7ff623247ed371e280a3df3">HLOD_MAX_VIEWS</a> + <a class="el" href="#aeac9f3567987e2cd8545e416d686f1ab">HLOD_MAX_LIGHT_VIEWS</a></td></tr>
+<tr class="memitem:a56cde9f88e84dcc379e1e8fa11e522bc" id="r_a56cde9f88e84dcc379e1e8fa11e522bc"><td class="memItemLeft" align="right" valign="top">static constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a56cde9f88e84dcc379e1e8fa11e522bc">HLOD_LIGHT_VIEW_IDLE_FRAMES</a> = 8</td></tr>
 </table>
 <a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Member Typedef Documentation</h2>
 <a id="a4feae9f88fc37e7115bde8af9842f06f" name="a4feae9f88fc37e7115bde8af9842f06f"></a>
@@ -410,6 +417,23 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="ae25de9ccbe005d4e725bb973fde2119c" name="ae25de9ccbe005d4e725bb973fde2119c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae25de9ccbe005d4e725bb973fde2119c">&#9670;&#160;</a></span>hlod_bound_light_view_count()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t RenderFrameContextManager::hlod_bound_light_view_count </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a14f4e135b964ff19a1c61485a382dad8" name="a14f4e135b964ff19a1c61485a382dad8"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a14f4e135b964ff19a1c61485a382dad8">&#9670;&#160;</a></span>hlod_bound_view_count()</h2>
 
@@ -651,6 +675,37 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="ae31c3d8f91ed1fd9cdf46e6f3dbb30dc" name="ae31c3d8f91ed1fd9cdf46e6f3dbb30dc"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae31c3d8f91ed1fd9cdf46e6f3dbb30dc">&#9670;&#160;</a></span>retire_light_views()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t RenderFrameContextManager::retire_light_views </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_viewport</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const LocalVector&lt; uint64_t &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_keep</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_server_frame</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">LocalVector&lt; uint64_t &gt; *</td>          <td class="paramname"><span class="paramname"><em>r_retired</em></span><span class="paramdefsep"> = </span><span class="paramdefval">nullptr</span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ac62ab190b88014beb36fdc93becc722a" name="ac62ab190b88014beb36fdc93becc722a"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ac62ab190b88014beb36fdc93becc722a">&#9670;&#160;</a></span>sample_render_animation_time_seconds()</h2>
 
@@ -672,6 +727,42 @@ Static Public Attributes</h2></td></tr>
 <span class="mlabels"><span class="mlabel static">static</span></span>  </td>
   </tr>
 </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ac46f736347e3f737c52bb032c83aeefb" name="ac46f736347e3f737c52bb032c83aeefb"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac46f736347e3f737c52bb032c83aeefb">&#9670;&#160;</a></span>select_hlod_light_view()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structHlodViewOutcome.html">HlodViewOutcome</a> RenderFrameContextManager::select_hlod_light_view </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structRenderFrameContextManager_1_1HlodLightViewIdentity.html">HlodLightViewIdentity</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_identity</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_source</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_server_frame</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structgs__hlod__runtime_1_1SelectionSnapshot.html">gs_hlod_runtime::SelectionSnapshot</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_snapshot</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structgs__hlod__runtime_1_1ViewSpec.html">gs_hlod_runtime::ViewSpec</a></td>          <td class="paramname"><span class="paramname"><em>p_spec</em></span>&#160;)</td>
+        </tr>
+      </table>
 </div><div class="memdoc">
 
 </div>
@@ -733,6 +824,72 @@ Static Public Attributes</h2></td></tr>
 </div>
 </div>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
+<a id="a56cde9f88e84dcc379e1e8fa11e522bc" name="a56cde9f88e84dcc379e1e8fa11e522bc"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a56cde9f88e84dcc379e1e8fa11e522bc">&#9670;&#160;</a></span>HLOD_LIGHT_VIEW_IDLE_FRAMES</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t RenderFrameContextManager::HLOD_LIGHT_VIEW_IDLE_FRAMES = 8</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="af9d570f4351e8d373b11279856d57f62" name="af9d570f4351e8d373b11279856d57f62"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af9d570f4351e8d373b11279856d57f62">&#9670;&#160;</a></span>HLOD_MAX_ALL_VIEWS</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t RenderFrameContextManager::HLOD_MAX_ALL_VIEWS = <a class="el" href="#a9e40ec47b7ff623247ed371e280a3df3">HLOD_MAX_VIEWS</a> + <a class="el" href="#aeac9f3567987e2cd8545e416d686f1ab">HLOD_MAX_LIGHT_VIEWS</a></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aeac9f3567987e2cd8545e416d686f1ab" name="aeac9f3567987e2cd8545e416d686f1ab"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aeac9f3567987e2cd8545e416d686f1ab">&#9670;&#160;</a></span>HLOD_MAX_LIGHT_VIEWS</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t RenderFrameContextManager::HLOD_MAX_LIGHT_VIEWS = 4 * <a class="el" href="#a9e40ec47b7ff623247ed371e280a3df3">HLOD_MAX_VIEWS</a></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a9e40ec47b7ff623247ed371e280a3df3" name="a9e40ec47b7ff623247ed371e280a3df3"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a9e40ec47b7ff623247ed371e280a3df3">&#9670;&#160;</a></span>HLOD_MAX_VIEWS</h2>
 

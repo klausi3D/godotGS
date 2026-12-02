@@ -52,7 +52,7 @@ var searchData=
   ['add_5fupload_5fchunk_49',['add_upload_chunk',['../structStreamingUploadPipeline_1_1PackTelemetry.html#a11aaab0010d214c0d618a6b1ee6203b4',1,'StreamingUploadPipeline::PackTelemetry']]],
   ['add_5fupload_5fqueue_5flatency_50',['add_upload_queue_latency',['../structStreamingUploadPipeline_1_1PackTelemetry.html#ae6ac613cd7103093334f55ea05bd4bb3',1,'StreamingUploadPipeline::PackTelemetry']]],
   ['add_5fworld_5forigin_5fhook_51',['add_world_origin_hook',['../classGaussianSplatSceneDirector.html#a4b4e7a8b2d39d3069d32091f1c749734',1,'GaussianSplatSceneDirector']]],
-  ['admission_5fworkspace_5fbytes_52',['admission_workspace_bytes',['../classHlodNodeStreamer.html#a64f42777018ec6b3f9f53dd97537bc1e',1,'HlodNodeStreamer']]],
+  ['admission_5fworkspace_5fbytes_52',['admission_workspace_bytes',['../classHlodNodeStreamer.html#a586533a9995ffa40db179e1c6d823897',1,'HlodNodeStreamer']]],
   ['admit_5fdevice_5fbytes_53',['admit_device_bytes',['../classDeviceVramLedger.html#ae959c064081bc19a0fc3afb5e540cfd4',1,'DeviceVramLedger']]],
   ['admit_5fobjects_54',['admit_objects',['../namespacegs__hlod__bundle.html#a050885f762c72dc642f28e6d3e032984',1,'gs_hlod_bundle']]],
   ['admit_5fview_55',['admit_view',['../classgs__hlod__runtime_1_1ViewSet.html#a286a24577eba68674abea4f2a265815e',1,'gs_hlod_runtime::ViewSet']]],

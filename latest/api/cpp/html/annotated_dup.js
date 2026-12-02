@@ -315,6 +315,11 @@ var annotated_dup =
       [ "LayoutHintFailureState", "structgs__layout__hint_1_1LayoutHintFailureState.html", "structgs__layout__hint_1_1LayoutHintFailureState" ],
       [ "LayoutHintIndexRange", "structgs__layout__hint_1_1LayoutHintIndexRange.html", "structgs__layout__hint_1_1LayoutHintIndexRange" ]
     ] ],
+    [ "gs_light_view_cut", "namespacegs__light__view__cut.html", [
+      [ "Cascade", "structgs__light__view__cut_1_1Cascade.html", "structgs__light__view__cut_1_1Cascade" ],
+      [ "FrameCascades", "structgs__light__view__cut_1_1FrameCascades.html", "structgs__light__view__cut_1_1FrameCascades" ],
+      [ "Volume", "structgs__light__view__cut_1_1Volume.html", "structgs__light__view__cut_1_1Volume" ]
+    ] ],
     [ "gs_shadow_caster", "namespacegs__shadow__caster.html", [
       [ "FrameRecord", "structgs__shadow__caster_1_1FrameRecord.html", "structgs__shadow__caster_1_1FrameRecord" ],
       [ "RowSyncSnapshot", "structgs__shadow__caster_1_1RowSyncSnapshot.html", "structgs__shadow__caster_1_1RowSyncSnapshot" ],

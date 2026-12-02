@@ -711,7 +711,7 @@ Internal State Access</h2></td></tr>
 , <a class="el" href="#ad801730a70db42af2115a33da7309193a4d1cf868976157c9bcf8f41306824be6">PUBLISH_WITHOUT_EDITED_WORLD</a>
  }</td></tr>
 <tr class="memitem:a893cc4f3e058a51787fd56d2be3a5545" id="r_a893cc4f3e058a51787fd56d2be3a5545"><td class="memItemLeft" align="right" valign="top">static uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a893cc4f3e058a51787fd56d2be3a5545">hlod_dispatch_extent_for</a> (uint32_t p_current, const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;p_data)</td></tr>
-<tr class="memitem:a7ba8365b913552302708a87a1d388529" id="r_a7ba8365b913552302708a87a1d388529"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7ba8365b913552302708a87a1d388529">sync_hlod_known_view</a> (<a class="el" href="classHlodNodeStreamer.html">HlodNodeStreamer</a> &amp;r_streamer, const std::function&lt; bool(uint64_t)&gt; &amp;p_view_live, const <a class="el" href="structHlodViewIdentity.html">HlodViewIdentity</a> &amp;p_identity, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">gs_hlod_runtime::CutRequest</a> &amp;p_request)</td></tr>
+<tr class="memitem:a1a1a19b08e3dac20ebedf6fc4464a109" id="r_a1a1a19b08e3dac20ebedf6fc4464a109"><td class="memItemLeft" align="right" valign="top">static bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1a1a19b08e3dac20ebedf6fc4464a109">sync_hlod_known_view</a> (<a class="el" href="classHlodNodeStreamer.html">HlodNodeStreamer</a> &amp;r_streamer, const std::function&lt; bool(uint64_t)&gt; &amp;p_view_live, const <a class="el" href="structHlodViewIdentity.html">HlodViewIdentity</a> &amp;p_identity, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">gs_hlod_runtime::CutRequest</a> &amp;p_request)</td></tr>
 <tr class="memitem:a0079818d0d04d2e57cc2f74d8e5649c7" id="r_a0079818d0d04d2e57cc2f74d8e5649c7"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0079818d0d04d2e57cc2f74d8e5649c7">apply_hlod_edit_backend_override</a> (bool p_committed_here, <a class="el" href="structGaussianSplatRenderer_1_1FrameBackendPlan.html">FrameBackendPlan</a> &amp;r_plan)</td></tr>
 <tr class="memitem:ad75de134352d6167901bafa172367223" id="r_ad75de134352d6167901bafa172367223"><td class="memItemLeft" align="right" valign="top">static <a class="el" href="#a445059b0ebd9c8c435aa0dd20a1c04f1">HlodRouteDecision</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad75de134352d6167901bafa172367223">decide_hlod_route</a> (bool p_committed_edit, bool p_served_has_edits, bool p_paged, bool p_should_stream, const char *p_streaming_unsupported, String &amp;r_reason)</td></tr>
 <tr class="memitem:a55eb56222d135134c54f41fa8d8146a6" id="r_a55eb56222d135134c54f41fa8d8146a6"><td class="memItemLeft" align="right" valign="top">static String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a55eb56222d135134c54f41fa8d8146a6">compose_hlod_edit_blank_reason</a> (const String &amp;p_cause, bool p_cut_enabled)</td></tr>
@@ -789,8 +789,11 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a7e1249057b77dddaa5c6a2566bb52ff3" id="r_a7e1249057b77dddaa5c6a2566bb52ff3"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7e1249057b77dddaa5c6a2566bb52ff3">adopt_hlod_served_snapshot</a> ()</td></tr>
 <tr class="memitem:aac19d2246a8c3e31d0e3b6e16d477ce6" id="r_aac19d2246a8c3e31d0e3b6e16d477ce6"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aac19d2246a8c3e31d0e3b6e16d477ce6">hlod_stream_commit_boundary</a> ()</td></tr>
 <tr class="memitem:a72909bb29bcb5caab39b18010f5093ae" id="r_a72909bb29bcb5caab39b18010f5093ae"><td class="memItemLeft" align="right" valign="top"><a class="el" href="namespacegs__hlod__lod__off.html#a44292a62f5a23a2f5f8568b6aab2edc5">gs_hlod_lod_off::Verdict</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a72909bb29bcb5caab39b18010f5093ae">hlod_lod_off_verdict</a> (uint32_t p_count, const std::function&lt; uint32_t(uint32_t)&gt; &amp;p_node_of, const std::function&lt; bool(uint32_t)&gt; &amp;p_demanded, const <a class="el" href="structgs__hlod__lod__off_1_1CutFacts.html">gs_hlod_lod_off::CutFacts</a> &amp;p_facts) const</td></tr>
-<tr class="memitem:a1ed8e91d7fbb9ada431a1cb7ed21fa91" id="r_a1ed8e91d7fbb9ada431a1cb7ed21fa91"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1ed8e91d7fbb9ada431a1cb7ed21fa91">register_hlod_known_view</a> (const <a class="el" href="structHlodViewIdentity.html">HlodViewIdentity</a> &amp;p_identity, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">gs_hlod_runtime::CutRequest</a> &amp;p_request)</td></tr>
-<tr class="memitem:a963b6ea53839c33cadc379da8807c8b5" id="r_a963b6ea53839c33cadc379da8807c8b5"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a963b6ea53839c33cadc379da8807c8b5">hlod_mandatory_cpu_reservation_bytes</a> (uint64_t p_histories) const</td></tr>
+<tr class="memitem:a88c34d45e422c1398f2b4d83ffd4537a" id="r_a88c34d45e422c1398f2b4d83ffd4537a"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a88c34d45e422c1398f2b4d83ffd4537a">register_hlod_known_view</a> (const <a class="el" href="structHlodViewIdentity.html">HlodViewIdentity</a> &amp;p_identity, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">gs_hlod_runtime::CutRequest</a> &amp;p_request)</td></tr>
+<tr class="memitem:a588a604226c387ad4a738534381bacf3" id="r_a588a604226c387ad4a738534381bacf3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a588a604226c387ad4a738534381bacf3">register_hlod_light_view</a> (uint64_t p_view_key, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">gs_hlod_runtime::CutRequest</a> &amp;p_request)</td></tr>
+<tr class="memitem:a1c3a4af42887846f8ffd806c01d182cd" id="r_a1c3a4af42887846f8ffd806c01d182cd"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1c3a4af42887846f8ffd806c01d182cd">hlod_mandatory_cpu_reservation_bytes</a> (uint64_t p_histories, uint32_t p_incoming_views=0) const</td></tr>
+<tr class="memitem:a83d69d2a9f30419299505e6873561837" id="r_a83d69d2a9f30419299505e6873561837"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a83d69d2a9f30419299505e6873561837">hlod_incoming_owner_views</a> (RenderSceneBuffersRD *p_buffers) const</td></tr>
+<tr class="memitem:a2e5597190f8403bc0604da128d39707f" id="r_a2e5597190f8403bc0604da128d39707f"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2e5597190f8403bc0604da128d39707f">hlod_incoming_owner_views</a> (uint64_t p_view_key) const</td></tr>
 <tr class="memitem:a506c90fdf884a5ed670bf7a67f1f88a8" id="r_a506c90fdf884a5ed670bf7a67f1f88a8"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a506c90fdf884a5ed670bf7a67f1f88a8">form_hlod_world_snapshot_asset</a> (const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_served, <a class="el" href="structgs__hlod__runtime_1_1SnapshotAsset.html">gs_hlod_runtime::SnapshotAsset</a> &amp;r_asset) const</td></tr>
 <tr class="memitem:a27c62c9a8f81739f815c589660f4e265" id="r_a27c62c9a8f81739f815c589660f4e265"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a27c62c9a8f81739f815c589660f4e265">hlod_committed_edit_applies_to</a> (const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_capture) const</td></tr>
 <tr class="memitem:adc1d9fedb70ea3614971a6ba002c905e" id="r_adc1d9fedb70ea3614971a6ba002c905e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adc1d9fedb70ea3614971a6ba002c905e">reconcile_hlod_committed_edit</a> ()</td></tr>
@@ -882,6 +885,9 @@ Engine Integration</h2></td></tr>
 <tr class="memitem:adb465eaa3333dcde0f168dd342dbb11a" id="r_adb465eaa3333dcde0f168dd342dbb11a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adb465eaa3333dcde0f168dd342dbb11a">set_shadow_scenario</a> (RID p_scenario)</td></tr>
 <tr class="memitem:a416428b6a4c68394bb71d6c798a5c235" id="r_a416428b6a4c68394bb71d6c798a5c235"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a416428b6a4c68394bb71d6c798a5c235">get_shadow_scenario</a> () const</td></tr>
 <tr class="memitem:af91a86b2b04f7cd1565f64e12821c607" id="r_af91a86b2b04f7cd1565f64e12821c607"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af91a86b2b04f7cd1565f64e12821c607">uses_hlod_shadow_casters</a> () const</td></tr>
+<tr class="memitem:ad40bb384b372efcc68e3acac83fe1de2" id="r_ad40bb384b372efcc68e3acac83fe1de2"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad40bb384b372efcc68e3acac83fe1de2">prepare_hlod_light_views</a> (const <a class="el" href="structgs__light__view__cut_1_1FrameCascades.html">gs_light_view_cut::FrameCascades</a> &amp;p_frame)</td></tr>
+<tr class="memitem:a563d33c4e86e139a319594bb82cb14ba" id="r_a563d33c4e86e139a319594bb82cb14ba"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html">GaussianRenderFacadeState::ResourceState::HlodLightViewCut</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a563d33c4e86e139a319594bb82cb14ba">find_hlod_light_view_cut</a> (uint64_t p_light, uint32_t p_cascade) const</td></tr>
+<tr class="memitem:a1a21a4f01394edb89ba9dcacb2cb32cd" id="r_a1a21a4f01394edb89ba9dcacb2cb32cd"><td class="memItemLeft" align="right" valign="top">real_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1a21a4f01394edb89ba9dcacb2cb32cd">hlod_world_row_displacement_margin</a> () const</td></tr>
 <tr class="memitem:a651af705d5157aef778bd0bf5cf09d9c" id="r_a651af705d5157aef778bd0bf5cf09d9c"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structGaussianSplatRenderer_1_1ShadowRenderResult.html">ShadowRenderResult</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a651af705d5157aef778bd0bf5cf09d9c">get_last_shadow_render_result</a> () const</td></tr>
 <tr class="memitem:a26c1e3f3502f533d7f460706910d9fc5" id="r_a26c1e3f3502f533d7f460706910d9fc5"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a26c1e3f3502f533d7f460706910d9fc5">render_for_view</a> (const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_cam_projection, RID p_render_target, const Size2i &amp;p_viewport_size) override</td></tr>
 <tr class="memdesc:a26c1e3f3502f533d7f460706910d9fc5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Renders splats for a specific camera view.  <br /></td></tr>
@@ -4382,6 +4388,27 @@ Usage</h2>
 <span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
   </tr>
 </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a563d33c4e86e139a319594bb82cb14ba" name="a563d33c4e86e139a319594bb82cb14ba"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a563d33c4e86e139a319594bb82cb14ba">&#9670;&#160;</a></span>find_hlod_light_view_cut()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">const <a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html">GaussianRenderFacadeState::ResourceState::HlodLightViewCut</a> * GaussianSplatRenderer::find_hlod_light_view_cut </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_light</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_cascade</em></span>&#160;) const</td>
+        </tr>
+      </table>
 </div><div class="memdoc">
 
 </div>
@@ -8107,6 +8134,40 @@ Usage</h2>
 
 </div>
 </div>
+<a id="a83d69d2a9f30419299505e6873561837" name="a83d69d2a9f30419299505e6873561837"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a83d69d2a9f30419299505e6873561837">&#9670;&#160;</a></span>hlod_incoming_owner_views() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t GaussianSplatRenderer::hlod_incoming_owner_views </td>
+          <td>(</td>
+          <td class="paramtype">RenderSceneBuffersRD *</td>          <td class="paramname"><span class="paramname"><em>p_buffers</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a2e5597190f8403bc0604da128d39707f" name="a2e5597190f8403bc0604da128d39707f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2e5597190f8403bc0604da128d39707f">&#9670;&#160;</a></span>hlod_incoming_owner_views() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t GaussianSplatRenderer::hlod_incoming_owner_views </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_view_key</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="aa80e27f9fc11c5bb1cd0e5a95b8649cb" name="aa80e27f9fc11c5bb1cd0e5a95b8649cb"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aa80e27f9fc11c5bb1cd0e5a95b8649cb">&#9670;&#160;</a></span>hlod_light_view_caps()</h2>
 
@@ -8155,8 +8216,8 @@ Usage</h2>
 
 </div>
 </div>
-<a id="a963b6ea53839c33cadc379da8807c8b5" name="a963b6ea53839c33cadc379da8807c8b5"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a963b6ea53839c33cadc379da8807c8b5">&#9670;&#160;</a></span>hlod_mandatory_cpu_reservation_bytes()</h2>
+<a id="a1c3a4af42887846f8ffd806c01d182cd" name="a1c3a4af42887846f8ffd806c01d182cd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1c3a4af42887846f8ffd806c01d182cd">&#9670;&#160;</a></span>hlod_mandatory_cpu_reservation_bytes()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -8164,8 +8225,12 @@ Usage</h2>
         <tr>
           <td class="memname">uint64_t GaussianSplatRenderer::hlod_mandatory_cpu_reservation_bytes </td>
           <td>(</td>
-          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_histories</em></span></td><td>)</td>
-          <td> const</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_histories</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_incoming_views</em></span><span class="paramdefsep"> = </span><span class="paramdefval">0</span>&#160;) const</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -8282,6 +8347,23 @@ Usage</h2>
       <table class="memname">
         <tr>
           <td class="memname">bool GaussianSplatRenderer::hlod_world_route_available </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a1a21a4f01394edb89ba9dcacb2cb32cd" name="a1a21a4f01394edb89ba9dcacb2cb32cd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1a21a4f01394edb89ba9dcacb2cb32cd">&#9670;&#160;</a></span>hlod_world_row_displacement_margin()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">real_t GaussianSplatRenderer::hlod_world_row_displacement_margin </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>
@@ -8851,6 +8933,23 @@ Usage</h2>
 
 </div>
 </div>
+<a id="ad40bb384b372efcc68e3acac83fe1de2" name="ad40bb384b372efcc68e3acac83fe1de2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad40bb384b372efcc68e3acac83fe1de2">&#9670;&#160;</a></span>prepare_hlod_light_views()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::prepare_hlod_light_views </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structgs__light__view__cut_1_1FrameCascades.html">gs_light_view_cut::FrameCascades</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_frame</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="adfcd4ef421d9a95f5f0a4b043634dc9a" name="adfcd4ef421d9a95f5f0a4b043634dc9a"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#adfcd4ef421d9a95f5f0a4b043634dc9a">&#9670;&#160;</a></span>prepare_hlod_shadow_light()</h2>
 
@@ -9195,16 +9294,37 @@ Usage</h2>
 
 </div>
 </div>
-<a id="a1ed8e91d7fbb9ada431a1cb7ed21fa91" name="a1ed8e91d7fbb9ada431a1cb7ed21fa91"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1ed8e91d7fbb9ada431a1cb7ed21fa91">&#9670;&#160;</a></span>register_hlod_known_view()</h2>
+<a id="a88c34d45e422c1398f2b4d83ffd4537a" name="a88c34d45e422c1398f2b4d83ffd4537a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a88c34d45e422c1398f2b4d83ffd4537a">&#9670;&#160;</a></span>register_hlod_known_view()</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">void GaussianSplatRenderer::register_hlod_known_view </td>
+          <td class="memname">bool GaussianSplatRenderer::register_hlod_known_view </td>
           <td>(</td>
           <td class="paramtype">const <a class="el" href="structHlodViewIdentity.html">HlodViewIdentity</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_identity</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">gs_hlod_runtime::CutRequest</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_request</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a588a604226c387ad4a738534381bacf3" name="a588a604226c387ad4a738534381bacf3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a588a604226c387ad4a738534381bacf3">&#9670;&#160;</a></span>register_hlod_light_view()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatRenderer::register_hlod_light_view </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_view_key</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
@@ -11917,8 +12037,8 @@ Usage</h2>
 
 </div>
 </div>
-<a id="a7ba8365b913552302708a87a1d388529" name="a7ba8365b913552302708a87a1d388529"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a7ba8365b913552302708a87a1d388529">&#9670;&#160;</a></span>sync_hlod_known_view()</h2>
+<a id="a1a1a19b08e3dac20ebedf6fc4464a109" name="a1a1a19b08e3dac20ebedf6fc4464a109"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1a1a19b08e3dac20ebedf6fc4464a109">&#9670;&#160;</a></span>sync_hlod_known_view()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -11927,7 +12047,7 @@ Usage</h2>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">void GaussianSplatRenderer::sync_hlod_known_view </td>
+          <td class="memname">bool GaussianSplatRenderer::sync_hlod_known_view </td>
           <td>(</td>
           <td class="paramtype"><a class="el" href="classHlodNodeStreamer.html">HlodNodeStreamer</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_streamer</em></span>, </td>
         </tr>
@@ -13291,6 +13411,7 @@ Usage</h2>
 <li><a class="el" href="interactive__state__manager_8cpp.html">interactive_state_manager.cpp</a></li>
 <li><a class="el" href="gaussian__splat__renderer_8cpp.html">gaussian_splat_renderer.cpp</a></li>
 <li><a class="el" href="gaussian__splat__renderer__bindings_8cpp.html">gaussian_splat_renderer_bindings.cpp</a></li>
+<li><a class="el" href="hlod__light__view__world__cut_8cpp.html">hlod_light_view_world_cut.cpp</a></li>
 <li><a class="el" href="render__config__orchestrator_8cpp.html">render_config_orchestrator.cpp</a></li>
 <li><a class="el" href="render__data__orchestrator_8cpp.html">render_data_orchestrator.cpp</a></li>
 <li><a class="el" href="render__debug__state__orchestrator_8cpp.html">render_debug_state_orchestrator.cpp</a></li>

@@ -32,7 +32,7 @@ var classHlodNodeStreamer =
       [ "REFUSING_GATE_COUNT", "classHlodNodeStreamer.html#ad7801084dbe3aa90b09cc9ea40ff2e10afbe3ef5f11ce6edbb34623d70fc93de9", null ]
     ] ],
     [ "~HlodNodeStreamer", "classHlodNodeStreamer.html#a494d5eccfbd807162307eb8c417f8c2b", null ],
-    [ "admission_workspace_bytes", "classHlodNodeStreamer.html#a64f42777018ec6b3f9f53dd97537bc1e", null ],
+    [ "admission_workspace_bytes", "classHlodNodeStreamer.html#a586533a9995ffa40db179e1c6d823897", null ],
     [ "atlas_bytes_capacity", "classHlodNodeStreamer.html#ac3aa1994612720c75027002ed0773bc9", null ],
     [ "begin_frame", "classHlodNodeStreamer.html#a076889c376a6cbad967e644f4b99904b", null ],
     [ "cancel_staged_edit", "classHlodNodeStreamer.html#a57e51bf120501fe963b82c5d73ff433f", null ],
@@ -56,7 +56,7 @@ var classHlodNodeStreamer =
     [ "is_edit_ready", "classHlodNodeStreamer.html#a12e021b3a4f37fbd87c4edfea23bfbe0", null ],
     [ "is_edit_staged", "classHlodNodeStreamer.html#aaa2ccf9ee6fb681ffcb819466e88e1c9", null ],
     [ "record_stride", "classHlodNodeStreamer.html#ae731adeae62660ebd682b297e315e596", null ],
-    [ "register_view", "classHlodNodeStreamer.html#a4c4e128ac337c548cc3ed3c0078ba584", null ],
+    [ "register_view", "classHlodNodeStreamer.html#a39cb50512ee85a25b80e2050758f6156", null ],
     [ "registered_view_count", "classHlodNodeStreamer.html#a00bc75e215f71958c594330e397ea454", null ],
     [ "registered_view_key", "classHlodNodeStreamer.html#a851a0fe8bff724dbed0eac9ab697177a", null ],
     [ "resident_mask", "classHlodNodeStreamer.html#ac61f0b04960aa05e4c60ca6d8fa5a820", null ],

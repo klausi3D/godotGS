@@ -108,6 +108,11 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a4bd86fd50b948991c32984976e2caae8" id="r_a4bd86fd50b948991c32984976e2caae8"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4bd86fd50b948991c32984976e2caae8">objects_refused</a> = 0</td></tr>
 <tr class="memitem:a667f5b08bbc901e26aa98d1dd3a2b3d2" id="r_a667f5b08bbc901e26aa98d1dd3a2b3d2"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a667f5b08bbc901e26aa98d1dd3a2b3d2">splats_refused</a> = 0</td></tr>
 <tr class="memitem:af4fa348129125a68be437b1489abdeeb" id="r_af4fa348129125a68be437b1489abdeeb"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af4fa348129125a68be437b1489abdeeb">objects_off_main</a> = 0</td></tr>
+<tr class="memitem:a44501a263566dbf07355235a6439a511" id="r_a44501a263566dbf07355235a6439a511"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a44501a263566dbf07355235a6439a511">world_cut_pass</a> = false</td></tr>
+<tr class="memitem:a0bc46f52485a9b245aa765fd9b2bfe31" id="r_a0bc46f52485a9b245aa765fd9b2bfe31"><td class="memItemLeft" align="right" valign="top">uint8_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0bc46f52485a9b245aa765fd9b2bfe31">world_refused</a> = 0</td></tr>
+<tr class="memitem:a79a032532ecdb145b829470903c10f43" id="r_a79a032532ecdb145b829470903c10f43"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a79a032532ecdb145b829470903c10f43">world_records</a> = 0</td></tr>
+<tr class="memitem:a60c22ac3d7aa368e13db3e4148eaad3e" id="r_a60c22ac3d7aa368e13db3e4148eaad3e"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a60c22ac3d7aa368e13db3e4148eaad3e">world_splats</a> = 0</td></tr>
+<tr class="memitem:a4e7ccec89cfb7c19e368953ea0b74274" id="r_a4e7ccec89cfb7c19e368953ea0b74274"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4e7ccec89cfb7c19e368953ea0b74274">coverage_miss</a> = false</td></tr>
 </table>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="aac658765232d9ebeb0858416fdd7f877" name="aac658765232d9ebeb0858416fdd7f877"></a>
@@ -144,6 +149,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t gs_shadow_caster::PassPlan::casters = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a4e7ccec89cfb7c19e368953ea0b74274" name="a4e7ccec89cfb7c19e368953ea0b74274"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4e7ccec89cfb7c19e368953ea0b74274">&#9670;&#160;</a></span>coverage_miss</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_shadow_caster::PassPlan::coverage_miss = false</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -242,6 +261,62 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t gs_shadow_caster::PassPlan::splats_refused = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a44501a263566dbf07355235a6439a511" name="a44501a263566dbf07355235a6439a511"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a44501a263566dbf07355235a6439a511">&#9670;&#160;</a></span>world_cut_pass</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_shadow_caster::PassPlan::world_cut_pass = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a79a032532ecdb145b829470903c10f43" name="a79a032532ecdb145b829470903c10f43"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a79a032532ecdb145b829470903c10f43">&#9670;&#160;</a></span>world_records</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_shadow_caster::PassPlan::world_records = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0bc46f52485a9b245aa765fd9b2bfe31" name="a0bc46f52485a9b245aa765fd9b2bfe31"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0bc46f52485a9b245aa765fd9b2bfe31">&#9670;&#160;</a></span>world_refused</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint8_t gs_shadow_caster::PassPlan::world_refused = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a60c22ac3d7aa368e13db3e4148eaad3e" name="a60c22ac3d7aa368e13db3e4148eaad3e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a60c22ac3d7aa368e13db3e4148eaad3e">&#9670;&#160;</a></span>world_splats</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_shadow_caster::PassPlan::world_splats = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">

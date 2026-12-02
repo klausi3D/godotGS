@@ -1,0 +1,27 @@
+var structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut =
+[
+    [ "anchor", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a12c19499974dd2793b4eff8691a10993", null ],
+    [ "boxes", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#af1a4f21fc2d31cf3031a300b542e687f", null ],
+    [ "budget_bound", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#acef3108bac02b9548b426407401a505c", null ],
+    [ "bundle_builds", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#ac31027f3d9b39bbceca931a9188659af", null ],
+    [ "cascade", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a59926bcba35e92d014d6b1423992b2b3", null ],
+    [ "desired", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a45a1776508c5e0ce7a85f3dbb3681f9b", null ],
+    [ "draw_generation", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#af8c86707bc3be896dba7ae81a9f218ec", null ],
+    [ "draws", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a61df7779e8c1ad78ad6684e33831e6d2", null ],
+    [ "key", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a8a214703f1b50ff7ee9affe191fb2e32", null ],
+    [ "known", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a122db90c959a4809157de12ac01a1528", null ],
+    [ "light", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#ad4942373436c82062f6721d9c7851a7f", null ],
+    [ "origin_revision", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a532913b0bf9adc1f188baf6f99a5a51b", null ],
+    [ "reason", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a7898027a7643c8a358ce865d91a95a50", null ],
+    [ "record_splats", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#aa47e4479eb2a6b9cbec389d3e3b063ee", null ],
+    [ "refusal", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a6c27b51c2cfe407a7d00e957db1c73b8", null ],
+    [ "selected_splats", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a2b9042465758cdce64184409291a294e", null ],
+    [ "server_frame", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a81c6faf33dfe38bad64ba79696d5cd71", null ],
+    [ "splat_cap", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#ac9ae72f7267441866695b0380e449a21", null ],
+    [ "splats", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a37331776f113ed9e851a871f29a6b6d3", null ],
+    [ "texel_world_size", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#af32cf91a2c011d586943fc5c3c7032d0", null ],
+    [ "viewport", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a43941c1767df9b9b9f68beb97015f6d7", null ],
+    [ "visited_nodes", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a90bac629fa8489de79254ee2aa849f2e", null ],
+    [ "volume", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a37d9c75498cf67186f4df60f3a2493fa", null ],
+    [ "world_row", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a009155cefd84bee5c8e92e18d570f99c", null ]
+];

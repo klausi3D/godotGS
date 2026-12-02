@@ -34,7 +34,8 @@ var namespacegs__shadow__caster =
       [ "ROWS_MISMATCH", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a6e401d9a781549f2a0640512643edf8d", null ],
       [ "ROWS_NOT_CURRENT", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a07e5e06d2e07b6979e880c85b87610a2", null ],
       [ "ROUTE_NOT_HLOD", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39ac0c59fc91b5afb1758a9838c7200dbc2", null ],
-      [ "LIGHT_VIEW_CAP", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a5aa3aa7a23282290c433f9bab908fecd", null ]
+      [ "LIGHT_VIEW_CAP", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a5aa3aa7a23282290c433f9bab908fecd", null ],
+      [ "LIGHT_VIEW_COVERAGE_MISS", "namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a620a445ed9fa22b8b4d00fd828c24701", null ]
     ] ],
     [ "admitted_instance_splats", "namespacegs__shadow__caster.html#a1743fed0e72a00512985a671ccb97160", null ],
     [ "build_row_casts", "namespacegs__shadow__caster.html#aa288b7c9de63f8f24266a4ad98605bcf", null ],

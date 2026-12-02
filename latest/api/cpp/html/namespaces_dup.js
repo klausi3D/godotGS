@@ -84,6 +84,7 @@ var namespaces_dup =
       [ "transform_supported", "namespacegs__hlod__world__placement.html#adc79820c87a6fa890b6fe0ab52743f3e", null ]
     ] ],
     [ "gs_layout_hint", "namespacegs__layout__hint.html", "namespacegs__layout__hint" ],
+    [ "gs_light_view_cut", "namespacegs__light__view__cut.html", "namespacegs__light__view__cut" ],
     [ "gs_logger", "namespacegs__logger.html", "namespacegs__logger" ],
     [ "gs_overlap_drop", "namespacegs__overlap__drop.html", [
       [ "uint", "namespacegs__overlap__drop.html#ae9b88bca686c230ee1b94d8fdb015cbe", null ],

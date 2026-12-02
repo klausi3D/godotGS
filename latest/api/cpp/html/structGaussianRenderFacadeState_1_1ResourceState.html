@@ -101,6 +101,8 @@ Collaboration diagram for GaussianRenderFacadeState::ResourceState:</div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
+<tr class="memitem:HlodLightViewCut" id="r_HlodLightViewCut"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html">HlodLightViewCut</a></td></tr>
+<tr class="memitem:HlodLightViewStats" id="r_HlodLightViewStats"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html">HlodLightViewStats</a></td></tr>
 <tr class="memitem:ShadowLastPass" id="r_ShadowLastPass"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html">ShadowLastPass</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
@@ -215,6 +217,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a6b7ccc36f08ceb12222b93d69a61313b" id="r_a6b7ccc36f08ceb12222b93d69a61313b"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6b7ccc36f08ceb12222b93d69a61313b">hlod_instance_view_frame</a> = 0</td></tr>
 <tr class="memitem:adc58f0f2dc1c7189b56797965ecc0848" id="r_adc58f0f2dc1c7189b56797965ecc0848"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; <a class="el" href="structDrawnNodeGPU.html">DrawnNodeGPU</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adc58f0f2dc1c7189b56797965ecc0848">hlod_instance_draws</a></td></tr>
 <tr class="memitem:a2080e67a983ecc0c3f33d29fce7a9edc" id="r_a2080e67a983ecc0c3f33d29fce7a9edc"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__caster_1_1FrameRecord.html">gs_shadow_caster::FrameRecord</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2080e67a983ecc0c3f33d29fce7a9edc">hlod_shadow_caster_record</a></td></tr>
+<tr class="memitem:a96e90d85484da25159a896b7d908c27b" id="r_a96e90d85484da25159a896b7d908c27b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a96e90d85484da25159a896b7d908c27b">hlod_shadow_record_world_drawn</a> = false</td></tr>
 <tr class="memitem:a158593375daed15414766f5e4bc1c446" id="r_a158593375daed15414766f5e4bc1c446"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__refresh_1_1PublishedContent.html">gs_shadow_refresh::PublishedContent</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a158593375daed15414766f5e4bc1c446">hlod_shadow_content</a></td></tr>
 <tr class="memitem:a18892222cbdb3b76228c1347465c9bb8" id="r_a18892222cbdb3b76228c1347465c9bb8"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__refresh_1_1ContentIndex.html">gs_shadow_refresh::ContentIndex</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a18892222cbdb3b76228c1347465c9bb8">hlod_shadow_index</a></td></tr>
 <tr class="memitem:ad8e7856d7222fcc3644a3b0733ebe159" id="r_ad8e7856d7222fcc3644a3b0733ebe159"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__light__view_1_1Content.html">gs_shadow_light_view::Content</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad8e7856d7222fcc3644a3b0733ebe159">hlod_shadow_light_view</a></td></tr>
@@ -225,6 +228,8 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a42fa7c0735ea779b283fbc80a30614a6" id="r_a42fa7c0735ea779b283fbc80a30614a6"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__face__cull_1_1Snapshot.html">gs_shadow_face_cull::Snapshot</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a42fa7c0735ea779b283fbc80a30614a6">hlod_shadow_face_cull</a></td></tr>
 <tr class="memitem:a0386ce7b517482eb99a2f33b36394629" id="r_a0386ce7b517482eb99a2f33b36394629"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; uint32_t &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0386ce7b517482eb99a2f33b36394629">hlod_shadow_view_list</a></td></tr>
 <tr class="memitem:a00dd2ca42f552ed3e9702d13261c6076" id="r_a00dd2ca42f552ed3e9702d13261c6076"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; <a class="el" href="structDrawnNodeGPU.html">DrawnNodeGPU</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a00dd2ca42f552ed3e9702d13261c6076">hlod_shadow_view_draws</a></td></tr>
+<tr class="memitem:a45502ba8789b449c43792060aa828a8f" id="r_a45502ba8789b449c43792060aa828a8f"><td class="memItemLeft" align="right" valign="top">LocalVector&lt; <a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html">HlodLightViewCut</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a45502ba8789b449c43792060aa828a8f">hlod_light_view_cuts</a></td></tr>
+<tr class="memitem:ac08219fd00d15937e7cafa6efcb6fbcf" id="r_ac08219fd00d15937e7cafa6efcb6fbcf"><td class="memItemLeft" align="right" valign="top">struct <a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html">GaussianRenderFacadeState::ResourceState::HlodLightViewStats</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac08219fd00d15937e7cafa6efcb6fbcf">hlod_light_view_stats</a></td></tr>
 <tr class="memitem:a25d799032247c502e536bff313bd4095" id="r_a25d799032247c502e536bff313bd4095"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a25d799032247c502e536bff313bd4095">hlod_draw_list_uploads</a> = 0</td></tr>
 <tr class="memitem:a1c6f1e8f38aedb040f03ceb74a85f338" id="r_a1c6f1e8f38aedb040f03ceb74a85f338"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__caster_1_1FrameStats.html">gs_shadow_caster::FrameStats</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1c6f1e8f38aedb040f03ceb74a85f338">hlod_shadow_caster_stats</a></td></tr>
 <tr class="memitem:a9625ae1083b3047fa26a2939eaa3a02f" id="r_a9625ae1083b3047fa26a2939eaa3a02f"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__caster_1_1OffscreenPassStats.html">gs_shadow_caster::OffscreenPassStats</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9625ae1083b3047fa26a2939eaa3a02f">hlod_shadow_offscreen_stats</a></td></tr>
@@ -1203,6 +1208,34 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a45502ba8789b449c43792060aa828a8f" name="a45502ba8789b449c43792060aa828a8f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a45502ba8789b449c43792060aa828a8f">&#9670;&#160;</a></span>hlod_light_view_cuts</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">LocalVector&lt;<a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html">HlodLightViewCut</a>&gt; GaussianRenderFacadeState::ResourceState::hlod_light_view_cuts</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ac08219fd00d15937e7cafa6efcb6fbcf" name="ac08219fd00d15937e7cafa6efcb6fbcf"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac08219fd00d15937e7cafa6efcb6fbcf">&#9670;&#160;</a></span>hlod_light_view_stats</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">struct <a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html">GaussianRenderFacadeState::ResourceState::HlodLightViewStats</a> GaussianRenderFacadeState::ResourceState::hlod_light_view_stats</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="aa3abc662f1649b4adbe17e709326168a" name="aa3abc662f1649b4adbe17e709326168a"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aa3abc662f1649b4adbe17e709326168a">&#9670;&#160;</a></span>hlod_lod_off_not_admitted_frames</h2>
 
@@ -1715,6 +1748,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">real_t GaussianRenderFacadeState::ResourceState::hlod_shadow_owner_margin = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a96e90d85484da25159a896b7d908c27b" name="a96e90d85484da25159a896b7d908c27b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a96e90d85484da25159a896b7d908c27b">&#9670;&#160;</a></span>hlod_shadow_record_world_drawn</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianRenderFacadeState::ResourceState::hlod_shadow_record_world_drawn = false</td>
         </tr>
       </table>
 </div><div class="memdoc">

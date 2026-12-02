@@ -124,6 +124,14 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a431c8e3cc05285f696d32188b0decfaf" id="r_a431c8e3cc05285f696d32188b0decfaf"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a431c8e3cc05285f696d32188b0decfaf">light_view_objects_off_main</a> = 0</td></tr>
 <tr class="memitem:af36da4ce77f135a8722ccaeeee5eaf42" id="r_af36da4ce77f135a8722ccaeeee5eaf42"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af36da4ce77f135a8722ccaeeee5eaf42">total_light_view_objects_refused</a> = 0</td></tr>
 <tr class="memitem:ac8f30c2ec63c304101961ab0009b076c" id="r_ac8f30c2ec63c304101961ab0009b076c"><td class="memItemLeft" align="right" valign="top"><a class="el" href="namespacegs__shadow__caster.html#a17ba2ddb7fc4ca6645821430e47f1b5c">CasterSource</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac8f30c2ec63c304101961ab0009b076c">source</a> = <a class="el" href="namespacegs__shadow__caster.html#a17ba2ddb7fc4ca6645821430e47f1b5cafe03c479b8d2dcb478a46e5539745573">CasterSource::LIGHT_VIEW_DEMAND</a></td></tr>
+<tr class="memitem:ae368dbba5a149bfd98e6446effcd92b4" id="r_ae368dbba5a149bfd98e6446effcd92b4"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae368dbba5a149bfd98e6446effcd92b4">world_cut_passes</a> = 0</td></tr>
+<tr class="memitem:ad2a2faae369154c9789e31558eba6322" id="r_ad2a2faae369154c9789e31558eba6322"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad2a2faae369154c9789e31558eba6322">world_cut_records</a> = 0</td></tr>
+<tr class="memitem:a0ca66bc3ee40556653aeea1bfc9a000f" id="r_a0ca66bc3ee40556653aeea1bfc9a000f"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0ca66bc3ee40556653aeea1bfc9a000f">world_cut_splats</a> = 0</td></tr>
+<tr class="memitem:a586d766cbac80ca99b5281c91e385101" id="r_a586d766cbac80ca99b5281c91e385101"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a586d766cbac80ca99b5281c91e385101">world_cut_refused</a> = 0</td></tr>
+<tr class="memitem:ab538128081026648d48fe011cef39ce4" id="r_ab538128081026648d48fe011cef39ce4"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab538128081026648d48fe011cef39ce4">coverage_miss</a> = 0</td></tr>
+<tr class="memitem:aa7b5b7ecb52e0dd374d6845b27bda306" id="r_aa7b5b7ecb52e0dd374d6845b27bda306"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa7b5b7ecb52e0dd374d6845b27bda306">total_world_cut_refused</a> = 0</td></tr>
+<tr class="memitem:a70266ef7a1d40fe822528c6ec2d95e95" id="r_a70266ef7a1d40fe822528c6ec2d95e95"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a70266ef7a1d40fe822528c6ec2d95e95">total_coverage_miss</a> = 0</td></tr>
+<tr class="memitem:a6731f3458e33632cfd866c3e3e4f6b1c" id="r_a6731f3458e33632cfd866c3e3e4f6b1c"><td class="memItemLeft" align="right" valign="top">uint8_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6731f3458e33632cfd866c3e3e4f6b1c">last_world_refusal</a> = 0</td></tr>
 </table>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="a7d71b2168f8f94a003b56d57b9d9a6fc" name="a7d71b2168f8f94a003b56d57b9d9a6fc"></a>
@@ -238,6 +246,20 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="ab538128081026648d48fe011cef39ce4" name="ab538128081026648d48fe011cef39ce4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab538128081026648d48fe011cef39ce4">&#9670;&#160;</a></span>coverage_miss</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_shadow_caster::FrameStats::coverage_miss = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a27e513360978a9fd9ad12b8b75f2ddc6" name="a27e513360978a9fd9ad12b8b75f2ddc6"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a27e513360978a9fd9ad12b8b75f2ddc6">&#9670;&#160;</a></span>faces_proven_empty</h2>
 
@@ -288,6 +310,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname"><a class="el" href="namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39">Refusal</a> gs_shadow_caster::FrameStats::last_refusal = <a class="el" href="namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39ab50339a10e1de285ac99d4c3990b8693">Refusal::NONE</a></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a6731f3458e33632cfd866c3e3e4f6b1c" name="a6731f3458e33632cfd866c3e3e4f6b1c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6731f3458e33632cfd866c3e3e4f6b1c">&#9670;&#160;</a></span>last_world_refusal</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint8_t gs_shadow_caster::FrameStats::last_world_refusal = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -406,6 +442,20 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a70266ef7a1d40fe822528c6ec2d95e95" name="a70266ef7a1d40fe822528c6ec2d95e95"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a70266ef7a1d40fe822528c6ec2d95e95">&#9670;&#160;</a></span>total_coverage_miss</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_shadow_caster::FrameStats::total_coverage_miss = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="aa57e546b8878e4922a372b6b4cbf9c64" name="aa57e546b8878e4922a372b6b4cbf9c64"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aa57e546b8878e4922a372b6b4cbf9c64">&#9670;&#160;</a></span>total_faces_proven_empty</h2>
 
@@ -476,6 +526,20 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="aa7b5b7ecb52e0dd374d6845b27bda306" name="aa7b5b7ecb52e0dd374d6845b27bda306"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa7b5b7ecb52e0dd374d6845b27bda306">&#9670;&#160;</a></span>total_world_cut_refused</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_shadow_caster::FrameStats::total_world_cut_refused = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ad4d5626c8290250ca43c450699f8278f" name="ad4d5626c8290250ca43c450699f8278f"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ad4d5626c8290250ca43c450699f8278f">&#9670;&#160;</a></span>view_list_available</h2>
 
@@ -526,6 +590,62 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint32_t gs_shadow_caster::FrameStats::whole_list_passes = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ae368dbba5a149bfd98e6446effcd92b4" name="ae368dbba5a149bfd98e6446effcd92b4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae368dbba5a149bfd98e6446effcd92b4">&#9670;&#160;</a></span>world_cut_passes</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_shadow_caster::FrameStats::world_cut_passes = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ad2a2faae369154c9789e31558eba6322" name="ad2a2faae369154c9789e31558eba6322"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad2a2faae369154c9789e31558eba6322">&#9670;&#160;</a></span>world_cut_records</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_shadow_caster::FrameStats::world_cut_records = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a586d766cbac80ca99b5281c91e385101" name="a586d766cbac80ca99b5281c91e385101"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a586d766cbac80ca99b5281c91e385101">&#9670;&#160;</a></span>world_cut_refused</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_shadow_caster::FrameStats::world_cut_refused = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0ca66bc3ee40556653aeea1bfc9a000f" name="a0ca66bc3ee40556653aeea1bfc9a000f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0ca66bc3ee40556653aeea1bfc9a000f">&#9670;&#160;</a></span>world_cut_splats</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_shadow_caster::FrameStats::world_cut_splats = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">

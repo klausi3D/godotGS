@@ -9,8 +9,11 @@ var searchData=
   ['hlodfallback_6',['HlodFallback',['../structHlodFallback.html',1,'']]],
   ['hlodlevelrecordsample_7',['HlodLevelRecordSample',['../structGaussianSplatting_1_1HlodLevelRecordSample.html',1,'GaussianSplatting']]],
   ['hlodlevelrecordstatsgpu_8',['HlodLevelRecordStatsGPU',['../structHlodLevelRecordStatsGPU.html',1,'']]],
-  ['hlodnodestreamer_9',['HlodNodeStreamer',['../classHlodNodeStreamer.html',1,'']]],
-  ['hlodpagepool_10',['HlodPagePool',['../classgs__hlod__runtime_1_1HlodPagePool.html',1,'gs_hlod_runtime']]],
-  ['hlodviewidentity_11',['HlodViewIdentity',['../structHlodViewIdentity.html',1,'']]],
-  ['hlodviewoutcome_12',['HlodViewOutcome',['../structHlodViewOutcome.html',1,'']]]
+  ['hlodlightviewcut_9',['HlodLightViewCut',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html',1,'GaussianRenderFacadeState::ResourceState']]],
+  ['hlodlightviewidentity_10',['HlodLightViewIdentity',['../structRenderFrameContextManager_1_1HlodLightViewIdentity.html',1,'RenderFrameContextManager']]],
+  ['hlodlightviewstats_11',['HlodLightViewStats',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html',1,'GaussianRenderFacadeState::ResourceState']]],
+  ['hlodnodestreamer_12',['HlodNodeStreamer',['../classHlodNodeStreamer.html',1,'']]],
+  ['hlodpagepool_13',['HlodPagePool',['../classgs__hlod__runtime_1_1HlodPagePool.html',1,'gs_hlod_runtime']]],
+  ['hlodviewidentity_14',['HlodViewIdentity',['../structHlodViewIdentity.html',1,'']]],
+  ['hlodviewoutcome_15',['HlodViewOutcome',['../structHlodViewOutcome.html',1,'']]]
 ];

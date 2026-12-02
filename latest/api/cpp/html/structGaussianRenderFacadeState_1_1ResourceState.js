@@ -1,5 +1,7 @@
 var structGaussianRenderFacadeState_1_1ResourceState =
 [
+    [ "HlodLightViewCut", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut" ],
+    [ "HlodLightViewStats", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats" ],
     [ "ShadowLastPass", "structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass" ],
     [ "clear_hlod_level_drawn", "structGaussianRenderFacadeState_1_1ResourceState.html#a9c306c335686c89818584999c22f5b92", null ],
     [ "has_hlod_prepared_bundle", "structGaussianRenderFacadeState_1_1ResourceState.html#ae667862ce7e581b8165db43f660ff5e1", null ],
@@ -64,6 +66,8 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "hlod_last_refusal_reason", "structGaussianRenderFacadeState_1_1ResourceState.html#a9403d509d01ad4789e9eb1aa31355c69", null ],
     [ "hlod_level_drawn_nodes", "structGaussianRenderFacadeState_1_1ResourceState.html#af817a380998e36e4275991141a5df9c5", null ],
     [ "hlod_level_drawn_splats", "structGaussianRenderFacadeState_1_1ResourceState.html#af39648b28de81a57ece364a0bf5a57ae", null ],
+    [ "hlod_light_view_cuts", "structGaussianRenderFacadeState_1_1ResourceState.html#a45502ba8789b449c43792060aa828a8f", null ],
+    [ "hlod_light_view_stats", "structGaussianRenderFacadeState_1_1ResourceState.html#ac08219fd00d15937e7cafa6efcb6fbcf", null ],
     [ "hlod_lod_off_not_admitted_frames", "structGaussianRenderFacadeState_1_1ResourceState.html#aa3abc662f1649b4adbe17e709326168a", null ],
     [ "hlod_object_tail_overflow_rebuilds", "structGaussianRenderFacadeState_1_1ResourceState.html#a5871db24edb333d7cd8cf32c0bd04b18", null ],
     [ "hlod_objects_only", "structGaussianRenderFacadeState_1_1ResourceState.html#ad764ff0a48de2c83d2251ff79810c69d", null ],
@@ -101,6 +105,7 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "hlod_shadow_light_view", "structGaussianRenderFacadeState_1_1ResourceState.html#ad8e7856d7222fcc3644a3b0733ebe159", null ],
     [ "hlod_shadow_offscreen_stats", "structGaussianRenderFacadeState_1_1ResourceState.html#a9625ae1083b3047fa26a2939eaa3a02f", null ],
     [ "hlod_shadow_owner_margin", "structGaussianRenderFacadeState_1_1ResourceState.html#aa45a242b4102508b717308b999b7f52f", null ],
+    [ "hlod_shadow_record_world_drawn", "structGaussianRenderFacadeState_1_1ResourceState.html#a96e90d85484da25159a896b7d908c27b", null ],
     [ "hlod_shadow_row_animated", "structGaussianRenderFacadeState_1_1ResourceState.html#a46f982f708f549f968f53b3759cd94ad", null ],
     [ "hlod_shadow_row_margins", "structGaussianRenderFacadeState_1_1ResourceState.html#acf2299f9882b26cba4ad54a62f626b51", null ],
     [ "hlod_shadow_rows_bundle_builds", "structGaussianRenderFacadeState_1_1ResourceState.html#aade66c568095a938ceb89cb48c1be321", null ],

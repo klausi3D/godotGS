@@ -105,6 +105,7 @@ var searchData=
   ['gs_5fmax_5ftile_5fkey_5ftile_5fbits_102',['GS_MAX_TILE_KEY_TILE_BITS',['../namespacegs__overlap__drop.html#a1ed078c54bc4bdb14227619482639b05',1,'gs_overlap_drop']]],
   ['gs_5fmax_5ftile_5fkey_5ftile_5fmask_103',['GS_MAX_TILE_KEY_TILE_MASK',['../namespacegs__overlap__drop.html#af56ee38e198d2d479b3058395255d592',1,'gs_overlap_drop']]],
   ['gs_5fsplat_5fref_5fatlas_5findex_5fmask_104',['GS_SPLAT_REF_ATLAS_INDEX_MASK',['../namespacegs__splat__ref.html#abfcf275ee63142e2c2e2ba7b74af5357',1,'gs_splat_ref']]],
-  ['guard_5fx_105',['guard_x',['../structgs__shadow__face__cull_1_1View.html#a3a8340044b43482f6dc1b37d283518ad',1,'gs_shadow_face_cull::View']]],
-  ['guard_5fy_106',['guard_y',['../structgs__shadow__face__cull_1_1View.html#a9d351bb135070fbe2954c8690e75aa58',1,'gs_shadow_face_cull::View']]]
+  ['guard_5fworld_105',['guard_world',['../structgs__light__view__cut_1_1Volume.html#a4167543ece0c1366340af1f87e6926e7',1,'gs_light_view_cut::Volume']]],
+  ['guard_5fx_106',['guard_x',['../structgs__shadow__face__cull_1_1View.html#a3a8340044b43482f6dc1b37d283518ad',1,'gs_shadow_face_cull::View']]],
+  ['guard_5fy_107',['guard_y',['../structgs__shadow__face__cull_1_1View.html#a9d351bb135070fbe2954c8690e75aa58',1,'gs_shadow_face_cull::View']]]
 ];

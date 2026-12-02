@@ -10,11 +10,12 @@ var searchData=
   ['lfd_7',['LFD',['../namespacespz.html#a19b51669532d1278d8601657d1097df6a954e5385154a68e932f1261df141df5e',1,'spz']]],
   ['lfu_8',['LFU',['../namespacespz.html#a19b51669532d1278d8601657d1097df6a96a74b4240085d5b2a73287deef3a5fa',1,'spz']]],
   ['light_5fview_5fcap_9',['LIGHT_VIEW_CAP',['../namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a5aa3aa7a23282290c433f9bab908fecd',1,'gs_shadow_caster']]],
-  ['light_5fview_5fdemand_10',['LIGHT_VIEW_DEMAND',['../namespacegs__shadow__caster.html#a17ba2ddb7fc4ca6645821430e47f1b5cafe03c479b8d2dcb478a46e5539745573',1,'gs_shadow_caster']]],
-  ['linear_11',['LINEAR',['../namespaceGaussianSplatting.html#a320ad77b8254199af4872e6e7894e85aaaac544aacc3615aada24897a215f5046',1,'GaussianSplatting']]],
-  ['loaddirect_12',['LoadDirect',['../classResidencyBudgetController.html#ae668726538d3e1c418ad6fbae5cde8e7a6ceea1655533846d8b745c4328135f09',1,'ResidencyBudgetController']]],
-  ['loading_13',['LOADING',['../classgs__hlod__runtime_1_1NodeResidency.html#a0c175f76a275ed75f0d10cc76a776f28acc4170137c1d43dbfbbf373dc265d100',1,'gs_hlod_runtime::NodeResidency::LOADING'],['../classgs__hlod__runtime_1_1ViewSet.html#a06d5685034fdcb3ae0ca9d9de819ba5fa1e76318ec268bea66c980e7cdbcbb15d',1,'gs_hlod_runtime::ViewSet::LOADING'],['../classNodeResidency.html#a0c175f76a275ed75f0d10cc76a776f28acc4170137c1d43dbfbbf373dc265d100',1,'NodeResidency::LOADING'],['../namespacegs__hlod__lod__off.html#a44292a62f5a23a2f5f8568b6aab2edc5af9f6955ebca09a484157c05f80acd65e',1,'gs_hlod_lod_off::LOADING']]],
-  ['lub_14',['LUB',['../namespacespz.html#a19b51669532d1278d8601657d1097df6a6b7678d7653d110d7c0a9b8c72c2dd4b',1,'spz']]],
-  ['luf_15',['LUF',['../namespacespz.html#a19b51669532d1278d8601657d1097df6ad84ae51df70f21738b169a4a0d26fb8f',1,'spz']]],
-  ['lz4_16',['LZ4',['../namespaceGaussianSplatting.html#a99553b051a5a76e68522bc7a274e8e70aca0c64c0de8f56bc573828ea6d764594',1,'GaussianSplatting']]]
+  ['light_5fview_5fcoverage_5fmiss_10',['LIGHT_VIEW_COVERAGE_MISS',['../namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a620a445ed9fa22b8b4d00fd828c24701',1,'gs_shadow_caster']]],
+  ['light_5fview_5fdemand_11',['LIGHT_VIEW_DEMAND',['../namespacegs__shadow__caster.html#a17ba2ddb7fc4ca6645821430e47f1b5cafe03c479b8d2dcb478a46e5539745573',1,'gs_shadow_caster']]],
+  ['linear_12',['LINEAR',['../namespaceGaussianSplatting.html#a320ad77b8254199af4872e6e7894e85aaaac544aacc3615aada24897a215f5046',1,'GaussianSplatting']]],
+  ['loaddirect_13',['LoadDirect',['../classResidencyBudgetController.html#ae668726538d3e1c418ad6fbae5cde8e7a6ceea1655533846d8b745c4328135f09',1,'ResidencyBudgetController']]],
+  ['loading_14',['LOADING',['../classgs__hlod__runtime_1_1NodeResidency.html#a0c175f76a275ed75f0d10cc76a776f28acc4170137c1d43dbfbbf373dc265d100',1,'gs_hlod_runtime::NodeResidency::LOADING'],['../classgs__hlod__runtime_1_1ViewSet.html#a06d5685034fdcb3ae0ca9d9de819ba5fa1e76318ec268bea66c980e7cdbcbb15d',1,'gs_hlod_runtime::ViewSet::LOADING'],['../classNodeResidency.html#a0c175f76a275ed75f0d10cc76a776f28acc4170137c1d43dbfbbf373dc265d100',1,'NodeResidency::LOADING'],['../namespacegs__light__view__cut.html#a0853aa023c751dbd536a0f9c2395773eaf9f6955ebca09a484157c05f80acd65e',1,'gs_light_view_cut::LOADING'],['../namespacegs__hlod__lod__off.html#a44292a62f5a23a2f5f8568b6aab2edc5af9f6955ebca09a484157c05f80acd65e',1,'gs_hlod_lod_off::LOADING']]],
+  ['lub_15',['LUB',['../namespacespz.html#a19b51669532d1278d8601657d1097df6a6b7678d7653d110d7c0a9b8c72c2dd4b',1,'spz']]],
+  ['luf_16',['LUF',['../namespacespz.html#a19b51669532d1278d8601657d1097df6ad84ae51df70f21738b169a4a0d26fb8f',1,'spz']]],
+  ['lz4_17',['LZ4',['../namespaceGaussianSplatting.html#a99553b051a5a76e68522bc7a274e8e70aca0c64c0de8f56bc573828ea6d764594',1,'GaussianSplatting']]]
 ];

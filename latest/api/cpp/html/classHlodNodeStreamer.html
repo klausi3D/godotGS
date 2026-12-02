@@ -147,7 +147,7 @@ Public Types</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
-<tr class="memitem:a4c4e128ac337c548cc3ed3c0078ba584" id="r_a4c4e128ac337c548cc3ed3c0078ba584"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4c4e128ac337c548cc3ed3c0078ba584">register_view</a> (uint64_t p_view_key, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">gs_hlod_runtime::CutRequest</a> &amp;p_request)</td></tr>
+<tr class="memitem:a39cb50512ee85a25b80e2050758f6156" id="r_a39cb50512ee85a25b80e2050758f6156"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a39cb50512ee85a25b80e2050758f6156">register_view</a> (uint64_t p_view_key, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">gs_hlod_runtime::CutRequest</a> &amp;p_request)</td></tr>
 <tr class="memitem:af44b87501b2f3fafda10fde423889aa1" id="r_af44b87501b2f3fafda10fde423889aa1"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af44b87501b2f3fafda10fde423889aa1">unregister_view</a> (uint64_t p_view_key)</td></tr>
 <tr class="memitem:a00bc75e215f71958c594330e397ea454" id="r_a00bc75e215f71958c594330e397ea454"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a00bc75e215f71958c594330e397ea454">registered_view_count</a> () const</td></tr>
 <tr class="memitem:a851a0fe8bff724dbed0eac9ab697177a" id="r_a851a0fe8bff724dbed0eac9ab697177a"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a851a0fe8bff724dbed0eac9ab697177a">registered_view_key</a> (uint32_t p_index) const</td></tr>
@@ -173,7 +173,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:ae03a8fcf679c8bc6f55795e2d3267b9d" id="r_ae03a8fcf679c8bc6f55795e2d3267b9d"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="classgs__hlod__runtime_1_1NodeResidency.html">gs_hlod_runtime::NodeResidency</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae03a8fcf679c8bc6f55795e2d3267b9d">get_residency</a> () const</td></tr>
 <tr class="memitem:aaba6096e3edac777a548544e8ccbe2d8" id="r_aaba6096e3edac777a548544e8ccbe2d8"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaba6096e3edac777a548544e8ccbe2d8">update</a> (RenderingDevice *p_device, const <a class="el" href="structHlodNodeStreamer_1_1Buffers.html">Buffers</a> &amp;p_buffers, const <a class="el" href="structgs__hlod__runtime_1_1DesiredRecord.html">gs_hlod_runtime::DesiredRecord</a> *p_desired, uint32_t p_desired_count, const <a class="el" href="structgs__hlod__runtime_1_1DrawRecord.html">gs_hlod_runtime::DrawRecord</a> *p_drawn, uint32_t p_drawn_count, uint64_t p_owner=0)</td></tr>
 <tr class="memitem:ae07fcd1fd4af3bb0397ceb7c9865d4f3" id="r_ae07fcd1fd4af3bb0397ceb7c9865d4f3"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae07fcd1fd4af3bb0397ceb7c9865d4f3">transition_workspace_bytes</a> () const</td></tr>
-<tr class="memitem:a64f42777018ec6b3f9f53dd97537bc1e" id="r_a64f42777018ec6b3f9f53dd97537bc1e"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a64f42777018ec6b3f9f53dd97537bc1e">admission_workspace_bytes</a> () const</td></tr>
+<tr class="memitem:a586533a9995ffa40db179e1c6d823897" id="r_a586533a9995ffa40db179e1c6d823897"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a586533a9995ffa40db179e1c6d823897">admission_workspace_bytes</a> (uint32_t p_incoming_views=0) const</td></tr>
 <tr class="memitem:aa9dd339ac08ac3e490135e6f7cf829d1" id="r_aa9dd339ac08ac3e490135e6f7cf829d1"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa9dd339ac08ac3e490135e6f7cf829d1">capture_placement_reserve</a> (const <a class="el" href="structgs__hlod__runtime_1_1CutHistory_1_1Result.html">gs_hlod_runtime::CutHistory::Result</a> &amp;p_cut)</td></tr>
 <tr class="memitem:a290e7fff5bf385be4107db8b2885a102" id="r_a290e7fff5bf385be4107db8b2885a102"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structHlodNodeStreamer_1_1Telemetry.html">Telemetry</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a290e7fff5bf385be4107db8b2885a102">get_telemetry</a> () const</td></tr>
 <tr class="memitem:a003acea7d565779ff3e4ac69e35ec7b4" id="r_a003acea7d565779ff3e4ac69e35ec7b4"><td class="memItemLeft" align="right" valign="top">Array&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a003acea7d565779ff3e4ac69e35ec7b4">get_pressure_eviction_events</a> () const</td></tr>
@@ -191,6 +191,7 @@ Static Public Member Functions</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-attribs" class="groupheader"><a id="pub-static-attribs" name="pub-static-attribs"></a>
 Static Public Attributes</h2></td></tr>
+<tr class="memitem:a82c14af67570f003f0ba51cee317cef7" id="r_a82c14af67570f003f0ba51cee317cef7"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a82c14af67570f003f0ba51cee317cef7">MAX_REGISTERED_VIEWS</a> = <a class="el" href="classgs__hlod__runtime_1_1NodeResidency.html#aa0bad7319e9a8b7aaf306c42559b9082">gs_hlod_runtime::NodeResidency::MAX_OWNERS</a></td></tr>
 <tr class="memitem:a9e4f1bf727f4b03b3a8c0c20ac2943f5" id="r_a9e4f1bf727f4b03b3a8c0c20ac2943f5"><td class="memItemLeft" align="right" valign="top">static constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9e4f1bf727f4b03b3a8c0c20ac2943f5">DRAIN_STALL_WARN_USEC</a> = 100 * 1000</td></tr>
 </table>
 <a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Member Enumeration Documentation</h2>
@@ -283,8 +284,8 @@ Static Public Attributes</h2></td></tr>
 </div>
 </div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
-<a id="a64f42777018ec6b3f9f53dd97537bc1e" name="a64f42777018ec6b3f9f53dd97537bc1e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a64f42777018ec6b3f9f53dd97537bc1e">&#9670;&#160;</a></span>admission_workspace_bytes()</h2>
+<a id="a586533a9995ffa40db179e1c6d823897" name="a586533a9995ffa40db179e1c6d823897"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a586533a9995ffa40db179e1c6d823897">&#9670;&#160;</a></span>admission_workspace_bytes()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -292,7 +293,7 @@ Static Public Attributes</h2></td></tr>
         <tr>
           <td class="memname">uint64_t HlodNodeStreamer::admission_workspace_bytes </td>
           <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_incoming_views</em></span><span class="paramdefsep"> = </span><span class="paramdefval">0</span></td><td>)</td>
           <td> const</td>
         </tr>
       </table>
@@ -883,14 +884,14 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="a4c4e128ac337c548cc3ed3c0078ba584" name="a4c4e128ac337c548cc3ed3c0078ba584"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4c4e128ac337c548cc3ed3c0078ba584">&#9670;&#160;</a></span>register_view()</h2>
+<a id="a39cb50512ee85a25b80e2050758f6156" name="a39cb50512ee85a25b80e2050758f6156"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a39cb50512ee85a25b80e2050758f6156">&#9670;&#160;</a></span>register_view()</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">void HlodNodeStreamer::register_view </td>
+          <td class="memname">bool HlodNodeStreamer::register_view </td>
           <td>(</td>
           <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_view_key</em></span>, </td>
         </tr>
@@ -1214,6 +1215,28 @@ Static Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t HlodNodeStreamer::DRAIN_STALL_WARN_USEC = 100 * 1000</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a82c14af67570f003f0ba51cee317cef7" name="a82c14af67570f003f0ba51cee317cef7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a82c14af67570f003f0ba51cee317cef7">&#9670;&#160;</a></span>MAX_REGISTERED_VIEWS</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t HlodNodeStreamer::MAX_REGISTERED_VIEWS = <a class="el" href="classgs__hlod__runtime_1_1NodeResidency.html#aa0bad7319e9a8b7aaf306c42559b9082">gs_hlod_runtime::NodeResidency::MAX_OWNERS</a></td>
         </tr>
       </table>
   </td>

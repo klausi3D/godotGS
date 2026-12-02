@@ -419,8 +419,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_scene_cull.cpp",
-      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
-      "lines_added": 222,
+      "last_touch_commit": "44b35ed8367a70ec508153155c24ce6da2be3f02",
+      "lines_added": 234,
       "lines_deleted": 45,
       "new_path": "servers/rendering/renderer_scene_cull.cpp",
       "old_path": "servers/rendering/renderer_scene_cull.cpp",
@@ -2286,8 +2286,8 @@
     {
       "deletion_commit": null,
       "display_path": "servers/rendering/renderer_scene_cull.cpp",
-      "last_touch_commit": "447463216b2972aefa0ef28f2ac11a95c56ad8de",
-      "lines_added": 222,
+      "last_touch_commit": "44b35ed8367a70ec508153155c24ce6da2be3f02",
+      "lines_added": 234,
       "lines_deleted": 45,
       "new_path": "servers/rendering/renderer_scene_cull.cpp",
       "old_path": "servers/rendering/renderer_scene_cull.cpp",
@@ -2560,7 +2560,7 @@
       ]
     },
     "fork_base_commit": "876b290332ec6f2e6d173d08162a02aa7e6ca46d",
-    "head_commit": "1d9b6c8bc884ee0104856a3d091becae4c325fbe",
+    "head_commit": "44b35ed8367a70ec508153155c24ce6da2be3f02",
     "head_ref": "HEAD",
     "label": "Godot 4.5 stable fork-point commit",
     "rename_threshold": "70%",
