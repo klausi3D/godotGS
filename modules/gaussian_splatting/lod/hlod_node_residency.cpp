@@ -686,6 +686,37 @@ uint64_t NodeResidency::transition_workspace_bytes() const {
 	return total;
 }
 
+uint64_t NodeResidency::owner_slot_bytes() const {
+	// make_owner_slot(): groups (count + 2), parked and held (count), group_order (count + 2) and hold_list (count). A
+	// LocalVector reserves at least 2 elements. Every term is rounded up as allocation_bytes() rounds, so the sum bounds
+	// what transition_workspace_bytes() charges for the slot (it charges each of these capacities at most once).
+	const uint64_t count = nodes.size();
+	const uint64_t at_least_two = MAX(count, uint64_t(2));
+	uint64_t groups_bytes = 0, parked_bytes = 0, held_bytes = 0, order_bytes = 0, hold_bytes = 0;
+	if (!allocation_bytes(count + 2, sizeof(Group), groups_bytes) || !allocation_bytes(at_least_two, sizeof(OwnerNode), parked_bytes) ||
+			!allocation_bytes(at_least_two, 1, held_bytes) || !allocation_bytes(count + 2, sizeof(uint32_t), order_bytes) ||
+			!allocation_bytes(at_least_two, sizeof(uint32_t), hold_bytes)) {
+		return UINT64_MAX;
+	}
+	const uint64_t parts[] = { groups_bytes, parked_bytes, held_bytes, order_bytes, hold_bytes };
+	uint64_t total = 0;
+	for (uint64_t part : parts) {
+		if (part > UINT64_MAX - total) { return UINT64_MAX; }
+		total += part;
+	}
+	return total;
+}
+
+uint64_t NodeResidency::transition_workspace_bytes_for_owners(uint32_t p_owners) const {
+	const uint64_t current = transition_workspace_bytes();
+	const uint32_t target = MIN(p_owners, MAX_OWNERS);
+	if (current == UINT64_MAX || nodes.is_empty() || target <= owners.size()) { return current; }
+	const uint64_t slot = owner_slot_bytes();
+	const uint64_t missing = target - owners.size();
+	if (slot == UINT64_MAX || slot > (UINT64_MAX - current) / missing) { return UINT64_MAX; }
+	return current + missing * slot;
+}
+
 NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, uint32_t p_count, LocalVector<Ticket> &r_tickets,
 		const TransitionGroup *p_transitions, const uint32_t *p_kept, uint32_t p_kept_count) {
 	RequestResult out;

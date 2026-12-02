@@ -2517,6 +2517,26 @@ uint64_t HlodNodeStreamer::transition_workspace_bytes() const {
 			(uint64_t(demand_instance_scratch.get_capacity()) + owner_instances_scratch.get_capacity()) * sizeof(uint64_t);
 }
 
+uint64_t HlodNodeStreamer::admission_workspace_bytes() const {
+	// update(): more than one registered view makes every view an owner, each with its own slot (one instance per view).
+	uint32_t owners = views.size() > 1 ? views.size() : 0u;
+#ifdef TESTS_ENABLED
+	// #1598 FORCING control, a runtime switch: the owner slots are charged only once update() made them, after the view
+	// was admitted (as before #1598). The admission gate (test_hlod_page_store_streamer.cpp) must then turn red.
+	if (OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_HLOD_OWNER_RESERVE_AFTER_ADMISSION") == "1") {
+		owners = 0;
+	}
+#endif
+	const uint64_t current = transition_workspace_bytes();
+	const uint64_t residency_now = residency.transition_workspace_bytes();
+	const uint64_t residency_owned = residency.transition_workspace_bytes_for_owners(owners);
+	if (current == UINT64_MAX || residency_now == UINT64_MAX || residency_owned == UINT64_MAX ||
+			residency_owned - residency_now > UINT64_MAX - current) {
+		return UINT64_MAX; // Cannot be represented: the admission refuses (ViewSet treats it as over budget).
+	}
+	return current + (residency_owned - residency_now);
+}
+
 void HlodNodeStreamer::capture_placement_reserve(const gs_hlod_runtime::CutHistory::Result &p_cut) {
 	telemetry.placement_reserve_state = active && p_cut.status != gs_hlod_runtime::CutHistory::INVALID ?
 			p_cut.placement_reserve_state : gs_hlod_runtime::CutHistory::RESERVE_ABSENT;

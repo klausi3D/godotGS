@@ -3473,8 +3473,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         const bool displaced_world = wind_rows.count() > 0 && row_displaced(wind_rows.instances[0]) && wind_d_max > 0.0;
         // P0 absent: no ViewSet view, so nothing is reserved for its history.
         const uint64_t histories = world_present ? hlod_view_reservation_bytes(world.nodes(), views, displaced_world) : 0u;
-        const uint64_t transitions = state.hlod_streaming ? state.hlod_streamer->transition_workspace_bytes() : 0;
-        const uint64_t cpu_reservation = transitions > UINT64_MAX - histories ? UINT64_MAX : histories + transitions;
+        // #1598: with the owner slots the registered views will hold (equal to transition_workspace_bytes() for one view).
+        const uint64_t cpu_reservation = hlod_mandatory_cpu_reservation_bytes(histories);
         mandatory_bytes = ResidentAtlasBudget::hlod_mandatory_outstanding_bytes(grid_bytes, tile->get_hlod_scratch_outstanding_bytes(scratch_params),
                 cpu_reservation);
     }
@@ -3818,12 +3818,6 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         snapshot.budget.physical_bytes = state.device_vram_ledger.headroom();
         snapshot.assets.resize(1);
         snapshot.instances.resize(1);
-        gs_hlod_runtime::SnapshotAsset &asset = snapshot.assets.write[0];
-        asset.asset_key = state.hlod_prepared_owner_key;
-        asset.data = input;
-        asset.bake_rule_revision = 0;
-        // Whole-tree bundle: everything it holds is resident. Streamed bundle: only nodes the streamer has validated
-        // and completely uploaded (resident-ready) are visible to the selector, so a cut can only name drawable nodes.
         if (state.hlod_streaming) {
             // The publication boundary of a staged edit: commit, adopt, then select, structurally (one function, tested).
             served = hlod_stream_commit_boundary();
@@ -3835,13 +3829,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 state.hlod_reason = "hlod_edit_commit_unusable";
                 return false;
             }
-            asset.data = served;
-            asset.resident = state.hlod_streamer->resident_mask();
-        } else {
-            asset.resident.clear();
         }
-        // Shared CPU transition metadata is charged once through the existing asset ledger, not job B or RD bytes.
-        asset.payload_bytes = state.hlod_streaming ? state.hlod_streamer->transition_workspace_bytes() : 0;
+        // Key, served snapshot, resident mask and the transition charge (#1598: the owner slot of the view registered above).
+        form_hlod_world_snapshot_asset(served, snapshot.assets.write[0]);
         gs_hlod_runtime::SnapshotInstance &instance = snapshot.instances.write[0];
         instance.instance_key = 1;
         instance.asset_index = 0;
@@ -4622,6 +4612,48 @@ void GaussianSplatRenderer::register_hlod_known_view(const HlodViewIdentity &p_i
     if (state.hlod_streamer.is_null()) { return; }
     sync_hlod_known_view(*state.hlod_streamer.ptr(),
             [this](uint64_t p_key) { return frame_context_manager.is_hlod_view_live(p_key); }, p_identity, p_request);
+}
+
+// #1598: the streamed world's CPU transition charge at one of prepare_hlod_frame's two charge sites.
+enum class HlodTransitionChargeSite { MANDATORY_HEADROOM, ASSET_PAYLOAD };
+
+static uint64_t hlod_transition_charge(const GaussianRenderFacadeState::ResourceState &p_state, HlodTransitionChargeSite p_site) {
+    if (!p_state.hlod_streaming || p_state.hlod_streamer.is_null()) { return 0; }
+#ifdef TESTS_ENABLED
+    // Wiring MUTATION control (Codex P1 on #1600), a runtime switch: the named site charges transition_workspace_bytes(),
+    // the slots that already exist, as before #1598. Values: headroom, payload, both. The publisher gate in
+    // test_hlod_editable_regions.cpp ("#1598 ... publisher") must then turn red.
+    if (OS::get_singleton()) {
+        const String mutation = OS::get_singleton()->get_environment("GODOTGS_TEST_HLOD_PUBLISHER_TRANSITION_CHARGE");
+        const char *site = p_site == HlodTransitionChargeSite::MANDATORY_HEADROOM ? "headroom" : "payload";
+        if (mutation == "both" || mutation == site) { return p_state.hlod_streamer->transition_workspace_bytes(); }
+    }
+#endif
+    return p_state.hlod_streamer->admission_workspace_bytes();
+}
+
+uint64_t GaussianSplatRenderer::hlod_mandatory_cpu_reservation_bytes(uint64_t p_histories) const {
+    const uint64_t transitions = hlod_transition_charge(get_resource_state(), HlodTransitionChargeSite::MANDATORY_HEADROOM);
+    return transitions > UINT64_MAX - p_histories ? UINT64_MAX : p_histories + transitions;
+}
+
+void GaussianSplatRenderer::form_hlod_world_snapshot_asset(const Ref<GaussianSplatHlodRuntimeData> &p_served,
+        gs_hlod_runtime::SnapshotAsset &r_asset) const {
+    const auto &state = get_resource_state();
+    r_asset.asset_key = state.hlod_prepared_owner_key;
+    r_asset.data = p_served;
+    r_asset.bake_rule_revision = 0;
+    // Whole-tree bundle: everything it holds is resident. Streamed bundle: only nodes the streamer has validated and
+    // completely uploaded (resident-ready) are visible to the selector, so a cut can only name drawable nodes.
+    if (state.hlod_streaming) {
+        r_asset.resident = state.hlod_streamer->resident_mask();
+    } else {
+        r_asset.resident.clear();
+    }
+    // Shared CPU transition metadata is charged once through the existing asset ledger, not job B or RD bytes.
+    // #1598: the owner slot a newly registered view's first update() makes is charged here, before the ViewSet admits
+    // the view, so a tree near its budget refuses that view now instead of refusing an admitted view a frame later.
+    r_asset.payload_bytes = hlod_transition_charge(state, HlodTransitionChargeSite::ASSET_PAYLOAD);
 }
 
 void GaussianSplatRenderer::sync_hlod_known_view(HlodNodeStreamer &r_streamer, const std::function<bool(uint64_t)> &p_view_live,
