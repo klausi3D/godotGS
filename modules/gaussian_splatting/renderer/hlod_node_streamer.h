@@ -480,7 +480,9 @@ public:
 	// hold once it updates (ADR A7a: with more than one registered view each view is an owner of this residency, and its
 	// slot is made by its first update(), after the ViewSet admitted it). One registered view makes no slot, so this is
 	// transition_workspace_bytes() exactly. The world is one instance of the tree; instance owners are not anticipated.
-	uint64_t admission_workspace_bytes() const;
+	// #1601: `p_incoming_views` views that are not registered yet but will register and update in this frame count as
+	// registered views (the mandatory headroom reserves their slots before the optional growth).
+	uint64_t admission_workspace_bytes(uint32_t p_incoming_views = 0) const;
 
 	// Render-thread handoff after selection; begin_frame clears it if this frame never selects.
 	void capture_placement_reserve(const gs_hlod_runtime::CutHistory::Result &p_cut);
@@ -779,6 +781,11 @@ private:
 	LocalVector<gs_hlod_runtime::TransitionGroup> owner_transition_scratch;
 	// Render-thread confined; workers never read ownership or reconciliation scratch.
 	uint64_t transition_owner = 0;
+	struct OwnerStall {
+		uint64_t owner = 0;
+		uint32_t frames = 0;
+	};
+	LocalVector<OwnerStall> owner_stalls; // Telemetry::stall_frames per update owner (render or light view). Render thread.
 	uint64_t transition_instance = 0;
 	bool transition_owner_bound = false;
 	LocalVector<uint32_t> prefetch_scratch;

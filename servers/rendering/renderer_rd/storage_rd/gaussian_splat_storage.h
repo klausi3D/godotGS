@@ -95,6 +95,10 @@ public:
 	// Appends every slot that casts shadows and whose renderer belongs to p_scenario
 	// (GaussianSplatRenderer::get_shadow_scenario()), on screen or not. Render thread, once per scene render.
 	void gaussian_get_shadow_casters(RID p_scenario, PagedArray<RID> &r_slots) const;
+	// One-route PR-5b (#1599): this scene render's directional cascades, exactly as the cull formed them for the shadow
+	// passes that follow. Every shadow-casting HLOD renderer of p_scenario commits its light-view world cuts from them,
+	// before any shadow pass of the frame (modules/gaussian_splatting/renderer/hlod_light_view_cut.h). Render thread.
+	void gaussian_prepare_light_views(RID p_scenario, const gs_light_view_cut::FrameCascades &p_cascades) const;
 #endif
 };
 

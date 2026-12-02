@@ -1801,6 +1801,11 @@ bool hlod_build_bundle(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd,
 }
 }
 
+// The streamer's content-invalidation hook for the light views' owners (hlod_light_view_world_cut.cpp, one-route PR-5b).
+void gs_hlod_light_view_invalidate_content_range(void *p_context, uint32_t p_first_record, uint32_t p_record_count) {
+    hlod_invalidate_content_range(p_context, p_first_record, p_record_count);
+}
+
 void GaussianSplatRenderer::release_hlod_bundle(GaussianRenderFacadeState::HlodBundle &r_bundle) {
     // Until teardown, retain a conservative charge: RD deferred destruction has no
     // renderer-local completion fence. Never infer disposal from a frame count.
@@ -3469,12 +3474,15 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         }
         // Each admitted view (and this one, if it is new) is charged its history and draw records against the same
         // headroom every frame (ViewSet::admit_view / select): node_budget = the world's nodes, one world instance.
-        const uint32_t views = MIN<uint32_t>(frame_context_manager.get_hlod_view_set().view_count() + 1u, RenderFrameContextManager::HLOD_MAX_VIEWS);
+        // The ViewSet holds the render views and the light views (one-route PR-5b): every one of them is charged here.
+        const uint32_t views = MIN<uint32_t>(frame_context_manager.get_hlod_view_set().view_count() + 1u, RenderFrameContextManager::HLOD_MAX_ALL_VIEWS);
         const bool displaced_world = wind_rows.count() > 0 && row_displaced(wind_rows.instances[0]) && wind_d_max > 0.0;
         // P0 absent: no ViewSet view, so nothing is reserved for its history.
         const uint64_t histories = world_present ? hlod_view_reservation_bytes(world.nodes(), views, displaced_world) : 0u;
         // #1598: with the owner slots the registered views will hold (equal to transition_workspace_bytes() for one view).
-        const uint64_t cpu_reservation = hlod_mandatory_cpu_reservation_bytes(histories);
+        // #1601: and the slot of THIS view when it is new: it registers only after the optional growth below
+        // (register_hlod_known_view), so the growth must not spend the bytes its admission needs.
+        const uint64_t cpu_reservation = hlod_mandatory_cpu_reservation_bytes(histories, hlod_incoming_owner_views(p_context.render_buffers));
         mandatory_bytes = ResidentAtlasBudget::hlod_mandatory_outstanding_bytes(grid_bytes, tile->get_hlod_scratch_outstanding_bytes(scratch_params),
                 cpu_reservation);
     }
@@ -4617,7 +4625,8 @@ void GaussianSplatRenderer::register_hlod_known_view(const HlodViewIdentity &p_i
 // #1598: the streamed world's CPU transition charge at one of prepare_hlod_frame's two charge sites.
 enum class HlodTransitionChargeSite { MANDATORY_HEADROOM, ASSET_PAYLOAD };
 
-static uint64_t hlod_transition_charge(const GaussianRenderFacadeState::ResourceState &p_state, HlodTransitionChargeSite p_site) {
+static uint64_t hlod_transition_charge(const GaussianRenderFacadeState::ResourceState &p_state, HlodTransitionChargeSite p_site,
+        uint32_t p_incoming_views = 0) {
     if (!p_state.hlod_streaming || p_state.hlod_streamer.is_null()) { return 0; }
 #ifdef TESTS_ENABLED
     // Wiring MUTATION control (Codex P1 on #1600), a runtime switch: the named site charges transition_workspace_bytes(),
@@ -4629,12 +4638,34 @@ static uint64_t hlod_transition_charge(const GaussianRenderFacadeState::Resource
         if (mutation == "both" || mutation == site) { return p_state.hlod_streamer->transition_workspace_bytes(); }
     }
 #endif
-    return p_state.hlod_streamer->admission_workspace_bytes();
+    return p_state.hlod_streamer->admission_workspace_bytes(p_incoming_views);
 }
 
-uint64_t GaussianSplatRenderer::hlod_mandatory_cpu_reservation_bytes(uint64_t p_histories) const {
-    const uint64_t transitions = hlod_transition_charge(get_resource_state(), HlodTransitionChargeSite::MANDATORY_HEADROOM);
+uint64_t GaussianSplatRenderer::hlod_mandatory_cpu_reservation_bytes(uint64_t p_histories, uint32_t p_incoming_views) const {
+    const uint64_t transitions = hlod_transition_charge(get_resource_state(), HlodTransitionChargeSite::MANDATORY_HEADROOM, p_incoming_views);
     return transitions > UINT64_MAX - p_histories ? UINT64_MAX : p_histories + transitions;
+}
+
+uint32_t GaussianSplatRenderer::hlod_incoming_owner_views(RenderSceneBuffersRD *p_buffers) const {
+    const auto &state = get_resource_state();
+    if (!state.hlod_streaming || state.hlod_streamer.is_null() || !p_buffers) { return 0; }
+    HlodViewIdentity identity;
+    if (!RenderFrameContextManager::acquire_hlod_identity(p_buffers, identity)) { return 0; }
+    return hlod_incoming_owner_views(RenderFrameContextManager::hlod_view_key(identity));
+}
+
+uint32_t GaussianSplatRenderer::hlod_incoming_owner_views(uint64_t p_view_key) const {
+    const auto &state = get_resource_state();
+    if (!state.hlod_streaming || state.hlod_streamer.is_null()) { return 0; }
+#ifdef TESTS_ENABLED
+    // #1601 FORCING control, a runtime switch: the mandatory headroom ignores a view that registers later in the frame (as
+    // before the fix). The ordered publisher gate (test_hlod_editable_regions.cpp, "#1601") must then turn red.
+    if (OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_HLOD_HEADROOM_IGNORES_INCOMING_VIEWS") == "1") { return 0; }
+#endif
+    for (uint32_t i = 0; i < state.hlod_streamer->registered_view_count(); ++i) {
+        if (state.hlod_streamer->registered_view_key(i) == p_view_key) { return 0; }
+    }
+    return 1;
 }
 
 void GaussianSplatRenderer::form_hlod_world_snapshot_asset(const Ref<GaussianSplatHlodRuntimeData> &p_served,

@@ -1,5 +1,7 @@
 #include "render_frame_context_manager.h"
 
+#include "hlod_light_view_cut.h"
+
 #include "core/object/object.h"
 #include "core/os/os.h"
 #include "core/os/mutex.h"
@@ -136,7 +138,12 @@ void RenderFrameContextManager::release_hlod_snapshot_data() {
 uint64_t RenderFrameContextManager::hlod_view_key(const HlodViewIdentity &p_identity) {
 	uint64_t h = uint64_t(p_identity.buffers);
 	h ^= p_identity.epoch + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
-	return h;
+	// The top bit marks light views (gs_light_view_cut::light_view_key): a render view's key never has it.
+	return h & ~(uint64_t(1) << 63);
+}
+
+uint64_t RenderFrameContextManager::HlodLightViewIdentity::key() const {
+	return gs_light_view_cut::light_view_key(viewport, light, cascade);
 }
 
 HlodFallback RenderFrameContextManager::hlod_fallback_for_admission(gs_hlod_runtime::ViewSet::AdmitStatus p_status) {
@@ -244,6 +251,13 @@ uint32_t RenderFrameContextManager::hlod_bound_view_count() const {
 }
 
 bool RenderFrameContextManager::is_hlod_view_live(uint64_t p_view_key) const {
+	if (gs_light_view_cut::is_light_view_key(p_view_key)) {
+		// A light view is live while it is bound: retire_light_views() drops it once its light, cascade or viewport is gone.
+		for (const HlodLightBinding &binding : hlod_light_bindings) {
+			if (binding.used && binding.identity.key() == p_view_key) { return true; }
+		}
+		return false;
+	}
 	for (const HlodBinding &binding : hlod_bindings) {
 		if (binding.used && hlod_view_key(binding.identity) == p_view_key) { return hlod_liveness(binding.identity); }
 	}
@@ -274,7 +288,7 @@ HlodViewOutcome RenderFrameContextManager::select_hlod_view(const HlodViewIdenti
 	p_spec.view_key = hlod_view_key(p_identity);
 	p_snapshot.views.resize(1);
 	p_snapshot.views.write[0] = p_spec;
-	p_snapshot.budget.max_views = HLOD_MAX_VIEWS;
+	p_snapshot.budget.max_views = HLOD_MAX_ALL_VIEWS; // Render views are bounded by hlod_bindings, light views apart.
 
 	// A buffers object that kept its id but changed epoch (free_data/configure), render target or snapshot
 	// owns a different view: drop the old one, so the view is re-admitted exactly where the old slot reset.
@@ -351,8 +365,121 @@ HlodViewOutcome RenderFrameContextManager::select_hlod_view(const HlodViewIdenti
 	return out;
 }
 
+void RenderFrameContextManager::drop_hlod_light_binding(HlodLightBinding &r_binding) {
+	if (r_binding.used) {
+		hlod_view_set.remove_view(r_binding.identity.key());
+	}
+	r_binding = HlodLightBinding();
+}
+
+uint32_t RenderFrameContextManager::hlod_bound_light_view_count() const {
+	uint32_t count = 0;
+	for (const HlodLightBinding &binding : hlod_light_bindings) { count += binding.used ? 1u : 0u; }
+	return count;
+}
+
+uint32_t RenderFrameContextManager::retire_light_views(uint64_t p_viewport, const LocalVector<uint64_t> &p_keep,
+		uint64_t p_server_frame, LocalVector<uint64_t> *r_retired) {
+	uint32_t retired = 0;
+	for (HlodLightBinding &binding : hlod_light_bindings) {
+		if (!binding.used) { continue; }
+		const uint64_t key = binding.identity.key();
+		const bool gone = binding.identity.viewport == p_viewport && !p_keep.has(key);
+		const bool idle = p_server_frame > binding.last_server_frame &&
+				p_server_frame - binding.last_server_frame >= HLOD_LIGHT_VIEW_IDLE_FRAMES;
+		if (!gone && !idle) { continue; }
+		if (r_retired) { r_retired->push_back(key); }
+		drop_hlod_light_binding(binding);
+		++retired;
+	}
+	return retired;
+}
+
+HlodViewOutcome RenderFrameContextManager::select_hlod_light_view(const HlodLightViewIdentity &p_identity, uint64_t p_source,
+		uint64_t p_server_frame, gs_hlod_runtime::SelectionSnapshot &p_snapshot, gs_hlod_runtime::ViewSpec p_spec) {
+	using ViewSet = gs_hlod_runtime::ViewSet;
+	HlodViewOutcome out;
+	p_spec.view_key = p_identity.key();
+	p_snapshot.views.resize(1);
+	p_snapshot.views.write[0] = p_spec;
+	p_snapshot.budget.max_views = HLOD_MAX_ALL_VIEWS;
+	HlodLightBinding *binding = nullptr;
+	for (HlodLightBinding &candidate : hlod_light_bindings) {
+		if (!candidate.used || candidate.identity.key() != p_spec.view_key) { continue; }
+		if (candidate.source == p_source) {
+			binding = &candidate;
+		} else {
+			drop_hlod_light_binding(candidate); // Another snapshot object: a different view, re-admitted from scratch.
+		}
+	}
+	auto admit = [&]() -> bool {
+		HlodLightBinding *slot = nullptr;
+		for (HlodLightBinding &candidate : hlod_light_bindings) {
+			if (!candidate.used) {
+				slot = &candidate;
+				break;
+			}
+		}
+		if (!slot) {
+			out.admit = ViewSet::REFUSED_VIEW_LIMIT;
+			out.fallback.reason = "hlod_light_view_limit";
+			return false;
+		}
+		const ViewSet::AdmitResult admitted = hlod_view_set.admit_view(p_snapshot, p_spec);
+		out.admit = admitted.status;
+		if (admitted.status != ViewSet::ADMITTED) {
+			out.fallback = hlod_fallback_for_admission(admitted.status);
+			return false;
+		}
+		slot->used = true;
+		slot->identity = p_identity;
+		slot->source = p_source;
+		binding = slot;
+		out.admitted_now = true;
+		return true;
+	};
+	if (!binding) {
+		if (!admit()) { return out; }
+	} else {
+		out.admit = ViewSet::ADMITTED;
+	}
+	for (int attempt = 0; attempt < 2; ++attempt) {
+		binding->last_server_frame = p_server_frame;
+		const ViewSet::SnapshotStatus snapshot_status = hlod_view_set.select(p_snapshot);
+		uint32_t count = 0;
+		const ViewSet::ViewResult *results = hlod_view_set.results(count);
+		bool found = false;
+		for (uint32_t i = 0; i < count; ++i) {
+			if (results[i].view_key == p_spec.view_key) {
+				out.view = results[i];
+				found = true;
+			}
+		}
+		if (snapshot_status == ViewSet::SNAPSHOT_INVALID || !found) {
+			out.fallback = hlod_fallback_for_snapshot(ViewSet::SNAPSHOT_INVALID);
+			return out;
+		}
+		if (out.view.reservation_exceeded && attempt == 0) {
+			drop_hlod_light_binding(*binding);
+			binding = nullptr;
+			if (!admit()) { return out; }
+			continue;
+		}
+		out.fallback = hlod_fallback_for_view(out.view);
+		if (out.fallback.reason == nullptr && snapshot_status != ViewSet::SNAPSHOT_OK) {
+			out.fallback = hlod_fallback_for_snapshot(snapshot_status);
+		}
+		if (out.active()) {
+			out.records = hlod_view_set.drawn(p_spec.view_key, out.record_count);
+		}
+		return out;
+	}
+	return out;
+}
+
 void RenderFrameContextManager::clear_hlod_views() {
 	for (HlodBinding &binding : hlod_bindings) { drop_hlod_binding(binding); }
+	for (HlodLightBinding &binding : hlod_light_bindings) { drop_hlod_light_binding(binding); }
 	hlod_snapshot = gs_hlod_runtime::SelectionSnapshot();
 	hlod_view_clock = 0;
 }

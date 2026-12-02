@@ -749,6 +749,10 @@ func _run() -> void:
 		# One-route PR-4: an object behind the camera shadows the visible floor from the light-view list (own bound).
 		if not await _run_light_view_object_proof():
 			return
+		# One-route PR-5b: a world occluder behind the camera shadows the visible floor from each cascade's own light-view
+		# world cut; a fast camera at a cascade edge misses no caster; eviction under pressure spares every owner (own bound).
+		if not await _run_light_view_world_proof():
+			return
 		# One-route PR-8: a world placed by a rigid node transform renders on the HLOD route (own wall-clock bound).
 		if not await _run_world_transform_proof():
 			return
@@ -4100,4 +4104,471 @@ func _run_shadow_latch_commit_proof_body() -> bool:
 	scene.queue_free()
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
+	return true
+
+
+# Light-view world cut (one-route PR-5b, #1599; renderer/hlod_light_view_cut.h). Every directional cascade of a world casts
+# the world from its own HLOD cut, committed at the frame boundary from this frame's cascades, never from the main view's
+# records. One streamed (paged) world: a slab in view and an occluder bar behind the camera, toward the light, whose
+# shadow falls on the floor the camera sees. Every judged frame is checked; readiness waits are wall-clock bound.
+#   gate 1 (world shadow from the light's view): the occluder's floor ROI is darker than the control (cast_shadow off) by
+#     SC_MAX_RATIO or more, the reference ROI unchanged; this frame's directional passes cast world records from their own
+#     cuts (shadow_caster_world_cut_splats > 0, none refused, no coverage miss, shadow_casters_rastered > 0).
+#     Control main_cut (GODOTGS_TEST_LIGHT_VIEW_MAIN_VIEW_CUT=1, the list before PR-5b): the predicate holds on no
+#     judged frame; the occluder's shadow is gone.
+#   gate 2 (fast camera at a cascade edge): four splits, split 1 set so the occluder's floor shadow lies just past cascade
+#     0's far edge; the camera moves LW_STEP metres per frame. Every frame: the shadow is there and no coverage miss.
+#     Control previous_frusta (GODOTGS_TEST_LIGHT_VIEW_PREVIOUS_FRUSTA=1: the cut selected for frame N-1's cascades, no
+#     margin): coverage misses on the moving frames, and those faces cast nothing.
+#     Control shifted (GODOTGS_TEST_LIGHT_VIEW_SHIFT_PRESELECTION=<m>): misses are counted; with the check off
+#     (GODOTGS_TEST_LIGHT_VIEW_COVERAGE_CHECK_OFF=1) the same shift goes unnoticed (0 misses): the check is what sees it.
+#   gate 3 (eviction protection under pressure): the same scene with a tight atlas budget and a camera sweep. Precondition
+#     hlod_stream_evicted_total grows (else the gate is NOT RUN and fails). No node an owner draws or holds is evicted
+#     (hlod_stream_evicted_owner_drawn_total does not grow), no drawn node is non-resident (main view and light views),
+#     and the route is active again with ready light views after the sweep (no LOADING livelock). The owners'
+#     starvation counters are reported. Control legacy (GODOTGS_TEST_HLOD_LEGACY_SHARED_OWNERS=1) is run by hand.
+const LW_TIMEOUT_MSEC := 180_000
+const LW_FRAMES := 16
+const LW_SETTLE_FRAMES := 4
+const LW_LIGHT_DIR := Vector3(0.0, -1.0, -2.0)
+const LW_CAMERA := Vector3(0.0, 3.0, 5.0)
+const LW_CAMERA_TARGET := Vector3(0.0, 0.0, -3.0)
+const LW_OCCLUDER_Y := 3.5
+const LW_OCCLUDER_Z := 9.0 # Behind the camera (it looks toward -Z from z = 5).
+const LW_VISIBLE_CENTER := Vector3(2.5, 1.0, -3.0)
+const LW_REFERENCE := Vector3(-2.5, 0.0, -1.0)
+const LW_STEP := 1.5 # Metres per frame along x in gate 2.
+const LW_PATH := 8 # Frames per sweep in gate 2 and 3.
+const LW_MAIN_CUT_ENV := "GODOTGS_TEST_LIGHT_VIEW_MAIN_VIEW_CUT"
+const LW_PREVIOUS_ENV := "GODOTGS_TEST_LIGHT_VIEW_PREVIOUS_FRUSTA"
+const LW_SHIFT_ENV := "GODOTGS_TEST_LIGHT_VIEW_SHIFT_PRESELECTION"
+const LW_CHECK_OFF_ENV := "GODOTGS_TEST_LIGHT_VIEW_COVERAGE_CHECK_OFF"
+const LW_ATLAS_SETTING := "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb"
+const LW_ATLAS_MB := 24 # Gate 3: the streamed atlas (about 130k records) holds a fraction of the 480k-splat world.
+const LW_STAT_KEYS := ["frame_count", "hlod_reason", "hlod_world_draw_records", "shadow_caster_frame", "shadow_casters_rastered",
+		"shadow_caster_world_cut_passes", "shadow_caster_world_cut_records", "shadow_caster_world_cut_splats",
+		"shadow_caster_world_cut_refused", "shadow_caster_world_cut_last_refusal", "hlod_light_view_coverage_miss",
+		"hlod_light_view_coverage_miss_total", "hlod_light_views", "hlod_light_views_ready", "hlod_light_views_loading",
+		"hlod_light_views_refused", "hlod_light_view_last_refusal", "hlod_light_view_records", "hlod_light_view_nonresident_drawn",
+		"hlod_light_view_cascade_selected_splats", "hlod_stream_nonresident_drawn", "shadow_caster_last_refusal"]
+
+
+# A slab of n x m splats, centred at `center`, horizontal, size sx x sz metres.
+func _lw_slab(data_pos: PackedVector3Array, center: Vector3, n: int, m: int, sx: float, sz: float) -> void:
+	for iz in range(m):
+		for ix in range(n):
+			data_pos.append(center + Vector3(-0.5 * sx + sx * (ix + 0.5) / n, 0.0, -0.5 * sz + sz * (iz + 0.5) / m))
+
+
+func _lw_world(bar_length: float, extra_rows: int) -> GaussianSplatWorld:
+	var pos := PackedVector3Array()
+	# More splats than one tree node holds (gs_hlod::kMaxNodeSplats = 16384), so the tree separates the slab in view from
+	# the occluder and the main view's cut can leave the occluder out (the main-cut control proves it does).
+	_lw_slab(pos, LW_VISIBLE_CENTER, 128, 128, 1.6, 1.6)
+	_lw_slab(pos, Vector3(0.0, LW_OCCLUDER_Y, LW_OCCLUDER_Z), int(bar_length * 48.0), 64, bar_length, 1.6)
+	# Gate 3: more world ground far from the camera, so a tight atlas must evict while the camera sweeps.
+	for r in range(extra_rows):
+		_lw_slab(pos, Vector3(-30.0 + 12.0 * (r % 6), 0.02, -10.0 - 8.0 * (r / 6)), 128, 128, 4.0, 4.0)
+	var data := GaussianData.new()
+	data.resize(pos.size())
+	var sc := PackedVector3Array()
+	var rot: Array[Quaternion] = []
+	var op := PackedFloat32Array()
+	var sh := PackedFloat32Array()
+	var grey := _wi_dc(Color(0.6, 0.6, 0.6))
+	for i in range(pos.size()):
+		sc.append(Vector3(0.03, 0.01, 0.03))
+		rot.append(Quaternion())
+		op.append(0.97)
+		sh.append_array(grey)
+	data.set_positions(pos)
+	data.set_scales(sc)
+	data.set_rotations(rot)
+	data.set_opacities(op)
+	data.set_spherical_harmonics(sh)
+	var w := GaussianSplatWorld.new()
+	w.gaussian_data = data
+	if w.bake_hlod() != OK or not w.has_hlod_tree():
+		return null
+	var path := "user://hlod_light_view_world_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
+	if w.save_hlod_paged(path) != OK:
+		return null
+	var loaded: GaussianSplatWorld = ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
+	return loaded if loaded != null and loaded.has_hlod_paged_source() else null
+
+
+func _lw_floor_point(p: Vector3) -> Vector3:
+	var d := LW_LIGHT_DIR.normalized()
+	return p + d * (p.y / -d.y)
+
+
+func _lw_sample(camera: Camera3D, renderer: GaussianSplatRenderer, occluder_x: float, what: String) -> Dictionary:
+	var img := get_root().get_texture().get_image()
+	if not _check(img != null and img.get_size() == WI_SIZE, "%s: viewport capture missing" % what):
+		return {}
+	var out := {}
+	var points := {"occluder": _lw_floor_point(Vector3(occluder_x, LW_OCCLUDER_Y, LW_OCCLUDER_Z)), "reference": LW_REFERENCE + Vector3(camera.position.x, 0.0, 0.0)}
+	for key in points:
+		if not _check(camera.is_position_in_frustum(points[key]), "%s: the %s floor ROI is not in the camera's view" % [what, key]):
+			return {}
+		var lum := _sc_roi(img, camera.unproject_position(points[key]))
+		if not _check(lum >= 0.0, "%s: %s ROI outside the target" % [what, key]):
+			return {}
+		out[key] = lum
+	var st := renderer.get_render_stats()
+	for key in LW_STAT_KEYS:
+		if not _check(st.has(key), "%s: missing renderer field %s" % [what, key]):
+			return {}
+	out["stats"] = st
+	return out
+
+
+# The gate predicate on one frame ("" when it holds). Gate 2's camera may see no world at all (main_world false): its
+# cascades still cast the occluder from their own cuts.
+func _lw_predicate(sample: Dictionary, control: Dictionary, main_world := true) -> String:
+	var st: Dictionary = sample["stats"]
+	if str(st["hlod_reason"]) != "active" or (main_world and int(st["hlod_world_draw_records"]) <= 0):
+		return "route %s, world records %s" % [st["hlod_reason"], st["hlod_world_draw_records"]]
+	if int(st["shadow_caster_frame"]) != int(st["frame_count"]) - 1 or int(st["shadow_casters_rastered"]) <= 0:
+		return "no fresh cast pass (shadow_caster_frame %s, frame_count %s, rastered %s, last refusal %s)" % [st["shadow_caster_frame"], st["frame_count"], st["shadow_casters_rastered"], st["shadow_caster_last_refusal"]]
+	if int(st["shadow_caster_world_cut_passes"]) <= 0 or int(st["shadow_caster_world_cut_splats"]) <= 0:
+		return "no world records from a light-view cut (passes %s, splats %s, views %s ready %s loading %s refused %s, last %s / %s)" % [st["shadow_caster_world_cut_passes"], st["shadow_caster_world_cut_splats"], st["hlod_light_views"], st["hlod_light_views_ready"], st["hlod_light_views_loading"], st["hlod_light_views_refused"], st["hlod_light_view_last_refusal"], st["shadow_caster_world_cut_last_refusal"]]
+	if int(st["shadow_caster_world_cut_refused"]) != 0 or int(st["hlod_light_view_coverage_miss"]) != 0:
+		return "world part refused on %s faces (%s), coverage misses %s" % [st["shadow_caster_world_cut_refused"], st["shadow_caster_world_cut_last_refusal"], st["hlod_light_view_coverage_miss"]]
+	var occluder := float(sample["occluder"]) / float(control["occluder"])
+	var reference := float(sample["reference"]) / float(control["reference"])
+	if occluder > SC_MAX_RATIO:
+		return "the world occluder behind the camera casts no shadow on the visible floor (ROI ratio %.3f > %.2f)" % [occluder, SC_MAX_RATIO]
+	if abs(reference - 1.0) > 1.0 - SC_GONE_RATIO:
+		return "the lit reference ROI changed (ratio %.3f): the darkening is not a local shadow" % reference
+	return ""
+
+
+func _lw_brief(sample: Dictionary, control: Dictionary) -> Dictionary:
+	var st: Dictionary = sample["stats"]
+	var out := {"occluder": float(sample["occluder"]) / float(control["occluder"]), "reference": float(sample["reference"]) / float(control["reference"])}
+	for key in ["frame_count", "shadow_casters_rastered", "shadow_caster_world_cut_passes", "shadow_caster_world_cut_records",
+			"shadow_caster_world_cut_splats", "shadow_caster_world_cut_refused", "shadow_caster_world_cut_last_refusal",
+			"hlod_light_view_coverage_miss", "hlod_light_views", "hlod_light_views_ready", "hlod_light_view_records",
+			"hlod_light_view_cascade_selected_splats", "hlod_world_draw_records", "shadow_caster_last_refusal"]:
+		out[key] = st[key]
+	return out
+
+
+func _run_light_view_world_proof() -> bool:
+	var saved := {}
+	for key in [LW_MAIN_CUT_ENV, LW_PREVIOUS_ENV, LW_SHIFT_ENV, LW_CHECK_OFF_ENV]:
+		saved[key] = OS.get_environment(key)
+	var atlas_before = ProjectSettings.get_setting(LW_ATLAS_SETTING, 0)
+	var ok: bool = await _run_light_view_world_proof_body()
+	for key in saved:
+		_lv_set_env(key, saved[key])
+	ProjectSettings.set_setting(LW_ATLAS_SETTING, atlas_before)
+	return ok
+
+
+func _lw_build_scene(world: GaussianSplatWorld, four_splits: bool) -> Dictionary:
+	var scene := Node3D.new()
+	get_root().add_child(scene)
+	_scene = scene
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color.BLACK
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 0.08
+	var world_env := WorldEnvironment.new()
+	world_env.environment = env
+	scene.add_child(world_env)
+	var camera := Camera3D.new()
+	camera.fov = 60.0
+	camera.near = 0.1
+	camera.far = 60.0
+	scene.add_child(camera)
+	camera.look_at_from_position(LW_CAMERA, LW_CAMERA_TARGET, Vector3.UP)
+	camera.make_current()
+	var light := DirectionalLight3D.new()
+	light.shadow_enabled = true
+	light.light_energy = 0.5
+	light.directional_shadow_max_distance = 30.0
+	if four_splits:
+		light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		# Split 1 just before the occluder's floor shadow: its view depth from the camera, minus a quarter metre.
+		var shadow_point := _lw_floor_point(Vector3(0.0, LW_OCCLUDER_Y, LW_OCCLUDER_Z))
+		var forward := (LW_CAMERA_TARGET - LW_CAMERA).normalized()
+		var depth := (shadow_point - LW_CAMERA).dot(forward)
+		light.directional_shadow_split_1 = clamp((depth - 0.25 - camera.near) / (light.directional_shadow_max_distance - camera.near), 0.01, 0.5)
+		light.directional_shadow_split_2 = 0.5
+		light.directional_shadow_split_3 = 0.75
+	else:
+		light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	scene.add_child(light)
+	light.look_at_from_position(Vector3(0.0, 12.0, 0.0), Vector3(0.0, 12.0, 0.0) + LW_LIGHT_DIR.normalized(), Vector3.UP)
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(60.0, 60.0)
+	var floor_material := StandardMaterial3D.new()
+	floor_material.albedo_color = Color.WHITE
+	floor_material.roughness = 1.0
+	floor_mesh.material = floor_material
+	var floor_node := MeshInstance3D.new()
+	floor_node.mesh = floor_mesh
+	floor_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	scene.add_child(floor_node)
+	var world_node := GaussianSplatWorld3D.new()
+	world_node.set_auto_apply_on_ready(false)
+	world_node.world = world
+	world_node.set_hlod_tau_px(0.5)
+	world_node.set_cast_shadow(false)
+	scene.add_child(world_node)
+	world_node.apply_world()
+	return {"scene": scene, "camera": camera, "light": light, "world_node": world_node}
+
+
+func _lw_wait_active(world_node: GaussianSplatWorld3D, deadline: int, what: String) -> GaussianSplatRenderer:
+	var renderer: GaussianSplatRenderer = null
+	var stable := 0
+	var last := {}
+	while Time.get_ticks_msec() < deadline and stable < 10:
+		await RenderingServer.frame_post_draw
+		renderer = world_node.get_renderer()
+		if renderer == null:
+			continue
+		last = renderer.get_render_stats()
+		stable = stable + 1 if str(last.get("hlod_reason", "")) == "active" and int(last.get("hlod_world_draw_records", 0)) > 0 else 0
+	if not _check(stable >= 10, "%s: the streamed world never became active (reason=%s)" % [what, last.get("hlod_reason", "MISSING")]):
+		return null
+	return renderer
+
+
+# Control samples along a camera path (cast_shadow off), one per path frame.
+func _lw_path_x(f: int) -> float:
+	var k := f % (2 * LW_PATH)
+	var i := k if k < LW_PATH else 2 * LW_PATH - k
+	return -0.5 * LW_STEP * LW_PATH + LW_STEP * i
+
+
+func _run_light_view_world_proof_body() -> bool:
+	var deadline := Time.get_ticks_msec() + LW_TIMEOUT_MSEC
+	var summary := {}
+	_metrics["light_view_world"] = summary
+	get_root().size = WI_SIZE # The ROIs are judged on a WI_SIZE capture, whatever ran before.
+	var world := _lw_world(4.0, 0)
+	if not _check(world != null, "light-view world: world bake/paged load failed"):
+		return false
+	var built := _lw_build_scene(world, false)
+	var camera: Camera3D = built["camera"]
+	var world_node: GaussianSplatWorld3D = built["world_node"]
+	if not _check(not camera.is_position_in_frustum(Vector3(0.0, LW_OCCLUDER_Y, LW_OCCLUDER_Z)) and camera.is_position_in_frustum(LW_VISIBLE_CENTER), "light-view world: the scene does not put the occluder behind the camera and the slab in view"):
+		return false
+	var renderer := await _lw_wait_active(world_node, deadline, "light-view world")
+	if renderer == null:
+		return false
+	# Control: the world casts nothing.
+	var control_samples: Array = []
+	for f in range(LW_FRAMES):
+		if not await _no_frame(deadline, "light-view world, control"):
+			return false
+		var s := _lw_sample(camera, renderer, 0.0, "light-view world, control frame %d" % f)
+		if s.is_empty():
+			return false
+		control_samples.append(s)
+	var control := {"occluder": _sc_mean(control_samples, "occluder"), "reference": _sc_mean(control_samples, "reference")}
+	summary["control"] = control
+	if not _check(control["occluder"] > 0.1 and control["reference"] > 0.1 and control["reference"] < 0.95, "light-view world: the control floor is unlit or saturated (%s)" % control):
+		return false
+	world_node.set_cast_shadow(true)
+	# Gate 1. Wait (wall clock) for the first frame that holds, then every judged frame must hold.
+	var why := "no frame"
+	var sample := {}
+	while Time.get_ticks_msec() < deadline:
+		if not await _no_frame(deadline, "light-view world, cast"):
+			return false
+		sample = _lw_sample(camera, renderer, 0.0, "light-view world, cast")
+		if sample.is_empty():
+			return false
+		why = _lw_predicate(sample, control)
+		summary["cast_wait_last"] = why
+		if why.is_empty():
+			break
+	if not _check(why.is_empty(), "light-view world (gate 1): the world occluder behind the camera never shadowed the visible floor: %s" % why):
+		return false
+	for f in range(LW_FRAMES):
+		if not await _no_frame(deadline, "light-view world, cast"):
+			return false
+		sample = _lw_sample(camera, renderer, 0.0, "light-view world, cast frame %d" % f)
+		if sample.is_empty():
+			return false
+		why = _lw_predicate(sample, control)
+		if not _check(why.is_empty(), "light-view world (gate 1) frame %d: %s" % [f, why]):
+			return false
+	summary["gate1"] = _lw_brief(sample, control)
+	if not _sc_save(get_root().get_texture().get_image(), "light_view_world_cast", summary):
+		return false
+	# Control main_cut: the directional passes take the main view's world records (before PR-5b).
+	_lv_set_env(LW_MAIN_CUT_ENV, "1")
+	var held := 0
+	var judged := 0
+	for f in range(LW_FRAMES + LW_SETTLE_FRAMES):
+		if not await _no_frame(deadline, "light-view world, main cut"):
+			return false
+		sample = _lw_sample(camera, renderer, 0.0, "light-view world, main cut frame %d" % f)
+		if sample.is_empty():
+			return false
+		if f < LW_SETTLE_FRAMES:
+			continue
+		judged += 1
+		held += 1 if _lw_predicate(sample, control).is_empty() else 0
+		if not _check(float(sample["occluder"]) / float(control["occluder"]) >= SC_GONE_RATIO, "light-view world, main cut frame %d: the occluder still shadows the floor (%s)" % [f, _lw_brief(sample, control)]):
+			return false
+	_lv_set_env(LW_MAIN_CUT_ENV, "")
+	summary["main_cut"] = {"judged": judged, "predicate_held": held, "last": _lw_brief(sample, control)}
+	if not _check(judged == LW_FRAMES and held == 0, "light-view world: the main-view-cut control held the gate predicate on %d of %d frames" % [held, judged]):
+		return false
+	await _no_free(built["scene"])
+	if not await _run_light_view_cascade_edge_proof(deadline, summary):
+		return false
+	return await _run_light_view_eviction_proof(deadline, summary)
+
+
+# Gate 2: four splits, the occluder's floor shadow just past cascade 0's far edge, the camera moving LW_STEP m per frame.
+func _lw_run_path(camera: Camera3D, renderer: GaussianSplatRenderer, frames: int, deadline: int, what: String, scale := 1.0) -> Array:
+	var out: Array = []
+	for f in range(frames):
+		var x := _lw_path_x(f) * scale
+		camera.look_at_from_position(LW_CAMERA + Vector3(x, 0.0, 0.0), LW_CAMERA_TARGET + Vector3(x, 0.0, 0.0), Vector3.UP)
+		if not await _no_frame(deadline, what):
+			return []
+		var s := _lw_sample(camera, renderer, x, "%s frame %d" % [what, f])
+		if s.is_empty():
+			return []
+		s["x"] = x
+		out.append(s)
+	return out
+
+
+func _run_light_view_cascade_edge_proof(deadline: int, summary: Dictionary) -> bool:
+	var world := _lw_world(24.0, 0) # A bar long enough to shadow the floor under every camera position of the path.
+	if not _check(world != null, "light-view cascade edge: world bake/paged load failed"):
+		return false
+	var built := _lw_build_scene(world, true)
+	var camera: Camera3D = built["camera"]
+	var world_node: GaussianSplatWorld3D = built["world_node"]
+	var renderer := await _lw_wait_active(world_node, deadline, "light-view cascade edge")
+	if renderer == null:
+		return false
+	var path_frames := 2 * LW_PATH
+	# Control along the path (nothing casts): per path position.
+	var control_path := await _lw_run_path(camera, renderer, path_frames, deadline, "light-view cascade edge, control")
+	if control_path.is_empty():
+		return false
+	world_node.set_cast_shadow(true)
+	# Settle (wall clock): the light views ready at the first path position.
+	var ready := false
+	var settle_why := "no frame"
+	while Time.get_ticks_msec() < deadline and not ready:
+		var settle := await _lw_run_path(camera, renderer, 1, deadline, "light-view cascade edge, settle")
+		if settle.is_empty():
+			return false
+		settle_why = _lw_predicate(settle[0], control_path[0], false)
+		ready = settle_why.is_empty()
+	if not _check(ready, "light-view cascade edge: the light views never became ready: %s" % settle_why):
+		return false
+	var gate_path := await _lw_run_path(camera, renderer, path_frames, deadline, "light-view cascade edge, cast")
+	if gate_path.is_empty():
+		return false
+	for f in range(path_frames):
+		var why := _lw_predicate(gate_path[f], control_path[f], false)
+		if not _check(why.is_empty(), "light-view cascade edge (gate 2) frame %d at x=%.2f: %s" % [f, gate_path[f]["x"], why]):
+			return false
+	summary["gate2"] = {"frames": path_frames, "step_m": LW_STEP, "split_1": built["light"].directional_shadow_split_1,
+			"last": _lw_brief(gate_path[-1], control_path[-1])}
+	# Control previous_frusta: the cut is selected for frame N-1's cascades, no margin. Moving frames must miss.
+	_lv_set_env(LW_PREVIOUS_ENV, "1")
+	var lagged := await _lw_run_path(camera, renderer, path_frames, deadline, "light-view cascade edge, previous frusta")
+	_lv_set_env(LW_PREVIOUS_ENV, "")
+	if lagged.is_empty():
+		return false
+	var misses := 0
+	var held := 0
+	for f in range(1, path_frames):
+		misses += int(lagged[f]["stats"]["hlod_light_view_coverage_miss"])
+		held += 1 if _lw_predicate(lagged[f], control_path[f], false).is_empty() else 0
+	summary["previous_frusta"] = {"coverage_misses": misses, "predicate_held": held, "frames": path_frames - 1}
+	if not _check(misses > 0 and held < path_frames - 1, "light-view cascade edge: the frame-lagged control was not caught (misses %d, predicate held on %d of %d)" % [misses, held, path_frames - 1]):
+		return false
+	# Control shifted pre-computation: counted with the check, unnoticed without it.
+	var texel := 0.0
+	_lv_set_env(LW_SHIFT_ENV, "0.5")
+	var shifted := await _lw_run_path(camera, renderer, LW_SETTLE_FRAMES, deadline, "light-view cascade edge, shifted")
+	_lv_set_env(LW_CHECK_OFF_ENV, "1")
+	var unchecked := await _lw_run_path(camera, renderer, LW_SETTLE_FRAMES, deadline, "light-view cascade edge, shifted, check off")
+	_lv_set_env(LW_CHECK_OFF_ENV, "")
+	_lv_set_env(LW_SHIFT_ENV, "")
+	if shifted.is_empty() or unchecked.is_empty():
+		return false
+	var shifted_misses := 0
+	var unchecked_misses := 0
+	for f in range(1, LW_SETTLE_FRAMES):
+		shifted_misses += int(shifted[f]["stats"]["hlod_light_view_coverage_miss"])
+		unchecked_misses += int(unchecked[f]["stats"]["hlod_light_view_coverage_miss"])
+	summary["shifted"] = {"misses_checked": shifted_misses, "misses_check_off": unchecked_misses}
+	if not _check(shifted_misses > 0 and unchecked_misses == 0, "light-view cascade edge: the shifted pre-computation control (misses with the check %d, without %d)" % [shifted_misses, unchecked_misses]):
+		return false
+	await _no_free(built["scene"])
+	return true
+
+
+# Gate 3: a tight atlas and a camera sweep: evictions happen, and none of them takes a node an owner draws or holds.
+func _run_light_view_eviction_proof(deadline: int, summary: Dictionary) -> bool:
+	ProjectSettings.set_setting(LW_ATLAS_SETTING, LW_ATLAS_MB)
+	var world := _lw_world(24.0, 24)
+	if not _check(world != null, "light-view eviction: world bake/paged load failed"):
+		return false
+	var built := _lw_build_scene(world, true)
+	var camera: Camera3D = built["camera"]
+	var world_node: GaussianSplatWorld3D = built["world_node"]
+	world_node.set_cast_shadow(true)
+	var renderer := await _lw_wait_active(world_node, deadline, "light-view eviction")
+	if renderer == null:
+		return false
+	var first := renderer.get_render_stats()
+	for key in ["hlod_stream_evicted_total", "hlod_stream_evicted_owner_drawn_total", "hlod_stream_owners", "hlod_stream_owner_starved_passes_total", "hlod_stream_owner_starve_streak_max", "hlod_stream_nonresident_drawn", "hlod_light_view_nonresident_drawn"]:
+		if not _check(first.has(key), "light-view eviction: missing renderer field %s" % key):
+			return false
+	var sweeps := 0
+	var last := first
+	while Time.get_ticks_msec() < deadline and sweeps < 6:
+		# A wide sweep (+-24 m): the world beyond the atlas comes into both the camera's and the cascades' demand.
+		var frames := await _lw_run_path(camera, renderer, 2 * LW_PATH, deadline, "light-view eviction, sweep %d" % sweeps, 4.0)
+		if frames.is_empty():
+			return false
+		last = frames[-1]["stats"]
+		sweeps += 1
+	var evictions := int(last["hlod_stream_evicted_total"]) - int(first["hlod_stream_evicted_total"])
+	var owner_drawn_evicted := int(last["hlod_stream_evicted_owner_drawn_total"] if last["hlod_stream_evicted_owner_drawn_total"] != null else -1) - int(first["hlod_stream_evicted_owner_drawn_total"] if first["hlod_stream_evicted_owner_drawn_total"] != null else 0)
+	var report := {"atlas_records": last.get("hlod_stream_atlas_records", -1), "evictions": evictions, "evicted_owner_drawn": owner_drawn_evicted, "owners": last["hlod_stream_owners"],
+			"owner_starved_passes_total": last["hlod_stream_owner_starved_passes_total"], "owner_starve_streak_max": last["hlod_stream_owner_starve_streak_max"],
+			"nonresident_drawn": last["hlod_stream_nonresident_drawn"], "light_view_nonresident_drawn": last["hlod_light_view_nonresident_drawn"], "sweeps": sweeps,
+			"atlas_mb": LW_ATLAS_MB, "legacy_owners_env": OS.get_environment("GODOTGS_TEST_HLOD_LEGACY_SHARED_OWNERS") == "1"}
+	summary["gate3"] = report
+	if not _check(evictions > 0, "light-view eviction (gate 3): NOT RUN, no eviction under the tight atlas (%s)" % report):
+		return false
+	if not _check(last["hlod_stream_owners"] != null and int(last["hlod_stream_owners"]) >= 2, "light-view eviction (gate 3): the light views are not owners of the residency (%s)" % report):
+		return false
+	if not _check(owner_drawn_evicted == 0 and int(last["hlod_stream_nonresident_drawn"]) == 0 and int(last["hlod_light_view_nonresident_drawn"]) == 0, "light-view eviction (gate 3): a node an owner draws or holds was evicted or drawn non-resident (%s)" % report):
+		return false
+	# No LOADING livelock: parked, the route is active with every light view ready again within the deadline.
+	camera.look_at_from_position(LW_CAMERA, LW_CAMERA_TARGET, Vector3.UP)
+	var settled := false
+	var st := {}
+	while Time.get_ticks_msec() < deadline and not settled:
+		await RenderingServer.frame_post_draw
+		st = renderer.get_render_stats()
+		settled = str(st["hlod_reason"]) == "active" and int(st["hlod_light_views"]) > 0 and int(st["hlod_light_views_ready"]) == int(st["hlod_light_views"])
+	report["settled"] = settled
+	report["settled_reason"] = st.get("hlod_reason", "MISSING")
+	report["settled_light_views"] = "%s/%s" % [st.get("hlod_light_views_ready", -1), st.get("hlod_light_views", -1)]
+	if not _check(settled, "light-view eviction (gate 3): LOADING livelock, the route or its light views never became ready again (%s)" % report):
+		return false
+	await _no_free(built["scene"])
 	return true

@@ -55,6 +55,23 @@ class RenderFrameContextManager {
 public:
 	// One shared ViewSet budget slot per live render view; matches the four views the renderer keeps.
 	static constexpr uint32_t HLOD_MAX_VIEWS = 4;
+	// Light views (one-route PR-5b, #1599; renderer/hlod_light_view_cut.h): one per directional cascade and viewport, kept
+	// apart from the render views: up to four cascades for each of the four render views. One more light view is refused
+	// with a visible reason (WorldRefusal::VIEW_LIMIT), never by evicting a live one.
+	static constexpr uint32_t HLOD_MAX_LIGHT_VIEWS = 4 * HLOD_MAX_VIEWS;
+	// Every view the shared ViewSet may hold (its ResidencyBudget::max_views for either kind).
+	static constexpr uint32_t HLOD_MAX_ALL_VIEWS = HLOD_MAX_VIEWS + HLOD_MAX_LIGHT_VIEWS;
+	// A light view not selected for this many RenderingServer frames (its light, cascade or viewport is gone) is retired.
+	static constexpr uint64_t HLOD_LIGHT_VIEW_IDLE_FRAMES = 8;
+
+	// Identity of a light view: viewport, light and cascade (gs_light_view_cut::light_view_key). Independent of
+	// RenderSceneBuffersRD.
+	struct HlodLightViewIdentity {
+		uint64_t viewport = 0;
+		uint64_t light = 0;
+		uint32_t cascade = 0;
+		uint64_t key() const;
+	};
 
 	struct FrameState {
 		std::atomic<uint32_t> visible_splat_count{0};
@@ -126,6 +143,16 @@ public:
 	HlodViewOutcome select_hlod_view(const HlodViewIdentity &p_identity, uint64_t p_source,
 			gs_hlod_runtime::SelectionSnapshot &p_snapshot, gs_hlod_runtime::ViewSpec p_spec);
 	uint32_t hlod_bound_view_count() const;
+	// The light-view counterpart of select_hlod_view (one-route PR-5b): admits (or reuses) the light view's ViewSet view and
+	// runs one selection for it. A new light view beyond HLOD_MAX_LIGHT_VIEWS is refused (admit REFUSED_VIEW_LIMIT, reason
+	// "hlod_light_view_limit"); no live view is evicted for it. `p_server_frame` stamps the binding (retire_light_views).
+	HlodViewOutcome select_hlod_light_view(const HlodLightViewIdentity &p_identity, uint64_t p_source, uint64_t p_server_frame,
+			gs_hlod_runtime::SelectionSnapshot &p_snapshot, gs_hlod_runtime::ViewSpec p_spec);
+	// Retires the light views of `p_viewport` that `p_keep` (this scene render's light-view keys) no longer names, and every
+	// light view idle for HLOD_LIGHT_VIEW_IDLE_FRAMES RS frames. Returns how many; r_retired receives their keys.
+	uint32_t retire_light_views(uint64_t p_viewport, const LocalVector<uint64_t> &p_keep, uint64_t p_server_frame,
+			LocalVector<uint64_t> *r_retired = nullptr);
+	uint32_t hlod_bound_light_view_count() const;
 	// Whether the view with this ViewSet key is still bound AND its buffers/epoch are still the live ones. False for an
 	// unknown key. Used to retire per-view registrations kept elsewhere (the node streamer's known views).
 	bool is_hlod_view_live(uint64_t p_view_key) const;
@@ -157,6 +184,14 @@ private:
 		uint64_t last_used = 0;
 	};
 	HlodBinding hlod_bindings[HLOD_MAX_VIEWS];
+	struct HlodLightBinding {
+		bool used = false;
+		HlodLightViewIdentity identity;
+		uint64_t source = 0;
+		uint64_t last_server_frame = 0;
+	};
+	HlodLightBinding hlod_light_bindings[HLOD_MAX_LIGHT_VIEWS];
+	void drop_hlod_light_binding(HlodLightBinding &r_binding);
 	HlodLivenessCheck hlod_liveness = &default_hlod_liveness;
 	gs_hlod_runtime::ViewSet hlod_view_set;
 	gs_hlod_runtime::SelectionSnapshot hlod_snapshot;
