@@ -245,6 +245,10 @@ struct ResourceState {
     // invalidated at the start of every main-view preparation and on release; the shadow passes of the next frame draw
     // it. hlod_draw_list_uploads counts writes of the relative bundle's draw list (the record keys on it). Render thread only.
     gs_shadow_caster::FrameRecord hlod_shadow_caster_record;
+    // The record above was published by a main view whose world cut was active (not an idle or refused streamed world,
+    // which draws its objects alone). Only then do the light views cast the world (PR-5b): a world the camera does not
+    // show yet casts no shadow either, as before. Render thread only.
+    bool hlod_shadow_record_world_drawn = false;
     gs_shadow_refresh::PublishedContent hlod_shadow_content; // Render thread; one bounded CPU snapshot, no GPU ownership.
     gs_shadow_refresh::ContentIndex hlod_shadow_index; // Rebuilt once per owner/view before all light queries.
     // Light-view caster demand (hlod_shadow_light_view.h, one-route PR-4): the light views' list of one RS frame (the main
@@ -274,6 +278,7 @@ struct ResourceState {
         uint64_t origin_revision = 0;
         uint64_t draw_generation = 0; // ViewResult::draw_generation: the cut's own generation.
         Vector3 anchor;
+        InstanceDataGPU world_row = {}; // The row 0 the offsets and supports were formed for.
         gs_light_view_cut::Volume volume;
         double texel_world_size = 0.0;
         gs_light_view_cut::WorldRefusal refusal = gs_light_view_cut::WorldRefusal::NO_CUT;

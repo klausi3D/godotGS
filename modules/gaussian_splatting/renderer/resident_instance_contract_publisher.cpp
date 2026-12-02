@@ -1859,6 +1859,7 @@ void GaussianSplatRenderer::release_hlod_resources(bool p_renderer_teardown) {
     state.hlod_instance_refresh_failed_asset_generation = 0;
     state.hlod_instance_rows = 0;
     state.hlod_shadow_caster_record = gs_shadow_caster::FrameRecord(); // The buffers it names are gone.
+    state.hlod_shadow_record_world_drawn = false;
     state.hlod_shadow_content = gs_shadow_refresh::PublishedContent();
     state.hlod_shadow_index = gs_shadow_refresh::ContentIndex();
     state.hlod_shadow_face_cull.clear();
@@ -2264,6 +2265,7 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
         state.hlod_instance_asset_generation = asset_generation;
         state.hlod_instance_refresh_failed_asset_generation = 0;
         state.hlod_shadow_caster_record = gs_shadow_caster::FrameRecord();
+        state.hlod_shadow_record_world_drawn = false;
         state.hlod_instance_draws.clear();
         state.hlod_active = false;
         instance_asset_remap.asset_to_dense_id.clear();
@@ -3316,6 +3318,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         state.hlod_instance_view_frame = get_frame_state().frame_counter;
         // Shadow casters draw only a list an ACTIVE main view uploaded; an idle or refused view rewrites or abandons it.
         state.hlod_shadow_caster_record = gs_shadow_caster::FrameRecord();
+        state.hlod_shadow_record_world_drawn = false;
         MutexLock refusal_lock(state.hlod_instance_refusal_mutex);
         state.hlod_instance_refused_keys.clear();
         // A submitted world the objects-only bundle cannot draw (renderer/hlod_objects_only.h): counted per main view.
@@ -4092,6 +4095,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // The next frame's shadow passes draw exactly this list (renderer/hlod_shadow_caster_plan.h): its offsets were
         // formed against spec.camera, its objects are the admitted ones.
         publish_shadow_casters(selected_count, world_record_splats);
+        // The world was drawn by this view (an active cut, possibly empty in its frustum): its light views may cast it.
+        state.hlod_shadow_record_world_drawn = world_present;
     }
     return true;
 }

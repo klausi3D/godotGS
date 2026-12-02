@@ -131,10 +131,19 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 	if (!world_present) { return; } // An objects-only bundle has no world to cut; its objects need no admission.
 	WorldRefusal common = WorldRefusal::NONE;
 	const char *common_reason = "";
-	if (!state.has_hlod_prepared_bundle() || !state.hlod_relative.buffers.hlod_relative || !record.valid ||
+	// The rows this RS frame's passes draw with, synced (and latched) now, exactly as the first pass would sync them: the
+	// cut's offsets and supports must be formed for the world row of THIS frame, never the previous one (a moving world).
+	const gs_shadow_caster::Refusal rows_refusal = record.valid ? refresh_hlod_shadow_rows() : gs_shadow_caster::Refusal::NO_ACTIVE_HLOD_VIEW;
+	if (rows_refusal != gs_shadow_caster::Refusal::NONE) {
+		common = WorldRefusal::NO_ANCHOR;
+		common_reason = gs_shadow_caster::refusal_reason(rows_refusal);
+	} else if (!state.has_hlod_prepared_bundle() || !state.hlod_relative.buffers.hlod_relative || !record.valid ||
 			record.bundle_builds != state.hlod_bundle_builds || state.hlod_instance_row_data.instances.is_empty()) {
 		common = WorldRefusal::NO_ANCHOR;
 		common_reason = "no_active_main_view_record";
+	} else if (!state.hlod_shadow_record_world_drawn) {
+		common = WorldRefusal::NO_ANCHOR;
+		common_reason = "main_view_world_not_active"; // An idle or refused world casts its objects alone, as it draws them.
 	} else if (state.hlod_streaming && (state.hlod_streamer.is_null() || !state.hlod_streamer->is_active())) {
 		common = WorldRefusal::FAILED;
 		common_reason = "hlod_streamer_inactive";
@@ -209,6 +218,7 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 		cut.server_frame = server_frame;
 		cut.bundle_builds = state.hlod_bundle_builds;
 		cut.anchor = record.camera;
+		cut.world_row = world_row;
 		cut.origin_revision = origin_revision;
 		cut.texel_world_size = cascade.texel_world_size;
 		cut.refusal = common;

@@ -85,6 +85,7 @@ using GaussianSplatting::ScopedGpuMarker;
 #include "hlod_shadow_caster_plan.h"
 #include "hlod_light_view_cut.h"
 #include <cstdint>
+#include <cstring>
 #include <algorithm>
 #include <memory>
 #include <type_traits>
@@ -2395,8 +2396,11 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
             world_cut_pass ? find_hlod_light_view_cut(r_result.light_id, uint32_t(MAX(r_result.light_pass.pass_index, 0))) : nullptr;
     WorldRefusal world_refusal = !world_cut_pass ? WorldRefusal::NONE : (world_cut ? world_cut->refusal : WorldRefusal::NO_CUT);
     if (world_refusal == WorldRefusal::NONE && world_cut &&
-            (world_cut->bundle_builds != state.hlod_bundle_builds || world_cut->anchor != record.camera)) {
-        world_refusal = WorldRefusal::FAILED; // Formed for another bundle or anchor: never drawn against this one.
+            (world_cut->bundle_builds != state.hlod_bundle_builds || world_cut->anchor != record.camera ||
+                    state.hlod_instance_row_data.instances.is_empty() ||
+                    memcmp(&world_cut->world_row, &state.hlod_instance_row_data.instances[0], sizeof(InstanceDataGPU)) != 0)) {
+        // Formed for another bundle, anchor or world placement: never drawn against this one.
+        world_refusal = WorldRefusal::FAILED;
     }
     bool coverage_miss = false;
     if (world_refusal == WorldRefusal::NONE && world_cut) {
