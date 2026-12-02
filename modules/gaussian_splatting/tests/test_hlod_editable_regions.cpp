@@ -13,6 +13,7 @@ extern "C" int test_hlod_editable_regions_cpp_force_link() { return 0; }
 #include "../renderer/hlod_node_pack.h"
 #include "../renderer/hlod_node_streamer.h"
 #include "../renderer/gaussian_splat_renderer.h"
+#include "../renderer/hlod_light_view_cut.h"
 #include "core/config/project_settings.h"
 #include "core/crypto/crypto_core.h"
 #include "core/io/file_access.h"
@@ -2308,6 +2309,148 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4] the publisher charges a second vie
 		manager.set_hlod_liveness_check(nullptr);
 		streamer->shutdown();
 	}
+}
+
+// #1601 (Codex on #1600), in prepare_hlod_frame's real order for a view that appears: the mandatory headroom
+// (hlod_mandatory_cpu_reservation_bytes with hlod_incoming_owner_views of the view), then the optional growth, which here
+// spends every byte the mandatory reserve leaves, then the registration (register_hlod_known_view), then the admission
+// (form_hlod_world_snapshot_asset + select_hlod_view) against what the growth left. The reserve held the new view's owner
+// slot, so the view is admitted. FORCING control: GODOTGS_TEST_HLOD_HEADROOM_IGNORES_INCOMING_VIEWS=1 (the order before
+// the fix: the headroom saw only registered views) leaves the growth the slot's bytes, and the view is REFUSED_BUDGET at
+// its admission: this case must then turn red.
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4] the mandatory headroom reserves a new view's owner slot before the optional growth, in the publisher's order (#1601)") {
+	World w;
+	if (!build_world(w, 0, true, 120000)) { return; }
+	const uint32_t nodes = uint32_t(w.paged->nodes.size());
+	GS_NEED(nodes > 1);
+	uint64_t views_bytes = 0; // Both views' ViewSet reservations, measured by a first run with an unlimited budget.
+	for (int run = 0; run < 2; ++run) {
+		CAPTURE(run);
+		Ref<GaussianSplatRenderer> renderer;
+		renderer.instantiate();
+		GS_NEED(renderer.is_valid());
+		Ref<HlodNodeStreamer> streamer = install_streamer(*renderer.ptr(), w.paged, Ref<GaussianSplatHlodRuntimeData>());
+		GS_NEED(streamer.is_valid());
+		RenderFrameContextManager &manager = renderer->test_get_frame_context_manager();
+		manager.set_hlod_liveness_check(&every_view_live);
+		const HlodViewIdentity view_a = known_view_identity(401, 11, 5);
+		const HlodViewIdentity view_b = known_view_identity(402, 12, 5);
+		Caps caps;
+		caps.splat_budget = UINT32_MAX;
+		caps.node_budget = nodes;
+		caps.record_budget = 1e12;
+		ViewSpec spec;
+		spec.camera = Vector3(0, 0, 50);
+		spec.frustum_enabled = false;
+		spec.focal_pixels = 100.0;
+		spec.caps = caps;
+		const CutRequest known = far_view(nodes, 1.0e9);
+		SelectionSnapshot snapshot;
+		// Registration, commit boundary, the publisher's asset and the admission of one view, against `p_budget`.
+		auto admit = [&](const HlodViewIdentity &p_id, uint64_t p_budget, HlodViewOutcome &r_out) -> bool {
+			renderer->register_hlod_known_view(p_id, known);
+			const Ref<GaussianSplatHlodRuntimeData> served = renderer->hlod_stream_commit_boundary();
+			if (served.is_null()) {
+				FAIL("#1601 gate: the commit boundary served no snapshot");
+				return false;
+			}
+			snapshot = SelectionSnapshot();
+			snapshot.hierarchy_revision = 1;
+			snapshot.budget.physical_bytes = p_budget;
+			snapshot.assets.resize(1);
+			snapshot.instances.resize(1);
+			renderer->form_hlod_world_snapshot_asset(served, snapshot.assets.write[0]);
+			SnapshotInstance &instance = snapshot.instances.write[0];
+			instance.instance_key = 1;
+			instance.asset_index = 0;
+			instance.caps = caps;
+			r_out = manager.select_hlod_view(p_id, served->get_instance_id(), snapshot, spec);
+			streamer->update(nullptr, HlodNodeStreamer::Buffers(), nullptr, 0, nullptr, 0, RenderFrameContextManager::hlod_view_key(p_id));
+			return true;
+		};
+		// Frame 1: view A alone (registered, admitted, updated).
+		HlodViewOutcome a;
+		if (!admit(view_a, UINT64_MAX / 4, a)) { return; }
+		CHECK(a.admit == ViewSet::ADMITTED);
+		CHECK(renderer->hlod_incoming_owner_views(RenderFrameContextManager::hlod_view_key(view_a)) == 0);
+		// Frame 2, view B appears. (1) The mandatory headroom, B not registered yet.
+		const uint64_t key_b = RenderFrameContextManager::hlod_view_key(view_b);
+		const uint32_t incoming = renderer->hlod_incoming_owner_views(key_b);
+		const uint64_t mandatory = renderer->hlod_mandatory_cpu_reservation_bytes(views_bytes, incoming);
+		const uint64_t with_slots = streamer->transition_workspace_bytes() - streamer->get_residency().transition_workspace_bytes() +
+				streamer->get_residency().transition_workspace_bytes_for_owners(2);
+		// (2) The optional growth spends everything the mandatory reserve leaves: the admission sees exactly the reserve.
+		const uint64_t after_growth = run == 0 ? UINT64_MAX / 4 : mandatory;
+		// (3) Registration and (4) admission, in that order.
+		HlodViewOutcome b;
+		if (!admit(view_b, after_growth, b)) { return; }
+		if (run == 0) {
+			ViewSet::Ledger ledger;
+			CHECK(manager.get_hlod_view_set().ledger(snapshot, ledger));
+			views_bytes = ledger.view_bytes;
+			if (b.admit != ViewSet::ADMITTED || views_bytes == 0) {
+				FAIL("#1601 gate: the measuring run admitted no second view");
+				return;
+			}
+		} else {
+			CHECK(incoming == 1); // B was not registered when the headroom was charged.
+			CHECK(mandatory == views_bytes + with_slots); // Its owner slot was reserved there, before the growth.
+			CHECK(b.admit == ViewSet::ADMITTED); // So the growth could not take it: B is admitted.
+			CHECK(b.admitted_now);
+			CHECK(renderer->hlod_incoming_owner_views(key_b) == 0); // Registered now: never reserved twice.
+		}
+		manager.set_hlod_liveness_check(nullptr);
+		streamer->shutdown();
+	}
+}
+
+// PR-5b review (Codex P1, thread 4767373458): the streamer registered at most 8 views and dropped the ninth silently, while
+// the ViewSet admits 20 (RenderFrameContextManager::HLOD_MAX_ALL_VIEWS); the ninth was admitted without edit_feasible()
+// and without its owner slot. One main view plus two directional lights with four cascades each (9 views) are all
+// registered and all charged; one view beyond the shared capacity is refused visibly (false: the publisher and the
+// light-view hook refuse it before its admission). FORCING control: GODOTGS_TEST_HLOD_STREAMER_LEGACY_VIEW_CAPACITY=1
+// (the old capacity of 8) must turn this case red.
+TEST_CASE("[GaussianSplatting][HLOD][LightView][PagedV4] a main view and two lights of four cascades are all registered and charged; one view beyond the capacity is refused") {
+	World w;
+	if (!build_world(w, 0, true, 60000)) { return; }
+	const uint32_t nodes = uint32_t(w.paged->nodes.size());
+	GS_NEED(nodes > 1);
+	Ref<GaussianSplatRenderer> renderer;
+	renderer.instantiate();
+	GS_NEED(renderer.is_valid());
+	Ref<HlodNodeStreamer> streamer = install_streamer(*renderer.ptr(), w.paged, Ref<GaussianSplatHlodRuntimeData>());
+	GS_NEED(streamer.is_valid());
+	RenderFrameContextManager &manager = renderer->test_get_frame_context_manager();
+	manager.set_hlod_liveness_check(&every_view_live);
+	const CutRequest known = far_view(nodes, 1.0e9);
+	CHECK(renderer->register_hlod_known_view(known_view_identity(501, 13, 5), known));
+	uint32_t registered = 1;
+	for (uint64_t light = 0; light < 2; ++light) {
+		for (uint32_t cascade = 0; cascade < 4; ++cascade) {
+			CAPTURE(light);
+			CAPTURE(cascade);
+			const bool ok = renderer->register_hlod_light_view(gs_light_view_cut::light_view_key(9, 700 + light, cascade), known);
+			CHECK(ok);
+			registered += ok ? 1u : 0u;
+		}
+	}
+	CHECK(registered == 9);
+	CHECK(streamer->registered_view_count() == 9);
+	// All nine are charged: the admission workspace holds nine owner slots.
+	const uint64_t nine = streamer->transition_workspace_bytes() - streamer->get_residency().transition_workspace_bytes() +
+			streamer->get_residency().transition_workspace_bytes_for_owners(9);
+	CHECK(streamer->admission_workspace_bytes() == nine);
+	// Fill to the shared capacity; one more is refused, and re-registering a known view still succeeds.
+	for (uint32_t i = streamer->registered_view_count(); i < HlodNodeStreamer::MAX_REGISTERED_VIEWS; ++i) {
+		CHECK(renderer->register_hlod_light_view(gs_light_view_cut::light_view_key(10, 800 + i, 0), known));
+	}
+	CHECK(streamer->registered_view_count() == HlodNodeStreamer::MAX_REGISTERED_VIEWS);
+	CHECK(HlodNodeStreamer::MAX_REGISTERED_VIEWS >= RenderFrameContextManager::HLOD_MAX_ALL_VIEWS);
+	CHECK_FALSE(renderer->register_hlod_light_view(gs_light_view_cut::light_view_key(11, 999, 0), known));
+	CHECK(streamer->registered_view_count() == HlodNodeStreamer::MAX_REGISTERED_VIEWS);
+	CHECK(renderer->register_hlod_light_view(gs_light_view_cut::light_view_key(9, 700, 0), known));
+	manager.set_hlod_liveness_check(nullptr);
+	streamer->shutdown();
 }
 
 }

@@ -49,6 +49,17 @@ Added `INSTANCE_GAUSSIAN_SPLAT` to the `InstanceType` enum between
 Implementation of the above — instance creation, culling logic, visibility
 indexing for gaussian splat instances.
 
+One-route PR-5b (#1599), +12 lines inside the existing
+`#ifdef MODULE_GAUSSIAN_SPLATTING_ENABLED` block of `_render_scene()` that
+precedes the shadow-map setup: the directional cascades the cull has just formed
+(`_light_instance_setup_directional_shadow`: projection, transform and texel size
+of each `cull.shadows[i].cascades[j]`, keyed by the light's scene instance and
+cascade index) are handed to `GaussianSplatStorage::gaussian_prepare_light_views()`
+before any shadow pass runs. Each HLOD world commits its light-view world cuts
+from exactly the frusta the passes use in this frame (no frame lag). Godot's
+cascade math is reused, not copied; nothing upstream changes when the module is
+disabled.
+
 ### `servers/rendering/renderer_scene_render.h` (+2 / −1)
 Added `const PagedArray<RID> &p_gaussian_splats` parameter to the virtual
 `render_scene()` signature.

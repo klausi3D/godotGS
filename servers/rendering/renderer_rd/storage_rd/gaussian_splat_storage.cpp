@@ -170,4 +170,26 @@ void GaussianSplatStorage::gaussian_get_shadow_casters(RID p_scenario, PagedArra
 		}
 	}
 }
+
+void GaussianSplatStorage::gaussian_prepare_light_views(RID p_scenario, const gs_light_view_cut::FrameCascades &p_cascades) const {
+	if (!p_scenario.is_valid()) {
+		return;
+	}
+	// As gaussian_get_shadow_casters(): copy under the leaf lock, call the renderers after it, once per shared renderer.
+	LocalVector<Ref<GaussianSplatRenderer>> renderers;
+	{
+		MutexLock lock(slot_mutex);
+		for (const RID &rid : initialized_slots) {
+			const GaussianSplat *splat = gaussian_owner.get_or_null(rid);
+			if (splat && splat->casts_shadow && splat->renderer.is_valid() && !renderers.has(splat->renderer)) {
+				renderers.push_back(splat->renderer);
+			}
+		}
+	}
+	for (const Ref<GaussianSplatRenderer> &renderer : renderers) {
+		if (renderer->get_shadow_scenario() == p_scenario && renderer->uses_hlod_shadow_casters()) {
+			renderer->prepare_hlod_light_views(p_cascades);
+		}
+	}
+}
 #endif

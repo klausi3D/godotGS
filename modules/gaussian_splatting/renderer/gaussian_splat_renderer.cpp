@@ -83,7 +83,9 @@ using GaussianSplatting::ScopedGpuMarker;
 #include "gs_wind_bounds.h"
 #include "servers/rendering/renderer_rd/storage_rd/gaussian_splat_storage.h"
 #include "hlod_shadow_caster_plan.h"
+#include "hlod_light_view_cut.h"
 #include <cstdint>
+#include <cstring>
 #include <algorithm>
 #include <memory>
 #include <type_traits>
@@ -2377,9 +2379,65 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
     // Cube views arrive before Godot converts this light's combined mesh/splat cube into the atlas. Explicit type
     // and projection checks prevent identity cameras or direct paraboloids from masquerading as directional views.
     // The instance-slot limit binds the list this view finally draws (finish_slots below), not the uncapped light list.
+    // One-route PR-5b (#1599; renderer/hlod_light_view_cut.h): a directional cascade of a world casts the world from its own
+    // light-view cut, committed for this RS frame before the passes (prepare_hlod_light_views), never from the main view's
+    // records. Positional faces keep the main view's world records until #1424.
+    using gs_light_view_cut::WorldRefusal;
+    bool world_cut_pass = light_list && r_result.light_pass.kind == gs_shadow_caster::LightKind::DIRECTIONAL &&
+            !state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid();
+#ifdef TESTS_ENABLED
+    // PR-5b FORCING control, a runtime switch: a directional cascade casts the main view's world records (the list before
+    // PR-5b). A world occluder outside the camera frustum then casts nothing: the light-view world gate must turn red.
+    if (OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_LIGHT_VIEW_MAIN_VIEW_CUT") == "1") {
+        world_cut_pass = false;
+    }
+#endif
+    const GaussianRenderFacadeState::ResourceState::HlodLightViewCut *world_cut =
+            world_cut_pass ? find_hlod_light_view_cut(r_result.light_id, uint32_t(MAX(r_result.light_pass.pass_index, 0))) : nullptr;
+    WorldRefusal world_refusal = !world_cut_pass ? WorldRefusal::NONE : (world_cut ? world_cut->refusal : WorldRefusal::NO_CUT);
+    if (world_refusal == WorldRefusal::NONE && world_cut &&
+            (world_cut->bundle_builds != state.hlod_bundle_builds || world_cut->anchor != record.camera ||
+                    state.hlod_instance_row_data.instances.is_empty() ||
+                    memcmp(&world_cut->world_row, &state.hlod_instance_row_data.instances[0], sizeof(InstanceDataGPU)) != 0)) {
+        // Formed for another bundle, anchor or world placement: never drawn against this one.
+        world_refusal = WorldRefusal::FAILED;
+    }
+    bool coverage_miss = false;
+    if (world_refusal == WorldRefusal::NONE && world_cut) {
+        // The coverage check: this pass's actual light box against the volume the cut was selected for.
+        bool check = true;
+#ifdef TESTS_ENABLED
+        check = !(OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_LIGHT_VIEW_COVERAGE_CHECK_OFF") == "1");
+#endif
+        gs_light_view_cut::Volume actual;
+        if (check && (!gs_light_view_cut::selection_volume(p_light_projection, p_light_transform, world_cut->texel_world_size, actual) ||
+                    !gs_light_view_cut::covers(world_cut->volume, actual))) {
+            coverage_miss = true;
+        }
+    }
+    const bool world_casts = !record.row_casts.is_empty() && record.row_casts[0] != 0;
+    const uint32_t cut_records = world_refusal == WorldRefusal::NONE && world_cut ? world_cut->draws.size() : 0u;
+    gs_shadow_caster::FrameRecord pass_record;
+    if (world_cut_pass) {
+        // The pass plans against its own world part: the light views' objects plus this cascade's cut.
+        pass_record = record;
+        pass_record.world_records = cut_records;
+        pass_record.world_splats = world_casts && world_cut && cut_records ? world_cut->record_splats : 0u;
+        pass_record.draw_count = content.object_records + cut_records;
+    }
     gs_shadow_caster::PassPlan plan = light_list
-            ? gs_shadow_light_view::plan_light_pass(record, r_result.light_pass, bundle_current, rows_refusal)
+            ? gs_shadow_light_view::plan_light_pass(world_cut_pass ? pass_record : record, r_result.light_pass, bundle_current, rows_refusal)
             : gs_shadow_caster::plan_pass(record, r_result.light_pass, bundle_current, rows_refusal);
+    if (world_cut_pass) {
+        plan.world_cut_pass = true;
+        plan.world_refused = uint8_t(world_refusal);
+        if (coverage_miss && plan.draws()) {
+            plan = gs_shadow_caster::PassPlan();
+            plan.refusal = gs_shadow_caster::Refusal::LIGHT_VIEW_COVERAGE_MISS;
+            plan.world_cut_pass = true;
+            plan.coverage_miss = true;
+        }
+    }
 #ifdef TESTS_ENABLED
     // GS-COMBINED-1 forcing control 3 (disable_shadow_caster_pass), as a runtime switch: the caster pass draws nothing and
     // refuses, so S1 must turn red (tests/runtime/gs_combined_1_verdict.py CONTROLS[3]).
@@ -2455,9 +2513,9 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
 #endif
         gs_shadow_face_cull::ListStats list_stats;
         auto &list = state.hlod_shadow_view_list;
+        const gs_shadow_face_cull::View view(light_from_frame, record.camera, p_atlas_rect.size, inputs.perspective,
+                unsafe_view_list ? 0.0 : gs_shadow_face_cull::kGuardTexels);
         if (view_list) {
-            const gs_shadow_face_cull::View view(light_from_frame, record.camera, p_atlas_rect.size, inputs.perspective,
-                    unsafe_view_list ? 0.0 : gs_shadow_face_cull::kGuardTexels);
             gs_shadow_face_cull::build_view_list(state.hlod_shadow_face_cull, record.row_casts, view, list, list_stats,
                     unsafe_view_list);
         } else {
@@ -2479,9 +2537,63 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
         gs_shadow_light_view::CapStats cap_stats;
         gs_shadow_light_view::apply_caps(content, hlod_light_view_caps(), list, list_stats, cap_stats);
         auto &view_draws = state.hlod_shadow_view_draws;
+        uint32_t placeholder_record = UINT32_MAX; // A content record proven to emit nothing into this view.
+        if (world_cut_pass) {
+            // The main view's world records leave a directional list; this cascade's own cut takes their place.
+            const bool was_placeholder = list_stats.placeholder;
+            if (was_placeholder && !list.is_empty()) { placeholder_record = list[0]; }
+            uint32_t kept = 0;
+            for (uint32_t i = 0; i < list.size() && !was_placeholder; ++i) {
+                const uint32_t index = list[i];
+                if (index < content.record_producer.size() && content.record_producer[index] == uint8_t(gs_shadow_light_view::Producer::WORLD)) {
+                    list_stats.listed_splats -= world_casts ? content.list.geometry[index].splats : 0u;
+                    continue;
+                }
+                list[kept++] = index;
+            }
+            list.resize(was_placeholder ? 0u : kept);
+            list_stats.placeholder = false;
+            list_stats.total = list_stats.total - content.world_records + cut_records;
+        }
         view_draws.resize(list.size());
         for (uint32_t i = 0; i < view_draws.size(); ++i) {
             view_draws[i] = content.list.gpu_draws[list[i]];
+        }
+        if (world_cut_pass) {
+            uint32_t world_listed = 0;
+            uint64_t world_splats = 0;
+            uint32_t world_outside = UINT32_MAX;
+            for (uint32_t j = 0; j < cut_records && world_casts; ++j) {
+                if (view_list && world_cut->known[j] && view.box_outside(world_cut->boxes[j])) {
+                    if (world_outside == UINT32_MAX) { world_outside = j; }
+                    continue;
+                }
+                view_draws.push_back(world_cut->draws[j]);
+                ++world_listed;
+                world_splats += world_cut->splats[j];
+            }
+            list_stats.listed_splats += world_splats;
+            plan.world_records = world_listed;
+            plan.world_splats = world_splats;
+            cap_stats.emptied = cap_stats.emptied && world_listed == 0;
+            if (view_draws.is_empty()) {
+                // Proven empty: one record that emits nothing keeps the pass's side effects (hlod_shadow_face_cull.h).
+                if (placeholder_record != UINT32_MAX) {
+                    view_draws.push_back(content.list.gpu_draws[placeholder_record]);
+                } else if (world_outside != UINT32_MAX) {
+                    view_draws.push_back(world_cut->draws[world_outside]);
+                }
+                list_stats.placeholder = !view_draws.is_empty() && view_list;
+                list_stats.listed_splats = 0;
+            }
+            list_stats.listed = view_draws.size();
+            if (view_draws.is_empty() && plan.draws()) {
+                const uint8_t refused = plan.world_refused;
+                plan = gs_shadow_caster::PassPlan();
+                plan.refusal = gs_shadow_caster::Refusal::EMPTY_DRAW_LIST;
+                plan.world_cut_pass = true;
+                plan.world_refused = refused;
+            }
         }
         inputs.view_draws = &view_draws;
         inputs.draw_count = view_draws.size();

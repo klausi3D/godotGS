@@ -1834,6 +1834,42 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["shadow_caster_light_view_splats_refused"] = int64_t(sc.light_view_splats_refused);
         stats["shadow_caster_light_view_objects_off_main"] = int64_t(sc.light_view_objects_off_main);
         stats["shadow_caster_total_light_view_objects_refused"] = int64_t(sc.total_light_view_objects_refused);
+        // Light-view world cut (one-route PR-5b, renderer/hlod_light_view_cut.h), over this frame's directional passes of a
+        // world: passes, the world records and splats they cast from their own cascade's cut, passes whose world part cast
+        // nothing (with the reason of the last one) and passes whose light box left their cut's selection volume
+        // (coverage misses; each refused the pass). Lifetime counts as *_total.
+        stats["shadow_caster_world_cut_passes"] = int64_t(sc.world_cut_passes);
+        stats["shadow_caster_world_cut_records"] = int64_t(sc.world_cut_records);
+        stats["shadow_caster_world_cut_splats"] = int64_t(sc.world_cut_splats);
+        stats["shadow_caster_world_cut_refused"] = int64_t(sc.world_cut_refused);
+        stats["shadow_caster_world_cut_refused_total"] = int64_t(sc.total_world_cut_refused);
+        stats["shadow_caster_world_cut_last_refusal"] = String(gs_light_view_cut::world_refusal_name(gs_light_view_cut::WorldRefusal(sc.last_world_refusal)));
+        stats["hlod_light_view_coverage_miss"] = int64_t(sc.coverage_miss);
+        stats["hlod_light_view_coverage_miss_total"] = int64_t(sc.total_coverage_miss);
+        {
+            // The frame-boundary commits of the light-view cuts (prepare_hlod_light_views): the last RS frame's views and
+            // their outcomes, per cascade in cull order, and lifetime counts.
+            const auto &lv = resource_state.hlod_light_view_stats;
+            stats["hlod_light_view_frame"] = lv.server_frame == UINT64_MAX ? int64_t(-1) : int64_t(lv.server_frame);
+            stats["hlod_light_views"] = int64_t(lv.views);
+            stats["hlod_light_views_ready"] = int64_t(lv.ready);
+            stats["hlod_light_views_loading"] = int64_t(lv.loading);
+            stats["hlod_light_views_refused"] = int64_t(lv.refused);
+            stats["hlod_light_views_budget_bound"] = int64_t(lv.budget_bound);
+            stats["hlod_light_view_records"] = int64_t(lv.records);
+            stats["hlod_light_view_record_splats"] = int64_t(lv.record_splats);
+            stats["hlod_light_view_commits_total"] = int64_t(lv.total_commits);
+            stats["hlod_light_views_refused_total"] = int64_t(lv.total_refused);
+            stats["hlod_light_views_budget_bound_total"] = int64_t(lv.total_budget_bound);
+            stats["hlod_light_views_retired_total"] = int64_t(lv.total_retired);
+            stats["hlod_light_view_nonresident_drawn"] = int64_t(lv.total_nonresident_drawn);
+            stats["hlod_light_view_last_refusal"] = lv.last_refusal;
+            Array cascade_splats, cascade_records;
+            for (uint64_t value : lv.cascade_selected_splats) { cascade_splats.push_back(int64_t(value)); }
+            for (uint32_t value : lv.cascade_records) { cascade_records.push_back(int64_t(value)); }
+            stats["hlod_light_view_cascade_selected_splats"] = cascade_splats;
+            stats["hlod_light_view_cascade_records"] = cascade_records;
+        }
         // Off-screen route (owner decision 34): passes handed to this renderer while none of its on-screen instances casts,
         // grouped by RenderingServer frame (shadow_offscreen_frame, -1 before the first): cast, and skipped because no
         // casting row reaches the view. The rest refused (and are in shadow_caster_passes_refused).

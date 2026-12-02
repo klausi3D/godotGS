@@ -3416,6 +3416,18 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 		// module culls each light view to the rows that reach it (owner decision 34, follow-up of #1575).
 		if (RendererRD::GaussianSplatStorage *gaussian_storage = RendererRD::GaussianSplatStorage::get_singleton()) {
 			gaussian_storage->gaussian_get_shadow_casters(scenario->self, scene_cull_result.gaussian_shadow_casters);
+			// One-route PR-5b (#1599): the directional cascades this cull formed above for the passes below, handed over
+			// before any shadow pass, so each HLOD world commits its light-view cuts for THIS frame (no frame lag).
+			gs_light_view_cut::FrameCascades gaussian_cascades;
+			gaussian_cascades.viewport_id = p_viewport.get_id();
+			for (uint32_t i = 0; i < cull.shadow_count; i++) {
+				for (uint32_t j = 0; j < cull.shadows[i].cascade_count; j++) {
+					const Cull::Shadow::Cascade &c = cull.shadows[i].cascades[j];
+					gaussian_cascades.cascades.push_back({ cull.shadows[i].scene_instance.get_id(), j, cull.shadows[i].cascade_count,
+							c.projection, c.transform, double(c.shadow_texel_size) });
+				}
+			}
+			gaussian_storage->gaussian_prepare_light_views(scenario->self, gaussian_cascades);
 		}
 #endif
 

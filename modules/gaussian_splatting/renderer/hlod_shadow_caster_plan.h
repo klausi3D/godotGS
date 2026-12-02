@@ -61,6 +61,10 @@ enum class Refusal : uint8_t {
 	// Casters reached this light view, but its per-light caps admitted none of them (hlod_shadow_light_view.h). Every
 	// refused object is counted (PassPlan::objects_refused); the view draws nothing rather than a silent subset.
 	LIGHT_VIEW_CAP,
+	// A directional pass whose actual light box left the volume its light-view world cut was selected for at the frame
+	// boundary (one-route PR-5b, renderer/hlod_light_view_cut.h): counted, and the face casts nothing rather than a cut that
+	// may miss casters.
+	LIGHT_VIEW_COVERAGE_MISS,
 };
 
 inline const char *refusal_reason(Refusal p_refusal) {
@@ -93,6 +97,8 @@ inline const char *refusal_reason(Refusal p_refusal) {
 			return "shadow_caster_route_not_hlod";
 		case Refusal::LIGHT_VIEW_CAP:
 			return "shadow_caster_light_view_cap_exceeded";
+		case Refusal::LIGHT_VIEW_COVERAGE_MISS:
+			return "shadow_caster_light_view_coverage_miss";
 	}
 	return "shadow_caster_unknown";
 }
@@ -266,6 +272,15 @@ struct PassPlan {
 	uint32_t objects_refused = 0;
 	uint64_t splats_refused = 0;
 	uint32_t objects_off_main = 0;
+	// Light-view world cut (one-route PR-5b): a directional pass of a world casts the world from its cascade's own cut.
+	// world_cut_pass marks such a pass; world_refused: its world part cast nothing, for the reason the cut gives
+	// (gs_light_view_cut::WorldRefusal, as its integer); world_records/world_splats: the cut's records it listed;
+	// coverage_miss: its light box left the cut's selection volume (then refusal is LIGHT_VIEW_COVERAGE_MISS).
+	bool world_cut_pass = false;
+	uint8_t world_refused = 0;
+	uint32_t world_records = 0;
+	uint64_t world_splats = 0;
+	bool coverage_miss = false;
 
 	bool draws() const { return refusal == Refusal::NONE; }
 };
@@ -495,6 +510,16 @@ struct FrameStats {
 	uint64_t light_view_objects_off_main = 0;
 	uint64_t total_light_view_objects_refused = 0;
 	CasterSource source = CasterSource::LIGHT_VIEW_DEMAND;
+	// Light-view world cut (one-route PR-5b), over this frame's directional passes of a world: passes, the world records and
+	// splats they cast from their own cuts, passes whose world part cast nothing (with a reason) and coverage misses.
+	uint32_t world_cut_passes = 0;
+	uint64_t world_cut_records = 0;
+	uint64_t world_cut_splats = 0;
+	uint32_t world_cut_refused = 0;
+	uint32_t coverage_miss = 0;
+	uint64_t total_world_cut_refused = 0;
+	uint64_t total_coverage_miss = 0;
+	uint8_t last_world_refusal = 0;
 
 	void record(uint64_t p_frame, const PassPlan &p_plan) {
 		if (frame != p_frame) {
@@ -507,6 +532,23 @@ struct FrameStats {
 			faces_proven_empty = 0;
 			quantized_passes = 0;
 			light_view_objects =light_view_objects_refused = light_view_splats_refused = light_view_objects_off_main = 0;
+			world_cut_passes = world_cut_refused = coverage_miss = 0;
+			world_cut_records = world_cut_splats = 0;
+			last_world_refusal = 0;
+		}
+		if (p_plan.world_cut_pass) {
+			++world_cut_passes;
+			world_cut_records += p_plan.world_records;
+			world_cut_splats += p_plan.world_splats;
+			if (p_plan.world_refused != 0) {
+				++world_cut_refused;
+				++total_world_cut_refused;
+				last_world_refusal = p_plan.world_refused;
+			}
+			if (p_plan.coverage_miss) {
+				++coverage_miss;
+				++total_coverage_miss;
+			}
 		}
 		light_view_objects += p_plan.objects_admitted;
 		light_view_objects_refused += p_plan.objects_refused;

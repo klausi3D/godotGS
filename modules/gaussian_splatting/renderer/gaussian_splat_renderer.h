@@ -1003,11 +1003,19 @@ public:
     gs_hlod_lod_off::Verdict hlod_lod_off_verdict(uint32_t p_count, const std::function<uint32_t(uint32_t)> &p_node_of,
             const std::function<bool(uint32_t)> &p_demanded, const gs_hlod_lod_off::CutFacts &p_facts) const;
     // Registers this frame's view with the streamer, judging expiry by THIS renderer's view bindings.
-    void register_hlod_known_view(const HlodViewIdentity &p_identity, const gs_hlod_runtime::CutRequest &p_request);
+    // False when the streamer cannot register this view (HlodNodeStreamer::MAX_REGISTERED_VIEWS): the caller refuses it.
+    bool register_hlod_known_view(const HlodViewIdentity &p_identity, const gs_hlod_runtime::CutRequest &p_request);
+    // The light-view counterpart (one-route PR-5b): registers a light view's request under its key, retiring nothing.
+    bool register_hlod_light_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request);
     // #1598: prepare_hlod_frame's CPU reservation at the mandatory headroom: the views' histories plus the streamed world's
     // transition charge (HlodNodeStreamer::admission_workspace_bytes(), so the owner slot of a view registered this frame is
     // included). Saturates at UINT64_MAX. No streamed world: the histories alone.
-    uint64_t hlod_mandatory_cpu_reservation_bytes(uint64_t p_histories) const;
+    // #1601: `p_incoming_views` views that will register (register_hlod_known_view) only after this charge, in the same
+    // frame: their owner slots are reserved here too, before the optional growth.
+    uint64_t hlod_mandatory_cpu_reservation_bytes(uint64_t p_histories, uint32_t p_incoming_views = 0) const;
+    // #1601: 1 when the render view of `p_buffers` (or the view key) is not registered with the streamed world yet, else 0.
+    uint32_t hlod_incoming_owner_views(RenderSceneBuffersRD *p_buffers) const;
+    uint32_t hlod_incoming_owner_views(uint64_t p_view_key) const;
     // #1598: the world asset of the selection snapshot prepare_hlod_frame hands the ViewSet (key, the served snapshot, the
     // resident mask of a streamed world, and payload_bytes = the same transition charge). The view registered just before
     // (register_hlod_known_view) is admitted against it, so its owner slot is charged at its admission.
@@ -1019,7 +1027,7 @@ public:
     static uint32_t hlod_dispatch_extent_for(uint32_t p_current, const GaussianSplatHlodRuntimeData &p_data);
     // Package F1: registers the view under its real HLOD view key (RenderFrameContextManager::hlod_view_key), so every
     // view the route draws constrains an edit, and retires registrations whose view is no longer live.
-    static void sync_hlod_known_view(HlodNodeStreamer &r_streamer, const std::function<bool(uint64_t)> &p_view_live,
+    static bool sync_hlod_known_view(HlodNodeStreamer &r_streamer, const std::function<bool(uint64_t)> &p_view_live,
             const HlodViewIdentity &p_identity, const gs_hlod_runtime::CutRequest &p_request);
     // Whether the committed edit still applies to a fresh capture of the submitted world: the same node and world, and not
     // an in-place content change (same paged-ness, other source revision). A paged <-> resident switch is a materialization
@@ -1978,6 +1986,14 @@ public:
     // Render-thread query: HLOD cube casters run before Godot's cube-to-atlas copy. Other renderers keep their dispatch
     // slot, where every pass refuses (one-route PR-2: no canonical shadow pass).
     bool uses_hlod_shadow_casters() const { return _is_hlod_shadow_route_owner(); }
+    // One-route PR-5b (#1599; renderer/hlod_light_view_cut.h): the frame-boundary commit of this scene render's light-view
+    // world cuts, one per directional cascade, from the cascades the scene cull formed for the shadow passes that follow
+    // (GaussianSplatStorage::gaussian_prepare_light_views). Render thread, before any shadow pass of the render.
+    void prepare_hlod_light_views(const gs_light_view_cut::FrameCascades &p_frame);
+    // The cut prepare_hlod_light_views() committed for this light (scene instance id) and cascade in this RS frame, or null.
+    const GaussianRenderFacadeState::ResourceState::HlodLightViewCut *find_hlod_light_view_cut(uint64_t p_light, uint32_t p_cascade) const;
+    // The world row's (row 0) displacement bound of this frame (wind, position effectors), rounded up; negative when invalid.
+    real_t hlod_world_row_displacement_margin() const;
     // p_visible: the camera-visible slots; p_scenario_casters: every casting slot of the scenario (off-screen casters
     // included), indexed after the camera's so an on-screen renderer keeps its owner exactly as before.
     static void collect_hlod_shadow_refresh_owners(const PagedArray<RID> &p_visible, const PagedArray<RID> &p_scenario_casters,

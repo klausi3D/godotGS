@@ -16,6 +16,7 @@
 #include "../hlod_shadow_refresh.h"
 #include "../hlod_shadow_face_cull.h"
 #include "../hlod_shadow_light_view.h"
+#include "../hlod_light_view_cut.h"
 #include "../../lod/hlod_auto_route.h"
 #include "core/os/mutex.h"
 #include "core/math/color.h"
@@ -244,6 +245,10 @@ struct ResourceState {
     // invalidated at the start of every main-view preparation and on release; the shadow passes of the next frame draw
     // it. hlod_draw_list_uploads counts writes of the relative bundle's draw list (the record keys on it). Render thread only.
     gs_shadow_caster::FrameRecord hlod_shadow_caster_record;
+    // The record above was published by a main view whose world cut was active (not an idle or refused streamed world,
+    // which draws its objects alone). Only then do the light views cast the world (PR-5b): a world the camera does not
+    // show yet casts no shadow either, as before. Render thread only.
+    bool hlod_shadow_record_world_drawn = false;
     gs_shadow_refresh::PublishedContent hlod_shadow_content; // Render thread; one bounded CPU snapshot, no GPU ownership.
     gs_shadow_refresh::ContentIndex hlod_shadow_index; // Rebuilt once per owner/view before all light queries.
     // Light-view caster demand (hlod_shadow_light_view.h, one-route PR-4): the light views' list of one RS frame (the main
@@ -259,6 +264,59 @@ struct ResourceState {
     gs_shadow_face_cull::Snapshot hlod_shadow_face_cull;
     LocalVector<uint32_t> hlod_shadow_view_list; // Scratch, per light view.
     LocalVector<DrawnNodeGPU> hlod_shadow_view_draws; // Scratch, per light view: the listed records byte for byte.
+    // Light-view world cuts (one-route PR-5b, #1599; renderer/hlod_light_view_cut.h): one per directional cascade of the
+    // last scene render, committed by prepare_hlod_light_views() before that render's shadow passes. Each holds its own
+    // world records (offsets formed against `anchor`, the caster record's camera), their caster support, the volume it was
+    // selected for and its outcome. Render thread only.
+    struct HlodLightViewCut {
+        uint64_t key = 0;
+        uint64_t viewport = 0;
+        uint64_t light = 0;
+        uint32_t cascade = 0;
+        uint64_t server_frame = UINT64_MAX;
+        uint64_t bundle_builds = 0;
+        uint64_t origin_revision = 0;
+        uint64_t draw_generation = 0; // ViewResult::draw_generation: the cut's own generation.
+        Vector3 anchor;
+        InstanceDataGPU world_row = {}; // The row 0 the offsets and supports were formed for.
+        gs_light_view_cut::Volume volume;
+        double texel_world_size = 0.0;
+        gs_light_view_cut::WorldRefusal refusal = gs_light_view_cut::WorldRefusal::NO_CUT;
+        const char *reason = ""; // The ViewSet or route reason behind `refusal`.
+        LocalVector<DrawnNodeGPU> draws;
+        LocalVector<AABB> boxes; // World-space caster support per record (hlod_shadow_face_cull.h, SUPPORT_WORLD_NODE_AABB).
+        LocalVector<uint8_t> known;
+        LocalVector<uint32_t> splats; // Node payload per record.
+        uint64_t record_splats = 0;
+        uint64_t splat_cap = 0; // This cascade's share of its light's cap (gs_light_view_cut::cascade_splat_cap).
+        uint64_t selected_splats = 0;
+        bool budget_bound = false;
+        uint64_t visited_nodes = 0;
+        uint32_t desired = 0;
+    };
+    LocalVector<HlodLightViewCut> hlod_light_view_cuts;
+#ifdef TESTS_ENABLED
+    // The previous scene render's cascades by key: only the frame-lag negative control (GODOTGS_TEST_LIGHT_VIEW_PREVIOUS_FRUSTA)
+    // selects from them.
+    struct HlodLightViewPrevious {
+        uint64_t key = 0;
+        Projection projection;
+        Transform3D transform;
+    };
+    LocalVector<HlodLightViewPrevious> hlod_light_view_previous;
+#endif
+    // Lifetime and last-frame counters of the light views (render stats hlod_light_view_*). Render thread only.
+    struct HlodLightViewStats {
+        uint64_t server_frame = UINT64_MAX; // RS frame of the last commit.
+        uint32_t views = 0, ready = 0, loading = 0, refused = 0; // Last commit.
+        uint32_t budget_bound = 0; // Last commit: cascades the light's shared caps held coarse.
+        uint64_t records = 0, record_splats = 0; // Last commit, summed over its cascades.
+        uint64_t total_commits = 0, total_refused = 0, total_budget_bound = 0, total_retired = 0;
+        uint64_t total_nonresident_drawn = 0; // Must stay 0: a light-view record of a node not resident-ready.
+        String last_refusal; // `world refusal:reason` of the last refused cascade.
+        LocalVector<uint64_t> cascade_selected_splats; // Last commit, per cascade in cull order.
+        LocalVector<uint32_t> cascade_records;
+    } hlod_light_view_stats;
     uint64_t hlod_draw_list_uploads = 0;
     gs_shadow_caster::FrameStats hlod_shadow_caster_stats;
     // Off-screen shadow route (owner decision 34). Render-thread written, read by get_render_stats() like the stats above.

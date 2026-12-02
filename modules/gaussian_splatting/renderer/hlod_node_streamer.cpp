@@ -877,6 +877,7 @@ bool HlodNodeStreamer::init(const Ref<GaussianSplatHlodRuntimeData> &p_data, con
 	test_quantization.clear();
 #endif
 	telemetry = Telemetry();
+	owner_stalls.clear();
 	permanent_failure_reported = false;
 	// A reset restarts residency counters and eviction sequence numbers, even
 	// when the same world/device snapshot is reused. Reports need that boundary.
@@ -1609,7 +1610,7 @@ void HlodNodeStreamer::begin_frame(RenderingDevice *p_device, const Buffers *p_b
 	}
 }
 
-void HlodNodeStreamer::register_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request) {
+bool HlodNodeStreamer::register_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request) {
 	RegisteredView view;
 	view.key = p_view_key;
 	view.request = p_request;
@@ -1620,12 +1621,18 @@ void HlodNodeStreamer::register_view(uint64_t p_view_key, const gs_hlod_runtime:
 	for (uint32_t i = 0; i < views.size(); ++i) {
 		if (views[i].key == p_view_key) {
 			views[i] = view;
-			return;
+			return true;
 		}
 	}
-	if (views.size() < 8) {
-		views.push_back(view);
-	}
+	uint32_t capacity = MAX_REGISTERED_VIEWS;
+#ifdef TESTS_ENABLED
+	// FORCING control (PR-5b review), a runtime switch: the capacity before the fix, 8 views. The nine-view registration
+	// test (test_hlod_light_view_cut.cpp) must then turn red.
+	if (OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_HLOD_STREAMER_LEGACY_VIEW_CAPACITY") == "1") { capacity = 8; }
+#endif
+	if (views.size() >= capacity) { return false; }
+	views.push_back(view);
+	return true;
 }
 
 bool HlodNodeStreamer::unregister_view(uint64_t p_view_key) {
@@ -2469,7 +2476,21 @@ void HlodNodeStreamer::update(RenderingDevice *p_device, const Buffers &p_buffer
 	}
 #endif
 	const bool nothing_moving = stats.loading + stats.uploading == 0 && pending.is_empty() && ready.is_empty();
-	telemetry.stall_frames = (p_desired_count != 0 && nothing_moving && requested.requested == 0) ? telemetry.stall_frames + 1 : 0;
+	{
+		// Per owner (one-route PR-5b): a light view's update must neither reset nor advance a render view's stall count.
+		// The telemetry reports the count of the owner that updated last.
+		OwnerStall *stall = nullptr;
+		for (OwnerStall &entry : owner_stalls) {
+			if (entry.owner == p_owner) { stall = &entry; }
+		}
+		if (!stall) {
+			if (owner_stalls.size() >= 2 * gs_hlod_runtime::NodeResidency::MAX_OWNERS) { owner_stalls.clear(); }
+			owner_stalls.push_back(OwnerStall{ p_owner, 0u });
+			stall = &owner_stalls[owner_stalls.size() - 1];
+		}
+		stall->frames = (p_desired_count != 0 && nothing_moving && requested.requested == 0) ? stall->frames + 1 : 0;
+		telemetry.stall_frames = stall->frames;
+	}
 	const RefusingGate previous_gate = telemetry.refusing_gate;
 	telemetry.refusing_gate = REFUSING_NONE;
 	if (!pending.is_empty() || !shadow_pending.is_empty()) {
@@ -2517,9 +2538,10 @@ uint64_t HlodNodeStreamer::transition_workspace_bytes() const {
 			(uint64_t(demand_instance_scratch.get_capacity()) + owner_instances_scratch.get_capacity()) * sizeof(uint64_t);
 }
 
-uint64_t HlodNodeStreamer::admission_workspace_bytes() const {
+uint64_t HlodNodeStreamer::admission_workspace_bytes(uint32_t p_incoming_views) const {
 	// update(): more than one registered view makes every view an owner, each with its own slot (one instance per view).
-	uint32_t owners = views.size() > 1 ? views.size() : 0u;
+	const uint32_t registered = views.size() + p_incoming_views;
+	uint32_t owners = registered > 1 ? registered : 0u;
 #ifdef TESTS_ENABLED
 	// #1598 FORCING control, a runtime switch: the owner slots are charged only once update() made them, after the view
 	// was admitted (as before #1598). The admission gate (test_hlod_page_store_streamer.cpp) must then turn red.

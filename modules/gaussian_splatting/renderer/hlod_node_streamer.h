@@ -224,7 +224,12 @@ public:
 	// Package F1: a view whose caps the replacement cut must fit (ADR 14.5: the full replacement cut is reserved across the
 	// admitted views). The owner registers the request it selects with each frame; stage_edit() runs the selector on the
 	// staged snapshot against every registered view. Pointers in the request are ignored.
-	void register_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request);
+	// Every view the HLOD route can hold (RenderFrameContextManager::HLOD_MAX_ALL_VIEWS: 4 render views plus 16 light
+	// views) and every owner the residency serves: one capacity (PR-5b review, Codex P1). A known registration is updated.
+	static constexpr uint32_t MAX_REGISTERED_VIEWS = gs_hlod_runtime::NodeResidency::MAX_OWNERS;
+	// False when a NEW view does not fit MAX_REGISTERED_VIEWS: nothing is registered, and the caller must refuse that view
+	// before its admission (it would be admitted without edit_feasible() and without its owner slot), never silently.
+	bool register_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request);
 	// A view that expired (its render buffers were freed or reconfigured) no longer constrains an edit.
 	bool unregister_view(uint64_t p_view_key);
 	uint32_t registered_view_count() const { return views.size(); }
@@ -480,7 +485,9 @@ public:
 	// hold once it updates (ADR A7a: with more than one registered view each view is an owner of this residency, and its
 	// slot is made by its first update(), after the ViewSet admitted it). One registered view makes no slot, so this is
 	// transition_workspace_bytes() exactly. The world is one instance of the tree; instance owners are not anticipated.
-	uint64_t admission_workspace_bytes() const;
+	// #1601: `p_incoming_views` views that are not registered yet but will register and update in this frame count as
+	// registered views (the mandatory headroom reserves their slots before the optional growth).
+	uint64_t admission_workspace_bytes(uint32_t p_incoming_views = 0) const;
 
 	// Render-thread handoff after selection; begin_frame clears it if this frame never selects.
 	void capture_placement_reserve(const gs_hlod_runtime::CutHistory::Result &p_cut);
@@ -779,6 +786,11 @@ private:
 	LocalVector<gs_hlod_runtime::TransitionGroup> owner_transition_scratch;
 	// Render-thread confined; workers never read ownership or reconciliation scratch.
 	uint64_t transition_owner = 0;
+	struct OwnerStall {
+		uint64_t owner = 0;
+		uint32_t frames = 0;
+	};
+	LocalVector<OwnerStall> owner_stalls; // Telemetry::stall_frames per update owner (render or light view). Render thread.
 	uint64_t transition_instance = 0;
 	bool transition_owner_bound = false;
 	LocalVector<uint32_t> prefetch_scratch;

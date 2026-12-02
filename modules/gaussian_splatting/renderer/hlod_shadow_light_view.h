@@ -7,9 +7,10 @@
 // A light view's caster list is formed for the light views, never copied from the main view's object records: an object
 // outside the camera frustum but inside a light's view casts onto the receivers the camera sees. The list has one entry
 // per DrawnNodeGPU record, in producer order, each tagged with the producer that formed it:
-//   WORLD   - the world records of the previous main view's cut, exactly as that view uploaded them. Light-view demand
-//             for the world (a ViewSet per light, A7a multi-owner admission) is PR-5; until then these are the only
-//             records taken from the main view, and the per-light caps below do not apply to them.
+//   WORLD   - the world records of the previous main view's cut, exactly as that view uploaded them, for POSITIONAL light
+//             faces only (spot, omni cube; their light-view world cut follows #1424). A directional cascade never lists
+//             them: it casts the world from its own light-view cut (one-route PR-5b, renderer/hlod_light_view_cut.h; a
+//             ViewSet view per cascade, A7a owner, per-light caps), which _render_hlod_shadow_casters() lists instead.
 //   OBJECTS - every casting node instance of the CURRENT bundle rows. Object assets are resident whole in the bundle's
 //             instance region, so this demand needs no admission: each object is listed whole (all its chunks), with
 //             the same chunk indices and asset-local payload the main view would draw it with.

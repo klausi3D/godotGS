@@ -119,7 +119,7 @@ public:
 		// ADR A7a: an owner that did not call begin_owner() for this many frames is dropped with its leases and holds.
 		uint32_t owner_expiry_frames = 8;
 	};
-	static constexpr uint32_t MAX_OWNERS = 16;
+	static constexpr uint32_t MAX_OWNERS = 20; // RenderFrameContextManager::HLOD_MAX_ALL_VIEWS: every render and light view (PR-5b).
 
 	// A request handle. Every field is checked on completion: the world generation (which world/snapshot the
 	// request was made for), the device generation (which RenderingDevice the run lives on) and the request
