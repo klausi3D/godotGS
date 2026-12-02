@@ -157,6 +157,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a0858f6593a33bb6fadf57fdfcd704a89" id="r_a0858f6593a33bb6fadf57fdfcd704a89"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0858f6593a33bb6fadf57fdfcd704a89">was_cancelled</a> (const <a class="el" href="structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html">Ticket</a> &amp;p_ticket) const</td></tr>
 <tr class="memitem:a0fe72b582fe0f6ef23af0f129dce2398" id="r_a0fe72b582fe0f6ef23af0f129dce2398"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0fe72b582fe0f6ef23af0f129dce2398">discard_known_cancelled</a> (const <a class="el" href="structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html">Ticket</a> &amp;p_ticket)</td></tr>
 <tr class="memitem:a7eb20927473ccdef0cc1d7d3ee576a0b" id="r_a7eb20927473ccdef0cc1d7d3ee576a0b"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7eb20927473ccdef0cc1d7d3ee576a0b">transition_workspace_bytes</a> () const</td></tr>
+<tr class="memitem:a6d83c6c5211a8f016d5c05b2c2154cfa" id="r_a6d83c6c5211a8f016d5c05b2c2154cfa"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6d83c6c5211a8f016d5c05b2c2154cfa">owner_slot_bytes</a> () const</td></tr>
+<tr class="memitem:aa20ed8a2f8e5faa2b4c021d67c674c69" id="r_aa20ed8a2f8e5faa2b4c021d67c674c69"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa20ed8a2f8e5faa2b4c021d67c674c69">transition_workspace_bytes_for_owners</a> (uint32_t p_owners) const</td></tr>
 <tr class="memitem:ab41780c7be4e6790579aad95d784d98b" id="r_ab41780c7be4e6790579aad95d784d98b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab41780c7be4e6790579aad95d784d98b">is_pending</a> (const <a class="el" href="structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html">Ticket</a> &amp;p_ticket) const</td></tr>
 <tr class="memitem:adde4d545faa3835f483956e1aa766cc5" id="r_adde4d545faa3835f483956e1aa766cc5"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adde4d545faa3835f483956e1aa766cc5">begin_upload</a> (const <a class="el" href="structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html">Ticket</a> &amp;p_ticket)</td></tr>
 <tr class="memitem:aca59c9d168ab15f6917a79997e740ce0" id="r_aca59c9d168ab15f6917a79997e740ce0"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aca59c9d168ab15f6917a79997e740ce0">finish_upload</a> (const <a class="el" href="structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html">Ticket</a> &amp;p_ticket, bool p_success)</td></tr>
@@ -1036,6 +1038,23 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a6d83c6c5211a8f016d5c05b2c2154cfa" name="a6d83c6c5211a8f016d5c05b2c2154cfa"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6d83c6c5211a8f016d5c05b2c2154cfa">&#9670;&#160;</a></span>owner_slot_bytes()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_runtime::NodeResidency::owner_slot_bytes </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a666888d4222eabd80ad50efbf2376f09" name="a666888d4222eabd80ad50efbf2376f09"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a666888d4222eabd80ad50efbf2376f09">&#9670;&#160;</a></span>owner_stats()</h2>
 
@@ -1522,6 +1541,23 @@ Static Public Attributes</h2></td></tr>
           <td class="memname">uint64_t gs_hlod_runtime::NodeResidency::transition_workspace_bytes </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa20ed8a2f8e5faa2b4c021d67c674c69" name="aa20ed8a2f8e5faa2b4c021d67c674c69"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa20ed8a2f8e5faa2b4c021d67c674c69">&#9670;&#160;</a></span>transition_workspace_bytes_for_owners()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_runtime::NodeResidency::transition_workspace_bytes_for_owners </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_owners</em></span></td><td>)</td>
           <td> const</td>
         </tr>
       </table>

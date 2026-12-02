@@ -790,6 +790,8 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:aac19d2246a8c3e31d0e3b6e16d477ce6" id="r_aac19d2246a8c3e31d0e3b6e16d477ce6"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aac19d2246a8c3e31d0e3b6e16d477ce6">hlod_stream_commit_boundary</a> ()</td></tr>
 <tr class="memitem:a72909bb29bcb5caab39b18010f5093ae" id="r_a72909bb29bcb5caab39b18010f5093ae"><td class="memItemLeft" align="right" valign="top"><a class="el" href="namespacegs__hlod__lod__off.html#a44292a62f5a23a2f5f8568b6aab2edc5">gs_hlod_lod_off::Verdict</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a72909bb29bcb5caab39b18010f5093ae">hlod_lod_off_verdict</a> (uint32_t p_count, const std::function&lt; uint32_t(uint32_t)&gt; &amp;p_node_of, const std::function&lt; bool(uint32_t)&gt; &amp;p_demanded, const <a class="el" href="structgs__hlod__lod__off_1_1CutFacts.html">gs_hlod_lod_off::CutFacts</a> &amp;p_facts) const</td></tr>
 <tr class="memitem:a1ed8e91d7fbb9ada431a1cb7ed21fa91" id="r_a1ed8e91d7fbb9ada431a1cb7ed21fa91"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1ed8e91d7fbb9ada431a1cb7ed21fa91">register_hlod_known_view</a> (const <a class="el" href="structHlodViewIdentity.html">HlodViewIdentity</a> &amp;p_identity, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">gs_hlod_runtime::CutRequest</a> &amp;p_request)</td></tr>
+<tr class="memitem:a963b6ea53839c33cadc379da8807c8b5" id="r_a963b6ea53839c33cadc379da8807c8b5"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a963b6ea53839c33cadc379da8807c8b5">hlod_mandatory_cpu_reservation_bytes</a> (uint64_t p_histories) const</td></tr>
+<tr class="memitem:a506c90fdf884a5ed670bf7a67f1f88a8" id="r_a506c90fdf884a5ed670bf7a67f1f88a8"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a506c90fdf884a5ed670bf7a67f1f88a8">form_hlod_world_snapshot_asset</a> (const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_served, <a class="el" href="structgs__hlod__runtime_1_1SnapshotAsset.html">gs_hlod_runtime::SnapshotAsset</a> &amp;r_asset) const</td></tr>
 <tr class="memitem:a27c62c9a8f81739f815c589660f4e265" id="r_a27c62c9a8f81739f815c589660f4e265"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a27c62c9a8f81739f815c589660f4e265">hlod_committed_edit_applies_to</a> (const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_capture) const</td></tr>
 <tr class="memitem:adc1d9fedb70ea3614971a6ba002c905e" id="r_adc1d9fedb70ea3614971a6ba002c905e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adc1d9fedb70ea3614971a6ba002c905e">reconcile_hlod_committed_edit</a> ()</td></tr>
 <tr class="memitem:a4721146d7d7aad42b319e13cb97814d8" id="r_a4721146d7d7aad42b319e13cb97814d8"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4721146d7d7aad42b319e13cb97814d8">release_hlod_committed_edit</a> ()</td></tr>
@@ -4477,6 +4479,27 @@ Usage</h2>
 
 </div>
 </div>
+<a id="a506c90fdf884a5ed670bf7a67f1f88a8" name="a506c90fdf884a5ed670bf7a67f1f88a8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a506c90fdf884a5ed670bf7a67f1f88a8">&#9670;&#160;</a></span>form_hlod_world_snapshot_asset()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::form_hlod_world_snapshot_asset </td>
+          <td>(</td>
+          <td class="paramtype">const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_served</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structgs__hlod__runtime_1_1SnapshotAsset.html">gs_hlod_runtime::SnapshotAsset</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_asset</em></span>&#160;) const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a30f9a005b8096d124e0c33db9e6eed3b" name="a30f9a005b8096d124e0c33db9e6eed3b"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a30f9a005b8096d124e0c33db9e6eed3b">&#9670;&#160;</a></span>free_owned_resource()</h2>
 
@@ -8126,6 +8149,23 @@ Usage</h2>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">const <a class="el" href="structgs__hlod__lod__off_1_1CutFacts.html">gs_hlod_lod_off::CutFacts</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_facts</em></span>&#160;) const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a963b6ea53839c33cadc379da8807c8b5" name="a963b6ea53839c33cadc379da8807c8b5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a963b6ea53839c33cadc379da8807c8b5">&#9670;&#160;</a></span>hlod_mandatory_cpu_reservation_bytes()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatRenderer::hlod_mandatory_cpu_reservation_bytes </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_histories</em></span></td><td>)</td>
+          <td> const</td>
         </tr>
       </table>
 </div><div class="memdoc">

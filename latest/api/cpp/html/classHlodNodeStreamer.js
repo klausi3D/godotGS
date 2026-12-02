@@ -32,6 +32,7 @@ var classHlodNodeStreamer =
       [ "REFUSING_GATE_COUNT", "classHlodNodeStreamer.html#ad7801084dbe3aa90b09cc9ea40ff2e10afbe3ef5f11ce6edbb34623d70fc93de9", null ]
     ] ],
     [ "~HlodNodeStreamer", "classHlodNodeStreamer.html#a494d5eccfbd807162307eb8c417f8c2b", null ],
+    [ "admission_workspace_bytes", "classHlodNodeStreamer.html#a64f42777018ec6b3f9f53dd97537bc1e", null ],
     [ "atlas_bytes_capacity", "classHlodNodeStreamer.html#ac3aa1994612720c75027002ed0773bc9", null ],
     [ "begin_frame", "classHlodNodeStreamer.html#a076889c376a6cbad967e644f4b99904b", null ],
     [ "cancel_staged_edit", "classHlodNodeStreamer.html#a57e51bf120501fe963b82c5d73ff433f", null ],

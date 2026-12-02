@@ -1,5 +1,14 @@
 var NAVTREEINDEX21 =
 {
+"functions_func_p.html":[1,3,1,16],
+"functions_func_q.html":[1,3,1,17],
+"functions_func_r.html":[1,3,1,18],
+"functions_func_s.html":[1,3,1,19],
+"functions_func_t.html":[1,3,1,20],
+"functions_func_u.html":[1,3,1,21],
+"functions_func_v.html":[1,3,1,22],
+"functions_func_w.html":[1,3,1,23],
+"functions_func_~.html":[1,3,1,24],
 "functions_g.html":[1,3,0,7],
 "functions_h.html":[1,3,0,8],
 "functions_i.html":[1,3,0,9],
@@ -240,14 +249,5 @@ var NAVTREEINDEX21 =
 "gaussian__splat__hlod__tiled__bake_8h_source.html":[2,0,0,0,3,37],
 "gaussian__splat__hlod__tiled__internal_8h.html":[2,0,0,0,3,38],
 "gaussian__splat__hlod__tiled__internal_8h_source.html":[2,0,0,0,3,38],
-"gaussian__splat__hlod__tiled__workers_8cpp.html":[2,0,0,0,3,39],
-"gaussian__splat__hlod__tree_8cpp.html":[2,0,0,0,3,40],
-"gaussian__splat__hlod__tree_8cpp.html#a960e442f7594e6f4c734c7063529cfc5":[2,0,0,0,3,40,0],
-"gaussian__splat__hlod__tree_8h.html":[2,0,0,0,3,41],
-"gaussian__splat__hlod__tree_8h.html#a92001bc4450b6fc33d9b79a741b9adc4":[2,0,0,0,3,41,6],
-"gaussian__splat__hlod__tree_8h_source.html":[2,0,0,0,3,41],
-"gaussian__splat__manager_8cpp.html":[2,0,0,0,3,42],
-"gaussian__splat__manager_8cpp.html#a1dc1bedaaa68c7c0737a2a1c4408b804":[2,0,0,0,3,42,1],
-"gaussian__splat__manager_8cpp.html#a8cab600c00e305409dbaa012757099f2":[2,0,0,0,3,42,0],
-"gaussian__splat__manager_8h.html":[2,0,0,0,3,43]
+"gaussian__splat__hlod__tiled__workers_8cpp.html":[2,0,0,0,3,39]
 };

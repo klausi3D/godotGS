@@ -1,5 +1,15 @@
 var NAVTREEINDEX24 =
 {
+"namespaceGaussianRenderRouteLabels.html":[0,0,8],
+"namespaceGaussianRenderRouteLabels.html#a05eae8c2f8a5e4a49c63690751cbdc68":[0,0,8,0],
+"namespaceGaussianRenderRouteLabels.html#a0cd4a4ef871d0682d861f691be900941":[0,0,8,9],
+"namespaceGaussianRenderRouteLabels.html#a1b78a98477f736d8b3f550cbef070110":[0,0,8,5],
+"namespaceGaussianRenderRouteLabels.html#a1c1b41d779a3e280c8083cd991ee008c":[0,0,8,7],
+"namespaceGaussianRenderRouteLabels.html#a1ee4fe1f3997b704791860e0e2614c61":[0,0,8,8],
+"namespaceGaussianRenderRouteLabels.html#a5c2192f6c2c76c4123714043d664b8ed":[0,0,8,4],
+"namespaceGaussianRenderRouteLabels.html#a7c7835b2dbd1b3ec413490c6c8c5e79c":[0,0,8,2],
+"namespaceGaussianRenderRouteLabels.html#aa7575999894e0a33b05d7f265cf0ad5b":[0,0,8,1],
+"namespaceGaussianRenderRouteLabels.html#aee57c25563d34135764e8001a376362f":[0,0,8,6],
 "namespaceGaussianRenderRouteLabels.html#afed255357ea6477a01b4a5a29b831320":[0,0,8,3],
 "namespaceGaussianRenderState.html":[0,0,9],
 "namespaceGaussianRenderState.html#a4218918624f7d386c4ccda75fefab934":[0,0,9,6],
@@ -239,15 +249,5 @@ var NAVTREEINDEX24 =
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a48cf11a3a5836f53486c57049b3d00b7":[0,0,12,3,2,36],
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a4905ac9d6a22bdfc1ae096094ce6248d":[0,0,12,3,2,42],
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a4d3d1c22d20eba1d971274bdeb348fd4":[0,0,12,3,2,20],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a4e84273adf7b0a87db741f2c729350ab":[0,0,12,3,2,33],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a4ffc67a68b8925149693e1a00a59ca34":[0,0,12,3,2,35],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a5a7e3ce8ee3bf84cabaf9342be406430":[0,0,12,3,2,38],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a5c4b11e1cc9b7afe030e36835633e937":[0,0,12,3,2,5],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a5edb6899c0a971d30309ccdfb9700a06":[0,0,12,3,2,30],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a60bbf0e190333694b41e97a90cb5be02":[0,0,12,3,2,22],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a61f3f87090a8ab59b5c46ea0c69e314d":[0,0,12,3,2,2],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a6386a9b14d2690399ae605edec288fdc":[0,0,12,3,2,4],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a6fa04fa21577fa8db83340582680b870":[0,0,12,3,2,13],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a73cd8847d15653315e78531d9bf4b8a7":[0,0,12,3,2,9],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a784a696480284a395ff8262110eda735":[0,0,12,3,2,16]
+"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a4e84273adf7b0a87db741f2c729350ab":[0,0,12,3,2,33]
 };

@@ -70,6 +70,7 @@ var classNodeResidency =
     [ "node_count", "classNodeResidency.html#a5ee487c479c36808ceb2847db64dcb81", null ],
     [ "observe_demand", "classNodeResidency.html#a7f3e47306ed4d750d4243a1f3598abff", null ],
     [ "owner_count", "classNodeResidency.html#a56b1181116e5e3f52f69dfa4c327f810", null ],
+    [ "owner_slot_bytes", "classNodeResidency.html#a6d83c6c5211a8f016d5c05b2c2154cfa", null ],
     [ "owner_stats", "classNodeResidency.html#a666888d4222eabd80ad50efbf2376f09", null ],
     [ "page_allocation", "classNodeResidency.html#a1942d1d6ccd68f53d9f845bfb147bd25", null ],
     [ "page_owners", "classNodeResidency.html#a958bbbc219bc967f9f38f77a3304564d", null ],
@@ -90,6 +91,7 @@ var classNodeResidency =
     [ "take_released_pages", "classNodeResidency.html#aaf233b0bc7efe48bef8de0996c96f618", null ],
     [ "take_released_slots", "classNodeResidency.html#ab2fc0197a37b24a3959e940ef3b4daf0", null ],
     [ "transition_workspace_bytes", "classNodeResidency.html#a7eb20927473ccdef0cc1d7d3ee576a0b", null ],
+    [ "transition_workspace_bytes_for_owners", "classNodeResidency.html#aa20ed8a2f8e5faa2b4c021d67c674c69", null ],
     [ "was_cancelled", "classNodeResidency.html#a0858f6593a33bb6fadf57fdfcd704a89", null ],
     [ "withdraw_transitions", "classNodeResidency.html#a666dc3fd20aa6eedeaaa196cbaad7570", null ],
     [ "world_generation", "classNodeResidency.html#abc578d0d3a57bed527fd5ff6b9210007", null ]
