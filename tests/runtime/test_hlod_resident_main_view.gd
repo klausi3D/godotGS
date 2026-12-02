@@ -4139,6 +4139,7 @@ const LW_VISIBLE_CENTER := Vector3(2.5, 1.0, -3.0)
 const LW_REFERENCE := Vector3(-2.5, 0.0, -1.0)
 const LW_STEP := 1.5 # Metres per frame along x in gate 2.
 const LW_PATH := 8 # Frames per sweep in gate 2 and 3.
+const LW_MIN_SWEEPS := 6 # Gate 3's minimum path coverage, kept apart from its eviction precondition.
 const LW_MAIN_CUT_ENV := "GODOTGS_TEST_LIGHT_VIEW_MAIN_VIEW_CUT"
 const LW_PREVIOUS_ENV := "GODOTGS_TEST_LIGHT_VIEW_PREVIOUS_FRUSTA"
 const LW_SHIFT_ENV := "GODOTGS_TEST_LIGHT_VIEW_SHIFT_PRESELECTION"
@@ -4537,14 +4538,19 @@ func _run_light_view_eviction_proof(deadline: int, summary: Dictionary) -> bool:
 			return false
 	var sweeps := 0
 	var last := first
-	while Time.get_ticks_msec() < deadline and sweeps < 6:
+	var evictions := 0
+	# At least LW_MIN_SWEEPS sweeps (the path coverage), and then on until an eviction has been observed or the deadline
+	# passes (Codex P1 on #1602): the eviction precondition waits on the streamer, never on a fixed sweep count.
+	while sweeps < LW_MIN_SWEEPS or evictions == 0:
+		if not _check(Time.get_ticks_msec() < deadline, "light-view eviction (gate 3): NOT RUN, the deadline passed after %d sweeps with %d evictions" % [sweeps, evictions]):
+			return false
 		# A wide sweep (+-24 m): the world beyond the atlas comes into both the camera's and the cascades' demand.
 		var frames := await _lw_run_path(camera, renderer, 2 * LW_PATH, deadline, "light-view eviction, sweep %d" % sweeps, 4.0)
 		if frames.is_empty():
 			return false
 		last = frames[-1]["stats"]
 		sweeps += 1
-	var evictions := int(last["hlod_stream_evicted_total"]) - int(first["hlod_stream_evicted_total"])
+		evictions = int(last["hlod_stream_evicted_total"]) - int(first["hlod_stream_evicted_total"])
 	var owner_drawn_evicted := int(last["hlod_stream_evicted_owner_drawn_total"] if last["hlod_stream_evicted_owner_drawn_total"] != null else -1) - int(first["hlod_stream_evicted_owner_drawn_total"] if first["hlod_stream_evicted_owner_drawn_total"] != null else 0)
 	var report := {"atlas_records": last.get("hlod_stream_atlas_records", -1), "evictions": evictions, "evicted_owner_drawn": owner_drawn_evicted, "owners": last["hlod_stream_owners"],
 			"owner_starved_passes_total": last["hlod_stream_owner_starved_passes_total"], "owner_starve_streak_max": last["hlod_stream_owner_starve_streak_max"],
@@ -4561,8 +4567,10 @@ func _run_light_view_eviction_proof(deadline: int, summary: Dictionary) -> bool:
 	camera.look_at_from_position(LW_CAMERA, LW_CAMERA_TARGET, Vector3.UP)
 	var settled := false
 	var st := {}
-	while Time.get_ticks_msec() < deadline and not settled:
-		await RenderingServer.frame_post_draw
+	while not settled:
+		# The clock is checked right after each frame (deadline-aware helper), before `settled` can be accepted (Codex P1).
+		if not await _no_frame(deadline, "light-view eviction (gate 3), settle"):
+			return false
 		st = renderer.get_render_stats()
 		settled = str(st["hlod_reason"]) == "active" and int(st["hlod_light_views"]) > 0 and int(st["hlod_light_views_ready"]) == int(st["hlod_light_views"])
 	report["settled"] = settled

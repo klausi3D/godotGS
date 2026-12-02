@@ -1003,7 +1003,10 @@ public:
     gs_hlod_lod_off::Verdict hlod_lod_off_verdict(uint32_t p_count, const std::function<uint32_t(uint32_t)> &p_node_of,
             const std::function<bool(uint32_t)> &p_demanded, const gs_hlod_lod_off::CutFacts &p_facts) const;
     // Registers this frame's view with the streamer, judging expiry by THIS renderer's view bindings.
-    void register_hlod_known_view(const HlodViewIdentity &p_identity, const gs_hlod_runtime::CutRequest &p_request);
+    // False when the streamer cannot register this view (HlodNodeStreamer::MAX_REGISTERED_VIEWS): the caller refuses it.
+    bool register_hlod_known_view(const HlodViewIdentity &p_identity, const gs_hlod_runtime::CutRequest &p_request);
+    // The light-view counterpart (one-route PR-5b): registers a light view's request under its key, retiring nothing.
+    bool register_hlod_light_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request);
     // #1598: prepare_hlod_frame's CPU reservation at the mandatory headroom: the views' histories plus the streamed world's
     // transition charge (HlodNodeStreamer::admission_workspace_bytes(), so the owner slot of a view registered this frame is
     // included). Saturates at UINT64_MAX. No streamed world: the histories alone.
@@ -1024,7 +1027,7 @@ public:
     static uint32_t hlod_dispatch_extent_for(uint32_t p_current, const GaussianSplatHlodRuntimeData &p_data);
     // Package F1: registers the view under its real HLOD view key (RenderFrameContextManager::hlod_view_key), so every
     // view the route draws constrains an edit, and retires registrations whose view is no longer live.
-    static void sync_hlod_known_view(HlodNodeStreamer &r_streamer, const std::function<bool(uint64_t)> &p_view_live,
+    static bool sync_hlod_known_view(HlodNodeStreamer &r_streamer, const std::function<bool(uint64_t)> &p_view_live,
             const HlodViewIdentity &p_identity, const gs_hlod_runtime::CutRequest &p_request);
     // Whether the committed edit still applies to a fresh capture of the submitted world: the same node and world, and not
     // an in-place content change (same paged-ness, other source revision). A paged <-> resident switch is a materialization

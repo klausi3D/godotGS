@@ -251,8 +251,8 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 			for (uint64_t &used : used_splats) { used = 0; }
 		}
 		cut.splat_cap = gs_light_view_cut::cascade_splat_cap(light_splats, used_splats, index);
+		gs_hlod_runtime::ViewSpec spec;
 		if (cut.refusal == WorldRefusal::NONE) {
-			gs_hlod_runtime::ViewSpec spec;
 			spec.camera = cut.anchor;
 			spec.frustum_enabled = true;
 			for (int i = 0; i < 6; ++i) { spec.frustum[i] = cut.volume.planes[i]; }
@@ -274,7 +274,9 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 				// owner slot is charged at the admission below, #1598).
 				gs_hlod_runtime::CutRequest known;
 				known.frustum_enabled = true;
-				if (gs_hlod_runtime::view_in_instance_frame(world_frame_transform, spec.camera, spec.frustum, true, known.camera, known.frustum)) {
+				bool registered = gs_hlod_runtime::view_in_instance_frame(world_frame_transform, spec.camera, spec.frustum, true,
+						known.camera, known.frustum);
+				if (registered) {
 					known.focal_pixels = spec.focal_pixels * double(world_frame_transform.basis.get_column(0).length());
 					known.orthographic = true;
 					known.tau_pixels = spec.tau_pixels;
@@ -284,9 +286,17 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 					known.node_budget = light_caps.node_budget;
 					known.page_splats = spec.page_splats;
 					known.page_budget = spec.page_budget;
-					state.hlod_streamer->register_view(cut.key, known);
+					registered = register_hlod_light_view(cut.key, known);
+				}
+				if (!registered) {
+					// PR-5b review (Codex P1): an unregistered view would be admitted without edit feasibility and without
+					// its owner slot. Refused before its admission, visibly.
+					cut.refusal = WorldRefusal::NOT_ADMITTED;
+					cut.reason = "hlod_light_view_registration_refused";
 				}
 			}
+		}
+		if (cut.refusal == WorldRefusal::NONE) {
 			form_hlod_world_snapshot_asset(served, snapshot.assets.write[0]);
 			gs_hlod_runtime::SnapshotInstance &instance = snapshot.instances.write[0];
 			instance.instance_key = 1;

@@ -42,7 +42,7 @@ TEST_CASE("[GaussianSplatting][HLOD][LightView] light-view keys never collide wi
 	CHECK(a != light_view_key(4, 2, 0));
 	HlodViewIdentity render;
 	for (uint64_t buffers = 1; buffers < 4096; buffers += 97) {
-		render.buffers = ObjectID(buffers * 0x9e3779b97f4a7c15ull);
+		render.buffers = ObjectID(uint64_t(buffers * uint64_t(0x9e3779b97f4a7c15ull)));
 		render.target = RID::from_uint64(5);
 		render.epoch = buffers;
 		CHECK_FALSE(is_light_view_key(RenderFrameContextManager::hlod_view_key(render)));

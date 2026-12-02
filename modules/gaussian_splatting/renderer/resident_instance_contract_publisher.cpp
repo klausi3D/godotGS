@@ -3748,7 +3748,10 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         known_view.page_splats = spec.page_splats;
         known_view.page_budget = spec.page_budget;
         // Keyed by the view's real HLOD identity: a constant key made the second viewport overwrite the first.
-        register_hlod_known_view(identity, known_view);
+        if (!register_hlod_known_view(identity, known_view)) {
+            // PR-5b review: never admitted unregistered (no edit feasibility, no owner slot): refused, with the reason.
+            return fallback("hlod_view_registration_refused");
+        }
     }
     // One asset, one identity-placed instance holding the whole view's caps. The GPU-side sort/record/draw
     // buffers and the payload are already inside the route ledger above (route_bytes), so the ViewSet
@@ -4620,10 +4623,10 @@ gs_hlod_lod_off::Verdict GaussianSplatRenderer::hlod_lod_off_verdict(uint32_t p_
     return gs_hlod_lod_off::classify(*selected_from.ptr(), p_count, p_node_of, p_demanded, p_facts);
 }
 
-void GaussianSplatRenderer::register_hlod_known_view(const HlodViewIdentity &p_identity, const gs_hlod_runtime::CutRequest &p_request) {
+bool GaussianSplatRenderer::register_hlod_known_view(const HlodViewIdentity &p_identity, const gs_hlod_runtime::CutRequest &p_request) {
     auto &state = get_resource_state();
-    if (state.hlod_streamer.is_null()) { return; }
-    sync_hlod_known_view(*state.hlod_streamer.ptr(),
+    if (state.hlod_streamer.is_null()) { return true; }
+    return sync_hlod_known_view(*state.hlod_streamer.ptr(),
             [this](uint64_t p_key) { return frame_context_manager.is_hlod_view_live(p_key); }, p_identity, p_request);
 }
 
@@ -4692,14 +4695,19 @@ void GaussianSplatRenderer::form_hlod_world_snapshot_asset(const Ref<GaussianSpl
     r_asset.payload_bytes = hlod_transition_charge(state, HlodTransitionChargeSite::ASSET_PAYLOAD);
 }
 
-void GaussianSplatRenderer::sync_hlod_known_view(HlodNodeStreamer &r_streamer, const std::function<bool(uint64_t)> &p_view_live,
+bool GaussianSplatRenderer::register_hlod_light_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request) {
+    auto &state = get_resource_state();
+    return state.hlod_streamer.is_null() || state.hlod_streamer->register_view(p_view_key, p_request);
+}
+
+bool GaussianSplatRenderer::sync_hlod_known_view(HlodNodeStreamer &r_streamer, const std::function<bool(uint64_t)> &p_view_live,
         const HlodViewIdentity &p_identity, const gs_hlod_runtime::CutRequest &p_request) {
     const uint64_t key = RenderFrameContextManager::hlod_view_key(p_identity);
     for (uint32_t i = r_streamer.registered_view_count(); i-- > 0;) {
         const uint64_t other = r_streamer.registered_view_key(i);
         if (other != key && !p_view_live(other)) { r_streamer.unregister_view(other); }
     }
-    r_streamer.register_view(key, p_request);
+    return r_streamer.register_view(key, p_request);
 }
 
 bool GaussianSplatRenderer::hlod_edit_served() const {

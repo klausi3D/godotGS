@@ -1610,7 +1610,7 @@ void HlodNodeStreamer::begin_frame(RenderingDevice *p_device, const Buffers *p_b
 	}
 }
 
-void HlodNodeStreamer::register_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request) {
+bool HlodNodeStreamer::register_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request) {
 	RegisteredView view;
 	view.key = p_view_key;
 	view.request = p_request;
@@ -1621,12 +1621,18 @@ void HlodNodeStreamer::register_view(uint64_t p_view_key, const gs_hlod_runtime:
 	for (uint32_t i = 0; i < views.size(); ++i) {
 		if (views[i].key == p_view_key) {
 			views[i] = view;
-			return;
+			return true;
 		}
 	}
-	if (views.size() < 8) {
-		views.push_back(view);
-	}
+	uint32_t capacity = MAX_REGISTERED_VIEWS;
+#ifdef TESTS_ENABLED
+	// FORCING control (PR-5b review), a runtime switch: the capacity before the fix, 8 views. The nine-view registration
+	// test (test_hlod_light_view_cut.cpp) must then turn red.
+	if (OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_HLOD_STREAMER_LEGACY_VIEW_CAPACITY") == "1") { capacity = 8; }
+#endif
+	if (views.size() >= capacity) { return false; }
+	views.push_back(view);
+	return true;
 }
 
 bool HlodNodeStreamer::unregister_view(uint64_t p_view_key) {

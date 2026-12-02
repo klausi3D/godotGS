@@ -224,7 +224,12 @@ public:
 	// Package F1: a view whose caps the replacement cut must fit (ADR 14.5: the full replacement cut is reserved across the
 	// admitted views). The owner registers the request it selects with each frame; stage_edit() runs the selector on the
 	// staged snapshot against every registered view. Pointers in the request are ignored.
-	void register_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request);
+	// Every view the HLOD route can hold (RenderFrameContextManager::HLOD_MAX_ALL_VIEWS: 4 render views plus 16 light
+	// views) and every owner the residency serves: one capacity (PR-5b review, Codex P1). A known registration is updated.
+	static constexpr uint32_t MAX_REGISTERED_VIEWS = gs_hlod_runtime::NodeResidency::MAX_OWNERS;
+	// False when a NEW view does not fit MAX_REGISTERED_VIEWS: nothing is registered, and the caller must refuse that view
+	// before its admission (it would be admitted without edit_feasible() and without its owner slot), never silently.
+	bool register_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request);
 	// A view that expired (its render buffers were freed or reconfigured) no longer constrains an edit.
 	bool unregister_view(uint64_t p_view_key);
 	uint32_t registered_view_count() const { return views.size(); }
