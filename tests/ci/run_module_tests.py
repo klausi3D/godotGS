@@ -37,6 +37,8 @@ GAUSSIAN_LAYOUT_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_check_gaussian_layou
 # Shader numerical contracts evaluated from the .glsl source on the host (#1157, #1153, #1168).
 SHADER_HOST_NUMERICS_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_shader_host_numerics.py"
 HLOD_OFFLINE_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_hlod_offline_job.py"
+# CLN-PT05-0: the painterly reference plate capture (scripts/tools/painterly_reference/).
+PAINTERLY_CAPTURE_PLATES_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_painterly_capture_plates.py"
 HLOD_WIND_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_hlod_wind_contract.py"
 HLOD_REFUSAL_TABLE_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_hlod_refusal_table.py"
 HLOD_S1B_QUALITY_TEST_SCRIPT = ROOT / "tests" / "runtime" / "hlod_s1b_quality" / "test_s1b_quality.py"
@@ -1120,6 +1122,25 @@ def _run_hlod_offline_contract_tests() -> tuple[bool, list[str]]:
     )
     if completed is None:
         return False, output_lines + ["HLOD offline portable tests have no complete, nonempty success summary without skips."]
+    return True, output_lines
+
+
+def _run_painterly_capture_plates_tests() -> tuple[bool, list[str]]:
+    """Set plan, manifest and fail-closed contracts of the plate capture; tool runs are faked, no GPU."""
+    script = PAINTERLY_CAPTURE_PLATES_TEST_SCRIPT
+    if not script.is_file():
+        return False, [f"Missing painterly plate capture test script: {script.relative_to(ROOT)}"]
+    code, out, err = _run_command([sys.executable, "-B", str(script)])
+    output_lines = [line for line in (out + err).splitlines() if line.strip()]
+    if code != 0:
+        return False, output_lines or [f"Painterly plate capture tests failed with exit code {code}."]
+    # Exit 0 alone also describes a deleted unittest.main(), zero cases or skips.
+    completed = re.search(
+        r"(?m)^-+\r?\nRan ([1-9][0-9]*) tests? in [0-9]+(?:\.[0-9]+)?s\r?\n\r?\nOK\Z",
+        (out + "\n" + err).rstrip("\r\n"),
+    )
+    if completed is None:
+        return False, output_lines + ["Painterly plate capture tests have no complete, nonempty success summary without skips."]
     return True, output_lines
 
 
@@ -4265,6 +4286,11 @@ def _run_required_message_guards() -> int | None:
             _run_hlod_offline_contract_tests,
             "HLOD offline portable contract tests failed.",
             "HLOD offline portable contract tests passed (native Job Object not exercised).",
+        ),
+        (
+            _run_painterly_capture_plates_tests,
+            "Painterly plate capture tests failed.",
+            "Painterly plate capture tests passed (tool runs faked; no GPU capture exercised).",
         ),
         (
             _run_hlod_s1b_quality_tests,
