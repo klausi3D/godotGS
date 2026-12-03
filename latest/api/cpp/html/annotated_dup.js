@@ -124,6 +124,7 @@ var annotated_dup =
       [ "OverlapOverflowRecoveryPlan", "structGaussianSplatting_1_1OverlapOverflowRecoveryPlan.html", "structGaussianSplatting_1_1OverlapOverflowRecoveryPlan" ],
       [ "OverlapFrameSizingInput", "structGaussianSplatting_1_1OverlapFrameSizingInput.html", "structGaussianSplatting_1_1OverlapFrameSizingInput" ],
       [ "OverlapFrameSizingPlan", "structGaussianSplatting_1_1OverlapFrameSizingPlan.html", "structGaussianSplatting_1_1OverlapFrameSizingPlan" ],
+      [ "PainterlyRefusalState", "structGaussianSplatting_1_1PainterlyRefusalState.html", "structGaussianSplatting_1_1PainterlyRefusalState" ],
       [ "IndirectDispatchLayout", "structGaussianSplatting_1_1IndirectDispatchLayout.html", "structGaussianSplatting_1_1IndirectDispatchLayout" ],
       [ "SortBenchmarkTimingMetrics", "structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html", "structGaussianSplatting_1_1SortBenchmarkTimingMetrics" ],
       [ "SortFallbackPolicyDecision", "structGaussianSplatting_1_1SortFallbackPolicyDecision.html", "structGaussianSplatting_1_1SortFallbackPolicyDecision" ],

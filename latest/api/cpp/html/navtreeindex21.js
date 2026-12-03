@@ -1,5 +1,11 @@
 var NAVTREEINDEX21 =
 {
+"functions_eval_t.html":[1,3,5,17],
+"functions_eval_u.html":[1,3,5,18],
+"functions_eval_v.html":[1,3,5,19],
+"functions_eval_w.html":[1,3,5,20],
+"functions_f.html":[1,3,0,6],
+"functions_func.html":[1,3,1],
 "functions_func.html":[1,3,1,0],
 "functions_func_a.html":[1,3,1,1],
 "functions_func_b.html":[1,3,1,2],
@@ -243,11 +249,5 @@ var NAVTREEINDEX21 =
 "gaussian__splat__hlod__bake__admission_8h.html":[2,0,0,0,3,25],
 "gaussian__splat__hlod__bake__admission_8h_source.html":[2,0,0,0,3,25],
 "gaussian__splat__hlod__bake__bounds_8cpp.html":[2,0,0,0,3,26],
-"gaussian__splat__hlod__bake__bounds_8h.html":[2,0,0,0,3,27],
-"gaussian__splat__hlod__bake__bounds_8h_source.html":[2,0,0,0,3,27],
-"gaussian__splat__hlod__job_8h.html":[2,0,0,0,3,28],
-"gaussian__splat__hlod__job_8h_source.html":[2,0,0,0,3,28],
-"gaussian__splat__hlod__merge_8cpp.html":[2,0,0,0,3,29],
-"gaussian__splat__hlod__merge_8h.html":[2,0,0,0,3,30],
-"gaussian__splat__hlod__merge_8h_source.html":[2,0,0,0,3,30]
+"gaussian__splat__hlod__bake__bounds_8h.html":[2,0,0,0,3,27]
 };

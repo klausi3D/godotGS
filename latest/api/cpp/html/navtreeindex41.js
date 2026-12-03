@@ -1,5 +1,13 @@
 var NAVTREEINDEX41 =
 {
+"structGaussianSplatRenderer_1_1RasterStageInput.html#a754cd4e8b22339d7b7ac4e2ee3df33f9":[1,0,118,10,18],
+"structGaussianSplatRenderer_1_1RasterStageInput.html#a7b9a29644c299bb6173e8fde88f2c223":[1,0,118,10,17],
+"structGaussianSplatRenderer_1_1RasterStageInput.html#a8880874bbf69b185fd48e1a399cbf62f":[1,0,118,10,6],
+"structGaussianSplatRenderer_1_1RasterStageInput.html#a8ce81e2a34290720d0ab426e4aaefb22":[1,0,118,10,8],
+"structGaussianSplatRenderer_1_1RasterStageInput.html#aa254664ad8dc237d418883eb8c82f9dd":[1,0,118,10,1],
+"structGaussianSplatRenderer_1_1RasterStageInput.html#ab1188b5ba3bc84c2cdd6ca7d909673d1":[1,0,118,10,9],
+"structGaussianSplatRenderer_1_1RasterStageInput.html#ad1c6c80bcbea3d7b472f3f458987e388":[1,0,118,10,0],
+"structGaussianSplatRenderer_1_1RasterStageInput.html#ad73b425f8952f9373cefffa2afe57f87":[1,0,118,10,3],
 "structGaussianSplatRenderer_1_1RasterStageInput.html#ad83a50143bc78147e47e8c694d53ff2f":[1,0,118,10,2],
 "structGaussianSplatRenderer_1_1RasterStageInput.html#adc034b3cc94cead35b29a677a20adc35":[1,0,118,10,5],
 "structGaussianSplatRenderer_1_1RasterStageInput.html#af5271e025bc2cee25cc3c16b40964e25":[1,0,118,10,7],
@@ -241,13 +249,5 @@ var NAVTREEINDEX41 =
 "structGaussianSplatSettingsManager_1_1DebugOverlaySettings.html#ad3acc41f92d83b76ff2e034cba07a626":[1,0,120,0,0],
 "structGaussianSplatSettingsManager_1_1DebugOverlaySettings.html#ae31a01bcfc22a38d3a8b4c79c29769c4":[1,0,120,0,3],
 "structGaussianSplatWorldSubmissionContract.html":[1,0,126],
-"structGaussianSplatWorldSubmissionContract.html#a0cf891ae8988590b17e3a2f9905f53d9":[1,0,126,16],
-"structGaussianSplatWorldSubmissionContract.html#a12a7799eed77657a41feac514e40cbc1":[1,0,126,12],
-"structGaussianSplatWorldSubmissionContract.html#a1e9a2345aae7ac1425ebffd26411a879":[1,0,126,7],
-"structGaussianSplatWorldSubmissionContract.html#a2afb5b9b471d2115124d3adc37a00c4a":[1,0,126,19],
-"structGaussianSplatWorldSubmissionContract.html#a45ca9c285c0622967882995ac113c8a4":[1,0,126,17],
-"structGaussianSplatWorldSubmissionContract.html#a4f1cce96ea3a46542ceed370b98947ab":[1,0,126,5],
-"structGaussianSplatWorldSubmissionContract.html#a57a6aa95f378b347e0a2802fb4b424a9":[1,0,126,15],
-"structGaussianSplatWorldSubmissionContract.html#a8d4e44ae4ab3536f6967391ddbcfef57":[1,0,126,2],
-"structGaussianSplatWorldSubmissionContract.html#aa33fd1f4d4790fa6a272928c07f83daf":[1,0,126,4]
+"structGaussianSplatWorldSubmissionContract.html#a0cf891ae8988590b17e3a2f9905f53d9":[1,0,126,16]
 };

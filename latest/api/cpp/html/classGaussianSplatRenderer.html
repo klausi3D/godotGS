@@ -734,6 +734,9 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a740456c69105e19d1ce302d8489cd497" id="r_a740456c69105e19d1ce302d8489cd497"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="#a2c8b2d1ddde91e9c9d320f6f816346d1">CullingConfig</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a740456c69105e19d1ce302d8489cd497">get_culling_config</a> () const</td></tr>
 <tr class="memitem:aae5107685e12a63963247fdf1cc920a9" id="r_aae5107685e12a63963247fdf1cc920a9"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a6f4120399ad1ad0f6afef2011ced8b8d">PainterlyConfig</a><a class="el" href="structPainterlyConfig.html">PainterlyConfig</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aae5107685e12a63963247fdf1cc920a9">get_painterly_config</a> ()</td></tr>
 <tr class="memitem:a436674a46c95e51a129326b3c689ff99" id="r_a436674a46c95e51a129326b3c689ff99"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="#a6f4120399ad1ad0f6afef2011ced8b8d">PainterlyConfig</a><a class="el" href="structPainterlyConfig.html">PainterlyConfig</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a436674a46c95e51a129326b3c689ff99">get_painterly_config</a> () const</td></tr>
+<tr class="memitem:a15915a70711a715ccc5a0ced71144278" id="r_a15915a70711a715ccc5a0ced71144278"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a15915a70711a715ccc5a0ced71144278">get_painterly_refusal_reason</a> () const</td></tr>
+<tr class="memitem:a1ce3f1e250f17c2ebb44dc5fd7fc9b55" id="r_a1ce3f1e250f17c2ebb44dc5fd7fc9b55"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1ce3f1e250f17c2ebb44dc5fd7fc9b55">get_painterly_refused_frames</a> () const</td></tr>
+<tr class="memitem:a3fe4b7f961cffa85b0ed0be1e3d0867a" id="r_a3fe4b7f961cffa85b0ed0be1e3d0867a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3fe4b7f961cffa85b0ed0be1e3d0867a">record_painterly_refused_frame</a> ()</td></tr>
 <tr class="memitem:ad4a00a2ced9515d124075a71ce8f96aa" id="r_ad4a00a2ced9515d124075a71ce8f96aa"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a77e030df89da188929152d8273219484">StreamingState</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad4a00a2ced9515d124075a71ce8f96aa">get_streaming_state</a> ()</td></tr>
 <tr class="memitem:a070262c17b59babadcd6e39a15ed11d7" id="r_a070262c17b59babadcd6e39a15ed11d7"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="#a77e030df89da188929152d8273219484">StreamingState</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a070262c17b59babadcd6e39a15ed11d7">get_streaming_state</a> () const</td></tr>
 <tr class="memitem:a303da70aa72b27b719ccf705d98733d2" id="r_a303da70aa72b27b719ccf705d98733d2"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#aa9bb289e882ae03936a4c382a019fb2d">ResourceState</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a303da70aa72b27b719ccf705d98733d2">get_resource_state</a> ()</td></tr>
@@ -6708,6 +6711,40 @@ Usage</h2>
 
 </div>
 </div>
+<a id="a15915a70711a715ccc5a0ced71144278" name="a15915a70711a715ccc5a0ced71144278"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a15915a70711a715ccc5a0ced71144278">&#9670;&#160;</a></span>get_painterly_refusal_reason()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">String GaussianSplatRenderer::get_painterly_refusal_reason </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a1ce3f1e250f17c2ebb44dc5fd7fc9b55" name="a1ce3f1e250f17c2ebb44dc5fd7fc9b55"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1ce3f1e250f17c2ebb44dc5fd7fc9b55">&#9670;&#160;</a></span>get_painterly_refused_frames()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatRenderer::get_painterly_refused_frames </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="adecb3cbb8702912feaa41a1d59385fca" name="adecb3cbb8702912feaa41a1d59385fca"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#adecb3cbb8702912feaa41a1d59385fca">&#9670;&#160;</a></span>get_painterly_stroke_length()</h2>
 
@@ -9173,6 +9210,23 @@ Usage</h2>
       <table class="memname">
         <tr>
           <td class="memname">void GaussianSplatRenderer::reconcile_hlod_committed_edit </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a3fe4b7f961cffa85b0ed0be1e3d0867a" name="a3fe4b7f961cffa85b0ed0be1e3d0867a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3fe4b7f961cffa85b0ed0be1e3d0867a">&#9670;&#160;</a></span>record_painterly_refused_frame()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::record_painterly_refused_frame </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>

@@ -1,5 +1,11 @@
 var NAVTREEINDEX27 =
 {
+"namespacegs__light__view__cut.html#abc6f77015b22c6af7793b300be763e06":[0,0,32,12],
+"namespacegs__logger.html":[0,0,33],
+"namespacegs__logger.html#a1094e31ceaae8b4e259947b5bb6ed119":[0,0,33,11],
+"namespacegs__logger.html#a31319b1bfb69d966b3308d74bf65978c":[0,0,33,3],
+"namespacegs__logger.html#a3e4a78c076392018a36a99a6541bbd15":[0,0,33,8],
+"namespacegs__logger.html#a522e7b72899ab431a93681ba6f546076":[0,0,33,7],
 "namespacegs__logger.html#a5c03689bd70ca7bcaf021800181480ed":[0,0,33,2],
 "namespacegs__logger.html#a5c03689bd70ca7bcaf021800181480eda2d3e4144aa384b18849ab9a8abad74d6":[0,0,33,2,5],
 "namespacegs__logger.html#a5c03689bd70ca7bcaf021800181480eda32bd8a1db2275458673903bdb84cb277":[0,0,33,2,2],
@@ -243,11 +249,5 @@ var NAVTREEINDEX27 =
 "namespacemembers_e.html":[0,1,0,5],
 "namespacemembers_enum.html":[0,1,4],
 "namespacemembers_eval.html":[0,1,5],
-"namespacemembers_f.html":[0,1,0,6],
-"namespacemembers_func.html":[0,1,1],
-"namespacemembers_func.html":[0,1,1,0],
-"namespacemembers_func_a.html":[0,1,1,1],
-"namespacemembers_func_b.html":[0,1,1,2],
-"namespacemembers_func_c.html":[0,1,1,3],
-"namespacemembers_func_d.html":[0,1,1,4]
+"namespacemembers_f.html":[0,1,0,6]
 };

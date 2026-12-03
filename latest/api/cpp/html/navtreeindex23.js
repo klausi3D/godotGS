@@ -1,5 +1,11 @@
 var NAVTREEINDEX23 =
 {
+"gs__logger_8h.html#a0e2ad30ebdfdb080bd009d92fd1ce668":[2,0,0,0,8,3,11],
+"gs__logger_8h.html#a1601fa76dfb2c6facacd67a3e51eb75b":[2,0,0,0,8,3,12],
+"gs__logger_8h.html#a1c79355f4cd1fa0240a0302aff7f5899":[2,0,0,0,8,3,35],
+"gs__logger_8h.html#a1dd15cb03de72dd26aa5b5715dd1daa5":[2,0,0,0,8,3,22],
+"gs__logger_8h.html#a1dd8a533cbeed1f71672fa0d53fba054":[2,0,0,0,8,3,23],
+"gs__logger_8h.html#a1ede0f496f6f4ed17b26abb5fc4dceee":[2,0,0,0,8,3,36],
 "gs__logger_8h.html#a22d869cd12783488eb1ca0c1e60384e0":[2,0,0,0,8,3,10],
 "gs__logger_8h.html#a2af2265e51bb48ac10e9766ef39c552b":[2,0,0,0,8,3,0],
 "gs__logger_8h.html#a3172ced6cf18b4afde56cce6e641c0f3":[2,0,0,0,8,3,5],
@@ -243,11 +249,5 @@ var NAVTREEINDEX23 =
 "namespaceGaussianRenderFacadeState.html#aa8b0a25cbbf13eaed8838b1c97b8b964":[0,0,4,7],
 "namespaceGaussianRenderFrame.html":[0,0,5],
 "namespaceGaussianRenderPerformance.html":[0,0,6],
-"namespaceGaussianRenderPipeline.html":[0,0,7],
-"namespaceGaussianRenderPipeline.html#a10afbcc8d75b1ef8362c10f3ea77f3b5":[0,0,7,20],
-"namespaceGaussianRenderPipeline.html#a4bd1cc5fa164adf2a04b5eb2bcbad715":[0,0,7,15],
-"namespaceGaussianRenderPipeline.html#a4cc6fc4e7e3c1a4cebd403986a7dda57":[0,0,7,16],
-"namespaceGaussianRenderPipeline.html#a4cc6fc4e7e3c1a4cebd403986a7dda57ab50339a10e1de285ac99d4c3990b8693":[0,0,7,16,0],
-"namespaceGaussianRenderPipeline.html#a4cc6fc4e7e3c1a4cebd403986a7dda57ab8f87bd0ae829f0fa0fcaa1a0a2bf91e":[0,0,7,16,1],
-"namespaceGaussianRenderPipeline.html#a4cc6fc4e7e3c1a4cebd403986a7dda57ac2ad83c56e43f0a0fd6e5d9e9d97ddcb":[0,0,7,16,2]
+"namespaceGaussianRenderPipeline.html":[0,0,7]
 };

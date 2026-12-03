@@ -1,5 +1,13 @@
 var NAVTREEINDEX30 =
 {
+"streaming__layout__hint_8h.html":[2,0,0,0,3,101],
+"streaming__layout__hint_8h_source.html":[2,0,0,0,3,101],
+"streaming__lod__policy_8cpp.html":[2,0,0,0,3,102],
+"streaming__pool__growth__policy_8h.html":[2,0,0,0,3,103],
+"streaming__pool__growth__policy_8h_source.html":[2,0,0,0,3,103],
+"streaming__quantization_8cpp.html":[2,0,0,0,3,104],
+"streaming__quantization_8h.html":[2,0,0,0,3,105],
+"streaming__quantization_8h_source.html":[2,0,0,0,3,105],
 "streaming__queue__pressure__controller_8cpp.html":[2,0,0,0,3,106],
 "streaming__queue__pressure__controller_8h.html":[2,0,0,0,3,107],
 "streaming__queue__pressure__controller_8h_source.html":[2,0,0,0,3,107],
@@ -241,13 +249,5 @@ var NAVTREEINDEX30 =
 "structDebugCounterSnapshot.html#af25258c8cbf785c0819b4a4750a8b26c":[1,0,69,16],
 "structDebugCounterSnapshot.html#af94cb2e8f93443163dd4f66e43af9cb5":[1,0,69,0],
 "structDebugCounterSnapshot.html#afc1e9093dea93649098be8439764cfcc":[1,0,69,7],
-"structDebugOverlayOptions.html":[1,0,71],
-"structDebugOverlayOptions.html#a09274de0887b05d75c4a0ec8cf792e88":[1,0,71,1],
-"structDebugOverlayOptions.html#a0c3eb3a8f8ce642d668c7c5f6ec393c5":[1,0,71,12],
-"structDebugOverlayOptions.html#a13263724cca2697ab61cf6eda002c90a":[1,0,71,2],
-"structDebugOverlayOptions.html#a1bd509276a57ef85d96e9866c676df2f":[1,0,71,4],
-"structDebugOverlayOptions.html#a32bfe0bc07611c951fef4485eb07ba17":[1,0,71,14],
-"structDebugOverlayOptions.html#a4a5622b063f932f0af9c32dfa07d206e":[1,0,71,5],
-"structDebugOverlayOptions.html#a4b9ec1cba58ffc5f584d3f95508933c3":[1,0,71,10],
-"structDebugOverlayOptions.html#a4f38800e26eea05eaf00139f237b4c7d":[1,0,71,13]
+"structDebugOverlayOptions.html":[1,0,71]
 };

@@ -188,8 +188,7 @@ digraph "render_config_orchestrator.h"
   Node153 [id="Node000153",label="render_types/render\l_config_types.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$render__config__types_8h.html",tooltip="Configuration type definitions for GaussianSplatRenderer."];
   Node153 -> Node43 [id="edge134_Node000153_Node000043",color="steelblue1",style="solid",tooltip=" "];
   Node153 -> Node23 [id="edge135_Node000153_Node000023",color="steelblue1",style="solid",tooltip=" "];
-  Node2 -> Node154 [id="edge136_Node000002_Node000154",color="steelblue1",style="solid",tooltip=" "];
-  Node154 [id="Node000154",label="render_types/render\l_debug_types.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$render__debug__types_8h.html",tooltip="Debug-related type definitions for GaussianSplatRenderer."];
-  Node154 -> Node20 [id="edge137_Node000154_Node000020",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node44 [id="edge138_Node000001_Node000044",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node183 [id="edge136_Node000001_Node000183",color="steelblue1",style="solid",tooltip=" "];
+  Node183 [id="Node000183",label="painterly_refusal.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$painterly__refusal_8h.html",tooltip=" "];
+  Node1 -> Node44 [id="edge137_Node000001_Node000044",color="steelblue1",style="solid",tooltip=" "];
 }

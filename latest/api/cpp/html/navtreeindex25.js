@@ -1,5 +1,11 @@
 var NAVTREEINDEX25 =
 {
+"namespaceGaussianSplatting_1_1GpuPassTiming.html#a5fe4f5eb457ddca8e38be031f32099d0":[0,0,12,2,21],
+"namespaceGaussianSplatting_1_1GpuPassTiming.html#a653952f17667d7dd7e105b3b5c13dcee":[0,0,12,2,22],
+"namespaceGaussianSplatting_1_1GpuPassTiming.html#a72e19e1d007027f8df1ae6a5ce12a4ad":[0,0,12,2,15],
+"namespaceGaussianSplatting_1_1GpuPassTiming.html#a9695f8fc2b6cccf73aefbbec733580dd":[0,0,12,2,26],
+"namespaceGaussianSplatting_1_1GpuPassTiming.html#a96bc3c5c7493d40ca6211046e6dc4170":[0,0,12,2,17],
+"namespaceGaussianSplatting_1_1GpuPassTiming.html#a9b1bfb8f7fc6db7beacaeb308e641697":[0,0,12,2,20],
 "namespaceGaussianSplatting_1_1GpuPassTiming.html#a9f5598b737fda03093d2258ab92f2981":[0,0,12,2,16],
 "namespaceGaussianSplatting_1_1GpuPassTiming.html#a9fb80f80f0daf7662e776953b51c268b":[0,0,12,2,25],
 "namespaceGaussianSplatting_1_1GpuPassTiming.html#aaf389a21cd9dfe12940f8a7f5fb63fc6":[0,0,12,2,14],
@@ -243,11 +249,5 @@ var NAVTREEINDEX25 =
 "namespacegs__hlod.html#ab63febeec458b478ff0c8f6b1801165a":[0,0,21,40],
 "namespacegs__hlod.html#ab835085db8c20f446912cd86ac8d1cce":[0,0,21,59],
 "namespacegs__hlod.html#ace90bc87103c9426cbd698c8e0d8bd02":[0,0,21,56],
-"namespacegs__hlod.html#ad62c237276e9f2b9047f07e106daf44d":[0,0,21,61],
-"namespacegs__hlod.html#ade1b765855e46e9a637953d14f46969e":[0,0,21,58],
-"namespacegs__hlod.html#adff2e145a6fd60d91ca6ee4a9b0160e7":[0,0,21,43],
-"namespacegs__hlod.html#ae0f1a993c0183b7a44296629fe6f2c1c":[0,0,21,62],
-"namespacegs__hlod.html#af8f4cf0c1bc1477e1885d885e00a4e3a":[0,0,21,49],
-"namespacegs__hlod_1_1bake__admission.html":[0,0,21,0],
-"namespacegs__hlod_1_1bake__admission.html#a144760b61664dfe0692de87e6b13b561":[0,0,21,0,2]
+"namespacegs__hlod.html#ad62c237276e9f2b9047f07e106daf44d":[0,0,21,61]
 };

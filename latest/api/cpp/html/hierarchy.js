@@ -463,6 +463,7 @@ var hierarchy =
     [ "GaussianSplatting::PainterlyMetadata", "structGaussianSplatting_1_1PainterlyMetadata.html", null ],
     [ "PainterlyPassGraph", "classPainterlyPassGraph.html", null ],
     [ "PainterlyPerformance", "structPainterlyPerformance.html", null ],
+    [ "GaussianSplatting::PainterlyRefusalState", "structGaussianSplatting_1_1PainterlyRefusalState.html", null ],
     [ "PainterlyRenderInput", "structPainterlyRenderInput.html", null ],
     [ "PainterlyRenderResult", "structPainterlyRenderResult.html", null ],
     [ "PainterlyTextureInfo", "structPainterlyTextureInfo.html", null ],

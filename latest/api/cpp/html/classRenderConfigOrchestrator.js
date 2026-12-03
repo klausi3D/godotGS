@@ -8,6 +8,8 @@ var classRenderConfigOrchestrator =
     [ "get_interactive_state", "classRenderConfigOrchestrator.html#ae2d95fdaa6079ad4bb551434dfb5f48e", null ],
     [ "get_painterly_config", "classRenderConfigOrchestrator.html#a611174c06aeefc40c2797ee461cee5cf", null ],
     [ "get_painterly_config", "classRenderConfigOrchestrator.html#a8945a9e7132532d89379d2af923ead6f", null ],
+    [ "get_painterly_refusal_state", "classRenderConfigOrchestrator.html#aac2416166ff1fbac06f2ee0907293bd5", null ],
+    [ "get_painterly_refusal_state", "classRenderConfigOrchestrator.html#a6fafed4053be78fba6b1c621f2aeccc0", null ],
     [ "get_render_config", "classRenderConfigOrchestrator.html#a24d9840597df47d65e4fb7a9af49f6d1", null ],
     [ "get_render_config", "classRenderConfigOrchestrator.html#a4cfd22d4893f4d686f8cd5d2458f9dc1", null ],
     [ "set_color_grading", "classRenderConfigOrchestrator.html#a2d06556e936a7d048a0af7de71729973", null ],
@@ -24,5 +26,6 @@ var classRenderConfigOrchestrator =
     [ "set_painterly_stroke_opacity", "classRenderConfigOrchestrator.html#a26ca507bb3ed3476d4df356a98146e6a", null ],
     [ "set_render_mode", "classRenderConfigOrchestrator.html#a151eaad3bf9c62045ca29771b0c91c6d", null ],
     [ "set_solid_coverage_alpha_floor", "classRenderConfigOrchestrator.html#ab71d1d245c045ad5517b8b05104b615a", null ],
-    [ "set_solid_coverage_enabled", "classRenderConfigOrchestrator.html#aaaf19339c2dbb734b53d95954a238448", null ]
+    [ "set_solid_coverage_enabled", "classRenderConfigOrchestrator.html#aaaf19339c2dbb734b53d95954a238448", null ],
+    [ "warn_painterly_refused_once", "classRenderConfigOrchestrator.html#ad4fe63590dc7f620b45355458ee26f9f", null ]
 ];

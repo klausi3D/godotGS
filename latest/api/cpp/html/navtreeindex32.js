@@ -1,5 +1,13 @@
 var NAVTREEINDEX32 =
 {
+"structGPUSortingConfig.html#a0986fe432496ba3912942cfd7bf9158a":[1,0,135,4],
+"structGPUSortingConfig.html#a1338ec76d9fc536e1bbab4e8ec725fb4":[1,0,135,26],
+"structGPUSortingConfig.html#a1cd3a94639239163968d6e6891bfff35":[1,0,135,28],
+"structGPUSortingConfig.html#a2196ad130d720df59c5b0693fc8d79d9":[1,0,135,12],
+"structGPUSortingConfig.html#a22db0c783ea6b6bcb6c04740c361970b":[1,0,135,6],
+"structGPUSortingConfig.html#a283a95de2cd58d51adaa069ff2a845b2":[1,0,135,9],
+"structGPUSortingConfig.html#a30136b03e80f70183f28e1342d05b434":[1,0,135,23],
+"structGPUSortingConfig.html#a374c312b141cae3b810b08b4c9c4d53c":[1,0,135,30],
 "structGPUSortingConfig.html#a41c01914d3ea909d1471652fceca9772":[1,0,135,25],
 "structGPUSortingConfig.html#a465ced7ffdd81ddb8a71b6b055029cc1":[1,0,135,5],
 "structGPUSortingConfig.html#a5d9ceb8cd94d51a64bd80a0b9bc3d61c":[1,0,135,7],
@@ -241,13 +249,5 @@ var NAVTREEINDEX32 =
 "structGaussianRenderDebug_1_1DebugConfigBase.html":[0,0,3,1],
 "structGaussianRenderDebug_1_1DebugConfigBase.html":[1,0,2,1],
 "structGaussianRenderDebug_1_1DebugConfigBase.html#a0315035e5fc7f728708909a35b6ff2b2":[0,0,3,1,17],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a0315035e5fc7f728708909a35b6ff2b2":[1,0,2,1,17],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a058a9b2737b702db78698a8322ef0606":[0,0,3,1,1],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a058a9b2737b702db78698a8322ef0606":[1,0,2,1,1],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a09f84f11ca77a6ad59de7b1ea08264ef":[0,0,3,1,16],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a09f84f11ca77a6ad59de7b1ea08264ef":[1,0,2,1,16],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a0c1b527d2873c9575dc69f306b429480":[0,0,3,1,25],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a0c1b527d2873c9575dc69f306b429480":[1,0,2,1,25],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a0d329e98aa1a8d1a1a1ededfa0533837":[0,0,3,1,26],
-"structGaussianRenderDebug_1_1DebugConfigBase.html#a0d329e98aa1a8d1a1a1ededfa0533837":[1,0,2,1,26]
+"structGaussianRenderDebug_1_1DebugConfigBase.html#a0315035e5fc7f728708909a35b6ff2b2":[1,0,2,1,17]
 };
