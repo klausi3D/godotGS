@@ -1409,6 +1409,8 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 		// #1393: the always-on overlap-record drop telemetry, read from cached counters (no
 		// readback is issued here). Absent when no tile renderer exists, never a zero.
 		debug_state_orchestrator->append_drop_telemetry(stats);
+		// #1544 (A2b-1): sort order contract, stage stability, total-order and depth-order counters.
+		debug_state_orchestrator->append_sort_order_telemetry(stats, state_view.get_sorting_pipeline());
 	}
 
 	PackedInt32Array sorted_preview;

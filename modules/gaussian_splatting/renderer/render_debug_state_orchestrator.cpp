@@ -947,6 +947,52 @@ void RenderDebugStateOrchestrator::append_drop_telemetry(Dictionary &r_stats) co
 	tr->append_drop_frame_telemetry(r_stats);
 }
 
+void RenderDebugStateOrchestrator::append_sort_order_telemetry(Dictionary &r_stats, const GPUSortingPipeline *p_pipeline) const {
+	const String not_measured = "not_measured";
+	GaussianSplatting::SortStageReport overlap_report;
+	const TileRenderer *tr = (tile_renderer && tile_renderer->is_valid()) ? tile_renderer->ptr() : nullptr;
+	if (tr) {
+		overlap_report = tr->get_overlap_sort_report();
+		uint64_t sample_frame = 0;
+		const GaussianSplatting::TileOrderStatsGPU order = tr->get_tile_order_stats_sample(&sample_frame);
+		const bool sampled = sample_frame != 0u;
+		r_stats["tile_order_stats_sample_frame"] = static_cast<int64_t>(sample_frame);
+		r_stats["tile_order_key_overflow"] = sampled ? Variant(static_cast<int64_t>(order.key_overflow)) : Variant(not_measured);
+		r_stats["tile_order_runs_resolved"] = sampled ? Variant(static_cast<int64_t>(order.runs_resolved)) : Variant(not_measured);
+		r_stats["tile_order_runs_reordered"] = sampled ? Variant(static_cast<int64_t>(order.runs_reordered)) : Variant(not_measured);
+		r_stats["tile_order_sort_equal_key_adjacent_pairs"] = sampled ? Variant(static_cast<int64_t>(order.equal_key_pairs)) : Variant(not_measured);
+		r_stats["tile_order_equal_depth_adjacent_pairs"] = sampled ? Variant(static_cast<int64_t>(order.equal_depth_pairs)) : Variant(not_measured);
+		r_stats["tile_order_passes"] = sampled ? Variant(static_cast<int64_t>(order.passes)) : Variant(not_measured);
+		r_stats["tile_order_pass_missing_frames"] = static_cast<int64_t>(tr->get_tile_order_pass_missing_frames());
+		r_stats["overlap_sort_stability"] = String(GaussianSplatting::sort_stability_state_name(overlap_report.state));
+		r_stats["overlap_sort_algorithm_ran"] = overlap_report.algorithm;
+		r_stats["overlap_sort_runs"] = static_cast<int64_t>(overlap_report.sorts);
+		r_stats["overlap_sort_not_stable_runs"] = static_cast<int64_t>(overlap_report.not_stable_sorts);
+	}
+	GaussianSplatting::SortStageReport depth_report;
+	if (p_pipeline) {
+		depth_report = p_pipeline->get_depth_sort_report();
+		uint64_t samples = 0;
+		const GaussianSplatting::DepthSortOrderStatsGPU audit = p_pipeline->get_depth_order_audit_sample(&samples);
+		const bool sampled = samples != 0u;
+		r_stats["depth_sort_stability"] = String(GaussianSplatting::sort_stability_state_name(depth_report.state));
+		r_stats["depth_sort_algorithm_ran"] = depth_report.algorithm;
+		r_stats["depth_sort_runs"] = static_cast<int64_t>(depth_report.sorts);
+		r_stats["depth_sort_not_stable_runs"] = static_cast<int64_t>(depth_report.not_stable_sorts);
+		r_stats["depth_sort_order_audit_samples"] = static_cast<int64_t>(samples);
+		r_stats["depth_sort_equal_key_pairs"] = sampled ? Variant(static_cast<int64_t>(audit.equal_key_pairs)) : Variant(not_measured);
+		r_stats["depth_sort_order_audit_passes"] = sampled ? Variant(static_cast<int64_t>(audit.passes)) : Variant(not_measured);
+		r_stats["depth_sort_order_audit_missing_sorts"] = static_cast<int64_t>(p_pipeline->get_depth_order_audit_missing_sorts());
+	}
+	// The refusing contract (ADR §9.3): placements do not exist yet, so nothing is withheld and the base
+	// world draws as before; an unstable stage is still reported.
+	const GaussianSplatting::SortOrderContractVerdict verdict = GaussianSplatting::evaluate_sort_order_contract(
+			depth_report, overlap_report, GaussianSplatting::kPlacementsInCutBeforeInstancing);
+	r_stats["sort_order_contract"] = String(GaussianSplatting::sort_stability_state_name(verdict.state));
+	r_stats["instanced_sort_not_stable"] = verdict.instanced_sort_not_stable;
+	r_stats["withheld_order_contract"] = static_cast<int64_t>(verdict.withheld_order_contract);
+}
+
 Dictionary RenderDebugStateOrchestrator::get_pipeline_trace_snapshot() const {
 	GaussianSplatRenderer::FrameStateProvider state_provider(renderer);
 	const GaussianSplatRenderer::IFrameStateView &state_view = state_provider;

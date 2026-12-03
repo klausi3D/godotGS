@@ -89,6 +89,11 @@ public:
 	// #1393: writes the always-on drop telemetry (cumulative counters, no readback) into r_stats;
 	// writes nothing when there is no tile renderer.
 	void append_drop_telemetry(Dictionary &r_stats) const;
+	// #1544 (A2b-1): writes the sort order contract (instanced_sort_not_stable, withheld_order_contract), the
+	// per-stage stability reports, the overlap sort's total-order counters (tile_order_key_overflow ...) and
+	// the depth-sort order audit (depth_sort_equal_key_pairs ...). A counter that was never read is the
+	// string "not_measured", never 0. p_pipeline may be null (no depth stage).
+	void append_sort_order_telemetry(Dictionary &r_stats, const GPUSortingPipeline *p_pipeline) const;
 	Dictionary get_pipeline_trace_snapshot() const;
 	String get_pipeline_trace_json() const;
 	Error dump_pipeline_trace_to_file(const String &p_path) const;

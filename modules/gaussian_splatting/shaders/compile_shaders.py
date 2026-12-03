@@ -732,6 +732,9 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
             Variant("hlod_quantized_region_controls", ("GS_HLOD_RELATIVE_PAYLOAD=1", "USE_QUANTIZED_GAUSSIANS=1", "GS_TESTS_ENABLED=1", "GS_TEST_REGION_CONTROLS=1")),
             Variant("hlod_raw_address_control", ("GS_HLOD_RELATIVE_PAYLOAD=1", "GS_TESTS_ENABLED=1", "GS_TEST_ADDRESS_IDENTITY=1"), ("#1131",)),
             Variant("hlod_quantized_address_control", ("GS_HLOD_RELATIVE_PAYLOAD=1", "USE_QUANTIZED_GAUSSIANS=1", "GS_TESTS_ENABLED=1", "GS_TEST_ADDRESS_IDENTITY=1"), ("#1131",)),
+            # #1544 (A2b-1): test-only control GSSortOrderTestControl::force_depth_tie_zero.
+            Variant("depth_tie_zero_control", ("GS_TESTS_ENABLED=1", "GS_TEST_DEPTH_TIE_ZERO=1"), ("#1544",)),
+            Variant("hlod_raw_depth_tie_zero_control", ("GS_HLOD_RELATIVE_PAYLOAD=1", "GS_TESTS_ENABLED=1", "GS_TEST_DEPTH_TIE_ZERO=1"), ("#1544",)),
             Variant("default", (), ("#1318",)),
             Variant("quantized", ("USE_QUANTIZED_GAUSSIANS=1",), ("#1318",)),
         ),
@@ -742,6 +745,14 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
         stages=("compute",),
         issue_ids=("#1267", "#1318", "#1322"),
         variants=(Variant("default", (), ("#1322",)),),
+    ),
+    ShaderMatrixEntry(
+        # #1544 (A2b-1): depth-sort order audit, recorded into the depth sort's compute list.
+        key="depth_sort_order_audit",
+        source=COMPUTE_DIR / "depth_sort_order_audit.glsl",
+        stages=("compute",),
+        issue_ids=("#1267", "#1318", "#1544"),
+        variants=(Variant("default", (), ("#1544",)),),
     ),
     ShaderMatrixEntry(
         key="instance_count_clamp",

@@ -340,6 +340,13 @@ void main() {
     uint stable_key = gs_splat_composite_key(chunk.reserved_node_y, splat_index_in_chunk,
             sort_prefix, local_bits, atlas_index, canonical_single);
     uint tie_break = gs_identity_tie_break(stable_key, atlas_index);
+#ifdef GS_TESTS_ENABLED
+#ifdef GS_TEST_DEPTH_TIE_ZERO
+    // #1544 test-only control (GSSortOrderTestControl::force_depth_tie_zero): equal depth means an
+    // equal 64-bit key, so the stable depth sort leaves those splats in atomicAdd slot order.
+    tie_break = 0u;
+#endif
+#endif
     sort_key_buffer.keys[write_index] = gs_pack_sort_key64(depth, tie_break);
     sort_value_buffer.values[write_index] = write_index;
 }

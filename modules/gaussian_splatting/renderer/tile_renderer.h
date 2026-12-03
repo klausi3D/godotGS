@@ -24,6 +24,7 @@
 #include "tile_render_resources.h"
 #include "tile_prefix_scan_utils.h"
 #include "tile_order_contract.h"
+#include "sort_order_contract.h"
 #include "camera_cut_policy.h"
 
 class GPUPerformanceMonitor;
@@ -354,6 +355,8 @@ public:
         return debug_stats.cached_tile_order_stats;
     }
     uint64_t get_tile_order_pass_missing_frames() const { return debug_stats.tile_order_pass_missing_frames; }
+    // #1544 (A2b-1): stability report of the overlap sorts that ran (sort order contract).
+    const GaussianSplatting::SortStageReport &get_overlap_sort_report() const { return debug_stats.overlap_sort_report; }
 
 #ifdef TESTS_ENABLED
     // Exercise the real cache range hook and the next same-frame GPU consumer.

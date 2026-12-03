@@ -61,6 +61,7 @@
 #include "sorting_config.h"
 #include "pipeline_io_contracts.h"
 #include "sorting_contract.h" // #765: GaussianSplatting::kSortPadDepth shared sort-pad sentinel
+#include "sort_order_contract.h" // #1544: is_stable_sort() test forcing
 #include "gpu_debug_utils.h"
 #include "resource_owner_mismatch_contract.h"
 #include "core/error/error_macros.h"
@@ -3716,6 +3717,16 @@ bool RadixSort::is_supported(RenderingDevice *p_rd) {
     const uint32_t required_shared_memory =
             GPUSortingConstants::radix_scatter_shared_memory_bytes(actual_radix_bits, required_workgroup_size);
     return _supports_compute_profile(probe, required_workgroup_size, MIN_STORAGE_BUFFERS_PER_SET, required_shared_memory);
+}
+
+bool RadixSort::is_stable_sort() const {
+#ifdef TESTS_ENABLED
+    // #1544 control: the report the sort order contract reads, forced; the sort itself is unchanged.
+    if (GSSortOrderTestControl::force_radix_reports_unstable.load()) {
+        return false;
+    }
+#endif
+    return true;
 }
 
 SorterCapabilities RadixSort::get_capabilities() {
