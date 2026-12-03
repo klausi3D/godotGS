@@ -228,7 +228,10 @@ def execute(args):
                     "job_id": args.job_id, "samples": 1200, "ledger_cap_bytes": 8_000_000_000,
                     "tree_pages": shared_layers.tree_page_count(world),
                     "atlas_mb": int(.35 * shared_layers.tree_page_count(world) * 1024 * 176) // (1024 ** 2)}
-            subject = run_arm(args.godot_binary.resolve(), project, plan, out, "subject")
+            # Opt-in plate PNGs (CLN-PT05-0, L3): the subject arm only; no other arm or row changes.
+            png_dir = getattr(args, "png_dir", None)
+            plates = {"png_dir": str(png_dir.resolve())} if png_dir else {}
+            subject = run_arm(args.godot_binary.resolve(), project, plan | plates, out, "subject")
             raw["subject"] = subject
             adapter = subject.get("adapter", "")
             if "RTX 3080" in adapter and subject.get("tests_enabled") is True:
@@ -268,6 +271,8 @@ def main():
     parser.add_argument("--job-id")
     parser.add_argument("--prime-world-cache", action="store_true")
     parser.add_argument("--finalize-postflight", choices=("success", "failure", "cancelled", "skipped"))
+    parser.add_argument("--png-dir", type=Path,
+                        help="also write the subject arm's readback images there as PNGs (painterly plates)")
     args = parser.parse_args()
     if args.finalize_postflight:
         return finalize(args.out, args.finalize_postflight)

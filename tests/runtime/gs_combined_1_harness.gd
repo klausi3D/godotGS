@@ -14,6 +14,8 @@ extends SceneTree
 # harness (run_runtime_validation.py) turns the verdict into the scenario result.
 #
 # Variants: test_gs_combined_1_variant_a.gd / _b.gd override _variant().
+# test_gs_combined_1_plate.gd (painterly reference plates, not a gate) also overrides the
+# hooks below; their defaults keep variants A and B exactly as before.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const Content := preload("gs_combined_1_content.gd")
@@ -77,6 +79,27 @@ var _out_dir := ""
 
 func _variant() -> String:
 	return ""
+
+
+# Plate hooks. The defaults are the gate's fixed values; only the plate variant overrides them.
+func _scenario_name() -> String:
+	return SCENARIOS[_variant_id]
+
+
+func _sun_direction() -> Vector3:
+	return Content.SUN_DIRECTION
+
+
+func _output_dir() -> String:
+	return ProjectSettings.globalize_path("user://gs_combined_1/%s" % _variant_id)
+
+
+func _on_screenshot(_frame: int, _path: String) -> void:
+	pass
+
+
+func _record_extras() -> Dictionary:
+	return {}
 
 
 func _init() -> void:
@@ -264,7 +287,7 @@ func _build_scene(world_res: GaussianSplatWorld) -> void:
 	_sun = DirectionalLight3D.new()
 	_sun.shadow_enabled = true
 	_scene.add_child(_sun)
-	_sun.look_at_from_position(Vector3.ZERO, Content.SUN_DIRECTION, Vector3.UP)
+	_sun.look_at_from_position(Vector3.ZERO, _sun_direction(), Vector3.UP)
 	for k in range(4):
 		var o := OmniLight3D.new()
 		o.shadow_enabled = true
@@ -846,7 +869,7 @@ func _run() -> void:
 	if not SCENARIOS.has(_variant_id):
 		_fail("unknown variant %s" % _variant_id)
 		return
-	_report = GsRuntimeReport.new(SCENARIOS[_variant_id])
+	_report = GsRuntimeReport.new(_scenario_name())
 	var deadline := Time.get_ticks_msec() + RUN_TIMEOUT_MSEC
 	if not FileAccess.file_exists("res://project.godot") or Engine.is_editor_hint():
 		_fail("A native game project, without editor or project manager, is required")
@@ -855,7 +878,7 @@ func _run() -> void:
 	if rd == null or OS.has_feature("headless"):
 		_fail("Native RenderingDevice required")
 		return
-	_out_dir = ProjectSettings.globalize_path("user://gs_combined_1/%s" % _variant_id)
+	_out_dir = _output_dir()
 	DirAccess.make_dir_recursive_absolute(_out_dir)
 	var pinned := _pin_settings()
 	get_root().size = VIEW_SIZE
@@ -993,12 +1016,13 @@ func _run() -> void:
 			var path := "%s/frame_%03d.png" % [_out_dir, f]
 			if img.save_png(path) == OK:
 				shots[str(f)] = path
+				_on_screenshot(f, path)
 	var adapter := RenderingServer.get_video_adapter_name()
 	var gpu_class := "rtx3090" if "3090" in adapter else ("rtx3080" if "3080" in adapter else "unknown")
 	_record = {
 		"schema": "gs-combined-1/record/v1",
 		"variant": _variant_id,
-		"scenario": SCENARIOS[_variant_id],
+		"scenario": _scenario_name(),
 		"frames_requested": FRAMES,
 		"segments": {"frozen": [FROZEN_START, FROZEN_START + FROZEN_FRAMES],
 				"character": {"front": [0, 200], "inside": [200, 400], "behind": [400, 600]}},
@@ -1026,6 +1050,7 @@ func _run() -> void:
 		"screenshots": shots,
 		"frames": frames,
 	}
+	_record.merge(_record_extras())
 	var record_path := "%s/record.json" % _out_dir
 	var fa := FileAccess.open(record_path, FileAccess.WRITE)
 	if fa == null:

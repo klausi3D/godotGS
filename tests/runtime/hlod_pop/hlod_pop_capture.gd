@@ -11,7 +11,16 @@ extends SceneTree
 # Plan keys: world, out_dir, resolution [w, h], settings {project setting: value}, node {max_splat_count,
 # max_render_distance_m, hlod_tau_px}, camera {fov_deg, near_m, far_m}, settle_deadline_s,
 # dolly {from, to, look_at, steps, t_from, t_to, shot_scale, settle_each_step, step_deadline_s},
-# static {step, frames} (optional).
+# static {step, frames} (optional), lights [...] (optional).
+#
+# lights (CLN-PT05-0, gap L2): a list of light entries added to the scene before the world is applied.
+# Without the key the scene has no light, exactly as before. Entry keys:
+#   {"type": "directional", "direction": [x, y, z] (travel direction, must point down), "energy", "color" [r, g, b],
+#    "shadow" (bool)}
+#   {"type": "omni", "position": [x, y, z], "range", "energy", "color", "shadow"}
+#   {"type": "spot", "position", "look_at", "range", "angle_deg", "energy", "color", "shadow"}
+#   {"type": "ambient", "color", "energy"} (environment ambient colour; at most one)
+# An unknown type or key, or a malformed value, fails the run before any frame (never a silent default scene).
 #
 # Waits follow tests/AGENTS.md: frames are pumped until the condition holds or a wall-clock deadline
 # expires; an expired deadline is recorded as "settled": false, never as settled.
@@ -116,6 +125,92 @@ func _row(stats: Dictionary) -> Dictionary:
 	}
 
 
+const LIGHT_KEYS := {
+	"directional": ["type", "direction", "energy", "color", "shadow"],
+	"omni": ["type", "position", "range", "energy", "color", "shadow"],
+	"spot": ["type", "position", "look_at", "range", "angle_deg", "energy", "color", "shadow"],
+	"ambient": ["type", "color", "energy"],
+}
+
+
+static func _is_vec(a, n: int) -> bool:
+	if not (a is Array) or a.size() != n:
+		return false
+	for x in a:
+		if not (x is float or x is int):
+			return false
+	return true
+
+
+# Adds the plan's lights to `scene` and `env`; returns "" or the reason the plan is refused.
+func _add_lights(lights, scene: Node3D, env: Environment) -> String:
+	if not (lights is Array):
+		return "lights must be a list"
+	var ambient := 0
+	for entry in lights:
+		if not (entry is Dictionary) or not LIGHT_KEYS.has(entry.get("type")):
+			return "light entry needs a type in %s: %s" % [LIGHT_KEYS.keys(), entry]
+		for key in entry.keys():
+			if not (key in LIGHT_KEYS[entry["type"]]):
+				return "unknown key '%s' for a %s light" % [key, entry["type"]]
+		for key in ["direction", "position", "look_at"]:
+			if entry.has(key) and not _is_vec(entry[key], 3):
+				return "%s light key %s needs [x, y, z]" % [entry["type"], key]
+		if entry.has("color") and not _is_vec(entry["color"], 3):
+			return "%s light color needs [r, g, b]" % entry["type"]
+		for key in ["energy", "range", "angle_deg"]:
+			if entry.has(key) and not (entry[key] is float or entry[key] is int):
+				return "%s light key %s needs a number" % [entry["type"], key]
+		if entry.has("shadow") and not (entry["shadow"] is bool):
+			return "%s light shadow needs true or false" % entry["type"]
+		var color := Color(1, 1, 1)
+		if entry.has("color"):
+			color = Color(float(entry["color"][0]), float(entry["color"][1]), float(entry["color"][2]))
+		var energy := float(entry.get("energy", 1.0))
+		match entry["type"]:
+			"ambient":
+				ambient += 1
+				if ambient > 1:
+					return "at most one ambient entry"
+				env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+				env.ambient_light_color = color
+				env.ambient_light_energy = energy
+			"directional":
+				if not entry.has("direction"):
+					return "directional light needs direction"
+				var d := _v3(entry["direction"])
+				if d.length() < 1e-6 or d.normalized().y > -0.05:
+					return "directional light direction must point downwards"
+				var sun := DirectionalLight3D.new()
+				sun.light_color = color
+				sun.light_energy = energy
+				sun.shadow_enabled = bool(entry.get("shadow", false))
+				scene.add_child(sun)
+				sun.look_at_from_position(Vector3.ZERO, d.normalized(), Vector3.UP)
+			"omni":
+				if not entry.has("position"):
+					return "omni light needs position"
+				var o := OmniLight3D.new()
+				o.light_color = color
+				o.light_energy = energy
+				o.omni_range = float(entry.get("range", 5.0))
+				o.shadow_enabled = bool(entry.get("shadow", false))
+				o.position = _v3(entry["position"])
+				scene.add_child(o)
+			"spot":
+				if not (entry.has("position") and entry.has("look_at")):
+					return "spot light needs position and look_at"
+				var sp := SpotLight3D.new()
+				sp.light_color = color
+				sp.light_energy = energy
+				sp.spot_range = float(entry.get("range", 10.0))
+				sp.spot_angle = float(entry.get("angle_deg", 45.0))
+				sp.shadow_enabled = bool(entry.get("shadow", false))
+				scene.add_child(sp)
+				sp.look_at_from_position(_v3(entry["position"]), _v3(entry["look_at"]), Vector3.UP)
+	return ""
+
+
 func _pose_at(d: Dictionary, i: int) -> Array:
 	var a := _v3(d["from"])
 	var b := _v3(d["to"])
@@ -218,6 +313,11 @@ func _run() -> void:
 	_camera.far = float(cam_cfg.get("far_m", 400.0))
 	scene.add_child(_camera)
 	_camera.make_current()
+	if _plan.has("lights"):
+		var refused := _add_lights(_plan["lights"], scene, env.environment)
+		if not refused.is_empty():
+			_fail("plan lights refused: " + refused)
+			return
 
 	var world_res = ResourceLoader.load(str(_plan["world"]))
 	if world_res == null or not (world_res is GaussianSplatWorld):
@@ -240,6 +340,8 @@ func _run() -> void:
 			"resolution": res, "shot_scale": float(d.get("shot_scale", 0.5)), "settings_readback": {}}
 	for key in _plan.get("settings", {}).keys():
 		meta["settings_readback"][key] = ProjectSettings.get_setting(key)
+	if _plan.has("lights"):
+		meta["lights"] = _plan["lights"]
 	_write_json(_out.path_join("meta.json"), meta)
 	_write_json(_out.path_join("dolly.json"), await _run_dolly(d))
 	if _plan.get("static") is Dictionary:

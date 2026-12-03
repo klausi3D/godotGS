@@ -38,6 +38,7 @@ var _stall_serial = 0
 var _stall_results: Dictionary = {}
 var _last_timestamp_frame = -1
 var _last_image_proof: Dictionary = {}
+var _png_index: Array = []
 
 
 func _init() -> void:
@@ -385,9 +386,39 @@ func _wait_image() -> Image:
 			result.erase("bytes")
 			result["sha256"] = _sha(bytes)
 			_last_image_proof = result
-			return Image.create_from_data(int(result["width"]), int(result["height"]), false, format, bytes)
+			var image = Image.create_from_data(int(result["width"]), int(result["height"]), false, format, bytes)
+			_save_plate_png(image, result)
+			return image
 		await RenderingServer.frame_post_draw
 	return null
+
+
+# Opt-in (CLN-PT05-0, gap L3): with the plan key png_dir, every image read back above is also
+# written there as a PNG, and png_index.json names its readback proof and camera. Without the
+# key nothing is written and no row changes. The PNG is a copy converted to RGBA8 with the
+# readback's values as they are (no transfer function); the source format is recorded.
+func _save_plate_png(image: Image, proof: Dictionary) -> void:
+	if not _plan.has("png_dir") or image == null:
+		return
+	var directory = str(_plan["png_dir"])
+	DirAccess.make_dir_recursive_absolute(directory)
+	var copy = image.duplicate()
+	var source_format = copy.get_format()
+	if source_format != Image.FORMAT_RGBA8:
+		copy.convert(Image.FORMAT_RGBA8)
+	var file = "image_%03d.png" % _png_index.size()
+	var t = _camera.global_transform
+	_png_index.append({"file": file, "saved": copy.save_png(directory.path_join(file)) == OK,
+		"frame": proof.get("frame"), "raw_sha256": proof.get("sha256"), "drawn_digest": proof.get("drawn_digest"),
+		"width": proof.get("width"), "height": proof.get("height"), "source_image_format": source_format,
+		"control": str(_plan["control"]), "dynamics": bool(_plan["dynamics"]),
+		"camera_transform": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z,
+			t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z],
+		"fov_deg": _camera.fov, "near_m": _camera.near, "far_m": _camera.far})
+	var f = FileAccess.open(directory.path_join("png_index.json"), FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(_png_index, "  ", true, true))
+		f.close()
 
 
 func _image() -> Image:

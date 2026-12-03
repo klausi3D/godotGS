@@ -1,0 +1,137 @@
+{
+ "first_settle": {
+  "settled": true,
+  "frames": 88,
+  "wall_s": 0.378582
+ },
+ "rows": [
+  {
+   "frame": 92,
+   "hlod_active": true,
+   "rendered_splat_count": 19120,
+   "hlod_selected_splats": 91066,
+   "hlod_cut_budget_bound": false,
+   "hlod_stream_loading_nodes": 0,
+   "hlod_stream_nonresident_drawn": 0,
+   "hlod_fade_pairs": 0,
+   "hlod_fade_groups": 0,
+   "hlod_fade_snapped": 0,
+   "hlod_fade_snapped_total": 1,
+   "hlod_fade_extra_splats": 0,
+   "hlod_stream_uploaded_this_frame": 0,
+   "hlod_stream_evicted_total": 0,
+   "hlod_stream_requested_this_frame": 0,
+   "gpu_pass_coherent_total_ms": 0.656895995140076,
+   "gpu_frame_time_ms": 0.445951968431473,
+   "gpu_frame_time_valid": true,
+   "drawn_node_ids": [
+    1,
+    2,
+    5,
+    6,
+    13,
+    14,
+    15,
+    17,
+    20,
+    21
+   ],
+   "drawn_node_fades": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "drawn_node_digest": "cd0b0b8628d2a279",
+   "step": 0,
+   "distance_m": 12.0066652297974,
+   "cam_pos": [
+    0.0,
+    1.79999995231628,
+    2.0
+   ],
+   "look_at": [
+    0.0,
+    1.39999997615814,
+    -10.0
+   ],
+   "settle": {
+    "settled": true,
+    "frames": 4,
+    "wall_s": 0.006163
+   },
+   "shot": "frames/0000.png",
+   "shot_error": ""
+  },
+  {
+   "frame": 97,
+   "hlod_active": true,
+   "rendered_splat_count": 19038,
+   "hlod_selected_splats": 91066,
+   "hlod_cut_budget_bound": false,
+   "hlod_stream_loading_nodes": 0,
+   "hlod_stream_nonresident_drawn": 0,
+   "hlod_fade_pairs": 0,
+   "hlod_fade_groups": 0,
+   "hlod_fade_snapped": 0,
+   "hlod_fade_snapped_total": 1,
+   "hlod_fade_extra_splats": 0,
+   "hlod_stream_uploaded_this_frame": 0,
+   "hlod_stream_evicted_total": 0,
+   "hlod_stream_requested_this_frame": 0,
+   "gpu_pass_coherent_total_ms": 0.66073602437973,
+   "gpu_frame_time_ms": 0.448512017726898,
+   "gpu_frame_time_valid": true,
+   "drawn_node_ids": [
+    1,
+    2,
+    5,
+    6,
+    13,
+    14,
+    15,
+    17,
+    20,
+    21
+   ],
+   "drawn_node_fades": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "drawn_node_digest": "cd0b0b8628d2a279",
+   "step": 1,
+   "distance_m": 11.0072708129883,
+   "cam_pos": [
+    0.0,
+    1.79999995231628,
+    1.0
+   ],
+   "look_at": [
+    0.0,
+    1.39999997615814,
+    -10.0
+   ],
+   "settle": {
+    "settled": true,
+    "frames": 4,
+    "wall_s": 0.006598
+   },
+   "shot": "frames/0001.png",
+   "shot_error": ""
+  }
+ ]
+}
