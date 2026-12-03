@@ -1,34 +1,8 @@
 # Shader Reference
 
-Coverage summary: `204` documented functions, `41` undocumented functions, `84` documented uniform fields, `123` undocumented uniform fields.
+Coverage summary: `192` documented functions, `41` undocumented functions, `84` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
-
-## brush_accumulate.glsl
-
-`modules/gaussian_splatting/shaders/brush_accumulate.glsl`
-
-### Functions
-
-<table>
-  <thead>
-    <tr>
-      <th>Function</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><pre><code>fetch_color(vec2 uv)</code></pre></td>
-      <td>Fetch the source color used by the brush accumulation pass.</td>
-    </tr>
-    <tr>
-      <td><pre><code>main()</code></pre></td>
-      <td>Accumulate brush contributions into the offscreen resolve target.</td>
-    </tr>
-  </tbody>
-</table>
-
 
 ## gaussian_splat.frag.glsl
 
@@ -1664,100 +1638,6 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_get_clamped_overlap_record_count()</code></pre></td>
       <td>The prefix scan should already clamp indirect_dispatch.element_count to the overlap buffer capacity, but the rasterizer must not trust a GPU-produced count blindly. Clamp again at the consumer so corrupt or stale indirect payloads cannot drive out-of-bounds reads from sorted_values.values[].</td>
-    </tr>
-  </tbody>
-</table>
-
-
-## painterly_composite.glsl
-
-`modules/gaussian_splatting/shaders/painterly_composite.glsl`
-
-### Functions
-
-<table>
-  <thead>
-    <tr>
-      <th>Function</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><pre><code>main()</code></pre></td>
-      <td>Vertex entry point for the fullscreen composite triangle.</td>
-    </tr>
-    <tr>
-      <td><pre><code>main()</code></pre></td>
-      <td>Fragment entry point for the fullscreen composite pass.</td>
-    </tr>
-  </tbody>
-</table>
-
-
-## painterly_resolve.glsl
-
-`modules/gaussian_splatting/shaders/painterly_resolve.glsl`
-
-### Functions
-
-<table>
-  <thead>
-    <tr>
-      <th>Function</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><pre><code>hash(vec2 uv)</code></pre></td>
-      <td>Generate a repeatable pseudo-random value from UV coordinates.</td>
-    </tr>
-    <tr>
-      <td><pre><code>layered_noise(vec2 uv, int octaves)</code></pre></td>
-      <td>Accumulate layered hash noise for painterly modulation.</td>
-    </tr>
-    <tr>
-      <td><pre><code>apply_palette(vec3 color)</code></pre></td>
-      <td>Apply the active painterly palette transformation.</td>
-    </tr>
-    <tr>
-      <td><pre><code>apply_density_response(vec3 color, float alpha)</code></pre></td>
-      <td>Adjust color response based on splat density and alpha.</td>
-    </tr>
-    <tr>
-      <td><pre><code>evaluate_painterly(vec2 uv, vec4 base_sample)</code></pre></td>
-      <td>Evaluate painterly post-processing for a single pixel sample.</td>
-    </tr>
-    <tr>
-      <td><pre><code>main()</code></pre></td>
-      <td>Compute entry point for painterly resolve output.</td>
-    </tr>
-  </tbody>
-</table>
-
-
-## sobel_outline.glsl
-
-`modules/gaussian_splatting/shaders/sobel_outline.glsl`
-
-### Functions
-
-<table>
-  <thead>
-    <tr>
-      <th>Function</th>
-      <th>Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><pre><code>sample_color(vec2 uv, vec2 offset)</code></pre></td>
-      <td>Sample a neighboring scene color for Sobel edge detection.</td>
-    </tr>
-    <tr>
-      <td><pre><code>main()</code></pre></td>
-      <td>Compute outline intensity from Sobel gradients.</td>
     </tr>
   </tbody>
 </table>
