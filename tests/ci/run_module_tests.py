@@ -39,6 +39,8 @@ SHADER_HOST_NUMERICS_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_shader_host_num
 HLOD_OFFLINE_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_hlod_offline_job.py"
 # CLN-PT05-0: the painterly reference plate capture (scripts/tools/painterly_reference/).
 PAINTERLY_CAPTURE_PLATES_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_painterly_capture_plates.py"
+# #1605: a zombie left in the killed tool group is not a survivor. Builds a real zombie, so Linux only.
+PAINTERLY_CAPTURE_PLATES_ZOMBIE_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_painterly_capture_plates_zombie.py"
 HLOD_WIND_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_hlod_wind_contract.py"
 HLOD_REFUSAL_TABLE_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_hlod_refusal_table.py"
 HLOD_S1B_QUALITY_TEST_SCRIPT = ROOT / "tests" / "runtime" / "hlod_s1b_quality" / "test_s1b_quality.py"
@@ -1144,6 +1146,33 @@ def _run_painterly_capture_plates_tests() -> tuple[bool, list[str]]:
     if completed is None:
         return False, output_lines + ["Painterly plate capture tests have no complete, nonempty success summary without skips."]
     return True, output_lines
+
+
+def _run_painterly_capture_plates_zombie_test() -> tuple[bool, list[str]]:
+    """#1605: a real zombie in the killed process group must not abort the capture. Linux only.
+
+    Off Linux the test cannot build its zombie (no /proc, no PR_SET_CHILD_SUBREAPER), so it is not run and
+    the line says NOT_RUN; it is never reported as passed there. On Linux every case must run: a skip fails.
+    """
+    script = PAINTERLY_CAPTURE_PLATES_ZOMBIE_TEST_SCRIPT
+    if not script.is_file():
+        return False, [f"Missing painterly plate capture zombie test script: {script.relative_to(ROOT)}"]
+    if not sys.platform.startswith("linux"):
+        return True, [
+            "Painterly plate capture zombie test NOT_RUN (advisory): it needs Linux /proc and "
+            f"prctl(PR_SET_CHILD_SUBREAPER); this host is {sys.platform}. The Linux guard lane runs it."
+        ]
+    code, out, err = _run_command([sys.executable, "-B", str(script)])
+    output_lines = [line for line in (out + err).splitlines() if line.strip()]
+    if code != 0:
+        return False, output_lines or [f"Painterly plate capture zombie test failed with exit code {code}."]
+    completed = re.search(
+        r"(?m)^-+\r?\nRan ([1-9][0-9]*) tests? in [0-9]+(?:\.[0-9]+)?s\r?\n\r?\nOK\Z",
+        (out + "\n" + err).rstrip("\r\n"),
+    )
+    if completed is None:
+        return False, output_lines + ["Painterly plate capture zombie test has no complete, nonempty success summary without skips."]
+    return True, output_lines + ["Painterly plate capture zombie test passed (a real zombie in the killed group, Linux)."]
 
 
 def _run_hlod_s1b_quality_tests() -> tuple[bool, list[str]]:
@@ -4294,7 +4323,7 @@ def _first_guard_failure(steps: Iterable[GuardStep]) -> int | None:
 
 
 def _run_required_message_guards() -> int | None:
-    required_guards: tuple[tuple[GuardRunner, str, str], ...] = (
+    required_guards: tuple[tuple[GuardRunner, str, str | None], ...] = (
         (_run_tracked_backup_guard, "Tracked backup-file guard failed.", "Tracked backup-file guard passed."),
         (_run_tracked_artifact_guard, "Tracked artifact hygiene guard failed.", "Tracked artifact hygiene guard passed."),
         (_run_hlod_wind_contract_tests, "HLOD wind contract tests failed.", "HLOD wind contract tests passed (source/wiring only)."),
@@ -4312,6 +4341,11 @@ def _run_required_message_guards() -> int | None:
             _run_painterly_capture_plates_tests,
             "Painterly plate capture tests failed.",
             "Painterly plate capture tests passed (tool runs faked; no GPU capture exercised).",
+        ),
+        (
+            _run_painterly_capture_plates_zombie_test,
+            "Painterly plate capture zombie test failed.",
+            None,  # the runner's own line says passed or NOT_RUN; a fixed "passed" here would hide NOT_RUN
         ),
         (
             _run_hlod_s1b_quality_tests,

@@ -3,13 +3,15 @@
 
   python scripts/tools/painterly_reference/capture_plates.py --godot-binary B --build-flavor TEXT \\
       --set-plan scripts/tools/painterly_reference/set_v1.json [--scan-dir D] [--out DIR] \\
-      [--scenes P3,P4] [--game-cache-root C] [--dry-run]
+      [--scenes P3,P4] [--game-cache-root C] [--realscan-job J ...] [--dry-run]
 
 Every shot of the set plan runs one existing tool and nothing else:
   combined_1  -> the GS-COMBINED-1 harness through tests/runtime/gs_combined_1_plate_variant.gd (L1)
-  pop_capture -> tests/runtime/hlod_pop/run_pop_capture.py (a baked world; optional lights, L2)
+  pop_capture -> tests/runtime/hlod_pop/run_pop_capture.py (a baked world; optional lights, L2). The world
+                 is either scan.world under --scan-dir or, for real scans, `realscan: NAME`: the world an
+                 earlier run of tests/runtime/realscan/realscan_world.py baked for the job named NAME (L5)
   game_1      -> tests/runtime/gs_game_1_lane.py --png-dir (subject arm readback images, L3)
-  blocked     -> nothing; the manifest records the plan's reason (L4, L5, missing tools)
+  blocked     -> nothing; the manifest records the plan's reason (L4, missing tool inputs)
 
 <out>/manifest.json records the binary (path, size, SHA256, mtime, --version, declared flavour), the
 set plan's SHA256, seeds, render settings, every input's SHA256, every image's SHA256, camera matrix and
@@ -19,11 +21,27 @@ reason) or `failed` (with a reason). An `ok` shot has at least one image; anythi
 observed. Only `settled: true` frames are signable.
 
 Outputs never go to drive C: or into the repository, and the output directory must be new or empty.
-Real scans are read through --scan-dir only; their paths and hashes appear in the local manifest only.
+Real scans are read through --scan-dir or a --realscan-job only; their paths and hashes appear in the local
+manifest only, never in the set plan.
+
+Real-scan worlds (L5). Each --realscan-job names a realscan_world.py job JSON; the shots that say
+`realscan: NAME` use the job whose `name` is NAME. This tool never bakes: it only accepts a world that the
+job's run left complete in the job's out_dir, and it checks that before the shot's tool starts:
+  * summary.json says `complete`, and names this job (by SHA256 of the job file when the summary records
+    one, else by path plus the composed sources) and the world <out_dir>/<name>.gsplatworld;
+  * the world's SHA256 equals the producer sidecar's output_file_sha256, the sidecar's tree key recomputes
+    to its tree_sha, and that tree_sha equals the one the bake reported.
+Any miss fails the shot with a reason that names the check and the command that bakes the world. A
+realscan shot with no --realscan-job of its name is `blocked` (not run), never ok. The manifest records the
+job's SHA256, the world's SHA256 and tree_sha, and every scan's path and SHA256 (local manifest only).
 
 Each tool runs in its own process group (Windows) or session (POSIX). On a timeout the whole tree it
 started is killed by PID or process group, never by image name, and waited for; if the tree cannot be
-confirmed dead, the shot fails and every later non-blocked shot is not run (manifest `aborted`).
+confirmed dead, the shot fails and every later non-blocked shot is not run (manifest `aborted`). A group
+member in state Z (/proc/<pid>/stat) has exited and only waits to be reaped by a parent that is not this
+tool, so it counts as dead.
+
+--out is checked after resolving symlinks and junctions, as is the repository root.
 
 Exit 0: no shot failed (blocked shots are listed in the summary); 1: a shot failed or the run aborted;
 2: the plan or the arguments were refused before anything ran.
@@ -33,6 +51,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -51,6 +70,12 @@ PLATE_VARIANT = RUNTIME / "gs_combined_1_plate_variant.gd"
 COMBINED_1_PROJECT = RUNTIME / "gs_combined_1_project"
 POP_CAPTURE = RUNTIME / "hlod_pop" / "run_pop_capture.py"
 GAME_1_LANE = RUNTIME / "gs_game_1_lane.py"
+REALSCAN_WORLD = RUNTIME / "realscan" / "realscan_world.py"
+WORLD_MANIFEST_VERIFIER = RUNTIME / "flythrough" / "verify_world_manifest.py"
+REALSCAN_JOB_SCHEMA = "godotgs-realscan-world-job/1"
+REALSCAN_SUMMARY_SCHEMA = "godotgs-realscan-world-summary/1"
+AUTO_TREE_SIDECAR_SCHEMA = "godotgs-auto-tree-manifest/1"
+REALSCAN_NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")  # realscan_world.py's job name rule
 
 PLAN_SCHEMA = "gs-painterly-reference/set-plan/v1"
 MANIFEST_SCHEMA = "gs-painterly-reference/plates-manifest/v1"
@@ -61,9 +86,10 @@ COMBINED_1_FRAMES = (0, 100, 199, 240, 300, 399, 450, 599)
 COMBINED_1_RECORD_SCHEMA = "gs-combined-1/record/v1"
 SHOT_KEYS = {
     "combined_1": ({"id", "fassung", "tool", "route", "frames"}, {"sun", "note", "timeout_s"}),
-    "pop_capture": ({"id", "fassung", "tool", "scan", "dolly"},
-                    {"resolution", "camera", "static", "lights", "settings", "node", "settle_deadline_s",
-                     "note", "timeout_s"}),
+    # Exactly one of scan (a world under --scan-dir) and realscan (a realscan_world.py job name).
+    "pop_capture": ({"id", "fassung", "tool", "dolly"},
+                    {"scan", "realscan", "resolution", "camera", "static", "lights", "settings", "node",
+                     "settle_deadline_s", "note", "timeout_s"}),
     "game_1": ({"id", "fassung", "tool"}, {"note", "timeout_s"}),
     "blocked": ({"id", "fassung", "tool", "reason"}, {"needs", "scan", "note"}),
 }
@@ -114,7 +140,7 @@ def _kill_tree(proc: subprocess.Popen) -> tuple:
     except subprocess.TimeoutExpired:
         return False, detail + "; the started process did not exit"
     if os.name != "nt" and killed:
-        # The group is gone once no member can be signalled (bounded wait).
+        # The group is gone once no member can be signalled, or every member left is a zombie (bounded wait).
         deadline = time.monotonic() + 10
         while True:
             try:
@@ -123,10 +149,40 @@ def _kill_tree(proc: subprocess.Popen) -> tuple:
                 break
             except OSError:
                 break
+            if _live_group_members(proc.pid) == 0:
+                detail += "; only zombie members left (exited, not reaped by their parent)"
+                break
             if time.monotonic() > deadline:
                 return False, detail + "; group members still present after 10 s"
             time.sleep(0.1)
     return killed, detail
+
+
+def _live_group_members(pgid: int, proc_root: Path = Path("/proc")) -> Optional[int]:
+    """Members of process group `pgid` that are not zombies, from /proc/<pid>/stat; None without /proc.
+
+    A zombie (state Z) or a dead task (X) has exited: it holds no GPU, file or memory, only a process-table
+    entry until its parent reaps it. After killpg, the tool's own child is reaped by proc.wait(); a
+    grandchild is re-parented to PID 1 or a subreaper, which may never reap it (a container whose PID 1
+    does not reap), and kill(-pgid, 0) keeps succeeding on it (#1605).
+    """
+    if not proc_root.is_dir():
+        return None
+    live = 0
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            stat = (entry / "stat").read_text(encoding="ascii", errors="replace")
+        except OSError:
+            continue  # exited while we looked
+        # "pid (comm) state ppid pgrp ...": comm may hold spaces and parentheses, so split at the last ')'.
+        fields = stat[stat.rfind(")") + 1:].split()
+        if len(fields) < 3 or not fields[2].lstrip("-").isdigit():
+            return None  # not the layout we know: do not guess, keep waiting on kill(-pgid, 0)
+        if int(fields[2]) == pgid and fields[0] not in ("Z", "X"):
+            live += 1
+    return live
 
 
 def run_tree(cmd: List[str], log: Path, timeout: float, env: Optional[dict] = None) -> int:
@@ -173,8 +229,8 @@ def _validate_scan(scan, where: str, require_world: bool) -> None:
     if "world" in scan:
         _relative_scan_name(scan["world"], where)
     elif require_world:
-        raise PlanError(f"{where}: a pop_capture shot needs scan.world (a baked .gsplatworld); "
-                        "a PLY alone has no path to a baked world (L5), so such a shot is 'blocked'")
+        raise PlanError(f"{where}: scan needs scan.world (a baked .gsplatworld); a real-scan PLY reaches the "
+                        "pop capture through realscan (a realscan_world.py job), not through scan.ply")
 
 
 def validate_shot(shot, scene_id: str) -> None:
@@ -220,8 +276,15 @@ def validate_shot(shot, scene_id: str) -> None:
                 raise PlanError(f"{where}: sun must travel downwards (normalised y <= -0.05)")
     elif tool == "pop_capture":
         if shot["fassung"] != "local":
-            raise PlanError(f"{where}: pop_capture reads a world from --scan-dir (fassung local)")
-        _validate_scan(shot["scan"], where, require_world=True)
+            raise PlanError(f"{where}: pop_capture reads a local world (fassung local)")
+        if ("scan" in shot) == ("realscan" in shot):
+            raise PlanError(f"{where}: a pop_capture shot needs exactly one of scan (a world under --scan-dir) "
+                            "and realscan (the name of a realscan_world.py job)")
+        if "scan" in shot:
+            _validate_scan(shot["scan"], where, require_world=True)
+        elif not isinstance(shot["realscan"], str) or not REALSCAN_NAME.fullmatch(shot["realscan"]):
+            raise PlanError(f"{where}: realscan is a realscan_world.py job name (1-64 of [A-Za-z0-9_.-]), "
+                            "never a path")
         dolly = shot["dolly"]
         if not isinstance(dolly, dict) or not all(_is_vec3(dolly.get(k)) for k in ("from", "to", "look_at")):
             raise PlanError(f"{where}: dolly needs from, to and look_at as [x, y, z]")
@@ -283,14 +346,18 @@ def _on_drive_c(path: Path) -> bool:
 
 def check_out_dir(out: Path, repo: Path = ROOT) -> Path:
     out = Path(os.path.abspath(out))
-    if _on_drive_c(out):
-        raise PlanError(f"--out {out} is on drive C:; plates go to Z:/painterly-reference/")
-    try:
-        out.relative_to(Path(os.path.abspath(repo)))
-    except ValueError:
-        pass
-    else:
-        raise PlanError(f"--out {out} is inside the repository; plates never enter the repo")
+    # The spelling of a path says nothing about where it lands: a symlink or a junction in it (or in the
+    # repository root) can point into the checkout or onto C:. Check the resolved target too (#1605).
+    target = out.resolve(strict=False)
+    if _on_drive_c(out) or _on_drive_c(target):
+        raise PlanError(f"--out {out} is on drive C: (resolves to {target}); plates go to Z:/painterly-reference/")
+    repo_target = Path(repo).resolve(strict=False)
+    for path, root in ((out, Path(os.path.abspath(repo))), (target, repo_target)):
+        try:
+            path.relative_to(root)
+        except ValueError:
+            continue
+        raise PlanError(f"--out {out} is inside the repository (resolves to {target}); plates never enter the repo")
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
         raise PlanError(f"--out {out} exists and is not an empty directory; every capture gets a fresh one")
     return out
@@ -391,6 +458,8 @@ class Context:
         self.abort_reason = ""
         self.adapters: set = set()
         self.game_1_run: Optional[dict] = None
+        self.realscan_jobs: Dict[str, dict] = getattr(args, "realscan_jobs", None) or {}
+        self.realscan_worlds: Dict[str, object] = {}  # name -> verified record or the RealscanError
 
 
 def _shot_result(shot: dict, status: str, reason: str = "", **extra) -> dict:
@@ -419,6 +488,113 @@ def _scan_path(ctx: Context, name: str) -> Path:
     if base != path and base not in path.parents:
         raise PlanError(f"scan path {name!r} leaves --scan-dir")
     return path
+
+
+class RealscanError(Exception):
+    """A real-scan world is absent, incomplete or does not match its job or its producer's digests."""
+
+
+def load_realscan_jobs(paths: Optional[Sequence[Path]]) -> Dict[str, dict]:
+    """--realscan-job files keyed by the job's name; a file that is not a realscan_world.py job is refused."""
+    jobs: Dict[str, dict] = {}
+    for path in paths or []:
+        path = Path(os.path.abspath(path))
+        try:
+            raw = path.read_bytes()
+            job = json.loads(raw.decode("utf-8"))
+        except (OSError, ValueError) as exc:
+            raise PlanError(f"--realscan-job {path}: cannot read the job: {exc}") from exc
+        if not isinstance(job, dict) or job.get("schema") != REALSCAN_JOB_SCHEMA:
+            raise PlanError(f"--realscan-job {path}: not a realscan_world.py job (schema {REALSCAN_JOB_SCHEMA})")
+        name = job.get("name", "world")
+        if not isinstance(name, str) or not REALSCAN_NAME.fullmatch(name):
+            raise PlanError(f"--realscan-job {path}: name must be 1-64 of [A-Za-z0-9_.-]")
+        if not isinstance(job.get("out_dir"), str) or not Path(job["out_dir"]).is_absolute() \
+                or not isinstance(job.get("sources"), list):
+            raise PlanError(f"--realscan-job {path}: needs an absolute out_dir and a sources list")
+        if name in jobs:
+            raise PlanError(f"--realscan-job: two jobs are named {name!r} ({jobs[name]['path']}, {path})")
+        jobs[name] = {"path": path, "sha256": hashlib.sha256(raw).hexdigest(), "job": job}
+    return jobs
+
+
+def _manifest_verifier():
+    spec = importlib.util.spec_from_file_location("gs_verify_world_manifest", WORLD_MANIFEST_VERIFIER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _same_file(recorded, path: Path) -> bool:
+    return isinstance(recorded, str) and bool(recorded) and Path(recorded).resolve() == path.resolve()
+
+
+def verify_realscan_world(entry: dict) -> dict:
+    """Accept the world a realscan_world.py run baked for this job, or raise RealscanError naming the miss."""
+    job_path, job = entry["path"], entry["job"]
+    name = job.get("name", "world")
+    out_dir = Path(job["out_dir"])
+    bake = (f"python {REALSCAN_WORLD.relative_to(ROOT).as_posix()} --godot-binary <tests=yes binary> "
+            f"--job {job_path}")
+
+    def miss(what: str):
+        raise RealscanError(f"real-scan world {name!r}: {what}; bake it with: {bake}")
+
+    def read(path: Path, what: str) -> dict:
+        if not path.is_file():
+            miss(f"{what} {path} is absent")
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            miss(f"{what} {path} is unreadable: {exc}")
+        if not isinstance(value, dict):
+            miss(f"{what} {path} is not a JSON object")
+        return value
+
+    world = out_dir / f"{name}.gsplatworld"
+    summary = read(out_dir / "summary.json", "the run summary")
+    if summary.get("schema") != REALSCAN_SUMMARY_SCHEMA:
+        miss(f"summary.json is not a {REALSCAN_SUMMARY_SCHEMA} summary")
+    if summary.get("status") != "complete":
+        miss(f"the run did not complete (status {summary.get('status')!r}, failed step {summary.get('failed_step')!r})")
+    if not _same_file(summary.get("baked_world"), world):
+        miss(f"summary.json names the world {summary.get('baked_world')!r}, not {world}")
+    if "job_sha256" in summary:
+        if summary["job_sha256"] != entry["sha256"]:
+            miss(f"the job file changed after the bake (SHA256 {entry['sha256']}, baked from {summary['job_sha256']})")
+        binding = "job_sha256 recorded by the bake"
+    else:
+        if not _same_file(summary.get("job"), job_path):
+            miss(f"summary.json was written for the job {summary.get('job')!r}, not {job_path}")
+        compose = read(out_dir / "compose_job.json", "the composed job")
+        if compose.get("sources") != job["sources"]:
+            miss("the job's sources changed after the bake (compose_job.json differs)")
+        binding = "job path and composed sources (the summary predates job_sha256)"
+    sidecar = read(out_dir / f"{name}.manifest.json", "the baked world's sidecar")
+    if sidecar.get("schema") != AUTO_TREE_SIDECAR_SCHEMA:
+        miss(f"the sidecar is not a {AUTO_TREE_SIDECAR_SCHEMA} manifest")
+    if not world.is_file():
+        miss(f"the baked world {world} is absent")
+    world_sha = sha256_file(world)
+    if world_sha != sidecar.get("output_file_sha256"):
+        miss(f"world digest mismatch: the file hashes to {world_sha}, the bake wrote {sidecar.get('output_file_sha256')}")
+    try:
+        tree_sha = _manifest_verifier().compute_tree_sha(sidecar)
+    except (KeyError, TypeError, ValueError) as exc:
+        miss(f"the sidecar's tree key cannot be recomputed: {type(exc).__name__}: {exc}")
+    reported = (summary.get("bake") or {}).get("tree_sha")
+    if not tree_sha == sidecar.get("tree_sha") == reported:
+        miss(f"tree_sha mismatch: recomputed {tree_sha}, sidecar {sidecar.get('tree_sha')}, bake {reported}")
+    scans = []
+    for source in job["sources"]:
+        ply = Path(source["ply"]) if isinstance(source, dict) and isinstance(source.get("ply"), str) else None
+        if ply is None or not ply.is_file():
+            miss(f"scan {ply} of the job is not readable, so its SHA256 cannot be recorded")
+        scans.append({"scan": str(ply), "sha256": sha256_file(ply), "size_bytes": ply.stat().st_size})
+    return {"name": name, "job": str(job_path), "job_sha256": entry["sha256"], "job_binding": binding,
+            "world": str(world), "world_sha256": world_sha, "world_bytes": world.stat().st_size,
+            "tree_sha": tree_sha, "source_fingerprint": sidecar.get("source_fingerprint"),
+            "node_count": (summary.get("load") or {}).get("node_count"), "scans": scans}
 
 
 def run_blocked(shot: dict, ctx: Context) -> dict:
@@ -484,15 +660,34 @@ def run_combined_1(shot: dict, ctx: Context) -> dict:
 
 
 def run_pop_capture(shot: dict, ctx: Context) -> dict:
-    if not ctx.args.scan_dir:
-        return _shot_result(shot, "blocked", "no --scan-dir given; local shots read real scans only through it")
-    world = _scan_path(ctx, shot["scan"]["world"])
-    inputs = []
-    for name in [shot["scan"]["world"]] + shot["scan"].get("ply", []):
-        path = _scan_path(ctx, name)
-        if not path.is_file():
-            return _shot_result(shot, "blocked", f"scan input {name!r} is not under --scan-dir")
-        inputs.append({"scan": name, "used": True, "sha256": sha256_file(path), "size_bytes": path.stat().st_size})
+    realscan = None
+    if "realscan" in shot:
+        name = shot["realscan"]
+        if name not in ctx.realscan_jobs:
+            return _shot_result(shot, "blocked", f"not run: no --realscan-job named {name!r}; real-scan shots use "
+                                "only a world baked by tests/runtime/realscan/realscan_world.py for that job")
+        if name not in ctx.realscan_worlds:
+            try:
+                ctx.realscan_worlds[name] = verify_realscan_world(ctx.realscan_jobs[name])
+            except RealscanError as exc:
+                ctx.realscan_worlds[name] = exc
+        realscan = ctx.realscan_worlds[name]
+        if isinstance(realscan, RealscanError):
+            return _shot_result(shot, "failed", str(realscan))
+        world = Path(realscan["world"])
+        inputs = [{"realscan": name, "used": True, "world": realscan["world"], "sha256": realscan["world_sha256"],
+                   "size_bytes": realscan["world_bytes"], "tree_sha": realscan["tree_sha"]}]
+        inputs += [dict(scan, used=False) for scan in realscan["scans"]]  # read by the bake, not by this shot
+    else:
+        if not ctx.args.scan_dir:
+            return _shot_result(shot, "blocked", "no --scan-dir given; local shots read real scans only through it")
+        world = _scan_path(ctx, shot["scan"]["world"])
+        inputs = []
+        for name in [shot["scan"]["world"]] + shot["scan"].get("ply", []):
+            path = _scan_path(ctx, name)
+            if not path.is_file():
+                return _shot_result(shot, "blocked", f"scan input {name!r} is not under --scan-dir")
+            inputs.append({"scan": name, "used": True, "sha256": sha256_file(path), "size_bytes": path.stat().st_size})
     shot_dir = ctx.out / shot["id"]
     raw = shot_dir / "raw"
     raw.mkdir(parents=True, exist_ok=True)
@@ -506,6 +701,8 @@ def run_pop_capture(shot: dict, ctx: Context) -> dict:
            "--timeout", str(timeout)]
     result = _shot_result(shot, "failed", command=cmd, inputs=inputs,
                           log=(shot_dir / "run_pop_capture.log").relative_to(ctx.out).as_posix())
+    if realscan is not None:
+        result["realscan"] = {k: v for k, v in realscan.items() if k != "scans"}
     rc = _run_logged(ctx, cmd, shot_dir / "run_pop_capture.log", timeout + 60)
     result["exit_code"] = rc
     if rc != 0 or not (raw / "dolly.json").is_file() or not (raw / "meta.json").is_file():
@@ -664,7 +861,8 @@ def build_manifest(plan: dict, plan_path: Path, args, out: Path, runner: Runner,
         "binary": describe_binary(Path(args.godot_binary), args.build_flavor, runner),
         "repo": describe_repo(runner),
         "environment": {"gpu": gpu, "platform": sys.platform, "python": sys.version.split()[0],
-                        "scan_dir": str(args.scan_dir) if args.scan_dir else None},
+                        "scan_dir": str(args.scan_dir) if args.scan_dir else None,
+                        "realscan_jobs": {name: str(job["path"]) for name, job in ctx.realscan_jobs.items()}},
         "signable_rule": "only frames with settled: true from shots with status ok",
         "summary": counts,
         "aborted": ctx.abort_reason or None,
@@ -682,6 +880,9 @@ def parse_args(argv: Optional[Sequence[str]] = None):
     ap.add_argument("--out", type=Path, help="default Z:/painterly-reference/v<set_version>/plates")
     ap.add_argument("--scenes", help="comma-separated scene ids, default all")
     ap.add_argument("--game-cache-root", type=Path, help="GS-GAME-1 world cache root (game_1 shots)")
+    ap.add_argument("--realscan-job", type=Path, action="append", default=[],
+                    help="a tests/runtime/realscan/realscan_world.py job JSON whose world is already baked; "
+                         "shots with realscan: <job name> use it (repeatable)")
     ap.add_argument("--dry-run", action="store_true", help="validate and print the shots; run and write nothing")
     return ap.parse_args(argv)
 
@@ -690,6 +891,7 @@ def main(argv: Optional[Sequence[str]] = None, runner: Runner = subprocess.run, 
     args = parse_args(argv)
     try:
         plan = load_plan(args.set_plan)
+        args.realscan_jobs = load_realscan_jobs(args.realscan_job)
         if args.scenes:
             unknown = set(args.scenes.split(",")) - {s["id"] for s in plan["scenes"]}
             if unknown:
@@ -698,7 +900,11 @@ def main(argv: Optional[Sequence[str]] = None, runner: Runner = subprocess.run, 
         if args.dry_run:
             for scene in plan["scenes"]:
                 for shot in scene["shots"]:
-                    print(f"{shot['id']}: {shot['tool']}" + (f" (blocked: {shot['reason']})" if shot["tool"] == "blocked" else ""))
+                    detail = f" (blocked: {shot['reason']})" if shot["tool"] == "blocked" else ""
+                    if "realscan" in shot:
+                        detail = f" (realscan {shot['realscan']!r}: " + (
+                            "job given)" if shot["realscan"] in args.realscan_jobs else "no --realscan-job, will be blocked)")
+                    print(f"{shot['id']}: {shot['tool']}{detail}")
             print(f"out: {out}")
             return EXIT_OK
         check_binary(args.godot_binary, args.build_flavor)

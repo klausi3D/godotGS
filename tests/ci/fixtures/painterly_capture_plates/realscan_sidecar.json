@@ -1,0 +1,111 @@
+{
+ "build_params": {
+  "interior": {
+   "eps_growth": 1.25,
+   "max_eps_steps": 1024,
+   "merge_grid": 64,
+   "node_max_splats": 16384,
+   "reduction": 4.0
+  },
+  "leaf_max": 16384,
+  "max_tile_splats": 65536,
+  "worker_count": 4
+ },
+ "content_generation": "3577008721031167246",
+ "header_bounds": {
+  "position_f32_bits": [
+   3242156252,
+   3217206143,
+   3244479119
+  ],
+  "size_f32_bits": [
+   1103087189,
+   1083926513,
+   1102093884
+  ]
+ },
+ "input_file_sha256": "a74db3441f5609032a7d5a09a42929d830e4f9b4782f040054ed6eb836d00f9e",
+ "levels": [
+  {
+   "depth": 0,
+   "eps_max": 0.5,
+   "eps_median": 0.5,
+   "eps_min": 0.5,
+   "node_count": 1
+  },
+  {
+   "depth": 1,
+   "eps_max": 0.0,
+   "eps_median": 0.0,
+   "eps_min": 0.0,
+   "node_count": 3
+  }
+ ],
+ "nodes": [
+  {
+   "decoded_sha256": "3954b8897ae5d4faf6becde2f56cf7955b198333960b230d179de3b5212eabb8",
+   "stored_sha256": "67b9473ed0ad92118888b5e07dac41da873a4f3a7d3a1fc50524b6dc99697215"
+  },
+  {
+   "decoded_sha256": "650ad33576640e83a340bbf7b149f124c0e98d0fb6e5dd3f9f54b42a1c6ee57d",
+   "stored_sha256": "e177e18aca836a1382fb7e9bed8b45d837ac176cc4f9a4396e9f0f6029c5f082"
+  },
+  {
+   "decoded_sha256": "e4660456160c58fef10e2117f14324532a3d06617881241972005f0542a3a92d",
+   "stored_sha256": "b755545fdc866818435d549e17380a093e532c5d9e4d4898973f100d3acf5ebb"
+  },
+  {
+   "decoded_sha256": "ca61c590668230b92ebcaabdbcb0f3b6da6f4056cc3eddadfe556bd16642c29e",
+   "stored_sha256": "96d5e74ece8c1007bef48e7ee27f62b7cc36949a4279b752278e730e84a6700a"
+  }
+ ],
+ "output_file_sha256": "3aa4b6d97c0827c3407da38386e0904db4fe9288b7d21bd4307cb1227708f7af",
+ "report": {
+  "error": 0,
+  "frontier_ram_bytes_peak": 3967200,
+  "manifest_path": "<out_dir>/flower.manifest.json",
+  "node_count": 4,
+  "nodes_verified": 4,
+  "pages_decoded": 28,
+  "pages_decoded_digest_checked": 28,
+  "peak_reserved_bytes": 520630584,
+  "process_peak_memory_available": true,
+  "process_peak_memory_bytes": 34108175,
+  "process_peak_memory_source": "godot_static",
+  "reason": "",
+  "scratch_bytes_peak": 898838,
+  "scratch_bytes_total": 587896,
+  "scratch_combined_bytes_peak": 587896,
+  "scratch_frontier_bytes_peak_unavailable_reason": "no frontier disk writes; frontier stayed in RAM or was not reached",
+  "scratch_frontier_bytes_total_unavailable_reason": "no frontier disk writes; frontier stayed in RAM or was not reached",
+  "scratch_spill_bytes_peak": 587896,
+  "scratch_spill_bytes_total": 587896,
+  "stitch_levels": 1,
+  "tiles_baked": 3,
+  "tiles_planned": 3,
+  "tree_sha": "4976b8a8de047a27a9eb5aa34c5fc501d48847b96e9bd7c6efdd009e5e67edd6",
+  "wall_usec": 408562,
+  "worker_count": 4,
+  "writer_scratch_delete_failures": 0
+ },
+ "schema": "godotgs-auto-tree-manifest/1",
+ "source_fingerprint": "a3edfe92bbe7b98c8d5bb2e2b4e52ef2978334e8199c982d799da65a50db5da4",
+ "totals": {
+  "interior_splat_count": 5710,
+  "leaf_splat_count": 27550,
+  "node_count": 4
+ },
+ "tree_sha": "4976b8a8de047a27a9eb5aa34c5fc501d48847b96e9bd7c6efdd009e5e67edd6",
+ "codec": {
+  "codec": "gsq",
+  "codec_id": 2,
+  "opacity_bits": 16,
+  "sh_bits": [
+   6,
+   5,
+   5
+  ],
+  "zstd_level": 3,
+  "pos_step_m": 0.0002500000118743628
+ }
+}

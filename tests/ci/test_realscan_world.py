@@ -14,6 +14,7 @@ Compose, bake and load are mocked: no Godot binary and no scan are needed.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -135,6 +136,9 @@ class RealScanWorldToolTest(unittest.TestCase):
         self.assertFalse(work.exists(), "the run's own work directory is removed after a successful bake")
         self.assertEqual(keep.read_bytes(), b"not the tool's")
         self.assertEqual(scan.read_bytes(), SCAN_BYTES)
+        # The plate capture binds a world to its job by this digest (capture_plates.py, L5).
+        summary = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["job_sha256"], hashlib.sha256(job.read_bytes()).hexdigest())
 
 
 if __name__ == "__main__":

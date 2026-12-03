@@ -4282,6 +4282,39 @@ class GuardScriptWiringTests(unittest.TestCase):
             "check is not executable wiring",
         )
 
+    def test_painterly_capture_plates_suites_are_wired_and_the_zombie_case_never_reads_as_passed_off_linux(self) -> None:
+        """#1605: both plate-capture suites run in the guard lane; off Linux the zombie suite says NOT_RUN.
+
+        The zombie suite builds a real zombie and needs Linux. Its runner must launch it on Linux and,
+        anywhere else, launch nothing and say NOT_RUN instead of passed.
+        """
+        reached = self._scripts_reached_by_wired_runners()
+        for name in ("test_painterly_capture_plates.py", "test_painterly_capture_plates_zombie.py"):
+            self.assertIn((ROOT / "tests" / "ci" / name).resolve(), reached, f"no wired runner reads {name}")
+        receipt = io.StringIO()
+        unittest.TextTestRunner(stream=receipt).run(unittest.TestSuite([unittest.FunctionTestCase(lambda: None)]))
+        zombie = (ROOT / "tests" / "ci" / "test_painterly_capture_plates_zombie.py").resolve()
+        for platform, launches in (("linux", True), ("win32", False), ("darwin", False)):
+            with self.subTest(platform=platform):
+                commands: list[list[str]] = []
+
+                def record(argv, *_args, **_kwargs):
+                    commands.append([str(arg) for arg in argv])
+                    return 0, receipt.getvalue(), ""
+
+                with mock.patch.object(harness, "_run_command", side_effect=record), \
+                        mock.patch.object(harness.sys, "platform", platform):
+                    passed, output = harness._run_painterly_capture_plates_zombie_test()
+                self.assertTrue(passed, output)
+                ran = any(len(c) > 2 and Path(c[2]).resolve() == zombie for c in commands)
+                self.assertEqual(ran, launches, commands)
+                text = "\n".join(output)
+                if launches:
+                    self.assertIn("passed", text)
+                else:
+                    self.assertIn("NOT_RUN", text)
+                    self.assertNotIn("passed", text)
+
     def test_every_runtime_contract_test_is_present_in_launched_argv(self) -> None:
         """A Path reference/stat is not proof that its test process launches (#919)."""
         launched = self._scripts_launched_by_optional_guards()
