@@ -2560,7 +2560,7 @@
       ]
     },
     "fork_base_commit": "876b290332ec6f2e6d173d08162a02aa7e6ca46d",
-    "head_commit": "09a60a02c5b7a6227715afa3a678008edd67576f",
+    "head_commit": "0169ca9b1e1742fd2cea025b5eb9d34ab5f9f13b",
     "head_ref": "HEAD",
     "label": "Godot 4.5 stable fork-point commit",
     "rename_threshold": "70%",
