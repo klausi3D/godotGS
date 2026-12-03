@@ -33,8 +33,8 @@ struct WorldInputs {
 	bool rigid_transform = true;
 	bool route_policy_streaming = true; // route_policy == streaming (the project default)
 	// A setup of this world that the HLOD route never serves, known at submission (nullptr, or one of the keys of
-	// GaussianSplatWorld3D::_hlod_auto_route_refusal(): painterly_enabled; owners in
-	// docs/reference/hlod_refusal_owners.json).
+	// GaussianSplatWorld3D::_hlod_auto_route_refusal(); owners in docs/reference/hlod_refusal_owners.json). None today:
+	// painterly was the last one and is refused renderer-wide since PR-11b (OD-4a), never by the route.
 	const char *domain_refusal = nullptr;
 	// The node was demoted (see "Sticky demotion" below): it keeps the route it had without the automatic route until
 	// it is applied again. The cause is the caller's; the plan only needs to know.
@@ -84,8 +84,9 @@ inline bool residency_hint_resident(bool p_route_policy_streaming, bool p_snapsh
 	return p_snapshot_captured || !p_route_policy_streaming;
 }
 
-// Sticky demotion. Some refusals only appear once the world is on the route: a domain that starts after the submission
-// (painterly), or quantization over a tree with mixed DC encodings. Where the world has a canonical copy
+// Sticky demotion. Some refusals only appear once the world is on the route: quantization over a tree with mixed DC
+// encodings. (Painterly, a domain that started after the submission, demoted here until PR-11b; OD-4a refuses it
+// renderer-wide and it never moves a world off the route.) Where the world has a canonical copy
 // that serves the frame (a whole-tree resident bundle) the publisher's own fallback draws it. Where it has none (a
 // streamed or paged world), or where that copy is a resident one the atlas budget thins (a world too large for its whole
 // tree), the world would draw less than without the automatic route. Such a refusal demotes the world: the renderer asks
@@ -134,12 +135,11 @@ inline const char *demotion_cause(const RefusalInputs &p_in) {
 		if (!p_in.main_view) {
 			return nullptr;
 		}
-		// The gate shares this key between the views and painterly (a renderer setting): only painterly demotes.
-		if (reason == "unsupported_view_or_material") { return p_in.view_only ? nullptr : "painterly_enabled"; }
+		// unsupported_view_or_material is a property of the view (orthographic, multi-view/XR, no render target) since
+		// PR-11b removed painterly from that gate: a view never demotes (MF-1).
 		return nullptr;
 	}
 	// PUBLISH: GaussianSplatRenderer::hlod_streaming_unsupported_reason() keys.
-	if (reason == "unsupported_view_or_material") { return "painterly_enabled"; }
 	if (reason == "unsupported_instance_transform_domain") { return "unsupported_instance_transform_domain"; }
 	return nullptr;
 }

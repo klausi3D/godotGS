@@ -3559,6 +3559,21 @@ const GaussianSplatRenderer::PainterlyConfig &GaussianSplatRenderer::get_painter
     return config_orchestrator->get_painterly_config();
 }
 
+String GaussianSplatRenderer::get_painterly_refusal_reason() const {
+    return get_painterly_config().enabled ? String(GaussianSplatting::PAINTERLY_REFUSAL_REASON) : String();
+}
+
+uint64_t GaussianSplatRenderer::get_painterly_refused_frames() const {
+    ERR_FAIL_NULL_V(config_orchestrator, 0);
+    return config_orchestrator->get_painterly_refusal_state().refused_frames.load(std::memory_order_acquire);
+}
+
+void GaussianSplatRenderer::record_painterly_refused_frame() {
+    ERR_FAIL_NULL(config_orchestrator);
+    config_orchestrator->get_painterly_refusal_state().refused_frames.fetch_add(1, std::memory_order_acq_rel);
+    config_orchestrator->warn_painterly_refused_once("a raster pass requested painterly");
+}
+
 GaussianSplatRenderer::InteractiveStateConfig &GaussianSplatRenderer::get_interactive_state_config() {
     static InteractiveStateConfig fallback;
     ERR_FAIL_NULL_V(config_orchestrator, fallback);

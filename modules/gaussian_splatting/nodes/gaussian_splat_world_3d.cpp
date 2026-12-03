@@ -901,11 +901,8 @@ const char *GaussianSplatWorld3D::_hlod_auto_route_refusal() const {
     // The same domains as GaussianSplatRenderer::hlod_streaming_unsupported_reason() and the paged fallback below. The
     // renderer-held ones are only known once this node has its renderer; later changes are the publisher's (per frame).
     // LOD off is not a refusal (one-route PR-7, OD-3): the world takes the HLOD route and draws its leaves cut.
-    if (renderer.is_valid()) {
-        if (renderer->get_painterly_config().enabled) {
-            return "painterly_enabled";
-        }
-    }
+    // Painterly is not one either (PR-11b, OD-4a): the renderer refuses it renderer-wide
+    // (painterly_pending_per_splat_stylisation) and the world keeps this route. No domain refuses at submission today.
     return nullptr;
 }
 
@@ -1089,8 +1086,6 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             // One-route PR-8: a rigid transform with a positive uniform scale places the world on the HLOD route.
             fallback_reason = "hlod_paged_non_rigid_world_transform";
             ++gs_hlod_world_placement::transform_refusals();
-        } else if (renderer.is_valid() && renderer->get_painterly_config().enabled) {
-            fallback_reason = "hlod_paged_painterly_enabled";
         }
         if (!fallback_reason.is_empty()) {
             if (!demoted) { // A demotion printed its own warning.

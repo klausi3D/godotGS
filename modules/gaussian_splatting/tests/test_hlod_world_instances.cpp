@@ -1189,8 +1189,8 @@ TEST_CASE("[GaussianSplatting][HLOD] objects-only route matrix: nodes without a 
 		{ false, 1, true, true, false, true, "", true, "hlod_world_without_snapshot:no_runtime_tree" },
 		{ false, 1, true, true, false, false, "", true, "hlod_world_without_snapshot:runtime_cut_disabled" },
 		{ false, 4, true, true, false, true, "hlod_world_transform_unsupported", true, "hlod_world_without_snapshot:hlod_world_transform_unsupported" },
-		{ false, 4, true, true, false, true, "hlod_auto_route_unavailable:painterly_enabled", true,
-				"hlod_world_without_snapshot:hlod_auto_route_unavailable:painterly_enabled" },
+		{ false, 4, true, true, false, true, "hlod_auto_route_unavailable:probe_domain_refusal", true,
+				"hlod_world_without_snapshot:hlod_auto_route_unavailable:probe_domain_refusal" },
 		// A snapshot whose submission this renderer does not own (the world path is closed).
 		{ false, 2, true, true, true, true, "", true, "hlod_world_without_snapshot:world_submission_not_owned" },
 		// A V4 paged world whose in-memory fallback the materialize RAM budget refused (MF-1): submitted, never loaded,

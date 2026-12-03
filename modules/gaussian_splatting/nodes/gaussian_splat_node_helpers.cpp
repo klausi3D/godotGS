@@ -2105,8 +2105,9 @@ void GaussianSplatNodeRendererHelper::apply_renderer_settings() {
         // the ONLY route before `painterly/material` was bound: the renderer is
         // cleared one frame after the script sets it and painterly silently
         // falls back to the baseline raster. Caught in independent review on
-        // #1028 by running both binaries, and now asserted by phase E of
-        // tests/runtime/test_painterly_material_render.gd.
+        // #1028 by running both binaries, and asserted by phase E of the
+        // painterly runtime scenario until PR-11b removed it with the
+        // screen-space pass (painterly is refused since, OD-4a).
         //
         // So the node writes only when the NODE changed something: an explicit
         // set_painterly_material(), a newly acquired renderer reference, or the

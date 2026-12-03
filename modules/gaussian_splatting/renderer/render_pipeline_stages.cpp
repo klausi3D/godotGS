@@ -2035,7 +2035,13 @@ struct RenderPipelineStages::RasterCompositeStage {
 		raster_input.metrics = p_context.metrics;
 		raster_input.state_view = &state_view;
 		raster_input.mutation_access = &state_mut;
-		raster_input.painterly_requested = p_context.painterly_enabled;
+		// PR-11b (OD-4a, renderer/painterly_refusal.h): the screen-space painterly pass is not ported. A pass that
+		// requests painterly is refused explicitly (counted, warned once, painterly_refusal_reason) and rasterizes
+		// exactly like one without it: the request never reaches the painterly path.
+		if (p_context.painterly_enabled) {
+			renderer->record_painterly_refused_frame();
+		}
+		raster_input.painterly_requested = false;
 
 		r_raster_output.internal_size = raster_input.viewport_size;
 		r_raster_output.reused_cached_render = false;

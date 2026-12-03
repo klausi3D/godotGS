@@ -1,5 +1,18 @@
 # Painterly Audit and Demo-Readiness Runbook
 
+> **Status: painterly is refused.** The screen-space painterly pass (Sobel/brush resolve and composite) is not
+> ported to the one render route (owner decision OD-4a). Enabling painterly draws the world and the objects
+> normally, without the effect, and the renderer reports the refusal: render stats `painterly_refusal_reason`
+> = `painterly_pending_per_splat_stylisation` and `painterly_refused_frames`, plus a one-time warning. The
+> settings stay settable and the per-splat painterly data stays in the formats, for the per-splat stylisation
+> that will replace the pass. The GPU proof of the refusal is `_run_painterly_refusal_proof()` in
+> `tests/runtime/test_hlod_resident_main_view.gd` (the `Resident HLOD Main View` scenario).
+>
+> What this means for the steps below: the demo scenes (section 5) load and **show the refusal**, not a
+> painterly image. The regression harness and the reference captures (sections 3 and 4) measure the removed
+> pass; the pass's code is still compiled but unreachable and is deleted in a follow-up, together with them.
+> Do not use their output as evidence of a painterly image.
+
 Use this runbook when validating issue `#815` scope (stability/perf audit + demo readiness) without adding new painterly features.
 
 ## 1) Prerequisites
@@ -63,7 +76,7 @@ Outputs:
 
 1. Run steps 2-4 with no failures.
 2. Confirm all scene definitions in `modules/gaussian_splatting/tests/painterly_scenes/*.json` report non-empty artifacts and no shader compile failures.
-3. Spot-check demo scenes in editor:
+3. Spot-check demo scenes in editor (they show the refusal: the scene renders without the effect, and the render stats report `painterly_pending_per_splat_stylisation`):
    - `modules/gaussian_splatting/tests/painterly_scenes/dense_painterly_demo.tscn`
    - `modules/gaussian_splatting/tests/painterly_scenes/sparse_painterly_demo.tscn`
    - `modules/gaussian_splatting/tests/painterly_scenes/animated_painterly_demo.tscn`

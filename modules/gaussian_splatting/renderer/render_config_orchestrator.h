@@ -2,6 +2,7 @@
 #define GAUSSIAN_RENDER_CONFIG_ORCHESTRATOR_H
 
 #include "gaussian_splat_renderer.h"
+#include "painterly_refusal.h"
 
 #include <functional>
 
@@ -47,6 +48,11 @@ public:
 	const GaussianSplatRenderer::CullingConfig &get_culling_config() const { return culling_config; }
 	GaussianSplatRenderer::PainterlyConfig &get_painterly_config() { return painterly_config; }
 	const GaussianSplatRenderer::PainterlyConfig &get_painterly_config() const { return painterly_config; }
+	// PR-11b (OD-4a): painterly is refused renderer-wide (renderer/painterly_refusal.h).
+	GaussianSplatting::PainterlyRefusalState &get_painterly_refusal_state() { return painterly_refusal; }
+	const GaussianSplatting::PainterlyRefusalState &get_painterly_refusal_state() const { return painterly_refusal; }
+	// Warns once per renderer that painterly is refused; p_trigger names what asked for it.
+	void warn_painterly_refused_once(const char *p_trigger);
 
 private:
 	Ref<InteractiveStateManager> *interactive_state_manager = nullptr;
@@ -59,6 +65,7 @@ private:
 	GaussianSplatRenderer::InteractiveStateConfig interactive_state;
 	GaussianSplatRenderer::CullingConfig culling_config;
 	GaussianSplatRenderer::PainterlyConfig painterly_config;
+	GaussianSplatting::PainterlyRefusalState painterly_refusal;
 };
 
 #endif

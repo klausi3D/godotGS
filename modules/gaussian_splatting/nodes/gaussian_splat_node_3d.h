@@ -161,8 +161,11 @@ private:
     GaussianSplatting::GaussianSplatStreamingConfig streaming_config;
     Dictionary effective_config_snapshot;
 
-    // Painterly settings
+    // Painterly settings. PR-11b (OD-4a): kept and settable, but without effect; painterly is refused renderer-wide
+    // (renderer/painterly_refusal.h). The node warns once itself, because a node on a shared renderer never passes
+    // painterly on to it (#329 P2 gate) and the renderer's stats would not show the refusal.
     bool enable_painterly = false;
+    bool painterly_refusal_warned = false;
     float edge_threshold = 0.1f;
     float stroke_opacity = 0.8f;
     float stroke_width = 1.0f;
