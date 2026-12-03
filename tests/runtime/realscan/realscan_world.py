@@ -13,7 +13,9 @@ Three steps, each through production code, see README.md next to this file:
 Exit 0: all three steps completed and their reports were read back; 1: a step failed
 (summary.json names it); 2: usage or job error. Standard library only.
 Every output stays in the job's out_dir, which must lie outside the repository and
-outside every source scan's directory. The scans are only read.
+must not overlap any scan's directory in either direction (after resolving links).
+The only directory the tool deletes is the fresh bake work directory it created.
+The scans are only read.
 """
 from __future__ import annotations
 
@@ -25,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -55,11 +58,16 @@ def _vec3(value):
 
 
 def _inside(path, root):
+    # resolve() follows symlinks and junctions, so an alias cannot hide an overlap.
     try:
         path.resolve().relative_to(root.resolve())
         return True
     except ValueError:
         return False
+
+
+def _overlap(a, b):
+    return _inside(a, b) or _inside(b, a)
 
 
 def validate_job(job, repo):
@@ -86,8 +94,10 @@ def validate_job(job, repo):
         ply = source["ply"]
         if type(ply) is not str or not Path(ply).is_absolute() or not Path(ply).is_file():
             raise JobError(f"source {index}: ply must be an absolute path of an existing file")
-        if _inside(out_dir, Path(ply).parent):
-            raise JobError(f"source {index}: out_dir must not lie inside a scan's directory (scans are read-only)")
+        # Either direction: out_dir inside a scan's directory, or a scan inside out_dir.
+        # The tool writes and deletes under out_dir, and scans are read-only.
+        if _overlap(out_dir, Path(ply).parent):
+            raise JobError(f"source {index}: out_dir and the scan's directory must not overlap (scans are read-only)")
         for key in ("up", "ground", "offset"):
             if key in source and not _vec3(source[key]):
                 raise JobError(f"source {index}: {key} must be [x, y, z]")
@@ -108,7 +118,7 @@ def validate_job(job, repo):
     for key in BAKE_DEFAULTS.keys() - {"codec"}:
         if type(bake[key]) is not int or not 0 < bake[key] <= 1 << 20:
             raise JobError(f"bake.{key} must be a positive integer")
-    return out_dir, name, sources, bake
+    return out_dir.resolve(), name, sources, bake
 
 
 def run_doctest(binary, case, env_extra, log):
@@ -189,10 +199,11 @@ def main(argv=None):
     except (world_cache.CacheError, OSError) as exc:
         summary["bake"] = {"reason": f"tree source fingerprint unavailable: {exc}"}
         return finish("bake")
-    project = out_dir / "bake_project"
-    scratch = out_dir / "bake_scratch"
-    shutil.rmtree(scratch, ignore_errors=True)
-    project.mkdir(exist_ok=True)
+    # A fresh directory this run created is the only thing the tool ever deletes.
+    work = Path(tempfile.mkdtemp(prefix="realscan_bake_", dir=out_dir))
+    project = work / "project"
+    scratch = work / "scratch"
+    project.mkdir()
     scratch.mkdir()
     (project / "project.godot").write_text('[application]\nconfig/name="realscan-bake"\n', encoding="utf-8")
     bake_report = out_dir / "bake_report.json"
@@ -222,7 +233,7 @@ def main(argv=None):
     summary["bake"].update(builder_wall_s=builder.get("wall_s"), node_count=builder.get("node_count"),
                            tree_sha=builder.get("tree_sha"), tiles_baked=builder.get("tiles_baked"),
                            baked_bytes=baked.stat().st_size)
-    shutil.rmtree(scratch, ignore_errors=True)
+    shutil.rmtree(work, ignore_errors=True)
 
     # 3. Load and export the node table.
     nodes_path = out_dir / f"{name}.nodes.json"

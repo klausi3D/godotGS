@@ -36,8 +36,11 @@ completed and their reports were read back. Exit 1 means a step failed, and
 }
 ```
 
-- `out_dir` (absolute) must lie outside the repository and outside every scan's
-  directory. `name` (default `world`) names the outputs.
+- `out_dir` (absolute) must lie outside the repository. It must not overlap any
+  scan's directory in either direction, compared after resolving symlinks and
+  junctions. The bake uses a fresh `realscan_bake_*` directory in `out_dir`,
+  which the tool removes after a successful bake. The tool deletes nothing
+  else. `name` (default `world`) names the outputs.
 - Per source, only `ply` is required. The defaults are `up` `[0,1,0]`,
   `ground` and `offset` `[0,0,0]`, `yaw_deg` 0, `half_extent` 12.5, `y_min` -5
   and `y_max` 30. The crop box is `|x|,|z| <= half_extent` and
