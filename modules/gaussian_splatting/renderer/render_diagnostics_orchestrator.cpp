@@ -1373,6 +1373,11 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 				frame_state.render_time_ms, stats);
 	}
 	stats["painterly_enabled"] = painterly_config.enabled;
+	// PR-11b (OD-4a, renderer/painterly_refusal.h): painterly is refused renderer-wide. The reason is set while painterly
+	// is enabled; the counter counts raster passes that requested painterly and drew without it. stage_raster_painterly
+	// stays and is always false.
+	stats["painterly_refusal_reason"] = const_renderer->get_painterly_refusal_reason();
+	stats["painterly_refused_frames"] = const_renderer->get_painterly_refused_frames();
 	stats["painterly_low_end_mode"] = painterly_config.low_end_mode;
 	PainterlyPassGraph *pass_graph = painterly_renderer
 			? painterly_renderer->get_pass_graph()

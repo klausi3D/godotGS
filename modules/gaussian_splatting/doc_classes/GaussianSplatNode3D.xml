@@ -224,7 +224,7 @@
 				Returns the current temporal blend factor.
 			</description>
 		</method>
-		<method name="set_painterly_material">
+		<method name="set_painterly_material" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			<return type="void" />
 			<param index="0" name="material" type="PainterlyMaterial" />
 			<description>
@@ -238,7 +238,7 @@
 				Returns the [PainterlyMaterial] assigned to this node, or [code]null[/code] if none is set.
 			</description>
 		</method>
-		<method name="set_painterly_seed">
+		<method name="set_painterly_seed" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			<return type="void" />
 			<param index="0" name="seed" type="int" />
 			<description>
@@ -647,25 +647,25 @@
 		<member name="quality/max_splat_count" type="int" setter="set_max_splat_count" getter="get_max_splat_count" default="1000000">
 			Maximum number of splats to render per frame.
 		</member>
-		<member name="painterly/enabled" type="bool" setter="set_enable_painterly" getter="is_painterly_enabled" default="false">
+		<member name="painterly/enabled" type="bool" setter="set_enable_painterly" getter="is_painterly_enabled" default="false" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			Enables painterly post-processing effects.
 		</member>
-		<member name="painterly/edge_threshold" type="float" setter="set_edge_threshold" getter="get_edge_threshold" default="0.1">
+		<member name="painterly/edge_threshold" type="float" setter="set_edge_threshold" getter="get_edge_threshold" default="0.1" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			Edge detection sensitivity for painterly stroke placement.
 		</member>
-		<member name="painterly/stroke_opacity" type="float" setter="set_stroke_opacity" getter="get_stroke_opacity" default="0.8">
+		<member name="painterly/stroke_opacity" type="float" setter="set_stroke_opacity" getter="get_stroke_opacity" default="0.8" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			Opacity of painterly brush strokes.
 		</member>
-		<member name="painterly/stroke_width" type="float" setter="set_stroke_width" getter="get_stroke_width" default="1.0">
+		<member name="painterly/stroke_width" type="float" setter="set_stroke_width" getter="get_stroke_width" default="1.0" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			Width of painterly brush strokes.
 		</member>
-		<member name="painterly/temporal_blend" type="float" setter="set_temporal_blend" getter="get_temporal_blend" default="0.9">
+		<member name="painterly/temporal_blend" type="float" setter="set_temporal_blend" getter="get_temporal_blend" default="0.9" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			Temporal blending factor for frame-to-frame smoothness of painterly effects.
 		</member>
-		<member name="painterly/seed" type="int" setter="set_painterly_seed" getter="get_painterly_seed" default="1337">
+		<member name="painterly/seed" type="int" setter="set_painterly_seed" getter="get_painterly_seed" default="1337" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			Random seed for painterly noise generation.
 		</member>
-		<member name="painterly/material" type="PainterlyMaterial" setter="set_painterly_material" getter="get_painterly_material">
+		<member name="painterly/material" type="PainterlyMaterial" setter="set_painterly_material" getter="get_painterly_material" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			The [PainterlyMaterial] this node renders with. Painterly rendering requires one; without it the painterly path falls back to the baseline raster and the frame is indistinguishable from [member painterly/enabled] being off.
 		</member>
 		<member name="rendering/update_mode" type="int" setter="set_update_mode" getter="get_update_mode" enum="GaussianSplatNode3D.ViewportUpdateMode" default="1">

@@ -81,7 +81,7 @@ through one of the two canonical scene nodes.
 - **Scene Integration**: Assign GaussianSplatAsset resources or drag and drop Gaussian splat files for asset-backed scene setup
 - **Format Support**: Import PLY and SPZ (Niantic compressed) formats
 - **Quality Presets**: Performance, Balanced, Quality, and Custom quality settings
-- **Painterly Rendering**: Advanced artistic rendering with configurable strokes
+- **Painterly Rendering**: refused (the screen-space pass was removed; see Painterly Settings)
 - **LOD Support**: Automatic level-of-detail based on distance
 - **Runtime Effects**: Per-node wind overrides plus per-node sphere position and opacity response scaling
 - **Editor Gizmos**: Visual bounds, LOD radius, and statistics display
@@ -115,6 +115,12 @@ through one of the two canonical scene nodes.
     VRAM budget, and LOD distances) when streaming is enabled.
 
 #### Painterly Settings
+
+Painterly is refused: the screen-space painterly pass was removed (OD-4a). These properties stay settable so that
+scenes load, but they have no effect; while painterly is enabled the renderer reports
+`painterly_pending_per_splat_stylisation` (render stats `painterly_refusal_reason`, `painterly_refused_frames`) and
+warns once.
+
 - `painterly/enabled`: Enable artistic rendering style
 - `painterly/edge_threshold`: Edge detection sensitivity (0.0-1.0)
 - `painterly/stroke_opacity`: Opacity of paint strokes (0.0-1.0)
@@ -264,11 +270,6 @@ func _ready():
     splat.set_quality_preset(GaussianSplatNode3D.QUALITY_QUALITY)
     splat.set_max_render_distance(100.0)
 
-    # Enable painterly rendering
-    splat.set_enable_painterly(true)
-    splat.set_stroke_opacity(0.8)
-    splat.set_edge_threshold(0.15)
-
     # Load an asset resource (preferred)
     splat.set_splat_asset(load("res://assets/my_splat.ply"))
 
@@ -295,7 +296,7 @@ func _on_splat_load_failed(error):
 2. Splats uploaded to GPU buffers
 3. View-dependent sorting performed
 4. LOD selection based on distance
-5. Painterly effects applied (if enabled)
+5. Painterly is refused if enabled (no effect; reported in the render stats)
 6. Final rendering to viewport
 
 ### Supported Formats

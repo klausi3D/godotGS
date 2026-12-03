@@ -35,7 +35,7 @@ fixed them.
 | Far views of dense content can show 16 px black tiles | [#1137](https://github.com/klausi3D/godotGS/issues/1137) (closed) | Active |
 | Splats cast no shadows | [#1095](https://github.com/klausi3D/godotGS/issues/1095) | Active |
 | Transparent viewports are opaque under TAA or FSR2 | [#989](https://github.com/klausi3D/godotGS/issues/989) | Engine limitation |
-| Painterly's GPU path has one nightly, non-gating test | [#997](https://github.com/klausi3D/godotGS/issues/997) (closed) | Mitigated |
+| Painterly is refused: the screen-space pass was removed | [#997](https://github.com/klausi3D/godotGS/issues/997) (closed) | Active (by design) |
 | Painterly ignores sphere effectors and per-splat depth clipping | [#1079](https://github.com/klausi3D/godotGS/issues/1079) | Active |
 | The painterly composite's `blend_strength` is a no-op | [#1001](https://github.com/klausi3D/godotGS/issues/1001) | Active |
 | `get_statistics()` can crash when polled every frame | [#1030](https://github.com/klausi3D/godotGS/issues/1030) | Active |
@@ -413,44 +413,45 @@ cannot be fixed from this module.
 > temporal behaviour silently**, with no test that would notice. Measure FSR2 ghosting
 > before and after any #989 fix.
 
-### Painterly's GPU path is covered by one nightly test that does not gate anything ([#997](https://github.com/klausi3D/godotGS/issues/997))
+### Painterly is refused: the screen-space pass was removed ([#997](https://github.com/klausi3D/godotGS/issues/997))
 
-**Status: Mitigated.** The original defect was fixed by #1028 on 2026-09-20, and #997
-closed on 2026-10-01 (see [Recently resolved](#recently-resolved)). This entry covers a
-remainder that no open issue tracks as a whole; #1034 tracks the CPU-only
-`painterly_scenes` harness listed below.
+**Status: Active (by design).** Owner decision OD-4a: the old screen-space painterly pass
+(Sobel/brush resolve and composite) is not ported to the one render route. Per-splat
+stylisation, which would replace it, is not ported yet. #997 itself (the material could not
+be assigned from a scene) closed on 2026-10-01 (see [Recently resolved](#recently-resolved)).
 
-Painterly needs two things, and `painterly/enabled` is only one of them: a valid
-`PainterlyMaterial` must also reach the renderer, or the raster stage reports
-`RenderFallbackReason::PAINTERLY_MATERIAL_UNAVAILABLE` and renders the baseline pipeline
-instead. `GaussianSplatNode3D` binds `painterly/material`, so you can assign the material
-in the inspector or in a scene file, and the node pushes it to the renderer.
+Enabling painterly (`GaussianSplatRenderer.painterly/enabled`, or `painterly/enabled` on a
+`GaussianSplatNode3D`) changes nothing in the image: the world and the objects render exactly
+as without it, on the route they would take without it. Painterly is no longer a reason to
+leave the HLOD route, to demote a world, or to load a paged world into memory. The refusal is
+visible instead of silent:
 
-Exactly one test renders the painterly GPU path and can fail when painterly does not run:
-the `Painterly Material Render` runtime scenario (`tests/runtime/test_painterly_material_render.gd`).
-It is in the `release-ci` runtime profile. The only workflow that runs that profile is the
-nightly **Release-CI Runtime Evidence** lane (`release_ci_runtime.yml`), which is not a PR
-gate. A change that breaks painterly can therefore merge green and only show up in the
-next nightly. The rest of the painterly coverage does not touch the GPU path:
+- `get_render_stats()["painterly_refusal_reason"]` is `"painterly_pending_per_splat_stylisation"`
+  while painterly is enabled (empty otherwise);
+- `get_render_stats()["painterly_refused_frames"]` counts the raster passes that requested
+  painterly and drew without it;
+- the renderer warns once, and a node that enables painterly warns once itself (on a shared
+  renderer the node does not pass painterly on, see #329).
 
-- The C++ `[GaussianSplatting][Painterly]` suite (`test_painterly_pipeline.h`) compiles the
-  painterly shader permutations, but it draws its frames with a CPU software rasterizer
-  (`render_scene_headless`).
-- `test_painterly_material.cpp` checks the material's validation, serialization and shader
-  compilation. It renders no frame.
-- The `modules/gaussian_splatting/tests/painterly_scenes/` harness builds its images on the
-  CPU (`painterly_scene_util.gd`) and references no `GaussianSplatNode3D`.
-- The GDScript painterly tests are held by `tests/ci/check_painterly_test_non_vacuity.py`
-  to read `stage_raster_painterly`, so they can no longer pass on a baseline frame. That
-  guard checks what a test reads, not that the test ran on a GPU.
+`stage_raster_painterly` stays in the stats and is always `false`. All painterly properties,
+`PainterlyMaterial` and the per-splat painterly data in the file formats stay, so existing
+scenes load.
 
-Painterly also ignores sphere effectors and per-splat depth clipping. See the next entry.
+Coverage: the `Resident HLOD Main View` runtime scenario
+(`tests/runtime/test_hlod_resident_main_view.gd`, `_run_painterly_refusal_proof()`) enables
+painterly on a whole-tree world, a paged world and a scene without a world, and requires the
+reason, the counter, the world and the object drawn, no demotion, and a frame that matches
+the painterly-off frame. `tests/ci/check_painterly_test_non_vacuity.py` requires every
+GDScript test that enables painterly to read the refusal probe, and checks statically that
+the product still publishes it. The `modules/gaussian_splatting/tests/painterly_scenes/`
+harness and demos build their images on the CPU (`painterly_scene_util.gd`) and never use the
+renderer, so they cannot show the refusal.
 
-**Workaround:** treat painterly as experimental. Confirm you are actually on the painterly
-path before drawing conclusions: `get_renderer().get_render_stats()["stage_raster_painterly"]`
-is `true` on a painterly frame. The flag survives render-cache reuse, so it can be stale
-after you change settings. Check it against the image as well. Validate visually in your own
-scene.
+The entries below (#1079, #1001) describe the removed pass. Its code is still compiled but
+unreachable, and it is deleted in a follow-up.
+
+**Workaround:** none for the effect. To check what a scene gets, read
+`painterly_refusal_reason` in the render stats.
 
 ### Painterly ignores sphere effectors and per-splat depth clipping ([#1079](https://github.com/klausi3D/godotGS/issues/1079))
 

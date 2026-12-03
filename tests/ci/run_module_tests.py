@@ -1287,13 +1287,14 @@ def _run_gs_pre_upscale_hook_guard() -> tuple[bool, list[str]]:
 
 
 def _run_painterly_non_vacuity_guard() -> tuple[bool, list[str]]:
-    """Painterly test non-vacuity guard (refs #997, #851): a GDScript test that
-    turns painterly on must read `stage_raster_painterly`, or carry a reasoned
-    allowlist entry. Without a PainterlyMaterial the painterly path silently
-    falls back to the baseline raster and produces a bit-identical frame, which
-    is how every painterly test in this repo came to assert nothing. Runs the
-    script's --self-test first so a guard that can no longer fail is itself a
-    failure."""
+    """Painterly test non-vacuity guard (refs #997, #851; PR-11b): a GDScript
+    test that turns painterly on must read the refusal probe
+    (`painterly_refusal_reason` / `painterly_refused_frames`), or carry a
+    reasoned allowlist entry, and the product must still publish that probe
+    (the raster stage counts the request; the render stats report it). Since
+    PR-11b (OD-4a) painterly is refused renderer-wide; a request swallowed
+    without that signal is the defect this guard catches. Runs the script's
+    --self-test first so a guard that can no longer fail is itself a failure."""
     if not PAINTERLY_NON_VACUITY_GUARD_SCRIPT.is_file():
         return False, [
             f"Missing painterly non-vacuity guard script: {PAINTERLY_NON_VACUITY_GUARD_SCRIPT.relative_to(ROOT)}"

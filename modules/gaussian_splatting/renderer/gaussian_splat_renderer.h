@@ -863,6 +863,13 @@ public:
     const CullingConfig &get_culling_config() const;
     PainterlyConfig &get_painterly_config();
     const PainterlyConfig &get_painterly_config() const;
+    // PR-11b (OD-4a, renderer/painterly_refusal.h): painterly is refused renderer-wide. The reason is
+    // "painterly_pending_per_splat_stylisation" while painterly is enabled and empty otherwise; the counter counts the
+    // raster passes that requested painterly and drew without it.
+    String get_painterly_refusal_reason() const;
+    uint64_t get_painterly_refused_frames() const;
+    // Called by the raster stage for a pass that requested painterly: counts it and warns once per renderer.
+    void record_painterly_refused_frame();
     StreamingState &get_streaming_state();
     const StreamingState &get_streaming_state() const;
     ResourceState &get_resource_state();

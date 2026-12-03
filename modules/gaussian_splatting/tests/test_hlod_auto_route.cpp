@@ -54,7 +54,9 @@ static const char *MATERIALIZE_BUDGET_KEY = "rendering/gaussian_splatting/lod/hl
 
 TEST_CASE("[GaussianSplatting][HLOD] automatic route: the plan over tree x payload x opt-out x paged x route policy x transform x domain") {
 	// LOD off is no domain refusal since one-route PR-7 (OD-3): the world takes the route and draws its leaves cut.
-	const char *domains[] = { nullptr, "painterly_enabled" };
+	// Painterly is none since PR-11b (OD-4a): no source emits a domain refusal today, so the plan's generic domain path
+	// is driven with a probe key.
+	const char *domains[] = { nullptr, "probe_domain_refusal" };
 	for (int kind = 0; kind < 4; ++kind) { // 0 no tree, 1 tree over a resident payload, 2 paged package, 3 tree over a file-backed payload
 		for (bool cut : { true, false }) {
 			for (bool streaming : { true, false }) {
@@ -365,7 +367,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] project wind and 
 	}
 }
 
-TEST_CASE("[GaussianSplatting][HLOD] publisher allows wind and effectors but still refuses painterly") {
+TEST_CASE("[GaussianSplatting][HLOD] publisher allows wind, effectors and painterly (PR-11b: painterly is refused renderer-wide, never by the route)") {
 	ProjectSettings *ps = ProjectSettings::get_singleton();
 	if (!ps) { FAIL("ProjectSettings required"); return; }
 	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
@@ -380,10 +382,13 @@ TEST_CASE("[GaussianSplatting][HLOD] publisher allows wind and effectors but sti
 	renderer.instantiate();
 	renderer->set_lod_enabled(true);
 	CHECK(renderer->hlod_streaming_unsupported_reason(nullptr) == nullptr);
+	// PR-11b (OD-4a): painterly no longer keeps a world off the cut (it was unsupported_view_or_material here).
 	renderer->get_painterly_config().enabled = true;
 	const char *painterly = renderer->hlod_streaming_unsupported_reason(nullptr);
-	CHECK(String(painterly ? painterly : "") == "unsupported_view_or_material");
+	CHECK_MESSAGE(painterly == nullptr, (String("painterly refused the HLOD cut: ") + String(painterly ? painterly : "")));
+	CHECK(renderer->get_painterly_refusal_reason() == String("painterly_pending_per_splat_stylisation"));
 	renderer->get_painterly_config().enabled = false;
+	CHECK(renderer->get_painterly_refusal_reason().is_empty());
 	// One-route PR-2: the canonical shadow pass and its instance filter are gone; nothing else refuses here.
 	CHECK(renderer->hlod_streaming_unsupported_reason(nullptr) == nullptr);
 	renderer.unref();
@@ -592,12 +597,12 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the demotion state machine
 	// Per frame, on a streamed or paged world (no canonical copy), in the main view: the view domains and late domains.
 	// Wind and effectors refuse nothing (above); their former key deformation_or_instance_domain is emitted by no source,
 	// so its mappings are gone (one-route PR-2; tests/ci/test_hlod_refusal_table.py keeps every mapping live).
-	// The gate's key is shared by the views and painterly: painterly (a renderer setting) demotes under its own cause.
-	CHECK(cause(F, "unsupported_view_or_material", true, true, false) == "painterly_enabled");
-	// MF-1: a refusal that belongs to the view (orthographic, multi-view/XR) never demotes, whatever else holds: it would
-	// move the world off the route for every view and load a paged world into memory. Only that flag differs here.
+	// PR-11b (OD-4a): the gate's key belongs to the view only (orthographic, multi-view/XR, no render target); painterly,
+	// which shared it and demoted under painterly_enabled, is refused renderer-wide. MF-1: a view never demotes, whatever
+	// else holds: it would move the world off the route for every view and load a paged world into memory.
+	CHECK(cause(F, "unsupported_view_or_material", true, true, false).is_empty());
 	CHECK(cause(F, "unsupported_view_or_material", true, true, false, true).is_empty());
-	CHECK(cause(P, "unsupported_view_or_material", true, true, false, false) == "painterly_enabled");
+	CHECK(cause(P, "unsupported_view_or_material", true, true, false, false).is_empty());
 	CHECK(cause(F, "deformation_or_instance_domain", true, true, false).is_empty());
 	CHECK(cause(F, "hlod_paged_deformation_or_instance_domain", true, true, false).is_empty());
 	// One-route PR-7 (OD-3): no source emits the LOD-off keys any more, so nothing demotes for them.
@@ -618,7 +623,6 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the demotion state machine
 	// At publish, a paged world or one too large for its whole tree, in a setup that cannot stream.
 	CHECK(cause(P, "lod_disabled_canonical_leaves", true, true, false).is_empty());
 	CHECK(cause(P, "shadow_instance_filter", true, true, false).is_empty()); // deleted with the canonical shadow pass
-	CHECK(cause(P, "unsupported_view_or_material", true, true, false) == "painterly_enabled");
 	CHECK(cause(P, "deformation_or_instance_domain", true, true, false).is_empty());
 	CHECK(cause(P, "unsupported_instance_transform_domain", true, true, false) == "unsupported_instance_transform_domain");
 	CHECK(cause(P, "unsupported_view_or_material", true, false, false).is_empty()); // a whole tree that fits builds and draws
@@ -635,7 +639,7 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the demotion state machine
 	CHECK(latch.request("unsupported_view_or_material"));
 	CHECK(latch.requested);
 	CHECK(latch.cause == String("unsupported_view_or_material"));
-	CHECK_FALSE(latch.request("painterly_enabled"));
+	CHECK_FALSE(latch.request("quantized_mixed_dc_node"));
 	CHECK(latch.cause == String("unsupported_view_or_material"));
 	latch.rearm();
 	CHECK_FALSE(latch.requested);
@@ -661,8 +665,8 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 	const int32_t STREAMING = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
 	for (Tree tree : { Tree::RESIDENT, Tree::PAGED }) {
 		for (bool resident_policy : { false, true }) {
-			// The renderer's request after a late painterly domain refused a streamed or paged world (an orthographic view no
-			// longer asks, MF-1). The node takes any cause; this one is the gate's shared key.
+			// The node takes any cause the renderer asks for (since PR-11b only quantized_mixed_dc_node does; a view never
+			// asks, MF-1); this one is the gate's key, kept as a generic cause.
 			RouteCase c;
 			c.tree = tree;
 			c.nodes = 2;
@@ -753,11 +757,6 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		n.c.demote_cause = "quantized_mixed_dc_node";
 		cases.push_back(n);
 	}
-	{
-		Named n{ "demotion painterly", RouteCase() };
-		n.c.demote_cause = "painterly_enabled";
-		cases.push_back(n);
-	}
 	for (Named &n : cases) {
 		n.c.tree = Tree::PAGED;
 		// 1. Budget 0 (never load): the world stays paged, loads nothing, and the reason says why.
@@ -787,12 +786,12 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		// The budget concerns loading only: a resident world with a tree demotes as before at budget 0 (nothing to load).
 		RouteCase c;
 		c.tree = Tree::RESIDENT;
-		c.demote_cause = "painterly_enabled";
+		c.demote_cause = "quantized_mixed_dc_node";
 		c.materialize_budget_mb = 0;
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("resident demotion: ", r.failure); return; }
 		CHECK_FALSE(r.has_snapshot);
-		CHECK(r.submission.hlod_reason == String("hlod_auto_route_demoted:painterly_enabled"));
+		CHECK(r.submission.hlod_reason == String("hlod_auto_route_demoted:quantized_mixed_dc_node"));
 		CHECK(r.world_count > 0);
 	}
 }

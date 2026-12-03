@@ -639,6 +639,9 @@ func _run() -> void:
 	# ADR one-route section 12.7 (PR-1): the objects-only bundle first, in its own scene without a world (own bound).
 	if not await _run_node_only_proof():
 		return
+	# PR-11b (OD-4a): painterly is refused renderer-wide; the world and the objects draw as without it (own bound).
+	if not await _run_painterly_refusal_proof():
+		return
 
 	var data := GaussianData.new()
 	data.resize(2)
@@ -4579,4 +4582,208 @@ func _run_light_view_eviction_proof(deadline: int, summary: Dictionary) -> bool:
 	if not _check(settled, "light-view eviction (gate 3): LOADING livelock, the route or its light views never became ready again (%s)" % report):
 		return false
 	await _no_free(built["scene"])
+	return true
+
+
+# PR-11b (owner decision OD-4a): the screen-space painterly pass is not ported. Painterly is refused renderer-wide with
+# one reason key, and the frame draws exactly what it draws without painterly: the world and the objects on the HLOD
+# route, never an empty frame, never a demotion, never a paged world loaded into memory. Three scenes: a whole-tree
+# world with an object, a V4 paged world, and an object without a world. Each runs painterly off, then on, at the same
+# pose, and judges the on frames against the off frames.
+# The paged scene has no object: an object node re-pushes its own painterly flag whenever it re-applies its renderer
+# settings, forced off while the renderer also draws other content (#329 P2 gate), and beside a streamed world it
+# re-applies continuously, so the renderer-wide flag never stays on there. That is node ownership of the renderer-wide
+# flag, not the refusal; the whole-tree scene proves world and object together.
+# Mutation: before PR-11b the whole-tree world left the route under painterly (unsupported_view_or_material), the paged
+# world was loaded into memory (hlod_paged_painterly_enabled), and no source published the reason or the counter.
+const PR_TIMEOUT_MSEC := 90_000
+const PR_STABLE_FRAMES := 10
+const PR_REFUSAL := "painterly_pending_per_splat_stylisation"
+const PR_STAT_KEYS := ["frame_count", "hlod_reason", "hlod_world_draw_records", "hlod_instance_draw_records",
+		"hlod_auto_route_demotions", "hlod_streaming", "painterly_enabled", "painterly_refusal_reason",
+		"painterly_refused_frames", "stage_raster_painterly"]
+# A pixel differs when a channel moves by more than 2/255. The painterly frames may differ from the off frames by at
+# most this share of the frame: the setting has no effect, and the pass this replaces moved far more than this.
+const PR_PIXEL_TOLERANCE := 2.0 / 255.0
+const PR_MAX_DIFFER_RATIO := 0.01
+
+
+func _pr_count(img: Image) -> Dictionary:
+	var counts := {"wall": 0, "instance": 0, "background": 0, "other": 0}
+	for y in range(img.get_height()):
+		for x in range(img.get_width()):
+			var kind := _wi_classify(img.get_pixel(x, y))
+			counts[kind] = int(counts[kind]) + 1
+	return counts
+
+
+func _pr_differing(a: Image, b: Image) -> int:
+	var n := 0
+	for y in range(a.get_height()):
+		for x in range(a.get_width()):
+			var p := a.get_pixel(x, y)
+			var q := b.get_pixel(x, y)
+			if absf(p.r - q.r) > PR_PIXEL_TOLERANCE or absf(p.g - q.g) > PR_PIXEL_TOLERANCE or absf(p.b - q.b) > PR_PIXEL_TOLERANCE:
+				n += 1
+	return n
+
+
+# Pumps frames (wall-clock bound; the deadline binds the pass) until PR_STABLE_FRAMES consecutive frames hold the
+# phase's predicate, then captures the last one. {} on failure.
+func _pr_capture(source, with_world: bool, with_object: bool, painterly: bool, deadline: int, what: String) -> Dictionary:
+	var stable := 0
+	var first := {}
+	var last := {}
+	var previous_frame := -1
+	var renderer: GaussianSplatRenderer = null
+	var why := "no renderer"
+	while stable < PR_STABLE_FRAMES:
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "%s: deadline passed (stable=%d, last: %s)" % [what, stable, why]):
+			return {}
+		renderer = source.get_renderer()
+		if renderer == null:
+			stable = 0
+			continue
+		var st := renderer.get_render_stats()
+		for key in PR_STAT_KEYS:
+			if not _check(st.has(key), "%s: missing renderer field %s" % [what, key]):
+				return {}
+		why = "reason=%s world=%s instances=%s painterly_enabled=%s refusal=%s" % [st["hlod_reason"],
+				st["hlod_world_draw_records"], st["hlod_instance_draw_records"], st["painterly_enabled"], st["painterly_refusal_reason"]]
+		var ok := (not with_object or int(st["hlod_instance_draw_records"]) > 0) and bool(st["painterly_enabled"]) == painterly
+		if with_world:
+			ok = ok and str(st["hlod_reason"]) == "active" and int(st["hlod_world_draw_records"]) > 0
+		var frame := int(st["frame_count"])
+		if not ok or (previous_frame >= 0 and frame != previous_frame + 1):
+			stable = 0
+			first = {}
+			previous_frame = frame if ok else -1
+			continue
+		previous_frame = frame
+		if first.is_empty():
+			first = st
+		last = st
+		stable += 1
+	var img := get_root().get_texture().get_image()
+	if not _check(img != null and not img.is_empty(), "%s: capture missing" % what):
+		return {}
+	return {"renderer": renderer, "first": first, "last": last, "image": img}
+
+
+func _pr_run(mode: String) -> bool:
+	var deadline := Time.get_ticks_msec() + PR_TIMEOUT_MSEC
+	var what := "painterly refusal (%s)" % mode
+	var with_world := mode != "no_world"
+	var with_object := mode != "paged"
+	var world: GaussianSplatWorld = null
+	if with_world:
+		world = _wi_wall(mode == "paged")
+		if not _check(world != null, "%s: wall world bake/load failed" % what):
+			return false
+	var scene := Node3D.new()
+	get_root().add_child(scene)
+	_scene = scene
+	var camera := Camera3D.new()
+	camera.fov = 60.0
+	camera.near = 0.1
+	camera.far = 100.0
+	scene.add_child(camera)
+	camera.make_current()
+	var source = null
+	if with_world:
+		var world_node := GaussianSplatWorld3D.new()
+		world_node.set_auto_apply_on_ready(false)
+		world_node.world = world
+		world_node.set_hlod_tau_px(0.5)
+		scene.add_child(world_node)
+		world_node.apply_world()
+		source = world_node
+	var ball: GaussianSplatNode3D = null
+	if with_object:
+		ball = GaussianSplatNode3D.new()
+		ball.set_splat_asset(_wi_ball(Color(0, 1, 0), 7))
+		ball.position = Vector3(0.0, 0.0, WI_FRONT_Z)
+		scene.add_child(ball)
+	if source == null:
+		source = ball
+	var off := await _pr_capture(source, with_world, with_object, false, deadline, what + ", painterly off")
+	if off.is_empty():
+		return false
+	var renderer: GaussianSplatRenderer = off["renderer"]
+	# Painterly as a scene authors it: on the node (painterly/enabled) and on the renderer (painterly/enabled). The
+	# node re-pushes its own flag whenever it re-applies its renderer settings (renderer-wide, #329 P2 gate: forced
+	# off while the renderer also draws other content), so the node is set first and the renderer after it.
+	if ball != null:
+		ball.set("painterly/enabled", true)
+	renderer.set_painterly_enabled(true)
+	var on := await _pr_capture(source, with_world, with_object, true, deadline, what + ", painterly on")
+	if ball != null:
+		ball.set("painterly/enabled", false)
+	renderer.set_painterly_enabled(false)
+	if on.is_empty():
+		return false
+	var off_first: Dictionary = off["first"]
+	var off_last: Dictionary = off["last"]
+	var on_first: Dictionary = on["first"]
+	var on_last: Dictionary = on["last"]
+	var off_img: Image = off["image"]
+	var on_img: Image = on["image"]
+	# Keep both captures (visual evidence; a human judges them).
+	for pair in [["off", off_img], ["on", on_img]]:
+		var png := "user://painterly_refusal_%s_%s_%d.png" % [mode, pair[0], OS.get_process_id()]
+		if not _check((pair[1] as Image).save_png(png) == OK, "%s: cannot save the %s capture" % [what, pair[0]]):
+			return false
+		_metrics["painterly_refusal_%s_%s_png" % [mode, pair[0]]] = ProjectSettings.globalize_path(png)
+	var off_counts := _pr_count(off_img)
+	var on_counts := _pr_count(on_img)
+	var differing := _pr_differing(off_img, on_img)
+	var pixels := off_img.get_width() * off_img.get_height()
+	var refused_delta := int(on_last["painterly_refused_frames"]) - int(on_first["painterly_refused_frames"])
+	var summary := {"off": {"hlod_reason": off_last["hlod_reason"], "refusal": off_last["painterly_refusal_reason"],
+			"refused_frames": off_last["painterly_refused_frames"], "counts": off_counts},
+			"on": {"hlod_reason": on_last["hlod_reason"], "refusal": on_last["painterly_refusal_reason"],
+			"refused_frames": on_last["painterly_refused_frames"], "refused_delta": refused_delta,
+			"stage_raster_painterly": on_last["stage_raster_painterly"], "demotions": on_last["hlod_auto_route_demotions"],
+			"hlod_streaming": on_last["hlod_streaming"], "counts": on_counts},
+			"differing_pixels": differing, "pixels": pixels}
+	_metrics["painterly_refusal_" + mode] = summary
+	# Off: no refusal is reported and nothing is counted.
+	if not _check(str(off_last["painterly_refusal_reason"]) == "", "%s: a refusal reported with painterly off (%s)" % [what, str(summary)]):
+		return false
+	if not _check(int(off_last["painterly_refused_frames"]) == int(off_first["painterly_refused_frames"]), "%s: the refusal counter moved with painterly off" % what):
+		return false
+	# On: the reason is the one key, every judged frame was counted, and the painterly path never ran.
+	if not _check(str(on_last["painterly_refusal_reason"]) == PR_REFUSAL, "%s: painterly on without the refusal reason (%s)" % [what, str(summary)]):
+		return false
+	if not _check(refused_delta >= PR_STABLE_FRAMES - 1, "%s: the refusal counter counted %d of %d consecutive painterly frames" % [what, refused_delta, PR_STABLE_FRAMES - 1]):
+		return false
+	if not _check(not bool(on_last["stage_raster_painterly"]), "%s: stage_raster_painterly reports the removed pass" % what):
+		return false
+	# The world keeps its route (no demotion; a paged world stays paged and streams) and the frame is not empty.
+	if with_world:
+		if not _check(int(on_last["hlod_auto_route_demotions"]) == int(off_last["hlod_auto_route_demotions"]), "%s: painterly demoted the world (%s)" % [what, str(summary)]):
+			return false
+		if not _check(int(on_counts["wall"]) >= pixels / 4, "%s: the world is not drawn under painterly (%s)" % [what, str(summary)]):
+			return false
+		if mode == "paged" and not _check(world.has_hlod_paged_source() and bool(on_last["hlod_streaming"]), "%s: the paged world left the streamed route (%s)" % [what, str(summary)]):
+			return false
+	if with_object and not _check(int(on_counts["instance"]) > 0, "%s: the object is not drawn under painterly (%s)" % [what, str(summary)]):
+		return false
+	if not _check((not with_object or int(off_counts["instance"]) > 0) and (not with_world or int(off_counts["wall"]) >= pixels / 4), "%s: the painterly-off control frame is not drawn (%s)" % [what, str(summary)]):
+		return false
+	# No effect: the painterly frame is the frame without painterly.
+	if not _check(differing <= int(PR_MAX_DIFFER_RATIO * pixels), "%s: painterly changed %d of %d pixels (%s)" % [what, differing, pixels, str(summary)]):
+		return false
+	_scene = null
+	scene.queue_free()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	return true
+
+
+func _run_painterly_refusal_proof() -> bool:
+	for mode in ["whole", "paged", "no_world"]:
+		if not await _pr_run(mode):
+			return false
 	return true

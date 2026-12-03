@@ -20,11 +20,12 @@ extends SceneTree
 # with --headless, where GaussianSplatSceneDirector refuses to create a renderer
 # without a primary RenderingDevice, and this script builds no camera or
 # viewport for splats to be drawn into. A render-path assertion here would
-# therefore be either always-skipped or a false failure. The pixel-level proof
-# -- painterly frame measurably different from the baseline frame -- lives in
-# tests/runtime/test_painterly_material_render.gd, which builds its own
-# SubViewport and camera and runs on the GPU lanes (release-ci,
-# painterly-gpu-ci). This script is listed in the ALLOWLIST of
+# therefore be either always-skipped or a false failure. Since PR-11b (OD-4a)
+# painterly is refused: the properties stay settable but have no effect, and the
+# renderer reports painterly_pending_per_splat_stylisation. The GPU proof of the
+# refusal (reason, counter, world and objects drawn, frame unchanged) is
+# _run_painterly_refusal_proof() in tests/runtime/test_hlod_resident_main_view.gd.
+# This script is listed in the ALLOWLIST of
 # tests/ci/check_painterly_test_non_vacuity.py for exactly that reason.
 #
 # It `extends SceneTree`, not Node: the runbook runs it via `--script`, and
@@ -136,8 +137,8 @@ func _run() -> void:
     # Say plainly what this run did NOT establish, so the PASSED marker below
     # cannot be read as "painterly renders correctly".
     print("[Painterly Test] SCOPE: property surface + toggle safety only. " +
-        "The painterly RENDER PATH is NOT verified here -- run " +
-        "tests/runtime/test_painterly_material_render.gd on a GPU lane for that proof.")
+        "Painterly is refused (painterly_pending_per_splat_stylisation); the GPU proof of " +
+        "the refusal is the Resident HLOD Main View runtime scenario.")
 
     scene_root.queue_free()
 

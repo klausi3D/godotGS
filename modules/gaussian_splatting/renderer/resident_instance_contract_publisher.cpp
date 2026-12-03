@@ -2392,7 +2392,8 @@ const char *GaussianSplatRenderer::hlod_streaming_unsupported_reason(const Insta
     // Conditions under which the HLOD cut can never become active; a streamed bundle would then draw nothing for
     // ever, so these setups keep the whole-tree / legacy resident route (reason keys as in prepare_hlod_frame).
     // LOD off is not one of them (one-route PR-7, OD-3): it is a leaves cut on the relative path (renderer/hlod_lod_off_cut.h).
-    if (get_painterly_config().enabled) { return "unsupported_view_or_material"; } // Persistent renderer setting, known at publish.
+    // Painterly is no route refusal (PR-11b, OD-4a): the screen-space pass is gone and the renderer refuses the setting
+    // renderer-wide with painterly_pending_per_splat_stylisation (renderer/painterly_refusal.h); the world keeps this route.
     // One-route PR-8 (CLN-RT03-1): the world's row places the world (rigid, positive uniform scale). Only a row the
     // camera-relative frame cannot represent is refused; the world node refuses such a transform first, at submission
     // (hlod_world_transform_unsupported), so this is the publisher's own check of what it was handed.
@@ -2401,13 +2402,10 @@ const char *GaussianSplatRenderer::hlod_streaming_unsupported_reason(const Insta
 }
 
 // Reason keys of a V4 paged world. A paged world has no canonical copy to fall back to, so the resident keys, which
-// promise that the canonical copy draws the frame, would mislead. At publish time
-// the painterly refusal shares the resident key unsupported_view_or_material; per frame (p_publish false) that key keeps
-// its D1 meaning (orthographic / XR / non-main pass) and is not renamed: those frames draw nothing for that view only.
-static const char *hlod_paged_reason_key(const char *p_base, bool p_publish) {
+// promise that the canonical copy draws the frame, would mislead.
+static const char *hlod_paged_reason_key(const char *p_base) {
     const String base = p_base;
     if (base == "unsupported_instance_transform_domain") { return "hlod_paged_non_identity_instance_transform"; }
-    if (p_publish && base == "unsupported_view_or_material") { return "hlod_paged_painterly_enabled"; }
     return p_base;
 }
 
@@ -2752,7 +2750,7 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
         const uint64_t whole_atlas_bytes = uint64_t(input->leaf_count + input->parent_count) * record_stride + instance_atlas_bytes;
         // The tree streams whenever its whole-tree bundles cannot be admitted (atlas budget, HLOD-owned cap or
         // the device ledger), never because a limit was raised; every limit stays as it is. A setup that can
-        // never activate the cut (painterly, a row the route cannot place) keeps the whole-tree/legacy behaviour
+        // never activate the cut (a row the route cannot place) keeps the whole-tree/legacy behaviour
         // instead: a streamed world has no canonical copy to fall back to. LOD off activates it as a leaves cut (OD-3).
         // D1: the whole tree is held to its deliberate budget (lod/hlod_whole_tree_vram_budget_mb); a streamed one to the ledger.
         const bool whole_fits = whole_atlas_bytes <= atlas_limit &&
@@ -2765,7 +2763,7 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
             // The world node materializes the payload and uses the resident route for exactly these cases when it can
             // see them at submission (GaussianSplatWorld::materialize_paged_resident); this is the late/dynamic case, and
             // the automatic route demotes the world to that same load (lod/hlod_auto_route.h).
-            state.hlod_reason = hlod_paged_reason_key(streaming_unsupported, true);
+            state.hlod_reason = hlod_paged_reason_key(streaming_unsupported);
             gs_hlod_auto_route::RefusalInputs refusal;
             refusal.stage = gs_hlod_auto_route::RefusalStage::PUBLISH;
             refusal.reason = streaming_unsupported;
@@ -3353,8 +3351,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // ADR 4.4: an idle streamed world still draws the objects of this view (world records = 0).
         if (state.hlod_streaming) {
             // A streamed or paged world has no canonical copy, so a main view the route does not serve (multi-view/XR; an
-            // orthographic view takes the relative cut since PR-9) or a domain that started after the submission (painterly,
-            // ...) shows no world splats. A domain demotes the world to the route it had without it (lod/hlod_auto_route.h);
+            // orthographic view takes the relative cut since PR-9) shows no world splats. A domain demotes the world to the route it had without it (lod/hlod_auto_route.h);
             // a view never does (MF-1: one such view must not move the world off the route for every view, nor load a paged
             // world into memory): it draws only the objects, loudly.
             if (p_view_only && p_context.pass_kind == RenderPassKind::MAIN_VIEW && !state.hlod_view_refusal_warned) {
@@ -3397,10 +3394,11 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     constexpr bool ortho_refused = false;
 #endif
     if (p_context.pass_kind != RenderPassKind::MAIN_VIEW || !p_context.render_data || !p_context.render_buffers ||
-            p_context.render_buffers->get_view_count() != 1 || ortho_refused || p_context.painterly_enabled ||
+            p_context.render_buffers->get_view_count() != 1 || ortho_refused ||
             p_context.viewport_size.x <= 0 || p_context.viewport_size.y <= 0) {
-        // The same reason key for both; only painterly (a renderer setting, not this view) may demote (MF-1).
-        return fallback("unsupported_view_or_material", !p_context.painterly_enabled);
+        // A property of this view, never of the world's setup: it never demotes (MF-1). Painterly is not a reason here
+        // any more (PR-11b, OD-4a): it is refused renderer-wide and the world keeps this route.
+        return fallback("unsupported_view_or_material", true);
     }
     ProjectSettings *ps = ProjectSettings::get_singleton();
     GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();

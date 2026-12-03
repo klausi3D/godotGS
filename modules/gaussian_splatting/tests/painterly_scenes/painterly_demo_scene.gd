@@ -1,5 +1,10 @@
 extends Node2D
 
+# PR-11b (OD-4a): this demo draws its image on the CPU (PainterlySceneUtil.render_headless) and never uses
+# GaussianSplatRenderer, so it shows neither a painterly frame of the engine nor the refusal the renderer
+# reports since the screen-space painterly pass was removed (render stats painterly_refusal_reason =
+# painterly_pending_per_splat_stylisation). It still loads; it and its harness go with the pass's code.
+
 @export_file("*.json") var definition_path: String
 @export var animate_camera: bool = false
 @export var animation_duration: float = 4.0

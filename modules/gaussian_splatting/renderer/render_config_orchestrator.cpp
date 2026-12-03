@@ -120,7 +120,22 @@ void RenderConfigOrchestrator::set_solid_coverage_alpha_floor(float p_alpha) {
 	culling_config.solid_coverage_alpha_floor = CLAMP(p_alpha, 0.0f, 1.0f);
 }
 
+void RenderConfigOrchestrator::warn_painterly_refused_once(const char *p_trigger) {
+	if (!painterly_refusal.claim_warning()) {
+		return;
+	}
+	WARN_PRINT(vformat("[GaussianSplatRenderer] Painterly is refused (%s, %s): the screen-space painterly pass was removed "
+					   "(OD-4a) and per-splat stylisation is not ported yet. The world and the objects render normally, "
+					   "without the effect; the painterly settings are kept but have no effect. Render stats "
+					   "painterly_refusal_reason / painterly_refused_frames report it.",
+			GaussianSplatting::PAINTERLY_REFUSAL_REASON, p_trigger));
+}
+
 void RenderConfigOrchestrator::set_painterly_enabled(bool p_enabled) {
+	// PR-11b (OD-4a): the setting stays settable and is reported, but it changes nothing (renderer/painterly_refusal.h).
+	if (p_enabled) {
+		warn_painterly_refused_once("painterly/enabled = true");
+	}
 	if (painterly_config.enabled == p_enabled) {
 		return;
 	}

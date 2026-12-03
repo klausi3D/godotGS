@@ -150,8 +150,11 @@ def load_table():
 class HlodRefusalTable(unittest.TestCase):
     def test_derived_keys_equal_the_owner_table(self):
         derived = derived_rows()
-        # Lower bound: the parsers must still see each source. Every source emits at least one key today.
-        for source in ("hlod_streaming_unsupported_reason", "hlod_auto_route_refusal", "plan_world",
+        # Lower bound: the parsers must still see each source. Every source but one emits at least one key today;
+        # _hlod_auto_route_refusal() emits none since PR-11b (painterly, its last domain, is refused renderer-wide, OD-4a).
+        # Its parser still fails closed (a source with no return, or a non-literal return, raises), and
+        # test_painterly_is_refused_renderer_wide_not_by_the_route pins that it emits nothing.
+        for source in ("hlod_streaming_unsupported_reason", "plan_world",
                        "hlod_shadow_route_refusal", "hlod_lod_off_refusal", "hlod_resident_auto_tree_refusal"):
             self.assertTrue(any(s == source for s, _ in derived), f"no key derived from {source}")
         table = {(row["source"], row["key"]) for row in load_table()["rows"]}
@@ -207,6 +210,23 @@ class HlodRefusalTable(unittest.TestCase):
             self.assertEqual(publisher.count(call), 1, f"publisher wiring {call!r}")
         diagnostics = strip_comments(DIAGNOSTICS.read_text(encoding="utf-8"))
         self.assertIn('stats["hlod_lod_off_not_admitted_frames"]', diagnostics)
+
+    def test_painterly_is_refused_renderer_wide_not_by_the_route(self):
+        # PR-11b (OD-4a): the screen-space painterly pass is gone. Painterly refuses nothing on the route: no setup source
+        # emits a painterly key, no demotion or paged mapping names one, and the world node does not read the setting.
+        self.assertEqual(auto_route_refusal_keys(), set(), "_hlod_auto_route_refusal() emits a key again")
+        for source, key in derived_rows():
+            self.assertNotIn("painterly", key, f"{source} emits {key}")
+        for path in (PUBLISHER, WORLD_3D, AUTO_ROUTE):
+            code = strip_comments(path.read_text(encoding="utf-8"))
+            for token in ("painterly_enabled", "hlod_paged_painterly_enabled", "get_painterly_config"):
+                self.assertNotIn(token, code, f"{path.relative_to(ROOT)} still names {token}")
+        # The refusal itself is renderer-wide: one key, published in the render stats.
+        diagnostics = strip_comments(DIAGNOSTICS.read_text(encoding="utf-8"))
+        self.assertEqual(diagnostics.count('stats["painterly_refusal_reason"]'), 1)
+        self.assertEqual(diagnostics.count('stats["painterly_refused_frames"]'), 1)
+        refusal = (MODULE / "renderer/painterly_refusal.h").read_text(encoding="utf-8")
+        self.assertIn('PAINTERLY_REFUSAL_REASON = "painterly_pending_per_splat_stylisation";', refusal)
 
     def test_demotion_and_paged_key_mappings_only_name_emitted_reasons(self):
         emitted = emitted_reason_literals()

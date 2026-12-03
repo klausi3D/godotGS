@@ -11,6 +11,7 @@
 #include "../renderer/gaussian_gpu_layout.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/gs_wind_bounds.h"
+#include "../renderer/painterly_refusal.h"
 #include "../logger/gs_debug_trace.h"
 #include "../renderer/gpu_debug_utils.h"
 #include "../resources/color_grading_resource.h"
@@ -1162,6 +1163,12 @@ void GaussianSplatNode3D::set_max_splat_count(int p_count) {
 }
 
 void GaussianSplatNode3D::set_enable_painterly(bool p_enabled) {
+    if (p_enabled && !painterly_refusal_warned) {
+        painterly_refusal_warned = true;
+        WARN_PRINT(vformat("[GaussianSplatNode3D] painterly/enabled has no effect (%s): the screen-space painterly pass was "
+                           "removed (OD-4a) and per-splat stylisation is not ported yet. The node renders normally, without "
+                           "the effect.", GaussianSplatting::PAINTERLY_REFUSAL_REASON));
+    }
     if (enable_painterly == p_enabled) {
         return;
     }
