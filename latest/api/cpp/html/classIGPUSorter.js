@@ -14,6 +14,7 @@ var classIGPUSorter =
     [ "get_timestamp_label_prefix", "classIGPUSorter.html#a3560f2843d982f0fcf634ce69e463c27", null ],
     [ "initialize", "classIGPUSorter.html#a1a862cc6b3b31314a488898047bf1fa2", null ],
     [ "is_ready", "classIGPUSorter.html#adbeb658ae6cee3aa490f186137e1e8eb", null ],
+    [ "is_stable_sort", "classIGPUSorter.html#a4ac02cbf55ef1337abc147d3c570d828", null ],
     [ "record_fallback_reason", "classIGPUSorter.html#adeff99dd103eb7206451497195e0492b", null ],
     [ "reset_metrics", "classIGPUSorter.html#a23fa6c6b0094f76b142dc4d7c1f37448", null ],
     [ "set_dispatch_timing_pass", "classIGPUSorter.html#a6184932240e4800f3369f2b63ec0c305", null ],

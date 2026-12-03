@@ -140,6 +140,9 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a897dbfde17aa9a1d16c7de2b7ee3f2e6" id="r_a897dbfde17aa9a1d16c7de2b7ee3f2e6"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a897dbfde17aa9a1d16c7de2b7ee3f2e6">get_instance_count_overflow_events</a> () const</td></tr>
 <tr class="memitem:a9581698f5664b1464b149d29d3291942" id="r_a9581698f5664b1464b149d29d3291942"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9581698f5664b1464b149d29d3291942">test_set_last_instance_visible_splat_count</a> (uint32_t p_count, uint32_t p_frame_counter=0)</td></tr>
 <tr class="memitem:a234198e3a29d2f5f413e96ce704523e6" id="r_a234198e3a29d2f5f413e96ce704523e6"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a234198e3a29d2f5f413e96ce704523e6">get_last_compute_error</a> () const</td></tr>
+<tr class="memitem:aa61c3834ec86235e7c83c0638313077a" id="r_aa61c3834ec86235e7c83c0638313077a"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structGaussianSplatting_1_1SortStageReport.html">GaussianSplatting::SortStageReport</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa61c3834ec86235e7c83c0638313077a">get_depth_sort_report</a> () const</td></tr>
+<tr class="memitem:a85cb293cadbb20c71aeb223611aa1768" id="r_a85cb293cadbb20c71aeb223611aa1768"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatting_1_1DepthSortOrderStatsGPU.html">GaussianSplatting::DepthSortOrderStatsGPU</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a85cb293cadbb20c71aeb223611aa1768">get_depth_order_audit_sample</a> (uint64_t *r_samples=nullptr) const</td></tr>
+<tr class="memitem:a3407c8cdde5d328ddb65fb997098d280" id="r_a3407c8cdde5d328ddb65fb997098d280"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3407c8cdde5d328ddb65fb997098d280">get_depth_order_audit_missing_sorts</a> () const</td></tr>
 <tr class="memitem:a33fa8b8253c3c9e9721923e02ece1e29" id="r_a33fa8b8253c3c9e9721923e02ece1e29"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a33fa8b8253c3c9e9721923e02ece1e29">ensure_depth_resources</a> (RenderingDevice *p_device) override</td></tr>
 <tr class="memitem:a97c6a0cd0bb685b16cf551bf18da19bd" id="r_a97c6a0cd0bb685b16cf551bf18da19bd"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a97c6a0cd0bb685b16cf551bf18da19bd">get_depth_compute_shader</a> () const override</td></tr>
 <tr class="memitem:a0e8e684c999d724dced4ab071e20171e" id="r_a0e8e684c999d724dced4ab071e20171e"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0e8e684c999d724dced4ab071e20171e">get_depth_compute_pipeline</a> () const override</td></tr>
@@ -512,6 +515,81 @@ Static Protected Member Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Implements <a class="el" href="classIGPUSortingPipeline.html#a6a053a464a7dd6fbc260c4bb617e5c53">IGPUSortingPipeline</a>.</p>
+
+</div>
+</div>
+<a id="a3407c8cdde5d328ddb65fb997098d280" name="a3407c8cdde5d328ddb65fb997098d280"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3407c8cdde5d328ddb65fb997098d280">&#9670;&#160;</a></span>get_depth_order_audit_missing_sorts()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GPUSortingPipeline::get_depth_order_audit_missing_sorts </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a85cb293cadbb20c71aeb223611aa1768" name="a85cb293cadbb20c71aeb223611aa1768"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a85cb293cadbb20c71aeb223611aa1768">&#9670;&#160;</a></span>get_depth_order_audit_sample()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structGaussianSplatting_1_1DepthSortOrderStatsGPU.html">GaussianSplatting::DepthSortOrderStatsGPU</a> GPUSortingPipeline::get_depth_order_audit_sample </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t *</td>          <td class="paramname"><span class="paramname"><em>r_samples</em></span><span class="paramdefsep"> = </span><span class="paramdefval">nullptr</span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa61c3834ec86235e7c83c0638313077a" name="aa61c3834ec86235e7c83c0638313077a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa61c3834ec86235e7c83c0638313077a">&#9670;&#160;</a></span>get_depth_sort_report()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">const <a class="el" href="structGaussianSplatting_1_1SortStageReport.html">GaussianSplatting::SortStageReport</a> &amp; GPUSortingPipeline::get_depth_sort_report </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
 
 </div>
 </div>

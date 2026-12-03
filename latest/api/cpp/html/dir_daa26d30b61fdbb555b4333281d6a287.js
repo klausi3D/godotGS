@@ -105,6 +105,7 @@ var dir_daa26d30b61fdbb555b4333281d6a287 =
     [ "shader_compilation_types.h", "shader__compilation__types_8h.html", "shader__compilation__types_8h" ],
     [ "sort_benchmark_metrics.h", "sort__benchmark__metrics_8h.html", "sort__benchmark__metrics_8h" ],
     [ "sort_fallback_policy.h", "sort__fallback__policy_8h.html", "sort__fallback__policy_8h" ],
+    [ "sort_order_contract.h", "sort__order__contract_8h.html", "sort__order__contract_8h" ],
     [ "sorting_config.cpp", "sorting__config_8cpp.html", null ],
     [ "sorting_config.h", "sorting__config_8h.html", "sorting__config_8h" ],
     [ "sorting_contract.h", "sorting__contract_8h.html", "sorting__contract_8h" ],

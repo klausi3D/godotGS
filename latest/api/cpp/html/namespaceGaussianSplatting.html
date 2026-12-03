@@ -142,6 +142,10 @@ Classes</h2></td></tr>
 <tr class="memitem:IndirectDispatchLayout" id="r_IndirectDispatchLayout"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1IndirectDispatchLayout.html">IndirectDispatchLayout</a></td></tr>
 <tr class="memitem:SortBenchmarkTimingMetrics" id="r_SortBenchmarkTimingMetrics"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html">SortBenchmarkTimingMetrics</a></td></tr>
 <tr class="memitem:SortFallbackPolicyDecision" id="r_SortFallbackPolicyDecision"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1SortFallbackPolicyDecision.html">SortFallbackPolicyDecision</a></td></tr>
+<tr class="memitem:SortStageReport" id="r_SortStageReport"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1SortStageReport.html">SortStageReport</a></td></tr>
+<tr class="memitem:SortOrderContractVerdict" id="r_SortOrderContractVerdict"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1SortOrderContractVerdict.html">SortOrderContractVerdict</a></td></tr>
+<tr class="memitem:DepthSortOrderStatsGPU" id="r_DepthSortOrderStatsGPU"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1DepthSortOrderStatsGPU.html">DepthSortOrderStatsGPU</a></td></tr>
+<tr class="memitem:DepthSortOrderControlGPU" id="r_DepthSortOrderControlGPU"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1DepthSortOrderControlGPU.html">DepthSortOrderControlGPU</a></td></tr>
 <tr class="memitem:SortPaddingInfo" id="r_SortPaddingInfo"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1SortPaddingInfo.html">SortPaddingInfo</a></td></tr>
 <tr class="memitem:SortKey64" id="r_SortKey64"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1SortKey64.html">SortKey64</a></td></tr>
 <tr class="memitem:TileLightingClusterABIConfig" id="r_TileLightingClusterABIConfig"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1TileLightingClusterABIConfig.html">TileLightingClusterABIConfig</a></td></tr>
@@ -275,6 +279,10 @@ Enumerations</h2></td></tr>
 &#160;&#160;<a class="el" href="#af38952716e555574435dbe8b2c7debb9ae8febcf6d969e4bd372c3ff45caef9e1">NOT_SUBMITTED</a> = 4
 <br />
  }</td></tr>
+<tr class="memitem:a5e06ac1c33ba66f2f6997b34e49d7e70" id="r_a5e06ac1c33ba66f2f6997b34e49d7e70"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5e06ac1c33ba66f2f6997b34e49d7e70">SortStabilityState</a> : uint8_t { <a class="el" href="#a5e06ac1c33ba66f2f6997b34e49d7e70a0a6a8c51a8ae0abe1da462931773da1e">NOT_MEASURED</a> = 0
+, <a class="el" href="#a5e06ac1c33ba66f2f6997b34e49d7e70a32987cdf8a725702042ab18f5c700905">STABLE</a> = 1
+, <a class="el" href="#a5e06ac1c33ba66f2f6997b34e49d7e70a2cfceca2d417a94ce081b5661e80dc5a">NOT_STABLE</a> = 2
+ }</td></tr>
 <tr class="memitem:a80e1ae16a2f015f99f88a4bdafc9023e" id="r_a80e1ae16a2f015f99f88a4bdafc9023e"><td class="memItemLeft" align="right" valign="top">enum &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a80e1ae16a2f015f99f88a4bdafc9023e">TileOrderTestMode</a> : uint32_t { <a class="el" href="#a80e1ae16a2f015f99f88a4bdafc9023ea6583e56f7ab9580f890db0b9611b2610">TILE_ORDER_TEST_MODE_PRODUCTION</a> = 0u
 , <a class="el" href="#a80e1ae16a2f015f99f88a4bdafc9023ea22fd71facd2c17806aee483e3f5ec1e4">TILE_ORDER_TEST_MODE_PASS_DISABLED</a> = 1u
 , <a class="el" href="#a80e1ae16a2f015f99f88a4bdafc9023eaad33869e231b23adb1bcf6dc6875c239">TILE_ORDER_TEST_MODE_TIE_TRUNCATED_16</a> = 2u
@@ -320,6 +328,8 @@ Functions</h2></td></tr>
 <tr class="memitem:a3748e229c2c96023b50286c0c622eaea" id="r_a3748e229c2c96023b50286c0c622eaea"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatting_1_1OverlapFrameSizingPlan.html">OverlapFrameSizingPlan</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3748e229c2c96023b50286c0c622eaea">overlap_frame_sizing_plan</a> (const <a class="el" href="structGaussianSplatting_1_1OverlapFrameSizingInput.html">OverlapFrameSizingInput</a> &amp;p_input)</td></tr>
 <tr class="memitem:a0f76538ec79b7081126e86da672e5dca" id="r_a0f76538ec79b7081126e86da672e5dca"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0f76538ec79b7081126e86da672e5dca">overlap_grow_target</a> (uint32_t p_requested_records, uint32_t p_capacity, uint32_t p_hard_cap)</td></tr>
 <tr class="memitem:abd0ef330a2a4296acc9406ce89e50852" id="r_abd0ef330a2a4296acc9406ce89e50852"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a00c95599047b9feec787475781225887">OverlapResizePreflight</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abd0ef330a2a4296acc9406ce89e50852">overlap_resize_preflight</a> (uint64_t p_device_used_bytes, uint64_t p_new_bytes, uint64_t p_device_capacity_bytes)</td></tr>
+<tr class="memitem:ae1f993cb52c66eba3ba055141e875862" id="r_ae1f993cb52c66eba3ba055141e875862"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae1f993cb52c66eba3ba055141e875862">sort_stability_state_name</a> (<a class="el" href="#a5e06ac1c33ba66f2f6997b34e49d7e70">SortStabilityState</a> p_state)</td></tr>
+<tr class="memitem:a5af6e3df8046a1daea6e50af6010f805" id="r_a5af6e3df8046a1daea6e50af6010f805"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatting_1_1SortOrderContractVerdict.html">SortOrderContractVerdict</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5af6e3df8046a1daea6e50af6010f805">evaluate_sort_order_contract</a> (const <a class="el" href="structGaussianSplatting_1_1SortStageReport.html">SortStageReport</a> &amp;p_depth, const <a class="el" href="structGaussianSplatting_1_1SortStageReport.html">SortStageReport</a> &amp;p_overlap, uint32_t p_placements_in_cut)</td></tr>
 <tr class="memitem:a497c995445725defeefea081d53a49ef" id="r_a497c995445725defeefea081d53a49ef"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a497c995445725defeefea081d53a49ef">align_up</a> (uint32_t value, uint32_t alignment)</td></tr>
 <tr class="memitem:ad899526860bd9c09e6bce826dcc98fc3" id="r_ad899526860bd9c09e6bce826dcc98fc3"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatting_1_1SortPaddingInfo.html">SortPaddingInfo</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad899526860bd9c09e6bce826dcc98fc3">get_sort_padding</a> (uint32_t count)</td></tr>
 <tr class="memitem:a7aac5145d63d542d11705abda70f261b" id="r_a7aac5145d63d542d11705abda70f261b"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7aac5145d63d542d11705abda70f261b">float_to_sortable_uint</a> (float value)</td></tr>
@@ -703,6 +713,33 @@ Variables</h2></td></tr>
 <tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a4da9145f34a054fc10a9369700af7ba4a2a5aad1664f828448481ee7377612724" name="a4da9145f34a054fc10a9369700af7ba4a2a5aad1664f828448481ee7377612724"></a>FORCE_CPU_OVERRIDE&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="a4da9145f34a054fc10a9369700af7ba4af0c1640c1b7a985c2f3863b8c0fc9438" name="a4da9145f34a054fc10a9369700af7ba4af0c1640c1b7a985c2f3863b8c0fc9438"></a>SORTER_UNAVAILABLE&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="a4da9145f34a054fc10a9369700af7ba4a428af33fbb46f752e4eb36f9391d9062" name="a4da9145f34a054fc10a9369700af7ba4a428af33fbb46f752e4eb36f9391d9062"></a>GPU_SORT_FAILED&#160;</td><td class="fielddoc"></td></tr>
+</table>
+
+</div>
+</div>
+<a id="a5e06ac1c33ba66f2f6997b34e49d7e70" name="a5e06ac1c33ba66f2f6997b34e49d7e70"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5e06ac1c33ba66f2f6997b34e49d7e70">&#9670;&#160;</a></span>SortStabilityState</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="#a5e06ac1c33ba66f2f6997b34e49d7e70">GaussianSplatting::SortStabilityState</a> : uint8_t</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a5e06ac1c33ba66f2f6997b34e49d7e70a0a6a8c51a8ae0abe1da462931773da1e" name="a5e06ac1c33ba66f2f6997b34e49d7e70a0a6a8c51a8ae0abe1da462931773da1e"></a>NOT_MEASURED&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a5e06ac1c33ba66f2f6997b34e49d7e70a32987cdf8a725702042ab18f5c700905" name="a5e06ac1c33ba66f2f6997b34e49d7e70a32987cdf8a725702042ab18f5c700905"></a>STABLE&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a5e06ac1c33ba66f2f6997b34e49d7e70a2cfceca2d417a94ce081b5661e80dc5a" name="a5e06ac1c33ba66f2f6997b34e49d7e70a2cfceca2d417a94ce081b5661e80dc5a"></a>NOT_STABLE&#160;</td><td class="fielddoc"></td></tr>
 </table>
 
 </div>
@@ -1300,6 +1337,40 @@ Variables</h2></td></tr>
 
 </div>
 </div>
+<a id="a5af6e3df8046a1daea6e50af6010f805" name="a5af6e3df8046a1daea6e50af6010f805"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5af6e3df8046a1daea6e50af6010f805">&#9670;&#160;</a></span>evaluate_sort_order_contract()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structGaussianSplatting_1_1SortOrderContractVerdict.html">SortOrderContractVerdict</a> GaussianSplatting::evaluate_sort_order_contract </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structGaussianSplatting_1_1SortStageReport.html">SortStageReport</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_depth</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structGaussianSplatting_1_1SortStageReport.html">SortStageReport</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_overlap</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_placements_in_cut</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="abcb1a8c67d061f28743591cb2ee38286" name="abcb1a8c67d061f28743591cb2ee38286"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#abcb1a8c67d061f28743591cb2ee38286">&#9670;&#160;</a></span>fill_sort_padding()</h2>
 
@@ -1791,6 +1862,31 @@ Variables</h2></td></tr>
           <td class="paramtype"><a class="el" href="structGaussianSplatting_1_1ChunkLODPlan.html">ChunkLODPlan</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_plan</em></span>&#160;)</td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ae1f993cb52c66eba3ba055141e875862" name="ae1f993cb52c66eba3ba055141e875862"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae1f993cb52c66eba3ba055141e875862">&#9670;&#160;</a></span>sort_stability_state_name()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">const char * GaussianSplatting::sort_stability_state_name </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#a5e06ac1c33ba66f2f6997b34e49d7e70">SortStabilityState</a></td>          <td class="paramname"><span class="paramname"><em>p_state</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>

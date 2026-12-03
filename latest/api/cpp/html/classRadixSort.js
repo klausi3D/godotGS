@@ -18,6 +18,7 @@ var classRadixSort =
     [ "get_workgroup_count", "classRadixSort.html#a4f8f04e80caa1dafd05cbf545e039ade", null ],
     [ "initialize", "classRadixSort.html#a9bddd72d2588f3aadbd9225888e74274", null ],
     [ "is_ready", "classRadixSort.html#a1d6f9569b065b076ff50bd9094012b6f", null ],
+    [ "is_stable_sort", "classRadixSort.html#a6ec3d7d05ec90086c52ff7ce6878e8f0", null ],
     [ "select_variant", "classRadixSort.html#ada39172e1b32a5d4d6998d448dc29771", null ],
     [ "set_key_config", "classRadixSort.html#a01bb8aaab47a3dde168d338beb191d2a", null ],
     [ "shutdown", "classRadixSort.html#a7af932e814782d4f3933bd942d5df4be", null ],

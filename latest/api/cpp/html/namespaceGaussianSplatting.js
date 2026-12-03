@@ -49,6 +49,10 @@ var namespaceGaussianSplatting =
     [ "IndirectDispatchLayout", "structGaussianSplatting_1_1IndirectDispatchLayout.html", "structGaussianSplatting_1_1IndirectDispatchLayout" ],
     [ "SortBenchmarkTimingMetrics", "structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html", "structGaussianSplatting_1_1SortBenchmarkTimingMetrics" ],
     [ "SortFallbackPolicyDecision", "structGaussianSplatting_1_1SortFallbackPolicyDecision.html", "structGaussianSplatting_1_1SortFallbackPolicyDecision" ],
+    [ "SortStageReport", "structGaussianSplatting_1_1SortStageReport.html", "structGaussianSplatting_1_1SortStageReport" ],
+    [ "SortOrderContractVerdict", "structGaussianSplatting_1_1SortOrderContractVerdict.html", "structGaussianSplatting_1_1SortOrderContractVerdict" ],
+    [ "DepthSortOrderStatsGPU", "structGaussianSplatting_1_1DepthSortOrderStatsGPU.html", "structGaussianSplatting_1_1DepthSortOrderStatsGPU" ],
+    [ "DepthSortOrderControlGPU", "structGaussianSplatting_1_1DepthSortOrderControlGPU.html", "structGaussianSplatting_1_1DepthSortOrderControlGPU" ],
     [ "SortPaddingInfo", "structGaussianSplatting_1_1SortPaddingInfo.html", "structGaussianSplatting_1_1SortPaddingInfo" ],
     [ "SortKey64", "structGaussianSplatting_1_1SortKey64.html", "structGaussianSplatting_1_1SortKey64" ],
     [ "TileLightingClusterABIConfig", "structGaussianSplatting_1_1TileLightingClusterABIConfig.html", "structGaussianSplatting_1_1TileLightingClusterABIConfig" ],
@@ -167,6 +171,11 @@ var namespaceGaussianSplatting =
       [ "SORTER_UNAVAILABLE", "namespaceGaussianSplatting.html#a4da9145f34a054fc10a9369700af7ba4af0c1640c1b7a985c2f3863b8c0fc9438", null ],
       [ "GPU_SORT_FAILED", "namespaceGaussianSplatting.html#a4da9145f34a054fc10a9369700af7ba4a428af33fbb46f752e4eb36f9391d9062", null ]
     ] ],
+    [ "SortStabilityState", "namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70", [
+      [ "NOT_MEASURED", "namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a0a6a8c51a8ae0abe1da462931773da1e", null ],
+      [ "STABLE", "namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a32987cdf8a725702042ab18f5c700905", null ],
+      [ "NOT_STABLE", "namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a2cfceca2d417a94ce081b5661e80dc5a", null ]
+    ] ],
     [ "TileOrderTestMode", "namespaceGaussianSplatting.html#a80e1ae16a2f015f99f88a4bdafc9023e", [
       [ "TILE_ORDER_TEST_MODE_PRODUCTION", "namespaceGaussianSplatting.html#a80e1ae16a2f015f99f88a4bdafc9023ea6583e56f7ab9580f890db0b9611b2610", null ],
       [ "TILE_ORDER_TEST_MODE_PASS_DISABLED", "namespaceGaussianSplatting.html#a80e1ae16a2f015f99f88a4bdafc9023ea22fd71facd2c17806aee483e3f5ec1e4", null ],
@@ -210,6 +219,7 @@ var namespaceGaussianSplatting =
     [ "debug_trace_record_instance_flags", "namespaceGaussianSplatting.html#a1b14825de218568e7550559505c9fbdc", null ],
     [ "debug_trace_record_pack_range", "namespaceGaussianSplatting.html#a8a95358a5d5ba131ed434628f0d19a7b", null ],
     [ "debug_trace_record_pack_sh", "namespaceGaussianSplatting.html#afc01a00c5315206a7e1dab7ce59941b3", null ],
+    [ "evaluate_sort_order_contract", "namespaceGaussianSplatting.html#a5af6e3df8046a1daea6e50af6010f805", null ],
     [ "fill_sort_padding", "namespaceGaussianSplatting.html#abcb1a8c67d061f28743591cb2ee38286", null ],
     [ "float_to_sortable_uint", "namespaceGaussianSplatting.html#a7aac5145d63d542d11705abda70f261b", null ],
     [ "get_sort_padding", "namespaceGaussianSplatting.html#ad899526860bd9c09e6bce826dcc98fc3", null ],
@@ -225,6 +235,7 @@ var namespaceGaussianSplatting =
     [ "pack_sort_key_64", "namespaceGaussianSplatting.html#a7c9c2c2393b5cf1251727801a859605a", null ],
     [ "report_lock_held_at_boundary", "namespaceGaussianSplatting.html#adb2e893bbbfc9444061967b7a793945c", null ],
     [ "select_chunk_lods", "namespaceGaussianSplatting.html#af7cfdfa1fa1c00bd2d8b6b385e10165d", null ],
+    [ "sort_stability_state_name", "namespaceGaussianSplatting.html#ae1f993cb52c66eba3ba055141e875862", null ],
     [ "tile_cluster_grid_viewport", "namespaceGaussianSplatting.html#a4f7929ed7f1a020f06a5fde510ccd73c", null ],
     [ "tile_compute_buffer_resize_plan", "namespaceGaussianSplatting.html#add1eda4da697191cbcf11989d62f20fc", null ],
     [ "tile_compute_sh_cache_clear_range", "namespaceGaussianSplatting.html#a6fd54283352679d5bcf2f663eb729ae3", null ],

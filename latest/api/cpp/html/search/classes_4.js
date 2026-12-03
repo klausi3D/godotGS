@@ -26,12 +26,14 @@ var searchData=
   ['dependencynode_23',['DependencyNode',['../structDependencyNode.html',1,'']]],
   ['dependencystats_24',['DependencyStats',['../structAssetDependencyManager_1_1DependencyStats.html',1,'AssetDependencyManager']]],
   ['depthgradient_25',['DepthGradient',['../structgs__shadow__caster_1_1DepthGradient.html',1,'gs_shadow_caster']]],
-  ['desiredrecord_26',['DesiredRecord',['../structgs__hlod__runtime_1_1DesiredRecord.html',1,'gs_hlod_runtime']]],
-  ['devicecontext_27',['DeviceContext',['../structDeviceContext.html',1,'']]],
-  ['devicestate_28',['DeviceState',['../structGaussianRenderFacadeState_1_1DeviceState.html',1,'GaussianRenderFacadeState']]],
-  ['devicevramledger_29',['DeviceVramLedger',['../classDeviceVramLedger.html',1,'']]],
-  ['diagnosticsstate_30',['DiagnosticsState',['../structGaussianRenderFrame_1_1DiagnosticsState.html',1,'GaussianRenderFrame::DiagnosticsState'],['../structGaussianStreamingTypes_1_1DiagnosticsState.html',1,'GaussianStreamingTypes::DiagnosticsState']]],
-  ['drawinstance_31',['DrawInstance',['../structStreamingVisibilityController_1_1DrawInstance.html',1,'StreamingVisibilityController']]],
-  ['drawnnodegpu_32',['DrawnNodeGPU',['../structDrawnNodeGPU.html',1,'']]],
-  ['drawrecord_33',['DrawRecord',['../structgs__hlod__runtime_1_1DrawRecord.html',1,'gs_hlod_runtime']]]
+  ['depthsortordercontrolgpu_26',['DepthSortOrderControlGPU',['../structGaussianSplatting_1_1DepthSortOrderControlGPU.html',1,'GaussianSplatting']]],
+  ['depthsortorderstatsgpu_27',['DepthSortOrderStatsGPU',['../structGaussianSplatting_1_1DepthSortOrderStatsGPU.html',1,'GaussianSplatting']]],
+  ['desiredrecord_28',['DesiredRecord',['../structgs__hlod__runtime_1_1DesiredRecord.html',1,'gs_hlod_runtime']]],
+  ['devicecontext_29',['DeviceContext',['../structDeviceContext.html',1,'']]],
+  ['devicestate_30',['DeviceState',['../structGaussianRenderFacadeState_1_1DeviceState.html',1,'GaussianRenderFacadeState']]],
+  ['devicevramledger_31',['DeviceVramLedger',['../classDeviceVramLedger.html',1,'']]],
+  ['diagnosticsstate_32',['DiagnosticsState',['../structGaussianRenderFrame_1_1DiagnosticsState.html',1,'GaussianRenderFrame::DiagnosticsState'],['../structGaussianStreamingTypes_1_1DiagnosticsState.html',1,'GaussianStreamingTypes::DiagnosticsState']]],
+  ['drawinstance_33',['DrawInstance',['../structStreamingVisibilityController_1_1DrawInstance.html',1,'StreamingVisibilityController']]],
+  ['drawnnodegpu_34',['DrawnNodeGPU',['../structDrawnNodeGPU.html',1,'']]],
+  ['drawrecord_35',['DrawRecord',['../structgs__hlod__runtime_1_1DrawRecord.html',1,'gs_hlod_runtime']]]
 ];

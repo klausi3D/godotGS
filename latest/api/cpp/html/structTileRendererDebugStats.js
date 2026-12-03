@@ -50,6 +50,7 @@ var structTileRendererDebugStats =
     [ "overflow_statistics_buffer", "structTileRendererDebugStats.html#a0336c59c1deb29fa0b94175e16ca7441", null ],
     [ "overflow_stats_owner", "structTileRendererDebugStats.html#ae6da431d49e241b95e2b8385b2101a8e", null ],
     [ "overflow_stats_readback", "structTileRendererDebugStats.html#a8f9f7ae7f3fc94d5f8d799366d6b08b3", null ],
+    [ "overlap_sort_report", "structTileRendererDebugStats.html#a6e83c2b9d7d5f84eae12a42ee16cb8a7", null ],
     [ "owner", "structTileRendererDebugStats.html#a3045f8ceb1a851b12f3e288df473013f", null ],
     [ "splat_audit_readback", "structTileRendererDebugStats.html#a906420e62ab4f1a4eaac2c55cc5e5c52", null ],
     [ "tile_order_overflow_warned", "structTileRendererDebugStats.html#a44ff0085d1fd632706f8cb9cc973a806", null ],

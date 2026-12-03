@@ -20,6 +20,8 @@ var searchData=
   ['not_5fadmitted_17',['NOT_ADMITTED',['../classgs__hlod__runtime_1_1ViewSet.html#a06d5685034fdcb3ae0ca9d9de819ba5fa0f648c2726a479c890b239670723dd9e',1,'gs_hlod_runtime::ViewSet::NOT_ADMITTED'],['../namespacegs__light__view__cut.html#a0853aa023c751dbd536a0f9c2395773eae59265d02aa1f83840a6df18c71da3f2',1,'gs_light_view_cut::NOT_ADMITTED'],['../namespacegs__hlod__lod__off.html#a44292a62f5a23a2f5f8568b6aab2edc5ae59265d02aa1f83840a6df18c71da3f2',1,'gs_hlod_lod_off::NOT_ADMITTED']]],
   ['not_5fattempted_18',['NOT_ATTEMPTED',['../namespaceGaussianSplatting.html#af38952716e555574435dbe8b2c7debb9a44351b1ee085a81f2c6fe6fb26d6e379',1,'GaussianSplatting']]],
   ['not_5fdirectional_19',['NOT_DIRECTIONAL',['../namespacegs__shadow__caster.html#a3d82421984d4cb0270b1196113a64d39a3ecd9e034c6d3232eb10f6bfa13195a9',1,'gs_shadow_caster']]],
-  ['not_5fsubmitted_20',['NOT_SUBMITTED',['../namespaceGaussianSplatting.html#af38952716e555574435dbe8b2c7debb9ae8febcf6d969e4bd372c3ff45caef9e1',1,'GaussianSplatting']]],
-  ['not_5fvisible_21',['NOT_VISIBLE',['../namespaceGaussianSplatting.html#a074b3342c048f8fd8d3c876503f28785a98d676443126a0ffacaf307d669093a2',1,'GaussianSplatting']]]
+  ['not_5fmeasured_20',['NOT_MEASURED',['../namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a0a6a8c51a8ae0abe1da462931773da1e',1,'GaussianSplatting']]],
+  ['not_5fstable_21',['NOT_STABLE',['../namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a2cfceca2d417a94ce081b5661e80dc5a',1,'GaussianSplatting']]],
+  ['not_5fsubmitted_22',['NOT_SUBMITTED',['../namespaceGaussianSplatting.html#af38952716e555574435dbe8b2c7debb9ae8febcf6d969e4bd372c3ff45caef9e1',1,'GaussianSplatting']]],
+  ['not_5fvisible_23',['NOT_VISIBLE',['../namespaceGaussianSplatting.html#a074b3342c048f8fd8d3c876503f28785a98d676443126a0ffacaf307d669093a2',1,'GaussianSplatting']]]
 ];

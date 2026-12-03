@@ -58,9 +58,10 @@ var searchData=
   ['normal_5fxy_55',['normal_xy',['../structPackedGaussianQuantized.html#a909aed848a3578195cdb61162941572e',1,'PackedGaussianQuantized']]],
   ['normal_5fz_5fstroke_56',['normal_z_stroke',['../structPackedGaussianQuantized.html#a99c59f7596e92a6237a944dd44a2e635',1,'PackedGaussianQuantized']]],
   ['normals_57',['normals',['../structGaussianSplatAsset_1_1PayloadSnapshot.html#af422cf8c58782a104c0e461e2170851c',1,'GaussianSplatAsset::PayloadSnapshot']]],
-  ['num_5flevels_58',['num_levels',['../structLODConfig.html#a24971ed2fcbe28b3092f45a48eaa5bb5',1,'LODConfig']]],
-  ['num_5flevels_5fpath_59',['NUM_LEVELS_PATH',['../structLODConfig.html#a387738ccf621bab55ea9ca79d26b399a',1,'LODConfig']]],
-  ['num_5flod_5flevels_60',['num_lod_levels',['../structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a0af8b3c1837fb84a6556a6da0c65f0d2',1,'GaussianSplatting::GaussianSplatStreamingConfig']]],
-  ['num_5fpoints_61',['num_points',['../structSPZLoader_1_1SPZHeader.html#a30d8fa14fa354b89c109777c889782ea',1,'SPZLoader::SPZHeader']]],
-  ['numpoints_62',['numPoints',['../structspz_1_1PackedGaussians.html#abe31b4b4ae1f889ba89078d3468e9e52',1,'spz::PackedGaussians::numPoints'],['../structGaussianCloudData.html#a2f3917741e8959737c12c438eac8ad32',1,'GaussianCloudData::numPoints'],['../structspz_1_1GaussianCloud.html#a39112262c37df02039aaae763006dc36',1,'spz::GaussianCloud::numPoints']]]
+  ['not_5fstable_5fsorts_58',['not_stable_sorts',['../structGaussianSplatting_1_1SortStageReport.html#a804593bddcf2189302585330677f1dd8',1,'GaussianSplatting::SortStageReport']]],
+  ['num_5flevels_59',['num_levels',['../structLODConfig.html#a24971ed2fcbe28b3092f45a48eaa5bb5',1,'LODConfig']]],
+  ['num_5flevels_5fpath_60',['NUM_LEVELS_PATH',['../structLODConfig.html#a387738ccf621bab55ea9ca79d26b399a',1,'LODConfig']]],
+  ['num_5flod_5flevels_61',['num_lod_levels',['../structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a0af8b3c1837fb84a6556a6da0c65f0d2',1,'GaussianSplatting::GaussianSplatStreamingConfig']]],
+  ['num_5fpoints_62',['num_points',['../structSPZLoader_1_1SPZHeader.html#a30d8fa14fa354b89c109777c889782ea',1,'SPZLoader::SPZHeader']]],
+  ['numpoints_63',['numPoints',['../structspz_1_1PackedGaussians.html#abe31b4b4ae1f889ba89078d3468e9e52',1,'spz::PackedGaussians::numPoints'],['../structGaussianCloudData.html#a2f3917741e8959737c12c438eac8ad32',1,'GaussianCloudData::numPoints'],['../structspz_1_1GaussianCloud.html#a39112262c37df02039aaae763006dc36',1,'spz::GaussianCloud::numPoints']]]
 ];

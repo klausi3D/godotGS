@@ -22,7 +22,7 @@ var searchData=
   ['key_5fbits_5fpath_19',['KEY_BITS_PATH',['../structGPUSortingConfig.html#a35b4c87a6edcabad1058c61f78584a0b',1,'GPUSortingConfig']]],
   ['key_5fconfig_20',['key_config',['../structGaussianSplatting_1_1TileGlobalSortResources.html#a5ac34572cdcbc047a26a0fa234a675d0',1,'GaussianSplatting::TileGlobalSortResources']]],
   ['key_5foverflow_21',['key_overflow',['../structGaussianSplatting_1_1TileOrderStatsGPU.html#afdc5bba4e87613de776de0c1577e862e',1,'GaussianSplatting::TileOrderStatsGPU']]],
-  ['key_5fwords_22',['key_words',['../structGaussianSplatting_1_1TileOrderControlGPU.html#a84a3ac7e3c18c551f738b2bdea00ef31',1,'GaussianSplatting::TileOrderControlGPU']]],
+  ['key_5fwords_22',['key_words',['../structGaussianSplatting_1_1DepthSortOrderControlGPU.html#a752137e4d2275e2c632ee0c9a29bf54d',1,'GaussianSplatting::DepthSortOrderControlGPU::key_words'],['../structGaussianSplatting_1_1TileOrderControlGPU.html#a84a3ac7e3c18c551f738b2bdea00ef31',1,'GaussianSplatting::TileOrderControlGPU::key_words']]],
   ['keyedvalues_23',['KeyedValues',['../classStreamingAnalyticsFrame_1_1KeyedValues.html',1,'StreamingAnalyticsFrame']]],
   ['keyedvalues_3c_20analyticskey_20_3e_24',['KeyedValues&lt; AnalyticsKey &gt;',['../classStreamingAnalyticsFrame_1_1KeyedValues.html',1,'StreamingAnalyticsFrame']]],
   ['keyedvalues_3c_20diagnosticskey_20_3e_25',['KeyedValues&lt; DiagnosticsKey &gt;',['../classStreamingAnalyticsFrame_1_1KeyedValues.html',1,'StreamingAnalyticsFrame']]],

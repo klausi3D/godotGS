@@ -103,6 +103,7 @@ var classTileRenderer =
     [ "get_overflow_stats", "classTileRenderer.html#a723902ebd0abd7a0a6ac28248917ef46", null ],
     [ "get_overflow_stats_frame_serial", "classTileRenderer.html#ae74c74e2ae781c212d5bd5fe87e961a9", null ],
     [ "get_overflow_tile_count", "classTileRenderer.html#aabb59f18d33467082befd14fb37ead88", null ],
+    [ "get_overlap_sort_report", "classTileRenderer.html#ae6b93ee72f23133133e63a54e3d2f7ee", null ],
     [ "get_overlap_sync_cut_count", "classTileRenderer.html#ababebaf9059ba6cd48990b0dcefdd318", null ],
     [ "get_overlap_sync_cut_last_frame", "classTileRenderer.html#ab4e54a61617f69107147bed6e346bc8f", null ],
     [ "get_overlap_sync_cut_readback_cpu_wall_ms", "classTileRenderer.html#a9ec578b9dc7309b881a6d9448da581f4", null ],
