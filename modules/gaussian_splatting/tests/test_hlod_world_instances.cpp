@@ -590,7 +590,6 @@ TEST_CASE("[GaussianSplatting][HLOD] the world-plus-instances ledger charges eac
 			for (uint64_t view : { uint64_t(0), uint64_t(1), uint64_t(20000), uint64_t(50000000) }) {
 				CHECK(relative_capacity(leaf, max_splats, view, InstanceRegion()) == MIN<uint32_t>(leaf, uint32_t(MAX(1, max_splats))));
 			}
-			CHECK(canonical_capacity(leaf, InstanceRegion()) == leaf);
 		}
 	}
 	// Two assets (A: 5000 splats in 2 chunks, B: 100 splats in 1 chunk); three rows of A and one of B after the world.
@@ -653,13 +652,12 @@ TEST_CASE("[GaussianSplatting][HLOD] the world-plus-instances ledger charges eac
 						2u * sizeof(AssetMetaGPU));
 	}
 	// Capacities: the relative bundle holds the world's PR1a capacity plus what the rows can be admitted to (at most the
-	// object share), never more than S; the canonical bundle every leaf and every row's asset.
+	// object share), never more than S. (PR-11a-1 deleted the canonical bundle and its capacity.)
 	CHECK(relative_capacity(20000u, 5000000, 5000000u, region) == 20000u + 15100u);
 	CHECK(relative_capacity(20000u, 30000, 30000u, region) == 30000u);
 	CHECK(relative_capacity(4000u, 30000, 30000u, region) == 4000u + 15000u); // object share of 30000 is 15000
 	// A world clamped to its own data count (S = 20000 = leaf count) in a view of C = 1,000,000: room for every row.
 	CHECK(relative_capacity(20000u, 20000, 1000000u, region) == 20000u + 15100u);
-	CHECK(canonical_capacity(20000u, region) == 35100u);
 	// Capacity refusals: a draw list that does not fit a 32-bit buffer.
 	CHECK(String(rows_refusal(rows, uint64_t(1u) << 30, region)) == "hlod_bundle_rows_exceed_capacity");
 	Rows not_world_first = rows;

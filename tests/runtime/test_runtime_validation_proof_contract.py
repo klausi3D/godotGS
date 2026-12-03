@@ -2898,9 +2898,9 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
         corruptions = {
             "hlod_active": False, "hlod_selected_nodes": 0, "hlod_selected_splats": 1,
             "hlod_selected_parents": 1, "stage_sort_sorted_count": 0, "sorted_splats": 0,
-            "hlod_bound_relative": True, "hlod_bound_atlas_valid": False,
-            "hlod_canonical_atlas_valid": False, "hlod_bound_atlas_rid": 0,
-            "hlod_canonical_world_submission_active": True, "hlod_relative_world_submission_active": True,
+            "hlod_bound_relative": False, "hlod_bound_atlas_valid": False,
+            "hlod_relative_atlas_valid": False, "hlod_bound_atlas_rid": 0,
+            "hlod_relative_world_submission_active": True,
             "renderer_device_object_id": 0, "hlod_bound_source_generation": 0,
             "stage_metrics_valid": False, "stage_cull_route_uid": "INSTANCE.CULL.GPU",
             "cull_route_uid": "INSTANCE.CULL.GPU", "cull_route_reason": "stale_gpu_path",
@@ -2919,7 +2919,7 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
     def test_missing_sample_and_missing_observations_fail(self) -> None:
         changed = self._mutate_metrics(lambda m: m["samples"].pop())
         self.assertEqual(self._replay(changed).status, "failed")
-        for key in ("hlod_bound_atlas_valid", "hlod_canonical_atlas_rid", "renderer_device_object_id", "stage_cull_time_ms"):
+        for key in ("hlod_bound_atlas_valid", "hlod_relative_atlas_rid", "renderer_device_object_id", "stage_cull_time_ms"):
             changed = self._mutate_metrics(lambda m, k=key: m["samples"][1].pop(k))
             self.assertEqual(self._replay(changed).status, "failed")
 
@@ -2952,8 +2952,8 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
             # One-route PR-9: the old refused-view values (path c) are now corruptions of an orthographic sample.
             "camera_projection": 0, "hlod_active": False, "hlod_reason": "unsupported_view_or_material",
             "hlod_selected_nodes": 0, "hlod_selected_splats": 1, "hlod_selected_parents": 1,
-            "hlod_bound_relative": True, "hlod_bound_atlas_valid": False, "hlod_canonical_atlas_valid": False,
-            "hlod_canonical_world_submission_active": True, "hlod_relative_world_submission_active": True,
+            "hlod_bound_relative": False, "hlod_bound_atlas_valid": False, "hlod_relative_atlas_valid": False,
+            "hlod_relative_world_submission_active": True,
             "stage_metrics_valid": False, "stage_cull_route_uid": "INSTANCE.CULL.GPU",
             "cull_route_uid": "INSTANCE.CULL.GPU", "cull_route_reason": "stale_gpu_path", "sort_route_uid": "INSTANCE.SORT.CPU",
             "stage_sort_sorted_count": 0, "sorted_splats": 0, "rendered_content": False,
@@ -2962,7 +2962,7 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
         }
         identity_keys = (
             "hlod_source_generation", "hlod_bound_source_generation", "hlod_bound_atlas_rid",
-            "hlod_canonical_atlas_rid", "renderer_device_object_id", "server_device_object_id",
+            "hlod_relative_atlas_rid", "renderer_device_object_id", "server_device_object_id",
         )
         for index in (0, 1):
             for key, value in corruptions.items():
@@ -3005,12 +3005,12 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
             for key, value in (("input_current", False), ("prepared_current", True),
                                ("prepared_source_generation", 1), ("failure_hits", 0),
                                ("failure_mode", 0), ("source_high_order_count", 0),
-                               ("atlas_hex", ""), ("instance_hex", ""), ("grading_hex", "")):
+                               ("atlas_hex", ""), ("source_payload_hex", ""), ("instance_hex", ""), ("grading_hex", "")):
                 with self.subTest(failure=index + 1, key=key):
                     changed = self._mutate_metrics(lambda m, i=index, k=key, v=value:
                         m["publication_transitions"][i]["refused"].__setitem__(k, v))
                     self.assertEqual(self._replay(changed).status, "failed")
-            for key in ("atlas_hex", "source_data_id", "input_source_generation", "engine_frame"):
+            for key in ("atlas_hex", "source_payload_hex", "source_data_id", "input_source_generation", "engine_frame"):
                 changed = self._mutate_metrics(lambda m, i=index, k=key:
                     m["publication_transitions"][i]["refused"].__setitem__(k, m["publication_transitions"][i]["before"][k]))
                 self.assertEqual(self._replay(changed).status, "failed")

@@ -234,12 +234,6 @@ inline uint32_t relative_capacity(uint32_t p_leaf_count, int p_max_splats, uint6
 	const uint64_t objects = MIN(p_region.row_splats, object_share_splats(view, p_world_present));
 	return uint32_t(MIN(MIN(world + objects, view), uint64_t(UINT32_MAX)));
 }
-// The canonical (GPU-culled whole-tree) bundle holds every leaf and every row's whole asset. UINT32_MAX when it would
-// not fit a 32-bit count.
-inline uint32_t canonical_capacity(uint32_t p_leaf_count, const InstanceRegion &p_region) {
-	const uint64_t total = uint64_t(p_leaf_count) + p_region.row_splats;
-	return total > UINT32_MAX ? UINT32_MAX : uint32_t(total);
-}
 
 // #1472, the world's overlap-record seed: what a streamed or paged world's overlap storage is created with, before any
 // frame measured or estimated its demand. It was 50 records for EVERY leaf (what a canonical warmup frame of the whole

@@ -23,6 +23,8 @@
 #include "core/math/vector3.h"
 #include "core/object/object.h"
 #include "core/object/ref_counted.h"
+#include "core/templates/hash_map.h"
+#include "core/templates/hash_set.h"
 #include "core/templates/local_vector.h"
 #include "core/templates/rid.h"
 #include "servers/rendering/renderer_rd/pipeline_cache_rd.h"
@@ -88,9 +90,15 @@ struct ResourceState {
     // One-route PR-7 (OD-3): LOD-off main views whose leaves cut the view's caps refused (hlod_lod_off_leaves_not_admitted,
     // renderer/hlod_lod_off_cut.h). Also counted in hlod_refused_views. Render thread.
     uint64_t hlod_lod_off_not_admitted_frames = 0;
-    // MF-1: a streamed or paged world's main view refused by the view itself (orthographic, multi-view/XR) was warned
-    // about (once per renderer; the counters above count every such view). Render thread.
-    bool hlod_view_refusal_warned = false;
+    // PR-11a-1: the main views refused per reason key (render stat hlod_refused_views_by_reason; every entry is also counted
+    // in hlod_refused_views). Since path (c) is gone a refused view of ANY world draws no world splats, so each key counts.
+    HashMap<String, uint64_t> hlod_refused_views_by_reason;
+    // PR-11a-1: main views refused because they have more than one view (multi-view/XR, view_count != 1), with their own key
+    // hlod_view_multiview_unsupported: the renderer-wide skip (#1160) and the route's own gate. Render thread.
+    uint64_t hlod_multiview_refused_views = 0;
+    // PR-11a-1: the refusal keys already warned about for the current world (one warning per world and reason). Cleared when
+    // a different snapshot is installed (render_data_orchestrator.cpp, gs_hlod_auto_route::install_snapshot()). Render thread.
+    HashSet<String> hlod_refusal_warned_reasons;
     // The automatic route's sticky demotion (lod/hlod_auto_route.h): one request per submitted snapshot (re-armed when a
     // new snapshot is installed, gs_hlod_auto_route::install_snapshot()), and the total of requests this renderer queued.
     // Render thread.
@@ -113,11 +121,12 @@ struct ResourceState {
     bool has_hlod_prepared_bundle() const { return hlod_prepared_snapshot.is_valid() || hlod_objects_only; }
     // Package E1: why the last paged provisioning attempt failed (empty = fine); the warmup reasons report it instead of hiding it.
     String hlod_paged_provision_reason;
-    HlodBundle hlod_canonical;
+    // The HLOD route's one bundle. PR-11a-1 deleted path (c), the canonical GPU-culled whole-tree bundle: a view the route
+    // refuses draws no world splats, for a whole-tree world exactly as for a streamed one.
     HlodBundle hlod_relative;
-    // Node streaming (package D): when the whole tree does not fit the atlas budget only the relative bundle
-    // exists (no canonical full-leaf copy), its atlas holds `hlod_stream_atlas_records` splats, and the
-    // streamer decides which nodes are resident. Empty/false for the whole-tree bundle.
+    // Node streaming (package D): when the whole tree does not fit the atlas budget the relative bundle's atlas holds
+    // `hlod_stream_atlas_records` splats, and the streamer decides which nodes are resident. Empty/false for the whole-tree
+    // bundle (its atlas holds every leaf and parent).
     bool hlod_streaming = false;
     uint32_t hlod_stream_atlas_records = 0;
     // BV-17: the streamed atlas byte limit the last streamed publication priced its pages against, and what bound it
@@ -196,7 +205,6 @@ struct ResourceState {
     gs_hlod_bundle::Rows hlod_instance_row_data;
     LocalVector<uint64_t> hlod_instance_row_keys;
     uint32_t hlod_relative_capacity = 0;
-    uint32_t hlod_canonical_capacity = 0;
     uint64_t hlod_remap_asset_generation = 0;
     // The world contract's view splat cap and the clamped max_splats it came with (get_hlod_view_splat_cap).
     int hlod_view_splat_cap = 0;
@@ -372,10 +380,13 @@ struct ResourceState {
     // Lowers the device's storage-buffer binding range the ledger is configured with (0 = off; Codex F7), so a test can
     // place a bundle just below or above it. Never raises it.
     std::atomic<uint64_t> hlod_test_storage_buffer_range_override{ 0 };
-    // Holds a streamed (paged) world idle: every main view takes the idle fallback with the view's admitted objects
-    // (reason hlod_test_world_held_idle), exactly as while its cut loads. Never makes anything drawable.
+    // Holds a world idle: every main view takes the idle fallback with the view's admitted objects (reason
+    // hlod_test_world_held_idle), exactly as while a streamed cut loads. Never makes anything drawable.
     std::atomic<bool> hlod_test_hold_world_idle{ false };
-    // Actual resident sort inputs, retained before the post-frame canonical restore.
+    // The content generation of the last active cut publication (prepare_hlod_frame). The post-frame idle restore publishes
+    // the relative bundle again with a newer generation (PR-11a-1), so the observer compares the sort against this one.
+    uint64_t hlod_test_frame_content_generation = 0;
+    // Actual resident sort inputs, retained before the post-frame idle restore.
     // Borrowed RID only; the observer validates lifetime, device and frame before readback.
     RID hlod_test_sort_count_buffer;
     uint64_t hlod_test_sort_frame = 0;

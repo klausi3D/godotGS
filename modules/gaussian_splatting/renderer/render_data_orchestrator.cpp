@@ -708,8 +708,10 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
     // A failed/empty replacement must not leave a prepared route available to
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
     if (get_resource_state().hlod_snapshot != p_snapshot.hlod_snapshot) { release_hlod_resources(); }
-    gs_hlod_auto_route::install_snapshot(get_resource_state().hlod_snapshot, p_snapshot.hlod_snapshot,
-            get_resource_state().hlod_auto_route_demotion);
+    if (gs_hlod_auto_route::install_snapshot(get_resource_state().hlod_snapshot, p_snapshot.hlod_snapshot,
+                get_resource_state().hlod_auto_route_demotion) && p_snapshot.hlod_snapshot.is_valid()) {
+        get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
+    }
 	set_lod_enabled(p_snapshot.lod_enabled);
 	set_lod_bias(p_snapshot.lod_bias);
 	set_lod_max_distance(p_snapshot.lod_max_distance);
@@ -796,8 +798,10 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
     if (get_resource_state().hlod_snapshot != p_contract.hlod_snapshot) { release_hlod_resources(); }
     // Before the held snapshot is overwritten: a replacement re-arms the demotion latch (lod/hlod_auto_route.h).
-    gs_hlod_auto_route::install_snapshot(get_resource_state().hlod_snapshot, p_contract.hlod_snapshot,
-            get_resource_state().hlod_auto_route_demotion);
+    if (gs_hlod_auto_route::install_snapshot(get_resource_state().hlod_snapshot, p_contract.hlod_snapshot,
+                get_resource_state().hlod_auto_route_demotion) && p_contract.hlod_snapshot.is_valid()) {
+        get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
+    }
 	set_lod_enabled(p_contract.lod_enabled);
 	set_lod_bias(p_contract.lod_bias);
 	set_lod_max_distance(p_contract.lod_max_distance);

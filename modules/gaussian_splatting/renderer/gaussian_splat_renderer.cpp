@@ -3097,6 +3097,14 @@ void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
         if (debug_state_orchestrator) {
             get_debug_state().route_uid = RenderRouteUID::COMMON_SKIP_MULTIVIEW_UNSUPPORTED;
         }
+        // PR-11a-1: the refusal has its own key and counter (render stats hlod_multiview_refused_views,
+        // hlod_refused_views_by_reason, hlod_last_refusal_reason). A world on the HLOD route draws no world splat here, as in
+        // every view the route refuses: path (c), the canonical whole-tree copy, is gone.
+        ++get_resource_state().hlod_multiview_refused_views;
+        note_hlod_view_refusal(HLOD_VIEW_MULTIVIEW_UNSUPPORTED, false); // The warning above names the cause.
+        if (get_resource_state().has_hlod_prepared_bundle()) {
+            get_resource_state().hlod_reason = HLOD_VIEW_MULTIVIEW_UNSUPPORTED;
+        }
         StageMetrics skipped_metrics;
         skipped_metrics.route_uid = RenderRouteUID::COMMON_SKIP_MULTIVIEW_UNSUPPORTED;
         skipped_metrics.skip_cause_stage = "view_count";

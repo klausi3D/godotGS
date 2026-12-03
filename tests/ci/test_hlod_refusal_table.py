@@ -228,6 +228,55 @@ class HlodRefusalTable(unittest.TestCase):
         refusal = (MODULE / "renderer/painterly_refusal.h").read_text(encoding="utf-8")
         self.assertIn('PAINTERLY_REFUSAL_REASON = "painterly_pending_per_splat_stylisation";', refusal)
 
+    def test_canonical_path_c_is_gone_and_a_refused_view_idles(self):
+        # PR-11a-1: path (c), the canonical GPU-culled whole-tree bundle a resident world drew in every view the route
+        # refused, is deleted. No renderer source may name the canonical bundle or its capacity, the only non-relative
+        # publication is the idle bundle, and the frame's fallback idles for EVERY world kind (no streaming-only branch
+        # that would leave a bound canonical copy drawing).
+        renderer_dir = MODULE / "renderer"
+        for path in sorted(renderer_dir.rglob("*.cpp")) + sorted(renderer_dir.rglob("*.h")):
+            code = strip_comments(path.read_text(encoding="utf-8"))
+            for token in ("hlod_canonical", "canonical_capacity", "idle_hlod_streaming_bundle"):
+                self.assertNotIn(token, code, f"{path.relative_to(ROOT)} still names {token}")
+        publisher = strip_comments(PUBLISHER.read_text(encoding="utf-8"))
+        publish = body(publisher, "bool GaussianSplatRenderer::publish_hlod_bundle(bool p_relative) {")
+        self.assertIn("if (!p_relative) { return idle_hlod_bundle(); }", publish)
+        prepare = body(publisher, "bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_context) {")
+        signature = "auto fallback = [&](const char *p_reason, bool p_view_only = false) {"
+        fallback = body(prepare[prepare.index(signature):], signature)
+        self.assertIn("idle_hlod_bundle(with_instances, instance_draws_origin_revision)", fallback)
+        self.assertNotIn("hlod_streaming", fallback, "the fallback must idle for a whole-tree world too")
+        self.assertIn("note_hlod_view_refusal(p_reason)", fallback)
+        idle = body(publisher, "bool GaussianSplatRenderer::idle_hlod_bundle(bool p_with_instances, uint64_t p_origin_revision) {")
+        self.assertNotIn("hlod_streaming", idle, "the idle bundle must serve a whole-tree world too")
+        # Every refusal is counted per key, warned once per world and reason, and published.
+        note = body(publisher, "void GaussianSplatRenderer::note_hlod_view_refusal(const String &p_reason, bool p_warn) {")
+        for token in ("++state.hlod_refused_views;", "hlod_refused_views_by_reason", "hlod_refusal_warned_reasons", "WARN_PRINT("):
+            self.assertIn(token, note)
+        diagnostics = strip_comments(DIAGNOSTICS.read_text(encoding="utf-8"))
+        for stat in ("hlod_refused_views_by_reason", "hlod_multiview_refused_views", "hlod_relative_atlas_rid"):
+            self.assertEqual(diagnostics.count(f'stats["{stat}"]'), 1, stat)
+        self.assertNotIn('stats["hlod_canonical', diagnostics)
+
+    def test_multiview_has_its_own_key_and_counter(self):
+        # PR-11a-1: a multi-view (XR) main view is no longer folded into unsupported_view_or_material. Both gates that see
+        # it, the renderer-wide #1160 skip and the route's own view gate, name hlod_view_multiview_unsupported and count it.
+        header = (MODULE / "renderer/gaussian_splat_renderer.h").read_text(encoding="utf-8")
+        self.assertIn('HLOD_VIEW_MULTIVIEW_UNSUPPORTED = "hlod_view_multiview_unsupported";', header)
+        renderer = strip_comments(RENDERER.read_text(encoding="utf-8"))
+        skip = renderer[renderer.index("if (render_view_count != 1) {"):]
+        skip = skip[:skip.index("return;")]
+        self.assertIn("++get_resource_state().hlod_multiview_refused_views;", skip)
+        self.assertIn("note_hlod_view_refusal(HLOD_VIEW_MULTIVIEW_UNSUPPORTED", skip)
+        publisher = strip_comments(PUBLISHER.read_text(encoding="utf-8"))
+        prepare = body(publisher, "bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_context) {")
+        gate = prepare[prepare.index("get_view_count() != 1) {"):]
+        gate = gate[:gate.index("}")]
+        self.assertIn("++state.hlod_multiview_refused_views;", gate)
+        self.assertIn("return fallback(HLOD_VIEW_MULTIVIEW_UNSUPPORTED, true);", gate)
+        # The generic view gate no longer tests the view count: exactly one get_view_count() test in the frame.
+        self.assertEqual(prepare.count("get_view_count()"), 1)
+
     def test_demotion_and_paged_key_mappings_only_name_emitted_reasons(self):
         emitted = emitted_reason_literals()
         demotion = body(strip_comments(AUTO_ROUTE.read_text(encoding="utf-8")), "inline const char *demotion_cause(")

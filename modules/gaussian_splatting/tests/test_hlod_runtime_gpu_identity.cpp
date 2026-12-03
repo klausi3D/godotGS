@@ -862,7 +862,6 @@ static void paged_sort_budget_regression(bool p_overflow, bool p_binding_limit =
     if (published != 1) { FAIL("bounded paged publication refused: ", state.hlod_reason.utf8().get_data()); return; }
     CHECK(state.hlod_streaming);
     CHECK(state.hlod_relative_capacity == budget);
-    CHECK(state.hlod_canonical.owned_count == 0);
     CHECK(renderer->is_hlod_prepared_contract_current());
     const uint64_t builds = state.hlod_bundle_builds;
     CHECK(renderer->try_publish_hlod_resident_contract(reason) == 1);

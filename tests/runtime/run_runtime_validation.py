@@ -812,8 +812,8 @@ def _hlod_orthographic_proof_failures(samples: object, last_positive: object) ->
         "camera_projection": 1,  # Camera3D.PROJECTION_ORTHOGONAL, recorded by the producer.
         "hlod_active": True, "hlod_reason": "active",
         "hlod_selected_nodes": 1, "hlod_selected_splats": 2, "hlod_selected_parents": 0,
-        "hlod_bound_relative": False, "hlod_bound_atlas_valid": True,
-        "hlod_canonical_atlas_valid": True, "hlod_canonical_world_submission_active": False,
+        "hlod_bound_relative": True, "hlod_bound_atlas_valid": True,
+        "hlod_relative_atlas_valid": True,
         "hlod_relative_world_submission_active": False, "stage_metrics_valid": True,
         "stage_cull_route_uid": "INSTANCE.CULL.HLOD_CPU", "cull_route_uid": "INSTANCE.CULL.HLOD_CPU",
         "cull_route_reason": "hlod_cpu_view_admission_selection_upload",
@@ -824,7 +824,7 @@ def _hlod_orthographic_proof_failures(samples: object, last_positive: object) ->
     }
     identity_keys = (
         "hlod_source_generation", "hlod_bound_source_generation", "hlod_bound_atlas_rid",
-        "hlod_canonical_atlas_rid", "renderer_device_object_id", "server_device_object_id",
+        "hlod_relative_atlas_rid", "renderer_device_object_id", "server_device_object_id",
     )
     for index, sample in enumerate(samples):
         if not isinstance(sample, dict):
@@ -847,7 +847,7 @@ def _hlod_orthographic_proof_failures(samples: object, last_positive: object) ->
             if type(first.get(key)) is not int or type(second.get(key)) is not int or second[key] != first[key] + 1:
                 failures.append(f"HLOD orthographic {key} samples are not consecutive.")
     # The orthographic view takes the same relative cut as the perspective view (CPU view admission and selection);
-    # the GPU-culled canonical mode (path c) is no longer its route.
+    # the GPU-culled canonical mode (path c) no longer exists (PR-11a-1).
     return failures
 
 
@@ -873,7 +873,13 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
             return {}
         stats = value["stats"]
         active = mode == 0
-        for key, expected in (("source_leaf_count", count), ("bound_atlas_count", count),
+        # PR-11a-1: an active route's bound atlas is the relative bundle's (leaves, then parents); a refused publication
+        # binds the resident direct publisher's (leaves only).
+        parents = value.get("bound_parent_count")
+        if type(parents) is not int or parents < 0 or (not active and parents != 0):
+            fail(label, "bound_parent_count must be a nonnegative integer (0 off the HLOD route)")
+            parents = 0
+        for key, expected in (("source_leaf_count", count), ("bound_atlas_count", count + parents),
                               ("source_first_order_count", 3), ("source_high_order_count", 12),
                               ("input_current", True), ("prepared_current", mode == 0),
                               ("rendered_content", True), ("failure_mode", mode)):
@@ -888,7 +894,11 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
             fail(label, "readback reported an error")
         # ABI sizes from gaussian_gpu_layout.h; the consumer checks full current
         # bytes, not a caller-supplied success bit or a hash of an unknown range.
-        for actual, expected, size in (("atlas_hex", "source_leaf_hex", count * 176),
+        payload = value.get("source_payload_hex")
+        if (not isinstance(payload, str) or len(payload) != count * 176 * 2
+                or any(c not in "0123456789abcdef" for c in payload)):
+            fail(label, "source_payload_hex is not the complete packed source payload")
+        for actual, expected, size in (("atlas_hex", "source_leaf_hex", (count + parents) * 176),
                                        ("instance_hex", "expected_instance_hex", 128),
                                        ("grading_hex", "expected_grading_hex", 32)):
             raw = value.get(actual)
@@ -897,7 +907,7 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
                 fail(label, f"{actual} differs from complete current bytes")
         reason = reasons[mode - 1] if mode else "active"
         for key, expected in (("hlod_active", active), ("hlod_reason", reason),
-                              ("hlod_bound_relative", False), ("hlod_bound_atlas_valid", True),
+                              ("hlod_bound_relative", active), ("hlod_bound_atlas_valid", True),
                               ("stage_metrics_valid", True), ("sort_route_uid", "INSTANCE.SORT.GPU")):
             exact(stats, key, expected, label)
         for stage in ("cull", "sort", "raster", "composite"):
@@ -914,7 +924,7 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
         selected = stats.get("hlod_selected_splats")
         emitted = selected if active else count
         # These are intentionally retained as lagged CPU statistics. The actual
-        # current GPU header below, captured before canonical restore, is the
+        # current GPU header below, captured before the idle restore, is the
         # coverage oracle across a changing cut/source.
         for key in ("stage_sort_sorted_count", "sorted_splats"):
             if type(stats.get(key)) is not int or stats[key] < 0:
@@ -975,8 +985,8 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
             exact(value, "prepared_source_generation", value.get("input_source_generation"), label)
             exact(stats, "hlod_source_generation", value.get("input_source_generation"), label)
             exact(stats, "hlod_bound_source_generation", value.get("input_source_generation"), label)
-            exact(stats, "hlod_canonical_atlas_valid", True, label)
-            exact(stats, "hlod_bound_atlas_rid", stats.get("hlod_canonical_atlas_rid"), label)
+            exact(stats, "hlod_relative_atlas_valid", True, label)
+            exact(stats, "hlod_bound_atlas_rid", stats.get("hlod_relative_atlas_rid"), label)
         return value
 
     def later(a: dict, b: dict, label: str) -> None:
@@ -989,7 +999,9 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
             if key not in a or key not in b or a[key] != b[key]:
                 fail(label, f"current {key} changed unexpectedly")
 
-    current_keys = ("source_data_id", "source_revision", "atlas_hex", "input_source_generation", "device_instance_id")
+    # PR-11a-1: a refused frame binds the resident direct atlas, a recovered one the relative bundle's; payload identity
+    # across them is the source payload both were checked against (source_payload_hex), never the bound atlas bytes.
+    current_keys = ("source_data_id", "source_revision", "source_payload_hex", "input_source_generation", "device_instance_id")
     last: dict = {}
     transitions = metrics.get("publication_transitions")
     if not isinstance(transitions, list) or len(transitions) != 5:
@@ -1013,7 +1025,7 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
                     later({"engine_frame": prior.get("engine_frame"), "stats": prior}, before, label)
             later(before, refused, label)
             later(refused, recovered, label)
-            for key in ("source_data_id", "atlas_hex", "input_source_generation"):
+            for key in ("source_data_id", "source_payload_hex", "input_source_generation"):
                 if key not in before or key not in refused or before[key] == refused[key]:
                     fail(label, f"A-to-B must discriminate {key}")
             same(refused, recovered, current_keys, label)
@@ -1129,8 +1141,8 @@ def _hlod_main_view_proof_failures(metrics: Dict[str, object]) -> List[str]:
     exact = {
         "hlod_active": True, "hlod_reason": "active", "hlod_selected_nodes": 1,
         "hlod_selected_splats": 2, "hlod_selected_parents": 0,
-        "hlod_bound_relative": False, "hlod_bound_atlas_valid": True,
-        "hlod_canonical_atlas_valid": True, "hlod_canonical_world_submission_active": False,
+        "hlod_bound_relative": True, "hlod_bound_atlas_valid": True,
+        "hlod_relative_atlas_valid": True,
         "hlod_relative_world_submission_active": False, "stage_metrics_valid": True,
         "stage_cull_route_uid": "INSTANCE.CULL.HLOD_CPU", "cull_route_uid": "INSTANCE.CULL.HLOD_CPU",
         "cull_route_reason": "hlod_cpu_view_admission_selection_upload",
@@ -1142,7 +1154,7 @@ def _hlod_main_view_proof_failures(metrics: Dict[str, object]) -> List[str]:
     }
     identity_keys = (
         "hlod_source_generation", "hlod_view_epoch", "hlod_bound_atlas_rid",
-        "hlod_canonical_atlas_rid", "renderer_device_object_id", "server_device_object_id",
+        "hlod_relative_atlas_rid", "renderer_device_object_id", "server_device_object_id",
         "hlod_bound_source_generation",
     )
     counter_keys = ("engine_frame", "frame_count", "hlod_content_generation", "hlod_cpu_cut_usec", "hlod_cpu_prepare_usec")
@@ -1160,7 +1172,7 @@ def _hlod_main_view_proof_failures(metrics: Dict[str, object]) -> List[str]:
             if type(sample.get(key)) is not int or sample[key] < 0:
                 failures.append(f"HLOD sample {index}: {key} must be a nonnegative integer.")
         for first, second in (
-            ("hlod_bound_atlas_rid", "hlod_canonical_atlas_rid"),
+            ("hlod_bound_atlas_rid", "hlod_relative_atlas_rid"),
             ("hlod_bound_source_generation", "hlod_source_generation"),
             ("renderer_device_object_id", "server_device_object_id"),
         ):
@@ -1185,7 +1197,7 @@ def _hlod_main_view_proof_failures(metrics: Dict[str, object]) -> List[str]:
         for key in ("engine_frame", "frame_count"):
             if type(first.get(key)) is not int or type(second.get(key)) is not int or second[key] != first[key] + 1:
                 failures.append(f"HLOD {key} samples are not consecutive.")
-        for key in ("hlod_source_generation", "hlod_view_epoch", "hlod_canonical_atlas_rid", "server_device_object_id"):
+        for key in ("hlod_source_generation", "hlod_view_epoch", "hlod_relative_atlas_rid", "server_device_object_id"):
             if key not in first or key not in second or first[key] != second[key]:
                 failures.append(f"HLOD {key} changed across the static proof.")
         if (type(first.get("hlod_content_generation")) is not int

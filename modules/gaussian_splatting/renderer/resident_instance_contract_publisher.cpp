@@ -1824,8 +1824,7 @@ void GaussianSplatRenderer::release_hlod_resources(bool p_renderer_teardown) {
 #ifdef TESTS_ENABLED
     state.hlod_test_sort_count_buffer = RID();
 #endif
-    if (get_instance_pipeline_buffers().atlas_gaussian_buffer == state.hlod_canonical.buffers.atlas_gaussian_buffer ||
-            get_instance_pipeline_buffers().atlas_gaussian_buffer == state.hlod_relative.buffers.atlas_gaussian_buffer) {
+    if (get_instance_pipeline_buffers().atlas_gaussian_buffer == state.hlod_relative.buffers.atlas_gaussian_buffer) {
         clear_instance_pipeline_buffers();
     }
     if (state.hlod_streamer.is_valid()) {
@@ -1836,7 +1835,6 @@ void GaussianSplatRenderer::release_hlod_resources(bool p_renderer_teardown) {
         state.hlod_page_store->shutdown();
         state.hlod_page_store.reset();
     }
-    release_hlod_bundle(state.hlod_canonical);
     release_hlod_bundle(state.hlod_relative);
     state.device_vram_ledger.clear_hlod_reports();
     state.hlod_streaming = false;
@@ -1875,7 +1873,7 @@ void GaussianSplatRenderer::release_hlod_resources(bool p_renderer_teardown) {
     state.hlod_instance_region = gs_hlod_bundle::InstanceRegion();
     state.hlod_instance_row_data = gs_hlod_bundle::Rows();
     state.hlod_instance_row_keys.clear();
-    state.hlod_relative_capacity = state.hlod_canonical_capacity = 0;
+    state.hlod_relative_capacity = 0;
     state.hlod_remap_asset_generation = 0;
     state.hlod_world_draw_records = state.hlod_instance_draw_records = 0;
     state.clear_hlod_level_drawn();
@@ -1951,10 +1949,9 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     const gs_hlod_bundle::InstanceRegion &region = state.hlod_instance_region;
     const uint32_t relative_capacity = gs_hlod_bundle::relative_capacity(world.leaves(), get_performance_settings().max_splats, get_hlod_view_splat_cap(), region,
             world.present());
-    const uint32_t canonical_capacity = gs_hlod_bundle::canonical_capacity(world.leaves(), region);
-    if (relative_capacity != state.hlod_relative_capacity || canonical_capacity != state.hlod_canonical_capacity) { return resources_changed("capacity"); }
+    if (relative_capacity != state.hlod_relative_capacity) { return resources_changed("capacity"); }
     const bool streaming = state.hlod_streaming;
-    const uint32_t sort_capacity = streaming ? relative_capacity : MAX(canonical_capacity, relative_capacity);
+    const uint32_t sort_capacity = relative_capacity;
     const SortBufferHandles sort = subsystem_state.sorting_pipeline->get_buffer_handles();
     if (!sort.valid || sort.capacity < sort_capacity ||
             !rd->buffer_is_valid(sort.keys_buffer) || !rd->buffer_is_valid(sort.indices_buffer)) { return resources_changed("sort_buffers"); }
@@ -1964,19 +1961,19 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
             state.hlod_streamer->get_residency().device_generation() != rd->get_device_instance_id() ||
             state.hlod_streamer->get_residency().world_generation() != world.generation ||
             state.hlod_stream_atlas_records == 0)) { return resources_changed("streamer_state"); }
-    for (bool relative : { false, true }) {
-        if (streaming && !relative) { continue; } // A streamed world has no canonical full-leaf copy.
-        const auto &bundle = relative ? state.hlod_relative : state.hlod_canonical;
+    {
+        // The route's one bundle (PR-11a-1 deleted the canonical whole-tree copy, path (c)).
+        const auto &bundle = state.hlod_relative;
         const auto &b = bundle.buffers;
         if (bundle.generation != world.generation || bundle.device_id != rd->get_device_instance_id() ||
-                bundle.quantized != quantized || b.quantization_required != quantized || b.hlod_relative != relative ||
+                bundle.quantized != quantized || b.quantization_required != quantized || !b.hlod_relative ||
                 b.hlod_source_generation != bundle.generation || b.instance_count != state.hlod_instance_rows ||
-                uint64_t(b.atlas_gaussian_count) != (streaming ? uint64_t(state.hlod_stream_atlas_records) : uint64_t(world.leaves()) + (relative ? world.parents() : 0)) + MAX(region.records, region.reserved_records) ||
-                b.max_visible_splats != (relative ? relative_capacity : canonical_capacity) ||
-                uint64_t(b.max_visible_chunks) != gs_hlod_bundle::visible_chunk_capacity(world.nodes(), relative, region) ||
-                uint64_t(bundle.draw_entries.size()) != (relative ? gs_hlod_bundle::visible_chunk_capacity(world.nodes(), true, region) : 0u) ||
-                bundle.owned_count != uint32_t(12 + 3 * int(relative) + int(quantized)) ||
-                bundle.bytes != hlod_bundle_bytes(world, relative, quantized, b.max_visible_splats, state.hlod_instance_rows,
+                uint64_t(b.atlas_gaussian_count) != (streaming ? uint64_t(state.hlod_stream_atlas_records) : uint64_t(world.leaves()) + world.parents()) + MAX(region.records, region.reserved_records) ||
+                b.max_visible_splats != relative_capacity ||
+                uint64_t(b.max_visible_chunks) != gs_hlod_bundle::visible_chunk_capacity(world.nodes(), true, region) ||
+                uint64_t(bundle.draw_entries.size()) != gs_hlod_bundle::visible_chunk_capacity(world.nodes(), true, region) ||
+                bundle.owned_count != uint32_t(15 + int(quantized)) ||
+                bundle.bytes != hlod_bundle_bytes(world, true, quantized, b.max_visible_splats, state.hlod_instance_rows,
                         region, streaming ? state.hlod_stream_atlas_records : 0)) { return resources_changed("bundle_layout"); }
         for (uint32_t i = 0; i < bundle.owned_count; ++i) {
             if (!bundle.owned[i].is_valid() || get_resource_owner(bundle.owned[i], nullptr) != rd ||
@@ -1988,12 +1985,12 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
         // A prepared relative bundle has no cut content serial until its first
         // publication. Check resources here; the full published-content contract
         // is checked after assigning the real serial in publish_hlod_bundle().
-        if (relative && (!b.hlod_page_table_buffer.is_valid() || !b.hlod_page_owner_buffer.is_valid() ||
+        if (!b.hlod_page_table_buffer.is_valid() || !b.hlod_page_owner_buffer.is_valid() ||
                 get_resource_owner(b.hlod_page_table_buffer, nullptr) != rd || !rd->buffer_is_valid(b.hlod_page_table_buffer) ||
                 get_resource_owner(b.hlod_page_owner_buffer, nullptr) != rd || !rd->buffer_is_valid(b.hlod_page_owner_buffer) ||
                 !b.hlod_draw_entry_buffer.is_valid() ||
                 get_resource_owner(b.hlod_draw_entry_buffer, nullptr) != rd ||
-                !rd->buffer_is_valid(b.hlod_draw_entry_buffer))) { return resources_changed("page_or_draw_entry_buffer"); }
+                !rd->buffer_is_valid(b.hlod_draw_entry_buffer)) { return resources_changed("page_or_draw_entry_buffer"); }
         if (!GaussianSplatting::InstancePipelineContract::has_atlas_buffers(ready) ||
                 !GaussianSplatting::InstancePipelineContract::has_cull_buffers(ready) ||
                 GaussianSplatting::InstancePipelineContract::first_sort_violation(ready) != InvariantViolationReason::NONE ||
@@ -2012,7 +2009,7 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     const bool fits = ((streaming ? uint64_t(state.hlod_stream_atlas_records) : uint64_t(world.leaves()) + world.parents()) + MAX(region.records, region.reserved_records)) *
                     (quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian)) <= atlas_limit &&
             get_hlod_owned_byte_upper_bound(bytes) &&
-            ResidentAtlasBudget::hlod_prepared_fits(state.hlod_canonical.bytes + state.hlod_relative.bytes, bytes, limit,
+            ResidentAtlasBudget::hlod_prepared_fits(state.hlod_relative.bytes, bytes, limit,
                     hlod_owned_cap_for(streaming, limit));
     if (!fits) { return resources_changed("memory_fit"); }
     if (change.prepared_asset_generation != change.asset_generation) {
@@ -2028,7 +2025,10 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     return gs_hlod_bundle::hlod_contract_change_action(change);
 }
 
-bool GaussianSplatRenderer::idle_hlod_streaming_bundle(bool p_with_instances, uint64_t p_origin_revision) {
+// The bundle of a frame that draws no world splats: the relative bundle with an empty world draw list, plus this view's
+// object records when given. Every world kind idles the same way since PR-11a-1 deleted path (c) (the canonical
+// GPU-culled whole-tree copy a whole-tree world used to fall back to): a refused view never draws a whole tree.
+bool GaussianSplatRenderer::idle_hlod_bundle(bool p_with_instances, uint64_t p_origin_revision) {
     auto &state = get_resource_state();
     const auto change = hlod_prepared_contract_change();
     if (hlod_shadow_colour_refused() || (hlod_shadow_rows_latched() && change.action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY)) {
@@ -2055,7 +2055,7 @@ bool GaussianSplatRenderer::idle_hlod_streaming_bundle(bool p_with_instances, ui
         }
         return false;
     };
-    if (!state.hlod_streaming || !rd || !bundle.buffers.counter_buffer.is_valid() ||
+    if (!rd || !bundle.buffers.counter_buffer.is_valid() ||
             get_resource_owner(bundle.buffers.counter_buffer, nullptr) != rd) {
         return idle_failed("hlod_idle_bundle_unavailable");
     }
@@ -2126,8 +2126,9 @@ bool GaussianSplatRenderer::publish_hlod_bundle(bool p_relative) {
         }
         return false;
     }
-    if (state.hlod_streaming && !p_relative) { return idle_hlod_streaming_bundle(); }
-    auto &bundle = p_relative ? state.hlod_relative : state.hlod_canonical;
+    // There is no canonical bundle any more (PR-11a-1): the "non-relative" publication of every world is the idle bundle.
+    if (!p_relative) { return idle_hlod_bundle(); }
+    auto &bundle = state.hlod_relative;
     // Row content moved without the asset set (a transform, parameter or grading edit): re-upload the rows in place.
     // World wind/effector row edits can move the row generation without moving the asset. Refresh them here too.
     if (!refresh_hlod_instance_rows()) {
@@ -2160,9 +2161,9 @@ bool GaussianSplatRenderer::publish_hlod_bundle(bool p_relative) {
     instance_pipeline_buffers = bundle.buffers;
     instance_backend_policy = InstanceBackendPolicy::RESIDENT;
     instance_contract_source_generation = bundle.buffers.hlod_content_generation;
-    instance_contract_shape = p_relative ? "hlod_relative" : "hlod_canonical";
+    instance_contract_shape = "hlod_relative";
     instance_pipeline_buffers_valid = true;
-    state.hlod_active = p_relative;
+    state.hlod_active = true;
     state.instance_pipeline_content_generation = bundle.buffers.hlod_content_generation;
     return true;
 }
@@ -2196,8 +2197,6 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
     if (payload.region.records > payload.region.reserved_records ||
             gs_hlod_bundle::rows_refusal(rows, input->nodes.size(), payload.region)) { return refresh_failed(); }
     const uint32_t capacity = gs_hlod_bundle::relative_capacity(input->leaf_count, get_performance_settings().max_splats, get_hlod_view_splat_cap(), payload.region);
-    const uint32_t canonical_capacity = gs_hlod_bundle::canonical_capacity(input->leaf_count, payload.region);
-    if (canonical_capacity == UINT32_MAX) { return refresh_failed(); }
     auto &sorter = subsystem_state.sorting_pipeline;
     if (sorter.is_null()) { return refresh_failed(); }
     auto sort = sorter->get_buffer_handles();
@@ -2260,7 +2259,6 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
         state.hlod_instance_row_keys = keys;
         state.hlod_instance_rows = rows.count();
         state.hlod_relative_capacity = capacity;
-        state.hlod_canonical_capacity = canonical_capacity;
         state.hlod_instance_generation = row_generation;
         state.hlod_instance_asset_generation = asset_generation;
         state.hlod_instance_refresh_failed_asset_generation = 0;
@@ -2337,9 +2335,8 @@ bool GaussianSplatRenderer::refresh_hlod_instance_rows(gs_shadow_caster::Refusal
     LocalVector<InstanceDataGPU> packed;
     gs_hlod_bundle::pack_instance_rows(rows, state.hlod_instance_region, packed);
     if (!prepare_region_override_rows(packed)) { return refuse(gs_shadow_caster::Refusal::ROWS_NOT_CURRENT); }
-    for (bool relative : { false, true }) {
-        if (state.hlod_streaming && !relative) { continue; } // A streamed world has no canonical bundle.
-        const auto &b = (relative ? state.hlod_relative : state.hlod_canonical).buffers;
+    {
+        const auto &b = state.hlod_relative.buffers; // The route's one bundle (PR-11a-1).
         if (b.instance_count != rows.count() ||
                 rd->buffer_update(b.instance_buffer, 0, rows.count() * sizeof(InstanceDataGPU), packed.ptr()) != OK ||
                 rd->buffer_update(b.instance_grading_buffer, 0, rows.count() * sizeof(InstanceGradingGPU), rows.grading.ptr()) != OK) {
@@ -2370,6 +2367,30 @@ String GaussianSplatRenderer::get_hlod_instance_refusal(uint64_t p_instance_key)
         if (key == p_instance_key) { return String(gs_hlod_bundle::INSTANCE_REFUSAL_REASON); }
     }
     return String();
+}
+
+// Reasons of a view that waits for its own content (a loading cut, a staged edit's replacement): counted like every
+// refusal, but routine for a few frames, so they do not warn.
+static bool hlod_refusal_is_transient(const String &p_reason) {
+    return p_reason == "hlod_stream_loading" || p_reason == "hlod_edit_replacement_loading" || p_reason.begins_with("hlod_test_");
+}
+
+void GaussianSplatRenderer::note_hlod_view_refusal(const String &p_reason, bool p_warn) {
+    auto &state = get_resource_state();
+    state.hlod_last_refusal_reason = p_reason;
+    ++state.hlod_refused_views;
+    if (uint64_t *count = state.hlod_refused_views_by_reason.getptr(p_reason)) {
+        ++*count;
+    } else {
+        state.hlod_refused_views_by_reason.insert(p_reason, 1u);
+    }
+    // One warning per world and reason (the set is cleared when another snapshot is installed): a budget or ledger refusal
+    // of a whole-tree world used to draw the canonical whole tree (path (c)); since PR-11a-1 it draws no world splat.
+    if (!p_warn || hlod_refusal_is_transient(p_reason) || state.hlod_refusal_warned_reasons.has(p_reason)) { return; }
+    state.hlod_refusal_warned_reasons.insert(p_reason);
+    WARN_PRINT(vformat("[GaussianSplatRenderer] The HLOD route refused a view (%s): the view draws no world splats, only the "
+                       "objects it already admitted. Render stats hlod_last_refusal_reason, hlod_refused_views and "
+                       "hlod_refused_views_by_reason count these views. Warned once per world and reason.", p_reason));
 }
 
 bool GaussianSplatRenderer::request_hlod_auto_route_demotion(const gs_hlod_auto_route::RefusalInputs &p_refusal) {
@@ -2439,12 +2460,11 @@ static void report_hlod_ledger_categories(GaussianRenderFacadeState::ResourceSta
         const TileRenderer &p_tile, uint64_t p_textures, const SortBufferHandles &p_sort, uint64_t p_shadow_caster_bytes) {
     DeviceVramLedger &ledger = p_state.device_vram_ledger;
     const uint64_t stride = g_quantization_config.per_chunk_quantization ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian);
-    const bool has_canonical = p_state.hlod_canonical.bytes != 0;
     const uint64_t relative_world_records = p_state.hlod_streaming ? uint64_t(p_state.hlod_stream_atlas_records) :
             uint64_t(p_leaf_count) + p_parent_count;
-    const uint64_t pool_bytes = (relative_world_records + (has_canonical ? uint64_t(p_leaf_count) : 0u)) * stride;
-    const uint64_t region_bytes = MAX(p_state.hlod_instance_region.records, p_state.hlod_instance_region.reserved_records) * stride * (has_canonical ? 2u : 1u);
-    const uint64_t bundle_bytes = p_state.hlod_canonical.bytes + p_state.hlod_relative.bytes;
+    const uint64_t pool_bytes = relative_world_records * stride;
+    const uint64_t region_bytes = MAX(p_state.hlod_instance_region.records, p_state.hlod_instance_region.reserved_records) * stride;
+    const uint64_t bundle_bytes = p_state.hlod_relative.bytes;
     const uint64_t atlas_bytes = pool_bytes + region_bytes;
     const uint64_t overlap_per_record = p_tile.get_hlod_overlap_bytes_per_record();
     ledger.report(DeviceVramLedger::POOL, pool_bytes);
@@ -2551,10 +2571,9 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
     if (input.is_valid()) {
         const String refusal = gs_splat_identity::world_layout(input->nodes.size(), input->max_node_payload_count).refusal();
         if (!refusal.is_empty()) {
-            state.hlod_last_refusal_reason = refusal;
+            note_hlod_view_refusal(refusal);
             state.hlod_reason = refusal;
             r_reason = refusal;
-            ++state.hlod_refused_views;
             clear_instance_pipeline_buffers();
             return -1;
         }
@@ -2657,11 +2676,6 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
     }
     const gs_hlod_bundle::InstanceRegion &region = reuse_prepared_rows ? state.hlod_instance_region : instance_payload.region;
     const uint32_t relative_capacity = gs_hlod_bundle::relative_capacity(input->leaf_count, get_performance_settings().max_splats, get_hlod_view_splat_cap(), region);
-    const uint32_t canonical_capacity = gs_hlod_bundle::canonical_capacity(input->leaf_count, region);
-    if (canonical_capacity == UINT32_MAX) {
-        state.hlod_reason = "hlod_instance_region_exceeds_capacity";
-        return 0;
-    }
     const uint64_t grading_generation = state.instance_grading_defaults_generation.load(std::memory_order_relaxed);
     const uint64_t owner_key = state.hlod_owner_key;
     // Package F1: a world with committed edits is rebuilt from its last committed snapshot, never from the unedited one.
@@ -2687,10 +2701,10 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
     const uint32_t position_bits = MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX);
     const uint32_t scale_bits = MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX);
     const bool quantize_scales = g_quantization_config.quantize_scales;
-    // Choose the route BEFORE allocating sort storage: resident worlds can stream too. A streamed bundle owns no
-    // canonical atlas; its world + instance draw budget is relative_capacity, bounded by max_splats and the view cap:
-    // modules/gaussian_splatting/renderer/hlod_world_instances.h:224 (get_hlod_view_splat_cap() supplies the view cap).
-    // Whole-tree bundles still sort every leaf and every row's asset. Keep is_hlod_prepared_contract_current() in sync.
+    // Choose the route BEFORE allocating sort storage: resident worlds can stream too. Every bundle is the relative one
+    // (PR-11a-1 deleted the canonical whole-tree copy): its world + instance draw budget is relative_capacity, bounded by
+    // max_splats and the view cap (renderer/hlod_world_instances.h, get_hlod_view_splat_cap() supplies the view cap).
+    // Keep is_hlod_prepared_contract_current() in sync.
     auto ensure_sort_capacity = [&](bool p_streaming, uint32_t p_capacity) {
         SortBufferHandles existing_sort = subsystem_state.sorting_pipeline->get_buffer_handles();
         // Streamed/edited worlds have no canonical publication to size their sort buffers. Node rows also need
@@ -2716,8 +2730,7 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
         return true;
     };
     const bool prepared = is_hlod_prepared_contract_current();
-    if (prepared && !ensure_sort_capacity(state.hlod_streaming,
-            state.hlod_streaming ? relative_capacity : MAX(canonical_capacity, relative_capacity))) { return 0; }
+    if (prepared && !ensure_sort_capacity(state.hlod_streaming, relative_capacity)) { return 0; }
     if (!prepared) {
         DeviceVramLedger &ledger = refresh_device_vram_ledger(state, rd);
         const uint64_t route_limit = ledger.limit();
@@ -2744,14 +2757,13 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
         }
         // One ledger (ADR 4.5): the node assets (charged once per distinct asset), their rows and draw slots are inside
         // the candidate bytes, so the admission below charges them before anything is allocated.
-        const uint64_t whole_candidate_bytes = hlod_bundle_bytes(*input.ptr(), false, quantized, canonical_capacity, row_count, region) +
-                hlod_bundle_bytes(*input.ptr(), true, quantized, relative_capacity, row_count, region);
+        const uint64_t whole_candidate_bytes = hlod_bundle_bytes(*input.ptr(), true, quantized, relative_capacity, row_count, region);
         const uint64_t instance_atlas_bytes = region.records * record_stride;
         const uint64_t whole_atlas_bytes = uint64_t(input->leaf_count + input->parent_count) * record_stride + instance_atlas_bytes;
         // The tree streams whenever its whole-tree bundles cannot be admitted (atlas budget, HLOD-owned cap or
         // the device ledger), never because a limit was raised; every limit stays as it is. A setup that can
         // never activate the cut (a row the route cannot place) keeps the whole-tree/legacy behaviour
-        // instead: a streamed world has no canonical copy to fall back to. LOD off activates it as a leaves cut (OD-3).
+        // instead: a streamed world could never draw. LOD off activates it as a leaves cut (OD-3).
         // D1: the whole tree is held to its deliberate budget (lod/hlod_whole_tree_vram_budget_mb); a streamed one to the ledger.
         const bool whole_fits = whole_atlas_bytes <= atlas_limit &&
                 ResidentAtlasBudget::hlod_candidate_fits(whole_candidate_bytes, device_bytes, route_limit, hlod_owned_cap_for(false, route_limit));
@@ -2800,7 +2812,7 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
             return 0;
         }
         const bool streaming = route == HlodRouteDecision::BUILD_STREAMED;
-        const uint32_t sort_capacity = streaming ? relative_capacity : MAX(canonical_capacity, relative_capacity);
+        const uint32_t sort_capacity = relative_capacity;
         if (!ensure_sort_capacity(streaming, sort_capacity)) { return 0; }
         // Sort allocation may have consumed headroom since route selection. Price the pool and reserve the
         // candidate against the live bytes, never the pre-sort measurement (including retired GPU buffers).
@@ -2899,21 +2911,18 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
             if (publish_hlod_bundle(false)) { return 1; }
             return 0;
         }
-        HlodBundle canonical, relative;
-        // A streamed world builds only the relative bundle: a canonical full-leaf copy would be the whole-world
-        // materialization the streaming budget exists to avoid.
-        // The bundles are identified by the CAPTURED snapshot (their generation is its object id, which the prepared-contract check
+        HlodBundle relative;
+        // Every world builds only the relative bundle (PR-11a-1 deleted the canonical full-leaf copy, path (c)).
+        // The bundle is identified by the CAPTURED snapshot (their generation is its object id, which the prepared-contract check
         // compares), never by the edited one: an edited snapshot is a different object and the contract would never be current.
         // Edited worlds always stream (decide_hlod_route), so the whole-tree builder never sees one; refuse loudly if it ever does.
         if (!streaming && served->has_edits()) {
             state.hlod_reason = "hlod_edit_requires_streamed_route";
             return 0;
         }
-            const HlodWorld input_world = HlodWorld::of(input);
-        const bool built = (streaming || hlod_build_bundle(this, rd, input_world, false, quantized, canonical_capacity, position_bits, scale_bits, rows,
-                                                 instance_payload, canonical)) &&
-                hlod_build_bundle(this, rd, input_world, true, quantized, relative_capacity, position_bits, scale_bits, rows, instance_payload,
-                        relative, streaming, stream_records);
+        const HlodWorld input_world = HlodWorld::of(input);
+        const bool built = hlod_build_bundle(this, rd, input_world, true, quantized, relative_capacity, position_bits, scale_bits, rows,
+                instance_payload, relative, streaming, stream_records);
         if (built && streaming && served != input) {
             // An edited leaf may be larger than every captured one (up to 16,384 splats).
             relative.buffers.max_chunk_splats = hlod_dispatch_extent_for(relative.buffers.max_chunk_splats, *served.ptr());
@@ -2961,9 +2970,8 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
             }
         }
         if (!built || (streaming && streamer.is_null())) {
-            const bool binding_range_refused = canonical.binding_range_refused || relative.binding_range_refused;
+            const bool binding_range_refused = relative.binding_range_refused;
             discard_streamer();
-            release_hlod_bundle(canonical);
             release_hlod_bundle(relative);
             state.hlod_reason = binding_range_refused ? "hlod_storage_buffer_range_exceeded" : "hlod_candidate_allocation_failed";
             if (publish_hlod_bundle(false)) { return 1; }
@@ -2986,7 +2994,6 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
                 (quantized && (position_bits != MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX) ||
                         scale_bits != MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX) || quantize_scales != g_quantization_config.quantize_scales)) || after_bytes > route_limit) {
             discard_streamer();
-            release_hlod_bundle(canonical);
             release_hlod_bundle(relative);
             state.hlod_reason = "hlod_candidate_readiness_or_memory_failed";
             if (publish_hlod_bundle(false)) { return 1; }
@@ -2994,7 +3001,6 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
         }
         // Only now replace complete old bundles. No candidate wrote any old RID.
         release_hlod_resources();
-        state.hlod_canonical = std::move(canonical);
         state.hlod_relative = std::move(relative);
         state.hlod_streaming = streaming;
         state.hlod_stream_atlas_records = stream_records;
@@ -3011,7 +3017,6 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
         state.hlod_instance_row_data = rows;
         state.hlod_instance_row_keys = row_keys;
         state.hlod_relative_capacity = relative_capacity;
-        state.hlod_canonical_capacity = canonical_capacity;
         ++state.hlod_bundle_builds;
         hlod_record_bundle_build(state, get_frame_state().frame_counter);
         state.hlod_grading_generation = grading_generation;
@@ -3120,14 +3125,9 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     // No world floor without a world (P0 absent): the rows may fill the view cap.
     const uint32_t relative_capacity = gs_hlod_bundle::relative_capacity(0u, get_performance_settings().max_splats, get_hlod_view_splat_cap(),
             region, false);
-    const uint32_t canonical_capacity = gs_hlod_bundle::canonical_capacity(0u, region);
-    if (canonical_capacity == UINT32_MAX) {
-        state.hlod_reason = "hlod_instance_region_exceeds_capacity";
-        return 0;
-    }
-    // Whole bundles, as a whole-tree world's: both the relative bundle (the route) and the canonical GPU-culled one (path
-    // (c), for the views the route refuses) hold every row's whole asset.
-    const uint32_t sort_capacity = MAX(canonical_capacity, relative_capacity);
+    // A whole bundle, as a whole-tree world's: the relative bundle holds every row's whole asset (PR-11a-1 deleted the
+    // canonical GPU-culled copy, path (c), that the views the route refuses used to draw).
+    const uint32_t sort_capacity = relative_capacity;
     SortBufferHandles existing_sort = subsystem_state.sorting_pipeline->get_buffer_handles();
     if (!existing_sort.valid || existing_sort.capacity < sort_capacity) {
         if (sort_capacity > subsystem_state.sorting_pipeline->get_max_elements()) {
@@ -3153,9 +3153,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
         state.hlod_reason = "resource_ledger_warmup_or_unavailable";
         return 0;
     }
-    const uint64_t candidate_bytes = hlod_bundle_bytes(world, false, quantized, canonical_capacity, row_count, region) +
-            hlod_bundle_bytes(world, true, quantized, relative_capacity, row_count, region);
-    // Both bundles hold the region's records (the canonical one too).
+    const uint64_t candidate_bytes = hlod_bundle_bytes(world, true, quantized, relative_capacity, row_count, region);
     if (region.records * record_stride > atlas_limit) {
         state.hlod_reason = "hlod_existing_atlas_limit";
         return 0;
@@ -3167,14 +3165,11 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
         state.hlod_reason = "hlod_candidate_memory_limit";
         return 0;
     }
-    HlodBundle canonical, relative;
-    const bool built = hlod_build_bundle(this, rd, world, false, quantized, canonical_capacity, position_bits, scale_bits, rows,
-                               instance_payload, canonical) &&
-            hlod_build_bundle(this, rd, world, true, quantized, relative_capacity, position_bits, scale_bits, rows, instance_payload,
-                    relative);
+    HlodBundle relative;
+    const bool built = hlod_build_bundle(this, rd, world, true, quantized, relative_capacity, position_bits, scale_bits, rows, instance_payload,
+            relative);
     if (!built) {
-        const bool binding_range_refused = canonical.binding_range_refused || relative.binding_range_refused;
-        release_hlod_bundle(canonical);
+        const bool binding_range_refused = relative.binding_range_refused;
         release_hlod_bundle(relative);
         state.hlod_reason = binding_range_refused ? "hlod_storage_buffer_range_exceeded" : "hlod_candidate_allocation_failed";
         return 0;
@@ -3191,13 +3186,11 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
             (quantized && (position_bits != MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX) ||
                     scale_bits != MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX) || quantize_scales != g_quantization_config.quantize_scales)) ||
             after_bytes > route_limit) {
-        release_hlod_bundle(canonical);
         release_hlod_bundle(relative);
         state.hlod_reason = "hlod_candidate_readiness_or_memory_failed";
         return 0;
     }
     release_hlod_resources();
-    state.hlod_canonical = std::move(canonical);
     state.hlod_relative = std::move(relative);
     state.hlod_streaming = false;
     state.hlod_stream_atlas_records = 0;
@@ -3210,7 +3203,6 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     state.hlod_instance_row_data = rows;
     state.hlod_instance_row_keys = row_keys;
     state.hlod_relative_capacity = relative_capacity;
-    state.hlod_canonical_capacity = canonical_capacity;
     ++state.hlod_bundle_builds;
     hlod_record_bundle_build(state, get_frame_state().frame_counter);
     state.hlod_grading_generation = grading_generation;
@@ -3336,45 +3328,35 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // world node, no ViewSet, no world floor; the node instances are admitted from the whole view caps and drawn whole.
     const HlodWorld world = HlodWorld::prepared(state);
     const bool world_present = world.present();
-    // A streamed world has no canonical copy to fall back to: every non-active frame draws nothing (explicitly,
-    // with the reason) instead of a partial cut or a whole-world copy.
+    // No world has a canonical copy to fall back to (PR-11a-1 deleted path (c), the GPU-culled whole-tree bundle a
+    // whole-tree world drew here): every non-active frame draws no world splat (explicitly, with the reason) instead of a
+    // partial cut or a whole-world copy, for a whole-tree world exactly as for a streamed or paged one.
     auto fallback = [&](const char *p_reason, bool p_view_only = false) {
         state.hlod_reason = p_reason;
         // Only a main/camera view that the route refused counts: shadow and manual passes are routine early exits.
         if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
-            state.hlod_last_refusal_reason = p_reason;
-            ++state.hlod_refused_views;
+            note_hlod_view_refusal(p_reason);
         }
         if (hlod_edit_committed_here() && !state.hlod_reason.begins_with("hlod_edit_")) {
             state.hlod_reason = String("hlod_edit_route_unavailable:") + p_reason; // ADR 14.5.1: the reason names the cause.
         }
-        // ADR 4.4: an idle streamed world still draws the objects of this view (world records = 0).
-        if (state.hlod_streaming) {
-            // A streamed or paged world has no canonical copy, so a main view the route does not serve (multi-view/XR; an
-            // orthographic view takes the relative cut since PR-9) shows no world splats. A domain demotes the world to the route it had without it (lod/hlod_auto_route.h);
-            // a view never does (MF-1: one such view must not move the world off the route for every view, nor load a paged
-            // world into memory): it draws only the objects, loudly.
-            if (p_view_only && p_context.pass_kind == RenderPassKind::MAIN_VIEW && !state.hlod_view_refusal_warned) {
-                state.hlod_view_refusal_warned = true;
-                WARN_PRINT(vformat("[GaussianSplatRenderer] A streamed or paged HLOD world draws no world splats in a "
-                                   "multi-view (XR) view (%s); the world stays on the HLOD route for its other views. Render stats "
-                                   "hlod_last_refusal_reason / hlod_refused_views count these views.", p_reason));
-            }
-            gs_hlod_auto_route::RefusalInputs refusal;
-            refusal.stage = gs_hlod_auto_route::RefusalStage::FRAME;
-            refusal.reason = p_reason;
-            refusal.main_view = p_context.pass_kind == RenderPassKind::MAIN_VIEW;
-            refusal.no_canonical_copy = true;
-            refusal.committed_edit = state.hlod_committed_edit.is_valid();
-            refusal.view_only = p_view_only;
-            request_hlod_auto_route_demotion(refusal);
-            const bool with_instances = instance_draws_ready && !state.hlod_instance_draws.is_empty();
-            if (idle_hlod_streaming_bundle(with_instances, instance_draws_origin_revision) && with_instances &&
-                    p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
-                state.hlod_instance_draw_records = state.hlod_instance_draws.size();
-                // The objects this view still draws keep casting: their records are the whole uploaded list.
-                if (instance_casters_ready) { publish_shadow_casters(0u, 0u); }
-            }
+        // A domain demotes the world to the route it had without it (lod/hlod_auto_route.h); a view never does (MF-1: one
+        // such view must not move the world off the route for every view, nor load a paged world into memory).
+        gs_hlod_auto_route::RefusalInputs refusal;
+        refusal.stage = gs_hlod_auto_route::RefusalStage::FRAME;
+        refusal.reason = p_reason;
+        refusal.main_view = p_context.pass_kind == RenderPassKind::MAIN_VIEW;
+        refusal.no_canonical_copy = true;
+        refusal.committed_edit = state.hlod_committed_edit.is_valid();
+        refusal.view_only = p_view_only;
+        request_hlod_auto_route_demotion(refusal);
+        // ADR 4.4: an idle world still draws the objects of this view (world records = 0) once their records are formed.
+        const bool with_instances = instance_draws_ready && !state.hlod_instance_draws.is_empty();
+        if (idle_hlod_bundle(with_instances, instance_draws_origin_revision) && with_instances &&
+                p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
+            state.hlod_instance_draw_records = state.hlod_instance_draws.size();
+            // The objects this view still draws keep casting: their records are the whole uploaded list.
+            if (instance_casters_ready) { publish_shadow_casters(0u, 0u); }
         }
         return false;
     };
@@ -3386,16 +3368,21 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // The refusal key of a LOD-off view whose leaves cut the caps refused (nullptr: drawn, or not LOD off).
     const char *lod_off_refusal = nullptr;
     // One-route PR-9: an orthographic main view takes the relative cut (CutRequest::orthographic). Only a test build can
-    // refuse it as before, through the negative control GS_HLOD_ORTHO_REFUSAL_CONTROL=1 (path (c) for a resident world).
+    // refuse it as before, through the negative control GS_HLOD_ORTHO_REFUSAL_CONTROL=1 (no world splat since PR-11a-1).
 #ifdef TESTS_ENABLED
     const bool ortho_refused = p_context.projection.is_orthogonal() &&
             OS::get_singleton()->get_environment("GS_HLOD_ORTHO_REFUSAL_CONTROL") == "1";
 #else
     constexpr bool ortho_refused = false;
 #endif
+    // PR-11a-1: a multi-view (XR) main view has its own key and counter. The renderer skips such a viewport before any HLOD
+    // frame (#1160, render_scene_instance, which counts it under the same key); this gate is the route's own check.
+    if (p_context.pass_kind == RenderPassKind::MAIN_VIEW && p_context.render_buffers && p_context.render_buffers->get_view_count() != 1) {
+        ++state.hlod_multiview_refused_views;
+        return fallback(HLOD_VIEW_MULTIVIEW_UNSUPPORTED, true);
+    }
     if (p_context.pass_kind != RenderPassKind::MAIN_VIEW || !p_context.render_data || !p_context.render_buffers ||
-            p_context.render_buffers->get_view_count() != 1 || ortho_refused ||
-            p_context.viewport_size.x <= 0 || p_context.viewport_size.y <= 0) {
+            ortho_refused || p_context.viewport_size.x <= 0 || p_context.viewport_size.y <= 0) {
         // A property of this view, never of the world's setup: it never demotes (MF-1). Painterly is not a reason here
         // any more (PR-11b, OD-4a): it is refused renderer-wide and the world keeps this route.
         return fallback("unsupported_view_or_material", true);
@@ -3463,7 +3450,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     uint64_t mandatory_bytes = 0;
     {
         uint64_t grid_bytes = 0;
-        if (state.hlod_streaming || world.paged()) {
+        // Every world kind since PR-11a-1: a whole-tree world used to size its tile grid in a canonical frame (path (c)).
+        {
             uint64_t live_textures = 0;
             if (!tile->get_hlod_texture_byte_upper_bound(live_textures)) { return fallback("resource_ledger_unavailable"); }
             const Vector2i grid = tile->get_provisioned_viewport();
@@ -3587,9 +3575,10 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         state.hlod_overlap_world_need.world_records = world_need;
         state.hlod_overlap_world_need.storage_records = tile->get_allocated_overlap_capacity();
     }
-    if (state.hlod_streaming || world.paged()) {
-        // The one tile-grid provisioner for streamed (D1) and V4 paged (E1) worlds. Neither runs a canonical frame after
-        // startup, and prepare_hlod_scratch() refuses every frame whose size differs from the tile grid. Resize the grid to
+    {
+        // The one tile-grid provisioner, for every world kind: streamed (D1), V4 paged (E1) and, since PR-11a-1 deleted the
+        // canonical frames of path (c) that used to size it, whole-tree worlds and objects-only bundles. No world runs a
+        // canonical frame, and prepare_hlod_scratch() refuses every frame whose size differs from the tile grid. Resize the grid to
         // THIS view before admitting its scratch, per view and per frame (two views of different sizes alternate here).
         // provision_paged_hlod_route() keeps only the compositor scratch and the first overlap seed. This runs BEFORE the
         // route limit refusal: a smaller view must be able to shrink a grid an earlier, larger view pushed over the limit,
@@ -3815,8 +3804,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         instance_casters_ready = true;
     }
 #ifdef TESTS_ENABLED
-    // Test-only: a streamed world held idle, with this view's objects formed (the state a loading cut is in).
-    if (state.hlod_streaming && state.hlod_test_hold_world_idle.load(std::memory_order_acquire)) {
+    // Test-only: a world held idle, with this view's objects formed (the state a loading cut is in, or since PR-11a-1 any
+    // refusal of a whole-tree world after the objects were admitted).
+    if (world_present && state.hlod_test_hold_world_idle.load(std::memory_order_acquire)) {
         return fallback("hlod_test_world_held_idle");
     }
 #endif
@@ -3956,15 +3946,14 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             lod_off_refusal = gs_hlod_lod_off::hlod_lod_off_refusal_reason(verdict);
             if (lod_off_refusal) {
                 ++state.hlod_lod_off_not_admitted_frames;
-                state.hlod_last_refusal_reason = lod_off_refusal;
-                ++state.hlod_refused_views;
+                note_hlod_view_refusal(lod_off_refusal, false); // Its own warning follows.
                 WARN_PRINT_ONCE(vformat("[GaussianSplatRenderer] LOD off: the world's leaves cut does not fit this view's caps (%s); the view "
                                         "draws no world splats instead of a thinner cut. See render stats hlod_lod_off_not_admitted_frames "
                                         "and hlod_reason.", lod_off_refusal));
             }
         }
-        // Every non-success readiness or admission result maps to the canonical non-HLOD route with an explicit
-        // reason; an active cut is only ever a READY (complete) view, never an empty or partial one.
+        // Every non-success readiness or admission result is a refused view with an explicit reason (no world splat is
+        // drawn, PR-11a-1); an active cut is only ever a READY (complete) view, never an empty or partial one.
         if (!lod_off_refusal && !outcome.active()) {
             if (served->has_edits() && outcome.view.edit_forced) { ++state.hlod_edit_forced_frames; }
             if (served->has_edits() && state.hlod_streaming && !state.hlod_streamer->root_failed() &&
@@ -3979,7 +3968,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             state.hlod_budget_bound_frames += outcome.fallback.budget_bound_frames;
             state.hlod_root_dropped_frames += outcome.fallback.root_dropped_frames;
             if (outcome.fallback.root_dropped_frames) {
-                WARN_PRINT_ONCE("HLOD found no complete frontier within the admission caps; using the canonical route. See hlod_root_dropped_frames and hlod_reason.");
+                WARN_PRINT_ONCE("HLOD found no complete frontier within the admission caps; the view draws no world splats. See hlod_root_dropped_frames and hlod_reason.");
             }
             if (state.hlod_streaming) {
                 // Loading, not admitted and failed are different states (ADR 14.2); a stalled or failed stream
@@ -4081,6 +4070,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     bundle.buffers.hlod_origin_revision = snapshot.origin_revision;
     state.hlod_origin_revision = snapshot.origin_revision;
     if (!publish_hlod_bundle(true)) { return false; }
+#ifdef TESTS_ENABLED
+    state.hlod_test_frame_content_generation = state.hlod_relative.buffers.hlod_content_generation;
+#endif
     if (state.hlod_instance_generation != wind_row_generation) {
         // A main-thread row edit raced selection. Its new amplitude was not bounded by this cut.
         return fallback("hlod_wind_rows_changed_during_selection");
@@ -4281,28 +4273,75 @@ Dictionary GaussianSplatRenderer::test_observe_hlod_publication(int64_t p_reques
     const auto &bound = get_instance_pipeline_buffers();
     RenderingDevice *rd = get_device_state().rd;
     const Ref<GaussianData> source = get_scene_state().gaussian_data;
+    // PR-11a-1: the HLOD route's bound bundle is always the relative one (path (c), the canonical copy, is gone). Its atlas
+    // is checked only for a whole-tree world without objects: the leaves (node-relative, as packed) then the parents.
+    const Ref<GaussianSplatHlodRuntimeData> prepared = state.hlod_prepared_snapshot;
+    const bool hlod_bound = bound.hlod_relative;
     if (!rd || rd != server->get_rendering_device() || source.is_null() || source->get_count() == 0 || source->get_count() > 64 ||
-            bound.hlod_relative || bound.quantization_required || !bound.atlas_gaussian_buffer.is_valid() ||
-            !rd->buffer_is_valid(bound.atlas_gaussian_buffer)) {
-        result["error"] = "current_small_raw_canonical_fixture_required";
+            bound.quantization_required || !bound.atlas_gaussian_buffer.is_valid() || !rd->buffer_is_valid(bound.atlas_gaussian_buffer) ||
+            (hlod_bound && (state.hlod_streaming || state.hlod_objects_only || prepared.is_null() || prepared->is_paged() ||
+                                   prepared->has_edits() || state.hlod_instance_region.records != 0 ||
+                                   prepared->leaf_count != uint32_t(source->get_count())))) {
+        result["error"] = "current_small_raw_whole_tree_fixture_required";
         return result;
     }
     GaussianData::SaveSnapshot snapshot;
     if (source->capture_save_snapshot(snapshot) != OK) { result["error"] = "source_snapshot_failed"; return result; }
     Vector<uint8_t> expected;
     const uint32_t count = snapshot.get_gaussians().size();
-    if (count == 0 || count > 64) { result["error"] = "current_small_raw_canonical_fixture_required"; return result; }
-    if (!gs_resize_or_fail(expected, uint64_t(count) * sizeof(PackedGaussian), "HLOD test expected raw bytes")) {
+    if (count == 0 || count > 64) { result["error"] = "current_small_raw_whole_tree_fixture_required"; return result; }
+    const uint32_t parent_count = hlod_bound ? prepared->parent_count : 0u;
+    if (!gs_resize_or_fail(expected, uint64_t(count + parent_count) * sizeof(PackedGaussian), "HLOD test expected raw bytes")) {
         result["error"] = "expected_payload_allocation_failed"; return result;
+    }
+    // The relative bundle packs a leaf's position relative to its node's exact cell center (gs_hlod_pack::pack_node):
+    // the expected leaf records come from the SOURCE data with that same subtraction, never from the bundle's packer.
+    LocalVector<const double *> leaf_center;
+    leaf_center.resize(count);
+    for (uint32_t i = 0; i < count; ++i) { leaf_center[i] = nullptr; }
+    if (hlod_bound) {
+        for (const auto &node : prepared->nodes) {
+            if (!node.topology.is_leaf()) { continue; }
+            const uint64_t first = node.topology.payload_first;
+            if (first + node.topology.payload_count > count) { result["error"] = "current_small_raw_whole_tree_fixture_required"; return result; }
+            for (uint32_t i = 0; i < node.topology.payload_count; ++i) { leaf_center[uint32_t(first) + i] = node.exact_cell_center; }
+        }
     }
     SHCompressionMetrics metrics;
     const uint32_t high_count = snapshot.get_sh_high_order_count();
+    // The source payload itself (absolute positions, as the resident direct publisher packs it): the identity a refused
+    // and a recovered publication share although their bound atlases differ (PR-11a-1).
+    Vector<uint8_t> source_payload;
+    if (!gs_resize_or_fail(source_payload, uint64_t(count) * sizeof(PackedGaussian), "HLOD test source payload")) {
+        result["error"] = "expected_payload_allocation_failed"; return result;
+    }
     for (uint32_t i = 0; i < count; ++i) {
         PackedGaussian packed = {};
         pack_gaussian(snapshot.get_gaussians()[i], packed, metrics,
                 high_count ? snapshot.get_sh_high_order().ptr() + uint64_t(i) * high_count : nullptr,
                 snapshot.get_sh_first_order_count(), high_count);
+        memcpy(source_payload.ptrw() + uint64_t(i) * sizeof(packed), &packed, sizeof(packed));
+    }
+    result["source_payload_hex"] = String::hex_encode_buffer(source_payload.ptr(), source_payload.size());
+    for (uint32_t i = 0; i < count; ++i) {
+        Gaussian g = snapshot.get_gaussians()[i];
+        if (hlod_bound) {
+            if (!leaf_center[i]) { result["error"] = "current_small_raw_whole_tree_fixture_required"; return result; }
+            for (int a = 0; a < 3; ++a) { g.position[a] = float(double(g.position[a]) - leaf_center[i][a]); }
+        }
+        PackedGaussian packed = {};
+        pack_gaussian(g, packed, metrics,
+                high_count ? snapshot.get_sh_high_order().ptr() + uint64_t(i) * high_count : nullptr,
+                snapshot.get_sh_first_order_count(), high_count);
         memcpy(expected.ptrw() + uint64_t(i) * sizeof(packed), &packed, sizeof(packed));
+    }
+    // The parents (interior payload, node-relative in the snapshot already) after the leaves, as the bundle orders them.
+    for (uint32_t i = 0; i < parent_count; ++i) {
+        PackedGaussian packed = {};
+        const uint32_t index = count + i;
+        pack_gaussian(prepared->gaussian(index), packed, metrics, prepared->high_order_count ? prepared->sh(index) : nullptr,
+                prepared->sh_first_order_count(), prepared->high_order_count);
+        memcpy(expected.ptrw() + uint64_t(index) * sizeof(packed), &packed, sizeof(packed));
     }
     result["source_leaf_hex"] = String::hex_encode_buffer(expected.ptr(), expected.size());
     result["source_data_id"] = int64_t(source->get_instance_id());
@@ -4312,6 +4351,7 @@ Dictionary GaussianSplatRenderer::test_observe_hlod_publication(int64_t p_reques
     result["source_first_order_count"] = snapshot.get_sh_first_order_count();
     result["source_high_order_count"] = high_count;
     result["bound_atlas_count"] = bound.atlas_gaussian_count;
+    result["bound_parent_count"] = parent_count;
     result["input_source_generation"] = state.hlod_snapshot.is_valid() ? int64_t(state.hlod_snapshot->get_instance_id()) : int64_t(0);
     result["input_current"] = state.hlod_snapshot.is_valid() && state.hlod_snapshot->is_current();
     result["prepared_source_generation"] = state.hlod_prepared_snapshot.is_valid() ? int64_t(state.hlod_prepared_snapshot->get_instance_id()) : int64_t(0);
@@ -4324,7 +4364,7 @@ Dictionary GaussianSplatRenderer::test_observe_hlod_publication(int64_t p_reques
     if (!director || !bound.instance_buffer.is_valid() || !bound.instance_grading_buffer.is_valid()) {
         result["error"] = "current_instance_contract_missing"; return result;
     }
-    if (instance_contract_shape == "hlod_canonical") {
+    if (instance_contract_shape == "hlod_relative") {
         // The HLOD bundle's own rows (PR1b: row 0 the world, rows 1..N the node instances), packed as uploaded. Without node
         // instances this is the one world row build_instance_buffer_for_renderer gives.
         gs_hlod_bundle::Rows hlod_rows;
@@ -4344,7 +4384,7 @@ Dictionary GaussianSplatRenderer::test_observe_hlod_publication(int64_t p_reques
         if (!prepare_region_override_rows(instances)) { return Dictionary(); }
         director->build_instance_grading_buffer_for_renderer(this, grading, false);
     }
-    if (instance_contract_shape != "hlod_canonical") {
+    if (instance_contract_shape != "hlod_relative") {
         // Ordinary resident publication adds its remap generation in placement_pad[1].
         // This is not source payload and is intentionally different from the
         // direct HLOD identity shim; compare each route's complete actual ABI.
@@ -4359,8 +4399,8 @@ Dictionary GaussianSplatRenderer::test_observe_hlod_publication(int64_t p_reques
     result["current_instance_generation"] = int64_t(director->get_instance_generation_for_renderer(this));
     result["current_grading_generation"] = int64_t(state.instance_grading_defaults_generation.load(std::memory_order_relaxed));
     result["relative_capacity"] = MIN<uint32_t>(count, MAX(1, get_performance_settings().max_splats));
-    // The frame has already restored the canonical bundle. Use the RID captured
-    // on the actual sort route, not the currently bound canonical count buffer.
+    // The frame has already restored the idle bundle. Use the RID captured
+    // on the actual sort route, not the currently bound count buffer.
     const RID count_buffer = state.hlod_test_sort_count_buffer;
     const RID expected_count_buffer = state.hlod_frame_active
             ? state.hlod_relative.buffers.instance_count_buffer : bound.instance_count_buffer;
@@ -4370,7 +4410,7 @@ Dictionary GaussianSplatRenderer::test_observe_hlod_publication(int64_t p_reques
             state.hlod_test_sort_input_generation != uint64_t(state.hlod_snapshot->get_instance_id()) ||
             state.hlod_test_sort_device != rd->get_device_instance_id() ||
             state.hlod_test_sort_relative != state.hlod_frame_active ||
-            (state.hlod_frame_active && state.hlod_test_sort_content_generation != state.hlod_relative.buffers.hlod_content_generation) ||
+            (state.hlod_frame_active && state.hlod_test_sort_content_generation != state.hlod_test_frame_content_generation) ||
             !count_buffer.is_valid() || count_buffer != expected_count_buffer ||
             get_resource_owner(count_buffer, nullptr) != rd || !rd->buffer_is_valid(count_buffer) ||
             subsystem_state.sorting_pipeline.is_null()) {

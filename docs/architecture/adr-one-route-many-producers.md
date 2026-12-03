@@ -881,7 +881,7 @@ The harness comments that PR-auto has not landed (`:97-99`, `:999`) are stale: P
 | --- | --- |
 | (a) The canonical shadow pass (`renderer.cpp:2446-2530`, its scoped state `renderer.cpp:407-452`) | Deleted in PR-2 |
 | (b) The resident direct publisher (its rows: `director.cpp:2080-2160`) | Deleted in PR-11 |
-| (c) The bundle's GPU-culled canonical mode (`renderer/render_instancing_orchestrator.cpp:192-205`) | Kept for refused views until PR-9 and PR-10, then deleted in PR-11 |
+| (c) The bundle's GPU-culled canonical mode (`renderer/render_instancing_orchestrator.cpp:192-205`) | Kept for refused views until PR-9 and PR-10; deleted in PR-11a-1: a refused view draws no world splat, with its key counted in `hlod_refused_views_by_reason` |
 | The chunk route | Deleted in PR-13 (CLN-RT07) |
 | The legacy composite | Deleted in PR-14 (CLN-RT05) |
 
@@ -893,7 +893,8 @@ The harness comments that PR-auto has not landed (`:97-99`, `:999`) are stale: P
    and changes in the same PR, replaced by a test that derives the refusal keys from source.
 4. **Orthographic views** stay on path (c) until PR-9, which changes the selector and therefore the
    Tier A tree key.
-5. **Multiview** is out of v1.0 and ends as an explicit refusal.
+5. **Multiview** is out of v1.0 and ends as an explicit refusal: since PR-11a-1 its own key
+   `hlod_view_multiview_unsupported` and counter `hlod_multiview_refused_views`.
 6. **Previous-frame caster list.** Casters come from the previous main view's draw list
    (`renderer/hlod_shadow_caster_plan.h:7-12`), so frame 0 reports `NO_ACTIVE_HLOD_VIEW`.
 7. **An empty light face** pushes a placeholder record (`renderer/hlod_shadow_face_cull.h:286-289`),
@@ -902,7 +903,8 @@ The harness comments that PR-auto has not landed (`:97-99`, `:999`) are stale: P
 8. **Quantized payloads** were refused as casters (`shadow_caster_quantized_payload_unsupported`;
    instanced-HLOD ADR A7b). Lifted by A7b (#1593): the caster decodes them like the depth pass, and only a
    layout with bit depths outside 8 to 16 still refuses (`quantized_payload_supported`).
-9. **Origin shift** (`hlod_world_origin_shifted`, `publisher.cpp:3418`) falls back to path (c).
+9. **Origin shift** (`hlod_world_origin_shifted`, `publisher.cpp:3418`) fell back to path (c); since PR-11a-1 it draws no
+   world splat, loudly.
 10. **Instance identity.** Path (c) and the HLOD frame are entered only for one identity instance
     (`renderer/render_instancing_orchestrator.cpp:192`). The resident route passes exactly one
     identity transform (`renderer.cpp:2794-2796`); PR-1 confirms it for a node-only scene.
