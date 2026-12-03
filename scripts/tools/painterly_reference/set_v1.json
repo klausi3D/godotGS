@@ -16,6 +16,7 @@
       "scene_step_s": 0.016666666666666666,
       "stylisation": "none: plates are unstylised by definition"
     },
+    "realscan_frame": "a realscan shot names a tests/runtime/realscan/realscan_world.py job by its name (--realscan-job); the job levels each scan (up to +Y) and puts the subject's ground point at the origin, and the shot's poses are in that frame",
     "binary": "optimized build (dev_build=no); capture_plates.py refuses a .dev. binary"
   },
   "scenes": [
@@ -34,18 +35,24 @@
         {
           "id": "P1-local-weg-gartenanlage",
           "fassung": "local",
-          "tool": "blocked",
-          "reason": "L5: no path from a real-scan PLY to a baked HLOD world on origin/master",
-          "needs": "pop_capture static at three eye-height poses, lights: sun at 35 degrees elevation plus ambient",
-          "scan": {"ply": ["weg-gartenanlage.ply"]}
+          "tool": "pop_capture",
+          "realscan": "weg-gartenanlage",
+          "resolution": [1920, 1080],
+          "camera": {"fov_deg": 70.0, "near_m": 0.05, "far_m": 400.0},
+          "dolly": {"from": [0.0, 1.7, 4.0], "to": [0.0, 1.7, 2.0], "look_at": [0.0, 0.0, -4.0], "steps": 2, "shot_scale": 1.0},
+          "lights": [{"type": "directional", "direction": [0.0, -0.574, -0.819], "energy": 1.0, "shadow": false}, {"type": "ambient", "color": [0.4, 0.45, 0.5], "energy": 0.5}],
+          "note": "three eye-height poses (1.7 m) are the dolly's steps 0-2; sun 35 degrees high from behind the camera plus ambient"
         },
         {
           "id": "P1-local-rasen1",
           "fassung": "local",
-          "tool": "blocked",
-          "reason": "L5: no path from a real-scan PLY to a baked HLOD world on origin/master",
-          "needs": "pop_capture static at three eye-height poses, lights: sun at 35 degrees elevation plus ambient",
-          "scan": {"ply": ["rasen1.ply"]}
+          "tool": "pop_capture",
+          "realscan": "rasen1",
+          "resolution": [1920, 1080],
+          "camera": {"fov_deg": 70.0, "near_m": 0.05, "far_m": 400.0},
+          "dolly": {"from": [0.0, 1.7, 4.0], "to": [0.0, 1.7, 2.0], "look_at": [0.0, 0.0, -4.0], "steps": 2, "shot_scale": 1.0},
+          "lights": [{"type": "directional", "direction": [0.0, -0.574, -0.819], "energy": 1.0, "shadow": false}, {"type": "ambient", "color": [0.4, 0.45, 0.5], "energy": 0.5}],
+          "note": "as P1-local-weg-gartenanlage"
         }
       ]
     },
@@ -63,10 +70,13 @@
         {
           "id": "P2-local-baeume-am-see-bahnhof-weg",
           "fassung": "local",
-          "tool": "blocked",
-          "reason": "L5: no path from a real-scan PLY to a baked HLOD world on origin/master",
-          "needs": "pop_capture dolly 5 m to 400 m, 60 steps, lights as P1",
-          "scan": {"ply": ["baeume-am-see.ply", "bahnhof-weg.ply"]}
+          "tool": "pop_capture",
+          "realscan": "baeume-am-see-bahnhof-weg",
+          "resolution": [1920, 1080],
+          "camera": {"fov_deg": 70.0, "near_m": 0.05, "far_m": 1000.0},
+          "dolly": {"from": [0.0, 1.7, 5.0], "to": [0.0, 30.0, 400.0], "look_at": [0.0, 1.0, 0.0], "steps": 60, "shot_scale": 1.0},
+          "lights": [{"type": "directional", "direction": [0.0, -0.574, -0.819], "energy": 1.0, "shadow": false}, {"type": "ambient", "color": [0.4, 0.45, 0.5], "energy": 0.5}],
+          "note": "dolly 5 m to 400 m in 60 steps, looking back at the world; far plane 1000 m"
         }
       ]
     },
@@ -85,7 +95,7 @@
           "id": "P3-local-holzbank-on-weg-gartenanlage",
           "fassung": "local",
           "tool": "blocked",
-          "reason": "L5: no path from a real-scan PLY to a baked HLOD world on origin/master",
+          "reason": "the pop capture places no object node next to its world; a realscan_world.py world alone cannot show an object in front of the world",
           "needs": "pop_capture with an object node, which the pop capture does not place either",
           "scan": {"ply": ["weg-gartenanlage.ply", "holzbank.ply"]}
         }
@@ -116,18 +126,24 @@
         {
           "id": "P4-local-baum-efeu",
           "fassung": "local",
-          "tool": "blocked",
-          "reason": "L5: no path from a real-scan PLY to a baked HLOD world on origin/master",
-          "needs": "pop_capture static, lights: sun 10-15 degrees high against the camera (L2 lights key)",
-          "scan": {"ply": ["baum-efeu.ply"]}
+          "tool": "pop_capture",
+          "realscan": "baum-efeu",
+          "resolution": [1920, 1080],
+          "camera": {"fov_deg": 70.0, "near_m": 0.05, "far_m": 400.0},
+          "dolly": {"from": [0.0, 1.5, 4.0], "to": [4.0, 1.5, 0.0], "look_at": [0.0, 1.0, 0.0], "steps": 1, "shot_scale": 1.0},
+          "lights": [{"type": "directional", "direction": [0.0, -0.22, 0.975], "energy": 1.0, "shadow": true}, {"type": "ambient", "color": [0.4, 0.45, 0.5], "energy": 0.3}],
+          "note": "sun about 12.7 degrees high travelling along +z: step 0 sees the subject against the sun, step 1 from the side"
         },
         {
           "id": "P4-local-stein1",
           "fassung": "local",
-          "tool": "blocked",
-          "reason": "L5: no path from a real-scan PLY to a baked HLOD world on origin/master",
-          "needs": "pop_capture static, lights: sun 10-15 degrees high against the camera (L2 lights key)",
-          "scan": {"ply": ["stein1.ply"]}
+          "tool": "pop_capture",
+          "realscan": "stein1",
+          "resolution": [1920, 1080],
+          "camera": {"fov_deg": 70.0, "near_m": 0.05, "far_m": 400.0},
+          "dolly": {"from": [0.0, 0.8, 2.5], "to": [2.5, 0.8, 0.0], "look_at": [0.0, 0.3, 0.0], "steps": 1, "shot_scale": 1.0},
+          "lights": [{"type": "directional", "direction": [0.0, -0.22, 0.975], "energy": 1.0, "shadow": true}, {"type": "ambient", "color": [0.4, 0.45, 0.5], "energy": 0.3}],
+          "note": "as P4-local-baum-efeu, closer and lower"
         }
       ]
     },
@@ -145,7 +161,7 @@
           "id": "P5-local-baum-mit-wiese2",
           "fassung": "local",
           "tool": "blocked",
-          "reason": "L5: no path from a real-scan PLY to a baked HLOD world on origin/master",
+          "reason": "hlod_pop_capture.gd has no wind input; a realscan_world.py world would load, but nothing moves it",
           "needs": "pop_capture static, 120 frames, wind settings through the plan's settings key",
           "scan": {"ply": ["baum-mit-wiese2.ply"]}
         }
@@ -166,10 +182,14 @@
         {
           "id": "P6-local-weg-gartenanlage",
           "fassung": "local",
-          "tool": "blocked",
-          "reason": "L5: no path from a real-scan PLY to a baked HLOD world on origin/master",
-          "needs": "pop_capture dolly 60 steps plus static 60 frames",
-          "scan": {"ply": ["weg-gartenanlage.ply"]}
+          "tool": "pop_capture",
+          "realscan": "weg-gartenanlage",
+          "resolution": [1920, 1080],
+          "camera": {"fov_deg": 70.0, "near_m": 0.05, "far_m": 400.0},
+          "dolly": {"from": [0.0, 1.7, 12.0], "to": [0.0, 1.7, 2.0], "look_at": [0.0, 0.5, -8.0], "steps": 60, "shot_scale": 1.0},
+          "static": {"step": 60, "frames": 60},
+          "lights": [{"type": "directional", "direction": [0.0, -0.574, -0.819], "energy": 1.0, "shadow": false}, {"type": "ambient", "color": [0.4, 0.45, 0.5], "energy": 0.5}],
+          "note": "dolly in 60 steps, then 60 consecutive frames parked at the last step (still-frame stability)"
         }
       ]
     },
@@ -186,10 +206,13 @@
         {
           "id": "P7-local-blumen-weiss1",
           "fassung": "local",
-          "tool": "blocked",
-          "reason": "L5: no path from a real-scan PLY to a baked HLOD world on origin/master",
-          "needs": "pop_capture static at three poses",
-          "scan": {"ply": ["blumen-weiss1.ply"]}
+          "tool": "pop_capture",
+          "realscan": "blumen-weiss1",
+          "resolution": [1920, 1080],
+          "camera": {"fov_deg": 70.0, "near_m": 0.05, "far_m": 400.0},
+          "dolly": {"from": [-1.5, 1.2, 2.5], "to": [1.5, 1.2, 2.5], "look_at": [0.0, 0.3, 0.0], "steps": 2, "shot_scale": 1.0},
+          "lights": [{"type": "directional", "direction": [0.0, -0.574, -0.819], "energy": 1.0, "shadow": false}, {"type": "ambient", "color": [0.4, 0.45, 0.5], "energy": 0.5}],
+          "note": "three poses are the dolly's steps 0-2"
         }
       ]
     },
@@ -207,10 +230,13 @@
         {
           "id": "P8-local-holzbank-rasen1",
           "fassung": "local",
-          "tool": "blocked",
-          "reason": "L5: no path from a real-scan PLY to a baked HLOD world on origin/master",
-          "needs": "pop_capture static: holzbank close, rasen1 wide",
-          "scan": {"ply": ["holzbank.ply", "rasen1.ply"]}
+          "tool": "pop_capture",
+          "realscan": "holzbank-rasen1",
+          "resolution": [1920, 1080],
+          "camera": {"fov_deg": 70.0, "near_m": 0.05, "far_m": 400.0},
+          "dolly": {"from": [0.0, 1.0, 1.5], "to": [0.0, 6.0, 25.0], "look_at": [0.0, 0.4, 0.0], "steps": 1, "shot_scale": 1.0},
+          "lights": [{"type": "directional", "direction": [0.0, -0.574, -0.819], "energy": 1.0, "shadow": false}, {"type": "ambient", "color": [0.4, 0.45, 0.5], "energy": 0.5}],
+          "note": "one job composes holzbank at the origin on rasen1; step 0 is the bench close up, step 1 the lawn wide"
         }
       ]
     }

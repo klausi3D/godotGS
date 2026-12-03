@@ -74,8 +74,15 @@ Outputs in `out_dir`:
   The compose JSON is `{"out": ..., "sources": [...]}`, which is the `sources`
   list above.
 
-## Not here yet
+## Plate capture (painterly reference, L5)
 
-Wiring into the painterly plate capture (`capture_plates.py`, PT05-0, #1604) is
-left to a follow-up PR. That PR points the pop-capture plan's `world` at
-`<out_dir>/<name>.gsplatworld`.
+`scripts/tools/painterly_reference/capture_plates.py --realscan-job <job.json>`
+uses the world a run of this tool left in the job's `out_dir`. A set-plan shot
+names the job by its `name` (`"realscan": "<name>"`), never by a path. The
+capture never bakes. It accepts the world only when `summary.json` is
+`complete` and names this job (by `job_sha256`, which this tool records) and
+this world, when the world's SHA256 equals the sidecar's `output_file_sha256`,
+and when the sidecar's tree key recomputes to the `tree_sha` the bake
+reported. Otherwise the shot fails with a reason that includes the command
+above. Keep the job files with the plates under `Z:/painterly-reference/`, not
+in the repository: they hold the scan paths.

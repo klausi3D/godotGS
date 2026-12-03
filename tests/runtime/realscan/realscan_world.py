@@ -20,6 +20,7 @@ The scans are only read.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -155,7 +156,9 @@ def main(argv=None):
         print(f"realscan_world: binary not found: {args.godot_binary}", file=sys.stderr)
         return 2
     try:
-        out_dir, name, sources, bake = validate_job(read_json(args.job), args.repo.resolve())
+        # The bytes that were validated are the bytes whose digest the summary records.
+        job_bytes = args.job.read_bytes()
+        out_dir, name, sources, bake = validate_job(json.loads(job_bytes.decode("utf-8")), args.repo.resolve())
     except (OSError, ValueError) as exc:
         print(f"realscan_world: job error: {exc}", file=sys.stderr)
         return 2
@@ -165,6 +168,7 @@ def main(argv=None):
     summary_path = out_dir / "summary.json"
     summary = {"schema": "godotgs-realscan-world-summary/1", "status": "failed", "failed_step": None,
                "binary": str(Path(binary).resolve()), "job": str(args.job.resolve()),
+               "job_sha256": hashlib.sha256(job_bytes).hexdigest(),
                "plain_world": str(plain), "baked_world": str(baked)}
 
     def finish(step=None):

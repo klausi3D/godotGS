@@ -11,8 +11,15 @@ locally, that output is a capture, not a hand-written imitation (tests/AGENTS.md
   the synthetic GS-COMBINED-1 route-B world (repo content from SEED 1306; no real scan), with a `lights`
   plan, 64x36, dolly steps 1, static 2 frames.
 
+- fixtures/painterly_capture_plates/realscan_{summary,sidecar}.json: summary.json and <name>.manifest.json
+  written by tests/runtime/realscan/realscan_world.py (this branch, with job_sha256) for a job over the
+  repo's synthetic_flower_field.ply (no real scan), optimized build at 0169ca9b1e1. The only edits: the
+  run's paths are replaced by the tokens <out_dir>, <job> and <binary> (with '/' separators), and the JSON
+  is re-indented; the tests put their temp paths back.
+
 The defect cases (missing frame, late warm-up, image error, no rows, ...) are constructed edits of those
-captures. Images are placeholder bytes: the tool only hashes them.
+captures. Images are placeholder bytes: the tool only hashes them. So is the baked world: the tests set
+the sidecar's output_file_sha256 to the placeholder's digest, a field the sidecar's tree key does not cover.
 
 GS-GAME-1's png_index.json is CONSTRUCTED and unverified against its producer: the GS-GAME-1 lane needs
 flock (world_cache.cache_lock) and cannot run on the Windows machine this was written on. Its keys follow
@@ -24,6 +31,7 @@ copy can be shown to turn it red without editing the tool in place.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -67,6 +75,11 @@ def pop(shot_id="P3-local", world="w/world.gsplatworld", **extra):
     return dict({"id": shot_id, "fassung": "local", "tool": "pop_capture", "scan": {"world": world},
                  "dolly": {"from": [0.0, 1.8, 2.0], "to": [0.0, 1.8, 1.0], "look_at": [0.0, 1.4, -10.0],
                            "steps": 1}}, **extra)
+
+
+def realscan_shot(shot_id="P3-local-real", name="flower", **extra):
+    shot = {k: v for k, v in pop(shot_id).items() if k != "scan"}
+    return dict(shot, realscan=name, **extra)
 
 
 class FakeTools:
@@ -198,9 +211,15 @@ class SetPlanTests(Harness):
         self.assertTrue(shots["P8-repo"]["reason"].startswith("L4"))
         for shot in shots.values():
             if shot["fassung"] == "local":
-                # No local scene has a baked world on origin/master (L5); none may pretend to run.
-                self.assertEqual(shot["tool"], "blocked", shot["id"])
-                self.assertTrue(shot["reason"].startswith("L5"), shot["id"])
+                # L5 is closed: a local shot runs on a realscan_world.py world named by its job, or stays
+                # blocked for a reason other than the missing bake path.
+                if shot["tool"] == "pop_capture":
+                    self.assertNotIn("scan", shot, shot["id"])
+                    self.assertRegex(shot["realscan"], r"^[A-Za-z0-9_.-]{1,64}$", shot["id"])
+                else:
+                    self.assertEqual(shot["tool"], "blocked", shot["id"])
+                    self.assertFalse(shot["reason"].startswith("L5"), shot["id"])
+        self.assertGreaterEqual(sum(1 for s in shots.values() if "realscan" in s), 6)
         runnable = [s for s in shots.values() if s["tool"] != "blocked"]
         self.assertTrue(any(s["tool"] == "combined_1" and "sun" in s for s in runnable), "P4 needs the L1 sun variant")
         self.assertTrue(any(s["tool"] == "game_1" for s in runnable), "P5/P7 need the L3 PNG option")
@@ -227,6 +246,11 @@ class SetPlanTests(Harness):
             plan_with(pop(world="../escape.gsplatworld")),
             plan_with(pop(world="C:/abs.gsplatworld")),
             plan_with(dict(pop(), scan={"ply": ["a.ply"]})),
+            plan_with(dict(pop(), realscan="flower")),
+            plan_with({k: v for k, v in pop().items() if k != "scan"}),
+            plan_with(realscan_shot(name="../flower")),
+            plan_with(realscan_shot(name="Z:/painterly-reference/flower")),
+            plan_with(realscan_shot(name="")),
             plan_with(dict(pop(), dolly={"from": [0, 0, 0], "to": [0, 0, 1], "look_at": [0, 0, 0], "steps": 0})),
             {"schema": cp.PLAN_SCHEMA, "set_version": 1, "scenes": [{"id": "P9", "purpose": "", "shots": [combined()]}]},
         ]
@@ -384,6 +408,218 @@ class ManifestTests(Harness):
         self.assertEqual(cp.scene_status([ok, ok]), "ok")
         self.assertEqual(cp.scene_status([ok, bl]), "blocked")
         self.assertEqual(cp.scene_status([bl, fa, ok]), "failed")
+
+
+class RealscanWorldTests(Harness):
+    """L5 -> plates: a realscan shot runs only on the world its job's realscan_world.py run baked (#1605 PR)."""
+
+    def bake(self, legacy=False):
+        """Lay out a finished realscan_world.py run from the captured summary and sidecar (see the docstring)."""
+        out_dir = self.base / "bake_flower"
+        out_dir.mkdir(exist_ok=True)
+        job = {"schema": cp.REALSCAN_JOB_SCHEMA, "out_dir": str(out_dir), "name": "flower",
+               "sources": [{"ply": str(self.scans / "a.ply"), "half_extent": 6}]}
+        self.job_path = self.base / "flower.job.json"
+        self.job_path.write_text(json.dumps(job), encoding="utf-8")
+        self.world = out_dir / "flower.gsplatworld"
+        self.world.write_bytes(b"baked world placeholder")
+
+        def fill(name):
+            text = (FIXTURES / name).read_text(encoding="utf-8")
+            return json.loads(text.replace("<out_dir>", out_dir.as_posix()).replace("<job>", self.job_path.as_posix()))
+
+        self.summary, self.sidecar = fill("realscan_summary.json"), fill("realscan_sidecar.json")
+        self.sidecar["output_file_sha256"] = hashlib.sha256(self.world.read_bytes()).hexdigest()
+        self.summary["job_sha256"] = hashlib.sha256(self.job_path.read_bytes()).hexdigest()
+        if legacy:
+            del self.summary["job_sha256"]
+            (out_dir / "compose_job.json").write_text(json.dumps(
+                {"out": (out_dir / "flower.plain.gsplatworld").as_posix(), "sources": job["sources"]}), encoding="utf-8")
+        self.out_dir = out_dir
+        self.write()
+
+    def write(self):
+        (self.out_dir / "summary.json").write_text(json.dumps(self.summary), encoding="utf-8")
+        (self.out_dir / "flower.manifest.json").write_text(json.dumps(self.sidecar), encoding="utf-8")
+
+    def run_real(self, tools=None, jobs=None):
+        jobs = [self.job_path] if jobs is None else jobs
+        extra = [a for job in jobs for a in ("--realscan-job", str(job))]
+        return self.capture(plan_with(realscan_shot()), tools or FakeTools(), extra)
+
+    def assert_failed(self, reason_part):
+        code, manifest, tools = self.run_real()
+        shot = self.shots(manifest)["P3-local-real"]
+        self.assertEqual((code, shot["status"]), (cp.EXIT_FAILED, "failed"), shot["reason"])
+        self.assertIn(reason_part, shot["reason"])
+        # The reason names the command that bakes the world, and nothing was captured.
+        self.assertIn("realscan_world.py --godot-binary", shot["reason"])
+        self.assertIn(str(self.job_path), shot["reason"])
+        self.assertFalse(any(c[1].endswith("run_pop_capture.py") for c in tools.calls if len(c) > 1))
+        self.assertEqual(shot["frames"], [])
+        return shot
+
+    def test_captured_fixtures_are_consistent(self):
+        """Discrimination: the untouched capture passes the tree-key recomputation the tool relies on."""
+        self.bake()
+        verifier = cp._manifest_verifier()
+        self.assertEqual(verifier.compute_tree_sha(self.sidecar), self.sidecar["tree_sha"])
+        self.assertEqual(self.summary["bake"]["tree_sha"], self.sidecar["tree_sha"])
+        self.assertEqual(self.summary["status"], "complete")
+
+    def test_a_verified_world_runs_and_the_manifest_names_job_and_world_digests(self):
+        self.bake()
+        code, manifest, tools = self.run_real()
+        self.assertEqual(code, cp.EXIT_OK)
+        shot = self.shots(manifest)["P3-local-real"]
+        self.assertEqual(shot["status"], "ok", shot["reason"])
+        real = shot["realscan"]
+        self.assertEqual(real["job_sha256"], hashlib.sha256(self.job_path.read_bytes()).hexdigest())
+        self.assertEqual(real["job_binding"], "job_sha256 recorded by the bake")
+        self.assertEqual(real["world_sha256"], hashlib.sha256(self.world.read_bytes()).hexdigest())
+        self.assertEqual(real["tree_sha"], self.sidecar["tree_sha"])
+        self.assertEqual(Path(real["world"]), self.world)
+        self.assertEqual([i.get("realscan") for i in shot["inputs"]], ["flower", None])
+        self.assertEqual(Path(shot["inputs"][1]["scan"]), self.scans / "a.ply")
+        self.assertEqual(shot["inputs"][1]["sha256"], hashlib.sha256(b"ply").hexdigest())
+        plan = json.loads((self.last_out / "P3-local-real" / "plan.json").read_text(encoding="utf-8"))
+        self.assertEqual(Path(plan["world"]), self.world)
+        self.assertEqual(manifest["environment"]["realscan_jobs"], {"flower": str(self.job_path)})
+
+    def test_a_summary_without_job_sha256_binds_by_job_path_and_composed_sources(self):
+        self.bake(legacy=True)
+        code, manifest, _ = self.run_real()
+        shot = self.shots(manifest)["P3-local-real"]
+        self.assertEqual((code, shot["status"]), (cp.EXIT_OK, "ok"), shot["reason"])
+        self.assertIn("composed sources", shot["realscan"]["job_binding"])
+        compose = json.loads((self.out_dir / "compose_job.json").read_text(encoding="utf-8"))
+        compose["sources"][0]["half_extent"] = 7
+        (self.out_dir / "compose_job.json").write_text(json.dumps(compose), encoding="utf-8")
+        self.assert_failed("sources changed after the bake")
+
+    def test_no_job_for_the_name_is_blocked_not_run_never_ok(self):
+        code, manifest, tools = self.run_real(jobs=[])
+        shot = self.shots(manifest)["P3-local-real"]
+        self.assertEqual((code, shot["status"]), (cp.EXIT_OK, "blocked"))
+        self.assertTrue(shot["reason"].startswith("not run:"), shot["reason"])
+        self.assertEqual(manifest["summary"], {"ok": 0, "blocked": 1, "failed": 0})
+        self.assertFalse(any(c[1].endswith("run_pop_capture.py") for c in tools.calls if len(c) > 1))
+
+    def test_an_unbaked_world_fails_with_the_bake_command(self):
+        self.bake()
+        (self.out_dir / "summary.json").unlink()
+        self.assert_failed("summary.json")
+        self.write()
+        self.world.unlink()
+        self.assert_failed("is absent")
+
+    def test_an_incomplete_run_fails(self):
+        self.bake()
+        self.summary.update(status="failed", failed_step="bake")
+        self.write()
+        self.assert_failed("did not complete")
+
+    def test_a_world_whose_digest_does_not_match_fails(self):
+        self.bake()
+        self.world.write_bytes(b"another world")
+        self.assert_failed("world digest mismatch")
+
+    def test_a_tree_sha_that_does_not_match_the_bake_fails(self):
+        self.bake()
+        self.summary["bake"]["tree_sha"] = "0" * 64
+        self.write()
+        self.assert_failed("tree_sha mismatch")
+        self.bake()
+        self.sidecar["build_params"]["leaf_max"] += 1  # the sidecar no longer recomputes to its own key
+        self.write()
+        self.assert_failed("tree_sha mismatch")
+
+    def test_a_job_edited_after_the_bake_fails(self):
+        self.bake()
+        job = json.loads(self.job_path.read_text(encoding="utf-8"))
+        job["sources"][0]["half_extent"] = 7
+        self.job_path.write_text(json.dumps(job), encoding="utf-8")
+        self.assert_failed("job file changed after the bake")
+
+    def test_a_summary_for_another_world_fails(self):
+        self.bake()
+        self.summary["baked_world"] = (self.out_dir / "other.gsplatworld").as_posix()
+        self.write()
+        self.assert_failed("names the world")
+
+    def test_bad_or_duplicate_job_files_are_refused_before_any_run(self):
+        self.bake()
+        twin = self.base / "twin.json"
+        twin.write_text(self.job_path.read_text(encoding="utf-8"), encoding="utf-8")
+        other = self.base / "other.json"
+        other.write_text(json.dumps({"schema": "something-else"}), encoding="utf-8")
+        for jobs in ([self.job_path, twin], [other], [self.base / "absent.json"]):
+            with self.subTest(jobs=[j.name for j in jobs]):
+                tools = FakeTools()
+                code, manifest, _ = self.run_real(tools, jobs)
+                self.assertEqual(code, cp.EXIT_REFUSED)
+                self.assertIsNone(manifest)
+                self.assertEqual(tools.calls, [])
+
+
+def _make_dir_link(link: Path, target: Path) -> None:
+    """A directory alias: a junction on Windows (no privilege needed), else a symlink."""
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+class OutConfinementTests(Harness):
+    """--out and the repository root are compared after resolving links (#1605, point 2)."""
+
+    def link(self, name, target):
+        link = self.base / name
+        _make_dir_link(link, target)
+        self.links = getattr(self, "links", []) + [link]
+        return link
+
+    def tearDown(self):
+        # Remove the links before the temp tree, so its removal never walks through one.
+        for link in getattr(self, "links", []):
+            (os.rmdir if os.name == "nt" else os.unlink)(link)
+        super().tearDown()
+
+    def test_out_through_a_link_into_the_repository_is_refused(self):
+        repo = self.base / "repo"
+        (repo / "tests").mkdir(parents=True)
+        alias = self.link("alias", repo / "tests")
+        with mock.patch.object(cp, "_on_drive_c", return_value=False):
+            # Lexically outside the repository; resolved, inside it.
+            with self.assertRaisesRegex(cp.PlanError, "inside the repository"):
+                cp.check_out_dir(alias / "plates", repo=repo)
+            # The discriminating twin: the same layout without the link is accepted.
+            self.assertEqual(cp.check_out_dir(self.base / "plates", repo=repo), self.base / "plates")
+
+    def test_a_repository_root_reached_through_a_link_still_confines_out(self):
+        repo = self.base / "repo"
+        repo.mkdir()
+        alias = self.link("repo_alias", repo)
+        with mock.patch.object(cp, "_on_drive_c", return_value=False):
+            with self.assertRaisesRegex(cp.PlanError, "inside the repository"):
+                cp.check_out_dir(repo / "plates", repo=alias)
+
+    def test_out_through_a_link_onto_drive_c_is_refused(self):
+        drive_c = self.base / "drive_c"
+        drive_c.mkdir()
+        alias = self.link("to_c", drive_c)
+        fake_c = drive_c.resolve()
+
+        def on_c(path):
+            path = Path(path)
+            return path == fake_c or fake_c in path.parents
+
+        with mock.patch.object(cp, "_on_drive_c", side_effect=on_c):
+            with self.assertRaisesRegex(cp.PlanError, "drive C:"):
+                cp.check_out_dir(alias / "plates", repo=self.base / "repo")
+            self.assertEqual(cp.check_out_dir(self.base / "plates", repo=self.base / "repo"), self.base / "plates")
 
 
 # The child stops by itself once its heartbeat directory is gone: open() in append mode never creates

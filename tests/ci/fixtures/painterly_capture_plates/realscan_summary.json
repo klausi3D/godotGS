@@ -1,0 +1,45 @@
+{
+ "schema": "godotgs-realscan-world-summary/1",
+ "status": "complete",
+ "failed_step": null,
+ "binary": "<binary>",
+ "job": "<job>",
+ "job_sha256": "d4cbd04d70f5623878b9e12d3ef9ad73d51ec56ac128c761d7fad689337f9cfb",
+ "plain_world": "<out_dir>/flower.plain.gsplatworld",
+ "baked_world": "<out_dir>/flower.gsplatworld",
+ "compose": {
+  "wall_s": 0.4,
+  "exit_code": 0,
+  "doctest": "test cases: 1 | 1 passed | 0 failed",
+  "input_splats": 30000,
+  "kept_splats": 27550,
+  "sources": [
+   {
+    "input_splats": 30000,
+    "kept_splats": 27550,
+    "source_index": 0
+   }
+  ],
+  "sh_degree": 0,
+  "plain_bytes": 418364
+ },
+ "bake": {
+  "process_wall_s": 0.7,
+  "exit_code": 0,
+  "source_fingerprint": "a3edfe92bbe7b98c8d5bb2e2b4e52ef2978334e8199c982d799da65a50db5da4",
+  "builder_wall_s": 0.412571,
+  "node_count": 4,
+  "tree_sha": "4976b8a8de047a27a9eb5aa34c5fc501d48847b96e9bd7c6efdd009e5e67edd6",
+  "tiles_baked": 3,
+  "baked_bytes": 663552
+ },
+ "load": {
+  "wall_s": 0.3,
+  "exit_code": 0,
+  "doctest": "test cases: 1 | 1 passed | 0 failed",
+  "node_count": 4,
+  "leaf_count": 3,
+  "max_depth": 1,
+  "node_table": "<out_dir>/flower.nodes.json"
+ }
+}
