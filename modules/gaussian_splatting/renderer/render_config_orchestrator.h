@@ -7,13 +7,11 @@
 #include <functional>
 
 class InteractiveStateManager;
-class PainterlyRenderer;
 
 class RenderConfigOrchestrator {
 public:
 	struct Dependencies {
 		Ref<InteractiveStateManager> *interactive_state_manager = nullptr;
-		Ref<PainterlyRenderer> *painterly_renderer = nullptr;
 		std::function<void()> invalidate_cached_render;
 		Callable default_grading_changed_callable;
 		std::function<void()> invalidate_grading_via_director;
@@ -56,7 +54,6 @@ public:
 
 private:
 	Ref<InteractiveStateManager> *interactive_state_manager = nullptr;
-	Ref<PainterlyRenderer> *painterly_renderer = nullptr;
 	std::function<void()> invalidate_cached_render;
 	Callable default_grading_changed_callable;
 	std::function<void()> invalidate_grading_via_director;

@@ -10,7 +10,6 @@
 RenderOutputOrchestrator::RenderOutputOrchestrator(const Dependencies &p_dependencies) :
 		renderer(p_dependencies.renderer),
 		output_compositor(p_dependencies.output_compositor),
-		painterly_renderer(p_dependencies.painterly_renderer),
 		gpu_culler(p_dependencies.gpu_culler),
 		view_state(p_dependencies.view_state),
 		test_data_state(p_dependencies.test_data_state),
@@ -34,7 +33,6 @@ bool RenderOutputOrchestrator::copy_final_texture_to_target(RID p_render_target,
 	const GaussianSplatRenderer::IFrameStateView &state_view = frame_provider;
 
 	OutputCompositor *local_output_compositor = state_view.get_output_compositor();
-	PainterlyRenderer *local_painterly_renderer = state_view.get_painterly_renderer();
 	if (!local_output_compositor) {
 		return false;
 	}
@@ -51,17 +49,6 @@ bool RenderOutputOrchestrator::copy_final_texture_to_target(RID p_render_target,
 	RenderingDevice *render_device = state_view.get_rendering_device();
 	if (!local_output_compositor->is_initialized() && render_device) {
 		local_output_compositor->initialize(render_device);
-	}
-
-	Size2i internal_size;
-	if (local_painterly_renderer) {
-		PainterlyPassGraph *pass_graph = local_painterly_renderer->get_pass_graph();
-		if (pass_graph) {
-			internal_size = pass_graph->get_internal_size();
-		}
-	}
-	if (internal_size.x > 0 && internal_size.y > 0) {
-		local_output_compositor->set_internal_render_size(internal_size);
 	}
 
 	OutputCopyParams params;
@@ -91,7 +78,6 @@ void RenderOutputOrchestrator::commit_to_render_buffers(RenderDataRD *p_render_d
 		auto &output_cache = local_output_compositor->get_cache_state();
 		output_cache.render_buffers_commit_pending = false;
 		output_cache.pending_render_buffers_size = Size2i();
-		output_cache.pending_painterly_commit = false;
 	}
 }
 
@@ -104,7 +90,6 @@ bool RenderOutputOrchestrator::render_for_view(const Transform3D &p_world_to_cam
 	auto &resource_state = state_mut.get_resource_state_mut();
 	OutputCompositor *local_output_compositor = state_view.get_output_compositor();
 	GPUCuller *local_gpu_culler = state_view.get_gpu_culler();
-	PainterlyRenderer *local_painterly_renderer = state_view.get_painterly_renderer();
 
 	// Derive camera_to_world from the world_to_camera (view) matrix
 	Transform3D camera_to_world = p_world_to_camera_transform.affine_inverse();
@@ -197,17 +182,6 @@ bool RenderOutputOrchestrator::render_for_view(const Transform3D &p_world_to_cam
 		local_output_compositor->initialize(render_device);
 	}
 
-	Size2i internal_size;
-	if (local_painterly_renderer) {
-		PainterlyPassGraph *pass_graph = local_painterly_renderer->get_pass_graph();
-		if (pass_graph) {
-			internal_size = pass_graph->get_internal_size();
-		}
-	}
-	if (internal_size.x > 0 && internal_size.y > 0) {
-		local_output_compositor->set_internal_render_size(internal_size);
-	}
-
 	OutputCopyParams params;
 	params.source_texture = final_texture;
 	params.destination_texture = destination_texture;
@@ -257,7 +231,6 @@ bool RenderOutputOrchestrator::test_copy_final_output(RID p_source, RID p_destin
 	GaussianSplatRenderer::FrameStateProvider frame_provider(renderer);
 	const GaussianSplatRenderer::IFrameStateView &state_view = frame_provider;
 	OutputCompositor *local_output_compositor = state_view.get_output_compositor();
-	PainterlyRenderer *local_painterly_renderer = state_view.get_painterly_renderer();
 	if (!local_output_compositor) {
 		return false;
 	}
@@ -269,17 +242,6 @@ bool RenderOutputOrchestrator::test_copy_final_output(RID p_source, RID p_destin
 	RenderingDevice *render_device = state_view.get_rendering_device();
 	if (!local_output_compositor->is_initialized() && render_device) {
 		local_output_compositor->initialize(render_device);
-	}
-
-	Size2i internal_size;
-	if (local_painterly_renderer) {
-		PainterlyPassGraph *pass_graph = local_painterly_renderer->get_pass_graph();
-		if (pass_graph) {
-			internal_size = pass_graph->get_internal_size();
-		}
-	}
-	if (internal_size.x > 0 && internal_size.y > 0) {
-		local_output_compositor->set_internal_render_size(internal_size);
 	}
 
 	OutputCopyParams params;

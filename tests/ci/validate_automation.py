@@ -27,12 +27,13 @@ class MarkerContract:
 ISSUE_CONTRACTS: tuple[MarkerContract, ...] = (
     MarkerContract(
         issue_id="ISSUE-041",
-        description="Painterly shader performance toggle route is wired through CI evidence collection.",
+        # PR-11b-2: scripts/tools/run_painterly_regression.gd and its PAINTERLY_TEST_PASSED marker were
+        # deleted with the screen-space painterly pass (it compiled painterly_resolve.glsl permutations for
+        # the CPU demo scenes); the toggle smoke is what remains of the route.
+        description="Painterly toggle smoke route is wired through CI evidence collection.",
         relative_path="tests/ci/collect_production_evidence.ps1",
         required_markers=(
-            "scripts/tools/run_painterly_regression.gd",
             "tests/examples/godot/test_toggle_painterly.gd",
-            "PAINTERLY_TEST_PASSED",
         ),
     ),
     MarkerContract(

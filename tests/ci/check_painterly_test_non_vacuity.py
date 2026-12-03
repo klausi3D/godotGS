@@ -124,9 +124,12 @@ PRODUCT_WIRING: Tuple[Tuple[str, str, int, str], ...] = (
     ("modules/gaussian_splatting/renderer/render_pipeline_stages.cpp",
      r"if\s*\(\s*p_context\.painterly_enabled\s*\)\s*\{\s*renderer->record_painterly_refused_frame\(\)\s*;",
      1, "the raster stage counts a painterly request instead of swallowing it"),
+    # PR-11b-2 deleted the painterly raster path. This entry replaces the PR-11b-1 pin
+    # `raster_input.painterly_requested = false;` (the field went with the path) and is as
+    # strict: any of the path's names coming back in the raster stage turns it red.
     ("modules/gaussian_splatting/renderer/render_pipeline_stages.cpp",
-     r"raster_input\.painterly_requested\s*=\s*false\s*;",
-     1, "the request never reaches the removed painterly path"),
+     r"\b(?:painterly_requested|painterly_active|resolve_painterly_output|render_painterly\w*)\b",
+     0, "no painterly raster path exists for the request to reach"),
     ("modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp",
      r"refused_frames\.fetch_add\(\s*1\b",
      1, "record_painterly_refused_frame() counts"),
@@ -136,6 +139,9 @@ PRODUCT_WIRING: Tuple[Tuple[str, str, int, str], ...] = (
     ("modules/gaussian_splatting/renderer/render_diagnostics_orchestrator.cpp",
      r'stats\["painterly_refused_frames"\]\s*=',
      1, "the render stats publish the refusal counter"),
+    ("modules/gaussian_splatting/renderer/render_diagnostics_orchestrator.cpp",
+     r'r_metrics\["stage_raster_painterly"\]\s*=\s*false\s*;',
+     1, "the legacy stat stage_raster_painterly stays constant false"),
     ("modules/gaussian_splatting/renderer/painterly_refusal.h",
      r'PAINTERLY_REFUSAL_REASON\s*=\s*"' + REFUSAL_KEY + r'"\s*;',
      1, "the refusal reason is the one key"),
@@ -303,12 +309,12 @@ def _self_test() -> int:
         # deletes it) to show the rule fires on that mutation.
         wiring = {
             "modules/gaussian_splatting/renderer/render_pipeline_stages.cpp": (
-                "if (p_context.painterly_enabled) {\n\trenderer->record_painterly_refused_frame();\n}\n"
-                "raster_input.painterly_requested = false;\n"),
+                "if (p_context.painterly_enabled) {\n\trenderer->record_painterly_refused_frame();\n}\n"),
             "modules/gaussian_splatting/renderer/gaussian_splat_renderer.cpp":
                 "s.refused_frames.fetch_add(1, std::memory_order_acq_rel);\n",
             "modules/gaussian_splatting/renderer/render_diagnostics_orchestrator.cpp": (
-                'stats["painterly_refusal_reason"] = r;\nstats["painterly_refused_frames"] = n;\n'),
+                'stats["painterly_refusal_reason"] = r;\nstats["painterly_refused_frames"] = n;\n'
+                'r_metrics["stage_raster_painterly"] = false;\n'),
             "modules/gaussian_splatting/renderer/painterly_refusal.h":
                 f'static constexpr const char *PAINTERLY_REFUSAL_REASON = "{REFUSAL_KEY}";\n',
         }
@@ -368,24 +374,41 @@ def _self_test() -> int:
         cases.append((
             "rule 7: the raster stage swallows the request (record call deleted)",
             any("swallowing" in f for f in run_against({"tests/a.gd": good}, {}, {
-                stages: "raster_input.painterly_requested = false;\n"})),
+                stages: "if (p_context.painterly_enabled) {\n}\n"})),
         ))
         cases.append((
             "rule 7: the record call only in a comment",
             any("swallowing" in f for f in run_against({"tests/a.gd": good}, {}, {
-                stages: "// if (p_context.painterly_enabled) { renderer->record_painterly_refused_frame(); }\n"
-                        "raster_input.painterly_requested = false;\n"})),
+                stages: "// if (p_context.painterly_enabled) { renderer->record_painterly_refused_frame(); }\n"})),
         ))
         cases.append((
-            "rule 7: the request reaches the painterly path again",
-            any("never reaches" in f for f in run_against({"tests/a.gd": good}, {}, {
+            "rule 7: the request reaches a painterly path again",
+            any("no painterly raster path" in f for f in run_against({"tests/a.gd": good}, {}, {
                 stages: "if (p_context.painterly_enabled) {\n\trenderer->record_painterly_refused_frame();\n}\n"
                         "raster_input.painterly_requested = p_context.painterly_enabled;\n"})),
         ))
         cases.append((
+            "rule 7: the painterly raster stage comes back",
+            any("no painterly raster path" in f for f in run_against({"tests/a.gd": good}, {}, {
+                stages: "if (p_context.painterly_enabled) {\n\trenderer->record_painterly_refused_frame();\n}\n"
+                        "r_result = render_painterly_or_baseline_stage(in, out);\n"})),
+        ))
+        cases.append((
+            "rule 7 negative: a deleted path named only in a comment is not a path",
+            not run_against({"tests/a.gd": good}, {}, {
+                stages: "if (p_context.painterly_enabled) {\n\trenderer->record_painterly_refused_frame();\n}\n"
+                        "// render_painterly_or_baseline_stage() was deleted\n"}),
+        ))
+        cases.append((
             "rule 7: the counter stat is not published",
             any("refusal counter" in f for f in run_against({"tests/a.gd": good}, {}, {
-                diagnostics: 'stats["painterly_refusal_reason"] = r;\n'})),
+                diagnostics: 'stats["painterly_refusal_reason"] = r;\nr_metrics["stage_raster_painterly"] = false;\n'})),
+        ))
+        cases.append((
+            "rule 7: stage_raster_painterly reports a path again",
+            any("constant false" in f for f in run_against({"tests/a.gd": good}, {}, {
+                diagnostics: 'stats["painterly_refusal_reason"] = r;\nstats["painterly_refused_frames"] = n;\n'
+                             'r_metrics["stage_raster_painterly"] = raster.painterly_active;\n'})),
         ))
         cases.append((
             "rule 7: the reason is another key",

@@ -482,16 +482,9 @@ if (-not $SkipQA) {
     }
 }
 
+# PR-11b-2: the painterly regression harness (scripts/tools/run_painterly_regression.gd) was deleted with
+# the screen-space painterly pass; the toggle smoke stays.
 if (-not $SkipPainterly) {
-    $painterlyCommand = @(
-        $GodotBinary,
-        "--headless",
-        "--path", $Root,
-        "--script", "scripts/tools/run_painterly_regression.gd"
-    )
-    $painterlyResult = Invoke-LoggedCommand -Name "painterly_regression" -Command $painterlyCommand -WorkingDirectory $Root -LogPath (Join-Path $runDir "painterly_regression.log")
-    $results += $painterlyResult
-
     $painterlyToggleCommand = @(
         $GodotBinary,
         "--headless",
@@ -637,12 +630,6 @@ $loopLeakHits = @($signatureHits | Where-Object {
     $_.file -like "runtime_loops*" -and ($_.rule -eq "leak" -or $_.rule -eq "invalid_free")
 })
 
-$painterlyMarkerFound = $false
-$painterlyRecord = Get-ResultByName -Results $results -Name "painterly_regression"
-if ($null -ne $painterlyRecord) {
-    $painterlyMarkerFound = Select-String -Path $painterlyRecord.log_path -Pattern "PAINTERLY_TEST_PASSED" -SimpleMatch -Quiet
-}
-
 $qaStreamingSceneCount = 0
 if ($null -ne $qaSummary -and $null -ne $qaSummary.results) {
     # Count what the runner actually executed, not path-shaped strings in its
@@ -723,17 +710,12 @@ $issue871Ready = (
     ($qaStreamingVisualPassed -or (-not $qaStreamingVisualGateRequired))
 )
 
-$painterlyRegression = Get-ResultByName -Results $results -Name "painterly_regression"
 $painterlyToggle = Get-ResultByName -Results $results -Name "painterly_toggle_smoke"
-$painterlyRegressionExit = "SKIPPED"
 $painterlyToggleExit = "SKIPPED"
-if ($null -ne $painterlyRegression) { $painterlyRegressionExit = [string]$painterlyRegression.exit_code }
 if ($null -ne $painterlyToggle) { $painterlyToggleExit = [string]$painterlyToggle.exit_code }
 
 $issue815Ready = (
-    (Test-ResultPassed -Results $results -Name "painterly_regression") -and
-    (Test-ResultPassed -Results $results -Name "painterly_toggle_smoke") -and
-    $painterlyMarkerFound
+    (Test-ResultPassed -Results $results -Name "painterly_toggle_smoke")
 )
 
 # #1164 / N-26: the module tests and the #943 streaming budgets were collected
@@ -1015,13 +997,10 @@ $issue815Lines = @(
     "",
     "| Check | Exit Code | Log |",
     "| --- | ---: | --- |",
-    "| painterly_regression | $painterlyRegressionExit | " + (Get-RelativePath -BasePath $Root -ChildPath (Join-Path $runDir "painterly_regression.log")) + " |",
     "| painterly_toggle_smoke | $painterlyToggleExit | " + (Get-RelativePath -BasePath $Root -ChildPath (Join-Path $runDir "painterly_toggle_smoke.log")) + " |",
     "",
     "## Acceptance Checks",
     "",
-    "- " + (Mark-Check (Test-ResultPassed -Results $results -Name "painterly_regression")) + " Painterly regression command passed.",
-    "- " + (Mark-Check $painterlyMarkerFound) + " PAINTERLY_TEST_PASSED marker present in regression log.",
     "- " + (Mark-Check (Test-ResultPassed -Results $results -Name "painterly_toggle_smoke")) + " Painterly toggle smoke test passed.",
     "- [ ] Painterly on/off performance benchmark artifact attached (not produced by this script).",
     "",

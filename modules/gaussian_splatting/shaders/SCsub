@@ -23,8 +23,6 @@ if "RD_GLSL" not in env["BUILDERS"]:
 gl_include_files = [str(f) for f in Glob("includes/*.glsl")]
 glsl_files = [str(f) for f in Glob("*.glsl")]
 
-# Painterly shaders (sobel_outline.glsl, brush_accumulate.glsl) are now in main shader dir
-
 glsl_file_names = {os.path.basename(path) for path in glsl_files}
 
 viewport_blit_shader = "viewport_blit.glsl"
@@ -83,8 +81,6 @@ for shader_name in required_tile_shaders:
     else:
         tile_nodes.append(node)
 env.AddPostAction(tile_nodes, env.Action(_validate_generated_shaders, "Validating tile renderer shaders"))
-
-# Painterly shaders are included in glsl_files above
 
 generated_headers = []
 for node in generated_nodes.values():

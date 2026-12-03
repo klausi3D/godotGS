@@ -117,17 +117,6 @@ KNOWN_UNLINKED: dict[str, dict[str, str]] = {
         ),
         "issue": "https://github.com/klausi3D/godotGS/issues/622",
     },
-    "test_painterly_viewport_copy.cpp": {
-        "reason": (
-            "Structurally broken: its case calls "
-            "GaussianSplatRenderer::test_override_rendering_device(), which is "
-            "declared in gaussian_splat_renderer.h but never defined anywhere in "
-            "the codebase. Force-linking this file turns the missing definition "
-            "into a hard LNK2019 unresolved-external build break. Left unlinked "
-            "until the method is implemented (or the test rewritten/removed)."
-        ),
-        "issue": "https://github.com/klausi3D/godotGS/issues/631",
-    },
 }
 
 # Test .cpp files whose TEST_CASEs come from an included tests/*.h rather than

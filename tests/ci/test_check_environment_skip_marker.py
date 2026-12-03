@@ -369,8 +369,10 @@ class SiteRecognitionTests(GuardTestCase):
         # a bare basename is never a key. That is exactly how this assertion was
         # vacuous until the keys changed shape underneath it, so the test now
         # proves it can see a file before claiming it cannot see these two.
+        # (PR-11b-2: the control was test_painterly_pipeline.h until that file was
+        # deleted with the screen-space painterly pass.)
         self.assertIn(
-            prefix + "test_painterly_pipeline.h",
+            prefix + "test_batched_async_readback.h",
             found,
             "positive control missing: this test can no longer detect ANY file, "
             "so its negative assertions below prove nothing",
@@ -1706,8 +1708,11 @@ class RealTreeTests(IsolatedTestCase):
         # 261 -> 260 (#1123): the legacy ImageTexture thumbnail case in
         # test_gaussian_importer.h is [Importer][SceneTree]; its REQUIRE_GPU_DEVICE()
         # skip became a FAIL on a missing RenderingServer.
-        self.assertEqual(260, sum(len(v) for v in found.values()))
-        self.assertEqual(27, len(found))
+        # 260 -> 257, 27 -> 25 (PR-11b-2): test_painterly_pipeline.h (2 sites) and
+        # test_painterly_viewport_copy.cpp (1 site) were deleted with the screen-space
+        # painterly pass; their cases are gone, not converted.
+        self.assertEqual(257, sum(len(v) for v in found.values()))
+        self.assertEqual(25, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
         """The list is derived, not hand-written -- pin what it derives TO."""

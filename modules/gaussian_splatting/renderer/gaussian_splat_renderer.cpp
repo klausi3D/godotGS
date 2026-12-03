@@ -64,7 +64,6 @@ using GaussianSplatting::ScopedGpuMarker;
 #include "../interfaces/output_compositor.h"
 #include "../interfaces/gpu_sorting_pipeline.h"
 #include "../interfaces/overflow_auto_tuner.h"
-#include "../interfaces/painterly_material_manager.h"
 #include "gpu_buffer_raii.h"
 #include "gpu_memory_stream.h"
 #include "gpu_sorter.h"
@@ -682,14 +681,6 @@ GPUCuller *GaussianSplatRenderer::FrameStateProvider::get_gpu_culler() const {
     return renderer_view->get_subsystem_state().gpu_culler.ptr();
 }
 
-PainterlyRenderer *GaussianSplatRenderer::FrameStateProvider::get_painterly_renderer() const {
-    ERR_FAIL_NULL_V(renderer_view, nullptr);
-    if (deps && deps->painterly_renderer) {
-        return deps->painterly_renderer;
-    }
-    return renderer_view->get_subsystem_state().painterly_renderer.ptr();
-}
-
 GPUSortingPipeline *GaussianSplatRenderer::FrameStateProvider::get_sorting_pipeline() const {
     ERR_FAIL_NULL_V(renderer_view, nullptr);
     if (deps && deps->sorting_pipeline) {
@@ -960,13 +951,6 @@ GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *p_device) {
     // will be called when device becomes available
     subsystem_state.overflow_auto_tuner.instantiate();
     subsystem_state.overflow_auto_tuner->set_baselines(subsystem_state.gpu_culler->get_config().importance_cull_baseline, subsystem_state.gpu_culler->get_state().tiny_splat_screen_radius_baseline);
-    subsystem_state.painterly_renderer.instantiate();
-    subsystem_state.painterly_material_manager.instantiate();
-    // Note: subsystem_state.painterly_material_manager->initialize() requires RenderingDevice,
-    // will be called when device becomes available
-
-    // Don't instantiate painterly material here to avoid "default value" warning
-    // It will be lazy-initialized when first accessed via set_painterly_material()
 
     // Test splat buffers remain empty until explicitly populated for debugging.
     test_data_state.positions.clear();
@@ -1061,7 +1045,6 @@ GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *p_device) {
 
     RenderConfigOrchestrator::Dependencies config_dependencies;
     config_dependencies.interactive_state_manager = &subsystem_state.interactive_state_manager;
-    config_dependencies.painterly_renderer = &subsystem_state.painterly_renderer;
     config_dependencies.invalidate_cached_render = [this]() { invalidate_cached_render(); };
     config_dependencies.default_grading_changed_callable =
             callable_mp(this, &GaussianSplatRenderer::_on_renderer_default_grading_changed);
@@ -1099,7 +1082,6 @@ GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *p_device) {
     resource_dependencies.renderer = this;
     resource_dependencies.device_state = &get_device_state();
     resource_dependencies.performance_settings = &get_performance_settings();
-    resource_dependencies.painterly_config = &get_painterly_config();
     resource_dependencies.debug_config = &get_debug_config();
     resource_dependencies.test_data_state = &get_test_data_state();
     resource_dependencies.tile_renderer_state = &get_tile_renderer_state();
@@ -1128,7 +1110,6 @@ GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *p_device) {
     RenderOutputOrchestrator::Dependencies output_dependencies;
     output_dependencies.renderer = this;
     output_dependencies.output_compositor = subsystem_state.output_compositor.ptr();
-    output_dependencies.painterly_renderer = subsystem_state.painterly_renderer.ptr();
     output_dependencies.gpu_culler = subsystem_state.gpu_culler.ptr();
     output_dependencies.view_state = &get_view_state();
     output_dependencies.test_data_state = &get_test_data_state();
@@ -1437,10 +1418,6 @@ void GaussianSplatRenderer::_teardown_resources() {
         subsystem_state.sorting_pipeline.unref();
     }
 
-    if (subsystem_state.painterly_renderer.is_valid()) {
-        subsystem_state.painterly_renderer->free_painterly_resources(this);
-        subsystem_state.painterly_renderer.unref();
-    }
     // Clean up GPU buffer manager
     if (get_resource_state().buffer_manager.is_valid()) {
         get_resource_state().buffer_manager.unref();
@@ -1485,8 +1462,6 @@ void GaussianSplatRenderer::_teardown_resources() {
         _free_owned_resource(get_device_state().rd, test_data_state.scale_buffer);
         _free_owned_resource(get_device_state().rd, test_data_state.rotation_buffer);
         _free_owned_resource(get_device_state().rd, test_data_state.sh_buffer);
-        // Phase 15: painterly_stroke_density_buffer now managed by PainterlyMaterialManager
-
     }
 
     if (get_pipeline_state().gaussian_shader_source) {
@@ -1798,29 +1773,13 @@ void GaussianSplatRenderer::_initialize_on_render_thread(uint64_t p_request_id) 
 }
 
 void GaussianSplatRenderer::set_painterly_material(const Ref<PainterlyMaterial> &p_material) {
-    if (subsystem_state.painterly_renderer.is_valid() && subsystem_state.painterly_renderer->get_material() == p_material) {
-        return;
-    }
-
-    if (subsystem_state.painterly_renderer.is_valid()) {
-        subsystem_state.painterly_renderer->set_material(p_material);
-    }
-
-    if (subsystem_state.painterly_material_manager.is_valid()) {
-        subsystem_state.painterly_material_manager->set_material(p_material);
-    }
-
-    if (subsystem_state.painterly_renderer.is_valid()) {
-        subsystem_state.painterly_renderer->mark_material_dirty();
-        subsystem_state.painterly_renderer->update_painterly_gpu_resources(this);
-    }
+    // PR-11b-2 (OD-4a): stored and reported, no effect on the frame (renderer/painterly_refusal.h). The only reader is
+    // RenderResourceOrchestrator::initialize_shaders() (the gaussian_splat.glsl PAINTERLY_ENABLE_* variant choice).
+    subsystem_state.painterly_material = p_material;
 }
 
 Ref<PainterlyMaterial> GaussianSplatRenderer::get_painterly_material() const {
-    if (subsystem_state.painterly_renderer.is_valid()) {
-        return subsystem_state.painterly_renderer->get_material();
-    }
-    return Ref<PainterlyMaterial>();
+    return subsystem_state.painterly_material;
 }
 
 void GaussianSplatRenderer::update_depth_range(float p_near, float p_far) {
@@ -2738,25 +2697,6 @@ bool GaussianSplatRenderer::render_shadow_depth_map(const Projection &p_light_pr
     return _finish_shadow_render_result(result);
 }
 
-void GaussianSplatRenderer::_on_painterly_material_changed() {
-    if (subsystem_state.painterly_renderer.is_valid()) {
-        subsystem_state.painterly_renderer->mark_material_dirty();
-        subsystem_state.painterly_renderer->update_painterly_gpu_resources(this);
-    }
-    // The render-cache reuse signature covers camera, viewport, content
-    // generation and the cull/grading/lighting signatures, but nothing about the
-    // PainterlyMaterial. Painterly frames could not reuse the cache at all while
-    // the painterly raster left `raster_output.depth` invalid (#987), so this
-    // never mattered; now that they can, a material edit under a static camera
-    // would otherwise not reach the screen. Drop the cached render instead of
-    // adding a hash of a resource whose fields change one inspector drag at a
-    // time -- a painterly material edit is an editor-rate event, not a per-frame
-    // one, so re-rendering once is the cheap and obviously-correct answer.
-    if (subsystem_state.output_compositor.is_valid()) {
-        subsystem_state.output_compositor->invalidate_cached_render();
-    }
-}
-
 GaussianSplatRenderer::SortStageSummary GaussianSplatRenderer::sort_gaussians_for_view(
         const Transform3D &p_world_to_camera_transform, IndexDomain p_input_domain) {
     return sorting_orchestrator->sort_gaussians_for_view(p_world_to_camera_transform, p_input_domain);
@@ -2765,35 +2705,6 @@ GaussianSplatRenderer::SortStageSummary GaussianSplatRenderer::sort_gaussians_fo
 GaussianSplatRenderer::CullStageOutput GaussianSplatRenderer::_cull_for_view(const Transform3D &p_world_to_camera_transform,
         const Projection &p_projection, const Size2i &p_viewport_size) {
     return quality_orchestrator->cull_for_view(p_world_to_camera_transform, p_projection, p_viewport_size);
-}
-
-RID GaussianSplatRenderer::_get_painterly_depth_texture() const {
-    if (subsystem_state.rasterizer.is_valid() && subsystem_state.rasterizer->has_depth_output()) {
-        RID tile_depth = subsystem_state.rasterizer->get_depth_texture();
-        if (tile_depth.is_valid()) {
-            RenderingDevice *main_device = get_main_rendering_device();
-            RenderingDevice *depth_owner = subsystem_state.rasterizer->get_depth_texture_owner();
-            if (main_device && depth_owner && depth_owner != main_device) {
-                if (!main_device->texture_is_valid(tile_depth)) {
-                    GS_LOG_WARN_DEFAULT("[Painterly] Depth texture owner mismatch and no main-device alias; skipping tile depth");
-                    return RID();
-                }
-                GS_LOG_WARN_DEFAULT("[Painterly] Depth texture owner mismatch; using main RenderingDevice alias for painterly depth");
-                return tile_depth;
-            } else {
-                return tile_depth;
-            }
-        }
-    }
-
-    if (subsystem_state.painterly_renderer.is_valid()) {
-        PainterlyPassGraph *pass_graph = subsystem_state.painterly_renderer->get_pass_graph();
-        if (pass_graph) {
-            return pass_graph->get_shared_texture(PainterlyPassGraph::TEXTURE_DEPTH);
-        }
-    }
-
-    return RID();
 }
 
 const Gaussian *GaussianSplatRenderer::_get_streamed_gaussian(uint32_t p_index) const {
@@ -3081,7 +2992,6 @@ void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
         auto &output_cache = get_subsystem_state().output_compositor->get_cache_state();
         output_cache.render_buffers_commit_pending = false;
         output_cache.pending_render_buffers_size = Size2i();
-        output_cache.pending_painterly_commit = false;
     }
 
     // #1160: refuse multiview (XR/stereo) viewports before any GPU work. The
@@ -3190,11 +3100,6 @@ void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
         }
     }
 #endif
-
-    if (get_subsystem_state().painterly_renderer.is_valid() &&
-            get_subsystem_state().painterly_renderer->is_material_dirty()) {
-        get_subsystem_state().painterly_renderer->update_painterly_gpu_resources(this);
-    }
 
     // Update interactive state if needed
     if (get_interactive_state_config().state_dirty && get_subsystem_state().interactive_state_manager.is_valid()) {
@@ -4001,11 +3906,11 @@ void GaussianSplatRenderer::test_reset_output_viewport_copy_state() {
 
 void GaussianSplatRenderer::test_integrate_final_output(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_render_buffers,
         const RID &p_final_output, RID &r_render_target, const Size2i &p_viewport_size,
-        bool p_defer_commit, bool p_painterly_active, const RID &p_cached_depth) {
+        bool p_defer_commit, const RID &p_cached_depth) {
     const Ref<OutputCompositor> output_compositor = get_subsystem_state().output_compositor;
     if (output_compositor.is_valid()) {
         output_compositor->integrate_final_output(this, p_render_data, p_render_buffers, p_final_output,
-                r_render_target, p_viewport_size, p_defer_commit, p_painterly_active, p_cached_depth);
+                r_render_target, p_viewport_size, p_defer_commit, p_cached_depth);
     }
 }
 

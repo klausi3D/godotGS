@@ -1,10 +1,8 @@
 #include "render_config_orchestrator.h"
 
 #include "render_data_orchestrator.h"
-#include "painterly_pass_graph.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../interfaces/interactive_state_manager.h"
-#include "../interfaces/painterly_renderer.h"
 #include "../logger/gs_logger.h"
 #include "../resources/color_grading_resource.h"
 
@@ -14,13 +12,11 @@
 
 RenderConfigOrchestrator::RenderConfigOrchestrator(const Dependencies &p_dependencies) :
 		interactive_state_manager(p_dependencies.interactive_state_manager),
-		painterly_renderer(p_dependencies.painterly_renderer),
 		invalidate_cached_render(p_dependencies.invalidate_cached_render),
 		default_grading_changed_callable(p_dependencies.default_grading_changed_callable),
 		invalidate_grading_via_director(p_dependencies.invalidate_grading_via_director),
 		apply_interactive_state(p_dependencies.apply_interactive_state) {
 	ERR_FAIL_NULL(interactive_state_manager);
-	ERR_FAIL_NULL(painterly_renderer);
 	// Validate every injected port up front, restoring the fail-fast contract the
 	// old `ERR_FAIL_NULL(renderer)` provided. A miswired (empty) port would
 	// otherwise invoke an empty std::function / Callable and crash at use time.
@@ -136,18 +132,7 @@ void RenderConfigOrchestrator::set_painterly_enabled(bool p_enabled) {
 	if (p_enabled) {
 		warn_painterly_refused_once("painterly/enabled = true");
 	}
-	if (painterly_config.enabled == p_enabled) {
-		return;
-	}
 	painterly_config.enabled = p_enabled;
-	if (!painterly_config.enabled) {
-		if (painterly_renderer->is_valid()) {
-			PainterlyPassGraph *pass_graph = painterly_renderer->ptr()->get_pass_graph();
-			if (pass_graph) {
-				pass_graph->reset();
-			}
-		}
-	}
 }
 
 void RenderConfigOrchestrator::set_painterly_low_end_mode(bool p_enabled) {

@@ -20,7 +20,6 @@ public:
 	struct Dependencies {
 		GaussianSplatRenderer *renderer = nullptr;
 		OutputCompositor *output_compositor = nullptr;
-		PainterlyRenderer *painterly_renderer = nullptr;
 		GPUCuller *gpu_culler = nullptr;
 		GaussianSplatRenderer::ViewState *view_state = nullptr;
 		const GaussianSplatRenderer::TestDataState *test_data_state = nullptr;
@@ -57,7 +56,6 @@ public:
 private:
 	GaussianSplatRenderer *renderer = nullptr;
 	OutputCompositor *output_compositor = nullptr;
-	PainterlyRenderer *painterly_renderer = nullptr;
 	GPUCuller *gpu_culler = nullptr;
 	GaussianSplatRenderer::ViewState *view_state = nullptr;
 	const GaussianSplatRenderer::TestDataState *test_data_state = nullptr;

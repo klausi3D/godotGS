@@ -36,7 +36,6 @@ struct RenderRouteUID {
 	static constexpr const char *INSTANCE_RASTER_COMPUTE = "INSTANCE.RASTER.COMPUTE";
 	static constexpr const char *INSTANCE_RASTER_FRAGMENT = "INSTANCE.RASTER.FRAGMENT";
 	static constexpr const char *INSTANCE_RASTER_CACHED = "INSTANCE.RASTER.CACHED";
-	static constexpr const char *INSTANCE_RASTER_PAINTERLY = "INSTANCE.RASTER.PAINTERLY";
 
 	static bool is_route_uid_missing(const String &p_route_uid) {
 		return p_route_uid.is_empty() ||

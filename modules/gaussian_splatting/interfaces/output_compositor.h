@@ -75,7 +75,7 @@ public:
     using TextureFormatCallback = std::function<RD::TextureFormat(RenderingDevice *, RID)>;
     void set_texture_format_callback(TextureFormatCallback p_callback) { texture_format_callback = p_callback; }
 
-    // Set internal render size (from painterly pass graph)
+    // Set internal render size (the raster's internal size)
     void set_internal_render_size(const Size2i &p_size) { internal_render_size = p_size; }
 
     // Cached framebuffer entry. `last_access_id` is bumped on every hit/insert
@@ -124,19 +124,17 @@ public:
         Size2i cached_render_viewport_size = Size2i();
         Size2i cached_render_internal_size = Size2i();
         RID cached_render_depth;
-        bool cached_render_painterly = false;
         uint64_t cached_render_content_generation = 0;
         uint64_t cached_render_cull_config_signature = 0;
         uint64_t cached_render_color_grading_signature = 0;
         uint64_t cached_render_lighting_signature = 0;
-        // Raster inputs outside every other signature (#1162): painterly config,
+        // Raster inputs outside every other signature (#1162):
         // debug/preview toggles, pipeline features, low-pass filter, Jacobian
         // diagnostics, interactive state. See
         // RenderPipelineStages::compute_raster_params_signature().
         uint64_t cached_render_raster_params_signature = 0;
         bool render_buffers_commit_pending = false;
         Size2i pending_render_buffers_size = Size2i();
-        bool pending_painterly_commit = false;
         HashMap<uint64_t, CachedFramebuffer> cached_framebuffers;
         HashMap<uint64_t, FramebufferValidationCacheEntry> framebuffer_validation_cache;
     };
@@ -159,14 +157,14 @@ public:
     // silent-reuse trap by forgetting one argument.
     bool can_reuse_cached_render(const Transform3D &p_view_transform, const Projection &p_projection,
             const Projection &p_gpu_projection,
-            const Size2i &p_viewport_size, bool p_painterly_active, const RID &p_final_render_texture,
+            const Size2i &p_viewport_size, const RID &p_final_render_texture,
             uint64_t p_content_generation = 0,
             uint64_t p_cull_config_signature = 0,
             uint64_t p_color_grading_signature = 0, uint64_t p_lighting_signature = 0,
             bool p_require_valid_depth = false, uint64_t p_raster_params_signature = 0) const;
     void update_render_cache_signature(const Transform3D &p_view_transform, const Projection &p_projection,
             const Projection &p_gpu_projection,
-            const Size2i &p_viewport_size, bool p_painterly_active, const RID &p_cached_depth,
+            const Size2i &p_viewport_size, const RID &p_cached_depth,
             const Size2i &p_internal_size, const RID &p_final_render_texture,
             uint64_t p_content_generation = 0,
             uint64_t p_cull_config_signature = 0,
@@ -176,7 +174,7 @@ public:
     // Integrate final output into the viewport or render target (moved from renderer)
     void integrate_final_output(GaussianSplatRenderer *p_renderer, RenderDataRD *p_render_data, RenderSceneBuffersRD *render_buffers_rd,
             const RID &p_final_output, RID &r_render_target, const Size2i &p_viewport_size, bool p_defer_commit,
-            bool p_painterly_active, const RID &p_cached_depth);
+            const RID &p_cached_depth);
 
     // Statistics
     uint32_t get_cached_framebuffer_count() const { return output_cache.cached_framebuffers.size(); }

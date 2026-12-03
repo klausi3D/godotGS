@@ -7,7 +7,6 @@
  * - Tile-based rasterization via the global composite sort pipeline
  * - GPU radix sorting for depth ordering
  * - Frustum culling and LOD
- * - Painterly post-processing effects
  * - Performance monitoring and debug visualization
  */
 
@@ -42,8 +41,9 @@
 #include "../core/gaussian_splat_world_submission_contract.h"
 #include "../core/gs_project_settings.h"
 #include "../painterly/painterly_material.h"
-#include "painterly_pass_graph.h"
-#include "../interfaces/painterly_renderer.h"
+// TileRasterizer used to arrive through ../interfaces/painterly_renderer.h (deleted in PR-11b-2);
+// the renderer facade and its orchestrators call into it, so it is included here directly.
+#include "../interfaces/tile_rasterizer.h"
 #include "gpu_memory_stream.h"
 #include "gaussian_gpu_layout.h"
 #include "hlod_contract_lifecycle.h"
@@ -88,7 +88,6 @@ class GPUCuller;
 class OutputCompositor;
 class GPUSortingPipeline;
 class OverflowAutoTuner;
-class PainterlyMaterialManager;
 class RenderPipelineStages;
 class RenderDeviceOrchestrator;
 class RenderDebugStateOrchestrator;
@@ -221,8 +220,6 @@ public:
         bool gaussian_shader_initialized = false;
     };
 
-    // Phase 15: painterly_stroke_density_buffer removed - now managed by PainterlyMaterialManager
-
     // Phase 8: Legacy frustum cull buffers removed - now managed by GPUCuller interface
     // Phase 8: Resource tracking HashMaps removed - now managed by RenderDeviceManager
 
@@ -295,7 +292,6 @@ public:
     using DiagnosticsState = GaussianRenderFrame::DiagnosticsState;
     using JacobianDebugConfig = GaussianRenderDebug::JacobianDebugConfig;
     using SplatAuditSummary = GaussianRenderDebug::SplatAuditSummary;
-    using PainterlyCompositePushConstant = GaussianRenderPipeline::PainterlyCompositePushConstant;
     using RenderFramePlan = GaussianRenderPipeline::RenderFramePlan;
     using StageMetrics = GaussianRenderPipeline::StageMetrics;
     using PipelineEvent = GaussianRenderPipeline::PipelineEvent;
@@ -399,7 +395,6 @@ public:
             const RenderFramePlan *frame_plan = nullptr; // Set before render_sorted_splats_with_context().
 
             // -- Optional: null disables the corresponding feature ------------
-            PainterlyRenderer *painterly_renderer = nullptr;
             JacobianDebugConfig *jacobian_debug = nullptr;
 
             /// Validate that all critical pointers are populated.
@@ -424,7 +419,7 @@ public:
                 // NOTE: frame_plan is a borrowed pointer to a stack local owned by the caller
                 // scope (see render_pipeline_stages.cpp / render_instancing_orchestrator.cpp).
                 // Consumers must not store or defer it past the originating scope.
-                // painterly_renderer and jacobian_debug are optional.
+                // jacobian_debug is optional.
                 return true;
             }
         } deps;
@@ -436,7 +431,6 @@ public:
 
         virtual OutputCompositor *get_output_compositor() const = 0;
         virtual GPUCuller *get_gpu_culler() const = 0;
-        virtual PainterlyRenderer *get_painterly_renderer() const = 0;
         virtual GPUSortingPipeline *get_sorting_pipeline() const = 0;
         virtual RenderingDevice *get_rendering_device() const = 0;
 
@@ -479,7 +473,6 @@ public:
 
         OutputCompositor *get_output_compositor() const override;
         GPUCuller *get_gpu_culler() const override;
-        PainterlyRenderer *get_painterly_renderer() const override;
         GPUSortingPipeline *get_sorting_pipeline() const override;
         RenderingDevice *get_rendering_device() const override;
 
@@ -579,7 +572,6 @@ public:
         uint64_t raster_params_signature = 0;
         float sort_time_ms = 0.0f;
         IndexDomain sorted_index_domain = IndexDomain::UNKNOWN;
-        bool painterly_requested = false;
         StageMetrics *metrics = nullptr;
         const IFrameStateView *state_view = nullptr;
         IFrameMutationAccess *mutation_access = nullptr;
@@ -600,8 +592,6 @@ public:
 public:
     PerformanceState performance_state;
     TestDataState test_data_state;
-
-    // Phase 15: painterly texture RIDs removed - now managed by PainterlyMaterialManager
 
     // Tile-based renderer
     TileRendererState tile_renderer_state;
@@ -680,7 +670,6 @@ public:
     // Removed: _generate_test_splats (dead code)
     Error _update_gpu_buffers_with_real_data(); // Replace test data with real PLY data
     void _initialize_shaders();
-    void _initialize_painterly_pipeline();
     void _create_gpu_resources_safe();
     RenderingDevice *_get_submission_device();
     RenderingDevice *_peek_submission_device() const;
@@ -800,8 +789,6 @@ public:
             const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Projection &p_render_projection,
             const LocalVector<Transform3D> &p_instance_transforms);
     CullStageOutput _cull_for_view(const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Size2i &p_viewport_size);
-    RID _get_painterly_depth_texture() const;
-    void _on_painterly_material_changed();
     void _synchronize_tile_submission(RenderingDevice *p_device, const char *p_context);
 
     // Only the TESTS_ENABLED forcing control of render_shadow_depth_map() writes through the blit (one-route PR-2 deleted
@@ -1154,7 +1141,6 @@ public:
     void clear_debug_overlay_dirty_flags();
     const Gaussian *get_streamed_gaussian(uint32_t p_index) const { return _get_streamed_gaussian(p_index); }
     void apply_debug_options_to_render_params(TileRenderer::RenderParams &r_params) const;
-    RID get_painterly_depth_texture() const { return _get_painterly_depth_texture(); }
     void synchronize_tile_submission(RenderingDevice *p_device, const char *p_context) { _synchronize_tile_submission(p_device, p_context); }
     bool ensure_sort_rendering_device(const char *p_context) override;
     RenderingDevice *get_sort_rendering_device() const override;
@@ -2285,7 +2271,6 @@ public:
 // those already-guarded definitions prove the module builds cleanly with these
 // declarations behind the same guard.
 #ifdef TESTS_ENABLED
-    void test_override_rendering_device(RenderingDevice *p_device);
     void test_set_hlod_publication_failure(int p_failure);
     void test_set_hlod_route_limit_override(int64_t p_bytes);
     void test_set_storage_buffer_range_override(int64_t p_bytes);
@@ -2314,7 +2299,7 @@ public:
     void test_reset_output_viewport_copy_state();
     void test_integrate_final_output(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_render_buffers,
             const RID &p_final_output, RID &r_render_target, const Size2i &p_viewport_size,
-            bool p_defer_commit, bool p_painterly_active, const RID &p_cached_depth);
+            bool p_defer_commit, const RID &p_cached_depth);
     void test_set_test_splats(const Vector<Vector3> &p_positions, const Vector<Vector3> &p_scales = Vector<Vector3>());
     int test_cull_visible_count(const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Size2i &p_viewport_size);
     SortStageSummary test_sort_for_view(const Transform3D &p_world_to_camera_transform,

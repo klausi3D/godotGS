@@ -581,9 +581,7 @@ void DebugOverlaySystem::rebuild_renderer_performance_hud_lines(const DebugOverl
             } else {
                 debug_state.hud_lines.push_back(vformat("Sort: skipped (in %d)", stage_metrics.sort.input_count));
             }
-            const char *raster_label = stage_metrics.raster.reused_cached_render
-                    ? "cached"
-                    : (stage_metrics.raster.painterly_active ? "painterly" : "baseline");
+            const char *raster_label = stage_metrics.raster.reused_cached_render ? "cached" : "baseline";
             debug_state.hud_lines.push_back(vformat("Raster: %s", raster_label));
             if (stage_metrics.composite_executed) {
                 debug_state.hud_lines.push_back(String("Composite: executed"));

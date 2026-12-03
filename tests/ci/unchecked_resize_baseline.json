@@ -28,7 +28,6 @@
     "modules/gaussian_splatting/editor/gaussian_thumbnail_generator.cpp::GaussianThumbnailGenerator::_project_to_canvas::r_hits.resize(p_size*p_size)",
     "modules/gaussian_splatting/interfaces/gpu_sorting_pipeline.cpp::GPUSortingPipeline::populate_gpu_positions::run_data.resize(count)",
     "modules/gaussian_splatting/interfaces/gpu_sorting_pipeline.cpp::GPUSortingPipeline::populate_gpu_positions::source_indices.resize(p_visible_splats)",
-    "modules/gaussian_splatting/interfaces/painterly_material_manager.cpp::PainterlyMaterialManager::update_resources::data.resize(stroke_density_sample_count*sizeof(float))",
     "modules/gaussian_splatting/io/gaussian_splat_world_io.cpp::_load_gsplatworld_resource::all_indices.resize(total_indices)",
     "modules/gaussian_splatting/io/gaussian_splat_world_io.cpp::_load_gsplatworld_resource::chunks.resize(chunk_records.size())",
     "modules/gaussian_splatting/io/gaussian_splat_world_io.cpp::_load_gsplatworld_resource::compressed_data.resize(compressed_size)",

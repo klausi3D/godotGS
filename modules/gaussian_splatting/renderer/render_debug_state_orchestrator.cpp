@@ -218,14 +218,6 @@ static String _fallback_reason_to_string(GaussianSplatRenderer::RenderFallbackRe
 			return "rendering_device_unavailable";
 		case GaussianSplatRenderer::RenderFallbackReason::RASTER_REUSED_CACHED_RENDER:
 			return "raster_reused_cached_render";
-		case GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_UNAVAILABLE:
-			return "painterly_unavailable";
-		case GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_PASS_GRAPH_UNAVAILABLE:
-			return "painterly_pass_graph_unavailable";
-		case GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_MATERIAL_UNAVAILABLE:
-			return "painterly_material_unavailable";
-		case GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_RENDER_FAILED:
-			return "painterly_render_failed";
 		case GaussianSplatRenderer::RenderFallbackReason::TILE_FALLBACK_FAILED:
 			return "tile_fallback_failed";
 		case GaussianSplatRenderer::RenderFallbackReason::OUTPUT_COMPOSITOR_UNAVAILABLE:
@@ -270,7 +262,6 @@ static Dictionary _raster_output_to_dict(const GaussianSplatRenderer::RasterStag
 	out["depth"] = p_output.depth.is_valid() ? static_cast<int64_t>(p_output.depth.get_id()) : int64_t(0);
 	out["internal_width"] = p_output.internal_size.x;
 	out["internal_height"] = p_output.internal_size.y;
-	out["painterly_active"] = p_output.painterly_active;
 	out["reused_cached_render"] = p_output.reused_cached_render;
 	out["render_time_ms"] = p_output.render_time_ms;
 	out["raster_path"] = p_output.raster_path;
@@ -807,7 +798,7 @@ void RenderDebugStateOrchestrator::clear_overlay_dirty_flags() {
 
 void RenderDebugStateOrchestrator::apply_debug_options_to_render_params(TileRenderer::RenderParams &r_params) const {
 	// Phase 8: Centralized debug options setup for render params
-	// Used by painterly G-buffer population and _render_tile_fallback
+	// Used by _render_tile_fallback
 	if (tile_renderer->is_valid()) {
 		tile_renderer->ptr()->set_debug_binning_counters_enabled(debug_config.enable_binning_counters);
 	}
