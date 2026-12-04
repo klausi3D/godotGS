@@ -1804,6 +1804,18 @@ bool RenderStreamingOrchestrator::render_streaming_frame(RenderDataRD *p_render_
 
 	if (streaming_system) {
 		InstancePipelineBuffers buffers = renderer->instance_pipeline_buffers;
+		// The chunk route never draws an HLOD draw list. Since PR-11a-1 the contract an HLOD bundle leaves bound between
+		// frames is its idle RELATIVE bundle (path (c), the non-relative canonical copy, is gone), so its HLOD-only fields
+		// must not carry over into this route's contract: the sort would bind the bundle's draw list and page table,
+		// which a released bundle has freed.
+		buffers.hlod_relative = false;
+		buffers.hlod_draw_entry_buffer = RID();
+		buffers.hlod_page_table_buffer = RID();
+		buffers.hlod_page_owner_buffer = RID();
+		buffers.hlod_source_generation = 0;
+		buffers.hlod_content_generation = 0;
+		buffers.hlod_origin_revision = 0;
+		buffers.hlod_draw_count = 0;
 		if (resource_state.instance_buffer.is_valid()) {
 			buffers.instance_buffer = resource_state.instance_buffer;
 		}

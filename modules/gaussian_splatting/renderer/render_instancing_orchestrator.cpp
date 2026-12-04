@@ -192,9 +192,12 @@ void RenderInstancingOrchestrator::render_instanced(RenderDataRD *p_render_data,
 		if (instance_count == 1 && instance_xform == Transform3D()) {
 			renderer->prepare_hlod_frame(frame_context);
 		} else if (renderer->get_resource_state().has_hlod_prepared_bundle()) {
-			// This increment admits only the resident identity shim. Preserve the
-			// caller's real transform/aggregation semantics on the canonical route.
-			renderer->publish_hlod_bundle(false);
+			// This increment admits only the resident identity shim. A non-identity or repeated transform is refused
+			// loudly and draws no world splat: PR-11a-1 deleted the canonical GPU-culled copy (path (c)) it drew before.
+			renderer->publish_hlod_bundle(false); // The idle bundle: an empty draw list.
+			if (frame_context.pass_kind == GaussianSplatRenderer::RenderPassKind::MAIN_VIEW) {
+				renderer->note_hlod_view_refusal("unsupported_instance_transform_domain");
+			}
 			auto &hlod_state = renderer->get_resource_state();
 			hlod_state.hlod_frame_active = false;
 			hlod_state.hlod_cut_telemetry.valid = false;

@@ -1611,8 +1611,8 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_drawn_nodes_contiguous_total"] = int64_t(resource_state.hlod_drawn_nodes_contiguous_total);
     // #1466: the published bundles' device bytes, and the host bytes their creation staged (payload vectors that
     // RenderingDevice copies through a transfer staging buffer). A buffer cleared on the device stages nothing.
-    stats["hlod_bundle_device_bytes"] = int64_t(resource_state.hlod_canonical.bytes + resource_state.hlod_relative.bytes);
-    stats["hlod_bundle_host_staged_bytes"] = int64_t(resource_state.hlod_canonical.host_staged_bytes + resource_state.hlod_relative.host_staged_bytes);
+    stats["hlod_bundle_device_bytes"] = int64_t(resource_state.hlod_relative.bytes);
+    stats["hlod_bundle_host_staged_bytes"] = int64_t(resource_state.hlod_relative.host_staged_bytes);
     // BV-17: the streamed atlas limit the last streamed publication was priced against, and what bound it
     // (ledger_share, buffer_limit, override, unknown_heap_staging_ceiling, no_ledger_share; none without a streamed bundle).
     stats["hlod_stream_atlas_limit_bytes"] = int64_t(resource_state.hlod_stream_atlas_limit_bytes);
@@ -1958,6 +1958,13 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_reason"] = resource_state.hlod_reason;
     stats["hlod_last_refusal_reason"] = resource_state.hlod_last_refusal_reason;
     stats["hlod_refused_views"] = int64_t(resource_state.hlod_refused_views);
+    // PR-11a-1: every refused main view per reason key (each also counted above), and the multi-view (XR) refusals.
+    Dictionary hlod_refused_by_reason;
+    for (const KeyValue<String, uint64_t> &entry : resource_state.hlod_refused_views_by_reason) {
+        hlod_refused_by_reason[entry.key] = int64_t(entry.value);
+    }
+    stats["hlod_refused_views_by_reason"] = hlod_refused_by_reason;
+    stats["hlod_multiview_refused_views"] = int64_t(resource_state.hlod_multiview_refused_views);
     stats["hlod_lod_off_not_admitted_frames"] = int64_t(resource_state.hlod_lod_off_not_admitted_frames);
     // Current submitted world's tie layout; no world means no folding. The
     // full baked node ID remains available to history and quantized addressing.
@@ -2028,14 +2035,14 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // bit patterns may be negative when exposed through Variant's signed int.
     const auto &hlod_bound = const_renderer->get_instance_pipeline_buffers();
     const RID hlod_bound_atlas = hlod_bound.atlas_gaussian_buffer;
-    const RID hlod_canonical_atlas = resource_state.hlod_canonical.buffers.atlas_gaussian_buffer;
+    // PR-11a-1: the route's one bundle (the canonical whole-tree bundle of path (c) is gone with its stats).
+    const RID hlod_relative_atlas = resource_state.hlod_relative.buffers.atlas_gaussian_buffer;
     stats["hlod_bound_atlas_valid"] = hlod_bound_atlas.is_valid();
-    stats["hlod_canonical_atlas_valid"] = hlod_canonical_atlas.is_valid();
+    stats["hlod_relative_atlas_valid"] = hlod_relative_atlas.is_valid();
     stats["hlod_bound_atlas_rid"] = int64_t(hlod_bound_atlas.get_id());
-    stats["hlod_canonical_atlas_rid"] = int64_t(hlod_canonical_atlas.get_id());
+    stats["hlod_relative_atlas_rid"] = int64_t(hlod_relative_atlas.get_id());
     stats["hlod_bound_relative"] = hlod_bound.hlod_relative;
     stats["hlod_bound_source_generation"] = int64_t(hlod_bound.hlod_source_generation);
-    stats["hlod_canonical_world_submission_active"] = resource_state.hlod_canonical.buffers.world_submission_active;
     stats["hlod_relative_world_submission_active"] = resource_state.hlod_relative.buffers.world_submission_active;
     stats["renderer_device_object_id"] = rendering_device ? int64_t(rendering_device->get_instance_id()) : int64_t(0);
     stats["stage_cull_route_uid"] = debug_state.last_stage_metrics_valid ? debug_state.last_stage_metrics.cull_result.route_uid : String();

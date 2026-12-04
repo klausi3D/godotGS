@@ -30,6 +30,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A view the HLOD route refuses draws no world splat on a whole-tree world either** (one-route ADR §12.7, PR-11a-1).
+  Path (c), the canonical GPU-culled whole-tree copy of the HLOD bundle, is deleted. A resident (whole-tree) HLOD world
+  used to draw that copy in every view the route refused: a budget or ledger refusal (`route_memory_limit`,
+  `hlod_view_size_memory_limit`, `tile_capacity_warmup_or_memory_limit`, `overlap_capacity_unavailable`, ...), an origin
+  shift (`hlod_world_origin_shifted`), a non-identity or repeated instance transform
+  (`unsupported_instance_transform_domain`) and non-main passes. It now behaves like a streamed world: the view draws no
+  world splat, and the objects it already admitted still draw. A refusal before the objects are admitted (every budget and
+  ledger key) draws nothing of the route. The world is not moved to streaming. Each refusal keeps its own key in
+  `hlod_reason` and `hlod_last_refusal_reason`, is counted per key in the new render stat `hlod_refused_views_by_reason`
+  (and in `hlod_refused_views`), and warns once per world and key. A multi-view (XR, `view_count != 1`) view has its own
+  key `hlod_view_multiview_unsupported` and counter `hlod_multiview_refused_views` (it was `unsupported_view_or_material`
+  at the route's gate; the renderer skips such viewports before any GPU work, #1160). The bundle holds only the relative
+  copy, so a whole-tree world and an objects-only bundle allocate less device memory. The render stats
+  `hlod_canonical_atlas_valid`, `hlod_canonical_atlas_rid` and `hlod_canonical_world_submission_active` are replaced by
+  `hlod_relative_atlas_valid` and `hlod_relative_atlas_rid`.
+
 - **A resident `GaussianSplatWorld3D` world without an HLOD tree gets one at submission and takes the HLOD route**
   (one-route ADR §12.7, PR-6, owner decision OD-1, case C2b). A world whose payload is in memory
   (`set_gaussian_data()`, not a streamed file) and has no tree used to draw on the chunk route. The node now bakes a
@@ -71,8 +87,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     reported: the render stat `hlod_world_producer_reason` is `hlod_world_without_snapshot:<cause>`,
     `hlod_world_producer_dropped_frames` counts the main views that dropped it, and the renderer warns once per cause.
     A world without node instances is unchanged.
-  - Views the HLOD route does not serve (orthographic, multi-view, non-main passes) draw the objects through the bundle's
-    GPU-culled canonical copy, as before.
+  - Views the HLOD route does not serve (orthographic, multi-view, non-main passes) drew the objects through the bundle's
+    GPU-culled canonical copy; that copy is deleted since PR-11a-1 (see above).
 - **Behaviour change: a world with an HLOD tree takes the HLOD route automatically** (ADR
   `docs/architecture/adr-one-route-many-producers.md` §4.7, decision 5).
   - A `GaussianSplatWorld3D` whose world carries an HLOD tree now draws on the HLOD route together with its

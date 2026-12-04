@@ -698,7 +698,7 @@ class ShadowCasterCurrentRowsTests(unittest.TestCase):
         self.assertLess(position, outer.index("hlod_edit_committed_here()"), "edited-world fallback must not bypass terminal refusal")
         self.assertLess(position, outer.index("resident_atlas_override_mb"), "canonical fallback must not pack fresh rows after refusal")
 
-        for method, result in (("idle_hlod_streaming_bundle", "false"), ("publish_hlod_bundle", "false"),
+        for method, result in (("idle_hlod_bundle", "false"), ("publish_hlod_bundle", "false"),
                                ("try_publish_hlod_resident_contract", "-1")):
             body, _ = block_after(r"(?:bool|int)\s+GaussianSplatRenderer::" + method + r"\([^{}]*\)", publisher)
             guard, _ = block_after(r"if\s*\(\s*hlod_shadow_colour_refused\(\)\s*\|\|\s*"

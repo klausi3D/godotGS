@@ -1231,6 +1231,23 @@ TEST_CASE("[GaussianSplatting] Multiview viewports are refused with a skip route
 	CHECK_MESSAGE(stats.get("route_uid", String()) == String(RenderRouteUID::COMMON_SKIP_MULTIVIEW_UNSUPPORTED),
 			vformat("Expected the multiview skip route, got '%s'", String(stats.get("route_uid", String()))));
 	CHECK(String(stats.get("route_label", String())).contains("multiview"));
+
+	// PR-11a-1: the refusal has its own key and counter, per refused frame (a second frame counts again). Path (c), the
+	// canonical whole-tree copy a resident HLOD world drew in a refused view, is gone, so the refusal must be loud.
+	const Dictionary first_stats = renderer->get_render_stats();
+	CHECK(int64_t(first_stats.get("hlod_multiview_refused_views", -1)) == 1);
+	CHECK(String(first_stats.get("hlod_last_refusal_reason", String())) == String("hlod_view_multiview_unsupported"));
+	const Dictionary first_by_reason = first_stats.get("hlod_refused_views_by_reason", Dictionary());
+	CHECK(int64_t(first_by_reason.get("hlod_view_multiview_unsupported", 0)) == 1);
+	renderer->render_scene_instance(&render_data);
+	const Dictionary second_stats = renderer->get_render_stats();
+	CHECK(int64_t(second_stats.get("hlod_multiview_refused_views", -1)) == 2);
+	const Dictionary second_by_reason = second_stats.get("hlod_refused_views_by_reason", Dictionary());
+	CHECK(int64_t(second_by_reason.get("hlod_view_multiview_unsupported", 0)) == 2);
+	// A single-view frame is not a multi-view refusal.
+	scene_data.view_count = 1;
+	renderer->render_scene_instance(&render_data);
+	CHECK(int64_t(renderer->get_render_stats().get("hlod_multiview_refused_views", -1)) == 2);
 }
 
 TEST_CASE("[GaussianSplatting] Instanced readiness gate requires quantization buffer when enabled") {

@@ -11,9 +11,9 @@ const SAMPLE_KEYS := [
 	"frame_count", "hlod_active", "hlod_reason", "hlod_selected_nodes",
 	"hlod_selected_splats", "hlod_selected_parents", "hlod_source_generation",
 	"hlod_content_generation", "hlod_view_epoch", "hlod_bound_source_generation",
-	"hlod_bound_relative", "hlod_bound_atlas_valid", "hlod_canonical_atlas_valid",
-	"hlod_bound_atlas_rid", "hlod_canonical_atlas_rid",
-	"hlod_canonical_world_submission_active", "hlod_relative_world_submission_active",
+	"hlod_bound_relative", "hlod_bound_atlas_valid", "hlod_relative_atlas_valid",
+	"hlod_bound_atlas_rid", "hlod_relative_atlas_rid",
+	"hlod_relative_world_submission_active",
 	"renderer_device_object_id", "stage_metrics_valid", "stage_cull_route_uid",
 	"cull_route_uid", "cull_route_reason", "hlod_cpu_cut_usec", "hlod_cpu_prepare_usec",
 	"hlod_cpu_prepare_timing_scope", "stage_cull_time_ms", "culling_time_ms",
@@ -73,8 +73,8 @@ func _check_sample(sample: Dictionary) -> bool:
 	var exact := {
 		"hlod_active": true, "hlod_reason": "active", "hlod_selected_nodes": 1,
 		"hlod_selected_splats": 2, "hlod_selected_parents": 0,
-		"hlod_bound_relative": false, "hlod_bound_atlas_valid": true,
-		"hlod_canonical_atlas_valid": true, "hlod_canonical_world_submission_active": false,
+		"hlod_bound_relative": true, "hlod_bound_atlas_valid": true,
+		"hlod_relative_atlas_valid": true,
 		"hlod_relative_world_submission_active": false, "stage_metrics_valid": true,
 		"stage_cull_route_uid": CPU_ROUTE, "cull_route_uid": CPU_ROUTE,
 		"cull_route_reason": CPU_REASON,
@@ -88,10 +88,11 @@ func _check_sample(sample: Dictionary) -> bool:
 		if not _check(sample[key] == exact[key], "%s: expected %s, got %s" % [key, exact[key], sample[key]]):
 			return false
 	# ObjectID/RID are signed Variant integers; negative values can be valid.
-	for key in ["hlod_source_generation", "hlod_view_epoch", "hlod_bound_atlas_rid", "hlod_canonical_atlas_rid", "renderer_device_object_id", "server_device_object_id"]:
+	for key in ["hlod_source_generation", "hlod_view_epoch", "hlod_bound_atlas_rid", "hlod_relative_atlas_rid", "renderer_device_object_id", "server_device_object_id"]:
 		if not _check(int(sample[key]) != 0, "%s must be nonzero" % key):
 			return false
-	if not _check(sample["hlod_bound_atlas_rid"] == sample["hlod_canonical_atlas_rid"], "Canonical atlas was not restored"):
+	# PR-11a-1: between frames the route's one (relative) bundle is bound idle; there is no canonical bundle to restore.
+	if not _check(sample["hlod_bound_atlas_rid"] == sample["hlod_relative_atlas_rid"], "The idle relative bundle was not restored"):
 		return false
 	if not _check(sample["hlod_bound_source_generation"] == sample["hlod_source_generation"], "Restored bundle has a different source generation"):
 		return false
@@ -111,14 +112,14 @@ func _check_sample(sample: Dictionary) -> bool:
 
 func _orthographic_sample_mismatch(sample: Dictionary) -> String:
 	# One-route PR-9: an orthographic main view takes the relative HLOD cut, exactly as the perspective view above does
-	# (the CPU view admission and selection, the restored canonical atlas), with its screen error from the orthographic
+	# (the CPU view admission and selection, the restored idle relative bundle), with its screen error from the orthographic
 	# pixels per metre instead of the distance. Path (c), the GPU-culled canonical mode, is no longer its route.
 	var exact := {
 		"camera_projection": Camera3D.PROJECTION_ORTHOGONAL,
 		"hlod_active": true, "hlod_reason": "active",
 		"hlod_selected_nodes": 1, "hlod_selected_splats": 2, "hlod_selected_parents": 0,
-		"hlod_bound_relative": false, "hlod_bound_atlas_valid": true,
-		"hlod_canonical_atlas_valid": true, "hlod_canonical_world_submission_active": false,
+		"hlod_bound_relative": true, "hlod_bound_atlas_valid": true,
+		"hlod_relative_atlas_valid": true,
 		"hlod_relative_world_submission_active": false, "stage_metrics_valid": true,
 		"stage_cull_route_uid": CPU_ROUTE, "cull_route_uid": CPU_ROUTE,
 		"cull_route_reason": CPU_REASON,
@@ -138,7 +139,7 @@ func _check_orthographic_sample(sample: Dictionary, last_positive: Dictionary) -
 	if not _check(mismatch.is_empty(), mismatch):
 		return false
 	# The prepared source and valid restored atlas survive the lens change: the same world, bundle and device.
-	for key in ["hlod_source_generation", "hlod_bound_source_generation", "hlod_bound_atlas_rid", "hlod_canonical_atlas_rid", "renderer_device_object_id", "server_device_object_id"]:
+	for key in ["hlod_source_generation", "hlod_bound_source_generation", "hlod_bound_atlas_rid", "hlod_relative_atlas_rid", "renderer_device_object_id", "server_device_object_id"]:
 		if not _check(int(sample[key]) != 0 and sample[key] == last_positive[key], "Orthographic %s differs from the admitted perspective identity" % key):
 			return false
 	for key in ["engine_frame", "frame_count"]:
@@ -206,10 +207,13 @@ func _check_orthographic_relative(camera: Camera3D, rd: RenderingDevice, last_po
 
 
 # PR-9 negative control: with GS_HLOD_ORTHO_REFUSAL_CONTROL=1 (read by test builds only) the orthographic view is refused
-# as before PR-9 and draws on path (c), the GPU-culled canonical mode. Two consecutive such frames after the relative proof,
-# then the variable is cleared again. The deadline binds the pass.
+# as before PR-9. Since PR-11a-1 a refused view of a whole-tree world draws NO world splat (path (c), the GPU-culled
+# canonical whole tree it drew before, is gone): two consecutive such frames, counted under the view's key, with an all-black
+# target (this scene has no objects), after the relative proof; then the variable is cleared again. The deadline binds the pass.
 func _check_orthographic_refusal_control(rd: RenderingDevice, deadline: int) -> bool:
 	var after_frame := int(_metrics["orthographic_samples"][-1]["frame_count"])
+	var before: Dictionary = _renderer.get_render_stats()
+	var by_reason_before := int((before.get("hlod_refused_views_by_reason", {}) as Dictionary).get("unsupported_view_or_material", 0))
 	OS.set_environment("GS_HLOD_ORTHO_REFUSAL_CONTROL", "1")
 	var previous: Dictionary = {}
 	var last := {}
@@ -221,12 +225,22 @@ func _check_orthographic_refusal_control(rd: RenderingDevice, deadline: int) -> 
 		var stats := _renderer.get_render_stats()
 		if int(stats.get("frame_count", -1)) <= after_frame:
 			continue
+		var image := get_root().get_texture().get_image()
+		var nonblack := -1
+		if image != null and not image.is_empty():
+			nonblack = 0
+			for y in range(image.get_height()):
+				for x in range(image.get_width()):
+					var pixel := image.get_pixel(x, y)
+					if pixel.r != 0.0 or pixel.g != 0.0 or pixel.b != 0.0:
+						nonblack += 1
 		last = {"frame_count": int(stats.get("frame_count", -1)), "hlod_active": stats.get("hlod_active", null),
-				"hlod_reason": stats.get("hlod_reason", ""), "cull_route_uid": stats.get("cull_route_uid", ""),
-				"sorted_splats": stats.get("sorted_splats", -1), "rendered_content": _renderer.has_rendered_content(),
+				"hlod_reason": stats.get("hlod_reason", ""), "hlod_world_draw_records": int(stats.get("hlod_world_draw_records", -1)),
+				"hlod_bound_relative": stats.get("hlod_bound_relative", null),
+				"refused_by_reason": int((stats.get("hlod_refused_views_by_reason", {}) as Dictionary).get("unsupported_view_or_material", 0)),
+				"refused_by_reason_before": by_reason_before, "image_nonblack_rgb_pixels": nonblack,
 				"server_device_object_id": rd.get_instance_id()}
-		var refused: bool = last["hlod_active"] == false and str(last["hlod_reason"]) == "unsupported_view_or_material" \
-				and str(last["cull_route_uid"]) == "INSTANCE.CULL.GPU" and int(last["sorted_splats"]) == 2 and bool(last["rendered_content"])
+		var refused: bool = last["hlod_active"] == false and str(last["hlod_reason"]) == "unsupported_view_or_material" 				and int(last["hlod_world_draw_records"]) == 0 and bool(last["hlod_bound_relative"]) 				and int(last["refused_by_reason"]) > by_reason_before and int(last["image_nonblack_rgb_pixels"]) == 0
 		if not refused:
 			previous = {}
 			continue
@@ -236,7 +250,7 @@ func _check_orthographic_refusal_control(rd: RenderingDevice, deadline: int) -> 
 		previous = last
 	OS.unset_environment("GS_HLOD_ORTHO_REFUSAL_CONTROL")
 	_metrics["orthographic_refusal_control"] = last
-	if not _check(proved, "Negative control: GS_HLOD_ORTHO_REFUSAL_CONTROL=1 did not move the orthographic view to path (c) within the deadline; last: %s" % str(last)):
+	if not _check(proved, "Negative control: GS_HLOD_ORTHO_REFUSAL_CONTROL=1 did not refuse the orthographic view with no world splat drawn within the deadline; last: %s" % str(last)):
 		return false
 	return _check(Time.get_ticks_msec() < deadline, "Orthographic negative control completed after its deadline")
 
@@ -298,7 +312,8 @@ func _check_current_publication(observation: Dictionary, source: GaussianData, c
 		return false
 	if not _check(observation["input_current"] and int(observation["input_source_generation"]) != 0, "Current HLOD input snapshot missing"):
 		return false
-	return _check(observation["bound_atlas_count"] == count and observation["source_leaf_count"] == count, "Current complete leaf atlas missing")
+	# The bound atlas is complete: every leaf, then (relative bundle, PR-11a-1) every parent the hook packed and compared.
+	return _check(observation["bound_atlas_count"] == count + int(observation.get("bound_parent_count", -1)) and observation["source_leaf_count"] == count, "Current complete leaf atlas missing")
 
 
 func _check_current_gpu_count(observation: Dictionary, expected_count: int, active: bool) -> bool:
@@ -332,6 +347,7 @@ func _step_deadline() -> int:
 
 
 func _wait_publication(source: GaussianData, count: int, active: bool, reason: String, deadline: int, after_frame: int, instance_before: Dictionary = {}) -> Dictionary:
+	var last_seen := "no observation"
 	while Time.get_ticks_msec() < deadline:
 		await RenderingServer.frame_post_draw
 		var observation := await _observe_publication(deadline)
@@ -341,6 +357,7 @@ func _wait_publication(source: GaussianData, count: int, active: bool, reason: S
 			if bool(observation.get("fatal", false)):
 				_fail("Admitted publication readback failed: %s" % observation["error"])
 				return {}
+			last_seen = "observation error %s" % observation["error"]
 			continue # Only a genuinely absent or obsolete contract is warmup.
 		var stats: Dictionary = observation["stats"]
 		if int(stats["frame_count"]) <= after_frame or int(observation["engine_frame"]) <= _last_publication_engine_frame:
@@ -353,7 +370,7 @@ func _wait_publication(source: GaussianData, count: int, active: bool, reason: S
 		else:
 			continue
 		if not instance_before.is_empty():
-			for key in ["source_data_id", "source_revision", "source_leaf_hex", "input_source_generation", "device_instance_id", "current_grading_generation", "grading_hex", "relative_capacity"]:
+			for key in ["source_data_id", "source_revision", "source_payload_hex", "input_source_generation", "device_instance_id", "current_grading_generation", "grading_hex", "relative_capacity"]:
 				if not _check(observation[key] == instance_before[key], "Instance-generation probe changed another identity: %s" % key):
 					return {}
 			if not _check(int(observation["current_instance_generation"]) > int(instance_before["current_instance_generation"]), "Actual director instance generation did not advance"):
@@ -361,6 +378,7 @@ func _wait_publication(source: GaussianData, count: int, active: bool, reason: S
 			if not _check(not observation["prepared_current"], "Changed instance generation retained the prepared HLOD route under an armed rebuild failure"):
 				return {}
 		if bool(stats["hlod_active"]) != active or stats["hlod_reason"] != reason:
+			last_seen = "hlod_active %s reason %s" % [stats["hlod_active"], stats["hlod_reason"]]
 			continue
 		var stages_succeeded := bool(stats["stage_metrics_valid"])
 		for key in ["stage_cull_status", "stage_sort_status", "stage_raster_status", "stage_composite_status"]:
@@ -368,7 +386,9 @@ func _wait_publication(source: GaussianData, count: int, active: bool, reason: S
 		if not stages_succeeded:
 			continue
 		_metrics["last_publication_observation"] = observation
-		if not _check(observation["rendered_content"] and stats["sort_route_uid"] == "INSTANCE.SORT.GPU" and not stats["hlod_bound_relative"], "Current route did not render and restore canonically"):
+		# PR-11a-1: an active route restores its idle relative bundle; a refused publication draws through the resident
+		# direct publisher (path (b), not relative). There is no canonical HLOD bundle any more.
+		if not _check(observation["rendered_content"] and stats["sort_route_uid"] == "INSTANCE.SORT.GPU" and bool(stats["hlod_bound_relative"]) == active, "Current route did not render or restored the wrong contract"):
 			return {}
 		if not _check(bool(observation["prepared_current"]) == active, "Prepared eligibility differs from publication phase"):
 			return {}
@@ -389,7 +409,7 @@ func _wait_publication(source: GaussianData, count: int, active: bool, reason: S
 		# Report-only margin of this step to its own bound, so CI shows how close a runner comes to it.
 		_metrics["publication_step_margins"].append({"reason": reason, "frame_count": int(stats["frame_count"]), "remaining_msec": deadline - Time.get_ticks_msec()})
 		return observation
-	_fail("Publication transition did not complete within deadline: %s" % reason)
+	_fail("Publication transition did not complete within deadline: %s (last: %s)" % [reason, last_seen])
 	return {}
 
 
@@ -454,7 +474,10 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 		var refused := await _wait_publication(world.gaussian_data, 2, false, failure_reasons[failure - 1], deadline, int(before["stats"]["frame_count"]))
 		if refused.is_empty():
 			return false
-		if not _check(refused["atlas_hex"] != before["atlas_hex"] and refused["source_data_id"] != before["source_data_id"], "A-to-B fixture failed to discriminate payload identity"):
+		# PR-11a-1: the refused frame binds the resident direct publisher's atlas (absolute leaves) and the recovered one the
+		# relative bundle's (node-relative leaves, then parents), so payload identity compares the source payload both were
+		# checked against (source_payload_hex); each atlas is still compared with its own expectation above.
+		if not _check(refused["source_payload_hex"] != before["source_payload_hex"] and refused["source_data_id"] != before["source_data_id"], "A-to-B fixture failed to discriminate payload identity"):
 			return false
 		if not _check(refused["source_first_order_count"] == 3 and refused["source_high_order_count"] == 12, "Transition must preserve complete SH3 payload"):
 			return false
@@ -463,7 +486,7 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 		var recovered := await _wait_publication(world.gaussian_data, 2, true, "active", deadline, int(refused["stats"]["frame_count"]))
 		if recovered.is_empty():
 			return false
-		if not _check(recovered["atlas_hex"] == refused["atlas_hex"] and recovered["input_source_generation"] == refused["input_source_generation"], "Recovery changed current B identity or payload"):
+		if not _check(recovered["source_payload_hex"] == refused["source_payload_hex"] and recovered["input_source_generation"] == refused["input_source_generation"], "Recovery changed current B identity or payload"):
 			return false
 		_metrics["publication_transitions"].append({"failure": failure, "before": before, "refused": refused, "recovered": recovered})
 		before = recovered
@@ -696,7 +719,7 @@ func _run() -> void:
 		if previous.is_empty() or int(sample["engine_frame"]) != int(previous["engine_frame"]) + 1 or int(sample["frame_count"]) != int(previous["frame_count"]) + 1:
 			previous = sample
 			continue
-		for key in ["hlod_source_generation", "hlod_view_epoch", "hlod_canonical_atlas_rid", "server_device_object_id"]:
+		for key in ["hlod_source_generation", "hlod_view_epoch", "hlod_relative_atlas_rid", "server_device_object_id"]:
 			if not _check(sample[key] == previous[key], "%s changed across consecutive static frames" % key):
 				return
 		if not _check(int(sample["hlod_content_generation"]) > int(previous["hlod_content_generation"]), "Cut publication did not advance"):
@@ -735,7 +758,7 @@ func _run() -> void:
 		if not ortho_proved:
 			return
 		# PR-9 negative control (test builds only): GS_HLOD_ORTHO_REFUSAL_CONTROL=1 restores the old refusal of the
-		# orthographic view, and the same frames must then leave the relative path (path c). Proves the check above can fail.
+		# orthographic view, and the same frames must then draw no world splat (PR-11a-1). Proves the check above can fail.
 		var control_proved := await _check_orthographic_refusal_control(rd, deadline)
 		if not control_proved:
 			return
@@ -764,6 +787,9 @@ func _run() -> void:
 			return
 		# One-route PR-6 (OD-1): a resident world without a tree draws on the HLOD route through its in-core tree (own bound).
 		if not await _run_resident_auto_tree_proof():
+			return
+		# PR-11a-1: a whole-tree world's refused view draws no world splat (path (c) is gone), loudly (own bound per phase).
+		if not await _run_resident_refusal_proof():
 			return
 		# Splat shadow casters (#1095, #1163): the same route casts into Godot's directional shadow map (own wall-clock bound).
 		# Both world kinds: a streamed (paged) world idles its bundle at the end of every frame and draws its objects alone
@@ -2487,7 +2513,7 @@ func _run_shadow_receiver_proof() -> bool:
 #   no_cast       - forcing control (b): the node's cast_shadow off. No frame may satisfy the G1-1 shadow predicate.
 #   world_drop    - a world WITHOUT an HLOD tree beside the node: the objects stay active; the dropped world is named
 #                   (hlod_world_producer_reason = hlod_world_without_snapshot:<cause>) and counted.
-#   orthographic  - path (c): an orthographic view (refused by the route) still draws the objects through the canonical copy.
+#   orthographic  - an orthographic view takes the relative route (PR-9) and draws the objects (path (c) is gone, PR-11a-1).
 # A missing stat key fails. Forcing control (a) (GODOTGS_TEST_HLOD_SHADOW_OWNER_REQUIRES_SNAPSHOT=1, tests builds) restores
 # the pre-PR-1 snapshot gate of the shadow route owner: G1-1 must then fail on its shadow route label.
 const NO_TIMEOUT_MSEC := 90_000
@@ -3959,6 +3985,167 @@ func _run_resident_auto_tree_proof() -> bool:
 	scene.queue_free()
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
+	return true
+
+
+# PR-11a-1: path (c) is gone. A whole-tree (resident) HLOD world whose view the route refuses used to draw the canonical
+# whole tree there (GPU-culled); it now draws no world splat, exactly as a streamed world, and the refusal is loud (its key
+# in hlod_reason / hlod_last_refusal_reason, counted per key in hlod_refused_views_by_reason). A red whole-tree wall and a
+# green node ball in front of it. Phases, each with its own wall-clock bound that binds the pass, RF_FRAMES consecutive
+# frames each:
+#   active  - the route draws both: world and object records, the wall probe red, the ball probe the object's colour.
+#   ledger  - the route's device ledger refused (TESTS_ENABLED test_set_hlod_route_limit_override): route_memory_limit, a
+#             refusal BEFORE the view's objects are admitted, so nothing of the route is drawn: no world record, the idle
+#             relative bundle bound (never a canonical copy), both probes background. With path (c) the wall drew here.
+#   objects - a refusal AFTER the objects were admitted (TESTS_ENABLED test_set_hlod_hold_world_idle, the state of every
+#             later refusal of the frame): only the objects draw, the wall probe background, the ball probe the object.
+#   recovered - both forcings cleared: active again, the wall drawn.
+const RF_TIMEOUT_MSEC := 60_000
+const RF_FRAMES := 3
+const RF_WALL_PROBE := Vector2i(48, 128) # world x of about -3 m on the wall at z = -10: the wall, never the ball.
+const RF_BALL_PROBE := Vector2i(128, 128) # the ball's centre.
+
+
+func _rf_sample(renderer: GaussianSplatRenderer, what: String) -> Dictionary:
+	var st := renderer.get_render_stats()
+	for key in ["frame_count", "hlod_active", "hlod_reason", "hlod_last_refusal_reason", "hlod_refused_views_by_reason",
+			"hlod_world_draw_records", "hlod_instance_draw_records", "hlod_bound_relative", "hlod_streaming"]:
+		if not _check(st.has(key), "%s: missing renderer field %s" % [what, key]):
+			return {}
+	var image := get_root().get_texture().get_image()
+	if not _check(image != null and not image.is_empty(), "%s: post-draw capture missing" % what):
+		return {}
+	return {"frame_count": int(st["frame_count"]), "hlod_active": bool(st["hlod_active"]), "hlod_reason": str(st["hlod_reason"]),
+			"last_refusal": str(st["hlod_last_refusal_reason"]), "by_reason": (st["hlod_refused_views_by_reason"] as Dictionary).duplicate(),
+			"world_records": int(st["hlod_world_draw_records"]), "instance_records": int(st["hlod_instance_draw_records"]),
+			"bound_relative": bool(st["hlod_bound_relative"]), "streaming": bool(st["hlod_streaming"]),
+			"wall": _wi_classify(image.get_pixelv(RF_WALL_PROBE)), "ball": _wi_classify(image.get_pixelv(RF_BALL_PROBE))}
+
+
+# Pumps frames until RF_FRAMES consecutive fresh samples satisfy p_ok (returns "" when they do, else why not). The deadline
+# binds the pass: a frame that ended past it fails. {} on failure, else the last sample.
+func _rf_phase(renderer: GaussianSplatRenderer, what: String, p_ok: Callable) -> Dictionary:
+	var deadline := Time.get_ticks_msec() + RF_TIMEOUT_MSEC
+	var stable := 0
+	var last := {}
+	var why := "no frame"
+	while stable < RF_FRAMES:
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < deadline, "%s: not %d consecutive frames within the deadline (%d so far): %s; last %s" % [what, RF_FRAMES, stable, why, str(last)]):
+			return {}
+		var sample := _rf_sample(renderer, what)
+		if sample.is_empty():
+			return {}
+		if not last.is_empty() and int(sample["frame_count"]) <= int(last["frame_count"]):
+			continue
+		why = p_ok.call(sample)
+		stable = stable + 1 if why.is_empty() else 0
+		last = sample
+	return last
+
+
+func _rf_active(sample: Dictionary) -> String:
+	if not (sample["hlod_active"] and sample["hlod_reason"] == "active"):
+		return "route not active"
+	if sample["streaming"]:
+		return "the fixture streams; it must be a whole-tree world"
+	if sample["world_records"] <= 0 or sample["instance_records"] <= 0:
+		return "world or object records missing"
+	if sample["wall"] != "wall" or sample["ball"] != "instance":
+		return "probes wall=%s ball=%s" % [sample["wall"], sample["ball"]]
+	return ""
+
+
+func _rf_ledger(sample: Dictionary, counted_before: int) -> String:
+	if sample["hlod_active"] or sample["hlod_reason"] != "route_memory_limit" or sample["last_refusal"] != "route_memory_limit":
+		return "not refused as route_memory_limit (reason %s)" % sample["hlod_reason"]
+	if sample["world_records"] != 0 or sample["instance_records"] != 0:
+		return "route records drawn"
+	if not sample["bound_relative"]:
+		return "a non-relative (canonical) contract is bound"
+	if int((sample["by_reason"] as Dictionary).get("route_memory_limit", 0)) <= counted_before:
+		return "the refusal is not counted under its key"
+	if sample["wall"] != "background" or sample["ball"] != "background":
+		return "drawn although refused: wall=%s ball=%s" % [sample["wall"], sample["ball"]]
+	return ""
+
+
+func _rf_objects_only(sample: Dictionary) -> String:
+	if sample["hlod_active"] or sample["hlod_reason"] != "hlod_test_world_held_idle":
+		return "not refused after the objects (reason %s)" % sample["hlod_reason"]
+	if sample["world_records"] != 0 or sample["instance_records"] <= 0:
+		return "records world=%d objects=%d" % [sample["world_records"], sample["instance_records"]]
+	if not sample["bound_relative"]:
+		return "a non-relative (canonical) contract is bound"
+	if sample["wall"] != "background" or sample["ball"] != "instance":
+		return "probes wall=%s ball=%s (only the object may draw)" % [sample["wall"], sample["ball"]]
+	return ""
+
+
+func _run_resident_refusal_proof() -> bool:
+	var previous_size := get_root().size
+	get_root().size = WI_SIZE
+	var world := _wi_wall(false)
+	if not _check(world != null and world.has_hlod_tree() and world.has_resident_gaussian_data(), "refusal: whole-tree wall bake failed"):
+		return false
+	var scene := Node3D.new()
+	get_root().add_child(scene)
+	_scene = scene
+	var camera := Camera3D.new()
+	camera.fov = 60.0
+	camera.near = 0.1
+	camera.far = 100.0
+	scene.add_child(camera)
+	camera.make_current()
+	var world_node := GaussianSplatWorld3D.new()
+	world_node.set_auto_apply_on_ready(false)
+	world_node.world = world
+	scene.add_child(world_node)
+	var ball := GaussianSplatNode3D.new()
+	ball.set_splat_asset(_wi_ball(Color(0, 1, 0), 1101))
+	ball.position = Vector3(0.0, 0.0, WI_FRONT_Z)
+	scene.add_child(ball)
+	world_node.apply_world()
+	var summary := {}
+	_metrics["resident_refusal"] = summary
+	var renderer: GaussianSplatRenderer = null
+	var wait_deadline := Time.get_ticks_msec() + RF_TIMEOUT_MSEC
+	while renderer == null:
+		await RenderingServer.frame_post_draw
+		if not _check(Time.get_ticks_msec() < wait_deadline, "refusal: the world node has no renderer within the deadline"):
+			return false
+		renderer = world_node.get_renderer()
+	for method in ["test_set_hlod_route_limit_override", "test_set_hlod_hold_world_idle"]:
+		if not _check(renderer.has_method(method), "refusal: %s is unavailable (TESTS_ENABLED build required)" % method):
+			return false
+	var active := await _rf_phase(renderer, "refusal: active", _rf_active)
+	if active.is_empty():
+		return false
+	summary["active"] = active
+	# Ledger: refused before the objects are admitted. No world record, nothing drawn, counted under its key.
+	var ledger_before := int((active["by_reason"] as Dictionary).get("route_memory_limit", 0))
+	renderer.test_set_hlod_route_limit_override(1)
+	var ledger := await _rf_phase(renderer, "refusal: ledger", _rf_ledger.bind(ledger_before))
+	renderer.test_set_hlod_route_limit_override(0) # Cleared on every path before the verdict.
+	if ledger.is_empty():
+		return false
+	summary["ledger"] = ledger
+	# Objects: refused after the objects were admitted. Only the objects draw.
+	renderer.test_set_hlod_hold_world_idle(true)
+	var objects := await _rf_phase(renderer, "refusal: objects only", _rf_objects_only)
+	renderer.test_set_hlod_hold_world_idle(false)
+	if objects.is_empty():
+		return false
+	summary["objects"] = objects
+	var recovered := await _rf_phase(renderer, "refusal: recovered", _rf_active)
+	if recovered.is_empty():
+		return false
+	summary["recovered"] = recovered
+	_scene = null
+	scene.queue_free()
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	get_root().size = previous_size
 	return true
 
 

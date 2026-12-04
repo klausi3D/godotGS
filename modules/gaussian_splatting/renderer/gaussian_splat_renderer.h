@@ -970,10 +970,16 @@ public:
     // hlod_shadow_rows_contract_refusal_site) and prints it verbosely when it differs from the last one.
     void note_hlod_shadow_rows_contract_refusal(const String &p_site);
     void publish_hlod_shadow_rows_snapshot();
-    // Streamed bundle only: nothing is drawn (draw count and GPU counters zero) and the bundle is published.
-    // PR1b (ADR 4.4): with `p_with_instances` the view's instance records (resource state hlod_instance_draws, offsets
-    // for `p_origin_revision`) are still drawn: a loading world never hides the objects.
-    bool idle_hlod_streaming_bundle(bool p_with_instances = false, uint64_t p_origin_revision = 0);
+    // No world splat is drawn (draw count and GPU counters zero) and the relative bundle is published; every world kind
+    // since PR-11a-1 deleted path (c). PR1b (ADR 4.4): with `p_with_instances` the view's instance records (resource state
+    // hlod_instance_draws, offsets for `p_origin_revision`) are still drawn: a refused or loading world never hides the objects.
+    bool idle_hlod_bundle(bool p_with_instances = false, uint64_t p_origin_revision = 0);
+    // PR-11a-1: counts one main view the HLOD route refused under `p_reason` (hlod_last_refusal_reason, hlod_refused_views,
+    // hlod_refused_views_by_reason) and warns once per world and reason. Render thread.
+    void note_hlod_view_refusal(const String &p_reason, bool p_warn = true);
+    // PR-11a-1: the refusal key of a multi-view (XR, view_count != 1) main view (render stats hlod_last_refusal_reason,
+    // hlod_refused_views_by_reason, hlod_multiview_refused_views).
+    static constexpr const char *HLOD_VIEW_MULTIVIEW_UNSUPPORTED = "hlod_view_multiview_unsupported";
     // PR1b: the refusal reason of the instance with this key (the node's ObjectID) in the last main view the HLOD route
     // prepared, or empty when it was not refused. Safe from any thread (guarded by hlod_instance_refusal_mutex).
     String get_hlod_instance_refusal(uint64_t p_instance_key);

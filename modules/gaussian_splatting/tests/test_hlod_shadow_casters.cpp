@@ -387,7 +387,7 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] the world row follows the wo
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] an idle streamed world keeps its drawn objects casting: an instance-only record") {
-	// A paged world whose cut is loading or not admitted still draws the admitted objects (ADR 4.4, idle_hlod_streaming_bundle
+	// A paged world whose cut is loading or not admitted still draws the admitted objects (ADR 4.4, idle_hlod_bundle
 	// with instances): the uploaded list is the instance records alone, and that list casts (Codex P2 on #1316).
 	LocalVector<uint64_t> row_keys;
 	row_keys.push_back(0);
