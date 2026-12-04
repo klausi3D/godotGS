@@ -4798,78 +4798,88 @@
     animation["animation\n4 files"]
     asset_management["asset_management\n2 files"]
     compute["compute\n2 files"]
-    core["core\n55 files"]
-    editor["editor\n18 files"]
-    interfaces["interfaces\n34 files"]
-    io["io\n19 files"]
-    lod["lod\n12 files"]
-    logger["logger\n5 files"]
-    nodes["nodes\n12 files"]
+    core["core\n119 files"]
+    editor["editor\n20 files"]
+    interfaces["interfaces\n30 files"]
+    io["io\n47 files"]
+    lod["lod\n21 files"]
+    logger["logger\n7 files"]
+    nodes["nodes\n18 files"]
     painterly["painterly\n2 files"]
-    persistence["persistence\n4 files"]
+    persistence["persistence\n5 files"]
     register_types_cpp["register_types.cpp\n1 files"]
     register_types_h["register_types.h\n1 files"]
-    renderer["renderer\n99 files"]
-    resources["resources\n2 files"]
-    renderer --&gt;|59| interfaces
-    renderer --&gt;|39| logger
-    renderer --&gt;|29| core
-    interfaces --&gt;|25| renderer
-    core --&gt;|24| renderer
-    nodes --&gt;|22| core
-    core --&gt;|16| logger
-    interfaces --&gt;|13| core
-    interfaces --&gt;|12| logger
-    io --&gt;|12| core
-    editor --&gt;|11| core
-    lod --&gt;|8| core
-    register_types_cpp --&gt;|8| core
-    core --&gt;|7| lod
-    nodes --&gt;|7| renderer
-    register_types_cpp --&gt;|7| io
-    core --&gt;|6| interfaces
-    editor --&gt;|6| nodes
-    io --&gt;|6| logger
+    renderer["renderer\n140 files"]
+    resources["resources\n4 files"]
+    thirdparty["thirdparty\n13 files"]
+    renderer --&gt;|84| core
+    renderer --&gt;|67| interfaces
+    renderer --&gt;|46| logger
+    io --&gt;|44| core
+    interfaces --&gt;|35| renderer
+    core --&gt;|34| renderer
+    nodes --&gt;|30| core
+    lod --&gt;|25| core
+    core --&gt;|22| logger
+    editor --&gt;|18| core
+    core --&gt;|15| io
+    interfaces --&gt;|14| core
+    nodes --&gt;|13| renderer
+    register_types_cpp --&gt;|12| core
+    renderer --&gt;|12| lod
+    core --&gt;|11| interfaces
+    core --&gt;|10| lod
+    interfaces --&gt;|9| logger
+    io --&gt;|8| logger
+    register_types_cpp --&gt;|8| io
+    register_types_cpp --&gt;|8| nodes
+    editor --&gt;|7| nodes
+    register_types_cpp --&gt;|7| renderer
+    core --&gt;|6| resources
     nodes --&gt;|6| logger
-    lod --&gt;|5| logger
-    register_types_cpp --&gt;|5| nodes
-    register_types_cpp --&gt;|5| renderer
-    core --&gt;|3| io
-    core --&gt;|3| resources
-    editor --&gt;|3| io
+    persistence --&gt;|6| core
+    renderer --&gt;|6| resources
+    editor --&gt;|4| io
+    io --&gt;|4| editor
     editor --&gt;|3| renderer
     nodes --&gt;|3| lod
-    renderer --&gt;|3| resources
+    nodes --&gt;|3| resources
+    renderer --&gt;|3| io
     animation --&gt;|2| persistence
     core --&gt;|2| persistence
-    interfaces --&gt;|2| compute
     interfaces --&gt;|2| lod
-    interfaces --&gt;|2| painterly
-    io --&gt;|2| editor
+    io --&gt;|2| thirdparty
+    lod --&gt;|2| logger
+    nodes --&gt;|2| interfaces
+    nodes --&gt;|2| io
     persistence --&gt;|2| animation
-    persistence --&gt;|2| core
+    persistence --&gt;|2| io
     register_types_cpp --&gt;|2| animation
     register_types_cpp --&gt;|2| persistence
+    register_types_cpp --&gt;|2| resources
     animation --&gt;|1| logger
     asset_management --&gt;|1| core
     asset_management --&gt;|1| logger
+    compute --&gt;|1| core
     core --&gt;|1| animation
     core --&gt;|1| nodes
     editor --&gt;|1| logger
     editor --&gt;|1| resources
+    interfaces --&gt;|1| compute
     io --&gt;|1| interfaces
+    lod --&gt;|1| io
     lod --&gt;|1| renderer
-    nodes --&gt;|1| io
-    nodes --&gt;|1| resources
+    logger --&gt;|1| core
+    nodes --&gt;|1| painterly
     persistence --&gt;|1| logger
     register_types_cpp --&gt;|1| asset_management
     register_types_cpp --&gt;|1| editor
-    register_types_cpp --&gt;|1| interfaces
+    register_types_cpp --&gt;|1| logger
     register_types_cpp --&gt;|1| painterly
     register_types_cpp --&gt;|1| register_types_h
-    register_types_cpp --&gt;|1| resources
-    renderer --&gt;|1| lod
-    renderer --&gt;|1| painterly</code></pre>
+    renderer --&gt;|1| painterly
+    resources --&gt;|1| core
+    resources --&gt;|1| renderer</code></pre>
 
 
 
@@ -4890,7 +4900,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-10-01
+    Source updated: 2026-12-04
   </span>
 
     

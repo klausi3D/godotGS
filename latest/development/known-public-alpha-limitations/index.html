@@ -2196,28 +2196,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#painterly-ignores-sphere-effectors-and-per-splat-depth-clipping-1079" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Painterly ignores sphere effectors and per-splat depth clipping (#1079)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#the-painterly-composites-blend_strength-is-a-no-op-1001" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The painterly composite's blend_strength is a no-op (#1001)
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -5362,28 +5340,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#painterly-ignores-sphere-effectors-and-per-splat-depth-clipping-1079" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Painterly ignores sphere effectors and per-splat depth clipping (#1079)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#the-painterly-composites-blend_strength-is-a-no-op-1001" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The painterly composite's blend_strength is a no-op (#1001)
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -5766,16 +5722,6 @@ fixed them.</p>
 <td>Painterly is refused: the screen-space pass was removed</td>
 <td><a href="https://github.com/klausi3D/godotGS/issues/997">#997</a> (closed)</td>
 <td>Active (by design)</td>
-</tr>
-<tr>
-<td>Painterly ignores sphere effectors and per-splat depth clipping</td>
-<td><a href="https://github.com/klausi3D/godotGS/issues/1079">#1079</a></td>
-<td>Active</td>
-</tr>
-<tr>
-<td>The painterly composite's <code>blend_strength</code> is a no-op</td>
-<td><a href="https://github.com/klausi3D/godotGS/issues/1001">#1001</a></td>
-<td>Active</td>
 </tr>
 <tr>
 <td><code>get_statistics()</code> can crash when polled every frame</td>
@@ -6190,8 +6136,8 @@ before and after any #989 fix.</p>
 </blockquote>
 <h3 id="painterly-is-refused-the-screen-space-pass-was-removed-997">Painterly is refused: the screen-space pass was removed (<a href="https://github.com/klausi3D/godotGS/issues/997">#997</a>)<a class="headerlink" href="#painterly-is-refused-the-screen-space-pass-was-removed-997" title="Permanent link">¶</a></h3>
 <p><strong>Status: Active (by design).</strong> Owner decision OD-4a: the old screen-space painterly pass
-(Sobel/brush resolve and composite) is not ported to the one render route. Per-splat
-stylisation, which would replace it, is not ported yet. #997 itself (the material could not
+(Sobel/brush resolve and composite) is not ported to the one render route, and its code is
+deleted (#1611). Per-splat stylisation, which would replace it, is not ported yet. #997 itself (the material could not
 be assigned from a scene) closed on 2026-10-01 (see <a href="#recently-resolved">Recently resolved</a>).</p>
 <p>Enabling painterly (<code>GaussianSplatRenderer.painterly/enabled</code>, or <code>painterly/enabled</code> on a
 <code>GaussianSplatNode3D</code>) changes nothing in the image: the world and the objects render exactly
@@ -6215,48 +6161,14 @@ painterly on a whole-tree world, a paged world and a scene without a world, and 
 reason, the counter, the world and the object drawn, no demotion, and a frame that matches
 the painterly-off frame. <code>tests/ci/check_painterly_test_non_vacuity.py</code> requires every
 GDScript test that enables painterly to read the refusal probe, and checks statically that
-the product still publishes it. The <code>modules/gaussian_splatting/tests/painterly_scenes/</code>
-harness and demos build their images on the CPU (<code>painterly_scene_util.gd</code>) and never use the
-renderer, so they cannot show the refusal.</p>
-<p>The entries below (#1079, #1001) describe the removed pass. Its code is still compiled but
-unreachable, and it is deleted in a follow-up.</p>
+the product still publishes it. The painterly regression harness, the reference capture
+script and the CPU demo scenes (<code>modules/gaussian_splatting/tests/painterly_scenes/</code>) were
+deleted with the pass.</p>
+<p>This page used to list two more painterly limitations, #1079 (effectors and per-splat depth
+clipping ignored) and #1001 (<code>blend_strength</code> a no-op). Both described the deleted pass and no
+longer apply; see <a href="#recently-resolved">Recently resolved</a>.</p>
 <p><strong>Workaround:</strong> none for the effect. To check what a scene gets, read
 <code>painterly_refusal_reason</code> in the render stats.</p>
-<h3 id="painterly-ignores-sphere-effectors-and-per-splat-depth-clipping-1079">Painterly ignores sphere effectors and per-splat depth clipping (<a href="https://github.com/klausi3D/godotGS/issues/1079">#1079</a>)<a class="headerlink" href="#painterly-ignores-sphere-effectors-and-per-splat-depth-clipping-1079" title="Permanent link">¶</a></h3>
-<p><strong>Status: Active.</strong></p>
-<p>The painterly path fills its render parameters in <code>PainterlyRenderer::populate_painterly_gbuffer</code>.
-The baseline path fills its own in <code>RenderPipelineStages::RasterStage::render_tile_fallback</code>.
-The painterly producer sets only a subset of the fields, and the rest keep their struct
-defaults, so controls that work on the baseline path do nothing under painterly. This is a
-class of defect, not a single bug. The instances below were verified in code at
-<code>eff00db450c</code>, and they are the ones found so far, not a complete list.</p>
-<ul>
-<li><strong><code>SphereEffector3D</code> does nothing under painterly</strong> (#1079, item 1). The baseline fills the
-  <code>sphere_effector_*</code> fields from scene effectors and project settings. The painterly
-  producer assigns none of them.</li>
-<li><strong>Per-splat depth clipping is off under painterly.</strong> The baseline fills the
-  <code>scene_depth_*</code> fields and enables <code>scene_depth_clip_enabled</code> when
-  <code>composite/per_splat_depth_clip</code> asks for it. The painterly producer does not, and the
-  baseline's code comment lists painterly among the paths that keep the defaults. Occlusion
-  against meshes then relies only on the painterly composite's depth test. No open issue
-  tracks this part.</li>
-</ul>
-<p>Wind and lighting used to be on this list. Wind was fixed by #1033 and lighting by #1078
-(see <a href="#recently-resolved">Recently resolved</a>). Each added one shared writer that both
-producers call: <code>apply_wind_to_render_params</code> and <code>apply_lighting_to_render_params</code>. The
-guard <code>tests/ci/check_render_param_family_producers.py</code> fails if a producer stops calling
-the wind writer. It does not cover the lighting writer yet; #1079 (item 3) tracks that.</p>
-<p><strong>Workaround:</strong> none. Do not rely on effectors or per-splat depth clipping while painterly is
-active.</p>
-<h3 id="the-painterly-composites-blend_strength-is-a-no-op-1001">The painterly composite's <code>blend_strength</code> is a no-op (<a href="https://github.com/klausi3D/godotGS/issues/1001">#1001</a>)<a class="headerlink" href="#the-painterly-composites-blend_strength-is-a-no-op-1001" title="Permanent link">¶</a></h3>
-<p><strong>Status: Active.</strong></p>
-<p><code>PainterlyRenderer::composite_painterly_output</code> assigns <code>push_constant.blend_strength</code> the
-literal <code>1.0f</code>, with nothing feeding it. The shader does consume it
-(<code>params.blend_strength</code> in <code>shaders/painterly_composite.glsl</code>), so the multiply happens, but
-it multiplies by one. There is no user-facing control to set.</p>
-<p>This is unrelated to <code>PainterlyMaterial.palette_blend_strength</code>, which is a different
-quantity and does work.</p>
-<p><strong>Workaround:</strong> none needed; there is nothing to set. Do not expect a blend control.</p>
 <h2 id="scripting-api">Scripting API<a class="headerlink" href="#scripting-api" title="Permanent link">¶</a></h2>
 <h3 id="get_statistics-can-crash-the-engine-when-polled-every-frame-1030"><code>get_statistics()</code> can crash the engine when polled every frame (<a href="https://github.com/klausi3D/godotGS/issues/1030">#1030</a>)<a class="headerlink" href="#get_statistics-can-crash-the-engine-when-polled-every-frame-1030" title="Permanent link">¶</a></h3>
 <p><strong>Status: Active.</strong></p>
@@ -6494,6 +6406,11 @@ that acceptance lapses stated in the entry.</p>
 <p>These defects were listed or named on this page and have since been fixed on master. If you
 read an earlier version of this page, the claims below are no longer true. Each fix was
 re-checked in code at the commit named in its row's <strong>Checked at</strong> column.</p>
+<p>Two rows are not fixes: #1079 and #1001 described the screen-space painterly pass, which was
+deleted in #1611 (OD-4a). Their rows say so. The older painterly rows (#997, #1018, #851)
+describe that pass as it was at their <strong>Checked at</strong> commit; <code>PainterlyRenderer</code> and the
+<code>Painterly Material Render</code> scenario they name no longer exist, and painterly is refused (see
+the "Painterly is refused" entry above).</p>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
 <thead>
 <tr>
@@ -6570,6 +6487,22 @@ re-checked in code at the commit named in its row's <strong>Checked at</strong> 
 <td><code>GaussianSplatWorld::clear()</code> emits <code>changed</code> once, after its full reset. The world node resubmits the empty world, and <code>GaussianSplatRenderer::apply_world_submission_contract</code> drops a zero-splat payload. A <code>[Node][SceneTree]</code> test asserts that after <code>clear()</code> the director's record holds no payload. The renderer step is checked in code only, with no GPU run. The metadata path is still open; it is the Mitigated entry under GaussianSplatWorld3D.</td>
 <td><code>d365a082576</code></td>
 </tr>
+<tr>
+<td><a href="https://github.com/klausi3D/godotGS/issues/1079">#1079</a></td>
+<td>Painterly ignores sphere effectors and per-splat depth clipping: <code>PainterlyRenderer::populate_painterly_gbuffer</code> set only a subset of the render parameters, so <code>SphereEffector3D</code> did nothing under painterly and occlusion against meshes relied only on the painterly composite's depth test.</td>
+<td>Not fixed: obsolete. The pass was deleted in <a href="https://github.com/klausi3D/godotGS/pull/1611">#1611</a> (PR-11b-2a, OD-4a)</td>
+<td>2026-12-04</td>
+<td><code>PainterlyRenderer</code> and the painterly composite are gone; painterly is refused and the baseline producer draws the frame, so effectors and per-splat depth clipping apply as without painterly. The issue is still open on GitHub; closing it is the owner's call.</td>
+<td><code>502d2011a11</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/klausi3D/godotGS/issues/1001">#1001</a></td>
+<td>The painterly composite's <code>blend_strength</code> is a no-op: <code>PainterlyRenderer::composite_painterly_output</code> assigned it the literal <code>1.0f</code>.</td>
+<td>Not fixed: obsolete. The pass was deleted in <a href="https://github.com/klausi3D/godotGS/pull/1611">#1611</a> (PR-11b-2a, OD-4a)</td>
+<td>2026-12-04</td>
+<td><code>PainterlyRenderer</code>, <code>shaders/painterly_composite.glsl</code> and its push constant are gone, so there is no composite and no <code>blend_strength</code>. The issue is still open on GitHub; closing it is the owner's call.</td>
+<td><code>502d2011a11</code></td>
+</tr>
 </tbody>
 </table></div>
 
@@ -6592,7 +6525,7 @@ re-checked in code at the commit named in its row's <strong>Checked at</strong> 
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-03
+    Source updated: 2026-12-04
   </span>
 
     
