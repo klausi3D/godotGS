@@ -1,123 +1,136 @@
 {
-  "source_files": 272,
+  "source_files": 436,
   "subsystems": {
     "animation": 4,
     "asset_management": 2,
     "compute": 2,
-    "core": 55,
-    "editor": 18,
-    "interfaces": 34,
-    "io": 19,
-    "lod": 12,
-    "logger": 5,
-    "nodes": 12,
+    "core": 119,
+    "editor": 20,
+    "interfaces": 30,
+    "io": 47,
+    "lod": 21,
+    "logger": 7,
+    "nodes": 18,
     "painterly": 2,
-    "persistence": 4,
+    "persistence": 5,
     "register_types.cpp": 1,
     "register_types.h": 1,
-    "renderer": 99,
-    "resources": 2
+    "renderer": 140,
+    "resources": 4,
+    "thirdparty": 13
   },
-  "include_edges": 836,
-  "symbol_reference_edges": 1685,
+  "include_edges": 1437,
+  "symbol_reference_edges": 3714,
   "top_outgoing_include_files": [
     [
       "renderer/gaussian_splat_renderer.cpp",
-      38
+      48
     ],
     [
       "register_types.cpp",
-      35
+      46
     ],
     [
       "renderer/gaussian_splat_renderer.h",
+      36
+    ],
+    [
+      "renderer/resident_instance_contract_publisher.cpp",
       32
     ],
     [
-      "renderer/render_pipeline_stages.cpp",
-      19
-    ],
-    [
-      "interfaces/gpu_sorting_pipeline.cpp",
-      15
-    ],
-    [
-      "renderer/render_sorting_orchestrator.cpp",
-      15
-    ],
-    [
       "core/gaussian_streaming.cpp",
-      14
+      23
     ],
     [
-      "renderer/tile_render_binning.cpp",
-      14
-    ],
-    [
-      "renderer/tile_render_debug_stats.cpp",
-      14
-    ],
-    [
-      "renderer/tile_render_prefix_scan.cpp",
-      14
-    ],
-    [
-      "renderer/tile_render_rasterizer_stage.cpp",
-      14
-    ],
-    [
-      "renderer/tile_render_resolve.cpp",
-      14
+      "renderer/render_pipeline_stages.cpp",
+      23
     ],
     [
       "renderer/tile_renderer.cpp",
-      14
+      22
+    ],
+    [
+      "interfaces/gpu_sorting_pipeline.cpp",
+      21
     ],
     [
       "nodes/gaussian_splat_node_3d.cpp",
-      13
+      20
     ],
     [
-      "renderer/render_streaming_orchestrator.cpp",
-      13
+      "renderer/render_diagnostics_orchestrator.cpp",
+      17
+    ],
+    [
+      "renderer/render_sorting_orchestrator.cpp",
+      17
+    ],
+    [
+      "renderer/render_types/render_facade_state_types.h",
+      17
+    ],
+    [
+      "io/gaussian_splat_world_io.cpp",
+      16
+    ],
+    [
+      "renderer/tile_render_resolve.cpp",
+      16
+    ],
+    [
+      "interfaces/gpu_culler.cpp",
+      15
     ]
   ],
   "top_incoming_include_files": [
     [
       "logger/gs_logger.h",
-      76
+      75
     ],
     [
       "core/gaussian_data.h",
-      47
+      56
     ],
     [
-      "renderer/gaussian_splat_renderer.h",
-      35
+      "core/gs_vector_alloc.h",
+      49
     ],
     [
       "renderer/gaussian_gpu_layout.h",
-      25
-    ],
-    [
-      "core/gaussian_splat_asset.h",
-      23
+      45
     ],
     [
       "core/gs_project_settings.h",
-      22
+      43
+    ],
+    [
+      "renderer/gaussian_splat_renderer.h",
+      38
+    ],
+    [
+      "core/gaussian_splat_asset.h",
+      25
+    ],
+    [
+      "core/gaussian_splat_scene_director.h",
+      25
+    ],
+    [
+      "interfaces/sync_policy.h",
+      23
+    ],
+    [
+      "renderer/gpu_sorting_config.h",
+      21
     ],
     [
       "core/gaussian_splat_manager.h",
       20
     ],
     [
-      "interfaces/sync_policy.h",
-      19
-    ],
-    [
-      "renderer/gpu_sorting_config.h",
-      18
+      "core/gaussian_streaming.h",
+      20
     ],
     [
       "renderer/gpu_debug_utils.h",
@@ -125,45 +138,37 @@
     ],
     [
       "renderer/tile_renderer.h",
-      15
+      17
     ],
     [
-      "renderer/gpu_sorter.h",
-      14
-    ],
-    [
-      "core/gaussian_streaming.h",
-      13
-    ],
-    [
-      "logger/gs_debug_trace.h",
-      13
-    ],
-    [
-      "renderer/pipeline_io_contracts.h",
-      13
+      "nodes/gaussian_splat_node_3d.h",
+      16
     ]
   ],
   "renderer_pointer_hotspots": [
     [
       "core/performance_monitors.cpp",
-      77
+      79
+    ],
+    [
+      "core/gaussian_splat_scene_director.cpp",
+      31
+    ],
+    [
+      "core/gaussian_splat_scene_director.h",
+      28
     ],
     [
       "renderer/render_pipeline_stages.cpp",
-      16
+      20
     ],
     [
-      "interfaces/painterly_renderer.cpp",
-      14
-    ],
-    [
-      "interfaces/painterly_renderer.h",
-      14
+      "interfaces/debug_overlay_system.cpp",
+      15
     ],
     [
       "interfaces/debug_overlay_system.h",
-      11
+      15
     ],
     [
       "interfaces/interactive_state_manager.cpp",
@@ -174,12 +179,16 @@
       11
     ],
     [
-      "core/gaussian_splat_scene_director.cpp",
-      6
+      "nodes/gaussian_splat_node_helpers.cpp",
+      8
     ],
     [
-      "core/gaussian_splat_scene_director.h",
-      6
+      "core/performance_monitors.h",
+      7
+    ],
+    [
+      "renderer/resident_instance_contract_publisher.cpp",
+      7
     ],
     [
       "renderer/rendering_diagnostics.cpp",
@@ -190,23 +199,23 @@
       6
     ],
     [
-      "core/performance_monitors.h",
-      5
-    ],
-    [
-      "interfaces/debug_overlay_system.cpp",
-      5
-    ],
-    [
-      "interfaces/gpu_sorting_pipeline.cpp",
-      3
-    ],
-    [
-      "interfaces/gpu_sorting_pipeline.h",
-      3
-    ],
-    [
       "renderer/gaussian_splat_renderer.h",
+      5
+    ],
+    [
+      "renderer/gaussian_splat_renderer.cpp",
+      4
+    ],
+    [
+      "renderer/render_sorting_orchestrator.cpp",
+      4
+    ],
+    [
+      "core/scene_director_sphere_effectors.cpp",
+      3
+    ],
+    [
+      "nodes/gaussian_splat_node_helpers.h",
       3
     ],
     [
@@ -214,98 +223,90 @@
       3
     ],
     [
-      "renderer/render_sorting_orchestrator.cpp",
-      3
-    ],
-    [
-      "interfaces/debug_overlay_macros.h",
-      2
-    ],
-    [
-      "renderer/render_config_orchestrator.h",
+      "editor/gaussian_inspector_plugins.cpp",
       2
     ]
   ],
   "renderer_state_access_hotspots": [
     [
-      "renderer/render_diagnostics_orchestrator.cpp",
-      133
-    ],
-    [
-      "renderer/render_sorting_orchestrator.cpp",
-      131
-    ],
-    [
-      "renderer/render_resource_orchestrator.cpp",
-      112
+      "renderer/gaussian_splat_renderer.cpp",
+      43
     ],
     [
       "renderer/render_pipeline_stages.cpp",
-      56
+      35
     ],
     [
-      "renderer/render_data_orchestrator.cpp",
-      28
-    ],
-    [
-      "renderer/gaussian_splat_renderer.cpp",
-      27
-    ],
-    [
-      "renderer/render_streaming_orchestrator.cpp",
-      23
-    ],
-    [
-      "renderer/render_output_orchestrator.cpp",
-      21
-    ],
-    [
-      "interfaces/painterly_renderer.cpp",
+      "renderer/resident_instance_contract_publisher.cpp",
       20
     ],
     [
       "renderer/render_instancing_orchestrator.cpp",
-      19
+      18
     ],
     [
-      "interfaces/debug_overlay_system.cpp",
-      9
-    ],
-    [
-      "interfaces/gpu_sorting_pipeline.cpp",
-      9
-    ],
-    [
-      "renderer/render_debug_state_orchestrator.cpp",
-      9
-    ],
-    [
-      "renderer/render_quality_orchestrator.cpp",
-      9
+      "renderer/render_sorting_orchestrator.cpp",
+      17
     ],
     [
       "core/gaussian_streaming.h",
       7
     ],
     [
-      "renderer/render_device_orchestrator.cpp",
-      6
+      "renderer/render_diagnostics_orchestrator.cpp",
+      5
     ],
     [
       "renderer/gaussian_splat_renderer.h",
       4
     ],
     [
+      "renderer/render_streaming_orchestrator.cpp",
+      4
+    ],
+    [
+      "core/gaussian_splat_scene_director.cpp",
+      3
+    ],
+    [
       "core/performance_monitors.cpp",
       3
     ],
     [
-      "core/gaussian_streaming.cpp",
+      "interfaces/debug_overlay_system.cpp",
+      3
+    ],
+    [
+      "core/streaming_diagnostics_surface.cpp",
       2
     ],
     [
-      "interfaces/debug_overlay_macros.h",
+      "nodes/gaussian_splat_node_helpers.cpp",
       2
+    ],
+    [
+      "renderer/render_debug_state_orchestrator.cpp",
+      2
+    ],
+    [
+      "renderer/render_output_orchestrator.cpp",
+      2
+    ],
+    [
+      "interfaces/gpu_sorting_pipeline.cpp",
+      1
+    ],
+    [
+      "interfaces/interactive_state_manager.cpp",
+      1
+    ],
+    [
+      "renderer/gaussian_splat_renderer_bindings.cpp",
+      1
+    ],
+    [
+      "renderer/render_data_orchestrator.cpp",
+      1
     ]
   ]
 }
