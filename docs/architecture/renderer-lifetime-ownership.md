@@ -75,7 +75,7 @@ GaussianSplatRenderer                               renderer/gaussian_splat_rend
 │   ├── Ref<DebugOverlaySystem>, Ref<InteractiveStateManager>, Ref<TileRasterizer> rasterizer
 │   ├── Ref<GPUCuller> gpu_culler, Ref<OutputCompositor> output_compositor
 │   ├── Ref<GPUSortingPipeline> sorting_pipeline, Ref<OverflowAutoTuner>
-│   └── Ref<PainterlyRenderer>, Ref<PainterlyMaterialManager>
+│   └── Ref<PainterlyMaterial> painterly_material (stored only; painterly is refused, #1611)
 ├── tile_renderer_state (TileRendererState)         ── Ref<TileRenderer> renderer
 ├── test_data_state (TestDataState)                 ── test vertex/position/scale/rotation/SH buffers
 ├── shadow_blit_state (ShadowBlitState)
@@ -300,20 +300,19 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
          `unref()` each, in that order.
      12. `sorting_pipeline`: rebind sink and host context, `release_sort_buffers()`,
          `shutdown()`, `unref()`.
-     13. `painterly_renderer->free_painterly_resources(this)`, then `unref()`.
-     14. `buffer_manager.unref()`.
-     15. `gpu_sorter->shutdown()`, then `unref()`.
-     16. `_release_resident_contract_buffers()`: frees the five resident contract buffers
+     13. `buffer_manager.unref()`.
+     14. `gpu_sorter->shutdown()`, then `unref()`.
+     15. `_release_resident_contract_buffers()`: frees the five resident contract buffers
          through their recorded owner (an RID with no owner is just nulled), then zeroes the
          atlas counters.
-     17. Only if the device is non-null: `version_free` the gaussian shader, then
+     16. Only if the device is non-null: `version_free` the gaussian shader, then
          `_free_owned_resource()` on the eight instance-pipeline buffers and then the five
          TestData buffers.
-     18. `memdelete(gaussian_shader_source)`.
-     19. `device_manager->shutdown()`, snapshot its counts for the lifetime fixture, then
+     17. `memdelete(gaussian_shader_source)`.
+     18. `device_manager->shutdown()`, snapshot its counts for the lifetime fixture, then
          `unref()`. The device manager is released last.
 
-     `painterly_material_manager`, `overflow_auto_tuner`, `rasterizer` and the orchestrators are
+     `painterly_material`, `overflow_auto_tuner`, `rasterizer` and the orchestrators are
      not released explicitly. They drop when the renderer's members are destroyed.
    - **Idempotent:** yes. The `teardown_resources_started` atomic guarantees one entry.
 5. **Threading / locking:**

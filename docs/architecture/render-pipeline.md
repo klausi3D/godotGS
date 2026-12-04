@@ -245,9 +245,9 @@ Splats supply **colour only**.
   the `result_color.a` source-over write in `shaders/viewport_blit.glsl`, gated on
   `params.destination_has_alpha`, which `OutputCompositor::integrate_final_output()`
   sets from `pre_upscale_phase` and `OutputCompositor::_copy_final_output_compute()`
-  uploads — i.e. true on precisely the path FSR2 reads. The painterly composite
-  does the same (the `out_color` alpha write at the end of
-  `shaders/painterly_composite.glsl`). FSR2 clamps it to 0.9, so
+  uploads — i.e. true on precisely the path FSR2 reads. (The painterly composite,
+  which did the same, was deleted with the screen-space painterly pass in #1611.)
+  FSR2 clamps it to 0.9, so
   a fully covered splat texel gets roughly a tenth of the normal history
   accumulation.
 

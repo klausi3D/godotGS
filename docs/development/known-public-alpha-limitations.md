@@ -36,8 +36,6 @@ fixed them.
 | Splats cast no shadows | [#1095](https://github.com/klausi3D/godotGS/issues/1095) | Active |
 | Transparent viewports are opaque under TAA or FSR2 | [#989](https://github.com/klausi3D/godotGS/issues/989) | Engine limitation |
 | Painterly is refused: the screen-space pass was removed | [#997](https://github.com/klausi3D/godotGS/issues/997) (closed) | Active (by design) |
-| Painterly ignores sphere effectors and per-splat depth clipping | [#1079](https://github.com/klausi3D/godotGS/issues/1079) | Active |
-| The painterly composite's `blend_strength` is a no-op | [#1001](https://github.com/klausi3D/godotGS/issues/1001) | Active |
 | `get_statistics()` can crash when polled every frame | [#1030](https://github.com/klausi3D/godotGS/issues/1030) | Active |
 | A world and a `GaussianSplatNode3D` in one scene: one of them renders nothing | [#788](https://github.com/klausi3D/godotGS/issues/788) | Active |
 | A world payload change costs a full resubmit | [#1008](https://github.com/klausi3D/godotGS/issues/1008) | Active |
@@ -416,8 +414,8 @@ cannot be fixed from this module.
 ### Painterly is refused: the screen-space pass was removed ([#997](https://github.com/klausi3D/godotGS/issues/997))
 
 **Status: Active (by design).** Owner decision OD-4a: the old screen-space painterly pass
-(Sobel/brush resolve and composite) is not ported to the one render route. Per-splat
-stylisation, which would replace it, is not ported yet. #997 itself (the material could not
+(Sobel/brush resolve and composite) is not ported to the one render route, and its code is
+deleted (#1611). Per-splat stylisation, which would replace it, is not ported yet. #997 itself (the material could not
 be assigned from a scene) closed on 2026-10-01 (see [Recently resolved](#recently-resolved)).
 
 Enabling painterly (`GaussianSplatRenderer.painterly/enabled`, or `painterly/enabled` on a
@@ -443,59 +441,16 @@ painterly on a whole-tree world, a paged world and a scene without a world, and 
 reason, the counter, the world and the object drawn, no demotion, and a frame that matches
 the painterly-off frame. `tests/ci/check_painterly_test_non_vacuity.py` requires every
 GDScript test that enables painterly to read the refusal probe, and checks statically that
-the product still publishes it. The `modules/gaussian_splatting/tests/painterly_scenes/`
-harness and demos build their images on the CPU (`painterly_scene_util.gd`) and never use the
-renderer, so they cannot show the refusal.
+the product still publishes it. The painterly regression harness, the reference capture
+script and the CPU demo scenes (`modules/gaussian_splatting/tests/painterly_scenes/`) were
+deleted with the pass.
 
-The entries below (#1079, #1001) describe the removed pass. Its code is still compiled but
-unreachable, and it is deleted in a follow-up.
+This page used to list two more painterly limitations, #1079 (effectors and per-splat depth
+clipping ignored) and #1001 (`blend_strength` a no-op). Both described the deleted pass and no
+longer apply; see [Recently resolved](#recently-resolved).
 
 **Workaround:** none for the effect. To check what a scene gets, read
 `painterly_refusal_reason` in the render stats.
-
-### Painterly ignores sphere effectors and per-splat depth clipping ([#1079](https://github.com/klausi3D/godotGS/issues/1079))
-
-**Status: Active.**
-
-The painterly path fills its render parameters in `PainterlyRenderer::populate_painterly_gbuffer`.
-The baseline path fills its own in `RenderPipelineStages::RasterStage::render_tile_fallback`.
-The painterly producer sets only a subset of the fields, and the rest keep their struct
-defaults, so controls that work on the baseline path do nothing under painterly. This is a
-class of defect, not a single bug. The instances below were verified in code at
-`eff00db450c`, and they are the ones found so far, not a complete list.
-
-- **`SphereEffector3D` does nothing under painterly** (#1079, item 1). The baseline fills the
-  `sphere_effector_*` fields from scene effectors and project settings. The painterly
-  producer assigns none of them.
-- **Per-splat depth clipping is off under painterly.** The baseline fills the
-  `scene_depth_*` fields and enables `scene_depth_clip_enabled` when
-  `composite/per_splat_depth_clip` asks for it. The painterly producer does not, and the
-  baseline's code comment lists painterly among the paths that keep the defaults. Occlusion
-  against meshes then relies only on the painterly composite's depth test. No open issue
-  tracks this part.
-
-Wind and lighting used to be on this list. Wind was fixed by #1033 and lighting by #1078
-(see [Recently resolved](#recently-resolved)). Each added one shared writer that both
-producers call: `apply_wind_to_render_params` and `apply_lighting_to_render_params`. The
-guard `tests/ci/check_render_param_family_producers.py` fails if a producer stops calling
-the wind writer. It does not cover the lighting writer yet; #1079 (item 3) tracks that.
-
-**Workaround:** none. Do not rely on effectors or per-splat depth clipping while painterly is
-active.
-
-### The painterly composite's `blend_strength` is a no-op ([#1001](https://github.com/klausi3D/godotGS/issues/1001))
-
-**Status: Active.**
-
-`PainterlyRenderer::composite_painterly_output` assigns `push_constant.blend_strength` the
-literal `1.0f`, with nothing feeding it. The shader does consume it
-(`params.blend_strength` in `shaders/painterly_composite.glsl`), so the multiply happens, but
-it multiplies by one. There is no user-facing control to set.
-
-This is unrelated to `PainterlyMaterial.palette_blend_strength`, which is a different
-quantity and does work.
-
-**Workaround:** none needed; there is nothing to set. Do not expect a blend control.
 
 ## Scripting API
 
@@ -822,6 +777,12 @@ These defects were listed or named on this page and have since been fixed on mas
 read an earlier version of this page, the claims below are no longer true. Each fix was
 re-checked in code at the commit named in its row's **Checked at** column.
 
+Two rows are not fixes: #1079 and #1001 described the screen-space painterly pass, which was
+deleted in #1611 (OD-4a). Their rows say so. The older painterly rows (#997, #1018, #851)
+describe that pass as it was at their **Checked at** commit; `PainterlyRenderer` and the
+`Painterly Material Render` scenario they name no longer exist, and painterly is refused (see
+the "Painterly is refused" entry above).
+
 | Issue | What this page used to say | Fixed by | Date | Now | Checked at |
 | --- | --- | --- | --- | --- | --- |
 | [#997](https://github.com/klausi3D/godotGS/issues/997) | The painterly material cannot be assigned from a scene, because `GaussianSplatNode3D` does not bind `painterly/material`. The demo scenes' assignment is discarded at load, and no in-repo test exercises the painterly GPU path. | [#1028](https://github.com/klausi3D/godotGS/pull/1028) | 2026-09-20 | `GaussianSplatNode3D` binds `painterly/material` and pushes it to the renderer. The `Painterly Material Render` runtime scenario fails when painterly does not run. What is still open is listed under Rendering as **Mitigated**. Issue closed 2026-10-01. | `eff00db450c` |
@@ -832,3 +793,5 @@ re-checked in code at the commit named in its row's **Checked at** column.
 | [#1092](https://github.com/klausi3D/godotGS/issues/1092) | Every `GaussianSplatNode3D` re-queries the viewport's render target and texture every frame, which under `thread_model=2` forces two render-thread syncs per frame: the starter template ran at 43 FPS with 768 splats and 24 FPS with a 252k-splat scan. The workaround was `thread_model=1`. | [#1094](https://github.com/klausi3D/godotGS/pull/1094) | 2026-10-01 | The node re-queries only when the viewport or its size changes. Measured on #1094 (optimized build, RTX 3090, 1280×720, vsync 60 Hz, `thread_model=2`): the template went from 44.1–46.8 to 59.1–59.8 FPS with no sync warnings. Issue closed 2026-10-04. The 252k-splat scan went from 24.3–25.4 to 29.3–31.9 FPS, still below vsync; the closing comment puts that remaining cost outside this sync defect. The scan was not measured under `thread_model=1`, so whether `thread_model=2` still costs it anything is unknown. | `eff00db450c` |
 | [#1089](https://github.com/klausi3D/godotGS/issues/1089) | With `rendering/cast_shadow` on and a shadowed `DirectionalLight3D`, the splat shadow pass rasterizes nothing and blits the main camera's splat depth into every cascade: the splats shadow themselves and go dark, a camera-following dark shape appears on the ground, and a hidden node keeps casting. The starter template ships that configuration and rendered its cloud at a mean luma of 0.31 against 0.88 with the light's shadows off. | [#1113](https://github.com/klausi3D/godotGS/pull/1113) (#1095 slice 1, commit `7a9b170fe6f`) | 2026-10-03 | Issue closed 2026-10-03. `GaussianSplatRenderer::render_shadow_depth_map` blits only a depth image its own pass rasterized (`rastered_splat_count > 0`, not a cached reuse or painterly output, the rasterizer's current depth target at the atlas-rect size); otherwise it returns `SHADOW_SKIP_NO_CASTER_RASTERED` and writes nothing. [Closing comment](https://github.com/klausi3D/godotGS/issues/1089#issuecomment-5972398702): on the template, splat luma 0.31 → 0.88 (equal to shadows off), false floor-shadow pixels 23,248 → 0, mesh shadows unchanged, and a two-omni-light check showed no cross-light depth copy. Splats now cast no shadows at all; that is the Rendering entry "Splats cast no shadows" (#1095). | `ab74e332aa8` |
 | [#1002](https://github.com/klausi3D/godotGS/issues/1002) | An emptied world does not reach the renderer: `GaussianSplatWorld::clear()` emits no `changed`, so the director keeps the old payload and the old content stays on screen. Workaround: assign an empty `GaussianData` instead. | [#1197](https://github.com/klausi3D/godotGS/pull/1197) | on merge of #1197 | `GaussianSplatWorld::clear()` emits `changed` once, after its full reset. The world node resubmits the empty world, and `GaussianSplatRenderer::apply_world_submission_contract` drops a zero-splat payload. A `[Node][SceneTree]` test asserts that after `clear()` the director's record holds no payload. The renderer step is checked in code only, with no GPU run. The metadata path is still open; it is the Mitigated entry under GaussianSplatWorld3D. | `d365a082576` |
+| [#1079](https://github.com/klausi3D/godotGS/issues/1079) | Painterly ignores sphere effectors and per-splat depth clipping: `PainterlyRenderer::populate_painterly_gbuffer` set only a subset of the render parameters, so `SphereEffector3D` did nothing under painterly and occlusion against meshes relied only on the painterly composite's depth test. | Not fixed: obsolete. The pass was deleted in [#1611](https://github.com/klausi3D/godotGS/pull/1611) (PR-11b-2a, OD-4a) | 2026-12-04 | `PainterlyRenderer` and the painterly composite are gone; painterly is refused and the baseline producer draws the frame, so effectors and per-splat depth clipping apply as without painterly. The issue is still open on GitHub; closing it is the owner's call. | `502d2011a11` |
+| [#1001](https://github.com/klausi3D/godotGS/issues/1001) | The painterly composite's `blend_strength` is a no-op: `PainterlyRenderer::composite_painterly_output` assigned it the literal `1.0f`. | Not fixed: obsolete. The pass was deleted in [#1611](https://github.com/klausi3D/godotGS/pull/1611) (PR-11b-2a, OD-4a) | 2026-12-04 | `PainterlyRenderer`, `shaders/painterly_composite.glsl` and its push constant are gone, so there is no composite and no `blend_strength`. The issue is still open on GitHub; closing it is the owner's call. | `502d2011a11` |

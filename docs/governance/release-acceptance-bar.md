@@ -839,7 +839,8 @@ rather than a ceiling.
    2026-10-01: fixed on master** by #1078 (`eed9879edb1`), and the issue is closed. The
    painterly producer now writes the whole lighting family through the same applier as the
    baseline, which sets the per-splat `direct_lighting_mode = 1`
-   (`interfaces/painterly_renderer.cpp:1765`), so painterly is lit by the scene and can no
+   (`interfaces/painterly_renderer.cpp:1765` at the time; that file was deleted with the
+   screen-space painterly pass in #1611, and painterly is now refused), so painterly is lit by the scene and can no
    longer reach resolve-time mode 0. The re-test this entry asked for was made at the shipped
    `composite/depth_test=true` (real scan, NVIDIA only; the evidence is in #1078). Shadows now
    respond, and with stylization off painterly's tile output is bit-identical to the baseline,

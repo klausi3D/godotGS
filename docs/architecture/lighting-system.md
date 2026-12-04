@@ -38,7 +38,7 @@ Source: [../../modules/gaussian_splatting/nodes/gaussian_splat_node_3d.cpp](../.
 
 ## Data Flow: CPU to GPU
 
-1. The raster stage in `render_pipeline_stages.cpp` (`RenderPipelineStages::RasterStage`) and the painterly producer (`PainterlyRenderer::populate_painterly_gbuffer`) both fill the lighting, shadow and cluster fields of `TileRenderParams` through one shared applier, `apply_lighting_to_render_params()` in [tile_render_types.h](../../modules/gaussian_splatting/renderer/tile_render_types.h). It takes the settings from `gs::settings::get_lighting_settings()` plus the gathered scene-lighting inputs (#851).
+1. The raster stage in `render_pipeline_stages.cpp` (`RenderPipelineStages::RasterStage`) fills the lighting, shadow and cluster fields of `TileRenderParams` through the shared applier `apply_lighting_to_render_params()` in [tile_render_types.h](../../modules/gaussian_splatting/renderer/tile_render_types.h). It takes the settings from `gs::settings::get_lighting_settings()` plus the gathered scene-lighting inputs (#851).
 2. `tile_render_stages.cpp` packs these values into `TileRenderParamsGPU`.
 3. `gaussian_gpu_layout.h` defines the authoritative memory layout and semantic fields: `lighting_config`, `shadow_strength`, `shadow_bias_config`, `lighting_mode`, and `light_counts`.
 4. The binning and resolve shaders consume these fields.
@@ -56,8 +56,9 @@ own disjoint modes, and there is no "both" mode:
 - `1`: per-splat. The binning pass bakes direct light and the resolve pass adds none. This is the
   only mode any route uses: `apply_lighting_to_render_params()` always writes
   `direct_lighting_mode = 1`. One dormant caller does not call the applier:
-  `TileRasterizer::render` leaves the struct default `0`. Its only caller is
-  `PainterlyRenderer::render`, which no production route calls today.
+  `TileRasterizer::render` leaves the struct default `0`. It has no caller: its only caller,
+  `PainterlyRenderer::render`, was deleted with the screen-space painterly pass (#1611).
+  Painterly is refused and draws through the raster stage above.
 - `0`: resolve-time. [tile_resolve.glsl](../../modules/gaussian_splatting/shaders/tile_resolve.glsl)
   adds direct light per pixel and binning bakes none. No route selects this mode since #1078, and
   it has known defects. It lights at the blended depth and normal, which gives black silhouette

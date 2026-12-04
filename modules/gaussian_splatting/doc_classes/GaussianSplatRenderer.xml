@@ -4,7 +4,7 @@
 		RefCounted renderer backend used to draw Gaussian splat datasets.
 	</brief_description>
 	<description>
-		GaussianSplatRenderer owns the GPU-side pipeline for culling, sorting, and rasterizing Gaussian splats. It is typically created by scene integration code and configured with GaussianData resources and render settings. Supports tile-based rasterization, multiple sorting algorithms (bitonic, radix, onesweep), painterly post-processing, debug overlays, and interactive visual effects.
+		GaussianSplatRenderer owns the GPU-side pipeline for culling, sorting, and rasterizing Gaussian splats. It is typically created by scene integration code and configured with GaussianData resources and render settings. Supports tile-based rasterization, multiple sorting algorithms (bitonic, radix, onesweep), debug overlays, and interactive visual effects. The painterly settings are kept so that existing scenes load, but painterly is refused (see [member painterly/enabled]).
 	</description>
 	<tutorials>
 	</tutorials>
@@ -32,13 +32,13 @@
 			<return type="void" />
 			<param index="0" name="material" type="PainterlyMaterial" />
 			<description>
-				Assigns a PainterlyMaterial resource that configures brush textures and stylization parameters for painterly post-processing.
+				Stores a [PainterlyMaterial]. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 			</description>
 		</method>
 		<method name="get_painterly_material">
 			<return type="PainterlyMaterial" />
 			<description>
-				Returns the currently assigned PainterlyMaterial resource, or [code]null[/code] if none is set.
+				Returns the stored [PainterlyMaterial], or [code]null[/code] if none is set. The material has no effect.
 			</description>
 		</method>
 		<method name="notify_camera_cut">
@@ -346,117 +346,117 @@
 			<return type="void" />
 			<param index="0" name="enabled" type="bool" />
 			<description>
-				Enables or disables the painterly post-processing pass. When enabled, rendered splats receive stylized brush-stroke effects.
+				Requests painterly. The image does not change: while enabled, the renderer refuses painterly with [code]painterly_pending_per_splat_stylisation[/code], counts [code]painterly_refused_frames[/code] and warns once.
 			</description>
 		</method>
 		<method name="get_painterly_enabled">
 			<return type="bool" />
 			<description>
-				Returns [code]true[/code] if painterly rendering is enabled.
+				Returns [code]true[/code] if painterly is requested (and therefore refused).
 			</description>
 		</method>
 		<method name="set_painterly_low_end_mode" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			<return type="void" />
 			<param index="0" name="enabled" type="bool" />
 			<description>
-				Enables or disables the low-end painterly mode that uses cheaper shader variants for reduced GPU cost.
+				Stores the low-end painterly mode. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 			</description>
 		</method>
 		<method name="get_painterly_low_end_mode">
 			<return type="bool" />
 			<description>
-				Returns [code]true[/code] if low-end painterly mode is active.
+				Returns the stored low-end painterly mode. It has no effect.
 			</description>
 		</method>
 		<method name="set_painterly_enable_strokes" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			<return type="void" />
 			<param index="0" name="enabled" type="bool" />
 			<description>
-				Enables or disables the brush stroke overlay pass in painterly rendering.
+				Stores the brush-stroke toggle. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 			</description>
 		</method>
 		<method name="get_painterly_enable_strokes">
 			<return type="bool" />
 			<description>
-				Returns [code]true[/code] if the brush stroke overlay is enabled.
+				Returns the stored brush-stroke toggle. It has no effect.
 			</description>
 		</method>
 		<method name="set_painterly_internal_scale" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			<return type="void" />
 			<param index="0" name="scale" type="float" />
 			<description>
-				Sets the internal render resolution scale for the painterly pass. Lower values reduce GPU cost at the expense of detail. Range is 0.25 to 1.0.
+				Stores the painterly internal scale (0.25 to 1.0). Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 			</description>
 		</method>
 		<method name="get_painterly_internal_scale">
 			<return type="float" />
 			<description>
-				Returns the current painterly internal resolution scale.
+				Returns the stored painterly internal scale. It has no effect.
 			</description>
 		</method>
 		<method name="set_painterly_edge_threshold" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			<return type="void" />
 			<param index="0" name="threshold" type="float" />
 			<description>
-				Sets the edge detection sensitivity for painterly stroke placement. Higher values produce fewer detected edges.
+				Stores the painterly edge threshold. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 			</description>
 		</method>
 		<method name="get_painterly_edge_threshold">
 			<return type="float" />
 			<description>
-				Returns the current painterly edge threshold.
+				Returns the stored painterly edge threshold. It has no effect.
 			</description>
 		</method>
 		<method name="set_painterly_edge_intensity" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			<return type="void" />
 			<param index="0" name="intensity" type="float" />
 			<description>
-				Sets the intensity of edge-line rendering in the painterly pass. Higher values produce darker, more visible edge lines.
+				Stores the painterly edge intensity. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 			</description>
 		</method>
 		<method name="get_painterly_edge_intensity">
 			<return type="float" />
 			<description>
-				Returns the current painterly edge intensity.
+				Returns the stored painterly edge intensity. It has no effect.
 			</description>
 		</method>
 		<method name="set_painterly_stroke_length" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			<return type="void" />
 			<param index="0" name="pixels" type="float" />
 			<description>
-				Sets the length of brush strokes in pixels for the painterly overlay.
+				Stores the painterly stroke length in pixels. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 			</description>
 		</method>
 		<method name="get_painterly_stroke_length">
 			<return type="float" />
 			<description>
-				Returns the current painterly stroke length in pixels.
+				Returns the stored painterly stroke length. It has no effect.
 			</description>
 		</method>
 		<method name="set_painterly_stroke_opacity" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			<return type="void" />
 			<param index="0" name="opacity" type="float" />
 			<description>
-				Sets the opacity of brush strokes in the painterly overlay. Range is 0.0 to 1.0.
+				Stores the painterly stroke opacity (0.0 to 1.0). Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 			</description>
 		</method>
 		<method name="get_painterly_stroke_opacity">
 			<return type="float" />
 			<description>
-				Returns the current painterly stroke opacity.
+				Returns the stored painterly stroke opacity. It has no effect.
 			</description>
 		</method>
 		<method name="set_painterly_gamma" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
 			<return type="void" />
 			<param index="0" name="gamma" type="float" />
 			<description>
-				Sets the gamma correction value for the painterly output. Used to match the stylized look to the scene's color space.
+				Stores the painterly gamma. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 			</description>
 		</method>
 		<method name="get_painterly_gamma">
 			<return type="float" />
 			<description>
-				Returns the current painterly gamma value.
+				Returns the stored painterly gamma. It has no effect.
 			</description>
 		</method>
 		<method name="set_quality_preset">
@@ -1046,7 +1046,7 @@
 			The GaussianData resource to render. Assigning a new resource triggers GPU buffer reallocation.
 		</member>
 		<member name="painterly_material" type="PainterlyMaterial" setter="set_painterly_material" getter="get_painterly_material" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
-			The PainterlyMaterial resource configuring brush textures and stylization parameters.
+			Stored [PainterlyMaterial]. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 		</member>
 		<member name="render_mode" type="int" setter="set_render_mode" getter="get_render_mode" enum="GaussianSplatRenderer.RenderMode" default="0">
 			The rendering mode: 3D ellipsoids, 2D surfels, or hybrid automatic selection.
@@ -1118,31 +1118,31 @@
 			Enables frustum culling of splats outside the camera view.
 		</member>
 		<member name="painterly/enabled" type="bool" setter="set_painterly_enabled" getter="get_painterly_enabled" default="false" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
-			Enables the painterly post-processing pass for stylized brush-stroke effects.
+			Requests painterly. The image does not change: while [code]true[/code], the renderer refuses painterly with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]), warns once, and draws the world and the objects as without it.
 		</member>
 		<member name="painterly/low_end_mode" type="bool" setter="set_painterly_low_end_mode" getter="get_painterly_low_end_mode" default="false" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
-			Uses cheaper shader variants for the painterly pass.
+			Stored low-end painterly mode. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 		</member>
 		<member name="painterly/enable_strokes" type="bool" setter="set_painterly_enable_strokes" getter="get_painterly_enable_strokes" default="true" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
-			Enables the brush stroke overlay pass.
+			Stored brush-stroke toggle. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 		</member>
 		<member name="painterly/internal_scale" type="float" setter="set_painterly_internal_scale" getter="get_painterly_internal_scale" default="0.5" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
-			Internal render resolution scale for the painterly pass (0.25 to 1.0).
+			Stored painterly internal scale (0.25 to 1.0). Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 		</member>
 		<member name="painterly/edge_threshold" type="float" setter="set_painterly_edge_threshold" getter="get_painterly_edge_threshold" default="0.1" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
-			Edge detection sensitivity for painterly stroke placement.
+			Stored painterly edge threshold. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 		</member>
 		<member name="painterly/edge_intensity" type="float" setter="set_painterly_edge_intensity" getter="get_painterly_edge_intensity" default="1.0" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
-			Intensity of edge lines in the painterly output.
+			Stored painterly edge intensity. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 		</member>
 		<member name="painterly/stroke_length" type="float" setter="set_painterly_stroke_length" getter="get_painterly_stroke_length" default="16.0" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
-			Length of brush strokes in pixels.
+			Stored painterly stroke length in pixels. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 		</member>
 		<member name="painterly/stroke_opacity" type="float" setter="set_painterly_stroke_opacity" getter="get_painterly_stroke_opacity" default="0.8" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
-			Opacity of brush strokes in the painterly overlay.
+			Stored painterly stroke opacity. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 		</member>
 		<member name="painterly/gamma" type="float" setter="set_painterly_gamma" getter="get_painterly_gamma" default="1.0" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">
-			Gamma correction for the painterly output.
+			Stored painterly gamma. Has no effect: painterly is refused with [code]painterly_pending_per_splat_stylisation[/code] (see the deprecation note).
 		</member>
 		<member name="debug/show_tile_grid" type="bool" setter="set_debug_show_tile_grid" getter="is_debug_show_tile_grid" default="false">
 			Shows the tile grid debug overlay.

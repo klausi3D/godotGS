@@ -121,12 +121,14 @@ scenes load, but they have no effect; while painterly is enabled the renderer re
 `painterly_pending_per_splat_stylisation` (render stats `painterly_refusal_reason`, `painterly_refused_frames`) and
 warns once.
 
-- `painterly/enabled`: Enable artistic rendering style
-- `painterly/edge_threshold`: Edge detection sensitivity (0.0-1.0)
-- `painterly/stroke_opacity`: Opacity of paint strokes (0.0-1.0)
-- `painterly/stroke_width`: Width of paint strokes (0.1-5.0)
-- `painterly/temporal_blend`: Temporal smoothing factor (0.0-1.0)
-- `painterly/seed`: Random seed for painterly effects
+Stored values only, none of them changes the image:
+
+- `painterly/enabled`: requests painterly; triggers the refusal and the warning
+- `painterly/edge_threshold`: stored (0.0-1.0), no effect
+- `painterly/stroke_opacity`: stored (0.0-1.0), no effect
+- `painterly/stroke_width`: stored (0.1-5.0), no effect
+- `painterly/temporal_blend`: stored (0.01-1.0), no effect
+- `painterly/seed`: stored (0-65535), no effect
 
 #### Rendering Settings
 - `rendering/update_mode`: When to update the splats
