@@ -111,8 +111,14 @@ GATE_PATH = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 # global CPU routes", "Instance cull failures without fallback preserve explicit
 # no-data skip routes") in the required RendererPipeline batch (#906). Previous
 # fingerprint, for audit: f4998c2e91696c4a0ae11ab4f444f04d6f905f967d477b6684224fe66c09fae7.
-BACKLOG_MAX_ENTRIES = 60
-BACKLOG_FINGERPRINT = "58e00224a21f0168f7a5a0717102e00224e043650493bad9d7ddea0ecfc9cec0"
+# Re-pinned by one-route PR-11a-2 (SHRINK, 60 -> 59). "Direct gaussian data publishes a resident
+# atlas-shaped instance contract without a streaming system" (test_renderer_pipeline.h) is DELETED,
+# not moved or excused: its only property was path (b), the resident direct publisher, which the
+# one-route ADR deletes in PR-11a-3 (C3 is not a product shape, adr-one-route-many-producers.md
+# section 12.7.2). Previous fingerprint, for audit:
+# 58e00224a21f0168f7a5a0717102e00224e043650493bad9d7ddea0ecfc9cec0.
+BACKLOG_MAX_ENTRIES = 59
+BACKLOG_FINGERPRINT = "0ad5379ba49d6c3c869e91139fc706fff4d2fd011bfc06b141a8f6c1d5b3adae"
 
 
 # ---------------------------------------------------------------------------

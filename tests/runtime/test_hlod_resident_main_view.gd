@@ -2509,7 +2509,6 @@ func _run_shadow_receiver_proof() -> bool:
 #   G1-2 moved_1565 - the #1565 predicate unchanged (not NO_CASTER_RASTERED, rastered == the 9 splats inside the light's
 #                   view, depth == atlas rect), on a director-backed node scene instead of a bare renderer: a 9-splat
 #                   3 x 3 card replaces the ball.
-#   opt_out       - owner decision OD-2: hlod_runtime_cut_enabled = false leaves the objects-only bundle on the route.
 #   no_cast       - forcing control (b): the node's cast_shadow off. No frame may satisfy the G1-1 shadow predicate.
 #   world_drop    - a world WITHOUT an HLOD tree beside the node: the objects stay active; the dropped world is named
 #                   (hlod_world_producer_reason = hlod_world_without_snapshot:<cause>) and counted.
@@ -2707,15 +2706,8 @@ func _run_node_only_proof() -> bool:
 	if g11.is_empty():
 		return false
 	summary["g1_1"] = g11
-	# OD-2: the opt-out does not take the objects off the route.
-	ProjectSettings.set_setting(WI_CUT_KEY, false)
-	ProjectSettings.emit_signal("settings_changed")
-	var opt_out := await _no_judge(renderer, WI_INSTANCE_SPLATS, "node only, hlod_runtime_cut_enabled = false (OD-2)", deadline)
-	ProjectSettings.set_setting(WI_CUT_KEY, true)
-	ProjectSettings.emit_signal("settings_changed")
-	if opt_out.is_empty():
-		return false
-	summary["opt_out"] = opt_out
+	# One-route PR-11a-2: the OD-2 phase (hlod_runtime_cut_enabled = false leaves the objects on the route) is gone with
+	# the opt-out's tests; the setting itself goes away in PR-11a-3.
 	# Forcing control (b): cast_shadow off. The shadow predicate must not hold on any frame.
 	node.set_cast_shadow(false)
 	var held := 0

@@ -32,6 +32,8 @@ var scene_root: Node3D
 var camera: Camera3D
 var world_node: GaussianSplatWorld3D
 var manager = null
+# One-route PR-11a-2: the file of the current tier's streamed world (case C2a), removed when the tier's scene is freed.
+var _streamed_world_path := ""
 var exit_code = 0
 var failures: Array[String] = []
 # #883: budgets that were evaluated and breached but are currently not allowed
@@ -124,11 +126,11 @@ func _run() -> void:
         return
 
     print("=== GPU Streaming & Sorter Stress Test ===")
-    # One-route PR-6 (OD-1): a resident world without an HLOD tree now takes the HLOD route through an in-core tree. This
-    # stress test measures the chunk-streaming route of such worlds (every tier's data_source must be a streaming one, per
-    # the tier budget's max_fallback_rate), so it pins the documented opt-out (exact old routing) for this process. Nothing
-    # is saved. Goes away with the opt-out (one-route PR-11) and the chunk route (PR-13).
-    ProjectSettings.set_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", false)
+    # This stress test measures the chunk-streaming route (every tier's data_source must be a streaming one, per the tier
+    # budget's max_fallback_rate). A resident world without an HLOD tree takes the HLOD route through an in-core tree
+    # (one-route PR-6, OD-1, case C2b), so each tier streams a world that is on the chunk route by its shape: the dataset
+    # saved and loaded back file-backed, a streamed world without a tree (case C2a, route_policy = streaming). One-route
+    # PR-11a-2: this replaces the lod/hlod_runtime_cut_enabled opt-out. Goes away with the chunk route (PR-13).
     renderer = GaussianSplatRenderer.new()
     if renderer == null:
         _record_failure("Failed to create GaussianSplatRenderer instance")
@@ -940,7 +942,17 @@ func _build_world_resource(dataset: GaussianData) -> GaussianSplatWorld:
     var world := GaussianSplatWorld.new()
     world.set_gaussian_data(dataset)
     world.set_bounds(dataset.get_aabb())
-    return world
+    # Case C2a: saved and loaded back as a streamed, file-backed world without a tree (see _run()).
+    _streamed_world_path = "user://gpu_streaming_stress_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
+    var save_err := ResourceSaver.save(world, _streamed_world_path)
+    if save_err != OK:
+        push_error("Failed to save the streamed world %s (err=%d)" % [_streamed_world_path, save_err])
+        return null
+    var streamed := ResourceLoader.load(_streamed_world_path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE) as GaussianSplatWorld
+    if streamed == null or streamed.has_hlod_tree() or streamed.has_resident_gaussian_data():
+        push_error("The loaded world is not a streamed world without an HLOD tree (case C2a): %s" % _streamed_world_path)
+        return null
+    return streamed
 
 func _setup_world_scene(dataset: GaussianData) -> bool:
     scene_root = Node3D.new()
@@ -960,6 +972,8 @@ func _setup_world_scene(dataset: GaussianData) -> bool:
     scene_root.add_child(world_node)
 
     var world := _build_world_resource(dataset)
+    if world == null:
+        return false
     world_node.set_world(world)
     world_node.apply_world()
     return true
@@ -989,3 +1003,13 @@ func _teardown_world_scene() -> void:
         if not is_instance_valid(pending):
             break
         await process_frame
+    _remove_streamed_world_file()
+
+
+## One-route PR-11a-2: removes the current tier's streamed world file (case C2a). A file the streaming system still holds
+## open is left behind in user:// rather than waited for; the next tier writes its own file.
+func _remove_streamed_world_file() -> void:
+    if _streamed_world_path.is_empty():
+        return
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(_streamed_world_path))
+    _streamed_world_path = ""

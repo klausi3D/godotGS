@@ -152,11 +152,16 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
 # families: [Thumbnail] 2 -> 1, [GPU Memory Stream] 6 -> 5, [Integration] 9 -> 4,
 # the test_renderer_pipeline.h family 38 -> 36 (RendererPipeline batch).
 # Previous values, for audit: UNLANED_MAX_DECLARATIONS 19, UNLANED_MAX_TOTAL_COUNT 82.
+# One-route PR-11a-2, a SHRINK by deletion: 63 -> 62 cases, 12 declarations. The
+# test_renderer_pipeline.h family 36 -> 35: its path (b)-only case "Direct gaussian
+# data publishes a resident atlas-shaped instance contract without a streaming
+# system" is deleted with path (b)'s tests. Previous value, for audit:
+# UNLANED_MAX_TOTAL_COUNT 63.
 UNLANED_MAX_DECLARATIONS = 12
-UNLANED_MAX_TOTAL_COUNT = 63
+UNLANED_MAX_TOTAL_COUNT = 62
 UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
     ("[GPU Memory Stream]*", 5),
-    ("[GaussianSplatting][RequiresGPU] *", 36),
+    ("[GaussianSplatting][RequiresGPU] *", 35),
     ("[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient", 1),
     ("[GaussianSplatting][RequiresGPU] GPU Sorting Performance", 1),
     ("[GaussianSplatting][RequiresGPU] GPU memory leak detection*", 2),
@@ -199,8 +204,11 @@ UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
 # plus every remaining reason rewritten with that day's run evidence at
 # 02bbfef3f62 and all twelve remaining expiries moved to 2026-12-30. Previous value,
 # for audit: fa8a2fea2d94582a60d4e596332c2fff52f04c11903f9de5efe0822a089b1e75.
+# Re-pinned by one-route PR-11a-2: the [GaussianSplatting][RequiresGPU] * family
+# 36 -> 35 (a path (b)-only case deleted) and its reason records why. Previous
+# value, for audit: 5e457bde3bebe27fa52ae025e7928cfd5413bbf1dff30e3a2a8eae7895f0953c.
 UNLANED_FINGERPRINT = (
-    "5e457bde3bebe27fa52ae025e7928cfd5413bbf1dff30e3a2a8eae7895f0953c"
+    "94d240e631f434caede2a004a2bc6e8ff2b289c9a7e0e9eea7f5ffd9ff3c6579"
 )
 
 # ---------------------------------------------------------------------------

@@ -46,7 +46,7 @@
 #include "servers/rendering/storage/render_scene_buffers.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
-#include "gs_test_hlod_cut_opt_out.h"
+#include "gs_test_streamed_world.h"
 
 namespace TestGaussianSplatting {
 
@@ -715,6 +715,9 @@ struct ScopedWorldStreamingRenderer {
 	Window *root = nullptr;
 	GaussianSplatWorld3D *node = nullptr;
 	Ref<GaussianSplatRenderer> renderer;
+	// One-route PR-11a-2: set by setup_world_streaming_renderer(..., p_streamed = true); owns the streamed world's file.
+	GsTestStreamedWorld *streamed = nullptr;
+	String failure;
 
 	~ScopedWorldStreamingRenderer() {
 		if (tree != nullptr && root != nullptr && node != nullptr) {
@@ -722,12 +725,16 @@ struct ScopedWorldStreamingRenderer {
 			memdelete(node);
 			tree->process(0.0);
 		}
+		renderer.unref();
+		if (streamed != nullptr) {
+			memdelete(streamed); // After the node: the world is no longer read when its file is removed.
+		}
 	}
 };
 
 static bool setup_world_streaming_renderer(const Ref<GaussianData> &p_data,
 		const Vector<GaussianSplatRenderer::StaticChunk> &p_chunks,
-		ScopedWorldStreamingRenderer &r_fixture) {
+		ScopedWorldStreamingRenderer &r_fixture, bool p_streamed = false) {
 	r_fixture.tree = SceneTree::get_singleton();
 	if (r_fixture.tree == nullptr) {
 		return false;
@@ -741,6 +748,15 @@ static bool setup_world_streaming_renderer(const Ref<GaussianData> &p_data,
 	world_resource.instantiate();
 	world_resource->set_gaussian_data(p_data);
 	world_resource->set_static_chunks(p_chunks);
+	if (p_streamed) {
+		// The chunk-streaming route by the world's shape (case C2a), not by an opt-out (gs_test_streamed_world.h).
+		r_fixture.streamed = memnew(GsTestStreamedWorld(world_resource));
+		if (!r_fixture.streamed->failure.is_empty()) {
+			r_fixture.failure = r_fixture.streamed->failure;
+			return false;
+		}
+		world_resource = r_fixture.streamed->world;
+	}
 
 	r_fixture.node = memnew(GaussianSplatWorld3D);
 	if (r_fixture.node == nullptr) {
@@ -1794,122 +1810,6 @@ TEST_CASE("[GaussianSplatting] Publishing a streaming instance contract supersed
 	CHECK(resource_state.resident_atlas_gaussian_count == 0u);
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Direct gaussian data publishes a resident atlas-shaped instance contract without a streaming system") {
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (rs == nullptr) {
-        MESSAGE("Skipping test - Rendering server unavailable");
-        return;
-    }
-
-    ProjectSettings *project_settings = ProjectSettings::get_singleton();
-    if (project_settings == nullptr) {
-        MESSAGE("Skipping test - ProjectSettings unavailable");
-        return;
-    }
-
-    const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-    const String instance_pipeline_setting = "rendering/gaussian_splatting/instance_pipeline/enabled";
-    ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-    ScopedProjectSetting instance_pipeline_guard(project_settings, instance_pipeline_setting);
-    project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_RESIDENT));
-    project_settings->set_setting(instance_pipeline_setting, true);
-    project_settings->emit_signal("settings_changed");
-
-    ScopedGaussianManagerPipeline manager_scope;
-    GaussianSplatManager *manager = manager_scope.get();
-    if (manager == nullptr) {
-        MESSAGE("Skipping test - GaussianSplatManager unavailable");
-        return;
-    }
-
-    ScopedRenderingDeviceLease device_lease;
-    RenderingDevice *primary_rd = device_lease.acquire(rs, manager);
-    if (primary_rd == nullptr) {
-        MESSAGE("Skipping test - Rendering device unavailable");
-        return;
-    }
-
-    Ref<GaussianSplatRenderer> renderer;
-    renderer.instantiate(primary_rd);
-    CHECK(renderer.is_valid());
-    if (!renderer.is_valid()) {
-        return;
-    }
-    renderer->initialize();
-    renderer->get_debug_state().show_performance_hud = true;
-
-    LocalVector<Gaussian> gaussians;
-    fill_gaussians(gaussians, 64);
-    Ref<::GaussianData> data;
-    data.instantiate();
-    data->set_gaussians(gaussians);
-
-    renderer->set_max_splats(64);
-    // Direct gaussian data is the low-level resident direct-data path.
-    const Error set_data_err = renderer->set_gaussian_data(data);
-    CHECK(set_data_err == OK);
-    if (set_data_err != OK) {
-        renderer.unref();
-        return;
-    }
-
-    renderer->set_static_chunks(make_single_static_chunk(64, data->get_aabb()));
-    renderer->test_release_current_streaming_system();
-    CHECK_FALSE(renderer->test_has_current_streaming_system());
-
-    RenderSceneDataRD scene_data;
-    scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-    scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
-    RenderDataRD render_data;
-    render_data.scene_data = &scene_data;
-    render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-
-    renderer->render_scene_instance(&render_data);
-
-    CHECK_FALSE(renderer->test_has_current_streaming_system());
-    CHECK(renderer->has_instance_pipeline_buffers());
-    CHECK(renderer->has_instance_asset_remap());
-    CHECK(renderer->get_instance_backend_policy() == GaussianRenderPipeline::InstanceBackendPolicy::RESIDENT);
-    CHECK(renderer->is_instance_contract_ready());
-    CHECK(renderer->get_instance_contract_shape() == String("atlas_emulation"));
-
-    const Dictionary stats = renderer->get_render_stats();
-    CHECK(stats.get("route_uid", String()) == String(RenderRouteUID::INSTANCE_RESIDENT));
-    CHECK(stats.get("route_label", String()) == String("Resident instanced path"));
-    CHECK(stats.get("requested_route_policy", String()) == String("resident"));
-    CHECK(stats.get("requested_route_policy_source", String()) == String("route_policy"));
-    CHECK(stats.get("instance_backend_policy", String()) == String("resident"));
-    CHECK(stats.get("backend_selection_reason", String()) == String("requested_resident_policy"));
-    CHECK(stats.get("backend_selection_reason_label", String()) == String("Resident was requested by the route policy"));
-    CHECK(stats.get("payload_mode", String()) == String("resident_only"));
-    CHECK_FALSE(bool(stats.get("payload_streamable", true)));
-    CHECK_FALSE(bool(stats.get("payload_source_active", true)));
-    CHECK(bool(stats.get("resident_payload_active", false)));
-    CHECK(stats.get("instance_contract_shape", String()) == String("atlas_emulation"));
-    CHECK(bool(stats.get("instance_contract_ready", false)));
-    CHECK(stats.get("data_source", String()) == String(GaussianRenderPipeline::SplatDataSource::kSourceResidentInstance));
-    const Dictionary effective_config = stats.get("effective_config_snapshot", Dictionary());
-    const Dictionary route_entry = GaussianEffectiveConfig::get_entry(effective_config, StringName("active_route"));
-    const Dictionary backend_entry = GaussianEffectiveConfig::get_entry(effective_config, StringName("instance_backend_policy"));
-    const Dictionary requested_policy_entry = GaussianEffectiveConfig::get_entry(effective_config, StringName("requested_route_policy"));
-    CHECK(String(route_entry.get(StringName("display_value"), String())) == String("Resident instanced path [INSTANCE.RESIDENT]"));
-    CHECK(String(route_entry.get(StringName("source_label"), String())) == String("Resident was requested by the route policy"));
-    CHECK(String(backend_entry.get(StringName("value"), String())) == String("resident"));
-    CHECK(String(backend_entry.get(StringName("source_label"), String())) == String("Resident was requested by the route policy"));
-    CHECK(String(requested_policy_entry.get(StringName("value"), String())) == String("resident"));
-    CHECK(String(requested_policy_entry.get(StringName("source_label"), String())) == String("route_policy"));
-
-    const Array hud_lines = stats.get("performance_hud_lines", Array());
-    CHECK(hud_lines_contain(hud_lines, "Route: Resident instanced path [INSTANCE.RESIDENT]"));
-    CHECK(hud_lines_contain(hud_lines, "Requested Policy: resident (route_policy)"));
-    CHECK(hud_lines_contain(hud_lines, "Instance Backend: resident"));
-    CHECK(hud_lines_contain(hud_lines, "Backend Reason: Resident was requested by the route policy"));
-    CHECK(hud_lines_contain(hud_lines, "Instance Contract: atlas_emulation (ready)"));
-
-    renderer.unref();
-}
-
 TEST_CASE("[GaussianSplatting] Pipeline feature snapshot distinguishes code defaults from project overrides") {
     ProjectSettings *project_settings = ProjectSettings::get_singleton();
     REQUIRE(project_settings != nullptr);
@@ -2044,8 +1944,8 @@ TEST_CASE("[GaussianSplatting] Active quality tier still fills pipeline keys lef
 // them - that is precisely how this assertion class stayed unverified. REQUIRE
 // does not abort in this build (#656), hence the explicit `FAIL(...); return;`.
 TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] World-backed RenderSceneInstance drives GPU streaming + sorting") {
-    // One-route PR-6: this case checks the chunk-streaming route of a resident world without a tree; pin the opt-out.
-    const GsTestHlodCutOptOut hlod_cut_opt_out;
+    // This case checks the chunk-streaming route. One-route PR-11a-2: the world is on it by its shape, a streamed world
+    // without an HLOD tree (case C2a, route_policy = streaming), no longer by the lod/hlod_runtime_cut_enabled opt-out.
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
         FAIL("RenderingServer unavailable in a [SceneTree][RequiresGPU] case - the harness is "
@@ -2085,12 +1985,15 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] World-backed RenderSceneI
     data->set_gaussians(gaussians);
 
     ScopedWorldStreamingRenderer fixture;
-    if (!setup_world_streaming_renderer(data, make_single_static_chunk(total_gaussians, data->get_aabb()), fixture)) {
-        FAIL("World-backed renderer unavailable under a real RenderingDevice; see #690.");
+    if (!setup_world_streaming_renderer(data, make_single_static_chunk(total_gaussians, data->get_aabb()), fixture, true)) {
+        FAIL("World-backed renderer unavailable under a real RenderingDevice; see #690. ", fixture.failure);
         return;
     }
     Ref<GaussianSplatRenderer> renderer = fixture.renderer;
-    renderer->test_release_current_streaming_system();
+    // One-route PR-11a-2: no test_release_current_streaming_system() here any more. The streamed world's file-backed
+    // payload source is handed to the streaming system the world submission created; the seam drops that system
+    // directly, so the warm-up below would never see the world's asset (instances_without_registered_assets). The
+    // resident payload of the old opt-out fixture was re-registered from gaussian_data instead.
     // #1087: give the renderer a finite draw distance well past the fixture, so the
     // wiring check below compares two non-zero values.
     renderer->set_lod_enabled(true);
@@ -6309,11 +6212,8 @@ TEST_CASE("[GaussianSplatting][HLOD] chunk-streaming route names why HLOD is not
 
 	ScopedGaussianManagerPipeline manager_guard;
 	const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
-	const String cut_setting = "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled";
 	ScopedProjectSetting route_guard(project_settings, route_policy_setting);
-	ScopedProjectSetting cut_guard(project_settings, cut_setting);
 	project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_STREAMING));
-	project_settings->set_setting(cut_setting, true);
 
 	Ref<GaussianSplatRenderer> renderer;
 	renderer.instantiate();
@@ -6336,8 +6236,9 @@ TEST_CASE("[GaussianSplatting][HLOD] chunk-streaming route names why HLOD is not
 	const Dictionary stats = renderer->get_render_stats();
 	CHECK(String(stats.get(StringName("hlod_reason"), String())) == String("hlod_route_policy_chunk_streaming"));
 	CHECK_FALSE(bool(stats.get(StringName("hlod_active"), true)));
-	// The route flips away (the cut is switched off): the stale route reason is cleared, not left behind.
-	project_settings->set_setting(cut_setting, false);
+	// The route flips away (the world no longer carries a snapshot): the stale route reason is cleared, not left behind.
+	// One-route PR-11a-2: the flip was the lod/hlod_runtime_cut_enabled opt-out; the snapshot is the flip that outlives it.
+	renderer->get_resource_state().hlod_snapshot.unref();
 	renderer->build_and_apply_frame_backend_plan(false);
 	CHECK(String(renderer->get_render_stats().get(StringName("hlod_reason"), String("missing"))).is_empty());
 	// A reason the HLOD publisher wrote is never touched by a plan without a route reason.
@@ -6345,13 +6246,8 @@ TEST_CASE("[GaussianSplatting][HLOD] chunk-streaming route names why HLOD is not
 	renderer->build_and_apply_frame_backend_plan(false);
 	CHECK(renderer->get_resource_state().hlod_reason == String("hlod_idle_bundle_unavailable"));
 	renderer->get_resource_state().hlod_reason = String();
-	project_settings->set_setting(cut_setting, true);
 
-	// No reason where HLOD was never going to run: the cut is off, or the world carries no snapshot.
-	project_settings->set_setting(cut_setting, false);
-	CHECK(renderer->build_frame_backend_plan(false).hlod_route_reason.is_empty());
-	project_settings->set_setting(cut_setting, true);
-	renderer->get_resource_state().hlod_snapshot.unref();
+	// No reason where HLOD was never going to run: the world carries no snapshot.
 	CHECK(renderer->build_frame_backend_plan(false).hlod_route_reason.is_empty());
 	// The resident route is not the chunk-streaming route: no streaming reason.
 	// (A fresh renderer: the route policy is cached per renderer.)

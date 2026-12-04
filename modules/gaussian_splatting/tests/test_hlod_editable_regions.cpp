@@ -1828,7 +1828,7 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] a frame the edited route does not ser
 }
 
 // The in-place release rule and the cause of a disabled cut.
-TEST_CASE("[GaussianSplatting][HLOD][Edit] the committed edit applies to the same world only unless its content changed in place, and a disabled cut names itself") {
+TEST_CASE("[GaussianSplatting][HLOD][Edit] the committed edit applies to the same world only unless its content changed in place") {
 	Ref<GaussianSplatRenderer> renderer;
 	renderer.instantiate();
 	GS_NEED(renderer.is_valid());
@@ -1860,17 +1860,9 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] the committed edit applies to the sam
 	paged_edit->paged_source.instantiate();
 	state.hlod_committed_edit = paged_edit;
 	CHECK(renderer->hlod_committed_edit_applies_to(materialized));
-	// The bare reason of a blanked frame names its cause: the disabled cut has no snapshot and so no reason of its own.
-	ProjectSettings *ps = ProjectSettings::get_singleton();
-	const String key = "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled";
-	const bool had = ps->has_setting(key);
-	const Variant previous = had ? ps->get_setting(key) : Variant();
-	ps->set_setting(key, false);
-	state.hlod_reason = "active"; // The last drawn frame's reason.
-	String reason;
-	CHECK(renderer->hlod_edit_blanks_frame(reason));
-	CHECK(reason == String("hlod_edit_route_unavailable:hlod_runtime_cut_disabled"));
-	if (had) { ps->set_setting(key, previous); } else { ps->clear(key); }
+	// One-route PR-11a-2: the check that a blanked frame under the lod/hlod_runtime_cut_enabled opt-out names
+	// hlod_runtime_cut_disabled is gone with the opt-out's tests. The case below pins that every blanked frame names its
+	// current cause.
 }
 
 

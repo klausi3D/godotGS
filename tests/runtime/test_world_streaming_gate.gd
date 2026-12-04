@@ -26,11 +26,11 @@ var manager = null
 
 var _settings_captured := false
 var _prev_streaming_route_policy := STREAMING_ROUTE_STREAMING
-# One-route PR-6 (OD-1): a resident world without an HLOD tree now takes the HLOD route through an in-core tree. This gate
-# checks the chunk-streaming route of such a world, so it pins the documented opt-out (exact old routing) for its run.
-# Goes away with the opt-out (one-route PR-11) and the chunk route (PR-13).
-const HLOD_RUNTIME_CUT_PATH := "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled"
-var _prev_hlod_runtime_cut := true
+# This gate checks the chunk-streaming route. A resident world without an HLOD tree takes the HLOD route through an
+# in-core tree (one-route PR-6, OD-1, case C2b), so the gate streams a world that is on the chunk route by its shape: the
+# exported world saved and loaded back file-backed, a streamed world without a tree (case C2a, route_policy = streaming).
+# One-route PR-11a-2: this replaces the lod/hlod_runtime_cut_enabled opt-out. Goes away with the chunk route (PR-13).
+var _streamed_world_path := ""
 var _prev_instance_pipeline_enabled := false
 var _moved_to_near := false
 var _moved_back_far := false
@@ -81,7 +81,6 @@ func _capture_streaming_settings() -> void:
         return
     _prev_streaming_route_policy = int(ProjectSettings.get_setting(STREAMING_ROUTE_POLICY_PATH, STREAMING_ROUTE_STREAMING))
     _prev_instance_pipeline_enabled = bool(ProjectSettings.get_setting("rendering/gaussian_splatting/instance_pipeline/enabled", false))
-    _prev_hlod_runtime_cut = bool(ProjectSettings.get_setting(HLOD_RUNTIME_CUT_PATH, true))
     _settings_captured = true
 
 
@@ -89,7 +88,6 @@ func _apply_streaming_settings() -> void:
     _capture_streaming_settings()
     ProjectSettings.set_setting(STREAMING_ROUTE_POLICY_PATH, STREAMING_ROUTE_STREAMING)
     ProjectSettings.set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", true)
-    ProjectSettings.set_setting(HLOD_RUNTIME_CUT_PATH, false)
 
 
 func _restore_streaming_settings() -> void:
@@ -97,7 +95,9 @@ func _restore_streaming_settings() -> void:
         return
     ProjectSettings.set_setting(STREAMING_ROUTE_POLICY_PATH, _prev_streaming_route_policy)
     ProjectSettings.set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", _prev_instance_pipeline_enabled)
-    ProjectSettings.set_setting(HLOD_RUNTIME_CUT_PATH, _prev_hlod_runtime_cut)
+    if not _streamed_world_path.is_empty():
+        DirAccess.remove_absolute(ProjectSettings.globalize_path(_streamed_world_path))
+        _streamed_world_path = ""
 
 
 func _monitor_int(monitor_id: String) -> int:
@@ -137,7 +137,20 @@ func _build_world_resource() -> GaussianSplatWorld:
 
     var world := container.export_world_resource()
     container.queue_free()
-    return world
+    if world == null:
+        push_error("%s The container exported no world resource" % FAIL_MARKER)
+        return null
+    # Case C2a: the exported (resident) world saved and loaded back as a streamed, file-backed world without a tree.
+    _streamed_world_path = "user://world_streaming_gate_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
+    var save_err := ResourceSaver.save(world, _streamed_world_path)
+    if save_err != OK:
+        push_error("%s Failed to save the streamed world %s (err=%d)" % [FAIL_MARKER, _streamed_world_path, save_err])
+        return null
+    var streamed := ResourceLoader.load(_streamed_world_path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE) as GaussianSplatWorld
+    if streamed == null or streamed.has_hlod_tree() or streamed.has_resident_gaussian_data():
+        push_error("%s The loaded world is not a streamed world without an HLOD tree (case C2a)" % FAIL_MARKER)
+        return null
+    return streamed
 
 
 func _setup_scene() -> bool:

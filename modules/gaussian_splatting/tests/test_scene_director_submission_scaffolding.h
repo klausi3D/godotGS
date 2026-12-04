@@ -15,7 +15,7 @@
 #include "servers/rendering_server.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
 #include "servers/rendering/storage/render_scene_buffers.h"
-#include "gs_test_hlod_cut_opt_out.h"
+#include "gs_test_streamed_world.h"
 
 #if defined(TESTS_ENABLED) || defined(TOOLS_ENABLED)
 
@@ -106,44 +106,6 @@ StaticChunk stage1a_make_submission_test_chunk(uint32_t p_index) {
 	chunk.radius = 1.0f;
 	chunk.indices.push_back(p_index);
 	return chunk;
-}
-
-// Re-publish the submission a GaussianSplatWorld3D just applied, with the
-// residency hint flipped to RESIDENT and everything else byte-identical.
-//
-// GaussianSplatWorld3D derives its hint solely from
-// `rendering/gaussian_splatting/streaming/route_policy`
-// (nodes/gaussian_splat_world_3d.cpp:511-514), so a STREAMING project cannot
-// publish a resident-hinted world submission through the node API. That
-// combination -- project asks for streaming, the world submission asks for
-// resident, resident wins -- is exactly what
-// GaussianSplatRenderer::should_prefer_resident_backend's
-// `submission_hint_resident:%s` branch exists to express
-// (renderer/gaussian_splat_renderer.cpp:2810-2823), and it is only reachable by
-// submitting to the director directly. Re-submitting under the SAME owner_id
-// replaces the record rather than being arbitrated away
-// (`same_owner`, core/gaussian_splat_scene_director.cpp:2303).
-//
-// Reading the live record back and flipping one field (rather than hand-building
-// a submission) keeps the renderer's data, chunks and overrides exactly what
-// apply_world() produced, so only the hint varies. (#685)
-bool stage1a_repin_world_submission_as_resident(GaussianSplatSceneDirector *p_director, Node *p_owner) {
-	if (p_director == nullptr || p_owner == nullptr) {
-		return false;
-	}
-	GaussianSplatSceneDirector::WorldSubmission submission;
-	if (!p_director->get_world_submission(p_owner->get_instance_id(), &submission)) {
-		return false;
-	}
-	if (!submission.has_desired_residency_hint ||
-			submission.desired_residency_hint != GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING) {
-		// The precondition this helper exists to invert is gone: the node already
-		// published a resident hint, so the test would no longer be exercising
-		// hint-beats-policy. Fail rather than silently pass a weaker case.
-		return false;
-	}
-	submission.desired_residency_hint = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
-	return p_director->submit_world_submission(submission);
 }
 
 } // namespace
@@ -893,333 +855,6 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 	if (owns_director) {
 		memdelete(director);
 	}
-}
-
-TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] World submission renders through the resident instanced route without a streaming system") {
-	// One-route PR-6: this case checks the resident canonical route of a resident world without a tree; pin the opt-out.
-	const GsTestHlodCutOptOut hlod_cut_opt_out;
-	RenderingServer *rs = RenderingServer::get_singleton();
-	if (rs == nullptr) {
-		MESSAGE("Skipping test - Rendering server unavailable");
-		return;
-	}
-
-	SceneTree *tree = SceneTree::get_singleton();
-	REQUIRE_MESSAGE(tree != nullptr, "SceneTree singleton required");
-
-	Window *root = tree->get_root();
-	REQUIRE_MESSAGE(root != nullptr, "SceneTree root window required");
-
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	REQUIRE(project_settings != nullptr);
-	ProjectSettingGuard route_guard(project_settings, "rendering/gaussian_splatting/streaming/route_policy");
-	ProjectSettingGuard instance_guard(project_settings, "rendering/gaussian_splatting/instance_pipeline/enabled");
-	project_settings->set_setting("rendering/gaussian_splatting/streaming/route_policy",
-			int64_t(gs::settings::GS_ROUTE_STREAMING));
-	project_settings->set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", true);
-	project_settings->emit_signal("settings_changed");
-
-	Ref<GaussianSplatWorld> world_resource;
-	world_resource.instantiate();
-	Ref<GaussianData> data = stage1a_make_submission_test_data(32, 15.0f);
-	world_resource->set_gaussian_data(data);
-	Vector<GaussianSplatRenderer::StaticChunk> chunks;
-	chunks.push_back(stage1a_make_submission_test_chunk(0));
-	world_resource->set_static_chunks(chunks);
-
-	GaussianSplatWorld3D *node = memnew(GaussianSplatWorld3D);
-	REQUIRE(node != nullptr);
-	node->set_auto_apply_on_ready(false);
-	node->set_world(world_resource);
-	root->add_child(node);
-	tree->process(0.0);
-	node->apply_world();
-
-	Ref<GaussianSplatRenderer> renderer = node->get_renderer();
-	if (!renderer.is_valid()) {
-		MESSAGE("Skipping test - renderer unavailable");
-		root->remove_child(node);
-		memdelete(node);
-		tree->process(0.0);
-		return;
-	}
-
-	// The route policy above says STREAMING. GaussianSplatWorld3D mirrors that into
-	// its residency hint, so as written this case could never reach the resident
-	// backend its name and its assertions describe -- should_prefer_resident_backend
-	// would return false with `submission_hint_streaming:world_submission`. Re-pin
-	// the submission's hint to RESIDENT so the case tests what it claims: a world
-	// submission whose hint overrides a streaming project policy.
-	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
-	if (director == nullptr) {
-		FAIL("SceneDirector singleton required to re-pin the world submission's residency hint.");
-		root->remove_child(node);
-		memdelete(node);
-		tree->process(0.0);
-		return;
-	}
-	if (!stage1a_repin_world_submission_as_resident(director, node)) {
-		FAIL("Failed to re-publish the world submission with a RESIDENT residency hint.");
-		root->remove_child(node);
-		memdelete(node);
-		tree->process(0.0);
-		return;
-	}
-	{
-		String backend_reason;
-		CHECK(renderer->should_prefer_resident_backend(gs::settings::GS_ROUTE_STREAMING, &backend_reason));
-		CHECK(backend_reason == String("submission_hint_resident:world_submission"));
-	}
-
-	renderer->get_debug_state().show_performance_hud = true;
-	renderer->test_release_current_streaming_system();
-	CHECK_FALSE(renderer->test_has_current_streaming_system());
-
-	RenderSceneDataRD scene_data;
-	scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-	scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
-	RenderDataRD render_data;
-	render_data.scene_data = &scene_data;
-	render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-
-	renderer->render_scene_instance(&render_data);
-
-	CHECK_FALSE(renderer->test_has_current_streaming_system());
-	CHECK(renderer->has_instance_pipeline_buffers());
-	CHECK(renderer->has_instance_asset_remap());
-
-	const Dictionary stats = renderer->get_render_stats();
-	CHECK(stats.get("route_uid", String()) == String("INSTANCE.RESIDENT"));
-	CHECK(stats.get("requested_route_policy", String()) == String("streaming"));
-	CHECK(stats.get("instance_backend_policy", String()) == String("resident"));
-	CHECK(stats.get("backend_selection_reason", String()) == String("submission_hint_resident:world_submission"));
-	CHECK(bool(stats.get("instance_contract_ready", false)));
-	CHECK(stats.get("data_source", String()) == String("ResidentInstanceAtlas"));
-
-	root->remove_child(node);
-	memdelete(node);
-	tree->process(0.0);
-}
-
-TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Resident rejection preserves resident diagnostics and skips streaming pivot") {
-	// One-route PR-6: this case checks the resident canonical route of a resident world without a tree; pin the opt-out.
-	const GsTestHlodCutOptOut hlod_cut_opt_out;
-	RenderingServer *rs = RenderingServer::get_singleton();
-	if (rs == nullptr) {
-		MESSAGE("Skipping test - Rendering server unavailable");
-		return;
-	}
-
-	SceneTree *tree = SceneTree::get_singleton();
-	REQUIRE_MESSAGE(tree != nullptr, "SceneTree singleton required");
-
-	Window *root = tree->get_root();
-	REQUIRE_MESSAGE(root != nullptr, "SceneTree root window required");
-
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	REQUIRE(project_settings != nullptr);
-	ProjectSettingGuard route_guard(project_settings, "rendering/gaussian_splatting/streaming/route_policy");
-	ProjectSettingGuard instance_guard(project_settings, "rendering/gaussian_splatting/instance_pipeline/enabled");
-	project_settings->set_setting("rendering/gaussian_splatting/streaming/route_policy",
-			int64_t(gs::settings::GS_ROUTE_STREAMING));
-	project_settings->set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", true);
-	project_settings->emit_signal("settings_changed");
-
-	const QuantizationConfig saved_quantization_config = g_quantization_config;
-	g_quantization_config.per_chunk_quantization = true;
-	g_quantization_config.position_bits = 16;
-	g_quantization_config.scale_bits = 12;
-	g_quantization_config.quantize_scales = false;
-
-	Ref<GaussianSplatWorld> world_resource;
-	world_resource.instantiate();
-	Ref<GaussianData> data = stage1a_make_submission_test_data(32, 20.0f);
-	world_resource->set_gaussian_data(data);
-	Vector<GaussianSplatRenderer::StaticChunk> chunks;
-	chunks.push_back(stage1a_make_submission_test_chunk(0));
-	world_resource->set_static_chunks(chunks);
-
-	GaussianSplatWorld3D *node = memnew(GaussianSplatWorld3D);
-	REQUIRE(node != nullptr);
-	node->set_auto_apply_on_ready(false);
-	node->set_world(world_resource);
-	root->add_child(node);
-	tree->process(0.0);
-	node->apply_world();
-
-	Ref<GaussianSplatRenderer> renderer = node->get_renderer();
-	if (!renderer.is_valid()) {
-		MESSAGE("Skipping test - renderer unavailable");
-		root->remove_child(node);
-		memdelete(node);
-		tree->process(0.0);
-		g_quantization_config = saved_quantization_config;
-		return;
-	}
-
-	// Same correction as the resident-instanced-route case above: the STREAMING
-	// route policy this test sets makes GaussianSplatWorld3D publish a STREAMING
-	// residency hint, which should_prefer_resident_backend can only answer with
-	// `submission_hint_streaming:world_submission`. Re-pin the submission's hint so
-	// the resident backend is actually selected and the resident-diagnostics
-	// assertions below have a resident decision to observe. (#685)
-	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
-	if (director == nullptr) {
-		FAIL("SceneDirector singleton required to re-pin the world submission's residency hint.");
-		root->remove_child(node);
-		memdelete(node);
-		tree->process(0.0);
-		g_quantization_config = saved_quantization_config;
-		return;
-	}
-	if (!stage1a_repin_world_submission_as_resident(director, node)) {
-		FAIL("Failed to re-publish the world submission with a RESIDENT residency hint.");
-		root->remove_child(node);
-		memdelete(node);
-		tree->process(0.0);
-		g_quantization_config = saved_quantization_config;
-		return;
-	}
-	{
-		String backend_reason;
-		CHECK(renderer->should_prefer_resident_backend(gs::settings::GS_ROUTE_STREAMING, &backend_reason));
-		CHECK(backend_reason == String("submission_hint_resident:world_submission"));
-	}
-
-	renderer->get_debug_state().show_performance_hud = true;
-	renderer->test_release_current_streaming_system();
-	CHECK_FALSE(renderer->test_has_current_streaming_system());
-
-	RenderSceneDataRD scene_data;
-	scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-	scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
-	RenderDataRD render_data;
-	render_data.scene_data = &scene_data;
-	render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-
-	renderer->render_scene_instance(&render_data);
-
-		// GS-PERF-Q80B: the resident atlas now publishes the quantized contract instead of
-		// rejecting it, so the resident-hinted world submission must succeed on the resident
-		// backend (no COMMON_SKIP_RESIDENT_NOT_FEASIBLE, no resident_quantization_unsupported).
-		const Dictionary stats = renderer->get_render_stats();
-		const String route_uid = stats.get("route_uid", String());
-		CHECK_FALSE(route_uid.begins_with(String(RenderRouteUID::COMMON_SKIP_RESIDENT_NOT_FEASIBLE)));
-		CHECK(stats.get("requested_route_policy", String()) == String("streaming"));
-		CHECK(stats.get("instance_backend_policy", String()) == String("resident"));
-		CHECK(String(stats.get("backend_selection_reason", String())).find(
-				"resident_quantization_unsupported") == -1);
-		CHECK(renderer->has_instance_pipeline_buffers());
-		CHECK(renderer->is_instance_contract_ready());
-
-	root->remove_child(node);
-	memdelete(node);
-	tree->process(0.0);
-	g_quantization_config = saved_quantization_config;
-}
-
-// #1118: named for what it asserts. Before GS-PERF-Q80B the resident atlas rejected per-chunk
-// quantization and an explicit resident request fell back to a legacy resident path. This case pins
-// the opposite: the resident route publishes the instance contract for quantized data and renders
-// through it, with no resident_quantization_unsupported fallback.
-TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Explicit resident route publishes the resident instance contract for quantized data and renders") {
-	RenderingServer *rs = RenderingServer::get_singleton();
-	if (rs == nullptr) {
-		FAIL("RenderingServer unavailable in a [SceneTree][RequiresGPU] case; the resident route under test never runs");
-		return;
-	}
-
-	SceneTree *tree = SceneTree::get_singleton();
-	REQUIRE_MESSAGE(tree != nullptr, "SceneTree singleton required");
-
-	Window *root = tree->get_root();
-	REQUIRE_MESSAGE(root != nullptr, "SceneTree root window required");
-
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	REQUIRE(project_settings != nullptr);
-	ProjectSettingGuard route_guard(project_settings, "rendering/gaussian_splatting/streaming/route_policy");
-	ProjectSettingGuard instance_guard(project_settings, "rendering/gaussian_splatting/instance_pipeline/enabled");
-	project_settings->set_setting("rendering/gaussian_splatting/streaming/route_policy",
-			int64_t(gs::settings::GS_ROUTE_RESIDENT));
-	project_settings->set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", true);
-	project_settings->emit_signal("settings_changed");
-
-	const QuantizationConfig saved_quantization_config = g_quantization_config;
-	g_quantization_config.per_chunk_quantization = true;
-	g_quantization_config.position_bits = 16;
-	g_quantization_config.scale_bits = 12;
-	g_quantization_config.quantize_scales = false;
-
-	Ref<GaussianSplatWorld> world_resource;
-	world_resource.instantiate();
-	// #719: the static chunk below indexes splat 0, whose chunk bounds are the origin AABB
-	// (stage1a_make_submission_test_chunk). The camera sits at (0,0,5) looking down -Z, so the
-	// atlas splat must be inside that frustum to produce rendered output. The previous 20.0f
-	// x-offset placed splat 0 at x=20 -- consistent with the origin chunk bounds for coarse cull,
-	// but far outside the camera frustum, so depth_compute per-splat-culled it and the resident
-	// quantized atlas rendered nothing (element_count=0). That was the sole reason
-	// has_rendered_content() and get_visible_splat_count() > 0 failed here (measured on an
-	// RTX 3090); the published contract itself is correct. Offset 0.0f keeps splat 0 at the origin,
-	// consistent with the chunk bounds and in-frustum, so the resident quantized path renders.
-	Ref<GaussianData> data = stage1a_make_submission_test_data(32, 0.0f);
-	world_resource->set_gaussian_data(data);
-	Vector<GaussianSplatRenderer::StaticChunk> chunks;
-	chunks.push_back(stage1a_make_submission_test_chunk(0));
-	world_resource->set_static_chunks(chunks);
-
-	GaussianSplatWorld3D *node = memnew(GaussianSplatWorld3D);
-	REQUIRE(node != nullptr);
-	node->set_auto_apply_on_ready(false);
-	node->set_world(world_resource);
-	root->add_child(node);
-	tree->process(0.0);
-	node->apply_world();
-
-	Ref<GaussianSplatRenderer> renderer = node->get_renderer();
-	if (!renderer.is_valid()) {
-		root->remove_child(node);
-		memdelete(node);
-		tree->process(0.0);
-		g_quantization_config = saved_quantization_config;
-		FAIL("renderer unavailable; the resident route under test never runs");
-		return;
-	}
-
-	renderer->get_debug_state().show_performance_hud = true;
-	renderer->test_release_current_streaming_system();
-	CHECK_FALSE(renderer->test_has_current_streaming_system());
-
-	RenderSceneDataRD scene_data;
-	scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-	scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
-	RenderDataRD render_data;
-	render_data.scene_data = &scene_data;
-	render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-
-	renderer->render_scene_instance(&render_data);
-
-	CHECK_FALSE(renderer->test_has_current_streaming_system());
-	// GS-PERF-Q80B: under a resident route policy, quantized resident data now publishes the
-	// resident instance contract (no legacy-path fallback) and renders.
-	CHECK(renderer->has_instance_pipeline_buffers());
-	CHECK(renderer->get_instance_backend_policy() == GaussianRenderPipeline::InstanceBackendPolicy::RESIDENT);
-	CHECK(renderer->is_instance_contract_ready());
-	CHECK(renderer->has_rendered_content());
-	CHECK(renderer->get_visible_splat_count() > 0);
-
-	const Dictionary stats = renderer->get_render_stats();
-	CHECK(stats.get("requested_route_policy", String()) == String("resident"));
-	CHECK(stats.get("instance_backend_policy", String()) == String("resident"));
-	CHECK(stats.get("backend_selection_reason", String()) == String("requested_resident_policy"));
-	CHECK(String(stats.get("backend_selection_reason", String())).find("resident_quantization_unsupported") == -1);
-
-	root->remove_child(node);
-	memdelete(node);
-	tree->process(0.0);
-	g_quantization_config = saved_quantization_config;
 }
 
 // #980 -- a runtime sorting-config reload (or any other sorter rebuild) must keep the resident
@@ -2035,8 +1670,8 @@ TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree][RequiresGPU] Mixed inst
 }
 
 TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree][RequiresGPU] Active world residency hint takes precedence over instance hints") {
-	// One-route PR-6: this case checks the route_policy residency hint of a resident world without a tree; pin the opt-out.
-	const GsTestHlodCutOptOut hlod_cut_opt_out;
+	// This case checks the route_policy residency hint of a world off the HLOD route. One-route PR-11a-2: the world is off it
+	// by its shape, a streamed world without an HLOD tree (case C2a), no longer by the lod/hlod_runtime_cut_enabled opt-out.
 	SceneTree *tree = SceneTree::get_singleton();
 	REQUIRE_MESSAGE(tree != nullptr, "SceneTree singleton required");
 
@@ -2056,13 +1691,21 @@ TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree][RequiresGPU] Active wor
 	Vector<GaussianSplatRenderer::StaticChunk> chunks;
 	chunks.push_back(stage1a_make_submission_test_chunk(0));
 	world_resource->set_static_chunks(chunks);
+	const GsTestStreamedWorld streamed(world_resource); // Outlives the nodes below: it removes the world's file.
+	if (!streamed.failure.is_empty()) {
+		FAIL("streamed world fixture: ", streamed.failure);
+		if (owns_director) {
+			memdelete(director);
+		}
+		return;
+	}
 
 	GaussianSplatWorld3D *world_node = memnew(GaussianSplatWorld3D);
 	GaussianSplatNode3D *instance_node = memnew(GaussianSplatNode3D);
 	REQUIRE(world_node != nullptr);
 	REQUIRE(instance_node != nullptr);
 	world_node->set_auto_apply_on_ready(false);
-	world_node->set_world(world_resource);
+	world_node->set_world(streamed.world);
 	root->add_child(world_node);
 	root->add_child(instance_node);
 	tree->process(0.0);
@@ -2516,101 +2159,6 @@ TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree][RequiresGPU] Asset-back
 
 	root->remove_child(node);
 	memdelete(node);
-	tree->process(0.0);
-}
-
-// Regression: the resident contract publisher used to mix per-instance state (visibility,
-// transform, opacity, wind, color grading) into the same generation hash that gated the
-// atlas pack. Any per-frame mutation -- common in gameplay (player walking, interactable
-// rotation tweens, wind animation) -- forced a full repack of every registered asset's
-// gaussian arrays, costing hundreds of ms of CPU time on dense scenes.
-//
-// The fix splits the publisher's source_generation into atlas_generation (asset list +
-// per-asset content_revision) and instance_generation (everything else), and uses
-// collect_registered_assets_for_renderer for atlas membership so visibility flips never
-// mutate the asset set. This test pins the new contract: per-instance churn must NOT
-// cause the publisher to re-run the atlas pack loop.
-TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree][RequiresGPU] Resident publisher does not repack atlas on per-instance state changes") {
-	RenderingServer *rs = RenderingServer::get_singleton();
-	if (rs == nullptr) {
-		FAIL("RenderingServer singleton unavailable for the resident-publisher repack test. "
-				"This case is [RequiresGPU] and executes only under the --gs-gpu-test harness, which brings up a real RenderingDevice. A null RenderingServer here means the harness failed to provide one -- that is a harness/product failure, not a reason to skip. (Previously this branch silently returned, so the case could report green having executed nothing.)");
-		return;
-	}
-
-	SceneTree *tree = SceneTree::get_singleton();
-	REQUIRE_MESSAGE(tree != nullptr, "SceneTree singleton required");
-
-	Window *root = tree->get_root();
-	REQUIRE_MESSAGE(root != nullptr, "SceneTree root window required");
-
-	Ref<GaussianSplatAsset> asset_a = stage1a_make_submission_test_asset(0.0f);
-	Ref<GaussianSplatAsset> asset_b = stage1a_make_submission_test_asset(5.0f);
-	REQUIRE(asset_a.is_valid());
-	REQUIRE(asset_b.is_valid());
-
-	GaussianSplatNode3D *node_a = memnew(GaussianSplatNode3D);
-	GaussianSplatNode3D *node_b = memnew(GaussianSplatNode3D);
-	node_a->set_splat_asset(asset_a);
-	node_b->set_splat_asset(asset_b);
-	root->add_child(node_a);
-	root->add_child(node_b);
-	tree->process(0.0);
-
-	Ref<GaussianSplatRenderer> renderer = node_a->get_renderer();
-	if (!renderer.is_valid()) {
-		FAIL("Shared renderer unavailable for the resident-publisher repack test. "
-				"This case is [RequiresGPU] and executes only under the --gs-gpu-test harness, which brings up a real RenderingDevice. A null renderer here means the harness failed to provide one -- that is a harness/product failure, not a reason to skip. (Previously this branch silently returned, so the case could report green having executed nothing.)");
-		root->remove_child(node_b);
-		root->remove_child(node_a);
-		memdelete(node_b);
-		memdelete(node_a);
-		tree->process(0.0);
-		return;
-	}
-	REQUIRE(node_a->get_renderer() == node_b->get_renderer());
-
-	RenderSceneDataRD scene_data;
-	scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-	scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
-	RenderDataRD render_data;
-	render_data.scene_data = &scene_data;
-	render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-
-	// First render: this is the slow path, should pack the atlas exactly once.
-	renderer->render_scene_instance(&render_data);
-	const uint64_t pack_count_after_first = renderer->get_resource_state().resident_atlas_pack_count;
-	CHECK_GE(pack_count_after_first, uint64_t(1));
-
-	// Second render with no state change: full early-out, no repack.
-	renderer->render_scene_instance(&render_data);
-	CHECK_EQ(renderer->get_resource_state().resident_atlas_pack_count, pack_count_after_first);
-
-	// Hammer per-instance state — none of these touch atlas content (asset list, content
-	// revisions are stable), so the publisher must take the fast path on every frame.
-	node_a->set_opacity(0.5f);
-	node_a->set_lod_bias(1.5f);
-	node_a->set_visible(false);
-	node_a->set_transform(Transform3D(Basis(Vector3(0.0f, 1.0f, 0.0f), 0.5f), Vector3(1.0f, 0.0f, 0.0f)));
-	tree->process(0.0);
-	renderer->render_scene_instance(&render_data);
-	node_a->set_visible(true);
-	node_a->set_transform(Transform3D(Basis(Vector3(0.0f, 1.0f, 0.0f), 1.0f), Vector3(2.0f, 0.0f, 0.0f)));
-	tree->process(0.0);
-	renderer->render_scene_instance(&render_data);
-	node_b->set_cast_shadow(true);
-	tree->process(0.0);
-	renderer->render_scene_instance(&render_data);
-
-	CHECK_MESSAGE(renderer->get_resource_state().resident_atlas_pack_count == pack_count_after_first,
-			"Per-instance state changes (opacity, lod_bias, visibility, transform, cast_shadow) "
-			"must NOT trigger a resident atlas repack — that was the dream_memory stutter regression.");
-
-	root->remove_child(node_b);
-	root->remove_child(node_a);
-	memdelete(node_b);
-	memdelete(node_a);
 	tree->process(0.0);
 }
 

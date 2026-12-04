@@ -54,7 +54,6 @@
 #if defined(TESTS_ENABLED) || defined(TOOLS_ENABLED)
 
 #include "gs_test_setting_guard.h"
-#include "gs_test_hlod_cut_opt_out.h"
 
 namespace {
 
@@ -1224,8 +1223,8 @@ TEST_CASE("[GaussianSplatting][Node] Configuration warnings follow asset-only so
 }
 
 TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Shared renderer ownership blocks foreign clear/mutate") {
-    // One-route PR-6: this case checks the canonical shared-renderer route of a resident world without a tree; pin the opt-out.
-    const GsTestHlodCutOptOut hlod_cut_opt_out;
+    // One-route PR-11a-2: no opt-out. The property is the shared renderer's ownership of its world data, which holds for
+    // resident worlds without a tree on the route they take by default (case C2b, the automatic in-core tree).
     SceneTree *tree = SceneTree::get_singleton();
     REQUIRE_MESSAGE(tree != nullptr, "SceneTree singleton required");
 
@@ -1262,20 +1261,39 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Shared renderer ow
         return;
     }
 
+    // The data the renderer holds for a world node. A resident world without a tree draws through its private automatic
+    // in-core tree (C2b): the renderer holds that tree's payload, which is the world's payload re-ordered, never the
+    // source resource itself (the source world is left alone, test_hlod_auto_route.cpp).
+    auto drawn_data_of = [](GaussianSplatWorld3D *p_node) -> Ref<GaussianData> {
+        const Ref<GaussianSplatWorld> auto_tree = p_node->get_hlod_auto_tree_world_for_testing();
+        return auto_tree.is_valid() ? auto_tree->get_gaussian_data() : Ref<GaussianData>();
+    };
+
     node_a->apply_world();
-    CHECK(renderer_a->get_gaussian_data() == data_a);
+    const Ref<GaussianData> drawn_a = drawn_data_of(node_a);
+    if (drawn_a.is_null() || drawn_a->get_count() != data_a->get_count()) {
+        FAIL("world A did not take the automatic in-core tree (C2b); the ownership predicate below has nothing to hold");
+        root->remove_child(node_b);
+        root->remove_child(node_a);
+        memdelete(node_b);
+        memdelete(node_a);
+        return;
+    }
+    CHECK(renderer_a->get_gaussian_data() == drawn_a);
 
     node_b->clear_world();
-    CHECK(renderer_a->get_gaussian_data() == data_a);
+    CHECK(renderer_a->get_gaussian_data() == drawn_a);
 
     node_b->apply_world();
-    CHECK(renderer_a->get_gaussian_data() == data_a);
+    CHECK(renderer_a->get_gaussian_data() == drawn_a);
 
     node_a->clear_world();
     CHECK_FALSE(renderer_a->get_gaussian_data().is_valid());
 
     node_b->apply_world();
-    CHECK(renderer_a->get_gaussian_data() == data_b);
+    const Ref<GaussianData> drawn_b = drawn_data_of(node_b);
+    CHECK((drawn_b.is_valid() && drawn_b->get_count() == data_b->get_count()));
+    CHECK(renderer_a->get_gaussian_data() == drawn_b);
 
     root->remove_child(node_b);
     root->remove_child(node_a);
