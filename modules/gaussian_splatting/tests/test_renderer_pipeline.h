@@ -1990,10 +1990,11 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] World-backed RenderSceneI
         return;
     }
     Ref<GaussianSplatRenderer> renderer = fixture.renderer;
-    // One-route PR-11a-2: no test_release_current_streaming_system() here any more. The streamed world's file-backed
-    // payload source is handed to the streaming system the world submission created; the seam drops that system
-    // directly, so the warm-up below would never see the world's asset (instances_without_registered_assets). The
-    // resident payload of the old opt-out fixture was re-registered from gaussian_data instead.
+    // The warm-up below starts from no streaming system. One-route PR-11a-2: on the streamed world (C2a) this also proves
+    // that the bootstrap re-registers the world's file-backed payload source after a reset
+    // (render_streaming_orchestrator.cpp); before that fix the frames below never saw the world's asset
+    // (instances_without_registered_assets).
+    renderer->test_release_current_streaming_system();
     // #1087: give the renderer a finite draw distance well past the fixture, so the
     // wiring check below compares two non-zero values.
     renderer->set_lod_enabled(true);

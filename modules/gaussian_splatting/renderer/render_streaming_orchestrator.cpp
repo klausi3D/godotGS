@@ -1001,6 +1001,13 @@ bool RenderStreamingOrchestrator::ensure_instance_streaming_system(const Gaussia
 	} else {
 		streaming_system->initialize_empty(rd);
 	}
+	// A streamed (file-backed) world's payload source stays on the renderer (set_file_backed_payload_source); only the
+	// streaming system that held it is gone. Hand it to the new system as the data path does when it creates one
+	// (RenderDataOrchestrator::update_gpu_buffers_with_real_data), or a world whose streaming system was reset never
+	// registers its asset again and every frame resets the system (instances_without_registered_assets).
+	if (streaming_state.pending_payload_source.is_valid() && streaming_state.pending_payload_source->is_valid()) {
+		streaming_system->set_chunk_payload_source(0 /* PRIMARY_ASSET_ID */, streaming_state.pending_payload_source);
+	}
 	if (streaming_state.memory_stream.is_valid()) {
 		streaming_system->attach_memory_stream(streaming_state.memory_stream);
 	}
