@@ -1711,7 +1711,12 @@ class RealTreeTests(IsolatedTestCase):
         # 260 -> 257, 27 -> 25 (PR-11b-2): test_painterly_pipeline.h (2 sites) and
         # test_painterly_viewport_copy.cpp (1 site) were deleted with the screen-space
         # painterly pass; their cases are gone, not converted.
-        self.assertEqual(257, sum(len(v) for v in found.values()))
+        # 257 -> 249 (one-route PR-11a-2): the path (b)-only cases deleted from
+        # test_renderer_pipeline.h ("Direct gaussian data publishes a resident
+        # atlas-shaped instance contract", 4 sites) and
+        # test_scene_director_submission_scaffolding.h (the resident-route and
+        # resident-rejection cases, 4 sites); their cases are gone, not converted.
+        self.assertEqual(249, sum(len(v) for v in found.values()))
         self.assertEqual(25, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:

@@ -15,6 +15,8 @@
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "core/config/project_settings.h"
 #include "servers/rendering/rendering_device.h"
+#include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
+#include "servers/rendering/renderer_rd/storage_rd/render_scene_data_rd.h"
 #include "core/os/os.h"
 #include "core/os/semaphore.h"
 #include "core/os/thread.h"
@@ -27,7 +29,7 @@
 #include <cstring>
 #include <limits>
 #include <random>
-#include "gs_test_hlod_cut_opt_out.h"
+#include "gs_test_streamed_world.h"
 
 extern "C" int test_gpu_streaming_cpp_force_link() {
     return 0;
@@ -146,13 +148,17 @@ struct WorldBackedRendererHarness {
     Node3D *scene_root = nullptr;
     GaussianSplatWorld3D *world_node = nullptr;
     Ref<GaussianSplatRenderer> renderer;
+    // One-route PR-11a-2: set by setup(..., p_streamed = true); owns the file of the streamed world (case C2a).
+    GsTestStreamedWorld *streamed = nullptr;
+    String failure;
 
     ~WorldBackedRendererHarness() {
         teardown();
     }
 
     bool setup(const Ref<GaussianData> &data, bool include_static_chunk = false,
-            const Vector<GaussianSplatRenderer::StaticChunk> &static_chunks = Vector<GaussianSplatRenderer::StaticChunk>()) {
+            const Vector<GaussianSplatRenderer::StaticChunk> &static_chunks = Vector<GaussianSplatRenderer::StaticChunk>(),
+            bool p_streamed = false) {
         tree = SceneTree::get_singleton();
         if (tree == nullptr) {
             return false;
@@ -172,6 +178,16 @@ struct WorldBackedRendererHarness {
         Ref<GaussianSplatWorld> world = make_world_resource(data, include_static_chunk);
         if (!static_chunks.is_empty()) {
             world->set_static_chunks(static_chunks);
+        }
+        if (p_streamed) {
+            // The chunk-streaming route by the world's shape (case C2a), not by an opt-out (gs_test_streamed_world.h).
+            streamed = memnew(GsTestStreamedWorld(world));
+            if (!streamed->failure.is_empty()) {
+                failure = streamed->failure;
+                teardown();
+                return false;
+            }
+            world = streamed->world;
         }
         world_node->set_world(world);
         world_node->apply_world();
@@ -210,6 +226,10 @@ struct WorldBackedRendererHarness {
         renderer.unref();
         tree = nullptr;
         root = nullptr;
+        if (streamed != nullptr) {
+            memdelete(streamed); // After the node: the world is no longer read when its file is removed.
+            streamed = nullptr;
+        }
     }
 };
 
@@ -3746,8 +3766,8 @@ TEST_CASE("[Streaming Pipeline] Non-primary eviction scans resident chunks and p
 }
 
 TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streamed non-zero chunk") {
-    // One-route PR-6: this case checks the chunk-streaming route of a resident world without a tree; pin the opt-out.
-    const GsTestHlodCutOptOut hlod_cut_opt_out;
+    // This case checks the chunk-streaming route. One-route PR-11a-2: the world is on it by its shape, a streamed world
+    // without an HLOD tree (case C2a, route_policy = streaming), no longer by the lod/hlod_runtime_cut_enabled opt-out.
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
         FAIL("Rendering server unavailable");
@@ -3819,8 +3839,8 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streame
     CHECK(static_chunks[1].indices[0] == chunk_size);
     CHECK(static_chunks[0].bounds.get_end().x < static_chunks[1].bounds.position.x);
     WorldBackedRendererHarness harness;
-    if (!harness.setup(data, false, static_chunks)) {
-        FAIL("World-backed renderer unavailable");
+    if (!harness.setup(data, false, static_chunks, true)) {
+        FAIL("World-backed renderer unavailable: ", harness.failure);
         return;
     }
     Ref<GaussianSplatRenderer> renderer = harness.renderer;
@@ -3839,23 +3859,30 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streame
 
     Transform3D camera_to_world;
     camera_to_world.origin = Vector3(1000.0f, 0.0f, 0.0f);
-    const Transform3D world_to_camera = camera_to_world.affine_inverse();
     Projection projection;
     projection.set_perspective(60.0f, 1.0f, 0.1f, 5000.0f);
 
     CHECK_FALSE(renderer->has_rendered_content());
 
-    bool rendered = false;
+    // One-route PR-11a-2: the frames go through the scene entry (render_scene_instance), as a GaussianSplatWorld3D's are.
+    // render_for_view() draws only a renderer holding resident gaussian_data, which a streamed world (C2a) does not.
+    renderer->get_view_state().manual_viewport_override = Size2i(512, 512);
+    RenderSceneDataRD scene_data;
+    scene_data.cam_transform = camera_to_world;
+    scene_data.cam_projection = projection;
+    RenderDataRD render_data;
+    render_data.scene_data = &scene_data;
+    render_data.render_buffers = Ref<RenderSceneBuffersRD>();
     const auto streamed_content = TestGaussianSplatting::gs_pump_until([&]() {
-        rendered = renderer->render_for_view(world_to_camera, projection, RID(), Size2i(512, 512));
-        return rendered && renderer->has_rendered_content() && renderer->get_visible_splat_count() == chunk_size;
+        renderer->render_scene_instance(&render_data);
+        return renderer->has_rendered_content() && renderer->get_visible_splat_count() == chunk_size;
     });
     if (!streamed_content.ready()) {
-        FAIL("The non-zero streaming chunk did not become visible ", streamed_content.describe());
+        FAIL("The non-zero streaming chunk did not become visible ", streamed_content.describe(),
+                " visible_splat_count=", renderer->get_visible_splat_count());
         return;
     }
 
-    CHECK(rendered);
     CHECK(renderer->has_rendered_content());
     CHECK(renderer->get_visible_splat_count() == chunk_size);
 

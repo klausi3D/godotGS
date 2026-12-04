@@ -52,47 +52,46 @@ static const char *ROUTE_KEY = "rendering/gaussian_splatting/streaming/route_pol
 // Spelled out (not the header constant) so that the red half of the budget case compiles on a base without the setting.
 static const char *MATERIALIZE_BUDGET_KEY = "rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb";
 
-TEST_CASE("[GaussianSplatting][HLOD] automatic route: the plan over tree x payload x opt-out x paged x route policy x transform x domain") {
+TEST_CASE("[GaussianSplatting][HLOD] automatic route: the plan over tree x payload x paged x route policy x transform x domain") {
 	// LOD off is no domain refusal since one-route PR-7 (OD-3): the world takes the route and draws its leaves cut.
 	// Painterly is none since PR-11b (OD-4a): no source emits a domain refusal today, so the plan's generic domain path
 	// is driven with a probe key.
 	const char *domains[] = { nullptr, "probe_domain_refusal" };
+	// One-route PR-11a-2: the lod/hlod_runtime_cut_enabled opt-out (cut_enabled = false) is no longer a plan input this
+	// case drives; it goes away in PR-11a-3. Every plan here is the one a project gets with no setting changed.
 	for (int kind = 0; kind < 4; ++kind) { // 0 no tree, 1 tree over a resident payload, 2 paged package, 3 tree over a file-backed payload
-		for (bool cut : { true, false }) {
-			for (bool streaming : { true, false }) {
-				for (bool rigid : { true, false }) {
-					for (const char *domain : domains) {
-						WorldInputs in;
-						in.cut_enabled = cut;
-						in.has_hlod_tree = kind == 1 || kind == 3;
-						in.resident_payload = kind != 3;
-						in.paged = kind == 2;
-						in.rigid_transform = rigid;
-						in.route_policy_streaming = streaming;
-						in.domain_refusal = domain;
-						const WorldPlan plan = plan_world(in);
-						const String what = vformat("kind=%d cut=%d streaming=%d rigid=%d domain=%s", kind, int(cut), int(streaming), int(rigid), domain ? domain : "none");
-						if (kind == 0 || kind == 3 || !cut) {
-							// No snapshot-capable tree, or the opt-out: exactly the routing from before (no snapshot, no reason,
-							// route_policy decides). A file-backed tree cannot be snapshotted, so it is not an HLOD-route world.
-							CHECK_MESSAGE(!plan.capture_snapshot, what);
-							CHECK_MESSAGE(plan.reason.is_empty(), what);
-							CHECK_MESSAGE(residency_hint_resident(streaming, plan.capture_snapshot) == !streaming, what);
-						} else if (!rigid) {
-							CHECK_MESSAGE(!plan.capture_snapshot, what);
-							CHECK_MESSAGE(plan.reason == String("hlod_world_transform_unsupported"), what);
-							CHECK_MESSAGE(residency_hint_resident(streaming, false) == !streaming, what);
-						} else if (domain && streaming && kind == 1) {
-							// A setup the route never serves keeps the chunk route, with a distinct visible reason.
-							CHECK_MESSAGE(!plan.capture_snapshot, what);
-							CHECK_MESSAGE(plan.reason == String("hlod_auto_route_unavailable:") + domain, what);
-							CHECK_MESSAGE(!residency_hint_resident(streaming, false), what);
-						} else {
-							// The automatic route: a snapshot, and the resident backend the HLOD route runs on, whatever route_policy says.
-							CHECK_MESSAGE(plan.capture_snapshot, what);
-							CHECK_MESSAGE(plan.reason.is_empty(), what);
-							CHECK_MESSAGE(residency_hint_resident(streaming, true), what);
-						}
+		for (bool streaming : { true, false }) {
+			for (bool rigid : { true, false }) {
+				for (const char *domain : domains) {
+					WorldInputs in;
+					in.has_hlod_tree = kind == 1 || kind == 3;
+					in.resident_payload = kind != 3;
+					in.paged = kind == 2;
+					in.rigid_transform = rigid;
+					in.route_policy_streaming = streaming;
+					in.domain_refusal = domain;
+					const WorldPlan plan = plan_world(in);
+					const String what = vformat("kind=%d streaming=%d rigid=%d domain=%s", kind, int(streaming), int(rigid), domain ? domain : "none");
+					if (kind == 0 || kind == 3) {
+						// No snapshot-capable tree: exactly the routing from before (no snapshot, no reason, route_policy
+						// decides). A file-backed tree cannot be snapshotted, so it is not an HLOD-route world.
+						CHECK_MESSAGE(!plan.capture_snapshot, what);
+						CHECK_MESSAGE(plan.reason.is_empty(), what);
+						CHECK_MESSAGE(residency_hint_resident(streaming, plan.capture_snapshot) == !streaming, what);
+					} else if (!rigid) {
+						CHECK_MESSAGE(!plan.capture_snapshot, what);
+						CHECK_MESSAGE(plan.reason == String("hlod_world_transform_unsupported"), what);
+						CHECK_MESSAGE(residency_hint_resident(streaming, false) == !streaming, what);
+					} else if (domain && streaming && kind == 1) {
+						// A setup the route never serves keeps the chunk route, with a distinct visible reason.
+						CHECK_MESSAGE(!plan.capture_snapshot, what);
+						CHECK_MESSAGE(plan.reason == String("hlod_auto_route_unavailable:") + domain, what);
+						CHECK_MESSAGE(!residency_hint_resident(streaming, false), what);
+					} else {
+						// The automatic route: a snapshot, and the resident backend the HLOD route runs on, whatever route_policy says.
+						CHECK_MESSAGE(plan.capture_snapshot, what);
+						CHECK_MESSAGE(plan.reason.is_empty(), what);
+						CHECK_MESSAGE(residency_hint_resident(streaming, true), what);
 					}
 				}
 			}
@@ -104,22 +103,11 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the plan over tree x paylo
 }
 
 // [Config]: the strict Config lane. In the advisory [untagged] lane this case failed from #1309 on and CI stayed green (#1371).
-TEST_CASE("[GaussianSplatting][HLOD][Config] automatic route: the runtime cut is on by default and the getter reads it so") {
+// One-route PR-11a-2: the half of this case that pinned the lod/hlod_runtime_cut_enabled opt-out (its default and its
+// getter) is gone with the opt-out's tests; the setting itself goes away in PR-11a-3.
+TEST_CASE("[GaussianSplatting][HLOD][Config] automatic route: route_policy defaults to streaming") {
 	ProjectSettings *ps = ProjectSettings::get_singleton();
 	if (!ps) { FAIL("ProjectSettings singleton required"); return; }
-	if (!ps->has_setting(CUT_KEY)) { FAIL("lod/hlod_runtime_cut_enabled is not registered"); return; }
-	// The registered default (GLOBAL_DEF), which is what a project that never set the key reads.
-	CHECK(ps->property_get_revert(CUT_KEY).get_type() == Variant::BOOL);
-	CHECK(bool(ps->property_get_revert(CUT_KEY)));
-	{
-		// At its default the getter is on; the opt-out switches it off.
-		const Variant previous = ps->get_setting(CUT_KEY);
-		ps->set_setting(CUT_KEY, ps->property_get_revert(CUT_KEY));
-		CHECK(gs::settings::get_hlod_runtime_cut_enabled(ps));
-		ps->set_setting(CUT_KEY, false);
-		CHECK_FALSE(gs::settings::get_hlod_runtime_cut_enabled(ps));
-		ps->set_setting(CUT_KEY, previous);
-	}
 	// route_policy keeps its default: streaming. It decides only worlds that do not take the HLOD route.
 	if (!ps->has_setting(ROUTE_KEY)) { FAIL("streaming/route_policy is not registered"); return; }
 	CHECK(int(ps->property_get_revert(ROUTE_KEY)) == int(gs::settings::GS_ROUTE_STREAMING));
@@ -203,7 +191,6 @@ static Ref<GaussianSplatWorld> load_world(Tree p_tree, String &r_path, bool p_mi
 
 struct RouteCase {
 	Tree tree = Tree::NONE;
-	bool opt_out = false; // lod/hlod_runtime_cut_enabled = false
 	uint32_t nodes = 0;
 	bool route_policy_resident = false; // false: route_policy left at its default (streaming)
 	bool lod_disabled = false; // quality/lod_enabled = false: a leaves cut on the HLOD route (one-route PR-7, OD-3)
@@ -246,10 +233,10 @@ static RouteResult run_case(const RouteCase &p_case) {
 	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
 	const bool owns_director = director == nullptr;
 	if (owns_director) { director = memnew(GaussianSplatSceneDirector); }
-	// No flag set: both keys at their registered defaults, the opt-out and the policy only where the case says so.
+	// No flag set: both keys at their registered defaults, the policy only where the case says so.
 	const bool had_cut = ps->has_setting(CUT_KEY), had_route = ps->has_setting(ROUTE_KEY);
 	const Variant prev_cut = had_cut ? ps->get_setting(CUT_KEY) : Variant(), prev_route = had_route ? ps->get_setting(ROUTE_KEY) : Variant();
-	ps->set_setting(CUT_KEY, p_case.opt_out ? Variant(false) : ps->property_get_revert(CUT_KEY));
+	ps->set_setting(CUT_KEY, ps->property_get_revert(CUT_KEY));
 	ps->set_setting(ROUTE_KEY, p_case.route_policy_resident ? Variant(int64_t(gs::settings::GS_ROUTE_RESIDENT)) : ps->property_get_revert(ROUTE_KEY));
 	const char *wind_key = gs::settings::WIND_ENABLED_PATH;
 	const char *effectors_key = "rendering/gaussian_splatting/effects/sphere_effector_enabled";
@@ -422,46 +409,30 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 	const int32_t RESIDENT = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
 	const int32_t STREAMING = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
 	for (Tree tree : { Tree::NONE, Tree::RESIDENT, Tree::PAGED, Tree::FILE_BACKED }) {
-		for (bool opt_out : { false, true }) {
-			for (uint32_t nodes : { 0u, 2u }) {
-				RouteCase c;
-				c.tree = tree;
-				c.opt_out = opt_out;
-				c.nodes = nodes;
-				const RouteResult r = run_case(c);
-				const String what = vformat("tree=%d opt_out=%d nodes=%d", int(tree), opt_out, nodes);
-				if (!r.ok) { FAIL(what, ": ", r.failure); return; }
-				const GaussianSplatSceneDirector::WorldSubmission &s = r.submission;
-				CHECK_MESSAGE(s.has_desired_residency_hint, what);
-				if (tree == Tree::NONE || tree == Tree::FILE_BACKED) {
-					// A world without a snapshot-capable tree is unchanged: route_policy's streaming hint, no snapshot, no
-					// reason, also with the cut on (a file-backed tree used to report hlod_requires_resident_complete_uninstanced_tree).
-					CHECK_MESSAGE(!r.has_snapshot, what);
-					CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
-					CHECK_MESSAGE(s.desired_residency_hint == STREAMING, what);
-				} else if (!opt_out) {
-					// The automatic route: a snapshot and the resident backend, the world's HLOD submission whatever the nodes.
-					if (!r.has_snapshot) { FAIL(what, ": no HLOD snapshot, reason ", s.hlod_reason); continue; }
-					CHECK_MESSAGE(r.snapshot_paged == (tree == Tree::PAGED), what);
-					CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
-					CHECK_MESSAGE(s.desired_residency_hint == RESIDENT, what);
-					CHECK_MESSAGE(r.hlod_world_submission, what);
-					CHECK_MESSAGE(r.still_paged == (tree == Tree::PAGED), what);
-					CHECK_MESSAGE(r.had_demotion_callback, what); // the renderer can demote it
-				} else if (tree == Tree::RESIDENT) {
-					// The opt-out: the routing from before, exactly (no snapshot, no reason, route_policy's hint).
-					CHECK_MESSAGE(!r.has_snapshot, what);
-					CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
-					CHECK_MESSAGE(s.desired_residency_hint == STREAMING, what);
-				} else {
-					// A paged package with the opt-out loads its payload and draws on route_policy's route, with the reason.
-					CHECK_MESSAGE(!r.has_snapshot, what);
-					CHECK_MESSAGE(s.hlod_reason == String("hlod_paged_requires_runtime_cut"), what);
-					CHECK_MESSAGE(s.desired_residency_hint == STREAMING, what);
-					CHECK_MESSAGE(!r.still_paged, what);
-					CHECK_MESSAGE(r.world_count > 0, what);
-					CHECK_MESSAGE((s.gaussian_data.is_valid() && s.gaussian_data->get_count() > 0), what);
-				}
+		for (uint32_t nodes : { 0u, 2u }) {
+			RouteCase c;
+			c.tree = tree;
+			c.nodes = nodes;
+			const RouteResult r = run_case(c);
+			const String what = vformat("tree=%d nodes=%d", int(tree), nodes);
+			if (!r.ok) { FAIL(what, ": ", r.failure); return; }
+			const GaussianSplatSceneDirector::WorldSubmission &s = r.submission;
+			CHECK_MESSAGE(s.has_desired_residency_hint, what);
+			if (tree == Tree::NONE || tree == Tree::FILE_BACKED) {
+				// A world without a snapshot-capable tree is unchanged: route_policy's streaming hint, no snapshot, no
+				// reason, also with the cut on (a file-backed tree used to report hlod_requires_resident_complete_uninstanced_tree).
+				CHECK_MESSAGE(!r.has_snapshot, what);
+				CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
+				CHECK_MESSAGE(s.desired_residency_hint == STREAMING, what);
+			} else {
+				// The automatic route: a snapshot and the resident backend, the world's HLOD submission whatever the nodes.
+				if (!r.has_snapshot) { FAIL(what, ": no HLOD snapshot, reason ", s.hlod_reason); continue; }
+				CHECK_MESSAGE(r.snapshot_paged == (tree == Tree::PAGED), what);
+				CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
+				CHECK_MESSAGE(s.desired_residency_hint == RESIDENT, what);
+				CHECK_MESSAGE(r.hlod_world_submission, what);
+				CHECK_MESSAGE(r.still_paged == (tree == Tree::PAGED), what);
+				CHECK_MESSAGE(r.had_demotion_callback, what); // the renderer can demote it
 			}
 		}
 	}
@@ -493,17 +464,6 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: route_policy, a refused domain and a non-rigid world keep their routes; a rigid one takes the HLOD route") {
 	const int32_t RESIDENT = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
 	const int32_t STREAMING = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
-	{
-		// route_policy = resident with the opt-out: the resident backend, no snapshot (unchanged).
-		RouteCase c;
-		c.tree = Tree::RESIDENT;
-		c.opt_out = true;
-		c.route_policy_resident = true;
-		const RouteResult r = run_case(c);
-		if (!r.ok) { FAIL("resident opt-out: ", r.failure); return; }
-		CHECK_FALSE(r.has_snapshot);
-		CHECK(r.submission.desired_residency_hint == RESIDENT);
-	}
 	{
 		// One-route PR-7 (OD-3): LOD off under the default policy takes the HLOD route (a leaves cut there), with the node
 		// instances as rows of the same bundle. It no longer keeps the chunk route (hlod_auto_route_unavailable:lod_disabled).
@@ -656,8 +616,6 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the demotion state machine
 		CHECK_FALSE(plan.capture_snapshot);
 		CHECK(plan.reason.is_empty());
 	}
-	in.cut_enabled = false; // The opt-out stays the opt-out.
-	CHECK_FALSE(plan_world(in).capture_snapshot);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: a demoted world resubmits on the route it has without the automatic route and stays there") {
@@ -731,7 +689,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 }
 
 // MF-1 (production review 2026-11-25, ADR beyond-VRAM I-8): every route by which the node loads a V4 paged world into
-// memory (the opt-out, a setup the HLOD route never serves, a demotion, quantization over a mixed-DC tree) is held to
+// memory (a setup the HLOD route never serves, a demotion, quantization over a mixed-DC tree) is held to
 // lod/hlod_paged_materialize_ram_budget_mb. Over the budget the world stays paged and says so; it never loads. On a base
 // without the budget every case below loads the payload (still_paged false): red by assertion.
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: a paged world never loads into memory beyond the RAM budget") {
@@ -741,11 +699,6 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		RouteCase c;
 	};
 	LocalVector<Named> cases;
-	{
-		Named n{ "opt-out", RouteCase() };
-		n.c.opt_out = true;
-		cases.push_back(n);
-	}
 	{
 		Named n{ "quantized mixed dc", RouteCase() };
 		n.c.mixed_dc = true;
@@ -1279,46 +1232,36 @@ struct C2bScene {
 	}
 };
 
-TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tree (one-route PR-6): a resident world without a tree takes the HLOD route; the opt-out and a refused domain keep theirs") {
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tree (one-route PR-6): a resident world without a tree takes the HLOD route; a streamed one keeps the chunk route") {
 	const int32_t RESIDENT = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT;
 	const int32_t STREAMING = GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_STREAMING;
-	for (bool opt_out : { false, true }) {
-		for (uint32_t nodes : { 0u, 2u }) {
-			const uint64_t builds_before = art::builds().load();
-			const uint64_t refusals_before = art::refusals().load();
-			RouteCase c;
-			c.tree = Tree::RESIDENT_NONE;
-			c.opt_out = opt_out;
-			c.nodes = nodes;
-			const RouteResult r = run_case(c);
-			const String what = vformat("opt_out=%d nodes=%d", opt_out, nodes);
-			if (!r.ok) { FAIL(what, ": ", r.failure); return; }
-			const GaussianSplatSceneDirector::WorldSubmission &s = r.submission;
-			// The source world is never modified, on either route.
-			CHECK_MESSAGE(!r.source_has_tree, what);
-			CHECK_MESSAGE(r.source_data_unchanged, what);
-			CHECK_MESSAGE(art::refusals().load() == refusals_before, what);
-			if (!opt_out) {
-				// C2b: the automatic in-core tree, then the automatic route - a snapshot, the resident backend, the world's
-				// HLOD submission whatever the nodes, and the renderer can demote it.
-				if (!r.has_snapshot) { FAIL(what, ": no HLOD snapshot, reason ", s.hlod_reason); continue; }
-				CHECK_MESSAGE(r.auto_tree_candidate, what);
-				CHECK_MESSAGE(!r.snapshot_paged, what);
-				CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
-				CHECK_MESSAGE(s.desired_residency_hint == RESIDENT, what);
-				CHECK_MESSAGE(r.hlod_world_submission, what);
-				CHECK_MESSAGE(r.had_demotion_callback, what);
-				CHECK_MESSAGE(art::builds().load() == builds_before + 1, what);
-				CHECK_MESSAGE((s.gaussian_data.is_valid() && s.gaussian_data->get_count() == 4), what);
-			} else {
-				// The opt-out keeps the routing from before exactly: no bake, no snapshot, no reason, route_policy's hint.
-				CHECK_MESSAGE(!r.has_snapshot, what);
-				CHECK_MESSAGE(!r.auto_tree_candidate, what);
-				CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
-				CHECK_MESSAGE(s.desired_residency_hint == STREAMING, what);
-				CHECK_MESSAGE(art::builds().load() == builds_before, what);
-			}
-		}
+	// One-route PR-11a-2: the opt-out half of this case (lod/hlod_runtime_cut_enabled = false kept the routing from before)
+	// is gone with the opt-out's tests; the world that keeps the chunk route by its shape is the streamed one below (C2a).
+	for (uint32_t nodes : { 0u, 2u }) {
+		const uint64_t builds_before = art::builds().load();
+		const uint64_t refusals_before = art::refusals().load();
+		RouteCase c;
+		c.tree = Tree::RESIDENT_NONE;
+		c.nodes = nodes;
+		const RouteResult r = run_case(c);
+		const String what = vformat("nodes=%d", nodes);
+		if (!r.ok) { FAIL(what, ": ", r.failure); return; }
+		const GaussianSplatSceneDirector::WorldSubmission &s = r.submission;
+		// The source world is never modified.
+		CHECK_MESSAGE(!r.source_has_tree, what);
+		CHECK_MESSAGE(r.source_data_unchanged, what);
+		CHECK_MESSAGE(art::refusals().load() == refusals_before, what);
+		// C2b: the automatic in-core tree, then the automatic route - a snapshot, the resident backend, the world's HLOD
+		// submission whatever the nodes, and the renderer can demote it.
+		if (!r.has_snapshot) { FAIL(what, ": no HLOD snapshot, reason ", s.hlod_reason); continue; }
+		CHECK_MESSAGE(r.auto_tree_candidate, what);
+		CHECK_MESSAGE(!r.snapshot_paged, what);
+		CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
+		CHECK_MESSAGE(s.desired_residency_hint == RESIDENT, what);
+		CHECK_MESSAGE(r.hlod_world_submission, what);
+		CHECK_MESSAGE(r.had_demotion_callback, what);
+		CHECK_MESSAGE(art::builds().load() == builds_before + 1, what);
+		CHECK_MESSAGE((s.gaussian_data.is_valid() && s.gaussian_data->get_count() == 4), what);
 	}
 	{
 		// LOD off (one-route PR-7, OD-3): no longer a domain the route refuses, so the resident world without a tree gets
