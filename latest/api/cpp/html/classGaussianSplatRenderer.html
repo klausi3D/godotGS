@@ -710,6 +710,7 @@ Internal State Access</h2></td></tr>
 , <a class="el" href="#ad801730a70db42af2115a33da7309193ad97722b0bcc84c03e209810b89933665">SKIP_FRAME</a>
 , <a class="el" href="#ad801730a70db42af2115a33da7309193a4d1cf868976157c9bcf8f41306824be6">PUBLISH_WITHOUT_EDITED_WORLD</a>
  }</td></tr>
+<tr class="memitem:a1e7ad19f95c7fe05368d6486f8091aa2" id="r_a1e7ad19f95c7fe05368d6486f8091aa2"><td class="memItemLeft" align="right" valign="top">static constexpr const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1e7ad19f95c7fe05368d6486f8091aa2">HLOD_VIEW_MULTIVIEW_UNSUPPORTED</a> = &quot;hlod_view_multiview_unsupported&quot;</td></tr>
 <tr class="memitem:a893cc4f3e058a51787fd56d2be3a5545" id="r_a893cc4f3e058a51787fd56d2be3a5545"><td class="memItemLeft" align="right" valign="top">static uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a893cc4f3e058a51787fd56d2be3a5545">hlod_dispatch_extent_for</a> (uint32_t p_current, const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;p_data)</td></tr>
 <tr class="memitem:a1a1a19b08e3dac20ebedf6fc4464a109" id="r_a1a1a19b08e3dac20ebedf6fc4464a109"><td class="memItemLeft" align="right" valign="top">static bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1a1a19b08e3dac20ebedf6fc4464a109">sync_hlod_known_view</a> (<a class="el" href="classHlodNodeStreamer.html">HlodNodeStreamer</a> &amp;r_streamer, const std::function&lt; bool(uint64_t)&gt; &amp;p_view_live, const <a class="el" href="structHlodViewIdentity.html">HlodViewIdentity</a> &amp;p_identity, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">gs_hlod_runtime::CutRequest</a> &amp;p_request)</td></tr>
 <tr class="memitem:a0079818d0d04d2e57cc2f74d8e5649c7" id="r_a0079818d0d04d2e57cc2f74d8e5649c7"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0079818d0d04d2e57cc2f74d8e5649c7">apply_hlod_edit_backend_override</a> (bool p_committed_here, <a class="el" href="structGaussianSplatRenderer_1_1FrameBackendPlan.html">FrameBackendPlan</a> &amp;r_plan)</td></tr>
@@ -781,7 +782,8 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a89e1cbd9ad13ec987a52e7072b3bbc01" id="r_a89e1cbd9ad13ec987a52e7072b3bbc01"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a89e1cbd9ad13ec987a52e7072b3bbc01">hlod_shadow_colour_refused</a> () const</td></tr>
 <tr class="memitem:a25b77ca3b2502147ba58a7b00368cd3f" id="r_a25b77ca3b2502147ba58a7b00368cd3f"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a25b77ca3b2502147ba58a7b00368cd3f">note_hlod_shadow_rows_contract_refusal</a> (const String &amp;p_site)</td></tr>
 <tr class="memitem:a4798d9fffe3d18517263310139305229" id="r_a4798d9fffe3d18517263310139305229"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4798d9fffe3d18517263310139305229">publish_hlod_shadow_rows_snapshot</a> ()</td></tr>
-<tr class="memitem:a6bc10cc38decf63ab2c91d4128214daf" id="r_a6bc10cc38decf63ab2c91d4128214daf"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6bc10cc38decf63ab2c91d4128214daf">idle_hlod_streaming_bundle</a> (bool p_with_instances=false, uint64_t p_origin_revision=0)</td></tr>
+<tr class="memitem:a87aa1de08261b90b13287991630c71a2" id="r_a87aa1de08261b90b13287991630c71a2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a87aa1de08261b90b13287991630c71a2">idle_hlod_bundle</a> (bool p_with_instances=false, uint64_t p_origin_revision=0)</td></tr>
+<tr class="memitem:a33a8f130a5cdc8a794889025ecda66f5" id="r_a33a8f130a5cdc8a794889025ecda66f5"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a33a8f130a5cdc8a794889025ecda66f5">note_hlod_view_refusal</a> (const String &amp;p_reason, bool p_warn=true)</td></tr>
 <tr class="memitem:a374cf5b81870031ca63346c1eb95f90d" id="r_a374cf5b81870031ca63346c1eb95f90d"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a374cf5b81870031ca63346c1eb95f90d">get_hlod_instance_refusal</a> (uint64_t p_instance_key)</td></tr>
 <tr class="memitem:aa271342bfe1ba20fce0e4b5d2440c776" id="r_aa271342bfe1ba20fce0e4b5d2440c776"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa271342bfe1ba20fce0e4b5d2440c776">get_hlod_view_splat_cap</a> () const</td></tr>
 <tr class="memitem:a66f60ac1edffd5361e013400b7773d6f" id="r_a66f60ac1edffd5361e013400b7773d6f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a66f60ac1edffd5361e013400b7773d6f">stage_hlod_edit</a> (const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_edited, String &amp;r_reason)</td></tr>
@@ -8410,14 +8412,14 @@ Usage</h2>
 
 </div>
 </div>
-<a id="a6bc10cc38decf63ab2c91d4128214daf" name="a6bc10cc38decf63ab2c91d4128214daf"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a6bc10cc38decf63ab2c91d4128214daf">&#9670;&#160;</a></span>idle_hlod_streaming_bundle()</h2>
+<a id="a87aa1de08261b90b13287991630c71a2" name="a87aa1de08261b90b13287991630c71a2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a87aa1de08261b90b13287991630c71a2">&#9670;&#160;</a></span>idle_hlod_bundle()</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">bool GaussianSplatRenderer::idle_hlod_streaming_bundle </td>
+          <td class="memname">bool GaussianSplatRenderer::idle_hlod_bundle </td>
           <td>(</td>
           <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_with_instances</em></span><span class="paramdefsep"> = </span><span class="paramdefval">false</span>, </td>
         </tr>
@@ -8905,6 +8907,27 @@ Usage</h2>
           <td>(</td>
           <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_site</em></span></td><td>)</td>
           <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a33a8f130a5cdc8a794889025ecda66f5" name="a33a8f130a5cdc8a794889025ecda66f5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a33a8f130a5cdc8a794889025ecda66f5">&#9670;&#160;</a></span>note_hlod_view_refusal()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::note_hlod_view_refusal </td>
+          <td>(</td>
+          <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_reason</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_warn</em></span><span class="paramdefsep"> = </span><span class="paramdefval">true</span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -12948,6 +12971,28 @@ Usage</h2>
           <td class="memname"><a class="el" href="classRenderFrameContextManager.html">RenderFrameContextManager</a> GaussianSplatRenderer::frame_context_manager</td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a1e7ad19f95c7fe05368d6486f8091aa2" name="a1e7ad19f95c7fe05368d6486f8091aa2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1e7ad19f95c7fe05368d6486f8091aa2">&#9670;&#160;</a></span>HLOD_VIEW_MULTIVIEW_UNSUPPORTED</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">const char* GaussianSplatRenderer::HLOD_VIEW_MULTIVIEW_UNSUPPORTED = &quot;hlod_view_multiview_unsupported&quot;</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>

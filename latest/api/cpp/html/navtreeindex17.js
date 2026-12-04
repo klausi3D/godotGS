@@ -1,5 +1,6 @@
 var NAVTREEINDEX17 =
 {
+"classStreamingGlobalAtlasRegistry.html#ab8502788321cd608deaf44e722b1ff02":[1,0,288,16],
 "classStreamingGlobalAtlasRegistry.html#ae613964fe3acff8cd6dd131ed3698d9e":[1,0,288,3],
 "classStreamingGlobalAtlasRegistry.html#aefa82b95c8634314fcd1d012629134bb":[1,0,288,7],
 "classStreamingGlobalAtlasRegistry.html#aff3f6da84be8617013f92049c1916d4a":[1,0,288,5],
@@ -248,6 +249,5 @@ var NAVTREEINDEX17 =
 "classTileRenderer.html#a5d8c1dde86114d8ccf921b6674748378":[1,0,303,61],
 "classTileRenderer.html#a5e9e672c6282c64973408801b3d75756":[1,0,303,152],
 "classTileRenderer.html#a6069667547eb96b7d75626fe9bac7c9b":[1,0,303,40],
-"classTileRenderer.html#a6136e9f15e454651d1038dc5debcd1cc":[1,0,303,134],
-"classTileRenderer.html#a621461f5b957cf228742e43033999cb0":[1,0,303,46]
+"classTileRenderer.html#a6136e9f15e454651d1038dc5debcd1cc":[1,0,303,134]
 };

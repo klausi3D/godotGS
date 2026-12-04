@@ -1,5 +1,6 @@
 var NAVTREEINDEX21 =
 {
+"functions_eval_s.html":[1,3,5,16],
 "functions_eval_t.html":[1,3,5,17],
 "functions_eval_u.html":[1,3,5,18],
 "functions_eval_v.html":[1,3,5,19],
@@ -248,6 +249,5 @@ var NAVTREEINDEX21 =
 "gaussian__splat__hlod__bake__admission_8cpp.html":[2,0,0,0,3,24],
 "gaussian__splat__hlod__bake__admission_8h.html":[2,0,0,0,3,25],
 "gaussian__splat__hlod__bake__admission_8h_source.html":[2,0,0,0,3,25],
-"gaussian__splat__hlod__bake__bounds_8cpp.html":[2,0,0,0,3,26],
-"gaussian__splat__hlod__bake__bounds_8h.html":[2,0,0,0,3,27]
+"gaussian__splat__hlod__bake__bounds_8cpp.html":[2,0,0,0,3,26]
 };

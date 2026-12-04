@@ -1,5 +1,6 @@
 var NAVTREEINDEX22 =
 {
+"gaussian__splat__hlod__bake__bounds_8h.html":[2,0,0,0,3,27],
 "gaussian__splat__hlod__bake__bounds_8h_source.html":[2,0,0,0,3,27],
 "gaussian__splat__hlod__job_8h.html":[2,0,0,0,3,28],
 "gaussian__splat__hlod__job_8h_source.html":[2,0,0,0,3,28],
@@ -248,6 +249,5 @@ var NAVTREEINDEX22 =
 "gs__deformation__frame_8h_source.html":[2,0,0,0,12,28],
 "gs__logger_8cpp.html":[2,0,0,0,8,2],
 "gs__logger_8h.html":[2,0,0,0,8,3],
-"gs__logger_8h.html#a02be93de014dfcbec62e9e24d5cf2b33":[2,0,0,0,8,3,33],
-"gs__logger_8h.html#a0b62960701f59f983a7528a794423ced":[2,0,0,0,8,3,17]
+"gs__logger_8h.html#a02be93de014dfcbec62e9e24d5cf2b33":[2,0,0,0,8,3,33]
 };

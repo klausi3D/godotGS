@@ -1,7 +1,7 @@
 var searchData=
 [
   ['identity_5frow_0',['identity_row',['../namespacegs__hlod__world__placement.html#abfd44a4c1d6458b280f88449a96e2974',1,'gs_hlod_world_placement']]],
-  ['idle_5fhlod_5fstreaming_5fbundle_1',['idle_hlod_streaming_bundle',['../classGaussianSplatRenderer.html#a6bc10cc38decf63ab2c91d4128214daf',1,'GaussianSplatRenderer']]],
+  ['idle_5fhlod_5fbundle_1',['idle_hlod_bundle',['../classGaussianSplatRenderer.html#a87aa1de08261b90b13287991630c71a2',1,'GaussianSplatRenderer']]],
   ['import_5fshared_5fasset_2',['import_shared_asset',['../classAssetDependencyManager.html#aa1a71adf602f196dd81275519083c556',1,'AssetDependencyManager']]],
   ['importance_5farea_3',['importance_area',['../namespacegs__hlod.html#a79595189b962484e5dbc9ff49c99960e',1,'gs_hlod']]],
   ['importance_5forder_4',['importance_order',['../namespacegs__hlod.html#aa665bd835f8b57e1bd2fb28617e93901',1,'gs_hlod']]],

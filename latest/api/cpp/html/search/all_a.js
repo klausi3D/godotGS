@@ -11,7 +11,7 @@ var searchData=
   ['identity_8',['identity',['../structGaussianSHRotation_1_1Rotation.html#aa3e8d49b74d5f29e0c85c127481addf2',1,'GaussianSHRotation::Rotation']]],
   ['identity_5frow_9',['identity_row',['../namespacegs__hlod__world__placement.html#abfd44a4c1d6458b280f88449a96e2974',1,'gs_hlod_world_placement']]],
   ['idle_10',['IDLE',['../classGSAtomicFileTransaction.html#aeed58611bb5ab01eb0f118d07d5e842baa5daf7f2ebbba4975d61dab1c40188c7',1,'GSAtomicFileTransaction::IDLE'],['../classgs__world__writer_1_1Writer.html#a11338e9bac65a12690482f3d15890a14aa5daf7f2ebbba4975d61dab1c40188c7',1,'gs_world_writer::Writer::IDLE'],['../namespacegs__world__writer.html#af2f092b0d82a0132fb9ec7afd85671e6aa5daf7f2ebbba4975d61dab1c40188c7',1,'gs_world_writer::IDLE']]],
-  ['idle_5fhlod_5fstreaming_5fbundle_11',['idle_hlod_streaming_bundle',['../classGaussianSplatRenderer.html#a6bc10cc38decf63ab2c91d4128214daf',1,'GaussianSplatRenderer']]],
+  ['idle_5fhlod_5fbundle_11',['idle_hlod_bundle',['../classGaussianSplatRenderer.html#a87aa1de08261b90b13287991630c71a2',1,'GaussianSplatRenderer']]],
   ['ids_12',['ids',['../structInstanceDataGPU.html#a3807d78365ae8f594e5306abc297e358',1,'InstanceDataGPU']]],
   ['iframemutationaccess_13',['IFrameMutationAccess',['../classGaussianSplatRenderer_1_1IFrameMutationAccess.html',1,'GaussianSplatRenderer']]],
   ['iframestateview_14',['IFrameStateView',['../classGaussianSplatRenderer_1_1IFrameStateView.html',1,'GaussianSplatRenderer']]],

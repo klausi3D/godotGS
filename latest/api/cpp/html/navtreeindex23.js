@@ -1,5 +1,6 @@
 var NAVTREEINDEX23 =
 {
+"gs__logger_8h.html#a0b62960701f59f983a7528a794423ced":[2,0,0,0,8,3,17],
 "gs__logger_8h.html#a0e2ad30ebdfdb080bd009d92fd1ce668":[2,0,0,0,8,3,11],
 "gs__logger_8h.html#a1601fa76dfb2c6facacd67a3e51eb75b":[2,0,0,0,8,3,12],
 "gs__logger_8h.html#a1c79355f4cd1fa0240a0302aff7f5899":[2,0,0,0,8,3,35],
@@ -248,6 +249,5 @@ var NAVTREEINDEX23 =
 "namespaceGaussianRenderFacadeState.html":[0,0,4],
 "namespaceGaussianRenderFacadeState.html#aa8b0a25cbbf13eaed8838b1c97b8b964":[0,0,4,7],
 "namespaceGaussianRenderFrame.html":[0,0,5],
-"namespaceGaussianRenderPerformance.html":[0,0,6],
-"namespaceGaussianRenderPipeline.html":[0,0,7]
+"namespaceGaussianRenderPerformance.html":[0,0,6]
 };

@@ -1,5 +1,6 @@
 var NAVTREEINDEX24 =
 {
+"namespaceGaussianRenderPipeline.html":[0,0,7],
 "namespaceGaussianRenderPipeline.html#a10afbcc8d75b1ef8362c10f3ea77f3b5":[0,0,7,20],
 "namespaceGaussianRenderPipeline.html#a4bd1cc5fa164adf2a04b5eb2bcbad715":[0,0,7,15],
 "namespaceGaussianRenderPipeline.html#a4cc6fc4e7e3c1a4cebd403986a7dda57":[0,0,7,16],
@@ -248,6 +249,5 @@ var NAVTREEINDEX24 =
 "namespaceGaussianSplatting_1_1GpuPassTiming.html#a54219e6e5ffd66ae2a18c7e59849662e":[0,0,12,2,9],
 "namespaceGaussianSplatting_1_1GpuPassTiming.html#a54219e6e5ffd66ae2a18c7e59849662ea12391d8c9c181b8075bc6104f6595ff3":[0,0,12,2,9,1],
 "namespaceGaussianSplatting_1_1GpuPassTiming.html#a54219e6e5ffd66ae2a18c7e59849662eac43552452a6224cce53aeef6d3fac143":[0,0,12,2,9,2],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a54219e6e5ffd66ae2a18c7e59849662ead9d9c4be6a82f6df9779f66155ced55c":[0,0,12,2,9,0],
-"namespaceGaussianSplatting_1_1GpuPassTiming.html#a5ec7dd1b3d43273e9a76e8df29509e33":[0,0,12,2,18]
+"namespaceGaussianSplatting_1_1GpuPassTiming.html#a54219e6e5ffd66ae2a18c7e59849662ead9d9c4be6a82f6df9779f66155ced55c":[0,0,12,2,9,0]
 };

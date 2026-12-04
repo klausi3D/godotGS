@@ -7159,7 +7159,7 @@ The harness comments that PR-auto has not landed (<code>:97-99</code>, <code>:99
 </tr>
 <tr>
 <td>(c) The bundle's GPU-culled canonical mode (<code>renderer/render_instancing_orchestrator.cpp:192-205</code>)</td>
-<td>Kept for refused views until PR-9 and PR-10, then deleted in PR-11</td>
+<td>Kept for refused views until PR-9 and PR-10; deleted in PR-11a-1: a refused view draws no world splat, with its key counted in <code>hlod_refused_views_by_reason</code></td>
 </tr>
 <tr>
 <td>The chunk route</td>
@@ -7179,7 +7179,8 @@ The harness comments that PR-auto has not landed (<code>:97-99</code>, <code>:99
    and changes in the same PR, replaced by a test that derives the refusal keys from source.</li>
 <li><strong>Orthographic views</strong> stay on path (c) until PR-9, which changes the selector and therefore the
    Tier A tree key.</li>
-<li><strong>Multiview</strong> is out of v1.0 and ends as an explicit refusal.</li>
+<li><strong>Multiview</strong> is out of v1.0 and ends as an explicit refusal: since PR-11a-1 its own key
+   <code>hlod_view_multiview_unsupported</code> and counter <code>hlod_multiview_refused_views</code>.</li>
 <li><strong>Previous-frame caster list.</strong> Casters come from the previous main view's draw list
    (<code>renderer/hlod_shadow_caster_plan.h:7-12</code>), so frame 0 reports <code>NO_ACTIVE_HLOD_VIEW</code>.</li>
 <li><strong>An empty light face</strong> pushes a placeholder record (<code>renderer/hlod_shadow_face_cull.h:286-289</code>),
@@ -7188,7 +7189,8 @@ The harness comments that PR-auto has not landed (<code>:97-99</code>, <code>:99
 <li><strong>Quantized payloads</strong> were refused as casters (<code>shadow_caster_quantized_payload_unsupported</code>;
    instanced-HLOD ADR A7b). Lifted by A7b (#1593): the caster decodes them like the depth pass, and only a
    layout with bit depths outside 8 to 16 still refuses (<code>quantized_payload_supported</code>).</li>
-<li><strong>Origin shift</strong> (<code>hlod_world_origin_shifted</code>, <code>publisher.cpp:3418</code>) falls back to path (c).</li>
+<li><strong>Origin shift</strong> (<code>hlod_world_origin_shifted</code>, <code>publisher.cpp:3418</code>) fell back to path (c); since PR-11a-1 it draws no
+   world splat, loudly.</li>
 <li><strong>Instance identity.</strong> Path (c) and the HLOD frame are entered only for one identity instance
     (<code>renderer/render_instancing_orchestrator.cpp:192</code>). The resident route passes exactly one
     identity transform (<code>renderer.cpp:2794-2796</code>); PR-1 confirms it for a node-only scene.</li>
@@ -7381,7 +7383,7 @@ PR-2. PR-10 follows OD-4. PR-11 comes after PR-1, PR-2 and PR-6 to PR-10. Then P
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-01
+    Source updated: 2026-12-04
   </span>
 
     

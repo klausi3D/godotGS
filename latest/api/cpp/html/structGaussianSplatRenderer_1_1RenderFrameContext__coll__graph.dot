@@ -51,8 +51,7 @@ digraph "GaussianSplatRenderer::RenderFrameContext"
   Node14 -> Node13 [id="edge13_Node000013_Node000014",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_auto_route_demotion</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
   Node14 [id="Node000014",label="gs_hlod_auto_route\l::DemotionLatch",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structgs__hlod__auto__route_1_1DemotionLatch.html",tooltip=" "];
-  Node15 -> Node13 [id="edge14_Node000013_Node000015",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_canonical</TD></TR>
-<TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_relative</TD></TR>
+  Node15 -> Node13 [id="edge14_Node000013_Node000015",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_relative</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
   Node15 [id="Node000015",label="GaussianRenderFacadeState\l::HlodBundle",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$structGaussianRenderFacadeState_1_1HlodBundle.html",tooltip=" "];
   Node17 -> Node13 [id="edge15_Node000013_Node000017",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">hlod_cut_telemetry</TD></TR>
