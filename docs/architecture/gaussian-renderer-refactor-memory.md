@@ -7,6 +7,10 @@
 > [Render pipeline architecture](render-pipeline.md),
 > [Renderer lifetime ownership](renderer-lifetime-ownership.md) and
 > [Resident-instanced renderer contract](gaussian-resident-instanced-contract.md).
+> The screen-space painterly pass this log names (`interfaces/painterly_renderer.cpp`,
+> `PainterlyRenderer`, the painterly composite) was deleted with
+> [#1611](https://github.com/klausi3D/godotGS/pull/1611) (OD-4a); painterly is refused with
+> `painterly_pending_per_splat_stylisation`.
 
 Owner role: Rendering architecture lead / refactor orchestrator  
 Branch context: `/mnt/c/projects/godotgs-clean-refactor` (`refactor/gs-renderer-architecture`, dirty worktree)

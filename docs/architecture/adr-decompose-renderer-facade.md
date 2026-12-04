@@ -1,5 +1,11 @@
 # ADR: Decompose the `GaussianSplatRenderer` facade into owned sub-contexts
 
+> **Superseded in part (2026-12-04):** the screen-space painterly pass was deleted with
+> [#1611](https://github.com/klausi3D/godotGS/pull/1611) (OD-4a); painterly is refused with
+> `painterly_pending_per_splat_stylisation`. Everything below that names `PainterlyRenderer`,
+> `interfaces/painterly_renderer.cpp` or the `painterly_renderer` frame dependency describes code
+> that no longer exists. The record is not rewritten.
+
 - **Status:** Proposed (design-note-before-implementation). Owner sign-off required
   before any code slice lands. This ADR is characterization + target + staged plan
   only; it changes no production code and builds nothing.

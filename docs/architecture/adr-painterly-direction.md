@@ -1,5 +1,14 @@
 # ADR: What painterly is and where it lives (decision D-1)
 
+> **Superseded (decision 3, 2026-12-04):** the screen-space pass was deleted with
+> [#1611](https://github.com/klausi3D/godotGS/pull/1611) (OD-4a). It no longer "stays as it is"
+> until per-splat stylisation replaces it: painterly is refused with
+> `painterly_pending_per_splat_stylisation` (render stats `painterly_refusal_reason` and
+> `painterly_refused_frames`), and the world and the objects draw without the effect. Decisions
+> 1, 2, 4 and 5 are unchanged. The text below is the record as decided and is not rewritten;
+> its `file:line` anchors into the deleted pass (`interfaces/painterly_renderer.cpp`,
+> `PainterlyRenderer`) no longer resolve.
+
 - **Status:** Accepted — decided by the owner on 2026-11-10. The owner's confirming comment on the PR that adds this ADR and its merge confirm that the recorded text matches the decision (see **Confirmation** below).
 - **Date:** 2026-11-10.
 - **Risk:** this document is R0 (`docs/**`). It changes no code. The work it schedules is R3:

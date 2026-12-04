@@ -19,7 +19,6 @@ The tests are organized using Godot's built-in **doctest** framework:
 - `test_gpu_streaming.h` - Tests for GPU memory streaming functionality
 - `test_gpu_sorting.h` - Tests for GPU-based sorting algorithms
 - `test_phase1_integration.h` - Integration tests for the complete rendering pipeline
-- `test_painterly_pipeline.h` - Painterly scene regression tests covering shader permutations and headless rendering
 - `test_gpu_streaming.cpp` - Extended streaming scenarios, memory pool coverage, and pipeline orchestration
 - `test_gpu_sorting.cpp` - Detailed GPU sorter correctness, performance, and stress coverage
 - `test_phase1_integration.cpp` - Additional `[GaussianSplatting][Phase1]` coverage for renderer setup and editor workflows
@@ -57,18 +56,9 @@ Typical editor binary names:
 
 **Important:** Use `--test-case` (not `--test-suite`) to run all Gaussian Splatting tests, as most tests are defined with `TEST_CASE` macros and exist in the default suite. Using `--test-suite` would skip these tests.
 
-### Painterly regression checks (headless harness):
-```bash
-godot --headless --script scripts/tools/run_painterly_regression.gd -- --help
-```
-
-### Capture/update painterly reference images:
-```bash
-godot --headless --script scripts/tools/capture_painterly_references.gd -- --help
-```
-
-### Painterly stability + demo-readiness checklist:
-- See `modules/gaussian_splatting/tests/PAINTERLY_AUDIT_RUNBOOK.md` for reproducible audit commands, expected artifacts, and handoff checklist.
+### Painterly refusal checks:
+- Painterly is refused and the screen-space pass is deleted (OD-4a, PR-11b-2a). The painterly regression harness, the reference capture script and the painterly demo scenes were deleted with it.
+- See `modules/gaussian_splatting/tests/PAINTERLY_AUDIT_RUNBOOK.md` for the GPU proof of the refusal and the `815_ready` verdict.
 
 ### Deterministic synthetic splat baselines
 Use the synthetic generator baseline tool to keep deterministic sample artifacts in sync:
@@ -221,9 +211,6 @@ The tests enforce these performance targets:
 | 100K splats GPU sort | < 2.0ms | GPU Sorting Performance |
 | GPU memory upload | < 1.0ms | Memory Streaming Performance |
 | Total GPU memory | < 500MB | Phase 1 Integration |
-| Painterly resolve pass | < 2.5ms | Painterly Pipeline Regression |
-
-Painterly datasets live in `tests/painterly_scenes/`. Each JSON descriptor feeds the C++ regression suite, the headless GDScript harness, and the demo scenes (`*_painterly_demo.tscn`) for quick previews in the editor.
 
 ## Test Requirements
 
