@@ -311,12 +311,6 @@ var hierarchy =
     [ "IOverflowAutoTuner", "classIOverflowAutoTuner.html", [
       [ "OverflowAutoTuner", "classOverflowAutoTuner.html", null ]
     ] ],
-    [ "IPainterlyMaterialManager", "classIPainterlyMaterialManager.html", [
-      [ "PainterlyMaterialManager", "classPainterlyMaterialManager.html", null ]
-    ] ],
-    [ "IPainterlyRenderer", "classIPainterlyRenderer.html", [
-      [ "PainterlyRenderer", "classPainterlyRenderer.html", null ]
-    ] ],
     [ "IRasterizer", "classIRasterizer.html", [
       [ "TileRasterizer", "classTileRasterizer.html", null ]
     ] ],
@@ -455,23 +449,14 @@ var hierarchy =
     [ "gs_gsq::PageInfo", "structgs__gsq_1_1PageInfo.html", null ],
     [ "gs_gsq::PageRecord", "structgs__gsq_1_1PageRecord.html", null ],
     [ "GaussianAtlasAllocator::PageRun", "structGaussianAtlasAllocator_1_1PageRun.html", null ],
-    [ "GaussianRenderPipeline::PainterlyCompositePushConstant", "structGaussianRenderPipeline_1_1PainterlyCompositePushConstant.html", null ],
     [ "GaussianRenderConfig::PainterlyConfig", "structGaussianRenderConfig_1_1PainterlyConfig.html", null ],
-    [ "PainterlyConfig", "structPainterlyConfig.html", null ],
     [ "GaussianSplatting::PainterlyManager", "classGaussianSplatting_1_1PainterlyManager.html", null ],
-    [ "PainterlyMaterialResources", "structPainterlyMaterialResources.html", null ],
     [ "GaussianSplatting::PainterlyMetadata", "structGaussianSplatting_1_1PainterlyMetadata.html", null ],
-    [ "PainterlyPassGraph", "classPainterlyPassGraph.html", null ],
-    [ "PainterlyPerformance", "structPainterlyPerformance.html", null ],
     [ "GaussianSplatting::PainterlyRefusalState", "structGaussianSplatting_1_1PainterlyRefusalState.html", null ],
-    [ "PainterlyRenderInput", "structPainterlyRenderInput.html", null ],
-    [ "PainterlyRenderResult", "structPainterlyRenderResult.html", null ],
-    [ "PainterlyTextureInfo", "structPainterlyTextureInfo.html", null ],
     [ "gs_hlod_pack::Params", "structgs__hlod__pack_1_1Params.html", null ],
     [ "gs_world_generator::Params", "structgs__world__generator_1_1Params.html", null ],
     [ "GaussianSplatting::PassColors", "structGaussianSplatting_1_1PassColors.html", null ],
     [ "PassColors", "structPassColors.html", null ],
-    [ "PainterlyPassGraph::PassNode", "structPainterlyPassGraph_1_1PassNode.html", null ],
     [ "gs_shadow_caster::PassPlan", "structgs__shadow__caster_1_1PassPlan.html", null ],
     [ "GaussianSplatting::GpuPassTiming::PassTimingAccumulator", "classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html", null ],
     [ "GaussianSplatting::GpuPassTiming::PassTimingSnapshot", "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html", null ],
@@ -576,8 +561,6 @@ var hierarchy =
       [ "OutputCompositor", "classOutputCompositor.html", null ],
       [ "OverflowAutoTuner", "classOverflowAutoTuner.html", null ],
       [ "PLYLoader", "classPLYLoader.html", null ],
-      [ "PainterlyMaterialManager", "classPainterlyMaterialManager.html", null ],
-      [ "PainterlyRenderer", "classPainterlyRenderer.html", null ],
       [ "RenderDeviceManager", "classRenderDeviceManager.html", null ],
       [ "SPZLoader", "classSPZLoader.html", null ],
       [ "StreamingPipeline", "classStreamingPipeline.html", null ],
@@ -795,7 +778,6 @@ var hierarchy =
     [ "StreamingGlobalAtlasRegistry::SyncDiagnostics", "structStreamingGlobalAtlasRegistry_1_1SyncDiagnostics.html", null ],
     [ "HlodNodeStreamer::Telemetry", "structHlodNodeStreamer_1_1Telemetry.html", null ],
     [ "GaussianRenderFacadeState::TestDataState", "structGaussianRenderFacadeState_1_1TestDataState.html", null ],
-    [ "PainterlyPassGraph::TextureInfo", "structPainterlyPassGraph_1_1TextureInfo.html", null ],
     [ "GaussianRenderFrame::TextureTraceEntry", "structGaussianRenderFrame_1_1TextureTraceEntry.html", null ],
     [ "RenderDeviceManager::TextureTraceEntry", "structRenderDeviceManager_1_1TextureTraceEntry.html", null ],
     [ "GaussianSplatting::ThreadOwnedMutex", "classGaussianSplatting_1_1ThreadOwnedMutex.html", null ],

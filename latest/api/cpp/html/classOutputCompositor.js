@@ -7,7 +7,7 @@ var classOutputCompositor =
     [ "TextureFormatCallback", "classOutputCompositor.html#a10001f34d7acd9378aa35f636420f53a", null ],
     [ "OutputCompositor", "classOutputCompositor.html#a8588c840dff2ab5e0116a852e0300e54", null ],
     [ "~OutputCompositor", "classOutputCompositor.html#acea1013ed2521e301d2eaf34fddfb02c", null ],
-    [ "can_reuse_cached_render", "classOutputCompositor.html#a91dc6317409c1f1c8c2689cedd31fc5c", null ],
+    [ "can_reuse_cached_render", "classOutputCompositor.html#a3c09ffc13ad63ed0c92e676403316e92", null ],
     [ "clear_cached_framebuffers", "classOutputCompositor.html#a2c8d265c85695e1b95d2f1311262850f", null ],
     [ "clear_viewport_blit_resources", "classOutputCompositor.html#aa9cc96bc504782bc0458861ce997ab22", null ],
     [ "copy_to_framebuffer", "classOutputCompositor.html#aa43fe82e4fbd0904a3c12003ffd373ad", null ],
@@ -30,7 +30,7 @@ var classOutputCompositor =
     [ "get_name", "classOutputCompositor.html#a0256a638bd7447085c3ec933bf4c9745", null ],
     [ "get_viewport_blit_scratch_count", "classOutputCompositor.html#ae681eb9ee8f7068bb320cd2f0ade7293", null ],
     [ "initialize", "classOutputCompositor.html#abdddfdc780c297f478e7c43d81b15ce9", null ],
-    [ "integrate_final_output", "classOutputCompositor.html#a190641d148520c68c22dad021775f4e6", null ],
+    [ "integrate_final_output", "classOutputCompositor.html#ad9e46bca4961f9ab9abf2e3039b2641b", null ],
     [ "invalidate_cached_render", "classOutputCompositor.html#ae546702272657881bba0b3371f0c9347", null ],
     [ "is_cached_render_reuse_enabled", "classOutputCompositor.html#ac7e9d396a81b8d709d2a1f0df4eed690", null ],
     [ "is_initialized", "classOutputCompositor.html#a08a619eca5b456524f9a5ffbe44656a6", null ],
@@ -43,7 +43,7 @@ var classOutputCompositor =
     [ "shutdown", "classOutputCompositor.html#a83eadcf6af4288cc53b2c6ef3a454b54", null ],
     [ "test_force_insert_cached_framebuffer", "classOutputCompositor.html#a4b8a9cf63e3328b561fce22492f29b98", null ],
     [ "test_force_insert_framebuffer_validation", "classOutputCompositor.html#a519f0740b30856fe9d57e2bb2c95f1ce", null ],
-    [ "update_render_cache_signature", "classOutputCompositor.html#a1554aaf8db335331dfb5a482d36ec3fc", null ],
+    [ "update_render_cache_signature", "classOutputCompositor.html#a49875f604a995e23f70f35cb5d6329ae", null ],
     [ "validate_framebuffer_attachments", "classOutputCompositor.html#a3f67fdd860eefd21f4d50f097c0bafeb", null ],
     [ "GaussianSplatRenderer", "classOutputCompositor.html#a980e260398de25c6fa3693dd78f1b12f", null ]
 ];

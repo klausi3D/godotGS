@@ -10,7 +10,6 @@ var structOutputCompositor_1_1OutputCacheState =
     [ "cached_render_gpu_projection", "structOutputCompositor_1_1OutputCacheState.html#afd32e3aa47704502e8dc41b5f2221bed", null ],
     [ "cached_render_internal_size", "structOutputCompositor_1_1OutputCacheState.html#a0169cb4709b2ba87a0a8c8e4d567c3ef", null ],
     [ "cached_render_lighting_signature", "structOutputCompositor_1_1OutputCacheState.html#a0e8c1589e534bc1af6ee1c0e8ddf7550", null ],
-    [ "cached_render_painterly", "structOutputCompositor_1_1OutputCacheState.html#abf0b9379b53b08aaaf2f39dea956f9e1", null ],
     [ "cached_render_raster_params_signature", "structOutputCompositor_1_1OutputCacheState.html#a9fb8ec43d22be215801dc463af5a1243", null ],
     [ "cached_render_valid", "structOutputCompositor_1_1OutputCacheState.html#af17d4b901a94db9dac2cda63c448579b", null ],
     [ "cached_render_viewport_size", "structOutputCompositor_1_1OutputCacheState.html#aedde24aa24683e03c1777a42e4d33cf9", null ],
@@ -27,7 +26,6 @@ var structOutputCompositor_1_1OutputCacheState =
     [ "last_viewport_copy_dest_size", "structOutputCompositor_1_1OutputCacheState.html#a9f68b2c7c209874eafd3ec99bbe8eb53", null ],
     [ "last_viewport_copy_source_size", "structOutputCompositor_1_1OutputCacheState.html#ae3eee2c0c2d204f6d15bf484884b7573", null ],
     [ "last_viewport_copy_success", "structOutputCompositor_1_1OutputCacheState.html#ac900a9779715f31f6aa6ea43607e1a0c", null ],
-    [ "pending_painterly_commit", "structOutputCompositor_1_1OutputCacheState.html#a5849da506d780d38134f373793d16b5e", null ],
     [ "pending_render_buffers_size", "structOutputCompositor_1_1OutputCacheState.html#a98f58e08063383fc9755b6d6f79e8a5a", null ],
     [ "render_buffers_commit_pending", "structOutputCompositor_1_1OutputCacheState.html#af7582db852ceea186b7d66657c98d6f4", null ]
 ];

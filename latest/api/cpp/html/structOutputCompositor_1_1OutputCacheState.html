@@ -115,7 +115,6 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:aedde24aa24683e03c1777a42e4d33cf9" id="r_aedde24aa24683e03c1777a42e4d33cf9"><td class="memItemLeft" align="right" valign="top">Size2i&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aedde24aa24683e03c1777a42e4d33cf9">cached_render_viewport_size</a> = Size2i()</td></tr>
 <tr class="memitem:a0169cb4709b2ba87a0a8c8e4d567c3ef" id="r_a0169cb4709b2ba87a0a8c8e4d567c3ef"><td class="memItemLeft" align="right" valign="top">Size2i&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0169cb4709b2ba87a0a8c8e4d567c3ef">cached_render_internal_size</a> = Size2i()</td></tr>
 <tr class="memitem:a0071e24d12c777bed6cc5150fd1b4df7" id="r_a0071e24d12c777bed6cc5150fd1b4df7"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0071e24d12c777bed6cc5150fd1b4df7">cached_render_depth</a></td></tr>
-<tr class="memitem:abf0b9379b53b08aaaf2f39dea956f9e1" id="r_abf0b9379b53b08aaaf2f39dea956f9e1"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abf0b9379b53b08aaaf2f39dea956f9e1">cached_render_painterly</a> = false</td></tr>
 <tr class="memitem:a5368262b458ab286234bbc186b5bd96d" id="r_a5368262b458ab286234bbc186b5bd96d"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5368262b458ab286234bbc186b5bd96d">cached_render_content_generation</a> = 0</td></tr>
 <tr class="memitem:a00c29d971e47da84efb8162c7304af00" id="r_a00c29d971e47da84efb8162c7304af00"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a00c29d971e47da84efb8162c7304af00">cached_render_cull_config_signature</a> = 0</td></tr>
 <tr class="memitem:a94202fcac5da485492ec269729478e7a" id="r_a94202fcac5da485492ec269729478e7a"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a94202fcac5da485492ec269729478e7a">cached_render_color_grading_signature</a> = 0</td></tr>
@@ -123,7 +122,6 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a9fb8ec43d22be215801dc463af5a1243" id="r_a9fb8ec43d22be215801dc463af5a1243"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9fb8ec43d22be215801dc463af5a1243">cached_render_raster_params_signature</a> = 0</td></tr>
 <tr class="memitem:af7582db852ceea186b7d66657c98d6f4" id="r_af7582db852ceea186b7d66657c98d6f4"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af7582db852ceea186b7d66657c98d6f4">render_buffers_commit_pending</a> = false</td></tr>
 <tr class="memitem:a98f58e08063383fc9755b6d6f79e8a5a" id="r_a98f58e08063383fc9755b6d6f79e8a5a"><td class="memItemLeft" align="right" valign="top">Size2i&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a98f58e08063383fc9755b6d6f79e8a5a">pending_render_buffers_size</a> = Size2i()</td></tr>
-<tr class="memitem:a5849da506d780d38134f373793d16b5e" id="r_a5849da506d780d38134f373793d16b5e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5849da506d780d38134f373793d16b5e">pending_painterly_commit</a> = false</td></tr>
 <tr class="memitem:a7682f930360d095fcba38dd012d0cfdd" id="r_a7682f930360d095fcba38dd012d0cfdd"><td class="memItemLeft" align="right" valign="top">HashMap&lt; uint64_t, <a class="el" href="structOutputCompositor_1_1CachedFramebuffer.html">CachedFramebuffer</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7682f930360d095fcba38dd012d0cfdd">cached_framebuffers</a></td></tr>
 <tr class="memitem:a63d0cccd2fe6765f3283a3ccfde33fac" id="r_a63d0cccd2fe6765f3283a3ccfde33fac"><td class="memItemLeft" align="right" valign="top">HashMap&lt; uint64_t, <a class="el" href="structOutputCompositor_1_1FramebufferValidationCacheEntry.html">FramebufferValidationCacheEntry</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a63d0cccd2fe6765f3283a3ccfde33fac">framebuffer_validation_cache</a></td></tr>
 </table>
@@ -262,20 +260,6 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t OutputCompositor::OutputCacheState::cached_render_lighting_signature = 0</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="abf0b9379b53b08aaaf2f39dea956f9e1" name="abf0b9379b53b08aaaf2f39dea956f9e1"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#abf0b9379b53b08aaaf2f39dea956f9e1">&#9670;&#160;</a></span>cached_render_painterly</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool OutputCompositor::OutputCacheState::cached_render_painterly = false</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -500,20 +484,6 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">bool OutputCompositor::OutputCacheState::last_viewport_copy_success = false</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a5849da506d780d38134f373793d16b5e" name="a5849da506d780d38134f373793d16b5e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a5849da506d780d38134f373793d16b5e">&#9670;&#160;</a></span>pending_painterly_commit</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool OutputCompositor::OutputCacheState::pending_painterly_commit = false</td>
         </tr>
       </table>
 </div><div class="memdoc">

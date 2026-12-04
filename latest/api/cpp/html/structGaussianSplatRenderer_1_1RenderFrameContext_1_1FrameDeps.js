@@ -7,7 +7,6 @@ var structGaussianSplatRenderer_1_1RenderFrameContext_1_1FrameDeps =
     [ "gpu_culler", "structGaussianSplatRenderer_1_1RenderFrameContext_1_1FrameDeps.html#a3ed691e94bbfcd350925c88c58b6543d", null ],
     [ "jacobian_debug", "structGaussianSplatRenderer_1_1RenderFrameContext_1_1FrameDeps.html#aaad7d702ed82fda8ef099c6488f71c27", null ],
     [ "output_compositor", "structGaussianSplatRenderer_1_1RenderFrameContext_1_1FrameDeps.html#acb6935c3f451b385567c5694c859f563", null ],
-    [ "painterly_renderer", "structGaussianSplatRenderer_1_1RenderFrameContext_1_1FrameDeps.html#a88e521e224f41aa9ba8cf4570cb8e830", null ],
     [ "performance_state", "structGaussianSplatRenderer_1_1RenderFrameContext_1_1FrameDeps.html#ae682abe7e901f9f51799a3f6a666fdaf", null ],
     [ "pipeline_features", "structGaussianSplatRenderer_1_1RenderFrameContext_1_1FrameDeps.html#a0aac42517fdad1cd5f9ea02c18ee7144", null ],
     [ "render_config", "structGaussianSplatRenderer_1_1RenderFrameContext_1_1FrameDeps.html#ac7ade910ad968bd56692272e01d5f4b2", null ],

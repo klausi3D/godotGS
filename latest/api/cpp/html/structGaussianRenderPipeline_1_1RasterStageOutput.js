@@ -4,7 +4,6 @@ var structGaussianRenderPipeline_1_1RasterStageOutput =
     [ "content_generation", "structGaussianRenderPipeline_1_1RasterStageOutput.html#a32f8632c107bc1caa48bfd0a2e4d7bac", null ],
     [ "depth", "structGaussianRenderPipeline_1_1RasterStageOutput.html#a3123822a93dc89450f7d08bdd1390f2e", null ],
     [ "internal_size", "structGaussianRenderPipeline_1_1RasterStageOutput.html#a9171bbb6771f8e1d73345c2759e96a7a", null ],
-    [ "painterly_active", "structGaussianRenderPipeline_1_1RasterStageOutput.html#a6dab2d49188ecb65e26063c7834ea820", null ],
     [ "raster_path", "structGaussianRenderPipeline_1_1RasterStageOutput.html#ace77d05c6c8957f1cfff587f272ea9a1", null ],
     [ "rastered_splat_count", "structGaussianRenderPipeline_1_1RasterStageOutput.html#aa46f8400c921d1613dc1f824ab416bc1", null ],
     [ "render_time_ms", "structGaussianRenderPipeline_1_1RasterStageOutput.html#a1f8263ab22b178e322a472733e9363c0", null ],

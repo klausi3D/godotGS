@@ -2,7 +2,6 @@ var structRenderResourceOrchestrator_1_1Dependencies =
 [
     [ "debug_config", "structRenderResourceOrchestrator_1_1Dependencies.html#a757255d20e595ef65062b00c3915c258", null ],
     [ "device_state", "structRenderResourceOrchestrator_1_1Dependencies.html#a824de6e775955c498c3c008b481e7838", null ],
-    [ "painterly_config", "structRenderResourceOrchestrator_1_1Dependencies.html#acf276cfe24a37e202a97ce2db441e5bf", null ],
     [ "performance_settings", "structRenderResourceOrchestrator_1_1Dependencies.html#a245c5019779f940c4e41d5c701a5169a", null ],
     [ "pipeline_features_effective", "structRenderResourceOrchestrator_1_1Dependencies.html#a02ae47c21229a15c145ed745749d2732", null ],
     [ "pipeline_features_warning_cache", "structRenderResourceOrchestrator_1_1Dependencies.html#a0e397a446ea526d6c20af24add5ed8cc", null ],

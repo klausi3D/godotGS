@@ -10,7 +10,6 @@ var classGaussianSplatRenderer_1_1FrameStateProvider =
     [ "get_gpu_culler", "classGaussianSplatRenderer_1_1FrameStateProvider.html#ae79e37410193f12da2f177820ede4053", null ],
     [ "get_jacobian_debug_view", "classGaussianSplatRenderer_1_1FrameStateProvider.html#a8fd2362746755f3bc194f7622cc9a013", null ],
     [ "get_output_compositor", "classGaussianSplatRenderer_1_1FrameStateProvider.html#adfa3716e0ccf4fe0095ea336dc7a577b", null ],
-    [ "get_painterly_renderer", "classGaussianSplatRenderer_1_1FrameStateProvider.html#a91b274ebd79cd63ca628236e6357fd02", null ],
     [ "get_performance_state_mut", "classGaussianSplatRenderer_1_1FrameStateProvider.html#a52fdce47707c2ab8a86107f97a9214de", null ],
     [ "get_performance_state_view", "classGaussianSplatRenderer_1_1FrameStateProvider.html#a64eb6870011ec180bdc8f85cc08d1d4e", null ],
     [ "get_pipeline_features", "classGaussianSplatRenderer_1_1FrameStateProvider.html#ad49476d6589c6c603081a5ff8ffb9552", null ],

@@ -105,10 +105,8 @@ Public Types</h2></td></tr>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:aaa7a448e9ea8a93ec992707ec1cfc5a0" id="r_aaa7a448e9ea8a93ec992707ec1cfc5a0"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaa7a448e9ea8a93ec992707ec1cfc5a0">RasterStage</a> (<a class="el" href="classRenderPipelineStages.html">RenderPipelineStages</a> *p_pipeline, <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer)</td></tr>
 <tr class="memitem:a3cde8391672a5b06234914689cb09108" id="r_a3cde8391672a5b06234914689cb09108"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3cde8391672a5b06234914689cb09108">render_tile_fallback</a> (const Size2i &amp;p_viewport_size, RD::DataFormat p_target_format, const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Projection &amp;p_render_projection, RenderDataRD *p_render_data, uint32_t p_sorted_splat_count, <a class="el" href="namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8">GaussianSplatRenderer::IndexDomain</a> p_sorted_index_domain, const <a class="el" href="classGaussianSplatRenderer_1_1IFrameStateView.html">GaussianSplatRenderer::IFrameStateView</a> &amp;p_state_view, <a class="el" href="classGaussianSplatRenderer_1_1IFrameMutationAccess.html">GaussianSplatRenderer::IFrameMutationAccess</a> &amp;p_mutation_access, RID &amp;r_color_output, RID &amp;r_depth_output, uint32_t &amp;r_rastered_splat_count)</td></tr>
-<tr class="memitem:a03aa25fece640cb03daf3ad7dda289a7" id="r_a03aa25fece640cb03daf3ad7dda289a7"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a4cb415cca0d8d780e930c183fc9c4580">StageResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a03aa25fece640cb03daf3ad7dda289a7">resolve_painterly_output</a> (const <a class="el" href="structGaussianSplatRenderer_1_1RasterStageInput.html">GaussianSplatRenderer::RasterStageInput</a> &amp;p_input, <a class="el" href="classGaussianSplatRenderer.html#ae54af27b94801611f42f281b28c052ec">GaussianSplatRenderer::RasterStageOutput</a> &amp;r_output)</td></tr>
 <tr class="memitem:a493b53ee108ba1afe081f1803acdc890" id="r_a493b53ee108ba1afe081f1803acdc890"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a493b53ee108ba1afe081f1803acdc890">try_reuse_cached_render</a> (const <a class="el" href="structGaussianSplatRenderer_1_1RasterStageInput.html">GaussianSplatRenderer::RasterStageInput</a> &amp;p_input, <a class="el" href="classGaussianSplatRenderer.html#ae54af27b94801611f42f281b28c052ec">GaussianSplatRenderer::RasterStageOutput</a> &amp;r_output)</td></tr>
 <tr class="memitem:a9833a8172a46ba691f8a1efee046b096" id="r_a9833a8172a46ba691f8a1efee046b096"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a4cb415cca0d8d780e930c183fc9c4580">StageResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9833a8172a46ba691f8a1efee046b096">render_baseline_stage</a> (const <a class="el" href="structGaussianSplatRenderer_1_1RasterStageInput.html">GaussianSplatRenderer::RasterStageInput</a> &amp;p_input, <a class="el" href="classGaussianSplatRenderer.html#ae54af27b94801611f42f281b28c052ec">GaussianSplatRenderer::RasterStageOutput</a> &amp;r_output, const <a class="el" href="#a4cb415cca0d8d780e930c183fc9c4580">StageResult</a> &amp;p_fallback_context, uint64_t p_frame_start_usec)</td></tr>
-<tr class="memitem:a6378f87781d49ee5692be9d3177f290f" id="r_a6378f87781d49ee5692be9d3177f290f"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a4cb415cca0d8d780e930c183fc9c4580">StageResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6378f87781d49ee5692be9d3177f290f">render_painterly_or_baseline_stage</a> (const <a class="el" href="structGaussianSplatRenderer_1_1RasterStageInput.html">GaussianSplatRenderer::RasterStageInput</a> &amp;p_input, <a class="el" href="classGaussianSplatRenderer.html#ae54af27b94801611f42f281b28c052ec">GaussianSplatRenderer::RasterStageOutput</a> &amp;r_output, const <a class="el" href="#a4cb415cca0d8d780e930c183fc9c4580">StageResult</a> &amp;p_painterly_status, uint64_t p_frame_start_usec)</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
@@ -192,37 +190,6 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="a6378f87781d49ee5692be9d3177f290f" name="a6378f87781d49ee5692be9d3177f290f"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a6378f87781d49ee5692be9d3177f290f">&#9670;&#160;</a></span>render_painterly_or_baseline_stage()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="classRenderPipelineStages.html#a7f9136d4b734f62ee5d618e9af8bb5cd">RenderPipelineStages::StageResult</a> RenderPipelineStages::RasterStage::render_painterly_or_baseline_stage </td>
-          <td>(</td>
-          <td class="paramtype">const <a class="el" href="structGaussianSplatRenderer_1_1RasterStageInput.html">GaussianSplatRenderer::RasterStageInput</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_input</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype"><a class="el" href="classGaussianSplatRenderer.html#ae54af27b94801611f42f281b28c052ec">GaussianSplatRenderer::RasterStageOutput</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_output</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">const <a class="el" href="#a4cb415cca0d8d780e930c183fc9c4580">StageResult</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_painterly_status</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_frame_start_usec</em></span>&#160;)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="a3cde8391672a5b06234914689cb09108" name="a3cde8391672a5b06234914689cb09108"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a3cde8391672a5b06234914689cb09108">&#9670;&#160;</a></span>render_tile_fallback()</h2>
 
@@ -293,27 +260,6 @@ Public Attributes</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">uint32_t &amp;</td>          <td class="paramname"><span class="paramname"><em>r_rastered_splat_count</em></span>&#160;)</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a03aa25fece640cb03daf3ad7dda289a7" name="a03aa25fece640cb03daf3ad7dda289a7"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a03aa25fece640cb03daf3ad7dda289a7">&#9670;&#160;</a></span>resolve_painterly_output()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="classRenderPipelineStages.html#a7f9136d4b734f62ee5d618e9af8bb5cd">RenderPipelineStages::StageResult</a> RenderPipelineStages::RasterStage::resolve_painterly_output </td>
-          <td>(</td>
-          <td class="paramtype">const <a class="el" href="structGaussianSplatRenderer_1_1RasterStageInput.html">GaussianSplatRenderer::RasterStageInput</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_input</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype"><a class="el" href="classGaussianSplatRenderer.html#ae54af27b94801611f42f281b28c052ec">GaussianSplatRenderer::RasterStageOutput</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_output</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
