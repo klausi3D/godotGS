@@ -23,6 +23,7 @@
 #include "tests/test_macros.h"
 
 #if defined(RD_ENABLED)
+#include "modules/gaussian_splatting/tests/gs_test_present_target.h"
 #include "servers/rendering/rendering_device.h"
 #if defined(VULKAN_ENABLED)
 #include "drivers/vulkan/rendering_context_driver_vulkan.h"
@@ -554,6 +555,8 @@ int gs_gpu_test_main(int argc, char *argv[]) {
 	if (GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
 		director->release_all_worlds();
 	}
+	// PR-11a-2b: the FramebufferCacheRD a present-target case created (gs_test_present_target.h) goes before the device.
+	TestGaussianSplatting::gs_test_release_framebuffer_cache();
 	_teardown_rd();
 	Main::test_cleanup();
 	return rc;

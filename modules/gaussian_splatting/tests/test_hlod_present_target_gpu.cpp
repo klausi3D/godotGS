@@ -1,0 +1,425 @@
+// PR-11a-2b: the HLOD route driven positively in the doctest GPU harness, on a real present target
+// (gs_test_present_target.h). Before this file the harness had no render target, so every main view of the route refused
+// with resource_ledger_warmup_or_unavailable and a resident world was drawn by path (b) instead
+// (test_hlod_runtime_gpu_identity.cpp, "resident World3D preserves canonical output while the targetless HLOD ledger is
+// unavailable"). Here the same kind of scene gets a target and the route draws it:
+//   - C2b: a resident World3D without an HLOD tree (the automatic in-core tree, one-route PR-6);
+//   - C1: a node scene (GaussianSplatNode3D, the objects-only bundle, one-route PR-1);
+// and the two forcing cases that #1610/#1616 could not reach without a target:
+//   - the world origin shift (hlod_world_origin_shifted);
+//   - the multi-transform instance domain of render_instanced (unsupported_instance_transform_domain).
+#include "test_macros.h"
+#include "../core/gaussian_data.h"
+#include "../core/gaussian_splat_asset.h"
+#include "../core/gaussian_splat_manager.h"
+#include "../core/gaussian_splat_scene_director.h"
+#include "../core/gaussian_splat_world.h"
+#include "../core/gaussian_splat_world_frame.h"
+#include "../lod/lod_config.h"
+#include "../nodes/gaussian_splat_node_3d.h"
+#include "../nodes/gaussian_splat_world_3d.h"
+#include "../renderer/gaussian_splat_renderer.h"
+#include "../renderer/quantization_config.h"
+#include "gs_test_present_target.h"
+#include "gs_test_pump.h"
+#include "core/config/project_settings.h"
+#include "core/error/error_macros.h"
+#include "scene/main/scene_tree.h"
+#include "scene/main/window.h"
+#include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
+#include "servers/rendering/renderer_rd/storage_rd/render_scene_data_rd.h"
+
+namespace TestHlodPresentTarget {
+
+static const char *CUT_KEY = LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH;
+static const char *ROUTE_KEY = "rendering/gaussian_splatting/streaming/route_policy";
+static const Size2i VIEW_SIZE(64, 64);
+
+class ScopedSortDevice {
+	GaussianSplatManager *manager = nullptr;
+	RenderingDevice *previous = nullptr;
+	bool owned = false;
+
+public:
+	explicit ScopedSortDevice(RenderingDevice *p_rd) {
+		manager = GaussianSplatManager::get_singleton();
+		if (!manager) {
+			manager = memnew(GaussianSplatManager);
+			owned = true;
+		}
+		previous = manager->set_primary_rendering_device_for_testing(p_rd);
+	}
+	~ScopedSortDevice() {
+		manager->set_primary_rendering_device_for_testing(previous);
+		if (owned) { memdelete(manager); }
+	}
+};
+
+// The cut and route settings at their registered defaults (the route a project gets), restored afterwards; per-chunk
+// quantization off, as the other GPU route cases run it.
+struct DefaultRouteSettings {
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	bool had_cut = false, had_route = false;
+	Variant prev_cut, prev_route;
+	bool quantized_before = g_quantization_config.per_chunk_quantization;
+	DefaultRouteSettings() {
+		had_cut = ps->has_setting(CUT_KEY);
+		had_route = ps->has_setting(ROUTE_KEY);
+		prev_cut = had_cut ? ps->get_setting(CUT_KEY) : Variant();
+		prev_route = had_route ? ps->get_setting(ROUTE_KEY) : Variant();
+		ps->set_setting(CUT_KEY, ps->property_get_revert(CUT_KEY));
+		ps->set_setting(ROUTE_KEY, ps->property_get_revert(ROUTE_KEY));
+		g_quantization_config.per_chunk_quantization = false;
+	}
+	~DefaultRouteSettings() {
+		if (had_cut) { ps->set_setting(CUT_KEY, prev_cut); } else { ps->clear(CUT_KEY); }
+		if (had_route) { ps->set_setting(ROUTE_KEY, prev_route); } else { ps->clear(ROUTE_KEY); }
+		g_quantization_config.per_chunk_quantization = quantized_before;
+	}
+};
+
+// Five splats in a row, 4 m in front of the default camera.
+static Ref<GaussianData> wall_data() {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats;
+	splats.resize(5);
+	for (uint32_t i = 0; i < splats.size(); ++i) {
+		splats[i].position = Vector3(-0.5f + float(i) * 0.25f, 0.125f, -4.0f);
+		splats[i].scale = Vector3(0.125f, 0.125f, 0.125f);
+		splats[i].rotation = Quaternion();
+		splats[i].opacity = 0.75f;
+	}
+	LocalVector<Vector3> sh;
+	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+	return data;
+}
+
+static Ref<GaussianSplatAsset> object_asset() {
+	Ref<GaussianSplatAsset> asset;
+	asset.instantiate();
+	asset->set_splat_count(4);
+	PackedFloat32Array positions, scales, rotations, dc, opacity;
+	for (uint32_t i = 0; i < 4; ++i) {
+		positions.push_back(0.1f * float(i));
+		positions.push_back(0.0f);
+		positions.push_back(0.0f);
+		for (int a = 0; a < 3; ++a) {
+			scales.push_back(0.05f);
+			dc.push_back(1.0f);
+		}
+		rotations.push_back(0.0f);
+		rotations.push_back(0.0f);
+		rotations.push_back(0.0f);
+		rotations.push_back(1.0f);
+		opacity.push_back(6.0f);
+	}
+	asset->set_positions(positions);
+	asset->set_scales(scales);
+	asset->set_rotations(rotations);
+	asset->set_sh_dc_coefficients(dc);
+	asset->set_opacity_logits(opacity);
+	return asset;
+}
+
+// A SceneTree scene with the director: optionally a resident world without a tree (C2b) and optionally one object (C1).
+struct Scene {
+	SceneTree *tree = SceneTree::get_singleton();
+	GaussianSplatSceneDirector *owned_director = nullptr;
+	Ref<GaussianSplatWorld> world;
+	GaussianSplatWorld3D *world_node = nullptr;
+	GaussianSplatNode3D *object = nullptr;
+	String failure;
+
+	Scene(bool p_world, bool p_object) {
+		if (!tree || !tree->get_root()) {
+			failure = "SceneTree root required";
+			return;
+		}
+		if (!GaussianSplatSceneDirector::get_singleton()) { owned_director = memnew(GaussianSplatSceneDirector); }
+		if (p_world) {
+			world.instantiate();
+			world->set_gaussian_data(wall_data());
+			world_node = memnew(GaussianSplatWorld3D);
+			world_node->set_auto_apply_on_ready(false);
+			world_node->set_world(world);
+			tree->get_root()->add_child(world_node);
+		}
+		if (p_object) {
+			object = memnew(GaussianSplatNode3D);
+			object->set_splat_asset(object_asset());
+			object->set_position(Vector3(0.25f, 0.0f, -4.0f));
+			tree->get_root()->add_child(object);
+		}
+		tree->process(0.0);
+		if (world_node) { world_node->apply_world(); }
+	}
+	~Scene() {
+		for (Node *node : { static_cast<Node *>(object), static_cast<Node *>(world_node) }) {
+			if (node) {
+				tree->get_root()->remove_child(node);
+				memdelete(node);
+			}
+		}
+		if (tree) { tree->process(0.0); }
+		world.unref();
+		if (owned_director) { memdelete(owned_director); }
+	}
+	Ref<GaussianSplatRenderer> renderer() const {
+		if (world_node) { return world_node->get_renderer(); }
+		return object ? object->get_renderer() : Ref<GaussianSplatRenderer>();
+	}
+};
+
+// One main view of VIEW_SIZE on the present target, camera at the origin looking down -Z.
+struct View {
+	RenderSceneDataRD scene;
+	RenderDataRD render;
+	explicit View(const TestGaussianSplatting::GsTestPresentTarget &p_target) {
+		scene.cam_transform = Transform3D();
+		scene.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
+		render.scene_data = &scene;
+		render.render_buffers = p_target.get_buffers();
+	}
+};
+
+static uint64_t refused_by(const Ref<GaussianSplatRenderer> &p_renderer, const String &p_reason) {
+	const uint64_t *count = p_renderer->get_resource_state().hlod_refused_views_by_reason.getptr(p_reason);
+	return count ? *count : 0u;
+}
+
+// Captures the engine's warnings that name one refusal key (note_hlod_view_refusal warns once per world and key).
+struct ScopedRefusalWarnings : public ErrorHandlerList {
+	String key;
+	int count = 0;
+	static void capture(void *p_userdata, const char *, const char *, int, const char *p_error, const char *p_message, bool,
+			ErrorHandlerType p_type) {
+		if (p_type != ERR_HANDLER_WARNING) { return; }
+		ScopedRefusalWarnings *self = static_cast<ScopedRefusalWarnings *>(p_userdata);
+		const String text = String::utf8(p_error ? p_error : "") + String::utf8(p_message ? p_message : "");
+		if (text.contains("The HLOD route refused a view (" + self->key + ")")) { ++self->count; }
+	}
+	explicit ScopedRefusalWarnings(const String &p_key) :
+			key(p_key) {
+		errfunc = capture;
+		userdata = this;
+		add_error_handler(this);
+	}
+	~ScopedRefusalWarnings() { remove_error_handler(this); }
+};
+
+// Pumps main views until the route is active and has drawn. Returns the failure, empty on success.
+static String pump_until_active(SceneTree *p_tree, const Ref<GaussianSplatRenderer> &p_renderer, View &p_view) {
+	const auto active = TestGaussianSplatting::gs_pump_until([&]() {
+		p_tree->process(0.0);
+		p_renderer->render_scene_instance(&p_view.render);
+		const auto &state = p_renderer->get_resource_state();
+		return state.hlod_frame_active && state.hlod_reason == String("active") && p_renderer->has_rendered_content();
+	});
+	if (active.ready()) { return String(); }
+	return vformat("the HLOD route never became active on the present target (reason %s) %s",
+			p_renderer->get_resource_state().hlod_reason, active.describe());
+}
+
+// The properties of one active main view of the route; path (b) is the resident direct publisher, whose only full pack
+// counts resident_atlas_pack_count (resident_instance_contract_publisher.cpp, publish_resident_direct_data_contract).
+static void check_active_view(const Ref<GaussianSplatRenderer> &p_renderer, uint64_t p_packs_at_activation, const String &p_what) {
+	const auto &state = p_renderer->get_resource_state();
+	uint64_t route_bytes = 0;
+	CHECK_MESSAGE(state.hlod_reason == String("active"), p_what, ": reason ", state.hlod_reason);
+	CHECK_MESSAGE(state.hlod_frame_active, p_what);
+	CHECK_MESSAGE(p_renderer->get_hlod_owned_byte_upper_bound(route_bytes), p_what, ": the route's byte ledger is unavailable");
+	CHECK_MESSAGE(route_bytes > 0, p_what);
+	CHECK_MESSAGE(p_renderer->get_instance_pipeline_buffers().hlod_relative, p_what, ": the bound contract is not the route's");
+	CHECK_MESSAGE(p_renderer->has_rendered_content(), p_what);
+	CHECK_MESSAGE(p_renderer->get_sorting_state().sorted_splat_count > 0, p_what);
+	CHECK_MESSAGE(state.resident_atlas_pack_count == p_packs_at_activation, p_what, ": path (b) packed again (",
+			state.resident_atlas_pack_count - p_packs_at_activation, " packs)");
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a resident World3D without a tree draws through the active HLOD route (C2b)") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, false);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	// C2b: the world has no tree of its own; the node bakes the automatic in-core tree and submits it.
+	CHECK_FALSE(scene.world->has_hlod_tree());
+	CHECK(scene.world_node->get_hlod_auto_tree_world_for_testing().is_valid());
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const uint64_t packs_before = renderer->get_resource_state().resident_atlas_pack_count;
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	CHECK(renderer->get_device_state().rd == rd);
+	// #1613: the warm-up frame before the ledger exists still enters path (b) once; that is the issue's product work, not
+	// this harness. Reported, never asserted, so the fix of #1613 does not turn this case red.
+	MESSAGE("path (b) packs before the route became active: ", renderer->get_resource_state().resident_atlas_pack_count - packs_before);
+	const uint64_t packs_at_activation = renderer->get_resource_state().resident_atlas_pack_count;
+	for (int frame = 0; frame < 3; ++frame) {
+		scene.tree->process(0.0);
+		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+		renderer->render_scene_instance(&view.render);
+		const String what = vformat("C2b frame %d", frame);
+		const int64_t lit = target.count_lit_pixels();
+		CHECK_MESSAGE(lit > 0, what, ": the presented target shows no splat (lit pixels ", lit, ")");
+		check_active_view(renderer, packs_at_activation, what);
+		const auto &state = renderer->get_resource_state();
+		CHECK_MESSAGE(state.hlod_snapshot.is_valid(), what);
+		CHECK_MESSAGE(!state.hlod_objects_only, what);
+		CHECK_MESSAGE(state.hlod_world_draw_records > 0, what);
+		CHECK_MESSAGE(renderer->get_sorting_state().sorted_splat_count == 5, what, ": sorted ", renderer->get_sorting_state().sorted_splat_count);
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: a node scene draws through the active HLOD route as an objects-only bundle (C1)") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(false, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the node did not obtain its shared renderer"); return; }
+	View view(target);
+	const uint64_t packs_before = renderer->get_resource_state().resident_atlas_pack_count;
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	MESSAGE("path (b) packs before the route became active: ", renderer->get_resource_state().resident_atlas_pack_count - packs_before);
+	const uint64_t packs_at_activation = renderer->get_resource_state().resident_atlas_pack_count;
+	for (int frame = 0; frame < 3; ++frame) {
+		scene.tree->process(0.0);
+		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+		renderer->render_scene_instance(&view.render);
+		const String what = vformat("C1 frame %d", frame);
+		const int64_t lit = target.count_lit_pixels();
+		CHECK_MESSAGE(lit > 0, what, ": the presented target shows no splat (lit pixels ", lit, ")");
+		check_active_view(renderer, packs_at_activation, what);
+		const auto &state = renderer->get_resource_state();
+		CHECK_MESSAGE(state.hlod_objects_only, what);
+		CHECK_MESSAGE(state.hlod_world_draw_records == 0, what);
+		CHECK_MESSAGE(state.hlod_instance_draw_records > 0, what);
+		CHECK_MESSAGE(renderer->get_sorting_state().sorted_splat_count == 4, what, ": sorted ", renderer->get_sorting_state().sorted_splat_count);
+	}
+}
+
+// Moved here from #1610/#1616: the shifted-origin frame is not verified on a GPU, so the route refuses it
+// (resident_instance_contract_publisher.cpp, prepare_hlod_frame). Like every refusal since #1610 it is loud (key, counter,
+// one warning per world and key), draws no world splat, and, refused before the objects are admitted, no object either.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a shifted world origin refuses the view loudly and draws neither the world nor its objects") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	const String key = "hlod_world_origin_shifted";
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (!director || renderer.is_null()) { FAIL("director and the world's renderer required"); return; }
+	struct OriginRestore {
+		GaussianSplatSceneDirector *director;
+		~OriginRestore() { director->set_world_origin(gs_world_frame::PreciseCoord()); }
+	} origin_restore{ director };
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	// Both producers are on the route before the shift: the world and the object.
+	CHECK(renderer->get_resource_state().hlod_world_draw_records > 0);
+	CHECK(renderer->get_resource_state().hlod_instance_draw_records > 0);
+	const uint64_t refused_before = refused_by(renderer, key);
+	const uint64_t views_before = renderer->get_resource_state().hlod_refused_views;
+	const double shifted[3] = { 1024.0, 0.0, 0.0 };
+	gs_world_frame::PreciseCoord origin;
+	if (!gs_world_frame::PreciseCoord::from_doubles(shifted, origin)) { FAIL("origin not representable"); return; }
+	if (!director->set_world_origin(origin)) { FAIL("the director refused the origin"); return; }
+	constexpr int FRAMES = 3;
+	{
+		ScopedRefusalWarnings warnings(key);
+		for (int frame = 0; frame < FRAMES; ++frame) {
+			scene.tree->process(0.0);
+			if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+			renderer->render_scene_instance(&view.render);
+			const auto &state = renderer->get_resource_state();
+			const String what = vformat("shifted frame %d", frame);
+			CHECK_MESSAGE(renderer->get_visible_splat_count() == 0, what);
+			CHECK_MESSAGE(!renderer->has_rendered_content(), what);
+			CHECK_MESSAGE(target.count_lit_pixels() == 0, what, ": the refused view drew splats (lit pixels ", target.count_lit_pixels(), ")");
+			CHECK_MESSAGE(state.hlod_reason == key, what, ": reason ", state.hlod_reason);
+			CHECK_MESSAGE(state.hlod_last_refusal_reason == key, what);
+			CHECK_MESSAGE(!state.hlod_frame_active, what);
+			CHECK_MESSAGE(state.hlod_world_draw_records == 0, what);
+			CHECK_MESSAGE(state.hlod_instance_draw_records == 0, what);
+			CHECK_MESSAGE(refused_by(renderer, key) == refused_before + uint64_t(frame + 1), what);
+		}
+		CHECK(renderer->get_resource_state().hlod_refused_views == views_before + FRAMES);
+		CHECK_MESSAGE(warnings.count == 1, "one warning per world and key, got ", warnings.count);
+	}
+	// The world keeps its route (a view refusal never demotes it): back at the origin it draws again.
+	CHECK(renderer->get_resource_state().hlod_snapshot.is_valid());
+	director->set_world_origin(gs_world_frame::PreciseCoord());
+	const String recovered = pump_until_active(scene.tree, renderer, view);
+	CHECK_MESSAGE(recovered.is_empty(), "after the origin returned: ", recovered);
+}
+
+// Moved here from #1610/#1616: render_instanced admits only the one identity transform the product passes
+// (gaussian_splat_renderer.cpp, _try_render_resident_frame). Any other instance domain (a moved transform, or more than
+// one) is refused (render_instancing_orchestrator.cpp): counted, and the idle bundle is bound, so no world splat is drawn.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a non-identity or repeated instance transform refuses the view and draws no world splat") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	const String key = "unsupported_instance_transform_domain";
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, false);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const Transform3D view_transform = view.scene.cam_transform.affine_inverse();
+	const Projection projection = view.scene.cam_projection;
+	struct Domain {
+		const char *name;
+		LocalVector<Transform3D> transforms;
+	};
+	Domain moved{ "one moved transform", {} };
+	moved.transforms.push_back(Transform3D(Basis(), Vector3(0.5f, 0.0f, 0.0f)));
+	Domain repeated{ "two identity transforms", {} };
+	repeated.transforms.push_back(Transform3D());
+	repeated.transforms.push_back(Transform3D());
+	for (Domain *domain : { &moved, &repeated }) {
+		const String name = domain->name;
+		const String failure = pump_until_active(scene.tree, renderer, view);
+		if (!failure.is_empty()) { FAIL(name, ": ", failure); return; }
+		if (!renderer->get_resource_state().has_hlod_prepared_bundle()) { FAIL(name, ": no prepared bundle"); return; }
+		const uint64_t refused_before = refused_by(renderer, key);
+		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+		renderer->render_instanced(&view.render, GaussianSplatManager::SharedDynamicAssetHandle(), view_transform, projection,
+				projection, domain->transforms);
+		const auto &state = renderer->get_resource_state();
+		CHECK_MESSAGE(state.hlod_reason == key, name, ": reason ", state.hlod_reason);
+		CHECK_MESSAGE(state.hlod_last_refusal_reason == key, name);
+		CHECK_MESSAGE(!state.hlod_frame_active, name);
+		// One refused main view per instance the call was handed.
+		CHECK_MESSAGE(refused_by(renderer, key) == refused_before + domain->transforms.size(), name);
+		CHECK_MESSAGE(!renderer->has_rendered_content(), name);
+		CHECK_MESSAGE(target.count_lit_pixels() == 0, name, ": the refused view drew splats (lit pixels ", target.count_lit_pixels(), ")");
+		CHECK_MESSAGE(renderer->get_visible_splat_count() == 0, name);
+		// The world keeps its route: the refusal is the view's, never a demotion.
+		CHECK_MESSAGE(state.hlod_snapshot.is_valid(), name);
+	}
+}
+
+} // namespace TestHlodPresentTarget
+
+extern "C" int test_hlod_present_target_gpu_cpp_force_link() { return 0; }
