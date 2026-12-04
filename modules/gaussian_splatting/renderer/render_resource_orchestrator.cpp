@@ -16,7 +16,6 @@ RenderResourceOrchestrator::RenderResourceOrchestrator(const Dependencies &p_dep
 		renderer(p_dependencies.renderer),
 		device_state(p_dependencies.device_state),
 		performance_settings(p_dependencies.performance_settings),
-		painterly_config(p_dependencies.painterly_config),
 		debug_config(p_dependencies.debug_config),
 		test_data_state(p_dependencies.test_data_state),
 		tile_renderer_state(p_dependencies.tile_renderer_state),
@@ -27,7 +26,6 @@ RenderResourceOrchestrator::RenderResourceOrchestrator(const Dependencies &p_dep
 	ERR_FAIL_NULL(renderer);
 	ERR_FAIL_NULL(device_state);
 	ERR_FAIL_NULL(performance_settings);
-	ERR_FAIL_NULL(painterly_config);
 	ERR_FAIL_NULL(debug_config);
 	ERR_FAIL_NULL(test_data_state);
 	ERR_FAIL_NULL(tile_renderer_state);
@@ -59,10 +57,8 @@ void RenderResourceOrchestrator::initialize_shaders() {
 	ERR_FAIL_NULL_MSG(pipeline_state.gaussian_shader_source, "[Hello Splat] Gaussian shader source is not initialized");
 
 	PackedStringArray painterly_defines;
-	Ref<PainterlyMaterial> painterly_material;
-	if (subsystem_state->painterly_renderer.is_valid()) {
-		painterly_material = subsystem_state->painterly_renderer->get_material();
-	}
+	// PR-11b-2: the material is stored on the renderer (the screen-space pass that used to hold it is deleted).
+	const Ref<PainterlyMaterial> painterly_material = subsystem_state->painterly_material;
 	if (painterly_material.is_valid()) {
 		painterly_defines = painterly_material->get_shader_define_strings();
 	}
@@ -122,7 +118,6 @@ void RenderResourceOrchestrator::create_gpu_resources_safe() {
 	// Safe GPU resource creation - called during first process frame
 	GaussianSplatRenderer::TestDataState &local_test_data_state = *test_data_state;
 	const GaussianSplatRenderer::PerformanceSettings &local_performance_settings = *performance_settings;
-	const GaussianSplatRenderer::PainterlyConfig &local_painterly_config = *painterly_config;
 	const GaussianSplatRenderer::DebugConfig &local_debug_config = *debug_config;
 	GaussianSplatRenderer::TileRendererState &local_tile_renderer_state = *tile_renderer_state;
 	GaussianSplatRenderer::SubsystemState &local_subsystem_state = *subsystem_state;
@@ -191,48 +186,6 @@ void RenderResourceOrchestrator::create_gpu_resources_safe() {
 			GS_LOG_WARN_DEFAULT("[GPU Buffer] GPU buffer manager initialized without sort buffers");
 			buffer_manager_ready = false;
 			resource_state.buffer_manager_initialized = false;
-		}
-	}
-
-	RenderingDevice *painterly_device = (renderer->*runtime_ports.get_main_rendering_device)();
-	if (local_subsystem_state.painterly_renderer.is_valid()) {
-		PainterlyPassGraph *pass_graph = local_subsystem_state.painterly_renderer->get_pass_graph();
-		if (pass_graph) {
-			pass_graph->setup(painterly_device);
-		}
-
-		// Initialize painterly pipeline resources
-		if (local_painterly_config.enabled && pass_graph) {
-			Size2i default_size(1280, 720);
-			pass_graph->configure(default_size, local_painterly_config.internal_scale,
-					local_painterly_config.enable_strokes, local_painterly_config.low_end_mode);
-		}
-
-		if (painterly_device) {
-			Error err = local_subsystem_state.painterly_renderer->initialize(painterly_device, Size2i(1280, 720));
-			if (err == OK) {
-				// Configure with current settings
-				::PainterlyConfig config;
-				config.viewport_size = Size2i(1280, 720);
-				config.internal_scale = local_painterly_config.internal_scale;
-				config.enable_stylization = local_painterly_config.enable_strokes;
-				config.enable_strokes = local_painterly_config.enable_strokes;
-				config.low_end_mode = local_painterly_config.low_end_mode;
-				config.edge_threshold = local_painterly_config.edge_threshold;
-				config.edge_intensity = local_painterly_config.edge_intensity;
-				config.stroke_length = local_painterly_config.stroke_length;
-				config.stroke_opacity = local_painterly_config.stroke_opacity;
-				config.gamma = local_painterly_config.gamma;
-				local_subsystem_state.painterly_renderer->configure(config);
-
-				// Compile shaders
-				err = local_subsystem_state.painterly_renderer->compile_shaders();
-				if (err != OK) {
-					GS_LOG_WARN_DEFAULT("[Painterly] Failed to compile PainterlyRenderer shaders");
-				}
-			} else {
-				GS_LOG_WARN_DEFAULT("[Painterly] Failed to initialize modular PainterlyRenderer");
-			}
 		}
 	}
 
@@ -422,11 +375,6 @@ void RenderResourceOrchestrator::create_gpu_resources_safe() {
 	}
 	}
 
-	// Prepare painterly material GPU resources if available
-	if (local_subsystem_state.painterly_renderer.is_valid()) {
-		local_subsystem_state.painterly_renderer->update_painterly_gpu_resources(renderer);
-	}
-
 	// Initialize TileRenderer and TileRasterizer (proper initialization, not lazy)
 	// This ensures the tile rendering pipeline is ready before first render call
 	bool tile_renderer_exists = local_tile_renderer_state.renderer.is_valid();
@@ -457,7 +405,7 @@ void RenderResourceOrchestrator::create_gpu_resources_safe() {
 		}
 #endif
 		// Phase 4 eager-raster-pipeline hint: orchestrator doesn't yet have the actual
-		// painterly framebuffer, so use the desired tile output format as the probable
+		// framebuffer, so use the desired tile output format as the probable
 		// color attachment format. If the live framebuffer ends up using a different
 		// format on first frame, the lazy reformat path will tick raster_pipeline_reformats
 		// and rebuild. The size hint just gates whether we attempt the pre-create.

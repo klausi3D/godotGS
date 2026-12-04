@@ -23,7 +23,6 @@
 #include "../interfaces/debug_overlay_system.h"
 #include "../interfaces/overflow_auto_tuner.h"
 #include "../interfaces/tile_rasterizer.h"
-#include "../interfaces/painterly_renderer.h"
 #include "../logger/gs_debug_trace.h"
 #include "../logger/gs_logger.h"
 #include "../logger/startup_trace.h"
@@ -81,14 +80,6 @@ static String _fallback_reason_label(GaussianSplatRenderer::RenderFallbackReason
 			return "rendering_device_unavailable";
 		case GaussianSplatRenderer::RenderFallbackReason::RASTER_REUSED_CACHED_RENDER:
 			return "raster_reused_cached_render";
-		case GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_UNAVAILABLE:
-			return "painterly_unavailable";
-		case GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_PASS_GRAPH_UNAVAILABLE:
-			return "painterly_pass_graph_unavailable";
-		case GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_MATERIAL_UNAVAILABLE:
-			return "painterly_material_unavailable";
-		case GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_RENDER_FAILED:
-			return "painterly_render_failed";
 		case GaussianSplatRenderer::RenderFallbackReason::TILE_FALLBACK_FAILED:
 			return "tile_fallback_failed";
 		case GaussianSplatRenderer::RenderFallbackReason::OUTPUT_COMPOSITOR_UNAVAILABLE:
@@ -227,8 +218,7 @@ static bool _is_scene_depth_composite_expected(RenderDataRD *p_render_data) {
 // Whether the per-splat scene-depth clip (compositing slice D) is expected to be active
 // for a frame with this render data — the CURRENT-frame gate shared by the raster fill
 // and the cached-render reuse decision. Reuse must not consult the previous raster's
-// metric: painterly frames never update it (a stale true would kill their reuse
-// forever), and an inactive->active transition under a static camera would keep
+// metric: an inactive->active transition under a static camera would keep
 // serving a clip-less cached render indefinitely, because reuse skips the very raster
 // that would have refreshed the flag.
 static bool _is_per_splat_clip_expected(RenderDataRD *p_render_data) {
@@ -791,7 +781,7 @@ uint64_t RenderPipelineStages::compute_cull_config_signature(const GaussianSplat
 
 uint64_t RenderPipelineStages::compute_raster_params_signature(const GaussianSplatRenderer &p_renderer,
 		const GaussianSplatRenderer::IFrameStateView &p_state_view, RD::DataFormat p_viewport_format) {
-	// Every raster input that render_tile_fallback() and the painterly path push to
+	// Every raster input that render_tile_fallback() pushes to
 	// the GPU and that no other reuse signature (content generation, cull config,
 	// colour grading, lighting) covers (#1162). The values are taken from the same
 	// producers the raster reads, not from a parallel list of setters: setters that
@@ -804,23 +794,6 @@ uint64_t RenderPipelineStages::compute_raster_params_signature(const GaussianSpl
 	if (!p_renderer.get_instance_pipeline_buffers().hlod_relative) {
 		// A hint must reach the next chunk raster, even when its pose is unchanged.
 		seed = _hash_u64(p_renderer.get_camera_cut_hint_generation(), seed);
-	}
-
-	// Painterly: every PainterlyConfig field reaches PainterlyPassGraph::configure()
-	// or the painterly config block; only `enabled` was in the key (painterly_active).
-	const GaussianSplatRenderer::PainterlyConfig &painterly = p_renderer.get_painterly_config();
-	seed = _hash_bool(painterly.enabled, seed);
-	seed = _hash_bool(painterly.enable_strokes, seed);
-	seed = _hash_bool(painterly.low_end_mode, seed);
-	seed = _hash_float_bits(painterly.internal_scale, seed);
-	seed = _hash_float_bits(painterly.edge_threshold, seed);
-	seed = _hash_float_bits(painterly.edge_intensity, seed);
-	seed = _hash_float_bits(painterly.stroke_length, seed);
-	seed = _hash_float_bits(painterly.stroke_opacity, seed);
-	seed = _hash_float_bits(painterly.gamma, seed);
-	{
-		const Ref<PainterlyMaterial> painterly_material = p_renderer.get_painterly_material();
-		seed = _hash_u64(painterly_material.is_valid() ? static_cast<uint64_t>(painterly_material->get_instance_id()) : 0ull, seed);
 	}
 
 	// Debug / preview visualisation: run the raster's own applier on a scratch
@@ -1256,7 +1229,6 @@ void RenderPipelineStages::prepare_frame_context(RenderDataRD *p_render_data,
 	renderer->update_pipeline_features(state_view.get_rendering_device());
 	r_context.deps.output_compositor = state_view.get_output_compositor();
 	r_context.deps.gpu_culler = state_view.get_gpu_culler();
-	r_context.deps.painterly_renderer = state_view.get_painterly_renderer();
 	r_context.deps.sorting_pipeline = state_view.get_sorting_pipeline();
 	r_context.deps.rendering_device = state_view.get_rendering_device();
 	r_context.deps.scene_state = &renderer->get_scene_state();
@@ -1967,15 +1939,10 @@ struct RenderPipelineStages::RasterStage {
 				const GaussianSplatRenderer::IFrameStateView &p_state_view,
 				GaussianSplatRenderer::IFrameMutationAccess &p_mutation_access,
 				RID &r_color_output, RID &r_depth_output, uint32_t &r_rastered_splat_count);
-	StageResult resolve_painterly_output(const GaussianSplatRenderer::RasterStageInput &p_input,
-			GaussianSplatRenderer::RasterStageOutput &r_output);
 	bool try_reuse_cached_render(const GaussianSplatRenderer::RasterStageInput &p_input,
 			GaussianSplatRenderer::RasterStageOutput &r_output);
 	StageResult render_baseline_stage(const GaussianSplatRenderer::RasterStageInput &p_input,
 			GaussianSplatRenderer::RasterStageOutput &r_output, const StageResult &p_fallback_context,
-			uint64_t p_frame_start_usec);
-	StageResult render_painterly_or_baseline_stage(const GaussianSplatRenderer::RasterStageInput &p_input,
-			GaussianSplatRenderer::RasterStageOutput &r_output, const StageResult &p_painterly_status,
 			uint64_t p_frame_start_usec);
 };
 
@@ -2037,11 +2004,10 @@ struct RenderPipelineStages::RasterCompositeStage {
 		raster_input.mutation_access = &state_mut;
 		// PR-11b (OD-4a, renderer/painterly_refusal.h): the screen-space painterly pass is not ported. A pass that
 		// requests painterly is refused explicitly (counted, warned once, painterly_refusal_reason) and rasterizes
-		// exactly like one without it: the request never reaches the painterly path.
+		// exactly like one without it: PR-11b-2 deleted the painterly path, so there is nothing for it to reach.
 		if (p_context.painterly_enabled) {
 			renderer->record_painterly_refused_frame();
 		}
-		raster_input.painterly_requested = false;
 
 		r_raster_output.internal_size = raster_input.viewport_size;
 		r_raster_output.reused_cached_render = false;
@@ -2055,20 +2021,16 @@ struct RenderPipelineStages::RasterCompositeStage {
 			r_raster_output.shader_defines_hash = tile_renderer.is_valid() ? tile_renderer->get_shader_defines_hash() : 0;
 		}
 
-		StageResult painterly_status = raster_stage->resolve_painterly_output(raster_input, r_raster_output);
 		const bool reused_cached_render = raster_stage->try_reuse_cached_render(raster_input, r_raster_output);
 
 		if (_pipeline_trace_enabled(renderer)) {
 			String raster_probe_uid;
 			if (reused_cached_render) {
 				raster_probe_uid = RenderRouteUID::INSTANCE_RASTER_CACHED;
-			} else if (r_raster_output.painterly_active) {
-				raster_probe_uid = RenderRouteUID::INSTANCE_RASTER_PAINTERLY;
 			}
 			_record_pipeline_event(renderer, "raster",
-					vformat("reused_cache=%s painterly=%s color_valid=%s",
+					vformat("reused_cache=%s color_valid=%s",
 							reused_cached_render ? "YES" : "no",
-							r_raster_output.painterly_active ? "YES" : "no",
 							r_raster_output.color.is_valid() ? "YES" : "no"),
 					raster_input.sorted_splat_count, r_raster_output.color.is_valid() ? 1u : 0u, false,
 					GaussianSplatRenderer::RenderFallbackReason::NONE,
@@ -2076,21 +2038,17 @@ struct RenderPipelineStages::RasterCompositeStage {
 		}
 
 		if (reused_cached_render) {
-			if (painterly_status.status == StageResult::StageStatus::FALLBACK) {
-				r_raster_result = painterly_status;
-			} else {
-				r_raster_result = _make_stage_result(StageResult::StageStatus::SKIPPED, "Raster skipped: reused cached render", false,
-						GaussianSplatRenderer::RenderFallbackReason::RASTER_REUSED_CACHED_RENDER);
-			}
+			r_raster_result = _make_stage_result(StageResult::StageStatus::SKIPPED, "Raster skipped: reused cached render", false,
+					GaussianSplatRenderer::RenderFallbackReason::RASTER_REUSED_CACHED_RENDER);
 		} else {
-			r_raster_result = raster_stage->render_painterly_or_baseline_stage(raster_input, r_raster_output, painterly_status,
+			r_raster_result = raster_stage->render_baseline_stage(raster_input, r_raster_output, StageResult(),
 					p_frame_start_usec);
 		}
 		stamp_stage_result_contract(r_raster_result, "raster", String(),
 				raster_input.sorted_index_domain, GaussianSplatRenderer::IndexDomain::UNKNOWN,
 				raster_input.sorted_splat_count, r_raster_output.color.is_valid() ? 1u : 0u);
 
-		if (p_context.metrics && (r_raster_output.reused_cached_render || r_raster_output.painterly_active)) {
+		if (p_context.metrics && r_raster_output.reused_cached_render) {
 			auto &io = p_context.metrics->raster_io;
 			const uint32_t input_count = raster_input.sorted_splat_count;
 			_init_stage_io(io, p_context.frame_id, input_count,
@@ -2132,7 +2090,7 @@ struct RenderPipelineStages::RasterCompositeStage {
 			} else {
 				output_compositor->update_render_cache_signature(raster_input.world_to_camera_transform,
 						raster_input.projection, raster_input.render_projection,
-						raster_input.viewport_size, r_raster_output.painterly_active,
+						raster_input.viewport_size,
 						r_raster_output.depth, r_raster_output.internal_size, r_raster_output.color,
 						raster_input.content_generation, raster_input.cull_config_signature,
 						raster_input.color_grading_signature, raster_input.lighting_signature, require_scene_depth,
@@ -2683,45 +2641,6 @@ Error RenderPipelineStages::RasterStage::render_tile_fallback(const Size2i &p_vi
 	return OK;
 }
 
-RenderPipelineStages::StageResult RenderPipelineStages::RasterStage::resolve_painterly_output(
-		const GaussianSplatRenderer::RasterStageInput &p_input,
-		GaussianSplatRenderer::RasterStageOutput &r_output) {
-	StageResult result;
-	r_output.painterly_active = p_input.painterly_requested;
-	if (!r_output.painterly_active) {
-		return result;
-	}
-
-	GaussianSplatRenderer::FrameStateProvider fallback_provider(renderer);
-	const GaussianSplatRenderer::IFrameStateView &state_view =
-			p_input.state_view ? *p_input.state_view : fallback_provider;
-	PainterlyRenderer *painterly_renderer = state_view.get_painterly_renderer();
-	if (!painterly_renderer) {
-		result = _make_stage_result(StageResult::StageStatus::FALLBACK,
-				"[Painterly] Painterly renderer not available; falling back to baseline pipeline", true,
-				GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_UNAVAILABLE);
-		r_output.painterly_active = false;
-		return result;
-	}
-
-	if (!painterly_renderer->get_pass_graph()) {
-		result = _make_stage_result(StageResult::StageStatus::FALLBACK,
-				"[Painterly] Painterly pass graph unavailable; falling back to baseline pipeline", true,
-				GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_PASS_GRAPH_UNAVAILABLE);
-		r_output.painterly_active = false;
-		return result;
-	}
-
-	Ref<PainterlyMaterial> painterly_material = painterly_renderer->get_material();
-	if (!painterly_material.is_valid()) {
-		result = _make_stage_result(StageResult::StageStatus::FALLBACK,
-				"[Painterly] Painterly renderer requires a PainterlyMaterial; falling back to baseline pipeline", true,
-				GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_MATERIAL_UNAVAILABLE);
-		r_output.painterly_active = false;
-	}
-	return result;
-}
-
 bool RenderPipelineStages::RasterStage::try_reuse_cached_render(const GaussianSplatRenderer::RasterStageInput &p_input,
 		GaussianSplatRenderer::RasterStageOutput &r_output) {
     if (renderer->get_resource_state().has_hlod_prepared_bundle()) { return false; }
@@ -2744,21 +2663,19 @@ bool RenderPipelineStages::RasterStage::try_reuse_cached_render(const GaussianSp
 	// changes no reuse signature — no readback-free hash of depth content exists), so a
 	// cached render can never be proven fresh. Force a re-raster whenever the clip is
 	// expected THIS frame — computed from current-frame inputs, NOT the previous
-	// raster's metric: painterly frames never update that metric (a stale true would
-	// kill their reuse forever), and an inactive->active transition under a static
+	// raster's metric: an inactive->active transition under a static
 	// camera would keep serving a clip-less cached render indefinitely because reuse
-	// skips the very raster that refreshes the flag. Painterly renders never bake the
-	// clip, so they keep reuse. Known, documented tradeoff otherwise: static-camera
+	// skips the very raster that refreshes the flag. Known, documented tradeoff: static-camera
 	// reuse is lost while the feature is on in scenes with a valid scene depth; the
 	// per_splat_depth_clip setting is the per-project relief valve.
-	if (!r_output.painterly_active && _is_per_splat_clip_expected(p_input.render_data)) {
+	if (_is_per_splat_clip_expected(p_input.render_data)) {
 		return false;
 	}
 
 	RID cached_render = output_compositor->get_final_render_texture();
 	if (!output_compositor->can_reuse_cached_render(p_input.world_to_camera_transform, p_input.projection,
 				p_input.render_projection,
-				p_input.viewport_size, r_output.painterly_active, cached_render,
+				p_input.viewport_size, cached_render,
 				p_input.content_generation, p_input.cull_config_signature,
 				p_input.color_grading_signature, p_input.lighting_signature, require_scene_depth,
 				p_input.raster_params_signature)) {
@@ -2873,7 +2790,6 @@ RenderPipelineStages::StageResult RenderPipelineStages::RasterStage::render_base
 		if (output_compositor) {
 			auto &output_cache = output_compositor->get_cache_state();
 			output_cache.pending_render_buffers_size = Size2i();
-			output_cache.pending_painterly_commit = false;
 		}
 
 		pipeline->increment_frame_counter();
@@ -2885,68 +2801,6 @@ RenderPipelineStages::StageResult RenderPipelineStages::RasterStage::render_base
 	if (p_fallback_context.status == StageResult::StageStatus::FALLBACK) {
 		return p_fallback_context;
 	}
-	return StageResult();
-}
-
-RenderPipelineStages::StageResult RenderPipelineStages::RasterStage::render_painterly_or_baseline_stage(
-		const GaussianSplatRenderer::RasterStageInput &p_input,
-		GaussianSplatRenderer::RasterStageOutput &r_output, const StageResult &p_painterly_status,
-		uint64_t p_frame_start_usec) {
-	if (!r_output.painterly_active) {
-		return render_baseline_stage(p_input, r_output, p_painterly_status, p_frame_start_usec);
-	}
-
-	GaussianSplatRenderer::FrameStateProvider fallback_provider(renderer);
-	const GaussianSplatRenderer::IFrameStateView &state_view =
-			p_input.state_view ? *p_input.state_view : fallback_provider;
-	GaussianSplatRenderer::IFrameMutationAccess &state_mut =
-			p_input.mutation_access ? *p_input.mutation_access : fallback_provider;
-	GaussianSplatRenderer::PerformanceState &performance_state = state_mut.get_performance_state_mut();
-	float painterly_render_time_ms = 0.0f;
-	GaussianSplatRenderer::FrameState &frame_state = state_mut.get_frame_state_mut();
-	PainterlyRenderer *painterly_renderer = state_view.get_painterly_renderer();
-	if (!painterly_renderer) {
-		StageResult painterly_failure = _make_stage_result(StageResult::StageStatus::FALLBACK,
-				"[Painterly] Painterly renderer not available; falling back to baseline pipeline", true,
-				GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_UNAVAILABLE);
-		r_output.painterly_active = false;
-		r_output.internal_size = p_input.viewport_size;
-		return render_baseline_stage(p_input, r_output, painterly_failure, p_frame_start_usec);
-	}
-	Error painterly_err = painterly_renderer->render_painterly_frame(renderer,
-			p_input.viewport_size, p_input.viewport_format, p_input.world_to_camera_transform,
-			p_input.projection, p_input.render_projection, _gather_scene_lighting_inputs(p_input.render_data),
-			r_output.color, r_output.internal_size, painterly_render_time_ms);
-	if (painterly_err != OK) {
-		StageResult painterly_failure;
-		r_output.painterly_active = false;
-		if (painterly_err == ERR_UNAVAILABLE) {
-			painterly_failure = _make_stage_result(StageResult::StageStatus::FALLBACK,
-					"[Painterly] ERROR: Pass graph failed to initialize properly", true,
-					GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_PASS_GRAPH_UNAVAILABLE);
-		} else {
-			painterly_failure = _make_stage_result(StageResult::StageStatus::FALLBACK,
-					vformat("[Painterly] Failed to populate painterly G-buffer: %d", painterly_err), true,
-					GaussianSplatRenderer::RenderFallbackReason::PAINTERLY_RENDER_FAILED);
-		}
-		r_output.internal_size = p_input.viewport_size;
-		return render_baseline_stage(p_input, r_output, painterly_failure, p_frame_start_usec);
-	}
-
-	// #987: the baseline path publishes its depth through render_tile_fallback()'s
-	// out-parameter, but the painterly path never did, so `raster_output.depth`
-	// stayed invalid on every painterly frame. Two consequences, both silent:
-	// the strict scene-depth contract in OutputCompositor saw no source depth and
-	// skipped the composite outright at the shipped `composite/depth_test=true`
-	// (painterly rendered nothing), and the render-cache signature below was
-	// invalidated every frame because `require_scene_depth` could never be met.
-	// Painterly's depth is the same normalized-linear texture the composite
-	// shaders sample as mix(z_near, z_far, d), so it is the correct source depth.
-	r_output.depth = renderer->get_painterly_depth_texture();
-	r_output.raster_path = "painterly";
-	performance_state.metrics.raster_path = "painterly";
-	frame_state.render_time_ms = painterly_render_time_ms;
-	r_output.render_time_ms = painterly_render_time_ms;
 	return StageResult();
 }
 
@@ -3025,7 +2879,7 @@ RenderPipelineStages::StageResult RenderPipelineStages::CompositeStage::execute(
 	RID render_target_copy = p_input.render_target;
 	output_compositor->integrate_final_output(renderer, p_input.render_data,
 			p_input.render_buffers, p_input.raster_output.color, render_target_copy, p_input.viewport_size,
-			p_input.defer_commit, p_input.raster_output.painterly_active, p_input.raster_output.depth);
+			p_input.defer_commit, p_input.raster_output.depth);
 	r_did_composite = true;
 	StageResult composite_result = RenderPipelineStages::make_composite_copy_result(
 			output_cache.last_output_copy_attempted, output_cache.last_output_copy_success,
@@ -3251,7 +3105,6 @@ void RenderPipelineStages::render_sorted_splats_with_context(const GaussianSplat
 		return;
 	}
 
-	output_cache.pending_painterly_commit = false;
 	output_cache.pending_render_buffers_size = p_context.viewport_size;
 	output_cache.render_buffers_commit_pending = false;
 
@@ -3269,8 +3122,6 @@ void RenderPipelineStages::render_sorted_splats_with_context(const GaussianSplat
 		if (raster_result.fallback_reason == GaussianSplatRenderer::RenderFallbackReason::RASTER_REUSED_CACHED_RENDER ||
 				raster_output.reused_cached_render) {
 			raster_route_uid = RenderRouteUID::INSTANCE_RASTER_CACHED;
-		} else if (raster_output.painterly_active || raster_output.raster_path == "painterly") {
-			raster_route_uid = RenderRouteUID::INSTANCE_RASTER_PAINTERLY;
 		} else if (raster_output.raster_path == "compute") {
 			raster_route_uid = RenderRouteUID::INSTANCE_RASTER_COMPUTE;
 		} else if (raster_output.raster_path == "fragment") {

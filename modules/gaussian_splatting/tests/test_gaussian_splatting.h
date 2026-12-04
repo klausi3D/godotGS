@@ -54,7 +54,6 @@
 #include "test_render_device_manager_ownership.h"
 #include "test_compute_infrastructure.h"
 #include "test_phase1_integration.h"
-#include "test_painterly_pipeline.h"
 #include "test_gpu_sorting_pipeline_readback.h"
 #include "test_overflow_auto_tuner_stale_stats.h"
 #include "test_render_validation.h"
@@ -138,10 +137,6 @@
 	// is allow-listed instead - that exclusion is an OPEN QUESTION awaiting
 	// maintainer disposition, not a demonstrated defect; see the entry in
 	// check_test_linkage.py and #622.
-	// test_painterly_viewport_copy.cpp is likewise intentionally NOT anchored:
-	// force-linking it breaks the build with LNK2019 (its case calls
-	// GaussianSplatRenderer::test_override_rendering_device(), which is declared
-	// but never defined; tracked in #631) and is allow-listed instead.
 	extern "C" int test_asset_dependency_manager_cpp_force_link();
 	static const volatile int test_asset_dependency_manager_cpp_force_link_anchor = test_asset_dependency_manager_cpp_force_link();
 	extern "C" int test_gaussian_splatting_cpp_force_link();

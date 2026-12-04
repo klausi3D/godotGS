@@ -309,34 +309,6 @@ class GodotGSPipeline:
             if test_script.exists():
                 test_script.unlink()
 
-        # Test 3: Painterly regression harness
-        painterly_script = self.project_root / "scripts" / "tools" / "run_painterly_regression.gd"
-        if painterly_script.exists():
-            test_start = time.time()
-            try:
-                result = subprocess.run(
-                    [str(binary_path), "--headless", "--script", str(painterly_script)],
-                    capture_output=True,
-                    text=True,
-                    timeout=90
-                )
-                test_duration = time.time() - test_start
-                if "PAINTERLY_TEST_PASSED" in result.stdout:
-                    self.test_results.append(TestResult("painterly_regression", True, test_duration))
-                    print(f"  {Fore.GREEN}✅ Painterly regression checks passed{Style.RESET_ALL}")
-                else:
-                    details = (result.stdout + result.stderr) if result.stderr else result.stdout
-                    self.test_results.append(TestResult("painterly_regression", False, test_duration, error_output=details))
-                    print(f"  {Fore.RED}❌ Painterly regression failed{Style.RESET_ALL}")
-                    print(f"    Output: {details[:200]}...")
-                    return False
-            except subprocess.TimeoutExpired:
-                self.test_results.append(TestResult("painterly_regression", False, 90, "Timeout"))
-                print(f"  {Fore.RED}❌ Painterly regression timed out{Style.RESET_ALL}")
-                return False
-        else:
-            print(f"  {Fore.YELLOW}⚠️ Painterly regression script not found; skipping headless validation{Style.RESET_ALL}")
-
         print(f"  {Fore.GREEN}✅ All unit tests passed{Style.RESET_ALL}")
         return True
 

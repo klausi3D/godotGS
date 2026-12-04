@@ -576,7 +576,9 @@ static void _append_telemetry_extras(const GaussianSplatRenderer &p_renderer,
 	r_metrics["stage_sort_output_domain"] = GaussianRenderState::index_domain_to_string(p_stage_metrics.sort.output_domain);
 	r_metrics["stage_raster_time_ms"] = p_stage_metrics.raster.render_time_ms;
 	r_metrics["stage_raster_cached"] = p_stage_metrics.raster.reused_cached_render;
-	r_metrics["stage_raster_painterly"] = p_stage_metrics.raster.painterly_active;
+	// PR-11b (OD-4a): no raster takes a painterly path any more (the pass is deleted); the key stays because frozen
+	// fixtures carry it (renderer/painterly_refusal.h).
+	r_metrics["stage_raster_painterly"] = false;
 	r_metrics["stage_composite_executed"] = p_stage_metrics.composite_executed;
 	r_metrics["stage_composite_time_ms"] = p_stage_metrics.composite_time_ms;
 	r_metrics["stage_cull_status"] = p_stage_valid ? _stage_status_to_string(p_stage_metrics.cull_result.status) : String("unknown");
@@ -1334,7 +1336,6 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	const auto &resource_state = state_view.get_resource_state_view();
 	const auto &subsystem_state = state_view.get_subsystem_state_view();
 	GPUCuller *gpu_culler = state_view.get_gpu_culler();
-	PainterlyRenderer *painterly_renderer = state_view.get_painterly_renderer();
 	GPUSortingPipeline *sorting_pipeline = state_view.get_sorting_pipeline();
 	RenderingDevice *rendering_device = state_view.get_rendering_device();
 	const auto &painterly_config = (renderer->*runtime_ports.get_painterly_config)();
@@ -1379,10 +1380,8 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	stats["painterly_refusal_reason"] = const_renderer->get_painterly_refusal_reason();
 	stats["painterly_refused_frames"] = const_renderer->get_painterly_refused_frames();
 	stats["painterly_low_end_mode"] = painterly_config.low_end_mode;
-	PainterlyPassGraph *pass_graph = painterly_renderer
-			? painterly_renderer->get_pass_graph()
-			: nullptr;
-	stats["painterly_internal_scale"] = pass_graph ? pass_graph->get_internal_scale() : painterly_config.internal_scale;
+	// The pass graph that used to report its applied scale is deleted (PR-11b-2); the stored setting is reported.
+	stats["painterly_internal_scale"] = painterly_config.internal_scale;
 	stats["using_scene_data_camera"] = view_state.using_scene_data;
 	// Debug: expose camera transform values to verify they're updating
 	stats["debug_cam_origin_x"] = view_state.last_camera_to_world_transform.origin.x;

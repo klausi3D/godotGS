@@ -18,9 +18,6 @@ TILE_RENDER_TYPES_H = ROOT / "modules" / "gaussian_splatting" / "renderer" / "ti
 TILE_RENDER_DEBUG_STATS_CPP = ROOT / "modules" / "gaussian_splatting" / "renderer" / "tile_render_debug_stats.cpp"
 TILE_RENDER_STAGES_H = ROOT / "modules" / "gaussian_splatting" / "renderer" / "tile_render_stages.h"
 TILE_PREFIX_SCAN_UTILS_H = ROOT / "modules" / "gaussian_splatting" / "renderer" / "tile_prefix_scan_utils.h"
-RENDER_PIPELINE_IO_TYPES_H = (
-    ROOT / "modules" / "gaussian_splatting" / "renderer" / "render_types" / "render_pipeline_io_types.h"
-)
 RENDER_PARAMS_GLSL = ROOT / "modules" / "gaussian_splatting" / "shaders" / "includes" / "gs_render_params.glsl"
 SHADER_ROOTS = (
     ROOT / "modules" / "gaussian_splatting" / "shaders",
@@ -1420,9 +1417,8 @@ def _check_sh_snorm10_contract(failures: list[str]) -> None:
 # std430 gives the vecN 8/16-byte alignment, so the std430 block rounds its trailing size up past
 # the host struct's sizeof -- comparing them needs host-side std430-alignment emulation this
 # engine deliberately avoids. Those blocks also live as function-local structs without a sizeof
-# static_assert to anchor. painterly_composite's CompositePush was deferred for the same reason
-# until #986: padding both sides to the 16-byte block multiple required below makes the two
-# layouts agree exactly, so it is now checked. Each spec is
+# static_assert to anchor. (painterly_composite's CompositePush was checked here from #986 until
+# PR-11b-2 deleted the shader and its host mirror with the screen-space painterly pass.) Each spec is
 # (host_header, host_struct_name, ((shader_path, block_name), ...)).
 PUSH_CONSTANT_MIRRORS: tuple[tuple[Path, str, tuple[tuple[Path, str], ...]], ...] = (
     (
@@ -1446,11 +1442,6 @@ PUSH_CONSTANT_MIRRORS: tuple[tuple[Path, str, tuple[tuple[Path, str], ...]], ...
         ROOT / "modules" / "gaussian_splatting" / "renderer" / "sort_order_contract.h",
         "DepthSortOrderControlGPU",
         ((ROOT / "modules" / "gaussian_splatting" / "compute" / "depth_sort_order_audit.glsl", "AuditControl"),),
-    ),
-    (
-        RENDER_PIPELINE_IO_TYPES_H,
-        "PainterlyCompositePushConstant",
-        ((ROOT / "modules" / "gaussian_splatting" / "shaders" / "painterly_composite.glsl", "CompositePush"),),
     ),
 )
 

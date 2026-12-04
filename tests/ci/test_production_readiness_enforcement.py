@@ -644,5 +644,140 @@ class NativeProductionSignatureWiringTests(unittest.TestCase):
         self.assertIn("6 cases passed", result.stdout)
 
 
+# --------------------------------------------------------------------------
+# PR-11b-2: 815_ready is carried by the GPU painterly refusal proof.
+# --------------------------------------------------------------------------
+
+PAINTERLY_EVALUATOR = ROOT / "tests" / "ci" / "painterly_refusal_evidence.py"
+PAINTERLY_BLOCK_RE = re.compile(
+    r"# BEGIN painterly-refusal-evidence[^\n]*\n(.*?)\n# END painterly-refusal-evidence", re.DOTALL)
+
+
+def _painterly_scene(scene: str) -> Dict[str, Any]:
+    """One scene block in the shape test_hlod_resident_main_view.gd writes (captured from a local run)."""
+    on_counts = {"wall": 0 if scene == "no_world" else 2204, "instance": 0 if scene == "paged" else 82,
+                 "background": 1795, "other": 15}
+    return {
+        "off": {"hlod_reason": "active", "refusal": "", "refused_frames": 0, "counts": dict(on_counts)},
+        "on": {"hlod_reason": "active", "refusal": "painterly_pending_per_splat_stylisation",
+               "refused_frames": 10, "refused_delta": 9, "stage_raster_painterly": False, "demotions": 0,
+               "hlod_streaming": scene == "paged", "counts": on_counts},
+        "differing_pixels": 0, "pixels": 4096,
+    }
+
+
+def _painterly_report() -> Dict[str, Any]:
+    metrics = {f"painterly_refusal_{scene}": _painterly_scene(scene) for scene in ("whole", "paged", "no_world")}
+    return {"tests": [{"name": "Resident HLOD Main View", "status": "passed", "metrics": metrics}]}
+
+
+def _load_evaluator():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("painterly_refusal_evidence", PAINTERLY_EVALUATOR)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class PainterlyRefusalReadinessTests(unittest.TestCase):
+    """815_ready must be true only on a complete GPU refusal proof, false otherwise (no GPU needed)."""
+
+    def _verdict(self, report: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.json"
+            if report is not None:
+                path.write_text(json.dumps(report), encoding="utf-8")
+            return _load_evaluator().evaluate(path)
+
+    def test_complete_report_is_ready(self) -> None:
+        verdict = self._verdict(_painterly_report())
+        self.assertTrue(verdict["ready"], verdict)
+        self.assertTrue(verdict["ran"])
+
+    def test_missing_report_is_not_ready_and_not_run(self) -> None:
+        verdict = self._verdict(None)
+        self.assertFalse(verdict["ready"])
+        self.assertFalse(verdict["ran"], "a missing report must read as 'not run', not as 'ran and failed'")
+
+    def test_missing_key_is_not_ready(self) -> None:
+        report = _painterly_report()
+        report["tests"][0]["metrics"]["painterly_refusal_paged"]["on"]["refusal"] = ""
+        self.assertFalse(self._verdict(report)["ready"])
+
+    def test_counter_zero_is_not_ready(self) -> None:
+        report = _painterly_report()
+        report["tests"][0]["metrics"]["painterly_refusal_whole"]["on"]["refused_delta"] = 0
+        self.assertFalse(self._verdict(report)["ready"])
+
+    def test_each_further_requirement_fails_closed(self) -> None:
+        mutations = {
+            "a scene missing": lambda m: m.pop("painterly_refusal_no_world"),
+            "a demotion": lambda m: m["painterly_refusal_whole"]["on"].update(demotions=1),
+            "world not drawn": lambda m: m["painterly_refusal_paged"]["on"]["counts"].update(wall=0),
+            "object not drawn without a world": lambda m: m["painterly_refusal_no_world"]["on"]["counts"].update(instance=0),
+            "route not active": lambda m: m["painterly_refusal_whole"]["on"].update(hlod_reason="unsupported_view_or_material"),
+            "counter below 9": lambda m: m["painterly_refusal_no_world"]["on"].update(refused_delta=8),
+        }
+        for name, mutate in mutations.items():
+            with self.subTest(name):
+                report = _painterly_report()
+                mutate(report["tests"][0]["metrics"])
+                self.assertFalse(self._verdict(report)["ready"], name)
+        report = _painterly_report()
+        report["tests"][0]["status"] = "failed"
+        self.assertFalse(self._verdict(report)["ready"], "a failed scenario cannot be ready")
+
+    def test_default_report_is_the_one_the_workflow_writes(self) -> None:
+        script = SCRIPT.read_text(encoding="utf-8")
+        default = re.search(r'\$PainterlyRefusalReport = Join-Path \$Root "([^"]+)"', script)
+        self.assertIsNotNone(default, "the collector has no default painterly refusal report")
+        workflow = _workflow_text()
+        self.assertIn(f"--report-path {default.group(1)}", workflow)
+        self.assertIn('"Resident HLOD Main View"', workflow)
+
+    def test_815_ready_reads_the_evidence_and_not_the_toggle_smoke(self) -> None:
+        script = SCRIPT.read_text(encoding="utf-8")
+        block = PAINTERLY_BLOCK_RE.search(script)
+        self.assertIsNotNone(block, "painterly refusal evidence block missing from the collector")
+        assignment = re.search(r"\$issue815Ready = \((.*?)\n\)", script, re.DOTALL)
+        self.assertIsNotNone(assignment)
+        self.assertIn("$painterlyRefusalEvidence.ready -eq $true", assignment.group(1))
+        self.assertNotIn("painterly_toggle_smoke", assignment.group(1))
+        self.assertIn("painterly_refusal_evidence.py", block.group(1))
+
+    @unittest.skipUnless(shutil.which("pwsh"), "executing the collector's 815 block requires pwsh")
+    def test_collector_block_executes_to_the_evaluator_verdict(self) -> None:
+        """Runs the collector's own block: a collector that ignored the report could not pass both cases."""
+        block = PAINTERLY_BLOCK_RE.search(SCRIPT.read_text(encoding="utf-8")).group(1)
+        python = [sys.executable]
+        for name, report, expected in (("complete", _painterly_report(), "True"),
+                                       ("missing key", None, "False"),
+                                       ("missing report", "absent", "False")):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                report_path = tmp_path / "report.json"
+                if report is None:
+                    broken = _painterly_report()
+                    broken["tests"][0]["metrics"]["painterly_refusal_whole"]["on"]["refusal"] = ""
+                    report_path.write_text(json.dumps(broken), encoding="utf-8")
+                elif report != "absent":
+                    report_path.write_text(json.dumps(report), encoding="utf-8")
+                prelude = (
+                    "Set-StrictMode -Version Latest\n"
+                    f"$Root = '{ROOT.as_posix()}'\n"
+                    f"$PythonCommand = @('{python[0]}')\n"
+                    f"$PainterlyRefusalReport = '{report_path.as_posix()}'\n"
+                )
+                script = tmp_path / "block.ps1"
+                script.write_text(prelude + block + "\nWrite-Output \"READY=$issue815Ready STATUS=$painterlyRefusalStatus\"\n",
+                                  encoding="utf-8")
+                result = subprocess.run([shutil.which("pwsh"), "-NoProfile", "-File", str(script)],
+                                        capture_output=True, text=True, timeout=60)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"READY={expected}", result.stdout, result.stdout + result.stderr)
+                if name == "missing report":
+                    self.assertIn("STATUS=NOT_RUN", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2 if "-v" in sys.argv else 1)

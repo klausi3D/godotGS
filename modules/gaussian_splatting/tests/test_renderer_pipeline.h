@@ -2199,7 +2199,6 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] World-backed RenderSceneI
     const String raster_route_uid = stats.get("route_uid", String());
     const bool rastered = raster_route_uid == String(RenderRouteUID::INSTANCE_RASTER_COMPUTE) ||
             raster_route_uid == String(RenderRouteUID::INSTANCE_RASTER_FRAGMENT) ||
-            raster_route_uid == String(RenderRouteUID::INSTANCE_RASTER_PAINTERLY) ||
             raster_route_uid == String(RenderRouteUID::INSTANCE_RASTER_CACHED);
     CHECK_MESSAGE(rastered,
             vformat("Expected a raster route UID after a frame that reports rendered content, got '%s'",
@@ -5328,7 +5327,7 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Scene composite keeps strict depth p
 
     RID resolved_render_target;
     renderer->test_integrate_final_output(&render_data, render_buffers.ptr(), final_output,
-            resolved_render_target, resolution, false, false, RID());
+            resolved_render_target, resolution, false, RID());
 
     CHECK_FALSE(renderer->was_last_viewport_copy_successful());
     CHECK(renderer->test_get_output_blit_variant_count() == 0);
@@ -5458,7 +5457,7 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Scene composite depth-test targets t
 
     RID resolved_render_target = internal_render_target;
     renderer->test_integrate_final_output(&render_data, render_buffers.ptr(), final_output,
-            resolved_render_target, resolution, false, false, cached_depth);
+            resolved_render_target, resolution, false, cached_depth);
 
     CHECK(renderer->was_last_viewport_copy_successful());
     CHECK(resolved_render_target == expected_present_target);
@@ -5590,7 +5589,7 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Scene composite depth-test preserves
 
     RID resolved_render_target = internal_render_target;
     renderer->test_integrate_final_output(&render_data, render_buffers.ptr(), final_output,
-            resolved_render_target, target_resolution, false, false, cached_depth);
+            resolved_render_target, target_resolution, false, cached_depth);
 
     CHECK(renderer->was_last_viewport_copy_successful());
     CHECK(resolved_render_target == internal_render_target);
@@ -5661,18 +5660,18 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Cached render reuse requires cached 
     const Projection gpu_projection = GaussianSplatRenderer::build_render_projection(projection, true, Vector2());
 
     compositor->set_has_valid_render(true);
-    compositor->update_render_cache_signature(view_transform, projection, gpu_projection, resolution, false,
+    compositor->update_render_cache_signature(view_transform, projection, gpu_projection, resolution,
             depth_texture, resolution, final_texture, 11, 19, 13, 17, true);
-    CHECK(compositor->can_reuse_cached_render(view_transform, projection, gpu_projection, resolution, false,
+    CHECK(compositor->can_reuse_cached_render(view_transform, projection, gpu_projection, resolution,
             final_texture, 11, 19, 13, 17, true));
-    CHECK_FALSE(compositor->can_reuse_cached_render(view_transform, projection, gpu_projection, resolution, false,
+    CHECK_FALSE(compositor->can_reuse_cached_render(view_transform, projection, gpu_projection, resolution,
             final_texture, 12, 19, 13, 17, true));
-    CHECK_FALSE(compositor->can_reuse_cached_render(view_transform, projection, gpu_projection, resolution, false,
+    CHECK_FALSE(compositor->can_reuse_cached_render(view_transform, projection, gpu_projection, resolution,
             final_texture, 11, 23, 13, 17, true));
 
-    compositor->update_render_cache_signature(view_transform, projection, gpu_projection, resolution, false,
+    compositor->update_render_cache_signature(view_transform, projection, gpu_projection, resolution,
             RID(), resolution, final_texture, 11, 19, 13, 17, true);
-    CHECK_FALSE(compositor->can_reuse_cached_render(view_transform, projection, gpu_projection, resolution, false,
+    CHECK_FALSE(compositor->can_reuse_cached_render(view_transform, projection, gpu_projection, resolution,
             final_texture, 11, 19, 13, 17, true));
 
     local_rd->free(final_texture);
@@ -5732,38 +5731,38 @@ TEST_CASE("[GaussianSplatting][ViewTransform] Render cache reuse is refused when
     REQUIRE(gpu_jitter_a != gpu_jitter_b);
 
     compositor->set_has_valid_render(true);
-    compositor->update_render_cache_signature(view_transform, projection, gpu_jitter_a, resolution, false,
+    compositor->update_render_cache_signature(view_transform, projection, gpu_jitter_a, resolution,
             RID(), resolution, final_texture, 11, 19, 13, 17, false);
 
     // Same everything -> reuse. Without this the CHECK_FALSEs could be satisfied by
     // a cache that never grants reuse at all.
-    CHECK(compositor->can_reuse_cached_render(view_transform, projection, gpu_jitter_a, resolution, false,
+    CHECK(compositor->can_reuse_cached_render(view_transform, projection, gpu_jitter_a, resolution,
             final_texture, 11, 19, 13, 17, false));
 
     // Only the jitter moved. The camera projection, the transform, the viewport size
     // and every signature are byte-for-byte what they were.
-    CHECK_FALSE(compositor->can_reuse_cached_render(view_transform, projection, gpu_jitter_b, resolution, false,
+    CHECK_FALSE(compositor->can_reuse_cached_render(view_transform, projection, gpu_jitter_b, resolution,
             final_texture, 11, 19, 13, 17, false));
 
     // And the no-temporal matrix is likewise a different frame's content.
-    CHECK_FALSE(compositor->can_reuse_cached_render(view_transform, projection, gpu_unjittered, resolution, false,
+    CHECK_FALSE(compositor->can_reuse_cached_render(view_transform, projection, gpu_unjittered, resolution,
             final_texture, 11, 19, 13, 17, false));
 
     // The reverse direction: a cache written with no temporal stage must not be
     // served to a jittered frame either.
-    compositor->update_render_cache_signature(view_transform, projection, gpu_unjittered, resolution, false,
+    compositor->update_render_cache_signature(view_transform, projection, gpu_unjittered, resolution,
             RID(), resolution, final_texture, 11, 19, 13, 17, false);
-    CHECK(compositor->can_reuse_cached_render(view_transform, projection, gpu_unjittered, resolution, false,
+    CHECK(compositor->can_reuse_cached_render(view_transform, projection, gpu_unjittered, resolution,
             final_texture, 11, 19, 13, 17, false));
-    CHECK_FALSE(compositor->can_reuse_cached_render(view_transform, projection, gpu_jitter_a, resolution, false,
+    CHECK_FALSE(compositor->can_reuse_cached_render(view_transform, projection, gpu_jitter_a, resolution,
             final_texture, 11, 19, 13, 17, false));
 
     rid_owner.free(final_texture);
 }
 
-// #1162: the reuse key must cover every raster input that render_tile_fallback() and the
-// painterly path push to the GPU. Painterly knobs other than `enabled` and the low-pass
-// filter project setting reached the GPU but no signature, and their setters never call
+// #1162: the reuse key must cover every raster input that render_tile_fallback() pushes to
+// the GPU. The low-pass filter project setting (and, until PR-11b-2 deleted the painterly
+// path, the painterly knobs) reached the GPU but no signature, and their setters never call
 // invalidate_cached_render(), so a static camera kept showing the previous parameters.
 // Tagged [ViewTransform] for the same reason as the jitter case above: the [Renderer]
 // lane is advisory, and a reuse-key proof that cannot fail CI is not a proof. No GPU:
@@ -5790,10 +5789,10 @@ inline bool reuse_granted(uint64_t p_cached_signature, uint64_t p_frame_signatur
     projection.set_perspective(65.0f, 1.0f, 0.1f, 200.0f);
     const Projection gpu_projection = GaussianSplatRenderer::build_render_projection(projection, true, Vector2());
     compositor->set_has_valid_render(true);
-    compositor->update_render_cache_signature(view_transform, projection, gpu_projection, resolution, false,
+    compositor->update_render_cache_signature(view_transform, projection, gpu_projection, resolution,
             RID(), resolution, final_texture, 11, 19, 13, 17, false, p_cached_signature);
     const bool granted = compositor->can_reuse_cached_render(view_transform, projection, gpu_projection, resolution,
-            false, final_texture, 11, 19, 13, 17, false, p_frame_signature);
+            final_texture, 11, 19, 13, 17, false, p_frame_signature);
     rid_owner.free(final_texture);
     return granted;
 }
@@ -5814,7 +5813,15 @@ TEST_CASE("[GaussianSplatting][ViewTransform] Render cache reuse refuses an uplo
     CHECK(TestRasterParamsSignature::reuse_granted(after, after));
 }
 
-TEST_CASE("[GaussianSplatting][ViewTransform] Render cache reuse is refused after a painterly edge_threshold edit (#1162)") {
+// PR-11b-2 (OD-4a): the painterly path is deleted, so no painterly setting reaches the GPU
+// any more and none may sit in the reuse key. Until PR-11b-2 this case pinned the opposite
+// (a painterly edge_threshold edit refused reuse), because the key hashed the painterly
+// config for the pass that consumed it. Now a painterly edit at a static camera must keep the
+// cached render: re-rastering for a setting that changes nothing would be pure cost. The
+// region-override edit at the end is the sensitivity control -- the same signature, from the
+// same renderer, still refuses reuse for a real raster input, so the stability above is not
+// a signature that has stopped seeing anything.
+TEST_CASE("[GaussianSplatting][ViewTransform] Render cache reuse survives a painterly edit and still refuses a raster-param edit (#1162, PR-11b-2)") {
     Ref<GaussianSplatRenderer> renderer;
     renderer.instantiate();
     if (renderer.is_null()) {
@@ -5822,23 +5829,45 @@ TEST_CASE("[GaussianSplatting][ViewTransform] Render cache reuse is refused afte
         return;
     }
 
-    const float original_threshold = renderer->get_painterly_edge_threshold();
+    renderer->test_set_region_override_revision(1);
     const uint64_t before = TestRasterParamsSignature::signature_of(renderer);
-    // Deterministic for unchanged inputs: otherwise every refusal below is vacuous.
+    // Deterministic for unchanged inputs: otherwise the equalities below prove nothing.
     CHECK_EQ(TestRasterParamsSignature::signature_of(renderer), before);
     CHECK(TestRasterParamsSignature::reuse_granted(before, before));
 
+    // Every painterly setting the renderer still stores, each actually changed.
+    const float original_threshold = renderer->get_painterly_edge_threshold();
     const float edited_threshold = original_threshold < 0.5f ? 0.75f : 0.1f;
     renderer->set_painterly_edge_threshold(edited_threshold);
-    REQUIRE(renderer->get_painterly_edge_threshold() != original_threshold);
-    const uint64_t after = TestRasterParamsSignature::signature_of(renderer);
-    CHECK_NE(after, before);
-    CHECK_FALSE(TestRasterParamsSignature::reuse_granted(before, after));
+    if (renderer->get_painterly_edge_threshold() == original_threshold) {
+        FAIL("the painterly edge_threshold edit did not take; the stability checks below would be vacuous");
+        return;
+    }
+    renderer->set_painterly_enabled(!renderer->get_painterly_enabled());
+    renderer->set_painterly_low_end_mode(!renderer->get_painterly_low_end_mode());
+    renderer->set_painterly_enable_strokes(!renderer->get_painterly_enable_strokes());
+    renderer->set_painterly_internal_scale(renderer->get_painterly_internal_scale() < 0.75f ? 1.0f : 0.5f);
+    renderer->set_painterly_edge_intensity(renderer->get_painterly_edge_intensity() + 1.0f);
+    renderer->set_painterly_stroke_length(renderer->get_painterly_stroke_length() + 4.0f);
+    renderer->set_painterly_stroke_opacity(renderer->get_painterly_stroke_opacity() < 0.5f ? 0.9f : 0.2f);
+    renderer->set_painterly_gamma(renderer->get_painterly_gamma() < 2.0f ? 2.5f : 1.0f);
+    Ref<PainterlyMaterial> material;
+    material.instantiate();
+    renderer->set_painterly_material(material);
+    if (renderer->get_painterly_material() != material) {
+        FAIL("set_painterly_material() did not store the material; the stability check below would be vacuous");
+        return;
+    }
 
-    // Undoing the edit restores the key: the signature is a function of the inputs,
-    // not a counter that would refuse reuse forever.
-    renderer->set_painterly_edge_threshold(original_threshold);
-    CHECK_EQ(TestRasterParamsSignature::signature_of(renderer), before);
+    const uint64_t after_painterly = TestRasterParamsSignature::signature_of(renderer);
+    CHECK_EQ(after_painterly, before);
+    CHECK(TestRasterParamsSignature::reuse_granted(before, after_painterly));
+
+    // Sensitivity control: a real raster-param edit on the same renderer still refuses reuse.
+    renderer->test_set_region_override_revision(2);
+    const uint64_t after_raster_edit = TestRasterParamsSignature::signature_of(renderer);
+    CHECK_NE(after_raster_edit, before);
+    CHECK_FALSE(TestRasterParamsSignature::reuse_granted(before, after_raster_edit));
 }
 
 TEST_CASE("[GaussianSplatting][ViewTransform] Render cache reuse is refused after a low_pass_filter project-setting edit (#1162)") {

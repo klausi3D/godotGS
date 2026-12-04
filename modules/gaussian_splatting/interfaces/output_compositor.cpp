@@ -160,7 +160,7 @@ bool OutputCompositor::_is_depth_texture_valid(const RID &p_depth_texture) const
 
 bool OutputCompositor::can_reuse_cached_render(const Transform3D &p_world_to_camera_to_world_transform, const Projection &p_projection,
         const Projection &p_gpu_projection,
-        const Size2i &p_viewport_size, bool p_painterly_active, const RID &p_final_render_texture,
+        const Size2i &p_viewport_size, const RID &p_final_render_texture,
         uint64_t p_content_generation,
         uint64_t p_cull_config_signature,
         uint64_t p_color_grading_signature, uint64_t p_lighting_signature,
@@ -169,9 +169,6 @@ bool OutputCompositor::can_reuse_cached_render(const Transform3D &p_world_to_cam
         return false;
     }
     if (!output_cache.cached_render_valid || !output_cache.has_valid_render || !p_final_render_texture.is_valid()) {
-        return false;
-    }
-    if (output_cache.cached_render_painterly != p_painterly_active) {
         return false;
     }
     if (output_cache.cached_render_viewport_size != p_viewport_size) {
@@ -212,7 +209,7 @@ bool OutputCompositor::can_reuse_cached_render(const Transform3D &p_world_to_cam
 
 void OutputCompositor::update_render_cache_signature(const Transform3D &p_world_to_camera_to_world_transform, const Projection &p_projection,
         const Projection &p_gpu_projection,
-        const Size2i &p_viewport_size, bool p_painterly_active, const RID &p_cached_depth,
+        const Size2i &p_viewport_size, const RID &p_cached_depth,
         const Size2i &p_internal_size, const RID &p_final_render_texture,
         uint64_t p_content_generation,
         uint64_t p_cull_config_signature,
@@ -224,7 +221,6 @@ void OutputCompositor::update_render_cache_signature(const Transform3D &p_world_
     output_cache.cached_render_gpu_projection = p_gpu_projection;
     output_cache.cached_render_viewport_size = p_viewport_size;
     output_cache.cached_render_internal_size = p_internal_size;
-    output_cache.cached_render_painterly = p_painterly_active;
     output_cache.cached_render_depth = cached_depth_valid ? p_cached_depth : RID();
     output_cache.cached_render_valid = p_final_render_texture.is_valid() && (!p_require_valid_depth || cached_depth_valid);
     output_cache.cached_render_content_generation = p_content_generation;
@@ -1667,7 +1663,7 @@ OutputCopyResult OutputCompositor::copy_to_render_target(const OutputCopyParams 
 
 void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer, RenderDataRD *p_render_data, RenderSceneBuffersRD *render_buffers_rd,
         const RID &p_final_output, RID &r_render_target, const Size2i &p_viewport_size, bool p_defer_commit,
-        bool p_painterly_active, const RID &p_cached_depth) {
+        const RID &p_cached_depth) {
     if (!p_renderer) {
         return;
     }
@@ -1735,42 +1731,6 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
 
         const bool scene_depth_test_requested = gs_get_composite_depth_test_enabled();
 
-        bool composited = false;
-        auto &subsystem_state = p_renderer->get_subsystem_state();
-        // The painterly graphics composite draws into render_buffers->get_internal_texture()
-        // unconditionally (PainterlyRenderer::composite_painterly_output), so it is only
-        // correct at the pre-upscale seam, where that buffer is still ahead of every
-        // consumer. In the legacy post-scene phase (forward mobile / multiview /
-        // reflection probes) the internal buffer has already been consumed, so the write
-        // would be invisible; those paths keep the present-redirecting compute composite
-        // below. Same destination rule as `composite_target` above (#986, GPU-001 Option B).
-        if (pre_upscale_phase && p_painterly_active && subsystem_state.painterly_renderer.is_valid()) {
-            RID depth_for_composite = p_renderer->get_painterly_depth_texture();
-            if (!depth_for_composite.is_valid()) {
-                depth_for_composite = p_cached_depth;
-            }
-            if (depth_for_composite.is_valid()) {
-                composited = subsystem_state.painterly_renderer->composite_painterly_output(
-                        p_renderer, p_render_data, p_final_output, depth_for_composite, viewport_size,
-                        scene_depth_test_requested);
-                if (composited) {
-                    // This branch is the composite for the frame: the `!composited`
-                    // block below -- the only other place these are assigned -- is
-                    // skipped. Leaving them at their false defaults reported every
-                    // successful painterly composite as "no copy attempted", which
-                    // only read as clean because `copy_failed = attempted && !success`
-                    // short-circuits on the false attempt.
-                    output_cache.last_viewport_copy_success = true;
-                    output_cache.last_output_copy_attempted = true;
-                    output_cache.last_output_copy_success = true;
-                    // The pass runs the same scene-depth guard the compute composite
-                    // runs, under the same setting, so the depth contract is honored
-                    // exactly when it was requested.
-                    output_cache.last_depth_test_honored = true;
-                }
-            }
-        }
-
         const GSSceneCompositeDepthPolicy scene_depth_policy = gs_get_scene_composite_depth_policy();
         output_cache.last_strict_depth_contract_required =
                 scene_depth_test_requested && scene_depth_policy == GS_SCENE_COMPOSITE_DEPTH_POLICY_STRICT;
@@ -1783,7 +1743,7 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
         const bool allow_scene_blend_fallback = scene_depth_policy == GS_SCENE_COMPOSITE_DEPTH_POLICY_RELAXED;
 
 
-        if (!composited && (render_target_framebuffer.is_valid() || composite_target.is_valid())) {
+        if (render_target_framebuffer.is_valid() || composite_target.is_valid()) {
             if (missing_required_scene_depth && !allow_scene_blend_fallback) {
                 gs_log_scene_depth_contract_skip_once(!has_source_depth, !has_scene_depth);
                 output_cache.last_output_copy_attempted = true;
@@ -1934,7 +1894,7 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
                     }
                 }
             }
-        } else if (!composited) {
+        } else {
             output_cache.last_output_copy_attempted = true;
             output_cache.last_output_copy_success = false;
             output_cache.last_output_copy_error = "no valid render target for final output copy";
@@ -1945,5 +1905,4 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
     }
 
     output_cache.render_buffers_commit_pending = false;
-    output_cache.pending_painterly_commit = false;
 }

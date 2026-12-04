@@ -6,7 +6,10 @@ param(
     [ValidateRange(0, 20)]
     [int]$RuntimeLoops = 3,
     [switch]$SkipQA,
-    [switch]$SkipPainterly
+    [switch]$SkipPainterly,
+    # PR-11b-2: the runtime report that carries the GPU painterly refusal proof (815_ready).
+    # Defaults to the report baseline_qa.yml writes for the streaming-gpu-ci profile.
+    [string]$PainterlyRefusalReport = ""
 )
 
 Set-StrictMode -Version Latest
@@ -338,6 +341,9 @@ function Get-ObjectPropertyValue {
 $Root = Resolve-RepoRoot -ExplicitRoot $Root
 $GodotBinary = Resolve-GodotBinaryPath -ExplicitBinary $GodotBinary -RepoRoot $Root
 $PythonCommand = @(Resolve-PythonCommand)
+if ([string]::IsNullOrWhiteSpace($PainterlyRefusalReport)) {
+    $PainterlyRefusalReport = Join-Path $Root "tests/runtime/runtime_validation_report_streaming_gpu_ci.json"
+}
 
 if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
     $OutputRoot = Join-Path $Root "artifacts/evidence"
@@ -482,16 +488,9 @@ if (-not $SkipQA) {
     }
 }
 
+# PR-11b-2: the painterly regression harness (scripts/tools/run_painterly_regression.gd) was deleted with
+# the screen-space painterly pass; the toggle smoke stays.
 if (-not $SkipPainterly) {
-    $painterlyCommand = @(
-        $GodotBinary,
-        "--headless",
-        "--path", $Root,
-        "--script", "scripts/tools/run_painterly_regression.gd"
-    )
-    $painterlyResult = Invoke-LoggedCommand -Name "painterly_regression" -Command $painterlyCommand -WorkingDirectory $Root -LogPath (Join-Path $runDir "painterly_regression.log")
-    $results += $painterlyResult
-
     $painterlyToggleCommand = @(
         $GodotBinary,
         "--headless",
@@ -637,12 +636,6 @@ $loopLeakHits = @($signatureHits | Where-Object {
     $_.file -like "runtime_loops*" -and ($_.rule -eq "leak" -or $_.rule -eq "invalid_free")
 })
 
-$painterlyMarkerFound = $false
-$painterlyRecord = Get-ResultByName -Results $results -Name "painterly_regression"
-if ($null -ne $painterlyRecord) {
-    $painterlyMarkerFound = Select-String -Path $painterlyRecord.log_path -Pattern "PAINTERLY_TEST_PASSED" -SimpleMatch -Quiet
-}
-
 $qaStreamingSceneCount = 0
 if ($null -ne $qaSummary -and $null -ne $qaSummary.results) {
     # Count what the runner actually executed, not path-shaped strings in its
@@ -723,18 +716,43 @@ $issue871Ready = (
     ($qaStreamingVisualPassed -or (-not $qaStreamingVisualGateRequired))
 )
 
-$painterlyRegression = Get-ResultByName -Results $results -Name "painterly_regression"
 $painterlyToggle = Get-ResultByName -Results $results -Name "painterly_toggle_smoke"
-$painterlyRegressionExit = "SKIPPED"
 $painterlyToggleExit = "SKIPPED"
-if ($null -ne $painterlyRegression) { $painterlyRegressionExit = [string]$painterlyRegression.exit_code }
 if ($null -ne $painterlyToggle) { $painterlyToggleExit = [string]$painterlyToggle.exit_code }
 
+# BEGIN painterly-refusal-evidence (815_ready; executed by tests/ci/test_production_readiness_enforcement.py)
+# PR-11b-2: 815_ready is carried by the GPU painterly refusal proof (_run_painterly_refusal_proof() in
+# tests/runtime/test_hlod_resident_main_view.gd), read from the streaming-gpu-ci runtime report by
+# tests/ci/painterly_refusal_evidence.py. The toggle smoke above asserts nothing and carries no readiness.
+# A missing, unreadable or incomplete report is false ("not run"); there is no default to true.
+$painterlyRefusalEvidence = $null
+try {
+    $painterlyEvaluatorArgs = @()
+    if ($PythonCommand.Count -gt 1) { $painterlyEvaluatorArgs += $PythonCommand[1..($PythonCommand.Count - 1)] }
+    $painterlyEvaluatorArgs += @((Join-Path $Root "tests/ci/painterly_refusal_evidence.py"), $PainterlyRefusalReport)
+    $painterlyEvaluatorOutput = @(& $PythonCommand[0] @painterlyEvaluatorArgs 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $painterlyEvaluatorOutput.Count -gt 0) {
+        $painterlyRefusalEvidence = ($painterlyEvaluatorOutput[-1] | ConvertFrom-Json)
+    }
+} catch {
+    $painterlyRefusalEvidence = $null
+}
+$painterlyRefusalStatus = "NOT_RUN (the evaluator produced no verdict)"
+$painterlyRefusalReasons = @()
+if ($null -ne $painterlyRefusalEvidence) {
+    $painterlyRefusalReasons = @($painterlyRefusalEvidence.reasons)
+    if ($painterlyRefusalEvidence.ready -eq $true) {
+        $painterlyRefusalStatus = "PASS"
+    } elseif ($painterlyRefusalEvidence.ran -eq $true) {
+        $painterlyRefusalStatus = "FAIL"
+    } else {
+        $painterlyRefusalStatus = "NOT_RUN"
+    }
+}
 $issue815Ready = (
-    (Test-ResultPassed -Results $results -Name "painterly_regression") -and
-    (Test-ResultPassed -Results $results -Name "painterly_toggle_smoke") -and
-    $painterlyMarkerFound
+    ($null -ne $painterlyRefusalEvidence) -and ($painterlyRefusalEvidence.ready -eq $true)
 )
+# END painterly-refusal-evidence
 
 # #1164 / N-26: the module tests and the #943 streaming budgets were collected
 # here but read by no readiness boolean, so a failing module-test lane inside
@@ -782,6 +800,11 @@ $summaryObject = [ordered]@{
         "871_ready" = $issue871Ready
         "815_ready" = $issue815Ready
         "902_ready" = $issue902Ready
+    }
+    painterly_refusal_evidence = [ordered]@{
+        status = $painterlyRefusalStatus
+        report = $PainterlyRefusalReport
+        reasons = $painterlyRefusalReasons
     }
     results = $results
 }
@@ -1015,14 +1038,12 @@ $issue815Lines = @(
     "",
     "| Check | Exit Code | Log |",
     "| --- | ---: | --- |",
-    "| painterly_regression | $painterlyRegressionExit | " + (Get-RelativePath -BasePath $Root -ChildPath (Join-Path $runDir "painterly_regression.log")) + " |",
     "| painterly_toggle_smoke | $painterlyToggleExit | " + (Get-RelativePath -BasePath $Root -ChildPath (Join-Path $runDir "painterly_toggle_smoke.log")) + " |",
     "",
     "## Acceptance Checks",
     "",
-    "- " + (Mark-Check (Test-ResultPassed -Results $results -Name "painterly_regression")) + " Painterly regression command passed.",
-    "- " + (Mark-Check $painterlyMarkerFound) + " PAINTERLY_TEST_PASSED marker present in regression log.",
-    "- " + (Mark-Check (Test-ResultPassed -Results $results -Name "painterly_toggle_smoke")) + " Painterly toggle smoke test passed.",
+    "- " + (Mark-Check $issue815Ready) + " GPU painterly refusal proof (Resident HLOD Main View, all three scenes): $painterlyRefusalStatus.",
+    "- Toggle smoke (prints only, asserts nothing, carries no readiness): exit $painterlyToggleExit.",
     "- [ ] Painterly on/off performance benchmark artifact attached (not produced by this script).",
     "",
     "## Suggested Status",

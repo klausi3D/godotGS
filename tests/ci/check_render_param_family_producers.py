@@ -6,8 +6,8 @@ WHY THIS GUARD EXISTS (#1018, #851)
 ``TileRenderParams`` is filled member-by-member by more than one producer. The
 baseline raster producer (``renderer/render_pipeline_stages.cpp``) assigns
 almost all of it; the painterly producer
-(``interfaces/painterly_renderer.cpp``) assigned a subset, and nothing told
-anyone which subset. The wind group was the sharpest case: painterly assigned
+(``interfaces/painterly_renderer.cpp``, deleted with the screen-space painterly
+pass in PR-11b-2) assigned a subset, and nothing told anyone which subset. The wind group was the sharpest case: painterly assigned
 **none** of its six fields, so ``wind_time_seconds`` stayed at its struct
 default ``0.0f`` on every painterly frame. That is not "wind off" -- the shader
 substitutes ``strength = 1.0`` when the pass-global strength is zero
@@ -90,9 +90,11 @@ SETTING_READER_EXEMPT: Tuple[Path, ...] = (
 
 #: Producers that build a TileRenderParams and are REACHABLE. Each must call
 #: every family's applier.
+#: (PR-11b-2: ``interfaces/painterly_renderer.cpp`` left this list because the
+#: file was deleted with the screen-space painterly pass, not because it was
+#: exempted.)
 LIVE_PRODUCERS: Tuple[Path, ...] = (
     MODULE / "renderer" / "render_pipeline_stages.cpp",
-    MODULE / "interfaces" / "painterly_renderer.cpp",
 )
 
 #: Producers that build a TileRenderParams but have no caller. They are exempt
@@ -108,10 +110,12 @@ LIVE_PRODUCERS: Tuple[Path, ...] = (
 #: exotic route reaches the code.
 DEAD_PRODUCERS: Dict[Path, Tuple[str, str]] = {
     MODULE / "interfaces" / "tile_rasterizer.cpp": (
-        "PainterlyRenderInput",
+        "RasterParams",
         "TileRasterizer::render(const RasterParams &) builds a second painterly G-buffer "
-        "parameter set. Its only caller is PainterlyRenderer::render(const PainterlyRenderInput &), "
-        "and no code anywhere in modules/ or tests/ constructs a PainterlyRenderInput, so that "
+        "parameter set. Its only caller was PainterlyRenderer::render(const PainterlyRenderInput &), "
+        "deleted with the screen-space painterly pass (PR-11b-2). The gate is now RasterParams "
+        "itself: the old gate type PainterlyRenderInput no longer exists, so a check for it could "
+        "never fire. No code anywhere in modules/ or tests/ constructs a RasterParams, so the "
         "entry point is unreachable. Exempt while that holds; rule 7 fails this guard the moment "
         "anything constructs one.",
     ),
@@ -121,9 +125,9 @@ DEAD_PRODUCERS: Dict[Path, Tuple[str, str]] = {
 #: construction: the struct's own definition, the interface that declares the
 #: entry point, and the dead implementation itself.
 GATE_TYPE_DECLARATION_FILES: Tuple[Path, ...] = (
-    MODULE / "interfaces" / "painterly_renderer_interfaces.h",
-    MODULE / "interfaces" / "painterly_renderer.h",
-    MODULE / "interfaces" / "painterly_renderer.cpp",
+    MODULE / "interfaces" / "rasterizer_interfaces.h",
+    MODULE / "interfaces" / "tile_rasterizer.h",
+    MODULE / "interfaces" / "tile_rasterizer.cpp",
 )
 
 #: Where the dead-producer reachability check looks for call sites.
@@ -399,8 +403,11 @@ def _find_gate_type_constructions(root: Path, gate_type: str) -> List[str]:
         r"(struct|class)\s+" + re.escape(gate_type) + r"\b"
         r"|(const\s+)?" + re.escape(gate_type) + r"\s*&"
     )
+    # The trailing \b keeps an identifier that merely STARTS with the gate type
+    # (`struct RasterParamsRidTag {}` in test_renderer_pipeline.h) from reading
+    # as `RasterParams RidTag {` (PR-11b-2, when the gate became RasterParams).
     construct = re.compile(
-        r"\b" + re.escape(gate_type) + r"\s*(?:\{|\(|[A-Za-z_]\w*\s*[;={])"
+        r"\b" + re.escape(gate_type) + r"\b\s*(?:\{|\(|[A-Za-z_]\w*\s*[;={])"
     )
     declaration_files = {(root / p).resolve() for p in GATE_TYPE_DECLARATION_FILES}
     hits: List[str] = []
@@ -573,16 +580,30 @@ def _self_test() -> int:
                       any("no longer unreachable" in f for f in run(
                           header_ok,
                           {"a.cpp": producer_ok,
-                           caller_path.as_posix(): "void g(){ PainterlyRenderInput in; use(in); }\n",
+                           caller_path.as_posix(): "void g(){ RasterParams in; use(in); }\n",
                            dead_path.as_posix(): "void dead(){}\n"},
-                          dead={dead_path: ("PainterlyRenderInput", "dead")}))))
+                          dead={dead_path: ("RasterParams", "dead")}))))
+        cases.append(("rule 7: a brace construction of the gate type",
+                      any("no longer unreachable" in f for f in run(
+                          header_ok,
+                          {"a.cpp": producer_ok,
+                           caller_path.as_posix(): "void g(){ use(RasterParams{}); }\n",
+                           dead_path.as_posix(): "void dead(){}\n"},
+                          dead={dead_path: ("RasterParams", "dead")}))))
         cases.append(("rule 7 negative: a reference parameter is not a construction",
                       not any("no longer unreachable" in f for f in run(
                           header_ok,
                           {"a.cpp": producer_ok,
-                           caller_path.as_posix(): "void g(const PainterlyRenderInput &in);\n",
+                           caller_path.as_posix(): "void g(const RasterParams &in);\n",
                            dead_path.as_posix(): "void dead(){}\n"},
-                          dead={dead_path: ("PainterlyRenderInput", "dead")}))))
+                          dead={dead_path: ("RasterParams", "dead")}))))
+        cases.append(("rule 7 negative: an identifier that only starts with the gate type",
+                      not any("no longer unreachable" in f for f in run(
+                          header_ok,
+                          {"a.cpp": producer_ok,
+                           caller_path.as_posix(): "struct RasterParamsRidTag {};\n",
+                           dead_path.as_posix(): "void dead(){}\n"},
+                          dead={dead_path: ("RasterParams", "dead")}))))
 
     failed = [name for name, ok in cases if not ok]
     for name, ok in cases:

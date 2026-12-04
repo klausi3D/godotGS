@@ -676,27 +676,6 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
                   Variant("legacy_wind_weight_control", ("GS_TESTS_ENABLED=1", "GS_TEST_LEGACY_WIND_WEIGHT=1"))),
     ),
     ShaderMatrixEntry(
-        key="sobel_outline",
-        source=SHADERS_DIR / "sobel_outline.glsl",
-        stages=("compute",),
-        issue_ids=("#1267",),
-        variants=(Variant("default", (), ("#1267",)),),
-    ),
-    ShaderMatrixEntry(
-        key="brush_accumulate",
-        source=SHADERS_DIR / "brush_accumulate.glsl",
-        stages=("compute",),
-        issue_ids=("#1267",),
-        variants=(Variant("default", (), ("#1267",)),),
-    ),
-    ShaderMatrixEntry(
-        key="painterly_composite",
-        source=SHADERS_DIR / "painterly_composite.glsl",
-        stages=("vertex", "fragment"),
-        issue_ids=("#1267",),
-        variants=(Variant("default", (), ("#1267",)),),
-    ),
-    ShaderMatrixEntry(
         key="viewport_blit",
         source=SHADERS_DIR / "viewport_blit.glsl",
         stages=("compute",),

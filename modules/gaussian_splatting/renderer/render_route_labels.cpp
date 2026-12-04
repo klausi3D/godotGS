@@ -288,9 +288,6 @@ String describe_route_uid(const String &p_route_uid) {
 	if (route_uid == String(RenderRouteUID::INSTANCE_RASTER_CACHED)) {
 		return "Reused cached raster output";
 	}
-	if (route_uid == String(RenderRouteUID::INSTANCE_RASTER_PAINTERLY)) {
-		return "Rasterized through the painterly path";
-	}
 	return "Using an unrecognized render route";
 }
 
