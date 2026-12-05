@@ -1,0 +1,30 @@
+{
+  "added_by": "#1210",
+  "capture": {
+    "binary_sha256": "0079520b40e3392b9c1410e34246b694622e4cd009daccc2e119a31c44ff7ca8",
+    "build": "optimized godotGS editor (optimize=speed_trace tests=yes) built from PR #1226 before it merged, based on master ab74e332; PR head 762fbe1282e differs only in a template README",
+    "date": "2026-10-09",
+    "gpu": "NVIDIA GeForce RTX 3090, Vulkan Forward+, Windows 11",
+    "record": "docs/reference/index.md, Image credits",
+    "settings": "not the defaults: black background with fog off, scene light and ground hidden, max_raster_splats_per_tile 65536, direct_light_scale and shadow_strength 0, lod/min_screen_size_pixels 0, node quality Custom (LOD bias 0.1, max render distance 100000 m, max splat count 100000000); import preset ultra, max_splats 0"
+  },
+  "file": "editor-world-knock.webp",
+  "kind": "image",
+  "license": {
+    "credit": "Knock Community Hall by scbenoit (https://superspl.at/scene/0ff2e6dc); converted from SOG to PLY by the godotGS project",
+    "name": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "notes": "Captured before the one-route rewrite: the world shown was drawn on the chunk route; a world with an HLOD tree now takes the HLOD route.",
+  "owner_approval": {
+    "basis": "published in #1210, opened and merged by the owner on 2026-10-10; kept with credit under the 2026-12-05 decision that already published CC BY images stay",
+    "by": "klausi3D",
+    "date": "2026-10-10",
+    "item": "editor-world-knock.webp"
+  },
+  "schema": "godotgs.media_provenance.v1",
+  "sha256": "4a1c30787f34c96cc63996da4838cc050c933f152947f7f85f6a0f72c23e9857",
+  "source_class": "cc_by_public",
+  "status": "historical",
+  "subject": "A GaussianSplatWorld3D showing a world baked in scene mode from the Knock Community Hall scan (1,935,275 splats, 43 chunks)"
+}
