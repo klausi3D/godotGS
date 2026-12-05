@@ -22,13 +22,18 @@ Define how to include images and videos in docs content while keeping media arti
   <figcaption>A diagram describes relationships. Use real editor captures to teach UI actions.</figcaption>
 </figure>
 
-## Example: Video
+## Example: Video Markup
 
-<video controls preload="metadata" width="640">
-  <source src="../assets/videos/gaussian-demo.webm" type="video/webm">
-  <source src="../assets/videos/gaussian-demo.mp4" type="video/mp4">
+The docs carry no video clip yet. When one is added, embed it as a WebM and MP4 pair with a
+poster image and a caption:
+
+```html
+<video controls preload="metadata" width="640" poster="../assets/videos/<clip>-poster.webp">
+  <source src="../assets/videos/<clip>.webm" type="video/webm">
+  <source src="../assets/videos/<clip>.mp4" type="video/mp4">
   Your browser does not support embedded video playback.
 </video>
+```
 
 ## Authoring Rules
 
@@ -36,6 +41,9 @@ Define how to include images and videos in docs content while keeping media arti
 - Prefer `.webm` + `.mp4` pairs for compatibility.
 - Use descriptive file names tied to feature/use case.
 - Give each image concise alt text and a caption that explains why the visual is on the page.
+- Say in the caption what the medium shows and where it came from: the scene and its licence, the build (commit or PR), the GPU, the capture date, and any non-default settings. A clip made with Godot's Movie Maker runs at a fixed frame rate, so it shows no real-time frame rate; say so.
+- Never publish a private or real-scan capture without the owner's explicit approval for that item. Synthetic scenes are the default source.
+- When a feature is removed or refused, remove or relabel the media that show it.
 - Let standard markdown images stay unwrapped so `glightbox` can provide click-to-expand behavior.
 - Use real screenshots for UI actions. Use a diagram only when it clarifies a relationship, branch or data flow; never create a mock editor frame to fill a capture gap.
 - For large video files, use Git LFS tracking (`*.mp4`, `*.webm`).

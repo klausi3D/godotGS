@@ -17,6 +17,8 @@ Related docs: [ARCHITECTURE](ARCHITECTURE.md), [READING_ORDER](READING_ORDER.md)
 
 ## Key Features
 
+- **One render route with HLOD** - worlds with an HLOD tree and the scene's `GaussianSplatNode3D` objects are drawn as rows of one bundle in one frame. The route decision is `lod/hlod_auto_route.h`; the per-view cut, node residency and transitions are in `lod/hlod_*`; node payload streaming is `renderer/hlod_node_streamer.*`. See `docs/architecture/adr-one-route-many-producers.md` and the user page `docs/features/large-worlds.md`.
+- **Paged worlds and GSQ** - version 4 paged packages (`io/gaussian_splat_world_paged.*`) let a world read node payloads from its file on demand; the GSQ codec (`io/gsq/`) stores payload pages quantized and zstd-compressed. See `docs/architecture/adr-beyond-vram-worlds.md`.
 - **Tile-based rasterizer** with cull -> sort -> raster -> composite stages (`renderer/render_pipeline_stages.*`). Graphics raster pipeline is pre-created eagerly during `TileRenderer::initialize()` (probable-format guess, lazily reformatted if wrong) to avoid first-frame stalls in the common case. See `ARCHITECTURE.md`.
 - **Scratch-copy output compositor** (`interfaces/output_compositor.*`) - eliminates the workgroup R/W hazard that caused the #256 black-blocks regression. See `ARCHITECTURE.md` for details.
 - **Persistent SPIR-V disk cache** (`renderer/spirv_disk_cache.*`) - module reloads skip the SPIR-V compile step on cache hit, keyed per-device.
@@ -52,4 +54,4 @@ For full build/test instructions, the GPU test harness, and integration-test lay
 
 - `docs/BUILD_AND_TEST.md` - build matrix and headless test invocation
 - `tests/README.md` - test directory layout and harness usage
-- `tests/INTEGRATION_TESTS.md` - integration test coverage and gating
+- `docs/reference/build-test-ci.md` (repository root) - every test lane and the CI workflow that runs it

@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use godotGS in your work, please cite it as below."
+title: "godotGS: Gaussian Splatting in a fork of the Godot engine"
+type: software
+authors:
+  - alias: klausi3D
+repository-code: "https://github.com/klausi3D/godotGS"
+url: "https://klausi3d.github.io/godotGS/"
+license: MIT
+abstract: >-
+  godotGS is a fork of Godot 4.5 with a built-in Gaussian Splatting renderer.
+  It imports captured scenes, renders them in the same frame as meshes and
+  lights, and streams large splat worlds with hierarchical level of detail
+  (HLOD). Alpha software.
+keywords:
+  - 3d-gaussian-splatting
+  - gaussian-splatting
+  - godot
+  - game-engine
+  - real-time-rendering
+  - level-of-detail

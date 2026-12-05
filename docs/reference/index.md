@@ -93,7 +93,7 @@ Apart from the two [First Splat captures](#first-splat-captures) of the bundled 
 
 - **Mip-NeRF 360 "bicycle" and "garden"** by Jonathan T. Barron, Ben Mildenhall, Dor Verbin, Pratul P. Srinivasan and Peter Hedman ("Mip-NeRF 360: Unbounded Anti-Aliased Neural Radiance Fields", CVPR 2022), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The godotGS project trained the splats from the published photos with gsplat 1.4.0 (`simple_trainer`, default settings, 30,000 steps, quarter-resolution images): 6,076,956 splats for "bicycle" and 5,824,664 for "garden".
     - "bicycle" is on the homepage and in [Runtime Behavior](../user/manual/runtime-behavior.md).
-    - "garden" is in [Your First Splat](../getting-started/quick-start.md), [Import Workflow](../workflows/importing.md), [Color Grading Quick Start](../features/color-grading-quick-start.md) and [Artist Pipeline](../features/artist_pipeline.md).
+    - "garden" is in [Your First Splat](../getting-started/quick-start.md), [Import Workflow](../workflows/importing.md) and [Color Grading Quick Start](../features/color-grading-quick-start.md).
 - **[Knock Community Hall](https://superspl.at/scene/0ff2e6dc)** by scbenoit, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We converted the published SOG file to PLY with PlayCanvas `splat-transform`: 1,935,275 splats. SOG is lossy, so this is not the original training output. It is in [World Bake](../workflows/GSPLATWORLD_BAKE.md).
 
 The images are our adaptations of these works: we trained or converted the splats, rendered them, and cropped or resized the frames.
