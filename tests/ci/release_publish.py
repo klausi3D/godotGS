@@ -33,12 +33,21 @@ with a partial one. The ``discard`` command deletes a staged draft after a job t
 was cancelled or killed mid-stage (the workflow runs it under
 ``if: failure() || cancelled()``).
 
+``notes`` writes the release text, including what was and was not tested. The
+Windows export smoke (``export_smoke_windows``) is outside every gate and the publish
+job never waits for it, so the release text can never call a release Windows-tested:
+the Windows smoke is ``NOT_RUN`` with the reason (no Windows GPU runner configured),
+or ``NOT_AWAITED`` when a runner is configured but the publish did not wait for it.
+
 Usage
 -----
     release_publish.py publish --repo OWNER/REPO --tag TAG --name NAME --target SHA
                                --staging-tag STAGING --notes-file FILE --file PATH ...
                                [--prerelease] [--generate-notes]
     release_publish.py discard --repo OWNER/REPO --staging-tag STAGING
+    release_publish.py notes --tag TAG --windows-shipped true|false
+                             --windows-runner-var VALUE --linux-smoke RESULT --out FILE
+                             [--summary FILE]
 
 ``publish`` and ``discard`` read the token from ``GH_TOKEN`` or ``GITHUB_TOKEN``.
 """
@@ -61,6 +70,11 @@ ARCHIVE_SUFFIXES = (".zip", ".tar.xz")
 SIDECAR_SUFFIX = ".sha256"
 UPLOADED = "uploaded"
 _CHUNK = 1024 * 1024
+
+#: Windows export smoke states the release text may carry. There is deliberately no
+#: PASS: the publish job does not wait for `export_smoke_windows`, so it cannot know.
+WINDOWS_SMOKE_NOT_RUN = "NOT_RUN"
+WINDOWS_SMOKE_NOT_AWAITED = "NOT_AWAITED"
 
 
 class PublishError(Exception):
@@ -312,6 +326,57 @@ def publish(api: Any, *, tag: str, name: str, target: str, staging_tag: str, not
 
 
 # --------------------------------------------------------------------------
+# Release text
+# --------------------------------------------------------------------------
+
+
+def windows_smoke_status(runner_var: str, windows_shipped: bool) -> tuple:
+    """(status, reason) of the Windows export smoke for the release text. Never PASS."""
+    if not windows_shipped:
+        return WINDOWS_SMOKE_NOT_RUN, "no Windows assets are attached to this release"
+    if runner_var.strip().lower() != "true":
+        return (WINDOWS_SMOKE_NOT_RUN,
+                "no Windows GPU runner is configured (repository variable GODOTGS_WINDOWS_GPU_RUNNER is not "
+                "'true'), so export_smoke_windows was skipped; the Windows editor and export template were "
+                "built and their bytes attested, but nothing executed them")
+    return (WINDOWS_SMOKE_NOT_AWAITED,
+            "a Windows GPU runner is configured, but the publish job does not wait for export_smoke_windows; "
+            "its result is in the workflow run and is not part of this release decision")
+
+
+def linux_smoke_status(result: str) -> str:
+    return {"success": "PASS", "failure": "FAIL", "cancelled": "NOT_RUN", "skipped": "NOT_RUN"}.get(result, "NOT_RUN")
+
+
+def render_notes(tag: str, windows_shipped: bool, runner_var: str, linux_smoke: str) -> str:
+    win_status, win_reason = windows_smoke_status(runner_var, windows_shipped)
+    lines = ["**Assets**"]
+    if windows_shipped:
+        lines += [
+            f"- `godotgs-windows-x86_64-{tag}.zip`: the GodotGS **editor** for Windows (optimized, "
+            "`optimize=speed_trace`). Includes the `.console.exe` wrapper.",
+            f"- `godotgs-export-template-windows-x86_64-{tag}.zip`: the GodotGS Windows **export template** "
+            "(`windows_release_x86_64.exe` and its console wrapper). Point `custom_template/release` in your "
+            "export preset at `windows_release_x86_64.exe`. Otherwise the export silently uses a stock template "
+            "with no Gaussian Splatting (docs/development/export-templates.md).",
+        ]
+    lines += [
+        f"- `godotgs-linux-x86_64-{tag}.tar.xz`: the GodotGS editor for Linux. Nightly Linux editors are "
+        "`dev_build=yes` (`-O0`) and not performance-representative.",
+        "- Each archive has a `.sha256` next to it; the release is published only after every archive and "
+        "its checksum were uploaded and verified.",
+        "",
+        "**What was executed before this release was published**",
+        f"- Linux export smoke (exports a GS game with the Linux template and runs it): **{linux_smoke_status(linux_smoke)}**",
+        f"- Windows export smoke: **{win_status}**. {win_reason[0].upper()}{win_reason[1:]}.",
+        "",
+        "The Windows assets are attached only when the Windows build and its export template succeeded for "
+        "this run. They are not Windows-tested by this release.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+# --------------------------------------------------------------------------
 # CLI
 # --------------------------------------------------------------------------
 
@@ -339,12 +404,27 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("discard")
     p.add_argument("--repo", required=True)
     p.add_argument("--staging-tag", required=True)
+    p = sub.add_parser("notes")
+    p.add_argument("--tag", required=True)
+    p.add_argument("--windows-shipped", choices=("true", "false"), required=True)
+    p.add_argument("--windows-runner-var", default="")
+    p.add_argument("--linux-smoke", required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--summary", type=Path, default=None)
     return parser
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = _parser().parse_args(argv)
     try:
+        if args.command == "notes":
+            text = render_notes(args.tag, args.windows_shipped == "true", args.windows_runner_var, args.linux_smoke)
+            args.out.write_text(text, encoding="utf-8")
+            if args.summary is not None:
+                with args.summary.open("a", encoding="utf-8") as handle:
+                    handle.write(f"## Release {args.tag}\n\n{text}")
+            print(text)
+            return 0
         api = GitHubApi(args.repo, _token())
         if args.command == "discard":
             deleted = discard_drafts(api, args.staging_tag)

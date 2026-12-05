@@ -8,7 +8,8 @@ of run 47252830978 (the Windows editor zip upload lost, its `.sha256` uploaded) 
 `test_run_47252830978_upload_abort_publishes_nothing`.
 
 Also pins the publish job's wiring in `.github/workflows/release_builds.yml`: the
-staged publish is what runs and the draft is discarded on failure or cancel.
+staged publish is what runs, the draft is discarded on failure or cancel, and the
+release text never calls a release Windows-tested.
 
 Run directly or through ``python tests/ci/run_module_tests.py --guard-only``.
 """
@@ -282,6 +283,52 @@ class Completeness(unittest.TestCase):
         self.assertNotEqual(rp.completeness_problems({}, []), [])
 
 
+class ReleaseText(unittest.TestCase):
+    """Case 3: a release whose Windows smoke did not run never reads as Windows-tested."""
+
+    CLAIMS = re.compile(r"windows[- ]tested\b(?! by this release)|windows export smoke: \*\*pass", re.IGNORECASE)
+
+    def test_without_a_runner_the_windows_smoke_is_not_run_with_its_reason(self) -> None:
+        for var in ("", "false", "FALSE", "1"):
+            with self.subTest(var=var):
+                text = rp.render_notes(TAG, True, var, "success")
+                self.assertIn("Windows export smoke: **NOT_RUN**", text)
+                self.assertIn("GODOTGS_WINDOWS_GPU_RUNNER", text)
+                self.assertIn("Linux export smoke (exports a GS game with the Linux template and runs it): **PASS**", text)
+                self.assertIsNone(self.CLAIMS.search(text), text)
+
+    def test_with_a_runner_the_publish_still_did_not_wait_for_it(self) -> None:
+        text = rp.render_notes(TAG, True, "true", "success")
+        self.assertIn("Windows export smoke: **NOT_AWAITED**", text)
+        self.assertIsNone(self.CLAIMS.search(text), text)
+
+    def test_no_state_of_the_inputs_yields_a_windows_pass(self) -> None:
+        for var in ("", "true", "false"):
+            for shipped in (True, False):
+                status, reason = rp.windows_smoke_status(var, shipped)
+                self.assertIn(status, (rp.WINDOWS_SMOKE_NOT_RUN, rp.WINDOWS_SMOKE_NOT_AWAITED))
+                self.assertTrue(reason)
+
+    def test_a_linux_only_release_lists_no_windows_asset(self) -> None:
+        text = rp.render_notes(TAG, False, "", "success")
+        self.assertNotIn("windows-x86_64", text)
+        self.assertIn("Windows export smoke: **NOT_RUN**. No Windows assets are attached", text)
+
+    def test_the_linux_smoke_result_is_reported_as_it_was(self) -> None:
+        self.assertIn("**FAIL**", rp.render_notes(TAG, False, "", "failure"))
+        self.assertIn("**NOT_RUN**", rp.render_notes(TAG, False, "", ""))
+
+    def test_the_cli_writes_the_notes_and_the_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out, summary = Path(tmp) / "notes.md", Path(tmp) / "summary.md"
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = rp.main(["notes", "--tag", TAG, "--windows-shipped", "true", "--windows-runner-var", "",
+                                "--linux-smoke", "success", "--out", str(out), "--summary", str(summary)])
+            self.assertEqual(code, 0)
+            self.assertIn("Windows export smoke: **NOT_RUN**", out.read_text(encoding="utf-8"))
+            self.assertIn("Windows export smoke: **NOT_RUN**", summary.read_text(encoding="utf-8"))
+
+
 def _publish_job() -> str:
     text = WORKFLOW.read_text(encoding="utf-8")
     start = text.index("\n  publish_release:\n")
@@ -307,7 +354,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('python repo/tests/ci/release_publish.py "${args[@]}"', step)
         self.assertIn("--staging-tag", step)
         # No other step may create or edit releases (a second, non-atomic publish path).
-        self.assertEqual(job.count("release_publish.py"), 2)
+        self.assertEqual(job.count("release_publish.py"), 3)
         self.assertNotIn("gh release", job)
         self.assertIn('--target "${GITHUB_SHA}"', step)
         self.assertNotIn("softprops/action-gh-release", job, "a second, non-atomic publish path")
@@ -327,6 +374,21 @@ class Wiring(unittest.TestCase):
         staging = re.search(r'--staging-tag "([^"]+)"', publish).group(1)
         self.assertIn(f'--staging-tag "{staging}"', step)
         self.assertIn("github.run_attempt", staging)
+
+    def test_the_release_text_comes_from_the_notes_command(self) -> None:
+        job = _publish_job()
+        step = _step(job, "--out release-notes.md")
+        self.assertRegex(step, r"args=\(\n\s+notes\n")
+        self.assertIn('python repo/tests/ci/release_publish.py "${args[@]}"', step)
+        self.assertIn("WINDOWS_GPU_RUNNER: ${{ vars.GODOTGS_WINDOWS_GPU_RUNNER }}", step)
+        self.assertIn('--windows-runner-var "${WINDOWS_GPU_RUNNER}"', step)
+        self.assertIn("LINUX_SMOKE: ${{ needs.export_smoke_linux.result }}", step)
+        self.assertIn('--linux-smoke "${LINUX_SMOKE}"', step)
+        self.assertIn('--summary "$GITHUB_STEP_SUMMARY"', step)
+        self.assertIn("--out release-notes.md", step)
+        self.assertIn("--notes-file release-notes.md", _step(job, "--notes-file release-notes.md"))
+        self.assertLess(job.index("--out release-notes.md"), job.index("--notes-file release-notes.md"))
+        self.assertNotIn("export smoke test all succeeded", job)
 
     def test_this_test_runs_in_the_guard_lane(self) -> None:
         text = (HERE / "run_module_tests.py").read_text(encoding="utf-8")

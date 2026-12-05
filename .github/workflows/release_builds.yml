@@ -1167,9 +1167,11 @@ jobs:
     # binary, which neither GitHub-hosted Windows (no GPU) nor the Linux RTX 3080
     # runner (cannot run a Windows exe) can provide. The two build jobs above run
     # on GitHub-hosted windows-latest. This job therefore waits for a self-hosted
-    # Windows GPU workstation registered with the labels below; until one is, it
-    # queues, which is the honest state -- and, because the release gates list it
-    # under `needs:`, no stable publish or nightly release proceeds without it.
+    # Windows GPU workstation registered with the labels below. No release gate
+    # lists it under `needs:` (see above), so a release never waits for it: the
+    # release text and the publish job summary state the Windows export smoke as
+    # NOT_RUN with its reason (or NOT_AWAITED when a runner is configured), never
+    # as passed (tests/ci/release_publish.py notes, test_release_publish.py).
     runs-on: [self-hosted, Windows, X64, gpu, d3d12]
     needs: [release_metadata, build_windows, build_windows_export_template]
     # Never run a self-hosted Windows job on untrusted PR code. Same strict form
@@ -1856,22 +1858,29 @@ jobs:
           fi
           python repo/tests/ci/release_attestation.py "${args[@]}"
 
-      # #994: say which asset is which. The editor zip and the template zip
-      # are both GS builds, and a template picked up as an editor (or the
-      # reverse) is an easy mistake.
-      - name: Write the release text
+      # #994: say which asset is which (the editor zip and the template zip are both
+      # GS builds), and say what was executed. The Windows export smoke is outside
+      # every gate and this job never waits for it, so the text reports it NOT_RUN
+      # (no Windows GPU runner) or NOT_AWAITED, never as passed; the same lines go
+      # to the job summary.
+      - name: Write the release text (assets and what was executed)
         env:
           TAG: ${{ needs.release_metadata.outputs.tag }}
+          WINDOWS_OK: ${{ needs.build_windows.result == 'success' }}
+          WINDOWS_GPU_RUNNER: ${{ vars.GODOTGS_WINDOWS_GPU_RUNNER }}
+          LINUX_SMOKE: ${{ needs.export_smoke_linux.result }}
         run: |
           set -euo pipefail
-          cat > release-notes.md <<NOTES
-          **Assets**
-          - \`godotgs-windows-x86_64-${TAG}.zip\`: the GodotGS **editor** for Windows (optimized, \`optimize=speed_trace\`). Includes the \`.console.exe\` wrapper.
-          - \`godotgs-export-template-windows-x86_64-${TAG}.zip\`: the GodotGS Windows **export template** (\`windows_release_x86_64.exe\` and its console wrapper). Point \`custom_template/release\` in your export preset at \`windows_release_x86_64.exe\`. Otherwise the export silently uses a stock template with no Gaussian Splatting (docs/development/export-templates.md).
-          - \`godotgs-linux-x86_64-${TAG}.tar.xz\`: the GodotGS editor for Linux. Nightly Linux editors are \`dev_build=yes\` (\`-O0\`) and not performance-representative.
-
-          The Windows assets are attached only when the Windows build, its export template and the export smoke test all succeeded for this run.
-          NOTES
+          args=(
+            notes
+            --tag "${TAG}"
+            --windows-shipped "${WINDOWS_OK}"
+            --windows-runner-var "${WINDOWS_GPU_RUNNER}"
+            --linux-smoke "${LINUX_SMOKE}"
+            --out release-notes.md
+            --summary "$GITHUB_STEP_SUMMARY"
+          )
+          python repo/tests/ci/release_publish.py "${args[@]}"
 
       # Atomic publish (run 47252830978 left nightly-20261204 public with a .sha256
       # and without its .zip): stage a DRAFT under a staging tag, upload every
