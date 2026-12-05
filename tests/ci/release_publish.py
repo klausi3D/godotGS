@@ -21,17 +21,18 @@ The publish is now staged:
 3. Verify. The draft's assets, as GitHub reports them, must be exactly the planned
    set: same names, state ``uploaded``, the local size, and the local sha256 where
    GitHub reports a digest. Pairing is checked again on what GitHub holds.
-4. Publish. Only then does the existing published release of the same tag (a re-run
-   of the same nightly) get deleted -- its git tag is left alone -- and the draft is
-   renamed to the real tag and published in one ``PATCH``. The published release is
-   read back and verified again.
+4. Publish. Only then is an existing published release of the same tag (a re-run of
+   the same nightly) *parked*: turned back into a draft under a parking tag name, its
+   assets and git tag untouched. The draft is renamed to the real tag and published
+   in one ``PATCH``, read back and verified again. Only after that is the parked
+   release deleted.
 
-Any failure before step 4 deletes the draft and leaves every public release exactly
-as it was. A failure between the delete and the ``PATCH`` of step 4 (two API calls
-apart, re-publish of the same tag only) leaves that tag without a release, never
-with a partial one. The ``discard`` command deletes a staged draft after a job that
-was cancelled or killed mid-stage (the workflow runs it under
-``if: failure() || cancelled()``).
+Any failure before the publish deletes the staged draft (only while it still reads
+back as a draft) and restores a parked release, so every public release stays as it
+was or, if even the restore fails, recoverable as a draft. The ``discard`` command
+(run under ``if: failure() || cancelled()``) deletes a staged draft a cancelled or
+killed job left, and restores a parked release when its tag has no published release,
+or deletes it when the replacement was published.
 
 ``notes`` writes the release text, including what was and was not tested. The
 Windows export smoke (``export_smoke_windows``) is outside every gate and the publish
@@ -44,7 +45,7 @@ Usage
     release_publish.py publish --repo OWNER/REPO --tag TAG --name NAME --target SHA
                                --staging-tag STAGING --notes-file FILE --file PATH ...
                                [--prerelease] [--generate-notes]
-    release_publish.py discard --repo OWNER/REPO --staging-tag STAGING
+    release_publish.py discard --repo OWNER/REPO --staging-tag STAGING [--tag TAG]
     release_publish.py notes --tag TAG --windows-shipped true|false
                              --windows-runner-var VALUE --linux-smoke RESULT --out FILE
                              [--summary FILE]
@@ -278,6 +279,48 @@ def discard_drafts(api: Any, staging_tag: str) -> List[int]:
     return deleted
 
 
+def settle_parked(api: Any, staging_tag: str, tag: str) -> List[str]:
+    """After a killed publish: restore a parked release whose tag holds no published release,
+    delete it when the replacement was published. Returns what was done."""
+    done = []
+    for release in api.list_releases():
+        if release.get("draft") is not True or release.get("tag_name") != parked_tag(staging_tag):
+            continue
+        if api.release_by_tag(tag) is None:
+            _restore(api, release, tag, parked_tag(staging_tag))
+            done.append(f"restored {release['id']}")
+        else:
+            api.delete_release(release["id"])
+            done.append(f"deleted {release['id']}")
+    return done
+
+
+#: PARKING ASSUMPTIONS (GitHub REST, releases; not exercised against the live API by the
+#: tests, which model it in FakeGitHub):
+#: * At most one PUBLISHED release per tag_name: publishing a second answers 422
+#:   (already_exists). So the old release must stop holding `tag` before the new one is
+#:   published under it.
+#: * A draft is not bound to a git tag; its tag_name can be changed freely, and
+#:   `GET releases/tags/{tag}` never returns a draft.
+#: * `PATCH releases/{id}` with `draft: true` turns a published release back into a draft
+#:   and keeps its assets; the git tag stays (GitHub never deletes tags with releases).
+#:   Publishing it again under the original tag_name reuses that existing git tag.
+#: The parked release also gets a parking tag_name, so nothing relies on two releases
+#: (one draft, one published) sharing a tag_name being allowed.
+def parked_tag(staging_tag: str) -> str:
+    return f"parked-{staging_tag}"
+
+
+def _restore(api: Any, parked: Dict[str, Any], tag: str, parked_name: str) -> None:
+    """Publish a parked release under its tag again. Leaves it parked (a recoverable draft) on failure."""
+    try:
+        api.update_release(parked["id"], {"tag_name": tag, "draft": False})
+        print(f"Restored the published release {parked['id']} of {tag}")
+    except Exception as exc:  # noqa: BLE001 -- the original failure is what matters
+        print(f"::error::could not restore release {parked['id']} of {tag}; it is kept as a draft under "
+              f"tag_name {parked_name}: {exc}")
+
+
 def publish(api: Any, *, tag: str, name: str, target: str, staging_tag: str, notes: str,
             files: Sequence[str], prerelease: bool, generate_notes: bool) -> Dict[str, Any]:
     if not staging_tag or staging_tag == tag:
@@ -298,6 +341,7 @@ def publish(api: Any, *, tag: str, name: str, target: str, staging_tag: str, not
         api.delete_release(draft["id"])
         raise PublishError(f"GitHub created release {draft.get('id')} as non-draft; deleted it, refusing to continue")
     published = False
+    parked: Optional[Dict[str, Any]] = None
     try:
         for asset_name, entry in planned.items():
             print(f"Uploading {asset_name} ({entry['size']} bytes) into draft {draft['id']}")
@@ -307,12 +351,22 @@ def publish(api: Any, *, tag: str, name: str, target: str, staging_tag: str, not
             raise PublishError("the staged draft is incomplete: " + "; ".join(problems))
         previous = api.release_by_tag(tag)
         if previous is not None and previous.get("id") != draft["id"]:
-            print(f"Replacing the published release {previous['id']} of {tag} (its git tag is kept)")
-            api.delete_release(previous["id"])
+            # Codex on #1634: never delete the old release before the new one is published and
+            # read back. Park it (draft, parking tag name; assets and git tag untouched) so the
+            # tag is free, and restore it if anything below fails. See PARKING ASSUMPTIONS.
+            print(f"Parking the published release {previous['id']} of {tag} as a draft until {tag} is replaced")
+            api.update_release(previous["id"], {"tag_name": parked_tag(staging_tag), "draft": True})
+            parked = previous
         release = api.update_release(draft["id"], {
             "tag_name": tag, "target_commitish": target, "name": name, "draft": False, "prerelease": prerelease,
         })
         published = True
+        readback = api.release_by_tag(tag)
+        if readback is None or readback.get("id") != release.get("id") or readback.get("draft") is not False:
+            raise PublishError(f"release {tag} does not read back as the published release {release.get('id')}")
+        problems = completeness_problems(expected, api.list_assets(release["id"]))
+        if problems:
+            raise PublishError(f"published release {tag} reads back incomplete: " + "; ".join(problems))
     except BaseException:
         if not published:
             # Codex on #1634: a PATCH GitHub applied but whose answer was lost leaves the
@@ -327,13 +381,13 @@ def publish(api: Any, *, tag: str, name: str, target: str, staging_tag: str, not
                     print(f"::warning::release {draft.get('id')} reads back {state}; not deleted")
             except Exception as exc:  # noqa: BLE001 -- the original failure is what matters
                 print(f"::warning::could not confirm or delete the staged draft {draft.get('id')}: {exc}")
+        if parked is not None:
+            _restore(api, parked, tag, parked_tag(staging_tag))
         raise
-    readback = api.release_by_tag(tag)
-    if readback is None or readback.get("id") != release.get("id") or readback.get("draft") is not False:
-        raise PublishError(f"release {tag} does not read back as the published release {release.get('id')}")
-    problems = completeness_problems(expected, api.list_assets(release["id"]))
-    if problems:
-        raise PublishError(f"published release {tag} reads back incomplete: " + "; ".join(problems))
+    if parked is not None:
+        # Only now, with the replacement published and verified, is the old release let go.
+        api.delete_release(parked["id"])
+        print(f"Deleted the parked release {parked['id']} of {tag}; {tag} now holds release {release['id']}")
     print(f"Published {tag} with {len(expected)} verified asset(s).")
     return release
 
@@ -417,6 +471,7 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("discard")
     p.add_argument("--repo", required=True)
     p.add_argument("--staging-tag", required=True)
+    p.add_argument("--tag", default=None, help="the release tag: settle a release parked under it")
     p = sub.add_parser("notes")
     p.add_argument("--tag", required=True)
     p.add_argument("--windows-shipped", choices=("true", "false"), required=True)
@@ -442,6 +497,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.command == "discard":
             deleted = discard_drafts(api, args.staging_tag)
             print(f"Deleted {len(deleted)} staged draft(s) under {args.staging_tag}: {deleted}")
+            if args.tag:
+                print(f"Parked releases: {settle_parked(api, args.staging_tag, args.tag) or 'none'}")
             return 0
         publish(api, tag=args.tag, name=args.name, target=args.target, staging_tag=args.staging_tag,
                 notes=args.notes_file.read_text(encoding="utf-8"), files=args.files,

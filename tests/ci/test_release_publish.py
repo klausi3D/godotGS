@@ -56,6 +56,7 @@ class FakeGitHub:
         self.stuck_upload: Optional[str] = None  # keep it in state "starter"
         self.create_as_published = False
         self.lose_update_answer = False  # apply the publishing PATCH, then fail its answer
+        self.fail_publish = False  # refuse the publishing PATCH of the staged draft before applying it
         self.calls: List[str] = []
 
     def add_published(self, tag: str, names: List[str]) -> int:
@@ -113,11 +114,16 @@ class FakeGitHub:
         return copy.deepcopy(self.releases[release_id]["assets"])
 
     def update_release(self, release_id: int, payload: Dict[str, Any]) -> Dict[str, Any]:
+        # GitHub: at most one PUBLISHED release per tag_name (422 already_exists); a draft's
+        # tag_name is free; draft: true on a published release unpublishes it, assets kept.
         self.calls.append(f"update draft={payload.get('draft')}")
+        publishing_stage = payload.get("draft") is False and str(self.releases[release_id]["tag_name"]).startswith("staging-")
+        if publishing_stage and self.fail_publish:
+            raise rp.PublishError("PATCH answered 502 before applying")
         if payload.get("draft") is False and self.release_by_tag(payload["tag_name"]) is not None:
             raise rp.PublishError("422 already_exists")
         self.releases[release_id].update(payload)
-        if self.lose_update_answer:
+        if publishing_stage and self.lose_update_answer:
             raise rp.PublishError("PATCH timed out after GitHub applied it")
         return copy.deepcopy(self.releases[release_id])
 
@@ -207,6 +213,35 @@ class Publish(_Case):
             self.publish()
         self.assertIn(TAG, self.api.published(), "the now-public release was deleted as if it were a draft")
         self.assertEqual(sorted(a["name"] for a in self.api.published()[TAG]["assets"]), sorted(NAMES))
+
+    def test_a_failed_publish_of_a_rerun_restores_the_old_release_with_all_assets(self) -> None:
+        """Codex on #1634 (second finding): the old release of the tag must survive a failed PATCH."""
+        old = self.api.add_published(TAG, list(NAMES))
+        self.before = copy.deepcopy(self.api.published())
+        self.api.fail_publish = True
+        with self.assertRaises(rp.PublishError):
+            self.publish()
+        self.assertEqual(self.api.published()[TAG]["id"], old)
+        self.assert_public_state_unchanged()
+
+    def test_a_rerun_deletes_the_old_release_only_after_the_new_one_reads_back(self) -> None:
+        old = self.api.add_published(TAG, list(NAMES))
+        self.publish()
+        publish_at = self.api.calls.index("update draft=False")
+        self.assertEqual(self.api.calls[publish_at + 1:], [f"delete {old}"], self.api.calls)
+        self.assertFalse([c for c in self.api.calls[:publish_at] if c.startswith("delete")],
+                         "something was deleted before the publish")
+
+    def test_settle_parked_restores_or_deletes_after_a_killed_job(self) -> None:
+        parked = self.api.add_published(TAG, list(NAMES))
+        self.api.releases[parked].update(draft=True, tag_name=rp.parked_tag(STAGING))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(rp.settle_parked(self.api, STAGING, TAG), [f"restored {parked}"])
+        self.assertEqual(self.api.published()[TAG]["id"], parked)
+        self.api.releases[parked].update(draft=True, tag_name=rp.parked_tag(STAGING))
+        newer = self.api.add_published(TAG, list(NAMES))
+        self.assertEqual(rp.settle_parked(self.api, STAGING, TAG), [f"deleted {parked}"])
+        self.assertEqual(self.api.published()[TAG]["id"], newer)
 
     def test_a_non_draft_create_is_refused_and_removed(self) -> None:
         self.api.create_as_published = True
@@ -388,7 +423,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("if: ${{ failure() || cancelled() }}", step)
         publish = _step(_publish_job(), "--notes-file release-notes.md")
         staging = re.search(r'--staging-tag "([^"]+)"', publish).group(1)
-        self.assertIn(f'--staging-tag "{staging}"', step)
+        self.assertIn(f'--staging-tag "{staging}" --tag "${{TAG}}"', step)
         self.assertIn("github.run_attempt", staging)
 
     def test_the_release_text_comes_from_the_notes_command(self) -> None:

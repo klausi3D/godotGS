@@ -1930,7 +1930,8 @@ jobs:
           python repo/tests/ci/release_publish.py "${args[@]}"
 
       # A cancelled or killed publish can leave its draft behind (drafts are not
-      # public). Delete it; published releases are never touched by this step.
+      # public). Delete it, and restore a release it parked while replacing the same
+      # tag (or delete that one if the replacement was published).
       - name: Discard the staged draft after a failed or cancelled publish
         if: ${{ failure() || cancelled() }}
         env:
@@ -1938,7 +1939,7 @@ jobs:
           TAG: ${{ needs.release_metadata.outputs.tag }}
         run: |
           set -euo pipefail
-          python repo/tests/ci/release_publish.py discard --repo "${GITHUB_REPOSITORY}" --staging-tag "staging-${TAG}-${{ github.run_id }}-${{ github.run_attempt }}"
+          python repo/tests/ci/release_publish.py discard --repo "${GITHUB_REPOSITORY}" --staging-tag "staging-${TAG}-${{ github.run_id }}-${{ github.run_attempt }}" --tag "${TAG}"
 
   prune_nightly_history:
     name: Prune old nightly prereleases
