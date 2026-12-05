@@ -124,8 +124,9 @@ The Python supervisor drives `--gs-gpu-test` in **per-batch subprocesses** so a 
 | `WorldSceneTree` | `*[World][SceneTree][RequiresGPU]*` | Active, **required** (promoted #724) |
 | `SceneDirectorSceneTree` | `*[SceneDirector][SceneTree][RequiresGPU]*` | Active, **required** (promoted #724) |
 | `RendererSceneTree` | `*[GaussianSplatting][SceneTree][RequiresGPU]*` | Active, **required** (promoted #724) |
+| `RouteSHSceneTree` | `*[GaussianSplatting][SHRoute][SceneTree][RequiresGPU]*` | Active, **required** (#1618) — the SH colour readbacks on the one route, moved out of `RendererSceneTree` to keep both under their 180 s budget |
 
-`REQUIRED_BATCHES = {"CompositorHazard", "RendererPipeline", "Lifetime", "OutputCompositor", "RendererSceneTree", "WorldSceneTree", "SceneDirectorSceneTree", "GpuSorting"}` (the four SceneTree/OutputCompositor batches promoted in #724, `GpuSorting` in #744). The set is asserted at import time; an empty filter on a required batch fails the gate, and any hollow (zero-assertion) case in a required batch fails it per-case (#696). `NodeSceneTree` is deliberately advisory — its wall time is only ~1.6× under budget on the shared runner and would be a flaky required gate until #630's contention variance is resolved.
+`REQUIRED_BATCHES = {"CompositorHazard", "RendererPipeline", "Lifetime", "OutputCompositor", "RendererSceneTree", "RouteSHSceneTree", "StreamingPipeline", "WorldSceneTree", "SceneDirectorSceneTree", "GpuSorting", "HlodResize"}` (the four SceneTree/OutputCompositor batches promoted in #724, `GpuSorting` in #744, `StreamingPipeline` in #1195, `HlodResize` with the HLOD D1 resize fix, `RouteSHSceneTree` in #1618). The set is asserted at import time; an empty filter on a required batch fails the gate, and any hollow (zero-assertion) case in a required batch fails it per-case (#696). `NodeSceneTree` is deliberately advisory — its wall time is only ~1.6× under budget on the shared runner and would be a flaky required gate until #630's contention variance is resolved.
 
 Invocation:
 

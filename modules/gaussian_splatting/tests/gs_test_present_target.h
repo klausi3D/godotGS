@@ -141,6 +141,14 @@ public:
 			_release();
 			return;
 		}
+		// #1618: the scene depth a GS frame reads (per-splat scene-depth clip, depth-aware composite) is what the opaque
+		// pass of a viewport frame left: cleared to the far plane where no mesh is. No GS pass writes it, so one clear
+		// here holds for every frame drawn on this target.
+		if (!clear_scene_depth()) {
+			failure = "the scene depth of the buffers could not be cleared to the far plane";
+			_release();
+			return;
+		}
 	}
 
 	~GsTestPresentTarget() { _release(); }
@@ -158,6 +166,28 @@ public:
 		if (!framebuffer.is_valid()) { return false; }
 		const Color black(0, 0, 0, 0);
 		const RenderingDevice::DrawListID list = rd->draw_list_begin(framebuffer, RenderingDevice::DRAW_CLEAR_COLOR_0, VectorView<Color>(&black, 1));
+		if (list == RenderingDevice::INVALID_ID) { return false; }
+		rd->draw_list_end();
+		return true;
+	}
+
+	// Clears the scene depth of the buffers to the far plane (reversed Z: 0.0), as the forward renderer's opaque pass does
+	// before any GS draw of a viewport frame (RenderForwardClustered, DRAW_CLEAR_DEPTH with 0.0f). Without it the depth
+	// texture RenderSceneBuffersRD::configure() created holds whatever the allocation held, and the per-splat scene-depth
+	// clip (render_pipeline_stages.cpp, per_splat_depth_clip) cuts the splats against it: holes and stripes whose pattern
+	// changes with the allocations made before, so colours looked state dependent (#1618). The constructor calls it.
+	bool clear_scene_depth() const {
+		RenderingDevice *rd = RenderingDevice::get_singleton();
+		if (!buffers.is_valid() || !rd || !buffers->has_depth_texture()) { return false; }
+		const RID depth = buffers->get_depth_texture();
+		if (!depth.is_valid()) { return false; }
+		// The framebuffer comes from FramebufferCacheRD (created above), which frees it with the depth texture: the recorded
+		// clear runs when the device flushes its graph, so a framebuffer freed right after draw_list_end() would be gone by then.
+		FramebufferCacheRD *cache = FramebufferCacheRD::get_singleton();
+		const RID framebuffer = cache ? cache->get_cache(depth) : RID();
+		if (!framebuffer.is_valid()) { return false; }
+		const RenderingDevice::DrawListID list = rd->draw_list_begin(framebuffer, RenderingDevice::DRAW_CLEAR_DEPTH | RenderingDevice::DRAW_CLEAR_STENCIL,
+				VectorView<Color>(), 0.0f, 0u);
 		if (list == RenderingDevice::INVALID_ID) { return false; }
 		rd->draw_list_end();
 		return true;

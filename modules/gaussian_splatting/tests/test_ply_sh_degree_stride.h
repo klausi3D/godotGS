@@ -20,6 +20,7 @@
 // blocks that must be refused, and the view-dependent colour on the GPU.
 
 #include "gs_test_pump.h"
+#include "gs_test_route_render.h"
 #include "test_macros.h"
 
 #include "../core/gaussian_data.h"
@@ -558,32 +559,28 @@ static bool _render_ply_rgb(RenderingDevice *p_rd, int p_degree, const Vector3 &
 	// when the degree is wrong, so a stride defect shows up as wrong colour too.
 	CHECK_MESSAGE(data->get_sh_degree() == uint32_t(p_degree),
 			vformat("loaded SH degree %d, file is degree %d", data->get_sh_degree(), p_degree));
-	// Still a bare renderer on path (b): on the one route (gs_test_route_render.h, C2b) the
-	// quantized colour predicate does not hold and depends on the scenes drawn before (#1618).
-	// The case moves once #1618 is fixed; its predicate stays as it is.
-	Ref<GaussianSplatRenderer> renderer;
-	renderer.instantiate(p_rd);
-	if (!renderer.is_valid()) {
-		r_why = "renderer did not instantiate";
-		return false;
-	}
-	renderer->initialize();
-	renderer->set_painterly_enabled(false);
-	renderer->set_max_splats(1);
-	if (renderer->set_gaussian_data(data) != OK) {
-		r_why = "set_gaussian_data failed";
-		return false;
-	}
+	// PR-11a-2c (one-route ADR section 12.7): drawn by the one route as a world scene (case C2b, the automatic in-core
+	// HLOD tree) on a present target (gs_test_route_render.h), not by a bare renderer's path (b). Each render is a
+	// fresh scene on the shared renderer (#1618); path (b) is not entered after the warm-up.
 	const Vector2i resolution(96, 96);
 	Projection projection;
 	projection.set_perspective(60.0f, 1.0f, 0.1f, 50.0f);
-	// render_for_view takes the view (world-to-camera) matrix.
-	const Transform3D view = Transform3D().looking_at(p_position, Vector3(0, 1, 0)).affine_inverse();
-	const TestGaussianSplatting::GSPumpOutcome outcome = TestGaussianSplatting::gs_pump_until([&]() {
-		return renderer->render_for_view(view, projection, RID(), resolution);
-	}, 10000000, 1);
-	if (!outcome.ready()) {
-		r_why = "render_for_view never reported a rendered frame: " + outcome.describe();
+	// The camera sits at the origin and looks at the splat (the pose, camera to world).
+	const Transform3D camera = Transform3D().looking_at(p_position, Vector3(0, 1, 0));
+	TestGaussianSplatting::GsTestRouteRender route(TestGaussianSplatting::GsRouteCase::C2B_WORLD, data, resolution, camera,
+			projection, vformat("PLY degree %d (C2b)", p_degree));
+	if (!route.warm_up(10000000)) {
+		r_why = route.get_failure();
+		return false;
+	}
+	const Ref<GaussianSplatRenderer> &renderer = route.get_renderer();
+	if (renderer->get_device_state().rd != p_rd) {
+		r_why = "premise: the route's renderer draws on another device than the readback";
+		return false;
+	}
+	route.render_frame();
+	if (!route.route_drew()) {
+		r_why = vformat("the measured frame was not drawn by the active route (reason %s)", renderer->get_resource_state().hlod_reason);
 		return false;
 	}
 	const bool quantized = bool(renderer->get_render_stats().get("raster_feature_quantized_storage", false));
@@ -603,7 +600,7 @@ static bool _render_ply_rgb(RenderingDevice *p_rd, int p_degree, const Vector3 &
 		pixels = p_rd->texture_get_data(target, 0);
 	}
 	p_rd->free(target);
-	renderer.unref();
+	route.check_no_path_b();
 	if (!copied) {
 		r_why = "copy_final_texture_to_target failed";
 		return false;
@@ -656,7 +653,7 @@ static void _check_view_dependent_colour(RenderingDevice *p_rd, int p_degree, bo
 
 } // namespace TestPLYSHDegreeStride
 
-TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] PLY-loaded degree-1 and degree-2 SH render the reference view-dependent colour per channel (#1546)") {
+TEST_CASE("[GaussianSplatting][SHRoute][SceneTree][RequiresGPU] PLY-loaded degree-1 and degree-2 SH render the reference view-dependent colour per channel (#1546)") {
 	if (RenderingServer::get_singleton() == nullptr) {
 		FAIL("RenderingServer unavailable in a [SceneTree][RequiresGPU] case - the harness is required to provide one");
 		return;

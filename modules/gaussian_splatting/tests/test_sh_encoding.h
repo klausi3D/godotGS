@@ -7,6 +7,8 @@
 #define GAUSSIAN_SPLATTING_TEST_SH_ENCODING_H
 
 #include "gs_test_pump.h"
+#include "gs_test_route_render.h"
+#include "test_ply_sh_degree_stride.h"
 #include "test_macros.h"
 
 #include "../core/gaussian_data.h"
@@ -732,39 +734,38 @@ inline bool sample_centroid_red(const Vector<uint8_t> &p_pixels, const Vector2i 
 
 // Returns centroid red for an explicit payload and camera; rejects invalid degree,
 // rendering, readback and actual storage-route premises before testing colour.
-// Still a bare renderer on path (b): on the one route (gs_test_route_render.h, C2b and C1) these
-// colour predicates do not hold and depend on the scenes drawn before in the same process (#1618).
-// The case moves once #1618 is fixed; its predicate stays as it is.
+// p_view is the view (world-to-camera) matrix.
+// PR-11a-2c (one-route ADR section 12.7): the payload is drawn by the one route, as a world scene (case C2b, the
+// automatic in-core HLOD tree) or a node scene (case C1, the objects-only bundle) on a present target
+// (gs_test_route_render.h), not by a bare renderer's path (b). Every render is a fresh scene and present target on the
+// shared renderer; the target's scene depth is cleared to the far plane as a viewport frame's opaque pass clears it
+// (#1618). The measured frame is drawn by the active route, and path (b) is not entered after the warm-up.
 inline bool render_payload_red(RenderingDevice *p_rd, const Ref<GaussianData> &p_data,
-		const Transform3D &p_camera, uint32_t p_expected_degree,
-		bool p_expect_quantized, float &r_red, String &r_why) {
+		const Transform3D &p_view, uint32_t p_expected_degree,
+		bool p_expect_quantized, float &r_red, String &r_why,
+		TestGaussianSplatting::GsRouteCase p_case = TestGaussianSplatting::GsRouteCase::C2B_WORLD) {
 	if (p_data->get_sh_degree() != p_expected_degree) {
 		r_why = vformat("premise: fixture sh_degree is %d, expected %d (the term under test would be gated off)",
 				p_data->get_sh_degree(), p_expected_degree);
 		return false;
 	}
-	Ref<GaussianSplatRenderer> renderer;
-	renderer.instantiate(p_rd);
-	if (!renderer.is_valid()) {
-		r_why = "renderer did not instantiate";
-		return false;
-	}
-	renderer->initialize();
-	renderer->set_painterly_enabled(false);
-	renderer->set_max_splats(1);
-	if (renderer->set_gaussian_data(p_data) != OK) {
-		r_why = "set_gaussian_data failed";
-		return false;
-	}
-
 	const Vector2i resolution(96, 96);
 	Projection projection;
 	projection.set_perspective(60.0f, 1.0f, 0.1f, 50.0f);
-	const TestGaussianSplatting::GSPumpOutcome outcome = TestGaussianSplatting::gs_pump_until([&]() {
-		return renderer->render_for_view(p_camera, projection, RID(), resolution);
-	}, 10000000, 1);
-	if (!outcome.ready()) {
-		r_why = "render_for_view never reported a rendered frame: " + outcome.describe();
+	TestGaussianSplatting::GsTestRouteRender route(p_case, p_data, resolution, p_view.affine_inverse(), projection,
+			p_case == TestGaussianSplatting::GsRouteCase::C1_NODE ? "SH payload (C1)" : "SH payload (C2b)");
+	if (!route.warm_up(10000000)) {
+		r_why = route.get_failure();
+		return false;
+	}
+	const Ref<GaussianSplatRenderer> &renderer = route.get_renderer();
+	if (renderer->get_device_state().rd != p_rd) {
+		r_why = "premise: the route's renderer draws on another device than the readback";
+		return false;
+	}
+	route.render_frame();
+	if (!route.route_drew()) {
+		r_why = vformat("the measured frame was not drawn by the active route (reason %s)", renderer->get_resource_state().hlod_reason);
 		return false;
 	}
 	const bool quantized = bool(renderer->get_render_stats().get("raster_feature_quantized_storage", false));
@@ -785,7 +786,7 @@ inline bool render_payload_red(RenderingDevice *p_rd, const Ref<GaussianData> &p
 		pixels = p_rd->texture_get_data(target, 0);
 	}
 	p_rd->free(target);
-	renderer.unref();
+	route.check_no_path_b();
 	if (!copied) {
 		r_why = "copy_final_texture_to_target failed";
 		return false;
@@ -795,9 +796,10 @@ inline bool render_payload_red(RenderingDevice *p_rd, const Ref<GaussianData> &p
 
 // The existing band-1 fixture retains its camera at the origin looking down -Z.
 inline bool render_splat_red(RenderingDevice *p_rd, const Vector3 &p_position, const Vector3 &p_band1,
-		bool p_expect_quantized, float &r_red, String &r_why) {
+		bool p_expect_quantized, float &r_red, String &r_why,
+		TestGaussianSplatting::GsRouteCase p_case = TestGaussianSplatting::GsRouteCase::C2B_WORLD) {
 	return render_payload_red(p_rd, make_band1_splat(p_position, p_band1), Transform3D(), 1,
-			p_expect_quantized, r_red, r_why);
+			p_expect_quantized, r_red, r_why, p_case);
 }
 
 inline Ref<GaussianData> make_partial_higher_splat(const Vector3 &p_position, uint32_t p_first, float p_coefficient) {
@@ -873,10 +875,11 @@ inline Vector3 reference_band1_basis(const Vector3 &p_pos) {
 	return Vector3(-REF_SH_C1 * dir.y, REF_SH_C1 * dir.z, -REF_SH_C1 * dir.x);
 }
 
-inline void check_band1_against_reference(RenderingDevice *p_rd, const Vector3 &p_position, bool p_quantized, const char *p_label) {
+inline void check_band1_against_reference(RenderingDevice *p_rd, const Vector3 &p_position, bool p_quantized, const char *p_label,
+		TestGaussianSplatting::GsRouteCase p_case = TestGaussianSplatting::GsRouteCase::C2B_WORLD) {
 	float red_zero = 0.0f;
 	String why;
-	if (!render_splat_red(p_rd, p_position, Vector3(), p_quantized, red_zero, why)) {
+	if (!render_splat_red(p_rd, p_position, Vector3(), p_quantized, red_zero, why, p_case)) {
 		FAIL(vformat("%s zero-SH render: %s", p_label, why));
 		return;
 	}
@@ -888,7 +891,7 @@ inline void check_band1_against_reference(RenderingDevice *p_rd, const Vector3 &
 			Vector3 band1;
 			band1[slot] = c;
 			float red = 0.0f;
-			if (!render_splat_red(p_rd, p_position, band1, p_quantized, red, why)) {
+			if (!render_splat_red(p_rd, p_position, band1, p_quantized, red, why, p_case)) {
 				FAIL(vformat("%s slot %d c=%f render: %s", p_label, slot, c, why));
 				return;
 			}
@@ -903,7 +906,7 @@ inline void check_band1_against_reference(RenderingDevice *p_rd, const Vector3 &
 
 } // namespace TestSHEncoding
 
-TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Band-1 SH renders the reference colour delta on-axis and off-axis, unquantized and quantized (#1054, #1063)") {
+TEST_CASE("[GaussianSplatting][SHRoute][SceneTree][RequiresGPU] Band-1 SH renders the reference colour delta on-axis and off-axis, unquantized and quantized (#1054, #1063)") {
 	if (RenderingServer::get_singleton() == nullptr) {
 		FAIL("RenderingServer unavailable in a [SceneTree][RequiresGPU] case - the harness is required to provide one");
 		return;
@@ -929,7 +932,7 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Band-1 SH renders the ref
 
 #include "../renderer/gpu_record_sizes.h"
 
-TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Partial SH prefixes render the even degree-2 colour in both GPU layouts") {
+TEST_CASE("[GaussianSplatting][SHRoute][SceneTree][RequiresGPU] Partial SH prefixes render the even degree-2 colour in both GPU layouts") {
     if (RenderingServer::get_singleton() == nullptr) {
         FAIL("RenderingServer unavailable in a [SceneTree][RequiresGPU] case");
         return;
@@ -956,6 +959,34 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Partial SH prefixes rende
             }
         }
     }
+}
+
+// #1618: these colours looked state dependent on the one route: Band-1 quantized was red when it ran alone, and C1
+// Band-1 was green alone and red after the PLY case. The cause was the scene depth of the test's present target, never
+// cleared before the GS frame (gs_test_present_target.h, clear_scene_depth), which the per-splat scene-depth clip read.
+// This case draws both orders in one process with the predicates and tolerances of the cases it repeats. The SH batch
+// itself runs PLY, then Band-1, then Partial in one process (run_gpu_harness.py, RouteSHSceneTree).
+TEST_CASE("[GaussianSplatting][SHRoute][SceneTree][RequiresGPU] SH colours on the route do not depend on the scenes drawn before (#1618)") {
+	if (RenderingServer::get_singleton() == nullptr) {
+		FAIL("RenderingServer unavailable in a [SceneTree][RequiresGPU] case");
+		return;
+	}
+	GaussianSplatManager *manager = GaussianSplatManager::get_singleton();
+	RenderingDevice *rd = manager ? manager->get_primary_rendering_device() : nullptr;
+	if (rd == nullptr) {
+		FAIL("Primary RenderingDevice unavailable in a [SceneTree][RequiresGPU] case");
+		return;
+	}
+	const QuantizationConfig saved_quantization = g_quantization_config;
+	// Band-1 quantized off-axis first (C2b): red when it ran alone.
+	g_quantization_config.per_chunk_quantization = true;
+	TestSHEncoding::check_band1_against_reference(rd, Vector3(1.2f, 0.9f, -3.0f), true, "order: first, quantized off-axis (C2b)");
+	// The PLY degree-1 quantized case, then Band-1 unquantized off-axis on C1: red in that order.
+	TestPLYSHDegreeStride::_check_view_dependent_colour(rd, 1, true);
+	g_quantization_config.per_chunk_quantization = false;
+	TestSHEncoding::check_band1_against_reference(rd, Vector3(1.2f, 0.9f, -3.0f), false, "order: after PLY, unquantized off-axis (C1)",
+			TestGaussianSplatting::GsRouteCase::C1_NODE);
+	g_quantization_config = saved_quantization;
 }
 
 TEST_CASE("[GaussianSplatting][SHEncoding] GPU byte sizing rejects overflow and covers every aligned upload byte") {

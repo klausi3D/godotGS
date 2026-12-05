@@ -1389,7 +1389,7 @@ def _check_sh_snorm10_binning(failures: list[str], binning: str, sh_glsl: str) -
         failures.append("SH SNORM10 contract: binning shaders still reference the retired SH_ENCODING_RGB9E5")
     # The SH view direction (#1063, camera -> splat) is deliberately NOT pinned here: it is a
     # property of the rendered result, asserted against the reference formula by the
-    # RendererSceneTree GPU case in test_sh_encoding.h. A source-spelling pin would reject
+    # RouteSHSceneTree GPU case in test_sh_encoding.h. A source-spelling pin would reject
     # equivalent refactors without adding coverage.
 
 
