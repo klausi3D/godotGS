@@ -90,16 +90,19 @@ def _check_date(value, where: str) -> None:
         raise ProvenanceError(f"{where} is not a calendar date: {value!r}") from exc
 
 
-def check_approval(approval, item: str, where: str) -> None:
-    """``owner_approval`` must be {date, item, by} and name exactly this item."""
+def check_approval(approval, item, where: str) -> None:
+    """``owner_approval`` must be {date, item, by} and name this item (``item`` may be a set of names:
+    a published file carries the approval of the plan item that made it)."""
     if not isinstance(approval, dict):
         raise ProvenanceError(f"{where}: owner_approval is missing; this source class needs the owner's approval per item")
     for key in ("date", "item", "by"):
         if not isinstance(approval.get(key), str) or not approval[key].strip():
             raise ProvenanceError(f"{where}: owner_approval.{key} is missing or empty")
     _check_date(approval["date"], f"{where}: owner_approval.date")
-    if approval["item"] != item:
-        raise ProvenanceError(f"{where}: owner_approval is for {approval['item']!r}, not for {item!r}")
+    names = {item} if isinstance(item, str) else set(item)
+    if approval["item"] not in names:
+        shown = " or ".join(sorted(repr(n) for n in names))
+        raise ProvenanceError(f"{where}: owner_approval is for {approval['item']!r}, not for {shown}")
 
 
 def check_license(license_info, where: str) -> None:
@@ -112,7 +115,7 @@ def check_license(license_info, where: str) -> None:
         raise ProvenanceError(f"{where}: license.url must be an https URL")
 
 
-def check_source(source_class, item: str, approval, license_info, paths: Iterable[str], where: str) -> None:
+def check_source(source_class, item, approval, license_info, paths: Iterable[str], where: str) -> None:
     """The admission rule for one item's sources. Raises ProvenanceError; returns None when admitted."""
     if source_class not in SOURCE_CLASSES:
         raise ProvenanceError(f"{where}: unknown source class {source_class!r}; expected one of {', '.join(SOURCE_CLASSES)}")
@@ -221,7 +224,9 @@ def validate_manifest(manifest, media_name: str, identity: dict, where: str) -> 
         if not isinstance(capture.get("build"), str) or not capture["build"].strip():
             bad("capture.build (the build or tool that made it) is missing")
     try:
-        check_source(manifest.get("source_class"), media_name, manifest.get("owner_approval"),
+        # The approval names the file, or the plan item recorded in "item" that produced it (make_media.py).
+        names = {media_name} | ({manifest["item"]} if isinstance(manifest.get("item"), str) else set())
+        check_source(manifest.get("source_class"), names, manifest.get("owner_approval"),
                      manifest.get("license"), _declared_paths(manifest), where)
     except ProvenanceError as exc:
         problems.append(str(exc))

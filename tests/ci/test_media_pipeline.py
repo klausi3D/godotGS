@@ -279,6 +279,28 @@ class FullRun(Temp):
                 self.assertNotIn(local, text)
             self.assertIn("<out>", text)
 
+    def test_approved_private_item_writes_valid_manifests(self):
+        # The approval names the plan item (M2a); every output manifest must still validate (Codex, PR #1625).
+        gen = self.synthetic_world()
+        binary = self.tmp / "godot.x86_64"
+        binary.write_bytes(b"binary")
+        plan = json.loads(make_media.DEFAULT_PLAN.read_text(encoding="utf-8"))
+        item = next(i for i in plan["items"] if i["id"] == "M2a")
+        item["source"] = {"class": "private"}
+        item["owner_approval"] = {"date": "2026-12-05", "item": "M2a", "by": "owner"}
+        plan_path = self.tmp / "plan.json"
+        plan_path.write_text(json.dumps(plan), encoding="utf-8")
+        out = self.tmp / "out"
+        argv = ["--plan", str(plan_path), "--item", "M2a", "--out", str(out), "--godot-binary", str(binary),
+                "--build-flavor", "target=editor optimize=speed_trace", "--world", str(gen / "world.gsplatworld")]
+        with mock.patch.object(make_media, "check_out_dir", lambda o, repo=ROOT: Path(o)),                 contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(make_media.main(argv, runner=FakeRunner()), 0)
+        manifests = sorted((out / "publish").glob("*" + prov.MANIFEST_SUFFIX))
+        self.assertEqual(len(manifests), 4)
+        for path in manifests:
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(manifest["owner_approval"]["item"], "M2a")
+
     def test_failed_step_fails_the_run(self):
         gen = self.synthetic_world()
         binary = self.tmp / "godot.x86_64"

@@ -22,7 +22,8 @@ For every file under ``docs/assets/images/``, ``docs/assets/media/`` and ``docs/
 3. every sidecar has its medium (an orphaned sidecar is a stale claim).
 
 And every reference to ``assets/{images,media,videos}/...`` in the published docs pages
-(``docs/**/*.md`` outside the unpublished trees), the theme overrides (``overrides/**/*.html``) and
+(``docs/**/*.md`` minus what ``scripts/stage_public_docs.py`` excludes from the site, read from that
+module rather than copied; a page that cannot be read is a violation), the theme overrides (``overrides/**/*.html``) and
 ``README.md`` must name a file that exists. References inside fenced code blocks are examples, not
 embeds, and are skipped.
 
@@ -45,10 +46,9 @@ from typing import Dict, List, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 PROVENANCE_MODULE = ROOT / "scripts" / "media" / "provenance.py"
+STAGE_MODULE = ROOT / "scripts" / "stage_public_docs.py"
 
 MEDIA_DIRS = ("images", "media", "videos")
-# docs/ trees that are not published on the site (scripts/build_docs_site.py excludes them).
-UNPUBLISHED_DOCS = ("agent_memory", "archive", "reports", "programs")
 REFERENCE_PATTERN = re.compile(
     r"assets/(?P<dir>images|media|videos)/(?P<rest>[^\s\"'()\[\]<>{}|\\]+\.[A-Za-z0-9]+)"
 )
@@ -63,6 +63,16 @@ def _load_provenance(path: Path = PROVENANCE_MODULE):
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def _publish_exclusions():
+    """The site's own exclusion rule (scripts/stage_public_docs.py), never a copy of its list."""
+    if not STAGE_MODULE.is_file():
+        raise SystemExit(f"missing docs staging module: {STAGE_MODULE}")
+    spec = importlib.util.spec_from_file_location("gs_stage_public_docs", STAGE_MODULE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return lambda rel: module.should_exclude(rel, module.DEFAULT_EXCLUSIONS)
 
 
 def _media_files(root: Path, prov) -> Tuple[List[Path], List[Path]]:
@@ -98,13 +108,12 @@ def _strip_fences(text: str) -> str:
     return "\n".join(kept)
 
 
-def _reference_sources(root: Path) -> List[Path]:
+def _reference_sources(root: Path, excluded) -> List[Path]:
     sources: List[Path] = []
     docs = root / "docs"
     if docs.is_dir():
         for path in sorted(docs.rglob("*.md")):
-            rel = path.relative_to(docs).parts
-            if rel and rel[0] in UNPUBLISHED_DOCS:
+            if excluded(path.relative_to(docs)):
                 continue
             sources.append(path)
     overrides = root / "overrides"
@@ -116,12 +125,14 @@ def _reference_sources(root: Path) -> List[Path]:
     return sources
 
 
-def _references(root: Path) -> Dict[str, List[str]]:
+def _references(root: Path, excluded, problems: List[str]) -> Dict[str, List[str]]:
     found: Dict[str, List[str]] = {}
-    for source in _reference_sources(root):
+    for source in _reference_sources(root, excluded):
         try:
             text = source.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+        except (OSError, UnicodeDecodeError) as exc:
+            # An unread page is an incomplete scan, never a clean one.
+            problems.append(f"{source.relative_to(root).as_posix()}: cannot be read as UTF-8, so its media references were not checked ({exc})")
             continue
         if source.suffix == ".md":
             text = _strip_fences(text)
@@ -131,8 +142,9 @@ def _references(root: Path) -> Dict[str, List[str]]:
     return found
 
 
-def check(root: Path, prov=None) -> Tuple[int, List[str]]:
+def check(root: Path, prov=None, excluded=None) -> Tuple[int, List[str]]:
     prov = prov or _load_provenance()
+    excluded = excluded or _publish_exclusions()
     media, manifests = _media_files(root, prov)
     if not media:
         return 2, ["docs media provenance: no medium found under docs/assets/{images,media,videos}; nothing was checked"]
@@ -158,7 +170,7 @@ def check(root: Path, prov=None) -> Tuple[int, List[str]]:
         medium = sidecar.with_name(sidecar.name[: -len(prov.MANIFEST_SUFFIX)])
         if medium.resolve() not in media_set:
             problems.append(f"{sidecar.relative_to(root).as_posix()}: orphaned manifest; {medium.name} does not exist")
-    references = _references(root)
+    references = _references(root, excluded, problems)
     for target, pages in sorted(references.items()):
         if not (root / target).is_file():
             problems.append(f"{target}: embedded by {', '.join(sorted(set(pages)))} but does not exist")

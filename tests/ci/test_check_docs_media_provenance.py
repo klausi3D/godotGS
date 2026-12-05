@@ -108,6 +108,14 @@ class ValidTree(TreeCase):
         self.page.write_text("```html\n<source src=\"../assets/videos/missing.webm\">\n```\n", encoding="utf-8")
         self.assertGreen()
 
+    def test_pages_the_site_does_not_publish_are_skipped(self):
+        # The exclusions come from scripts/stage_public_docs.py (Codex, PR #1625), e.g. "**/archive".
+        for rel in ("nested/archive/old.md", "reports/audit.md", "agent_memory/note.md"):
+            path = self.root / "docs" / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("![gone](assets/images/gone.webp)\n", encoding="utf-8")
+        self.assertGreen()
+
     def test_approved_cc_by_passes(self):
         manifest = manifest_for("shot.webp", IMAGE, source_class="cc_by_public",
                                 license={"name": "CC BY 4.0", "url": "https://creativecommons.org/licenses/by/4.0/", "credit": "someone"},
@@ -211,6 +219,18 @@ class Defects(TreeCase):
         path = self.add("images/shot.webp", IMAGE)
         path.with_name(path.name + prov.MANIFEST_SUFFIX).write_text("{not json", encoding="utf-8")
         self.assertRed("unreadable manifest")
+
+    def test_unreadable_page_is_red(self):
+        # An unread page is an incomplete scan (Codex, PR #1625): its references must not vanish.
+        self.page.write_bytes(b"![missing](assets/images/missing.webp)\n\xff\xfe broken\n")
+        self.assertRed("cannot be read as UTF-8")
+
+    def test_approval_naming_the_plan_item_passes(self):
+        # make_media.py copies the plan item's approval (item "M2a") into every output manifest.
+        manifest = manifest_for("shot.webp", IMAGE, source_class="private", item="M2a",
+                                owner_approval={"date": "2026-12-05", "item": "M2a", "by": "owner"})
+        self.add("images/shot.webp", IMAGE, manifest)
+        self.assertGreen()
 
     def test_nothing_to_check_is_not_a_pass(self):
         for path in (self.root / "docs" / "assets").rglob("*"):
