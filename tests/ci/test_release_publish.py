@@ -55,6 +55,7 @@ class FakeGitHub:
         self.lose_upload: Optional[str] = None  # answer OK, keep nothing
         self.stuck_upload: Optional[str] = None  # keep it in state "starter"
         self.create_as_published = False
+        self.lose_update_answer = False  # apply the publishing PATCH, then fail its answer
         self.calls: List[str] = []
 
     def add_published(self, tag: str, names: List[str]) -> int:
@@ -78,6 +79,9 @@ class FakeGitHub:
     # The API surface release_publish uses.
     def list_releases(self) -> List[Dict[str, Any]]:
         return [copy.deepcopy(r) for r in self.releases.values()]
+
+    def get_release(self, release_id: int) -> Optional[Dict[str, Any]]:
+        return copy.deepcopy(self.releases.get(release_id))
 
     def release_by_tag(self, tag: str) -> Optional[Dict[str, Any]]:
         hits = [r for r in self.releases.values() if r["tag_name"] == tag and r["draft"] is False]
@@ -113,6 +117,8 @@ class FakeGitHub:
         if payload.get("draft") is False and self.release_by_tag(payload["tag_name"]) is not None:
             raise rp.PublishError("422 already_exists")
         self.releases[release_id].update(payload)
+        if self.lose_update_answer:
+            raise rp.PublishError("PATCH timed out after GitHub applied it")
         return copy.deepcopy(self.releases[release_id])
 
     def delete_release(self, release_id: int) -> None:
@@ -194,11 +200,21 @@ class Publish(_Case):
         self.assertNotIn(old, self.api.releases)
         self.assertEqual(self.api.published()[TAG]["id"], release["id"])
 
+    def test_a_publish_applied_but_unanswered_is_never_deleted(self) -> None:
+        """Codex on #1634: the PATCH went through, its answer was lost; the release is public now."""
+        self.api.lose_update_answer = True
+        with self.assertRaises(rp.PublishError):
+            self.publish()
+        self.assertIn(TAG, self.api.published(), "the now-public release was deleted as if it were a draft")
+        self.assertEqual(sorted(a["name"] for a in self.api.published()[TAG]["assets"]), sorted(NAMES))
+
     def test_a_non_draft_create_is_refused_and_removed(self) -> None:
         self.api.create_as_published = True
         with self.assertRaisesRegex(rp.PublishError, "non-draft"):
             self.publish()
         self.assertNotIn(TAG, self.api.published())
+        self.assertNotIn(STAGING, self.api.published(), "the wrongly public staging release was left")
+        self.assertEqual(self.api.calls[1:], [f"delete {self.api.next_id - 1}"], "nothing may be uploaded into it")
 
     def test_an_unpaired_plan_is_refused_before_anything_is_created(self) -> None:
         for drop in (f"godotgs-windows-x86_64-{TAG}.zip", f"godotgs-linux-x86_64-{TAG}.sha256"):

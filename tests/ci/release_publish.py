@@ -226,6 +226,10 @@ class GitHubApi:
                 return releases
             page += 1
 
+    def get_release(self, release_id: int) -> Optional[Dict[str, Any]]:
+        """The release by id, draft or not, or None when it does not exist."""
+        return self._request("GET", self._url(f"releases/{release_id}"))
+
     def release_by_tag(self, tag: str) -> Optional[Dict[str, Any]]:
         """The PUBLISHED release of `tag` (GitHub never returns a draft here), or None."""
         return self._request("GET", self._url(f"releases/tags/{urllib.parse.quote(tag, safe='')}"))
@@ -289,10 +293,12 @@ def publish(api: Any, *, tag: str, name: str, target: str, staging_tag: str, not
         "tag_name": staging_tag, "target_commitish": target, "name": name, "body": body,
         "draft": True, "prerelease": prerelease,
     })
+    if draft.get("draft") is not True:
+        # Ours, empty and under the staging tag: remove it before anything is uploaded into it.
+        api.delete_release(draft["id"])
+        raise PublishError(f"GitHub created release {draft.get('id')} as non-draft; deleted it, refusing to continue")
     published = False
     try:
-        if draft.get("draft") is not True:
-            raise PublishError(f"GitHub created release {draft.get('id')} as non-draft; refusing to continue")
         for asset_name, entry in planned.items():
             print(f"Uploading {asset_name} ({entry['size']} bytes) into draft {draft['id']}")
             api.upload_asset(draft, asset_name, entry["path"])
@@ -309,11 +315,18 @@ def publish(api: Any, *, tag: str, name: str, target: str, staging_tag: str, not
         published = True
     except BaseException:
         if not published:
+            # Codex on #1634: a PATCH GitHub applied but whose answer was lost leaves the
+            # release public. Delete only what reads back as a draft right now.
             try:
-                api.delete_release(draft["id"])
-                print(f"Deleted the staged draft {draft['id']}; no public release was changed by it.")
+                current = api.get_release(draft["id"])
+                if current is not None and current.get("draft") is True:
+                    api.delete_release(draft["id"])
+                    print(f"Deleted the staged draft {draft['id']}; no public release was changed by it.")
+                else:
+                    state = "gone" if current is None else "published"
+                    print(f"::warning::release {draft.get('id')} reads back {state}; not deleted")
             except Exception as exc:  # noqa: BLE001 -- the original failure is what matters
-                print(f"::warning::could not delete the staged draft {draft.get('id')}: {exc}")
+                print(f"::warning::could not confirm or delete the staged draft {draft.get('id')}: {exc}")
         raise
     readback = api.release_by_tag(tag)
     if readback is None or readback.get("id") != release.get("id") or readback.get("draft") is not False:
