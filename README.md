@@ -10,10 +10,6 @@
 
 godotGS is a fork of Godot 4.5 (release candidate; see [`GODOT_VERSION`](GODOT_VERSION)) with a built-in Gaussian Splatting renderer: import captured scenes, render them in the same frame as meshes and lights, and stream large splat worlds with hierarchical level of detail (HLOD). It is alpha software.
 
-<video src="https://github.com/user-attachments/assets/71542f8d-ccf6-433c-b920-66fdf9ae8c84" autoplay loop muted playsinline></video>
-
-*Historical clip: an editor screen recording from March 2026, made before the HLOD route existed. Scene lights (directional and omni) change the lighting of a splat scene. It does not show the current build.*
-
 ## What it does
 
 | Feature | What you get |
