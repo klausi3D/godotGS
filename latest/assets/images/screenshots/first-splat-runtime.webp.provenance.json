@@ -1,0 +1,17 @@
+{
+  "added_by": "#1238",
+  "capture": {
+    "build": "native Windows godotGS build of commit 0981c0a; build flags not recorded",
+    "date": "2026-10-13",
+    "gpu": "NVIDIA GeForce RTX 3090, Windows driver 32.0.15.9186",
+    "record": "docs/reference/index.md, First Splat Captures",
+    "settings": "authored project settings, fixed camera at (0, 10, 20) rotated (-20, 0, 0) degrees; 1920x1080 client"
+  },
+  "file": "first-splat-runtime.webp",
+  "kind": "image",
+  "schema": "godotgs.media_provenance.v1",
+  "sha256": "74c13ad4774ce94bf526b706c8aabcd87a196e594bd058feba909e713783c02f",
+  "source_class": "synthetic",
+  "status": "current",
+  "subject": "The 1,024-splat synthetic sample after pressing Play, with its timing overlay"
+}

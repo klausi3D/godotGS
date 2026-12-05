@@ -1,0 +1,14 @@
+{
+  "added_by": "#1238",
+  "capture": {
+    "build": "hand-authored SVG, last changed in #1238 (first added 2026-03-29)",
+    "date": "2026-10-14"
+  },
+  "file": "compatibility-evidence-ladder.svg",
+  "kind": "diagram",
+  "schema": "godotgs.media_provenance.v1",
+  "sha256": "ebeba2a412c5ca90dcc4182c23f4e0cc0d7a64fa2eaefebe0adae30485247c11",
+  "source_class": "synthetic",
+  "status": "current",
+  "subject": "Diagram of the compatibility evidence ladder with platform positions"
+}
