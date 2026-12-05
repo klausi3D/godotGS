@@ -918,6 +918,8 @@
       
         
       
+        
+      
     
     
     
@@ -1015,6 +1017,34 @@
     
   
     Color Grading Quick Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="features/large-worlds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Large Worlds (HLOD)
   
 
     
@@ -4775,7 +4805,7 @@
   <!-- HERO -->
   <header class="gsm-hero">
     <div class="gsm-wrap">
-      <span class="gsm-eyebrow">Godot 4.5 fork · in-tree module</span>
+      <span class="gsm-eyebrow">Godot 4.5-rc fork · in-tree module</span>
       <h1>Gaussian splatting,<br>native to <span class="g">Godot</span>.</h1>
       <p class="gsm-sub">Import, render, and tune splat-based scenes right inside the editor and at runtime. Bring captured reality into a real, open-source game engine.</p>
       <div class="gsm-cmd">
@@ -4801,7 +4831,7 @@
   <div class="gsm-trust">
     <div class="gsm-wrap gsm-trust-in">
       <span class="lbl">Built on the engine you know</span>
-      <span class="gsm-chip">Godot 4.5</span>
+      <span class="gsm-chip">Godot 4.5-rc</span>
       <span class="gsm-chip">Vulkan · Forward+</span>
       <span class="gsm-chip">.ply / .spz</span>
       <span class="gsm-chip">GDScript API</span>
@@ -4825,9 +4855,9 @@
       </div>
       <div class="gsm-fcard">
         <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2 3 7v10l9 5 9-5V7z"></path><path d="M3 7l9 5 9-5M12 22V12"></path></svg></div>
-        <h3>Stream millions of splats</h3>
-        <p>Streaming, distance-based LOD and per-chunk quantization are built for multi-million-splat scenes. At that density frame rates are not yet interactive — see <a href="performance/">Performance</a> for the measured numbers.</p>
-        <div class="meta">lod · quantization · fixed-size chunks</div>
+        <h3>Large worlds with HLOD</h3>
+        <p>A world with an HLOD tree draws a per-frame cut through that tree, chosen by screen-space error, and streams the node payloads it needs. Paged worlds read them from the file on demand. Objects, meshes and lights render in the same frame. See <a href="features/large-worlds/">Large worlds</a>.</p>
+        <div class="meta">hlod · paged worlds · one route</div>
       </div>
       <div class="gsm-fcard">
         <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"></path></svg></div>
@@ -4847,14 +4877,14 @@
   <!-- BENCH -->
   <section class="gsm-bench">
     <div class="gsm-wrap">
-      <span class="gsm-eyebrow">Measured, not promised</span>
+      <span class="gsm-eyebrow">Measured, not promised · historical, July 2026, before the one-route rewrite</span>
       <div class="gsm-stats">
         <div class="gsm-stat"><div class="n">12.3<span class="u"> fps</span></div><div class="l">Average frame rate · stress reference</div></div>
         <div class="gsm-stat"><div class="n">87.47<span class="u"> ms</span></div><div class="l">P99 frame time · same test</div></div>
         <div class="gsm-stat"><div class="n">RTX 3090</div><div class="l">Ryzen 7 5800X · captured 2026-07-19</div></div>
         <div class="gsm-stat"><div class="n">MIT</div><div class="l">License · fully open</div></div>
       </div>
-      <p class="gsm-cap">Stress reference, not a typical scene: <span class="mono">dense_resident_2m</span>, 4.9M visible splats across 196 instances of synthetic fixtures (not a real capture), captured 2026-07-19 on an optimized Windows build (RTX 3090 / Ryzen 7 5800X). This is a slow number, and it is the one we publish — the resident path does not reach interactive frame rates at this density. Alpha software — nightly-first, no named stable release yet. We publish the harness, not just the highlight.</p>
+      <p class="gsm-cap">Stress reference, not a typical scene: <span class="mono">dense_resident_2m</span>, 4.9M visible splats across 196 instances of synthetic fixtures (not a real capture), captured 2026-07-19 on an optimized Windows build (RTX 3090 / Ryzen 7 5800X). This is a slow number, and it is the one we publish — on that build the resident path did not reach interactive frame rates at this density. <strong>Historical:</strong> the renderer has since been rebuilt around one route, and no capture on the current route has been published yet. Alpha software — nightly-first, no named stable release yet. We publish the harness, not just the highlight.</p>
     </div>
   </section>
 
