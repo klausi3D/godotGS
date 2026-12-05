@@ -21,8 +21,9 @@ evaluator here, keyed by its ID. The rules:
   PASS. Without a summary there is nothing to judge: NOT_RUN.
 * `verdict` covers every entry. `enforced_verdict` covers only entries whose
   `mode` is `hard`; with none it is NOT_RUN, never PASS. Until BV-14 makes the
-  correctness gates hard every entry is `report_only`, so the lane reports
-  this verdict and does not exit on it.
+  correctness gates hard every entry is `report_only`. `verdict` is still
+  required: `dispatch_lane.py summarize` fails a full run's job unless it is
+  PASS (`job_verdict`); `enforced_verdict` is reported alongside unchanged.
 
 V7 is judged on the measured rows of each repetition
 (`passes[].settings`). The load rows before the first pass
@@ -447,7 +448,10 @@ def m1_settle(entry: dict, limit: Any, ctx: Ctx) -> Result:
         for c in p.get("checkpoints") or []:
             seen += 1
             label = f"pass {p.get('pass_index')} {c.get('checkpoint')}"
-            if c.get("evidence_verdict", "VALID") != "VALID":
+            # #1468: an absent evidence_verdict is not_measured, never VALID.
+            if "evidence_verdict" not in c:
+                absent.append(f"{label}: evidence_verdict not_measured")
+            elif c["evidence_verdict"] != "VALID":
                 problems.append(f"{label}: {c['evidence_verdict']}")
             fit = c.get("cap_fit")
             if not isinstance(fit, dict):
