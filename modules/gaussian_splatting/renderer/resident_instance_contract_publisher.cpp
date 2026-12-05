@@ -30,6 +30,7 @@
 #include "../core/gs_project_settings.h"
 #include "core/config/project_settings.h"
 #include "core/object/worker_thread_pool.h"
+#include "core/templates/hashfuncs.h"
 #include "servers/rendering/rendering_device.h"
 
 #include <algorithm>
@@ -2028,6 +2029,19 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     return gs_hlod_bundle::hlod_contract_change_action(change);
 }
 
+// #1630: the signature of a draw list as uploaded, its record count and its bytes (DrawnNodeGPU has no padding). It keys the
+// content generation publish_hlod_bundle() derives, so it must change whenever the uploaded list does.
+static uint64_t hlod_draw_list_signature(const DrawnNodeGPU *p_records, uint32_t p_count) {
+    static_assert(sizeof(DrawnNodeGPU) == 32, "DrawnNodeGPU must stay padding-free for its byte signature");
+    uint64_t signature = _mix_generation(0x3c6ef372fe94f82bULL, p_count);
+    if (p_count > 0 && p_records) {
+        const int bytes = int(uint64_t(p_count) * sizeof(DrawnNodeGPU));
+        signature = _mix_generation(signature, hash_murmur3_buffer(p_records, bytes, 0x9747b28cu));
+        signature = _mix_generation(signature, hash_murmur3_buffer(p_records, bytes, 0x85ebca6bu));
+    }
+    return signature;
+}
+
 // The bundle of a frame that draws no world splats: the relative bundle with an empty world draw list, plus this view's
 // object records when given. Every world kind idles the same way since PR-11a-1 deleted path (c) (the canonical
 // GPU-culled whole-tree copy a whole-tree world used to fall back to): a refused view never draws a whole tree.
@@ -2073,6 +2087,7 @@ bool GaussianSplatRenderer::idle_hlod_bundle(bool p_with_instances, uint64_t p_o
             rd->buffer_update(bundle.buffers.counter_buffer, 0, sizeof(counters), counters) != OK) {
         return idle_failed("hlod_idle_bundle_upload_failed");
     }
+    bundle.draw_list_signature = hlod_draw_list_signature(state.hlod_instance_draws.ptr(), instance_records);
     if (instance_records) {
         ++state.hlod_draw_list_uploads; // The draw list now holds the objects alone (a shadow caster record may name it).
     }
@@ -2154,7 +2169,56 @@ bool GaussianSplatRenderer::publish_hlod_bundle(bool p_relative) {
     const SortBufferHandles handles = subsystem_state.sorting_pipeline->get_buffer_handles();
     bundle.buffers.sort_key_buffer = handles.keys_buffer;
     bundle.buffers.sort_value_buffer = handles.indices_buffer;
-    bundle.buffers.hlod_content_generation = ++state.hlod_content_serial;
+    // #1630: the content generation is derived from what this publication binds, not counted per publication. A route frame
+    // publishes the bundle up to four times (the route entry's idle bundle, the view's idle bundle, its cut, the frame's
+    // restore), so a per-publication serial moved by 4 every frame on a static scene and every consumer keyed on it (the tile
+    // stage's descriptor caches) treated the content as new each frame. The same list, rows, buffers and budget give the same
+    // value; a change to any of them gives another. hlod_content_serial still counts the publications.
+    ++state.hlod_content_serial;
+    {
+        const auto &b = bundle.buffers;
+        uint64_t generation = 0x510e527fade682d1ULL;
+        auto mix = [&generation](uint64_t p_value) { generation = _mix_generation(generation, p_value); };
+        auto mix_rid = [&mix](const RID &p_rid) { mix(p_rid.is_valid() ? p_rid.get_id() : 0ULL); };
+        // The draw list as uploaded, the frame its offsets are in, and the bundle that holds it.
+        mix(bundle.draw_list_signature);
+        mix(b.hlod_draw_count);
+        mix(b.hlod_origin_revision);
+        mix(b.hlod_source_generation);
+        mix(bundle.generation);
+        mix(state.hlod_bundle_builds);
+        mix(bundle.quantized ? 1u : 0u);
+        // Every buffer the publication binds (a rebuild, a region refresh or a sorter rebuild replaces some of them).
+        for (const RID *rid : { &b.hlod_draw_entry_buffer, &b.hlod_page_table_buffer, &b.hlod_page_owner_buffer, &b.instance_buffer,
+                     &b.region_override_buffer, &b.instance_grading_buffer, &b.asset_meta_buffer, &b.asset_chunk_index_buffer,
+                     &b.chunk_meta_buffer, &b.visible_chunk_buffer, &b.splat_ref_buffer, &b.sort_key_buffer, &b.sort_value_buffer,
+                     &b.quantization_buffer, &b.atlas_gaussian_buffer, &b.counter_buffer, &b.chunk_dispatch_buffer,
+                     &b.indirect_count_buffer, &b.instance_count_buffer }) {
+            mix_rid(*rid);
+        }
+        mix(b.hlod_relative ? 1u : 0u);
+        mix(b.quantization_required ? 1u : 0u);
+        mix(b.world_submission_active ? 1u : 0u);
+        mix(b.atlas_gaussian_count);
+        mix(b.instance_count);
+        mix(b.dispatch_chunk_count);
+        mix(b.max_visible_chunks);
+        mix(b.max_visible_splats);
+        mix(b.max_chunk_splats);
+        // The rows uploaded in place (refresh_hlod_instance_rows() above) and the asset set they name.
+        mix(state.hlod_instance_generation);
+        mix(state.hlod_instance_asset_generation);
+        mix(state.hlod_instance_row_reuploads);
+        mix(state.instance_grading_defaults_generation.load(std::memory_order_relaxed));
+        // The budget, as the resident publisher's generation carries max_splats: a budget change is a new generation even
+        // where it leaves the bundle's capacity unchanged.
+        mix(uint64_t(get_performance_settings().max_splats));
+        mix(get_hlod_view_splat_cap());
+        // 63 bits: the value is read as a non-negative signed integer where it leaves the renderer (Variant, render stats, the
+        // runtime proofs), and 0 reads as "incomplete" to every consumer.
+        generation &= 0x7fffffffffffffffULL;
+        bundle.buffers.hlod_content_generation = generation != 0 ? generation : 1u;
+    }
     if (!GaussianSplatting::InstancePipelineContract::has_sort_buffers(bundle.buffers) ||
             !GaussianSplatting::InstancePipelineContract::has_raster_buffers(bundle.buffers)) {
         release_hlod_resources();
@@ -4065,6 +4129,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             rd->buffer_update(bundle.buffers.counter_buffer, 0, sizeof(counters), counters) != OK) {
         return fallback("draw_list_upload_failed");
     }
+    bundle.draw_list_signature = hlod_draw_list_signature(bundle.draw_entries.ptr(), draw_count);
     ++state.hlod_draw_list_uploads;
     bundle.buffers.hlod_draw_count = draw_count;
     state.hlod_world_draw_records = selected_count;
