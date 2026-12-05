@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gs_test_pump.h"
+#include "gs_test_route_render.h"
 #include "test_macros.h"
 
 #include "../core/gaussian_data.h"
@@ -92,6 +93,8 @@ TEST_CASE("[GaussianSplatting][Renderer] shadow pass reports invalid atlas as sh
 // atlas-rect size (so a size check alone would not refuse it). The pass must not attempt to
 // copy a depth image into the atlas, and the atlas must keep its clear value. This stays true
 // once the real caster lands (#1095 slice 2): nothing is in the light's frustum. Tagged [SceneTree][RequiresGPU] (RendererSceneTree GPU batch); FAILs, never skips.
+// PR-11a-2c-2 (one-route ADR section 12.7): the main view is drawn by the one route (a World3D, case C2b, on a present
+// target; gs_test_route_render.h), not by a bare renderer's path (b); path (b) is not entered after the warm-up.
 // ---------------------------------------------------------------------------------------------
 namespace TestShadowFailClosed {
 
@@ -146,29 +149,25 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Shadow pass leaves the at
 		return;
 	}
 
-	Ref<GaussianSplatRenderer> renderer;
-	renderer.instantiate(rd);
-	if (!renderer.is_valid()) {
-		FAIL("renderer did not instantiate");
-		return;
-	}
-	renderer->initialize();
-	renderer->set_painterly_enabled(false);
-	renderer->set_max_splats(9);
-	if (renderer->set_gaussian_data(TestShadowFailClosed::make_opaque_cluster(Vector3(0.0f, 0.0f, -3.0f))) != OK) {
-		FAIL("set_gaussian_data failed");
-		return;
-	}
-
-	// Main view: the camera at the origin looks down -Z at the cluster.
+	// Main view: the camera at the origin looks down -Z at the cluster, drawn by the one route (C2b) on a present target.
 	const Size2i size(64, 64);
 	Projection camera_projection;
 	camera_projection.set_perspective(60.0f, 1.0f, 0.1f, 50.0f);
-	const TestGaussianSplatting::GSPumpOutcome outcome = TestGaussianSplatting::gs_pump_until([&]() {
-		return renderer->render_for_view(Transform3D(), camera_projection, RID(), size);
-	});
-	if (!outcome.ready()) {
-		FAIL(vformat("render_for_view never reported a rendered frame: %s", outcome.describe()));
+	TestGaussianSplatting::GsTestRouteRender route(TestGaussianSplatting::GsRouteCase::C2B_WORLD,
+			TestShadowFailClosed::make_opaque_cluster(Vector3(0.0f, 0.0f, -3.0f)), size, Transform3D(), camera_projection, "#1089 shadow");
+	if (!route.warm_up()) {
+		FAIL(route.get_failure());
+		return;
+	}
+	Ref<GaussianSplatRenderer> renderer = route.get_renderer();
+	if (renderer->get_device_state().rd != rd) {
+		FAIL("premise: the route's renderer draws on another device than the atlas");
+		return;
+	}
+	// One more frame of the route, so the rasterizer's depth image is this view's.
+	route.render_frame();
+	if (!route.route_drew()) {
+		FAIL("premise: the main view was not drawn by the active route (reason ", renderer->get_resource_state().hlod_reason, ")");
 		return;
 	}
 	// Premise: the rasterizer now holds the main view's depth image at the atlas-rect size.
@@ -232,6 +231,7 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Shadow pass leaves the at
 	const Transform3D light_transform(Basis(Vector3(0.0f, 1.0f, 0.0f), Math::PI), Vector3());
 	renderer->render_shadow_depth_map(light_projection, light_transform, Rect2i(Point2i(), size), atlas_fb, true);
 	const GaussianSplatRenderer::ShadowRenderResult result = renderer->get_last_shadow_render_result();
+	route.check_no_path_b();
 
 	const Vector<uint8_t> bytes = rd->texture_get_data(atlas, 0);
 	rd->free(atlas_fb);

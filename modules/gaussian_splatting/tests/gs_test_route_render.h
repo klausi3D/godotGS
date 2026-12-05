@@ -119,46 +119,44 @@ class GsTestRouteRender {
 	bool warmed_up = false;
 	uint64_t entries_at_warm_up = 0;
 
-public:
-	// p_camera is the camera's pose (camera to world), as RenderSceneDataRD::cam_transform takes it.
-	GsTestRouteRender(GsRouteCase p_case, const Ref<GaussianData> &p_data, const Size2i &p_size, const Transform3D &p_camera,
-			const Projection &p_projection, const String &p_label) :
-			target(p_size), route_case(p_case), label(p_label) {
+	// Checks the harness and the payload; false (with failure set) when the case cannot run.
+	bool _begin(bool p_has_payload) {
 		RenderingDevice *rd = RenderingDevice::get_singleton();
 		tree = SceneTree::get_singleton();
 		if (!rd || !tree || !tree->get_root() || !ProjectSettings::get_singleton()) {
 			failure = "the GPU harness with a SceneTree root is required";
-			return;
+			return false;
 		}
 		if (!target.is_valid()) {
 			failure = "present target: " + target.get_failure();
-			return;
+			return false;
 		}
-		if (p_data.is_null() || p_data->get_count() == 0) {
+		if (!p_has_payload) {
 			failure = "empty payload";
-			return;
+			return false;
 		}
 		route_settings.apply();
 		sort_device.bind(rd);
 		if (!GaussianSplatSceneDirector::get_singleton()) { owned_director = memnew(GaussianSplatSceneDirector); }
-		if (p_case == GsRouteCase::C2B_WORLD) {
-			world.instantiate();
-			world->set_gaussian_data(p_data);
-			world_node = memnew(GaussianSplatWorld3D);
-			world_node->set_auto_apply_on_ready(false);
-			world_node->set_world(world);
-			tree->get_root()->add_child(world_node);
-		} else {
-			Ref<GaussianSplatAsset> asset;
-			asset.instantiate();
-			if (asset->populate_from_gaussian_data(p_data) != OK) {
-				failure = "the payload could not be turned into an asset";
-				return;
-			}
-			object = memnew(GaussianSplatNode3D);
-			object->set_splat_asset(asset);
-			tree->get_root()->add_child(object);
-		}
+		return true;
+	}
+
+	void _add_world(const Ref<GaussianSplatWorld> &p_world) {
+		world = p_world;
+		world_node = memnew(GaussianSplatWorld3D);
+		world_node->set_auto_apply_on_ready(false);
+		world_node->set_world(world);
+		tree->get_root()->add_child(world_node);
+	}
+
+	void _add_object(const Ref<GaussianSplatAsset> &p_asset, const Transform3D &p_transform) {
+		object = memnew(GaussianSplatNode3D);
+		object->set_splat_asset(p_asset);
+		object->set_transform(p_transform);
+		tree->get_root()->add_child(object);
+	}
+
+	void _finish(const Transform3D &p_camera, const Projection &p_projection) {
 		tree->process(0.0);
 		if (world_node) {
 			world_node->apply_world();
@@ -178,6 +176,38 @@ public:
 		scene_data.cam_projection = p_projection;
 		render_data.scene_data = &scene_data;
 		render_data.render_buffers = target.get_buffers();
+	}
+
+public:
+	// p_camera is the camera's pose (camera to world), as RenderSceneDataRD::cam_transform takes it.
+	GsTestRouteRender(GsRouteCase p_case, const Ref<GaussianData> &p_data, const Size2i &p_size, const Transform3D &p_camera,
+			const Projection &p_projection, const String &p_label) :
+			target(p_size), route_case(p_case), label(p_label) {
+		if (!_begin(p_data.is_valid() && p_data->get_count() > 0)) { return; }
+		if (p_case == GsRouteCase::C2B_WORLD) {
+			Ref<GaussianSplatWorld> payload_world;
+			payload_world.instantiate();
+			payload_world->set_gaussian_data(p_data);
+			_add_world(payload_world);
+		} else {
+			Ref<GaussianSplatAsset> asset;
+			asset.instantiate();
+			if (asset->populate_from_gaussian_data(p_data) != OK) {
+				failure = "the payload could not be turned into an asset";
+				return;
+			}
+			_add_object(asset, Transform3D());
+		}
+		_finish(p_camera, p_projection);
+	}
+
+	// C1 with the caller's asset, placed at p_node_transform.
+	GsTestRouteRender(const Ref<GaussianSplatAsset> &p_asset, const Transform3D &p_node_transform, const Size2i &p_size,
+			const Transform3D &p_camera, const Projection &p_projection, const String &p_label) :
+			target(p_size), route_case(GsRouteCase::C1_NODE), label(p_label) {
+		if (!_begin(p_asset.is_valid() && p_asset->get_splat_count() > 0)) { return; }
+		_add_object(p_asset, p_node_transform);
+		_finish(p_camera, p_projection);
 	}
 
 	~GsTestRouteRender() {
