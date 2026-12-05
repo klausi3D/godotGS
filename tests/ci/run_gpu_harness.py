@@ -428,7 +428,8 @@ BATCHES: tuple[BatchSpec, ...] = (
     # [GaussianSplatting][SceneTree][RequiresGPU] join it, and a new case joining
     # that tag triple is a deliberate opt-in to this batch rather than an
     # accident. Members: the world-streaming case above, (#1054/#1063) the
-    # band-1 SH reference readback in test_sh_encoding.h, (#1089/#1095) the
+    # band-1 SH reference readback in test_sh_encoding.h (moved to
+    # RouteSHSceneTree with #1618), (#1089/#1095) the
     # shadow-atlas fail-closed readback in test_shadow_pass_isolation.h, and (#1084)
     # the performance-overlay live-values case in test_performance_overlay.h. Measured ~16 s end to end on an RTX 3090 (device bring-up
     # dominates); 180 s is ~11x, comfortably clear of the >=1.5x headroom the
@@ -436,6 +437,19 @@ BATCHES: tuple[BatchSpec, ...] = (
     # minimum, and consistent with the other SceneTree batches' budgets.
     BatchSpec("RendererSceneTree", (
             "*[GaussianSplatting][SceneTree][RequiresGPU]*",
+    ), timeout_seconds=180),
+    # #1618 (one-route PR-11a-2c): the SH colour readbacks (test_sh_encoding.h Band-1 and Partial
+    # prefixes, test_ply_sh_degree_stride.h PLY degree 1/2) draw every payload through the one
+    # route, one fresh scene per render, and the #1618 order case repeats the orders that were
+    # red. They left RendererSceneTree (same tags plus [SHRoute], so its filter no longer matches
+    # them) because together they need ~100 s: in RendererSceneTree the batch measured ~182 s,
+    # over its 180 s budget, and the budget was not raised. Measured on an RTX 3090, Vulkan, dev
+    # binary: 4 cases, 293 assertions, 99.5 s (18.4 + 23.9 + 36.4 + 20.7 s); 180 s is ~1.8x,
+    # clear of the >=1.5x headroom floor. The doctest order of the filter is the source order
+    # (PLY, then Band-1, then Partial, then the order case), so the batch itself is one process
+    # drawing PLY -> Band-1 -> Partial. Required (below), as these cases were in RendererSceneTree.
+    BatchSpec("RouteSHSceneTree", (
+            "*[GaussianSplatting][SHRoute][SceneTree][RequiresGPU]*",
     ), timeout_seconds=180),
 )
 
@@ -505,6 +519,10 @@ REQUIRED_BATCHES: frozenset[str] = frozenset({
     "Lifetime",
     "OutputCompositor",
     "RendererSceneTree",
+    # #1618: the SH colour readbacks moved here from RendererSceneTree (required); the move keeps
+    # the empty-batch, hollow-case and RID-leak checks. Local evidence (RTX 3090, Vulkan): 4 cases,
+    # 293 assertions, no hollow case.
+    "RouteSHSceneTree",
     "StreamingPipeline",  # #1195: every device-dependent Streaming Pipeline case must execute
     "WorldSceneTree",
     "SceneDirectorSceneTree",
