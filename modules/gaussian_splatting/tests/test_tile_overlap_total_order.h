@@ -21,8 +21,15 @@
 // vacuously: sort_equal_key_adjacent_pairs (equal full keys next to each other in the sorted array),
 // tile_equal_depth_adjacent_pairs (equal tile and depth), and runs_reordered (runs the sort did not
 // leave in global_idx order: the applied-proof that the permutation reached the sort).
+//
+// PR-11a-2c (one-route ADR section 12.7): the fixture is drawn by the one route, as a node scene (case C1, the
+// objects-only bundle) on a present target (gs_test_route_render.h), not by a bare renderer's path (b). Every
+// measured frame is drawn by the active route, and path (b) is not entered after the warm-up. The pairing the
+// oracle needs (global_idx values 2^16 apart) is measured by the preconditions above, so a bundle that broke it
+// would fail them rather than pass.
 
 #include "gs_test_pump.h"
+#include "gs_test_route_render.h"
 #include "test_macros.h"
 
 #include "../core/gaussian_data.h"
@@ -42,6 +49,13 @@ static constexpr int PAIRS = 65536; // 2^GS_SORT_TIE_BITS: a pair's global_idx v
 static constexpr int GRID = 256; // 256 x 256 = PAIRS positions
 static constexpr int FRAMES = 8;
 static const Vector2i RESOLUTION(640, 360);
+static constexpr TestGaussianSplatting::GsRouteCase ROUTE_CASE = TestGaussianSplatting::GsRouteCase::C1_NODE;
+
+static Projection _projection() {
+	Projection projection;
+	projection.set_perspective(60.0f, float(RESOLUTION.x) / float(RESOLUTION.y), 0.1f, 100.0f);
+	return projection;
+}
 
 struct FrameStats {
 	uint32_t passes = 0;
@@ -124,27 +138,15 @@ static RunResult _run(RenderingDevice *p_rd, const String &p_label) {
 		result.why = "fixture allocation failed";
 		return result;
 	}
-	Ref<GaussianSplatRenderer> renderer;
-	renderer.instantiate(p_rd);
-	if (!renderer.is_valid()) {
-		result.why = "renderer did not instantiate";
+	// Identity camera: it sits at the origin and looks down -Z.
+	TestGaussianSplatting::GsTestRouteRender route(ROUTE_CASE, data, RESOLUTION, Transform3D(), _projection(), p_label);
+	if (!route.warm_up(20000000)) {
+		result.why = route.get_failure();
 		return result;
 	}
-	renderer->initialize();
-	renderer->set_painterly_enabled(false);
-	renderer->set_max_splats(2 * PAIRS);
-	if (renderer->set_gaussian_data(data) != OK) {
-		result.why = "set_gaussian_data failed";
-		return result;
-	}
-	Projection projection;
-	projection.set_perspective(60.0f, float(RESOLUTION.x) / float(RESOLUTION.y), 0.1f, 100.0f);
-	const Transform3D view; // identity: the camera sits at the origin and looks down -Z
-	const TestGaussianSplatting::GSPumpOutcome outcome = TestGaussianSplatting::gs_pump_until([&]() {
-		return renderer->render_for_view(view, projection, RID(), RESOLUTION);
-	}, 20000000, 2);
-	if (!outcome.ready()) {
-		result.why = "render_for_view never reported a rendered frame: " + outcome.describe();
+	const Ref<GaussianSplatRenderer> &renderer = route.get_renderer();
+	if (renderer->get_device_state().rd != p_rd) {
+		result.why = "premise: the route's renderer draws on another device than the readback";
 		return result;
 	}
 	Ref<TileRenderer> tile = renderer->get_tile_renderer();
@@ -165,8 +167,9 @@ static RunResult _run(RenderingDevice *p_rd, const String &p_label) {
 			result.why = "tile order stats unreadable";
 			break;
 		}
-		if (!renderer->render_for_view(view, projection, RID(), RESOLUTION)) {
-			result.why = vformat("frame %d did not render", frame);
+		route.render_frame();
+		if (!route.route_drew()) {
+			result.why = vformat("frame %d was not drawn by the active route (reason %s)", frame, renderer->get_resource_state().hlod_reason);
 			break;
 		}
 		if (!renderer->copy_final_texture_to_target(target, RESOLUTION)) {
@@ -205,7 +208,7 @@ static RunResult _run(RenderingDevice *p_rd, const String &p_label) {
 	}
 	result.missing_pass_frames = tile->get_tile_order_pass_missing_frames() - missing_before;
 	p_rd->free(target);
-	renderer.unref();
+	route.check_no_path_b();
 	if (result.why.is_empty()) {
 		result.ok = true;
 	}
@@ -333,6 +336,9 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order:
 // Codex P1 on #1570: the total-order counters buffer is required. If its allocation fails, the
 // renderer must not present frames without the order pass, and the allocation must be retried.
 // The hook refuses the allocation while a resize forces the tile renderer to recreate its buffers.
+// Still a bare renderer on path (b): on the one route (gs_test_route_render.h, C1) the refusal holds, but
+// the route then refuses the view with tile_capacity_warmup_or_memory_limit before the tile stage runs, so
+// the allocation is never retried (#1619). The case moves once #1619 is fixed; its predicate stays as it is.
 TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order: a failed counters allocation refuses frames and is retried (#1544)") {
 	using namespace TestTileOverlapTotalOrder;
 	RenderingDevice *rd = _device();
@@ -399,7 +405,8 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order:
 	}, 20000000, 1);
 	GSTileOrderTestControl::reset();
 	if (!again.ready()) {
-		FAIL("the counters buffer was never allocated again: ", again.describe());
+		FAIL("the counters buffer was never allocated again (buffer valid ", String(tile->test_tile_order_stats_buffer_valid() ? "yes" : "no"),
+				", rendered content ", String(renderer->has_rendered_content() ? "yes" : "no"), "): ", again.describe());
 		return;
 	}
 	// Every step of the recovered-pass proof must run; an unreadable counter is a failure, never a skip.

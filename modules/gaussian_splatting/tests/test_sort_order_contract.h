@@ -18,6 +18,10 @@
 //   (z) GSSortOrderTestControl::force_depth_tie_zero: the audit must count equal depth-key pairs.
 //   (a) GSSortOrderTestControl::disable_depth_order_audit: no audit pass runs; the missing audits are
 //       counted and the production predicate "every depth sort was audited" goes red.
+//
+// PR-11a-2c (one-route ADR section 12.7): the fixture is drawn by the one route, as a node scene (case C1, the
+// objects-only bundle) on a present target (gs_test_route_render.h), not by a bare renderer's path (b). Every
+// measured frame is drawn by the active route, and path (b) is not entered after the warm-up.
 
 #include "gs_test_pump.h"
 #include "test_macros.h"
@@ -61,27 +65,15 @@ static RunResult _run(RenderingDevice *p_rd, const String &p_label) {
 		result.why = "fixture allocation failed";
 		return result;
 	}
-	Ref<GaussianSplatRenderer> renderer;
-	renderer.instantiate(p_rd);
-	if (!renderer.is_valid()) {
-		result.why = "renderer did not instantiate";
+	// Identity camera: it sits at the origin and looks down -Z.
+	TestGaussianSplatting::GsTestRouteRender route(ROUTE_CASE, data, RESOLUTION, Transform3D(), _projection(), p_label);
+	if (!route.warm_up(20000000)) {
+		result.why = route.get_failure();
 		return result;
 	}
-	renderer->initialize();
-	renderer->set_painterly_enabled(false);
-	renderer->set_max_splats(2 * PAIRS);
-	if (renderer->set_gaussian_data(data) != OK) {
-		result.why = "set_gaussian_data failed";
-		return result;
-	}
-	Projection projection;
-	projection.set_perspective(60.0f, float(RESOLUTION.x) / float(RESOLUTION.y), 0.1f, 100.0f);
-	const Transform3D view;
-	const TestGaussianSplatting::GSPumpOutcome outcome = TestGaussianSplatting::gs_pump_until([&]() {
-		return renderer->render_for_view(view, projection, RID(), RESOLUTION);
-	}, 20000000, 2);
-	if (!outcome.ready()) {
-		result.why = "render_for_view never reported a rendered frame: " + outcome.describe();
+	const Ref<GaussianSplatRenderer> &renderer = route.get_renderer();
+	if (renderer->get_device_state().rd != p_rd) {
+		result.why = "premise: the route's renderer draws on another device than the readback";
 		return result;
 	}
 	GaussianSplatRenderer::FrameStateProvider provider(renderer.ptr());
@@ -103,8 +95,9 @@ static RunResult _run(RenderingDevice *p_rd, const String &p_label) {
 	const uint64_t missing_before = pipeline->get_depth_order_audit_missing_sorts();
 	Vector<uint8_t> frame0;
 	for (int frame = 0; frame < FRAMES; frame++) {
-		if (!renderer->render_for_view(view, projection, RID(), RESOLUTION)) {
-			result.why = vformat("frame %d did not render", frame);
+		route.render_frame();
+		if (!route.route_drew()) {
+			result.why = vformat("frame %d was not drawn by the active route (reason %s)", frame, renderer->get_resource_state().hlod_reason);
 			break;
 		}
 		result.frames_rendered++;
@@ -140,7 +133,7 @@ static RunResult _run(RenderingDevice *p_rd, const String &p_label) {
 		result.ok = true;
 	}
 	p_rd->free(target);
-	renderer.unref();
+	route.check_no_path_b();
 	MESSAGE(vformat("%s: frames %d, depth sorts %d (not stable %d), overlap sorts %d (not stable %d), audit passes %d, missing audits %d, depth_sort_equal_key_pairs %d, frames!=frame0 %d, contract %s",
 			p_label, result.frames_rendered, int(result.depth_sorts), int(result.depth_not_stable_sorts), int(result.overlap_sorts),
 			int(result.overlap_not_stable_sorts), result.audit_passes, int(result.audit_missing_sorts), result.depth_equal_key_pairs,

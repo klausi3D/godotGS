@@ -732,6 +732,9 @@ inline bool sample_centroid_red(const Vector<uint8_t> &p_pixels, const Vector2i 
 
 // Returns centroid red for an explicit payload and camera; rejects invalid degree,
 // rendering, readback and actual storage-route premises before testing colour.
+// Still a bare renderer on path (b): on the one route (gs_test_route_render.h, C2b and C1) these
+// colour predicates do not hold and depend on the scenes drawn before in the same process (#1618).
+// The case moves once #1618 is fixed; its predicate stays as it is.
 inline bool render_payload_red(RenderingDevice *p_rd, const Ref<GaussianData> &p_data,
 		const Transform3D &p_camera, uint32_t p_expected_degree,
 		bool p_expect_quantized, float &r_red, String &r_why) {
