@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""Publish a GitHub release so that an aborted upload never leaves a partial asset set.
+
+Why this exists
+---------------
+``publish_release`` used to create the public release first and upload the assets
+into it. Run 47252830978 lost the Windows editor upload half-way: ``nightly-20261204``
+went public with ``godotgs-windows-x86_64-nightly-20261204.sha256`` and without the
+``.zip`` it describes. A user who downloads from that release gets a checksum for a
+file that does not exist, and nothing in the run said so before the release was out.
+
+The publish is now staged:
+
+1. Plan. Every file to ship must exist locally, asset names must be unique, and the
+   planned set must pair up: every ``X.sha256`` has its archive (``X.zip`` or
+   ``X.tar.xz``) and every archive has its ``X.sha256``. A plan that fails this is
+   refused before anything is created.
+2. Stage. A **draft** release is created under a staging tag name
+   (``staging-<tag>-<run>-<attempt>``). Drafts are not public and create no git tag.
+   Every asset is uploaded into the draft.
+3. Verify. The draft's assets, as GitHub reports them, must be exactly the planned
+   set: same names, state ``uploaded``, the local size, and the local sha256 where
+   GitHub reports a digest. Pairing is checked again on what GitHub holds.
+4. Publish. Only then does the existing published release of the same tag (a re-run
+   of the same nightly) get deleted -- its git tag is left alone -- and the draft is
+   renamed to the real tag and published in one ``PATCH``. The published release is
+   read back and verified again.
+
+Any failure before step 4 deletes the draft and leaves every public release exactly
+as it was. A failure between the delete and the ``PATCH`` of step 4 (two API calls
+apart, re-publish of the same tag only) leaves that tag without a release, never
+with a partial one. The ``discard`` command deletes a staged draft after a job that
+was cancelled or killed mid-stage (the workflow runs it under
+``if: failure() || cancelled()``).
+
+Usage
+-----
+    release_publish.py publish --repo OWNER/REPO --tag TAG --name NAME --target SHA
+                               --staging-tag STAGING --notes-file FILE --file PATH ...
+                               [--prerelease] [--generate-notes]
+    release_publish.py discard --repo OWNER/REPO --staging-tag STAGING
+
+``publish`` and ``discard`` read the token from ``GH_TOKEN`` or ``GITHUB_TOKEN``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence
+
+API_ROOT = "https://api.github.com"
+ARCHIVE_SUFFIXES = (".zip", ".tar.xz")
+SIDECAR_SUFFIX = ".sha256"
+UPLOADED = "uploaded"
+_CHUNK = 1024 * 1024
+
+
+class PublishError(Exception):
+    """The release cannot be published as planned; nothing public was changed by this run."""
+
+
+def sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(_CHUNK), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+# --------------------------------------------------------------------------
+# Completeness (pure)
+# --------------------------------------------------------------------------
+
+
+def _archive_stem(name: str) -> Optional[str]:
+    for suffix in ARCHIVE_SUFFIXES:
+        if name.endswith(suffix):
+            return name[: -len(suffix)]
+    return None
+
+
+def pairing_problems(names: Sequence[str]) -> List[str]:
+    """Every `X.sha256` needs its archive `X.zip`/`X.tar.xz`, and every archive its `X.sha256`."""
+    present = set(names)
+    problems = []
+    for name in sorted(present):
+        if name.endswith(SIDECAR_SUFFIX):
+            stem = name[: -len(SIDECAR_SUFFIX)]
+            if not any(stem + suffix in present for suffix in ARCHIVE_SUFFIXES):
+                problems.append(f"checksum {name} has no archive {stem}.zip or {stem}.tar.xz")
+        stem = _archive_stem(name)
+        if stem is not None and stem + SIDECAR_SUFFIX not in present:
+            problems.append(f"archive {name} has no checksum {stem}{SIDECAR_SUFFIX}")
+    return problems
+
+
+def completeness_problems(expected: Dict[str, Dict[str, Any]], assets: Sequence[Dict[str, Any]]) -> List[str]:
+    """What keeps `assets` (GitHub's view of a release) from being exactly `expected`.
+
+    `expected` maps asset name -> {"size": int, "sha256": hex}. An empty list means complete.
+    """
+    problems: List[str] = []
+    if not expected:
+        problems.append("nothing to publish: the planned asset set is empty")
+    by_name: Dict[str, Dict[str, Any]] = {}
+    for asset in assets:
+        name = str(asset.get("name", ""))
+        if name in by_name:
+            problems.append(f"asset {name} is present twice")
+        by_name[name] = asset
+    for name in sorted(set(expected) - set(by_name)):
+        problems.append(f"planned asset {name} is not in the release")
+    for name in sorted(set(by_name) - set(expected)):
+        problems.append(f"release holds an unplanned asset {name}")
+    for name in sorted(set(expected) & set(by_name)):
+        asset, want = by_name[name], expected[name]
+        if asset.get("state") != UPLOADED:
+            problems.append(f"asset {name} is in state {asset.get('state')!r}, not {UPLOADED!r}")
+        if asset.get("size") != want["size"]:
+            problems.append(f"asset {name} has {asset.get('size')} bytes, the local file {want['size']}")
+        digest = asset.get("digest")
+        if digest and str(digest).lower() != f"sha256:{want['sha256']}":
+            problems.append(f"asset {name} has digest {digest}, the local file sha256:{want['sha256']}")
+    problems += pairing_problems(list(by_name))
+    return problems
+
+
+def plan(files: Sequence[str]) -> Dict[str, Dict[str, Any]]:
+    """Asset name -> {"path", "size", "sha256"} for the files to ship; refuses an unsound plan."""
+    planned: Dict[str, Dict[str, Any]] = {}
+    problems: List[str] = []
+    for raw in files:
+        path = Path(raw)
+        if not path.is_file():
+            problems.append(f"file to publish does not exist: {raw}")
+            continue
+        if path.name in planned:
+            problems.append(f"two files would publish as {path.name}")
+            continue
+        planned[path.name] = {"path": path, "size": path.stat().st_size, "sha256": sha256_of(path)}
+    if not files:
+        problems.append("nothing to publish: no --file given")
+    problems += pairing_problems(list(planned))
+    if problems:
+        raise PublishError("the planned asset set is unsound: " + "; ".join(problems))
+    return planned
+
+
+# --------------------------------------------------------------------------
+# GitHub API
+# --------------------------------------------------------------------------
+
+
+class GitHubApi:
+    """The few REST calls the publish needs. Every non-2xx answer raises."""
+
+    def __init__(self, repo: str, token: str) -> None:
+        self.repo = repo
+        self.token = token
+
+    def _request(self, method: str, url: str, body: Any = None, data_path: Optional[Path] = None) -> Any:
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {self.token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "godotgs-release-publish",
+        }
+        data: Any = None
+        handle = None
+        if data_path is not None:
+            headers["Content-Type"] = "application/octet-stream"
+            headers["Content-Length"] = str(data_path.stat().st_size)
+            handle = data_path.open("rb")
+            data = handle
+        elif body is not None:
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(body).encode("utf-8")
+        request = urllib.request.Request(url, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=900) as response:
+                raw = response.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404 and method == "GET":
+                return None
+            detail = exc.read().decode("utf-8", "replace")[:500]
+            raise PublishError(f"{method} {url} answered {exc.code}: {detail}") from exc
+        except (urllib.error.URLError, OSError) as exc:
+            raise PublishError(f"{method} {url} failed: {exc}") from exc
+        finally:
+            if handle is not None:
+                handle.close()
+        return json.loads(raw) if raw else None
+
+    def _url(self, path: str) -> str:
+        return f"{API_ROOT}/repos/{self.repo}/{path}"
+
+    def list_releases(self) -> List[Dict[str, Any]]:
+        releases: List[Dict[str, Any]] = []
+        page = 1
+        while True:
+            batch = self._request("GET", self._url(f"releases?per_page=100&page={page}")) or []
+            releases += batch
+            if len(batch) < 100:
+                return releases
+            page += 1
+
+    def release_by_tag(self, tag: str) -> Optional[Dict[str, Any]]:
+        """The PUBLISHED release of `tag` (GitHub never returns a draft here), or None."""
+        return self._request("GET", self._url(f"releases/tags/{urllib.parse.quote(tag, safe='')}"))
+
+    def generate_notes(self, tag: str, target: str) -> str:
+        answer = self._request("POST", self._url("releases/generate-notes"),
+                               {"tag_name": tag, "target_commitish": target})
+        return str((answer or {}).get("body", ""))
+
+    def create_release(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        return self._request("POST", self._url("releases"), payload)
+
+    def upload_asset(self, release: Dict[str, Any], name: str, path: Path) -> Dict[str, Any]:
+        base = str(release["upload_url"]).split("{", 1)[0]
+        return self._request("POST", f"{base}?name={urllib.parse.quote(name)}", data_path=path)
+
+    def list_assets(self, release_id: int) -> List[Dict[str, Any]]:
+        assets: List[Dict[str, Any]] = []
+        page = 1
+        while True:
+            batch = self._request("GET", self._url(f"releases/{release_id}/assets?per_page=100&page={page}")) or []
+            assets += batch
+            if len(batch) < 100:
+                return assets
+            page += 1
+
+    def update_release(self, release_id: int, payload: Dict[str, Any]) -> Dict[str, Any]:
+        return self._request("PATCH", self._url(f"releases/{release_id}"), payload)
+
+    def delete_release(self, release_id: int) -> None:
+        self._request("DELETE", self._url(f"releases/{release_id}"))
+
+
+# --------------------------------------------------------------------------
+# publish / discard
+# --------------------------------------------------------------------------
+
+
+def discard_drafts(api: Any, staging_tag: str) -> List[int]:
+    """Delete every DRAFT staged under `staging_tag`. Published releases are never touched."""
+    deleted = []
+    for release in api.list_releases():
+        if release.get("draft") is True and release.get("tag_name") == staging_tag:
+            api.delete_release(release["id"])
+            deleted.append(release["id"])
+    return deleted
+
+
+def publish(api: Any, *, tag: str, name: str, target: str, staging_tag: str, notes: str,
+            files: Sequence[str], prerelease: bool, generate_notes: bool) -> Dict[str, Any]:
+    if not staging_tag or staging_tag == tag:
+        raise PublishError("the staging tag must be set and differ from the release tag")
+    planned = plan(files)
+    expected = {n: {"size": p["size"], "sha256": p["sha256"]} for n, p in planned.items()}
+    body = notes
+    if generate_notes:
+        body = notes.rstrip("\n") + "\n\n" + api.generate_notes(tag, target)
+    # A draft left by an earlier, killed attempt of this same staging tag is not ours to reuse.
+    discard_drafts(api, staging_tag)
+    draft = api.create_release({
+        "tag_name": staging_tag, "target_commitish": target, "name": name, "body": body,
+        "draft": True, "prerelease": prerelease,
+    })
+    published = False
+    try:
+        if draft.get("draft") is not True:
+            raise PublishError(f"GitHub created release {draft.get('id')} as non-draft; refusing to continue")
+        for asset_name, entry in planned.items():
+            print(f"Uploading {asset_name} ({entry['size']} bytes) into draft {draft['id']}")
+            api.upload_asset(draft, asset_name, entry["path"])
+        problems = completeness_problems(expected, api.list_assets(draft["id"]))
+        if problems:
+            raise PublishError("the staged draft is incomplete: " + "; ".join(problems))
+        previous = api.release_by_tag(tag)
+        if previous is not None and previous.get("id") != draft["id"]:
+            print(f"Replacing the published release {previous['id']} of {tag} (its git tag is kept)")
+            api.delete_release(previous["id"])
+        release = api.update_release(draft["id"], {
+            "tag_name": tag, "target_commitish": target, "name": name, "draft": False, "prerelease": prerelease,
+        })
+        published = True
+    except BaseException:
+        if not published:
+            try:
+                api.delete_release(draft["id"])
+                print(f"Deleted the staged draft {draft['id']}; no public release was changed by it.")
+            except Exception as exc:  # noqa: BLE001 -- the original failure is what matters
+                print(f"::warning::could not delete the staged draft {draft.get('id')}: {exc}")
+        raise
+    readback = api.release_by_tag(tag)
+    if readback is None or readback.get("id") != release.get("id") or readback.get("draft") is not False:
+        raise PublishError(f"release {tag} does not read back as the published release {release.get('id')}")
+    problems = completeness_problems(expected, api.list_assets(release["id"]))
+    if problems:
+        raise PublishError(f"published release {tag} reads back incomplete: " + "; ".join(problems))
+    print(f"Published {tag} with {len(expected)} verified asset(s).")
+    return release
+
+
+# --------------------------------------------------------------------------
+# CLI
+# --------------------------------------------------------------------------
+
+
+def _token() -> str:
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    if not token:
+        raise PublishError("no GH_TOKEN or GITHUB_TOKEN in the environment")
+    return token
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("publish")
+    p.add_argument("--repo", required=True)
+    p.add_argument("--tag", required=True)
+    p.add_argument("--name", required=True)
+    p.add_argument("--target", required=True)
+    p.add_argument("--staging-tag", required=True)
+    p.add_argument("--notes-file", type=Path, required=True)
+    p.add_argument("--file", action="append", default=[], dest="files")
+    p.add_argument("--prerelease", action="store_true")
+    p.add_argument("--generate-notes", action="store_true")
+    p = sub.add_parser("discard")
+    p.add_argument("--repo", required=True)
+    p.add_argument("--staging-tag", required=True)
+    return parser
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        api = GitHubApi(args.repo, _token())
+        if args.command == "discard":
+            deleted = discard_drafts(api, args.staging_tag)
+            print(f"Deleted {len(deleted)} staged draft(s) under {args.staging_tag}: {deleted}")
+            return 0
+        publish(api, tag=args.tag, name=args.name, target=args.target, staging_tag=args.staging_tag,
+                notes=args.notes_file.read_text(encoding="utf-8"), files=args.files,
+                prerelease=args.prerelease, generate_notes=args.generate_notes)
+        return 0
+    except PublishError as exc:
+        print(f"::error::{exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
