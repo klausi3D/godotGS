@@ -30,6 +30,8 @@
 #include <limits>
 #include <random>
 #include "gs_test_streamed_world.h"
+#include "gs_test_route_render.h"
+#include "../renderer/tile_renderer.h"
 
 extern "C" int test_gpu_streaming_cpp_force_link() {
     return 0;
@@ -3466,49 +3468,27 @@ TEST_CASE("[Streaming Pipeline] Owner mismatch contract encodes remediation path
     CHECK(ResourceOwnerMismatchContract::validate(missing_owner_inputs, missing_owner_decision));
 }
 
+// #1630: on the HLOD route (C1, the objects-only bundle of a GaussianSplatNode3D, on a present target), no longer on path (b).
+// The predicate is the path (b) one: the generation settles on a static scene, and a budget change moves it.
 TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Instance content generation tracks instance pipeline budget changes") {
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (rs == nullptr) {
-        FAIL("Rendering server unavailable");
-        return;
-    }
-
-    ScopedStreamingManagerDevice manager_scope(RenderingDevice::get_singleton());
-    GaussianSplatManager *manager = manager_scope.get();
-    CHECK(manager != nullptr);
-    if (manager == nullptr) {
-        return;
-    }
-
-    RenderingDevice *primary_device = manager->get_primary_rendering_device();
-    if (primary_device == nullptr) {
-        FAIL("Primary rendering device unavailable");
-        return;
-    }
-
     const uint32_t total_gaussians = GaussianStreamingSystem::CHUNK_SIZE * 2;
     Ref<GaussianData> data = create_clustered_test_gaussian_data(total_gaussians, Vector3(-0.08f, -0.08f, -10.0f));
-    WorldBackedRendererHarness harness;
-    if (!harness.setup(data, true)) {
-        FAIL("World-backed renderer unavailable");
-        return;
-    }
-    Ref<GaussianSplatRenderer> renderer = harness.renderer;
-    CHECK(renderer.is_valid());
-    if (!renderer.is_valid()) {
-        harness.teardown();
-        return;
-    }
-
-    Transform3D cam_transform;
     Projection projection;
     projection.set_perspective(60.0f, 1.0f, 0.1f, 5000.0f);
+    TestGaussianSplatting::GsTestRouteRender route(TestGaussianSplatting::GsRouteCase::C1_NODE, data, Size2i(512, 512),
+            Transform3D(), projection, "#1630 budget change");
+    if (!route.warm_up()) {
+        FAIL(route.get_failure());
+        return;
+    }
+    const Ref<GaussianSplatRenderer> &renderer = route.get_renderer();
 
     uint64_t stable_generation_prev = 0;
     uint64_t stable_generation_curr = 0;
     bool rendered_stable_frame = false;
     const auto stable_generation = TestGaussianSplatting::gs_pump_until([&]() {
-        rendered_stable_frame = renderer->render_for_view(cam_transform, projection, RID(), Size2i(512, 512));
+        route.render_frame();
+        rendered_stable_frame = route.route_drew();
         if (!rendered_stable_frame) {
             return false;
         }
@@ -3520,8 +3500,8 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Instance content generat
     });
 
     if (!stable_generation.ready()) {
-        FAIL("Instance pipeline content generation did not stabilize ", stable_generation.describe());
-        renderer.unref();
+        FAIL("Instance pipeline content generation did not stabilize on the route (last two samples ", stable_generation_prev,
+                ", ", stable_generation_curr, ") ", stable_generation.describe());
         return;
     }
     CHECK(rendered_stable_frame);
@@ -3534,7 +3514,8 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Instance content generat
     uint64_t generation_after_budget_change = generation_before_budget_change;
     bool rendered_changed_frame = false;
     const auto changed_generation = TestGaussianSplatting::gs_pump_until([&]() {
-        rendered_changed_frame = renderer->render_for_view(cam_transform, projection, RID(), Size2i(512, 512));
+        route.render_frame();
+        rendered_changed_frame = route.route_drew();
         if (!rendered_changed_frame) {
             return false;
         }
@@ -3542,14 +3523,83 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Instance content generat
         return generation_after_budget_change != generation_before_budget_change;
     });
     if (!changed_generation.ready()) {
-        FAIL("Instance pipeline budget change did not advance content generation ", changed_generation.describe());
+        FAIL("Instance pipeline budget change did not advance content generation on the route ", changed_generation.describe());
+        renderer->set_max_splats(previous_max_splats);
         return;
     }
 
     CHECK(rendered_changed_frame);
     CHECK(generation_after_budget_change != generation_before_budget_change);
+    route.check_no_path_b();
+    renderer->set_max_splats(previous_max_splats);
+}
 
-    harness.teardown();
+// #1630: a static scene on the route keeps its content generation over many frames while the bundle is still published
+// every frame (route entry, view, restore). Before the fix every publication bumped it: +4 per frame, so the tile stage's
+// descriptor caches were invalidated every frame. The publication count is checked too, so a stable generation cannot come
+// from frames that published nothing.
+TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Instance content generation stays stable on a static route scene (#1630)") {
+    const uint32_t total_gaussians = GaussianStreamingSystem::CHUNK_SIZE * 2;
+    Ref<GaussianData> data = create_clustered_test_gaussian_data(total_gaussians, Vector3(-0.08f, -0.08f, -10.0f));
+    Projection projection;
+    projection.set_perspective(60.0f, 1.0f, 0.1f, 5000.0f);
+    TestGaussianSplatting::GsTestRouteRender route(TestGaussianSplatting::GsRouteCase::C1_NODE, data, Size2i(512, 512),
+            Transform3D(), projection, "#1630 static scene");
+    if (!route.warm_up()) {
+        FAIL(route.get_failure());
+        return;
+    }
+    const Ref<GaussianSplatRenderer> &renderer = route.get_renderer();
+    Ref<TileRenderer> tile = renderer->get_tile_renderer();
+    if (tile.is_null()) {
+        FAIL("the route's renderer has no tile renderer");
+        return;
+    }
+
+    // Settle first (the first route frames may still change the content), with a deadline.
+    uint64_t previous = 0;
+    uint64_t current = 0;
+    const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
+        route.render_frame();
+        if (!route.route_drew()) {
+            return false;
+        }
+        previous = current;
+        current = renderer->get_instance_pipeline_content_generation();
+        return previous != 0 && previous == current;
+    });
+    // Not fatal: the frames below then measure what the unsettled generation costs (publications, descriptor invalidations).
+    CHECK_MESSAGE(settled.ready(), "the route's content generation never settled on a static scene (last two samples ",
+            previous, ", ", current, ") ", settled.describe());
+
+    constexpr uint32_t FRAMES = 32;
+    const uint64_t generation = renderer->get_instance_pipeline_content_generation();
+    const uint64_t bundle_generation = renderer->get_instance_pipeline_buffers().hlod_content_generation;
+    const uint64_t publications_before = renderer->get_resource_state().hlod_content_serial;
+    const uint64_t descriptors_before = tile->_test_descriptor_cache_snapshot().generation;
+    uint32_t route_frames = 0;
+    uint32_t changed_frames = 0;
+    uint64_t first_changed = 0;
+    for (uint32_t frame = 0; frame < FRAMES; ++frame) {
+        route.render_frame();
+        route_frames += route.route_drew() ? 1u : 0u;
+        const uint64_t now = renderer->get_instance_pipeline_content_generation();
+        if (now != generation || renderer->get_instance_pipeline_buffers().hlod_content_generation != bundle_generation) {
+            if (changed_frames++ == 0) {
+                first_changed = now;
+            }
+        }
+    }
+    const uint64_t publications = renderer->get_resource_state().hlod_content_serial - publications_before;
+    const uint64_t descriptor_invalidations = tile->_test_descriptor_cache_snapshot().generation - descriptors_before;
+    MESSAGE("#1630 static scene over ", FRAMES, " frames: publications ", publications, ", content generation changes ",
+            changed_frames, ", tile descriptor invalidations ", descriptor_invalidations);
+    CHECK_MESSAGE(route_frames == FRAMES, "the route drew ", route_frames, " of ", FRAMES, " frames");
+    CHECK_MESSAGE(publications >= FRAMES, "the bundle was published ", publications, " times in ", FRAMES,
+            " frames: a stable generation without publications proves nothing");
+    CHECK_MESSAGE(changed_frames == 0u, "the content generation changed on ", changed_frames, " of ", FRAMES,
+            " frames of a static scene (", generation, " -> ", first_changed, ")");
+    route.check_no_path_b();
 }
 
 TEST_CASE("[Streaming Pipeline][RequiresGPU] LOD debug stats track transitions_this_frame across camera moves") {

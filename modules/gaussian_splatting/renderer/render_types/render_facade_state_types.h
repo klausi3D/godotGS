@@ -75,6 +75,10 @@ struct HlodBundle {
     // Codex F7: a buffer of this candidate was refused because it exceeds the device's storage-buffer binding range.
     bool binding_range_refused = false;
     Vector<DrawnNodeGPU> draw_entries;
+    // #1630: the draw list last uploaded to buffers.visible_chunk_buffer / counter_buffer (its record count and bytes), set
+    // by every upload. publish_hlod_bundle() derives the content generation from it, so a re-publication of the same list
+    // keeps the generation and a changed list moves it.
+    uint64_t draw_list_signature = 0;
     // CPU-only per-chunk geometry/content retained with this bundle and released by hlod_free_bundle.
     LocalVector<gs_shadow_refresh::Geometry> shadow_instance_geometry;
 };
@@ -160,6 +164,9 @@ struct ResourceState {
     uint64_t hlod_stream_frames = 0;
     uint32_t hlod_stream_nonresident_drawn = 0; // Must stay 0: a drawn node that is not resident-ready.
     uint64_t hlod_origin_revision = 0; // Revision of the last uploaded HLOD draw list (diagnostics)
+    // Publications of the route's bundle (render stat hlod_content_generation): every publish_hlod_bundle() that binds it,
+    // whether or not its content changed. The content generation itself (buffers.hlod_content_generation and
+    // instance_pipeline_content_generation) moves only with the content or the budget (#1630).
     uint64_t hlod_content_serial = 0;
     uint64_t hlod_budget_bound_frames = 0;
     uint64_t hlod_object_tail_overflow_rebuilds = 0; // Cumulative fallback warnings, once per snapshot/asset generation.
