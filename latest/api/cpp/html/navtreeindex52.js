@@ -1,5 +1,7 @@
 var NAVTREEINDEX52 =
 {
+"structGsSplatShadowCaster_1_1DeformationUniform.html#ade9f82d07b8a4a0a47fd155ea0d38a0d":[1,0,144,0,2],
+"structGsSplatShadowCaster_1_1Inputs.html":[1,0,144,1],
 "structGsSplatShadowCaster_1_1Inputs.html#a1d91c203917731feca8e1d5704bf35a2":[1,0,144,1,15],
 "structGsSplatShadowCaster_1_1Inputs.html#a1f9997016c486f83bd2202b64f578f98":[1,0,144,1,14],
 "structGsSplatShadowCaster_1_1Inputs.html#a2e06a3257a6d36e07b978791e34f10ec":[1,0,144,1,4],
@@ -247,7 +249,5 @@ var NAVTREEINDEX52 =
 "structInstanceDepthParamsGPU.html#a2783e2881020c2654e858e2845b2bd62":[1,0,165,3],
 "structInstanceDepthParamsGPU.html#a33a4d8d068f47a9484dd0b287f60f6ba":[1,0,165,4],
 "structInstanceDepthParamsGPU.html#a6b2dd36e954cf356c33d3efb7d569c14":[1,0,165,7],
-"structInstanceDepthParamsGPU.html#a778f63040503feadcf145b13e29c56f8":[1,0,165,1],
-"structInstanceDepthParamsGPU.html#a80803e69dcd41182c059a9120928dbef":[1,0,165,14],
-"structInstanceDepthParamsGPU.html#a95ba5990865d45364a38058e7382766a":[1,0,165,15]
+"structInstanceDepthParamsGPU.html#a778f63040503feadcf145b13e29c56f8":[1,0,165,1]
 };

@@ -1,5 +1,7 @@
 var NAVTREEINDEX51 =
 {
+"structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#abda2af6d9201f164f4ffb7db1710dab6":[1,0,10,11,5],
+"structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#ac92c5e7031be385ea82feab9f8f1d63d":[0,0,14,11,1],
 "structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#ac92c5e7031be385ea82feab9f8f1d63d":[1,0,10,11,1],
 "structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#ae25eedc89907b35efc38e3ad863d828c":[0,0,14,11,4],
 "structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#ae25eedc89907b35efc38e3ad863d828c":[1,0,10,11,4],
@@ -247,7 +249,5 @@ var NAVTREEINDEX51 =
 "structGsSplatShadowCaster_1_1DeformationUniform.html#a1e76cfed594037bdfdf02b3e0e96da60":[1,0,144,0,5],
 "structGsSplatShadowCaster_1_1DeformationUniform.html#a6c2f2d55797e37957b6ae3bd145afe86":[1,0,144,0,1],
 "structGsSplatShadowCaster_1_1DeformationUniform.html#a6d2a5911671cdb9878ef76cf3880630d":[1,0,144,0,0],
-"structGsSplatShadowCaster_1_1DeformationUniform.html#a8eee593d7892662950e1ae8cc47f2853":[1,0,144,0,6],
-"structGsSplatShadowCaster_1_1DeformationUniform.html#ade9f82d07b8a4a0a47fd155ea0d38a0d":[1,0,144,0,2],
-"structGsSplatShadowCaster_1_1Inputs.html":[1,0,144,1]
+"structGsSplatShadowCaster_1_1DeformationUniform.html#a8eee593d7892662950e1ae8cc47f2853":[1,0,144,0,6]
 };

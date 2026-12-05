@@ -184,6 +184,7 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "resident_atlas_source_count", "structGaussianRenderFacadeState_1_1ResourceState.html#a96c8989d1848080fa30f81ae1b5faae2", null ],
     [ "resident_chunk_meta_buffer", "structGaussianRenderFacadeState_1_1ResourceState.html#a5b86237cf7bbddb4e6238420b3c7bff9", null ],
     [ "resident_chunk_meta_buffer_size", "structGaussianRenderFacadeState_1_1ResourceState.html#adaee3353e9aab3ab0d44041e366479e0", null ],
+    [ "resident_direct_entries", "structGaussianRenderFacadeState_1_1ResourceState.html#a7691b07c2f5f126b782b0d51cb4ef86b", null ],
     [ "resident_dispatch_chunk_count", "structGaussianRenderFacadeState_1_1ResourceState.html#a5b35b472f6dcd2f12ff96777acc20abd", null ],
     [ "resident_max_chunk_splats", "structGaussianRenderFacadeState_1_1ResourceState.html#a38dd9be03aa5e461960fd8a4d7c8a113", null ],
     [ "resident_quantization_buffer", "structGaussianRenderFacadeState_1_1ResourceState.html#acd5dd187851f4551d05c8c198495ff7a", null ],

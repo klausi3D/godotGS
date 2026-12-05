@@ -1,5 +1,7 @@
 var NAVTREEINDEX38 =
 {
+"structGaussianRenderPipeline_1_1StageMetrics.html#a6ba47034194a3d38fa04a4af819a03dd":[0,0,7,10,13],
+"structGaussianRenderPipeline_1_1StageMetrics.html#a6ba47034194a3d38fa04a4af819a03dd":[1,0,6,10,13],
 "structGaussianRenderPipeline_1_1StageMetrics.html#a6bf7c7344e9290ae427547b359e7c672":[0,0,7,10,17],
 "structGaussianRenderPipeline_1_1StageMetrics.html#a6bf7c7344e9290ae427547b359e7c672":[1,0,6,10,17],
 "structGaussianRenderPipeline_1_1StageMetrics.html#a74926709fee13cca7bd85a6c1bbb5486":[0,0,7,10,4],
@@ -247,7 +249,5 @@ var NAVTREEINDEX38 =
 "structGaussianRenderState_1_1StreamingState.html#afc6300c0ca9e6efa9463b67d27a43c63":[0,0,9,3,23],
 "structGaussianRenderState_1_1StreamingState.html#afc6300c0ca9e6efa9463b67d27a43c63":[1,0,7,3,23],
 "structGaussianSHRotation_1_1Rotation.html":[0,0,10,1],
-"structGaussianSHRotation_1_1Rotation.html":[1,0,8,0],
-"structGaussianSHRotation_1_1Rotation.html#a2512af753786cc0e1a9aff36c26f7bcf":[0,0,10,1,0],
-"structGaussianSHRotation_1_1Rotation.html#a2512af753786cc0e1a9aff36c26f7bcf":[1,0,8,0,0]
+"structGaussianSHRotation_1_1Rotation.html":[1,0,8,0]
 };

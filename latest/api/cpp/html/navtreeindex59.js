@@ -1,5 +1,7 @@
 var NAVTREEINDEX59 =
 {
+"structTileRasterizerStage_1_1RasterUniformSets.html#a17f54212640ec9802ed90d8363183022":[1,0,291,0,2],
+"structTileRasterizerStage_1_1RasterUniformSets.html#aba5e7ad11d4cceb22307a2025e2c0a30":[1,0,291,0,0],
 "structTileRasterizerStage_1_1RasterUniformSets.html#af5aae2790b704cb3bbb2dead8610fd9b":[1,0,291,0,1],
 "structTileRenderParamsBuilder.html":[1,0,294],
 "structTileRenderParamsBuilder.html#a1f6d783d9fe8dced40f4f97d08479813":[1,0,294,1],
@@ -247,7 +249,5 @@ var NAVTREEINDEX59 =
 "structgs_1_1ModuleStringNames.html":[0,0,16,2],
 "structgs_1_1ModuleStringNames.html":[1,0,11,1],
 "structgs_1_1ModuleStringNames.html#a14fcd82dc9649a73331c0bd7a39dc7e5":[0,0,16,2,1],
-"structgs_1_1ModuleStringNames.html#a14fcd82dc9649a73331c0bd7a39dc7e5":[1,0,11,1,1],
-"structgs_1_1ModuleStringNames.html#a6638b993ca1e40f1f33b9a0858c14343":[0,0,16,2,5],
-"structgs_1_1ModuleStringNames.html#a6638b993ca1e40f1f33b9a0858c14343":[1,0,11,1,5]
+"structgs_1_1ModuleStringNames.html#a14fcd82dc9649a73331c0bd7a39dc7e5":[1,0,11,1,1]
 };
