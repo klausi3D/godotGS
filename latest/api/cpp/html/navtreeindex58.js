@@ -1,5 +1,7 @@
 var NAVTREEINDEX58 =
 {
+"structStreamingUploadPipeline_1_1PackTelemetry.html#ae417ead2b9a4c96cd62f928a3ab13964":[1,0,283,6,5],
+"structStreamingUploadPipeline_1_1PackTelemetry.html#ae6ac613cd7103093334f55ea05bd4bb3":[1,0,283,6,8],
 "structStreamingUploadPipeline_1_1PackTelemetry.html#aee6376cb9f87d32671da26f253aa2751":[1,0,283,6,27],
 "structStreamingUploadPipeline_1_1PackTelemetry.html#af4fa03a7dc907383a31cf76f29311316":[1,0,283,6,4],
 "structStreamingUploadPipeline_1_1PackTelemetry.html#af59bf65115b78ae84070ae984ede85d3":[1,0,283,6,29],
@@ -247,7 +249,5 @@ var NAVTREEINDEX58 =
 "structTileRasterizerStage.html#ae7e3dd524a5c414a3dc4b9773eb7c70f":[1,0,291,25],
 "structTileRasterizerStage.html#aea853cf466c4ebeb5dc6265681660816":[1,0,291,45],
 "structTileRasterizerStage.html#aed295e3b34f66ed59b18dabdc46497e7":[1,0,291,35],
-"structTileRasterizerStage.html#af6db5f04d21bf64be5bb4bb75b2d5be7":[1,0,291,30],
-"structTileRasterizerStage.html#afceab74a87ad2cb7784da1868451b63d":[1,0,291,26],
-"structTileRasterizerStage_1_1RasterUniformSets.html":[1,0,291,0]
+"structTileRasterizerStage.html#af6db5f04d21bf64be5bb4bb75b2d5be7":[1,0,291,30]
 };

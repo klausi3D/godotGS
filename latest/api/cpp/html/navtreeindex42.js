@@ -1,5 +1,7 @@
 var NAVTREEINDEX42 =
 {
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bbac9e6549f45022caba0ebc77847018f0c":[1,0,9,0,2,0,1],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bbafcdd0d0b8c02fc2d7ba76da733890361":[0,0,12,0,2,0,2],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bbafcdd0d0b8c02fc2d7ba76da733890361":[1,0,9,0,2,0,2],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#ab106d38d5a1f1c640161ba4fb6f49af9":[0,0,12,0,2,2],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#ab106d38d5a1f1c640161ba4fb6f49af9":[1,0,9,0,2,2],
@@ -247,7 +249,5 @@ var NAVTREEINDEX42 =
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html#a5cc01feaf268c10a203929d9ae4a4410":[1,0,9,18,3,2],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html#a64d61b0003958592c59e238232ff8dc8":[0,0,12,19,3,1],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html#a64d61b0003958592c59e238232ff8dc8":[1,0,9,18,3,1],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html":[0,0,12,19,1],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html":[1,0,9,18,1],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#a05bb0654836ea020e8ebc112930beb3b":[0,0,12,19,1,6]
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html":[0,0,12,19,1]
 };

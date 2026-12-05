@@ -1,5 +1,7 @@
 var NAVTREEINDEX41 =
 {
+"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a2b1a53a7b20578cb38d92ad99a54eb1c":[1,0,119,1,18],
+"structGaussianSplatSceneDirector_1_1WorldSubmission.html#a3083ed6d266c029646cf8d2ed8d7bc65":[1,0,119,1,13],
 "structGaussianSplatSceneDirector_1_1WorldSubmission.html#a3659d6c42f3236ecb0856a35cecc8ac3":[1,0,119,1,10],
 "structGaussianSplatSceneDirector_1_1WorldSubmission.html#a40d0d5eb7a9d2274d87f07129b357a68":[1,0,119,1,6],
 "structGaussianSplatSceneDirector_1_1WorldSubmission.html#a411e00c0ffb4b859107e238b210ac596":[1,0,119,1,5],
@@ -247,7 +249,5 @@ var NAVTREEINDEX41 =
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bba370716e2f46f813ed0143a0d3310e350":[1,0,9,0,2,0,3],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bbab50339a10e1de285ac99d4c3990b8693":[0,0,12,0,2,0,0],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bbab50339a10e1de285ac99d4c3990b8693":[1,0,9,0,2,0,0],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bbac9e6549f45022caba0ebc77847018f0c":[0,0,12,0,2,0,1],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bbac9e6549f45022caba0ebc77847018f0c":[1,0,9,0,2,0,1],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bbafcdd0d0b8c02fc2d7ba76da733890361":[0,0,12,0,2,0,2]
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bbac9e6549f45022caba0ebc77847018f0c":[0,0,12,0,2,0,1]
 };
