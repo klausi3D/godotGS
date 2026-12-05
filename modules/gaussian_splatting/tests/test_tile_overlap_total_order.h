@@ -336,9 +336,10 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order:
 // Codex P1 on #1570: the total-order counters buffer is required. If its allocation fails, the
 // renderer must not present frames without the order pass, and the allocation must be retried.
 // The hook refuses the allocation while a resize forces the tile renderer to recreate its buffers.
-// Still a bare renderer on path (b): on the one route (gs_test_route_render.h, C1) the refusal holds, but
-// the route then refuses the view with tile_capacity_warmup_or_memory_limit before the tile stage runs, so
-// the allocation is never retried (#1619). The case moves once #1619 is fixed; its predicate stays as it is.
+// #1619: drawn by the one route (gs_test_route_render.h, C1) on a present target; the resize is a second, smaller
+// present target. Before the fix the route kept the refused grid and refused the view with
+// tile_capacity_warmup_or_memory_limit on every later frame, so the allocation was never retried and the world stayed
+// blank. Path (b) is not entered after the warm-up.
 TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order: a failed counters allocation refuses frames and is retried (#1544)") {
 	using namespace TestTileOverlapTotalOrder;
 	RenderingDevice *rd = _device();
@@ -351,23 +352,23 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order:
 		FAIL("fixture allocation failed");
 		return;
 	}
-	Ref<GaussianSplatRenderer> renderer;
-	renderer.instantiate(rd);
-	renderer->initialize();
-	renderer->set_painterly_enabled(false);
-	renderer->set_max_splats(2 * PAIRS);
-	if (renderer->set_gaussian_data(data) != OK) {
-		FAIL("set_gaussian_data failed");
+	// A new size makes _ensure_resources() recreate its buffers; the hook refuses this one. Declared before the route
+	// helper, so it outlives the renderer.
+	const Vector2i resized(RESOLUTION.x - 64, RESOLUTION.y - 32);
+	TestGaussianSplatting::GsTestPresentTarget resized_target(resized);
+	if (!resized_target.is_valid()) {
+		FAIL("resized present target: ", resized_target.get_failure());
 		return;
 	}
-	Projection projection;
-	projection.set_perspective(60.0f, float(RESOLUTION.x) / float(RESOLUTION.y), 0.1f, 100.0f);
-	const Transform3D view;
-	const TestGaussianSplatting::GSPumpOutcome first = TestGaussianSplatting::gs_pump_until([&]() {
-		return renderer->render_for_view(view, projection, RID(), RESOLUTION);
-	}, 20000000, 2);
-	if (!first.ready()) {
-		FAIL("render_for_view never reported a rendered frame: ", first.describe());
+	const String label = "counters allocation";
+	TestGaussianSplatting::GsTestRouteRender route(ROUTE_CASE, data, RESOLUTION, Transform3D(), _projection(), label);
+	if (!route.warm_up(20000000)) {
+		FAIL(route.get_failure());
+		return;
+	}
+	const Ref<GaussianSplatRenderer> &renderer = route.get_renderer();
+	if (renderer->get_device_state().rd != rd) {
+		FAIL("premise: the route's renderer draws on another device than the GPU harness");
 		return;
 	}
 	Ref<TileRenderer> tile = renderer->get_tile_renderer();
@@ -375,22 +376,24 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order:
 		FAIL("premise: the counters buffer exists before the forced failure");
 		return;
 	}
-	// A new size makes _ensure_resources() recreate its buffers; the hook refuses this one.
-	const Vector2i resized(RESOLUTION.x - 64, RESOLUTION.y - 32);
 	const uint32_t refusals_before = GSTileOrderTestControl::refused_stats_allocations.load();
 	const uint64_t missing_before = tile->get_tile_order_pass_missing_frames();
 	GSTileOrderTestControl::refuse_stats_allocation.store(true);
 	int presented_while_refused = 0;
+	String reasons_while_refused;
 	for (int frame = 0; frame < 4; frame++) {
-		if (renderer->render_for_view(view, projection, RID(), resized)) {
+		route.render_frame_on(resized_target);
+		if (route.route_drew()) {
 			presented_while_refused++;
 		}
+		reasons_while_refused += (frame ? ", " : "") + renderer->get_resource_state().hlod_reason;
 	}
 	GSTileOrderTestControl::refuse_stats_allocation.store(false);
 	const uint32_t refusals = GSTileOrderTestControl::refused_stats_allocations.load() - refusals_before;
 	const uint64_t missing_while_refused = tile->get_tile_order_pass_missing_frames() - missing_before;
-	MESSAGE(vformat("while refused: allocations refused %d, frames presented %d of 4, tile_order_pass_missing_frames +%d, buffer valid %s",
-			refusals, presented_while_refused, int(missing_while_refused), tile->test_tile_order_stats_buffer_valid() ? "yes" : "no"));
+	MESSAGE(vformat("while refused: allocations refused %d, frames presented %d of 4, tile_order_pass_missing_frames +%d, buffer valid %s, route reasons [%s]",
+			refusals, presented_while_refused, int(missing_while_refused), tile->test_tile_order_stats_buffer_valid() ? "yes" : "no",
+			reasons_while_refused));
 	if (refusals == 0u) {
 		FAIL("applied-proof missing: the hook never refused the allocation (no buffer recreation happened)");
 		return;
@@ -398,25 +401,28 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order:
 	// Refused: no frame may be presented without the order pass, and the frames that could not run it are counted.
 	CHECK_MESSAGE(presented_while_refused == 0, "frames were presented without the total-order pass");
 	CHECK_MESSAGE(missing_while_refused > 0u, "frames that could not run the total-order pass were not counted");
-	// Retried: with the hook cleared, the renderer allocates the buffer again and the pass runs.
-	GaussianSplatting::TileOrderStatsGPU before, after;
+	// Retried: with the hook cleared, the route allocates the buffer again, draws, and the pass runs.
 	const TestGaussianSplatting::GSPumpOutcome again = TestGaussianSplatting::gs_pump_until([&]() {
-		return renderer->render_for_view(view, projection, RID(), resized) && tile->test_tile_order_stats_buffer_valid();
+		route.render_frame_on(resized_target);
+		return route.route_drew() && tile->test_tile_order_stats_buffer_valid();
 	}, 20000000, 1);
 	GSTileOrderTestControl::reset();
 	if (!again.ready()) {
 		FAIL("the counters buffer was never allocated again (buffer valid ", String(tile->test_tile_order_stats_buffer_valid() ? "yes" : "no"),
-				", rendered content ", String(renderer->has_rendered_content() ? "yes" : "no"), "): ", again.describe());
+				", rendered content ", String(renderer->has_rendered_content() ? "yes" : "no"), ", route reason ",
+				renderer->get_resource_state().hlod_reason, "): ", again.describe());
 		return;
 	}
+	MESSAGE(vformat("retried: the route drew again after %d frame(s)", again.frames));
 	// Every step of the recovered-pass proof must run; an unreadable counter is a failure, never a skip.
+	GaussianSplatting::TileOrderStatsGPU before, after;
 	if (!tile->test_read_tile_order_stats(before)) {
 		FAIL("after the retry the tile order counters are unreadable (baseline read), so the recovered pass cannot be proven");
 		return;
 	}
-	const bool rendered = renderer->render_for_view(view, projection, RID(), resized);
-	if (!rendered) {
-		FAIL("the frame after the retry did not render");
+	route.render_frame_on(resized_target);
+	if (!route.route_drew()) {
+		FAIL("the frame after the retry was not drawn by the active route (reason ", renderer->get_resource_state().hlod_reason, ")");
 		return;
 	}
 	if (!tile->test_read_tile_order_stats(after)) {
@@ -424,4 +430,5 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order:
 		return;
 	}
 	CHECK_MESSAGE(after.passes > before.passes, "the total-order pass did not run after the retry");
+	route.check_no_path_b();
 }

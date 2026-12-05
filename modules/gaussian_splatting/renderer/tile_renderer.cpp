@@ -2258,15 +2258,7 @@ Error TileRenderer::_ensure_resources(const Vector2i &p_size, int p_tile_size, R
         // every configuration. This checks the LOCAL depth_texture, not depth_texture_external -- failure
         // to SHARE depth with the main device for painterly presentation is a separate, tolerated
         // degradation and does not gate initialization.
-        const bool resources_incomplete = !render_targets.output_texture.is_valid() ||
-                !render_targets.depth_texture.is_valid() ||
-                !render_targets.normal_texture.is_valid() ||
-                !render_targets.tile_framebuffer.is_valid() ||
-                !debug_stats.debug_counter_buffer.is_valid() ||
-                !debug_stats.overflow_statistics_buffer.is_valid() ||
-                !debug_stats.debug_splat_audit_buffer.is_valid() ||
-                !debug_stats.tile_order_stats_buffer.is_valid();
-        if (resources_incomplete) {
+        if (!_has_required_grid_resources()) {
             if (!debug_stats.tile_order_stats_buffer.is_valid()) {
                 // #1544: this frame cannot run the total-order pass; it is refused (not presented)
                 // and counted, and the next frame retries the allocation.
@@ -2286,6 +2278,13 @@ Error TileRenderer::_ensure_resources(const Vector2i &p_size, int p_tile_size, R
     }
 
     return OK;
+}
+
+bool TileRenderer::_has_required_grid_resources() const {
+    return render_targets.output_texture.is_valid() && render_targets.depth_texture.is_valid() &&
+            render_targets.normal_texture.is_valid() && render_targets.tile_framebuffer.is_valid() &&
+            debug_stats.debug_counter_buffer.is_valid() && debug_stats.overflow_statistics_buffer.is_valid() &&
+            debug_stats.debug_splat_audit_buffer.is_valid() && debug_stats.tile_order_stats_buffer.is_valid();
 }
 
 int TileRenderer::_compute_adaptive_tile_size(int p_requested_tile_size, const Vector2i &p_size) {
