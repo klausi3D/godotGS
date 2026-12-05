@@ -79,6 +79,9 @@ PAINTERLY_NON_VACUITY_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_painterly_te
 RENDER_PARAM_FAMILY_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_render_param_family_producers.py"
 DOWNLOAD_BUILD_FLAVOR_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_download_build_flavor_warning.py"
 DOWNLOAD_BUILD_FLAVOR_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_check_download_build_flavor_warning.py"
+DOCS_MEDIA_PROVENANCE_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_docs_media_provenance.py"
+DOCS_MEDIA_PROVENANCE_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_check_docs_media_provenance.py"
+MEDIA_PIPELINE_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_media_pipeline.py"
 OVERRIDES_NO_INLINE_SCRIPT_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_overrides_no_inline_script.py"
 OVERRIDES_NO_INLINE_SCRIPT_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_check_overrides_no_inline_script.py"
 RENDERER_RELEASE_GATE_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_renderer_release_gates.py"
@@ -1972,6 +1975,41 @@ def _run_download_build_flavor_guard() -> tuple[bool, list[str]]:
                 output_lines = [f"Download build-flavor guard failed with exit code {code}."]
             return False, output_lines
 
+    return True, output_lines
+
+
+_UNITTEST_OK_SUMMARY = re.compile(r"(?m)^-+\r?\nRan ([1-9][0-9]*) tests? in [0-9]+(?:\.[0-9]+)?s\r?\n\r?\nOK\Z")
+
+
+def _run_docs_media_provenance_guard() -> tuple[bool, list[str]]:
+    # Every docs medium needs a provenance manifest, must not be a placeholder, and every embedded
+    # medium must exist (scripts/media/provenance.py; the 16 KB "Example: Video" test clip shipped for
+    # months). The discrimination cases and the media pipeline contracts run first, in the same lane:
+    # the guard passing proves the tree is clean today, not that the guard can still fail. A unittest
+    # exit 0 alone also describes zero cases or skips, so the summary must show a nonempty, skip-free OK.
+    missing = [
+        path.relative_to(ROOT)
+        for path in (DOCS_MEDIA_PROVENANCE_GUARD_SCRIPT, DOCS_MEDIA_PROVENANCE_TEST_SCRIPT, MEDIA_PIPELINE_TEST_SCRIPT)
+        if not path.is_file()
+    ]
+    if missing:
+        return False, [f"Missing docs media provenance file: {path}" for path in missing]
+
+    output_lines: list[str] = []
+    for script in (DOCS_MEDIA_PROVENANCE_TEST_SCRIPT, MEDIA_PIPELINE_TEST_SCRIPT):
+        code, out, err = _run_command([sys.executable, str(script)])
+        lines = [line for line in (out + err).splitlines() if line.strip()]
+        if code != 0:
+            return False, lines or [f"{script.name} failed with exit code {code}."]
+        if _UNITTEST_OK_SUMMARY.search((out + "\n" + err).rstrip("\r\n")) is None:
+            return False, lines + [f"{script.name} has no complete, nonempty success summary without skips."]
+        output_lines.append(f"{script.name}: {lines[-2] if len(lines) >= 2 else 'OK'}")
+    code, out, err = _run_command([sys.executable, str(DOCS_MEDIA_PROVENANCE_GUARD_SCRIPT)])
+    output_lines.extend(line for line in (out + err).splitlines() if line.strip())
+    if code != 0:
+        if code == 2:
+            output_lines.append("Docs media provenance guard found nothing to check (exit 2); that is not a pass.")
+        return False, output_lines or [f"Docs media provenance guard failed with exit code {code}."]
     return True, output_lines
 
 
@@ -4430,6 +4468,12 @@ def _run_optional_message_guards(cli_args: argparse.Namespace) -> int | None:
             _run_download_build_flavor_guard,
             "Download build-flavor warning guard failed.",
             "Download build-flavor warning guard passed.",
+        ),
+        (
+            True,
+            _run_docs_media_provenance_guard,
+            "Docs media provenance guard failed.",
+            "Docs media provenance guard passed.",
         ),
         (
             True,

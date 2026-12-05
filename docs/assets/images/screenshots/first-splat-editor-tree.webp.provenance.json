@@ -1,0 +1,17 @@
+{
+  "added_by": "#1238",
+  "capture": {
+    "build": "native Windows godotGS build of commit 0981c0a; build flags not recorded",
+    "date": "2026-10-13",
+    "gpu": "NVIDIA GeForce RTX 3090, Windows driver 32.0.15.9186",
+    "record": "docs/reference/index.md, First Splat Captures",
+    "settings": "project from commit 3d38249, scene, script and 1,024-splat fixture byte-identical; default editor theme, English UI, 100% scale"
+  },
+  "file": "first-splat-editor-tree.webp",
+  "kind": "image",
+  "schema": "godotgs.media_provenance.v1",
+  "sha256": "6adf714698dba885adf3c45d3113962074bed500145c4b157bbd0c899ad88a10",
+  "source_class": "synthetic",
+  "status": "current",
+  "subject": "Scene dock of the sample scene public_evaluator.tscn before Play (280x300 crop)"
+}

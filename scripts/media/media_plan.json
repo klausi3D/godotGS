@@ -1,0 +1,103 @@
+{
+  "schema": "godotgs.media_plan.v1",
+  "description": "Public media for the README and the docs site. Only 'ready' items run; a 'planned' item says what is missing. Source classes and approvals follow scripts/media/provenance.py. No item reads a real scan.",
+  "items": [
+    {
+      "id": "M1",
+      "title": "Hero loop: slow camera flight over synthetic content",
+      "status": "planned",
+      "planned_reason": "needs a hero scene with a fixed camera path (Path3D or AnimationPlayer) over synthetic content; none exists yet",
+      "source": {"class": "synthetic"}
+    },
+    {
+      "id": "M2a",
+      "title": "HLOD: blocks load in as the camera approaches a synthetic world",
+      "status": "ready",
+      "kind": "pop_capture",
+      "source": {"class": "synthetic", "description": "generate_world.py --tier A-mini --encoding plain_v3_gsq, then build_auto_tree.py (V4)"},
+      "capture": {
+        "resolution": [1920, 1080],
+        "settings": {},
+        "node": {"hlod_tau_px": 1.0},
+        "camera": {"fov_deg": 60.0, "near_m": 0.05, "far_m": 1500.0},
+        "dolly": {
+          "from": [0.0, 180.0, 420.0],
+          "to": [0.0, 6.0, 18.0],
+          "look_at": [0.0, 2.0, 0.0],
+          "steps": 240,
+          "settle_each_step": false,
+          "shot_scale": 0.5
+        }
+      },
+      "encode": {"fps": 30},
+      "outputs": [
+        {"name": "hlod-blocks-load", "formats": ["gif", "webm", "mp4", "poster_webp"], "width": 960}
+      ],
+      "caption": "HLOD streaming on a synthetic world: the camera approaches without waiting for each step, so coarse nodes are visible while finer ones load. Side panel: values from the capture's dolly.json for that frame.",
+      "notes": "The camera path is a first proposal for the A-mini extent; check the first capture before publishing."
+    },
+    {
+      "id": "M2b",
+      "title": "HLOD levels tinted (debug/show_hlod_level_tint)",
+      "status": "planned",
+      "planned_reason": "the level tint debug view exists on master (#1534), but hlod_pop_capture.gd cannot switch renderer debug properties yet",
+      "source": {"class": "synthetic"}
+    },
+    {
+      "id": "M3",
+      "title": "Benchmark flythrough with a frame-time overlay",
+      "status": "planned",
+      "planned_reason": "a benchmark lane on the current HLOD route must be chosen and measured first (the published numbers predate the one-route rewrite)",
+      "source": {"class": "synthetic"}
+    },
+    {
+      "id": "M4a",
+      "title": "Before/after: HLOD cut versus all leaves from one camera",
+      "status": "planned",
+      "planned_reason": "needs two pop-capture runs with different hlod_tau_px and a side-by-side composite",
+      "source": {"class": "synthetic"}
+    },
+    {
+      "id": "M5",
+      "title": "A large world streams: residency and frame time over a flight",
+      "status": "planned",
+      "planned_reason": "plot_trace.py exists; the flythrough trace to plot must be captured on a quiet machine",
+      "source": {"class": "synthetic"}
+    },
+    {
+      "id": "M6",
+      "title": "One frame: splats, meshes, lights and shadows (GS-COMBINED-1)",
+      "status": "planned",
+      "planned_reason": "needs a capture_plates.py kind in make_media.py",
+      "source": {"class": "synthetic"}
+    },
+    {
+      "id": "M7",
+      "title": "Editor screenshots refreshed after the one-route rewrite",
+      "status": "planned",
+      "planned_reason": "the screenshot tooling is not in the repository yet",
+      "source": {"class": "synthetic"}
+    },
+    {
+      "id": "M9",
+      "title": "Social preview 1280x640",
+      "status": "planned",
+      "planned_reason": "made from M1",
+      "source": {"class": "synthetic"}
+    },
+    {
+      "id": "M10",
+      "title": "Benchmark charts on the current route",
+      "status": "planned",
+      "planned_reason": "needs a new measurement on an optimized build on a quiet machine",
+      "source": {"class": "synthetic"}
+    },
+    {
+      "id": "M11",
+      "title": "How we test: visual baseline expected, actual, difference",
+      "status": "planned",
+      "planned_reason": "needs a triptych step over a baseline_qa visual diff",
+      "source": {"class": "synthetic"}
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "added_by": "#1210",
+  "capture": {
+    "binary_sha256": "0079520b40e3392b9c1410e34246b694622e4cd009daccc2e119a31c44ff7ca8",
+    "build": "optimized godotGS editor (optimize=speed_trace tests=yes) built from PR #1226 before it merged, based on master ab74e332; PR head 762fbe1282e differs only in a template README",
+    "date": "2026-10-09",
+    "gpu": "NVIDIA GeForce RTX 3090, Vulkan Forward+, Windows 11",
+    "record": "docs/reference/index.md, Image credits",
+    "settings": "not the defaults: black background with fog off, scene light and ground hidden, max_raster_splats_per_tile 65536, direct_light_scale and shadow_strength 0, lod/min_screen_size_pixels 0, node quality Custom (LOD bias 0.1, max render distance 100000 m, max splat count 100000000); import preset ultra, max_splats 0"
+  },
+  "file": "runtime-overlay-bicycle.webp",
+  "kind": "image",
+  "license": {
+    "credit": "Mip-NeRF 360 scene by Jonathan T. Barron, Ben Mildenhall, Dor Verbin, Pratul P. Srinivasan and Peter Hedman (CVPR 2022); splats trained from the published photos with gsplat 1.4.0 by the godotGS project",
+    "name": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "notes": "Captured before the one-route rewrite: the overlay's route and timing lines describe that build. Shows a known overlay bug (#1215): 'Total splats (source): 0' on this route.",
+  "owner_approval": {
+    "basis": "published in #1210, opened and merged by the owner on 2026-10-10; kept with credit under the 2026-12-05 decision that already published CC BY images stay",
+    "by": "klausi3D",
+    "date": "2026-10-10",
+    "item": "runtime-overlay-bicycle.webp"
+  },
+  "schema": "godotgs.media_provenance.v1",
+  "sha256": "7c052531845fd06cf160d1ecf702ed937971d1166bb7d23aa366dd64a35997b7",
+  "source_class": "cc_by_public",
+  "status": "historical",
+  "subject": "Runtime performance overlay over the \"bicycle\" scene, cropped from a 1920x1080 frame"
+}
