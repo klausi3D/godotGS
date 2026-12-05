@@ -1,6 +1,7 @@
 #pragma once
 
 #include "test_macros.h"
+#include "gs_test_route_render.h"
 #include "gs_test_setting_guard.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_asset.h"
@@ -2105,45 +2106,35 @@ TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree][RequiresGPU] Asset-back
 		return;
 	}
 
-	SceneTree *tree = SceneTree::get_singleton();
-	REQUIRE_MESSAGE(tree != nullptr, "SceneTree singleton required");
-
-	Window *root = tree->get_root();
-	REQUIRE_MESSAGE(root != nullptr, "SceneTree root window required");
-
 	Ref<GaussianSplatAsset> asset = stage1a_make_submission_test_asset(0.0f);
-	REQUIRE(asset.is_valid());
-
-	GaussianSplatNode3D *node = memnew(GaussianSplatNode3D);
-	REQUIRE(node != nullptr);
-	node->set_splat_asset(asset);
-	root->add_child(node);
-	tree->process(0.0);
-
-	Ref<GaussianSplatRenderer> renderer = node->get_renderer();
-	if (!renderer.is_valid()) {
-		FAIL("Shared renderer unavailable for the asset-backed render test. "
-				"This case is [RequiresGPU] and executes only under the --gs-gpu-test harness, which brings up a real RenderingDevice. A null renderer here means the harness failed to provide one -- that is a harness/product failure, not a reason to skip. (Previously this branch silently returned, so the case could report green having executed nothing.)");
-		root->remove_child(node);
-		memdelete(node);
-		tree->process(0.0);
+	if (asset.is_null()) {
+		FAIL("the submission test asset could not be built");
 		return;
 	}
+
+	// PR-11a-2c-2 (one-route ADR section 12.7): the node is drawn by the one route on a present target
+	// (gs_test_route_render.h, case C1), not targetless on path (b); path (b) is not entered after the warm-up.
+	Projection projection;
+	projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
+	TestGaussianSplatting::GsTestRouteRender route(asset, Transform3D(), Size2i(64, 64), Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f)),
+			projection, "asset-backed node");
+	if (!route.is_valid()) {
+		FAIL(route.get_failure());
+		return;
+	}
+	Ref<GaussianSplatRenderer> renderer = route.get_renderer();
 
 	// Sanity: the canonical asset-backed path must NOT have populated scene_state.gaussian_data
 	// directly. If this ever flips true, the regression we're guarding here has been masked by
 	// some other pathway and this test is no longer testing what it claims to test.
 	CHECK_FALSE(renderer->get_scene_state().gaussian_data.is_valid());
 
-	RenderSceneDataRD scene_data;
-	scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-	scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
-	RenderDataRD render_data;
-	render_data.scene_data = &scene_data;
-	render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-
-	renderer->render_scene_instance(&render_data);
+	if (!route.warm_up()) {
+		FAIL(route.get_failure());
+		return;
+	}
+	route.render_frame();
+	CHECK_MESSAGE(route.route_drew(), "the frame was not drawn by the active route (reason ", renderer->get_resource_state().hlod_reason, ")");
 
 	// Pre-fix behavior was: route_uid begins with COMMON_SKIP_RESIDENT_NOT_FEASIBLE,
 	// instance_contract_ready=false, has_instance_pipeline_buffers()=false.
@@ -2156,10 +2147,7 @@ TEST_CASE("[GaussianSplatting][SceneDirector][SceneTree][RequiresGPU] Asset-back
 	CHECK(stats.get("instance_backend_policy", String()) == String("resident"));
 	CHECK(bool(stats.get("instance_contract_ready", false)));
 	CHECK(renderer->has_instance_pipeline_buffers());
-
-	root->remove_child(node);
-	memdelete(node);
-	tree->process(0.0);
+	route.check_no_path_b();
 }
 
 // Regression test for Codex review comment #3294053937 on PR #387.
