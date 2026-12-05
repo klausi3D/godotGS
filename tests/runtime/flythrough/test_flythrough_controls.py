@@ -46,8 +46,6 @@ def _t0_summary() -> dict:
         p["settings_measured"] = copy.deepcopy(p["settings"])  # predates BV-13a, see test_flythrough_verdict
         p["overlap_drops_checkpoints"] = drop_window()  # predates #1393, see test_flythrough_verdict
         p["moving_coverage"] = coverage([0] * 20)  # predates the gate repair (G16), see test_flythrough_verdict
-        for cp in p["checkpoints"]:
-            cp["evidence_verdict"] = "VALID"  # predates #1454; absent is not_measured (#1468), see test_flythrough_verdict
     fl["passes"] = fl["passes"][:1]
     return summary
 

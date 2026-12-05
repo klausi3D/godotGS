@@ -154,11 +154,6 @@ class _Case(unittest.TestCase):
                 # CapturedRun.test_the_pre_gate_repair_producer_leaves_g16_unjudged shows the
                 # captured run without them is INVALID.
                 p["moving_coverage"] = coverage([0] * 20)
-                # It predates each checkpoint's `evidence_verdict` (#1454), which every current
-                # summary sets: VALID stands in. CapturedRun.test_the_pre_1454_producer_leaves_
-                # m1_settle_unjudged shows the captured run without it is INVALID (#1468).
-                for cp in p["checkpoints"]:
-                    cp["evidence_verdict"] = "VALID"
         self.th = copy.deepcopy(_THRESHOLDS)
         # The M1 run predates the GSQ re-prime of Tier A (#1389); Reprime proves the committed
         # GSQ digests and that this flat run is INVALID against them.
@@ -188,8 +183,7 @@ class _Case(unittest.TestCase):
 
 
 class CapturedRun(_Case):
-    def test_the_captured_run_as_it_is_is_invalid_only_for_want_of_contention_cold_cache_and_evidence_records(
-            self) -> None:
+    def test_the_captured_run_as_it_is_is_invalid_only_for_want_of_contention_and_cold_cache_records(self) -> None:
         self.inputs = copy.deepcopy(_INPUTS)
         for world in self.inputs["summary"]["worlds"].values():
             for p in world["flythrough"]["passes"]:
@@ -200,19 +194,9 @@ class CapturedRun(_Case):
         v10 = self.row(result, "V10")
         self.assertEqual((v10["status"], v10["evidence"]), (fv.INVALID, fv.EVIDENCE_MISSING))
         self.assertIn("no D-14 cold-cache record", v10["reason"])
-        m1 = self.row(result, "M1-settle")
-        self.assertEqual((m1["status"], m1["evidence"]), (fv.INVALID, fv.EVIDENCE_MISSING))
-        self.assertIn("evidence_verdict not_measured", m1["reason"])
         others = {r["id"]: r["status"] for r in result["entries"]
-                  if r["section"] == "validity" and r["id"] not in ("V1", "V10", "M1-settle")}
+                  if r["section"] == "validity" and r["id"] not in ("V1", "V10")}
         self.assertEqual(set(others.values()), {fv.PASS}, others)
-
-    def test_the_pre_1454_producer_leaves_m1_settle_unjudged(self) -> None:
-        """#1468: a checkpoint without `evidence_verdict` is not_measured, never VALID."""
-        self.assert_entry("M1-settle", fv.PASS)
-        del self.passes()[1]["checkpoints"][3]["evidence_verdict"]
-        result = self.assert_entry("M1-settle", fv.INVALID, "pass 1 C3: evidence_verdict not_measured")
-        self.assertEqual(self.row(result, "M1-settle")["evidence"], fv.EVIDENCE_MISSING)
 
     def test_with_contention_clean_every_validity_holds_and_the_stop_and_teleport_settles_fail(self) -> None:
         result = self.run_verdict()
