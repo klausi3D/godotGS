@@ -164,8 +164,11 @@ public:
     // drawing, so prepare_hlod_scratch()'s "warm on the canonical path" preconditions (and the texture ledger) hold
     // for the view about to be drawn. Idempotent; a resize reallocates exactly as a render would.
     Error provision_hlod_route(const Vector2i &p_viewport, RD::DataFormat p_format, uint32_t p_overlap_records);
-    // Size of the tile grid's viewport (what the last resize/render provisioned); (0,0) before the first one.
-    Vector2i get_provisioned_viewport() const { return grid_state.viewport_size; }
+    // Size of the tile grid's viewport (what the last resize/render provisioned); (0,0) before the first one, and (0,0)
+    // while the grid's required targets and buffers are not all allocated (#1619): a refused _ensure_resources() keeps the
+    // new size but releases the resources, so reporting that size let the HLOD route keep a grid it could not draw with
+    // and refuse every later frame without allocating again. Not provisioned, the route resizes, so it retries each frame.
+    Vector2i get_provisioned_viewport() const { return _has_required_grid_resources() ? grid_state.viewport_size : Vector2i(); }
     // What provision_hlod_route(.., p_overlap_records) really allocates for the overlap storage: the records are capped at
     // the configured max_overlap_records (ensure_resources does the same), and each costs the sort keys (1 or 2 words,
     // 2 with 64-bit keys) plus the values word, twice (the sorter's alternate buffers): 24 B with 64-bit keys.
@@ -574,6 +577,9 @@ private:
 	bool _update_global_tile_ranges(const RID &p_gaussian_buffer, const RID &p_sorted_indices, RenderingDevice *p_device,
 			uint32_t &r_record_count, uint32_t &r_raw_record_count, bool p_allow_sync_readback, double *r_readback_cpu_wall_ms = nullptr);
     bool _validate_tile_grid(const char *p_context) const;
+    // The set _ensure_resources() requires (#643): the colour output, the local depth and normal targets, the tile
+    // framebuffer and the per-frame diagnostic buffers, the total-order counters included (#1544).
+    bool _has_required_grid_resources() const;
     bool _validate_resource_owner(const RID &p_resource, const BufferOwnership &p_owner, RenderingDevice *p_device,
             const char *p_label) const;
     bool _validate_local_owner(const RID &p_resource, RenderingDevice *p_owner_device, RenderingDevice *p_expected_device,

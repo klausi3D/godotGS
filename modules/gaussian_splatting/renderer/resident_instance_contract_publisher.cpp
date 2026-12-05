@@ -3585,7 +3585,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // THIS view before admitting its scratch, per view and per frame (two views of different sizes alternate here).
         // provision_paged_hlod_route() keeps only the compositor scratch and the first overlap seed. This runs BEFORE the
         // route limit refusal: a smaller view must be able to shrink a grid an earlier, larger view pushed over the limit,
-        // or the route would stay refused for good.
+        // or the route would stay refused for good. #1619: a grid whose allocation was refused reports (0,0), so the next
+        // frame resizes again (one priced attempt per view and frame) instead of keeping a grid it cannot draw with.
         const Vector2i view_size = p_context.viewport_size;
         const Vector2i grid = tile->get_provisioned_viewport();
         uint64_t live_textures = 0;
