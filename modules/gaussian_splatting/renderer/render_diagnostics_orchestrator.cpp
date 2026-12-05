@@ -2048,6 +2048,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	stats["resident_atlas_reduced"] = resource_state.resident_atlas_reduced;
 	stats["resident_atlas_source_count"] = static_cast<int64_t>(resource_state.resident_atlas_source_count);
 	stats["resident_atlas_packed_count"] = static_cast<int64_t>(resource_state.resident_atlas_gaussian_count);
+	stats["resident_direct_entries"] = static_cast<int64_t>(resource_state.resident_direct_entries);
 	stats["resident_atlas_keep_ratio"] = resource_state.resident_atlas_keep_ratio;
 	stats["instance_backend_policy"] = debug_state.instance_backend_policy;
 	stats["backend_selection_reason"] = debug_state.backend_selection_reason;

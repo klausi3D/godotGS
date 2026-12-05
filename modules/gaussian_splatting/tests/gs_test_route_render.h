@@ -1,0 +1,266 @@
+/**************************************************************************/
+/*  gs_test_route_render.h                                                */
+/**************************************************************************/
+/*                         This file is part of:                          */
+/*                             GODOT ENGINE                               */
+/*                        https://godotengine.org                         */
+/**************************************************************************/
+
+#pragma once
+
+#include "gs_test_present_target.h"
+#include "gs_test_pump.h"
+#include "test_macros.h"
+
+#include "../core/gaussian_data.h"
+#include "../core/gaussian_splat_asset.h"
+#include "../core/gaussian_splat_manager.h"
+#include "../core/gaussian_splat_scene_director.h"
+#include "../core/gaussian_splat_world.h"
+#include "../lod/lod_config.h"
+#include "../nodes/gaussian_splat_node_3d.h"
+#include "../nodes/gaussian_splat_world_3d.h"
+#include "../renderer/gaussian_splat_renderer.h"
+
+#include "core/config/project_settings.h"
+#include "core/math/projection.h"
+#include "core/math/transform_3d.h"
+#include "scene/main/scene_tree.h"
+#include "scene/main/window.h"
+#include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
+#include "servers/rendering/renderer_rd/storage_rd/render_scene_data_rd.h"
+#include "servers/rendering/rendering_device.h"
+
+namespace TestGaussianSplatting {
+
+// PR-11a-2c (one-route ADR section 12.7): the C3 bare-renderer GPU tests draw their payload through the one route.
+//
+// Before, each of these tests built a bare GaussianSplatRenderer, handed it GaussianData and drew with render_for_view:
+// path (b), the resident direct publisher. Here the same payload goes into a scene and the route draws it on a real
+// present target (gs_test_present_target.h):
+//   - C2b: a GaussianSplatWorld with the payload as its resident data, shown by a GaussianSplatWorld3D (the automatic
+//     in-core HLOD tree, one-route PR-6);
+//   - C1: a GaussianSplatNode3D whose asset holds the payload (the objects-only bundle, one-route PR-1).
+// The renderer the scene obtained is the one under test: its sort, tile and output state are read exactly as before.
+//
+// Every frame after the warm-up is checked for path (b): resident_direct_entries (every entry into the resident direct
+// publisher) must not move. The warm-up itself still enters path (b) until the route's byte ledger exists (#1613); it is
+// reported as a MESSAGE, never asserted, so the #1613 fix does not turn these cases red.
+//
+// Lifetime: the present target is the first member, so it outlives the scene and its renderer.
+enum class GsRouteCase {
+	C1_NODE,
+	C2B_WORLD,
+};
+
+class GsTestRouteRender {
+	struct SortDevice {
+		GaussianSplatManager *manager = nullptr;
+		RenderingDevice *previous = nullptr;
+		bool owned = false;
+		bool set = false;
+		void bind(RenderingDevice *p_rd) {
+			manager = GaussianSplatManager::get_singleton();
+			if (!manager) {
+				manager = memnew(GaussianSplatManager);
+				owned = true;
+			}
+			previous = manager->set_primary_rendering_device_for_testing(p_rd);
+			set = true;
+		}
+		~SortDevice() {
+			if (set) { manager->set_primary_rendering_device_for_testing(previous); }
+			if (owned) { memdelete(manager); }
+		}
+	};
+
+	// The cut and the route policy at their registered defaults (the route a project gets), restored afterwards.
+	// Quantization is the caller's: the GPU-layout tests choose it per run.
+	struct DefaultRoute {
+		ProjectSettings *ps = nullptr;
+		bool had_cut = false, had_route = false, set = false;
+		Variant prev_cut, prev_route;
+		void apply() {
+			ps = ProjectSettings::get_singleton();
+			if (!ps) { return; }
+			const char *cut_key = LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH;
+			const char *route_key = "rendering/gaussian_splatting/streaming/route_policy";
+			had_cut = ps->has_setting(cut_key);
+			had_route = ps->has_setting(route_key);
+			prev_cut = had_cut ? ps->get_setting(cut_key) : Variant();
+			prev_route = had_route ? ps->get_setting(route_key) : Variant();
+			ps->set_setting(cut_key, ps->property_get_revert(cut_key));
+			ps->set_setting(route_key, ps->property_get_revert(route_key));
+			set = true;
+		}
+		~DefaultRoute() {
+			if (!set) { return; }
+			const char *cut_key = LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH;
+			const char *route_key = "rendering/gaussian_splatting/streaming/route_policy";
+			if (had_cut) { ps->set_setting(cut_key, prev_cut); } else { ps->clear(cut_key); }
+			if (had_route) { ps->set_setting(route_key, prev_route); } else { ps->clear(route_key); }
+		}
+	};
+
+	GsTestPresentTarget target;
+	DefaultRoute route_settings;
+	SortDevice sort_device;
+	SceneTree *tree = nullptr;
+	GaussianSplatSceneDirector *owned_director = nullptr;
+	Ref<GaussianSplatWorld> world;
+	GaussianSplatWorld3D *world_node = nullptr;
+	GaussianSplatNode3D *object = nullptr;
+	Ref<GaussianSplatRenderer> renderer;
+	RenderSceneDataRD scene_data;
+	RenderDataRD render_data;
+	GsRouteCase route_case;
+	String label;
+	String failure;
+	bool warmed_up = false;
+	uint64_t entries_at_warm_up = 0;
+
+public:
+	// p_camera is the camera's pose (camera to world), as RenderSceneDataRD::cam_transform takes it.
+	GsTestRouteRender(GsRouteCase p_case, const Ref<GaussianData> &p_data, const Size2i &p_size, const Transform3D &p_camera,
+			const Projection &p_projection, const String &p_label) :
+			target(p_size), route_case(p_case), label(p_label) {
+		RenderingDevice *rd = RenderingDevice::get_singleton();
+		tree = SceneTree::get_singleton();
+		if (!rd || !tree || !tree->get_root() || !ProjectSettings::get_singleton()) {
+			failure = "the GPU harness with a SceneTree root is required";
+			return;
+		}
+		if (!target.is_valid()) {
+			failure = "present target: " + target.get_failure();
+			return;
+		}
+		if (p_data.is_null() || p_data->get_count() == 0) {
+			failure = "empty payload";
+			return;
+		}
+		route_settings.apply();
+		sort_device.bind(rd);
+		if (!GaussianSplatSceneDirector::get_singleton()) { owned_director = memnew(GaussianSplatSceneDirector); }
+		if (p_case == GsRouteCase::C2B_WORLD) {
+			world.instantiate();
+			world->set_gaussian_data(p_data);
+			world_node = memnew(GaussianSplatWorld3D);
+			world_node->set_auto_apply_on_ready(false);
+			world_node->set_world(world);
+			tree->get_root()->add_child(world_node);
+		} else {
+			Ref<GaussianSplatAsset> asset;
+			asset.instantiate();
+			if (asset->populate_from_gaussian_data(p_data) != OK) {
+				failure = "the payload could not be turned into an asset";
+				return;
+			}
+			object = memnew(GaussianSplatNode3D);
+			object->set_splat_asset(asset);
+			tree->get_root()->add_child(object);
+		}
+		tree->process(0.0);
+		if (world_node) {
+			world_node->apply_world();
+			if (world->has_hlod_tree() || world_node->get_hlod_auto_tree_world_for_testing().is_null()) {
+				failure = "C2b premise: the world must have no tree of its own and get the automatic in-core tree";
+				return;
+			}
+			renderer = world_node->get_renderer();
+		} else {
+			renderer = object->get_renderer();
+		}
+		if (renderer.is_null()) {
+			failure = "the scene did not obtain its shared renderer";
+			return;
+		}
+		scene_data.cam_transform = p_camera;
+		scene_data.cam_projection = p_projection;
+		render_data.scene_data = &scene_data;
+		render_data.render_buffers = target.get_buffers();
+	}
+
+	~GsTestRouteRender() {
+		renderer.unref();
+		if (tree && tree->get_root()) {
+			for (Node *node : { static_cast<Node *>(object), static_cast<Node *>(world_node) }) {
+				if (node) {
+					tree->get_root()->remove_child(node);
+					memdelete(node);
+				}
+			}
+			tree->process(0.0);
+		}
+		world.unref();
+		if (owned_director) { memdelete(owned_director); }
+	}
+
+	GsTestRouteRender(const GsTestRouteRender &) = delete;
+	GsTestRouteRender &operator=(const GsTestRouteRender &) = delete;
+
+	bool is_valid() const { return failure.is_empty(); }
+	const String &get_failure() const { return failure; }
+	const Ref<GaussianSplatRenderer> &get_renderer() const { return renderer; }
+	const GsTestPresentTarget &get_target() const { return target; }
+
+	// True when this frame was drawn by the active route (the route's own reason and frame flag, and rendered content).
+	bool route_drew() const {
+		const auto &state = renderer->get_resource_state();
+		return state.hlod_frame_active && state.hlod_reason == String("active") && renderer->has_rendered_content() &&
+				renderer->get_instance_pipeline_buffers().hlod_relative &&
+				(route_case == GsRouteCase::C1_NODE ? state.hlod_objects_only : !state.hlod_objects_only);
+	}
+
+	// One frame of the scene on the present target.
+	void render_frame() {
+		tree->process(0.0);
+		renderer->render_scene_instance(&render_data);
+	}
+
+	// One frame on another present target (a resize). That target must be declared before this helper, so it outlives
+	// the renderer.
+	void render_frame_on(const GsTestPresentTarget &p_target) {
+		RenderDataRD other;
+		other.scene_data = &scene_data;
+		other.render_buffers = p_target.get_buffers();
+		tree->process(0.0);
+		renderer->render_scene_instance(&other);
+	}
+
+	// Pumps frames until the route draws. The path (b) entries of the warm-up are reported, not asserted (#1613).
+	bool warm_up(uint64_t p_deadline_usec = GS_PUMP_DEADLINE_USEC) {
+		if (!is_valid()) { return false; }
+		const uint64_t entries_before = renderer->get_resource_state().resident_direct_entries;
+		const GSPumpOutcome active = gs_pump_until([&]() {
+			render_frame();
+			return route_drew();
+		}, p_deadline_usec);
+		if (!active.ready()) {
+			failure = vformat("%s: the HLOD route never drew on the present target (reason %s) %s", label,
+					renderer->get_resource_state().hlod_reason, active.describe());
+			return false;
+		}
+		if (renderer->get_device_state().rd != RenderingDevice::get_singleton()) {
+			failure = label + ": the scene's renderer does not draw on the harness device";
+			return false;
+		}
+		entries_at_warm_up = renderer->get_resource_state().resident_direct_entries;
+		warmed_up = true;
+		MESSAGE(label, ": path (b) entries during the warm-up (#1613, reported only): ", entries_at_warm_up - entries_before);
+		return true;
+	}
+
+	// Entries into path (b) since the warm-up ended. Must stay 0.
+	uint64_t path_b_entries_after_warm_up() const {
+		return warmed_up ? renderer->get_resource_state().resident_direct_entries - entries_at_warm_up : UINT64_MAX;
+	}
+
+	// The check every migrated case makes at the end of its frames.
+	void check_no_path_b() const {
+		CHECK_MESSAGE(warmed_up, label, ": the route never warmed up");
+		CHECK_MESSAGE(path_b_entries_after_warm_up() == 0u, label, ": path (b) was entered ", path_b_entries_after_warm_up(),
+				" times after the warm-up");
+	}
+};
+
+} // namespace TestGaussianSplatting

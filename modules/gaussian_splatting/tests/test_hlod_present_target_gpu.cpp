@@ -221,9 +221,20 @@ static String pump_until_active(SceneTree *p_tree, const Ref<GaussianSplatRender
 			p_renderer->get_resource_state().hlod_reason, active.describe());
 }
 
-// The properties of one active main view of the route; path (b) is the resident direct publisher, whose only full pack
-// counts resident_atlas_pack_count (resident_instance_contract_publisher.cpp, publish_resident_direct_data_contract).
-static void check_active_view(const Ref<GaussianSplatRenderer> &p_renderer, uint64_t p_packs_at_activation, const String &p_what) {
+// Where path (b) stood when the route became active: its entries (resident_direct_entries, every entry into the resident
+// direct publisher) and its full packs (resident_atlas_pack_count).
+struct PathBMark {
+	uint64_t entries = 0;
+	uint64_t packs = 0;
+	static PathBMark of(const Ref<GaussianSplatRenderer> &p_renderer) {
+		const auto &state = p_renderer->get_resource_state();
+		return PathBMark{ state.resident_direct_entries, state.resident_atlas_pack_count };
+	}
+};
+
+// The properties of one active main view of the route; path (b) is the resident direct publisher
+// (resident_instance_contract_publisher.cpp, publish_resident_direct_data_contract): after the warm-up it is never entered.
+static void check_active_view(const Ref<GaussianSplatRenderer> &p_renderer, const PathBMark &p_at_activation, const String &p_what) {
 	const auto &state = p_renderer->get_resource_state();
 	uint64_t route_bytes = 0;
 	CHECK_MESSAGE(state.hlod_reason == String("active"), p_what, ": reason ", state.hlod_reason);
@@ -233,8 +244,10 @@ static void check_active_view(const Ref<GaussianSplatRenderer> &p_renderer, uint
 	CHECK_MESSAGE(p_renderer->get_instance_pipeline_buffers().hlod_relative, p_what, ": the bound contract is not the route's");
 	CHECK_MESSAGE(p_renderer->has_rendered_content(), p_what);
 	CHECK_MESSAGE(p_renderer->get_sorting_state().sorted_splat_count > 0, p_what);
-	CHECK_MESSAGE(state.resident_atlas_pack_count == p_packs_at_activation, p_what, ": path (b) packed again (",
-			state.resident_atlas_pack_count - p_packs_at_activation, " packs)");
+	CHECK_MESSAGE(state.resident_direct_entries == p_at_activation.entries, p_what, ": path (b) was entered (",
+			state.resident_direct_entries - p_at_activation.entries, " entries after the warm-up)");
+	CHECK_MESSAGE(state.resident_atlas_pack_count == p_at_activation.packs, p_what, ": path (b) packed again (",
+			state.resident_atlas_pack_count - p_at_activation.packs, " packs)");
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a resident World3D without a tree draws through the active HLOD route (C2b)") {
@@ -252,14 +265,15 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
 	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
 	View view(target);
-	const uint64_t packs_before = renderer->get_resource_state().resident_atlas_pack_count;
+	const PathBMark before = PathBMark::of(renderer);
 	const String failure = pump_until_active(scene.tree, renderer, view);
 	if (!failure.is_empty()) { FAIL(failure); return; }
 	CHECK(renderer->get_device_state().rd == rd);
 	// #1613: the warm-up frame before the ledger exists still enters path (b) once; that is the issue's product work, not
 	// this harness. Reported, never asserted, so the fix of #1613 does not turn this case red.
-	MESSAGE("path (b) packs before the route became active: ", renderer->get_resource_state().resident_atlas_pack_count - packs_before);
-	const uint64_t packs_at_activation = renderer->get_resource_state().resident_atlas_pack_count;
+	const PathBMark at_activation = PathBMark::of(renderer);
+	MESSAGE("path (b) before the route became active: ", at_activation.entries - before.entries, " entries, ",
+			at_activation.packs - before.packs, " packs");
 	for (int frame = 0; frame < 3; ++frame) {
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
@@ -267,7 +281,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		const String what = vformat("C2b frame %d", frame);
 		const int64_t lit = target.count_lit_pixels();
 		CHECK_MESSAGE(lit > 0, what, ": the presented target shows no splat (lit pixels ", lit, ")");
-		check_active_view(renderer, packs_at_activation, what);
+		check_active_view(renderer, at_activation, what);
 		const auto &state = renderer->get_resource_state();
 		CHECK_MESSAGE(state.hlod_snapshot.is_valid(), what);
 		CHECK_MESSAGE(!state.hlod_objects_only, what);
@@ -288,11 +302,12 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
 	if (renderer.is_null()) { FAIL("the node did not obtain its shared renderer"); return; }
 	View view(target);
-	const uint64_t packs_before = renderer->get_resource_state().resident_atlas_pack_count;
+	const PathBMark before = PathBMark::of(renderer);
 	const String failure = pump_until_active(scene.tree, renderer, view);
 	if (!failure.is_empty()) { FAIL(failure); return; }
-	MESSAGE("path (b) packs before the route became active: ", renderer->get_resource_state().resident_atlas_pack_count - packs_before);
-	const uint64_t packs_at_activation = renderer->get_resource_state().resident_atlas_pack_count;
+	const PathBMark at_activation = PathBMark::of(renderer);
+	MESSAGE("path (b) before the route became active: ", at_activation.entries - before.entries, " entries, ",
+			at_activation.packs - before.packs, " packs");
 	for (int frame = 0; frame < 3; ++frame) {
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
@@ -300,7 +315,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 		const String what = vformat("C1 frame %d", frame);
 		const int64_t lit = target.count_lit_pixels();
 		CHECK_MESSAGE(lit > 0, what, ": the presented target shows no splat (lit pixels ", lit, ")");
-		check_active_view(renderer, packs_at_activation, what);
+		check_active_view(renderer, at_activation, what);
 		const auto &state = renderer->get_resource_state();
 		CHECK_MESSAGE(state.hlod_objects_only, what);
 		CHECK_MESSAGE(state.hlod_world_draw_records == 0, what);

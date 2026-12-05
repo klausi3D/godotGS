@@ -558,6 +558,9 @@ static bool _render_ply_rgb(RenderingDevice *p_rd, int p_degree, const Vector3 &
 	// when the degree is wrong, so a stride defect shows up as wrong colour too.
 	CHECK_MESSAGE(data->get_sh_degree() == uint32_t(p_degree),
 			vformat("loaded SH degree %d, file is degree %d", data->get_sh_degree(), p_degree));
+	// Still a bare renderer on path (b): on the one route (gs_test_route_render.h, C2b) the
+	// quantized colour predicate does not hold and depends on the scenes drawn before (#1618).
+	// The case moves once #1618 is fixed; its predicate stays as it is.
 	Ref<GaussianSplatRenderer> renderer;
 	renderer.instantiate(p_rd);
 	if (!renderer.is_valid()) {

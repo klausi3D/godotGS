@@ -371,6 +371,9 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
             return false;
         }
     }
+	// Path (b) is entered here: the HLOD route did not publish this frame and the world is not paged. Counted only
+	// (render stat resident_direct_entries); one-route ADR section 12.7, PR-11a-2c.
+	++p_renderer->get_resource_state().resident_direct_entries;
 
 	// Resident atlas VRAM budget (#321 follow-up). A default GaussianSplatNode3D is
 	// resident-only by contract, so an over-large atlas cannot fall back to streaming and

@@ -465,6 +465,9 @@ struct ResourceState {
 	// pack loop. Lets regression tests assert that per-instance state changes (visibility,
 	// transform, opacity, etc) do NOT trigger an atlas repack.
 	uint64_t resident_atlas_pack_count = 0;
+	// Every entry into path (b), the resident direct publication (publish_resident_direct_data_contract after the HLOD
+	// attempt and the paged exit), whether it repacks or not. Render stat resident_direct_entries.
+	uint64_t resident_direct_entries = 0;
 	// Resident atlas VRAM-budget LOD clamp telemetry (#321 follow-up). Cached on the slow
 	// path so the fast (instance-only) path re-surfaces the same values. `source_count` is
 	// the full atlas splat count; the packed count is resident_atlas_gaussian_count above
