@@ -42,15 +42,25 @@ From a raw capture to a running scene, godotGS keeps the splatting workflow insi
 
     <span class="gs-card-meta">import · bake · residency</span>
 
--   __Stream millions of splats__
+-   __Large worlds with HLOD__
 
     ---
 
-    Streaming in fixed-size chunks, distance-based LOD, and per-chunk quantization are built for multi-million-splat scenes. Frame rates at that density are not yet interactive; see [Performance](../performance/index.md) for the measured numbers.
+    A world with an HLOD tree draws a per-frame cut through that tree, chosen by screen-space error, and streams the node payloads it needs. Paged worlds read node payloads from the file on demand. Objects, meshes and lights render in the same frame.
+
+    [Large worlds (HLOD) →](large-worlds.md)
+
+    <span class="gs-card-meta">hlod · paged worlds · one route</span>
+
+-   __Chunk streaming (older route)__
+
+    ---
+
+    Streamed worlds without an HLOD tree still use fixed-size chunks with distance-based LOD. This route is scheduled for removal.
 
     [Streaming system →](streaming.md)
 
-    <span class="gs-card-meta">lod · quantization · fixed-size chunks</span>
+    <span class="gs-card-meta">chunks · distance lod</span>
 
 -   __Animate splats__
 

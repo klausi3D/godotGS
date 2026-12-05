@@ -1,5 +1,12 @@
 # Performance Dashboard
 
+!!! warning "Historical, July 2026, before the one-route rewrite"
+    Every number on this page was captured on 2026-07-19. Since then the renderer was rebuilt
+    around one route ([one-route decision](../architecture/adr-one-route-many-producers.md)):
+    worlds with an HLOD tree and node objects now share the HLOD route, and the older paths
+    these lanes measured have been deleted or are being retired. No capture on the current route has been published
+    yet. Read the numbers below as a record of that build, not of `master`.
+
 This page presents the published benchmark snapshot captured on 2026-07-19 and the suite lanes available for further measurements. The results describe the recorded measured commit, not the current `master` revision.
 
 The published baseline lane is `dense_resident_2m` (~4.9M visible splats, ~12 FPS). It was chosen because it is the only lane that exercises the resident sort/raster path under load; a headline taken from a lightweight smoke lane would describe a workload the project does not ship. See [#790](https://github.com/klausi3D/godotGS/issues/790).

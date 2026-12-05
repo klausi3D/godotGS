@@ -18,6 +18,7 @@ nav:
           - features/index.md
           - Artist Pipeline: features/artist_pipeline.md
           - Color Grading Quick Start: features/color-grading-quick-start.md
+          - Large Worlds (HLOD): features/large-worlds.md
           - Streaming: features/streaming.md
           - Animation: features/animation.md
       - Runtime Behavior: user/manual/runtime-behavior.md

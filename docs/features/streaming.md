@@ -1,5 +1,11 @@
 # Streaming
 
+!!! warning "This page describes the older chunk-streaming route"
+    A world with an HLOD tree, a paged (version 4) world, and a world in memory that gets an
+    automatic tree take the HLOD route instead; see [Large Worlds (HLOD)](large-worlds.md).
+    The chunk route below still serves streamed worlds without an HLOD tree. It is scheduled
+    for removal ([one-route decision](../architecture/adr-one-route-many-producers.md), §12.7).
+
 ## Purpose
 
 Load and evict Gaussian splat chunks on demand so that datasets larger than available VRAM can be rendered without running out of memory. `GaussianStreamingSystem` manages an atlas of fixed-size GPU chunk slots, performing frustum culling, predictive prefetch, and distance-based LOD to keep the visible portion of a scene resident. The renderer creates and drives this system internally for `GaussianSplatWorld3D` submissions; scripts observe it through diagnostics (see [Monitoring](#monitoring-streaming-performance)).
