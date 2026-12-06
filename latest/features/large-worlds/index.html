@@ -1164,6 +1164,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#build-a-world-from-many-scans-out-of-core" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build a world from many scans out of core
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#exporting-a-project-with-a-paged-world" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5007,6 +5018,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#build-a-world-from-many-scans-out-of-core" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build a world from many scans out of core
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#exporting-a-project-with-a-paged-world" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5202,7 +5224,8 @@ HLOD route. The default, <strong>Streamable Copy</strong>, is unchanged.</p>
   higher-order SH imported at 750,000 splats and was refused at 1,000,000
   (<code>hlod_cpu_admission_limit</code>). Spherical harmonics lower the limit. Over the limit, build the
   package out of core with <code>GaussianSplatHlodAutoTree.build()</code>, which reads a plain v3 GSQ world;
-  see its class documentation.</li>
+  see its class documentation, and, for a world made of many scans, the tool described under
+  <a href="#build-a-world-from-many-scans-out-of-core">Build a world from many scans out of core</a>.</li>
 <li><strong>Cost.</strong> At 750,000 splats the import took about 10 s. The Godot allocator peaked about
   380 MB above its level before the import. The package was 121 MB. While the import runs, it
   needs disk for two temporary copies of the package next to the imported file.</li>
@@ -5235,6 +5258,32 @@ as the import option. To build a paged package for a world that does not fit, us
 out-of-core builder for plain GSQ worlds, <code>GaussianSplatHlodAutoTree</code>. The offline bake script
 (<code>scripts/bake_gsplatworld_offline.py</code>) prepares a resident bake; it does not write a paged
 package. See their class documentation.</p>
+<h3 id="build-a-world-from-many-scans-out-of-core">Build a world from many scans out of core<a class="headerlink" href="#build-a-world-from-many-scans-out-of-core" title="Permanent link">¶</a></h3>
+<p>For a world far beyond the import option's limit (hundreds of millions of splats from many
+scans), the repository has a local tool that never holds more than one scan in memory:
+<code>tests/runtime/realscan/realscan_world.py</code> with a job that sets <code>"tiled": true</code>. It is a
+development tool, not an editor feature, and it needs an editor binary built with <code>tests=yes</code>.
+The job format is in <code>tests/runtime/realscan/README.md</code>.</p>
+<ol>
+<li><strong>Compose, one tile per scan.</strong> Each PLY is levelled, placed, cropped and written as its own
+   plain GSQ world.</li>
+<li><strong>Merge.</strong> The tiles (optionally several turned and moved copies of a tile) are merged
+   into one plain GSQ world chunk by chunk, then every splat of the result is checked against
+   its tile. The merge decodes and re-encodes the GSQ pages, so the result is not
+   bit-identical; the check accepts each attribute within the GSQ quantization step of its page
+   and fails on anything else.</li>
+<li><strong>Bake.</strong> <code>GaussianSplatHlodAutoTree.build()</code> builds the HLOD tree out of core and writes the
+   paged V4 package.</li>
+<li><strong>Load.</strong> The package is loaded through <code>ResourceLoader</code> and its node table is exported.</li>
+</ol>
+<p>What a large bake cost, measured on one workstation (a 209-million-splat reef from 23 scans,
+SH degree 3, 8 bake workers, November 2026, with the prototype of this tool): the merge wrote
+a 9.0 GB plain world in 58 minutes with about 10 MB of writer memory; the bake took 2 h 35 min,
+used up to 10.8 GB of scratch disk, and wrote a 10.8 GB package. The Godot allocator peaked at
+415 MB during the bake, while the builder's own memory reservation peaked at 4.4 GB, so set
+the bake's <code>max_ram_gb</code> by the reservation, not by the allocator peak. Plan disk for the
+tiles, the plain world, the package and the scratch at the same time (about 40 GB for this
+reef).</p>
 <h3 id="exporting-a-project-with-a-paged-world">Exporting a project with a paged world<a class="headerlink" href="#exporting-a-project-with-a-paged-world" title="Permanent link">¶</a></h3>
 <p>The export ships the imported package (<code>res://.godot/imported/&lt;name&gt;.gsplatworld-&lt;hash&gt;.gsplatworld</code>)
 in the PCK unchanged, and the exported game streams node payloads from the pack. Nothing has to
