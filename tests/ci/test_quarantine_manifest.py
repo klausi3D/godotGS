@@ -111,18 +111,18 @@ COMMITTED_MANIFEST_PATH = ROOT / "tests" / "ci" / "quarantine_manifest.json"
 MANIFEST_TOP_LEVEL_KEYS = frozenset({"schema_version", "entries", "unlaned_tests"})
 
 # 'entries' ships EMPTY and the measured headless baseline at the base SHA is
-# zero laned failures, so the pinned maximum is 0. The one known surviving
-# failure ([Thumbnail] cache, #814) structurally cannot be enrolled here: an
-# entry names a MODULE_TEST_FILTERS lane, and no lane selects [Thumbnail].
+# zero laned failures, so the pinned maximum is 0. (The [Thumbnail] cache failure,
+# #814, that this comment used to name was fixed by the 2026-12-30 expiry PR-Q1 and
+# now runs in the strict Thumbnail [generator] lane.)
 QUARANTINE_ENTRIES_MAX = 0
 QUARANTINE_ENTRIES_BASELINE: tuple[tuple[str, str], ...] = ()
 QUARANTINE_ENTRIES_FINGERPRINT = (
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 )
 
-# 'unlaned_tests': 12 declarations covering 63 stranded cases since the
-# 2026-11-30 expiry triage, matching check_test_lane_coverage.py's "63 stranded,
-# all declared in 12 manifest entries". Measured, not transcribed -- see
+# 'unlaned_tests': 6 declarations covering 41 stranded cases since the
+# 2026-12-30 expiry PR-Q1, matching check_test_lane_coverage.py's "41 stranded,
+# all declared in 6 manifest entries". Measured, not transcribed -- see
 # --print-fingerprint. (The history below starts from 19 declarations / 83 cases.)
 #
 # Re-pinned by T4 (#906/#907/#908/#910, ADR
@@ -157,21 +157,24 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
 # data publishes a resident atlas-shaped instance contract without a streaming
 # system" is deleted with path (b)'s tests. Previous value, for audit:
 # UNLANED_MAX_TOTAL_COUNT 63.
-UNLANED_MAX_DECLARATIONS = 12
-UNLANED_MAX_TOTAL_COUNT = 62
+# 2026-12-30 expiry, PR-Q1, a SHRINK with no renewal: 12 -> 6 declarations, 62 -> 41 cases. LOST 6
+# declarations and 21 cases, GAINED 0, every one by RUNNING with a non-zero assertion count, none by
+# deletion: [Thumbnail] cache (1, strict Thumbnail lane; its disk cache moved out of the tree),
+# [Integration] 4 -> 2: route labels (strict Integration [host] lane; the test now checks the summary
+# against the stats it is built from) and buffer cycling (GPU Integration batch), Phase 1 (1, GPU
+# Integration batch), [Streaming VRAM] (1, required StreamingPipeline batch), [GPU Memory Stream] 5 -> 1
+# (MemoryStream batch), RenderDeviceManager (7), GPUBufferManager 2 -> 1 and GPU memory leak detection
+# (2) in the required Lifetime batch, OutputCompositor (2) in the required OutputCompositor batch.
+# Previous values, for audit: UNLANED_MAX_DECLARATIONS 12, UNLANED_MAX_TOTAL_COUNT 62.
+UNLANED_MAX_DECLARATIONS = 6
+UNLANED_MAX_TOTAL_COUNT = 41
 UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
-    ("[GPU Memory Stream]*", 5),
+    ("[GPU Memory Stream]*", 1),
     ("[GaussianSplatting][RequiresGPU] *", 35),
     ("[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient", 1),
     ("[GaussianSplatting][RequiresGPU] GPU Sorting Performance", 1),
-    ("[GaussianSplatting][RequiresGPU] GPU memory leak detection*", 2),
-    ("[GaussianSplatting][RequiresGPU] GPUBufferManager*", 2),
-    ("[GaussianSplatting][RequiresGPU] OutputCompositor*", 2),
-    ("[GaussianSplatting][RequiresGPU] Phase 1 Integration - Basic Components", 1),
-    ("[GaussianSplatting][RequiresGPU] RenderDeviceManager*", 7),
-    ("[GaussianSplatting][Thumbnail]*", 1),
-    ("[Integration]*", 4),
-    ("[Streaming VRAM]*", 1),
+    ("[GaussianSplatting][RequiresGPU] GPUBufferManager*", 1),
+    ("[Integration]*", 2),
 )
 # Re-pinned in round 2 (Codex on #821) because the HASH INPUT widened, not
 # because the data moved: the fingerprint now covers every field of every
@@ -207,8 +210,12 @@ UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
 # Re-pinned by one-route PR-11a-2: the [GaussianSplatting][RequiresGPU] * family
 # 36 -> 35 (a path (b)-only case deleted) and its reason records why. Previous
 # value, for audit: 5e457bde3bebe27fa52ae025e7928cfd5413bbf1dff30e3a2a8eae7895f0953c.
+# Re-pinned by the 2026-12-30 expiry PR-Q1: the 12 -> 6 / 62 -> 41 SHRINK above; the three shrinking
+# declarations ([GPU Memory Stream]* 5 -> 1, [Integration]* 4 -> 2, GPUBufferManager* 2 -> 1) have their reasons rewritten
+# with the 8a2080f7971 evidence; no expires_utc moved. Previous value, for audit:
+# 94d240e631f434caede2a004a2bc6e8ff2b289c9a7e0e9eea7f5ffd9ff3c6579.
 UNLANED_FINGERPRINT = (
-    "94d240e631f434caede2a004a2bc6e8ff2b289c9a7e0e9eea7f5ffd9ff3c6579"
+    "a6cb1249646d036fc7bf4c79089aa3eee642a1807576e7b7b4d63ac0b1984a5f"
 )
 
 # ---------------------------------------------------------------------------

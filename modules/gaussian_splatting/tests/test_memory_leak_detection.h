@@ -297,15 +297,19 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] GPU memory leak detection with rende
 		return;
 	}
 
+	// #907: the fallback used to ask only the RenderingServer, which --gs-gpu-test does not
+	// provide, so this case skipped with 0 assertions in every lane; and the local device it
+	// created when a RenderingServer did exist was never freed. ScopedFallbackRD
+	// (test_macros.h) takes the runner's RenderingDevice singleton first and owns, and frees,
+	// a local device only when it had to create one. It is declared before the validator and
+	// the renderer, so it outlives both.
+	ScopedFallbackRD fallback_rd_scope;
 	RenderingDevice *primary_rd = manager->get_primary_rendering_device();
 	if (!primary_rd) {
-		RenderingServer *rs = RenderingServer::get_singleton();
-		if (rs) {
-			primary_rd = rs->create_local_rendering_device();
-		}
+		primary_rd = fallback_rd_scope.rd;
 	}
 	if (!primary_rd) {
-		MESSAGE("Skipping renderer lifecycle memory test - RenderingDevice unavailable");
+		FAIL("No RenderingDevice: this [RequiresGPU] case runs in the GPU harness Lifetime batch, which provides one (#907).");
 		return;
 	}
 

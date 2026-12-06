@@ -16,6 +16,7 @@ extern "C" int test_hlod_paged_package_cpp_force_link() { return 0; }
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_saver.h"
+#include "core/io/file_access_pack.h"
 #include "core/os/os.h"
 #include "core/os/time.h"
 
@@ -1404,5 +1405,50 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] env-driven page
 	CHECK(peak >= before);
 }
 #endif // TOOLS_ENABLED
+
+// #1632: an encrypted PCK entry is decrypted whole into memory on every open (FileAccessEncrypted), so the reader refuses
+// it before opening, with its own reason. The entry is registered by hand, backed by a source that serves nothing: a
+// reader without the check falls through to an ordinary failed open (v4_cannot_open) and this case fails cleanly. The
+// control removes the entry and gets that same open failure, so the refusal reason is the encryption and nothing else.
+// The end-to-end proof is tests/runtime/run_export_smoke.py --paged-world --pck-encryption all.
+struct NullPackSource : public PackSource {
+	bool try_open_pack(const String &p_path, bool p_replace_files, uint64_t p_offset) override { return false; }
+	Ref<FileAccess> get_file(const String &p_path, PackedData::PackedFile *p_file) override { return Ref<FileAccess>(); }
+};
+
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO] a package stored encrypted in a PCK is refused before it is opened (#1632)") {
+	PackedData *owned = nullptr;
+	if (PackedData::get_singleton() == nullptr) {
+		owned = memnew(PackedData);
+	}
+	PackedData *packed = PackedData::get_singleton();
+	GS_NEED(packed != nullptr);
+	const bool was_disabled = packed->is_disabled();
+	packed->set_disabled(false);
+	// A root-level name: a nested one would leave its directories in the pack tree after remove_path().
+	const String path = "res://gs_1632_encrypted_probe.gsplatworld";
+	GS_NEED(!packed->has_path(path));
+	const uint8_t md5[16] = {};
+	NullPackSource null_source;
+	packed->add_path("gs_1632_probe.pck", path, 4096, 1024, md5, &null_source, false, true);
+	CHECK(packed->is_path_encrypted(path));
+	Ref<GaussianSplatHlodPagedSource> source;
+	String reason;
+	ERR_PRINT_OFF; // The refusal prints its remedy; the reason is what is checked.
+	Error err = open_source(path, source, reason);
+	ERR_PRINT_ON;
+	CHECK(err == ERR_UNAVAILABLE);
+	CHECK(reason == "v4_encrypted_pack_unsupported");
+	CHECK_FALSE(source->is_open());
+	packed->remove_path(path);
+	CHECK_FALSE(packed->is_path_encrypted(path));
+	err = open_source(path, source, reason);
+	CHECK(err != OK);
+	CHECK(reason == "v4_cannot_open");
+	packed->set_disabled(was_disabled);
+	if (owned != nullptr) {
+		memdelete(owned);
+	}
+}
 
 } // namespace TestHlodPagedPackage

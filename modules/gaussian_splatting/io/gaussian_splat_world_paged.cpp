@@ -11,6 +11,7 @@
 #include "core/config/project_settings.h"
 #include "core/crypto/crypto_core.h"
 #include "core/io/file_access.h"
+#include "core/io/file_access_pack.h"
 #include "core/io/json.h"
 #include "core/math/math_funcs.h"
 
@@ -512,6 +513,13 @@ Error read_exact(const Ref<FileAccess> &p_file, uint8_t *p_dst, uint64_t p_size)
 	return OK;
 }
 
+// The same pack lookup FileAccess::open() makes for a read (core/io/file_access.cpp): true only when the open would be
+// served by an encrypted entry of a loaded pack.
+bool paged_path_is_encrypted_pack_entry(const String &p_path) {
+	PackedData *packed = PackedData::get_singleton();
+	return packed != nullptr && !packed->is_disabled() && packed->is_path_encrypted(p_path);
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -559,6 +567,18 @@ Error GaussianSplatHlodPagedSource::open(const String &p_path, GaussianSplatHlod
 		return ERR_ALREADY_IN_USE;
 	}
 	nodes.clear();
+	// #1632: an encrypted pack entry decrypts the WHOLE file into memory on every open (FileAccessEncrypted), and this
+	// reader reopens per node read. That is a silent full load per read, not paging: refuse it. The supported export
+	// keeps the package out of PCK encryption (exclude filter); see docs/features/large-worlds.md.
+	if (paged_path_is_encrypted_pack_entry(p_path)) {
+		// The export preset is the only place this can be fixed, so name it.
+		ERR_PRINT(vformat("V4 paged package %s is stored encrypted in the PCK. Encrypted pack entries are decrypted whole into "
+						  "memory on every open, which defeats paging, so the package is refused. Exclude it from PCK "
+						  "encryption in the export preset (encryption_exclude_filters=\"*.gsplatworld\").",
+				p_path));
+		r_reason = "v4_encrypted_pack_unsupported";
+		return ERR_UNAVAILABLE;
+	}
 	Error open_error = OK;
 	Ref<FileAccess> file = FileAccess::open(p_path, FileAccess::READ, &open_error);
 	if (file.is_null()) {

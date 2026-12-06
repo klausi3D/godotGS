@@ -35,6 +35,10 @@ private:
     mutable uint64_t cache_miss_count = 0;
     mutable uint64_t disk_cache_hit_count = 0;
     mutable uint64_t disk_cache_miss_count = 0;
+    // Where the disk cache lives. Always DISK_CACHE_DIR in the editor; tests redirect it
+    // (test_set_disk_cache_dir) so a doctest run neither reads a cache left by an earlier run nor
+    // writes PNGs into res://, which under doctest is the working tree (#814).
+    String disk_cache_dir = DISK_CACHE_DIR;
 
     String _build_cache_key(const Ref<GaussianSplatAsset> &p_asset, const GaussianSplatAsset::PayloadSnapshot &p_snapshot,
             int p_size, ThumbnailStyle p_style) const;
@@ -70,6 +74,12 @@ public:
     Dictionary get_cache_statistics() const;
     void clear_cache();
     void clear_disk_cache();
+
+#ifdef TESTS_ENABLED
+    void test_set_disk_cache_dir(const String &p_dir) { disk_cache_dir = p_dir; }
+    String test_get_disk_cache_dir() const { return disk_cache_dir; }
+    static String test_get_default_disk_cache_dir() { return DISK_CACHE_DIR; }
+#endif
 
     static String style_to_display_name(ThumbnailStyle p_style);
     static ThumbnailStyle style_from_int(int p_value);

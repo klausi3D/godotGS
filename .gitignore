@@ -473,6 +473,10 @@ test_data/visual_quality_reference.json
 tests/examples/godot/test_project/export_presets.cfg
 # Where the runner parks a developer's own preset for the duration of a run.
 tests/examples/godot/test_project/export_presets.cfg.smoke-backup
+# The synthetic V4 paged world `run_export_smoke.py --paged-world` generates
+# before the import (#1632), and its import sidecar.
+tests/examples/godot/test_project/tests/fixtures/export_paged_world.gsplatworld
+tests/examples/godot/test_project/tests/fixtures/export_paged_world.gsplatworld.import
 
 # Node/local package managers
 node_modules/

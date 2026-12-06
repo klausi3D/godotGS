@@ -19,6 +19,7 @@
 #include "core/math/math_defs.h"
 #include "core/math/random_number_generator.h"
 #include "tests/test_macros.h"
+#include "test_macros.h"
 
 namespace TestGaussianSplatting {
 
@@ -133,21 +134,19 @@ public:
 // NOTE: create_storage_buffer template is defined in test_gpu_sorting.h
 // Do not duplicate it here to avoid ODR violations
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Phase 1 Integration - Basic Components") {
-	// Get or create rendering device
-	RenderingDevice *rd = nullptr;
-	if (GaussianSplatManager *manager = GaussianSplatManager::get_singleton()) {
-		rd = manager->get_primary_rendering_device();
-	}
+// #910 (quarantine expiry 2026-12-30, PR-Q1): this case was "[GaussianSplatting][RequiresGPU] Phase 1
+// Integration ...", which no GPU batch selects, and it asked only the GaussianSplatManager and the
+// RenderingServer for a device. --gs-gpu-test provides neither, only its RenderingDevice singleton, so
+// it skipped with 0 assertions in every mode; and because doctest re-runs the body once per SUBCASE,
+// the local device it created whenever a RenderingServer did exist leaked five times per run.
+// ScopedFallbackRD (test_macros.h) takes the singleton first and frees any local device it creates;
+// a missing device FAILS; [Integration] puts the case in the GPU harness Integration batch
+// ("*Integration*][RequiresGPU]*").
+TEST_CASE("[GaussianSplatting][Integration][RequiresGPU] Phase 1 Integration - Basic Components") {
+	ScopedFallbackRD rd_scope;
+	RenderingDevice *rd = rd_scope.rd;
 	if (!rd) {
-		RenderingServer *rs = RenderingServer::get_singleton();
-		if (rs) {
-			rd = rs->create_local_rendering_device();
-		}
-	}
-
-	if (!rd) {
-		MESSAGE("Skipping Phase 1 integration tests - no RenderingDevice available");
+		FAIL("No RenderingDevice: this [RequiresGPU] case runs in the GPU harness Integration batch, which provides one (#910).");
 		return;
 	}
 
@@ -178,7 +177,11 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Phase 1 Integration - Basic Componen
 
 		Error err = sorter->initialize(rd, 10000);
 		CHECK(err == OK);
-		CHECK(sorter->get_max_elements() == 10000);
+		// BitonicSort rounds its capacity up to the next power of two ("Bitonic needs power
+		// of 2", renderer/gpu_sorter.cpp:673), so 10000 requested elements give a capacity of
+		// 16384. The old `== 10000` could never hold; it went unnoticed because this case
+		// never ran (#910).
+		CHECK(sorter->get_max_elements() == 16384u);
 	}
 
 	SUBCASE("Memory streaming with sorting") {
@@ -225,11 +228,12 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Phase 1 Integration - Basic Componen
 			Error err = memory_stream->stream_gaussians_immediate(splats);
 			CHECK(err == OK);
 			memory_stream->end_frame();
+			CHECK(memory_stream->is_upload_complete());
 			float upload_time = (OS::get_singleton()->get_ticks_usec() - upload_start) / 1000.0f;
 
-			// Verify reasonable performance (very conservative limits)
-			CHECK_MESSAGE(upload_time < 100.0f,
-				vformat("Upload of %d splats took %.2fms, expected < 100ms", count, upload_time));
+			// Reported, not asserted: a wall-clock bound on the shared GPU runner measures the
+			// machine, not a regression (#615/#630). The upload itself is asserted above.
+			MESSAGE(vformat("Upload of %d splats took %.2f ms (reported, not asserted)", count, upload_time));
 		}
 	}
 }

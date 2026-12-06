@@ -277,6 +277,13 @@ process exit handling (named bool for return value).
 Minor refactoring: `Main::iteration()` return stored in named `exit_requested`
 variable (no functional change).
 
+### `core/io/file_access_pack.h` (+4) and `core/io/file_access_pack.cpp` (+5)
+#1632: added the read-only query `PackedData::is_path_encrypted(path)`. Opening an
+encrypted PCK entry decrypts the whole file into memory (`FileAccessEncrypted`), and
+the V4 paged world reader reopens its package for node reads, so it refuses an
+encrypted entry (`v4_encrypted_pack_unsupported`) instead of loading the whole file
+on every read. Nothing upstream calls the query; pack loading is unchanged.
+
 ---
 
 ## Applying the Patch
