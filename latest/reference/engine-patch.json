@@ -41,6 +41,32 @@
     },
     {
       "deletion_commit": null,
+      "display_path": "core/io/file_access_pack.cpp",
+      "last_touch_commit": "764b0cb7f81629ea61211af3864d854ce82fcb1a",
+      "lines_added": 5,
+      "lines_deleted": 0,
+      "new_path": "core/io/file_access_pack.cpp",
+      "old_path": "core/io/file_access_pack.cpp",
+      "pre_deletion_commit": null,
+      "status": "M",
+      "subsystem": "core",
+      "touchpoints": []
+    },
+    {
+      "deletion_commit": null,
+      "display_path": "core/io/file_access_pack.h",
+      "last_touch_commit": "764b0cb7f81629ea61211af3864d854ce82fcb1a",
+      "lines_added": 4,
+      "lines_deleted": 0,
+      "new_path": "core/io/file_access_pack.h",
+      "old_path": "core/io/file_access_pack.h",
+      "pre_deletion_commit": null,
+      "status": "M",
+      "subsystem": "core",
+      "touchpoints": []
+    },
+    {
+      "deletion_commit": null,
       "display_path": "drivers/d3d12/rendering_device_driver_d3d12.cpp",
       "last_touch_commit": "36f1435896143872214a6cc830fd0c8c811d25bb",
       "lines_added": 3,
@@ -575,9 +601,9 @@
   ],
   "engine_source_summary": {
     "deleted": 0,
-    "modified": 44,
+    "modified": 46,
     "renamed": 0,
-    "total_files": 44
+    "total_files": 46
   },
   "entries": [
     {
@@ -882,8 +908,8 @@
     {
       "deletion_commit": null,
       "display_path": ".gitignore",
-      "last_touch_commit": "6343fdba2690b1066123bb299f65110ff5e0e285",
-      "lines_added": 179,
+      "last_touch_commit": "764b0cb7f81629ea61211af3864d854ce82fcb1a",
+      "lines_added": 183,
       "lines_deleted": 0,
       "new_path": ".gitignore",
       "old_path": ".gitignore",
@@ -908,8 +934,8 @@
     {
       "deletion_commit": null,
       "display_path": "CHANGELOG.md",
-      "last_touch_commit": "3ab36cfb8ea33f2239d8cec57f0c9c347e30fe11",
-      "lines_added": 150,
+      "last_touch_commit": "764b0cb7f81629ea61211af3864d854ce82fcb1a",
+      "lines_added": 158,
       "lines_deleted": 2518,
       "new_path": "CHANGELOG.md",
       "old_path": "CHANGELOG.md",
@@ -1004,6 +1030,32 @@
       "lines_deleted": 5,
       "new_path": "core/config/project_settings.cpp",
       "old_path": "core/config/project_settings.cpp",
+      "pre_deletion_commit": null,
+      "status": "M",
+      "subsystem": "core",
+      "touchpoints": []
+    },
+    {
+      "deletion_commit": null,
+      "display_path": "core/io/file_access_pack.cpp",
+      "last_touch_commit": "764b0cb7f81629ea61211af3864d854ce82fcb1a",
+      "lines_added": 5,
+      "lines_deleted": 0,
+      "new_path": "core/io/file_access_pack.cpp",
+      "old_path": "core/io/file_access_pack.cpp",
+      "pre_deletion_commit": null,
+      "status": "M",
+      "subsystem": "core",
+      "touchpoints": []
+    },
+    {
+      "deletion_commit": null,
+      "display_path": "core/io/file_access_pack.h",
+      "last_touch_commit": "764b0cb7f81629ea61211af3864d854ce82fcb1a",
+      "lines_added": 4,
+      "lines_deleted": 0,
+      "new_path": "core/io/file_access_pack.h",
+      "old_path": "core/io/file_access_pack.h",
       "pre_deletion_commit": null,
       "status": "M",
       "subsystem": "core",
@@ -2560,7 +2612,7 @@
       ]
     },
     "fork_base_commit": "876b290332ec6f2e6d173d08162a02aa7e6ca46d",
-    "head_commit": "fcf10811a03250fb628decd2e9fc49c230f00b6f",
+    "head_commit": "764b0cb7f81629ea61211af3864d854ce82fcb1a",
     "head_ref": "HEAD",
     "label": "Godot 4.5 stable fork-point commit",
     "rename_threshold": "70%",
@@ -2608,7 +2660,7 @@
       "name": "SConstruct"
     },
     {
-      "count": 3,
+      "count": 5,
       "name": "core"
     },
     {
@@ -2674,9 +2726,9 @@
   ],
   "summary": {
     "deleted": 37,
-    "modified": 113,
+    "modified": 115,
     "renamed": 0,
-    "total_files": 150
+    "total_files": 152
   },
   "warnings": []
 }

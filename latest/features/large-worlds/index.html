@@ -1152,6 +1152,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#exporting-a-project-with-a-paged-world" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exporting a project with a paged world
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4973,6 +4984,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#exporting-a-project-with-a-paged-world" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exporting a project with a paged world
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5171,7 +5193,38 @@ the paged file to the <code>world</code> property of a <code>GaussianSplatWorld3
 snapshot limit. To bake worlds that do not fit in memory, the module has an out-of-core builder
 for plain GSQ worlds (<code>GaussianSplatHlodAutoTree</code>) and an offline bake script
 (<code>scripts/bake_gsplatworld_offline.py</code>); see their class documentation.</p>
-<p>Exporting a project with a paged world is not verified yet
+<h3 id="exporting-a-project-with-a-paged-world">Exporting a project with a paged world<a class="headerlink" href="#exporting-a-project-with-a-paged-world" title="Permanent link">¶</a></h3>
+<p>The export ships the imported package (<code>res://.godot/imported/&lt;name&gt;.gsplatworld-&lt;hash&gt;.gsplatworld</code>)
+in the PCK unchanged, and the exported game streams node payloads from the pack. Nothing has to
+be copied next to the game.</p>
+<p>Use a plain PCK. It is the supported mode for the first game slice; PCK encryption with the package excluded also works (second row below).</p>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>PCK mode</th>
+<th>Paged world</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plain PCK</td>
+<td>Supported.</td>
+</tr>
+<tr>
+<td>PCK encryption with the package <strong>excluded</strong> (<code>encryption_exclude_filters="*.gsplatworld"</code> in the export preset)</td>
+<td>Supported. Scripts and other resources stay encrypted.</td>
+</tr>
+<tr>
+<td>PCK encryption that covers the package</td>
+<td>Refused. An encrypted pack entry is decrypted whole into memory each time it is opened, so it cannot be paged. The load fails with <code>v4_encrypted_pack_unsupported</code>, and the error output names the exclude filter. The world loader still opens the entry once to read its version, and Godot decrypts it whole for that open, so the refusal needs memory for one copy of the package for a moment.</td>
+</tr>
+</tbody>
+</table></div>
+<p>An encrypted PCK directory (<code>encrypt_directory</code>) is fine; only the encryption of the package's
+own bytes matters. Only a separate <code>.pck</code> next to the game binary has been tested; a PCK embedded
+in the executable (<code>binary_format/embed_pck</code>) has not.</p>
+<p><code>tests/runtime/run_export_smoke.py --paged-world [--pck-encryption none|all-but-world|all]</code>
+exports a synthetic paged world and checks each row of this table in the exported game
 (<a href="https://github.com/klausi3D/godotGS/issues/1632">#1632</a>).</p>
 <h2 id="tuning-and-diagnostics">Tuning and diagnostics<a class="headerlink" href="#tuning-and-diagnostics" title="Permanent link">¶</a></h2>
 <div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
