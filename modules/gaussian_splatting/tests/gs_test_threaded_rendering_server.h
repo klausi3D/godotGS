@@ -14,6 +14,7 @@
 #include "core/string/ustring.h"
 #include "servers/display_server.h"
 #include "servers/rendering/rendering_server_default.h"
+#include "servers/rendering/rendering_server_globals.h"
 
 namespace TestGaussianSplatting {
 
@@ -36,6 +37,33 @@ namespace TestGaussianSplatting {
 // finish, delete the RenderingServer, then the DisplayServer), so the listener finds neither singleton afterwards.
 // Declare it before every object that may dispatch to the render thread, so it outlives them.
 class GsTestThreadedRenderingServer {
+	// RenderingServerDefault::_finish() (servers/rendering/rendering_server_default.cpp:239-251) frees the rasterizer and
+	// the RSG objects but leaves the RSG pointers set, so RSG::utilities dangles once the server is deleted. The NEXT
+	// RenderingServerDefault constructor reads it before _init() reassigns it: RenderingServer::init()
+	// (servers/rendering_server.cpp:3622) -> GLOBAL_DEF -> OS::has_feature -> has_server_feature_callback
+	// (servers/register_server_types.cpp:127-131) -> RenderingServerDefault::has_os_feature
+	// (rendering_server_default.cpp:360-361) -> RSG::utilities->has_os_feature() on freed memory. That crashed the
+	// second of the five [RenderThread] cases in one process. A game creates the server once per process, so upstream
+	// never resets them; this scope does, so its teardown leaves no stale server state behind.
+	static void _reset_rendering_server_globals() {
+		RSG::threaded = false;
+		RSG::utilities = nullptr;
+		RSG::light_storage = nullptr;
+		RSG::material_storage = nullptr;
+		RSG::mesh_storage = nullptr;
+		RSG::particles_storage = nullptr;
+		RSG::texture_storage = nullptr;
+		RSG::gaussian_storage = nullptr;
+		RSG::gi = nullptr;
+		RSG::fog = nullptr;
+		RSG::camera_attributes = nullptr;
+		RSG::canvas_render = nullptr;
+		RSG::rasterizer = nullptr;
+		RSG::canvas = nullptr;
+		RSG::viewport = nullptr;
+		RSG::scene = nullptr;
+	}
+
 	bool owns_message_queue = false;
 	bool owns_input = false;
 	bool owns_display_server = false;
@@ -101,6 +129,7 @@ public:
 			RenderingServer::get_singleton()->sync();
 			RenderingServer::get_singleton()->finish();
 			memdelete(RenderingServer::get_singleton());
+			_reset_rendering_server_globals();
 		}
 		if (owns_display_server && DisplayServer::get_singleton()) {
 			memdelete(DisplayServer::get_singleton());
