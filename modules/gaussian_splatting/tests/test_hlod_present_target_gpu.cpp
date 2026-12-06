@@ -15,6 +15,7 @@
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
 #include "../core/gaussian_splat_world_frame.h"
+#include "../io/gaussian_splat_world_io.h"
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
@@ -24,6 +25,8 @@
 #include "gs_test_pump.h"
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
+#include "core/io/dir_access.h"
+#include "core/os/os.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
@@ -131,15 +134,20 @@ struct Scene {
 	GaussianSplatNode3D *object = nullptr;
 	String failure;
 
-	Scene(bool p_world, bool p_object) {
+	// p_world_resource: the world to submit instead of a resident one built from wall_data() (a loaded paged package).
+	Scene(bool p_world, bool p_object, const Ref<GaussianSplatWorld> &p_world_resource = Ref<GaussianSplatWorld>()) {
 		if (!tree || !tree->get_root()) {
 			failure = "SceneTree root required";
 			return;
 		}
 		if (!GaussianSplatSceneDirector::get_singleton()) { owned_director = memnew(GaussianSplatSceneDirector); }
 		if (p_world) {
-			world.instantiate();
-			world->set_gaussian_data(wall_data());
+			if (p_world_resource.is_valid()) {
+				world = p_world_resource;
+			} else {
+				world.instantiate();
+				world->set_gaussian_data(wall_data());
+			}
 			world_node = memnew(GaussianSplatWorld3D);
 			world_node->set_auto_apply_on_ready(false);
 			world_node->set_world(world);
@@ -322,6 +330,72 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 		CHECK_MESSAGE(state.hlod_instance_draw_records > 0, what);
 		CHECK_MESSAGE(renderer->get_sorting_state().sorted_splat_count == 4, what, ": sorted ", renderer->get_sorting_state().sorted_splat_count);
 	}
+}
+
+// N1 (#1549): a V4 paged package - the large-world format, read on demand, never loaded into memory - draws through the
+// active HLOD route on the present target with no setting changed: its nodes are read from the file, packed and drawn,
+// and path (b) (the resident direct publisher) is never entered after the warm-up. The world stays paged throughout.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a paged V4 World3D draws its nodes through the active HLOD route") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	// The package: the same five splats, baked and written as V4, then loaded the way a scene loads it.
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_paged_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	Ref<GaussianSplatWorld> paged;
+	{
+		Ref<GaussianSplatWorld> source;
+		source.instantiate();
+		source->set_gaussian_data(wall_data());
+		if (source->bake_hlod() != OK || source->save_hlod_paged(path) != OK) { FAIL("the V4 package could not be written"); return; }
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		paged = loader.load(path, "", &err);
+		if (err != OK || paged.is_null() || !paged->has_hlod_paged_source()) {
+			FAIL("the V4 package did not load as a paged world");
+			DirAccess::remove_absolute(path);
+			return;
+		}
+	}
+	{
+		Scene scene(true, false, paged);
+		if (!scene.failure.is_empty()) { FAIL(scene.failure); }
+		const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+		if (scene.failure.is_empty() && renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); }
+		if (renderer.is_valid()) {
+			View view(target);
+			const PathBMark before = PathBMark::of(renderer);
+			const String failure = pump_until_active(scene.tree, renderer, view);
+			if (!failure.is_empty()) {
+				FAIL(failure);
+			} else {
+				const PathBMark at_activation = PathBMark::of(renderer);
+				MESSAGE("path (b) before the route became active: ", at_activation.entries - before.entries, " entries, ",
+						at_activation.packs - before.packs, " packs");
+				for (int frame = 0; frame < 3; ++frame) {
+					scene.tree->process(0.0);
+					if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); break; }
+					renderer->render_scene_instance(&view.render);
+					const String what = vformat("paged frame %d", frame);
+					const int64_t lit = target.count_lit_pixels();
+					CHECK_MESSAGE(lit > 0, what, ": the presented target shows no splat (lit pixels ", lit, ")");
+					check_active_view(renderer, at_activation, what);
+					const auto &state = renderer->get_resource_state();
+					CHECK_MESSAGE((state.hlod_snapshot.is_valid() && state.hlod_snapshot->is_paged()), what, ": the route does not draw the paged snapshot");
+					CHECK_MESSAGE(!state.hlod_objects_only, what);
+					CHECK_MESSAGE(state.hlod_world_draw_records > 0, what, ": no world node was drawn");
+					CHECK_MESSAGE(renderer->get_sorting_state().sorted_splat_count == 5, what, ": sorted ", renderer->get_sorting_state().sorted_splat_count);
+					// Never loaded into memory: the world is still the paged package.
+					CHECK_MESSAGE(paged->has_hlod_paged_source(), what);
+					CHECK_MESSAGE(!paged->has_resident_gaussian_data(), what);
+				}
+			}
+		}
+	}
+	paged.unref();
+	DirAccess::remove_absolute(path);
 }
 
 // Moved here from #1610/#1616: the shifted-origin frame is not verified on a GPU, so the route refuses it
