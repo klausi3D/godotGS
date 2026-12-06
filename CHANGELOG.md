@@ -30,6 +30,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The world importer can write a paged V4 package** (N1b, #1549). New import option `hlod/output_format`. Its default,
+  Streamable Copy, keeps the import of format version 7 unchanged, so no format-version bump. Paged V4 Package loads the
+  source, bakes its tree and writes a paged package, which takes the HLOD route; the import metadata reads `output_format`
+  `paged_v4`. Any failure (bake, snapshot, write, read-back, replace) fails the import with its cause at error level and keeps
+  the previous import byte-identical; there is no fallback to the streamable copy. Writing a package in the editor needs the
+  world's HLOD snapshot to fit the route's 1 GiB CPU limit (a synthetic SH0 world: 750,000 splats imported, 1,000,000
+  refused with `hlod_cpu_admission_limit`); larger worlds are built out of core with `GaussianSplatHlodAutoTree`.
 - **V4 paged worlds import in the editor; a tree over a file-backed payload says why it is not on the HLOD route**
   (N1, #1549, #1503). The world importer refused every V4 paged package with `ERR_FILE_CORRUPT` (its v1-v3 header check ran
   before the loader), so a paged world loaded directly but never under `res://`. It now hands V4 to the strict paged reader

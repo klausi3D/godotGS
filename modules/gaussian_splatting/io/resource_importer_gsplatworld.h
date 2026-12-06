@@ -12,6 +12,16 @@ protected:
 	static void _bind_methods() {}
 
 public:
+	// N1b (#1549): the import option that chooses what the import writes. OUTPUT_FORMAT_STREAMABLE (the default) is the
+	// behaviour of format version 7: a plain source is baked into a streamable v3 HLOD copy, whose tree the HLOD route cannot
+	// read (hlod_file_backed_tree_needs_paged_bake). OUTPUT_FORMAT_PAGED_V4 writes a paged V4 package instead, which takes the
+	// HLOD route; a world over the route's CPU snapshot limit fails the import loudly and keeps the previous import.
+	static constexpr const char *OPTION_OUTPUT_FORMAT = "hlod/output_format";
+	enum OutputFormat {
+		OUTPUT_FORMAT_STREAMABLE = 0,
+		OUTPUT_FORMAT_PAGED_V4 = 1,
+	};
+
 	virtual String get_importer_name() const override;
 	virtual String get_visible_name() const override;
 	virtual void get_recognized_extensions(List<String> *p_extensions) const override;

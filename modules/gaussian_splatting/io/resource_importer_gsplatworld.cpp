@@ -357,6 +357,66 @@ static Error _bake_world_copy(const String &p_source_file, const String &p_dest_
 	return err;
 }
 
+// N1b (#1549): the paged V4 output option. Loads the source resident, bakes its HLOD tree when it has none, writes the V4
+// package to a sibling temp file through the real writer (GaussianSplatHlodPagedSource::write_package, the code behind
+// GaussianSplatWorld.save_hlod_paged()), reads the temp back with the strict V4 reader, and only then replaces the
+// destination through the reader-suspending atomic copy (#714). Any failure - load, bake, the writer (including the
+// route's 1 GiB CPU snapshot limit, hlod_cpu_admission_limit), the read-back or the replace - returns an error with the
+// reason in r_reason and leaves the previous import byte-identical: the user asked for a paged package, so there is no
+// silent fallback to the streamable copy.
+//
+// Peak memory: the bake path's (the source payload resident, three full-sized copies while the bake runs), then the
+// runtime snapshot the writer captures (charged against GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT) next to the
+// resident world. Temporary disk: the V4 temp file and the atomic copy's own temp sibling, each the size of the package.
+static Error _write_paged_world_copy(const String &p_source_file, const String &p_dest_file, const GSplatWorldHeaderInfo &p_info,
+		String &r_reason) {
+	ResourceFormatLoaderGaussianSplatWorld loader;
+	Error err = OK;
+	Ref<GaussianSplatWorld> world = loader.load_resident(p_source_file, &err);
+	if (world.is_null()) {
+		r_reason = "paged_v4_source_load_failed";
+		return err != OK ? err : ERR_FILE_CORRUPT;
+	}
+	if (!p_info.has_hlod || !world->has_hlod_tree()) {
+		err = world->bake_hlod();
+		if (err != OK) {
+			r_reason = "paged_v4_bake_failed";
+			return err;
+		}
+	}
+	const String temp_file = p_dest_file + ".v4tmp";
+	err = GaussianSplatHlodPagedSource::write_package(**world, temp_file, r_reason);
+	if (err != OK && p_info.has_hlod && r_reason.contains("hlod_requires_resident_complete_uninstanced_tree")) {
+		// An HLOD source whose tree the snapshot cannot take as loaded (its interior is not resident): bake it in memory.
+		err = world->bake_hlod();
+		if (err != OK) {
+			r_reason = "paged_v4_bake_failed";
+		} else {
+			r_reason = String();
+			err = GaussianSplatHlodPagedSource::write_package(**world, temp_file, r_reason);
+		}
+	}
+	world.unref();
+	if (err == OK) {
+		Error read_back = OK;
+		Ref<GaussianSplatWorld> written = loader.load(temp_file, "", &read_back);
+		if (read_back != OK || written.is_null() || !written->has_hlod_paged_source()) {
+			r_reason = "paged_v4_read_back_failed";
+			err = read_back != OK ? read_back : ERR_FILE_CORRUPT;
+		}
+	}
+	if (err == OK) {
+		err = _copy_binary_file(temp_file, p_dest_file);
+		if (err != OK) {
+			r_reason = "paged_v4_replace_failed";
+		}
+	}
+	if (FileAccess::exists(temp_file)) {
+		DirAccess::remove_absolute(temp_file);
+	}
+	return err;
+}
+
 } // namespace
 
 String ResourceImporterGSplatWorld::get_importer_name() const {
@@ -394,8 +454,12 @@ String ResourceImporterGSplatWorld::get_preset_name(int p_idx) const {
 void ResourceImporterGSplatWorld::get_import_options(const String &p_path, List<ImportOption> *r_options,
 		int p_preset) const {
 	(void)p_path;
-	(void)r_options;
 	(void)p_preset;
+	// N1b (#1549): what the import writes. The default keeps the behaviour (and the files) of format version 7, so the option
+	// needs no format-version bump: an .import file without it imports exactly as before.
+	r_options->push_back(ImportOption(PropertyInfo(Variant::INT, OPTION_OUTPUT_FORMAT, PROPERTY_HINT_ENUM,
+											  "Streamable Copy (default),Paged V4 Package"),
+			OUTPUT_FORMAT_STREAMABLE));
 }
 
 bool ResourceImporterGSplatWorld::get_option_visibility(const String &p_path, const String &p_option,
@@ -437,6 +501,8 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 		}
 	}
 
+	const Variant *output_option = p_options.getptr(StringName(OPTION_OUTPUT_FORMAT));
+	const bool paged_output = output_option != nullptr && int(*output_option) == OUTPUT_FORMAT_PAGED_V4;
 	String save_path = p_save_path + "." + get_save_extension();
 	// Plain sources are baked into a v3 HLOD imported copy (ADR §7). HLOD sources (already baked) and
 	// empty worlds are copied unchanged.
@@ -445,11 +511,42 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 	const bool in_place = ProjectSettings::get_singleton()->globalize_path(save_path).simplify_path() ==
 			ProjectSettings::get_singleton()->globalize_path(p_source_file).simplify_path();
 	// A paged-GSQ source (bit 7) is copied unchanged: baking would re-save it uncompressed.
-	const bool bake = !header_info.has_hlod && !header_info.paged_chunks && header_info.splat_count > 0u && !in_place;
+	const bool bake = !paged_output && !header_info.has_hlod && !header_info.paged_chunks && header_info.splat_count > 0u && !in_place;
 	Error err = OK;
 	String hlod_skip_reason;
 	Error hlod_bake_error = OK;
-	if (bake) {
+	// The paged V4 output option (N1b). A V4 source is already a paged package: it is copied unchanged, as without the option.
+	const bool write_paged = paged_output && !header_info.paged_v4;
+	if (write_paged) {
+		String refusal;
+		if (in_place) {
+			refusal = "paged_v4_destination_is_source";
+			err = ERR_INVALID_PARAMETER;
+		} else if (header_info.paged_chunks) {
+			refusal = "paged_v4_from_paged_gsq_source_unsupported"; // its payload has no resident form here
+			err = ERR_UNAVAILABLE;
+		} else if (!header_info.has_hlod && header_info.splat_count == 0u) {
+			refusal = "paged_v4_empty_world";
+			err = ERR_INVALID_DATA;
+		} else {
+			err = _write_paged_world_copy(p_source_file, save_path, header_info, refusal);
+		}
+		if (err != OK) {
+			// Loud and specific, at error level through the engine channel (MF-2), and the previous import stays: the user
+			// asked for a paged package, so the streamable copy is not written in its place.
+			const bool over_limit = refusal.contains("hlod_cpu_admission_limit") || refusal.contains("hlod_cpu_chunk_limit");
+			ERR_PRINT(vformat("GaussianSplatWorld importer could not write %s as a paged V4 package (%s, error %d); the previous "
+							  "import is unchanged.%s",
+					p_source_file, refusal, err,
+					over_limit ? String(" The world is over the HLOD route's CPU snapshot limit (1 GiB), which writing a package in the "
+										"editor needs (measured: under 1,000,000 splats of SH degree 0). Build the package out of core "
+										"instead with GaussianSplatHlodAutoTree.build() from a plain v3 GSQ world; see "
+										"docs/features/large-worlds.md.")
+							   : String()));
+			return err;
+		}
+		hlod_skip_reason = "paged_v4_written";
+	} else if (bake) {
 		bool bake_failed = false;
 		err = _bake_world_copy(p_source_file, save_path, header_info, bake_failed);
 		if (err != OK && bake_failed) {
@@ -504,7 +601,7 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 		}
 		return final_err;
 	}
-	if (header_info.paged_v4) {
+	if (header_info.paged_v4 || write_paged) {
 		const Ref<GaussianSplatWorld> imported_paged = imported_world;
 		if (imported_paged.is_null() || !imported_paged->has_hlod_paged_source()) {
 			GS_LOG_ERROR_DEFAULT(vformat("GaussianSplatWorld importer: the V4 paged package %s did not load back as a paged world from %s",
@@ -525,15 +622,16 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 		import_metadata[StringName("resource_path")] = save_path;
 		import_metadata[StringName("compressed")] = header_info.compressed;
 		import_metadata[StringName("paged_gsq_chunks")] = header_info.paged_chunks;
-		import_metadata[StringName("paged_v4")] = header_info.paged_v4;
+		import_metadata[StringName("paged_v4")] = header_info.paged_v4 || write_paged;
+		import_metadata[StringName("output_format")] = paged_output ? String("paged_v4") : String("streamable");
 		// A V4 package reads its node payloads from the file on demand (#1549).
-		import_metadata[StringName("payload_mode")] = header_info.paged_v4 ? String("paged_hlod")
+		import_metadata[StringName("payload_mode")] = (header_info.paged_v4 || write_paged) ? String("paged_hlod")
 				: resident_only                                            ? String("resident_only")
 																		   : String("streamable_uncompressed");
 		import_metadata[StringName("streamable")] = !resident_only;
 		import_metadata[StringName("resident_only_reason")] = resident_only_reason;
 		// The V4 header is not read here (its counts are in the package's own layout): take them from the loaded world.
-		const bool from_world = header_info.paged_v4 && imported.is_valid();
+		const bool from_world = (header_info.paged_v4 || write_paged) && imported.is_valid();
 		import_metadata[StringName("splat_count")] = from_world ? static_cast<int64_t>(imported->get_splat_count())
 																: static_cast<int64_t>(header_info.splat_count);
 		import_metadata[StringName("chunk_count")] = imported.is_valid() ? static_cast<int64_t>(imported->get_chunk_count())
