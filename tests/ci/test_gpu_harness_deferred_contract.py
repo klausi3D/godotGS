@@ -117,8 +117,17 @@ GATE_PATH = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 # one-route ADR deletes in PR-11a-3 (C3 is not a product shape, adr-one-route-many-producers.md
 # section 12.7.2). Previous fingerprint, for audit:
 # 58e00224a21f0168f7a5a0717102e00224e043650493bad9d7ddea0ecfc9cec0.
-BACKLOG_MAX_ENTRIES = 59
-BACKLOG_FINGERPRINT = "0ad5379ba49d6c3c869e91139fc706fff4d2fd011bfc06b141a8f6c1d5b3adae"
+# Re-pinned by the 2026-12-30 quarantine-expiry PR-Q1 (legitimate SHRINK, 59 -> 46). Thirteen cases
+# leave the backlog by executing with assertions, none by deletion: the 7 RenderDeviceManager cases,
+# "GPUBufferManager cleanup frees partial allocations before buffers_created" and both "GPU memory
+# leak detection" cases in the required Lifetime batch (#907; they now take a device from the
+# harness RenderingDevice instead of returning silently without a RenderingServer), the two
+# OutputCompositor cases in the required OutputCompositor batch (#910; retagged so the filter's
+# token precedes ][RequiresGPU]), and "Phase 1 Integration - Basic Components" in the Integration
+# batch (#910). Previous fingerprint, for audit:
+# 0ad5379ba49d6c3c869e91139fc706fff4d2fd011bfc06b141a8f6c1d5b3adae.
+BACKLOG_MAX_ENTRIES = 46
+BACKLOG_FINGERPRINT = "e7f9ee90b1b7b0466981b5ffd7cf3ad8698082292cda523653ce32b3030e575f"
 
 
 # ---------------------------------------------------------------------------

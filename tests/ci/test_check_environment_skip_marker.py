@@ -1716,8 +1716,15 @@ class RealTreeTests(IsolatedTestCase):
         # atlas-shaped instance contract", 4 sites) and
         # test_scene_director_submission_scaffolding.h (the resident-route and
         # resident-rejection cases, 4 sites); their cases are gone, not converted.
-        self.assertEqual(249, sum(len(v) for v in found.values()))
-        self.assertEqual(25, len(found))
+        # 249 -> 241, 25 -> 23 (2026-12-30 quarantine-expiry PR-Q1): eight skips became
+        # FAILs as their cases were given a device and a lane -- the former [Streaming VRAM]
+        # case (3, test_gpu_streaming.cpp), Memory stream buffer cycling (1,
+        # test_integration.cpp), GPU memory leak detection with renderer lifecycle (1),
+        # Phase 1 Integration (1, test_phase1_integration.h) and the two OutputCompositor
+        # cases now in the required OutputCompositor batch (2, REQUIRE_GPU_DEVICE ->
+        # REQUIRE_RENDERING_DEVICE_SINGLETON).
+        self.assertEqual(241, sum(len(v) for v in found.values()))
+        self.assertEqual(23, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
         """The list is derived, not hand-written -- pin what it derives TO."""

@@ -389,7 +389,10 @@ TEST_SUITE("[Gaussian Splatting Integration]") {
         memdelete(manager);
     }
 
-    TEST_CASE("[Integration] Route reason labels surface through stats, HUD, and editor summary") {
+    // #876 (quarantine expiry 2026-12-30, PR-Q1). Renamed from "... through stats, HUD, and editor
+    // summary": doctest splits --test-case filters at commas, so the old name could not be selected
+    // by its exact name in a lane filter.
+    TEST_CASE("[Integration] Route reason labels surface through stats and the HUD and the editor summary") {
         auto has_prefixed_line = [](const Array &p_lines, const String &p_prefix) {
             for (int i = 0; i < p_lines.size(); i++) {
                 if (String(p_lines[i]).begins_with(p_prefix)) {
@@ -455,11 +458,30 @@ TEST_SUITE("[Gaussian Splatting Integration]") {
         CHECK(node != nullptr);
         if (node != nullptr) {
             const String summary = GaussianEditorServices::format_gaussian_splat_stats(node, renderer);
-            CHECK(summary.find("Render Route: Streaming instanced path [INSTANCE.STREAMING]") != -1);
+            // #876: the editor summary is built from the SAME render stats asserted above
+            // (format_gaussian_splat_stats, editor/gaussian_editor_services.cpp:126-183): its
+            // "Render Route:" line is `route_label [route_uid]` and its "Cull Reason:" line is
+            // `cull_route_reason_label` (falling back to the raw reason). The two lines this case
+            // used to expect, "Render Route: Streaming instanced path [INSTANCE.STREAMING]" and
+            // "Cull Reason: Instance pipeline culling handled the frame", are the labels of a route
+            // and a reason this fixture does not set: it sets the resident-not-feasible skip route,
+            // whose labels the stats checks above require. Both could never hold together, which is
+            // why the case failed 20/20. The summary must now carry the exact stats values, which is
+            // stricter than the old substring checks: a summary line that drops or rewrites the
+            // label, or the bracketed uid, fails.
+            const String route_label = String(stats.get("route_label", String()));
+            const String route_uid = String(stats.get("route_uid", String()));
+            const String cull_reason_label = String(stats.get("cull_route_reason_label", String()));
+            CHECK_FALSE(route_label.is_empty());
+            CHECK_FALSE(route_uid.is_empty());
+            CHECK_FALSE(cull_reason_label.is_empty());
+            CHECK_MESSAGE(summary.find("\nRender Route: " + route_label + " [" + route_uid + "]\n") != -1,
+                    (String("Editor summary must show the stats route label and uid: ") + summary));
             CHECK(summary.find("Sort Route: ") != -1);
             CHECK(summary.find("Cull Route: ") != -1);
             CHECK(summary.find("Backend Reason: Resident was requested by the world submission") != -1);
-            CHECK(summary.find("Cull Reason: Instance pipeline culling handled the frame") != -1);
+            CHECK_MESSAGE(summary.find("\nCull Reason: " + cull_reason_label + "\n") != -1,
+                    (String("Editor summary must show the stats cull reason label: ") + summary));
             memdelete(node);
         }
 #endif
@@ -726,16 +748,16 @@ TEST_SUITE("[Gaussian Splatting Integration]") {
         memdelete(rd);
     }
 
-    TEST_CASE("[Integration] Memory stream buffer cycling") {
-        if (!is_rendering_device_available()) {
-            MESSAGE("Skipping test - Rendering device not available");
-            return;
-        }
-
-        RenderingServer *rs = RenderingServer::get_singleton();
-        RenderingDevice *rd = rs->create_local_rendering_device();
-        CHECK(rd != nullptr);
+    // #1122 (quarantine expiry 2026-12-30, PR-Q1): this case asked only the RenderingServer for a
+    // local device (is_rendering_device_available()). --gs-gpu-test provides no RenderingServer, only
+    // its RenderingDevice singleton, so it skipped with 0 assertions in every mode.
+    // gs_test_create_local_rendering_device() (test_macros.h) spawns a local device from either
+    // bootstrap; [RequiresGPU] puts it in the GPU harness Integration batch
+    // ("*Integration*][RequiresGPU]*"), and a missing device now FAILS instead of skipping.
+    TEST_CASE("[Integration][RequiresGPU] Memory stream buffer cycling") {
+        RenderingDevice *rd = gs_test_create_local_rendering_device();
         if (rd == nullptr) {
+            FAIL("No local RenderingDevice: this [RequiresGPU] case runs in the GPU harness Integration batch, which provides one (#1122).");
             return;
         }
 

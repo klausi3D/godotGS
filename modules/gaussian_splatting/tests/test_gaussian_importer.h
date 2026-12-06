@@ -545,6 +545,50 @@ bool _color_approx_eq(const Color &p_a, const Color &p_b, float p_epsilon = 0.01
             Math::abs(p_a.a - p_b.a) <= p_epsilon;
 }
 
+// #814: GaussianThumbnailGenerator keeps a disk cache, by default under
+// res://.godot/cache/gaussian_thumbnails. Under doctest res:// is the working directory, i.e. the
+// repository tree, so the generator cases wrote PNGs into the tree, and every run after the first
+// read the previous run's PNGs: the cache case then counted disk hits instead of misses and failed
+// (0 >= 2) on every run but the first in a tree. This scope points the generator at a per-case
+// directory under user://, empties it on entry and on exit, and so makes each run start cold and
+// leave nothing behind.
+int _count_png_files(const String &p_dir) {
+    Ref<DirAccess> dir = DirAccess::open(p_dir);
+    if (dir.is_null()) {
+        return 0;
+    }
+    int count = 0;
+    dir->list_dir_begin();
+    for (String name = dir->get_next(); !name.is_empty(); name = dir->get_next()) {
+        if (!dir->current_is_dir() && name.ends_with(".png")) {
+            count++;
+        }
+    }
+    dir->list_dir_end();
+    return count;
+}
+
+class ScopedIsolatedThumbnailDiskCache {
+    Ref<GaussianThumbnailGenerator> generator;
+
+public:
+    String dir;
+
+    ScopedIsolatedThumbnailDiskCache(const Ref<GaussianThumbnailGenerator> &p_generator, const String &p_case_tag) :
+            generator(p_generator),
+            dir("user://gs_test_thumbnail_disk_cache/" + p_case_tag) {
+        if (generator.is_valid()) {
+            generator->test_set_disk_cache_dir(dir);
+            generator->clear_disk_cache();
+        }
+    }
+    ~ScopedIsolatedThumbnailDiskCache() {
+        if (generator.is_valid()) {
+            generator->clear_disk_cache();
+        }
+    }
+};
+
 Ref<GaussianSplatAsset> _make_thumbnail_fixture_asset(int p_splat_count = 6) {
     Ref<GaussianSplatAsset> asset;
     asset.instantiate();
@@ -1091,6 +1135,8 @@ TEST_CASE("[GaussianSplatting][Thumbnail] Generator produces preview images for 
 
     Ref<GaussianThumbnailGenerator> generator;
     generator.instantiate();
+    // #814: keep the disk cache out of the repository tree (see ScopedIsolatedThumbnailDiskCache).
+    ScopedIsolatedThumbnailDiskCache isolated_cache(generator, "preview_images_for_each_style");
 
     for (int style = 0; style < 4; style++) {
         Ref<Image> image = generator->generate_thumbnail_image(asset, 96,
@@ -1107,6 +1153,12 @@ TEST_CASE("[GaussianSplatting][Thumbnail] Generator caches deterministic asset+s
 
     Ref<GaussianThumbnailGenerator> generator;
     generator.instantiate();
+    // #814: a cold, private disk cache per run. Without it the second run in a tree read the first
+    // run's PNGs from res://.godot/cache/gaussian_thumbnails, counted them as disk hits, and the
+    // misses check below failed (0 >= 2) on every run but the first.
+    ScopedIsolatedThumbnailDiskCache isolated_cache(generator, "caches_deterministic_keys");
+    REQUIRE(generator->test_get_disk_cache_dir() == isolated_cache.dir);
+    CHECK(_count_png_files(isolated_cache.dir) == 0);
 
     Ref<Image> first = generator->generate_thumbnail_image(asset, 96, GaussianThumbnailGenerator::THUMBNAIL_STYLE_COLOR);
     Ref<Image> second = generator->generate_thumbnail_image(asset, 96, GaussianThumbnailGenerator::THUMBNAIL_STYLE_COLOR);
@@ -1120,6 +1172,9 @@ TEST_CASE("[GaussianSplatting][Thumbnail] Generator caches deterministic asset+s
     CHECK(int(stats.get(StringName("entries"), 0)) == 2);
     CHECK(int64_t(stats.get(StringName("hits"), int64_t(0))) >= 1);
     CHECK(int64_t(stats.get(StringName("misses"), int64_t(0))) >= 2);
+    // A cold private cache cannot produce a disk hit; a disk hit here means the run read PNGs it
+    // did not write.
+    CHECK(int64_t(stats.get(StringName("disk_hits"), int64_t(-1))) == 0);
 
     asset->set_source_path("res://thumbnail_fixture_reimported.ply");
     Ref<Image> after_source_change = generator->generate_thumbnail_image(asset, 96, GaussianThumbnailGenerator::THUMBNAIL_STYLE_COLOR);
@@ -1127,6 +1182,9 @@ TEST_CASE("[GaussianSplatting][Thumbnail] Generator caches deterministic asset+s
 
     stats = generator->get_cache_statistics();
     CHECK(int(stats.get(StringName("entries"), 0)) == 3);
+    // The three generated thumbnails (two styles, then the re-sourced asset) went to the isolated
+    // directory, and so not to res://: the generator writes to exactly one directory.
+    CHECK(_count_png_files(isolated_cache.dir) == 3);
 }
 
 // [SceneTree] is required, not decorative: on a worker thread

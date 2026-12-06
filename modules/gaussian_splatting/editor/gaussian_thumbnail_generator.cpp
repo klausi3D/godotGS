@@ -170,19 +170,17 @@ void GaussianThumbnailGenerator::_prune_cache_if_needed() const {
 }
 
 bool GaussianThumbnailGenerator::_ensure_disk_cache_dir() const {
-    Ref<DirAccess> dir = DirAccess::open("res://");
-    if (dir.is_null()) {
-        return false;
-    }
-    if (dir->dir_exists(DISK_CACHE_DIR)) {
+    // Absolute-path forms so the directory may live under res:// (the editor default) or under
+    // user:// (where tests redirect it, see test_set_disk_cache_dir).
+    if (DirAccess::dir_exists_absolute(disk_cache_dir)) {
         return true;
     }
-    Error err = dir->make_dir_recursive(String(DISK_CACHE_DIR).trim_prefix("res://"));
+    Error err = DirAccess::make_dir_recursive_absolute(disk_cache_dir);
     return err == OK;
 }
 
 String GaussianThumbnailGenerator::_disk_cache_path_for_key(uint64_t p_fingerprint, int p_size, ThumbnailStyle p_style) const {
-    return String(DISK_CACHE_DIR) + "/" + String::num_uint64(p_fingerprint, 16) + "_" + itos(p_size) + "_" + itos(int(p_style)) + ".png";
+    return disk_cache_dir + "/" + String::num_uint64(p_fingerprint, 16) + "_" + itos(p_size) + "_" + itos(int(p_style)) + ".png";
 }
 
 Ref<Image> GaussianThumbnailGenerator::_load_from_disk_cache(uint64_t p_fingerprint, int p_size, ThumbnailStyle p_style) const {
@@ -662,7 +660,7 @@ void GaussianThumbnailGenerator::clear_cache() {
 }
 
 void GaussianThumbnailGenerator::clear_disk_cache() {
-    Ref<DirAccess> dir = DirAccess::open(DISK_CACHE_DIR);
+    Ref<DirAccess> dir = DirAccess::open(disk_cache_dir);
     if (dir.is_null()) {
         return;
     }

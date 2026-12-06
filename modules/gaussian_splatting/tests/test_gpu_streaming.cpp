@@ -787,7 +787,14 @@ void _snapshot_sh_reader_thread(void *p_userdata) {
 
 } // namespace
 
-TEST_CASE("[GPU Memory Stream] Initialization") {
+// #819 (quarantine expiry 2026-12-30, PR-Q1): the four [GPU Memory Stream] cases below wrapped
+// their device work in `if (rd) { ... }`, so without a device they passed on whatever ran outside
+// the block (1 or 0 assertions headless, 4-6 under --gs-gpu-test), and their RenderingServer
+// fallback created a local device that was never freed. They now take the GPU harness's
+// RenderingDevice singleton, FAIL without it, and carry [MemoryStream][RequiresGPU] so the GPU
+// harness MemoryStream batch ("*MemoryStream*][RequiresGPU]*") selects them and the headless
+// lanes, which exclude [RequiresGPU], do not.
+TEST_CASE("[GaussianSplatting][MemoryStream][RequiresGPU] GPU Memory Stream Initialization") {
     Ref<GaussianMemoryStream> stream;
     stream.instantiate();
 
@@ -795,17 +802,13 @@ TEST_CASE("[GPU Memory Stream] Initialization") {
     Error err = stream->initialize(nullptr, 100000, 256);
     CHECK(err == ERR_INVALID_PARAMETER);
 
-    // Get or create RenderingDevice
     RenderingDevice *rd = RenderingDevice::get_singleton();
     if (!rd) {
-        // Create local rendering device for testing
-        RenderingServer *rs = RenderingServer::get_singleton();
-        if (rs) {
-            rd = rs->create_local_rendering_device();
-        }
+        FAIL("RenderingDevice::get_singleton() is null: this [RequiresGPU] case runs in the GPU harness MemoryStream batch, which provides it.");
+        return;
     }
 
-    if (rd) {
+    {
         // Test valid initialization
         err = stream->initialize(rd, 100000, 256);
         CHECK(err == OK);
@@ -888,19 +891,22 @@ TEST_CASE("[GPU Memory Stream] Memory Pool Allocation") {
     CHECK(frag <= 1.0f);
 }
 
-TEST_CASE("[GPU Memory Stream] Streaming Performance") {
+// Formerly "[GPU Memory Stream] Streaming Performance". Its `ms < 100` wall-clock assertion is
+// reported, not asserted: on the shared GPU runner a wall-clock bound measures the machine, not a
+// regression (#615/#630), and run_gpu_harness.py already refuses such budgets in its batches (see
+// the excluded "GPU Memory Streaming Performance" case there). What it asserts is that a 100K-splat
+// upload is accepted, completes, and reports a non-zero memory efficiency.
+TEST_CASE("[GaussianSplatting][MemoryStream][RequiresGPU] GPU Memory Stream uploads 100K gaussians") {
     Ref<GaussianMemoryStream> stream;
     stream.instantiate();
 
     RenderingDevice *rd = RenderingDevice::get_singleton();
     if (!rd) {
-        RenderingServer *rs = RenderingServer::get_singleton();
-        if (rs) {
-            rd = rs->create_local_rendering_device();
-        }
+        FAIL("RenderingDevice::get_singleton() is null: this [RequiresGPU] case runs in the GPU harness MemoryStream batch, which provides it.");
+        return;
     }
 
-    if (rd) {
+    {
         // Initialize for 100K gaussians
         Error err = stream->initialize(rd, 100000, 256);
         CHECK(err == OK);
@@ -911,7 +917,6 @@ TEST_CASE("[GPU Memory Stream] Streaming Performance") {
         // Create 100K test gaussians
         LocalVector<Gaussian> gaussians = create_test_gaussians(100000);
 
-        // Measure streaming time
         uint64_t start = OS::get_singleton()->get_ticks_usec();
 
         err = stream->stream_gaussians_async(gaussians);
@@ -920,11 +925,7 @@ TEST_CASE("[GPU Memory Stream] Streaming Performance") {
         stream->wait_for_all_uploads();
 
         uint64_t elapsed = OS::get_singleton()->get_ticks_usec() - start;
-        float ms = elapsed / 1000.0f;
-
-        // Should complete in reasonable time (< 100ms for 100K splats)
-        CHECK_MESSAGE(ms < 100.0f,
-            vformat("Streaming 100K gaussians took %.2f ms (target < 100ms)", ms));
+        MESSAGE(vformat("Streaming 100K gaussians took %.2f ms (reported, not asserted: #615/#630)", elapsed / 1000.0f));
 
         // Check memory efficiency
         float efficiency = stream->get_memory_efficiency();
@@ -968,19 +969,17 @@ TEST_CASE("[GPU Memory Stream] Memory Defragmentation") {
     CHECK(found_large_free);
 }
 
-TEST_CASE("[GPU Memory Stream] Concurrent Streaming") {
+TEST_CASE("[GaussianSplatting][MemoryStream][RequiresGPU] GPU Memory Stream Concurrent Streaming") {
     Ref<GaussianMemoryStream> stream;
     stream.instantiate();
 
     RenderingDevice *rd = RenderingDevice::get_singleton();
     if (!rd) {
-        RenderingServer *rs = RenderingServer::get_singleton();
-        if (rs) {
-            rd = rs->create_local_rendering_device();
-        }
+        FAIL("RenderingDevice::get_singleton() is null: this [RequiresGPU] case runs in the GPU harness MemoryStream batch, which provides it.");
+        return;
     }
 
-    if (rd) {
+    {
         Error err = stream->initialize(rd, 50000, 128);
         CHECK(err == OK);
         if (err != OK) {
@@ -1192,7 +1191,13 @@ TEST_CASE("[Streaming Pipeline][RequiresGPU] Concurrent LOD and visibility updat
     pipeline->shutdown();
 }
 
-TEST_CASE("[GPU Memory Stream] Memory Leak Detection") {
+TEST_CASE("[GaussianSplatting][MemoryStream][RequiresGPU] GPU Memory Stream Memory Leak Detection") {
+    RenderingDevice *rd = RenderingDevice::get_singleton();
+    if (!rd) {
+        FAIL("RenderingDevice::get_singleton() is null: this [RequiresGPU] case runs in the GPU harness MemoryStream batch, which provides it.");
+        return;
+    }
+
     // Track initial memory usage
     uint64_t initial_static_memory = OS::get_singleton()->get_static_memory_usage();
 
@@ -1200,15 +1205,7 @@ TEST_CASE("[GPU Memory Stream] Memory Leak Detection") {
         Ref<GaussianMemoryStream> stream;
         stream.instantiate();
 
-        RenderingDevice *rd = RenderingDevice::get_singleton();
-        if (!rd) {
-            RenderingServer *rs = RenderingServer::get_singleton();
-            if (rs) {
-                rd = rs->create_local_rendering_device();
-            }
-        }
-
-        if (rd) {
+        {
             // Perform multiple init/shutdown cycles
             for (int i = 0; i < 5; i++) {
                 Error err = stream->initialize(rd, 10000, 32);
@@ -4198,19 +4195,17 @@ TEST_CASE("[Streaming Pipeline] Combined pressure with in-flight pack jobs valid
     CHECK(StreamingQueuePressureController::validate_summary_invariants(summary, sample));
 }
 
-TEST_CASE("[Streaming VRAM] Reported total folds in the persistent buffer allocation") {
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (!rs) {
-        MESSAGE("Skipping - Rendering server unavailable");
-        return;
-    }
-
+// #819 (quarantine expiry 2026-12-30, PR-Q1): this case was "[Streaming VRAM] ...", a tag no lane
+// selects, and it returned "Skipping - Rendering server unavailable" with 0 assertions in every mode,
+// although it never used the RenderingServer for anything but a fallback device: it takes
+// RenderingDevice::get_singleton() first. Under --gs-gpu-test that singleton is the runner's device,
+// so the RenderingServer precondition is gone, the missing-device and not-ready paths FAIL instead of
+// skipping, and the tag puts it in the required StreamingPipeline GPU batch
+// ("*[Streaming Pipeline]*[RequiresGPU]*"); the headless Streaming Pipeline lane excludes it.
+TEST_CASE("[Streaming Pipeline][RequiresGPU] Reported streaming VRAM total folds in the persistent buffer allocation") {
     RenderingDevice *rd = RenderingDevice::get_singleton();
     if (!rd) {
-        rd = rs->create_local_rendering_device();
-    }
-    if (!rd) {
-        MESSAGE("Skipping - Rendering device unavailable");
+        FAIL("RenderingDevice::get_singleton() is null: this [RequiresGPU] case runs in the GPU harness StreamingPipeline batch, which provides it.");
         return;
     }
 
@@ -4218,7 +4213,7 @@ TEST_CASE("[Streaming VRAM] Reported total folds in the persistent buffer alloca
     system.instantiate();
     system->initialize_with_device(create_test_gaussian_data(GaussianStreamingSystem::CHUNK_SIZE), rd);
     if (!system->is_runtime_ready()) {
-        MESSAGE("Skipping - Streaming runtime not ready");
+        FAIL("Streaming runtime did not become ready on the harness RenderingDevice.");
         return;
     }
 
