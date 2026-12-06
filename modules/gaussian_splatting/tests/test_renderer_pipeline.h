@@ -9,6 +9,7 @@
 #include "test_macros.h"
 
 #include "gs_test_pump.h"
+#include "gs_test_threaded_rendering_server.h"
 #include "gs_test_setting_guard.h"
 
 #include <cstring>
@@ -5855,21 +5856,26 @@ TEST_CASE("[GaussianSplatting][ViewTransform] Render cache reuse is refused afte
     CHECK(TestRasterParamsSignature::reuse_granted(soft, soft));
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread blocking dispatch times out when callback never signals completion") {
+TEST_CASE("[GaussianSplatting][RenderThread] Render-thread blocking dispatch times out when callback never signals completion") {
+    // PR-Q3 (#906): a RenderingServer with its own render thread and an enabled render loop
+    // (gs_test_threaded_rendering_server.h). Without it the case has nothing to dispatch to: FAIL, never skip.
+    GsTestThreadedRenderingServer threaded_rendering_server;
+    if (!threaded_rendering_server.is_valid()) {
+        FAIL("render-thread dispatch case without a threaded RenderingServer: ", threaded_rendering_server.get_failure());
+        return;
+    }
     RenderingServer *rs = RenderingServer::get_singleton();
     OS *os = OS::get_singleton();
-    if (rs == nullptr || os == nullptr) {
-        MESSAGE("Skipping test - RenderingServer/OS unavailable");
+    if (os == nullptr) {
+        FAIL("OS singleton unavailable");
         return;
     }
-    if (rs->is_on_render_thread()) {
-        MESSAGE("Skipping test - Test must run off the render thread");
+    if (rs == nullptr) {
+        FAIL("the threaded RenderingServer scope left no RenderingServer singleton");
         return;
     }
-    if (!rs->is_render_loop_enabled()) {
-        MESSAGE("Skipping test - Render loop disabled");
-        return;
-    }
+    CHECK_FALSE(rs->is_on_render_thread());
+    CHECK(rs->is_render_loop_enabled());
 
     Ref<GaussianSplatRenderer> renderer;
     renderer.instantiate();
@@ -5877,6 +5883,8 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread blocking dispatch time
     if (!renderer.is_valid()) {
         return;
     }
+    // Discriminates "timed out" from "no dispatch path": both return false from the dispatch.
+    CHECK(renderer->test_is_render_thread_dispatch_path_active());
 
     const uint64_t original_timeout_usec = renderer->test_get_render_thread_dispatch_timeout_usec();
     renderer->test_set_render_thread_dispatch_timeout_usec(10000); // 10 ms timeout for test.
@@ -5892,20 +5900,21 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread blocking dispatch time
     CHECK(elapsed_usec < 2000000);
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread blocking dispatch only advances completion state on success") {
+TEST_CASE("[GaussianSplatting][RenderThread] Render-thread blocking dispatch only advances completion state on success") {
+    // PR-Q3 (#906): a RenderingServer with its own render thread and an enabled render loop
+    // (gs_test_threaded_rendering_server.h). Without it the case has nothing to dispatch to: FAIL, never skip.
+    GsTestThreadedRenderingServer threaded_rendering_server;
+    if (!threaded_rendering_server.is_valid()) {
+        FAIL("render-thread dispatch case without a threaded RenderingServer: ", threaded_rendering_server.get_failure());
+        return;
+    }
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
-        MESSAGE("Skipping test - RenderingServer unavailable");
+        FAIL("the threaded RenderingServer scope left no RenderingServer singleton");
         return;
     }
-    if (rs->is_on_render_thread()) {
-        MESSAGE("Skipping test - Test must run off the render thread");
-        return;
-    }
-    if (!rs->is_render_loop_enabled()) {
-        MESSAGE("Skipping test - Render loop disabled");
-        return;
-    }
+    CHECK_FALSE(rs->is_on_render_thread());
+    CHECK(rs->is_render_loop_enabled());
 
     Ref<GaussianSplatRenderer> renderer;
     renderer.instantiate();
@@ -5913,6 +5922,8 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread blocking dispatch only
     if (!renderer.is_valid()) {
         return;
     }
+    // Discriminates "timed out" from "no dispatch path": both return false from the dispatch.
+    CHECK(renderer->test_is_render_thread_dispatch_path_active());
 
     const uint64_t original_timeout_usec = renderer->test_get_render_thread_dispatch_timeout_usec();
     const uint64_t completed_before = renderer->test_get_render_thread_dispatch_completed_request_id();
@@ -5929,20 +5940,21 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread blocking dispatch only
     renderer->test_set_render_thread_dispatch_timeout_usec(original_timeout_usec);
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread blocking dispatch preserves forward progress after timeout escape") {
+TEST_CASE("[GaussianSplatting][RenderThread] Render-thread blocking dispatch preserves forward progress after timeout escape") {
+    // PR-Q3 (#906): a RenderingServer with its own render thread and an enabled render loop
+    // (gs_test_threaded_rendering_server.h). Without it the case has nothing to dispatch to: FAIL, never skip.
+    GsTestThreadedRenderingServer threaded_rendering_server;
+    if (!threaded_rendering_server.is_valid()) {
+        FAIL("render-thread dispatch case without a threaded RenderingServer: ", threaded_rendering_server.get_failure());
+        return;
+    }
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
-        MESSAGE("Skipping test - RenderingServer unavailable");
+        FAIL("the threaded RenderingServer scope left no RenderingServer singleton");
         return;
     }
-    if (rs->is_on_render_thread()) {
-        MESSAGE("Skipping test - Test must run off the render thread");
-        return;
-    }
-    if (!rs->is_render_loop_enabled()) {
-        MESSAGE("Skipping test - Render loop disabled");
-        return;
-    }
+    CHECK_FALSE(rs->is_on_render_thread());
+    CHECK(rs->is_render_loop_enabled());
 
     Ref<GaussianSplatRenderer> renderer;
     renderer.instantiate();
@@ -5950,6 +5962,8 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread blocking dispatch pres
     if (!renderer.is_valid()) {
         return;
     }
+    // Discriminates "timed out" from "no dispatch path": both return false from the dispatch.
+    CHECK(renderer->test_is_render_thread_dispatch_path_active());
 
     const uint64_t original_timeout_usec = renderer->test_get_render_thread_dispatch_timeout_usec();
     renderer->test_set_render_thread_dispatch_timeout_usec(10000); // 10 ms timeout for test.
@@ -5969,7 +5983,7 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread blocking dispatch pres
     }
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread dispatch path probe stays true through a wait-for-completion timeout") {
+TEST_CASE("[GaussianSplatting][RenderThread] Render-thread dispatch path probe stays true through a wait-for-completion timeout") {
     // Regression for Codex PR #386 review (P1): the lifetime-proof fixture
     // previously used the bool return of
     // test_dispatch_call_on_render_thread_blocking_without_completion() to
@@ -5983,19 +5997,20 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread dispatch path probe st
     // confounded by a wait-for-completion timeout: when the render loop
     // is enabled, the probe stays true regardless of whether a previous
     // dispatch timed out.
+    // PR-Q3 (#906): a RenderingServer with its own render thread and an enabled render loop
+    // (gs_test_threaded_rendering_server.h). Without it the case has nothing to dispatch to: FAIL, never skip.
+    GsTestThreadedRenderingServer threaded_rendering_server;
+    if (!threaded_rendering_server.is_valid()) {
+        FAIL("render-thread dispatch case without a threaded RenderingServer: ", threaded_rendering_server.get_failure());
+        return;
+    }
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
-        MESSAGE("Skipping test - RenderingServer unavailable");
+        FAIL("the threaded RenderingServer scope left no RenderingServer singleton");
         return;
     }
-    if (rs->is_on_render_thread()) {
-        MESSAGE("Skipping test - Test must run off the render thread");
-        return;
-    }
-    if (!rs->is_render_loop_enabled()) {
-        MESSAGE("Skipping test - Render loop disabled");
-        return;
-    }
+    CHECK_FALSE(rs->is_on_render_thread());
+    CHECK(rs->is_render_loop_enabled());
 
     Ref<GaussianSplatRenderer> renderer;
     renderer.instantiate();
@@ -6003,6 +6018,8 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread dispatch path probe st
     if (!renderer.is_valid()) {
         return;
     }
+    // Discriminates "timed out" from "no dispatch path": both return false from the dispatch.
+    CHECK(renderer->test_is_render_thread_dispatch_path_active());
 
     // Render loop is enabled and we are off the render thread, so the
     // probe must report the dispatch path as active BEFORE we attempt
@@ -6026,21 +6043,26 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread dispatch path probe st
     renderer->test_set_render_thread_dispatch_timeout_usec(original_timeout_usec);
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread dispatch teardown remains bounded after timeout recovery") {
+TEST_CASE("[GaussianSplatting][RenderThread] Render-thread dispatch teardown remains bounded after timeout recovery") {
+    // PR-Q3 (#906): a RenderingServer with its own render thread and an enabled render loop
+    // (gs_test_threaded_rendering_server.h). Without it the case has nothing to dispatch to: FAIL, never skip.
+    GsTestThreadedRenderingServer threaded_rendering_server;
+    if (!threaded_rendering_server.is_valid()) {
+        FAIL("render-thread dispatch case without a threaded RenderingServer: ", threaded_rendering_server.get_failure());
+        return;
+    }
     RenderingServer *rs = RenderingServer::get_singleton();
     OS *os = OS::get_singleton();
-    if (rs == nullptr || os == nullptr) {
-        MESSAGE("Skipping test - RenderingServer/OS unavailable");
+    if (os == nullptr) {
+        FAIL("OS singleton unavailable");
         return;
     }
-    if (rs->is_on_render_thread()) {
-        MESSAGE("Skipping test - Test must run off the render thread");
+    if (rs == nullptr) {
+        FAIL("the threaded RenderingServer scope left no RenderingServer singleton");
         return;
     }
-    if (!rs->is_render_loop_enabled()) {
-        MESSAGE("Skipping test - Render loop disabled");
-        return;
-    }
+    CHECK_FALSE(rs->is_on_render_thread());
+    CHECK(rs->is_render_loop_enabled());
 
     const uint64_t start_usec = os->get_ticks_usec();
     {
@@ -6050,6 +6072,8 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Render-thread dispatch teardown rema
         if (!renderer.is_valid()) {
             return;
         }
+        // Discriminates "timed out" from "no dispatch path": both return false from the dispatch.
+        CHECK(renderer->test_is_render_thread_dispatch_path_active());
 
         const uint64_t original_timeout_usec = renderer->test_get_render_thread_dispatch_timeout_usec();
         renderer->test_set_render_thread_dispatch_timeout_usec(10000); // 10 ms timeout for test.

@@ -120,8 +120,8 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 )
 
-# 'unlaned_tests': 5 declarations covering 27 stranded cases since the
-# 2026-12-30 expiry PR-Q2, matching check_test_lane_coverage.py's "27 stranded,
+# 'unlaned_tests': 5 declarations covering 22 stranded cases since the
+# 2026-12-30 expiry PR-Q3, matching check_test_lane_coverage.py's "22 stranded,
 # all declared in 5 manifest entries". Measured, not transcribed -- see
 # --print-fingerprint. (The history below starts from 19 declarations / 83 cases.)
 #
@@ -172,11 +172,15 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
 # execution with 100K splats" and "Shared submission device prevents main queue submission errors" draw through the
 # one route on the present target (GPU Integration batch). Previous values, for audit: UNLANED_MAX_DECLARATIONS 6,
 # UNLANED_MAX_TOTAL_COUNT 41.
+# 2026-12-30 expiry, PR-Q3, a SHRINK with no renewal: 27 -> 22 cases, 5 declarations. LOST 5 cases, GAINED 0: the
+# five render-thread dispatch cases ([GaussianSplatting][RequiresGPU] * 23 -> 18) run with assertions in the strict
+# headless GaussianSplatting [RenderThread] lane on a RenderingServer with its own render thread. Previous value, for
+# audit: UNLANED_MAX_TOTAL_COUNT 27.
 UNLANED_MAX_DECLARATIONS = 5
-UNLANED_MAX_TOTAL_COUNT = 27
+UNLANED_MAX_TOTAL_COUNT = 22
 UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
     ("[GPU Memory Stream]*", 1),
-    ("[GaussianSplatting][RequiresGPU] *", 23),
+    ("[GaussianSplatting][RequiresGPU] *", 18),
     ("[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient", 1),
     ("[GaussianSplatting][RequiresGPU] GPU Sorting Performance", 1),
     ("[GaussianSplatting][RequiresGPU] GPUBufferManager*", 1),
@@ -222,8 +226,10 @@ UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
 # Re-pinned by the 2026-12-30 expiry PR-Q2: the 6 -> 5 / 41 -> 27 SHRINK above; the [GaussianSplatting][RequiresGPU] *
 # reason is rewritten with the evidence; no expires_utc moved. Previous value, for audit:
 # a6cb1249646d036fc7bf4c79089aa3eee642a1807576e7b7b4d63ac0b1984a5f.
+# Re-pinned by PR-Q3: [GaussianSplatting][RequiresGPU] * 23 -> 18 and its reason. Previous value, for audit:
+# abeee5cd88bc2cf8e501bd092e6385395dec6aaa2db62afec13b8da789dec300.
 UNLANED_FINGERPRINT = (
-    "abeee5cd88bc2cf8e501bd092e6385395dec6aaa2db62afec13b8da789dec300"
+    "7c1cc9e465a4bbd2e9fb79bedefa40077f1bbde86a261f3646ff656ee0f913fe"
 )
 
 # ---------------------------------------------------------------------------
