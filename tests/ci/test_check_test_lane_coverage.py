@@ -199,7 +199,10 @@ class RequiresRdIsNotCoverage(unittest.TestCase):
         )
 
     def test_codex_cited_case_is_treated_as_stranded(self):
-        name = "[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient"
+        # The case Codex cited, "Debug projection output matches golden gradient", runs in the required
+        # RoutePipelineSceneTree GPU batch since one-route PR-11a-3a. The property is unchanged, so it is
+        # checked on a case of the same shape that is still stranded (bare [GaussianSplatting][RequiresGPU] tag).
+        name = "[GaussianSplatting][RequiresGPU] Strict global sort forces a real CPU sort when the camera-stable fallback buffer is missing"
         self.assertIn(name, [n for n, _ in self.cases], "the cited case must be in the corpus")
         module, rd, gpu = self._hits(name)
         self.assertFalse(module)

@@ -126,8 +126,15 @@ GATE_PATH = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 # token precedes ][RequiresGPU]), and "Phase 1 Integration - Basic Components" in the Integration
 # batch (#910). Previous fingerprint, for audit:
 # 0ad5379ba49d6c3c869e91139fc706fff4d2fd011bfc06b141a8f6c1d5b3adae.
-BACKLOG_MAX_ENTRIES = 46
-BACKLOG_FINGERPRINT = "e7f9ee90b1b7b0466981b5ffd7cf3ad8698082292cda523653ce32b3030e575f"
+# Re-pinned by one-route PR-11a-3a (legitimate SHRINK, 46 -> 36). Ten cases leave the backlog by executing with
+# assertions, none by deletion: the bare-renderer cases of test_renderer_pipeline.h (9) and test_render_validation.h (1)
+# that drew through path (b) and never ran now draw through the one route on a real present target and run in the new
+# required RoutePipelineSceneTree batch ([GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU]). One of them is
+# renamed with a changed property ("Raster path eligibility follows viewport output format" -> "Raster output is the
+# storage RGBA8 for LDR and HDR views and both present"). Previous fingerprint, for audit:
+# e7f9ee90b1b7b0466981b5ffd7cf3ad8698082292cda523653ce32b3030e575f.
+BACKLOG_MAX_ENTRIES = 36
+BACKLOG_FINGERPRINT = "6345a15ba8b2f850941caefc50e645ec3595914b3532237f5f0795654a212e01"
 
 
 # ---------------------------------------------------------------------------

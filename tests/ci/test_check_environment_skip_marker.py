@@ -1723,8 +1723,13 @@ class RealTreeTests(IsolatedTestCase):
         # Phase 1 Integration (1, test_phase1_integration.h) and the two OutputCompositor
         # cases now in the required OutputCompositor batch (2, REQUIRE_GPU_DEVICE ->
         # REQUIRE_RENDERING_DEVICE_SINGLETON).
-        self.assertEqual(241, sum(len(v) for v in found.values()))
-        self.assertEqual(23, len(found))
+        # 241 -> 194, 23 -> 22 (one-route PR-11a-3a): the ten bare-renderer cases of
+        # test_renderer_pipeline.h (9) and test_render_validation.h (1) that drew through path (b)
+        # and returned on "Skipping test - ..." without a RenderingServer now draw through the one
+        # route and FAIL without their harness (47 skip sites gone, test_render_validation.h leaves
+        # the inventory); no skip was added.
+        self.assertEqual(194, sum(len(v) for v in found.values()))
+        self.assertEqual(22, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
         """The list is derived, not hand-written -- pin what it derives TO."""

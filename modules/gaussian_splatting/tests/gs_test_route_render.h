@@ -182,7 +182,12 @@ public:
 	// p_camera is the camera's pose (camera to world), as RenderSceneDataRD::cam_transform takes it.
 	GsTestRouteRender(GsRouteCase p_case, const Ref<GaussianData> &p_data, const Size2i &p_size, const Transform3D &p_camera,
 			const Projection &p_projection, const String &p_label) :
-			target(p_size), route_case(p_case), label(p_label) {
+			GsTestRouteRender(p_case, p_data, GsTestPresentTargetConfig{ p_size, p_size }, p_camera, p_projection, p_label) {}
+
+	// PR-11a-3a: the same scene on a present target with its own configuration (3D scaling, internal colour format).
+	GsTestRouteRender(GsRouteCase p_case, const Ref<GaussianData> &p_data, const GsTestPresentTargetConfig &p_target,
+			const Transform3D &p_camera, const Projection &p_projection, const String &p_label) :
+			target(p_target), route_case(p_case), label(p_label) {
 		if (!_begin(p_data.is_valid() && p_data->get_count() > 0)) { return; }
 		if (p_case == GsRouteCase::C2B_WORLD) {
 			Ref<GaussianSplatWorld> payload_world;
@@ -232,6 +237,13 @@ public:
 	const String &get_failure() const { return failure; }
 	const Ref<GaussianSplatRenderer> &get_renderer() const { return renderer; }
 	const GsTestPresentTarget &get_target() const { return target; }
+	// PR-11a-3a: the frame description render_frame() draws with (its render buffers are the present target's). The
+	// compositor cases hand it to the renderer's output calls exactly as a viewport frame does.
+	RenderDataRD *get_render_data() { return &render_data; }
+	RenderSceneDataRD *get_scene_data() { return &scene_data; }
+	// Moves the camera (camera to world) for the next frames, e.g. to look away from every splat: a frame with nothing
+	// visible, which the route draws, where an empty payload is a scene the route never takes.
+	void set_camera(const Transform3D &p_camera) { scene_data.cam_transform = p_camera; }
 
 	// True when this frame was drawn by the active route (the route's own reason and frame flag, and rendered content).
 	bool route_drew() const {

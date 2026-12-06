@@ -120,9 +120,9 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 )
 
-# 'unlaned_tests': 6 declarations covering 41 stranded cases since the
-# 2026-12-30 expiry PR-Q1, matching check_test_lane_coverage.py's "41 stranded,
-# all declared in 6 manifest entries". Measured, not transcribed -- see
+# 'unlaned_tests': 5 declarations covering 31 stranded cases since one-route
+# PR-11a-3a, matching check_test_lane_coverage.py's "31 stranded, all declared
+# in 5 manifest entries". Measured, not transcribed -- see
 # --print-fingerprint. (The history below starts from 19 declarations / 83 cases.)
 #
 # Re-pinned by T4 (#906/#907/#908/#910, ADR
@@ -166,12 +166,16 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
 # (MemoryStream batch), RenderDeviceManager (7), GPUBufferManager 2 -> 1 and GPU memory leak detection
 # (2) in the required Lifetime batch, OutputCompositor (2) in the required OutputCompositor batch.
 # Previous values, for audit: UNLANED_MAX_DECLARATIONS 12, UNLANED_MAX_TOTAL_COUNT 62.
-UNLANED_MAX_DECLARATIONS = 6
-UNLANED_MAX_TOTAL_COUNT = 41
+# One-route PR-11a-3a, a SHRINK with no renewal: 6 -> 5 declarations, 41 -> 31 cases. LOST 1 declaration and
+# 10 cases, GAINED 0, every one by RUNNING with a non-zero assertion count, none by deletion: the ten cases that drew
+# through path (b) (nine of the [GaussianSplatting][RequiresGPU] * family, and "Debug projection output matches golden
+# gradient", whose own declaration goes) draw through the one route and run in the required RoutePipelineSceneTree
+# GPU batch. Previous values, for audit: UNLANED_MAX_DECLARATIONS 6, UNLANED_MAX_TOTAL_COUNT 41.
+UNLANED_MAX_DECLARATIONS = 5
+UNLANED_MAX_TOTAL_COUNT = 31
 UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
     ("[GPU Memory Stream]*", 1),
-    ("[GaussianSplatting][RequiresGPU] *", 35),
-    ("[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient", 1),
+    ("[GaussianSplatting][RequiresGPU] *", 26),
     ("[GaussianSplatting][RequiresGPU] GPU Sorting Performance", 1),
     ("[GaussianSplatting][RequiresGPU] GPUBufferManager*", 1),
     ("[Integration]*", 2),
@@ -214,8 +218,11 @@ UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
 # declarations ([GPU Memory Stream]* 5 -> 1, [Integration]* 4 -> 2, GPUBufferManager* 2 -> 1) have their reasons rewritten
 # with the 8a2080f7971 evidence; no expires_utc moved. Previous value, for audit:
 # 94d240e631f434caede2a004a2bc6e8ff2b289c9a7e0e9eea7f5ffd9ff3c6579.
+# Re-pinned by one-route PR-11a-3a: the 6 -> 5 / 41 -> 31 SHRINK above; the [GaussianSplatting][RequiresGPU] *
+# reason records the nine cases that left it and why; no expires_utc moved. Previous value, for audit:
+# a6cb1249646d036fc7bf4c79089aa3eee642a1807576e7b7b4d63ac0b1984a5f.
 UNLANED_FINGERPRINT = (
-    "a6cb1249646d036fc7bf4c79089aa3eee642a1807576e7b7b4d63ac0b1984a5f"
+    "b80658129615881c6e2f143b7089365757f998b80ab152eacc2116b831c26d4d"
 )
 
 # ---------------------------------------------------------------------------

@@ -466,6 +466,15 @@ BATCHES: tuple[BatchSpec, ...] = (
     BatchSpec("RouteSHSceneTree", (
             "*[GaussianSplatting][SHRoute][SceneTree][RequiresGPU]*",
     ), timeout_seconds=180),
+    # PR-11a-3a (one-route ADR section 12.7): the ten bare-renderer cases of test_renderer_pipeline.h and
+    # test_render_validation.h that drew through path (b) and never ran ("Rendering server unavailable", 0 assertions;
+    # quarantined until PR-11a-3) draw through the one route on a real present target (gs_test_route_render.h) and
+    # carry [RoutePipeline][SceneTree]. Their own batch keeps RendererSceneTree's 180 s budget: every case warms a
+    # fresh scene up. Measured on an RTX 3090, Vulkan, dev binary (86548eb02a5 + PR-11a-3a): 10 cases,
+    # 124 assertions, 21.1 s; 180 s is ~8.5x, clear of the >=1.5x headroom floor.
+    BatchSpec("RoutePipelineSceneTree", (
+            "*[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU]*",
+    ), timeout_seconds=180),
 )
 
 # Batches whose filter MUST resolve to at least one matching doctest test case
@@ -538,6 +547,8 @@ REQUIRED_BATCHES: frozenset[str] = frozenset({
     # the empty-batch, hollow-case and RID-leak checks. Local evidence (RTX 3090, Vulkan): 4 cases,
     # 293 assertions, no hollow case.
     "RouteSHSceneTree",
+    # PR-11a-3a: the ten path (b) cases on the one route; required, so a rename or an emptied filter fails the gate.
+    "RoutePipelineSceneTree",
     "StreamingPipeline",  # #1195: every device-dependent Streaming Pipeline case must execute
     "WorldSceneTree",
     "SceneDirectorSceneTree",

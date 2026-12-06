@@ -1445,6 +1445,18 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	stats["sort_active_algorithm"] = sorting_state.active_sort_algorithm;
 	stats["sort_switch_reason"] = sorting_state.sort_switch_reason;
 	stats["sort_override_force_cpu"] = sorting_state.override_force_cpu;
+	stats["sort_force_cpu_refused_reason"] = sorting_state.force_cpu_refused_reason;
+	stats["sort_force_cpu_refused_sorts"] = static_cast<int64_t>(sorting_state.force_cpu_refused_sorts);
+	{
+		// The sort mode the last sorted frame actually used: "gpu", "cpu" or "none" (no sort sample yet, or a skipped sort).
+		const auto &sort_history = state_view.get_performance_state_view().sort_metrics_history;
+		String effective_mode = "none";
+		if (!sort_history.is_empty()) {
+			const auto &last_sort = sort_history[sort_history.size() - 1];
+			effective_mode = last_sort.used_gpu ? "gpu" : (last_sort.used_cpu_fallback ? "cpu" : "none");
+		}
+		stats["sort_effective_mode"] = effective_mode;
+	}
 	stats["sort_override_force_algorithm"] = sorting_state.override_force_algorithm;
 	stats["sort_override_forced_algorithm"] = sorting_state.override_forced_algorithm;
 
@@ -2183,6 +2195,7 @@ Dictionary RenderDiagnosticsOrchestrator::get_last_sort_metrics_internal() const
 	metrics["active_algorithm"] = sorting_state.active_sort_algorithm;
 	metrics["switch_reason"] = sorting_state.sort_switch_reason;
 	metrics["override_force_cpu"] = sorting_state.override_force_cpu;
+	metrics["force_cpu_refused_reason"] = sorting_state.force_cpu_refused_reason;
 	metrics["override_force_algorithm"] = sorting_state.override_force_algorithm;
 	metrics["override_forced_algorithm"] = sorting_state.override_forced_algorithm;
 	if (sorting_state.gpu_sorter.is_valid()) {
