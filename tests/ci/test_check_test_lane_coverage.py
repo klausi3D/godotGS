@@ -140,15 +140,14 @@ class DeclarationCounts(unittest.TestCase):
         the same stale-fixture shape #663 removed from the sibling lane tests.
         The property under test is about trailing-wildcard families in general,
         so derive the subject from whatever the manifest currently declares.
+        PR-Q6 (#906): the manifest may hold no wildcard family at all (after
+        PR-Q6 only exact-name declarations remain). Then the subject is a
+        synthetic family declaration; the matcher property is the same.
         """
         declarations, _ = GUARD._load_unlaned_declarations()
         family = next(
             (e for e in declarations if e["test_case"].endswith("*")),
-            None,
-        )
-        self.assertIsNotNone(
-            family,
-            "expected at least one trailing-wildcard family declaration to exercise",
+            {"test_case": "[GaussianSplatting][SyntheticFamily] *"},
         )
         prefix = family["test_case"][:-1]
         newcomer = f"{prefix} brand new stranded case added long after the declaration"

@@ -349,7 +349,10 @@ static PrimaryStaticLayoutValidation _build_primary_static_layout(const Vector<G
 		return fail(LayoutHintFailureReason::HINTS_EMPTY);
 	}
 
-	r_source_indices.resize(static_cast<int>(total_source_indices));
+	if (!gs_resize_or_fail(r_source_indices, static_cast<int64_t>(total_source_indices),
+				"RenderStreamingOrchestrator primary layout source indices")) {
+		return fail(LayoutHintFailureReason::VALIDATION_ALLOCATION_FAILED, -1, total_source_indices, 0);
+	}
 	const uint32_t seen_size = p_splat_count > 0 ? p_splat_count : max_source_index + 1u;
 	Vector<uint8_t> seen;
 	if (!gs_resize_or_fail(seen, static_cast<int64_t>(seen_size), "RenderStreamingOrchestrator primary layout duplicate check")) {
