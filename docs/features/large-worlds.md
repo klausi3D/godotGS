@@ -66,7 +66,8 @@ HLOD route. The default, **Streamable Copy**, is unchanged.
   higher-order SH imported at 750,000 splats and was refused at 1,000,000
   (`hlod_cpu_admission_limit`). Spherical harmonics lower the limit. Over the limit, build the
   package out of core with `GaussianSplatHlodAutoTree.build()`, which reads a plain v3 GSQ world;
-  see its class documentation.
+  see its class documentation, and, for a world made of many scans, the tool described under
+  [Build a world from many scans out of core](#build-a-world-from-many-scans-out-of-core).
 - **Cost.** At 750,000 splats the import took about 10 s. The Godot allocator peaked about
   380 MB above its level before the import. The package was 121 MB. While the import runs, it
   needs disk for two temporary copies of the package next to the imported file.
@@ -104,6 +105,34 @@ as the import option. To build a paged package for a world that does not fit, us
 out-of-core builder for plain GSQ worlds, `GaussianSplatHlodAutoTree`. The offline bake script
 (`scripts/bake_gsplatworld_offline.py`) prepares a resident bake; it does not write a paged
 package. See their class documentation.
+
+### Build a world from many scans out of core
+
+For a world far beyond the import option's limit (hundreds of millions of splats from many
+scans), the repository has a local tool that never holds more than one scan in memory:
+`tests/runtime/realscan/realscan_world.py` with a job that sets `"tiled": true`. It is a
+development tool, not an editor feature, and it needs an editor binary built with `tests=yes`.
+The job format is in `tests/runtime/realscan/README.md`.
+
+1. **Compose, one tile per scan.** Each PLY is levelled, placed, cropped and written as its own
+   plain GSQ world.
+2. **Merge.** The tiles (optionally several turned and moved copies of a tile) are merged
+   into one plain GSQ world chunk by chunk, then every splat of the result is checked against
+   its tile. The merge decodes and re-encodes the GSQ pages, so the result is not
+   bit-identical; the check accepts each attribute within the GSQ quantization step of its page
+   and fails on anything else.
+3. **Bake.** `GaussianSplatHlodAutoTree.build()` builds the HLOD tree out of core and writes the
+   paged V4 package.
+4. **Load.** The package is loaded through `ResourceLoader` and its node table is exported.
+
+What a large bake cost, measured on one workstation (a 209-million-splat reef from 23 scans,
+SH degree 3, 8 bake workers, November 2026, with the prototype of this tool): the merge wrote
+a 9.0 GB plain world in 58 minutes with about 10 MB of writer memory; the bake took 2 h 35 min,
+used up to 10.8 GB of scratch disk, and wrote a 10.8 GB package. The Godot allocator peaked at
+415 MB during the bake, while the builder's own memory reservation peaked at 4.4 GB, so set
+the bake's `max_ram_gb` by the reservation, not by the allocator peak. Plan disk for the
+tiles, the plain world, the package and the scratch at the same time (about 40 GB for this
+reef).
 
 ### Exporting a project with a paged world
 
