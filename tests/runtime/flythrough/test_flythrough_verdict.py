@@ -785,7 +785,7 @@ class Wiring(unittest.TestCase):
             shutil.copy(FIXTURE / "build_info.json", out / "build_info.json")
             shutil.copytree(FIXTURE / "steps", out / "steps")
             with contextlib.redirect_stdout(io.StringIO()):
-                lane.summarize(out, contention_outcome="success", meta={"tier": "A", "sha": COMMIT})
+                code = lane.summarize(out, contention_outcome="success", meta={"tier": "A", "sha": COMMIT})
             verdict = json.loads((out / lane.VERDICT_FILE).read_text(encoding="utf-8"))
             gates = json.loads((out / fv.GATE_VERDICT_FILE).read_text(encoding="utf-8"))
         # The captured summary predates `settings_measured` (BV-13a), so V7 makes it INVALID.
@@ -793,7 +793,11 @@ class Wiring(unittest.TestCase):
         self.assertEqual(verdict["gate_verdict"]["verdict"], fv.INVALID)
         v7 = [r for r in gates["entries"] if r["id"] == "V7"][0]
         self.assertIn("settings_measured: absent", v7["reason"])
-        self.assertTrue(verdict["gate_verdict"]["report_only"])
+        # A full run requires the gate verdict: INVALID fails the job (run 46195118362 was green).
+        self.assertTrue(verdict["gate_verdict"]["required"])
+        self.assertFalse(verdict["gate_verdict"]["report_only"])
+        self.assertEqual(verdict["job_verdict"], fv.INVALID)
+        self.assertEqual((code, verdict["exit_code"]), (fv.VERDICT_EXIT[fv.INVALID],) * 2)
         self.assertEqual(gates["thresholds_source_run"], "42512864344")
 
     def test_summarize_without_tier_reports_not_run(self) -> None:

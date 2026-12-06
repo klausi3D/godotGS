@@ -2434,7 +2434,8 @@ TEST_CASE("[GaussianSplatting][Importer] gsplatworld importer preserves payload 
     // 4: v2 header world bounds must enclose the HLOD root.
     // 5: plain/HLOD world v3 records the raw struct layout.
     // 6: the bake snaps leaf centres to the HLOD route's exact form (#1582).
-    CHECK(importer->get_format_version() == 6);
+    // 7: V4 paged packages import (#1549).
+    CHECK(importer->get_format_version() == 7);
 
     HashMap<StringName, Variant> options;
     Variant import_metadata_variant;

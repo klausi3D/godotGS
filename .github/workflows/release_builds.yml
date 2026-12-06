@@ -1139,6 +1139,36 @@ jobs:
             exit 1
           }
 
+      - name: Paged-world export smoke -- a V4 paged world streams from the PCK (#1632)
+        run: |
+          # Generates a synthetic V4 paged world in the test project (gitignored),
+          # imports, exports and starts the game from a directory holding only the
+          # binary and its .pck. export_paged_world_probe.gd requires
+          # hlod_reason=active, lit pixels and at least one successful page read
+          # AFTER a camera move to leaves the first view did not need, with no
+          # failed read. Then the two PCK encryption modes: the package excluded
+          # from encryption must stream the same way; a package encrypted in the
+          # PCK must be refused at load with v4_encrypted_pack_unsupported (a whole-
+          # file decrypt per open is not paging). The refusal run is the mutation
+          # control: without the reader's check the encrypted world loads, and the
+          # probe fails it.
+          for mode in none all-but-world all; do
+            skip_import=""
+            if [ "$mode" != "none" ]; then skip_import="--skip-import"; fi
+            python3 tests/runtime/run_export_smoke.py \
+              --target linux \
+              --editor-binary "${{ steps.unpack.outputs.editor }}" \
+              --template "${{ steps.unpack.outputs.template }}" \
+              --require-binaries \
+              --paged-world \
+              --pck-encryption "$mode" \
+              $skip_import || {
+              rc=$?
+              echo "::error::Paged-world export smoke failed for --pck-encryption $mode (exit $rc). Read the [EXPORT_SMOKE_METRICS] line: reads_after_move, hlod_reason and read_failures for the streaming modes; status and the v4_encrypted_pack_unsupported reason for mode 'all'."
+              exit 1
+            }
+          done
+
       # #875 -- must run even when the job failed: an export smoke failure is exactly
       # the result whose attribution this decides. Exits 75 (not 1) when the run is
       # void, so it cannot be read as a test failure.
@@ -1167,9 +1197,11 @@ jobs:
     # binary, which neither GitHub-hosted Windows (no GPU) nor the Linux RTX 3080
     # runner (cannot run a Windows exe) can provide. The two build jobs above run
     # on GitHub-hosted windows-latest. This job therefore waits for a self-hosted
-    # Windows GPU workstation registered with the labels below; until one is, it
-    # queues, which is the honest state -- and, because the release gates list it
-    # under `needs:`, no stable publish or nightly release proceeds without it.
+    # Windows GPU workstation registered with the labels below. No release gate
+    # lists it under `needs:` (see above), so a release never waits for it: the
+    # release text and the publish job summary state the Windows export smoke as
+    # NOT_RUN with its reason (or NOT_AWAITED when a runner is configured), never
+    # as passed (tests/ci/release_publish.py notes, test_release_publish.py).
     runs-on: [self-hosted, Windows, X64, gpu, d3d12]
     needs: [release_metadata, build_windows, build_windows_export_template]
     # Never run a self-hosted Windows job on untrusted PR code. Same strict form
@@ -1856,40 +1888,88 @@ jobs:
           fi
           python repo/tests/ci/release_attestation.py "${args[@]}"
 
-      - name: Publish GitHub release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
-        with:
-          tag_name: ${{ needs.release_metadata.outputs.tag }}
-          name: ${{ needs.release_metadata.outputs.release_name }}
-          target_commitish: ${{ github.sha }}
-          prerelease: ${{ needs.release_metadata.outputs.prerelease == 'true' }}
-          draft: false
-          generate_release_notes: true
-          # #994: say which asset is which. The editor zip and the template zip
-          # are both GS builds, and a template picked up as an editor (or the
-          # reverse) is an easy mistake.
-          body: |
-            **Assets**
-            - `godotgs-windows-x86_64-${{ needs.release_metadata.outputs.tag }}.zip`: the GodotGS **editor** for Windows (optimized, `optimize=speed_trace`). Includes the `.console.exe` wrapper.
-            - `godotgs-export-template-windows-x86_64-${{ needs.release_metadata.outputs.tag }}.zip`: the GodotGS Windows **export template** (`windows_release_x86_64.exe` and its console wrapper). Point `custom_template/release` in your export preset at `windows_release_x86_64.exe`. Otherwise the export silently uses a stock template with no Gaussian Splatting (docs/development/export-templates.md).
-            - `godotgs-linux-x86_64-${{ needs.release_metadata.outputs.tag }}.tar.xz`: the GodotGS editor for Linux. Nightly Linux editors are `dev_build=yes` (`-O0`) and not performance-representative.
+      # #994: say which asset is which (the editor zip and the template zip are both
+      # GS builds), and say what was executed. The Windows export smoke is outside
+      # every gate and this job never waits for it, so the text reports it NOT_RUN
+      # (no Windows GPU runner) or NOT_AWAITED, never as passed; the same lines go
+      # to the job summary.
+      - name: Write the release text (assets and what was executed)
+        env:
+          TAG: ${{ needs.release_metadata.outputs.tag }}
+          WINDOWS_OK: ${{ needs.build_windows.result == 'success' }}
+          WINDOWS_GPU_RUNNER: ${{ vars.GODOTGS_WINDOWS_GPU_RUNNER }}
+          LINUX_SMOKE: ${{ needs.export_smoke_linux.result }}
+        run: |
+          set -euo pipefail
+          args=(
+            notes
+            --tag "${TAG}"
+            --windows-shipped "${WINDOWS_OK}"
+            --windows-runner-var "${WINDOWS_GPU_RUNNER}"
+            --linux-smoke "${LINUX_SMOKE}"
+            --out release-notes.md
+            --summary "$GITHUB_STEP_SUMMARY"
+          )
+          python repo/tests/ci/release_publish.py "${args[@]}"
 
-            The Windows assets are attached only when the Windows build, its export template and the export smoke test all succeeded for this run.
-          # Stable releases must not silently ship a partial asset set: if any
-          # listed file is missing the publish fails (#593). The stable path is
-          # guaranteed both-platform by release_candidate_gate, so every file
-          # below exists. Nightly prereleases keep the relaxed behavior because
-          # they tolerate a Linux-only publish.
-          fail_on_unmatched_files: ${{ needs.release_metadata.outputs.channel == 'stable' }}
-          files: |
-            release-assets/linux/godotgs-linux-x86_64-${{ needs.release_metadata.outputs.tag }}.tar.xz
-            release-assets/linux/godotgs-linux-x86_64-${{ needs.release_metadata.outputs.tag }}.sha256
-            release-assets/linux/BUILD-INFO.txt
-            release-assets/windows/godotgs-windows-x86_64-${{ needs.release_metadata.outputs.tag }}.zip
-            release-assets/windows/godotgs-windows-x86_64-${{ needs.release_metadata.outputs.tag }}.sha256
-            release-assets/windows-export-template/godotgs-export-template-windows-x86_64-${{ needs.release_metadata.outputs.tag }}.zip
-            release-assets/windows-export-template/godotgs-export-template-windows-x86_64-${{ needs.release_metadata.outputs.tag }}.sha256
-          overwrite_files: true
+      # Atomic publish (run 47252830978 left nightly-20261204 public with a .sha256
+      # and without its .zip): stage a DRAFT under a staging tag, upload every
+      # asset, require GitHub's view of the draft to be exactly the planned set
+      # (names, state, sizes, digests, every checksum paired with its archive),
+      # and only then publish it under the real tag. Any failure before that
+      # deletes the draft and leaves every public release as it was. The file
+      # list mirrors the attestation `--require` list above: Windows files only
+      # when the Windows build succeeded (the nightly's Linux-only tolerance), and
+      # every listed file must exist (no `fail_on_unmatched_files: false`).
+      - name: Stage, verify and publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release_metadata.outputs.tag }}
+          RELEASE_NAME: ${{ needs.release_metadata.outputs.release_name }}
+          PRERELEASE: ${{ needs.release_metadata.outputs.prerelease }}
+          WINDOWS_OK: ${{ needs.build_windows.result == 'success' }}
+          LINUX_ARCHIVE: release-assets/linux/godotgs-linux-x86_64-${{ needs.release_metadata.outputs.tag }}.tar.xz
+          LINUX_SHA256: release-assets/linux/godotgs-linux-x86_64-${{ needs.release_metadata.outputs.tag }}.sha256
+          LINUX_BUILD_INFO: release-assets/linux/BUILD-INFO.txt
+          WINDOWS_ARCHIVE: release-assets/windows/godotgs-windows-x86_64-${{ needs.release_metadata.outputs.tag }}.zip
+          WINDOWS_SHA256: release-assets/windows/godotgs-windows-x86_64-${{ needs.release_metadata.outputs.tag }}.sha256
+          TEMPLATE_ARCHIVE: release-assets/windows-export-template/godotgs-export-template-windows-x86_64-${{ needs.release_metadata.outputs.tag }}.zip
+          TEMPLATE_SHA256: release-assets/windows-export-template/godotgs-export-template-windows-x86_64-${{ needs.release_metadata.outputs.tag }}.sha256
+        run: |
+          set -euo pipefail
+          args=(
+            publish
+            --repo "${GITHUB_REPOSITORY}"
+            --tag "${TAG}"
+            --name "${RELEASE_NAME}"
+            --target "${GITHUB_SHA}"
+            --staging-tag "staging-${TAG}-${{ github.run_id }}-${{ github.run_attempt }}"
+            --notes-file release-notes.md
+            --generate-notes
+            --file "${LINUX_ARCHIVE}"
+            --file "${LINUX_SHA256}"
+            --file "${LINUX_BUILD_INFO}"
+          )
+          if [[ "${WINDOWS_OK}" == "true" ]]; then
+            args+=(--file "${WINDOWS_ARCHIVE}" --file "${WINDOWS_SHA256}")
+            args+=(--file "${TEMPLATE_ARCHIVE}" --file "${TEMPLATE_SHA256}")
+          fi
+          if [[ "${PRERELEASE}" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+          python repo/tests/ci/release_publish.py "${args[@]}"
+
+      # A cancelled or killed publish can leave its draft behind (drafts are not
+      # public). Delete it, and restore a release it parked while replacing the same
+      # tag (or delete that one if the replacement was published).
+      - name: Discard the staged draft after a failed or cancelled publish
+        if: ${{ failure() || cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release_metadata.outputs.tag }}
+        run: |
+          set -euo pipefail
+          python repo/tests/ci/release_publish.py discard --repo "${GITHUB_REPOSITORY}" --staging-tag "staging-${TAG}-${{ github.run_id }}-${{ github.run_attempt }}" --tag "${TAG}"
 
   prune_nightly_history:
     name: Prune old nightly prereleases
