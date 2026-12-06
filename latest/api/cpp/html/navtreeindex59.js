@@ -1,5 +1,6 @@
 var NAVTREEINDEX59 =
 {
+"structTileRasterizerStage.html#af6db5f04d21bf64be5bb4bb75b2d5be7":[1,0,291,30],
 "structTileRasterizerStage.html#afceab74a87ad2cb7784da1868451b63d":[1,0,291,26],
 "structTileRasterizerStage_1_1RasterUniformSets.html":[1,0,291,0],
 "structTileRasterizerStage_1_1RasterUniformSets.html#a17f54212640ec9802ed90d8363183022":[1,0,291,0,2],
@@ -248,6 +249,5 @@ var NAVTREEINDEX59 =
 "structVisibleChunkRefGPU.html#ae6ac66c291c3c8fc0dc1817920f91bf2":[1,0,297,0],
 "struct__GSAtomicNoRenameGuard.html":[1,0,41],
 "struct__GSAtomicNoRenameGuard.html#a7582b0c51cb6fe8e7408f751f1fe7b56":[1,0,41,0],
-"structgs_1_1ModuleStringNames.html":[0,0,16,2],
-"structgs_1_1ModuleStringNames.html":[1,0,11,1]
+"structgs_1_1ModuleStringNames.html":[0,0,16,2]
 };

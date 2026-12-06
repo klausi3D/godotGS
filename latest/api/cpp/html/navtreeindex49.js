@@ -1,5 +1,6 @@
 var NAVTREEINDEX49 =
 {
+"structGaussianSplatting_1_1TileShaderResources.html#aa032f0bc73a3e8509d37879cc6c2a5cd":[0,0,12,61,4],
 "structGaussianSplatting_1_1TileShaderResources.html#aa032f0bc73a3e8509d37879cc6c2a5cd":[1,0,9,60,4],
 "structGaussianSplatting_1_1TileShaderResources.html#aa45ec27e123f9f69ba8fdd8cdcfaddce":[0,0,12,61,11],
 "structGaussianSplatting_1_1TileShaderResources.html#aa45ec27e123f9f69ba8fdd8cdcfaddce":[1,0,9,60,11],
@@ -248,6 +249,5 @@ var NAVTREEINDEX49 =
 "structGaussianStreamingTypes_1_1AssetRegistryState.html#aec7fa798ec76613143c7b254e1ac46d4":[0,0,14,4,4],
 "structGaussianStreamingTypes_1_1AssetRegistryState.html#aec7fa798ec76613143c7b254e1ac46d4":[1,0,10,4,4],
 "structGaussianStreamingTypes_1_1AssetRegistryState.html#aed7d378ef2fe551c3ad3a7830e2f88b0":[0,0,14,4,6],
-"structGaussianStreamingTypes_1_1AssetRegistryState.html#aed7d378ef2fe551c3ad3a7830e2f88b0":[1,0,10,4,6],
-"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html":[0,0,14,10]
+"structGaussianStreamingTypes_1_1AssetRegistryState.html#aed7d378ef2fe551c3ad3a7830e2f88b0":[1,0,10,4,6]
 };

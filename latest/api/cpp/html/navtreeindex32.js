@@ -1,5 +1,6 @@
 var NAVTREEINDEX32 =
 {
+"structGaussianRenderConfig_1_1CullingConfig.html#a41ccf1a7d32854180e8d8c2e78714373":[1,0,1,1,1],
 "structGaussianRenderConfig_1_1CullingConfig.html#af702b15e0650c468629b0661b2f89099":[0,0,2,1,0],
 "structGaussianRenderConfig_1_1CullingConfig.html#af702b15e0650c468629b0661b2f89099":[1,0,1,1,0],
 "structGaussianRenderConfig_1_1InteractiveStateConfig.html":[0,0,2,4],
@@ -248,6 +249,5 @@ var NAVTREEINDEX32 =
 "structGaussianRenderDebug_1_1SplatAuditSummary.html#a21cf413891e8f56bb8e7c9c42a2e0a59":[1,0,2,0,8],
 "structGaussianRenderDebug_1_1SplatAuditSummary.html#a251c4512e7b44e69b1411549f136529f":[0,0,3,0,9],
 "structGaussianRenderDebug_1_1SplatAuditSummary.html#a251c4512e7b44e69b1411549f136529f":[1,0,2,0,9],
-"structGaussianRenderDebug_1_1SplatAuditSummary.html#a3104e63f412f8e816508cc47b37aa725":[0,0,3,0,12],
-"structGaussianRenderDebug_1_1SplatAuditSummary.html#a3104e63f412f8e816508cc47b37aa725":[1,0,2,0,12]
+"structGaussianRenderDebug_1_1SplatAuditSummary.html#a3104e63f412f8e816508cc47b37aa725":[0,0,3,0,12]
 };
