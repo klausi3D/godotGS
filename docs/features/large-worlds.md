@@ -90,6 +90,8 @@ The export ships the imported package (`res://.godot/imported/<name>.gsplatworld
 in the PCK unchanged, and the exported game streams node payloads from the pack. Nothing has to
 be copied next to the game.
 
+Use a plain PCK. It is the supported mode for the first game slice; PCK encryption with the package excluded also works (second row below).
+
 | PCK mode | Paged world |
 | --- | --- |
 | Plain PCK | Supported. |
