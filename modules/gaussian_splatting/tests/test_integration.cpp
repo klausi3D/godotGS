@@ -1,6 +1,7 @@
 // Comprehensive integration tests for Gaussian Splatting modular renderer
 #include "test_macros.h"
 #include "test_utils.h"
+#include "gs_test_route_render.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/render_debug_state_orchestrator.h"
 #include "../renderer/gpu_memory_stream.h"
@@ -497,255 +498,80 @@ TEST_SUITE("[Gaussian Splatting Integration]") {
     // The manager uses register_gaussian_buffer/unregister_gaussian_buffer and
     // acquire_dynamic_asset/release_dynamic_asset for resource management instead.
 
-    TEST_CASE("[Integration] Full pipeline execution with 100K splats") {
-        if (!is_rendering_device_available()) {
-            MESSAGE("Skipping test - Rendering device not available");
-            return;
-        }
-
-        RenderingServer *rs = RenderingServer::get_singleton();
-        RenderingDevice *rd = rs->create_local_rendering_device();
-        CHECK(rd != nullptr);
-        if (rd == nullptr) {
-            return;
-        }
-
-        // Create and initialize all components
-        LocalVector<Gaussian> gaussian_batch;
-        Ref<::GaussianData> data = generate_test_gaussians(100000, &gaussian_batch);
-        CHECK(data->get_count() == 100000);
-
-        Ref<GaussianMemoryStream> stream;
-        stream.instantiate();
-        Error err = stream->initialize(rd, 100000);
-        CHECK(err == OK);
-
-        Ref<BitonicSort> sorter;
-        sorter.instantiate();
-        err = sorter->initialize(rd, 131072); // Next power of 2
-        CHECK(err == OK);
-
-        Ref<TileRenderer> tile_renderer;
-        tile_renderer.instantiate();
-        err = tile_renderer->initialize(rd);
-        CHECK(err == OK);
-
-        print_line("[Integration] Using synchronous compute queue");
-
-        // Begin frame and upload data
-        stream->begin_frame(0);
-        err = stream->stream_gaussians_async(gaussian_batch, 0, gaussian_batch.size());
-        CHECK(err == OK);
-        stream->wait_for_all_uploads();
-        RID gaussian_buffer = stream->get_current_gpu_buffer();
-        CHECK(gaussian_buffer.is_valid());
-
-        // Allocate sort buffers using RenderingDevice directly since the memory stream
-        // exposes Gaussian data only.
-        uint32_t splat_count = data->get_count();
-        Vector<float> depth_keys;
-        depth_keys.resize(splat_count);
-        Vector<uint32_t> splat_indices;
-        splat_indices.resize(splat_count);
-
-        float *depth_ptr = depth_keys.ptrw();
-        uint32_t *index_ptr = splat_indices.ptrw();
-        for (uint32_t i = 0; i < splat_count; i++) {
-            const Gaussian &g = gaussian_batch[i];
-            depth_ptr[i] = g.position.length();
-            index_ptr[i] = i;
-        }
-
-        Vector<uint8_t> keys_bytes;
-        keys_bytes.resize(splat_count * sizeof(float));
-        memcpy(keys_bytes.ptrw(), depth_ptr, keys_bytes.size());
-        RID keys_buffer = rd->storage_buffer_create(keys_bytes.size(), keys_bytes, RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
-        rd->set_resource_name(keys_buffer, "GS_Test_FullPipeline_SortKeys");
-
-        Vector<uint8_t> values_bytes;
-        values_bytes.resize(splat_count * sizeof(uint32_t));
-        memcpy(values_bytes.ptrw(), index_ptr, values_bytes.size());
-        RID values_buffer = rd->storage_buffer_create(values_bytes.size(), values_bytes, RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
-        rd->set_resource_name(values_buffer, "GS_Test_FullPipeline_SortValues");
-        CHECK(keys_buffer.is_valid());
-        CHECK(values_buffer.is_valid());
-
-        // Execute sorting
-        auto sort_start = std::chrono::high_resolution_clock::now();
-        err = sorter->sort(keys_buffer, values_buffer, splat_count);
-        CHECK(err == OK);
-        auto sort_end = std::chrono::high_resolution_clock::now();
-        float sort_time_ms = std::chrono::duration<float, std::milli>(sort_end - sort_start).count();
-
-        print_line(vformat("[Integration] Sorted 100K splats in %.2f ms", sort_time_ms));
-        CHECK(sort_time_ms < 100.0f); // Should be well under 100ms
-
-        // Get sorting metrics
-        SortingMetrics sort_metrics = sorter->get_metrics();
-        CHECK(sort_metrics.total_sorts >= 1);
-        CHECK(sort_metrics.total_elements_sorted >= splat_count);
-
-        // Execute tile rendering
-        TileRenderer::RenderParams render_params;
-        render_params.gaussian_buffer = gaussian_buffer;
-        render_params.sorted_indices = values_buffer;
-        render_params.splat_count = splat_count;
-        render_params.total_gaussians = splat_count;
-        render_params.viewport_size = Vector2i(1920, 1080);
-        render_params.tile_size = 16;
-
-        auto render_start = std::chrono::high_resolution_clock::now();
-        RID output_texture = tile_renderer->render(rd, render_params);
-        auto render_end = std::chrono::high_resolution_clock::now();
-        float render_time_ms = std::chrono::duration<float, std::milli>(render_end - render_start).count();
-
-        CHECK(output_texture.is_valid());
-        print_line(vformat("[Integration] Rendered 100K splats in %.2f ms", render_time_ms));
-
-        // End frame and get statistics
-        stream->end_frame();
-        StreamingStats stream_stats = stream->get_stats();
-        CHECK(stream_stats.total_bytes_uploaded > 0);
-        CHECK(stream_stats.stalls == 0); // Should have no stalls on first frame
-
-        // Cleanup
-        tile_renderer->cleanup();
-        sorter->shutdown();
-        stream->shutdown();
-        if (keys_buffer.is_valid()) {
-            rd->free(keys_buffer);
-        }
-        if (values_buffer.is_valid()) {
-            rd->free(values_buffer);
-        }
-
-        memdelete(rd);
-
-        print_line("[Integration] Full pipeline execution completed successfully");
-    }
-
-    TEST_CASE("[Integration] Shared submission device prevents main queue submission errors") {
-        if (!is_rendering_device_available()) {
-            MESSAGE("Skipping test - Rendering device not available");
-            return;
-        }
-
-        RenderingServer *rs = RenderingServer::get_singleton();
-        CHECK(rs != nullptr);
-        if (rs == nullptr) {
-            return;
-        }
-
-        RenderingDevice *rd = rs->create_local_rendering_device();
-        CHECK(rd != nullptr);
-        if (rd == nullptr) {
-            return;
-        }
-
-        ScopedErrorCapture error_capture;
-
-        GaussianSplatManager *manager_owner = nullptr;
-        GaussianSplatManager *manager = GaussianSplatManager::get_singleton();
-        if (!manager) {
-            manager_owner = memnew(GaussianSplatManager);
-            manager = manager_owner;
-        }
-        CHECK(manager != nullptr);
-        if (manager == nullptr) {
-            return;
-        }
-
-        const uint32_t splat_count = 4096;
-        LocalVector<Gaussian> gaussian_batch;
-        Ref<::GaussianData> data = generate_test_gaussians(splat_count, &gaussian_batch);
-        CHECK(data.is_valid());
-
-        Ref<GaussianMemoryStream> stream;
-        stream.instantiate();
-        CHECK(stream.is_valid());
-        CHECK(stream->initialize(rd, splat_count, 8) == OK);
-
-        Ref<BitonicSort> sorter;
-        sorter.instantiate();
-        CHECK(sorter.is_valid());
-        CHECK(sorter->initialize(rd, splat_count) == OK);
-
-        Ref<TileRenderer> tile_renderer;
-        tile_renderer.instantiate();
-        CHECK(tile_renderer.is_valid());
-        CHECK(tile_renderer->initialize(rd, Vector2i(640, 360)) == OK);
-
-        stream->begin_frame(0);
-        CHECK(stream->stream_gaussians_async(gaussian_batch, 0, splat_count) == OK);
-        stream->wait_for_all_uploads();
-        RID gaussian_buffer = stream->get_current_gpu_buffer();
-        CHECK(gaussian_buffer.is_valid());
-
-        Vector<float> depth_keys;
-        depth_keys.resize(splat_count);
-        Vector<uint32_t> splat_indices;
-        splat_indices.resize(splat_count);
-
-        float *depth_ptr = depth_keys.ptrw();
-        uint32_t *index_ptr = splat_indices.ptrw();
-        for (uint32_t i = 0; i < splat_count; i++) {
-            const Gaussian &g = gaussian_batch[i];
-            depth_ptr[i] = g.position.length();
-            index_ptr[i] = i;
-        }
-
-        Vector<uint8_t> keys_bytes;
-        keys_bytes.resize(splat_count * sizeof(float));
-        memcpy(keys_bytes.ptrw(), depth_ptr, keys_bytes.size());
-        RID keys_buffer = rd->storage_buffer_create(keys_bytes.size(), keys_bytes, RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
-        rd->set_resource_name(keys_buffer, "GS_Test_SharedSubmission_SortKeys");
-
-        Vector<uint8_t> values_bytes;
-        values_bytes.resize(splat_count * sizeof(uint32_t));
-        memcpy(values_bytes.ptrw(), index_ptr, values_bytes.size());
-        RID values_buffer = rd->storage_buffer_create(values_bytes.size(), values_bytes, RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
-        rd->set_resource_name(values_buffer, "GS_Test_SharedSubmission_SortValues");
-        CHECK(keys_buffer.is_valid());
-        CHECK(values_buffer.is_valid());
-
-        CHECK(sorter->sort(keys_buffer, values_buffer, splat_count) == OK);
-
-        TileRenderer::RenderParams render_params;
-        render_params.gaussian_buffer = gaussian_buffer;
-        render_params.sorted_indices = values_buffer;
-        render_params.splat_count = splat_count;
-        render_params.total_gaussians = splat_count;
-        render_params.viewport_size = Vector2i(640, 360);
-        render_params.tile_size = 16;
+    // #1122, PR-Q2: this case and the next drew a raw gaussian buffer straight through TileRenderer::render() on a
+    // local device, with a standalone GaussianMemoryStream and BitonicSort feeding it. Given a device (they only ever
+    // skipped, because --gs-gpu-test has no RenderingServer), both failed: TileRenderer::render() now hard-fails a
+    // render without the instance pipeline ("impossible instance pipeline activation invariant violation ...
+    // reason=tile_instance_buffer_missing", renderer/tile_renderer.cpp:471). That raw-buffer path is the old path;
+    // what the cases promise is not: the full pipeline renders 100K splats, and the shared submission device
+    // raises no main-queue submission error. Both now draw through the one route on the harness present target
+    // (gs_test_route_render.h, case C2b: a world with the payload as its resident data), and every frame after the
+    // warm-up is checked for path (b). The wall-clock sort bound the 100K case asserted is not carried over: on
+    // the shared runner it measures the machine (#615/#630).
+    TEST_CASE("[Integration][SceneTree][RequiresGPU] Full pipeline execution with 100K splats") {
+        const uint32_t splat_count = 100000;
+        Ref<::GaussianData> data = generate_test_gaussians(splat_count);
+        CHECK(data->get_count() == splat_count);
 
         Projection projection;
-        projection.set_perspective(60.0f, 640.0f / 360.0f, 0.1f, 50.0f);
-        render_params.projection = projection;
-        render_params.render_projection = render_params.projection;
-        render_params.world_to_camera_transform = Transform3D();
-
-        RID output_texture = tile_renderer->render(rd, render_params);
-        CHECK(output_texture.is_valid());
-
-        stream->end_frame();
-        stream->shutdown();
-        sorter->shutdown();
-        tile_renderer->cleanup();
-
-        if (keys_buffer.is_valid()) {
-            rd->free(keys_buffer);
+        projection.set_perspective(60.0f, 16.0f / 9.0f, 0.1f, 200.0f);
+        const Transform3D camera = Transform3D(Basis(), Vector3(0.0f, 0.0f, 30.0f));
+        TestGaussianSplatting::GsTestRouteRender route(TestGaussianSplatting::GsRouteCase::C2B_WORLD, data,
+                Size2i(640, 360), camera, projection, "Full pipeline 100K (C2b)");
+        if (!route.warm_up()) {
+            FAIL(route.get_failure());
+            return;
         }
-        if (values_buffer.is_valid()) {
-            rd->free(values_buffer);
+        const Ref<GaussianSplatRenderer> &renderer = route.get_renderer();
+
+        route.render_frame();
+        CHECK_MESSAGE(route.route_drew(), "the measured 100K frame was not drawn by the active route (reason ",
+                renderer->get_resource_state().hlod_reason, ")");
+        CHECK(renderer->has_rendered_content());
+        CHECK(renderer->get_visible_splat_count() > 0);
+        CHECK(renderer->get_final_texture().is_valid());
+        route.check_no_path_b();
+    }
+
+    TEST_CASE("[Integration][SceneTree][RequiresGPU] Shared submission device prevents main queue submission errors") {
+        const uint32_t splat_count = 4096;
+        Ref<::GaussianData> data = generate_test_gaussians(splat_count);
+        CHECK(data.is_valid());
+
+        // Captures every error and warning from scene setup through the measured frames, as the original case
+        // captured them across upload, sort and render.
+        ScopedErrorCapture error_capture;
+        {
+            Projection projection;
+            projection.set_perspective(60.0f, 640.0f / 360.0f, 0.1f, 50.0f);
+            const Transform3D camera = Transform3D(Basis(), Vector3(0.0f, 0.0f, 30.0f));
+            TestGaussianSplatting::GsTestRouteRender route(TestGaussianSplatting::GsRouteCase::C2B_WORLD, data,
+                    Size2i(640, 360), camera, projection, "Shared submission (C2b)");
+            if (!route.warm_up()) {
+                FAIL(route.get_failure());
+                return;
+            }
+            route.render_frame();
+            CHECK(route.route_drew());
+            CHECK(route.get_renderer()->has_rendered_content());
+            route.check_no_path_b();
         }
 
         CHECK_FALSE(error_capture.has_message_containing("Only local devices can submit and sync"));
-        CHECK_FALSE(error_capture.has_errors());
-
-        if (manager_owner) {
-            memdelete(manager_owner);
+        // One message is the harness, not the submission path: the present target (gs_test_present_target.h) has no
+        // RendererSceneRender behind it, so no scene uniform buffer exists and the tile renderer reports binding its
+        // ABI-sized fallback. It is excused by its exact text, only in this case and only until #1643 gives the present
+        // target a scene uniform buffer; every other error or warning fails.
+        const String harness_scene_uniform_fallback =
+                "[TileRenderer] Resolve lighting set 2 binding 0 (SceneDataBlock) using fallback: scene_uniform_buffer RID is invalid";
+        Vector<String> unexpected;
+        for (const String &message : error_capture.messages) {
+            if (!message.begins_with(harness_scene_uniform_fallback)) {
+                unexpected.push_back(message);
+            }
         }
-        memdelete(rd);
+        CHECK_MESSAGE(unexpected.is_empty(), "errors raised while drawing through the shared submission device: ",
+                String(", ").join(unexpected));
     }
 
     // #1122 (quarantine expiry 2026-12-30, PR-Q1): this case asked only the RenderingServer for a
