@@ -251,7 +251,6 @@
     ],
     "modules/gaussian_splatting/tests/test_renderer_pipeline.h": [
       "compositor|is_valid()|2e20168b57",
-      "renderer|is_valid()|45378a5295",
       "renderer|is_valid()|da9a507407",
       "renderer|is_valid()|da9a507407",
       "renderer|is_valid()|da9a507407",

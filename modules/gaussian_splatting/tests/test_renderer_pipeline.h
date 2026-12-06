@@ -1659,21 +1659,21 @@ TEST_CASE("[GaussianSplatting] Clearing a resident instance contract drops resid
 TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Clearing a resident instance contract frees tracked resident atlas buffers") {
 	RenderingServer *rs = RenderingServer::get_singleton();
 	if (rs == nullptr) {
-		MESSAGE("Skipping test - Rendering server unavailable");
+		FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
 		return;
 	}
 
 	ScopedGaussianManagerPipeline manager_scope;
 	GaussianSplatManager *manager = manager_scope.get();
 	if (manager == nullptr) {
-		MESSAGE("Skipping test - GaussianSplatManager unavailable");
+		FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: GaussianSplatManager unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
 		return;
 	}
 
 	ScopedRenderingDeviceLease device_lease;
 	RenderingDevice *primary_rd = device_lease.acquire(rs, manager);
 	if (primary_rd == nullptr) {
-		MESSAGE("Skipping test - Rendering device unavailable");
+		FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering device unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
 		return;
 	}
 
@@ -2359,19 +2359,19 @@ TEST_CASE("[GaussianSplatting] Upload coalescing planner stops at partial or non
 TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] World static chunks keep streaming instance buffers ready without SceneDirector instances") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
-        MESSAGE("Skipping test - Rendering server unavailable");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
     SceneTree *tree = SceneTree::get_singleton();
     if (tree == nullptr || tree->get_root() == nullptr) {
-        MESSAGE("Skipping test - SceneTree unavailable");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: SceneTree unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
     ProjectSettings *project_settings = ProjectSettings::get_singleton();
     if (project_settings == nullptr) {
-        MESSAGE("Skipping test - ProjectSettings unavailable");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: ProjectSettings unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
@@ -2391,9 +2391,12 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] World s
     data.instantiate();
     data->set_gaussians(gaussians);
 
+    // PR-Q5 (#906): the chunk-streaming route by the world's shape, a streamed world without an HLOD tree (case C2a).
+    // The resident world this case used to build is case C2b since one-route PR-6: it gets an in-core HLOD tree at
+    // submission (lod/hlod_resident_auto_tree.h:12-21, :85) and takes the HLOD route, so no streaming system ever came up.
     ScopedWorldStreamingRenderer fixture;
-    if (!setup_world_streaming_renderer(data, make_single_static_chunk(total_gaussians, data->get_aabb()), fixture)) {
-        MESSAGE("Skipping test - world-backed renderer unavailable");
+    if (!setup_world_streaming_renderer(data, make_single_static_chunk(total_gaussians, data->get_aabb()), fixture, true)) {
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: streamed world-backed renderer unavailable (the GPU harness provides it; a skip here would be a hollow required case) ", fixture.failure);
         return;
     }
     Ref<GaussianSplatRenderer> renderer = fixture.renderer;
@@ -2527,21 +2530,21 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] World s
 TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Dynamic handle warmup publishes explicit streaming-not-ready skips") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
-        MESSAGE("Skipping test - Rendering server unavailable");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
     ScopedGaussianManagerPipeline manager_scope;
     GaussianSplatManager *manager = manager_scope.get();
     if (manager == nullptr) {
-        MESSAGE("Skipping test - GaussianSplatManager unavailable");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: GaussianSplatManager unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
     ScopedRenderingDeviceLease device_lease;
     RenderingDevice *primary_rd = device_lease.acquire(rs, manager);
     if (primary_rd == nullptr) {
-        MESSAGE("Skipping test - Rendering device unavailable");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering device unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
@@ -2591,21 +2594,21 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Dynamic
 TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Missing renderer data publishes an explicit streaming-not-ready skip") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
-        MESSAGE("Skipping test - Rendering server unavailable");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
     ScopedGaussianManagerPipeline manager_scope;
     GaussianSplatManager *manager = manager_scope.get();
     if (manager == nullptr) {
-        MESSAGE("Skipping test - GaussianSplatManager unavailable");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: GaussianSplatManager unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
     ScopedRenderingDeviceLease device_lease;
     RenderingDevice *primary_rd = device_lease.acquire(rs, manager);
     if (primary_rd == nullptr) {
-        MESSAGE("Skipping test - Rendering device unavailable");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering device unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
@@ -2723,44 +2726,39 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Streami
 // instance contract through path (b), the resident direct publisher (route not NOT_FEASIBLE, backend policy resident,
 // buffers and contract ready), which PR-11a-3 deletes. Despite its name it never asserted the absence of a pivot.
 
-TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Static layout fallback publishes typed validator-aligned diagnostics") {
+// PR-Q5 (#906): moved onto the chunk-streaming route (C2a, below) but left in the catch-all, not extended; owner
+// decision pending. On that route nine of its eleven checks pass; the two system-level ones (layout_hint_last_reason /
+// _category) read remap_source_index_duplicate / remap. The streaming system's own PRIMARY validator rejects the
+// overlapping chunks' duplicate source indices (core/gaussian_streaming.cpp:1898-1907) after the orchestrator's PRIMARY
+// validation accepted them (renderer/render_streaming_orchestrator.cpp:1205-1255 checks range and count, not duplicates),
+// so the orchestrator never records the PRIMARY fallback and its reason is not copied to the system keys (:368-370).
+// The validators are not aligned; that is a renderer fix, not a test change.
+TEST_CASE("[GaussianSplatting][RequiresGPU] Static layout fallback publishes typed validator-aligned diagnostics") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
-        MESSAGE("Skipping test - Rendering server unavailable");
+        FAIL("[SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
+        return;
+    }
+
+    SceneTree *tree = SceneTree::get_singleton();
+    if (tree == nullptr || tree->get_root() == nullptr) {
+        FAIL("[SceneTree][RequiresGPU] case without its precondition: SceneTree unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
     ProjectSettings *project_settings = ProjectSettings::get_singleton();
     if (project_settings == nullptr) {
-        MESSAGE("Skipping test - ProjectSettings unavailable");
+        FAIL("[SceneTree][RequiresGPU] case without its precondition: ProjectSettings unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
+    const String route_policy_setting = "rendering/gaussian_splatting/streaming/route_policy";
     const String instance_pipeline_setting = "rendering/gaussian_splatting/instance_pipeline/enabled";
+    ScopedProjectSetting route_guard(project_settings, route_policy_setting);
     ScopedProjectSetting instance_pipeline_guard(project_settings, instance_pipeline_setting);
+    project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_STREAMING));
     project_settings->set_setting(instance_pipeline_setting, true);
-
-    ScopedGaussianManagerPipeline manager_scope;
-    GaussianSplatManager *manager = manager_scope.get();
-    if (manager == nullptr) {
-        MESSAGE("Skipping test - GaussianSplatManager unavailable");
-        return;
-    }
-
-    ScopedRenderingDeviceLease device_lease;
-    RenderingDevice *primary_rd = device_lease.acquire(rs, manager);
-    if (primary_rd == nullptr) {
-        MESSAGE("Skipping test - Rendering device unavailable");
-        return;
-    }
-
-    Ref<GaussianSplatRenderer> renderer;
-    renderer.instantiate(primary_rd);
-    CHECK(renderer.is_valid());
-    if (!renderer.is_valid()) {
-        return;
-    }
-    renderer->initialize();
+    project_settings->emit_signal("settings_changed");
 
     const uint32_t chunk_size = GaussianStreamingSystem::CHUNK_SIZE;
     const uint32_t total_gaussians = chunk_size * 2;
@@ -2771,15 +2769,17 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Static 
     data.instantiate();
     data->set_gaussians(gaussians);
 
-    renderer->set_max_splats(total_gaussians);
-    Error set_data_err = renderer->set_gaussian_data(data);
-    CHECK(set_data_err == OK);
-    if (set_data_err != OK) {
+    // PR-Q5 (#906): the overlapping static chunks reach the streaming orchestrator through a streamed world without an
+    // HLOD tree (case C2a), the chunk-streaming route by the world's shape. The bare renderer this case used to build
+    // (set_gaussian_data + set_static_chunks, no submission) is forced resident by build_frame_backend_plan()
+    // ("direct_data_no_submission", gaussian_splat_renderer.cpp:1665-1670), which also suppresses the streaming
+    // bootstrap, so no streaming system ever came up.
+    ScopedWorldStreamingRenderer fixture;
+    if (!setup_world_streaming_renderer(data, make_overlapping_static_chunks(chunk_size, data->get_aabb()), fixture, true)) {
+        FAIL("[SceneTree][RequiresGPU] case without its precondition: streamed world-backed renderer unavailable (the GPU harness provides it; a skip here would be a hollow required case) ", fixture.failure);
         return;
     }
-
-    renderer->set_static_chunks(make_overlapping_static_chunks(chunk_size, data->get_aabb()));
-
+    Ref<GaussianSplatRenderer> renderer = fixture.renderer;
     renderer->test_release_current_streaming_system();
 
     RenderSceneDataRD scene_data;
@@ -2791,9 +2791,11 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Static 
     render_data.render_buffers = Ref<RenderSceneBuffersRD>();
 
     // #879: wall-clock bound, not a frame budget (see gs_test_pump.h).
+    // PR-Q5: on the world route the frame in which the system becomes current does not publish streaming_state
+    // (measured), so the gate also waits for the frame that does (render_diagnostics_orchestrator.cpp:611-613).
     const GSPumpOutcome streaming_warmup = gs_pump_until([&]() {
         renderer->render_scene_instance(&render_data);
-        return renderer->test_has_current_streaming_system();
+        return renderer->test_has_current_streaming_system() && renderer->get_render_stats().has("streaming_state");
     });
 
     if (!streaming_warmup.ready()) {
@@ -2896,7 +2898,12 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Global 
     renderer.unref();
 }
 
-TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Streaming indices validate against buffer capacity") {
+// PR-Q5 (#906): left in the catch-all, not migrated and not extended; owner decision pending. Its only assertion,
+// raster_reject_gaussian_idx_oob == 0, cannot fail: no shader increments that counter since #236 removed the raster
+// index bound checks (tile_raster_common.glsl:244/:542 initialise it to 0, :277/:836 only add it). Its warm-up gate
+// cannot pass either: use_streamed_data, current_stream_gpu_buffer and streaming_gpu_total_capacity are only ever reset
+// in renderer/ (no production write sets them), so the case times out on every route.
+TEST_CASE("[GaussianSplatting][RequiresGPU] Streaming indices validate against buffer capacity") {
 	RenderingServer *rs = RenderingServer::get_singleton();
 	if (rs == nullptr) {
 		MESSAGE("Skipping test - Rendering server unavailable");
@@ -4175,22 +4182,24 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage r
     renderer.unref();
 }
 
-TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage results report streaming not-ready instead of painterly fallback") {
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage results report the streaming not-ready skip on every stage") {
+    // PR-Q5 (#906): formerly "Stage results report streaming not-ready instead of painterly fallback". It built a
+    // resident world, which is case C2b since one-route PR-6: an in-core HLOD tree at submission
+    // (lod/hlod_resident_auto_tree.h:12-21, :85) and the HLOD route, whose cull and sort report success. On the
+    // chunk-streaming route by the world's shape (a streamed world without a tree, C2a) the cold state is gone as well:
+    // the frame that bootstraps the released streaming system already publishes INSTANCE.CULL.GPU with cull and sort
+    // success (measured, PR-Q5). So the not-ready state is built explicitly, as the sibling cases do: a streaming-policy
+    // renderer whose streaming system was released and which has no payload. The painterly setter is gone with the
+    // painterly pass (PR-11b-2a). The assertions below are unchanged.
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
-        MESSAGE("Skipping test - Rendering server unavailable");
-        return;
-    }
-
-    SceneTree *tree = SceneTree::get_singleton();
-    if (tree == nullptr || tree->get_root() == nullptr) {
-        MESSAGE("Skipping test - SceneTree unavailable");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
     ProjectSettings *project_settings = ProjectSettings::get_singleton();
     if (project_settings == nullptr) {
-        MESSAGE("Skipping test - ProjectSettings unavailable");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: ProjectSettings unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
@@ -4199,21 +4208,27 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage r
     project_settings->set_setting(route_policy_setting, int64_t(gs::settings::GS_ROUTE_STREAMING));
     project_settings->emit_signal("settings_changed");
 
-    const uint32_t total_gaussians = GaussianStreamingSystem::CHUNK_SIZE * 2;
-    LocalVector<Gaussian> gaussians;
-    fill_gaussians(gaussians, total_gaussians);
-
-    Ref<::GaussianData> data;
-    data.instantiate();
-    data->set_gaussians(gaussians);
-
-    ScopedWorldStreamingRenderer fixture;
-    if (!setup_world_streaming_renderer(data, make_single_static_chunk(total_gaussians, data->get_aabb()), fixture)) {
-        MESSAGE("Skipping test - world-backed renderer unavailable");
+    ScopedGaussianManagerPipeline manager_scope;
+    GaussianSplatManager *manager = manager_scope.get();
+    if (manager == nullptr) {
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: GaussianSplatManager unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
-    Ref<GaussianSplatRenderer> renderer = fixture.renderer;
-    renderer->set_painterly_enabled(true);
+
+    ScopedRenderingDeviceLease device_lease;
+    RenderingDevice *primary_rd = device_lease.acquire(rs, manager);
+    if (primary_rd == nullptr) {
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering device unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
+        return;
+    }
+
+    Ref<GaussianSplatRenderer> renderer;
+    renderer.instantiate(primary_rd);
+    if (!renderer.is_valid()) {
+        FAIL("GaussianSplatRenderer could not be instantiated on the rendering device");
+        return;
+    }
+    renderer->initialize();
     renderer->test_release_current_streaming_system();
 
     RenderSceneDataRD scene_data;
@@ -4224,15 +4239,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage r
     render_data.scene_data = &scene_data;
     render_data.render_buffers = Ref<RenderSceneBuffersRD>();
 
-    // #879: deliberately left as a fixed frame count, and it must stay one. This
-    // case asserts the pipeline is NOT ready (the streaming-not-ready skip route),
-    // so a pump that waited for readiness would invert its intent, and merely
-    // pumping LONGER would give the streaming system time to become ready and turn
-    // a correct run red. The fixed count here is not a race against a faster
-    // machine - it is the bound that keeps the case measuring a cold pipeline.
-    for (int i = 0; i < 2; i++) {
-        renderer->render_scene_instance(&render_data);
-    }
+    renderer->render_scene_instance(&render_data);
 
     Dictionary stats = renderer->get_render_stats();
     const String cull_route_uid = stats.get("cull_route_uid", String());
@@ -4515,27 +4522,30 @@ static bool create_test_render_buffers(const Vector2i &p_internal_resolution, RI
 TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Renderer teardown reaches zero owned GPU resources before device manager shutdown") {
 	RenderingServer *rs = RenderingServer::get_singleton();
 	if (rs == nullptr) {
-		MESSAGE("Skipping test - Rendering server unavailable");
+		FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
 		return;
 	}
 
 	ScopedGaussianManagerPipeline manager_scope;
 	GaussianSplatManager *manager = manager_scope.get();
 	if (manager == nullptr) {
-		MESSAGE("Skipping test - GaussianSplatManager unavailable");
+		FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: GaussianSplatManager unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
 		return;
 	}
 
 	ScopedRenderingDeviceLease device_lease;
 	RenderingDevice *primary_rd = device_lease.acquire(rs, manager);
 	if (primary_rd == nullptr) {
-		MESSAGE("Skipping test - Rendering device unavailable");
+		FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering device unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
 		return;
 	}
 
 	Ref<GaussianSplatRenderer> renderer;
 	renderer.instantiate(primary_rd);
-	REQUIRE(renderer.is_valid());
+	if (!renderer.is_valid()) {
+		FAIL("GaussianSplatRenderer could not be instantiated on the rendering device");
+		return;
+	}
 	renderer->initialize();
 
 	Ref<RenderDeviceManager> device_manager = renderer->get_subsystem_state().device_manager;
@@ -4572,6 +4582,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Rendere
 			primary_rd->free(asset_chunk_index_buffer);
 		}
 		renderer.unref();
+		FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: storage buffer creation failed (the GPU harness provides it; a skip here would be a hollow required case)");
 		return;
 	}
 	renderer->track_resource_owner(atlas_buffer, primary_rd, true, "test_teardown_resident_atlas_gaussian_buffer");
@@ -4634,6 +4645,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Rendere
 			!source_depth.is_valid() || !destination_depth.is_valid()) {
 		free_external_textures();
 		renderer.unref();
+		FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: test texture creation failed (the GPU harness provides it; a skip here would be a hollow required case)");
 		return;
 	}
 

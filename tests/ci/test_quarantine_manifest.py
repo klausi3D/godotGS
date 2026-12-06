@@ -120,8 +120,8 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 )
 
-# 'unlaned_tests': 14 declarations covering 21 stranded cases since the
-# 2026-12-30 expiry PR-Q4, matching check_test_lane_coverage.py's "21 stranded,
+# 'unlaned_tests': 14 declarations covering 15 stranded cases since the
+# 2026-12-30 expiry PR-Q5, matching check_test_lane_coverage.py's "15 stranded,
 # all declared in 14 manifest entries". Measured, not transcribed -- see
 # --print-fingerprint. (The history below starts from 19 declarations / 83 cases.)
 #
@@ -184,11 +184,15 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
 # comment above allows in the same PR (precedent: T4); --print-fingerprint refuses a split, so these values were
 # derived with unlaned_fingerprint() on the committed manifest. Previous values, for audit:
 # UNLANED_MAX_DECLARATIONS 5, UNLANED_MAX_TOTAL_COUNT 22.
+# 2026-12-30 expiry, PR-Q5, a SHRINK with no renewal: 21 -> 15 cases, 14 declarations. LOST 6 cases, GAINED 0, every one
+# by RUNNING with a non-zero, constant assertion count (10/10 under --gs-gpu-test) in the required RendererPipeline
+# batch: [GaussianSplatting][RequiresGPU] * 8 -> 2. The two left (static layout fallback, streaming indices) are
+# neither fixed nor extended. Previous value, for audit: UNLANED_MAX_TOTAL_COUNT 21.
 UNLANED_MAX_DECLARATIONS = 14
-UNLANED_MAX_TOTAL_COUNT = 21
+UNLANED_MAX_TOTAL_COUNT = 15
 UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
     ("[GPU Memory Stream]*", 1),
-    ("[GaussianSplatting][RequiresGPU] *", 8),
+    ("[GaussianSplatting][RequiresGPU] *", 2),
     ("[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient", 1),
     ("[GaussianSplatting][RequiresGPU] Final output copies between targets", 1),
     ("[GaussianSplatting][RequiresGPU] GPU Sorting Performance", 1),
@@ -248,8 +252,10 @@ UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
 # Re-pinned by PR-Q4: the deletion and the split above, the nine new declarations and the Debug projection declaration
 # with expires_utc 2027-01-13, the catch-all reason. Previous value, for audit:
 # 7c1cc9e465a4bbd2e9fb79bedefa40077f1bbde86a261f3646ff656ee0f913fe.
+# Re-pinned by PR-Q5: [GaussianSplatting][RequiresGPU] * 8 -> 2 and its reason; no expires_utc moved. Previous value,
+# for audit: 6ea361a44e7693cd5823136fa8fe5dbf5039038da824ab4a28c1170c71bc4527.
 UNLANED_FINGERPRINT = (
-    "6ea361a44e7693cd5823136fa8fe5dbf5039038da824ab4a28c1170c71bc4527"
+    "287b9a20d76cb53d61ebb19d4d706b61afc017bdac62602bdfe3742612b3aaf2"
 )
 
 # ---------------------------------------------------------------------------

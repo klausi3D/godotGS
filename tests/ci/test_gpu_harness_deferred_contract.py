@@ -138,8 +138,12 @@ GATE_PATH = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 # (test_renderer_pipeline.h) is DELETED, not moved or excused: its only assertion was the resident quantized
 # publication of path (b), which PR-11a-3 deletes. Previous fingerprint, for audit:
 # c5015fafe43e24f9776cd94e88f3f95bbb1525618f012f7ef823f8fdd9e4d655.
-BACKLOG_MAX_ENTRIES = 28
-BACKLOG_FINGERPRINT = "9e176214e358013906e7c0972feae0f0875e77726723e1b212c361ed49b4bee1"
+# Re-pinned by PR-Q5 (SHRINK, 28 -> 22): six test_renderer_pipeline.h cases are retagged
+# [GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] (one renamed) and run in the required RendererPipeline
+# batch by exact phrases, with constant non-zero assertion counts. Previous fingerprint, for audit:
+# 9e176214e358013906e7c0972feae0f0875e77726723e1b212c361ed49b4bee1.
+BACKLOG_MAX_ENTRIES = 22
+BACKLOG_FINGERPRINT = "494f1174734434dd7c2503339c7430f9c4cbb6732d4d46e1982e19252f1b1410"
 
 
 # ---------------------------------------------------------------------------

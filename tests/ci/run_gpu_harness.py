@@ -274,6 +274,17 @@ BATCHES: tuple[BatchSpec, ...] = (
             "*CPU fallback publishes unsorted cull order when positions are unavailable and strict sort is disabled*",
             "*Camera-stable instance path never publishes identity fallback*",
             "*Cached render reuse requires cached depth when depth validation is requested*",
+            # #906 (quarantine expiry, PR-Q5): six of the eight [GaussianSplatting][RequiresGPU] catch-all cases.
+            # Retagged [RendererPipeline][SceneTree]; precondition skips are FAILs. Two moved off routes they no longer
+            # reach: the world static-chunks case onto a streamed world without an HLOD tree (C2a), the stage-results
+            # case onto an explicit streaming-not-ready renderer (renamed; painterly setter removed). Bracket-free
+            # exact phrases.
+            "*Clearing a resident instance contract frees tracked resident atlas buffers*",
+            "*World static chunks keep streaming instance buffers ready without SceneDirector instances*",
+            "*Dynamic handle warmup publishes explicit streaming-not-ready skips*",
+            "*Missing renderer data publishes an explicit streaming-not-ready skip*",
+            "*Stage results report the streaming not-ready skip on every stage*",
+            "*Renderer teardown reaches zero owned GPU resources before device manager shutdown*",
     ), timeout_seconds=180),
     # Lifetime batch: the renderer/RID leak + shutdown-lifetime proof scenarios that
     # carry #352's "zero rid_leak_bytes" evidence. Re-enabled now that the --gs-gpu-test

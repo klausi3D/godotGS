@@ -320,6 +320,18 @@ PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06, maintainer approval in
 `MAX_EXPIRY_APPROVALS`); they move onto the route in PR-11a-3. Every other declaration keeps
 2026-12-30 (21 cases, 14 declarations).
 
+**PR-Q5: six of the eight catch-all cases run.** Six `[GaussianSplatting][RequiresGPU]`
+`test_renderer_pipeline.h` cases are retagged `[RendererPipeline][SceneTree]` and run in the
+required `RendererPipeline` GPU batch by exact phrases; their precondition skips are FAILs. Two
+moved off routes they no longer reach: the world static-chunks case builds a streamed world
+without an HLOD tree (case C2a), and the stage-results case (renamed, painterly setter removed)
+builds an explicit streaming-not-ready renderer. Two stay in the catch-all, neither fixed nor
+extended: `Static layout fallback publishes typed validator-aligned diagnostics` (moved onto C2a;
+two checks fail because the orchestrator's PRIMARY layout validation and the streaming system's
+disagree on duplicate source indices, a renderer fix) and `Streaming indices validate against
+buffer capacity` (its only assertion reads a counter no shader increments). 15 cases,
+14 declarations.
+
 ### Tracking-issue liveness, checked offline
 
 Every `issue_url` in either array must reference an issue that a human has
