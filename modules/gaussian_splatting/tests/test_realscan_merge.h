@@ -170,7 +170,7 @@ static void perturb(gs_hlod::TiledBakeChunk &r_chunk, uint64_t p_chunk, void *p_
 	}
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][RealScanMerge] verification fails closed on a changed splat, a wrong copy and a missing input") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][RealScanMerge] verification fails closed on a changed splat, a wrong copy and a missing input; a tile with world metadata is refused") {
 	Tiles tiles;
 	String reason;
 	MERGE_NEED(tiles.create(reason), "synthetic tiles: ", reason);
@@ -213,6 +213,24 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][RealScanMerge] verification fails 
 	CHECK(String(missing["verify_status"]) == "mismatch");
 	DirAccess::remove_absolute(out);
 	DirAccess::remove_absolute(out.get_basename() + ".merge_report.json");
+
+	// A tile with semantic world metadata (here a region manifest) is refused, not merged without it.
+	Dictionary region;
+	region["id"] = 1;
+	region["name"] = "reef_a";
+	Array regions;
+	regions.push_back(region);
+	Dictionary metadata;
+	metadata["regions"] = regions;
+	const String tagged = tiles.path("tagged.gsplatworld");
+	MERGE_NEED(gs_realscan_merge::write_synthetic_tile(tagged, 99, Vector3(), 1.0f, 1000, reason, 1, metadata), "tagged tile: ", reason);
+	LocalVector<gs_realscan_merge::Input> with_metadata = tiles.inputs;
+	with_metadata[0].path = tagged;
+	Dictionary refused;
+	reason = String();
+	CHECK(gs_realscan_merge::merge(with_metadata, tiles.path("refused.gsplatworld"), refused, reason) != OK);
+	CHECK_MESSAGE(reason.begins_with("merge_metadata_unsupported"), reason);
+	CHECK_FALSE(FileAccess::exists(tiles.path("refused.gsplatworld")));
 }
 
 } // namespace TestRealScanMerge

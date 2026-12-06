@@ -154,6 +154,14 @@ inline Error make_plan(const LocalVector<Input> &p_inputs, Plan &r_plan, String 
 			r_reason = vformat("merge_open: %s: %s", in.path, err);
 			return ERR_CANT_OPEN;
 		}
+		// A tile's metadata (named regions, island manifests) refers to its own semantic ids and
+		// bounds; the merged world has one metadata dictionary and no remapping exists. Refuse
+		// rather than drop it silently.
+		if (!src.get_metadata().is_empty()) {
+			r_reason = vformat("merge_metadata_unsupported: %s carries world metadata (%s); merging it would drop it", in.path,
+					Variant(src.get_metadata().keys()).stringify());
+			return ERR_UNAVAILABLE;
+		}
 		const gs_hlod::TiledBakeSourceInfo info = src.get_info();
 		if (!have) {
 			r_plan.degree = src.get_sh_degree();
@@ -735,7 +743,7 @@ inline Error verify(const LocalVector<Input> &p_inputs, const String &p_out, Dic
 // (test_hlod_d2_real_scan.h write_input: 4096-splat chunks, chunk table, GSQ v2). Deterministic.
 // p_thin_axis: the axis the tile is thin along (1: a ground sheet, 2: a wall facing +Z).
 inline bool write_synthetic_tile(const String &p_path, uint32_t p_seed, const Vector3 &p_centre, float p_half, uint32_t p_count,
-		String &r_reason, int p_thin_axis = 1) {
+		String &r_reason, int p_thin_axis = 1, const Dictionary &p_metadata = Dictionary()) {
 	uint64_t state = 0x9E3779B97F4A7C15ull ^ (uint64_t(p_seed) * 0xD1B54A32D192ED03ull);
 	auto next = [&]() -> float {
 		state ^= state << 13;
@@ -779,6 +787,7 @@ inline bool write_synthetic_tile(const String &p_path, uint32_t p_seed, const Ve
 	spec.bounds = AABB(lo, hi - lo);
 	spec.chunk_count = (p_count + 4095) / 4096;
 	spec.write_chunk_table = true;
+	spec.metadata = p_metadata;
 	gs_world_writer::Writer writer;
 	if (writer.begin_plain(p_path, spec, gs_world_writer::gsq_v2_codec_params(), gs_world_writer::SourceMode::REITERABLE,
 				gs_world_writer::Limits::unbounded()) != OK) {

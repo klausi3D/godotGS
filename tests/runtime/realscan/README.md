@@ -107,7 +107,10 @@ one scan at a time:
 The tiles stay in `<name>.tiles/` (a rerun overwrites them). In tiled mode a
 source may also be a ready tile, `{"world": "<plain GSQ world>", "copies": [...]}`
 (for example a tile an earlier run composed whose scan is gone). It is merged
-as it is, never written, and must lie outside `out_dir` like a scan.
+as it is, never written, and must lie outside `out_dir` like a scan. A tile
+that carries semantic world metadata (`regions`, `islands`,
+`gs_ply_semantics`) is refused (`merge_metadata_unsupported`): the merged world
+has one metadata dictionary and no remapping exists, so merging would drop it.
 
 **Measured re-encode error (two reef tiles, 2026-12-06).** The tolerance above
 was fixed in the code before this run. Two tiles of the 209-million-splat reef
