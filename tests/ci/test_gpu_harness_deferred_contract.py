@@ -134,8 +134,12 @@ GATE_PATH = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 # corpus. They need no GPU but a RenderingServer with its own render thread, which gs_test_threaded_rendering_server.h
 # builds; they run with assertions in the strict headless GaussianSplatting [RenderThread] lane. Previous fingerprint,
 # for audit: cf0074108bc1d711d978a710553870964ea259f973a6e0ca1ab6373b495a99ed.
-BACKLOG_MAX_ENTRIES = 29
-BACKLOG_FINGERPRINT = "c5015fafe43e24f9776cd94e88f3f95bbb1525618f012f7ef823f8fdd9e4d655"
+# Re-pinned by PR-Q4 (SHRINK by deletion, 29 -> 28): "Resident-selected failure does not pivot into streaming"
+# (test_renderer_pipeline.h) is DELETED, not moved or excused: its only assertion was the resident quantized
+# publication of path (b), which PR-11a-3 deletes. Previous fingerprint, for audit:
+# c5015fafe43e24f9776cd94e88f3f95bbb1525618f012f7ef823f8fdd9e4d655.
+BACKLOG_MAX_ENTRIES = 28
+BACKLOG_FINGERPRINT = "9e176214e358013906e7c0972feae0f0875e77726723e1b212c361ed49b4bee1"
 
 
 # ---------------------------------------------------------------------------

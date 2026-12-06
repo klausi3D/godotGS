@@ -120,9 +120,9 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 )
 
-# 'unlaned_tests': 5 declarations covering 22 stranded cases since the
-# 2026-12-30 expiry PR-Q3, matching check_test_lane_coverage.py's "22 stranded,
-# all declared in 5 manifest entries". Measured, not transcribed -- see
+# 'unlaned_tests': 14 declarations covering 21 stranded cases since the
+# 2026-12-30 expiry PR-Q4, matching check_test_lane_coverage.py's "21 stranded,
+# all declared in 14 manifest entries". Measured, not transcribed -- see
 # --print-fingerprint. (The history below starts from 19 declarations / 83 cases.)
 #
 # Re-pinned by T4 (#906/#907/#908/#910, ADR
@@ -176,14 +176,31 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
 # five render-thread dispatch cases ([GaussianSplatting][RequiresGPU] * 23 -> 18) run with assertions in the strict
 # headless GaussianSplatting [RenderThread] lane on a RenderingServer with its own render thread. Previous value, for
 # audit: UNLANED_MAX_TOTAL_COUNT 27.
-UNLANED_MAX_DECLARATIONS = 5
-UNLANED_MAX_TOTAL_COUNT = 22
+# 2026-12-30 expiry, PR-Q4: 22 -> 21 cases by DELETION of one path (b)-only case ("Resident-selected failure does not
+# pivot into streaming": its only assertion was the resident quantized publication of the direct publisher, which
+# PR-11a-3 deletes), and 5 -> 14 declarations by SPLIT, not by stranding anything new: nine path (b) cases leave the
+# [GaussianSplatting][RequiresGPU] * catch-all (18 -> 8) for one-by-one declarations that carry the ONE-TIME extension
+# to the merge of PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06). This is the growth-by-split the block
+# comment above allows in the same PR (precedent: T4); --print-fingerprint refuses a split, so these values were
+# derived with unlaned_fingerprint() on the committed manifest. Previous values, for audit:
+# UNLANED_MAX_DECLARATIONS 5, UNLANED_MAX_TOTAL_COUNT 22.
+UNLANED_MAX_DECLARATIONS = 14
+UNLANED_MAX_TOTAL_COUNT = 21
 UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
     ("[GPU Memory Stream]*", 1),
-    ("[GaussianSplatting][RequiresGPU] *", 18),
+    ("[GaussianSplatting][RequiresGPU] *", 8),
     ("[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient", 1),
+    ("[GaussianSplatting][RequiresGPU] Final output copies between targets", 1),
     ("[GaussianSplatting][RequiresGPU] GPU Sorting Performance", 1),
     ("[GaussianSplatting][RequiresGPU] GPUBufferManager*", 1),
+    ("[GaussianSplatting][RequiresGPU] Production metrics contract and perf gate reporting", 1),
+    ("[GaussianSplatting][RequiresGPU] Production metrics validation marks diagnostics-disabled mode", 1),
+    ("[GaussianSplatting][RequiresGPU] Raster path eligibility follows viewport output format", 1),
+    ("[GaussianSplatting][RequiresGPU] RenderSceneInstance supports forced CPU sorting", 1),
+    ("[GaussianSplatting][RequiresGPU] Scene composite depth-test preserves the pipeline target when viewport scaling is active", 1),
+    ("[GaussianSplatting][RequiresGPU] Scene composite depth-test targets the presented viewport texture when scaling is disabled", 1),
+    ("[GaussianSplatting][RequiresGPU] Scene composite keeps strict depth policy when cached depth is missing", 1),
+    ("[GaussianSplatting][RequiresGPU] Tile renderer composites into viewport render buffers", 1),
 )
 # Re-pinned in round 2 (Codex on #821) because the HASH INPUT widened, not
 # because the data moved: the fingerprint now covers every field of every
@@ -228,8 +245,11 @@ UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
 # a6cb1249646d036fc7bf4c79089aa3eee642a1807576e7b7b4d63ac0b1984a5f.
 # Re-pinned by PR-Q3: [GaussianSplatting][RequiresGPU] * 23 -> 18 and its reason. Previous value, for audit:
 # abeee5cd88bc2cf8e501bd092e6385395dec6aaa2db62afec13b8da789dec300.
+# Re-pinned by PR-Q4: the deletion and the split above, the nine new declarations and the Debug projection declaration
+# with expires_utc 2027-01-13, the catch-all reason. Previous value, for audit:
+# 7c1cc9e465a4bbd2e9fb79bedefa40077f1bbde86a261f3646ff656ee0f913fe.
 UNLANED_FINGERPRINT = (
-    "7c1cc9e465a4bbd2e9fb79bedefa40077f1bbde86a261f3646ff656ee0f913fe"
+    "6ea361a44e7693cd5823136fa8fe5dbf5039038da824ab4a28c1170c71bc4527"
 )
 
 # ---------------------------------------------------------------------------
@@ -275,7 +295,13 @@ EXPIRY_HORIZON_DAYS = 180
 # declarations and 19 cases left the manifest by getting a lane instead. 30 days is
 # shorter than any window granted before. Previous value, for audit:
 # 2026-11-30T00:00:00Z.
-MAX_EXPIRY_UTC = "2026-12-30T00:00:00Z"
+#
+# Raised 2026-12-30 -> 2027-01-13 by the 2026-12 expiry PR-Q4, for exactly TEN named declarations: the ten path (b)
+# cases whose fix is to move onto the one route as part of PR-11a-3, which deletes path (b). Owner rules of
+# 2026-12-06: one-time, only for cases whose completion hangs on PR-11a-3, until its merge and at most 2027-01-13;
+# every other declaration keeps 2026-12-30. The maintainer's written approval is the LAST row of MAX_EXPIRY_APPROVALS.
+# Previous value, for audit: 2026-12-30T00:00:00Z.
+MAX_EXPIRY_UTC = "2027-01-13T00:00:00Z"
 
 # Every raise of MAX_EXPIRY_UTC needs the MAINTAINER'S WRITTEN APPROVAL, recorded
 # as a link to a maintainer comment (maintainer disposition on #1119,
@@ -322,6 +348,13 @@ MAX_EXPIRY_APPROVALS: tuple[tuple[str, str], ...] = (
     (
         "2026-12-30T00:00:00Z",
         "https://github.com/klausi3D/godotGS/pull/1589#issuecomment-7284911337",
+    ),
+    # 2026-12 expiry PR-Q4: the maintainer's written approval of the one-time extension of the ten path (b) cases
+    # to the merge of PR-11a-3, at most 2027-01-13. PLACEHOLDER: the maintainer posts the comment; its link replaces
+    # this value. Until then this guard fails, by design.
+    (
+        "2027-01-13T00:00:00Z",
+        "MAINTAINER-APPROVAL-LINK-PENDING",
     ),
 )
 MAX_EXPIRY_APPROVALS_SEALED = 1

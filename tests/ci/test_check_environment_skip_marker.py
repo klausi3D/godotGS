@@ -1730,7 +1730,9 @@ class RealTreeTests(IsolatedTestCase):
         # that now draw through the one route (2).
         # 181 -> 166 (PR-Q3): the five render-thread dispatch cases (3 skips each) build a RenderingServer
         # with its own render thread (gs_test_threaded_rendering_server.h) and FAIL without it.
-        self.assertEqual(166, sum(len(v) for v in found.values()))
+        # 166 -> 162 (PR-Q4): the path (b)-only case "Resident-selected failure does not pivot into
+        # streaming" is deleted (4 sites); its case is gone, not converted.
+        self.assertEqual(162, sum(len(v) for v in found.values()))
         self.assertEqual(23, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:

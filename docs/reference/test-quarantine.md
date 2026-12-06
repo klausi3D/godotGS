@@ -312,6 +312,14 @@ render loop on) for the duration of a case; the cases are `[GaussianSplatting][R
 in the strict headless `GaussianSplatting [RenderThread]` lane and FAIL instead of skipping (27 -> 22
 cases).
 
+**PR-Q4: one deletion, one one-time extension.** `Resident-selected failure does not pivot into
+streaming` is deleted: its only assertion was the resident quantized publication of path (b),
+which PR-11a-3 deletes (its name claimed a "no pivot" check it never made). Ten path (b) cases with
+a property still valid on the one route are declared one by one and extended ONCE to the merge of
+PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06, maintainer approval in
+`MAX_EXPIRY_APPROVALS`); they move onto the route in PR-11a-3. Every other declaration keeps
+2026-12-30 (21 cases, 14 declarations).
+
 ### Tracking-issue liveness, checked offline
 
 Every `issue_url` in either array must reference an issue that a human has

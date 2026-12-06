@@ -32,16 +32,97 @@
     {
       "test_case": "[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient",
       "count": 1,
-      "reason": "RENEWED 2026-11-30 to 2026-12-30 (30 days; owner decision of 2026-11-30, maintainer approval linked in MAX_EXPIRY_APPROVALS) on evidence: run at origin/master 02bbfef3f62 (dev_build tests=yes editor, exe sha256 1ea49ea98668), 10 runs under --headless --test and 10 under --gs-gpu-test, exact case names, per-case doctest XML; GPU runs contended (process check not available). Still vacuous in both modes: 'Skipping test - Rendering server unavailable' 20/20 with 0 assertions, so a retag alone would not execute it. Single bare-tagged render-validation case (test_render_validation.h). Exit (#910).",
+      "reason": "2026-12 expiry, PR-Q4: ONE-TIME extension to the merge of PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06; maintainer approval in MAX_EXPIRY_APPROVALS). The case renders through path (b) (bare renderer, render_for_view; test_render_validation.h), which PR-11a-3 deletes, and keeps a property valid on the route: the debug projection output matches the golden gradient (pixel readback); the migration needs a pixel readback in the route harness, and its set_painterly_enabled(false) line goes (painterly is deleted). Measured at 8a2080f7971: 'Skipping test - Rendering server unavailable', 0 assertions, 10/10 per mode. Exit (#910).",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/910",
       "owner": "klausi3D",
       "risk": "R1",
-      "expires_utc": "2026-12-30T00:00:00Z"
+      "expires_utc": "2027-01-13T00:00:00Z"
+    },
+    {
+      "test_case": "[GaussianSplatting][RequiresGPU] RenderSceneInstance supports forced CPU sorting",
+      "count": 1,
+      "reason": "2026-12 expiry, PR-Q4: ONE-TIME extension to the merge of PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06; maintainer approval in MAX_EXPIRY_APPROVALS). The case draws through path (b), the resident direct publisher (bare renderer, set_gaussian_data + render_for_view/render_scene_instance), which PR-11a-3 deletes, and keeps a property that stays valid on the one route: the forced-CPU sort metrics (cpu_fallback, used_gpu false, CPU algorithm) on a rendered frame and on an empty frame; the empty-frame half needs the route harness to accept an empty payload. It moves onto the route (gs_test_route_render.h) as part of PR-11a-3. Measured at 8a2080f7971: 'Skipping test - Rendering server unavailable', 0 assertions, 10/10 per mode. Exit (#906).",
+      "issue_url": "https://github.com/klausi3D/godotGS/issues/906",
+      "owner": "klausi3D",
+      "risk": "R1",
+      "expires_utc": "2027-01-13T00:00:00Z"
+    },
+    {
+      "test_case": "[GaussianSplatting][RequiresGPU] Production metrics contract and perf gate reporting",
+      "count": 1,
+      "reason": "2026-12 expiry, PR-Q4: ONE-TIME extension to the merge of PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06; maintainer approval in MAX_EXPIRY_APPROVALS). The case draws through path (b), the resident direct publisher (bare renderer, set_gaussian_data + render_for_view/render_scene_instance), which PR-11a-3 deletes, and keeps a property that stays valid on the one route: the production-metrics and telemetry contract keys, tier budgets, validation and perf gate of rendered frames. It moves onto the route (gs_test_route_render.h) as part of PR-11a-3. Measured at 8a2080f7971: 'Skipping test - Rendering server unavailable', 0 assertions, 10/10 per mode. Exit (#906).",
+      "issue_url": "https://github.com/klausi3D/godotGS/issues/906",
+      "owner": "klausi3D",
+      "risk": "R1",
+      "expires_utc": "2027-01-13T00:00:00Z"
+    },
+    {
+      "test_case": "[GaussianSplatting][RequiresGPU] Production metrics validation marks diagnostics-disabled mode",
+      "count": 1,
+      "reason": "2026-12 expiry, PR-Q4: ONE-TIME extension to the merge of PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06; maintainer approval in MAX_EXPIRY_APPROVALS). The case draws through path (b), the resident direct publisher (bare renderer, set_gaussian_data + render_for_view/render_scene_instance), which PR-11a-3 deletes, and keeps a property that stays valid on the one route: the diagnostics-disabled marking of production-metrics validation on a rendered frame. It moves onto the route (gs_test_route_render.h) as part of PR-11a-3. Measured at 8a2080f7971: 'Skipping test - Rendering server unavailable', 0 assertions, 10/10 per mode. Exit (#906).",
+      "issue_url": "https://github.com/klausi3D/godotGS/issues/906",
+      "owner": "klausi3D",
+      "risk": "R1",
+      "expires_utc": "2027-01-13T00:00:00Z"
+    },
+    {
+      "test_case": "[GaussianSplatting][RequiresGPU] Raster path eligibility follows viewport output format",
+      "count": 1,
+      "reason": "2026-12 expiry, PR-Q4: ONE-TIME extension to the merge of PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06; maintainer approval in MAX_EXPIRY_APPROVALS). The case draws through path (b), the resident direct publisher (bare renderer, set_gaussian_data + render_for_view/render_scene_instance), which PR-11a-3 deletes, and keeps a property that stays valid on the one route: compute vs fragment raster selection by output format (LDR and HDR); the HDR half needs an HDR present target. It moves onto the route (gs_test_route_render.h) as part of PR-11a-3. Measured at 8a2080f7971: 'Skipping test - Rendering server unavailable', 0 assertions, 10/10 per mode. Exit (#906).",
+      "issue_url": "https://github.com/klausi3D/godotGS/issues/906",
+      "owner": "klausi3D",
+      "risk": "R1",
+      "expires_utc": "2027-01-13T00:00:00Z"
+    },
+    {
+      "test_case": "[GaussianSplatting][RequiresGPU] Final output copies between targets",
+      "count": 1,
+      "reason": "2026-12 expiry, PR-Q4: ONE-TIME extension to the merge of PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06; maintainer approval in MAX_EXPIRY_APPROVALS). The case draws through path (b), the resident direct publisher (bare renderer, set_gaussian_data + render_for_view/render_scene_instance), which PR-11a-3 deletes, and keeps a property that stays valid on the one route: copying the final texture to a target of another size; note: :5024 checks copy_ok while :5027 checks was_last_viewport_copy_successful() is false for the same copy, a contradiction to resolve in the migration. It moves onto the route (gs_test_route_render.h) as part of PR-11a-3. Measured at 8a2080f7971: 'Skipping test - Rendering server unavailable', 0 assertions, 10/10 per mode. Exit (#906).",
+      "issue_url": "https://github.com/klausi3D/godotGS/issues/906",
+      "owner": "klausi3D",
+      "risk": "R1",
+      "expires_utc": "2027-01-13T00:00:00Z"
+    },
+    {
+      "test_case": "[GaussianSplatting][RequiresGPU] Tile renderer composites into viewport render buffers",
+      "count": 1,
+      "reason": "2026-12 expiry, PR-Q4: ONE-TIME extension to the merge of PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06; maintainer approval in MAX_EXPIRY_APPROVALS). The case draws through path (b), the resident direct publisher (bare renderer, set_gaussian_data + render_for_view/render_scene_instance), which PR-11a-3 deletes, and keeps a property that stays valid on the one route: commit_to_render_buffers into the viewport render buffers; needs the route harness to expose its render_data. It moves onto the route (gs_test_route_render.h) as part of PR-11a-3. Measured at 8a2080f7971: 'Skipping test - Rendering server unavailable', 0 assertions, 10/10 per mode. Exit (#906).",
+      "issue_url": "https://github.com/klausi3D/godotGS/issues/906",
+      "owner": "klausi3D",
+      "risk": "R1",
+      "expires_utc": "2027-01-13T00:00:00Z"
+    },
+    {
+      "test_case": "[GaussianSplatting][RequiresGPU] Scene composite keeps strict depth policy when cached depth is missing",
+      "count": 1,
+      "reason": "2026-12 expiry, PR-Q4: ONE-TIME extension to the merge of PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06; maintainer approval in MAX_EXPIRY_APPROVALS). The case draws through path (b), the resident direct publisher (bare renderer, set_gaussian_data + render_for_view/render_scene_instance), which PR-11a-3 deletes, and keeps a property that stays valid on the one route: the strict depth policy when cached depth is missing; needs the route harness to expose its render_data. It moves onto the route (gs_test_route_render.h) as part of PR-11a-3. Measured at 8a2080f7971: 'Skipping test - Rendering server unavailable', 0 assertions, 10/10 per mode. Exit (#906).",
+      "issue_url": "https://github.com/klausi3D/godotGS/issues/906",
+      "owner": "klausi3D",
+      "risk": "R1",
+      "expires_utc": "2027-01-13T00:00:00Z"
+    },
+    {
+      "test_case": "[GaussianSplatting][RequiresGPU] Scene composite depth-test targets the presented viewport texture when scaling is disabled",
+      "count": 1,
+      "reason": "2026-12 expiry, PR-Q4: ONE-TIME extension to the merge of PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06; maintainer approval in MAX_EXPIRY_APPROVALS). The case draws through path (b), the resident direct publisher (bare renderer, set_gaussian_data + render_for_view/render_scene_instance), which PR-11a-3 deletes, and keeps a property that stays valid on the one route: the depth-test composite target without viewport scaling; needs the route harness to expose its render_data. It moves onto the route (gs_test_route_render.h) as part of PR-11a-3. Measured at 8a2080f7971: 'Skipping test - Rendering server unavailable', 0 assertions, 10/10 per mode. Exit (#906).",
+      "issue_url": "https://github.com/klausi3D/godotGS/issues/906",
+      "owner": "klausi3D",
+      "risk": "R1",
+      "expires_utc": "2027-01-13T00:00:00Z"
+    },
+    {
+      "test_case": "[GaussianSplatting][RequiresGPU] Scene composite depth-test preserves the pipeline target when viewport scaling is active",
+      "count": 1,
+      "reason": "2026-12 expiry, PR-Q4: ONE-TIME extension to the merge of PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06; maintainer approval in MAX_EXPIRY_APPROVALS). The case draws through path (b), the resident direct publisher (bare renderer, set_gaussian_data + render_for_view/render_scene_instance), which PR-11a-3 deletes, and keeps a property that stays valid on the one route: the depth-test composite target with viewport scaling; needs a scaled present target. It moves onto the route (gs_test_route_render.h) as part of PR-11a-3. Measured at 8a2080f7971: 'Skipping test - Rendering server unavailable', 0 assertions, 10/10 per mode. Exit (#906).",
+      "issue_url": "https://github.com/klausi3D/godotGS/issues/906",
+      "owner": "klausi3D",
+      "risk": "R1",
+      "expires_utc": "2027-01-13T00:00:00Z"
     },
     {
       "test_case": "[GaussianSplatting][RequiresGPU] *",
-      "count": 18,
-      "reason": "2026-12 expiry, PR-Q2 and PR-Q3 (no renewal; expires_utc unchanged): 35 -> 23 -> 18. PR-Q3: the five render-thread dispatch cases run in the strict headless GaussianSplatting [RenderThread] lane on a RenderingServer with its own render thread (gs_test_threaded_rendering_server.h), retagged [GaussianSplatting][RenderThread] (no GPU needed). Twelve host/cull/sort cases of test_renderer_pipeline.h now run in the required RendererPipeline GPU batch, retagged [RendererPipeline][SceneTree] (the listener gives them a RenderingServer under --gs-gpu-test, as #694 did), their precondition skips turned into FAILs; four that failed once they ran were fixed (telemetry read after the frame closes; the #1528 lod[1] repurpose; the camera-stable case rewritten to the forced re-sort contract, render_sorting_orchestrator.cpp:1251-1258; the refused fallback checked for an unwritten payload instead of an empty scratch vector). Still declared, measured at 8a2080f7971 (dev_build tests=yes editor, 10 runs per mode): 18 bare-tagged cases that take 'Skipping test - Rendering server unavailable' with 0 assertions in both modes: the path (b) render cases tied to PR-11a-3 and the SceneTree/world-streaming cases. LAST declaration by design (first-match attribution; anchored at position 0). Exit (#906).",
+      "count": 8,
+      "reason": "2026-12 expiry, PR-Q4 (no renewal; expires_utc unchanged): 18 -> 8. Removed: 'Resident-selected failure does not pivot into streaming' (DELETED: its only assertion was the resident quantized publication of path (b); it never asserted the absence of a pivot) and nine path (b) cases now declared one by one with the one-time extension to PR-11a-3. Still declared here, to be fixed and laned by 2026-12-30 (PR-Q5): 'Clearing a resident instance contract frees tracked resident atlas buffers' and 'Renderer teardown reaches zero owned GPU resources before device manager shutdown' (route-neutral release), and the chunk-route/streaming cases 'Static layout fallback publishes typed validator-aligned diagnostics', 'Streaming indices validate against buffer capacity', 'World static chunks keep streaming instance buffers ready without SceneDirector instances', 'Dynamic handle warmup publishes explicit streaming-not-ready skips', 'Missing renderer data publishes an explicit streaming-not-ready skip', 'Stage results report streaming not-ready instead of painterly fallback'. All take 'Skipping test - Rendering server unavailable' with 0 assertions in both modes (measured at 8a2080f7971). LAST declaration by design (first-match attribution; anchored at position 0). Exit (#906).",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/906",
       "owner": "klausi3D",
       "risk": "R1",
