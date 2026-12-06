@@ -258,12 +258,15 @@ UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
 # Re-pinned by PR-Q4: the deletion and the split above, the nine new declarations and the Debug projection declaration
 # with expires_utc 2027-01-13, the catch-all reason. Previous value, for audit:
 # 7c1cc9e465a4bbd2e9fb79bedefa40077f1bbde86a261f3646ff656ee0f913fe.
+# Re-pinned in PR-Q4 once the maintainer approval was posted: the ten extended declarations' reasons cite the approval
+# link and its accountability condition; set and expiries unchanged. Previous value, for audit:
+# 6ea361a44e7693cd5823136fa8fe5dbf5039038da824ab4a28c1170c71bc4527.
 # Re-pinned by PR-Q5: [GaussianSplatting][RequiresGPU] * 8 -> 1 and its reason, three declarations removed; no
-# expires_utc moved. Previous value, for audit: 6ea361a44e7693cd5823136fa8fe5dbf5039038da824ab4a28c1170c71bc4527.
+# expires_utc moved. Previous value, for audit: a96cfdb11d9377174fcd1c4bef699c800b1efb471950a3d0f02dae29ac9c2ef3.
 # Re-pinned by PR-Q6: the empty [GaussianSplatting][RequiresGPU] * catch-all removed; no expires_utc moved. Previous
-# value, for audit: 45ec36e1132a72f9d1f793b80383d96b34278007d6be71387a0cb1a9eb3d67c8.
+# value, for audit: 77b679ba17e0fd1ad284be1b2683e6d60e5757cdc9f0cd5e703a671161234d4a.
 UNLANED_FINGERPRINT = (
-    "90fbfac201adf4551ddddb90305911a5c9841cf59e56ad5061d5cfb83f460c34"
+    "ee3470dbafbe0ba9fa186321f51a27a08aeb1830b4162e26a110f2525c8bc67a"
 )
 
 # ---------------------------------------------------------------------------
@@ -363,12 +366,13 @@ MAX_EXPIRY_APPROVALS: tuple[tuple[str, str], ...] = (
         "2026-12-30T00:00:00Z",
         "https://github.com/klausi3D/godotGS/pull/1589#issuecomment-7284911337",
     ),
-    # 2026-12 expiry PR-Q4: the maintainer's written approval of the one-time extension of the ten path (b) cases
-    # to the merge of PR-11a-3, at most 2027-01-13. PLACEHOLDER: the maintainer posts the comment; its link replaces
-    # this value. Until then this guard fails, by design.
+    # 2026-12 expiry PR-Q4: the maintainer's written approval (klausi3D, 2026-12-06T09:17:58Z) of the one-time
+    # extension of the ten path (b) cases, named one by one, to the merge of PR-11a-3, at most 2027-01-13, with no
+    # second renewal. Its accountability condition: PR-11a-3 must name, for each of the ten cases, the test on the one
+    # route that now covers the surviving behaviour, or document why that behaviour was retired.
     (
         "2027-01-13T00:00:00Z",
-        "MAINTAINER-APPROVAL-LINK-PENDING",
+        "https://github.com/klausi3D/godotGS/pull/1640#issuecomment-7455010267",
     ),
 )
 MAX_EXPIRY_APPROVALS_SEALED = 1
