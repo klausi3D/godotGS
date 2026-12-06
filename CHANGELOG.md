@@ -30,6 +30,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Exported games stream V4 paged worlds from the PCK; an encrypted package is refused** (#1632, #1549). The export
+  ships the imported package in the PCK, and the exported game reads node payloads from it on demand (verified on
+  Windows with a synthetic world and an 8.05 M-splat scan). Supported pack modes: a plain PCK, and PCK encryption with
+  the package excluded (`encryption_exclude_filters="*.gsplatworld"`). A package that is itself encrypted in the PCK is
+  refused at load with `v4_encrypted_pack_unsupported`: Godot decrypts an encrypted entry whole into memory on every
+  open, which would load the full world on every node read. The error output names the exclude filter. Engine delta:
+  the read-only query `PackedData::is_path_encrypted()` (ENGINE_PATCHES.md). `tests/runtime/run_export_smoke.py
+  --paged-world` checks all three modes; the Linux export smoke lane runs them.
 - **V4 paged worlds import in the editor; a tree over a file-backed payload says why it is not on the HLOD route**
   (N1, #1549, #1503). The world importer refused every V4 paged package with `ERR_FILE_CORRUPT` (its v1-v3 header check ran
   before the loader), so a paged world loaded directly but never under `res://`. It now hands V4 to the strict paged reader
