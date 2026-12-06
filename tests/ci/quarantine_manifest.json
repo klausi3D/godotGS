@@ -3,27 +3,9 @@
   "entries": [],
   "unlaned_tests": [
     {
-      "test_case": "[GaussianSplatting][Thumbnail]*",
-      "count": 1,
-      "reason": "RENEWED 2026-11-30 to 2026-12-30 (30 days; owner decision of 2026-11-30, maintainer approval linked in MAX_EXPIRY_APPROVALS) on evidence: run at origin/master 02bbfef3f62 (dev_build tests=yes editor, exe sha256 1ea49ea98668), 10 runs under --headless --test and 10 under --gs-gpu-test, exact case names, per-case doctest XML; GPU runs contended (process check not available). 2 -> 1: 'Generator produces preview images for each style' passed 20/20 (5 assertions in both modes) and now runs in the strict 'Thumbnail [preview images]' lane. The remaining case, 'Generator caches deterministic asset+settings keys', still FAILS 20/20: CHECK(misses >= 2) at modules/gaussian_splatting/tests/test_gaussian_importer.h:1122 reports 0 >= 2 (8 passed, 1 failed assertion per run). Product defect tracked by OPEN #814; not laned because a strict lane would be red, and 'entries' is pinned empty.",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/814",
-      "owner": "klausi3D",
-      "risk": "R1",
-      "expires_utc": "2026-12-30T00:00:00Z"
-    },
-    {
       "test_case": "[GPU Memory Stream]*",
-      "count": 5,
-      "reason": "RENEWED 2026-11-30 to 2026-12-30 (30 days; owner decision of 2026-11-30, maintainer approval linked in MAX_EXPIRY_APPROVALS) on evidence: run at origin/master 02bbfef3f62 (dev_build tests=yes editor, exe sha256 1ea49ea98668), 10 runs under --headless --test and 10 under --gs-gpu-test, exact case names, per-case doctest XML; GPU runs contended (process check not available). 6 -> 5: 'Memory Pool Allocation' passed 20/20 with 7 assertions in both modes and now runs in the strict 'GPU Memory Stream [pool allocation]' lane. Still declared: 'Memory Defragmentation' FAILS 20/20 (test_gpu_streaming.cpp:937 frag_after < frag_before, 0.99951 < 0.99951; :946 found_large_free false), consistent with defragmentation being disabled per OPEN #73; 'Streaming Performance' (wall-clock ms < 100) passed 10/10 under --gs-gpu-test with 4 assertions but asserts nothing headless, and a wall-clock check on the shared runner measures the machine; 'Concurrent Streaming' asserts 5 under --gs-gpu-test and 0 headless; 'Initialization' (1 headless vs 4 GPU assertions) and 'Memory Leak Detection' (1 vs 6) pass but return early in part headless, so a headless lane would run them partly vacuous. Tracked by #819.",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/819",
-      "owner": "klausi3D",
-      "risk": "R1",
-      "expires_utc": "2026-12-30T00:00:00Z"
-    },
-    {
-      "test_case": "[Streaming VRAM]*",
       "count": 1,
-      "reason": "RENEWED 2026-11-30 to 2026-12-30 (30 days; owner decision of 2026-11-30, maintainer approval linked in MAX_EXPIRY_APPROVALS) on evidence: run at origin/master 02bbfef3f62 (dev_build tests=yes editor, exe sha256 1ea49ea98668), 10 runs under --headless --test and 10 under --gs-gpu-test, exact case names, per-case doctest XML; GPU runs contended (process check not available). Still vacuous in BOTH modes: 'Reported total folds in the persistent buffer allocation' takes 'Skipping - Rendering server unavailable' 20/20 with 0 assertions, so a lane alone would not execute it; it needs a bootstrap that provides a RenderingServer. Its [Streaming VRAM] tag exists nowhere else. Tracked by #819.",
+      "reason": "2026-12 expiry, PR-Q1 (no renewal; expires_utc unchanged): 5 -> 1. Four cases now run in the GPU harness MemoryStream batch, retagged [GaussianSplatting][MemoryStream][RequiresGPU], taking the harness RenderingDevice singleton and FAILING without it instead of skipping the device block ('Initialization', 'Concurrent Streaming', 'Memory Leak Detection', and 'Streaming Performance' renamed 'GPU Memory Stream uploads 100K gaussians' with its wall-clock bound reported, not asserted, #615/#630). Still declared: 'Memory Defragmentation' FAILS 20/20 at 8a2080f7971 (dev_build tests=yes editor, exe sha256 40bfc5acb7eb, 10 runs under --headless --test and 10 under --gs-gpu-test): test_gpu_streaming.cpp frag_after < frag_before (0.99951 < 0.99951) and found_large_free false, because GaussianMemoryStream::MemoryPool::defragment() is deliberately a no-op (renderer/gpu_memory_stream.cpp, 'unsafe without owner remap'; OPEN #73). The case asserts disabled behaviour; whether to delete it is an owner decision. Tracked by #819.",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/819",
       "owner": "klausi3D",
       "risk": "R1",
@@ -31,45 +13,18 @@
     },
     {
       "test_case": "[Integration]*",
-      "count": 4,
-      "reason": "RENEWED 2026-11-30 to 2026-12-30 (30 days; owner decision of 2026-11-30, maintainer approval linked in MAX_EXPIRY_APPROVALS) on evidence: run at origin/master 02bbfef3f62 (dev_build tests=yes editor, exe sha256 1ea49ea98668), 10 runs under --headless --test and 10 under --gs-gpu-test, exact case names, per-case doctest XML; GPU runs contended (process check not available). 9 -> 4: five cases passed 20/20 with identical assertion counts in both modes and now run in the strict 'Integration [host]' lane (API consistency validation 4, Component instantiation and basic linkage 8, Error handling and recovery 4, Renderer debug overlay toggles reflected in stats 52, Sync policy rejects null device 3). Still declared: 'Route reason labels surface through stats, HUD, and editor summary' FAILS 20/20 at test_integration.cpp:458 and :462 (the editor summary lacks 'Render Route: Streaming instanced path [INSTANCE.STREAMING]' and 'Cull Reason: Instance pipeline culling handled the frame'; #876); 'Full pipeline execution with 100K splats', 'Shared submission device prevents main queue submission errors' and 'Memory stream buffer cycling' take 'Skipping test - Rendering device not available' 20/20 with 0 assertions even under --gs-gpu-test. Tracked by OPEN #1122, which owns all remaining cases.",
+      "count": 2,
+      "reason": "2026-12 expiry, PR-Q1 (no renewal; expires_utc unchanged): 4 -> 2. 'Route reason labels surface through stats and the HUD and the editor summary' (renamed; #876) now runs in the strict Integration [host] lane, its editor-summary checks compared against the render stats the summary is built from; 'Memory stream buffer cycling' now takes a local device from the harness RenderingDevice and runs in the GPU Integration batch. Still declared, measured at 8a2080f7971 + PR-Q1 (dev_build tests=yes editor) after giving them the same device fix under --gs-gpu-test: 'Full pipeline execution with 100K splats' and 'Shared submission device prevents main queue submission errors' FAIL once they run. TileRenderer::render() hard-fails the raw gaussian-buffer render they drive ('impossible instance pipeline activation invariant violation ... reason=tile_instance_buffer_missing', renderer/tile_renderer.cpp:471): the direct buffer path they test no longer exists. The 100K case also sizes its sort buffers to 100000 instead of the padded power of two BitonicSort::sort() requires (gpu_sorter.cpp:911-955, 'Failed to upload key padding tail'), and asserts a wall-clock bound. Their device fix is not committed, so they stay stranded and vacuous rather than red; rewrite or delete is an owner decision. Tracked by OPEN #1122.",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/1122",
       "owner": "klausi3D",
       "risk": "R1",
       "expires_utc": "2026-12-30T00:00:00Z"
     },
     {
-      "test_case": "[GaussianSplatting][RequiresGPU] RenderDeviceManager*",
-      "count": 7,
-      "reason": "RENEWED 2026-11-30 to 2026-12-30 (30 days; owner decision of 2026-11-30, maintainer approval linked in MAX_EXPIRY_APPROVALS) on evidence: run at origin/master 02bbfef3f62 (dev_build tests=yes editor, exe sha256 1ea49ea98668), 10 runs under --headless --test and 10 under --gs-gpu-test, exact case names, per-case doctest XML; GPU runs contended (process check not available). All 7 cases in test_render_device_manager_ownership.h are still SILENTLY vacuous in both modes: 0 assertions and no skip message in 20/20 runs each, because they return early on a null RenderingServer, which --gs-gpu-test does not provide to non-[SceneTree] cases. A retag into a batch without a RenderingServer-capable bootstrap would be a green batch that asserts nothing. Exit (#907): retag so a real batch selects them, with a GPU run showing non-zero cases AND assertions.",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/907",
-      "owner": "klausi3D",
-      "risk": "R1",
-      "expires_utc": "2026-12-30T00:00:00Z"
-    },
-    {
       "test_case": "[GaussianSplatting][RequiresGPU] GPUBufferManager*",
-      "count": 2,
-      "reason": "RENEWED 2026-11-30 to 2026-12-30 (30 days; owner decision of 2026-11-30, maintainer approval linked in MAX_EXPIRY_APPROVALS) on evidence: run at origin/master 02bbfef3f62 (dev_build tests=yes editor, exe sha256 1ea49ea98668), 10 runs under --headless --test and 10 under --gs-gpu-test, exact case names, per-case doctest XML; GPU runs contended (process check not available). Both cases in test_gpu_buffer_manager_lifetime.h ('cleanup frees partial allocations before buffers_created', 'allocate_gaussian_buffer flag gates the dead buffer + memory') are still SILENTLY vacuous: 0 assertions and no skip message in 20/20 runs each. Exit (#907): a bootstrap that gives them a RenderingServer, then a retag into a real batch with a run showing non-zero assertions.",
+      "count": 1,
+      "reason": "2026-12 expiry, PR-Q1 (no renewal; expires_utc unchanged): 2 -> 1. 'GPUBufferManager cleanup frees partial allocations before buffers_created' now takes a local device from the harness RenderingDevice (ScopedLocalRD), FAILS without one, and runs in the required Lifetime GPU batch. Still declared: 'GPUBufferManager allocate_gaussian_buffer flag gates the dead buffer + memory', still silently vacuous (0 assertions, no skip message, 20/20 at 8a2080f7971, exe sha256 40bfc5acb7eb), because its contract comment justifies the gaussian_buffer flag with the 'legacy painterly + test paths' and the screen-space painterly pass is deleted (PR-11b-2a): whether the flag still has a product user, and so whether the case is laned or deleted, is an owner decision. Exit (#907).",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/907",
-      "owner": "klausi3D",
-      "risk": "R1",
-      "expires_utc": "2026-12-30T00:00:00Z"
-    },
-    {
-      "test_case": "[GaussianSplatting][RequiresGPU] GPU memory leak detection*",
-      "count": 2,
-      "reason": "RENEWED 2026-11-30 to 2026-12-30 (30 days; owner decision of 2026-11-30, maintainer approval linked in MAX_EXPIRY_APPROVALS) on evidence: run at origin/master 02bbfef3f62 (dev_build tests=yes editor, exe sha256 1ea49ea98668), 10 runs under --headless --test and 10 under --gs-gpu-test, exact case names, per-case doctest XML; GPU runs contended (process check not available). 'GPU memory leak detection' passed 10/10 under --gs-gpu-test with 39 assertions (GS_ENV_SKIP, 0 assertions headless); 'GPU memory leak detection with renderer lifecycle' takes 'Skipping renderer lifecycle memory test - RenderingDevice unavailable' 20/20 with 0 assertions, so the pair is not proven-green. The first is a candidate for the Lifetime batch once its sibling has a bootstrap or is split out. Exit (#907).",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/907",
-      "owner": "klausi3D",
-      "risk": "R1",
-      "expires_utc": "2026-12-30T00:00:00Z"
-    },
-    {
-      "test_case": "[GaussianSplatting][RequiresGPU] OutputCompositor*",
-      "count": 2,
-      "reason": "RENEWED 2026-11-30 to 2026-12-30 (30 days; owner decision of 2026-11-30, maintainer approval linked in MAX_EXPIRY_APPROVALS) on evidence: run at origin/master 02bbfef3f62 (dev_build tests=yes editor, exe sha256 1ea49ea98668), 10 runs under --headless --test and 10 under --gs-gpu-test, exact case names, per-case doctest XML; GPU runs contended (process check not available). 'scratch resources return owned tracking to baseline across repeated shutdown' passed 10/10 under --gs-gpu-test (36 assertions); 'untracked cleanup skips stale resources' still FAILS 10/10 there at test_output_compositor_composite_hazard.h:444-446 (result.success false; viewport blit scratch and blit variant counts 0 == 1), the CopyEffects-unavailable harness-bootstrap gap. Both take GS_ENV_SKIP headless. The required batch filter '*OutputCompositor*][RequiresGPU]*' cannot see them (token after ][RequiresGPU]). Exit (#910): retag with a proven-green run.",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/910",
       "owner": "klausi3D",
       "risk": "R1",
       "expires_utc": "2026-12-30T00:00:00Z"
@@ -78,15 +33,6 @@
       "test_case": "[GaussianSplatting][RequiresGPU] GPU Sorting Performance",
       "count": 1,
       "reason": "RENEWED 2026-11-30 to 2026-12-30 (30 days; owner decision of 2026-11-30, maintainer approval linked in MAX_EXPIRY_APPROVALS) on evidence: run at origin/master 02bbfef3f62 (dev_build tests=yes editor, exe sha256 1ea49ea98668), 10 runs under --headless --test and 10 under --gs-gpu-test, exact case names, per-case doctest XML; GPU runs contended (process check not available). Passed 10/10 under --gs-gpu-test with 15 assertions and skips headless ('no RenderingDevice available', 0 assertions). The runs were contended, so this proves execution, not timing. It stays out of the required GpuSorting batch by #622's decision: wall-clock assertions on the shared runner measure the machine (#615/#630). Exit (#910): an advisory batch with a proven-green run; do not make it required.",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/910",
-      "owner": "klausi3D",
-      "risk": "R1",
-      "expires_utc": "2026-12-30T00:00:00Z"
-    },
-    {
-      "test_case": "[GaussianSplatting][RequiresGPU] Phase 1 Integration - Basic Components",
-      "count": 1,
-      "reason": "RENEWED 2026-11-30 to 2026-12-30 (30 days; owner decision of 2026-11-30, maintainer approval linked in MAX_EXPIRY_APPROVALS) on evidence: run at origin/master 02bbfef3f62 (dev_build tests=yes editor, exe sha256 1ea49ea98668), 10 runs under --headless --test and 10 under --gs-gpu-test, exact case names, per-case doctest XML; GPU runs contended (process check not available). Still vacuous in both modes: 'Skipping Phase 1 integration tests - no RenderingDevice available' 20/20 with 0 assertions, so a retag alone would not execute it. Single bare-tagged case in test_phase1_integration.h; the Integration batch filter '*Integration*][RequiresGPU]*' needs the token before ][RequiresGPU]. Exit (#910).",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/910",
       "owner": "klausi3D",
       "risk": "R1",

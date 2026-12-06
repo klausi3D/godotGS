@@ -17,28 +17,21 @@
 
 namespace TestGaussianSplatting {
 
+// #907: a local device from whichever bootstrap the lane provides. Under --gs-gpu-test there is
+// no RenderingServer, only the runner's RenderingDevice singleton; gs_test_create_local_rendering_device()
+// (test_macros.h) spawns a local device from either. Before #907 this helper asked only the
+// RenderingServer, so every case below returned silently with 0 assertions in every lane. The
+// device is always owned by the caller.
 static RenderingDevice *_create_local_test_device() {
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (!rs) {
-        return nullptr;
-    }
-    return rs->create_local_rendering_device();
+    return gs_test_create_local_rendering_device();
 }
 
 TEST_CASE("[GaussianSplatting][RequiresGPU] RenderDeviceManager blocks untracked free path") {
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (!rs) {
-        return; // Skip in headless test mode (tag: [RequiresGPU])
-    }
-
     RenderingDevice *rd = _create_local_test_device();
-    bool owns_rd = true;
+    const bool owns_rd = true;
     if (!rd) {
-        rd = rs->get_rendering_device();
-        owns_rd = false;
-    }
-    if (!rd) {
-        return; // Skip in headless test mode (tag: [RequiresGPU])
+        FAIL("No local RenderingDevice: this [RequiresGPU] case runs in the GPU harness Lifetime batch, which provides one (#907).");
+        return;
     }
 
     Ref<RenderDeviceManager> manager;
@@ -90,7 +83,7 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] RenderDeviceManager rejects foreign 
     RenderingDevice *owner_rd = _create_local_test_device();
     RenderingDevice *foreign_rd = _create_local_test_device();
     if (!owner_rd || !foreign_rd) {
-        // Skip in headless test mode (tag: [RequiresGPU])
+        FAIL("No local RenderingDevice: this [RequiresGPU] case runs in the GPU harness Lifetime batch, which provides one (#907).");
         if (owner_rd) {
             memdelete(owner_rd);
         }
@@ -101,6 +94,7 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] RenderDeviceManager rejects foreign 
     }
 
     if (owner_rd->get_device_instance_id() == foreign_rd->get_device_instance_id()) {
+        FAIL("Two local devices share one instance id; the case needs two distinct devices (#907).");
         memdelete(owner_rd);
         memdelete(foreign_rd);
         return;
@@ -159,19 +153,11 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] RenderDeviceManager rejects foreign 
 }
 
 TEST_CASE("[GaussianSplatting][RequiresGPU] RenderDeviceManager keeps owned RID semantics across passive re-track") {
-    RenderingServer *rs = RenderingServer::get_singleton();
-    if (!rs) {
-        return; // Skip in headless test mode (tag: [RequiresGPU])
-    }
-
     RenderingDevice *rd = _create_local_test_device();
-    bool owns_rd = true;
+    const bool owns_rd = true;
     if (!rd) {
-        rd = rs->get_rendering_device();
-        owns_rd = false;
-    }
-    if (!rd) {
-        return; // Skip in headless test mode (tag: [RequiresGPU])
+        FAIL("No local RenderingDevice: this [RequiresGPU] case runs in the GPU harness Lifetime batch, which provides one (#907).");
+        return;
     }
 
     Ref<RenderDeviceManager> manager;
@@ -225,19 +211,11 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] RenderDeviceManager keeps owned RID 
 }
 
 TEST_CASE("[GaussianSplatting][RequiresGPU] RenderDeviceManager exposes owned and borrowed resource counts") {
-	RenderingServer *rs = RenderingServer::get_singleton();
-	if (!rs) {
-		return; // Skip in headless test mode (tag: [RequiresGPU])
-	}
-
 	RenderingDevice *rd = _create_local_test_device();
-	bool owns_rd = true;
+	const bool owns_rd = true;
 	if (!rd) {
-		rd = rs->get_rendering_device();
-		owns_rd = false;
-	}
-	if (!rd) {
-		return; // Skip in headless test mode (tag: [RequiresGPU])
+		FAIL("No local RenderingDevice: this [RequiresGPU] case runs in the GPU harness Lifetime batch, which provides one (#907).");
+		return;
 	}
 
 	Ref<RenderDeviceManager> manager;
@@ -305,19 +283,11 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] RenderDeviceManager exposes owned an
 }
 
 TEST_CASE("[GaussianSplatting][RequiresGPU] RenderDeviceManager shutdown clears stale ownership state") {
-	RenderingServer *rs = RenderingServer::get_singleton();
-	if (!rs) {
-		return; // Skip in headless test mode (tag: [RequiresGPU])
-	}
-
 	RenderingDevice *rd = _create_local_test_device();
-	bool owns_rd = true;
+	const bool owns_rd = true;
 	if (!rd) {
-		rd = rs->get_rendering_device();
-		owns_rd = false;
-	}
-	if (!rd) {
-		return; // Skip in headless test mode (tag: [RequiresGPU])
+		FAIL("No local RenderingDevice: this [RequiresGPU] case runs in the GPU harness Lifetime batch, which provides one (#907).");
+		return;
 	}
 
 	Ref<RenderDeviceManager> manager;
@@ -366,7 +336,7 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] RenderDeviceManager diagnostics use 
     RenderingDevice *source_rd = _create_local_test_device();
     RenderingDevice *target_rd = _create_local_test_device();
     if (!source_rd || !target_rd) {
-        // Skip in headless test mode (tag: [RequiresGPU])
+        FAIL("No local RenderingDevice: this [RequiresGPU] case runs in the GPU harness Lifetime batch, which provides one (#907).");
         if (source_rd) {
             memdelete(source_rd);
         }
@@ -377,6 +347,7 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] RenderDeviceManager diagnostics use 
     }
 
     if (source_rd->get_device_instance_id() == target_rd->get_device_instance_id()) {
+        FAIL("Two local devices share one instance id; the case needs two distinct devices (#907).");
         memdelete(source_rd);
         memdelete(target_rd);
         return;
@@ -437,19 +408,11 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] RenderDeviceManager frees tracked au
 	// compute pipelines, render pipelines, framebuffers). This test uses a
 	// framebuffer because it is the only auto-free type we can construct without
 	// compiling a shader in a headless test environment.
-	RenderingServer *rs = RenderingServer::get_singleton();
-	if (!rs) {
-		return; // Skip in headless test mode (tag: [RequiresGPU])
-	}
-
 	RenderingDevice *rd = _create_local_test_device();
-	bool owns_rd = true;
+	const bool owns_rd = true;
 	if (!rd) {
-		rd = rs->get_rendering_device();
-		owns_rd = false;
-	}
-	if (!rd) {
-		return; // Skip in headless test mode (tag: [RequiresGPU])
+		FAIL("No local RenderingDevice: this [RequiresGPU] case runs in the GPU harness Lifetime batch, which provides one (#907).");
+		return;
 	}
 
 	Ref<RenderDeviceManager> manager;

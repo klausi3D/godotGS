@@ -12,29 +12,21 @@
 namespace TestGaussianSplatting {
 
 TEST_CASE("[GaussianSplatting][RequiresGPU] GPUBufferManager cleanup frees partial allocations before buffers_created") {
-	RenderingServer *rs = RenderingServer::get_singleton();
-	if (!rs) {
-		return; // Skip in headless test mode (tag: [RequiresGPU])
-	}
-
-	RenderingDevice *rd = rs->create_local_rendering_device();
-	bool owns_rd = true;
+	// #907: under --gs-gpu-test there is no RenderingServer, only the runner's RenderingDevice
+	// singleton, so asking the RenderingServer alone made this case return silently with 0
+	// assertions in every lane. ScopedLocalRD (test_macros.h) owns a local device spawned from
+	// either bootstrap; the GPU harness Lifetime batch selects this case.
+	ScopedLocalRD local_rd_scope;
+	RenderingDevice *rd = local_rd_scope.rd;
 	if (!rd) {
-		rd = rs->get_rendering_device();
-		owns_rd = false;
-	}
-	if (!rd) {
-		return; // Skip in headless test mode (tag: [RequiresGPU])
+		FAIL("No local RenderingDevice: this [RequiresGPU] case runs in the GPU harness Lifetime batch, which provides one (#907).");
+		return;
 	}
 
 	Ref<GPUBufferManager> buffer_manager;
 	buffer_manager.instantiate();
 
 	CHECK(buffer_manager->test_simulate_partial_allocation_cleanup(rd));
-
-	if (owns_rd) {
-		memdelete(rd);
-	}
 }
 
 // S1: the instance pipeline never samples the GPUBufferManager gaussian_buffer (it binds

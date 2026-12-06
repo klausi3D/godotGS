@@ -55,6 +55,9 @@ checked by anything, and it had already drifted. Measured on a headless
   asset+settings keys` fails on its `CHECK(misses >= 2)`, which reports
   `CHECK( 0 >= 2 )` (`modules/gaussian_splatting/tests/test_gaussian_importer.h`;
   re-measured failing 20/20 at `eff00db450c` on 2026-10-01). Tracked in **#814**.
+  Fixed in the 2026-12 expiry PR-Q1 (see below): the failure depended on a disk
+  cache the previous run had left in the working tree, and the case now runs in the
+  strict `Thumbnail [generator]` lane.
 
 **The survivor cannot be enrolled in `entries`.** An entry names a lane in
 `MODULE_TEST_FILTERS`, and the harness fails a quarantined lane that does not
@@ -264,6 +267,34 @@ the assertions before the load. It is retagged `[Importer][SceneTree]` (the test
 listener then creates a RenderingServer; a missing one FAILs the case) and runs
 20/20 with 10 assertions in the strict `[Importer]` and `[SceneTree]` lanes. Its
 `deferred_requires_gpu_waivers` entry and the `Importer` deferred tag are retired.
+
+**2026-12, before the 2026-12-30 expiry (PR-Q1), no renewal.** Measured at
+`origin/master` `8a2080f7971` with a `dev_build=yes tests=yes` editor binary: 10
+runs per mode, all 62 cases, exact case names, per-case doctest XML. 21 cases
+left the manifest by **running** with a non-zero assertion count, none by
+deletion and none by renewal (62 -> 41 cases, 12 -> 6 declarations). Most needed
+a fix, not only a lane:
+
+| new home | cases and what was wrong |
+| --- | --- |
+| `Thumbnail [generator]` (strict; was `Thumbnail [preview images]`) | `Generator caches deterministic asset+settings keys` (#814). The generator's disk cache lived under `res://.godot/cache/gaussian_thumbnails`, and under doctest `res://` is the working tree: the first run in a tree passed, every later run read the earlier run's PNGs as disk hits and failed `misses >= 2`. Both generator cases now use a private, emptied cache under `user://` (`ScopedIsolatedThumbnailDiskCache`), so neither reads nor writes the tree |
+| `Integration [host]` (strict) | `Route reason labels surface through stats and the HUD and the editor summary` (#876, renamed: the old name had commas, which doctest's filter parser splits on). It expected editor-summary labels of a route the fixture does not set; the summary is built from the same stats the case checks, so it now requires the exact stats label and uid |
+| GPU batch `Lifetime` (required) | the 7 `RenderDeviceManager` cases, `GPUBufferManager cleanup frees partial allocations ...`, both `GPU memory leak detection` cases (#907). They asked only the RenderingServer for a device, which `--gs-gpu-test` does not have, and returned silently; they now take a local device from the harness `RenderingDevice` and FAIL without one |
+| GPU batch `OutputCompositor` (required) | the two `OutputCompositor` cases (#910), retagged so the batch filter (token before `][RequiresGPU]`) selects them; the untracked-cleanup case now requests the depth test so it runs the compute composite it counts, instead of the CopyEffects blit the harness does not have |
+| GPU batch `StreamingPipeline` (required) | the former `[Streaming VRAM]` case (#819); its RenderingServer precondition was unused |
+| GPU batch `Integration` | `Memory stream buffer cycling` (#1122) and `Phase 1 Integration - Basic Components` (#910; its sorter-capacity check expected 10000 where BitonicSort rounds to 16384) |
+| GPU batch `MemoryStream` | four `[GPU Memory Stream]` cases (#819), retagged `[MemoryStream][RequiresGPU]` |
+
+Wall-clock bounds in the moved cases (`Streaming Performance`, the Phase 1 upload
+loop) are reported, not asserted: on the shared runner they measure
+the machine (#615/#630). Still declared, each for an owner decision rather than a
+renewal: `Memory Defragmentation` (asserts disabled behaviour, #73), `[Integration]
+Full pipeline execution with 100K splats` and `Shared submission device ...` (given a
+device they FAIL: `TileRenderer::render()` hard-fails the raw gaussian-buffer render
+they drive, `tile_instance_buffer_missing`), `GPUBufferManager
+allocate_gaussian_buffer flag ...` (its contract cites the deleted painterly path),
+`GPU Sorting Performance` (a wall-clock benchmark), `Debug projection ... golden
+gradient` and the 35 `test_renderer_pipeline.h` cases (#906).
 
 ### Tracking-issue liveness, checked offline
 

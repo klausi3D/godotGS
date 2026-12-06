@@ -315,12 +315,26 @@ MODULE_TEST_FILTERS: tuple[tuple[str, tuple[str, ...], tuple[str, ...], bool], .
     # --gs-gpu-test at 02bbfef3f62. Each is selected by its EXACT name, so the
     # failing, vacuous or partially-early-returning siblings stay declared in
     # tests/ci/quarantine_manifest.json rather than being run green or excused here.
+    #
+    # 2026-12-30 expiry (PR-Q1): "Generator caches deterministic asset+settings keys" (#814) joins
+    # this lane. It failed on every run but the first in a tree because the generator's disk cache
+    # lived under res://, i.e. the working tree, and a later run read the earlier run's PNGs; both
+    # generator cases now use a private, emptied cache under user://, so neither reads nor writes
+    # the tree (ScopedIsolatedThumbnailDiskCache in test_gaussian_importer.h). The lane is renamed
+    # from "Thumbnail [preview images]" because it now covers both generator cases.
     (
-        "Thumbnail [preview images]",
-        ("[GaussianSplatting][Thumbnail] Generator produces preview images for each style",),
+        "Thumbnail [generator]",
+        (
+            "[GaussianSplatting][Thumbnail] Generator produces preview images for each style",
+            "[GaussianSplatting][Thumbnail] Generator caches deterministic asset+settings keys",
+        ),
         (),
         True,
     ),
+    # 2026-12-30 expiry (PR-Q1): the route-reason-label case (#876) joins this lane. Its editor
+    # summary checks now compare against the render stats it builds from (they expected the labels
+    # of a route the fixture does not set and failed 20/20); renamed so that its exact name carries
+    # no comma, which doctest's filter parser would split on.
     (
         "Integration [host]",
         (
@@ -328,6 +342,7 @@ MODULE_TEST_FILTERS: tuple[tuple[str, tuple[str, ...], tuple[str, ...], bool], .
             "[Integration] Component instantiation and basic linkage",
             "[Integration] Error handling and recovery",
             "[Integration] Renderer debug overlay toggles reflected in stats",
+            "[Integration] Route reason labels surface through stats and the HUD and the editor summary",
             "[Integration] Sync policy rejects null device",
         ),
         (),

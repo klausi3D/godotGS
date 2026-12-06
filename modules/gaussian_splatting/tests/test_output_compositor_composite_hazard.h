@@ -246,8 +246,15 @@ TEST_CASE("[GaussianSplatting][RequiresGPU][HazardRepro] Compositor scratch-copy
 	// any path where an earlier REQUIRE failure threw a doctest exception.
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] OutputCompositor scratch resources return owned tracking to baseline across repeated shutdown") {
-	REQUIRE_GPU_DEVICE();
+// #910 (quarantine expiry 2026-12-30, PR-Q1): this case and the next were tagged
+// [GaussianSplatting][RequiresGPU] OutputCompositor..., so the required OutputCompositor batch's
+// filter "*OutputCompositor*][RequiresGPU]*" (token BEFORE ][RequiresGPU]) never selected them and
+// they ran in no lane. The [OutputCompositor] tag puts them in that batch.
+TEST_CASE("[GaussianSplatting][OutputCompositor][RequiresGPU] OutputCompositor scratch resources return owned tracking to baseline across repeated shutdown") {
+	// A [RequiresGPU] case in a required batch: no device is a FAIL, not a skip (a skip is a hollow
+	// case there). The harness provides the RenderingDevice singleton.
+	REQUIRE_RENDERING_DEVICE_SINGLETON();
+	RenderingDevice *rd = RenderingDevice::get_singleton();
 
 	Ref<RenderDeviceManager> device_manager;
 	device_manager.instantiate();
@@ -376,8 +383,11 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] OutputCompositor scratch resources r
 	CHECK(device_manager->get_last_shutdown_owned_resource_count() == 0u);
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] OutputCompositor untracked cleanup skips stale resources") {
-	REQUIRE_GPU_DEVICE();
+TEST_CASE("[GaussianSplatting][OutputCompositor][RequiresGPU] OutputCompositor untracked cleanup skips stale resources") {
+	// A [RequiresGPU] case in a required batch: no device is a FAIL, not a skip (a skip is a hollow
+	// case there). The harness provides the RenderingDevice singleton.
+	REQUIRE_RENDERING_DEVICE_SINGLETON();
+	RenderingDevice *rd = RenderingDevice::get_singleton();
 
 	HazardTestScope scope(rd);
 
@@ -424,6 +434,44 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] OutputCompositor untracked cleanup s
 	REQUIRE(rd->texture_update(source_tex, 0, source_data) == OK);
 	REQUIRE(rd->texture_update(destination_tex, 0, destination_data) == OK);
 
+	// The scratch texture and the blit variant this case counts exist only on the compute
+	// composite path (_copy_final_output_compute, interfaces/output_compositor.cpp:1150 and
+	// :1186). Since #924 a composite WITHOUT a depth test and without a source decode is routed to
+	// the CopyEffects graphics blit instead (output_compositor.cpp:1545, :1586), and CopyEffects
+	// does not exist under --gs-gpu-test, so with depth_test_enabled=false the copy failed with
+	// "CopyEffects subsystem unavailable" and every count below read 0 (10/10 on 8a2080f7971).
+	// Supply far-plane depths and request the depth test, exactly as the scratch-tracking case above
+	// and the HazardRepro case do: the shader's depth comparison short-circuits at depth 1.0, so
+	// this selects the compute path without changing what is composited. What the case pins is
+	// unchanged: one scratch and one variant after a copy, a cached framebuffer that is freed
+	// behind the compositor's back, and a cleanup that skips it.
+	RD::TextureFormat depth_format;
+	depth_format.width = 16;
+	depth_format.height = 16;
+	depth_format.depth = 1;
+	depth_format.array_layers = 1;
+	depth_format.mipmaps = 1;
+	depth_format.texture_type = RD::TEXTURE_TYPE_2D;
+	depth_format.samples = RD::TEXTURE_SAMPLES_1;
+	depth_format.format = RD::DATA_FORMAT_D32_SFLOAT;
+	depth_format.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT |
+			RD::TEXTURE_USAGE_CAN_UPDATE_BIT |
+			RD::TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+	RID source_depth = rd->texture_create(depth_format, RD::TextureView());
+	RID destination_depth = rd->texture_create(depth_format, RD::TextureView());
+	scope.track(source_depth);
+	scope.track(destination_depth);
+	REQUIRE(source_depth.is_valid());
+	REQUIRE(destination_depth.is_valid());
+	Vector<uint8_t> depth_far_bytes;
+	depth_far_bytes.resize(16 * 16 * sizeof(float));
+	const float far_depth = 1.0f;
+	for (int i = 0; i < 16 * 16; i++) {
+		memcpy(depth_far_bytes.ptrw() + i * sizeof(float), &far_depth, sizeof(float));
+	}
+	REQUIRE(rd->texture_update(source_depth, 0, depth_far_bytes) == OK);
+	REQUIRE(rd->texture_update(destination_depth, 0, depth_far_bytes) == OK);
+
 	Ref<OutputCompositor> compositor;
 	compositor.instantiate();
 	scope.compositor = compositor;
@@ -431,11 +479,18 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] OutputCompositor untracked cleanup s
 
 	OutputCopyParams params;
 	params.source_texture = source_tex;
+	params.source_depth = source_depth;
 	params.destination_texture = destination_tex;
+	params.destination_depth = destination_depth;
 	params.viewport_size = Size2i(16, 16);
 	params.composite_with_destination = true;
 	params.source_is_premultiplied = true;
-	params.depth_test_enabled = false;
+	params.depth_test_enabled = true;
+	params.z_near = 0.05f;
+	params.z_far = 4000.0f;
+	params.depth_linearize_mul = 1.0f;
+	params.depth_linearize_add = 1.0f;
+	params.depth_epsilon = 0.01f;
 
 	OutputCopyResult result = compositor->copy_to_render_target(params);
 	if (!result.success) {

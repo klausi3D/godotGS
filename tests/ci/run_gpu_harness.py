@@ -273,6 +273,21 @@ BATCHES: tuple[BatchSpec, ...] = (
             # asserts only on a real device (0 assertions under --headless --test), so a GPU batch
             # is its only lane; Lifetime is its natural, required home. Bracket-free exact phrase.
             "*Memory validator reset clears all tracked state*",
+            # #907 (quarantine expiry 2026-12-30, PR-Q1): the device-ownership, buffer-lifetime and
+            # memory-leak cases. They asked only the RenderingServer for a device, which this harness
+            # does not provide, so they returned with 0 assertions everywhere; they now take a local
+            # device from the runner's RenderingDevice (gs_test_create_local_rendering_device /
+            # ScopedFallbackRD) and FAIL without one. Lifetime is their home because it is required
+            # (hollow cases and RID leaks fail it). Bracket-free exact phrases.
+            "*RenderDeviceManager blocks untracked free path*",
+            "*RenderDeviceManager rejects foreign re-track for typed RID*",
+            "*RenderDeviceManager keeps owned RID semantics across passive re-track*",
+            "*RenderDeviceManager exposes owned and borrowed resource counts*",
+            "*RenderDeviceManager shutdown clears stale ownership state*",
+            "*RenderDeviceManager diagnostics use stable device instance IDs*",
+            "*RenderDeviceManager frees tracked auto-free resource via free_owned_resource*",
+            "*GPUBufferManager cleanup frees partial allocations before buffers_created*",
+            "*GPU memory leak detection*",
     )),
     # ------------------------------------------------------------------
     # #329: the [SceneTree]+[RequiresGPU] corpus, which until now executed in
