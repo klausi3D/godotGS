@@ -30,6 +30,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The world importer can write a paged V4 package** (N1b, #1549). New import option `hlod/output_format`. Its default,
+  Streamable Copy, keeps the import of format version 7 unchanged, so no format-version bump. Paged V4 Package loads the
+  source, bakes its tree and writes a paged package, which takes the HLOD route; the import metadata reads `output_format`
+  `paged_v4`. Any failure (bake, snapshot, write, read-back, replace) fails the import with its cause at error level and keeps
+  the previous import byte-identical; there is no fallback to the streamable copy. Writing a package in the editor needs the
+  world's HLOD snapshot to fit the route's 1 GiB CPU limit (a synthetic SH0 world: 750,000 splats imported, 1,000,000
+  refused with `hlod_cpu_admission_limit`); larger worlds are built out of core with `GaussianSplatHlodAutoTree`.
 - **Exported games stream V4 paged worlds from the PCK; an encrypted package is refused** (#1632, #1549). The export
   ships the imported package in the PCK, and the exported game reads node payloads from it on demand (verified on
   Windows with a synthetic world and an 8.05 M-splat scan). Supported pack modes: a plain PCK, and PCK encryption with
