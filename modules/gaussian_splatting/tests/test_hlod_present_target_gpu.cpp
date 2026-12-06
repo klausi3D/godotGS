@@ -24,6 +24,7 @@
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/quantization_config.h"
+#include "gs_realscan_merge.h"
 #include "gs_test_present_target.h"
 #include "gs_test_pump.h"
 #include "core/config/project_settings.h"
@@ -337,8 +338,9 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 }
 
 // Draws a loaded paged world on the present target and checks the active route (shared by the save_hlod_paged() and the
-// importer-option cases).
-static void check_paged_world_draws(const TestGaussianSplatting::GsTestPresentTarget &target, const Ref<GaussianSplatWorld> &paged) {
+// importer-option cases, and the merged out-of-core package). The sorted splat count must lie in [p_min_sorted, p_max_sorted].
+static void check_paged_world_draws(const TestGaussianSplatting::GsTestPresentTarget &target, const Ref<GaussianSplatWorld> &paged,
+		int64_t p_min_sorted = 5, int64_t p_max_sorted = 5) {
 	{
 		Scene scene(true, false, paged);
 		if (!scene.failure.is_empty()) { FAIL(scene.failure); }
@@ -366,7 +368,8 @@ static void check_paged_world_draws(const TestGaussianSplatting::GsTestPresentTa
 					CHECK_MESSAGE((state.hlod_snapshot.is_valid() && state.hlod_snapshot->is_paged()), what, ": the route does not draw the paged snapshot");
 					CHECK_MESSAGE(!state.hlod_objects_only, what);
 					CHECK_MESSAGE(state.hlod_world_draw_records > 0, what, ": no world node was drawn");
-					CHECK_MESSAGE(renderer->get_sorting_state().sorted_splat_count == 5, what, ": sorted ", renderer->get_sorting_state().sorted_splat_count);
+					const int64_t sorted = int64_t(renderer->get_sorting_state().sorted_splat_count);
+					CHECK_MESSAGE((sorted >= p_min_sorted && sorted <= p_max_sorted), what, ": sorted ", sorted);
 					// Never loaded into memory: the world is still the paged package.
 					CHECK_MESSAGE(paged->has_hlod_paged_source(), what);
 					CHECK_MESSAGE(!paged->has_resident_gaussian_data(), what);
@@ -449,6 +452,74 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	DirAccess::remove_absolute(save_base + ".gsplatworld");
 }
 #endif // TOOLS_ENABLED
+
+// #1549/#1471: the out-of-core route for worlds too large for the import option. Plain GSQ tiles -> the streaming merge the
+// real-scan tool runs (gs_realscan_merge.h, verified within the GSQ tolerance) -> GaussianSplatHlodAutoTree::build() -> a
+// paged V4 package, which draws through the active HLOD route. The CPU half, with the forcing controls of the
+// verification, is test_realscan_merge.h.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a world merged from tiles and baked out of core draws through the active HLOD route") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String dir = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_merged_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	const String scratch = dir.path_join("scratch");
+	if (DirAccess::make_dir_recursive_absolute(scratch) != OK) { FAIL("cannot create ", dir); return; }
+	const String tile_a = dir.path_join("tile_a.gsplatworld"), tile_b = dir.path_join("tile_b.gsplatworld");
+	const String merged = dir.path_join("merged.gsplatworld"), v4 = dir.path_join("merged_v4.gsplatworld");
+	auto cleanup = [&]() {
+		for (const String &p : { tile_a, tile_b, merged, v4, v4.get_basename() + ".manifest.json" }) {
+			DirAccess::remove_absolute(p);
+		}
+		DirAccess::remove_absolute(scratch);
+		DirAccess::remove_absolute(dir);
+	};
+	// Two walls 4 m in front of the camera, facing it; the second tile also as a copy turned 180 degrees and raised.
+	String reason;
+	if (!gs_realscan_merge::write_synthetic_tile(tile_a, 21, Vector3(-0.35f, -0.2f, -4.0f), 0.3f, 2000, reason, 2) ||
+			!gs_realscan_merge::write_synthetic_tile(tile_b, 22, Vector3(0.35f, -0.2f, -4.0f), 0.3f, 2000, reason, 2)) {
+		FAIL("synthetic tiles: ", reason);
+		cleanup();
+		return;
+	}
+	LocalVector<gs_realscan_merge::Input> inputs;
+	inputs.resize(2);
+	inputs[0].path = tile_a;
+	inputs[1].path = tile_b;
+	inputs[1].copies.resize(2);
+	inputs[1].copies[1].yaw_deg = 180.0f;
+	inputs[1].copies[1].offset = Vector3(0.0f, 0.5f, 0.0f);
+	Dictionary report;
+	if (gs_realscan_merge::merge(inputs, merged, report, reason) != OK || gs_realscan_merge::verify(inputs, merged, report, reason) != OK) {
+		FAIL("merge: ", reason);
+		cleanup();
+		return;
+	}
+	CHECK(String(report["verify_status"]) == "within_tolerance");
+	CHECK(int64_t(report["verify_paired"]) == 6000);
+	const Dictionary bake = gs_realscan_merge::bake_paged(merged, v4, scratch);
+	if (int(bake.get("error", FAILED)) != OK) {
+		FAIL("auto-tree build: ", String(bake.get("reason", "")));
+		cleanup();
+		return;
+	}
+	Ref<GaussianSplatWorld> paged;
+	{
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		paged = loader.load(v4, "", &err);
+		if (err != OK || paged.is_null() || !paged->has_hlod_paged_source()) {
+			FAIL("the merged V4 package did not load as a paged world");
+			cleanup();
+			return;
+		}
+	}
+	check_paged_world_draws(target, paged, 1, 6000);
+	paged.unref();
+	cleanup();
+}
 
 // Moved here from #1610/#1616: the shifted-origin frame is not verified on a GPU, so the route refuses it
 // (resident_instance_contract_publisher.cpp, prepare_hlod_frame). Like every refusal since #1610 it is loud (key, counter,
