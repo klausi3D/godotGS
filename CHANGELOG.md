@@ -30,6 +30,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Exported games stream V4 paged worlds from the PCK; an encrypted package is refused** (#1632, #1549). The export
+  ships the imported package in the PCK, and the exported game reads node payloads from it on demand (verified on
+  Windows with a synthetic world and an 8.05 M-splat scan). Supported pack modes: a plain PCK, and PCK encryption with
+  the package excluded (`encryption_exclude_filters="*.gsplatworld"`). A package that is itself encrypted in the PCK is
+  refused at load with `v4_encrypted_pack_unsupported`: Godot decrypts an encrypted entry whole into memory on every
+  open, which would load the full world on every node read. The error output names the exclude filter. Engine delta:
+  the read-only query `PackedData::is_path_encrypted()` (ENGINE_PATCHES.md). `tests/runtime/run_export_smoke.py
+  --paged-world` checks all three modes; the Linux export smoke lane runs them.
+- **V4 paged worlds import in the editor; a tree over a file-backed payload says why it is not on the HLOD route**
+  (N1, #1549, #1503). The world importer refused every V4 paged package with `ERR_FILE_CORRUPT` (its v1-v3 header check ran
+  before the loader), so a paged world loaded directly but never under `res://`. It now hands V4 to the strict paged reader
+  and copies the package unchanged (`payload_mode` `paged_hlod`, `hlod_skip_reason` `paged_v4_source`); a damaged package
+  fails with the reader's error and reason, and the previous import stays. The importer's format version is 7, so a V4
+  source whose import failed before imports again. A world whose HLOD tree is over a file-backed payload (what the importer
+  writes for a plain, uncompressed source) cannot be snapshotted by the route; it used to keep the chunk-streaming route
+  silently. It still draws there, but now reports `hlod_reason` `hlod_file_backed_tree_needs_paged_bake`, is counted in the
+  render stat `hlod_file_backed_tree_refusals_total`, and the node warns once with the way to a paged package
+  (`save_hlod_paged()`). docs/features/large-worlds.md shows the import, convert and reimport flow.
 - **A view the HLOD route refuses draws no world splat on a whole-tree world either** (one-route ADR §12.7, PR-11a-1).
   Path (c), the canonical GPU-culled whole-tree copy of the HLOD bundle, is deleted. A resident (whole-tree) HLOD world
   used to draw that copy in every view the route refused: a budget or ledger refusal (`route_memory_limit`,

@@ -974,11 +974,65 @@ class LaneVerdict(_TempCase):
     def verdict(self) -> dict:
         return json.loads((self.out / lane.VERDICT_FILE).read_text(encoding="utf-8"))
 
+    def gate(self, verdict: Optional[str]):
+        """Stand in for BV-09's evaluate_out_dir with a fixed gate verdict (None: the key is absent)."""
+        result = {"reason": f"stub {verdict}", "enforced_verdict": "NOT_RUN", "report_only": True}
+        if verdict is not None:
+            result["verdict"] = verdict
+        return mock.patch.object(lane.fv, "evaluate_out_dir", return_value=result)
+
+    def summarize_full(self, gate: Optional[str]) -> int:
+        with self.gate(gate), redirect_stdout(io.StringIO()):
+            return lane.summarize(self.out, contention_outcome="success", meta={"run_id": "5", "tier": "A"})
+
     def test_pass_only_when_every_step_including_contention_is_ok(self) -> None:
         self.all_ok()
-        self.assertEqual(lane.summarize(self.out, contention_outcome="success", meta={"run_id": "5"}), 0)
+        self.assertEqual(self.summarize_full("PASS"), 0)
         self.assertEqual(self.verdict()["verdict"], "PASS")
+        self.assertEqual(self.verdict()["job_verdict"], "PASS")
         self.assertEqual(self.verdict()["run_id"], "5")
+
+    def test_a_full_run_fails_unless_the_gate_verdict_passes(self) -> None:
+        """Run 46195118362: every step OK, gate verdict INVALID (G16 FAIL), job green. The gate
+        verdict is required in a full run; the liveness verdict stays PASS for the watchdog."""
+        self.all_ok()
+        for gate, code in (("INVALID", lane.EXIT_INVALID), ("FAIL", lane.EXIT_FAIL),
+                           ("NOT_RUN", lane.EXIT_NOT_RUN), ("VOID", lane.EXIT_VOID),
+                           ("BOGUS", lane.EXIT_FAIL), (None, lane.EXIT_FAIL)):
+            with self.subTest(gate=gate):
+                self.assertEqual(self.summarize_full(gate), code)
+                record = self.verdict()
+                self.assertEqual(record["verdict"], "PASS")
+                self.assertEqual(record["exit_code"], code)
+                self.assertNotEqual(record["job_verdict"], "PASS")
+                self.assertIs(record["gate_verdict"]["required"], True)
+
+    def test_without_a_tier_the_gate_verdict_is_not_run_and_the_job_fails(self) -> None:
+        self.all_ok()
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(lane.summarize(self.out, contention_outcome="success"), lane.EXIT_NOT_RUN)
+        self.assertEqual((self.verdict()["verdict"], self.verdict()["job_verdict"]), ("PASS", "NOT_RUN"))
+
+    def test_a_worse_lane_verdict_still_wins_over_the_gate(self) -> None:
+        self.all_ok()
+        lane.write_record(self.out, "probe", lane.EXIT_FAIL, "probe exited 1")
+        self.assertEqual(self.summarize_full("INVALID"), lane.EXIT_FAIL)
+        self.assertEqual(self.verdict()["job_verdict"], "FAIL")
+
+    def test_controls_only_does_not_require_the_gate_verdict(self) -> None:
+        for step in lane.STEP_NAMES:
+            if step not in ("contention", "probe"):
+                lane.write_record(self.out, step, lane.EXIT_OK, "ok")
+        with self.gate("NOT_RUN"), redirect_stdout(io.StringIO()):
+            code = lane.summarize(self.out, contention_outcome="success", meta={"tier": "A"}, mode="controls_only")
+        self.assertEqual(code, 0)
+        self.assertIs(self.verdict()["gate_verdict"]["required"], False)
+        self.assertEqual(self.verdict()["gate_verdict"]["verdict"], "NOT_RUN")
+
+    def test_only_the_full_mode_requires_the_gate(self) -> None:
+        # Policy enumeration: a new run mode must decide, not inherit (evidence integrity practice 5).
+        self.assertEqual(lane.GATE_REQUIRED_MODES, ("full",))
+        self.assertEqual(set(lane.RUN_MODES), {"full", "controls_only", "hlod"})
 
     def test_a_missing_contention_record_is_not_run(self) -> None:
         self.all_ok()
@@ -1585,6 +1639,10 @@ class WorkflowContract(unittest.TestCase):
             self.assertEqual(self.steps[index].get("if"), expected)
         self.assertIn("tests/ci/runner_gpu_contention.py postflight", self.steps[postflight]["run"])
         self.assertIn('--contention-outcome "${{ steps.postflight.outcome }}"', self.steps[summarize]["run"])
+        # The job verdict's exit code reaches the job (run 46195118362 was green on an INVALID gate):
+        # nothing in the step swallows it; the uploads after it still run (if: always()).
+        for swallow in ("|| true", "|| exit 0", "set +e", "|| :"):
+            self.assertNotIn(swallow, self.steps[summarize]["run"])
         # Outputs, the probe screenshots (gate repair) and the verdict the watchdog reads.
         self.assertEqual(len(uploads), 3)
         self.assertLess(postflight, summarize, "the verdict must see the contention outcome")
