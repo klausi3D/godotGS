@@ -1083,7 +1083,7 @@ class PagedWorldPckEncryptionTests(unittest.TestCase):
 class PagedWorldVerdictTests(unittest.TestCase):
     """The paged-world verdict needs positive evidence for each expectation (#1632)."""
 
-    STREAMED = {"status": "passed", "reads_after_move": 3, "hlod_reason": "active"}
+    STREAMED = {"status": "passed", "reads_after_move": 3, "hlod_reason": "active", "read_failures": 0}
 
     def test_a_streamed_world_passes(self) -> None:
         self.assertIsNone(smoke.paged_world_verdict("stream", 0, dict(self.STREAMED), ""))
@@ -1097,6 +1097,12 @@ class PagedWorldVerdictTests(unittest.TestCase):
         self.assertIsNotNone(smoke.paged_world_verdict("stream", 0, metrics, ""))
         metrics = dict(self.STREAMED, hlod_reason="hlod_paged_requires_runtime_cut")
         self.assertIsNotNone(smoke.paged_world_verdict("stream", 0, metrics, ""))
+
+    def test_a_pass_without_measured_read_failures_fails(self) -> None:
+        # Codex P1 on #1642: an absent failure counter (-1) must not stand in for zero failures.
+        for failures in (-1, None, 2):
+            metrics = dict(self.STREAMED, read_failures=failures)
+            self.assertIsNotNone(smoke.paged_world_verdict("stream", 0, metrics, ""))
 
     def test_a_refusal_needs_the_reason_in_the_output(self) -> None:
         refused = {"status": "refused"}

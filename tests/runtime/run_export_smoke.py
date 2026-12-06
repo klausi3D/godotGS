@@ -116,7 +116,10 @@ ASSET_PREP_SCRIPT = RUNTIME_DIR / "prepare_synthetic_assets.py"
 PAGED_PROBE_RES_PATH = "res://tests/export_paged_world_probe.gd"
 PAGED_PROBE_FILE = PROJECT_DIR / "tests" / "export_paged_world_probe.gd"
 PAGED_FIXTURE_RES_PATH = "res://tests/export_paged_world_fixture.gd"
-PAGED_FIXTURE_FILE = PROJECT_DIR / "tests" / "fixtures" / "export_paged_world.gsplatworld"
+# Leading underscore on purpose: this is generated OUTPUT, not a committed input.
+# tests/ci/test_release_builds_path_filters.py reads every public Path constant
+# here as a smoke-test input that must exist in the tree.
+_PAGED_FIXTURE_OUTPUT = PROJECT_DIR / "tests" / "fixtures" / "export_paged_world.gsplatworld"
 PAGED_FIXTURE_MARKER = "[EXPORT_PAGED_FIXTURE]"
 ENCRYPTED_REFUSAL_REASON = "v4_encrypted_pack_unsupported"
 PCK_ENCRYPTION_MODES = ("none", "all-but-world", "all")
@@ -854,6 +857,9 @@ def paged_world_verdict(expect: str, returncode: int, metrics: Optional[dict], o
         return f"exit {returncode}: {metrics.get('reason')}"
     if int(metrics.get("reads_after_move", 0)) <= 0 or metrics.get("hlod_reason") != "active":
         return "probe passed without page reads after the move or without hlod_reason=active"
+    if metrics.get("read_failures") != 0:
+        # -1 (counter absent) is not zero failures.
+        return f"probe passed without a measured zero read-failure count (read_failures={metrics.get('read_failures')!r})"
     return None
 
 
@@ -1034,10 +1040,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(_tail(prep.stdout + "\n" + prep.stderr))
             return _fail(f"Could not generate the smoke fixture {FIXTURE_FILE}.")
 
-    if args.paged_world and not PAGED_FIXTURE_FILE.is_file():
+    if args.paged_world and not _PAGED_FIXTURE_OUTPUT.is_file():
         if args.skip_import:
             return _fail(
-                f"--skip-import with no {PAGED_FIXTURE_FILE.name}: the fixture would be generated "
+                f"--skip-import with no {_PAGED_FIXTURE_OUTPUT.name}: the fixture would be generated "
                 "but never imported, so the export could not ship it. Run once without --skip-import."
             )
         generated = _run(
@@ -1049,11 +1055,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if (
             generated.returncode != 0
             or f"{PAGED_FIXTURE_MARKER} ok" not in generated.combined_output
-            or not PAGED_FIXTURE_FILE.is_file()
+            or not _PAGED_FIXTURE_OUTPUT.is_file()
         ):
             print(_tail(generated.combined_output))
-            return _fail(f"Could not generate the paged-world fixture {PAGED_FIXTURE_FILE}.")
-        print(f"[export-smoke] paged-world fixture written: {PAGED_FIXTURE_FILE} ({PAGED_FIXTURE_FILE.stat().st_size} bytes)")
+            return _fail(f"Could not generate the paged-world fixture {_PAGED_FIXTURE_OUTPUT}.")
+        print(f"[export-smoke] paged-world fixture written: {_PAGED_FIXTURE_OUTPUT} ({_PAGED_FIXTURE_OUTPUT.stat().st_size} bytes)")
 
     owns_output_dir = args.output_dir is None
     # Resolve to an absolute path against the CALLER's cwd before anything runs.

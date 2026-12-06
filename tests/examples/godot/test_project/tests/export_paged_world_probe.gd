@@ -244,7 +244,7 @@ func _run() -> void:
 		if not _row_ok(row):
 			return
 		var lit := int(row["lit"])
-		if bool(row["active"]) and lit >= MIN_LIT_SAMPLES and int(row["reads"]) == last_reads:
+		if bool(row["has_fields"]) and bool(row["active"]) and lit >= MIN_LIT_SAMPLES and int(row["reads"]) == last_reads:
 			idle += 1
 		else:
 			idle = 0
@@ -279,7 +279,7 @@ func _run() -> void:
 		if bool(row["active"]) and int(row["lit"]) >= MIN_LIT_SAMPLES:
 			lit_frames += 1
 		metrics["second_lit_frames"] = lit_frames
-		if int(metrics["reads_after_move"]) > 0 and lit_frames >= MIN_SECOND_LIT_FRAMES and bool(row["active"]):
+		if bool(row["has_fields"]) and int(metrics["reads_after_move"]) > 0 and lit_frames >= MIN_SECOND_LIT_FRAMES and bool(row["active"]):
 			_pass("passed", "The PCK-shipped paged world streamed: %d successful page reads after the camera move, hlod_reason=active, %d lit samples." % [
 				int(metrics["reads_after_move"]), int(metrics["second_lit_samples_max"])])
 			return
@@ -310,7 +310,8 @@ func _sample() -> Dictionary:
 	}
 
 
-# A frame is judged only once the streamer publishes its counters; a failed read is never tolerated.
+# A failed read is never tolerated. A frame without BOTH read counters is not failed here, but it never counts: the
+# settle and the pass both require has_fields, so missing telemetry cannot stand in for zero failures.
 func _row_ok(row: Dictionary) -> bool:
 	if not bool(row["has_fields"]):
 		return true
