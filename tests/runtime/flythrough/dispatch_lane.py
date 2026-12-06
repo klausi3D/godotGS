@@ -55,8 +55,15 @@ cold-cache method; the cache helpers live in ``world_cache.py``:
   code. This is the lane's liveness verdict, report-only. It then runs BV-09's
   gate verdict (``flythrough_verdict.py``) against the frozen thresholds,
   writes ``gate_verdict.json`` and copies its verdict into ``verdict.json``
-  under ``gate_verdict``. Until BV-14 makes gates hard that verdict is
-  report-only: it never changes the lane's exit code.
+  under ``gate_verdict``. In a ``full`` run the gate verdict is required: the
+  step exits with the code of ``job_verdict``, the worse of the lane verdict
+  and the gate verdict, so a gate verdict of FAIL, INVALID or NOT_RUN (no probe
+  summary) fails the job even when every step was OK (run 46195118362: lane
+  PASS, gate INVALID, job green). ``verdict`` stays the liveness verdict the
+  watchdog reads. ``controls_only`` does not require it (the probe is skipped
+  on purpose); ``hlod`` already folds its gate verdict into ``verdict``. The
+  gate's ``enforced_verdict`` (hard entries only, NOT_RUN until BV-14) is
+  reported unchanged; no threshold or entry mode changes here.
 
 Entry-point contract of the generator and the probe (a change to either must
 change this file and its tests in the same PR):
@@ -202,6 +209,10 @@ RUN_MODES: Dict[str, Tuple[str, ...]] = {
     "hlod": ("controls",),
 }
 EXCLUDED = "EXCLUDED"
+#: Policy, not coverage: the run modes whose job fails unless the BV-09 gate verdict is
+#: PASS. controls_only skips the probe on purpose (no summary to judge); hlod folds its
+#: own gate verdict into the lane verdict.
+GATE_REQUIRED_MODES: Tuple[str, ...] = ("full",)
 
 #: Section 9.1 exit mapping and the lane verdict's precedence (first wins).
 VERDICT_EXIT = {"PASS": 0, "FAIL": 1, "INVALID": 2, "NOT_RUN": 3, "VOID": 75}
@@ -2218,6 +2229,9 @@ def summarize(
     `mode` (#1390, `RUN_MODES`): a step the mode skips on purpose and that wrote no
     record is EXCLUDED, not MISSING, and does not count toward the verdict. A record
     it did write is judged as usual. At least one counted step must remain.
+
+    Returns the code of `job_verdict`: in a `GATE_REQUIRED_MODES` run the worse of the
+    lane verdict and the BV-09 gate verdict, otherwise the lane verdict.
     """
     if mode not in RUN_MODES:
         raise ValueError(f"unknown run mode {mode!r}")
@@ -2265,7 +2279,6 @@ def summarize(
     verdict_record = {
         "schema": VERDICT_SCHEMA,
         "verdict": verdict,
-        "exit_code": VERDICT_EXIT[verdict],
         "report_only": True,
         "mode": mode,
         "cache": cache,
@@ -2275,18 +2288,29 @@ def summarize(
     if hlod_gates is not None:
         verdict_record.update({k: summary[k] for k in ("reason", "diagnostics", "render_status")})
     gates = hlod_gates if hlod_gates is not None else gate_verdict(out, (meta or {}).get("tier"), (meta or {}).get("sha"))
+    gate_required = mode in GATE_REQUIRED_MODES
+    # A gate verdict that is absent or of an unknown value maps to FAIL in lane_verdict, never PASS.
+    job_verdict = lane_verdict([verdict, str(gates.get("verdict"))]) if gate_required else verdict
+    verdict_record["job_verdict"] = job_verdict
+    verdict_record["exit_code"] = VERDICT_EXIT[job_verdict]
     verdict_record["gate_verdict"] = {
         "verdict": gates.get("verdict"),
         "reason": gates.get("reason"),
         "enforced_verdict": gates.get("enforced_verdict"),
-        "report_only": True,
+        "report_only": not gate_required,
+        "required": gate_required,
         "file": fv.GATE_VERDICT_FILE,
     }
     (out / VERDICT_FILE).write_text(json.dumps(verdict_record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     lines = [
-        "## Beyond-VRAM fly-through (BV-06b, report-only)",
+        "## Beyond-VRAM fly-through (BV-06b, not a merge gate)",
         "",
         f"Lane verdict: **{verdict}** (overall {summary['overall']}, mode {mode})",
+        "",
+        (f"Job verdict: **{job_verdict}** (worse of lane {verdict} and the required gate verdict "
+         f"{gates.get('verdict')}; exit {VERDICT_EXIT[job_verdict]})" if gate_required else
+         f"Job verdict: **{job_verdict}** (mode {mode} does not require the separate gate verdict; "
+         f"exit {VERDICT_EXIT[job_verdict]})"),
         "",
         "| Step | Status | Detail |",
         "| --- | --- | --- |",
@@ -2298,12 +2322,12 @@ def summarize(
     if "entries" in gates:
         text += "\n" + fv.markdown(gates)
     else:
-        text += f"\nGate verdict (BV-09, report-only): **{gates.get('verdict')}** ({gates.get('reason')})\n"
+        text += f"\nGate verdict (BV-09): **{gates.get('verdict')}** ({gates.get('reason')})\n"
     print(text)
     if step_summary is not None:
         with step_summary.open("a", encoding="utf-8") as handle:
             handle.write(text)
-    return VERDICT_EXIT[verdict]
+    return VERDICT_EXIT[job_verdict]
 
 
 def cleanup(world_root: Path) -> int:
