@@ -126,8 +126,12 @@ GATE_PATH = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 # token precedes ][RequiresGPU]), and "Phase 1 Integration - Basic Components" in the Integration
 # batch (#910). Previous fingerprint, for audit:
 # 0ad5379ba49d6c3c869e91139fc706fff4d2fd011bfc06b141a8f6c1d5b3adae.
-BACKLOG_MAX_ENTRIES = 46
-BACKLOG_FINGERPRINT = "e7f9ee90b1b7b0466981b5ffd7cf3ad8698082292cda523653ce32b3030e575f"
+# Re-pinned by the 2026-12-30 quarantine-expiry PR-Q2 (legitimate SHRINK, 46 -> 34). Twelve test_renderer_pipeline.h
+# host/cull/sort cases leave the backlog by executing with assertions in the required RendererPipeline batch (#906),
+# retagged [RendererPipeline][SceneTree] so the listener gives them a RenderingServer under --gs-gpu-test. Previous
+# fingerprint, for audit: e7f9ee90b1b7b0466981b5ffd7cf3ad8698082292cda523653ce32b3030e575f.
+BACKLOG_MAX_ENTRIES = 34
+BACKLOG_FINGERPRINT = "cf0074108bc1d711d978a710553870964ea259f973a6e0ca1ab6373b495a99ed"
 
 
 # ---------------------------------------------------------------------------

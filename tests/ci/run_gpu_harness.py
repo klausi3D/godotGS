@@ -256,6 +256,24 @@ BATCHES: tuple[BatchSpec, ...] = (
             # --gs-gpu-test and 10/10 under --headless --test at 02bbfef3f62. Bracket-free phrases.
             "*Instance cull failures that fall through to global CPU publish global CPU routes*",
             "*Instance cull failures without fallback preserve explicit no-data skip routes*",
+            # #906 (quarantine expiry, PR-Q2): twelve test_renderer_pipeline.h host/cull/sort cases that returned on a
+            # null RenderingServer in every lane. Retagged [RendererPipeline][SceneTree] (as #694 did for the four
+            # above), they get the listener's RenderingServer under --gs-gpu-test and assert; their precondition skips
+            # are FAILs now. Four failed once they ran and were fixed (telemetry read after the frame closes, the
+            # #1528 lod[1] repurpose, the forced re-sort on a camera-stable frame, the refused-fallback payload).
+            # Bracket-free exact phrases.
+            "*Global CPU cull telemetry overrides retired legacy disabled route state*",
+            "*Instanced render skips callbacks when readiness preconditions fail*",
+            "*Instance buffer upload uses the published renderer-side remap*",
+            "*Instance buffer upload keeps low-32-bit-colliding submission ids on distinct dense slots*",
+            "*Upload processing rescues stranded async pack work*",
+            "*Global CPU cull telemetry ignores missing registered legacy buffer state*",
+            "*Strict global sort forces a real CPU sort when the camera-stable fallback buffer is missing*",
+            "*Camera-stable frame without a reusable sorted buffer forces a real sort when strict sort is disabled*",
+            "*Strict global sort refuses unsorted CPU fallback when positions are unavailable*",
+            "*CPU fallback publishes unsorted cull order when positions are unavailable and strict sort is disabled*",
+            "*Camera-stable instance path never publishes identity fallback*",
+            "*Cached render reuse requires cached depth when depth validation is requested*",
     ), timeout_seconds=180),
     # Lifetime batch: the renderer/RID leak + shutdown-lifetime proof scenarios that
     # carry #352's "zero rid_leak_bytes" evidence. Re-enabled now that the --gs-gpu-test

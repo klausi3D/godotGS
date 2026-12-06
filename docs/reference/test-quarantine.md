@@ -296,6 +296,14 @@ allocate_gaussian_buffer flag ...` (its contract cites the deleted painterly pat
 `GPU Sorting Performance` (a wall-clock benchmark), `Debug projection ... golden
 gradient` and the 35 `test_renderer_pipeline.h` cases (#906).
 
+**PR-Q2, same expiry, no renewal.** 14 more cases left by running (41 -> 27 cases, 6 ->
+5 declarations):
+
+| new home | cases and what was wrong |
+| --- | --- |
+| GPU batch `RendererPipeline` (required) | twelve `test_renderer_pipeline.h` host/cull/sort cases (#906), retagged `[RendererPipeline][SceneTree]` like the #694 cases so the listener gives them a RenderingServer; their precondition skips are FAILs. Four failed once they ran: the telemetry case read the per-frame snapshot without closing a frame; the remap case expected `lod[1]` to carry the remap generation, which #1528 repurposed; the camera-stable case pinned a shortcut the sorter deliberately dropped (`render_sorting_orchestrator.cpp:1251-1258`) and now pins the forced re-sort; the strict-refusal case asserted an empty scratch vector instead of an unwritten payload |
+| GPU batch `Integration` | `Full pipeline execution with 100K splats` and `Shared submission device ...` (#1122) draw through the one route on the present target (`gs_test_route_render.h`, C2b) instead of the raw-buffer `TileRenderer::render()` path, with the path (b) check after the warm-up |
+
 ### Tracking-issue liveness, checked offline
 
 Every `issue_url` in either array must reference an issue that a human has

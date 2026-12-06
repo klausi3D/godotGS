@@ -1723,7 +1723,12 @@ class RealTreeTests(IsolatedTestCase):
         # Phase 1 Integration (1, test_phase1_integration.h) and the two OutputCompositor
         # cases now in the required OutputCompositor batch (2, REQUIRE_GPU_DEVICE ->
         # REQUIRE_RENDERING_DEVICE_SINGLETON).
-        self.assertEqual(241, sum(len(v) for v in found.values()))
+        # 241 -> 181 (2026-12-30 quarantine-expiry PR-Q2): sixty skips became FAILs. The twelve
+        # test_renderer_pipeline.h cases moved into the required RendererPipeline batch and the five
+        # #694 cases already there (57 "Skipping test - ..." MESSAGE sites and the cached-render-reuse
+        # REQUIRE_GPU_DEVICE, 58), where a skip is a hollow required case; and the two [Integration] cases
+        # that now draw through the one route (2).
+        self.assertEqual(181, sum(len(v) for v in found.values()))
         self.assertEqual(23, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
