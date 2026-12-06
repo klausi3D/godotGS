@@ -317,8 +317,10 @@ streaming` is deleted: its only assertion was the resident quantized publication
 which PR-11a-3 deletes (its name claimed a "no pivot" check it never made). Ten path (b) cases with
 a property still valid on the one route are declared one by one and extended ONCE to the merge of
 PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06, maintainer approval in
-`MAX_EXPIRY_APPROVALS`); they move onto the route in PR-11a-3. Every other declaration keeps
-2026-12-30 (21 cases, 14 declarations).
+`MAX_EXPIRY_APPROVALS`, [#1640 comment](https://github.com/klausi3D/godotGS/pull/1640#issuecomment-7455010267));
+they move onto the route in PR-11a-3, which must name, for each of the ten, the test on the one
+route that now covers the surviving behaviour, or document why that behaviour was retired. Every
+other declaration keeps 2026-12-30 (21 cases, 14 declarations).
 
 ### Tracking-issue liveness, checked offline
 
