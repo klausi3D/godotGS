@@ -147,6 +147,7 @@ HEADLESS_GAUSSIAN_SCOPED_TAGS: tuple[str, ...] = (
     "Node",
     "PLY",
     "Persistence",
+    "RenderThread",  # PR-Q3 (#906): render-thread dispatch on a threaded RenderingServer; strict lane below.
     "SHEncoding",  # #1054: signed SH storage; strict lane below, so the advisory net must not re-run it.
     "SPZ",  # G2: promoted from the advisory [untagged] lane to a strict blocking lane.
     "SceneTree",
@@ -348,6 +349,10 @@ MODULE_TEST_FILTERS: tuple[tuple[str, tuple[str, ...], tuple[str, ...], bool], .
         True,
     ),
     ("GPU Memory Stream [pool allocation]", ("[GPU Memory Stream] Memory Pool Allocation",), (), True),
+    # PR-Q3 (#906): the five render-thread dispatch cases (test_renderer_pipeline.h). Each builds a RenderingServer with
+    # its own render thread and an enabled render loop (gs_test_threaded_rendering_server.h); no runner provides one, so
+    # they skipped in every lane with 0 assertions. They need no GPU, so the lane is strict and headless.
+    ("GaussianSplatting [RenderThread]", ("*GaussianSplatting*][RenderThread]*",), ("*][RequiresGPU]*",), True),
     # Safety-net lane for unscoped [GaussianSplatting] tests.  Advisory because
     # doctest's --test-case-exclude parsing is unreliable beyond ~10 repeated
     # flags, so the exclude list cannot guarantee precise filtering.  Real
