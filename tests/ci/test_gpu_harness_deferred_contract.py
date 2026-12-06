@@ -143,8 +143,12 @@ GATE_PATH = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 # batch by exact phrases; the renamed GPUBufferManager allocate_gaussian_buffer case runs in the required Lifetime
 # batch; "GPU Sorting Performance" and "Streaming indices validate against buffer capacity" are DELETED. Previous
 # fingerprint, for audit: 9e176214e358013906e7c0972feae0f0875e77726723e1b212c361ed49b4bee1.
-BACKLOG_MAX_ENTRIES = 19
-BACKLOG_FINGERPRINT = "edfdfaadf9b73c939049b6e09f9aacf5c425887ca22a49521f2ca11cc729c23b"
+# Re-pinned by PR-Q6 (SHRINK, 19 -> 18): "Static layout fallback publishes typed validator-aligned diagnostics"
+# (test_renderer_pipeline.h) is retagged [GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] and runs in the
+# required RendererPipeline batch once the orchestrator's PRIMARY layout validation is aligned with the streaming
+# system's. Previous fingerprint, for audit: edfdfaadf9b73c939049b6e09f9aacf5c425887ca22a49521f2ca11cc729c23b.
+BACKLOG_MAX_ENTRIES = 18
+BACKLOG_FINGERPRINT = "3d491950f29da8e02b87a7e9874b67da1090e4962f8cdeed5d4647eff305f764"
 
 
 # ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@
 #include "../renderer/gaussian_gpu_layout.h"
 #include "../renderer/quantization_config.h"
 #include "../renderer/gpu_debug_utils.h"
+#include "../renderer/render_streaming_orchestrator.h"
 
 #include "test_macros.h"
 #include "gs_test_pump.h"
@@ -3353,4 +3354,82 @@ TEST_CASE("[Streaming Pipeline] BV-04a effective-settings revision counts every 
         CHECK(int64_t(system.get_streaming_analytics().get("effective_settings_revision", int64_t(-1))) == baseline + 1);
         CHECK(int64_t(system.get_streaming_analytics().get("effective_vram_budget_mb", int64_t(-1))) == 256);
     }
+}
+
+// PR-Q6 (#906): the orchestrator's PRIMARY static-layout validation and the streaming system's own validator must agree.
+// Before PR-Q6 the orchestrator checked only the range and count of the remapped source indices, accepted overlapping
+// static chunks, and handed them to GaussianStreamingSystem::set_primary_chunk_layout(), whose validator then rejected
+// the duplicate index (remap_source_index_duplicate), so the two diagnostics named different failures.
+namespace {
+
+Vector<GaussianSplatRenderer::StaticChunk> _primary_layout_test_chunks(uint32_t p_chunk_size, uint32_t p_second_start) {
+    Vector<GaussianSplatRenderer::StaticChunk> chunks;
+    for (uint32_t c = 0; c < 2; c++) {
+        GaussianSplatRenderer::StaticChunk chunk;
+        chunk.center = Vector3(float(c), 0.0f, -5.0f);
+        chunk.bounds = AABB(chunk.center - Vector3(0.5f, 0.5f, 0.5f), Vector3(1.0f, 1.0f, 1.0f));
+        chunk.radius = 0.5f;
+        const uint32_t start = c == 0 ? 0u : p_second_start;
+        chunk.indices.resize(p_chunk_size);
+        for (uint32_t i = 0; i < p_chunk_size; i++) {
+            chunk.indices.write[i] = start + i;
+        }
+        chunks.push_back(chunk);
+    }
+    return chunks;
+}
+
+// The streaming system's verdict on the same chunks, handed over exactly as the orchestrator publishes them: one
+// remapped hint per chunk (each below CHUNK_SIZE) over the concatenated source-index table.
+String _streaming_system_primary_layout_reason(const Vector<GaussianSplatRenderer::StaticChunk> &p_chunks, uint32_t p_splat_count,
+        int64_t &r_primary_chunks) {
+    Vector<GaussianStreamingSystem::ChunkLayoutHint> hints;
+    Vector<uint32_t> source_indices;
+    for (int c = 0; c < p_chunks.size(); c++) {
+        GaussianStreamingSystem::ChunkLayoutHint hint;
+        hint.start_idx = 0;
+        hint.count = uint32_t(p_chunks[c].indices.size());
+        hint.source_index_offset = uint32_t(source_indices.size());
+        hint.source_indices_remapped = true;
+        hint.bounds = p_chunks[c].bounds;
+        hint.center = p_chunks[c].center;
+        hint.radius = p_chunks[c].radius;
+        hints.push_back(hint);
+        for (int i = 0; i < p_chunks[c].indices.size(); i++) {
+            source_indices.push_back(p_chunks[c].indices[i]);
+        }
+    }
+    Ref<GaussianStreamingSystem> system;
+    system.instantiate();
+    system->set_primary_chunk_layout(hints, source_indices);
+    system->initialize(_create_streaming_phase_order_test_data(p_splat_count));
+    r_primary_chunks = int64_t(system->_test_get_primary_chunks().size());
+    const Dictionary stats = system->get_chunk_culling_stats();
+    return stats.get("layout_hint_last_reason", String("<missing>"));
+}
+
+} // namespace
+
+TEST_CASE("[Streaming Pipeline] Orchestrator and streaming system reject the same duplicate primary source index (PR-Q6)") {
+    const uint32_t chunk_size = 64;
+    const uint32_t splat_count = 2 * chunk_size;
+
+    // Overlapping chunks: 0..63 and 32..95, 128 indices for 128 splats, so the counts match and index 32 repeats.
+    const Vector<GaussianSplatRenderer::StaticChunk> overlapping = _primary_layout_test_chunks(chunk_size, chunk_size / 2);
+    const String orchestrator_reason = RenderStreamingOrchestrator::validate_primary_static_layout(overlapping, splat_count);
+    int64_t primary_chunks = -1;
+    const String system_reason = _streaming_system_primary_layout_reason(overlapping, splat_count, primary_chunks);
+    CHECK(system_reason == String("remap_source_index_duplicate"));
+    CHECK(orchestrator_reason == system_reason);
+    // A file-backed world has no resident payload, so the orchestrator validates with an unknown count (0); the
+    // duplicate is still found.
+    CHECK(RenderStreamingOrchestrator::validate_primary_static_layout(overlapping, 0) == system_reason);
+
+    // Control: the same shape without the overlap (0..63 and 64..127) passes both validators.
+    const Vector<GaussianSplatRenderer::StaticChunk> disjoint = _primary_layout_test_chunks(chunk_size, chunk_size);
+    CHECK(RenderStreamingOrchestrator::validate_primary_static_layout(disjoint, splat_count) == String("none"));
+    CHECK(RenderStreamingOrchestrator::validate_primary_static_layout(disjoint, 0) == String("none"));
+    int64_t control_primary_chunks = -1;
+    CHECK(_streaming_system_primary_layout_reason(disjoint, splat_count, control_primary_chunks) == String("none"));
+    CHECK(control_primary_chunks == 2);
 }

@@ -120,9 +120,9 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 )
 
-# 'unlaned_tests': 11 declarations covering 11 stranded cases since the
-# 2026-12-30 expiry PR-Q5, matching check_test_lane_coverage.py's "11 stranded,
-# all declared in 11 manifest entries". Measured, not transcribed -- see
+# 'unlaned_tests': 10 declarations covering 10 stranded cases since the
+# 2026-12-30 expiry PR-Q6, matching check_test_lane_coverage.py's "10 stranded,
+# all declared in 10 manifest entries". Measured, not transcribed -- see
 # --print-fingerprint. (The history below starts from 19 declarations / 83 cases.)
 #
 # Re-pinned by T4 (#906/#907/#908/#910, ADR
@@ -193,10 +193,14 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
 # capacity" (its counter is never incremented, #1646). [GPU Memory Stream]*, GPUBufferManager* and GPU Sorting
 # Performance leave the manifest; the catch-all keeps one case (static layout fallback) for PR-Q6. Previous values, for
 # audit: UNLANED_MAX_DECLARATIONS 14, UNLANED_MAX_TOTAL_COUNT 21.
-UNLANED_MAX_DECLARATIONS = 11
-UNLANED_MAX_TOTAL_COUNT = 11
+# 2026-12-30 expiry, PR-Q6, a SHRINK with no renewal: 11 -> 10 cases, 11 -> 10 declarations. LOST 1 case, GAINED 0:
+# "Static layout fallback publishes typed validator-aligned diagnostics" RUNS in the required RendererPipeline batch
+# once the orchestrator's PRIMARY layout validation rejects duplicate source indices as the streaming system does. The
+# [GaussianSplatting][RequiresGPU] * catch-all is empty and removed; what remains are the ten one-time extensions to
+# 2027-01-13. Previous values, for audit: UNLANED_MAX_DECLARATIONS 11, UNLANED_MAX_TOTAL_COUNT 11.
+UNLANED_MAX_DECLARATIONS = 10
+UNLANED_MAX_TOTAL_COUNT = 10
 UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
-    ("[GaussianSplatting][RequiresGPU] *", 1),
     ("[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient", 1),
     ("[GaussianSplatting][RequiresGPU] Final output copies between targets", 1),
     ("[GaussianSplatting][RequiresGPU] Production metrics contract and perf gate reporting", 1),
@@ -256,8 +260,10 @@ UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
 # 7c1cc9e465a4bbd2e9fb79bedefa40077f1bbde86a261f3646ff656ee0f913fe.
 # Re-pinned by PR-Q5: [GaussianSplatting][RequiresGPU] * 8 -> 1 and its reason, three declarations removed; no
 # expires_utc moved. Previous value, for audit: 6ea361a44e7693cd5823136fa8fe5dbf5039038da824ab4a28c1170c71bc4527.
+# Re-pinned by PR-Q6: the empty [GaussianSplatting][RequiresGPU] * catch-all removed; no expires_utc moved. Previous
+# value, for audit: 45ec36e1132a72f9d1f793b80383d96b34278007d6be71387a0cb1a9eb3d67c8.
 UNLANED_FINGERPRINT = (
-    "45ec36e1132a72f9d1f793b80383d96b34278007d6be71387a0cb1a9eb3d67c8"
+    "90fbfac201adf4551ddddb90305911a5c9841cf59e56ad5061d5cfb83f460c34"
 )
 
 # ---------------------------------------------------------------------------
