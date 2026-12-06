@@ -2418,52 +2418,22 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] World s
 
     bool streaming_system_ready = false;
     bool instance_buffers_ready = false;
-    // #879: wall-clock-bounded warm-up (see gs_test_pump.h). The per-frame
-    // telemetry invariants are ACCUMULATED rather than asserted once per frame:
-    // the pump is no longer capped at 8 iterations, so one CHECK per frame would
-    // report thousands of assertions. The first offending value is captured so a
-    // violation still names what it saw, and any violating frame still fails.
-    String warmup_global_cpu_route;
-    String warmup_no_data_route;
-    String warmup_untyped_reason;
-    String warmup_unskipped_cull_status;
+    // #879: wall-clock-bounded warm-up (see gs_test_pump.h).
+    // PR-Q5: the per-frame warm-up checks this case used to accumulate (no GLOBAL.CULL.CPU frame, no NO_DATA frame, and
+    // on typed STREAMING_NOT_READY frames a typed reason and a skipped cull stage) are removed as unreachable on the
+    // route this case now takes. On the streamed world without an HLOD tree (C2a) the warm-up is ONE frame, and that
+    // frame already reports INSTANCE.CULL.GPU (measured, PR-Q5): no not-ready frame ever reached the two typed checks
+    // (a mutation that corrupted every not-ready cull reason left the case green), and the two route checks only
+    // restated, on the same frame, the post-warm-up assertion cull_route_uid == INSTANCE.CULL.GPU below. The typed
+    // not-ready publication is asserted where it is reachable: "Dynamic handle warmup publishes explicit
+    // streaming-not-ready skips", "Missing renderer data publishes an explicit streaming-not-ready skip" and "Stage
+    // results report the streaming not-ready skip on every stage".
     const GSPumpOutcome warmup = gs_pump_until([&]() {
         renderer->render_scene_instance(&render_data);
-        const Dictionary frame_stats = renderer->get_render_stats();
-        const String frame_cull_route_uid = frame_stats.get("cull_route_uid", String());
-        if (warmup_global_cpu_route.is_empty() &&
-                frame_cull_route_uid == String(RenderRouteUID::GLOBAL_CULL_CPU)) {
-            warmup_global_cpu_route = frame_cull_route_uid;
-        }
-        if (warmup_no_data_route.is_empty() &&
-                frame_cull_route_uid == String(RenderRouteUID::COMMON_SKIP_NO_DATA)) {
-            warmup_no_data_route = frame_cull_route_uid;
-        }
-        if (frame_cull_route_uid.begins_with("COMMON.SKIP.STREAMING_NOT_READY.")) {
-            const String frame_reason = frame_stats.get("cull_route_reason", String());
-            if (warmup_untyped_reason.is_empty() && !frame_reason.begins_with("streaming_not_ready_")) {
-                warmup_untyped_reason = frame_reason.is_empty() ? String("<empty>") : frame_reason;
-            }
-            const String frame_cull_status = frame_stats.get("stage_cull_status", String());
-            if (warmup_unskipped_cull_status.is_empty() && frame_cull_status != String("skipped")) {
-                warmup_unskipped_cull_status = frame_cull_status.is_empty() ? String("<empty>") : frame_cull_status;
-            }
-        }
         streaming_system_ready = streaming_system_ready || renderer->test_has_current_streaming_system();
         instance_buffers_ready = instance_buffers_ready || renderer->has_instance_pipeline_buffers();
         return streaming_system_ready && instance_buffers_ready;
     });
-
-    CHECK_MESSAGE(warmup_global_cpu_route.is_empty(),
-            "Expected streaming warmup not to fall through to the resident/global CPU path");
-    CHECK_MESSAGE(warmup_no_data_route.is_empty(),
-            "Expected streaming warmup with gaussian data to stay on instance/not-ready telemetry, not no-data");
-    CHECK_MESSAGE(warmup_untyped_reason.is_empty(),
-            vformat("Expected typed streaming-not-ready frames to publish a typed cull_route_reason, saw '%s'",
-                    warmup_untyped_reason));
-    CHECK_MESSAGE(warmup_unskipped_cull_status.is_empty(),
-            vformat("Expected streaming-not-ready warmup frames to publish skipped cull stage metrics, saw '%s'",
-                    warmup_unskipped_cull_status));
 
     if (!warmup.ready()) {
         // #879: the deadline is a failure, not a skip. Nothing about this case is
@@ -2898,127 +2868,12 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Global 
     renderer.unref();
 }
 
-// PR-Q5 (#906): left in the catch-all, not migrated and not extended; owner decision pending. Its only assertion,
-// raster_reject_gaussian_idx_oob == 0, cannot fail: no shader increments that counter since #236 removed the raster
-// index bound checks (tile_raster_common.glsl:244/:542 initialise it to 0, :277/:836 only add it). Its warm-up gate
-// cannot pass either: use_streamed_data, current_stream_gpu_buffer and streaming_gpu_total_capacity are only ever reset
-// in renderer/ (no production write sets them), so the case times out on every route.
-TEST_CASE("[GaussianSplatting][RequiresGPU] Streaming indices validate against buffer capacity") {
-	RenderingServer *rs = RenderingServer::get_singleton();
-	if (rs == nullptr) {
-		MESSAGE("Skipping test - Rendering server unavailable");
-		return;
-	}
-
-	ProjectSettings *project_settings = ProjectSettings::get_singleton();
-	if (project_settings == nullptr) {
-		MESSAGE("Skipping test - ProjectSettings unavailable");
-		return;
-	}
-
-	ScopedGaussianManagerPipeline manager_scope;
-	GaussianSplatManager *manager = manager_scope.get();
-	if (manager == nullptr) {
-		MESSAGE("Skipping test - GaussianSplatManager unavailable");
-		return;
-	}
-
-	RenderingDevice *primary_rd = manager->get_primary_rendering_device();
-	if (!primary_rd) {
-		primary_rd = rs->create_local_rendering_device();
-	}
-	if (primary_rd == nullptr) {
-		MESSAGE("Skipping test - Rendering device unavailable");
-		return;
-	}
-
-	Ref<GaussianSplatRenderer> renderer;
-	renderer.instantiate(primary_rd);
-	CHECK(renderer.is_valid());
-	if (!renderer.is_valid()) {
-		return;
-	}
-	renderer->initialize();
-	renderer->set_debug_binning_counters_enabled(true);
-
-	const uint32_t total_gaussians = 2000;
-	LocalVector<Gaussian> gaussians;
-	fill_gaussians(gaussians, total_gaussians);
-
-	Ref<::GaussianData> data;
-	data.instantiate();
-	data->set_gaussians(gaussians);
-
-	renderer->set_max_splats(total_gaussians);
-	Error set_data_err = renderer->set_gaussian_data(data);
-	CHECK(set_data_err == OK);
-	if (set_data_err != OK) {
-		return;
-	}
-
-	RenderSceneDataRD scene_data;
-	scene_data.cam_transform = Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f));
-	scene_data.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-
-	RenderDataRD render_data;
-	render_data.scene_data = &scene_data;
-	render_data.render_buffers = Ref<RenderSceneBuffersRD>();
-
-	Dictionary counters;
-	bool streaming_active = false;
-	bool counters_ready = false;
-	uint32_t streaming_capacity = 0;
-
-	// #879: wall-clock bound, not a frame budget - streaming residency (and hence a
-	// non-zero raster iteration count) is produced by async pack work that these
-	// frames only poll. See gs_test_pump.h.
-	int64_t raster_splats_iterated = 0;
-	const GSPumpOutcome streaming_warmup = gs_pump_until([&]() {
-		renderer->render_scene_instance(&render_data);
-		const GaussianSplatRenderer::StreamingState &streaming_state = renderer->get_streaming_state();
-		streaming_active = streaming_state.use_streamed_data &&
-				streaming_state.streamed_indices_are_local &&
-				streaming_state.current_stream_gpu_buffer.is_valid();
-		streaming_capacity = streaming_state.streaming_gpu_total_capacity;
-
-		counters = renderer->get_binning_debug_counters();
-		raster_splats_iterated = counters.get("raster_splats_iterated", int64_t(0));
-		return streaming_active && raster_splats_iterated > 0;
-	});
-	counters_ready = streaming_warmup.ready();
-
-	// PR #881 review: the pump's verdict is checked FIRST, ahead of both the
-	// re-derived `streaming_active` gate and the capacity skip below.
-	//
-	// This site did already consume the outcome, but it consumed it in third
-	// place, and the environment skip sitting in front of it could swallow a
-	// timeout: with the deadline expired on a frame that DID satisfy the
-	// condition, `streaming_active` is true, so the first gate passes and an
-	// undersized streaming buffer then reports "Skipping test" - a timeout
-	// converted into a skip. Gating on `ready()` first makes the deadline
-	// unconditional and leaves the capacity skip to mean only what it says.
-	if (!counters_ready) {
-		// #879: the deadline expiring is a failure, not a skip.
-		FAIL("Streaming/raster warm-up did not complete inside the deadline ", streaming_warmup.describe(),
-				" - streaming_active=", streaming_active,
-				" raster_splats_iterated=", raster_splats_iterated,
-				"; the OOB-reject assertion below would be unexercised");
-		renderer.unref();
-		return;
-	}
-	if (streaming_capacity <= total_gaussians) {
-		// NOT a deadline: this is a sizing property of the streaming buffer, not
-		// something more frames or more wall clock can change.
-		MESSAGE("Skipping test - streaming buffer capacity not larger than source data");
-		renderer.unref();
-		return;
-	}
-
-	const int64_t oob_rejects = counters.get("raster_reject_gaussian_idx_oob", int64_t(0));
-	CHECK_MESSAGE(oob_rejects == 0, vformat("Expected no gaussian index OOB rejects, got %d", oob_rejects));
-
-	renderer.unref();
-}
+// PR-Q5 (#906): "[GaussianSplatting][RequiresGPU] Streaming indices validate against buffer capacity" is DELETED (owner
+// decision of 2026-12-06). It could not fail: its only assertion, raster_reject_gaussian_idx_oob == 0, reads a counter
+// no shader increments since #236 removed the raster index bound checks (tile_raster_common.glsl:244/:542 initialise it
+// to 0, :277/:836 only add it), and it read the key with a 0 default, so a missing key passed too. Its warm-up gate
+// read use_streamed_data, current_stream_gpu_buffer and streaming_gpu_total_capacity, which no production code sets.
+// Where the raster index bound is guaranteed today, and what becomes of the counter, is #1646.
 
 TEST_CASE("[GaussianSplatting][RequiresGPU] RenderSceneInstance supports forced CPU sorting") {
     RenderingServer *rs = RenderingServer::get_singleton();

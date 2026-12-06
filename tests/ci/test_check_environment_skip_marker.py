@@ -1735,7 +1735,10 @@ class RealTreeTests(IsolatedTestCase):
         # 162 -> 138 (PR-Q5): seven test_renderer_pipeline.h cases FAIL instead of skipping on a missing
         # precondition (24 sites): the six now in the required RendererPipeline batch and the static-layout
         # fallback case, which moved onto a streamed world (C2a) but stays declared unlaned.
-        self.assertEqual(138, sum(len(v) for v in found.values()))
+        # 138 -> 132 (PR-Q5, owner decisions of 2026-12-06): "Streaming indices validate against buffer
+        # capacity" (test_renderer_pipeline.h) and "GPU Sorting Performance" (test_gpu_sorting.h) are
+        # deleted with their skip sites; their cases are gone, not converted.
+        self.assertEqual(132, sum(len(v) for v in found.values()))
         self.assertEqual(23, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:

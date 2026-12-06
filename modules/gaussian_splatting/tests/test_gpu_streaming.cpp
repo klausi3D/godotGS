@@ -935,39 +935,10 @@ TEST_CASE("[GaussianSplatting][MemoryStream][RequiresGPU] GPU Memory Stream uplo
     }
 }
 
-TEST_CASE("[GPU Memory Stream] Memory Defragmentation") {
-    GaussianMemoryStream::MemoryPool pool;
-    pool.total_size = 1024 * 1024; // 1MB
-    pool.blocks.clear();
-
-    // Create fragmented memory layout
-    pool.blocks.push_back({0, 1024, false, 0}); // Allocated
-    pool.blocks.push_back({1024, 512, true, 0}); // Free
-    pool.blocks.push_back({1536, 2048, false, 0}); // Allocated
-    pool.blocks.push_back({3584, 256, true, 0}); // Free
-    pool.blocks.push_back({3840, 1024, false, 0}); // Allocated
-    pool.used_size = 1024 + 2048 + 1024;
-
-    // Check fragmentation before
-    float frag_before = pool.get_fragmentation_ratio();
-    CHECK(frag_before > 0.5f); // Should be fragmented
-
-    // Defragment
-    pool.defragment();
-
-    // Check fragmentation after
-    float frag_after = pool.get_fragmentation_ratio();
-    CHECK(frag_after < frag_before); // Should be less fragmented
-
-    // Verify blocks are compacted
-    bool found_large_free = false;
-    for (const auto &block : pool.blocks) {
-        if (block.free && block.size >= (pool.total_size - pool.used_size)) {
-            found_large_free = true;
-        }
-    }
-    CHECK(found_large_free);
-}
+// PR-Q5 (#906): "[GPU Memory Stream] Memory Defragmentation" is DELETED, not laned. It asserted that
+// MemoryPool::defragment() compacts the pool, but defragment() deliberately moves nothing
+// (renderer/gpu_memory_stream.cpp:1157: compaction is unsafe without an owner remap and GPU relocation, #73), so the
+// case could only fail. Owner decision of 2026-12-06.
 
 TEST_CASE("[GaussianSplatting][MemoryStream][RequiresGPU] GPU Memory Stream Concurrent Streaming") {
     Ref<GaussianMemoryStream> stream;

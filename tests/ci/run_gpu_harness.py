@@ -121,8 +121,8 @@ BATCHES: tuple[BatchSpec, ...] = (
     # these order oracles are SELECTED by this batch AND still carry order assertions, so
     # neither a filter drift nor a hollowed-out oracle can silently reopen the gap.
     #
-    # SCOPE: this batch does NOT gate the timing benchmark "GPU Sorting Performance"
-    # (flaky wall-clock assertions, still tag [GaussianSplatting][RequiresGPU]) nor the
+    # SCOPE: the former timing benchmark "GPU Sorting Performance" is deleted (PR-Q5, #906:
+    # a CPU clock does not time GPU passes). This batch does NOT gate the
     # separate order tests in test_gpu_sorting.CPP, which remain linker-dropped
     # (KNOWN_UNLINKED, tracked by #622/#631) -- those .cpp cases are a distinct linkage
     # problem, not a filter problem.
@@ -317,6 +317,9 @@ BATCHES: tuple[BatchSpec, ...] = (
             "*RenderDeviceManager frees tracked auto-free resource via free_owned_resource*",
             "*GPUBufferManager cleanup frees partial allocations before buffers_created*",
             "*GPU memory leak detection*",
+            # #906 (PR-Q5): both branches of GPUBufferManager::initialize(allocate_gaussian_buffer) on a real device
+            # (owner decision of 2026-12-06: kept, renamed, required). Bracket-free exact phrase.
+            "*GPUBufferManager allocate_gaussian_buffer allocates the gaussian buffers only when true and keeps the sort buffers*",
     )),
     # ------------------------------------------------------------------
     # #329: the [SceneTree]+[RequiresGPU] corpus, which until now executed in
