@@ -155,10 +155,21 @@ never-validated commit's binaries. Three checks close that hole:
    therefore writes a `release-attestation.json` (commit + sha256 of every file
    it validated) via `tests/ci/release_attestation.py generate`, and
    `publish_release` re-hashes its downloaded payload and requires an exact
-   match with `release_attestation.py verify` before calling
-   `softprops/action-gh-release`. A missing attestation, a changed digest, a
-   missing asset, an unattested extra file, or a commit mismatch all fail the
-   publish.
+   match with `release_attestation.py verify` before it publishes. A missing
+   attestation, a changed digest, a missing asset, an unattested extra file, or a
+   commit mismatch all fail the publish.
+4. **Atomic publish.** `tests/ci/release_publish.py publish` uploads into a
+   **draft** release under a staging tag, requires GitHub's view of the draft to
+   be exactly the planned asset set (names, state `uploaded`, sizes, digests where
+   GitHub reports them, every `.sha256` paired with its archive and every archive
+   with its `.sha256`), and only then publishes it under the real tag. A failure
+   before that deletes the draft (and a cancelled job's draft is deleted by an
+   `if: failure() || cancelled()` step), so an aborted upload leaves every public
+   release as it was. Run 47252830978 had published `nightly-20261204` with a
+   Windows `.sha256` and without its `.zip`. Re-publishing an existing tag parks the
+   old release (turned back into a draft under a parking tag name, assets and git
+   tag kept), publishes and verifies the new one, and only then deletes the old
+   one; any failure before that restores it.
 
 Together these make the release chain closed: `github.sha` == evidence commit ==
 BUILD-INFO commit; evidence artifact digests == digests of the archives built in

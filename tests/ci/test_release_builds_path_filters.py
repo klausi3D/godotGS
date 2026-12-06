@@ -115,6 +115,8 @@ RELEASE_HELPER_SCRIPTS = (
     "tests/ci/resolve_export_template.py",
     "tests/ci/check_renderer_release_gates.py",
     "tests/ci/release_attestation.py",
+    # Executed by publish_release (the atomic draft publish).
+    "tests/ci/release_publish.py",
     "tests/runtime/run_export_smoke.py",
     # Executed by export_smoke_windows' contention preflight and postflight:
     # the job runs GPU work on the shared pool, so a change to the contention

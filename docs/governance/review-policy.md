@@ -85,7 +85,11 @@ spots**. Each finding has a severity:
   lane that runs the Windows exe, `export_smoke_windows`, needs a Windows GPU runner that no
   longer exists. It is **skipped unless the repository variable `GODOTGS_WINDOWS_GPU_RUNNER`
   is `true`** and is in no `needs:` list and no gate `if:`. The gating export smoke is
-  `export_smoke_linux` (the Linux template, executed on the RTX 3080 runner). Retirement path:
+  `export_smoke_linux` (the Linux template, executed on the RTX 3080 runner). The release text
+  and the `publish_release` job summary say so: the Windows export smoke is **NOT_RUN** with its
+  reason (no runner configured) or **NOT_AWAITED** (runner configured, but no gate waits for it),
+  never passed, so no release reads as Windows-tested (`tests/ci/release_publish.py notes`,
+  pinned by `tests/ci/test_release_publish.py`). Retirement path:
   register a Windows GPU runner labelled `self-hosted, Windows, X64, gpu, d3d12`, set
   `GODOTGS_WINDOWS_GPU_RUNNER=true`, then add `export_smoke_windows` to the `needs:` and `if:` of
   both gates in the same change and remove this exception; the Windows contract (same script,
