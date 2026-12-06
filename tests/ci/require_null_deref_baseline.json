@@ -172,10 +172,7 @@
     "modules/gaussian_splatting/tests/test_integration.cpp": [
       "data|is_valid()|f4ffbe1a9e",
       "manager|!= nullptr|89f4a8f72d",
-      "renderer|is_valid()|db87f10616",
-      "sorter|is_valid()|6791d761f8",
-      "stream|is_valid()|1a7c97f073",
-      "tile_renderer|is_valid()|c8c01500ca"
+      "renderer|is_valid()|db87f10616"
     ],
     "modules/gaussian_splatting/tests/test_lod_system.cpp": [
       "camera|!= nullptr|46a478bc14",
