@@ -1041,5 +1041,103 @@ class ExportTargetTests(unittest.TestCase):
         self.assertEqual(code, smoke.EXIT_FAIL)
 
 
+class PagedWorldPckEncryptionTests(unittest.TestCase):
+    """`--paged-world --pck-encryption` writes the pack mode it names (#1632).
+
+    A preset whose encryption keys silently stayed off would turn the refusal run
+    into a plain export that streams, and the "all-but-world" run into an
+    unencrypted one that proves nothing about the supported encrypted mode.
+    """
+
+    def _template(self, target: str) -> str:
+        return smoke.TARGETS[target].preset_template.read_text(encoding="utf-8")
+
+    def test_none_leaves_the_preset_unencrypted(self) -> None:
+        for target in smoke.TARGETS:
+            text = self._template(target)
+            self.assertEqual(smoke.apply_pck_encryption(text, "none"), text)
+
+    def test_all_encrypts_everything_including_the_world(self) -> None:
+        for target in smoke.TARGETS:
+            text = smoke.apply_pck_encryption(self._template(target), "all")
+            self.assertIn("encrypt_pck=true", text)
+            self.assertIn("encrypt_directory=true", text)
+            self.assertIn('encryption_include_filters="*"', text)
+            self.assertIn('encryption_exclude_filters=""', text)
+
+    def test_all_but_world_excludes_the_package(self) -> None:
+        for target in smoke.TARGETS:
+            text = smoke.apply_pck_encryption(self._template(target), "all-but-world")
+            self.assertIn("encrypt_pck=true", text)
+            self.assertIn('encryption_include_filters="*"', text)
+            self.assertIn('encryption_exclude_filters="*.gsplatworld"', text)
+
+    def test_a_missing_key_fails_loudly(self) -> None:
+        text = self._template("windows").replace("encrypt_pck=false", "")
+        with self.assertRaises(RuntimeError):
+            smoke.apply_pck_encryption(text, "all")
+        with self.assertRaises(ValueError):
+            smoke.apply_pck_encryption(self._template("windows"), "some")
+
+
+class PagedWorldVerdictTests(unittest.TestCase):
+    """The paged-world verdict needs positive evidence for each expectation (#1632)."""
+
+    STREAMED = {"status": "passed", "reads_after_move": 3, "hlod_reason": "active"}
+
+    def test_a_streamed_world_passes(self) -> None:
+        self.assertIsNone(smoke.paged_world_verdict("stream", 0, dict(self.STREAMED), ""))
+
+    def test_no_metrics_fails(self) -> None:
+        self.assertIsNotNone(smoke.paged_world_verdict("stream", 0, None, ""))
+        self.assertIsNotNone(smoke.paged_world_verdict("refusal", 0, None, smoke.ENCRYPTED_REFUSAL_REASON))
+
+    def test_a_pass_without_reads_after_the_move_fails(self) -> None:
+        metrics = dict(self.STREAMED, reads_after_move=0)
+        self.assertIsNotNone(smoke.paged_world_verdict("stream", 0, metrics, ""))
+        metrics = dict(self.STREAMED, hlod_reason="hlod_paged_requires_runtime_cut")
+        self.assertIsNotNone(smoke.paged_world_verdict("stream", 0, metrics, ""))
+
+    def test_a_refusal_needs_the_reason_in_the_output(self) -> None:
+        refused = {"status": "refused"}
+        self.assertIsNone(smoke.paged_world_verdict(
+            "refusal", 0, refused, "ERROR: Refusing to load V4 paged package x: v4_encrypted_pack_unsupported (...)"))
+        # A load that failed for another reason is not the refusal.
+        self.assertIsNotNone(smoke.paged_world_verdict("refusal", 0, refused, "ERROR: v4_cannot_open"))
+
+    def test_an_encrypted_world_that_streams_fails_the_refusal_run(self) -> None:
+        # The base behaviour (no refusal): the world loads through a whole-file decrypt and streams.
+        self.assertIsNotNone(smoke.paged_world_verdict("refusal", 1, dict(self.STREAMED, status="failed"), ""))
+        self.assertIsNotNone(smoke.paged_world_verdict("refusal", 0, dict(self.STREAMED), ""))
+
+
+class PagedWorldExportDirectoryTests(unittest.TestCase):
+    """The game starts from a directory holding only the binary and its PCK (#1632)."""
+
+    def test_exactly_binary_and_pack_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            exported = out / "gs_export_smoke.exe"
+            exported.write_bytes(b"x")
+            (out / "gs_export_smoke.pck").write_bytes(b"x")
+            self.assertIsNone(smoke.exported_directory_error(out, exported))
+
+    def test_a_loose_world_or_a_missing_pack_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            exported = out / "gs_export_smoke.x86_64"
+            exported.write_bytes(b"x")
+            self.assertIsNotNone(smoke.exported_directory_error(out, exported))
+            (out / "gs_export_smoke.pck").write_bytes(b"x")
+            (out / "export_paged_world.gsplatworld").write_bytes(b"x")
+            self.assertIsNotNone(smoke.exported_directory_error(out, exported))
+
+    def test_paged_flags_are_validated_before_any_work(self) -> None:
+        self.assertEqual(smoke.main(["--pck-encryption", "all"]), smoke.EXIT_FAIL)
+        self.assertEqual(
+            smoke.main(["--paged-world", "--expect-stock-template-failure"]), smoke.EXIT_FAIL
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

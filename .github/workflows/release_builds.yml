@@ -1139,6 +1139,36 @@ jobs:
             exit 1
           }
 
+      - name: Paged-world export smoke -- a V4 paged world streams from the PCK (#1632)
+        run: |
+          # Generates a synthetic V4 paged world in the test project (gitignored),
+          # imports, exports and starts the game from a directory holding only the
+          # binary and its .pck. export_paged_world_probe.gd requires
+          # hlod_reason=active, lit pixels and at least one successful page read
+          # AFTER a camera move to leaves the first view did not need, with no
+          # failed read. Then the two PCK encryption modes: the package excluded
+          # from encryption must stream the same way; a package encrypted in the
+          # PCK must be refused at load with v4_encrypted_pack_unsupported (a whole-
+          # file decrypt per open is not paging). The refusal run is the mutation
+          # control: without the reader's check the encrypted world loads, and the
+          # probe fails it.
+          for mode in none all-but-world all; do
+            skip_import=""
+            if [ "$mode" != "none" ]; then skip_import="--skip-import"; fi
+            python3 tests/runtime/run_export_smoke.py \
+              --target linux \
+              --editor-binary "${{ steps.unpack.outputs.editor }}" \
+              --template "${{ steps.unpack.outputs.template }}" \
+              --require-binaries \
+              --paged-world \
+              --pck-encryption "$mode" \
+              $skip_import || {
+              rc=$?
+              echo "::error::Paged-world export smoke failed for --pck-encryption $mode (exit $rc). Read the [EXPORT_SMOKE_METRICS] line: reads_after_move, hlod_reason and read_failures for the streaming modes; status and the v4_encrypted_pack_unsupported reason for mode 'all'."
+              exit 1
+            }
+          done
+
       # #875 -- must run even when the job failed: an export smoke failure is exactly
       # the result whose attribution this decides. Exits 75 (not 1) when the run is
       # void, so it cannot be read as a test failure.
