@@ -560,7 +560,8 @@ TEST_SUITE("[Gaussian Splatting Integration]") {
         CHECK_FALSE(error_capture.has_message_containing("Only local devices can submit and sync"));
         // One message is the harness, not the submission path: the present target (gs_test_present_target.h) has no
         // RendererSceneRender behind it, so no scene uniform buffer exists and the tile renderer reports binding its
-        // ABI-sized fallback. It is excused by its exact text and only that one; every other error or warning fails.
+        // ABI-sized fallback. It is excused by its exact text, only in this case and only until #1643 gives the present
+        // target a scene uniform buffer; every other error or warning fails.
         const String harness_scene_uniform_fallback =
                 "[TileRenderer] Resolve lighting set 2 binding 0 (SceneDataBlock) using fallback: scene_uniform_buffer RID is invalid";
         Vector<String> unexpected;
