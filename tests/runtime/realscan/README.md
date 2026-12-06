@@ -144,6 +144,15 @@ peaked at 10.8 GB, it wrote a 10.8 GB package, and the Godot allocator peaked at
 `max_ram_gb` above that). Disk: tiles (about 9 GB), plain world, package and
 scratch exist at the same time, about 40 GB for the reef.
 
+With this tool on master (2026-12-06, a `dev_build=yes` binary, 8 workers),
+two reef tiles given as ready tiles (18,429,207 splats): merge 331 s, verify
+264 s (within tolerance), bake 46 min with a 0.99 GB scratch peak, a 2.8 GB
+builder reservation and a 372 MB allocator peak, a 0.99 GB package with 2,415
+nodes, which loaded with the same node count. Per splat that bake was about
+four times slower than the reef's (whose binary build options were not
+recorded); a dev build is unoptimized, so prefer an optimized `tests=yes`
+binary for a large world.
+
 ## Rules
 
 - **Scans are read-only.** The compose case switches the PLY loader's
