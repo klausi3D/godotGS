@@ -3445,7 +3445,11 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Camera-
 
     // The published order is the depth order (as in the strict sibling), never the cull order 1, 0.
     const Vector<uint32_t> sorted_indices = read_renderer_sort_indices(renderer, 2);
-    REQUIRE(sorted_indices.size() == 2);
+    if (sorted_indices.size() != 2) {
+        FAIL("expected 2 published sort indices, got ", sorted_indices.size());
+        renderer.unref();
+        return;
+    }
     CHECK(sorted_indices[0] == 0);
     CHECK(sorted_indices[1] == 1);
 
