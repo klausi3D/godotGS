@@ -5132,7 +5132,7 @@ page explains how known-failing module tests are tracked in-repo instead of in
 memory, and how the CI harness treats them.</p>
 <blockquote>
 <p><strong>Not authoritative.</strong> This page is a human-readable mirror. The authoritative
-source is the JSON manifest <a href="https://github.com/klausi3D/godotGS/blob/86548eb02a5360a6cd007ef0fc87e200c77b769b/tests/ci/quarantine_manifest.json"><code>tests/ci/quarantine_manifest.json</code></a>
+source is the JSON manifest <a href="https://github.com/klausi3D/godotGS/blob/6ee2e93f73b7d06e035ced2de7f5eb0d329dd98d/tests/ci/quarantine_manifest.json"><code>tests/ci/quarantine_manifest.json</code></a>
 and the harness logic in <code>tests/ci/run_module_tests.py</code>. When this page and the
 JSON/harness disagree, the JSON and harness win. The design rationale lives in
 the ADR <a href="../../architecture/adr-test-quarantine-manifest/"><code>docs/architecture/adr-test-quarantine-manifest.md</code></a>.</p>
@@ -5518,6 +5518,26 @@ they drive, <code>tile_instance_buffer_missing</code>), <code>GPUBufferManager
 allocate_gaussian_buffer flag ...</code> (its contract cites the deleted painterly path),
 <code>GPU Sorting Performance</code> (a wall-clock benchmark), <code>Debug projection ... golden
 gradient</code> and the 35 <code>test_renderer_pipeline.h</code> cases (#906).</p>
+<p><strong>PR-Q2, same expiry, no renewal.</strong> 14 more cases left by running (41 -&gt; 27 cases, 6 -&gt;
+5 declarations):</p>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>new home</th>
+<th>cases and what was wrong</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPU batch <code>RendererPipeline</code> (required)</td>
+<td>twelve <code>test_renderer_pipeline.h</code> host/cull/sort cases (#906), retagged <code>[RendererPipeline][SceneTree]</code> like the #694 cases so the listener gives them a RenderingServer; their precondition skips are FAILs. Four failed once they ran: the telemetry case read the per-frame snapshot without closing a frame; the remap case expected <code>lod[1]</code> to carry the remap generation, which #1528 repurposed; the camera-stable case pinned a shortcut the sorter deliberately dropped (<code>render_sorting_orchestrator.cpp:1251-1258</code>) and now pins the forced re-sort; the strict-refusal case asserted an empty scratch vector instead of an unwritten payload</td>
+</tr>
+<tr>
+<td>GPU batch <code>Integration</code></td>
+<td><code>Full pipeline execution with 100K splats</code> and <code>Shared submission device ...</code> (#1122) draw through the one route on the present target (<code>gs_test_route_render.h</code>, C2b) instead of the raw-buffer <code>TileRenderer::render()</code> path, with the path (b) check after the warm-up</td>
+</tr>
+</tbody>
+</table></div>
 <h3 id="tracking-issue-liveness-checked-offline">Tracking-issue liveness, checked offline<a class="headerlink" href="#tracking-issue-liveness-checked-offline" title="Permanent link">¶</a></h3>
 <p>Every <code>issue_url</code> in either array must reference an issue that a human has
 verified <strong>OPEN</strong>, listed in <code>ISSUES_VERIFIED_OPEN</code> in the guard. A declaration
