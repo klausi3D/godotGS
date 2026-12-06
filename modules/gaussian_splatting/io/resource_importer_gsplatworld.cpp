@@ -377,6 +377,15 @@ static Error _write_paged_world_copy(const String &p_source_file, const String &
 		r_reason = "paged_v4_source_load_failed";
 		return err != OK ? err : ERR_FILE_CORRUPT;
 	}
+	{
+		// A tree with instances or top-level nodes cannot be written as V4 (the writer refuses it), and baking it again would
+		// drop those tables: refuse it, with its own reason.
+		const GaussianSplatHlodTree &tree = world->get_hlod_tree();
+		if (!tree.instances.is_empty() || !tree.top_level_nodes.is_empty()) {
+			r_reason = "paged_v4_instanced_tree_unsupported";
+			return ERR_UNAVAILABLE;
+		}
+	}
 	if (!p_info.has_hlod || !world->has_hlod_tree()) {
 		err = world->bake_hlod();
 		if (err != OK) {
@@ -387,7 +396,8 @@ static Error _write_paged_world_copy(const String &p_source_file, const String &
 	const String temp_file = p_dest_file + ".v4tmp";
 	err = GaussianSplatHlodPagedSource::write_package(**world, temp_file, r_reason);
 	if (err != OK && p_info.has_hlod && r_reason.contains("hlod_requires_resident_complete_uninstanced_tree")) {
-		// An HLOD source whose tree the snapshot cannot take as loaded (its interior is not resident): bake it in memory.
+		// An HLOD source whose tree the snapshot cannot take as loaded (its interior is not resident; instanced trees were
+		// refused above): bake it in memory.
 		err = world->bake_hlod();
 		if (err != OK) {
 			r_reason = "paged_v4_bake_failed";

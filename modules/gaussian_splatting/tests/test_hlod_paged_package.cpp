@@ -1281,6 +1281,42 @@ struct ScopedImportErrors : public ErrorHandlerList {
 	}
 };
 
+// Codex P2 on #1641: an HLOD source whose tree carries instance and top-level node tables is refused with its own reason,
+// never baked again (which would drop those tables) and never written.
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the paged V4 import option refuses an instanced HLOD source instead of dropping its instances (N1b)") {
+	Ref<GaussianSplatWorld> world = make_world(20000, 0);
+	GS_NEED(world->bake_hlod() == OK);
+	GaussianSplatHlodTree tree = world->get_hlod_tree();
+	GaussianSplatHlodNode top;
+	top.cell = tree.nodes[0].cell;
+	tree.top_level_nodes.push_back(top);
+	GaussianSplatHlodInstance instance;
+	instance.instance_key = 42u;
+	instance.asset_uid = 7;
+	tree.instances.push_back(instance);
+	world->set_hlod_tree(std::move(tree));
+	GS_NEED(world->get_hlod_tree().instances.size() == 1u);
+	const String source = temp_path("instanced_source");
+	GS_NEED(ResourceSaver::save(world, source) == OK);
+	{
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		Error err = ERR_BUG;
+		Ref<GaussianSplatWorld> reloaded = loader.load_resident(source, &err);
+		GS_NEED(err == OK && reloaded.is_valid() && reloaded->get_hlod_tree().instances.size() == 1u); // the source keeps them
+	}
+	Ref<ResourceImporterGSplatWorld> importer;
+	importer.instantiate();
+	const String base = temp_path("instanced_out").get_basename();
+	Error err = ERR_BUG;
+	ScopedImportErrors errors;
+	const String out = import_with(importer, source, base, true, err);
+	CHECK(err == ERR_UNAVAILABLE);
+	CHECK_FALSE(FileAccess::exists(out));
+	CHECK_FALSE(FileAccess::exists(out + ".v4tmp"));
+	CHECK_MESSAGE(errors.any_contains("previous import is unchanged", "paged_v4_instanced_tree_unsupported"), "no error names the refusal");
+	DirAccess::remove_absolute(source);
+}
+
 // N1b: a bake, a snapshot or a package write that fails part way leaves the last valid import byte-identical and no temp
 // file, and says so at error level with the cause. The failures are the real allocation sites, forced.
 TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] an aborted paged V4 import keeps the last valid import and says why (N1b)") {
