@@ -60,7 +60,6 @@
       "snapshot|CHECK|821cc119f9",
       "snapshot|CHECK|d5d3c548cd",
       "sorted_indices|REQUIRE|37dc6554e0",
-      "sorted_indices|REQUIRE|6be13a5132",
       "sorted_indices|REQUIRE|6be13a5132"
     ],
     "modules/gaussian_splatting/tests/test_resident_atlas_budget.h": [

@@ -2861,6 +2861,9 @@ class SizeIndexBaselineIntegrity(unittest.TestCase):
         hint cases keep stable fallback reasons and chunk counts".
         The current corpus is therefore 48 = 41 straight-line + 7 other-bound;
         pin the reduced inventory without changing detection or allowed additions.
+        PR-Q2 (#906) fixed one more straight-line site with a failure-and-return
+        bounds guard: sorted_indices[0] in the camera-stable forced re-sort case of
+        test_renderer_pipeline.h -> 47 = 40 straight-line + 7 other-bound.
         """
         found, errors = GUARD.scan_all_size_index()
         self.assertEqual(errors, [])
@@ -2868,12 +2871,12 @@ class SizeIndexBaselineIntegrity(unittest.TestCase):
         straight = [s for s in sites if s[6] == GUARD._CLASS_STRAIGHT_LINE]
         other = [s for s in sites if s[6] == GUARD._CLASS_OTHER_BOUND]
         under = [s for s in sites if s[6] == GUARD._CLASS_UNDER_BOUND]
-        self.assertEqual(len(straight), 41)
+        self.assertEqual(len(straight), 40)
         self.assertEqual(len(other), 7)
         # Round 6's population is EMPTY on this corpus, and pinned at zero so that
         # a site whose guard proves too small a bound cannot appear unremarked.
         self.assertEqual(len(under), 0)
-        self.assertEqual(len(sites), 48)
+        self.assertEqual(len(sites), 47)
 
     def test_the_named_concentrations_in_issue_844_reconcile_exactly(self):
         """#844 names three files by count. All three match the straight-line
@@ -2882,7 +2885,8 @@ class SizeIndexBaselineIntegrity(unittest.TestCase):
         found, _ = GUARD.scan_all_size_index()
         # Keyed by repo-relative path, not basename, since GS-AUDIT-TEST-003.
         expected = {
-            "modules/gaussian_splatting/tests/test_renderer_pipeline.h": 7,
+            # 7 -> 6: PR-Q2 bounds-guarded the camera-stable forced re-sort case's sorted_indices.
+            "modules/gaussian_splatting/tests/test_renderer_pipeline.h": 6,
             "modules/gaussian_splatting/tests/test_resident_atlas_budget.h": 7,
             "modules/gaussian_splatting/tests/test_gaussian_importance.h": 5,
         }
