@@ -1656,7 +1656,7 @@ TEST_CASE("[GaussianSplatting] Clearing a resident instance contract drops resid
 	CHECK_FALSE(renderer->has_instance_pipeline_buffers());
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Clearing a resident instance contract frees tracked resident atlas buffers") {
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Clearing a resident instance contract frees tracked resident atlas buffers") {
 	RenderingServer *rs = RenderingServer::get_singleton();
 	if (rs == nullptr) {
 		MESSAGE("Skipping test - Rendering server unavailable");
@@ -2356,7 +2356,7 @@ TEST_CASE("[GaussianSplatting] Upload coalescing planner stops at partial or non
     CHECK(plan.total_bytes == slot_bytes);
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] World static chunks keep streaming instance buffers ready without SceneDirector instances") {
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] World static chunks keep streaming instance buffers ready without SceneDirector instances") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
         MESSAGE("Skipping test - Rendering server unavailable");
@@ -2524,7 +2524,7 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] World static chunks keep streaming i
     renderer.unref();
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Dynamic handle warmup publishes explicit streaming-not-ready skips") {
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Dynamic handle warmup publishes explicit streaming-not-ready skips") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
         MESSAGE("Skipping test - Rendering server unavailable");
@@ -2588,7 +2588,7 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Dynamic handle warmup publishes expl
     renderer.unref();
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Missing renderer data publishes an explicit streaming-not-ready skip") {
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Missing renderer data publishes an explicit streaming-not-ready skip") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
         MESSAGE("Skipping test - Rendering server unavailable");
@@ -2723,7 +2723,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Streami
 // instance contract through path (b), the resident direct publisher (route not NOT_FEASIBLE, backend policy resident,
 // buffers and contract ready), which PR-11a-3 deletes. Despite its name it never asserted the absence of a pivot.
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Static layout fallback publishes typed validator-aligned diagnostics") {
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Static layout fallback publishes typed validator-aligned diagnostics") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
         MESSAGE("Skipping test - Rendering server unavailable");
@@ -2896,7 +2896,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Global 
     renderer.unref();
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Streaming indices validate against buffer capacity") {
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Streaming indices validate against buffer capacity") {
 	RenderingServer *rs = RenderingServer::get_singleton();
 	if (rs == nullptr) {
 		MESSAGE("Skipping test - Rendering server unavailable");
@@ -4175,7 +4175,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage r
     renderer.unref();
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Stage results report streaming not-ready instead of painterly fallback") {
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage results report streaming not-ready instead of painterly fallback") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
         MESSAGE("Skipping test - Rendering server unavailable");
@@ -4512,7 +4512,7 @@ static bool create_test_render_buffers(const Vector2i &p_internal_resolution, RI
     return true;
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Renderer teardown reaches zero owned GPU resources before device manager shutdown") {
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Renderer teardown reaches zero owned GPU resources before device manager shutdown") {
 	RenderingServer *rs = RenderingServer::get_singleton();
 	if (rs == nullptr) {
 		MESSAGE("Skipping test - Rendering server unavailable");
