@@ -1142,10 +1142,21 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#example-turn-an-imported-world-into-a-paged-world" class="md-nav__link">
+  <a href="#import-a-world-as-a-paged-package" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Example: turn an imported world into a paged world
+        Import a world as a paged package
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#example-turn-an-imported-world-into-a-paged-world-with-a-script" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: turn an imported world into a paged world with a script
       
     </span>
   </a>
@@ -4974,10 +4985,21 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#example-turn-an-imported-world-into-a-paged-world" class="md-nav__link">
+  <a href="#import-a-world-as-a-paged-package" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Example: turn an imported world into a paged world
+        Import a world as a paged package
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#example-turn-an-imported-world-into-a-paged-world-with-a-script" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: turn an imported world into a paged world with a script
       
     </span>
   </a>
@@ -5106,7 +5128,7 @@
 
 
 <h1 id="large-worlds-hlod">Large Worlds (HLOD)<a class="headerlink" href="#large-worlds-hlod" title="Permanent link">¶</a></h1>
-<p><em>Last verified: 2026-12-05, against <code>d1852f1dfff</code> with the N1 change (#1549).</em></p>
+<p><em>Last verified: 2026-12-06, against <code>d93883824d1</code> with the N1b import option (#1549).</em></p>
 <div class="admonition info">
 <p class="admonition-title">Scope</p>
 <p>For users who want to render splat worlds that are too large to draw in full every frame,
@@ -5156,7 +5178,7 @@ snapshot. No project setting needs to change.</p>
 </tr>
 <tr>
 <td>A world with an HLOD tree over a <strong>file-backed</strong> payload</td>
-<td>Does <strong>not</strong> take the HLOD route. This is what the editor's import of a plain, uncompressed <code>.gsplatworld</code> produces: the importer bakes a tree, but the payload stays in the file. The world draws on the older <a href="../streaming/">chunk-streaming route</a> without HLOD level of detail, and says so: <code>hlod_reason</code> is <code>hlod_file_backed_tree_needs_paged_bake</code>, the render stat <code>hlod_file_backed_tree_refusals_total</code> counts it, and the node warns once. Save it as a paged package to take the route.</td>
+<td>Does <strong>not</strong> take the HLOD route. This is what the editor's import of a plain, uncompressed <code>.gsplatworld</code> produces: the importer bakes a tree, but the payload stays in the file. The world draws on the older <a href="../streaming/">chunk-streaming route</a> without HLOD level of detail, and says so: <code>hlod_reason</code> is <code>hlod_file_backed_tree_needs_paged_bake</code>, the render stat <code>hlod_file_backed_tree_refusals_total</code> counts it, and the node warns once. Import it with the paged V4 option, or save it as a paged package, to take the route (see below).</td>
 </tr>
 </tbody>
 </table></div>
@@ -5165,9 +5187,28 @@ importer) does not take the HLOD route either: it stays on the chunk-streaming r
 scheduled for removal.</p>
 <p>The project setting <code>rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled</code> (on by default)
 is the opt-out.</p>
-<h3 id="example-turn-an-imported-world-into-a-paged-world">Example: turn an imported world into a paged world<a class="headerlink" href="#example-turn-an-imported-world-into-a-paged-world" title="Permanent link">¶</a></h3>
-<p>Import the plain world first (copy <code>city.gsplatworld</code> into the project). Then run this
-<code>EditorScript</code> once:</p>
+<h3 id="import-a-world-as-a-paged-package">Import a world as a paged package<a class="headerlink" href="#import-a-world-as-a-paged-package" title="Permanent link">¶</a></h3>
+<p>Select the <code>.gsplatworld</code> in the FileSystem dock, and in the Import dock set <strong>Hlod &gt; Output
+Format</strong> to <strong>Paged V4 Package</strong>, then click <strong>Reimport</strong>. The importer loads the world, bakes
+its HLOD tree and writes a paged package instead of the streamable copy, so the world takes the
+HLOD route. The default, <strong>Streamable Copy</strong>, is unchanged.</p>
+<ul>
+<li>The import metadata reads <code>output_format</code> <code>paged_v4</code> and <code>payload_mode</code> <code>paged_hlod</code>.</li>
+<li>If anything fails (the bake, the package write, or the size limit below), the import fails
+  with the cause in the error output. The previous import stays as it was. The importer never
+  falls back to the streamable copy.</li>
+<li><strong>Size limit.</strong> Writing a package in the editor holds the world in memory and needs its HLOD
+  snapshot to fit the route's CPU limit of 1 GiB. On a dev build, a synthetic world without
+  higher-order SH imported at 750,000 splats and was refused at 1,000,000
+  (<code>hlod_cpu_admission_limit</code>). Spherical harmonics lower the limit. Over the limit, build the
+  package out of core with <code>GaussianSplatHlodAutoTree.build()</code>, which reads a plain v3 GSQ world;
+  see its class documentation.</li>
+<li><strong>Cost.</strong> At 750,000 splats the import took about 10 s. The Godot allocator peaked about
+  380 MB above its level before the import. The package was 121 MB. While the import runs, it
+  needs disk for two temporary copies of the package next to the imported file.</li>
+</ul>
+<h3 id="example-turn-an-imported-world-into-a-paged-world-with-a-script">Example: turn an imported world into a paged world with a script<a class="headerlink" href="#example-turn-an-imported-world-into-a-paged-world-with-a-script" title="Permanent link">¶</a></h3>
+<p>The same in an <code>EditorScript</code>, after importing the plain world with the default option:</p>
 <div class="highlight"><pre><span></span><code><span class="err">@</span><span class="k">tool</span>
 <span class="k">extends</span><span class="w"> </span><span class="n">EditorScript</span>
 
@@ -5189,10 +5230,11 @@ unchanged, so it survives an editor restart and a reimport. A damaged package fa
 with the reader's reason in the error output, and the previous import stays in place. Assign
 the paged file to the <code>world</code> property of a <code>GaussianSplatWorld3D</code>;
 <code>get_render_stats()["hlod_reason"]</code> reads <code>active</code> once the route draws it.</p>
-<p><code>save_hlod_paged()</code> holds the whole world in memory while it writes, within the route's 1 GiB
-snapshot limit. To bake worlds that do not fit in memory, the module has an out-of-core builder
-for plain GSQ worlds (<code>GaussianSplatHlodAutoTree</code>) and an offline bake script
-(<code>scripts/bake_gsplatworld_offline.py</code>); see their class documentation.</p>
+<p><code>save_hlod_paged()</code> holds the whole world in memory while it writes and has the same size limit
+as the import option. To build a paged package for a world that does not fit, use the
+out-of-core builder for plain GSQ worlds, <code>GaussianSplatHlodAutoTree</code>. The offline bake script
+(<code>scripts/bake_gsplatworld_offline.py</code>) prepares a resident bake; it does not write a paged
+package. See their class documentation.</p>
 <h3 id="exporting-a-project-with-a-paged-world">Exporting a project with a paged world<a class="headerlink" href="#exporting-a-project-with-a-paged-world" title="Permanent link">¶</a></h3>
 <p>The export ships the imported package (<code>res://.godot/imported/&lt;name&gt;.gsplatworld-&lt;hash&gt;.gsplatworld</code>)
 in the PCK unchanged, and the exported game streams node payloads from the pack. Nothing has to
