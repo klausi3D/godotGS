@@ -884,7 +884,10 @@ jobs:
         run: python3 tests/ci/runner_gpu_contention.py postflight
 
       # Every step's record -> one lane verdict, verdict.json, the section 9.1
-      # exit code (PASS 0, FAIL 1, INVALID 2, NOT_RUN 3, VOID 75).
+      # exit code (PASS 0, FAIL 1, INVALID 2, NOT_RUN 3, VOID 75). A full run
+      # also requires the BV-09 gate verdict: the step exits with the worse of
+      # the two (job_verdict), so a gate verdict that is not PASS fails the job.
+      # The uploads below still run (if: always()).
       - name: Lane verdict (every step, MISSING when it wrote no record)
         if: ${{ always() && inputs.mode != 'flythrough_hlod' }}
         run: |

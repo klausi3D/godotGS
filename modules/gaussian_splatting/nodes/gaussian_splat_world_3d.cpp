@@ -1156,6 +1156,9 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     if (route_plan.reason == "hlod_world_transform_unsupported") {
         ++gs_hlod_world_placement::transform_refusals(); // The counted refusal (render stat hlod_world_transform_refusals_total).
     }
+    if (route_plan.reason == gs_hlod_auto_route::FILE_BACKED_TREE_REASON) {
+        ++gs_hlod_auto_route::file_backed_tree_refusals(); // The counted refusal (render stat hlod_file_backed_tree_refusals_total).
+    }
     if (submission.hlod_reason.is_empty()) {
         submission.hlod_reason = route_inputs.demoted
                 ? String(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) + hlod_auto_route_demoted_cause
@@ -1200,9 +1203,19 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             !submission.hlod_reason.begins_with(gs_hlod_auto_route::AUTO_ROUTE_DEMOTED_PREFIX) &&
             submission.hlod_reason != hlod_auto_route_warned_reason) {
         hlod_auto_route_warned_reason = submission.hlod_reason;
-        WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' has an HLOD tree but does not take the HLOD route (%s); it draws on the %s route. "
-                           "Set rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled = false to silence this.",
-                String(get_path()), submission.hlod_reason, route_policy_streaming ? "chunk-streaming" : "resident"));
+        if (submission.hlod_reason == gs_hlod_auto_route::FILE_BACKED_TREE_REASON) {
+            // N1 (#1549, #1503): a tree over a file-backed payload is what the editor importer writes for a streamable
+            // source, so this is the large world most projects have. Name the way onto the route, not only the refusal.
+            WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' has an HLOD tree over a file-backed payload (%s), which the HLOD route "
+                               "cannot read; it draws on the %s route without HLOD level of detail. Save the world as a paged "
+                               "package (version 4, GaussianSplatWorld.save_hlod_paged()) and assign that file to take the "
+                               "HLOD route; see docs/features/large-worlds.md.",
+                    String(get_path()), submission.hlod_reason, route_policy_streaming ? "chunk-streaming" : "resident"));
+        } else {
+            WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' has an HLOD tree but does not take the HLOD route (%s); it draws on the %s route. "
+                               "Set rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled = false to silence this.",
+                    String(get_path()), submission.hlod_reason, route_policy_streaming ? "chunk-streaming" : "resident"));
+        }
     }
     const String world_path = world->get_path();
     if (!world_path.is_empty()) {

@@ -1,6 +1,6 @@
 # Large Worlds (HLOD)
 
-_Last verified: 2026-12-05, against `177ccabbf13`._
+_Last verified: 2026-12-05, against `d1852f1dfff` with the N1 change (#1549)._
 
 !!! info "Scope"
     For users who want to render splat worlds that are too large to draw in full every frame,
@@ -34,22 +34,26 @@ flowchart LR
 ## How a world gets onto the HLOD route
 
 A `GaussianSplatWorld3D` takes the HLOD route by default when its world can carry an HLOD
-snapshot. No project setting needs to change. There are three ways to get there:
+snapshot. No project setting needs to change.
 
 | World | What happens |
 | --- | --- |
 | A world with an HLOD tree over a payload in memory | Takes the HLOD route. Bake the tree with `GaussianSplatWorld.bake_hlod()`. |
-| A **paged** world (version 4 package) | Takes the HLOD route and reads node payloads from the file on demand, so the world does not have to fit in memory. Write one from a baked world with `GaussianSplatWorld.save_hlod_paged()`. |
+| A **paged** world (version 4 package) | Takes the HLOD route and reads node payloads from the file on demand, so the world does not have to fit in memory. Write one with `GaussianSplatWorld.save_hlod_paged()` (see the example below). The editor imports it unchanged. |
 | A world in memory **without** a tree | Gets an automatic tree when it is submitted, if it fits a fixed budget (300,000 source splats, 1 GiB of bake memory, 5 s). Over the budget, the world keeps its old route and reports why. Bake larger worlds offline. |
+| A world with an HLOD tree over a **file-backed** payload | Does **not** take the HLOD route. This is what the editor's import of a plain, uncompressed `.gsplatworld` produces: the importer bakes a tree, but the payload stays in the file. The world draws on the older [chunk-streaming route](streaming.md) without HLOD level of detail, and says so: `hlod_reason` is `hlod_file_backed_tree_needs_paged_bake`, the render stat `hlod_file_backed_tree_refusals_total` counts it, and the node warns once. Save it as a paged package to take the route. |
 
-A streamed world without a tree (an uncompressed `.gsplatworld` read from disk) does not take
-the HLOD route yet: it stays on the older [chunk-streaming route](streaming.md), which is
+A streamed world without a tree (an uncompressed `.gsplatworld` read from disk without the
+importer) does not take the HLOD route either: it stays on the chunk-streaming route, which is
 scheduled for removal.
 
 The project setting `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` (on by default)
 is the opt-out.
 
-### Example: bake and save a paged world
+### Example: turn an imported world into a paged world
+
+Import the plain world first (copy `city.gsplatworld` into the project). Then run this
+`EditorScript` once:
 
 ```gdscript
 @tool
@@ -57,18 +61,31 @@ extends EditorScript
 
 func _run() -> void:
 	var world: GaussianSplatWorld = load("res://worlds/city.gsplatworld")
-	if world.bake_hlod() != OK or not world.has_hlod_tree():
+	# The imported copy reads its payload and its tree's coarser levels from the file. Writing a paged
+	# package needs both in memory: load the payload, then bake the tree again in memory.
+	if not world.has_resident_gaussian_data() and world.materialize_resident_gaussian_data() != OK:
+		push_error("The world does not fit in memory; use the offline bake script instead")
+		return
+	if world.bake_hlod() != OK:
 		push_error("HLOD bake failed")
 		return
-	print(world.get_hlod_info())
 	if world.save_hlod_paged("res://worlds/city_paged.gsplatworld") != OK:
-		push_error("Paged save failed")
+		push_error("Paged save failed (see the error output for the reason)")
 ```
 
-Assign the paged file to the `world` property of a `GaussianSplatWorld3D`. To bake worlds that
-do not fit in memory, the module has an out-of-core builder for plain GSQ worlds
-(`GaussianSplatHlodAutoTree`) and an offline bake script
+The editor imports `city_paged.gsplatworld` as soon as it appears; the package is copied
+unchanged, so it survives an editor restart and a reimport. A damaged package fails to import
+with the reader's reason in the error output, and the previous import stays in place. Assign
+the paged file to the `world` property of a `GaussianSplatWorld3D`;
+`get_render_stats()["hlod_reason"]` reads `active` once the route draws it.
+
+`save_hlod_paged()` holds the whole world in memory while it writes, within the route's 1 GiB
+snapshot limit. To bake worlds that do not fit in memory, the module has an out-of-core builder
+for plain GSQ worlds (`GaussianSplatHlodAutoTree`) and an offline bake script
 (`scripts/bake_gsplatworld_offline.py`); see their class documentation.
+
+Exporting a project with a paged world is not verified yet
+([#1632](https://github.com/klausi3D/godotGS/issues/1632)).
 
 ## Tuning and diagnostics
 

@@ -30,6 +30,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **V4 paged worlds import in the editor; a tree over a file-backed payload says why it is not on the HLOD route**
+  (N1, #1549, #1503). The world importer refused every V4 paged package with `ERR_FILE_CORRUPT` (its v1-v3 header check ran
+  before the loader), so a paged world loaded directly but never under `res://`. It now hands V4 to the strict paged reader
+  and copies the package unchanged (`payload_mode` `paged_hlod`, `hlod_skip_reason` `paged_v4_source`); a damaged package
+  fails with the reader's error and reason, and the previous import stays. The importer's format version is 7, so a V4
+  source whose import failed before imports again. A world whose HLOD tree is over a file-backed payload (what the importer
+  writes for a plain, uncompressed source) cannot be snapshotted by the route; it used to keep the chunk-streaming route
+  silently. It still draws there, but now reports `hlod_reason` `hlod_file_backed_tree_needs_paged_bake`, is counted in the
+  render stat `hlod_file_backed_tree_refusals_total`, and the node warns once with the way to a paged package
+  (`save_hlod_paged()`). docs/features/large-worlds.md shows the import, convert and reimport flow.
 - **A view the HLOD route refuses draws no world splat on a whole-tree world either** (one-route ADR §12.7, PR-11a-1).
   Path (c), the canonical GPU-culled whole-tree copy of the HLOD bundle, is deleted. A resident (whole-tree) HLOD world
   used to draw that copy in every view the route refused: a budget or ledger refusal (`route_memory_limit`,

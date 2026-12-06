@@ -13,6 +13,7 @@
 #include "../logger/gs_logger.h"
 #include "gaussian_splat_world_io.h"
 #include "gaussian_splat_world_format.h"
+#include "gaussian_splat_world_paged.h"
 #include "gs_atomic_file_writer.h"
 #include <cstdint>
 
@@ -37,6 +38,7 @@ struct GSplatWorldHeaderInfo {
 	uint32_t version = 0;
 	bool has_hlod = false;
 	bool paged_chunks = false; // plain v3 bit 7 (BV-C5a)
+	bool paged_v4 = false; // a V4 paged HLOD package (#1549); its counts come from the loaded world, not this header
 	bool compressed = false;
 	bool resident_payload = false;
 	uint32_t splat_count = 0;
@@ -82,6 +84,17 @@ static Error _validate_gsplatworld_header(const String &p_source_file, GSplatWor
 	}
 
 	const uint32_t version = file->get_32();
+	if (version == gs_world_paged::kVersion) {
+		// #1549: a V4 paged package. It has its own strict reader (io/gaussian_splat_world_paged.cpp), and the v1-v3 header
+		// selector refuses it by design, so it is not read here: import() runs that reader on the source and the output
+		// before accepting either, and a damaged package fails there with its own reason. The package is copied unchanged.
+		if (r_info) {
+			r_info->version = version;
+			r_info->has_hlod = true;
+			r_info->paged_v4 = true;
+		}
+		return OK;
+	}
 	const uint32_t flags = file->get_32();
 	gs_world_format::HeaderLayout header;
 	const Error header_error = gs_world_format::select_header(version, flags, file_size, header);
@@ -455,7 +468,8 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 			err = _copy_binary_file(p_source_file, save_path);
 		}
 	} else {
-		hlod_skip_reason = header_info.has_hlod ? String("source_already_hlod")
+		hlod_skip_reason = header_info.paged_v4 ? String("paged_v4_source")
+				: header_info.has_hlod             ? String("source_already_hlod")
 				: header_info.paged_chunks          ? String("paged_gsq_source")
 				: in_place                          ? String("destination_is_source")
 													: String("empty_world");
@@ -490,9 +504,18 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 		}
 		return final_err;
 	}
+	if (header_info.paged_v4) {
+		const Ref<GaussianSplatWorld> imported_paged = imported_world;
+		if (imported_paged.is_null() || !imported_paged->has_hlod_paged_source()) {
+			GS_LOG_ERROR_DEFAULT(vformat("GaussianSplatWorld importer: the V4 paged package %s did not load back as a paged world from %s",
+					p_source_file, save_path));
+			return ERR_FILE_CORRUPT;
+		}
+	}
 
 	if (r_metadata) {
 		// Paged GSQ chunks (bit 7) stream: the pack workers read and decode their pages (BV-C5b).
+		const Ref<GaussianSplatWorld> imported = imported_world;
 		const bool resident_only = header_info.compressed || header_info.resident_payload;
 		const String resident_only_reason = header_info.compressed
 				? String("compressed_world_has_no_random_access_chunks")
@@ -502,22 +525,29 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 		import_metadata[StringName("resource_path")] = save_path;
 		import_metadata[StringName("compressed")] = header_info.compressed;
 		import_metadata[StringName("paged_gsq_chunks")] = header_info.paged_chunks;
-		import_metadata[StringName("payload_mode")] = resident_only
-				? String("resident_only")
-				: String("streamable_uncompressed");
+		import_metadata[StringName("paged_v4")] = header_info.paged_v4;
+		// A V4 package reads its node payloads from the file on demand (#1549).
+		import_metadata[StringName("payload_mode")] = header_info.paged_v4 ? String("paged_hlod")
+				: resident_only                                            ? String("resident_only")
+																		   : String("streamable_uncompressed");
 		import_metadata[StringName("streamable")] = !resident_only;
 		import_metadata[StringName("resident_only_reason")] = resident_only_reason;
-		import_metadata[StringName("splat_count")] = static_cast<int64_t>(header_info.splat_count);
-		const Ref<GaussianSplatWorld> imported = imported_world;
+		// The V4 header is not read here (its counts are in the package's own layout): take them from the loaded world.
+		const bool from_world = header_info.paged_v4 && imported.is_valid();
+		import_metadata[StringName("splat_count")] = from_world ? static_cast<int64_t>(imported->get_splat_count())
+																: static_cast<int64_t>(header_info.splat_count);
 		import_metadata[StringName("chunk_count")] = imported.is_valid() ? static_cast<int64_t>(imported->get_chunk_count())
 																		  : static_cast<int64_t>(header_info.chunk_count);
 		import_metadata[StringName("hlod")] = imported.is_valid() ? imported->get_hlod_info() : Dictionary();
 		import_metadata[StringName("hlod_skip_reason")] = hlod_skip_reason;
 		// MF-2: the bake's Error code when hlod_skip_reason is "bake_failed", else OK (0).
 		import_metadata[StringName("hlod_bake_error")] = static_cast<int64_t>(hlod_bake_error);
-		import_metadata[StringName("sh_degree")] = static_cast<int64_t>(header_info.sh_degree);
-		import_metadata[StringName("sh_first_order")] = static_cast<int64_t>(header_info.sh_first_order);
-		import_metadata[StringName("sh_high_order")] = static_cast<int64_t>(header_info.sh_high_order);
+		import_metadata[StringName("sh_degree")] = from_world ? static_cast<int64_t>(imported->get_sh_degree())
+															  : static_cast<int64_t>(header_info.sh_degree);
+		import_metadata[StringName("sh_first_order")] = from_world ? static_cast<int64_t>(imported->get_sh_first_order_count())
+																   : static_cast<int64_t>(header_info.sh_first_order);
+		import_metadata[StringName("sh_high_order")] = from_world ? static_cast<int64_t>(imported->get_sh_high_order_count())
+																  : static_cast<int64_t>(header_info.sh_high_order);
 		*r_metadata = import_metadata;
 	}
 

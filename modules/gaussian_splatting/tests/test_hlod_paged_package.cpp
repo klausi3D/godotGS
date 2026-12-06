@@ -7,10 +7,12 @@ extern "C" int test_hlod_paged_package_cpp_force_link() { return 0; }
 #include "../io/gaussian_splat_world_format.h"
 #include "../io/gaussian_splat_world_io.h"
 #include "../io/gaussian_splat_world_paged.h"
+#include "../io/resource_importer_gsplatworld.h"
 #include "../io/gsq/gsq_codec.h"
 #include "../renderer/hlod_node_pack.h"
 #include "../renderer/hlod_node_streamer.h"
 #include "core/crypto/crypto_core.h"
+#include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/os/os.h"
 #include "core/os/time.h"
@@ -1066,5 +1068,94 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO] installing a resident tre
 	world->set_hlod_tree(std::move(resident_tree));
 	CHECK_FALSE(world->has_hlod_paged_source());
 }
+
+#ifdef TOOLS_ENABLED
+// #1549 (N1): the editor's world importer used to refuse every V4 package with ERR_FILE_CORRUPT (its v1-v3 header check
+// ran before the loader), so a paged world could be loaded directly but never imported under res://. Now the same valid
+// package imports, reimports (what an editor restart or a format-version bump runs) and loads back as a paged world the
+// route can snapshot; a damaged package fails with the strict reader's own error, and the previous import is untouched.
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the world importer imports and reimports a V4 package; a damaged one fails with the reader's error (#1549)") {
+	Fixture fx;
+	if (!build_fixture(fx, 20000, 12, 0.0f, "import")) { return; }
+	const Vector<uint8_t> good = read_all(fx.path);
+	GS_NEED(good.size() > int64_t(kHeaderBytes));
+	// Direct load: the runtime reader.
+	{
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		Ref<GaussianSplatWorld> direct = loader.load(fx.path, "", &err);
+		GS_NEED(err == OK && direct.is_valid() && direct->has_hlod_paged_source());
+	}
+	Ref<ResourceImporterGSplatWorld> importer;
+	importer.instantiate();
+	CHECK(importer->get_format_version() == 7);
+	const String save_base = temp_path("import_out").get_basename();
+	const String imported_path = save_base + ".gsplatworld";
+	HashMap<StringName, Variant> options;
+	// The world loaded from the first import stays alive (with a snapshot) across the reimport, as a scene open in the editor
+	// holds it: the paged reader opens the file per read and keeps no handle, so the atomic replace is not refused (#714).
+	Ref<GaussianSplatWorld> held;
+	Ref<GaussianSplatHlodRuntimeData> held_snapshot;
+	for (int pass = 0; pass < 2; ++pass) { // 0: the first import; 1: the reimport over the published copy.
+		CAPTURE(pass);
+		Variant metadata_variant;
+		const Error import_err = importer->import(ResourceUID::INVALID_ID, fx.path, save_base, options, nullptr, nullptr, &metadata_variant);
+		CHECK_MESSAGE(import_err == OK, "V4 import failed with error ", int(import_err));
+		if (import_err != OK) {
+			DirAccess::remove_absolute(imported_path);
+			return;
+		}
+		// The package is copied unchanged and loads back as a paged world, with the same tree.
+		CHECK(read_all(imported_path) == good);
+		Error load_err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		Ref<GaussianSplatWorld> imported = loader.load(imported_path, "", &load_err);
+		GS_NEED(load_err == OK && imported.is_valid());
+		CHECK(imported->has_hlod_paged_source());
+		CHECK(imported->get_hlod_tree().nodes.size() == fx.world->get_hlod_tree().nodes.size());
+		Ref<GaussianSplatHlodRuntimeData> snapshot;
+		String reason;
+		CHECK_MESSAGE(imported->capture_hlod_runtime_snapshot(snapshot, reason) == OK, "snapshot: ", reason.utf8().get_data());
+		CHECK((snapshot.is_valid() && snapshot->is_paged()));
+		if (pass == 0) {
+			held = imported;
+			held_snapshot = snapshot;
+		}
+		snapshot.unref();
+		imported.unref();
+		GS_NEED(metadata_variant.get_type() == Variant::DICTIONARY);
+		const Dictionary metadata = metadata_variant;
+		CHECK(bool(metadata.get("paged_v4", false)));
+		CHECK(String(metadata.get("payload_mode", String())) == String("paged_hlod"));
+		CHECK(String(metadata.get("hlod_skip_reason", String())) == String("paged_v4_source"));
+		CHECK(int64_t(metadata.get("splat_count", int64_t(-1))) == int64_t(fx.world->get_splat_count()));
+		CHECK(int64_t(metadata.get("sh_high_order", int64_t(-1))) == 12);
+	}
+	// A damaged package: one byte of the first index page changed, so the strict reader refuses it by its page digest.
+	Vector<uint8_t> damaged = good;
+	const uint64_t index_byte = rd64(good, 112) + kIndexPageHeaderBytes + 8u;
+	GS_NEED(index_byte < uint64_t(damaged.size()));
+	damaged.ptrw()[index_byte] ^= 0x5Au;
+	const String damaged_path = temp_path("import_damaged");
+	write_all(damaged_path, damaged);
+	Ref<GaussianSplatHlodPagedSource> source;
+	String reader_reason;
+	ERR_PRINT_OFF;
+	const Error reader_err = open_source(damaged_path, source, reader_reason);
+	const Error damaged_err = importer->import(ResourceUID::INVALID_ID, damaged_path, save_base, options, nullptr, nullptr, nullptr);
+	ERR_PRINT_ON;
+	CHECK_MESSAGE(reader_err != OK, "the damaged control is not damaged");
+	CHECK_FALSE(reader_reason.is_empty());
+	CHECK_MESSAGE(damaged_err == reader_err, "the importer did not fail with the reader's error (", int(damaged_err), " vs ", int(reader_err), ", ",
+			reader_reason.utf8().get_data(), ")");
+	CHECK(read_all(imported_path) == good); // The previous import is unchanged.
+	CHECK((held.is_valid() && held->has_hlod_paged_source()));
+	held_snapshot.unref();
+	held.unref();
+	DirAccess::remove_absolute(damaged_path);
+	DirAccess::remove_absolute(imported_path);
+	DirAccess::remove_absolute(fx.path);
+}
+#endif // TOOLS_ENABLED
 
 } // namespace TestHlodPagedPackage
