@@ -284,6 +284,16 @@ the V4 paged world reader reopens its package for node reads, so it refuses an
 encrypted entry (`v4_encrypted_pack_unsupported`) instead of loading the whole file
 on every read. Nothing upstream calls the query; pack loading is unchanged.
 
+### `core/object/worker_thread_pool.cpp` (+11)
+#1648 (PR-Q3, design record #1656): `_process_task()` decrements `pump_task_count`
+under `task_mutex` when a pump task completes. Upstream only increments it
+(godotengine/godot#108697). A process that creates and finishes several threaded
+RenderingServers therefore kept counting the finished ones. On a 4-thread pool the
+fifth one hit `CRASH_COND` "Reserve trick for worker thread pool failed" in
+`_add_task()`, and the process then hung. The five `[RenderThread]` doctest cases
+reach this point. Games and the editor create their pump tasks once per process, so
+only shutdown sees the change. Drop this patch when upstream fixes the count.
+
 ---
 
 ## Applying the Patch
