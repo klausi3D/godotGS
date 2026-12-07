@@ -949,7 +949,8 @@ public:
     // Package E1, PR-11a-3b-1: for every frame the route can own (paged world, world route, objects-only bundle), creates
     // (without drawing) what the publication needs before the route's first frame: the compositor scratch, which makes the
     // route's byte ledger exist, and for a paged world the first overlap seed. False with a reason (hlod_paged_* for paged,
-    // hlod_provisioning_needs_render_target / hlod_compositor_scratch_failed otherwise) when no render target exists.
+    // hlod_provisioning_needs_render_target, hlod_provisioning_needs_tile_renderer or hlod_compositor_scratch_failed
+    // otherwise) when no render target or no tile renderer exists.
     bool provision_hlod_route_frame(RenderSceneBuffersRD *p_render_buffers, String &r_reason);
     bool prepare_hlod_frame(const RenderFrameContext &p_context);
     bool get_hlod_owned_byte_upper_bound(uint64_t &r_bytes) const;
@@ -2324,6 +2325,9 @@ public:
     // Test-only (Codex P1 on #1571): runs once, right after the objects-only publisher collected its rows, so a test can
     // edit a node in the window between the row collection and the generation the bundle records for those rows.
     std::function<void()> test_hlod_objects_only_after_rows;
+    // Test-only (PR-11a-3b-2, owner decision 8): runs once at the start of the emergency brake, so a test can make the
+    // prepared bundle stale (an identity change) after the publication decided to keep it and before the brake decides.
+    std::function<void()> test_hlod_before_emergency_brake;
     bool test_hlod_publication_refuses(int p_failure);
     Dictionary test_observe_hlod_publication(int64_t p_request_id = 0);
     Dictionary test_hlod_foreign_device_publication();

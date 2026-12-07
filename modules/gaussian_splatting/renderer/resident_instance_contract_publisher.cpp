@@ -2189,6 +2189,9 @@ bool GaussianSplatRenderer::publish_hlod_bundle(bool p_relative) {
         if (change.reason == gs_hlod_bundle::ContractChangeReason::OBJECT_TAIL_OVERFLOW) {
             hlod_warn_tail_overflow(state, GaussianSplatSceneDirector::get_singleton()->get_instance_asset_generation_for_renderer(this));
         }
+#ifdef TESTS_ENABLED
+        ++state.hlod_test_stale_bundle_bind_refusals;
+#endif
         if (state.hlod_objects_only) {
             release_hlod_resources();
             state.hlod_reason = "hlod_objects_only_identity_or_readiness_changed";
@@ -2632,7 +2635,11 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
     RenderingDevice *rd = get_device_state().rd;
     Ref<TileRenderer> tile = tile_renderer_state.renderer;
     OutputCompositor *compositor = subsystem_state.output_compositor.ptr();
-    if (!rd || tile.is_null() || !compositor || !p_render_buffers) {
+    if (tile.is_null()) {
+        // The rasterizer is gone (or not created yet): the frame may well have a target, the route has nothing to draw with.
+        return refuse("hlod_paged_provisioning_needs_tile_renderer", "hlod_provisioning_needs_tile_renderer");
+    }
+    if (!rd || !compositor || !p_render_buffers) {
         return refuse("hlod_paged_provisioning_needs_render_target", "hlod_provisioning_needs_render_target");
     }
     const Size2i size = p_render_buffers->get_internal_size();
@@ -3253,6 +3260,14 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::hlod_emergency_
     auto &state = get_resource_state();
     const char *cause = gs_hlod_route_exit::brake_cause_name(p_cause);
     ERR_FAIL_NULL_V(cause, Outcome::ROUTE_REFUSED);
+#ifdef TESTS_ENABLED
+    if (test_hlod_before_emergency_brake) {
+        std::function<void()> hook = test_hlod_before_emergency_brake;
+        test_hlod_before_emergency_brake = nullptr;
+        hook();
+    }
+    state.hlod_test_brake_saw_stale_bundle = state.has_hlod_prepared_bundle() && !is_hlod_prepared_contract_current();
+#endif
     // hlod_reason keeps the concrete cause the site set (the paged and runtime keys stay stable); the brake adds its own.
     const String concrete = state.hlod_reason;
     state.hlod_emergency_brake_reason = String(gs_hlod_route_exit::BRAKE_REASON_PREFIX) + cause;

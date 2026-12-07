@@ -4068,12 +4068,13 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage r
     MESSAGE("route without a rasterizer: hlod_reason=", state.hlod_reason, " brake=", state.hlod_emergency_brake_reason,
             " raster=", raster_status, " (", String(stats.get("stage_raster_reason", String())), ") composite=", composite_status,
             " (", String(stats.get("stage_composite_reason", String())), ") route_uid=", String(stats.get("route_uid", String())));
-    // Measured (PR-11a-3b-2): without the tile renderer the route's per-frame provisioning refuses
-    // (hlod_provisioning_needs_render_target: it provisions the compositor scratch against the tile ledger), the byte ledger is
-    // then unavailable, and the publication brakes with that cause and leaves the world-only frame empty. The frame is
-    // skipped before the raster stage, and its stage results say so (they no longer repeat the last drawn frame's).
+    // Measured (PR-11a-3b-2): without the tile renderer the route's per-frame provisioning refuses with its own key
+    // (hlod_provisioning_needs_tile_renderer), the byte ledger is then unavailable, and the publication brakes with that cause
+    // and leaves the world-only frame empty. The frame is skipped before the raster stage, and its stage results say so (they
+    // no longer repeat the last drawn frame's).
     CHECK_FALSE(state.hlod_frame_active);
     CHECK_FALSE(state.hlod_active);
+    CHECK_MESSAGE(state.hlod_reason == String("hlod_provisioning_needs_tile_renderer"), "concrete key: ", state.hlod_reason);
     CHECK_MESSAGE(state.hlod_emergency_brake_reason == String("hlod_emergency_brake:resource_ledger_unavailable"),
             "the route did not brake with its cause: ", state.hlod_emergency_brake_reason, " (", state.hlod_reason, ")");
     CHECK(state.hlod_emergency_brake_action == String("empty"));

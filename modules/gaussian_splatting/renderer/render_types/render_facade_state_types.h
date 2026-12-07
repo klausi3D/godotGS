@@ -409,6 +409,10 @@ struct ResourceState {
     std::atomic<bool> hlod_test_failure_one_shot{ false };
     // PR-11a-3b-2: test_force_path_b_once() armed it; the next route-owned frame without a drawing route enters path (b).
     std::atomic<bool> hlod_test_force_path_b{ false };
+    // PR-11a-3b-2 (owner decision 8): whether the last emergency brake saw a prepared bundle whose contract was stale, and how
+    // often publish_hlod_bundle() was asked to bind a stale bundle (its FULL_REBUILD release). The brake never asks it to.
+    bool hlod_test_brake_saw_stale_bundle = false;
+    uint64_t hlod_test_stale_bundle_bind_refusals = 0;
     // Lowers the HLOD route's device-ledger limit (0 = off) so a runtime scenario can force a memory refusal. Never raises it.
     std::atomic<uint64_t> hlod_test_route_limit_override{ 0 };
     // Lowers the device's storage-buffer binding range the ledger is configured with (0 = off; Codex F7), so a test can

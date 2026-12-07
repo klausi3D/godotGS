@@ -901,6 +901,55 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		});
 		CHECK_MESSAGE(recovered.ready(), what, ": the world route did not recover (", state.hlod_reason, ") ", recovered.describe());
 	}
+	// Owner decision 8 at the brake itself: the publication keeps a current prepared bundle (no rebuild) and its sort refuses
+	// (failure 1); just before the brake decides, the grading defaults change (test_hlod_before_emergency_brake), so the
+	// prepared bundle reaches the brake stale. The brake must not hold it and must not even ask publish_hlod_bundle() to bind
+	// it (that function would release it: hlod_test_stale_bundle_bind_refusals, its second guard).
+	{
+		const String what = "bundle stale at the brake (grading change, failure 1)";
+		if (!state.has_hlod_prepared_bundle() || !renderer->is_hlod_prepared_contract_current()) {
+			FAIL("premise: a current prepared bundle before the frame");
+			return;
+		}
+		const uint64_t brakes = state.hlod_emergency_brake_frames;
+		const uint64_t stale_binds = state.hlod_test_stale_bundle_bind_refusals;
+		bool hook_ran = false;
+		renderer->test_hlod_before_emergency_brake = [&]() {
+			state.instance_grading_defaults_generation.fetch_add(1, std::memory_order_relaxed);
+			hook_ran = true;
+		};
+		state.hlod_test_brake_saw_stale_bundle = false;
+		renderer->test_set_hlod_publication_failure(1);
+		scene.tree->process(0.0);
+		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+		renderer->render_scene_instance(&view.render);
+		const int64_t lit = target.count_lit_pixels();
+		renderer->test_set_hlod_publication_failure(0);
+		renderer->test_hlod_before_emergency_brake = nullptr;
+		CHECK_MESSAGE(hook_ran, what, ": the brake was not reached (", state.hlod_reason, ")");
+		CHECK_MESSAGE(state.hlod_test_brake_saw_stale_bundle, what, ": premise: the brake did not see a stale prepared bundle");
+		CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes + 1, what, ": brake frames ", state.hlod_emergency_brake_frames - brakes);
+		CHECK_MESSAGE(state.hlod_emergency_brake_reason == String("hlod_emergency_brake:sort_allocation_failed"), what, ": ",
+				state.hlod_emergency_brake_reason);
+		CHECK_MESSAGE(state.hlod_emergency_brake_action != String("held"), what, ": the stale bundle was held");
+		CHECK_MESSAGE(state.hlod_test_stale_bundle_bind_refusals == stale_binds, what,
+				": the brake asked publish_hlod_bundle() to bind the stale bundle");
+		CHECK_MESSAGE(state.hlod_world_draw_records == 0u, what, ": the stale world drew ", state.hlod_world_draw_records, " records");
+		if (state.hlod_emergency_brake_action == String("objects_only")) {
+			CHECK_MESSAGE(state.hlod_objects_only, what);
+		} else {
+			CHECK_MESSAGE(state.hlod_emergency_brake_action == String("empty"), what, ": action ", state.hlod_emergency_brake_action);
+			CHECK_MESSAGE(!renderer->is_instance_contract_ready(), what, ": a contract is still bound");
+			CHECK_MESSAGE(lit == 0, what, ": the refused frame drew ", lit, " lit pixels");
+		}
+		CHECK_MESSAGE(state.resident_direct_entries == before.entries, what, ": path (b) was entered");
+		const auto recovered = TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			renderer->render_scene_instance(&view.render);
+			return world_active();
+		});
+		CHECK_MESSAGE(recovered.ready(), what, ": the world route did not recover (", state.hlod_reason, ") ", recovered.describe());
+	}
 }
 
 // PR-11a-3b-2 (N4c), owner decision 7: the forcing control of the path (b) gate. test_force_path_b_once() sends one

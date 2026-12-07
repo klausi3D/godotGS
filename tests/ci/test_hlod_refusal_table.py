@@ -1,8 +1,8 @@
 """CLN-RT01: the HLOD route's setup refusal keys, derived from source, against the owner table.
 
 Source/wiring contracts only; not runtime or GPU evidence. The key set is derived from the five functions that
-decide whether a setup can take the HLOD route, from the LOD-off leaves-cut verdict (one-route PR-7, OD-3) and from the
-causes of the route's emergency brake (PR-11a-3b-2) (docs/reference/hlod_refusal_owners.json names them), so the table
+decide whether a setup can take the HLOD route, from the LOD-off leaves-cut verdict (one-route PR-7, OD-3), from the
+causes of the route's emergency brake and from the route's per-frame provisioning refusals (PR-11a-3b-2) (docs/reference/hlod_refusal_owners.json names them), so the table
 cannot drift: a new key without a row fails, and so does a row whose key no source emits any more. A source that
 returns anything other than a string literal or nullptr fails too, because its keys could not be derived.
 """
@@ -97,6 +97,23 @@ def emergency_brake_cause_keys():
     return returned_literals(source_body(ROUTE_EXIT, "inline const char *brake_cause_name("), "brake_cause_name()")
 
 
+def provision_refusal_keys(code=None):
+    # PR-11a-3b-2: provision_hlod_route_frame() refuses through refuse("<paged key>", "<key>"); both keys are derived. A
+    # call with anything but two string literals fails, because its keys could not be derived.
+    if code is None:
+        code = source_body(PUBLISHER, "bool GaussianSplatRenderer::provision_hlod_route_frame(")
+    calls = re.findall(r"(?<![A-Za-z0-9_])refuse\(([^;]*)\);", code)
+    if not calls:
+        raise AssertionError("provision_hlod_route_frame(): no refuse() call found; the parser no longer sees this function")
+    keys = set()
+    for args in calls:
+        match = re.fullmatch(LITERAL + r"\s*,\s*" + LITERAL, args.strip())
+        if not match:
+            raise AssertionError(f"provision_hlod_route_frame(): `refuse({args.strip()})` is not two string literals")
+        keys.update(match.groups())
+    return keys
+
+
 def plan_world_keys(domain_keys):
     code = source_body(AUTO_ROUTE, "inline WorldPlan plan_world(")
     keys = set()
@@ -131,6 +148,7 @@ def derived_rows():
     rows.update(("hlod_lod_off_refusal", key) for key in lod_off_refusal_keys())
     rows.update(("hlod_resident_auto_tree_refusal", key) for key in resident_auto_tree_keys())
     rows.update(("hlod_emergency_brake_cause", key) for key in emergency_brake_cause_keys())
+    rows.update(("hlod_route_provision_refusal", key) for key in provision_refusal_keys())
     return rows
 
 
@@ -164,7 +182,7 @@ class HlodRefusalTable(unittest.TestCase):
         # test_painterly_is_refused_renderer_wide_not_by_the_route pins that it emits nothing.
         for source in ("hlod_streaming_unsupported_reason", "plan_world",
                        "hlod_shadow_route_refusal", "hlod_lod_off_refusal", "hlod_resident_auto_tree_refusal",
-                       "hlod_emergency_brake_cause"):
+                       "hlod_emergency_brake_cause", "hlod_route_provision_refusal"):
             self.assertTrue(any(s == source for s, _ in derived), f"no key derived from {source}")
         table = {(row["source"], row["key"]) for row in load_table()["rows"]}
         self.assertEqual(len(table), len(load_table()["rows"]), "duplicate (source, key) rows in the owner table")
@@ -298,6 +316,11 @@ class HlodRefusalTable(unittest.TestCase):
         self.assertEqual(sorted(paged_inputs - emitted), [], "hlod_paged_reason_key() maps reasons no source emits")
 
     def test_parsers_fail_closed(self):
+        with self.assertRaises(AssertionError):
+            provision_refusal_keys('{ return refuse("a", key); }')
+        with self.assertRaises(AssertionError):
+            provision_refusal_keys("{ return true; }")
+        self.assertEqual(provision_refusal_keys('{ return refuse("a", "b"); }'), {"a", "b"})
         with self.assertRaises(AssertionError):
             returned_literals('{ if (x) { return "a"; } return some_key; }', "probe")
         with self.assertRaises(AssertionError):
