@@ -511,7 +511,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] resident Wor
         uint64_t route_bytes = 0;
         CHECK_FALSE(renderer->get_hlod_owned_byte_upper_bound(route_bytes));
         CHECK_FALSE(state.hlod_frame_active);
-        CHECK(state.hlod_reason == String("resource_ledger_warmup_or_unavailable"));
+        // PR-11a-3b-1: the frame's provisioning names why the ledger is missing (no render buffers), instead of the generic
+        // warm-up reason.
+        CHECK(state.hlod_reason == String("hlod_provisioning_needs_render_target"));
         CHECK(state.hlod_selected_nodes == 0);
         CHECK(state.hlod_selected_splats == 0);
         CHECK(state.hlod_selected_parents == 0);

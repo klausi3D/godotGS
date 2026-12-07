@@ -4643,8 +4643,8 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Tile rende
         return;
     }
     Ref<GaussianSplatRenderer> renderer = route.get_renderer();
-    // Only the copy state is reset: the compositor's blit resources hold the route's byte ledger, and a frame without
-    // them falls back to path (b) (#1613).
+    // Only the copy state is reset: the compositor's blit resources hold the route's byte ledger. The route provisions
+    // them before each publication (PR-11a-3b-1), so the frame below is the route's either way.
     renderer->test_reset_output_viewport_copy_state();
     CHECK_FALSE(renderer->was_last_viewport_copy_successful());
     route.render_frame();

@@ -855,7 +855,7 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
     """Check real TESTS_ENABLED readbacks, faults and recovery, never inferred flags."""
     failures: List[str] = []
     reasons = (
-        "canonical_sort_capacity_warmup", "resource_ledger_warmup_or_unavailable",
+        "hlod_sort_allocation_failed", "resource_ledger_warmup_or_unavailable",
         "hlod_candidate_memory_limit", "hlod_candidate_allocation_failed",
         "hlod_candidate_readiness_or_memory_failed",
     )

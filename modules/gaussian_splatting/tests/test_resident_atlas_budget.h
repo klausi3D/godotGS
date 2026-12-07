@@ -699,7 +699,7 @@ TEST_CASE("[GaussianSplatting][HLOD][Paged] a frame the tile stage refuses is no
 
 TEST_CASE("[GaussianSplatting][ResidentAtlasBudget][HLOD][Paged] the first overlap seed of a large paged tree is priced and refused before it allocates (#1131)") {
     using namespace ResidentAtlasBudget;
-    // Both seeds (provision_paged_hlod_route and the per-view block of prepare_hlod_frame) are priced with this decision,
+    // Both seeds (provision_hlod_route_frame and the per-view block of prepare_hlod_frame) are priced with this decision,
     // 24 B per record with 64-bit keys. The record counts below are the former seed rule (50 records per leaf, clamped by
     // the configured max_overlap_records, default 100M): since #1472 the seed follows the drawn budget and is smaller
     // (gs_hlod_bundle::world_overlap_seed_records, tested in test_hlod_world_instances.cpp), but the pricing is the same

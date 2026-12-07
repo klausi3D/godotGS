@@ -915,16 +915,24 @@ public:
     // dense asset-ID remap sidecar.
     // C++ runtime seams; deliberately not script-visible APIs.
     int try_publish_hlod_resident_contract(String &r_reason);
+    // PR-11a-3b-1: one publication attempt. Where the bundle's identity or readiness changed under it (a prepared bundle
+    // whose contract stopped being current, a failed instance-region refresh, a candidate whose generations moved), it sets
+    // r_retry when p_retry_allowed: everything is released and the caller rebuilds once in the same frame
+    // (hlod_same_frame_rebuilds). Without p_retry_allowed the attempt ends as before, with its key.
+    int try_publish_hlod_resident_contract_attempt(String &r_reason, bool p_retry_allowed, bool &r_retry);
     // The world path of the HLOD route is open: a snapshot, the cut enabled and the world submission owned by this renderer.
     bool hlod_world_route_available() const;
     // The P0-absent mode (renderer/hlod_objects_only.h, ADR one-route section 12.7): the objects-only bundle of a renderer
     // whose node instances have no world cut next to them. 1: published (awaiting view admission); 0: not taken or not
     // ready, with the reason in hlod_reason. `r_applies` says whether the objects-only plan applies to this frame.
-    int try_publish_hlod_objects_only_contract(String &r_reason, bool &r_applies);
-    // Package E1: for a V4 paged world, creates (without drawing) what the HLOD route waits for on every other world
-    // until a canonical frame has been composited: tile output targets + overlap storage and the compositor scratch
-    // ledger. False with a reason when no render target exists yet.
-    bool provision_paged_hlod_route(RenderSceneBuffersRD *p_render_buffers, String &r_reason);
+    // `r_retry` (optional): set, with the candidate released, when its identity changed during the build (PR-11a-3b-1); the
+    // caller then tries the route again in the same frame.
+    int try_publish_hlod_objects_only_contract(String &r_reason, bool &r_applies, bool *r_retry = nullptr);
+    // Package E1, PR-11a-3b-1: for every frame the route can own (paged world, world route, objects-only bundle), creates
+    // (without drawing) what the publication needs before the route's first frame: the compositor scratch, which makes the
+    // route's byte ledger exist, and for a paged world the first overlap seed. False with a reason (hlod_paged_* for paged,
+    // hlod_provisioning_needs_render_target / hlod_compositor_scratch_failed otherwise) when no render target exists.
+    bool provision_hlod_route_frame(RenderSceneBuffersRD *p_render_buffers, String &r_reason);
     bool prepare_hlod_frame(const RenderFrameContext &p_context);
     bool get_hlod_owned_byte_upper_bound(uint64_t &r_bytes) const;
     // The chunk route's frame report into the device ledger (report-only until Step C, ADR D-11). Render thread.
@@ -2277,7 +2285,8 @@ public:
 // those already-guarded definitions prove the module builds cleanly with these
 // declarations behind the same guard.
 #ifdef TESTS_ENABLED
-    void test_set_hlod_publication_failure(int p_failure);
+    // p_one_shot (PR-11a-3b-1): the failure refuses one check, then clears itself.
+    void test_set_hlod_publication_failure(int p_failure, bool p_one_shot = false);
     void test_set_hlod_route_limit_override(int64_t p_bytes);
     void test_set_storage_buffer_range_override(int64_t p_bytes);
     void test_set_hlod_hold_world_idle(bool p_hold);

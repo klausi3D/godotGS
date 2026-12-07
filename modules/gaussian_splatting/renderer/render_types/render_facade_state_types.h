@@ -124,6 +124,9 @@ struct ResourceState {
     bool has_hlod_prepared_bundle() const { return hlod_prepared_snapshot.is_valid() || hlod_objects_only; }
     // Package E1: why the last paged provisioning attempt failed (empty = fine); the warmup reasons report it instead of hiding it.
     String hlod_paged_provision_reason;
+    // PR-11a-3b-1: the same for every other frame the route can own (whole-tree world, objects-only bundle); the ledger
+    // refusals of the publication name it instead of the generic warm-up reason.
+    String hlod_provision_reason;
     // The HLOD route's one bundle. PR-11a-1 deleted path (c), the canonical GPU-culled whole-tree bundle: a view the route
     // refuses draws no world splats, for a whole-tree world exactly as for a streamed one.
     HlodBundle hlod_relative;
@@ -216,6 +219,9 @@ struct ResourceState {
     int hlod_view_splat_cap = 0;
     int hlod_view_splat_cap_clamped = 0;
     uint64_t hlod_bundle_builds = 0; // Prepared bundle (re)builds (cumulative).
+    // PR-11a-3b-1: publications whose bundle identity or readiness changed under them and that rebuilt once in the same
+    // frame instead of leaving the frame to the resident direct publisher (cumulative; render stat hlod_same_frame_rebuilds).
+    uint64_t hlod_same_frame_rebuilds = 0;
     uint64_t hlod_instance_row_reuploads = 0; // Row-only re-uploads of a prepared bundle (cumulative; a moving node).
     // Per main view (the last one prepared): the draw records each producer wrote and the budget rule's outcome.
     uint32_t hlod_world_draw_records = 0;
@@ -381,6 +387,8 @@ struct ResourceState {
     // Failure-only seams at the actual publisher boundaries; no success override.
     std::atomic<int> hlod_test_failure{ 0 };
     std::atomic<uint64_t> hlod_test_failure_hits{ 0 };
+    // PR-11a-3b-1: the failure refuses once and then clears itself (a same-frame rebuild must see it gone).
+    std::atomic<bool> hlod_test_failure_one_shot{ false };
     // Lowers the HLOD route's device-ledger limit (0 = off) so a runtime scenario can force a memory refusal. Never raises it.
     std::atomic<uint64_t> hlod_test_route_limit_override{ 0 };
     // Lowers the device's storage-buffer binding range the ledger is configured with (0 = off; Codex F7), so a test can

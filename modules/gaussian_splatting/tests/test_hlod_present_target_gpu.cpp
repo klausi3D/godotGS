@@ -2,7 +2,8 @@
 // (gs_test_present_target.h). Before this file the harness had no render target, so every main view of the route refused
 // with resource_ledger_warmup_or_unavailable and a resident world was drawn by path (b) instead
 // (test_hlod_runtime_gpu_identity.cpp, "resident World3D preserves canonical output while the targetless HLOD ledger is
-// unavailable"). Here the same kind of scene gets a target and the route draws it:
+// unavailable"). Here the same kind of scene gets a target and the route draws it, from frame 0 on (PR-11a-3b-1: path (b)
+// is never entered, not even during the warm-up):
 //   - C2b: a resident World3D without an HLOD tree (the automatic in-core tree, one-route PR-6);
 //   - C1: a node scene (GaussianSplatNode3D, the objects-only bundle, one-route PR-1);
 // and the two forcing cases that #1610/#1616 could not reach without a target:
@@ -15,6 +16,7 @@
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
 #include "../core/gaussian_splat_world_frame.h"
+#include "../interfaces/gpu_sorting_pipeline.h"
 #include "../io/gaussian_splat_world_io.h"
 #ifdef TOOLS_ENABLED
 #include "../io/resource_importer_gsplatworld.h"
@@ -246,8 +248,9 @@ struct PathBMark {
 };
 
 // The properties of one active main view of the route; path (b) is the resident direct publisher
-// (resident_instance_contract_publisher.cpp, publish_resident_direct_data_contract): after the warm-up it is never entered.
-static void check_active_view(const Ref<GaussianSplatRenderer> &p_renderer, const PathBMark &p_at_activation, const String &p_what) {
+// (resident_instance_contract_publisher.cpp, publish_resident_direct_data_contract): it is never entered after p_mark (the
+// mark taken before the scene's first frame for C2b and C1, PR-11a-3b-1).
+static void check_active_view(const Ref<GaussianSplatRenderer> &p_renderer, const PathBMark &p_mark, const String &p_what) {
 	const auto &state = p_renderer->get_resource_state();
 	uint64_t route_bytes = 0;
 	CHECK_MESSAGE(state.hlod_reason == String("active"), p_what, ": reason ", state.hlod_reason);
@@ -257,10 +260,10 @@ static void check_active_view(const Ref<GaussianSplatRenderer> &p_renderer, cons
 	CHECK_MESSAGE(p_renderer->get_instance_pipeline_buffers().hlod_relative, p_what, ": the bound contract is not the route's");
 	CHECK_MESSAGE(p_renderer->has_rendered_content(), p_what);
 	CHECK_MESSAGE(p_renderer->get_sorting_state().sorted_splat_count > 0, p_what);
-	CHECK_MESSAGE(state.resident_direct_entries == p_at_activation.entries, p_what, ": path (b) was entered (",
-			state.resident_direct_entries - p_at_activation.entries, " entries after the warm-up)");
-	CHECK_MESSAGE(state.resident_atlas_pack_count == p_at_activation.packs, p_what, ": path (b) packed again (",
-			state.resident_atlas_pack_count - p_at_activation.packs, " packs)");
+	CHECK_MESSAGE(state.resident_direct_entries == p_mark.entries, p_what, ": path (b) was entered (",
+			state.resident_direct_entries - p_mark.entries, " entries)");
+	CHECK_MESSAGE(state.resident_atlas_pack_count == p_mark.packs, p_what, ": path (b) packed (",
+			state.resident_atlas_pack_count - p_mark.packs, " packs)");
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a resident World3D without a tree draws through the active HLOD route (C2b)") {
@@ -282,11 +285,11 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	const String failure = pump_until_active(scene.tree, renderer, view);
 	if (!failure.is_empty()) { FAIL(failure); return; }
 	CHECK(renderer->get_device_state().rd == rd);
-	// #1613: the warm-up frame before the ledger exists still enters path (b) once; that is the issue's product work, not
-	// this harness. Reported, never asserted, so the fix of #1613 does not turn this case red.
+	// PR-11a-3b-1 (#1613): the route provisions its ledger and sizes its sort buffers before its first publication, so
+	// path (b) is not entered during the warm-up either.
 	const PathBMark at_activation = PathBMark::of(renderer);
-	MESSAGE("path (b) before the route became active: ", at_activation.entries - before.entries, " entries, ",
-			at_activation.packs - before.packs, " packs");
+	CHECK_MESSAGE(at_activation.entries == before.entries, "path (b) before the route became active: ",
+			at_activation.entries - before.entries, " entries, ", at_activation.packs - before.packs, " packs");
 	for (int frame = 0; frame < 3; ++frame) {
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
@@ -294,7 +297,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		const String what = vformat("C2b frame %d", frame);
 		const int64_t lit = target.count_lit_pixels();
 		CHECK_MESSAGE(lit > 0, what, ": the presented target shows no splat (lit pixels ", lit, ")");
-		check_active_view(renderer, at_activation, what);
+		check_active_view(renderer, before, what);
 		const auto &state = renderer->get_resource_state();
 		CHECK_MESSAGE(state.hlod_snapshot.is_valid(), what);
 		CHECK_MESSAGE(!state.hlod_objects_only, what);
@@ -319,8 +322,8 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	const String failure = pump_until_active(scene.tree, renderer, view);
 	if (!failure.is_empty()) { FAIL(failure); return; }
 	const PathBMark at_activation = PathBMark::of(renderer);
-	MESSAGE("path (b) before the route became active: ", at_activation.entries - before.entries, " entries, ",
-			at_activation.packs - before.packs, " packs");
+	CHECK_MESSAGE(at_activation.entries == before.entries, "path (b) before the route became active: ",
+			at_activation.entries - before.entries, " entries, ", at_activation.packs - before.packs, " packs");
 	for (int frame = 0; frame < 3; ++frame) {
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
@@ -328,13 +331,119 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 		const String what = vformat("C1 frame %d", frame);
 		const int64_t lit = target.count_lit_pixels();
 		CHECK_MESSAGE(lit > 0, what, ": the presented target shows no splat (lit pixels ", lit, ")");
-		check_active_view(renderer, at_activation, what);
+		check_active_view(renderer, before, what);
 		const auto &state = renderer->get_resource_state();
 		CHECK_MESSAGE(state.hlod_objects_only, what);
 		CHECK_MESSAGE(state.hlod_world_draw_records == 0, what);
 		CHECK_MESSAGE(state.hlod_instance_draw_records > 0, what);
 		CHECK_MESSAGE(renderer->get_sorting_state().sorted_splat_count == 4, what, ": sorted ", renderer->get_sorting_state().sorted_splat_count);
 	}
+}
+
+// PR-11a-3b-1: frame 0 of a fresh scene, exactly one frame, no pump. The route must draw it: active with its own contract
+// bound, the expected sorted count, lit pixels on the target (a synchronous readback) and no entry into path (b). Not
+// has_rendered_content(): it follows the asynchronous visible count, so it cannot judge one frame.
+static void check_frame_zero_drawn_by_route(const Scene &p_scene, const TestGaussianSplatting::GsTestPresentTarget &p_target,
+		bool p_objects_only, uint32_t p_sorted, const String &p_what) {
+	const Ref<GaussianSplatRenderer> renderer = p_scene.renderer();
+	View view(p_target);
+	const PathBMark before = PathBMark::of(renderer);
+	p_scene.tree->process(0.0);
+	if (!p_target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+	renderer->render_scene_instance(&view.render);
+	const auto &state = renderer->get_resource_state();
+	const int64_t lit = p_target.count_lit_pixels();
+	CHECK_MESSAGE((state.hlod_frame_active && state.hlod_reason == String("active")), p_what, ": reason ", state.hlod_reason, ", active=",
+			state.hlod_frame_active);
+	CHECK_MESSAGE(renderer->get_instance_pipeline_buffers().hlod_relative, p_what, ": the bound contract is not the route's");
+	CHECK_MESSAGE(state.hlod_objects_only == p_objects_only, p_what, ": objects_only=", state.hlod_objects_only);
+	CHECK_MESSAGE(renderer->get_sorting_state().sorted_splat_count == p_sorted, p_what, ": sorted ", renderer->get_sorting_state().sorted_splat_count);
+	CHECK_MESSAGE(lit > 0, p_what, ": the presented target shows no splat (lit pixels ", lit, ")");
+	CHECK_MESSAGE(state.resident_direct_entries == before.entries, p_what, ": path (b) was entered ",
+			state.resident_direct_entries - before.entries, " times on frame 0");
+	CHECK_MESSAGE(state.resident_atlas_pack_count == before.packs, p_what, ": path (b) packed on frame 0");
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: the first frame of a resident World3D draws through the route, never path (b)") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, false);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	if (scene.renderer().is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	check_frame_zero_drawn_by_route(scene, target, false, 5u, "C2b frame 0");
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: the first frame of a node scene draws through the objects-only bundle, never path (b)") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(false, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	if (scene.renderer().is_null()) { FAIL("the node did not obtain its shared renderer"); return; }
+	check_frame_zero_drawn_by_route(scene, target, true, 4u, "C1 frame 0");
+}
+
+// Forcing control for the sort-capacity condition (PR-11a-3b-1): the sort buffers are released before frame 0, so only the
+// route's own allocation can make that frame draw. Without the release, a sorter refresh could have sized them already and
+// a route that never sizes its buffers for a whole-tree world without objects would still look green.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a whole-tree world without objects sizes its own sort buffers on its first frame") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, false);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	const Ref<GPUSortingPipeline> sorting = renderer->get_subsystem_state().sorting_pipeline;
+	if (sorting.is_null()) { FAIL("the renderer has no sorting pipeline before its first frame"); return; }
+	sorting->release_sort_buffers();
+	if (sorting->get_buffer_handles().valid) { FAIL("forcing premise: the sort buffers are still valid after the release"); return; }
+	check_frame_zero_drawn_by_route(scene, target, false, 5u, "whole-tree frame 0 after the sort buffers were released");
+	const auto &state = renderer->get_resource_state();
+	CHECK_MESSAGE(state.hlod_snapshot.is_valid(), "the world has its automatic tree");
+	CHECK_MESSAGE(state.hlod_instance_region.row_splats == 0u, "premise: no node rows (", state.hlod_instance_region.row_splats, " row splats)");
+	CHECK_MESSAGE(!state.hlod_streaming, "premise: the whole tree, not a streamed one");
+	const SortBufferHandles handles = renderer->get_subsystem_state().sorting_pipeline->get_buffer_handles();
+	CHECK_MESSAGE(handles.valid, "the route did not allocate its sort buffers");
+	CHECK_MESSAGE(state.hlod_relative_capacity > 0u, "the route recorded no draw budget");
+	CHECK_MESSAGE(handles.capacity >= state.hlod_relative_capacity, "sort capacity ", handles.capacity, " < the route's budget ",
+			state.hlod_relative_capacity);
+}
+
+// PR-11a-3b-1: an identity or generation that moves while the candidate is built (forced once by failure 5 at the
+// candidate's readiness check) rebuilds in the same frame: the frame stays the route's. The discarded candidate is not a
+// bundle build (hlod_bundle_builds counts stored bundles), so one frame adds exactly one build and one same-frame rebuild.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a readiness change during publication rebuilds in the same frame") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, false);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	auto &state = renderer->get_resource_state();
+	const uint64_t rebuilds = state.hlod_same_frame_rebuilds;
+	const uint64_t builds = state.hlod_bundle_builds;
+	renderer->test_set_hlod_publication_failure(5, true);
+	check_frame_zero_drawn_by_route(scene, target, false, 5u, "frame 0 with one readiness change");
+	const uint64_t hits = state.hlod_test_failure_hits.load();
+	renderer->test_set_hlod_publication_failure(0);
+	CHECK_MESSAGE(hits == 1u, "forcing premise: the readiness check refused ", hits, " times (expected exactly once)");
+	CHECK_MESSAGE(state.hlod_same_frame_rebuilds - rebuilds == 1u, "same-frame rebuilds: ", state.hlod_same_frame_rebuilds - rebuilds);
+	CHECK_MESSAGE(state.hlod_bundle_builds - builds == 1u, "bundle builds: ", state.hlod_bundle_builds - builds);
 }
 
 // Draws a loaded paged world on the present target and checks the active route (shared by the save_hlod_paged() and the

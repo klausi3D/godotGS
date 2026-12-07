@@ -1806,6 +1806,8 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_world_overlap_growths"] = int64_t(resource_state.hlod_world_overlap_growths);
     stats["hlod_overlap_growth_failures"] = int64_t(resource_state.hlod_overlap_growth_failures);
     stats["hlod_bundle_builds"] = int64_t(resource_state.hlod_bundle_builds);
+    // PR-11a-3b-1: publications that rebuilt once in the same frame after the bundle's identity or readiness changed.
+    stats["hlod_same_frame_rebuilds"] = int64_t(resource_state.hlod_same_frame_rebuilds);
     // Why the last bundle build happened ("<ContractChangeReason>:<branch>" of the stale-contract check that released the
     // previous bundle, or "no_prepared_bundle") and its renderer frame.
     stats["hlod_last_rebuild_reason"] = resource_state.hlod_last_rebuild_reason;

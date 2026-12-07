@@ -43,9 +43,10 @@ namespace TestGaussianSplatting {
 //   - C1: a GaussianSplatNode3D whose asset holds the payload (the objects-only bundle, one-route PR-1).
 // The renderer the scene obtained is the one under test: its sort, tile and output state are read exactly as before.
 //
-// Every frame after the warm-up is checked for path (b): resident_direct_entries (every entry into the resident direct
-// publisher) must not move. The warm-up itself still enters path (b) until the route's byte ledger exists (#1613); it is
-// reported as a MESSAGE, never asserted, so the #1613 fix does not turn these cases red.
+// Every frame is checked for path (b) from frame 0 on: resident_direct_entries (every entry into the resident direct
+// publisher) must not move from the value it had when the scene obtained its renderer, before the first frame. Since
+// PR-11a-3b-1 the route provisions its byte ledger and sizes its sort buffers before its first publication, so the warm-up
+// is drawn by the route too, and warm_up() asserts it.
 //
 // Lifetime: the present target is the first member, so it outlives the scene and its renderer.
 enum class GsRouteCase {
@@ -117,6 +118,8 @@ class GsTestRouteRender {
 	String label;
 	String failure;
 	bool warmed_up = false;
+	// resident_direct_entries when the scene obtained its renderer (_finish(), before any frame) and after the warm-up.
+	uint64_t entries_at_start = 0;
 	uint64_t entries_at_warm_up = 0;
 
 	// Checks the harness and the payload; false (with failure set) when the case cannot run.
@@ -176,6 +179,7 @@ class GsTestRouteRender {
 		scene_data.cam_projection = p_projection;
 		render_data.scene_data = &scene_data;
 		render_data.render_buffers = target.get_buffers();
+		entries_at_start = renderer->get_resource_state().resident_direct_entries;
 	}
 
 public:
@@ -269,10 +273,9 @@ public:
 		renderer->render_scene_instance(&other);
 	}
 
-	// Pumps frames until the route draws. The path (b) entries of the warm-up are reported, not asserted (#1613).
+	// Pumps frames until the route draws. Path (b) must not be entered from frame 0 on (PR-11a-3b-1, #1613).
 	bool warm_up(uint64_t p_deadline_usec = GS_PUMP_DEADLINE_USEC) {
 		if (!is_valid()) { return false; }
-		const uint64_t entries_before = renderer->get_resource_state().resident_direct_entries;
 		const GSPumpOutcome active = gs_pump_until([&]() {
 			render_frame();
 			return route_drew();
@@ -288,20 +291,21 @@ public:
 		}
 		entries_at_warm_up = renderer->get_resource_state().resident_direct_entries;
 		warmed_up = true;
-		MESSAGE(label, ": path (b) entries during the warm-up (#1613, reported only): ", entries_at_warm_up - entries_before);
+		CHECK_MESSAGE(entries_at_warm_up - entries_at_start == 0u, label, ": path (b) was entered ", entries_at_warm_up - entries_at_start,
+				" times from frame 0 (reason now ", renderer->get_resource_state().hlod_reason, ")");
 		return true;
 	}
 
-	// Entries into path (b) since the warm-up ended. Must stay 0.
-	uint64_t path_b_entries_after_warm_up() const {
-		return warmed_up ? renderer->get_resource_state().resident_direct_entries - entries_at_warm_up : UINT64_MAX;
+	// Entries into path (b) since the scene obtained its renderer, before frame 0. Must stay 0.
+	uint64_t path_b_entries_since_start() const {
+		return warmed_up ? renderer->get_resource_state().resident_direct_entries - entries_at_start : UINT64_MAX;
 	}
 
 	// The check every migrated case makes at the end of its frames.
 	void check_no_path_b() const {
 		CHECK_MESSAGE(warmed_up, label, ": the route never warmed up");
-		CHECK_MESSAGE(path_b_entries_after_warm_up() == 0u, label, ": path (b) was entered ", path_b_entries_after_warm_up(),
-				" times after the warm-up");
+		CHECK_MESSAGE(path_b_entries_since_start() == 0u, label, ": path (b) was entered ", path_b_entries_since_start(),
+				" times from frame 0");
 	}
 };
 

@@ -2865,9 +2865,15 @@ bool GaussianSplatRenderer::_try_render_resident_frame(RenderDataRD *p_render_da
 
     // Package E1: a V4 paged HLOD world renders through the HLOD route only (its payload is in the file).
     const bool has_paged_hlod = get_resource_state().hlod_snapshot.is_valid() && get_resource_state().hlod_snapshot->is_paged();
-    if (has_paged_hlod) {
+    const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    const bool has_director_instances = director != nullptr && director->get_instance_count_for_renderer(this) > 0;
+    // PR-11a-3b-1: every frame the route can own (a paged world, a world the route takes, or node instances, which take the
+    // route as an objects-only bundle) is provisioned before the publication, so the route draws from the first frame with
+    // a present target. Only a paged world reports the failure as its frame reason (it has no other route); the others keep
+    // it in hlod_provision_reason, which the publication's ledger refusal names.
+    if (has_paged_hlod || hlod_world_route_available() || has_director_instances) {
         String provision_reason;
-        if (!provision_paged_hlod_route(p_render_buffers, provision_reason)) {
+        if (!provision_hlod_route_frame(p_render_buffers, provision_reason) && has_paged_hlod) {
             get_resource_state().hlod_reason = provision_reason;
         }
     }
@@ -2877,9 +2883,6 @@ bool GaussianSplatRenderer::_try_render_resident_frame(RenderDataRD *p_render_da
         // GaussianSplatNode3D scenes hit this path: they register their asset with the director
         // but never call renderer->set_gaussian_data(). Only skip when the director also has
         // nothing registered for this renderer.
-        const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
-        const bool has_director_instances = director != nullptr &&
-                director->get_instance_count_for_renderer(this) > 0;
         if (!has_director_instances) {
             if (r_reason) {
                 *r_reason = "no_render_data";
