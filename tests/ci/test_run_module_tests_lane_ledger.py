@@ -57,6 +57,8 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from collections.abc import Iterable
 from pathlib import Path
@@ -3156,10 +3158,10 @@ class TestsUnavailableDetectionTests(unittest.TestCase):
 
     def test_run_godot_classifies_it_without_the_fixture_deciding(self) -> None:
         """skipped=True must come OUT of _run_godot, not be handed to it."""
-        completed = subprocess.CompletedProcess(
-            args=["godot"], returncode=1, stdout=UNAVAILABLE_OUTPUT, stderr=""
+        completed = harness.LaneProcessResult(
+            returncode=1, stdout=UNAVAILABLE_OUTPUT, stderr="", timed_out=False
         )
-        with mock.patch.object(subprocess, "run", return_value=completed):
+        with mock.patch.object(harness, "_run_lane_process", return_value=completed):
             ok, skipped, output = harness._run_godot("godot", ["--headless", "--test"])
         self.assertTrue(ok, "a tests-unavailable binary is not a lane failure")
         self.assertTrue(
@@ -3170,10 +3172,10 @@ class TestsUnavailableDetectionTests(unittest.TestCase):
 
     def test_a_nonzero_exit_without_a_marker_is_not_treated_as_unavailable(self) -> None:
         """The discriminating case: the detector must not swallow real failures."""
-        completed = subprocess.CompletedProcess(
-            args=["godot"], returncode=1, stdout="some other failure\n", stderr=""
+        completed = harness.LaneProcessResult(
+            returncode=1, stdout="some other failure\n", stderr="", timed_out=False
         )
-        with mock.patch.object(subprocess, "run", return_value=completed):
+        with mock.patch.object(harness, "_run_lane_process", return_value=completed):
             ok, skipped, _output = harness._run_godot("godot", ["--headless", "--test"])
         self.assertFalse(ok)
         self.assertFalse(
@@ -3183,12 +3185,12 @@ class TestsUnavailableDetectionTests(unittest.TestCase):
 
     def test_the_unavailable_ledger_path_runs_on_a_detector_derived_result(self) -> None:
         """End to end: real detection feeding the real ledger."""
-        completed = subprocess.CompletedProcess(
-            args=["godot"], returncode=1, stdout=UNAVAILABLE_OUTPUT, stderr=""
+        completed = harness.LaneProcessResult(
+            returncode=1, stdout=UNAVAILABLE_OUTPUT, stderr="", timed_out=False
         )
         buffer = io.StringIO()
         with mock.patch.dict(os.environ, {"CI": ""}):
-            with mock.patch.object(subprocess, "run", return_value=completed):
+            with mock.patch.object(harness, "_run_lane_process", return_value=completed):
                 with mock.patch.object(harness, "_load_quarantine", return_value={}):
                     with contextlib.redirect_stdout(buffer):
                         rc = harness._run_doctest_lanes(
@@ -4444,6 +4446,158 @@ class OutputRedirectTests(unittest.TestCase):
                 selects and not excluded,
                 f"lane {name!r} would run the generator without the output redirect",
             )
+
+
+class LaneTimeoutTests(unittest.TestCase):
+    """A hung lane process ends RED with its lane name (#1648 follow-up).
+
+    These run REAL child processes (the Python interpreter stands in for the Godot
+    binary), because the property is about processes: the timeout fires, the whole
+    process tree dies, the partial output survives, and the ledger records a FAIL.
+    A stubbed `_run_godot` could prove none of that.
+
+    Discrimination: each hanging child sleeps HANG_SEC and then exits 0 with no
+    doctest summary. Without the timeout the run takes HANG_SEC and prints no
+    TIMEOUT line, so the assertions on that line and on the elapsed time go red.
+    The grandchild case keeps the pipes open for HANG_SEC; a kill that misses the
+    tree leaves them open past the drain grace, which the test also catches.
+    """
+
+    maxDiff = None
+    TIMEOUT_SEC = 3.0
+    DRAIN_GRACE_SEC = 10.0
+    HANG_SEC = 45
+    HANG = (
+        "import sys, time\n"
+        "print('hang-lane started', flush=True)\n"
+        "time.sleep(%d)\n" % HANG_SEC
+    )
+    HANG_WITH_GRANDCHILD = (
+        "import subprocess, sys, time\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(%d)'])\n"
+        "print('grandchild spawned', flush=True)\n"
+        "time.sleep(%d)\n" % (HANG_SEC, HANG_SEC)
+    )
+
+    def _run_lanes(self, lanes) -> tuple[int, str, float]:
+        """`lanes` is [(name, python_code_or_args, strict)], run for real."""
+        test_runs = [
+            (name, ["-c", code] if isinstance(code, str) else list(code), strict)
+            for name, code, strict in lanes
+        ]
+        buffer = io.StringIO()
+        started = time.monotonic()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.dict(os.environ, {"CI": ""}))
+            stack.enter_context(mock.patch.object(harness, "_LANE_TIMEOUT_SEC", self.TIMEOUT_SEC))
+            stack.enter_context(
+                mock.patch.object(harness, "LANE_TIMEOUT_DRAIN_GRACE_SEC", self.DRAIN_GRACE_SEC)
+            )
+            stack.enter_context(mock.patch.object(harness, "_load_quarantine", return_value={}))
+            stack.enter_context(contextlib.redirect_stdout(buffer))
+            rc = harness._run_doctest_lanes(sys.executable, test_runs, "warn-only", False)
+        return rc, buffer.getvalue(), time.monotonic() - started
+
+    def _assert_timed_out(self, rc: int, output: str, elapsed: float, lane: str) -> None:
+        self.assertIn(
+            f"TIMEOUT: lane '{lane}' was still running after {self.TIMEOUT_SEC:.0f} s",
+            output,
+            "a hung lane must end with a TIMEOUT line naming the lane",
+        )
+        self.assertLess(
+            elapsed,
+            self.TIMEOUT_SEC + self.DRAIN_GRACE_SEC,
+            "the run waited for the hung process instead of killing it",
+        )
+        self.assertEqual(rc, 1, "a timed-out lane must fail the run")
+        record = _records(output)[lane]
+        self.assertEqual(record["outcome"], "FAIL", "a timeout is never a pass or a skip")
+        self.assertNotIn("partial output unavailable", output)
+
+    def test_a_hung_strict_lane_fails_red_with_its_name_and_partial_output(self) -> None:
+        rc, output, elapsed = self._run_lanes(
+            [("HangLane", self.HANG, True), ("LaterLane", self.HANG, True)]
+        )
+        self._assert_timed_out(rc, output, elapsed, "HangLane")
+        self.assertIn("    hang-lane started", output, "the partial output tail must be printed")
+        self.assertEqual(
+            _records(output)["LaterLane"]["outcome"], "NOT-RUN", "a timeout ends the run"
+        )
+
+    def test_a_hung_advisory_lane_is_not_excused_as_advisory(self) -> None:
+        rc, output, elapsed = self._run_lanes([("AdvisoryHang", self.HANG, False)])
+        self._assert_timed_out(rc, output, elapsed, "AdvisoryHang")
+        self.assertNotIn("advisory lane, continuing", output)
+
+    def test_the_whole_process_tree_is_killed(self) -> None:
+        rc, output, elapsed = self._run_lanes([("TreeHang", self.HANG_WITH_GRANDCHILD, True)])
+        self._assert_timed_out(rc, output, elapsed, "TreeHang")
+        self.assertIn("grandchild spawned", output)
+
+    def test_a_normal_lane_is_unchanged_by_the_timeout(self) -> None:
+        """Negative control: a lane that ends in time gets the verdict it always got."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            fixture = Path(temp_dir) / "pass_output.txt"
+            fixture.write_text(PASS_OUTPUT, encoding="utf-8")
+            echo = [
+                "-c",
+                "import sys; sys.stdout.write(open(sys.argv[1], encoding='utf-8').read())",
+                str(fixture),
+            ]
+            rc, output, _elapsed = self._run_lanes([("QuickLane", echo, True)])
+        stub_rc, stub_output = _drive([("QuickLane", True)], _godot(True, False, PASS_OUTPUT, 0))
+        self.assertEqual(rc, 0, output)
+        self.assertNotIn("TIMEOUT", output)
+        self.assertEqual(_records(output)["QuickLane"], _records(stub_output)["QuickLane"])
+        self.assertEqual(rc, stub_rc)
+
+    def test_the_lane_timeout_option_reaches_the_lane_processes(self) -> None:
+        with mock.patch.object(harness, "_LANE_TIMEOUT_SEC", harness.LANE_TIMEOUT_DEFAULT_SEC):
+            argv = ["run_module_tests.py", "--lane-timeout", "7"]
+            self.assertEqual(_run_main(argv), 0)
+            self.assertEqual(harness._LANE_TIMEOUT_SEC, 7.0)
+            self.assertEqual(_run_main(["run_module_tests.py"]), 0)
+            self.assertEqual(harness._LANE_TIMEOUT_SEC, harness.LANE_TIMEOUT_DEFAULT_SEC)
+
+    def test_a_non_finite_or_non_positive_timeout_is_rejected(self) -> None:
+        for value in ("0", "-5", "inf", "nan", "soon"):
+            with self.subTest(value=value):
+                with self.assertRaises(argparse.ArgumentTypeError):
+                    harness._positive_seconds(value)
+        self.assertEqual(harness._positive_seconds("90"), 90.0)
+
+    def test_output_is_line_buffered_under_a_pipe(self) -> None:
+        """The first line reaches a pipe while the process still runs."""
+        code = (
+            "import sys, time\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import run_module_tests\n"
+            "run_module_tests._make_output_line_buffered()\n"
+            "print('first line')\n"
+            "time.sleep(%d)\n" % self.HANG_SEC
+        )
+        process = subprocess.Popen(
+            [sys.executable, "-B", "-c", code, str(ROOT / "tests" / "ci")],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            env={k: v for k, v in os.environ.items() if k != "PYTHONUNBUFFERED"},
+        )
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        lines: list[str] = []
+        reader = threading.Thread(target=lambda: lines.append(process.stdout.readline()), daemon=True)
+        reader.start()
+        reader.join(timeout=20)
+        self.assertEqual(lines, ["first line\n"], "stdout was still block-buffered")
+
+    def test_main_switches_to_line_buffering_first(self) -> None:
+        with mock.patch.object(harness, "_make_output_line_buffered") as line_buffered, \
+                mock.patch.object(harness, "_parse_args", side_effect=SystemExit(2)):
+            with self.assertRaises(SystemExit):
+                harness.main()
+        line_buffered.assert_called_once_with()
 
 
 def _doctest_match(text: str, pattern: str) -> bool:
