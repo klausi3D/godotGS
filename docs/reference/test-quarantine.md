@@ -104,7 +104,7 @@ follow deliberately:
   silently re-attributes cases while every count stays put. Declaration order is
   therefore pinned content, not cosmetics.
 
-Two further pins close the ways a declaration can become permanent without ever
+Three further pins close the ways a declaration can become permanent without ever
 growing the count:
 
 - `MAX_EXPIRY_UTC` - an absolute ceiling on `expires_utc`, on top of the
@@ -126,6 +126,14 @@ growing the count:
   be later than the sealed approval row that granted the renewal. The pin set
   and the deadline are sealed in `LANE_DUE_SEAL`. Pins are permanent: a laned
   declaration's pin is simply inert, so no legitimate change removes one.
+- `PATH_B_EXTENSION` - the ten path (b) declarations the 2027-01-13 raise
+  (PR-Q4) was approved for, by name. Each is capped at
+  `PATH_B_EXTENSION_CEILING_UTC` regardless of `MAX_EXPIRY_UTC`, which may not
+  be later than the approval row that granted it; every other declaration is
+  capped at `OTHER_DECLARATIONS_CEILING_UTC` (2026-12-30). The pattern set and
+  both ceilings are sealed in `PATH_B_EXTENSION_SEAL`, so an eleventh pattern
+  fails. The approval rows up to and including the extension's are sealed
+  (`MAX_EXPIRY_APPROVALS_SEALED = 3`).
 
 These pins catch single-constant edits. A PR that edits the guard together with
 its constants (new seals, a deleted rule) cannot be stopped by any in-repo
@@ -313,8 +321,9 @@ in the strict headless `GaussianSplatting [RenderThread]` lane and FAIL instead 
 cases).
 
 **PR-Q4: one deletion, one one-time extension.** `Resident-selected failure does not pivot into
-streaming` is deleted: its only assertion was the resident quantized publication of path (b),
-which PR-11a-3 deletes (its name claimed a "no pivot" check it never made). Ten path (b) cases with
+streaming` is deleted: it checked the "no pivot" property (backend policy `resident`, route not
+`COMMON_SKIP_RESIDENT_NOT_FEASIBLE`) only through path (b), which PR-11a-3 deletes, and quarantined
+it never ran (0 assertions). Ten path (b) cases with
 a property still valid on the one route are declared one by one and extended ONCE to the merge of
 PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06, maintainer approval in
 `MAX_EXPIRY_APPROVALS`, [#1640 comment](https://github.com/klausi3D/godotGS/pull/1640#issuecomment-7455010267));
