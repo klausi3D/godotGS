@@ -882,6 +882,10 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 	for (uint32_t order = 0; order < group_order.size(); ++order) {
 		const uint32_t key = group_order[order];
 		Group &g = groups.write[key];
+		// #1654: only a retirement wait that continues from the previous reconciliation keeps its start (below). Every
+		// other path (placed, nothing needed, blocked, coarse blocked, a real shortfall, held, suppressed) ends it.
+		const uint64_t retire_wait_since = g.retire_wait_since;
+		g.retire_wait_since = UINT64_MAX;
 		if (g.suppressed) { continue; }
 		if (g.coarse_blocked && g.blocked_signature == before) {
 			totals.transition_state = COARSE_PLACEMENT_BLOCKED;
@@ -983,7 +987,7 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 		bool retirement_covers = !placed && pages_retiring != 0 &&
 				uint64_t(allocator.get_free_page_count()) + pages_retiring >= total_pages;
 		if (retirement_covers) {
-			if (g.retire_wait_since == UINT64_MAX) { g.retire_wait_since = current_frame; }
+			g.retire_wait_since = retire_wait_since == UINT64_MAX ? current_frame : retire_wait_since;
 			retirement_covers = current_frame - g.retire_wait_since < cfg.retire_delay_frames;
 		}
 		if (!placed && !arbitrated && !retirement_covers) {

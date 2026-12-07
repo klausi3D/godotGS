@@ -448,6 +448,10 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 	// lower-priority group is not requested when the higher-priority one already uses the budget it needs.
 	int64_t plan_splats = 0, plan_count = 0;
 	double plan_cost = 0.0;
+	// #1654: the same demand with every planned step's growth counted, its shrinkage not. A higher planned step that
+	// arrives grows the cut by at most this, so a band request charged with it is never looser than the resident test.
+	int64_t plan_splats_growth = 0, plan_count_growth = 0;
+	double plan_cost_growth = 0.0;
 	while (heap_count != 0) {
 		std::pop_heap(heap.ptrw(), heap.ptrw() + heap_count, lower_priority);
 		const uint32_t parent = heap[--heap_count].node;
@@ -491,9 +495,12 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 			// arrived was refined further, or new demand appeared there). Then it is refused at the same position whether
 			// resident or not, and not requested again. (Requesting in the walk but admitting pairs only after it refused
 			// resident groups the walk had just requested; their children were evicted and requested again: a livelock.)
-			const int64_t planned_splats = complete ? 0 : plan_splats;
-			const int64_t planned_count = complete ? 0 : plan_count;
-			const double planned_cost = complete ? 0.0 : plan_cost;
+			// The planned demand is never a credit here: an ordinary transition plans children minus parent, which can be
+			// negative, and a request test loosened by it would ask for a group the resident test (the cut alone) refuses
+			// once the planned steps arrive (or while they never do). Only the planned growth is charged.
+			const int64_t planned_splats = complete ? 0 : plan_splats_growth;
+			const int64_t planned_count = complete ? 0 : plan_count_growth;
+			const double planned_cost = complete ? 0.0 : plan_cost_growth;
 			const int64_t pair_splats = int64_t(out.selected_splats) + planned_splats + int64_t(child_splats);
 			const int64_t pair_count = int64_t(out.selected_count) + planned_count + int64_t(visible_children);
 			const double pair_cost = out.estimated_records + planned_cost + child_cost;
@@ -531,6 +538,9 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 				plan_splats += int64_t(child_splats);
 				plan_count += int64_t(visible_children);
 				plan_cost += child_cost;
+				plan_splats_growth += int64_t(child_splats);
+				plan_count_growth += int64_t(visible_children);
+				plan_cost_growth += child_cost;
 				missed(parent, demanded);
 				continue;
 			}
@@ -579,6 +589,9 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 				plan_splats += d_splats;
 				plan_count += d_count;
 				plan_cost += d_cost;
+				plan_splats_growth += MAX(int64_t(0), d_splats);
+				plan_count_growth += MAX(int64_t(0), d_count);
+				plan_cost_growth += MAX(0.0, d_cost);
 			} else {
 				// #1472: when only the record cap keeps this group from being requested, it never becomes resident, so it
 				// never shows as a refused refinement either: name the demand here.
