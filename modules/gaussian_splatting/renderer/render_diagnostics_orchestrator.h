@@ -51,6 +51,10 @@ public:
 	Array get_sort_metrics_history_internal() const;
 	void record_sort_sample(const GaussianSplatRenderer::SortFrameMetrics &p_sample);
 	void finalize_frame_metrics(uint64_t p_frame_start_usec);
+	// PR-11a-3b-2: a skipped frame (a route refusal, publish_route_skip_stage_metrics) never reaches finalize_frame_metrics.
+	// It writes its stage results over the last drawn frame's snapshot, so get_render_stats() never reports the stages of
+	// an older drawn frame as this frame's.
+	void overlay_skipped_frame_stage_results();
 
 	Dictionary get_runtime_diagnostic_snapshot() const;
 

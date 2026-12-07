@@ -2891,8 +2891,19 @@ bool GaussianSplatRenderer::_try_render_resident_frame(RenderDataRD *p_render_da
         }
     }
 
+    // PR-11a-3b-2, owner decision 9: the publication refuses a frame the route owns when it has no usable render target
+    // (render buffers with a size and a colour texture): the route could never draw it, and no other publisher may.
+    {
+        bool has_render_target = p_render_buffers != nullptr;
+        if (has_render_target) {
+            const Size2i target_size = p_render_buffers->get_internal_size();
+            has_render_target = target_size.x > 0 && target_size.y > 0 && p_render_buffers->get_internal_texture().is_valid();
+        }
+        get_resource_state().hlod_frame_without_render_target = !has_render_target;
+    }
     String resident_contract_reason = "resident_contract_published";
     const bool resident_contract_ready = _publish_resident_direct_data_contract(&resident_contract_reason);
+    get_resource_state().hlod_frame_without_render_target = false;
     _set_instance_backend_diagnostics(InstanceBackendPolicy::RESIDENT,
             resident_contract_ready ? String("resident_contract_published") : resident_contract_reason,
             resident_contract_ready,
@@ -3693,6 +3704,8 @@ void GaussianSplatRenderer::publish_route_skip_stage_metrics(const String &p_rou
     } else {
         get_debug_state().last_stage_metrics = metrics;
         get_debug_state().last_stage_metrics_valid = true;
+    }    if (diagnostics_orchestrator) {
+        diagnostics_orchestrator->overlay_skipped_frame_stage_results();
     }
 }
 

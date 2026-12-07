@@ -116,6 +116,10 @@ struct ResourceState {
     bool hlod_objects_only = false;
     uint64_t hlod_objects_only_generation = 0;
     uint64_t hlod_objects_only_serial = 0;
+    // PR-11a-3b-2: the objects-only bundle was built for a frame whose world route is open but cannot serve it (the edited
+    // world's F-2 frame, or the emergency brake): it draws the node instances without the world. Its contract stays current
+    // while the world route is open; the next frame's world attempt releases it first. Cleared with the bundle.
+    bool hlod_objects_only_omits_world = false;
     // Why a submitted world draws nothing next to the objects of an objects-only bundle (hlod_world_without_snapshot:<cause>),
     // empty when no world was submitted or the world has its cut. Main views that dropped it are counted.
     String hlod_world_producer_reason;
@@ -158,6 +162,20 @@ struct ResourceState {
     uint64_t hlod_edit_legacy_bootstrap_attempts = 0; // Must stay 0: the legacy streaming system built for an edited world.
     uint64_t hlod_edit_forced_frames = 0; // Frames whose cut replaced a stale ancestor.
     uint64_t hlod_edit_blank_frames = 0; // Frames that drew nothing because the edited world could not be served.
+    // PR-11a-3b-2 (F-2): blank frames of an edited world whose other instances the objects-only bundle drew (cumulative).
+    uint64_t hlod_edit_objects_only_frames = 0;
+    // PR-11a-3b-2: the emergency brake (renderer/hlod_route_exit.h). The last cause as hlod_emergency_brake:<cause> (empty
+    // until the first brake), the frames that braked, what the last brake did, and the causes already warned about (one
+    // warning per cause). Render thread.
+    String hlod_emergency_brake_reason;
+    uint64_t hlod_emergency_brake_frames = 0;
+    String hlod_emergency_brake_action;
+    HashSet<String> hlod_emergency_brake_warned_causes;
+    // PR-11a-3b-2 (owner decision 9): route-owned frames without a usable render target, refused with
+    // hlod_view_no_render_target and nothing drawn (cumulative, no warning per frame).
+    uint64_t hlod_view_no_render_target_frames = 0;
+    // Set by the renderer for the duration of one publication when the frame has no usable render target. Render thread.
+    bool hlod_frame_without_render_target = false;
     String hlod_edit_event;
     String hlod_edit_probe_result;
     bool hlod_edit_probe_done = false;
@@ -389,6 +407,8 @@ struct ResourceState {
     std::atomic<uint64_t> hlod_test_failure_hits{ 0 };
     // PR-11a-3b-1: the failure refuses once and then clears itself (a same-frame rebuild must see it gone).
     std::atomic<bool> hlod_test_failure_one_shot{ false };
+    // PR-11a-3b-2: test_force_path_b_once() armed it; the next route-owned frame without a drawing route enters path (b).
+    std::atomic<bool> hlod_test_force_path_b{ false };
     // Lowers the HLOD route's device-ledger limit (0 = off) so a runtime scenario can force a memory refusal. Never raises it.
     std::atomic<uint64_t> hlod_test_route_limit_override{ 0 };
     // Lowers the device's storage-buffer binding range the ledger is configured with (0 = off; Codex F7), so a test can
@@ -483,6 +503,9 @@ struct ResourceState {
 	// Every entry into path (b), the resident direct publication (publish_resident_direct_data_contract after the HLOD
 	// attempt and the paged exit), whether it repacks or not. Render stat resident_direct_entries.
 	uint64_t resident_direct_entries = 0;
+	// PR-11a-3b-2: hlod_reason when path (b) was last entered (render stat resident_direct_last_reason), so a red gate names
+	// the cause.
+	String resident_direct_last_reason;
 	// Resident atlas VRAM-budget LOD clamp telemetry (#321 follow-up). Cached on the slow
 	// path so the fast (instance-only) path re-surfaces the same values. `source_count` is
 	// the full atlas splat count; the packed count is resident_atlas_gaussian_count above

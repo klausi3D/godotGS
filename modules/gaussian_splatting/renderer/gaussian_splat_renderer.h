@@ -48,6 +48,7 @@
 #include "gaussian_gpu_layout.h"
 #include "hlod_contract_lifecycle.h"
 #include "hlod_shadow_refresh.h"
+#include "hlod_route_exit.h"
 #include "../core/gaussian_streaming.h"
 #include "tile_renderer.h"
 #include "gpu_buffer_manager.h"
@@ -914,20 +915,37 @@ public:
     // Publishes the shared atlas-shaped instance contract together with the renderer-owned
     // dense asset-ID remap sidecar.
     // C++ runtime seams; deliberately not script-visible APIs.
-    int try_publish_hlod_resident_contract(String &r_reason);
+    // PR-11a-3b-2: the outcome replaces the int (1 / 0 / -1) and says whether the route owns the frame
+    // (renderer/hlod_route_exit.h). A route-owned frame the route cannot draw is never handed to path (b).
+    using HlodPublishOutcome = gs_hlod_route_exit::Outcome;
+    HlodPublishOutcome try_publish_hlod_resident_contract(String &r_reason);
     // PR-11a-3b-1: one publication attempt. Where the bundle's identity or readiness changed under it (a prepared bundle
     // whose contract stopped being current, a failed instance-region refresh, a candidate whose generations moved), it sets
     // r_retry when p_retry_allowed: everything is released and the caller rebuilds once in the same frame
-    // (hlod_same_frame_rebuilds). Without p_retry_allowed the attempt ends as before, with its key.
-    int try_publish_hlod_resident_contract_attempt(String &r_reason, bool p_retry_allowed, bool &r_retry);
+    // (hlod_same_frame_rebuilds). Without p_retry_allowed a second change ends in the emergency brake (PR-11a-3b-2).
+    HlodPublishOutcome try_publish_hlod_resident_contract_attempt(String &r_reason, bool p_retry_allowed, bool &r_retry);
     // The world path of the HLOD route is open: a snapshot, the cut enabled and the world submission owned by this renderer.
     bool hlod_world_route_available() const;
     // The P0-absent mode (renderer/hlod_objects_only.h, ADR one-route section 12.7): the objects-only bundle of a renderer
-    // whose node instances have no world cut next to them. 1: published (awaiting view admission); 0: not taken or not
-    // ready, with the reason in hlod_reason. `r_applies` says whether the objects-only plan applies to this frame.
-    // `r_retry` (optional): set, with the candidate released, when its identity changed during the build (PR-11a-3b-1); the
-    // caller then tries the route again in the same frame.
-    int try_publish_hlod_objects_only_contract(String &r_reason, bool &r_applies, bool *r_retry = nullptr);
+    // whose node instances have no world cut next to them, or (PR-11a-3b-2, omit_world) whose world route is open but cannot
+    // serve this frame (the edited world's F-2 frame, the emergency brake). 1: published (awaiting view admission); 0: not
+    // taken or not ready, with the reason in hlod_reason.
+    struct HlodObjectsOnlyRequest {
+        bool retry_allowed = false; // In: an identity change during the build may ask the caller to retry (PR-11a-3b-1).
+        bool omit_world = false; // In: build it although the world route is open (PR-11a-3b-2).
+        bool applies = false; // Out: the objects-only plan applies to this frame (the route owns it).
+        bool retry = false; // Out: the candidate was released because its identity changed; try the route again.
+        bool no_render_target = false; // Out: refused with hlod_view_no_render_target (owner decision 9).
+        bool brake = false; // Out: refused by a resource; brake_cause names the emergency brake's cause.
+        gs_hlod_route_exit::BrakeCause brake_cause = gs_hlod_route_exit::BrakeCause::COUNT;
+    };
+    int try_publish_hlod_objects_only_contract(String &r_reason, HlodObjectsOnlyRequest &r_request);
+    // PR-11a-3b-2: the emergency brake of a route-owned frame (renderer/hlod_route_exit.h). hlod_reason keeps the concrete
+    // cause; the brake counts the frame, reports hlod_emergency_brake:<cause>, warns once per cause, then holds a bundle
+    // whose contract is still current (p_allow_hold), else (p_allow_objects_only, no committed edit) draws the node instances
+    // through an objects-only bundle without the world, else leaves the frame empty. PUBLISHED when something is published.
+    HlodPublishOutcome hlod_emergency_brake(gs_hlod_route_exit::BrakeCause p_cause, String &r_reason, bool p_allow_hold = true,
+            bool p_allow_objects_only = true);
     // Package E1, PR-11a-3b-1: for every frame the route can own (paged world, world route, objects-only bundle), creates
     // (without drawing) what the publication needs before the route's first frame: the compositor scratch, which makes the
     // route's byte ledger exist, and for a paged world the first overlap seed. False with a reason (hlod_paged_* for paged,
@@ -975,6 +993,9 @@ public:
     // PR-11a-1: the refusal key of a multi-view (XR, view_count != 1) main view (render stats hlod_last_refusal_reason,
     // hlod_refused_views_by_reason, hlod_multiview_refused_views).
     static constexpr const char *HLOD_VIEW_MULTIVIEW_UNSUPPORTED = "hlod_view_multiview_unsupported";
+    // PR-11a-3b-2, owner decision 9: a route-owned frame without a usable render target (render buffers with a size and a
+    // colour texture) is refused with this key and draws nothing (render stat hlod_view_no_render_target_frames).
+    static constexpr const char *HLOD_VIEW_NO_RENDER_TARGET = "hlod_view_no_render_target";
     // PR1b: the refusal reason of the instance with this key (the node's ObjectID) in the last main view the HLOD route
     // prepared, or empty when it was not refused. Safe from any thread (guarded by hlod_instance_refusal_mutex).
     String get_hlod_instance_refusal(uint64_t p_instance_key);
@@ -2288,6 +2309,12 @@ public:
     // p_one_shot (PR-11a-3b-1): the failure refuses one check, then clears itself.
     void test_set_hlod_publication_failure(int p_failure, bool p_one_shot = false);
     void test_set_hlod_route_limit_override(int64_t p_bytes);
+    // PR-11a-3b-2, owner decision 7 (forcing control of the path (b) gate): the next route-owned frame the route did not
+    // draw enters path (b) anyway, once, so a test can prove resident_direct_entries and the route harness see an entry.
+    void test_force_path_b_once();
+    bool test_take_forced_path_b();
+    // PR-11a-3b-2: the publication failure seam's hit count (the runtime refusal proof reads it without a bound atlas).
+    int64_t test_get_hlod_publication_failure_hits() const;
     void test_set_storage_buffer_range_override(int64_t p_bytes);
     void test_set_hlod_hold_world_idle(bool p_hold);
     // Test-only (A7b, #1593): the process-wide per-chunk quantization switch, which the project setting only seeds at

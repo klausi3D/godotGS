@@ -989,10 +989,59 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
             exact(stats, "hlod_bound_atlas_rid", stats.get("hlod_relative_atlas_rid"), label)
         return value
 
+    # PR-11a-3b-2 (plan section 2.4): a refused publication of a route-owned frame brakes. hlod_reason keeps the concrete
+    # key, the brake names its cause and counts the frame, the world-only frame is empty (a retained contract would be
+    # "held"), path (b) is not entered and nothing is bound, so the refused sample is the frame's stats, not a readback.
+    causes = ("sort_allocation_failed", "resource_ledger_unavailable", "candidate_memory_limit",
+              "candidate_allocation_failed", "same_frame_rebuild_failed")
+
+    def refusal(value: object, before: dict, label: str, mode: int) -> dict:
+        if not isinstance(value, dict) or not isinstance(value.get("stats"), dict):
+            fail(label, "actual refusal stats missing")
+            return {}
+        stats = value["stats"]
+        before_stats = before.get("stats", {}) if isinstance(before, dict) else {}
+        for key, expected in (("hlod_active", False), ("hlod_reason", reasons[mode - 1]),
+                              ("hlod_emergency_brake_reason", "hlod_emergency_brake:" + causes[mode - 1]),
+                              ("hlod_emergency_brake_action", "empty"), ("hlod_bound_relative", False),
+                              ("hlod_bound_atlas_valid", False), ("hlod_selected_nodes", 0),
+                              ("hlod_selected_splats", 0), ("hlod_selected_parents", 0)):
+            exact(stats, key, expected, label)
+        for key in ("hlod_emergency_brake_frames", "resident_direct_entries"):
+            if type(stats.get(key)) is not int or type(before_stats.get(key)) is not int:
+                fail(label, f"{key} must be published as an integer")
+        if (type(stats.get("hlod_emergency_brake_frames")) is int and type(before_stats.get("hlod_emergency_brake_frames")) is int
+                and stats["hlod_emergency_brake_frames"] <= before_stats["hlod_emergency_brake_frames"]):
+            fail(label, "the brake did not count the refused frame")
+        if stats.get("resident_direct_entries") != before_stats.get("resident_direct_entries"):
+            fail(label, "a refused route frame entered path (b)")
+        if (stats.get("stage_metrics_valid") is True
+                and all(stats.get(f"stage_{stage}_status") == "success" for stage in ("cull", "sort", "raster", "composite"))):
+            fail(label, "a refused frame reports every stage as success")
+        if type(value.get("failure_hits")) is not int or value["failure_hits"] <= 0:
+            fail(label, "actual failure branch was not exercised")
+        if type(value.get("source_data_id")) is not int or value["source_data_id"] == 0:
+            fail(label, "source_data_id must be a nonzero signed integer")
+        for key in ("engine_frame", "max_splats"):
+            if type(value.get(key)) is not int or value[key] <= 0:
+                fail(label, f"{key} must be a positive integer")
+        return value
+
     def later(a: dict, b: dict, label: str) -> None:
         for x, y, key in ((a, b, "engine_frame"), (a.get("stats", {}), b.get("stats", {}), "frame_count")):
             if type(x.get(key)) is not int or type(y.get(key)) is not int or y[key] <= x[key]:
                 fail(label, f"{key} must strictly advance")
+
+    def refused_between(before: dict, refused: dict, recovered: dict, label: str) -> None:
+        # PR-11a-3b-2: a refused frame is skipped before the raster pass: the engine frame advances, the drawn-frame
+        # counter does not (the brake's own counter does, see refusal()); the recovery draws again.
+        later(before, recovered, label)
+        for x, y in ((before, refused), (refused, recovered)):
+            if type(x.get("engine_frame")) is not int or type(y.get("engine_frame")) is not int or y["engine_frame"] <= x["engine_frame"]:
+                fail(label, "engine_frame must strictly advance")
+        rs, bs = refused.get("stats", {}), before.get("stats", {})
+        if type(rs.get("frame_count")) is not int or type(bs.get("frame_count")) is not int or rs["frame_count"] < bs["frame_count"]:
+            fail(label, "frame_count must not go back")
 
     def same(a: dict, b: dict, keys: tuple, label: str) -> None:
         for key in keys:
@@ -1014,7 +1063,7 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
                 continue
             exact(row, "failure", mode, label)
             before = sample(row.get("before"), label + ".before", 2)
-            refused = sample(row.get("refused"), label + ".refused", 2, mode)
+            refused = refusal(row.get("refused"), before, label + ".refused", mode)
             recovered = sample(row.get("recovered"), label + ".recovered", 2)
             if last:
                 if before != last:
@@ -1023,12 +1072,11 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
                 prior = metrics["orthographic_samples"][-1]
                 if isinstance(prior, dict):
                     later({"engine_frame": prior.get("engine_frame"), "stats": prior}, before, label)
-            later(before, refused, label)
-            later(refused, recovered, label)
+            refused_between(before, refused, recovered, label)
             for key in ("source_data_id", "source_payload_hex", "input_source_generation"):
-                if key not in before or key not in refused or before[key] == refused[key]:
+                if key not in before or key not in recovered or before[key] == recovered[key]:
                     fail(label, f"A-to-B must discriminate {key}")
-            same(refused, recovered, current_keys, label)
+            same(refused, recovered, ("source_data_id",), label)
             last = recovered
     identities = metrics.get("identity_transitions")
     if not isinstance(identities, list) or len(identities) != 3:
@@ -1041,28 +1089,27 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
                 continue
             exact(row, "change", change, label)
             before = sample(row.get("before"), label + ".before", 2)
-            refused = sample(row.get("refused"), label + ".refused", 2, 4)
+            refused = refusal(row.get("refused"), before, label + ".refused", 4)
             recovered = sample(row.get("recovered"), label + ".recovered", 2)
             if before != last:
                 fail(label, "before must retain preceding actual recovery")
-            later(before, refused, label)
-            later(refused, recovered, label)
-            # Isolate the instance predicate: a simultaneous snapshot replacement
-            # would invalidate independently and mask a missing generation guard.
-            same(before, refused, current_keys if change == "instance" else current_keys[:3] + ("device_instance_id",), label)
+            refused_between(before, refused, recovered, label)
+            # Isolate the identity predicate: a simultaneous snapshot replacement would invalidate independently and mask a
+            # missing guard. The refused frame binds nothing (PR-11a-3b-2), so the source identity is held from before to
+            # the recovery; the brake's "empty" action (not "held") proves the change invalidated the retained contract.
+            same(before, recovered, current_keys, label)
+            same(refused, recovered, ("source_data_id",), label)
             if change == "instance":
-                same(before, refused, ("current_grading_generation", "grading_hex", "relative_capacity"), label)
-            same(refused, recovered, current_keys, label)
+                same(before, recovered, ("current_grading_generation", "grading_hex", "relative_capacity"), label)
             if change in ("instance", "grading"):
                 key, generation = change + "_hex", "current_" + change + "_generation"
-                if change == "grading" and (key not in refused or key not in before or refused[key] == before[key]):
+                if change == "grading" and (key not in recovered or key not in before or recovered[key] == before[key]):
                     fail(label, "actual GPU grading rows did not change")
-                if (type(refused.get(generation)) is not int or type(before.get(generation)) is not int
-                        or refused[generation] <= before[generation]):
+                if (type(recovered.get(generation)) is not int or type(before.get(generation)) is not int
+                        or recovered[generation] <= before[generation]):
                     fail(label, "actual identity generation did not advance")
-                same(refused, recovered, (generation,) if change == "instance" else (key, generation), label)
             else:
-                exact(refused, "relative_capacity", 1, label)
+                exact(refused, "max_splats", 1, label)
                 exact(before, "relative_capacity", 2, label)
                 exact(recovered, "relative_capacity", 2, label)
             last = recovered

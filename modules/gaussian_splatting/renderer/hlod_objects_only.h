@@ -26,6 +26,9 @@ static constexpr const char *CAUSE_RUNTIME_CUT_DISABLED = "runtime_cut_disabled"
 static constexpr const char *CAUSE_NO_RUNTIME_TREE = "no_runtime_tree";
 static constexpr const char *CAUSE_SUBMISSION_NOT_OWNED = "world_submission_not_owned";
 static constexpr const char *CAUSE_NO_RENDERABLE_PAYLOAD = "world_without_renderable_payload";
+// PR-11a-3b-2: the world route is open but cannot serve this frame (the edited world's F-2 frame, or the emergency brake):
+// the node instances draw without the world, which the caller's reason names (hlod_reason, hlod_emergency_brake_reason).
+static constexpr const char *WORLD_OMITTED_THIS_FRAME = "hlod_world_omitted_this_frame";
 
 struct Inputs {
 	// The world path is available: a current snapshot, the cut enabled and the world submission owned by this renderer's
@@ -42,6 +45,8 @@ struct Inputs {
 	bool cut_enabled = true;
 	// The submission's hlod_reason (the automatic route's reason; empty when it names none).
 	String submission_reason;
+	// PR-11a-3b-2: the open world route cannot serve this frame (F-2 or the emergency brake); the nodes draw without it.
+	bool edit_omits_world = false;
 };
 
 struct Plan {
@@ -52,10 +57,14 @@ struct Plan {
 
 inline Plan plan(const Inputs &p_in) {
 	Plan out;
-	if (p_in.world_route || p_in.node_rows == 0) {
+	if ((p_in.world_route && !p_in.edit_omits_world) || p_in.node_rows == 0) {
 		return out;
 	}
 	out.objects_only = true;
+	if (p_in.edit_omits_world) {
+		out.world_reason = WORLD_OMITTED_THIS_FRAME;
+		return out;
+	}
 	if (!p_in.world_submission) {
 		return out;
 	}

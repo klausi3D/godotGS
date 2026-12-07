@@ -4022,6 +4022,71 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage r
     renderer.unref();
 }
 
+// PR-11a-3b-2 (N7): the route variant of the case above. A world drawn by the HLOD route on a present target loses its
+// rasterizer (test_disable_rasterizer: the tile renderer is gone). The route refuses the frame with its own key and says so
+// in the stage results; nothing is composited or drawn and path (b) is not entered. The bare-renderer case above stays until
+// PR-11a-3d deletes path (b).
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage results report raster refusal on the route when the rasterizer is missing") {
+    Ref<GaussianData> data;
+    data.instantiate();
+    LocalVector<Gaussian> splats;
+    splats.resize(5);
+    for (uint32_t i = 0; i < splats.size(); ++i) {
+        splats[i].position = Vector3(-0.5f + float(i) * 0.25f, 0.125f, -4.0f);
+        splats[i].scale = Vector3(0.125f, 0.125f, 0.125f);
+        splats[i].rotation = Quaternion();
+        splats[i].opacity = 0.75f;
+    }
+    LocalVector<Vector3> sh;
+    data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+    Projection projection;
+    projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
+    TestGaussianSplatting::GsTestRouteRender route(TestGaussianSplatting::GsRouteCase::C2B_WORLD, data, Size2i(64, 64), Transform3D(), projection,
+            "route without a rasterizer");
+    if (!route.is_valid()) {
+        FAIL(route.get_failure());
+        return;
+    }
+    if (!route.warm_up()) {
+        FAIL(route.get_failure());
+        return;
+    }
+    Ref<GaussianSplatRenderer> renderer = route.get_renderer();
+    const Dictionary drawn = renderer->get_render_stats();
+    CHECK_MESSAGE(String(drawn.get("stage_raster_status", String())) == String("success"), "premise: the route rasterized before the failure");
+    renderer->test_disable_rasterizer();
+    const TestGaussianSplatting::GsTestPresentTarget &target = route.get_target();
+    if (!target.clear_to_black()) {
+        FAIL("the present target could not be cleared");
+        return;
+    }
+    route.render_frame();
+    const auto &state = renderer->get_resource_state();
+    const Dictionary stats = renderer->get_render_stats();
+    const String raster_status = stats.get("stage_raster_status", String());
+    const String composite_status = stats.get("stage_composite_status", String());
+    MESSAGE("route without a rasterizer: hlod_reason=", state.hlod_reason, " brake=", state.hlod_emergency_brake_reason,
+            " raster=", raster_status, " (", String(stats.get("stage_raster_reason", String())), ") composite=", composite_status,
+            " (", String(stats.get("stage_composite_reason", String())), ") route_uid=", String(stats.get("route_uid", String())));
+    // Measured (PR-11a-3b-2): without the tile renderer the route's per-frame provisioning refuses
+    // (hlod_provisioning_needs_render_target: it provisions the compositor scratch against the tile ledger), the byte ledger is
+    // then unavailable, and the publication brakes with that cause and leaves the world-only frame empty. The frame is
+    // skipped before the raster stage, and its stage results say so (they no longer repeat the last drawn frame's).
+    CHECK_FALSE(state.hlod_frame_active);
+    CHECK_FALSE(state.hlod_active);
+    CHECK_MESSAGE(state.hlod_emergency_brake_reason == String("hlod_emergency_brake:resource_ledger_unavailable"),
+            "the route did not brake with its cause: ", state.hlod_emergency_brake_reason, " (", state.hlod_reason, ")");
+    CHECK(state.hlod_emergency_brake_action == String("empty"));
+    CHECK_FALSE(renderer->is_instance_contract_ready());
+    CHECK_MESSAGE(bool(stats.get("stage_metrics_valid", false)), "Expected stage metrics to be valid");
+    CHECK_MESSAGE(raster_status == String("skipped"), vformat("Expected raster stage skipped, got '%s'", raster_status));
+    CHECK_MESSAGE(composite_status == String("skipped"), vformat("Expected composite stage skipped, got '%s'", composite_status));
+    CHECK_MESSAGE(String(stats.get("route_uid", String())).begins_with("COMMON.SKIP.RESIDENT_NOT_FEASIBLE."), "route_uid ",
+            String(stats.get("route_uid", String())));
+    CHECK_MESSAGE(target.count_lit_pixels() == 0, "a frame without a rasterizer drew into the target");
+    route.check_no_path_b();
+}
+
 TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage results report the streaming not-ready skip on every stage") {
     // PR-Q5 (#906): formerly "Stage results report streaming not-ready instead of painterly fallback". It built a
     // resident world, which is case C2b since one-route PR-6: an in-core HLOD tree at submission

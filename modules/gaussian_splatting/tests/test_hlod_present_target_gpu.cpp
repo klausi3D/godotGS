@@ -30,6 +30,7 @@
 #include "gs_realscan_merge.h"
 #include "gs_test_present_target.h"
 #include "gs_test_pump.h"
+#include "gs_test_route_render.h"
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
 #include "core/io/dir_access.h"
@@ -782,6 +783,260 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		// The world keeps its route: the refusal is the view's, never a demotion.
 		CHECK_MESSAGE(state.hlod_snapshot.is_valid(), name);
 	}
+}
+
+// PR-11a-3b-2 (N4): every injected publication refusal on a route-owned frame (a world with a node next to it) brakes
+// loudly: the concrete key stays in hlod_reason, the brake counts the frame and names its cause, path (b) is never entered,
+// and the world draws nothing. The node is drawn through an objects-only bundle without the world, except where the same
+// failure refuses that bundle too (failure 4 fails every bundle's second buffer): then the frame is empty. Afterwards the
+// route recovers with the world.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a refused publication brakes loudly, holds or draws the objects, and never enters path (b)") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	if (scene.object->get_renderer() != renderer) { FAIL("premise: the node and the world share one renderer"); return; }
+	View view(target);
+	auto &state = renderer->get_resource_state();
+	struct ClearFailure {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearFailure() { renderer->test_set_hlod_publication_failure(0); }
+	} clear_failure{ renderer };
+	const PathBMark before = PathBMark::of(renderer);
+	auto world_active = [&]() {
+		return state.hlod_frame_active && state.hlod_reason == String("active") && !state.hlod_objects_only && state.hlod_world_draw_records > 0;
+	};
+	const auto warm = TestGaussianSplatting::gs_pump_until([&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		return world_active();
+	});
+	if (!warm.ready()) { FAIL("the world route never became active: ", state.hlod_reason, " ", warm.describe()); return; }
+	struct Mode {
+		int failure;
+		const char *reason;
+		const char *cause;
+		bool objects_drawn;
+	};
+	const Mode modes[] = {
+		{ 1, "hlod_sort_allocation_failed", "sort_allocation_failed", true },
+		{ 2, "resource_ledger_warmup_or_unavailable", "resource_ledger_unavailable", true },
+		{ 3, "hlod_candidate_memory_limit", "candidate_memory_limit", true },
+		{ 4, "hlod_candidate_allocation_failed", "candidate_allocation_failed", false },
+		// A readiness change that persists: the same-frame rebuild sees it again.
+		{ 5, "hlod_candidate_readiness_or_memory_failed", "same_frame_rebuild_failed", true },
+	};
+	for (const Mode &mode : modes) {
+		const String what = vformat("failure %d (%s)", mode.failure, mode.reason);
+		const uint64_t brakes = state.hlod_emergency_brake_frames;
+		renderer->test_set_hlod_publication_failure(mode.failure);
+		renderer->release_hlod_resources(); // The failures sit in the candidate build: force one.
+		scene.tree->process(0.0);
+		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+		renderer->render_scene_instance(&view.render);
+		const int64_t lit = target.count_lit_pixels();
+		const int64_t hits = renderer->test_get_hlod_publication_failure_hits();
+		CHECK_MESSAGE(hits > 0, what, ": the failure seam was not reached");
+		CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes + 1, what, ": brake frames ", state.hlod_emergency_brake_frames - brakes);
+		CHECK_MESSAGE(state.hlod_emergency_brake_reason == String("hlod_emergency_brake:") + mode.cause, what, ": ", state.hlod_emergency_brake_reason);
+		CHECK_MESSAGE(state.resident_direct_entries == before.entries, what, ": path (b) was entered (last cause ", state.resident_direct_last_reason, ")");
+		CHECK_MESSAGE(state.resident_atlas_pack_count == before.packs, what, ": path (b) packed");
+		CHECK_MESSAGE(state.hlod_world_draw_records == 0u, what, ": the refused world drew ", state.hlod_world_draw_records, " records");
+		if (mode.objects_drawn) {
+			CHECK_MESSAGE(state.hlod_emergency_brake_action == String("objects_only"), what, ": action ", state.hlod_emergency_brake_action);
+			CHECK_MESSAGE(state.hlod_objects_only, what, ": no objects-only bundle");
+			CHECK_MESSAGE(state.hlod_frame_active, what, ": the objects-only view was not admitted (", state.hlod_reason, ")");
+			CHECK_MESSAGE(state.hlod_instance_draw_records > 0u, what);
+			CHECK_MESSAGE(lit > 0, what, ": the node was not drawn (lit pixels ", lit, ")");
+		} else {
+			CHECK_MESSAGE(state.hlod_emergency_brake_action == String("empty"), what, ": action ", state.hlod_emergency_brake_action);
+			CHECK_MESSAGE(state.hlod_reason == String(mode.reason), what, ": reason ", state.hlod_reason);
+			CHECK_MESSAGE(!state.hlod_frame_active, what);
+			CHECK_MESSAGE(!renderer->is_instance_contract_ready(), what, ": a contract is still bound");
+			CHECK_MESSAGE(lit == 0, what, ": an empty frame drew ", lit, " lit pixels");
+		}
+		renderer->test_set_hlod_publication_failure(0);
+		const auto recovered = TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			renderer->render_scene_instance(&view.render);
+			return world_active();
+		});
+		CHECK_MESSAGE(recovered.ready(), what, ": the world route did not recover (", state.hlod_reason, ") ", recovered.describe());
+		CHECK_MESSAGE(state.resident_direct_entries == before.entries, what, ": path (b) was entered during the recovery");
+	}
+	// Owner decision 8: a bundle whose contract went stale (here the view's splat capacity changed) and whose rebuild failed
+	// in the same frame is never bound. The prepared bundle is not released first: the brake sees it, must not hold it, and
+	// (failure 4 refuses every bundle) leaves the frame empty.
+	{
+		const String what = "stale bundle (capacity change, failure 4)";
+		if (!state.has_hlod_prepared_bundle()) { FAIL("premise: a prepared bundle exists before the capacity change"); return; }
+		const uint64_t brakes = state.hlod_emergency_brake_frames;
+		const int previous_max = renderer->get_max_splats();
+		renderer->test_set_hlod_publication_failure(4);
+		renderer->set_max_splats(1);
+		scene.tree->process(0.0);
+		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+		renderer->render_scene_instance(&view.render);
+		const int64_t lit = target.count_lit_pixels();
+		renderer->test_set_hlod_publication_failure(0);
+		renderer->set_max_splats(previous_max);
+		CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes + 1, what, ": brake frames ", state.hlod_emergency_brake_frames - brakes,
+				" (", state.hlod_reason, ")");
+		CHECK_MESSAGE(state.hlod_emergency_brake_action == String("empty"), what, ": action ", state.hlod_emergency_brake_action,
+				" (a stale bundle was held)");
+		CHECK_MESSAGE(!state.hlod_frame_active, what);
+		CHECK_MESSAGE(!renderer->is_instance_contract_ready(), what, ": a contract is still bound");
+		CHECK_MESSAGE(lit == 0, what, ": the refused frame drew ", lit, " lit pixels");
+		CHECK_MESSAGE(state.resident_direct_entries == before.entries, what, ": path (b) was entered");
+		const auto recovered = TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			renderer->render_scene_instance(&view.render);
+			return world_active();
+		});
+		CHECK_MESSAGE(recovered.ready(), what, ": the world route did not recover (", state.hlod_reason, ") ", recovered.describe());
+	}
+}
+
+// PR-11a-3b-2 (N4c), owner decision 7: the forcing control of the path (b) gate. test_force_path_b_once() sends one
+// route-owned frame the route refused (an injected memory refusal on a world without objects: the brake leaves it empty)
+// to path (b) anyway. The counter moves, the entry names its cause, and the route harness's predicate (the one every
+// migrated case asserts through check_no_path_b()) turns false. No red case is committed for it.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] a forced path (b) entry is counted and fails the route harness predicate") {
+	Projection projection;
+	projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
+	TestGaussianSplatting::GsTestRouteRender route(TestGaussianSplatting::GsRouteCase::C2B_WORLD, wall_data(), VIEW_SIZE, Transform3D(), projection,
+			"forced path (b)");
+	if (!route.is_valid()) { FAIL(route.get_failure()); return; }
+	if (!route.warm_up()) { FAIL(route.get_failure()); return; }
+	const Ref<GaussianSplatRenderer> renderer = route.get_renderer();
+	auto &state = renderer->get_resource_state();
+	CHECK(route.no_path_b_holds());
+	const uint64_t entries = state.resident_direct_entries;
+	struct ClearFailure {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearFailure() { renderer->test_set_hlod_publication_failure(0); }
+	} clear_failure{ renderer };
+	renderer->test_set_hlod_publication_failure(3);
+	renderer->release_hlod_resources();
+	renderer->test_force_path_b_once();
+	route.render_frame();
+	renderer->test_set_hlod_publication_failure(0);
+	CHECK_MESSAGE(state.resident_direct_entries == entries + 1, "the forced frame did not enter path (b): ", state.resident_direct_entries - entries);
+	CHECK(state.resident_direct_last_reason == String("hlod_candidate_memory_limit"));
+	CHECK(route.path_b_entries_since_start() == 1u);
+	CHECK_FALSE(route.no_path_b_holds());
+	// The force is one frame only: the route recovers and path (b) is not entered again.
+	const auto recovered = TestGaussianSplatting::gs_pump_until([&]() {
+		route.render_frame();
+		return route.route_drew();
+	});
+	CHECK_MESSAGE(recovered.ready(), "the route did not recover after the forced frame (", state.hlod_reason, ") ", recovered.describe());
+	CHECK(route.path_b_entries_since_start() == 1u);
+}
+
+// PR-11a-3b-2 (N5), Package F1 F-2: a frame the edited world's route cannot serve draws the scene's other instances through
+// an objects-only bundle without the world (before, path (b) packed them). The committed edit here cannot be laid over the
+// world's capture (hlod_edit_rebase_refused), so the route refuses the world on every frame until the edit is dropped.
+TEST_CASE("[GaussianSplatting][HLOD][Edit][World][SceneTree][RequiresGPU] present target: a frame the edited route cannot serve draws the other instances through the objects-only bundle") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	auto &state = renderer->get_resource_state();
+	const PathBMark before = PathBMark::of(renderer);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	if (state.hlod_snapshot.is_null() || state.hlod_objects_only) { FAIL("premise: the world route draws the world"); return; }
+	// A committed edit of this world (same owner and world keys, same capture revision) that does not lay over the capture.
+	Ref<GaussianSplatHlodRuntimeData> edit;
+	edit.instantiate();
+	edit->edit_revision = 1;
+	edit->source_world = state.hlod_snapshot->source_world;
+	edit->source_revision = state.hlod_snapshot->source_revision;
+	struct DropEdit {
+		GaussianSplatRenderer *renderer;
+		~DropEdit() { renderer->get_resource_state().hlod_committed_edit.unref(); }
+	} drop_edit{ renderer.ptr() };
+	state.hlod_committed_edit = edit;
+	state.hlod_edit_owner_key = state.hlod_owner_key;
+	state.hlod_edit_world_key = state.hlod_world_key;
+	if (!renderer->hlod_edit_committed_here()) { FAIL("premise: the edit is not committed for this world"); return; }
+	for (int frame = 0; frame < 2; ++frame) {
+		const String what = vformat("edited frame %d", frame);
+		const uint64_t blanks = state.hlod_edit_blank_frames;
+		const uint64_t objects_frames = state.hlod_edit_objects_only_frames;
+		scene.tree->process(0.0);
+		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+		renderer->render_scene_instance(&view.render);
+		const int64_t lit = target.count_lit_pixels();
+		CHECK_MESSAGE(state.hlod_edit_blank_frames == blanks + 1, what, ": blank frames ", state.hlod_edit_blank_frames - blanks);
+		CHECK_MESSAGE(state.hlod_edit_objects_only_frames == objects_frames + 1, what, ": objects-only frames ",
+				state.hlod_edit_objects_only_frames - objects_frames, " (reason ", state.hlod_reason, ")");
+		CHECK_MESSAGE(state.hlod_objects_only, what, ": no objects-only bundle");
+		CHECK_MESSAGE(state.hlod_instance_draw_records > 0u, what);
+		CHECK_MESSAGE(state.hlod_world_draw_records == 0u, what, ": the unedited world drew ", state.hlod_world_draw_records, " records");
+		CHECK_MESSAGE(lit > 0, what, ": the other instance was not drawn (lit pixels ", lit, ")");
+		CHECK_MESSAGE(state.resident_direct_entries == before.entries, what, ": path (b) was entered (last cause ", state.resident_direct_last_reason, ")");
+		CHECK_MESSAGE(state.resident_atlas_pack_count == before.packs, what, ": path (b) packed");
+	}
+}
+
+// PR-11a-3b-2 (owner decision 9, the counter-probe): a valid target, then a frame without one, then the target again. The
+// middle frame is refused with hlod_view_no_render_target and reports no old image as its success (nothing bound, sorted or
+// rendered, nothing drawn into the target); the third frame draws again, freshly (the target was cleared before it).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a frame without a render target draws nothing and passes off no old image, and the next target frame draws afresh") {
+	Projection projection;
+	projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
+	TestGaussianSplatting::GsTestRouteRender route(TestGaussianSplatting::GsRouteCase::C2B_WORLD, wall_data(), VIEW_SIZE, Transform3D(), projection,
+			"target, no target, target");
+	if (!route.is_valid()) { FAIL(route.get_failure()); return; }
+	if (!route.warm_up()) { FAIL(route.get_failure()); return; }
+	const Ref<GaussianSplatRenderer> renderer = route.get_renderer();
+	const auto &state = renderer->get_resource_state();
+	const TestGaussianSplatting::GsTestPresentTarget &target = route.get_target();
+	// 1. A valid target: drawn.
+	if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+	route.render_frame();
+	CHECK(route.route_drew());
+	CHECK(target.count_lit_pixels() > 0);
+	// 2. No render target.
+	const uint64_t refused = state.hlod_view_no_render_target_frames;
+	const uint64_t frame_before = renderer->get_frame_state().frame_counter;
+	if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+	RenderDataRD none;
+	none.scene_data = route.get_scene_data();
+	none.render_buffers = Ref<RenderSceneBuffersRD>();
+	renderer->render_scene_instance(&none);
+	CHECK(state.hlod_reason == String("hlod_view_no_render_target"));
+	CHECK(state.hlod_view_no_render_target_frames == refused + 1);
+	CHECK_FALSE(state.hlod_frame_active);
+	CHECK_FALSE(renderer->is_instance_contract_ready());
+	CHECK_FALSE(renderer->get_instance_pipeline_buffers().hlod_relative);
+	CHECK_FALSE(renderer->has_rendered_content());
+	CHECK(renderer->get_sorting_state().sorted_splat_count == 0);
+	CHECK(target.count_lit_pixels() == 0);
+	// 3. The target again: a fresh frame of the route.
+	if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+	route.render_frame();
+	CHECK(renderer->get_frame_state().frame_counter > frame_before);
+	CHECK_MESSAGE((state.hlod_frame_active && state.hlod_reason == String("active")), "reason ", state.hlod_reason);
+	CHECK(renderer->get_instance_pipeline_buffers().hlod_relative);
+	CHECK(renderer->get_sorting_state().sorted_splat_count == 5);
+	CHECK(target.count_lit_pixels() > 0);
+	route.check_no_path_b();
 }
 
 } // namespace TestHlodPresentTarget

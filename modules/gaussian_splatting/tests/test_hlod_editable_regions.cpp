@@ -1911,14 +1911,14 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit] a blanked frame names its current cau
 	state.hlod_world_key = state.hlod_edit_world_key = 6;
 	state.hlod_reason = "active";
 	String ignored;
-	CHECK(renderer->try_publish_hlod_resident_contract(ignored) == 0); // No snapshot: the route is not taken, no reason of its own.
+	CHECK((renderer->try_publish_hlod_resident_contract(ignored) == GaussianSplatRenderer::HlodPublishOutcome::NOT_ROUTE_OWNED)); // No snapshot: the route is not taken, no reason of its own.
 	CHECK(state.hlod_reason == String("hlod_publish_failed"));
 	state.hlod_reason = "hlod_edit_replacement_loading"; // A stale hlod_edit_* reason of an earlier frame.
-	CHECK(renderer->try_publish_hlod_resident_contract(ignored) == 0);
+	CHECK((renderer->try_publish_hlod_resident_contract(ignored) == GaussianSplatRenderer::HlodPublishOutcome::NOT_ROUTE_OWNED));
 	CHECK(state.hlod_reason == String("hlod_publish_failed"));
 	state.hlod_committed_edit.unref(); // Without an edit the reason is not touched.
 	state.hlod_reason = "active";
-	CHECK(renderer->try_publish_hlod_resident_contract(ignored) == 0);
+	CHECK((renderer->try_publish_hlod_resident_contract(ignored) == GaussianSplatRenderer::HlodPublishOutcome::NOT_ROUTE_OWNED));
 	CHECK(state.hlod_reason == String("active"));
 	// F-4: the override also cancels the legacy streaming bootstrap (it runs before the bootstrap is attempted).
 	Renderer::FrameBackendPlan plan;
