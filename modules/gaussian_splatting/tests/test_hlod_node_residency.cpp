@@ -5,6 +5,7 @@ extern "C" int test_hlod_node_residency_cpp_force_link() { return 0; }
 #include "../renderer/hlod_node_streamer.h"
 #include "core/os/os.h"
 #include <algorithm>
+#include <cstring>
 #include <vector>
 
 // ADR 6.6 / 14.1 / 14.2, package D1: demand -> request -> resident-ready -> drawable, protection, cancellation
@@ -2653,6 +2654,191 @@ TEST_CASE("[GaussianSplatting][HLOD][Residency][A7a] expired owners free their s
 	LocalVector<Residency::Ticket> tickets;
 	sim.res.request(demand, 2, tickets);
 	CHECK(sim.res.state(1) != Residency::ABSENT);
+}
+
+// #1654: root 0 -> {1, 2}, 1 -> {3, 4}, 2 -> {5, 6}; one atlas page per node, every node at the same distance. With
+// tau = 10 the root (e = 40) is a full refinement and 1 (e = 12) and 2 (e = 11) sit in their cross-fade band (10..12.5),
+// 1 ahead of 2. A page budget of 6 leaves 5 admissible pages after the one-page placement reserve: the closure {0, 1, 2}
+// plus exactly one band group.
+static void band_tree(GaussianSplatHlodRuntimeData &r_data) {
+	r_data.nodes.resize(7);
+	for (uint32_t i = 0; i < 7; ++i) {
+		auto &n = r_data.nodes.write[i];
+		n.bounds_center = Vector3(0, 0, -10);
+		n.topology.payload_count = 1000;
+		n.topology.height = i == 0 ? 2 : (i < 3 ? 1 : 0);
+		n.topology.parent = i == 0 ? gs_hlod::kNoParent : (i - 1) / 2;
+		n.topology.geometric_error = i == 0 ? 4.0f : (i == 1 ? 1.2f : (i == 2 ? 1.1f : 0.0f));
+		if (i < 3) {
+			n.topology.first_child = 2 * i + 1;
+			n.topology.child_count = 2;
+		}
+	}
+	r_data.prepare_placement_reserve();
+}
+static CutRequest band_request() {
+	CutRequest r = base_request();
+	r.tau_pixels = 10;
+	r.node_budget = 7;
+	r.page_splats = GaussianSplatHlodRuntimeData::DEFAULT_PAGE_SPLATS;
+	r.page_budget = 6;
+	r.crossfade = true;
+	r.fade_frames = kDefaultFadeFrames;
+	return r;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a band group is admitted as a pair at the position where it was requested (#1654)") {
+	Ref<GaussianSplatHlodRuntimeData> data;
+	data.instantiate();
+	band_tree(*data.ptr());
+	CutHistory history;
+	if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+	CutRequest r = band_request();
+	r.fade_frames = 0;
+	uint8_t resident[7] = { 1, 1, 1, 0, 0, 0, 0 };
+	r.resident = resident;
+	r.resident_count = 7;
+	// Neither band group is resident: only the higher-priority one fits the pages, so only it is requested.
+	auto cold = history.select(*data.ptr(), r);
+	CHECK(cold.status == CutHistory::COMPLETE);
+	CHECK(history.demand_count() == 2);
+	for (uint32_t i = 0; i < history.demand_count(); ++i) { CHECK(history.demand_transition(i).parent == 1u); }
+	// The requested group arrived; the camera did not move. It is drawn as a pair, and the lower-priority band group is
+	// not requested in its place (the split rule asked for it and refused the resident pair: #1654's livelock).
+	resident[3] = resident[4] = 1;
+	auto warm = history.select(*data.ptr(), r);
+	CHECK(warm.status == CutHistory::COMPLETE);
+	CHECK(warm.fade_pairs == 1);
+	CHECK(warm.fade_refused == 0);
+	CHECK(warm.selected_count == 4); // 1 (fading), 2 alone, 3 and 4 (fading in).
+	CHECK(history.demand_count() == 0);
+	// The lower group, once resident by other means, is refused at its position and drawn as its coarse node.
+	resident[5] = resident[6] = 1;
+	auto both = history.select(*data.ptr(), r);
+	CHECK(both.fade_pairs == 1);
+	CHECK(both.fade_refused == 1);
+	CHECK(both.selected_count == 4);
+	CHECK(history.demand_count() == 0);
+	bool drew_first_pair = false;
+	for (uint32_t i = 0; i < both.selected_count; ++i) { drew_first_pair = drew_first_pair || history.selected_node(i) == 3u; }
+	CHECK(drew_first_pair);
+}
+
+static uint64_t drawn_digest(const CutHistory &p_history, const CutHistory::Result &p_cut) {
+	uint64_t value = 1469598103934665603ULL;
+	for (uint32_t i = 0; i < p_cut.selected_count; ++i) {
+		const float fade = p_history.selected_fade(i);
+		uint32_t bits = 0;
+		memcpy(&bits, &fade, sizeof(bits));
+		value = (value ^ p_history.selected_node(i)) * 1099511628211ULL;
+		value = (value ^ bits) * 1099511628211ULL;
+	}
+	return value;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][Residency] a parked camera with cross-fade converges when the pages hold one band group (#1654)") {
+	Ref<GaussianSplatHlodRuntimeData> data;
+	data.instantiate();
+	band_tree(*data.ptr());
+	CutHistory history;
+	Residency res;
+	Vector<Residency::NodeInfo> infos;
+	if (!make_node_infos(*data.ptr(), infos) || !history.reserve(7) || !res.reset(infos, config(6, 3), 1, 1)) {
+		FAIL("band residency setup failed"); return;
+	}
+	CutRequest req = band_request();
+	std::vector<uint32_t> drawn, demand, kept;
+	std::vector<TransitionGroup> transitions;
+	LocalVector<Residency::Ticket> tickets;
+	// The production frame (select against the resident mask, protect the drawn set, request whole transitions), with
+	// every payload arriving within its frame. Warm-up, then a hold that must be completely quiet.
+	constexpr uint64_t warm_up = 120, hold = 240;
+	Residency::Stats settled;
+	uint64_t settled_digest = 0;
+	uint32_t digest_changes = 0, incomplete = 0, pairs = 0;
+	for (uint64_t frame = 1; frame <= warm_up + hold; ++frame) {
+		res.begin_frame(frame);
+		req.resident = res.resident_mask().ptr();
+		req.resident_count = res.resident_mask().size();
+		const CutHistory::Result cut = history.select(*data.ptr(), req);
+		drawn.clear();
+		demand.clear();
+		transitions.clear();
+		kept.clear();
+		const bool complete = cut.status == CutHistory::COMPLETE;
+		for (uint32_t i = 0; complete && i < cut.selected_count; ++i) { drawn.push_back(history.selected_node(i)); }
+		for (uint32_t i = 0; i < history.demand_count(); ++i) {
+			demand.push_back(history.demand_node(i));
+			transitions.push_back(history.demand_transition(i));
+		}
+		for (uint32_t i = 0; i < history.partial_frontier_count(); ++i) { kept.push_back(history.partial_frontier_node(i)); }
+		res.protect_drawn(drawn.data(), uint32_t(drawn.size()));
+		tickets.clear();
+		res.request(demand.data(), uint32_t(demand.size()), tickets, transitions.data(), kept.data(), uint32_t(kept.size()));
+		for (uint32_t i = 0; i < tickets.size(); ++i) {
+			if (res.begin_upload(tickets[i])) { res.finish_upload(tickets[i], true); }
+		}
+		const uint64_t digest = drawn_digest(history, cut);
+		if (frame == warm_up) {
+			settled = res.stats();
+			settled_digest = digest;
+		} else if (frame > warm_up) {
+			incomplete += complete ? 0u : 1u;
+			digest_changes += digest != settled_digest ? 1u : 0u;
+			pairs += cut.fade_pairs;
+		}
+	}
+	const Residency::Stats end = res.stats();
+	CHECK(incomplete == 0);
+	CHECK(end.evicted_total == settled.evicted_total);
+	CHECK(end.requested_total == settled.requested_total);
+	CHECK(end.cancelled_total == settled.cancelled_total);
+	CHECK(end.abandoned_transitions_total == settled.abandoned_transitions_total);
+	CHECK(digest_changes == 0);
+	CHECK(pairs == hold); // The higher-priority band group is drawn as a pair in every held frame.
+	CHECK(res.state(3) == Residency::RESIDENT);
+	CHECK(res.state(4) == Residency::RESIDENT);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][Residency] waiting for retiring pages keeps lower loads and holds lower placements (#1654)") {
+	Sim sim;
+	constexpr uint32_t retire_delay = 3;
+	if (!one_page_tree(sim, 4, retire_delay)) { FAIL("residency setup failed"); return; }
+	// 0 pinned, 7 resident and unclaimed (evictable), 4 loading for a lower-priority transition: one page free.
+	if (!make_resident_at(sim.res, 0, 1) || !make_resident_at(sim.res, 7, 2)) { FAIL("could not prepare resident nodes"); return; }
+	sim.res.begin_frame(10);
+	const uint32_t lower[1] = { 4 };
+	LocalVector<Residency::Ticket> initial;
+	sim.res.request(lower, 1, initial);
+	if (initial.size() != 1) { FAIL("the lower transition was not admitted"); return; }
+	CHECK(sim.res.stats().pages_free == 1);
+	// Head {5, 6} needs two pages: evicting 7 covers it once 7's run retires. A lowest group {9} needs one new page.
+	const uint32_t demand[4] = { 5, 6, 4, 9 };
+	const uint32_t root[1] = { 0 };
+	LocalVector<Residency::Ticket> head;
+	bool lower_placed_before_head = false;
+	bool lower_arrived = false;
+	for (uint64_t frame = 11; frame <= 11 + retire_delay; ++frame) {
+		sim.res.begin_frame(frame);
+		sim.res.protect_drawn(root, 1);
+		LocalVector<Residency::Ticket> tickets;
+		sim.res.request(demand, 4, tickets);
+		for (const auto &ticket : tickets) {
+			if (ticket.node == 5 || ticket.node == 6) { head.push_back(ticket); }
+			if (ticket.node == 9 && head.is_empty()) { lower_placed_before_head = true; }
+		}
+		if (frame == 11) {
+			CHECK(sim.res.stats().evicted_total == 1);
+			CHECK(sim.res.stats().transition_state == Residency::RETIREMENT_WAIT);
+			lower_arrived = sim.res.begin_upload(initial[0]) && sim.res.finish_upload(initial[0], true);
+		}
+	}
+	CHECK(sim.res.stats().cancelled_total == 0); // Waiting for retirement is no priority conflict: nothing is abandoned.
+	CHECK(sim.res.stats().abandoned_transitions_total == 0);
+	CHECK(lower_arrived);
+	CHECK(sim.res.state(4) == Residency::RESIDENT);
+	CHECK_FALSE(lower_placed_before_head); // The pages the head waits for are not handed to lower work meanwhile.
+	CHECK(head.size() == 2); // Placed as soon as the evicted run retired.
 }
 
 }

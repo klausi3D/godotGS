@@ -62,9 +62,11 @@ struct CutRequest {
 	// S6 cross-fade (ADR 6.7). A node is refined whenever e > tau. Inside its band (tau < e < h x tau) the node and its
 	// complete visible children are drawn together: with t = (e - tau) / ((h - 1) x tau), children at fade_cover(t), the
 	// node at fade_cover(1 - t).
-	// t is a function of the camera only, so a parked camera holds a fixed blend. Fade pairs are admitted after every
-	// full refinement, in refinement priority order, while the pair fits every cap; the first that does not fit stops
-	// them, and its node is drawn alone (a hard switch). Children of a fade pair are not refined further.
+	// t is a function of the camera only, so a parked camera holds a fixed blend. A band group is admitted at its place
+	// in the refinement priority order by one rule, whether its children are resident or not (#1654): the pair (node
+	// kept, children on top) must fit every cap together with the cut and the demand planned so far. A missing group
+	// that fits is requested, a resident one is drawn as a pair; one that does not fit is neither, its node is drawn
+	// alone (a hard switch) and the walk goes on. Children of a fade pair are not refined further.
 	// false keeps the threshold hysteresis of ADR 6.4 (1) and draws every node at fade 1.
 	bool crossfade = false;
 	// S6b temporal fade. 0: off. Otherwise every change of the drawn configuration (a refinement, a merge, a budget or

@@ -876,6 +876,8 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 	const uint64_t before = signature();
 	totals.transition_state = NORMAL;
 	bool arbitrated = false;
+	// #1654: a higher-priority group waits for retiring runs; lower groups keep their loads but place nothing new.
+	bool hold_lower_placements = false;
 	for (uint32_t order = 0; order < group_order.size(); ++order) {
 		const uint32_t key = group_order[order];
 		Group &g = groups.write[key];
@@ -940,6 +942,9 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 			while (b && nodes[need_scratch[b - 1]].pages < nodes[node].pages) { need_scratch[b] = need_scratch[b - 1]; --b; }
 			need_scratch[b] = node;
 		}
+		// #1654: a higher-priority group waits for the retiring runs; the pages they free are its. In-flight and
+		// complete lower groups keep their leases (above); new placements wait for the next reconciliation.
+		if (hold_lower_placements) { continue; }
 		// Bootstrap keeps are dependencies of this indivisible plan, not drawn nodes. Protect them only
 		// while attempting/reserving the plan; a failed irreducible placement releases them below.
 		if (g.descriptor.kind == TRANSITION_BOOTSTRAP && !g.active) { g.active = true; lease_group(key, true); }
@@ -966,7 +971,13 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 			return placed;
 		};
 		bool placed = place();
-		if (!placed && !arbitrated) {
+		// #1654: when the free and retiring pages already cover the group, it only waits for retirement (evict_for counts
+		// retiring runs as cover; they free themselves within retire_delay_frames). That is no priority conflict:
+		// withdrawing the lower groups would cancel their loads for nothing. They are held instead (below). Only a real
+		// shortfall, which lower-priority leases may cause, withdraws them.
+		const bool retirement_covers = !placed && pages_retiring != 0 &&
+				uint64_t(allocator.get_free_page_count()) + pages_retiring >= total_pages;
+		if (!placed && !arbitrated && !retirement_covers) {
 			arbitrated = true;
 			arbitration_head = key;
 			// One deterministic suffix withdrawal and one placement retry per reconciliation.
@@ -986,6 +997,7 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 				++out.pending_retire_groups;
 				totals.transition_state = RETIREMENT_WAIT;
 				if (!g.active) { g.active = true; lease_group(key, true); }
+				hold_lower_placements = hold_lower_placements || retirement_covers;
 			} else {
 				abandon_group(key, false);
 				g.coarse_blocked = true;
