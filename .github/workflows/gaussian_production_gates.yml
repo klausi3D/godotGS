@@ -77,6 +77,12 @@ jobs:
           submodules: recursive
           set-safe-directory: false
 
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
+
       - name: Verify Python on runner
         run: |
           python3 --version
@@ -128,6 +134,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
+
   openworld-proof-evidence:
     name: Open-World Proof Evidence (non-blocking)
     # Requires the build explicitly; `!cancelled()` keeps a cancelled run from
@@ -177,6 +188,12 @@ jobs:
           fetch-depth: 0
           submodules: recursive
           set-safe-directory: false
+
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
 
       - name: Verify Python on runner
         run: |
@@ -384,3 +401,8 @@ jobs:
       - name: Postflight - GPU contention verdict (#875)
         if: always()
         run: python3 tests/ci/runner_gpu_contention.py postflight
+
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish

@@ -1462,6 +1462,7 @@ PATH_GATED_GUARD_SELF_TESTS: tuple[Path, ...] = (
     ROOT / "tests" / "ci" / "test_release_builds_runner_trust.py",
     ROOT / "tests" / "ci" / "test_preflight_runner_gpu_environment.py",
     ROOT / "tests" / "ci" / "test_runner_gpu_contention.py",
+    ROOT / "tests" / "ci" / "test_runner_disk_hygiene.py",
 )
 GUARD_SELF_TESTS_ENV = "GS_GUARD_SELF_TESTS"
 # Populated by _configure_guard_self_tests(); empty means "run everything".
@@ -2643,6 +2644,30 @@ def _run_gpu_contention_contract_guard() -> tuple[bool, list[str]]:
         return False, output_lines
 
     return True, ["GPU contention contract guard passed."]
+
+
+def _run_runner_disk_hygiene_guard() -> tuple[bool, list[str]]:
+    """Guard: every self-hosted Linux job cleans up after itself and refuses a full disk.
+
+    Static, headless, no GPU: it derives the self-hosted Linux jobs from
+    `.github/workflows/*.yml` and requires the `runner_disk_hygiene.py start`
+    step (job TMPDIR, stale sweep, red disk preflight) before any build or engine
+    step and the `finish` step last under a step-level `always()`, with every
+    job's timeout below the sweep's staleness bound. It also unit-tests the
+    deletion rules on real temporary directories.
+    """
+    script = ROOT / "tests" / "ci" / "test_runner_disk_hygiene.py"
+    if not script.is_file():
+        return False, [f"Missing runner disk hygiene guard: {script.relative_to(ROOT)}"]
+
+    code, out, err = _run_command([sys.executable, str(script)])
+    if code != 0:
+        output_lines = [line for line in (out + err).splitlines() if line.strip()]
+        if not output_lines:
+            output_lines = [f"Runner disk hygiene guard failed with exit code {code}."]
+        return False, output_lines
+
+    return True, ["Runner disk hygiene guard passed."]
 
 
 def _run_beyond_vram_dispatch_lane_guard() -> tuple[bool, list[str]]:
@@ -4714,6 +4739,12 @@ def _run_optional_message_guards(cli_args: argparse.Namespace) -> int | None:
             _run_gpu_contention_contract_guard,
             "GPU contention contract guard failed.",
             "GPU contention contract guard passed.",
+        ),
+        (
+            True,
+            _run_runner_disk_hygiene_guard,
+            "Runner disk hygiene guard failed.",
+            "Runner disk hygiene guard passed.",
         ),
         (
             True,

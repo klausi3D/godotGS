@@ -2883,9 +2883,20 @@ class HlodWorkflow(D25AutoTreeWorkflow):
         base = subprocess.check_output(["git", "show", "9faecfb155a:.github/workflows/beyond_vram_flythrough.yml"],
                                        cwd=ROOT, text=True)
 
+        # The runner disk hygiene steps (job TMPDIR, stale sweep, disk preflight; TMPDIR
+        # removal under always()) were added to every self-hosted Linux job after this
+        # base; they touch no lane step. Exactly the two exact commands are set aside,
+        # and asserted present, so the chunk-route selection is still compared whole.
+        hygiene = {"python3 tests/ci/runner_disk_hygiene.py start",
+                   "python3 tests/ci/runner_disk_hygiene.py finish"}
+        present = {step.get("run") for step in _steps(_job_block(self.text, "flythrough"))}
+        self.assertTrue(hygiene <= present, "the flythrough job lost a runner disk hygiene step")
+
         def selected(text):
             result = []
             for step in _steps(_job_block(text, "flythrough")):
+                if step.get("run") in hygiene:
+                    continue
                 condition = step.get("if", "true")
                 condition = re.sub(r"steps\.[a-z_]+\.outcome", "'success'", condition)
                 condition = condition.replace("always()", "true").replace("inputs.controls_only", "false")
