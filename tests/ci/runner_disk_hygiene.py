@@ -1,0 +1,540 @@
+#!/usr/bin/env python3
+"""Keep the persistent self-hosted Linux runner's disk from filling up.
+
+On 2026-12-07 the GPU runner VM (`gpu-linux-3080`) ran out of space and jobs
+failed with ``No space left on device`` in ``ranlib`` and while writing ``_diag``.
+What had accumulated:
+
+* ``/tmp``: 63 GB in 10,473 ``godot*`` / ``gs*`` entries older than a day, growing
+  by several GB a day. Godot's ``OS_Unix::get_temp_path()`` is hard-coded to
+  ``/tmp`` (``drivers/unix/os_unix.cpp``), so every doctest temp file goes there
+  whatever ``TMPDIR`` says, and any test that does not remove its file on every
+  path leaves it behind for good. Python ``tempfile`` users that are killed by a
+  job timeout leave theirs too.
+* ``/opt/actions-runner/godotgs-world-cache``: 25 GB with no bound. Most world
+  ids are delete-first (one key each), but the GS-GAME-1 raw T0 key
+  (``tests/runtime/gs_game_1_lane.py``) is a new directory per source
+  fingerprint and old ones are never deleted.
+
+The leaking tests are fixed at the source. This script is the safety net the
+self-hosted jobs run around themselves, and the preflight that fails loudly
+before a build starts on a disk that cannot hold it:
+
+``start``
+    1. Point ``TMPDIR`` (through ``$GITHUB_ENV``) at a job-owned directory under
+       ``$RUNNER_TEMP``, which the runner empties between jobs anyway, so every
+       process that honours ``TMPDIR`` (Python, SCons, the compiler) writes its
+       temporaries where they cannot outlive the job.
+    2. Sweep stale ``/tmp`` leftovers (see :func:`sweep_stale`).
+    3. Prune superseded world-cache keys (see :func:`prune_world_cache`).
+    4. **Preflight**: every filesystem the job writes to must have at least
+       :data:`MIN_FREE_GIB` free, or the step fails red with the numbers.
+``finish``
+    Remove the job-owned ``TMPDIR`` and sweep stale ``/tmp`` leftovers again.
+    The workflow runs it with ``if: always()`` on the step (never on the job).
+
+Concurrency. Several runner instances may share the VM, so nothing here may
+delete a file a live job still uses. The sweep only removes entries owned by
+this user whose *newest* modification anywhere in the tree is older than
+:data:`STALE_AFTER_MINUTES`, which is longer than any self-hosted job's
+``timeout-minutes`` (a job is killed at its timeout, so no live job can own an
+entry that old); ``test_runner_disk_hygiene.py`` derives every self-hosted job's
+timeout from the workflows and fails if one reaches the bound. The world-cache
+pruning takes the cache's own ``flock`` non-blocking and skips (saying so) while
+any lane holds it.
+
+Standard library only. Linux only: on any other platform ``start`` and
+``finish`` refuse instead of pretending to have cleaned anything.
+"""
+
+from __future__ import annotations
+
+import argparse
+import errno
+import os
+import re
+import shutil
+import stat
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Iterable, List, Optional, Sequence, Tuple
+
+try:  # Linux runner; absent on Windows, where start/finish refuse.
+    import fcntl  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - platform dependent
+    fcntl = None  # type: ignore[assignment]
+
+GIB = 1024**3
+
+#: Free space every filesystem a self-hosted job writes to must have before the
+#: job starts. Sum of what one job can write, from the 2026-12-07 measurements:
+#:
+#: * 11 GiB  object tree of one full ``tests=yes`` build (``_work/.../bin/obj``
+#:   measured at 11 GB; a full rebuild rewrites all of it),
+#: * 11 GiB  the same objects pushed into the SCons cache before its
+#:   ``cache_limit`` pruning runs (``methods.py`` prunes in an ``atexit``
+#:   handler, so the cache overshoots its limit by up to one build while
+#:   compiling),
+#: * 4 GiB   the editor binary, its staged copy and the downloaded artifact,
+#: * 4 GiB   test outputs, ``_diag`` logs, screenshots and report artifacts,
+#: * 10 GiB  reserve, so a job that passes the preflight cannot be the one that
+#:   fills the disk for the job after it.
+#:
+#: Lanes that write large worlds keep their own, larger ``df`` refusals on top
+#: (``dispatch_lane.py``: world budget + 25 GiB).
+MIN_FREE_GIB = 40
+
+#: A stale entry is one whose newest modification is older than this. Must stay
+#: above every self-hosted job's ``timeout-minutes`` (the longest is 350 today);
+#: the guard derives them from the workflows.
+STALE_AFTER_MINUTES = 8 * 60
+
+#: Top-level names the sweep may delete. ``godot*`` and ``gs_*``/``gs-*`` are the
+#: prefixes of every temp path the doctests and the runtime/CI scripts create
+#: (``godotgs_*``, ``gs_page_store_*``, ``gs_lane_output_*``,
+#: ``gs-export-smoke-*`` ...). Anything else in ``/tmp`` is not ours to judge.
+TMP_SWEEP_PATTERN = re.compile(r"^(?:godot|gs[_-])")
+
+#: Scratch directories ``shared_layers_t0.py`` creates beside the world cache
+#: (``tempfile.TemporaryDirectory(dir=cache_root.parent)``); a killed job leaves them.
+RUNNER_ROOT_SWEEP_PATTERN = re.compile(r"^bvw-shared-layers-t0-")
+
+DEFAULT_TMP = Path("/tmp")
+DEFAULT_RUNNER_ROOT = Path("/opt/actions-runner")
+DEFAULT_WORLD_CACHE = DEFAULT_RUNNER_ROOT / "godotgs-world-cache"
+JOB_TMP_NAME = "gs-job-tmp"
+
+#: A complete world-cache key that is not the newest of its world id and has not
+#: been (re)written for this long is superseded and deleted. The newest key of
+#: every world id is never touched, so no lane loses the world it reads.
+WORLD_KEY_RETENTION_DAYS = 14
+
+#: Layout constants of tests/runtime/flythrough/world_cache.py. Restated rather
+#: than imported so this script stays independent of the cache module's source
+#: fingerprint; test_runner_disk_hygiene.py asserts they agree.
+CACHE_LOCK_FILE = ".lock"
+CACHE_COMPLETE_FILE = ".complete"
+CACHE_QUARANTINE_DIR = "quarantine"
+
+EXIT_OK = 0
+EXIT_FAIL = 1
+EXIT_USAGE = 2
+
+
+# --------------------------------------------------------------------------
+# Measuring
+# --------------------------------------------------------------------------
+
+
+def newest_mtime(path: Path) -> float:
+    """Newest ``lstat`` mtime of `path` and everything below it; symlinks are not followed."""
+    newest = os.lstat(path).st_mtime
+    if stat.S_ISDIR(os.lstat(path).st_mode):
+        for dirpath, dirnames, filenames in os.walk(path, followlinks=False):
+            for name in dirnames + filenames:
+                try:
+                    newest = max(newest, os.lstat(os.path.join(dirpath, name)).st_mtime)
+                except FileNotFoundError:
+                    continue
+    return newest
+
+
+def tree_bytes(path: Path) -> int:
+    """Allocated-or-apparent size of `path` and everything below it, symlinks not followed."""
+    total = 0
+    info = os.lstat(path)
+    if not stat.S_ISDIR(info.st_mode):
+        return info.st_size
+    for dirpath, dirnames, filenames in os.walk(path, followlinks=False):
+        for name in filenames + dirnames:
+            try:
+                entry = os.lstat(os.path.join(dirpath, name))
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISDIR(entry.st_mode):
+                total += entry.st_size
+    return total
+
+
+def remove_entry(path: Path) -> None:
+    """Delete a file, symlink or directory tree without following symlinks."""
+    info = os.lstat(path)
+    if stat.S_ISDIR(info.st_mode):
+        shutil.rmtree(path)
+    else:
+        os.unlink(path)
+
+
+@dataclass
+class SweepResult:
+    directory: str
+    removed: List[Tuple[str, int]] = field(default_factory=list)
+    kept_fresh: int = 0
+    kept_foreign: int = 0
+    errors: List[str] = field(default_factory=list)
+    absent: bool = False
+
+    @property
+    def removed_bytes(self) -> int:
+        return sum(size for _, size in self.removed)
+
+
+def sweep_stale(
+    directory: Path,
+    pattern: re.Pattern[str],
+    stale_after_s: float,
+    now: Optional[float] = None,
+    uid: Optional[int] = None,
+) -> SweepResult:
+    """Delete top-level entries of `directory` matching `pattern` that are stale and ours.
+
+    Stale: the newest mtime anywhere in the entry is older than `stale_after_s`.
+    Ours: the entry is owned by `uid` (default: this process's). Everything else
+    is counted and left alone.
+    """
+    result = SweepResult(str(directory))
+    if not directory.is_dir():
+        result.absent = True
+        return result
+    now = time.time() if now is None else now
+    uid = os.getuid() if uid is None else uid  # type: ignore[attr-defined]
+    for entry in sorted(directory.iterdir()):
+        if not pattern.match(entry.name):
+            continue
+        try:
+            info = os.lstat(entry)
+            if info.st_uid != uid:
+                result.kept_foreign += 1
+                continue
+            if now - newest_mtime(entry) < stale_after_s:
+                result.kept_fresh += 1
+                continue
+            size = tree_bytes(entry)
+            remove_entry(entry)
+            result.removed.append((entry.name, size))
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            result.errors.append(f"{entry}: {exc}")
+    return result
+
+
+# --------------------------------------------------------------------------
+# World cache
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class PruneResult:
+    root: str
+    state: str = "pruned"  # pruned | absent | busy
+    removed: List[Tuple[str, int]] = field(default_factory=list)
+    kept: List[Tuple[str, int]] = field(default_factory=list)
+    errors: List[str] = field(default_factory=list)
+
+    @property
+    def removed_bytes(self) -> int:
+        return sum(size for _, size in self.removed)
+
+    @property
+    def kept_bytes(self) -> int:
+        return sum(size for _, size in self.kept)
+
+
+def _complete_mtime(key: Path) -> Optional[float]:
+    marker = key / CACHE_COMPLETE_FILE
+    try:
+        return os.lstat(marker).st_mtime if marker.is_file() else None
+    except FileNotFoundError:
+        return None
+
+
+def prune_world_cache(
+    root: Path,
+    retention_s: float,
+    stale_after_s: float,
+    now: Optional[float] = None,
+    lock: Optional[Callable[[Path], object]] = None,
+) -> PruneResult:
+    """Delete superseded keys and interrupted writes of the world cache.
+
+    Under the cache's own exclusive ``flock``, taken without waiting (a lane
+    holding it means the cache is in use: skip, report ``busy``):
+
+    * per world id, every complete key except the newest whose ``.complete`` is
+      older than `retention_s` (the newest is never touched, so a delete-first
+      world id with its single key is never pruned);
+    * per world id, every incomplete entry (no ``.complete``: an interrupted
+      prime's ``.incoming-*`` or a killed producer's staging directory) whose
+      newest mtime is older than `stale_after_s`. With the exclusive lock held no
+      writer is live, and the age bound keeps this safe even if one were.
+
+    ``quarantine/`` is left alone: section 9.2 of the beyond-VRAM ADR lets only a
+    prime delete quarantined keys.
+    """
+    result = PruneResult(str(root))
+    if not root.is_dir():
+        result.state = "absent"
+        return result
+    now = time.time() if now is None else now
+    take = lock or _try_exclusive_lock
+    handle = take(root)
+    if handle is None:
+        result.state = "busy"
+        return result
+    try:
+        for world_dir in sorted(p for p in root.iterdir() if p.is_dir() and not p.is_symlink()):
+            if world_dir.name == CACHE_QUARANTINE_DIR or world_dir.name.startswith("."):
+                continue
+            complete: List[Tuple[float, Path]] = []
+            for key in sorted(world_dir.iterdir()):
+                if key.is_symlink() or not key.is_dir():
+                    continue
+                stamp = _complete_mtime(key)
+                if stamp is not None and not key.name.startswith("."):
+                    complete.append((stamp, key))
+                    continue
+                try:
+                    if now - newest_mtime(key) >= stale_after_s:
+                        size = tree_bytes(key)
+                        remove_entry(key)
+                        result.removed.append((str(key.relative_to(root)), size))
+                except OSError as exc:
+                    result.errors.append(f"{key}: {exc}")
+            complete.sort(key=lambda item: (item[0], item[1].name))
+            for index, (stamp, key) in enumerate(complete):
+                newest = index == len(complete) - 1
+                try:
+                    size = tree_bytes(key)
+                    if not newest and now - stamp >= retention_s:
+                        remove_entry(key)
+                        result.removed.append((str(key.relative_to(root)), size))
+                    else:
+                        result.kept.append((str(key.relative_to(root)), size))
+                except OSError as exc:
+                    result.errors.append(f"{key}: {exc}")
+    finally:
+        _release(handle)
+    return result
+
+
+def _try_exclusive_lock(root: Path) -> Optional[object]:
+    if fcntl is None:
+        raise RuntimeError("flock is unavailable on this platform; the cache is not touched unlocked")
+    handle = (root / CACHE_LOCK_FILE).open("a+")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        handle.close()
+        if exc.errno in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES):
+            return None
+        raise
+    return handle
+
+
+def _release(handle: object) -> None:
+    close = getattr(handle, "close", None)
+    if close is None:
+        return
+    if fcntl is not None and hasattr(handle, "fileno"):
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)  # type: ignore[attr-defined]
+        except OSError:
+            pass
+    close()
+
+
+# --------------------------------------------------------------------------
+# Preflight
+# --------------------------------------------------------------------------
+
+
+DiskUsage = Callable[[str], Tuple[int, int, int]]
+
+
+def preflight(
+    paths: Sequence[Path], min_free_bytes: int, disk_usage: Optional[DiskUsage] = None
+) -> Tuple[bool, List[str]]:
+    """`(ok, lines)`: every existing path's filesystem has `min_free_bytes` free.
+
+    A path that does not exist is reported and skipped (the job does not write
+    there); a path whose free space cannot be measured fails, because an
+    unmeasured disk is not a disk known to have room.
+    """
+    measure = disk_usage or shutil.disk_usage
+    ok = True
+    lines: List[str] = []
+    measured = 0
+    for path in paths:
+        if not path.exists():
+            lines.append(f"{path}: absent, not measured (nothing is written there)")
+            continue
+        try:
+            total, _used, free = measure(str(path))
+        except OSError as exc:
+            ok = False
+            lines.append(f"{path}: free space could not be measured ({exc}); refusing to start")
+            continue
+        measured += 1
+        verdict = "ok" if free >= min_free_bytes else "TOO LOW"
+        if free < min_free_bytes:
+            ok = False
+        lines.append(
+            f"{path}: {free / GIB:.1f} GiB free of {total / GIB:.1f} GiB "
+            f"(need {min_free_bytes / GIB:.0f} GiB) {verdict}"
+        )
+    if measured == 0:
+        ok = False
+        lines.append("no filesystem was measured; the preflight has no signal and fails")
+    return ok, lines
+
+
+# --------------------------------------------------------------------------
+# Reporting
+# --------------------------------------------------------------------------
+
+
+def _summary(lines: Iterable[str]) -> None:
+    target = os.environ.get("GITHUB_STEP_SUMMARY")
+    text = "\n".join(lines) + "\n"
+    print(text, end="")
+    if target:
+        with open(target, "a", encoding="utf-8") as handle:
+            handle.write(text)
+
+
+def _sweep_lines(result: SweepResult) -> List[str]:
+    if result.absent:
+        return [f"- `{result.directory}`: absent, nothing swept"]
+    lines = [
+        f"- `{result.directory}`: removed {len(result.removed)} stale entries "
+        f"({result.removed_bytes / GIB:.2f} GiB); kept {result.kept_fresh} recent, "
+        f"{result.kept_foreign} owned by another user"
+    ]
+    for name, size in sorted(result.removed, key=lambda item: -item[1])[:10]:
+        lines.append(f"  - removed `{name}` ({size / (1024 ** 2):.1f} MiB)")
+    for error in result.errors:
+        lines.append(f"  - could not remove: {error}")
+        print(f"::warning::runner disk hygiene could not remove {error}")
+    return lines
+
+
+def _prune_lines(result: PruneResult) -> List[str]:
+    if result.state == "absent":
+        return [f"- world cache `{result.root}`: absent, nothing pruned"]
+    if result.state == "busy":
+        print(f"::notice::world cache {result.root} is locked by a running lane; not pruned this job")
+        return [f"- world cache `{result.root}`: NOT PRUNED, its lock is held by a running lane"]
+    lines = [
+        f"- world cache `{result.root}`: removed {len(result.removed)} superseded/interrupted "
+        f"entries ({result.removed_bytes / GIB:.2f} GiB); kept {len(result.kept)} keys "
+        f"({result.kept_bytes / GIB:.2f} GiB)"
+    ]
+    for name, size in result.removed:
+        lines.append(f"  - removed `{name}` ({size / GIB:.2f} GiB)")
+    for error in result.errors:
+        lines.append(f"  - could not remove: {error}")
+        print(f"::warning::world cache pruning could not remove {error}")
+    return lines
+
+
+# --------------------------------------------------------------------------
+# Commands
+# --------------------------------------------------------------------------
+
+
+def _require_linux() -> Optional[str]:
+    if not sys.platform.startswith("linux"):
+        return f"runner disk hygiene runs on the Linux self-hosted runner only (platform {sys.platform})"
+    return None
+
+
+def _job_tmp() -> Path:
+    runner_temp = os.environ.get("RUNNER_TEMP", "").strip()
+    if not runner_temp:
+        raise RuntimeError("RUNNER_TEMP is not set; there is no job-owned place for TMPDIR")
+    return Path(runner_temp) / JOB_TMP_NAME
+
+
+def cmd_start(args: argparse.Namespace) -> int:
+    refusal = _require_linux()
+    if refusal:
+        print(f"::error::{refusal}")
+        return EXIT_FAIL
+    job_tmp = _job_tmp()
+    github_env = os.environ.get("GITHUB_ENV", "").strip()
+    if not github_env:
+        print("::error::GITHUB_ENV is not set; TMPDIR cannot be handed to the later steps")
+        return EXIT_FAIL
+    job_tmp.mkdir(parents=True, exist_ok=True)
+    with open(github_env, "a", encoding="utf-8") as handle:
+        handle.write(f"TMPDIR={job_tmp}\n")
+
+    stale_s = STALE_AFTER_MINUTES * 60
+    lines = ["### Runner disk hygiene (start)", "", f"- `TMPDIR` for the later steps: `{job_tmp}`"]
+    lines += _sweep_lines(sweep_stale(args.tmp, TMP_SWEEP_PATTERN, stale_s))
+    lines += _sweep_lines(sweep_stale(args.runner_root, RUNNER_ROOT_SWEEP_PATTERN, stale_s))
+    lines += _prune_lines(
+        prune_world_cache(args.world_cache, WORLD_KEY_RETENTION_DAYS * 86400, stale_s)
+    )
+
+    paths = [Path(os.environ.get("GITHUB_WORKSPACE", ".")), job_tmp, args.tmp, args.runner_root]
+    ok, measured = preflight(paths, MIN_FREE_GIB * GIB)
+    lines.append("")
+    lines.append(f"Disk preflight (at least {MIN_FREE_GIB} GiB free on every filesystem the job writes to):")
+    lines += [f"- {line}" for line in measured]
+    _summary(lines)
+    if not ok:
+        print(
+            f"::error::DISK PREFLIGHT FAILED: less than {MIN_FREE_GIB} GiB free on a filesystem this "
+            "job writes to (see the lines above). The job stops before building; free space on the "
+            "runner (stale /tmp entries, the world cache, the SCons caches) and re-run."
+        )
+        return EXIT_FAIL
+    return EXIT_OK
+
+
+def cmd_finish(args: argparse.Namespace) -> int:
+    refusal = _require_linux()
+    if refusal:
+        print(f"::error::{refusal}")
+        return EXIT_FAIL
+    job_tmp = _job_tmp()
+    lines = ["### Runner disk hygiene (finish)", ""]
+    code = EXIT_OK
+    if job_tmp.exists() or job_tmp.is_symlink():
+        size = tree_bytes(job_tmp)
+        try:
+            remove_entry(job_tmp)
+            lines.append(f"- removed job TMPDIR `{job_tmp}` ({size / GIB:.2f} GiB)")
+        except OSError as exc:
+            lines.append(f"- could NOT remove job TMPDIR `{job_tmp}`: {exc}")
+            print(f"::error::could not remove the job TMPDIR {job_tmp}: {exc}")
+            code = EXIT_FAIL
+    else:
+        lines.append(f"- job TMPDIR `{job_tmp}` absent (the start step did not run or it was removed)")
+    lines += _sweep_lines(sweep_stale(args.tmp, TMP_SWEEP_PATTERN, STALE_AFTER_MINUTES * 60))
+    _summary(lines)
+    return code
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("start", "finish"):
+        command = sub.add_parser(name)
+        command.add_argument("--tmp", type=Path, default=DEFAULT_TMP, help=argparse.SUPPRESS)
+        command.add_argument("--runner-root", type=Path, default=DEFAULT_RUNNER_ROOT, help=argparse.SUPPRESS)
+        command.add_argument("--world-cache", type=Path, default=DEFAULT_WORLD_CACHE, help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    try:
+        return cmd_start(args) if args.command == "start" else cmd_finish(args)
+    except RuntimeError as exc:
+        print(f"::error::{exc}")
+        return EXIT_FAIL
+
+
+if __name__ == "__main__":
+    sys.exit(main())

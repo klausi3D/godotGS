@@ -128,6 +128,9 @@ RELEASE_HELPER_SCRIPTS = (
     "tests/ci/preflight_runner_gpu_environment.py",
     # Executed by export_smoke_linux (fail-closed toolchain check on the Linux GPU runner).
     "tests/ci/linux_gpu_runner.sh",
+    # Executed by export_smoke_linux's disk hygiene steps (job TMPDIR, stale sweep, disk
+    # preflight at the start; TMPDIR removal under always() at the end).
+    "tests/ci/runner_disk_hygiene.py",
 )
 
 # --- The smoke test's DATA dependencies --------------------------------------

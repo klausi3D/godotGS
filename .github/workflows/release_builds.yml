@@ -1010,6 +1010,12 @@ jobs:
           submodules: recursive
           set-safe-directory: false
 
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
+
       # This runner has no sudo, so no job installs system packages. This step
       # fails closed and names exactly what is missing.
       - name: Check Linux GPU runner toolchain
@@ -1175,6 +1181,11 @@ jobs:
       - name: Postflight - GPU contention verdict (#875)
         if: always()
         run: python3 tests/ci/runner_gpu_contention.py postflight
+
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
 
   export_smoke_windows:
     name: Export Smoke (Windows, GS template)

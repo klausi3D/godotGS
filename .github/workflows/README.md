@@ -803,6 +803,42 @@ declared in `GPU_WORK_ANCHORS` (the first step that launches the binary).
 are GitHub-hosted now.) If one of them grows a GPU step it must also gain the `gpu` label,
 which brings it into the derived set automatically.
 
+## Runner disk hygiene
+
+On 2026-12-07 the GPU runner VM ran out of disk (`No space left on device` in
+`ranlib` and while writing `_diag`): 63 GB of `godot*`/`gs*` leftovers in `/tmp`,
+25 GB of world cache with no bound. Godot's `OS_Unix::get_temp_path()` is
+hard-coded to `/tmp`, so a doctest that does not remove its temp file on every
+path leaves it for good; the leaking doctests now remove theirs through RAII.
+Every self-hosted Linux job also runs `tests/ci/runner_disk_hygiene.py`:
+
+- **`start`**, right after the checkout and before anything is built or launched:
+  points `TMPDIR` (through `$GITHUB_ENV`) at `$RUNNER_TEMP/gs-job-tmp`, so every
+  process that honours it (Python `tempfile`, SCons, the compiler) writes where the
+  runner empties between jobs; deletes top-level `/tmp` entries matching `godot*`,
+  `gs_*` or `gs-*` that this user owns and whose newest modification is older
+  than 8 hours (plus `bvw-shared-layers-t0-*` scratch beside the world cache);
+  prunes the world cache under its own `flock`, taken without waiting (a held lock
+  skips the pruning and says so); then the **disk preflight**: fewer than 40 GiB
+  free on the workspace, the job TMPDIR, `/tmp` or `/opt/actions-runner` fails the
+  step red with the measured numbers. 40 GiB = 11 GiB object tree of a full
+  `tests=yes` build + 11 GiB SCons cache overshoot before its `atexit` pruning +
+  4 GiB binaries and artifacts + 4 GiB test outputs + 10 GiB reserve. Lanes that
+  write worlds keep their own larger `df` refusals on top.
+- **`finish`**, the last step, `if: always()` on the step (never on the job):
+  removes the job TMPDIR and sweeps `/tmp` again.
+
+The 8-hour bound is what makes deleting safe on a VM several runners share: a job
+is killed at its `timeout-minutes` (350 at most today), so no live job owns an
+entry that old. World-cache pruning never touches the newest complete key of a
+world id or `quarantine/`; it deletes older complete keys after 14 days (today
+only the per-fingerprint `gs-game-1-T0-v4-raw` keys accumulate) and interrupted
+writes (no `.complete`) older than 8 hours. `tests/ci/test_runner_disk_hygiene.py`
+(guard phase) derives the self-hosted Linux jobs, requires both steps in that
+shape and every job timeout below the bound, and tests the deletion rules on real
+directories. Not covered: `~/.local/share/godot/app_userdata` (per-project shader
+and pipeline caches and logs of the runtime lanes), which nothing here deletes.
+
 ## Build and GPU-test split
 
 **Per PR: one build, in the GPU job (CI diet, 2026-11-07).** `baseline_qa.yml`
