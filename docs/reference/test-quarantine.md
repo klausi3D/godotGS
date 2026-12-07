@@ -304,6 +304,14 @@ gradient` and the 35 `test_renderer_pipeline.h` cases (#906).
 | GPU batch `RendererPipeline` (required) | twelve `test_renderer_pipeline.h` host/cull/sort cases (#906), retagged `[RendererPipeline][SceneTree]` like the #694 cases so the listener gives them a RenderingServer; their precondition skips are FAILs. Four failed once they ran: the telemetry case read the per-frame snapshot without closing a frame; the remap case expected `lod[1]` to carry the remap generation, which #1528 repurposed; the camera-stable case pinned a shortcut the sorter deliberately dropped (`render_sorting_orchestrator.cpp:1251-1258`) and now pins the forced re-sort; the strict-refusal case asserted an empty scratch vector instead of an unwritten payload |
 | GPU batch `Integration` | `Full pipeline execution with 100K splats` and `Shared submission device ...` (#1122) draw through the one route on the present target (`gs_test_route_render.h`, C2b) instead of the raw-buffer `TileRenderer::render()` path, with the path (b) check after the warm-up |
 
+**PR-Q3, same expiry, no renewal.** The five render-thread dispatch cases (#906) need no GPU but a
+RenderingServer with its own render thread and an enabled render loop, which no runner provides
+(the listener's server is single-threaded with the render loop off; `--gs-gpu-test` has none).
+`gs_test_threaded_rendering_server.h` builds one (mock DisplayServer, `RenderingServerDefault(true)`,
+render loop on) for the duration of a case; the cases are `[GaussianSplatting][RenderThread]`, run
+in the strict headless `GaussianSplatting [RenderThread]` lane and FAIL instead of skipping (27 -> 22
+cases).
+
 ### Tracking-issue liveness, checked offline
 
 Every `issue_url` in either array must reference an issue that a human has

@@ -1728,7 +1728,9 @@ class RealTreeTests(IsolatedTestCase):
         # #694 cases already there (57 "Skipping test - ..." MESSAGE sites and the cached-render-reuse
         # REQUIRE_GPU_DEVICE, 58), where a skip is a hollow required case; and the two [Integration] cases
         # that now draw through the one route (2).
-        self.assertEqual(181, sum(len(v) for v in found.values()))
+        # 181 -> 166 (PR-Q3): the five render-thread dispatch cases (3 skips each) build a RenderingServer
+        # with its own render thread (gs_test_threaded_rendering_server.h) and FAIL without it.
+        self.assertEqual(166, sum(len(v) for v in found.values()))
         self.assertEqual(23, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:

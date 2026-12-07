@@ -148,6 +148,17 @@ void WorkerThreadPool::_process_task(Task *p_task) {
 		task_mutex.lock();
 		p_task->completed = true;
 		p_task->pool_thread_index = -1;
+#ifdef THREADS_ENABLED
+		// GodotGS (#906, PR-Q3): pump_task_count counts the pump tasks that hold a thread, so a finished pump task
+		// gives its slot back. Upstream only ever increments it: every RenderingServerDefault(true) created and
+		// finished in one process adds one for good, and once the count reaches the thread count _add_task() spawns
+		// extra threads until it hits CRASH_COND "Reserve trick for worker thread pool failed" (threads.reserve(5)).
+		// The five [RenderThread] doctest cases each build and finish their own threaded RenderingServer; on a
+		// 4-thread pool the fifth one crashed there and the process hung with task_mutex held.
+		if (p_task->is_pump_task) {
+			pump_task_count--;
+		}
+#endif
 		if (p_task->waiting_user) {
 			p_task->done_semaphore.post(p_task->waiting_user);
 		}

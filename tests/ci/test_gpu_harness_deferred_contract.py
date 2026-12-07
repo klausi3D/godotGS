@@ -130,8 +130,12 @@ GATE_PATH = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 # host/cull/sort cases leave the backlog by executing with assertions in the required RendererPipeline batch (#906),
 # retagged [RendererPipeline][SceneTree] so the listener gives them a RenderingServer under --gs-gpu-test. Previous
 # fingerprint, for audit: e7f9ee90b1b7b0466981b5ffd7cf3ad8698082292cda523653ce32b3030e575f.
-BACKLOG_MAX_ENTRIES = 34
-BACKLOG_FINGERPRINT = "cf0074108bc1d711d978a710553870964ea259f973a6e0ca1ab6373b495a99ed"
+# Re-pinned by PR-Q3 (legitimate SHRINK, 34 -> 29): the five render-thread dispatch cases leave the [RequiresGPU]
+# corpus. They need no GPU but a RenderingServer with its own render thread, which gs_test_threaded_rendering_server.h
+# builds; they run with assertions in the strict headless GaussianSplatting [RenderThread] lane. Previous fingerprint,
+# for audit: cf0074108bc1d711d978a710553870964ea259f973a6e0ca1ab6373b495a99ed.
+BACKLOG_MAX_ENTRIES = 29
+BACKLOG_FINGERPRINT = "c5015fafe43e24f9776cd94e88f3f95bbb1525618f012f7ef823f8fdd9e4d655"
 
 
 # ---------------------------------------------------------------------------
