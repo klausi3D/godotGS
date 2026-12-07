@@ -41,7 +41,9 @@ this user whose *newest* modification anywhere in the tree is older than
 entry that old); ``test_runner_disk_hygiene.py`` derives every self-hosted job's
 timeout from the workflows and fails if one reaches the bound. The world-cache
 pruning takes the cache's own ``flock`` non-blocking and skips (saying so) while
-any lane holds it.
+any lane holds it, and deletes a superseded key only while it also holds that
+key's lease exclusively: a lane that keeps using a key after leaving the cache
+lock holds the lease shared until its last read, so the key is kept.
 
 Standard library only. Linux only: on any other platform ``start`` and
 ``finish`` refuse instead of pretending to have cleaned anything.
@@ -117,6 +119,7 @@ WORLD_KEY_RETENTION_DAYS = 14
 CACHE_LOCK_FILE = ".lock"
 CACHE_COMPLETE_FILE = ".complete"
 CACHE_QUARANTINE_DIR = "quarantine"
+CACHE_LEASE_PREFIX = ".lease-"
 
 EXIT_OK = 0
 EXIT_FAIL = 1
@@ -232,6 +235,8 @@ class PruneResult:
     state: str = "pruned"  # pruned | absent | busy
     removed: List[Tuple[str, int]] = field(default_factory=list)
     kept: List[Tuple[str, int]] = field(default_factory=list)
+    #: Superseded keys past retention that a reader holds a lease on (kept as well).
+    leased: List[str] = field(default_factory=list)
     errors: List[str] = field(default_factory=list)
 
     @property
@@ -257,6 +262,7 @@ def prune_world_cache(
     stale_after_s: float,
     now: Optional[float] = None,
     lock: Optional[Callable[[Path], object]] = None,
+    lease: Optional[Callable[[Path], Optional[object]]] = None,
 ) -> PruneResult:
     """Delete superseded keys and interrupted writes of the world cache.
 
@@ -265,7 +271,13 @@ def prune_world_cache(
 
     * per world id, every complete key except the newest whose ``.complete`` is
       older than `retention_s` (the newest is never touched, so a delete-first
-      world id with its single key is never pruned);
+      world id with its single key is never pruned), and only while this
+      process holds an exclusive non-blocking ``flock`` on the key's lease file
+      (``<world_id>/.lease-<key>``, world_cache.key_lease). A lane that reads
+      the key after leaving ``.lock`` (gs_game_1_lane.execute's runtime arms)
+      holds that lease shared, taken under ``.lock``, until its last read; a
+      leased key is kept and reported. The lease file goes with the key;
+      readers create it only under ``.lock``, which is held here;
     * per world id, every incomplete entry (no ``.complete``: an interrupted
       prime's ``.incoming-*`` or a killed producer's staging directory) whose
       newest mtime is older than `stale_after_s`. With the exclusive lock held no
@@ -280,6 +292,7 @@ def prune_world_cache(
         return result
     now = time.time() if now is None else now
     take = lock or _try_exclusive_lock
+    take_lease = lease or _try_exclusive_lease
     handle = take(root)
     if handle is None:
         result.state = "busy"
@@ -308,11 +321,24 @@ def prune_world_cache(
                 newest = index == len(complete) - 1
                 try:
                     size = tree_bytes(key)
-                    if not newest and now - stamp >= retention_s:
+                    name = str(key.relative_to(root))
+                    if newest or now - stamp < retention_s:
+                        result.kept.append((name, size))
+                        continue
+                    held = take_lease(key)
+                    if held is None:
+                        result.leased.append(name)
+                        result.kept.append((name, size))
+                        continue
+                    try:
                         remove_entry(key)
-                        result.removed.append((str(key.relative_to(root)), size))
-                    else:
-                        result.kept.append((str(key.relative_to(root)), size))
+                        result.removed.append((name, size))
+                        try:
+                            os.unlink(_lease_path(key))
+                        except FileNotFoundError:
+                            pass
+                    finally:
+                        _release(held)
                 except OSError as exc:
                     result.errors.append(f"{key}: {exc}")
     finally:
@@ -324,6 +350,35 @@ def _try_exclusive_lock(root: Path) -> Optional[object]:
     if fcntl is None:
         raise RuntimeError("flock is unavailable on this platform; the cache is not touched unlocked")
     handle = (root / CACHE_LOCK_FILE).open("a+")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        handle.close()
+        if exc.errno in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES):
+            return None
+        raise
+    return handle
+
+
+def _lease_path(key: Path) -> Path:
+    return key.parent / f"{CACHE_LEASE_PREFIX}{key.name}"
+
+
+class _NoLease:
+    """No lease file: no reader has ever leased the key (readers create it under ``.lock``)."""
+
+    def close(self) -> None:
+        pass
+
+
+def _try_exclusive_lease(key: Path) -> Optional[object]:
+    """Exclusive non-blocking flock on the key's lease file; ``None`` while a reader holds it."""
+    if fcntl is None:
+        raise RuntimeError("flock is unavailable on this platform; the cache is not touched unlocked")
+    try:
+        handle = _lease_path(key).open("r+")
+    except FileNotFoundError:
+        return _NoLease()
     try:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError as exc:
@@ -434,6 +489,8 @@ def _prune_lines(result: PruneResult) -> List[str]:
     ]
     for name, size in result.removed:
         lines.append(f"  - removed `{name}` ({size / GIB:.2f} GiB)")
+    for name in result.leased:
+        lines.append(f"  - kept `{name}`: superseded, but a running lane holds its lease")
     for error in result.errors:
         lines.append(f"  - could not remove: {error}")
         print(f"::warning::world cache pruning could not remove {error}")

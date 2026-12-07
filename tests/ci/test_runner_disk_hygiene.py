@@ -15,7 +15,8 @@ it reach the jobs and keeps its deletion rules honest. Two halves:
   removed; a fresh one, a foreign one, a non-matching one and one with a fresh
   file deep inside are kept; the newest world-cache key is never pruned however
   old it is; ``quarantine/`` is never touched; a held cache lock prunes nothing;
-  the preflight fails one byte below its bound and when nothing was measured.
+  a superseded key whose lease a lane holds is kept (and GS-GAME-1 holds that
+  lease, taken under the cache lock, until its last runtime arm); the preflight fails one byte below its bound and when nothing was measured.
 
 Run directly (``python tests/ci/test_runner_disk_hygiene.py``) or via
 ``python tests/ci/run_module_tests.py --guard-only``.
@@ -23,6 +24,9 @@ Run directly (``python tests/ci/test_runner_disk_hygiene.py``) or via
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import json
 import os
 import re
 import sys
@@ -122,6 +126,80 @@ class WorkflowContract(unittest.TestCase):
         self.assertEqual(hygiene.CACHE_COMPLETE_FILE, world_cache.COMPLETE_FILE)
         self.assertEqual(hygiene.CACHE_QUARANTINE_DIR, world_cache.QUARANTINE_DIR)
         self.assertEqual(hygiene.DEFAULT_WORLD_CACHE, world_cache.DEFAULT_CACHE_ROOT)
+        self.assertEqual(hygiene.CACHE_LEASE_PREFIX, world_cache.LEASE_PREFIX)
+        key = Path("cache") / "gs-game-1-T0-v4-raw" / "abc123"
+        self.assertEqual(hygiene._lease_path(key), world_cache.lease_path(key))
+
+    def test_gs_game_1_holds_the_key_lease_through_every_runtime_arm(self) -> None:
+        # PR #1655 review: prepare_world released `.lock` on return and the arms
+        # then loaded the key unprotected. The lease must be taken under `.lock`
+        # and stay held until the last arm has ended.
+        sys.path.insert(0, str(ROOT / "tests" / "runtime"))
+        try:
+            import gs_game_1_lane as lane  # noqa: E402
+        finally:
+            sys.path.remove(str(ROOT / "tests" / "runtime"))
+        events: List[str] = []
+
+        @contextlib.contextmanager
+        def cache_lock(root, exclusive):
+            events.append("lock")
+            try:
+                yield
+            finally:
+                events.append("unlock")
+
+        @contextlib.contextmanager
+        def key_lease(key):
+            events.append("lease:" + key.parent.name)
+            try:
+                yield
+            finally:
+                events.append("unlease")
+
+        def run_arm(binary, project, plan, output, name):
+            events.append("arm:" + name)
+            return {}
+
+        with tempfile.TemporaryDirectory() as temporary:
+            scratch = Path(temporary)
+            binary = scratch / "godot"
+            binary.write_bytes(b"")
+            cache_root = scratch / "cache"
+            # A complete marker the lane cannot parse: the real prepare_world finds
+            # the key, takes its lease and then stops before any digest or reopen.
+            key = hashlib.sha256(("fp" + world_cache.world_id("T0", lane.dispatch.ENCODING_GSQ)
+                                  + json.dumps(lane.semantic_job(), sort_keys=True)).encode()).hexdigest()
+            marker = cache_root / "gs-game-1-T0-v4-raw" / key[:12] / world_cache.COMPLETE_FILE
+            marker.parent.mkdir(parents=True)
+            marker.write_text("{", encoding="utf-8")
+            original = lane.prepare_world
+
+            def prepare(binary_path, root, out, prime, leases):
+                with self.assertRaises(ValueError):
+                    original(binary_path, root, out, prime, leases)
+                events.append("prepared")
+                return scratch / "world.gsplatworld", {}, {}
+
+            args = mock.Mock(out=scratch / "out", job_id="1-1", godot_binary=binary, cache_root=cache_root,
+                             prime_world_cache=False, png_dir=None)
+            with mock.patch.object(lane.cache, "cache_lock", cache_lock), \
+                    mock.patch.object(lane.cache, "key_lease", key_lease), \
+                    mock.patch.object(lane.cache, "ensure_format"), \
+                    mock.patch.object(lane.cache, "source_fingerprint", return_value="fp"), \
+                    mock.patch.object(lane, "prepare_world", prepare), \
+                    mock.patch.object(lane, "run_arm", run_arm), \
+                    mock.patch.object(lane.shared_layers, "tree_page_count", return_value=1), \
+                    mock.patch.object(lane.verdict, "write_report", return_value={"state": "NOT_RUN"}):
+                lane.execute(args)
+        arms = [i for i, e in enumerate(events) if e.startswith("arm:")]
+        self.assertTrue(arms, events)
+        self.assertIn("lease:gs-game-1-T0-v4-raw", events, "the lane never leases its key")
+        lease = events.index("lease:gs-game-1-T0-v4-raw")
+        self.assertLess(events.index("lock"), lease)
+        self.assertLess(lease, events.index("unlock"), "lease not taken under .lock")
+        self.assertEqual(len(arms), 2 + len(lane.verdict.CONTROLLED), events)
+        self.assertGreater(events.index("unlease"), arms[-1], "lease released before the last arm ended")
 
 
 def _touch(path: Path, age_s: float, now: float, data: bytes = b"x") -> Path:
@@ -219,8 +297,8 @@ class WorldCachePruning(unittest.TestCase):
         _age_dir(key, age_s, self.now)
         return key
 
-    def prune(self, lock=lambda root: _Held()):
-        return hygiene.prune_world_cache(self.root, self.RETAIN, self.STALE, now=self.now, lock=lock)
+    def prune(self, lock=lambda root: _Held(), lease=lambda key: _Held()):
+        return hygiene.prune_world_cache(self.root, self.RETAIN, self.STALE, now=self.now, lock=lock, lease=lease)
 
     def test_newest_key_survives_however_old(self) -> None:
         only = self.key("A-plain_v3_gsq", "abc123", 400 * 86400)
@@ -259,6 +337,37 @@ class WorldCachePruning(unittest.TestCase):
         self.assertEqual(result.removed, [])
         self.assertTrue(old.is_dir())
 
+    def test_leased_superseded_key_is_kept_and_reported(self) -> None:
+        # PR #1655 review: a lane loads its key after leaving `.lock`; while it
+        # holds the key's lease the key must survive even past retention.
+        world = "gs-game-1-T0-v4-raw"
+        leased = self.key(world, "aaa", 30 * 86400)
+        free = self.key(world, "bbb", 20 * 86400)
+        newest = self.key(world, "ccc", 60)
+        lease_file = hygiene._lease_path(free)
+        lease_file.write_text("", encoding="utf-8")
+        asked: List[str] = []
+
+        def lease(key: Path):
+            asked.append(key.name)
+            return None if key.name == "aaa" else _Held()
+
+        result = self.prune(lease=lease)
+        self.assertEqual(result.state, "pruned")
+        self.assertEqual(asked, ["aaa", "bbb"], "only deletion candidates ask for the lease")
+        self.assertEqual(result.leased, [os.path.join(world, "aaa")])
+        self.assertTrue(leased.is_dir(), "a leased key was deleted under a running lane")
+        self.assertIn(os.path.join(world, "aaa"), [name for name, _ in result.kept])
+        self.assertEqual([name for name, _ in result.removed], [os.path.join(world, "bbb")])
+        self.assertFalse(free.exists())
+        self.assertFalse(lease_file.exists(), "the lease file outlived its key")
+        self.assertTrue(newest.is_dir())
+        self.assertTrue(any("running lane holds its lease" in line for line in hygiene._prune_lines(result)))
+        # Once the lease is released the same key goes.
+        again = self.prune()
+        self.assertEqual([name for name, _ in again.removed], [os.path.join(world, "aaa")])
+        self.assertEqual(again.leased, [])
+
     def test_absent_cache_is_reported(self) -> None:
         result = hygiene.prune_world_cache(self.root / "missing", self.RETAIN, self.STALE, now=self.now)
         self.assertEqual(result.state, "absent")
@@ -273,6 +382,26 @@ class WorldCachePruning(unittest.TestCase):
         result = hygiene.prune_world_cache(self.root, self.RETAIN, self.STALE, now=self.now)
         self.assertEqual(result.state, "pruned")
         self.assertEqual(len(result.removed), 1)
+
+    @unittest.skipUnless(hygiene.fcntl is not None, "flock is Linux-only")
+    def test_real_key_lease_held_by_a_lane_keeps_the_key(self) -> None:
+        old = self.key("gs-game-1-T0-v4-raw", "aaa", 30 * 86400)
+        self.key("gs-game-1-T0-v4-raw", "bbb", 60)
+        with world_cache.cache_lock(self.root, exclusive=True):
+            lease = world_cache.key_lease(old)
+            lease.__enter__()  # taken under .lock, as gs_game_1_lane.prepare_world does
+        try:
+            result = hygiene.prune_world_cache(self.root, self.RETAIN, self.STALE, now=self.now)
+            self.assertEqual(result.state, "pruned")
+            self.assertEqual(result.removed, [])
+            self.assertEqual(result.leased, [os.path.join("gs-game-1-T0-v4-raw", "aaa")])
+            self.assertTrue(old.is_dir())
+        finally:
+            lease.__exit__(None, None, None)
+        result = hygiene.prune_world_cache(self.root, self.RETAIN, self.STALE, now=self.now)
+        self.assertEqual(len(result.removed), 1)
+        self.assertFalse(old.exists())
+        self.assertFalse(world_cache.lease_path(old).exists())
 
 
 class Preflight(unittest.TestCase):
