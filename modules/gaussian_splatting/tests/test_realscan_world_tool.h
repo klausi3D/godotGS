@@ -1,10 +1,10 @@
 #pragma once
 
-// LOCAL TOOL, not a check. Two doctest cases that are only entry points into the
+// LOCAL TOOL, not a check. Three doctest cases that are only entry points into the
 // production code a real-scan HLOD world needs; tests/runtime/realscan/realscan_world.py
 // drives them (see tests/runtime/realscan/README.md).
 //
-// Both cases carry doctest::skip(): a normal `--test` run, and every CI lane, reports
+// All three cases carry doctest::skip(): a normal `--test` run, and every CI lane, reports
 // them as skipped, never as passed. They run only when invoked with `--no-skip` and a
 // filter that names them. Without their environment variable they FAIL, so a run
 // that verified nothing can never read as a pass.
@@ -28,7 +28,21 @@
 //    loads a baked HLOD world through ResourceLoader and exports its node table
 //    (id, height, depth, kind, parent, payload count, geometric error, world AABB,
 //    child count, radius) plus the tree's get_info().
+//
+// 3. Streaming merge (GS_REALSCAN_MERGE_JOB = path of a JSON job): several plain GSQ worlds
+//    (tiles, each written by case 1 from one scan) -> one plain GSQ world, one chunk in
+//    memory at a time, then a splat-by-splat verification of the output against the inputs
+//    (gs_realscan_merge.h). The case fails unless every splat is paired and within the GSQ
+//    quantization tolerance. A report goes to <out basename>.merge_report.json.
+//
+//    {"out": "<abs>.gsplatworld",
+//     "inputs": [{"world": path, "copies": [{"yaw_deg": 0, "offset": [x,y,z]}]}]}
+//
+//    "copies" is optional (default: one copy as it is). A copy turns the tile about +Y around
+//    the centre of its header bounds and moves it by "offset".
 #include "test_hlod_d2_real_scan.h"
+
+#include "gs_realscan_merge.h"
 
 #include "../core/gaussian_sh_rotation.h"
 #include "core/config/project_settings.h"
@@ -317,6 +331,76 @@ TEST_CASE("[GaussianSplatting][RealScanTool] Export baked world node table" * do
 	f->store_string(JSON::stringify(out));
 	CHECK(tree.nodes.size() > 0);
 	MESSAGE("exported ", tree.nodes.size(), " nodes, max depth ", max_depth);
+}
+
+TEST_CASE("[GaussianSplatting][RealScanTool] Streaming merge of plain GSQ worlds" * doctest::skip()) {
+	const String job_path = OS::get_singleton()->get_environment("GS_REALSCAN_MERGE_JOB");
+	if (job_path.is_empty()) {
+		FAIL("tool case: set GS_REALSCAN_MERGE_JOB to a merge job (tests/runtime/realscan/README.md)");
+		return;
+	}
+	const Dictionary job = TestHlodD2RealScan::json_file(job_path);
+	const String out = job.get("out", "");
+	const Array inputs = job.get("inputs", Array());
+	if (out.is_empty() || inputs.is_empty()) {
+		FAIL("job needs out and inputs: ", job_path);
+		return;
+	}
+	LocalVector<gs_realscan_merge::Input> ins;
+	for (int i = 0; i < inputs.size(); ++i) {
+		if (inputs[i].get_type() != Variant::DICTIONARY) {
+			FAIL("input ", i, " must be an object");
+			return;
+		}
+		const Dictionary d = inputs[i];
+		gs_realscan_merge::Input in;
+		in.path = d.get("world", "");
+		if (in.path.is_empty()) {
+			FAIL("input ", i, " needs world");
+			return;
+		}
+		const Array copies = d.get("copies", Array());
+		for (int c = 0; c < copies.size(); ++c) {
+			const Dictionary cd = copies[c];
+			gs_realscan_merge::Copy copy;
+			const Variant yaw = cd.get("yaw_deg", 0.0);
+			if ((yaw.get_type() != Variant::FLOAT && yaw.get_type() != Variant::INT) || (cd.has("offset") && !vec3(cd["offset"], copy.offset))) {
+				FAIL("input ", i, " copy ", c, ": yaw_deg must be a number and offset [x, y, z]");
+				return;
+			}
+			copy.yaw_deg = float(yaw);
+			in.copies.push_back(copy);
+		}
+		ins.push_back(in);
+	}
+	Dictionary report;
+	report["schema"] = "godotgs-realscan-merge-report/1";
+	String reason;
+	const uint64_t t0 = OS::get_singleton()->get_ticks_usec();
+	if (gs_realscan_merge::merge(ins, out, report, reason) != OK) {
+		FAIL("merge failed: ", reason);
+		return;
+	}
+	const uint64_t t1 = OS::get_singleton()->get_ticks_usec();
+	const Error verify_error = gs_realscan_merge::verify(ins, out, report, reason);
+	report["merge_wall_s"] = double(t1 - t0) / 1e6;
+	report["verify_wall_s"] = double(OS::get_singleton()->get_ticks_usec() - t1) / 1e6;
+	if (verify_error != OK) {
+		report["verify_status"] = "not_run";
+		report["verify_not_run_reason"] = reason;
+	}
+	if (!gs_realscan_merge::write_report(out, report)) {
+		FAIL("cannot write the merge report next to ", out);
+		return;
+	}
+	MESSAGE("merged ", int64_t(report["splat_count"]), " splats; verify ", String(report["verify_status"]), ": paired ",
+			int64_t(report.get("verify_paired", 0)), ", unpaired ", int64_t(report.get("verify_unpaired", 0)), ", outside tolerance ",
+			int64_t(report.get("verify_outside_tolerance", 0)));
+	if (verify_error != OK) {
+		FAIL("verify could not run: ", reason);
+		return;
+	}
+	CHECK(String(report["verify_status"]) == "within_tolerance");
 }
 
 } // namespace TestRealScanWorldTool

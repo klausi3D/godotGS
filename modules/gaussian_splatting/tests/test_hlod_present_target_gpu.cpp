@@ -15,15 +15,23 @@
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
 #include "../core/gaussian_splat_world_frame.h"
+#include "../io/gaussian_splat_world_io.h"
+#ifdef TOOLS_ENABLED
+#include "../io/resource_importer_gsplatworld.h"
+#endif
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/quantization_config.h"
+#include "gs_realscan_merge.h"
 #include "gs_test_present_target.h"
 #include "gs_test_pump.h"
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
+#include "core/io/dir_access.h"
+#include "core/io/resource_saver.h"
+#include "core/os/os.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
@@ -131,15 +139,20 @@ struct Scene {
 	GaussianSplatNode3D *object = nullptr;
 	String failure;
 
-	Scene(bool p_world, bool p_object) {
+	// p_world_resource: the world to submit instead of a resident one built from wall_data() (a loaded paged package).
+	Scene(bool p_world, bool p_object, const Ref<GaussianSplatWorld> &p_world_resource = Ref<GaussianSplatWorld>()) {
 		if (!tree || !tree->get_root()) {
 			failure = "SceneTree root required";
 			return;
 		}
 		if (!GaussianSplatSceneDirector::get_singleton()) { owned_director = memnew(GaussianSplatSceneDirector); }
 		if (p_world) {
-			world.instantiate();
-			world->set_gaussian_data(wall_data());
+			if (p_world_resource.is_valid()) {
+				world = p_world_resource;
+			} else {
+				world.instantiate();
+				world->set_gaussian_data(wall_data());
+			}
 			world_node = memnew(GaussianSplatWorld3D);
 			world_node->set_auto_apply_on_ready(false);
 			world_node->set_world(world);
@@ -322,6 +335,190 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 		CHECK_MESSAGE(state.hlod_instance_draw_records > 0, what);
 		CHECK_MESSAGE(renderer->get_sorting_state().sorted_splat_count == 4, what, ": sorted ", renderer->get_sorting_state().sorted_splat_count);
 	}
+}
+
+// Draws a loaded paged world on the present target and checks the active route (shared by the save_hlod_paged() and the
+// importer-option cases, and the merged out-of-core package). The sorted splat count must lie in [p_min_sorted, p_max_sorted].
+static void check_paged_world_draws(const TestGaussianSplatting::GsTestPresentTarget &target, const Ref<GaussianSplatWorld> &paged,
+		int64_t p_min_sorted = 5, int64_t p_max_sorted = 5) {
+	{
+		Scene scene(true, false, paged);
+		if (!scene.failure.is_empty()) { FAIL(scene.failure); }
+		const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+		if (scene.failure.is_empty() && renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); }
+		if (renderer.is_valid()) {
+			View view(target);
+			const PathBMark before = PathBMark::of(renderer);
+			const String failure = pump_until_active(scene.tree, renderer, view);
+			if (!failure.is_empty()) {
+				FAIL(failure);
+			} else {
+				const PathBMark at_activation = PathBMark::of(renderer);
+				MESSAGE("path (b) before the route became active: ", at_activation.entries - before.entries, " entries, ",
+						at_activation.packs - before.packs, " packs");
+				for (int frame = 0; frame < 3; ++frame) {
+					scene.tree->process(0.0);
+					if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); break; }
+					renderer->render_scene_instance(&view.render);
+					const String what = vformat("paged frame %d", frame);
+					const int64_t lit = target.count_lit_pixels();
+					CHECK_MESSAGE(lit > 0, what, ": the presented target shows no splat (lit pixels ", lit, ")");
+					check_active_view(renderer, at_activation, what);
+					const auto &state = renderer->get_resource_state();
+					CHECK_MESSAGE((state.hlod_snapshot.is_valid() && state.hlod_snapshot->is_paged()), what, ": the route does not draw the paged snapshot");
+					CHECK_MESSAGE(!state.hlod_objects_only, what);
+					CHECK_MESSAGE(state.hlod_world_draw_records > 0, what, ": no world node was drawn");
+					const int64_t sorted = int64_t(renderer->get_sorting_state().sorted_splat_count);
+					CHECK_MESSAGE((sorted >= p_min_sorted && sorted <= p_max_sorted), what, ": sorted ", sorted);
+					// Never loaded into memory: the world is still the paged package.
+					CHECK_MESSAGE(paged->has_hlod_paged_source(), what);
+					CHECK_MESSAGE(!paged->has_resident_gaussian_data(), what);
+				}
+			}
+		}
+	}
+}
+
+// N1 (#1549): a V4 paged package - the large-world format, read on demand, never loaded into memory - draws through the
+// active HLOD route on the present target with no setting changed: its nodes are read from the file, packed and drawn,
+// and path (b) (the resident direct publisher) is never entered after the warm-up. The world stays paged throughout.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a paged V4 World3D draws its nodes through the active HLOD route") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	// The package: the same five splats, baked and written as V4, then loaded the way a scene loads it.
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_paged_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	Ref<GaussianSplatWorld> paged;
+	{
+		Ref<GaussianSplatWorld> source;
+		source.instantiate();
+		source->set_gaussian_data(wall_data());
+		if (source->bake_hlod() != OK || source->save_hlod_paged(path) != OK) { FAIL("the V4 package could not be written"); return; }
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		paged = loader.load(path, "", &err);
+		if (err != OK || paged.is_null() || !paged->has_hlod_paged_source()) {
+			FAIL("the V4 package did not load as a paged world");
+			DirAccess::remove_absolute(path);
+			return;
+		}
+	}
+	check_paged_world_draws(target, paged);
+	paged.unref();
+	DirAccess::remove_absolute(path);
+}
+
+#ifdef TOOLS_ENABLED
+// N1b (#1549): the paged V4 output option of the world importer. A plain streamable source imported with it is a paged
+// package that draws through the active HLOD route - unlike the default import of the same source, whose file-backed tree
+// the route refuses (hlod_file_backed_tree_needs_paged_bake).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a world imported with the paged V4 option draws through the active HLOD route") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String stem = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_import_v4_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	const String source_path = stem + "_source.gsplatworld";
+	const String save_base = stem + "_imported";
+	Ref<GaussianSplatWorld> paged;
+	{
+		Ref<GaussianSplatWorld> source;
+		source.instantiate();
+		source->set_gaussian_data(wall_data());
+		if (ResourceSaver::save(source, source_path) != OK) { FAIL("the plain source could not be written"); return; }
+		Ref<ResourceImporterGSplatWorld> importer;
+		importer.instantiate();
+		HashMap<StringName, Variant> options;
+		options[StringName(ResourceImporterGSplatWorld::OPTION_OUTPUT_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4);
+		const Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base, options, nullptr, nullptr, nullptr);
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		if (import_err == OK) { paged = loader.load(save_base + ".gsplatworld", "", &err); }
+		if (import_err != OK || err != OK || paged.is_null() || !paged->has_hlod_paged_source()) {
+			FAIL("the paged V4 import did not produce a paged world (import error ", int(import_err), ")");
+			DirAccess::remove_absolute(source_path);
+			DirAccess::remove_absolute(save_base + ".gsplatworld");
+			return;
+		}
+	}
+	check_paged_world_draws(target, paged);
+	paged.unref();
+	DirAccess::remove_absolute(source_path);
+	DirAccess::remove_absolute(save_base + ".gsplatworld");
+}
+#endif // TOOLS_ENABLED
+
+// #1549/#1471: the out-of-core route for worlds too large for the import option. Plain GSQ tiles -> the streaming merge the
+// real-scan tool runs (gs_realscan_merge.h, verified within the GSQ tolerance) -> GaussianSplatHlodAutoTree::build() -> a
+// paged V4 package, which draws through the active HLOD route. The CPU half, with the forcing controls of the
+// verification, is test_realscan_merge.h.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a world merged from tiles and baked out of core draws through the active HLOD route") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String dir = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_merged_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	const String scratch = dir.path_join("scratch");
+	if (DirAccess::make_dir_recursive_absolute(scratch) != OK) { FAIL("cannot create ", dir); return; }
+	const String tile_a = dir.path_join("tile_a.gsplatworld"), tile_b = dir.path_join("tile_b.gsplatworld");
+	const String merged = dir.path_join("merged.gsplatworld"), v4 = dir.path_join("merged_v4.gsplatworld");
+	auto cleanup = [&]() {
+		for (const String &p : { tile_a, tile_b, merged, v4, v4.get_basename() + ".manifest.json" }) {
+			DirAccess::remove_absolute(p);
+		}
+		DirAccess::remove_absolute(scratch);
+		DirAccess::remove_absolute(dir);
+	};
+	// Two walls 4 m in front of the camera, facing it; the second tile also as a copy turned 180 degrees and raised.
+	String reason;
+	if (!gs_realscan_merge::write_synthetic_tile(tile_a, 21, Vector3(-0.35f, -0.2f, -4.0f), 0.3f, 2000, reason, 2) ||
+			!gs_realscan_merge::write_synthetic_tile(tile_b, 22, Vector3(0.35f, -0.2f, -4.0f), 0.3f, 2000, reason, 2)) {
+		FAIL("synthetic tiles: ", reason);
+		cleanup();
+		return;
+	}
+	LocalVector<gs_realscan_merge::Input> inputs;
+	inputs.resize(2);
+	inputs[0].path = tile_a;
+	inputs[1].path = tile_b;
+	inputs[1].copies.resize(2);
+	inputs[1].copies[1].yaw_deg = 180.0f;
+	inputs[1].copies[1].offset = Vector3(0.0f, 0.5f, 0.0f);
+	Dictionary report;
+	if (gs_realscan_merge::merge(inputs, merged, report, reason) != OK || gs_realscan_merge::verify(inputs, merged, report, reason) != OK) {
+		FAIL("merge: ", reason);
+		cleanup();
+		return;
+	}
+	CHECK(String(report["verify_status"]) == "within_tolerance");
+	CHECK(int64_t(report["verify_paired"]) == 6000);
+	const Dictionary bake = gs_realscan_merge::bake_paged(merged, v4, scratch);
+	if (int(bake.get("error", FAILED)) != OK) {
+		FAIL("auto-tree build: ", String(bake.get("reason", "")));
+		cleanup();
+		return;
+	}
+	Ref<GaussianSplatWorld> paged;
+	{
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		paged = loader.load(v4, "", &err);
+		if (err != OK || paged.is_null() || !paged->has_hlod_paged_source()) {
+			FAIL("the merged V4 package did not load as a paged world");
+			cleanup();
+			return;
+		}
+	}
+	check_paged_world_draws(target, paged, 1, 6000);
+	paged.unref();
+	cleanup();
 }
 
 // Moved here from #1610/#1616: the shifted-origin frame is not verified on a GPU, so the route refuses it

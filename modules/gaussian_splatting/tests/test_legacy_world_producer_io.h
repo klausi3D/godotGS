@@ -114,7 +114,7 @@ TEST_CASE("[GaussianSplatting][WorldIO] released plain v1 and HLOD v2 producer f
 #ifdef TOOLS_ENABLED
 			Ref<ResourceImporterGSplatWorld> importer;
 			importer.instantiate();
-			CHECK_EQ(importer->get_format_version(), 6);
+			CHECK_EQ(importer->get_format_version(), 7); // 7: V4 paged packages import (#1549).
 			const String destination = fixture_path("authentic_legacy_import", "");
 			HashMap<StringName, Variant> options;
 			Variant metadata;
