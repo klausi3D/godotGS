@@ -1674,6 +1674,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_stream_last_permanent_failure_node"] = t.last_permanent_failure_node == UINT32_MAX ?
                 Variant() : Variant(int64_t(t.last_permanent_failure_node));
         stats["hlod_stream_skipped_groups_total"] = int64_t(t.skipped_groups_total);
+        stats["hlod_stream_held_groups_total"] = int64_t(t.held_groups_total);
         stats["hlod_stream_stall_frames"] = t.stall_frames;
         stats["hlod_stream_blocked_groups"] = t.blocked_groups_this_frame;
         stats["hlod_stream_fragmented_groups"] = t.fragmented_groups_this_frame;

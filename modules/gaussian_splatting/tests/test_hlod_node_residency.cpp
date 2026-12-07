@@ -2839,6 +2839,155 @@ TEST_CASE("[GaussianSplatting][HLOD][Residency] waiting for retiring pages keeps
 	CHECK(sim.res.state(4) == Residency::RESIDENT);
 	CHECK_FALSE(lower_placed_before_head); // The pages the head waits for are not handed to lower work meanwhile.
 	CHECK(head.size() == 2); // Placed as soon as the evicted run retired.
+	CHECK(sim.res.stats().held_groups_total == retire_delay); // {9} held once per waiting reconciliation (frames 11-13).
+}
+
+// #1654 review: the band tree with chosen errors (geometric error x 10 = e at tau 10) and no page cap.
+static CutRequest band_request_no_pages() {
+	CutRequest r = band_request();
+	r.page_splats = 0;
+	r.page_budget = 0;
+	r.fade_frames = 0;
+	return r;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a pair drawn last frame never outranks a refinement outside the band (#1654)") {
+	Ref<GaussianSplatHlodRuntimeData> data;
+	data.instantiate();
+	band_tree(*data.ptr());
+	data->nodes.write[2].topology.geometric_error = 1.3f; // e = 13: outside the band (12.5), below 12 x 1.25 = 15.
+	CutHistory history;
+	if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+	CutRequest r = band_request_no_pages();
+	uint8_t resident[7] = { 1, 1, 1, 1, 1, 0, 0 };
+	r.resident = resident;
+	r.resident_count = 7;
+	// Generous caps: node 1 is drawn as a pair (its parent gets a refinement stamp) and node 2's children are requested.
+	auto first = history.select(*data.ptr(), r);
+	CHECK(first.fade_pairs == 1);
+	CHECK(history.demand_count() == 2);
+	// Node 2's children arrive. The caps hold the cut {1, 2} (2000) plus ONE step of 2000 splats or records.
+	resident[5] = resident[6] = 1;
+	bool records = false;
+	SUBCASE("splat cap") {}
+	SUBCASE("record cap") { records = true; }
+	if (records) {
+		r.record_budget = 4000.0 / kRecordAdmissionFactor; // Footprint 0: a node's record estimate is its payload.
+	} else {
+		r.splat_budget = 4000;
+	}
+	auto second = history.select(*data.ptr(), r);
+	CHECK(second.status == CutHistory::COMPLETE);
+	// The refinement (e = 13) is decided before the pair (e = 12, no history bonus): it is taken, the walk goes on
+	// and the pair is refused by the cap it would exceed. With the bonus (12 x 1.25 = 15) the pair took the budget
+	// and the refinement's refusal stopped the walk.
+	CHECK(second.fade_pairs == 0);
+	CHECK(second.fade_refused == 1);
+	CHECK(second.selected_count == 3);
+	std::vector<uint32_t> drawn;
+	for (uint32_t i = 0; i < second.selected_count; ++i) { drawn.push_back(history.selected_node(i)); }
+	CHECK(drawn == std::vector<uint32_t>({ 1, 5, 6 }));
+	CHECK(second.record_demand == 0.0); // A refused pair names no record demand (as before #1654).
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a resident pair is charged against the cut; the planned demand only reserves pages (#1654)") {
+	Ref<GaussianSplatHlodRuntimeData> data;
+	data.instantiate();
+	band_tree(*data.ptr()); // 1 (e = 12) before 2 (e = 11), both in the band.
+	CutHistory history;
+	if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+	CutRequest r = band_request_no_pages();
+	r.splat_budget = 4000; // The cut {1, 2} plus one pair.
+	uint8_t resident[7] = { 1, 1, 1, 0, 0, 1, 1 };
+	r.resident = resident;
+	r.resident_count = 7;
+	// Node 1's group is missing and fits: it is requested. Node 2's resident pair fits the cut alone and is drawn;
+	// the splats planned for node 1 do not refuse it, and nothing is budget-bound.
+	auto planned = history.select(*data.ptr(), r);
+	CHECK(history.demand_count() == 2);
+	CHECK(planned.fade_pairs == 1);
+	CHECK(planned.fade_refused == 0);
+	CHECK_FALSE(planned.budget_bound);
+	// Node 1's group arrives: it is drawn at its (higher) position, and node 2's pair is refused by the cut itself.
+	// That is one switch, not a cycle: as a missing group node 2 is not requested again.
+	resident[3] = resident[4] = 1;
+	auto arrived = history.select(*data.ptr(), r);
+	CHECK(arrived.fade_pairs == 1);
+	CHECK(arrived.fade_refused == 1);
+	CHECK(arrived.budget_bound);
+	CHECK(history.demand_count() == 0);
+	resident[5] = resident[6] = 0;
+	history.select(*data.ptr(), r);
+	CHECK(history.demand_count() == 0);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a hanging higher-priority request reserves pages from a lower pair exactly as from a lower refinement (#1654)") {
+	// Node 1 (e = 20) is a refinement whose children never arrive (a failed or unplaceable load keeps them missing);
+	// its request keeps reserving two pages. Node 2 is resident below it: once as a band pair (e = 11), once as an
+	// ordinary refinement (e = 14). The pages hold the closure {0, 1, 2} plus one group. Both are refused alike, for
+	// as long as node 1 is requested: the pair is not blocked more than a refinement already was before #1654.
+	for (const float g2 : { 1.1f, 1.4f }) {
+		CAPTURE(g2);
+		Ref<GaussianSplatHlodRuntimeData> data;
+		data.instantiate();
+		band_tree(*data.ptr());
+		data->nodes.write[1].topology.geometric_error = 2.0f;
+		data->nodes.write[2].topology.geometric_error = g2;
+		CutHistory history;
+		if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+		CutRequest r = band_request();
+		r.fade_frames = 0;
+		uint8_t resident[7] = { 1, 1, 1, 0, 0, 1, 1 };
+		r.resident = resident;
+		r.resident_count = 7;
+		for (int frame = 0; frame < 3; ++frame) {
+			auto cut = history.select(*data.ptr(), r);
+			CHECK(cut.status == CutHistory::COMPLETE);
+			CHECK(history.demand_count() == 2); // Node 1's children, every frame.
+			CHECK(cut.fade_pairs == 0);
+			CHECK(cut.selected_count == 2); // 1 and 2: node 2 is drawn alone in both forms.
+			CHECK(cut.page_refused_groups == 1);
+			CHECK(cut.fade_refused == (g2 < 1.25f ? 1u : 0u));
+		}
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][Residency] a retirement wait that another owner keeps open falls back to the arbitration (#1654)") {
+	Sim sim;
+	constexpr uint32_t retire_delay = 3;
+	if (!one_page_tree(sim, 4, retire_delay)) { FAIL("residency setup failed"); return; }
+	uint64_t setup_frame = 1;
+	for (uint32_t node : { 0u, 7u, 8u, 9u }) {
+		if (!make_resident_at(sim.res, node, setup_frame++)) { FAIL("could not prepare resident nodes"); return; }
+	}
+	// Owner A: head {5, 6} (two pages) and a lower group {3}. Owner B updates first and takes every freed page for a new
+	// node, while one of its older nodes is evicted each frame: pages keep retiring, and free + retiring keeps covering
+	// A's head although it never gets placed.
+	const uint32_t a_demand[3] = { 5, 6, 3 };
+	const uint32_t b_pool[7] = { 7, 8, 9, 10, 11, 12, 14 };
+	uint64_t held_while_waiting = 0;
+	for (uint64_t frame = 10; frame < 40; ++frame) {
+		sim.res.begin_frame(frame);
+		for (uint32_t node : b_pool) {
+			if (sim.res.state(node) == Residency::RESIDENT && sim.res.evict(node)) { break; }
+		}
+		if (!sim.res.begin_owner(2)) { FAIL("owner B refused"); return; }
+		LocalVector<Residency::Ticket> b;
+		uint32_t b_node = UINT32_MAX;
+		if (sim.res.stats().pages_free != 0) {
+			for (uint32_t node : b_pool) {
+				if (sim.res.state(node) == Residency::ABSENT) { b_node = node; break; }
+			}
+		}
+		sim.res.request(b_node == UINT32_MAX ? nullptr : &b_node, b_node == UINT32_MAX ? 0u : 1u, b);
+		for (uint32_t i = 0; i < b.size(); ++i) { sim.arrive(b[i]); }
+		if (!sim.res.begin_owner(1)) { FAIL("owner A refused"); return; }
+		LocalVector<Residency::Ticket> a;
+		sim.res.request(a_demand, 3, a);
+		if (frame == 10 + retire_delay - 1) { held_while_waiting = sim.res.stats().held_groups_total; }
+	}
+	CHECK(held_while_waiting == retire_delay); // Held while the wait can only be retirement.
+	CHECK(sim.res.stats().held_groups_total == retire_delay); // Not beyond: the wait fell back to the arbitration.
 }
 
 }

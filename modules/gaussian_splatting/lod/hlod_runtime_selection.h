@@ -62,11 +62,13 @@ struct CutRequest {
 	// S6 cross-fade (ADR 6.7). A node is refined whenever e > tau. Inside its band (tau < e < h x tau) the node and its
 	// complete visible children are drawn together: with t = (e - tau) / ((h - 1) x tau), children at fade_cover(t), the
 	// node at fade_cover(1 - t).
-	// t is a function of the camera only, so a parked camera holds a fixed blend. A band group is admitted at its place
-	// in the refinement priority order by one rule, whether its children are resident or not (#1654): the pair (node
-	// kept, children on top) must fit every cap together with the cut and the demand planned so far. A missing group
-	// that fits is requested, a resident one is drawn as a pair; one that does not fit is neither, its node is drawn
-	// alone (a hard switch) and the walk goes on. Children of a fade pair are not refined further.
+	// t is a function of the camera only, so a parked camera holds a fixed blend. Band groups are decided after every
+	// refinement outside the band (no history bonus), in error order, each at its own position (#1654): the pair (node
+	// kept, children on top) must fit the page cap with the cut and the demand so far, and the splat, node and record
+	// caps with the cut (a resident pair) or with the cut and the demand planned so far (a missing group, which is then
+	// requested). One that does not fit is neither drawn as a pair nor requested; its node is drawn alone (a hard
+	// switch) and the walk goes on. With an unchanged camera a requested group is drawn once resident unless the walk
+	// before its position grew meanwhile. Children of a fade pair are not refined further.
 	// false keeps the threshold hysteresis of ADR 6.4 (1) and draws every node at fade 1.
 	bool crossfade = false;
 	// S6b temporal fade. 0: off. Otherwise every change of the drawn configuration (a refinement, a merge, a budget or
@@ -137,7 +139,7 @@ public:
 		bool resident_refinement_bypass_over_budget = false;
 		uint32_t page_refused_groups = 0; // Ready or missing child groups whose page-cap predicate failed (root included).
 		uint32_t fade_pairs = 0; // Cross-fade: parents drawn together with their fading children (ADR 6.7).
-		uint32_t fade_refused = 0; // Cross-fade: band transitions a cap refused; drawn as their coarse node.
+		uint32_t fade_refused = 0; // Cross-fade: resident band groups a cap refused, each counted; drawn as their coarse node.
 		uint32_t fade_groups = 0; // S6b: regions blending this selection.
 		uint32_t fade_snapped = 0; // S6b: regions switched at once (cap headroom or bookkeeping bound).
 		uint64_t fade_extra_splats = 0; // S6b: splats of old-configuration nodes drawn on top of the cut (in selected_splats).

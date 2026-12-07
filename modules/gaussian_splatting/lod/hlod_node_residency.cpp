@@ -774,6 +774,7 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 			if (g.descriptor.kind != p_descriptor.kind || g.descriptor.parent != p_descriptor.parent ||
 					g.descriptor.first_child != p_descriptor.first_child || g.descriptor.visible_mask != p_descriptor.visible_mask) {
 				g.active = g.suppressed = g.coarse_blocked = false;
+				g.retire_wait_since = UINT64_MAX;
 			}
 			g.descriptor = p_descriptor;
 			g.offered_pass = reconciliation;
@@ -927,6 +928,7 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 		if (need_scratch.is_empty()) {
 			if (!g.active) { g.active = true; lease_group(key, true); }
 			for (uint32_t n = g.head; n != UINT32_MAX; n = nodes[n].next_demand) { nodes.write[n].last_demand_frame = current_frame; }
+			g.retire_wait_since = UINT64_MAX;
 			continue;
 		}
 		const bool incremental_bootstrap = g.descriptor.kind == TRANSITION_BOOTSTRAP &&
@@ -944,7 +946,7 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 		}
 		// #1654: a higher-priority group waits for the retiring runs; the pages they free are its. In-flight and
 		// complete lower groups keep their leases (above); new placements wait for the next reconciliation.
-		if (hold_lower_placements) { continue; }
+		if (hold_lower_placements) { ++out.held_groups; ++totals.held_groups_total; continue; }
 		// Bootstrap keeps are dependencies of this indivisible plan, not drawn nodes. Protect them only
 		// while attempting/reserving the plan; a failed irreducible placement releases them below.
 		if (g.descriptor.kind == TRANSITION_BOOTSTRAP && !g.active) { g.active = true; lease_group(key, true); }
@@ -974,9 +976,16 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 		// #1654: when the free and retiring pages already cover the group, it only waits for retirement (evict_for counts
 		// retiring runs as cover; they free themselves within retire_delay_frames). That is no priority conflict:
 		// withdrawing the lower groups would cancel their loads for nothing. They are held instead (below). Only a real
-		// shortfall, which lower-priority leases may cause, withdraws them.
-		const bool retirement_covers = !placed && pages_retiring != 0 &&
+		// shortfall, which lower-priority leases may cause, withdraws them. The wait is bounded: every run retiring when it
+		// began is free after retire_delay_frames, so a wait still unplaced beyond that is no longer "only retirement"
+		// (with several owners another one may take the freed pages, and fresh evictions keep pages retiring) and
+		// falls back to the arbitration.
+		bool retirement_covers = !placed && pages_retiring != 0 &&
 				uint64_t(allocator.get_free_page_count()) + pages_retiring >= total_pages;
+		if (retirement_covers) {
+			if (g.retire_wait_since == UINT64_MAX) { g.retire_wait_since = current_frame; }
+			retirement_covers = current_frame - g.retire_wait_since < cfg.retire_delay_frames;
+		}
 		if (!placed && !arbitrated && !retirement_covers) {
 			arbitrated = true;
 			arbitration_head = key;
@@ -1006,6 +1015,7 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 			continue;
 		}
 		if (!g.active) { g.active = true; lease_group(key, true); }
+		g.retire_wait_since = UINT64_MAX;
 		for (uint32_t n = g.head; n != UINT32_MAX; n = nodes[n].next_demand) { nodes.write[n].last_demand_frame = current_frame; }
 		for (uint32_t node : need_scratch) {
 			Node &n = nodes.write[node];

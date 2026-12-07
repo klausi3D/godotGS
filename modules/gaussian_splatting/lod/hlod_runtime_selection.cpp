@@ -223,7 +223,11 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		const bool wanted = p_request.crossfade ? e > p_request.tau_pixels :
 				(e > kRefineBandFactor * p_request.tau_pixels || (was_refined && e > p_request.tau_pixels));
 		if (!wanted) { return; }
-		heap.write[heap_count++] = { p_node, tie_of(p_node), e * (was_refined ? kRefineBandFactor : 1.0) };
+		// #1654: a band node (a fade pair candidate) never takes the refinement history bonus. Its priority stays below
+		// h x tau, so every band group is decided after every refinement outside the band, as the cross-fade intends; with
+		// the bonus a pair drawn last frame would outrank (and could starve) a real refinement in h x tau < e < h^2 x tau.
+		const bool band = p_request.crossfade && e < kRefineBandFactor * p_request.tau_pixels;
+		heap.write[heap_count++] = { p_node, tie_of(p_node), e * (was_refined && !band ? kRefineBandFactor : 1.0) };
 		std::push_heap(heap.ptrw(), heap.ptrw() + heap_count, lower_priority);
 	};
 	auto pages_of = [&](uint32_t p_node) -> uint64_t {
@@ -477,26 +481,42 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		if (!std::isfinite(next_cost)) { out.status = INVALID; return out; }
 		const double parent_error = error(parent);
 		if (p_request.crossfade && parent_error < kRefineBandFactor * p_request.tau_pixels) {
-			// Cross-fade band (ADR 6.7, #1654): ONE admission rule for a band group, resident or missing. At its pop
-			// position it is charged as the fade pair it becomes (the parent stays drawn, the children come on top)
-			// against the cut plus the demand planned so far. A missing group is requested only when this predicate
-			// holds; once it is resident the same predicate at the same position admits it, so with an unchanged camera
-			// a requested group is drawn after it loads. (Requesting in the walk but admitting pairs only after it
-			// refused resident groups the walk had requested; their children were evicted and requested again.)
-			const int64_t pair_splats = int64_t(out.selected_splats) + plan_splats + int64_t(child_splats);
-			const int64_t pair_count = int64_t(out.selected_count) + plan_count + int64_t(visible_children);
-			const double pair_cost = out.estimated_records + plan_cost + child_cost;
+			// Cross-fade band (ADR 6.7, #1654): a band group is decided at its pop position, after every refinement outside
+			// the band (enqueue gives band nodes no history bonus), as the fade pair it becomes: the parent stays drawn and the
+			// children come on top. Pages are charged as for any refinement: the cut plus every transition demanded so far
+			// (all of higher priority). A missing group is requested only if its pair also fits the splat, node and record caps
+			// together with the demand planned so far; a resident pair is charged against the cut alone, as a refinement is.
+			// The resident test is never stricter than the request test, so with an unchanged camera a requested group is
+			// drawn once it is resident, unless the walk before its position grew meanwhile (a higher-priority group that
+			// arrived was refined further, or new demand appeared there). Then it is refused at the same position whether
+			// resident or not, and not requested again. (Requesting in the walk but admitting pairs only after it refused
+			// resident groups the walk had just requested; their children were evicted and requested again: a livelock.)
+			const int64_t planned_splats = complete ? 0 : plan_splats;
+			const int64_t planned_count = complete ? 0 : plan_count;
+			const double planned_cost = complete ? 0.0 : plan_cost;
+			const int64_t pair_splats = int64_t(out.selected_splats) + planned_splats + int64_t(child_splats);
+			const int64_t pair_count = int64_t(out.selected_count) + planned_count + int64_t(visible_children);
+			const double pair_cost = out.estimated_records + planned_cost + child_cost;
 			const bool pair_pages_fit = transition_fits(parent, child_pages);
 			const bool pair_selection_fits = pair_splats <= int64_t(p_request.splat_budget) &&
-					pair_count <= int64_t(p_request.node_budget);
-			if (!pair_pages_fit || !pair_selection_fits || !(pair_cost <= record_cap)) {
-				// #1472: refused by the record cap alone (pages, splats and nodes fit).
-				if (pair_pages_fit && pair_selection_fits) { out.record_demand = MAX(out.record_demand, pair_cost); }
+					pair_count <= int64_t(p_request.node_budget) && pair_cost <= record_cap;
+			if (!pair_pages_fit || !pair_selection_fits) {
 				refused(parent);
 				if (complete) {
-					out.budget_bound |= !pair_selection_fits || !(pair_cost <= record_cap);
+					// As the former post-walk pass: a cap refusal of the drawn cut is budget-bound; no record demand is named.
+					out.budget_bound |= !pair_selection_fits;
 					++out.fade_refused; // Drawn as its coarse node.
 				} else {
+					// #1472, unchanged for a missing band group: the record demand is the one of the ordinary demand path
+					// (the children replacing the parent), named only where that path's record cap alone refused it.
+					const int64_t d_splats = int64_t(child_splats) - int64_t(n.payload_count);
+					const int64_t d_count = int64_t(visible_children) - 1;
+					const double replacement_cost = MAX(0.0, out.estimated_records + plan_cost + child_cost - cost(parent));
+					if (pair_pages_fit && int64_t(out.selected_splats) + plan_splats + d_splats <= int64_t(p_request.splat_budget) &&
+							int64_t(out.selected_count) + plan_count + d_count <= int64_t(p_request.node_budget) &&
+							replacement_cost > record_cap) {
+						out.record_demand = MAX(out.record_demand, replacement_cost);
+					}
 					missed(parent, false);
 				}
 				continue; // The parent is drawn alone; lower-priority groups are still tried, as after a missing group.
