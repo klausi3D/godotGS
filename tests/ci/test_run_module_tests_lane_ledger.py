@@ -53,6 +53,7 @@ import json
 import math
 import os
 import re
+import signal
 import stat
 import subprocess
 import sys
@@ -4512,7 +4513,7 @@ class LaneTimeoutTests(unittest.TestCase):
         self.assertEqual(rc, 1, "a timed-out lane must fail the run")
         record = _records(output)[lane]
         self.assertEqual(record["outcome"], "FAIL", "a timeout is never a pass or a skip")
-        self.assertNotIn("partial output unavailable", output)
+        self.assertNotIn("output incomplete", output)
 
     def test_a_hung_strict_lane_fails_red_with_its_name_and_partial_output(self) -> None:
         rc, output, elapsed = self._run_lanes(
@@ -4598,6 +4599,162 @@ class LaneTimeoutTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 harness.main()
         line_buffered.assert_called_once_with()
+
+    def test_main_installs_the_sigterm_handler(self) -> None:
+        with mock.patch.object(harness, "_make_output_line_buffered"), \
+                mock.patch.object(harness, "_install_sigterm_handler") as install, \
+                mock.patch.object(harness, "_parse_args", side_effect=SystemExit(2)):
+            with self.assertRaises(SystemExit):
+                harness.main()
+        install.assert_called_once_with()
+
+    @staticmethod
+    def _pid_is_gone(pid: int) -> bool:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        # A zombie still answers signal 0; it no longer runs anything.
+        try:
+            status = Path(f"/proc/{pid}/status").read_text(encoding="utf-8")
+        except OSError:
+            return False
+        return any(line.startswith("State:") and "Z" in line.split()[1:2] for line in status.splitlines())
+
+    @staticmethod
+    def _wait_for_pid_file(path: Path, deadline_sec: float = 20.0) -> int:
+        deadline = time.monotonic() + deadline_sec
+        while time.monotonic() < deadline:
+            text = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+            if text:
+                return int(text)
+            time.sleep(0.1)
+        raise AssertionError(f"{path} never received a pid")
+
+    @unittest.skipIf(os.name == "nt", "SIGTERM handling is POSIX only")
+    def test_sigterm_to_the_runner_kills_the_lane_tree(self) -> None:
+        """A cancelled CI job (SIGTERM) must not leave the lane's session running."""
+        runner_code = (
+            "import os, sys\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import run_module_tests as h\n"
+            "h._install_sigterm_handler()\n"
+            "lane = [sys.executable, '-c', \"import os, sys, time; "
+            "open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(%d)\", sys.argv[2]]\n"
+            "h._run_lane_process(lane, cwd=os.getcwd(), env=None, timeout_sec=600)\n" % self.HANG_SEC
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            pid_file = Path(temp_dir) / "lane.pid"
+            runner = subprocess.Popen(
+                [sys.executable, "-B", "-c", runner_code, str(ROOT / "tests" / "ci"), str(pid_file)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            self.addCleanup(runner.wait)
+            self.addCleanup(runner.kill)
+            lane_pid = self._wait_for_pid_file(pid_file)
+            self.addCleanup(lambda: os.kill(lane_pid, signal.SIGKILL) if not self._pid_is_gone(lane_pid) else None)
+            runner.send_signal(signal.SIGTERM)
+            self.assertEqual(runner.wait(timeout=20), 128 + signal.SIGTERM)
+            deadline = time.monotonic() + 10
+            while not self._pid_is_gone(lane_pid) and time.monotonic() < deadline:
+                time.sleep(0.1)
+            self.assertTrue(self._pid_is_gone(lane_pid), "the lane process survived SIGTERM to the runner")
+
+    @unittest.skipIf(os.name == "nt", "a session-escaping grandchild is a POSIX construct")
+    def test_output_read_before_a_failed_drain_is_kept(self) -> None:
+        """A descendant that escaped the kill holds the pipes; what was read survives."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            pid_file = Path(temp_dir) / "escaped.pid"
+            code = (
+                "import subprocess, sys, time\n"
+                "print('before-kill', flush=True)\n"
+                "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(%d)'],"
+                " start_new_session=True)\n"
+                "open(sys.argv[1], 'w').write(str(p.pid))\n"
+                "time.sleep(%d)\n" % (self.HANG_SEC, self.HANG_SEC)
+            )
+            with mock.patch.object(harness, "LANE_TIMEOUT_DRAIN_GRACE_SEC", 2.0):
+                result = harness._run_lane_process(
+                    [sys.executable, "-c", code, str(pid_file)],
+                    cwd=ROOT,
+                    env=None,
+                    timeout_sec=self.TIMEOUT_SEC,
+                )
+            escaped_pid = self._wait_for_pid_file(pid_file)
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(escaped_pid, signal.SIGKILL)
+        self.assertTrue(result.timed_out)
+        self.assertIn("output incomplete", result.stderr, "the drain must have timed out")
+        self.assertIn("before-kill", result.stdout, "output read before the drain timeout was dropped")
+
+
+class LaneTimeoutPrecedenceTests(unittest.TestCase):
+    """The timeout verdict outranks every other one (#1658 review).
+
+    `_run_lane_process` is stubbed to report a timeout whose PARTIAL output would,
+    on its own, earn another verdict: a tests-unavailable marker (skip), a failure
+    that a valid quarantine entry tolerates, or a complete PASS summary. Each case
+    first runs the same output WITHOUT the timeout as a control, which proves the
+    fixture really earns that other verdict; with the timeout it must be FAIL.
+    """
+
+    QUARANTINE = {
+        "TimedOutLane": [{"test_case": "*plays a clip*", "issue_url": "https://example/issues/1"}]
+    }
+
+    def _drive(self, stdout: str, *, timed_out: bool, returncode: int, quarantine=None,
+               allow_unavailable: bool = False) -> tuple[int, str]:
+        stub = harness.LaneProcessResult(
+            returncode=returncode, stdout=stdout, stderr="", timed_out=timed_out
+        )
+        buffer = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.dict(os.environ, {"CI": ""}))
+            stack.enter_context(mock.patch.object(harness, "_run_lane_process", return_value=stub))
+            stack.enter_context(
+                mock.patch.object(harness, "_load_quarantine", return_value=dict(quarantine or {}))
+            )
+            stack.enter_context(contextlib.redirect_stdout(buffer))
+            rc = harness._run_doctest_lanes(
+                "godot",
+                [("TimedOutLane", ["--headless", "--test"], True)],
+                "warn-only",
+                allow_unavailable,
+            )
+        return rc, buffer.getvalue()
+
+    def _assert_timeout_fail(self, rc: int, output: str) -> None:
+        self.assertIn("TIMEOUT: lane 'TimedOutLane'", output)
+        self.assertEqual(_records(output)["TimedOutLane"]["outcome"], "FAIL", output)
+        self.assertEqual(rc, 1)
+
+    def test_an_unavailable_marker_in_the_partial_output_is_not_a_skip(self) -> None:
+        for allow in (False, True):
+            with self.subTest(allow_tests_unavailable=allow):
+                rc, output = self._drive(UNAVAILABLE_OUTPUT, timed_out=False, returncode=1,
+                                         allow_unavailable=allow)
+                self.assertEqual(_records(output)["TimedOutLane"]["outcome"], "UNAVAILABLE")
+                self.assertEqual(rc, 0, "control: warn-only treats this output as a skip")
+                rc, output = self._drive(UNAVAILABLE_OUTPUT, timed_out=True, returncode=-9,
+                                         allow_unavailable=allow)
+                self._assert_timeout_fail(rc, output)
+
+    def test_a_valid_quarantine_entry_does_not_tolerate_a_timeout(self) -> None:
+        rc, output = self._drive(FAIL_OUTPUT, timed_out=False, returncode=1,
+                                 quarantine=self.QUARANTINE)
+        self.assertEqual(_records(output)["TimedOutLane"]["outcome"], "QUARANTINE-TOLERATED")
+        self.assertEqual(rc, 0, "control: the entry tolerates this failure")
+        rc, output = self._drive(FAIL_OUTPUT, timed_out=True, returncode=-9,
+                                 quarantine=self.QUARANTINE)
+        self._assert_timeout_fail(rc, output)
+
+    def test_a_complete_pass_summary_in_the_partial_output_is_not_a_pass(self) -> None:
+        rc, output = self._drive(PASS_OUTPUT, timed_out=False, returncode=0)
+        self.assertEqual(_records(output)["TimedOutLane"]["outcome"], "PASS")
+        self.assertEqual(rc, 0, "control: this output passes")
+        rc, output = self._drive(PASS_OUTPUT, timed_out=True, returncode=-9)
+        self._assert_timeout_fail(rc, output)
 
 
 def _doctest_match(text: str, pattern: str) -> bool:

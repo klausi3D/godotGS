@@ -3214,6 +3214,29 @@ def _kill_process_tree(process: subprocess.Popen) -> None:
         process.kill()
 
 
+def _decode_partial_output(value: str | bytes | None) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value
+
+
+def _raise_system_exit_on_sigterm(signum, _frame) -> None:
+    # SystemExit unwinds through _run_lane_process's BaseException handler,
+    # which kills the lane's process tree. The child sits in its own session,
+    # so a SIGTERM aimed at this runner (CI cancellation) would otherwise leave
+    # it running.
+    raise SystemExit(128 + signum)
+
+
+def _install_sigterm_handler() -> None:
+    """POSIX only: turn SIGTERM into a SystemExit that kills the lane tree."""
+    if os.name == "nt":
+        return
+    signal.signal(signal.SIGTERM, _raise_system_exit_on_sigterm)
+
+
 def _run_lane_process(
     command: list[str],
     *,
@@ -3242,10 +3265,12 @@ def _run_lane_process(
         _kill_process_tree(process)
         try:
             stdout, stderr = process.communicate(timeout=LANE_TIMEOUT_DRAIN_GRACE_SEC)
-        except subprocess.TimeoutExpired:
-            stdout = ""
-            stderr = (
-                f"[module-tests] partial output unavailable: the pipes were still open "
+        except subprocess.TimeoutExpired as drain_exc:
+            # Keep what was read so far (POSIX hands it over as bytes on the
+            # exception; Windows' reader threads may hand over nothing).
+            stdout = _decode_partial_output(drain_exc.output)
+            stderr = _decode_partial_output(drain_exc.stderr) + (
+                f"[module-tests] output incomplete: the pipes were still open "
                 f"{LANE_TIMEOUT_DRAIN_GRACE_SEC:.0f} s after the process tree was killed.\n"
             )
         return LaneProcessResult(process.returncode, stdout or "", stderr or "", True)
@@ -5597,9 +5622,12 @@ def _execute_lane(
 
     The return type is the totality mechanism: every control-flow path must
     hand back a LaneResult, so a future `return 1` that forgets the ledger is a
-    loud unpacking error rather than a silently missing lane. Baseline
-    behaviour -- every printed message and every exit code -- is unchanged; this
-    function only *observes* what the baseline already decided.
+    loud unpacking error rather than a silently missing lane. The ledger only
+    *observes* what the verdict logic below decided; it changes no exit code.
+
+    Two additions since #705 decide or print something new: the per-lane
+    "Running lane ..." / "process ended after ..." lines, and the lane timeout,
+    which is checked before every other verdict and always fails the run.
     """
     redirect_problems: list[str] = []
     # Printed before the process starts, so a live CI log names the running lane.
@@ -5965,6 +5993,7 @@ def _run_doctests_and_auto_tree(*args) -> int:
 def main() -> int:
     global _LANE_TIMEOUT_SEC
     _make_output_line_buffered()
+    _install_sigterm_handler()
     cli_args = _parse_args()
     _LANE_TIMEOUT_SEC = cli_args.lane_timeout
     godot = _normalize_process_arg(cli_args.godot_binary)
