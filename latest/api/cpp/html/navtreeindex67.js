@@ -1,5 +1,12 @@
 var NAVTREEINDEX67 =
 {
+"structgs__shadow__caster_1_1FrameStats.html#ad2a2faae369154c9789e31558eba6322":[0,0,35,6,30],
+"structgs__shadow__caster_1_1FrameStats.html#ad2a2faae369154c9789e31558eba6322":[1,0,24,6,30],
+"structgs__shadow__caster_1_1FrameStats.html#ad4d5626c8290250ca43c450699f8278f":[0,0,35,6,25],
+"structgs__shadow__caster_1_1FrameStats.html#ad4d5626c8290250ca43c450699f8278f":[1,0,24,6,25],
+"structgs__shadow__caster_1_1FrameStats.html#ae368dbba5a149bfd98e6446effcd92b4":[0,0,35,6,29],
+"structgs__shadow__caster_1_1FrameStats.html#ae368dbba5a149bfd98e6446effcd92b4":[1,0,24,6,29],
+"structgs__shadow__caster_1_1FrameStats.html#ae3af37578b5a705ad8d00244e42ba178":[0,0,35,6,10],
 "structgs__shadow__caster_1_1FrameStats.html#ae3af37578b5a705ad8d00244e42ba178":[1,0,24,6,10],
 "structgs__shadow__caster_1_1FrameStats.html#ae8a121491c219167f3344be5f20e2341":[0,0,35,6,15],
 "structgs__shadow__caster_1_1FrameStats.html#ae8a121491c219167f3344be5f20e2341":[1,0,24,6,15],
@@ -242,12 +249,5 @@ var NAVTREEINDEX67 =
 "structgs__shadow__light__view_1_1Caster.html#a97a139ce1952bbbcaf784bb383064801":[0,0,37,1,2],
 "structgs__shadow__light__view_1_1Caster.html#a97a139ce1952bbbcaf784bb383064801":[1,0,26,1,2],
 "structgs__shadow__light__view_1_1Caster.html#aefa5146c30ee97df6063045e261ab659":[0,0,37,1,1],
-"structgs__shadow__light__view_1_1Caster.html#aefa5146c30ee97df6063045e261ab659":[1,0,26,1,1],
-"structgs__shadow__light__view_1_1Content.html":[0,0,37,2],
-"structgs__shadow__light__view_1_1Content.html":[1,0,26,2],
-"structgs__shadow__light__view_1_1Content.html#a11e387abd836294990bf9f7cc8ffbcba":[0,0,37,2,2],
-"structgs__shadow__light__view_1_1Content.html#a11e387abd836294990bf9f7cc8ffbcba":[1,0,26,2,2],
-"structgs__shadow__light__view_1_1Content.html#a2e148cf63ca1ec02dbdcf8548bdbf31a":[0,0,37,2,3],
-"structgs__shadow__light__view_1_1Content.html#a2e148cf63ca1ec02dbdcf8548bdbf31a":[1,0,26,2,3],
-"structgs__shadow__light__view_1_1Content.html#a2f33c7ec5575335ad31e7d5d3f9045a8":[0,0,37,2,15]
+"structgs__shadow__light__view_1_1Caster.html#aefa5146c30ee97df6063045e261ab659":[1,0,26,1,1]
 };

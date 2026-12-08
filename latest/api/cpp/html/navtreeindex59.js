@@ -1,5 +1,8 @@
 var NAVTREEINDEX59 =
 {
+"structTileRasterizerStage.html#ae7e3dd524a5c414a3dc4b9773eb7c70f":[1,0,291,25],
+"structTileRasterizerStage.html#aea853cf466c4ebeb5dc6265681660816":[1,0,291,45],
+"structTileRasterizerStage.html#aed295e3b34f66ed59b18dabdc46497e7":[1,0,291,35],
 "structTileRasterizerStage.html#af6db5f04d21bf64be5bb4bb75b2d5be7":[1,0,291,30],
 "structTileRasterizerStage.html#afceab74a87ad2cb7784da1868451b63d":[1,0,291,26],
 "structTileRasterizerStage_1_1RasterUniformSets.html":[1,0,291,0],
@@ -246,8 +249,5 @@ var NAVTREEINDEX59 =
 "structVRAMDebugStats.html#af7ea32371b4e28176ffb14f2deead9ec":[1,0,300,22],
 "structVisibleChunkRefGPU.html":[1,0,297],
 "structVisibleChunkRefGPU.html#a67ee8f6ceb3c9405ebf3e5a9e5a1cea0":[1,0,297,1],
-"structVisibleChunkRefGPU.html#ae6ac66c291c3c8fc0dc1817920f91bf2":[1,0,297,0],
-"struct__GSAtomicNoRenameGuard.html":[1,0,41],
-"struct__GSAtomicNoRenameGuard.html#a7582b0c51cb6fe8e7408f751f1fe7b56":[1,0,41,0],
-"structgs_1_1ModuleStringNames.html":[0,0,16,2]
+"structVisibleChunkRefGPU.html#ae6ac66c291c3c8fc0dc1817920f91bf2":[1,0,297,0]
 };

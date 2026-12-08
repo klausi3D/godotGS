@@ -43,6 +43,7 @@ var structHlodNodeStreamer_1_1Telemetry =
     [ "fragmented_groups_this_frame", "structHlodNodeStreamer_1_1Telemetry.html#a4d4d8ec5b1bbea467918fd3de85ad9a6", null ],
     [ "gate_frames_total", "structHlodNodeStreamer_1_1Telemetry.html#a745631d1d35ff680462bd042cf99c946", null ],
     [ "gate_measured", "structHlodNodeStreamer_1_1Telemetry.html#ab3499a693ac574dd1ae1d5a4ac1f1e76", null ],
+    [ "held_groups_total", "structHlodNodeStreamer_1_1Telemetry.html#ab01dd857d2a380adea03ae0d4fe3e500", null ],
     [ "largest_free_run", "structHlodNodeStreamer_1_1Telemetry.html#af394bac0329485cf3402513ac3d3a14b", null ],
     [ "last_permanent_failure_node", "structHlodNodeStreamer_1_1Telemetry.html#a3fab863a7586c0df20edddc711ef37c9", null ],
     [ "late_dropped_cancelled_total", "structHlodNodeStreamer_1_1Telemetry.html#a8de33fb88f749af4aa70a244745ec42d", null ],

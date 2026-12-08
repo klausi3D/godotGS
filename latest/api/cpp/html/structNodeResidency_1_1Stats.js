@@ -28,6 +28,7 @@ var structNodeResidency_1_1Stats =
     [ "failed_permanent_total", "structNodeResidency_1_1Stats.html#adb36d5899eab0faee15adff007eb94c1", null ],
     [ "failed_retry_later_total", "structNodeResidency_1_1Stats.html#ae0114ca87ea5fa0e4756d1a7de96ffd5", null ],
     [ "failed_total", "structNodeResidency_1_1Stats.html#a3d7c38da078f378a37e6f26cc9130f7f", null ],
+    [ "held_groups_total", "structNodeResidency_1_1Stats.html#a4844aa52ee0646cb5fbe6f7a4bc1c945", null ],
     [ "largest_free_run", "structNodeResidency_1_1Stats.html#a7937e66124d4ef2f80edc1cd2838485b", null ],
     [ "last_permanent_failure_node", "structNodeResidency_1_1Stats.html#a31d58109425bbabddab067e4fb6f21b6", null ],
     [ "last_permanent_failure_retry_exhausted", "structNodeResidency_1_1Stats.html#a08f582ae272f300ccfd510e5f29df19e", null ],
