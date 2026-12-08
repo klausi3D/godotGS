@@ -3049,4 +3049,51 @@ TEST_CASE("[GaussianSplatting][HLOD][Residency] a retirement wait starts afresh 
 	CHECK(sim.res.stats().held_groups_total == 1);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD][Residency] a retirement wait interrupted by the request cap keeps its bound (#1654)") {
+	// T7 with a shared cap of two requests per frame and owner B updating first, taking every freed page it may. The
+	// shares alternate: A's head {5, 6} exceeds A's share (capped, starved), A is boosted and B gets nothing (A waits for
+	// retirement, B starved), B is boosted and takes the freed pages (A capped again), ... The cap interrupts the wait
+	// without ending it, so the wait still ends after retire_delay frames; restarted at every capped pass it never would.
+	Sim sim;
+	constexpr uint32_t retire_delay = 3;
+	sim.data.instantiate();
+	binary_tree(*sim.data.ptr(), 4, 1000, 1000);
+	Vector<Residency::NodeInfo> infos;
+	Residency::Config c = config(4, retire_delay);
+	c.max_requests_per_frame = 2;
+	if (!make_node_infos(*sim.data.ptr(), infos) || !sim.res.reset(infos, c, 1, 1)) { FAIL("residency setup failed"); return; }
+	uint64_t setup_frame = 1;
+	for (uint32_t node : { 0u, 7u, 8u, 9u }) {
+		if (!make_resident_at(sim.res, node, setup_frame++)) { FAIL("could not prepare resident nodes"); return; }
+	}
+	const uint32_t a_demand[3] = { 5, 6, 3 };
+	const uint32_t b_pool[7] = { 7, 8, 9, 10, 11, 12, 14 };
+	uint32_t a_capped = 0;
+	for (uint64_t frame = 10; frame < 50; ++frame) {
+		sim.res.begin_frame(frame);
+		for (uint32_t node : b_pool) {
+			if (sim.res.state(node) == Residency::RESIDENT && sim.res.evict(node)) { break; }
+		}
+		if (!sim.res.begin_owner(2)) { FAIL("owner B refused"); return; }
+		LocalVector<Residency::Ticket> b;
+		uint32_t b_nodes[2];
+		uint32_t b_count = 0;
+		for (uint32_t node : b_pool) {
+			if (b_count < MIN(sim.res.stats().pages_free, 2u) && sim.res.state(node) == Residency::ABSENT) { b_nodes[b_count++] = node; }
+		}
+		sim.res.request(b_count ? b_nodes : nullptr, b_count, b);
+		for (uint32_t i = 0; i < b.size(); ++i) { sim.arrive(b[i]); }
+		if (!sim.res.begin_owner(1)) { FAIL("owner A refused"); return; }
+		LocalVector<Residency::Ticket> a;
+		// A demands from frame 20 on, once B's evictions free one page per frame (B takes each first).
+		const bool a_wants = frame >= 20;
+		const auto ar = sim.res.request(a_wants ? a_demand : nullptr, a_wants ? 3u : 0u, a);
+		a_capped += ar.capped ? 1 : 0;
+		CAPTURE(frame);
+		CHECK(sim.res.stats().held_groups_total <= retire_delay);
+	}
+	CHECK(a_capped >= 2); // The cap did interrupt the wait (otherwise this is T7).
+	CHECK(sim.res.stats().held_groups_total >= 1); // And the wait did hold the lower group.
+}
+
 }

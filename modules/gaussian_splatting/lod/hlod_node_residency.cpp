@@ -882,8 +882,10 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 	for (uint32_t order = 0; order < group_order.size(); ++order) {
 		const uint32_t key = group_order[order];
 		Group &g = groups.write[key];
-		// #1654: only a retirement wait that continues from the previous reconciliation keeps its start (below). Every
-		// other path (placed, nothing needed, blocked, coarse blocked, a real shortfall, held, suppressed) ends it.
+		// #1654: only a retirement wait that continues from the previous reconciliation keeps its start (below), and the
+		// request cap interrupts it without ending it (with several owners the shares alternate between capped and
+		// waiting passes). Every other path this loop visits (placed, nothing needed, blocked, coarse blocked, a real
+		// shortfall, held, suppressed) ends it. Groups after the cap's break are not visited and keep their start.
 		const uint64_t retire_wait_since = g.retire_wait_since;
 		g.retire_wait_since = UINT64_MAX;
 		if (g.suppressed) { continue; }
@@ -939,6 +941,7 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 				(reserved_bootstrap || need_scratch.size() > bootstrap_window);
 		if (requests_this_frame >= request_limit ||
 				(!incremental_bootstrap && requests_this_frame + need_scratch.size() > request_limit)) {
+			g.retire_wait_since = retire_wait_since; // Interrupted by the cap, not ended (see above).
 			out.capped = true; capped_need = need_scratch.size(); break;
 		}
 		// Preserve the existing largest-node-first admission order.
