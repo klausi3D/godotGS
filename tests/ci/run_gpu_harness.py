@@ -288,6 +288,9 @@ BATCHES: tuple[BatchSpec, ...] = (
             # #906 (PR-Q6): the last catch-all case, on a streamed world without an HLOD tree (C2a), once the
             # orchestrator's PRIMARY layout validation rejects duplicate source indices as the streaming system does.
             "*Static layout fallback publishes typed validator-aligned diagnostics*",
+            # #1667 item 1: force_cpu_sort is refused only where the instance pipeline sorts (has_sort_buffers), not on
+            # every published contract. Bracket-free exact phrase.
+            "*Forced CPU sort runs when a published instance contract cannot sort*",
     ), timeout_seconds=180),
     # Lifetime batch: the renderer/RID leak + shutdown-lifetime proof scenarios that
     # carry #352's "zero rid_leak_bytes" evidence. Re-enabled now that the --gs-gpu-test
