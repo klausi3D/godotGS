@@ -1,5 +1,7 @@
 var NAVTREEINDEX29 =
 {
+"sphere__effector__3d_8h.html#a6e09bab545858d2f3edc4ff7be5b4e3b":[2,0,0,0,9,17,1],
+"sphere__effector__3d_8h_source.html":[2,0,0,0,9,17],
 "spirv__disk__cache_8cpp.html":[2,0,0,0,12,109],
 "spirv__disk__cache_8h.html":[2,0,0,0,12,110],
 "spirv__disk__cache_8h_source.html":[2,0,0,0,12,110],
@@ -247,7 +249,5 @@ var NAVTREEINDEX29 =
 "structComputeCapabilityProbe.html#a1ee2aee13b2dc832cd2524729de387f8":[1,0,64,2],
 "structComputeCapabilityProbe.html#a283b5e68ded4b3afe9e656700381a05d":[1,0,64,6],
 "structComputeCapabilityProbe.html#a4652412d63d0f576c713c838f15431b2":[1,0,64,4],
-"structComputeCapabilityProbe.html#a7584d5f85cfb159a946da075765ea9a5":[1,0,64,8],
-"structComputeCapabilityProbe.html#a7cd348cd287954d41a20a87a323a3fb7":[1,0,64,3],
-"structComputeCapabilityProbe.html#a940ba0d1aca374d7593cc3755dbef0fc":[1,0,64,0]
+"structComputeCapabilityProbe.html#a7584d5f85cfb159a946da075765ea9a5":[1,0,64,8]
 };

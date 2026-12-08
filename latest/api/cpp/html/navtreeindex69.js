@@ -1,5 +1,12 @@
 var NAVTREEINDEX69 =
 {
+"structgs__world__frame_1_1PreciseCoord.html":[1,0,33,0],
+"structgs__world__frame_1_1PreciseCoord.html#a02a8c842af41b1ba3df537a25a8037d6":[0,0,46,0,0],
+"structgs__world__frame_1_1PreciseCoord.html#a02a8c842af41b1ba3df537a25a8037d6":[1,0,33,0,0],
+"structgs__world__frame_1_1PreciseCoord.html#a28f7b20ee9d307d7e03927b82da6e155":[0,0,46,0,3],
+"structgs__world__frame_1_1PreciseCoord.html#a28f7b20ee9d307d7e03927b82da6e155":[1,0,33,0,3],
+"structgs__world__frame_1_1PreciseCoord.html#a4a1abd0ce2b0cde752181b9aa0e988b1":[0,0,46,0,5],
+"structgs__world__frame_1_1PreciseCoord.html#a4a1abd0ce2b0cde752181b9aa0e988b1":[1,0,33,0,5],
 "structgs__world__frame_1_1PreciseCoord.html#a4e437e79a209a92f9f425902e29617ae":[0,0,46,0,2],
 "structgs__world__frame_1_1PreciseCoord.html#a4e437e79a209a92f9f425902e29617ae":[1,0,33,0,2],
 "structgs__world__frame_1_1PreciseCoord.html#a51f8f6d2e2b30b7bcd07e43a117d93bc":[0,0,46,0,1],
@@ -242,12 +249,5 @@ var NAVTREEINDEX69 =
 "structgs__world__generator_1_1Plan.html#a66f0a3510c89283e73a8c1411d3a8b4d":[1,0,34,6,0],
 "structgs__world__generator_1_1Plan.html#a8164d32d121d4199942f681a1ca78231":[0,0,47,6,8],
 "structgs__world__generator_1_1Plan.html#a8164d32d121d4199942f681a1ca78231":[1,0,34,6,8],
-"structgs__world__generator_1_1Plan.html#aa269008f8869f3d6202df1ff1625a9eb":[0,0,47,6,3],
-"structgs__world__generator_1_1Plan.html#aa269008f8869f3d6202df1ff1625a9eb":[1,0,34,6,3],
-"structgs__world__generator_1_1Plan.html#ab68115b978c4f489a2395286c4411a85":[0,0,47,6,7],
-"structgs__world__generator_1_1Plan.html#ab68115b978c4f489a2395286c4411a85":[1,0,34,6,7],
-"structgs__world__generator_1_1Plan.html#acbd7594024774815044e74d478ce617e":[0,0,47,6,1],
-"structgs__world__generator_1_1Plan.html#acbd7594024774815044e74d478ce617e":[1,0,34,6,1],
-"structgs__world__generator_1_1Plan.html#ae9f32366d7b8b76fd6520d276ca25c64":[0,0,47,6,14],
-"structgs__world__generator_1_1Plan.html#ae9f32366d7b8b76fd6520d276ca25c64":[1,0,34,6,14]
+"structgs__world__generator_1_1Plan.html#aa269008f8869f3d6202df1ff1625a9eb":[0,0,47,6,3]
 };

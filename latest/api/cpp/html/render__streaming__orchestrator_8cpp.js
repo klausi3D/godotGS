@@ -1,5 +1,6 @@
 var render__streaming__orchestrator_8cpp =
 [
+    [ "PrimaryStaticLayoutValidation", "structPrimaryStaticLayoutValidation.html", "structPrimaryStaticLayoutValidation" ],
     [ "StaticLayoutFallbackSnapshot", "structStaticLayoutFallbackSnapshot.html", "structStaticLayoutFallbackSnapshot" ],
     [ "OwnerMismatchRemediationResult", "structOwnerMismatchRemediationResult.html", "structOwnerMismatchRemediationResult" ],
     [ "InstanceBackendPolicy", "render__streaming__orchestrator_8cpp.html#af806bb02c3384ecc939b8842025323b9", null ],
@@ -27,6 +28,8 @@ var render__streaming__orchestrator_8cpp =
       [ "REMAP_SOURCE_COUNT_MISMATCH", "render__streaming__orchestrator_8cpp.html#af7eb2001e84ee3c7f4cdbe534efb9975ada7411e882d0dca4a691ae40e653f8f1", null ],
       [ "REMAP_TOTAL_COUNT_MISMATCH", "render__streaming__orchestrator_8cpp.html#af7eb2001e84ee3c7f4cdbe534efb9975aa5024d26347eb70dc09d009af166fc03", null ],
       [ "REMAP_SOURCE_INDEX_OUT_OF_RANGE", "render__streaming__orchestrator_8cpp.html#af7eb2001e84ee3c7f4cdbe534efb9975ab5f106ef8e379f680768070bd1517137", null ],
+      [ "REMAP_SOURCE_INDEX_DUPLICATE", "render__streaming__orchestrator_8cpp.html#af7eb2001e84ee3c7f4cdbe534efb9975a91767af1bb07ed0ecb5ae34808c2c3c1", null ],
+      [ "VALIDATION_ALLOCATION_FAILED", "render__streaming__orchestrator_8cpp.html#af7eb2001e84ee3c7f4cdbe534efb9975a569e6a987d7e0745b46e3cd2079f87e3", null ],
       [ "COUNT", "render__streaming__orchestrator_8cpp.html#af7eb2001e84ee3c7f4cdbe534efb9975a4905ac9d6a22bdfc1ae096094ce6248d", null ]
     ] ],
     [ "LayoutHintValidationUsage", "render__streaming__orchestrator_8cpp.html#a4c2404175eb3c3e43d1d8767e42cab4c", [

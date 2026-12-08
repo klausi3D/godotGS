@@ -493,6 +493,7 @@ var hierarchy =
     [ "StreamingQueuePressureController::PressureSample", "structStreamingQueuePressureController_1_1PressureSample.html", null ],
     [ "StreamingQueuePressureController::PressureSummary", "structStreamingQueuePressureController_1_1PressureSummary.html", null ],
     [ "GaussianStreamingTypes::PrimaryChunkLayoutMetrics", "structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html", null ],
+    [ "PrimaryStaticLayoutValidation", "structPrimaryStaticLayoutValidation.html", null ],
     [ "gs_world_writer::Progress", "structgs__world__writer_1_1Progress.html", null ],
     [ "gs_shadow_refresh::PublishedContent", "structgs__shadow__refresh_1_1PublishedContent.html", null ],
     [ "GaussianRenderPipeline::PublishedInstanceAssetRemap", "structGaussianRenderPipeline_1_1PublishedInstanceAssetRemap.html", null ],

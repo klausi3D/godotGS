@@ -60,7 +60,8 @@ var searchData=
   ['pressuresample_57',['PressureSample',['../structStreamingQueuePressureController_1_1PressureSample.html',1,'StreamingQueuePressureController']]],
   ['pressuresummary_58',['PressureSummary',['../structStreamingQueuePressureController_1_1PressureSummary.html',1,'StreamingQueuePressureController']]],
   ['primarychunklayoutmetrics_59',['PrimaryChunkLayoutMetrics',['../structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html',1,'GaussianStreamingTypes']]],
-  ['progress_60',['Progress',['../structgs__world__writer_1_1Progress.html',1,'gs_world_writer']]],
-  ['publishedcontent_61',['PublishedContent',['../structgs__shadow__refresh_1_1PublishedContent.html',1,'gs_shadow_refresh']]],
-  ['publishedinstanceassetremap_62',['PublishedInstanceAssetRemap',['../structGaussianRenderPipeline_1_1PublishedInstanceAssetRemap.html',1,'GaussianRenderPipeline']]]
+  ['primarystaticlayoutvalidation_60',['PrimaryStaticLayoutValidation',['../structPrimaryStaticLayoutValidation.html',1,'']]],
+  ['progress_61',['Progress',['../structgs__world__writer_1_1Progress.html',1,'gs_world_writer']]],
+  ['publishedcontent_62',['PublishedContent',['../structgs__shadow__refresh_1_1PublishedContent.html',1,'gs_shadow_refresh']]],
+  ['publishedinstanceassetremap_63',['PublishedInstanceAssetRemap',['../structGaussianRenderPipeline_1_1PublishedInstanceAssetRemap.html',1,'GaussianRenderPipeline']]]
 ];

@@ -1,5 +1,12 @@
 var NAVTREEINDEX60 =
 {
+"structVRAMDebugStats.html#ae9f1944734f52f12fab9ffde2453fbd6":[1,0,301,0],
+"structVRAMDebugStats.html#aee200bf57600bb063f1386971c866728":[1,0,301,3],
+"structVRAMDebugStats.html#af0f06aff415c274d8a2558dbf0a9d6cb":[1,0,301,4],
+"structVRAMDebugStats.html#af7ea32371b4e28176ffb14f2deead9ec":[1,0,301,22],
+"structVisibleChunkRefGPU.html":[1,0,298],
+"structVisibleChunkRefGPU.html#a67ee8f6ceb3c9405ebf3e5a9e5a1cea0":[1,0,298,1],
+"structVisibleChunkRefGPU.html#ae6ac66c291c3c8fc0dc1817920f91bf2":[1,0,298,0],
 "struct__GSAtomicNoRenameGuard.html":[1,0,41],
 "struct__GSAtomicNoRenameGuard.html#a7582b0c51cb6fe8e7408f751f1fe7b56":[1,0,41,0],
 "structgs_1_1ModuleStringNames.html":[0,0,16,2],
@@ -242,12 +249,5 @@ var NAVTREEINDEX60 =
 "structgs__hlod_1_1CellMergeMoments.html#a9db8a014856c8e93b82314a3d9932675":[1,0,14,11,1],
 "structgs__hlod_1_1CellMergeMoments.html#ab5f294525f8bcc206cd67b1ea68e438c":[0,0,21,11,0],
 "structgs__hlod_1_1CellMergeMoments.html#ab5f294525f8bcc206cd67b1ea68e438c":[1,0,14,11,0],
-"structgs__hlod_1_1CellMergeMoments.html#abb811a4171c05a23dce1c1512204824f":[0,0,21,11,3],
-"structgs__hlod_1_1CellMergeMoments.html#abb811a4171c05a23dce1c1512204824f":[1,0,14,11,3],
-"structgs__hlod_1_1CellMergeMoments.html#ae51f5753288bb2d162241cf0534dd4a8":[0,0,21,11,6],
-"structgs__hlod_1_1CellMergeMoments.html#ae51f5753288bb2d162241cf0534dd4a8":[1,0,14,11,6],
-"structgs__hlod_1_1CellMergeMoments.html#af866ccb38358a3369fb7b3f352f602d6":[0,0,21,11,5],
-"structgs__hlod_1_1CellMergeMoments.html#af866ccb38358a3369fb7b3f352f602d6":[1,0,14,11,5],
-"structgs__hlod_1_1InteriorBakeParams.html":[0,0,21,14],
-"structgs__hlod_1_1InteriorBakeParams.html":[1,0,14,14]
+"structgs__hlod_1_1CellMergeMoments.html#abb811a4171c05a23dce1c1512204824f":[0,0,21,11,3]
 };

@@ -105,6 +105,10 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a208e1d831bc909a0fb6e564095861f14" id="r_a208e1d831bc909a0fb6e564095861f14"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a208e1d831bc909a0fb6e564095861f14">sync_instance_pipeline_assets</a> (<a class="el" href="classGaussianStreamingSystem.html">GaussianStreamingSystem</a> *p_streaming_system)</td></tr>
 <tr class="memitem:a179452a8c0a2ca9832df953603ea5eac" id="r_a179452a8c0a2ca9832df953603ea5eac"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a179452a8c0a2ca9832df953603ea5eac">render_streaming_frame</a> (RenderDataRD *p_render_data, const Transform3D &amp;p_camera_to_world_transform, const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_projection, const Projection &amp;p_render_projection, RenderSceneBuffersRD *p_render_buffers, const <a class="el" href="structGaussianSplatRenderer_1_1FrameBackendPlan.html">GaussianSplatRenderer::FrameBackendPlan</a> &amp;p_backend_plan)</td></tr>
 <tr class="memitem:a15d7c81ef22be727c9384ff7dae4aedd" id="r_a15d7c81ef22be727c9384ff7dae4aedd"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a15d7c81ef22be727c9384ff7dae4aedd">tick_streaming_only</a> (const Transform3D &amp;p_camera_to_world_transform, const Projection &amp;p_projection, const <a class="el" href="structGaussianSplatRenderer_1_1FrameBackendPlan.html">GaussianSplatRenderer::FrameBackendPlan</a> &amp;p_backend_plan)</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pub-static-methods" class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
+Static Public Member Functions</h2></td></tr>
+<tr class="memitem:add68557a6240e229c9f0edeebbec8b05" id="r_add68557a6240e229c9f0edeebbec8b05"><td class="memItemLeft" align="right" valign="top">static String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#add68557a6240e229c9f0edeebbec8b05">validate_primary_static_layout</a> (const Vector&lt; <a class="el" href="classGaussianSplatRenderer.html#a4fe913b621c42458abe46319b239caf6">GaussianSplatRenderer::StaticChunk</a> &gt; &amp;p_chunks, uint32_t p_splat_count)</td></tr>
 </table>
 <a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="ac82b69784bc35a90b5be7aa6a3c3d05d" name="ac82b69784bc35a90b5be7aa6a3c3d05d"></a>
@@ -235,6 +239,35 @@ Public Member Functions</h2></td></tr>
           <td class="paramtype">const <a class="el" href="structGaussianSplatRenderer_1_1FrameBackendPlan.html">GaussianSplatRenderer::FrameBackendPlan</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_backend_plan</em></span>&#160;)</td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="add68557a6240e229c9f0edeebbec8b05" name="add68557a6240e229c9f0edeebbec8b05"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#add68557a6240e229c9f0edeebbec8b05">&#9670;&#160;</a></span>validate_primary_static_layout()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">String RenderStreamingOrchestrator::validate_primary_static_layout </td>
+          <td>(</td>
+          <td class="paramtype">const Vector&lt; <a class="el" href="classGaussianSplatRenderer.html#a4fe913b621c42458abe46319b239caf6">GaussianSplatRenderer::StaticChunk</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_chunks</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_splat_count</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>

@@ -600,6 +600,7 @@ var annotated_dup =
     [ "PickResult", "structPickResult.html", "structPickResult" ],
     [ "PipelineFeatureSet", "structPipelineFeatureSet.html", "structPipelineFeatureSet" ],
     [ "PLYLoader", "classPLYLoader.html", "classPLYLoader" ],
+    [ "PrimaryStaticLayoutValidation", "structPrimaryStaticLayoutValidation.html", "structPrimaryStaticLayoutValidation" ],
     [ "QualityTierConfig", "structQualityTierConfig.html", "structQualityTierConfig" ],
     [ "QuantizationChunkGPU", "structQuantizationChunkGPU.html", "structQuantizationChunkGPU" ],
     [ "QuantizationConfig", "structQuantizationConfig.html", "structQuantizationConfig" ],

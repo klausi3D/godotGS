@@ -5132,7 +5132,7 @@ page explains how known-failing module tests are tracked in-repo instead of in
 memory, and how the CI harness treats them.</p>
 <blockquote>
 <p><strong>Not authoritative.</strong> This page is a human-readable mirror. The authoritative
-source is the JSON manifest <a href="https://github.com/klausi3D/godotGS/blob/33258a58cc8839d78b9fec2c28b666831a8013bb/tests/ci/quarantine_manifest.json"><code>tests/ci/quarantine_manifest.json</code></a>
+source is the JSON manifest <a href="https://github.com/klausi3D/godotGS/blob/5dd86d348ecf756ea4c42ac40d38011c5ef354f2/tests/ci/quarantine_manifest.json"><code>tests/ci/quarantine_manifest.json</code></a>
 and the harness logic in <code>tests/ci/run_module_tests.py</code>. When this page and the
 JSON/harness disagree, the JSON and harness win. The design rationale lives in
 the ADR <a href="../../architecture/adr-test-quarantine-manifest/"><code>docs/architecture/adr-test-quarantine-manifest.md</code></a>.</p>
@@ -5582,6 +5582,12 @@ indices validate against buffer capacity</code> (its counter is never incremente
 <code>Static layout fallback publishes typed validator-aligned diagnostics</code> stays in the catch-all until
 PR-Q6 aligns the two layout validators. 11 cases, 11 declarations: the ten one-time extensions and
 the catch-all.</p>
+<p><strong>PR-Q6: the catch-all is empty.</strong> The render orchestrator's PRIMARY static-layout validation now
+rejects duplicate source indices with the same reason as the streaming system's own validator
+(<code>remap_source_index_duplicate</code>), so <code>Static layout fallback publishes typed validator-aligned
+diagnostics</code> passes on a streamed world without an HLOD tree and runs in the required
+<code>RendererPipeline</code> batch. <code>[GaussianSplatting][RequiresGPU] *</code> is removed. 10 cases, 10
+declarations: the ten one-time extensions to 2027-01-13.</p>
 <h3 id="tracking-issue-liveness-checked-offline">Tracking-issue liveness, checked offline<a class="headerlink" href="#tracking-issue-liveness-checked-offline" title="Permanent link">¶</a></h3>
 <p>Every <code>issue_url</code> in either array must reference an issue that a human has
 verified <strong>OPEN</strong>, listed in <code>ISSUES_VERIFIED_OPEN</code> in the guard. A declaration

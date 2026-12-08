@@ -1,5 +1,12 @@
 var NAVTREEINDEX64 =
 {
+"structgs__hlod__resident__auto__tree_1_1SourceKey.html#a6c63d74c8b1617d5201007af593c7874":[1,0,20,1,2],
+"structgs__hlod__resident__auto__tree_1_1SourceKey.html#a7d9afbb6c1f37ea7b5d8af0ce8e68d77":[0,0,28,1,3],
+"structgs__hlod__resident__auto__tree_1_1SourceKey.html#a7d9afbb6c1f37ea7b5d8af0ce8e68d77":[1,0,20,1,3],
+"structgs__hlod__resident__auto__tree_1_1SourceKey.html#acd7630cfd50cc2c7a69c5c905cf5386f":[0,0,28,1,0],
+"structgs__hlod__resident__auto__tree_1_1SourceKey.html#acd7630cfd50cc2c7a69c5c905cf5386f":[1,0,20,1,0],
+"structgs__hlod__runtime_1_1Caps.html":[0,0,29,8],
+"structgs__hlod__runtime_1_1Caps.html":[1,0,21,8],
 "structgs__hlod__runtime_1_1Caps.html#a9cf0f36636ad0db1c0fed2b8bb527888":[0,0,29,8,1],
 "structgs__hlod__runtime_1_1Caps.html#a9cf0f36636ad0db1c0fed2b8bb527888":[1,0,21,8,1],
 "structgs__hlod__runtime_1_1Caps.html#aa4b50c27333267f10c6b960592677468":[0,0,29,8,0],
@@ -242,12 +249,5 @@ var NAVTREEINDEX64 =
 "structgs__hlod__runtime_1_1NodeResidency_1_1RequestResult.html#aa1f8db7b002d51bb1102c8c398d12c10":[1,0,21,1,7,2],
 "structgs__hlod__runtime_1_1NodeResidency_1_1RequestResult.html#ac2ef2c3e9fe3d80450d05d6b68b5291e":[0,0,29,1,7,8],
 "structgs__hlod__runtime_1_1NodeResidency_1_1RequestResult.html#ac2ef2c3e9fe3d80450d05d6b68b5291e":[1,0,21,1,7,8],
-"structgs__hlod__runtime_1_1NodeResidency_1_1RequestResult.html#aecf39d146e1c2ce519f55e936ac967ee":[0,0,29,1,7,0],
-"structgs__hlod__runtime_1_1NodeResidency_1_1RequestResult.html#aecf39d146e1c2ce519f55e936ac967ee":[1,0,21,1,7,0],
-"structgs__hlod__runtime_1_1NodeResidency_1_1RequestResult.html#aee8dcd54ccf07567120e17f9b8d4dbd2":[0,0,29,1,7,6],
-"structgs__hlod__runtime_1_1NodeResidency_1_1RequestResult.html#aee8dcd54ccf07567120e17f9b8d4dbd2":[1,0,21,1,7,6],
-"structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html":[0,0,29,1,3],
-"structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html":[1,0,21,1,3],
-"structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html#a010c5a77034c1e9ea941260d0b1420fb":[0,0,29,1,3,7],
-"structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html#a010c5a77034c1e9ea941260d0b1420fb":[1,0,21,1,3,7]
+"structgs__hlod__runtime_1_1NodeResidency_1_1RequestResult.html#aecf39d146e1c2ce519f55e936ac967ee":[0,0,29,1,7,0]
 };
