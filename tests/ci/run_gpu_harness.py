@@ -121,8 +121,8 @@ BATCHES: tuple[BatchSpec, ...] = (
     # these order oracles are SELECTED by this batch AND still carry order assertions, so
     # neither a filter drift nor a hollowed-out oracle can silently reopen the gap.
     #
-    # SCOPE: this batch does NOT gate the timing benchmark "GPU Sorting Performance"
-    # (flaky wall-clock assertions, still tag [GaussianSplatting][RequiresGPU]) nor the
+    # SCOPE: the former timing benchmark "GPU Sorting Performance" is deleted (PR-Q5, #906:
+    # a CPU clock does not time GPU passes). This batch does NOT gate the
     # separate order tests in test_gpu_sorting.CPP, which remain linker-dropped
     # (KNOWN_UNLINKED, tracked by #622/#631) -- those .cpp cases are a distinct linkage
     # problem, not a filter problem.
@@ -274,6 +274,17 @@ BATCHES: tuple[BatchSpec, ...] = (
             "*CPU fallback publishes unsorted cull order when positions are unavailable and strict sort is disabled*",
             "*Camera-stable instance path never publishes identity fallback*",
             "*Cached render reuse requires cached depth when depth validation is requested*",
+            # #906 (quarantine expiry, PR-Q5): six of the eight [GaussianSplatting][RequiresGPU] catch-all cases.
+            # Retagged [RendererPipeline][SceneTree]; precondition skips are FAILs. Two moved off routes they no longer
+            # reach: the world static-chunks case onto a streamed world without an HLOD tree (C2a), the stage-results
+            # case onto an explicit streaming-not-ready renderer (renamed; painterly setter removed). Bracket-free
+            # exact phrases.
+            "*Clearing a resident instance contract frees tracked resident atlas buffers*",
+            "*World static chunks keep streaming instance buffers ready without SceneDirector instances*",
+            "*Dynamic handle warmup publishes explicit streaming-not-ready skips*",
+            "*Missing renderer data publishes an explicit streaming-not-ready skip*",
+            "*Stage results report the streaming not-ready skip on every stage*",
+            "*Renderer teardown reaches zero owned GPU resources before device manager shutdown*",
     ), timeout_seconds=180),
     # Lifetime batch: the renderer/RID leak + shutdown-lifetime proof scenarios that
     # carry #352's "zero rid_leak_bytes" evidence. Re-enabled now that the --gs-gpu-test
@@ -306,6 +317,9 @@ BATCHES: tuple[BatchSpec, ...] = (
             "*RenderDeviceManager frees tracked auto-free resource via free_owned_resource*",
             "*GPUBufferManager cleanup frees partial allocations before buffers_created*",
             "*GPU memory leak detection*",
+            # #906 (PR-Q5): both branches of GPUBufferManager::initialize(allocate_gaussian_buffer) on a real device
+            # (owner decision of 2026-12-06: kept, renamed, required). Bracket-free exact phrase.
+            "*GPUBufferManager allocate_gaussian_buffer allocates the gaussian buffers only when true and keeps the sort buffers*",
     )),
     # ------------------------------------------------------------------
     # #329: the [SceneTree]+[RequiresGPU] corpus, which until now executed in

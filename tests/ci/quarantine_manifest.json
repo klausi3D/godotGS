@@ -3,33 +3,6 @@
   "entries": [],
   "unlaned_tests": [
     {
-      "test_case": "[GPU Memory Stream]*",
-      "count": 1,
-      "reason": "2026-12 expiry, PR-Q1 (no renewal; expires_utc unchanged): 5 -> 1. Four cases now run in the GPU harness MemoryStream batch, retagged [GaussianSplatting][MemoryStream][RequiresGPU], taking the harness RenderingDevice singleton and FAILING without it instead of skipping the device block ('Initialization', 'Concurrent Streaming', 'Memory Leak Detection', and 'Streaming Performance' renamed 'GPU Memory Stream uploads 100K gaussians' with its wall-clock bound reported, not asserted, #615/#630). Still declared: 'Memory Defragmentation' FAILS 20/20 at 8a2080f7971 (dev_build tests=yes editor, exe sha256 40bfc5acb7eb, 10 runs under --headless --test and 10 under --gs-gpu-test): test_gpu_streaming.cpp frag_after < frag_before (0.99951 < 0.99951) and found_large_free false, because GaussianMemoryStream::MemoryPool::defragment() is deliberately a no-op (renderer/gpu_memory_stream.cpp, 'unsafe without owner remap'; OPEN #73). The case asserts disabled behaviour; whether to delete it is an owner decision. Tracked by #819.",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/819",
-      "owner": "klausi3D",
-      "risk": "R1",
-      "expires_utc": "2026-12-30T00:00:00Z"
-    },
-    {
-      "test_case": "[GaussianSplatting][RequiresGPU] GPUBufferManager*",
-      "count": 1,
-      "reason": "2026-12 expiry, PR-Q1 (no renewal; expires_utc unchanged): 2 -> 1. 'GPUBufferManager cleanup frees partial allocations before buffers_created' now takes a local device from the harness RenderingDevice (ScopedLocalRD), FAILS without one, and runs in the required Lifetime GPU batch. Still declared: 'GPUBufferManager allocate_gaussian_buffer flag gates the dead buffer + memory', still silently vacuous (0 assertions, no skip message, 20/20 at 8a2080f7971, exe sha256 40bfc5acb7eb), because its contract comment justifies the gaussian_buffer flag with the 'legacy painterly + test paths' and the screen-space painterly pass is deleted (PR-11b-2a): whether the flag still has a product user, and so whether the case is laned or deleted, is an owner decision. Exit (#907).",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/907",
-      "owner": "klausi3D",
-      "risk": "R1",
-      "expires_utc": "2026-12-30T00:00:00Z"
-    },
-    {
-      "test_case": "[GaussianSplatting][RequiresGPU] GPU Sorting Performance",
-      "count": 1,
-      "reason": "RENEWED 2026-11-30 to 2026-12-30 (30 days; owner decision of 2026-11-30, maintainer approval linked in MAX_EXPIRY_APPROVALS) on evidence: run at origin/master 02bbfef3f62 (dev_build tests=yes editor, exe sha256 1ea49ea98668), 10 runs under --headless --test and 10 under --gs-gpu-test, exact case names, per-case doctest XML; GPU runs contended (process check not available). Passed 10/10 under --gs-gpu-test with 15 assertions and skips headless ('no RenderingDevice available', 0 assertions). The runs were contended, so this proves execution, not timing. It stays out of the required GpuSorting batch by #622's decision: wall-clock assertions on the shared runner measure the machine (#615/#630). Exit (#910): an advisory batch with a proven-green run; do not make it required.",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/910",
-      "owner": "klausi3D",
-      "risk": "R1",
-      "expires_utc": "2026-12-30T00:00:00Z"
-    },
-    {
       "test_case": "[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient",
       "count": 1,
       "reason": "2026-12 expiry, PR-Q4: ONE-TIME extension to the merge of PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06; maintainer approval in MAX_EXPIRY_APPROVALS). The case renders through path (b) (bare renderer, render_for_view; test_render_validation.h), which PR-11a-3 deletes, and keeps a property valid on the route: the debug projection output matches the golden gradient (pixel readback); the migration needs a pixel readback in the route harness, and its set_painterly_enabled(false) line goes (painterly is deleted). Measured at 8a2080f7971: 'Skipping test - Rendering server unavailable', 0 assertions, 10/10 per mode. Exit (#910). Maintainer approval: https://github.com/klausi3D/godotGS/pull/1640#issuecomment-7455010267. Accountability (condition of that approval): PR-11a-3 must name the test on the one route that now covers this case's surviving behaviour, or document why that behaviour was retired.",
@@ -121,8 +94,8 @@
     },
     {
       "test_case": "[GaussianSplatting][RequiresGPU] *",
-      "count": 8,
-      "reason": "2026-12 expiry, PR-Q4 (no renewal; expires_utc unchanged): 18 -> 8. Removed: 'Resident-selected failure does not pivot into streaming' (DELETED: it checked the no-pivot property, backend policy 'resident' and route not COMMON_SKIP_RESIDENT_NOT_FEASIBLE, only through path (b), which PR-11a-3 deletes; quarantined, it never ran, 0 assertions) and nine path (b) cases now declared one by one with the one-time extension to PR-11a-3. Still declared here, to be fixed and laned by 2026-12-30 (PR-Q5): 'Clearing a resident instance contract frees tracked resident atlas buffers' and 'Renderer teardown reaches zero owned GPU resources before device manager shutdown' (route-neutral release), and the chunk-route/streaming cases 'Static layout fallback publishes typed validator-aligned diagnostics', 'Streaming indices validate against buffer capacity', 'World static chunks keep streaming instance buffers ready without SceneDirector instances', 'Dynamic handle warmup publishes explicit streaming-not-ready skips', 'Missing renderer data publishes an explicit streaming-not-ready skip', 'Stage results report streaming not-ready instead of painterly fallback'. All take 'Skipping test - Rendering server unavailable' with 0 assertions in both modes (measured at 8a2080f7971). LAST declaration by design (first-match attribution; anchored at position 0). Exit (#906).",
+      "count": 1,
+      "reason": "2026-12 expiry, PR-Q5 (no renewal; expires_utc unchanged): 8 -> 1 on the tree merged with origin/master 8cad2f75210. Six cases now run in the required GPU harness RendererPipeline batch, retagged [RendererPipeline][SceneTree] with their precondition skips as FAILs, 10/10 under --gs-gpu-test with constant assertion counts: 'Clearing a resident instance contract frees tracked resident atlas buffers', 'Renderer teardown reaches zero owned GPU resources before device manager shutdown', 'Dynamic handle warmup publishes explicit streaming-not-ready skips', 'Missing renderer data publishes an explicit streaming-not-ready skip', 'World static chunks keep streaming instance buffers ready without SceneDirector instances' (now on a streamed world without an HLOD tree, case C2a; its unreachable warm-up checks removed) and 'Stage results report the streaming not-ready skip on every stage' (formerly '... instead of painterly fallback', now an explicit streaming-not-ready renderer). 'Streaming indices validate against buffer capacity' is DELETED (owner decision of 2026-12-06): its only assertion read a counter no shader increments since #236; follow-up #1646. Still declared here: 'Static layout fallback publishes typed validator-aligned diagnostics' (moved onto C2a; 9 of 11 checks pass; the orchestrator's PRIMARY layout validation does not reject the duplicate source indices the streaming system's validator rejects). PR-Q6 aligns the validators and lanes it. LAST declaration by design (first-match attribution; anchored at position 0). Exit (#906).",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/906",
       "owner": "klausi3D",
       "risk": "R1",

@@ -120,9 +120,9 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 )
 
-# 'unlaned_tests': 14 declarations covering 21 stranded cases since the
-# 2026-12-30 expiry PR-Q4, matching check_test_lane_coverage.py's "21 stranded,
-# all declared in 14 manifest entries". Measured, not transcribed -- see
+# 'unlaned_tests': 11 declarations covering 11 stranded cases since the
+# 2026-12-30 expiry PR-Q5, matching check_test_lane_coverage.py's "11 stranded,
+# all declared in 11 manifest entries". Measured, not transcribed -- see
 # --print-fingerprint. (The history below starts from 19 declarations / 83 cases.)
 #
 # Re-pinned by T4 (#906/#907/#908/#910, ADR
@@ -184,15 +184,22 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
 # comment above allows in the same PR (precedent: T4); --print-fingerprint refuses a split, so these values were
 # derived with unlaned_fingerprint() on the committed manifest. Previous values, for audit:
 # UNLANED_MAX_DECLARATIONS 5, UNLANED_MAX_TOTAL_COUNT 22.
-UNLANED_MAX_DECLARATIONS = 14
-UNLANED_MAX_TOTAL_COUNT = 21
+# 2026-12-30 expiry, PR-Q5, a SHRINK with no renewal: 21 -> 11 cases, 14 -> 11 declarations
+# on the tree merged with origin/master 8cad2f75210. LOST 10 cases, GAINED 0 (owner decisions of 2026-12-06).
+# Seven RUN with a non-zero, constant assertion count (10/10 under --gs-gpu-test): six
+# [GaussianSplatting][RequiresGPU] * cases in the required RendererPipeline batch and "GPUBufferManager
+# allocate_gaussian_buffer allocates the gaussian buffers only when true and keeps the sort buffers" (renamed) in the
+# required Lifetime batch. Three are DELETED: "Memory Defragmentation" (defragment() deliberately moves nothing, #73),
+# "GPU Sorting Performance" (a CPU clock does not time GPU passes) and "Streaming indices validate against buffer
+# capacity" (its counter is never incremented, #1646). [GPU Memory Stream]*, GPUBufferManager* and GPU Sorting
+# Performance leave the manifest; the catch-all keeps one case (static layout fallback) for PR-Q6. Previous values, for
+# audit: UNLANED_MAX_DECLARATIONS 14, UNLANED_MAX_TOTAL_COUNT 21.
+UNLANED_MAX_DECLARATIONS = 11
+UNLANED_MAX_TOTAL_COUNT = 11
 UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
-    ("[GPU Memory Stream]*", 1),
-    ("[GaussianSplatting][RequiresGPU] *", 8),
+    ("[GaussianSplatting][RequiresGPU] *", 1),
     ("[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient", 1),
     ("[GaussianSplatting][RequiresGPU] Final output copies between targets", 1),
-    ("[GaussianSplatting][RequiresGPU] GPU Sorting Performance", 1),
-    ("[GaussianSplatting][RequiresGPU] GPUBufferManager*", 1),
     ("[GaussianSplatting][RequiresGPU] Production metrics contract and perf gate reporting", 1),
     ("[GaussianSplatting][RequiresGPU] Production metrics validation marks diagnostics-disabled mode", 1),
     ("[GaussianSplatting][RequiresGPU] Raster path eligibility follows viewport output format", 1),
@@ -251,11 +258,11 @@ UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
 # Re-pinned in PR-Q4 once the maintainer approval was posted: the ten extended declarations' reasons cite the approval
 # link and its accountability condition; set and expiries unchanged. Previous value, for audit:
 # 6ea361a44e7693cd5823136fa8fe5dbf5039038da824ab4a28c1170c71bc4527.
-# Re-pinned by the PR-Q4 review: the catch-all's reason states correctly what the deleted case checked; set, counts and
-# expiries unchanged. Previous value, for audit:
-# a96cfdb11d9377174fcd1c4bef699c800b1efb471950a3d0f02dae29ac9c2ef3.
+# Re-pinned by PR-Q5 on the tree merged with origin/master 8cad2f75210: [GaussianSplatting][RequiresGPU] * 8 -> 1
+# and its reason, three declarations removed; no expires_utc moved. Previous value, for audit:
+# bdd99c4f8dc2f06360ffdd17084191fa3e406210cfc2176d1e7cb4200840b1d5.
 UNLANED_FINGERPRINT = (
-    "bdd99c4f8dc2f06360ffdd17084191fa3e406210cfc2176d1e7cb4200840b1d5"
+    "6eb1ba7f24954ddce04bafe3b4272b072d499fbe7209d417971d426192f69f07"
 )
 
 # ---------------------------------------------------------------------------
