@@ -196,7 +196,7 @@ The script builds the Windows editor with tests enabled and then runs `--test-ca
 ### Unit Tests
 - **GaussianData basics and layout** – `[GaussianSplatting] GaussianData basic operations` exercises creation, resizing, AABB computation, and empty/single-splat cases, while `[GaussianSplatting] Gaussian structure memory layout` checks GPU-friendly alignment.【F:modules/gaussian_splatting/tests/test_gaussian_data.h†L17-L134】
 - **GPU Memory Streaming** – `[GaussianSplatting][Streaming][RequiresGPU] GPU Memory Streaming` validates initialization, uploads, triple buffering, overflow handling, and invalid parameters; `[GaussianSplatting][Streaming][RequiresGPU] GPU Memory Streaming Performance` asserts timing budgets across dataset sizes — but note it does **not** run in the `Streaming` batch: the batch filter matches it and then subtracts it via `BatchSpec.excludes`, under a `deferred_requires_gpu_waivers` entry (#917) recording that its hard-coded budgets failed on first-ever execution. Both cases were retagged `[Streaming]` in #908; only `GPU Memory Streaming` executes.【F:modules/gaussian_splatting/tests/test_gpu_streaming.h†L20-L233】
-- **GPU Sorting** – `[GaussianSplatting] GPU Bitonic Sorting` covers initialization, correctness for different sizes, and non-power-of-two inputs. (The former `GPU Sorting Performance` CPU-clock benchmark is deleted, PR-Q5, #906.)【F:modules/gaussian_splatting/tests/test_gpu_sorting.h†L21-L204】【F:modules/gaussian_splatting/tests/test_gpu_sorting.h†L205-L347】
+- **GPU Sorting** – `[GaussianSplatting] GPU Bitonic Sorting` covers initialization, correctness for different sizes, and non-power-of-two inputs. (The former `GPU Sorting Performance` CPU-clock benchmark is deleted, PR-Q5, #906.)【F:modules/gaussian_splatting/tests/test_gpu_sorting.h†L109-L242】【F:modules/gaussian_splatting/tests/test_gpu_sorting.h†L243-L473】
 
 ### Integration Tests
 - **Phase 1 pipeline** – `[GaussianSplatting] Phase 1 Integration - Full Pipeline` drives uploads, async sorting, and frame timing for 100K splats, with additional subcases for concurrent streaming, editor usage, and performance scaling.【F:modules/gaussian_splatting/tests/test_phase1_integration.h†L132-L379】
@@ -236,7 +236,7 @@ When diagnosing regressions, compare `submission_cpu_ms` against `*_gpu_ms` rath
 ## Troubleshooting
 
 ### Tests skip with "Skipping ... - no RenderingDevice available"
-- GPU-heavy suites emit warnings such as `Skipping GPU streaming tests - no RenderingDevice available` or `Skipping GPU sorting performance tests - no RenderingDevice available` when they cannot obtain a `RenderingDevice`. Ensure Vulkan/D3D drivers are installed and Godot is built with GPU backends enabled.【F:modules/gaussian_splatting/tests/test_gpu_streaming.h†L20-L33】【F:modules/gaussian_splatting/tests/test_gpu_sorting.h†L21-L32】【F:modules/gaussian_splatting/tests/test_phase1_integration.h†L132-L145】
+- GPU-heavy suites emit warnings such as `Skipping GPU streaming tests - no RenderingDevice available` or `Skipping GPU sorting tests - no RenderingDevice available` when they cannot obtain a `RenderingDevice`. Ensure Vulkan/D3D drivers are installed and Godot is built with GPU backends enabled.【F:modules/gaussian_splatting/tests/test_gpu_streaming.h†L20-L33】【F:modules/gaussian_splatting/tests/test_gpu_sorting.h†L110-L121】【F:modules/gaussian_splatting/tests/test_phase1_integration.h†L132-L145】
 - If the device exists but initialization still fails, try launching the editor with `--rendering-driver vulkan` to force the expected backend.
 
 ### Build Errors

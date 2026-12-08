@@ -2696,13 +2696,13 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Streami
 // instance_backend_policy "resident" and a route_uid other than COMMON_SKIP_RESIDENT_NOT_FEASIBLE (buffers and contract
 // ready), but only through path (b), the resident direct publisher PR-11a-3 deletes; quarantined, it never ran.
 
-// PR-Q6 (#906): runs in the required RendererPipeline batch on the chunk-streaming route (C2a, below). Before PR-Q6 two
-// of its eleven checks failed there: the orchestrator's PRIMARY layout validation accepted the overlapping chunks'
-// duplicate source indices, which the streaming system's validator then rejected (remap_source_index_duplicate), so the
-// system-level reason disagreed with the orchestrator's. The orchestrator now rejects them with the same reason
-// (render_streaming_orchestrator.cpp, _build_primary_static_layout(); "[Streaming Pipeline] Orchestrator and streaming
-// system reject the same duplicate primary source index"), never hands the layout to the system, and the system-level
-// keys carry the orchestrator's last reason again. The assertions are unchanged.
+// PR-Q6 (#906): runs in the required RendererPipeline batch on the chunk-streaming route (C2a, below). Before PR-Q6 the
+// orchestrator's PRIMARY layout validation accepted the overlapping chunks' duplicate source indices, the streaming
+// system's validator rejected them (remap_source_index_duplicate), and two of the eleven checks failed. The orchestrator
+// now rejects them itself (_build_primary_static_layout(); that reason is asserted by "[Streaming Pipeline] Orchestrator
+// and streaming system reject the same duplicate primary source index") and never hands the layout to the system. This
+// case asserts the orchestrator's LAST reason, the IO-usage hint rejection (hint_overlapping_ranges / non_contiguous),
+// in the orchestrator's keys and in the system-level layout_hint_last_reason / _category alike. Assertions unchanged.
 TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Static layout fallback publishes typed validator-aligned diagnostics") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {

@@ -263,6 +263,9 @@ UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
 # Re-pinned in PR-Q4 once the maintainer approval was posted: the ten extended declarations' reasons cite the approval
 # link and its accountability condition; set and expiries unchanged. Previous value, for audit:
 # 6ea361a44e7693cd5823136fa8fe5dbf5039038da824ab4a28c1170c71bc4527.
+# Re-pinned by the PR-Q4 review: the catch-all's reason states correctly what the deleted case checked; set, counts and
+# expiries unchanged. Previous value, for audit:
+# a96cfdb11d9377174fcd1c4bef699c800b1efb471950a3d0f02dae29ac9c2ef3.
 # Re-pinned by PR-Q5 on the tree merged with origin/master 8cad2f75210: [GaussianSplatting][RequiresGPU] * 8 -> 1
 # and its reason, three declarations removed; no expires_utc moved. Previous value, for audit:
 # bdd99c4f8dc2f06360ffdd17084191fa3e406210cfc2176d1e7cb4200840b1d5.
