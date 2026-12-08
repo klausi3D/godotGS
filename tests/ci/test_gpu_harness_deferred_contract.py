@@ -148,8 +148,15 @@ GATE_PATH = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 # publishes typed validator-aligned diagnostics" (test_renderer_pipeline.h) is retagged
 # [GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] and runs in the required RendererPipeline batch once the orchestrator's PRIMARY layout validation is aligned with the streaming
 # system's. Previous fingerprint, for audit: edfdfaadf9b73c939049b6e09f9aacf5c425887ca22a49521f2ca11cc729c23b.
-BACKLOG_MAX_ENTRIES = 18
-BACKLOG_FINGERPRINT = "3d491950f29da8e02b87a7e9874b67da1090e4962f8cdeed5d4647eff305f764"
+# Re-pinned by one-route PR-11a-3a (legitimate SHRINK, 18 -> 8 on the tree merged with origin/master 5dd86d348ec). Ten
+# cases leave the backlog by executing with assertions, none by deletion: the path (b) cases of the one-time quarantine
+# extension, test_renderer_pipeline.h (9) and test_render_validation.h (1), draw through the one route on a real present
+# target and run in the new required RoutePipelineSceneTree batch ([GaussianSplatting][RoutePipeline][SceneTree]
+# [RequiresGPU]). One of them is replaced with a changed property ("Raster path eligibility follows viewport output
+# format" -> "Raster output is the storage RGBA8 for LDR and HDR views and both present"). Previous fingerprint, for
+# audit: 3d491950f29da8e02b87a7e9874b67da1090e4962f8cdeed5d4647eff305f764.
+BACKLOG_MAX_ENTRIES = 8
+BACKLOG_FINGERPRINT = "5d3e7153983f9a8acf4ce93d195660fad6878c9e58c9ac00412c81c1a72d779e"
 
 
 # ---------------------------------------------------------------------------

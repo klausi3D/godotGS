@@ -138,7 +138,8 @@ growing the count:
   **PR-11a-3 must remove the ten declarations.** The guard enforces only the
   date bound (2027-01-13). The approval's other bound, "until the merge of
   PR-11a-3", cannot be checked offline, so the PR-11a-3 reviewer checks that
-  the ten declarations are gone.
+  the ten declarations are gone. PR-11a-3a removed them (the cases run in the required
+  `RoutePipelineSceneTree` GPU batch); the pins stay, inert.
 
 These pins catch single-constant edits. A PR that edits the guard together with
 its constants (new seals, a deleted rule) cannot be stopped by any in-repo
@@ -357,6 +358,34 @@ rejects duplicate source indices with the same reason as the streaming system's 
 diagnostics` passes on a streamed world without an HLOD tree and runs in the required
 `RendererPipeline` batch. `[GaussianSplatting][RequiresGPU] *` is removed. 10 cases, 10
 declarations: the ten one-time extensions to 2027-01-13.
+
+#### One-route PR-11a-3a: the ten path (b) cases leave by running
+
+The maintainer extended ten declarations once, to the merge of PR-11a-3 and at the
+latest 2027-01-13 (approval on #1640), on the condition that each case either gets a
+replacement test on the one route or a documented reason why its behaviour goes. All ten
+drew a bare renderer through path (b), the resident direct publisher PR-11a-3 deletes, and
+never ran ("Rendering server unavailable", 0 assertions). They now draw a resident world
+without a tree (case C2b) on a real present target (`tests/gs_test_route_render.h`), carry
+`[RoutePipeline][SceneTree]`, run in the required `RoutePipelineSceneTree` GPU batch, and
+each checks that path (b) is not entered after the warm-up. Measured at `86548eb02a5`;
+re-derived and re-run on the tree merged with origin/master `5dd86d348ec`. The ten
+declarations leave the manifest (10 -> 0 cases, 10 -> 0 declarations; `unlaned_tests` is
+empty). `PATH_B_EXTENSION`, its seal and its approval row are not touched: the pins are
+permanent and now inert, as the guard expects.
+
+| Case | On the route | Changed, and why |
+| --- | --- | --- |
+| RenderSceneInstance supports forced CPU sorting | same name | The instance pipeline has no CPU sort. The override used to leave the world blank, silently (#1649). It is now refused explicitly and the view keeps drawing: the case checks the drawn frame, `sort_force_cpu_refused_reason`, the refusal count and `sort_effective_mode = gpu`, against a control run without the override. |
+| Production metrics contract and perf gate reporting | same name (route), plus `Streaming tier caps reach the chunk-streaming route (C2a)` | The `streaming_*` tier caps are not applied on the one route (#1613), so that half moved to a streamed world on the chunk route (until PR-13). There the upload cap holds; the VRAM-budget half does not hold on either route, because the instance-pipeline streaming bootstrap replaces the tier budget with a runtime override (#1651). It is not asserted. |
+| Production metrics validation marks diagnostics-disabled mode | same name | Unchanged predicates. |
+| Raster path eligibility follows viewport output format | `Raster output is the storage RGBA8 for LDR and HDR views and both present` | "An HDR target never takes the compute raster" does not hold on the route: its raster stage never sees the view's colour format (the target format comes from the `render_for_view()` override or the RGBA8 default), and `_resolve_compute_friendly_raster_format` (`render_pipeline_stages.cpp`) maps every format to the storage RGBA8. The case checks that an LDR and an HDR view both draw and present through it. The format rule (an sRGB/BGRA output takes the fragment path, #643) is the host case `[TileRenderer] Only a storage-compatible output format can take the compute raster (#643)`. |
+| Final output copies between targets | same name | Measured with a known pattern: the return value (pixels written) and `was_last_viewport_copy_successful()` (the whole source copied) describe the same copy, and both of the old statements hold. A target in another format needs `CopyEffects`, which the harness lacks (#1650), so the targets have the final output's format; a refused copy (no `CAN_COPY_TO`) is the negative control. |
+| Tile renderer composites into viewport render buffers | same name | The composite happens inside the route frame. `commit_to_render_buffers()` only clears flags nobody reads (#1652), so "the commit grows the blit variants" is not asserted. |
+| Scene composite keeps strict depth policy when cached depth is missing | same name | Unchanged predicates. |
+| Scene composite depth-test targets the presented viewport texture when scaling is disabled | same name | Unchanged predicates. |
+| Scene composite depth-test preserves the pipeline target when viewport scaling is active | same name | The routing is checked in full (the internal target, internal size different from the target size). The completed copy is not: it needs `CopyEffects` for the scratch fill of the internal texture, which the harness lacks (#1650); the case checks the attempted copy at the internal size. |
+| Debug projection output matches golden gradient | same name | Unchanged gradient and tolerance, read back from the presented target. The painterly setter is gone (painterly is refused renderer-wide). |
 
 ### Tracking-issue liveness, checked offline
 

@@ -120,9 +120,9 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 )
 
-# 'unlaned_tests': 10 declarations covering 10 stranded cases since the
-# 2026-12-30 expiry PR-Q6, matching check_test_lane_coverage.py's "10 stranded,
-# all declared in 10 manifest entries". Measured, not transcribed -- see
+# 'unlaned_tests': 0 declarations covering 0 stranded cases since one-route
+# PR-11a-3a (10 -> 0 on the tree merged with origin/master 5dd86d348ec), matching
+# check_test_lane_coverage.py. Measured, not transcribed -- see
 # --print-fingerprint. (The history below starts from 19 declarations / 83 cases.)
 #
 # Re-pinned by T4 (#906/#907/#908/#910, ADR
@@ -200,20 +200,17 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
 # once the orchestrator's PRIMARY layout validation rejects duplicate source indices as the streaming system does. The
 # [GaussianSplatting][RequiresGPU] * catch-all is empty and removed; what remains are the ten one-time extensions to
 # 2027-01-13. Previous values, for audit: UNLANED_MAX_DECLARATIONS 11, UNLANED_MAX_TOTAL_COUNT 11.
-UNLANED_MAX_DECLARATIONS = 10
-UNLANED_MAX_TOTAL_COUNT = 10
-UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
-    ("[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient", 1),
-    ("[GaussianSplatting][RequiresGPU] Final output copies between targets", 1),
-    ("[GaussianSplatting][RequiresGPU] Production metrics contract and perf gate reporting", 1),
-    ("[GaussianSplatting][RequiresGPU] Production metrics validation marks diagnostics-disabled mode", 1),
-    ("[GaussianSplatting][RequiresGPU] Raster path eligibility follows viewport output format", 1),
-    ("[GaussianSplatting][RequiresGPU] RenderSceneInstance supports forced CPU sorting", 1),
-    ("[GaussianSplatting][RequiresGPU] Scene composite depth-test preserves the pipeline target when viewport scaling is active", 1),
-    ("[GaussianSplatting][RequiresGPU] Scene composite depth-test targets the presented viewport texture when scaling is disabled", 1),
-    ("[GaussianSplatting][RequiresGPU] Scene composite keeps strict depth policy when cached depth is missing", 1),
-    ("[GaussianSplatting][RequiresGPU] Tile renderer composites into viewport render buffers", 1),
-)
+# One-route PR-11a-3a, a SHRINK with no renewal: 10 -> 0 cases, 10 -> 0 declarations (10 -> 0 on the tree merged
+# with origin/master 5dd86d348ec). LOST 10 cases, GAINED 0, every one by RUNNING with a non-zero assertion count, none
+# by deletion: the ten path (b) cases of the one-time extension (PATH_B_EXTENSION) draw through the one route on a real
+# present target (gs_test_route_render.h), carry [RoutePipeline][SceneTree] and run in the required
+# RoutePipelineSceneTree GPU batch. "Raster path eligibility follows viewport output format" is replaced by "Raster
+# output is the storage RGBA8 for LDR and HDR views and both present" (docs/reference/test-quarantine.md says why).
+# PATH_B_EXTENSION, its seal and its approval row stay untouched: pins are permanent and now inert. Previous values,
+# for audit: UNLANED_MAX_DECLARATIONS 10, UNLANED_MAX_TOTAL_COUNT 10.
+UNLANED_MAX_DECLARATIONS = 0
+UNLANED_MAX_TOTAL_COUNT = 0
+UNLANED_BASELINE: tuple[tuple[str, int], ...] = ()
 # Re-pinned in round 2 (Codex on #821) because the HASH INPUT widened, not
 # because the data moved: the fingerprint now covers every field of every
 # declaration, in order, exactly like QUARANTINE_ENTRIES_FINGERPRINT, instead of
@@ -272,8 +269,12 @@ UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
 # Re-pinned by PR-Q6 on the tree merged with origin/master 33258a58cc8: the empty [GaussianSplatting][RequiresGPU] *
 # catch-all removed; no expires_utc moved. Previous value, for audit:
 # 6eb1ba7f24954ddce04bafe3b4272b072d499fbe7209d417971d426192f69f07.
+# Re-pinned by one-route PR-11a-3a on the tree merged with origin/master 5dd86d348ec: the ten PATH_B_EXTENSION
+# declarations removed because the cases run; the manifest's unlaned_tests is empty (the hash of an empty list, equal to
+# QUARANTINE_ENTRIES_FINGERPRINT). Previous value, for audit:
+# ee3470dbafbe0ba9fa186321f51a27a08aeb1830b4162e26a110f2525c8bc67a.
 UNLANED_FINGERPRINT = (
-    "ee3470dbafbe0ba9fa186321f51a27a08aeb1830b4162e26a110f2525c8bc67a"
+    "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
 )
 
 # ---------------------------------------------------------------------------
@@ -1287,6 +1288,44 @@ def unlaned_pairs(declarations: list) -> list:
     return sorted(pairs)
 
 
+# A FIXED synthetic corpus for the self-tests of the fingerprint and of --print-fingerprint. One-route PR-11a-3a emptied
+# the committed unlaned_tests, so the committed data alone can no longer exercise totality, order or the re-pin
+# refusals; these tests run over the committed declarations when there are at least two, and always over this sample.
+# Constructed data, not a model of any producer's output: the hash and the refusal rules are what is under test.
+SAMPLE_UNLANED_DECLARATIONS: tuple = (
+    {
+        "test_case": "[SampleFamilyA]*",
+        "count": 3,
+        "reason": "Synthetic declaration for the fingerprint self-tests; never committed to the manifest.",
+        "issue_url": "https://github.com/klausi3D/godotGS/issues/906",
+        "owner": "klausi3D",
+        "risk": "R1",
+        "expires_utc": "2026-12-30T00:00:00Z",
+    },
+    {
+        "test_case": "[SampleFamilyB] One named case",
+        "count": 1,
+        "reason": "Second synthetic declaration, so that order and same-size swaps can be expressed.",
+        "issue_url": "https://github.com/klausi3D/godotGS/issues/910",
+        "owner": "klausi3D",
+        "risk": "R2",
+        "expires_utc": "2026-12-30T00:00:00Z",
+    },
+)
+SAMPLE_UNLANED_BASELINE: tuple[tuple[str, int], ...] = tuple(
+    sorted((d["test_case"], d["count"]) for d in SAMPLE_UNLANED_DECLARATIONS)
+)
+
+
+def _fingerprint_corpora(committed: list) -> list:
+    """(name, declarations) pairs the fingerprint self-tests run over: committed (if >= 2) and the sample."""
+    corpora = []
+    if len(committed) >= 2:
+        corpora.append(("committed manifest", committed))
+    corpora.append(("SAMPLE_UNLANED_DECLARATIONS", copy.deepcopy(list(SAMPLE_UNLANED_DECLARATIONS))))
+    return corpora
+
+
 def unlaned_fingerprint(declarations: list) -> str:
     """Hash over the WHOLE declaration objects - see array_fingerprint.
 
@@ -1898,38 +1937,39 @@ class QuarantineManifestRatchetTests(unittest.TestCase):
         hand-written list of field names is the defect this repo keeps paying
         for; this test derives the list from the data instead.
         """
-        baseline = unlaned_fingerprint(self.declarations)
         checked = 0
-        for index, declaration in enumerate(self.declarations):
-            self.assertIsInstance(declaration, dict)
-            for key, value in declaration.items():
-                checked += 1
-                edited = copy.deepcopy(self.declarations)
-                edited[index][key] = _perturb(value)
-                self.assertNotEqual(
-                    unlaned_fingerprint(edited),
-                    baseline,
-                    f"rewriting unlaned_tests[{index}][{key!r}] does not change the "
-                    f"fingerprint - that field is UNHASHED and can be edited silently.",
-                )
-                dropped = copy.deepcopy(self.declarations)
-                del dropped[index][key]
-                self.assertNotEqual(
-                    unlaned_fingerprint(dropped),
-                    baseline,
-                    f"DELETING unlaned_tests[{index}][{key!r}] does not change the fingerprint.",
-                )
+        for corpus_name, declarations in _fingerprint_corpora(self.declarations):
+            baseline = unlaned_fingerprint(declarations)
+            for index, declaration in enumerate(declarations):
+                self.assertIsInstance(declaration, dict)
+                for key, value in declaration.items():
+                    checked += 1
+                    edited = copy.deepcopy(declarations)
+                    edited[index][key] = _perturb(value)
+                    self.assertNotEqual(
+                        unlaned_fingerprint(edited),
+                        baseline,
+                        f"{corpus_name}: rewriting unlaned_tests[{index}][{key!r}] does not change the "
+                        f"fingerprint - that field is UNHASHED and can be edited silently.",
+                    )
+                    dropped = copy.deepcopy(declarations)
+                    del dropped[index][key]
+                    self.assertNotEqual(
+                        unlaned_fingerprint(dropped),
+                        baseline,
+                        f"{corpus_name}: DELETING unlaned_tests[{index}][{key!r}] does not change the fingerprint.",
+                    )
+            # A field added by a future schema change must be hashed the day it
+            # appears, with no edit to this guard.
+            extended = copy.deepcopy(declarations)
+            extended[0]["a_field_invented_after_this_guard_was_written"] = "value"
+            self.assertNotEqual(
+                unlaned_fingerprint(extended),
+                baseline,
+                f"{corpus_name}: a NEW field added to a declaration is not hashed; the fingerprint is "
+                "enumerating field names somewhere instead of hashing the whole object.",
+            )
         self.assertGreater(checked, 0, "no declaration fields were checked - vacuous test")
-        # A field added by a future schema change must be hashed the day it
-        # appears, with no edit to this guard.
-        extended = copy.deepcopy(self.declarations)
-        extended[0]["a_field_invented_after_this_guard_was_written"] = "value"
-        self.assertNotEqual(
-            unlaned_fingerprint(extended),
-            baseline,
-            "a NEW field added to a declaration is not hashed; the fingerprint is enumerating "
-            "field names somewhere instead of hashing the whole object.",
-        )
 
     def test_fingerprint_pins_declaration_order(self) -> None:
         """Order is semantic, so it is pinned.
@@ -1938,15 +1978,18 @@ class QuarantineManifestRatchetTests(unittest.TestCase):
         (#664), so moving a catch-all above a narrow family silently
         re-attributes cases between declarations while every count stays put.
         """
-        self.assertGreaterEqual(len(self.declarations), 2)
-        reordered = list(self.declarations)
-        reordered[0], reordered[1] = reordered[1], reordered[0]
-        self.assertNotEqual(
-            unlaned_fingerprint(reordered),
-            unlaned_fingerprint(self.declarations),
-            "reordering two declarations leaves the fingerprint unchanged, so a first-match-wins "
-            "re-attribution (#664) would be invisible.",
-        )
+        corpora = _fingerprint_corpora(self.declarations)
+        self.assertTrue(corpora, "no corpus to reorder - vacuous test")
+        for corpus_name, declarations in corpora:
+            self.assertGreaterEqual(len(declarations), 2, corpus_name)
+            reordered = list(declarations)
+            reordered[0], reordered[1] = reordered[1], reordered[0]
+            self.assertNotEqual(
+                unlaned_fingerprint(reordered),
+                unlaned_fingerprint(declarations),
+                f"{corpus_name}: reordering two declarations leaves the fingerprint unchanged, so a "
+                "first-match-wins re-attribution (#664) would be invisible.",
+            )
 
     def test_fingerprint_is_not_the_old_narrow_projection(self) -> None:
         """Round-2 regression pin (#821): re-narrowing the hash must fail here.
@@ -2589,40 +2632,50 @@ class QuarantineRepinToolTests(unittest.TestCase):
     pinned block from the current tree.
     """
 
+    # One-route PR-11a-3a emptied UNLANED_BASELINE, so a same-size swap, a raised count and a genuine shrink can no
+    # longer be expressed against it. Those three properties are checked against SAMPLE_UNLANED_BASELINE, passed
+    # explicitly; the committed (empty) baseline is checked to refuse ANY declaration as NEW.
     def test_tool_refuses_a_new_declaration(self) -> None:
-        pairs = sorted(list(UNLANED_BASELINE) + [("[Brand New Family]*", 1)])
-        refusals = repin_refusals([], pairs)
-        self.assertTrue(any("NEW" in r for r in refusals), refusals)
+        for baseline in (UNLANED_BASELINE, SAMPLE_UNLANED_BASELINE):
+            pairs = sorted(list(baseline) + [("[Brand New Family]*", 1)])
+            refusals = repin_refusals([], pairs, baseline)
+            self.assertTrue(any("NEW" in r for r in refusals), refusals)
+
+    def test_tool_refuses_any_declaration_against_the_committed_baseline(self) -> None:
+        for test_case, count in SAMPLE_UNLANED_BASELINE:
+            refusals = repin_refusals([], [(test_case, count)])
+            self.assertTrue(any("NEW" in r for r in refusals), (test_case, refusals))
 
     def test_tool_refuses_a_same_size_swap(self) -> None:
-        pairs = sorted(list(UNLANED_BASELINE)[1:] + [("[Brand New Family]*", UNLANED_BASELINE[0][1])])
-        refusals = repin_refusals([], pairs)
+        baseline = SAMPLE_UNLANED_BASELINE
+        pairs = sorted(list(baseline)[1:] + [("[Brand New Family]*", baseline[0][1])])
+        refusals = repin_refusals([], pairs, baseline)
         self.assertTrue(any("NEW" in r for r in refusals), refusals)
 
     def test_tool_refuses_a_raised_count(self) -> None:
-        pairs = sorted(
-            [(UNLANED_BASELINE[0][0], UNLANED_BASELINE[0][1] + 1)] + list(UNLANED_BASELINE)[1:]
-        )
-        refusals = repin_refusals([], pairs)
+        baseline = SAMPLE_UNLANED_BASELINE
+        pairs = sorted([(baseline[0][0], baseline[0][1] + 1)] + list(baseline)[1:])
+        refusals = repin_refusals([], pairs, baseline)
         self.assertTrue(any("count rose" in r for r in refusals), refusals)
 
     def test_tool_refuses_a_new_entry(self) -> None:
-        refusals = repin_refusals(
-            [{"lane": VALID_LANE, "test_case": "*anything*"}], sorted(UNLANED_BASELINE)
-        )
-        self.assertTrue(any("entries" in r for r in refusals), refusals)
+        for baseline in (UNLANED_BASELINE, SAMPLE_UNLANED_BASELINE):
+            refusals = repin_refusals(
+                [{"lane": VALID_LANE, "test_case": "*anything*"}], sorted(baseline), baseline
+            )
+            self.assertTrue(any("entries" in r for r in refusals), refusals)
 
     def test_tool_allows_a_genuine_shrink(self) -> None:
-        self.assertEqual(repin_refusals([], sorted(UNLANED_BASELINE)[1:]), [])
-        lowered = sorted(
-            [(UNLANED_BASELINE[0][0], UNLANED_BASELINE[0][1] - 1)] + list(UNLANED_BASELINE)[1:]
-        )
-        self.assertEqual(repin_refusals([], lowered), [])
+        baseline = SAMPLE_UNLANED_BASELINE
+        self.assertEqual(repin_refusals([], sorted(baseline)[1:], baseline), [])
+        lowered = sorted([(baseline[0][0], baseline[0][1] - 1)] + list(baseline)[1:])
+        self.assertEqual(repin_refusals([], lowered, baseline), [])
+        self.assertEqual(repin_refusals([], [], UNLANED_BASELINE), [])
 
 
-def repin_refusals(entries: list, pairs: list) -> list:
-    """Reasons --print-fingerprint must refuse to emit new constants."""
-    baseline = dict(UNLANED_BASELINE)
+def repin_refusals(entries: list, pairs: list, unlaned_baseline: tuple = None) -> list:
+    """Reasons --print-fingerprint must refuse to emit new constants (against UNLANED_BASELINE by default)."""
+    baseline = dict(UNLANED_BASELINE if unlaned_baseline is None else unlaned_baseline)
     entry_baseline = set(QUARANTINE_ENTRIES_BASELINE)
     refusals: list = []
     for test_case, count in pairs:

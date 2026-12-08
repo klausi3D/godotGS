@@ -61,6 +61,18 @@ TEST_CASE("[TileRenderer][RequiresGPU] Output format coercion keeps deterministi
     renderer->cleanup();
 }
 
+// #643, the format rule of the raster path (PR-11a-3a). The render-pipeline case that asserted a raster path per viewport
+// format ("Raster path eligibility follows viewport output format") drew through path (b) and never ran; on the one route
+// the raster output is always the storage RGBA8 (render_pipeline_stages.cpp, _resolve_compute_friendly_raster_format), so
+// the rule is the tile renderer's own: only a storage-compatible output can take the compute raster
+// (TileRenderer::_evaluate_raster_path); sRGB and BGRA outputs cannot back a storage image and take the fragment path.
+TEST_CASE("[TileRenderer] Only a storage-compatible output format can take the compute raster (#643)") {
+    CHECK(TileRenderer::output_format_supports_storage(RD::DATA_FORMAT_R8G8B8A8_UNORM));
+    CHECK_FALSE(TileRenderer::output_format_supports_storage(RD::DATA_FORMAT_R8G8B8A8_SRGB));
+    CHECK_FALSE(TileRenderer::output_format_supports_storage(RD::DATA_FORMAT_B8G8R8A8_UNORM));
+    CHECK_FALSE(TileRenderer::output_format_supports_storage(RD::DATA_FORMAT_B8G8R8A8_SRGB));
+}
+
 TEST_CASE("[TileRenderer] Prefix emergency fallback only triggers at device-dispatch limits") {
     const uint32_t total_workgroups = 8193u;
     const GaussianSplatting::TilePrefixDispatchCounts dispatch_counts =

@@ -141,6 +141,13 @@ struct SortingState {
 	String active_sort_algorithm = "uninitialized";
 	String sort_switch_reason = "uninitialized";
 	bool override_force_cpu = false;
+	// sorting/force_cpu_sort set while the instance pipeline holds the frame (the HLOD route, every instance contract): the
+	// override has no CPU path there (it used to skip the sort and leave the frame blank, silently). The override is refused
+	// explicitly, the view keeps drawing with its GPU sort, and this says so: the reason key, the count of sorts that refused
+	// it, a one-time warning. Render stats sort_force_cpu_refused_reason / sort_force_cpu_refused_sorts; the sort mode the
+	// frame actually used is sort_effective_mode.
+	String force_cpu_refused_reason;
+	uint64_t force_cpu_refused_sorts = 0;
 	bool override_force_algorithm = false;
 	String override_forced_algorithm = "auto";
 	Transform3D last_sort_world_to_camera_transform;

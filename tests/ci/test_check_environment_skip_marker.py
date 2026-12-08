@@ -1738,8 +1738,13 @@ class RealTreeTests(IsolatedTestCase):
         # 138 -> 132 (PR-Q5, owner decisions of 2026-12-06): "Streaming indices validate against buffer
         # capacity" (test_renderer_pipeline.h) and "GPU Sorting Performance" (test_gpu_sorting.h) are
         # deleted with their skip sites; their cases are gone, not converted.
-        self.assertEqual(132, sum(len(v) for v in found.values()))
-        self.assertEqual(23, len(found))
+        # 132 -> 85, 23 -> 22 (one-route PR-11a-3a, on the tree merged with origin/master
+        # 5dd86d348ec): the ten path (b) cases of test_renderer_pipeline.h (9) and
+        # test_render_validation.h (1) that returned on "Skipping test - ..." without a
+        # RenderingServer now draw through the one route and FAIL without their harness (47 skip
+        # sites gone, test_render_validation.h leaves the inventory); no skip was added.
+        self.assertEqual(85, sum(len(v) for v in found.values()))
+        self.assertEqual(22, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
         """The list is derived, not hand-written -- pin what it derives TO."""

@@ -879,7 +879,22 @@ GaussianRenderState::SortStageSummary RenderSortingOrchestrator::sort_gaussians_
 	};
 
 	SortingStrategyConfig sort_config = SortingStrategyConfig::load_from_project_settings();
-	const bool force_cpu_sort = sort_config.force_cpu_sort;
+	// PR-11a-3a: force_cpu_sort has no CPU path on the instance pipeline (the HLOD route and every instance contract): the
+	// override used to send such a frame to the FORCE_CPU_OVERRIDE failure below ("incompatible with instance pipeline"),
+	// which sorts nothing, so the world was never drawn and nothing said why. There the override is refused explicitly and
+	// the view keeps drawing: the sort runs on the GPU, the reason key, the count and sort_effective_mode say so, and a
+	// warning is printed once.
+	const bool force_cpu_requested = sort_config.force_cpu_sort;
+	const bool force_cpu_refused = force_cpu_requested && renderer->has_instance_pipeline_buffers();
+	const bool force_cpu_sort = force_cpu_requested && !force_cpu_refused;
+	if (force_cpu_refused) {
+		sorting_state.force_cpu_refused_reason = "force_cpu_sort_refused_instance_pipeline";
+		++sorting_state.force_cpu_refused_sorts;
+		WARN_PRINT_ONCE("[GPU Sort] rendering/gaussian_splatting/sorting/force_cpu_sort is refused: the instance pipeline (the HLOD "
+						"route) has no CPU sort, so the frame is sorted on the GPU (render stats sort_force_cpu_refused_reason, sort_effective_mode).");
+	} else {
+		sorting_state.force_cpu_refused_reason = String();
+	}
 	const bool strict_global_sort = g_gpu_sorting_config.strict_global_sort;
 	const bool force_algorithm = sort_config.is_algorithm_forced();
 	const String forced_algorithm_name = _algorithm_override_label(sort_config);

@@ -15,6 +15,7 @@
 #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
 #include "servers/rendering/rendering_device.h"
 #include "servers/rendering/storage/render_scene_buffers.h"
+#include "servers/rendering_server.h"
 
 namespace TestGaussianSplatting {
 
@@ -55,12 +56,27 @@ inline void gs_test_release_framebuffer_cache() {
 	}
 }
 
+// PR-11a-3a: what a view configures beyond its size. The defaults are the single-size target of PR-11a-2b.
+//   - internal_size / target_size: the 3D (internal) resolution and the presented (target) resolution. They differ when a
+//     scaling_3d_mode is active, as in a viewport with 3D scaling (RenderSceneBuffersConfiguration).
+//   - internal_format: the format of the buffers' internal colour texture, which is the texture the GS frame draws into
+//     (GaussianSplatRenderer::_get_viewport_color_target). DATA_FORMAT_MAX keeps the engine's default,
+//     RenderSceneBuffersRD::base_data_format (RGBA16F: an HDR view). RGBA8_UNORM gives an LDR view. The presented render
+//     target itself stays RGBA8: an HDR render target asks RendererSceneRenderRD for its format, and there is none here.
+struct GsTestPresentTargetConfig {
+	Size2i internal_size;
+	Size2i target_size; // (0, 0): the internal size.
+	RS::ViewportScaling3DMode scaling_3d_mode = RS::VIEWPORT_SCALING_3D_MODE_OFF;
+	RD::DataFormat internal_format = RD::DATA_FORMAT_MAX;
+};
+
 class GsTestPresentTarget {
 	RendererRD::MaterialStorage *owned_material_storage = nullptr;
 	RendererRD::TextureStorage *owned_texture_storage = nullptr;
 	RID render_target;
 	Ref<RenderSceneBuffersRD> buffers;
-	Size2i size;
+	Size2i size; // The presented (target) size.
+	Size2i internal_size;
 	String failure;
 
 	void _release() {
@@ -82,8 +98,13 @@ class GsTestPresentTarget {
 
 public:
 	explicit GsTestPresentTarget(const Size2i &p_size) :
-			size(p_size) {
-		if (p_size.x <= 0 || p_size.y <= 0) {
+			GsTestPresentTarget(GsTestPresentTargetConfig{ p_size, p_size }) {}
+
+	explicit GsTestPresentTarget(const GsTestPresentTargetConfig &p_config) :
+			size(p_config.target_size.x > 0 && p_config.target_size.y > 0 ? p_config.target_size : p_config.internal_size),
+			internal_size(p_config.internal_size) {
+		const Size2i p_size = size;
+		if (p_size.x <= 0 || p_size.y <= 0 || internal_size.x <= 0 || internal_size.y <= 0) {
 			failure = "present target size must be positive";
 			return;
 		}
@@ -130,13 +151,18 @@ public:
 		Ref<RenderSceneBuffersConfiguration> config;
 		config.instantiate();
 		config->set_render_target(render_target);
-		config->set_internal_size(p_size);
+		config->set_internal_size(internal_size);
 		config->set_target_size(p_size);
+		config->set_scaling_3d_mode(p_config.scaling_3d_mode);
 		config->set_view_count(1);
 		buffers.instantiate();
+		if (p_config.internal_format != RD::DATA_FORMAT_MAX) {
+			buffers->set_base_data_format(p_config.internal_format); // Before configure(): it creates the colour texture.
+		}
 		buffers->configure(config.ptr());
 		if (!buffers->has_internal_texture() || buffers->get_render_target() != render_target ||
-				buffers->get_view_count() != 1 || buffers->get_internal_size() != p_size) {
+				buffers->get_view_count() != 1 || buffers->get_internal_size() != internal_size ||
+				buffers->get_target_size() != p_size) {
 			failure = "RenderSceneBuffersRD::configure() produced no single-view internal colour texture on the target";
 			_release();
 			return;
@@ -193,15 +219,23 @@ public:
 		return true;
 	}
 
-	// The presented target's pixels that are not black (RGBA8, read back from the device); -1 when it cannot be read.
-	int64_t count_lit_pixels() const {
+	// PR-11a-3a: the presented target's pixels (RGBA8, row-major, size() wide), read back from the device. Empty when they
+	// cannot be read, or when the read does not hold exactly one RGBA8 texel per presented pixel.
+	Vector<uint8_t> read_pixels() const {
 		RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
 		RenderingDevice *rd = RenderingDevice::get_singleton();
-		if (!is_valid() || !texture_storage || !rd) { return -1; }
+		if (!is_valid() || !texture_storage || !rd) { return Vector<uint8_t>(); }
 		const RID texture = texture_storage->render_target_get_rd_texture(render_target);
-		if (!texture.is_valid()) { return -1; }
+		if (!texture.is_valid()) { return Vector<uint8_t>(); }
 		const Vector<uint8_t> bytes = rd->texture_get_data(texture, 0);
-		if (bytes.size() != int64_t(size.x) * size.y * 4) { return -1; }
+		if (bytes.size() != int64_t(size.x) * size.y * 4) { return Vector<uint8_t>(); }
+		return bytes;
+	}
+
+	// The presented target's pixels that are not black (RGBA8, read back from the device); -1 when it cannot be read.
+	int64_t count_lit_pixels() const {
+		const Vector<uint8_t> bytes = read_pixels();
+		if (bytes.is_empty()) { return -1; }
 		int64_t lit = 0;
 		for (int64_t i = 0; i < int64_t(size.x) * size.y; ++i) {
 			if (bytes[i * 4 + 0] != 0 || bytes[i * 4 + 1] != 0 || bytes[i * 4 + 2] != 0) { ++lit; }
@@ -214,6 +248,7 @@ public:
 	const Ref<RenderSceneBuffersRD> &get_buffers() const { return buffers; }
 	RID get_render_target() const { return render_target; }
 	Size2i get_size() const { return size; }
+	Size2i get_internal_size() const { return internal_size; }
 	// True when this helper created the RD storages (the dummy-rasterizer harness); false when a real RD renderer owns them.
 	bool owns_storages() const { return owned_texture_storage != nullptr || owned_material_storage != nullptr; }
 };

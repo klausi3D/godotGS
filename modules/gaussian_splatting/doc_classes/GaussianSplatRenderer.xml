@@ -512,6 +512,7 @@
 				Returns a dictionary of per-frame rendering performance statistics including splat counts, sort timing, and GPU utilization metrics.
 				Painterly is refused: while [member painterly/enabled] is [code]true[/code], [code]painterly_refusal_reason[/code] is [code]"painterly_pending_per_splat_stylisation"[/code] (empty otherwise) and [code]painterly_refused_frames[/code] counts the raster passes that requested painterly and drew without it. [code]stage_raster_painterly[/code] is always [code]false[/code].
 				[code]resident_direct_entries[/code] counts every time the renderer entered the resident direct publication (path (b)) because the HLOD route did not publish the frame. It only counts and changes nothing; on a renderer whose route draws every frame it stays unchanged.
+				[code]rendering/gaussian_splatting/sorting/force_cpu_sort[/code] is refused on the instance pipeline (the HLOD route): it has no CPU sort, so the view keeps drawing with its GPU sort. While it is refused, [code]sort_force_cpu_refused_reason[/code] is [code]"force_cpu_sort_refused_instance_pipeline"[/code] (empty otherwise) and [code]sort_force_cpu_refused_sorts[/code] counts the sorts that refused it. [code]sort_effective_mode[/code] is the sort mode the last sorted frame used: [code]"gpu"[/code], [code]"cpu"[/code] or [code]"none"[/code].
 			</description>
 		</method>
 		<method name="get_binning_debug_counters">

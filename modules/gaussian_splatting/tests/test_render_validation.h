@@ -2,6 +2,8 @@
 
 #include "test_macros.h"
 
+#include "gs_test_route_render.h"
+
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_manager.h"
 #include "../renderer/gaussian_splat_renderer.h"
@@ -15,28 +17,6 @@
 #include "servers/rendering_server.h"
 
 namespace TestGaussianSplatting {
-
-class ScopedGaussianManagerValidation {
-	GaussianSplatManager *manager = nullptr;
-	bool owns_instance = false;
-
-public:
-	ScopedGaussianManagerValidation() {
-		manager = GaussianSplatManager::get_singleton();
-		if (!manager) {
-			manager = memnew(GaussianSplatManager);
-			owns_instance = true;
-		}
-	}
-
-	~ScopedGaussianManagerValidation() {
-		if (owns_instance && manager) {
-			memdelete(manager);
-		}
-	}
-
-	GaussianSplatManager *get() const { return manager; }
-};
 
 static Ref<GaussianData> build_debug_gaussians() {
 	LocalVector<Gaussian> gaussians;
@@ -62,20 +42,6 @@ static Ref<GaussianData> build_debug_gaussians() {
 	data.instantiate();
 	data->set_gaussians(gaussians);
 	return data;
-}
-
-static RID create_validation_texture(RenderingDevice *p_rd, const Vector2i &p_size) {
-	RD::TextureFormat format;
-	format.format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
-	format.width = p_size.x;
-	format.height = p_size.y;
-	format.depth = 1;
-	format.array_layers = 1;
-	format.mipmaps = 1;
-	format.samples = RD::TEXTURE_SAMPLES_1;
-	format.usage_bits = RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT |
-			RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT;
-	return p_rd->texture_create(format, RD::TextureView());
 }
 
 static uint8_t float_to_u8(float p_value) {
@@ -138,126 +104,48 @@ static bool compare_debug_projection(const Vector<uint8_t> &p_pixels, int p_widt
 	return r_bad_pixels == 0;
 }
 
-TEST_CASE("[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient") {
-	RenderingServer *rs = RenderingServer::get_singleton();
-	if (rs == nullptr) {
-		MESSAGE("Skipping test - Rendering server unavailable");
+TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Debug projection output matches golden gradient") {
+	// PR-11a-3a: drew a bare renderer through path (b) (deleted by PR-11a-3) and never ran ("Rendering server
+	// unavailable"). The same payload and view draw through the one route now (case C2b, gs_test_route_render.h) and the
+	// presented target is compared with the same golden gradient and tolerance. The painterly setter is gone: painterly is
+	// refused renderer-wide (PR-11b, OD-4a).
+	const Vector2i resolution(64, 64);
+	Projection projection;
+	projection.set_perspective(60.0f, 1.0f, 0.1f, 50.0f);
+	GsTestRouteRender route(GsRouteCase::C2B_WORLD, build_debug_gaussians(), Size2i(resolution), Transform3D(), projection,
+			"debug projection");
+	if (!route.is_valid()) {
+		FAIL(route.get_failure());
 		return;
 	}
-
-	ScopedGaussianManagerValidation manager_scope;
-	GaussianSplatManager *manager = manager_scope.get();
-	if (manager == nullptr) {
-		MESSAGE("Skipping test - GaussianSplatManager unavailable");
-		return;
-	}
-
-	bool owns_device = false;
-	RenderingDevice *primary_rd = manager->get_primary_rendering_device();
-	if (!primary_rd) {
-		primary_rd = rs->create_local_rendering_device();
-		owns_device = true;
-	}
-	if (primary_rd == nullptr) {
-		MESSAGE("Skipping test - Rendering device unavailable");
-		return;
-	}
-
-	Ref<GaussianSplatRenderer> renderer;
-	renderer.instantiate(primary_rd);
-	CHECK(renderer.is_valid());
-	if (!renderer.is_valid()) {
-		if (owns_device && primary_rd) {
-			memdelete(primary_rd);
-		}
-		return;
-	}
-	renderer->initialize();
-
+	Ref<GaussianSplatRenderer> renderer = route.get_renderer();
 	renderer->set_debug_show_projection_issues(true);
 	renderer->set_debug_show_tile_grid(false);
 	renderer->set_debug_show_overflow_tiles(false);
 	renderer->set_debug_show_density_heatmap(false);
-	renderer->set_painterly_enabled(false);
-
-	Ref<GaussianData> data = build_debug_gaussians();
-	renderer->set_max_splats(data->get_count());
-	bool data_set_ok = (renderer->set_gaussian_data(data) == OK);
-	CHECK(data_set_ok);
-	if (!data_set_ok) {
-		renderer.unref();
-		if (owns_device && primary_rd) {
-			memdelete(primary_rd);
-		}
+	if (!route.warm_up()) {
+		FAIL(route.get_failure());
 		return;
 	}
+	route.render_frame();
+	CHECK_MESSAGE(route.route_drew(), "the route must draw the debug frame");
 
-	const Vector2i resolution(64, 64);
-	const Transform3D camera_transform;
-	Projection projection;
-	projection.set_perspective(60.0f, 1.0f, 0.1f, 50.0f);
-
-	bool rendered = renderer->render_for_view(camera_transform, projection, RID(), resolution);
-	CHECK(rendered);
-	if (!rendered) {
-		renderer.unref();
-		if (owns_device && primary_rd) {
-			memdelete(primary_rd);
-		}
-		return;
-	}
-
-	RID target = create_validation_texture(primary_rd, resolution);
-	CHECK(target.is_valid());
-	if (!target.is_valid()) {
-		renderer.unref();
-		if (owns_device && primary_rd) {
-			memdelete(primary_rd);
-		}
-		return;
-	}
-
-	bool copy_ok = renderer->copy_final_texture_to_target(target, resolution);
-	CHECK(copy_ok);
-	if (!copy_ok) {
-		primary_rd->free(target);
-		renderer.unref();
-		if (owns_device && primary_rd) {
-			memdelete(primary_rd);
-		}
-		return;
-	}
-
-	Vector<uint8_t> pixel_data = primary_rd->texture_get_data(target, 0);
-	bool pixel_size_ok = (pixel_data.size() == resolution.x * resolution.y * 4);
+	const Vector<uint8_t> pixel_data = route.get_target().read_pixels();
+	const bool pixel_size_ok = (pixel_data.size() == resolution.x * resolution.y * 4);
 	CHECK(pixel_size_ok);
 	if (!pixel_size_ok) {
-		primary_rd->free(target);
-		renderer.unref();
-		if (owns_device && primary_rd) {
-			memdelete(primary_rd);
-		}
 		return;
 	}
-
 	int max_diff = 0;
 	int bad_pixels = 0;
 	const int tolerance = 2;
-	bool matched = compare_debug_projection(pixel_data, resolution.x, resolution.y, tolerance, max_diff, bad_pixels);
-
+	const bool matched = compare_debug_projection(pixel_data, resolution.x, resolution.y, tolerance, max_diff, bad_pixels);
 	if (!matched) {
 		String message = "Debug projection mismatch: bad_pixels=" + itos(bad_pixels) +
 				" max_diff=" + itos(max_diff) + " tolerance=" + itos(tolerance);
 		CHECK_MESSAGE(false, message);
 	}
-
-	if (target.is_valid()) {
-		primary_rd->free(target);
-	}
-	renderer.unref();
-	if (owns_device && primary_rd) {
-		memdelete(primary_rd);
-	}
+	route.check_no_path_b();
 }
 
 } // namespace TestGaussianSplatting
