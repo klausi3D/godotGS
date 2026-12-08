@@ -67,6 +67,19 @@
     },
     {
       "deletion_commit": null,
+      "display_path": "core/object/worker_thread_pool.cpp",
+      "last_touch_commit": "ea4b1b217d6a2198b1234be546b62aa18aebc81f",
+      "lines_added": 11,
+      "lines_deleted": 0,
+      "new_path": "core/object/worker_thread_pool.cpp",
+      "old_path": "core/object/worker_thread_pool.cpp",
+      "pre_deletion_commit": null,
+      "status": "M",
+      "subsystem": "core",
+      "touchpoints": []
+    },
+    {
+      "deletion_commit": null,
       "display_path": "drivers/d3d12/rendering_device_driver_d3d12.cpp",
       "last_touch_commit": "36f1435896143872214a6cc830fd0c8c811d25bb",
       "lines_added": 3,
@@ -601,9 +614,9 @@
   ],
   "engine_source_summary": {
     "deleted": 0,
-    "modified": 46,
+    "modified": 47,
     "renamed": 0,
-    "total_files": 46
+    "total_files": 47
   },
   "entries": [
     {
@@ -1056,6 +1069,19 @@
       "lines_deleted": 0,
       "new_path": "core/io/file_access_pack.h",
       "old_path": "core/io/file_access_pack.h",
+      "pre_deletion_commit": null,
+      "status": "M",
+      "subsystem": "core",
+      "touchpoints": []
+    },
+    {
+      "deletion_commit": null,
+      "display_path": "core/object/worker_thread_pool.cpp",
+      "last_touch_commit": "ea4b1b217d6a2198b1234be546b62aa18aebc81f",
+      "lines_added": 11,
+      "lines_deleted": 0,
+      "new_path": "core/object/worker_thread_pool.cpp",
+      "old_path": "core/object/worker_thread_pool.cpp",
       "pre_deletion_commit": null,
       "status": "M",
       "subsystem": "core",
@@ -2612,7 +2638,7 @@
       ]
     },
     "fork_base_commit": "876b290332ec6f2e6d173d08162a02aa7e6ca46d",
-    "head_commit": "0953778eeed958ebc8b263802e9058c4a13f7bd2",
+    "head_commit": "e9ba9174ec54bcc0221b04d1fac2eaae1b401359",
     "head_ref": "HEAD",
     "label": "Godot 4.5 stable fork-point commit",
     "rename_threshold": "70%",
@@ -2660,7 +2686,7 @@
       "name": "SConstruct"
     },
     {
-      "count": 5,
+      "count": 6,
       "name": "core"
     },
     {
@@ -2726,9 +2752,9 @@
   ],
   "summary": {
     "deleted": 37,
-    "modified": 115,
+    "modified": 116,
     "renamed": 0,
-    "total_files": 152
+    "total_files": 153
   },
   "warnings": []
 }
