@@ -133,7 +133,12 @@ growing the count:
   capped at `OTHER_DECLARATIONS_CEILING_UTC` (2026-12-30). The pattern set and
   both ceilings are sealed in `PATH_B_EXTENSION_SEAL`, so an eleventh pattern
   fails. The approval rows up to and including the extension's are sealed
-  (`MAX_EXPIRY_APPROVALS_SEALED = 3`).
+  (`MAX_EXPIRY_APPROVALS_SEALED = 3`). Only `unlaned_tests` declarations get
+  the extension; an `entries` row under one of the ten names does not.
+  **PR-11a-3 must remove the ten declarations.** The guard enforces only the
+  date bound (2027-01-13). The approval's other bound, "until the merge of
+  PR-11a-3", cannot be checked offline, so the PR-11a-3 reviewer checks that
+  the ten declarations are gone.
 
 These pins catch single-constant edits. A PR that edits the guard together with
 its constants (new seals, a deleted rule) cannot be stopped by any in-repo

@@ -1687,7 +1687,8 @@ def declaration_problems(kind: str, index: int, declaration: object, now: dateti
         # PR-Q4 review: the global ceiling is not the per-declaration rule. Only the sealed PATH_B_EXTENSION
         # patterns may reach PATH_B_EXTENSION_CEILING_UTC; every other declaration stops at
         # OTHER_DECLARATIONS_CEILING_UTC.
-        extended = declaration.get("test_case") in PATH_B_EXTENSION
+        # The extension was approved for the ten unlaned_tests declarations only, never for an entry.
+        extended = kind == "unlaned_tests" and declaration.get("test_case") in PATH_B_EXTENSION
         cap_name = "PATH_B_EXTENSION_CEILING_UTC" if extended else "OTHER_DECLARATIONS_CEILING_UTC"
         cap_raw = PATH_B_EXTENSION_CEILING_UTC if extended else OTHER_DECLARATIONS_CEILING_UTC
         cap = _parse_utc(cap_raw)
@@ -2100,7 +2101,10 @@ class QuarantineDeclarationContentRuleTests(unittest.TestCase):
     """
 
     def setUp(self) -> None:
-        self.now = datetime.now(timezone.utc)
+        # A FIXED clock below both per-declaration ceilings, so these synthetic tests do not start failing when the
+        # fixture dates pass. The committed manifest is still checked against the real clock
+        # (QuarantineManifestRatchetTests).
+        self.now = _parse_utc(OTHER_DECLARATIONS_CEILING_UTC) - timedelta(days=14)
         self.open_issue = sorted(ISSUES_VERIFIED_OPEN)[0]
 
     def _unlaned(self, **overrides) -> dict:
@@ -2178,7 +2182,9 @@ class QuarantineDeclarationContentRuleTests(unittest.TestCase):
                 self.assertIn("SILENT EXPIRY", out)
 
     def test_past_expiry_is_rejected(self) -> None:
-        out = self._problems("unlaned_tests", self._unlaned(expires_utc=_past_iso()))
+        out = self._problems(
+            "unlaned_tests", self._unlaned(expires_utc=(self.now - timedelta(days=1)).isoformat())
+        )
         self.assertIn("EXPIRED", out)
 
     def test_far_future_expiry_is_rejected_by_both_the_horizon_and_the_ceiling(self) -> None:
@@ -2257,6 +2263,16 @@ class QuarantineDeclarationContentRuleTests(unittest.TestCase):
             ),
             [],
         )
+
+    def test_entry_named_like_one_of_the_ten_does_not_get_the_extension(self) -> None:
+        # The approval covers the ten unlaned_tests declarations only; an entry under the same name keeps the
+        # other-declarations ceiling.
+        for pattern in sorted(PATH_B_EXTENSION):
+            with self.subTest(pattern=pattern):
+                out = self._problems(
+                    "entries", self._entry(test_case=pattern, expires_utc=PATH_B_EXTENSION_CEILING_UTC)
+                )
+                self.assertIn("OTHER_DECLARATIONS_CEILING_UTC", out)
 
     def test_the_ten_may_reach_the_extended_ceiling_and_no_further(self) -> None:
         for pattern in sorted(PATH_B_EXTENSION):
