@@ -131,6 +131,10 @@ public:
 
 	_FORCE_INLINE_ Ref<FileAccess> try_open_path(const String &p_path);
 	_FORCE_INLINE_ bool has_path(const String &p_path);
+	// GodotGS (#1632): whether p_path is an encrypted entry of a loaded pack. Opening such an entry
+	// decrypts the whole file into memory (FileAccessEncrypted), so a reader that pages a large file
+	// must refuse it instead of loading it whole on every open.
+	bool is_path_encrypted(const String &p_path) const;
 
 	_FORCE_INLINE_ int64_t get_size(const String &p_path);
 

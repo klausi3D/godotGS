@@ -2692,9 +2692,9 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Streami
 }
 
 // PR-Q4 (#906): "[GaussianSplatting][RequiresGPU] Resident-selected failure does not pivot into streaming" is
-// DELETED, not moved. Its only assertion was that a resident quantized world submission publishes the resident
-// instance contract through path (b), the resident direct publisher (route not NOT_FEASIBLE, backend policy resident,
-// buffers and contract ready), which PR-11a-3 deletes. Despite its name it never asserted the absence of a pivot.
+// DELETED, not moved. After streaming warm-up it checked that a resident quantized world submission keeps
+// instance_backend_policy "resident" and a route_uid other than COMMON_SKIP_RESIDENT_NOT_FEASIBLE (buffers and contract
+// ready), but only through path (b), the resident direct publisher PR-11a-3 deletes; quarantined, it never ran.
 
 // PR-Q6 (#906): runs in the required RendererPipeline batch on the chunk-streaming route (C2a, below). Before PR-Q6 two
 // of its eleven checks failed there: the orchestrator's PRIMARY layout validation accepted the overlapping chunks'

@@ -12,6 +12,16 @@ protected:
 	static void _bind_methods() {}
 
 public:
+	// N1b (#1549): the import option that chooses what the import writes. OUTPUT_FORMAT_STREAMABLE (the default) is the
+	// behaviour of format version 7: a plain source is baked into a streamable v3 HLOD copy, whose tree the HLOD route cannot
+	// read (hlod_file_backed_tree_needs_paged_bake). OUTPUT_FORMAT_PAGED_V4 writes a paged V4 package instead, which takes the
+	// HLOD route; a world over the route's CPU snapshot limit fails the import loudly and keeps the previous import.
+	static constexpr const char *OPTION_OUTPUT_FORMAT = "hlod/output_format";
+	enum OutputFormat {
+		OUTPUT_FORMAT_STREAMABLE = 0,
+		OUTPUT_FORMAT_PAGED_V4 = 1,
+	};
+
 	virtual String get_importer_name() const override;
 	virtual String get_visible_name() const override;
 	virtual void get_recognized_extensions(List<String> *p_extensions) const override;
@@ -31,7 +41,9 @@ public:
 	// 5: new plain/HLOD exports use explicit-layout world v3; legacy v1/v2 remain readable.
 	// 6: the bake snaps leaf centres to the HLOD route's exact cell-relative form (#1582); copies baked at 5 with
 	//    unquantized float centres are refused by the route (hlod_center_reconstruction_not_exact), so they re-import.
-	int get_format_version() const override { return 6; }
+	// 7: V4 paged packages import (#1549); before, the importer refused them with ERR_FILE_CORRUPT, so a V4 source whose
+	//    import failed at 6 imports again.
+	int get_format_version() const override { return 7; }
 	virtual int get_preset_count() const override;
 	virtual String get_preset_name(int p_idx) const override;
 	virtual void get_import_options(const String &p_path, List<ImportOption> *r_options, int p_preset) const override;

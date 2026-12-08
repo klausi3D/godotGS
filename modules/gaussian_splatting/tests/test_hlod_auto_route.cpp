@@ -16,6 +16,7 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/hlod_world_placement.h"
 #include "core/config/project_settings.h"
+#include "core/error/error_macros.h"
 #include "core/io/dir_access.h"
 #include "core/io/resource_saver.h"
 #include "core/object/message_queue.h"
@@ -72,11 +73,17 @@ TEST_CASE("[GaussianSplatting][HLOD] automatic route: the plan over tree x paylo
 					in.domain_refusal = domain;
 					const WorldPlan plan = plan_world(in);
 					const String what = vformat("kind=%d streaming=%d rigid=%d domain=%s", kind, int(streaming), int(rigid), domain ? domain : "none");
-					if (kind == 0 || kind == 3) {
-						// No snapshot-capable tree: exactly the routing from before (no snapshot, no reason, route_policy
-						// decides). A file-backed tree cannot be snapshotted, so it is not an HLOD-route world.
+					if (kind == 0) {
+						// No tree: exactly the routing from before (no snapshot, no reason, route_policy decides).
 						CHECK_MESSAGE(!plan.capture_snapshot, what);
 						CHECK_MESSAGE(plan.reason.is_empty(), what);
+						CHECK_MESSAGE(residency_hint_resident(streaming, plan.capture_snapshot) == !streaming, what);
+					} else if (kind == 3) {
+						// N1 (#1549): a file-backed tree cannot be snapshotted, so it is not an HLOD-route world, but it says
+						// so whatever the transform, domain and policy: route_policy decides, with the paged-bake reason.
+						CHECK_MESSAGE(!plan.capture_snapshot, what);
+						CHECK_MESSAGE(plan.reason == String("hlod_file_backed_tree_needs_paged_bake"), what);
+						CHECK_MESSAGE(plan.reason == String(gs_hlod_auto_route::FILE_BACKED_TREE_REASON), what);
 						CHECK_MESSAGE(residency_hint_resident(streaming, plan.capture_snapshot) == !streaming, what);
 					} else if (!rigid) {
 						CHECK_MESSAGE(!plan.capture_snapshot, what);
@@ -222,10 +229,34 @@ struct RouteResult {
 	bool auto_tree_candidate = false;
 	bool source_has_tree = false;
 	bool source_data_unchanged = false;
+	// N1 (#1549): refusals counted by file_backed_tree_refusals() and warnings naming the paged bake, over the case.
+	uint64_t file_backed_refusals = 0;
+	int file_backed_warnings = 0;
+};
+
+// Counts the engine warnings that name the paged-bake way for a file-backed tree.
+struct ScopedFileBackedWarnings : public ErrorHandlerList {
+	int count = 0;
+	static void capture(void *p_userdata, const char *, const char *, int, const char *p_error, const char *p_message, bool,
+			ErrorHandlerType p_type) {
+		if (p_type != ERR_HANDLER_WARNING) { return; }
+		const String text = String::utf8(p_error ? p_error : "") + String::utf8(p_message ? p_message : "");
+		if (text.contains("hlod_file_backed_tree_needs_paged_bake") && text.contains("save_hlod_paged()")) {
+			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->count;
+		}
+	}
+	ScopedFileBackedWarnings() {
+		errfunc = capture;
+		userdata = this;
+		add_error_handler(this);
+	}
+	~ScopedFileBackedWarnings() { remove_error_handler(this); }
 };
 
 static RouteResult run_case(const RouteCase &p_case) {
 	RouteResult result;
+	ScopedFileBackedWarnings file_backed_warnings;
+	const uint64_t file_backed_before = gs_hlod_auto_route::file_backed_tree_refusals().load();
 	SceneTree *tree = SceneTree::get_singleton();
 	Window *root = tree ? tree->get_root() : nullptr;
 	ProjectSettings *ps = ProjectSettings::get_singleton();
@@ -324,6 +355,8 @@ static RouteResult run_case(const RouteCase &p_case) {
 	ps->set_setting(wind_key, prev_wind);
 	ps->set_setting(effectors_key, prev_effectors);
 	if (had_budget) { ps->set_setting(MATERIALIZE_BUDGET_KEY, prev_budget); } else { ps->clear(MATERIALIZE_BUDGET_KEY); }
+	result.file_backed_refusals = gs_hlod_auto_route::file_backed_tree_refusals().load() - file_backed_before;
+	result.file_backed_warnings = file_backed_warnings.count;
 	result.has_snapshot = result.submission.hlod_snapshot.is_valid();
 	result.snapshot_paged = result.has_snapshot && result.submission.hlod_snapshot->is_paged();
 	result.submission.hlod_snapshot.unref();
@@ -419,11 +452,20 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 			const GaussianSplatSceneDirector::WorldSubmission &s = r.submission;
 			CHECK_MESSAGE(s.has_desired_residency_hint, what);
 			if (tree == Tree::NONE || tree == Tree::FILE_BACKED) {
-				// A world without a snapshot-capable tree is unchanged: route_policy's streaming hint, no snapshot, no
-				// reason, also with the cut on (a file-backed tree used to report hlod_requires_resident_complete_uninstanced_tree).
+				// A world without a snapshot-capable tree keeps route_policy's streaming hint and takes no snapshot. A
+				// tree-less one reports nothing; a file-backed tree reports why the route cannot read it, counted per
+				// submission and warned once with the way to a paged bake (N1, #1549: it used to keep its route silently).
 				CHECK_MESSAGE(!r.has_snapshot, what);
-				CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
 				CHECK_MESSAGE(s.desired_residency_hint == STREAMING, what);
+				if (tree == Tree::NONE) {
+					CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
+					CHECK_MESSAGE(r.file_backed_refusals == 0u, what);
+					CHECK_MESSAGE(r.file_backed_warnings == 0, what);
+				} else {
+					CHECK_MESSAGE(s.hlod_reason == String("hlod_file_backed_tree_needs_paged_bake"), what);
+					CHECK_MESSAGE(r.file_backed_refusals == 1u, what);
+					CHECK_MESSAGE(r.file_backed_warnings == 1, what, ": the refusal names the paged bake once");
+				}
 			} else {
 				// The automatic route: a snapshot and the resident backend, the world's HLOD submission whatever the nodes.
 				if (!r.has_snapshot) { FAIL(what, ": no HLOD snapshot, reason ", s.hlod_reason); continue; }

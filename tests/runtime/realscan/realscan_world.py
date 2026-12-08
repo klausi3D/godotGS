@@ -9,8 +9,12 @@ Three steps, each through production code, see README.md next to this file:
   2. bake:    realscan_bake.gd calls GaussianSplatHlodAutoTree.build();
   3. load:    the tool case "[RealScanTool] Export baked world node table" loads the baked
      world through ResourceLoader and exports its node table.
+With "tiled": true (large worlds: one scan in memory at a time) step 1 composes each source
+into its own tile world, then the tool case "[RealScanTool] Streaming merge ..." merges the
+tiles (optionally several copies of each) into the plain world chunk by chunk and verifies
+every splat against the GSQ quantization tolerance.
 
-Exit 0: all three steps completed and their reports were read back; 1: a step failed
+Exit 0: all steps completed and their reports were read back; 1: a step failed
 (summary.json names it); 2: usage or job error. Standard library only.
 Every output stays in the job's out_dir, which must lie outside the repository and
 must not overlap any scan's directory in either direction (after resolving links).
@@ -37,12 +41,16 @@ sys.path.insert(0, str(HERE.parent / "flythrough"))
 import world_cache  # noqa: E402
 
 SCHEMA = "godotgs-realscan-world-job/1"
-JOB_KEYS = {"schema", "out_dir", "name", "sources", "bake"}
+JOB_KEYS = {"schema", "out_dir", "name", "sources", "bake", "tiled"}
 SOURCE_KEYS = {"ply", "up", "ground", "offset", "yaw_deg", "half_extent", "y_min", "y_max"}
+TILED_SOURCE_KEYS = SOURCE_KEYS | {"copies"}
+WORLD_SOURCE_KEYS = {"world", "copies"}
+COPY_KEYS = {"yaw_deg", "offset"}
 BAKE_DEFAULTS = {"workers": 4, "codec": "gsq", "max_ram_gb": 12, "max_scratch_gb": 16,
                  "max_output_gb": 8, "deadline_s": 7200}
 COMPOSE_CASE = "*[RealScanTool] Compose plain GSQ world from real PLY job*"
 NODES_CASE = "*[RealScanTool] Export baked world node table*"
+MERGE_CASE = "*[RealScanTool] Streaming merge of plain GSQ worlds*"
 DOCTEST_SUMMARY = re.compile(r"test cases:\s*(\d+)\s*\|\s*(\d+) passed\s*\|\s*(\d+) failed")
 
 
@@ -75,9 +83,13 @@ def validate_job(job, repo):
     if type(job) is not dict:
         raise JobError("job must be a JSON object")
     if job.keys() - JOB_KEYS or {"schema", "out_dir", "sources"} - job.keys():
-        raise JobError(f"job keys must be {sorted(JOB_KEYS)} (name and bake optional)")
+        raise JobError(f"job keys must be {sorted(JOB_KEYS)} (name, bake and tiled optional)")
     if job["schema"] != SCHEMA:
         raise JobError(f"schema must be {SCHEMA}")
+    tiled = job.get("tiled", False)
+    if type(tiled) is not bool:
+        raise JobError("tiled must be true or false")
+    source_keys = TILED_SOURCE_KEYS if tiled else SOURCE_KEYS
     name = job.get("name", "world")
     if type(name) is not str or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", name):
         raise JobError("name must be 1-64 characters of [A-Za-z0-9_.-]")
@@ -90,15 +102,21 @@ def validate_job(job, repo):
     if type(sources) is not list or not sources:
         raise JobError("sources must be a non-empty list")
     for index, source in enumerate(sources):
-        if type(source) is not dict or source.keys() - SOURCE_KEYS or "ply" not in source:
-            raise JobError(f"source {index}: keys must be {sorted(SOURCE_KEYS)} with ply required")
-        ply = source["ply"]
-        if type(ply) is not str or not Path(ply).is_absolute() or not Path(ply).is_file():
-            raise JobError(f"source {index}: ply must be an absolute path of an existing file")
+        # Tiled mode also takes a ready tile: {"world": <plain GSQ world>, "copies": [...]}, e.g. a
+        # tile an earlier run composed (its scan may be gone). It is merged as it is.
+        is_world = tiled and type(source) is dict and "world" in source
+        keys = WORLD_SOURCE_KEYS if is_world else source_keys
+        scan_key = "world" if is_world else "ply"
+        if type(source) is not dict or source.keys() - keys or scan_key not in source:
+            raise JobError(f"source {index}: keys must be {sorted(keys)} with {scan_key} required"
+                           + ("" if tiled else " (copies and world need \"tiled\": true)"))
+        scan = source[scan_key]
+        if type(scan) is not str or not Path(scan).is_absolute() or not Path(scan).is_file():
+            raise JobError(f"source {index}: {scan_key} must be an absolute path of an existing file")
         # Either direction: out_dir inside a scan's directory, or a scan inside out_dir.
-        # The tool writes and deletes under out_dir, and scans are read-only.
-        if _overlap(out_dir, Path(ply).parent):
-            raise JobError(f"source {index}: out_dir and the scan's directory must not overlap (scans are read-only)")
+        # The tool writes and deletes under out_dir, and scans (and given tiles) are read-only.
+        if _overlap(out_dir, Path(scan).parent):
+            raise JobError(f"source {index}: out_dir and the {scan_key}'s directory must not overlap (inputs are read-only)")
         for key in ("up", "ground", "offset"):
             if key in source and not _vec3(source[key]):
                 raise JobError(f"source {index}: {key} must be [x, y, z]")
@@ -109,6 +127,14 @@ def validate_job(job, repo):
                 raise JobError(f"source {index}: {key} must be a finite number")
         if source.get("half_extent", 12.5) <= 0 or source.get("y_max", 30.0) <= source.get("y_min", -5.0):
             raise JobError(f"source {index}: half_extent must be > 0 and y_max > y_min")
+        if "copies" in source:
+            copies = source["copies"]
+            if type(copies) is not list or not copies:
+                raise JobError(f"source {index}: copies must be a non-empty list")
+            for c, copy in enumerate(copies):
+                if (type(copy) is not dict or copy.keys() - COPY_KEYS or ("yaw_deg" in copy and not _finite(copy["yaw_deg"]))
+                        or ("offset" in copy and not _vec3(copy["offset"]))):
+                    raise JobError(f"source {index} copy {c}: keys {sorted(COPY_KEYS)}, yaw_deg a finite number, offset [x, y, z]")
     bake = dict(BAKE_DEFAULTS)
     given = job.get("bake", {})
     if type(given) is not dict or given.keys() - BAKE_DEFAULTS.keys():
@@ -119,7 +145,68 @@ def validate_job(job, repo):
     for key in BAKE_DEFAULTS.keys() - {"codec"}:
         if type(bake[key]) is not int or not 0 < bake[key] <= 1 << 20:
             raise JobError(f"bake.{key} must be a positive integer")
-    return out_dir.resolve(), name, sources, bake
+    return out_dir.resolve(), name, sources, bake, tiled
+
+
+def compose_tiled(binary, out_dir, name, sources, plain, summary):
+    """Tiled step 1: one compose run per source, then the streaming merge. Returns the failed step or None."""
+    tiles_dir = out_dir / f"{name}.tiles"
+    tiles_dir.mkdir(exist_ok=True)
+    merge_report = plain.parent / (plain.stem + ".merge_report.json")  # C++: out.get_basename()
+    merge_report.unlink(missing_ok=True)
+    tiles, inputs = [], []
+    expected = 0
+    started = time.monotonic()
+    for index, source in enumerate(sources):
+        copies = source.get("copies", [{}])
+        if "world" in source:  # a ready tile: no compose; its count is the merge's to check
+            tiles.append({"tile": index, "world": source["world"], "copies": len(copies)})
+            inputs.append({"world": source["world"], "copies": copies})
+            expected = None
+            continue
+        tile = tiles_dir / f"tile_{index:03d}.gsplatworld"
+        tile_report = tiles_dir / f"tile_{index:03d}.tool_report.json"
+        tile_job = tiles_dir / f"tile_{index:03d}.compose_job.json"
+        for stale in (tile, tile_report):
+            stale.unlink(missing_ok=True)
+        placement = {k: v for k, v in source.items() if k != "copies"}
+        tile_job.write_text(json.dumps({"out": tile.as_posix(), "sources": [placement]}, indent=2), encoding="utf-8")
+        ok, wall, code, line = run_doctest(binary, COMPOSE_CASE, {"GS_REALSCAN_JOB": str(tile_job)},
+                                           tiles_dir / f"tile_{index:03d}.compose.log")
+        row = {"tile": index, "wall_s": round(wall, 1), "exit_code": code, "doctest": line}
+        tiles.append(row)
+        if not ok or not tile.is_file() or not tile_report.is_file():
+            summary["compose"] = {"tiles": tiles, "failed_tile": index}
+            return "compose"
+        report = read_json(tile_report)
+        row.update(input_splats=report.get("input_splats"), kept_splats=report.get("splat_count"),
+                   sh_degree=report.get("sh_degree"), tile_bytes=tile.stat().st_size, copies=len(copies))
+        if expected is not None:
+            expected += int(report.get("splat_count") or 0) * len(copies)
+        inputs.append({"world": tile.as_posix(), "copies": copies})
+    summary["compose"] = {"tiled": True, "wall_s": round(time.monotonic() - started, 1), "tiles": tiles,
+                          "input_splats": sum(int(t.get("input_splats") or 0) for t in tiles),
+                          "kept_splats": sum(int(t.get("kept_splats") or 0) for t in tiles)}
+    merge_job = out_dir / "merge_job.json"
+    merge_job.write_text(json.dumps({"out": plain.as_posix(), "inputs": inputs}, indent=2), encoding="utf-8")
+    ok, wall, code, line = run_doctest(binary, MERGE_CASE, {"GS_REALSCAN_MERGE_JOB": str(merge_job)}, out_dir / "merge.log")
+    summary["merge"] = {"wall_s": round(wall, 1), "exit_code": code, "doctest": line, "expected_splats": expected}
+    if not merge_report.is_file():
+        return "merge"
+    report = read_json(merge_report)
+    summary["merge"].update({k: report.get(k) for k in (
+        "splat_count", "chunk_count", "output_bytes", "merge_wall_s", "verify_wall_s", "verify_status",
+        "verify_paired", "verify_unpaired", "verify_outside_tolerance", "verify_bit_identical", "verify_error",
+        "writer_ram_peak_bytes")})
+    # The doctest verdict alone is not enough: the report must say the splats were checked and agree.
+    # With a ready tile the count comes from the tiles' headers, read by the merge, not from a compose report.
+    count = expected if expected is not None else report.get("splat_count")
+    if (not ok or not plain.is_file() or report.get("verify_status") != "within_tolerance" or type(count) is not int
+            or count <= 0 or report.get("splat_count") != count or report.get("verify_paired") != count
+            or report.get("verify_expected_splats", count) != count):
+        return "merge"
+    summary["compose"].update(sh_degree=report.get("sh_degree"), plain_bytes=plain.stat().st_size)
+    return None
 
 
 def run_doctest(binary, case, env_extra, log):
@@ -158,7 +245,7 @@ def main(argv=None):
     try:
         # The bytes that were validated are the bytes whose digest the summary records.
         job_bytes = args.job.read_bytes()
-        out_dir, name, sources, bake = validate_job(json.loads(job_bytes.decode("utf-8")), args.repo.resolve())
+        out_dir, name, sources, bake, tiled = validate_job(json.loads(job_bytes.decode("utf-8")), args.repo.resolve())
     except (OSError, ValueError) as exc:
         print(f"realscan_world: job error: {exc}", file=sys.stderr)
         return 2
@@ -181,20 +268,25 @@ def main(argv=None):
         print(f"realscan_world: {summary['status']}" + (f" (failed step: {step})" if step else ""))
         return 1 if step else 0
 
-    # 1. Compose.
+    # 1. Compose (tiled: compose per source, then merge).
     compose_job = out_dir / "compose_job.json"
     compose_report = plain.parent / (plain.stem + ".tool_report.json")  # C++: out.get_basename()
     for stale in (plain, compose_report, baked):
         stale.unlink(missing_ok=True)
-    compose_job.write_text(json.dumps({"out": plain.as_posix(), "sources": sources}, indent=2), encoding="utf-8")
-    ok, wall, code, line = run_doctest(binary, COMPOSE_CASE, {"GS_REALSCAN_JOB": str(compose_job)}, out_dir / "compose.log")
-    summary["compose"] = {"wall_s": round(wall, 1), "exit_code": code, "doctest": line}
-    if not ok or not plain.is_file() or not compose_report.is_file():
-        return finish("compose")
-    report = read_json(compose_report)
-    summary["compose"].update(input_splats=report.get("input_splats"), kept_splats=report.get("splat_count"),
-                              sources=report.get("sources"), sh_degree=report.get("sh_degree"),
-                              plain_bytes=plain.stat().st_size)
+    if tiled:
+        failed = compose_tiled(binary, out_dir, name, sources, plain, summary)
+        if failed:
+            return finish(failed)
+    else:
+        compose_job.write_text(json.dumps({"out": plain.as_posix(), "sources": sources}, indent=2), encoding="utf-8")
+        ok, wall, code, line = run_doctest(binary, COMPOSE_CASE, {"GS_REALSCAN_JOB": str(compose_job)}, out_dir / "compose.log")
+        summary["compose"] = {"wall_s": round(wall, 1), "exit_code": code, "doctest": line}
+        if not ok or not plain.is_file() or not compose_report.is_file():
+            return finish("compose")
+        report = read_json(compose_report)
+        summary["compose"].update(input_splats=report.get("input_splats"), kept_splats=report.get("splat_count"),
+                                  sources=report.get("sources"), sh_degree=report.get("sh_degree"),
+                                  plain_bytes=plain.stat().st_size)
 
     # 2. Bake. The fingerprint names the auto-tree builder sources of this checkout,
     # as build_auto_tree.py does; it is provenance, not a cache key.

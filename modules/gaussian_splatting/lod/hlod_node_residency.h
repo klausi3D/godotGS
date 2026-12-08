@@ -163,6 +163,7 @@ public:
 		uint32_t last_permanent_failure_node = UINT32_MAX;
 		bool last_permanent_failure_retry_exhausted = false;
 		uint64_t skipped_groups_total = 0; // Whole transitions that did not fit and were skipped.
+		uint64_t held_groups_total = 0; // #1654: RequestResult::held_groups summed over every reconciliation.
 		bool transitions_measured = false;
 		uint32_t protected_sibling_nodes = 0;
 		uint64_t abandoned_transitions_total = 0;
@@ -244,6 +245,7 @@ public:
 		uint32_t blocked_groups = 0; // A child failed (waiting for retry or permanently): the transition cannot complete.
 		uint32_t fragmented_groups = 0; // Deprecated: always zero with page-table allocation.
 		uint32_t pending_retire_groups = 0; // Skipped only because the needed pages are still retiring.
+		uint32_t held_groups = 0; // #1654: lower groups whose new placement waited behind a higher group's retirement wait.
 	};
 
 	// Sizes every table and the allocator. Fails (false) on an empty or inconsistent table. Resets all state;
@@ -505,6 +507,8 @@ private:
 		uint64_t blocked_signature = 0;
 		uint32_t head = UINT32_MAX, tail = UINT32_MAX;
 		bool active = false, suppressed = false, coarse_blocked = false;
+		// #1654: first frame of the current placement wait that retiring runs covered (UINT64_MAX: not waiting).
+		uint64_t retire_wait_since = UINT64_MAX;
 	};
 	Vector<Group> groups;
 	LocalVector<uint32_t> group_order;

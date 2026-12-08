@@ -184,16 +184,18 @@ QUARANTINE_ENTRIES_FINGERPRINT = (
 # comment above allows in the same PR (precedent: T4); --print-fingerprint refuses a split, so these values were
 # derived with unlaned_fingerprint() on the committed manifest. Previous values, for audit:
 # UNLANED_MAX_DECLARATIONS 5, UNLANED_MAX_TOTAL_COUNT 22.
-# 2026-12-30 expiry, PR-Q5, a SHRINK with no renewal: 21 -> 11 cases, 14 -> 11 declarations. LOST 10 cases, GAINED 0
-# (owner decisions of 2026-12-06). Seven RUN with a non-zero, constant assertion count (10/10 under --gs-gpu-test):
-# six [GaussianSplatting][RequiresGPU] * cases in the required RendererPipeline batch and "GPUBufferManager
+# 2026-12-30 expiry, PR-Q5, a SHRINK with no renewal: 21 -> 11 cases, 14 -> 11 declarations
+# on the tree merged with origin/master 8cad2f75210. LOST 10 cases, GAINED 0 (owner decisions of 2026-12-06).
+# Seven RUN with a non-zero, constant assertion count (10/10 under --gs-gpu-test): six
+# [GaussianSplatting][RequiresGPU] * cases in the required RendererPipeline batch and "GPUBufferManager
 # allocate_gaussian_buffer allocates the gaussian buffers only when true and keeps the sort buffers" (renamed) in the
 # required Lifetime batch. Three are DELETED: "Memory Defragmentation" (defragment() deliberately moves nothing, #73),
 # "GPU Sorting Performance" (a CPU clock does not time GPU passes) and "Streaming indices validate against buffer
 # capacity" (its counter is never incremented, #1646). [GPU Memory Stream]*, GPUBufferManager* and GPU Sorting
 # Performance leave the manifest; the catch-all keeps one case (static layout fallback) for PR-Q6. Previous values, for
 # audit: UNLANED_MAX_DECLARATIONS 14, UNLANED_MAX_TOTAL_COUNT 21.
-# 2026-12-30 expiry, PR-Q6, a SHRINK with no renewal: 11 -> 10 cases, 11 -> 10 declarations. LOST 1 case, GAINED 0:
+# 2026-12-30 expiry, PR-Q6, a SHRINK with no renewal: 11 -> 10 cases, 11 -> 10 declarations on the tree merged with
+# origin/master 33258a58cc8. LOST 1 case, GAINED 0:
 # "Static layout fallback publishes typed validator-aligned diagnostics" RUNS in the required RendererPipeline batch
 # once the orchestrator's PRIMARY layout validation rejects duplicate source indices as the streaming system does. The
 # [GaussianSplatting][RequiresGPU] * catch-all is empty and removed; what remains are the ten one-time extensions to
@@ -261,10 +263,12 @@ UNLANED_BASELINE: tuple[tuple[str, int], ...] = (
 # Re-pinned in PR-Q4 once the maintainer approval was posted: the ten extended declarations' reasons cite the approval
 # link and its accountability condition; set and expiries unchanged. Previous value, for audit:
 # 6ea361a44e7693cd5823136fa8fe5dbf5039038da824ab4a28c1170c71bc4527.
-# Re-pinned by PR-Q5: [GaussianSplatting][RequiresGPU] * 8 -> 1 and its reason, three declarations removed; no
-# expires_utc moved. Previous value, for audit: a96cfdb11d9377174fcd1c4bef699c800b1efb471950a3d0f02dae29ac9c2ef3.
-# Re-pinned by PR-Q6: the empty [GaussianSplatting][RequiresGPU] * catch-all removed; no expires_utc moved. Previous
-# value, for audit: 77b679ba17e0fd1ad284be1b2683e6d60e5757cdc9f0cd5e703a671161234d4a.
+# Re-pinned by PR-Q5 on the tree merged with origin/master 8cad2f75210: [GaussianSplatting][RequiresGPU] * 8 -> 1
+# and its reason, three declarations removed; no expires_utc moved. Previous value, for audit:
+# bdd99c4f8dc2f06360ffdd17084191fa3e406210cfc2176d1e7cb4200840b1d5.
+# Re-pinned by PR-Q6 on the tree merged with origin/master 33258a58cc8: the empty [GaussianSplatting][RequiresGPU] *
+# catch-all removed; no expires_utc moved. Previous value, for audit:
+# 6eb1ba7f24954ddce04bafe3b4272b072d499fbe7209d417971d426192f69f07.
 UNLANED_FINGERPRINT = (
     "ee3470dbafbe0ba9fa186321f51a27a08aeb1830b4162e26a110f2525c8bc67a"
 )
@@ -375,9 +379,12 @@ MAX_EXPIRY_APPROVALS: tuple[tuple[str, str], ...] = (
         "https://github.com/klausi3D/godotGS/pull/1640#issuecomment-7455010267",
     ),
 )
-MAX_EXPIRY_APPROVALS_SEALED = 1
+# Advanced 1 -> 3 by the PR-Q4 review: the 2026-12-30 row and the 2027-01-13 row are sealed, so re-dating the
+# one-time extension, or reusing its link for a second one, breaks the seal. Previous seal (1 row), for audit:
+# f4eac8d95d6dd4ea1e7b931cb8a7964b0f43e93b01d765d7dfec4c2027950671.
+MAX_EXPIRY_APPROVALS_SEALED = 3
 MAX_EXPIRY_APPROVALS_SEAL = (
-    "f4eac8d95d6dd4ea1e7b931cb8a7964b0f43e93b01d765d7dfec4c2027950671"
+    "11f560a0d4feb38b289e0848f824787ce213eb4e86de3c3f19c4792560720376"
 )
 MAINTAINER_APPROVAL_URL_RE = re.compile(
     r"^https://github\.com/klausi3D/godotGS/(?:pull|issues)/[0-9]+"
@@ -411,6 +418,38 @@ LANE_DUE_NO_RENEWAL: frozenset[str] = frozenset({
 })
 LANE_DUE_SEAL = (
     "1512a0303529734d027aae181e866335b970d2f5d89c0d1e23bfa5a3ff918dd9"
+)
+
+# Per-declaration ceilings (PR-Q4 review). MAX_EXPIRY_UTC is GLOBAL, but the raise to 2027-01-13 was granted for
+# exactly TEN named path (b) declarations (owner rules of 2026-12-06, approval row
+# MAX_EXPIRY_APPROVALS[PATH_B_EXTENSION_APPROVAL_INDEX]); every other declaration keeps 2026-12-30. Without this, an
+# eleventh declaration could take 2027-01-13 and only a routinely re-pinned fingerprint would notice.
+#   * each pattern in PATH_B_EXTENSION is capped at PATH_B_EXTENSION_CEILING_UTC, INDEPENDENTLY of MAX_EXPIRY_UTC, so
+#     a later ceiling raise does not give the ten a second renewal; every other declaration is capped at
+#     OTHER_DECLARATIONS_CEILING_UTC (declaration_problems);
+#   * the extension ceiling may not be later than the approval row that granted it;
+#   * the pattern set and both ceilings are hashed into PATH_B_EXTENSION_SEAL, so adding an eleventh pattern, or
+#     moving either ceiling, fails. Pins are PERMANENT, as with LANE_DUE_NO_RENEWAL: a pattern whose declaration
+#     PR-11a-3 deletes is simply inert. At sealing on 2026-12-07 all ten matched a committed declaration exactly.
+#     A later general raise that the maintainer approves for every declaration moves OTHER_DECLARATIONS_CEILING_UTC
+#     and re-seals; that seal edit is review-visible and needs its own approval row.
+PATH_B_EXTENSION_APPROVAL_INDEX = 2
+PATH_B_EXTENSION_CEILING_UTC = "2027-01-13T00:00:00Z"
+OTHER_DECLARATIONS_CEILING_UTC = "2026-12-30T00:00:00Z"
+PATH_B_EXTENSION: frozenset[str] = frozenset({
+    "[GaussianSplatting][RequiresGPU] Debug projection output matches golden gradient",
+    "[GaussianSplatting][RequiresGPU] RenderSceneInstance supports forced CPU sorting",
+    "[GaussianSplatting][RequiresGPU] Production metrics contract and perf gate reporting",
+    "[GaussianSplatting][RequiresGPU] Production metrics validation marks diagnostics-disabled mode",
+    "[GaussianSplatting][RequiresGPU] Raster path eligibility follows viewport output format",
+    "[GaussianSplatting][RequiresGPU] Final output copies between targets",
+    "[GaussianSplatting][RequiresGPU] Tile renderer composites into viewport render buffers",
+    "[GaussianSplatting][RequiresGPU] Scene composite keeps strict depth policy when cached depth is missing",
+    "[GaussianSplatting][RequiresGPU] Scene composite depth-test targets the presented viewport texture when scaling is disabled",
+    "[GaussianSplatting][RequiresGPU] Scene composite depth-test preserves the pipeline target when viewport scaling is active",
+})
+PATH_B_EXTENSION_SEAL = (
+    "0415dbc1c4e49464eae88d53f08ddb98b9d94bee293bd60b14e8e0d35954ccf1"
 )
 
 # ---------------------------------------------------------------------------
@@ -1473,6 +1512,63 @@ def lane_due_problems(
     return problems
 
 
+def path_b_extension_seal(other_ceiling_raw: object, extension_ceiling_raw: object, patterns: object) -> str:
+    """sha256 over both per-declaration ceilings and the sorted extension patterns."""
+    payload = json.dumps(
+        [other_ceiling_raw, extension_ceiling_raw, sorted(patterns)], separators=(",", ":")
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def path_b_extension_problems(
+    patterns: object,
+    other_ceiling_raw: object,
+    extension_ceiling_raw: object,
+    seal: object,
+    approvals: object,
+    approval_index: object,
+) -> list:
+    """The one-time extension covers exactly the sealed patterns, up to its own approval (PR-Q4)."""
+    if not isinstance(patterns, frozenset) or not all(isinstance(p, str) for p in patterns):
+        return [f"PATH_B_EXTENSION must be a frozenset of patterns, got {patterns!r}."]
+    other = _parse_utc(other_ceiling_raw)
+    extension = _parse_utc(extension_ceiling_raw)
+    if other is None or extension is None:
+        return [
+            f"OTHER_DECLARATIONS_CEILING_UTC={other_ceiling_raw!r} or PATH_B_EXTENSION_CEILING_UTC="
+            f"{extension_ceiling_raw!r} is not a parseable UTC timestamp. This fails closed."
+        ]
+    problems: list = []
+    granted = None
+    if (
+        isinstance(approvals, tuple)
+        and isinstance(approval_index, int)
+        and not isinstance(approval_index, bool)
+        and 0 <= approval_index < len(approvals)
+        and isinstance(approvals[approval_index], tuple)
+    ):
+        granted = _parse_utc(approvals[approval_index][0])
+    if granted is None:
+        problems.append(
+            f"PATH_B_EXTENSION_CEILING_UTC cannot be bounded: MAX_EXPIRY_APPROVALS[{approval_index!r}], the "
+            f"approval that granted the one-time extension, is missing or unparseable. This fails closed."
+        )
+    elif extension > granted:
+        problems.append(
+            f"PATH_B_EXTENSION_CEILING_UTC={extension_ceiling_raw} is later than "
+            f"{approvals[approval_index][0]}, the ceiling of the approval that granted the ONE-TIME extension. "
+            f"Moving it is a second renewal, which the approval excludes."
+        )
+    actual = path_b_extension_seal(other_ceiling_raw, extension_ceiling_raw, patterns)
+    if actual != seal:
+        problems.append(
+            f"PATH_B_EXTENSION_SEAL does not match PATH_B_EXTENSION, PATH_B_EXTENSION_CEILING_UTC and "
+            f"OTHER_DECLARATIONS_CEILING_UTC (got {actual}). The extension was approved for exactly ten named "
+            f"declarations; adding a pattern, or moving either ceiling, needs the maintainer's written approval."
+        )
+    return problems
+
+
 def _perturb(value: object) -> object:
     """Return a value that is JSON-different from `value`, whatever its type.
 
@@ -1602,6 +1698,31 @@ def declaration_problems(kind: str, index: int, declaration: object, now: dateti
                 f"ceiling is pinned in the guard and renewing is a deliberate two-file diff. Do "
                 f"NOT raise MAX_EXPIRY_UTC to make this pass: a raise needs the maintainer's "
                 f"written approval, linked in MAX_EXPIRY_APPROVALS."
+            )
+        # PR-Q4 review: the global ceiling is not the per-declaration rule. Only the sealed PATH_B_EXTENSION
+        # patterns may reach PATH_B_EXTENSION_CEILING_UTC; every other declaration stops at
+        # OTHER_DECLARATIONS_CEILING_UTC.
+        # The extension was approved for the ten unlaned_tests declarations only, never for an entry.
+        extended = kind == "unlaned_tests" and declaration.get("test_case") in PATH_B_EXTENSION
+        cap_name = "PATH_B_EXTENSION_CEILING_UTC" if extended else "OTHER_DECLARATIONS_CEILING_UTC"
+        cap_raw = PATH_B_EXTENSION_CEILING_UTC if extended else OTHER_DECLARATIONS_CEILING_UTC
+        cap = _parse_utc(cap_raw)
+        if cap is None:
+            problems.append(
+                f"{label} cannot be checked against its per-declaration ceiling: the pinned "
+                f"{cap_name}={cap_raw!r} is not a parseable ISO-8601 UTC timestamp. This fails closed."
+            )
+        elif expires > cap:
+            problems.append(
+                f"{label} 'expires_utc' {expires_raw} is beyond {cap_name}={cap_raw}. "
+                + (
+                    "The ten path (b) declarations were extended ONCE, to this date at most; a second "
+                    "renewal is excluded by the approval."
+                    if extended
+                    else "MAX_EXPIRY_UTC was raised only for the ten declarations named in PATH_B_EXTENSION; "
+                    "every other declaration keeps this ceiling. Do not add a pattern to PATH_B_EXTENSION to "
+                    "make this pass: that needs the maintainer's written approval."
+                )
             )
 
     risk = declaration.get("risk")
@@ -1931,6 +2052,17 @@ class QuarantineManifestRatchetTests(unittest.TestCase):
         )
         self.assertEqual(problems, [], "\n  " + "\n  ".join(problems))
 
+    def test_one_time_extension_covers_only_the_ten_sealed_declarations(self) -> None:
+        problems = path_b_extension_problems(
+            PATH_B_EXTENSION,
+            OTHER_DECLARATIONS_CEILING_UTC,
+            PATH_B_EXTENSION_CEILING_UTC,
+            PATH_B_EXTENSION_SEAL,
+            MAX_EXPIRY_APPROVALS,
+            PATH_B_EXTENSION_APPROVAL_INDEX,
+        )
+        self.assertEqual(problems, [], "\n  " + "\n  ".join(problems))
+
     def test_pinned_time_and_size_constants_are_evaluable(self) -> None:
         """A pin that cannot be evaluated disables the rule it enforces.
 
@@ -1984,7 +2116,10 @@ class QuarantineDeclarationContentRuleTests(unittest.TestCase):
     """
 
     def setUp(self) -> None:
-        self.now = datetime.now(timezone.utc)
+        # A FIXED clock below both per-declaration ceilings, so these synthetic tests do not start failing when the
+        # fixture dates pass. The committed manifest is still checked against the real clock
+        # (QuarantineManifestRatchetTests).
+        self.now = _parse_utc(OTHER_DECLARATIONS_CEILING_UTC) - timedelta(days=14)
         self.open_issue = sorted(ISSUES_VERIFIED_OPEN)[0]
 
     def _unlaned(self, **overrides) -> dict:
@@ -1998,7 +2133,8 @@ class QuarantineDeclarationContentRuleTests(unittest.TestCase):
             "issue_url": f"https://github.com/klausi3D/godotGS/issues/{self.open_issue}",
             "owner": "klausi3D",
             "risk": "R1",
-            "expires_utc": MAX_EXPIRY_UTC,
+            # Not one of the ten PATH_B_EXTENSION declarations, so its ceiling is the per-declaration one.
+            "expires_utc": OTHER_DECLARATIONS_CEILING_UTC,
         }
         declaration.update(overrides)
         return declaration
@@ -2061,7 +2197,9 @@ class QuarantineDeclarationContentRuleTests(unittest.TestCase):
                 self.assertIn("SILENT EXPIRY", out)
 
     def test_past_expiry_is_rejected(self) -> None:
-        out = self._problems("unlaned_tests", self._unlaned(expires_utc=_past_iso()))
+        out = self._problems(
+            "unlaned_tests", self._unlaned(expires_utc=(self.now - timedelta(days=1)).isoformat())
+        )
         self.assertIn("EXPIRED", out)
 
     def test_far_future_expiry_is_rejected_by_both_the_horizon_and_the_ceiling(self) -> None:
@@ -2125,6 +2263,57 @@ class QuarantineDeclarationContentRuleTests(unittest.TestCase):
         with mock.patch.object(module, "MAX_EXPIRY_UTC", "not a timestamp"):
             out = self._problems("unlaned_tests", declaration)
         self.assertIn("MAX_EXPIRY_UTC", out)
+        self.assertIn("fails closed", out)
+
+    # -- PR-Q4 review: per-declaration ceilings ------------------------------
+    def test_eleventh_declaration_cannot_take_the_extended_ceiling(self) -> None:
+        # (a) The global MAX_EXPIRY_UTC allows 2027-01-13, but a declaration outside PATH_B_EXTENSION does not.
+        out = self._problems("unlaned_tests", self._unlaned(expires_utc=PATH_B_EXTENSION_CEILING_UTC))
+        self.assertIn("OTHER_DECLARATIONS_CEILING_UTC", out)
+        self.assertNotIn("is beyond the pinned MAX_EXPIRY_UTC", out)
+        # Boundary: the other-declarations ceiling itself is accepted.
+        self.assertEqual(
+            declaration_problems(
+                "unlaned_tests", 0, self._unlaned(expires_utc=OTHER_DECLARATIONS_CEILING_UTC), self.now
+            ),
+            [],
+        )
+
+    def test_entry_named_like_one_of_the_ten_does_not_get_the_extension(self) -> None:
+        # The approval covers the ten unlaned_tests declarations only; an entry under the same name keeps the
+        # other-declarations ceiling.
+        for pattern in sorted(PATH_B_EXTENSION):
+            with self.subTest(pattern=pattern):
+                out = self._problems(
+                    "entries", self._entry(test_case=pattern, expires_utc=PATH_B_EXTENSION_CEILING_UTC)
+                )
+                self.assertIn("OTHER_DECLARATIONS_CEILING_UTC", out)
+
+    def test_the_ten_may_reach_the_extended_ceiling_and_no_further(self) -> None:
+        for pattern in sorted(PATH_B_EXTENSION):
+            with self.subTest(pattern=pattern):
+                at_ceiling = self._unlaned(test_case=pattern, expires_utc=PATH_B_EXTENSION_CEILING_UTC)
+                self.assertEqual(declaration_problems("unlaned_tests", 0, at_ceiling, self.now), [])
+                # (c) one day past the extension is a second renewal.
+                late = (_parse_utc(PATH_B_EXTENSION_CEILING_UTC) + timedelta(days=1)).isoformat()
+                out = self._problems("unlaned_tests", self._unlaned(test_case=pattern, expires_utc=late))
+                self.assertIn("PATH_B_EXTENSION_CEILING_UTC", out)
+
+    def test_extension_ceiling_holds_even_if_the_global_ceiling_is_raised(self) -> None:
+        # (c) A later approved MAX_EXPIRY_UTC raise must not quietly renew the ten a second time.
+        module = sys.modules[__name__]
+        pattern = sorted(PATH_B_EXTENSION)[0]
+        late = (_parse_utc(PATH_B_EXTENSION_CEILING_UTC) + timedelta(days=14)).isoformat()
+        with mock.patch.object(module, "MAX_EXPIRY_UTC", "2027-03-01T00:00:00Z"):
+            out = self._problems("unlaned_tests", self._unlaned(test_case=pattern, expires_utc=late))
+        self.assertIn("PATH_B_EXTENSION_CEILING_UTC", out)
+        self.assertNotIn("MAX_EXPIRY_UTC=", out)
+
+    def test_unparseable_per_declaration_ceiling_fails_closed(self) -> None:
+        module = sys.modules[__name__]
+        with mock.patch.object(module, "OTHER_DECLARATIONS_CEILING_UTC", "soon"):
+            out = self._problems("unlaned_tests", self._unlaned(expires_utc="2026-12-01T00:00:00Z"))
+        self.assertIn("OTHER_DECLARATIONS_CEILING_UTC", out)
         self.assertIn("fails closed", out)
 
 
@@ -2238,6 +2427,67 @@ class CeilingApprovalAndLaneDueTests(unittest.TestCase):
         ):
             with self.subTest(mutation=name):
                 self.assertNotEqual(approval_seal_problems(floor, approvals, count, seal), [])
+
+    def test_committed_extension_approval_row_is_sealed(self) -> None:
+        # PR-Q4 review: the 2027-01-13 row is inside the sealed prefix, so re-dating it, or reusing its link
+        # for a second extension in place of a new approval, fails against the COMMITTED seal.
+        self.assertGreater(MAX_EXPIRY_APPROVALS_SEALED, PATH_B_EXTENSION_APPROVAL_INDEX)
+        floor = MAX_EXPIRY_UNAPPROVED_CEILING_UTC
+        committed = MAX_EXPIRY_APPROVALS
+        self.assertEqual(
+            approval_seal_problems(floor, committed, MAX_EXPIRY_APPROVALS_SEALED, MAX_EXPIRY_APPROVALS_SEAL), []
+        )
+        ceiling, url = committed[PATH_B_EXTENSION_APPROVAL_INDEX]
+        for name, row in (
+            ("extension re-dated", ("2027-01-31T00:00:00Z", url)),
+            ("link swapped", (ceiling, "https://github.com/klausi3D/godotGS/pull/1640#issuecomment-1")),
+        ):
+            with self.subTest(mutation=name):
+                mutated = tuple(
+                    row if index == PATH_B_EXTENSION_APPROVAL_INDEX else existing
+                    for index, existing in enumerate(committed)
+                )
+                out = "\n".join(
+                    approval_seal_problems(floor, mutated, MAX_EXPIRY_APPROVALS_SEALED, MAX_EXPIRY_APPROVALS_SEAL)
+                )
+                self.assertIn("MAX_EXPIRY_APPROVALS_SEAL does not match", out)
+
+    # -- PR-Q4 review: the one-time extension's sealed pattern set -------------
+    EXT_OTHER = "2026-12-30T00:00:00Z"
+    EXT_CEILING = "2027-01-13T00:00:00Z"
+    EXT_PINS = frozenset({"[A] one", "[A] two"})
+    EXT_APPROVALS = (
+        ("2026-11-30T00:00:00Z", URL_A),
+        ("2026-12-30T00:00:00Z", URL_B),
+        ("2027-01-13T00:00:00Z", "https://github.com/klausi3D/godotGS/pull/1640#issuecomment-2"),
+    )
+
+    def _extension(self, pins=None, other=None, ceiling=None, seal=None, approvals=None, index=2) -> str:
+        pins = self.EXT_PINS if pins is None else pins
+        other = self.EXT_OTHER if other is None else other
+        ceiling = self.EXT_CEILING if ceiling is None else ceiling
+        seal = path_b_extension_seal(self.EXT_OTHER, self.EXT_CEILING, self.EXT_PINS) if seal is None else seal
+        approvals = self.EXT_APPROVALS if approvals is None else approvals
+        return "\n".join(path_b_extension_problems(pins, other, ceiling, seal, approvals, index))
+
+    def test_extension_seal_accepts_the_sealed_state(self) -> None:
+        self.assertEqual(self._extension(), "")
+
+    def test_extension_pattern_added_without_reseal_is_rejected(self) -> None:
+        # (b)
+        out = self._extension(pins=self.EXT_PINS | {"[A] eleven"})
+        self.assertIn("PATH_B_EXTENSION_SEAL does not match", out)
+
+    def test_extension_ceilings_cannot_move_without_reseal(self) -> None:
+        self.assertIn("PATH_B_EXTENSION_SEAL does not match", self._extension(other="2027-01-13T00:00:00Z"))
+        self.assertIn("PATH_B_EXTENSION_SEAL does not match", self._extension(ceiling="2027-01-10T00:00:00Z"))
+
+    def test_extension_ceiling_cannot_pass_its_approval_even_resealed(self) -> None:
+        late = "2027-01-31T00:00:00Z"
+        out = self._extension(ceiling=late, seal=path_b_extension_seal(self.EXT_OTHER, late, self.EXT_PINS))
+        self.assertIn("later than", out)
+        self.assertIn("fails closed", self._extension(approvals=self.EXT_APPROVALS[:2]))
+        self.assertIn("fails closed", self._extension(other="soon"))
 
 
 class IssueVerificationFreshnessTests(unittest.TestCase):

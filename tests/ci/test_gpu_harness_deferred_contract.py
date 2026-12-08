@@ -138,14 +138,15 @@ GATE_PATH = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 # (test_renderer_pipeline.h) is DELETED, not moved or excused: its only assertion was the resident quantized
 # publication of path (b), which PR-11a-3 deletes. Previous fingerprint, for audit:
 # c5015fafe43e24f9776cd94e88f3f95bbb1525618f012f7ef823f8fdd9e4d655.
-# Re-pinned by PR-Q5 (SHRINK, 28 -> 19; owner decisions of 2026-12-06): six test_renderer_pipeline.h cases are retagged
+# Re-pinned by PR-Q5 (SHRINK, 28 -> 19 on the tree merged with origin/master 8cad2f75210; owner decisions of
+# 2026-12-06): six test_renderer_pipeline.h cases are retagged
 # [GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] (one renamed) and run in the required RendererPipeline
 # batch by exact phrases; the renamed GPUBufferManager allocate_gaussian_buffer case runs in the required Lifetime
 # batch; "GPU Sorting Performance" and "Streaming indices validate against buffer capacity" are DELETED. Previous
 # fingerprint, for audit: 9e176214e358013906e7c0972feae0f0875e77726723e1b212c361ed49b4bee1.
-# Re-pinned by PR-Q6 (SHRINK, 19 -> 18): "Static layout fallback publishes typed validator-aligned diagnostics"
-# (test_renderer_pipeline.h) is retagged [GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] and runs in the
-# required RendererPipeline batch once the orchestrator's PRIMARY layout validation is aligned with the streaming
+# Re-pinned by PR-Q6 (SHRINK, 19 -> 18 on the tree merged with origin/master 33258a58cc8): "Static layout fallback
+# publishes typed validator-aligned diagnostics" (test_renderer_pipeline.h) is retagged
+# [GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] and runs in the required RendererPipeline batch once the orchestrator's PRIMARY layout validation is aligned with the streaming
 # system's. Previous fingerprint, for audit: edfdfaadf9b73c939049b6e09f9aacf5c425887ca22a49521f2ca11cc729c23b.
 BACKLOG_MAX_ENTRIES = 18
 BACKLOG_FINGERPRINT = "3d491950f29da8e02b87a7e9874b67da1090e4962f8cdeed5d4647eff305f764"

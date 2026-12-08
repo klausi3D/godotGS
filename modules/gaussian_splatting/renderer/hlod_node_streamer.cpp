@@ -2434,6 +2434,7 @@ void HlodNodeStreamer::update(RenderingDevice *p_device, const Buffers &p_buffer
 			requested.blocked_groups += part.blocked_groups;
 			requested.fragmented_groups += part.fragmented_groups;
 			requested.pending_retire_groups += part.pending_retire_groups;
+			requested.held_groups += part.held_groups;
 		}
 	}
 	for (const auto &ticket : tickets_scratch) {
@@ -2616,6 +2617,7 @@ void HlodNodeStreamer::refresh_telemetry() {
 														   "read, validation or upload failed repeatedly"));
 	}
 	telemetry.skipped_groups_total = s.skipped_groups_total;
+	telemetry.held_groups_total = s.held_groups_total;
 	telemetry.pressure_measured = s.pressure_measured;
 	telemetry.pages_free = s.pages_free;
 	telemetry.largest_free_run = s.largest_free_run;
