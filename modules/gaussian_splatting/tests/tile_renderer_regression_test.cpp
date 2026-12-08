@@ -1,6 +1,7 @@
 #include "../renderer/splat_ref_encoding.h"
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
+#include "core/io/dir_access.h"
 #include "core/math/vector2i.h"
 #include "core/math/vector3.h"
 #include "core/object/ref_counted.h"
@@ -1644,6 +1645,19 @@ TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_hlod_con
     const String output = OS::get_singleton()->get_temp_path().path_join(
             "godotgs_hlod_content_capture_" + itos(OS::get_singleton()->get_process_id()) + "_" +
             itos(OS::get_singleton()->get_ticks_usec()));
+    // The capture directory lives in the OS temp dir (hard-coded /tmp on Linux); remove it
+    // on every exit path once the renderer that writes it is gone.
+    struct CaptureDirectoryScope {
+        String path;
+        ~CaptureDirectoryScope() {
+            Ref<DirAccess> directory = DirAccess::open(path);
+            if (directory.is_valid()) {
+                directory->erase_contents_recursive();
+                directory.unref();
+                DirAccess::remove_absolute(path);
+            }
+        }
+    } capture_directory_scope{ output };
     OS::get_singleton()->set_environment("GS_RECORD_LOSS_OUTPUT", output);
 
     TestResult result;

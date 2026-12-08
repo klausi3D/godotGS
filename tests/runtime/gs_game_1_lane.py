@@ -7,6 +7,7 @@ Exit 0 measured; 1 failure; 2 invalid; 3 not run; 75 contention void (workflow).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -53,8 +54,13 @@ def semantic_job():
     return job
 
 
-def prepare_world(binary, cache_root, out, prime):
-    """Use the existing flock/auto-tree producer and immutable complete cache key."""
+def prepare_world(binary, cache_root, out, prime, leases):
+    """Use the existing flock/auto-tree producer and immutable complete cache key.
+
+    `leases` (a contextlib.ExitStack) receives the key's shared lease, taken while
+    `.lock` is still held: the caller keeps it open until its last runtime arm, so
+    the runner's disk hygiene cannot delete the key the arms load (PR #1655).
+    """
     job = semantic_job()
     fingerprint = cache.source_fingerprint(ROOT, tuple(cache.GENERATOR_SOURCES) + tuple(cache.TREE_SOURCES))
     # The plain input's encoding is part of the world id (world_cache.world_id), so
@@ -117,6 +123,7 @@ def prepare_world(binary, cache_root, out, prime):
                 if directory.exists():
                     raise dispatch.LaneError("INVALID: incomplete cache key exists; inspect it before re-prime", 2)
                 staging.rename(directory)
+        leases.enter_context(cache.key_lease(directory))
         complete = json.loads(marker.read_text(encoding="utf-8"))
         if complete.get("key") != key:
             raise dispatch.LaneError("INVALID: cache provenance mismatch", 2)
@@ -219,9 +226,11 @@ def execute(args):
     try:
         if not args.godot_binary.is_file():
             raise dispatch.LaneError("NOT_RUN: optimized tests=yes binary absent", 3)
-        world, bake, complete = prepare_world(args.godot_binary.resolve(), args.cache_root.resolve(), out,
-                                              args.prime_world_cache)
-        with tempfile.TemporaryDirectory(prefix="gs-game-1-project-") as temporary:
+        # The key lease stays held until every arm that loads `world` has ended.
+        with contextlib.ExitStack() as leases, \
+                tempfile.TemporaryDirectory(prefix="gs-game-1-project-") as temporary:
+            world, bake, complete = prepare_world(args.godot_binary.resolve(), args.cache_root.resolve(), out,
+                                                  args.prime_world_cache, leases)
             project = Path(temporary)
             shutil.copyfile(HERE / "gs_game_1_project/project.godot", project / "project.godot")
             plan = {"world": str(world), "control": "none", "dynamics": True,

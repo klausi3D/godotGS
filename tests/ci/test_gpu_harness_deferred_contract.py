@@ -126,15 +126,37 @@ GATE_PATH = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 # token precedes ][RequiresGPU]), and "Phase 1 Integration - Basic Components" in the Integration
 # batch (#910). Previous fingerprint, for audit:
 # 0ad5379ba49d6c3c869e91139fc706fff4d2fd011bfc06b141a8f6c1d5b3adae.
-# Re-pinned by one-route PR-11a-3a (legitimate SHRINK, 46 -> 36). Ten cases leave the backlog by executing with
-# assertions, none by deletion: the bare-renderer cases of test_renderer_pipeline.h (9) and test_render_validation.h (1)
-# that drew through path (b) and never ran now draw through the one route on a real present target and run in the new
-# required RoutePipelineSceneTree batch ([GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU]). One of them is
-# renamed with a changed property ("Raster path eligibility follows viewport output format" -> "Raster output is the
-# storage RGBA8 for LDR and HDR views and both present"). Previous fingerprint, for audit:
-# e7f9ee90b1b7b0466981b5ffd7cf3ad8698082292cda523653ce32b3030e575f.
-BACKLOG_MAX_ENTRIES = 36
-BACKLOG_FINGERPRINT = "6345a15ba8b2f850941caefc50e645ec3595914b3532237f5f0795654a212e01"
+# Re-pinned by the 2026-12-30 quarantine-expiry PR-Q2 (legitimate SHRINK, 46 -> 34). Twelve test_renderer_pipeline.h
+# host/cull/sort cases leave the backlog by executing with assertions in the required RendererPipeline batch (#906),
+# retagged [RendererPipeline][SceneTree] so the listener gives them a RenderingServer under --gs-gpu-test. Previous
+# fingerprint, for audit: e7f9ee90b1b7b0466981b5ffd7cf3ad8698082292cda523653ce32b3030e575f.
+# Re-pinned by PR-Q3 (legitimate SHRINK, 34 -> 29): the five render-thread dispatch cases leave the [RequiresGPU]
+# corpus. They need no GPU but a RenderingServer with its own render thread, which gs_test_threaded_rendering_server.h
+# builds; they run with assertions in the strict headless GaussianSplatting [RenderThread] lane. Previous fingerprint,
+# for audit: cf0074108bc1d711d978a710553870964ea259f973a6e0ca1ab6373b495a99ed.
+# Re-pinned by PR-Q4 (SHRINK by deletion, 29 -> 28): "Resident-selected failure does not pivot into streaming"
+# (test_renderer_pipeline.h) is DELETED, not moved or excused: its only assertion was the resident quantized
+# publication of path (b), which PR-11a-3 deletes. Previous fingerprint, for audit:
+# c5015fafe43e24f9776cd94e88f3f95bbb1525618f012f7ef823f8fdd9e4d655.
+# Re-pinned by PR-Q5 (SHRINK, 28 -> 19 on the tree merged with origin/master 8cad2f75210; owner decisions of
+# 2026-12-06): six test_renderer_pipeline.h cases are retagged
+# [GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] (one renamed) and run in the required RendererPipeline
+# batch by exact phrases; the renamed GPUBufferManager allocate_gaussian_buffer case runs in the required Lifetime
+# batch; "GPU Sorting Performance" and "Streaming indices validate against buffer capacity" are DELETED. Previous
+# fingerprint, for audit: 9e176214e358013906e7c0972feae0f0875e77726723e1b212c361ed49b4bee1.
+# Re-pinned by PR-Q6 (SHRINK, 19 -> 18 on the tree merged with origin/master 33258a58cc8): "Static layout fallback
+# publishes typed validator-aligned diagnostics" (test_renderer_pipeline.h) is retagged
+# [GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] and runs in the required RendererPipeline batch once the orchestrator's PRIMARY layout validation is aligned with the streaming
+# system's. Previous fingerprint, for audit: edfdfaadf9b73c939049b6e09f9aacf5c425887ca22a49521f2ca11cc729c23b.
+# Re-pinned by one-route PR-11a-3a (legitimate SHRINK, 18 -> 8 on the tree merged with origin/master 5dd86d348ec). Ten
+# cases leave the backlog by executing with assertions, none by deletion: the path (b) cases of the one-time quarantine
+# extension, test_renderer_pipeline.h (9) and test_render_validation.h (1), draw through the one route on a real present
+# target and run in the new required RoutePipelineSceneTree batch ([GaussianSplatting][RoutePipeline][SceneTree]
+# [RequiresGPU]). One of them is replaced with a changed property ("Raster path eligibility follows viewport output
+# format" -> "Raster output is the storage RGBA8 for LDR and HDR views and both present"). Previous fingerprint, for
+# audit: 3d491950f29da8e02b87a7e9874b67da1090e4962f8cdeed5d4647eff305f764.
+BACKLOG_MAX_ENTRIES = 8
+BACKLOG_FINGERPRINT = "5d3e7153983f9a8acf4ce93d195660fad6878c9e58c9ac00412c81c1a72d779e"
 
 
 # ---------------------------------------------------------------------------

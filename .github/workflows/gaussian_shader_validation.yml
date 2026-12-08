@@ -66,6 +66,13 @@ jobs:
           fetch-depth: 0
           set-safe-directory: false
 
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        working-directory: repo
+        run: python3 tests/ci/runner_disk_hygiene.py start
+
       - name: Verify local Python availability
         run: |
           if ! command -v python3 >/dev/null 2>&1; then
@@ -140,3 +147,9 @@ jobs:
             ${{ runner.temp }}/gaussian_shader_validation/summary.json
             ${{ runner.temp }}/gaussian_shader_validation/spv
           if-no-files-found: warn
+
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        working-directory: repo
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish

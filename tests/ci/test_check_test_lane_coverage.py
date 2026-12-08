@@ -27,6 +27,7 @@ import importlib.util
 import sys
 import unittest
 from dataclasses import replace
+from unittest import mock
 from pathlib import Path
 
 CI_DIR = Path(__file__).resolve().parent
@@ -107,7 +108,10 @@ class DeclarationCounts(unittest.TestCase):
     def test_shipped_declarations_are_well_formed(self):
         declarations, problems = GUARD._load_unlaned_declarations()
         self.assertEqual(problems, [])
-        self.assertTrue(declarations)
+        # One-route PR-11a-3a emptied unlaned_tests (the ten path (b) cases run). An empty manifest is well formed
+        # only while nothing is stranded; test_declared_counts_equal_the_real_stranded_counts checks the counts.
+        if not declarations:
+            self.assertEqual(GUARD.analyze().stranded, [], "an empty manifest must mean nothing is stranded")
         for entry in declarations:
             self.assertIsInstance(entry["count"], int)
             self.assertGreaterEqual(entry["count"], 1)
@@ -140,15 +144,14 @@ class DeclarationCounts(unittest.TestCase):
         the same stale-fixture shape #663 removed from the sibling lane tests.
         The property under test is about trailing-wildcard families in general,
         so derive the subject from whatever the manifest currently declares.
+        PR-Q6 (#906): the manifest may hold no wildcard family at all (after
+        PR-Q6 only exact-name declarations remain). Then the subject is a
+        synthetic family declaration; the matcher property is the same.
         """
         declarations, _ = GUARD._load_unlaned_declarations()
         family = next(
             (e for e in declarations if e["test_case"].endswith("*")),
-            None,
-        )
-        self.assertIsNotNone(
-            family,
-            "expected at least one trailing-wildcard family declaration to exercise",
+            {"test_case": "[GaussianSplatting][SyntheticFamily] *"},
         )
         prefix = family["test_case"][:-1]
         newcomer = f"{prefix} brand new stranded case added long after the declaration"
@@ -198,16 +201,38 @@ class RequiresRdIsNotCoverage(unittest.TestCase):
             "should count as coverage",
         )
 
+    # The case Codex cited, "Debug projection output matches golden gradient", runs in the required
+    # RoutePipelineSceneTree GPU batch since one-route PR-11a-3a, and with it the last case only the requires-RD
+    # catalogue matched left the corpus. The property is unchanged, so it is checked on a case of the same shape
+    # (bare [GaussianSplatting][RequiresGPU] tag) INJECTED into the guard's own corpus: analyze() must report it
+    # stranded and requires-RD-only, and attribute() must leave it undeclared, so the guard fails on it.
+    SYNTHETIC_RD_ONLY = "[GaussianSplatting][RequiresGPU] Synthetic case only the requires-RD catalogue matches"
+
+    def _analyze_with_synthetic_case(self):
+        real_collect = GUARD._collect_corpus
+
+        def collect(strip_comments):
+            cases, notes = real_collect(strip_comments)
+            return cases + [(self.SYNTHETIC_RD_ONLY, "synthetic_test.h")], notes
+
+        with mock.patch.object(GUARD, "_collect_corpus", collect):
+            return GUARD.analyze()
+
     def test_codex_cited_case_is_treated_as_stranded(self):
-        # The case Codex cited, "Debug projection output matches golden gradient", runs in the required
-        # RoutePipelineSceneTree GPU batch since one-route PR-11a-3a. The property is unchanged, so it is
-        # checked on a case of the same shape that is still stranded (bare [GaussianSplatting][RequiresGPU] tag).
-        name = "[GaussianSplatting][RequiresGPU] Strict global sort forces a real CPU sort when the camera-stable fallback buffer is missing"
-        self.assertIn(name, [n for n, _ in self.cases], "the cited case must be in the corpus")
+        name = self.SYNTHETIC_RD_ONLY
+        self.assertNotIn(name, [n for n, _ in self.cases], "the synthetic name must not exist in the corpus")
         module, rd, gpu = self._hits(name)
         self.assertFalse(module)
         self.assertFalse(gpu)
         self.assertTrue(rd, "it does match requires-RD - which is exactly why crediting it hid it")
+        baseline = GUARD.analyze()
+        injected = self._analyze_with_synthetic_case()
+        self.assertIn((name, "synthetic_test.h"), injected.stranded)
+        self.assertEqual(injected.requires_rd_only, baseline.requires_rd_only + 1)
+        declarations, problems = GUARD._load_unlaned_declarations()
+        self.assertEqual(problems, [])
+        _, undeclared = GUARD.attribute(injected.stranded, declarations)
+        self.assertIn(name, [n for n, *_ in undeclared], "an undeclared requires-RD-only case must fail the guard")
 
     def test_requires_rd_only_cases_are_all_declared(self):
         declarations, problems = GUARD._load_unlaned_declarations()
@@ -217,7 +242,8 @@ class RequiresRdIsNotCoverage(unittest.TestCase):
             for name, _ in self.cases
             if not self._hits(name)[0] and not self._hits(name)[2] and self._hits(name)[1]
         ]
-        self.assertTrue(rd_only, "expected requires-RD-only cases to exist")
+        # Since one-route PR-11a-3a no committed case is requires-RD-only; test_codex_cited_case_is_treated_as_stranded
+        # injects one and shows the guard catches it, so this loop is not the only evidence.
         for name in rd_only:
             self.assertTrue(
                 any(GUARD._doctest_wildcmp(name, str(e["test_case"])) for e in declarations),

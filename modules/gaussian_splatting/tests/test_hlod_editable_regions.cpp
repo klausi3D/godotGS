@@ -16,6 +16,7 @@ extern "C" int test_hlod_editable_regions_cpp_force_link() { return 0; }
 #include "../renderer/hlod_light_view_cut.h"
 #include "core/config/project_settings.h"
 #include "core/crypto/crypto_core.h"
+#include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/os/os.h"
 #include "scene/main/scene_tree.h"
@@ -598,6 +599,21 @@ struct World {
 	Ref<GaussianSplatHlodRuntimeData> paged;
 	Ref<GaussianSplatWorld> loaded; // Keeps the V4 source alive.
 	String path;
+
+	World() = default;
+	World(const World &) = delete;
+	World &operator=(const World &) = delete;
+	// The paged V4 file lives in the OS temp dir (hard-coded /tmp on Linux). Remove it on
+	// every exit path, a failed check included, after the snapshots that read it are released.
+	~World() {
+		paged.unref();
+		loaded.unref();
+		resident.unref();
+		world.unref();
+		if (!path.is_empty()) {
+			DirAccess::remove_absolute(path);
+		}
+	}
 };
 
 static bool build_world(World &r_w, uint32_t p_high_order, bool p_paged, uint32_t p_count = 20000) {

@@ -3951,6 +3951,12 @@ int GaussianSplatRenderer::test_cull_visible_count(const Transform3D &p_world_to
     return static_cast<int>(output.visible_count);
 }
 
+void GaussianSplatRenderer::test_finalize_frame_metrics() {
+    if (diagnostics_orchestrator) {
+        diagnostics_orchestrator->finalize_frame_metrics(OS::get_singleton()->get_ticks_usec());
+    }
+}
+
 GaussianSplatRenderer::SortStageSummary GaussianSplatRenderer::test_sort_for_view(
         const Transform3D &p_world_to_camera_transform, IndexDomain p_input_domain) {
     return sort_gaussians_for_view(p_world_to_camera_transform, p_input_domain);

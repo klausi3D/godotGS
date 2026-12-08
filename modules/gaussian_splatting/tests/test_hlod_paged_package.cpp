@@ -20,6 +20,10 @@ extern "C" int test_hlod_paged_package_cpp_force_link() { return 0; }
 #include "core/os/os.h"
 #include "core/os/time.h"
 
+#include <cstdio>
+#include <string>
+#include <vector>
+
 // ADR 14.4, package E1: the V4 paged package. CPU only. These tests drive the real writer, the real strict reader and
 // the real node streamer jobs; the file bytes are corrupted by hand (and re-sealed where a hash would otherwise be the
 // only thing that notices) so that every refusal is shown to come from the named rule.
@@ -30,9 +34,29 @@ namespace TestHlodPagedPackage {
 
 using namespace gs_world_paged;
 
+// Every path temp_path() hands out lives in the OS temp dir (hard-coded /tmp on Linux). Most tests here leave early
+// through GS_NEED, so removal at the end of a test body would leak on exactly the failing runs. The registry removes
+// every handed-out path (the importer outputs are the same `<base>.gsplatworld` names) when the test binary exits.
+// Plain C++ only: it runs during static destruction, after the engine has shut down.
+struct TempPathRegistry {
+	std::vector<std::string> paths;
+	~TempPathRegistry() {
+		for (const std::string &path : paths) {
+			std::remove(path.c_str());
+		}
+	}
+};
+
+static TempPathRegistry &temp_path_registry() {
+	static TempPathRegistry registry;
+	return registry;
+}
+
 static String temp_path(const String &p_prefix) {
 	static int serial = 0;
-	return OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_v4_%s_%d_%d.gsplatworld", p_prefix, ++serial, int64_t(OS::get_singleton()->get_ticks_usec())));
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_v4_%s_%d_%d.gsplatworld", p_prefix, ++serial, int64_t(OS::get_singleton()->get_ticks_usec())));
+	temp_path_registry().paths.push_back(std::string(path.utf8().get_data()));
+	return path;
 }
 
 // A baked world with several leaves (more than one 16,384 splat node). Dyadic positions and scales keep every cell

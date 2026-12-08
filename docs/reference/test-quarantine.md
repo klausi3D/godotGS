@@ -104,7 +104,7 @@ follow deliberately:
   silently re-attributes cases while every count stays put. Declaration order is
   therefore pinned content, not cosmetics.
 
-Two further pins close the ways a declaration can become permanent without ever
+Three further pins close the ways a declaration can become permanent without ever
 growing the count:
 
 - `MAX_EXPIRY_UTC` - an absolute ceiling on `expires_utc`, on top of the
@@ -126,6 +126,20 @@ growing the count:
   be later than the sealed approval row that granted the renewal. The pin set
   and the deadline are sealed in `LANE_DUE_SEAL`. Pins are permanent: a laned
   declaration's pin is simply inert, so no legitimate change removes one.
+- `PATH_B_EXTENSION` - the ten path (b) declarations the 2027-01-13 raise
+  (PR-Q4) was approved for, by name. Each is capped at
+  `PATH_B_EXTENSION_CEILING_UTC` regardless of `MAX_EXPIRY_UTC`, which may not
+  be later than the approval row that granted it; every other declaration is
+  capped at `OTHER_DECLARATIONS_CEILING_UTC` (2026-12-30). The pattern set and
+  both ceilings are sealed in `PATH_B_EXTENSION_SEAL`, so an eleventh pattern
+  fails. The approval rows up to and including the extension's are sealed
+  (`MAX_EXPIRY_APPROVALS_SEALED = 3`). Only `unlaned_tests` declarations get
+  the extension; an `entries` row under one of the ten names does not.
+  **PR-11a-3 must remove the ten declarations.** The guard enforces only the
+  date bound (2027-01-13). The approval's other bound, "until the merge of
+  PR-11a-3", cannot be checked offline, so the PR-11a-3 reviewer checks that
+  the ten declarations are gone. PR-11a-3a removed them (the cases run in the required
+  `RoutePipelineSceneTree` GPU batch); the pins stay, inert.
 
 These pins catch single-constant edits. A PR that edits the guard together with
 its constants (new seals, a deleted rule) cannot be stopped by any in-repo
@@ -296,6 +310,55 @@ allocate_gaussian_buffer flag ...` (its contract cites the deleted painterly pat
 `GPU Sorting Performance` (a wall-clock benchmark), `Debug projection ... golden
 gradient` and the 35 `test_renderer_pipeline.h` cases (#906).
 
+**PR-Q2, same expiry, no renewal.** 14 more cases left by running (41 -> 27 cases, 6 ->
+5 declarations):
+
+| new home | cases and what was wrong |
+| --- | --- |
+| GPU batch `RendererPipeline` (required) | twelve `test_renderer_pipeline.h` host/cull/sort cases (#906), retagged `[RendererPipeline][SceneTree]` like the #694 cases so the listener gives them a RenderingServer; their precondition skips are FAILs. Four failed once they ran: the telemetry case read the per-frame snapshot without closing a frame; the remap case expected `lod[1]` to carry the remap generation, which #1528 repurposed; the camera-stable case pinned a shortcut the sorter deliberately dropped (`render_sorting_orchestrator.cpp:1251-1258`) and now pins the forced re-sort; the strict-refusal case asserted an empty scratch vector instead of an unwritten payload |
+| GPU batch `Integration` | `Full pipeline execution with 100K splats` and `Shared submission device ...` (#1122) draw through the one route on the present target (`gs_test_route_render.h`, C2b) instead of the raw-buffer `TileRenderer::render()` path, with the path (b) check after the warm-up |
+
+**PR-Q3, same expiry, no renewal.** The five render-thread dispatch cases (#906) need no GPU but a
+RenderingServer with its own render thread and an enabled render loop, which no runner provides
+(the listener's server is single-threaded with the render loop off; `--gs-gpu-test` has none).
+`gs_test_threaded_rendering_server.h` builds one (mock DisplayServer, `RenderingServerDefault(true)`,
+render loop on) for the duration of a case; the cases are `[GaussianSplatting][RenderThread]`, run
+in the strict headless `GaussianSplatting [RenderThread]` lane and FAIL instead of skipping (27 -> 22
+cases).
+
+**PR-Q4: one deletion, one one-time extension.** `Resident-selected failure does not pivot into
+streaming` is deleted: it checked the "no pivot" property (backend policy `resident`, route not
+`COMMON_SKIP_RESIDENT_NOT_FEASIBLE`) only through path (b), which PR-11a-3 deletes, and quarantined
+it never ran (0 assertions). Ten path (b) cases with
+a property still valid on the one route are declared one by one and extended ONCE to the merge of
+PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06, maintainer approval in
+`MAX_EXPIRY_APPROVALS`, [#1640 comment](https://github.com/klausi3D/godotGS/pull/1640#issuecomment-7455010267));
+they move onto the route in PR-11a-3, which must name, for each of the ten, the test on the one
+route that now covers the surviving behaviour, or document why that behaviour was retired. Every
+other declaration keeps 2026-12-30 (21 cases, 14 declarations).
+
+**PR-Q5: seven cases run, three are deleted (owner decisions of 2026-12-06).** Six
+`[GaussianSplatting][RequiresGPU]` `test_renderer_pipeline.h` cases are retagged
+`[RendererPipeline][SceneTree]` and run in the required `RendererPipeline` GPU batch by exact
+phrases; their precondition skips are FAILs. Two moved off routes they no longer reach: the world
+static-chunks case builds a streamed world without an HLOD tree (case C2a; its warm-up checks that
+this route cannot reach are removed), and the stage-results case (renamed, painterly setter removed)
+builds an explicit streaming-not-ready renderer. `GPUBufferManager allocate_gaussian_buffer
+allocates the gaussian buffers only when true and keeps the sort buffers` (renamed) runs in the
+required `Lifetime` batch. Deleted: `Memory Defragmentation` (`defragment()` deliberately moves
+nothing, #73), `GPU Sorting Performance` (a CPU clock does not time GPU passes) and `Streaming
+indices validate against buffer capacity` (its counter is never incremented; follow-up #1646).
+`Static layout fallback publishes typed validator-aligned diagnostics` stays in the catch-all until
+PR-Q6 aligns the two layout validators. 11 cases, 11 declarations: the ten one-time extensions and
+the catch-all.
+
+**PR-Q6: the catch-all is empty.** The render orchestrator's PRIMARY static-layout validation now
+rejects duplicate source indices with the same reason as the streaming system's own validator
+(`remap_source_index_duplicate`), so `Static layout fallback publishes typed validator-aligned
+diagnostics` passes on a streamed world without an HLOD tree and runs in the required
+`RendererPipeline` batch. `[GaussianSplatting][RequiresGPU] *` is removed. 10 cases, 10
+declarations: the ten one-time extensions to 2027-01-13.
+
 #### One-route PR-11a-3a: the ten path (b) cases leave by running
 
 The maintainer extended ten declarations once, to the merge of PR-11a-3 and at the
@@ -305,7 +368,11 @@ drew a bare renderer through path (b), the resident direct publisher PR-11a-3 de
 never ran ("Rendering server unavailable", 0 assertions). They now draw a resident world
 without a tree (case C2b) on a real present target (`tests/gs_test_route_render.h`), carry
 `[RoutePipeline][SceneTree]`, run in the required `RoutePipelineSceneTree` GPU batch, and
-each checks that path (b) is not entered after the warm-up. Measured at `86548eb02a5`.
+each checks that path (b) is not entered after the warm-up. Measured at `86548eb02a5`;
+re-derived and re-run on the tree merged with origin/master `5dd86d348ec`. The ten
+declarations leave the manifest (10 -> 0 cases, 10 -> 0 declarations; `unlaned_tests` is
+empty). `PATH_B_EXTENSION`, its seal and its approval row are not touched: the pins are
+permanent and now inert, as the guard expects.
 
 | Case | On the route | Changed, and why |
 | --- | --- | --- |

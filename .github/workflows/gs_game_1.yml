@@ -61,6 +61,11 @@ jobs:
           fetch-depth: 0
           submodules: recursive
           set-safe-directory: false
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
       - name: Check Linux build toolchain
         run: bash tests/ci/linux_gpu_runner.sh check-tools --build-only
       - name: Install SCons
@@ -78,7 +83,10 @@ jobs:
           path: ${{ runner.temp }}/godot-build/
           if-no-files-found: error
           retention-days: 7
-
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
   gs-game-1-gpu:
     name: GS-GAME-1 RTX 3080 approximation (report-only)
     needs: build-linux-editor
@@ -105,6 +113,11 @@ jobs:
           path: repo
           fetch-depth: 1
           set-safe-directory: false
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
       - name: Set contention record path
         run: echo "GS_CI_GPU_CONTENTION_DIR=$RUNNER_TEMP/gs-game-1-contention" >> "$GITHUB_ENV"
       - name: Check Linux GPU toolchain
@@ -154,7 +167,10 @@ jobs:
             ${{ runner.temp }}/gs-game-1/verdict.md.sha256
           if-no-files-found: error
           retention-days: 30
-
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
   report:
     name: GS-GAME-1 execution status (report-only)
     needs: [baseline-qa-gate, build-linux-editor, gs-game-1-gpu]

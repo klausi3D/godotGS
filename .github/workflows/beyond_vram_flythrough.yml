@@ -216,6 +216,12 @@ jobs:
           submodules: recursive
           set-safe-directory: false
 
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
+
       - name: Verify Python on runner
         run: |
           python3 --version
@@ -259,6 +265,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
+
   # D3-6 migration control: immutable pre-D3 + #1453 provenance-only export.
   # bv-pre-d3-provenance is the original D3-1 parent
   # f2f19bcb580cc131615b3fa262a11d99e6abc70c plus #1453 only.
@@ -291,6 +302,13 @@ jobs:
           path: repo
           fetch-depth: 1
           set-safe-directory: false
+
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        working-directory: repo
+        run: python3 tests/ci/runner_disk_hygiene.py start
 
       - name: Checkout immutable pre-D3 + provenance source
         uses: actions/checkout@v4
@@ -329,6 +347,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        working-directory: repo
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
+
   # D3-6: one GPU job owns every synthetic paired/migration arm sequentially.
   # World payloads stay in the D2 scratch/cache root; only this dedicated
   # output directory can enter the diagnostic artifact allowlist.
@@ -365,6 +389,12 @@ jobs:
           path: repo
           fetch-depth: 0
           set-safe-directory: false
+
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
 
       - name: Set dedicated synthetic diagnostic paths
         run: |
@@ -474,6 +504,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
+
   # ADR section 9.1 job 1 (dispatch only): sweep orphans, clear the quarantine,
   # delete the old key, generate, fdatasync + fadvise, write `.complete`. Pinned
   # to the RTX 3080 runner (`rtx3080`), because the cache lives on its disk.
@@ -514,6 +549,12 @@ jobs:
           path: repo
           fetch-depth: 1
           set-safe-directory: false
+
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
 
       - name: Verify Python on runner
         run: |
@@ -582,6 +623,11 @@ jobs:
         if: always()
         run: python3 tests/ci/runner_gpu_contention.py postflight
 
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
+
   # D2-5: a separate dispatch mode; the existing plain GSQ key is read only.
   # Two Tier A builds each retain their 90-minute deadline. Reports are small;
   # neither the cached world nor the scratch repeat is an uploaded artifact.
@@ -614,6 +660,12 @@ jobs:
           path: repo
           fetch-depth: 1
           set-safe-directory: false
+
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
 
       - name: Verify Python on runner
         run: python3 --version
@@ -694,6 +746,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
+
   # ADR section 9.1 job 2. Runs on the schedule and on every lane dispatch, after
   # the prime when one was requested. Pinned to the RTX 3080 runner (`rtx3080`):
   # the world cache it reads lives on that runner's disk.
@@ -740,6 +797,12 @@ jobs:
           fetch-depth: 0
           submodules: recursive
           set-safe-directory: false
+
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
 
       - name: Verify Python on runner
         run: |
@@ -945,6 +1008,11 @@ jobs:
           python3 tests/runtime/flythrough/dispatch_lane.py cleanup --world-root "$BVW_WORLD_ROOT"
           df -P -B1 "$RUNNER_TEMP" "$BVW_CACHE_ROOT" || df -P -B1 "$RUNNER_TEMP"
 
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
+
   # #1427 item 3: the real scan is read only. Scratch subset/world payloads stay
   # under RUNNER_TEMP; the artifact allowlist below uploads only reports.
   real-scan-identity:
@@ -976,6 +1044,12 @@ jobs:
           path: repo
           fetch-depth: 1
           set-safe-directory: false
+
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
 
       - name: Verify Python on runner
         run: python3 --version
@@ -1028,6 +1102,11 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
+
   # BV-C2 (ADR section 10 row BV-C2, sections 5.3/5.4, risks K3/K9): GSQ codec
   # ratio and single-core decode/pack throughput of the optimized producer
   # binary, on generator subsets and on the real scans in `scan_dir`. Its work
@@ -1065,6 +1144,12 @@ jobs:
           path: repo
           fetch-depth: 1
           set-safe-directory: false
+
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
 
       - name: Verify Python on runner
         run: |
@@ -1117,6 +1202,11 @@ jobs:
             ${{ runner.temp }}/gsq-probe/**/*.log
           if-no-files-found: error
           retention-days: 30
+
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
 
   # ADR section 9.1 job 3: the liveness watchdog. GitHub-hosted, so it never
   # waits for the GPU runner it reports on. `actions: read` on this job only.

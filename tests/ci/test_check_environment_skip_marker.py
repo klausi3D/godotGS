@@ -1723,12 +1723,27 @@ class RealTreeTests(IsolatedTestCase):
         # Phase 1 Integration (1, test_phase1_integration.h) and the two OutputCompositor
         # cases now in the required OutputCompositor batch (2, REQUIRE_GPU_DEVICE ->
         # REQUIRE_RENDERING_DEVICE_SINGLETON).
-        # 241 -> 194, 23 -> 22 (one-route PR-11a-3a): the ten bare-renderer cases of
-        # test_renderer_pipeline.h (9) and test_render_validation.h (1) that drew through path (b)
-        # and returned on "Skipping test - ..." without a RenderingServer now draw through the one
-        # route and FAIL without their harness (47 skip sites gone, test_render_validation.h leaves
-        # the inventory); no skip was added.
-        self.assertEqual(194, sum(len(v) for v in found.values()))
+        # 241 -> 181 (2026-12-30 quarantine-expiry PR-Q2): sixty skips became FAILs. The twelve
+        # test_renderer_pipeline.h cases moved into the required RendererPipeline batch and the five
+        # #694 cases already there (57 "Skipping test - ..." MESSAGE sites and the cached-render-reuse
+        # REQUIRE_GPU_DEVICE, 58), where a skip is a hollow required case; and the two [Integration] cases
+        # that now draw through the one route (2).
+        # 181 -> 166 (PR-Q3): the five render-thread dispatch cases (3 skips each) build a RenderingServer
+        # with its own render thread (gs_test_threaded_rendering_server.h) and FAIL without it.
+        # 166 -> 162 (PR-Q4): the path (b)-only case "Resident-selected failure does not pivot into
+        # streaming" is deleted (4 sites); its case is gone, not converted.
+        # 162 -> 138 (PR-Q5): seven test_renderer_pipeline.h cases FAIL instead of skipping on a missing
+        # precondition (24 sites): the six now in the required RendererPipeline batch and the static-layout
+        # fallback case, which moved onto a streamed world (C2a) but stays declared unlaned.
+        # 138 -> 132 (PR-Q5, owner decisions of 2026-12-06): "Streaming indices validate against buffer
+        # capacity" (test_renderer_pipeline.h) and "GPU Sorting Performance" (test_gpu_sorting.h) are
+        # deleted with their skip sites; their cases are gone, not converted.
+        # 132 -> 85, 23 -> 22 (one-route PR-11a-3a, on the tree merged with origin/master
+        # 5dd86d348ec): the ten path (b) cases of test_renderer_pipeline.h (9) and
+        # test_render_validation.h (1) that returned on "Skipping test - ..." without a
+        # RenderingServer now draw through the one route and FAIL without their harness (47 skip
+        # sites gone, test_render_validation.h leaves the inventory); no skip was added.
+        self.assertEqual(85, sum(len(v) for v in found.values()))
         self.assertEqual(22, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:

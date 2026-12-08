@@ -121,8 +121,8 @@ BATCHES: tuple[BatchSpec, ...] = (
     # these order oracles are SELECTED by this batch AND still carry order assertions, so
     # neither a filter drift nor a hollowed-out oracle can silently reopen the gap.
     #
-    # SCOPE: this batch does NOT gate the timing benchmark "GPU Sorting Performance"
-    # (flaky wall-clock assertions, still tag [GaussianSplatting][RequiresGPU]) nor the
+    # SCOPE: the former timing benchmark "GPU Sorting Performance" is deleted (PR-Q5, #906:
+    # a CPU clock does not time GPU passes). This batch does NOT gate the
     # separate order tests in test_gpu_sorting.CPP, which remain linker-dropped
     # (KNOWN_UNLINKED, tracked by #622/#631) -- those .cpp cases are a distinct linkage
     # problem, not a filter problem.
@@ -256,6 +256,38 @@ BATCHES: tuple[BatchSpec, ...] = (
             # --gs-gpu-test and 10/10 under --headless --test at 02bbfef3f62. Bracket-free phrases.
             "*Instance cull failures that fall through to global CPU publish global CPU routes*",
             "*Instance cull failures without fallback preserve explicit no-data skip routes*",
+            # #906 (quarantine expiry, PR-Q2): twelve test_renderer_pipeline.h host/cull/sort cases that returned on a
+            # null RenderingServer in every lane. Retagged [RendererPipeline][SceneTree] (as #694 did for the four
+            # above), they get the listener's RenderingServer under --gs-gpu-test and assert; their precondition skips
+            # are FAILs now. Four failed once they ran and were fixed (telemetry read after the frame closes, the
+            # #1528 lod[1] repurpose, the forced re-sort on a camera-stable frame, the refused-fallback payload).
+            # Bracket-free exact phrases.
+            "*Global CPU cull telemetry overrides retired legacy disabled route state*",
+            "*Instanced render skips callbacks when readiness preconditions fail*",
+            "*Instance buffer upload uses the published renderer-side remap*",
+            "*Instance buffer upload keeps low-32-bit-colliding submission ids on distinct dense slots*",
+            "*Upload processing rescues stranded async pack work*",
+            "*Global CPU cull telemetry ignores missing registered legacy buffer state*",
+            "*Strict global sort forces a real CPU sort when the camera-stable fallback buffer is missing*",
+            "*Camera-stable frame without a reusable sorted buffer forces a real sort when strict sort is disabled*",
+            "*Strict global sort refuses unsorted CPU fallback when positions are unavailable*",
+            "*CPU fallback publishes unsorted cull order when positions are unavailable and strict sort is disabled*",
+            "*Camera-stable instance path never publishes identity fallback*",
+            "*Cached render reuse requires cached depth when depth validation is requested*",
+            # #906 (quarantine expiry, PR-Q5): six of the eight [GaussianSplatting][RequiresGPU] catch-all cases.
+            # Retagged [RendererPipeline][SceneTree]; precondition skips are FAILs. Two moved off routes they no longer
+            # reach: the world static-chunks case onto a streamed world without an HLOD tree (C2a), the stage-results
+            # case onto an explicit streaming-not-ready renderer (renamed; painterly setter removed). Bracket-free
+            # exact phrases.
+            "*Clearing a resident instance contract frees tracked resident atlas buffers*",
+            "*World static chunks keep streaming instance buffers ready without SceneDirector instances*",
+            "*Dynamic handle warmup publishes explicit streaming-not-ready skips*",
+            "*Missing renderer data publishes an explicit streaming-not-ready skip*",
+            "*Stage results report the streaming not-ready skip on every stage*",
+            "*Renderer teardown reaches zero owned GPU resources before device manager shutdown*",
+            # #906 (PR-Q6): the last catch-all case, on a streamed world without an HLOD tree (C2a), once the
+            # orchestrator's PRIMARY layout validation rejects duplicate source indices as the streaming system does.
+            "*Static layout fallback publishes typed validator-aligned diagnostics*",
     ), timeout_seconds=180),
     # Lifetime batch: the renderer/RID leak + shutdown-lifetime proof scenarios that
     # carry #352's "zero rid_leak_bytes" evidence. Re-enabled now that the --gs-gpu-test
@@ -288,6 +320,9 @@ BATCHES: tuple[BatchSpec, ...] = (
             "*RenderDeviceManager frees tracked auto-free resource via free_owned_resource*",
             "*GPUBufferManager cleanup frees partial allocations before buffers_created*",
             "*GPU memory leak detection*",
+            # #906 (PR-Q5): both branches of GPUBufferManager::initialize(allocate_gaussian_buffer) on a real device
+            # (owner decision of 2026-12-06: kept, renamed, required). Bracket-free exact phrase.
+            "*GPUBufferManager allocate_gaussian_buffer allocates the gaussian buffers only when true and keeps the sort buffers*",
     )),
     # ------------------------------------------------------------------
     # #329: the [SceneTree]+[RequiresGPU] corpus, which until now executed in
