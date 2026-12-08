@@ -285,6 +285,9 @@ BATCHES: tuple[BatchSpec, ...] = (
             "*Missing renderer data publishes an explicit streaming-not-ready skip*",
             "*Stage results report the streaming not-ready skip on every stage*",
             "*Renderer teardown reaches zero owned GPU resources before device manager shutdown*",
+            # #906 (PR-Q6): the last catch-all case, on a streamed world without an HLOD tree (C2a), once the
+            # orchestrator's PRIMARY layout validation rejects duplicate source indices as the streaming system does.
+            "*Static layout fallback publishes typed validator-aligned diagnostics*",
     ), timeout_seconds=180),
     # Lifetime batch: the renderer/RID leak + shutdown-lifetime proof scenarios that
     # carry #352's "zero rid_leak_bytes" evidence. Re-enabled now that the --gs-gpu-test

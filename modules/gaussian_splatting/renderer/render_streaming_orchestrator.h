@@ -39,6 +39,11 @@ class RenderStreamingOrchestrator {
 public:
 	explicit RenderStreamingOrchestrator(const RenderStreamingOrchestratorDependencies &p_dependencies);
 
+	// The orchestrator's PRIMARY static-layout validation, the same function sync_instance_pipeline_assets() runs before
+	// it hands the layout to GaussianStreamingSystem::set_primary_chunk_layout(). Returns the layout-hint reason code
+	// ("none" when the layout is valid), in the streaming system's vocabulary (core/streaming_layout_hint.cpp).
+	static String validate_primary_static_layout(const Vector<GaussianSplatRenderer::StaticChunk> &p_chunks, uint32_t p_splat_count);
+
 	bool ensure_instance_streaming_system(const GaussianSplatRenderer::FrameBackendPlan &p_backend_plan);
 	void sync_instance_pipeline_assets(GaussianStreamingSystem *p_streaming_system);
 	bool render_streaming_frame(RenderDataRD *p_render_data, const Transform3D &p_camera_to_world_transform,

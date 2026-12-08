@@ -2696,29 +2696,29 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Streami
 // instance_backend_policy "resident" and a route_uid other than COMMON_SKIP_RESIDENT_NOT_FEASIBLE (buffers and contract
 // ready), but only through path (b), the resident direct publisher PR-11a-3 deletes; quarantined, it never ran.
 
-// PR-Q5 (#906): moved onto the chunk-streaming route (C2a, below) but left in the catch-all, not extended; owner
-// decision pending. On that route nine of its eleven checks pass; the two system-level ones (layout_hint_last_reason /
-// _category) read remap_source_index_duplicate / remap. The streaming system's own PRIMARY validator rejects the
-// overlapping chunks' duplicate source indices (core/gaussian_streaming.cpp:1898-1907) after the orchestrator's PRIMARY
-// validation accepted them (renderer/render_streaming_orchestrator.cpp:1205-1255 checks range and count, not duplicates),
-// so the orchestrator never records the PRIMARY fallback and its reason is not copied to the system keys (:368-370).
-// The validators are not aligned; that is a renderer fix, not a test change.
-TEST_CASE("[GaussianSplatting][RequiresGPU] Static layout fallback publishes typed validator-aligned diagnostics") {
+// PR-Q6 (#906): runs in the required RendererPipeline batch on the chunk-streaming route (C2a, below). Before PR-Q6 the
+// orchestrator's PRIMARY layout validation accepted the overlapping chunks' duplicate source indices, the streaming
+// system's validator rejected them (remap_source_index_duplicate), and two of the eleven checks failed. The orchestrator
+// now rejects them itself (_build_primary_static_layout(); that reason is asserted by "[Streaming Pipeline] Orchestrator
+// and streaming system reject the same duplicate primary source index") and never hands the layout to the system. This
+// case asserts the orchestrator's LAST reason, the IO-usage hint rejection (hint_overlapping_ranges / non_contiguous),
+// in the orchestrator's keys and in the system-level layout_hint_last_reason / _category alike. Assertions unchanged.
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Static layout fallback publishes typed validator-aligned diagnostics") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
-        FAIL("[SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
     SceneTree *tree = SceneTree::get_singleton();
     if (tree == nullptr || tree->get_root() == nullptr) {
-        FAIL("[SceneTree][RequiresGPU] case without its precondition: SceneTree unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: SceneTree unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
     ProjectSettings *project_settings = ProjectSettings::get_singleton();
     if (project_settings == nullptr) {
-        FAIL("[SceneTree][RequiresGPU] case without its precondition: ProjectSettings unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: ProjectSettings unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
         return;
     }
 
@@ -2746,7 +2746,7 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Static layout fallback publishes typ
     // bootstrap, so no streaming system ever came up.
     ScopedWorldStreamingRenderer fixture;
     if (!setup_world_streaming_renderer(data, make_overlapping_static_chunks(chunk_size, data->get_aabb()), fixture, true)) {
-        FAIL("[SceneTree][RequiresGPU] case without its precondition: streamed world-backed renderer unavailable (the GPU harness provides it; a skip here would be a hollow required case) ", fixture.failure);
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: streamed world-backed renderer unavailable (the GPU harness provides it; a skip here would be a hollow required case) ", fixture.failure);
         return;
     }
     Ref<GaussianSplatRenderer> renderer = fixture.renderer;

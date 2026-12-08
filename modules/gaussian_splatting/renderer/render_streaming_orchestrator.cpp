@@ -13,6 +13,7 @@
 #include "../resources/color_grading_resource.h"
 #include "../logger/gs_debug_trace.h"
 #include "../logger/gs_logger.h"
+#include "../core/gs_vector_alloc.h"
 
 #include "core/error/error_macros.h"
 #include "core/math/math_defs.h"
@@ -207,6 +208,8 @@ enum class LayoutHintFailureReason : uint8_t {
 	REMAP_SOURCE_COUNT_MISMATCH,
 	REMAP_TOTAL_COUNT_MISMATCH,
 	REMAP_SOURCE_INDEX_OUT_OF_RANGE,
+	REMAP_SOURCE_INDEX_DUPLICATE,
+	VALIDATION_ALLOCATION_FAILED,
 	COUNT,
 };
 
@@ -240,6 +243,10 @@ static const char *_layout_hint_reason_code(LayoutHintFailureReason p_reason) {
 			return "remap_total_count_mismatch";
 		case LayoutHintFailureReason::REMAP_SOURCE_INDEX_OUT_OF_RANGE:
 			return "remap_source_index_out_of_range";
+		case LayoutHintFailureReason::REMAP_SOURCE_INDEX_DUPLICATE:
+			return "remap_source_index_duplicate";
+		case LayoutHintFailureReason::VALIDATION_ALLOCATION_FAILED:
+			return "validation_allocation_failed";
 		case LayoutHintFailureReason::COUNT:
 			break;
 	}
@@ -258,7 +265,10 @@ static LayoutHintFailureCategory _layout_hint_reason_category(LayoutHintFailureR
 			return LayoutHintFailureCategory::INDEX_RANGE;
 		case LayoutHintFailureReason::REMAP_SOURCE_COUNT_MISMATCH:
 		case LayoutHintFailureReason::REMAP_TOTAL_COUNT_MISMATCH:
+		case LayoutHintFailureReason::REMAP_SOURCE_INDEX_DUPLICATE:
 			return LayoutHintFailureCategory::REMAP;
+		case LayoutHintFailureReason::VALIDATION_ALLOCATION_FAILED:
+			return LayoutHintFailureCategory::OTHER;
 		case LayoutHintFailureReason::NONE:
 		case LayoutHintFailureReason::COUNT:
 			break;
@@ -290,6 +300,128 @@ static String _layout_hint_failure_detail(int p_hint_index, uint64_t p_detail_a,
 			p_hint_index,
 			static_cast<int64_t>(p_detail_a),
 			static_cast<int64_t>(p_detail_b));
+}
+
+struct PrimaryStaticLayoutValidation {
+	LayoutHintFailureReason reason = LayoutHintFailureReason::NONE;
+	int hint_index = -1;
+	uint64_t detail_a = 0;
+	uint64_t detail_b = 0;
+};
+
+// Builds the PRIMARY (remapped) static chunk layout the orchestrator hands to
+// GaussianStreamingSystem::set_primary_chunk_layout(). Per source index it applies the two checks of the streaming
+// system's remap source-index loop (core/gaussian_streaming.cpp), in the same order: a source index past the splat count
+// is REMAP_SOURCE_INDEX_OUT_OF_RANGE, a source index that appears twice is REMAP_SOURCE_INDEX_DUPLICATE. It does NOT
+// apply the system's earlier total check (source index count == splat count, REMAP_SOURCE_COUNT_MISMATCH): a layout
+// with gaps passes here and is still rejected only by the system.
+// PR-Q6 (#906): the duplicate check was missing here, so the orchestrator accepted overlapping chunks that the streaming
+// system then rejected, and the two diagnostics disagreed. When the payload count is unknown (p_splat_count == 0, a
+// file-backed or streamed world without resident data, e.g. the C2a route) the range check is skipped, as before, and
+// duplicates are found on a sorted copy of the layout's own indices instead of a bitmap: the indices come raw from the
+// file, so a bitmap sized by the largest index could be ~4 GiB on the render thread, and an index of UINT32_MAX would
+// overflow its size to zero (PR-Q6 review). The sorted copy is bounded by the layout size; it reports the smallest
+// duplicated index and no chunk (hint_index -1), the reason is the same.
+static PrimaryStaticLayoutValidation _build_primary_static_layout(const Vector<GaussianSplatRenderer::StaticChunk> &p_chunks,
+		uint32_t p_splat_count, Vector<GaussianStreamingSystem::ChunkLayoutHint> &r_hints, Vector<uint32_t> &r_source_indices) {
+	PrimaryStaticLayoutValidation failure;
+	auto fail = [&](LayoutHintFailureReason p_reason, int p_hint_index = -1, uint64_t p_detail_a = 0, uint64_t p_detail_b = 0) {
+		failure.reason = p_reason;
+		failure.hint_index = p_hint_index;
+		failure.detail_a = p_detail_a;
+		failure.detail_b = p_detail_b;
+		return failure;
+	};
+	r_hints.clear();
+	r_source_indices.clear();
+
+	uint64_t total_source_indices = 0;
+	for (int chunk_idx = 0; chunk_idx < p_chunks.size(); chunk_idx++) {
+		const GaussianSplatRenderer::StaticChunk &chunk = p_chunks[chunk_idx];
+		if (chunk.indices.is_empty()) {
+			return fail(LayoutHintFailureReason::HINT_COUNT_ZERO, chunk_idx);
+		}
+		total_source_indices += static_cast<uint64_t>(chunk.indices.size());
+		if (total_source_indices > static_cast<uint64_t>(UINT32_MAX)) {
+			return fail(LayoutHintFailureReason::REMAP_SOURCE_COUNT_MISMATCH, chunk_idx, total_source_indices, UINT32_MAX);
+		}
+	}
+	if (total_source_indices == 0) {
+		return fail(LayoutHintFailureReason::HINTS_EMPTY);
+	}
+
+	if (!gs_resize_or_fail(r_source_indices, static_cast<int64_t>(total_source_indices),
+				"RenderStreamingOrchestrator primary layout source indices")) {
+		return fail(LayoutHintFailureReason::VALIDATION_ALLOCATION_FAILED, -1, total_source_indices, 0);
+	}
+	// Duplicate bitmap only when the splat count is known; it is then sized by that count and every index reaching it
+	// has passed the range check. Otherwise the sorted copy after the loop finds duplicates.
+	const bool check_indices = p_splat_count > 0;
+	Vector<uint8_t> seen;
+	if (check_indices) {
+		if (!gs_resize_or_fail(seen, static_cast<int64_t>(p_splat_count), "RenderStreamingOrchestrator primary layout duplicate check")) {
+			return fail(LayoutHintFailureReason::VALIDATION_ALLOCATION_FAILED, -1, p_splat_count, 0);
+		}
+		memset(seen.ptrw(), 0, seen.size());
+	}
+	uint32_t write_offset = 0;
+	for (int chunk_idx = 0; chunk_idx < p_chunks.size(); chunk_idx++) {
+		const GaussianSplatRenderer::StaticChunk &chunk = p_chunks[chunk_idx];
+		uint32_t chunk_read_offset = 0;
+		while (chunk_read_offset < static_cast<uint32_t>(chunk.indices.size())) {
+			const uint32_t remaining = static_cast<uint32_t>(chunk.indices.size()) - chunk_read_offset;
+			const uint32_t split_count = MIN(GaussianStreamingSystem::CHUNK_SIZE, remaining);
+			GaussianStreamingSystem::ChunkLayoutHint hint;
+			hint.start_idx = 0;
+			hint.count = split_count;
+			hint.source_index_offset = write_offset;
+			hint.source_indices_remapped = true;
+			hint.bounds = chunk.bounds;
+			hint.center = chunk.center;
+			hint.radius = chunk.radius;
+			r_hints.push_back(hint);
+			for (uint32_t local_idx = 0; local_idx < split_count; local_idx++) {
+				const uint32_t source_idx = chunk.indices[chunk_read_offset + local_idx];
+				if (check_indices) {
+					if (source_idx >= p_splat_count) {
+						return fail(LayoutHintFailureReason::REMAP_SOURCE_INDEX_OUT_OF_RANGE, chunk_idx, source_idx, p_splat_count);
+					}
+					if (seen[source_idx] != 0) {
+						return fail(LayoutHintFailureReason::REMAP_SOURCE_INDEX_DUPLICATE, chunk_idx, source_idx, 0);
+					}
+					seen.write[source_idx] = 1;
+				}
+				r_source_indices.write[write_offset + local_idx] = source_idx;
+			}
+			write_offset += split_count;
+			chunk_read_offset += split_count;
+		}
+	}
+	if (!check_indices) {
+		Vector<uint32_t> sorted_indices;
+		if (!gs_resize_or_fail(sorted_indices, static_cast<int64_t>(write_offset),
+					"RenderStreamingOrchestrator primary layout duplicate check (unknown count)")) {
+			return fail(LayoutHintFailureReason::VALIDATION_ALLOCATION_FAILED, -1, write_offset, 0);
+		}
+		memcpy(sorted_indices.ptrw(), r_source_indices.ptr(), sizeof(uint32_t) * write_offset);
+		sorted_indices.sort();
+		for (uint32_t i = 1; i < write_offset; i++) {
+			if (sorted_indices[i] == sorted_indices[i - 1]) {
+				return fail(LayoutHintFailureReason::REMAP_SOURCE_INDEX_DUPLICATE, -1, sorted_indices[i], 0);
+			}
+		}
+	}
+	if (write_offset != static_cast<uint32_t>(total_source_indices)) {
+		return fail(LayoutHintFailureReason::REMAP_TOTAL_COUNT_MISMATCH, -1, write_offset, total_source_indices);
+	}
+	return failure;
+}
+
+String RenderStreamingOrchestrator::validate_primary_static_layout(const Vector<GaussianSplatRenderer::StaticChunk> &p_chunks,
+		uint32_t p_splat_count) {
+	Vector<GaussianStreamingSystem::ChunkLayoutHint> hints;
+	Vector<uint32_t> source_indices;
+	return _layout_hint_reason_code(_build_primary_static_layout(p_chunks, p_splat_count, hints, source_indices).reason);
 }
 
 static void _apply_static_layout_fallback_diagnostics(Dictionary &r_streaming_metrics,
@@ -1183,74 +1315,14 @@ void RenderStreamingOrchestrator::sync_instance_pipeline_assets(GaussianStreamin
 			static_layout_cache_valid = true;
 			primary_layout_cache_valid = true;
 		} else {
-			bool primary_layout_valid = true;
-			uint64_t total_source_indices = 0;
-			for (int chunk_idx = 0; chunk_idx < static_chunks.size(); chunk_idx++) {
-				const GaussianSplatRenderer::StaticChunk &chunk = static_chunks[chunk_idx];
-				if (chunk.indices.is_empty()) {
-					set_primary_layout_failure(LayoutHintFailureReason::HINT_COUNT_ZERO, chunk_idx);
-					primary_layout_valid = false;
-					break;
-				}
-				total_source_indices += static_cast<uint64_t>(chunk.indices.size());
-				if (total_source_indices > static_cast<uint64_t>(UINT32_MAX)) {
-					set_primary_layout_failure(LayoutHintFailureReason::REMAP_SOURCE_COUNT_MISMATCH,
-							chunk_idx,
-							total_source_indices,
-							UINT32_MAX);
-					primary_layout_valid = false;
-					break;
-				}
-			}
-			if (primary_layout_valid && total_source_indices > 0) {
-				primary_layout_cache_source_indices.resize(static_cast<int>(total_source_indices));
-				const Ref<GaussianData> primary_data = state_view.get_scene_state().gaussian_data;
-				const uint32_t primary_splat_count = primary_data.is_valid() ? primary_data->get_count() : 0;
-				uint32_t write_offset = 0;
-				for (int chunk_idx = 0; chunk_idx < static_chunks.size() && primary_layout_valid; chunk_idx++) {
-					const GaussianSplatRenderer::StaticChunk &chunk = static_chunks[chunk_idx];
-					uint32_t chunk_read_offset = 0;
-					while (chunk_read_offset < static_cast<uint32_t>(chunk.indices.size())) {
-						const uint32_t remaining = static_cast<uint32_t>(chunk.indices.size()) - chunk_read_offset;
-						const uint32_t split_count = MIN(GaussianStreamingSystem::CHUNK_SIZE, remaining);
-						GaussianStreamingSystem::ChunkLayoutHint hint;
-						hint.start_idx = 0;
-						hint.count = split_count;
-						hint.source_index_offset = write_offset;
-						hint.source_indices_remapped = true;
-						hint.bounds = chunk.bounds;
-						hint.center = chunk.center;
-						hint.radius = chunk.radius;
-						primary_layout_cache_hints.push_back(hint);
-						for (uint32_t local_idx = 0; local_idx < split_count; local_idx++) {
-							const uint32_t source_idx = chunk.indices[chunk_read_offset + local_idx];
-							if (primary_splat_count > 0 && source_idx >= primary_splat_count) {
-								set_primary_layout_failure(LayoutHintFailureReason::REMAP_SOURCE_INDEX_OUT_OF_RANGE,
-										chunk_idx,
-										source_idx,
-										primary_splat_count);
-								primary_layout_valid = false;
-								break;
-							}
-							primary_layout_cache_source_indices.write[write_offset + local_idx] = source_idx;
-						}
-						write_offset += split_count;
-						chunk_read_offset += split_count;
-						if (!primary_layout_valid) {
-							break;
-						}
-					}
-				}
-				if (primary_layout_valid && write_offset != static_cast<uint32_t>(total_source_indices)) {
-					set_primary_layout_failure(LayoutHintFailureReason::REMAP_TOTAL_COUNT_MISMATCH,
-							-1,
-							write_offset,
-							total_source_indices);
-					primary_layout_valid = false;
-				}
-			} else if (primary_layout_valid) {
-				set_primary_layout_failure(LayoutHintFailureReason::HINTS_EMPTY);
-				primary_layout_valid = false;
+			const Ref<GaussianData> primary_data = state_view.get_scene_state().gaussian_data;
+			const uint32_t primary_splat_count = primary_data.is_valid() ? primary_data->get_count() : 0;
+			const PrimaryStaticLayoutValidation primary_validation = _build_primary_static_layout(static_chunks,
+					primary_splat_count, primary_layout_cache_hints, primary_layout_cache_source_indices);
+			const bool primary_layout_valid = primary_validation.reason == LayoutHintFailureReason::NONE;
+			if (!primary_layout_valid) {
+				set_primary_layout_failure(primary_validation.reason, primary_validation.hint_index,
+						primary_validation.detail_a, primary_validation.detail_b);
 			}
 			primary_layout_cache_valid = primary_layout_valid;
 			if (!primary_layout_cache_valid) {

@@ -351,6 +351,13 @@ indices validate against buffer capacity` (its counter is never incremented; fol
 PR-Q6 aligns the two layout validators. 11 cases, 11 declarations: the ten one-time extensions and
 the catch-all.
 
+**PR-Q6: the catch-all is empty.** The render orchestrator's PRIMARY static-layout validation now
+rejects duplicate source indices with the same reason as the streaming system's own validator
+(`remap_source_index_duplicate`), so `Static layout fallback publishes typed validator-aligned
+diagnostics` passes on a streamed world without an HLOD tree and runs in the required
+`RendererPipeline` batch. `[GaussianSplatting][RequiresGPU] *` is removed. 10 cases, 10
+declarations: the ten one-time extensions to 2027-01-13.
+
 ### Tracking-issue liveness, checked offline
 
 Every `issue_url` in either array must reference an issue that a human has
