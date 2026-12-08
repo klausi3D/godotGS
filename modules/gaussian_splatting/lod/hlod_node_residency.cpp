@@ -774,6 +774,7 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 			if (g.descriptor.kind != p_descriptor.kind || g.descriptor.parent != p_descriptor.parent ||
 					g.descriptor.first_child != p_descriptor.first_child || g.descriptor.visible_mask != p_descriptor.visible_mask) {
 				g.active = g.suppressed = g.coarse_blocked = false;
+				g.retire_wait_since = UINT64_MAX;
 			}
 			g.descriptor = p_descriptor;
 			g.offered_pass = reconciliation;
@@ -876,9 +877,17 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 	const uint64_t before = signature();
 	totals.transition_state = NORMAL;
 	bool arbitrated = false;
+	// #1654: a higher-priority group waits for retiring runs; lower groups keep their loads but place nothing new.
+	bool hold_lower_placements = false;
 	for (uint32_t order = 0; order < group_order.size(); ++order) {
 		const uint32_t key = group_order[order];
 		Group &g = groups.write[key];
+		// #1654: only a retirement wait that continues from the previous reconciliation keeps its start (below), and the
+		// request cap interrupts it without ending it (with several owners the shares alternate between capped and
+		// waiting passes). Every other path this loop visits (placed, nothing needed, blocked, coarse blocked, a real
+		// shortfall, held, suppressed) ends it. Groups after the cap's break are not visited and keep their start.
+		const uint64_t retire_wait_since = g.retire_wait_since;
+		g.retire_wait_since = UINT64_MAX;
 		if (g.suppressed) { continue; }
 		if (g.coarse_blocked && g.blocked_signature == before) {
 			totals.transition_state = COARSE_PLACEMENT_BLOCKED;
@@ -925,12 +934,14 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 		if (need_scratch.is_empty()) {
 			if (!g.active) { g.active = true; lease_group(key, true); }
 			for (uint32_t n = g.head; n != UINT32_MAX; n = nodes[n].next_demand) { nodes.write[n].last_demand_frame = current_frame; }
+			g.retire_wait_since = UINT64_MAX;
 			continue;
 		}
 		const bool incremental_bootstrap = g.descriptor.kind == TRANSITION_BOOTSTRAP &&
 				(reserved_bootstrap || need_scratch.size() > bootstrap_window);
 		if (requests_this_frame >= request_limit ||
 				(!incremental_bootstrap && requests_this_frame + need_scratch.size() > request_limit)) {
+			g.retire_wait_since = retire_wait_since; // Interrupted by the cap, not ended (see above).
 			out.capped = true; capped_need = need_scratch.size(); break;
 		}
 		// Preserve the existing largest-node-first admission order.
@@ -940,6 +951,9 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 			while (b && nodes[need_scratch[b - 1]].pages < nodes[node].pages) { need_scratch[b] = need_scratch[b - 1]; --b; }
 			need_scratch[b] = node;
 		}
+		// #1654: a higher-priority group waits for the retiring runs; the pages they free are its. In-flight and
+		// complete lower groups keep their leases (above); new placements wait for the next reconciliation.
+		if (hold_lower_placements) { ++out.held_groups; ++totals.held_groups_total; continue; }
 		// Bootstrap keeps are dependencies of this indivisible plan, not drawn nodes. Protect them only
 		// while attempting/reserving the plan; a failed irreducible placement releases them below.
 		if (g.descriptor.kind == TRANSITION_BOOTSTRAP && !g.active) { g.active = true; lease_group(key, true); }
@@ -966,7 +980,20 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 			return placed;
 		};
 		bool placed = place();
-		if (!placed && !arbitrated) {
+		// #1654: when the free and retiring pages already cover the group, it only waits for retirement (evict_for counts
+		// retiring runs as cover; they free themselves within retire_delay_frames). That is no priority conflict:
+		// withdrawing the lower groups would cancel their loads for nothing. They are held instead (below). Only a real
+		// shortfall, which lower-priority leases may cause, withdraws them. The wait is bounded: every run retiring when it
+		// began is free after retire_delay_frames, so a wait still unplaced beyond that is no longer "only retirement"
+		// (with several owners another one may take the freed pages, and fresh evictions keep pages retiring) and
+		// falls back to the arbitration.
+		bool retirement_covers = !placed && pages_retiring != 0 &&
+				uint64_t(allocator.get_free_page_count()) + pages_retiring >= total_pages;
+		if (retirement_covers) {
+			g.retire_wait_since = retire_wait_since == UINT64_MAX ? current_frame : retire_wait_since;
+			retirement_covers = current_frame - g.retire_wait_since < cfg.retire_delay_frames;
+		}
+		if (!placed && !arbitrated && !retirement_covers) {
 			arbitrated = true;
 			arbitration_head = key;
 			// One deterministic suffix withdrawal and one placement retry per reconciliation.
@@ -986,6 +1013,7 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 				++out.pending_retire_groups;
 				totals.transition_state = RETIREMENT_WAIT;
 				if (!g.active) { g.active = true; lease_group(key, true); }
+				hold_lower_placements = hold_lower_placements || retirement_covers;
 			} else {
 				abandon_group(key, false);
 				g.coarse_blocked = true;
@@ -994,6 +1022,7 @@ NodeResidency::RequestResult NodeResidency::request(const uint32_t *p_demand, ui
 			continue;
 		}
 		if (!g.active) { g.active = true; lease_group(key, true); }
+		g.retire_wait_since = UINT64_MAX;
 		for (uint32_t n = g.head; n != UINT32_MAX; n = nodes[n].next_demand) { nodes.write[n].last_demand_frame = current_frame; }
 		for (uint32_t node : need_scratch) {
 			Node &n = nodes.write[node];
