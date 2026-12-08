@@ -3547,6 +3547,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     };
     Ref<TileRenderer> tile = tile_renderer_state.renderer;
     if (tile.is_null() || tile->get_active_device() != get_device_state().rd) { return fallback("tile_device_unavailable"); }
+    // The route's sort mode before anything below prices or allocates the overlap storage (its key width depends on it),
+    // and before prepare_hlod_scratch() requires it: no canonical frame sets it ahead of the route any more.
+    tile->enter_hlod_route_sort_mode();
     const uint64_t route_limit = hlod_route_limit_bytes(state, get_device_state().rd);
     uint64_t route_bytes = 0;
     if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return fallback("resource_ledger_unavailable"); }

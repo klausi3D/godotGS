@@ -26,6 +26,7 @@
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/quantization_config.h"
+#include "../renderer/tile_renderer.h"
 #include "gs_realscan_merge.h"
 #include "gs_test_present_target.h"
 #include "gs_test_pump.h"
@@ -388,6 +389,48 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
 	if (scene.renderer().is_null()) { FAIL("the node did not obtain its shared renderer"); return; }
 	check_frame_zero_drawn_by_route(scene, target, true, 4u, "C1 frame 0");
+}
+
+// GS-COMBINED-1 variant A on PR-11a-3b-1: a world without an HLOD snapshot (runtime cut disabled) next to node instances,
+// on a view of the tile renderer's initial size (render_resource_orchestrator.cpp creates it at 1280x720, the size of the
+// gate's window). The grid from initialize() matches the view and the objects' overlap growth creates the storage, so the
+// per-view provisioner keeps both and never calls provision_hlod_route(); before the fix nothing set the route's sort mode
+// and prepare_hlod_scratch() refused every frame (tile_capacity_warmup_or_memory_limit), a refusal no later frame changed.
+// Bound: frame 0 (the PR-11a-3b-1 contract), then a few more frames that must all stay active with no such refusal.
+static const Size2i TILE_INITIAL_VIEW_SIZE(1280, 720);
+
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: objects next to a world without an HLOD snapshot draw from frame 0 at the tile renderer's initial view size") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("SceneDirector SceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(TILE_INITIAL_VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ProjectSettings::get_singleton()->set_setting(CUT_KEY, false); // Restored by DefaultRouteSettings.
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	const String refusal = "tile_capacity_warmup_or_memory_limit";
+	const uint64_t refused_before = refused_by(renderer, refusal);
+	check_frame_zero_drawn_by_route(scene, target, true, 4u, "objects next to a snapshot-less world, frame 0");
+	const auto &state = renderer->get_resource_state();
+	CHECK_MESSAGE(!state.hlod_snapshot.is_valid(), "premise: the world has no HLOD snapshot");
+	CHECK_MESSAGE(state.hlod_world_producer_reason.begins_with("hlod_world_without_snapshot"), "premise: world producer reason ",
+			state.hlod_world_producer_reason);
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	CHECK_MESSAGE((tile.is_valid() && tile->get_provisioned_viewport() == Vector2i(TILE_INITIAL_VIEW_SIZE)),
+			"premise: the tile grid is the view's size, so the provisioner keeps it");
+	const PathBMark before = PathBMark::of(renderer);
+	View view(target);
+	for (int frame = 1; frame <= 4; ++frame) {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		check_active_view(renderer, before, vformat("objects next to a snapshot-less world, frame %d", frame));
+		CHECK_MESSAGE(state.hlod_instance_draw_records > 0, "frame ", frame, ": no instance draw records");
+	}
+	CHECK_MESSAGE(refused_by(renderer, refusal) == refused_before, "the route refused ", refused_by(renderer, refusal) - refused_before,
+			" views with ", refusal);
 }
 
 // Forcing control for the sort-capacity condition (PR-11a-3b-1): the sort buffers are released before frame 0, so only the
