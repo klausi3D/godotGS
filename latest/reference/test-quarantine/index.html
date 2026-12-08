@@ -5132,7 +5132,7 @@ page explains how known-failing module tests are tracked in-repo instead of in
 memory, and how the CI harness treats them.</p>
 <blockquote>
 <p><strong>Not authoritative.</strong> This page is a human-readable mirror. The authoritative
-source is the JSON manifest <a href="https://github.com/klausi3D/godotGS/blob/8cad2f75210fc860715b1c6c7d61db31035791a0/tests/ci/quarantine_manifest.json"><code>tests/ci/quarantine_manifest.json</code></a>
+source is the JSON manifest <a href="https://github.com/klausi3D/godotGS/blob/33258a58cc8839d78b9fec2c28b666831a8013bb/tests/ci/quarantine_manifest.json"><code>tests/ci/quarantine_manifest.json</code></a>
 and the harness logic in <code>tests/ci/run_module_tests.py</code>. When this page and the
 JSON/harness disagree, the JSON and harness win. The design rationale lives in
 the ADR <a href="../../architecture/adr-test-quarantine-manifest/"><code>docs/architecture/adr-test-quarantine-manifest.md</code></a>.</p>
@@ -5568,6 +5568,20 @@ PR-11a-3, at most 2027-01-13 (owner rules of 2026-12-06, maintainer approval in
 they move onto the route in PR-11a-3, which must name, for each of the ten, the test on the one
 route that now covers the surviving behaviour, or document why that behaviour was retired. Every
 other declaration keeps 2026-12-30 (21 cases, 14 declarations).</p>
+<p><strong>PR-Q5: seven cases run, three are deleted (owner decisions of 2026-12-06).</strong> Six
+<code>[GaussianSplatting][RequiresGPU]</code> <code>test_renderer_pipeline.h</code> cases are retagged
+<code>[RendererPipeline][SceneTree]</code> and run in the required <code>RendererPipeline</code> GPU batch by exact
+phrases; their precondition skips are FAILs. Two moved off routes they no longer reach: the world
+static-chunks case builds a streamed world without an HLOD tree (case C2a; its warm-up checks that
+this route cannot reach are removed), and the stage-results case (renamed, painterly setter removed)
+builds an explicit streaming-not-ready renderer. <code>GPUBufferManager allocate_gaussian_buffer
+allocates the gaussian buffers only when true and keeps the sort buffers</code> (renamed) runs in the
+required <code>Lifetime</code> batch. Deleted: <code>Memory Defragmentation</code> (<code>defragment()</code> deliberately moves
+nothing, #73), <code>GPU Sorting Performance</code> (a CPU clock does not time GPU passes) and <code>Streaming
+indices validate against buffer capacity</code> (its counter is never incremented; follow-up #1646).
+<code>Static layout fallback publishes typed validator-aligned diagnostics</code> stays in the catch-all until
+PR-Q6 aligns the two layout validators. 11 cases, 11 declarations: the ten one-time extensions and
+the catch-all.</p>
 <h3 id="tracking-issue-liveness-checked-offline">Tracking-issue liveness, checked offline<a class="headerlink" href="#tracking-issue-liveness-checked-offline" title="Permanent link">¶</a></h3>
 <p>Every <code>issue_url</code> in either array must reference an issue that a human has
 verified <strong>OPEN</strong>, listed in <code>ISSUES_VERIFIED_OPEN</code> in the guard. A declaration
