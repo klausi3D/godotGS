@@ -4,6 +4,8 @@ var structGaussianRenderState_1_1SortingState =
     [ "culled_position_bytes", "structGaussianRenderState_1_1SortingState.html#a938a921feaf172b467cb52be96891d16", null ],
     [ "culled_position_capacity", "structGaussianRenderState_1_1SortingState.html#a97b504facdbbf3dc8736db4ba9a87798", null ],
     [ "current_sort_timeline_value", "structGaussianRenderState_1_1SortingState.html#ab9215d90bb41f02c914018236ffc972f", null ],
+    [ "force_cpu_refused_reason", "structGaussianRenderState_1_1SortingState.html#a927c4f615645f1cbe461c290e54cf3be", null ],
+    [ "force_cpu_refused_sorts", "structGaussianRenderState_1_1SortingState.html#a928a4c612a07b467ac0c42f5752d2c13", null ],
     [ "gpu_sorter", "structGaussianRenderState_1_1SortingState.html#a365850dda16129633952940fb9d8233e", null ],
     [ "instance_sort_buffer_republishes", "structGaussianRenderState_1_1SortingState.html#a0297f03450b08bb212fce6e98a829fe2", null ],
     [ "last_cull_indices_signature", "structGaussianRenderState_1_1SortingState.html#ac1b9b12f84dfe078b67f45149b38aee0", null ],

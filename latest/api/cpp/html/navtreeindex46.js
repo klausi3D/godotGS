@@ -1,5 +1,9 @@
 var NAVTREEINDEX46 =
 {
+"structGaussianSplatting_1_1TileOrderControlGPU.html":[0,0,12,50],
+"structGaussianSplatting_1_1TileOrderControlGPU.html":[1,0,9,49],
+"structGaussianSplatting_1_1TileOrderControlGPU.html#a362fc47abc03be8c0fc86bf3f1ed20f8":[0,0,12,50,3],
+"structGaussianSplatting_1_1TileOrderControlGPU.html#a362fc47abc03be8c0fc86bf3f1ed20f8":[1,0,9,49,3],
 "structGaussianSplatting_1_1TileOrderControlGPU.html#a645e951c22dfe1e85013cd0d88b3cfc1":[0,0,12,50,1],
 "structGaussianSplatting_1_1TileOrderControlGPU.html#a645e951c22dfe1e85013cd0d88b3cfc1":[1,0,9,49,1],
 "structGaussianSplatting_1_1TileOrderControlGPU.html#a84a3ac7e3c18c551f738b2bdea00ef31":[0,0,12,50,0],
@@ -245,9 +249,5 @@ var NAVTREEINDEX46 =
 "structGaussianSplatting_1_1TileRenderParams.html#a3eb68b6a1daf06dc108fba8388b1160f":[0,0,12,85,9],
 "structGaussianSplatting_1_1TileRenderParams.html#a3eb68b6a1daf06dc108fba8388b1160f":[1,0,9,84,9],
 "structGaussianSplatting_1_1TileRenderParams.html#a3f7ba4627da50517190f8c54eb7361b3":[0,0,12,85,95],
-"structGaussianSplatting_1_1TileRenderParams.html#a3f7ba4627da50517190f8c54eb7361b3":[1,0,9,84,95],
-"structGaussianSplatting_1_1TileRenderParams.html#a40ac3734369e8e034949a107cb1742e8":[0,0,12,85,52],
-"structGaussianSplatting_1_1TileRenderParams.html#a40ac3734369e8e034949a107cb1742e8":[1,0,9,84,52],
-"structGaussianSplatting_1_1TileRenderParams.html#a4634b4afe9d336d5d8e80800a2bae15c":[0,0,12,85,82],
-"structGaussianSplatting_1_1TileRenderParams.html#a4634b4afe9d336d5d8e80800a2bae15c":[1,0,9,84,82]
+"structGaussianSplatting_1_1TileRenderParams.html#a3f7ba4627da50517190f8c54eb7361b3":[1,0,9,84,95]
 };

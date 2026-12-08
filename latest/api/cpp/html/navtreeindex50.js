@@ -1,5 +1,9 @@
 var NAVTREEINDEX50 =
 {
+"structGaussianStreamingTypes_1_1AssetRegistryState.html#ae8f90c0f413539fad981f4e6d1f35c24":[0,0,14,4,14],
+"structGaussianStreamingTypes_1_1AssetRegistryState.html#ae8f90c0f413539fad981f4e6d1f35c24":[1,0,10,4,14],
+"structGaussianStreamingTypes_1_1AssetRegistryState.html#aec7fa798ec76613143c7b254e1ac46d4":[0,0,14,4,4],
+"structGaussianStreamingTypes_1_1AssetRegistryState.html#aec7fa798ec76613143c7b254e1ac46d4":[1,0,10,4,4],
 "structGaussianStreamingTypes_1_1AssetRegistryState.html#aed7d378ef2fe551c3ad3a7830e2f88b0":[0,0,14,4,6],
 "structGaussianStreamingTypes_1_1AssetRegistryState.html#aed7d378ef2fe551c3ad3a7830e2f88b0":[1,0,10,4,6],
 "structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html":[0,0,14,10],
@@ -245,9 +249,5 @@ var NAVTREEINDEX50 =
 "structGaussianStreamingTypes_1_1FrameData.html#a27a2589408baacab3f6b2c9c6e576356":[0,0,14,6,0],
 "structGaussianStreamingTypes_1_1FrameData.html#a27a2589408baacab3f6b2c9c6e576356":[1,0,10,6,0],
 "structGaussianStreamingTypes_1_1FrameData.html#a6ced7b206629a9de97c2077586c26a18":[0,0,14,6,1],
-"structGaussianStreamingTypes_1_1FrameData.html#a6ced7b206629a9de97c2077586c26a18":[1,0,10,6,1],
-"structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html":[0,0,14,11],
-"structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html":[1,0,10,11],
-"structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#a0f6b2bde292b39b006e99eef918009ff":[0,0,14,11,0],
-"structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#a0f6b2bde292b39b006e99eef918009ff":[1,0,10,11,0]
+"structGaussianStreamingTypes_1_1FrameData.html#a6ced7b206629a9de97c2077586c26a18":[1,0,10,6,1]
 };

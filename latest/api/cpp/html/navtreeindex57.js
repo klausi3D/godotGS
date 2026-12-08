@@ -1,5 +1,9 @@
 var NAVTREEINDEX57 =
 {
+"structSortPreflightResult.html#acd571fee7ad747540e498737bbb53da3":[1,0,261,0],
+"structSortPublicationPayload.html":[1,0,262],
+"structSortPublicationPayload.html#a65f8295bf5d2228207be2a7816e5ff7a":[1,0,262,0],
+"structSortPublicationPayload.html#a7859d43ded639842e9686fb742bb795d":[1,0,262,2],
 "structSortPublicationPayload.html#ac3360970c0358d5541b9f487734d3525":[1,0,262,1],
 "structSortRuntimeState.html":[1,0,263],
 "structSortRuntimeState.html#a033d9448860bec9968edbe8897419c31":[1,0,263,3],
@@ -245,9 +249,5 @@ var NAVTREEINDEX57 =
 "structStreamingUploadPipeline_1_1PackTelemetry.html#a566e7bdd2675fba527e67e44201148c9":[1,0,284,6,31],
 "structStreamingUploadPipeline_1_1PackTelemetry.html#a5773a3dcc0e04c501d5a85fe34dbbcdf":[1,0,284,6,34],
 "structStreamingUploadPipeline_1_1PackTelemetry.html#a6006b026a6fe4b0a91158ac69a973b6b":[1,0,284,6,28],
-"structStreamingUploadPipeline_1_1PackTelemetry.html#a60e8f21e46f329ed6032b38691a387cc":[1,0,284,6,33],
-"structStreamingUploadPipeline_1_1PackTelemetry.html#a64bd57d0401d3a75ad7c301b5de616c5":[1,0,284,6,14],
-"structStreamingUploadPipeline_1_1PackTelemetry.html#a6515f94313a9013d5d156591b9c00a9c":[1,0,284,6,35],
-"structStreamingUploadPipeline_1_1PackTelemetry.html#a7bd42bbbe6430a23db8018744475494c":[1,0,284,6,36],
-"structStreamingUploadPipeline_1_1PackTelemetry.html#a82e619ec9feca4ad61f432c85e444bc7":[1,0,284,6,25]
+"structStreamingUploadPipeline_1_1PackTelemetry.html#a60e8f21e46f329ed6032b38691a387cc":[1,0,284,6,33]
 };

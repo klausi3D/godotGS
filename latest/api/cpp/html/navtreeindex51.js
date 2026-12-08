@@ -1,5 +1,9 @@
 var NAVTREEINDEX51 =
 {
+"structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html":[0,0,14,11],
+"structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html":[1,0,10,11],
+"structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#a0f6b2bde292b39b006e99eef918009ff":[0,0,14,11,0],
+"structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#a0f6b2bde292b39b006e99eef918009ff":[1,0,10,11,0],
 "structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#a36b07b97b52f39ac31c4f5a967c1f862":[0,0,14,11,2],
 "structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#a36b07b97b52f39ac31c4f5a967c1f862":[1,0,10,11,2],
 "structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#a4f0a22ee410f58677e24a09288982a80":[0,0,14,11,3],
@@ -245,9 +249,5 @@ var NAVTREEINDEX51 =
 "structGlobalAtlasState.html#a71a5cb14a74b158ffb538cefc1dcf90f":[1,0,129,5],
 "structGlobalAtlasState.html#ac1da2505c32d258b8d981f033c266cec":[1,0,129,0],
 "structGlobalAtlasState.html#ad5f7e8afa82f36537466d8926929c8ff":[1,0,129,3],
-"structGlobalAtlasState.html#adc96e6253292bb33af9174e161ba49cb":[1,0,129,4],
-"structGlobalAtlasState.html#ae874d9b09cbe8636f602f079168fd278":[1,0,129,2],
-"structGlobalAtlasState.html#ae96b936acc2934720c64664aa282126a":[1,0,129,6],
-"structGsSplatShadowCaster_1_1DeformationUniform.html":[1,0,144,0],
-"structGsSplatShadowCaster_1_1DeformationUniform.html#a142f66d4662e3bf143aedf00b95ddadc":[1,0,144,0,4]
+"structGlobalAtlasState.html#adc96e6253292bb33af9174e161ba49cb":[1,0,129,4]
 };
