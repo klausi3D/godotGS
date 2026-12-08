@@ -310,13 +310,18 @@ struct PrimaryStaticLayoutValidation {
 };
 
 // Builds the PRIMARY (remapped) static chunk layout the orchestrator hands to
-// GaussianStreamingSystem::set_primary_chunk_layout(), and validates it with the SAME rules, in the same order, as the
-// streaming system's own validator (core/gaussian_streaming.cpp, the remap source-index loop): a source index past the
-// splat count is REMAP_SOURCE_INDEX_OUT_OF_RANGE, a source index that appears twice is REMAP_SOURCE_INDEX_DUPLICATE.
+// GaussianStreamingSystem::set_primary_chunk_layout(). Per source index it applies the two checks of the streaming
+// system's remap source-index loop (core/gaussian_streaming.cpp), in the same order: a source index past the splat count
+// is REMAP_SOURCE_INDEX_OUT_OF_RANGE, a source index that appears twice is REMAP_SOURCE_INDEX_DUPLICATE. It does NOT
+// apply the system's earlier total check (source index count == splat count, REMAP_SOURCE_COUNT_MISMATCH): a layout
+// with gaps passes here and is still rejected only by the system.
 // PR-Q6 (#906): the duplicate check was missing here, so the orchestrator accepted overlapping chunks that the streaming
 // system then rejected, and the two diagnostics disagreed. When the payload count is unknown (p_splat_count == 0, a
-// file-backed world without resident data) the range check is skipped, as before, and the duplicate check sizes its
-// bitmap by the largest index.
+// file-backed or streamed world without resident data, e.g. the C2a route) the range check is skipped, as before, and
+// duplicates are found on a sorted copy of the layout's own indices instead of a bitmap: the indices come raw from the
+// file, so a bitmap sized by the largest index could be ~4 GiB on the render thread, and an index of UINT32_MAX would
+// overflow its size to zero (PR-Q6 review). The sorted copy is bounded by the layout size; it reports the smallest
+// duplicated index and no chunk (hint_index -1), the reason is the same.
 static PrimaryStaticLayoutValidation _build_primary_static_layout(const Vector<GaussianSplatRenderer::StaticChunk> &p_chunks,
 		uint32_t p_splat_count, Vector<GaussianStreamingSystem::ChunkLayoutHint> &r_hints, Vector<uint32_t> &r_source_indices) {
 	PrimaryStaticLayoutValidation failure;
@@ -331,7 +336,6 @@ static PrimaryStaticLayoutValidation _build_primary_static_layout(const Vector<G
 	r_source_indices.clear();
 
 	uint64_t total_source_indices = 0;
-	uint32_t max_source_index = 0;
 	for (int chunk_idx = 0; chunk_idx < p_chunks.size(); chunk_idx++) {
 		const GaussianSplatRenderer::StaticChunk &chunk = p_chunks[chunk_idx];
 		if (chunk.indices.is_empty()) {
@@ -340,9 +344,6 @@ static PrimaryStaticLayoutValidation _build_primary_static_layout(const Vector<G
 		total_source_indices += static_cast<uint64_t>(chunk.indices.size());
 		if (total_source_indices > static_cast<uint64_t>(UINT32_MAX)) {
 			return fail(LayoutHintFailureReason::REMAP_SOURCE_COUNT_MISMATCH, chunk_idx, total_source_indices, UINT32_MAX);
-		}
-		for (int i = 0; i < chunk.indices.size(); i++) {
-			max_source_index = MAX(max_source_index, chunk.indices[i]);
 		}
 	}
 	if (total_source_indices == 0) {
@@ -353,12 +354,16 @@ static PrimaryStaticLayoutValidation _build_primary_static_layout(const Vector<G
 				"RenderStreamingOrchestrator primary layout source indices")) {
 		return fail(LayoutHintFailureReason::VALIDATION_ALLOCATION_FAILED, -1, total_source_indices, 0);
 	}
-	const uint32_t seen_size = p_splat_count > 0 ? p_splat_count : max_source_index + 1u;
+	// Duplicate bitmap only when the splat count is known; it is then sized by that count and every index reaching it
+	// has passed the range check. Otherwise the sorted copy after the loop finds duplicates.
+	const bool check_indices = p_splat_count > 0;
 	Vector<uint8_t> seen;
-	if (!gs_resize_or_fail(seen, static_cast<int64_t>(seen_size), "RenderStreamingOrchestrator primary layout duplicate check")) {
-		return fail(LayoutHintFailureReason::VALIDATION_ALLOCATION_FAILED, -1, seen_size, 0);
+	if (check_indices) {
+		if (!gs_resize_or_fail(seen, static_cast<int64_t>(p_splat_count), "RenderStreamingOrchestrator primary layout duplicate check")) {
+			return fail(LayoutHintFailureReason::VALIDATION_ALLOCATION_FAILED, -1, p_splat_count, 0);
+		}
+		memset(seen.ptrw(), 0, seen.size());
 	}
-	memset(seen.ptrw(), 0, seen.size());
 	uint32_t write_offset = 0;
 	for (int chunk_idx = 0; chunk_idx < p_chunks.size(); chunk_idx++) {
 		const GaussianSplatRenderer::StaticChunk &chunk = p_chunks[chunk_idx];
@@ -377,17 +382,33 @@ static PrimaryStaticLayoutValidation _build_primary_static_layout(const Vector<G
 			r_hints.push_back(hint);
 			for (uint32_t local_idx = 0; local_idx < split_count; local_idx++) {
 				const uint32_t source_idx = chunk.indices[chunk_read_offset + local_idx];
-				if (p_splat_count > 0 && source_idx >= p_splat_count) {
-					return fail(LayoutHintFailureReason::REMAP_SOURCE_INDEX_OUT_OF_RANGE, chunk_idx, source_idx, p_splat_count);
+				if (check_indices) {
+					if (source_idx >= p_splat_count) {
+						return fail(LayoutHintFailureReason::REMAP_SOURCE_INDEX_OUT_OF_RANGE, chunk_idx, source_idx, p_splat_count);
+					}
+					if (seen[source_idx] != 0) {
+						return fail(LayoutHintFailureReason::REMAP_SOURCE_INDEX_DUPLICATE, chunk_idx, source_idx, 0);
+					}
+					seen.write[source_idx] = 1;
 				}
-				if (seen[source_idx] != 0) {
-					return fail(LayoutHintFailureReason::REMAP_SOURCE_INDEX_DUPLICATE, chunk_idx, source_idx, 0);
-				}
-				seen.write[source_idx] = 1;
 				r_source_indices.write[write_offset + local_idx] = source_idx;
 			}
 			write_offset += split_count;
 			chunk_read_offset += split_count;
+		}
+	}
+	if (!check_indices) {
+		Vector<uint32_t> sorted_indices;
+		if (!gs_resize_or_fail(sorted_indices, static_cast<int64_t>(write_offset),
+					"RenderStreamingOrchestrator primary layout duplicate check (unknown count)")) {
+			return fail(LayoutHintFailureReason::VALIDATION_ALLOCATION_FAILED, -1, write_offset, 0);
+		}
+		memcpy(sorted_indices.ptrw(), r_source_indices.ptr(), sizeof(uint32_t) * write_offset);
+		sorted_indices.sort();
+		for (uint32_t i = 1; i < write_offset; i++) {
+			if (sorted_indices[i] == sorted_indices[i - 1]) {
+				return fail(LayoutHintFailureReason::REMAP_SOURCE_INDEX_DUPLICATE, -1, sorted_indices[i], 0);
+			}
 		}
 	}
 	if (write_offset != static_cast<uint32_t>(total_source_indices)) {

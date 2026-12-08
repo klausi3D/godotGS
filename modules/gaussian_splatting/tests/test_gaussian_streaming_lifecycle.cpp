@@ -5,6 +5,7 @@
 #include "../renderer/quantization_config.h"
 #include "../renderer/gpu_debug_utils.h"
 #include "../renderer/render_streaming_orchestrator.h"
+#include "../core/gs_vector_alloc.h"
 
 #include "test_macros.h"
 #include "gs_test_pump.h"
@@ -3421,8 +3422,8 @@ TEST_CASE("[Streaming Pipeline] Orchestrator and streaming system reject the sam
     const String system_reason = _streaming_system_primary_layout_reason(overlapping, splat_count, primary_chunks);
     CHECK(system_reason == String("remap_source_index_duplicate"));
     CHECK(orchestrator_reason == system_reason);
-    // A file-backed world has no resident payload, so the orchestrator validates with an unknown count (0); the
-    // duplicate is still found.
+    // A file-backed or streamed world has no resident payload, so the orchestrator validates with an unknown count (0);
+    // the duplicate is still found (on a sorted copy, not a bitmap; see the next case).
     CHECK(RenderStreamingOrchestrator::validate_primary_static_layout(overlapping, 0) == system_reason);
 
     // Control: the same shape without the overlap (0..63 and 64..127) passes both validators.
@@ -3432,4 +3433,92 @@ TEST_CASE("[Streaming Pipeline] Orchestrator and streaming system reject the sam
     int64_t control_primary_chunks = -1;
     CHECK(_streaming_system_primary_layout_reason(disjoint, splat_count, control_primary_chunks) == String("none"));
     CHECK(control_primary_chunks == 2);
+}
+
+// PR-Q6 review: with an unknown splat count (0) the orchestrator must not size a duplicate bitmap from the raw indices.
+// An index of UINT32_MAX used to overflow the bitmap size to 0 and crash on seen[source_idx] (CRASH_BAD_INDEX); a large
+// valid index forced a multi-GiB bitmap on the render thread. Now the range is left to the streaming system, which
+// knows the count and rejects the out-of-range index; the orchestrator returns "none" (no duplicate) without a crash.
+// A duplicate of the raw index is still found with the count unknown.
+TEST_CASE("[Streaming Pipeline] Orchestrator validates raw primary source indices without a bitmap when the splat count is unknown (PR-Q6)") {
+    const uint32_t chunk_size = 64;
+    const uint32_t splat_count = 2 * chunk_size;
+    const uint32_t raw_indices[] = { UINT32_MAX, 0xFFFFFFF0u };
+    for (const uint32_t raw_index : raw_indices) {
+        INFO("raw index ", uint64_t(raw_index));
+        Vector<GaussianSplatRenderer::StaticChunk> chunks = _primary_layout_test_chunks(chunk_size, chunk_size);
+        chunks.write[1].indices.write[chunk_size - 1] = raw_index;
+        CHECK(RenderStreamingOrchestrator::validate_primary_static_layout(chunks, 0) == String("none"));
+        CHECK(RenderStreamingOrchestrator::validate_primary_static_layout(chunks, splat_count) ==
+                String("remap_source_index_out_of_range"));
+        int64_t primary_chunks = -1;
+        CHECK(_streaming_system_primary_layout_reason(chunks, splat_count, primary_chunks) ==
+                String("remap_source_index_out_of_range"));
+        chunks.write[0].indices.write[0] = raw_index;
+        CHECK(RenderStreamingOrchestrator::validate_primary_static_layout(chunks, 0) == String("remap_source_index_duplicate"));
+    }
+}
+
+// PR-Q6 review: per source index both validators check the range first, then the duplicate. With a known count, an
+// out-of-range index that comes BEFORE a duplicate is reported as out of range; a duplicate that comes first is reported
+// as a duplicate. The orchestrator and the streaming system agree in both orders.
+TEST_CASE("[Streaming Pipeline] Orchestrator and streaming system report the first primary source-index failure in the same order (PR-Q6)") {
+    const uint32_t chunk_size = 64;
+    const uint32_t splat_count = 2 * chunk_size;
+    const uint32_t out_of_range = 500;
+
+    // 0..63 with index 10 out of range, then 0..63 again (duplicates): the out-of-range index comes first.
+    Vector<GaussianSplatRenderer::StaticChunk> range_first = _primary_layout_test_chunks(chunk_size, 0);
+    range_first.write[0].indices.write[10] = out_of_range;
+    CHECK(RenderStreamingOrchestrator::validate_primary_static_layout(range_first, splat_count) ==
+            String("remap_source_index_out_of_range"));
+    int64_t primary_chunks = -1;
+    CHECK(_streaming_system_primary_layout_reason(range_first, splat_count, primary_chunks) ==
+            String("remap_source_index_out_of_range"));
+
+    // 0..63, then 0..63 with its last index out of range: the duplicate (second chunk, first index) comes first.
+    Vector<GaussianSplatRenderer::StaticChunk> duplicate_first = _primary_layout_test_chunks(chunk_size, 0);
+    duplicate_first.write[1].indices.write[chunk_size - 1] = out_of_range;
+    CHECK(RenderStreamingOrchestrator::validate_primary_static_layout(duplicate_first, splat_count) ==
+            String("remap_source_index_duplicate"));
+    CHECK(_streaming_system_primary_layout_reason(duplicate_first, splat_count, primary_chunks) ==
+            String("remap_source_index_duplicate"));
+}
+
+// PR-Q6 review: both allocations of the PRIMARY layout build report VALIDATION_ALLOCATION_FAILED instead of writing
+// out of bounds. The injected failure must actually fire, or the case is vacuous.
+TEST_CASE("[Streaming Pipeline] Orchestrator primary layout allocation failure is typed (PR-Q6)") {
+    const uint32_t chunk_size = 64;
+    const uint32_t splat_count = 2 * chunk_size;
+    const Vector<GaussianSplatRenderer::StaticChunk> disjoint = _primary_layout_test_chunks(chunk_size, chunk_size);
+    const char *const sites[] = {
+        "RenderStreamingOrchestrator primary layout source indices",
+        "RenderStreamingOrchestrator primary layout duplicate check",
+    };
+    // The unknown-count duplicate check (count 0) allocates its sorted copy at its own site.
+    const char *const unknown_count_site = "RenderStreamingOrchestrator primary layout duplicate check (unknown count)";
+    for (const char *site : sites) {
+        INFO(site);
+        gs_vector_alloc_force_failure_at(site);
+        ERR_PRINT_OFF;
+        const String reason = RenderStreamingOrchestrator::validate_primary_static_layout(disjoint, splat_count);
+        ERR_PRINT_ON;
+        const bool fired = !gs_vector_alloc_forced_failure_is_armed();
+        gs_vector_alloc_clear_forced_failure();
+        CHECK(fired);
+        CHECK(reason == String("validation_allocation_failed"));
+    }
+    {
+        INFO(unknown_count_site);
+        gs_vector_alloc_force_failure_at(unknown_count_site);
+        ERR_PRINT_OFF;
+        const String reason = RenderStreamingOrchestrator::validate_primary_static_layout(disjoint, 0);
+        ERR_PRINT_ON;
+        const bool fired = !gs_vector_alloc_forced_failure_is_armed();
+        gs_vector_alloc_clear_forced_failure();
+        CHECK(fired);
+        CHECK(reason == String("validation_allocation_failed"));
+    }
+    CHECK(RenderStreamingOrchestrator::validate_primary_static_layout(disjoint, splat_count) == String("none"));
+    CHECK(RenderStreamingOrchestrator::validate_primary_static_layout(disjoint, 0) == String("none"));
 }
