@@ -127,8 +127,8 @@ class ContractTests(unittest.TestCase):
                 mock.patch.object(lane.cache, "cache_lock", lambda root, exclusive: contextlib.nullcontext()), \
                 mock.patch.object(lane.shutil, "disk_usage", return_value=SimpleNamespace(free=1 << 62)):
             scratch = Path(temporary)
-            with self.assertRaises(dispatch.LaneError):
-                lane.prepare_world(Path("godot"), scratch / "cache", scratch / "out", True)
+            with self.assertRaises(dispatch.LaneError), contextlib.ExitStack() as leases:
+                lane.prepare_world(Path("godot"), scratch / "cache", scratch / "out", True, leases)
             with self.assertRaises(dispatch.LaneError):
                 dispatch.prepare_auto_tree_t0(ROOT, Path("godot"), scratch / "auto", scratch / "auto-out")
         self.assertEqual(len(calls), 2)

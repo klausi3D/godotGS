@@ -21,6 +21,7 @@
 #include "../interfaces/debug_overlay_interfaces.h"
 #include "../renderer/splat_identity_test_control.h"
 #include "core/config/project_settings.h"
+#include "core/io/dir_access.h"
 #include "../core/gaussian_splat_world.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../nodes/gaussian_splat_world_3d.h"
@@ -700,7 +701,12 @@ struct PagedWorldHarness {
             if (existed[i]) { ps->set_setting(keys[i], previous[i]); } else { ps->clear(keys[i]); }
         }
         if (ps) { ps->emit_signal("settings_changed"); }
+        // The paged V4 file lives in the OS temp dir (hard-coded /tmp on Linux).
+        // Remove it on every exit path, after the world that reads it is released.
+        world.unref();
+        if (!world_path.is_empty()) { DirAccess::remove_absolute(world_path); }
     }
+    String world_path;
     void configure(ProjectSettings *p_ps) {
         ps = p_ps;
         for (uint32_t i = 0; i < 3; ++i) {
@@ -714,7 +720,8 @@ struct PagedWorldHarness {
     }
 };
 
-static bool make_paged_world(Ref<GaussianSplatWorld> &r_loaded, uint32_t p_count) {
+static bool make_paged_world(PagedWorldHarness &r_harness, uint32_t p_count) {
+    Ref<GaussianSplatWorld> &r_loaded = r_harness.world;
     Ref<GaussianData> data;
     data.instantiate();
     LocalVector<Gaussian> splats;
@@ -732,6 +739,7 @@ static bool make_paged_world(Ref<GaussianSplatWorld> &r_loaded, uint32_t p_count
     source->set_gaussian_data(data);
     if (source->bake_hlod() != OK) { return false; }
     const String path = OS::get_singleton()->get_temp_path().path_join("godotgs_v4_gpu_" + itos(OS::get_singleton()->get_ticks_usec()) + ".gsplatworld");
+    r_harness.world_path = path; // set before the write, so a failed save is removed too
     if (source->save_hlod_paged(path) != OK) { return false; }
     Error err = ERR_BUG;
     ResourceFormatLoaderGaussianSplatWorld loader;
@@ -789,7 +797,7 @@ static void paged_sort_budget_regression(bool p_overflow, bool p_binding_limit =
         }
     } settings(ps);
     if (!GaussianSplatSceneDirector::get_singleton()) { harness.owned_director = memnew(GaussianSplatSceneDirector); }
-    if (!make_paged_world(harness.world, 20000)) { FAIL("paged fixture failed"); return; }
+    if (!make_paged_world(harness, 20000)) { FAIL("paged fixture failed"); return; }
     harness.node = memnew(GaussianSplatWorld3D);
     harness.node->set_auto_apply_on_ready(false);
     harness.node->set_world(harness.world);
@@ -988,7 +996,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][World][SceneTree][RequiresGPU] a p
     if (!GaussianSplatManager::get_singleton()) { harness.owned_manager = memnew(GaussianSplatManager); }
     if (!GaussianSplatSceneDirector::get_singleton()) { harness.owned_director = memnew(GaussianSplatSceneDirector); }
     g_quantization_config.per_chunk_quantization = false;
-    if (!make_paged_world(harness.world, 4)) { FAIL("paged fixture failed"); return; }
+    if (!make_paged_world(harness, 4)) { FAIL("paged fixture failed"); return; }
     harness.node = memnew(GaussianSplatWorld3D);
     harness.node->set_auto_apply_on_ready(false);
     harness.node->set_world(harness.world);
@@ -1034,7 +1042,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][World][SceneTree][RequiresGPU] a p
     if (!GaussianSplatManager::get_singleton()) { harness.owned_manager = memnew(GaussianSplatManager); }
     if (!GaussianSplatSceneDirector::get_singleton()) { harness.owned_director = memnew(GaussianSplatSceneDirector); }
     g_quantization_config.per_chunk_quantization = false;
-    if (!make_paged_world(harness.world, 4)) { FAIL("paged fixture failed"); return; }
+    if (!make_paged_world(harness, 4)) { FAIL("paged fixture failed"); return; }
     harness.node = memnew(GaussianSplatWorld3D);
     harness.node->set_auto_apply_on_ready(false);
     harness.node->set_lod_enabled(false); // a leaves cut on the HLOD route (OD-3), not a reason to leave it

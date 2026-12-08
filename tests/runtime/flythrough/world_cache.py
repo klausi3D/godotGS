@@ -16,6 +16,7 @@ Layout (section 9.2)::
         .key.json                            gen_sha, encoding, generator source fingerprint, run id
         .complete                            written last, after verify + fdatasync + fadvise
     <root>/<world_id>/.incoming-<run_id>/    a prime in progress (an orphan if no prime runs)
+    <root>/<world_id>/.lease-<key>           flock: shared while a reader uses <key> outside .lock
     <root>/quarantine/<world_id>-<key>-<run_id>/   moved here on a V2 mismatch; deleted only by prime
 
 A key directory without ``.complete`` is an orphan of an interrupted prime and
@@ -69,6 +70,9 @@ COMPLETE_FILE = ".complete"
 KEY_META_FILE = ".key.json"
 QUARANTINE_DIR = "quarantine"
 INCOMING_PREFIX = ".incoming-"
+#: `<root>/<world_id>/.lease-<key>`: shared flock a reader holds for as long as it
+#: uses that key after leaving `.lock` (see :func:`key_lease`).
+LEASE_PREFIX = ".lease-"
 KEY_SCHEMA = "godotgs-world-cache-key/1"
 
 #: D-14 item 2: at most 1 % of the world pages may be resident before a cold pass.
@@ -234,6 +238,33 @@ def cache_lock(root: Path, exclusive: bool) -> Iterator[None]:
     handle = (root / LOCK_FILE).open("a+")
     try:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        yield
+    finally:
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        finally:
+            handle.close()
+
+
+def lease_path(key: Path) -> Path:
+    """The lease file of a key directory: beside it, so the key's own file set is unchanged."""
+    return key.parent / f"{LEASE_PREFIX}{key.name}"
+
+
+@contextlib.contextmanager
+def key_lease(key: Path) -> Iterator[None]:
+    """Shared flock on the key's lease file for as long as a reader uses the key.
+
+    Take it while still holding `.lock` and keep it until the last read: the
+    runner's disk hygiene (tests/ci/runner_disk_hygiene.py) deletes a superseded
+    key only under `.lock` *and* an exclusive non-blocking flock on this file,
+    so a leased key is never deleted between a lane's runtime arms.
+    """
+    if fcntl is None:
+        raise CacheError("flock is unavailable on this platform; the cache is not touched unlocked")
+    handle = lease_path(key).open("a+")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_SH)
         yield
     finally:
         try:

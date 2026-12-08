@@ -2,6 +2,9 @@
 
 #include "core/string/ustring.h"
 
+#include <atomic>
+#include <cstdint>
+
 // The automatic HLOD route (docs/architecture/adr-one-route-many-producers.md §4.7, maintainer decision 5,
 // 2026-11-04). A GaussianSplatWorld3D whose world can carry an HLOD snapshot (an HLOD tree over a resident payload, or
 // a V4 paged package) takes the HLOD route by default, together with the node instances (rows 1..N of the same bundle), with no
@@ -24,7 +27,10 @@ struct WorldInputs {
 	bool has_hlod_tree = false; // GaussianSplatWorld::has_hlod_tree()
 	// GaussianSplatWorld::has_resident_gaussian_data(). A tree over a file-backed (streamable) payload - what a generic
 	// ResourceSaver::save() and the world importer write for a streamable source - cannot be snapshotted (the runtime
-	// cut needs the resident payload), so such a world is not an HLOD-route world: it keeps its route and reports nothing.
+	// cut needs the resident payload), so such a world is not an HLOD-route world. It keeps its route, but not silently
+	// (N1, #1549/#1503): it reports FILE_BACKED_TREE_REASON, is counted and warned once with the way to a paged bake.
+	// Loading its whole payload into memory to take the route anyway would be the unbounded full load the paged format
+	// exists to avoid.
 	bool resident_payload = false;
 	bool paged = false; // GaussianSplatWorld::has_hlod_paged_source(), after the paged fallback load (if any) ran
 	// The world node's global transform is one the HLOD route places the world by: rigid with a positive uniform scale
@@ -52,10 +58,30 @@ struct WorldPlan {
 static constexpr const char *AUTO_ROUTE_UNAVAILABLE_PREFIX = "hlod_auto_route_unavailable:";
 // Prefix of the reason of a demoted world (the cause follows).
 static constexpr const char *AUTO_ROUTE_DEMOTED_PREFIX = "hlod_auto_route_demoted:";
+// The reason of a world whose HLOD tree is over a file-backed payload (see WorldInputs::resident_payload). The world draws
+// on the route it has without the tree (route_policy's), never the HLOD route; a V4 paged package of it does
+// (GaussianSplatWorld.save_hlod_paged()). Counted by file_backed_tree_refusals() (render stat
+// hlod_file_backed_tree_refusals_total). Spelled in plan_world() as a literal so the refusal table can derive it.
+static constexpr const char *FILE_BACKED_TREE_REASON = "hlod_file_backed_tree_needs_paged_bake";
+
+// Process-wide count of world submissions refused the HLOD route with FILE_BACKED_TREE_REASON (render stat
+// hlod_file_backed_tree_refusals_total). Incremented by GaussianSplatWorld3D, read by the render stats.
+inline std::atomic<uint64_t> &file_backed_tree_refusals() {
+	static std::atomic<uint64_t> count{ 0 };
+	return count;
+}
 
 inline WorldPlan plan_world(const WorldInputs &p_in) {
 	WorldPlan plan;
-	if (!p_in.cut_enabled || (!(p_in.has_hlod_tree && p_in.resident_payload) && !p_in.paged)) {
+	if (!p_in.cut_enabled) {
+		return plan;
+	}
+	if (p_in.has_hlod_tree && !p_in.resident_payload && !p_in.paged) {
+		// A tree the route cannot snapshot: loud, never silent (FILE_BACKED_TREE_REASON).
+		plan.reason = "hlod_file_backed_tree_needs_paged_bake";
+		return plan;
+	}
+	if (!(p_in.has_hlod_tree && p_in.resident_payload) && !p_in.paged) {
 		return plan;
 	}
 	if (p_in.demoted) {

@@ -17,9 +17,11 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -86,6 +88,7 @@ OVERRIDES_NO_INLINE_SCRIPT_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_overrid
 OVERRIDES_NO_INLINE_SCRIPT_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_check_overrides_no_inline_script.py"
 RENDERER_RELEASE_GATE_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_renderer_release_gates.py"
 RELEASE_ATTESTATION_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_release_attestation.py"
+RELEASE_PUBLISH_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_release_publish.py"
 BASELINE_QA_REQUIRE_FLAG_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_baseline_qa_require_flag.py"
 HISTORY_ARTIFACT_AUDIT_SCRIPT = ROOT / "scripts" / "repo" / "history_artifact_audit.py"
 SYNTHETIC_ASSET_PREP_SCRIPT = ROOT / "tests" / "runtime" / "prepare_synthetic_assets.py"
@@ -1466,6 +1469,7 @@ PATH_GATED_GUARD_SELF_TESTS: tuple[Path, ...] = (
     ROOT / "tests" / "ci" / "test_release_builds_runner_trust.py",
     ROOT / "tests" / "ci" / "test_preflight_runner_gpu_environment.py",
     ROOT / "tests" / "ci" / "test_runner_gpu_contention.py",
+    ROOT / "tests" / "ci" / "test_runner_disk_hygiene.py",
 )
 GUARD_SELF_TESTS_ENV = "GS_GUARD_SELF_TESTS"
 # Populated by _configure_guard_self_tests(); empty means "run everything".
@@ -2100,6 +2104,7 @@ def _run_renderer_release_gate_guard() -> tuple[bool, list[str]]:
             RENDERER_RELEASE_GATE_SCRIPT,
             RENDERER_RELEASE_GATE_TEST_SCRIPT,
             RELEASE_ATTESTATION_TEST_SCRIPT,
+            RELEASE_PUBLISH_TEST_SCRIPT,
         )
         if not path.is_file()
     ]
@@ -2111,6 +2116,7 @@ def _run_renderer_release_gate_guard() -> tuple[bool, list[str]]:
         [sys.executable, str(RENDERER_RELEASE_GATE_SCRIPT), "--mode", "contract"],
         [sys.executable, str(RENDERER_RELEASE_GATE_TEST_SCRIPT)],
         [sys.executable, str(RELEASE_ATTESTATION_TEST_SCRIPT)],
+        [sys.executable, str(RELEASE_PUBLISH_TEST_SCRIPT)],
     )
     for args in commands:
         code, out, err = _run_command(args)
@@ -2647,6 +2653,30 @@ def _run_gpu_contention_contract_guard() -> tuple[bool, list[str]]:
     return True, ["GPU contention contract guard passed."]
 
 
+def _run_runner_disk_hygiene_guard() -> tuple[bool, list[str]]:
+    """Guard: every self-hosted Linux job cleans up after itself and refuses a full disk.
+
+    Static, headless, no GPU: it derives the self-hosted Linux jobs from
+    `.github/workflows/*.yml` and requires the `runner_disk_hygiene.py start`
+    step (job TMPDIR, stale sweep, red disk preflight) before any build or engine
+    step and the `finish` step last under a step-level `always()`, with every
+    job's timeout below the sweep's staleness bound. It also unit-tests the
+    deletion rules on real temporary directories.
+    """
+    script = ROOT / "tests" / "ci" / "test_runner_disk_hygiene.py"
+    if not script.is_file():
+        return False, [f"Missing runner disk hygiene guard: {script.relative_to(ROOT)}"]
+
+    code, out, err = _run_command([sys.executable, str(script)])
+    if code != 0:
+        output_lines = [line for line in (out + err).splitlines() if line.strip()]
+        if not output_lines:
+            output_lines = [f"Runner disk hygiene guard failed with exit code {code}."]
+        return False, output_lines
+
+    return True, ["Runner disk hygiene guard passed."]
+
+
 def _run_beyond_vram_dispatch_lane_guard() -> tuple[bool, list[str]]:
     """Guard (BV-06a): the beyond-VRAM dispatch lane fails closed, and its workflow wires it so.
 
@@ -3136,15 +3166,154 @@ class GodotRunResult(tuple):
     the whole runner funnels through. A stub that returns a plain tuple simply
     has no `returncode` attribute, which the ledger records as UNKNOWN (-1)
     rather than as a fabricated 0.
+
+    `timed_out` is True only when the process outlived the lane timeout and was
+    killed with its process tree; `ok` is then always False.
     """
 
     # No __slots__: a variable-length built-in subtype (tuple) cannot carry a
     # non-empty __slots__, so the attribute lives in the instance __dict__.
 
-    def __new__(cls, ok: bool, skipped: bool, output: str, returncode: int | None):
+    def __new__(
+        cls,
+        ok: bool,
+        skipped: bool,
+        output: str,
+        returncode: int | None,
+        timed_out: bool = False,
+    ):
         self = super().__new__(cls, (ok, skipped, output))
         self.returncode = returncode
+        self.timed_out = timed_out
         return self
+
+
+# --- Lane process timeout (#1648 follow-up) ---
+#
+# Before this, a lane process had no timeout. In PR-Q3 (#1648) one doctest process
+# hung in the hosted cpu-tests job, and run_module_tests.py printed nothing for 82 min
+# until the 90 min job timeout cancelled the job. A hang must instead end RED, naming
+# the lane.
+#
+# The value is derived from measurements, with a wide reserve:
+# - Hosted cpu-tests, the three green scheduled master runs of 2026-12-04/05/06
+#   (runs 47242005374, 47456662866, 47589680973): every one of the 38 lanes, plus the
+#   StringName guard and the synthetic-asset preparation, ran between two flushes of
+#   the then block-buffered log, 683 s, 757 s and 540 s apart. Those spans are
+#   upper bounds for the slowest single lane (the per-lane split was not visible
+#   because the output was buffered; the lane timings below now make it visible).
+# - Local, WSL dev build: the slowest lane, [WorldIO], takes about 450 s.
+# 1800 s is 2.4x the largest span for ALL lanes together and 4x the slowest local
+# lane, so no healthy lane comes near it. A hang still ends 30 min after it started,
+# well inside the 90 min job budget. The value only bounds wall time; it loosens
+# no existing gate. Slower local builds can raise it with --lane-timeout.
+LANE_TIMEOUT_DEFAULT_SEC = 1800.0
+# How long to wait for the pipes to close after the tree was killed. Only a
+# descendant that escaped the kill could hold them open longer.
+LANE_TIMEOUT_DRAIN_GRACE_SEC = 30.0
+LANE_TIMEOUT_OUTPUT_TAIL_LINES = 40
+# Set from --lane-timeout in main(). A module global rather than a parameter so
+# that _run_godot keeps its signature, which many test stubs replicate.
+_LANE_TIMEOUT_SEC: float = LANE_TIMEOUT_DEFAULT_SEC
+
+
+@dataclass
+class LaneProcessResult:
+    returncode: int | None
+    stdout: str
+    stderr: str
+    timed_out: bool
+
+
+def _kill_process_tree(process: subprocess.Popen) -> None:
+    """Kill `process` and every descendant it started; our own tree only."""
+    if os.name == "nt":
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+                capture_output=True,
+                check=False,
+                timeout=60,
+            )
+    else:
+        # start_new_session=True made the child the leader of its own process
+        # group, so the group id is its pid and holds exactly its descendants.
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGKILL)
+    with contextlib.suppress(OSError):
+        process.kill()
+
+
+def _decode_partial_output(value: str | bytes | None) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value
+
+
+def _raise_system_exit_on_sigterm(signum, _frame) -> None:
+    # SystemExit unwinds through _run_lane_process's BaseException handler,
+    # which kills the lane's process tree. The child sits in its own session,
+    # so a SIGTERM aimed at this runner (CI cancellation) would otherwise leave
+    # it running.
+    raise SystemExit(128 + signum)
+
+
+def _install_sigterm_handler() -> None:
+    """POSIX only: turn SIGTERM into a SystemExit that kills the lane tree."""
+    if os.name == "nt":
+        return
+    signal.signal(signal.SIGTERM, _raise_system_exit_on_sigterm)
+
+
+def _run_lane_process(
+    command: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str] | None,
+    timeout_sec: float,
+) -> LaneProcessResult:
+    """Run one lane process; on timeout kill its tree and keep the partial output."""
+    popen_kwargs: dict = {}
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
+    process = subprocess.Popen(
+        command,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        **popen_kwargs,
+    )
+    try:
+        stdout, stderr = process.communicate(timeout=timeout_sec)
+    except subprocess.TimeoutExpired:
+        _kill_process_tree(process)
+        try:
+            stdout, stderr = process.communicate(timeout=LANE_TIMEOUT_DRAIN_GRACE_SEC)
+        except subprocess.TimeoutExpired as drain_exc:
+            # Keep what was read so far (POSIX hands it over as bytes on the
+            # exception; Windows' reader threads may hand over nothing).
+            stdout = _decode_partial_output(drain_exc.output)
+            stderr = _decode_partial_output(drain_exc.stderr) + (
+                f"[module-tests] output incomplete: the pipes were still open "
+                f"{LANE_TIMEOUT_DRAIN_GRACE_SEC:.0f} s after the process tree was killed.\n"
+            )
+        return LaneProcessResult(process.returncode, stdout or "", stderr or "", True)
+    except BaseException:
+        # Ctrl+C or any other abort: never leave the lane's tree running. The
+        # child sits in its own session, so the terminal's SIGINT misses it.
+        _kill_process_tree(process)
+        raise
+    return LaneProcessResult(process.returncode, stdout or "", stderr or "", False)
+
+
+def _output_tail(output: str, lines: int = LANE_TIMEOUT_OUTPUT_TAIL_LINES) -> list[str]:
+    return [line for line in output.splitlines() if line.strip()][-lines:]
 
 
 def _directory_snapshot(directory: Path) -> dict[str, tuple[int, int]] | None:
@@ -3215,14 +3384,8 @@ def _run_godot(
         )
 
     try:
-        result = subprocess.run(
-            command,
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env=env,
+        result = _run_lane_process(
+            command, cwd=ROOT, env=env, timeout_sec=_LANE_TIMEOUT_SEC
         )
     except (FileNotFoundError, PermissionError, OSError) as exc:
         return GodotRunResult(
@@ -3230,6 +3393,10 @@ def _run_godot(
         )
 
     output = (result.stdout or "") + (result.stderr or "")
+    if result.timed_out:
+        # Checked before the unavailable classification: a hung lane is a
+        # failure, never a skip, whatever its partial output says.
+        return GodotRunResult(False, False, output, result.returncode, timed_out=True)
     if result.returncode != 0 and _tests_unavailable(output):
         return GodotRunResult(True, True, output, result.returncode)
     return GodotRunResult(result.returncode == 0, False, output, result.returncode)
@@ -4719,6 +4886,12 @@ def _run_optional_message_guards(cli_args: argparse.Namespace) -> int | None:
         ),
         (
             True,
+            _run_runner_disk_hygiene_guard,
+            "Runner disk hygiene guard failed.",
+            "Runner disk hygiene guard passed.",
+        ),
+        (
+            True,
             _run_beyond_vram_dispatch_lane_guard,
             "Beyond-VRAM dispatch lane guard failed.",
             "Beyond-VRAM dispatch lane guard passed.",
@@ -5485,17 +5658,25 @@ def _execute_lane(
 
     The return type is the totality mechanism: every control-flow path must
     hand back a LaneResult, so a future `return 1` that forgets the ledger is a
-    loud unpacking error rather than a silently missing lane. Baseline
-    behaviour -- every printed message and every exit code -- is unchanged; this
-    function only *observes* what the baseline already decided.
+    loud unpacking error rather than a silently missing lane. The ledger only
+    *observes* what the verdict logic below decided; it changes no exit code.
+
+    Two additions since #705 decide or print something new: the per-lane
+    "Running lane ..." / "process ended after ..." lines, and the lane timeout,
+    which is checked before every other verdict and always fails the run.
     """
     redirect_problems: list[str] = []
+    # Printed before the process starts, so a live CI log names the running lane.
+    print(f"[module-tests] Running lane '{name}' (timeout {_LANE_TIMEOUT_SEC:.0f} s).", flush=True)
+    started = time.monotonic()
     if name in LANE_OUTPUT_REDIRECTS:
         run_result, redirect_problems = _run_godot_with_redirected_output(
             godot, run_args, *LANE_OUTPUT_REDIRECTS[name]
         )
     else:
         run_result = _run_godot(godot, run_args)
+    elapsed = time.monotonic() - started
+    print(f"[module-tests] Lane '{name}' process ended after {elapsed:.1f} s.", flush=True)
     ok, skipped, output = run_result
     raw_returncode = getattr(run_result, "returncode", None)
     # The availability is carried, not encoded into the value: -1 is a return
@@ -5541,6 +5722,27 @@ def _execute_lane(
             failed_assertions=failed_asserts,
             skipped_markers=skipped_markers,
             detail=detail,
+        )
+
+    if getattr(run_result, "timed_out", False):
+        # First of all verdicts, for strict, advisory and quarantined lanes alike:
+        # a hang is a harness failure, not a test result, so no quarantine entry
+        # or advisory status excuses it, and it ends the run.
+        tail = _output_tail(output)
+        print(
+            f"[module-tests] TIMEOUT: lane '{name}' was still running after "
+            f"{_LANE_TIMEOUT_SEC:.0f} s; its process tree was killed. The lane FAILED."
+        )
+        if tail:
+            print(f"[module-tests] Last {len(tail)} line(s) of '{name}' partial output:")
+            for line in tail:
+                print(f"    {line}")
+        else:
+            print(f"[module-tests] '{name}' produced no output before the timeout.")
+        return 1, result(
+            LANE_OUTCOME_FAIL,
+            f"lane process exceeded the {_LANE_TIMEOUT_SEC:.0f} s lane timeout; "
+            f"its process tree was killed",
         )
 
     if skipped:
@@ -5681,6 +5883,30 @@ class _ExplicitGodotBinaryAction(argparse.Action):
         setattr(namespace, "godot_binary_explicit", True)
 
 
+def _positive_seconds(value: str) -> float:
+    try:
+        seconds = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"not a number of seconds: {value!r}") from exc
+    # No 0 / negative / inf / nan: none of them is a finite limit.
+    if not (0 < seconds < float("inf")):
+        raise argparse.ArgumentTypeError(f"must be a finite number > 0, got {value!r}")
+    return seconds
+
+
+def _make_output_line_buffered() -> None:
+    """Flush every line, so a CI log shows progress live (#1648 follow-up).
+
+    Under a pipe, Python block-buffers stdout: the hosted job's log showed every
+    lane result with one timestamp, and a hung run showed nothing at all.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            with contextlib.suppress(ValueError, OSError):
+                reconfigure(line_buffering=True)
+
+
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run Gaussian Splatting module tests and CI guards.")
     parser.add_argument("--godot-binary", default=os.environ.get("GODOT_BINARY", "godot"),
@@ -5754,6 +5980,17 @@ def _parse_args() -> argparse.Namespace:
             "produce an empty report."
         ),
     )
+    parser.add_argument(
+        "--lane-timeout",
+        metavar="SECONDS",
+        type=_positive_seconds,
+        default=LANE_TIMEOUT_DEFAULT_SEC,
+        help=(
+            "Wall-clock limit for each lane process (default: "
+            f"{LANE_TIMEOUT_DEFAULT_SEC:.0f}). A lane that exceeds it is killed with its "
+            "process tree and FAILS the run. Raise it only for a slow local build."
+        ),
+    )
     args = parser.parse_args()
     if args.lane_report is not None and args.guard_only:
         # An empty ledger from a run that executed no lane reads as "no lane
@@ -5790,7 +6027,11 @@ def _run_doctests_and_auto_tree(*args) -> int:
 
 
 def main() -> int:
+    global _LANE_TIMEOUT_SEC
+    _make_output_line_buffered()
+    _install_sigterm_handler()
     cli_args = _parse_args()
+    _LANE_TIMEOUT_SEC = cli_args.lane_timeout
     godot = _normalize_process_arg(cli_args.godot_binary)
     tests_unavailable_mode = _resolve_tests_unavailable_mode(cli_args.tests_unavailable_mode)
     allow_tests_unavailable = cli_args.allow_tests_unavailable or _env_truthy(

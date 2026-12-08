@@ -8,6 +8,7 @@
 #include "sh_config.h"
 #include "splat_identity.h"
 #include "hlod_world_placement.h"
+#include "../lod/hlod_auto_route.h"
 #include "../lod/hlod_resident_auto_tree.h"
 
 #include "core/config/project_settings.h"
@@ -1673,6 +1674,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_stream_last_permanent_failure_node"] = t.last_permanent_failure_node == UINT32_MAX ?
                 Variant() : Variant(int64_t(t.last_permanent_failure_node));
         stats["hlod_stream_skipped_groups_total"] = int64_t(t.skipped_groups_total);
+        stats["hlod_stream_held_groups_total"] = int64_t(t.held_groups_total);
         stats["hlod_stream_stall_frames"] = t.stall_frames;
         stats["hlod_stream_blocked_groups"] = t.blocked_groups_this_frame;
         stats["hlod_stream_fragmented_groups"] = t.fragmented_groups_this_frame;
@@ -1776,6 +1778,9 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_auto_tree_builds_total"] = int64_t(gs_hlod_resident_auto_tree::builds().load(std::memory_order_relaxed));
     stats["hlod_auto_tree_refusals_total"] = int64_t(gs_hlod_resident_auto_tree::refusals().load(std::memory_order_relaxed));
     stats["hlod_auto_tree_last_build_usec"] = int64_t(gs_hlod_resident_auto_tree::last_build_usec().load(std::memory_order_relaxed));
+    // N1 (#1549): world submissions whose HLOD tree is over a file-backed payload (hlod_file_backed_tree_needs_paged_bake;
+    // they draw on route_policy's route until saved as a V4 paged package). Process-wide, all worlds.
+    stats["hlod_file_backed_tree_refusals_total"] = int64_t(gs_hlod_auto_route::file_backed_tree_refusals().load(std::memory_order_relaxed));
     stats["hlod_instance_draw_records"] = int64_t(resource_state.hlod_instance_draw_records);
     stats["hlod_instance_visible_objects"] = int64_t(resource_state.hlod_instance_visible_objects);
     stats["hlod_instance_admitted_objects"] = int64_t(resource_state.hlod_instance_admitted_objects);

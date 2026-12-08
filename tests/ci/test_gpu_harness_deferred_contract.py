@@ -138,7 +138,8 @@ GATE_PATH = ROOT / "tests" / "ci" / "check_renderer_release_gates.py"
 # (test_renderer_pipeline.h) is DELETED, not moved or excused: its only assertion was the resident quantized
 # publication of path (b), which PR-11a-3 deletes. Previous fingerprint, for audit:
 # c5015fafe43e24f9776cd94e88f3f95bbb1525618f012f7ef823f8fdd9e4d655.
-# Re-pinned by PR-Q5 (SHRINK, 28 -> 19; owner decisions of 2026-12-06): six test_renderer_pipeline.h cases are retagged
+# Re-pinned by PR-Q5 (SHRINK, 28 -> 19 on the tree merged with origin/master 8cad2f75210; owner decisions of
+# 2026-12-06): six test_renderer_pipeline.h cases are retagged
 # [GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] (one renamed) and run in the required RendererPipeline
 # batch by exact phrases; the renamed GPUBufferManager allocate_gaussian_buffer case runs in the required Lifetime
 # batch; "GPU Sorting Performance" and "Streaming indices validate against buffer capacity" are DELETED. Previous

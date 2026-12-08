@@ -223,7 +223,11 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		const bool wanted = p_request.crossfade ? e > p_request.tau_pixels :
 				(e > kRefineBandFactor * p_request.tau_pixels || (was_refined && e > p_request.tau_pixels));
 		if (!wanted) { return; }
-		heap.write[heap_count++] = { p_node, tie_of(p_node), e * (was_refined ? kRefineBandFactor : 1.0) };
+		// #1654: a band node (a fade pair candidate) never takes the refinement history bonus. Its priority stays below
+		// h x tau, so every band group is decided after every refinement outside the band, as the cross-fade intends; with
+		// the bonus a pair drawn last frame would outrank (and could starve) a real refinement in h x tau < e < h^2 x tau.
+		const bool band = p_request.crossfade && e < kRefineBandFactor * p_request.tau_pixels;
+		heap.write[heap_count++] = { p_node, tie_of(p_node), e * (was_refined && !band ? kRefineBandFactor : 1.0) };
 		std::push_heap(heap.ptrw(), heap.ptrw() + heap_count, lower_priority);
 	};
 	auto pages_of = [&](uint32_t p_node) -> uint64_t {
@@ -444,10 +448,10 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 	// lower-priority group is not requested when the higher-priority one already uses the budget it needs.
 	int64_t plan_splats = 0, plan_count = 0;
 	double plan_cost = 0.0;
-	// Cross-fade (ADR 6.7): complete groups inside their band are deferred, in pop order, and admitted as fade pairs
-	// after the walk. They are stored at the back of the heap storage: each is a popped member of the cut and every
-	// heap entry is an unpopped one, so heap_count + deferred <= cut size <= node count and the two never meet.
-	uint32_t deferred = 0;
+	// #1654: the same demand with every planned step's growth counted, its shrinkage not. A higher planned step that
+	// arrives grows the cut by at most this, so a band request charged with it is never looser than the resident test.
+	int64_t plan_splats_growth = 0, plan_count_growth = 0;
+	double plan_cost_growth = 0.0;
 	while (heap_count != 0) {
 		std::pop_heap(heap.ptrw(), heap.ptrw() + heap_count, lower_priority);
 		const uint32_t parent = heap[--heap_count].node;
@@ -479,12 +483,87 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		const uint32_t next_count = out.selected_count - 1 + visible_children;
 		const double next_cost = MAX(0.0, out.estimated_records - cost(parent)) + child_cost;
 		if (!std::isfinite(next_cost)) { out.status = INVALID; return out; }
-		if (complete && p_request.crossfade && error(parent) < kRefineBandFactor * p_request.tau_pixels) {
-			// Inside the band: defer before any cap or page predicate is charged; the pair is admitted, or refused,
-			// after every full refinement (below). A missing group takes the ordinary demand path instead.
-			if (heap_count >= count - deferred) { out.status = INVALID; out.selected_count = 0; return out; } // Unreachable (see above).
-			heap.write[count - 1 - deferred++] = { parent, tie_of(parent), error(parent) };
-			continue;
+		const double parent_error = error(parent);
+		if (p_request.crossfade && parent_error < kRefineBandFactor * p_request.tau_pixels) {
+			// Cross-fade band (ADR 6.7, #1654): a band group is decided at its pop position, after every refinement outside
+			// the band (enqueue gives band nodes no history bonus), as the fade pair it becomes: the parent stays drawn and the
+			// children come on top. Pages are charged as for any refinement: the cut plus every transition demanded so far
+			// (all of higher priority). A missing group is requested only if its pair also fits the splat, node and record caps
+			// together with the demand planned so far; a resident pair is charged against the cut alone, as a refinement is.
+			// The resident test is never stricter than the request test, so with an unchanged camera a requested group is
+			// drawn once it is resident, unless the walk before its position grew meanwhile (a higher-priority group that
+			// arrived was refined further, or new demand appeared there). Then it is refused at the same position whether
+			// resident or not, and not requested again. (Requesting in the walk but admitting pairs only after it refused
+			// resident groups the walk had just requested; their children were evicted and requested again: a livelock.)
+			// The planned demand is never a credit here: an ordinary transition plans children minus parent, which can be
+			// negative, and a request test loosened by it would ask for a group the resident test (the cut alone) refuses
+			// once the planned steps arrive (or while they never do). Only the planned growth is charged.
+			const int64_t planned_splats = complete ? 0 : plan_splats_growth;
+			const int64_t planned_count = complete ? 0 : plan_count_growth;
+			const double planned_cost = complete ? 0.0 : plan_cost_growth;
+			const int64_t pair_splats = int64_t(out.selected_splats) + planned_splats + int64_t(child_splats);
+			const int64_t pair_count = int64_t(out.selected_count) + planned_count + int64_t(visible_children);
+			const double pair_cost = out.estimated_records + planned_cost + child_cost;
+			const bool pair_pages_fit = transition_fits(parent, child_pages);
+			const bool pair_selection_fits = pair_splats <= int64_t(p_request.splat_budget) &&
+					pair_count <= int64_t(p_request.node_budget) && pair_cost <= record_cap;
+			if (!pair_pages_fit || !pair_selection_fits) {
+				refused(parent);
+				if (complete) {
+					// As the former post-walk pass: a cap refusal of the drawn cut is budget-bound; no record demand is named.
+					out.budget_bound |= !pair_selection_fits;
+					++out.fade_refused; // Drawn as its coarse node.
+				} else {
+					// #1472, unchanged for a missing band group: the record demand is the one of the ordinary demand path
+					// (the children replacing the parent), named only where that path's record cap alone refused it.
+					const int64_t d_splats = int64_t(child_splats) - int64_t(n.payload_count);
+					const int64_t d_count = int64_t(visible_children) - 1;
+					const double replacement_cost = MAX(0.0, out.estimated_records + plan_cost + child_cost - cost(parent));
+					if (pair_pages_fit && int64_t(out.selected_splats) + plan_splats + d_splats <= int64_t(p_request.splat_budget) &&
+							int64_t(out.selected_count) + plan_count + d_count <= int64_t(p_request.node_budget) &&
+							replacement_cost > record_cap) {
+						out.record_demand = MAX(out.record_demand, replacement_cost);
+					}
+					missed(parent, false);
+				}
+				continue; // The parent is drawn alone; lower-priority groups are still tried, as after a missing group.
+			}
+			if (!complete) {
+				const bool demanded = push_group(missing_children, missing_count,
+						{ parent, n.first_child, 0, visible_mask, TRANSITION_REFINEMENT });
+				if (demanded) {
+					reserve_transition(parent, child_pages);
+					for (uint32_t j = 0; j < visible_children; ++j) { report_pages(children[j], 0); }
+				}
+				plan_splats += int64_t(child_splats);
+				plan_count += int64_t(visible_children);
+				plan_cost += child_cost;
+				plan_splats_growth += int64_t(child_splats);
+				plan_count_growth += int64_t(visible_children);
+				plan_cost_growth += child_cost;
+				missed(parent, demanded);
+				continue;
+			}
+			const double t = (parent_error - p_request.tau_pixels) / ((kRefineBandFactor - 1.0) * p_request.tau_pixels);
+			// Overlapping weights (fade_cover): the children come in to full before the parent starts to leave, so the pair
+			// never dips below one opaque layer (a plain t / 1 - t blend of two opaque layers is ~75% opaque mid-fade).
+			const float child_fade = fade_cover(t);
+			closure_pages += child_pages;
+			fade.write[parent] = fade_cover(1.0 - t);
+			diagnostics.write[parent] |= FADING;
+			for (uint32_t j = 0; j < visible_children; ++j) {
+				report_pages(children[j], RESIDENT_PAGE_ACCOUNTED);
+				selected.write[out.selected_count] = children[j];
+				selected_position.write[children[j]] = out.selected_count++;
+				fade.write[children[j]] = child_fade;
+				diagnostics.write[children[j]] |= FADING;
+			}
+			out.resident_refinement_bypass_over_budget |= out.closure_measured && out.demanded_closure_pages > out.page_budget;
+			refined.write[parent] = epoch;
+			out.selected_splats += child_splats;
+			out.estimated_records += child_cost;
+			++out.fade_pairs;
+			continue; // Children of a fade pair are not refined further.
 		}
 		const bool pages_fit = transition_fits(parent, child_pages);
 		if (!complete) {
@@ -510,6 +589,9 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 				plan_splats += d_splats;
 				plan_count += d_count;
 				plan_cost += d_cost;
+				plan_splats_growth += MAX(int64_t(0), d_splats);
+				plan_count_growth += MAX(int64_t(0), d_count);
+				plan_cost_growth += MAX(0.0, d_cost);
 			} else {
 				// #1472: when only the record cap keeps this group from being requested, it never becomes resident, so it
 				// never shows as a refused refinement either: name the demand here.
@@ -551,56 +633,6 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		refined.write[parent] = epoch;
 		out.selected_splats = next_splats;
 		out.estimated_records = next_cost;
-	}
-	// Fade pairs (ADR 6.7), after every full refinement and in the walk's priority (pop) order. A pair keeps its parent
-	// drawn, so it charges the children on top of the current cut; the first pair that does not fit every cap stops the
-	// rest (the walk's first-refusal rule), and its parent is drawn alone.
-	for (uint32_t k = 0; k < deferred; ++k) {
-		const uint32_t parent = heap[count - 1 - k].node;
-		const double e = heap[count - 1 - k].priority;
-		const auto &n = p_data.nodes[parent].topology;
-		uint32_t children[gs_hlod::kMaxChildren];
-		uint32_t visible_children = 0;
-		uint64_t child_splats = 0, child_pages = 0;
-		double child_cost = 0.0;
-		for (uint32_t j = 0; j < n.child_count; ++j) {
-			const uint32_t child = n.first_child + j;
-			if (!visible(child)) { continue; }
-			children[visible_children++] = child;
-			child_splats += p_data.nodes[child].topology.payload_count;
-			child_pages += pages_of(child);
-			child_cost += cost(child);
-		}
-		const uint64_t next_splats = out.selected_splats + child_splats;
-		const uint32_t next_count = out.selected_count + visible_children;
-		const double next_cost = out.estimated_records + child_cost;
-		if (!std::isfinite(next_cost)) { out.status = INVALID; out.selected_count = 0; return out; }
-		const bool selection_cap_refused = next_splats > p_request.splat_budget || next_count > p_request.node_budget || next_cost > record_cap;
-		if (selection_cap_refused || !transition_fits(parent, child_pages)) {
-			out.budget_bound |= selection_cap_refused;
-			out.fade_refused = deferred - k;
-			refused(parent);
-			break;
-		}
-		const double t = (e - p_request.tau_pixels) / ((kRefineBandFactor - 1.0) * p_request.tau_pixels);
-		// Overlapping weights (fade_cover): the children come in to full before the parent starts to leave, so the pair
-		// never dips below one opaque layer (a plain t / 1 - t blend of two opaque layers is ~75% opaque mid-fade).
-		const float child_fade = fade_cover(t);
-		closure_pages += child_pages;
-		fade.write[parent] = fade_cover(1.0 - t);
-		diagnostics.write[parent] |= FADING;
-		for (uint32_t j = 0; j < visible_children; ++j) {
-			report_pages(children[j], RESIDENT_PAGE_ACCOUNTED);
-			selected.write[out.selected_count] = children[j];
-			selected_position.write[children[j]] = out.selected_count++;
-			fade.write[children[j]] = child_fade;
-			diagnostics.write[children[j]] |= FADING;
-		}
-		out.resident_refinement_bypass_over_budget |= out.closure_measured && out.demanded_closure_pages > out.page_budget;
-		refined.write[parent] = epoch;
-		out.selected_splats = next_splats;
-		out.estimated_records = next_cost;
-		++out.fade_pairs;
 	}
 	// Stable publication order, independent of heap storage and swap-removal order.
 	std::sort(selected.ptrw(), selected.ptrw() + out.selected_count);

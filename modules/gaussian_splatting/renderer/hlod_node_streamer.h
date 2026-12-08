@@ -140,6 +140,7 @@ public:
 		uint64_t retry_later_exhausted_total = 0;
 		uint32_t last_permanent_failure_node = UINT32_MAX; // UINT32_MAX: none.
 		uint64_t skipped_groups_total = 0;
+		uint64_t held_groups_total = 0; // #1654: lower groups held behind a higher group's retirement wait.
 		uint32_t stall_frames = 0; // Consecutive frames with demand, nothing in flight and nothing placeable.
 		// Why the stall: a failed child blocks a transition; enough free pages without a contiguous run.
 		uint32_t blocked_groups_this_frame = 0;
