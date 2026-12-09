@@ -980,8 +980,9 @@ public:
     uint64_t hlod_row_generation(const GaussianSplatSceneDirector *p_director) const;
     // PR-11a-3c1 (ADR section 13.1): the object set the route admitted. An asset refused at registration
     // (gs_hlod_budget::INSTANCE_OVER_ROUTE_BUDGET) is left out of the rows and the packed assets, and the asset generation
-    // the bundle contract compares is the director's mixed with the refusal, so the old bundle stays current. The refusal
-    // holds for the director asset generation it was made at; the next one tries every asset again. Render thread.
+    // the bundle contract compares is the director's mixed with the refusal, so the old bundle stays current. The refusal is
+    // retried after a backoff and ends with its director asset generation. The assets a pending rebuild candidate adds are
+    // held out the same way while it waits next to the kept bundle. Render thread.
     uint64_t hlod_admitted_asset_generation(const GaussianSplatSceneDirector *p_director) const;
     void hlod_build_admitted_rows(const GaussianSplatSceneDirector *p_director, LocalVector<InstanceDataGPU> &r_rows,
             LocalVector<InstanceGradingGPU> &r_grading, LocalVector<uint64_t> &r_asset_ids, LocalVector<uint64_t> &r_keys,

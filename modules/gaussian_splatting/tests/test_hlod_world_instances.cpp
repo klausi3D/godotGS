@@ -9,6 +9,7 @@ extern "C" int test_hlod_world_instances_cpp_force_link() { return 0; }
 #include "../renderer/hlod_objects_only.h"
 #include "../renderer/hlod_route_exit.h"
 #include "../renderer/gs_wind_bounds.h"
+#include "../renderer/hlod_budget_classes.h"
 #include "core/math/random_pcg.h"
 #include "core/templates/hash_set.h"
 #include "scene/3d/node_3d.h"
@@ -1480,6 +1481,75 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a frustum flip bu
 		CHECK(hlod() != h);
 		CHECK(canonical() != c);
 	}
+}
+
+// PR-11a-3c1 (review m2): the object admission's arithmetic, one boundary per term. live + tables + sort growth + scratch
+// must not exceed the limit: each case sits exactly on the limit (admitted) and one byte over it (refused) through one term.
+TEST_CASE("[GaussianSplatting][HLOD] object admission charges tables, sort growth and scratch against the limit, and refuses overflow (PR-11a-3c1)") {
+	using namespace gs_hlod_budget;
+	ObjectAdmissionInputs in;
+	in.limit = 10000;
+	in.live_bytes = 6000;
+	in.owned_cap = 1u << 20;
+	in.candidate_bundle_bytes = 1500; // Tables 500 over the 1000-byte retained atlas.
+	in.retained_atlas_bytes = 1000;
+	in.sort_bytes = 4000; // 10 bytes per element.
+	in.sort_capacity = 400;
+	in.needed_sort_capacity = 500; // Growth 100 elements = 1000 bytes.
+	in.scratch_bytes_per_record = 100;
+	in.old_region_records = 10;
+	in.new_region_records = 35; // 25 added records = 2500 bytes.
+	ObjectAdmission a = admit_registered_objects(in);
+	CHECK(a.new_bytes == 500 + 1000 + 2500);
+	CHECK(a.required_bytes == 10000);
+	CHECK(a.admitted);
+	CHECK(object_admission_refusal_reason(a) == nullptr);
+	SUBCASE("tables") {
+		in.candidate_bundle_bytes += 1;
+		a = admit_registered_objects(in);
+		CHECK(a.required_bytes == 10001);
+		CHECK_FALSE(a.admitted);
+		CHECK(String(object_admission_refusal_reason(a)) == String(INSTANCE_OVER_ROUTE_BUDGET));
+	}
+	SUBCASE("sort growth") {
+		in.needed_sort_capacity += 1; // One more element: 10 bytes.
+		a = admit_registered_objects(in);
+		CHECK(a.required_bytes == 10010);
+		CHECK_FALSE(a.admitted);
+		in.needed_sort_capacity = in.sort_capacity; // No growth: 1000 bytes fewer.
+		CHECK(admit_registered_objects(in).required_bytes == 9000);
+	}
+	SUBCASE("scratch") {
+		in.new_region_records += 1;
+		a = admit_registered_objects(in);
+		CHECK(a.required_bytes == 10100);
+		CHECK_FALSE(a.admitted);
+		in.new_region_records = 5; // Fewer records than before: no scratch.
+		CHECK(admit_registered_objects(in).required_bytes == 7500);
+	}
+	SUBCASE("live bytes") {
+		in.live_bytes += 1;
+		CHECK_FALSE(admit_registered_objects(in).admitted);
+	}
+	SUBCASE("malformed or overflowing inputs refuse") {
+		ObjectAdmissionInputs bad = in;
+		bad.candidate_bundle_bytes = bad.retained_atlas_bytes - 1; // A candidate smaller than the atlas it keeps.
+		CHECK(admit_registered_objects(bad).required_bytes == UINT64_MAX);
+		CHECK_FALSE(admit_registered_objects(bad).admitted);
+		bad = in;
+		bad.candidate_bundle_bytes = bad.owned_cap + 1; // Over the HLOD-owned cap.
+		CHECK_FALSE(admit_registered_objects(bad).admitted);
+		bad = in;
+		bad.scratch_bytes_per_record = UINT64_MAX / 2; // Scratch multiplication overflows.
+		CHECK(admit_registered_objects(bad).required_bytes == UINT64_MAX);
+		bad = in;
+		bad.live_bytes = UINT64_MAX - 100; // live + new overflows.
+		bad.limit = UINT64_MAX;
+		CHECK(admit_registered_objects(bad).required_bytes == UINT64_MAX);
+		CHECK_FALSE(admit_registered_objects(bad).admitted);
+	}
+	CHECK(sort_growth_bytes(4000, 0, 500) == 0); // Nothing allocated yet: nothing to scale.
+	CHECK(sort_growth_bytes(4001, 400, 401) == 11); // Rounded up per element.
 }
 
 } // namespace TestHlodWorldInstances

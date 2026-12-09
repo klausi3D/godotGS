@@ -1341,9 +1341,12 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 				if (!refused.ready()) {
 					FAIL("the over-budget object was never refused at registration (reason ", state.hlod_reason, ") ", refused.describe());
 				} else {
-					// Eight more frames: the refusal holds, the old bundle stays the frame's.
-					const auto settled = TestGaussianSplatting::gs_pump_until([&]() { return pump_frame() && frames >= 9; }, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 8);
+					// Sixty frames: the refusal is retried with a backoff (review M2) and, still over the limit, refused again each
+					// time; the old bundle stays the frame's.
+					const auto settled = TestGaussianSplatting::gs_pump_until([&]() { return pump_frame() && frames >= 60; }, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 59);
 					CHECK_MESSAGE(settled.ready(), "the frames after the refusal did not complete ", settled.describe());
+					CHECK_MESSAGE(state.hlod_object_admission_refusals >= refusals + 3, "the refusal was retried and refused ",
+							state.hlod_object_admission_refusals - refusals, " times in ", frames, " frames (expected at least 3)");
 					CHECK_MESSAGE(state.hlod_last_object_admission_refusal == String("hlod_instance_over_route_budget"),
 							"refusal key ", state.hlod_last_object_admission_refusal);
 					CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes, "the refusal braked ", state.hlod_emergency_brake_frames - brakes, " frames");
@@ -1366,13 +1369,14 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	if (had_tail) { ps->set_setting(TAIL_KEY, prev_tail); } else { ps->clear(TAIL_KEY); }
 }
 
-// N-c1-3 (PR-11a-3c1, plan section 2.1; ADR section 13.1): the bundle a FULL_REBUILD keeps next to its candidate is what lets a
-// candidate that fails for the objects it adds end in a refusal instead of a brake. The spawn into a world without a tail
-// rebuilds the whole bundle; the candidate's memory check refuses once (seam 3, candidate memory). The added object is refused
-// at registration with hlod_instance_over_route_budget, the kept bundle is current again and draws this frame: no emergency
-// brake, no build, the world in every frame and the object in none. Released first (before c1), the same refusal braked and
-// drew the object alone, without the world.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a rebuild candidate refused for its new object keeps the old bundle drawing the world") {
+// N-c1-3 (PR-11a-3c1, plan section 2.1; ADR section 13.1; review M2): the bundle a FULL_REBUILD keeps next to its candidate is
+// what lets a candidate that fails for the objects it adds end in a refusal instead of a brake. The spawn into a world without
+// a tail rebuilds the whole bundle; the candidate's memory check refuses once (seam 3, candidate memory). The added object is
+// refused at registration with hlod_instance_over_route_budget and the kept bundle draws: no emergency brake. The refusal is
+// transient: after the device's frame delay it is retried, the candidate fits, and the object appears (lit pixels in its
+// rows), the world drawing in every frame throughout. Released first (before c1), the same refusal braked and drew the
+// object alone, without the world; held for the whole generation (review M2), the object never appeared.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a rebuild candidate refused once for its new object keeps the old bundle drawing and admits the object on retry") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
 	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
@@ -1411,32 +1415,151 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 				object->set_position(Vector3(0.0f, -1.5f, -4.0f));
 				scene.tree->get_root()->add_child(object);
 				int frames = 0, worldless = 0, object_lit_frames = 0;
+				String first_worldless;
 				const auto pump_frame = [&]() {
 					scene.tree->process(0.0);
 					if (!target.clear_to_black()) { return false; }
 					renderer->render_scene_instance(&view.render);
-					if (lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) <= 0 || state.hlod_world_draw_records == 0) { ++worldless; }
+					if (lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) <= 0 || state.hlod_world_draw_records == 0) {
+						if (worldless == 0) {
+							first_worldless = vformat("frame %d: reason %s, world records %d, builds +%d, pending %d, last rebuild %s", frames,
+									state.hlod_reason, int64_t(state.hlod_world_draw_records), int64_t(state.hlod_bundle_builds - builds),
+									int64_t(state.hlod_pending_candidate.active), state.hlod_last_rebuild_reason);
+						}
+						++worldless;
+					}
 					if (lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) != 0) { ++object_lit_frames; }
 					++frames;
 					return true;
 				};
-				const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
-					return pump_frame() && state.hlod_test_failure.load() == 0 && frames >= 9;
-				}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 9);
-				if (!settled.ready()) {
-					FAIL("the seam-3 refusal never fired or the frames did not complete (reason ", state.hlod_reason, ") ", settled.describe());
+				const auto refused = TestGaussianSplatting::gs_pump_until([&]() {
+					return pump_frame() && state.hlod_object_admission_refusals > refusals;
+				});
+				const int lit_while_refused = object_lit_frames;
+				const auto admitted = refused.ready() ? TestGaussianSplatting::gs_pump_until([&]() {
+					return pump_frame() && state.hlod_bundle_builds > builds && state.hlod_frame_active &&
+							lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) > 0;
+				}) : refused;
+				if (!refused.ready()) {
+					FAIL("the seam-3 refusal never refused the object (reason ", state.hlod_reason, ") ", refused.describe());
+				} else if (!admitted.ready()) {
+					FAIL("the refused object never appeared after its retry (reason ", state.hlod_reason, ", refusals +",
+							state.hlod_object_admission_refusals - refusals, ", builds +", state.hlod_bundle_builds - builds, ") ", admitted.describe());
 				} else {
 					CHECK_MESSAGE(state.hlod_object_admission_refusals == refusals + 1, "admission refusals +",
 							state.hlod_object_admission_refusals - refusals, " (last ", state.hlod_last_object_admission_refusal, ")");
 					CHECK_MESSAGE(state.hlod_last_object_admission_refusal == String("hlod_instance_over_route_budget"),
 							"refusal key ", state.hlod_last_object_admission_refusal);
+					CHECK_MESSAGE(lit_while_refused == 0, "the refused object drew in ", lit_while_refused, " frames while refused");
+					CHECK_MESSAGE(state.hlod_admission_refused_assets.is_empty(), "the refusal outlived the object's admission");
 					CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes, "the refused candidate braked ",
 							state.hlod_emergency_brake_frames - brakes, " frames (", state.hlod_emergency_brake_reason, ")");
-					CHECK_MESSAGE(state.hlod_bundle_builds == builds, "the bundle was rebuilt ", state.hlod_bundle_builds - builds, " times");
-					CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " frames drew no world after the spawn");
-					CHECK_MESSAGE(object_lit_frames == 0, "the refused object drew in ", object_lit_frames, " of ", frames, " frames");
+					CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " frames drew no world after the spawn; first ", first_worldless);
 					CHECK_MESSAGE(state.hlod_world_absent_frames == absent_before, "hlod_world_absent_frames rose by ",
 							state.hlod_world_absent_frames - absent_before);
+				}
+				scene.tree->get_root()->remove_child(object);
+				memdelete(object);
+				scene.tree->process(0.0);
+			}
+		}
+	}
+	paged.unref();
+	DirAccess::remove_absolute(path);
+}
+
+// N-c1-4 (PR-11a-3c1, review B1): the candidate of a spawn into a streamed world is prepared next to the kept bundle over
+// several frames and never waited for. Its streamer's workers are held (hlod_test_hold_candidate_workers), so its root stays
+// absent: the kept bundle draws the world in every one of those frames, the candidate is pending and not committed (no
+// build), and no frame blocks the render thread. Released, the root loads, the candidate is committed and the object draws.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a rebuild candidate whose root loads over several frames waits next to the old bundle without blocking a frame") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_pending_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+	if (paged.is_null()) {
+		FAIL("the V4 package could not be written or loaded as a paged world");
+	} else {
+		Scene scene(true, false, paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+		if (!scene.failure.is_empty() || renderer.is_null()) {
+			FAIL("scene: ", scene.failure.is_empty() ? String("World3D did not obtain its shared renderer") : scene.failure);
+		} else {
+			View view(target);
+			const String failure = pump_until_active(scene.tree, renderer, view);
+			const auto &state = renderer->get_resource_state();
+			if (!failure.is_empty()) {
+				FAIL(failure);
+			} else if (!state.hlod_streaming) {
+				FAIL("forcing premise: the paged world does not stream");
+			} else {
+				struct ReleaseHold {
+					const Ref<GaussianSplatRenderer> &renderer;
+					~ReleaseHold() { renderer->get_resource_state().hlod_test_hold_candidate_workers.store(false); }
+				} release_hold{ renderer };
+				static const int HELD_FRAMES = 12;
+				static const uint64_t FRAME_USEC_MAX = 50ULL * 1000ULL; // GS-GAME-1 P1 spawn max.
+				const uint64_t builds = state.hlod_bundle_builds;
+				const uint64_t absent_before = state.hlod_world_absent_frames;
+				const uint64_t primes = state.hlod_candidate_root_primes;
+				renderer->get_resource_state().hlod_test_hold_candidate_workers.store(true);
+				GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
+				object->set_splat_asset(object_asset());
+				object->set_position(Vector3(0.0f, -1.5f, -4.0f));
+				scene.tree->get_root()->add_child(object);
+				int frames = 0, worldless = 0, object_lit_frames = 0, pending_frames = 0;
+				String first_worldless;
+				uint64_t frame_usec_max = 0;
+				const auto pump_frame = [&]() {
+					const uint64_t start = OS::get_singleton()->get_ticks_usec();
+					scene.tree->process(0.0);
+					if (!target.clear_to_black()) { return false; }
+					renderer->render_scene_instance(&view.render);
+					frame_usec_max = MAX(frame_usec_max, OS::get_singleton()->get_ticks_usec() - start);
+					if (lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) <= 0 || state.hlod_world_draw_records == 0) {
+						if (worldless == 0) {
+							first_worldless = vformat("frame %d: reason %s, world records %d, builds +%d, pending %d", frames, state.hlod_reason,
+									int64_t(state.hlod_world_draw_records), int64_t(state.hlod_bundle_builds - builds), int64_t(state.hlod_pending_candidate.active));
+						}
+						++worldless;
+					}
+					if (lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) != 0) { ++object_lit_frames; }
+					if (state.hlod_pending_candidate.active) { ++pending_frames; }
+					++frames;
+					return true;
+				};
+				const auto held = TestGaussianSplatting::gs_pump_until([&]() { return pump_frame() && frames >= HELD_FRAMES; },
+						TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, HELD_FRAMES);
+				const int held_frames = frames, held_worldless = worldless, held_object_lit = object_lit_frames, held_pending = pending_frames;
+				const uint64_t held_builds = state.hlod_bundle_builds - builds, held_frame_usec_max = frame_usec_max;
+				renderer->get_resource_state().hlod_test_hold_candidate_workers.store(false);
+				const auto committed = held.ready() ? TestGaussianSplatting::gs_pump_until([&]() {
+					return pump_frame() && state.hlod_bundle_builds > builds && state.hlod_frame_active &&
+							lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) > 0;
+				}) : held;
+				if (!held.ready()) {
+					FAIL("the held frames did not complete ", held.describe());
+				} else {
+					CHECK_MESSAGE(held_pending == held_frames, "the candidate was pending in ", held_pending, " of ", held_frames, " held frames");
+					CHECK_MESSAGE(held_builds == 0, "the candidate was committed ", held_builds, " times before its root was resident");
+					CHECK_MESSAGE(held_worldless == 0, held_worldless, " of ", held_frames, " held frames drew no world");
+					CHECK_MESSAGE(held_object_lit == 0, "the pending object drew in ", held_object_lit, " held frames");
+					CHECK_MESSAGE(held_frame_usec_max < FRAME_USEC_MAX, "a held frame took ", held_frame_usec_max, " us (the render thread waited)");
+					if (!committed.ready()) {
+						FAIL("the released candidate was never committed with its object (reason ", state.hlod_reason, ", pending ",
+								state.hlod_pending_candidate.active, ") ", committed.describe());
+					} else {
+						CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " frames drew no world after the spawn; first ", first_worldless);
+						CHECK_MESSAGE(state.hlod_world_absent_frames == absent_before, "hlod_world_absent_frames rose by ",
+								state.hlod_world_absent_frames - absent_before);
+						CHECK_MESSAGE(state.hlod_candidate_root_primes == primes + 1, "committed primes +", state.hlod_candidate_root_primes - primes);
+						CHECK_MESSAGE(state.hlod_candidate_root_prime_frames_last >= uint32_t(HELD_FRAMES), "the candidate waited ",
+								state.hlod_candidate_root_prime_frames_last, " frames");
+					}
 				}
 				scene.tree->get_root()->remove_child(object);
 				memdelete(object);

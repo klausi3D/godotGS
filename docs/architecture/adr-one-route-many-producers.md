@@ -1004,9 +1004,18 @@ PR-2. PR-10 follows OD-4. PR-11 comes after PR-1, PR-2 and PR-6 to PR-10. Then P
 - **The world draws in every frame.** A bundle change builds its candidate next to the old bundle,
   and the old bundle is released only when the candidate can draw (c1).
   - A whole-tree candidate is complete when it is built. A streamed candidate starts with an empty
-    atlas, so its root run is made resident before the commit: requested, packed by the streamer's
-    own workers and uploaded within the commit frame, bounded by a deadline. The world is then
-    coarser for the frames its finer nodes take to stream, never absent.
+    atlas. When the rebuild only adds objects, the candidate waits next to the old bundle over
+    several frames: its root is requested through the streamer's ordinary path and polled once per
+    frame, never waited for on the render thread. Meanwhile the old bundle draws (the added objects
+    are held out of the admitted set). The candidate is committed at the start of the first frame its
+    root is resident. The world is then coarser for the frames its finer nodes take to stream, never
+    absent. Any identity change cancels the waiting candidate; a wait that cannot finish ends after
+    600 frames with the commit as before c1.
+  - Other rebuilds (a changed world source, quantization or resources, a first build) are committed
+    as soon as they are built, and their streamed world loads in place as before c1 (c3/c4).
+  - A beside build needs the old and the new bundle on the device at once, so the ledger prices both.
+    When only the two together are refused and the new one alone fits, the old bundle is released
+    and the rebuild retried without it, instead of refusing the objects for a double count.
   - A change that cannot be made without a world gap fails instead. The last valid state keeps
     drawing and the change is refused with a key.
   - A frame without the world remains only in three counted cases, each with a key: a world that does
@@ -1020,8 +1029,11 @@ PR-2. PR-10 follows OD-4. PR-11 comes after PR-1, PR-2 and PR-6 to PR-10. Then P
   the route's headroom (`gs_hlod_budget::admit_registered_objects`, `renderer/hlod_budget_classes.h`).
   What does not fit is refused as a whole asset with the key `hlod_instance_over_route_budget`. The
   bundle contract covers the admitted set, so the old bundle stays current and keeps drawing. A
-  refused asset is tried again once per asset generation; c4 adds the backoff. In c1 the bound is
-  the route's existing ledger limit; c3 replaces it with `G`.
+  refused asset is tried again after the device's frame delay (the route's live bytes count deferred
+  frees until then), then with a doubling backoff up to 240 frames, and at once when the object set
+  changes. Only a memory refusal of the objects refuses them; an allocation, sort or readiness failure
+  brakes and retries as before. In c1 the bound is the route's existing ledger limit; c3 replaces it
+  with `G`. A changed world source over the CPU limit still brakes (c3/c4).
 - **`max_splats`** (c2) is validated against the production cut: the same selector the frame runs, with
   the current residency, one implementation. A value below the coarsest cut is refused and the old
   value stays. Values inside the splat reserve rebuild nothing.
