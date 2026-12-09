@@ -1,5 +1,11 @@
 var NAVTREEINDEX50 =
 {
+"structGaussianStreamingTypes_1_1AssetRegistryState.html#ac82060d825b69650b383137e5ef0d32f":[0,0,14,4,9],
+"structGaussianStreamingTypes_1_1AssetRegistryState.html#ac82060d825b69650b383137e5ef0d32f":[1,0,10,4,9],
+"structGaussianStreamingTypes_1_1AssetRegistryState.html#ad8fd044f1a01dacb4f1054e69be331f6":[0,0,14,4,3],
+"structGaussianStreamingTypes_1_1AssetRegistryState.html#ad8fd044f1a01dacb4f1054e69be331f6":[1,0,10,4,3],
+"structGaussianStreamingTypes_1_1AssetRegistryState.html#adcef784f272978d0c0ca39ac5f08740f":[0,0,14,4,8],
+"structGaussianStreamingTypes_1_1AssetRegistryState.html#adcef784f272978d0c0ca39ac5f08740f":[1,0,10,4,8],
 "structGaussianStreamingTypes_1_1AssetRegistryState.html#ae8f90c0f413539fad981f4e6d1f35c24":[0,0,14,4,14],
 "structGaussianStreamingTypes_1_1AssetRegistryState.html#ae8f90c0f413539fad981f4e6d1f35c24":[1,0,10,4,14],
 "structGaussianStreamingTypes_1_1AssetRegistryState.html#aec7fa798ec76613143c7b254e1ac46d4":[0,0,14,4,4],
@@ -243,11 +249,5 @@ var NAVTREEINDEX50 =
 "structGaussianStreamingTypes_1_1DiagnosticsState_1_1EffectiveSettingsSample.html#aee50579319ae1c6f77d263f6f0740586":[0,0,14,9,0,2],
 "structGaussianStreamingTypes_1_1DiagnosticsState_1_1EffectiveSettingsSample.html#aee50579319ae1c6f77d263f6f0740586":[1,0,10,9,0,2],
 "structGaussianStreamingTypes_1_1DiagnosticsState_1_1EffectiveSettingsSample.html#af7561f3014fecf03ca5dd11ff4146c7c":[0,0,14,9,0,6],
-"structGaussianStreamingTypes_1_1DiagnosticsState_1_1EffectiveSettingsSample.html#af7561f3014fecf03ca5dd11ff4146c7c":[1,0,10,9,0,6],
-"structGaussianStreamingTypes_1_1FrameData.html":[0,0,14,6],
-"structGaussianStreamingTypes_1_1FrameData.html":[1,0,10,6],
-"structGaussianStreamingTypes_1_1FrameData.html#a27a2589408baacab3f6b2c9c6e576356":[0,0,14,6,0],
-"structGaussianStreamingTypes_1_1FrameData.html#a27a2589408baacab3f6b2c9c6e576356":[1,0,10,6,0],
-"structGaussianStreamingTypes_1_1FrameData.html#a6ced7b206629a9de97c2077586c26a18":[0,0,14,6,1],
-"structGaussianStreamingTypes_1_1FrameData.html#a6ced7b206629a9de97c2077586c26a18":[1,0,10,6,1]
+"structGaussianStreamingTypes_1_1DiagnosticsState_1_1EffectiveSettingsSample.html#af7561f3014fecf03ca5dd11ff4146c7c":[1,0,10,9,0,6]
 };

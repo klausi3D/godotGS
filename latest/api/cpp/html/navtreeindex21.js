@@ -1,5 +1,7 @@
 var NAVTREEINDEX21 =
 {
+"gaussian__gpu__layout_8cpp.html#afdce846213d95df791d219ac465cc808":[2,0,0,0,12,8,1],
+"gaussian__gpu__layout_8h.html":[2,0,0,0,12,9],
 "gaussian__gpu__layout_8h.html#a178c9cc5e58f97a6568a7805f9552d0d":[2,0,0,0,12,9,32],
 "gaussian__gpu__layout_8h.html#a18c54481e5877366c4600676be58b964":[2,0,0,0,12,9,25],
 "gaussian__gpu__layout_8h.html#a20270c7a4ab1b55a8c8c82f2805b3f15":[2,0,0,0,12,9,33],
@@ -247,7 +249,5 @@ var NAVTREEINDEX21 =
 "gpu__debug__utils_8h.html#a85b024ab67c4dad22eb7bba83d6c232c":[2,0,0,0,12,16,7],
 "gpu__debug__utils_8h.html#a928574e2ccf891f56e51c7680da443a2":[2,0,0,0,12,16,4],
 "gpu__debug__utils_8h.html#a94457c0d34f028df470f40954008c4b0":[2,0,0,0,12,16,9],
-"gpu__debug__utils_8h.html#adb9acf7d5c82581a3a29cfc6916ab4be":[2,0,0,0,12,16,3],
-"gpu__debug__utils_8h.html#ae09a453a42299f23248991e59d2e2152":[2,0,0,0,12,16,8],
-"gpu__debug__utils_8h_source.html":[2,0,0,0,12,16]
+"gpu__debug__utils_8h.html#adb9acf7d5c82581a3a29cfc6916ab4be":[2,0,0,0,12,16,3]
 };

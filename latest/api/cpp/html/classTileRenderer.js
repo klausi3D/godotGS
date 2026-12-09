@@ -47,6 +47,7 @@ var classTileRenderer =
     [ "clear_output_invalidation_callback", "classTileRenderer.html#ad33999d11f696316ce16334f4b3e8dd8", null ],
     [ "clear_output_resource_tracking", "classTileRenderer.html#a6069667547eb96b7d75626fe9bac7c9b", null ],
     [ "ensure_hlod_overlap_capacity", "classTileRenderer.html#a1469aaa3360306fc7c2b071f09792281", null ],
+    [ "enter_hlod_route_sort_mode", "classTileRenderer.html#a3b7fb2c44cc43fe8e817842945611001", null ],
     [ "estimate_hlod_texture_bytes_for_viewport", "classTileRenderer.html#a98b6e68c73eaae9deab42e2ef6dbf180", null ],
     [ "get_active_device", "classTileRenderer.html#aeea41e4d972d791eb82b5072a769e37f", null ],
     [ "get_adaptive_overlap_budget_runtime_state_ptr", "classTileRenderer.html#a2f4b07dec1eaf8a735f26c9bb110bad8", null ],

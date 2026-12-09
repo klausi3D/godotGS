@@ -106,7 +106,7 @@ var searchData=
   ['promote_5flatest_5fdata_5frequest_5fid_103',['promote_latest_data_request_id',['../classIRenderThreadDispatcher.html#a74621ae89c0a54be8905d02312fcf05a',1,'IRenderThreadDispatcher::promote_latest_data_request_id()'],['../classRenderThreadDispatcher.html#abe131ac0e41ccef0d4aa996e55b66815',1,'RenderThreadDispatcher::promote_latest_data_request_id()']]],
   ['protect_5fdrawn_104',['protect_drawn',['../classgs__hlod__runtime_1_1NodeResidency.html#a7425e4fa621ee751c2600d7d533231e6',1,'gs_hlod_runtime::NodeResidency::protect_drawn()'],['../classNodeResidency.html#a7425e4fa621ee751c2600d7d533231e6',1,'NodeResidency::protect_drawn()']]],
   ['provision_5fhlod_5froute_105',['provision_hlod_route',['../classTileRenderer.html#accb123f11a4469b2d206f31801f6f82f',1,'TileRenderer']]],
-  ['provision_5fpaged_5fhlod_5froute_106',['provision_paged_hlod_route',['../classGaussianSplatRenderer.html#a4510a613e1ddf15ad18eb5d714497e05',1,'GaussianSplatRenderer']]],
+  ['provision_5fhlod_5froute_5fframe_106',['provision_hlod_route_frame',['../classGaussianSplatRenderer.html#add298e59e45c980b32234b1f7b1e37f1',1,'GaussianSplatRenderer']]],
   ['prune_5fabove_107',['prune_above',['../classSPIRVDiskCache.html#aadc7fda5268ee30cc28aba5cc5de56c6',1,'SPIRVDiskCache']]],
   ['prune_5fby_5fimportance_108',['prune_by_importance',['../classGaussianData.html#a8d7c5168a343d8e222cc84e011c12f8d',1,'GaussianData::prune_by_importance()'],['../classGaussianSplatAsset.html#abd1496756fb47f009cdb2929f2cf9723',1,'GaussianSplatAsset::prune_by_importance()']]],
   ['ptr_109',['ptr',['../classGaussianSplatSceneDirector_1_1RendererLifecycleOwner.html#ad2a5c762977eb185ecfb00b19f2fb11a',1,'GaussianSplatSceneDirector::RendererLifecycleOwner']]],

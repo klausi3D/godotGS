@@ -1,5 +1,11 @@
 var NAVTREEINDEX37 =
 {
+"structGaussianRenderPerformance_1_1SortFrameMetrics.html#a2dd961dc8b907c39f4b7dc37d31d2005":[1,0,5,1,1],
+"structGaussianRenderPerformance_1_1SortFrameMetrics.html#a36ed8352e767fac41a9cb03359909214":[0,0,6,1,9],
+"structGaussianRenderPerformance_1_1SortFrameMetrics.html#a36ed8352e767fac41a9cb03359909214":[1,0,5,1,9],
+"structGaussianRenderPerformance_1_1SortFrameMetrics.html#a3a89bf68ff386fc626ac1637c41c31dd":[0,0,6,1,6],
+"structGaussianRenderPerformance_1_1SortFrameMetrics.html#a3a89bf68ff386fc626ac1637c41c31dd":[1,0,5,1,6],
+"structGaussianRenderPerformance_1_1SortFrameMetrics.html#a3cc0d24b883c9b27ee4a7faceb63c23e":[0,0,6,1,2],
 "structGaussianRenderPerformance_1_1SortFrameMetrics.html#a3cc0d24b883c9b27ee4a7faceb63c23e":[1,0,5,1,2],
 "structGaussianRenderPerformance_1_1SortFrameMetrics.html#a3d3c15e888ea216255002968c53ea720":[0,0,6,1,4],
 "structGaussianRenderPerformance_1_1SortFrameMetrics.html#a3d3c15e888ea216255002968c53ea720":[1,0,5,1,4],
@@ -243,11 +249,5 @@ var NAVTREEINDEX37 =
 "structGaussianRenderPipeline_1_1StageMetrics.html#a1296a4f066c88af771c049f20188575e":[1,0,6,10,2],
 "structGaussianRenderPipeline_1_1StageMetrics.html#a19ba0b5e413cb832cd5eb63c444ea635":[0,0,7,10,14],
 "structGaussianRenderPipeline_1_1StageMetrics.html#a19ba0b5e413cb832cd5eb63c444ea635":[1,0,6,10,14],
-"structGaussianRenderPipeline_1_1StageMetrics.html#a1fc7c6c43a20916b1d4632458e627c87":[0,0,7,10,18],
-"structGaussianRenderPipeline_1_1StageMetrics.html#a1fc7c6c43a20916b1d4632458e627c87":[1,0,6,10,18],
-"structGaussianRenderPipeline_1_1StageMetrics.html#a33e6e54cb1588bd75224e18e83034d88":[0,0,7,10,7],
-"structGaussianRenderPipeline_1_1StageMetrics.html#a33e6e54cb1588bd75224e18e83034d88":[1,0,6,10,7],
-"structGaussianRenderPipeline_1_1StageMetrics.html#a3f4c3d88b16da6da1079adab17ec7776":[0,0,7,10,1],
-"structGaussianRenderPipeline_1_1StageMetrics.html#a3f4c3d88b16da6da1079adab17ec7776":[1,0,6,10,1],
-"structGaussianRenderPipeline_1_1StageMetrics.html#a3f592b402db3a3884922afa8fc8fdb80":[0,0,7,10,6]
+"structGaussianRenderPipeline_1_1StageMetrics.html#a1fc7c6c43a20916b1d4632458e627c87":[0,0,7,10,18]
 };

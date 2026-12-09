@@ -1,5 +1,7 @@
 var NAVTREEINDEX23 =
 {
+"i__gaussian__loader_8cpp.html":[2,0,0,0,6,28],
+"i__gaussian__loader_8h.html":[2,0,0,0,6,29],
 "i__gaussian__loader_8h_source.html":[2,0,0,0,6,29],
 "incremental__saver_8cpp.html":[2,0,0,0,11,3],
 "incremental__saver_8h.html":[2,0,0,0,11,4],
@@ -247,7 +249,5 @@ var NAVTREEINDEX23 =
 "namespaceGaussianSplatting.html#aa7a85fe5e903a1c6a58bdf61d83b9329":[0,0,12,151],
 "namespaceGaussianSplatting.html#ab80e7305ef25650bb5f303dd8744f703":[0,0,12,106],
 "namespaceGaussianSplatting.html#ab80e7305ef25650bb5f303dd8744f703a08546ea38727eb26ed368534744d954a":[0,0,12,106,1],
-"namespaceGaussianSplatting.html#ab80e7305ef25650bb5f303dd8744f703a91d68e0d6430dd2bafd0a1e61333379d":[0,0,12,106,0],
-"namespaceGaussianSplatting.html#ab80e7305ef25650bb5f303dd8744f703acdc61ea936bd36dc70bf25b83cf95371":[0,0,12,106,2],
-"namespaceGaussianSplatting.html#ab8fef901416d63973e56e1a4f43e75e3":[0,0,12,154]
+"namespaceGaussianSplatting.html#ab80e7305ef25650bb5f303dd8744f703a91d68e0d6430dd2bafd0a1e61333379d":[0,0,12,106,0]
 };

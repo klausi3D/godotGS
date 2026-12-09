@@ -1,5 +1,7 @@
 var NAVTREEINDEX28 =
 {
+"overlap__bootstrap__policy_8h.html":[2,0,0,0,12,52],
+"overlap__bootstrap__policy_8h_source.html":[2,0,0,0,12,52],
 "overlap__drop__accounting_8h.html":[2,0,0,0,12,53],
 "overlap__drop__accounting_8h.html#a723b70f363e28dbbc3b8f8d079098d7e":[2,0,0,0,12,53,1],
 "overlap__drop__accounting_8h.html#abe0a8a061b88d37c39e97514894cca6a":[2,0,0,0,12,53,0],
@@ -247,7 +249,5 @@ var NAVTREEINDEX28 =
 "sorting__contract_8h.html":[2,0,0,0,12,107],
 "sorting__contract_8h_source.html":[2,0,0,0,12,107],
 "sorting__settings__utils_8h.html":[2,0,0,0,12,108],
-"sorting__settings__utils_8h_source.html":[2,0,0,0,12,108],
-"sphere__effector__3d_8cpp.html":[2,0,0,0,9,16],
-"sphere__effector__3d_8h.html":[2,0,0,0,9,17]
+"sorting__settings__utils_8h_source.html":[2,0,0,0,12,108]
 };

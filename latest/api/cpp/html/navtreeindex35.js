@@ -1,5 +1,11 @@
 var NAVTREEINDEX35 =
 {
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html":[1,0,3,2,1],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a0fad930542ec591f5aec8cc321c01fd9":[0,0,4,2,1,5],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a0fad930542ec591f5aec8cc321c01fd9":[1,0,3,2,1,5],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a102f8fc5c0d8d8ced3c257d9b47c7fca":[0,0,4,2,1,15],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a102f8fc5c0d8d8ced3c257d9b47c7fca":[1,0,3,2,1,15],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a2132e9f2a90960cd3336304df244e1dd":[0,0,4,2,1,9],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a2132e9f2a90960cd3336304df244e1dd":[1,0,3,2,1,9],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a2f5091bcac221808e62ba97a34c1acd6":[0,0,4,2,1,8],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a2f5091bcac221808e62ba97a34c1acd6":[1,0,3,2,1,8],
@@ -243,11 +249,5 @@ var NAVTREEINDEX35 =
 "structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#af296806a1383d93ae78fc9032edf70ce":[1,0,4,0,6],
 "structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#afb21dcd7a63a2806401e8f5112da45e5":[0,0,5,0,4],
 "structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#afb21dcd7a63a2806401e8f5112da45e5":[1,0,4,0,4],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#afc16f3b241ee2839d59e1a9b6974ff04":[0,0,5,0,8],
-"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#afc16f3b241ee2839d59e1a9b6974ff04":[1,0,4,0,8],
-"structGaussianRenderFrame_1_1TextureTraceEntry.html":[0,0,5,1],
-"structGaussianRenderFrame_1_1TextureTraceEntry.html":[1,0,4,1],
-"structGaussianRenderFrame_1_1TextureTraceEntry.html#a09475d029012a6a36c9d20e40ddc5dd1":[0,0,5,1,4],
-"structGaussianRenderFrame_1_1TextureTraceEntry.html#a09475d029012a6a36c9d20e40ddc5dd1":[1,0,4,1,4],
-"structGaussianRenderFrame_1_1TextureTraceEntry.html#a0bfe68222229a77b5c1fdd5662f9b67a":[0,0,5,1,3]
+"structGaussianRenderFrame_1_1RuntimeErrorStatistics.html#afc16f3b241ee2839d59e1a9b6974ff04":[0,0,5,0,8]
 };

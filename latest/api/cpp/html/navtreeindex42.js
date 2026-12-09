@@ -1,5 +1,11 @@
 var NAVTREEINDEX42 =
 {
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#ab0448fdea11c866d9de5f1f801e40756":[0,0,12,0,1,0],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#ab0448fdea11c866d9de5f1f801e40756":[1,0,9,0,1,0],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html":[0,0,12,0,2],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html":[1,0,9,0,2],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a7af55cb22c1812e5228ce217d418d6af":[0,0,12,0,2,1],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a7af55cb22c1812e5228ce217d418d6af":[1,0,9,0,2,1],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bb":[0,0,12,0,2,0],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bb":[1,0,9,0,2,0],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bba370716e2f46f813ed0143a0d3310e350":[0,0,12,0,2,0,3],
@@ -243,11 +249,5 @@ var NAVTREEINDEX42 =
 "structGaussianSplatting_1_1GpuPassTiming_1_1SubmissionRecords.html":[0,0,12,2,2],
 "structGaussianSplatting_1_1GpuPassTiming_1_1SubmissionRecords.html":[1,0,9,1,2],
 "structGaussianSplatting_1_1GpuPassTiming_1_1SubmissionRecords.html#a23080a111de67fde103d79d6ba4d6e46":[0,0,12,2,2,0],
-"structGaussianSplatting_1_1GpuPassTiming_1_1SubmissionRecords.html#a23080a111de67fde103d79d6ba4d6e46":[1,0,9,1,2,0],
-"structGaussianSplatting_1_1GpuPassTiming_1_1SubmissionRecords.html#a78744ac9f52e6db343bae127ece85ce1":[0,0,12,2,2,1],
-"structGaussianSplatting_1_1GpuPassTiming_1_1SubmissionRecords.html#a78744ac9f52e6db343bae127ece85ce1":[1,0,9,1,2,1],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html":[0,0,12,19,3],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html":[1,0,9,18,3],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html#a11fa8fb97e5bec6a536a031205914e69":[0,0,12,19,3,3],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html#a11fa8fb97e5bec6a536a031205914e69":[1,0,9,18,3,3]
+"structGaussianSplatting_1_1GpuPassTiming_1_1SubmissionRecords.html#a23080a111de67fde103d79d6ba4d6e46":[1,0,9,1,2,0]
 };

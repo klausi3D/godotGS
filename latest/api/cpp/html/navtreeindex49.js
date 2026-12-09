@@ -1,5 +1,11 @@
 var NAVTREEINDEX49 =
 {
+"structGaussianSplatting_1_1TileShaderResources.html#a631e6875208f373fa10be2af882ed80e":[0,0,12,61,23],
+"structGaussianSplatting_1_1TileShaderResources.html#a631e6875208f373fa10be2af882ed80e":[1,0,9,60,23],
+"structGaussianSplatting_1_1TileShaderResources.html#a6a4a99a96e11d1ea9459a0fcb8e2fe6a":[0,0,12,61,20],
+"structGaussianSplatting_1_1TileShaderResources.html#a6a4a99a96e11d1ea9459a0fcb8e2fe6a":[1,0,9,60,20],
+"structGaussianSplatting_1_1TileShaderResources.html#a7462ff362a795ae041ec51add2cf4aa8":[0,0,12,61,5],
+"structGaussianSplatting_1_1TileShaderResources.html#a7462ff362a795ae041ec51add2cf4aa8":[1,0,9,60,5],
 "structGaussianSplatting_1_1TileShaderResources.html#a82b42a657415c64204f50f93743b8a60":[0,0,12,61,0],
 "structGaussianSplatting_1_1TileShaderResources.html#a82b42a657415c64204f50f93743b8a60":[1,0,9,60,0],
 "structGaussianSplatting_1_1TileShaderResources.html#a9beaa3c4c4c3677b7618d7a7ef442592":[0,0,12,61,34],
@@ -243,11 +249,5 @@ var NAVTREEINDEX49 =
 "structGaussianStreamingTypes_1_1AssetRegistryState.html#aba90bb94b709ba58cc7295f1502fe52d":[0,0,14,4,11],
 "structGaussianStreamingTypes_1_1AssetRegistryState.html#aba90bb94b709ba58cc7295f1502fe52d":[1,0,10,4,11],
 "structGaussianStreamingTypes_1_1AssetRegistryState.html#ac218818105d93763b6e0f9b0cabd2b2c":[0,0,14,4,7],
-"structGaussianStreamingTypes_1_1AssetRegistryState.html#ac218818105d93763b6e0f9b0cabd2b2c":[1,0,10,4,7],
-"structGaussianStreamingTypes_1_1AssetRegistryState.html#ac82060d825b69650b383137e5ef0d32f":[0,0,14,4,9],
-"structGaussianStreamingTypes_1_1AssetRegistryState.html#ac82060d825b69650b383137e5ef0d32f":[1,0,10,4,9],
-"structGaussianStreamingTypes_1_1AssetRegistryState.html#ad8fd044f1a01dacb4f1054e69be331f6":[0,0,14,4,3],
-"structGaussianStreamingTypes_1_1AssetRegistryState.html#ad8fd044f1a01dacb4f1054e69be331f6":[1,0,10,4,3],
-"structGaussianStreamingTypes_1_1AssetRegistryState.html#adcef784f272978d0c0ca39ac5f08740f":[0,0,14,4,8],
-"structGaussianStreamingTypes_1_1AssetRegistryState.html#adcef784f272978d0c0ca39ac5f08740f":[1,0,10,4,8]
+"structGaussianStreamingTypes_1_1AssetRegistryState.html#ac218818105d93763b6e0f9b0cabd2b2c":[1,0,10,4,7]
 };

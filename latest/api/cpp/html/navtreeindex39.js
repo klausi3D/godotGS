@@ -1,5 +1,11 @@
 var NAVTREEINDEX39 =
 {
+"structGaussianRenderState_1_1StreamingState.html#ae0596f9a1bff0bd2f1423ec6b62aff09":[1,0,7,3,18],
+"structGaussianRenderState_1_1StreamingState.html#ae05e5764e434f49fe8a1e25611eb2700":[0,0,9,3,5],
+"structGaussianRenderState_1_1StreamingState.html#ae05e5764e434f49fe8a1e25611eb2700":[1,0,7,3,5],
+"structGaussianRenderState_1_1StreamingState.html#ae1c7b84d2b1195bad62be5685891c4a0":[0,0,9,3,6],
+"structGaussianRenderState_1_1StreamingState.html#ae1c7b84d2b1195bad62be5685891c4a0":[1,0,7,3,6],
+"structGaussianRenderState_1_1StreamingState.html#af439b471af80005304231a35e656310f":[0,0,9,3,10],
 "structGaussianRenderState_1_1StreamingState.html#af439b471af80005304231a35e656310f":[1,0,7,3,10],
 "structGaussianRenderState_1_1StreamingState.html#af57d2c74cbc36cd82d0893e67aa8b961":[0,0,9,3,21],
 "structGaussianRenderState_1_1StreamingState.html#af57d2c74cbc36cd82d0893e67aa8b961":[1,0,7,3,21],
@@ -243,11 +249,5 @@ var NAVTREEINDEX39 =
 "structGaussianSplatRenderer_1_1CullStageInput.html#ab7c87a3d72868592a0709e219c970faf":[1,0,118,8,1],
 "structGaussianSplatRenderer_1_1CullStageInput.html#ad605354d687009cc228abdd61df2bd0d":[1,0,118,8,5],
 "structGaussianSplatRenderer_1_1FrameBackendPlan.html":[1,0,118,2],
-"structGaussianSplatRenderer_1_1FrameBackendPlan.html#a1ac4d745e2f67ba4dab197f921e6109b":[1,0,118,2,2],
-"structGaussianSplatRenderer_1_1FrameBackendPlan.html#a418528507e64438bb8d2ff22a32b3a96":[1,0,118,2,4],
-"structGaussianSplatRenderer_1_1FrameBackendPlan.html#a419b029538b3d08d0d311bdffc3af747":[1,0,118,2,6],
-"structGaussianSplatRenderer_1_1FrameBackendPlan.html#a8ef2ed03b92bfe302a3b6a717f374b00":[1,0,118,2,7],
-"structGaussianSplatRenderer_1_1FrameBackendPlan.html#a92ff67b55c997c6c3355968908ed9a37":[1,0,118,2,1],
-"structGaussianSplatRenderer_1_1FrameBackendPlan.html#a97596662a2d6f755007234e2904dcb98":[1,0,118,2,10],
-"structGaussianSplatRenderer_1_1FrameBackendPlan.html#aa0916eb7229dc3f69f0453dd8f21a039":[1,0,118,2,0]
+"structGaussianSplatRenderer_1_1FrameBackendPlan.html#a1ac4d745e2f67ba4dab197f921e6109b":[1,0,118,2,2]
 };

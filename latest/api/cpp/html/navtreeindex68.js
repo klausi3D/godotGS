@@ -1,5 +1,11 @@
 var NAVTREEINDEX68 =
 {
+"structgs__shadow__light__view_1_1Caps.html#a7ffa2b0919a7517964c1524271b30635":[1,0,26,0,1],
+"structgs__shadow__light__view_1_1Caster.html":[0,0,37,1],
+"structgs__shadow__light__view_1_1Caster.html":[1,0,26,1],
+"structgs__shadow__light__view_1_1Caster.html#a21f747ff54e88f42aad4359bd8dc43b2":[0,0,37,1,6],
+"structgs__shadow__light__view_1_1Caster.html#a21f747ff54e88f42aad4359bd8dc43b2":[1,0,26,1,6],
+"structgs__shadow__light__view_1_1Caster.html#a2737684c2fdfcd9ef4500f0906847c2f":[0,0,37,1,4],
 "structgs__shadow__light__view_1_1Caster.html#a2737684c2fdfcd9ef4500f0906847c2f":[1,0,26,1,4],
 "structgs__shadow__light__view_1_1Caster.html#a307e9d5197cb527364e8845f9b0513f1":[0,0,37,1,3],
 "structgs__shadow__light__view_1_1Caster.html#a307e9d5197cb527364e8845f9b0513f1":[1,0,26,1,3],
@@ -243,11 +249,5 @@ var NAVTREEINDEX68 =
 "structgs__tier__cap_1_1StreamingTierCapPolicy.html#ad79aa19395b1594579d1a2a1a1b7af74":[1,0,31,0,4],
 "structgs__world__format_1_1HeaderLayout.html":[0,0,45,0],
 "structgs__world__format_1_1HeaderLayout.html":[1,0,32,0],
-"structgs__world__format_1_1HeaderLayout.html#a3923e53bff53cd5f3464bbd05dab374f":[0,0,45,0,4],
-"structgs__world__format_1_1HeaderLayout.html#a3923e53bff53cd5f3464bbd05dab374f":[1,0,32,0,4],
-"structgs__world__format_1_1HeaderLayout.html#a3a9c4905b6bb91edc1e7a421dcc44016":[0,0,45,0,0],
-"structgs__world__format_1_1HeaderLayout.html#a3a9c4905b6bb91edc1e7a421dcc44016":[1,0,32,0,0],
-"structgs__world__format_1_1HeaderLayout.html#a3bebdb500adabc68f0ba5305498347f8":[0,0,45,0,3],
-"structgs__world__format_1_1HeaderLayout.html#a3bebdb500adabc68f0ba5305498347f8":[1,0,32,0,3],
-"structgs__world__format_1_1HeaderLayout.html#a5e40cc0af3f1aaebdfb1bb2cf2fc3ed2":[0,0,45,0,1]
+"structgs__world__format_1_1HeaderLayout.html#a3923e53bff53cd5f3464bbd05dab374f":[0,0,45,0,4]
 };

@@ -1,5 +1,7 @@
 var NAVTREEINDEX27 =
 {
+"namespacegs__splat__ref.html#ab6c494a43481207f68491126cfe64122":[0,0,41,3],
+"namespacegs__splat__ref.html#abbce373a0df1bfa81d0b3cd90c2054b4":[0,0,41,7],
 "namespacegs__splat__ref.html#abfcf275ee63142e2c2e2ba7b74af5357":[0,0,41,8],
 "namespacegs__streaming__pool__growth.html":[0,0,42],
 "namespacegs__streaming__pool__growth.html#a77f540727d2b8e87da567aa7f54b2365":[0,0,42,2],
@@ -247,7 +249,5 @@ var NAVTREEINDEX27 =
 "output__compositor__interfaces_8h_source.html":[2,0,0,0,5,17],
 "overflow__auto__tuner_8cpp.html":[2,0,0,0,5,18],
 "overflow__auto__tuner_8h.html":[2,0,0,0,5,19],
-"overflow__auto__tuner_8h_source.html":[2,0,0,0,5,19],
-"overlap__bootstrap__policy_8h.html":[2,0,0,0,12,52],
-"overlap__bootstrap__policy_8h_source.html":[2,0,0,0,12,52]
+"overflow__auto__tuner_8h_source.html":[2,0,0,0,5,19]
 };

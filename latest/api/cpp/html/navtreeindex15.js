@@ -1,5 +1,6 @@
 var NAVTREEINDEX15 =
 {
+"classRenderPipelineStages.html#ae05c8376f879a7e53f4cfe6d920815e7":[1,0,229,7],
 "classRenderPipelineStages.html#af66cc619e2035784ff0f7798f3db214f":[1,0,229,11],
 "classRenderPipelineStages.html#af80c3e699b9789d1fd3daa08bf009006":[1,0,229,26],
 "classRenderQualityOrchestrator.html":[1,0,230],
@@ -248,6 +249,5 @@ var NAVTREEINDEX15 =
 "classStagedFileChunkPayloadSource.html#a1a3e9a936e8f93c8bca0e91afdc14167":[1,0,272,16],
 "classStagedFileChunkPayloadSource.html#a1dc8078df70cfbe07ab3e238db0fa671":[1,0,272,36],
 "classStagedFileChunkPayloadSource.html#a1f6d1d6887adadd735da465b0767dd91":[1,0,272,24],
-"classStagedFileChunkPayloadSource.html#a511750f0f76efb894949a993b75626a9":[1,0,272,19],
-"classStagedFileChunkPayloadSource.html#a53085fc916ab1f6a83f6ea169f4d6dc2":[1,0,272,11]
+"classStagedFileChunkPayloadSource.html#a511750f0f76efb894949a993b75626a9":[1,0,272,19]
 };

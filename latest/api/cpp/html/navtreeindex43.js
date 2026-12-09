@@ -1,5 +1,11 @@
 var NAVTREEINDEX43 =
 {
+"structGaussianSplatting_1_1GpuPassTiming_1_1SubmissionRecords.html#a78744ac9f52e6db343bae127ece85ce1":[0,0,12,2,2,1],
+"structGaussianSplatting_1_1GpuPassTiming_1_1SubmissionRecords.html#a78744ac9f52e6db343bae127ece85ce1":[1,0,9,1,2,1],
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html":[0,0,12,19,3],
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html":[1,0,9,18,3],
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html#a11fa8fb97e5bec6a536a031205914e69":[0,0,12,19,3,3],
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html#a11fa8fb97e5bec6a536a031205914e69":[1,0,9,18,3,3],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html#a22ebc7db7da1e39245bc49a74b03f364":[0,0,12,19,3,0],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html#a22ebc7db7da1e39245bc49a74b03f364":[1,0,9,18,3,0],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1BuildParams.html#a5cc01feaf268c10a203929d9ae4a4410":[0,0,12,19,3,2],
@@ -243,11 +249,5 @@ var NAVTREEINDEX43 =
 "structGaussianSplatting_1_1SceneHeader.html#a5719830be67c80ac01f2486b0e88f6b9":[0,0,12,21,8],
 "structGaussianSplatting_1_1SceneHeader.html#a5719830be67c80ac01f2486b0e88f6b9":[1,0,9,20,8],
 "structGaussianSplatting_1_1SceneHeader.html#a5a67c5cd49d8a85ea587701fccc50437":[0,0,12,21,9],
-"structGaussianSplatting_1_1SceneHeader.html#a5a67c5cd49d8a85ea587701fccc50437":[1,0,9,20,9],
-"structGaussianSplatting_1_1SceneHeader.html#a635f50f0186a04960e105d7a36c5e11a":[0,0,12,21,4],
-"structGaussianSplatting_1_1SceneHeader.html#a635f50f0186a04960e105d7a36c5e11a":[1,0,9,20,4],
-"structGaussianSplatting_1_1SceneHeader.html#a68ca87c7129a67a742b2b6418ff36eec":[0,0,12,21,6],
-"structGaussianSplatting_1_1SceneHeader.html#a68ca87c7129a67a742b2b6418ff36eec":[1,0,9,20,6],
-"structGaussianSplatting_1_1SceneHeader.html#abea32b10483d45b267f008464dd34a33":[0,0,12,21,7],
-"structGaussianSplatting_1_1SceneHeader.html#abea32b10483d45b267f008464dd34a33":[1,0,9,20,7]
+"structGaussianSplatting_1_1SceneHeader.html#a5a67c5cd49d8a85ea587701fccc50437":[1,0,9,20,9]
 };

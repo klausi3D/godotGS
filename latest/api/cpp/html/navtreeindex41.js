@@ -1,5 +1,11 @@
 var NAVTREEINDEX41 =
 {
+"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ac9f91854661dcfd69ebf5c212c5d5f67":[1,0,119,3,9],
+"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ada336972237dd0c5aabab31e3a78178a":[1,0,119,3,0],
+"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#adf287b58e7ee74f24d7873749c8ebb3b":[1,0,119,3,11],
+"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#ae53f5d241f7650b3a88b31553c0f6129":[1,0,119,3,16],
+"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#aead4fb556efd0021817c27fdbd02d337":[1,0,119,3,5],
+"structGaussianSplatSceneDirector_1_1SphereEffectorSelection.html#aed17354ca40c17b4266e05644ff1d0d6":[1,0,119,3,1],
 "structGaussianSplatSceneDirector_1_1SubmissionCounts.html":[1,0,119,2],
 "structGaussianSplatSceneDirector_1_1SubmissionCounts.html#a2a60914b505c773d6dc1dde742708490":[1,0,119,2,0],
 "structGaussianSplatSceneDirector_1_1SubmissionCounts.html#ad92f7516b466ac0b6069e1ce879ce283":[1,0,119,2,1],
@@ -243,11 +249,5 @@ var NAVTREEINDEX41 =
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html":[0,0,12,0,1],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html":[1,0,9,0,1],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#a29babc699c20e582de628cc419055fc8":[0,0,12,0,1,1],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#a29babc699c20e582de628cc419055fc8":[1,0,9,0,1,1],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#ab0448fdea11c866d9de5f1f801e40756":[0,0,12,0,1,0],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#ab0448fdea11c866d9de5f1f801e40756":[1,0,9,0,1,0],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html":[0,0,12,0,2],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html":[1,0,9,0,2],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a7af55cb22c1812e5228ce217d418d6af":[0,0,12,0,2,1],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a7af55cb22c1812e5228ce217d418d6af":[1,0,9,0,2,1]
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1CapabilityGatePolicy.html#a29babc699c20e582de628cc419055fc8":[1,0,9,0,1,1]
 };

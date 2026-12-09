@@ -1,5 +1,11 @@
 var NAVTREEINDEX47 =
 {
+"structGaussianSplatting_1_1TileRenderParams.html#a3e6082ab6a4662ae63cfdde59ebc1b44":[0,0,12,85,86],
+"structGaussianSplatting_1_1TileRenderParams.html#a3e6082ab6a4662ae63cfdde59ebc1b44":[1,0,9,84,86],
+"structGaussianSplatting_1_1TileRenderParams.html#a3eb68b6a1daf06dc108fba8388b1160f":[0,0,12,85,9],
+"structGaussianSplatting_1_1TileRenderParams.html#a3eb68b6a1daf06dc108fba8388b1160f":[1,0,9,84,9],
+"structGaussianSplatting_1_1TileRenderParams.html#a3f7ba4627da50517190f8c54eb7361b3":[0,0,12,85,95],
+"structGaussianSplatting_1_1TileRenderParams.html#a3f7ba4627da50517190f8c54eb7361b3":[1,0,9,84,95],
 "structGaussianSplatting_1_1TileRenderParams.html#a40ac3734369e8e034949a107cb1742e8":[0,0,12,85,52],
 "structGaussianSplatting_1_1TileRenderParams.html#a40ac3734369e8e034949a107cb1742e8":[1,0,9,84,52],
 "structGaussianSplatting_1_1TileRenderParams.html#a4634b4afe9d336d5d8e80800a2bae15c":[0,0,12,85,82],
@@ -243,11 +249,5 @@ var NAVTREEINDEX47 =
 "structGaussianSplatting_1_1TileRenderStats.html#a3957327f70ac470344ca9184f72ebcc0":[0,0,12,76,32],
 "structGaussianSplatting_1_1TileRenderStats.html#a3957327f70ac470344ca9184f72ebcc0":[1,0,9,75,32],
 "structGaussianSplatting_1_1TileRenderStats.html#a3c20b2217386efdd63a6d4e50f748a63":[0,0,12,76,23],
-"structGaussianSplatting_1_1TileRenderStats.html#a3c20b2217386efdd63a6d4e50f748a63":[1,0,9,75,23],
-"structGaussianSplatting_1_1TileRenderStats.html#a3e7449c92278437ed9846b22ac9e0e41":[0,0,12,76,14],
-"structGaussianSplatting_1_1TileRenderStats.html#a3e7449c92278437ed9846b22ac9e0e41":[1,0,9,75,14],
-"structGaussianSplatting_1_1TileRenderStats.html#a4157c115a71f5d272cb318ba65932fce":[0,0,12,76,25],
-"structGaussianSplatting_1_1TileRenderStats.html#a4157c115a71f5d272cb318ba65932fce":[1,0,9,75,25],
-"structGaussianSplatting_1_1TileRenderStats.html#a46c1059e22eb28fc8f1699ad2baf4f55":[0,0,12,76,17],
-"structGaussianSplatting_1_1TileRenderStats.html#a46c1059e22eb28fc8f1699ad2baf4f55":[1,0,9,75,17]
+"structGaussianSplatting_1_1TileRenderStats.html#a3c20b2217386efdd63a6d4e50f748a63":[1,0,9,75,23]
 };

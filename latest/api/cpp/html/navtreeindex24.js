@@ -1,5 +1,7 @@
 var NAVTREEINDEX24 =
 {
+"namespaceGaussianSplatting.html#ab80e7305ef25650bb5f303dd8744f703acdc61ea936bd36dc70bf25b83cf95371":[0,0,12,106,2],
+"namespaceGaussianSplatting.html#ab8fef901416d63973e56e1a4f43e75e3":[0,0,12,154],
 "namespaceGaussianSplatting.html#aba1f36c21558f5775a37c994afe678a0":[0,0,12,155],
 "namespaceGaussianSplatting.html#abcb1a8c67d061f28743591cb2ee38286":[0,0,12,126],
 "namespaceGaussianSplatting.html#abd0ef330a2a4296acc9406ce89e50852":[0,0,12,136],
@@ -247,7 +249,5 @@ var NAVTREEINDEX24 =
 "namespaceStreamingChunkBakeIO.html#adde21ea893f9521d12dfaa7ba67b5f15":[0,0,56,0],
 "namespaceTileShaderCompilation.html":[0,0,57],
 "namespacegs.html":[0,0,16],
-"namespacegs.html#a147c4abef635062ae7e33c4589146056":[0,0,16,6],
-"namespacegs.html#a4456ceaba1a43debe20b4039e126762b":[0,0,16,5],
-"namespacegs.html#a842388fdd8570c279fca283f7865851d":[0,0,16,4]
+"namespacegs.html#a147c4abef635062ae7e33c4589146056":[0,0,16,6]
 };

@@ -1,5 +1,11 @@
 var NAVTREEINDEX54 =
 {
+"structOutputCopyParams.html#ae1b05647172f71dad475ab98e69026b6":[1,0,190,10],
+"structOutputCopyParams.html#ae76a67e2d014238a9d8b37e70199e557":[1,0,190,4],
+"structOutputCopyParams.html#afed3258da1ee145cee8d32ca17d8f1e5":[1,0,190,14],
+"structOutputCopyResult.html":[1,0,191],
+"structOutputCopyResult.html#a08962c24d84f449b6d111527c0a18c15":[1,0,191,5],
+"structOutputCopyResult.html#a50dc7e78d2eb595743b230e33400af2d":[1,0,191,4],
 "structOutputCopyResult.html#a7faf7e2277ede6bc4b3e63c23bc82c06":[1,0,191,0],
 "structOutputCopyResult.html#aabe3f64253acb2852ea2149da6c93ff8":[1,0,191,2],
 "structOutputCopyResult.html#ab0add35b9312008e7e11829c4203b681":[1,0,191,3],
@@ -243,11 +249,5 @@ var NAVTREEINDEX54 =
 "structQuantizationConfig.html":[1,0,209],
 "structQuantizationConfig.html#a0c2f18e735471b2a1afbc5259db00416":[1,0,209,7],
 "structQuantizationConfig.html#a20842636b8e25ff8efc979c017f0aec6":[1,0,209,12],
-"structQuantizationConfig.html#a2fa680b92fdc5d974592010528dde34d":[1,0,209,3],
-"structQuantizationConfig.html#a511fcc008c0a65eccaf45c2da746c638":[1,0,209,14],
-"structQuantizationConfig.html#a53a7e1144e18e8a2fe187adb7602b3c2":[1,0,209,1],
-"structQuantizationConfig.html#a53f855c0fccb3140841202018ff7c1d4":[1,0,209,8],
-"structQuantizationConfig.html#a5486daf725537d4bb7aedb9e274b63ea":[1,0,209,11],
-"structQuantizationConfig.html#a566679c3074bf837e315cda90fed2313":[1,0,209,13],
-"structQuantizationConfig.html#a6b2f2cfd560db6981b4bba4cdefa3ea7":[1,0,209,6]
+"structQuantizationConfig.html#a2fa680b92fdc5d974592010528dde34d":[1,0,209,3]
 };

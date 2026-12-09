@@ -757,9 +757,10 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a2ad7cbc3a4e35ea29ff9b60c0ab2abd5" id="r_a2ad7cbc3a4e35ea29ff9b60c0ab2abd5"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a94bc9473e61007006fc36f9695f5a8c8">JacobianDebugConfig</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2ad7cbc3a4e35ea29ff9b60c0ab2abd5">get_jacobian_debug</a> ()</td></tr>
 <tr class="memitem:a06a772ce90b759378b070d9ed1289127" id="r_a06a772ce90b759378b070d9ed1289127"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="#a94bc9473e61007006fc36f9695f5a8c8">JacobianDebugConfig</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a06a772ce90b759378b070d9ed1289127">get_jacobian_debug</a> () const</td></tr>
 <tr class="memitem:a8678ab593580e054d07795560941d28a" id="r_a8678ab593580e054d07795560941d28a"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8678ab593580e054d07795560941d28a">try_publish_hlod_resident_contract</a> (String &amp;r_reason)</td></tr>
+<tr class="memitem:af282468caa50d0722e8ba781ebe71173" id="r_af282468caa50d0722e8ba781ebe71173"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af282468caa50d0722e8ba781ebe71173">try_publish_hlod_resident_contract_attempt</a> (String &amp;r_reason, bool p_retry_allowed, bool &amp;r_retry)</td></tr>
 <tr class="memitem:a85c7c835f58b1abc36d8c7439522cea9" id="r_a85c7c835f58b1abc36d8c7439522cea9"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a85c7c835f58b1abc36d8c7439522cea9">hlod_world_route_available</a> () const</td></tr>
-<tr class="memitem:aa36f43d35a7f0309ce1035f4892ce297" id="r_aa36f43d35a7f0309ce1035f4892ce297"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa36f43d35a7f0309ce1035f4892ce297">try_publish_hlod_objects_only_contract</a> (String &amp;r_reason, bool &amp;r_applies)</td></tr>
-<tr class="memitem:a4510a613e1ddf15ad18eb5d714497e05" id="r_a4510a613e1ddf15ad18eb5d714497e05"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4510a613e1ddf15ad18eb5d714497e05">provision_paged_hlod_route</a> (RenderSceneBuffersRD *p_render_buffers, String &amp;r_reason)</td></tr>
+<tr class="memitem:a935ed74be98e515a984d199696aa0633" id="r_a935ed74be98e515a984d199696aa0633"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a935ed74be98e515a984d199696aa0633">try_publish_hlod_objects_only_contract</a> (String &amp;r_reason, bool &amp;r_applies, bool *r_retry=nullptr)</td></tr>
+<tr class="memitem:add298e59e45c980b32234b1f7b1e37f1" id="r_add298e59e45c980b32234b1f7b1e37f1"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#add298e59e45c980b32234b1f7b1e37f1">provision_hlod_route_frame</a> (RenderSceneBuffersRD *p_render_buffers, String &amp;r_reason)</td></tr>
 <tr class="memitem:a1f317102714da2bf2286b7476c613f0b" id="r_a1f317102714da2bf2286b7476c613f0b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1f317102714da2bf2286b7476c613f0b">prepare_hlod_frame</a> (const <a class="el" href="structGaussianSplatRenderer_1_1RenderFrameContext.html">RenderFrameContext</a> &amp;p_context)</td></tr>
 <tr class="memitem:acfb79a17c96a8a5fae28aee6feca1b24" id="r_acfb79a17c96a8a5fae28aee6feca1b24"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acfb79a17c96a8a5fae28aee6feca1b24">get_hlod_owned_byte_upper_bound</a> (uint64_t &amp;r_bytes) const</td></tr>
 <tr class="memitem:aaa5f4c14685a592c6ded21855b583d76" id="r_aaa5f4c14685a592c6ded21855b583d76"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaa5f4c14685a592c6ded21855b583d76">report_chunk_route_to_device_vram_ledger</a> (uint64_t p_chunk_bytes)</td></tr>
@@ -8976,14 +8977,14 @@ Usage</h2>
 
 </div>
 </div>
-<a id="a4510a613e1ddf15ad18eb5d714497e05" name="a4510a613e1ddf15ad18eb5d714497e05"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4510a613e1ddf15ad18eb5d714497e05">&#9670;&#160;</a></span>provision_paged_hlod_route()</h2>
+<a id="add298e59e45c980b32234b1f7b1e37f1" name="add298e59e45c980b32234b1f7b1e37f1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#add298e59e45c980b32234b1f7b1e37f1">&#9670;&#160;</a></span>provision_hlod_route_frame()</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">bool GaussianSplatRenderer::provision_paged_hlod_route </td>
+          <td class="memname">bool GaussianSplatRenderer::provision_hlod_route_frame </td>
           <td>(</td>
           <td class="paramtype">RenderSceneBuffersRD *</td>          <td class="paramname"><span class="paramname"><em>p_render_buffers</em></span>, </td>
         </tr>
@@ -12300,8 +12301,8 @@ Usage</h2>
 
 </div>
 </div>
-<a id="aa36f43d35a7f0309ce1035f4892ce297" name="aa36f43d35a7f0309ce1035f4892ce297"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa36f43d35a7f0309ce1035f4892ce297">&#9670;&#160;</a></span>try_publish_hlod_objects_only_contract()</h2>
+<a id="a935ed74be98e515a984d199696aa0633" name="a935ed74be98e515a984d199696aa0633"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a935ed74be98e515a984d199696aa0633">&#9670;&#160;</a></span>try_publish_hlod_objects_only_contract()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -12314,7 +12315,12 @@ Usage</h2>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">bool &amp;</td>          <td class="paramname"><span class="paramname"><em>r_applies</em></span>&#160;)</td>
+          <td class="paramtype">bool &amp;</td>          <td class="paramname"><span class="paramname"><em>r_applies</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool *</td>          <td class="paramname"><span class="paramname"><em>r_retry</em></span><span class="paramdefsep"> = </span><span class="paramdefval">nullptr</span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -12332,6 +12338,32 @@ Usage</h2>
           <td>(</td>
           <td class="paramtype">String &amp;</td>          <td class="paramname"><span class="paramname"><em>r_reason</em></span></td><td>)</td>
           <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="af282468caa50d0722e8ba781ebe71173" name="af282468caa50d0722e8ba781ebe71173"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af282468caa50d0722e8ba781ebe71173">&#9670;&#160;</a></span>try_publish_hlod_resident_contract_attempt()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int GaussianSplatRenderer::try_publish_hlod_resident_contract_attempt </td>
+          <td>(</td>
+          <td class="paramtype">String &amp;</td>          <td class="paramname"><span class="paramname"><em>r_reason</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_retry_allowed</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool &amp;</td>          <td class="paramname"><span class="paramname"><em>r_retry</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
