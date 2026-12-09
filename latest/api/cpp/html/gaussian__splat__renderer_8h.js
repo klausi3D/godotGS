@@ -15,6 +15,7 @@ var gaussian__splat__renderer_8h =
     [ "GaussianSplatRenderer::SortStageInput", "structGaussianSplatRenderer_1_1SortStageInput.html", "structGaussianSplatRenderer_1_1SortStageInput" ],
     [ "GaussianSplatRenderer::RasterStageInput", "structGaussianSplatRenderer_1_1RasterStageInput.html", "structGaussianSplatRenderer_1_1RasterStageInput" ],
     [ "GaussianSplatRenderer::CompositeStageInput", "structGaussianSplatRenderer_1_1CompositeStageInput.html", "structGaussianSplatRenderer_1_1CompositeStageInput" ],
+    [ "GaussianSplatRenderer::HlodObjectsOnlyRequest", "structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html", "structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest" ],
     [ "GaussianSplatRenderer::MonitorStreamingSnapshot", "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html", "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot" ],
     [ "VARIANT_ENUM_CAST", "gaussian__splat__renderer_8h.html#a4039fce2530c1c7851359a019083dc4e", null ],
     [ "VARIANT_ENUM_CAST", "gaussian__splat__renderer_8h.html#a52e9d3edb4122afeafe1470b71ef297e", null ],

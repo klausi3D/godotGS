@@ -256,6 +256,7 @@ var hierarchy =
     [ "GaussianRenderFacadeState::ResourceState::HlodLightViewCut", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html", null ],
     [ "RenderFrameContextManager::HlodLightViewIdentity", "structRenderFrameContextManager_1_1HlodLightViewIdentity.html", null ],
     [ "GaussianRenderFacadeState::ResourceState::HlodLightViewStats", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html", null ],
+    [ "GaussianSplatRenderer::HlodObjectsOnlyRequest", "structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html", null ],
     [ "gs_hlod_runtime::HlodPagePool", "classgs__hlod__runtime_1_1HlodPagePool.html", null ],
     [ "HlodViewIdentity", "structHlodViewIdentity.html", null ],
     [ "HlodViewOutcome", "structHlodViewOutcome.html", null ],

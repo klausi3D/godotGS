@@ -207,7 +207,7 @@ var searchData=
   ['append_5fsort_5forder_5ftelemetry_204',['append_sort_order_telemetry',['../classRenderDebugStateOrchestrator.html#afec12fceef694945a37d23772a271158',1,'RenderDebugStateOrchestrator']]],
   ['append_5fstats_205',['append_stats',['../structHlodCutTelemetry.html#a1e9f860407e84ad6a44a59bf9ffdfe89',1,'HlodCutTelemetry::append_stats()'],['../structgs__splat__identity_1_1WorldLayout.html#a7f05a58c2d2f552cd98314d838891e3e',1,'gs_splat_identity::WorldLayout::append_stats()']]],
   ['append_5fto_5fdictionary_206',['append_to_dictionary',['../namespaceGaussianSplatting_1_1GpuPassTiming.html#a72e19e1d007027f8df1ae6a5ce12a4ad',1,'GaussianSplatting::GpuPassTiming']]],
-  ['applies_207',['applies',['../namespacegs__hlod__resident__auto__tree.html#a8e602aa707f65fd4b73965499216d535',1,'gs_hlod_resident_auto_tree']]],
+  ['applies_207',['applies',['../structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#a23fb1b44ea2966276d006e06a3a08d0b',1,'GaussianSplatRenderer::HlodObjectsOnlyRequest::applies'],['../namespacegs__hlod__resident__auto__tree.html#a8e602aa707f65fd4b73965499216d535',1,'gs_hlod_resident_auto_tree::applies()']]],
   ['apply_208',['APPLY',['../classGaussianSplatSceneDirector_1_1DeferredRendererWork.html#ac8ee224d9a8a967955123a85b46529d3a2919bace3a09a7700313ddaa94bfada9',1,'GaussianSplatSceneDirector::DeferredRendererWork']]],
   ['apply_209',['apply',['../structStaticLayoutFallbackSnapshot.html#acca07bcac86b57dda970415c463456c5',1,'StaticLayoutFallbackSnapshot']]],
   ['apply_5fbrush_5fstroke_210',['apply_brush_stroke',['../classGaussianData.html#a5840614c7bd55aedf446272c36adc305',1,'GaussianData']]],

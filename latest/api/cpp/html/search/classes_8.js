@@ -13,7 +13,8 @@ var searchData=
   ['hlodlightviewidentity_10',['HlodLightViewIdentity',['../structRenderFrameContextManager_1_1HlodLightViewIdentity.html',1,'RenderFrameContextManager']]],
   ['hlodlightviewstats_11',['HlodLightViewStats',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html',1,'GaussianRenderFacadeState::ResourceState']]],
   ['hlodnodestreamer_12',['HlodNodeStreamer',['../classHlodNodeStreamer.html',1,'']]],
-  ['hlodpagepool_13',['HlodPagePool',['../classgs__hlod__runtime_1_1HlodPagePool.html',1,'gs_hlod_runtime']]],
-  ['hlodviewidentity_14',['HlodViewIdentity',['../structHlodViewIdentity.html',1,'']]],
-  ['hlodviewoutcome_15',['HlodViewOutcome',['../structHlodViewOutcome.html',1,'']]]
+  ['hlodobjectsonlyrequest_13',['HlodObjectsOnlyRequest',['../structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html',1,'GaussianSplatRenderer']]],
+  ['hlodpagepool_14',['HlodPagePool',['../classgs__hlod__runtime_1_1HlodPagePool.html',1,'gs_hlod_runtime']]],
+  ['hlodviewidentity_15',['HlodViewIdentity',['../structHlodViewIdentity.html',1,'']]],
+  ['hlodviewoutcome_16',['HlodViewOutcome',['../structHlodViewOutcome.html',1,'']]]
 ];

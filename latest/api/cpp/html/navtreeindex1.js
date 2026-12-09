@@ -28,6 +28,7 @@ var NAVTREEINDEX1 =
 "classDeviceVramLedger.html#af151b5f82a39fd1a2c08722b03ae96f6aa633521688ebe28619a31f4f0c253b64":[1,0,76,3,8],
 "classDeviceVramLedger.html#af151b5f82a39fd1a2c08722b03ae96f6abcb17cc54fcd13f45223a4c499d7144c":[1,0,76,3,9],
 "classDeviceVramLedger_1_1ScopedReservation.html":[1,0,76,2],
+"classDeviceVramLedger_1_1ScopedReservation.html#a27d9d5761fbc0da5431ed848d1f2fb8c":[1,0,76,2,5],
 "classDeviceVramLedger_1_1ScopedReservation.html#a35fc2f2fbdf95df248f03f15372a35fc":[1,0,76,2,0],
 "classDeviceVramLedger_1_1ScopedReservation.html#a419b75de6c8e1fb99da9296fc0674038":[1,0,76,2,3],
 "classDeviceVramLedger_1_1ScopedReservation.html#ab2cac3646ea65d37c7471829ac9b6032":[1,0,76,2,4],
@@ -248,6 +249,5 @@ var NAVTREEINDEX1 =
 "classGSStartupTraceScope.html#a4574811ab046a55e0517ab8878731f41":[1,0,146,1],
 "classGSStartupTraceScope.html#adae6b249396b6ddc753a936c83edb8ce":[1,0,146,0],
 "classGaussianAtlasAllocator.html":[1,0,82],
-"classGaussianAtlasAllocator.html#a118ee53d752e340a3b6dabb08fde099c":[1,0,82,3],
-"classGaussianAtlasAllocator.html#a21d4ffda2e71c768a5718106f286e88d":[1,0,82,5]
+"classGaussianAtlasAllocator.html#a118ee53d752e340a3b6dabb08fde099c":[1,0,82,3]
 };
