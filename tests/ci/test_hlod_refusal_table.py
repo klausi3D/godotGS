@@ -1,8 +1,10 @@
 """CLN-RT01: the HLOD route's setup refusal keys, derived from source, against the owner table.
 
-Source/wiring contracts only; not runtime or GPU evidence. The key set is derived from the five functions that
+Source/wiring contracts only; not runtime or GPU evidence. The key set is derived from the four functions that
 decide whether a setup can take the HLOD route, from the LOD-off leaves-cut verdict (one-route PR-7, OD-3), from the
-causes of the route's emergency brake and from the route's per-frame provisioning refusals (PR-11a-3b-2) (docs/reference/hlod_refusal_owners.json names them), so the table
+in-core auto-tree refusal (one-route PR-6), from the causes of the route's emergency brake and from the route's per-frame
+provisioning refusals (PR-11a-3b-2), and from the object admission at registration (PR-11a-3c1); nine sources in all
+(docs/reference/hlod_refusal_owners.json names them), so the table
 cannot drift: a new key without a row fails, and so does a row whose key no source emits any more. A source that
 returns anything other than a string literal or nullptr fails too, because its keys could not be derived.
 """
@@ -26,6 +28,7 @@ LOD_OFF = MODULE / "renderer/hlod_lod_off_cut.h"
 DIAGNOSTICS = MODULE / "renderer/render_diagnostics_orchestrator.cpp"
 RESIDENT_AUTO_TREE = MODULE / "lod/hlod_resident_auto_tree.cpp"
 ROUTE_EXIT = MODULE / "renderer/hlod_route_exit.h"
+BUDGET_CLASSES = MODULE / "renderer/hlod_budget_classes.h"
 
 LITERAL = r'"([A-Za-z0-9_:]+)"'
 
@@ -97,6 +100,12 @@ def emergency_brake_cause_keys():
     return returned_literals(source_body(ROUTE_EXIT, "inline const char *brake_cause_name("), "brake_cause_name()")
 
 
+def object_admission_refusal_keys():
+    # PR-11a-3c1: an object asset refused at registration (old + new do not fit the route's limit).
+    return returned_literals(source_body(BUDGET_CLASSES, "inline const char *object_admission_refusal_reason("),
+                             "object_admission_refusal_reason()")
+
+
 def provision_refusal_keys(code=None):
     # PR-11a-3b-2: provision_hlod_route_frame() refuses through refuse("<paged key>", "<key>"); both keys are derived. A
     # call with anything but two string literals fails, because its keys could not be derived.
@@ -149,6 +158,7 @@ def derived_rows():
     rows.update(("hlod_resident_auto_tree_refusal", key) for key in resident_auto_tree_keys())
     rows.update(("hlod_emergency_brake_cause", key) for key in emergency_brake_cause_keys())
     rows.update(("hlod_route_provision_refusal", key) for key in provision_refusal_keys())
+    rows.update(("hlod_object_admission_refusal", key) for key in object_admission_refusal_keys())
     return rows
 
 
@@ -182,7 +192,7 @@ class HlodRefusalTable(unittest.TestCase):
         # test_painterly_is_refused_renderer_wide_not_by_the_route pins that it emits nothing.
         for source in ("hlod_streaming_unsupported_reason", "plan_world",
                        "hlod_shadow_route_refusal", "hlod_lod_off_refusal", "hlod_resident_auto_tree_refusal",
-                       "hlod_emergency_brake_cause", "hlod_route_provision_refusal"):
+                       "hlod_emergency_brake_cause", "hlod_route_provision_refusal", "hlod_object_admission_refusal"):
             self.assertTrue(any(s == source for s, _ in derived), f"no key derived from {source}")
         table = {(row["source"], row["key"]) for row in load_table()["rows"]}
         self.assertEqual(len(table), len(load_table()["rows"]), "duplicate (source, key) rows in the owner table")

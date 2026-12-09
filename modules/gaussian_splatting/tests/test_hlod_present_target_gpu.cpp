@@ -1139,6 +1139,315 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	route.check_no_path_b();
 }
 
+// PR-11a-3c1: the lit pixels of the presented target inside rows [p_first_row, p_end_row) (RGBA8, read back from the device);
+// -1 when the target cannot be read. The world (wall_data(), y = 0.125 at 4 m) and a spawned object 1.5 m below it land in
+// disjoint row bands of the 64 x 64 view, so each band is an oracle of its own producer, independent of the route's counters.
+static int64_t lit_pixels_in_rows(const TestGaussianSplatting::GsTestPresentTarget &p_target, int p_first_row, int p_end_row) {
+	const Vector<uint8_t> bytes = p_target.read_pixels();
+	if (bytes.is_empty()) { return -1; }
+	const Size2i size = p_target.get_size();
+	int64_t lit = 0;
+	for (int y = MAX(0, p_first_row); y < MIN(size.y, p_end_row); ++y) {
+		for (int x = 0; x < size.x; ++x) {
+			const int64_t i = (int64_t(y) * size.x + x) * 4;
+			if (bytes[i + 0] != 0 || bytes[i + 1] != 0 || bytes[i + 2] != 0) { ++lit; }
+		}
+	}
+	return lit;
+}
+
+// The rows with lit pixels, as "row:count" pairs (failure diagnostics only).
+static String lit_row_list(const TestGaussianSplatting::GsTestPresentTarget &p_target) {
+	String rows;
+	for (int y = 0; y < p_target.get_size().y; ++y) {
+		const int64_t lit = lit_pixels_in_rows(p_target, y, y + 1);
+		if (lit != 0) { rows += vformat("%d:%d ", y, lit); }
+	}
+	return rows;
+}
+
+// The target's rows run bottom-up (row 0 is the bottom of the view), measured on an RTX 3090 with lit_row_list().
+static const int WORLD_ROWS_BEGIN = 22, WORLD_ROWS_END = 48; // wall_data() at y = 0.125: rows 28..37.
+static const int OBJECT_ROWS_BEGIN = 0, OBJECT_ROWS_END = 22; // an object at y = -1.5: rows 12..17.
+
+// A paged V4 package of wall_data(): its world always streams, so a bundle rebuild starts a new streamer with an empty atlas.
+static Ref<GaussianSplatWorld> paged_wall_world(const String &p_path) {
+	Ref<GaussianSplatWorld> source;
+	source.instantiate();
+	source->set_gaussian_data(wall_data());
+	if (source->bake_hlod() != OK || source->save_hlod_paged(p_path) != OK) { return Ref<GaussianSplatWorld>(); }
+	Error err = ERR_BUG;
+	ResourceFormatLoaderGaussianSplatWorld loader;
+	Ref<GaussianSplatWorld> paged = loader.load(p_path, "", &err);
+	if (err != OK || paged.is_null() || !paged->has_hlod_paged_source()) { return Ref<GaussianSplatWorld>(); }
+	return paged;
+}
+
+// N-c1-1 (PR-11a-3c1, plan section 2.1): an object spawned into a streamed world whose instance tail cannot take it rebuilds
+// the whole bundle (FULL_REBUILD). The candidate is built next to the old bundle and becomes drawable before the old one is
+// released, so the world draws in EVERY frame of the spawn: lit pixels in the world's rows and world draw records > 0. Before
+// c1 the old bundle was released first and the new streamer started with an empty atlas: the world vanished for the frames
+// its root took to load (red-team P-B2), with the objects drawing alone.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: an object spawned into a streamed world rebuilds the bundle next to the old one and the world draws in every frame") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_spawn_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+	if (paged.is_null()) {
+		FAIL("the V4 package could not be written or loaded as a paged world");
+		DirAccess::remove_absolute(path);
+		return;
+	}
+	{
+		Scene scene(true, false, paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+		if (!scene.failure.is_empty() || renderer.is_null()) {
+			FAIL("scene: ", scene.failure.is_empty() ? String("World3D did not obtain its shared renderer") : scene.failure);
+		} else {
+			View view(target);
+			const String failure = pump_until_active(scene.tree, renderer, view);
+			const auto &state = renderer->get_resource_state();
+			if (!failure.is_empty()) {
+				FAIL(failure);
+			} else if (!state.hlod_streaming) {
+				FAIL("forcing premise: the paged world does not stream");
+			} else {
+				// Control frame: the world's rows are lit, the object's rows are not (no object yet).
+				scene.tree->process(0.0);
+				if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); }
+				renderer->render_scene_instance(&view.render);
+				const int64_t world_before = lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END);
+				const int64_t object_before = lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END);
+				CHECK_MESSAGE(world_before > 0, "control: the world's rows are not lit before the spawn (", world_before, ")");
+				CHECK_MESSAGE(object_before == 0, "control: the object's rows are lit before the spawn (", object_before, ")");
+				const uint64_t builds = state.hlod_bundle_builds;
+				const uint64_t absent_before = state.hlod_world_absent_frames;
+				GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
+				object->set_splat_asset(object_asset());
+				object->set_position(Vector3(0.0f, -1.5f, -4.0f));
+				scene.tree->get_root()->add_child(object);
+				int frames = 0, worldless = 0, first_worldless = -1;
+				int64_t first_worldless_lit = 0;
+				uint64_t first_worldless_records = 0;
+				String first_worldless_reason;
+				const auto spawned = TestGaussianSplatting::gs_pump_until([&]() {
+					scene.tree->process(0.0);
+					if (!target.clear_to_black()) { return false; }
+					renderer->render_scene_instance(&view.render);
+					const int64_t world_lit = lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END);
+					if (world_lit <= 0 || state.hlod_world_draw_records == 0) {
+						if (first_worldless < 0) {
+							first_worldless = frames;
+							first_worldless_lit = world_lit;
+							first_worldless_records = state.hlod_world_draw_records;
+							first_worldless_reason = state.hlod_reason;
+						}
+						++worldless;
+					}
+					++frames;
+					return state.hlod_bundle_builds > builds && state.hlod_frame_active && state.hlod_reason == String("active") &&
+							lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) > 0;
+				});
+				if (!spawned.ready()) {
+					FAIL("the spawned object never drew next to the world after a bundle rebuild (reason ", state.hlod_reason, ", builds +",
+							state.hlod_bundle_builds - builds, ", instance draw records ", state.hlod_instance_draw_records, ", world draw records ",
+							state.hlod_world_draw_records, ", admission refusals ", state.hlod_object_admission_refusals, ", object rows lit ",
+							lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END), ", all rows lit ", lit_pixels_in_rows(target, 0, VIEW_SIZE.y),
+							", primes ", state.hlod_candidate_root_primes, "/", state.hlod_candidate_root_prime_failures, ", lit rows ", lit_row_list(target), ") ",
+							spawned.describe());
+				}
+				CHECK_MESSAGE(state.hlod_last_rebuild_reason.begins_with("resources_changed:asset_set_not_streamed"),
+						"forcing premise: the spawn rebuilt for ", state.hlod_last_rebuild_reason);
+				CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " spawn frames drew no world; the first was frame ", first_worldless,
+						" (world-row lit pixels ", first_worldless_lit, ", world draw records ", first_worldless_records, ", reason ",
+						first_worldless_reason, ")");
+				// The route's own count agrees with the pixels (render stat hlod_world_absent_frames).
+				CHECK_MESSAGE(state.hlod_world_absent_frames == absent_before, "hlod_world_absent_frames rose by ",
+						state.hlod_world_absent_frames - absent_before, " during the spawn");
+				CHECK_MESSAGE(state.hlod_candidate_root_primes > 0, "the streamed candidate's root was never primed");
+				scene.tree->get_root()->remove_child(object);
+				memdelete(object);
+				scene.tree->process(0.0);
+			}
+		}
+	}
+	paged.unref();
+	DirAccess::remove_absolute(path);
+}
+
+// N-c1-2 (PR-11a-3c1, plan section 2.1; ADR section 13.1): an object whose region, sort growth and frame scratch do not fit next
+// to the live bundle is refused at registration with hlod_instance_over_route_budget, and the old bundle stays current: no
+// emergency brake, no rebuild, the world draws in every frame and the object in none. The admission's limit is lowered with
+// test_set_hlod_object_admission_limit_override (the frame's own views keep the route's real limit). Before c1 the object grew
+// the sort and the region without a check, and an over-budget object braked the frame.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: an object over the route budget is refused at registration and the world keeps drawing its old bundle") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	// A whole page of tail for the 1-page world, so the spawn takes the in-place region refresh (INSTANCE_REGION_ONLY).
+	static const char *TAIL_KEY = "rendering/gaussian_splatting/hlod/object_tail_reservation_percent";
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	const bool had_tail = ps->has_setting(TAIL_KEY);
+	const Variant prev_tail = had_tail ? ps->get_setting(TAIL_KEY) : Variant();
+	ps->set_setting(TAIL_KEY, 100);
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_refuse_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+	if (paged.is_null()) {
+		FAIL("the V4 package could not be written or loaded as a paged world");
+	} else {
+		Scene scene(true, false, paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+		if (!scene.failure.is_empty() || renderer.is_null()) {
+			FAIL("scene: ", scene.failure.is_empty() ? String("World3D did not obtain its shared renderer") : scene.failure);
+		} else {
+			View view(target);
+			const String failure = pump_until_active(scene.tree, renderer, view);
+			const auto &state = renderer->get_resource_state();
+			if (!failure.is_empty()) {
+				FAIL(failure);
+			} else if (!state.hlod_streaming || state.hlod_instance_region.reserved_records == 0) {
+				FAIL("forcing premise: the paged world does not stream with an object tail (reserved records ",
+						uint64_t(state.hlod_instance_region.reserved_records), ")");
+			} else {
+				const uint64_t builds = state.hlod_bundle_builds;
+				const uint64_t brakes = state.hlod_emergency_brake_frames;
+				const uint64_t refusals = state.hlod_object_admission_refusals;
+				const uint64_t absent_before = state.hlod_world_absent_frames;
+				renderer->test_set_hlod_object_admission_limit_override(1);
+				GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
+				object->set_splat_asset(object_asset());
+				object->set_position(Vector3(0.0f, -1.5f, -4.0f));
+				scene.tree->get_root()->add_child(object);
+				int frames = 0, worldless = 0, object_lit_frames = 0;
+				const auto pump_frame = [&]() {
+					scene.tree->process(0.0);
+					if (!target.clear_to_black()) { return false; }
+					renderer->render_scene_instance(&view.render);
+					if (lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) <= 0 || state.hlod_world_draw_records == 0) { ++worldless; }
+					if (lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) != 0) { ++object_lit_frames; }
+					++frames;
+					return true;
+				};
+				const auto refused = TestGaussianSplatting::gs_pump_until([&]() {
+					return pump_frame() && state.hlod_object_admission_refusals > refusals;
+				});
+				if (!refused.ready()) {
+					FAIL("the over-budget object was never refused at registration (reason ", state.hlod_reason, ") ", refused.describe());
+				} else {
+					// Eight more frames: the refusal holds, the old bundle stays the frame's.
+					const auto settled = TestGaussianSplatting::gs_pump_until([&]() { return pump_frame() && frames >= 9; }, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 8);
+					CHECK_MESSAGE(settled.ready(), "the frames after the refusal did not complete ", settled.describe());
+					CHECK_MESSAGE(state.hlod_last_object_admission_refusal == String("hlod_instance_over_route_budget"),
+							"refusal key ", state.hlod_last_object_admission_refusal);
+					CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes, "the refusal braked ", state.hlod_emergency_brake_frames - brakes, " frames");
+					CHECK_MESSAGE(state.hlod_bundle_builds == builds, "the refusal rebuilt the bundle ", state.hlod_bundle_builds - builds, " times");
+					CHECK_MESSAGE(state.hlod_frame_active, "the old bundle is not the frame's (reason ", state.hlod_reason, ")");
+					CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " frames drew no world after the spawn");
+					CHECK_MESSAGE(object_lit_frames == 0, "the refused object drew in ", object_lit_frames, " of ", frames, " frames");
+					CHECK_MESSAGE(state.hlod_world_absent_frames == absent_before, "hlod_world_absent_frames rose by ",
+							state.hlod_world_absent_frames - absent_before);
+				}
+				renderer->test_set_hlod_object_admission_limit_override(0);
+				scene.tree->get_root()->remove_child(object);
+				memdelete(object);
+				scene.tree->process(0.0);
+			}
+		}
+	}
+	paged.unref();
+	DirAccess::remove_absolute(path);
+	if (had_tail) { ps->set_setting(TAIL_KEY, prev_tail); } else { ps->clear(TAIL_KEY); }
+}
+
+// N-c1-3 (PR-11a-3c1, plan section 2.1; ADR section 13.1): the bundle a FULL_REBUILD keeps next to its candidate is what lets a
+// candidate that fails for the objects it adds end in a refusal instead of a brake. The spawn into a world without a tail
+// rebuilds the whole bundle; the candidate's memory check refuses once (seam 3, candidate memory). The added object is refused
+// at registration with hlod_instance_over_route_budget, the kept bundle is current again and draws this frame: no emergency
+// brake, no build, the world in every frame and the object in none. Released first (before c1), the same refusal braked and
+// drew the object alone, without the world.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a rebuild candidate refused for its new object keeps the old bundle drawing the world") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_keep_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+	if (paged.is_null()) {
+		FAIL("the V4 package could not be written or loaded as a paged world");
+	} else {
+		Scene scene(true, false, paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+		if (!scene.failure.is_empty() || renderer.is_null()) {
+			FAIL("scene: ", scene.failure.is_empty() ? String("World3D did not obtain its shared renderer") : scene.failure);
+		} else {
+			View view(target);
+			const String failure = pump_until_active(scene.tree, renderer, view);
+			const auto &state = renderer->get_resource_state();
+			if (!failure.is_empty()) {
+				FAIL(failure);
+			} else if (!state.hlod_streaming) {
+				FAIL("forcing premise: the paged world does not stream");
+			} else {
+				struct ClearFailure {
+					const Ref<GaussianSplatRenderer> &renderer;
+					~ClearFailure() { renderer->test_set_hlod_publication_failure(0); }
+				} clear_failure{ renderer };
+				const uint64_t builds = state.hlod_bundle_builds;
+				const uint64_t brakes = state.hlod_emergency_brake_frames;
+				const uint64_t refusals = state.hlod_object_admission_refusals;
+				const uint64_t absent_before = state.hlod_world_absent_frames;
+				renderer->test_set_hlod_publication_failure(3, true);
+				GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
+				object->set_splat_asset(object_asset());
+				object->set_position(Vector3(0.0f, -1.5f, -4.0f));
+				scene.tree->get_root()->add_child(object);
+				int frames = 0, worldless = 0, object_lit_frames = 0;
+				const auto pump_frame = [&]() {
+					scene.tree->process(0.0);
+					if (!target.clear_to_black()) { return false; }
+					renderer->render_scene_instance(&view.render);
+					if (lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) <= 0 || state.hlod_world_draw_records == 0) { ++worldless; }
+					if (lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) != 0) { ++object_lit_frames; }
+					++frames;
+					return true;
+				};
+				const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
+					return pump_frame() && state.hlod_test_failure.load() == 0 && frames >= 9;
+				}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 9);
+				if (!settled.ready()) {
+					FAIL("the seam-3 refusal never fired or the frames did not complete (reason ", state.hlod_reason, ") ", settled.describe());
+				} else {
+					CHECK_MESSAGE(state.hlod_object_admission_refusals == refusals + 1, "admission refusals +",
+							state.hlod_object_admission_refusals - refusals, " (last ", state.hlod_last_object_admission_refusal, ")");
+					CHECK_MESSAGE(state.hlod_last_object_admission_refusal == String("hlod_instance_over_route_budget"),
+							"refusal key ", state.hlod_last_object_admission_refusal);
+					CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes, "the refused candidate braked ",
+							state.hlod_emergency_brake_frames - brakes, " frames (", state.hlod_emergency_brake_reason, ")");
+					CHECK_MESSAGE(state.hlod_bundle_builds == builds, "the bundle was rebuilt ", state.hlod_bundle_builds - builds, " times");
+					CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " frames drew no world after the spawn");
+					CHECK_MESSAGE(object_lit_frames == 0, "the refused object drew in ", object_lit_frames, " of ", frames, " frames");
+					CHECK_MESSAGE(state.hlod_world_absent_frames == absent_before, "hlod_world_absent_frames rose by ",
+							state.hlod_world_absent_frames - absent_before);
+				}
+				scene.tree->get_root()->remove_child(object);
+				memdelete(object);
+				scene.tree->process(0.0);
+			}
+		}
+	}
+	paged.unref();
+	DirAccess::remove_absolute(path);
+}
+
 } // namespace TestHlodPresentTarget
 
 extern "C" int test_hlod_present_target_gpu_cpp_force_link() { return 0; }

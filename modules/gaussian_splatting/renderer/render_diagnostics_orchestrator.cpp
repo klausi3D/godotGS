@@ -1782,6 +1782,18 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_objects_only"] = resource_state.hlod_objects_only;
     stats["hlod_world_producer_reason"] = resource_state.hlod_world_producer_reason;
     stats["hlod_world_producer_dropped_frames"] = int64_t(resource_state.hlod_world_producer_dropped_frames);
+    // PR-11a-3c1 (one-route ADR section 13.1): frames of a world with a snapshot that drew no world record; the object admission
+    // at registration (refusals, the last key, its CPU time); the streamed candidates whose root was made resident before
+    // their commit (primes, their time, and the primes whose root was not resident by the deadline).
+    stats["hlod_world_absent_frames"] = int64_t(resource_state.hlod_world_absent_frames);
+    stats["hlod_object_admission_refusals"] = int64_t(resource_state.hlod_object_admission_refusals);
+    stats["hlod_last_object_admission_refusal"] = resource_state.hlod_last_object_admission_refusal;
+    stats["hlod_object_admission_usec_last"] = int64_t(resource_state.hlod_object_admission_usec_last);
+    stats["hlod_object_admission_usec_max"] = int64_t(resource_state.hlod_object_admission_usec_max);
+    stats["hlod_candidate_root_primes"] = int64_t(resource_state.hlod_candidate_root_primes);
+    stats["hlod_candidate_root_prime_failures"] = int64_t(resource_state.hlod_candidate_root_prime_failures);
+    stats["hlod_candidate_root_prime_usec_last"] = int64_t(resource_state.hlod_candidate_root_prime_usec_last);
+    stats["hlod_candidate_root_prime_usec_max"] = int64_t(resource_state.hlod_candidate_root_prime_usec_max);
     // One-route PR-8: world submissions refused the HLOD route for a transform it cannot place (non-uniform scale, shear,
     // reflection; hlod_world_transform_unsupported or hlod_paged_non_rigid_world_transform). Process-wide, all worlds.
     stats["hlod_world_transform_refusals_total"] = int64_t(gs_hlod_world_placement::transform_refusals().load(std::memory_order_relaxed));

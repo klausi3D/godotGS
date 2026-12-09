@@ -978,6 +978,16 @@ public:
     gs_shadow_light_view::Caps hlod_light_view_caps() const;
     // Row freshness for HLOD instance rows: instance-store generation mixed with the sphere-effector generation.
     uint64_t hlod_row_generation(const GaussianSplatSceneDirector *p_director) const;
+    // PR-11a-3c1 (ADR section 13.1): the object set the route admitted. An asset refused at registration
+    // (gs_hlod_budget::INSTANCE_OVER_ROUTE_BUDGET) is left out of the rows and the packed assets, and the asset generation
+    // the bundle contract compares is the director's mixed with the refusal, so the old bundle stays current. The refusal
+    // holds for the director asset generation it was made at; the next one tries every asset again. Render thread.
+    uint64_t hlod_admitted_asset_generation(const GaussianSplatSceneDirector *p_director) const;
+    void hlod_build_admitted_rows(const GaussianSplatSceneDirector *p_director, LocalVector<InstanceDataGPU> &r_rows,
+            LocalVector<InstanceGradingGPU> &r_grading, LocalVector<uint64_t> &r_asset_ids, LocalVector<uint64_t> &r_keys,
+            bool p_empty_world_row = false) const;
+    void hlod_collect_admitted_assets(const GaussianSplatSceneDirector *p_director, LocalVector<InstanceAssetRegistration> &r_assets) const;
+    bool hlod_admission_refusal_active(const GaussianSplatSceneDirector *p_director) const;
     bool hlod_shadow_rows_latched() const;
     bool hlod_shadow_colour_refused() const;
     // #1545 diagnostics at every latched-contract refusal: counts it, keeps `site:change reason:branch` (render stats
@@ -2313,6 +2323,9 @@ public:
     // payload does not pack (rows_refusal).
     void test_set_hlod_publication_failure(int p_failure, bool p_one_shot = false);
     void test_set_hlod_route_limit_override(int64_t p_bytes);
+    // PR-11a-3c1: lowers the limit the object admission at registration checks old + new against (0 = off), so a test
+    // refuses an object without also refusing the frame's own views. Never raises it; the admission's arithmetic is unchanged.
+    void test_set_hlod_object_admission_limit_override(int64_t p_bytes);
     // PR-11a-3b-2, owner decision 7 (forcing control of the path (b) gate): the next route-owned frame the route did not
     // draw enters path (b) anyway, once, so a test can prove resident_direct_entries and the route harness see an entry.
     void test_force_path_b_once();

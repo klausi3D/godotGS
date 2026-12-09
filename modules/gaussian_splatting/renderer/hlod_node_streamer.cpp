@@ -1610,6 +1610,31 @@ void HlodNodeStreamer::begin_frame(RenderingDevice *p_device, const Buffers *p_b
 	}
 }
 
+bool HlodNodeStreamer::prime_root(RenderingDevice *p_device, const Buffers &p_buffers, uint64_t p_deadline_usec) {
+	if (!active || data.is_null() || data->nodes.is_empty()) { return false; }
+	if (residency.state(0) == NodeResidency::RESIDENT) { return true; }
+	OS *os = OS::get_singleton();
+	const uint64_t start = os ? os->get_ticks_usec() : 0;
+	// The root alone, as a view's bootstrap demands it: nothing draws until it is resident, so it is served first.
+	gs_hlod_runtime::DesiredRecord root;
+	root.instance_key = 1;
+	root.node = 0;
+	root.keep = false;
+	root.transition.priority = std::numeric_limits<float>::infinity();
+	begin_frame(p_device, &p_buffers);
+	// Each pass requests and uploads through update() and then waits for the jobs it started; a pass that starts no job
+	// and leaves the root absent cannot make progress, so it ends the prime.
+	for (uint32_t pass = 0; pass < 16; ++pass) {
+		update(p_device, p_buffers, &root, 1u, nullptr, 0u, 0u);
+		if (!active) { return false; }
+		if (residency.state(0) == NodeResidency::RESIDENT) { return true; }
+		if (os && os->get_ticks_usec() - start > p_deadline_usec) { return false; }
+		if (tasks.is_empty()) { return false; }
+		collect_finished_tasks(true);
+	}
+	return residency.state(0) == NodeResidency::RESIDENT;
+}
+
 bool HlodNodeStreamer::register_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request) {
 	RegisteredView view;
 	view.key = p_view_key;

@@ -125,6 +125,25 @@ struct ResourceState {
     String hlod_world_producer_reason;
     String hlod_world_producer_warned_reason;
     uint64_t hlod_world_producer_dropped_frames = 0;
+    // PR-11a-3c1 (ADR section 13.1): main-view frames with a world snapshot that drew no world record (render stat
+    // hlod_world_absent_frames); hlod_world_absent_frame keeps such a frame from being counted twice. Render thread.
+    uint64_t hlod_world_absent_frames = 0;
+    uint64_t hlod_world_absent_frame = UINT64_MAX;
+    // PR-11a-3c1: the object admission at registration (renderer/hlod_budget_classes.h). The refused director asset ids and
+    // the director asset generation they were refused at; admissions refused (cumulative), the last one's key and the
+    // admission's CPU time (last, max). A streamed candidate's root made resident before its commit: primes, their time
+    // (last, max) and the primes whose root was not resident by the deadline. Render thread, except the refused instance
+    // keys (hlod_instance_admission_refused_keys), which get_hlod_instance_refusal() reads under hlod_instance_refusal_mutex.
+    LocalVector<uint64_t> hlod_admission_refused_assets;
+    uint64_t hlod_admission_refused_generation = 0;
+    uint64_t hlod_object_admission_refusals = 0;
+    String hlod_last_object_admission_refusal;
+    uint64_t hlod_object_admission_usec_last = 0;
+    uint64_t hlod_object_admission_usec_max = 0;
+    uint64_t hlod_candidate_root_primes = 0;
+    uint64_t hlod_candidate_root_prime_failures = 0;
+    uint64_t hlod_candidate_root_prime_usec_last = 0;
+    uint64_t hlod_candidate_root_prime_usec_max = 0;
     bool has_hlod_prepared_bundle() const { return hlod_prepared_snapshot.is_valid() || hlod_objects_only; }
     // Package E1: why the last paged provisioning attempt failed (empty = fine); the warmup reasons report it instead of hiding it.
     String hlod_paged_provision_reason;
@@ -396,6 +415,8 @@ struct ResourceState {
     // from the main thread; guarded by hlod_instance_refusal_mutex (written on the render thread only).
     Mutex hlod_instance_refusal_mutex;
     LocalVector<uint64_t> hlod_instance_refused_keys;
+    // PR-11a-3c1: instance keys whose asset the route refused at registration (gs_hlod_budget::INSTANCE_OVER_ROUTE_BUDGET).
+    LocalVector<uint64_t> hlod_instance_admission_refused_keys;
     uint64_t hlod_grading_generation = 0;
     uint64_t hlod_prepared_owner_key = 0;
     uint32_t hlod_position_bits = 0;
@@ -415,6 +436,8 @@ struct ResourceState {
     uint64_t hlod_test_stale_bundle_bind_refusals = 0;
     // Lowers the HLOD route's device-ledger limit (0 = off) so a runtime scenario can force a memory refusal. Never raises it.
     std::atomic<uint64_t> hlod_test_route_limit_override{ 0 };
+    // PR-11a-3c1: lowers the object admission's limit only (0 = off; test_set_hlod_object_admission_limit_override).
+    std::atomic<uint64_t> hlod_test_object_admission_limit_override{ 0 };
     // Lowers the device's storage-buffer binding range the ledger is configured with (0 = off; Codex F7), so a test can
     // place a bundle just below or above it. Never raises it.
     std::atomic<uint64_t> hlod_test_storage_buffer_range_override{ 0 };

@@ -283,6 +283,12 @@ public:
 	// edit commits HERE, so the order "commit, then select" is structural and cannot be skipped by a caller.
 	void begin_frame(RenderingDevice *p_device = nullptr, const Buffers *p_buffers = nullptr);
 	EditCommitResult get_last_commit_result() const { return last_commit_result; }
+	// PR-11a-3c1 (one-route ADR section 13.1): a streamer that replaces another one starts with an empty atlas, so its first
+	// frames would draw no world. Before its bundle is committed, the root (the complete coarse fallback of every cut) is
+	// requested through the ordinary path (update(): admission, the worker pack, the bounded upload) and the render thread
+	// waits for this streamer's own jobs until the root is RESIDENT, at most p_deadline_usec. One extra begin_frame() of
+	// this streamer, before the bundle's first frame. True when the root is resident; false leaves the ordinary loading.
+	bool prime_root(RenderingDevice *p_device, const Buffers &p_buffers, uint64_t p_deadline_usec);
 
 	// --- Package F1 ---
 	// The snapshot the selector must read. It changes only inside commit_staged_edit().
