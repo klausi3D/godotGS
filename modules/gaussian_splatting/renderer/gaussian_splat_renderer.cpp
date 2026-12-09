@@ -3704,7 +3704,9 @@ void GaussianSplatRenderer::publish_route_skip_stage_metrics(const String &p_rou
     } else {
         get_debug_state().last_stage_metrics = metrics;
         get_debug_state().last_stage_metrics_valid = true;
-    }    if (diagnostics_orchestrator) {
+    }
+    // A skipped frame's stage results replace the last drawn frame's in the stats snapshot (PR-11a-3b-2).
+    if (diagnostics_orchestrator) {
         diagnostics_orchestrator->overlay_skipped_frame_stage_results();
     }
 }

@@ -2309,7 +2309,8 @@ public:
 #ifdef TESTS_ENABLED
     // p_one_shot (PR-11a-3b-1): the failure refuses one check, then clears itself. The seams (world publication): 1 sort
     // allocation, 2 byte ledger, 3 candidate memory, 4 candidate allocation, 5 candidate identity; 6 snapshot no longer
-    // current, 7 world row unavailable (#1669 item 3).
+    // current, 7 world row unavailable (#1669 item 3), 8 node assets not packed (pack refusal), 9 a row names an asset the
+    // payload does not pack (rows_refusal).
     void test_set_hlod_publication_failure(int p_failure, bool p_one_shot = false);
     void test_set_hlod_route_limit_override(int64_t p_bytes);
     // PR-11a-3b-2, owner decision 7 (forcing control of the path (b) gate): the next route-owned frame the route did not

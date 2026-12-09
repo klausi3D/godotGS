@@ -834,6 +834,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		// #1669 item 3: the snapshot class and the row/pack class, the remaining fall-throughs of a route-owned frame.
 		{ 6, "hlod_snapshot_no_longer_current", "snapshot_no_longer_current", true },
 		{ 7, "hlod_world_row_unavailable", "rows_unavailable", true },
+		// #1670 review: the pack refusal and the rows_refusal() refusal of the world's rows.
+		{ 8, "hlod_instance_asset_unavailable", "rows_unavailable", true },
+		{ 9, "hlod_bundle_row_asset_not_packed", "rows_unavailable", true },
 	};
 	for (const Mode &mode : modes) {
 		const String what = vformat("failure %d (%s)", mode.failure, mode.reason);
@@ -871,6 +874,43 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 			return world_active();
 		});
 		CHECK_MESSAGE(recovered.ready(), what, ": the world route did not recover (", state.hlod_reason, ") ", recovered.describe());
+		CHECK_MESSAGE(state.resident_direct_entries == before.entries, what, ": path (b) was entered during the recovery");
+	}
+	// #1670 review M1: a brake that persists over several frames builds the objects-only bundle once and reuses it while the
+	// world candidate keeps failing (failure 3, candidate memory): no rebuild per frame. The world bundle replaces it on recovery.
+	{
+		const String what = "persisting brake (failure 3)";
+		renderer->test_set_hlod_publication_failure(3);
+		renderer->release_hlod_resources(); // The failure sits in the candidate build: force one.
+		for (int frame = 0; frame < 3; ++frame) {
+			const String frame_what = vformat("%s, frame %d", what, frame);
+			const uint64_t brakes = state.hlod_emergency_brake_frames;
+			const uint64_t builds = state.hlod_bundle_builds;
+			scene.tree->process(0.0);
+			if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+			renderer->render_scene_instance(&view.render);
+			const int64_t lit = target.count_lit_pixels();
+			CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes + 1, frame_what, ": brake frames ", state.hlod_emergency_brake_frames - brakes);
+			CHECK_MESSAGE(state.hlod_emergency_brake_action == String("objects_only"), frame_what, ": action ", state.hlod_emergency_brake_action);
+			CHECK_MESSAGE(state.hlod_objects_only, frame_what, ": no objects-only bundle");
+			CHECK_MESSAGE(state.hlod_world_draw_records == 0u, frame_what, ": the refused world drew ", state.hlod_world_draw_records, " records");
+			CHECK_MESSAGE(lit > 0, frame_what, ": the node was not drawn (lit pixels ", lit, ")");
+			CHECK_MESSAGE(state.resident_direct_entries == before.entries, frame_what, ": path (b) was entered");
+			if (frame == 0) {
+				CHECK_MESSAGE(state.hlod_bundle_builds == builds + 1, frame_what, ": bundle builds ", state.hlod_bundle_builds - builds);
+			} else {
+				CHECK_MESSAGE(state.hlod_bundle_builds == builds, frame_what, ": the objects-only bundle was rebuilt (",
+						state.hlod_bundle_builds - builds, " builds) instead of reused");
+			}
+		}
+		renderer->test_set_hlod_publication_failure(0);
+		const auto recovered = TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			renderer->render_scene_instance(&view.render);
+			return world_active();
+		});
+		CHECK_MESSAGE(recovered.ready(), what, ": the world route did not recover (", state.hlod_reason, ") ", recovered.describe());
+		CHECK_MESSAGE(!state.hlod_objects_only, what, ": the objects-only bundle outlived the world's");
 		CHECK_MESSAGE(state.resident_direct_entries == before.entries, what, ": path (b) was entered during the recovery");
 	}
 	// Owner decision 8: a bundle whose contract went stale (here the view's splat capacity changed) and whose rebuild failed
@@ -1026,8 +1066,10 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit][World][SceneTree][RequiresGPU] presen
 	state.hlod_edit_owner_key = state.hlod_owner_key;
 	state.hlod_edit_world_key = state.hlod_world_key;
 	if (!renderer->hlod_edit_committed_here()) { FAIL("premise: the edit is not committed for this world"); return; }
-	for (int frame = 0; frame < 2; ++frame) {
+	// #1670 review M1: the objects-only bundle is built on the first edited frame and reused afterwards (no rebuild per frame).
+	for (int frame = 0; frame < 3; ++frame) {
 		const String what = vformat("edited frame %d", frame);
+		const uint64_t builds = state.hlod_bundle_builds;
 		const uint64_t blanks = state.hlod_edit_blank_frames;
 		const uint64_t objects_frames = state.hlod_edit_objects_only_frames;
 		scene.tree->process(0.0);
@@ -1043,6 +1085,12 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit][World][SceneTree][RequiresGPU] presen
 		CHECK_MESSAGE(lit > 0, what, ": the other instance was not drawn (lit pixels ", lit, ")");
 		CHECK_MESSAGE(state.resident_direct_entries == before.entries, what, ": path (b) was entered (last cause ", state.resident_direct_last_reason, ")");
 		CHECK_MESSAGE(state.resident_atlas_pack_count == before.packs, what, ": path (b) packed");
+		if (frame == 0) {
+			CHECK_MESSAGE(state.hlod_bundle_builds > builds, what, ": the objects-only bundle was not built");
+		} else {
+			CHECK_MESSAGE(state.hlod_bundle_builds == builds, what, ": the objects-only bundle was rebuilt (",
+					state.hlod_bundle_builds - builds, " builds) instead of reused");
+		}
 	}
 }
 

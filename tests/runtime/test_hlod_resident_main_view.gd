@@ -414,8 +414,9 @@ func _wait_publication(source: GaussianData, count: int, active: bool, reason: S
 
 
 # PR-11a-3b-2 (plan section 2.4): a refused publication of a route-owned frame brakes loudly. hlod_reason keeps the concrete
-# key, the brake names its cause, counts the frame and leaves this world-only scene empty (a retained contract would be
-# "held"); path (b) is not entered and nothing is bound, so there is no atlas to read back: the proof is the stats.
+# key, the brake names its cause, counts the frame and leaves this world-only scene empty. The brake holds only a contract
+# that is still current, and these refusals sit in the candidate build, which runs only for a contract that is not, so no
+# hold is expected here; path (b) is not entered and nothing is bound, so there is no atlas to read back: the proof is the stats.
 func _wait_refusal(source: GaussianData, reason: String, cause: String, deadline: int, before: Dictionary) -> Dictionary:
 	var before_stats: Dictionary = before["stats"]
 	var brakes_before := int(before_stats.get("hlod_emergency_brake_frames", -1))
@@ -572,8 +573,9 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 			_renderer.test_set_hlod_grading(grading)
 		else:
 			_renderer.set_max_splats(1)
-		# PR-11a-3b-2: an identity change that did not invalidate the retained contract would let the brake hold it
-		# (action "held"); _wait_refusal requires the empty frame, so the guard of each identity is what is proven here.
+		# PR-11a-3b-2: an identity change that did not invalidate the retained contract would leave it current, so the
+		# publication would skip the candidate build (and failure 4) and keep drawing the old bundle; _wait_refusal requires
+		# the brake's empty frame, so the guard of each identity is what is proven here.
 		var refused := await _wait_refusal(world.gaussian_data, "hlod_candidate_allocation_failed", "candidate_allocation_failed", deadline, before)
 		if refused.is_empty():
 			return false

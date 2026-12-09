@@ -2805,8 +2805,10 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         r_reason = state.hlod_reason;
         return Outcome::NO_RENDER_TARGET;
     }
-    // The world path takes the frame: an objects-only bundle of an earlier frame goes (its contract check said so too).
-    if (state.hlod_objects_only) { release_hlod_resources(); }
+    // The world path takes the frame. An objects-only bundle still prepared here omits the world and is current (the contract
+    // check above released every other one): it stays until a world candidate replaces it (the release before the commit
+    // below), so a brake or an F-2 frame that persists reuses it instead of rebuilding it every frame (#1670 review M1).
+    const bool retained_objects_only = state.hlod_objects_only;
     state.hlod_world_producer_reason = String();
     if (
 #ifdef TESTS_ENABLED
@@ -2814,9 +2816,9 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
 #endif
             !input->is_current() || input->source_data != get_scene_state().gaussian_data) {
         state.hlod_reason = "hlod_snapshot_no_longer_current";
-        release_hlod_resources();
+        if (!retained_objects_only) { release_hlod_resources(); } // A retained objects-only bundle never names the snapshot.
         // PR-11a-3b-2 (owner decision 8): the new snapshot only arrives with the next submission, so there is no rebuild in
-        // this frame; the world draws nothing and the node instances draw objects-only. The old bundle is never bound.
+        // this frame; the world draws nothing and the node instances draw objects-only. The old world bundle is never bound.
         return hlod_emergency_brake(BrakeCause::SNAPSHOT_NO_LONGER_CURRENT, r_reason);
     }
     RenderingDevice *rd = get_device_state().rd;
@@ -2859,10 +2861,21 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         LocalVector<InstanceAssetRegistration> registered;
         if (rows.count() > 1) { director->collect_registered_assets_for_renderer(this, registered); }
         String pack_reason;
-        if (!hlod_pack_instance_assets(registered, rows, uint32_t(input->nodes.size()), quantized, instance_payload, pack_reason)) {
+#ifdef TESTS_ENABLED
+        // Seam 8: the packer runs without the registered assets (hlod_instance_asset_unavailable for a node row).
+        const LocalVector<InstanceAssetRegistration> no_registered_assets;
+        const LocalVector<InstanceAssetRegistration> &pack_assets = test_hlod_publication_refuses(8) ? no_registered_assets : registered;
+#else
+        const LocalVector<InstanceAssetRegistration> &pack_assets = registered;
+#endif
+        if (!hlod_pack_instance_assets(pack_assets, rows, uint32_t(input->nodes.size()), quantized, instance_payload, pack_reason)) {
             state.hlod_reason = pack_reason;
             return hlod_emergency_brake(BrakeCause::ROWS_UNAVAILABLE, r_reason);
         }
+#ifdef TESTS_ENABLED
+        // Seam 9: the last node row names an asset the payload does not pack (hlod_bundle_row_asset_not_packed).
+        if (rows.count() > 1 && test_hlod_publication_refuses(9)) { rows.asset_ids[rows.count() - 1] = UINT64_MAX; }
+#endif
         if (const char *rows_reason = gs_hlod_bundle::rows_refusal(rows, uint64_t(input->nodes.size()), instance_payload.region)) {
             state.hlod_reason = rows_reason;
             return hlod_emergency_brake(BrakeCause::ROWS_UNAVAILABLE, r_reason);
@@ -2922,7 +2935,8 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         }
         return true;
     };
-    const bool prepared = is_hlod_prepared_contract_current();
+    // A retained objects-only bundle is current but is not the world's bundle: the world candidate is built.
+    const bool prepared = !retained_objects_only && is_hlod_prepared_contract_current();
     if (prepared && !ensure_sort_capacity(relative_capacity)) { return hlod_emergency_brake(BrakeCause::SORT_ALLOCATION_FAILED, r_reason); }
     if (!prepared) {
         DeviceVramLedger &ledger = refresh_device_vram_ledger(state, rd);
@@ -3114,7 +3128,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                         input->owned_cpu_bytes > GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT - state.hlod_prepared_snapshot->owned_cpu_bytes)) {
             state.hlod_reason = "hlod_candidate_memory_limit";
             candidate_reservation.release();
-            return hlod_emergency_brake(BrakeCause::CANDIDATE_MEMORY_LIMIT, r_reason); // Holds a current bundle (B2).
+            // B2: the brake holds only a contract that is still current. This block runs only when the prepared contract was not
+            // current (prepared is false) and nothing on the way here makes it current again (the sort capacity is part of the
+            // contract, is_hlod_prepared_contract_current()), so in practice the brake draws the objects or nothing here. A hold
+            // needs a current contract that still refuses; only the test seam 1 at the prepared sort check above produces one.
+            return hlod_emergency_brake(BrakeCause::CANDIDATE_MEMORY_LIMIT, r_reason);
         }
         HlodBundle relative;
         // Every world builds only the relative bundle (PR-11a-1 deleted the canonical full-leaf copy, path (c)).
@@ -3181,7 +3199,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             release_hlod_bundle(relative);
             state.hlod_reason = binding_range_refused ? "hlod_storage_buffer_range_exceeded" : "hlod_candidate_allocation_failed";
             candidate_reservation.release();
-            return hlod_emergency_brake(BrakeCause::CANDIDATE_ALLOCATION_FAILED, r_reason); // Holds a current bundle (B2).
+            return hlod_emergency_brake(BrakeCause::CANDIDATE_ALLOCATION_FAILED, r_reason); // B2: practically no hold here (see above).
         }
         const SortBufferHandles handles = subsystem_state.sorting_pipeline->get_buffer_handles();
         uint64_t after_bytes = UINT64_MAX;
@@ -3292,7 +3310,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::hlod_emergency_
     // A frame that latched its shadow rows cannot publish anything else (the shadow refusal of the caller takes it).
     const bool shadow_bound = hlod_shadow_rows_latched() || hlod_shadow_colour_refused();
     const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
-    const bool contract_current = p_allow_hold && !shadow_bound && state.has_hlod_prepared_bundle() && is_hlod_prepared_contract_current();
+    // A retained objects-only bundle (the world path keeps it, #1670 review M1) is not held as the world's: the objects-only
+    // branch below reuses it while it is current.
+    const bool retained_objects_only = state.hlod_objects_only && p_allow_objects_only;
+    const bool contract_current = p_allow_hold && !shadow_bound && !retained_objects_only && state.has_hlod_prepared_bundle() &&
+            is_hlod_prepared_contract_current();
     const bool nodes = p_allow_objects_only && !shadow_bound && director && director->get_instance_count_for_renderer(this) > 0;
     BrakeAction action = gs_hlod_route_exit::brake_action(contract_current, nodes, hlod_edit_committed_here());
     if (action == BrakeAction::HELD) {
@@ -4453,7 +4475,7 @@ bool GaussianSplatRenderer::test_set_per_chunk_quantization(bool p_enabled) {
 }
 
 void GaussianSplatRenderer::test_set_hlod_publication_failure(int p_failure, bool p_one_shot) {
-    ERR_FAIL_COND(p_failure < 0 || p_failure > 7);
+    ERR_FAIL_COND(p_failure < 0 || p_failure > 9);
     get_resource_state().hlod_test_failure_hits.store(0, std::memory_order_relaxed);
     get_resource_state().hlod_test_failure_one_shot.store(p_one_shot, std::memory_order_relaxed);
     get_resource_state().hlod_test_failure.store(p_failure, std::memory_order_release);
