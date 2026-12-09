@@ -831,6 +831,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		{ 4, "hlod_candidate_allocation_failed", "candidate_allocation_failed", false },
 		// A readiness change that persists: the same-frame rebuild sees it again.
 		{ 5, "hlod_candidate_readiness_or_memory_failed", "same_frame_rebuild_failed", true },
+		// #1669 item 3: the snapshot class and the row/pack class, the remaining fall-throughs of a route-owned frame.
+		{ 6, "hlod_snapshot_no_longer_current", "snapshot_no_longer_current", true },
+		{ 7, "hlod_world_row_unavailable", "rows_unavailable", true },
 	};
 	for (const Mode &mode : modes) {
 		const String what = vformat("failure %d (%s)", mode.failure, mode.reason);

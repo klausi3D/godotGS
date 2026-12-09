@@ -2808,7 +2808,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // The world path takes the frame: an objects-only bundle of an earlier frame goes (its contract check said so too).
     if (state.hlod_objects_only) { release_hlod_resources(); }
     state.hlod_world_producer_reason = String();
-    if (!input->is_current() || input->source_data != get_scene_state().gaussian_data) {
+    if (
+#ifdef TESTS_ENABLED
+            test_hlod_publication_refuses(6) ||
+#endif
+            !input->is_current() || input->source_data != get_scene_state().gaussian_data) {
         state.hlod_reason = "hlod_snapshot_no_longer_current";
         release_hlod_resources();
         // PR-11a-3b-2 (owner decision 8): the new snapshot only arrives with the next submission, so there is no rebuild in
@@ -2844,7 +2848,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     const bool reuse_prepared_rows = state.hlod_prepared_snapshot.is_valid();
     if (!reuse_prepared_rows) {
         director->build_hlod_instance_rows_for_renderer(this, rows.instances, rows.grading, rows.asset_ids, row_keys);
-        if (rows.count() == 0 || rows.asset_ids[gs_hlod_bundle::WORLD_ROW] != gs_hlod_bundle::WORLD_ASSET_ID) {
+        if (
+#ifdef TESTS_ENABLED
+                test_hlod_publication_refuses(7) ||
+#endif
+                rows.count() == 0 || rows.asset_ids[gs_hlod_bundle::WORLD_ROW] != gs_hlod_bundle::WORLD_ASSET_ID) {
             state.hlod_reason = "hlod_world_row_unavailable";
             return hlod_emergency_brake(BrakeCause::ROWS_UNAVAILABLE, r_reason);
         }
@@ -4445,7 +4453,7 @@ bool GaussianSplatRenderer::test_set_per_chunk_quantization(bool p_enabled) {
 }
 
 void GaussianSplatRenderer::test_set_hlod_publication_failure(int p_failure, bool p_one_shot) {
-    ERR_FAIL_COND(p_failure < 0 || p_failure > 5);
+    ERR_FAIL_COND(p_failure < 0 || p_failure > 7);
     get_resource_state().hlod_test_failure_hits.store(0, std::memory_order_relaxed);
     get_resource_state().hlod_test_failure_one_shot.store(p_one_shot, std::memory_order_relaxed);
     get_resource_state().hlod_test_failure.store(p_failure, std::memory_order_release);
