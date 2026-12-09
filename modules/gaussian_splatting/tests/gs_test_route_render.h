@@ -241,6 +241,8 @@ public:
 	const String &get_failure() const { return failure; }
 	const Ref<GaussianSplatRenderer> &get_renderer() const { return renderer; }
 	const GsTestPresentTarget &get_target() const { return target; }
+	// The node of a C1 scene (null for C2b), e.g. to edit it through the director between frames.
+	GaussianSplatNode3D *get_object() const { return object; }
 	// PR-11a-3a: the frame description render_frame() draws with (its render buffers are the present target's). The
 	// compositor cases hand it to the renderer's output calls exactly as a viewport frame does.
 	RenderDataRD *get_render_data() { return &render_data; }
@@ -292,8 +294,13 @@ public:
 		entries_at_warm_up = renderer->get_resource_state().resident_direct_entries;
 		warmed_up = true;
 		CHECK_MESSAGE(entries_at_warm_up - entries_at_start == 0u, label, ": path (b) was entered ", entries_at_warm_up - entries_at_start,
-				" times from frame 0 (reason now ", renderer->get_resource_state().hlod_reason, ")");
+				" times from frame 0 (last cause ", renderer->get_resource_state().resident_direct_last_reason, ")");
 		return true;
+	}
+
+	// Entries into path (b) since the scene obtained its renderer, whether or not the route has drawn yet.
+	uint64_t path_b_entries_from_frame_zero() const {
+		return renderer.is_valid() ? renderer->get_resource_state().resident_direct_entries - entries_at_start : UINT64_MAX;
 	}
 
 	// Entries into path (b) since the scene obtained its renderer, before frame 0. Must stay 0.
@@ -301,11 +308,15 @@ public:
 		return warmed_up ? renderer->get_resource_state().resident_direct_entries - entries_at_start : UINT64_MAX;
 	}
 
+	// The gate's predicate, without asserting it: the route warmed up and path (b) was never entered from frame 0 on. The
+	// forcing control (PR-11a-3b-2, owner decision 7) proves that a forced entry turns it false.
+	bool no_path_b_holds() const { return warmed_up && path_b_entries_since_start() == 0u; }
+
 	// The check every migrated case makes at the end of its frames.
 	void check_no_path_b() const {
 		CHECK_MESSAGE(warmed_up, label, ": the route never warmed up");
 		CHECK_MESSAGE(path_b_entries_since_start() == 0u, label, ": path (b) was entered ", path_b_entries_since_start(),
-				" times from frame 0");
+				" times from frame 0 (last cause ", renderer->get_resource_state().resident_direct_last_reason, ")");
 	}
 };
 

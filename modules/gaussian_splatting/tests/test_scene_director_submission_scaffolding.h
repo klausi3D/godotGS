@@ -928,6 +928,13 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Runtime sorting-co
 	project_settings->set_setting("rendering/gaussian_splatting/streaming/route_policy",
 			int64_t(gs::settings::GS_ROUTE_RESIDENT));
 	project_settings->set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", true);
+	// PR-11a-3b-2 (owner decision 9): this case pins the resident direct publisher (path (b)): its sort-buffer contract,
+	// republished by the sorter reload, with no render target. A frame the HLOD route owns is refused without a render target
+	// now (hlod_view_no_render_target) and never enters path (b), so the world opts out of the runtime cut: a world without
+	// the cut and without node instances is not route-owned and still takes path (b) until PR-11a-3d/e deletes it (and this
+	// case with it). The route's own sort buffers are pinned on a present target (test_hlod_present_target_gpu.cpp).
+	ProjectSettingGuard cut_guard(project_settings, "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled");
+	project_settings->set_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", false);
 	project_settings->emit_signal("settings_changed");
 
 	// Same fixture as the quantization case above: it is the resident configuration proven to
@@ -1234,6 +1241,13 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Local-device insta
 	project_settings->set_setting("rendering/gaussian_splatting/streaming/route_policy",
 			int64_t(gs::settings::GS_ROUTE_RESIDENT));
 	project_settings->set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", true);
+	// PR-11a-3b-2 (owner decision 9): this case pins the GPU instance cull (INSTANCE.CULL.GPU), which only the resident
+	// direct publisher (path (b)) runs, with no render target. A frame the HLOD route owns is refused without a render target
+	// now (hlod_view_no_render_target) and never enters path (b), so the world opts out of the runtime cut: a world without
+	// the cut and without node instances is not route-owned and still takes path (b) until PR-11a-3d/e deletes it (and this
+	// case with it). The route culls on the CPU (INSTANCE.CULL.HLOD_CPU, runtime scenario Resident HLOD Main View).
+	ProjectSettingGuard cut_guard(project_settings, "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled");
+	project_settings->set_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled", false);
 	project_settings->emit_signal("settings_changed");
 
 	Ref<GaussianSplatWorld> world_resource;

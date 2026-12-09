@@ -30,6 +30,7 @@
 #include "../interfaces/output_compositor.h"
 #include "../io/gaussian_splat_world_io.h"
 #include "gs_test_pump.h"
+#include "gs_test_route_render.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
@@ -393,7 +394,7 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] nonempty relative draw l
 }
 
 namespace TestHlodRuntimeGpuIdentity {
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] resident World3D preserves canonical output while the targetless HLOD ledger is unavailable") {
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] resident World3D enters no path (b) and says why when no present target exists") {
     SceneTree *tree = SceneTree::get_singleton();
     RenderingServer *server = RenderingServer::get_singleton();
     RenderingDevice *rd = RenderingDevice::get_singleton();
@@ -477,57 +478,59 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] resident Wor
     fixture.node->apply_world();
     Ref<GaussianSplatRenderer> renderer = fixture.node->get_renderer();
     if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
-    // Positive target-backed acceptance lives in the required native Runtime
-    // scenario Resident HLOD Main View. The dummy SceneTree server cannot own
-    // the complete present-target stack. This actual World3D entry deliberately
-    // lacks render buffers, so compositor target scratch never establishes its
-    // device ledger. Prove that early refusal and canonical output here; the
-    // native scenario separately checks the later unsupported-view gate.
+    // PR-11a-3b-2 (owner decision 9): a frame the route owns cannot be drawn without a usable render target (the route
+    // refuses its view, B4), and no other publisher draws it instead. Before, this case pinned path (b) drawing the world
+    // canonically here; now the frame is refused with hlod_view_no_render_target, counted, and nothing is drawn or bound.
+    // The target-backed acceptance is the present-target cases (test_hlod_present_target_gpu.cpp, incl. the target, no
+    // target, target sequence) and the native runtime scenario Resident HLOD Main View.
     renderer->get_view_state().manual_viewport_override = Size2i(64, 64);
     RenderSceneDataRD scene;
     scene.cam_transform = Transform3D();
     scene.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
     RenderDataRD render;
     render.scene_data = &scene;
-    const auto ready = TestGaussianSplatting::gs_pump_until([&]() {
+    const uint64_t entries_at_start = renderer->get_resource_state().resident_direct_entries;
+    const uint64_t refused_at_start = renderer->get_resource_state().hlod_view_no_render_target_frames;
+    const uint64_t packs_at_start = renderer->get_resource_state().resident_atlas_pack_count;
+    // The snapshot arrives with the world submission; the refusal is synchronous once the route owns the frame.
+    const auto refused = TestGaussianSplatting::gs_pump_until([&]() {
         tree->process(0.0);
         renderer->render_scene_instance(&render);
         const auto &state = renderer->get_resource_state();
-        return state.hlod_snapshot.is_valid() && renderer->is_instance_contract_ready() && renderer->has_rendered_content();
+        return state.hlod_snapshot.is_valid() && state.hlod_reason == String(GaussianSplatRenderer::HLOD_VIEW_NO_RENDER_TARGET);
     });
-    if (!ready.ready()) {
-        FAIL("resident targetless canonical output not reached: ", renderer->get_resource_state().hlod_reason,
-                " ", ready.describe());
+    if (!refused.ready()) {
+        FAIL("the targetless route frame was never refused with hlod_view_no_render_target: ", renderer->get_resource_state().hlod_reason,
+                " ", refused.describe());
         return;
     }
     CHECK(renderer->get_device_state().rd == rd);
     for (uint32_t frame = 0; frame < 2; ++frame) {
+        const uint64_t refused_before = renderer->get_resource_state().hlod_view_no_render_target_frames;
         renderer->render_scene_instance(&render);
         const auto &state = renderer->get_resource_state();
         CHECK(bool(ps->get_setting("rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled")));
         if (state.hlod_snapshot.is_null()) { FAIL("current World3D HLOD input snapshot missing"); return; }
         CHECK(state.hlod_snapshot->is_current());
-        CHECK(state.hlod_prepared_snapshot.is_null());
-        uint64_t route_bytes = 0;
-        CHECK_FALSE(renderer->get_hlod_owned_byte_upper_bound(route_bytes));
+        CHECK(state.hlod_reason == String("hlod_view_no_render_target"));
+        CHECK(state.hlod_view_no_render_target_frames == refused_before + 1);
+        // Path (b) is never entered: not on this frame, not on any frame since the renderer existed for this world.
+        CHECK_MESSAGE(state.resident_direct_entries == entries_at_start, "path (b) was entered ",
+                state.resident_direct_entries - entries_at_start, " times (last cause ", state.resident_direct_last_reason, ")");
         CHECK_FALSE(state.hlod_frame_active);
-        // PR-11a-3b-1: the frame's provisioning names why the ledger is missing (no render buffers), instead of the generic
-        // warm-up reason.
-        CHECK(state.hlod_reason == String("hlod_provisioning_needs_render_target"));
+        CHECK_FALSE(state.hlod_active);
+        CHECK_FALSE(renderer->is_instance_contract_ready());
+        CHECK_FALSE(renderer->has_instance_pipeline_buffers());
+        CHECK_FALSE(renderer->has_rendered_content());
+        CHECK(renderer->get_sorting_state().sorted_splat_count == 0);
         CHECK(state.hlod_selected_nodes == 0);
         CHECK(state.hlod_selected_splats == 0);
-        CHECK(state.hlod_selected_parents == 0);
         const auto &bound = renderer->get_instance_pipeline_buffers();
         CHECK_FALSE(bound.hlod_relative);
-        CHECK_FALSE(bound.world_submission_active);
-        CHECK(renderer->get_debug_state().sort_route_uid == String(RenderRouteUID::INSTANCE_SORT_GPU));
-        CHECK(renderer->get_sorting_state().sorted_splat_count == 2);
-        CHECK(renderer->has_rendered_content());
-        CHECK_FALSE(state.hlod_active);
-        CHECK(bound.atlas_gaussian_buffer.is_valid());
-        CHECK(state.resident_atlas_gaussian_buffer.is_valid());
-        CHECK(bound.atlas_gaussian_buffer == state.resident_atlas_gaussian_buffer);
+        CHECK_FALSE(bound.atlas_gaussian_buffer.is_valid());
+        CHECK(state.resident_atlas_pack_count == packs_at_start);
     }
+    CHECK(renderer->get_resource_state().hlod_view_no_render_target_frames > refused_at_start);
 }
 
 // Streamed HLOD worlds never run a canonical frame, so the tile grid must follow each view's size: provision_hlod_route
@@ -865,16 +868,16 @@ static void paged_sort_budget_regression(bool p_overflow, bool p_binding_limit =
         FAIL("paged route ledger provisioning failed"); return;
     }
     String reason;
-    const int published = renderer->try_publish_hlod_resident_contract(reason);
+    const bool published = renderer->try_publish_hlod_resident_contract(reason) == GaussianSplatRenderer::HlodPublishOutcome::PUBLISHED;
     CHECK(state.hlod_reason != String("hlod_paged_sort_allocation_failed"));
     CHECK(pipeline->largest_request <= budget);
     CHECK(pipeline->get_buffer_handles().capacity == budget);
-    if (published != 1) { FAIL("bounded paged publication refused: ", state.hlod_reason.utf8().get_data()); return; }
+    if (!published) { FAIL("bounded paged publication refused: ", state.hlod_reason.utf8().get_data()); return; }
     CHECK(state.hlod_streaming);
     CHECK(state.hlod_relative_capacity == budget);
     CHECK(renderer->is_hlod_prepared_contract_current());
     const uint64_t builds = state.hlod_bundle_builds;
-    CHECK(renderer->try_publish_hlod_resident_contract(reason) == 1);
+    CHECK((renderer->try_publish_hlod_resident_contract(reason) == GaussianSplatRenderer::HlodPublishOutcome::PUBLISHED));
     CHECK(renderer->is_hlod_prepared_contract_current());
     CHECK(state.hlod_bundle_builds == builds); // The prepared check must use the same bounded capacity.
     CHECK(pipeline->largest_request <= budget);
@@ -897,9 +900,9 @@ static void paged_sort_budget_regression(bool p_overflow, bool p_binding_limit =
         } clear_range{ renderer.ptr() };
         renderer->test_set_storage_buffer_range_override(int64_t(range));
         renderer->release_hlod_resources();
-        const int republished = renderer->try_publish_hlod_resident_contract(reason);
+        const bool republished = renderer->try_publish_hlod_resident_contract(reason) == GaussianSplatRenderer::HlodPublishOutcome::PUBLISHED;
         CHECK(state.device_vram_ledger.max_buffer_bytes() == range);
-        if (republished != 1) { FAIL("publication under the injected binding range refused: ", String(state.hlod_reason)); return; }
+        if (!republished) { FAIL("publication under the injected binding range refused: ", String(state.hlod_reason)); return; }
         CHECK(state.hlod_streaming);
         CHECK(uint64_t(state.hlod_relative.buffers.atlas_gaussian_count) * stride <= range);
         CHECK(state.hlod_stream_atlas_limit_bytes <= range);
@@ -1734,23 +1737,15 @@ namespace TestHlodObjectsOnlyRows {
 // leaves the old row in the bundle tagged with the new generation, and refresh_hlod_instance_rows() never re-uploads it.
 // The hook moves the node exactly in that window, once; two frames later the bundle's row must be the node's current one.
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] objects-only rows edited during publication are re-uploaded, never kept stale") {
-	SceneTree *tree = SceneTree::get_singleton();
-	RenderingDevice *rd = RenderingDevice::get_singleton();
-	ProjectSettings *ps = ProjectSettings::get_singleton();
-	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
-	if (!tree || !tree->get_root() || !RenderingServer::get_singleton() || !rd || !ps || !director) {
-		FAIL("Node SceneTree GPU harness with a director required");
+	if (!SceneTree::get_singleton() || !RenderingServer::get_singleton() || !RenderingDevice::get_singleton()) {
+		FAIL("Node SceneTree GPU harness required");
 		return;
 	}
-	const String cut_key = "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled";
-	const String route_key = "rendering/gaussian_splatting/streaming/route_policy";
-	const Variant cut_before = ps->get_setting(cut_key);
-	const Variant route_before = ps->get_setting(route_key);
-	ps->set_setting(cut_key, true);
-	ps->set_setting(route_key, int64_t(gs::settings::GS_ROUTE_RESIDENT));
-	const bool quantized_before = g_quantization_config.per_chunk_quantization;
+	struct RestoreQuantization {
+		bool before = g_quantization_config.per_chunk_quantization;
+		~RestoreQuantization() { g_quantization_config.per_chunk_quantization = before; }
+	} restore_quantization;
 	g_quantization_config.per_chunk_quantization = false;
-	TestHlodRuntimeGpuIdentity::ScopedSortDevice manager_device(rd);
 	Ref<GaussianSplatAsset> asset;
 	asset.instantiate();
 	asset->set_splat_count(4);
@@ -1771,55 +1766,24 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] obje
 	asset->set_rotations(rotations);
 	asset->set_sh_dc_coefficients(dc);
 	asset->set_opacity_logits(opacity);
-	GaussianSplatNode3D *node = memnew(GaussianSplatNode3D);
-	node->set_splat_asset(asset);
-	node->set_position(Vector3(1.0f, 0.0f, -4.0f));
-	tree->get_root()->add_child(node);
-	tree->process(0.0);
-	struct Cleanup {
-		SceneTree *tree;
-		GaussianSplatNode3D *node;
-		ProjectSettings *ps;
-		String cut_key, route_key;
-		Variant cut_before, route_before;
-		bool quantized_before;
-		~Cleanup() {
-			tree->get_root()->remove_child(node);
-			memdelete(node);
-			tree->process(0.0);
-			ps->set_setting(cut_key, cut_before);
-			ps->set_setting(route_key, route_before);
-			g_quantization_config.per_chunk_quantization = quantized_before;
-		}
-	} cleanup{ tree, node, ps, cut_key, route_key, cut_before, route_before, quantized_before };
-	Ref<GaussianSplatRenderer> renderer = node->get_renderer();
-	if (renderer.is_null()) { FAIL("the node did not obtain its shared renderer"); return; }
+	// PR-11a-3b-2 (owner decision 9): drawn on a present target (gs_test_route_render.h, case C1). Before, the targetless
+	// harness primed the route's byte ledger by hand and its first frame entered path (b); a route frame without a render
+	// target is refused now, and the present target provisions the ledger from frame 0.
+	Projection projection;
+	projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
+	Transform3D node_transform;
+	node_transform.origin = Vector3(1.0f, 0.0f, -4.0f);
+	TestGaussianSplatting::GsTestRouteRender route(asset, node_transform, Size2i(64, 64), Transform3D(), projection,
+			"objects-only rows edited during publication");
+	if (!route.is_valid()) { FAIL(route.get_failure()); return; }
+	Ref<GaussianSplatRenderer> renderer = route.get_renderer();
+	GaussianSplatNode3D *node = route.get_object();
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+	if (!node || !director) { FAIL("the C1 scene has no node or no director"); return; }
 	const ObjectID node_id = node->get_instance_id();
 	const float moved_x = 7.5f;
 	bool hook_ran = false;
-	RenderSceneDataRD scene;
-	scene.cam_transform = Transform3D();
-	scene.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
-	RenderDataRD render;
-	render.scene_data = &scene;
-	renderer->get_view_state().manual_viewport_override = Size2i(64, 64);
-	// The targetless harness has no present target, so the route's byte ledger is primed by hand (the compositor scratch
-	// a target-backed frame creates); only then can a publication succeed. The hook is armed after that, so the edit lands
-	// in the publication that builds the bundle.
-	const auto ledger = TestGaussianSplatting::gs_pump_until([&]() {
-		renderer->render_scene_instance(&render);
-		OutputCompositor *compositor = renderer->get_subsystem_state().output_compositor.ptr();
-		if (!compositor || renderer->get_tile_renderer().is_null()) { return false; }
-		RD::TextureFormat format;
-		format.format = RD::DATA_FORMAT_R8G8B8A8_UNORM;
-		format.texture_type = RD::TEXTURE_TYPE_2D;
-		format.width = format.height = 64;
-		format.usage_bits = RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT;
-		compositor->ensure_hlod_scratch(rd, format, Size2i(64, 64));
-		uint64_t bytes = 0;
-		return renderer->get_hlod_owned_byte_upper_bound(bytes);
-	});
-	if (!ledger.ready()) { FAIL("the route's byte ledger never became available: ", ledger.describe()); return; }
+	// Armed before the first frame: the first publication builds the bundle, so the edit lands in exactly that build.
 	renderer->test_hlod_objects_only_after_rows = [&]() {
 		Transform3D t;
 		t.origin = Vector3(moved_x, 0.0f, -4.0f);
@@ -1827,16 +1791,17 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] obje
 		hook_ran = true;
 	};
 	const auto prepared = TestGaussianSplatting::gs_pump_until([&]() {
-		renderer->render_scene_instance(&render);
+		route.render_frame();
 		return hook_ran && renderer->get_resource_state().hlod_objects_only;
 	});
 	if (!prepared.ready()) {
+		renderer->test_hlod_objects_only_after_rows = nullptr;
 		FAIL("no objects-only bundle after the edit (hook ran: ", hook_ran, ", reason: ", renderer->get_resource_state().hlod_reason, ") ",
 				prepared.describe());
 		return;
 	}
 	// Two more publications: the rows the bundle holds must follow the director's current row.
-	for (int frame = 0; frame < 2; ++frame) { renderer->render_scene_instance(&render); }
+	for (int frame = 0; frame < 2; ++frame) { route.render_frame(); }
 	const auto &state = renderer->get_resource_state();
 	if (!state.hlod_objects_only || state.hlod_instance_row_data.count() != 2) {
 		FAIL("objects-only bundle with 2 rows expected, objects_only=", state.hlod_objects_only, " rows=", state.hlod_instance_row_data.count());
@@ -1851,5 +1816,9 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] obje
 	CHECK_MESSAGE(state.hlod_instance_row_data.instances[1].translation_scale[0] == doctest::Approx(current.instances[1].translation_scale[0]),
 			"the bundle keeps the row collected before the edit: bundle x=", state.hlod_instance_row_data.instances[1].translation_scale[0],
 			", director x=", current.instances[1].translation_scale[0]);
+	// The scene is the route's from frame 0 (the moved node leaves the view, so these frames need not draw): path (b) is
+	// never entered, neither before the bundle existed nor after.
+	CHECK_MESSAGE(route.path_b_entries_from_frame_zero() == 0u, "path (b) was entered ", route.path_b_entries_from_frame_zero(),
+			" times (last cause ", state.resident_direct_last_reason, ")");
 }
 } // namespace TestHlodObjectsOnlyRows

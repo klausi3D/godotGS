@@ -689,9 +689,18 @@ class ShadowCasterCurrentRowsTests(unittest.TestCase):
 
         attempt = publisher.index("try_publish_hlod_resident_contract(hlod_reason);")
         outer = publisher[attempt:]
-        refusal, position = block_after(r"if\s*\(\s*hlod_result\s*<\s*0\s*\|\|\s*"
-                                        r"p_renderer->hlod_shadow_colour_refused\(\)\s*\|\|\s*"
-                                        r"\(hlod_result\s*==\s*0\s*&&\s*p_renderer->hlod_shadow_rows_latched\(\)\)\s*\)", outer)
+        # PR-11a-3b-2 (B3): the publication returns an Outcome; the terminal shadow refusal is decided by the pure
+        # gs_hlod_route_exit::refuses_shadow_rows(outcome, latched, colour_refused), pinned below and in the CPU doctest
+        # "the route exit maps every refusal to brake, refusal or route change".
+        refusal, position = block_after(r"if\s*\(\s*gs_hlod_route_exit::refuses_shadow_rows\(\s*hlod_outcome,\s*"
+                                        r"p_renderer->hlod_shadow_rows_latched\(\),\s*"
+                                        r"p_renderer->hlod_shadow_colour_refused\(\)\s*\)\s*\)", outer)
+        exit_header = (ROOT / "modules/gaussian_splatting/renderer/hlod_route_exit.h").read_text(encoding="utf-8")
+        predicate, _ = block_after(r"inline\s+bool\s+refuses_shadow_rows\(Outcome\s+p_outcome,\s*bool\s+p_shadow_rows_latched,\s*"
+                                   r"bool\s+p_shadow_colour_refused\)", exit_header)
+        self.assertRegex(predicate, r"if\s*\(\s*p_shadow_colour_refused\s*\|\|\s*p_outcome\s*==\s*Outcome::SHADOW_ROWS_REFUSED\s*\)\s*\{\s*"
+                                    r"return\s+true;\s*\}\s*return\s+p_outcome\s*!=\s*Outcome::PUBLISHED\s*&&\s*p_shadow_rows_latched;",
+                         "a colour refusal, a shadow-row refusal, or any unpublished latched frame must refuse the shadow rows")
         self.assertIn("clear_instance_pipeline_buffers();", refusal, "terminal refusal must discard a previously bound contract")
         self.assertRegex(refusal, r"return\s+false\s*;")
         self.assertLess(refusal.index("clear_instance_pipeline_buffers();"), refusal.index("return false;"))
@@ -700,12 +709,12 @@ class ShadowCasterCurrentRowsTests(unittest.TestCase):
 
         # PR-11a-3b-1: the publication runs as attempts (a same-frame rebuild retries once); the refusal lives in the attempt,
         # and the outer publication must hand an attempt's result back unchanged when it does not retry.
-        outer_body, _ = block_after(r"int\s+GaussianSplatRenderer::try_publish_hlod_resident_contract\(String &r_reason\)", publisher)
-        self.assertRegex(outer_body, r"const\s+int\s+result\s*=\s*try_publish_hlod_resident_contract_attempt\(r_reason,\s*true,\s*retry\);"
+        outer_body, _ = block_after(r"GaussianSplatRenderer::HlodPublishOutcome\s+GaussianSplatRenderer::try_publish_hlod_resident_contract\(String &r_reason\)", publisher)
+        self.assertRegex(outer_body, r"const\s+Outcome\s+result\s*=\s*try_publish_hlod_resident_contract_attempt\(r_reason,\s*true,\s*retry\);"
                                      r"\s*if\s*\(\s*!retry\s*\)\s*\{\s*return\s+result;\s*\}")
         for method, result in (("idle_hlod_bundle", "false"), ("publish_hlod_bundle", "false"),
-                               ("try_publish_hlod_resident_contract_attempt", "-1")):
-            body, _ = block_after(r"(?:bool|int)\s+GaussianSplatRenderer::" + method + r"\([^{}]*\)", publisher)
+                               ("try_publish_hlod_resident_contract_attempt", "Outcome::SHADOW_ROWS_REFUSED")):
+            body, _ = block_after(r"(?:bool|GaussianSplatRenderer::HlodPublishOutcome)\s+GaussianSplatRenderer::" + method + r"\([^{}]*\)", publisher)
             guard, _ = block_after(r"if\s*\(\s*hlod_shadow_colour_refused\(\)\s*\|\|\s*"
                                    r"\(hlod_shadow_rows_latched\(\)\s*&&\s*change\.action\s*!=\s*"
                                    r"gs_hlod_bundle::ContractChangeAction::ROWS_ONLY\)\s*\)", body)
@@ -749,7 +758,7 @@ class ShadowCasterCurrentRowsTests(unittest.TestCase):
         match = re.search(r"if\s*\(\s*p_renderer->hlod_shadow_rows_latched\(\)\s*\|\|\s*"
                           r"p_renderer->hlod_shadow_colour_refused\(\)\s*\)\s*\{", outer)
         self.assertIsNotNone(match, "an edited-world release after the first refusal check must still block canonical fallback")
-        self.assertGreater(match.start(), outer.index("if (hlod_result != 0 && !omit_edited_world)"))
+        self.assertGreater(match.start(), outer.index("switch (gs_hlod_route_exit::exit_for(hlod_outcome))"))
         self.assertLess(match.start(), outer.index("resident_atlas_override_mb"))
         self.assertLess(match.start(), outer.index("LocalVector<ResidentAssetDescriptor> assets;"))
         start = match.end() - 1

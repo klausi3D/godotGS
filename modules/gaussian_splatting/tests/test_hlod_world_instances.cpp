@@ -7,8 +7,10 @@ extern "C" int test_hlod_world_instances_cpp_force_link() { return 0; }
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/hlod_world_instances.h"
 #include "../renderer/hlod_objects_only.h"
+#include "../renderer/hlod_route_exit.h"
 #include "../renderer/gs_wind_bounds.h"
 #include "core/math/random_pcg.h"
+#include "core/templates/hash_set.h"
 #include "scene/3d/node_3d.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
@@ -1211,6 +1213,95 @@ TEST_CASE("[GaussianSplatting][HLOD] objects-only route matrix: nodes without a 
 		CHECK_MESSAGE(plan.objects_only == row.objects_only, "row ", i);
 		CHECK_MESSAGE(plan.world_reason == String(row.world_reason), "row ", i, ": ", plan.world_reason);
 	}
+}
+
+// PR-11a-3b-2 (N8): the route exit is pure (renderer/hlod_route_exit.h), so the mapping of every publication outcome to its
+// exit, the shadow-row refusal (B3), the brake's choice and the objects-only plan of a world the route cannot serve are a
+// CPU table. Mutation M7 (a route refusal treated as a shadow refusal again) and a route refusal that falls through to path
+// (b) turn this case red.
+TEST_CASE("[GaussianSplatting][HLOD] the route exit maps every refusal to brake, refusal or route change") {
+	using gs_hlod_route_exit::BrakeAction;
+	using gs_hlod_route_exit::BrakeCause;
+	using gs_hlod_route_exit::Exit;
+	using gs_hlod_route_exit::Outcome;
+	struct ExitRow {
+		Outcome outcome;
+		Exit exit;
+		bool shadow_unlatched;
+		bool shadow_latched;
+	};
+	const ExitRow exits[] = {
+		{ Outcome::PUBLISHED, Exit::DRAW_ROUTE, false, false },
+		// Only a frame the route does not own may reach path (b).
+		{ Outcome::NOT_ROUTE_OWNED, Exit::PATH_B, false, true },
+		// B3: a route refusal (world_layout and every other key) is not a shadow refusal unless the rows were latched.
+		{ Outcome::ROUTE_REFUSED, Exit::ROUTE_EMPTY, false, true },
+		{ Outcome::SHADOW_ROWS_REFUSED, Exit::SHADOW_ROWS_REFUSAL, true, true },
+		// Owner decision 9: a route-owned frame without a render target is refused, empty.
+		{ Outcome::NO_RENDER_TARGET, Exit::ROUTE_EMPTY, false, true },
+	};
+	for (const ExitRow &row : exits) {
+		const int outcome = int(row.outcome);
+		CHECK_MESSAGE(int(gs_hlod_route_exit::exit_for(row.outcome)) == int(row.exit), "outcome ", outcome);
+		CHECK_MESSAGE(gs_hlod_route_exit::refuses_shadow_rows(row.outcome, false, false) == row.shadow_unlatched, "outcome ", outcome);
+		CHECK_MESSAGE(gs_hlod_route_exit::refuses_shadow_rows(row.outcome, true, false) == row.shadow_latched, "outcome ", outcome, " latched");
+		// A refused shadow colour refuses every frame's rows.
+		CHECK_MESSAGE(gs_hlod_route_exit::refuses_shadow_rows(row.outcome, false, true), "outcome ", outcome, " colour refused");
+		// No route-owned outcome reaches path (b).
+		if (row.outcome != Outcome::NOT_ROUTE_OWNED) {
+			CHECK_MESSAGE((gs_hlod_route_exit::exit_for(row.outcome) != Exit::PATH_B), "outcome ", outcome, " falls through to path (b)");
+		}
+	}
+	// Every brake cause has its own name (the owner table and the stat hlod_emergency_brake_reason key on it).
+	HashSet<String> names;
+	for (int cause = 0; cause < int(BrakeCause::COUNT); ++cause) {
+		const char *name = gs_hlod_route_exit::brake_cause_name(BrakeCause(cause));
+		if (name == nullptr) {
+			FAIL("brake cause ", cause, " has no name");
+			continue;
+		}
+		CHECK_MESSAGE(String(name).length() > 0, "cause ", cause);
+		CHECK_MESSAGE(!names.has(String(name)), "duplicate brake cause name ", name);
+		names.insert(String(name));
+	}
+	CHECK(names.size() == uint32_t(BrakeCause::COUNT));
+	CHECK(gs_hlod_route_exit::brake_cause_name(BrakeCause::COUNT) == nullptr);
+	CHECK(String(gs_hlod_route_exit::BRAKE_REASON_PREFIX) == String("hlod_emergency_brake:"));
+	// The brake: hold a current contract (owner decision 8: never a stale one), else the node instances without the world
+	// (never for an edited world, whose F-2 frame draws them), else empty.
+	struct BrakeRow {
+		bool current;
+		bool nodes;
+		bool edit;
+		BrakeAction action;
+	};
+	const BrakeRow brakes[] = {
+		{ true, false, false, BrakeAction::HELD },
+		{ true, true, true, BrakeAction::HELD },
+		{ false, true, false, BrakeAction::OBJECTS_ONLY },
+		{ false, true, true, BrakeAction::EMPTY },
+		{ false, false, false, BrakeAction::EMPTY },
+	};
+	for (const BrakeRow &row : brakes) {
+		CHECK_MESSAGE(int(gs_hlod_route_exit::brake_action(row.current, row.nodes, row.edit)) == int(row.action), "current ", row.current,
+				" nodes ", row.nodes, " edit ", row.edit);
+	}
+	CHECK(String(gs_hlod_route_exit::brake_action_name(BrakeAction::OBJECTS_ONLY)) == String("objects_only"));
+	// The objects-only plan of a world the route cannot serve this frame: the nodes take the route without the world, which
+	// is named as omitted (not as a world without a snapshot); without nodes nothing changes; without the flag the open world
+	// route decides as before.
+	gs_hlod_objects_only::Inputs in;
+	in.world_route = true;
+	in.node_rows = 3;
+	in.world_submission = true;
+	in.snapshot = true;
+	CHECK_FALSE(gs_hlod_objects_only::plan(in).objects_only);
+	in.edit_omits_world = true;
+	const gs_hlod_objects_only::Plan omitted = gs_hlod_objects_only::plan(in);
+	CHECK(omitted.objects_only);
+	CHECK(omitted.world_reason == String(gs_hlod_objects_only::WORLD_OMITTED_THIS_FRAME));
+	in.node_rows = 0;
+	CHECK_FALSE(gs_hlod_objects_only::plan(in).objects_only);
 }
 
 // G1-3: no world floor without a world (P0 absent). The floor protects the world cut; applied to a node-only scene it would

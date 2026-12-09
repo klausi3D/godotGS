@@ -3001,16 +3001,37 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
             self.assertEqual(self._replay(changed).status, "failed")
 
     def test_stale_source_and_unexercised_faults_are_rejected(self) -> None:
+        # PR-11a-3b-2: a refused publication brakes and binds nothing; its sample is the frame's stats.
         for index in range(5):
-            for key, value in (("input_current", False), ("prepared_current", True),
-                               ("prepared_source_generation", 1), ("failure_hits", 0),
-                               ("failure_mode", 0), ("source_high_order_count", 0),
-                               ("atlas_hex", ""), ("source_payload_hex", ""), ("instance_hex", ""), ("grading_hex", "")):
+            for key, value in (("failure_hits", 0), ("source_data_id", 0), ("max_splats", 0), ("engine_frame", 0)):
                 with self.subTest(failure=index + 1, key=key):
                     changed = self._mutate_metrics(lambda m, i=index, k=key, v=value:
                         m["publication_transitions"][i]["refused"].__setitem__(k, v))
                     self.assertEqual(self._replay(changed).status, "failed")
-            for key in ("atlas_hex", "source_payload_hex", "source_data_id", "input_source_generation", "engine_frame"):
+            for key, value in (("hlod_active", True), ("hlod_reason", "active"),
+                               ("hlod_emergency_brake_reason", "hlod_emergency_brake:publication_failed"),
+                               ("hlod_emergency_brake_action", "held"), ("hlod_emergency_brake_action", "objects_only"),
+                               ("hlod_bound_relative", True), ("hlod_bound_atlas_valid", True), ("hlod_selected_splats", 2)):
+                with self.subTest(failure=index + 1, stat=key, value=value):
+                    changed = self._mutate_metrics(lambda m, i=index, k=key, v=value:
+                        m["publication_transitions"][i]["refused"]["stats"].__setitem__(k, v))
+                    self.assertEqual(self._replay(changed).status, "failed")
+            # Path (b) entered, or the brake did not count the frame.
+            changed = self._mutate_metrics(lambda m, i=index:
+                m["publication_transitions"][i]["refused"]["stats"].__setitem__("resident_direct_entries",
+                    m["publication_transitions"][i]["before"]["stats"]["resident_direct_entries"] + 1))
+            self.assertEqual(self._replay(changed).status, "failed")
+            changed = self._mutate_metrics(lambda m, i=index:
+                m["publication_transitions"][i]["refused"]["stats"].__setitem__("hlod_emergency_brake_frames",
+                    m["publication_transitions"][i]["before"]["stats"]["hlod_emergency_brake_frames"]))
+            self.assertEqual(self._replay(changed).status, "failed")
+            def all_stages_success(metrics, i=index):
+                stats = metrics["publication_transitions"][i]["refused"]["stats"]
+                stats["stage_metrics_valid"] = True
+                for stage in ("cull", "sort", "raster", "composite"):
+                    stats[f"stage_{stage}_status"] = "success"
+            self.assertEqual(self._replay(self._mutate_metrics(all_stages_success)).status, "failed")
+            for key in ("source_data_id", "engine_frame"):
                 changed = self._mutate_metrics(lambda m, i=index, k=key:
                     m["publication_transitions"][i]["refused"].__setitem__(k, m["publication_transitions"][i]["before"][k]))
                 self.assertEqual(self._replay(changed).status, "failed")
@@ -3019,30 +3040,45 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
                 m["publication_transitions"][i].__setitem__("refused", m["publication_transitions"][i]["before"]))
             self.assertEqual(self._replay(changed).status, "failed")
             changed = self._mutate_metrics(lambda m, i=index:
-                m["publication_transitions"][i]["recovered"]["stats"].__setitem__("frame_count", m["publication_transitions"][i]["refused"]["stats"]["frame_count"]))
+                m["publication_transitions"][i]["recovered"]["stats"].__setitem__("frame_count", m["publication_transitions"][i]["before"]["stats"]["frame_count"]))
+            self.assertEqual(self._replay(changed).status, "failed")
+            changed = self._mutate_metrics(lambda m, i=index:
+                m["publication_transitions"][i]["recovered"].__setitem__("engine_frame", m["publication_transitions"][i]["refused"]["engine_frame"]))
             self.assertEqual(self._replay(changed).status, "failed")
 
     def test_identity_device_and_lod_controls_are_discriminating(self) -> None:
+        def set_recovered(metrics, i, key, value):
+            # The recovery is also the next phase's "before": change both, so only the identity check can see it.
+            recovered = metrics["identity_transitions"][i]["recovered"]
+            recovered[key] = value
+            if i + 1 < len(metrics["identity_transitions"]):
+                metrics["identity_transitions"][i + 1]["before"] = recovered
+            else:
+                metrics["device_transition"]["before"] = recovered
+
         def replace_snapshot_during_instance_change(metrics):
             row = metrics["identity_transitions"][0]
             original = row["before"]["input_source_generation"]
             changed = original + 1 if original != -1 else original - 1
-            row["refused"]["input_source_generation"] = changed
-            row["refused"]["gpu_sort_count"]["input_source_generation"] = changed
             recovered = row["recovered"]
-            recovered["input_source_generation"] = changed
             recovered["gpu_sort_count"]["input_source_generation"] = changed
             recovered["prepared_source_generation"] = changed
             recovered["stats"]["hlod_source_generation"] = changed
             recovered["stats"]["hlod_bound_source_generation"] = changed
-            metrics["identity_transitions"][1]["before"] = recovered
-        # This changes both refusal and recovery coherently, so the new failure
-        # specifically requires retaining the pre-change snapshot as well.
+            set_recovered(metrics, 0, "input_source_generation", changed)
+        # This changes the recovery coherently, so the failure specifically requires retaining the pre-change snapshot.
         changed = self._mutate_metrics(replace_snapshot_during_instance_change)
         self.assertEqual(self._replay(changed).status, "failed")
-        for index, key in ((0, "current_instance_generation"), (1, "grading_hex"), (2, "relative_capacity")):
-            changed = self._mutate_metrics(lambda m, i=index, k=key:
-                m["identity_transitions"][i]["refused"].__setitem__(k, m["identity_transitions"][i]["before"][k]))
+        for index, key in ((0, "current_instance_generation"), (1, "grading_hex"), (1, "current_grading_generation")):
+            with self.subTest(change=index, key=key):
+                changed = self._mutate_metrics(lambda m, i=index, k=key: set_recovered(m, i, k, m["identity_transitions"][i]["before"][k]))
+                self.assertEqual(self._replay(changed).status, "failed")
+        changed = self._mutate_metrics(lambda m: m["identity_transitions"][2]["refused"].__setitem__("max_splats", 2))
+        self.assertEqual(self._replay(changed).status, "failed")
+        # A retained contract that survived the identity change would be held by the brake.
+        for index in range(3):
+            changed = self._mutate_metrics(lambda m, i=index:
+                m["identity_transitions"][i]["refused"]["stats"].__setitem__("hlod_emergency_brake_action", "held"))
             self.assertEqual(self._replay(changed).status, "failed")
         for key, value in (("publication_succeeded", True), ("prepared_retained", True), ("foreign_device", 0)):
             changed = self._mutate_metrics(lambda m, k=key, v=value: m["device_transition"]["foreign"].__setitem__(k, v))

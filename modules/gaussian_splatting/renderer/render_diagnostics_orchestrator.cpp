@@ -1808,6 +1808,13 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_bundle_builds"] = int64_t(resource_state.hlod_bundle_builds);
     // PR-11a-3b-1: publications that rebuilt once in the same frame after the bundle's identity or readiness changed.
     stats["hlod_same_frame_rebuilds"] = int64_t(resource_state.hlod_same_frame_rebuilds);
+    // PR-11a-3b-2 (renderer/hlod_route_exit.h): the emergency brake of a route-owned frame, the frames refused for want of a
+    // render target (owner decision 9), and the edited world's F-2 frames drawn objects-only.
+    stats["hlod_emergency_brake_reason"] = resource_state.hlod_emergency_brake_reason;
+    stats["hlod_emergency_brake_frames"] = int64_t(resource_state.hlod_emergency_brake_frames);
+    stats["hlod_emergency_brake_action"] = resource_state.hlod_emergency_brake_action;
+    stats["hlod_view_no_render_target_frames"] = int64_t(resource_state.hlod_view_no_render_target_frames);
+    stats["hlod_edit_objects_only_frames"] = int64_t(resource_state.hlod_edit_objects_only_frames);
     // Why the last bundle build happened ("<ContractChangeReason>:<branch>" of the stale-contract check that released the
     // previous bundle, or "no_prepared_bundle") and its renderer frame.
     stats["hlod_last_rebuild_reason"] = resource_state.hlod_last_rebuild_reason;
@@ -2068,6 +2075,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	stats["resident_atlas_source_count"] = static_cast<int64_t>(resource_state.resident_atlas_source_count);
 	stats["resident_atlas_packed_count"] = static_cast<int64_t>(resource_state.resident_atlas_gaussian_count);
 	stats["resident_direct_entries"] = static_cast<int64_t>(resource_state.resident_direct_entries);
+	stats["resident_direct_last_reason"] = resource_state.resident_direct_last_reason;
 	stats["resident_atlas_keep_ratio"] = resource_state.resident_atlas_keep_ratio;
 	stats["instance_backend_policy"] = debug_state.instance_backend_policy;
 	stats["backend_selection_reason"] = debug_state.backend_selection_reason;
@@ -2264,6 +2272,37 @@ void RenderDiagnosticsOrchestrator::record_sort_sample(const GaussianSplatRender
 					p_sample.gpu_ms,
 					p_sample.cpu_ms));
 		}
+	}
+}
+
+static void _append_stage_result_keys(Dictionary &r_metrics, const GaussianSplatRenderer::StageMetrics &p_stage_metrics,
+		bool p_stage_valid) {
+	_append_production_stage_contract_metrics(r_metrics, p_stage_metrics, p_stage_valid);
+	const GaussianSplatRenderer::StageResult *results[4] = { &p_stage_metrics.cull_result, &p_stage_metrics.sort_result,
+		&p_stage_metrics.raster_result, &p_stage_metrics.composite_result };
+	const char *names[4] = { "cull", "sort", "raster", "composite" };
+	for (int i = 0; i < 4; ++i) {
+		r_metrics[vformat("stage_%s_reason", names[i])] = results[i]->reason;
+		r_metrics[vformat("stage_%s_is_error", names[i])] = results[i]->is_error;
+	}
+	r_metrics["stage_sort_executed"] = p_stage_metrics.sort.did_sort;
+	r_metrics["stage_raster_cached"] = p_stage_metrics.raster.reused_cached_render;
+	r_metrics["stage_composite_executed"] = p_stage_metrics.composite_executed;
+}
+
+void RenderDiagnosticsOrchestrator::overlay_skipped_frame_stage_results() {
+	GaussianSplatRenderer::FrameStateProvider state_provider(renderer);
+	const GaussianSplatRenderer::IFrameStateView &state_view = state_provider;
+	const auto &debug_state = state_view.get_debug_state_view();
+	const bool valid = debug_state.last_stage_metrics_valid;
+	const GaussianSplatRenderer::StageMetrics metrics = valid ? debug_state.last_stage_metrics : GaussianSplatRenderer::StageMetrics();
+	if (!diagnostics_state.last_telemetry_snapshot.is_empty()) {
+		_append_stage_result_keys(diagnostics_state.last_telemetry_snapshot, metrics, valid);
+		diagnostics_state.last_telemetry_snapshot["route_uid"] = debug_state.route_uid;
+	}
+	if (!diagnostics_state.last_production_metrics.is_empty()) {
+		_append_production_stage_contract_metrics(diagnostics_state.last_production_metrics, metrics, valid);
+		diagnostics_state.last_production_metrics["route_uid"] = debug_state.route_uid;
 	}
 }
 

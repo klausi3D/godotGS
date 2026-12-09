@@ -413,6 +413,55 @@ func _wait_publication(source: GaussianData, count: int, active: bool, reason: S
 	return {}
 
 
+# PR-11a-3b-2 (plan section 2.4): a refused publication of a route-owned frame brakes loudly. hlod_reason keeps the concrete
+# key, the brake names its cause, counts the frame and leaves this world-only scene empty. The brake holds only a contract
+# that is still current, and these refusals sit in the candidate build, which runs only for a contract that is not, so no
+# hold is expected here; path (b) is not entered and nothing is bound, so there is no atlas to read back: the proof is the stats.
+func _wait_refusal(source: GaussianData, reason: String, cause: String, deadline: int, before: Dictionary) -> Dictionary:
+	var before_stats: Dictionary = before["stats"]
+	var brakes_before := int(before_stats.get("hlod_emergency_brake_frames", -1))
+	var entries_before := int(before_stats.get("resident_direct_entries", -1))
+	if not _check(brakes_before >= 0 and entries_before >= 0, "Render stats hlod_emergency_brake_frames/resident_direct_entries are not published"):
+		return {}
+	var last_seen := "no frame"
+	while Time.get_ticks_msec() < deadline:
+		await RenderingServer.frame_post_draw
+		var stats: Dictionary = _renderer.get_render_stats()
+		# Every frame after the change: path (b) is never entered, whatever the frame shows.
+		if not _check(int(stats.get("resident_direct_entries", -1)) == entries_before, "A refused route frame entered path (b) (last cause %s)" % stats.get("resident_direct_last_reason", "")):
+			return {}
+		# A refused frame is skipped before the raster pass, so frame_count (drawn frames) does not advance; the engine frame
+		# and the brake's frame counter do.
+		if Engine.get_frames_drawn() <= _last_publication_engine_frame:
+			continue
+		if bool(stats["hlod_active"]) or stats["hlod_reason"] != reason or int(stats.get("hlod_emergency_brake_frames", 0)) <= brakes_before:
+			last_seen = "hlod_active %s reason %s brake %s" % [stats["hlod_active"], stats["hlod_reason"], stats.get("hlod_emergency_brake_reason", "")]
+			continue
+		if not _check(stats.get("hlod_emergency_brake_reason", "") == "hlod_emergency_brake:" + cause, "Brake cause %s, expected %s" % [stats.get("hlod_emergency_brake_reason", ""), cause]):
+			return {}
+		if not _check(stats.get("hlod_emergency_brake_action", "") == "empty", "The brake did not leave the refused world-only frame empty (action %s): a retained contract survived the change" % stats.get("hlod_emergency_brake_action", "")):
+			return {}
+		if not _check(not bool(stats["hlod_bound_relative"]) and not bool(stats["hlod_bound_atlas_valid"]), "A refused frame still binds an HLOD bundle"):
+			return {}
+		if not _check(int(stats["hlod_selected_nodes"]) == 0 and int(stats["hlod_selected_splats"]) == 0 and int(stats["hlod_selected_parents"]) == 0, "A refused frame retained a selected cut"):
+			return {}
+		var stages_succeeded := bool(stats["stage_metrics_valid"])
+		for key in ["stage_cull_status", "stage_sort_status", "stage_raster_status", "stage_composite_status"]:
+			stages_succeeded = stages_succeeded and stats[key] == "success"
+		if not _check(not stages_succeeded, "A refused frame reports every stage as success"):
+			return {}
+		var hits := int(_renderer.test_get_hlod_publication_failure_hits())
+		if not _check(hits > 0, "Failure seam was not reached"):
+			return {}
+		var refusal := {"stats": stats.duplicate(true), "engine_frame": Engine.get_frames_drawn(), "failure_hits": hits,
+			"source_data_id": source.get_instance_id(), "max_splats": _renderer.get_max_splats()}
+		_last_publication_engine_frame = int(refusal["engine_frame"])
+		_metrics["publication_step_margins"].append({"reason": reason, "frame_count": int(stats["frame_count"]), "remaining_msec": deadline - Time.get_ticks_msec()})
+		return refusal
+	_fail("Publication refusal did not complete within deadline: %s (last: %s)" % [reason, last_seen])
+	return {}
+
+
 func _transition_data(serial: int, count := 2) -> GaussianData:
 	var data := GaussianData.new()
 	data.resize(count)
@@ -448,7 +497,7 @@ func _replace_transition_world(serial: int) -> GaussianSplatWorld:
 
 
 func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
-	for method in ["test_set_hlod_publication_failure", "test_observe_hlod_publication", "test_hlod_foreign_device_publication", "test_set_hlod_grading", "test_bake_hlod_small_leaf_fixture"]:
+	for method in ["test_set_hlod_publication_failure", "test_get_hlod_publication_failure_hits", "test_observe_hlod_publication", "test_hlod_foreign_device_publication", "test_set_hlod_grading", "test_bake_hlod_small_leaf_fixture"]:
 		if not _check(_renderer.has_method(method), "Required native test hook missing: %s" % method):
 			return false
 	camera.set_perspective(70.0, 0.1, 100.0)
@@ -465,28 +514,29 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 	if before.is_empty():
 		return false
 	var failure_reasons := ["hlod_sort_allocation_failed", "resource_ledger_warmup_or_unavailable", "hlod_candidate_memory_limit", "hlod_candidate_allocation_failed", "hlod_candidate_readiness_or_memory_failed"]
+	# PR-11a-3b-2: the emergency brake's cause for each failure (failure 5 persists, so the same-frame rebuild fails too).
+	var brake_causes := ["sort_allocation_failed", "resource_ledger_unavailable", "candidate_memory_limit", "candidate_allocation_failed", "same_frame_rebuild_failed"]
 	for failure in range(1, 6):
 		deadline = _step_deadline()
 		_renderer.test_set_hlod_publication_failure(failure)
 		world = _replace_transition_world(failure + 1)
 		if world == null:
 			return false
-		var refused := await _wait_publication(world.gaussian_data, 2, false, failure_reasons[failure - 1], deadline, int(before["stats"]["frame_count"]))
+		var refused := await _wait_refusal(world.gaussian_data, failure_reasons[failure - 1], brake_causes[failure - 1], deadline, before)
 		if refused.is_empty():
-			return false
-		# PR-11a-1: the refused frame binds the resident direct publisher's atlas (absolute leaves) and the recovered one the
-		# relative bundle's (node-relative leaves, then parents), so payload identity compares the source payload both were
-		# checked against (source_payload_hex); each atlas is still compared with its own expectation above.
-		if not _check(refused["source_payload_hex"] != before["source_payload_hex"] and refused["source_data_id"] != before["source_data_id"], "A-to-B fixture failed to discriminate payload identity"):
-			return false
-		if not _check(refused["source_first_order_count"] == 3 and refused["source_high_order_count"] == 12, "Transition must preserve complete SH3 payload"):
 			return false
 		deadline = _step_deadline()
 		_renderer.test_set_hlod_publication_failure(0)
 		var recovered := await _wait_publication(world.gaussian_data, 2, true, "active", deadline, int(refused["stats"]["frame_count"]))
 		if recovered.is_empty():
 			return false
-		if not _check(recovered["source_payload_hex"] == refused["source_payload_hex"] and recovered["input_source_generation"] == refused["input_source_generation"], "Recovery changed current B identity or payload"):
+		# PR-11a-3b-2: the refused frame binds nothing (path (b) is gone from route frames), so the A-to-B discrimination of
+		# payload identity compares the recovered B with A; the refused frame names B's source (source_data_id).
+		if not _check(recovered["source_payload_hex"] != before["source_payload_hex"] and recovered["source_data_id"] != before["source_data_id"] and recovered["input_source_generation"] != before["input_source_generation"], "A-to-B fixture failed to discriminate payload identity"):
+			return false
+		if not _check(recovered["source_first_order_count"] == 3 and recovered["source_high_order_count"] == 12, "Transition must preserve complete SH3 payload"):
+			return false
+		if not _check(recovered["source_data_id"] == refused["source_data_id"], "Recovery changed current B identity"):
 			return false
 		_metrics["publication_transitions"].append({"failure": failure, "before": before, "refused": refused, "recovered": recovered})
 		before = recovered
@@ -523,21 +573,25 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 			_renderer.test_set_hlod_grading(grading)
 		else:
 			_renderer.set_max_splats(1)
-		var refused := await _wait_publication(world.gaussian_data, 2, false, "hlod_candidate_allocation_failed", deadline, int(before["stats"]["frame_count"]), before if change == "instance" else {})
+		# PR-11a-3b-2: an identity change that did not invalidate the retained contract would leave it current, so the
+		# publication would skip the candidate build (and failure 4) and keep drawing the old bundle; _wait_refusal requires
+		# the brake's empty frame, so the guard of each identity is what is proven here.
+		var refused := await _wait_refusal(world.gaussian_data, "hlod_candidate_allocation_failed", "candidate_allocation_failed", deadline, before)
 		if refused.is_empty():
 			return false
-		if change == "instance" and not _check(int(refused["current_instance_generation"]) > int(before["current_instance_generation"]), "Actual director instance generation did not advance"):
-			return false
-		if change == "grading" and not _check(refused["grading_hex"] != before["grading_hex"], "Grading control did not change real GPU grading data"):
-			return false
 		if change == "capacity":
-			if not _check(refused["relative_capacity"] == 1, "Capacity control did not take effect"):
+			if not _check(int(refused["max_splats"]) == 1, "Capacity control did not take effect"):
 				return false
 			_renderer.set_max_splats(previous_max)
 		deadline = _step_deadline()
 		_renderer.test_set_hlod_publication_failure(0)
 		var recovered := await _wait_publication(world.gaussian_data, 2, true, "active", deadline, int(refused["stats"]["frame_count"]))
 		if recovered.is_empty():
+			return false
+		# The instance generation moved twice (node added, removed) and the grading change stays: both show in the recovery.
+		if change == "instance" and not _check(int(recovered["current_instance_generation"]) > int(before["current_instance_generation"]), "Actual director instance generation did not advance"):
+			return false
+		if change == "grading" and not _check(recovered["grading_hex"] != before["grading_hex"] and int(recovered["current_grading_generation"]) > int(before["current_grading_generation"]), "Grading control did not change real GPU grading data"):
 			return false
 		_metrics["identity_transitions"].append({"change": change, "before": before, "refused": refused, "recovered": recovered})
 		before = recovered

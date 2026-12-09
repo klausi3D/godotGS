@@ -194,6 +194,13 @@ public:
 			held = held || ok;
 			return ok;
 		}
+		// Releases early (PR-11a-3b-2: before the emergency brake prices an objects-only candidate in the same category).
+		void release() {
+			if (held) {
+				ledger.release(category);
+				held = false;
+			}
+		}
 	};
 
 	// `p_limit_clamp` != 0 lowers the limit (the test hook of the HLOD frame route). `p_storage_buffer_range` is the
