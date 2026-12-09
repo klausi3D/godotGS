@@ -1471,7 +1471,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 // N-c1-4 (PR-11a-3c1, review B1): the candidate of a spawn into a streamed world is prepared next to the kept bundle over
 // several frames and never waited for. Its streamer's workers are held (hlod_test_hold_candidate_workers), so its root stays
 // absent: the kept bundle draws the world in every one of those frames, the candidate is pending and not committed (no
-// build), and no frame blocks the render thread. Released, the root loads, the candidate is committed and the object draws.
+// build), and the render thread never waits on the candidate's jobs (hlod_candidate_blocking_waits does not rise; the wall
+// time is reported, not asserted: it measures the build and the machine). Released, the root loads, the candidate is
+// committed and the object draws.
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a rebuild candidate whose root loads over several frames waits next to the old bundle without blocking a frame") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
@@ -1502,10 +1504,10 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 					~ReleaseHold() { renderer->get_resource_state().hlod_test_hold_candidate_workers.store(false); }
 				} release_hold{ renderer };
 				static const int HELD_FRAMES = 12;
-				static const uint64_t FRAME_USEC_MAX = 50ULL * 1000ULL; // GS-GAME-1 P1 spawn max.
 				const uint64_t builds = state.hlod_bundle_builds;
 				const uint64_t absent_before = state.hlod_world_absent_frames;
 				const uint64_t primes = state.hlod_candidate_root_primes;
+				const uint64_t blocking_before = state.hlod_candidate_blocking_waits;
 				renderer->get_resource_state().hlod_test_hold_candidate_workers.store(true);
 				GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
 				object->set_splat_asset(object_asset());
@@ -1513,13 +1515,27 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 				scene.tree->get_root()->add_child(object);
 				int frames = 0, worldless = 0, object_lit_frames = 0, pending_frames = 0;
 				String first_worldless;
+				// Wall time is reported, never asserted: it measures the machine and the build (-O0 on the GPU runner); the frame
+				// budget belongs to GS-GAME-1 on an optimized build. The oracle is structural: no render-thread wait on a job.
 				uint64_t frame_usec_max = 0;
+				String slowest_frame, frame_usecs;
 				const auto pump_frame = [&]() {
-					const uint64_t start = OS::get_singleton()->get_ticks_usec();
+					OS *os = OS::get_singleton();
+					const uint64_t start = os->get_ticks_usec();
 					scene.tree->process(0.0);
+					const uint64_t processed = os->get_ticks_usec();
 					if (!target.clear_to_black()) { return false; }
+					const uint64_t cleared = os->get_ticks_usec();
 					renderer->render_scene_instance(&view.render);
-					frame_usec_max = MAX(frame_usec_max, OS::get_singleton()->get_ticks_usec() - start);
+					const uint64_t rendered = os->get_ticks_usec();
+					frame_usecs += vformat("%d ", int64_t(rendered - start));
+					if (rendered - start > frame_usec_max) {
+						frame_usec_max = rendered - start;
+						slowest_frame = vformat("frame %d: %d us = process %d + clear %d + render %d (of it: candidate build %d, candidate poll %d, view prepare %d)",
+								frames, int64_t(rendered - start), int64_t(processed - start), int64_t(cleared - processed), int64_t(rendered - cleared),
+								int64_t(state.hlod_candidate_build_usec_last), int64_t(state.hlod_pending_candidate.active ? state.hlod_candidate_poll_usec_last : 0),
+								int64_t(state.hlod_cpu_prepare_usec));
+					}
 					if (lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) <= 0 || state.hlod_world_draw_records == 0) {
 						if (worldless == 0) {
 							first_worldless = vformat("frame %d: reason %s, world records %d, builds +%d, pending %d", frames, state.hlod_reason,
@@ -1535,7 +1551,10 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 				const auto held = TestGaussianSplatting::gs_pump_until([&]() { return pump_frame() && frames >= HELD_FRAMES; },
 						TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, HELD_FRAMES);
 				const int held_frames = frames, held_worldless = worldless, held_object_lit = object_lit_frames, held_pending = pending_frames;
-				const uint64_t held_builds = state.hlod_bundle_builds - builds, held_frame_usec_max = frame_usec_max;
+				const uint64_t held_builds = state.hlod_bundle_builds - builds;
+				const uint64_t held_blocking_waits = state.hlod_candidate_blocking_waits - blocking_before;
+				MESSAGE("N-c1-4 held frames: slowest ", slowest_frame, "; longest candidate poll ", state.hlod_candidate_poll_usec_max,
+						" us; every held frame (us): ", frame_usecs);
 				renderer->get_resource_state().hlod_test_hold_candidate_workers.store(false);
 				const auto committed = held.ready() ? TestGaussianSplatting::gs_pump_until([&]() {
 					return pump_frame() && state.hlod_bundle_builds > builds && state.hlod_frame_active &&
@@ -1548,7 +1567,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 					CHECK_MESSAGE(held_builds == 0, "the candidate was committed ", held_builds, " times before its root was resident");
 					CHECK_MESSAGE(held_worldless == 0, held_worldless, " of ", held_frames, " held frames drew no world");
 					CHECK_MESSAGE(held_object_lit == 0, "the pending object drew in ", held_object_lit, " held frames");
-					CHECK_MESSAGE(held_frame_usec_max < FRAME_USEC_MAX, "a held frame took ", held_frame_usec_max, " us (the render thread waited)");
+					CHECK_MESSAGE(held_blocking_waits == 0, "the render thread waited ", held_blocking_waits,
+							" times on the held candidate's jobs (slowest held ", slowest_frame, ")");
 					if (!committed.ready()) {
 						FAIL("the released candidate was never committed with its object (reason ", state.hlod_reason, ", pending ",
 								state.hlod_pending_candidate.active, ") ", committed.describe());

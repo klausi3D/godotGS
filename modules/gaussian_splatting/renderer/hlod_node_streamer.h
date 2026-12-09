@@ -291,6 +291,9 @@ public:
 	// frame's poll, so a committed streamer gets one begin_frame() per frame.
 	bool poll_root(RenderingDevice *p_device, const Buffers &p_buffers);
 	bool is_root_resident() const;
+	// Waits of the render thread on a worker job that had not finished (collect_finished_tasks(true) on a running job): the
+	// structural sign that a caller blocked on this streamer. A pending candidate's poll must leave it unchanged (review B1).
+	uint64_t get_blocking_waits() const { return blocking_waits; }
 
 	// --- Package F1 ---
 	// The snapshot the selector must read. It changes only inside commit_staged_edit().
@@ -775,6 +778,7 @@ private:
 	uint32_t shadow_transfer_count = 0; // Current/last edit; observations survive commit/cancel.
 	uint64_t staged_publication_bytes = 0;
 	uint64_t frame_written_bytes = 0; // Includes publication bytes before update() in this same frame.
+	uint64_t blocking_waits = 0; // get_blocking_waits().
 	// Owner-thread mirrors of successful GPU writes. Reverse entries are absolute
 	// forward-table slots (pt_base + local page), unlike residency.page_owners(),
 	// whose allocator ownership entries remain node ids.

@@ -963,6 +963,7 @@ void HlodNodeStreamer::collect_finished_tasks(bool p_wait_all) {
 	WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
 	for (uint32_t i = 0; i < tasks.size();) {
 		if (pool && (p_wait_all || pool->is_task_completed(tasks[i].id))) {
+			if (!pool->is_task_completed(tasks[i].id)) { ++blocking_waits; } // The render thread blocks on a running job.
 			pool->wait_for_task_completion(tasks[i].id); // Returns at once for a completed task and releases it.
 			tasks[i] = tasks[tasks.size() - 1];
 			tasks.resize(tasks.size() - 1);

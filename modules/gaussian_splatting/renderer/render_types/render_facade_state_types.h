@@ -193,6 +193,13 @@ struct ResourceState {
     uint64_t hlod_candidate_root_prime_usec_max = 0;
     uint32_t hlod_candidate_root_prime_frames_last = 0;
     uint32_t hlod_candidate_root_prime_frames_max = 0;
+    // The pending candidate's poll per frame (CPU time, last and max) and the render-thread waits on its unfinished jobs it
+    // made (HlodNodeStreamer::get_blocking_waits(); 0 by design, review B1).
+    uint64_t hlod_candidate_poll_usec_last = 0;
+    uint64_t hlod_candidate_poll_usec_max = 0;
+    uint64_t hlod_candidate_blocking_waits = 0;
+    // CPU time of the last candidate build (ledger pricing, bundle and streamer creation, tables, upload), before its commit.
+    uint64_t hlod_candidate_build_usec_last = 0;
     bool has_hlod_prepared_bundle() const { return hlod_prepared_snapshot.is_valid() || hlod_objects_only; }
     // Package E1: why the last paged provisioning attempt failed (empty = fine); the warmup reasons report it instead of hiding it.
     String hlod_paged_provision_reason;

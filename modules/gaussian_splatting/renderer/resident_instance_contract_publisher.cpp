@@ -3070,7 +3070,12 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         buffers.quantization = pending.relative.buffers.quantization_buffer;
         buffers.invalidate_content_range = hlod_invalidate_content_range;
         buffers.invalidation_context = this;
+        const uint64_t waits_before = pending.streamer->get_blocking_waits();
+        const uint64_t poll_start = OS::get_singleton()->get_ticks_usec();
         pending.streamer->poll_root(get_device_state().rd, buffers);
+        state.hlod_candidate_poll_usec_last = OS::get_singleton()->get_ticks_usec() - poll_start;
+        state.hlod_candidate_poll_usec_max = MAX(state.hlod_candidate_poll_usec_max, state.hlod_candidate_poll_usec_last);
+        state.hlod_candidate_blocking_waits += pending.streamer->get_blocking_waits() - waits_before;
     };
     // PR-11a-3c1 (review B1): a candidate prepared next to the kept bundle. Any identity change cancels it; a resident root
     // commits it here, at the start of the frame and before its streamer's frame (one begin_frame() per frame); otherwise
@@ -3382,6 +3387,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     if (prepared && rebuild_beside) { rebuild_beside = false; }
     if (prepared && !ensure_sort_capacity(relative_capacity)) { return beside_brake(BrakeCause::SORT_ALLOCATION_FAILED); }
     if (!prepared) {
+        const uint64_t candidate_start = OS::get_singleton()->get_ticks_usec();
         DeviceVramLedger &ledger = refresh_device_vram_ledger(state, rd);
         const uint64_t route_limit = ledger.limit();
         const uint32_t atlas_override = gs::settings::get_uint(ProjectSettings::get_singleton(), "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 0u);
@@ -3723,6 +3729,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         candidate.quantize_scales = quantize_scales;
         candidate.start_usec = OS::get_singleton()->get_ticks_usec();
         candidate.rebuild_reason = state.hlod_pending_rebuild_reason;
+        state.hlod_candidate_build_usec_last = candidate.start_usec - candidate_start;
         // PR-11a-3c1 (ADR section 13.1, review B1): a streamed candidate starts with an empty atlas, so committing it now would
         // leave the world absent until its root loads. When the kept bundle can keep drawing (the rebuild only adds objects,
         // which are held out of the admitted set meanwhile), the candidate waits next to it, is polled once per frame and is
