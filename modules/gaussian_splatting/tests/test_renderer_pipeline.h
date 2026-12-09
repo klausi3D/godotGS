@@ -31,6 +31,7 @@
 #include "../renderer/gaussian_gpu_layout.h"
 #include "../renderer/gpu_sorting_config.h"
 #include "../renderer/gaussian_splat_renderer.h"
+#include "../renderer/instance_pipeline_contract.h"
 #include "../renderer/quantization_config.h"
 #include "../renderer/pipeline_feature_set.h"
 #include "../renderer/pipeline_io_contracts.h"
@@ -2968,6 +2969,122 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] RenderScen
     route.check_no_path_b();
 }
 
+TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Forced CPU sort runs when a published instance contract cannot sort (#1667)") {
+    // #1667 item 1: the force_cpu_sort refusal (PR-11a-3a) keyed on a published contract alone, while the failure it
+    // replaced keyed on the instance pipeline actually sorting (_sync_instance_sort_inputs: contract AND
+    // InstancePipelineContract::has_sort_buffers). A contract that fails has_sort_buffers (here: hlod_relative with
+    // generation 0 and no page table) does not sort on the instance pipeline, so the override must still run the CPU
+    // sort and must not be refused. The control half publishes a contract that passes has_sort_buffers and shows the
+    // refusal still fires there, so the case tells the two conditions apart.
+    RenderingServer *rs = RenderingServer::get_singleton();
+    if (rs == nullptr) {
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering server unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
+        return;
+    }
+    ProjectSettings *project_settings = ProjectSettings::get_singleton();
+    if (project_settings == nullptr) {
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: ProjectSettings unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
+        return;
+    }
+
+    const String force_cpu_setting = "rendering/gaussian_splatting/sorting/force_cpu_sort";
+    const String strict_sort_setting = "rendering/gaussian_splatting/sorting/strict_global_sort";
+    const String refused_key = "force_cpu_sort_refused_instance_pipeline";
+    ScopedGpuSortingConfigReload strict_reload_guard;
+    ScopedProjectSetting force_cpu_guard(project_settings, force_cpu_setting);
+    ScopedProjectSetting strict_guard(project_settings, strict_sort_setting);
+    project_settings->set_setting(force_cpu_setting, true);
+    project_settings->set_setting(strict_sort_setting, true);
+    project_settings->emit_signal("settings_changed");
+    g_gpu_sorting_config.load_from_project_settings();
+
+    ScopedGaussianManagerPipeline manager_scope;
+    GaussianSplatManager *manager = manager_scope.get();
+    if (manager == nullptr) {
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: GaussianSplatManager unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
+        return;
+    }
+    ScopedRenderingDeviceLease device_lease;
+    RenderingDevice *primary_rd = device_lease.acquire(rs, manager);
+    if (primary_rd == nullptr) {
+        FAIL("[RendererPipeline][SceneTree][RequiresGPU] case without its precondition: Rendering device unavailable (the GPU harness provides it; a skip here would be a hollow required case)");
+        return;
+    }
+
+    Ref<GaussianSplatRenderer> renderer;
+    renderer.instantiate(primary_rd);
+    if (!renderer.is_valid()) {
+        FAIL("renderer could not be created");
+        return;
+    }
+    renderer->initialize();
+
+    Vector<Vector3> positions;
+    positions.push_back(Vector3(0.0f, 0.0f, -2.0f));
+    positions.push_back(Vector3(0.0f, 0.0f, -8.0f));
+    renderer->test_set_test_splats(positions);
+
+    GaussianSplatRenderer::SortingState &sorting_state = renderer->get_sorting_state();
+    auto prepare_frame = [&]() {
+        GPUCuller::CullingState &cull_state = renderer->get_subsystem_state().gpu_culler->get_state();
+        cull_state.culled_indices.resize(2);
+        cull_state.culled_indices[0] = 1;
+        cull_state.culled_indices[1] = 0;
+        sorting_state.sorted_splat_count = 0;
+        sorting_state.last_sort_transform_valid = false;
+        renderer->get_subsystem_state().gpu_culler->get_config().cull_params_dirty = false;
+    };
+
+    // The contract under test: published, but not sortable on the instance pipeline.
+    GaussianRenderPipeline::InstancePipelineBuffers unsortable = make_ready_instance_pipeline_buffers(false);
+    unsortable.hlod_relative = true;
+    unsortable.hlod_source_generation = 0;
+    renderer->set_instance_pipeline_buffers(unsortable);
+    if (!renderer->has_instance_pipeline_buffers() ||
+            GaussianSplatting::InstancePipelineContract::has_sort_buffers(renderer->get_instance_pipeline_buffers())) {
+        FAIL("precondition: the contract must be published (", renderer->has_instance_pipeline_buffers(),
+                ") and fail has_sort_buffers (", GaussianSplatting::InstancePipelineContract::has_sort_buffers(renderer->get_instance_pipeline_buffers()), ")");
+        renderer.unref();
+        return;
+    }
+
+    prepare_frame();
+    GaussianSplatRenderer::SortStageSummary summary =
+            renderer->test_sort_for_view(Transform3D(), GaussianRenderState::IndexDomain::GAUSSIAN_GLOBAL);
+    CHECK_MESSAGE(sorting_state.force_cpu_refused_reason.is_empty(),
+            "a contract that cannot sort on the instance pipeline must not refuse the override, got '", sorting_state.force_cpu_refused_reason, "'");
+    CHECK(sorting_state.override_force_cpu);
+    CHECK(summary.did_execute);
+    CHECK(summary.sorted_count == 2);
+    CHECK(renderer->get_debug_state().sort_route_uid == String(RenderRouteUID::INSTANCE_SORT_CPU_FALLBACK));
+    CHECK(sorting_state.active_sort_algorithm == String("CPU (forced)"));
+    const Vector<uint32_t> sorted_indices = read_renderer_sort_indices(renderer, 2);
+    if (sorted_indices.size() != 2) {
+        FAIL("expected 2 sorted indices, got ", sorted_indices.size());
+    } else {
+        CHECK(sorted_indices[0] == 0);
+        CHECK(sorted_indices[1] == 1);
+    }
+
+    // Control: the same renderer with a contract that passes has_sort_buffers refuses the override.
+    GaussianRenderPipeline::InstancePipelineBuffers sortable = make_ready_instance_pipeline_buffers(false);
+    renderer->set_instance_pipeline_buffers(sortable);
+    if (!GaussianSplatting::InstancePipelineContract::has_sort_buffers(renderer->get_instance_pipeline_buffers())) {
+        FAIL("control precondition: the ready contract must pass has_sort_buffers");
+        renderer.unref();
+        return;
+    }
+    prepare_frame();
+    // The refusal is decided before the index-domain checks; with an active instance pipeline the global domain then
+    // stops at the domain-contract error, so the control dispatches nothing through the placeholder buffers.
+    renderer->test_sort_for_view(Transform3D(), GaussianRenderState::IndexDomain::GAUSSIAN_GLOBAL);
+    CHECK_MESSAGE(sorting_state.force_cpu_refused_reason == refused_key,
+            "control: a sortable contract must refuse the override, got '", sorting_state.force_cpu_refused_reason, "'");
+    CHECK_FALSE(sorting_state.override_force_cpu);
+
+    renderer.unref();
+}
+
 TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Strict global sort forces a real CPU sort when the camera-stable fallback buffer is missing") {
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs == nullptr) {
@@ -4643,8 +4760,8 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Tile rende
         return;
     }
     Ref<GaussianSplatRenderer> renderer = route.get_renderer();
-    // Only the copy state is reset: the compositor's blit resources hold the route's byte ledger, and a frame without
-    // them falls back to path (b) (#1613).
+    // Only the copy state is reset: the compositor's blit resources hold the route's byte ledger. The route provisions
+    // them before each publication (PR-11a-3b-1), so the frame below is the route's either way.
     renderer->test_reset_output_viewport_copy_state();
     CHECK_FALSE(renderer->was_last_viewport_copy_successful());
     route.render_frame();

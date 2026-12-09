@@ -698,8 +698,13 @@ class ShadowCasterCurrentRowsTests(unittest.TestCase):
         self.assertLess(position, outer.index("hlod_edit_committed_here()"), "edited-world fallback must not bypass terminal refusal")
         self.assertLess(position, outer.index("resident_atlas_override_mb"), "canonical fallback must not pack fresh rows after refusal")
 
+        # PR-11a-3b-1: the publication runs as attempts (a same-frame rebuild retries once); the refusal lives in the attempt,
+        # and the outer publication must hand an attempt's result back unchanged when it does not retry.
+        outer_body, _ = block_after(r"int\s+GaussianSplatRenderer::try_publish_hlod_resident_contract\(String &r_reason\)", publisher)
+        self.assertRegex(outer_body, r"const\s+int\s+result\s*=\s*try_publish_hlod_resident_contract_attempt\(r_reason,\s*true,\s*retry\);"
+                                     r"\s*if\s*\(\s*!retry\s*\)\s*\{\s*return\s+result;\s*\}")
         for method, result in (("idle_hlod_bundle", "false"), ("publish_hlod_bundle", "false"),
-                               ("try_publish_hlod_resident_contract", "-1")):
+                               ("try_publish_hlod_resident_contract_attempt", "-1")):
             body, _ = block_after(r"(?:bool|int)\s+GaussianSplatRenderer::" + method + r"\([^{}]*\)", publisher)
             guard, _ = block_after(r"if\s*\(\s*hlod_shadow_colour_refused\(\)\s*\|\|\s*"
                                    r"\(hlod_shadow_rows_latched\(\)\s*&&\s*change\.action\s*!=\s*"

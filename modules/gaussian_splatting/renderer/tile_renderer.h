@@ -164,6 +164,12 @@ public:
     // drawing, so prepare_hlod_scratch()'s "warm on the canonical path" preconditions (and the texture ledger) hold
     // for the view about to be drawn. Idempotent; a resize reallocates exactly as a render would.
     Error provision_hlod_route(const Vector2i &p_viewport, RD::DataFormat p_format, uint32_t p_overlap_records);
+    // Puts the renderer in the route's sort mode (global sort), as every render() and provision_hlod_route() do. The HLOD
+    // route calls it at the start of every view's safe point, before it prices or allocates anything: since PR-11a-3b-1
+    // no canonical frame precedes the route, and a tile grid from initialize() plus an overlap storage the route grew
+    // itself made the grid provisioner KEEP them without ever calling provision_hlod_route(), so prepare_hlod_scratch()
+    // refused every frame on the mode flag alone (GS-COMBINED-1 variant A).
+    void enter_hlod_route_sort_mode() { render_settings.global_sort_enabled = true; }
     // Size of the tile grid's viewport (what the last resize/render provisioned); (0,0) before the first one, and (0,0)
     // while the grid's required targets and buffers are not all allocated (#1619): a refused _ensure_resources() keeps the
     // new size but releases the resources, so reporting that size let the HLOD route keep a grid it could not draw with

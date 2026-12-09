@@ -167,26 +167,33 @@ static SortFrameContext _build_sort_frame_context(const GaussianSplatRenderer::I
 	return frame_context;
 }
 
+// The one condition under which the instance pipeline sorts this frame: a published contract whose sort buffers satisfy
+// InstancePipelineContract::has_sort_buffers, and a sorting pipeline to bind them to. _sync_instance_sort_inputs and the
+// force_cpu_sort refusal both key on it (#1667 item 1), so the override is refused exactly when the frame would have gone
+// to the instance pipeline's FORCE_CPU_OVERRIDE failure, and still runs the CPU sort when it would not.
+static bool _instance_pipeline_sorts_this_frame(const GaussianSplatRenderer *p_renderer,
+		const GPUSortingPipeline *p_sorting_pipeline) {
+	return p_renderer && p_sorting_pipeline && p_renderer->has_instance_pipeline_buffers() &&
+			GaussianSplatting::InstancePipelineContract::has_sort_buffers(p_renderer->get_instance_pipeline_buffers());
+}
+
 static bool _sync_instance_sort_inputs(const GaussianSplatRenderer::IFrameStateView &p_state_view,
 		GaussianSplatRenderer *p_renderer, GPUSortingPipeline *p_sorting_pipeline,
 		uint32_t *r_visible_chunk_count) {
 	if (r_visible_chunk_count) {
 		*r_visible_chunk_count = 0;
 	}
-	if (!p_renderer || !p_sorting_pipeline || !p_renderer->has_instance_pipeline_buffers()) {
+	if (!_instance_pipeline_sorts_this_frame(p_renderer, p_sorting_pipeline)) {
 		if (p_sorting_pipeline) {
 			p_sorting_pipeline->clear_instance_pipeline_inputs();
+		}
+		if (p_renderer && p_sorting_pipeline && p_renderer->has_instance_pipeline_buffers()) {
+			WARN_PRINT_ONCE("[GPU Sort] Instance pipeline buffers invalid for sort; using fallback path.");
 		}
 		return false;
 	}
 
 	const auto &buffers = p_renderer->get_instance_pipeline_buffers();
-	if (!GaussianSplatting::InstancePipelineContract::has_sort_buffers(buffers)) {
-		p_sorting_pipeline->clear_instance_pipeline_inputs();
-		WARN_PRINT_ONCE("[GPU Sort] Instance pipeline buffers invalid for sort; using fallback path.");
-		return false;
-	}
-
 	// FIX: Use buffer capacity instead of stale async readback.
 	// GPU-side counter drives actual dispatch; this is a structural guard only.
 	uint32_t visible_chunk_count = buffers.max_visible_chunks;
@@ -883,9 +890,13 @@ GaussianRenderState::SortStageSummary RenderSortingOrchestrator::sort_gaussians_
 	// override used to send such a frame to the FORCE_CPU_OVERRIDE failure below ("incompatible with instance pipeline"),
 	// which sorts nothing, so the world was never drawn and nothing said why. There the override is refused explicitly and
 	// the view keeps drawing: the sort runs on the GPU, the reason key, the count and sort_effective_mode say so, and a
-	// warning is printed once.
+	// warning is printed once. #1667 item 1: the refusal keys on the condition that sent the frame to that failure
+	// (_instance_pipeline_sorts_this_frame, the same as _sync_instance_sort_inputs below), not on a published contract
+	// alone: a contract that fails has_sort_buffers (e.g. hlod_relative without a page table or with generation 0) does
+	// not sort on the instance pipeline, so the override still runs the CPU sort there. Evaluated before the deferred
+	// rebuild below, as the old branch was (with the override on, that rebuild never ran before the sync).
 	const bool force_cpu_requested = sort_config.force_cpu_sort;
-	const bool force_cpu_refused = force_cpu_requested && renderer->has_instance_pipeline_buffers();
+	const bool force_cpu_refused = force_cpu_requested && _instance_pipeline_sorts_this_frame(renderer, sorting_pipeline);
 	const bool force_cpu_sort = force_cpu_requested && !force_cpu_refused;
 	if (force_cpu_refused) {
 		sorting_state.force_cpu_refused_reason = "force_cpu_sort_refused_instance_pipeline";

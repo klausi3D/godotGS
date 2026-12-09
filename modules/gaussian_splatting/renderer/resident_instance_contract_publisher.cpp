@@ -2557,31 +2557,43 @@ void GaussianSplatRenderer::report_chunk_route_to_device_vram_ledger(uint64_t p_
     ledger.report(DeviceVramLedger::CHUNK_POOL, p_chunk_bytes);
 }
 
-bool GaussianSplatRenderer::provision_paged_hlod_route(RenderSceneBuffersRD *p_render_buffers, String &r_reason) {
+bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_render_buffers, String &r_reason) {
     auto &state = get_resource_state();
     const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;
-    if (input.is_null() || !input->is_paged()) { return true; }
+    // PR-11a-3b-1: every frame the route can own is provisioned before its publication, not only a paged world's (E1):
+    // without the compositor scratch the route's byte ledger does not exist, and a whole-tree world or an objects-only
+    // bundle could not be admitted on its first frame. A paged world keeps its own keys and field (hlod_paged_*).
+    const bool paged = input.is_valid() && input->is_paged();
+    auto refuse = [&](const char *p_paged_key, const char *p_key) {
+        r_reason = paged ? p_paged_key : p_key;
+        if (paged) {
+            state.hlod_paged_provision_reason = r_reason;
+        } else {
+            state.hlod_provision_reason = r_reason;
+        }
+        return false;
+    };
     RenderingDevice *rd = get_device_state().rd;
     Ref<TileRenderer> tile = tile_renderer_state.renderer;
     OutputCompositor *compositor = subsystem_state.output_compositor.ptr();
     if (!rd || tile.is_null() || !compositor || !p_render_buffers) {
-        r_reason = "hlod_paged_provisioning_needs_render_target";
-        state.hlod_paged_provision_reason = r_reason;
-        return false;
+        return refuse("hlod_paged_provisioning_needs_render_target", "hlod_provisioning_needs_render_target");
     }
     const Size2i size = p_render_buffers->get_internal_size();
     const RID color = p_render_buffers->get_internal_texture();
     if (size.x <= 0 || size.y <= 0 || !color.is_valid()) {
-        r_reason = "hlod_paged_provisioning_needs_render_target";
-        state.hlod_paged_provision_reason = r_reason;
-        return false;
+        return refuse("hlod_paged_provisioning_needs_render_target", "hlod_provisioning_needs_render_target");
     }
     // The compositor scratch is a pool entry that eviction, a resize or a device change can drop: keep it present (a pool
     // hit when it is) and the ledger live.
     if (!compositor->ensure_hlod_scratch(rd, rd->texture_get_format(color), size)) {
-        r_reason = "hlod_paged_compositor_scratch_failed";
-        state.hlod_paged_provision_reason = r_reason;
-        return false;
+        return refuse("hlod_paged_compositor_scratch_failed", "hlod_compositor_scratch_failed");
+    }
+    if (!paged) {
+        // Whole-tree worlds and objects-only bundles: the tile ledger is valid without textures, and prepare_hlod_frame's
+        // per-view provisioner sizes the grid and seeds or grows the overlap storage on the first frame (measured, 3b-1).
+        state.hlod_provision_reason = String();
+        return true;
     }
     // The tile grid is not provisioned here: prepare_hlod_frame's per-view provisioner (hlod_view_grid_action) sizes it for
     // every view of a streamed or paged world, per view and per frame. Only the first overlap seed stays: the publication
@@ -2645,6 +2657,20 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
             return -1;
         }
     }
+    // PR-11a-3b-1: a bundle whose identity or readiness changed under the publication is rebuilt once in the same frame,
+    // instead of leaving the frame to the resident direct publisher (path (b)). A second refusal ends as before.
+    bool retry = false;
+    const int result = try_publish_hlod_resident_contract_attempt(r_reason, true, retry);
+    if (!retry) { return result; }
+    ++state.hlod_same_frame_rebuilds;
+    return try_publish_hlod_resident_contract_attempt(r_reason, false, retry);
+}
+
+int GaussianSplatRenderer::try_publish_hlod_resident_contract_attempt(String &r_reason, bool p_retry_allowed, bool &r_retry) {
+    auto &state = get_resource_state();
+    r_retry = false;
+    auto *director = GaussianSplatSceneDirector::get_singleton();
+    const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;
     if (state.has_hlod_prepared_bundle()) {
         const char *rebuild_branch = "";
         const auto change = hlod_prepared_contract_change(&rebuild_branch);
@@ -2669,14 +2695,25 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
                 hlod_warn_tail_overflow(state, director->get_instance_asset_generation_for_renderer(this));
             }
             release_hlod_resources();
-        } else if (change.action == gs_hlod_bundle::ContractChangeAction::INSTANCE_REGION_ONLY && !refresh_hlod_instance_region()) { return 0; }
+        } else if (change.action == gs_hlod_bundle::ContractChangeAction::INSTANCE_REGION_ONLY && !refresh_hlod_instance_region()) {
+            // PR-11a-3b-1: the region could not be refreshed in place; the whole bundle is rebuilt below, in this frame.
+            release_hlod_resources();
+            state.hlod_pending_rebuild_reason = "instance_region_refresh_failed";
+            ++state.hlod_same_frame_rebuilds;
+        }
     }
     if (!hlod_world_route_available()) {
         if (state.hlod_prepared_snapshot.is_valid()) { release_hlod_resources(); }
         // ADR one-route section 12.7 (PR-1): node instances without a world cut take the HLOD route as an objects-only
         // bundle (P0 absent), whatever the opt-out says (owner decision OD-2). Without node instances nothing changes.
         bool objects_only = false;
-        const int objects_only_result = try_publish_hlod_objects_only_contract(r_reason, objects_only);
+        bool objects_only_retry = false;
+        const int objects_only_result = try_publish_hlod_objects_only_contract(r_reason, objects_only,
+                p_retry_allowed ? &objects_only_retry : nullptr);
+        if (objects_only_retry) {
+            r_retry = true;
+            return 0;
+        }
         if (objects_only) { return objects_only_result; }
         // Say why the route is not taken (a paged world has no other route; the others keep drawing canonically). Node
         // instances never refuse the route (PR1b): only a missing or foreign world submission does.
@@ -2772,12 +2809,11 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
     // (PR-11a-1 deleted the canonical whole-tree copy): its world + instance draw budget is relative_capacity, bounded by
     // max_splats and the view cap (renderer/hlod_world_instances.h, get_hlod_view_splat_cap() supplies the view cap).
     // Keep is_hlod_prepared_contract_current() in sync.
-    auto ensure_sort_capacity = [&](bool p_streaming, uint32_t p_capacity) {
+    auto ensure_sort_capacity = [&](uint32_t p_capacity) {
         SortBufferHandles existing_sort = subsystem_state.sorting_pipeline->get_buffer_handles();
-        // Streamed/edited worlds have no canonical publication to size their sort buffers. Node rows also need
-        // this publisher to size the combined world + objects domain, even for a whole-tree bundle.
-        if ((p_streaming || hlod_edit_committed_here() || region.row_splats != 0) &&
-                (!existing_sort.valid || existing_sort.capacity < p_capacity) && !state.hlod_prepared_snapshot.is_valid()) {
+        // PR-11a-3b-1: the route sizes its own sort buffers for every bundle it builds (streamed, edited, with node rows and
+        // a whole-tree world without objects alike). No canonical publication runs before it any more to size them.
+        if ((!existing_sort.valid || existing_sort.capacity < p_capacity) && !state.hlod_prepared_snapshot.is_valid()) {
             if (p_capacity > subsystem_state.sorting_pipeline->get_max_elements()) {
                 subsystem_state.sorting_pipeline->rebuild_sorter(p_capacity);
             }
@@ -2791,13 +2827,13 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
                 !existing_sort.valid || existing_sort.capacity < p_capacity) {
             state.hlod_reason = input->is_paged()
                     ? (!state.hlod_paged_provision_reason.is_empty() ? state.hlod_paged_provision_reason : String("hlod_paged_sort_allocation_failed"))
-                    : (hlod_edit_committed_here() ? String("hlod_edit_sort_allocation_failed") : String("canonical_sort_capacity_warmup"));
+                    : (hlod_edit_committed_here() ? String("hlod_edit_sort_allocation_failed") : String("hlod_sort_allocation_failed"));
             return false;
         }
         return true;
     };
     const bool prepared = is_hlod_prepared_contract_current();
-    if (prepared && !ensure_sort_capacity(state.hlod_streaming, relative_capacity)) { return 0; }
+    if (prepared && !ensure_sort_capacity(relative_capacity)) { return 0; }
     if (!prepared) {
         DeviceVramLedger &ledger = refresh_device_vram_ledger(state, rd);
         const uint64_t route_limit = ledger.limit();
@@ -2805,10 +2841,12 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
         const uint64_t atlas_limit = ledger.atlas_limit(atlas_override);
         const uint64_t record_stride = quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian);
         // The bundle's rows (row 0 the world, rows 1..N the node instances) and their packed assets were built above. A
-        // prepared bundle that stopped being current in between cannot lend its rows to a rebuild: release, rebuild next frame.
+        // prepared bundle that stopped being current in between cannot lend its rows to a rebuild: release, and rebuild in this
+        // frame (PR-11a-3b-1; the second attempt has no prepared snapshot and builds the rows above).
         if (reuse_prepared_rows) {
             release_hlod_resources();
             state.hlod_reason = "hlod_prepared_identity_or_readiness_changed";
+            r_retry = p_retry_allowed;
             return 0;
         }
         const uint32_t row_count = rows.count();
@@ -2818,8 +2856,9 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
                 test_hlod_publication_refuses(2) ||
 #endif
                 !get_hlod_owned_byte_upper_bound(device_bytes)) {
-            state.hlod_reason = (input->is_paged() && !state.hlod_paged_provision_reason.is_empty())
-                    ? state.hlod_paged_provision_reason : String("resource_ledger_warmup_or_unavailable");
+            // PR-11a-3b-1: a failed provisioning (no render target, scratch refused) is named for every world, not only a paged one.
+            const String &provision_reason = input->is_paged() ? state.hlod_paged_provision_reason : state.hlod_provision_reason;
+            state.hlod_reason = !provision_reason.is_empty() ? provision_reason : String("resource_ledger_warmup_or_unavailable");
             return 0;
         }
         // One ledger (ADR 4.5): the node assets (charged once per distinct asset), their rows and draw slots are inside
@@ -2880,11 +2919,12 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
         }
         const bool streaming = route == HlodRouteDecision::BUILD_STREAMED;
         const uint32_t sort_capacity = relative_capacity;
-        if (!ensure_sort_capacity(streaming, sort_capacity)) { return 0; }
+        if (!ensure_sort_capacity(sort_capacity)) { return 0; }
         // Sort allocation may have consumed headroom since route selection. Price the pool and reserve the
         // candidate against the live bytes, never the pre-sort measurement (including retired GPU buffers).
         if (!get_hlod_owned_byte_upper_bound(device_bytes)) {
-            state.hlod_reason = "resource_ledger_warmup_or_unavailable";
+            const String &provision_reason = input->is_paged() ? state.hlod_paged_provision_reason : state.hlod_provision_reason;
+            state.hlod_reason = !provision_reason.is_empty() ? provision_reason : String("resource_ledger_warmup_or_unavailable");
             return 0;
         }
         uint32_t stream_records = 0;
@@ -3047,19 +3087,29 @@ int GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) 
         const SortBufferHandles handles = subsystem_state.sorting_pipeline->get_buffer_handles();
         uint64_t after_bytes = UINT64_MAX;
         if (!get_hlod_owned_byte_upper_bound(after_bytes)) { after_bytes = UINT64_MAX; }
-        if (
+        // PR-11a-3b-1: the readiness check is split. An identity or generation that moved while the candidate was built
+        // (snapshot, device, sorter, rows, assets, grading, quantization, owner) discards the candidate and rebuilds once in
+        // this frame; missing sort buffers or a route over its byte limit are not cured by a rebuild and keep the key below.
+        const bool identity_changed =
 #ifdef TESTS_ENABLED
                 test_hlod_publication_refuses(5) ||
 #endif
-                !handles.valid || handles.capacity < sort_capacity || !input->is_current() ||
-                input != state.hlod_snapshot || input->source_data != get_scene_state().gaussian_data ||
+                !input->is_current() || input != state.hlod_snapshot || input->source_data != get_scene_state().gaussian_data ||
                 rd != get_device_state().rd || subsystem_state.sorting_pipeline->get_sort_resource_device() != rd ||
                 instance_generation != hlod_row_generation(director) ||
                 instance_asset_generation != director->get_instance_asset_generation_for_renderer(this) ||
                 grading_generation != state.instance_grading_defaults_generation.load(std::memory_order_relaxed) ||
                 quantized != g_quantization_config.per_chunk_quantization || owner_key != state.hlod_owner_key ||
                 (quantized && (position_bits != MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX) ||
-                        scale_bits != MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX) || quantize_scales != g_quantization_config.quantize_scales)) || after_bytes > route_limit) {
+                        scale_bits != MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX) || quantize_scales != g_quantization_config.quantize_scales));
+        if (identity_changed && p_retry_allowed) {
+            discard_streamer();
+            release_hlod_bundle(relative);
+            state.hlod_reason = "hlod_candidate_identity_changed";
+            r_retry = true;
+            return 0;
+        }
+        if (identity_changed || !handles.valid || handles.capacity < sort_capacity || after_bytes > route_limit) {
             discard_streamer();
             release_hlod_bundle(relative);
             state.hlod_reason = "hlod_candidate_readiness_or_memory_failed";
@@ -3108,9 +3158,10 @@ bool GaussianSplatRenderer::hlod_world_route_available() const {
             director->has_hlod_world_submission(this, state.hlod_owner_key);
 }
 
-int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reason, bool &r_applies) {
+int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reason, bool &r_applies, bool *r_retry) {
     auto &state = get_resource_state();
     r_applies = false;
+    if (r_retry) { *r_retry = false; }
     GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
     if (!director) {
         if (state.hlod_objects_only) { release_hlod_resources(); }
@@ -3204,7 +3255,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
         existing_sort = subsystem_state.sorting_pipeline->get_buffer_handles();
     }
     if (!existing_sort.valid || existing_sort.capacity < sort_capacity) {
-        state.hlod_reason = "canonical_sort_capacity_warmup";
+        state.hlod_reason = "hlod_sort_allocation_failed"; // A real allocation refusal, not a warm-up (PR-11a-3b-1).
         return 0;
     }
     DeviceVramLedger &ledger = refresh_device_vram_ledger(state, rd);
@@ -3217,7 +3268,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     const uint32_t row_count = rows.count();
     uint64_t device_bytes = 0;
     if (!get_hlod_owned_byte_upper_bound(device_bytes)) {
-        state.hlod_reason = "resource_ledger_warmup_or_unavailable";
+        state.hlod_reason = !state.hlod_provision_reason.is_empty() ? state.hlod_provision_reason : String("resource_ledger_warmup_or_unavailable");
         return 0;
     }
     const uint64_t candidate_bytes = hlod_bundle_bytes(world, true, quantized, relative_capacity, row_count, region);
@@ -3244,15 +3295,24 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     const SortBufferHandles handles = subsystem_state.sorting_pipeline->get_buffer_handles();
     uint64_t after_bytes = UINT64_MAX;
     if (!get_hlod_owned_byte_upper_bound(after_bytes)) { after_bytes = UINT64_MAX; }
-    if (!handles.valid || handles.capacity < sort_capacity || hlod_world_route_available() ||
+    // PR-11a-3b-1: split as in the world publisher. A world route that opened meanwhile is a route change and an identity or
+    // generation that moved is rebuilt: both retry in this frame (the caller decides the route again). Missing sort buffers
+    // or a route over its byte limit keep the key below.
+    const bool identity_changed = hlod_world_route_available() ||
             rd != get_device_state().rd || subsystem_state.sorting_pipeline->get_sort_resource_device() != rd ||
             instance_generation != hlod_row_generation(director) ||
             instance_asset_generation != director->get_instance_asset_generation_for_renderer(this) ||
             grading_generation != state.instance_grading_defaults_generation.load(std::memory_order_relaxed) ||
             quantized != g_quantization_config.per_chunk_quantization || owner_key != state.hlod_owner_key ||
             (quantized && (position_bits != MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX) ||
-                    scale_bits != MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX) || quantize_scales != g_quantization_config.quantize_scales)) ||
-            after_bytes > route_limit) {
+                    scale_bits != MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX) || quantize_scales != g_quantization_config.quantize_scales));
+    if (identity_changed && r_retry) {
+        release_hlod_bundle(relative);
+        state.hlod_reason = "hlod_candidate_identity_changed";
+        *r_retry = true;
+        return 0;
+    }
+    if (identity_changed || !handles.valid || handles.capacity < sort_capacity || after_bytes > route_limit) {
         release_hlod_bundle(relative);
         state.hlod_reason = "hlod_candidate_readiness_or_memory_failed";
         return 0;
@@ -3487,12 +3547,15 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     };
     Ref<TileRenderer> tile = tile_renderer_state.renderer;
     if (tile.is_null() || tile->get_active_device() != get_device_state().rd) { return fallback("tile_device_unavailable"); }
+    // The route's sort mode before anything below prices or allocates the overlap storage (its key width depends on it),
+    // and before prepare_hlod_scratch() requires it: no canonical frame sets it ahead of the route any more.
+    tile->enter_hlod_route_sort_mode();
     const uint64_t route_limit = hlod_route_limit_bytes(state, get_device_state().rd);
     uint64_t route_bytes = 0;
     if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return fallback("resource_ledger_unavailable"); }
     state.device_vram_ledger.admit_device_bytes(route_bytes);
     // #1472: the world's overlap seed, from its drawn budget and no longer from every leaf; the same value at every use
-    // below and in provision_paged_hlod_route().
+    // below and in provision_hlod_route_frame().
     const uint32_t world_overlap_seed = tile->clamp_hlod_overlap_records(
             gs_hlod_bundle::world_overlap_seed_records(world.leaves(), get_performance_settings().max_splats));
     // The frame's scratch request (admitted by prepare_hlod_scratch below). The scratch covers the atlas the frame draws
@@ -3647,7 +3710,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // canonical frames of path (c) that used to size it, whole-tree worlds and objects-only bundles. No world runs a
         // canonical frame, and prepare_hlod_scratch() refuses every frame whose size differs from the tile grid. Resize the grid to
         // THIS view before admitting its scratch, per view and per frame (two views of different sizes alternate here).
-        // provision_paged_hlod_route() keeps only the compositor scratch and the first overlap seed. This runs BEFORE the
+        // provision_hlod_route_frame() keeps only the compositor scratch and the first overlap seed. This runs BEFORE the
         // route limit refusal: a smaller view must be able to shrink a grid an earlier, larger view pushed over the limit,
         // or the route would stay refused for good. #1619: a grid whose allocation was refused reports (0,0), so the next
         // frame resizes again (one priced attempt per view and frame) instead of keeping a grid it cannot draw with.
@@ -4201,9 +4264,10 @@ bool GaussianSplatRenderer::test_set_per_chunk_quantization(bool p_enabled) {
     return previous;
 }
 
-void GaussianSplatRenderer::test_set_hlod_publication_failure(int p_failure) {
+void GaussianSplatRenderer::test_set_hlod_publication_failure(int p_failure, bool p_one_shot) {
     ERR_FAIL_COND(p_failure < 0 || p_failure > 5);
     get_resource_state().hlod_test_failure_hits.store(0, std::memory_order_relaxed);
+    get_resource_state().hlod_test_failure_one_shot.store(p_one_shot, std::memory_order_relaxed);
     get_resource_state().hlod_test_failure.store(p_failure, std::memory_order_release);
 }
 
@@ -4211,6 +4275,7 @@ bool GaussianSplatRenderer::test_hlod_publication_refuses(int p_failure) {
     auto &state = get_resource_state();
     if (state.hlod_test_failure.load(std::memory_order_acquire) != p_failure) { return false; }
     state.hlod_test_failure_hits.fetch_add(1, std::memory_order_relaxed);
+    if (state.hlod_test_failure_one_shot.load(std::memory_order_relaxed)) { state.hlod_test_failure.store(0, std::memory_order_release); }
     return true;
 }
 

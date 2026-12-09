@@ -639,7 +639,7 @@ void GaussianSplatRenderer::_bind_methods() {
     BIND_ENUM_CONSTANT(DEBUG_PREVIEW_RUNTIME_MODIFICATIONS);
 
 #ifdef TESTS_ENABLED
-    ClassDB::bind_method(D_METHOD("test_set_hlod_publication_failure", "failure"), &GaussianSplatRenderer::test_set_hlod_publication_failure);
+    ClassDB::bind_method(D_METHOD("test_set_hlod_publication_failure", "failure", "one_shot"), &GaussianSplatRenderer::test_set_hlod_publication_failure, DEFVAL(false));
     ClassDB::bind_method(D_METHOD("test_set_hlod_route_limit_override", "bytes"), &GaussianSplatRenderer::test_set_hlod_route_limit_override);
     ClassDB::bind_method(D_METHOD("test_set_hlod_hold_world_idle", "hold"), &GaussianSplatRenderer::test_set_hlod_hold_world_idle);
     ClassDB::bind_static_method("GaussianSplatRenderer", D_METHOD("test_set_per_chunk_quantization", "enabled"),

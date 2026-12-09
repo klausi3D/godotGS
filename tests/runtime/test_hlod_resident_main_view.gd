@@ -464,7 +464,7 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 	var before := await _wait_publication(world.gaussian_data, 2, true, "active", deadline, int(_metrics["orthographic_samples"][-1]["frame_count"]))
 	if before.is_empty():
 		return false
-	var failure_reasons := ["canonical_sort_capacity_warmup", "resource_ledger_warmup_or_unavailable", "hlod_candidate_memory_limit", "hlod_candidate_allocation_failed", "hlod_candidate_readiness_or_memory_failed"]
+	var failure_reasons := ["hlod_sort_allocation_failed", "resource_ledger_warmup_or_unavailable", "hlod_candidate_memory_limit", "hlod_candidate_allocation_failed", "hlod_candidate_readiness_or_memory_failed"]
 	for failure in range(1, 6):
 		deadline = _step_deadline()
 		_renderer.test_set_hlod_publication_failure(failure)

@@ -1349,7 +1349,10 @@ Contracts implemented:
   alone refused a step (`CutHistory::Result::record_demand`), since the storage is the cut's record budget.
   After the first seed the tile grid has one provisioner for paged and streamed worlds: the per-view block of
   `prepare_hlod_frame` (`hlod_view_grid_action`, from the D1 resize fix), which runs after the growth, so it reads the grown
-  overlap capacity. `provision_paged_hlod_route` keeps only the compositor scratch and that first seed. The first seed is
+  overlap capacity. `provision_hlod_route_frame` keeps only the compositor scratch and, for a paged world, that first seed.
+  Since PR-11a-3b-1 it runs before the publication of every frame the route can own (paged, whole-tree and objects-only):
+  the compositor scratch is what makes the route's byte ledger exist, so no world and no node scene warms up through the
+  resident direct publisher any more, and the route sizes its own sort buffers for every bundle it builds. The first seed is
   priced like the per-view one (the same clamp, bytes per record and `hlod_view_grid_action` decision against the route's
   ledger headroom) and refused before anything is allocated (`hlod_paged_overlap_seed_memory_limit`): unpriced, a tree of
   millions of leaves would seed GBs past the limit and then be refused (`route_memory_limit`) on every frame. Because the
