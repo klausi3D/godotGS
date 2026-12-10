@@ -259,8 +259,10 @@ var hierarchy =
     [ "GaussianSplatRenderer::HlodObjectsOnlyRequest", "structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html", null ],
     [ "gs_hlod_runtime::HlodPagePool", "classgs__hlod__runtime_1_1HlodPagePool.html", null ],
     [ "GaussianRenderFacadeState::ResourceState::HlodPendingCandidate", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html", null ],
+    [ "GaussianRenderFacadeState::ResourceState::HlodSplatValidation", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html", null ],
     [ "HlodViewIdentity", "structHlodViewIdentity.html", null ],
     [ "HlodViewOutcome", "structHlodViewOutcome.html", null ],
+    [ "GaussianRenderFacadeState::ResourceState::HlodWorldMinSlot", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html", null ],
     [ "ICuller", "classICuller.html", [
       [ "GPUCuller", "classGPUCuller.html", null ],
       [ "IHierarchicalCuller", "classIHierarchicalCuller.html", null ]

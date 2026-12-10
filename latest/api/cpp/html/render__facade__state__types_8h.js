@@ -4,6 +4,8 @@ var render__facade__state__types_8h =
     [ "GaussianRenderFacadeState::HlodBundle", "structGaussianRenderFacadeState_1_1HlodBundle.html", "structGaussianRenderFacadeState_1_1HlodBundle" ],
     [ "GaussianRenderFacadeState::ResourceState", "structGaussianRenderFacadeState_1_1ResourceState.html", "structGaussianRenderFacadeState_1_1ResourceState" ],
     [ "GaussianRenderFacadeState::ResourceState::HlodPendingCandidate", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate" ],
+    [ "GaussianRenderFacadeState::ResourceState::HlodSplatValidation", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation" ],
+    [ "GaussianRenderFacadeState::ResourceState::HlodWorldMinSlot", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot" ],
     [ "GaussianRenderFacadeState::ResourceState::HlodLightViewCut", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut" ],
     [ "GaussianRenderFacadeState::ResourceState::HlodLightViewStats", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats" ],
     [ "GaussianRenderFacadeState::ResourceState::ShadowLastPass", "structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass" ],

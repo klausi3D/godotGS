@@ -1,5 +1,10 @@
 var NAVTREEINDEX2 =
 {
+"classGSStartupTraceScope.html":[1,0,147],
+"classGSStartupTraceScope.html#a4574811ab046a55e0517ab8878731f41":[1,0,147,1],
+"classGSStartupTraceScope.html#adae6b249396b6ddc753a936c83edb8ce":[1,0,147,0],
+"classGaussianAtlasAllocator.html":[1,0,83],
+"classGaussianAtlasAllocator.html#a118ee53d752e340a3b6dabb08fde099c":[1,0,83,3],
 "classGaussianAtlasAllocator.html#a21d4ffda2e71c768a5718106f286e88d":[1,0,83,5],
 "classGaussianAtlasAllocator.html#a47f3460f08b6668324a468142140c32e":[1,0,83,6],
 "classGaussianAtlasAllocator.html#a4c1bd010f80c684f257e1a26b84fc86a":[1,0,83,11],
@@ -244,10 +249,5 @@ var NAVTREEINDEX2 =
 "classGaussianSplatAsset.html#abd1496756fb47f009cdb2929f2cf9723":[1,0,91,58],
 "classGaussianSplatAsset.html#ac83e73cad050dbdb33da8881aa8f3317":[1,0,91,75],
 "classGaussianSplatAsset.html#aca68337a130906ad4f4a907c642dae93":[1,0,91,21],
-"classGaussianSplatAsset.html#acbe6a325ae4132ddb96ff31294ead41c":[1,0,91,35],
-"classGaussianSplatAsset.html#acdcd97f2ff9eaa083e71e5720e1f1468":[1,0,91,1],
-"classGaussianSplatAsset.html#acdcd97f2ff9eaa083e71e5720e1f1468a5e76d132c6e8d2945188be0e0132c71e":[1,0,91,1,1],
-"classGaussianSplatAsset.html#acdcd97f2ff9eaa083e71e5720e1f1468abca622aa1e6c8a562c6e7a2cf85a865a":[1,0,91,1,0],
-"classGaussianSplatAsset.html#ace1e3f7f70ca5f55526d213fb6b86a10":[1,0,91,20],
-"classGaussianSplatAsset.html#ace56d24925333eb0031a6a1af942e7e6":[1,0,91,67]
+"classGaussianSplatAsset.html#acbe6a325ae4132ddb96ff31294ead41c":[1,0,91,35]
 };

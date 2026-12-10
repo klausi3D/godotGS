@@ -1,4 +1,6 @@
 var searchData=
 [
-  ['mode_0',['Mode',['../structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521ae',1,'gs_hlod::BakeParams']]]
+  ['maxsplatsadmission_0',['MaxSplatsAdmission',['../classGaussianSplatRenderer.html#ac0faac5bc9d69bf9c35ede587e9f9ead',1,'GaussianSplatRenderer']]],
+  ['maxsplatsrefusal_1',['MaxSplatsRefusal',['../namespacegs__hlod__budget.html#ace37f5f1e383f565ef446975cc9b783b',1,'gs_hlod_budget']]],
+  ['mode_2',['Mode',['../structgs__hlod_1_1BakeParams.html#af9298de602df447c0dc000e80bd521ae',1,'gs_hlod::BakeParams']]]
 ];

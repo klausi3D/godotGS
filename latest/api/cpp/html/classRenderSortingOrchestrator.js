@@ -11,6 +11,7 @@ var classRenderSortingOrchestrator =
     [ "get_sorting_state", "classRenderSortingOrchestrator.html#a77986185800ee47107829a39f2bc3491", null ],
     [ "initialize_sorting", "classRenderSortingOrchestrator.html#a9f67a291c0e271c2f7f9b9db723fbce2", null ],
     [ "invalidate_static_chunk_caches", "classRenderSortingOrchestrator.html#a245f1cfb9ecc9b3d82d2243c6f3f5a8f", null ],
+    [ "rebuild_gpu_sorter_beside", "classRenderSortingOrchestrator.html#afbb43182ec02af53e2a0328a907c5605", null ],
     [ "refresh_gpu_sorter", "classRenderSortingOrchestrator.html#ade21ae5d5a54e2500fa235d24991084f", null ],
     [ "run_sort_benchmark", "classRenderSortingOrchestrator.html#ac4fe45c468ad8c3fb5b2de3b8d801f7c", null ],
     [ "set_static_sort_cache_enabled", "classRenderSortingOrchestrator.html#abd49052a58b2a82d88de808b49153be3", null ],

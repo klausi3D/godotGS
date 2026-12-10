@@ -22,13 +22,14 @@ var searchData=
   ['note_5fexternal_5fframe_5fserial_19',['note_external_frame_serial',['../namespaceGaussianSplatting_1_1GpuPassTiming.html#a653952f17667d7dd7e105b3b5c13dcee',1,'GaussianSplatting::GpuPassTiming']]],
   ['note_5fhlod_5fshadow_5frows_5fcontract_5frefusal_20',['note_hlod_shadow_rows_contract_refusal',['../classGaussianSplatRenderer.html#a25b77ca3b2502147ba58a7b00368cd3f',1,'GaussianSplatRenderer']]],
   ['note_5fhlod_5fview_5frefusal_21',['note_hlod_view_refusal',['../classGaussianSplatRenderer.html#a33a8f130a5cdc8a794889025ecda66f5',1,'GaussianSplatRenderer']]],
-  ['note_5fsorted_5fframe_5fpublished_22',['note_sorted_frame_published',['../structGaussianSplatting_1_1TileGlobalSortResources.html#a028b9ecde5ff4e304ff2f7fc2fa52db9',1,'GaussianSplatting::TileGlobalSortResources']]],
-  ['note_5fsuccessful_5feviction_23',['note_successful_eviction',['../classResidencyBudgetController.html#a5d9c84875fa4408a8c57e7cb74204512',1,'ResidencyBudgetController']]],
-  ['notify_5fcamera_5fcut_24',['notify_camera_cut',['../classGaussianSplatRenderer.html#ac16caa34a9c48508f6c0f0bb8f41de48',1,'GaussianSplatRenderer']]],
-  ['notify_5fcompleted_25',['notify_completed',['../classIRenderThreadDispatcher.html#a32d4de0097c995128d5a25cec760da51',1,'IRenderThreadDispatcher::notify_completed()'],['../classRenderThreadDispatcher.html#a1e1f06d20b5cd03b8c6546ed94acc208',1,'RenderThreadDispatcher::notify_completed()']]],
-  ['notify_5ferror_26',['notify_error',['../classGaussianRenderingDiagnostics.html#a5a36234cec50b0ffab7190c21eef4e9c',1,'GaussianRenderingDiagnostics']]],
-  ['notify_5fframe_5fcompleted_27',['notify_frame_completed',['../classGaussianRenderingDiagnostics.html#a42e7186c4311f3a447ab9cc16e3db80c',1,'GaussianRenderingDiagnostics']]],
-  ['notify_5frecovery_28',['notify_recovery',['../classGaussianRenderingDiagnostics.html#a874efbca34267491288351432b723665',1,'GaussianRenderingDiagnostics']]],
-  ['notify_5frenderer_5fdebug_5fhud_5fsources_5fchanged_29',['notify_renderer_debug_hud_sources_changed',['../classGaussianSplatSceneDirector.html#a9b92e496f0329b5fc43add1ba4d4e5a8',1,'GaussianSplatSceneDirector']]],
-  ['notify_5frenderer_5fstate_5fchange_30',['notify_renderer_state_change',['../classInteractiveStateManager.html#af9a254dfe39b9932d06f165800a720ae',1,'InteractiveStateManager']]]
+  ['note_5fmax_5fsplats_5frefusal_22',['note_max_splats_refusal',['../classGaussianSplatRenderer.html#a3f9e6207e8248aef096ce1bc2cdff650',1,'GaussianSplatRenderer']]],
+  ['note_5fsorted_5fframe_5fpublished_23',['note_sorted_frame_published',['../structGaussianSplatting_1_1TileGlobalSortResources.html#a028b9ecde5ff4e304ff2f7fc2fa52db9',1,'GaussianSplatting::TileGlobalSortResources']]],
+  ['note_5fsuccessful_5feviction_24',['note_successful_eviction',['../classResidencyBudgetController.html#a5d9c84875fa4408a8c57e7cb74204512',1,'ResidencyBudgetController']]],
+  ['notify_5fcamera_5fcut_25',['notify_camera_cut',['../classGaussianSplatRenderer.html#ac16caa34a9c48508f6c0f0bb8f41de48',1,'GaussianSplatRenderer']]],
+  ['notify_5fcompleted_26',['notify_completed',['../classIRenderThreadDispatcher.html#a32d4de0097c995128d5a25cec760da51',1,'IRenderThreadDispatcher::notify_completed()'],['../classRenderThreadDispatcher.html#a1e1f06d20b5cd03b8c6546ed94acc208',1,'RenderThreadDispatcher::notify_completed()']]],
+  ['notify_5ferror_27',['notify_error',['../classGaussianRenderingDiagnostics.html#a5a36234cec50b0ffab7190c21eef4e9c',1,'GaussianRenderingDiagnostics']]],
+  ['notify_5fframe_5fcompleted_28',['notify_frame_completed',['../classGaussianRenderingDiagnostics.html#a42e7186c4311f3a447ab9cc16e3db80c',1,'GaussianRenderingDiagnostics']]],
+  ['notify_5frecovery_29',['notify_recovery',['../classGaussianRenderingDiagnostics.html#a874efbca34267491288351432b723665',1,'GaussianRenderingDiagnostics']]],
+  ['notify_5frenderer_5fdebug_5fhud_5fsources_5fchanged_30',['notify_renderer_debug_hud_sources_changed',['../classGaussianSplatSceneDirector.html#a9b92e496f0329b5fc43add1ba4d4e5a8',1,'GaussianSplatSceneDirector']]],
+  ['notify_5frenderer_5fstate_5fchange_31',['notify_renderer_state_change',['../classInteractiveStateManager.html#af9a254dfe39b9932d06f165800a720ae',1,'InteractiveStateManager']]]
 ];

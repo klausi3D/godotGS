@@ -97,12 +97,50 @@ Classes</h2></td></tr>
 <tr class="memitem:ObjectAdmissionInputs" id="r_ObjectAdmissionInputs"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__budget_1_1ObjectAdmissionInputs.html">ObjectAdmissionInputs</a></td></tr>
 <tr class="memitem:ObjectAdmission" id="r_ObjectAdmission"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__budget_1_1ObjectAdmission.html">ObjectAdmission</a></td></tr>
 </table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
+Enumerations</h2></td></tr>
+<tr class="memitem:ace37f5f1e383f565ef446975cc9b783b" id="r_ace37f5f1e383f565ef446975cc9b783b"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ace37f5f1e383f565ef446975cc9b783b">MaxSplatsRefusal</a> { <a class="el" href="#ace37f5f1e383f565ef446975cc9b783bab50339a10e1de285ac99d4c3990b8693">NONE</a>
+, <a class="el" href="#ace37f5f1e383f565ef446975cc9b783bae38b7fec9304db4f5bb2f6583202df1d">BELOW_COARSEST_CUT</a>
+, <a class="el" href="#ace37f5f1e383f565ef446975cc9b783bae11e63b44af21e28f86a4f385676fdf4">BELOW_COARSEST_CUT_MISSING_RESIDENCY</a>
+, <a class="el" href="#ace37f5f1e383f565ef446975cc9b783ba7bdf3fbdc097759d75e1e03f5e2a047e">ABOVE_ROUTE_RESERVE</a>
+ }</td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
-<tr class="memitem:a415210e76b0c49b76776f56d03e2a3cb" id="r_a415210e76b0c49b76776f56d03e2a3cb"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a415210e76b0c49b76776f56d03e2a3cb">sort_growth_bytes</a> (uint64_t p_sort_bytes, uint32_t p_capacity, uint32_t p_needed)</td></tr>
+<tr class="memitem:a582f889aed03a2833d71d74c47723acd" id="r_a582f889aed03a2833d71d74c47723acd"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a582f889aed03a2833d71d74c47723acd">sort_rebuild_bytes</a> (uint64_t p_sort_bytes, uint32_t p_capacity, uint32_t p_needed)</td></tr>
 <tr class="memitem:a2ce856ed05d82ccff1f5188bd38284c5" id="r_a2ce856ed05d82ccff1f5188bd38284c5"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__budget_1_1ObjectAdmission.html">ObjectAdmission</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2ce856ed05d82ccff1f5188bd38284c5">admit_registered_objects</a> (const <a class="el" href="structgs__hlod__budget_1_1ObjectAdmissionInputs.html">ObjectAdmissionInputs</a> &amp;p_in)</td></tr>
 <tr class="memitem:a89537781159cf31e1229cba4db8789ce" id="r_a89537781159cf31e1229cba4db8789ce"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a89537781159cf31e1229cba4db8789ce">object_admission_refusal_reason</a> (const <a class="el" href="structgs__hlod__budget_1_1ObjectAdmission.html">ObjectAdmission</a> &amp;p_admission)</td></tr>
+<tr class="memitem:a0c4fdb519ae825118f87dafbef956804" id="r_a0c4fdb519ae825118f87dafbef956804"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0c4fdb519ae825118f87dafbef956804">max_splats_refusal_reason</a> (<a class="el" href="#ace37f5f1e383f565ef446975cc9b783b">MaxSplatsRefusal</a> p_refusal)</td></tr>
 </table>
+<a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
+<a id="ace37f5f1e383f565ef446975cc9b783b" name="ace37f5f1e383f565ef446975cc9b783b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ace37f5f1e383f565ef446975cc9b783b">&#9670;&#160;</a></span>MaxSplatsRefusal</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="#ace37f5f1e383f565ef446975cc9b783b">gs_hlod_budget::MaxSplatsRefusal</a></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="ace37f5f1e383f565ef446975cc9b783bab50339a10e1de285ac99d4c3990b8693" name="ace37f5f1e383f565ef446975cc9b783bab50339a10e1de285ac99d4c3990b8693"></a>NONE&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="ace37f5f1e383f565ef446975cc9b783bae38b7fec9304db4f5bb2f6583202df1d" name="ace37f5f1e383f565ef446975cc9b783bae38b7fec9304db4f5bb2f6583202df1d"></a>BELOW_COARSEST_CUT&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="ace37f5f1e383f565ef446975cc9b783bae11e63b44af21e28f86a4f385676fdf4" name="ace37f5f1e383f565ef446975cc9b783bae11e63b44af21e28f86a4f385676fdf4"></a>BELOW_COARSEST_CUT_MISSING_RESIDENCY&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="ace37f5f1e383f565ef446975cc9b783ba7bdf3fbdc097759d75e1e03f5e2a047e" name="ace37f5f1e383f565ef446975cc9b783ba7bdf3fbdc097759d75e1e03f5e2a047e"></a>ABOVE_ROUTE_RESERVE&#160;</td><td class="fielddoc"></td></tr>
+</table>
+
+</div>
+</div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
 <a id="a2ce856ed05d82ccff1f5188bd38284c5" name="a2ce856ed05d82ccff1f5188bd38284c5"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a2ce856ed05d82ccff1f5188bd38284c5">&#9670;&#160;</a></span>admit_registered_objects()</h2>
@@ -117,6 +155,31 @@ Functions</h2></td></tr>
           <td class="memname"><a class="el" href="structgs__hlod__budget_1_1ObjectAdmission.html">ObjectAdmission</a> gs_hlod_budget::admit_registered_objects </td>
           <td>(</td>
           <td class="paramtype">const <a class="el" href="structgs__hlod__budget_1_1ObjectAdmissionInputs.html">ObjectAdmissionInputs</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_in</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0c4fdb519ae825118f87dafbef956804" name="a0c4fdb519ae825118f87dafbef956804"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0c4fdb519ae825118f87dafbef956804">&#9670;&#160;</a></span>max_splats_refusal_reason()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">const char * gs_hlod_budget::max_splats_refusal_reason </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#ace37f5f1e383f565ef446975cc9b783b">MaxSplatsRefusal</a></td>          <td class="paramname"><span class="paramname"><em>p_refusal</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
@@ -154,8 +217,8 @@ Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="a415210e76b0c49b76776f56d03e2a3cb" name="a415210e76b0c49b76776f56d03e2a3cb"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a415210e76b0c49b76776f56d03e2a3cb">&#9670;&#160;</a></span>sort_growth_bytes()</h2>
+<a id="a582f889aed03a2833d71d74c47723acd" name="a582f889aed03a2833d71d74c47723acd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a582f889aed03a2833d71d74c47723acd">&#9670;&#160;</a></span>sort_rebuild_bytes()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -164,7 +227,7 @@ Functions</h2></td></tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">uint64_t gs_hlod_budget::sort_growth_bytes </td>
+          <td class="memname">uint64_t gs_hlod_budget::sort_rebuild_bytes </td>
           <td>(</td>
           <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_sort_bytes</em></span>, </td>
         </tr>

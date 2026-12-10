@@ -149,7 +149,8 @@ Functions</h2></td></tr>
 <tr class="memitem:a516dfc9247839f48e871303ca79883ad" id="r_a516dfc9247839f48e871303ca79883ad"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a516dfc9247839f48e871303ca79883ad">pack_instance_rows</a> (const <a class="el" href="structgs__hlod__bundle_1_1Rows.html">Rows</a> &amp;p_rows, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region, LocalVector&lt; <a class="el" href="structInstanceDataGPU.html">InstanceDataGPU</a> &gt; &amp;r_packed)</td></tr>
 <tr class="memitem:a851658f14e579b533b96e30e59fbca30" id="r_a851658f14e579b533b96e30e59fbca30"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a851658f14e579b533b96e30e59fbca30">bundle_bytes</a> (uint64_t p_node_count, uint64_t p_records, bool p_relative, bool p_quantized, uint32_t p_capacity, uint32_t p_rows, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region)</td></tr>
 <tr class="memitem:a73e1a358a0b3d8534bec90592ed9f75f" id="r_a73e1a358a0b3d8534bec90592ed9f75f"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a73e1a358a0b3d8534bec90592ed9f75f">world_floor_splats</a> (uint64_t p_cap)</td></tr>
-<tr class="memitem:a8d21fb4e90c60b0db1b0c492cfd6c5c0" id="r_a8d21fb4e90c60b0db1b0c492cfd6c5c0"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8d21fb4e90c60b0db1b0c492cfd6c5c0">object_share_splats</a> (uint64_t p_cap, bool p_world_present=true)</td></tr>
+<tr class="memitem:a0e682feb207966eb2fb925bc9c069d6c" id="r_a0e682feb207966eb2fb925bc9c069d6c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0e682feb207966eb2fb925bc9c069d6c">world_keep_splats</a> (uint64_t p_cap, uint64_t p_world_min)</td></tr>
+<tr class="memitem:af97b4304b12b777669c0901bb216e89b" id="r_af97b4304b12b777669c0901bb216e89b"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af97b4304b12b777669c0901bb216e89b">object_share_splats</a> (uint64_t p_cap, bool p_world_present=true, uint64_t p_world_min=<a class="el" href="#a0501278f9c17f1e4e3dd9f8d72790338">WORLD_MIN_UNKNOWN</a>)</td></tr>
 <tr class="memitem:aebeacd0f06c3d498d8f69784d754b6cd" id="r_aebeacd0f06c3d498d8f69784d754b6cd"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aebeacd0f06c3d498d8f69784d754b6cd">world_floor_records</a> (double p_cap)</td></tr>
 <tr class="memitem:ae1e3300ff5045890136755c3b4799836" id="r_ae1e3300ff5045890136755c3b4799836"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae1e3300ff5045890136755c3b4799836">object_share_records</a> (double p_cap)</td></tr>
 <tr class="memitem:a6b9847f6bcac53659df7f0c213f0f635" id="r_a6b9847f6bcac53659df7f0c213f0f635"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6b9847f6bcac53659df7f0c213f0f635">object_share_records</a> (double p_view_cap, double p_storage, double p_world_need, bool p_world_present=true)</td></tr>
@@ -157,7 +158,9 @@ Functions</h2></td></tr>
 <tr class="memitem:af49a448e746707c3fdafd1783bd1b188" id="r_af49a448e746707c3fdafd1783bd1b188"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af49a448e746707c3fdafd1783bd1b188">world_plus_objects_overlap_records</a> (uint64_t p_world_need, double p_object_records)</td></tr>
 <tr class="memitem:ace189ac73a478e95713b25c5a32b927f" id="r_ace189ac73a478e95713b25c5a32b927f"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ace189ac73a478e95713b25c5a32b927f">world_plus_objects_overlap_growth</a> (uint64_t p_world_need, double p_object_records)</td></tr>
 <tr class="memitem:ac48033ad04b30efd84fd3d3c483f34b2" id="r_ac48033ad04b30efd84fd3d3c483f34b2"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac48033ad04b30efd84fd3d3c483f34b2">world_need_splats</a> (uint32_t p_leaf_count, int p_max_splats)</td></tr>
-<tr class="memitem:af20e824b1a29ed4fc07dbde0a2b7efb1" id="r_af20e824b1a29ed4fc07dbde0a2b7efb1"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af20e824b1a29ed4fc07dbde0a2b7efb1">relative_capacity</a> (uint32_t p_leaf_count, int p_max_splats, uint64_t p_view_cap, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region, bool p_world_present=true)</td></tr>
+<tr class="memitem:ab1f9ce99200efa51902112a2346a1ffa" id="r_ab1f9ce99200efa51902112a2346a1ffa"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab1f9ce99200efa51902112a2346a1ffa">relative_capacity</a> (uint32_t p_leaf_count, int p_max_splats, uint64_t p_view_cap, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region, bool p_world_present=true, uint64_t p_world_min=<a class="el" href="#a0501278f9c17f1e4e3dd9f8d72790338">WORLD_MIN_UNKNOWN</a>)</td></tr>
+<tr class="memitem:a83e8a57d541373009fad87bfc0c47e02" id="r_a83e8a57d541373009fad87bfc0c47e02"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a83e8a57d541373009fad87bfc0c47e02">splat_reserve</a> (uint64_t p_need, uint64_t p_view_cap)</td></tr>
+<tr class="memitem:adb1f3d619b558adf375eeb8502945891" id="r_adb1f3d619b558adf375eeb8502945891"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adb1f3d619b558adf375eeb8502945891">reserve_need</a> (uint32_t p_leaf_count, int p_max_splats, uint64_t p_view_cap, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region, bool p_world_present, uint64_t p_world_min)</td></tr>
 <tr class="memitem:a9e5a0a493a544b5e073c4489d0ff3d20" id="r_a9e5a0a493a544b5e073c4489d0ff3d20"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9e5a0a493a544b5e073c4489d0ff3d20">world_overlap_seed_records</a> (uint32_t p_leaf_count, int p_max_splats)</td></tr>
 <tr class="memitem:ae8daadd939292344b2453dfd79793ecb" id="r_ae8daadd939292344b2453dfd79793ecb"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae8daadd939292344b2453dfd79793ecb">world_demand_overlap_records</a> (double p_world_demand, double p_object_records)</td></tr>
 <tr class="memitem:a15a6c4c205b320df8da4a170a2dc8eee" id="r_a15a6c4c205b320df8da4a170a2dc8eee"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a15a6c4c205b320df8da4a170a2dc8eee">world_demand_overlap_growth</a> (uint32_t p_records)</td></tr>
@@ -176,6 +179,9 @@ Variables</h2></td></tr>
 <tr class="memitem:ace143557f0a0682c639d8d69cbe0c48e" id="r_ace143557f0a0682c639d8d69cbe0c48e"><td class="memItemLeft" align="right" valign="top">constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ace143557f0a0682c639d8d69cbe0c48e">WORLD_FLOOR_NUMERATOR</a> = 1</td></tr>
 <tr class="memitem:a5d07f490c6e2af20a636add3b5f612a6" id="r_a5d07f490c6e2af20a636add3b5f612a6"><td class="memItemLeft" align="right" valign="top">constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5d07f490c6e2af20a636add3b5f612a6">WORLD_FLOOR_DENOMINATOR</a> = 2</td></tr>
 <tr class="memitem:ad92285d4724b46921d5f4c82b4303eca" id="r_ad92285d4724b46921d5f4c82b4303eca"><td class="memItemLeft" align="right" valign="top">constexpr const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad92285d4724b46921d5f4c82b4303eca">INSTANCE_REFUSAL_REASON</a> = &quot;hlod_instance_reserve_exceeds_object_share&quot;</td></tr>
+<tr class="memitem:a0501278f9c17f1e4e3dd9f8d72790338" id="r_a0501278f9c17f1e4e3dd9f8d72790338"><td class="memItemLeft" align="right" valign="top">constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0501278f9c17f1e4e3dd9f8d72790338">WORLD_MIN_UNKNOWN</a> = UINT64_MAX</td></tr>
+<tr class="memitem:abc876149ccec3f3cdfbe78967b9dfad1" id="r_abc876149ccec3f3cdfbe78967b9dfad1"><td class="memItemLeft" align="right" valign="top">constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abc876149ccec3f3cdfbe78967b9dfad1">SPLAT_RESERVE_NUMERATOR</a> = 5</td></tr>
+<tr class="memitem:af6f76a7f9527f48a08fc05eb7b23fb99" id="r_af6f76a7f9527f48a08fc05eb7b23fb99"><td class="memItemLeft" align="right" valign="top">constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af6f76a7f9527f48a08fc05eb7b23fb99">SPLAT_RESERVE_DENOMINATOR</a> = 4</td></tr>
 <tr class="memitem:a86025d47eff86c4acb8e9b91948bfae8" id="r_a86025d47eff86c4acb8e9b91948bfae8"><td class="memItemLeft" align="right" valign="top">constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a86025d47eff86c4acb8e9b91948bfae8">WORLD_OVERLAP_RECORDS_PER_LEAF</a> = 50</td></tr>
 <tr class="memitem:a2b4edf47ebc32cbca8f264e5d690047a" id="r_a2b4edf47ebc32cbca8f264e5d690047a"><td class="memItemLeft" align="right" valign="top">constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2b4edf47ebc32cbca8f264e5d690047a">WORLD_OVERLAP_SEED_FLOOR_RECORDS</a> = uint64_t(1) &lt;&lt; 20</td></tr>
 </table>
@@ -722,8 +728,8 @@ Variables</h2></td></tr>
 
 </div>
 </div>
-<a id="a8d21fb4e90c60b0db1b0c492cfd6c5c0" name="a8d21fb4e90c60b0db1b0c492cfd6c5c0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a8d21fb4e90c60b0db1b0c492cfd6c5c0">&#9670;&#160;</a></span>object_share_splats()</h2>
+<a id="af97b4304b12b777669c0901bb216e89b" name="af97b4304b12b777669c0901bb216e89b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af97b4304b12b777669c0901bb216e89b">&#9670;&#160;</a></span>object_share_splats()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -739,7 +745,12 @@ Variables</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_world_present</em></span><span class="paramdefsep"> = </span><span class="paramdefval">true</span>&#160;)</td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_world_present</em></span><span class="paramdefsep"> = </span><span class="paramdefval">true</span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_world_min</em></span><span class="paramdefsep"> = </span><span class="paramdefval"><a class="el" href="#a0501278f9c17f1e4e3dd9f8d72790338">WORLD_MIN_UNKNOWN</a></span>&#160;)</td>
         </tr>
       </table>
   </td>
@@ -1038,8 +1049,8 @@ template&lt;typename Upload, typename Commit, typename Discard, typename Teardow
 
 </div>
 </div>
-<a id="af20e824b1a29ed4fc07dbde0a2b7efb1" name="af20e824b1a29ed4fc07dbde0a2b7efb1"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af20e824b1a29ed4fc07dbde0a2b7efb1">&#9670;&#160;</a></span>relative_capacity()</h2>
+<a id="ab1f9ce99200efa51902112a2346a1ffa" name="ab1f9ce99200efa51902112a2346a1ffa"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab1f9ce99200efa51902112a2346a1ffa">&#9670;&#160;</a></span>relative_capacity()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1070,7 +1081,61 @@ template&lt;typename Upload, typename Commit, typename Discard, typename Teardow
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_world_present</em></span><span class="paramdefsep"> = </span><span class="paramdefval">true</span>&#160;)</td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_world_present</em></span><span class="paramdefsep"> = </span><span class="paramdefval">true</span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_world_min</em></span><span class="paramdefsep"> = </span><span class="paramdefval"><a class="el" href="#a0501278f9c17f1e4e3dd9f8d72790338">WORLD_MIN_UNKNOWN</a></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="adb1f3d619b558adf375eeb8502945891" name="adb1f3d619b558adf375eeb8502945891"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adb1f3d619b558adf375eeb8502945891">&#9670;&#160;</a></span>reserve_need()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_bundle::reserve_need </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_leaf_count</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>p_max_splats</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_view_cap</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_region</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_world_present</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_world_min</em></span>&#160;)</td>
         </tr>
       </table>
   </td>
@@ -1134,6 +1199,35 @@ template&lt;typename Upload, typename Commit, typename Discard, typename Teardow
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_region</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a83e8a57d541373009fad87bfc0c47e02" name="a83e8a57d541373009fad87bfc0c47e02"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a83e8a57d541373009fad87bfc0c47e02">&#9670;&#160;</a></span>splat_reserve()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_bundle::splat_reserve </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_need</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_view_cap</em></span>&#160;)</td>
         </tr>
       </table>
   </td>
@@ -1335,6 +1429,35 @@ template&lt;typename Upload, typename Commit, typename Discard, typename Teardow
           <td>(</td>
           <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_cap</em></span></td><td>)</td>
           <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0e682feb207966eb2fb925bc9c069d6c" name="a0e682feb207966eb2fb925bc9c069d6c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0e682feb207966eb2fb925bc9c069d6c">&#9670;&#160;</a></span>world_keep_splats()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_bundle::world_keep_splats </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_cap</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_world_min</em></span>&#160;)</td>
         </tr>
       </table>
   </td>
@@ -1583,6 +1706,50 @@ template&lt;typename Upload, typename Commit, typename Discard, typename Teardow
 
 </div>
 </div>
+<a id="af6f76a7f9527f48a08fc05eb7b23fb99" name="af6f76a7f9527f48a08fc05eb7b23fb99"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af6f76a7f9527f48a08fc05eb7b23fb99">&#9670;&#160;</a></span>SPLAT_RESERVE_DENOMINATOR</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_bundle::SPLAT_RESERVE_DENOMINATOR = 4</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="abc876149ccec3f3cdfbe78967b9dfad1" name="abc876149ccec3f3cdfbe78967b9dfad1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abc876149ccec3f3cdfbe78967b9dfad1">&#9670;&#160;</a></span>SPLAT_RESERVE_NUMERATOR</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_bundle::SPLAT_RESERVE_NUMERATOR = 5</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a76c3e141a0274fdda01a26926fd6c51c" name="a76c3e141a0274fdda01a26926fd6c51c"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a76c3e141a0274fdda01a26926fd6c51c">&#9670;&#160;</a></span>WORLD_ASSET_ID</h2>
 
@@ -1660,6 +1827,28 @@ template&lt;typename Upload, typename Commit, typename Discard, typename Teardow
       <table class="memname">
         <tr>
           <td class="memname">uint32_t gs_hlod_bundle::WORLD_FLOOR_NUMERATOR = 1</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0501278f9c17f1e4e3dd9f8d72790338" name="a0501278f9c17f1e4e3dd9f8d72790338"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0501278f9c17f1e4e3dd9f8d72790338">&#9670;&#160;</a></span>WORLD_MIN_UNKNOWN</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_bundle::WORLD_MIN_UNKNOWN = UINT64_MAX</td>
         </tr>
       </table>
   </td>
