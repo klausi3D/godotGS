@@ -1205,8 +1205,15 @@ no owner decision.
     HLOD textures and compositor scratch at 512 x 512 by a GPU test.
   - Every pricing caller records the limit it priced with (test builds only). A GPU test checks that
     the objects-only publication, the world's publication and the frame price with `G`; a second
-    test shows the in-place region refresh refusing an object at `G` (K-M4, N-c3-5).
+    test shows the in-place region refresh pricing an object's admission with `G` (K-M4, N-c3-5).
+    A behavioural refusal at `G` is not reachable with the test worlds: `F` reserves the
+    screen-sized view, so a `G` that admits the world leaves tens of MiB beside the route's live bytes.
 - **Remaining** (not changed by c3):
+  - #1674 is not closed. The original mutation M-c2-4 (objects-only capacity from `max_splats`) now
+    ends in a refusal instead of a crash. M-c2-1 (the contract check's capacity from `max_splats`)
+    still crashes the process, in the present-target case "a world merged from tiles and baked out
+    of core", after a `publication_failed` brake. The draw-list bounds guard does not cover that
+    path; the crash site is not located yet (no symbols in the optimized build). Owner #1674.
   - Shadow caster coverage is not measured by N-c3-4 (no light casts splat shadows in its scene);
     owner #1613.
   - Release-first rebuilds still load their streamed world in place. This is a physical limit:
