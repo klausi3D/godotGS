@@ -1090,7 +1090,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	if (!failure.is_empty()) { FAIL(failure); return; }
 	const auto &state = renderer->get_resource_state();
 	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
-	REQUIRE(tile.is_valid());
+	if (tile.is_null()) { FAIL("the renderer has no tile renderer"); return; }
 	REQUIRE(tile->get_provisioned_viewport() == Vector2i(size.x, size.y));
 	const uint64_t textures = state.hlod_route_ledger.live_bytes(RouteOwnedLedger::TARGET_TEXTURES);
 	const uint64_t compositor = state.hlod_route_ledger.live_bytes(RouteOwnedLedger::COMPOSITOR);
@@ -1166,7 +1166,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	CHECK_MESSAGE(state.hlod_budget_classes.overlap >= peak * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, "R_F ",
 			state.hlod_budget_classes.overlap, " B after the re-admission, demand ", peak, " records");
 	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
-	REQUIRE(tile.is_valid());
+	if (tile.is_null()) { FAIL("the renderer has no tile renderer"); return; }
 	CHECK_MESSAGE(uint64_t(tile->get_allocated_overlap_capacity()) > seed_records, "storage ", tile->get_allocated_overlap_capacity());
 	CHECK(lit_pixels_in_rows(target, 0, size.y) > 0);
 
