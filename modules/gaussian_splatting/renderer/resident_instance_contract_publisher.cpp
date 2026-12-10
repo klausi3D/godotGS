@@ -3169,6 +3169,38 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
     hlod_route_ledger(state, rd);
 }
 
+// Review P-m6 (plan section 2.3): R_F is max(the seed at K_res, the demand the frames of this world measured). The admission
+// at install only knows the seed; a frame whose overlap demand exceeds R_F re-admits the installed world under the same G with
+// the measured peak (admit_hlod_world reads hlod_overlap_demand_peak_records), so a small world seen up close, whose demand
+// per leaf exceeds the seed, is not held at a record cap no frontier fits (hlod_bootstrap_infeasible). Only the same kind is
+// taken (a whole world never turns into a streamed one under its installed bundle); a refusal keeps R_F, which then bounds
+// the storage. One attempt per new peak of the world: a refused peak is not priced again every frame.
+bool GaussianSplatRenderer::readmit_hlod_world_for_overlap_demand() {
+    using namespace gs_hlod_budget;
+    auto &state = get_resource_state();
+    RenderingDevice *rd = get_device_state().rd;
+    const Ref<GaussianSplatHlodRuntimeData> snapshot = state.hlod_snapshot;
+    if (!rd || snapshot.is_null() ||
+            (state.hlod_world_admission != WorldAdmission::WHOLE && state.hlod_world_admission != WorldAdmission::STREAM)) { return false; }
+    const uint64_t world = uint64_t(snapshot->get_instance_id());
+    if (state.hlod_overlap_demand_peak_snapshot != world) { return false; }
+    if (state.hlod_overlap_readmit_snapshot == world && state.hlod_overlap_demand_peak_records <= state.hlod_overlap_readmit_peak_records) {
+        return false;
+    }
+    state.hlod_overlap_readmit_snapshot = world;
+    state.hlod_overlap_readmit_peak_records = state.hlod_overlap_demand_peak_records;
+    const WorldDecision decision = admit_hlod_world(snapshot, get_max_splats(), state.hlod_budget_g_setting_mb);
+    if (decision.kind != state.hlod_world_admission || decision.classes.g != state.hlod_budget_classes.g) {
+        ++state.hlod_overlap_readmission_refusals;
+        return false;
+    }
+    ++state.hlod_overlap_readmissions;
+    state.hlod_budget_classes = decision.classes;
+    state.hlod_budget_pool_stride_bytes = decision.pool_stride_bytes;
+    state.hlod_budget_pool_scratch_bytes_per_record = decision.pool_scratch_bytes_per_record;
+    return true;
+}
+
 String GaussianSplatRenderer::get_hlod_world_admission_reason() const {
     const auto &state = get_resource_state();
     return state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED ? state.hlod_world_admission_reason : String();
@@ -5221,12 +5253,17 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // Review P-m6 (plan section 2.3): an admitted world's overlap storage grows at most to R_F, the overlap share its class F
     // reserved; the headroom against G alone would let it grow into the pool's W. The demand is kept per world
     // (hlod_overlap_demand_peak_records) so the next admission of the same world prices R_F from max(seed, measured). Never a
-    // shrink: a request at or below the allocated storage is not a growth.
+    // shrink: a request at or below the allocated storage is not a growth. A demand above R_F re-admits the world with the
+    // measured peak first (readmit_hlod_world_for_overlap_demand: R_F = max(seed, measured) under the same G); only what
+    // that admission still refuses is bounded.
     const bool rf_applies = (state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE ||
                                     state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM) &&
             state.hlod_budget_classes.g == hlod_route_limit_bytes(state, get_device_state().rd);
-    const uint32_t rf_records = rf_applies ? uint32_t(MIN<uint64_t>(state.hlod_budget_classes.overlap / gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, UINT32_MAX)) :
-                                             UINT32_MAX;
+    const auto rf_records_of = [&]() {
+        return rf_applies ? uint32_t(MIN<uint64_t>(state.hlod_budget_classes.overlap / gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, UINT32_MAX)) :
+                            UINT32_MAX;
+    };
+    uint32_t rf_records = rf_records_of();
     bool rf_bound_counted = false;
     auto grow_overlap = [&](uint32_t p_exact, uint32_t p_padded, uint64_t p_headroom, uint64_t &r_growths) {
         const uint64_t peak_world = state.hlod_snapshot.is_valid() ? uint64_t(state.hlod_snapshot->get_instance_id()) : 0u;
@@ -5235,6 +5272,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             state.hlod_overlap_demand_peak_records = 0;
         }
         state.hlod_overlap_demand_peak_records = MAX<uint64_t>(state.hlod_overlap_demand_peak_records, p_exact);
+        if (p_exact > rf_records && readmit_hlod_world_for_overlap_demand()) { rf_records = rf_records_of(); }
         if (p_exact > rf_records) {
             if (!rf_bound_counted) {
                 rf_bound_counted = true;

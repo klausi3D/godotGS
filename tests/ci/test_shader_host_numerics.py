@@ -712,8 +712,19 @@ class ShadowCasterCurrentRowsTests(unittest.TestCase):
         # PR-11a-3b-1: the publication runs as attempts (a same-frame rebuild retries once); the refusal lives in the attempt,
         # and the outer publication must hand an attempt's result back unchanged when it does not retry.
         outer_body, _ = block_after(r"GaussianSplatRenderer::HlodPublishOutcome\s+GaussianSplatRenderer::try_publish_hlod_resident_contract\(String &r_reason\)", publisher)
-        self.assertRegex(outer_body, r"const\s+Outcome\s+result\s*=\s*try_publish_hlod_resident_contract_attempt\(r_reason,\s*true,\s*retry\);"
-                                     r"\s*if\s*\(\s*!retry\s*\)\s*\{\s*return\s+result;\s*\}")
+        handback = re.search(r"const\s+Outcome\s+result\s*=\s*try_publish_hlod_resident_contract_attempt\(r_reason,\s*true,\s*retry\);"
+                             r"\s*if\s*\(\s*!retry\s*\)\s*\{\s*return\s+(result|latch\(result\));\s*\}", outer_body)
+        self.assertIsNotNone(handback, "the outer publication must return the attempt's result when it does not retry")
+        if handback.group(1) != "result":
+            # PR-11a-3c4: the hand-back passes through the brake backoff latch, which records the brake and must return
+            # the outcome it is given, unchanged, on every path (no other return, no write to it).
+            latch_body, _ = block_after(r"const\s+auto\s+latch\s*=\s*\[&\]\(Outcome\s+p_result\)", outer_body)
+            returns = re.findall(r"\breturn\b[^;]*;", latch_body)
+            self.assertTrue(returns, "the backoff latch must return the outcome it is given")
+            for statement in returns:
+                self.assertRegex(statement, r"^return\s+p_result\s*;$", "the backoff latch must hand the outcome back unchanged")
+            self.assertNotRegex(latch_body, r"\bp_result\s*(?:[-+*/|&^]?=(?!=)|\+\+|--)",
+                                "the backoff latch must not change the outcome it hands back")
         for method, result in (("idle_hlod_bundle", "false"), ("publish_hlod_bundle", "false"),
                                ("try_publish_hlod_resident_contract_attempt", "Outcome::SHADOW_ROWS_REFUSED")):
             body, _ = block_after(r"(?:bool|GaussianSplatRenderer::HlodPublishOutcome)\s+GaussianSplatRenderer::" + method + r"\([^{}]*\)", publisher)

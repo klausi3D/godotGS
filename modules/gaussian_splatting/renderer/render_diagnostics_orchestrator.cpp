@@ -1833,6 +1833,10 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         // PR-11a-3c4: G at run time, the FRAME_OVER_BUDGET brake, its backoff latch and the pool hysteresis.
         stats["hlod_budget_readmissions"] = int64_t(resource_state.hlod_budget_readmissions);
         stats["hlod_budget_change_refusals"] = int64_t(resource_state.hlod_budget_change_refusals);
+        // Review P-m6: R_F from the measured overlap demand (re-admissions), and the frames it still bounded the storage.
+        stats["hlod_overlap_readmissions"] = int64_t(resource_state.hlod_overlap_readmissions);
+        stats["hlod_overlap_readmission_refusals"] = int64_t(resource_state.hlod_overlap_readmission_refusals);
+        stats["hlod_overlap_rf_bound_frames"] = int64_t(resource_state.hlod_overlap_rf_bound_frames);
         stats["hlod_budget_change_last_refusal"] = resource_state.hlod_budget_change_last_refusal;
         stats["hlod_frame_over_budget_frames"] = int64_t(resource_state.hlod_frame_over_budget_frames);
         stats["hlod_frame_over_budget_held_frames"] = int64_t(resource_state.hlod_frame_over_budget_held_frames);

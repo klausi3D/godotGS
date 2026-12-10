@@ -363,9 +363,16 @@ struct ResourceState {
     // Review P-m6 (plan section 2.3): the largest overlap-record demand the frames of the installed world asked for (also when
     // R_F bounded it), and the world it was measured for. The next admission of the same world prices R_F from
     // max(seed, this); a growth above R_F is bounded and counted (hlod_overlap_rf_bound_frames).
+    // A demand above R_F first re-admits the installed world under the same G with this peak (R_F = max(seed, measured)):
+    // admitted with the same kind, R_F, F and W follow (hlod_overlap_readmissions); refused, R_F stays and bounds the storage
+    // (hlod_overlap_readmission_refusals). One attempt per new peak of a world (hlod_overlap_readmit_peak_records).
     uint64_t hlod_overlap_demand_peak_records = 0;
     uint64_t hlod_overlap_demand_peak_snapshot = 0;
     uint64_t hlod_overlap_rf_bound_frames = 0;
+    uint64_t hlod_overlap_readmit_peak_records = 0;
+    uint64_t hlod_overlap_readmit_snapshot = 0;
+    uint64_t hlod_overlap_readmissions = 0;
+    uint64_t hlod_overlap_readmission_refusals = 0;
     bool hlod_device_guard_warned = false;
     // The prepared bundle's director generations (renderer/hlod_bundle_rows.h): the row generation names the uploaded row
     // content (a change re-uploads the rows), the asset-set generation what the bundle packs (a change rebuilds it).

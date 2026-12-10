@@ -976,6 +976,10 @@ public:
     gs_hlod_budget::WorldDecision admit_hlod_world(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats, int64_t p_setting_mb = -1);
     // PR-11a-3c4 (plan section 2.4): a changed G setting re-admits the installed world; refused, G_old stays (keyed).
     void readmit_hlod_world_for_budget_change();
+    // Review P-m6 (plan section 2.3, R_F = max(seed, measured)): an overlap demand above R_F re-admits the installed world
+    // under the same G with the measured peak. True when it was admitted with the same kind (R_F, F, W follow); false when
+    // refused, not admitted or already tried for this peak (R_F stays and bounds the storage).
+    bool readmit_hlod_world_for_overlap_demand();
     // Records the decision for the snapshot that is installed now (render stats hlod_budget_*; the editor warning).
     void apply_hlod_world_admission(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, const gs_hlod_budget::WorldDecision &p_decision);
     // The key of the installed world's refused admission, empty when it was admitted (GaussianSplatWorld3D warning, paged
