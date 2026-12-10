@@ -264,6 +264,10 @@ var annotated_dup =
       [ "RefusalInputs", "structgs__hlod__auto__route_1_1RefusalInputs.html", "structgs__hlod__auto__route_1_1RefusalInputs" ],
       [ "DemotionLatch", "structgs__hlod__auto__route_1_1DemotionLatch.html", "structgs__hlod__auto__route_1_1DemotionLatch" ]
     ] ],
+    [ "gs_hlod_budget", "namespacegs__hlod__budget.html", [
+      [ "ObjectAdmissionInputs", "structgs__hlod__budget_1_1ObjectAdmissionInputs.html", "structgs__hlod__budget_1_1ObjectAdmissionInputs" ],
+      [ "ObjectAdmission", "structgs__hlod__budget_1_1ObjectAdmission.html", "structgs__hlod__budget_1_1ObjectAdmission" ]
+    ] ],
     [ "gs_hlod_bundle", "namespacegs__hlod__bundle.html", [
       [ "Rows", "structgs__hlod__bundle_1_1Rows.html", "structgs__hlod__bundle_1_1Rows" ],
       [ "ContractChange", "structgs__hlod__bundle_1_1ContractChange.html", "structgs__hlod__bundle_1_1ContractChange" ],

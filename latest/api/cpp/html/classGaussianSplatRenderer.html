@@ -779,6 +779,10 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:af5532882d3981b8208f8113370d293dc" id="r_af5532882d3981b8208f8113370d293dc"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af5532882d3981b8208f8113370d293dc">prepare_hlod_light_view_casters</a> ()</td></tr>
 <tr class="memitem:aa80e27f9fc11c5bb1cd0e5a95b8649cb" id="r_aa80e27f9fc11c5bb1cd0e5a95b8649cb"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__light__view_1_1Caps.html">gs_shadow_light_view::Caps</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa80e27f9fc11c5bb1cd0e5a95b8649cb">hlod_light_view_caps</a> () const</td></tr>
 <tr class="memitem:a31e8e0a3c112daf12194d7b1e6a3f1b4" id="r_a31e8e0a3c112daf12194d7b1e6a3f1b4"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a31e8e0a3c112daf12194d7b1e6a3f1b4">hlod_row_generation</a> (const <a class="el" href="classGaussianSplatSceneDirector.html">GaussianSplatSceneDirector</a> *p_director) const</td></tr>
+<tr class="memitem:a37dee77d6f7fce9dbfed6ba6dbdae5c8" id="r_a37dee77d6f7fce9dbfed6ba6dbdae5c8"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a37dee77d6f7fce9dbfed6ba6dbdae5c8">hlod_admitted_asset_generation</a> (const <a class="el" href="classGaussianSplatSceneDirector.html">GaussianSplatSceneDirector</a> *p_director) const</td></tr>
+<tr class="memitem:ad111377f170c6ed2d917c91c2f984f68" id="r_ad111377f170c6ed2d917c91c2f984f68"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad111377f170c6ed2d917c91c2f984f68">hlod_build_admitted_rows</a> (const <a class="el" href="classGaussianSplatSceneDirector.html">GaussianSplatSceneDirector</a> *p_director, LocalVector&lt; <a class="el" href="structInstanceDataGPU.html">InstanceDataGPU</a> &gt; &amp;r_rows, LocalVector&lt; <a class="el" href="structInstanceGradingGPU.html">InstanceGradingGPU</a> &gt; &amp;r_grading, LocalVector&lt; uint64_t &gt; &amp;r_asset_ids, LocalVector&lt; uint64_t &gt; &amp;r_keys, bool p_empty_world_row=false) const</td></tr>
+<tr class="memitem:aa75b0f253f5ac9e345561c6f718a3d9c" id="r_aa75b0f253f5ac9e345561c6f718a3d9c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa75b0f253f5ac9e345561c6f718a3d9c">hlod_collect_admitted_assets</a> (const <a class="el" href="classGaussianSplatSceneDirector.html">GaussianSplatSceneDirector</a> *p_director, LocalVector&lt; <a class="el" href="structInstanceAssetRegistration.html">InstanceAssetRegistration</a> &gt; &amp;r_assets) const</td></tr>
+<tr class="memitem:a13f2017dd3fa36deb6235c18e230ded7" id="r_a13f2017dd3fa36deb6235c18e230ded7"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a13f2017dd3fa36deb6235c18e230ded7">hlod_admission_refusal_active</a> (const <a class="el" href="classGaussianSplatSceneDirector.html">GaussianSplatSceneDirector</a> *p_director) const</td></tr>
 <tr class="memitem:ad6071d7b2b4bc7642e1ca6f6b017c9cc" id="r_ad6071d7b2b4bc7642e1ca6f6b017c9cc"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad6071d7b2b4bc7642e1ca6f6b017c9cc">hlod_shadow_rows_latched</a> () const</td></tr>
 <tr class="memitem:a89e1cbd9ad13ec987a52e7072b3bbc01" id="r_a89e1cbd9ad13ec987a52e7072b3bbc01"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a89e1cbd9ad13ec987a52e7072b3bbc01">hlod_shadow_colour_refused</a> () const</td></tr>
 <tr class="memitem:a25b77ca3b2502147ba58a7b00368cd3f" id="r_a25b77ca3b2502147ba58a7b00368cd3f"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a25b77ca3b2502147ba58a7b00368cd3f">note_hlod_shadow_rows_contract_refusal</a> (const String &amp;p_site)</td></tr>
@@ -7997,6 +8001,102 @@ Usage</h2>
 <p>Returns true if there is valid rendered content available. </p>
 
 <p>Implements <a class="el" href="classIRendererDebug.html#a031b71b7fd27ea68b39e1ca9fb7d9c86">IRendererDebug</a>.</p>
+
+</div>
+</div>
+<a id="a13f2017dd3fa36deb6235c18e230ded7" name="a13f2017dd3fa36deb6235c18e230ded7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a13f2017dd3fa36deb6235c18e230ded7">&#9670;&#160;</a></span>hlod_admission_refusal_active()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatRenderer::hlod_admission_refusal_active </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classGaussianSplatSceneDirector.html">GaussianSplatSceneDirector</a> *</td>          <td class="paramname"><span class="paramname"><em>p_director</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a37dee77d6f7fce9dbfed6ba6dbdae5c8" name="a37dee77d6f7fce9dbfed6ba6dbdae5c8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a37dee77d6f7fce9dbfed6ba6dbdae5c8">&#9670;&#160;</a></span>hlod_admitted_asset_generation()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatRenderer::hlod_admitted_asset_generation </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classGaussianSplatSceneDirector.html">GaussianSplatSceneDirector</a> *</td>          <td class="paramname"><span class="paramname"><em>p_director</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ad111377f170c6ed2d917c91c2f984f68" name="ad111377f170c6ed2d917c91c2f984f68"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad111377f170c6ed2d917c91c2f984f68">&#9670;&#160;</a></span>hlod_build_admitted_rows()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::hlod_build_admitted_rows </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classGaussianSplatSceneDirector.html">GaussianSplatSceneDirector</a> *</td>          <td class="paramname"><span class="paramname"><em>p_director</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">LocalVector&lt; <a class="el" href="structInstanceDataGPU.html">InstanceDataGPU</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>r_rows</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">LocalVector&lt; <a class="el" href="structInstanceGradingGPU.html">InstanceGradingGPU</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>r_grading</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">LocalVector&lt; uint64_t &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>r_asset_ids</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">LocalVector&lt; uint64_t &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>r_keys</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_empty_world_row</em></span><span class="paramdefsep"> = </span><span class="paramdefval">false</span>&#160;) const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa75b0f253f5ac9e345561c6f718a3d9c" name="aa75b0f253f5ac9e345561c6f718a3d9c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa75b0f253f5ac9e345561c6f718a3d9c">&#9670;&#160;</a></span>hlod_collect_admitted_assets()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatRenderer::hlod_collect_admitted_assets </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classGaussianSplatSceneDirector.html">GaussianSplatSceneDirector</a> *</td>          <td class="paramname"><span class="paramname"><em>p_director</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">LocalVector&lt; <a class="el" href="structInstanceAssetRegistration.html">InstanceAssetRegistration</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>r_assets</em></span>&#160;) const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
 
 </div>
 </div>

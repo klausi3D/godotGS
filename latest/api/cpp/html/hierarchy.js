@@ -258,6 +258,7 @@ var hierarchy =
     [ "GaussianRenderFacadeState::ResourceState::HlodLightViewStats", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html", null ],
     [ "GaussianSplatRenderer::HlodObjectsOnlyRequest", "structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html", null ],
     [ "gs_hlod_runtime::HlodPagePool", "classgs__hlod__runtime_1_1HlodPagePool.html", null ],
+    [ "GaussianRenderFacadeState::ResourceState::HlodPendingCandidate", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html", null ],
     [ "HlodViewIdentity", "structHlodViewIdentity.html", null ],
     [ "HlodViewOutcome", "structHlodViewOutcome.html", null ],
     [ "ICuller", "classICuller.html", [
@@ -409,6 +410,8 @@ var hierarchy =
       [ "GaussianSplatSceneDirector", "classGaussianSplatSceneDirector.html", null ],
       [ "GaussianSplattingPerformanceMonitors", "classGaussianSplattingPerformanceMonitors.html", null ]
     ] ],
+    [ "gs_hlod_budget::ObjectAdmission", "structgs__hlod__budget_1_1ObjectAdmission.html", null ],
+    [ "gs_hlod_budget::ObjectAdmissionInputs", "structgs__hlod__budget_1_1ObjectAdmissionInputs.html", null ],
     [ "gs_hlod_bundle::ObjectDemand", "structgs__hlod__bundle_1_1ObjectDemand.html", null ],
     [ "gs_hlod_bundle::ObjectShare", "structgs__hlod__bundle_1_1ObjectShare.html", null ],
     [ "gs_hlod_bundle::ObjectTailPlacement", "structgs__hlod__bundle_1_1ObjectTailPlacement.html", null ],
