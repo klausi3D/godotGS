@@ -23,6 +23,7 @@
 #include <memory>
 
 class GsShadowCasterShaderRD;
+class GsShadowCasterArgsShaderRD;
 
 class GsSplatShadowCaster {
 public:
@@ -80,10 +81,21 @@ public:
 	static Vector<String> payload_defines(bool p_quantized);
 	uint64_t get_owned_buffer_bytes() const {
 		return uint64_t(row_cast_capacity) * sizeof(uint32_t) + (deformation_buffer.is_valid() ? sizeof(DeformationUniform) : 0) +
-				uint64_t(view_draw_capacity) * sizeof(DrawnNodeGPU);
+				uint64_t(view_draw_capacity) * sizeof(DrawnNodeGPU) + uint64_t(draw_args_capacity) * kDrawArgsBytes;
 	}
+	// Whether the last recorded draw issued per-record indirect draws (shaders/gs_shadow_caster_args.glsl) rather than the
+	// direct draw_count * stride instanced quads. Both cast the same depth; the indirect draw skips the empty slots.
+	bool last_draw_indirect() const { return last_indirect; }
+#ifdef TESTS_ENABLED
+	// Test-only: record the direct draw, the reference the indirect draw must match byte for byte.
+	void set_test_force_direct(bool p_direct) { test_force_direct = p_direct; }
+#endif
 
 private:
+	static constexpr uint32_t kDrawArgsBytes = 4 * sizeof(uint32_t); // VkDrawIndirectCommand.
+	bool _prepare_indirect(RenderingDevice *p_device, RID p_draw_list_buffer, const Inputs &p_inputs);
+	bool _ensure_draw_args_buffer(RenderingDevice *p_device, uint32_t p_records);
+	void _free_draw_args_buffer();
 	bool _ensure_shader(RenderingDevice *p_device, bool p_quantized, String &r_error);
 	void _free_shader();
 	bool _upload_row_casts(RenderingDevice *p_device, const LocalVector<uint32_t> &p_row_casts, String &r_error);
@@ -116,6 +128,19 @@ private:
 	RID view_draw_buffer;
 	uint32_t view_draw_capacity = 0;
 	GaussianSplatting::BufferOwnership view_draw_owner;
+	// Per-record indirect draw commands and the compute pass that writes them. The shader and pipeline follow the caster
+	// shader (_free_shader); the buffer grows to the largest list and is freed by clear() through its owner, on device
+	// replacement, or on a failed allocation.
+	std::unique_ptr<GsShadowCasterArgsShaderRD> args_shader_source;
+	RID args_shader;
+	RID args_pipeline;
+	RID draw_args_buffer;
+	uint32_t draw_args_capacity = 0;
+	GaussianSplatting::BufferOwnership draw_args_owner;
+	bool last_indirect = false;
+#ifdef TESTS_ENABLED
+	bool test_force_direct = false;
+#endif
 };
 
 #endif // GS_SHADOW_CASTER_H
