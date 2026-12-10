@@ -1483,49 +1483,49 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a frustum flip bu
 	}
 }
 
-// PR-11a-3c1 (review m2): the object admission's arithmetic, one boundary per term. live + tables + sort growth + scratch
+// PR-11a-3c1 (review m2): the object admission's arithmetic, one boundary per term. live + tables + new sort + scratch
 // must not exceed the limit: each case sits exactly on the limit (admitted) and one byte over it (refused) through one term.
 TEST_CASE("[GaussianSplatting][HLOD] object admission charges tables, sort growth and scratch against the limit, and refuses overflow (PR-11a-3c1)") {
 	using namespace gs_hlod_budget;
 	ObjectAdmissionInputs in;
-	in.limit = 10000;
+	in.limit = 14000;
 	in.live_bytes = 6000;
 	in.owned_cap = 1u << 20;
 	in.candidate_bundle_bytes = 1500; // Tables 500 over the 1000-byte retained atlas.
 	in.retained_atlas_bytes = 1000;
 	in.sort_bytes = 4000; // 10 bytes per element.
 	in.sort_capacity = 400;
-	in.needed_sort_capacity = 500; // Growth 100 elements = 1000 bytes.
+	in.needed_sort_capacity = 500; // A new sort of 500 elements next to the old one (PR-11a-3c2): 5000 bytes.
 	in.scratch_bytes_per_record = 100;
 	in.old_region_records = 10;
 	in.new_region_records = 35; // 25 added records = 2500 bytes.
 	ObjectAdmission a = admit_registered_objects(in);
-	CHECK(a.new_bytes == 500 + 1000 + 2500);
-	CHECK(a.required_bytes == 10000);
+	CHECK(a.new_bytes == 500 + 5000 + 2500);
+	CHECK(a.required_bytes == 14000);
 	CHECK(a.admitted);
 	CHECK(object_admission_refusal_reason(a) == nullptr);
 	SUBCASE("tables") {
 		in.candidate_bundle_bytes += 1;
 		a = admit_registered_objects(in);
-		CHECK(a.required_bytes == 10001);
+		CHECK(a.required_bytes == 14001);
 		CHECK_FALSE(a.admitted);
 		CHECK(String(object_admission_refusal_reason(a)) == String(INSTANCE_OVER_ROUTE_BUDGET));
 	}
 	SUBCASE("sort growth") {
 		in.needed_sort_capacity += 1; // One more element: 10 bytes.
 		a = admit_registered_objects(in);
-		CHECK(a.required_bytes == 10010);
+		CHECK(a.required_bytes == 14010);
 		CHECK_FALSE(a.admitted);
-		in.needed_sort_capacity = in.sort_capacity; // No growth: 1000 bytes fewer.
+		in.needed_sort_capacity = in.sort_capacity; // No growth: the 5000 bytes of a new sort fewer.
 		CHECK(admit_registered_objects(in).required_bytes == 9000);
 	}
 	SUBCASE("scratch") {
 		in.new_region_records += 1;
 		a = admit_registered_objects(in);
-		CHECK(a.required_bytes == 10100);
+		CHECK(a.required_bytes == 14100);
 		CHECK_FALSE(a.admitted);
 		in.new_region_records = 5; // Fewer records than before: no scratch.
-		CHECK(admit_registered_objects(in).required_bytes == 7500);
+		CHECK(admit_registered_objects(in).required_bytes == 11500);
 	}
 	SUBCASE("live bytes") {
 		in.live_bytes += 1;
@@ -1548,8 +1548,49 @@ TEST_CASE("[GaussianSplatting][HLOD] object admission charges tables, sort growt
 		CHECK(admit_registered_objects(bad).required_bytes == UINT64_MAX);
 		CHECK_FALSE(admit_registered_objects(bad).admitted);
 	}
-	CHECK(sort_growth_bytes(4000, 0, 500) == 0); // Nothing allocated yet: nothing to scale.
-	CHECK(sort_growth_bytes(4001, 400, 401) == 11); // Rounded up per element.
+	CHECK(sort_rebuild_bytes(4000, 0, 500) == 0); // Nothing allocated yet: nothing to scale.
+	CHECK(sort_rebuild_bytes(4001, 400, 401) == 401u * 11u); // The whole new sort, rounded up per element.
+	CHECK(sort_rebuild_bytes(4000, 400, 400) == 0); // Inside the capacity: nothing.
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] the splat reserve is a quarter above the need, padded and capped, and a validated world cut replaces the half floor (PR-11a-3c2)") {
+	// K_res = max(need, min(pad(ceil(need x 5/4)), max(C, need))).
+	CHECK(SPLAT_RESERVE_NUMERATOR * 4u == SPLAT_RESERVE_DENOMINATOR * 5u);
+	CHECK(splat_reserve(1000u, 1000000u) == 2048u); // ceil(1250) padded to the next power of two.
+	CHECK(splat_reserve(1000u, 1000000u) == GaussianSplatting::get_sort_padding(1250u).padded_elements);
+	CHECK(splat_reserve(1000u, 1500u) == 1500u); // Capped by the view's cap ...
+	CHECK(splat_reserve(1000u, 1000u) == 1000u);
+	CHECK(splat_reserve(2000u, 1500u) == 2000u); // ... but never below the need.
+	CHECK(splat_reserve(0u, 1000000u) == 256u); // An empty need still reserves one sort workgroup.
+	for (uint64_t need : { 1ull, 7ull, 255ull, 256ull, 257ull, 4095ull, 100000ull, 999999ull }) {
+		for (uint64_t cap : { 1ull, 300ull, 5000ull, 2000000ull }) {
+			const uint64_t k = splat_reserve(need, cap);
+			CHECK(k >= need);
+			CHECK(k <= MAX(cap, need));
+			if (cap >= 2 * need + 512) {
+				CHECK(k >= (need * 5 + 3) / 4); // The quarter fits under a roomy cap.
+			}
+		}
+	}
+	// The need is the relative capacity: the reserved tail is not counted (the tail is placed from the capacity).
+	InstanceRegion region;
+	region.row_splats = 300;
+	region.reserved_records = 1u << 20;
+	CHECK(reserve_need(5000u, 1000, 1000000u, region, true, 40u) == relative_capacity(5000u, 1000, 1000000u, region, true, 40u));
+
+	// Objects first, the world's validated coarsest cut as the floor (plan section 2.2, C-M5).
+	CHECK(world_keep_splats(1000u, WORLD_MIN_UNKNOWN) == 500u); // Not validated yet: the half floor.
+	CHECK(object_share_splats(1000u, true, WORLD_MIN_UNKNOWN) == 500u);
+	CHECK(object_share_splats(1000u, true, 40u) == 960u); // A small cut leaves the objects more than half ...
+	CHECK(object_share_splats(1000u, true, 800u) == 200u); // ... a large one less than half (the control).
+	CHECK(object_share_splats(1000u, true, 5000u) == 0u); // Never below zero.
+	CHECK(object_share_splats(1000u, false, 800u) == 1000u); // No world: the whole cap.
+	region.reserved_records = 0;
+	region.row_splats = 2000;
+	CHECK(relative_capacity(5000u, 1000, 1000u, region, true, 40u) == 1000u); // World 1000 + objects 960, capped at C.
+	CHECK(relative_capacity(5000u, 100, 1000u, region, true, 40u) == 1000u);
+	CHECK(relative_capacity(5000u, 100, 1000u, region, true, 800u) == 300u); // World 100 + objects 200.
+	CHECK(relative_capacity(5000u, 100, 1000u, region, true, WORLD_MIN_UNKNOWN) == 600u); // World 100 + objects 500.
 }
 
 } // namespace TestHlodWorldInstances

@@ -1118,6 +1118,10 @@
 		</member>
 		<member name="max_splats" type="int" setter="set_max_splats" getter="get_max_splats" default="1000000">
 			Hard limit on visible splats per frame. Excess splats are culled by importance.
+			On the HLOD route the value is checked before it is set, and a refused value leaves the previous one in place:
+			- A value smaller than the world's coarsest complete cut (with LOD off: smaller than its leaves) is refused with [code]max_splats_below_coarsest_cut[/code], or [code]max_splats_below_coarsest_cut:missing_residency[/code] while the nodes that cut needs are not streamed in yet. The same check runs for a quality preset, for switching LOD off, and before a world submission is installed.
+			- When a world is admitted, the route fixes a splat reserve of about 5/4 of what the world and its objects need (render stat [code]hlod_route_splat_reserve[/code]). A value within the reserve rebuilds nothing. A larger value builds a new sort next to the old one if both fit the route's memory limit; otherwise it is refused with [code]max_splats_above_route_reserve[/code].
+			A refusal is printed once per value and counted in the render stats [code]max_splats_refusals[/code] and [code]max_splats_last_refusal[/code]. Setting a refused value again does no work until the world, its objects or the reserve change.
 		</member>
 		<member name="frustum_culling" type="bool" setter="set_frustum_culling" getter="get_frustum_culling" default="true">
 			Enables frustum culling of splats outside the camera view.

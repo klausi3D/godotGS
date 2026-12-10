@@ -3,7 +3,8 @@
 Source/wiring contracts only; not runtime or GPU evidence. The key set is derived from the four functions that
 decide whether a setup can take the HLOD route, from the LOD-off leaves-cut verdict (one-route PR-7, OD-3), from the
 in-core auto-tree refusal (one-route PR-6), from the causes of the route's emergency brake and from the route's per-frame
-provisioning refusals (PR-11a-3b-2), and from the object admission at registration (PR-11a-3c1); nine sources in all
+provisioning refusals (PR-11a-3b-2), from the object admission at registration (PR-11a-3c1) and from the max_splats
+refusal on the route (PR-11a-3c2); ten sources in all
 (docs/reference/hlod_refusal_owners.json names them), so the table
 cannot drift: a new key without a row fails, and so does a row whose key no source emits any more. A source that
 returns anything other than a string literal or nullptr fails too, because its keys could not be derived.
@@ -106,6 +107,12 @@ def object_admission_refusal_keys():
                              "object_admission_refusal_reason()")
 
 
+def max_splats_refusal_keys():
+    # PR-11a-3c2: a max_splats value (setter, preset, LOD off, world contract) the route refused; the old value stays.
+    return returned_literals(source_body(BUDGET_CLASSES, "inline const char *max_splats_refusal_reason("),
+                             "max_splats_refusal_reason()")
+
+
 def provision_refusal_keys(code=None):
     # PR-11a-3b-2: provision_hlod_route_frame() refuses through refuse("<paged key>", "<key>"); both keys are derived. A
     # call with anything but two string literals fails, because its keys could not be derived.
@@ -159,6 +166,7 @@ def derived_rows():
     rows.update(("hlod_emergency_brake_cause", key) for key in emergency_brake_cause_keys())
     rows.update(("hlod_route_provision_refusal", key) for key in provision_refusal_keys())
     rows.update(("hlod_object_admission_refusal", key) for key in object_admission_refusal_keys())
+    rows.update(("hlod_max_splats_refusal", key) for key in max_splats_refusal_keys())
     return rows
 
 
@@ -192,7 +200,8 @@ class HlodRefusalTable(unittest.TestCase):
         # test_painterly_is_refused_renderer_wide_not_by_the_route pins that it emits nothing.
         for source in ("hlod_streaming_unsupported_reason", "plan_world",
                        "hlod_shadow_route_refusal", "hlod_lod_off_refusal", "hlod_resident_auto_tree_refusal",
-                       "hlod_emergency_brake_cause", "hlod_route_provision_refusal", "hlod_object_admission_refusal"):
+                       "hlod_emergency_brake_cause", "hlod_route_provision_refusal", "hlod_object_admission_refusal",
+                       "hlod_max_splats_refusal"):
             self.assertTrue(any(s == source for s, _ in derived), f"no key derived from {source}")
         table = {(row["source"], row["key"]) for row in load_table()["rows"]}
         self.assertEqual(len(table), len(load_table()["rows"]), "duplicate (source, key) rows in the owner table")
@@ -324,6 +333,22 @@ class HlodRefusalTable(unittest.TestCase):
         paged_inputs = set(re.findall(r"\bbase\s*==\s*" + LITERAL, paged))
         self.assertTrue(paged_inputs, "the parser no longer sees hlod_paged_reason_key()'s mappings")
         self.assertEqual(sorted(paged_inputs - emitted), [], "hlod_paged_reason_key() maps reasons no source emits")
+
+    def test_max_splats_refusals_are_wired_and_published(self):
+        # PR-11a-3c2: every key is produced through max_splats_refusal_reason() by the validation and the reserve admission,
+        # every refusal goes through note_max_splats_refusal(), and both counters are published render stats. A deleted
+        # call leaves the key in the table but never emitted.
+        publisher = strip_comments(PUBLISHER.read_text(encoding="utf-8"))
+        for refusal in ("BELOW_COARSEST_CUT", "BELOW_COARSEST_CUT_MISSING_RESIDENCY", "ABOVE_ROUTE_RESERVE"):
+            self.assertRegex(publisher, r"MaxSplatsRefusal::" + refusal + r"\b", f"publisher wiring {refusal}")
+        note = body(publisher, "void GaussianSplatRenderer::note_max_splats_refusal(int64_t p_value, const String &p_reason) {")
+        for token in ("++state.max_splats_refusals;", "state.max_splats_last_refusal = p_reason;", "ERR_PRINT("):
+            self.assertIn(token, note)
+        quality = strip_comments((MODULE / "renderer/render_quality_orchestrator.cpp").read_text(encoding="utf-8"))
+        self.assertIn("renderer->note_max_splats_refusal(p_count, reason);", quality)
+        diagnostics = strip_comments(DIAGNOSTICS.read_text(encoding="utf-8"))
+        for stat in ("max_splats_refusals", "max_splats_last_refusal"):
+            self.assertEqual(diagnostics.count(f'stats["{stat}"]'), 1, stat)
 
     def test_parsers_fail_closed(self):
         with self.assertRaises(AssertionError):

@@ -362,6 +362,24 @@ static bool _republish_instance_sort_buffers_if_changed(GaussianSplatRenderer *p
 	return true;
 }
 
+bool RenderSortingOrchestrator::rebuild_gpu_sorter_beside(uint32_t p_capacity, const char *p_context) {
+	GaussianSplatRenderer::FrameStateProvider state_provider(renderer);
+	GaussianSplatRenderer::IFrameMutationAccess &state_mut = state_provider;
+	GaussianRenderState::SortingState &sorting_state = state_mut.get_sorting_state_mut();
+	RenderingDevice *render_device = device_state ? device_state->rd : nullptr;
+	if (!sorting_pipeline || !render_device || sorting_pipeline->get_sort_resource_device() != render_device) {
+		return false;
+	}
+	const SortBufferHandles sort_handles_before = sorting_pipeline->get_buffer_handles();
+	if (!sorting_pipeline->rebuild_sorter_beside(p_capacity)) {
+		return false;
+	}
+	sorting_state.gpu_sorter = sorting_pipeline->get_sorter();
+	sorting_state.sorter_needs_rebuild = false;
+	_republish_instance_sort_buffers_if_changed(renderer, sorting_pipeline, render_device, state_mut, sort_handles_before, p_context);
+	return true;
+}
+
 void RenderSortingOrchestrator::refresh_gpu_sorter(const char *p_context) {
 	GaussianSplatRenderer::FrameStateProvider state_provider(renderer);
 	const GaussianSplatRenderer::IFrameStateView &state_view = state_provider;
@@ -404,7 +422,10 @@ void RenderSortingOrchestrator::refresh_gpu_sorter(const char *p_context) {
 	// single funnel every sorter_needs_rebuild trigger goes through.
 	const SortBufferHandles sort_handles_before = sorting_pipeline ? sorting_pipeline->get_buffer_handles() : SortBufferHandles();
 
-	uint32_t capacity = MAX<uint32_t>(local_performance_settings.max_splats,
+	// PR-11a-3c2 (plan section 2.2, P-M3): on the HLOD route the sort is sized from the route's splat reserve K_res, not from
+	// max_splats, so a cap change inside the reserve never reaches a rebuild through this funnel. Off the route, unchanged.
+	const uint32_t route_reserve = renderer ? renderer->hlod_route_splat_reserve() : 0u;
+	uint32_t capacity = MAX<uint32_t>(route_reserve > 0 ? route_reserve : uint32_t(MAX(0, local_performance_settings.max_splats)),
 			local_test_data_state.positions.size());
 	// #984 review: the instance route's capacity is the PUBLISHED requirement (instances x
 	// dispatch chunks x max chunk splats, resident_instance_contract_publisher.cpp), which the
@@ -1639,6 +1660,10 @@ void RenderSortingOrchestrator::force_sort_for_view(const Transform3D &p_world_t
 
 void GaussianSplatRenderer::refresh_gpu_sorter(const char *p_context) {
 	sorting_orchestrator->refresh_gpu_sorter(p_context);
+}
+
+bool GaussianSplatRenderer::rebuild_gpu_sorter_beside(uint32_t p_capacity, const char *p_context) {
+	return sorting_orchestrator && sorting_orchestrator->rebuild_gpu_sorter_beside(p_capacity, p_context);
 }
 
 void GaussianSplatRenderer::initialize_sorting() {

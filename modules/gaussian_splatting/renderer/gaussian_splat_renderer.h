@@ -712,6 +712,14 @@ public:
     // p_request_id comes FIRST: see the argument-order contract on
     // IRenderThreadDispatcher::dispatch_call_on_render_thread_blocking().
     void _set_max_splats_on_render_thread(uint64_t p_request_id, int p_count);
+    void _set_quality_preset_on_render_thread(uint64_t p_request_id, const String &p_preset);
+    void _set_lod_enabled_on_render_thread(uint64_t p_request_id, bool p_enabled);
+    // PR-11a-3c2 (plan section 2.2, C-M4/P-m11): the last max_splats value the render thread refused (0: none) and whether
+    // switching LOD off was refused, read on the main thread before dispatching: GaussianSplatNode3D re-applies its settings
+    // every frame, and a refused value must not cost a blocking render-thread round each time. Cleared when the world, its
+    // objects or the reserve change (clear_max_splats_refusal_latch).
+    std::atomic<int> last_refused_max_splats{ 0 };
+    std::atomic<bool> last_refused_lod_off{ false };
     void _set_gaussian_data_on_render_thread(uint64_t p_request_id, const Ref<::GaussianData> &p_data);
     void _set_file_backed_payload_source_on_render_thread(uint64_t p_request_id, const Ref<ChunkPayloadSource> &p_source);
     void _force_sort_for_view_on_render_thread(uint64_t p_request_id, const Transform3D &p_world_to_camera_transform);
@@ -1014,6 +1022,71 @@ public:
     // PR1b: the view's splat cap C_view the node instances reserve from: the world contract's pre-clamp cap while
     // max_splats still holds the contract's clamped value, otherwise max_splats itself (an explicit set_max_splats wins).
     uint32_t get_hlod_view_splat_cap() const;
+    // PR-11a-3c2 (plan section 2.2): max_splats on the HLOD route.
+    // - The route's splat reserve K_res while a prepared bundle of the world (or objects-only bundle) it was admitted for
+    //   exists, else 0 (off the route: max_splats sizes the sort as before). Render thread.
+    uint32_t hlod_route_splat_reserve() const;
+    // - The validation of a splat budget against the world's real cut: the production selector (gs_hlod_runtime::CutHistory,
+    //   the one ViewSet::select runs per instance) on the installed (served) snapshot with the route's residency, frustum off
+    //   (every node visible) and no refinement wish, so it selects the coarsest complete cut that fits p_splats (LOD off: the
+    //   leaves cut, renderer/hlod_lod_off_cut.h, which must hold every leaf). Valid when the selector says COMPLETE or EMPTY;
+    //   otherwise r_reason is max_splats_below_coarsest_cut (or ...:missing_residency). No world on the route: valid.
+    //   Cached; never called in a frame (setters and loads only). r_selected_splats: the selected cut's splats.
+    bool hlod_validate_splat_budget(uint64_t p_splats, bool p_lod_enabled, String &r_reason, uint64_t *r_selected_splats = nullptr);
+    // - A world contract's budget, checked before anything of the contract is installed (K5): its snapshot, max_splats and
+    //   LOD mode as one pair. True when the contract has no world on the route.
+    bool hlod_validate_contract_splat_budget(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats, bool p_lod_enabled,
+            String &r_reason);
+    // - What set_max_splats / a preset may do with a new value: OFF_ROUTE (no reserve: the legacy sorter refresh), WITHIN_RESERVE
+    //   (accepted, nothing is rebuilt), REGROWN (above K_res: owner decision 10, a sort of the new reserve was built next to the
+    //   old one inside the route's limit and K_res rose), REFUSED (r_reason: max_splats_below_coarsest_cut[...] or
+    //   max_splats_above_route_reserve when the sort beside the old one does not fit). Render thread.
+    enum class MaxSplatsAdmission { OFF_ROUTE, WITHIN_RESERVE, REGROWN, REFUSED };
+    MaxSplatsAdmission hlod_admit_max_splats(int p_count, bool p_lod_enabled, String &r_reason);
+    // - A refused value: counted (render stats max_splats_refusals, max_splats_last_refusal), printed once per value, and
+    //   latched for the main thread so a node re-applying it every frame does not dispatch a render-thread round each time.
+    void note_max_splats_refusal(int64_t p_value, const String &p_reason);
+    void clear_max_splats_refusal_latch();
+    // - The world's coarsest cut, the floor of the object share (gs_hlod_bundle::object_share_splats): the validated one for
+    //   a LOD mode (WORLD_MIN_UNKNOWN when no validation ran for this snapshot and mode), and the one the route uses, never
+    //   below the floor its splat reserve was fixed with (hlod_world_min_for: only the reserve of that world key; final review
+    //   M-A) (hlod_world_min_splats: the prepared bundle and the current LOD mode).
+    uint64_t hlod_world_min_validated(bool p_lod_enabled) const;
+    uint64_t hlod_world_min_for(bool p_lod_enabled, uint64_t p_world_key) const;
+    // - The reserve key of the prepared bundle (its snapshot's instance id, HLOD_OBJECTS_ONLY_RESERVE_KEY, or 0).
+    uint64_t hlod_prepared_reserve_key() const;
+    uint64_t hlod_world_min_splats() const;
+    // - Review D1: whether raising the reserve to p_capacity fits the route's limit L with the old bundle and sort still live:
+    //   live + the new bundle's tables (hlod_bundle_bytes at p_capacity, the atlas kept) + the whole new sort + the frame
+    //   scratch growth. r_required: what it adds up to. Render thread.
+    bool hlod_reserve_growth_fits(uint32_t p_capacity, uint64_t *r_required = nullptr);
+    // - The reserve need of max_splats p_count (gs_hlod_bundle::reserve_need with the view cap and the route's world floor)
+    //   and the reserve decision 10 would fix for it.
+    uint32_t hlod_reserve_need_for(int p_count, bool p_lod_enabled, uint64_t &r_world_min, uint32_t &r_new_reserve) const;
+    // - Review M1: drops the refusal latches once the LOD mode or the residency they were refused under changed (per frame).
+    void hlod_release_stale_refusal_latch();
+    void hlod_arm_refusal_latch(bool p_lod_enabled);
+    // - Review M3: a world contract's max_splats against the reserve of the bundle it keeps (the same snapshot), with its view
+    //   cap, BEFORE any of its setters runs. False (r_reason set): refused, nothing changed.
+    bool hlod_admit_contract_max_splats(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats, bool p_lod_enabled,
+            int p_view_max_splats, String &r_reason);
+    // - Bundle capacity from the reserve (K_res, or what a new admission would fix) for a bundle of `p_world_key`.
+    uint32_t hlod_splat_capacity(uint32_t p_leaf_count, uint64_t p_world_key, const gs_hlod_bundle::InstanceRegion &p_region,
+            bool p_world_present) const;
+    // - Fixes K_res for the world a bundle is built for (the admission; never lowers it for the same world).
+    void hlod_latch_splat_reserve(uint32_t p_reserve, uint64_t p_world_key);
+    // - The splat budget the world's overlap seed is sized from (gs_hlod_bundle::world_overlap_seed_records): K_res.
+    int hlod_overlap_seed_budget(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot) const;
+    // - c1 review m4: whether growing the sort to p_capacity fits the publication's limit, priced before it is allocated.
+    bool hlod_sort_growth_fits(uint32_t p_capacity);
+    // - The validation's snapshot and residency: the served snapshot, the streamer's resident mask on a streamed route
+    //   (a paged world not yet streamed: its root only), everything otherwise.
+    bool hlod_validation_input(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, Ref<GaussianSplatHlodRuntimeData> &r_data,
+            Vector<uint8_t> &r_resident, uint64_t &r_residency_key, bool p_read_streamer) const;
+    bool hlod_validate_splat_budget_on(const Ref<GaussianSplatHlodRuntimeData> &p_data, const Vector<uint8_t> &p_resident,
+            uint64_t p_residency_key, uint64_t p_splats, bool p_lod_enabled, String &r_reason, uint64_t &r_selected_splats);
+    // The objects-only bundle's reserve key (no world snapshot has this instance id).
+    static constexpr uint64_t HLOD_OBJECTS_ONLY_RESERVE_KEY = UINT64_MAX;
     // Package F1 (internal, deliberately not a bound API; the public surface needs its own R3 review): stages an edited
     // snapshot (lod/hlod_edit.h, derived from get_hlod_served_snapshot()) on the streamed HLOD route. The edit commits
     // inside the streamer's begin_frame() once its replacement cut is ready. False with an hlod_edit_* reason when it
@@ -1183,6 +1256,8 @@ public:
     void forget_resource_owner(const RID &p_rid);
     void free_owned_resource(RenderingDevice *p_fallback_device, RID &p_rid) { _free_owned_resource(p_fallback_device, p_rid); }
     void refresh_gpu_sorter(const char *p_context);
+    // PR-11a-3c2, owner decision 10 (RenderSortingOrchestrator::rebuild_gpu_sorter_beside). False: nothing changed.
+    bool rebuild_gpu_sorter_beside(uint32_t p_capacity, const char *p_context);
     void update_gpu_pass_metrics_from_tile_renderer() { _update_gpu_pass_metrics_from_tile_renderer(); }
     void update_debug_raster_metrics(const RasterPerformance &p_perf, const RasterStats &p_stats);
     void clear_debug_overlay_dirty_flags();
@@ -2327,6 +2402,13 @@ public:
     // PR-11a-3c1: lowers the limit the object admission at registration checks old + new against (0 = off), so a test
     // refuses an object without also refusing the frame's own views. Never raises it; the admission's arithmetic is unchanged.
     void test_set_hlod_object_admission_limit_override(int64_t p_bytes);
+    // PR-11a-3c2 (plan section 3): the validation the max_splats setter runs (hlod_validate_splat_budget with the current LOD
+    // mode), no bypass: true when p_splats is valid for the installed world; r_reason its key otherwise; r_selected_splats the
+    // validation cut's splats.
+    bool test_hlod_validate_splat_budget(int64_t p_splats, String &r_reason, uint64_t *r_selected_splats = nullptr);
+    // What decision 10 prices for raising max_splats to p_max_splats (hlod_reserve_growth_fits at the reserve it would fix,
+    // r_new_reserve; 0 when it cannot be priced).
+    uint64_t test_hlod_reserve_growth_required(int p_max_splats, uint32_t &r_new_reserve);
     // PR-11a-3b-2, owner decision 7 (forcing control of the path (b) gate): the next route-owned frame the route did not
     // draw enters path (b) anyway, once, so a test can prove resident_direct_entries and the route harness see an entry.
     void test_force_path_b_once();

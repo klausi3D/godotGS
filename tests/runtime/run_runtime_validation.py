@@ -1109,10 +1109,43 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
                         or recovered[generation] <= before[generation]):
                     fail(label, "actual identity generation did not advance")
             else:
-                exact(refused, "max_splats", 1, label)
-                exact(before, "relative_capacity", 2, label)
-                exact(recovered, "relative_capacity", 2, label)
+                # PR-11a-3c2: the capacity change is an object whose splats exceed the route's splat reserve (max_splats no
+                # longer resizes the bundle inside it); max_splats itself is unchanged, and the drawn capacity of the
+                # recovered world (its object gone) is the one before.
+                reserve, splats = refused.get("capacity_reserve"), refused.get("capacity_object_splats")
+                if type(reserve) is not int or type(splats) is not int or not 0 < reserve < splats:
+                    fail(label, "the capacity object must exceed a positive splat reserve")
+                # Review D2: both values are required (a missing field fails), and the bundle grew past the reserve through
+                # the capacity branch of the contract check while the object was there.
+                ms_now, ms_before = refused.get("max_splats"), refused.get("max_splats_before")
+                if type(ms_now) is not int or type(ms_before) is not int or ms_now != ms_before:
+                    fail(label, "max_splats changed during the capacity transition (or was not recorded)")
+                grown = refused.get("capacity_grown")
+                if not isinstance(grown, dict):
+                    fail(label, "the grown capacity sample is missing")
+                else:
+                    cap, why = grown.get("relative_capacity"), grown.get("rebuild_reason")
+                    if type(cap) is not int or type(reserve) is not int or cap <= reserve:
+                        fail(label, "the bundle's capacity did not grow past the splat reserve")
+                    # The object is caught by the asset-set branch of the contract check (the capacity is priced from
+                    # the prepared region); the capacity branch is proven by the C++ max_splats-raise case.
+                    if not isinstance(why, str) or not why.endswith(":asset_set_not_streamed"):
+                        fail(label, "the bundle was not rebuilt for the capacity object")
+                same(before, recovered, ("relative_capacity",), label)
             last = recovered
+    refusal_row = metrics.get("max_splats_refusal")
+    if not isinstance(refusal_row, dict):
+        fail("max_splats_refusal", "actual below-coarsest-cut refusal row required")
+    else:
+        exact(refusal_row, "last_refusal", "max_splats_below_coarsest_cut", "max_splats_refusal")
+        if refusal_row.get("max_splats_after") != refusal_row.get("max_splats_before"):
+            fail("max_splats_refusal", "the refused value was set")
+        if (type(refusal_row.get("refusals_after")) is not int or type(refusal_row.get("refusals_before")) is not int
+                or refusal_row["refusals_after"] != refusal_row["refusals_before"] + 1):
+            fail("max_splats_refusal", "the refusal was not counted once")
+        after = sample(refusal_row.get("after"), "max_splats_refusal.after", 2)
+        later(last, after, "max_splats_refusal.after")
+        last = after
     device = metrics.get("device_transition")
     if not isinstance(device, dict) or not isinstance(device.get("foreign"), dict):
         fail("device", "actual distinct-device refusal and main-device recovery required")
@@ -1145,20 +1178,24 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
         off_stats = off.get("stats", {})
         exact(off_stats, "hlod_selected_parents", 0, "LOD.off")
         exact(off_stats, "hlod_selected_splats", 8, "LOD.off")
-        # Over the splat cap the leaves cut is NOT_ADMITTED: its key and counter, no world record, still the HLOD route.
+        # PR-11a-3c2: with LOD off a max_splats below the leaves is refused when it is set (the old value stays) and the
+        # world keeps drawing its complete leaves cut on the HLOD route.
         over = lod.get("off_over_cap")
         if not isinstance(over, dict):
             fail("LOD.off_over_cap", "actual over-cap refusal sample required")
         else:
-            exact(over, "hlod_reason", "hlod_lod_off_leaves_not_admitted", "LOD.off_over_cap")
-            exact(over, "hlod_last_refusal_reason", "hlod_lod_off_leaves_not_admitted", "LOD.off_over_cap")
+            exact(over, "refusal_key", "max_splats_below_coarsest_cut", "LOD.off_over_cap")
+            exact(over, "hlod_reason", "active", "LOD.off_over_cap")
             exact(over, "hlod_active", True, "LOD.off_over_cap")
-            for key in ("hlod_world_draw_records", "hlod_selected_nodes", "hlod_selected_splats", "hlod_selected_parents"):
-                exact(over, key, 0, "LOD.off_over_cap")
-            for key, base in (("hlod_lod_off_not_admitted_frames", "counter_before"), ("hlod_refused_views", "refused_views_before")):
-                if (type(over.get(key)) is not int or type(over.get(base)) is not int or over[base] < 0
-                        or over[key] <= over[base]):
-                    fail("LOD.off_over_cap", f"{key} must count the refusal")
+            exact(over, "hlod_selected_splats", 8, "LOD.off_over_cap")
+            exact(over, "hlod_selected_parents", 0, "LOD.off_over_cap")
+            if over.get("max_splats_after") != over.get("max_splats_before"):
+                fail("LOD.off_over_cap", "the refused max_splats was set")
+            if type(over.get("hlod_world_draw_records")) is not int or over["hlod_world_draw_records"] <= 0:
+                fail("LOD.off_over_cap", "the world drew no record after the refusal")
+            if (type(over.get("max_splats_refusals")) is not int or type(over.get("refusals_before")) is not int
+                    or over["max_splats_refusals"] != over["refusals_before"] + 1):
+                fail("LOD.off_over_cap", "max_splats_refusals must count the refusal once")
             frame = over.get("frame_count")
             if (type(frame) is not int or type(off_stats.get("frame_count")) is not int
                     or not off_stats["frame_count"] < frame < enabled.get("stats", {}).get("frame_count", -1)):

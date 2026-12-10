@@ -186,6 +186,21 @@ public:
     bool get_allocated_buffer_bytes(uint64_t &r_bytes) const;
     uint32_t get_local_buffer_capacity() const { return local_sort_buffer_capacity; }
     bool are_buffers_external() const { return sort_keys_external || sort_indices_external; }
+    // PR-11a-3c2 (plan section 2.2): sorters this pipeline actually created (render stat gpu_sorter_rebuilds). A rebuild
+    // that returns early (the current sorter is large enough) does not count. Cumulative over the pipeline's life.
+    uint64_t get_sorter_rebuild_count() const { return sorter_rebuilds; }
+    // Sort buffer pairs allocated (ensure_buffers growth and builds next to the old ones) and depth shaders created (a new
+    // variant or device): GPU work a sorter count alone does not show.
+    uint64_t get_sort_buffer_allocation_count() const { return sort_buffer_allocations; }
+    uint64_t get_depth_shader_creation_count() const { return depth_shader_creations; }
+    // The bytes a sorter and its sort buffers of `p_capacity` elements would take: the current allocation scaled to the
+    // padded capacity (sorter internals grow with the element count), or a conservative per-element figure without one.
+    // An estimate for pricing a growth BEFORE it is allocated (c1 review m4). Always true; kept as bool for the callers.
+    bool estimate_buffer_bytes(uint32_t p_capacity, uint64_t &r_bytes) const;
+    // PR-11a-3c2, owner decision 10: builds a sorter of `p_capacity` and its sort buffers NEXT TO the current ones; only when
+    // both exist are the old ones released (the deferred-free RD path). On any failure nothing changes and the current
+    // sorter and buffers stay in use (false). The caller republishes the contract's copies of the sort RIDs (#980).
+    bool rebuild_sorter_beside(uint32_t p_capacity);
 
 protected:
     static void _bind_methods();
@@ -205,6 +220,10 @@ private:
     bool last_fallback_sorter_valid = false;
     uint32_t last_fallback_sorter_max_elements = 0;
     bool sorter_needs_rebuild = true;
+    uint64_t sorter_rebuilds = 0;
+    uint64_t sort_buffer_allocations = 0;
+    uint64_t depth_shader_creations = 0;
+    SortKeyConfig _instance_sort_key_config() const;
     GPUSorterFactory::SortingAlgorithm forced_sort_algorithm = GPUSorterFactory::ALGORITHM_AUTO;
     bool sorting_in_progress = false;
     uint64_t current_sort_timeline_value = 0;

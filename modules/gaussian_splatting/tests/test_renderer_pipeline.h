@@ -6286,6 +6286,17 @@ TEST_CASE("[GaussianSplatting][SceneTree] Render-thread dispatched setters apply
 	CHECK_MESSAGE(dispatcher->dispatch_count == 1, "an unchanged set_max_splats still dispatched to the render thread");
 	CHECK(dispatched->get_max_splats() == 777);
 
+	// PR-11a-3c2 (plan section 5.1): a value the render thread refused last (here latched directly; the refusal itself needs
+	// a world on the HLOD route, test_hlod_present_target_gpu.cpp) is refused again without a blocking round trip.
+	dispatched->last_refused_max_splats.store(555);
+	run_off_render_thread([](void *p_ud) {
+		static_cast<DispatchOrderProbe *>(p_ud)->renderer->set_max_splats(555);
+	}, probe);
+	CHECK_MESSAGE(dispatcher->dispatch_count == 1, "a refused set_max_splats value dispatched to the render thread again");
+	CHECK(dispatched->get_max_splats() == 777);
+	dispatched->clear_max_splats_refusal_latch();
+	CHECK(dispatched->last_refused_max_splats.load() == 0);
+
 	// force_sort_for_view (render_sorting_orchestrator.cpp)
 	run_off_render_thread([](void *p_ud) {
 		DispatchOrderProbe *p = static_cast<DispatchOrderProbe *>(p_ud);
@@ -6334,6 +6345,18 @@ TEST_CASE("[GaussianSplatting][SceneTree] Render-thread dispatched setters apply
 	CHECK(direct->get_scene_state().gaussian_data.is_null());
 	CHECK_MESSAGE(dispatched->get_scene_state().gaussian_data.is_null(),
 			"the dispatched set_file_backed_payload_source never ran its body: resident data was not dropped");
+
+	// set_quality_preset (render_quality_orchestrator.cpp; PR-11a-3c2 review H1): it admits max_splats on the HLOD route,
+	// which may build a sort and reads the streamer's residency, so it runs on the render thread like set_max_splats.
+	run_off_render_thread([](void *p_ud) {
+		static_cast<DispatchOrderProbe *>(p_ud)->renderer->set_quality_preset("performance");
+	}, probe);
+	direct->set_quality_preset("performance");
+	CHECK_MESSAGE(dispatcher->dispatch_count == 5, "set_quality_preset did not take the render-thread dispatch path");
+	CHECK_MESSAGE(dispatcher->last_completed, "set_quality_preset never completed its request: the dispatcher would wait out its timeout");
+	CHECK(dispatched->get_max_splats() == direct->get_max_splats());
+	CHECK(dispatched->get_lod_bias() == direct->get_lod_bias());
+	CHECK(dispatched->get_max_splats() == 250000);
 
 	// A completion for an id the dispatcher never issued is refused, so a
 	// callback with swapped arguments cannot advance the watermark past

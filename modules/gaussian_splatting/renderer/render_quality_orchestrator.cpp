@@ -125,6 +125,7 @@ void RenderQualityOrchestrator::set_lod_enabled(bool p_enabled) {
 	}
 	gpu_culler->get_config().lod_enabled = p_enabled;
 	gpu_culler->invalidate_lod_cache();
+	renderer->clear_max_splats_refusal_latch(); // Final review M-B: the other mode, other cuts (every writer, presets too).
 }
 
 void RenderQualityOrchestrator::set_lod_bias(float p_bias) {
@@ -293,6 +294,26 @@ void RenderQualityOrchestrator::set_max_splats(int p_count) {
 	if (p_count == performance_settings.max_splats) {
 		return;
 	}
+	// PR-11a-3c2 (plan section 2.2, K3/K5): checked before it is set. A value the world's coarsest cut cannot hold, or one
+	// above the route's splat reserve whose sort does not fit next to the old one, is refused and the old value stays.
+	// On the route, a value inside the reserve (or one the reserve grew for, next to the old sort) rebuilds nothing.
+	String reason;
+	switch (renderer->hlod_admit_max_splats(p_count, gpu_culler->get_config().lod_enabled, reason)) {
+		case GaussianSplatRenderer::MaxSplatsAdmission::REFUSED:
+			renderer->note_max_splats_refusal(p_count, reason);
+			// Review M1: latched under this LOD mode and residency only (hlod_release_stale_refusal_latch).
+			renderer->hlod_arm_refusal_latch(renderer->get_lod_enabled());
+			renderer->last_refused_max_splats.store(p_count, std::memory_order_release);
+			return;
+		case GaussianSplatRenderer::MaxSplatsAdmission::WITHIN_RESERVE:
+		case GaussianSplatRenderer::MaxSplatsAdmission::REGROWN:
+			performance_settings.max_splats = p_count;
+			renderer->clear_max_splats_refusal_latch(); // Review M1: a switch refused under the old value may hold now.
+			return;
+		case GaussianSplatRenderer::MaxSplatsAdmission::OFF_ROUTE:
+			break;
+	}
+	renderer->clear_max_splats_refusal_latch();
 	performance_settings.max_splats = p_count;
 	GaussianSplatRenderer::FrameStateProvider state_provider(renderer);
 	GaussianSplatRenderer::IFrameMutationAccess &state_mut = state_provider;
@@ -312,32 +333,45 @@ void RenderQualityOrchestrator::set_async_upload_enabled(bool p_enabled) {
 }
 
 void RenderQualityOrchestrator::set_quality_preset(const String &p_preset) {
-	// Apply quality presets
+	// Apply quality presets. PR-11a-3c2 (plan section 2.2, L-m6): every field is computed first and the preset's max_splats
+	// and LOD mode are checked together; only then is anything set (all of it), else nothing.
 	String preset_lower = p_preset.to_lower();
-
+	struct Preset {
+		int max_splats = 0;
+		float lod_bias = 1.0f;
+		bool temporal_coherence = true;
+	} preset;
 	if (preset_lower == "quality" || preset_lower == "high" || preset_lower == "ultra") {
-		performance_settings.max_splats = 1000000;
-		set_lod_enabled(true);
-		set_lod_bias(0.8f);
-		gpu_culler->get_config().frustum_culling = true;
-		gpu_culler->get_config().temporal_coherence = true;
+		preset = { 1000000, 0.8f, true };
 	} else if (preset_lower == "balanced" || preset_lower == "medium") {
-		performance_settings.max_splats = 500000;
-		set_lod_enabled(true);
-		set_lod_bias(1.0f);
-		gpu_culler->get_config().frustum_culling = true;
-		gpu_culler->get_config().temporal_coherence = true;
+		preset = { 500000, 1.0f, true };
 	} else if (preset_lower == "performance" || preset_lower == "low") {
-		performance_settings.max_splats = 250000;
+		preset = { 250000, 1.5f, false };
+	}
+	bool rebuild_sorter = true;
+	if (preset.max_splats > 0) {
+		String reason;
+		const GaussianSplatRenderer::MaxSplatsAdmission admission = renderer->hlod_admit_max_splats(preset.max_splats, true, reason);
+		if (admission == GaussianSplatRenderer::MaxSplatsAdmission::REFUSED) {
+			renderer->note_max_splats_refusal(preset.max_splats, "quality_preset:" + reason);
+			return; // Nothing of the preset is applied.
+		}
+		rebuild_sorter = admission == GaussianSplatRenderer::MaxSplatsAdmission::OFF_ROUTE;
+		// Final review M-B: an accepted preset changes max_splats (and may switch LOD on), so a value or a LOD-off switch
+		// refused under the old settings may hold now.
+		renderer->clear_max_splats_refusal_latch();
+		performance_settings.max_splats = preset.max_splats;
 		set_lod_enabled(true);
-		set_lod_bias(1.5f);
+		set_lod_bias(preset.lod_bias);
 		gpu_culler->get_config().frustum_culling = true;
-		gpu_culler->get_config().temporal_coherence = false;
+		gpu_culler->get_config().temporal_coherence = preset.temporal_coherence;
 	}
 
-	GaussianSplatRenderer::FrameStateProvider state_provider(renderer);
-	GaussianSplatRenderer::IFrameMutationAccess &state_mut = state_provider;
-	state_mut.get_sorting_state_mut().sorter_needs_rebuild = true;
+	if (rebuild_sorter) {
+		GaussianSplatRenderer::FrameStateProvider state_provider(renderer);
+		GaussianSplatRenderer::IFrameMutationAccess &state_mut = state_provider;
+		state_mut.get_sorting_state_mut().sorter_needs_rebuild = true;
+	}
 }
 
 String RenderQualityOrchestrator::get_quality_preset() const {
@@ -437,7 +471,48 @@ GaussianRenderState::CullStageOutput RenderQualityOrchestrator::cull_for_view(co
 }
 
 void GaussianSplatRenderer::set_lod_enabled(bool p_enabled) {
+	// PR-11a-3c2 (plan section 2.2): LOD off on the HLOD route is the leaves cut, so it is refused while max_splats cannot hold
+	// every leaf (the cut of the active mode is validated, one implementation). The check needs the route's state: switching
+	// LOD off runs on the render thread; a refused switch is latched for the main thread like a refused max_splats.
+	if (!p_enabled && get_lod_enabled()) {
+		if (last_refused_lod_off.load(std::memory_order_acquire)) {
+			return;
+		}
+		RenderingServer *rs = RenderingServer::get_singleton();
+		bool dispatch_submitted = false;
+		if (rs && !rs->is_on_render_thread()) {
+			if (_dispatch_call_on_render_thread_blocking(
+						callable_mp(this, &GaussianSplatRenderer::_set_lod_enabled_on_render_thread).bind(p_enabled),
+						&dispatch_submitted)) {
+				return;
+			}
+			if (dispatch_submitted) {
+				GS_LOG_RENDERER_WARN("[GaussianSplatRenderer] set_lod_enabled dispatch timed out after submit; skipping unsafe local fallback");
+				return;
+			}
+		}
+		_set_lod_enabled_on_render_thread(0, p_enabled);
+		return;
+	}
+	if (p_enabled != get_lod_enabled()) { clear_max_splats_refusal_latch(); } // Review M1: the other mode, other cuts.
 	quality_orchestrator->set_lod_enabled(p_enabled);
+}
+
+void GaussianSplatRenderer::_set_lod_enabled_on_render_thread(uint64_t p_request_id, bool p_enabled) {
+	auto &state = get_resource_state();
+	String reason;
+	if (!p_enabled && !state.hlod_budget_applying_contract &&
+			!hlod_validate_splat_budget(uint64_t(MAX(1, get_max_splats())), false, reason)) {
+		note_max_splats_refusal(get_max_splats(), "lod_off:" + reason);
+		hlod_arm_refusal_latch(true);
+		last_refused_lod_off.store(true, std::memory_order_release);
+	} else {
+		if (p_enabled != get_lod_enabled()) { clear_max_splats_refusal_latch(); } // Review M1: the other mode, other cuts.
+		quality_orchestrator->set_lod_enabled(p_enabled);
+	}
+	if (p_request_id != 0) {
+		_notify_render_thread_dispatch_completed(p_request_id);
+	}
 }
 
 void GaussianSplatRenderer::set_lod_bias(float p_bias) {
@@ -511,6 +586,11 @@ void GaussianSplatRenderer::set_max_splats(int p_count) {
 	if (p_count == get_max_splats()) {
 		return;
 	}
+	// PR-11a-3c2 (C-M4, P-m11): the value the render thread refused last is refused again without a round trip, until the
+	// world, its objects or the reserve change (clear_max_splats_refusal_latch).
+	if (p_count > 0 && p_count == last_refused_max_splats.load(std::memory_order_acquire)) {
+		return;
+	}
 	RenderingServer *rs = RenderingServer::get_singleton();
 	bool dispatch_submitted = false;
 	if (rs && !rs->is_on_render_thread()) {
@@ -545,7 +625,27 @@ bool GaussianSplatRenderer::get_async_upload_enabled() const {
 }
 
 void GaussianSplatRenderer::set_quality_preset(const String &p_preset) {
+	// PR-11a-3c2 (review H1): a preset admits its max_splats on the HLOD route (the validation reads the streamer's
+	// residency; a value above the reserve builds a sort next to the old one), so it runs on the render thread.
+	RenderingServer *rs = RenderingServer::get_singleton();
+	bool dispatch_submitted = false;
+	if (rs && !rs->is_on_render_thread()) {
+		if (_dispatch_call_on_render_thread_blocking(
+					callable_mp(this, &GaussianSplatRenderer::_set_quality_preset_on_render_thread).bind(p_preset),
+					&dispatch_submitted)) {
+			return;
+		}
+		if (dispatch_submitted) {
+			GS_LOG_RENDERER_WARN("[GaussianSplatRenderer] set_quality_preset dispatch timed out after submit; skipping unsafe local fallback");
+			return;
+		}
+	}
 	quality_orchestrator->set_quality_preset(p_preset);
+}
+
+void GaussianSplatRenderer::_set_quality_preset_on_render_thread(uint64_t p_request_id, const String &p_preset) {
+	quality_orchestrator->set_quality_preset(p_preset);
+	_notify_render_thread_dispatch_completed(p_request_id);
 }
 
 String GaussianSplatRenderer::get_quality_preset() const {
