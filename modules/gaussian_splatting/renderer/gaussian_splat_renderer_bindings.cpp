@@ -202,8 +202,17 @@ void GaussianSplatRenderer::_test_gs_game_1_publish_image(const RasterStageOutpu
         box->result["frame"] = int64_t(GaussianSplatting::GpuPassTiming::current_frame_serial());
         box->result["drawn_digest"] = stats.get("hlod_drawn_node_digest", Variant());
         box->result["drawn_nodes"] = drawn.duplicate();
+        // ADR §7 C1 compares against "the same pose and drawn set": with the cross-fade on, the per-node fade
+        // weights are part of what is drawn, so the proof carries them beside the node ids.
+        box->result["drawn_fades"] = stats.get("hlod_drawn_node_fades", Variant());
         box->result["absent_at_arm"] = box->absent_nodes.duplicate();
         box->result["first_readmitted_nodes"] = admitted;
+        if (!box->absent_nodes.is_empty()) {
+            // ADR §7 C1: freeze the residency at the first readmission frame so the divisor-1 reference that
+            // follows can draw the same set. Uploads wait (the existing test hold); the harness releases it.
+            const auto &state = get_resource_state();
+            box->result["upload_hold"] = state.hlod_streamer.is_valid() && state.hlod_streamer->_test_set_upload_hold(true) == OK;
+        }
         box->result["width"] = p_output.internal_size.x;
         box->result["height"] = p_output.internal_size.y;
         box->result["format"] = int(rd->texture_get_format(p_output.color).format);
@@ -274,6 +283,9 @@ Dictionary GaussianSplatRenderer::_test_gs_game_1_observe() {
                 Dictionary held;
                 held["leases"] = hold.leases;
                 held["sibling_leases"] = hold.sibling_leases;
+                // ADR A7a: another owner's leases and every owner's drawn holds also protect (is_protected()).
+                held["other_leases"] = hold.other_leases;
+                held["draw_holds"] = hold.draw_holds;
                 held["last_drawn_frame"] = int64_t(hold.last_drawn_frame);
                 held["drawn_this_frame"] = hold.drawn_this_frame;
                 held["edit_hold"] = hold.edit_hold;

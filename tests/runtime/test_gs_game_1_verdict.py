@@ -57,7 +57,9 @@ def identity(changed=0):
                       "pages_before": [3], "pages_after": [7],
                       "drawn_digest_before": "abc", "drawn_digest_after": "abc",
                       "frames_compared": 2, "baseline_sha256": "baseline",
-                      "comparisons": [{"changed_pixels": changed, "image_sha256": "image"}, {"changed_pixels": 0, "image_sha256": "image"}], "changed_frames": changed} for d in (8, 0)]}
+                      "comparisons": [{"changed_pixels": changed, "image_sha256": "image"}, {"changed_pixels": 0, "image_sha256": "image"}], "changed_frames": changed} for d in (8, 0)],
+            "path_dependence": {"first_visit_digest": "first", "first_visit_nodes": [2, 4],
+                                "conditioned_digest": "abc", "conditioned_nodes": [2], "differs": True}}
 
 
 def record():
@@ -69,9 +71,12 @@ def record():
         "W2": {"errors_px": [0.1], "samples": 1, "children_displacement_px": 2.0, "distance_fade": 1.0},
         "W3": {"errors_shadow_texels": [0.1], "samples": 1},
         "W4": {"weight_zero_displacement_px": [0.0], "samples": 1},
-        "C1": {"native_first_frame": {"frame": 20, "absent_at_arm": [2], "first_readmitted_nodes": [2], "drawn_digest": "abc"},
-               "native_reference_frame": {"frame": 21, "drawn_digest": "abc"}, "changed_pixels": [0], "first_frame_after_admission": True,
-               "divisor": 8, "reference_divisor": 1, "same_pose": True, "same_drawn_digest": True},
+        "C1": {"native_first_frame": {"frame": 20, "absent_at_arm": [2], "first_readmitted_nodes": [2], "drawn_digest": "abc",
+                                      "drawn_fades": [1.0, 0.5]},
+               "native_reference_frame": {"frame": 21, "drawn_digest": "abc", "drawn_fades": [1.0, 0.5]},
+               "changed_pixels": [0], "first_frame_after_admission": True,
+               "divisor": 8, "reference_divisor": 1, "same_pose": True, "same_drawn_digest": True,
+               "crossfade": True, "upload_hold": True, "same_drawn_fades": True},
         "R1": {"lods": [{"level": 0, "region_pixels": 8, "tinted_pixels": 8, "foreign_pixels": 0}],
                "expected_lods": [0], "expected_source": "tree_region_volume"},
         "R2": {"set_frame": 20, "same_frame_effect": True, "survives_far_evict_near": True},
@@ -183,6 +188,47 @@ class VerdictTests(unittest.TestCase):
             r = record()
             r["rows"]["W1"]["measurement"]["arms"][0][field] = value
             self.assertNotEqual(self.evaluate(r)["rows"]["W1"]["state"], "PASS", field)
+
+    def test_w1_path_dependence_is_required_and_reported_never_a_pass(self):
+        # Run 48600903860: the first pose-A visit drew 62 nodes, every return 64. The
+        # baseline follows a conditioning churn; the first visit stays on record.
+        result = self.evaluate()["rows"]["W1"]
+        self.assertEqual(result["state"], "PASS")
+        self.assertEqual(result["path_dependence"]["state"], V.MEASURED)
+        self.assertTrue(result["path_dependence"]["differs"])
+        self.assertIn("W1 path dependence (finding, never a pass)", V.markdown(self.evaluate()))
+        for mutation in ("absent", "empty_digest", "lying_differs", "no_nodes"):
+            with self.subTest(mutation=mutation):
+                r = record()
+                p = r["rows"]["W1"]["measurement"]["path_dependence"]
+                if mutation == "absent": del r["rows"]["W1"]["measurement"]["path_dependence"]
+                if mutation == "empty_digest": p["first_visit_digest"] = ""
+                if mutation == "lying_differs": p["differs"] = False
+                if mutation == "no_nodes": p["first_visit_nodes"] = []
+                out = self.evaluate(r)["rows"]["W1"]
+                self.assertIn(out["state"], ("NOT_RUN", "INVALID"), mutation)
+                self.assertNotEqual(out["path_dependence"]["state"], V.MEASURED, mutation)
+        # The finding is reported even when the row itself cannot run.
+        r = record()
+        r["rows"]["W1"]["measurement"]["not_run_reason"] = "churn"
+        self.assertEqual(self.evaluate(r)["rows"]["W1"]["path_dependence"]["state"], V.MEASURED)
+
+    def test_c1_needs_crossfade_on_held_residency_and_equal_fades(self):
+        # Run 48600903860: the reference came two frames later from a cut that had
+        # streamed on (22 vs 28 nodes); with the cross-fade on, equal ids alone do
+        # not make the same drawn set.
+        for field, value in (("crossfade", False), ("upload_hold", False), ("same_drawn_fades", False)):
+            with self.subTest(field=field):
+                r = record()
+                r["rows"]["C1"]["measurement"][field] = value
+                out = self.evaluate(r)["rows"]["C1"]
+                self.assertEqual(out["state"], "NOT_RUN", field)
+        r = record()
+        r["rows"]["C1"]["measurement"]["native_reference_frame"]["drawn_fades"] = [1.0, 0.75]
+        self.assertEqual(self.evaluate(r)["rows"]["C1"]["state"], "NOT_RUN")
+        r = record()
+        del r["rows"]["C1"]["measurement"]["native_first_frame"]["drawn_fades"]
+        self.assertEqual(self.evaluate(r)["rows"]["C1"]["state"], "NOT_RUN")
 
     def test_w2_vacuous_probe_is_not_run_in_either_arm(self):
         # Run 45231549548: a probe 270 m from pose A compared 0 px with 0 px and

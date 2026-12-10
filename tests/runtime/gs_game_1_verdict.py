@@ -178,6 +178,22 @@ def p1_control_ready(m):
             raise Missing("P1 per-frame stall not measured >= 30 ms with valid GPU timestamps")
 
 
+def w1_path_dependence(m):
+    """W1 finding (MEASURED, never a pass): the unconditioned first-visit cut at
+    pose A versus the cut after the conditioning churn the baseline is taken from."""
+    p = field(m, "path_dependence")
+    first, conditioned = field(p, "first_visit_digest"), field(p, "conditioned_digest")
+    if not first or not conditioned:
+        raise Missing("W1 path_dependence digests empty")
+    if truth(p, "differs") != (first != conditioned):
+        raise Invalid("W1 path_dependence.differs disagrees with its digests")
+    sequence(p, "first_visit_nodes")
+    sequence(p, "conditioned_nodes")
+    return {"state": MEASURED, "first_visit_digest": first, "conditioned_digest": conditioned,
+            "differs": first != conditioned, "first_visit_nodes": len(p["first_visit_nodes"]),
+            "conditioned_nodes": len(p["conditioned_nodes"])}
+
+
 def judge(row, m, cap):
     """Return measurement state + raw-derived statistics; all limits cite §7 row."""
     # A producer that could not build the row's oracle names why. This can only
@@ -234,6 +250,9 @@ def judge(row, m, cap):
         return ("PASS" if nonresident == 0 and fraction == 0 else "FAIL"), {
             "nonresident_drawn": nonresident, "missing_node_fraction": fraction}
     if row == "W1":
+        # The baseline follows a conditioning churn; the unconditioned first visit
+        # must be on record (w1_path_dependence), or the row has no basis.
+        w1_path_dependence(m)
         arms = sequence(m, "arms")
         if sorted(number(a, "divisor") for a in arms) != [0, 8]:
             raise Missing("W1 needs divisor 8 and amortization off")
@@ -297,6 +316,14 @@ def judge(row, m, cap):
             raise Missing("C1 reference did not follow the first readmission frame")
         if not field(first, "drawn_digest") or first["drawn_digest"] != field(reference, "drawn_digest"):
             raise Missing("C1 native first/reference drawn digest mismatch")
+        # Same drawn set includes the fade weights (cross-fade on); the residency
+        # was held so the reference could draw it.
+        if truth(m, "crossfade") is not True:
+            raise Missing("C1 measured with the cross-fade off; only the game default (on) counts")
+        if not truth(m, "upload_hold") or not truth(m, "same_drawn_fades"):
+            raise Missing("C1 residency hold or equal first/reference fade states absent")
+        if sequence(first, "drawn_fades") != sequence(reference, "drawn_fades"):
+            raise Missing("C1 native first/reference fade weights differ")
         changed = numbers(m, "changed_pixels")
         # ADR §7 C1: 0 changed pixels in the first frame after admission.
         return ("PASS" if max(changed) == 0 else "FAIL"), {"changed_pixels": changed}
@@ -400,6 +427,12 @@ def verdict(record, expectations=None):
         item = record.get("rows", {}).get(row, {})
         state, details = attempt(row, item.get("measurement", {}), record["ledger_cap_bytes"])
         out.update(state=state, measurement=details)
+        if row == "W1":
+            # Reported whatever the row state: the first-visit vs conditioned cut.
+            try:
+                out["path_dependence"] = w1_path_dependence(item.get("measurement", {}))
+            except (Missing, Invalid, TypeError, KeyError, ValueError) as exc:
+                out["path_dependence"] = {"state": "NOT_RUN", "reason": str(exc)}
         if row not in CONTROLLED:
             continue
         c = item.get("control", {})
@@ -438,6 +471,10 @@ def markdown(result):
         if len(details) > 500:
             details = "See raw.json rows." + row + " and verdict.json for full measurement; " + details[:400] + "…"
         lines.append(f"| {row} | {value['state']} | {value.get('control_state', 'none' if not value['control_required'] else 'NOT_RUN')} | {value['adr_threshold']} ({value['adr_source']}) | {details} |")
+    finding = result["rows"].get("W1", {}).get("path_dependence")
+    if finding:
+        lines += ["", "W1 path dependence (finding, never a pass): "
+                  + json.dumps(finding, ensure_ascii=False).replace("|", "\\|")]
     return "\n".join(lines) + "\n"
 
 
