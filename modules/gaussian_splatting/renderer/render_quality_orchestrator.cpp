@@ -125,6 +125,7 @@ void RenderQualityOrchestrator::set_lod_enabled(bool p_enabled) {
 	}
 	gpu_culler->get_config().lod_enabled = p_enabled;
 	gpu_culler->invalidate_lod_cache();
+	renderer->clear_max_splats_refusal_latch(); // Final review M-B: the other mode, other cuts (every writer, presets too).
 }
 
 void RenderQualityOrchestrator::set_lod_bias(float p_bias) {
@@ -356,6 +357,9 @@ void RenderQualityOrchestrator::set_quality_preset(const String &p_preset) {
 			return; // Nothing of the preset is applied.
 		}
 		rebuild_sorter = admission == GaussianSplatRenderer::MaxSplatsAdmission::OFF_ROUTE;
+		// Final review M-B: an accepted preset changes max_splats (and may switch LOD on), so a value or a LOD-off switch
+		// refused under the old settings may hold now.
+		renderer->clear_max_splats_refusal_latch();
 		performance_settings.max_splats = preset.max_splats;
 		set_lod_enabled(true);
 		set_lod_bias(preset.lod_bias);

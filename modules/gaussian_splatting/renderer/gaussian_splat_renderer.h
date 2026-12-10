@@ -1049,9 +1049,12 @@ public:
     void clear_max_splats_refusal_latch();
     // - The world's coarsest cut, the floor of the object share (gs_hlod_bundle::object_share_splats): the validated one for
     //   a LOD mode (WORLD_MIN_UNKNOWN when no validation ran for this snapshot and mode), and the one the route uses, never
-    //   below the floor its splat reserve was fixed with (hlod_world_min_for; hlod_world_min_splats: the current LOD mode).
+    //   below the floor its splat reserve was fixed with (hlod_world_min_for: only the reserve of that world key; final review
+    //   M-A) (hlod_world_min_splats: the prepared bundle and the current LOD mode).
     uint64_t hlod_world_min_validated(bool p_lod_enabled) const;
-    uint64_t hlod_world_min_for(bool p_lod_enabled) const;
+    uint64_t hlod_world_min_for(bool p_lod_enabled, uint64_t p_world_key) const;
+    // - The reserve key of the prepared bundle (its snapshot's instance id, HLOD_OBJECTS_ONLY_RESERVE_KEY, or 0).
+    uint64_t hlod_prepared_reserve_key() const;
     uint64_t hlod_world_min_splats() const;
     // - Review D1: whether raising the reserve to p_capacity fits the route's limit L with the old bundle and sort still live:
     //   live + the new bundle's tables (hlod_bundle_bytes at p_capacity, the atlas kept) + the whole new sort + the frame

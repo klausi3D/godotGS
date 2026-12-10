@@ -2913,26 +2913,38 @@ uint64_t GaussianSplatRenderer::hlod_world_min_validated(bool p_lod_enabled) con
     return slot.splats;
 }
 
-uint64_t GaussianSplatRenderer::hlod_world_min_for(bool p_lod_enabled) const {
-    // Review M2: the floor the reserve was fixed with is never undercut for that reserve (a smaller one would grow the
-    // objects' share past it); a larger validated one (LOD off: every leaf) raises it. A reserve fixed before any
-    // validation keeps the half floor until its next admission.
+uint64_t GaussianSplatRenderer::hlod_prepared_reserve_key() const {
+    const auto &state = get_resource_state();
+    if (state.hlod_objects_only) { return HLOD_OBJECTS_ONLY_RESERVE_KEY; }
+    return state.hlod_prepared_snapshot.is_valid() ? uint64_t(state.hlod_prepared_snapshot->get_instance_id()) : 0u;
+}
+
+uint64_t GaussianSplatRenderer::hlod_world_min_for(bool p_lod_enabled, uint64_t p_world_key) const {
+    // Review M2: the floor the reserve of p_world_key was fixed with is never undercut for that reserve (a smaller one would
+    // grow the objects' share past it); a larger validated one (LOD off: every leaf) raises it. A reserve fixed before any
+    // validation keeps the half floor until its next admission. Final review M-A: only the reserve of THIS world key counts
+    // (another world's or the objects-only bundle's latched floor says nothing about this world).
+    const auto &state = get_resource_state();
     const uint64_t current = hlod_world_min_validated(p_lod_enabled);
-    if (hlod_route_splat_reserve() == 0) { return current; }
-    const uint64_t latched = get_resource_state().hlod_route_splat_reserve_world_min;
+    if (state.hlod_route_splat_reserve == 0 || p_world_key == 0 || p_world_key == HLOD_OBJECTS_ONLY_RESERVE_KEY ||
+            state.hlod_route_splat_reserve_key != p_world_key) {
+        return current;
+    }
+    const uint64_t latched = state.hlod_route_splat_reserve_world_min;
     if (latched == gs_hlod_bundle::WORLD_MIN_UNKNOWN) { return gs_hlod_bundle::WORLD_MIN_UNKNOWN; }
     return current == gs_hlod_bundle::WORLD_MIN_UNKNOWN ? latched : MAX(latched, current);
 }
 
 uint64_t GaussianSplatRenderer::hlod_world_min_splats() const {
-    return hlod_world_min_for(get_lod_enabled());
+    return hlod_world_min_for(get_lod_enabled(), hlod_prepared_reserve_key());
 }
 
 uint32_t GaussianSplatRenderer::hlod_splat_capacity(uint32_t p_leaf_count, uint64_t p_world_key, const gs_hlod_bundle::InstanceRegion &p_region,
         bool p_world_present) const {
     const auto &state = get_resource_state();
     const uint64_t view_cap = get_hlod_view_splat_cap();
-    const uint64_t world_min = p_world_present ? hlod_world_min_splats() : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
+    // The floor this world's reserve is sized with (hlod_latch_splat_reserve latches the same one).
+    const uint64_t world_min = p_world_present ? hlod_world_min_for(get_lod_enabled(), p_world_key) : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
     const uint32_t need = gs_hlod_bundle::reserve_need(p_leaf_count, get_performance_settings().max_splats, view_cap, p_region,
             p_world_present, world_min);
     if (state.hlod_route_splat_reserve != 0 && state.hlod_route_splat_reserve_key == p_world_key && need <= state.hlod_route_splat_reserve) {
@@ -2946,6 +2958,10 @@ void GaussianSplatRenderer::hlod_latch_splat_reserve(uint32_t p_reserve, uint64_
     if (p_reserve == 0 || (state.hlod_route_splat_reserve_key == p_world_key && state.hlod_route_splat_reserve >= p_reserve)) {
         return; // Never lowered for the same world: only another admission lowers it.
     }
+    // Final review M-A: the floor the capacity was sized with (hlod_splat_capacity -> hlod_world_min_for for this key),
+    // read before the reserve fields move, so the frame's share and the reserve agree.
+    const uint64_t sizing_floor = p_world_key == HLOD_OBJECTS_ONLY_RESERVE_KEY ? gs_hlod_bundle::WORLD_MIN_UNKNOWN
+                                                                              : hlod_world_min_for(get_lod_enabled(), p_world_key);
     if (state.hlod_route_splat_reserve_key == p_world_key && state.hlod_route_splat_reserve != 0) {
         ++state.hlod_route_splat_reserve_regrowths;
     } else {
@@ -2953,8 +2969,7 @@ void GaussianSplatRenderer::hlod_latch_splat_reserve(uint32_t p_reserve, uint64_
     }
     state.hlod_route_splat_reserve = p_reserve;
     state.hlod_route_splat_reserve_key = p_world_key;
-    state.hlod_route_splat_reserve_world_min = p_world_key == HLOD_OBJECTS_ONLY_RESERVE_KEY ? gs_hlod_bundle::WORLD_MIN_UNKNOWN
-                                                                                           : hlod_world_min_validated(get_lod_enabled());
+    state.hlod_route_splat_reserve_world_min = sizing_floor;
     clear_max_splats_refusal_latch(); // A value refused against the old reserve may fit the new one.
 }
 
@@ -3145,7 +3160,7 @@ uint32_t GaussianSplatRenderer::hlod_reserve_need_for(int p_count, bool p_lod_en
     const uint64_t view_cap = hlod_view_cap_for(state, count);
     // The floor the frame will use for this LOD mode (never below the one the reserve was fixed with), so a value accepted
     // here is one the publication's capacity (hlod_splat_capacity) also holds inside the reserve.
-    r_world_min = world_present ? hlod_world_min_for(p_lod_enabled) : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
+    r_world_min = world_present ? hlod_world_min_for(p_lod_enabled, hlod_prepared_reserve_key()) : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
     const uint32_t need = gs_hlod_bundle::reserve_need(world_present ? state.hlod_prepared_snapshot->leaf_count : 0u, count, view_cap,
             state.hlod_instance_region, world_present, r_world_min);
     r_new_reserve = gs_hlod_bundle::splat_reserve(need, view_cap);
@@ -3194,7 +3209,7 @@ bool GaussianSplatRenderer::hlod_admit_contract_max_splats(const Ref<GaussianSpl
     const int count = MAX(1, p_max_splats);
     const uint64_t view_cap = p_view_max_splats > 0 ? uint64_t(MAX(count, p_view_max_splats)) : uint64_t(count);
     const bool world_present = !state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid();
-    const uint64_t world_min = world_present ? hlod_world_min_for(p_lod_enabled) : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
+    const uint64_t world_min = world_present ? hlod_world_min_for(p_lod_enabled, hlod_prepared_reserve_key()) : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
     const uint32_t need = gs_hlod_bundle::reserve_need(world_present ? state.hlod_prepared_snapshot->leaf_count : 0u, count, view_cap,
             state.hlod_instance_region, world_present, world_min);
     if (need <= reserve || hlod_reserve_growth_fits(gs_hlod_bundle::splat_reserve(need, view_cap))) { return true; }
