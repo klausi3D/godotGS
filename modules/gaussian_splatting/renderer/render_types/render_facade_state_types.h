@@ -340,12 +340,22 @@ struct ResourceState {
     uint64_t hlod_budget_validation_cache_hits = 0;
     uint64_t hlod_budget_validation_usec_last = 0;
     uint64_t hlod_budget_validation_usec_max = 0;
-    // The world's coarsest complete cut under the accepted budget and LOD mode (splats_min of the plan): the world's floor
-    // in the object share (gs_hlod_bundle::object_share_splats). Keyed like the validation; WORLD_MIN_UNKNOWN until one ran.
-    uint64_t hlod_world_min_splats = gs_hlod_bundle::WORLD_MIN_UNKNOWN;
-    uint64_t hlod_world_min_snapshot = 0;
-    uint64_t hlod_world_min_budget = 0;
-    bool hlod_world_min_lod_enabled = true;
+    // The world's coarsest complete cut (splats_min of the plan): the world's floor in the object share
+    // (gs_hlod_bundle::object_share_splats). One slot per LOD mode ([1] LOD on: the coarsest cut; [0] LOD off: every leaf),
+    // keyed by the snapshot only: the coarsest cut does not depend on the budget validated (review M2: a validation of a
+    // value that was then refused must not move the floor of the accepted one). WORLD_MIN_UNKNOWN until one ran.
+    struct HlodWorldMinSlot {
+        uint64_t snapshot = 0;
+        uint64_t splats = gs_hlod_bundle::WORLD_MIN_UNKNOWN;
+    } hlod_world_min[2];
+    // The floor the reserve K_res was fixed with (hlod_latch_splat_reserve): the frame never takes a smaller one for the
+    // same reserve, so a later validation cannot grow the objects' share past what the reserve holds (lowering max_splats
+    // stays inside the reserve). The floor the last frame used (render stat hlod_world_min_splats).
+    uint64_t hlod_route_splat_reserve_world_min = gs_hlod_bundle::WORLD_MIN_UNKNOWN;
+    uint64_t hlod_world_min_frame = gs_hlod_bundle::WORLD_MIN_UNKNOWN;
+    // Review M1: a refusal latch holds only under the LOD mode and residency it was refused with (render thread).
+    bool max_splats_latch_lod_enabled = true;
+    uint64_t max_splats_latch_residency = 0;
     // Refused max_splats / LOD changes (render stats max_splats_refusals, max_splats_last_refusal). The value whose refusal
     // was printed last, so a node that re-applies a refused value every frame prints it once.
     uint64_t max_splats_refusals = 0;

@@ -1440,9 +1440,11 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 	// absent pipeline cannot supply an observation and must not manufacture a zero.
 	if (sorting_pipeline) {
 		stats["instance_count_overflow_events"] = int64_t(sorting_pipeline->get_instance_count_overflow_events());
-		// PR-11a-3c2: sorter (re)creations, each of which also re-creates the depth shader and pipeline (an absent pipeline
-		// reports nothing rather than a zero).
+		// PR-11a-3c2: sorter (re)creations, sort buffer pairs allocated and depth shaders created (an absent pipeline reports
+		// nothing rather than a zero).
 		stats["gpu_sorter_rebuilds"] = int64_t(sorting_pipeline->get_sorter_rebuild_count());
+		stats["gpu_sort_buffer_allocations"] = int64_t(sorting_pipeline->get_sort_buffer_allocation_count());
+		stats["gpu_sort_depth_shader_creations"] = int64_t(sorting_pipeline->get_depth_shader_creation_count());
 	}
 	stats["rendering_device_ready"] = rendering_device != nullptr;
 	stats["sort_active_algorithm"] = sorting_state.active_sort_algorithm;
@@ -1831,10 +1833,13 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // PR-11a-3c2 (plan section 2.2): the route's splat reserve K_res (0 off the route), how it was fixed, the max_splats
     // values refused (and the last key), and what the validation against the world's real cut cost.
     stats["hlod_route_splat_reserve"] = int64_t(resource_state.hlod_route_splat_reserve);
-    // The world's coarsest cut the last valid validation selected (the objects' floor); -1 before any.
-    stats["hlod_world_min_splats"] = resource_state.hlod_world_min_splats == gs_hlod_bundle::WORLD_MIN_UNKNOWN
+    // The world's floor the last frame's object share used (its validated coarsest cut); -1 for the half floor of an
+    // unvalidated world or a frame without a world.
+    stats["hlod_world_min_splats"] = resource_state.hlod_world_min_frame == gs_hlod_bundle::WORLD_MIN_UNKNOWN
             ? int64_t(-1)
-            : int64_t(resource_state.hlod_world_min_splats);
+            : int64_t(resource_state.hlod_world_min_frame);
+    // The splat capacity of the bundle the route draws (review D2: the capacity transition is read from it).
+    stats["hlod_relative_capacity"] = int64_t(resource_state.hlod_relative_capacity);
     stats["hlod_route_splat_reserve_admissions"] = int64_t(resource_state.hlod_route_splat_reserve_admissions);
     stats["hlod_route_splat_reserve_regrowths"] = int64_t(resource_state.hlod_route_splat_reserve_regrowths);
     stats["hlod_route_splat_reserve_beside_builds"] = int64_t(resource_state.hlod_route_splat_reserve_beside_builds);

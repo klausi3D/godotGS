@@ -731,6 +731,7 @@ bool GPUSortingPipeline::rebuild_sorter_beside(uint32_t p_capacity) {
         for (uint32_t i = 0; i < new_capacity; i++) { indices[i] = i; }
         new_keys = rd->storage_buffer_create(new_key_bytes.size(), new_key_bytes);
         new_indices = new_keys.is_valid() ? rd->storage_buffer_create(new_index_bytes.size(), new_index_bytes) : RID();
+        ++sort_buffer_allocations;
         if (!new_keys.is_valid() || !new_indices.is_valid()) {
             if (new_keys.is_valid()) { _free_owned_resource(rd, new_keys); }
             if (new_indices.is_valid()) { _free_owned_resource(rd, new_indices); }
@@ -995,6 +996,7 @@ void GPUSortingPipeline::ensure_buffers(uint32_t p_required_elements) {
         indices[i] = i;
     }
 
+    ++sort_buffer_allocations; // PR-11a-3c2 review LOW-2: render stat gpu_sort_buffer_allocations.
     sort_resource_device = rd;
     sort_keys_buffer = rd->storage_buffer_create(sort_key_bytes.size(), sort_key_bytes);
     rd->set_resource_name(sort_keys_buffer, "GS_GPUSortingPipeline_SortKeysBuffer");
@@ -1511,6 +1513,7 @@ void GPUSortingPipeline::ensure_depth_resources(RenderingDevice *p_device) {
 #endif
 
     if (!depth_compute_shader.is_valid()) {
+        ++depth_shader_creations; // PR-11a-3c2 review LOW-2: render stat gpu_sort_depth_shader_creations.
         static DepthComputeShaderRD depth_shader_source;
         static std::once_flag depth_shader_once;
 

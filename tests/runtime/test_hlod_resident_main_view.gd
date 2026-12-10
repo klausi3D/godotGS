@@ -610,6 +610,29 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 		if change == "capacity":
 			refused["capacity_reserve"] = capacity_reserve
 			refused["capacity_object_splats"] = capacity_reserve + 64
+			refused["max_splats_before"] = previous_max
+			# Review D2: with the failure disarmed and the object still there, the bundle is rebuilt for it and its capacity grows
+			# past the reserve. Sampled before the object leaves.
+			_renderer.test_set_hlod_publication_failure(0)
+			var grown := {}
+			var grow_deadline := _step_deadline()
+			var grow_seen := "no frame"
+			while Time.get_ticks_msec() < grow_deadline:
+				await RenderingServer.frame_post_draw
+				var gs: Dictionary = _renderer.get_render_stats()
+				grow_seen = "active %s capacity %s reason %s" % [gs.get("hlod_active", "MISSING"), gs.get("hlod_relative_capacity", "MISSING"), gs.get("hlod_last_rebuild_reason", "MISSING")]
+				if bool(gs.get("hlod_active", false)) and int(gs.get("hlod_relative_capacity", -1)) > capacity_reserve:
+					grown = {"relative_capacity": int(gs["hlod_relative_capacity"]), "rebuild_reason": str(gs.get("hlod_last_rebuild_reason", "MISSING")),
+						"frame_count": int(gs.get("frame_count", -1))}
+					break
+			if not _check(not grown.is_empty(), "Capacity control: the bundle never grew past the reserve %d (last seen: %s)" % [capacity_reserve, grow_seen]):
+				return false
+			# The contract check prices the capacity from the prepared region (without the new object), so on this whole-tree
+			# world the object is caught by the asset-set branch, which rebuilds at the grown capacity (the oracle above). The
+			# capacity branch itself is proven by the max_splats raise above the reserve (test_hlod_present_target_gpu.cpp).
+			if not _check(str(grown["rebuild_reason"]).ends_with(":asset_set_not_streamed"), "Capacity control: the bundle was not rebuilt for the new object (%s)" % grown["rebuild_reason"]):
+				return false
+			refused["capacity_grown"] = grown
 			_scene.remove_child(capacity_node)
 			capacity_node.free()
 			capacity_node = null

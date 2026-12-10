@@ -712,6 +712,7 @@ public:
     // p_request_id comes FIRST: see the argument-order contract on
     // IRenderThreadDispatcher::dispatch_call_on_render_thread_blocking().
     void _set_max_splats_on_render_thread(uint64_t p_request_id, int p_count);
+    void _set_quality_preset_on_render_thread(uint64_t p_request_id, const String &p_preset);
     void _set_lod_enabled_on_render_thread(uint64_t p_request_id, bool p_enabled);
     // PR-11a-3c2 (plan section 2.2, C-M4/P-m11): the last max_splats value the render thread refused (0: none) and whether
     // switching LOD off was refused, read on the main thread before dispatching: GaussianSplatNode3D re-applies its settings
@@ -1046,9 +1047,26 @@ public:
     //   latched for the main thread so a node re-applying it every frame does not dispatch a render-thread round each time.
     void note_max_splats_refusal(int64_t p_value, const String &p_reason);
     void clear_max_splats_refusal_latch();
-    // - The world's coarsest cut under the current max_splats and LOD mode, the floor of the object share
-    //   (gs_hlod_bundle::object_share_splats); WORLD_MIN_UNKNOWN when no validation ran for them.
+    // - The world's coarsest cut, the floor of the object share (gs_hlod_bundle::object_share_splats): the validated one for
+    //   a LOD mode (WORLD_MIN_UNKNOWN when no validation ran for this snapshot and mode), and the one the route uses, never
+    //   below the floor its splat reserve was fixed with (hlod_world_min_for; hlod_world_min_splats: the current LOD mode).
+    uint64_t hlod_world_min_validated(bool p_lod_enabled) const;
+    uint64_t hlod_world_min_for(bool p_lod_enabled) const;
     uint64_t hlod_world_min_splats() const;
+    // - Review D1: whether raising the reserve to p_capacity fits the route's limit L with the old bundle and sort still live:
+    //   live + the new bundle's tables (hlod_bundle_bytes at p_capacity, the atlas kept) + the whole new sort + the frame
+    //   scratch growth. r_required: what it adds up to. Render thread.
+    bool hlod_reserve_growth_fits(uint32_t p_capacity, uint64_t *r_required = nullptr);
+    // - The reserve need of max_splats p_count (gs_hlod_bundle::reserve_need with the view cap and the route's world floor)
+    //   and the reserve decision 10 would fix for it.
+    uint32_t hlod_reserve_need_for(int p_count, bool p_lod_enabled, uint64_t &r_world_min, uint32_t &r_new_reserve) const;
+    // - Review M1: drops the refusal latches once the LOD mode or the residency they were refused under changed (per frame).
+    void hlod_release_stale_refusal_latch();
+    void hlod_arm_refusal_latch(bool p_lod_enabled);
+    // - Review M3: a world contract's max_splats against the reserve of the bundle it keeps (the same snapshot), with its view
+    //   cap, BEFORE any of its setters runs. False (r_reason set): refused, nothing changed.
+    bool hlod_admit_contract_max_splats(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats, bool p_lod_enabled,
+            int p_view_max_splats, String &r_reason);
     // - Bundle capacity from the reserve (K_res, or what a new admission would fix) for a bundle of `p_world_key`.
     uint32_t hlod_splat_capacity(uint32_t p_leaf_count, uint64_t p_world_key, const gs_hlod_bundle::InstanceRegion &p_region,
             bool p_world_present) const;
@@ -2385,6 +2403,9 @@ public:
     // mode), no bypass: true when p_splats is valid for the installed world; r_reason its key otherwise; r_selected_splats the
     // validation cut's splats.
     bool test_hlod_validate_splat_budget(int64_t p_splats, String &r_reason, uint64_t *r_selected_splats = nullptr);
+    // What decision 10 prices for raising max_splats to p_max_splats (hlod_reserve_growth_fits at the reserve it would fix,
+    // r_new_reserve; 0 when it cannot be priced).
+    uint64_t test_hlod_reserve_growth_required(int p_max_splats, uint32_t &r_new_reserve);
     // PR-11a-3b-2, owner decision 7 (forcing control of the path (b) gate): the next route-owned frame the route did not
     // draw enters path (b) anyway, once, so a test can prove resident_direct_entries and the route harness see an entry.
     void test_force_path_b_once();

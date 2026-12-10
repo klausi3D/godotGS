@@ -6346,6 +6346,18 @@ TEST_CASE("[GaussianSplatting][SceneTree] Render-thread dispatched setters apply
 	CHECK_MESSAGE(dispatched->get_scene_state().gaussian_data.is_null(),
 			"the dispatched set_file_backed_payload_source never ran its body: resident data was not dropped");
 
+	// set_quality_preset (render_quality_orchestrator.cpp; PR-11a-3c2 review H1): it admits max_splats on the HLOD route,
+	// which may build a sort and reads the streamer's residency, so it runs on the render thread like set_max_splats.
+	run_off_render_thread([](void *p_ud) {
+		static_cast<DispatchOrderProbe *>(p_ud)->renderer->set_quality_preset("performance");
+	}, probe);
+	direct->set_quality_preset("performance");
+	CHECK_MESSAGE(dispatcher->dispatch_count == 5, "set_quality_preset did not take the render-thread dispatch path");
+	CHECK_MESSAGE(dispatcher->last_completed, "set_quality_preset never completed its request: the dispatcher would wait out its timeout");
+	CHECK(dispatched->get_max_splats() == direct->get_max_splats());
+	CHECK(dispatched->get_lod_bias() == direct->get_lod_bias());
+	CHECK(dispatched->get_max_splats() == 250000);
+
 	// A completion for an id the dispatcher never issued is refused, so a
 	// callback with swapped arguments cannot advance the watermark past
 	// requests that have not run.

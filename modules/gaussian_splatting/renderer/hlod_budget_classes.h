@@ -41,13 +41,15 @@ struct ObjectAdmission {
 	uint64_t new_bytes = 0; // What the refresh adds next to the live bytes.
 };
 
-// The sort buffers' growth to p_needed elements, scaled from the bytes allocated now (the sorter's buffers are linear in their
-// capacity). No growth when the capacity suffices; a sorter with nothing allocated yet charges nothing (the caller's
-// after-allocation measurement still bounds it).
-inline uint64_t sort_growth_bytes(uint64_t p_sort_bytes, uint32_t p_capacity, uint32_t p_needed) {
+// What a sort growth to p_needed elements adds next to the live bytes, scaled from the bytes allocated now (the sorter's
+// buffers are linear in their capacity). PR-11a-3c2 (review MED-1): the new sort is built next to the old one and the old
+// one is freed only after the frames in flight, so the WHOLE new sort is charged on top of the live bytes, which still hold
+// the old one (old + new, not new - old). Nothing when the capacity suffices; a sorter with nothing allocated yet charges
+// nothing (the caller's after-allocation measurement still bounds it).
+inline uint64_t sort_rebuild_bytes(uint64_t p_sort_bytes, uint32_t p_capacity, uint32_t p_needed) {
 	if (p_needed <= p_capacity || p_capacity == 0 || p_sort_bytes == 0) { return 0; }
 	const uint64_t per_element = (p_sort_bytes + p_capacity - 1) / p_capacity;
-	return uint64_t(p_needed - p_capacity) * per_element;
+	return uint64_t(p_needed) * per_element;
 }
 
 inline ObjectAdmission admit_registered_objects(const ObjectAdmissionInputs &p_in) {
@@ -57,7 +59,7 @@ inline ObjectAdmission admit_registered_objects(const ObjectAdmissionInputs &p_i
 		return out;
 	}
 	const uint64_t tables = p_in.candidate_bundle_bytes - p_in.retained_atlas_bytes;
-	const uint64_t sort = sort_growth_bytes(p_in.sort_bytes, p_in.sort_capacity, p_in.needed_sort_capacity);
+	const uint64_t sort = sort_rebuild_bytes(p_in.sort_bytes, p_in.sort_capacity, p_in.needed_sort_capacity);
 	const uint64_t added_records = p_in.new_region_records > p_in.old_region_records ? p_in.new_region_records - p_in.old_region_records : 0;
 	if (p_in.scratch_bytes_per_record != 0 && added_records > UINT64_MAX / p_in.scratch_bytes_per_record) {
 		out.required_bytes = UINT64_MAX;

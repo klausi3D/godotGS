@@ -2504,7 +2504,9 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
         uint64_t current_sort_bytes = 0, new_sort_bytes = 0;
         if (!sorter->get_allocated_buffer_bytes(current_sort_bytes)) { current_sort_bytes = 0; }
         if (!sorter->estimate_buffer_bytes(capacity, new_sort_bytes)) { return refresh_failed(); }
-        sort_growth_bytes = new_sort_bytes > current_sort_bytes ? new_sort_bytes - current_sort_bytes : 0u;
+        // Review MED-1: built next to the old sort (freed only after the frames in flight): old + new, the whole new sort.
+        (void)current_sort_bytes;
+        sort_growth_bytes = new_sort_bytes;
     }
     auto &old = state.hlod_relative;
     const uint64_t stride = quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian);
@@ -2518,8 +2520,14 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
     DeviceVramLedger::ScopedReservation reservation(ledger, DeviceVramLedger::VIEW);
     if (!reservation.acquire(full_bytes - atlas_bytes + sort_growth_bytes)) { return refresh_failed(); }
     if (sort_grows) {
-        if (capacity > sorter->get_max_elements()) { sorter->rebuild_sorter(capacity); }
-        sorter->ensure_buffers(capacity);
+        // Review MED-2 (owner decision 10 for spawn growth too): the new sort is built next to the old one, which keeps
+        // sorting until it stands; the contract is republished to it (#980). A failed build refuses the refresh.
+        if (sort.valid) {
+            if (!rebuild_gpu_sorter_beside(capacity, "hlod region refresh")) { return refresh_failed(); }
+        } else {
+            if (capacity > sorter->get_max_elements()) { sorter->rebuild_sorter(capacity); }
+            sorter->ensure_buffers(capacity);
+        }
         sort = sorter->get_buffer_handles();
     }
     if (!sort.valid || sort.capacity < capacity) { return refresh_failed(); }
@@ -2876,14 +2884,14 @@ bool GaussianSplatRenderer::hlod_sort_growth_fits(uint32_t p_capacity) {
     auto &state = get_resource_state();
     RenderingDevice *rd = get_device_state().rd;
     const Ref<GPUSortingPipeline> &sorter = subsystem_state.sorting_pipeline;
-    uint64_t current = 0, wanted = 0, live = 0;
+    uint64_t wanted = 0, live = 0;
     if (!rd || sorter.is_null() || !sorter->estimate_buffer_bytes(p_capacity, wanted) || !get_hlod_owned_byte_upper_bound(live)) {
         return false;
     }
-    if (!sorter->get_allocated_buffer_bytes(current)) { current = 0; } // No sorter yet: the whole estimate is growth.
-    const uint64_t growth = wanted > current ? wanted - current : 0u;
-    const uint64_t limit = hlod_route_limit_bytes(state, rd); // The route's limit L, as decision 10 prices it.
-    return live <= limit && growth <= limit - live;
+    // Review MED-1: the new sort is built next to the old one, which the live bytes still hold until its deferred free, so
+    // the peak is old + new: the whole new sort is charged on top of the live bytes, against the route's limit L.
+    const uint64_t limit = hlod_route_limit_bytes(state, rd);
+    return live <= limit && wanted <= limit - live;
 }
 
 int GaussianSplatRenderer::hlod_overlap_seed_budget(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot) const {
@@ -2896,16 +2904,28 @@ int GaussianSplatRenderer::hlod_overlap_seed_budget(const Ref<GaussianSplatHlodR
     return budget > 0 ? int(MIN<uint32_t>(budget, uint32_t(INT32_MAX))) : MAX(1, get_performance_settings().max_splats);
 }
 
-uint64_t GaussianSplatRenderer::hlod_world_min_splats() const {
+uint64_t GaussianSplatRenderer::hlod_world_min_validated(bool p_lod_enabled) const {
     const auto &state = get_resource_state();
     const Ref<GaussianSplatHlodRuntimeData> served = get_hlod_served_snapshot();
     const Ref<GaussianSplatHlodRuntimeData> data = served.is_valid() ? served : state.hlod_snapshot;
-    if (data.is_null() || state.hlod_world_min_snapshot != uint64_t(data->get_instance_id()) ||
-            state.hlod_world_min_budget != uint64_t(MAX(1, get_performance_settings().max_splats)) ||
-            state.hlod_world_min_lod_enabled != get_lod_enabled()) {
-        return gs_hlod_bundle::WORLD_MIN_UNKNOWN;
-    }
-    return state.hlod_world_min_splats;
+    const auto &slot = state.hlod_world_min[p_lod_enabled ? 1 : 0];
+    if (data.is_null() || slot.snapshot != uint64_t(data->get_instance_id())) { return gs_hlod_bundle::WORLD_MIN_UNKNOWN; }
+    return slot.splats;
+}
+
+uint64_t GaussianSplatRenderer::hlod_world_min_for(bool p_lod_enabled) const {
+    // Review M2: the floor the reserve was fixed with is never undercut for that reserve (a smaller one would grow the
+    // objects' share past it); a larger validated one (LOD off: every leaf) raises it. A reserve fixed before any
+    // validation keeps the half floor until its next admission.
+    const uint64_t current = hlod_world_min_validated(p_lod_enabled);
+    if (hlod_route_splat_reserve() == 0) { return current; }
+    const uint64_t latched = get_resource_state().hlod_route_splat_reserve_world_min;
+    if (latched == gs_hlod_bundle::WORLD_MIN_UNKNOWN) { return gs_hlod_bundle::WORLD_MIN_UNKNOWN; }
+    return current == gs_hlod_bundle::WORLD_MIN_UNKNOWN ? latched : MAX(latched, current);
+}
+
+uint64_t GaussianSplatRenderer::hlod_world_min_splats() const {
+    return hlod_world_min_for(get_lod_enabled());
 }
 
 uint32_t GaussianSplatRenderer::hlod_splat_capacity(uint32_t p_leaf_count, uint64_t p_world_key, const gs_hlod_bundle::InstanceRegion &p_region,
@@ -2933,6 +2953,8 @@ void GaussianSplatRenderer::hlod_latch_splat_reserve(uint32_t p_reserve, uint64_
     }
     state.hlod_route_splat_reserve = p_reserve;
     state.hlod_route_splat_reserve_key = p_world_key;
+    state.hlod_route_splat_reserve_world_min = p_world_key == HLOD_OBJECTS_ONLY_RESERVE_KEY ? gs_hlod_bundle::WORLD_MIN_UNKNOWN
+                                                                                           : hlod_world_min_validated(get_lod_enabled());
     clear_max_splats_refusal_latch(); // A value refused against the old reserve may fit the new one.
 }
 
@@ -3034,10 +3056,10 @@ bool GaussianSplatRenderer::hlod_validate_splat_budget_on(const Ref<GaussianSpla
     cache.selected_splats = r_selected_splats;
     cache.reason = r_reason;
     if (valid) {
-        state.hlod_world_min_splats = r_selected_splats;
-        state.hlod_world_min_snapshot = snapshot;
-        state.hlod_world_min_budget = p_splats;
-        state.hlod_world_min_lod_enabled = p_lod_enabled;
+        // The coarsest cut of this snapshot and LOD mode, whatever budget asked (the selector at focal ~0 refines nothing).
+        auto &slot = state.hlod_world_min[p_lod_enabled ? 1 : 0];
+        slot.snapshot = snapshot;
+        slot.splats = r_selected_splats;
     }
     return valid;
 }
@@ -3074,38 +3096,132 @@ bool GaussianSplatRenderer::hlod_validate_contract_splat_budget(const Ref<Gaussi
     return hlod_validate_splat_budget_on(data, resident, residency, uint64_t(MAX(1, p_max_splats)), p_lod_enabled, r_reason, selected);
 }
 
+bool GaussianSplatRenderer::hlod_reserve_growth_fits(uint32_t p_capacity, uint64_t *r_required) {
+    auto &state = get_resource_state();
+    if (r_required) { *r_required = 0; }
+    RenderingDevice *rd = get_device_state().rd;
+    const Ref<GPUSortingPipeline> &sorter = subsystem_state.sorting_pipeline;
+    if (!rd || sorter.is_null()) { return false; }
+    // The candidate is built next to the old bundle and the new sort next to the old one (owner decision 10): both olds stay
+    // live (in the measurement) until the new ones stand, so old + new is checked, as the object admission does (c1).
+    gs_hlod_budget::ObjectAdmissionInputs in;
+    in.limit = hlod_route_limit_bytes(state, rd);
+    in.owned_cap = hlod_owned_cap_for(true, in.limit);
+    const bool quantized = state.hlod_relative.quantized;
+    const uint64_t stride = quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian);
+    if (!state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid()) {
+        in.candidate_bundle_bytes = hlod_bundle_bytes(*state.hlod_prepared_snapshot.ptr(), true, quantized, p_capacity, state.hlod_instance_rows,
+                state.hlod_instance_region, state.hlod_stream_atlas_records);
+        in.retained_atlas_bytes = MIN<uint64_t>(uint64_t(state.hlod_relative.buffers.atlas_gaussian_count) * stride, in.candidate_bundle_bytes);
+    } else {
+        // The objects-only bundle: the tables that scale with the capacity (the region's records are kept).
+        in.candidate_bundle_bytes = uint64_t(p_capacity) * (sizeof(SplatRefGPU) + sizeof(uint32_t));
+        in.retained_atlas_bytes = 0;
+    }
+    // The whole new sort (GPUSortingPipeline::estimate_buffer_bytes, scaled from what is allocated now): the old one is freed
+    // only after the frames in flight, so it is charged on top of the live bytes, which still hold the old one.
+    uint64_t new_sort_bytes = 0;
+    if (!sorter->estimate_buffer_bytes(p_capacity, new_sort_bytes)) { return false; }
+    // The frame scratch is sized from the capacity too (TileRenderer::get_hlod_scratch_reservation): its growth.
+    uint64_t scratch_new = 0, scratch_old = 0, per_record = 0;
+    TileRenderer::get_hlod_scratch_reservation(p_capacity, scratch_new, per_record);
+    TileRenderer::get_hlod_scratch_reservation(MAX<uint32_t>(state.hlod_relative_capacity, 1u), scratch_old, per_record);
+    uint64_t live = 0;
+    if (!get_hlod_owned_byte_upper_bound(live)) { return false; }
+    in.live_bytes = live;
+    const gs_hlod_budget::ObjectAdmission priced = gs_hlod_budget::admit_registered_objects(in);
+    const uint64_t scratch_growth = scratch_new > scratch_old ? scratch_new - scratch_old : 0u;
+    if (priced.required_bytes == UINT64_MAX || scratch_growth > UINT64_MAX - priced.required_bytes ||
+            new_sort_bytes > UINT64_MAX - priced.required_bytes - scratch_growth) { return false; }
+    const uint64_t required = priced.required_bytes + new_sort_bytes + scratch_growth;
+    if (r_required) { *r_required = required; }
+    return required <= in.limit;
+}
+
+uint32_t GaussianSplatRenderer::hlod_reserve_need_for(int p_count, bool p_lod_enabled, uint64_t &r_world_min, uint32_t &r_new_reserve) const {
+    const auto &state = get_resource_state();
+    const int count = MAX(1, p_count);
+    const bool world_present = !state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid();
+    const uint64_t view_cap = hlod_view_cap_for(state, count);
+    // The floor the frame will use for this LOD mode (never below the one the reserve was fixed with), so a value accepted
+    // here is one the publication's capacity (hlod_splat_capacity) also holds inside the reserve.
+    r_world_min = world_present ? hlod_world_min_for(p_lod_enabled) : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
+    const uint32_t need = gs_hlod_bundle::reserve_need(world_present ? state.hlod_prepared_snapshot->leaf_count : 0u, count, view_cap,
+            state.hlod_instance_region, world_present, r_world_min);
+    r_new_reserve = gs_hlod_bundle::splat_reserve(need, view_cap);
+    return need;
+}
+
 GaussianSplatRenderer::MaxSplatsAdmission GaussianSplatRenderer::hlod_admit_max_splats(int p_count, bool p_lod_enabled, String &r_reason) {
     auto &state = get_resource_state();
     r_reason = String();
     const int count = MAX(1, p_count);
-    uint64_t world_min = gs_hlod_bundle::WORLD_MIN_UNKNOWN;
     // A contract install validated its max_splats and LOD mode as one pair before installing anything (K5).
-    if (!state.hlod_budget_applying_contract && !hlod_validate_splat_budget(uint64_t(count), p_lod_enabled, r_reason, &world_min)) {
+    if (!state.hlod_budget_applying_contract && !hlod_validate_splat_budget(uint64_t(count), p_lod_enabled, r_reason)) {
         return MaxSplatsAdmission::REFUSED;
     }
     const uint32_t reserve = hlod_route_splat_reserve();
     if (reserve == 0) { return MaxSplatsAdmission::OFF_ROUTE; }
     const bool world_present = !state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid();
-    const uint64_t view_cap = hlod_view_cap_for(state, count);
-    const uint32_t need = gs_hlod_bundle::reserve_need(world_present ? state.hlod_prepared_snapshot->leaf_count : 0u, count, view_cap,
-            state.hlod_instance_region, world_present, world_present ? world_min : gs_hlod_bundle::WORLD_MIN_UNKNOWN);
+    uint64_t world_min = gs_hlod_bundle::WORLD_MIN_UNKNOWN;
+    uint32_t new_reserve = 0;
+    const uint32_t need = hlod_reserve_need_for(count, p_lod_enabled, world_min, new_reserve);
     if (need <= reserve) { return MaxSplatsAdmission::WITHIN_RESERVE; }
-    // Owner decision 10: above the reserve, the new reserve's sort is built next to the old one when both fit the route's
-    // limit (L, or the test override; G from c3); the old one sorts until the new one stands. Otherwise refused, keyed.
-    const uint32_t new_reserve = gs_hlod_bundle::splat_reserve(need, view_cap);
-    RenderingDevice *rd = get_device_state().rd;
-    uint64_t new_sort_bytes = 0, live_bytes = 0;
-    const bool priced = rd && subsystem_state.sorting_pipeline.is_valid() &&
-            subsystem_state.sorting_pipeline->estimate_buffer_bytes(new_reserve, new_sort_bytes) && get_hlod_owned_byte_upper_bound(live_bytes);
-    const uint64_t limit = rd ? hlod_route_limit_bytes(state, rd) : 0u;
-    if (!priced || live_bytes > limit || new_sort_bytes > limit - live_bytes ||
-            !rebuild_gpu_sorter_beside(new_reserve, "set_max_splats(route reserve)")) {
+    // Owner decision 10: above the reserve, the new reserve's sort is built next to the old one when it fits the route's limit
+    // (L, or the test override; G from c3) together with the bundle the next publication builds at the new reserve, both
+    // next to the old ones (review D1). The old sort sorts until the new one stands. Otherwise refused, keyed.
+    if (!hlod_reserve_growth_fits(new_reserve) || !rebuild_gpu_sorter_beside(new_reserve, "set_max_splats(route reserve)")) {
         r_reason = gs_hlod_budget::max_splats_refusal_reason(gs_hlod_budget::MaxSplatsRefusal::ABOVE_ROUTE_RESERVE);
         return MaxSplatsAdmission::REFUSED;
     }
     state.hlod_route_splat_reserve = new_reserve;
+    if (world_present) { state.hlod_route_splat_reserve_world_min = world_min; } // The floor the new reserve was sized with.
     ++state.hlod_route_splat_reserve_beside_builds;
     return MaxSplatsAdmission::REGROWN;
+}
+
+bool GaussianSplatRenderer::hlod_admit_contract_max_splats(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats,
+        bool p_lod_enabled, int p_view_max_splats, String &r_reason) {
+    const auto &state = get_resource_state();
+    r_reason = String();
+    // A new world releases the old bundle: its reserve is fixed by its own first publication. Only the bundle kept for the same
+    // snapshot is priced here, with the contract's own view cap, before any setter runs (review M3). The contract is installed
+    // off the render thread, so this only prices (as the validation before it reads, m1); the sort next to the old one is built
+    // by the contract's set_max_splats on the render thread, which admits the same value against the same view cap.
+    if (p_snapshot.is_null() || p_snapshot != state.hlod_snapshot) { return true; }
+    const uint32_t reserve = hlod_route_splat_reserve();
+    if (reserve == 0) { return true; }
+    const int count = MAX(1, p_max_splats);
+    const uint64_t view_cap = p_view_max_splats > 0 ? uint64_t(MAX(count, p_view_max_splats)) : uint64_t(count);
+    const bool world_present = !state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid();
+    const uint64_t world_min = world_present ? hlod_world_min_for(p_lod_enabled) : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
+    const uint32_t need = gs_hlod_bundle::reserve_need(world_present ? state.hlod_prepared_snapshot->leaf_count : 0u, count, view_cap,
+            state.hlod_instance_region, world_present, world_min);
+    if (need <= reserve || hlod_reserve_growth_fits(gs_hlod_bundle::splat_reserve(need, view_cap))) { return true; }
+    r_reason = gs_hlod_budget::max_splats_refusal_reason(gs_hlod_budget::MaxSplatsRefusal::ABOVE_ROUTE_RESERVE);
+    return false;
+}
+
+void GaussianSplatRenderer::hlod_arm_refusal_latch(bool p_lod_enabled) {
+    auto &state = get_resource_state();
+    Ref<GaussianSplatHlodRuntimeData> data;
+    Vector<uint8_t> resident;
+    uint64_t residency = 0;
+    if (!hlod_validation_input(state.hlod_snapshot, data, resident, residency, true)) { residency = 0; }
+    state.max_splats_latch_lod_enabled = p_lod_enabled;
+    state.max_splats_latch_residency = residency;
+}
+
+void GaussianSplatRenderer::hlod_release_stale_refusal_latch() {
+    if (last_refused_max_splats.load(std::memory_order_acquire) == 0 && !last_refused_lod_off.load(std::memory_order_acquire)) { return; }
+    const auto &state = get_resource_state();
+    Ref<GaussianSplatHlodRuntimeData> data;
+    Vector<uint8_t> resident;
+    uint64_t residency = 0;
+    if (!hlod_validation_input(state.hlod_snapshot, data, resident, residency, true)) { residency = 0; }
+    if (residency != state.max_splats_latch_residency || get_lod_enabled() != state.max_splats_latch_lod_enabled) {
+        clear_max_splats_refusal_latch(); // What was refused may hold now: the next set asks the render thread again.
+    }
 }
 
 void GaussianSplatRenderer::note_max_splats_refusal(int64_t p_value, const String &p_reason) {
@@ -3127,6 +3243,13 @@ void GaussianSplatRenderer::clear_max_splats_refusal_latch() {
 }
 
 #ifdef TESTS_ENABLED
+uint64_t GaussianSplatRenderer::test_hlod_reserve_growth_required(int p_max_splats, uint32_t &r_new_reserve) {
+    uint64_t world_min = 0, required = 0;
+    hlod_reserve_need_for(p_max_splats, get_lod_enabled(), world_min, r_new_reserve);
+    hlod_reserve_growth_fits(r_new_reserve, &required);
+    return required;
+}
+
 bool GaussianSplatRenderer::test_hlod_validate_splat_budget(int64_t p_splats, String &r_reason, uint64_t *r_selected_splats) {
     return hlod_validate_splat_budget(uint64_t(MAX<int64_t>(1, p_splats)), get_lod_enabled(), r_reason, r_selected_splats);
 }
@@ -3665,10 +3788,16 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // a whole-tree world without objects alike). No canonical publication runs before it any more to size them.
         if ((!existing_sort.valid || existing_sort.capacity < p_capacity) && (!state.hlod_prepared_snapshot.is_valid() || rebuild_beside) &&
                 hlod_sort_growth_fits(p_capacity)) {
-            if (p_capacity > subsystem_state.sorting_pipeline->get_max_elements()) {
-                subsystem_state.sorting_pipeline->rebuild_sorter(p_capacity);
+            if (existing_sort.valid) {
+                // Review MED-2: an old sort is drawing, so the new one is built next to it (owner decision 10) and the
+                // contract is republished to it (#980); a failed build leaves the old one and the refusal below names it.
+                rebuild_gpu_sorter_beside(p_capacity, "hlod publication");
+            } else {
+                if (p_capacity > subsystem_state.sorting_pipeline->get_max_elements()) {
+                    subsystem_state.sorting_pipeline->rebuild_sorter(p_capacity);
+                }
+                subsystem_state.sorting_pipeline->ensure_buffers(p_capacity);
             }
-            subsystem_state.sorting_pipeline->ensure_buffers(p_capacity);
             existing_sort = subsystem_state.sorting_pipeline->get_buffer_handles();
         }
         if (
@@ -4357,6 +4486,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
 
 bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_context) {
     auto &state = get_resource_state();
+    hlod_release_stale_refusal_latch(); // Review M1: a latch holds only under the LOD mode and residency it was refused with.
     publish_hlod_shadow_rows_snapshot(); // A new view without a row sync must not retain a stale "current" diagnostic.
     state.hlod_cut_telemetry.valid = false;
     if (state.hlod_streamer.is_valid()) {
@@ -4834,8 +4964,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         const gs_hlod_bundle::InstanceRegion &region = state.hlod_instance_region;
         gs_hlod_bundle::ObjectShare share;
         // PR-11a-3c2 (C-M5): the world keeps its coarsest cut under this budget (the validation's), the objects get the rest.
-        share.splats = gs_hlod_bundle::object_share_splats(splat_cap, world_present, world_present ? hlod_world_min_splats() :
-                gs_hlod_bundle::WORLD_MIN_UNKNOWN);
+        state.hlod_world_min_frame = world_present ? hlod_world_min_splats() : gs_hlod_bundle::WORLD_MIN_UNKNOWN;
+        share.splats = gs_hlod_bundle::object_share_splats(splat_cap, world_present, state.hlod_world_min_frame);
         share.nodes = region.row_chunks;
         share.records = gs_hlod_bundle::object_share_records(double(tile->clamp_hlod_overlap_records(UINT32_MAX)), double(records),
                 world_record_need, world_present);

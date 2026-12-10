@@ -712,6 +712,12 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
             note_max_splats_refusal(MAX(1, p_snapshot.max_splats), "world_contract:" + reason);
             return ERR_INVALID_PARAMETER;
         }
+        // Review M3: the same world again keeps its bundle, so its max_splats is admitted against that bundle's reserve
+        // (owner decision 10 priced with the contract's view cap) here, before any setter of the contract runs.
+        if (!hlod_admit_contract_max_splats(p_snapshot.hlod_snapshot, p_snapshot.max_splats, p_snapshot.lod_enabled, p_snapshot.view_max_splats, reason)) {
+            note_max_splats_refusal(MAX(1, p_snapshot.max_splats), "world_contract:" + reason);
+            return ERR_INVALID_PARAMETER;
+        }
     }
     clear_max_splats_refusal_latch(); // A new contract: values refused under the old one are asked again.
     // A failed/empty replacement must not leave a prepared route available to
@@ -721,6 +727,9 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
                 get_resource_state().hlod_auto_route_demotion) && p_snapshot.hlod_snapshot.is_valid()) {
         get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
     }
+	// Before the setters: set_max_splats admits the contract's value against the contract's view cap (review M3).
+	get_resource_state().hlod_view_splat_cap = p_snapshot.view_max_splats;
+	get_resource_state().hlod_view_splat_cap_clamped = p_snapshot.view_max_splats > 0 ? MAX(1, p_snapshot.max_splats) : 0;
 	get_resource_state().hlod_budget_applying_contract = true; // Validated above as a pair: the setters do not re-check.
 	set_lod_enabled(p_snapshot.lod_enabled);
 	set_lod_bias(p_snapshot.lod_bias);
@@ -731,8 +740,6 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
 	set_streaming_config_overrides(p_snapshot.streaming_overrides);
 	set_max_splats(MAX(1, p_snapshot.max_splats));
 	get_resource_state().hlod_budget_applying_contract = false;
-	get_resource_state().hlod_view_splat_cap = p_snapshot.view_max_splats;
-	get_resource_state().hlod_view_splat_cap_clamped = p_snapshot.view_max_splats > 0 ? MAX(1, p_snapshot.max_splats) : 0;
 
 	const bool has_resident_data =
 			p_snapshot.gaussian_data.is_valid() && p_snapshot.gaussian_data->get_count() > 0;
@@ -814,6 +821,12 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
             note_max_splats_refusal(MAX(1, p_contract.max_splats), "world_contract:" + reason);
             return ERR_INVALID_PARAMETER;
         }
+        // Review M3: the same world again keeps its bundle, so its max_splats is admitted against that bundle's reserve
+        // (owner decision 10 priced with the contract's view cap) here, before any setter of the contract runs.
+        if (!hlod_admit_contract_max_splats(p_contract.hlod_snapshot, p_contract.max_splats, p_contract.lod_enabled, p_contract.view_max_splats, reason)) {
+            note_max_splats_refusal(MAX(1, p_contract.max_splats), "world_contract:" + reason);
+            return ERR_INVALID_PARAMETER;
+        }
     }
     clear_max_splats_refusal_latch(); // A new contract: values refused under the old one are asked again.
     // A failed/empty replacement must not leave a prepared route available to
@@ -824,6 +837,9 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
                 get_resource_state().hlod_auto_route_demotion) && p_contract.hlod_snapshot.is_valid()) {
         get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
     }
+	// Before the setters: set_max_splats admits the contract's value against the contract's view cap (review M3).
+	get_resource_state().hlod_view_splat_cap = p_contract.view_max_splats;
+	get_resource_state().hlod_view_splat_cap_clamped = p_contract.view_max_splats > 0 ? MAX(1, p_contract.max_splats) : 0;
 	get_resource_state().hlod_budget_applying_contract = true; // Validated above as a pair: the setters do not re-check.
 	set_lod_enabled(p_contract.lod_enabled);
 	set_lod_bias(p_contract.lod_bias);
@@ -834,8 +850,6 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 	set_streaming_config_overrides(p_contract.streaming_overrides);
 	set_max_splats(MAX(1, p_contract.max_splats));
 	get_resource_state().hlod_budget_applying_contract = false;
-	get_resource_state().hlod_view_splat_cap = p_contract.view_max_splats;
-	get_resource_state().hlod_view_splat_cap_clamped = p_contract.view_max_splats > 0 ? MAX(1, p_contract.max_splats) : 0;
 
 	const bool has_resident_data =
 			p_contract.gaussian_data.is_valid() && p_contract.gaussian_data->get_count() > 0;

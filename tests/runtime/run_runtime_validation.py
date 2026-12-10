@@ -1115,8 +1115,22 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
                 reserve, splats = refused.get("capacity_reserve"), refused.get("capacity_object_splats")
                 if type(reserve) is not int or type(splats) is not int or not 0 < reserve < splats:
                     fail(label, "the capacity object must exceed a positive splat reserve")
-                if refused.get("max_splats") != before.get("stats", {}).get("max_splats", refused.get("max_splats")):
-                    fail(label, "max_splats changed during the capacity transition")
+                # Review D2: both values are required (a missing field fails), and the bundle grew past the reserve through
+                # the capacity branch of the contract check while the object was there.
+                ms_now, ms_before = refused.get("max_splats"), refused.get("max_splats_before")
+                if type(ms_now) is not int or type(ms_before) is not int or ms_now != ms_before:
+                    fail(label, "max_splats changed during the capacity transition (or was not recorded)")
+                grown = refused.get("capacity_grown")
+                if not isinstance(grown, dict):
+                    fail(label, "the grown capacity sample is missing")
+                else:
+                    cap, why = grown.get("relative_capacity"), grown.get("rebuild_reason")
+                    if type(cap) is not int or type(reserve) is not int or cap <= reserve:
+                        fail(label, "the bundle's capacity did not grow past the splat reserve")
+                    # The object is caught by the asset-set branch of the contract check (the capacity is priced from
+                    # the prepared region); the capacity branch is proven by the C++ max_splats-raise case.
+                    if not isinstance(why, str) or not why.endswith(":asset_set_not_streamed"):
+                        fail(label, "the bundle was not rebuilt for the capacity object")
                 same(before, recovered, ("relative_capacity",), label)
             last = recovered
     refusal_row = metrics.get("max_splats_refusal")

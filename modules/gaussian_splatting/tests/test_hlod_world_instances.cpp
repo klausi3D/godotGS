@@ -1483,49 +1483,49 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a frustum flip bu
 	}
 }
 
-// PR-11a-3c1 (review m2): the object admission's arithmetic, one boundary per term. live + tables + sort growth + scratch
+// PR-11a-3c1 (review m2): the object admission's arithmetic, one boundary per term. live + tables + new sort + scratch
 // must not exceed the limit: each case sits exactly on the limit (admitted) and one byte over it (refused) through one term.
 TEST_CASE("[GaussianSplatting][HLOD] object admission charges tables, sort growth and scratch against the limit, and refuses overflow (PR-11a-3c1)") {
 	using namespace gs_hlod_budget;
 	ObjectAdmissionInputs in;
-	in.limit = 10000;
+	in.limit = 14000;
 	in.live_bytes = 6000;
 	in.owned_cap = 1u << 20;
 	in.candidate_bundle_bytes = 1500; // Tables 500 over the 1000-byte retained atlas.
 	in.retained_atlas_bytes = 1000;
 	in.sort_bytes = 4000; // 10 bytes per element.
 	in.sort_capacity = 400;
-	in.needed_sort_capacity = 500; // Growth 100 elements = 1000 bytes.
+	in.needed_sort_capacity = 500; // A new sort of 500 elements next to the old one (PR-11a-3c2): 5000 bytes.
 	in.scratch_bytes_per_record = 100;
 	in.old_region_records = 10;
 	in.new_region_records = 35; // 25 added records = 2500 bytes.
 	ObjectAdmission a = admit_registered_objects(in);
-	CHECK(a.new_bytes == 500 + 1000 + 2500);
-	CHECK(a.required_bytes == 10000);
+	CHECK(a.new_bytes == 500 + 5000 + 2500);
+	CHECK(a.required_bytes == 14000);
 	CHECK(a.admitted);
 	CHECK(object_admission_refusal_reason(a) == nullptr);
 	SUBCASE("tables") {
 		in.candidate_bundle_bytes += 1;
 		a = admit_registered_objects(in);
-		CHECK(a.required_bytes == 10001);
+		CHECK(a.required_bytes == 14001);
 		CHECK_FALSE(a.admitted);
 		CHECK(String(object_admission_refusal_reason(a)) == String(INSTANCE_OVER_ROUTE_BUDGET));
 	}
 	SUBCASE("sort growth") {
 		in.needed_sort_capacity += 1; // One more element: 10 bytes.
 		a = admit_registered_objects(in);
-		CHECK(a.required_bytes == 10010);
+		CHECK(a.required_bytes == 14010);
 		CHECK_FALSE(a.admitted);
-		in.needed_sort_capacity = in.sort_capacity; // No growth: 1000 bytes fewer.
+		in.needed_sort_capacity = in.sort_capacity; // No growth: the 5000 bytes of a new sort fewer.
 		CHECK(admit_registered_objects(in).required_bytes == 9000);
 	}
 	SUBCASE("scratch") {
 		in.new_region_records += 1;
 		a = admit_registered_objects(in);
-		CHECK(a.required_bytes == 10100);
+		CHECK(a.required_bytes == 14100);
 		CHECK_FALSE(a.admitted);
 		in.new_region_records = 5; // Fewer records than before: no scratch.
-		CHECK(admit_registered_objects(in).required_bytes == 7500);
+		CHECK(admit_registered_objects(in).required_bytes == 11500);
 	}
 	SUBCASE("live bytes") {
 		in.live_bytes += 1;
@@ -1548,8 +1548,9 @@ TEST_CASE("[GaussianSplatting][HLOD] object admission charges tables, sort growt
 		CHECK(admit_registered_objects(bad).required_bytes == UINT64_MAX);
 		CHECK_FALSE(admit_registered_objects(bad).admitted);
 	}
-	CHECK(sort_growth_bytes(4000, 0, 500) == 0); // Nothing allocated yet: nothing to scale.
-	CHECK(sort_growth_bytes(4001, 400, 401) == 11); // Rounded up per element.
+	CHECK(sort_rebuild_bytes(4000, 0, 500) == 0); // Nothing allocated yet: nothing to scale.
+	CHECK(sort_rebuild_bytes(4001, 400, 401) == 401u * 11u); // The whole new sort, rounded up per element.
+	CHECK(sort_rebuild_bytes(4000, 400, 400) == 0); // Inside the capacity: nothing.
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] the splat reserve is a quarter above the need, padded and capped, and a validated world cut replaces the half floor (PR-11a-3c2)") {
