@@ -20,6 +20,7 @@
 #include "../renderer/device_vram_ledger.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/hlod_budget_classes.h"
+#include "../renderer/hlod_world_instances.h"
 #include "../renderer/quantization_config.h"
 #include "../renderer/tile_renderer.h"
 #include "gs_test_present_target.h"
@@ -1023,6 +1024,115 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	MESSAGE("K-m3: HLOD textures ", textures, " B + compositor scratch ", compositor, " B at ", size.x, "x", size.y, " = ", per_pixel,
 			" B/px (estimate ", gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE, " B/px)");
 	CHECK_MESSAGE(per_pixel <= double(gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE), per_pixel, " B/px measured above the estimate");
+}
+
+// `p_count` large splats in a row 4 m in front of the default camera: a small world seen up close, whose overlap demand per leaf is far
+// above the seed's 50 records (gs_hlod_bundle::world_overlap_seed_records).
+static Ref<GaussianSplatWorld> close_wall_world(uint32_t p_count) {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats;
+	splats.resize(p_count);
+	for (uint32_t i = 0; i < splats.size(); ++i) {
+		splats[i].position = Vector3(-1.0f + 2.0f * float(i) / float(MAX(p_count - 1, 1u)), 0.0f, -4.0f);
+		splats[i].scale = Vector3(0.75f, 0.75f, 0.75f);
+		splats[i].rotation = Quaternion();
+		splats[i].opacity = 0.75f;
+	}
+	LocalVector<Vector3> sh;
+	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(data);
+	return world;
+}
+
+// The kind the renderer's admission gives `p_snapshot` under the route limit `p_g` (test override; 0 clears it).
+static gs_hlod_budget::WorldAdmission probe_kind(const Ref<GaussianSplatRenderer> &p_renderer, const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, uint64_t p_g) {
+	p_renderer->test_set_hlod_route_limit_override(int64_t(p_g));
+	return p_renderer->admit_hlod_world(p_snapshot, p_renderer->get_max_splats()).kind;
+}
+
+// Review P-m6 (plan section 2.3): R_F = max(the seed, the measured demand). A world whose overlap demand exceeds the seed it
+// was admitted with re-admits under the same G with the measured peak: R_F, the storage and the record cap follow, and the
+// world draws. Before, R_F held the storage below every frontier of such a world: hlod_bootstrap_infeasible in every frame
+// (the RouteSHSceneTree and #1089 shadow cases, 7b67017a932). Under a G with no room for the larger R_F the re-admission is
+// refused and counted, and R_F bounds the storage: it never grows to the demand.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: an overlap demand above R_F re-admits the world, or is bounded at R_F") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) {
+		FAIL("WorldSceneTree GPU harness required");
+		return;
+	}
+	const Size2i size(256, 256);
+	TestGaussianSplatting::GsTestPresentTarget target(size);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true); // The object keeps the shared renderer while the world is replaced below.
+	scene.add_world(close_wall_world(5));
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const uint64_t readmissions = state.hlod_overlap_readmissions;
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure, " (overlap re-admissions ", state.hlod_overlap_readmissions - readmissions, ", refused ", state.hlod_overlap_readmission_refusals, ")"); return; }
+	REQUIRE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE);
+	const uint64_t seed_records = uint64_t(5) * gs_hlod_bundle::WORLD_OVERLAP_RECORDS_PER_LEAF;
+	const uint64_t peak = state.hlod_overlap_demand_peak_records;
+	REQUIRE_MESSAGE(peak > seed_records, "premise: the close-up demand ", peak, " records is not above the seed ", seed_records);
+	CHECK_MESSAGE(state.hlod_overlap_readmissions > readmissions, "the demand above R_F did not re-admit the world");
+	CHECK_MESSAGE(state.hlod_budget_classes.overlap >= peak * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, "R_F ",
+			state.hlod_budget_classes.overlap, " B after the re-admission, demand ", peak, " records");
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	REQUIRE(tile.is_valid());
+	CHECK_MESSAGE(uint64_t(tile->get_allocated_overlap_capacity()) > seed_records, "storage ", tile->get_allocated_overlap_capacity());
+	CHECK(lit_pixels_in_rows(target, 0, size.y) > 0);
+
+	// Bounded: a denser close-up world (20 leaves) whose demand is above the storage the first one left (the storage never
+	// shrinks), under the smallest G that admits it at its seed (a new snapshot has no measured demand) plus half the bytes
+	// the first world's demand added to R_F. Its own, larger demand does not fit that G: the re-admission is refused.
+	const uint64_t storage_before = tile->get_allocated_overlap_capacity();
+	scene.remove_world();
+	const Ref<GaussianSplatWorld> tight_world = close_wall_world(20);
+	REQUIRE(tight_world->bake_hlod() == OK);
+	Ref<GaussianSplatHlodRuntimeData> snapshot;
+	String reason;
+	REQUIRE(tight_world->capture_hlod_runtime_snapshot(snapshot, reason) == OK);
+	uint64_t lo = 0, hi = state.hlod_budget_g_bytes;
+	REQUIRE(probe_kind(renderer, snapshot, hi) != gs_hlod_budget::WorldAdmission::REFUSED);
+	while (hi - lo > 4096) {
+		const uint64_t mid = lo + (hi - lo) / 2;
+		(probe_kind(renderer, snapshot, mid) == gs_hlod_budget::WorldAdmission::REFUSED ? lo : hi) = mid;
+	}
+	const uint64_t extra = (peak - seed_records) * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD;
+	const uint64_t tight_g = hi + extra / 2;
+	renderer->test_set_hlod_route_limit_override(int64_t(tight_g));
+	const uint64_t refusals = state.hlod_overlap_readmission_refusals;
+	const uint64_t bound = state.hlod_overlap_rf_bound_frames;
+	scene.add_world(tight_world);
+	REQUIRE_MESSAGE(scene.renderer() == renderer, "premise: the replacement world draws on another renderer");
+	REQUIRE_MESSAGE(state.hlod_world_admission != gs_hlod_budget::WorldAdmission::REFUSED, "premise: the world is refused at G ", tight_g);
+	int frames = 0;
+	const auto pumped = TestGaussianSplatting::gs_pump_until([&]() {
+		render_frame(scene.tree, renderer, target, view);
+		return ++frames >= 30;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 29);
+	CHECK_MESSAGE(pumped.ready(), pumped.describe());
+	const uint64_t tight_peak = state.hlod_overlap_demand_peak_records;
+	MESSAGE("R_F bound: G ", tight_g, " B (admits at ", hi, "), R_F ", state.hlod_budget_classes.overlap, " B, demand ", tight_peak,
+			" records (first world ", peak, "), storage ", tile->get_allocated_overlap_capacity(), " records (before ", storage_before,
+			"), reason ", state.hlod_reason);
+	REQUIRE_MESSAGE(tight_peak > storage_before, "premise: the denser world's demand ", tight_peak, " is not above the storage ", storage_before);
+	CHECK_MESSAGE(state.hlod_overlap_readmission_refusals > refusals, "the re-admission was not refused under the tight G");
+	CHECK_MESSAGE(state.hlod_overlap_rf_bound_frames > bound, "no frame was bounded at R_F");
+	CHECK_MESSAGE(uint64_t(tile->get_allocated_overlap_capacity()) < tight_peak, "the storage grew to the demand ", tight_peak,
+			" records above R_F ", state.hlod_budget_classes.overlap / gs_hlod_budget::OVERLAP_BYTES_PER_RECORD);
 }
 
 } // namespace TestHlodRouteBudget
