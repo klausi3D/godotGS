@@ -29,6 +29,7 @@
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
 #include "scene/main/scene_tree.h"
+#include "scene/main/viewport.h"
 #include "scene/main/window.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_scene_data_rd.h"
@@ -146,28 +147,47 @@ struct Scene {
 	GaussianSplatSceneDirector *owned_director = nullptr;
 	GaussianSplatWorld3D *world_node = nullptr;
 	GaussianSplatNode3D *object = nullptr;
+	// Review K-M2: a scene in a World3D of its own (a SubViewport with own_world_3d) gets a renderer of its own, fresh: the
+	// director shares one renderer per scenario, and the root's has drawn in earlier cases.
+	SubViewport *own_world = nullptr;
+	Node *parent = nullptr;
 
-	explicit Scene(bool p_object) {
+	explicit Scene(bool p_object, bool p_own_world = false) {
 		if (!GaussianSplatSceneDirector::get_singleton()) { owned_director = memnew(GaussianSplatSceneDirector); }
-		if (p_object) {
-			object = memnew(GaussianSplatNode3D);
-			object->set_splat_asset(object_asset());
-			object->set_position(Vector3(-0.15f, -1.5f, -4.0f));
-			tree->get_root()->add_child(object);
+		parent = tree->get_root();
+		if (p_own_world) {
+			own_world = memnew(SubViewport);
+			own_world->set_use_own_world_3d(true);
+			tree->get_root()->add_child(own_world);
+			parent = own_world;
 		}
+		if (p_object) { add_object(); }
 		tree->process(0.0);
+	}
+	void add_object() {
+		object = memnew(GaussianSplatNode3D);
+		object->set_splat_asset(object_asset());
+		object->set_position(Vector3(-0.15f, -1.5f, -4.0f));
+		parent->add_child(object);
 	}
 	void add_world(const Ref<GaussianSplatWorld> &p_world) {
 		world_node = memnew(GaussianSplatWorld3D);
 		world_node->set_auto_apply_on_ready(false);
 		world_node->set_world(p_world);
-		tree->get_root()->add_child(world_node);
+		parent->add_child(world_node);
 		tree->process(0.0);
 		world_node->apply_world();
 	}
+	// A world node without data: it obtains its renderer and creates no GPU resources.
+	void add_empty_world_node() {
+		world_node = memnew(GaussianSplatWorld3D);
+		world_node->set_auto_apply_on_ready(false);
+		parent->add_child(world_node);
+		tree->process(0.0);
+	}
 	void remove_world() {
 		if (!world_node) { return; }
-		tree->get_root()->remove_child(world_node);
+		parent->remove_child(world_node);
 		memdelete(world_node);
 		world_node = nullptr;
 		tree->process(0.0);
@@ -175,10 +195,15 @@ struct Scene {
 	~Scene() {
 		remove_world();
 		if (object) {
-			tree->get_root()->remove_child(object);
+			parent->remove_child(object);
 			memdelete(object);
 		}
 		tree->process(0.0);
+		if (own_world) {
+			tree->get_root()->remove_child(own_world);
+			memdelete(own_world);
+			tree->process(0.0);
+		}
 		if (owned_director) { memdelete(owned_director); }
 	}
 	Ref<GaussianSplatRenderer> renderer() const {
@@ -723,28 +748,79 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 
 // K-M2: a first load on a renderer that has drawn nothing yet (no tile renderer) is admitted at install, not deferred: a
 // world refused there is keyed with its class (not no_device), shown as a configuration warning at once, and the objects
-// draw in the very first frame.
+// draw in the very first frame. F is priced at the screen's (or the project window's) size in both cases (owner decision 12);
+// without a grid with the per-pixel estimate. Each renderer here is fresh (a World3D of its own); a renderer that has drawn
+// would hide a mutation that needs the tile renderer at the admission.
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a first load refused on a fresh renderer draws its objects in the first frame") {
 	GS_ROUTE_BUDGET_PREAMBLE();
-	Scene scene(true);
-	Ref<GaussianSplatRenderer> renderer = scene.renderer();
-	if (renderer.is_null()) { FAIL("the object did not obtain its shared renderer"); return; }
-	const auto &state = renderer->get_resource_state();
 	const Ref<GaussianSplatWorld> world = baked_wall_world();
-	gs_hlod_budget::Classes probe;
-	REQUIRE_MESSAGE(probe_classes(renderer, world, probe), "control: the probe does not admit the wall on a fresh renderer");
-	renderer->test_set_hlod_route_limit_override(g_without_world_class(probe));
+	REQUIRE(world.is_valid());
+	// The classes a fresh renderer's first load prices, read from a first load at the real G on another fresh renderer (a
+	// probe through admit_hlod_world would price the renderer's own max_splats, not the contract's).
+	gs_hlod_budget::Classes first_load;
+	{
+		Scene probe(false, true);
+		probe.add_empty_world_node();
+		Ref<GaussianSplatRenderer> renderer = probe.renderer();
+		if (renderer.is_null()) { FAIL("the probe's world node did not obtain its renderer"); return; }
+		REQUIRE_MESSAGE(renderer->get_tile_renderer().is_null(), "premise: the probe's renderer has a tile renderer before its first load");
+		probe.world_node->set_world(world);
+		probe.world_node->apply_world();
+		probe.tree->process(0.0);
+		const auto &probe_state = renderer->get_resource_state();
+		REQUIRE_MESSAGE(probe_state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE, "control: the first load at the real G ",
+				gs_hlod_budget::world_admission_name(probe_state.hlod_world_admission));
+		first_load = probe_state.hlod_budget_classes;
+	}
+	REQUIRE(first_load.f > 0);
+	Scene scene(false, true);
+	scene.add_empty_world_node();
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the world node did not obtain its renderer"); return; }
+	REQUIRE_MESSAGE(renderer->get_tile_renderer().is_null(), "premise: the renderer has a tile renderer before its first load");
+	const auto &state = renderer->get_resource_state();
+	renderer->test_set_hlod_route_limit_override(g_without_world_class(first_load));
 	struct ClearOverride {
 		Ref<GaussianSplatRenderer> renderer;
 		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
 	} clear_override{ renderer };
-	scene.add_world(world);
+	{
+		// The admission without a tile renderer (a renderer whose GPU initialization is still pending when its first contract
+		// arrives): a decision, never deferred as no_device while a device exists. In this harness the director initializes
+		// the renderer (and its tile renderer) before it applies the contract, so the install below prices with the grid;
+		// this call is the tile-less first load, priced at the screen's (or project window's) size with the estimate.
+		Ref<GaussianSplatHlodRuntimeData> snapshot;
+		String capture_reason;
+		REQUIRE(world->capture_hlod_runtime_snapshot(snapshot, capture_reason) == OK);
+		REQUIRE(snapshot.is_valid());
+		const gs_hlod_budget::WorldDecision tileless = renderer->admit_hlod_world(snapshot, renderer->get_max_splats());
+		REQUIRE_MESSAGE(renderer->get_tile_renderer().is_null(), "premise: the admission created a tile renderer");
+		CHECK_MESSAGE(tileless.refusal != gs_hlod_budget::WorldRefusal::NO_DEVICE, "the tile-less admission was deferred as no_device");
+		CHECK_MESSAGE(tileless.kind == gs_hlod_budget::WorldAdmission::REFUSED, "the tile-less admission ",
+				gs_hlod_budget::world_admission_name(tileless.kind));
+		const char *key = gs_hlod_budget::world_refusal_reason(tileless.refusal);
+		CHECK_MESSAGE(String(key ? key : "").begins_with("hlod_world_over_budget_class:"), "tile-less refusal ", String(key ? key : "(none)"));
+		// Review K-M2 (owner decision 12): without a grid F is priced at the same screen size with the per-pixel estimate, which
+		// bounds the measured grid (test "the view bytes per pixel F prices ..."): never below the F a grid prices.
+		CHECK_MESSAGE(tileless.classes.f >= first_load.f, "F tile-less ", tileless.classes.f, " B below F with the grid ", first_load.f, " B");
+		MESSAGE("K-M2: F tile-less ", tileless.classes.f, " B, F at a first load with the grid ", first_load.f, " B, refusal ",
+				String(key ? key : "(none)"));
+	}
+	scene.world_node->set_world(world);
+	scene.world_node->apply_world();
+	scene.tree->process(0.0);
 	CHECK_MESSAGE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED, "admission at install ",
 			gs_hlod_budget::world_admission_name(state.hlod_world_admission));
 	CHECK_MESSAGE(state.hlod_world_admission_reason == String("hlod_world_over_budget_class:coarsest_cut_exceeds_world_class"),
 			"reason ", state.hlod_world_admission_reason);
+	CHECK_MESSAGE(state.hlod_budget_classes.f == first_load.f, "F at this install ", state.hlod_budget_classes.f, " B, at the first load ",
+			first_load.f, " B");
 	const PackedStringArray warnings = scene.world_node->get_configuration_warnings();
 	CHECK_MESSAGE(warnings.size() == 1, "configuration warnings at install ", warnings.size());
+	// The objects come after the install: an object's registration creates the renderer's GPU resources.
+	scene.add_object();
+	scene.tree->process(0.0);
+	REQUIRE_MESSAGE(scene.object->get_renderer() == renderer, "premise: the object draws on another renderer than the world");
 	View view(target);
 	const FrameLight first = render_frame(scene.tree, renderer, target, view);
 	CHECK_MESSAGE(first.object > 0, "the objects did not draw in the first frame (reason ", state.hlod_reason, ")");
