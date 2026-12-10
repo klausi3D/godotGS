@@ -3,8 +3,8 @@
 Source/wiring contracts only; not runtime or GPU evidence. The key set is derived from the four functions that
 decide whether a setup can take the HLOD route, from the LOD-off leaves-cut verdict (one-route PR-7, OD-3), from the
 in-core auto-tree refusal (one-route PR-6), from the causes of the route's emergency brake and from the route's per-frame
-provisioning refusals (PR-11a-3b-2), from the object admission at registration (PR-11a-3c1) and from the max_splats
-refusal on the route (PR-11a-3c2); ten sources in all
+provisioning refusals (PR-11a-3b-2), from the object admission at registration (PR-11a-3c1), from the max_splats
+refusal on the route (PR-11a-3c2) and from the world admission against the route budget (PR-11a-3c3); eleven sources in all
 (docs/reference/hlod_refusal_owners.json names them), so the table
 cannot drift: a new key without a row fails, and so does a row whose key no source emits any more. A source that
 returns anything other than a string literal or nullptr fails too, because its keys could not be derived.
@@ -113,6 +113,11 @@ def max_splats_refusal_keys():
                              "max_splats_refusal_reason()")
 
 
+def world_admission_refusal_keys():
+    # PR-11a-3c3: a world refused against the route budget G before install (or deferred without a device).
+    return returned_literals(source_body(BUDGET_CLASSES, "inline const char *world_refusal_reason("), "world_refusal_reason()")
+
+
 def provision_refusal_keys(code=None):
     # PR-11a-3b-2: provision_hlod_route_frame() refuses through refuse("<paged key>", "<key>"); both keys are derived. A
     # call with anything but two string literals fails, because its keys could not be derived.
@@ -167,6 +172,7 @@ def derived_rows():
     rows.update(("hlod_route_provision_refusal", key) for key in provision_refusal_keys())
     rows.update(("hlod_object_admission_refusal", key) for key in object_admission_refusal_keys())
     rows.update(("hlod_max_splats_refusal", key) for key in max_splats_refusal_keys())
+    rows.update(("hlod_world_admission_refusal", key) for key in world_admission_refusal_keys())
     return rows
 
 
@@ -201,7 +207,7 @@ class HlodRefusalTable(unittest.TestCase):
         for source in ("hlod_streaming_unsupported_reason", "plan_world",
                        "hlod_shadow_route_refusal", "hlod_lod_off_refusal", "hlod_resident_auto_tree_refusal",
                        "hlod_emergency_brake_cause", "hlod_route_provision_refusal", "hlod_object_admission_refusal",
-                       "hlod_max_splats_refusal"):
+                       "hlod_max_splats_refusal", "hlod_world_admission_refusal"):
             self.assertTrue(any(s == source for s, _ in derived), f"no key derived from {source}")
         table = {(row["source"], row["key"]) for row in load_table()["rows"]}
         self.assertEqual(len(table), len(load_table()["rows"]), "duplicate (source, key) rows in the owner table")
@@ -348,6 +354,23 @@ class HlodRefusalTable(unittest.TestCase):
         self.assertIn("renderer->note_max_splats_refusal(p_count, reason);", quality)
         diagnostics = strip_comments(DIAGNOSTICS.read_text(encoding="utf-8"))
         for stat in ("max_splats_refusals", "max_splats_last_refusal"):
+            self.assertEqual(diagnostics.count(f'stats["{stat}"]'), 1, stat)
+
+    def test_world_admission_refusals_are_wired_and_published(self):
+        # PR-11a-3c3: both install paths admit before installing and apply the decision; a refused world closes the world
+        # route; the admission's stats are published. A deleted call leaves the keys in the table but never emitted.
+        orchestrator = strip_comments((MODULE / "renderer/render_data_orchestrator.cpp").read_text(encoding="utf-8"))
+        self.assertEqual(orchestrator.count("admit_hlod_world("), 2)
+        self.assertEqual(orchestrator.count("apply_hlod_world_admission(p_snapshot.hlod_snapshot, admission);"), 1)
+        self.assertEqual(orchestrator.count("apply_hlod_world_admission(p_contract.hlod_snapshot, admission);"), 1)
+        publisher = strip_comments(PUBLISHER.read_text(encoding="utf-8"))
+        available = body(publisher, "bool GaussianSplatRenderer::hlod_world_route_available() const {")
+        self.assertIn("WorldAdmission::REFUSED", available)
+        apply = body(publisher, "void GaussianSplatRenderer::apply_hlod_world_admission(")
+        self.assertIn("world_refusal_reason(p_decision.refusal)", apply)
+        self.assertIn("WARN_PRINT(", apply)
+        diagnostics = strip_comments(DIAGNOSTICS.read_text(encoding="utf-8"))
+        for stat in ("hlod_budget_admission", "hlod_budget_admission_reason", "hlod_budget_admission_refusals"):
             self.assertEqual(diagnostics.count(f'stats["{stat}"]'), 1, stat)
 
     def test_parsers_fail_closed(self):

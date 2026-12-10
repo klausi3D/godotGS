@@ -1791,6 +1791,42 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // at registration (refusals, the last key, its CPU time); the streamed candidates prepared next to the kept bundle until
     // their root was resident (committed primes, their wait in wall time and frames, cancelled ones, and whether one is pending).
     stats["hlod_world_absent_frames"] = int64_t(resource_state.hlod_world_absent_frames);
+    // PR-11a-3c3 (one-route ADR section 13.2): the route budget G, the installed world's admission against it (kind, key, classes,
+    // CPU time), the route's own bytes (live, retiring, peak and the foreign bytes next to the peak, samples, measuring time)
+    // and the device guard.
+    {
+        const auto &classes = resource_state.hlod_budget_classes;
+        const RouteOwnedLedger &route = resource_state.hlod_route_ledger;
+        stats["hlod_budget_g_bytes"] = int64_t(resource_state.hlod_budget_g_bytes);
+        stats["hlod_budget_g_source"] = gs_hlod_budget::budget_source_name(resource_state.hlod_budget_g_source);
+        stats["hlod_budget_admission"] = gs_hlod_budget::world_admission_name(resource_state.hlod_world_admission);
+        stats["hlod_budget_admission_reason"] = resource_state.hlod_world_admission_reason;
+        stats["hlod_budget_admission_last_refusal"] = resource_state.hlod_world_admission_last_refusal;
+        stats["hlod_budget_admissions"] = int64_t(resource_state.hlod_world_admissions);
+        stats["hlod_budget_admission_refusals"] = int64_t(resource_state.hlod_world_admission_refusals);
+        stats["hlod_budget_admission_usec"] = int64_t(resource_state.hlod_world_admission_usec);
+        stats["hlod_budget_admission_usec_max"] = int64_t(resource_state.hlod_world_admission_usec_max);
+        stats["hlod_budget_class_o_bytes"] = int64_t(classes.o);
+        stats["hlod_budget_class_f_bytes"] = int64_t(classes.f);
+        stats["hlod_budget_class_w_bytes"] = int64_t(classes.w);
+        stats["hlod_budget_class_overlap_bytes"] = int64_t(classes.overlap);
+        stats["hlod_route_owned_bytes"] = int64_t(route.total());
+        stats["hlod_route_live_bytes"] = int64_t(route.live_bytes());
+        stats["hlod_route_retiring_bytes"] = int64_t(route.retiring_bytes());
+        stats["hlod_route_peak_bytes"] = int64_t(route.peak_bytes());
+        stats["hlod_route_peak_foreign_bytes"] = int64_t(route.peak_foreign_bytes());
+        stats["hlod_route_peak_samples"] = int64_t(route.peak_samples());
+        stats["hlod_route_device_bytes"] = int64_t(resource_state.hlod_device_bytes_last);
+        stats["hlod_route_measure_usec_last"] = int64_t(resource_state.hlod_route_measure_usec_last);
+        stats["hlod_route_measure_usec_max"] = int64_t(resource_state.hlod_route_measure_usec_max);
+        Dictionary sources;
+        for (uint32_t i = 0; i < RouteOwnedLedger::SOURCE_COUNT; ++i) {
+            sources[RouteOwnedLedger::source_name(RouteOwnedLedger::Source(i))] = int64_t(route.live_bytes(RouteOwnedLedger::Source(i)));
+        }
+        stats["hlod_route_live_bytes_by_source"] = sources;
+        stats["hlod_device_guard_frames"] = int64_t(resource_state.hlod_device_guard_frames);
+        stats["hlod_capacity_mismatch_frames"] = int64_t(resource_state.hlod_capacity_mismatch_frames);
+    }
     stats["hlod_object_admission_refusals"] = int64_t(resource_state.hlod_object_admission_refusals);
     stats["hlod_last_object_admission_refusal"] = resource_state.hlod_last_object_admission_refusal;
     stats["hlod_object_admission_usec_last"] = int64_t(resource_state.hlod_object_admission_usec_last);

@@ -192,6 +192,9 @@ protected:
     void _notification(int p_what);
 
 public:
+    // PR-11a-3c3 (plan section 2.3): the route budget's refusal of this world (hlod_world_over_budget_class:<class>), with
+    // what to change. Empty when the world was admitted.
+    PackedStringArray get_configuration_warnings() const override;
     // Out of line: the Ref<GaussianSplatRenderer> member needs the complete type.
     GaussianSplatWorld3D();
     ~GaussianSplatWorld3D();

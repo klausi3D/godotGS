@@ -7,6 +7,7 @@
 
 #include "../renderer/device_vram_ledger.h"
 #include "../renderer/resident_atlas_budget.h"
+#include "../renderer/hlod_budget_classes.h"
 
 namespace DeviceVramLedgerTests {
 
@@ -56,6 +57,190 @@ static uint64_t pages_for(uint64_t p_atlas_bytes) {
     const uint64_t huge = uint64_t(1) << 50;
     return ResidentAtlasBudget::hlod_stream_page_budget(p_atlas_bytes, kStride, kPageSplats, huge, 0, huge, huge, 0, 0, 0);
 }
+// N-c3-1 (PR-11a-3c3, plan section 2.3): the budget classes O, F and W, exact to one byte. The oracle is the arithmetic of the
+// plan written out here (G = O + F + margin + W), not the function's own sum.
+TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][HlodBudgetClasses] G from the setting, and O, F and W split it exactly") {
+    using namespace gs_hlod_budget;
+    // G: 0 = L, above L = L, below = the setting.
+    CHECK(route_budget(0, 6000 * kMiB).bytes == 6000 * kMiB);
+    CHECK(route_budget(0, 6000 * kMiB).source == BudgetSource::DEVICE_LIMIT);
+    CHECK(route_budget(-5, 6000 * kMiB).bytes == 6000 * kMiB);
+    CHECK(route_budget(1024, 6000 * kMiB).bytes == 1024 * kMiB);
+    CHECK(route_budget(1024, 6000 * kMiB).source == BudgetSource::SETTING);
+    CHECK(route_budget(7000, 6000 * kMiB).bytes == 6000 * kMiB);
+    CHECK(route_budget(7000, 6000 * kMiB).source == BudgetSource::DEVICE_LIMIT);
+
+    ClassInputs in;
+    in.g = 100000;
+    in.object_region_bytes = 1000;
+    in.object_records = 10;
+    in.scratch_bytes_per_record = 13;
+    in.object_rows_bytes = 64;
+    in.view_bytes = 20000;
+    in.sort_bytes = 3000;
+    in.fixed_scratch_bytes = 500;
+    in.overlap_records = 100; // 3200 B, under 25 % of G
+    in.shadow_caster_bytes = 70;
+    in.cpu_view_bytes = 30;
+    const uint64_t o = 1000 + 64 + 10 * 13;
+    const uint64_t f = 20000 + 3000 + 500 + 100 * 32 + 70 + 30;
+    const uint64_t margin = 5000;
+    Classes c = budget_classes(in);
+    CHECK(c.o == o);
+    CHECK(c.f == f);
+    CHECK(c.margin == margin);
+    CHECK(c.overlap == 3200);
+    CHECK(c.w == in.g - o - f - margin);
+    CHECK(c.objects_fit);
+    CHECK(c.frame_fits);
+    // W is what a world may take: a world of exactly W fits whole (no streamer possible), one byte more does not.
+    WorldInputs world;
+    world.stream_possible = false;
+    world.whole_world_bytes = c.w;
+    CHECK(admit_world(c, world).kind == WorldAdmission::WHOLE);
+    world.whole_world_bytes = c.w + 1;
+    CHECK(admit_world(c, world).kind == WorldAdmission::REFUSED);
+    CHECK(admit_world(c, world).refusal == WorldRefusal::COARSEST_CUT_EXCEEDS_WORLD_CLASS);
+    // O + F + margin == G: W = 0 and still frame_fits; one byte more and the frame class refuses.
+    in.view_bytes += c.w;
+    c = budget_classes(in);
+    CHECK(c.w == 0);
+    CHECK(c.frame_fits);
+    in.view_bytes += 1;
+    c = budget_classes(in);
+    CHECK_FALSE(c.frame_fits);
+    CHECK(admit_world(c, WorldInputs()).refusal == WorldRefusal::FRAME_EXCEEDS_BUDGET);
+    // Objects alone over G - margin: the objects' class refuses first.
+    in.view_bytes = 0;
+    in.object_region_bytes = in.g - margin - 64 - 130 + 1;
+    c = budget_classes(in);
+    CHECK_FALSE(c.objects_fit);
+    CHECK(admit_world(c, WorldInputs()).refusal == WorldRefusal::OBJECTS_EXCEED_BUDGET);
+    // The overlap class is capped at 25 % of G (whole records).
+    in = ClassInputs();
+    in.g = 100000;
+    in.overlap_records = 1000000;
+    c = budget_classes(in);
+    CHECK(c.overlap == (25000 / 32) * 32); // 781 whole records.
+    CHECK(c.f == (25000 / 32) * 32);
+    // Saturation: nothing wraps.
+    in.view_bytes = UINT64_MAX;
+    c = budget_classes(in);
+    CHECK(c.f == UINT64_MAX);
+    CHECK_FALSE(c.frame_fits);
+    // The refusal keys carry the class prefix the refusal table derives.
+    CHECK(String(world_refusal_reason(WorldRefusal::FRAME_EXCEEDS_BUDGET)) == "hlod_world_over_budget_class:frame_exceeds_budget");
+    CHECK(world_refusal_reason(WorldRefusal::NONE) == nullptr);
+}
+
+TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][HlodBudgetClasses] whole needs a minimal streamer beside it; stream -> whole needs 10 % more") {
+    using namespace gs_hlod_budget;
+    ClassInputs in;
+    in.g = 1000000;
+    const Classes c = budget_classes(in); // W = G - 5 %
+    REQUIRE(c.w == 950000);
+    WorldInputs world;
+    world.stream_min_world_bytes = 50000;
+    world.whole_world_bytes = 900000; // whole + minimal streamer = W exactly
+    CHECK(admit_world(c, world).kind == WorldAdmission::WHOLE);
+    world.whole_world_bytes = 900001;
+    CHECK(admit_world(c, world).kind == WorldAdmission::STREAM);
+    // From STREAM the whole tree needs 10 % of G more: 800000 + 50000 + 100000 = W.
+    world.whole_world_bytes = 800000;
+    CHECK(admit_world(c, world, WorldAdmission::STREAM).kind == WorldAdmission::WHOLE);
+    world.whole_world_bytes = 800001;
+    CHECK(admit_world(c, world, WorldAdmission::STREAM).kind == WorldAdmission::STREAM);
+    CHECK(admit_world(c, world, WorldAdmission::WHOLE).kind == WorldAdmission::WHOLE);
+    // A paged world cannot be whole; its root run decides.
+    world.whole_possible = false;
+    world.stream_min_world_bytes = 950000;
+    CHECK(admit_world(c, world).kind == WorldAdmission::STREAM);
+    world.stream_min_world_bytes = 950001;
+    CHECK(admit_world(c, world).refusal == WorldRefusal::COARSEST_CUT_EXCEEDS_WORLD_CLASS);
+}
+
+// The retire predicate (plan B11) and the route-owned ledger's accounting; N-c3-3 checks the predicate against the device.
+TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][RouteOwnedLedger] freed bytes retire for the frame delay, and the peak holds them") {
+    using R = RouteOwnedLedger;
+    CHECK_FALSE(R::retire_expired(10, 10, 3));
+    CHECK_FALSE(R::retire_expired(10, 12, 3));
+    CHECK(R::retire_expired(10, 13, 3));
+    CHECK_FALSE(R::retire_expired(10, 9, 3)); // An index behind the stamp never expires.
+    R ledger;
+    ledger.observe(R::BUNDLE, 1000, 0, 10);
+    ledger.observe(R::SORT, 200, 0, 10);
+    ledger.sample(1500);
+    CHECK(ledger.total() == 1200);
+    CHECK(ledger.peak_bytes() == 1200);
+    CHECK(ledger.peak_foreign_bytes() == 300);
+    // A reallocation of equal size: the live bytes do not move, the owner's freed counter does.
+    ledger.observe(R::SORT, 200, 200, 11);
+    CHECK(ledger.live_bytes() == 1200);
+    CHECK(ledger.retiring_bytes() == 200);
+    // A release seen only as a drop of the live bytes.
+    ledger.observe(R::BUNDLE, 400, 0, 11);
+    CHECK(ledger.retiring_bytes() == 800);
+    ledger.sample(0);
+    CHECK(ledger.peak_bytes() == 1400);
+    // The larger of the two, never both: a shrink of 600 reported as freed 1000 retires 1000.
+    ledger.observe(R::BUNDLE, 0, 1000, 11);
+    CHECK(ledger.retiring_bytes() == 800 + 1000);
+    // Expiry with the device's frame delay (3): index 13 is not enough for stamp 11, 14 is.
+    ledger.expire(13, 3);
+    CHECK(ledger.retiring_bytes() == 1800);
+    ledger.expire(14, 3);
+    CHECK(ledger.retiring_bytes() == 0);
+    CHECK(ledger.total() == 200);
+    // A counter below its last value is a reset, never a negative free.
+    ledger.observe(R::SORT, 200, 0, 15);
+    CHECK(ledger.retiring_bytes() == 0);
+    // More distinct stamps than entries fold the oldest into a later stamp (expires later, never earlier).
+    for (uint32_t i = 0; i < R::kMaxRetireEntries + 4; ++i) { ledger.retire_bytes(1, 100 + i); }
+    CHECK(ledger.retiring_bytes() == R::kMaxRetireEntries + 4);
+    ledger.expire(100 + R::kMaxRetireEntries + 3, 1);
+    CHECK(ledger.retiring_bytes() == 1);
+    ledger.reset_peak();
+    CHECK(ledger.peak_samples() == 0);
+}
+
+// PR-11a-3c4 (plan section 2.4): resize quantization and debounce, brake backoff, pool hysteresis.
+TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][HlodBudgetClasses] resize is quantized and debounced, brakes back off, the pool moves only past its band") {
+    using namespace gs_hlod_budget;
+    CHECK(quantize_view_extent(0) == 0);
+    CHECK(quantize_view_extent(1) == 128);
+    CHECK(quantize_view_extent(128) == 128);
+    CHECK(quantize_view_extent(129) == 256);
+    CHECK(quantize_view_extent(1920) == 1920);
+    CHECK(quantize_view_extent(1080) == 1152);
+    ViewExtentState view;
+    CHECK(next_view_extent(view, 1920, 1080));
+    CHECK(view.width == 1920);
+    CHECK(view.height == 1152);
+    // A drag inside the quantum allocates nothing.
+    CHECK_FALSE(next_view_extent(view, 1900, 1100));
+    // Growth is at once.
+    CHECK(next_view_extent(view, 1930, 1100));
+    CHECK(view.width == 2048);
+    // A smaller size takes VIEW_SHRINK_STABLE_FRAMES frames in a row; one frame back at the size restarts the count.
+    for (uint32_t i = 0; i + 1 < VIEW_SHRINK_STABLE_FRAMES; ++i) { CHECK_FALSE(next_view_extent(view, 1280, 720)); }
+    CHECK_FALSE(next_view_extent(view, 2048, 1152));
+    for (uint32_t i = 0; i + 1 < VIEW_SHRINK_STABLE_FRAMES; ++i) { CHECK_FALSE(next_view_extent(view, 1280, 720)); }
+    CHECK(next_view_extent(view, 1280, 720));
+    CHECK(view.width == 1280);
+    CHECK(view.height == 768);
+    // Backoff 1, 2, 4 ... 64.
+    CHECK(brake_backoff_frames(0) == 0);
+    CHECK(brake_backoff_frames(1) == 1);
+    CHECK(brake_backoff_frames(2) == 2);
+    CHECK(brake_backoff_frames(7) == 64);
+    CHECK(brake_backoff_frames(40) == 64);
+    // Pool hysteresis: 5 % of G.
+    CHECK_FALSE(pool_bound_moves(1000, 1050, 1000, false));
+    CHECK(pool_bound_moves(1000, 1051, 1000, false));
+    CHECK(pool_bound_moves(1000, 1000, 1000, true));
+    CHECK(String(budget_change_refusal_reason(WorldRefusal::FRAME_EXCEEDS_BUDGET)) == "hlod_budget_change_refused:frame_exceeds_budget");
+}
+
 } // namespace DeviceVramLedgerTests
 
 TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][DeviceVramLedger][HLOD] a 24 GiB device streams more than the 2 GiB staging ceiling; the atlas buffer binds (BV-17)") {

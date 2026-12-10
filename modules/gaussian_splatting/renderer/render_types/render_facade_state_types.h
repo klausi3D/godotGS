@@ -9,6 +9,7 @@
 #include "../../core/gaussian_splat_hlod_runtime_data.h"
 #include "../../io/gs_payload_page_store.h"
 #include "../device_vram_ledger.h"
+#include "../hlod_budget_classes.h"
 #include "../hlod_node_streamer.h"
 #include "../hlod_cut_telemetry.h"
 #include "../hlod_world_instances.h"
@@ -291,7 +292,38 @@ struct ResourceState {
     bool hlod_frame_active = false;
     uint64_t hlod_tile_stage_refused_frames = 0; // Admitted as active, then refused by the tile stage (drew nothing).
     DeviceVramLedger device_vram_ledger; // The one device VRAM ledger (D-11). Render thread writes; snapshots from any thread.
+    // Bytes of released HLOD bundles (cumulative): the bundle source's freed counter in hlod_route_ledger (PR-11a-3c3).
     uint64_t hlod_retired_bytes = 0;
+    // PR-11a-3c3 (plan section 4, K2): the route's own bytes, the basis of G. Bundle bytes created so far (cumulative; live =
+    // this - hlod_retired_bytes). Sampled on every measurement (GaussianSplatRenderer::get_hlod_owned_byte_upper_bound), so it
+    // is mutable for that const reader. Render thread.
+    mutable RouteOwnedLedger hlod_route_ledger;
+    uint64_t hlod_bundle_allocated_bytes = 0;
+    // The device-wide measurement of the last sample (the guard's input, and the foreign share next to the peak).
+    mutable uint64_t hlod_device_bytes_last = 0;
+    mutable uint64_t hlod_route_measure_usec_last = 0;
+    mutable uint64_t hlod_route_measure_usec_max = 0;
+    // PR-11a-3c3 (plan section 2.3): the route budget G (gs_hlod_budget::route_budget), the setting it was read from, and the
+    // admission of the installed world against it (classes, kind, reason). Main thread at install (the existing contract
+    // pattern), render thread in frames.
+    uint64_t hlod_budget_g_bytes = 0;
+    int64_t hlod_budget_g_setting_mb = 0;
+    gs_hlod_budget::BudgetSource hlod_budget_g_source = gs_hlod_budget::BudgetSource::DEVICE_LIMIT;
+    gs_hlod_budget::WorldAdmission hlod_world_admission = gs_hlod_budget::WorldAdmission::UNKNOWN;
+    String hlod_world_admission_reason;
+    gs_hlod_budget::Classes hlod_budget_classes;
+    uint64_t hlod_world_admissions = 0;
+    uint64_t hlod_world_admission_refusals = 0;
+    String hlod_world_admission_last_refusal; // The key of the last refused admission (a refused submission included).
+    uint64_t hlod_world_admission_usec = 0;
+    uint64_t hlod_world_admission_usec_max = 0;
+    // The snapshot a world admission refused (no world route for it until another snapshot, G or max_splats).
+    uint64_t hlod_world_admission_refused_snapshot = 0;
+    // PR-11a-3c3: the device-wide guard. Frames whose device-wide measurement was above L: the route held and grew nothing.
+    uint64_t hlod_device_guard_frames = 0;
+    // #1674: frames whose draw list named more splats than the bundle's splat refs or the sort buffers hold (refused).
+    uint64_t hlod_capacity_mismatch_frames = 0;
+    bool hlod_device_guard_warned = false;
     // The prepared bundle's director generations (renderer/hlod_bundle_rows.h): the row generation names the uploaded row
     // content (a change re-uploads the rows), the asset-set generation what the bundle packs (a change rebuilds it).
     uint64_t hlod_instance_generation = 0;
@@ -546,6 +578,12 @@ struct ResourceState {
     uint64_t hlod_test_stale_bundle_bind_refusals = 0;
     // Lowers the HLOD route's device-ledger limit (0 = off) so a runtime scenario can force a memory refusal. Never raises it.
     std::atomic<uint64_t> hlod_test_route_limit_override{ 0 };
+    // PR-11a-3c3: bytes added to the device-wide measurement only (0 = off; test_set_hlod_foreign_device_bytes): the forcing
+    // control of the device guard. The route's own bytes are not touched.
+    std::atomic<uint64_t> hlod_test_foreign_device_bytes{ 0 };
+    // #1674: splats added to the frame's draw-list splat count before the capacity check (0 = off;
+    // test_set_hlod_capacity_skew): forces the capacity/contract mismatch the check refuses.
+    std::atomic<uint64_t> hlod_test_capacity_skew{ 0 };
     // PR-11a-3c1: lowers the object admission's limit only (0 = off; test_set_hlod_object_admission_limit_override).
     std::atomic<uint64_t> hlod_test_object_admission_limit_override{ 0 };
     // PR-11a-3c1 (review B1): holds the workers of every pending candidate's streamer (HlodNodeStreamer TestControl::hold_workers),

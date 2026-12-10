@@ -201,6 +201,10 @@ public:
     // both exist are the old ones released (the deferred-free RD path). On any failure nothing changes and the current
     // sorter and buffers stay in use (false). The caller republishes the contract's copies of the sort RIDs (#980).
     bool rebuild_sorter_beside(uint32_t p_capacity);
+    // PR-11a-3c3 (plan section 4): the bytes this pipeline's sorter and sort buffers freed so far (cumulative), counted by
+    // RouteRetireScope around every call that frees or reallocates them. The HLOD route's own ledger retires them for the
+    // device's frame delay (RouteOwnedLedger).
+    uint64_t get_retired_buffer_bytes() const { return retired_buffer_bytes; }
 
 protected:
     static void _bind_methods();
@@ -222,6 +226,9 @@ private:
     bool sorter_needs_rebuild = true;
     uint64_t sorter_rebuilds = 0;
     uint64_t sort_buffer_allocations = 0;
+    uint64_t retired_buffer_bytes = 0;
+    uint32_t retire_scope_depth = 0;
+    uint64_t _route_live_bytes() const;
     uint64_t depth_shader_creations = 0;
     SortKeyConfig _instance_sort_key_config() const;
     GPUSorterFactory::SortingAlgorithm forced_sort_algorithm = GPUSorterFactory::ALGORITHM_AUTO;

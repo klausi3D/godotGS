@@ -1033,7 +1033,7 @@ PR-2. PR-10 follows OD-4. PR-11 comes after PR-1, PR-2 and PR-6 to PR-10. Then P
   frees until then), then with a doubling backoff up to 240 frames, and at once when the object set
   changes. Only a memory refusal of the objects refuses them; an allocation, sort or readiness failure
   brakes and retries as before. In c1 the bound is the route's existing ledger limit; c3 replaces it
-  with `G`. A changed world source over the CPU limit still brakes (c3/c4).
+  with `G`. A changed world source over the CPU limit brakes unless the new snapshot alone fits it (c3, 13.4).
 - **`max_splats`** (c2) is validated against the production cut: the same selector the frame runs, with
   the current residency, one implementation. A value below the coarsest cut is refused and the old
   value stays. Values inside the splat reserve rebuild nothing.
@@ -1091,3 +1091,84 @@ after all of 3c (decision 7).
 - **Decided by:** the owner, 2026-12-09, in the coordination session.
 - **Confirmation:** as for §12.7: a confirming comment from `klausi3D` on the PR that adds this
   section, and its merge by `klausi3D`.
+
+### 13.4 Addendum: c3 as built (2026-12-10)
+
+This addendum records the points 13.2 left open and the places where c3 differs from it. It changes
+no owner decision.
+
+- **Classes, exactly** (`gs_hlod_budget::budget_classes`):
+  - margin = 5 % of `G`;
+  - `O` = region bytes + rows + records x scratch per record;
+  - `R_F` = overlap records x 32 B, capped at 25 % of `G`;
+  - `F` = view + sort at the reserve + fixed scratch + `R_F` + shadow caster + CPU views;
+  - `W = G - O - margin - F`, or 0 when that does not fit. Sums saturate.
+
+  `F` prices **one** tile grid at the screen size. The tile renderer keeps one grid that every view
+  resizes, so this is what the route holds. The bytes per pixel are measured from the live grid and
+  compositor scratch, or 48 B/px before the first grid exists. A screen of size 0 (headless) falls
+  back to the project's window size.
+- **Admission** (`gs_hlod_budget::admit_world`, `GaussianSplatRenderer::admit_hlod_world`). It runs
+  in both install paths, after the c2 validation and before anything is released.
+  - **Whole** needs the whole tree plus a minimal streamer (its tables and the root's page run) to
+    fit within `W`. From streamed, it also needs 10 % of `G` more. A paged world is never whole.
+  - **Streamed** needs the minimal streamer to fit within `W`. Its pool is then held to at most `W`:
+    the streamed atlas reserve is `G - W` in place of the overlap storage at its hard cap.
+  - **Refused**, when no world was installed before: the world is installed, its world route is
+    closed (`hlod_world_route_available()` is false), and the objects draw through the objects-only
+    bundle. This is counted and warned once per world, and the node shows a configuration warning.
+  - **Refused**, when an admitted world is installed: the submission is refused (`ERR_OUT_OF_MEMORY`)
+    and the installed world keeps drawing.
+
+  Keys: `hlod_world_over_budget_class:{objects_exceed_budget, frame_exceeds_budget,
+  coarsest_cut_exceeds_world_class}`. Without a RenderingDevice the admission is `UNKNOWN`
+  (`hlod_budget_no_device`, C-M16) and runs in the first frame that has one. A max_splats value
+  below the coarsest cut is refused earlier by the c2 validation, under its own key
+  (`max_splats_below_coarsest_cut`). It gets no world-class key of its own.
+- **`G` everywhere.** One function prices every HLOD caller (`hlod_route_ledger`):
+  - the publication, the frame, the object admission, the `max_splats` reserve and the contract
+    check all use `G`;
+  - the chunk route and path (b) keep `L`.
+
+  The test override `test_set_hlod_route_limit_override` now limits the publication as well as the
+  frame (B1). In c3 the setting is read at each world admission, so a change applies from the next
+  install. c4 re-admits at once.
+- **Route-owned ledger** (`RouteOwnedLedger`, `renderer/device_vram_ledger.h`). It replaces the
+  per-RID entry list in 13.2. For each of seven sources it records the owner's live bytes and a
+  freed-bytes counter:
+  - bundle;
+  - sort;
+  - tile buffers;
+  - HLOD scratch;
+  - target textures;
+  - compositor;
+  - shadow caster.
+
+  The freed counters come from `RouteRetireScope`, which measures the device delta around each
+  release or reallocation of the sorter, the tile sort resources and the scratch, and from the
+  texture reconcile. A drop in live bytes counts as freed too; the larger of the two is taken, never
+  both. Freed bytes are stamped with `get_captured_timestamps_frame()` and stay counted until
+  `get_frame_delay()` frames have passed. This is the frame in which `_free_pending_resources()`
+  frees them (N-c3-3 checks the step against `MEMORY_BUFFERS + MEMORY_TEXTURES`).
+
+  The admission basis (`get_hlod_owned_byte_upper_bound`) is now these route-owned bytes, not the
+  device-wide reading. The route's peak, the foreign bytes beside the peak and the sample count are
+  render stats.
+- **Device guard.** When the device-wide reading exceeds `L`:
+  - optional growth is 0;
+  - a larger grid resize holds (`hlod_device_guard_hold`, a view-only refusal);
+  - `hlod_device_guard_frames` counts the frames, with one warning.
+
+  It never refuses the world or the objects.
+- **#1674 bounds guard.** Before the draw list is uploaded, the splats it names are checked against
+  the bundle's splat-ref capacity and the sort buffers. A list larger than either is refused for
+  the frame (`hlod_capacity_contract_mismatch`, `hlod_capacity_mismatch_frames`; a view-only
+  refusal, never a demotion). Nothing of that frame is drawn.
+- **c1 review m1.** A changed world source over the CPU limit no longer brakes when the new snapshot
+  alone fits the CPU limit. The release-first retry also applies to the CPU limit, because the kept
+  snapshot is released together with the kept bundle.
+- **Remaining** (not changed by c3):
+  - Release-first rebuilds still load their streamed world in place. This is a physical limit:
+    old + new do not fit.
+  - The 600-frame end of a candidate that cannot finish still commits as before c1. It is a last
+    resort, counted (`hlod_candidate_root_prime_failures`) and kept.

@@ -141,6 +141,13 @@ public:
 
     // Physical texture-allocation deltas, retained conservatively through deferred release.
     bool get_hlod_texture_byte_upper_bound(uint64_t &r_bytes) const;
+    // PR-11a-3c3 (plan section 4): what the HLOD route's own ledger (RouteOwnedLedger) reads from the tile renderer. The
+    // grid and overlap buffers live now and freed so far; the texture ledger's bytes of textures found freed; the frame
+    // scratch freed so far by prepare_hlod_scratch() (cumulative counters, RouteRetireScope).
+    uint64_t get_hlod_route_buffer_bytes() const;
+    uint64_t get_hlod_route_buffer_retired_bytes() const;
+    uint64_t get_hlod_texture_freed_bytes() const { return hlod_texture_freed_bytes; }
+    uint64_t get_hlod_scratch_retired_bytes() const { return hlod_scratch_retired_bytes; }
     // The frame scratch held now (device ledger attribution, BV-11).
     uint64_t get_hlod_scratch_live_bytes() const {
         return uint64_t(projection_buffers.projection_buffer_size) + subpixel_history_buffers.subpixel_history_size +
@@ -689,6 +696,9 @@ private:
     mutable uint64_t hlod_texture_bytes = 0;
     mutable uint64_t hlod_texture_device = 0;
     mutable bool hlod_texture_ledger_valid = true;
+    mutable uint64_t hlod_texture_freed_bytes = 0;
+    uint64_t hlod_scratch_retired_bytes = 0;
+    uint32_t hlod_scratch_retire_depth = 0;
     bool hlod_scratch_preparing = false;
     String last_hlod_refusal;
     void _record_hlod_texture_allocation(RenderingDevice *p_device, uint64_t p_before, RID p_created);

@@ -4,8 +4,8 @@
 #include <cstdint>
 
 // PR-11a-3c (docs/architecture/adr-one-route-many-producers.md section 13): the HLOD route's budget rules, pure, so every
-// boundary is a CPU doctest. c1 adds the object admission at registration; the budget classes O/F/W and the route budget G
-// follow in c3.
+// boundary is a CPU doctest. c1 adds the object admission at registration; c3 the route budget G, the classes O/F/W and the
+// world admission (section 13.4); c4 the resize, backoff and hysteresis helpers.
 //
 // Object admission (c1, plan section 2.1). A changed object set (an object spawned or its asset replaced) is admitted BEFORE
 // the sorter grows and before any table is allocated: the old bundle stays where it is, so the check is old + new against
@@ -109,6 +109,273 @@ inline const char *max_splats_refusal_reason(MaxSplatsRefusal p_refusal) {
 		case MaxSplatsRefusal::ABOVE_ROUTE_RESERVE:
 			return "max_splats_above_route_reserve";
 		case MaxSplatsRefusal::NONE:
+			break;
+	}
+	return nullptr;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// PR-11a-3c3 (plan section 2.3, ADR section 13.2): the route budget G and its classes.
+//
+// G is rendering/gaussian_splatting/hlod/route_vram_budget_mb: 0 = the device ledger limit L, > 0 = min(value, L). It binds
+// the HLOD route only (the chunk route keeps L until PR-13) and is charged with the route's OWN bytes (RouteOwnedLedger in
+// device_vram_ledger.h), never with the device-wide measurement.
+//
+// The classes split G before anything of a world is installed:
+//   O (objects)  the node instances' region, their per-record frame scratch and their rows;
+//   F (frame)    every registered view's grid textures, grid buffers and compositor scratch, reserved for the screen size
+//                (owner decision 12), and once: the sort at the splat reserve, the fixed frame scratch, the overlap storage
+//                R_F, the shadow caster's buffers and the CPU view-set reservation;
+//   W (world)    G - O - F - margin. Whole when the whole bundle with its scratch fits W next to a minimal streamer (so a
+//                later whole -> stream switch is always old + new feasible), else streamed with the pool min(W, override).
+// ---------------------------------------------------------------------------------------------------------------------------
+
+static constexpr const char *ROUTE_VRAM_BUDGET_SETTING = "rendering/gaussian_splatting/hlod/route_vram_budget_mb";
+static constexpr uint64_t MIB = uint64_t(1) << 20;
+// The margin W keeps free inside G: 5 % (plan section 2.3).
+static constexpr uint32_t MARGIN_PERCENT = 5;
+// R_F, the overlap storage a world is admitted with, is at most this share of G.
+static constexpr uint32_t OVERLAP_MAX_PERCENT = 25;
+// What one overlap record costs as a full allocation (TileRenderer::HLOD_OVERLAP_GROWTH_BYTES_PER_RECORD).
+static constexpr uint64_t OVERLAP_BYTES_PER_RECORD = 32;
+
+inline uint64_t sat_add(uint64_t p_a, uint64_t p_b) { return p_b > UINT64_MAX - p_a ? UINT64_MAX : p_a + p_b; }
+inline uint64_t sat_mul(uint64_t p_a, uint64_t p_b) { return p_a != 0 && p_b > UINT64_MAX / p_a ? UINT64_MAX : p_a * p_b; }
+
+// Where G came from (render stat hlod_budget_g_source).
+enum class BudgetSource : uint8_t {
+	DEVICE_LIMIT, // The setting is 0, or above L: G = L.
+	SETTING, // The setting binds: G = value < L.
+};
+inline const char *budget_source_name(BudgetSource p_source) { return p_source == BudgetSource::SETTING ? "setting" : "device_limit"; }
+
+struct RouteBudget {
+	uint64_t bytes = 0;
+	BudgetSource source = BudgetSource::DEVICE_LIMIT;
+};
+// G from the setting (MiB, negative values read as 0) and the device ledger limit L.
+inline RouteBudget route_budget(int64_t p_setting_mb, uint64_t p_device_limit) {
+	if (p_setting_mb <= 0) { return { p_device_limit, BudgetSource::DEVICE_LIMIT }; }
+	const uint64_t setting = sat_mul(uint64_t(p_setting_mb), MIB);
+	if (setting >= p_device_limit) { return { p_device_limit, BudgetSource::DEVICE_LIMIT }; }
+	return { setting, BudgetSource::SETTING };
+}
+
+struct ClassInputs {
+	uint64_t g = 0;
+	// O
+	uint64_t object_region_bytes = 0; // The region's atlas records x stride (the objects' payload in the atlas tail).
+	uint64_t object_records = 0; // Their records, each with its frame scratch.
+	uint64_t object_rows_bytes = 0; // Rows and asset metadata.
+	uint64_t scratch_bytes_per_record = 0; // TileRenderer::get_hlod_scratch_reservation(): per atlas record.
+	// F
+	uint64_t view_bytes = 0; // Every registered view: grid textures + grid buffers + compositor scratch at its reserved size.
+	uint64_t sort_bytes = 0; // The sort at the splat reserve, sorter internals included.
+	uint64_t fixed_scratch_bytes = 0; // TileRenderer::get_hlod_scratch_reservation(): the part that does not scale with records.
+	uint64_t overlap_records = 0; // max(seed at the reserve, measured demand of the last admission), clamped to the cap.
+	uint64_t shadow_caster_bytes = 0;
+	uint64_t cpu_view_bytes = 0; // The CPU view-set reservation, charged against G as before (pub: ViewSet reservation).
+};
+
+struct Classes {
+	uint64_t g = 0;
+	uint64_t o = 0;
+	uint64_t f = 0;
+	uint64_t overlap = 0; // R_F in bytes (part of F).
+	uint64_t margin = 0;
+	uint64_t w = 0; // 0 when O + F + margin fill G.
+	bool objects_fit = false; // O + margin <= G
+	bool frame_fits = false; // O + F + margin <= G
+};
+
+inline Classes budget_classes(const ClassInputs &p_in) {
+	Classes out;
+	out.g = p_in.g;
+	out.margin = p_in.g / 100u * MARGIN_PERCENT + (p_in.g % 100u) * MARGIN_PERCENT / 100u;
+	out.o = sat_add(sat_add(p_in.object_region_bytes, p_in.object_rows_bytes), sat_mul(p_in.object_records, p_in.scratch_bytes_per_record));
+	const uint64_t overlap_cap = p_in.g / 100u * OVERLAP_MAX_PERCENT;
+	out.overlap = sat_mul(p_in.overlap_records, OVERLAP_BYTES_PER_RECORD);
+	if (out.overlap > overlap_cap) { out.overlap = overlap_cap - overlap_cap % OVERLAP_BYTES_PER_RECORD; }
+	out.f = sat_add(sat_add(sat_add(p_in.view_bytes, p_in.sort_bytes), sat_add(p_in.fixed_scratch_bytes, out.overlap)),
+			sat_add(p_in.shadow_caster_bytes, p_in.cpu_view_bytes));
+	const uint64_t o_margin = sat_add(out.o, out.margin);
+	out.objects_fit = o_margin <= p_in.g;
+	const uint64_t used = sat_add(o_margin, out.f);
+	out.frame_fits = used <= p_in.g;
+	out.w = out.frame_fits ? p_in.g - used : 0u;
+	return out;
+}
+
+// The world's kind after its admission (render stat hlod_budget_admission).
+enum class WorldAdmission : uint8_t {
+	UNKNOWN, // Not admitted yet (no RenderingDevice: the admission follows with the first frame), or no world.
+	WHOLE,
+	STREAM,
+	REFUSED,
+};
+inline const char *world_admission_name(WorldAdmission p_kind) {
+	switch (p_kind) {
+		case WorldAdmission::WHOLE: return "whole";
+		case WorldAdmission::STREAM: return "stream";
+		case WorldAdmission::REFUSED: return "refused";
+		case WorldAdmission::UNKNOWN: break;
+	}
+	return "unknown";
+}
+
+enum class WorldRefusal : uint8_t {
+	NONE,
+	OBJECTS_EXCEED_BUDGET, // O + margin > G.
+	FRAME_EXCEEDS_BUDGET, // O + F + margin > G.
+	COARSEST_CUT_EXCEEDS_WORLD_CLASS, // Not even the minimal streamer (root run) fits W.
+	NO_DEVICE, // No RenderingDevice: the admission is UNKNOWN and follows with the first RD frame (not a load error).
+};
+
+// The refusal key (prefix hlod_world_over_budget_class:). tests/ci/test_hlod_refusal_table.py derives the keys from the
+// literal returns below.
+inline const char *world_refusal_reason(WorldRefusal p_refusal) {
+	switch (p_refusal) {
+		case WorldRefusal::OBJECTS_EXCEED_BUDGET:
+			return "hlod_world_over_budget_class:objects_exceed_budget";
+		case WorldRefusal::FRAME_EXCEEDS_BUDGET:
+			return "hlod_world_over_budget_class:frame_exceeds_budget";
+		case WorldRefusal::COARSEST_CUT_EXCEEDS_WORLD_CLASS:
+			return "hlod_world_over_budget_class:coarsest_cut_exceeds_world_class";
+		case WorldRefusal::NO_DEVICE:
+			return "hlod_budget_no_device";
+		case WorldRefusal::NONE:
+			break;
+	}
+	return nullptr;
+}
+
+struct WorldInputs {
+	uint64_t whole_world_bytes = 0; // The whole-tree bundle without the region, plus the scratch of its records.
+	uint64_t stream_min_world_bytes = 0; // w_stream_min: the streamed bundle's fixed tables, the root run and its scratch.
+	bool whole_possible = true; // The whole tree fits the atlas limits and the setup can build it (a paged world cannot).
+	bool stream_possible = true; // The setup can stream (a world that cannot stream has only the whole tree).
+};
+
+struct WorldDecision {
+	WorldAdmission kind = WorldAdmission::UNKNOWN;
+	WorldRefusal refusal = WorldRefusal::NONE;
+	Classes classes;
+};
+
+// Whole -> stream is decided by the class alone; stream -> whole needs the whole bundle next to a minimal streamer with a
+// further 10 % of G to spare (hysteresis, plan section 2.4 / P-M8), so a world at the boundary never alternates.
+static constexpr uint32_t WHOLE_RETURN_SLACK_PERCENT = 10;
+
+inline WorldDecision admit_world(const Classes &p_classes, const WorldInputs &p_world, WorldAdmission p_current = WorldAdmission::UNKNOWN) {
+	WorldDecision out;
+	out.classes = p_classes;
+	if (!p_classes.objects_fit) {
+		out.kind = WorldAdmission::REFUSED;
+		out.refusal = WorldRefusal::OBJECTS_EXCEED_BUDGET;
+		return out;
+	}
+	if (!p_classes.frame_fits) {
+		out.kind = WorldAdmission::REFUSED;
+		out.refusal = WorldRefusal::FRAME_EXCEEDS_BUDGET;
+		return out;
+	}
+	const uint64_t w = p_classes.w;
+	const uint64_t whole_beside_stream = sat_add(p_world.whole_world_bytes, p_world.stream_min_world_bytes);
+	const uint64_t slack = p_current == WorldAdmission::STREAM ? p_classes.g / 100u * WHOLE_RETURN_SLACK_PERCENT : 0u;
+	const bool whole_fits = p_world.whole_possible && (!p_world.stream_possible ? p_world.whole_world_bytes <= w
+			: (slack <= w && whole_beside_stream <= w - slack));
+	if (whole_fits) {
+		out.kind = WorldAdmission::WHOLE;
+		return out;
+	}
+	if (p_world.stream_possible && p_world.stream_min_world_bytes <= w) {
+		out.kind = WorldAdmission::STREAM;
+		return out;
+	}
+	out.kind = WorldAdmission::REFUSED;
+	out.refusal = WorldRefusal::COARSEST_CUT_EXCEEDS_WORLD_CLASS;
+	return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// PR-11a-3c4 (plan section 2.4): re-admission, emergency brake, hysteresis, resize.
+// ---------------------------------------------------------------------------------------------------------------------------
+
+// Resize quantization (P-M7): the grid and the compositor scratch are allocated in 128-px steps (rounded up), so a drag
+// inside one step allocates nothing. A smaller size is taken only after it held this many frames.
+static constexpr int32_t VIEW_QUANTUM_PX = 128;
+static constexpr uint32_t VIEW_SHRINK_STABLE_FRAMES = 30;
+inline int32_t quantize_view_extent(int32_t p_extent) {
+	if (p_extent <= 0) { return 0; }
+	const int64_t q = (int64_t(p_extent) + VIEW_QUANTUM_PX - 1) / VIEW_QUANTUM_PX * VIEW_QUANTUM_PX;
+	return q > INT32_MAX ? INT32_MAX : int32_t(q);
+}
+
+// The provisioned extent of a view (one axis pair) given the requested one, with the shrink debounce. Grows at once (to the
+// quantized size), shrinks only after VIEW_SHRINK_STABLE_FRAMES frames that all asked for less.
+struct ViewExtentState {
+	int32_t width = 0;
+	int32_t height = 0;
+	uint32_t smaller_frames = 0;
+};
+inline bool next_view_extent(ViewExtentState &r_state, int32_t p_width, int32_t p_height) {
+	const int32_t qw = quantize_view_extent(p_width), qh = quantize_view_extent(p_height);
+	if (r_state.width == 0 || r_state.height == 0) {
+		r_state.width = qw;
+		r_state.height = qh;
+		r_state.smaller_frames = 0;
+		return true;
+	}
+	if (qw > r_state.width || qh > r_state.height) {
+		// Grow each axis that needs it; the other keeps its (larger) quantum until the debounce shrinks both.
+		r_state.width = qw > r_state.width ? qw : r_state.width;
+		r_state.height = qh > r_state.height ? qh : r_state.height;
+		r_state.smaller_frames = 0;
+		return true;
+	}
+	if (qw < r_state.width || qh < r_state.height) {
+		if (++r_state.smaller_frames >= VIEW_SHRINK_STABLE_FRAMES) {
+			r_state.width = qw;
+			r_state.height = qh;
+			r_state.smaller_frames = 0;
+			return true;
+		}
+		return false;
+	}
+	r_state.smaller_frames = 0;
+	return false;
+}
+
+// Backoff of the emergency brake's retries (P-M6): after the n-th consecutive brake of one cause the next candidate attempt
+// waits 1, 2, 4 ... 64 frames.
+static constexpr uint32_t BRAKE_BACKOFF_MAX_FRAMES = 64;
+inline uint32_t brake_backoff_frames(uint32_t p_consecutive_brakes) {
+	if (p_consecutive_brakes == 0) { return 0; }
+	const uint32_t shift = p_consecutive_brakes - 1u;
+	return shift >= 6u ? BRAKE_BACKOFF_MAX_FRAMES : (1u << shift);
+}
+
+// Pool hysteresis (P-M8): the streamed pool follows the world class only when that moved by more than 5 % of G, or when G
+// or the view size changed. A spawn at the boundary therefore leaves the page budget as it is.
+static constexpr uint32_t POOL_HYSTERESIS_PERCENT = 5;
+inline bool pool_bound_moves(uint64_t p_current_w, uint64_t p_new_w, uint64_t p_g, bool p_g_or_view_changed) {
+	if (p_g_or_view_changed) { return true; }
+	const uint64_t band = p_g / 100u * POOL_HYSTERESIS_PERCENT;
+	const uint64_t delta = p_current_w > p_new_w ? p_current_w - p_new_w : p_new_w - p_current_w;
+	return delta > band;
+}
+
+// The key of a G change the route refused (the old G stays): the minimal representation does not fit the new one.
+inline const char *budget_change_refusal_reason(WorldRefusal p_refusal) {
+	switch (p_refusal) {
+		case WorldRefusal::OBJECTS_EXCEED_BUDGET:
+			return "hlod_budget_change_refused:objects_exceed_budget";
+		case WorldRefusal::FRAME_EXCEEDS_BUDGET:
+			return "hlod_budget_change_refused:frame_exceeds_budget";
+		case WorldRefusal::COARSEST_CUT_EXCEEDS_WORLD_CLASS:
+			return "hlod_budget_change_refused:coarsest_cut_exceeds_world_class";
+		case WorldRefusal::NO_DEVICE:
+		case WorldRefusal::NONE:
 			break;
 	}
 	return nullptr;

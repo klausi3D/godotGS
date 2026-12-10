@@ -1256,6 +1256,19 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     // and the authored payload.
     _refresh_render_instance_placement();
     _ensure_renderer();
+    update_configuration_warnings(); // PR-11a-3c3: the route budget's admission of this submission.
+}
+
+PackedStringArray GaussianSplatWorld3D::get_configuration_warnings() const {
+    PackedStringArray warnings = Node3D::get_configuration_warnings();
+    const Ref<GaussianSplatRenderer> renderer = get_renderer();
+    const String reason = renderer.is_valid() ? renderer->get_hlod_world_admission_reason() : String();
+    if (!reason.is_empty()) {
+        warnings.push_back(vformat(RTR("This world does not fit the HLOD route's memory budget (%s), so only its objects are drawn. "
+                                       "Bake it as a paged world, raise rendering/gaussian_splatting/hlod/route_vram_budget_mb, or raise max_splats."),
+                reason));
+    }
+    return warnings;
 }
 
 Transform3D GaussianSplatWorld3D::_render_instance_transform() const {
