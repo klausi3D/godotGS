@@ -2113,7 +2113,7 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     // shader reads, including previous-frame stages (rendering_device.cpp:457-536; rendering_device_graph.h:185-190;
     // rendering_device_graph.cpp:550-582,1678-1696). The same buffer is safe: GPU reads -> update -> new reads, no sync().
     if (!refresh_hlod_instance_rows(&upload_refusal)) { return refuse(upload_refusal); }
-    if (state.hlod_instance_asset_generation != director->get_instance_asset_generation_for_renderer(this)) {
+    if (state.hlod_instance_asset_generation != hlod_admitted_asset_generation(director)) {
         return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
     }
     if (state.hlod_instance_generation != hlod_row_generation(director)) {
@@ -2121,7 +2121,7 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     }
     LocalVector<uint64_t> caster_keys;
     const bool world_casts = director->collect_hlod_shadow_caster_keys_for_renderer(this, caster_keys);
-    if (state.hlod_instance_asset_generation != director->get_instance_asset_generation_for_renderer(this)) {
+    if (state.hlod_instance_asset_generation != hlod_admitted_asset_generation(director)) {
         return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
     }
     if (state.hlod_instance_generation != hlod_row_generation(director)) {

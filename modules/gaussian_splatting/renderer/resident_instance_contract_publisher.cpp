@@ -6,6 +6,7 @@
 #include "../core/gs_vector_alloc.h"
 #include "../core/gs_upload_sizing.h"
 #include "gaussian_gpu_layout.h"
+#include "hlod_budget_classes.h"
 #include "hlod_bundle_rows.h"
 #include "hlod_drawn_node.h"
 #include "hlod_world_instances.h"
@@ -256,6 +257,14 @@ DeviceVramLedger::StreamedAtlasLimit hlod_streamed_atlas_limit(uint64_t p_device
 
 } // namespace
 
+// PR-11a-3c1 (ADR section 13.1): counts one frame of a world with a snapshot that drew no world record, once per frame.
+// p_world_drawn: the frame's world draw records (a frame that ends before its view is prepared drew none).
+static void hlod_count_world_absent_frame(GaussianRenderFacadeState::ResourceState &r_state, uint64_t p_frame, bool p_world_drawn) {
+    if (r_state.hlod_snapshot.is_null() || p_world_drawn || r_state.hlod_world_absent_frame == p_frame) { return; }
+    r_state.hlod_world_absent_frame = p_frame;
+    ++r_state.hlod_world_absent_frames;
+}
+
 namespace ResidentInstanceContractPublisher {
 
 bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, String *r_reason) {
@@ -315,6 +324,8 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
     // (resident_not_feasible:<reason>, gaussian_splat_renderer.cpp).
     auto route_owned_empty = [&]() {
         auto &state = p_renderer->get_resource_state();
+        // PR-11a-3c1: a route-owned frame that ends here draws no world record (prepare_hlod_frame does not run for it).
+        hlod_count_world_absent_frame(state, p_renderer->get_frame_state().frame_counter, false);
         state.hlod_active = state.hlod_frame_active = false;
         p_renderer->clear_instance_pipeline_buffers();
         if (r_reason) { *r_reason = state.hlod_reason.is_empty() ? String("hlod_route_refused") : state.hlod_reason; }
@@ -1434,8 +1445,8 @@ uint64_t hlod_instance_records(GaussianSplatSceneDirector *p_director, const Gau
     gs_hlod_bundle::Rows rows;
     LocalVector<uint64_t> keys;
     LocalVector<InstanceAssetRegistration> registered;
-    p_director->build_hlod_instance_rows_for_renderer(p_renderer, rows.instances, rows.grading, rows.asset_ids, keys);
-    p_director->collect_registered_assets_for_renderer(p_renderer, registered);
+    p_renderer->hlod_build_admitted_rows(p_director, rows.instances, rows.grading, rows.asset_ids, keys);
+    p_renderer->hlod_collect_admitted_assets(p_director, registered);
     HashSet<uint64_t> seen;
     uint64_t records = 0;
     for (uint64_t id : rows.asset_ids) {
@@ -1874,8 +1885,30 @@ void GaussianSplatRenderer::release_hlod_bundle(GaussianRenderFacadeState::HlodB
     r_bundle = GaussianRenderFacadeState::HlodBundle();
 }
 
+// PR-11a-3c1 (review B1): drops a pending rebuild candidate. Its streamer drains its workers (and returns its page leases)
+// before its page store shuts down and its RIDs are freed; the assets it held out are admitted again. p_cancelled counts a
+// candidate that never reached its commit.
+static void hlod_drop_pending_candidate(GaussianSplatRenderer *p_renderer, bool p_cancelled) {
+    auto &state = p_renderer->get_resource_state();
+    auto &pending = state.hlod_pending_candidate;
+    if (!pending.active) { return; }
+    if (pending.streamer.is_valid()) {
+        pending.streamer->shutdown();
+        pending.streamer.unref();
+    }
+    if (pending.page_store) {
+        pending.page_store->shutdown();
+        pending.page_store.reset();
+    }
+    p_renderer->release_hlod_bundle(pending.relative);
+    if (p_cancelled) { ++state.hlod_candidate_root_prime_failures; }
+    pending = GaussianRenderFacadeState::ResourceState::HlodPendingCandidate();
+}
+
 void GaussianSplatRenderer::release_hlod_resources(bool p_renderer_teardown) {
     auto &state = get_resource_state();
+    // A candidate prepared next to the bundle released here has nothing left to replace (the commit takes it out first).
+    hlod_drop_pending_candidate(this, true);
     const uint64_t refused_frame = p_renderer_teardown ? UINT64_MAX :
             gs_shadow_caster::retained_refusal_frame(hlod_shadow_rows_latched(), hlod_shadow_colour_refused(),
                     state.hlod_shadow_rows_server_frame, state.hlod_shadow_rows_contract_refused_frame);
@@ -1995,7 +2028,7 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
         return resources_changed("rows_grading_or_sorter");
     }
     change.prepared_asset_generation = state.hlod_instance_asset_generation;
-    change.asset_generation = director->get_instance_asset_generation_for_renderer(this);
+    change.asset_generation = hlod_admitted_asset_generation(director);
     change.instance_refresh_failed_asset_generation = state.hlod_instance_refresh_failed_asset_generation;
     change.prepared_row_generation = state.hlod_instance_generation;
     change.row_generation = hlod_row_generation(director);
@@ -2294,12 +2327,93 @@ bool GaussianSplatRenderer::publish_hlod_bundle(bool p_relative) {
     return true;
 }
 
+static uint64_t hlod_route_limit_bytes(GaussianRenderFacadeState::ResourceState &p_state, RenderingDevice *p_rd);
+
+// PR-11a-3c1 (review B1): how many frames a pending candidate waits next to the kept bundle for its root. A root packs one
+// coarse node and loads in a few frames; the bound only ends a wait that cannot finish (a stalled page store): the candidate
+// is then committed as before c1 (its world loads in place), so the objects it adds never wait forever. Not a frame budget:
+// the render thread never waits for a candidate.
+static constexpr uint32_t HLOD_PENDING_CANDIDATE_MAX_FRAMES = 600;
+
+// PR-11a-3c1 (ADR section 13.1): refuses, as whole assets, the assets of p_candidate that the prepared bundle does not pack
+// (the ones this registration adds) with p_key, for the director asset generation of now. Their instances are reported by
+// get_hlod_instance_refusal(). False when the candidate adds no asset (nothing can be refused; the caller rebuilds).
+// PR-11a-3c1 (review M2): the longest wait between two admission retries of one refused object set, in frames.
+static constexpr uint32_t HLOD_ADMISSION_BACKOFF_MAX_FRAMES = 240;
+
+static bool hlod_refuse_new_objects(GaussianSplatRenderer *p_renderer, const GaussianSplatSceneDirector *p_director,
+        const gs_hlod_bundle::InstanceRegion &p_candidate, const LocalVector<uint64_t> &p_row_asset_ids,
+        const LocalVector<uint64_t> &p_row_keys, const char *p_key) {
+    auto &state = p_renderer->get_resource_state();
+    LocalVector<uint64_t> added;
+    for (const auto &asset : p_candidate.assets) {
+        bool packed = false;
+        for (const auto &old : state.hlod_instance_region.assets) {
+            if (old.asset_id == asset.asset_id) { packed = true; break; }
+        }
+        if (!packed && !added.has(asset.asset_id)) { added.push_back(asset.asset_id); }
+    }
+    if (added.is_empty() || p_key == nullptr) { return false; }
+    const bool active = p_renderer->hlod_admission_refusal_active(p_director);
+    const uint64_t raw = p_director->get_instance_asset_generation_for_renderer(p_renderer);
+    // A refusal of the same generation's retry backs off (review M2); a new generation starts over and warns once.
+    const bool retry = !active && !state.hlod_admission_refused_assets.is_empty() && state.hlod_admission_refused_generation == raw;
+    if (!active) { state.hlod_admission_refused_assets.clear(); }
+    for (uint64_t id : added) {
+        if (!state.hlod_admission_refused_assets.has(id)) { state.hlod_admission_refused_assets.push_back(id); }
+    }
+    state.hlod_admission_refused_generation = raw;
+    // Tried again once the device has destroyed the frees of a rebuild (its frame delay: the route's live bytes count them
+    // until then), at the earliest, and later after each refused retry.
+    RenderingDevice *rd = p_renderer->get_device_state().rd;
+    const uint32_t settle = (rd ? rd->get_frame_delay() : 0u) + 1u;
+    state.hlod_admission_backoff_frames = retry ? MIN(MAX(settle, state.hlod_admission_backoff_frames * 2u), HLOD_ADMISSION_BACKOFF_MAX_FRAMES)
+                                                : settle;
+    state.hlod_admission_retry_frame = p_renderer->get_frame_state().frame_counter + state.hlod_admission_backoff_frames;
+    state.hlod_admission_refusal_holding = true;
+    {
+        MutexLock lock(state.hlod_instance_refusal_mutex);
+        if (!active) { state.hlod_instance_admission_refused_keys.clear(); }
+        for (uint32_t row = 0; row < p_row_asset_ids.size() && row < p_row_keys.size(); ++row) {
+            if (row != gs_hlod_bundle::WORLD_ROW && added.has(p_row_asset_ids[row]) &&
+                    !state.hlod_instance_admission_refused_keys.has(p_row_keys[row])) {
+                state.hlod_instance_admission_refused_keys.push_back(p_row_keys[row]);
+            }
+        }
+    }
+    ++state.hlod_object_admission_refusals;
+    state.hlod_last_object_admission_refusal = p_key;
+    if (retry) { return true; }
+    WARN_PRINT(vformat("[GaussianSplatRenderer] The HLOD route refused %d object asset(s) at registration (%s): old + new do not fit "
+                       "the route's memory limit. The objects already drawn and the world keep drawing; the refused objects draw "
+                       "nothing and are tried again with a backoff. See the render stats hlod_object_admission_refusals and "
+                       "hlod_last_object_admission_refusal, and GaussianSplatRenderer.get_hlod_instance_refusal().",
+            int64_t(added.size()), p_key));
+    return true;
+}
+
+// PR-11a-3c1: whether p_candidate without the refused assets packs exactly the assets of p_prepared.
+static bool hlod_region_assets_equal(const gs_hlod_bundle::InstanceRegion &p_prepared, const gs_hlod_bundle::InstanceRegion &p_candidate,
+        const LocalVector<uint64_t> &p_refused) {
+    uint32_t admitted = 0;
+    for (const auto &asset : p_candidate.assets) {
+        if (p_refused.has(asset.asset_id)) { continue; }
+        bool packed = false;
+        for (const auto &old : p_prepared.assets) {
+            if (old.asset_id == asset.asset_id) { packed = true; break; }
+        }
+        if (!packed) { return false; }
+        ++admitted;
+    }
+    return admitted == p_prepared.assets.size();
+}
+
 bool GaussianSplatRenderer::refresh_hlod_instance_region() {
     auto &state = get_resource_state();
     RenderingDevice *rd = get_device_state().rd;
     auto *director = GaussianSplatSceneDirector::get_singleton();
     const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_prepared_snapshot;
-    const uint64_t asset_generation = director ? director->get_instance_asset_generation_for_renderer(this) : 0;
+    const uint64_t asset_generation = director ? hlod_admitted_asset_generation(director) : 0;
     const auto refresh_failed = [&]() {
         // Record the attempted generation, not a concurrently edited replacement.
         if (asset_generation != 0) {
@@ -2313,8 +2427,8 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
     gs_hlod_bundle::Rows rows;
     LocalVector<uint64_t> keys;
     LocalVector<InstanceAssetRegistration> registered;
-    director->build_hlod_instance_rows_for_renderer(this, rows.instances, rows.grading, rows.asset_ids, keys);
-    director->collect_registered_assets_for_renderer(this, registered);
+    hlod_build_admitted_rows(director, rows.instances, rows.grading, rows.asset_ids, keys);
+    hlod_collect_admitted_assets(director, registered);
     HlodInstancePayload payload;
     String reason;
     const bool quantized = state.hlod_relative.quantized;
@@ -2325,6 +2439,57 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
     const uint32_t capacity = gs_hlod_bundle::relative_capacity(input->leaf_count, get_performance_settings().max_splats, get_hlod_view_splat_cap(), payload.region);
     auto &sorter = subsystem_state.sorting_pipeline;
     if (sorter.is_null()) { return refresh_failed(); }
+    // PR-11a-3c1 (ADR section 13.1): the object admission, BEFORE the sorter grows or a table is allocated. The old bundle
+    // stays where it is, so old + new is checked against the frame route's limit (L, or the test override; G from c3).
+    {
+        const uint64_t admission_start = OS::get_singleton()->get_ticks_usec();
+        const uint64_t record_stride = quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian);
+        gs_hlod_budget::ObjectAdmissionInputs admission_in;
+        admission_in.limit = hlod_route_limit_bytes(state, rd);
+#ifdef TESTS_ENABLED
+        const uint64_t admission_override = state.hlod_test_object_admission_limit_override.load(std::memory_order_acquire);
+        if (admission_override != 0) { admission_in.limit = MIN(admission_in.limit, admission_override); }
+#endif
+        admission_in.owned_cap = hlod_owned_cap_for(true, admission_in.limit);
+        admission_in.candidate_bundle_bytes = hlod_bundle_bytes(*input.ptr(), true, quantized, capacity, rows.count(), payload.region,
+                state.hlod_stream_atlas_records);
+        admission_in.retained_atlas_bytes = uint64_t(state.hlod_relative.buffers.atlas_gaussian_count) * record_stride;
+        const SortBufferHandles current_sort = sorter->get_buffer_handles();
+        admission_in.sort_capacity = current_sort.valid ? current_sort.capacity : 0u;
+        admission_in.needed_sort_capacity = capacity;
+        uint64_t sort_bytes = 0;
+        if (sorter->get_allocated_buffer_bytes(sort_bytes)) { admission_in.sort_bytes = sort_bytes; }
+        uint64_t scratch_fixed = 0;
+        TileRenderer::get_hlod_scratch_reservation(capacity, scratch_fixed, admission_in.scratch_bytes_per_record);
+        admission_in.old_region_records = state.hlod_instance_region.records;
+        admission_in.new_region_records = payload.region.records;
+        uint64_t admission_live = 0;
+        const bool measured = get_hlod_owned_byte_upper_bound(admission_live);
+        admission_in.live_bytes = admission_live;
+        const gs_hlod_budget::ObjectAdmission admission = gs_hlod_budget::admit_registered_objects(admission_in);
+        state.hlod_object_admission_usec_last = OS::get_singleton()->get_ticks_usec() - admission_start;
+        state.hlod_object_admission_usec_max = MAX(state.hlod_object_admission_usec_max, state.hlod_object_admission_usec_last);
+        if (!measured) { return refresh_failed(); }
+        if (!admission.admitted) {
+            if (!hlod_refuse_new_objects(this, director, payload.region, rows.asset_ids, keys, gs_hlod_budget::object_admission_refusal_reason(admission))) {
+                return refresh_failed(); // Nothing new to refuse (an asset replaced in place): the full rebuild decides.
+            }
+            if (hlod_region_assets_equal(state.hlod_instance_region, payload.region, state.hlod_admission_refused_assets)) {
+                // The admitted set is the old bundle's: it stays current under the admitted generation and keeps drawing.
+                state.hlod_instance_asset_generation = hlod_admitted_asset_generation(director);
+                state.hlod_instance_refresh_failed_asset_generation = 0;
+                return true;
+            }
+            return refresh_hlod_instance_region(); // Other assets changed too: refresh to the admitted set (it adds nothing new).
+        }
+        if (!hlod_admission_refusal_active(director)) {
+            // Admitted with no refusal holding anything out: a refusal retried here has ended, and its backoff with it.
+            state.hlod_admission_refused_assets.clear();
+            state.hlod_admission_backoff_frames = 0;
+            MutexLock lock(state.hlod_instance_refusal_mutex);
+            state.hlod_instance_admission_refused_keys.clear();
+        }
+    }
     auto sort = sorter->get_buffer_handles();
     if (!sort.valid || sort.capacity < capacity) {
         if (capacity > sorter->get_max_elements()) { sorter->rebuild_sorter(capacity); }
@@ -2359,7 +2524,7 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
             input != state.hlod_snapshot || !input->is_current() || input->source_data != get_scene_state().gaussian_data ||
             rd != get_device_state().rd || sorter->get_sort_resource_device() != rd ||
             row_generation != hlod_row_generation(director) ||
-            asset_generation != director->get_instance_asset_generation_for_renderer(this) ||
+            asset_generation != hlod_admitted_asset_generation(director) ||
             grading_generation != state.instance_grading_defaults_generation.load(std::memory_order_relaxed) ||
             hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::INSTANCE_REGION_ONLY) {
         discard(); return refresh_failed();
@@ -2415,6 +2580,94 @@ uint64_t GaussianSplatRenderer::hlod_row_generation(const GaussianSplatSceneDire
             p_director->get_sphere_effector_generation_for_renderer(this));
 }
 
+// PR-11a-3c1: the director asset ids held out of the route's admitted set. Refused assets (review M2: only until their
+// retry frame, hlod_admission_retry_frame) and the assets a pending candidate adds (review B1: while it is prepared next to
+// the kept bundle). Both only at the director asset generation they were held out at; any other generation admits them.
+static bool hlod_pending_holds_out(const GaussianRenderFacadeState::ResourceState &p_state, uint64_t p_raw) {
+    const auto &pending = p_state.hlod_pending_candidate;
+    return pending.active && !pending.assets.is_empty() && pending.raw_asset_generation == p_raw;
+}
+
+bool GaussianSplatRenderer::hlod_admission_refusal_active(const GaussianSplatSceneDirector *p_director) const {
+    const auto &state = get_resource_state();
+    return p_director && !state.hlod_admission_refused_assets.is_empty() &&
+            state.hlod_admission_refused_generation == p_director->get_instance_asset_generation_for_renderer(this) &&
+            state.hlod_admission_refusal_holding;
+}
+
+static bool hlod_asset_held_out(const GaussianRenderFacadeState::ResourceState &p_state, bool p_refused, bool p_pending, uint64_t p_id) {
+    return (p_refused && p_state.hlod_admission_refused_assets.has(p_id)) || (p_pending && p_state.hlod_pending_candidate.assets.has(p_id));
+}
+
+uint64_t GaussianSplatRenderer::hlod_admitted_asset_generation(const GaussianSplatSceneDirector *p_director) const {
+    if (!p_director) { return 0; }
+    const uint64_t raw = p_director->get_instance_asset_generation_for_renderer(this);
+    const auto &state = get_resource_state();
+    const bool refused = hlod_admission_refusal_active(p_director);
+    const bool pending = hlod_pending_holds_out(state, raw);
+    if (!refused && !pending) { return raw; }
+    // A distinct generation for the admitted set: the contract that packed it is current, the director's full set is not.
+    uint64_t generation = _mix_generation(raw, 0x9d2c5680a1e3f4b7ULL);
+    if (refused) {
+        for (uint64_t id : state.hlod_admission_refused_assets) { generation = _mix_generation(generation, id); }
+    }
+    if (pending) {
+        generation = _mix_generation(generation, 0x51af7c3e2b9d4e61ULL);
+        for (uint64_t id : state.hlod_pending_candidate.assets) { generation = _mix_generation(generation, id); }
+    }
+    return generation != 0 ? generation : 1u;
+}
+
+void GaussianSplatRenderer::hlod_build_admitted_rows(const GaussianSplatSceneDirector *p_director, LocalVector<InstanceDataGPU> &r_rows,
+        LocalVector<InstanceGradingGPU> &r_grading, LocalVector<uint64_t> &r_asset_ids, LocalVector<uint64_t> &r_keys,
+        bool p_empty_world_row) const {
+    p_director->build_hlod_instance_rows_for_renderer(this, r_rows, r_grading, r_asset_ids, r_keys, p_empty_world_row);
+    const auto &state = get_resource_state();
+    const bool refused = hlod_admission_refusal_active(p_director);
+    const bool pending = hlod_pending_holds_out(state, p_director->get_instance_asset_generation_for_renderer(this));
+    if (!refused && !pending) { return; }
+    // Row 0 is the world; a node row whose asset is held out is left out, the order of the others is kept. Review m3: every
+    // instance of a refused asset (also one added or first seen after the refusal) reports the refusal's key.
+    const bool keyed = r_keys.size() == r_rows.size();
+    uint32_t kept = 0;
+    for (uint32_t row = 0; row < r_rows.size(); ++row) {
+        if (row != gs_hlod_bundle::WORLD_ROW && row < r_asset_ids.size() && hlod_asset_held_out(state, refused, pending, r_asset_ids[row])) {
+            if (keyed && refused && state.hlod_admission_refused_assets.has(r_asset_ids[row])) {
+                MutexLock lock(state.hlod_instance_refusal_mutex);
+                if (!state.hlod_instance_admission_refused_keys.has(r_keys[row])) { state.hlod_instance_admission_refused_keys.push_back(r_keys[row]); }
+            }
+            continue;
+        }
+        if (kept != row) {
+            r_rows[kept] = r_rows[row];
+            if (row < r_grading.size()) { r_grading[kept] = r_grading[row]; }
+            if (row < r_asset_ids.size()) { r_asset_ids[kept] = r_asset_ids[row]; }
+            if (keyed) { r_keys[kept] = r_keys[row]; }
+        }
+        ++kept;
+    }
+    r_rows.resize(kept);
+    r_grading.resize(MIN(kept, r_grading.size()));
+    r_asset_ids.resize(MIN(kept, r_asset_ids.size()));
+    if (keyed) { r_keys.resize(kept); }
+}
+
+void GaussianSplatRenderer::hlod_collect_admitted_assets(const GaussianSplatSceneDirector *p_director,
+        LocalVector<InstanceAssetRegistration> &r_assets) const {
+    p_director->collect_registered_assets_for_renderer(this, r_assets);
+    const auto &state = get_resource_state();
+    const bool refused = hlod_admission_refusal_active(p_director);
+    const bool pending = hlod_pending_holds_out(state, p_director->get_instance_asset_generation_for_renderer(this));
+    if (!refused && !pending) { return; }
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < r_assets.size(); ++i) {
+        if (hlod_asset_held_out(state, refused, pending, r_assets[i].asset_id)) { continue; }
+        if (kept != i) { r_assets[kept] = r_assets[i]; }
+        ++kept;
+    }
+    r_assets.resize(kept);
+}
+
 bool GaussianSplatRenderer::refresh_hlod_instance_rows(gs_shadow_caster::Refusal *r_shadow_refusal) {
     auto &state = get_resource_state();
 #ifdef TESTS_ENABLED
@@ -2429,13 +2682,13 @@ bool GaussianSplatRenderer::refresh_hlod_instance_rows(gs_shadow_caster::Refusal
     GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
     RenderingDevice *rd = get_device_state().rd;
     if (!director || !rd) { return refuse(gs_shadow_caster::Refusal::ROWS_NOT_CURRENT); }
-    const uint64_t asset_generation = director->get_instance_asset_generation_for_renderer(this);
+    const uint64_t asset_generation = hlod_admitted_asset_generation(director);
     if (asset_generation != state.hlod_instance_asset_generation) { return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED); }
     const uint64_t row_generation = hlod_row_generation(director);
     if (row_generation == state.hlod_instance_generation) { return true; }
     gs_hlod_bundle::Rows rows;
     LocalVector<uint64_t> keys;
-    director->build_hlod_instance_rows_for_renderer(this, rows.instances, rows.grading, rows.asset_ids, keys, state.hlod_objects_only);
+    hlod_build_admitted_rows(director, rows.instances, rows.grading, rows.asset_ids, keys, state.hlod_objects_only);
     // A same-size visibility swap can change the meaning of a row index. Never write those rows under an old list.
     if (keys.size() != rows.count() || rows.asset_ids.size() != keys.size() ||
             keys.size() != state.hlod_instance_row_keys.size() || rows.asset_ids.size() != state.hlod_instance_row_data.asset_ids.size()) {
@@ -2489,6 +2742,8 @@ uint32_t GaussianSplatRenderer::get_hlod_view_splat_cap() const {
 String GaussianSplatRenderer::get_hlod_instance_refusal(uint64_t p_instance_key) {
     auto &state = get_resource_state();
     MutexLock lock(state.hlod_instance_refusal_mutex);
+    // PR-11a-3c1: an object refused at registration draws in no view until a retry admits it.
+    if (state.hlod_instance_admission_refused_keys.has(p_instance_key)) { return String(gs_hlod_budget::INSTANCE_OVER_ROUTE_BUDGET); }
     for (uint64_t key : state.hlod_instance_refused_keys) {
         if (key == p_instance_key) { return String(gs_hlod_bundle::INSTANCE_REFUSAL_REASON); }
     }
@@ -2739,9 +2994,143 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     r_retry = false;
     auto *director = GaussianSplatSceneDirector::get_singleton();
     const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;
+    // PR-11a-3c1: an admission refusal belongs to the director asset generation it was made at; a new generation starts over.
+    // Within it, the refusal is retried from hlod_admission_retry_frame (review M2) and kept until an admission succeeds, so a
+    // refused retry backs off.
+    // The retry is latched here, at the publication, so a contract never changes between a frame's publication and its views.
+    if (state.hlod_admission_refusal_holding && get_frame_state().frame_counter >= state.hlod_admission_retry_frame) {
+        state.hlod_admission_refusal_holding = false;
+    }
+    if (!state.hlod_admission_refused_assets.is_empty() && director &&
+            state.hlod_admission_refused_generation != director->get_instance_asset_generation_for_renderer(this)) {
+        state.hlod_admission_refusal_holding = false;
+        state.hlod_admission_backoff_frames = 0;
+        state.hlod_admission_refused_assets.clear();
+        MutexLock lock(state.hlod_instance_refusal_mutex);
+        state.hlod_instance_admission_refused_keys.clear();
+    }
+    using PendingCandidate = GaussianRenderFacadeState::ResourceState::HlodPendingCandidate;
+    // Replaces the prepared bundle (a kept one included) with a complete candidate.
+    const auto commit_candidate = [&](PendingCandidate &p_candidate) {
+        release_hlod_resources(); // Also drops a pending candidate: p_candidate is never the state's own.
+        if (!p_candidate.rebuild_reason.is_empty()) { state.hlod_pending_rebuild_reason = p_candidate.rebuild_reason; }
+        state.hlod_relative = p_candidate.relative;
+        p_candidate.relative = HlodBundle();
+        state.hlod_streaming = p_candidate.streaming;
+        state.hlod_stream_atlas_records = p_candidate.stream_records;
+        state.hlod_stream_atlas_limit_bytes = p_candidate.stream_atlas_bytes;
+        state.hlod_stream_atlas_limit_bound = p_candidate.stream_atlas_bound;
+        state.hlod_page_store = std::move(p_candidate.page_store);
+        state.hlod_streamer = p_candidate.streamer;
+        p_candidate.streamer.unref();
+        if (p_candidate.edited) { ++state.hlod_edit_rebuilds; }
+        state.hlod_prepared_snapshot = p_candidate.snapshot;
+        state.hlod_instance_generation = p_candidate.instance_generation;
+        state.hlod_instance_asset_generation = p_candidate.instance_asset_generation;
+        state.hlod_instance_rows = p_candidate.rows;
+        state.hlod_instance_region = p_candidate.region;
+        state.hlod_instance_row_data = p_candidate.row_data;
+        state.hlod_instance_row_keys = p_candidate.row_keys;
+        state.hlod_relative_capacity = p_candidate.relative_capacity;
+        ++state.hlod_bundle_builds;
+        hlod_record_bundle_build(state, get_frame_state().frame_counter);
+        state.hlod_grading_generation = p_candidate.grading_generation;
+        state.hlod_prepared_owner_key = p_candidate.owner_key;
+        state.hlod_position_bits = p_candidate.position_bits;
+        state.hlod_scale_bits = p_candidate.scale_bits;
+        state.hlod_quantize_scales = p_candidate.quantize_scales;
+        if (!state.hlod_admission_refused_assets.is_empty() && !hlod_admission_refusal_active(director)) {
+            // A refused object set retried by this rebuild was admitted: its refusal and backoff end (review M2).
+            state.hlod_admission_refused_assets.clear();
+            state.hlod_admission_backoff_frames = 0;
+            MutexLock lock(state.hlod_instance_refusal_mutex);
+            state.hlod_instance_admission_refused_keys.clear();
+        }
+    };
+    // Polls the pending candidate's root once per frame: requests it and reaps finished jobs, never waits (review B1).
+    const auto poll_pending_candidate = [&]() {
+        auto &pending = state.hlod_pending_candidate;
+        const uint64_t frame = get_frame_state().frame_counter;
+        if (!pending.active || pending.streamer.is_null() || pending.polled_frame == frame) { return; }
+        pending.polled_frame = frame;
+        ++pending.frames;
+#ifdef TESTS_ENABLED
+        const bool hold = state.hlod_test_hold_candidate_workers.load(std::memory_order_acquire);
+        if (hold != pending.test_held) {
+            HlodNodeStreamer::TestControl control;
+            control.hold_workers = hold;
+            if (pending.streamer->_test_set_control(control) == OK) { pending.test_held = hold; }
+        }
+#endif
+        HlodNodeStreamer::Buffers buffers;
+        buffers.atlas = pending.relative.buffers.atlas_gaussian_buffer;
+        buffers.page_table = pending.relative.buffers.hlod_page_table_buffer;
+        buffers.page_owner = pending.relative.buffers.hlod_page_owner_buffer;
+        buffers.chunk_meta = pending.relative.buffers.chunk_meta_buffer;
+        buffers.quantization = pending.relative.buffers.quantization_buffer;
+        buffers.invalidate_content_range = hlod_invalidate_content_range;
+        buffers.invalidation_context = this;
+        const uint64_t waits_before = pending.streamer->get_blocking_waits();
+        const uint64_t poll_start = OS::get_singleton()->get_ticks_usec();
+        pending.streamer->poll_root(get_device_state().rd, buffers);
+        state.hlod_candidate_poll_usec_last = OS::get_singleton()->get_ticks_usec() - poll_start;
+        state.hlod_candidate_poll_usec_max = MAX(state.hlod_candidate_poll_usec_max, state.hlod_candidate_poll_usec_last);
+        state.hlod_candidate_blocking_waits += pending.streamer->get_blocking_waits() - waits_before;
+    };
+    // PR-11a-3c1 (review B1): a candidate prepared next to the kept bundle. Any identity change cancels it; a resident root
+    // commits it here, at the start of the frame and before its streamer's frame (one begin_frame() per frame); otherwise
+    // the kept bundle draws this frame (its contract holds the candidate's objects out) and the candidate is polled.
+    if (state.hlod_pending_candidate.active) {
+        auto &pending = state.hlod_pending_candidate;
+        RenderingDevice *pending_rd = get_device_state().rd;
+        const bool quantized_now = g_quantization_config.per_chunk_quantization;
+        const bool same = director && pending_rd && input.is_valid() && input == pending.snapshot && input->is_current() &&
+                input->source_data == get_scene_state().gaussian_data && pending_rd->get_device_instance_id() == pending.device_id &&
+                subsystem_state.sorting_pipeline.is_valid() && subsystem_state.sorting_pipeline->get_sort_resource_device() == pending_rd &&
+                director->get_instance_asset_generation_for_renderer(this) == pending.raw_asset_generation &&
+                pending.grading_generation == state.instance_grading_defaults_generation.load(std::memory_order_relaxed) &&
+                pending.quantized == quantized_now && pending.owner_key == state.hlod_owner_key &&
+                (!quantized_now || (pending.position_bits == MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX) &&
+                        pending.scale_bits == MIN(g_quantization_config.scale_bits, GS_QUANTIZED_BITS_MAX) &&
+                        pending.quantize_scales == g_quantization_config.quantize_scales)) &&
+                pending.streamer.is_valid() && pending.streamer->is_active() && state.hlod_prepared_snapshot.is_valid() &&
+                !state.hlod_objects_only && hlod_world_route_available();
+        if (!same) {
+            hlod_drop_pending_candidate(this, true);
+        } else if (pending.streamer->is_root_resident() || pending.frames >= HLOD_PENDING_CANDIDATE_MAX_FRAMES) {
+            if (!pending.streamer->is_root_resident()) { ++state.hlod_candidate_root_prime_failures; }
+            PendingCandidate candidate = std::move(pending);
+            pending = PendingCandidate();
+            state.hlod_candidate_root_prime_usec_last = OS::get_singleton()->get_ticks_usec() - candidate.start_usec;
+            state.hlod_candidate_root_prime_usec_max = MAX(state.hlod_candidate_root_prime_usec_max, state.hlod_candidate_root_prime_usec_last);
+            state.hlod_candidate_root_prime_frames_last = candidate.frames;
+            state.hlod_candidate_root_prime_frames_max = MAX(state.hlod_candidate_root_prime_frames_max, candidate.frames);
+            ++state.hlod_candidate_root_primes;
+#ifdef TESTS_ENABLED
+            if (candidate.test_held) { candidate.streamer->_test_set_control(HlodNodeStreamer::TestControl()); }
+#endif
+            candidate.assets.clear();
+            commit_candidate(candidate);
+        } else {
+            poll_pending_candidate();
+        }
+    }
+    // PR-11a-3c1 (ADR section 13.1): a world bundle that must be rebuilt is no longer released before its candidate is built.
+    // It stays where it is (it is never bound: its contract is stale, owner decision 8), the candidate is built next to it and
+    // made drawable, and only the commit below releases it. Every exit without a commit releases it first (`beside` below).
+    bool rebuild_beside = false;
+    gs_hlod_bundle::ContractChangeReason rebuild_reason = gs_hlod_bundle::ContractChangeReason::UNCHANGED;
+    String rebuild_branch_name;
+    const auto keep_beside = [&]() {
+        RenderingDevice *rebuild_rd = get_device_state().rd;
+        return !state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid() && rebuild_rd &&
+                state.hlod_relative.device_id == rebuild_rd->get_device_instance_id();
+    };
     if (state.has_hlod_prepared_bundle()) {
         const char *rebuild_branch = "";
         const auto change = hlod_prepared_contract_change(&rebuild_branch);
+        rebuild_reason = change.reason;
+        rebuild_branch_name = rebuild_branch;
         if (change.action == gs_hlod_bundle::ContractChangeAction::FULL_REBUILD) {
             state.hlod_pending_rebuild_reason = String(gs_hlod_bundle::contract_change_reason_name(change.reason)) + ":" + rebuild_branch;
         }
@@ -2760,18 +3149,30 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         }
         if (change.action == gs_hlod_bundle::ContractChangeAction::FULL_REBUILD) {
             if (change.reason == gs_hlod_bundle::ContractChangeReason::OBJECT_TAIL_OVERFLOW) {
-                hlod_warn_tail_overflow(state, director->get_instance_asset_generation_for_renderer(this));
+                hlod_warn_tail_overflow(state, hlod_admitted_asset_generation(director));
             }
-            release_hlod_resources();
+            rebuild_beside = keep_beside();
+            if (!rebuild_beside) { release_hlod_resources(); }
         } else if (change.action == gs_hlod_bundle::ContractChangeAction::INSTANCE_REGION_ONLY && !refresh_hlod_instance_region()) {
             // PR-11a-3b-1: the region could not be refreshed in place; the whole bundle is rebuilt below, in this frame.
-            release_hlod_resources();
+            rebuild_reason = gs_hlod_bundle::ContractChangeReason::INSTANCE_REFRESH_FAILED;
+            rebuild_beside = keep_beside();
+            if (!rebuild_beside) { release_hlod_resources(); }
             state.hlod_pending_rebuild_reason = "instance_region_refresh_failed";
             ++state.hlod_same_frame_rebuilds;
         }
     }
+    // Releases the old bundle on every exit that does not commit a candidate (the commit releases it itself).
+    struct BesideRelease {
+        GaussianSplatRenderer *renderer;
+        bool &armed;
+        ~BesideRelease() {
+            if (armed) { renderer->release_hlod_resources(); }
+        }
+    } beside_release{ this, rebuild_beside };
     if (!hlod_world_route_available()) {
         if (state.hlod_prepared_snapshot.is_valid()) { release_hlod_resources(); }
+        rebuild_beside = false; // Released above (it was a prepared world bundle), or there was none to keep.
         // ADR one-route section 12.7 (PR-1): node instances without a world cut take the HLOD route as an objects-only
         // bundle (P0 absent), whatever the opt-out says (owner decision OD-2). Without node instances nothing changes.
         HlodObjectsOnlyRequest request;
@@ -2817,6 +3218,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             !input->is_current() || input->source_data != get_scene_state().gaussian_data) {
         state.hlod_reason = "hlod_snapshot_no_longer_current";
         if (!retained_objects_only) { release_hlod_resources(); } // A retained objects-only bundle never names the snapshot.
+        rebuild_beside = false;
         // PR-11a-3b-2 (owner decision 8): the new snapshot only arrives with the next submission, so there is no rebuild in
         // this frame; the world draws nothing and the node instances draw objects-only. The old world bundle is never bound.
         return hlod_emergency_brake(BrakeCause::SNAPSHOT_NO_LONGER_CURRENT, r_reason);
@@ -2826,6 +3228,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     if (!rd || subsystem_state.sorting_pipeline.is_null() || subsystem_state.sorting_pipeline->get_sort_resource_device() != rd) {
         state.hlod_reason = "hlod_current_device_or_sort_resources_unavailable";
         release_hlod_resources();
+        rebuild_beside = false;
         return Outcome::ROUTE_REFUSED; // A configuration invariant (the sorter exists from construction): loud and empty.
     }
     if (quantized && !input->quantized_eligible) {
@@ -2837,29 +3240,71 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         refusal.committed_edit = state.hlod_committed_edit.is_valid();
         request_hlod_auto_route_demotion(refusal);
         release_hlod_resources();
+        rebuild_beside = false;
         return Outcome::ROUTE_REFUSED; // The demotion frame is the route's: empty; afterwards the world has no snapshot.
     }
     const uint64_t instance_generation = hlod_row_generation(director);
-    const uint64_t instance_asset_generation = director->get_instance_asset_generation_for_renderer(this);
+    const uint64_t instance_asset_generation = hlod_admitted_asset_generation(director);
     // PR1b: the bundle's rows (row 0 is the world, rows 1..N the visible node instances) and their packed node assets.
     // A current prepared bundle keeps its own (a moving node only re-uploads rows); anything else builds them here,
-    // before the capacities, which depend on the assets the rows name.
+    // before the capacities, which depend on the assets the rows name. A bundle kept for a rebuild next to it lends nothing.
     gs_hlod_bundle::Rows rows;
     LocalVector<uint64_t> row_keys;
     HlodInstancePayload instance_payload;
-    const bool reuse_prepared_rows = state.hlod_prepared_snapshot.is_valid();
+    const bool reuse_prepared_rows = state.hlod_prepared_snapshot.is_valid() && !rebuild_beside;
+    // PR-11a-3c1: a rebuild whose only change is the asset set (objects added to a world without room in its tail, a refused
+    // in-place refresh). Its candidate may be held for the objects it adds (refused, or pending next to the kept bundle).
+    const bool asset_set_rebuild = rebuild_reason == gs_hlod_bundle::ContractChangeReason::OBJECT_TAIL_OVERFLOW ||
+            rebuild_reason == gs_hlod_bundle::ContractChangeReason::INSTANCE_REFRESH_FAILED ||
+            (rebuild_reason == gs_hlod_bundle::ContractChangeReason::RESOURCES_CHANGED && rebuild_branch_name == "asset_set_not_streamed");
+    // The kept bundle, current again once the assets the candidate adds are held out (state.hlod_instance_asset_generation
+    // names the admitted set), draws this frame. False leaves it stale: the caller releases it.
+    const auto hold_kept_bundle = [&]() {
+        state.hlod_instance_asset_generation = hlod_admitted_asset_generation(director);
+        state.hlod_instance_refresh_failed_asset_generation = 0;
+        if (hlod_shadow_rows_latched() || hlod_shadow_colour_refused() || !is_hlod_prepared_contract_current() || !publish_hlod_bundle(false)) {
+            return false;
+        }
+        rebuild_beside = false; // The kept bundle is the frame's again.
+        state.hlod_pending_rebuild_reason = String();
+        state.hlod_frame_active = false;
+        state.hlod_cpu_prepare_usec = 0;
+        state.hlod_reason = "prepared_awaiting_view_admission";
+        r_reason = String();
+        return true;
+    };
+    // PR-11a-3c1: the exit of a frame whose candidate could not be built next to the kept bundle. Only a candidate the route's
+    // memory refused for the objects it adds (review M2: the candidate memory limit or the existing-atlas limit, both priced
+    // with the kept bundle and the objects; not an allocation, sort or readiness failure, which brake and retry as before)
+    // refuses those objects at registration (ADR section 13.1): the admitted set is the kept bundle's, which draws this
+    // frame, no brake. Otherwise the kept bundle is released first (owner decision 8: never bound stale) and the frame brakes.
+    const auto beside_brake = [&](BrakeCause p_cause, bool p_allow_hold = true, bool p_allow_objects_only = true) {
+        if (rebuild_beside) {
+            const bool memory = p_cause == BrakeCause::CANDIDATE_MEMORY_LIMIT || p_cause == BrakeCause::EXISTING_ATLAS_LIMIT;
+            if (asset_set_rebuild && memory && !reuse_prepared_rows &&
+                    hlod_refuse_new_objects(this, director, instance_payload.region, rows.asset_ids, row_keys,
+                            gs_hlod_budget::INSTANCE_OVER_ROUTE_BUDGET) &&
+                    hlod_region_assets_equal(state.hlod_instance_region, instance_payload.region, state.hlod_admission_refused_assets) &&
+                    hold_kept_bundle()) {
+                return Outcome::PUBLISHED;
+            }
+            release_hlod_resources();
+            rebuild_beside = false;
+        }
+        return hlod_emergency_brake(p_cause, r_reason, p_allow_hold, p_allow_objects_only);
+    };
     if (!reuse_prepared_rows) {
-        director->build_hlod_instance_rows_for_renderer(this, rows.instances, rows.grading, rows.asset_ids, row_keys);
+        hlod_build_admitted_rows(director, rows.instances, rows.grading, rows.asset_ids, row_keys);
         if (
 #ifdef TESTS_ENABLED
                 test_hlod_publication_refuses(7) ||
 #endif
                 rows.count() == 0 || rows.asset_ids[gs_hlod_bundle::WORLD_ROW] != gs_hlod_bundle::WORLD_ASSET_ID) {
             state.hlod_reason = "hlod_world_row_unavailable";
-            return hlod_emergency_brake(BrakeCause::ROWS_UNAVAILABLE, r_reason);
+            return beside_brake(BrakeCause::ROWS_UNAVAILABLE);
         }
         LocalVector<InstanceAssetRegistration> registered;
-        if (rows.count() > 1) { director->collect_registered_assets_for_renderer(this, registered); }
+        if (rows.count() > 1) { hlod_collect_admitted_assets(director, registered); }
         String pack_reason;
 #ifdef TESTS_ENABLED
         // Seam 8: the packer runs without the registered assets (hlod_instance_asset_unavailable for a node row).
@@ -2870,7 +3315,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
 #endif
         if (!hlod_pack_instance_assets(pack_assets, rows, uint32_t(input->nodes.size()), quantized, instance_payload, pack_reason)) {
             state.hlod_reason = pack_reason;
-            return hlod_emergency_brake(BrakeCause::ROWS_UNAVAILABLE, r_reason);
+            return beside_brake(BrakeCause::ROWS_UNAVAILABLE);
         }
 #ifdef TESTS_ENABLED
         // Seam 9: the last node row names an asset the payload does not pack (hlod_bundle_row_asset_not_packed).
@@ -2878,7 +3323,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
 #endif
         if (const char *rows_reason = gs_hlod_bundle::rows_refusal(rows, uint64_t(input->nodes.size()), instance_payload.region)) {
             state.hlod_reason = rows_reason;
-            return hlod_emergency_brake(BrakeCause::ROWS_UNAVAILABLE, r_reason);
+            return beside_brake(BrakeCause::ROWS_UNAVAILABLE);
         }
     }
     const gs_hlod_bundle::InstanceRegion &region = reuse_prepared_rows ? state.hlod_instance_region : instance_payload.region;
@@ -2916,7 +3361,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         SortBufferHandles existing_sort = subsystem_state.sorting_pipeline->get_buffer_handles();
         // PR-11a-3b-1: the route sizes its own sort buffers for every bundle it builds (streamed, edited, with node rows and
         // a whole-tree world without objects alike). No canonical publication runs before it any more to size them.
-        if ((!existing_sort.valid || existing_sort.capacity < p_capacity) && !state.hlod_prepared_snapshot.is_valid()) {
+        if ((!existing_sort.valid || existing_sort.capacity < p_capacity) && (!state.hlod_prepared_snapshot.is_valid() || rebuild_beside)) {
             if (p_capacity > subsystem_state.sorting_pipeline->get_max_elements()) {
                 subsystem_state.sorting_pipeline->rebuild_sorter(p_capacity);
             }
@@ -2937,8 +3382,12 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     };
     // A retained objects-only bundle is current but is not the world's bundle: the world candidate is built.
     const bool prepared = !retained_objects_only && is_hlod_prepared_contract_current();
-    if (prepared && !ensure_sort_capacity(relative_capacity)) { return hlod_emergency_brake(BrakeCause::SORT_ALLOCATION_FAILED, r_reason); }
+    // PR-11a-3c1 (review M3): a bundle kept for a rebuild whose contract is current again (a refresh that failed for a
+    // transient identity) is the frame's bundle: it is published below and must not be released when this attempt returns.
+    if (prepared && rebuild_beside) { rebuild_beside = false; }
+    if (prepared && !ensure_sort_capacity(relative_capacity)) { return beside_brake(BrakeCause::SORT_ALLOCATION_FAILED); }
     if (!prepared) {
+        const uint64_t candidate_start = OS::get_singleton()->get_ticks_usec();
         DeviceVramLedger &ledger = refresh_device_vram_ledger(state, rd);
         const uint64_t route_limit = ledger.limit();
         const uint32_t atlas_override = gs::settings::get_uint(ProjectSettings::get_singleton(), "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 0u);
@@ -2954,7 +3403,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 r_retry = true;
                 return Outcome::ROUTE_REFUSED;
             }
-            return hlod_emergency_brake(BrakeCause::SAME_FRAME_REBUILD_FAILED, r_reason);
+            return beside_brake(BrakeCause::SAME_FRAME_REBUILD_FAILED);
         }
         const uint32_t row_count = rows.count();
         uint64_t device_bytes = 0;
@@ -2968,7 +3417,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             state.hlod_reason = !provision_reason.is_empty() ? provision_reason : String("resource_ledger_warmup_or_unavailable");
             // A paged world without its provisioning ends with that key, as in Package E1; everything else brakes.
             if (input->is_paged() && !provision_reason.is_empty()) { return Outcome::ROUTE_REFUSED; }
-            return hlod_emergency_brake(BrakeCause::RESOURCE_LEDGER_UNAVAILABLE, r_reason);
+            return beside_brake(BrakeCause::RESOURCE_LEDGER_UNAVAILABLE);
         }
         // One ledger (ADR 4.5): the node assets (charged once per distinct asset), their rows and draw slots are inside
         // the candidate bytes, so the admission below charges them before anything is allocated.
@@ -3028,14 +3477,14 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         }
         const bool streaming = route == HlodRouteDecision::BUILD_STREAMED;
         const uint32_t sort_capacity = relative_capacity;
-        if (!ensure_sort_capacity(sort_capacity)) { return hlod_emergency_brake(BrakeCause::SORT_ALLOCATION_FAILED, r_reason); }
+        if (!ensure_sort_capacity(sort_capacity)) { return beside_brake(BrakeCause::SORT_ALLOCATION_FAILED); }
         // Sort allocation may have consumed headroom since route selection. Price the pool and reserve the
         // candidate against the live bytes, never the pre-sort measurement (including retired GPU buffers).
         if (!get_hlod_owned_byte_upper_bound(device_bytes)) {
             const String &provision_reason = input->is_paged() ? state.hlod_paged_provision_reason : state.hlod_provision_reason;
             state.hlod_reason = !provision_reason.is_empty() ? provision_reason : String("resource_ledger_warmup_or_unavailable");
             if (input->is_paged() && !provision_reason.is_empty()) { return Outcome::ROUTE_REFUSED; }
-            return hlod_emergency_brake(BrakeCause::RESOURCE_LEDGER_UNAVAILABLE, r_reason);
+            return beside_brake(BrakeCause::RESOURCE_LEDGER_UNAVAILABLE);
         }
         uint32_t stream_records = 0;
         HlodNodeStreamer::Config stream_config;
@@ -3061,7 +3510,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 state.hlod_stream_atlas_limit_bytes = 0;
                 state.hlod_stream_atlas_limit_bound = uint8_t(stream_atlas.bound);
                 state.hlod_reason = "hlod_stream_atlas_no_ledger_share";
-                return hlod_emergency_brake(BrakeCause::STREAM_ATLAS_NO_LEDGER_SHARE, r_reason);
+                return beside_brake(BrakeCause::STREAM_ATLAS_NO_LEDGER_SHARE);
             }
             uint64_t node_pages = 0;
             for (int n = 0; n < served->nodes.size(); ++n) {
@@ -3103,7 +3552,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             if (pages == 0 || pages * stream_config.page_splats > UINT32_MAX) {
                 const bool atlas_bound = whole_atlas_bytes > atlas_limit;
                 state.hlod_reason = atlas_bound ? "hlod_existing_atlas_limit" : "hlod_candidate_memory_limit";
-                return hlod_emergency_brake(atlas_bound ? BrakeCause::EXISTING_ATLAS_LIMIT : BrakeCause::CANDIDATE_MEMORY_LIMIT, r_reason);
+                return beside_brake(atlas_bound ? BrakeCause::EXISTING_ATLAS_LIMIT : BrakeCause::CANDIDATE_MEMORY_LIMIT);
             }
             stream_config.atlas_pages = uint32_t(pages);
             stream_config.quantized = quantized;
@@ -3113,26 +3562,42 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             candidate_bytes = hlod_bundle_bytes(*input.ptr(), true, quantized, relative_capacity, row_count, region, stream_records);
         } else if (whole_atlas_bytes > atlas_limit) {
             state.hlod_reason = "hlod_existing_atlas_limit";
-            return hlod_emergency_brake(BrakeCause::EXISTING_ATLAS_LIMIT, r_reason);
+            return beside_brake(BrakeCause::EXISTING_ATLAS_LIMIT);
         }
         // Same decision as hlod_candidate_fits(): the HLOD-owned cap on the candidate, then the ledger. The reservation holds
         // until this block ends, on every path; the measurement after the build carries whatever was allocated.
         ledger.observe_device_bytes(device_bytes);
         DeviceVramLedger::ScopedReservation candidate_reservation(ledger, DeviceVramLedger::POOL);
-        if (
+        bool seam_refused = false;
 #ifdef TESTS_ENABLED
-                test_hlod_publication_refuses(3) ||
+        seam_refused = test_hlod_publication_refuses(3);
 #endif
-                candidate_bytes > hlod_owned_cap_for(streaming, route_limit) || !candidate_reservation.acquire(candidate_bytes) ||
-                (state.hlod_prepared_snapshot.is_valid() && state.hlod_prepared_snapshot != input &&
-                        input->owned_cpu_bytes > GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT - state.hlod_prepared_snapshot->owned_cpu_bytes)) {
+        const bool over_owned_cap = candidate_bytes > hlod_owned_cap_for(streaming, route_limit);
+        const bool over_cpu = state.hlod_prepared_snapshot.is_valid() && state.hlod_prepared_snapshot != input &&
+                input->owned_cpu_bytes > GaussianSplatHlodRuntimeData::CPU_BYTE_LIMIT - state.hlod_prepared_snapshot->owned_cpu_bytes;
+        if (seam_refused || over_owned_cap || over_cpu || !candidate_reservation.acquire(candidate_bytes)) {
             state.hlod_reason = "hlod_candidate_memory_limit";
             candidate_reservation.release();
+            // PR-11a-3c1 (review M2): a candidate built next to the kept bundle needs both on the device at once, so the ledger
+            // prices them together; that is the physical bound and stays. When only the two together are refused and the
+            // candidate alone fits once the kept bundle is gone, the objects are not refused for counting the old world twice:
+            // the kept bundle is released and the attempt retried without it (the world reloads, as before c1).
+            const uint64_t kept_bytes = rebuild_beside ? state.hlod_relative.bytes : 0u;
+            if (rebuild_beside && p_retry_allowed && !seam_refused && !over_owned_cap && !over_cpu && kept_bytes <= device_bytes &&
+                    candidate_bytes <= route_limit && device_bytes - kept_bytes <= route_limit - candidate_bytes) {
+                release_hlod_resources();
+                rebuild_beside = false;
+                state.hlod_reason = "hlod_candidate_release_first";
+                r_retry = true;
+                return Outcome::ROUTE_REFUSED;
+            }
             // B2: the brake holds only a contract that is still current. This block runs only when the prepared contract was not
             // current (prepared is false) and nothing on the way here makes it current again (the sort capacity is part of the
             // contract, is_hlod_prepared_contract_current()), so in practice the brake draws the objects or nothing here. A hold
             // needs a current contract that still refuses; only the test seam 1 at the prepared sort check above produces one.
-            return hlod_emergency_brake(BrakeCause::CANDIDATE_MEMORY_LIMIT, r_reason);
+            // PR-11a-3c1: a candidate refused for the objects it adds refuses them instead, and the bundle kept next to it is
+            // current again (beside_brake). Review m1: a snapshot change over the CPU limit still brakes (c3/c4).
+            return beside_brake(BrakeCause::CANDIDATE_MEMORY_LIMIT);
         }
         HlodBundle relative;
         // Every world builds only the relative bundle (PR-11a-1 deleted the canonical full-leaf copy, path (c)).
@@ -3142,7 +3607,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         if (!streaming && served->has_edits()) {
             state.hlod_reason = "hlod_edit_requires_streamed_route";
             candidate_reservation.release();
-            return hlod_emergency_brake(BrakeCause::EDIT_REQUIRES_STREAMED_ROUTE, r_reason);
+            return beside_brake(BrakeCause::EDIT_REQUIRES_STREAMED_ROUTE);
         }
         const HlodWorld input_world = HlodWorld::of(input);
         const bool built = hlod_build_bundle(this, rd, input_world, true, quantized, relative_capacity, position_bits, scale_bits, rows,
@@ -3199,7 +3664,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             release_hlod_bundle(relative);
             state.hlod_reason = binding_range_refused ? "hlod_storage_buffer_range_exceeded" : "hlod_candidate_allocation_failed";
             candidate_reservation.release();
-            return hlod_emergency_brake(BrakeCause::CANDIDATE_ALLOCATION_FAILED, r_reason); // B2: practically no hold here (see above).
+            return beside_brake(BrakeCause::CANDIDATE_ALLOCATION_FAILED); // B2: practically no hold here (see above).
         }
         const SortBufferHandles handles = subsystem_state.sorting_pipeline->get_buffer_handles();
         uint64_t after_bytes = UINT64_MAX;
@@ -3214,7 +3679,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 !input->is_current() || input != state.hlod_snapshot || input->source_data != get_scene_state().gaussian_data ||
                 rd != get_device_state().rd || subsystem_state.sorting_pipeline->get_sort_resource_device() != rd ||
                 instance_generation != hlod_row_generation(director) ||
-                instance_asset_generation != director->get_instance_asset_generation_for_renderer(this) ||
+                instance_asset_generation != hlod_admitted_asset_generation(director) ||
                 grading_generation != state.instance_grading_defaults_generation.load(std::memory_order_relaxed) ||
                 quantized != g_quantization_config.per_chunk_quantization || owner_key != state.hlod_owner_key ||
                 (quantized && (position_bits != MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX) ||
@@ -3232,37 +3697,73 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             state.hlod_reason = "hlod_candidate_readiness_or_memory_failed";
             candidate_reservation.release();
             // PR-11a-3b-2: a second identity change in one frame, or sort buffers / bytes a rebuild does not cure.
-            return hlod_emergency_brake(identity_changed ? BrakeCause::SAME_FRAME_REBUILD_FAILED : BrakeCause::CANDIDATE_READINESS_OR_MEMORY_FAILED,
-                    r_reason);
+            return beside_brake(identity_changed ? BrakeCause::SAME_FRAME_REBUILD_FAILED : BrakeCause::CANDIDATE_READINESS_OR_MEMORY_FAILED);
         }
-        // Only now replace complete old bundles. No candidate wrote any old RID.
-        release_hlod_resources();
-        state.hlod_relative = std::move(relative);
-        state.hlod_streaming = streaming;
-        state.hlod_stream_atlas_records = stream_records;
-        state.hlod_stream_atlas_limit_bytes = streaming ? stream_atlas.bytes : 0u;
-        state.hlod_stream_atlas_limit_bound = uint8_t(streaming ? stream_atlas.bound : DeviceVramLedger::StreamedAtlasBound::NONE);
-        state.hlod_page_store = std::move(page_store);
-        state.hlod_streamer = streamer;
-        if (served->has_edits()) { ++state.hlod_edit_rebuilds; }
-        state.hlod_prepared_snapshot = input;
-        state.hlod_instance_generation = instance_generation;
-        state.hlod_instance_asset_generation = instance_asset_generation;
-        state.hlod_instance_rows = row_count;
-        state.hlod_instance_region = instance_payload.region;
-        state.hlod_instance_row_data = rows;
-        state.hlod_instance_row_keys = row_keys;
-        state.hlod_relative_capacity = relative_capacity;
-        ++state.hlod_bundle_builds;
-        hlod_record_bundle_build(state, get_frame_state().frame_counter);
-        state.hlod_grading_generation = grading_generation;
-        state.hlod_prepared_owner_key = owner_key;
-        state.hlod_position_bits = position_bits;
-        state.hlod_scale_bits = scale_bits;
-        state.hlod_quantize_scales = quantize_scales;
+        PendingCandidate candidate;
+        candidate.active = true;
+        candidate.relative = relative;
+        relative = HlodBundle();
+        candidate.streaming = streaming;
+        candidate.stream_records = stream_records;
+        candidate.stream_atlas_bytes = streaming ? stream_atlas.bytes : 0u;
+        candidate.stream_atlas_bound = uint8_t(streaming ? stream_atlas.bound : DeviceVramLedger::StreamedAtlasBound::NONE);
+        candidate.page_store = std::move(page_store);
+        candidate.streamer = streamer;
+        candidate.snapshot = input;
+        candidate.edited = served->has_edits();
+        candidate.device_id = rd->get_device_instance_id();
+        candidate.raw_asset_generation = director ? director->get_instance_asset_generation_for_renderer(this) : 0u;
+        candidate.instance_generation = instance_generation;
+        candidate.instance_asset_generation = instance_asset_generation;
+        candidate.rows = row_count;
+        candidate.region = instance_payload.region;
+        candidate.row_data = rows;
+        candidate.row_keys = row_keys;
+        candidate.relative_capacity = relative_capacity;
+        candidate.sort_capacity = sort_capacity;
+        candidate.grading_generation = grading_generation;
+        candidate.owner_key = owner_key;
+        candidate.quantized = quantized;
+        candidate.position_bits = position_bits;
+        candidate.scale_bits = scale_bits;
+        candidate.quantize_scales = quantize_scales;
+        candidate.start_usec = OS::get_singleton()->get_ticks_usec();
+        candidate.rebuild_reason = state.hlod_pending_rebuild_reason;
+        state.hlod_candidate_build_usec_last = candidate.start_usec - candidate_start;
+        // PR-11a-3c1 (ADR section 13.1, review B1): a streamed candidate starts with an empty atlas, so committing it now would
+        // leave the world absent until its root loads. When the kept bundle can keep drawing (the rebuild only adds objects,
+        // which are held out of the admitted set meanwhile), the candidate waits next to it, is polled once per frame and is
+        // committed at the start of the first frame its root is resident (the pending block at the top). Never waited for.
+        if (streaming && rebuild_beside && asset_set_rebuild && director && !streamer->is_root_resident()) {
+            LocalVector<uint64_t> added;
+            for (const auto &asset : candidate.region.assets) {
+                bool packed = false;
+                for (const auto &old : state.hlod_instance_region.assets) {
+                    if (old.asset_id == asset.asset_id) { packed = true; break; }
+                }
+                if (!packed && !added.has(asset.asset_id)) { added.push_back(asset.asset_id); }
+            }
+            if (!added.is_empty() && hlod_region_assets_equal(state.hlod_instance_region, candidate.region, added)) {
+                candidate.assets = added;
+                state.hlod_pending_candidate = std::move(candidate);
+                candidate = PendingCandidate();
+                if (hold_kept_bundle()) {
+                    poll_pending_candidate();
+                    return Outcome::PUBLISHED;
+                }
+                // The kept bundle is not current even without the new objects: commit the candidate now.
+                candidate = std::move(state.hlod_pending_candidate);
+                state.hlod_pending_candidate = PendingCandidate();
+                candidate.assets.clear();
+            }
+        }
+        // Only now replace complete old bundles, the one kept for this rebuild included (PR-11a-3c1). No candidate wrote any
+        // old RID.
+        rebuild_beside = false;
+        commit_candidate(candidate);
     }
     if (!publish_hlod_bundle(false)) { // Recheck after allocation before publication.
-        return hlod_emergency_brake(BrakeCause::PUBLICATION_FAILED, r_reason);
+        return beside_brake(BrakeCause::PUBLICATION_FAILED);
     }
     state.hlod_frame_active = false;
     state.hlod_cpu_prepare_usec = 0;
@@ -3368,11 +3869,11 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     // candidate or the next refresh_hlod_instance_rows() re-uploads the rows. Read after, the old rows would carry the new
     // generation and never be uploaded again (Codex P1 on #1571).
     const uint64_t instance_generation = hlod_row_generation(director);
-    const uint64_t instance_asset_generation = director->get_instance_asset_generation_for_renderer(this);
+    const uint64_t instance_asset_generation = hlod_admitted_asset_generation(director);
     // The rows this bundle would hold: an empty row 0, then the visible node instances with data (the director's rule).
     gs_hlod_bundle::Rows rows;
     LocalVector<uint64_t> row_keys;
-    director->build_hlod_instance_rows_for_renderer(this, rows.instances, rows.grading, rows.asset_ids, row_keys, true);
+    hlod_build_admitted_rows(director, rows.instances, rows.grading, rows.asset_ids, row_keys, true);
 #ifdef TESTS_ENABLED
     if (test_hlod_objects_only_after_rows) {
         std::function<void()> hook = test_hlod_objects_only_after_rows;
@@ -3436,7 +3937,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     const uint64_t grading_generation = state.instance_grading_defaults_generation.load(std::memory_order_relaxed);
     const uint64_t owner_key = state.hlod_owner_key;
     LocalVector<InstanceAssetRegistration> registered;
-    director->collect_registered_assets_for_renderer(this, registered);
+    hlod_collect_admitted_assets(director, registered);
     HlodInstancePayload instance_payload;
     String pack_reason;
     if (!hlod_pack_instance_assets(registered, rows, 0u, quantized, instance_payload, pack_reason)) {
@@ -3510,7 +4011,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     const bool identity_changed = (!r_request.omit_world && hlod_world_route_available()) ||
             rd != get_device_state().rd || subsystem_state.sorting_pipeline->get_sort_resource_device() != rd ||
             instance_generation != hlod_row_generation(director) ||
-            instance_asset_generation != director->get_instance_asset_generation_for_renderer(this) ||
+            instance_asset_generation != hlod_admitted_asset_generation(director) ||
             grading_generation != state.instance_grading_defaults_generation.load(std::memory_order_relaxed) ||
             quantized != g_quantization_config.per_chunk_quantization || owner_key != state.hlod_owner_key ||
             (quantized && (position_bits != MIN(g_quantization_config.position_bits, GS_QUANTIZED_BITS_MAX) ||
@@ -3634,6 +4135,16 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         }
         state.hlod_shadow_content.publish(caster, draws, geometry);
     };
+    // PR-11a-3c1 (ADR section 13.1): a main view of a world with a snapshot that ends, on any return below, without a world
+    // record is counted once per frame (render stat hlod_world_absent_frames).
+    struct WorldAbsentCount {
+        GaussianRenderFacadeState::ResourceState &state;
+        bool main_view;
+        uint64_t frame;
+        ~WorldAbsentCount() {
+            if (main_view) { hlod_count_world_absent_frame(state, frame, state.hlod_world_draw_records != 0); }
+        }
+    } world_absent_count{ state, p_context.pass_kind == RenderPassKind::MAIN_VIEW, get_frame_state().frame_counter };
     if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
         // The per-view budget outcome describes THIS main view only: a view that never reaches the budget rule refuses
         // nothing and draws no object, so no earlier view's refusal survives into it.
@@ -4456,6 +4967,10 @@ bool GaussianSplatRenderer::get_hlod_owned_byte_upper_bound(uint64_t &r_bytes) c
 }
 
 #ifdef TESTS_ENABLED
+void GaussianSplatRenderer::test_set_hlod_object_admission_limit_override(int64_t p_bytes) {
+    get_resource_state().hlod_test_object_admission_limit_override.store(p_bytes > 0 ? uint64_t(p_bytes) : 0u, std::memory_order_release);
+}
+
 void GaussianSplatRenderer::test_set_hlod_route_limit_override(int64_t p_bytes) {
     get_resource_state().hlod_test_route_limit_override.store(p_bytes > 0 ? uint64_t(p_bytes) : 0u, std::memory_order_release);
 }
@@ -4725,7 +5240,7 @@ Dictionary GaussianSplatRenderer::test_observe_hlod_publication(int64_t p_reques
         // instances this is the one world row build_instance_buffer_for_renderer gives.
         gs_hlod_bundle::Rows hlod_rows;
         LocalVector<uint64_t> hlod_keys;
-        director->build_hlod_instance_rows_for_renderer(this, hlod_rows.instances, hlod_rows.grading, hlod_rows.asset_ids, hlod_keys);
+        hlod_build_admitted_rows(director, hlod_rows.instances, hlod_rows.grading, hlod_rows.asset_ids, hlod_keys);
         if (gs_hlod_bundle::rows_refusal(hlod_rows, state.hlod_prepared_snapshot.is_valid() ? uint64_t(state.hlod_prepared_snapshot->nodes.size()) : 0u,
                     state.hlod_instance_region) != nullptr) {
             result["error"] = "current_hlod_rows_unpackable"; return result;

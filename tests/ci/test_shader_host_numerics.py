@@ -660,7 +660,9 @@ class ShadowCasterCurrentRowsTests(unittest.TestCase):
             self.assertRegex(body, r"if\s*\(\s*hlod_shadow_rows_latched\(\)\s*\)\s*\{[^{}]*\breturn\b",
                              name + ": a late director edit must not change this frame's already shadowed rows")
             self.assertLess(body.index("hlod_shadow_rows_latched()"), body.index("GaussianSplatSceneDirector::get_singleton()"))
-        self.assertLess(colour.index("hlod_shadow_rows_latched()"), colour.index("build_hlod_instance_rows_for_renderer("))
+        # PR-11a-3c1: the colour rows are built through the admitted-set helper (refused objects left out), which wraps
+        # build_hlod_instance_rows_for_renderer().
+        self.assertLess(colour.index("hlod_shadow_rows_latched()"), colour.index("hlod_build_admitted_rows("))
         self.assertLess(colour.index("hlod_shadow_rows_latched()"), colour.index("rd->buffer_update("))
         # #1545, commit before latch: a pending rebuild refuses the rows before any latch stamp or row upload, so the colour
         # publication commits it instead of refusing the route over an already latched contract.

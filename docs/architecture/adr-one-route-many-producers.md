@@ -16,6 +16,10 @@
   (node-only scenes on the HLOD route with an empty world row), when each canonical path is
   deleted, and the owner decisions OD-1 to OD-5. See
   [Owner decision (OD-1 to OD-5)](#owner-decision-od-1-to-od-5).
+- **Status update (2026-12-09):** §13 records the route budget design of PR-11a-3c (budget
+  classes, the splat reserve, admission before install and at object registration, a world in
+  every frame across a bundle change) and the owner decisions 10 to 12. See
+  [Owner decisions 10 to 12](#owner-decisions-10-to-12).
 - **Date:** 2026-11-04.
 - **Risk:** this document is R0 (`docs/**`). The implementation PRs it schedules are **R2**
   (`modules/gaussian_splatting/renderer/**`, and the director changes that alter what the
@@ -984,3 +988,106 @@ PR-2. PR-10 follows OD-4. PR-11 comes after PR-1, PR-2 and PR-6 to PR-10. Then P
   P0-absent mode (it would change Tier A tree-key sources).
 - **Not decided here:** the frozen chunk-route reference id (§12.6.4), the cost of an in-core auto
   tree, and the omni-light shadow work (#1424).
+
+## 13. Route budget: classes, admission and a world in every frame (PR-11a-3c)
+
+- **Date:** 2026-12-09. **Refs:** #1613, #1631, #1671.
+- **Context.** The route's memory rules grew per call site: a full rebuild released the old bundle
+  before its candidate was built, an object registration grew the sorter before anything was
+  reserved, `max_splats` was checked by no one, and the admission basis was the device-wide
+  `MEMORY_BUFFERS` reading with foreign buffers in it. PR-11a-3c replaces this with one budget design
+  in four stacked parts (c1 to c4). The owner decisions 1, 2, 7 and 8 of PR-11a-3 and 10 to 12 below
+  bind it, as does the rule that world, objects and light draw in one frame.
+
+### 13.1 Behaviour
+
+- **The world draws in every frame.** A bundle change builds its candidate next to the old bundle,
+  and the old bundle is released only when the candidate can draw (c1).
+  - A whole-tree candidate is complete when it is built. A streamed candidate starts with an empty
+    atlas. When the rebuild only adds objects, the candidate waits next to the old bundle over
+    several frames: its root is requested through the streamer's ordinary path and polled once per
+    frame, never waited for on the render thread. Meanwhile the old bundle draws (the added objects
+    are held out of the admitted set). The candidate is committed at the start of the first frame its
+    root is resident. The world is then coarser for the frames its finer nodes take to stream, never
+    absent. Any identity change cancels the waiting candidate; a wait that cannot finish ends after
+    600 frames with the commit as before c1.
+  - Other rebuilds (a changed world source, quantization or resources, a first build) are committed
+    as soon as they are built, and their streamed world loads in place as before c1 (c3/c4).
+  - A beside build needs the old and the new bundle on the device at once, so the ledger prices both.
+    When only the two together are refused and the new one alone fits, the old bundle is released
+    and the rebuild retried without it, instead of refusing the objects for a double count.
+  - A change that cannot be made without a world gap fails instead. The last valid state keeps
+    drawing and the change is refused with a key.
+  - A frame without the world remains only in three counted cases, each with a key: a world that does
+    not fit even with its coarsest cut (loud at load); a changed world source when even the
+    reduced streamer does not fit next to the old bundle (decision 11, then decision 8); a view
+    larger than the budget allows (decision 12).
+  - `hlod_world_absent_frames` counts main-view frames that have a world snapshot and draw no world
+    record. `hlod_world_producer_dropped_frames` keeps counting frames without a snapshot.
+- **Object admission at registration** (c1). A changed object set is admitted before the sorter grows:
+  the old bundle plus the new region, the sort growth and the scratch per record are checked against
+  the route's headroom (`gs_hlod_budget::admit_registered_objects`, `renderer/hlod_budget_classes.h`).
+  What does not fit is refused as a whole asset with the key `hlod_instance_over_route_budget`. The
+  bundle contract covers the admitted set, so the old bundle stays current and keeps drawing. A
+  refused asset is tried again after the device's frame delay (the route's live bytes count deferred
+  frees until then), then with a doubling backoff up to 240 frames, and at once when the object set
+  changes. Only a memory refusal of the objects refuses them; an allocation, sort or readiness failure
+  brakes and retries as before. In c1 the bound is the route's existing ledger limit; c3 replaces it
+  with `G`. A changed world source over the CPU limit still brakes (c3/c4).
+- **`max_splats`** (c2) is validated against the production cut: the same selector the frame runs, with
+  the current residency, one implementation. A value below the coarsest cut is refused and the old
+  value stays. Values inside the splat reserve rebuild nothing.
+- **Load** (c2, c3): the admission runs before the snapshot is installed. When it fails, nothing
+  changes, `max_splats` and the preset fields included.
+
+### 13.2 Design elements
+
+- **Budget classes** (c3, pure, `renderer/hlod_budget_classes.h`): `O` objects (region, per-record
+  scratch, rows), `F` frame (all registered views: grid textures and buffers, compositor scratch;
+  once: sort at the reserve, fixed scratch, overlap, the shadow caster set, the CPU view-set
+  reservation), `W = G - O - F - margin` world (whole when it fits next to a minimal streamer, else
+  streamed with pool `min(W, override)`). Each class owns its own ledger categories.
+- **`G`** (c3): `rendering/gaussian_splatting/hlod/route_vram_budget_mb`, 0 = the device limit `L`,
+  > 0 = `min(value, L)`. It binds the HLOD route only until PR-13 brings the chunk route onto it.
+- **Splat reserve `K_res`** (c2): fixed at a world's admission as the needed sort capacity plus 25 %,
+  capped by the view cap. Sort buffers are sized to it, so `max_splats` changes inside it rebuild
+  nothing. `K_res` falls only at a new admission.
+- **Validation at the selector** (c2): `hlod_validate_splat_budget(S)` runs the frame's selector with
+  frustum culling off and the current resident mask; valid means `COMPLETE` or `EMPTY`.
+- **Route-owned ledger and retire predicate** (c3): an entry per RID at its allocation site with
+  a measured delta; a freed entry retires with the RenderingDevice's own frame index
+  (`get_captured_timestamps_frame()`) and expires after `get_frame_delay()` frames. The route's
+  peak includes the retire window. Foreign Godot bytes are reported apart.
+- **The device-wide measurement is a guard**, not an admission basis (c3): above `L` the route stops
+  growing, holds and counts `hlod_device_guard_frames`.
+- **Emergency brake** (c4): a new `FRAME_OVER_BUDGET` cause; holding is allowed only when the excess is
+  foreign. Retries back off (1, 2, 4 ... 64 frames) and latch; the hysteresis works in both
+  directions and resize is quantized and debounced.
+
+### 13.3 Sequence and evidence
+
+| Part | Content | Time gate (optimized build) |
+| --- | --- | --- |
+| c1 | Bundle change without a world gap, object admission at registration, `hlod_world_absent_frames` | GS-GAME-1 P1: p95 <= 25 ms, p99 <= 33.3 ms, spawn max <= 50 ms |
+| c2 | `max_splats`, `K_res`, validation at the selector, `gpu_sorter_rebuilds` | P1; no sorter rebuild for a cap change inside the reserve |
+| c3 | `G`, classes, route-owned ledger, admission before install | P1 and P2 |
+| c4 | Re-admission, brake, hysteresis, resize, reef acceptance (decision 1) | P1 and the reef runs |
+
+Each part is R3 and gets two independent reviews (correctness, GPU/performance). PR-11a-3d starts
+after all of 3c (decision 7).
+
+#### Owner decisions 10 to 12
+
+- **Question put to the owner (2026-12-09, after the red-team round of the plan):** the three open
+  questions of the PR-11a-3c plan, each with costs and a recommendation.
+- **Answers:**
+
+| No. | Question | Decision |
+| --- | --- | --- |
+| 10 | `max_splats` above the splat reserve | Build the new sort buffers next to the old ones when old + new fit in `G`; otherwise refuse with a key (the value takes effect after a reload). |
+| 11 | The world source changes (edit, quantization, device) and old + new do not fit | Force the rebuild onto a smaller streamer (briefly coarser, never absent); only when that does not fit either, objects-only under decision 8. |
+| 12 | A view larger than `G` allows | Reserve `F` at admission for the screen size (the pool is smaller accordingly); only a view larger than the screen draws without the world. |
+
+- **Decided by:** the owner, 2026-12-09, in the coordination session.
+- **Confirmation:** as for §12.7: a confirming comment from `klausi3D` on the PR that adds this
+  section, and its merge by `klausi3D`.

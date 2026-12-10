@@ -283,6 +283,17 @@ public:
 	// edit commits HERE, so the order "commit, then select" is structural and cannot be skipped by a caller.
 	void begin_frame(RenderingDevice *p_device = nullptr, const Buffers *p_buffers = nullptr);
 	EditCommitResult get_last_commit_result() const { return last_commit_result; }
+	// PR-11a-3c1 (one-route ADR section 13.1): a streamer that replaces another one starts with an empty atlas, so its first
+	// frames would draw no world. Its bundle is prepared next to the kept one over several frames: once per frame, before the
+	// bundle is committed, poll_root() requests the root (the complete coarse fallback of every cut) through the ordinary path
+	// (begin_frame(), update(): admission, the worker pack, the bounded upload) and reaps finished jobs WITHOUT waiting. It never
+	// blocks the render thread. True when the root is resident. is_root_resident() only reads; the commit asks it before the
+	// frame's poll, so a committed streamer gets one begin_frame() per frame.
+	bool poll_root(RenderingDevice *p_device, const Buffers &p_buffers);
+	bool is_root_resident() const;
+	// Waits of the render thread on a worker job that had not finished (collect_finished_tasks(true) on a running job): the
+	// structural sign that a caller blocked on this streamer. A pending candidate's poll must leave it unchanged (review B1).
+	uint64_t get_blocking_waits() const { return blocking_waits; }
 
 	// --- Package F1 ---
 	// The snapshot the selector must read. It changes only inside commit_staged_edit().
@@ -767,6 +778,7 @@ private:
 	uint32_t shadow_transfer_count = 0; // Current/last edit; observations survive commit/cancel.
 	uint64_t staged_publication_bytes = 0;
 	uint64_t frame_written_bytes = 0; // Includes publication bytes before update() in this same frame.
+	uint64_t blocking_waits = 0; // get_blocking_waits().
 	// Owner-thread mirrors of successful GPU writes. Reverse entries are absolute
 	// forward-table slots (pt_base + local page), unlike residency.page_owners(),
 	// whose allocator ownership entries remain node ids.

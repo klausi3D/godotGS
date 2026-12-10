@@ -963,6 +963,7 @@ void HlodNodeStreamer::collect_finished_tasks(bool p_wait_all) {
 	WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
 	for (uint32_t i = 0; i < tasks.size();) {
 		if (pool && (p_wait_all || pool->is_task_completed(tasks[i].id))) {
+			if (!pool->is_task_completed(tasks[i].id)) { ++blocking_waits; } // The render thread blocks on a running job.
 			pool->wait_for_task_completion(tasks[i].id); // Returns at once for a completed task and releases it.
 			tasks[i] = tasks[tasks.size() - 1];
 			tasks.resize(tasks.size() - 1);
@@ -1608,6 +1609,25 @@ void HlodNodeStreamer::begin_frame(RenderingDevice *p_device, const Buffers *p_b
 	if (last_commit_result == COMMIT_NOTHING && p_buffers && residency.is_edit_staged()) {
 		last_commit_result = commit_staged_edit(p_device, *p_buffers);
 	}
+}
+
+bool HlodNodeStreamer::is_root_resident() const {
+	return active && data.is_valid() && !data->nodes.is_empty() && residency.state(0) == NodeResidency::RESIDENT;
+}
+
+bool HlodNodeStreamer::poll_root(RenderingDevice *p_device, const Buffers &p_buffers) {
+	if (!active || data.is_null() || data->nodes.is_empty()) { return false; }
+	if (residency.state(0) == NodeResidency::RESIDENT) { return true; }
+	// The root alone, as a view's bootstrap demands it: nothing draws until it is resident, so it is served first.
+	gs_hlod_runtime::DesiredRecord root;
+	root.instance_key = 1;
+	root.node = 0;
+	root.keep = false;
+	root.transition.priority = std::numeric_limits<float>::infinity();
+	begin_frame(p_device, &p_buffers);
+	update(p_device, p_buffers, &root, 1u, nullptr, 0u, 0u);
+	collect_finished_tasks(false); // Reaps completed jobs only; never waits.
+	return is_root_resident();
 }
 
 bool HlodNodeStreamer::register_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request) {

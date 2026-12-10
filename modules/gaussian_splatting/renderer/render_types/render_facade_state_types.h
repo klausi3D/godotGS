@@ -125,6 +125,81 @@ struct ResourceState {
     String hlod_world_producer_reason;
     String hlod_world_producer_warned_reason;
     uint64_t hlod_world_producer_dropped_frames = 0;
+    // PR-11a-3c1 (ADR section 13.1): main-view frames with a world snapshot that drew no world record (render stat
+    // hlod_world_absent_frames); hlod_world_absent_frame keeps such a frame from being counted twice. Render thread.
+    uint64_t hlod_world_absent_frames = 0;
+    uint64_t hlod_world_absent_frame = UINT64_MAX;
+    // PR-11a-3c1: the object admission at registration (renderer/hlod_budget_classes.h). The refused director asset ids, the
+    // director asset generation they were refused at, and the frame from which they are tried again (review M2: a refusal is
+    // not held for the whole generation; it waits out the device's deferred frees, then backs off: hlod_admission_backoff_frames
+    // doubles on each refusal of a retry, up to HLOD_ADMISSION_BACKOFF_MAX_FRAMES, and resets when an admission succeeds).
+    // Admissions refused (cumulative), the last one's key and the admission's CPU time (last, max). Render thread, except the
+    // refused instance keys (hlod_instance_admission_refused_keys), which get_hlod_instance_refusal() reads under
+    // hlod_instance_refusal_mutex.
+    LocalVector<uint64_t> hlod_admission_refused_assets;
+    uint64_t hlod_admission_refused_generation = 0;
+    uint64_t hlod_admission_retry_frame = 0;
+    uint32_t hlod_admission_backoff_frames = 0;
+    bool hlod_admission_refusal_holding = false; // Cleared at a publication once hlod_admission_retry_frame is reached.
+    uint64_t hlod_object_admission_refusals = 0;
+    String hlod_last_object_admission_refusal;
+    uint64_t hlod_object_admission_usec_last = 0;
+    uint64_t hlod_object_admission_usec_max = 0;
+    // PR-11a-3c1 (review B1): a streamed rebuild candidate prepared next to the kept bundle over several frames. The kept
+    // bundle draws (the assets the candidate adds are held out of the admitted set, `assets`, at the director generation
+    // `raw_asset_generation`) until the candidate's root is resident; only then is the candidate committed. Every identity
+    // change cancels it (its streamer and page store shut down, its RIDs freed). Never waited for on the render thread.
+    // Declared order: the page store before the streamer, so destruction drains workers before the store.
+    struct HlodPendingCandidate {
+        bool active = false;
+        HlodBundle relative;
+        bool streaming = false;
+        uint32_t stream_records = 0;
+        uint64_t stream_atlas_bytes = 0;
+        uint8_t stream_atlas_bound = 0;
+        std::unique_ptr<PayloadPageStore> page_store;
+        Ref<HlodNodeStreamer> streamer;
+        Ref<GaussianSplatHlodRuntimeData> snapshot;
+        bool edited = false;
+        uint64_t device_id = 0;
+        uint64_t raw_asset_generation = 0;
+        uint64_t instance_generation = 0;
+        uint64_t instance_asset_generation = 0;
+        uint32_t rows = 0;
+        gs_hlod_bundle::InstanceRegion region;
+        gs_hlod_bundle::Rows row_data;
+        LocalVector<uint64_t> row_keys;
+        uint32_t relative_capacity = 0;
+        uint32_t sort_capacity = 0;
+        uint64_t grading_generation = 0;
+        uint64_t owner_key = 0;
+        bool quantized = false;
+        uint32_t position_bits = 0;
+        uint32_t scale_bits = 0;
+        bool quantize_scales = false;
+        LocalVector<uint64_t> assets;
+        uint64_t start_usec = 0;
+        uint32_t frames = 0;
+        String rebuild_reason; // hlod_pending_rebuild_reason of the frame that built it (hlod_last_rebuild_reason at its commit).
+        uint64_t polled_frame = UINT64_MAX;
+        bool test_held = false; // TESTS_ENABLED: its streamer's workers are held (hlod_test_hold_candidate_workers).
+    };
+    HlodPendingCandidate hlod_pending_candidate;
+    // Pending candidates committed after their root became resident (hlod_candidate_root_primes), cancelled before
+    // (hlod_candidate_root_prime_failures), and how long the last / longest one waited (frames and wall time).
+    uint64_t hlod_candidate_root_primes = 0;
+    uint64_t hlod_candidate_root_prime_failures = 0;
+    uint64_t hlod_candidate_root_prime_usec_last = 0;
+    uint64_t hlod_candidate_root_prime_usec_max = 0;
+    uint32_t hlod_candidate_root_prime_frames_last = 0;
+    uint32_t hlod_candidate_root_prime_frames_max = 0;
+    // The pending candidate's poll per frame (CPU time, last and max) and the render-thread waits on its unfinished jobs it
+    // made (HlodNodeStreamer::get_blocking_waits(); 0 by design, review B1).
+    uint64_t hlod_candidate_poll_usec_last = 0;
+    uint64_t hlod_candidate_poll_usec_max = 0;
+    uint64_t hlod_candidate_blocking_waits = 0;
+    // CPU time of the last candidate build (ledger pricing, bundle and streamer creation, tables, upload), before its commit.
+    uint64_t hlod_candidate_build_usec_last = 0;
     bool has_hlod_prepared_bundle() const { return hlod_prepared_snapshot.is_valid() || hlod_objects_only; }
     // Package E1: why the last paged provisioning attempt failed (empty = fine); the warmup reasons report it instead of hiding it.
     String hlod_paged_provision_reason;
@@ -394,8 +469,11 @@ struct ResourceState {
     String shadow_route_not_hlod_reason;
     // Instance keys refused in the last main view, read by GaussianSplatSceneDirector::get_hlod_instance_refusal_for_node
     // from the main thread; guarded by hlod_instance_refusal_mutex (written on the render thread only).
-    Mutex hlod_instance_refusal_mutex;
+    mutable Mutex hlod_instance_refusal_mutex;
     LocalVector<uint64_t> hlod_instance_refused_keys;
+    // PR-11a-3c1: instance keys whose asset the route refused at registration (gs_hlod_budget::INSTANCE_OVER_ROUTE_BUDGET).
+    // mutable: hlod_build_admitted_rows() (const) records the keys of every instance of a refused asset it leaves out.
+    mutable LocalVector<uint64_t> hlod_instance_admission_refused_keys;
     uint64_t hlod_grading_generation = 0;
     uint64_t hlod_prepared_owner_key = 0;
     uint32_t hlod_position_bits = 0;
@@ -415,6 +493,11 @@ struct ResourceState {
     uint64_t hlod_test_stale_bundle_bind_refusals = 0;
     // Lowers the HLOD route's device-ledger limit (0 = off) so a runtime scenario can force a memory refusal. Never raises it.
     std::atomic<uint64_t> hlod_test_route_limit_override{ 0 };
+    // PR-11a-3c1: lowers the object admission's limit only (0 = off; test_set_hlod_object_admission_limit_override).
+    std::atomic<uint64_t> hlod_test_object_admission_limit_override{ 0 };
+    // PR-11a-3c1 (review B1): holds the workers of every pending candidate's streamer (HlodNodeStreamer TestControl::hold_workers),
+    // so its root stays absent for as many frames as a test needs. Released when cleared.
+    std::atomic<bool> hlod_test_hold_candidate_workers{ false };
     // Lowers the device's storage-buffer binding range the ledger is configured with (0 = off; Codex F7), so a test can
     // place a bundle just below or above it. Never raises it.
     std::atomic<uint64_t> hlod_test_storage_buffer_range_override{ 0 };
