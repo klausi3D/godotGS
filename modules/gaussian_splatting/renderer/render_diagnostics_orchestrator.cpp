@@ -1826,6 +1826,16 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_route_live_bytes_by_source"] = sources;
         stats["hlod_device_guard_frames"] = int64_t(resource_state.hlod_device_guard_frames);
         stats["hlod_capacity_mismatch_frames"] = int64_t(resource_state.hlod_capacity_mismatch_frames);
+        // PR-11a-3c4: G at run time, the FRAME_OVER_BUDGET brake, its backoff latch and the pool hysteresis.
+        stats["hlod_budget_readmissions"] = int64_t(resource_state.hlod_budget_readmissions);
+        stats["hlod_budget_change_refusals"] = int64_t(resource_state.hlod_budget_change_refusals);
+        stats["hlod_budget_change_last_refusal"] = resource_state.hlod_budget_change_last_refusal;
+        stats["hlod_frame_over_budget_frames"] = int64_t(resource_state.hlod_frame_over_budget_frames);
+        stats["hlod_frame_over_budget_held_frames"] = int64_t(resource_state.hlod_frame_over_budget_held_frames);
+        stats["hlod_brake_retry_skipped_frames"] = int64_t(resource_state.hlod_brake_retry_skipped_frames);
+        stats["hlod_brake_retry_attempts"] = int64_t(resource_state.hlod_brake_retry_attempts);
+        stats["hlod_brake_latch_streak"] = int64_t(resource_state.hlod_brake_latch_streak);
+        stats["hlod_pool_reserve_bytes"] = resource_state.hlod_pool_reserve_bytes == UINT64_MAX ? int64_t(-1) : int64_t(resource_state.hlod_pool_reserve_bytes);
     }
     stats["hlod_object_admission_refusals"] = int64_t(resource_state.hlod_object_admission_refusals);
     stats["hlod_last_object_admission_refusal"] = resource_state.hlod_last_object_admission_refusal;

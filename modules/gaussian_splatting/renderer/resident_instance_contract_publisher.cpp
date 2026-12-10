@@ -292,11 +292,29 @@ DeviceVramLedger::StreamedAtlasLimit hlod_streamed_atlas_limit(uint64_t p_device
 // What the streamed pool leaves to the other classes: G - W = O + F + margin of the installed world's admission, when it was
 // made under the G the route is held to now, so the pool is at most W (plan section 2.3). UINT64_MAX (the reserve before c3)
 // when no admission applies.
-uint64_t hlod_frame_class_reserve(const GaussianRenderFacadeState::ResourceState &p_state, uint64_t p_route_limit) {
+// PR-11a-3c4 (P-M8): the pool moves only when the class boundary moves by more than 5 % of G or G changes; a smaller move
+// keeps the reserve last applied (gs_hlod_budget::pool_bound_moves).
+uint64_t hlod_frame_class_reserve(GaussianRenderFacadeState::ResourceState &p_state, uint64_t p_route_limit) {
     const bool admitted = p_state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE ||
             p_state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM;
     const gs_hlod_budget::Classes &classes = p_state.hlod_budget_classes;
-    return admitted && classes.g == p_route_limit ? classes.g - MIN(classes.w, classes.g) : UINT64_MAX;
+    if (!admitted || classes.g != p_route_limit) { return UINT64_MAX; }
+    const uint64_t reserve = classes.g - MIN(classes.w, classes.g);
+    const bool g_changed = p_state.hlod_pool_reserve_g != classes.g || p_state.hlod_pool_reserve_bytes == UINT64_MAX;
+    const uint64_t current_w = p_state.hlod_pool_reserve_bytes == UINT64_MAX ? 0u : classes.g - MIN(p_state.hlod_pool_reserve_bytes, classes.g);
+    if (gs_hlod_budget::pool_bound_moves(current_w, classes.w, classes.g, g_changed)) {
+        p_state.hlod_pool_reserve_bytes = reserve;
+        p_state.hlod_pool_reserve_g = classes.g;
+    }
+    return p_state.hlod_pool_reserve_bytes;
+}
+
+// The reserve as last applied, for a const check (the contract check prices what the publication applied).
+uint64_t hlod_applied_pool_reserve(const GaussianRenderFacadeState::ResourceState &p_state, uint64_t p_route_limit) {
+    const bool admitted = p_state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE ||
+            p_state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM;
+    if (!admitted || p_state.hlod_budget_classes.g != p_route_limit) { return UINT64_MAX; }
+    return p_state.hlod_pool_reserve_g == p_route_limit ? p_state.hlod_pool_reserve_bytes : UINT64_MAX;
 }
 
 } // namespace
@@ -2144,13 +2162,15 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     const uint64_t max_buffer = device_storage_buffer_binding_limit(state, rd);
     const uint64_t atlas_limit = streaming
             ? hlod_streamed_atlas_limit(budget, limit, override_mb, tile_renderer_state.renderer, relative_capacity, max_buffer,
-                      hlod_frame_class_reserve(state, limit)).bytes
+                      hlod_applied_pool_reserve(state, limit)).bytes
             : MIN(DeviceVramLedger::atlas_limit_for_device(budget, override_mb), max_buffer);
     uint64_t bytes = 0;
     const bool fits = ((streaming ? uint64_t(state.hlod_stream_atlas_records) : uint64_t(world.leaves()) + world.parents()) + MAX(region.records, region.reserved_records)) *
                     (quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian)) <= atlas_limit &&
             get_hlod_owned_byte_upper_bound(bytes) &&
-            ResidentAtlasBudget::hlod_prepared_fits(state.hlod_relative.bytes, bytes, limit,
+            // PR-11a-3c4: the prepared bundle fits by the route's LIVE bytes; bytes it released and the device has not yet
+            // freed retire within the frame delay and do not make a current bundle stale (FRAME_OVER_BUDGET holds it).
+            ResidentAtlasBudget::hlod_prepared_fits(state.hlod_relative.bytes, MIN(bytes, state.hlod_route_ledger.live_bytes()), limit,
                     hlod_owned_cap_for(streaming, limit));
     if (!fits) { return resources_changed("memory_fit"); }
     if (change.prepared_asset_generation != change.asset_generation) {
@@ -2943,14 +2963,16 @@ static uint64_t hlod_admission_view_bytes(const Ref<TileRenderer> &p_tile, const
     return gs_hlod_budget::sat_add(gs_hlod_budget::sat_mul(pixels, per_pixel), grid_buffers);
 }
 
-gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats) {
+gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats,
+        int64_t p_setting_mb) {
     using namespace gs_hlod_budget;
     auto &state = get_resource_state();
     WorldDecision out;
     const uint64_t start = OS::get_singleton()->get_ticks_usec();
     ProjectSettings *ps = ProjectSettings::get_singleton();
     // Read at every admission (c3: a change applies from the next install; c4 re-admits at once).
-    state.hlod_budget_g_setting_mb = ps ? int64_t(gs::settings::get_int(ps, ROUTE_VRAM_BUDGET_SETTING, 0)) : 0;
+    state.hlod_budget_g_setting_mb = p_setting_mb >= 0 ? p_setting_mb : (ps ? int64_t(gs::settings::get_int(ps, ROUTE_VRAM_BUDGET_SETTING, 0)) : 0);
+    state.hlod_budget_g_refused_setting_mb = -1; // An admission under this value: a refused change is no longer pending.
     if (p_snapshot.is_null()) { return out; }
     RenderingDevice *rd = get_device_state().rd;
     const Ref<TileRenderer> &tile = tile_renderer_state.renderer;
@@ -3034,6 +3056,36 @@ void GaussianSplatRenderer::apply_hlod_world_admission(const Ref<GaussianSplatHl
                 state.hlod_world_admission_reason, int64_t(p_decision.classes.g >> 20), int64_t(p_decision.classes.o >> 20),
                 int64_t(p_decision.classes.f >> 20)));
     }
+}
+
+void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
+    using namespace gs_hlod_budget;
+    auto &state = get_resource_state();
+    RenderingDevice *rd = get_device_state().rd;
+    const Ref<GaussianSplatHlodRuntimeData> snapshot = state.hlod_snapshot;
+    if (!rd || snapshot.is_null() ||
+            (state.hlod_world_admission != WorldAdmission::WHOLE && state.hlod_world_admission != WorldAdmission::STREAM)) { return; }
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    const int64_t setting = ps ? int64_t(gs::settings::get_int(ps, ROUTE_VRAM_BUDGET_SETTING, 0)) : 0;
+    if (setting == state.hlod_budget_g_setting_mb || setting == state.hlod_budget_g_refused_setting_mb) { return; }
+    const int64_t old_setting = state.hlod_budget_g_setting_mb;
+    const WorldDecision decision = admit_hlod_world(snapshot, get_max_splats(), setting);
+    if (decision.kind == WorldAdmission::REFUSED || decision.kind == WorldAdmission::UNKNOWN) {
+        // Refused: G_old stays the route's limit (the ledger is configured with it again), and this value is not tried again
+        // until the setting changes.
+        state.hlod_budget_g_setting_mb = old_setting;
+        hlod_route_ledger(state, rd);
+        state.hlod_budget_g_refused_setting_mb = setting;
+        ++state.hlod_budget_change_refusals;
+        const char *key = budget_change_refusal_reason(decision.refusal);
+        state.hlod_budget_change_last_refusal = key ? String(key) : String("hlod_budget_change_refused");
+        WARN_PRINT(vformat("[GaussianSplatRenderer] %s = %d MiB refused (%s): the installed world does not fit it. The route keeps G = %d MiB.",
+                ROUTE_VRAM_BUDGET_SETTING, setting, state.hlod_budget_change_last_refusal, int64_t(state.hlod_budget_g_bytes >> 20)));
+        return;
+    }
+    ++state.hlod_budget_readmissions;
+    state.hlod_world_admission = decision.kind;
+    state.hlod_budget_classes = decision.classes;
 }
 
 String GaussianSplatRenderer::get_hlod_world_admission_reason() const {
@@ -3608,13 +3660,60 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             }
         }
     }
+    using gs_hlod_route_exit::BrakeCause;
+    RenderingDevice *rd = get_device_state().rd;
+    // PR-11a-3c4 (plan section 2.4): a changed G re-admits the installed world before the frame prices anything.
+    if (input.is_valid() && rd) { readmit_hlod_world_for_budget_change(); }
+    const uint64_t frame = get_frame_state().frame_counter;
+    uint64_t owned = 0;
+    const bool owned_known = input.is_valid() && rd && get_hlod_owned_byte_upper_bound(owned);
+    const uint64_t g = owned_known ? hlod_route_limit_bytes(state, rd) : 0u;
+    // The backoff latch (P-M6) is released by a change of snapshot, G, view or objects, and for FRAME_OVER_BUDGET when the
+    // route's bytes fall below G - 5 %.
+    const Vector2i grid = tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_provisioned_viewport() : Vector2i();
+    const uint64_t latch_key = (input.is_valid() ? uint64_t(input->get_instance_id()) : 0u) * 1000003u ^ state.hlod_budget_g_bytes * 31u ^
+            (uint64_t(uint32_t(grid.x)) << 32 | uint32_t(grid.y)) ^ state.hlod_instance_generation * 7919u;
+    if (state.hlod_brake_latch_streak > 0) {
+        const bool fell = state.hlod_brake_latch_cause == BrakeCause::FRAME_OVER_BUDGET && owned_known &&
+                owned < g / 100u * (100u - gs_hlod_budget::MARGIN_PERCENT);
+        if (latch_key != state.hlod_brake_latch_key || fell) {
+            state.hlod_brake_latch_streak = 0;
+        } else if (frame < state.hlod_brake_latch_next_frame) {
+            // Waiting: the same brake again, without a new candidate attempt.
+            ++state.hlod_brake_retry_skipped_frames;
+            return hlod_emergency_brake(state.hlod_brake_latch_cause, r_reason, state.hlod_last_brake_allow_hold, state.hlod_last_brake_allow_objects_only);
+        } else {
+            ++state.hlod_brake_retry_attempts;
+        }
+    }
+    const uint64_t brakes_before = state.hlod_emergency_brake_frames;
+    const auto latch = [&](Outcome p_result) {
+        if (state.hlod_emergency_brake_frames == brakes_before) {
+            state.hlod_brake_latch_streak = 0; // No brake this attempt: the latch is released.
+            return p_result;
+        }
+        state.hlod_brake_latch_streak = state.hlod_brake_latch_cause == state.hlod_last_brake_cause ? state.hlod_brake_latch_streak + 1u : 1u;
+        state.hlod_brake_latch_cause = state.hlod_last_brake_cause;
+        state.hlod_brake_latch_key = latch_key;
+        state.hlod_brake_latch_next_frame = frame + gs_hlod_budget::brake_backoff_frames(state.hlod_brake_latch_streak);
+        return p_result;
+    };
+    // PR-11a-3c4 (C-B3): the route's own bytes over G at publication. Held only while its live bytes fit G (the rest is bytes
+    // the device frees within its frame delay); a route over G itself is not held: the objects draw (objects-only).
+    if (owned_known && owned > g) {
+        ++state.hlod_frame_over_budget_frames;
+        const bool allow_hold = state.hlod_route_ledger.live_bytes() <= g;
+        state.hlod_frame_over_budget_held_frames += allow_hold ? 1u : 0u;
+        state.hlod_reason = "hlod_frame_over_budget";
+        return latch(hlod_emergency_brake(BrakeCause::FRAME_OVER_BUDGET, r_reason, allow_hold, true));
+    }
     // PR-11a-3b-1: a bundle whose identity or readiness changed under the publication is rebuilt once in the same frame,
     // instead of leaving the frame to the resident direct publisher (path (b)). A second change brakes (PR-11a-3b-2).
     bool retry = false;
     const Outcome result = try_publish_hlod_resident_contract_attempt(r_reason, true, retry);
-    if (!retry) { return result; }
+    if (!retry) { return latch(result); }
     ++state.hlod_same_frame_rebuilds;
-    return try_publish_hlod_resident_contract_attempt(r_reason, false, retry);
+    return latch(try_publish_hlod_resident_contract_attempt(r_reason, false, retry));
 }
 
 GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlod_resident_contract_attempt(String &r_reason,
@@ -4438,6 +4537,9 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::hlod_emergency_
     auto &state = get_resource_state();
     const char *cause = gs_hlod_route_exit::brake_cause_name(p_cause);
     ERR_FAIL_NULL_V(cause, Outcome::ROUTE_REFUSED);
+    state.hlod_last_brake_cause = p_cause; // PR-11a-3c4: the backoff latch repeats this brake while it waits.
+    state.hlod_last_brake_allow_hold = p_allow_hold;
+    state.hlod_last_brake_allow_objects_only = p_allow_objects_only;
 #ifdef TESTS_ENABLED
     if (test_hlod_before_emergency_brake) {
         std::function<void()> hook = test_hlod_before_emergency_brake;

@@ -6,6 +6,7 @@
 //   N-c3-5: G reaches every caller (the ledger, the admission, the stats), from the setting and capped at L.
 //   N-c3-6: device bytes the route does not own never refuse the route; the device guard only stops optional growth.
 //   #1674:  a draw list naming more splats than the bundle's capacity holds is refused, never drawn.
+// PR-11a-3c4 (section 2.4): N-c4-1 resize drag, N-c4-2 G at run time, N-c4-3/4 FRAME_OVER_BUDGET held or not, N-c4-5 backoff.
 #include "test_macros.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_asset.h"
@@ -639,6 +640,168 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	});
 	CHECK_MESSAGE(recovered.ready(), "the route never drew again after the mismatch (reason ", state.hlod_reason, ") ", recovered.describe());
 	CHECK(state.hlod_capacity_mismatch_frames == mismatches + 1);
+}
+
+// ---- PR-11a-3c4 (plan section 2.4) ----
+
+// N-c4-1: a resize drag (the present target grows in steps) keeps the world drawn in every frame and the route's peak under G.
+// The grid follows the view exactly (the tile renderer draws a view into a grid of its own size; ADR 13.5 records why the
+// 128 px quantization is not part of c4).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a resize drag draws the world in every frame under G") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	renderer->test_reset_hlod_route_peak();
+	int frames = 0, worldless = 0;
+	String first_worldless;
+	for (int step = 0; step < 6; ++step) {
+		const Size2i size(VIEW_SIZE.x + 24 * step, VIEW_SIZE.y + 16 * step);
+		TestGaussianSplatting::GsTestPresentTarget dragged(size);
+		if (!dragged.is_valid()) { FAIL("present target ", size, ": ", dragged.get_failure()); return; }
+		View drag_view(dragged);
+		for (int i = 0; i < 3; ++i) {
+			scene.tree->process(0.0);
+			if (!dragged.clear_to_black()) { FAIL("the target could not be cleared"); return; }
+			renderer->render_scene_instance(&drag_view.render);
+			const int64_t lit = lit_pixels_in_rows(dragged, 0, size.y);
+			if (lit <= 0 || state.hlod_world_draw_records == 0) {
+				if (worldless == 0) { first_worldless = vformat("step %d frame %d: reason %s, lit %d", step, i, state.hlod_reason, lit); }
+				++worldless;
+			}
+			advance_device_frame();
+			++frames;
+		}
+	}
+	const RouteOwnedLedger &ledger = state.hlod_route_ledger;
+	CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " drag frames drew no world; first ", first_worldless);
+	CHECK(ledger.peak_samples() > 0);
+	CHECK_MESSAGE(ledger.peak_bytes() <= state.hlod_budget_g_bytes, "route peak ", ledger.peak_bytes(), " over G ", state.hlod_budget_g_bytes);
+	CHECK(state.hlod_frame_over_budget_frames == 0);
+}
+
+// N-c4-2: G changed at run time. A G the installed world does not fit is refused (hlod_budget_change_refused:<class>): G_old
+// stays and the world draws in every frame. A G it fits is applied at once (re-admission): G is the new value and the
+// route's bytes stay under it.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: G changed at run time is re-admitted, or refused keeping G_old") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const uint64_t g_old = state.hlod_budget_g_bytes;
+	const uint64_t refusals = state.hlod_budget_change_refusals;
+	settings.budget.set(1); // 1 MiB: not even the frame class fits.
+	int frames = 0, worldless = 0;
+	const auto pump = [&](int p_frames) {
+		return TestGaussianSplatting::gs_pump_until([&]() {
+			const FrameLight light = render_frame(scene.tree, renderer, target, view);
+			worldless += (light.world <= 0 || state.hlod_world_draw_records == 0) ? 1 : 0;
+			return ++frames >= p_frames;
+		}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, p_frames - 1);
+	};
+	CHECK(pump(10).ready());
+	CHECK_MESSAGE(state.hlod_budget_change_refusals == refusals + 1, "change refusals +", state.hlod_budget_change_refusals - refusals);
+	CHECK_MESSAGE(state.hlod_budget_change_last_refusal.begins_with("hlod_budget_change_refused:"), "key ", state.hlod_budget_change_last_refusal);
+	CHECK_MESSAGE(state.hlod_budget_g_bytes == g_old, "G ", state.hlod_budget_g_bytes, " (G_old ", g_old, ")");
+	CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " frames drew no world after the refused change (reason ", state.hlod_reason, ")");
+	// A G that fits: applied at once.
+	const int64_t g_new_mb = int64_t(g_old / gs_hlod_budget::MIB / 2);
+	const uint64_t readmissions = state.hlod_budget_readmissions;
+	settings.budget.set(g_new_mb);
+	frames = worldless = 0;
+	CHECK(pump(10).ready());
+	CHECK_MESSAGE(state.hlod_budget_readmissions == readmissions + 1, "re-admissions +", state.hlod_budget_readmissions - readmissions);
+	CHECK_MESSAGE(state.hlod_budget_g_bytes == uint64_t(g_new_mb) * gs_hlod_budget::MIB, "G ", state.hlod_budget_g_bytes);
+	CHECK(state.hlod_budget_classes.g == uint64_t(g_new_mb) * gs_hlod_budget::MIB);
+	CHECK_MESSAGE(state.hlod_route_ledger.total() <= state.hlod_budget_g_bytes, "route ", state.hlod_route_ledger.total(), " over G_new");
+	CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " frames drew no world after the accepted change (reason ", state.hlod_reason, ")");
+}
+
+// N-c4-3: route-owned bytes over G that the device has not yet freed (retiring) brake with FRAME_OVER_BUDGET and are held:
+// the world keeps drawing from the held bundle, and once the bytes retire the route is active again. The retiring bytes are
+// injected into the route's ledger (the same entry a release makes).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a frame over G by bytes the device still frees is held") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	auto &state = renderer->get_resource_state();
+	const uint64_t over = state.hlod_frame_over_budget_frames;
+	const uint64_t held = state.hlod_frame_over_budget_held_frames;
+	state.hlod_route_ledger.retire_bytes(state.hlod_budget_g_bytes, rd->get_captured_timestamps_frame());
+	const FrameLight light = render_frame(scene.tree, renderer, target, view);
+	CHECK_MESSAGE(state.hlod_frame_over_budget_frames == over + 1, "over-budget frames +", state.hlod_frame_over_budget_frames - over);
+	CHECK_MESSAGE(state.hlod_frame_over_budget_held_frames == held + 1, "held +", state.hlod_frame_over_budget_held_frames - held,
+			" (action ", state.hlod_emergency_brake_action, ")");
+	CHECK(state.hlod_emergency_brake_reason == String("hlod_emergency_brake:frame_over_budget"));
+	CHECK_MESSAGE(light.world > 0, "the held frame drew no world (action ", state.hlod_emergency_brake_action, ")");
+	const auto active = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight next = render_frame(scene.tree, renderer, target, view);
+		return state.hlod_frame_active && next.world > 0;
+	});
+	CHECK_MESSAGE(active.ready(), "the route did not return after the bytes retired (reason ", state.hlod_reason, ") ", active.describe());
+}
+
+// N-c4-4 and N-c4-5: the route's own live bytes over G (G lowered under the route by the test override) brake with
+// FRAME_OVER_BUDGET without holding: the objects draw, the world does not, nothing is held. The next attempts back off
+// (1, 2, 4 ... 64 frames): over 64 frames at most log2(64) + 1 candidate attempts run, the other frames repeat the brake.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a route over G itself is not held, and its retries back off") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	const uint64_t held = state.hlod_frame_over_budget_held_frames;
+	const uint64_t over = state.hlod_frame_over_budget_frames;
+	const uint64_t attempts = state.hlod_brake_retry_attempts;
+	const uint64_t skipped = state.hlod_brake_retry_skipped_frames;
+	renderer->test_set_hlod_route_limit_override(int64_t(state.hlod_route_ledger.live_bytes()) - 1);
+	int frames = 0, world_lit = 0, object_dark = 0;
+	const auto braked = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		world_lit += light.world > 0 ? 1 : 0;
+		object_dark += light.object <= 0 ? 1 : 0;
+		return ++frames >= 64;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 63);
+	CHECK_MESSAGE(braked.ready(), braked.describe());
+	CHECK_MESSAGE(state.hlod_frame_over_budget_frames >= over + 1, "over-budget frames +", state.hlod_frame_over_budget_frames - over);
+	CHECK_MESSAGE(state.hlod_frame_over_budget_held_frames == held, "a route over G was held in ", state.hlod_frame_over_budget_held_frames - held, " frames");
+	CHECK_MESSAGE(world_lit == 0, "the world drew in ", world_lit, " of ", frames, " frames over G");
+	CHECK_MESSAGE(object_dark <= 1, "the objects did not draw in ", object_dark, " of ", frames, " frames (action ", state.hlod_emergency_brake_action, ")");
+	const uint64_t tries = state.hlod_brake_retry_attempts - attempts + 1u; // The first brake is an attempt too.
+	MESSAGE("N-c4-5: ", tries, " candidate attempts and ", state.hlod_brake_retry_skipped_frames - skipped, " backed-off frames in ", frames, " frames");
+	CHECK_MESSAGE(tries <= 7u, tries, " candidate attempts in ", frames, " frames (backoff 1, 2, 4 ... 64 allows 7)");
+	CHECK_MESSAGE(state.hlod_brake_retry_skipped_frames - skipped >= uint64_t(frames) / 2u, "backed-off frames ",
+			state.hlod_brake_retry_skipped_frames - skipped);
+	// G back: the latch is released (G changed) and the world draws again.
+	renderer->test_set_hlod_route_limit_override(0);
+	const auto back = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		return state.hlod_frame_active && light.world > 0;
+	});
+	CHECK_MESSAGE(back.ready(), "the world did not return with G (reason ", state.hlod_reason, ") ", back.describe());
 }
 
 } // namespace TestHlodRouteBudget

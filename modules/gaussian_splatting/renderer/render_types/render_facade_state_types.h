@@ -10,6 +10,7 @@
 #include "../../io/gs_payload_page_store.h"
 #include "../device_vram_ledger.h"
 #include "../hlod_budget_classes.h"
+#include "../hlod_route_exit.h"
 #include "../hlod_node_streamer.h"
 #include "../hlod_cut_telemetry.h"
 #include "../hlod_world_instances.h"
@@ -323,6 +324,29 @@ struct ResourceState {
     uint64_t hlod_device_guard_frames = 0;
     // #1674: frames whose draw list named more splats than the bundle's splat refs or the sort buffers hold (refused).
     uint64_t hlod_capacity_mismatch_frames = 0;
+    // PR-11a-3c4 (plan section 2.4): G at run time. A changed setting re-admits the installed world; a refused change keeps
+    // G_old (hlod_budget_change_refused:<class>) until the setting changes again.
+    int64_t hlod_budget_g_refused_setting_mb = -1;
+    String hlod_budget_change_last_refusal;
+    uint64_t hlod_budget_change_refusals = 0;
+    uint64_t hlod_budget_readmissions = 0;
+    // The emergency brake's backoff and latch (P-M6): the cause and switches of the last brake, its streak, the frame of the
+    // next attempt, and what releases the latch early (snapshot, G, view, objects).
+    gs_hlod_route_exit::BrakeCause hlod_last_brake_cause = gs_hlod_route_exit::BrakeCause::COUNT;
+    bool hlod_last_brake_allow_hold = true;
+    bool hlod_last_brake_allow_objects_only = true;
+    gs_hlod_route_exit::BrakeCause hlod_brake_latch_cause = gs_hlod_route_exit::BrakeCause::COUNT;
+    uint32_t hlod_brake_latch_streak = 0;
+    uint64_t hlod_brake_latch_next_frame = 0;
+    uint64_t hlod_brake_latch_key = 0;
+    uint64_t hlod_brake_retry_skipped_frames = 0;
+    uint64_t hlod_brake_retry_attempts = 0;
+    // FRAME_OVER_BUDGET (C-B3): frames whose route-owned bytes exceeded G at publication, and of them the ones held.
+    uint64_t hlod_frame_over_budget_frames = 0;
+    uint64_t hlod_frame_over_budget_held_frames = 0;
+    // The streamed pool's reserve G - W as last applied, and the G it was applied under (two-sided hysteresis, P-M8).
+    uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
+    uint64_t hlod_pool_reserve_g = 0;
     bool hlod_device_guard_warned = false;
     // The prepared bundle's director generations (renderer/hlod_bundle_rows.h): the row generation names the uploaded row
     // content (a change re-uploads the rows), the asset-set generation what the bundle packs (a change rebuilds it).

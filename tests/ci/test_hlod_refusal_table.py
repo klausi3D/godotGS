@@ -4,7 +4,8 @@ Source/wiring contracts only; not runtime or GPU evidence. The key set is derive
 decide whether a setup can take the HLOD route, from the LOD-off leaves-cut verdict (one-route PR-7, OD-3), from the
 in-core auto-tree refusal (one-route PR-6), from the causes of the route's emergency brake and from the route's per-frame
 provisioning refusals (PR-11a-3b-2), from the object admission at registration (PR-11a-3c1), from the max_splats
-refusal on the route (PR-11a-3c2) and from the world admission against the route budget (PR-11a-3c3); eleven sources in all
+refusal on the route (PR-11a-3c2), from the world admission against the route budget (PR-11a-3c3) and from a refused
+run-time change of that budget (PR-11a-3c4); twelve sources in all
 (docs/reference/hlod_refusal_owners.json names them), so the table
 cannot drift: a new key without a row fails, and so does a row whose key no source emits any more. A source that
 returns anything other than a string literal or nullptr fails too, because its keys could not be derived.
@@ -118,6 +119,11 @@ def world_admission_refusal_keys():
     return returned_literals(source_body(BUDGET_CLASSES, "inline const char *world_refusal_reason("), "world_refusal_reason()")
 
 
+def budget_change_refusal_keys():
+    # PR-11a-3c4: a run-time change of G the installed world does not fit; G_old stays.
+    return returned_literals(source_body(BUDGET_CLASSES, "inline const char *budget_change_refusal_reason("), "budget_change_refusal_reason()")
+
+
 def provision_refusal_keys(code=None):
     # PR-11a-3b-2: provision_hlod_route_frame() refuses through refuse("<paged key>", "<key>"); both keys are derived. A
     # call with anything but two string literals fails, because its keys could not be derived.
@@ -173,6 +179,7 @@ def derived_rows():
     rows.update(("hlod_object_admission_refusal", key) for key in object_admission_refusal_keys())
     rows.update(("hlod_max_splats_refusal", key) for key in max_splats_refusal_keys())
     rows.update(("hlod_world_admission_refusal", key) for key in world_admission_refusal_keys())
+    rows.update(("hlod_budget_change_refusal", key) for key in budget_change_refusal_keys())
     return rows
 
 
@@ -207,7 +214,7 @@ class HlodRefusalTable(unittest.TestCase):
         for source in ("hlod_streaming_unsupported_reason", "plan_world",
                        "hlod_shadow_route_refusal", "hlod_lod_off_refusal", "hlod_resident_auto_tree_refusal",
                        "hlod_emergency_brake_cause", "hlod_route_provision_refusal", "hlod_object_admission_refusal",
-                       "hlod_max_splats_refusal", "hlod_world_admission_refusal"):
+                       "hlod_max_splats_refusal", "hlod_world_admission_refusal", "hlod_budget_change_refusal"):
             self.assertTrue(any(s == source for s, _ in derived), f"no key derived from {source}")
         table = {(row["source"], row["key"]) for row in load_table()["rows"]}
         self.assertEqual(len(table), len(load_table()["rows"]), "duplicate (source, key) rows in the owner table")
@@ -372,6 +379,15 @@ class HlodRefusalTable(unittest.TestCase):
         diagnostics = strip_comments(DIAGNOSTICS.read_text(encoding="utf-8"))
         for stat in ("hlod_budget_admission", "hlod_budget_admission_reason", "hlod_budget_admission_refusals"):
             self.assertEqual(diagnostics.count(f'stats["{stat}"]'), 1, stat)
+
+    def test_budget_rows_carry_their_role(self):
+        # PR-11a-3c4 (C-m19): a load or change refusal keeps the state before and counts no brake; a frame over G brakes.
+        for row in load_table()["rows"]:
+            if row["source"] in ("hlod_world_admission_refusal", "hlod_budget_change_refusal"):
+                self.assertEqual(row.get("role"), "refusal", f'{row["source"]}:{row["key"]}')
+            if (row["source"], row["key"]) == ("hlod_emergency_brake_cause", "frame_over_budget"):
+                self.assertEqual(row.get("role"), "brake")
+        self.assertIn(("hlod_emergency_brake_cause", "frame_over_budget"), derived_rows())
 
     def test_parsers_fail_closed(self):
         with self.assertRaises(AssertionError):
