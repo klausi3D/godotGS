@@ -57,9 +57,12 @@ def identity(changed=0):
                       "pages_before": [3], "pages_after": [7],
                       "drawn_digest_before": "abc", "drawn_digest_after": "abc",
                       "frames_compared": 2, "baseline_sha256": "baseline",
-                      "comparisons": [{"changed_pixels": changed, "image_sha256": "image"}, {"changed_pixels": 0, "image_sha256": "image"}], "changed_frames": changed} for d in (8, 0)],
+                      "comparisons": [{"changed_pixels": changed, "image_sha256": "image"}, {"changed_pixels": 0, "image_sha256": "image"}], "changed_frames": changed,
+                      "upload_hold_after": False} for d in (8, 0)],
             "path_dependence": {"first_visit_digest": "first", "first_visit_nodes": [2, 4],
-                                "conditioned_digest": "abc", "conditioned_nodes": [2], "differs": True}}
+                                "conditioned_digest": "abc", "conditioned_nodes": [2], "differs": True,
+                                "first_visit_settled": True, "conditioned_settled": True,
+                                "conditioning_churn_complete": True}}
 
 
 def record():
@@ -76,7 +79,8 @@ def record():
                "native_reference_frame": {"frame": 21, "drawn_digest": "abc", "drawn_fades": [1.0, 0.5]},
                "changed_pixels": [0], "first_frame_after_admission": True,
                "divisor": 8, "reference_divisor": 1, "same_pose": True, "same_drawn_digest": True,
-               "crossfade": True, "upload_hold": True, "same_drawn_fades": True},
+               "crossfade": True, "upload_hold": True, "same_drawn_fades": True,
+               "readmitted_fades": [0.5], "fade_pairs": 0},
         "R1": {"lods": [{"level": 0, "region_pixels": 8, "tinted_pixels": 8, "foreign_pixels": 0}],
                "expected_lods": [0], "expected_source": "tree_region_volume"},
         "R2": {"set_frame": 20, "same_frame_effect": True, "survives_far_evict_near": True},
@@ -90,6 +94,9 @@ def record():
         "F3": {"region_keyed_interior_bytes": 110, "single_region_interior_bytes": 100,
                "world": "synthetic T0", "producer": "B2"},
     }
+    # The harness stamps every row measured after C1's window with the hold it observed.
+    for row in V.HOLD_STAMPED_ROWS:
+        measurements[row]["upload_hold_after"] = False
     bad = copy.deepcopy(measurements)
     bad["P1"] = stretch(p1_captured(), 25.0) | {"calibration": {"attempts": 2,
         "bounded_attempts": 8, "calibrated": True, "iterations": 4096,
@@ -98,7 +105,7 @@ def record():
         "stalls": [{"frame": f["frame"], "stall_ms": 31, "stall_valid": True}
                    for f in P1_CAPTURE["measurement"]["frames"][::10]]}
     bad["H1"]["nonresident_drawn"] = 1
-    bad["W1"] = identity(1)
+    bad["W1"] = identity(1) | {"upload_hold_after": False}
     bad["W2"]["errors_px"] = [1]
     bad["W3"]["errors_shadow_texels"] = [2]
     bad["W4"]["weight_zero_displacement_px"] = [1]
@@ -212,6 +219,60 @@ class VerdictTests(unittest.TestCase):
         r = record()
         r["rows"]["W1"]["measurement"]["not_run_reason"] = "churn"
         self.assertEqual(self.evaluate(r)["rows"]["W1"]["path_dependence"]["state"], V.MEASURED)
+
+    def test_rows_measured_under_a_leaked_c1_hold_are_invalid(self):
+        # PR #1675 review: an unanswered readmission request could set the hold after
+        # its release and freeze the residency for every later row.
+        for row in V.HOLD_STAMPED_ROWS:
+            with self.subTest(row=row):
+                r = record()
+                r["rows"][row]["measurement"]["upload_hold_after"] = True
+                self.assertEqual(self.evaluate(r)["rows"][row]["state"], "INVALID", row)
+                r = record()
+                del r["rows"][row]["measurement"]["upload_hold_after"]
+                self.assertEqual(self.evaluate(r)["rows"][row]["state"], "NOT_RUN", row)
+        # Also a named NOT_RUN row turns INVALID when it ran under the hold.
+        r = record()
+        r["rows"]["R2"]["measurement"] = {"not_run_reason": "R2 probes not colour-valid: 0/4", "upload_hold_after": True}
+        self.assertEqual(self.evaluate(r)["rows"]["R2"]["state"], "INVALID")
+        for arm_index in (0, 1):
+            for value in (True, None):
+                r = record()
+                arm = r["rows"]["W1"]["measurement"]["arms"][arm_index]
+                if value is None:
+                    del arm["upload_hold_after"]
+                else:
+                    arm["upload_hold_after"] = value
+                self.assertIn(self.evaluate(r)["rows"]["W1"]["state"], ("INVALID", "NOT_RUN"))
+        # C1 itself is measured inside its own window.
+        r = record()
+        r["rows"]["C1"]["measurement"]["upload_hold_after"] = True
+        self.assertEqual(self.evaluate(r)["rows"]["C1"]["state"], "PASS")
+
+    def test_w1_path_dependence_needs_settled_cuts_and_a_complete_conditioning(self):
+        for key in ("first_visit_settled", "conditioned_settled", "conditioning_churn_complete"):
+            with self.subTest(key=key):
+                r = record()
+                r["rows"]["W1"]["measurement"]["path_dependence"][key] = False
+                out = self.evaluate(r)["rows"]["W1"]
+                self.assertEqual(out["path_dependence"]["state"], "NOT_RUN", key)
+                self.assertEqual(out["state"], "NOT_RUN", key)
+        out = self.evaluate()["rows"]["W1"]["path_dependence"]
+        self.assertEqual(out["arm_baselines_equal_conditioned"], [True, True])
+
+    def test_c1_readmitted_node_at_fade_zero_is_not_run(self):
+        # A readmitted node drawn at or below kFadeMinWeight puts nothing on screen.
+        for fades in ([1.0 / 64.0], [0.0], [0.9, 0.01]):
+            with self.subTest(fades=fades):
+                r = record()
+                r["rows"]["C1"]["measurement"]["readmitted_fades"] = fades
+                out = self.evaluate(r)["rows"]["C1"]
+                self.assertEqual(out["state"], "NOT_RUN")
+                self.assertIn("fade ≈ 0", out["measurement"]["reason"])
+        for key in ("readmitted_fades", "fade_pairs"):
+            r = record()
+            del r["rows"]["C1"]["measurement"][key]
+            self.assertEqual(self.evaluate(r)["rows"]["C1"]["state"], "NOT_RUN", key)
 
     def test_c1_needs_crossfade_on_held_residency_and_equal_fades(self):
         # Run 48600903860: the reference came two frames later from a cut that had
@@ -422,7 +483,8 @@ class VerdictTests(unittest.TestCase):
         good = {"level": 0, "region_pixels": 8, "tinted_pixels": 8, "foreign_pixels": 0}
         # (a) The tree expects 0, 5 and 7; only 0 was measured: NOT_RUN naming 5 and 7.
         r = record()
-        r["rows"]["R1"]["measurement"] = {"lods": [good], "expected_lods": [0, 5, 7], "expected_source": "tree_region_volume"}
+        r["rows"]["R1"]["measurement"] = {"lods": [good], "expected_lods": [0, 5, 7], "expected_source": "tree_region_volume",
+                                          "upload_hold_after": False}
         out = self.evaluate(r)["rows"]["R1"]
         self.assertEqual(out["state"], "NOT_RUN")
         self.assertIn("[5, 7]", out["measurement"]["reason"])
@@ -430,7 +492,7 @@ class VerdictTests(unittest.TestCase):
         # cannot pass, even when it equals what was measured.
         for source in (None, "sweep"):
             r = record()
-            m = {"lods": [good], "expected_lods": [0]}
+            m = {"lods": [good], "expected_lods": [0], "upload_hold_after": False}
             if source:
                 m["expected_source"] = source
             r["rows"]["R1"]["measurement"] = m

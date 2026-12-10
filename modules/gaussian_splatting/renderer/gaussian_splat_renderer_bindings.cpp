@@ -207,6 +207,15 @@ void GaussianSplatRenderer::_test_gs_game_1_publish_image(const RasterStageOutpu
         box->result["drawn_fades"] = stats.get("hlod_drawn_node_fades", Variant());
         box->result["absent_at_arm"] = box->absent_nodes.duplicate();
         box->result["first_readmitted_nodes"] = admitted;
+        // Effective fade of what C1 judges: the readmitted nodes' own weights (parallel to the drawn ids) and the
+        // number of band pairs. A node drawn at fade ~0 contributes no pixels, so its comparison proves nothing.
+        box->result["fade_pairs"] = stats.get("hlod_fade_pairs", Variant());
+        const Array fades = stats.get("hlod_drawn_node_fades", Array());
+        if (fades.size() == drawn.size()) {
+            Array readmitted_fades;
+            for (int i = 0; i < admitted.size(); ++i) { readmitted_fades.push_back(fades[drawn.find(admitted[i])]); }
+            box->result["readmitted_fades"] = readmitted_fades;
+        }
         if (!box->absent_nodes.is_empty()) {
             // ADR §7 C1: freeze the residency at the first readmission frame so the divisor-1 reference that
             // follows can draw the same set. Uploads wait (the existing test hold); the harness releases it.
@@ -236,6 +245,8 @@ Dictionary GaussianSplatRenderer::_test_gs_game_1_observe() {
     const auto &state = get_resource_state();
     result["stats"] = get_render_stats().duplicate(true);
     result["frame"] = int64_t(get_frame_state().frame_counter);
+    // C1's readmission hold; any row measured while it is still set is not a measurement of the streamed world.
+    result["upload_hold"] = state.hlod_streamer.is_valid() && state.hlod_streamer->_test_upload_hold();
     result["capture_buffer"] = test_game_capture_buffer;
     result["capture_epoch"] = test_game_capture_epoch;
     result["shader_variant"] = GSSplatIdentityTestControl::shader_variant();
@@ -322,6 +333,26 @@ Dictionary GaussianSplatRenderer::_test_gs_game_1_evict(const Array &p_nodes) {
     return result;
 }
 
+// Ends C1's readmission window: cancels a still-armed image request first (an unanswered one would otherwise set the
+// hold on a later frame, after this release), then releases the upload hold and reads it back.
+Dictionary GaussianSplatRenderer::_test_gs_game_1_release_hold() {
+    Dictionary result;
+    auto *server = RenderingServer::get_singleton();
+    if (!server || !server->is_on_render_thread()) { result["error"] = "render_thread_required"; return result; }
+    bool cancelled = false;
+    if (test_game_image.is_valid()) {
+        MutexLock lock(test_game_image->mutex);
+        cancelled = !test_game_image->submitted;
+        test_game_image->cancelled = true;
+    }
+    result["cancelled_pending_request"] = cancelled;
+    const auto &state = get_resource_state();
+    if (state.hlod_streamer.is_null()) { result["error"] = "streamer_absent"; result["upload_hold"] = false; return result; }
+    result["released"] = state.hlod_streamer->_test_set_upload_hold(false) == OK;
+    result["upload_hold"] = state.hlod_streamer->_test_upload_hold();
+    return result;
+}
+
 bool GaussianSplatRenderer::_test_gs_game_1_expected_regions(bool p_enabled) {
     auto *server = RenderingServer::get_singleton();
     if (!server || !server->is_on_render_thread()) { return false; }
@@ -333,6 +364,9 @@ void GaussianSplatRenderer::_test_gs_game_1_clear() {
     auto *server = RenderingServer::get_singleton();
     ERR_FAIL_COND(!server || !server->is_on_render_thread());
     _test_gs_game_1_clear_resources();
+    // The C1 readmission hold never outlives the harness.
+    const auto &state = get_resource_state();
+    if (state.hlod_streamer.is_valid()) { state.hlod_streamer->_test_set_upload_hold(false); }
 }
 
 void GaussianSplatRenderer::_test_gs_game_1_clear_resources() {
@@ -368,6 +402,7 @@ void GaussianSplatRenderer::_bind_methods() {
     ClassDB::bind_method(D_METHOD("_test_gs_game_1_image_poll"), &GaussianSplatRenderer::_test_gs_game_1_image_poll);
     ClassDB::bind_method(D_METHOD("_test_gs_game_1_observe"), &GaussianSplatRenderer::_test_gs_game_1_observe);
     ClassDB::bind_method(D_METHOD("_test_gs_game_1_evict", "nodes"), &GaussianSplatRenderer::_test_gs_game_1_evict);
+    ClassDB::bind_method(D_METHOD("_test_gs_game_1_release_hold"), &GaussianSplatRenderer::_test_gs_game_1_release_hold);
     ClassDB::bind_method(D_METHOD("_test_gs_game_1_expected_regions", "enabled"), &GaussianSplatRenderer::_test_gs_game_1_expected_regions);
     ClassDB::bind_method(D_METHOD("_test_gs_game_1_clear"), &GaussianSplatRenderer::_test_gs_game_1_clear);
 #endif

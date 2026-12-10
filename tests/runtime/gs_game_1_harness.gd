@@ -659,6 +659,7 @@ func _identity() -> void:
 		var first_proof: Dictionary = {}
 		var reference: Image = null
 		var reference_proof: Dictionary = {}
+		var hold_release: Dictionary = {}
 		if not churn.has("error"):
 			# Arm while every original node is still absent, before returning the camera.
 			var away = _camera.global_transform
@@ -677,7 +678,9 @@ func _identity() -> void:
 					reference = await _image()
 					reference_proof = _last_image_proof.duplicate(true) if reference != null else {}
 					_setting(PIPE + "sh_amortization_divisor", 8)
-				await _native("_test_set_shared_layers_saturation", [false])
+			# Always: also when the first image never came, so the still-armed request
+			# cannot set the hold on a later frame (it is cancelled before the release).
+			hold_release = await _native("_test_gs_game_1_release_hold")
 		else:
 			_pose_a()
 
@@ -703,7 +706,8 @@ func _identity() -> void:
 			"drawn_digest_before": before.get("stats", {}).get("hlod_drawn_node_digest"),
 			"drawn_digest_after": after.get("stats", {}).get("hlod_drawn_node_digest"),
 			"frames_compared": comparisons.size(), "changed_frames": changed, "comparisons": comparisons,
-			"baseline_sha256": _image_sha(image_a), "churn": churn, "atlas_missing": missing})
+			"baseline_sha256": _image_sha(image_a), "churn": churn, "atlas_missing": missing,
+			"hold_release": hold_release, "upload_hold_after": after.get("upload_hold")})
 		if divisor == 8 and first != null and reference != null:
 			_raw["rows"]["C1"] = {"changed_pixels": [_count_diff(first, reference)],
 				"first_frame_after_admission": not first_proof.get("first_readmitted_nodes", []).is_empty(),
@@ -714,6 +718,9 @@ func _identity() -> void:
 				"crossfade": ProjectSettings.get_setting("rendering/gaussian_splatting/lod/hlod_crossfade_enabled", true),
 				"upload_hold": first_proof.get("upload_hold") == true,
 				"same_drawn_fades": first_proof.get("drawn_fades") != null and first_proof.get("drawn_fades") == reference_proof.get("drawn_fades"),
+				# Effective fade of the readmitted nodes and the band pairs in that frame.
+				"readmitted_fades": first_proof.get("readmitted_fades"), "fade_pairs": first_proof.get("fade_pairs"),
+				"hold_release": hold_release,
 				"first_sha256": _image_sha(first), "reference_sha256": _image_sha(reference)}
 	_raw["rows"]["W1"] = {"arms": arms, "path_dependence": path_dependence}
 	for arm in arms:
@@ -1343,13 +1350,17 @@ func _r2_r3(target: int) -> void:
 		_pose_a()
 		await _settle()
 		var returned = await _capture(keys, target)
+		var return_valid = 0
+		for sample in returned.get("samples", []):
+			return_valid += 1 if sample["colour_valid"] else 0
 		if first_valid == 0:
 			_raw["rows"]["R2"] = {"not_run_reason": "R2 probes not colour-valid: 0/%d" % keys.size(),
 				"first_capture": capture, "churn": churn}
 		elif not churn.has("error"):
 			_raw["rows"]["R2"] = {"set_frame": capture.get("armed_frame"),
 				"same_frame_effect": first_effect, "survives_far_evict_near": _green_capture(returned, false),
-				"first_capture": capture, "return_capture": returned, "churn": churn}
+				"first_capture": capture, "return_capture": returned, "churn": churn,
+				"probes": keys.size(), "first_valid_probes": first_valid, "return_valid_probes": return_valid}
 		else:
 			_raw["rows"]["R2"] = {"not_run_reason": churn.get("not_run_reason", churn["error"]), "churn": churn}
 		for region in _regions:
@@ -1608,6 +1619,16 @@ func _sample_frames() -> void:
 	_save()
 
 
+# C1's readmission hold freezes the residency. A row measured while it is still set
+# does not measure the streamed world: each row records the hold as observed right
+# after its group (the verdict makes an active hold INVALID outside C1).
+func _stamp_hold(rows: Array) -> void:
+	var obs = await _native("_test_gs_game_1_observe")
+	for row in rows:
+		if _raw["rows"].get(row) is Dictionary:
+			_raw["rows"][row]["upload_hold_after"] = obs.get("upload_hold")
+
+
 func _run() -> void:
 	var args = OS.get_cmdline_user_args()
 	if args.size() != 2 or args[0] != "--plan":
@@ -1681,14 +1702,19 @@ func _run() -> void:
 	var control = str(_plan["control"])
 	if control in ["none", "W1", "C1"]:
 		await _identity()
+		await _stamp_hold(["W1", "C1"])
 	if control in ["none", "W2"]:
 		await _wind_lod()
+		await _stamp_hold(["W2"])
 	if control in ["none", "W3", "W4", "O2"]:
 		await _deformation_rows()
+		await _stamp_hold(["W3", "W4", "O2"])
 	if control in ["none", "L1", "L2"]:
 		await _lighting_rows()
+		await _stamp_hold(["L1", "L2"])
 	if control in ["none", "R1", "R2", "R3"]:
 		await _regions_rows()
+		await _stamp_hold(["R1", "R2", "R3"])
 	await _native("_test_gs_game_1_clear")
 	await _native("_test_gs_game_1_control", ["none"])
 	_raw["completed"] = true

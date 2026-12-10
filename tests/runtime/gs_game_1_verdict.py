@@ -27,6 +27,13 @@ CONTROLLED = ("P1", "H1", "W1", "W2", "W3", "W4", "C1", "R1", "R2", "R3", "S1", 
 # W2 probes whose leaf children move less than this on screen are vacuous; the
 # harness (gs_game_1_harness.gd) uses the same floor when it selects the probe.
 W2_MIN_CHILD_DISPLACEMENT_PX = 1.0
+# Rows the harness measures after C1's readmission window opened; each records the
+# upload hold as observed after its group (gs_game_1_harness.gd _stamp_hold).
+HOLD_STAMPED_ROWS = ("W1", "W2", "W3", "W4", "O2", "L1", "L2", "R1", "R2", "R3")
+# Below this weight the selection drops an old-configuration node rather than drawing
+# it (kFadeMinWeight, lod/hlod_runtime_selection.h): a readmitted node at or below it
+# puts no pixels on screen, so C1 would compare nothing.
+C1_MIN_READMITTED_FADE = 1.0 / 64.0
 # P1 frames are the intervals between consecutive post_draw boundaries (#1552), so
 # every cost of a game frame, the harness's own bookkeeping included, lands in
 # exactly one sample. frame_ms comes from integer microsecond ticks: per frame only
@@ -187,19 +194,32 @@ def w1_path_dependence(m):
         raise Missing("W1 path_dependence digests empty")
     if truth(p, "differs") != (first != conditioned):
         raise Invalid("W1 path_dependence.differs disagrees with its digests")
+    # Two settled cuts and a completed conditioning churn, or the comparison means nothing.
+    for key in ("first_visit_settled", "conditioned_settled", "conditioning_churn_complete"):
+        if not truth(p, key):
+            raise Missing(f"W1 path_dependence {key} false")
     sequence(p, "first_visit_nodes")
     sequence(p, "conditioned_nodes")
+    # Reported, not judged: each arm's baseline against the conditioned cut.
+    baselines = [a.get("drawn_digest_before") for a in m.get("arms", []) if isinstance(a, dict)]
     return {"state": MEASURED, "first_visit_digest": first, "conditioned_digest": conditioned,
             "differs": first != conditioned, "first_visit_nodes": len(p["first_visit_nodes"]),
-            "conditioned_nodes": len(p["conditioned_nodes"])}
+            "conditioned_nodes": len(p["conditioned_nodes"]),
+            "arm_baselines_equal_conditioned": [b == conditioned for b in baselines]}
 
 
 def judge(row, m, cap):
     """Return measurement state + raw-derived statistics; all limits cite §7 row."""
     # A producer that could not build the row's oracle names why. This can only
     # make a row NOT_RUN; it never passes one.
+    # C1's readmission hold freezes the residency; a row measured while it was still
+    # set did not measure the streamed world, whatever else it recorded.
+    if isinstance(m, dict) and row != "C1" and m.get("upload_hold_after") is True:
+        raise Invalid(f"{row} measured while the C1 upload hold was still set")
     if isinstance(m, dict) and isinstance(m.get("not_run_reason"), str) and m["not_run_reason"]:
         raise Missing(m["not_run_reason"])
+    if row in HOLD_STAMPED_ROWS and not isinstance(m.get("upload_hold_after") if isinstance(m, dict) else None, bool):
+        raise Missing(f"{row} upload hold state not recorded")
     if row == "P1":
         fs = timed_frames(m)
         window, total = p1_frame_window(m, fs)
@@ -258,6 +278,10 @@ def judge(row, m, cap):
             raise Missing("W1 needs divisor 8 and amortization off")
         changed = []
         for a in arms:
+            if a.get("upload_hold_after") is True:
+                raise Invalid("W1 arm measured while the C1 upload hold was still set")
+            if not isinstance(a.get("upload_hold_after"), bool):
+                raise Missing("W1 arm upload hold state not recorded")
             if field(a, "drawn_digest_before") != field(a, "drawn_digest_after"):
                 raise Invalid("W1 drawn digest differs; path-dependent cut, ADR §7 oracle step 4")
             if not field(a, "drawn_digest_before"):
@@ -324,6 +348,10 @@ def judge(row, m, cap):
             raise Missing("C1 residency hold or equal first/reference fade states absent")
         if sequence(first, "drawn_fades") != sequence(reference, "drawn_fades"):
             raise Missing("C1 native first/reference fade weights differ")
+        number(m, "fade_pairs")
+        faint = [f for f in numbers(m, "readmitted_fades") if f <= C1_MIN_READMITTED_FADE]
+        if faint:
+            raise Missing(f"C1 readmitted nodes drawn at fade ≈ 0 ({faint}); nothing on screen to compare")
         changed = numbers(m, "changed_pixels")
         # ADR §7 C1: 0 changed pixels in the first frame after admission.
         return ("PASS" if max(changed) == 0 else "FAIL"), {"changed_pixels": changed}

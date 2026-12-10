@@ -323,7 +323,32 @@ class ContractTests(unittest.TestCase):
         identity = self._harness_function("_identity")
         armed = identity.split('if armed.get("armed") == true:', 1)[1].split("\t\telse:", 1)[0]
         self.assertLess(armed.index("reference = await _image()"),
-                        armed.index('await _native("_test_set_shared_layers_saturation", [false])'))
+                        armed.index('hold_release = await _native("_test_gs_game_1_release_hold")'))
+        # PR #1675 review: the release runs on every armed path, at the request's
+        # level (not only when the first image arrived), so an unanswered request
+        # cannot set the hold after it. The bridge cancels the request first.
+        self.assertIn('\n\t\t\thold_release = await _native("_test_gs_game_1_release_hold")', identity)
+        self.assertNotIn("_test_set_shared_layers_saturation", identity)
+        release = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_release_hold(", 1)[1].split("\n}\n", 1)[0]
+        self.assertLess(release.index("test_game_image->cancelled = true;"), release.index("_test_set_upload_hold(false)"))
+        self.assertIn('result["upload_hold"] = state.hlod_streamer->_test_upload_hold();', release)
+        self.assertIn('ClassDB::bind_method(D_METHOD("_test_gs_game_1_release_hold")', bridge)
+        clear = bridge.split("void GaussianSplatRenderer::_test_gs_game_1_clear()", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("_test_set_upload_hold(false)", clear)
+        observe = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_observe(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn('result["upload_hold"] = state.hlod_streamer.is_valid() && state.hlod_streamer->_test_upload_hold();', observe)
+        self.assertIn('"hold_release": hold_release, "upload_hold_after": after.get("upload_hold")', identity)
+        # Every row group measured after C1's window records the hold it saw.
+        run = self._harness_function("_run")
+        verdict = (ROOT / "tests/runtime/gs_game_1_verdict.py").read_text(encoding="utf-8")
+        stamped = re.search(r"HOLD_STAMPED_ROWS = \(([^)]*)\)", verdict).group(1)
+        for row in re.findall(r'"([A-Z][0-9])"', stamped):
+            self.assertRegex(run, r'await _stamp_hold\(\[[^\]]*"' + row + r'"', row)
+        self.assertIn('_raw["rows"][row]["upload_hold_after"] = obs.get("upload_hold")', self._harness_function("_stamp_hold"))
+        # Effective fade of what C1 compares.
+        self.assertIn('box->result["fade_pairs"] = stats.get("hlod_fade_pairs", Variant());', publish)
+        self.assertIn('box->result["readmitted_fades"] = readmitted_fades;', publish)
+        self.assertIn('"readmitted_fades": first_proof.get("readmitted_fades"), "fade_pairs": first_proof.get("fade_pairs")', identity)
         for key in ('"crossfade": ProjectSettings.get_setting("rendering/gaussian_splatting/lod/hlod_crossfade_enabled", true)',
                     '"upload_hold": first_proof.get("upload_hold") == true',
                     '"same_drawn_fades": first_proof.get("drawn_fades") != null and first_proof.get("drawn_fades") == reference_proof.get("drawn_fades")'):
@@ -372,6 +397,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn("if per_node >= 2 or keys.size() >= 32:", rows)
         self.assertIn('" found no in-frustum target-region probe"', rows)
         self.assertIn('"not_run_reason": "R2 probes not colour-valid: 0/%d" % keys.size()', rows)
+        self.assertIn('"probes": keys.size(), "first_valid_probes": first_valid, "return_valid_probes": return_valid', rows)
 
     def test_w4_probes_are_in_view_and_a_missing_row_names_why(self):
         # Locally all 64 W4 probes came from the first drawn node, outside the

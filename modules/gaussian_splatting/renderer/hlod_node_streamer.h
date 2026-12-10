@@ -417,6 +417,7 @@ public:
 	// metadata AND finish as RESIDENT, while preserving the old provenance.
 	Error _test_set_control(const TestControl &p_control);
 	Error _test_set_upload_hold(bool p_hold); // Changes only the existing test upload hold.
+	bool _test_upload_hold() const; // Reads that hold; false without a ledger.
 	Error _test_set_fault(TestFault p_fault);
 	// Cumulative owner/peak counters survive epoch replacement and shutdown.
 	TestSnapshot _test_snapshot() const;
