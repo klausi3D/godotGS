@@ -311,6 +311,49 @@ struct ResourceState {
     // The world contract's view splat cap and the clamped max_splats it came with (get_hlod_view_splat_cap).
     int hlod_view_splat_cap = 0;
     int hlod_view_splat_cap_clamped = 0;
+    // PR-11a-3c2 (plan section 2.2, K3): the route's splat reserve K_res (gs_hlod_bundle::splat_reserve) and the world it
+    // was admitted for (the snapshot's identity, or HLOD_OBJECTS_ONLY_RESERVE_KEY for an objects-only bundle). Every bundle
+    // capacity, the sort buffers and the overlap seed are sized from it. It sinks only when another world is admitted;
+    // it rises when a need outgrows it (hlod_route_splat_reserve_regrowths) or max_splats is raised above it (owner
+    // decision 10: hlod_route_splat_reserve_beside_builds, the sort rebuilt next to the old one). Render thread.
+    uint32_t hlod_route_splat_reserve = 0;
+    uint64_t hlod_route_splat_reserve_key = 0;
+    uint64_t hlod_route_splat_reserve_admissions = 0;
+    uint64_t hlod_route_splat_reserve_regrowths = 0;
+    uint64_t hlod_route_splat_reserve_beside_builds = 0;
+    // PR-11a-3c2 (plan section 2.2, K4/K5): the validation of a splat budget against the world's real cut
+    // (GaussianSplatRenderer::hlod_validate_splat_budget): its own preallocated selector history, the last result (a cache
+    // keyed by snapshot, residency fingerprint, budget and LOD mode), its CPU time and counts. Never run in a frame.
+    gs_hlod_runtime::CutHistory hlod_validation_history;
+    uint32_t hlod_validation_history_nodes = 0;
+    struct HlodSplatValidation {
+        bool valid = false;
+        uint64_t snapshot = 0;
+        uint64_t residency = 0;
+        uint64_t splats = 0;
+        bool lod_enabled = true;
+        bool result = false;
+        uint64_t selected_splats = 0;
+        String reason;
+    } hlod_splat_validation;
+    uint64_t hlod_budget_validations = 0;
+    uint64_t hlod_budget_validation_cache_hits = 0;
+    uint64_t hlod_budget_validation_usec_last = 0;
+    uint64_t hlod_budget_validation_usec_max = 0;
+    // The world's coarsest complete cut under the accepted budget and LOD mode (splats_min of the plan): the world's floor
+    // in the object share (gs_hlod_bundle::object_share_splats). Keyed like the validation; WORLD_MIN_UNKNOWN until one ran.
+    uint64_t hlod_world_min_splats = gs_hlod_bundle::WORLD_MIN_UNKNOWN;
+    uint64_t hlod_world_min_snapshot = 0;
+    uint64_t hlod_world_min_budget = 0;
+    bool hlod_world_min_lod_enabled = true;
+    // Refused max_splats / LOD changes (render stats max_splats_refusals, max_splats_last_refusal). The value whose refusal
+    // was printed last, so a node that re-applies a refused value every frame prints it once.
+    uint64_t max_splats_refusals = 0;
+    String max_splats_last_refusal;
+    int64_t max_splats_last_printed_refusal = -1;
+    // Contract installs (render_data_orchestrator.cpp) validate their max_splats and LOD mode as one pair before anything is
+    // installed; the setters they call afterwards do not validate the half pair again.
+    bool hlod_budget_applying_contract = false;
     uint64_t hlod_bundle_builds = 0; // Prepared bundle (re)builds (cumulative).
     // PR-11a-3b-1: publications whose bundle identity or readiness changed under them and that rebuilt once in the same
     // frame instead of leaving the frame to the resident direct publisher (cumulative; render stat hlod_same_frame_rebuilds).

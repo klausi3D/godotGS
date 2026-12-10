@@ -1552,4 +1552,44 @@ TEST_CASE("[GaussianSplatting][HLOD] object admission charges tables, sort growt
 	CHECK(sort_growth_bytes(4001, 400, 401) == 11); // Rounded up per element.
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] the splat reserve is a quarter above the need, padded and capped, and a validated world cut replaces the half floor (PR-11a-3c2)") {
+	// K_res = max(need, min(pad(ceil(need x 5/4)), max(C, need))).
+	CHECK(SPLAT_RESERVE_NUMERATOR * 4u == SPLAT_RESERVE_DENOMINATOR * 5u);
+	CHECK(splat_reserve(1000u, 1000000u) == 2048u); // ceil(1250) padded to the next power of two.
+	CHECK(splat_reserve(1000u, 1000000u) == GaussianSplatting::get_sort_padding(1250u).padded_elements);
+	CHECK(splat_reserve(1000u, 1500u) == 1500u); // Capped by the view's cap ...
+	CHECK(splat_reserve(1000u, 1000u) == 1000u);
+	CHECK(splat_reserve(2000u, 1500u) == 2000u); // ... but never below the need.
+	CHECK(splat_reserve(0u, 1000000u) == 256u); // An empty need still reserves one sort workgroup.
+	for (uint64_t need : { 1ull, 7ull, 255ull, 256ull, 257ull, 4095ull, 100000ull, 999999ull }) {
+		for (uint64_t cap : { 1ull, 300ull, 5000ull, 2000000ull }) {
+			const uint64_t k = splat_reserve(need, cap);
+			CHECK(k >= need);
+			CHECK(k <= MAX(cap, need));
+			if (cap >= 2 * need + 512) {
+				CHECK(k >= (need * 5 + 3) / 4); // The quarter fits under a roomy cap.
+			}
+		}
+	}
+	// The need is the relative capacity: the reserved tail is not counted (the tail is placed from the capacity).
+	InstanceRegion region;
+	region.row_splats = 300;
+	region.reserved_records = 1u << 20;
+	CHECK(reserve_need(5000u, 1000, 1000000u, region, true, 40u) == relative_capacity(5000u, 1000, 1000000u, region, true, 40u));
+
+	// Objects first, the world's validated coarsest cut as the floor (plan section 2.2, C-M5).
+	CHECK(world_keep_splats(1000u, WORLD_MIN_UNKNOWN) == 500u); // Not validated yet: the half floor.
+	CHECK(object_share_splats(1000u, true, WORLD_MIN_UNKNOWN) == 500u);
+	CHECK(object_share_splats(1000u, true, 40u) == 960u); // A small cut leaves the objects more than half ...
+	CHECK(object_share_splats(1000u, true, 800u) == 200u); // ... a large one less than half (the control).
+	CHECK(object_share_splats(1000u, true, 5000u) == 0u); // Never below zero.
+	CHECK(object_share_splats(1000u, false, 800u) == 1000u); // No world: the whole cap.
+	region.reserved_records = 0;
+	region.row_splats = 2000;
+	CHECK(relative_capacity(5000u, 1000, 1000u, region, true, 40u) == 1000u); // World 1000 + objects 960, capped at C.
+	CHECK(relative_capacity(5000u, 100, 1000u, region, true, 40u) == 1000u);
+	CHECK(relative_capacity(5000u, 100, 1000u, region, true, 800u) == 300u); // World 100 + objects 200.
+	CHECK(relative_capacity(5000u, 100, 1000u, region, true, WORLD_MIN_UNKNOWN) == 600u); // World 100 + objects 500.
+}
+
 } // namespace TestHlodWorldInstances

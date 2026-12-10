@@ -462,6 +462,23 @@ func _wait_refusal(source: GaussianData, reason: String, cause: String, deadline
 	return {}
 
 
+# PR-11a-3c2: an object asset of `count` splats (a row behind the world, off its rows), for the capacity transition.
+func _capacity_asset(count: int) -> GaussianSplatAsset:
+	var asset := GaussianSplatAsset.new()
+	asset.set_splat_count(count)
+	var positions := PackedFloat32Array()
+	var scales := PackedFloat32Array()
+	var rotations := PackedFloat32Array()
+	for i in range(count):
+		positions.append_array([-1.0 + 2.0 * float(i) / float(count), -1.5, -8.0])
+		scales.append_array([0.01, 0.01, 0.01])
+		rotations.append_array([0.0, 0.0, 0.0, 1.0])
+	asset.set_positions(positions)
+	asset.set_scales(scales)
+	asset.set_rotations(rotations)
+	return asset
+
+
 func _transition_data(serial: int, count := 2) -> GaussianData:
 	var data := GaussianData.new()
 	data.resize(count)
@@ -543,6 +560,8 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 	# Instance, grading-default and draw-capacity changes with the same source
 	# must also invalidate retained contracts before a failed rebuild.
 	var previous_max := _renderer.get_max_splats()
+	var capacity_reserve := 0
+	var capacity_node: GaussianSplatNode3D = null
 	for change in ["instance", "grading", "capacity"]:
 		deadline = _step_deadline()
 		_renderer.test_set_hlod_publication_failure(4)
@@ -572,7 +591,16 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 			grading.exposure = 0.25
 			_renderer.test_set_hlod_grading(grading)
 		else:
-			_renderer.set_max_splats(1)
+			# PR-11a-3c2: max_splats no longer moves the bundle's capacity inside the route's splat reserve (and a value
+			# below the world's coarsest cut is refused, checked below). The capacity change is an object whose splats
+			# exceed the reserve: the bundle must be rebuilt with a larger capacity. It stays until the refusal is seen.
+			capacity_reserve = int(before["stats"].get("hlod_route_splat_reserve", 0))
+			if not _check(capacity_reserve > 0, "Capacity control: the route fixed no splat reserve"):
+				return false
+			capacity_node = GaussianSplatNode3D.new()
+			capacity_node.set_splat_asset(_capacity_asset(capacity_reserve + 64))
+			_scene.add_child(capacity_node)
+			capacity_node.force_update()
 		# PR-11a-3b-2: an identity change that did not invalidate the retained contract would leave it current, so the
 		# publication would skip the candidate build (and failure 4) and keep drawing the old bundle; _wait_refusal requires
 		# the brake's empty frame, so the guard of each identity is what is proven here.
@@ -580,9 +608,13 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 		if refused.is_empty():
 			return false
 		if change == "capacity":
-			if not _check(int(refused["max_splats"]) == 1, "Capacity control did not take effect"):
+			refused["capacity_reserve"] = capacity_reserve
+			refused["capacity_object_splats"] = capacity_reserve + 64
+			_scene.remove_child(capacity_node)
+			capacity_node.free()
+			capacity_node = null
+			if not _check(int(refused["max_splats"]) == previous_max, "Capacity control changed max_splats"):
 				return false
-			_renderer.set_max_splats(previous_max)
 		deadline = _step_deadline()
 		_renderer.test_set_hlod_publication_failure(0)
 		var recovered := await _wait_publication(world.gaussian_data, 2, true, "active", deadline, int(refused["stats"]["frame_count"]))
@@ -595,6 +627,21 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 			return false
 		_metrics["identity_transitions"].append({"change": change, "before": before, "refused": refused, "recovered": recovered})
 		before = recovered
+	# PR-11a-3c2: max_splats 1 is below the world's coarsest cut (its two splats): refused with its key, the old value stays,
+	# and the world keeps drawing.
+	deadline = _step_deadline()
+	var refusals_before := int(_renderer.get_render_stats().get("max_splats_refusals", -1))
+	_renderer.set_max_splats(1)
+	var refusal_stats: Dictionary = _renderer.get_render_stats()
+	var after_refusal := await _wait_publication(world.gaussian_data, 2, true, "active", deadline, int(before["stats"]["frame_count"]))
+	if after_refusal.is_empty():
+		return false
+	_metrics["max_splats_refusal"] = {"max_splats_before": previous_max, "max_splats_after": _renderer.get_max_splats(),
+		"refusals_before": refusals_before, "refusals_after": int(refusal_stats.get("max_splats_refusals", -1)),
+		"last_refusal": str(refusal_stats.get("max_splats_last_refusal", "")), "after": after_refusal}
+	if not _check(_renderer.get_max_splats() == previous_max and str(refusal_stats.get("max_splats_last_refusal", "")) == "max_splats_below_coarsest_cut", "max_splats 1 below the coarsest cut was not refused (max_splats %d, refusal %s)" % [_renderer.get_max_splats(), refusal_stats.get("max_splats_last_refusal", "")]):
+		return false
+	before = after_refusal
 	deadline = _step_deadline()
 	var foreign := await _observe_publication(deadline, true)
 	if not _check(not foreign.has("error") and int(foreign.get("original_device", 0)) != 0 and int(foreign.get("foreign_device", 0)) != 0 and foreign.get("original_device") != foreign.get("foreign_device"), "Actual second RenderingDevice probe missing"):
@@ -641,18 +688,20 @@ func _run_publication_and_lod_proof(camera: Camera3D) -> bool:
 	return _check(Time.get_ticks_msec() < deadline, "Publication and LOD proof completed after its step deadline")
 
 
-# One-route PR-7 (OD-3): a leaves cut the view's splat cap cannot hold is NOT_ADMITTED, with its key and counter. It is
-# never a thinner cut (no world record is drawn) and never the canonical route. The cap is the renderer's max_splats
-# (below the fixture's 8 leaf splats); it is restored before returning. Own wall-clock bound (tests/AGENTS.md).
+# One-route PR-7 (OD-3) and PR-11a-3c2: with LOD off the world's cut is every leaf, so a max_splats below the fixture's 8 leaf
+# splats is refused when it is set (max_splats_below_coarsest_cut): the old value stays and the world keeps drawing its
+# complete leaves cut on the HLOD route. (Before c2 the value was set and every frame refused the leaves cut as
+# hlod_lod_off_leaves_not_admitted.) Own wall-clock bound (tests/AGENTS.md).
 func _run_lod_off_over_cap(after_frame: int) -> Dictionary:
 	var deadline := _step_deadline()
 	var before: Dictionary = _renderer.get_render_stats()
-	var counter_before := int(before.get("hlod_lod_off_not_admitted_frames", -1))
-	if not _check(counter_before >= 0, "Render stat hlod_lod_off_not_admitted_frames is not published"):
+	var refusals_before := int(before.get("max_splats_refusals", -1))
+	if not _check(refusals_before >= 0, "Render stat max_splats_refusals is not published"):
 		return {}
-	var refused_views_before := int(before.get("hlod_refused_views", 0))
 	var max_splats := _renderer.get_max_splats()
 	_renderer.set_max_splats(4)
+	var refusal: Dictionary = _renderer.get_render_stats()
+	var max_after := _renderer.get_max_splats()
 	var sample := {}
 	var expired := false
 	while Time.get_ticks_msec() < deadline:
@@ -662,28 +711,28 @@ func _run_lod_off_over_cap(after_frame: int) -> Dictionary:
 			expired = true
 			break
 		var stats: Dictionary = _renderer.get_render_stats()
-		if int(stats.get("frame_count", 0)) <= after_frame or str(stats.get("hlod_reason", "")) != "hlod_lod_off_leaves_not_admitted":
-			continue
-		if int(stats.get("hlod_lod_off_not_admitted_frames", 0)) <= counter_before:
+		if int(stats.get("frame_count", 0)) <= after_frame or str(stats.get("hlod_reason", "")) != "active":
 			continue
 		sample = {}
-		for key in ["frame_count", "hlod_active", "hlod_reason", "hlod_last_refusal_reason", "hlod_refused_views",
-				"hlod_lod_off_not_admitted_frames", "hlod_selected_nodes", "hlod_selected_splats", "hlod_selected_parents",
-				"hlod_world_draw_records", "hlod_bound_relative", "cull_route_uid"]:
+		for key in ["frame_count", "hlod_active", "hlod_reason", "hlod_selected_nodes", "hlod_selected_splats", "hlod_selected_parents",
+				"hlod_world_draw_records", "hlod_bound_relative", "cull_route_uid", "max_splats_refusals", "max_splats_last_refusal"]:
 			sample[key] = stats.get(key)
-		sample["refused_views_before"] = refused_views_before
-		sample["counter_before"] = counter_before
 		break
-	_renderer.set_max_splats(max_splats) # Restored on every path, before any verdict.
+	if max_after != max_splats:
+		_renderer.set_max_splats(max_splats) # Restored on every path, before any verdict.
 	if sample.is_empty():
-		_fail("LOD-off over the splat cap was not refused as hlod_lod_off_leaves_not_admitted within its deadline%s" % (" (the step deadline passed while waiting for a frame)" if expired else ""))
+		_fail("LOD-off with max_splats below the leaves: the world did not keep drawing within its deadline%s" % (" (the step deadline passed while waiting for a frame)" if expired else ""))
 		return {}
-	# Not thinned: no world record, nothing selected. Not redirected: the frame stays on the HLOD route.
-	if not _check(int(sample["hlod_world_draw_records"]) == 0 and int(sample["hlod_selected_nodes"]) == 0 and int(sample["hlod_selected_splats"]) == 0 and int(sample["hlod_selected_parents"]) == 0, "LOD-off over the cap drew a thinner world cut"):
+	sample["max_splats_before"] = max_splats
+	sample["max_splats_after"] = max_after
+	sample["refusals_before"] = refusals_before
+	sample["refusal_key"] = str(refusal.get("max_splats_last_refusal", ""))
+	if not _check(max_after == max_splats and sample["refusal_key"] == "max_splats_below_coarsest_cut" and int(refusal.get("max_splats_refusals", 0)) == refusals_before + 1, "LOD-off: max_splats 4 below the 8 leaves was not refused (max_splats %d -> %d, key %s)" % [max_splats, max_after, sample["refusal_key"]]):
 		return {}
-	if not _check(bool(sample["hlod_active"]) and str(sample["cull_route_uid"]) == CPU_ROUTE, "LOD-off over the cap left the HLOD route"):
+	# The world keeps drawing its complete leaves cut on the HLOD route.
+	if not _check(int(sample["hlod_selected_splats"]) == 8 and int(sample["hlod_selected_parents"]) == 0 and int(sample["hlod_world_draw_records"]) > 0, "LOD-off after the refusal did not draw the complete leaves cut"):
 		return {}
-	if not _check(str(sample["hlod_last_refusal_reason"]) == "hlod_lod_off_leaves_not_admitted" and int(sample["hlod_refused_views"]) > refused_views_before, "LOD-off refusal is not counted as a refused view"):
+	if not _check(bool(sample["hlod_active"]) and str(sample["cull_route_uid"]) == CPU_ROUTE, "LOD-off after the refusal left the HLOD route"):
 		return {}
 	return sample
 
@@ -1288,8 +1337,9 @@ func _wi_run_mode(mode: String) -> bool:
 	if not _check(int(moved["hlod_instance_row_reuploads"]) >= reuploads_before + 2 * WI_FRAMES, "%s: moving nodes did not take the row re-upload path (%d -> %s)" % [mode, reuploads_before, moved["hlod_instance_row_reuploads"]]):
 		return false
 	summary["after_motion"] = moved
-	# Budget phase: the view's splat cap lowered so half of it holds 3 of the 8 objects. The rest are refused whole, the
-	# counters move, the world keeps drawing within the caps minus the reserve.
+	# Budget phase: the view's splat cap lowered so it holds only some of the 8 objects (half of it would hold 3; the
+	# objects' share is the cap minus the world's coarsest cut). The rest are refused whole, the counters move, the world
+	# keeps drawing within the caps minus the reserve.
 	var cap := WI_INSTANCE_SPLATS * 6 + 10
 	var refusal_frames_before := int(moved["hlod_instance_reserve_refusal_frames"])
 	for n in nodes:
@@ -1313,13 +1363,23 @@ func _wi_run_mode(mode: String) -> bool:
 	for key in WI_FRAME_KEYS:
 		if not _check(budget.has(key), "%s budget: missing renderer field %s" % [mode, key]):
 			return false
-	if not _check(int(budget["hlod_instance_admitted_objects"]) == 3 and int(budget["hlod_instance_refused_objects"]) == 5 and int(budget["hlod_instance_draw_records"]) == 3, "%s budget: admitted=%s refused=%s instance records=%s (expected 3/5/3)" % [mode, budget["hlod_instance_admitted_objects"], budget["hlod_instance_refused_objects"], budget["hlod_instance_draw_records"]]):
+	# PR-11a-3c2 (plan section 2.2, C-M5): objects first, the world's validated coarsest cut as the floor. The objects get
+	# cap - world_min, not half of the cap; the wall's coarsest cut is far below half, so more than 3 objects fit.
+	if not _check(budget.has("hlod_world_min_splats"), "%s budget: missing renderer field hlod_world_min_splats" % mode):
+		return false
+	var world_min := int(budget["hlod_world_min_splats"])
+	if not _check(world_min > 0 and world_min < cap / 2 - WI_INSTANCE_SPLATS, "%s budget: the world's validated coarsest cut is %d (expected known and below half the cap minus one object)" % [mode, world_min]):
+		return false
+	var fit := mini(8, (cap - world_min) / WI_INSTANCE_SPLATS)
+	summary["budget_world_min_splats"] = world_min
+	summary["budget_objects_fit"] = fit
+	if not _check(fit > 3 and fit < 8 and int(budget["hlod_instance_admitted_objects"]) == fit and int(budget["hlod_instance_refused_objects"]) == 8 - fit and int(budget["hlod_instance_draw_records"]) == fit, "%s budget: admitted=%s refused=%s instance records=%s (expected %d/%d/%d from cap %d minus the world's cut %d)" % [mode, budget["hlod_instance_admitted_objects"], budget["hlod_instance_refused_objects"], budget["hlod_instance_draw_records"], fit, 8 - fit, fit, cap, world_min]):
 		return false
 	if not _check(int(budget["hlod_instance_reserve_refusal_frames"]) >= refusal_frames_before + 20, "%s budget: refusal-frame counter did not count" % mode):
 		return false
 	if not _check(int(budget["hlod_world_draw_records"]) > 0 and int(budget["hlod_selected_splats"]) > 0, "%s budget: the world stopped drawing" % mode):
 		return false
-	if not _check(int(budget["hlod_instance_reserve_splats"]) <= cap / 2 and int(budget["hlod_selected_splats"]) <= cap - int(budget["hlod_instance_reserve_splats"]), "%s budget: reserve %s / world %s exceed the caps" % [mode, budget["hlod_instance_reserve_splats"], budget["hlod_selected_splats"]]):
+	if not _check(int(budget["hlod_instance_reserve_splats"]) <= cap - world_min and int(budget["hlod_selected_splats"]) <= cap - int(budget["hlod_instance_reserve_splats"]), "%s budget: reserve %s / world %s exceed the caps" % [mode, budget["hlod_instance_reserve_splats"], budget["hlod_selected_splats"]]):
 		return false
 	if not _check(int(budget["sort_dispatches_frame"]) == 1, "%s budget: %s sorts" % [mode, budget["sort_dispatches_frame"]]):
 		return false

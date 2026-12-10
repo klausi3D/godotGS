@@ -673,6 +673,97 @@ void GPUSortingPipeline::_free_owned_resource(RenderingDevice *p_fallback_device
     device_manager->free_owned_resource(p_fallback_device, p_rid);
 }
 
+SortKeyConfig GPUSortingPipeline::_instance_sort_key_config() const {
+    // Honor project settings for key_bits so 32-bit perf wins are opt-in via
+    // project.godot (gpu_sorting/key_bits=32 or 64). The instance pipeline
+    // sorts globally by depth (no tile prefix), so tile_bits=0 and the depth
+    // half spans the full key width.
+    SortKeyConfig sort_key_config = SortKeyConfig::from_settings();
+    sort_key_config.tile_bits = 0;
+    sort_key_config.depth_bits = sort_key_config.key_bits;
+    // 32-bit depth-only keys MUST have tie-break to avoid flicker on coplanar
+    // splats (the 16/16 split in tile_binning.glsl gs_pack_sort_key handles
+    // this; without enable_tie_breaker the radix sort assumes stable input
+    // order, which the GPU atomic-emit path does not provide). 64-bit keys
+    // have plenty of bits for tie-break unconditionally.
+    sort_key_config.enable_tie_breaker = (sort_key_config.key_bits == 32);
+    return sort_key_config;
+}
+
+bool GPUSortingPipeline::estimate_buffer_bytes(uint32_t p_capacity, uint64_t &r_bytes) const {
+    r_bytes = 0;
+    const uint64_t padded = GaussianSplatting::get_sort_padding(MAX(p_capacity, 1u)).padded_elements;
+    uint64_t current = 0;
+    const bool known = get_allocated_buffer_bytes(current);
+    const uint64_t current_capacity = MAX<uint64_t>(get_max_elements(), sort_buffer_capacity);
+    if (!known || current_capacity == 0 || current == 0) {
+        // No sorter yet: keys (8 B), indices (4 B) and a radix sorter's ping-pong copies of both, per padded element.
+        r_bytes = padded * 24u;
+        return true;
+    }
+    r_bytes = (current * padded + current_capacity - 1u) / current_capacity;
+    return true;
+}
+
+bool GPUSortingPipeline::rebuild_sorter_beside(uint32_t p_capacity) {
+    if (!rd || !initialized) { return false; }
+    const uint32_t capacity = MAX(p_capacity, 1u);
+    // The new sorter first: the current one keeps sorting if this fails.
+    Ref<IGPUSorter> new_sorter = GPUSorterFactory::create_sorter(forced_sort_algorithm, rd, capacity, _instance_sort_key_config());
+    if (!new_sorter.is_valid()) {
+        GS_LOG_ERROR_DEFAULT(vformat("[GPUSortingPipeline] Failed to create a GPU sorter next to the current one (requested=%s)",
+                _sort_algorithm_label(forced_sort_algorithm)));
+        return false;
+    }
+    RID new_keys, new_indices;
+    uint32_t new_capacity = 0;
+    Vector<uint8_t> new_key_bytes, new_index_bytes;
+    if (manage_buffers) {
+        // The sizing ensure_buffers() applies: the padded requirement, at most the sorter's capacity.
+        uint32_t padded_required = next_power_of_2(capacity);
+        if (padded_required == 0) { padded_required = capacity; }
+        new_capacity = MAX(1u, MIN(padded_required, new_sorter->get_max_elements() > 0 ? new_sorter->get_max_elements() : padded_required));
+        if (!_resize_sort_byte_vectors(new_key_bytes, new_index_bytes, new_capacity, _get_sort_key_stride_bytes(), "rebuild_sorter_beside")) {
+            new_sorter->shutdown();
+            return false;
+        }
+        uint32_t *indices = reinterpret_cast<uint32_t *>(new_index_bytes.ptrw());
+        for (uint32_t i = 0; i < new_capacity; i++) { indices[i] = i; }
+        new_keys = rd->storage_buffer_create(new_key_bytes.size(), new_key_bytes);
+        new_indices = new_keys.is_valid() ? rd->storage_buffer_create(new_index_bytes.size(), new_index_bytes) : RID();
+        if (!new_keys.is_valid() || !new_indices.is_valid()) {
+            if (new_keys.is_valid()) { _free_owned_resource(rd, new_keys); }
+            if (new_indices.is_valid()) { _free_owned_resource(rd, new_indices); }
+            new_sorter->shutdown();
+            GS_LOG_WARN_DEFAULT("[GPUSortingPipeline] Sort buffers next to the current ones could not be allocated; the current ones stay");
+            return false;
+        }
+    }
+    // Both exist: retire the old ones (RD frees them once no frame in flight uses them) and install the new ones.
+    if (gpu_sorter.is_valid()) {
+        gpu_sorter->shutdown();
+    }
+    gpu_sorter = new_sorter;
+    sorter_needs_rebuild = false;
+    ++sorter_rebuilds;
+    if (manage_buffers) {
+        release_buffers(); // The old sort buffers and every pipeline/uniform set bound to them, as rebuild_sorter() does.
+        sort_resource_device = rd;
+        sort_buffer_capacity = new_capacity;
+        sort_key_bytes = new_key_bytes;
+        sort_index_bytes = new_index_bytes;
+        sort_keys_buffer = new_keys;
+        rd->set_resource_name(sort_keys_buffer, "GS_GPUSortingPipeline_SortKeysBuffer");
+        _track_resource(sort_keys_buffer, rd, true, "sort_keys_buffer");
+        sort_indices_buffer = new_indices;
+        rd->set_resource_name(sort_indices_buffer, "GS_GPUSortingPipeline_SortIndicesBuffer");
+        _track_resource(sort_indices_buffer, rd, true, "sort_indices_buffer");
+    }
+    GS_LOG_GPU_SORT_DEBUG(vformat("[GPUSortingPipeline] Sorter rebuilt next to the old one: algorithm=%s capacity=%d",
+            gpu_sorter->get_algorithm_name(), capacity));
+    return true;
+}
+
 void GPUSortingPipeline::rebuild_sorter(uint32_t p_capacity) {
     if (!rd) {
         sorter_needs_rebuild = false;
@@ -690,21 +781,7 @@ void GPUSortingPipeline::rebuild_sorter(uint32_t p_capacity) {
         gpu_sorter.unref();
     }
 
-    // Honor project settings for key_bits so 32-bit perf wins are opt-in via
-    // project.godot (gpu_sorting/key_bits=32 or 64). The instance pipeline
-    // sorts globally by depth (no tile prefix), so tile_bits=0 and the depth
-    // half spans the full key width.
-    SortKeyConfig sort_key_config = SortKeyConfig::from_settings();
-    sort_key_config.tile_bits = 0;
-    sort_key_config.depth_bits = sort_key_config.key_bits;
-    // 32-bit depth-only keys MUST have tie-break to avoid flicker on coplanar
-    // splats (the 16/16 split in tile_binning.glsl gs_pack_sort_key handles
-    // this; without enable_tie_breaker the radix sort assumes stable input
-    // order, which the GPU atomic-emit path does not provide). 64-bit keys
-    // have plenty of bits for tie-break unconditionally.
-    sort_key_config.enable_tie_breaker = (sort_key_config.key_bits == 32);
-
-    Ref<IGPUSorter> new_sorter = GPUSorterFactory::create_sorter(forced_sort_algorithm, rd, capacity, sort_key_config);
+    Ref<IGPUSorter> new_sorter = GPUSorterFactory::create_sorter(forced_sort_algorithm, rd, capacity, _instance_sort_key_config());
     if (!new_sorter.is_valid()) {
         GS_LOG_ERROR_DEFAULT(vformat("[GPUSortingPipeline] Failed to create GPU sorter (requested=%s)",
                 _sort_algorithm_label(forced_sort_algorithm)));
@@ -714,6 +791,7 @@ void GPUSortingPipeline::rebuild_sorter(uint32_t p_capacity) {
 
     gpu_sorter = new_sorter;
     sorter_needs_rebuild = false;
+    ++sorter_rebuilds; // PR-11a-3c2: render stat gpu_sorter_rebuilds counts sorters actually created.
 
     if (manage_buffers) {
         // Reallocate buffers to match new sorter capacity

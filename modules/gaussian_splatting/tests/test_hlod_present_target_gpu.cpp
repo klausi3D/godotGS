@@ -15,6 +15,7 @@
 #include "../core/gaussian_splat_manager.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
+#include "../core/gaussian_splat_hlod_tree.h"
 #include "../core/gaussian_splat_world_frame.h"
 #include "../interfaces/gpu_sorting_pipeline.h"
 #include "../io/gaussian_splat_world_io.h"
@@ -144,7 +145,9 @@ struct Scene {
 	String failure;
 
 	// p_world_resource: the world to submit instead of a resident one built from wall_data() (a loaded paged package).
-	Scene(bool p_world, bool p_object, const Ref<GaussianSplatWorld> &p_world_resource = Ref<GaussianSplatWorld>()) {
+	// p_world_max_splats: the world node's max_splat_count before its first submission (0: the node's default).
+	Scene(bool p_world, bool p_object, const Ref<GaussianSplatWorld> &p_world_resource = Ref<GaussianSplatWorld>(),
+			int p_world_max_splats = 0) {
 		if (!tree || !tree->get_root()) {
 			failure = "SceneTree root required";
 			return;
@@ -159,6 +162,7 @@ struct Scene {
 			}
 			world_node = memnew(GaussianSplatWorld3D);
 			world_node->set_auto_apply_on_ready(false);
+			if (p_world_max_splats > 0) { world_node->set_max_splat_count(p_world_max_splats); }
 			world_node->set_world(world);
 			tree->get_root()->add_child(world_node);
 		}
@@ -234,8 +238,11 @@ static String pump_until_active(SceneTree *p_tree, const Ref<GaussianSplatRender
 		return state.hlod_frame_active && state.hlod_reason == String("active") && p_renderer->has_rendered_content();
 	});
 	if (active.ready()) { return String(); }
-	return vformat("the HLOD route never became active on the present target (reason %s) %s",
-			p_renderer->get_resource_state().hlod_reason, active.describe());
+	const auto &state = p_renderer->get_resource_state();
+	return vformat("the HLOD route never became active on the present target (reason %s, last rebuild %s, builds %d, capacity %d, "
+				   "splat reserve %d) %s",
+			state.hlod_reason, state.hlod_last_rebuild_reason, int64_t(state.hlod_bundle_builds), int64_t(state.hlod_relative_capacity),
+			int64_t(state.hlod_route_splat_reserve), active.describe());
 }
 
 // Where path (b) stood when the route became active: its entries (resident_direct_entries, every entry into the resident
@@ -913,22 +920,24 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		CHECK_MESSAGE(!state.hlod_objects_only, what, ": the objects-only bundle outlived the world's");
 		CHECK_MESSAGE(state.resident_direct_entries == before.entries, what, ": path (b) was entered during the recovery");
 	}
-	// Owner decision 8: a bundle whose contract went stale (here the view's splat capacity changed) and whose rebuild failed
-	// in the same frame is never bound. The prepared bundle is not released first: the brake sees it, must not hold it, and
-	// (failure 4 refuses every bundle) leaves the frame empty.
+	// Owner decision 8: a bundle whose contract went stale and whose rebuild failed in the same frame is never bound. The
+	// prepared bundle is not released first: the brake sees it, must not hold it, and (failure 4 refuses every bundle) leaves
+	// the frame empty. PR-11a-3c2: the stale source is the quantization layout (the contract check's quantization branch);
+	// it was a max_splats change, which no longer rebuilds anything inside the route's splat reserve, and set_max_splats(1)
+	// is refused below the world's coarsest cut (5 splats).
 	{
-		const String what = "stale bundle (capacity change, failure 4)";
-		if (!state.has_hlod_prepared_bundle()) { FAIL("premise: a prepared bundle exists before the capacity change"); return; }
+		const String what = "stale bundle (quantization change, failure 4)";
+		if (!state.has_hlod_prepared_bundle()) { FAIL("premise: a prepared bundle exists before the quantization change"); return; }
 		const uint64_t brakes = state.hlod_emergency_brake_frames;
-		const int previous_max = renderer->get_max_splats();
+		const bool quantized_before = g_quantization_config.per_chunk_quantization;
 		renderer->test_set_hlod_publication_failure(4);
-		renderer->set_max_splats(1);
+		g_quantization_config.per_chunk_quantization = !quantized_before;
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
 		renderer->render_scene_instance(&view.render);
 		const int64_t lit = target.count_lit_pixels();
 		renderer->test_set_hlod_publication_failure(0);
-		renderer->set_max_splats(previous_max);
+		g_quantization_config.per_chunk_quantization = quantized_before;
 		CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes + 1, what, ": brake frames ", state.hlod_emergency_brake_frames - brakes,
 				" (", state.hlod_reason, ")");
 		CHECK_MESSAGE(state.hlod_emergency_brake_action == String("empty"), what, ": action ", state.hlod_emergency_brake_action,
@@ -1589,6 +1598,409 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	}
 	paged.unref();
 	DirAccess::remove_absolute(path);
+}
+
+// ---- PR-11a-3c2 (plan sections 2.2 and 5.2): max_splats on the HLOD route. ----
+
+// A resident world of BIG_WALL_SPLATS splats in a 55 x 20 grid at the wall's height, 4 m in front of the camera (the world's
+// rows), without a tree (its automatic in-core tree is baked at submission, C2b). More leaves than the world node's smallest
+// max_splat_count (gs::GS_MIN_MAX_SPLAT_COUNT, 1000), so a world node at that floor caps the world below its leaves.
+static const uint32_t BIG_WALL_SPLATS = 1100;
+static Ref<GaussianSplatWorld> big_wall_world() {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats;
+	splats.resize(BIG_WALL_SPLATS);
+	for (uint32_t i = 0; i < splats.size(); ++i) {
+		splats[i].position = Vector3(-0.5f + float(i % 55u) * (1.0f / 55.0f), 0.05f + float(i / 55u) * 0.0075f, -4.0f);
+		splats[i].scale = Vector3(0.03f, 0.03f, 0.03f);
+		splats[i].rotation = Quaternion();
+		splats[i].opacity = 0.75f;
+	}
+	LocalVector<Vector3> sh;
+	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(data);
+	return world;
+}
+
+// Sixty-four splats in four rows at the wall's height, baked with two splats per leaf (test_bake_hlod_small_leaf_fixture): a
+// multi-level tree of 64 leaves whose root holds far fewer.
+static const uint32_t SMALL_LEAF_WALL_SPLATS = 64;
+static const int RESERVE_ADMITTED = 8; // The max_splats the small-leaf world is admitted with (decision 10 case).
+static Ref<GaussianSplatWorld> small_leaf_wall_world() {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats;
+	splats.resize(SMALL_LEAF_WALL_SPLATS);
+	for (uint32_t i = 0; i < splats.size(); ++i) {
+		splats[i].position = Vector3(-0.5f + float(i % 16u) * 0.0625f, 0.08f + float(i / 16u) * 0.03f, -4.0f);
+		splats[i].scale = Vector3(0.0625f, 0.0625f, 0.0625f);
+		splats[i].rotation = Quaternion();
+		splats[i].opacity = 0.75f;
+	}
+	LocalVector<Vector3> sh;
+	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+	Ref<GaussianSplatRenderer> baker;
+	baker.instantiate();
+	return Ref<GaussianSplatWorld>(Object::cast_to<GaussianSplatWorld>(baker->test_bake_hlod_small_leaf_fixture(data).ptr()));
+}
+
+// The installed world's coarsest complete cut, read from the tree itself (independent of the validation): the root's own
+// payload. 0 when there is no root.
+static uint32_t root_splats(const Ref<GaussianSplatRenderer> &p_renderer) {
+	const Ref<GaussianSplatHlodRuntimeData> snapshot = p_renderer->get_resource_state().hlod_snapshot;
+	if (snapshot.is_null() || snapshot->nodes.is_empty() || snapshot->nodes[0].topology.parent != gs_hlod::kNoParent) { return 0; }
+	return snapshot->nodes[0].topology.payload_count;
+}
+
+// The route's sort, as the frame binds it: its buffers' RIDs and the sorter (re)creations (GPUSortingPipeline counter, each
+// of which re-creates the depth shader and pipeline).
+struct SortIdentity {
+	RID keys, indices;
+	uint64_t rebuilds = 0;
+	static SortIdentity of(const Ref<GaussianSplatRenderer> &p_renderer) {
+		const Ref<GPUSortingPipeline> &sorting = p_renderer->get_subsystem_state().sorting_pipeline;
+		SortIdentity out;
+		if (sorting.is_null()) { return out; }
+		const SortBufferHandles handles = sorting->get_buffer_handles();
+		out.keys = handles.keys_buffer;
+		out.indices = handles.indices_buffer;
+		out.rebuilds = sorting->get_sorter_rebuild_count();
+		return out;
+	}
+	bool same(const SortIdentity &p_other) const { return keys == p_other.keys && indices == p_other.indices && rebuilds == p_other.rebuilds; }
+};
+
+// One main-view frame on the cleared target; returns the lit pixels of the world's rows (-1: unreadable).
+static int64_t draw_world_rows(Scene &p_scene, const Ref<GaussianSplatRenderer> &p_renderer, View &p_view,
+		TestGaussianSplatting::GsTestPresentTarget &p_target) {
+	p_scene.tree->process(0.0);
+	if (!p_target.clear_to_black()) { return -1; }
+	p_renderer->render_scene_instance(&p_view.render);
+	return lit_pixels_in_rows(p_target, WORLD_ROWS_BEGIN, WORLD_ROWS_END);
+}
+
+static int64_t selected_splats(const Ref<GaussianSplatRenderer> &p_renderer) {
+	return int64_t(p_renderer->get_render_stats().get("hlod_selected_splats", -1));
+}
+
+// N-c2-0, N-c2-1 (#1631), N-c2-2 and N-c2-3. The validation agrees with the tree (the root's payload is the smallest valid
+// budget, one splat less is refused), and the frame's selector draws the world at exactly that budget. A max_splats change
+// inside the route's splat reserve rebuilds nothing: the sort's buffers and the sorter stay (RIDs, gpu_sorter_rebuilds), and
+// so does the bundle. A value below the coarsest cut is refused with its key: the old value stays, the world keeps drawing,
+// and repeating it costs nothing (one refusal counted). Before c2 every max_splats change rebuilt the sorter and its depth
+// pipeline, and a value below the coarsest cut was set and drew a broken world (#1631).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: max_splats inside the route's splat reserve rebuilds nothing, and a value below the coarsest cut is refused") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, false); // wall_data(): five splats, whose automatic tree's root holds them all.
+	const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+	if (renderer.is_null()) { FAIL("scene: ", scene.failure.is_empty() ? String("World3D did not obtain its shared renderer") : scene.failure); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const uint32_t root = root_splats(renderer);
+	const uint32_t leaves = state.hlod_snapshot.is_valid() ? state.hlod_snapshot->leaf_count : 0u;
+	if (root < 2 || root > 8 || root > leaves) {
+		FAIL("forcing premise: a tree whose root holds 2..8 splats, at most its leaves (root ", root, ", leaves ", leaves, ")");
+		return;
+	}
+	if (renderer->hlod_route_splat_reserve() == 0) { FAIL("forcing premise: the route fixed no splat reserve"); return; }
+
+	// N-c2-0: the validation's verdict at the boundary is the tree's.
+	String reason;
+	uint64_t selected = 0;
+	CHECK_MESSAGE(renderer->test_hlod_validate_splat_budget(root, reason, &selected), "the root's own budget is refused (", reason, ")");
+	CHECK_MESSAGE(selected == root, "the validation's cut at the root's budget holds ", selected, " splats, the root ", root);
+	CHECK_FALSE_MESSAGE(renderer->test_hlod_validate_splat_budget(root - 1, reason), "one splat below the root is accepted");
+	CHECK_MESSAGE(reason == String("max_splats_below_coarsest_cut"), "key ", reason);
+	CHECK_MESSAGE(renderer->test_hlod_validate_splat_budget(leaves, reason), "the leaves' budget is refused (", reason, ")");
+
+	const SortIdentity sort_before = SortIdentity::of(renderer);
+	const uint64_t builds = state.hlod_bundle_builds;
+	if (!sort_before.keys.is_valid()) { FAIL("forcing premise: the route's sort buffers are not allocated"); return; }
+	// N-c2-0 (frame side), N-c2-1 and N-c2-2: the frame's selector draws at the root's budget, at 8, and at 250000 and 250001.
+	for (const int budget : { int(root), 8, 250000, 250001 }) {
+		const String what = vformat("max_splats %d", budget);
+		renderer->set_max_splats(budget);
+		CHECK_MESSAGE(renderer->get_max_splats() == budget, what, ": not taken (", state.max_splats_last_refusal, ")");
+		for (int frame = 0; frame < 3; ++frame) {
+			const int64_t lit = draw_world_rows(scene, renderer, view, target);
+			CHECK_MESSAGE(lit > 0, what, " frame ", frame, ": the world's rows are not lit (", lit, ", reason ", state.hlod_reason, ")");
+			CHECK_MESSAGE((state.hlod_frame_active && state.hlod_reason == String("active")), what, " frame ", frame, ": reason ", state.hlod_reason);
+			CHECK_MESSAGE(state.hlod_world_draw_records > 0, what, " frame ", frame);
+			const int64_t drawn = selected_splats(renderer);
+			CHECK_MESSAGE((drawn > 0 && drawn <= budget), what, " frame ", frame, ": selected ", drawn);
+		}
+		const SortIdentity sort_after = SortIdentity::of(renderer);
+		CHECK_MESSAGE(sort_after.same(sort_before), what, ": the sort was rebuilt (sorter rebuilds +", sort_after.rebuilds - sort_before.rebuilds,
+				", keys ", sort_after.keys == sort_before.keys ? "kept" : "replaced", ")");
+		CHECK_MESSAGE(state.hlod_bundle_builds == builds, what, ": the bundle was rebuilt ", state.hlod_bundle_builds - builds, " times (",
+				state.hlod_last_rebuild_reason, ")");
+	}
+
+	// N-c2-3: below the coarsest cut, refused with its key; the repetition (a node re-applies its value every frame) is free.
+	{
+		const int before = renderer->get_max_splats();
+		const uint64_t refusals = state.max_splats_refusals;
+		for (int repeat = 0; repeat < 3; ++repeat) { renderer->set_max_splats(int(root) - 1); }
+		CHECK_MESSAGE(renderer->get_max_splats() == before, "the refused value was set: ", renderer->get_max_splats());
+		CHECK_MESSAGE(state.max_splats_last_refusal == String("max_splats_below_coarsest_cut"), "key ", state.max_splats_last_refusal);
+		CHECK_MESSAGE(state.max_splats_refusals == refusals + 1, "refusals +", state.max_splats_refusals - refusals, " for three identical calls");
+		CHECK_MESSAGE(String(renderer->get_render_stats().get("max_splats_last_refusal", "")) == String("max_splats_below_coarsest_cut"), "render stat");
+		const int64_t lit = draw_world_rows(scene, renderer, view, target);
+		CHECK_MESSAGE(lit > 0, "the world stopped drawing after the refusal (", lit, ", reason ", state.hlod_reason, ")");
+		CHECK_MESSAGE(SortIdentity::of(renderer).same(sort_before), "the refusal rebuilt the sort");
+	}
+}
+
+// N-c2-0, paged: the validation runs the frame's selector on the frame's residency (the streamer's resident mask). The root's
+// payload is the smallest valid budget; one splat less is refused (its nodes below the root: refused as below the coarsest
+// cut, or as missing residency where they are not streamed in). The frame draws at the root's budget.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: on a paged world the max_splats validation agrees with the root and the frame draws at its budget") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_budget_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+	if (paged.is_null()) {
+		FAIL("the V4 package could not be written or loaded as a paged world");
+		DirAccess::remove_absolute(path);
+		return;
+	}
+	{
+		Scene scene(true, false, paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+		View view(target);
+		const String failure = renderer.is_null() ? String("World3D did not obtain its shared renderer") : pump_until_active(scene.tree, renderer, view);
+		const uint32_t root = renderer.is_valid() ? root_splats(renderer) : 0u;
+		if (!failure.is_empty()) {
+			FAIL(failure);
+		} else if (!renderer->get_resource_state().hlod_streaming || root < 2) {
+			FAIL("forcing premise: a streamed paged world whose root holds at least two splats (root ", root, ")");
+		} else {
+			const auto &state = renderer->get_resource_state();
+			String reason;
+			uint64_t selected = 0;
+			CHECK_MESSAGE(renderer->test_hlod_validate_splat_budget(root, reason, &selected), "the root's own budget is refused (", reason, ")");
+			CHECK_MESSAGE(selected == root, "the validation's cut holds ", selected, " splats, the root ", root);
+			CHECK_FALSE_MESSAGE(renderer->test_hlod_validate_splat_budget(root - 1, reason), "one splat below the root is accepted");
+			CHECK_MESSAGE(reason.begins_with("max_splats_below_coarsest_cut"), "key ", reason);
+			renderer->set_max_splats(int(root));
+			CHECK_MESSAGE(renderer->get_max_splats() == int(root), "the root's budget was refused (", state.max_splats_last_refusal, ")");
+			for (int frame = 0; frame < 3; ++frame) {
+				const int64_t lit = draw_world_rows(scene, renderer, view, target);
+				CHECK_MESSAGE(lit > 0, "frame ", frame, ": the world's rows are not lit at the root's budget (", lit, ", reason ", state.hlod_reason, ")");
+				const int64_t drawn = selected_splats(renderer);
+				CHECK_MESSAGE((drawn > 0 && drawn <= int64_t(root)), "frame ", frame, ": selected ", drawn);
+			}
+		}
+	}
+	paged.unref();
+	DirAccess::remove_absolute(path);
+}
+
+// N-c2-4 and owner decision 10. The world (64 leaves) is admitted with max_splats 8 (set before its first publication), so its
+// splat reserve is the view's cap, 8. Raising max_splats above it builds a sort of the new reserve next to the old one when both fit the route's
+// limit: the value is taken, the sort is new (RIDs, one sorter rebuild), and the world draws in every frame of the change.
+// When the new sort does not fit next to the old one (the route limit lowered by the test hook), the value is refused with
+// max_splats_above_route_reserve and the old sort stays. A quality preset is all-or-nothing: refused, none of its fields
+// changes (max_splats, LOD, LOD bias, temporal coherence).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: max_splats above the route's splat reserve builds the sort next to the old one or is refused, and a refused preset changes nothing") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const Ref<GaussianSplatWorld> world = small_leaf_wall_world();
+	if (world.is_null() || !world->has_hlod_tree()) { FAIL("the small-leaf fixture could not be baked"); return; }
+	Scene scene(true, false, world);
+	const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+	if (renderer.is_null()) { FAIL("scene: ", scene.failure.is_empty() ? String("World3D did not obtain its shared renderer") : scene.failure); return; }
+	// Before the world's first publication (no reserve yet: max_splats is set as before c2), so its admission fixes the
+	// reserve from 8, the view's cap.
+	renderer->set_max_splats(RESERVE_ADMITTED);
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const uint32_t leaves = state.hlod_snapshot.is_valid() ? state.hlod_snapshot->leaf_count : 0u;
+	if (renderer->get_max_splats() != RESERVE_ADMITTED || renderer->hlod_route_splat_reserve() != uint32_t(RESERVE_ADMITTED) ||
+			leaves != SMALL_LEAF_WALL_SPLATS || root_splats(renderer) > uint32_t(RESERVE_ADMITTED)) {
+		FAIL("forcing premise: max_splats ", RESERVE_ADMITTED, " and a reserve of ", RESERVE_ADMITTED, " for a world of ", SMALL_LEAF_WALL_SPLATS,
+				" leaves (max_splats ", renderer->get_max_splats(), ", reserve ", renderer->hlod_route_splat_reserve(), ", leaves ", leaves,
+				", root ", root_splats(renderer), ")");
+		return;
+	}
+	// N-c2-0, the selector and not the root: with LOD off the only cut is every leaf, so one splat below the leaves is
+	// refused although it holds the root many times; with LOD on the root's budget is the boundary.
+	{
+		String reason;
+		CHECK_FALSE_MESSAGE(renderer->hlod_validate_splat_budget(leaves - 1, false, reason), "LOD off: one splat below the leaves is accepted");
+		CHECK_MESSAGE(reason.begins_with("max_splats_below_coarsest_cut"), "LOD off key ", reason);
+		CHECK_MESSAGE(renderer->hlod_validate_splat_budget(leaves, false, reason), "LOD off: the leaves' budget is refused (", reason, ")");
+		CHECK_MESSAGE(renderer->hlod_validate_splat_budget(root_splats(renderer), true, reason), "LOD on: the root's budget is refused (", reason, ")");
+		// The current pair again, so the objects' floor the frame reads is this world's at the current budget.
+		CHECK(renderer->hlod_validate_splat_budget(uint64_t(renderer->get_max_splats()), renderer->get_lod_enabled(), reason));
+		// c1 review m4: a sort growth is priced against the limit before it is allocated.
+		const SortIdentity sort_now = SortIdentity::of(renderer);
+		CHECK_MESSAGE(renderer->hlod_sort_growth_fits(SMALL_LEAF_WALL_SPLATS), "a growth to the leaves does not fit the real limit");
+		renderer->test_set_hlod_route_limit_override(1);
+		CHECK_FALSE_MESSAGE(renderer->hlod_sort_growth_fits(SMALL_LEAF_WALL_SPLATS * 64), "a growth over the limit is priced as fitting");
+		renderer->test_set_hlod_route_limit_override(0);
+		CHECK_MESSAGE(SortIdentity::of(renderer).same(sort_now), "pricing a growth allocated a sort");
+	}
+	const SortIdentity sort_before = SortIdentity::of(renderer);
+
+	// N-c2-4: a refused preset changes none of its fields.
+	{
+		auto &culler = renderer->get_subsystem_state().gpu_culler->get_config();
+		culler.temporal_coherence = true;
+		const float bias = renderer->get_lod_bias();
+		const bool lod = renderer->get_lod_enabled();
+		renderer->set_lod_bias(bias == 1.25f ? 1.75f : 1.25f); // Not a preset's bias.
+		const float bias_set = renderer->get_lod_bias();
+		renderer->test_set_hlod_route_limit_override(1); // No sort fits next to the old one.
+		renderer->set_quality_preset("performance"); // 250000 splats, LOD bias 1.5, no temporal coherence.
+		renderer->test_set_hlod_route_limit_override(0);
+		CHECK_MESSAGE(renderer->get_max_splats() == RESERVE_ADMITTED, "the refused preset set max_splats ", renderer->get_max_splats());
+		CHECK_MESSAGE(renderer->get_lod_bias() == bias_set, "the refused preset set the LOD bias ", renderer->get_lod_bias());
+		CHECK_MESSAGE(renderer->get_lod_enabled() == lod, "the refused preset changed LOD");
+		CHECK_MESSAGE(culler.temporal_coherence, "the refused preset turned temporal coherence off");
+		CHECK_MESSAGE(state.max_splats_last_refusal == String("quality_preset:max_splats_above_route_reserve"), "key ", state.max_splats_last_refusal);
+		CHECK_MESSAGE(SortIdentity::of(renderer).same(sort_before), "the refused preset rebuilt the sort");
+		renderer->set_lod_bias(bias);
+	}
+	// Decision 10, refused: the new sort does not fit next to the old one.
+	{
+		const uint64_t refusals = state.max_splats_refusals;
+		renderer->test_set_hlod_route_limit_override(1);
+		renderer->set_max_splats(RESERVE_ADMITTED + 4);
+		renderer->test_set_hlod_route_limit_override(0);
+		CHECK_MESSAGE(renderer->get_max_splats() == RESERVE_ADMITTED, "max_splats above the reserve was set although no sort fits: ", renderer->get_max_splats());
+		CHECK_MESSAGE(state.max_splats_last_refusal == String("max_splats_above_route_reserve"), "key ", state.max_splats_last_refusal);
+		CHECK_MESSAGE(state.max_splats_refusals == refusals + 1, "refusals +", state.max_splats_refusals - refusals);
+		CHECK_MESSAGE(renderer->hlod_route_splat_reserve() == uint32_t(RESERVE_ADMITTED), "the reserve moved: ", renderer->hlod_route_splat_reserve());
+		CHECK_MESSAGE(SortIdentity::of(renderer).same(sort_before), "the refused value rebuilt the sort");
+		const int64_t lit = draw_world_rows(scene, renderer, view, target);
+		CHECK_MESSAGE(lit > 0, "the world stopped drawing after the refusal (", lit, ", reason ", state.hlod_reason, ")");
+	}
+	// Decision 10, built next to the old sort: taken, a new sort, and the world draws in every frame until the new bundle stands.
+	{
+		const uint64_t beside = state.hlod_route_splat_reserve_beside_builds;
+		const uint64_t builds = state.hlod_bundle_builds;
+		renderer->set_max_splats(int(SMALL_LEAF_WALL_SPLATS));
+		CHECK_MESSAGE(renderer->get_max_splats() == int(SMALL_LEAF_WALL_SPLATS), "max_splats ", SMALL_LEAF_WALL_SPLATS, " was refused (", state.max_splats_last_refusal, ")");
+		CHECK_MESSAGE(renderer->hlod_route_splat_reserve() >= SMALL_LEAF_WALL_SPLATS, "the reserve did not grow: ", renderer->hlod_route_splat_reserve());
+		CHECK_MESSAGE(state.hlod_route_splat_reserve_beside_builds == beside + 1, "builds next to the old sort +",
+				state.hlod_route_splat_reserve_beside_builds - beside);
+		const SortIdentity sort_after = SortIdentity::of(renderer);
+		CHECK_MESSAGE((sort_after.keys != sort_before.keys && sort_after.indices != sort_before.indices), "the sort's buffers were not replaced");
+		CHECK_MESSAGE(sort_after.rebuilds == sort_before.rebuilds + 1, "sorter rebuilds +", sort_after.rebuilds - sort_before.rebuilds);
+		// #980: the published instance contract names the new sort before any frame runs (the old buffers are freed).
+		CHECK_MESSAGE((renderer->get_instance_pipeline_buffers().sort_key_buffer == sort_after.keys &&
+							  renderer->get_instance_pipeline_buffers().sort_value_buffer == sort_after.indices),
+				"the published contract still names the old sort");
+		int frames = 0, worldless = 0;
+		const auto regrown = TestGaussianSplatting::gs_pump_until([&]() {
+			const int64_t lit = draw_world_rows(scene, renderer, view, target);
+			if (lit <= 0 || state.hlod_world_draw_records == 0) { ++worldless; }
+			++frames;
+			return state.hlod_bundle_builds > builds && state.hlod_frame_active && state.hlod_reason == String("active") &&
+					state.hlod_relative_capacity >= SMALL_LEAF_WALL_SPLATS;
+		});
+		CHECK_MESSAGE(regrown.ready(), "the world's bundle never took the grown reserve (reason ", state.hlod_reason, ", builds +",
+				state.hlod_bundle_builds - builds, ", capacity ", int64_t(state.hlod_relative_capacity), ") ", regrown.describe());
+		CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " frames drew no world while the reserve grew");
+	}
+}
+
+// N-c2-5: a world submission whose max_splats its world's coarsest cut cannot hold is refused BEFORE anything of it is
+// installed: the old world keeps drawing (its rows lit, its snapshot installed), max_splats keeps its value, and the refusal
+// names the contract and its key.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a world submission whose max_splats is below its coarsest cut is refused and the old world keeps drawing") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, false);
+	const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+	if (renderer.is_null()) { FAIL("scene: ", scene.failure.is_empty() ? String("World3D did not obtain its shared renderer") : scene.failure); return; }
+	View view(target);
+	// The node's smallest cap and LOD off: the five-splat world holds its leaves cut under it.
+	scene.world_node->set_lod_enabled(false);
+	scene.world_node->set_max_splat_count(1000);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const Ref<GaussianSplatHlodRuntimeData> old_snapshot = state.hlod_snapshot;
+	const int old_max = renderer->get_max_splats();
+	const uint64_t refusals = state.max_splats_refusals;
+	if (old_snapshot.is_null() || renderer->get_lod_enabled()) { FAIL("forcing premise: the first world draws with LOD off"); return; }
+	const uint64_t builds = state.hlod_bundle_builds;
+	const SortIdentity sort_before = SortIdentity::of(renderer);
+	// The next world has 1100 leaves; with LOD off its cut is every leaf, which the contract's 1000 splats cannot hold.
+	scene.world_node->set_world(big_wall_world());
+	scene.world_node->apply_world();
+	for (int frame = 0; frame < 4; ++frame) {
+		const int64_t lit = draw_world_rows(scene, renderer, view, target);
+		CHECK_MESSAGE(lit > 0, "frame ", frame, ": the old world stopped drawing (", lit, ", reason ", state.hlod_reason, ")");
+		CHECK_MESSAGE(state.hlod_snapshot == old_snapshot, "frame ", frame, ": the refused world's snapshot was installed");
+	}
+	// Checked before anything was installed: the old bundle and its sort were never released, so nothing was rebuilt.
+	CHECK_MESSAGE(state.hlod_bundle_builds == builds, "the refused submission rebuilt the bundle (", builds, " -> ", state.hlod_bundle_builds, ")");
+	CHECK_MESSAGE(SortIdentity::of(renderer).same(sort_before), "the refused submission rebuilt the sort");
+	CHECK_MESSAGE(renderer->get_max_splats() == old_max, "max_splats moved to ", renderer->get_max_splats());
+	CHECK_MESSAGE(state.max_splats_refusals > refusals, "the refused submission was not counted");
+	CHECK_MESSAGE(state.max_splats_last_refusal == String("world_contract:max_splats_below_coarsest_cut"), "key ", state.max_splats_last_refusal);
+}
+
+// M-c2-4 (objects-only wiring): without a world, the objects-only bundle is sized from its splat reserve, so a max_splats
+// change inside it rebuilds neither the bundle nor the sort, and the objects keep drawing.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] present target: a max_splats change inside the objects-only bundle's splat reserve rebuilds nothing") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("SceneDirectorSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(false, true);
+	const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+	if (renderer.is_null()) { FAIL("scene: ", scene.failure.is_empty() ? String("the node did not obtain its renderer") : scene.failure); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	if (!state.hlod_objects_only || renderer->hlod_route_splat_reserve() == 0) { FAIL("forcing premise: an objects-only bundle with a splat reserve"); return; }
+	const SortIdentity sort_before = SortIdentity::of(renderer);
+	const uint64_t builds = state.hlod_bundle_builds;
+	for (const int budget : { 4, 6, 9 }) { // The object's four splats fit each (an object is drawn whole or not at all).
+		const String what = vformat("max_splats %d", budget);
+		renderer->set_max_splats(budget);
+		CHECK_MESSAGE(renderer->get_max_splats() == budget, what, ": refused (", state.max_splats_last_refusal, ")");
+		for (int frame = 0; frame < 2; ++frame) {
+			scene.tree->process(0.0);
+			if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
+			renderer->render_scene_instance(&view.render);
+			CHECK_MESSAGE(target.count_lit_pixels() > 0, what, " frame ", frame, ": the objects are not drawn (reason ", state.hlod_reason, ")");
+		}
+		CHECK_MESSAGE(state.hlod_bundle_builds == builds, what, ": the objects-only bundle was rebuilt ", state.hlod_bundle_builds - builds,
+				" times (", state.hlod_last_rebuild_reason, ")");
+		CHECK_MESSAGE(SortIdentity::of(renderer).same(sort_before), what, ": the sort was rebuilt");
+	}
 }
 
 } // namespace TestHlodPresentTarget

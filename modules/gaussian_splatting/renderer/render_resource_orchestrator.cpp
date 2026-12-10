@@ -127,7 +127,10 @@ void RenderResourceOrchestrator::create_gpu_resources_safe() {
 		if (resource_state.buffer_manager.is_valid() && resource_state.buffer_manager_initialized) {
 			const uint32_t current_capacity = resource_state.buffer_manager->get_buffer_capacity();
 			const uint32_t desired_capacity = static_cast<uint32_t>(MAX(0, local_performance_settings.max_splats));
-			needs_buffer_resize = desired_capacity > current_capacity;
+			// PR-11a-3c2 (plan section 2.2): on the HLOD route the sort is sized by the route's splat reserve K_res
+			// (refresh_gpu_sorter, RenderGpuSorting::rebuild_gpu_sorter_beside), not by max_splats; a max_splats change
+			// there resizes nothing here (the instance pipeline binds the sorting pipeline's buffers, not these).
+			needs_buffer_resize = renderer->hlod_route_splat_reserve() == 0 && desired_capacity > current_capacity;
 		}
 		if (!needs_buffer_resize) {
 			return; // Already initialized

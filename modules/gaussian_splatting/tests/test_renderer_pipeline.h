@@ -6286,6 +6286,17 @@ TEST_CASE("[GaussianSplatting][SceneTree] Render-thread dispatched setters apply
 	CHECK_MESSAGE(dispatcher->dispatch_count == 1, "an unchanged set_max_splats still dispatched to the render thread");
 	CHECK(dispatched->get_max_splats() == 777);
 
+	// PR-11a-3c2 (plan section 5.1): a value the render thread refused last (here latched directly; the refusal itself needs
+	// a world on the HLOD route, test_hlod_present_target_gpu.cpp) is refused again without a blocking round trip.
+	dispatched->last_refused_max_splats.store(555);
+	run_off_render_thread([](void *p_ud) {
+		static_cast<DispatchOrderProbe *>(p_ud)->renderer->set_max_splats(555);
+	}, probe);
+	CHECK_MESSAGE(dispatcher->dispatch_count == 1, "a refused set_max_splats value dispatched to the render thread again");
+	CHECK(dispatched->get_max_splats() == 777);
+	dispatched->clear_max_splats_refusal_latch();
+	CHECK(dispatched->last_refused_max_splats.load() == 0);
+
 	// force_sort_for_view (render_sorting_orchestrator.cpp)
 	run_off_render_thread([](void *p_ud) {
 		DispatchOrderProbe *p = static_cast<DispatchOrderProbe *>(p_ud);

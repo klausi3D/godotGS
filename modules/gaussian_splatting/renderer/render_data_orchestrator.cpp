@@ -704,7 +704,16 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
 	if (!p_snapshot.valid) {
 		return ERR_INVALID_PARAMETER;
 	}
-
+    // PR-11a-3c2 (plan section 2.2, K5): the state's max_splats and LOD mode are checked against its world's real cut as one
+    // pair BEFORE anything of it is installed; a pair the coarsest cut cannot hold changes nothing and is refused, keyed.
+    {
+        String reason;
+        if (!hlod_validate_contract_splat_budget(p_snapshot.hlod_snapshot, p_snapshot.max_splats, p_snapshot.lod_enabled, reason)) {
+            note_max_splats_refusal(MAX(1, p_snapshot.max_splats), "world_contract:" + reason);
+            return ERR_INVALID_PARAMETER;
+        }
+    }
+    clear_max_splats_refusal_latch(); // A new contract: values refused under the old one are asked again.
     // A failed/empty replacement must not leave a prepared route available to
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
     if (get_resource_state().hlod_snapshot != p_snapshot.hlod_snapshot) { release_hlod_resources(); }
@@ -712,6 +721,7 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
                 get_resource_state().hlod_auto_route_demotion) && p_snapshot.hlod_snapshot.is_valid()) {
         get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
     }
+	get_resource_state().hlod_budget_applying_contract = true; // Validated above as a pair: the setters do not re-check.
 	set_lod_enabled(p_snapshot.lod_enabled);
 	set_lod_bias(p_snapshot.lod_bias);
 	set_lod_max_distance(p_snapshot.lod_max_distance);
@@ -720,6 +730,7 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
 	set_opacity_multiplier(p_snapshot.opacity_multiplier);
 	set_streaming_config_overrides(p_snapshot.streaming_overrides);
 	set_max_splats(MAX(1, p_snapshot.max_splats));
+	get_resource_state().hlod_budget_applying_contract = false;
 	get_resource_state().hlod_view_splat_cap = p_snapshot.view_max_splats;
 	get_resource_state().hlod_view_splat_cap_clamped = p_snapshot.view_max_splats > 0 ? MAX(1, p_snapshot.max_splats) : 0;
 
@@ -794,6 +805,17 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 	// submission was constructed with, instead of a stale prior value.
 	_mark_streaming_route_policy_dirty();
 	_refresh_streaming_route_policy_cache();
+    // PR-11a-3c2 (plan section 2.2, K5): the contract's max_splats and LOD mode are checked against its world's real cut as
+    // one pair BEFORE anything of it is installed (install_snapshot below); a pair the coarsest cut cannot hold changes
+    // nothing and the submission is refused (the director rolls it back), keyed in max_splats_last_refusal.
+    {
+        String reason;
+        if (!hlod_validate_contract_splat_budget(p_contract.hlod_snapshot, p_contract.max_splats, p_contract.lod_enabled, reason)) {
+            note_max_splats_refusal(MAX(1, p_contract.max_splats), "world_contract:" + reason);
+            return ERR_INVALID_PARAMETER;
+        }
+    }
+    clear_max_splats_refusal_latch(); // A new contract: values refused under the old one are asked again.
     // A failed/empty replacement must not leave a prepared route available to
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
     if (get_resource_state().hlod_snapshot != p_contract.hlod_snapshot) { release_hlod_resources(); }
@@ -802,6 +824,7 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
                 get_resource_state().hlod_auto_route_demotion) && p_contract.hlod_snapshot.is_valid()) {
         get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
     }
+	get_resource_state().hlod_budget_applying_contract = true; // Validated above as a pair: the setters do not re-check.
 	set_lod_enabled(p_contract.lod_enabled);
 	set_lod_bias(p_contract.lod_bias);
 	set_lod_max_distance(p_contract.lod_max_distance);
@@ -810,6 +833,7 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 	set_opacity_multiplier(p_contract.opacity_multiplier);
 	set_streaming_config_overrides(p_contract.streaming_overrides);
 	set_max_splats(MAX(1, p_contract.max_splats));
+	get_resource_state().hlod_budget_applying_contract = false;
 	get_resource_state().hlod_view_splat_cap = p_contract.view_max_splats;
 	get_resource_state().hlod_view_splat_cap_clamped = p_contract.view_max_splats > 0 ? MAX(1, p_contract.max_splats) : 0;
 

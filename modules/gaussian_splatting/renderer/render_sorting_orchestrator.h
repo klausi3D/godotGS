@@ -34,6 +34,9 @@ public:
 	explicit RenderSortingOrchestrator(const Dependencies &p_dependencies);
 
 	void refresh_gpu_sorter(const char *p_context);
+	// PR-11a-3c2, owner decision 10: builds a sorter of p_capacity next to the current one (GPUSortingPipeline::
+	// rebuild_sorter_beside) and republishes the instance contract's sort RIDs (#980). False: nothing changed.
+	bool rebuild_gpu_sorter_beside(uint32_t p_capacity, const char *p_context);
 	void initialize_sorting();
 	Array run_sort_benchmark(const PackedInt32Array &p_sizes);
 	void benchmark_sorting_performance();

@@ -84,6 +84,34 @@ inline const char *object_admission_refusal_reason(const ObjectAdmission &p_admi
 	return "hlod_instance_over_route_budget";
 }
 
+// PR-11a-3c2 (plan section 2.2, owner decision 10): why a max_splats value (set_max_splats, a quality preset, LOD off, a
+// world contract) was refused on the HLOD route. The old value stays. tests/ci/test_hlod_refusal_table.py derives the keys
+// from the literal returns below.
+enum class MaxSplatsRefusal {
+	NONE,
+	// The world's coarsest complete cut (the production selector, frustum off, every node visible; LOD off: every leaf)
+	// does not fit the value.
+	BELOW_COARSEST_CUT,
+	// As above, but because the nodes the coarsest cut needs are not resident (a paged world before its children stream).
+	BELOW_COARSEST_CUT_MISSING_RESIDENCY,
+	// Above the route's splat reserve K_res, and a sort of the new reserve next to the old one does not fit the limit.
+	ABOVE_ROUTE_RESERVE,
+};
+
+inline const char *max_splats_refusal_reason(MaxSplatsRefusal p_refusal) {
+	switch (p_refusal) {
+		case MaxSplatsRefusal::BELOW_COARSEST_CUT:
+			return "max_splats_below_coarsest_cut";
+		case MaxSplatsRefusal::BELOW_COARSEST_CUT_MISSING_RESIDENCY:
+			return "max_splats_below_coarsest_cut:missing_residency";
+		case MaxSplatsRefusal::ABOVE_ROUTE_RESERVE:
+			return "max_splats_above_route_reserve";
+		case MaxSplatsRefusal::NONE:
+			break;
+	}
+	return nullptr;
+}
+
 } // namespace gs_hlod_budget
 
 #endif // GS_HLOD_BUDGET_CLASSES_H

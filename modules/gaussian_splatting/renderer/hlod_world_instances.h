@@ -7,6 +7,7 @@
 #include "core/math/vector3.h"
 #include "hlod_bundle_rows.h"
 #include "hlod_drawn_node.h"
+#include "sorting_contract.h"
 
 #include <algorithm>
 #include <cmath>
@@ -162,14 +163,23 @@ inline uint64_t bundle_bytes(uint64_t p_node_count, uint64_t p_records, bool p_r
 			6 * sizeof(uint32_t) + 2 * sizeof(GaussianSplatting::IndirectDispatchLayout);
 }
 
-// The world's share of a splat cap: ceil(cap * F). The objects' share is the rest.
+// The world's share of a splat cap: ceil(cap * F). The objects' share is the rest. PR-11a-3c2: only the fallback of a
+// world whose coarsest cut is not known yet (WORLD_MIN_UNKNOWN below); a validated world keeps its coarsest cut instead.
 inline uint64_t world_floor_splats(uint64_t p_cap) {
 	return (p_cap * WORLD_FLOOR_NUMERATOR + WORLD_FLOOR_DENOMINATOR - 1u) / WORLD_FLOOR_DENOMINATOR;
 }
+// PR-11a-3c2 (plan section 2.2, C-M5): the world keeps the splats of its coarsest complete cut (splats_min, what the
+// renderer's validation selected with the production selector, GaussianSplatRenderer::hlod_validate_splat_budget); the
+// objects may take everything else of the cap ("objects first, the world's cut as the floor"). WORLD_MIN_UNKNOWN: no
+// validated cut for this world yet, so the fixed floor F above protects it.
+constexpr uint64_t WORLD_MIN_UNKNOWN = UINT64_MAX;
+inline uint64_t world_keep_splats(uint64_t p_cap, uint64_t p_world_min) {
+	return p_world_min == WORLD_MIN_UNKNOWN ? world_floor_splats(p_cap) : MIN(p_cap, p_world_min);
+}
 // P0-absent mode (ADR one-route §12.7, PR-1): the floor protects the world cut. Without a world cut there is nothing to
 // protect, so the objects' share is the whole cap; applied anyway, it would silently halve every node-only scene.
-inline uint64_t object_share_splats(uint64_t p_cap, bool p_world_present = true) {
-	return p_world_present ? p_cap - world_floor_splats(p_cap) : p_cap;
+inline uint64_t object_share_splats(uint64_t p_cap, bool p_world_present = true, uint64_t p_world_min = WORLD_MIN_UNKNOWN) {
+	return p_world_present ? p_cap - world_keep_splats(p_cap, p_world_min) : p_cap;
 }
 inline double world_floor_records(double p_cap) {
 	return p_cap * double(WORLD_FLOOR_NUMERATOR) / double(WORLD_FLOOR_DENOMINATOR);
@@ -228,11 +238,37 @@ inline uint64_t world_need_splats(uint32_t p_leaf_count, int p_max_splats) {
 // object share of C), never above max(C, W). For an empty region it is PR1a's min(leaf_count, S).
 // P0 absent (`p_world_present` false, leaf_count 0): the rows may fill the whole view cap.
 inline uint32_t relative_capacity(uint32_t p_leaf_count, int p_max_splats, uint64_t p_view_cap, const InstanceRegion &p_region,
-		bool p_world_present = true) {
+		bool p_world_present = true, uint64_t p_world_min = WORLD_MIN_UNKNOWN) {
 	const uint64_t world = p_world_present ? world_need_splats(p_leaf_count, p_max_splats) : 0u;
 	const uint64_t view = MAX(MAX(p_view_cap, uint64_t(1)), world);
-	const uint64_t objects = MIN(p_region.row_splats, object_share_splats(view, p_world_present));
+	const uint64_t objects = MIN(p_region.row_splats, object_share_splats(view, p_world_present, p_world_min));
 	return uint32_t(MIN(MIN(world + objects, view), uint64_t(UINT32_MAX)));
+}
+
+// PR-11a-3c2 (plan section 2.2, K3): the route's splat reserve K_res. Fixed when a world (or an objects-only bundle) is
+// admitted: K_need = relative_capacity(...) without the instance tail (reserve_need below), then
+// K_res = ceil(K_need x 5/4) rounded up to the sort padding (sorting_contract.h get_sort_padding: the sort buffers are
+// that size anyway), never above the view cap C and never below K_need. Every bundle capacity, the sort buffers and the
+// overlap seed are sized from K_res, not from max_splats, so lowering max_splats and raising it by up to a quarter (and
+// objects that fill the tail) rebuild nothing. K_res sinks only with a new admission (another snapshot), never through
+// max_splats. Raising max_splats above K_res is a re-admission (owner decision 10, GaussianSplatRenderer).
+constexpr uint64_t SPLAT_RESERVE_NUMERATOR = 5;
+constexpr uint64_t SPLAT_RESERVE_DENOMINATOR = 4;
+inline uint32_t splat_reserve(uint64_t p_need, uint64_t p_view_cap) {
+	const uint64_t need = MIN<uint64_t>(MAX<uint64_t>(p_need, 1u), UINT32_MAX);
+	const uint64_t grown = MIN<uint64_t>((need * SPLAT_RESERVE_NUMERATOR + SPLAT_RESERVE_DENOMINATOR - 1u) / SPLAT_RESERVE_DENOMINATOR,
+			UINT32_MAX);
+	// get_sort_padding rounds to a power of two; above 2^31 that does not exist in 32 bits, so the grown value stands.
+	const uint64_t padded = grown > (uint64_t(1) << 31) ? grown : uint64_t(GaussianSplatting::get_sort_padding(uint32_t(grown)).padded_elements);
+	return uint32_t(MAX(need, MIN(padded, MAX<uint64_t>(p_view_cap, need))));
+}
+// The need K_res is sized from: the world's drawn budget plus the region's object splats (relative_capacity). The
+// streamed world's reserved tail is NOT counted: the tail is placed from the capacity (the page budget prices the sort and
+// scratch of the capacity), so counting it would make the capacity depend on itself. Objects the tail takes later fit the
+// reserve's quarter of headroom, or the in-place region refresh raises the reserve (a regrowth, no bundle rebuild).
+inline uint32_t reserve_need(uint32_t p_leaf_count, int p_max_splats, uint64_t p_view_cap, const InstanceRegion &p_region,
+		bool p_world_present, uint64_t p_world_min) {
+	return relative_capacity(p_leaf_count, p_max_splats, p_view_cap, p_region, p_world_present, p_world_min);
 }
 
 // #1472, the world's overlap-record seed: what a streamed or paged world's overlap storage is created with, before any
