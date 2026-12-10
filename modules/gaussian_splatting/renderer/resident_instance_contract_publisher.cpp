@@ -3746,6 +3746,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         ++state.hlod_frame_over_budget_frames;
         const bool allow_hold = state.hlod_route_ledger.live_bytes() <= g;
         state.hlod_frame_over_budget_held_frames += allow_hold ? 1u : 0u;
+        state.hlod_frame_over_budget_hold_frame = allow_hold ? frame : UINT64_MAX;
         state.hlod_reason = "hlod_frame_over_budget";
         return latch(hlod_emergency_brake(BrakeCause::FRAME_OVER_BUDGET, r_reason, allow_hold, true));
     }
@@ -5068,7 +5069,12 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // The route's sort mode before anything below prices or allocates the overlap storage (its key width depends on it),
     // and before prepare_hlod_scratch() requires it: no canonical frame sets it ahead of the route any more.
     tile->enter_hlod_route_sort_mode();
-    const uint64_t route_limit = hlod_route_limit_bytes(state, get_device_state().rd);
+    // PR-11a-3c4: a frame the publication held for FRAME_OVER_BUDGET (the route's live bytes fit G; the excess is bytes the
+    // device frees within its frame delay) draws with what it holds: those retiring bytes are not held against it, and it
+    // grows nothing (optional headroom 0 below). Without this the held frame refused here and drew nothing.
+    const bool budget_hold = state.hlod_frame_over_budget_hold_frame == get_frame_state().frame_counter;
+    const uint64_t route_limit = gs_hlod_budget::sat_add(hlod_route_limit_bytes(state, get_device_state().rd),
+            budget_hold ? state.hlod_route_ledger.retiring_bytes() : 0u);
     uint64_t route_bytes = 0;
     if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return fallback("resource_ledger_unavailable"); }
     state.device_vram_ledger.admit_device_bytes(route_bytes);
@@ -5093,7 +5099,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     }
     // The headroom an optional growth may spend: none while the device guard holds.
     auto optional_headroom = [&](uint64_t p_mandatory) -> uint64_t {
-        return device_guard ? 0u : ResidentAtlasBudget::hlod_optional_growth_headroom(route_limit, route_bytes, p_mandatory);
+        return device_guard || budget_hold ? 0u : ResidentAtlasBudget::hlod_optional_growth_headroom(route_limit, route_bytes, p_mandatory);
     };
     // #1472: the world's overlap seed, from its drawn budget and no longer from every leaf; the same value at every use
     // below and in provision_hlod_route_frame().
@@ -5495,7 +5501,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     auto &bundle = state.hlod_relative;
     if (world_present) {
         snapshot.budget = gs_hlod_runtime::ResidencyBudget();
-        snapshot.budget.physical_bytes = state.device_vram_ledger.headroom();
+        // A FRAME_OVER_BUDGET hold (above): the retiring bytes are not held against this view's histories either.
+        snapshot.budget.physical_bytes = gs_hlod_budget::sat_add(state.device_vram_ledger.headroom(),
+                budget_hold ? state.hlod_route_ledger.retiring_bytes() : 0u);
         snapshot.assets.resize(1);
         snapshot.instances.resize(1);
         if (state.hlod_streaming) {

@@ -892,7 +892,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			" (action ", state.hlod_emergency_brake_action, ")");
 	CHECK(state.hlod_emergency_brake_reason == String("hlod_emergency_brake:frame_over_budget"));
 	CHECK_MESSAGE(state.hlod_emergency_brake_action == String("held"), "action ", state.hlod_emergency_brake_action);
-	MESSAGE("N-c4-3: held frame world rows lit ", light.world, ", object rows lit ", light.object);
+	CHECK_MESSAGE(light.world > 0, "the held frame drew no world (reason ", state.hlod_reason, ")");
+	CHECK_MESSAGE(light.object > 0, "the held frame drew no objects (reason ", state.hlod_reason, ")");
 	const auto active = TestGaussianSplatting::gs_pump_until([&]() {
 		const FrameLight next = render_frame(scene.tree, renderer, target, view);
 		return state.hlod_frame_active && next.world > 0;

@@ -354,6 +354,7 @@ struct ResourceState {
     // FRAME_OVER_BUDGET (C-B3): frames whose route-owned bytes exceeded G at publication, and of them the ones held.
     uint64_t hlod_frame_over_budget_frames = 0;
     uint64_t hlod_frame_over_budget_held_frames = 0;
+    uint64_t hlod_frame_over_budget_hold_frame = UINT64_MAX; // The frame a FRAME_OVER_BUDGET hold applies to (prepare_hlod_frame).
     // The streamed pool's reserve G - W as last applied, and the G it was applied under (two-sided hysteresis, P-M8).
     uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
     uint64_t hlod_pool_reserve_g = 0;
