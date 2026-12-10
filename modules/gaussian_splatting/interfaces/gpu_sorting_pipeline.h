@@ -184,6 +184,12 @@ public:
     // Statistics
     uint32_t get_sort_buffer_capacity() const { return sort_buffer_capacity; }
     bool get_allocated_buffer_bytes(uint64_t &r_bytes) const;
+    // PR-11a-3c3 review P-M3: bytes of adopted external sort buffers (the GPU buffer manager's), which
+    // get_allocated_buffer_bytes() leaves out. The HLOD route counts them as its SORT bytes while it sorts in them.
+    uint64_t get_external_sort_buffer_bytes() const {
+        return (sort_keys_external ? uint64_t(sort_buffer_capacity) * sizeof(uint32_t) * 2u : 0u) +
+                (sort_indices_external ? uint64_t(sort_buffer_capacity) * sizeof(uint32_t) : 0u);
+    }
     uint32_t get_local_buffer_capacity() const { return local_sort_buffer_capacity; }
     bool are_buffers_external() const { return sort_keys_external || sort_indices_external; }
     // PR-11a-3c2 (plan section 2.2): sorters this pipeline actually created (render stat gpu_sorter_rebuilds). A rebuild

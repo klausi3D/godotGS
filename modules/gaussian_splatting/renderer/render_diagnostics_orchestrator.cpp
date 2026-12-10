@@ -1819,6 +1819,10 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_route_device_bytes"] = int64_t(resource_state.hlod_device_bytes_last);
         stats["hlod_route_measure_usec_last"] = int64_t(resource_state.hlod_route_measure_usec_last);
         stats["hlod_route_measure_usec_max"] = int64_t(resource_state.hlod_route_measure_usec_max);
+        stats["hlod_route_measure_frame_usec"] = int64_t(resource_state.hlod_route_measure_prev_frame_usec);
+        stats["hlod_route_measure_frame_calls"] = int64_t(resource_state.hlod_route_measure_prev_frame_calls);
+        stats["hlod_device_guard_grid_resizes"] = int64_t(resource_state.hlod_device_guard_grid_resizes);
+        stats["hlod_route_measure_frame_usec_max"] = int64_t(resource_state.hlod_route_measure_frame_usec_max);
         Dictionary sources;
         for (uint32_t i = 0; i < RouteOwnedLedger::SOURCE_COUNT; ++i) {
             sources[RouteOwnedLedger::source_name(RouteOwnedLedger::Source(i))] = int64_t(route.live_bytes(RouteOwnedLedger::Source(i)));

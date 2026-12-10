@@ -82,6 +82,8 @@ public:
 		return uint64_t(row_cast_capacity) * sizeof(uint32_t) + (deformation_buffer.is_valid() ? sizeof(DeformationUniform) : 0) +
 				uint64_t(view_draw_capacity) * sizeof(DrawnNodeGPU);
 	}
+	// Bytes of owned buffers freed so far (monotonic): the HLOD route ledger retires them for the device's frame delay.
+	uint64_t get_freed_buffer_bytes() const { return freed_buffer_bytes; }
 
 private:
 	bool _ensure_shader(RenderingDevice *p_device, bool p_quantized, String &r_error);
@@ -115,6 +117,7 @@ private:
 	// through its owner, on device replacement, or on a failed upload.
 	RID view_draw_buffer;
 	uint32_t view_draw_capacity = 0;
+	uint64_t freed_buffer_bytes = 0;
 	GaussianSplatting::BufferOwnership view_draw_owner;
 };
 

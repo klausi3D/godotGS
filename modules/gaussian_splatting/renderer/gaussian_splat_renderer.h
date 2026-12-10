@@ -2423,6 +2423,8 @@ public:
     void test_set_hlod_foreign_device_bytes(int64_t p_bytes);
     // The route-owned peak since the last reset (and the reset itself); the classes of the installed world's admission.
     void test_reset_hlod_route_peak();
+    // Review P-M3: the GPU buffer manager's sort buffers the route's sorter has adopted (counted as SORT while adopted).
+    uint64_t test_get_hlod_external_sort_bytes() const;
     // #1674: adds `p_splats` to the frame's draw-list splat count before the capacity check (0 = off), so a test forces the
     // capacity/contract mismatch without a mutation.
     void test_set_hlod_capacity_skew(int64_t p_splats);

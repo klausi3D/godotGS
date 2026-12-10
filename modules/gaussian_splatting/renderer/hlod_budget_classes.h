@@ -260,6 +260,13 @@ struct WorldDecision {
 	WorldAdmission kind = WorldAdmission::UNKNOWN;
 	WorldRefusal refusal = WorldRefusal::NONE;
 	Classes classes;
+	// The G setting (MiB) and source this decision was priced under; applied only with the decision (review K-M1: the
+	// admission itself changes no state). -1: no setting was read (no device).
+	int64_t g_setting_mb = -1;
+	BudgetSource g_source = BudgetSource::DEVICE_LIMIT;
+	// What one pool record costs (review P-M1): its atlas stride and its per-record frame scratch.
+	uint64_t pool_stride_bytes = 0;
+	uint64_t pool_scratch_bytes_per_record = 0;
 };
 
 // Whole -> stream is decided by the class alone; stream -> whole needs the whole bundle next to a minimal streamer with a

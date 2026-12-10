@@ -147,6 +147,8 @@ public:
     uint64_t get_hlod_route_buffer_bytes() const;
     uint64_t get_hlod_route_buffer_retired_bytes() const;
     uint64_t get_hlod_texture_freed_bytes() const { return hlod_texture_freed_bytes; }
+    // Live bytes as of the last reconcile (get_hlod_texture_byte_upper_bound), without reconciling again (review P-m2).
+    uint64_t get_hlod_texture_live_bytes_unreconciled() const { return hlod_texture_ledger_valid ? hlod_texture_bytes : 0u; }
     uint64_t get_hlod_scratch_retired_bytes() const { return hlod_scratch_retired_bytes; }
     // The frame scratch held now (device ledger attribution, BV-11).
     uint64_t get_hlod_scratch_live_bytes() const {

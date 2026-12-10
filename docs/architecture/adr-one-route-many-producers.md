@@ -1156,7 +1156,9 @@ no owner decision.
   render stats.
 - **Device guard.** When the device-wide reading exceeds `L`:
   - optional growth is 0;
-  - a larger grid resize holds (`hlod_device_guard_hold`, a view-only refusal);
+  - a larger view grid is still resized, priced against `G` like any view (review round 1, K-m1:
+    the grid must equal the view, so holding it left the view empty);
+    `hlod_device_guard_grid_resizes` counts these;
   - `hlod_device_guard_frames` counts the frames, with one warning.
 
   It never refuses the world or the objects.
@@ -1167,7 +1169,28 @@ no owner decision.
 - **c1 review m1.** A changed world source over the CPU limit no longer brakes when the new snapshot
   alone fits the CPU limit. The release-first retry also applies to the CPU limit, because the kept
   snapshot is released together with the kept bundle.
+- **Review round 1 (fixes over the c3 commit).**
+  - The admission is pure: it returns the `G` setting and source it priced under, and only
+    `apply_hlod_world_admission()` takes them over and configures the ledger (K-M1).
+  - The admission no longer needs the tile renderer: a first load on a renderer that has not drawn
+    yet is admitted at install (view priced at the screen or project viewport size). A world
+    admitted only at its first RD frame and refused there continues that frame as objects-only, and
+    the editor refreshes the node's configuration warning when the reason changes (K-M2).
+  - The compositor's HLOD scratch and the splat shadow caster report freed bytes; the ledger retires
+    them for the frame delay like the other sources. The GPU buffer manager's sort buffers count as
+    `SORT` while the route's sorter has adopted them (the objects-only route does), and `F` prices
+    them (K-M3, P-M3). The tile resolve's fallback textures were already recorded as route textures.
+  - A pool record is priced with its per-record frame scratch: the pool's atlas share of `W` is
+    `W x stride / (stride + scratch per record)` (P-M1, partly).
+  - The peak resets with every install; a device change clears the ledger (K-m4).
+  - The measurement's cost per frame is published as sum and call count of the last completed frame
+    (`hlod_route_measure_frame_usec`, `_calls`); the second reconcile in the measurement is gone (P-m2).
 - **Remaining** (not changed by c3):
+  - Shadow caster coverage is not measured by N-c3-4 (no light casts splat shadows in its scene);
+    owner #1613.
+  - P-M1 in full (page bookkeeping in the pool price, `G - (O + F not in the ledger)` instead of
+    `G - live`, the object region subtracted once), P-m6 (`R_F = max(seed, measured need)`) and K-m3
+    (sort priced at the reserve, the 48 B/px estimate derived) are open; owner #1613.
   - Release-first rebuilds still load their streamed world in place. This is a physical limit:
     old + new do not fit.
   - The 600-frame end of a candidate that cannot finish still commits as before c1. It is a last

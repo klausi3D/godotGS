@@ -304,6 +304,16 @@ struct ResourceState {
     mutable uint64_t hlod_device_bytes_last = 0;
     mutable uint64_t hlod_route_measure_usec_last = 0;
     mutable uint64_t hlod_route_measure_usec_max = 0;
+    // Review P-m2: the measurement's cost per frame (sum and calls of the frame in progress; the last completed frame's
+    // published), and review K-m4: the device the ledger counts for (a device change clears it).
+    mutable uint64_t hlod_route_measure_frame = UINT64_MAX;
+    mutable uint64_t hlod_route_measure_frame_usec = 0;
+    mutable uint64_t hlod_route_measure_frame_calls = 0;
+    mutable uint64_t hlod_route_measure_prev_frame_usec = 0;
+    mutable uint64_t hlod_route_measure_prev_frame_calls = 0;
+    mutable uint64_t hlod_route_measure_frame_usec_max = 0;
+    mutable uint64_t hlod_route_ledger_device = 0;
+    uint64_t hlod_device_guard_grid_resizes = 0; // Review K-m1: view grids resized under the device guard (never held).
     // PR-11a-3c3 (plan section 2.3): the route budget G (gs_hlod_budget::route_budget), the setting it was read from, and the
     // admission of the installed world against it (classes, kind, reason). Main thread at install (the existing contract
     // pattern), render thread in frames.
@@ -347,6 +357,8 @@ struct ResourceState {
     // The streamed pool's reserve G - W as last applied, and the G it was applied under (two-sided hysteresis, P-M8).
     uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
     uint64_t hlod_pool_reserve_g = 0;
+    uint64_t hlod_budget_pool_stride_bytes = 0; // Review P-M1: a pool record's atlas stride and per-record scratch.
+    uint64_t hlod_budget_pool_scratch_bytes_per_record = 0;
     bool hlod_device_guard_warned = false;
     // The prepared bundle's director generations (renderer/hlod_bundle_rows.h): the row generation names the uploaded row
     // content (a change re-uploads the rows), the asset-set generation what the bundle packs (a change rebuilds it).

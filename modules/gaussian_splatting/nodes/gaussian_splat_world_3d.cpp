@@ -1,4 +1,6 @@
 #include "gaussian_splat_world_3d.h"
+
+#include "core/config/engine.h"
 #include "gaussian_splat_node_3d.h"
 
 #include "../core/gaussian_splat_scene_director.h"
@@ -318,6 +320,9 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             // One-route PR-8: the HLOD route places the world by this node's transform, so it follows every change
             // (NOTIFICATION_TRANSFORM_CHANGED below).
             set_notify_transform(true);
+            // PR-11a-3c3 review K-M2: an admission decided at the first RenderingDevice frame (after the submission) updates
+            // the editor's configuration warning; only the editor shows them.
+            if (Engine::get_singleton()->is_editor_hint()) { set_process_internal(true); }
             if (RenderingServer *rs = RS::get_singleton()) {
                 const Callable callback = callable_mp(this, &GaussianSplatWorld3D::_on_frame_pre_draw);
                 if (!rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->connect(SNAME("frame_pre_draw"), callback); }
@@ -465,6 +470,14 @@ void GaussianSplatWorld3D::_notification(int p_what) {
         } break;
         case NOTIFICATION_PROCESS: {
             _notification_process();
+        } break;
+        case NOTIFICATION_INTERNAL_PROCESS: {
+            const Ref<GaussianSplatRenderer> current = get_renderer();
+            const String reason = current.is_valid() ? current->get_hlod_world_admission_reason() : String();
+            if (reason != admission_warning_reason) {
+                admission_warning_reason = reason;
+                update_configuration_warnings();
+            }
         } break;
         default:
             break;
@@ -1256,6 +1269,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     // and the authored payload.
     _refresh_render_instance_placement();
     _ensure_renderer();
+    admission_warning_reason = renderer.is_valid() ? renderer->get_hlod_world_admission_reason() : String();
     update_configuration_warnings(); // PR-11a-3c3: the route budget's admission of this submission.
 }
 

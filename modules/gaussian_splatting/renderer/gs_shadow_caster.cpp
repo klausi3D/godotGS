@@ -46,6 +46,7 @@ GsSplatShadowCaster::~GsSplatShadowCaster() {
 void GsSplatShadowCaster::_free_row_cast_buffer() {
 	if (row_cast_buffer.is_valid() && row_cast_owner.device) {
 		row_cast_owner.device->free(row_cast_buffer);
+		freed_buffer_bytes += uint64_t(row_cast_capacity) * sizeof(uint32_t); // PR-11a-3c3 review K-M3: the route ledger retires it.
 	}
 	row_cast_buffer = RID();
 	row_cast_owner.clear();
@@ -123,6 +124,7 @@ Vector<String> GsSplatShadowCaster::payload_defines(bool p_quantized) {
 void GsSplatShadowCaster::_free_deformation_buffer() {
 	if (deformation_buffer.is_valid() && deformation_owner.device) {
 		deformation_owner.device->free(deformation_buffer);
+		freed_buffer_bytes += sizeof(DeformationUniform);
 	}
 	deformation_buffer = RID();
 	deformation_owner.clear();
@@ -159,6 +161,7 @@ bool GsSplatShadowCaster::_upload_deformation(RenderingDevice *p_device, const D
 void GsSplatShadowCaster::_free_view_draw_buffer() {
 	if (view_draw_buffer.is_valid() && view_draw_owner.device) {
 		view_draw_owner.device->free(view_draw_buffer);
+		freed_buffer_bytes += uint64_t(view_draw_capacity) * sizeof(DrawnNodeGPU);
 	}
 	view_draw_buffer = RID();
 	view_draw_owner.clear();
