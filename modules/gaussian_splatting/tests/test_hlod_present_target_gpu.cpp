@@ -2507,6 +2507,44 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	remove_world();
 }
 
+// #1674 (high priority): under the M-c2-1 mutation the route braked for a whole 10 s pump while its objects-only fallback
+// rebuilt bundles; the harness device was never submitted, so ~200,000 buffer clears piled into one draw graph and its flush
+// at teardown overflowed the Vulkan driver's stack-allocated barrier array (a segfault of the harness, not a GPU write past a
+// buffer: the frame path's capacity check refused every frame). The pump now ends a harness frame every
+// GS_PUMP_SUBMIT_INTERVAL frames, as the frame loop does on the main device. A pump that records a fresh, cleared and freed
+// buffer every frame, never reading back, shows it: a freed buffer is released only once its frame has ended, so without the
+// submissions every buffer of the pump is still held at its last frame.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a pump that never reads back still ends the harness frames, so one draw graph never holds the whole deadline (#1674)") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	if (!gs_device_utils::is_local_device(rd)) { FAIL("the --gs-gpu-test device is expected to be a local device"); return; }
+	constexpr uint32_t BUFFER_BYTES = 16u * 1024u;
+	constexpr int FRAMES = 16 * TestGaussianSplatting::GS_PUMP_SUBMIT_INTERVAL;
+	TestGaussianSplatting::gs_pump_end_harness_frames(); // Start from an ended frame.
+	const uint64_t before = rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS);
+	uint64_t held_at_last_frame = 0;
+	int frames = 0;
+	bool recorded = true;
+	const auto pumped = TestGaussianSplatting::gs_pump_until([&]() {
+		const RID buffer = rd->storage_buffer_create(BUFFER_BYTES);
+		recorded = recorded && buffer.is_valid() && rd->buffer_clear(buffer, 0, BUFFER_BYTES) == OK;
+		if (buffer.is_valid()) { rd->free(buffer); }
+		if (++frames < FRAMES) { return false; }
+		const uint64_t now = rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS);
+		held_at_last_frame = now > before ? now - before : 0;
+		return true;
+	}, 60ULL * 1000ULL * 1000ULL);
+	REQUIRE_MESSAGE(pumped.ready(), "the pump did not reach ", FRAMES, " frames ", pumped.describe());
+	CHECK_MESSAGE(recorded, "a frame could not create or clear its buffer");
+	// Freed buffers wait for their frame slot to come round again: at most get_frame_delay() + 1 slots of
+	// GS_PUMP_SUBMIT_INTERVAL frames each, plus the frames since the last submission. Without the submissions all FRAMES are held.
+	const uint64_t bound = uint64_t(rd->get_frame_delay() + 2u) * uint64_t(TestGaussianSplatting::GS_PUMP_SUBMIT_INTERVAL) * BUFFER_BYTES;
+	CHECK_MESSAGE(held_at_last_frame <= bound, "freed buffers still held at the pump's last frame: ", held_at_last_frame,
+			" bytes (", held_at_last_frame / BUFFER_BYTES, " buffers), bound ", bound, " of ", uint64_t(FRAMES) * BUFFER_BYTES,
+			" for the whole pump: the harness frames were not ended");
+	TestGaussianSplatting::gs_pump_end_harness_frames();
+}
+
 } // namespace TestHlodPresentTarget
 
 extern "C" int test_hlod_present_target_gpu_cpp_force_link() { return 0; }
