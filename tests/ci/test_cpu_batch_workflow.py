@@ -10,6 +10,7 @@ caught. Run directly or through `run_module_tests.py --guard-only`.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import tempfile
@@ -30,6 +31,18 @@ CPU_LABELS = {"self-hosted", "linux", "x64", "cpu"}
 def triggers(text: str) -> set[str]:
     block = re.search(r"(?ms)^on:\n(.*?)^\S", text)
     return set(re.findall(r"(?m)^  ([A-Za-z_]+):", block.group(1))) if block else set()
+
+
+def job_input_type(text: str) -> str:
+    block = re.search(r"(?ms)^      job:\n(.*?)^      \S", text)
+    found = re.findall(r"(?m)^        type: (\S+)$", block.group(1)) if block else []
+    return found[0] if len(found) == 1 else ""
+
+
+def job_block(text: str, job: str) -> list[str]:
+    lines = text.splitlines()
+    start, end = steps_parser.job_spans(lines)[job]
+    return lines[start:end]
 
 
 def job_options(text: str) -> list[str]:
@@ -65,8 +78,10 @@ class WorkflowContract(unittest.TestCase):
         self.assertEqual(triggers(self.text.replace("on:\n", "on:\n  push:\n", 1)), {"push", "workflow_dispatch"})
 
     def test_job_input_is_the_allow_list(self) -> None:
-        self.assertIn("        type: choice\n", self.text)
+        self.assertEqual(job_input_type(self.text), "choice")
         self.assertEqual(job_options(self.text), list(cpu_batch.ALLOWED_JOBS))
+        mutated = self.text.replace("        type: choice\n", "        type: string\n", 1)
+        self.assertEqual(job_input_type(mutated), "string")
 
     def test_no_expression_inside_run(self) -> None:
         self.assertEqual(expressions_in_run(self.text), [])
@@ -91,22 +106,37 @@ class WorkflowContract(unittest.TestCase):
         for name, (start, end) in steps_parser.job_spans(lines).items():
             with self.subTest(job=name):
                 self.assertTrue(steps_parser.job_timeout_minutes(lines[start:end])[1])
-        self.assertTrue(all(int(days) <= 7 for days in re.findall(r"retention-days: (\d+)", self.text)))
+        uploads = self.text.count("uses: actions/upload-artifact@")
+        days = [int(d) for d in re.findall(r"(?m)^ +retention-days: (\d+)$", self.text)]
+        self.assertEqual(uploads, 2)
+        self.assertEqual(len(days), uploads, "every upload needs its own retention-days")
+        self.assertTrue(all(1 <= d <= 7 for d in days))
 
     def test_skipped_or_failed_batch_reports_red(self) -> None:
         report = trust.parse_jobs(self.text.splitlines())["report"]
         self.assertEqual(report["runs_on"], ["ubuntu-latest"])
-        self.assertIn("always()", str(report["if"]))
-        self.assertIn('[ "$BATCH_RESULT" != "success" ]', self.text)
-        self.assertIn("exit 1", self.text.split("  report:", 1)[1])
+        self.assertEqual(str(report["if"]).strip(), "${{ always() }}")
+        block = job_block(self.text, "report")
+        self.assertIn("    needs: [resolve, cpu-batch]", block)
+        steps = steps_parser.workflow_steps(block)
+        self.assertEqual(len(steps), 1)
+        self.assertIsNone(steps[0].condition)
+        self.assertIsNone(steps[0].continue_on_error)
+        self.assertRegex(steps[0].run, r'\[ "\$RESOLVE_RESULT" != "success" \] \|\| \[ "\$BATCH_RESULT" != "success" \]; then\n[^\n]*\n *exit 1\n')
+        self.assertIn("RESOLVE_RESULT: ${{ needs.resolve.result }}", "\n".join(block))
+        self.assertIn("BATCH_RESULT: ${{ needs.cpu-batch.result }}", "\n".join(block))
 
 
 class FakeGit:
-    def __init__(self, heads: str = "", contains: str = "") -> None:
+    """`heads=None` answers every ls-remote with a matching head, so only the input checks can refuse."""
+
+    def __init__(self, heads: str | None = "", contains: str = "") -> None:
         self.heads, self.contains, self.calls = heads, contains, []
 
     def __call__(self, *args: str) -> str:
         self.calls.append(args)
+        if args[0] == "ls-remote" and self.heads is None:
+            return f"{'b' * 40}\t{args[-1]}\n"
         return {"ls-remote": self.heads, "branch": self.contains}.get(args[0], "")
 
 
@@ -121,10 +151,16 @@ class HelperContract(unittest.TestCase):
             self.assertEqual(git.calls, [])
         self.assertEqual(cpu_batch.main(["resolve", "--job", "rm -rf /", "--ref", "master"]), 2)
 
-    def test_bad_refs_are_refused(self) -> None:
-        for ref in ("refs/pull/1/head", "-x", "a..b", "$(id)", "a b", "x.lock", "a" * 39, ""):
-            with self.subTest(ref=ref), self.assertRaises(cpu_batch.BatchError):
-                cpu_batch.resolve("build", ref, git=FakeGit())
+    def test_bad_refs_are_refused_before_git_runs(self) -> None:
+        for ref in ("refs/pull/1/head", "-x", "a..b", "$(id)", "a b", "x.lock", "a//b", "a@{1}", "x/", ""):
+            git = FakeGit(heads=None)
+            with self.subTest(ref=ref):
+                with self.assertRaises(cpu_batch.BatchError):
+                    cpu_batch.check_ref(ref)
+                with self.assertRaises(cpu_batch.BatchError):
+                    cpu_batch.resolve("build", ref, git=git)
+                self.assertEqual(git.calls, [])
+        self.assertEqual(cpu_batch.resolve("build", "lane/ok-1.2", git=FakeGit(heads=None)), "b" * 40)
 
     def test_branch_and_reachable_sha_resolve(self) -> None:
         git = FakeGit(heads=f"{self.SHA}\trefs/heads/lane-d\n")
@@ -137,8 +173,14 @@ class HelperContract(unittest.TestCase):
 
     def test_ooc_bake_needs_a_repo_job_file(self) -> None:
         for job_file in ("", "/abs.json", "../x.json", "a/../../x.json", "job.txt"):
-            with self.subTest(job_file=job_file), self.assertRaises(cpu_batch.BatchError):
-                cpu_batch.resolve("ooc-bake", "master", job_file, git=FakeGit())
+            git = FakeGit(heads=None)
+            with self.subTest(job_file=job_file):
+                with self.assertRaises(cpu_batch.BatchError):
+                    cpu_batch.check_job_file("ooc-bake", job_file)
+                with self.assertRaises(cpu_batch.BatchError):
+                    cpu_batch.resolve("ooc-bake", "master", job_file, git=git)
+                self.assertEqual(git.calls, [])
+        self.assertEqual(cpu_batch.resolve("ooc-bake", "master", "jobs/a.json", git=FakeGit(heads=None)), "b" * 40)
 
     def test_ooc_job_keeps_sources_in_repo_or_read_only_data(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -149,10 +191,21 @@ class HelperContract(unittest.TestCase):
             written = cpu_batch.ooc_job(repo, "jobs/j.json", out, Path(tmp) / "dest.json")
             self.assertEqual(written["out_dir"], out.as_posix())
             self.assertEqual(written["sources"][0]["ply"], (repo / "data" / "a.ply").resolve().as_posix())
-            for ply in ("../outside.ply", str(Path(tmp) / "outside.ply")):
+            outside_ply = Path(tmp) / "outside.ply"
+            outside_ply.write_bytes(b"ply\n")
+            (repo / "data").mkdir()
+            os.symlink(outside_ply, repo / "data" / "link.ply")
+            for ply in ("../outside.ply", str(outside_ply), "data/link.ply"):
                 job.write_text(json.dumps({"sources": [{"ply": ply}]}), encoding="utf-8")
                 with self.subTest(ply=ply), self.assertRaises(cpu_batch.BatchError):
                     cpu_batch.ooc_job(repo, "jobs/j.json", out, Path(tmp) / "dest.json")
+            # A job file outside the repository: by `../` and through a symlink inside it.
+            outside_job = Path(tmp) / "outside.json"
+            outside_job.write_text(json.dumps({"sources": [{"ply": "data/a.ply"}]}), encoding="utf-8")
+            os.symlink(outside_job, repo / "jobs" / "link.json")
+            for job_file in ("../outside.json", "jobs/link.json"):
+                with self.subTest(job_file=job_file), self.assertRaises(cpu_batch.BatchError):
+                    cpu_batch.ooc_job(repo, job_file, out, Path(tmp) / "dest.json")
 
     def test_summary_never_reports_a_skip_as_passed(self) -> None:
         text = cpu_batch.summary("build", "lane", self.SHA, ["build=success", "run=skipped", "x="])

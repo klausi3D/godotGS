@@ -27,8 +27,11 @@ on:
 permissions:
   contents: read
 
-# Own group per job and ref, shared with no other workflow; running jobs are
-# never cancelled, so the GS-GAME-1 and beyond-VRAM producers are never displaced.
+# Own group per job and ref, shared with no other workflow, so no other
+# workflow's run is ever cancelled. GitHub keeps one running and one pending run
+# per group; a third dispatch for the same job and ref replaces the pending one.
+# While a batch occupies ci-cpu-1, the CPU build jobs of the other lanes
+# ([self-hosted, Linux, X64]) wait for it or land on the GPU runner.
 concurrency:
   group: cpu-batch-${{ inputs.job }}-${{ inputs.ref }}
   cancel-in-progress: false
@@ -84,7 +87,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
           set-safe-directory: false
-      # The helper comes from the workflow's own commit, so an older lane ref works too.
+      # Only tests/ci/cpu_batch.py comes from the workflow's own commit; every
+      # other script (hygiene, build, module tests, bake) is the lane ref's own code.
       - uses: actions/checkout@v4
         with:
           path: cpu-batch-tools
