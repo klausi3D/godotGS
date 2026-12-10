@@ -15,6 +15,7 @@
 #include "../core/gaussian_splat_manager.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
+#include "../core/gaussian_splat_hlod_runtime_data.h"
 #include "../core/gaussian_splat_hlod_tree.h"
 #include "../core/gaussian_splat_world_frame.h"
 #include "../interfaces/gpu_sorting_pipeline.h"
@@ -25,6 +26,7 @@
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
+#include "../renderer/device_vram_ledger.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/quantization_config.h"
 #include "../renderer/tile_renderer.h"
@@ -1368,6 +1370,78 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 							state.hlod_world_absent_frames - absent_before);
 				}
 				renderer->test_set_hlod_object_admission_limit_override(0);
+				scene.tree->get_root()->remove_child(object);
+				memdelete(object);
+				scene.tree->process(0.0);
+			}
+		}
+	}
+	paged.unref();
+	DirAccess::remove_absolute(path);
+	if (had_tail) { ps->set_setting(TAIL_KEY, prev_tail); } else { ps->clear(TAIL_KEY); }
+}
+
+// N-c3-5, the in-place region refresh (review K-M4): the fourth pricing caller. The streamed world is re-installed under a G
+// below L (test_set_hlod_route_limit_override, then apply_world, so the admission is priced at it), and an object spawned into
+// its tail takes the in-place region refresh, whose object admission prices with G (hlod_test_priced_limit). Mutation: the
+// refresh priced with L records L. A behavioural refusal at G is not reachable with this world: F reserves the screen-sized
+// view, so a G that admits the world leaves tens of MiB beside the route's live bytes, far above one object (see the PR).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: the in-place region refresh prices an object's admission with G") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	static const char *TAIL_KEY = "rendering/gaussian_splatting/hlod/object_tail_reservation_percent";
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	const bool had_tail = ps->has_setting(TAIL_KEY);
+	const Variant prev_tail = had_tail ? ps->get_setting(TAIL_KEY) : Variant();
+	ps->set_setting(TAIL_KEY, 100);
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_refuse_g_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+	if (paged.is_null()) {
+		FAIL("the V4 package could not be written or loaded as a paged world");
+	} else {
+		Scene scene(true, false, paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+		if (!scene.failure.is_empty() || renderer.is_null()) {
+			FAIL("scene: ", scene.failure.is_empty() ? String("World3D did not obtain its shared renderer") : scene.failure);
+		} else {
+			View view(target);
+			const String failure = pump_until_active(scene.tree, renderer, view);
+			const auto &state = renderer->get_resource_state();
+			if (!failure.is_empty()) {
+				FAIL(failure);
+			} else if (!state.hlod_streaming || state.hlod_instance_region.reserved_records == 0) {
+				FAIL("forcing premise: the paged world does not stream with an object tail (reserved records ",
+						uint64_t(state.hlod_instance_region.reserved_records), ")");
+			} else {
+				// G below L and not a MiB multiple (only the override yields it), taken over by a re-install so the admission's
+				// classes are priced at it (a G change re-admits; the override alone does not).
+				const uint64_t l = DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(), GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT);
+				const uint64_t g = l - 256 * 1024 * 1024 - 4096;
+				renderer->test_set_hlod_route_limit_override(int64_t(g));
+				scene.world_node->apply_world();
+				const String readmitted = pump_until_active(scene.tree, renderer, view);
+				CHECK_MESSAGE(readmitted.is_empty(), readmitted);
+				CHECK_MESSAGE(state.hlod_budget_classes.g == g, "the admission's G ", state.hlod_budget_classes.g, ", G ", g);
+				const uint64_t refresh_builds = state.hlod_bundle_builds;
+				GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
+				object->set_splat_asset(object_asset());
+				object->set_position(Vector3(0.0f, -1.5f, -4.0f));
+				scene.tree->get_root()->add_child(object);
+				using RS = GaussianRenderFacadeState::ResourceState;
+				const auto priced = TestGaussianSplatting::gs_pump_until([&]() {
+					scene.tree->process(0.0);
+					renderer->render_scene_instance(&view.render);
+					return state.hlod_test_priced_limit[RS::HLOD_PRICING_REGION_REFRESH] != 0 && state.hlod_instance_rows >= 2;
+				});
+				CHECK_MESSAGE(priced.ready(), "the spawn never reached the in-place region refresh (reason ", state.hlod_reason, ") ", priced.describe());
+				CHECK_MESSAGE(state.hlod_bundle_builds == refresh_builds, "the spawn rebuilt the bundle instead of refreshing its region");
+				CHECK_MESSAGE(state.hlod_test_priced_limit[RS::HLOD_PRICING_REGION_REFRESH] == g, "the region refresh priced with ",
+						state.hlod_test_priced_limit[RS::HLOD_PRICING_REGION_REFRESH], ", G ", g, ", L ", l);
+				renderer->test_set_hlod_route_limit_override(0);
 				scene.tree->get_root()->remove_child(object);
 				memdelete(object);
 				scene.tree->process(0.0);

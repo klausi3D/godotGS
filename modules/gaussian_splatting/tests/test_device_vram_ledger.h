@@ -159,6 +159,54 @@ TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][HlodBudgetClasses] whole nee
     CHECK(admit_world(c, world).refusal == WorldRefusal::COARSEST_CUT_EXCEEDS_WORLD_CLASS);
 }
 
+// N-c4-6 (plan section 5.2, P-M8): 120 re-admissions with G and the objects alternating at the whole/stream boundary. The
+// admission is fed its own previous kind (as readmit_hlod_world_for_budget_change and the install do), and the pool reserve
+// moves only when pool_bound_moves says so. Two-sided hysteresis: one switch at most, and a spawn at the boundary (O up by
+// less than 5 % of G) never moves the pool. One-sided (no 10 % return slack, or a pool that follows every W) alternates.
+TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][HlodBudgetClasses] whole and stream do not alternate at the boundary and a spawn there keeps the pool") {
+    using namespace gs_hlod_budget;
+    WorldInputs world;
+    world.stream_min_world_bytes = 50000;
+    world.whole_world_bytes = 880001;
+    ClassInputs in;
+    in.view_bytes = 20000;
+    const uint64_t g_low = 1000000; // W = 1000000 - 50000 - 20000 = 930000 < whole + streamer (930001): stream.
+    const uint64_t g_high = 1012000; // W = 941400: whole + streamer fits, but not with the 10 % return slack.
+    WorldAdmission current = WorldAdmission::UNKNOWN;
+    in.g = g_low;
+    current = admit_world(budget_classes(in), world, current).kind;
+    REQUIRE(current == WorldAdmission::STREAM);
+    int switches = 0;
+    uint64_t pool_w = budget_classes(in).w, pool_moves = 0, pool_g = in.g;
+    for (int frame = 0; frame < 120; ++frame) {
+        in.g = (frame / 10) % 2 == 0 ? g_high : g_low;
+        // A spawn at the boundary every other frame: the objects' class grows by 1 % of G and shrinks again.
+        in.object_region_bytes = frame % 2 == 0 ? in.g / 100u : 0u;
+        const Classes classes = budget_classes(in);
+        const WorldAdmission next = admit_world(classes, world, current).kind;
+        REQUIRE(next != WorldAdmission::REFUSED);
+        switches += next != current ? 1 : 0;
+        current = next;
+        const bool g_changed = pool_g != in.g;
+        if (pool_bound_moves(pool_w, classes.w, classes.g, g_changed)) {
+            ++pool_moves;
+            pool_w = classes.w;
+            pool_g = in.g;
+        }
+    }
+    CHECK_MESSAGE(switches <= 1, "whole <-> stream switched ", switches, " times in 120 re-admissions");
+    // The pool moves with each change of G (12 G changes in 120 frames) and never for a spawn of 1 % of G.
+    CHECK_MESSAGE(pool_moves <= 12u, "the pool moved ", pool_moves, " times (12 G changes)");
+    // A spawn alone, G fixed: the pool stays.
+    in.g = g_high;
+    in.object_region_bytes = 0;
+    const uint64_t w_before = budget_classes(in).w;
+    in.object_region_bytes = in.g / 100u * 4u;
+    CHECK_FALSE(pool_bound_moves(w_before, budget_classes(in).w, in.g, false));
+    in.object_region_bytes = in.g / 100u * 6u;
+    CHECK(pool_bound_moves(w_before, budget_classes(in).w, in.g, false));
+}
+
 // The retire predicate (plan B11) and the route-owned ledger's accounting; N-c3-3 checks the predicate against the device.
 TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][RouteOwnedLedger] freed bytes retire for the frame delay, and the peak holds them") {
     using R = RouteOwnedLedger;

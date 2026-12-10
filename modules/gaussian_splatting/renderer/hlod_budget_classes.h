@@ -138,6 +138,10 @@ static constexpr uint32_t MARGIN_PERCENT = 5;
 static constexpr uint32_t OVERLAP_MAX_PERCENT = 25;
 // What one overlap record costs as a full allocation (TileRenderer::HLOD_OVERLAP_GROWTH_BYTES_PER_RECORD).
 static constexpr uint64_t OVERLAP_BYTES_PER_RECORD = 32;
+// What one view pixel costs in F before a grid of the reserved size was measured: the tile renderer's HLOD textures and the
+// compositor scratch per pixel (review K-m3). Measured, not assumed: the GPU test "the view bytes per pixel F prices bound
+// the grid and the compositor scratch the route holds" checks it against the route ledger's live bytes at 512 x 512.
+static constexpr uint64_t VIEW_BYTES_PER_PIXEL_ESTIMATE = 48;
 
 inline uint64_t sat_add(uint64_t p_a, uint64_t p_b) { return p_b > UINT64_MAX - p_a ? UINT64_MAX : p_a + p_b; }
 inline uint64_t sat_mul(uint64_t p_a, uint64_t p_b) { return p_a != 0 && p_b > UINT64_MAX / p_a ? UINT64_MAX : p_a * p_b; }

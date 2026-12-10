@@ -17,9 +17,11 @@
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
+#include "../renderer/device_vram_ledger.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/hlod_budget_classes.h"
 #include "../renderer/quantization_config.h"
+#include "../renderer/tile_renderer.h"
 #include "gs_test_present_target.h"
 #include "gs_test_pump.h"
 #include "core/config/engine.h"
@@ -947,6 +949,80 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		return state.hlod_frame_active && light.world > 0;
 	});
 	CHECK_MESSAGE(back.ready(), "the world did not return with G (reason ", state.hlod_reason, ") ", back.describe());
+}
+
+// N-c3-5 (review K-M4, plan section 5.2): G binds every caller that prices the route, not only the frame. G is set below the
+// device limit L before anything is drawn; the objects-only publication, the world's publication and the frame then each
+// price with G (hlod_test_priced_limit, the limit the caller's ledger was configured with). The in-place region refresh is
+// the fourth caller; its refusal at G is shown in test_hlod_present_target_gpu.cpp ("an object over G is refused at
+// registration"). Mutation: a caller that prices with L (the clamp only in the frame path) records L here.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the objects-only publication, the world's publication and the frame all price with G") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the object did not obtain its shared renderer"); return; }
+	const auto &state = renderer->get_resource_state();
+	const uint64_t l = DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(), GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT);
+	REQUIRE(l > 1024 * gs_hlod_budget::MIB);
+	const uint64_t g = l - 256 * gs_hlod_budget::MIB - 4096; // Below L, and not a MiB multiple: only the override can produce it.
+	renderer->test_set_hlod_route_limit_override(int64_t(g));
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	using RS = GaussianRenderFacadeState::ResourceState;
+	View view(target);
+	const auto objects = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		return light.object > 0 && state.hlod_test_priced_limit[RS::HLOD_PRICING_OBJECTS_ONLY] != 0;
+	});
+	REQUIRE_MESSAGE(objects.ready(), "the objects-only bundle never drew (reason ", state.hlod_reason, ") ", objects.describe());
+	CHECK_MESSAGE(state.hlod_test_priced_limit[RS::HLOD_PRICING_OBJECTS_ONLY] == g, "objects-only priced with ",
+			state.hlod_test_priced_limit[RS::HLOD_PRICING_OBJECTS_ONLY], ", G ", g, ", L ", l);
+	scene.add_world(wall_world());
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	CHECK_MESSAGE(state.hlod_test_priced_limit[RS::HLOD_PRICING_PUBLICATION] == g, "the publication priced with ",
+			state.hlod_test_priced_limit[RS::HLOD_PRICING_PUBLICATION], ", G ", g, ", L ", l);
+	CHECK_MESSAGE(state.hlod_test_priced_limit[RS::HLOD_PRICING_FRAME] == g, "the frame priced with ",
+			state.hlod_test_priced_limit[RS::HLOD_PRICING_FRAME], ", G ", g, ", L ", l);
+	CHECK(state.hlod_budget_classes.g == g);
+}
+
+// Review K-m3: the view bytes per pixel F prices before a grid of the reserved size exists
+// (gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE) bound what the route holds for a view: the tile renderer's HLOD textures and
+// the compositor scratch, as the route ledger observes them, per pixel of a 512 x 512 view (large enough that the grid's
+// fixed parts do not dominate). The value is printed for the PR.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the view bytes per pixel F prices bound the grid and the compositor scratch the route holds") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) {
+		FAIL("WorldSceneTree GPU harness required");
+		return;
+	}
+	const Size2i size(512, 512);
+	TestGaussianSplatting::GsTestPresentTarget target(size);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	REQUIRE(tile.is_valid());
+	REQUIRE(tile->get_provisioned_viewport() == Vector2i(size.x, size.y));
+	const uint64_t textures = state.hlod_route_ledger.live_bytes(RouteOwnedLedger::TARGET_TEXTURES);
+	const uint64_t compositor = state.hlod_route_ledger.live_bytes(RouteOwnedLedger::COMPOSITOR);
+	REQUIRE_MESSAGE(textures > 0, "the route ledger observed no HLOD textures");
+	const uint64_t pixels = uint64_t(size.x) * uint64_t(size.y);
+	const double per_pixel = double(textures + compositor) / double(pixels);
+	MESSAGE("K-m3: HLOD textures ", textures, " B + compositor scratch ", compositor, " B at ", size.x, "x", size.y, " = ", per_pixel,
+			" B/px (estimate ", gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE, " B/px)");
+	CHECK_MESSAGE(per_pixel <= double(gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE), per_pixel, " B/px measured above the estimate");
 }
 
 } // namespace TestHlodRouteBudget

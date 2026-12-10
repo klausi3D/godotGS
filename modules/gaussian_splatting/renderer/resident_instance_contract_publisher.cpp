@@ -294,25 +294,50 @@ DeviceVramLedger::StreamedAtlasLimit hlod_streamed_atlas_limit(uint64_t p_device
 // when no admission applies.
 // PR-11a-3c4 (P-M8): the pool moves only when the class boundary moves by more than 5 % of G or G changes; a smaller move
 // keeps the reserve last applied (gs_hlod_budget::pool_bound_moves).
-uint64_t hlod_frame_class_reserve(GaussianRenderFacadeState::ResourceState &p_state, uint64_t p_route_limit) {
+// Review P-M1 (round 1): a pool page costs its atlas bytes, its per-record frame scratch and its page bookkeeping
+// (`p_page_bookkeeping_bytes`, as hlod_stream_page_budget charges it), so the pool's pages stay within W. The objects' region
+// is part of O and sits at the atlas tail; the page budget takes it off the atlas share again
+// (hlod_stream_page_budget_with_instances), so the share handed on includes it (`p_region_atlas_bytes`) and O is subtracted once.
+uint64_t hlod_frame_class_reserve(GaussianRenderFacadeState::ResourceState &p_state, uint64_t p_route_limit, uint64_t p_region_atlas_bytes,
+        uint32_t p_page_splats, uint64_t p_page_bookkeeping_bytes) {
+    using gs_hlod_budget::sat_add;
+    using gs_hlod_budget::sat_mul;
     const bool admitted = p_state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE ||
             p_state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM;
     const gs_hlod_budget::Classes &classes = p_state.hlod_budget_classes;
     if (!admitted || classes.g != p_route_limit) { return UINT64_MAX; }
-    // Review P-M1: a pool record costs its atlas bytes and its per-record frame scratch; the pool's atlas bytes are the part
-    // of W the atlas holds, so pool records x (stride + scratch) stay within W.
     const uint64_t stride = MAX<uint64_t>(p_state.hlod_budget_pool_stride_bytes, 1u);
-    const uint64_t per_record = stride + p_state.hlod_budget_pool_scratch_bytes_per_record;
+    const uint64_t page_splats = MAX<uint64_t>(p_page_splats, 1u);
+    const uint64_t page_cost = MAX<uint64_t>(sat_add(sat_mul(page_splats, stride + p_state.hlod_budget_pool_scratch_bytes_per_record),
+                                                     p_page_bookkeeping_bytes), 1u);
     const uint64_t w = MIN(classes.w, classes.g);
-    const uint64_t pool_atlas = w / per_record * stride + (w % per_record) * stride / per_record;
-    const uint64_t reserve = classes.g - MIN(pool_atlas, classes.g);
+    const uint64_t pool_atlas = sat_mul(sat_mul(w / page_cost, page_splats), stride);
+    const uint64_t reserve = classes.g - MIN(sat_add(pool_atlas, p_region_atlas_bytes), classes.g);
     const bool g_changed = p_state.hlod_pool_reserve_g != classes.g || p_state.hlod_pool_reserve_bytes == UINT64_MAX;
-    const uint64_t current_w = p_state.hlod_pool_reserve_bytes == UINT64_MAX ? 0u : classes.g - MIN(p_state.hlod_pool_reserve_bytes, classes.g);
-    if (gs_hlod_budget::pool_bound_moves(current_w, classes.w, classes.g, g_changed)) {
+    const uint64_t current_share = p_state.hlod_pool_reserve_bytes == UINT64_MAX ? 0u : classes.g - MIN(p_state.hlod_pool_reserve_bytes, classes.g);
+    if (gs_hlod_budget::pool_bound_moves(current_share, classes.g - reserve, classes.g, g_changed)) {
         p_state.hlod_pool_reserve_bytes = reserve;
         p_state.hlod_pool_reserve_g = classes.g;
     }
     return p_state.hlod_pool_reserve_bytes;
+}
+
+// Review P-M1 (round 1): the part of the admitted class F that is not in the route's ledger yet (a first streamed load
+// prices its pages before the grid, the overlap storage, the compositor scratch and the shadow caster exist). The page
+// budget's ledger term is G - this - live, not G - live, so the pages never take the room F was admitted with. The CPU
+// view reservation is never in the route's ledger and stays outstanding (it is charged against G). 0 without an admission.
+uint64_t hlod_outstanding_frame_class(const GaussianRenderFacadeState::ResourceState &p_state, uint64_t p_route_limit) {
+    const bool admitted = p_state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE ||
+            p_state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM;
+    const gs_hlod_budget::Classes &classes = p_state.hlod_budget_classes;
+    if (!admitted || classes.g != p_route_limit) { return 0u; }
+    const RouteOwnedLedger &route = p_state.hlod_route_ledger;
+    uint64_t live = 0;
+    for (const RouteOwnedLedger::Source source : { RouteOwnedLedger::SORT, RouteOwnedLedger::TILE_BUFFERS, RouteOwnedLedger::TARGET_TEXTURES,
+                 RouteOwnedLedger::COMPOSITOR, RouteOwnedLedger::SHADOW_CASTER }) {
+        live = gs_hlod_budget::sat_add(live, route.live_bytes(source));
+    }
+    return classes.f > live ? classes.f - live : 0u;
 }
 
 // The reserve as last applied, for a const check (the contract check prices what the publication applied).
@@ -2523,6 +2548,7 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
         gs_hlod_budget::ObjectAdmissionInputs admission_in;
         admission_in.limit = hlod_route_limit_bytes(state, rd);
 #ifdef TESTS_ENABLED
+        state.hlod_test_priced_limit[GaussianRenderFacadeState::ResourceState::HLOD_PRICING_REGION_REFRESH] = admission_in.limit;
         const uint64_t admission_override = state.hlod_test_object_admission_limit_override.load(std::memory_order_acquire);
         if (admission_override != 0) { admission_in.limit = MIN(admission_in.limit, admission_override); }
 #endif
@@ -2933,7 +2959,7 @@ static uint64_t hlod_route_limit_bytes(GaussianRenderFacadeState::ResourceState 
 // the project's window size when no screen is reported (headless), and never below the views drawn so far. The bytes per
 // pixel are measured from the live grid and scratch when it is at least a quarter of that size, else
 // HLOD_VIEW_BYTES_PER_PIXEL_ESTIMATE.
-static constexpr uint64_t HLOD_VIEW_BYTES_PER_PIXEL_ESTIMATE = 48;
+static constexpr uint64_t HLOD_VIEW_BYTES_PER_PIXEL_ESTIMATE = gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE;
 static uint64_t hlod_admission_view_bytes(const Ref<TileRenderer> &p_tile, const OutputCompositor *p_compositor, RenderingDevice *p_rd,
         Vector2i p_view_floor) {
     Vector2i size;
@@ -3012,9 +3038,13 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     in.object_region_bytes = sat_mul(region.records, stride);
     in.object_records = region.records;
     in.object_rows_bytes = sat_mul(MAX<uint64_t>(state.hlod_instance_rows, 1u), sizeof(InstanceDataGPU));
-    // K: the contract's cap, never above what world and objects can draw (the splat reserve is at most this).
-    const uint64_t k64 = MIN<uint64_t>(uint64_t(MAX(p_max_splats, 1)), MAX<uint64_t>(world_records + region.records, 1u));
-    const uint32_t k = uint32_t(MIN<uint64_t>(k64, UINT32_MAX));
+    // K: the splat reserve K_res this world is installed with (review K-m3): the need from the contract's cap, world and
+    // objects (gs_hlod_bundle::reserve_need, as hlod_splat_capacity sizes it), grown by a quarter and padded
+    // (gs_hlod_bundle::splat_reserve). The sort, the scratch, the bundle's capacity and the overlap seed are all sized from it.
+    const uint64_t view_cap = get_hlod_view_splat_cap();
+    const uint64_t world_min = hlod_world_min_for(get_lod_enabled(), uint64_t(p_snapshot->get_instance_id()));
+    const uint32_t k = MAX<uint32_t>(gs_hlod_bundle::splat_reserve(gs_hlod_bundle::reserve_need(data.leaf_count, MAX(p_max_splats, 1), view_cap,
+                                                 region, true, world_min), view_cap), 1u);
     uint64_t scratch_fixed = 0, scratch_per_record = 0;
     TileRenderer::get_hlod_scratch_reservation(k, scratch_fixed, scratch_per_record);
     in.scratch_bytes_per_record = scratch_per_record;
@@ -3027,8 +3057,14 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
         const SortExternalBufferState external = get_sort_external_buffer_state();
         if (external.valid) { in.sort_bytes = MAX(in.sort_bytes, uint64_t(external.capacity) * sizeof(uint32_t) * 3u); }
     }
-    const uint32_t overlap_seed = gs_hlod_bundle::world_overlap_seed_records(data.leaf_count, int(k));
-    in.overlap_records = priced_tile.is_valid() ? priced_tile->clamp_hlod_overlap_records(overlap_seed) : overlap_seed;
+    // R_F (review P-m6, plan section 2.3): max(the seed at K_res, the demand the frames of this world measured), clamped to
+    // the configured cap and, in budget_classes(), to a quarter of G. Pure: the measured demand is read, record_demand is not.
+    uint64_t overlap_need = gs_hlod_bundle::world_overlap_seed_records(data.leaf_count, int(MIN<uint32_t>(k, INT32_MAX)));
+    if (state.hlod_overlap_demand_peak_snapshot == uint64_t(p_snapshot->get_instance_id())) {
+        overlap_need = MAX(overlap_need, state.hlod_overlap_demand_peak_records);
+    }
+    const uint32_t overlap_records = uint32_t(MIN<uint64_t>(overlap_need, UINT32_MAX));
+    in.overlap_records = priced_tile.is_valid() ? priced_tile->clamp_hlod_overlap_records(overlap_records) : overlap_records;
     in.shadow_caster_bytes = splat_shadow_caster ? splat_shadow_caster->get_owned_buffer_bytes() : 0u;
     const uint32_t views = MAX<uint32_t>(frame_context_manager.get_hlod_view_set().view_count(), 1u);
     const uint64_t histories = hlod_view_reservation_bytes(uint32_t(MIN<int64_t>(data.nodes.size(), UINT32_MAX)), views, false);
@@ -4175,6 +4211,9 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         const uint64_t candidate_start = OS::get_singleton()->get_ticks_usec();
         DeviceVramLedger &ledger = hlod_route_ledger(state, rd);
         const uint64_t route_limit = ledger.limit();
+#ifdef TESTS_ENABLED
+        state.hlod_test_priced_limit[GaussianRenderFacadeState::ResourceState::HLOD_PRICING_PUBLICATION] = route_limit;
+#endif
         const uint32_t atlas_override = gs::settings::get_uint(ProjectSettings::get_singleton(), "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 0u);
         const uint64_t atlas_limit = ledger.atlas_limit(atlas_override);
         const uint64_t record_stride = quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian);
@@ -4290,8 +4329,15 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         if (streaming) {
             // BV-17: a streamed atlas is priced against its share of the ledger limit, not the 2 GiB staging ceiling of a
             // one-shot upload (atlas_limit above still decides whether the whole tree fits and bounds a whole-tree bundle).
+            const uint64_t page_bookkeeping_bytes = (uint64_t(hlod_max_pages_per_node(*input.ptr())) + 1u) * sizeof(uint32_t);
             stream_atlas = hlod_streamed_atlas_limit(rd->get_device_memory_budget(), route_limit, atlas_override,
-                    tile_renderer_state.renderer, relative_capacity, ledger.max_buffer_bytes(), hlod_frame_class_reserve(state, route_limit));
+                    tile_renderer_state.renderer, relative_capacity, ledger.max_buffer_bytes(),
+                    hlod_frame_class_reserve(state, route_limit, gs_hlod_budget::sat_mul(region.records, record_stride),
+                            stream_config.page_splats, page_bookkeeping_bytes));
+            // Review P-M1: the ledger term of the page budget is G - (F not in the ledger yet) - live, so a first streamed load
+            // leaves the frame class's room to the grid, overlap, compositor and caster allocated after it.
+            const uint64_t outstanding_f = hlod_outstanding_frame_class(state, route_limit);
+            const uint64_t page_ledger_limit = route_limit > outstanding_f ? route_limit - outstanding_f : 0u;
             if (stream_atlas.bound == DeviceVramLedger::StreamedAtlasBound::NO_LEDGER_SHARE) {
                 state.hlod_stream_atlas_limit_bytes = 0;
                 state.hlod_stream_atlas_limit_bound = uint8_t(stream_atlas.bound);
@@ -4308,7 +4354,6 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             const uint64_t minimum_table_bytes = hlod_page_table_bytes(*input.ptr(), 1) + hlod_page_owner_bytes(1);
             const uint64_t fixed_bytes = hlod_bundle_bytes(*input.ptr(), true, quantized, relative_capacity, row_count, region, 1) -
                     record_stride - minimum_table_bytes;
-            const uint64_t page_bookkeeping_bytes = (uint64_t(hlod_max_pages_per_node(*input.ptr())) + 1u) * sizeof(uint32_t);
             // The frame scratch is admitted later from the same ledger headroom: reserve it here, or a ledger-bound
             // page budget leaves the scratch admission refusing every frame.
             uint64_t scratch_fixed = 0, scratch_per_record = 0;
@@ -4316,12 +4361,12 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             // PR1b: the instance region's records get their frame scratch too (prepare_hlod_scratch sizes it from world + region).
             uint64_t pages = ResidentAtlasBudget::hlod_stream_page_budget_with_instances(stream_atlas.bytes, region.records,
                     record_stride, stream_config.page_splats,
-                    node_pages, fixed_bytes, hlod_owned_cap_for(true, route_limit), route_limit, device_bytes,
+                    node_pages, fixed_bytes, hlod_owned_cap_for(true, route_limit), page_ledger_limit, device_bytes,
                     scratch_fixed, scratch_per_record, page_bookkeeping_bytes);
             // Remove ONLY the tree cap to expose unused pages inside the existing
             // atlas/owned/ledger/scratch envelope. Tail placement never raises it.
             const uint64_t page_budget = ResidentAtlasBudget::hlod_stream_page_budget(stream_atlas.bytes, record_stride, stream_config.page_splats,
-                    UINT64_MAX, fixed_bytes - region.records * record_stride, hlod_owned_cap_for(true, route_limit), route_limit,
+                    UINT64_MAX, fixed_bytes - region.records * record_stride, hlod_owned_cap_for(true, route_limit), page_ledger_limit,
                     device_bytes, scratch_fixed, scratch_per_record, page_bookkeeping_bytes);
             const auto placement = gs_hlod_bundle::place_object_tail(node_pages, page_budget, gs::settings::get_uint(stream_settings,
                     "rendering/gaussian_splatting/hlod/object_tail_reservation_percent", 10u));
@@ -4765,6 +4810,9 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     }
     DeviceVramLedger &ledger = hlod_route_ledger(state, rd);
     const uint64_t route_limit = ledger.limit();
+#ifdef TESTS_ENABLED
+    state.hlod_test_priced_limit[GaussianRenderFacadeState::ResourceState::HLOD_PRICING_OBJECTS_ONLY] = route_limit;
+#endif
     const uint32_t atlas_override = gs::settings::get_uint(ProjectSettings::get_singleton(), "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 0u);
     const uint64_t atlas_limit = ledger.atlas_limit(atlas_override);
     const uint64_t record_stride = quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian);
@@ -5075,6 +5123,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     const bool budget_hold = state.hlod_frame_over_budget_hold_frame == get_frame_state().frame_counter;
     const uint64_t route_limit = gs_hlod_budget::sat_add(hlod_route_limit_bytes(state, get_device_state().rd),
             budget_hold ? state.hlod_route_ledger.retiring_bytes() : 0u);
+#ifdef TESTS_ENABLED
+    state.hlod_test_priced_limit[GaussianRenderFacadeState::ResourceState::HLOD_PRICING_FRAME] = hlod_route_limit_bytes(state, get_device_state().rd);
+#endif
     uint64_t route_bytes = 0;
     if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return fallback("resource_ledger_unavailable"); }
     state.device_vram_ledger.admit_device_bytes(route_bytes);
@@ -5167,7 +5218,32 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // Codex F3: one attempt per growth, the slack first and the exact size inside the same attempt. A growth counts only
     // when the storage now holds the request; a failed attempt is counted apart. Any attempt may have changed the device
     // bytes, so it re-measures the ledger. False: the ledger is unavailable.
+    // Review P-m6 (plan section 2.3): an admitted world's overlap storage grows at most to R_F, the overlap share its class F
+    // reserved; the headroom against G alone would let it grow into the pool's W. The demand is kept per world
+    // (hlod_overlap_demand_peak_records) so the next admission of the same world prices R_F from max(seed, measured). Never a
+    // shrink: a request at or below the allocated storage is not a growth.
+    const bool rf_applies = (state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE ||
+                                    state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM) &&
+            state.hlod_budget_classes.g == hlod_route_limit_bytes(state, get_device_state().rd);
+    const uint32_t rf_records = rf_applies ? uint32_t(MIN<uint64_t>(state.hlod_budget_classes.overlap / gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, UINT32_MAX)) :
+                                             UINT32_MAX;
+    bool rf_bound_counted = false;
     auto grow_overlap = [&](uint32_t p_exact, uint32_t p_padded, uint64_t p_headroom, uint64_t &r_growths) {
+        const uint64_t peak_world = state.hlod_snapshot.is_valid() ? uint64_t(state.hlod_snapshot->get_instance_id()) : 0u;
+        if (state.hlod_overlap_demand_peak_snapshot != peak_world) {
+            state.hlod_overlap_demand_peak_snapshot = peak_world;
+            state.hlod_overlap_demand_peak_records = 0;
+        }
+        state.hlod_overlap_demand_peak_records = MAX<uint64_t>(state.hlod_overlap_demand_peak_records, p_exact);
+        if (p_exact > rf_records) {
+            if (!rf_bound_counted) {
+                rf_bound_counted = true;
+                ++state.hlod_overlap_rf_bound_frames;
+            }
+            p_exact = rf_records;
+            if (tile->clamp_hlod_overlap_records(p_exact) <= tile->get_allocated_overlap_capacity()) { return true; }
+        }
+        p_padded = MIN(MAX(p_padded, p_exact), MAX(rf_records, p_exact));
         const TileRenderer::HlodOverlapGrowth growth = tile->ensure_hlod_overlap_capacity(p_exact, p_padded, p_headroom);
         if (growth == TileRenderer::HlodOverlapGrowth::GREW) { ++r_growths; }
         if (growth == TileRenderer::HlodOverlapGrowth::ALLOCATION_FAILED) { ++state.hlod_overlap_growth_failures; }

@@ -360,6 +360,12 @@ struct ResourceState {
     uint64_t hlod_pool_reserve_g = 0;
     uint64_t hlod_budget_pool_stride_bytes = 0; // Review P-M1: a pool record's atlas stride and per-record scratch.
     uint64_t hlod_budget_pool_scratch_bytes_per_record = 0;
+    // Review P-m6 (plan section 2.3): the largest overlap-record demand the frames of the installed world asked for (also when
+    // R_F bounded it), and the world it was measured for. The next admission of the same world prices R_F from
+    // max(seed, this); a growth above R_F is bounded and counted (hlod_overlap_rf_bound_frames).
+    uint64_t hlod_overlap_demand_peak_records = 0;
+    uint64_t hlod_overlap_demand_peak_snapshot = 0;
+    uint64_t hlod_overlap_rf_bound_frames = 0;
     bool hlod_device_guard_warned = false;
     // The prepared bundle's director generations (renderer/hlod_bundle_rows.h): the row generation names the uploaded row
     // content (a change re-uploads the rows), the asset-set generation what the bundle packs (a change rebuilds it).
@@ -615,6 +621,10 @@ struct ResourceState {
     uint64_t hlod_test_stale_bundle_bind_refusals = 0;
     // Lowers the HLOD route's device-ledger limit (0 = off) so a runtime scenario can force a memory refusal. Never raises it.
     std::atomic<uint64_t> hlod_test_route_limit_override{ 0 };
+    // Review K-M4 (N-c3-5): the route limit each pricing caller last priced with (0 = not yet): publication, in-place region
+    // refresh, objects-only publication, frame. The test compares it with the G it set; it changes nothing.
+    enum HlodPricingCaller : uint8_t { HLOD_PRICING_PUBLICATION = 0, HLOD_PRICING_REGION_REFRESH, HLOD_PRICING_OBJECTS_ONLY, HLOD_PRICING_FRAME, HLOD_PRICING_CALLER_COUNT };
+    uint64_t hlod_test_priced_limit[HLOD_PRICING_CALLER_COUNT] = {};
     // PR-11a-3c3: bytes added to the device-wide measurement only (0 = off; test_set_hlod_foreign_device_bytes): the forcing
     // control of the device guard. The route's own bytes are not touched.
     std::atomic<uint64_t> hlod_test_foreign_device_bytes{ 0 };
