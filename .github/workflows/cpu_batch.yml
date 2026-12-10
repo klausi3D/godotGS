@@ -1,0 +1,180 @@
+name: CPU batch (dispatch-only)
+
+# Long CPU runs of a lane branch (build, module tests, out-of-core bake) on the
+# self-hosted CPU runner, without a PR. Dispatch-only, report-only, never a
+# required check. Inputs reach shell steps only through env, never through an
+# expression inside `run:` (tests/ci/test_cpu_batch_workflow.py).
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch name or full 40-hex commit SHA of this repository
+        type: string
+        required: true
+      job:
+        description: What to run
+        type: choice
+        required: true
+        options:
+          - build
+          - module-tests
+          - ooc-bake
+      job_file:
+        description: ooc-bake only, repository-relative job JSON for tests/runtime/realscan/realscan_world.py
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# Own group per job and ref, shared with no other workflow; running jobs are
+# never cancelled, so the GS-GAME-1 and beyond-VRAM producers are never displaced.
+concurrency:
+  group: cpu-batch-${{ inputs.job }}-${{ inputs.ref }}
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  resolve:
+    name: Validate inputs and resolve the ref (hosted)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      # Credentials stay for this hosted job only: the private repository's branch
+      # heads must be fetched to prove the commit is reachable from one of them.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Refuse a job outside the allow-list or a ref no branch of this repository reaches
+        id: resolve
+        env:
+          CPU_BATCH_JOB: ${{ inputs.job }}
+          CPU_BATCH_REF: ${{ inputs.ref }}
+          CPU_BATCH_JOB_FILE: ${{ inputs.job_file }}
+        run: python3 tests/ci/cpu_batch.py resolve --job "$CPU_BATCH_JOB" --ref "$CPU_BATCH_REF" --job-file "$CPU_BATCH_JOB_FILE"
+
+  cpu-batch:
+    name: CPU batch on the self-hosted CPU runner
+    needs: resolve
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: [self-hosted, Linux, X64, cpu]
+    timeout-minutes: 360
+    env:
+      CPU_BATCH_JOB: ${{ inputs.job }}
+      CPU_BATCH_REF: ${{ inputs.ref }}
+      CPU_BATCH_JOB_FILE: ${{ inputs.job_file }}
+      CPU_BATCH_SHA: ${{ needs.resolve.outputs.sha }}
+    defaults:
+      run:
+        working-directory: repo
+        shell: bash
+    steps:
+      - name: Configure Git safe.directory for self-hosted workspace
+        working-directory: ${{ github.workspace }}
+        run: git config --global --get-all safe.directory | grep -qxF '*' || git config --global --add safe.directory '*'
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 1
+          submodules: recursive
+          persist-credentials: false
+          set-safe-directory: false
+      # The helper comes from the workflow's own commit, so an older lane ref works too.
+      - uses: actions/checkout@v4
+        with:
+          path: cpu-batch-tools
+          sparse-checkout: tests/ci/cpu_batch.py
+          sparse-checkout-cone-mode: false
+          fetch-depth: 1
+          persist-credentials: false
+          set-safe-directory: false
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
+      - name: Check Linux build toolchain
+        run: bash tests/ci/linux_gpu_runner.sh check-tools --build-only
+      - name: Install SCons and test data requirements
+        run: bash tests/ci/linux_gpu_runner.sh venv --with-test-data
+      - name: Build tests=yes editor
+        id: build
+        run: |
+          mkdir -p "$RUNNER_TEMP/cpu-batch/logs"
+          # module-tests matches the PR lanes (dev_build); build and ooc-bake use the optimized producer.
+          if [ "$CPU_BATCH_JOB" = "module-tests" ]; then
+            flags="dev_build=yes cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50"
+          else
+            flags="optimize=speed_trace dev_build=no cache_path=/opt/actions-runner/godotgs-scons-cache-opt cache_limit=15"
+          fi
+          # shellcheck disable=SC2086
+          python -m SCons platform=linuxbsd target=editor tests=yes gs_native_arch=no $flags -j16 2>&1 | tee "$RUNNER_TEMP/cpu-batch/logs/build.log"
+      - name: Run the selected job
+        id: run
+        run: |
+          out="$RUNNER_TEMP/cpu-batch"
+          case "$CPU_BATCH_JOB" in
+            build)
+              GITHUB_SHA="$CPU_BATCH_SHA" bash tests/ci/linux_gpu_runner.sh stage-binary bin/godot.linuxbsd.editor.x86_64 "$out/godot-build" ;;
+            module-tests)
+              python tests/ci/run_module_tests.py --skip-guards --tests-unavailable-mode strict --godot-binary bin/godot.linuxbsd.editor.dev.x86_64 --lane-report "$out/logs/lane_report.json" 2>&1 | tee "$out/logs/module-tests.log" ;;
+            ooc-bake)
+              python3 "$GITHUB_WORKSPACE/cpu-batch-tools/tests/ci/cpu_batch.py" ooc-job --repo . --job-file "$CPU_BATCH_JOB_FILE" --out-dir "$out/ooc" --dest "$out/ooc-job.json"
+              python tests/runtime/realscan/realscan_world.py --godot-binary bin/godot.linuxbsd.editor.x86_64 --job "$out/ooc-job.json" 2>&1 | tee "$out/logs/ooc-bake.log" ;;
+            *)
+              echo "NOT_RUN: job '$CPU_BATCH_JOB' is not allowed"; exit 1 ;;
+          esac
+      - name: Upload commit-pinned binary (build only)
+        if: ${{ env.CPU_BATCH_JOB == 'build' && steps.run.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpu-batch-godot-editor-tests-${{ needs.resolve.outputs.sha }}
+          path: ${{ runner.temp }}/cpu-batch/godot-build/
+          if-no-files-found: error
+          retention-days: 3
+      # Reports and logs only: no world, no scan-derived payload, no binary.
+      - name: Upload logs and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpu-batch-${{ inputs.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/cpu-batch/logs/
+            ${{ runner.temp }}/cpu-batch/ooc/summary.json
+            ${{ runner.temp }}/cpu-batch/ooc/bake_report.json
+            ${{ runner.temp }}/cpu-batch/ooc/*.log
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Step summary (a step that did not run is NOT_RUN)
+        if: always()
+        env:
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          RUN_OUTCOME: ${{ steps.run.outcome }}
+        run: python3 "$GITHUB_WORKSPACE/cpu-batch-tools/tests/ci/cpu_batch.py" summary --job "$CPU_BATCH_JOB" --ref "$CPU_BATCH_REF" --sha "$CPU_BATCH_SHA" "build=$BUILD_OUTCOME" "$CPU_BATCH_JOB=$RUN_OUTCOME"
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
+
+  report:
+    name: CPU batch execution status (report-only)
+    needs: [resolve, cpu-batch]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Distinguish a completed run from a skipped or failed one
+        env:
+          RESOLVE_RESULT: ${{ needs.resolve.result }}
+          BATCH_RESULT: ${{ needs.cpu-batch.result }}
+        run: |
+          if [ "$RESOLVE_RESULT" != "success" ] || [ "$BATCH_RESULT" != "success" ]; then
+            echo "NOT_RUN or FAIL: resolve=$RESOLVE_RESULT cpu-batch=$BATCH_RESULT" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "PASS: cpu-batch completed; see its step summary." | tee -a "$GITHUB_STEP_SUMMARY"
