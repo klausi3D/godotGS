@@ -10,6 +10,7 @@
 #include "../shaders/gs_shadow_caster_args.glsl.gen.h"
 
 #include "core/math/math_funcs.h"
+#include "core/os/os.h"
 #include "servers/rendering/renderer_rd/uniform_set_cache_rd.h"
 
 #include <cstring>
@@ -228,8 +229,9 @@ bool GsSplatShadowCaster::_ensure_draw_args_buffer(RenderingDevice *p_device, ui
 	if (draw_args_buffer.is_valid() && draw_args_capacity >= p_records) {
 		return true; // Commands past p_records are stale but never drawn: draw() issues exactly p_records of them.
 	}
+	const uint32_t capacity = grown_draw_args_capacity(draw_args_capacity, p_records);
 	_free_draw_args_buffer();
-	const uint64_t bytes = uint64_t(p_records) * kDrawArgsBytes;
+	const uint64_t bytes = uint64_t(capacity) * kDrawArgsBytes;
 	if (p_records == 0 || bytes > UINT32_MAX) {
 		return false;
 	}
@@ -239,32 +241,38 @@ bool GsSplatShadowCaster::_ensure_draw_args_buffer(RenderingDevice *p_device, ui
 	}
 	p_device->set_resource_name(draw_args_buffer, "GS_ShadowCaster_DrawArgs");
 	draw_args_owner.set(p_device);
-	draw_args_capacity = p_records;
+	draw_args_capacity = capacity;
 	return true;
 }
 
 // Writes one draw command per record (shaders/gs_shadow_caster_args.glsl). False: record the direct draw instead.
-bool GsSplatShadowCaster::_prepare_indirect(RenderingDevice *p_device, RID p_draw_list_buffer, const Inputs &p_inputs) {
+GsSplatShadowCaster::IndirectRoute GsSplatShadowCaster::_prepare_indirect(RenderingDevice *p_device, RID p_draw_list_buffer, const Inputs &p_inputs) {
 #ifdef TESTS_ENABLED
-	if (test_force_direct) {
-		return false;
+	// GS_TEST_SHADOW_CASTER_FORCE_DIRECT=1 forces the direct reference in a whole running scene, read per draw so a script
+	// can alternate direct and indirect frames of one frozen scene (A/B readback of a game frame).
+	const bool env_force_direct = OS::get_singleton() &&
+			OS::get_singleton()->get_environment("GS_TEST_SHADOW_CASTER_FORCE_DIRECT") == "1";
+	if (test_force_direct || env_force_direct) {
+		return IndirectRoute::FORCED_DIRECT;
 	}
 #endif
-	// firstVertex and vertexCount are 32-bit: 6 * draw_count * stride must fit (the caster reads slot = vertex / 6).
-	if (!args_pipeline.is_valid() || uint64_t(p_inputs.draw_count) * p_inputs.slot_stride * 6u > UINT32_MAX) {
-		return false;
+	if (!args_pipeline.is_valid()) {
+		return IndirectRoute::NO_ARGS_PIPELINE;
+	}
+	if (!indirect_fits(p_inputs.draw_count, p_inputs.slot_stride)) {
+		return IndirectRoute::OVER_LIMIT;
 	}
 	if (!_ensure_draw_args_buffer(p_device, p_inputs.draw_count)) {
-		return false;
+		return IndirectRoute::NO_ARGS_BUFFER;
 	}
 	UniformSetCacheRD *uniform_set_cache = UniformSetCacheRD::get_singleton();
 	if (!uniform_set_cache) {
-		return false;
+		return IndirectRoute::NO_UNIFORM_SET;
 	}
 	const RID set = uniform_set_cache->get_cache(args_shader, 0, storage_uniform(0, p_inputs.chunk_meta_buffer),
 			storage_uniform(1, p_draw_list_buffer), storage_uniform(2, draw_args_buffer));
 	if (!set.is_valid()) {
-		return false;
+		return IndirectRoute::NO_UNIFORM_SET;
 	}
 	const uint32_t push[4] = { p_inputs.draw_count, p_inputs.slot_stride, 0u, 0u };
 	const RD::ComputeListID compute_list = p_device->compute_list_begin();
@@ -273,7 +281,20 @@ bool GsSplatShadowCaster::_prepare_indirect(RenderingDevice *p_device, RID p_dra
 	p_device->compute_list_set_push_constant(compute_list, push, sizeof(push));
 	p_device->compute_list_dispatch(compute_list, (p_inputs.draw_count + 63u) / 64u, 1, 1);
 	p_device->compute_list_end();
-	return true;
+	return IndirectRoute::INDIRECT;
+}
+
+const char *GsSplatShadowCaster::indirect_route_name(IndirectRoute p_route) {
+	switch (p_route) {
+		case IndirectRoute::NOT_DRAWN: return "not_drawn";
+		case IndirectRoute::INDIRECT: return "indirect";
+		case IndirectRoute::FORCED_DIRECT: return "forced_direct";
+		case IndirectRoute::NO_ARGS_PIPELINE: return "no_args_pipeline";
+		case IndirectRoute::OVER_LIMIT: return "over_limit";
+		case IndirectRoute::NO_ARGS_BUFFER: return "no_args_buffer";
+		case IndirectRoute::NO_UNIFORM_SET: return "no_uniform_set";
+	}
+	return "unknown";
 }
 
 bool GsSplatShadowCaster::_ensure_shader(RenderingDevice *p_device, bool p_quantized, String &r_error) {
@@ -365,6 +386,7 @@ bool GsSplatShadowCaster::_ensure_shader(RenderingDevice *p_device, bool p_quant
 
 bool GsSplatShadowCaster::draw(RenderingDevice *p_device, RID p_shadow_framebuffer, const Rect2i &p_atlas_rect,
 		const Projection &p_light_from_frame, const Inputs &p_inputs, String &r_error) {
+	last_indirect = IndirectRoute::NOT_DRAWN; // Until a draw is recorded.
 	if (!p_device || !p_shadow_framebuffer.is_valid() || !p_device->framebuffer_is_valid(p_shadow_framebuffer)) {
 		r_error = "shadow framebuffer invalid";
 		return false;
@@ -475,19 +497,20 @@ bool GsSplatShadowCaster::draw(RenderingDevice *p_device, RID p_shadow_framebuff
 	push.atlas[0] = p_inputs.atlas_record_count;
 	// Before draw_list_begin: the args pass is a compute list, and the shadow framebuffer's draw list must not be open.
 	last_indirect = _prepare_indirect(p_device, draw_list_buffer, p_inputs);
-	push.atlas[1] = last_indirect ? 1u : 0u;
+	push.atlas[1] = last_indirect == IndirectRoute::INDIRECT ? 1u : 0u;
 
 	RD::DrawListID draw_list = p_device->draw_list_begin(p_shadow_framebuffer, RD::DRAW_DEFAULT_ALL, VectorView<Color>(), 0.0f, 0,
 			Rect2(p_atlas_rect));
 	if (draw_list == RD::INVALID_ID) {
 		_free_deformation_buffer();
+		last_indirect = IndirectRoute::NOT_DRAWN;
 		r_error = "draw_list_begin failed";
 		return false;
 	}
 	p_device->draw_list_bind_render_pipeline(draw_list, pipeline);
 	p_device->draw_list_bind_uniform_set(draw_list, uniform_set, 0);
 	p_device->draw_list_set_push_constant(draw_list, &push, sizeof(push));
-	if (last_indirect) {
+	if (last_indirect == IndirectRoute::INDIRECT) {
 		// One indirect draw per record (drawCount 1: multiDrawIndirect is not queryable through RenderingDevice).
 		for (uint32_t record = 0; record < p_inputs.draw_count; ++record) {
 			p_device->draw_list_draw_indirect(draw_list, false, draw_args_buffer, record * kDrawArgsBytes, 1, 0);

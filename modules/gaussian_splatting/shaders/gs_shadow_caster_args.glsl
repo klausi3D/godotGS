@@ -10,7 +10,8 @@
 // Every slot this skips is one the caster rejects (record >= draw records or entries.length(), chunk_id out of range,
 // local_index >= chunk.splat_count); every slot it issues still runs all of the caster's other tests. With the depth
 // test keeping the maximum (reverse-Z) independent of draw order, the shadow depth is identical to the direct draw.
-// Host side: GsSplatShadowCaster (renderer/gs_shadow_caster.cpp) guarantees 6 * draw_count * stride < 2^32.
+// Host side: GsSplatShadowCaster::indirect_fits (renderer/gs_shadow_caster.h) guarantees 6 * draw_count * stride < 2^32 and
+// at most kMaxIndirectRecords records; the caster reads gl_VertexIndex as uint, so firstVertex past 2^31 is fine.
 
 #[compute]
 

@@ -85,7 +85,37 @@ public:
 	}
 	// Whether the last recorded draw issued per-record indirect draws (shaders/gs_shadow_caster_args.glsl) rather than the
 	// direct draw_count * stride instanced quads. Both cast the same depth; the indirect draw skips the empty slots.
-	bool last_draw_indirect() const { return last_indirect; }
+	bool last_draw_indirect() const { return last_indirect == IndirectRoute::INDIRECT; }
+	// How the last recorded draw chose between the indirect and the direct draw; every value but INDIRECT and the test-only
+	// FORCED_DIRECT is a silent fallback to the (identical, slower) direct draw that the frame stats count.
+	enum class IndirectRoute : uint8_t {
+		NOT_DRAWN, // draw() recorded nothing.
+		INDIRECT,
+		FORCED_DIRECT, // Test-only reference draw.
+		NO_ARGS_PIPELINE, // The args compute shader did not compile.
+		OVER_LIMIT, // indirect_fits() refused: 32-bit vertex range or kMaxIndirectRecords.
+		NO_ARGS_BUFFER,
+		NO_UNIFORM_SET, // No UniformSetCacheRD or the set could not be made.
+	};
+	IndirectRoute last_indirect_route() const { return last_indirect; }
+	static const char *indirect_route_name(IndirectRoute p_route);
+	// Records above which a pass keeps the direct draw. Each record is one recorded indirect draw, so the host cost grows
+	// with the records while the direct draw's grows on the GPU. Measured (RTX 3090, optimized editor build, record plus
+	// render-graph translation and submit, over the direct draw of the same list): about 0.07 ms at 1000 records, 0.23 ms at
+	// 4096, 0.57 ms at 10000 and 1.2 ms at 16384 per pass. 4096 bounds a pass's added host time near a quarter millisecond;
+	// a GS-GAME-1 pass lists about 40 records. Beyond it, bundling (multiDrawIndirect) would be needed, not more draws.
+	static constexpr uint32_t kMaxIndirectRecords = 4096;
+	// Whether a pass of p_draw_count records at p_stride slots can draw indirectly: firstVertex and vertexCount are 32-bit
+	// (6 * draw_count * stride must fit; the caster reads slot = vertex / 6 as uint) and the record count is bounded.
+	static constexpr bool indirect_fits(uint32_t p_draw_count, uint32_t p_stride) {
+		return p_draw_count > 0 && p_stride > 0 && p_draw_count <= kMaxIndirectRecords &&
+				uint64_t(p_draw_count) * uint64_t(p_stride) * 6u <= uint64_t(UINT32_MAX);
+	}
+	// The draw-command buffer's next capacity for p_records commands: at least double the current one (a slowly growing
+	// list does not reallocate every pass), never beyond kMaxIndirectRecords unless p_records itself is.
+	static constexpr uint32_t grown_draw_args_capacity(uint32_t p_capacity, uint32_t p_records) {
+		return MIN(MAX(p_records, p_capacity * 2u), MAX(p_records, kMaxIndirectRecords));
+	}
 #ifdef TESTS_ENABLED
 	// Test-only: record the direct draw, the reference the indirect draw must match byte for byte.
 	void set_test_force_direct(bool p_direct) { test_force_direct = p_direct; }
@@ -93,7 +123,7 @@ public:
 
 private:
 	static constexpr uint32_t kDrawArgsBytes = 4 * sizeof(uint32_t); // VkDrawIndirectCommand.
-	bool _prepare_indirect(RenderingDevice *p_device, RID p_draw_list_buffer, const Inputs &p_inputs);
+	IndirectRoute _prepare_indirect(RenderingDevice *p_device, RID p_draw_list_buffer, const Inputs &p_inputs);
 	bool _ensure_draw_args_buffer(RenderingDevice *p_device, uint32_t p_records);
 	void _free_draw_args_buffer();
 	bool _ensure_shader(RenderingDevice *p_device, bool p_quantized, String &r_error);
@@ -137,7 +167,7 @@ private:
 	RID draw_args_buffer;
 	uint32_t draw_args_capacity = 0;
 	GaussianSplatting::BufferOwnership draw_args_owner;
-	bool last_indirect = false;
+	IndirectRoute last_indirect = IndirectRoute::NOT_DRAWN;
 #ifdef TESTS_ENABLED
 	bool test_force_direct = false;
 #endif

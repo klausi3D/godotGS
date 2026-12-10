@@ -501,6 +501,17 @@ struct FrameStats {
 	// Cast passes that read a quantized payload (A7b, #1593), this frame and over the lifetime.
 	uint32_t quantized_passes = 0;
 	uint64_t total_quantized_passes = 0;
+	// Cast passes drawn with per-record indirect draws (GsSplatShadowCaster::IndirectRoute::INDIRECT) and the passes that
+	// fell back to the direct draw for any reason but a test's forced reference (last_indirect_fallback names the last
+	// one's IndirectRoute), this frame and over the lifetime. issued_slots: the slots the frame's cast passes issued to
+	// the vertex stage as the host counts them, instance_slots for a direct pass and the listed payload splats
+	// (PassPlan::casters) for an indirect one, whose args pass issues min(payload, stride) per record.
+	uint32_t indirect_passes = 0;
+	uint64_t total_indirect_passes = 0;
+	uint32_t indirect_fallbacks = 0;
+	uint64_t total_indirect_fallbacks = 0;
+	uint8_t last_indirect_fallback = 0;
+	uint64_t issued_slots = 0;
 	// Light-view object demand (hlod_shadow_light_view.h), summed over this frame's passes (an object counts once per
 	// light view it reaches): admitted, refused by the per-light caps (with their splats), and admitted objects the
 	// previous main view did not draw. `source` names where the last pass's object casters came from.
@@ -531,6 +542,8 @@ struct FrameStats {
 			view_list_records = view_list_available = 0;
 			faces_proven_empty = 0;
 			quantized_passes = 0;
+			indirect_passes = indirect_fallbacks = 0;
+			issued_slots = 0;
 			light_view_objects =light_view_objects_refused = light_view_splats_refused = light_view_objects_off_main = 0;
 			world_cut_passes = world_cut_refused = coverage_miss = 0;
 			world_cut_records = world_cut_splats = 0;
@@ -576,6 +589,21 @@ struct FrameStats {
 		if (!p_plan.draws() || !p_quantized) { return; }
 		++quantized_passes;
 		++total_quantized_passes;
+	}
+
+	// After record() for the same pass: whether a cast pass drew indirectly, or fell back (p_route is the caster's
+	// IndirectRoute, kept as a byte so this header does not depend on the caster).
+	void record_draw(const PassPlan &p_plan, bool p_indirect, bool p_fallback, uint8_t p_route) {
+		if (!p_plan.draws()) { return; }
+		issued_slots += p_indirect ? p_plan.casters : p_plan.instance_slots;
+		if (p_indirect) {
+			++indirect_passes;
+			++total_indirect_passes;
+		} else if (p_fallback) {
+			++indirect_fallbacks;
+			++total_indirect_fallbacks;
+			last_indirect_fallback = p_route;
+		}
 	}
 
 	// After record() for the same pass: how a cast pass chose its records.

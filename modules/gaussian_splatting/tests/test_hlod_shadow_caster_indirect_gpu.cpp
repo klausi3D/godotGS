@@ -4,9 +4,10 @@ extern "C" int test_hlod_shadow_caster_indirect_gpu_cpp_force_link() { return 0;
 #include "../renderer/hlod_shadow_caster_plan.h"
 #include "../renderer/gaussian_gpu_layout.h"
 #include "../renderer/gs_region_override_buffer.h"
+#include "../shaders/gs_shadow_caster.glsl.gen.h"
 
 #include "core/math/random_pcg.h"
-#include "servers/rendering/renderer_rd/uniform_set_cache_rd.h"
+#include "gs_test_uniform_set_cache.h"
 #include "servers/rendering/rendering_device.h"
 
 #include <cmath>
@@ -17,6 +18,95 @@ extern "C" int test_hlod_shadow_caster_indirect_gpu_cpp_force_link() { return 0;
 // omni cube, a spot and a directional cascade twice into a D32 target: forced direct, then indirect. Payloads vary from 0
 // to the full stride, so most slots are empty. The depth must be byte-identical; the indirect path must have been taken.
 namespace TestHlodShadowCasterIndirectGpu {
+
+// The indirect draw addresses slot = gl_VertexIndex / 6 with 32-bit firstVertex/vertexCount: 6 * records * stride must fit
+// in 2^32 (and is read as uint, so 2^31 and above is fine), and the record count is bounded.
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] indirect caster draws fit 32-bit vertex indices and the record limit") {
+	CHECK_FALSE(GsSplatShadowCaster::indirect_fits(0, 32));
+	CHECK_FALSE(GsSplatShadowCaster::indirect_fits(16, 0));
+	CHECK(GsSplatShadowCaster::indirect_fits(1, 1));
+	// 6 * 1024 * 349526 = 2^31 + 4096 (past the signed range: allowed, the shader reads uint).
+	CHECK(GsSplatShadowCaster::indirect_fits(1024, 349526));
+	// 6 * 1024 * 699050 = 4294963200 < 2^32 fits; 6 * 1024 * 699051 = 2^32 + 2048 does not.
+	CHECK(GsSplatShadowCaster::indirect_fits(1024, 699050));
+	CHECK_FALSE(GsSplatShadowCaster::indirect_fits(1024, 699051));
+	// 6 * 4096 * 174762 = 4294950912 fits at the record limit; one record more keeps the direct draw.
+	CHECK(GsSplatShadowCaster::indirect_fits(GsSplatShadowCaster::kMaxIndirectRecords, 174762));
+	CHECK_FALSE(GsSplatShadowCaster::indirect_fits(GsSplatShadowCaster::kMaxIndirectRecords + 1, 1));
+}
+
+// The draw-command buffer grows geometrically, capped at the record limit.
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] indirect caster draw-command buffer grows geometrically up to the record limit") {
+	constexpr uint32_t limit = GsSplatShadowCaster::kMaxIndirectRecords;
+	CHECK(GsSplatShadowCaster::grown_draw_args_capacity(0, 96) == 96);
+	CHECK(GsSplatShadowCaster::grown_draw_args_capacity(96, 97) == 192);
+	CHECK(GsSplatShadowCaster::grown_draw_args_capacity(96, 500) == 500);
+	CHECK(GsSplatShadowCaster::grown_draw_args_capacity(limit / 2 + 1, limit / 2 + 2) == limit);
+	CHECK(GsSplatShadowCaster::grown_draw_args_capacity(limit, limit) == limit);
+}
+
+// Frame stats count indirect passes, silent fallbacks (not the test's forced reference) and the issued slots.
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] caster frame stats count indirect passes, fallbacks and issued slots") {
+	using Route = GsSplatShadowCaster::IndirectRoute;
+	gs_shadow_caster::FrameStats stats;
+	gs_shadow_caster::PassPlan plan;
+	plan.instance_slots = 3072;
+	plan.casters = 1491;
+	auto pass = [&](uint64_t p_frame, Route p_route) {
+		stats.record(p_frame, plan);
+		stats.record_draw(plan, p_route == Route::INDIRECT, p_route != Route::INDIRECT && p_route != Route::FORCED_DIRECT, uint8_t(p_route));
+	};
+	pass(1, Route::INDIRECT);
+	pass(1, Route::INDIRECT);
+	pass(1, Route::OVER_LIMIT);
+	pass(1, Route::FORCED_DIRECT);
+	CHECK(stats.indirect_passes == 2);
+	CHECK(stats.indirect_fallbacks == 1);
+	CHECK(Route(stats.last_indirect_fallback) == Route::OVER_LIMIT);
+	CHECK(stats.issued_slots == 2 * 1491 + 2 * 3072);
+	gs_shadow_caster::PassPlan refused;
+	refused.refusal = gs_shadow_caster::Refusal::EMPTY_DRAW_LIST;
+	stats.record(1, refused);
+	stats.record_draw(refused, false, true, uint8_t(Route::NO_ARGS_BUFFER));
+	CHECK(stats.indirect_fallbacks == 1); // A refused pass draws nothing and falls back from nothing.
+	pass(2, Route::NO_UNIFORM_SET);
+	CHECK(stats.indirect_passes == 0);
+	CHECK(stats.indirect_fallbacks == 1);
+	CHECK(stats.issued_slots == 3072);
+	CHECK(stats.total_indirect_passes == 2);
+	CHECK(stats.total_indirect_fallbacks == 2);
+	CHECK(String(GsSplatShadowCaster::indirect_route_name(Route(stats.last_indirect_fallback))) == "no_uniform_set");
+}
+
+// gl_VertexIndex is a signed int and an indirect record's firstVertex may exceed 2^31, where a signed % is undefined. Drivers
+// that lower it with an unsigned remainder (NVIDIA, measured: the high-index readback below stays identical with a signed
+// % 6) hide a signed use from any depth readback, so the caster's source is held to reading it only as uint.
+TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] the caster shader reads gl_VertexIndex only as uint") {
+	GsShadowCasterShaderRD source;
+	Vector<String> variants;
+	variants.push_back(String());
+	source.initialize(variants);
+	const RID version = source.version_create();
+	if (!version.is_valid()) {
+		FAIL("caster shader version unavailable");
+		return;
+	}
+	const Vector<String> stages = source.version_build_variant_stage_sources(version, 0);
+	source.version_free(version);
+	if (stages.size() <= RD::SHADER_STAGE_VERTEX) {
+		FAIL("caster vertex stage source unavailable");
+		return;
+	}
+	const String &vertex = stages[RD::SHADER_STAGE_VERTEX];
+	int uses = 0, unsigned_uses = 0;
+	for (int at = vertex.find("gl_VertexIndex"); at >= 0; at = vertex.find("gl_VertexIndex", at + 1)) {
+		++uses;
+		unsigned_uses += (at >= 5 && vertex.substr(at - 5, 5) == "uint(") ? 1 : 0;
+	}
+	MESSAGE("caster vertex stage: ", uses, " gl_VertexIndex reads, ", unsigned_uses, " as uint");
+	CHECK_MESSAGE(uses >= 3, "the slot, corner and capture reads were not found");
+	CHECK_MESSAGE(unsigned_uses == uses, "gl_VertexIndex read as a signed int");
+}
 
 TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] indirect caster draws cast byte-identical shadow depth per view") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
@@ -43,16 +133,9 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] indirect caster draws ca
 			return retain(rd->storage_buffer_create(p_bytes, bytes));
 		}
 	} resources(rd);
-	// The RD-only harness has no compositor, so no UniformSetCacheRD (renderer_compositor_rd.cpp creates it); the caster
-	// takes its uniform sets from that cache. Own one for this case, destroyed before the buffers its sets bind.
-	struct OwnedSetCache {
-		UniformSetCacheRD *cache = nullptr;
-		~OwnedSetCache() {
-			if (cache) { memdelete(cache); }
-		}
-	} set_cache;
-	if (!UniformSetCacheRD::get_singleton()) {
-		set_cache.cache = memnew(UniformSetCacheRD);
+	if (!gs_test_ensure_uniform_set_cache()) {
+		FAIL("UniformSetCacheRD unavailable");
+		return;
 	}
 	GsSplatShadowCaster caster;
 
@@ -75,7 +158,8 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] indirect caster draws ca
 	}
 
 	// 96 identity-placed nodes around the light with stride 32. Payload n % 33 splats: 0 (a record that casts nothing)
-	// through the full stride, so about half the direct draw's slots are empty.
+	// through the full stride, so about half the direct draw's slots are empty. Node 5 carries stride + 7 splats: both
+	// draws cast only its first stride (the args pass clamps, the direct draw's slots end there).
 	constexpr uint32_t node_count = 96;
 	constexpr uint32_t stride = 32;
 	const Vector3 light(0.5f, 1.0f, -2.0f);
@@ -90,9 +174,9 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] indirect caster draws ca
 		const Vector3 half(rng.random(1.0f, 4.0f), rng.random(1.0f, 4.0f), rng.random(1.0f, 4.0f));
 		ChunkMetaGPU meta = {};
 		meta.atlas_base = atlas.size();
-		meta.splat_count = n % (stride + 1);
+		meta.splat_count = n == 5 ? stride + 7 : n % (stride + 1);
 		chunks.push_back(meta);
-		payload += meta.splat_count;
+		payload += MIN(meta.splat_count, stride);
 		for (uint32_t s = 0; s < meta.splat_count; ++s) {
 			PackedGaussian g = {};
 			const float max_sigma = std::fmin(half.x, std::fmin(half.y, half.z)) / 3.0f;
@@ -187,37 +271,139 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] indirect caster draws ca
 	ortho.set_orthogonal(-15.0f, 15.0f, -15.0f, 15.0f, 0.0f, 50.0f);
 	views.push_back({ gs_shadow_caster::frame_relative_shadow_clip(ortho, base, true, camera), false });
 
-	uint32_t covered_views = 0, identical = 0, indirect_views = 0;
-	uint64_t covered_texels = 0;
-	for (uint32_t v = 0; v < views.size(); ++v) {
-		Vector<uint8_t> direct, indirect;
-		bool direct_used_indirect = true, indirect_used_indirect = false;
-		if (!draw(views[v].clip, views[v].perspective, true, direct, direct_used_indirect) ||
-				!draw(views[v].clip, views[v].perspective, false, indirect, indirect_used_indirect)) {
-			FAIL("view ", v, ": caster draw or complete depth readback failed");
-			return;
+	// Draws every view forced direct and indirect and compares; r_reference keeps the direct depth per view.
+	auto compare_views = [&](const String &p_label, LocalVector<Vector<uint8_t>> *r_reference, uint32_t &r_covered_views) -> bool {
+		uint32_t identical = 0, indirect_views = 0;
+		uint64_t covered_texels = 0;
+		r_covered_views = 0;
+		for (uint32_t v = 0; v < views.size(); ++v) {
+			Vector<uint8_t> direct, indirect;
+			bool direct_used_indirect = true, indirect_used_indirect = false;
+			if (!draw(views[v].clip, views[v].perspective, true, direct, direct_used_indirect) ||
+					!draw(views[v].clip, views[v].perspective, false, indirect, indirect_used_indirect)) {
+				FAIL(p_label, " view ", v, ": caster draw or complete depth readback failed");
+				return false;
+			}
+			CHECK_MESSAGE(!direct_used_indirect, p_label, " view ", v, ": the forced reference did not draw directly");
+			CHECK_MESSAGE(indirect_used_indirect, p_label, " view ", v, ": the indirect path was not taken");
+			indirect_views += indirect_used_indirect ? 1u : 0u;
+			const bool same = memcmp(direct.ptr(), indirect.ptr(), size_t(direct.size())) == 0;
+			CHECK_MESSAGE(same, p_label, " view ", v, ": indirect depth differs from the direct draw");
+			identical += same ? 1u : 0u;
+			uint32_t covered = 0;
+			for (uint32_t i = 0; i < size * size; ++i) {
+				float z = 0.0f;
+				memcpy(&z, direct.ptr() + i * sizeof(float), sizeof(z));
+				covered += z > 0.0f ? 1u : 0u;
+			}
+			covered_texels += covered;
+			r_covered_views += covered > 0 ? 1u : 0u;
+			if (r_reference) { r_reference->push_back(direct); }
 		}
-		CHECK_MESSAGE(!direct_used_indirect, "view ", v, ": the forced reference did not draw directly");
-		CHECK_MESSAGE(indirect_used_indirect, "view ", v, ": the indirect path was not taken");
-		indirect_views += indirect_used_indirect ? 1u : 0u;
-		const bool same = memcmp(direct.ptr(), indirect.ptr(), size_t(direct.size())) == 0;
-		CHECK_MESSAGE(same, "view ", v, ": indirect depth differs from the direct draw");
-		identical += same ? 1u : 0u;
-		uint32_t covered = 0;
-		for (uint32_t i = 0; i < size * size; ++i) {
-			float z = 0.0f;
-			memcpy(&z, direct.ptr() + i * sizeof(float), sizeof(z));
-			covered += z > 0.0f ? 1u : 0u;
-		}
-		covered_texels += covered;
-		covered_views += covered > 0 ? 1u : 0u;
-	}
-	caster.clear();
-	MESSAGE("indirect caster: ", identical, " of ", views.size(), " views byte-identical, ", indirect_views,
-			" drawn indirectly, ", covered_texels, " covered texels; payload ", payload, " of ", node_count * stride, " slots");
+		MESSAGE(p_label, ": ", identical, " of ", views.size(), " views byte-identical, ", indirect_views, " drawn indirectly, ",
+				covered_texels, " covered texels");
+		return true;
+	};
+
+	// 1. The whole list.
+	uint32_t covered_views = 0;
+	if (!compare_views("whole list", nullptr, covered_views)) { return; }
+	MESSAGE("payload ", payload, " of ", node_count * stride, " slots");
 	// Non-vacuous: most views receive depth, and the fixture leaves a real share of the direct draw's slots empty.
 	CHECK_MESSAGE(covered_views * 4 >= views.size() * 3, "views with depth: ", covered_views);
 	CHECK_MESSAGE(payload * 3 < uint64_t(node_count) * stride * 2, "payload ", payload, " of ", node_count * stride);
+
+	// The route resets with every draw: a draw that records nothing, right after an indirect one, reports no indirect draw.
+	{
+		Vector<uint8_t> pixels;
+		bool used = false;
+		caster.set_test_force_direct(false);
+		CHECK(draw(views[0].clip, views[0].perspective, false, pixels, used));
+		CHECK(used);
+		inputs.draw_count = 0;
+		String error;
+		CHECK_FALSE(caster.draw(rd, framebuffer, Rect2i(0, 0, size, size), views[0].clip, inputs, error));
+		CHECK_FALSE(caster.last_draw_indirect());
+		CHECK(caster.last_indirect_route() == GsSplatShadowCaster::IndirectRoute::NOT_DRAWN);
+		inputs.draw_count = node_count;
+	}
+
+	// 2. A per-view list (inputs.view_draws, uploaded by the caster): two of every three records, node 5 included.
+	LocalVector<DrawnNodeGPU> view_list;
+	for (uint32_t n = 0; n < node_count; ++n) {
+		if (n % 3 != 1) { view_list.push_back(draws[n]); }
+	}
+	inputs.view_draws = &view_list;
+	inputs.draw_count = view_list.size();
+	inputs.instance_slots = view_list.size() * stride;
+	uint32_t view_list_covered = 0;
+	if (!compare_views("view list", nullptr, view_list_covered)) { return; }
+	CHECK_MESSAGE(view_list_covered * 4 >= views.size() * 3, "view-list views with depth: ", view_list_covered);
+	inputs.view_draws = nullptr;
+
+	// 3. Vertex indices past 2^31: three records at a stride of 238609294 slots put the third record's firstVertex at
+	// 6 * 2 * stride = 2863311528 (6 * 3 * stride = 4294967292 still fits 32 bits). The reference is the same three
+	// records drawn directly at stride 32, where every vertex index is below 6; the stride does not change what a record
+	// casts (no chosen record exceeds 32 splats).
+	constexpr uint32_t high_stride = 238609294;
+	static_assert(uint64_t(6) * 3 * high_stride <= uint64_t(UINT32_MAX) && uint64_t(6) * 2 * high_stride > (uint64_t(1) << 31));
+	CHECK(GsSplatShadowCaster::indirect_fits(3, high_stride));
+	LocalVector<DrawnNodeGPU> high_list, first_two_list;
+	high_list.push_back(draws[31]);
+	high_list.push_back(draws[65]);
+	high_list.push_back(draws[32]);
+	first_two_list.push_back(draws[31]);
+	first_two_list.push_back(draws[65]);
+	inputs.view_draws = &high_list;
+	LocalVector<Vector<uint8_t>> high_reference, two_records;
+	uint32_t high_covered = 0, high_identical = 0, record_two_casts = 0;
+	for (uint32_t v = 0; v < views.size(); ++v) {
+		Vector<uint8_t> reference, high, first_two;
+		bool used = false;
+		inputs.view_draws = &high_list;
+		inputs.draw_count = 3;
+		inputs.slot_stride = stride;
+		inputs.instance_slots = 3 * stride;
+		if (!draw(views[v].clip, views[v].perspective, true, reference, used)) {
+			FAIL("high-index reference view ", v, " failed");
+			return;
+		}
+		inputs.slot_stride = high_stride;
+		inputs.instance_slots = 3 * high_stride;
+		if (!draw(views[v].clip, views[v].perspective, false, high, used)) {
+			FAIL("high-index view ", v, " failed");
+			return;
+		}
+		CHECK_MESSAGE(used, "high-index view ", v, ": the indirect path was not taken");
+		const bool same = memcmp(reference.ptr(), high.ptr(), size_t(reference.size())) == 0;
+		CHECK_MESSAGE(same, "high-index view ", v, ": depth with vertex indices past 2^31 differs from the reference");
+		high_identical += same ? 1u : 0u;
+		// Discrimination: the third record (the one past 2^31) must cast something the first two do not.
+		inputs.view_draws = &first_two_list;
+		inputs.draw_count = 2;
+		inputs.slot_stride = stride;
+		inputs.instance_slots = 2 * stride;
+		if (!draw(views[v].clip, views[v].perspective, true, first_two, used)) {
+			FAIL("high-index control view ", v, " failed");
+			return;
+		}
+		record_two_casts += memcmp(reference.ptr(), first_two.ptr(), size_t(reference.size())) != 0 ? 1u : 0u;
+		for (uint32_t i = 0; i < size * size; ++i) {
+			float z = 0.0f;
+			memcpy(&z, reference.ptr() + i * sizeof(float), sizeof(z));
+			if (z > 0.0f) {
+				++high_covered;
+				break;
+			}
+		}
+	}
+	inputs.view_draws = nullptr;
+	caster.clear();
+	MESSAGE("high index: ", high_identical, " of ", views.size(), " views byte-identical; record 2 casts in ", record_two_casts,
+			" views");
+	CHECK_MESSAGE(record_two_casts >= 2, "the record past 2^31 casts in only ", record_two_casts, " views");
+	CHECK_MESSAGE(high_covered >= 2, "high-index views with depth: ", high_covered);
 }
+
 
 } // namespace TestHlodShadowCasterIndirectGpu

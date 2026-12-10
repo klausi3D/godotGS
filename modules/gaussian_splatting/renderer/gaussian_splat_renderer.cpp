@@ -2413,6 +2413,7 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
     }
 #endif
     bool listed_view = false;
+    GsSplatShadowCaster::IndirectRoute caster_route = GsSplatShadowCaster::IndirectRoute::NOT_DRAWN;
     uint32_t listed_records = 0, available_records = 0;
     if (plan.draws()) {
         if (!splat_shadow_caster) {
@@ -2581,10 +2582,14 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
             plan = gs_shadow_caster::PassPlan();
             plan.refusal = gs_shadow_caster::Refusal::PIPELINE_UNAVAILABLE;
         }
+        caster_route = splat_shadow_caster->last_indirect_route();
     }
     state.hlod_shadow_caster_stats.record(get_frame_state().frame_counter, plan);
     state.hlod_shadow_caster_stats.record_payload(plan, record.quantized);
     state.hlod_shadow_caster_stats.record_list(plan, listed_view, listed_records, available_records);
+    state.hlod_shadow_caster_stats.record_draw(plan, caster_route == GsSplatShadowCaster::IndirectRoute::INDIRECT,
+            caster_route != GsSplatShadowCaster::IndirectRoute::INDIRECT && caster_route != GsSplatShadowCaster::IndirectRoute::FORCED_DIRECT,
+            uint8_t(caster_route));
     if (p_offscreen_only && plan.draws()) {
         state.hlod_shadow_offscreen_stats.record_cast();
     }
