@@ -1892,6 +1892,11 @@ func _run_shadow_caster_proof(mode: String) -> bool:
 				return false
 			if not _check(str(st["shadow_caster_source"]) == "hlod_light_view_demand", "%s: caster source %s" % [what, st["shadow_caster_source"]]):
 				return false
+			# N-c3-4 (PR-11a-3c3): in a frame that cast, the caster's own buffers are route-owned bytes in the route ledger (its
+			# shadow_caster source); left out, the route would price its frames without them.
+			var ledger_sources: Dictionary = st.get("hlod_route_live_bytes_by_source", {})
+			if not _check(int(ledger_sources.get("shadow_caster", -1)) > 0, "%s: the route ledger holds no shadow caster bytes in a frame that cast (%s)" % [what, ledger_sources]):
+				return false
 			# A7b (#1593): a quantized world casts through the quantized payload (every cast pass read it) and never
 			# refuses for it; the raw worlds never read one.
 			if not _check(str(st["shadow_caster_last_refusal"]) != SC_QUANTIZED_REFUSAL, "%s: a pass refused the quantized payload (%s)" % [what, st["shadow_caster_last_refusal"]]):
@@ -4123,9 +4128,13 @@ func _run_resident_auto_tree_proof() -> bool:
 # green node ball in front of it. Phases, each with its own wall-clock bound that binds the pass, RF_FRAMES consecutive
 # frames each:
 #   active  - the route draws both: world and object records, the wall probe red, the ball probe the object's colour.
-#   ledger  - the route's device ledger refused (TESTS_ENABLED test_set_hlod_route_limit_override): route_memory_limit, a
-#             refusal BEFORE the view's objects are admitted, so nothing of the route is drawn: no world record, the idle
-#             relative bundle bound (never a canonical copy), both probes background. With path (c) the wall drew here.
+#   ledger  - the route's limit forced below its own bytes (TESTS_ENABLED test_set_hlod_route_limit_override, which is G
+#             since PR-11a-3c4): the publication brakes with FRAME_OVER_BUDGET before anything of the frame is admitted
+#             (hlod_frame_over_budget; before c4 the view refusal route_memory_limit came later, in prepare_hlod_frame). A
+#             route over G itself is not held and the objects do not fit G either, so the brake is empty: nothing of the
+#             route is drawn or bound (never a canonical copy), no world record, both probes background, each frame counted
+#             in hlod_frame_over_budget_frames. An empty brake skips the renderer frame, so this phase counts engine frames.
+#             With path (c) the wall drew here.
 #   objects - a refusal AFTER the objects were admitted (TESTS_ENABLED test_set_hlod_hold_world_idle, the state of every
 #             later refusal of the frame): only the objects draw, the wall probe background, the ball probe the object.
 #   recovered - both forcings cleared: active again, the wall drawn.
@@ -4138,7 +4147,8 @@ const RF_BALL_PROBE := Vector2i(128, 128) # the ball's centre.
 func _rf_sample(renderer: GaussianSplatRenderer, what: String) -> Dictionary:
 	var st := renderer.get_render_stats()
 	for key in ["frame_count", "hlod_active", "hlod_reason", "hlod_last_refusal_reason", "hlod_refused_views_by_reason",
-			"hlod_world_draw_records", "hlod_instance_draw_records", "hlod_bound_relative", "hlod_streaming"]:
+			"hlod_world_draw_records", "hlod_instance_draw_records", "hlod_bound_relative", "hlod_streaming", "hlod_bound_atlas_valid",
+			"hlod_emergency_brake_reason", "hlod_emergency_brake_action", "hlod_frame_over_budget_frames"]:
 		if not _check(st.has(key), "%s: missing renderer field %s" % [what, key]):
 			return {}
 	var image := get_root().get_texture().get_image()
@@ -4148,12 +4158,14 @@ func _rf_sample(renderer: GaussianSplatRenderer, what: String) -> Dictionary:
 			"last_refusal": str(st["hlod_last_refusal_reason"]), "by_reason": (st["hlod_refused_views_by_reason"] as Dictionary).duplicate(),
 			"world_records": int(st["hlod_world_draw_records"]), "instance_records": int(st["hlod_instance_draw_records"]),
 			"bound_relative": bool(st["hlod_bound_relative"]), "streaming": bool(st["hlod_streaming"]),
-			"wall": _wi_classify(image.get_pixelv(RF_WALL_PROBE)), "ball": _wi_classify(image.get_pixelv(RF_BALL_PROBE))}
+			"bound_atlas_valid": bool(st["hlod_bound_atlas_valid"]), "brake_reason": str(st["hlod_emergency_brake_reason"]),
+			"brake_action": str(st["hlod_emergency_brake_action"]), "over_budget_frames": int(st["hlod_frame_over_budget_frames"]),
+			"engine_frame": Engine.get_frames_drawn(), "wall": _wi_classify(image.get_pixelv(RF_WALL_PROBE)), "ball": _wi_classify(image.get_pixelv(RF_BALL_PROBE))}
 
 
 # Pumps frames until RF_FRAMES consecutive fresh samples satisfy p_ok (returns "" when they do, else why not). The deadline
 # binds the pass: a frame that ended past it fails. {} on failure, else the last sample.
-func _rf_phase(renderer: GaussianSplatRenderer, what: String, p_ok: Callable) -> Dictionary:
+func _rf_phase(renderer: GaussianSplatRenderer, what: String, p_ok: Callable, p_engine_frames := false) -> Dictionary:
 	var deadline := Time.get_ticks_msec() + RF_TIMEOUT_MSEC
 	var stable := 0
 	var last := {}
@@ -4165,7 +4177,9 @@ func _rf_phase(renderer: GaussianSplatRenderer, what: String, p_ok: Callable) ->
 		var sample := _rf_sample(renderer, what)
 		if sample.is_empty():
 			return {}
-		if not last.is_empty() and int(sample["frame_count"]) <= int(last["frame_count"]):
+		# A fresh sample is a new drawn frame; in a phase whose frames are skipped (an empty brake), a new engine frame.
+		var fresh_key := "engine_frame" if p_engine_frames else "frame_count"
+		if not last.is_empty() and int(sample[fresh_key]) <= int(last[fresh_key]):
 			continue
 		why = p_ok.call(sample)
 		stable = stable + 1 if why.is_empty() else 0
@@ -4186,14 +4200,16 @@ func _rf_active(sample: Dictionary) -> String:
 
 
 func _rf_ledger(sample: Dictionary, counted_before: int) -> String:
-	if sample["hlod_active"] or sample["hlod_reason"] != "route_memory_limit" or sample["last_refusal"] != "route_memory_limit":
-		return "not refused as route_memory_limit (reason %s)" % sample["hlod_reason"]
+	if sample["hlod_active"] or sample["hlod_reason"] != "hlod_frame_over_budget" or sample["brake_reason"] != "hlod_emergency_brake:frame_over_budget":
+		return "not braked as frame_over_budget (reason %s, brake %s)" % [sample["hlod_reason"], sample["brake_reason"]]
+	if sample["brake_action"] != "empty":
+		return "the brake was not empty (action %s): a route over G was held or objects that do not fit G drew" % sample["brake_action"]
 	if sample["world_records"] != 0 or sample["instance_records"] != 0:
 		return "route records drawn"
-	if not sample["bound_relative"]:
-		return "a non-relative (canonical) contract is bound"
-	if int((sample["by_reason"] as Dictionary).get("route_memory_limit", 0)) <= counted_before:
-		return "the refusal is not counted under its key"
+	if sample["bound_relative"] or sample["bound_atlas_valid"]:
+		return "an empty brake still binds a contract (relative %s, atlas %s)" % [sample["bound_relative"], sample["bound_atlas_valid"]]
+	if int(sample["over_budget_frames"]) <= counted_before:
+		return "the brake is not counted in hlod_frame_over_budget_frames"
 	if sample["wall"] != "background" or sample["ball"] != "background":
 		return "drawn although refused: wall=%s ball=%s" % [sample["wall"], sample["ball"]]
 	return ""
@@ -4252,9 +4268,9 @@ func _run_resident_refusal_proof() -> bool:
 		return false
 	summary["active"] = active
 	# Ledger: refused before the objects are admitted. No world record, nothing drawn, counted under its key.
-	var ledger_before := int((active["by_reason"] as Dictionary).get("route_memory_limit", 0))
+	var ledger_before := int(active["over_budget_frames"])
 	renderer.test_set_hlod_route_limit_override(1)
-	var ledger := await _rf_phase(renderer, "refusal: ledger", _rf_ledger.bind(ledger_before))
+	var ledger := await _rf_phase(renderer, "refusal: ledger", _rf_ledger.bind(ledger_before), true)
 	renderer.test_set_hlod_route_limit_override(0) # Cleared on every path before the verdict.
 	if ledger.is_empty():
 		return false
