@@ -68,7 +68,7 @@ def identity(changed=0):
 def c1(mismatched=0):
     """A constructed C1 SH-cache comparison (harness _c1_compare shape)."""
     pages = [{"node": 2, "splats": 4, "pages": [7]}, {"node": 3, "splats": 2, "pages": [9]}]
-    first = {"frame": 20, "absent_at_arm": [2, 3, 5], "first_readmitted_nodes": [2, 3], "upload_hold": True,
+    first = {"frame": 20, "absent_at_arm": [2, 3, 5], "first_readmitted_nodes": [2, 3], "upload_hold": True, "off_pose_readmission_frames": 0,
              "sh_frame": {"valid": True, "serial": 20, "current_serial": 20, "bands": 3, "divisor": 8,
                           "phase": 4, "force": False},
              "sh_nodes": copy.deepcopy(pages)}
@@ -77,9 +77,9 @@ def c1(mismatched=0):
                               "phase": 7, "force": True},
                  "sh_nodes": copy.deepcopy(pages)}
     nodes = [{"node": 2, "splats": 4, "pages": 1, "read": 4, "compared": 3, "mismatched": mismatched,
-              "first_unevaluated": 1, "reference_unevaluated": 0, "max_quanta": [mismatched, 0, 0], "same_pages": True},
+              "first_unevaluated": 1, "first_only": 0, "neither_evaluated": 0, "max_quanta": [mismatched, 0, 0], "same_pages": True},
              {"node": 3, "splats": 2, "pages": 1, "read": 2, "compared": 1, "mismatched": 0,
-              "first_unevaluated": 0, "reference_unevaluated": 1, "max_quanta": [0, 0, 0], "same_pages": True}]
+              "first_unevaluated": 0, "first_only": 1, "neither_evaluated": 0, "max_quanta": [0, 0, 0], "same_pages": True}]
     return {"oracle": V.C1_ORACLE, "divisor": 8, "crossfade": True, "readmitted_fades": [0.5, 1.0], "fade_pairs": 0,
             "hold_release": {"released": True}, "native_first_frame": first, "native_reference_frame": reference,
             "comparison": {"tolerance_quanta": 0, "page_splats": 1024, "nodes": nodes, "mismatch_samples": []}}
@@ -278,6 +278,8 @@ class VerdictTests(unittest.TestCase):
         out = self.evaluate()["rows"]["C1"]
         self.assertEqual(out["state"], "PASS")
         self.assertEqual((out["measurement"]["compared"], out["measurement"]["mismatched"]), (4, 0))
+        # Entries only the first frame evaluated are not compared, but visible.
+        self.assertEqual((out["measurement"]["first_only"], out["measurement"]["neither_evaluated"]), (1, 0))
         self.assertEqual(out["measurement"]["tolerance_quanta"], 0)
         self.assertEqual(V.C1_TOLERANCE_QUANTA, 0)
         r = record()
@@ -340,11 +342,16 @@ class VerdictTests(unittest.TestCase):
             "comparison_node_missing": (lambda m: m["comparison"]["nodes"].pop(), "NOT_RUN"),
             "same_pages": (lambda m: node(m, 0).update(same_pages=False), "NOT_RUN"),
             "unread": (lambda m: node(m, 0).update(read=3, first_unevaluated=0), "NOT_RUN"),
-            "uncompared_node": (lambda m: node(m, 1).update(compared=0, reference_unevaluated=2), "NOT_RUN"),
+            "uncompared_node": (lambda m: node(m, 1).update(compared=0, first_only=0, neither_evaluated=2), "NOT_RUN"),
             "counts": (lambda m: node(m, 0).update(first_unevaluated=0), "INVALID"),
             "mismatch_over_compared": (lambda m: node(m, 1).update(mismatched=2, max_quanta=[1, 0, 0]), "INVALID"),
             "quanta_lie": (lambda m: node(m, 0).update(mismatched=1), "INVALID"),
-        }
+            # Review round 1 (#1678).
+            "bands_differ": (lambda m: ref(m)["sh_frame"].update(bands=2), "NOT_RUN"),
+            "bands_absent": (lambda m: ref(m)["sh_frame"].pop("bands"), "NOT_RUN"),
+            "off_pose_frames": (lambda m: first(m).update(off_pose_readmission_frames=1), "NOT_RUN"),
+            "off_pose_unrecorded": (lambda m: first(m).pop("off_pose_readmission_frames"), "NOT_RUN"),
+            "first_only_unrecorded": (lambda m: node(m, 1).pop("first_only"), "NOT_RUN"),        }
         for name, (mutate, expected) in mutations.items():
             with self.subTest(mutation=name):
                 r = record()

@@ -399,10 +399,11 @@ func _wait_image() -> Image:
 
 # C1: polls one of the native SH boxes until its cache readback arrived or it names a
 # refusal. A late arrival past the deadline is not accepted.
-func _wait_sh(poll: String) -> Dictionary:
+func _wait_sh(reference: bool) -> Dictionary:
 	var deadline = Time.get_ticks_msec() + DEADLINE_MS
 	while Time.get_ticks_msec() <= deadline:
-		var result: Dictionary = await _native(poll)
+		# The bridge hands the cache bytes over once (sh_taken) and copies them no more.
+		var result: Dictionary = await _native("_test_gs_game_1_sh_poll", [reference])
 		if Time.get_ticks_msec() > deadline:
 			break
 		if result.has("sh_error") or result.has("error"):
@@ -439,7 +440,7 @@ func _c1_compare(first: Dictionary, reference: Dictionary) -> Dictionary:
 		var pages: Array = entry["pages"]
 		var splats = int(entry["splats"])
 		var row = {"node": node, "splats": splats, "pages": pages.size(), "read": 0, "compared": 0,
-			"mismatched": 0, "first_unevaluated": 0, "reference_unevaluated": 0, "max_quanta": [0, 0, 0],
+			"mismatched": 0, "first_unevaluated": 0, "first_only": 0, "neither_evaluated": 0, "max_quanta": [0, 0, 0],
 			"same_pages": reference_pages.get(node) == pages}
 		for local in range(splats):
 			var slot = local / PAGE_SPLATS
@@ -452,7 +453,9 @@ func _c1_compare(first: Dictionary, reference: Dictionary) -> Dictionary:
 			var x = a.decode_u32(offset)
 			var y = b.decode_u32(offset)
 			if y == 0:
-				row["reference_unevaluated"] += 1
+				# Not evaluated by the fresh pass. A non-zero first entry there (first_only)
+				# has no fresh value to compare with; it is counted apart and reported.
+				row["first_only" if x != 0 else "neither_evaluated"] += 1
 				continue
 			if x == 0:
 				row["first_unevaluated"] += 1
@@ -789,11 +792,11 @@ func _identity() -> void:
 				# (C1): the fresh evaluation below reads the same held records at the
 				# same pose. Released before the W1 resettle.
 				if divisor == 8 and first != null:
-					sh_first = await _wait_sh("_test_gs_game_1_image_poll")
+					sh_first = await _wait_sh(false)
 					if not sh_first.has("sh_error") and not sh_first.has("error"):
 						sh_reference_request = await _native("_test_gs_game_1_sh_reference_request", [target_pose])
 						if sh_reference_request.get("armed") == true:
-							sh_reference = await _wait_sh("_test_gs_game_1_sh_reference_poll")
+							sh_reference = await _wait_sh(true)
 			# Always: also when the first image never came, so the still-armed request
 			# cannot set the hold on a later frame (it is cancelled before the release).
 			hold_release = await _native("_test_gs_game_1_release_hold")

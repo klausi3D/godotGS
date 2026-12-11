@@ -240,6 +240,11 @@ def c1_sh_oracle(m):
         raise Invalid("C1 readmission not a previously absent target")
     if truth(first, "upload_hold") is not True or truth(reference, "upload_hold") is not True:
         raise Missing("C1 residency hold absent between the first frame and the fresh evaluation")
+    # A target node drawn at another pose before the answered frame evaluated SH
+    # there first; the answered frame is then not the first after admission.
+    off_pose = number(first, "off_pose_readmission_frames")
+    if off_pose > 0:
+        raise Missing(f"C1 readmitted nodes were drawn in {off_pose} frame(s) away from the target pose first")
     first_sh = c1_sh_frame(first, "first readmission")
     # A forced full refresh in the first frame re-evaluates every entry whatever the
     # invalidation did, so that frame cannot show a stale entry.
@@ -248,6 +253,9 @@ def c1_sh_oracle(m):
     reference_sh = c1_sh_frame(reference, "fresh evaluation")
     if truth(reference_sh, "force") is not True:
         raise Missing("C1 fresh evaluation frame did not run the full SH refresh")
+    # Another SH degree evaluates other bands: not the same evaluation.
+    if number(first_sh, "bands") != number(reference_sh, "bands"):
+        raise Missing(f"C1 SH bands differ: first {first_sh['bands']}, fresh evaluation {reference_sh['bands']}")
     if reference["frame"] <= first["frame"]:
         raise Missing("C1 fresh evaluation did not follow the first readmission frame")
     if truth(reference, "same_pose") is not True:
@@ -270,7 +278,10 @@ def c1_sh_oracle(m):
     rows = sequence(comparison, "nodes")
     if sorted(number(r, "node") for r in rows) != sorted(readmitted):
         raise Missing("C1 comparison does not cover exactly the readmitted nodes")
-    totals = {"compared": 0, "mismatched": 0, "first_unevaluated": 0, "reference_unevaluated": 0}
+    # Disjoint classes of the records read: compared (both evaluated), first_unevaluated
+    # (only the fresh pass), first_only (only the first frame; reported, no fresh value
+    # to compare with) and neither_evaluated.
+    totals = {"compared": 0, "mismatched": 0, "first_unevaluated": 0, "first_only": 0, "neither_evaluated": 0}
     worst = [0, 0, 0]
     unread, uncompared = [], []
     for r in rows:
@@ -282,7 +293,8 @@ def c1_sh_oracle(m):
             uncompared.append(r["node"])
         if number(r, "mismatched") > r["compared"]:
             raise Invalid(f"C1 node {r['node']} mismatches exceed compared entries")
-        if r["compared"] + number(r, "first_unevaluated") + number(r, "reference_unevaluated") != r["read"]:
+        if r["compared"] + number(r, "first_unevaluated") + number(r, "first_only") \
+                + number(r, "neither_evaluated") != r["read"]:
             raise Invalid(f"C1 node {r['node']} entry counts do not add up to the records read")
         for key in totals:
             totals[key] += r[key]

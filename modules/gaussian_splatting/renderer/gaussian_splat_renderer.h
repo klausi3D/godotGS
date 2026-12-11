@@ -904,7 +904,7 @@ public:
     // nodes, read in the frame that consumed a full cache refresh at the same pose.
     Ref<GameImageObservation> test_game_sh_reference;
     Dictionary _test_gs_game_1_sh_reference_request(const Transform3D &p_pose);
-    Dictionary _test_gs_game_1_sh_reference_poll();
+    Dictionary _test_gs_game_1_sh_poll(bool p_reference);
     void _test_gs_game_1_publish_sh_reference(const RasterStageOutput &p_output);
     String _test_gs_game_1_sh_snapshot(Dictionary &r_out, const Array &p_nodes, RID &r_cache, uint32_t &r_bytes);
     RID test_game_capture_buffer;

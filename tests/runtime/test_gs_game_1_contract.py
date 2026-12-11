@@ -334,7 +334,7 @@ class ContractTests(unittest.TestCase):
         identity = self._harness_function("_identity")
         armed = identity.split('if armed.get("armed") == true:', 1)[1].split("\t\telse:", 1)[0]
         # Owner decision 2026-12-11: the fresh SH evaluation is read under the hold.
-        self.assertLess(armed.index('sh_reference = await _wait_sh("_test_gs_game_1_sh_reference_poll")'),
+        self.assertLess(armed.index("sh_reference = await _wait_sh(true)"),
                         armed.index('hold_release = await _native("_test_gs_game_1_release_hold")'))
         # PR #1675 review: the release runs on every armed path, at the request's
         # level (not only when the first image arrived), so an unanswered request
@@ -385,16 +385,38 @@ class ContractTests(unittest.TestCase):
                      'if (!r_cache.is_valid() || r_bytes == 0) { return "sh_cache_absent"; }'):
             self.assertIn(text, snapshot)
         reference = bridge.split("void GaussianSplatRenderer::_test_gs_game_1_publish_sh_reference(", 1)[1].split("\n}\n", 1)[0]
-        # Only the frame that consumed the refresh can be the reference.
-        self.assertLess(reference.index("!tile->test_sh_frame.force"), reference.index("box->submitted = true;"))
+        # Only the frame that consumed the refresh can be the reference. Review #1678: a
+        # first rendered frame without it is refused once and recorded, never skipped.
+        submitted = reference.index("box->submitted = true;")
+        for refusal in ('box->result["sh_error"] = "reference_frame_parameters_from_another_frame";',
+                        'if (!tile->test_sh_frame.force) { box->result["sh_error"] = "reference_frame_without_refresh"; return; }'):
+            self.assertLess(submitted, reference.index(refusal))
         self.assertLess(reference.index("tile->test_sh_frame.serial != GaussianSplatting::GpuPassTiming::current_frame_serial()"),
-                        reference.index("box->submitted = true;"))
+                        reference.index("reference_frame_parameters_from_another_frame"))
+        self.assertNotIn("test_sh_frame", reference[:submitted])
+        # Review #1678: a target node drawn away from the target pose is counted (the
+        # verdict refuses > 0), starting from a recorded 0.
+        self.assertIn('            if (!admitted.is_empty()) {\n'
+                      '                box->result["off_pose_readmission_frames"] = int64_t(box->result.get("off_pose_readmission_frames", 0)) + 1;\n'
+                      '            }\n            return;\n        }', publish)
+        self.assertLess(publish.index("if (!get_camera_transform().is_equal_approx(box->pose)) {"),
+                        publish.index("box->submitted = true;"))
+        self.assertIn('test_game_image->result["off_pose_readmission_frames"] = int64_t(0);', bridge)
+        # Review #1678: the cache bytes are handed over once and never deep-copied per poll.
+        box_result = bridge.split("static Dictionary gs_game_1_box_result(", 1)[1].split("\n}\n", 1)[0]
+        self.assertLess(box_result.index('r_box.result.erase("sh_bytes");'), box_result.index("r_box.result.duplicate(true)"))
+        self.assertIn('r_box.result["sh_taken"] = true;', box_result)
+        image_poll = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_image_poll(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("return gs_game_1_box_result(*test_game_image.ptr(), false);", image_poll)
+        self.assertNotIn(".duplicate(true)", image_poll)
+        sh_poll = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_sh_poll(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("gs_game_1_box_result(*box.ptr(), true)", sh_poll)
         request = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_sh_reference_request(", 1)[1].split("\n}\n", 1)[0]
         self.assertIn('!state.hlod_streamer->_test_upload_hold()) { result["error"] = "upload_hold_absent"', request)
         self.assertIn("!tile->_test_refresh_sh_cache()", request)
         release = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_release_hold(", 1)[1].split("\n}\n", 1)[0]
         self.assertLess(release.index("test_game_sh_reference->cancelled = true;"), release.index("_test_set_upload_hold(false)"))
-        for name in ("_test_gs_game_1_sh_reference_request", "_test_gs_game_1_sh_reference_poll"):
+        for name in ("_test_gs_game_1_sh_reference_request", "_test_gs_game_1_sh_poll"):
             self.assertIn(f'ClassDB::bind_method(D_METHOD("{name}"', bridge)
         tile = (renderer / "tile_renderer.cpp").read_text(encoding="utf-8")
         upload = tile.split("bool _upload_param_buffer(", 1)[1].split("\n\t}\n", 1)[0]
@@ -411,11 +433,14 @@ class ContractTests(unittest.TestCase):
         # Harness: every record of every readmitted node; sentinel entries are not compared.
         compare = self._harness_function("_c1_compare")
         for text in ("for local in range(splats):", "if y == 0:", "if x == 0:", "if x == y:",
+                     'row["first_only" if x != 0 else "neither_evaluated"] += 1',
                      "(int(pages[slot]) * PAGE_SPLATS + local % PAGE_SPLATS) * 4",
                      "absi((x & 0x7FF) - (y & 0x7FF))", "absi(((x >> 22) & 0x3FF) - ((y >> 22) & 0x3FF))"):
             self.assertIn(text, compare)
         script = (ROOT / "tests/runtime/gs_game_1_harness.gd").read_text(encoding="utf-8")
         self.assertIn("const C1_TOLERANCE_QUANTA = 0\n", script)
+        self.assertIn('var result: Dictionary = await _native("_test_gs_game_1_sh_poll", [reference])',
+                      self._harness_function("_wait_sh"))
         identity = self._harness_function("_identity")
         self.assertIn('var c1 = {"oracle": "sh_cache_first_readmission_vs_fresh_evaluation"', identity)
         self.assertIn('c1["comparison"] = _c1_compare(sh_first, sh_reference)', identity)
