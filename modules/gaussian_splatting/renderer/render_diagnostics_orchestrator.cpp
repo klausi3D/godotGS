@@ -1840,6 +1840,9 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_budget_change_last_refusal"] = resource_state.hlod_budget_change_last_refusal;
         stats["hlod_frame_over_budget_frames"] = int64_t(resource_state.hlod_frame_over_budget_frames);
         stats["hlod_frame_over_budget_held_frames"] = int64_t(resource_state.hlod_frame_over_budget_held_frames);
+        stats["hlod_frame_over_budget_repriced_frames"] = int64_t(resource_state.hlod_frame_over_budget_repriced_frames);
+        stats["hlod_repriced_grid_releases"] = int64_t(resource_state.hlod_repriced_grid_releases);
+        stats["hlod_view_growth_repriced_frames"] = int64_t(resource_state.hlod_view_growth_repriced_frames);
         stats["hlod_brake_retry_skipped_frames"] = int64_t(resource_state.hlod_brake_retry_skipped_frames);
         stats["hlod_brake_retry_attempts"] = int64_t(resource_state.hlod_brake_retry_attempts);
         stats["hlod_brake_latch_streak"] = int64_t(resource_state.hlod_brake_latch_streak);

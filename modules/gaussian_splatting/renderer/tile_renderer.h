@@ -184,6 +184,10 @@ public:
     // new size but releases the resources, so reporting that size let the HLOD route keep a grid it could not draw with
     // and refuse every later frame without allocating again. Not provisioned, the route resizes, so it retries each frame.
     Vector2i get_provisioned_viewport() const { return _has_required_grid_resources() ? grid_state.viewport_size : Vector2i(); }
+    // PR-11a-3c4 (C-B3): releases the grid's targets and buffers as a refused allocation does (#1619), so the provisioner
+    // sees (0,0) and the next view resizes the grid to its own size. The HLOD route calls it when a re-pricing of its own
+    // bytes over G fails: a grid a refused larger view left standing must not keep every later view over G.
+    void release_hlod_route_grid();
     // What provision_hlod_route(.., p_overlap_records) really allocates for the overlap storage: the records are capped at
     // the configured max_overlap_records (ensure_resources does the same), and each costs the sort keys (1 or 2 words,
     // 2 with 64-bit keys) plus the values word, twice (the sorter's alternate buffers): 24 B with 64-bit keys.

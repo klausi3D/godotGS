@@ -2288,6 +2288,17 @@ bool TileRenderer::_has_required_grid_resources() const {
             debug_stats.debug_splat_audit_buffer.is_valid() && debug_stats.tile_order_stats_buffer.is_valid();
 }
 
+void TileRenderer::release_hlod_route_grid() {
+    // The same release as a refused _ensure_resources() (#643, #1619): deferred through the device like every grid resize.
+    RenderingDevice *device = _get_resource_device();
+    if (!device) { return; }
+    projection_buffers.release(device);
+    debug_stats.free_buffers(device);
+    _destroy_output_textures();
+    render_targets.depth_texture_copy_compatible = false;
+    config_state.output_format = RD::DATA_FORMAT_MAX;
+}
+
 int TileRenderer::_compute_adaptive_tile_size(int p_requested_tile_size, const Vector2i &p_size) {
     return adaptive_controller.compute_tile_size(p_requested_tile_size, p_size);
 }

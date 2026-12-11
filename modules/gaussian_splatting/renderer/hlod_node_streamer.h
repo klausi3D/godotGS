@@ -291,6 +291,11 @@ public:
 	// frame's poll, so a committed streamer gets one begin_frame() per frame.
 	bool poll_root(RenderingDevice *p_device, const Buffers &p_buffers);
 	bool is_root_resident() const;
+	// PR-11a-3c4 (C-B3): the root made resident NOW, for a streamer that replaces a released one in the same frame (a route
+	// re-priced for its own bytes over G has nothing left to draw with). poll_root() repeated, waiting for the root's job
+	// between the polls (a blocking wait by design, counted in get_blocking_waits()), at most p_max_polls times. True when
+	// the root is resident; false when it failed permanently or the polls ran out.
+	bool prime_root_now(RenderingDevice *p_device, const Buffers &p_buffers, uint32_t p_max_polls);
 	// Waits of the render thread on a worker job that had not finished (collect_finished_tasks(true) on a running job): the
 	// structural sign that a caller blocked on this streamer. A pending candidate's poll must leave it unchanged (review B1).
 	uint64_t get_blocking_waits() const { return blocking_waits; }

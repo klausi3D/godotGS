@@ -1231,7 +1231,19 @@ no owner decision.
   only bytes that the device frees within its frame delay push the route over `G`, the frame is
   held, and the held frame draws world and objects with the resources it holds: its retiring bytes
   are not charged against `G` for the mandatory checks, and optional growth is 0. When the route's
-  own live bytes exceed `G`, nothing is held.
+  own live bytes exceed `G`, nothing is held and the publication does not brake either: the attempt
+  releases the bundle first, re-prices the pool against `G` minus the route's live bytes in the same
+  frame (the pool shrinks; `hlod_frame_over_budget_repriced_frames`), makes the new streamer's root
+  resident in that frame (a blocking wait on the root's job, inside the re-priced pool), and that
+  frame draws like a hold: the world is coarse but never dark, and normal streaming refines it. The
+  root is the minimal mandatory set: when the margin of `W` leaves less than the root, the root
+  alone is priced against `G` minus the live bytes. Only when not even the root fits does the
+  attempt brake to objects-only under its own cause (counted, keyed), and it releases the tile grid
+  (`hlod_repriced_grid_releases`, the #1619 pattern) so that a smaller view can provision a grid of
+  its own size. A streamed view whose larger grid does not fit next to the pool is re-priced the
+  same way with the grid's bytes counted (`hlod_view_growth_repriced_frames`): the pool shrinks
+  first, then the grid is allocated, never next to the old pool over `G`. A repeated hold during
+  the backoff draws like the first one.
 - **Backoff and latch.** Per brake cause, the next candidate attempt waits 1, 2, 4 ... 64 frames
   (`hlod_brake_retry_skipped_frames`). A change of snapshot, `G`, view size or object set, or a
   measurement below `G - 5 %`, releases the latch.

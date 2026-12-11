@@ -14,6 +14,7 @@
 #include "../core/gaussian_splat_manager.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
+#include "../io/gaussian_splat_world_io.h"
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
@@ -28,6 +29,8 @@
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
+#include "core/io/dir_access.h"
+#include "core/os/os.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/viewport.h"
 #include "scene/main/window.h"
@@ -299,6 +302,42 @@ struct ScopedWarnings : public ErrorHandlerList {
 static Ref<GaussianSplatWorld> baked_wall_world() {
 	Ref<GaussianSplatWorld> world = wall_world();
 	return world->bake_hlod() == OK ? world : Ref<GaussianSplatWorld>();
+}
+
+// A wall of p_count splats in the world's rows (a grid across x, y in 0.05..0.2, z = -4): with thousands of splats its
+// tree has many nodes, so a streamed bundle holds a pool of several pages.
+static Ref<GaussianSplatWorld> dense_wall_world(uint32_t p_count) {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats;
+	splats.resize(p_count);
+	const uint32_t columns = 128;
+	const uint32_t rows = MAX<uint32_t>(1u, (p_count + columns - 1u) / columns);
+	for (uint32_t i = 0; i < p_count; ++i) {
+		const float u = (float(i % columns) + 0.5f) / float(columns);
+		const float v = (float(i / columns) + 0.5f) / float(rows);
+		splats[i].position = Vector3(-0.6f + 1.2f * u, 0.05f + 0.15f * v, -4.0f);
+		splats[i].scale = Vector3(0.01f, 0.01f, 0.01f);
+		splats[i].rotation = Quaternion();
+		splats[i].opacity = 0.75f;
+	}
+	LocalVector<Vector3> sh;
+	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(data);
+	return world;
+}
+
+// The wall as a V4 paged world (written to p_path and loaded back): it can only stream, so its bundle has a page pool.
+static Ref<GaussianSplatWorld> paged_wall_world(const String &p_path, uint32_t p_count = 0) {
+	Ref<GaussianSplatWorld> source = p_count > 0 ? dense_wall_world(p_count) : wall_world();
+	if (source->bake_hlod() != OK || source->save_hlod_paged(p_path) != OK) { return Ref<GaussianSplatWorld>(); }
+	Error err = ERR_BUG;
+	ResourceFormatLoaderGaussianSplatWorld loader;
+	Ref<GaussianSplatWorld> paged = loader.load(p_path, "", &err);
+	if (err != OK || paged.is_null() || !paged->has_hlod_paged_source()) { return Ref<GaussianSplatWorld>(); }
+	return paged;
 }
 
 // The classes the renderer's admission computes for `p_world` in the scene as it is now (the same function the install runs).
@@ -980,8 +1019,108 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	CHECK_MESSAGE(active.ready(), "the route did not return after the bytes retired (reason ", state.hlod_reason, ") ", active.describe());
 }
 
-// N-c4-4 and N-c4-5: the route's own live bytes over G (G lowered under the route by the test override) brake with
-// FRAME_OVER_BUDGET without holding: the objects draw, the world does not, nothing is held. The next attempts back off
+// N-c4-4 (C-B3, plan section 2.4, way (b)): the route's own live bytes over G (G lowered one byte under them by the test
+// override). The publication neither holds nor brakes before the attempt: p_allow_hold is false, the attempt releases the
+// bundle and re-prices the streamed pool against G minus the route's live bytes in the same frame, and the new streamer's
+// root is made resident in that frame. p_root_fits: a wall of many nodes, whose pool shrinks around its root; the world
+// draws in that frame and every frame after, within G. !p_root_fits: a wall of one node (the root is the whole pool G is one
+// byte under): the root cannot fit, the attempt brakes to objects-only under its own cause (candidate_memory_limit), the
+// objects draw and the tile grid is released (#1619 pattern).
+// Mutations: "hold on the route's own excess too" (the brake before the attempt): nothing current is left to hold, the world
+// goes dark and nothing is re-priced: red. "No synchronous root": the re-priced frame draws no world: red.
+static void run_streamed_reprice(TestGaussianSplatting::GsTestPresentTarget &target, uint32_t p_count, bool p_root_fits) {
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_reprice_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackage {
+		String path;
+		~RemovePackage() { DirAccess::remove_absolute(path); }
+	} remove_package{ path };
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path, p_count);
+	if (paged.is_null()) {
+		FAIL("the V4 package could not be written or loaded as a paged world");
+		return;
+	}
+	{
+		Scene scene(true);
+		scene.add_world(paged);
+		Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		View view(target);
+		const String failure = renderer.is_null() ? String("World3D did not obtain its shared renderer") : pump_until_active(scene.tree, renderer, view);
+		if (!failure.is_empty()) {
+			FAIL(failure);
+		} else if (!renderer->get_resource_state().hlod_streaming) {
+			FAIL("forcing premise: the paged world does not stream");
+		} else if (renderer->get_resource_state().hlod_snapshot.is_null() ||
+				(renderer->get_resource_state().hlod_snapshot->nodes.size() > 1) != p_root_fits) {
+			FAIL("forcing premise: the wall of ", p_count, " splats has ",
+					renderer->get_resource_state().hlod_snapshot.is_valid() ? renderer->get_resource_state().hlod_snapshot->nodes.size() : 0,
+					" nodes (", p_root_fits ? "more than one" : "one", " expected)");
+		} else {
+			const auto &state = renderer->get_resource_state();
+			struct ClearOverride {
+				Ref<GaussianSplatRenderer> renderer;
+				~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+			} clear_override{ renderer };
+			const uint64_t pool_before = state.hlod_stream_atlas_records;
+			const uint64_t live = state.hlod_route_ledger.live_bytes();
+			const uint64_t held = state.hlod_frame_over_budget_held_frames;
+			const uint64_t repriced = state.hlod_frame_over_budget_repriced_frames;
+			const uint64_t brakes = state.hlod_emergency_brake_frames;
+			const uint64_t prime_failures = state.hlod_candidate_root_prime_failures;
+			const uint64_t grid_releases = state.hlod_repriced_grid_releases;
+			const int64_t g = int64_t(live) - 1;
+			renderer->test_set_hlod_route_limit_override(g);
+			// The frame G drops under the route.
+			const FrameLight first = render_frame(scene.tree, renderer, target, view);
+			MESSAGE("N-c4-4 (", p_count, " splats): pool ", pool_before, " -> ", state.hlod_stream_atlas_records, " records, live ", live, " -> ",
+					state.hlod_route_ledger.live_bytes(), " (G ", g, "), reason ", state.hlod_reason, ", brake ", state.hlod_emergency_brake_reason,
+					" (", state.hlod_emergency_brake_action, "), world lit ", first.world, ", objects lit ", first.object);
+			CHECK_MESSAGE(state.hlod_frame_over_budget_repriced_frames == repriced + 1, "re-priced +", state.hlod_frame_over_budget_repriced_frames - repriced);
+			CHECK_MESSAGE(state.hlod_frame_over_budget_held_frames == held, "the route's own excess was held");
+			CHECK_MESSAGE(first.object > 0, "the re-priced frame drew no objects (reason ", state.hlod_reason, ")");
+			CHECK_MESSAGE(state.hlod_route_ledger.live_bytes() <= uint64_t(g), "live route bytes ", state.hlod_route_ledger.live_bytes(), " over G ", g);
+			if (!p_root_fits) {
+				// The root alone is the bundle G is one byte under: objects-only, counted and keyed by the attempt's cause.
+				CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes + 1, "the re-priced frame did not brake (reason ", state.hlod_reason, ")");
+				CHECK_MESSAGE(state.hlod_emergency_brake_reason == "hlod_emergency_brake:candidate_memory_limit", "brake key ", state.hlod_emergency_brake_reason);
+				CHECK_MESSAGE(state.hlod_emergency_brake_action == "objects_only", "brake action ", state.hlod_emergency_brake_action);
+				CHECK_MESSAGE(first.world <= 0, "the world drew from a root that does not fit G (", first.world, " lit)");
+				CHECK_MESSAGE(state.hlod_repriced_grid_releases == grid_releases + 1, "the failed re-pricing did not release the tile grid");
+				return;
+			}
+			CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes, "the re-priced frame braked (", state.hlod_emergency_brake_reason, ", action ",
+					state.hlod_emergency_brake_action, ")");
+			CHECK_MESSAGE(first.world > 0, "the re-priced frame drew no world (reason ", state.hlod_reason, ")");
+			CHECK_MESSAGE(state.hlod_world_draw_records > 0, "the re-priced frame drew no world records (reason ", state.hlod_reason, ")");
+			CHECK_MESSAGE(state.hlod_candidate_root_prime_failures == prime_failures, "the re-priced root was not made resident in its frame");
+			CHECK_MESSAGE(state.hlod_repriced_grid_releases == grid_releases, "a successful re-pricing released the tile grid");
+			CHECK_MESSAGE(state.hlod_stream_atlas_records < pool_before, "the pool did not shrink: ", pool_before, " -> ", state.hlod_stream_atlas_records);
+			// The frames after it: the released pool retires (held for those bytes), and the world draws in every frame.
+			int frames = 0, world_dark = 0;
+			const auto after = TestGaussianSplatting::gs_pump_until([&]() {
+				const FrameLight light = render_frame(scene.tree, renderer, target, view);
+				world_dark += (light.world <= 0 || state.hlod_world_draw_records == 0) ? 1 : 0;
+				return ++frames >= 16;
+			}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 15);
+			CHECK_MESSAGE(after.ready(), after.describe());
+			CHECK_MESSAGE(world_dark == 0, "the world was dark in ", world_dark, " of ", frames, " frames after the re-pricing (reason ", state.hlod_reason, ")");
+			CHECK_MESSAGE(state.hlod_frame_active, "the route is not active under G (reason ", state.hlod_reason, ")");
+			CHECK_MESSAGE(state.hlod_route_ledger.live_bytes() <= uint64_t(g), "live route bytes ", state.hlod_route_ledger.live_bytes(), " over G ", g);
+		}
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a streamed route over G itself is not held: its pool shrinks in the same frame and the world keeps drawing") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	run_streamed_reprice(target, 65536, true);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a streamed route over G whose root does not fit G is objects-only, keyed by the attempt") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	run_streamed_reprice(target, 16384, false);
+}
+
+// N-c4-4 (the rest) and N-c4-5: a whole-tree route over G itself (one byte). It is not held either; the attempt re-prices it,
+// and what still does not fit G brakes to objects-only under the attempt's own cause. The next attempts back off
 // (1, 2, 4 ... 64 frames): over 64 frames at most log2(64) + 1 candidate attempts run, the other frames repeat the brake.
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a route over G itself is not held, and its retries back off") {
 	GS_ROUTE_BUDGET_PREAMBLE();
@@ -1001,8 +1140,19 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	const uint64_t over = state.hlod_frame_over_budget_frames;
 	const uint64_t attempts = state.hlod_brake_retry_attempts;
 	const uint64_t skipped = state.hlod_brake_retry_skipped_frames;
+	const uint64_t repriced = state.hlod_frame_over_budget_repriced_frames;
 	renderer->test_set_hlod_route_limit_override(int64_t(state.hlod_route_ledger.live_bytes()) - 1);
-	int frames = 0, world_lit = 0, object_dark = 0;
+	int frames = 1, world_lit = 0, object_dark = 0;
+	{
+		// The frame G drops under the route: re-priced, not held.
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		world_lit += light.world > 0 ? 1 : 0;
+		object_dark += light.object <= 0 ? 1 : 0;
+		MESSAGE("N-c4-4 (whole): first frame reason ", state.hlod_reason, ", brake ", state.hlod_emergency_brake_reason, " (", state.hlod_emergency_brake_action,
+				"), world lit ", light.world, ", streaming ", state.hlod_streaming);
+		CHECK_MESSAGE(state.hlod_frame_over_budget_repriced_frames == repriced + 1, "re-priced +", state.hlod_frame_over_budget_repriced_frames - repriced);
+		CHECK_MESSAGE(state.hlod_frame_over_budget_held_frames == held, "the route's own excess was held");
+	}
 	const auto braked = TestGaussianSplatting::gs_pump_until([&]() {
 		const FrameLight light = render_frame(scene.tree, renderer, target, view);
 		world_lit += light.world > 0 ? 1 : 0;
@@ -1011,8 +1161,12 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 63);
 	CHECK_MESSAGE(braked.ready(), braked.describe());
 	CHECK_MESSAGE(state.hlod_frame_over_budget_frames >= over + 1, "over-budget frames +", state.hlod_frame_over_budget_frames - over);
+	MESSAGE("N-c4-4 (whole): world lit in ", world_lit, " of ", frames, " frames; held +", state.hlod_frame_over_budget_held_frames - held,
+			", last reason ", state.hlod_reason, ", brake ", state.hlod_emergency_brake_reason);
+	// The whole tree is its own minimal set (one node): G one byte under it leaves no room for it, so the world stays dark and
+	// the objects draw (the streamed case with a root that fits is the test above).
+	CHECK_MESSAGE(world_lit == 0, "the world drew in ", world_lit, " of ", frames, " frames from a tree that does not fit G");
 	CHECK_MESSAGE(state.hlod_frame_over_budget_held_frames == held, "a route over G was held in ", state.hlod_frame_over_budget_held_frames - held, " frames");
-	CHECK_MESSAGE(world_lit == 0, "the world drew in ", world_lit, " of ", frames, " frames over G");
 	CHECK_MESSAGE(object_dark <= 1, "the objects did not draw in ", object_dark, " of ", frames, " frames (action ", state.hlod_emergency_brake_action, ")");
 	const uint64_t tries = state.hlod_brake_retry_attempts - attempts + 1u; // The first brake is an attempt too.
 	MESSAGE("N-c4-5: ", tries, " candidate attempts and ", state.hlod_brake_retry_skipped_frames - skipped, " backed-off frames in ", frames, " frames");

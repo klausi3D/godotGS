@@ -356,6 +356,20 @@ struct ResourceState {
     // FRAME_OVER_BUDGET (C-B3): frames whose route-owned bytes exceeded G at publication, and of them the ones held.
     uint64_t hlod_frame_over_budget_frames = 0;
     uint64_t hlod_frame_over_budget_held_frames = 0;
+    // Of them the ones over G by the route's own live bytes: not held; the attempt re-prices the pool against G (C-B3).
+    uint64_t hlod_frame_over_budget_repriced_frames = 0;
+    bool hlod_frame_over_budget_repricing = false; // Set for the publication attempt of a re-priced frame only.
+    uint64_t hlod_repriced_grid_releases = 0; // Re-pricings that braked and released the tile grid (#1619 pattern).
+    // Plan section 2.4 (resize growth): the grid bytes a streamed view was refused for (hlod_view_size_memory_limit, the grid
+    // could not grow next to the pool). The next publication re-prices the pool with them counted, so the pool shrinks first
+    // and the grid is allocated after it, inside G. Consumed by that publication; during its attempt they are
+    // hlod_frame_over_budget_growth_bytes.
+    uint64_t hlod_view_growth_bytes = 0;
+    uint64_t hlod_frame_over_budget_growth_bytes = 0;
+    uint64_t hlod_view_growth_repriced_frames = 0; // Re-pricings for a view's grid growth (of hlod_frame_over_budget_repriced_frames).
+    // The streamed pool's reserve a re-pricing measured (G minus it is the pool's share), and the G it applies under.
+    uint64_t hlod_repriced_reserve_bytes = UINT64_MAX;
+    uint64_t hlod_repriced_reserve_g = 0;
     uint64_t hlod_frame_over_budget_hold_frame = UINT64_MAX; // The frame a FRAME_OVER_BUDGET hold applies to (prepare_hlod_frame).
     // The streamed pool's reserve G - W as last applied, and the G it was applied under (two-sided hysteresis, P-M8).
     uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
