@@ -1029,10 +1029,10 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 }
 
 // N-c4-5 (the empty brake): a brake with nothing to hold and no objects draws nothing, and the renderer skips that frame, so
-// its frame_counter stands still. The latch must still wait out its backoff in engine frames: measured in renderer frames
+// its frame_counter stands still. The latch must still wait out its backoff in publication attempts: measured in renderer frames
 // it never ended, and a world refused once (here its sort allocation, then repaired) stayed dark for good (the Resident HLOD
 // Main View recovery in streaming-gpu-ci).
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: an empty brake backs off in engine frames, and the route returns") {
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: an empty brake backs off in publication attempts, and the route returns") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(false);
 	scene.add_world(wall_world());

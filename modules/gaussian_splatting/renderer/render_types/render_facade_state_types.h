@@ -340,8 +340,9 @@ struct ResourceState {
     String hlod_budget_change_last_refusal;
     uint64_t hlod_budget_change_refusals = 0;
     uint64_t hlod_budget_readmissions = 0;
-    // The emergency brake's backoff and latch (P-M6): the cause and switches of the last brake, its streak, the engine frame of
-    // the next attempt (the device's frame index: a skipped renderer frame does not advance frame_counter), and what releases the latch early (snapshot, G, view, objects).
+    // The emergency brake's backoff and latch (P-M6): the cause and switches of the last brake, its streak, the publication
+    // attempt of the next candidate attempt (hlod_brake_latch_attempts counts the publications that reach the latch: a skipped
+    // renderer frame does not advance frame_counter), and what releases the latch early (snapshot, G, view, objects).
     gs_hlod_route_exit::BrakeCause hlod_last_brake_cause = gs_hlod_route_exit::BrakeCause::COUNT;
     bool hlod_last_brake_allow_hold = true;
     bool hlod_last_brake_allow_objects_only = true;
@@ -349,6 +350,7 @@ struct ResourceState {
     uint32_t hlod_brake_latch_streak = 0;
     uint64_t hlod_brake_latch_next_frame = 0;
     uint64_t hlod_brake_latch_key = 0;
+    uint64_t hlod_brake_latch_attempts = 0;
     uint64_t hlod_brake_retry_skipped_frames = 0;
     uint64_t hlod_brake_retry_attempts = 0;
     // FRAME_OVER_BUDGET (C-B3): frames whose route-owned bytes exceeded G at publication, and of them the ones held.
