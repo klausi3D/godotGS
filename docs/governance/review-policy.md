@@ -113,6 +113,16 @@ spots**. Each finding has a severity:
   queue (every workflow already wires `merge_group`), or put a lane back on `push`, in a
   change that updates this record. Layout and the coverage-move table:
   `.github/workflows/README.md` ("CI layout") and `docs/reference/build-test-ci.md`.
+  Recorded trust-boundary use (user decision 2026-12-10, needs explicit maintainer OK on
+  the introducing PR): **`cpu_batch.yml` runs the code of any branch of this repository on
+  the persistent CPU runner** (`ci-cpu-1`, label `cpu`) on `workflow_dispatch`, without a
+  PR or review. The boundary is write access: only a user who can dispatch starts it, and
+  anyone who can push a branch decides what it runs. Its hosted `resolve` job narrows the
+  ref to this repository's code (it refuses `refs/pull/*` and commits no branch reaches,
+  such as fork-only commits) but is not the boundary itself. Fork PRs cannot reach it (no
+  `pull_request` trigger; the standard fork guard is carried anyway). Retirement path:
+  delete the workflow, or restrict `resolve` to protected branches, in a change that
+  updates this record.
 
 ## Repository enforcement
 
