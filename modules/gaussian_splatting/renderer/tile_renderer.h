@@ -377,6 +377,22 @@ public:
     TileRenderParamsGPU _test_build_params(const RenderParams &p_params, RenderingDevice *p_device) {
         return params_builder.build_params(p_params, 0u, 1u, p_device);
     }
+    // GS-GAME-1 C1 (ADR §7 C1): the amortized SH colour cache the EMIT pass reads and writes, one R11G11B10 word
+    // per atlas record, and what the last uploaded binning parameters told that pass (sh_config).
+    RID _test_sh_color_cache() const { return sh_cache_buffers.sh_color_cache; }
+    uint32_t _test_sh_color_cache_size() const { return sh_cache_buffers.sh_color_cache_size; }
+    struct TestSHFrame {
+        bool valid = false;
+        uint64_t serial = 0;
+        uint32_t bands = 0;
+        uint32_t divisor = 0;
+        uint32_t phase = 0;
+        bool force = false;
+    };
+    TestSHFrame test_sh_frame;
+    // The band-change refresh of build_params, on request: every entry back to the "not cached" sentinel and the
+    // next EMIT pass evaluates SH for every Gaussian it reaches. False when amortization is off or the clear fails.
+    bool _test_refresh_sh_cache();
     bool test_address_identity_enabled = false;
     uint32_t test_game_shader_variant = 0;
     uint32_t test_tile_order_shader_variant = 0; // #1544 GSTileOrderTestControl::shader_variant()

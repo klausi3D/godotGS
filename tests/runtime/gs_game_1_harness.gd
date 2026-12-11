@@ -11,6 +11,8 @@ const CAPTURE_STRIDE = 224 # GSGame1Sample, existing layout guard + contract tes
 const VIEW = Vector2i(1920, 1080)
 const RAW_STRIDE = 176 # PackedGaussian; checked against the bridge's raw_stride.
 const PAGE_SPLATS = 1024 # GS_HLOD_PAGE_SPLATS / HlodNodeStreamer DEFAULT_PAGE_SPLATS.
+# C1: both sides pack the same SH evaluation with the same R11G11B10 rounding (_c1_compare).
+const C1_TOLERANCE_QUANTA = 0
 
 var _plan: Dictionary
 var _raw: Dictionary = {"rows": {}, "frames": [], "completed": false}
@@ -384,6 +386,8 @@ func _wait_image() -> Image:
 				return null
 			var bytes: PackedByteArray = result["bytes"]
 			result.erase("bytes")
+			# C1's SH cache bytes travel in the same box; _wait_sh reads them.
+			result.erase("sh_bytes")
 			result["sha256"] = _sha(bytes)
 			_last_image_proof = result
 			var image = Image.create_from_data(int(result["width"]), int(result["height"]), false, format, bytes)
@@ -391,6 +395,82 @@ func _wait_image() -> Image:
 			return image
 		await RenderingServer.frame_post_draw
 	return null
+
+
+# C1: polls one of the native SH boxes until its cache readback arrived or it names a
+# refusal. A late arrival past the deadline is not accepted.
+func _wait_sh(poll: String) -> Dictionary:
+	var deadline = Time.get_ticks_msec() + DEADLINE_MS
+	while Time.get_ticks_msec() <= deadline:
+		var result: Dictionary = await _native(poll)
+		if Time.get_ticks_msec() > deadline:
+			break
+		if result.has("sh_error") or result.has("error"):
+			result.erase("bytes")
+			result.erase("sh_bytes")
+			return result
+		if result.get("sh_complete") == true:
+			result.erase("bytes")
+			return result
+		await RenderingServer.frame_post_draw
+	return {"sh_error": "sh readback did not arrive before the deadline"}
+
+
+# ADR §7 C1 (owner decision 2026-12-11): every SH cache entry of every readmitted node,
+# as the first readmission frame left it, against the fresh evaluation of the same
+# records at the same pose. Both sides are gs_pack_color_r11g11b10 of the same
+# evaluate_sh_with_bands inputs, so the R11G11B10 rounding is applied identically and
+# the tolerance is 0 quanta (C1_TOLERANCE_QUANTA). An entry the reference left at the
+# sentinel 0 was not evaluated there; one the first frame left at 0 was not evaluated
+# then and is re-evaluated before it is ever drawn. Neither can be compared.
+func _c1_compare(first: Dictionary, reference: Dictionary) -> Dictionary:
+	var a: PackedByteArray = first.get("sh_bytes", PackedByteArray())
+	var b: PackedByteArray = reference.get("sh_bytes", PackedByteArray())
+	var out = {"tolerance_quanta": C1_TOLERANCE_QUANTA, "page_splats": PAGE_SPLATS,
+		"cache_bytes": [a.size(), b.size()], "nodes": [], "mismatch_samples": []}
+	if a.is_empty() or a.size() != b.size():
+		out["error"] = "SH cache readbacks empty or of different size: %d vs %d bytes" % [a.size(), b.size()]
+		return out
+	var reference_pages: Dictionary = {}
+	for entry in reference.get("sh_nodes", []):
+		reference_pages[int(entry["node"])] = entry["pages"]
+	for entry in first.get("sh_nodes", []):
+		var node = int(entry["node"])
+		var pages: Array = entry["pages"]
+		var splats = int(entry["splats"])
+		var row = {"node": node, "splats": splats, "pages": pages.size(), "read": 0, "compared": 0,
+			"mismatched": 0, "first_unevaluated": 0, "reference_unevaluated": 0, "max_quanta": [0, 0, 0],
+			"same_pages": reference_pages.get(node) == pages}
+		for local in range(splats):
+			var slot = local / PAGE_SPLATS
+			if slot >= pages.size():
+				break
+			var offset = (int(pages[slot]) * PAGE_SPLATS + local % PAGE_SPLATS) * 4
+			if offset + 4 > a.size():
+				break
+			row["read"] += 1
+			var x = a.decode_u32(offset)
+			var y = b.decode_u32(offset)
+			if y == 0:
+				row["reference_unevaluated"] += 1
+				continue
+			if x == 0:
+				row["first_unevaluated"] += 1
+				continue
+			row["compared"] += 1
+			if x == y:
+				continue
+			row["mismatched"] += 1
+			# R11 bits 0-10, G11 bits 11-21, B10 bits 22-31; for non-negative floats the
+			# field distance is the distance in quanta.
+			var quanta = [absi((x & 0x7FF) - (y & 0x7FF)), absi(((x >> 11) & 0x7FF) - ((y >> 11) & 0x7FF)),
+				absi(((x >> 22) & 0x3FF) - ((y >> 22) & 0x3FF))]
+			for c in range(3):
+				row["max_quanta"][c] = maxi(row["max_quanta"][c], quanta[c])
+			if out["mismatch_samples"].size() < 8:
+				out["mismatch_samples"].append({"node": node, "local": local, "first": x, "reference": y})
+		out["nodes"].append(row)
+	return out
 
 
 # Opt-in (CLN-PT05-0, gap L3): with the plan key png_dir, every image read back above is also
@@ -690,8 +770,9 @@ func _identity() -> void:
 		var churn = await _churn(before)
 		var first: Image = null
 		var first_proof: Dictionary = {}
-		var reference: Image = null
-		var reference_proof: Dictionary = {}
+		var sh_first: Dictionary = {}
+		var sh_reference: Dictionary = {}
+		var sh_reference_request: Dictionary = {}
 		var hold_release: Dictionary = {}
 		if not churn.has("error"):
 			# Arm while every original node is still absent, before returning the camera.
@@ -704,13 +785,15 @@ func _identity() -> void:
 			if armed.get("armed") == true:
 				first = await _wait_image()
 				first_proof = _last_image_proof.duplicate(true) if first != null else {}
-				# The first readmission frame set the upload hold (C1): the reference
-				# below draws from the same residency. Released before the W1 resettle.
+				# The first readmission frame set the upload hold and read the SH cache
+				# (C1): the fresh evaluation below reads the same held records at the
+				# same pose. Released before the W1 resettle.
 				if divisor == 8 and first != null:
-					_setting(PIPE + "sh_amortization_divisor", 1)
-					reference = await _image()
-					reference_proof = _last_image_proof.duplicate(true) if reference != null else {}
-					_setting(PIPE + "sh_amortization_divisor", 8)
+					sh_first = await _wait_sh("_test_gs_game_1_image_poll")
+					if not sh_first.has("sh_error") and not sh_first.has("error"):
+						sh_reference_request = await _native("_test_gs_game_1_sh_reference_request", [target_pose])
+						if sh_reference_request.get("armed") == true:
+							sh_reference = await _wait_sh("_test_gs_game_1_sh_reference_poll")
 			# Always: also when the first image never came, so the still-armed request
 			# cannot set the hold on a later frame (it is cancelled before the release).
 			hold_release = await _native("_test_gs_game_1_release_hold")
@@ -741,20 +824,29 @@ func _identity() -> void:
 			"frames_compared": comparisons.size(), "changed_frames": changed, "comparisons": comparisons,
 			"baseline_sha256": _image_sha(image_a), "churn": churn, "atlas_missing": missing,
 			"hold_release": hold_release, "upload_hold_after": after.get("upload_hold")})
-		if divisor == 8 and first != null and reference != null:
-			_raw["rows"]["C1"] = {"changed_pixels": [_count_diff(first, reference)],
-				"first_frame_after_admission": not first_proof.get("first_readmitted_nodes", []).is_empty(),
-				"native_first_frame": first_proof, "native_reference_frame": reference_proof,
-				"divisor": 8, "reference_divisor": 1, "same_pose": true,
-				"same_drawn_digest": first_proof.get("drawn_digest") != null and first_proof.get("drawn_digest") == reference_proof.get("drawn_digest"),
-				# The game's default cross-fade stays on: equal fade weights are part of "the same drawn set".
+		if divisor == 8 and not churn.has("error"):
+			# ADR §7 C1 is a data oracle (owner decision 2026-12-11): the SH cache, not
+			# pixels. The SH colour does not depend on the fade, so the cross-fade (game
+			# default, on) and the readmitted fades are reported, not compared.
+			var c1 = {"oracle": "sh_cache_first_readmission_vs_fresh_evaluation", "divisor": 8,
 				"crossfade": ProjectSettings.get_setting("rendering/gaussian_splatting/lod/hlod_crossfade_enabled", true),
-				"upload_hold": first_proof.get("upload_hold") == true,
-				"same_drawn_fades": first_proof.get("drawn_fades") != null and first_proof.get("drawn_fades") == reference_proof.get("drawn_fades"),
-				# Effective fade of the readmitted nodes and the band pairs in that frame.
 				"readmitted_fades": first_proof.get("readmitted_fades"), "fade_pairs": first_proof.get("fade_pairs"),
-				"hold_release": hold_release,
-				"first_sha256": _image_sha(first), "reference_sha256": _image_sha(reference)}
+				"hold_release": hold_release, "first_sha256": _image_sha(first) if first != null else null}
+			if first == null:
+				c1["not_run_reason"] = "C1 first readmission frame never answered"
+			elif sh_first.has("sh_error") or sh_first.has("error"):
+				c1["not_run_reason"] = "C1 first-frame SH cache read refused: %s" % sh_first.get("sh_error", sh_first.get("error"))
+			elif sh_reference_request.get("armed") != true:
+				c1["not_run_reason"] = "C1 fresh SH evaluation not armed: %s" % sh_reference_request.get("error", "no request")
+			elif sh_reference.has("sh_error") or sh_reference.has("error"):
+				c1["not_run_reason"] = "C1 fresh SH evaluation refused: %s" % sh_reference.get("sh_error", sh_reference.get("error"))
+			else:
+				c1["comparison"] = _c1_compare(sh_first, sh_reference)
+			sh_first.erase("sh_bytes")
+			sh_reference.erase("sh_bytes")
+			c1["native_first_frame"] = sh_first
+			c1["native_reference_frame"] = sh_reference
+			_raw["rows"]["C1"] = c1
 	_raw["rows"]["W1"] = {"arms": arms, "path_dependence": path_dependence}
 	for arm in arms:
 		if not arm["atlas_missing"].is_empty():
