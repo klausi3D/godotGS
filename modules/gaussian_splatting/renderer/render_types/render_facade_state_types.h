@@ -9,6 +9,8 @@
 #include "../../core/gaussian_splat_hlod_runtime_data.h"
 #include "../../io/gs_payload_page_store.h"
 #include "../device_vram_ledger.h"
+#include "../hlod_budget_classes.h"
+#include "../hlod_route_exit.h"
 #include "../hlod_node_streamer.h"
 #include "../hlod_cut_telemetry.h"
 #include "../hlod_world_instances.h"
@@ -127,8 +129,11 @@ struct ResourceState {
     uint64_t hlod_world_producer_dropped_frames = 0;
     // PR-11a-3c1 (ADR section 13.1): main-view frames with a world snapshot that drew no world record (render stat
     // hlod_world_absent_frames); hlod_world_absent_frame keeps such a frame from being counted twice. Render thread.
+    // The frame is the main-view sequence (one per render_scene_instance), not frame_counter: a frame the renderer skips (an
+    // empty route frame, a world refused at its admission) does not advance frame_counter, and would be counted only once.
     uint64_t hlod_world_absent_frames = 0;
     uint64_t hlod_world_absent_frame = UINT64_MAX;
+    uint64_t hlod_main_view_sequence = 0;
     // PR-11a-3c1: the object admission at registration (renderer/hlod_budget_classes.h). The refused director asset ids, the
     // director asset generation they were refused at, and the frame from which they are tried again (review M2: a refusal is
     // not held for the whole generation; it waits out the device's deferred frees, then backs off: hlod_admission_backoff_frames
@@ -291,7 +296,103 @@ struct ResourceState {
     bool hlod_frame_active = false;
     uint64_t hlod_tile_stage_refused_frames = 0; // Admitted as active, then refused by the tile stage (drew nothing).
     DeviceVramLedger device_vram_ledger; // The one device VRAM ledger (D-11). Render thread writes; snapshots from any thread.
+    // Bytes of released HLOD bundles (cumulative): the bundle source's freed counter in hlod_route_ledger (PR-11a-3c3).
     uint64_t hlod_retired_bytes = 0;
+    // PR-11a-3c3 (plan section 4, K2): the route's own bytes, the basis of G. Bundle bytes created so far (cumulative; live =
+    // this - hlod_retired_bytes). Sampled on every measurement (GaussianSplatRenderer::get_hlod_owned_byte_upper_bound), so it
+    // is mutable for that const reader. Render thread.
+    mutable RouteOwnedLedger hlod_route_ledger;
+    uint64_t hlod_bundle_allocated_bytes = 0;
+    // The device-wide measurement of the last sample (the guard's input, and the foreign share next to the peak).
+    mutable uint64_t hlod_device_bytes_last = 0;
+    mutable uint64_t hlod_route_measure_usec_last = 0;
+    mutable uint64_t hlod_route_measure_usec_max = 0;
+    // Review P-m2: the measurement's cost per frame (sum and calls of the frame in progress; the last completed frame's
+    // published), and review K-m4: the device the ledger counts for (a device change clears it).
+    mutable uint64_t hlod_route_measure_frame = UINT64_MAX;
+    mutable uint64_t hlod_route_measure_frame_usec = 0;
+    mutable uint64_t hlod_route_measure_frame_calls = 0;
+    mutable uint64_t hlod_route_measure_prev_frame_usec = 0;
+    mutable uint64_t hlod_route_measure_prev_frame_calls = 0;
+    mutable uint64_t hlod_route_measure_frame_usec_max = 0;
+    mutable uint64_t hlod_route_ledger_device = 0;
+    uint64_t hlod_device_guard_grid_resizes = 0; // Review K-m1: view grids resized under the device guard (never held).
+    // PR-11a-3c3 (plan section 2.3): the route budget G (gs_hlod_budget::route_budget), the setting it was read from, and the
+    // admission of the installed world against it (classes, kind, reason). Main thread at install (the existing contract
+    // pattern), render thread in frames.
+    uint64_t hlod_budget_g_bytes = 0;
+    int64_t hlod_budget_g_setting_mb = 0;
+    gs_hlod_budget::BudgetSource hlod_budget_g_source = gs_hlod_budget::BudgetSource::DEVICE_LIMIT;
+    gs_hlod_budget::WorldAdmission hlod_world_admission = gs_hlod_budget::WorldAdmission::UNKNOWN;
+    String hlod_world_admission_reason;
+    gs_hlod_budget::Classes hlod_budget_classes;
+    uint64_t hlod_world_admissions = 0;
+    uint64_t hlod_world_admission_refusals = 0;
+    String hlod_world_admission_last_refusal; // The key of the last refused admission (a refused submission included).
+    uint64_t hlod_world_admission_usec = 0;
+    uint64_t hlod_world_admission_usec_max = 0;
+    // The snapshot a world admission refused (no world route for it until another snapshot, G or max_splats).
+    uint64_t hlod_world_admission_refused_snapshot = 0;
+    // PR-11a-3c3: the device-wide guard. Frames whose device-wide measurement was above L: the route held and grew nothing.
+    uint64_t hlod_device_guard_frames = 0;
+    // #1674: frames whose draw list named more splats than the bundle's splat refs or the sort buffers hold (refused).
+    uint64_t hlod_capacity_mismatch_frames = 0;
+    // PR-11a-3c4 (plan section 2.4): G at run time. A changed setting re-admits the installed world; a refused change keeps
+    // G_old (hlod_budget_change_refused:<class>) until the setting changes again.
+    int64_t hlod_budget_g_refused_setting_mb = -1;
+    String hlod_budget_change_last_refusal;
+    uint64_t hlod_budget_change_refusals = 0;
+    uint64_t hlod_budget_readmissions = 0;
+    // The emergency brake's backoff and latch (P-M6): the cause and switches of the last brake, its streak, the publication
+    // attempt of the next candidate attempt (hlod_brake_latch_attempts counts the publications that reach the latch: a skipped
+    // renderer frame does not advance frame_counter), and what releases the latch early (snapshot, G, view, objects).
+    gs_hlod_route_exit::BrakeCause hlod_last_brake_cause = gs_hlod_route_exit::BrakeCause::COUNT;
+    bool hlod_last_brake_allow_hold = true;
+    bool hlod_last_brake_allow_objects_only = true;
+    gs_hlod_route_exit::BrakeCause hlod_brake_latch_cause = gs_hlod_route_exit::BrakeCause::COUNT;
+    uint32_t hlod_brake_latch_streak = 0;
+    uint64_t hlod_brake_latch_next_frame = 0;
+    uint64_t hlod_brake_latch_key = 0;
+    uint64_t hlod_brake_latch_attempts = 0;
+    uint64_t hlod_brake_retry_skipped_frames = 0;
+    uint64_t hlod_brake_retry_attempts = 0;
+    // FRAME_OVER_BUDGET (C-B3): frames whose route-owned bytes exceeded G at publication, and of them the ones held.
+    uint64_t hlod_frame_over_budget_frames = 0;
+    uint64_t hlod_frame_over_budget_held_frames = 0;
+    // Of them the ones over G by the route's own live bytes: not held; the attempt re-prices the pool against G (C-B3).
+    uint64_t hlod_frame_over_budget_repriced_frames = 0;
+    bool hlod_frame_over_budget_repricing = false; // Set for the publication attempt of a re-priced frame only.
+    uint64_t hlod_repriced_grid_releases = 0; // Re-pricings that braked and released the tile grid (#1619 pattern).
+    // Plan section 2.4 (resize growth): the grid bytes a streamed view was refused for (hlod_view_size_memory_limit, the grid
+    // could not grow next to the pool). The next publication re-prices the pool with them counted, so the pool shrinks first
+    // and the grid is allocated after it, inside G. Consumed by that publication; during its attempt they are
+    // hlod_frame_over_budget_growth_bytes.
+    uint64_t hlod_view_growth_bytes = 0;
+    uint64_t hlod_frame_over_budget_growth_bytes = 0;
+    uint64_t hlod_view_growth_repriced_frames = 0; // Re-pricings for a view's grid growth (of hlod_frame_over_budget_repriced_frames).
+    // The streamed pool's reserve a re-pricing measured (G minus it is the pool's share), and the G it applies under.
+    uint64_t hlod_repriced_reserve_bytes = UINT64_MAX;
+    uint64_t hlod_repriced_reserve_g = 0;
+    uint64_t hlod_frame_over_budget_hold_frame = UINT64_MAX; // The frame a FRAME_OVER_BUDGET hold applies to (prepare_hlod_frame).
+    // The streamed pool's reserve G - W as last applied, and the G it was applied under (two-sided hysteresis, P-M8).
+    uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
+    uint64_t hlod_pool_reserve_g = 0;
+    uint64_t hlod_budget_pool_stride_bytes = 0; // Review P-M1: a pool record's atlas stride and per-record scratch.
+    uint64_t hlod_budget_pool_scratch_bytes_per_record = 0;
+    // Review P-m6 (plan section 2.3): the largest overlap-record demand the frames of the installed world asked for (also when
+    // R_F bounded it), and the world it was measured for. The next admission of the same world prices R_F from
+    // max(seed, this); a growth above R_F is bounded and counted (hlod_overlap_rf_bound_frames).
+    // A demand above R_F first re-admits the installed world under the same G with this peak (R_F = max(seed, measured)):
+    // admitted with the same kind, R_F, F and W follow (hlod_overlap_readmissions); refused, R_F stays and bounds the storage
+    // (hlod_overlap_readmission_refusals). One attempt per new peak of a world (hlod_overlap_readmit_peak_records).
+    uint64_t hlod_overlap_demand_peak_records = 0;
+    uint64_t hlod_overlap_demand_peak_snapshot = 0;
+    uint64_t hlod_overlap_rf_bound_frames = 0;
+    uint64_t hlod_overlap_readmit_peak_records = 0;
+    uint64_t hlod_overlap_readmit_snapshot = 0;
+    uint64_t hlod_overlap_readmissions = 0;
+    uint64_t hlod_overlap_readmission_refusals = 0;
+    bool hlod_device_guard_warned = false;
     // The prepared bundle's director generations (renderer/hlod_bundle_rows.h): the row generation names the uploaded row
     // content (a change re-uploads the rows), the asset-set generation what the bundle packs (a change rebuilds it).
     uint64_t hlod_instance_generation = 0;
@@ -546,6 +647,16 @@ struct ResourceState {
     uint64_t hlod_test_stale_bundle_bind_refusals = 0;
     // Lowers the HLOD route's device-ledger limit (0 = off) so a runtime scenario can force a memory refusal. Never raises it.
     std::atomic<uint64_t> hlod_test_route_limit_override{ 0 };
+    // Review K-M4 (N-c3-5): the route limit each pricing caller last priced with (0 = not yet): publication, in-place region
+    // refresh, objects-only publication, frame. The test compares it with the G it set; it changes nothing.
+    enum HlodPricingCaller : uint8_t { HLOD_PRICING_PUBLICATION = 0, HLOD_PRICING_REGION_REFRESH, HLOD_PRICING_OBJECTS_ONLY, HLOD_PRICING_FRAME, HLOD_PRICING_CALLER_COUNT };
+    uint64_t hlod_test_priced_limit[HLOD_PRICING_CALLER_COUNT] = {};
+    // PR-11a-3c3: bytes added to the device-wide measurement only (0 = off; test_set_hlod_foreign_device_bytes): the forcing
+    // control of the device guard. The route's own bytes are not touched.
+    std::atomic<uint64_t> hlod_test_foreign_device_bytes{ 0 };
+    // #1674: splats added to the frame's draw-list splat count before the capacity check (0 = off;
+    // test_set_hlod_capacity_skew): forces the capacity/contract mismatch the check refuses.
+    std::atomic<uint64_t> hlod_test_capacity_skew{ 0 };
     // PR-11a-3c1: lowers the object admission's limit only (0 = off; test_set_hlod_object_admission_limit_override).
     std::atomic<uint64_t> hlod_test_object_admission_limit_override{ 0 };
     // PR-11a-3c1 (review B1): holds the workers of every pending candidate's streamer (HlodNodeStreamer TestControl::hold_workers),

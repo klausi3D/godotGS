@@ -128,6 +128,9 @@ func _frame() -> Dictionary:
 		"pages_resident": int(stats.get("hlod_stream_pages_resident", -1)),
 		"desired_nodes": int(stats.get("hlod_stream_desired_nodes", -1)),
 		"drawn_nodes": int(stats.get("hlod_stream_drawn_nodes", -1)),
+		"world_records": int(stats.get("hlod_world_draw_records", -1)),
+		"repriced": int(stats.get("hlod_frame_over_budget_repriced_frames", -1)),
+		"grid_releases": int(stats.get("hlod_repriced_grid_releases", -1)),
 		"lit": _lit(get_root().get_texture().get_image()),
 		"sub_lit": 0,
 		"win": get_root().size,
@@ -504,38 +507,98 @@ func _run() -> void:
 	_subvp.free()
 	_subvp = null
 
-	# 4. A refusal for memory is honest (reason, not active), and a smaller view recovers from a route pushed over its limit.
+	# 4. A larger view the route's limit cannot hold next to its pool draws coarser (the pool shrinks), and a smaller view
+	# recovers from a route pushed over its limit.
 	_set_size(Vector2i(640, 360))
 	rows = await _run_frames(10, 4)
 	if not _all_drawn(rows, "large view"):
 		return
 	var large_owned := int(rows[-1]["owned"])
-	# 4a. The limit leaves no room for a larger grid: the larger view is refused by name and not active.
-	_renderer.test_set_hlod_route_limit_override(large_owned + 512 * 1024)
+	var large_pool := int(rows[-1]["pages_capacity"])
+	var repriced_before := int(rows[-1]["repriced"])
+	if not _check(large_pool > 0 and repriced_before >= 0, "pool or re-pricing stat missing (pages %d, re-priced %d)" % [large_pool, repriced_before]):
+		return
+	# The bytes the larger grid adds, measured without a limit (the pool is the same: its atlas is bound by the override).
 	_set_size(Vector2i(960, 540))
-	rows = await _run_frames(10, 4)
-	if not _check(not rows.is_empty(), "no frames after the larger view"):
+	rows = await _run_frames(8, 4)
+	if not _all_drawn(rows, "larger view without a limit"):
 		return
-	for row in rows:
-		if not _check(not bool(row["active"]) and str(row["reason"]) == "hlod_view_size_memory_limit", "larger view must be refused for memory (active %s, reason %s)" % [row["active"], row["reason"]]):
-			return
-		if not _check(int(row["lit"]) == 0, "a refused streamed view must draw nothing"):
-			return
-	_metrics["refusal_reason"] = rows[-1]["reason"]
-	if not _check(int(rows[-1]["refused_views"]) > baseline_refused and str(rows[-1]["last_refusal"]) == "hlod_view_size_memory_limit", "the refusal is not counted or named"):
-		return
-	# 4b. A route that is over its limit (the limit drops below what the 640x360 grid holds) refuses its same-size view,
-	# and a smaller view shrinks the grid and draws again instead of being refused for good.
+	var wide_owned := int(rows[-1]["owned"])
 	_set_size(Vector2i(640, 360))
 	rows = await _run_frames(8, 4)
-	_renderer.test_set_hlod_route_limit_override(max(1, large_owned - 2 * 1024 * 1024))
+	if not _all_drawn(rows, "large view again"):
+		return
+	large_owned = int(rows[-1]["owned"])
+	repriced_before = int(rows[-1]["repriced"])
+	# 4a. PR-11a-3c4 (plan sections 2.4 and 5.1, C-B3): the limit leaves no room for the larger grid next to the whole pool:
+	# half the pool's bytes must go. The route's own bytes over G are not held: the publication re-prices the pool against
+	# G, the pool shrinks and the larger view draws the world coarser (lit pixels, world draw records). Only the frame
+	# whose grid grew is refused (hlod_view_size_memory_limit: the pool shrinks first, at the next publication) and the frames
+	# the re-priced streamer loads the cut in (hlod_stream_loading, a cut is drawn only complete); they are unjudged here.
+	var page_bytes := 1024 * 176 # One page of 176 B records (per_chunk_quantization is 0 above).
+	var limit_4a := maxi(large_owned + 512 * 1024, wide_owned - large_pool * page_bytes / 2)
+	_metrics["owned_640x360"] = large_owned
+	_metrics["owned_960x540"] = wide_owned
+	_metrics["limit_4a"] = limit_4a
+	if not _check(limit_4a < wide_owned, "forcing premise: the limit %d holds the larger view with its whole pool (%d)" % [limit_4a, wide_owned]):
+		return
+	_renderer.test_set_hlod_route_limit_override(limit_4a)
+	_set_size(Vector2i(960, 540))
+	rows = await _run_frames(30, 20)
+	if not _all_drawn(rows, "larger view under the limit (the pool shrinks)"):
+		return
+	for row in rows:
+		if not _check(int(row["world_records"]) > 0, "larger view: no world draw records (reason %s)" % row["reason"]):
+			return
+	var shrunk_pool := int(rows[-1]["pages_capacity"])
+	_metrics["pool_pages_before_larger_view"] = large_pool
+	_metrics["pool_pages_larger_view"] = shrunk_pool
+	_metrics["repriced_frames_larger_view"] = int(rows[-1]["repriced"]) - repriced_before
+	if not _check(shrunk_pool > 0 and shrunk_pool < large_pool, "the pool did not shrink for the larger view: %d -> %d pages" % [large_pool, shrunk_pool]):
+		return
+	if not _check(int(rows[-1]["repriced"]) > repriced_before, "the larger view was not re-priced (hlod_frame_over_budget_repriced_frames)"):
+		return
+	if not _check(int(rows[-1]["owned"]) <= limit_4a, "route bytes %d over the limit %d after the re-pricing" % [rows[-1]["owned"], limit_4a]):
+		return
+	# 4b. A route over a limit that not even its root fits next to the 640x360 grid (half the bytes the 160x90 grid saves are
+	# taken off a frame without any pool): the re-pricing fails, the view is refused by name and draws nothing (this scene
+	# has no objects: the brake is empty), and the failed re-pricing releases the tile grid (#1619 pattern). A smaller view
+	# then provisions a grid of its own size, the pool is priced next to it, and it draws again instead of being refused for
+	# good (an empty brake runs no view that could shrink a grid it left standing).
+	_renderer.test_set_hlod_route_limit_override(0)
+	_set_size(Vector2i(160, 90))
+	rows = await _run_frames(8, 4)
+	if not _all_drawn(rows, "small view without a limit"):
+		return
+	var small_owned := int(rows[-1]["owned"])
+	_set_size(Vector2i(640, 360))
+	rows = await _run_frames(8, 4)
+	if not _all_drawn(rows, "large view before the over-limit route"):
+		return
+	large_owned = int(rows[-1]["owned"])
+	var pool_bytes := int(rows[-1]["pages_capacity"]) * page_bytes
+	var grid_saving := large_owned - small_owned
+	var limit_4b := large_owned - pool_bytes - grid_saving / 2
+	var releases_before := int(rows[-1]["grid_releases"])
+	repriced_before = int(rows[-1]["repriced"])
+	_metrics["owned_160x90"] = small_owned
+	_metrics["limit_4b"] = limit_4b
+	if not _check(grid_saving > 0 and limit_4b > 0 and releases_before >= 0, "forcing premise: grid saving %d B, limit %d, grid releases stat %d" % [grid_saving, limit_4b, releases_before]):
+		return
+	_renderer.test_set_hlod_route_limit_override(limit_4b)
 	rows = await _run_frames(8, 4)
 	for row in rows:
-		if not _check(not bool(row["active"]) and str(row["reason"]) == "route_memory_limit", "the over-limit same-size view must be refused (active %s, reason %s)" % [row["active"], row["reason"]]):
+		if not _check(not bool(row["active"]) and int(row["lit"]) == 0 and not str(row["reason"]).is_empty(), "the over-limit same-size view must be refused by name and draw nothing (active %s, reason %s, lit %d)" % [row["active"], row["reason"], row["lit"]]):
 			return
+	_metrics["repriced_frames_over_limit"] = int(rows[-1]["repriced"]) - repriced_before
+	_metrics["grid_releases_over_limit"] = int(rows[-1]["grid_releases"]) - releases_before
+	if not _check(int(rows[-1]["repriced"]) > repriced_before and int(rows[-1]["grid_releases"]) > releases_before, "the over-limit route was not re-priced or its failed re-pricing kept the grid (re-priced +%d, grid releases +%d)" % [int(rows[-1]["repriced"]) - repriced_before, int(rows[-1]["grid_releases"]) - releases_before]):
+		return
 	_set_size(Vector2i(160, 90))
 	rows = await _run_frames(12, 4)
 	if not _all_drawn(rows, "smaller view after an over-limit route"):
+		return
+	if not _check(int(rows[-1]["owned"]) <= limit_4b, "route bytes %d over the limit %d in the smaller view" % [rows[-1]["owned"], limit_4b]):
 		return
 	_renderer.test_set_hlod_route_limit_override(0)
 	_set_size(MAIN)

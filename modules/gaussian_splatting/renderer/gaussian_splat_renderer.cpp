@@ -2999,6 +2999,19 @@ void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
     // derive from instance_backend_policy until the branch publishes the decision.
     reset_authoritative_route_decision();
 
+    {
+        // PR-11a-3c1 (ADR section 13.1): one main view more. A world refused at its admission draws no world record in it: it
+        // is counted here, because such a frame may never reach the route (no objects: nothing is published, the frame is
+        // skipped), and render stat hlod_world_absent_frames stayed 0 for a world that never drew. Counted once per view (the
+        // route's own count of the same view sees the same sequence).
+        auto &state = get_resource_state();
+        ++state.hlod_main_view_sequence;
+        if (state.hlod_snapshot.is_valid() && state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED &&
+                state.hlod_world_absent_frame != state.hlod_main_view_sequence) {
+            state.hlod_world_absent_frame = state.hlod_main_view_sequence;
+            ++state.hlod_world_absent_frames;
+        }
+    }
     get_resource_state().deletion_queue.process_frame();
     // Dual-state-sync guardrail removed (was a no-op); see _check_dual_state_sync deletion note.
 

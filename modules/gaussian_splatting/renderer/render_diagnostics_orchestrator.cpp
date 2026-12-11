@@ -1791,6 +1791,80 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // at registration (refusals, the last key, its CPU time); the streamed candidates prepared next to the kept bundle until
     // their root was resident (committed primes, their wait in wall time and frames, cancelled ones, and whether one is pending).
     stats["hlod_world_absent_frames"] = int64_t(resource_state.hlod_world_absent_frames);
+    // PR-11a-3c3 (one-route ADR section 13.2): the route budget G, the installed world's admission against it (kind, key, classes,
+    // CPU time), the route's own bytes (live, retiring, peak and the foreign bytes next to the peak, samples, measuring time)
+    // and the device guard.
+    {
+        const auto &classes = resource_state.hlod_budget_classes;
+        const RouteOwnedLedger &route = resource_state.hlod_route_ledger;
+        stats["hlod_budget_g_bytes"] = int64_t(resource_state.hlod_budget_g_bytes);
+        stats["hlod_budget_g_source"] = gs_hlod_budget::budget_source_name(resource_state.hlod_budget_g_source);
+        stats["hlod_budget_admission"] = gs_hlod_budget::world_admission_name(resource_state.hlod_world_admission);
+        stats["hlod_budget_admission_reason"] = resource_state.hlod_world_admission_reason;
+        stats["hlod_budget_admission_last_refusal"] = resource_state.hlod_world_admission_last_refusal;
+        stats["hlod_budget_admissions"] = int64_t(resource_state.hlod_world_admissions);
+        stats["hlod_budget_admission_refusals"] = int64_t(resource_state.hlod_world_admission_refusals);
+        stats["hlod_budget_admission_usec"] = int64_t(resource_state.hlod_world_admission_usec);
+        stats["hlod_budget_admission_usec_max"] = int64_t(resource_state.hlod_world_admission_usec_max);
+        stats["hlod_budget_class_o_bytes"] = int64_t(classes.o);
+        stats["hlod_budget_class_f_bytes"] = int64_t(classes.f);
+        stats["hlod_budget_class_w_bytes"] = int64_t(classes.w);
+        stats["hlod_budget_class_overlap_bytes"] = int64_t(classes.overlap);
+        stats["hlod_route_owned_bytes"] = int64_t(route.total());
+        stats["hlod_route_live_bytes"] = int64_t(route.live_bytes());
+        stats["hlod_route_retiring_bytes"] = int64_t(route.retiring_bytes());
+        stats["hlod_route_peak_bytes"] = int64_t(route.peak_bytes());
+        stats["hlod_route_peak_foreign_bytes"] = int64_t(route.peak_foreign_bytes());
+        stats["hlod_route_peak_samples"] = int64_t(route.peak_samples());
+        stats["hlod_route_device_bytes"] = int64_t(resource_state.hlod_device_bytes_last);
+        stats["hlod_route_measure_usec_last"] = int64_t(resource_state.hlod_route_measure_usec_last);
+        stats["hlod_route_measure_usec_max"] = int64_t(resource_state.hlod_route_measure_usec_max);
+        stats["hlod_route_measure_frame_usec"] = int64_t(resource_state.hlod_route_measure_prev_frame_usec);
+        stats["hlod_route_measure_frame_calls"] = int64_t(resource_state.hlod_route_measure_prev_frame_calls);
+        stats["hlod_device_guard_grid_resizes"] = int64_t(resource_state.hlod_device_guard_grid_resizes);
+        stats["hlod_route_measure_frame_usec_max"] = int64_t(resource_state.hlod_route_measure_frame_usec_max);
+        Dictionary sources;
+        for (uint32_t i = 0; i < RouteOwnedLedger::SOURCE_COUNT; ++i) {
+            sources[RouteOwnedLedger::source_name(RouteOwnedLedger::Source(i))] = int64_t(route.live_bytes(RouteOwnedLedger::Source(i)));
+        }
+        stats["hlod_route_live_bytes_by_source"] = sources;
+        Dictionary source_peaks;
+        for (uint32_t i = 0; i < RouteOwnedLedger::SOURCE_COUNT; ++i) {
+            source_peaks[RouteOwnedLedger::source_name(RouteOwnedLedger::Source(i))] = int64_t(route.peak_live_bytes(RouteOwnedLedger::Source(i)));
+        }
+        stats["hlod_route_peak_bytes_by_source"] = source_peaks;
+        // The terms F was summed from (PR-11a-3c3), each set against the measured peak of the sources it bounds.
+        Dictionary f_terms;
+        f_terms["view"] = int64_t(classes.inputs.view_bytes);
+        f_terms["sort"] = int64_t(classes.inputs.sort_bytes);
+        f_terms["fixed_scratch"] = int64_t(classes.inputs.fixed_scratch_bytes);
+        f_terms["overlap"] = int64_t(classes.overlap);
+        f_terms["overlap_records"] = int64_t(classes.inputs.overlap_records);
+        f_terms["shadow_caster"] = int64_t(classes.inputs.shadow_caster_bytes);
+        f_terms["cpu_view"] = int64_t(classes.inputs.cpu_view_bytes);
+        f_terms["view_pixels"] = int64_t(classes.inputs.view_pixels);
+        f_terms["splat_reserve"] = int64_t(classes.inputs.splat_reserve);
+        stats["hlod_budget_f_terms"] = f_terms;
+        stats["hlod_device_guard_frames"] = int64_t(resource_state.hlod_device_guard_frames);
+        stats["hlod_capacity_mismatch_frames"] = int64_t(resource_state.hlod_capacity_mismatch_frames);
+        // PR-11a-3c4: G at run time, the FRAME_OVER_BUDGET brake, its backoff latch and the pool hysteresis.
+        stats["hlod_budget_readmissions"] = int64_t(resource_state.hlod_budget_readmissions);
+        stats["hlod_budget_change_refusals"] = int64_t(resource_state.hlod_budget_change_refusals);
+        // Review P-m6: R_F from the measured overlap demand (re-admissions), and the frames it still bounded the storage.
+        stats["hlod_overlap_readmissions"] = int64_t(resource_state.hlod_overlap_readmissions);
+        stats["hlod_overlap_readmission_refusals"] = int64_t(resource_state.hlod_overlap_readmission_refusals);
+        stats["hlod_overlap_rf_bound_frames"] = int64_t(resource_state.hlod_overlap_rf_bound_frames);
+        stats["hlod_budget_change_last_refusal"] = resource_state.hlod_budget_change_last_refusal;
+        stats["hlod_frame_over_budget_frames"] = int64_t(resource_state.hlod_frame_over_budget_frames);
+        stats["hlod_frame_over_budget_held_frames"] = int64_t(resource_state.hlod_frame_over_budget_held_frames);
+        stats["hlod_frame_over_budget_repriced_frames"] = int64_t(resource_state.hlod_frame_over_budget_repriced_frames);
+        stats["hlod_repriced_grid_releases"] = int64_t(resource_state.hlod_repriced_grid_releases);
+        stats["hlod_view_growth_repriced_frames"] = int64_t(resource_state.hlod_view_growth_repriced_frames);
+        stats["hlod_brake_retry_skipped_frames"] = int64_t(resource_state.hlod_brake_retry_skipped_frames);
+        stats["hlod_brake_retry_attempts"] = int64_t(resource_state.hlod_brake_retry_attempts);
+        stats["hlod_brake_latch_streak"] = int64_t(resource_state.hlod_brake_latch_streak);
+        stats["hlod_pool_reserve_bytes"] = resource_state.hlod_pool_reserve_bytes == UINT64_MAX ? int64_t(-1) : int64_t(resource_state.hlod_pool_reserve_bytes);
+    }
     stats["hlod_object_admission_refusals"] = int64_t(resource_state.hlod_object_admission_refusals);
     stats["hlod_last_object_admission_refusal"] = resource_state.hlod_last_object_admission_refusal;
     stats["hlod_object_admission_usec_last"] = int64_t(resource_state.hlod_object_admission_usec_last);

@@ -1630,6 +1630,15 @@ bool HlodNodeStreamer::poll_root(RenderingDevice *p_device, const Buffers &p_buf
 	return is_root_resident();
 }
 
+bool HlodNodeStreamer::prime_root_now(RenderingDevice *p_device, const Buffers &p_buffers, uint32_t p_max_polls) {
+	for (uint32_t poll = 0; poll < p_max_polls; ++poll) {
+		if (poll_root(p_device, p_buffers)) { return true; }
+		if (!active || residency.root_permanently_failed()) { return false; }
+		collect_finished_tasks(true); // The root's job finishes before the next poll uploads it.
+	}
+	return is_root_resident();
+}
+
 bool HlodNodeStreamer::register_view(uint64_t p_view_key, const gs_hlod_runtime::CutRequest &p_request) {
 	RegisteredView view;
 	view.key = p_view_key;

@@ -2,6 +2,7 @@
 // Manages GPU sorter lifecycle, sort buffers, and depth compute resources
 
 #include "gpu_sorting_pipeline.h"
+#include "../renderer/route_retire_scope.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../core/gs_vector_alloc.h"
@@ -707,6 +708,7 @@ bool GPUSortingPipeline::estimate_buffer_bytes(uint32_t p_capacity, uint64_t &r_
 
 bool GPUSortingPipeline::rebuild_sorter_beside(uint32_t p_capacity) {
     if (!rd || !initialized) { return false; }
+    RouteRetireScope retire_scope(rd, retired_buffer_bytes, retire_scope_depth, [this]() { return _route_live_bytes(); });
     const uint32_t capacity = MAX(p_capacity, 1u);
     // The new sorter first: the current one keeps sorting if this fails.
     Ref<IGPUSorter> new_sorter = GPUSorterFactory::create_sorter(forced_sort_algorithm, rd, capacity, _instance_sort_key_config());
@@ -770,6 +772,7 @@ void GPUSortingPipeline::rebuild_sorter(uint32_t p_capacity) {
         sorter_needs_rebuild = false;
         return;
     }
+    RouteRetireScope retire_scope(rd, retired_buffer_bytes, retire_scope_depth, [this]() { return _route_live_bytes(); });
 
     if (!sorter_needs_rebuild && gpu_sorter.is_valid() && gpu_sorter->get_max_elements() >= p_capacity) {
         return;
@@ -850,6 +853,7 @@ uint32_t GPUSortingPipeline::get_instance_sorter_capacity() const {
 
 void GPUSortingPipeline::release_buffers() {
     RenderingDevice *resource_device = sort_resource_device ? sort_resource_device : rd;
+    RouteRetireScope retire_scope(resource_device, retired_buffer_bytes, retire_scope_depth, [this]() { return _route_live_bytes(); });
 
     if (sort_keys_buffer.is_valid()) {
         if (!sort_keys_external) {
@@ -909,6 +913,7 @@ void GPUSortingPipeline::release_buffers() {
 }
 
 void GPUSortingPipeline::ensure_buffers(uint32_t p_required_elements) {
+    RouteRetireScope retire_scope(rd, retired_buffer_bytes, retire_scope_depth, [this]() { return _route_live_bytes(); });
     if (!manage_buffers) {
         return;
     }
@@ -3427,6 +3432,11 @@ SortingMetrics GPUSortingPipeline::get_metrics() const {
     return SortingMetrics();
 }
 
+
+uint64_t GPUSortingPipeline::_route_live_bytes() const {
+    uint64_t bytes = 0;
+    return get_allocated_buffer_bytes(bytes) ? bytes : 0u;
+}
 
 bool GPUSortingPipeline::get_allocated_buffer_bytes(uint64_t &r_bytes) const {
     r_bytes = 0;

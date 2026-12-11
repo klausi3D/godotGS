@@ -288,6 +288,14 @@ struct TileGlobalSortResources {
 	RID wg_offsets_buffer;
 	BufferOwnership buffer_owner;
 	uint32_t tile_buffer_tiles = 0;
+	// PR-11a-3c3 (plan section 4): the bytes of the overlap keys/values as created, the bytes these buffers and the sorter
+	// freed so far (RouteRetireScope around ensure_resources and release), and what is live now (keys, values, the grid's
+	// count/range/prefix/indirect/workgroup buffers and the sorter's internals). The HLOD route's own ledger reads both.
+	uint64_t keys_bytes_live = 0;
+	uint64_t values_bytes_live = 0;
+	uint64_t retired_bytes = 0;
+	uint32_t retire_scope_depth = 0;
+	uint64_t route_live_bytes() const;
 
 	RID get_tile_counts_buffer() const {
 		return tile_counts_buffers[tile_counts_index];

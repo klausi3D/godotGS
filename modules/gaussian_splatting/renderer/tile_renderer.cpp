@@ -1,4 +1,5 @@
 #include "tile_renderer.h"
+#include "route_retire_scope.h"
 #include "splat_identity_test_control.h"
 
 #include "../core/gs_vector_alloc.h"
@@ -2287,6 +2288,17 @@ bool TileRenderer::_has_required_grid_resources() const {
             debug_stats.debug_splat_audit_buffer.is_valid() && debug_stats.tile_order_stats_buffer.is_valid();
 }
 
+void TileRenderer::release_hlod_route_grid() {
+    // The same release as a refused _ensure_resources() (#643, #1619): deferred through the device like every grid resize.
+    RenderingDevice *device = _get_resource_device();
+    if (!device) { return; }
+    projection_buffers.release(device);
+    debug_stats.free_buffers(device);
+    _destroy_output_textures();
+    render_targets.depth_texture_copy_compatible = false;
+    config_state.output_format = RD::DATA_FORMAT_MAX;
+}
+
 int TileRenderer::_compute_adaptive_tile_size(int p_requested_tile_size, const Vector2i &p_size) {
     return adaptive_controller.compute_tile_size(p_requested_tile_size, p_size);
 }
@@ -4079,7 +4091,10 @@ void TileRenderer::_reconcile_hlod_texture_ledger() const {
     }
     for (const RID &rid : dead) {
         const HlodTextureEntry *entry = hlod_texture_live.getptr(rid);
-        if (entry) { hlod_texture_bytes -= MIN(hlod_texture_bytes, entry->bytes); }
+        if (entry) {
+            hlod_texture_bytes -= MIN(hlod_texture_bytes, entry->bytes);
+            hlod_texture_freed_bytes += entry->bytes; // PR-11a-3c3: retired by the route's own ledger, not dropped.
+        }
         hlod_texture_live.erase(rid);
     }
     if (hlod_texture_live.is_empty()) {
@@ -4088,6 +4103,14 @@ void TileRenderer::_reconcile_hlod_texture_ledger() const {
         hlod_texture_ledger_valid = active_id != 0;
         hlod_texture_device = active_id;
     }
+}
+
+uint64_t TileRenderer::get_hlod_route_buffer_bytes() const {
+    return global_sort_resources.route_live_bytes();
+}
+
+uint64_t TileRenderer::get_hlod_route_buffer_retired_bytes() const {
+    return global_sort_resources.retired_bytes;
 }
 
 bool TileRenderer::get_hlod_texture_byte_upper_bound(uint64_t &r_bytes) const {
@@ -4234,6 +4257,8 @@ uint64_t TileRenderer::get_hlod_scratch_outstanding_bytes(const RenderParams &p_
 }
 
 bool TileRenderer::prepare_hlod_scratch(const RenderParams &p_params, uint64_t p_headroom) {
+    RouteRetireScope retire_scope(_get_resource_device(), hlod_scratch_retired_bytes, hlod_scratch_retire_depth,
+            [this]() { return get_hlod_scratch_live_bytes(); });
     HlodScratchPlan plan;
     const bool planned = _plan_hlod_scratch(p_params, plan);
     const uint32_t total = p_params.total_gaussians;

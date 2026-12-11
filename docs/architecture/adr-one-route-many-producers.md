@@ -1021,9 +1021,12 @@ PR-2. PR-10 follows OD-4. PR-11 comes after PR-1, PR-2 and PR-6 to PR-10. Then P
   - A frame without the world remains only in three counted cases, each with a key: a world that does
     not fit even with its coarsest cut (loud at load); a changed world source when even the
     reduced streamer does not fit next to the old bundle (decision 11, then decision 8); a view
-    larger than the budget allows (decision 12).
+    that grows after the admission beyond what even a re-priced pool leaves room for (decision 12,
+    revised 2026-12-11).
   - `hlod_world_absent_frames` counts main-view frames that have a world snapshot and draw no world
-    record. `hlod_world_producer_dropped_frames` keeps counting frames without a snapshot.
+    record, once per main view (`render_scene_instance`), including every view of a world refused at
+    its admission that never reaches the route. `hlod_world_producer_dropped_frames` keeps counting
+    frames without a snapshot.
 - **Object admission at registration** (c1). A changed object set is admitted before the sorter grows:
   the old bundle plus the new region, the sort growth and the scratch per record are checked against
   the route's headroom (`gs_hlod_budget::admit_registered_objects`, `renderer/hlod_budget_classes.h`).
@@ -1033,7 +1036,7 @@ PR-2. PR-10 follows OD-4. PR-11 comes after PR-1, PR-2 and PR-6 to PR-10. Then P
   frees until then), then with a doubling backoff up to 240 frames, and at once when the object set
   changes. Only a memory refusal of the objects refuses them; an allocation, sort or readiness failure
   brakes and retries as before. In c1 the bound is the route's existing ledger limit; c3 replaces it
-  with `G`. A changed world source over the CPU limit still brakes (c3/c4).
+  with `G`. A changed world source over the CPU limit brakes unless the new snapshot alone fits it (c3, 13.4).
 - **`max_splats`** (c2) is validated against the production cut: the same selector the frame runs, with
   the current residency, one implementation. A value below the coarsest cut is refused and the old
   value stays. Values inside the splat reserve rebuild nothing.
@@ -1086,8 +1089,184 @@ after all of 3c (decision 7).
 | --- | --- | --- |
 | 10 | `max_splats` above the splat reserve | Build the new sort buffers next to the old ones when old + new fit in `G`; otherwise refuse with a key (the value takes effect after a reload). |
 | 11 | The world source changes (edit, quantization, device) and old + new do not fit | Force the rebuild onto a smaller streamer (briefly coarser, never absent); only when that does not fit either, objects-only under decision 8. |
-| 12 | A view larger than `G` allows | Reserve `F` at admission for the screen size (the pool is smaller accordingly); only a view larger than the screen draws without the world. |
+| 12 | A view larger than `G` allows | Revised by the owner 2026-12-11 (replaces the screen-size rule of 2026-12-09): reserve `F` at admission for the size the route actually renders, not for the screen. A view that grows after the admission re-prices the pool smaller through the c4 re-pricing / resize-growth path (the world stays visible, the route's bytes stay within `G`). The bytes per pixel are measured, `min(48, measured)`, once a grid was measured; 48 B/px is the safe upper bound before. |
+| 13 | Projection and sort buffers rounded up to a power of two of `K_res` | Owner 2026-12-11: exact sizing on `K` is its own measured PR after Lane A, not part of c3/c4. |
 
 - **Decided by:** the owner, 2026-12-09, in the coordination session.
 - **Confirmation:** as for §12.7: a confirming comment from `klausi3D` on the PR that adds this
   section, and its merge by `klausi3D`.
+
+### 13.4 Addendum: c3 as built (2026-12-10)
+
+This addendum records the points 13.2 left open and the places where c3 differs from it. It changes
+no owner decision.
+
+- **Classes, exactly** (`gs_hlod_budget::budget_classes`):
+  - margin = 5 % of `G`;
+  - `O` = region bytes + rows + records x scratch per record;
+  - `R_F` = overlap records x 32 B, capped at 25 % of `G`;
+  - `F` = view + sort at the reserve + fixed scratch + `R_F` + shadow caster + CPU views;
+  - `W = G - O - margin - F`, or 0 when that does not fit. Sums saturate.
+
+  `F` prices **one** tile grid at the size the route renders (decision 12 as revised 2026-12-11): the
+  tile renderer's provisioned grid, which every view resizes, so this is what the route holds. Before
+  any view was drawn (no grid) the main window's size stands in for it, or the project's window size
+  when no window is reported (headless). The screen's size is not read. The bytes per pixel are
+  `min(48, measured)` from the live grid and compositor scratch, or 48 B/px before a grid exists. A
+  view that grows after the admission is the resize-growth path's (13.5): the pool is re-priced
+  smaller inside `G`. A whole-tree world has no pool to re-price: its view can grow by the margin and
+  the minimal-streamer room the whole admission keeps; beyond that the larger view is refused by name
+  (`hlod_view_size_memory_limit`).
+- **Admission** (`gs_hlod_budget::admit_world`, `GaussianSplatRenderer::admit_hlod_world`). It runs
+  in both install paths, after the c2 validation and before anything is released.
+  - **Whole** needs the whole tree plus a minimal streamer (its tables and the root's page run) to
+    fit within `W`. From streamed, it also needs 10 % of `G` more. A paged world is never whole.
+  - **Streamed** needs the minimal streamer to fit within `W`. Its pool is then held to at most `W`:
+    the streamed atlas reserve is `G - W` in place of the overlap storage at its hard cap.
+  - **Refused**, when no world was installed before: the world is installed, its world route is
+    closed (`hlod_world_route_available()` is false), and the objects draw through the objects-only
+    bundle. This is counted and warned once per world, and the node shows a configuration warning.
+  - **Refused**, when an admitted world is installed: the submission is refused (`ERR_OUT_OF_MEMORY`)
+    and the installed world keeps drawing.
+
+  Keys: `hlod_world_over_budget_class:{objects_exceed_budget, frame_exceeds_budget,
+  coarsest_cut_exceeds_world_class}`. Without a RenderingDevice the admission is `UNKNOWN`
+  (`hlod_budget_no_device`, C-M16) and runs in the first frame that has one. A max_splats value
+  below the coarsest cut is refused earlier by the c2 validation, under its own key
+  (`max_splats_below_coarsest_cut`). It gets no world-class key of its own.
+- **`G` everywhere.** One function prices every HLOD caller (`hlod_route_ledger`):
+  - the publication, the frame, the object admission, the `max_splats` reserve and the contract
+    check all use `G`;
+  - the chunk route and path (b) keep `L`.
+
+  The test override `test_set_hlod_route_limit_override` now limits the publication as well as the
+  frame (B1). In c3 the setting is read at each world admission, so a change applies from the next
+  install. c4 re-admits at once.
+- **Route-owned ledger** (`RouteOwnedLedger`, `renderer/device_vram_ledger.h`). It replaces the
+  per-RID entry list in 13.2. For each of seven sources it records the owner's live bytes and a
+  freed-bytes counter:
+  - bundle;
+  - sort;
+  - tile buffers;
+  - HLOD scratch;
+  - target textures;
+  - compositor;
+  - shadow caster.
+
+  The freed counters come from `RouteRetireScope`, which measures the device delta around each
+  release or reallocation of the sorter, the tile sort resources and the scratch, and from the
+  texture reconcile. A drop in live bytes counts as freed too; the larger of the two is taken, never
+  both. Freed bytes are stamped with `get_captured_timestamps_frame()` and stay counted until
+  `get_frame_delay()` frames have passed. This is the frame in which `_free_pending_resources()`
+  frees them (N-c3-3 checks the step against `MEMORY_BUFFERS + MEMORY_TEXTURES`).
+
+  The admission basis (`get_hlod_owned_byte_upper_bound`) is now these route-owned bytes, not the
+  device-wide reading. The route's peak, the foreign bytes beside the peak and the sample count are
+  render stats.
+- **Device guard.** When the device-wide reading exceeds `L`:
+  - optional growth is 0;
+  - a larger view grid is still resized, priced against `G` like any view (review round 1, K-m1:
+    the grid must equal the view, so holding it left the view empty);
+    `hlod_device_guard_grid_resizes` counts these;
+  - `hlod_device_guard_frames` counts the frames, with one warning.
+
+  It never refuses the world or the objects.
+- **#1674 bounds guard.** Before the draw list is uploaded, the splats it names are checked against
+  the bundle's splat-ref capacity and the sort buffers. A list larger than either is refused for
+  the frame (`hlod_capacity_contract_mismatch`, `hlod_capacity_mismatch_frames`; a view-only
+  refusal, never a demotion). Nothing of that frame is drawn.
+- **c1 review m1.** A changed world source over the CPU limit no longer brakes when the new snapshot
+  alone fits the CPU limit. The release-first retry also applies to the CPU limit, because the kept
+  snapshot is released together with the kept bundle.
+- **Review round 1 (fixes over the c3 commit).**
+  - The admission is pure: it returns the `G` setting and source it priced under, and only
+    `apply_hlod_world_admission()` takes them over and configures the ledger (K-M1).
+  - The admission no longer needs the tile renderer: a first load on a renderer that has not drawn
+    yet is admitted at install (view priced at the main window's or project viewport size). A world
+    admitted only at its first RD frame and refused there continues that frame as objects-only, and
+    the editor refreshes the node's configuration warning when the reason changes (K-M2).
+  - The compositor's HLOD scratch and the splat shadow caster report freed bytes; the ledger retires
+    them for the frame delay like the other sources. The GPU buffer manager's sort buffers count as
+    `SORT` while the route's sorter has adopted them (the objects-only route does), and `F` prices
+    them (K-M3, P-M3). The tile resolve's fallback textures were already recorded as route textures.
+  - A pool record is priced with its per-record frame scratch: the pool's atlas share of `W` is
+    `W x stride / (stride + scratch per record)` (P-M1, partly).
+  - The peak resets with every install; a device change clears the ledger (K-m4).
+  - The measurement's cost per frame is published as sum and call count of the last completed frame
+    (`hlod_route_measure_frame_usec`, `_calls`); the second reconcile in the measurement is gone (P-m2).
+- **Review round 1, second part (lane A, part 2).**
+  - A pool page is priced with its atlas bytes, its per-record frame scratch and its page
+    bookkeeping; the atlas share handed to the streamer is `pages x page size + object region`,
+    because the page budget takes the region off the atlas again. The objects' region is now
+    subtracted once (P-M1).
+  - The page budget's ledger term is `G - (F not in the route ledger yet) - live` instead of
+    `G - live`: a first streamed load leaves room for the grid, the overlap storage, the compositor
+    scratch and the shadow caster that are allocated after it. The CPU view reservation is never in
+    the route ledger and always counts as outstanding (P-M1).
+  - `R_F = max(seed at K_res, measured demand)`. The measured demand is the largest overlap request
+    of the installed world's frames (`hlod_overlap_demand_peak_records`, kept per world). An admitted
+    world's overlap storage grows at most to `R_F`; a larger request is bounded and counted
+    (`hlod_overlap_rf_bound_frames`), and the next admission of the same world prices the measured
+    demand (P-m6).
+  - `F` prices the sort, the scratch, the bundle capacity and the overlap seed at the splat reserve
+    `K_res` (`gs_hlod_bundle::splat_reserve`), not at `max_splats` (K-m3). The 48 B/px view estimate
+    (`gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE`) is checked against the route ledger's measured
+    HLOD textures and compositor scratch at 512 x 512 by a GPU test.
+  - Every pricing caller records the limit it priced with (test builds only). A GPU test checks that
+    the objects-only publication, the world's publication and the frame price with `G`; a second
+    test shows the in-place region refresh pricing an object's admission with `G` (K-M4, N-c3-5).
+    A behavioural refusal at `G` is not reachable with the test worlds: a `G` that admits the world
+    leaves the margin (5 % of `G`) beside the route's live bytes.
+- **Remaining** (not changed by c3):
+  - #1674 is not closed. The original mutation M-c2-4 (objects-only capacity from `max_splats`) now
+    ends in a refusal instead of a crash. M-c2-1 (the contract check's capacity from `max_splats`)
+    still crashes the process, in the present-target case "a world merged from tiles and baked out
+    of core", after a `publication_failed` brake. The draw-list bounds guard does not cover that
+    path; the crash site is not located yet (no symbols in the optimized build). Owner #1674.
+  - Shadow caster coverage is not measured by N-c3-4 (no light casts splat shadows in its scene);
+    owner #1613.
+  - Release-first rebuilds still load their streamed world in place. This is a physical limit:
+    old + new do not fit.
+  - The 600-frame end of a candidate that cannot finish still commits as before c1. It is a last
+    resort, counted (`hlod_candidate_root_prime_failures`) and kept.
+
+### 13.5 Addendum: c4 as built (2026-12-10)
+
+- **`G` at run time.** A change of `route_vram_budget_mb` re-admits the installed world at once
+  (`readmit_hlod_world_for_budget_change`). If the minimal representation does not fit the new `G`,
+  the change is refused with `hlod_budget_change_refused:<reason>` and `G_old` stays the route's
+  limit; the refused value is not retried until the setting changes again.
+- **`FRAME_OVER_BUDGET` brake.** The publication passes `p_allow_hold = live route bytes <= G`. When
+  only bytes that the device frees within its frame delay push the route over `G`, the frame is
+  held, and the held frame draws world and objects with the resources it holds: its retiring bytes
+  are not charged against `G` for the mandatory checks, and optional growth is 0. When the route's
+  own live bytes exceed `G`, nothing is held and the publication does not brake either: the attempt
+  releases the bundle first, re-prices the pool against `G` minus the route's live bytes in the same
+  frame (the pool shrinks; `hlod_frame_over_budget_repriced_frames`), makes the new streamer's root
+  resident in that frame (a blocking wait on the root's job, inside the re-priced pool), and that
+  frame draws like a hold: the world is coarse but never dark, and normal streaming refines it. The
+  root is the minimal mandatory set: when the margin of `W` leaves less than the root, the root
+  alone is priced against `G` minus the live bytes. Only when not even the root fits does the
+  attempt brake to objects-only under its own cause (counted, keyed), and it releases the tile grid
+  (`hlod_repriced_grid_releases`, the #1619 pattern) so that a smaller view can provision a grid of
+  its own size. A streamed view whose larger grid does not fit next to the pool is re-priced the
+  same way with the grid's bytes counted (`hlod_view_growth_repriced_frames`): the pool shrinks
+  first, then the grid is allocated, never next to the old pool over `G`. A repeated hold during
+  the backoff draws like the first one.
+- **Backoff and latch.** Per brake cause, the next candidate attempt waits 1, 2, 4 ... 64 frames
+  (`hlod_brake_retry_skipped_frames`). A change of snapshot, `G`, view size or object set, or a
+  measurement below `G - 5 %`, releases the latch.
+- **Hysteresis.** Whole to stream follows the class; stream to whole needs the whole bundle beside
+  a minimal streamer with a further 10 % of `G` spare. The pool reserve moves only when the class
+  boundary moves by more than 5 % of `G`, or when `G` or the view size changes, so a spawn at the
+  boundary leaves the page budget unchanged (CPU test N-c4-6 over 120 re-admissions).
+- **Refusal roles.** A load refusal has the role `refusal` in
+  `docs/reference/hlod_refusal_owners.json` and no brake counter; a frame over `G` has the role
+  `brake`.
+- **Not built: resize quantization and shrink debounce** (plan section 2.4). The tile grid must
+  match the view exactly (`prepare_hlod_scratch` refuses any other size, and `hlod_view_grid_action`
+  resizes per view and frame). A grid in 128-px steps, or a larger grid kept for 30 frames, would need
+  the tile renderer to draw a sub-rectangle of its grid. Only the admission prices the view in
+  128-px steps (`gs_hlod_budget::quantize_view_extent`). A resize drag reallocates the grid in each
+  frame whose size changed, and the frame-delay retire keeps those bytes inside `G` (GPU test "a
+  resize drag draws the world in every frame under G"). Owner #1613.

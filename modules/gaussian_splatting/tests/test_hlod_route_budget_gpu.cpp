@@ -1,0 +1,1574 @@
+// PR-11a-3c3 (plan PR11A3C section 2.3; one-route ADR section 13.2): the HLOD route's memory budget G on a real present target.
+//   N-c3-2: a world that does not fit G is refused at load, keyed, loud, and draws its objects only; a replacement that does
+//           not fit is refused and the installed world keeps drawing.
+//   N-c3-3: the route-owned ledger retires freed bytes for exactly as long as the device does (RD MEMORY_BUFFERS).
+//   N-c3-4: the route-owned bytes cover the device bytes the route allocated (no source missing).
+//   N-c3-5: G reaches every caller (the ledger, the admission, the stats), from the setting and capped at L.
+//   N-c3-6: device bytes the route does not own never refuse the route; the device guard only stops optional growth.
+//   #1674:  a draw list naming more splats than the bundle's capacity holds is refused, never drawn.
+// PR-11a-3c4 (section 2.4): N-c4-1 resize drag, N-c4-2 G at run time, N-c4-3/4 FRAME_OVER_BUDGET held or not, N-c4-5 backoff.
+#include "test_macros.h"
+#include "../core/gaussian_data.h"
+#include "../core/gaussian_splat_asset.h"
+#include "../core/gaussian_splat_hlod_runtime_data.h"
+#include "../core/gaussian_splat_manager.h"
+#include "../core/gaussian_splat_scene_director.h"
+#include "../core/gaussian_splat_world.h"
+#include "../io/gaussian_splat_world_io.h"
+#include "../lod/lod_config.h"
+#include "../nodes/gaussian_splat_node_3d.h"
+#include "../nodes/gaussian_splat_world_3d.h"
+#include "../renderer/device_vram_ledger.h"
+#include "../renderer/gaussian_splat_renderer.h"
+#include "../renderer/hlod_budget_classes.h"
+#include "../renderer/hlod_world_instances.h"
+#include "../renderer/quantization_config.h"
+#include "../renderer/tile_renderer.h"
+#include "gs_test_present_target.h"
+#include "gs_test_pump.h"
+#include "core/config/engine.h"
+#include "core/config/project_settings.h"
+#include "core/error/error_macros.h"
+#include "core/io/dir_access.h"
+#include "core/os/os.h"
+#include "scene/main/scene_tree.h"
+#include "servers/display_server.h"
+#include "scene/main/viewport.h"
+#include "scene/main/window.h"
+#include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
+#include "servers/rendering/renderer_rd/storage_rd/render_scene_data_rd.h"
+
+namespace TestHlodRouteBudget {
+
+static const char *CUT_KEY = LOD_CONFIG_HLOD_RUNTIME_ENABLED_PATH;
+static const char *ROUTE_KEY = "rendering/gaussian_splatting/streaming/route_policy";
+static const char *BUDGET_KEY = gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING;
+static const Size2i VIEW_SIZE(64, 64);
+// The target's rows run bottom-up; the wall at y = 0.125 lights rows 28..37, an object at y = -1.5 rows 12..17
+// (test_hlod_present_target_gpu.cpp, measured on an RTX 3090).
+static const int WORLD_ROWS_BEGIN = 22, WORLD_ROWS_END = 48;
+static const int OBJECT_ROWS_BEGIN = 0, OBJECT_ROWS_END = 22;
+
+class ScopedSortDevice {
+	GaussianSplatManager *manager = nullptr;
+	RenderingDevice *previous = nullptr;
+	bool owned = false;
+
+public:
+	explicit ScopedSortDevice(RenderingDevice *p_rd) {
+		manager = GaussianSplatManager::get_singleton();
+		if (!manager) {
+			manager = memnew(GaussianSplatManager);
+			owned = true;
+		}
+		previous = manager->set_primary_rendering_device_for_testing(p_rd);
+	}
+	~ScopedSortDevice() {
+		manager->set_primary_rendering_device_for_testing(previous);
+		if (owned) { memdelete(manager); }
+	}
+};
+
+// One project setting, restored afterwards (cleared when it was not set).
+struct ScopedSetting {
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	String key;
+	bool had = false;
+	Variant previous;
+	ScopedSetting(const String &p_key, const Variant &p_value) :
+			key(p_key) {
+		had = ps->has_setting(key);
+		previous = had ? ps->get_setting(key) : Variant();
+		ps->set_setting(key, p_value);
+	}
+	void set(const Variant &p_value) { ps->set_setting(key, p_value); }
+	~ScopedSetting() {
+		if (had) { ps->set_setting(key, previous); } else { ps->clear(key); }
+	}
+};
+
+// The route a project gets (the cut and route settings at their defaults), G at its default (0 = L), per-chunk quantization off.
+struct DefaultRouteSettings {
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	ScopedSetting cut{ CUT_KEY, ps->property_get_revert(CUT_KEY) };
+	ScopedSetting route{ ROUTE_KEY, ps->property_get_revert(ROUTE_KEY) };
+	ScopedSetting budget{ BUDGET_KEY, 0 };
+	bool quantized_before = g_quantization_config.per_chunk_quantization;
+	DefaultRouteSettings() { g_quantization_config.per_chunk_quantization = false; }
+	~DefaultRouteSettings() { g_quantization_config.per_chunk_quantization = quantized_before; }
+};
+
+// Five splats in a row, 4 m in front of the default camera (the world's rows).
+static Ref<GaussianSplatWorld> wall_world() {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats;
+	splats.resize(5);
+	for (uint32_t i = 0; i < splats.size(); ++i) {
+		splats[i].position = Vector3(-0.5f + float(i) * 0.25f, 0.125f, -4.0f);
+		splats[i].scale = Vector3(0.125f, 0.125f, 0.125f);
+		splats[i].rotation = Quaternion();
+		splats[i].opacity = 0.75f;
+	}
+	LocalVector<Vector3> sh;
+	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(data);
+	return world;
+}
+
+static Ref<GaussianSplatAsset> object_asset() {
+	Ref<GaussianSplatAsset> asset;
+	asset.instantiate();
+	asset->set_splat_count(4);
+	PackedFloat32Array positions, scales, rotations, dc, opacity;
+	for (uint32_t i = 0; i < 4; ++i) {
+		positions.push_back(0.1f * float(i));
+		positions.push_back(0.0f);
+		positions.push_back(0.0f);
+		for (int a = 0; a < 3; ++a) {
+			scales.push_back(0.05f);
+			dc.push_back(1.0f);
+		}
+		rotations.push_back(0.0f);
+		rotations.push_back(0.0f);
+		rotations.push_back(0.0f);
+		rotations.push_back(1.0f);
+		opacity.push_back(6.0f);
+	}
+	asset->set_positions(positions);
+	asset->set_scales(scales);
+	asset->set_rotations(rotations);
+	asset->set_sh_dc_coefficients(dc);
+	asset->set_opacity_logits(opacity);
+	return asset;
+}
+
+// A SceneTree scene with the director, an optional object (in the object's rows) and an optional world node.
+struct Scene {
+	SceneTree *tree = SceneTree::get_singleton();
+	GaussianSplatSceneDirector *owned_director = nullptr;
+	GaussianSplatWorld3D *world_node = nullptr;
+	GaussianSplatNode3D *object = nullptr;
+	// Review K-M2: a scene in a World3D of its own (a SubViewport with own_world_3d) gets a renderer of its own, fresh: the
+	// director shares one renderer per scenario, and the root's has drawn in earlier cases.
+	SubViewport *own_world = nullptr;
+	Node *parent = nullptr;
+
+	explicit Scene(bool p_object, bool p_own_world = false) {
+		if (!GaussianSplatSceneDirector::get_singleton()) { owned_director = memnew(GaussianSplatSceneDirector); }
+		parent = tree->get_root();
+		if (p_own_world) {
+			own_world = memnew(SubViewport);
+			own_world->set_use_own_world_3d(true);
+			tree->get_root()->add_child(own_world);
+			parent = own_world;
+		}
+		if (p_object) { add_object(); }
+		tree->process(0.0);
+	}
+	void add_object() {
+		object = memnew(GaussianSplatNode3D);
+		object->set_splat_asset(object_asset());
+		object->set_position(Vector3(-0.15f, -1.5f, -4.0f));
+		parent->add_child(object);
+	}
+	void add_world(const Ref<GaussianSplatWorld> &p_world) {
+		world_node = memnew(GaussianSplatWorld3D);
+		world_node->set_auto_apply_on_ready(false);
+		world_node->set_world(p_world);
+		parent->add_child(world_node);
+		tree->process(0.0);
+		world_node->apply_world();
+	}
+	// A world node without data: it obtains its renderer and creates no GPU resources.
+	void add_empty_world_node() {
+		world_node = memnew(GaussianSplatWorld3D);
+		world_node->set_auto_apply_on_ready(false);
+		parent->add_child(world_node);
+		tree->process(0.0);
+	}
+	void remove_world() {
+		if (!world_node) { return; }
+		parent->remove_child(world_node);
+		memdelete(world_node);
+		world_node = nullptr;
+		tree->process(0.0);
+	}
+	~Scene() {
+		remove_world();
+		if (object) {
+			parent->remove_child(object);
+			memdelete(object);
+		}
+		tree->process(0.0);
+		if (own_world) {
+			tree->get_root()->remove_child(own_world);
+			memdelete(own_world);
+			tree->process(0.0);
+		}
+		if (owned_director) { memdelete(owned_director); }
+	}
+	Ref<GaussianSplatRenderer> renderer() const {
+		if (world_node) { return world_node->get_renderer(); }
+		return object ? object->get_renderer() : Ref<GaussianSplatRenderer>();
+	}
+};
+
+struct View {
+	RenderSceneDataRD scene;
+	RenderDataRD render;
+	explicit View(const TestGaussianSplatting::GsTestPresentTarget &p_target) {
+		scene.cam_transform = Transform3D();
+		scene.cam_projection.set_perspective(70.0f, 1.0f, 0.1f, 100.0f);
+		render.scene_data = &scene;
+		render.render_buffers = p_target.get_buffers();
+	}
+};
+
+static int64_t lit_pixels_in_rows(const TestGaussianSplatting::GsTestPresentTarget &p_target, int p_first_row, int p_end_row) {
+	const Vector<uint8_t> bytes = p_target.read_pixels();
+	if (bytes.is_empty()) { return -1; }
+	const Size2i size = p_target.get_size();
+	int64_t lit = 0;
+	for (int y = MAX(0, p_first_row); y < MIN(size.y, p_end_row); ++y) {
+		for (int x = 0; x < size.x; ++x) {
+			const int64_t i = (int64_t(y) * size.x + x) * 4;
+			if (bytes[i + 0] != 0 || bytes[i + 1] != 0 || bytes[i + 2] != 0) { ++lit; }
+		}
+	}
+	return lit;
+}
+
+// Ends the device frame as the engine does (Main::iteration: the swap, then the drawn-frame count), so frees the device
+// defers are carried out and the route's retiring bytes expire, as in a running game.
+static void advance_device_frame() {
+	if (RenderingDevice *rd = RenderingDevice::get_singleton()) { rd->swap_buffers(false); }
+	Engine::get_singleton()->increment_frames_drawn();
+}
+
+// Renders one main view on a cleared target; returns the lit pixels of the world's and the object's rows.
+struct FrameLight {
+	int64_t world = -1;
+	int64_t object = -1;
+};
+static FrameLight render_frame(SceneTree *p_tree, const Ref<GaussianSplatRenderer> &p_renderer, TestGaussianSplatting::GsTestPresentTarget &p_target,
+		View &p_view) {
+	p_tree->process(0.0);
+	FrameLight out;
+	if (!p_target.clear_to_black()) { return out; }
+	p_renderer->render_scene_instance(&p_view.render);
+	out.world = lit_pixels_in_rows(p_target, WORLD_ROWS_BEGIN, WORLD_ROWS_END);
+	out.object = lit_pixels_in_rows(p_target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END);
+	advance_device_frame();
+	return out;
+}
+
+static String pump_until_active(SceneTree *p_tree, const Ref<GaussianSplatRenderer> &p_renderer, View &p_view, bool p_advance = true) {
+	const auto active = TestGaussianSplatting::gs_pump_until([&]() {
+		p_tree->process(0.0);
+		p_renderer->render_scene_instance(&p_view.render);
+		if (p_advance) { advance_device_frame(); }
+		const auto &state = p_renderer->get_resource_state();
+		return state.hlod_frame_active && state.hlod_reason == String("active") && p_renderer->has_rendered_content();
+	});
+	if (active.ready()) { return String(); }
+	const auto &state = p_renderer->get_resource_state();
+	return vformat("the HLOD route never became active (reason %s, admission %s) %s", state.hlod_reason,
+			gs_hlod_budget::world_admission_name(state.hlod_world_admission), active.describe());
+}
+
+// Counts the warnings that contain one text.
+struct ScopedWarnings : public ErrorHandlerList {
+	String text;
+	int count = 0;
+	static void capture(void *p_userdata, const char *, const char *, int, const char *p_error, const char *p_message, bool,
+			ErrorHandlerType p_type) {
+		if (p_type != ERR_HANDLER_WARNING) { return; }
+		ScopedWarnings *self = static_cast<ScopedWarnings *>(p_userdata);
+		const String message = String::utf8(p_error ? p_error : "") + String::utf8(p_message ? p_message : "");
+		if (message.contains(self->text)) { ++self->count; }
+	}
+	explicit ScopedWarnings(const String &p_text) :
+			text(p_text) {
+		errfunc = capture;
+		userdata = this;
+		add_error_handler(this);
+	}
+	~ScopedWarnings() { remove_error_handler(this); }
+};
+
+// A wall world with its tree baked, so the snapshot the node submits and the one a probe admits are the same tree.
+static Ref<GaussianSplatWorld> baked_wall_world() {
+	Ref<GaussianSplatWorld> world = wall_world();
+	return world->bake_hlod() == OK ? world : Ref<GaussianSplatWorld>();
+}
+
+// A wall of p_count splats in the world's rows (a grid across x, y in 0.05..0.2, z = -4): with thousands of splats its
+// tree has many nodes, so a streamed bundle holds a pool of several pages.
+static Ref<GaussianSplatWorld> dense_wall_world(uint32_t p_count) {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats;
+	splats.resize(p_count);
+	const uint32_t columns = 128;
+	const uint32_t rows = MAX<uint32_t>(1u, (p_count + columns - 1u) / columns);
+	for (uint32_t i = 0; i < p_count; ++i) {
+		const float u = (float(i % columns) + 0.5f) / float(columns);
+		const float v = (float(i / columns) + 0.5f) / float(rows);
+		splats[i].position = Vector3(-0.6f + 1.2f * u, 0.05f + 0.15f * v, -4.0f);
+		splats[i].scale = Vector3(0.01f, 0.01f, 0.01f);
+		splats[i].rotation = Quaternion();
+		splats[i].opacity = 0.75f;
+	}
+	LocalVector<Vector3> sh;
+	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(data);
+	return world;
+}
+
+// The wall as a V4 paged world (written to p_path and loaded back): it can only stream, so its bundle has a page pool.
+static Ref<GaussianSplatWorld> paged_wall_world(const String &p_path, uint32_t p_count = 0) {
+	Ref<GaussianSplatWorld> source = p_count > 0 ? dense_wall_world(p_count) : wall_world();
+	if (source->bake_hlod() != OK || source->save_hlod_paged(p_path) != OK) { return Ref<GaussianSplatWorld>(); }
+	Error err = ERR_BUG;
+	ResourceFormatLoaderGaussianSplatWorld loader;
+	Ref<GaussianSplatWorld> paged = loader.load(p_path, "", &err);
+	if (err != OK || paged.is_null() || !paged->has_hlod_paged_source()) { return Ref<GaussianSplatWorld>(); }
+	return paged;
+}
+
+// The classes the renderer's admission computes for `p_world` in the scene as it is now (the same function the install runs).
+static bool probe_classes(const Ref<GaussianSplatRenderer> &p_renderer, const Ref<GaussianSplatWorld> &p_world, gs_hlod_budget::Classes &r_classes) {
+	Ref<GaussianSplatHlodRuntimeData> snapshot;
+	String reason;
+	if (p_world.is_null() || p_world->capture_hlod_runtime_snapshot(snapshot, reason) != OK || snapshot.is_null()) { return false; }
+	const gs_hlod_budget::WorldDecision probe = p_renderer->admit_hlod_world(snapshot, p_renderer->get_max_splats());
+	r_classes = probe.classes;
+	return probe.kind == gs_hlod_budget::WorldAdmission::WHOLE;
+}
+
+// G such that the objects' and the frame's classes fit and the world class W is (almost) empty: no world fits, objects draw.
+static int64_t g_without_world_class(const gs_hlod_budget::Classes &p_classes) {
+	return int64_t((p_classes.o + p_classes.f) * 100u / (100u - gs_hlod_budget::MARGIN_PERCENT) + 64u);
+}
+
+#define GS_ROUTE_BUDGET_PREAMBLE()                                                                                      \
+	RenderingDevice *rd = RenderingDevice::get_singleton();                                                             \
+	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) { \
+		FAIL("WorldSceneTree GPU harness required");                                                                    \
+		return;                                                                                                         \
+	}                                                                                                                   \
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);                                                       \
+	if (!target.is_valid()) {                                                                                           \
+		FAIL("present target: ", target.get_failure());                                                                 \
+		return;                                                                                                         \
+	}                                                                                                                   \
+	DefaultRouteSettings settings;                                                                                      \
+	ScopedSortDevice manager_device(rd)
+
+// N-c3-2 (first load): a world whose class W cannot hold even a minimal streamer is refused before install with
+// hlod_world_over_budget_class:coarsest_cut_exceeds_world_class, warned once, shown as a configuration warning, and its
+// world route is closed: the objects draw (objects-only), the world's rows stay dark in every frame. A new submission under
+// a G that fits admits it and the world draws. Before c3 there was no admission: the world was installed and the frame
+// braked or drew under the device-wide limit.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a world over its class is refused at load, keyed and loud, and only its objects draw") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	// Admitted once at the real G, for the classes this scene has (O, F at the size the route renders).
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	REQUIRE_MESSAGE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE, "control: the wall is admitted ",
+			gs_hlod_budget::world_admission_name(state.hlod_world_admission), " at the real G");
+	CHECK(state.hlod_budget_classes.g == state.hlod_budget_g_bytes);
+	CHECK(state.hlod_budget_classes.w > 0);
+	scene.remove_world();
+	// The objects-only route draws again before the world comes back.
+	const auto objects_only = TestGaussianSplatting::gs_pump_until([&]() { return render_frame(scene.tree, renderer, target, view).object > 0; });
+	REQUIRE_MESSAGE(objects_only.ready(), "the objects did not draw alone (reason ", state.hlod_reason, ") ", objects_only.describe());
+	const Ref<GaussianSplatWorld> world = baked_wall_world();
+	gs_hlod_budget::Classes probe;
+	REQUIRE_MESSAGE(probe_classes(renderer, world, probe), "control: the probe does not admit the wall at the real G");
+	renderer->test_set_hlod_route_limit_override(g_without_world_class(probe));
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	const uint64_t refusals = state.hlod_world_admission_refusals;
+	ScopedWarnings warned("does not fit the route budget");
+	scene.add_world(world);
+	CHECK_MESSAGE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED, "admission ",
+			gs_hlod_budget::world_admission_name(state.hlod_world_admission), " (classes o ", state.hlod_budget_classes.o, " f ",
+			state.hlod_budget_classes.f, " w ", state.hlod_budget_classes.w, " g ", state.hlod_budget_classes.g, ")");
+	CHECK_MESSAGE(state.hlod_world_admission_reason == String("hlod_world_over_budget_class:coarsest_cut_exceeds_world_class"),
+			"reason ", state.hlod_world_admission_reason);
+	CHECK(state.hlod_world_admission_refusals == refusals + 1);
+	CHECK_MESSAGE(warned.count == 1, "the refusal warned ", warned.count, " times at load");
+	const PackedStringArray warnings = scene.world_node->get_configuration_warnings();
+	const bool warning_names_class = warnings.size() == 1 && warnings[0].contains("coarsest_cut_exceeds_world_class");
+	CHECK_MESSAGE(warning_names_class, "configuration warnings ", warnings.size());
+	// The install replaced the objects' bundle; the objects-only bundle is rebuilt (counted below from its first frame).
+	const auto rebuilt = TestGaussianSplatting::gs_pump_until([&]() { return render_frame(scene.tree, renderer, target, view).object > 0; });
+	CHECK_MESSAGE(rebuilt.ready(), "the objects never drew next to the refused world (reason ", state.hlod_reason, ") ", rebuilt.describe());
+	int frames = 0, world_lit = 0, object_dark = 0;
+	const auto refused = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		world_lit += light.world != 0 ? 1 : 0;
+		object_dark += light.object <= 0 ? 1 : 0;
+		return ++frames >= 30;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 29);
+	CHECK_MESSAGE(refused.ready(), refused.describe());
+	CHECK_MESSAGE(world_lit == 0, "the refused world drew in ", world_lit, " of ", frames, " frames");
+	CHECK_MESSAGE(object_dark == 0, "the objects did not draw in ", object_dark, " of ", frames, " frames (reason ", state.hlod_reason, ")");
+	CHECK_MESSAGE(state.hlod_world_draw_records == 0, "world draw records ", state.hlod_world_draw_records);
+	CHECK_MESSAGE(warned.count == 1, "the refusal warned ", warned.count, " times (once per world)");
+	// G that fits: a new submission admits the world and it draws.
+	renderer->test_set_hlod_route_limit_override(0);
+	scene.world_node->apply_world();
+	CHECK_MESSAGE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE, "re-admission ",
+			gs_hlod_budget::world_admission_name(state.hlod_world_admission));
+	const auto drawn = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		return light.world > 0 && light.object > 0 && state.hlod_world_draw_records > 0;
+	});
+	CHECK_MESSAGE(drawn.ready(), "the re-admitted world never drew (reason ", state.hlod_reason, ") ", drawn.describe());
+	CHECK(scene.world_node->get_configuration_warnings().is_empty());
+}
+
+// N-c3-2 (replacement): with an admitted world installed, a submission whose world does not fit G is refused before anything
+// of it is installed (K5, C-B2): keyed (hlod_budget_admission_last_refusal), counted, and the installed world keeps drawing in
+// every frame. Before c3 the old bundle was released for a new one that then braked.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a replacement world over its class is refused and the installed world keeps drawing") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(false);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	REQUIRE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE);
+	const Ref<GaussianSplatHlodRuntimeData> installed = state.hlod_snapshot;
+	const Ref<GaussianSplatWorld> replacement = baked_wall_world();
+	gs_hlod_budget::Classes probe;
+	REQUIRE_MESSAGE(probe_classes(renderer, replacement, probe), "control: the probe does not admit the replacement at the real G");
+	REQUIRE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE); // The probe changed nothing.
+	renderer->test_set_hlod_route_limit_override(g_without_world_class(probe));
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	const uint64_t refusals = state.hlod_world_admission_refusals;
+	scene.world_node->set_world(replacement); // In the tree, set_world() submits the new world (apply_world()).
+	CHECK_MESSAGE(state.hlod_world_admission_refusals == refusals + 1, "refusals +", state.hlod_world_admission_refusals - refusals);
+	scene.world_node->apply_world(); // Submitted again: refused again, counted again.
+	CHECK_MESSAGE(state.hlod_world_admission_refusals == refusals + 2, "refusals +", state.hlod_world_admission_refusals - refusals);
+	CHECK_MESSAGE(state.hlod_world_admission_last_refusal == String("hlod_world_over_budget_class:coarsest_cut_exceeds_world_class"),
+			"last refusal ", state.hlod_world_admission_last_refusal);
+	CHECK_MESSAGE(state.hlod_snapshot == installed, "the refused world replaced the installed one");
+	CHECK(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE);
+	int frames = 0, worldless = 0;
+	const auto kept = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		worldless += (light.world <= 0 || state.hlod_world_draw_records == 0) ? 1 : 0;
+		return ++frames >= 30;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 29);
+	CHECK_MESSAGE(kept.ready(), kept.describe());
+	CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " frames drew no world after the refused replacement (reason ", state.hlod_reason, ")");
+}
+
+// N-c3-3 (plan B11): bytes the route frees stay counted until the device frees them. The device frees a resource when the
+// frame slot it was freed in comes round again (RenderingDevice::_free_pending_resources, get_frame_delay() frames later);
+// the route-owned ledger stamps the freed bytes with the frame index (get_captured_timestamps_frame()) and retires them
+// after get_frame_delay(). Oracle: the step at which the device's MEMORY_BUFFERS + MEMORY_TEXTURES first drop by the freed
+// bytes equals the step at which the ledger's retiring bytes reach zero; one frame early would under-count, late over-count.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: freed route bytes retire in the same frame the device frees them") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(false);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const RouteOwnedLedger &ledger = state.hlod_route_ledger;
+	const auto device_bytes = [&]() {
+		return rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS) + rd->get_memory_usage(RenderingDevice::MEMORY_TEXTURES);
+	};
+	const auto measure = [&]() {
+		uint64_t bytes = 0;
+		return renderer->get_hlod_owned_byte_upper_bound(bytes);
+	};
+	const auto advance = [&]() { // As the engine: the swap, then the drawn-frame count (Main::iteration).
+		rd->swap_buffers(false);
+		Engine::get_singleton()->increment_frames_drawn();
+	};
+	const uint32_t delay = rd->get_frame_delay();
+	// Settle: everything freed so far is gone from the device and the ledger.
+	for (uint32_t i = 0; i <= delay; ++i) {
+		advance();
+		REQUIRE(measure());
+	}
+	REQUIRE_MESSAGE(ledger.peak_samples() > 0, "premise: the ledger was never sampled (not on the render thread?)");
+	CHECK_MESSAGE(ledger.retiring_bytes() == 0, "premise: ", ledger.retiring_bytes(), " bytes still retiring after ", delay + 1, " frames");
+	const uint64_t before = device_bytes();
+	renderer->release_hlod_resources();
+	REQUIRE(measure());
+	const uint64_t freed = ledger.retiring_bytes();
+	REQUIRE_MESSAGE(freed > 0, "premise: the release freed no route-owned bytes (live ", ledger.live_bytes(), ")");
+	CHECK_MESSAGE(device_bytes() + freed > before, "the device freed the route's bytes at once (before ", before, ", now ", device_bytes(), ")");
+	int device_step = -1, ledger_step = -1;
+	String steps;
+	for (uint32_t step = 1; step <= delay + 2; ++step) {
+		advance();
+		REQUIRE(measure());
+		const uint64_t now = device_bytes();
+		steps += vformat("%d: device -%d, retiring %d; ", step, int64_t(before > now ? before - now : 0), int64_t(ledger.retiring_bytes()));
+		if (device_step < 0 && now + freed <= before) { device_step = int(step); }
+		if (ledger_step < 0 && ledger.retiring_bytes() == 0) { ledger_step = int(step); }
+	}
+	CHECK_MESSAGE(device_step > 0, "the device never freed the route's ", freed, " bytes: ", steps);
+	CHECK_MESSAGE(ledger_step == device_step, "the ledger retired at step ", ledger_step, ", the device freed at step ", device_step,
+			" (frame delay ", delay, "): ", steps);
+}
+
+// N-c3-4: the route-owned bytes are complete. With the objects' route active and settled, a control phase without change
+// shows device and route unchanged; then a world is added (sort, bundle, scratch, grid) and then the view grows (grid,
+// compositor scratch). Each step compares the change of the device's MEMORY_BUFFERS + MEMORY_TEXTURES with the change of the
+// ledger's total (live and retiring). The tolerance is absolute and below the smallest source's change in these steps (the
+// sort's ~10 KiB), so a source the ledger misses shows (review K-M3). The shadow caster is not exercised (no light casts
+// splat shadows in this scene): ADR 13.4 "Remaining".
+static const int64_t ROUTE_COVERAGE_TOLERANCE_BYTES = 4096;
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the route-owned bytes cover what the route allocated on the device") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the object did not obtain its shared renderer"); return; }
+	View view(target);
+	String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto device_bytes = [&]() {
+		return rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS) + rd->get_memory_usage(RenderingDevice::MEMORY_TEXTURES);
+	};
+	const auto &state = renderer->get_resource_state();
+	const RouteOwnedLedger &ledger = state.hlod_route_ledger;
+	uint64_t owned = 0;
+	const auto settle = [&]() {
+		for (uint32_t i = 0; i <= rd->get_frame_delay(); ++i) {
+			advance_device_frame();
+			if (!renderer->get_hlod_owned_byte_upper_bound(owned)) { return false; }
+		}
+		return ledger.retiring_bytes() == 0;
+	};
+	const auto sources = [&]() {
+		String out;
+		for (uint32_t i = 0; i < RouteOwnedLedger::SOURCE_COUNT; ++i) {
+			out += vformat("%s %d; ", RouteOwnedLedger::source_name(RouteOwnedLedger::Source(i)), int64_t(ledger.live_bytes(RouteOwnedLedger::Source(i))));
+		}
+		return out;
+	};
+	// The GPU buffer manager's sort buffers are the route's SORT bytes while its sorter has adopted them (review P-M3; the
+	// objects-only route does); adopting or dropping them moves bytes between the route and the device's other owners
+	// without a device allocation, so the route's change is compared net of that transfer.
+	uint64_t external_before = 0;
+	const auto compare = [&](const char *p_step, uint64_t p_device_before, uint64_t p_route_before, int64_t p_min_change) {
+		const int64_t device_delta = int64_t(device_bytes()) - int64_t(p_device_before);
+		const int64_t transfer = int64_t(renderer->test_get_hlod_external_sort_bytes()) - int64_t(external_before);
+		const int64_t route_delta = int64_t(ledger.total()) - int64_t(p_route_before) - transfer;
+		const int64_t gap = device_delta > route_delta ? device_delta - route_delta : route_delta - device_delta;
+		MESSAGE("N-c3-4 ", String(p_step), ": device ", device_delta, " B, external sort transfer ", transfer, " B, route ", route_delta, " B (live ", ledger.live_bytes(), ", retiring ",
+				ledger.retiring_bytes(), "); ", sources());
+		const int64_t scale = device_delta < 0 ? -device_delta : device_delta;
+		CHECK_MESSAGE(scale >= p_min_change, "premise (", String(p_step), "): the device changed by only ", device_delta, " B");
+		CHECK_MESSAGE(gap <= ROUTE_COVERAGE_TOLERANCE_BYTES, String(p_step), ": the route's change ", route_delta, " B differs from the device's ",
+				device_delta, " B by ", gap, " B");
+	};
+	REQUIRE(settle());
+	// Control: frames without a change move neither.
+	uint64_t device_before = device_bytes();
+	uint64_t route_before = ledger.total();
+	external_before = renderer->test_get_hlod_external_sort_bytes();
+	for (int i = 0; i < 3; ++i) { render_frame(scene.tree, renderer, target, view); }
+	REQUIRE(settle());
+	compare("control", device_before, route_before, 0);
+	// A world comes in.
+	device_before = device_bytes();
+	route_before = ledger.total();
+	external_before = renderer->test_get_hlod_external_sort_bytes();
+	scene.add_world(wall_world());
+	failure = pump_until_active(scene.tree, renderer, view, false);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	REQUIRE(state.hlod_world_draw_records > 0);
+	REQUIRE(settle());
+	compare("world", device_before, route_before, 64 * 1024);
+	// The view grows: the grid and the compositor scratch are rebuilt (the old ones retire).
+	TestGaussianSplatting::GsTestPresentTarget larger(Size2i(VIEW_SIZE.x * 2, VIEW_SIZE.y * 2)); // The test's, before the baseline.
+	REQUIRE_MESSAGE(larger.is_valid(), "present target: ", larger.get_failure());
+	View larger_view(larger);
+	REQUIRE(settle());
+	device_before = device_bytes();
+	route_before = ledger.total();
+	external_before = renderer->test_get_hlod_external_sort_bytes();
+	failure = pump_until_active(scene.tree, renderer, larger_view, false);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	REQUIRE(settle());
+	compare("resize", device_before, route_before, 16 * 1024);
+}
+
+// N-c3-5: G reaches every caller. The setting below L is G (source "setting") in the ledger the publication and the object
+// admission price against, in the admission's classes and in the stats; above L, G is L (source "device_limit").
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: G from the setting reaches the ledger, the admission and the stats, capped at L") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const uint64_t l = state.hlod_budget_g_bytes;
+	REQUIRE(state.hlod_budget_g_source == gs_hlod_budget::BudgetSource::DEVICE_LIMIT);
+	REQUIRE(l > 512 * gs_hlod_budget::MIB);
+	const int64_t g_mb = 512;
+	settings.budget.set(g_mb);
+	scene.world_node->apply_world(); // c3: a changed G applies from the next install.
+	failure = pump_until_active(scene.tree, renderer, view);
+	CHECK_MESSAGE(failure.is_empty(), failure);
+	const uint64_t g = uint64_t(g_mb) * gs_hlod_budget::MIB;
+	CHECK_MESSAGE(state.hlod_budget_g_bytes == g, "G ", state.hlod_budget_g_bytes);
+	CHECK(state.hlod_budget_g_source == gs_hlod_budget::BudgetSource::SETTING);
+	CHECK_MESSAGE(state.device_vram_ledger.limit() == g, "the route's ledger limit ", state.device_vram_ledger.limit());
+	CHECK_MESSAGE(state.hlod_budget_classes.g == g, "the admission's G ", state.hlod_budget_classes.g);
+	const Dictionary stats = renderer->get_render_stats();
+	CHECK(int64_t(stats.get("hlod_budget_g_bytes", -1)) == int64_t(g));
+	CHECK(String(stats.get("hlod_budget_g_source", "")) == String("setting"));
+	CHECK(String(stats.get("hlod_budget_admission", "")) == String("whole"));
+	// Above L: G is L.
+	settings.budget.set(int64_t(l / gs_hlod_budget::MIB) + 1024);
+	scene.world_node->apply_world();
+	failure = pump_until_active(scene.tree, renderer, view);
+	CHECK_MESSAGE(failure.is_empty(), failure);
+	CHECK(state.hlod_budget_g_bytes == l);
+	CHECK(state.hlod_budget_g_source == gs_hlod_budget::BudgetSource::DEVICE_LIMIT);
+}
+
+// N-c3-6: the device-wide measurement is a guard, not the route's budget. Foreign device bytes (another renderer, the
+// game) above L neither refuse nor brake the route: it keeps drawing with its own bytes under G; the guard counts the frames
+// (hlod_device_guard_frames) and holds optional growth. The foreign bytes are reported next to the route's peak.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: foreign device bytes above L trip the guard but never refuse the route") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	struct ClearForeign {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearForeign() { renderer->test_set_hlod_foreign_device_bytes(0); }
+	} clear_foreign{ renderer };
+	const uint64_t guard_before = state.hlod_device_guard_frames;
+	const uint64_t brakes = state.hlod_emergency_brake_frames;
+	renderer->test_reset_hlod_route_peak();
+	renderer->test_set_hlod_foreign_device_bytes(int64_t(state.hlod_budget_g_bytes) + int64_t(gs_hlod_budget::MIB));
+	int frames = 0, dark = 0;
+	const auto held = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		dark += (light.world <= 0 || light.object <= 0 || !state.hlod_frame_active) ? 1 : 0;
+		return ++frames >= 20;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 19);
+	CHECK_MESSAGE(held.ready(), held.describe());
+	CHECK_MESSAGE(dark == 0, "the route did not draw world and objects in ", dark, " of ", frames, " frames under foreign bytes (reason ", state.hlod_reason, ")");
+	CHECK_MESSAGE(state.hlod_device_guard_frames >= guard_before + uint64_t(frames), "guard frames +", state.hlod_device_guard_frames - guard_before);
+	CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes, "the foreign bytes braked ", state.hlod_emergency_brake_frames - brakes, " frames");
+	CHECK(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE);
+	const RouteOwnedLedger &ledger = state.hlod_route_ledger;
+	CHECK(ledger.peak_samples() > 0);
+	CHECK_MESSAGE(ledger.peak_bytes() <= state.hlod_budget_g_bytes, "route peak ", ledger.peak_bytes(), " over G ", state.hlod_budget_g_bytes);
+	// The test's bytes are reported as foreign, never as the route's: foreign = device + test - route >= test - route peak
+	// (the route's count may run ahead of the device by bytes it retires a frame late, never by the test's bytes).
+	const uint64_t injected = state.hlod_budget_g_bytes + gs_hlod_budget::MIB;
+	MESSAGE("N-c3-6: route peak ", ledger.peak_bytes(), " B, foreign at the peak ", ledger.peak_foreign_bytes(), " B, injected ", injected,
+			" B, live ", ledger.live_bytes(), " B, retiring ", ledger.retiring_bytes(), " B");
+	CHECK_MESSAGE(ledger.peak_foreign_bytes() + ledger.peak_bytes() >= injected, "peak foreign ", ledger.peak_foreign_bytes(), " + route peak ",
+			ledger.peak_bytes(), " below the injected ", injected);
+}
+
+// #1674 (high priority): a draw list that names more splats than the bundle's splat refs or the sort buffers hold (a
+// capacity that disagrees with the contract the frame drew from) is refused before the GPU writes past them: the frame is
+// keyed hlod_capacity_contract_mismatch and counted, nothing is drawn from it, and the next frame without the mismatch draws.
+// Forced with test_set_hlod_capacity_skew (the splats the check sees on top of the list's own). Before the fix the frame
+// dispatched and the emit pass wrote past the refs buffer.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a draw list over the bundle's capacity is refused, not drawn (#1674)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	struct ClearSkew {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearSkew() { renderer->test_set_hlod_capacity_skew(0); }
+	} clear_skew{ renderer };
+	const uint64_t mismatches = state.hlod_capacity_mismatch_frames;
+	// The list's own splats plus the skew are more than the refs hold (the capacity plus one alone already is).
+	renderer->test_set_hlod_capacity_skew(int64_t(state.hlod_relative.buffers.max_visible_splats) + 1);
+	const FrameLight refused = render_frame(scene.tree, renderer, target, view);
+	CHECK_MESSAGE(state.hlod_capacity_mismatch_frames == mismatches + 1, "mismatch frames +", state.hlod_capacity_mismatch_frames - mismatches);
+	CHECK_MESSAGE(state.hlod_reason == String("hlod_capacity_contract_mismatch"), "reason ", state.hlod_reason);
+	const bool refused_dark = refused.world == 0 && refused.object == 0;
+	CHECK_MESSAGE(refused_dark, "the refused frame drew (world rows ", refused.world, ", object rows ", refused.object, ")");
+	renderer->test_set_hlod_capacity_skew(0);
+	const auto recovered = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		return light.world > 0 && light.object > 0 && state.hlod_frame_active;
+	});
+	CHECK_MESSAGE(recovered.ready(), "the route never drew again after the mismatch (reason ", state.hlod_reason, ") ", recovered.describe());
+	CHECK(state.hlod_capacity_mismatch_frames == mismatches + 1);
+}
+
+// ---- PR-11a-3c3 review round 1 ----
+
+// K-M1: the admission is pure. The setting is lowered so far that no world fits, and a replacement is submitted before any
+// frame: it is refused, and the refused admission left G, the setting and the ledger limit as they were; the installed
+// world keeps drawing in every frame (the run-time re-admission of c4 refuses the lowered setting too and keeps G_old).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a refused admission changes neither G nor the ledger") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	// The setting moves in whole MiB, so the forcing needs O + F of several MiB: F is priced for the view the route renders
+	// (owner decision 12, revised 2026-12-11), and the 64 x 64 view's F is below 1 MiB, which no setting can go under. A
+	// 512 x 512 view prices about 10 MiB.
+	TestGaussianSplatting::GsTestPresentTarget large(Size2i(512, 512));
+	if (!large.is_valid()) { FAIL("present target: ", large.get_failure()); return; }
+	Scene scene(false);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(large);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	REQUIRE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE);
+	const uint64_t g_old = state.hlod_budget_g_bytes;
+	const int64_t setting_old = state.hlod_budget_g_setting_mb;
+	const uint64_t limit_old = state.device_vram_ledger.limit();
+	const Ref<GaussianSplatHlodRuntimeData> installed = state.hlod_snapshot;
+	const Ref<GaussianSplatWorld> replacement = baked_wall_world();
+	gs_hlod_budget::Classes probe;
+	REQUIRE(probe_classes(renderer, replacement, probe));
+	const int64_t tight_mb = g_without_world_class(probe) / int64_t(gs_hlod_budget::MIB);
+	REQUIRE_MESSAGE(tight_mb >= 2, "forcing premise: O + F ", probe.o + probe.f, " B leave no whole MiB to go under");
+	settings.budget.set(tight_mb);
+	const uint64_t refusals = state.hlod_world_admission_refusals;
+	scene.world_node->set_world(replacement);
+	CHECK_MESSAGE(state.hlod_world_admission_refusals > refusals, "the replacement was not refused under ", tight_mb, " MiB");
+	CHECK(state.hlod_snapshot == installed);
+	CHECK_MESSAGE(state.hlod_budget_g_bytes == g_old, "G ", state.hlod_budget_g_bytes, " (before ", g_old, ")");
+	CHECK_MESSAGE(state.hlod_budget_g_setting_mb == setting_old, "setting ", state.hlod_budget_g_setting_mb, " (before ", setting_old, ")");
+	CHECK_MESSAGE(state.device_vram_ledger.limit() == limit_old, "ledger limit ", state.device_vram_ledger.limit(), " (before ", limit_old, ")");
+	int frames = 0, worldless = 0;
+	const auto kept = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, large, view);
+		(void)light; // The world rows of the 64 x 64 layout do not apply to this view: the world's draw records say it drew.
+		worldless += state.hlod_world_draw_records == 0 ? 1 : 0;
+		return ++frames >= 20;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 19);
+	CHECK_MESSAGE(kept.ready(), kept.describe());
+	CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " frames drew no world (reason ", state.hlod_reason, ")");
+	CHECK_MESSAGE(state.hlod_budget_g_bytes == g_old, "G after the frames ", state.hlod_budget_g_bytes, " (before ", g_old, ")");
+}
+
+// K-M2: a first load on a renderer that has drawn nothing yet (no tile renderer) is admitted at install, not deferred: a
+// world refused there is keyed with its class (not no_device), shown as a configuration warning at once, and the objects
+// draw in the very first frame. Neither load has drawn a view, so F is priced at the main window's (or the project window's)
+// size in both cases (owner decision 12 as revised 2026-12-11: the size the route renders, the window standing in before a
+// grid exists); without a grid with the per-pixel estimate. Each renderer here is fresh (a World3D of its own); a renderer that has drawn
+// would hide a mutation that needs the tile renderer at the admission.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a first load refused on a fresh renderer draws its objects in the first frame") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const Ref<GaussianSplatWorld> world = baked_wall_world();
+	REQUIRE(world.is_valid());
+	// The classes a fresh renderer's first load prices, read from a first load at the real G on another fresh renderer (a
+	// probe through admit_hlod_world would price the renderer's own max_splats, not the contract's).
+	gs_hlod_budget::Classes first_load;
+	{
+		Scene probe(false, true);
+		probe.add_empty_world_node();
+		Ref<GaussianSplatRenderer> renderer = probe.renderer();
+		if (renderer.is_null()) { FAIL("the probe's world node did not obtain its renderer"); return; }
+		REQUIRE_MESSAGE(renderer->get_tile_renderer().is_null(), "premise: the probe's renderer has a tile renderer before its first load");
+		probe.world_node->set_world(world);
+		probe.world_node->apply_world();
+		probe.tree->process(0.0);
+		const auto &probe_state = renderer->get_resource_state();
+		REQUIRE_MESSAGE(probe_state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE, "control: the first load at the real G ",
+				gs_hlod_budget::world_admission_name(probe_state.hlod_world_admission));
+		first_load = probe_state.hlod_budget_classes;
+	}
+	REQUIRE(first_load.f > 0);
+	Scene scene(false, true);
+	scene.add_empty_world_node();
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the world node did not obtain its renderer"); return; }
+	REQUIRE_MESSAGE(renderer->get_tile_renderer().is_null(), "premise: the renderer has a tile renderer before its first load");
+	const auto &state = renderer->get_resource_state();
+	renderer->test_set_hlod_route_limit_override(g_without_world_class(first_load));
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	{
+		// The admission without a tile renderer (a renderer whose GPU initialization is still pending when its first contract
+		// arrives): a decision, never deferred as no_device while a device exists. In this harness the director initializes
+		// the renderer (and its tile renderer) before it applies the contract, so the install below prices with the grid;
+		// this call is the tile-less first load, priced at the main window's (or project window's) size with the estimate.
+		Ref<GaussianSplatHlodRuntimeData> snapshot;
+		String capture_reason;
+		REQUIRE(world->capture_hlod_runtime_snapshot(snapshot, capture_reason) == OK);
+		REQUIRE(snapshot.is_valid());
+		const gs_hlod_budget::WorldDecision tileless = renderer->admit_hlod_world(snapshot, renderer->get_max_splats());
+		REQUIRE_MESSAGE(renderer->get_tile_renderer().is_null(), "premise: the admission created a tile renderer");
+		CHECK_MESSAGE(tileless.refusal != gs_hlod_budget::WorldRefusal::NO_DEVICE, "the tile-less admission was deferred as no_device");
+		CHECK_MESSAGE(tileless.kind == gs_hlod_budget::WorldAdmission::REFUSED, "the tile-less admission ",
+				gs_hlod_budget::world_admission_name(tileless.kind));
+		const char *key = gs_hlod_budget::world_refusal_reason(tileless.refusal);
+		CHECK_MESSAGE(String(key ? key : "").begins_with("hlod_world_over_budget_class:"), "tile-less refusal ", String(key ? key : "(none)"));
+		// Review K-M2 (owner decision 12, revised): without a grid F is priced at the same window size with the per-pixel
+		// estimate, which bounds the measured grid (test "the view bytes per pixel F prices ..."): never below the F the first
+		// load (with a tile renderer but no grid of a drawn view yet) prices.
+		CHECK_MESSAGE(tileless.classes.f >= first_load.f, "F tile-less ", tileless.classes.f, " B below F with the grid ", first_load.f, " B");
+		MESSAGE("K-M2: F tile-less ", tileless.classes.f, " B, F at a first load with the grid ", first_load.f, " B, refusal ",
+				String(key ? key : "(none)"));
+	}
+	scene.world_node->set_world(world);
+	scene.world_node->apply_world();
+	scene.tree->process(0.0);
+	CHECK_MESSAGE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED, "admission at install ",
+			gs_hlod_budget::world_admission_name(state.hlod_world_admission));
+	CHECK_MESSAGE(state.hlod_world_admission_reason == String("hlod_world_over_budget_class:coarsest_cut_exceeds_world_class"),
+			"reason ", state.hlod_world_admission_reason);
+	CHECK_MESSAGE(state.hlod_budget_classes.f == first_load.f, "F at this install ", state.hlod_budget_classes.f, " B, at the first load ",
+			first_load.f, " B");
+	const PackedStringArray warnings = scene.world_node->get_configuration_warnings();
+	CHECK_MESSAGE(warnings.size() == 1, "configuration warnings at install ", warnings.size());
+	// The objects come after the install: an object's registration creates the renderer's GPU resources.
+	scene.add_object();
+	scene.tree->process(0.0);
+	REQUIRE_MESSAGE(scene.object->get_renderer() == renderer, "premise: the object draws on another renderer than the world");
+	View view(target);
+	const FrameLight first = render_frame(scene.tree, renderer, target, view);
+	CHECK_MESSAGE(first.object > 0, "the objects did not draw in the first frame (reason ", state.hlod_reason, ")");
+	CHECK(first.world == 0);
+}
+
+// K-m1: under the device guard (foreign bytes over L), a view that grows still draws: the grid is the frame's mandatory
+// storage and grows within G; it is never held at the old size (which would leave the view empty).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a view growing under the device guard still draws its world") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	struct ClearForeign {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearForeign() { renderer->test_set_hlod_foreign_device_bytes(0); }
+	} clear_foreign{ renderer };
+	renderer->test_set_hlod_foreign_device_bytes(int64_t(state.device_vram_ledger.limit()));
+	const uint64_t guarded = state.hlod_device_guard_frames;
+	render_frame(scene.tree, renderer, target, view);
+	REQUIRE_MESSAGE(state.hlod_device_guard_frames > guarded, "premise: the guard did not trip");
+	TestGaussianSplatting::GsTestPresentTarget larger(Size2i(VIEW_SIZE.x + 64, VIEW_SIZE.y + 32));
+	REQUIRE_MESSAGE(larger.is_valid(), "present target: ", larger.get_failure());
+	View larger_view(larger);
+	int frames = 0, worldless = 0;
+	String first_worldless;
+	for (int i = 0; i < 5; ++i) {
+		const FrameLight light = render_frame(scene.tree, renderer, larger, larger_view);
+		if (light.world <= 0 || light.object <= 0) {
+			if (worldless == 0) { first_worldless = vformat("frame %d: reason %s, world %d, object %d", i, state.hlod_reason, light.world, light.object); }
+			++worldless;
+		}
+		++frames;
+	}
+	CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " grown frames under the guard drew no world or no objects; first ", first_worldless);
+	CHECK(state.hlod_device_guard_grid_resizes > 0);
+}
+
+// ---- PR-11a-3c4 (plan section 2.4) ----
+
+// N-c4-1: a resize drag (the present target grows in steps) keeps the world drawn in every frame and the route's peak under G.
+// The grid follows the view exactly (the tile renderer draws a view into a grid of its own size; ADR 13.5 records why the
+// 128 px quantization is not part of c4).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a resize drag draws the world in every frame under G") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	renderer->test_reset_hlod_route_peak();
+	int frames = 0, worldless = 0;
+	String first_worldless;
+	for (int step = 0; step < 6; ++step) {
+		const Size2i size(VIEW_SIZE.x + 24 * step, VIEW_SIZE.y + 16 * step);
+		TestGaussianSplatting::GsTestPresentTarget dragged(size);
+		if (!dragged.is_valid()) { FAIL("present target ", size, ": ", dragged.get_failure()); return; }
+		View drag_view(dragged);
+		for (int i = 0; i < 3; ++i) {
+			scene.tree->process(0.0);
+			if (!dragged.clear_to_black()) { FAIL("the target could not be cleared"); return; }
+			renderer->render_scene_instance(&drag_view.render);
+			const int64_t lit = lit_pixels_in_rows(dragged, 0, size.y);
+			if (lit <= 0 || state.hlod_world_draw_records == 0) {
+				if (worldless == 0) { first_worldless = vformat("step %d frame %d: reason %s, lit %d", step, i, state.hlod_reason, lit); }
+				++worldless;
+			}
+			advance_device_frame();
+			++frames;
+		}
+	}
+	const RouteOwnedLedger &ledger = state.hlod_route_ledger;
+	CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " drag frames drew no world; first ", first_worldless);
+	CHECK(ledger.peak_samples() > 0);
+	CHECK_MESSAGE(ledger.peak_bytes() <= state.hlod_budget_g_bytes, "route peak ", ledger.peak_bytes(), " over G ", state.hlod_budget_g_bytes);
+	CHECK(state.hlod_frame_over_budget_frames == 0);
+}
+
+// N-c4-2: G changed at run time. A G the installed world does not fit is refused (hlod_budget_change_refused:<class>): G_old
+// stays and the world draws in every frame. A G it fits is applied at once (re-admission): G is the new value and the
+// route's bytes stay under it.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: G changed at run time is re-admitted, or refused keeping G_old") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const uint64_t g_old = state.hlod_budget_g_bytes;
+	const uint64_t refusals = state.hlod_budget_change_refusals;
+	settings.budget.set(1); // 1 MiB: not even the frame class fits.
+	int frames = 0, worldless = 0;
+	const auto pump = [&](int p_frames) {
+		return TestGaussianSplatting::gs_pump_until([&]() {
+			const FrameLight light = render_frame(scene.tree, renderer, target, view);
+			worldless += (light.world <= 0 || state.hlod_world_draw_records == 0) ? 1 : 0;
+			return ++frames >= p_frames;
+		}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, p_frames - 1);
+	};
+	CHECK(pump(10).ready());
+	CHECK_MESSAGE(state.hlod_budget_change_refusals == refusals + 1, "change refusals +", state.hlod_budget_change_refusals - refusals);
+	CHECK_MESSAGE(state.hlod_budget_change_last_refusal.begins_with("hlod_budget_change_refused:"), "key ", state.hlod_budget_change_last_refusal);
+	CHECK_MESSAGE(state.hlod_budget_g_bytes == g_old, "G ", state.hlod_budget_g_bytes, " (G_old ", g_old, ")");
+	CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " frames drew no world after the refused change (reason ", state.hlod_reason, ")");
+	// A G that fits: applied at once.
+	const int64_t g_new_mb = int64_t(g_old / gs_hlod_budget::MIB / 2);
+	const uint64_t readmissions = state.hlod_budget_readmissions;
+	settings.budget.set(g_new_mb);
+	frames = worldless = 0;
+	CHECK(pump(10).ready());
+	CHECK_MESSAGE(state.hlod_budget_readmissions == readmissions + 1, "re-admissions +", state.hlod_budget_readmissions - readmissions);
+	CHECK_MESSAGE(state.hlod_budget_g_bytes == uint64_t(g_new_mb) * gs_hlod_budget::MIB, "G ", state.hlod_budget_g_bytes);
+	CHECK(state.hlod_budget_classes.g == uint64_t(g_new_mb) * gs_hlod_budget::MIB);
+	CHECK_MESSAGE(state.hlod_route_ledger.total() <= state.hlod_budget_g_bytes, "route ", state.hlod_route_ledger.total(), " over G_new");
+	CHECK_MESSAGE(worldless == 0, worldless, " of ", frames, " frames drew no world after the accepted change (reason ", state.hlod_reason, ")");
+}
+
+// N-c4-3: route-owned bytes over G that the device has not yet freed (retiring) brake with FRAME_OVER_BUDGET and are held:
+// the current bundle is held (plan 5.2: held, p_allow_hold true, counted), and once the bytes retire the route is active again. The retiring bytes are
+// injected into the route's ledger (the same entry a release makes).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a frame over G by bytes the device still frees is held") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	auto &state = renderer->get_resource_state();
+	const uint64_t over = state.hlod_frame_over_budget_frames;
+	const uint64_t held = state.hlod_frame_over_budget_held_frames;
+	state.hlod_route_ledger.retire_bytes(state.hlod_budget_g_bytes, rd->get_captured_timestamps_frame());
+	const FrameLight light = render_frame(scene.tree, renderer, target, view);
+	CHECK_MESSAGE(state.hlod_frame_over_budget_frames == over + 1, "over-budget frames +", state.hlod_frame_over_budget_frames - over);
+	CHECK_MESSAGE(state.hlod_frame_over_budget_held_frames == held + 1, "held +", state.hlod_frame_over_budget_held_frames - held,
+			" (action ", state.hlod_emergency_brake_action, ")");
+	CHECK(state.hlod_emergency_brake_reason == String("hlod_emergency_brake:frame_over_budget"));
+	CHECK_MESSAGE(state.hlod_emergency_brake_action == String("held"), "action ", state.hlod_emergency_brake_action);
+	CHECK_MESSAGE(light.world > 0, "the held frame drew no world (reason ", state.hlod_reason, ")");
+	CHECK_MESSAGE(light.object > 0, "the held frame drew no objects (reason ", state.hlod_reason, ")");
+	const auto active = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight next = render_frame(scene.tree, renderer, target, view);
+		return state.hlod_frame_active && next.world > 0;
+	});
+	CHECK_MESSAGE(active.ready(), "the route did not return after the bytes retired (reason ", state.hlod_reason, ") ", active.describe());
+}
+
+// N-c4-4 (C-B3, plan section 2.4, way (b)): the route's own live bytes over G (G lowered one byte under them by the test
+// override). The publication neither holds nor brakes before the attempt: p_allow_hold is false, the attempt releases the
+// bundle and re-prices the streamed pool against G minus the route's live bytes in the same frame, and the new streamer's
+// root is made resident in that frame. p_root_fits: a wall of many nodes, whose pool shrinks around its root; the world
+// draws in that frame and every frame after, within G. !p_root_fits: a wall of one node (the root is the whole pool G is one
+// byte under): the root cannot fit, the attempt brakes to objects-only under its own cause (candidate_memory_limit), the
+// objects draw and the tile grid is released (#1619 pattern).
+// Mutations: "hold on the route's own excess too" (the brake before the attempt): nothing current is left to hold, the world
+// goes dark and nothing is re-priced: red. "No synchronous root": the re-priced frame draws no world: red.
+static void run_streamed_reprice(TestGaussianSplatting::GsTestPresentTarget &target, uint32_t p_count, bool p_root_fits) {
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_reprice_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackage {
+		String path;
+		~RemovePackage() { DirAccess::remove_absolute(path); }
+	} remove_package{ path };
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path, p_count);
+	if (paged.is_null()) {
+		FAIL("the V4 package could not be written or loaded as a paged world");
+		return;
+	}
+	{
+		Scene scene(true);
+		scene.add_world(paged);
+		Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		View view(target);
+		const String failure = renderer.is_null() ? String("World3D did not obtain its shared renderer") : pump_until_active(scene.tree, renderer, view);
+		if (!failure.is_empty()) {
+			FAIL(failure);
+		} else if (!renderer->get_resource_state().hlod_streaming) {
+			FAIL("forcing premise: the paged world does not stream");
+		} else if (renderer->get_resource_state().hlod_snapshot.is_null() ||
+				(renderer->get_resource_state().hlod_snapshot->nodes.size() > 1) != p_root_fits) {
+			FAIL("forcing premise: the wall of ", p_count, " splats has ",
+					renderer->get_resource_state().hlod_snapshot.is_valid() ? renderer->get_resource_state().hlod_snapshot->nodes.size() : 0,
+					" nodes (", p_root_fits ? "more than one" : "one", " expected)");
+		} else {
+			const auto &state = renderer->get_resource_state();
+			struct ClearOverride {
+				Ref<GaussianSplatRenderer> renderer;
+				~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+			} clear_override{ renderer };
+			const uint64_t pool_before = state.hlod_stream_atlas_records;
+			const uint64_t live = state.hlod_route_ledger.live_bytes();
+			const uint64_t held = state.hlod_frame_over_budget_held_frames;
+			const uint64_t repriced = state.hlod_frame_over_budget_repriced_frames;
+			const uint64_t brakes = state.hlod_emergency_brake_frames;
+			const uint64_t prime_failures = state.hlod_candidate_root_prime_failures;
+			const uint64_t grid_releases = state.hlod_repriced_grid_releases;
+			const int64_t g = int64_t(live) - 1;
+			renderer->test_set_hlod_route_limit_override(g);
+			// The frame G drops under the route.
+			const FrameLight first = render_frame(scene.tree, renderer, target, view);
+			MESSAGE("N-c4-4 (", p_count, " splats): pool ", pool_before, " -> ", state.hlod_stream_atlas_records, " records, live ", live, " -> ",
+					state.hlod_route_ledger.live_bytes(), " (G ", g, "), reason ", state.hlod_reason, ", brake ", state.hlod_emergency_brake_reason,
+					" (", state.hlod_emergency_brake_action, "), world lit ", first.world, ", objects lit ", first.object);
+			CHECK_MESSAGE(state.hlod_frame_over_budget_repriced_frames == repriced + 1, "re-priced +", state.hlod_frame_over_budget_repriced_frames - repriced);
+			CHECK_MESSAGE(state.hlod_frame_over_budget_held_frames == held, "the route's own excess was held");
+			CHECK_MESSAGE(first.object > 0, "the re-priced frame drew no objects (reason ", state.hlod_reason, ")");
+			CHECK_MESSAGE(state.hlod_route_ledger.live_bytes() <= uint64_t(g), "live route bytes ", state.hlod_route_ledger.live_bytes(), " over G ", g);
+			if (!p_root_fits) {
+				// The root alone is the bundle G is one byte under: objects-only, counted and keyed by the attempt's cause.
+				CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes + 1, "the re-priced frame did not brake (reason ", state.hlod_reason, ")");
+				CHECK_MESSAGE(state.hlod_emergency_brake_reason == "hlod_emergency_brake:candidate_memory_limit", "brake key ", state.hlod_emergency_brake_reason);
+				CHECK_MESSAGE(state.hlod_emergency_brake_action == "objects_only", "brake action ", state.hlod_emergency_brake_action);
+				CHECK_MESSAGE(first.world <= 0, "the world drew from a root that does not fit G (", first.world, " lit)");
+				CHECK_MESSAGE(state.hlod_repriced_grid_releases == grid_releases + 1, "the failed re-pricing did not release the tile grid");
+				return;
+			}
+			CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes, "the re-priced frame braked (", state.hlod_emergency_brake_reason, ", action ",
+					state.hlod_emergency_brake_action, ")");
+			CHECK_MESSAGE(first.world > 0, "the re-priced frame drew no world (reason ", state.hlod_reason, ")");
+			CHECK_MESSAGE(state.hlod_world_draw_records > 0, "the re-priced frame drew no world records (reason ", state.hlod_reason, ")");
+			CHECK_MESSAGE(state.hlod_candidate_root_prime_failures == prime_failures, "the re-priced root was not made resident in its frame");
+			CHECK_MESSAGE(state.hlod_repriced_grid_releases == grid_releases, "a successful re-pricing released the tile grid");
+			CHECK_MESSAGE(state.hlod_stream_atlas_records < pool_before, "the pool did not shrink: ", pool_before, " -> ", state.hlod_stream_atlas_records);
+			// The frames after it: the released pool retires (held for those bytes), and the world draws in every frame.
+			int frames = 0, world_dark = 0;
+			const auto after = TestGaussianSplatting::gs_pump_until([&]() {
+				const FrameLight light = render_frame(scene.tree, renderer, target, view);
+				world_dark += (light.world <= 0 || state.hlod_world_draw_records == 0) ? 1 : 0;
+				return ++frames >= 16;
+			}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 15);
+			CHECK_MESSAGE(after.ready(), after.describe());
+			CHECK_MESSAGE(world_dark == 0, "the world was dark in ", world_dark, " of ", frames, " frames after the re-pricing (reason ", state.hlod_reason, ")");
+			CHECK_MESSAGE(state.hlod_frame_active, "the route is not active under G (reason ", state.hlod_reason, ")");
+			CHECK_MESSAGE(state.hlod_route_ledger.live_bytes() <= uint64_t(g), "live route bytes ", state.hlod_route_ledger.live_bytes(), " over G ", g);
+		}
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a streamed route over G itself is not held: its pool shrinks in the same frame and the world keeps drawing") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	run_streamed_reprice(target, 65536, true);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a streamed route over G whose root does not fit G is objects-only, keyed by the attempt") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	run_streamed_reprice(target, 16384, false);
+}
+
+// N-c4-4 (the rest) and N-c4-5: a whole-tree route over G itself (one byte). It is not held either; the attempt re-prices it,
+// and what still does not fit G brakes to objects-only under the attempt's own cause. The next attempts back off
+// (1, 2, 4 ... 64 frames): over 64 frames at most log2(64) + 1 candidate attempts run, the other frames repeat the brake.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a route over G itself is not held, and its retries back off") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	const uint64_t held = state.hlod_frame_over_budget_held_frames;
+	const uint64_t over = state.hlod_frame_over_budget_frames;
+	const uint64_t attempts = state.hlod_brake_retry_attempts;
+	const uint64_t skipped = state.hlod_brake_retry_skipped_frames;
+	const uint64_t repriced = state.hlod_frame_over_budget_repriced_frames;
+	renderer->test_set_hlod_route_limit_override(int64_t(state.hlod_route_ledger.live_bytes()) - 1);
+	int frames = 1, world_lit = 0, object_dark = 0;
+	{
+		// The frame G drops under the route: re-priced, not held.
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		world_lit += light.world > 0 ? 1 : 0;
+		object_dark += light.object <= 0 ? 1 : 0;
+		MESSAGE("N-c4-4 (whole): first frame reason ", state.hlod_reason, ", brake ", state.hlod_emergency_brake_reason, " (", state.hlod_emergency_brake_action,
+				"), world lit ", light.world, ", streaming ", state.hlod_streaming);
+		CHECK_MESSAGE(state.hlod_frame_over_budget_repriced_frames == repriced + 1, "re-priced +", state.hlod_frame_over_budget_repriced_frames - repriced);
+		CHECK_MESSAGE(state.hlod_frame_over_budget_held_frames == held, "the route's own excess was held");
+	}
+	const auto braked = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		world_lit += light.world > 0 ? 1 : 0;
+		object_dark += light.object <= 0 ? 1 : 0;
+		return ++frames >= 64;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 63);
+	CHECK_MESSAGE(braked.ready(), braked.describe());
+	CHECK_MESSAGE(state.hlod_frame_over_budget_frames >= over + 1, "over-budget frames +", state.hlod_frame_over_budget_frames - over);
+	MESSAGE("N-c4-4 (whole): world lit in ", world_lit, " of ", frames, " frames; held +", state.hlod_frame_over_budget_held_frames - held,
+			", last reason ", state.hlod_reason, ", brake ", state.hlod_emergency_brake_reason);
+	// The whole tree is its own minimal set (one node): G one byte under it leaves no room for it, so the world stays dark and
+	// the objects draw (the streamed case with a root that fits is the test above).
+	CHECK_MESSAGE(world_lit == 0, "the world drew in ", world_lit, " of ", frames, " frames from a tree that does not fit G");
+	CHECK_MESSAGE(state.hlod_frame_over_budget_held_frames == held, "a route over G was held in ", state.hlod_frame_over_budget_held_frames - held, " frames");
+	CHECK_MESSAGE(object_dark <= 1, "the objects did not draw in ", object_dark, " of ", frames, " frames (action ", state.hlod_emergency_brake_action, ")");
+	const uint64_t tries = state.hlod_brake_retry_attempts - attempts + 1u; // The first brake is an attempt too.
+	MESSAGE("N-c4-5: ", tries, " candidate attempts and ", state.hlod_brake_retry_skipped_frames - skipped, " backed-off frames in ", frames, " frames");
+	CHECK_MESSAGE(tries <= 7u, tries, " candidate attempts in ", frames, " frames (backoff 1, 2, 4 ... 64 allows 7)");
+	CHECK_MESSAGE(state.hlod_brake_retry_skipped_frames - skipped >= uint64_t(frames) / 2u, "backed-off frames ",
+			state.hlod_brake_retry_skipped_frames - skipped);
+	// G back: the latch is released (G changed) and the world draws again.
+	renderer->test_set_hlod_route_limit_override(0);
+	const auto back = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		return state.hlod_frame_active && light.world > 0;
+	});
+	CHECK_MESSAGE(back.ready(), "the world did not return with G (reason ", state.hlod_reason, ") ", back.describe());
+}
+
+// N-c4-5 (the empty brake): a brake with nothing to hold and no objects draws nothing, and the renderer skips that frame, so
+// its frame_counter stands still. The latch must still wait out its backoff in publication attempts: measured in renderer frames
+// it never ended, and a world refused once (here its sort allocation, then repaired) stayed dark for good (the Resident HLOD
+// Main View recovery in streaming-gpu-ci).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: an empty brake backs off in publication attempts, and the route returns") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(false);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	struct Disarm {
+		Ref<GaussianSplatRenderer> renderer;
+		~Disarm() { renderer->test_set_hlod_publication_failure(0); }
+	} disarm{ renderer };
+	const auto &state = renderer->get_resource_state();
+	const uint64_t brakes = state.hlod_emergency_brake_frames;
+	// Failure 1: the replacement world's candidate fails its sort allocation; there are no objects, nothing current to hold.
+	renderer->test_set_hlod_publication_failure(1);
+	scene.remove_world();
+	scene.add_world(wall_world());
+	if (scene.renderer() != renderer) { FAIL("the replacement world obtained another renderer"); return; }
+	const auto braked = TestGaussianSplatting::gs_pump_until([&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		advance_device_frame();
+		return state.hlod_emergency_brake_frames > brakes && state.hlod_brake_latch_streak > 0;
+	});
+	if (!braked.ready()) { FAIL("the armed sort failure never braked (reason ", state.hlod_reason, ") ", braked.describe()); return; }
+	CHECK_MESSAGE(state.hlod_emergency_brake_action == String("empty"), "action ", state.hlod_emergency_brake_action);
+	// The precondition this case exists for: further braked frames are skipped and do not advance the renderer's frame.
+	const uint64_t renderer_frame = renderer->get_frame_state().frame_counter;
+	for (int i = 0; i < 8; ++i) { render_frame(scene.tree, renderer, target, view); }
+	CHECK_MESSAGE(renderer->get_frame_state().frame_counter == renderer_frame, "an empty brake advanced the renderer frame by ",
+			renderer->get_frame_state().frame_counter - renderer_frame, ": this case no longer covers a skipped frame");
+	const uint64_t skipped = state.hlod_brake_retry_skipped_frames;
+	const uint64_t attempts = state.hlod_brake_retry_attempts;
+	renderer->test_set_hlod_publication_failure(0);
+	const String back = pump_until_active(scene.tree, renderer, view);
+	CHECK_MESSAGE(back.is_empty(), "after an empty brake the route never returned: ", back, " (latch streak ", state.hlod_brake_latch_streak,
+			", backed-off frames +", state.hlod_brake_retry_skipped_frames - skipped, ", retries +", state.hlod_brake_retry_attempts - attempts, ")");
+}
+
+// N-c3-5 (review K-M4, plan section 5.2): G binds every caller that prices the route, not only the frame. G is set below the
+// device limit L before anything is drawn; the objects-only publication, the world's publication and the frame then each
+// price with G (hlod_test_priced_limit, the limit the caller's ledger was configured with). The in-place region refresh is
+// the fourth caller; its refusal at G is shown in test_hlod_present_target_gpu.cpp ("an object over G is refused at
+// registration"). Mutation: a caller that prices with L (the clamp only in the frame path) records L here.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the objects-only publication, the world's publication and the frame all price with G") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the object did not obtain its shared renderer"); return; }
+	const auto &state = renderer->get_resource_state();
+	const uint64_t l = DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(), GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT);
+	REQUIRE(l > 1024 * gs_hlod_budget::MIB);
+	const uint64_t g = l - 256 * gs_hlod_budget::MIB - 4096; // Below L, and not a MiB multiple: only the override can produce it.
+	renderer->test_set_hlod_route_limit_override(int64_t(g));
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	using RS = GaussianRenderFacadeState::ResourceState;
+	View view(target);
+	const auto objects = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		return light.object > 0 && state.hlod_test_priced_limit[RS::HLOD_PRICING_OBJECTS_ONLY] != 0;
+	});
+	REQUIRE_MESSAGE(objects.ready(), "the objects-only bundle never drew (reason ", state.hlod_reason, ") ", objects.describe());
+	CHECK_MESSAGE(state.hlod_test_priced_limit[RS::HLOD_PRICING_OBJECTS_ONLY] == g, "objects-only priced with ",
+			state.hlod_test_priced_limit[RS::HLOD_PRICING_OBJECTS_ONLY], ", G ", g, ", L ", l);
+	scene.add_world(wall_world());
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	CHECK_MESSAGE(state.hlod_test_priced_limit[RS::HLOD_PRICING_PUBLICATION] == g, "the publication priced with ",
+			state.hlod_test_priced_limit[RS::HLOD_PRICING_PUBLICATION], ", G ", g, ", L ", l);
+	CHECK_MESSAGE(state.hlod_test_priced_limit[RS::HLOD_PRICING_FRAME] == g, "the frame priced with ",
+			state.hlod_test_priced_limit[RS::HLOD_PRICING_FRAME], ", G ", g, ", L ", l);
+	CHECK(state.hlod_budget_classes.g == g);
+}
+
+// Review K-m3: the view bytes per pixel F prices before a grid of the reserved size exists
+// (gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE) bound what the route holds for a view: the tile renderer's HLOD textures and
+// the compositor scratch, as the route ledger observes them, per pixel of a 512 x 512 view (large enough that the grid's
+// fixed parts do not dominate). The value is printed for the PR.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the view bytes per pixel F prices bound the grid and the compositor scratch the route holds") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) {
+		FAIL("WorldSceneTree GPU harness required");
+		return;
+	}
+	const Size2i size(512, 512);
+	TestGaussianSplatting::GsTestPresentTarget target(size);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	if (tile.is_null()) { FAIL("the renderer has no tile renderer"); return; }
+	REQUIRE(tile->get_provisioned_viewport() == Vector2i(size.x, size.y));
+	const uint64_t textures = state.hlod_route_ledger.live_bytes(RouteOwnedLedger::TARGET_TEXTURES);
+	const uint64_t compositor = state.hlod_route_ledger.live_bytes(RouteOwnedLedger::COMPOSITOR);
+	REQUIRE_MESSAGE(textures > 0, "the route ledger observed no HLOD textures");
+	const uint64_t pixels = uint64_t(size.x) * uint64_t(size.y);
+	const double per_pixel = double(textures + compositor) / double(pixels);
+	MESSAGE("K-m3: HLOD textures ", textures, " B + compositor scratch ", compositor, " B at ", size.x, "x", size.y, " = ", per_pixel,
+			" B/px (estimate ", gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE, " B/px)");
+	CHECK_MESSAGE(per_pixel <= double(gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE), per_pixel, " B/px measured above the estimate");
+}
+
+// Owner decision 12 (revised 2026-12-11): the admission reserves F for the size the route renders, not for the screen, and with
+// the measured bytes per pixel (min(estimate, measured)) once a grid was measured. The admission of the installed world,
+// priced after a 512 x 512 view was drawn, prices exactly that view's pixels although the screen (or the main window, or the
+// project window when no screen is reported) is larger: a screen larger than the view reserves nothing. Every term of F
+// bounds what it prices, as the route ledger measured it over frames of that view (peak per source). Mutations: F priced at
+// the screen's size again, or the measured bytes per pixel underestimated, make this red.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the admission prices F for the view the route renders, and each term bounds its measured peak") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) {
+		FAIL("WorldSceneTree GPU harness required");
+		return;
+	}
+	const Size2i size(512, 512);
+	TestGaussianSplatting::GsTestPresentTarget target(size);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	if (tile.is_null()) { FAIL("the renderer has no tile renderer"); return; }
+	REQUIRE(tile->get_provisioned_viewport() == Vector2i(size.x, size.y));
+	// The peaks of frames of this view only.
+	renderer->test_reset_hlod_route_peak();
+	for (int i = 0; i < 4; ++i) {
+		render_frame(scene.tree, renderer, target, view);
+		// The world rows of the 64 x 64 layout do not apply to this view: the world's draw records say it drew.
+		CHECK_MESSAGE(state.hlod_world_draw_records > 0, "frame ", i, " drew no world (reason ", state.hlod_reason, ")");
+	}
+	REQUIRE(state.hlod_snapshot.is_valid());
+	const gs_hlod_budget::WorldDecision probe = renderer->admit_hlod_world(state.hlod_snapshot, renderer->get_max_splats());
+	REQUIRE_MESSAGE(probe.kind == gs_hlod_budget::WorldAdmission::WHOLE, "control: the probe admits the wall ",
+			gs_hlod_budget::world_admission_name(probe.kind));
+	const gs_hlod_budget::ClassInputs &in = probe.classes.inputs;
+	// The premise of "the screen reserves nothing": the screen (or the window standing in for it) is not this view's size.
+	Size2i screen;
+	if (DisplayServer *ds = DisplayServer::get_singleton()) { screen = ds->screen_get_size(); }
+	if (screen.width <= 0 || screen.height <= 0) {
+		if (DisplayServer *ds = DisplayServer::get_singleton()) { screen = ds->window_get_size(DisplayServer::MAIN_WINDOW_ID); }
+	}
+	if (screen.width <= 0 || screen.height <= 0) {
+		screen = Size2i(int(GLOBAL_GET("display/window/size/viewport_width")), int(GLOBAL_GET("display/window/size/viewport_height")));
+	}
+	const uint64_t screen_pixels = uint64_t(gs_hlod_budget::quantize_view_extent(screen.width)) * uint64_t(gs_hlod_budget::quantize_view_extent(screen.height));
+	const uint64_t view_pixels = uint64_t(size.x) * uint64_t(size.y);
+	REQUIRE_MESSAGE(screen_pixels > view_pixels, "premise: the screen ", screen, " is not larger than the view ", size);
+	CHECK_MESSAGE(in.view_pixels == view_pixels, "F priced ", in.view_pixels, " px for a view of ", view_pixels, " px (screen ", screen_pixels, " px)");
+	// Each term against the route ledger's peak of what it prices.
+	const RouteOwnedLedger &ledger = state.hlod_route_ledger;
+	const uint64_t textures = ledger.peak_live_bytes(RouteOwnedLedger::TARGET_TEXTURES);
+	const uint64_t compositor = ledger.peak_live_bytes(RouteOwnedLedger::COMPOSITOR);
+	const uint64_t tile_buffers = ledger.peak_live_bytes(RouteOwnedLedger::TILE_BUFFERS);
+	const uint64_t sort = ledger.peak_live_bytes(RouteOwnedLedger::SORT);
+	const uint64_t scratch = ledger.peak_live_bytes(RouteOwnedLedger::HLOD_SCRATCH);
+	const uint64_t caster = ledger.peak_live_bytes(RouteOwnedLedger::SHADOW_CASTER);
+	const uint64_t records = uint64_t(state.hlod_snapshot->leaf_count) + state.hlod_snapshot->parent_count + in.object_records;
+	const uint64_t scratch_priced = in.fixed_scratch_bytes + records * in.scratch_bytes_per_record;
+	MESSAGE("F terms at ", size.x, "x", size.y, " (screen ", screen, "): view ", in.view_bytes, " B >= textures ", textures, " + compositor ", compositor,
+			"; view + overlap ", in.view_bytes + probe.classes.overlap, " B >= + tile buffers ", tile_buffers, "; sort ", in.sort_bytes, " B >= ", sort,
+			"; scratch ", scratch_priced, " B >= ", scratch, "; caster ", in.shadow_caster_bytes, " B >= ", caster);
+	CHECK(textures > 0);
+	CHECK_MESSAGE(in.view_bytes >= textures + compositor, "view term ", in.view_bytes, " B below the measured ", textures + compositor, " B");
+	CHECK_MESSAGE(in.view_bytes + probe.classes.overlap >= textures + compositor + tile_buffers, "view + overlap terms below the measured grid");
+	CHECK_MESSAGE(in.sort_bytes >= sort, "sort term ", in.sort_bytes, " B below the measured ", sort, " B");
+	CHECK_MESSAGE(scratch_priced >= scratch, "scratch terms ", scratch_priced, " B below the measured ", scratch, " B");
+	CHECK_MESSAGE(in.shadow_caster_bytes >= caster, "caster term ", in.shadow_caster_bytes, " B below the measured ", caster, " B");
+	// The render stats (b5c02ebe35b) report the installed admission's terms and the ledger's peaks per source, as the state holds them.
+	const Dictionary stats = renderer->get_render_stats();
+	const Dictionary f_terms = stats.get("hlod_budget_f_terms", Dictionary());
+	const Dictionary peaks = stats.get("hlod_route_peak_bytes_by_source", Dictionary());
+	const gs_hlod_budget::ClassInputs &installed = state.hlod_budget_classes.inputs;
+	CHECK(int64_t(f_terms.get("view", -1)) == int64_t(installed.view_bytes));
+	CHECK(int64_t(f_terms.get("view_pixels", -1)) == int64_t(installed.view_pixels));
+	CHECK(int64_t(f_terms.get("sort", -1)) == int64_t(installed.sort_bytes));
+	CHECK(int64_t(f_terms.get("fixed_scratch", -1)) == int64_t(installed.fixed_scratch_bytes));
+	CHECK(int64_t(f_terms.get("overlap", -1)) == int64_t(state.hlod_budget_classes.overlap));
+	CHECK(int64_t(f_terms.get("splat_reserve", -1)) == int64_t(installed.splat_reserve));
+	CHECK(int64_t(peaks.get("target_textures", -1)) == int64_t(textures));
+	CHECK(int64_t(peaks.get("sort", -1)) == int64_t(sort));
+	CHECK(int64_t(peaks.get("tile_buffers", -1)) == int64_t(tile_buffers));
+}
+
+// Review (Riff evidence, PR-11a-3c3): a world refused at its admission draws no world record in any main view, and render stat
+// hlod_world_absent_frames counts every such view, also when the frame never reaches the route (no objects: nothing is
+// published and the renderer skips the frame, so frame_counter stands still). Before, a refused world that never drew left the
+// count at 0. Mutation: the refused-admission count in render_scene_instance removed makes this red.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: hlod_world_absent_frames counts every main view of a refused world without objects") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const Ref<GaussianSplatWorld> world = baked_wall_world();
+	REQUIRE(world.is_valid());
+	// The classes of a first load at the real G on a fresh renderer (as in the K-M2 case above).
+	gs_hlod_budget::Classes first_load;
+	{
+		Scene probe(false, true);
+		probe.add_empty_world_node();
+		Ref<GaussianSplatRenderer> probe_renderer = probe.renderer();
+		if (probe_renderer.is_null()) { FAIL("the probe's world node did not obtain its renderer"); return; }
+		probe.world_node->set_world(world);
+		probe.world_node->apply_world();
+		probe.tree->process(0.0);
+		REQUIRE_MESSAGE(probe_renderer->get_resource_state().hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE, "control: the first load at the real G ",
+				gs_hlod_budget::world_admission_name(probe_renderer->get_resource_state().hlod_world_admission));
+		first_load = probe_renderer->get_resource_state().hlod_budget_classes;
+	}
+	Scene scene(false, true);
+	scene.add_empty_world_node();
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the world node did not obtain its renderer"); return; }
+	const auto &state = renderer->get_resource_state();
+	renderer->test_set_hlod_route_limit_override(g_without_world_class(first_load));
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	scene.world_node->set_world(world);
+	scene.world_node->apply_world();
+	scene.tree->process(0.0);
+	REQUIRE_MESSAGE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED, "premise: admission ",
+			gs_hlod_budget::world_admission_name(state.hlod_world_admission));
+	View view(target);
+	const uint64_t absent = state.hlod_world_absent_frames;
+	int frames = 0, world_lit = 0;
+	const auto pumped = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		world_lit += light.world > 0 ? 1 : 0;
+		return ++frames >= 12;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 11);
+	CHECK_MESSAGE(pumped.ready(), pumped.describe());
+	MESSAGE("refused world: hlod_world_absent_frames +", state.hlod_world_absent_frames - absent, " in ", frames, " main views (reason ", state.hlod_reason, ")");
+	{
+		const Dictionary stats = renderer->get_render_stats();
+		// Not asserted dark: without objects there is no objects-only bundle, and the resident direct publisher (path (b),
+		// resident_direct_entries, owner decision 7: until PR-13) draws the refused world's canonical data outside the route.
+		// The route drew no world record in any of these views, which is what the stat counts. A paged world has no such copy.
+		MESSAGE("refused whole world without objects: lit in ", world_lit, " of ", frames, " views, route_uid ", stats.get("route_uid", "?"),
+				", backend ", stats.get("instance_backend_policy", "?"), ", resident_direct_entries ", stats.get("resident_direct_entries", -1),
+				", route world records ", state.hlod_world_draw_records);
+		CHECK(state.hlod_world_draw_records == 0);
+	}
+	CHECK_MESSAGE(state.hlod_world_absent_frames - absent == uint64_t(frames), "hlod_world_absent_frames +", state.hlod_world_absent_frames - absent,
+			" in ", frames, " main views of a refused world");
+}
+
+// `p_count` large splats in a row 4 m in front of the default camera: a small world seen up close, whose overlap demand per leaf is far
+// above the seed's 50 records (gs_hlod_bundle::world_overlap_seed_records).
+static Ref<GaussianSplatWorld> close_wall_world(uint32_t p_count) {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats;
+	splats.resize(p_count);
+	for (uint32_t i = 0; i < splats.size(); ++i) {
+		splats[i].position = Vector3(-1.0f + 2.0f * float(i) / float(MAX(p_count - 1, 1u)), 0.0f, -4.0f);
+		splats[i].scale = Vector3(0.75f, 0.75f, 0.75f);
+		splats[i].rotation = Quaternion();
+		splats[i].opacity = 0.75f;
+	}
+	LocalVector<Vector3> sh;
+	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(data);
+	return world;
+}
+
+// The kind the renderer's admission gives `p_snapshot` under the route limit `p_g` (test override; 0 clears it).
+static gs_hlod_budget::WorldAdmission probe_kind(const Ref<GaussianSplatRenderer> &p_renderer, const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, uint64_t p_g) {
+	p_renderer->test_set_hlod_route_limit_override(int64_t(p_g));
+	return p_renderer->admit_hlod_world(p_snapshot, p_renderer->get_max_splats()).kind;
+}
+
+// Review P-m6 (plan section 2.3): R_F = max(the seed, the measured demand). A world whose overlap demand exceeds the seed it
+// was admitted with re-admits under the same G with the measured peak: R_F, the storage and the record cap follow, and the
+// world draws. Before, R_F held the storage below every frontier of such a world: hlod_bootstrap_infeasible in every frame
+// (the RouteSHSceneTree and #1089 shadow cases, 7b67017a932). Under a G with no room for the larger R_F the re-admission is
+// refused and counted, and R_F bounds the storage: it never grows to the demand.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: an overlap demand above R_F re-admits the world, or is bounded at R_F") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) {
+		FAIL("WorldSceneTree GPU harness required");
+		return;
+	}
+	const Size2i size(256, 256);
+	TestGaussianSplatting::GsTestPresentTarget target(size);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true); // The object keeps the shared renderer while the world is replaced below.
+	scene.add_world(close_wall_world(5));
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const uint64_t readmissions = state.hlod_overlap_readmissions;
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure, " (overlap re-admissions ", state.hlod_overlap_readmissions - readmissions, ", refused ", state.hlod_overlap_readmission_refusals, ")"); return; }
+	REQUIRE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE);
+	const uint64_t seed_records = uint64_t(5) * gs_hlod_bundle::WORLD_OVERLAP_RECORDS_PER_LEAF;
+	const uint64_t peak = state.hlod_overlap_demand_peak_records;
+	REQUIRE_MESSAGE(peak > seed_records, "premise: the close-up demand ", peak, " records is not above the seed ", seed_records);
+	CHECK_MESSAGE(state.hlod_overlap_readmissions > readmissions, "the demand above R_F did not re-admit the world");
+	CHECK_MESSAGE(state.hlod_budget_classes.overlap >= peak * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, "R_F ",
+			state.hlod_budget_classes.overlap, " B after the re-admission, demand ", peak, " records");
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	if (tile.is_null()) { FAIL("the renderer has no tile renderer"); return; }
+	CHECK_MESSAGE(uint64_t(tile->get_allocated_overlap_capacity()) > seed_records, "storage ", tile->get_allocated_overlap_capacity());
+	CHECK(lit_pixels_in_rows(target, 0, size.y) > 0);
+
+	// Bounded: a denser close-up world (20 leaves) whose demand is above the storage the first one left (the storage never
+	// shrinks), under the smallest G that admits it at its seed (a new snapshot has no measured demand) plus half the bytes
+	// the first world's demand added to R_F. Its own, larger demand does not fit that G: the re-admission is refused.
+	const uint64_t storage_before = tile->get_allocated_overlap_capacity();
+	scene.remove_world();
+	const Ref<GaussianSplatWorld> tight_world = close_wall_world(20);
+	REQUIRE(tight_world->bake_hlod() == OK);
+	Ref<GaussianSplatHlodRuntimeData> snapshot;
+	String reason;
+	REQUIRE(tight_world->capture_hlod_runtime_snapshot(snapshot, reason) == OK);
+	uint64_t lo = 0, hi = state.hlod_budget_g_bytes;
+	REQUIRE(probe_kind(renderer, snapshot, hi) != gs_hlod_budget::WorldAdmission::REFUSED);
+	while (hi - lo > 4096) {
+		const uint64_t mid = lo + (hi - lo) / 2;
+		(probe_kind(renderer, snapshot, mid) == gs_hlod_budget::WorldAdmission::REFUSED ? lo : hi) = mid;
+	}
+	const uint64_t extra = (peak - seed_records) * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD;
+	const uint64_t tight_g = hi + extra / 2;
+	renderer->test_set_hlod_route_limit_override(int64_t(tight_g));
+	const uint64_t refusals = state.hlod_overlap_readmission_refusals;
+	const uint64_t bound = state.hlod_overlap_rf_bound_frames;
+	scene.add_world(tight_world);
+	REQUIRE_MESSAGE(scene.renderer() == renderer, "premise: the replacement world draws on another renderer");
+	REQUIRE_MESSAGE(state.hlod_world_admission != gs_hlod_budget::WorldAdmission::REFUSED, "premise: the world is refused at G ", tight_g);
+	int frames = 0;
+	const auto pumped = TestGaussianSplatting::gs_pump_until([&]() {
+		render_frame(scene.tree, renderer, target, view);
+		return ++frames >= 30;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 29);
+	CHECK_MESSAGE(pumped.ready(), pumped.describe());
+	const uint64_t tight_peak = state.hlod_overlap_demand_peak_records;
+	MESSAGE("R_F bound: G ", tight_g, " B (admits at ", hi, "), R_F ", state.hlod_budget_classes.overlap, " B, demand ", tight_peak,
+			" records (first world ", peak, "), storage ", tile->get_allocated_overlap_capacity(), " records (before ", storage_before,
+			"), reason ", state.hlod_reason);
+	REQUIRE_MESSAGE(tight_peak > storage_before, "premise: the denser world's demand ", tight_peak, " is not above the storage ", storage_before);
+	CHECK_MESSAGE(state.hlod_overlap_readmission_refusals > refusals, "the re-admission was not refused under the tight G");
+	CHECK_MESSAGE(state.hlod_overlap_rf_bound_frames > bound, "no frame was bounded at R_F");
+	CHECK_MESSAGE(uint64_t(tile->get_allocated_overlap_capacity()) < tight_peak, "the storage grew to the demand ", tight_peak,
+			" records above R_F ", state.hlod_budget_classes.overlap / gs_hlod_budget::OVERLAP_BYTES_PER_RECORD);
+}
+
+} // namespace TestHlodRouteBudget
+
+extern "C" int test_hlod_route_budget_gpu_cpp_force_link() { return 0; }
