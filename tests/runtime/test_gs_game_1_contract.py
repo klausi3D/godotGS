@@ -187,7 +187,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn("not pages.has(page)", missing)
         reason = 'atlas pages not read completely: %s'
         for name, rows in (("_identity", ("W1",)), ("_wind_lod", ("W2",)),
-                           ("_deformation_rows", ("W3", "W4")), ("_regions_rows", ("R2", "R3"))):
+                           ("_deformation_rows", ("W3", "W4")), ("_r2_r3", ("R2", "R3"))):
             body = self._harness_function(name)
             reads = len(re.findall(r"await _atlas_pages\(", body))
             self.assertGreater(reads, 0, name)
@@ -253,19 +253,41 @@ class ContractTests(unittest.TestCase):
         # Churn never evicts the whole pose-A set (44/63 at best locally), so W1,
         # C1 and R2 have no ADR §7 oracle; they must say so, not just be absent.
         churn = self._harness_function("_churn")
-        self.assertIn('"not_run_reason": _churn_reason(ids, evidence, last)', churn)
+        self.assertIn('"not_run_reason": _churn_reason(ids, old_pages, evidence, last) + "; %d poses skipped as they would redraw pose A" % skipped_redraw.size()', churn)
         reason = self._harness_function("_churn_reason")
-        self.assertIn("churn cannot reach full eviction: %d/%d; %d non-drawn non-ancestor nodes stay resident", reason)
+        # Run 48600903860 printed "64/64" while the gap was the preoccupation (467/468):
+        # both counts, and nodes another owner holds (ADR A7a), are named.
+        self.assertIn("churn cannot reach full eviction and preoccupation: evicted %d/%d, preoccupied %d/%d pages; "
+                      "%d non-drawn non-ancestor nodes stay resident (%d by another owner's lease, %d by a drawn-cut hold)", reason)
+        self.assertIn('best_preoccupied = maxi(best_preoccupied, item["preoccupied"].size())', reason)
+        # Run 48733442190 named node 145 "held by another owner": its hold was a draw
+        # hold, which counts every owner's drawn cut, this view's included.
+        self.assertIn('if int(hold.get("other_leases", 0)) > 0:\n\t\t\t\tother_owner += 1\n\t\t\telif int(hold.get("draw_holds", 0)) > 0:\n\t\t\t\tdrawn_hold += 1', reason)
+        self.assertNotIn('or int(hold.get("draw_holds", 0)) > 0', reason)
         identity = self._harness_function("_identity")
         self.assertIn('_raw["rows"]["W1"]["not_run_reason"] = reason', identity)
         self.assertIn('_raw["rows"]["C1"] = {"not_run_reason": reason}', identity)
-        self.assertIn('_raw["rows"]["R2"] = {"not_run_reason":', self._harness_function("_regions_rows"))
+        self.assertIn('_raw["rows"]["R2"] = {"not_run_reason":', self._harness_function("_r2_r3"))
         # The churn stands behind the pose-A camera and looks away from what pose A
         # draws: poses looking through the centre redrew pose A's nodes, so the LRU
         # (atlas full, no leases) kept them.
-        self.assertIn("for pose in _churn_poses():", churn)
-        self.assertIn("Vector3(pose.x, 1, pose.z) + outward * 100", churn)
+        self.assertIn("for view in _churn_poses():", churn)
+        self.assertIn('_camera.look_at_from_position(pose, view["target"], Vector3.UP)', churn)
+        # Once every pose-A node was out, the near arc (which redraws pose A) is skipped.
+        self.assertIn('if view["near"] and fully_evicted:', churn)
+        # ... and so is any pose whose frustum meets a pose-A node's bounding sphere.
+        self.assertIn('if fully_evicted and _frustum_meets(before.get("nodes", []), ids):', churn)
+        self.assertLess(churn.index('_camera.look_at_from_position(pose, view["target"], Vector3.UP)'),
+                        churn.index("_frustum_meets(before"))
+        self.assertLess(churn.index("_frustum_meets(before"), churn.index("var settled = await _settle()"))
+        meets = self._harness_function("_frustum_meets")
+        self.assertIn("if plane.distance_to(center) > radius:", meets)
+        self.assertIn('var radius = float(node["edge"]) * sqrt(3.0) * 0.5', meets)
+        self.assertIn("fully_evicted = fully_evicted or (not ids.is_empty() and evicted.size() == ids.size())", churn)
         poses = self._harness_function("_churn_poses")
+        self.assertIn('"target": Vector3(pose.x, 1, pose.z) + outward * 100, "near": radius < 130', poses)
+        self.assertIn("for height in [40.0, 80.0]:", poses)
+        self.assertIn('"near": false', poses)
         self.assertIn("for radius in [230.0, 180.0, 120.0, 60.0]:", poses)
         self.assertIn("var angle = deg_to_rad(15.0 * step)", poses)  # Within 60 degrees of +z.
         self.assertIn("for step in range(-4, 5):", poses)
@@ -281,10 +303,12 @@ class ContractTests(unittest.TestCase):
                     "hlod_stream_allocation_protected_capacity_total"):
             self.assertIn(f'"{key}"', script)
         counters = self._harness_function("_churn_counters")
-        for key in ("leases", "edit_hold", "drawn_this_frame", "last_drawn_frame"):
+        for key in ("leases", "edit_hold", "drawn_this_frame", "last_drawn_frame", "other_leases", "draw_holds"):
             self.assertIn(f'"{key}": hold.get("{key}")', counters)
         bridge = (ROOT / "modules/gaussian_splatting/renderer/gaussian_splat_renderer_bindings.cpp").read_text(encoding="utf-8")
         self.assertIn("residency.test_hold(node, hold)", bridge)
+        for key in ("other_leases", "draw_holds"):
+            self.assertIn(f'held["{key}"] = hold.{key};', bridge)
         # Eviction is forced only through the residency's own evict() (refuses protected
         # nodes), after page pressure, for pose-A nodes still resident; recorded per pose.
         self.assertIn('forced = await _native("_test_gs_game_1_evict", [still])', churn)
@@ -294,6 +318,103 @@ class ContractTests(unittest.TestCase):
         streamer = (ROOT / "modules/gaussian_splatting/renderer/hlod_node_streamer.cpp").read_text(encoding="utf-8")
         self.assertIn("return residency.evict(p_node) ? OK : ERR_BUSY;", streamer)
         self.assertIn('ClassDB::bind_method(D_METHOD("_test_gs_game_1_evict", "nodes")', bridge)
+
+    def test_c1_reference_draws_the_held_first_readmission_set(self):
+        # Run 48600903860: the divisor-1 reference followed two frames later from a
+        # cut that kept streaming (22 vs 28 drawn nodes), and the cross-fade weights
+        # were not in the proof. The first readmission frame now holds uploads.
+        bridge = (ROOT / "modules/gaussian_splatting/renderer/gaussian_splat_renderer_bindings.cpp").read_text(encoding="utf-8")
+        publish = bridge.split("void GaussianSplatRenderer::_test_gs_game_1_publish_image(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn('box->result["drawn_fades"] = stats.get("hlod_drawn_node_fades", Variant());', publish)
+        self.assertIn("if (!box->absent_nodes.is_empty()) {", publish)
+        self.assertIn("state.hlod_streamer->_test_set_upload_hold(true) == OK", publish)
+        # Set before the readback is scheduled, inside the one-shot submission.
+        self.assertLess(publish.index("_test_set_upload_hold(true)"), publish.index("texture_get_data_async"))
+        self.assertLess(publish.index("box->submitted = true;"), publish.index("_test_set_upload_hold(true)"))
+        identity = self._harness_function("_identity")
+        armed = identity.split('if armed.get("armed") == true:', 1)[1].split("\t\telse:", 1)[0]
+        self.assertLess(armed.index("reference = await _image()"),
+                        armed.index('hold_release = await _native("_test_gs_game_1_release_hold")'))
+        # PR #1675 review: the release runs on every armed path, at the request's
+        # level (not only when the first image arrived), so an unanswered request
+        # cannot set the hold after it. The bridge cancels the request first.
+        self.assertIn('\n\t\t\thold_release = await _native("_test_gs_game_1_release_hold")', identity)
+        self.assertNotIn("_test_set_shared_layers_saturation", identity)
+        release = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_release_hold(", 1)[1].split("\n}\n", 1)[0]
+        self.assertLess(release.index("test_game_image->cancelled = true;"), release.index("_test_set_upload_hold(false)"))
+        self.assertIn('result["upload_hold"] = state.hlod_streamer->_test_upload_hold();', release)
+        self.assertIn('ClassDB::bind_method(D_METHOD("_test_gs_game_1_release_hold")', bridge)
+        clear = bridge.split("void GaussianSplatRenderer::_test_gs_game_1_clear()", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("_test_set_upload_hold(false)", clear)
+        observe = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_observe(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn('result["upload_hold"] = state.hlod_streamer.is_valid() && state.hlod_streamer->_test_upload_hold();', observe)
+        self.assertIn('"hold_release": hold_release, "upload_hold_after": after.get("upload_hold")', identity)
+        # Every row group measured after C1's window records the hold it saw.
+        run = self._harness_function("_run")
+        verdict = (ROOT / "tests/runtime/gs_game_1_verdict.py").read_text(encoding="utf-8")
+        stamped = re.search(r"HOLD_STAMPED_ROWS = \(([^)]*)\)", verdict).group(1)
+        for row in re.findall(r'"([A-Z][0-9])"', stamped):
+            self.assertRegex(run, r'await _stamp_hold\(\[[^\]]*"' + row + r'"', row)
+        self.assertIn('_raw["rows"][row]["upload_hold_after"] = obs.get("upload_hold")', self._harness_function("_stamp_hold"))
+        # Effective fade of what C1 compares.
+        self.assertIn('box->result["fade_pairs"] = stats.get("hlod_fade_pairs", Variant());', publish)
+        self.assertIn('box->result["readmitted_fades"] = readmitted_fades;', publish)
+        self.assertIn('"readmitted_fades": first_proof.get("readmitted_fades"), "fade_pairs": first_proof.get("fade_pairs")', identity)
+        for key in ('"crossfade": ProjectSettings.get_setting("rendering/gaussian_splatting/lod/hlod_crossfade_enabled", true)',
+                    '"upload_hold": first_proof.get("upload_hold") == true',
+                    '"same_drawn_fades": first_proof.get("drawn_fades") != null and first_proof.get("drawn_fades") == reference_proof.get("drawn_fades")'):
+            self.assertIn(key, identity)
+        # The game default stays: no harness row turns the cross-fade off.
+        script = (ROOT / "tests/runtime/gs_game_1_harness.gd").read_text(encoding="utf-8")
+        self.assertNotRegex(script, r'(?<![A-Za-z_])_setting\([^)]*hlod_crossfade_enabled')
+        self.assertNotRegex(script, r'set_setting\([^)]*hlod_crossfade_enabled')
+
+    def test_w1_baseline_follows_a_conditioning_churn_and_keeps_the_first_visit(self):
+        # Run 48600903860: first pose-A visit 62 nodes (bc47...), every return 64
+        # (5b6b...). The first visit is recorded beside the conditioned baseline.
+        identity = self._harness_function("_identity")
+        head = identity.split("for divisor in [8, 0]:", 1)[0]
+        self.assertIn('var first_visit = await _native("_test_gs_game_1_observe")', head)
+        self.assertIn("var conditioning = await _churn(first_visit)", head)
+        self.assertLess(head.index("var first_visit ="), head.index("await _churn(first_visit)"))
+        self.assertLess(head.index("await _churn(first_visit)"), head.index('var conditioned = await _native("_test_gs_game_1_observe")'))
+        for key in ('"first_visit_digest": first_digest', '"conditioned_digest": conditioned_digest',
+                    '"differs": first_digest != conditioned_digest', '"first_visit_nodes": _drawn_ids(first_visit)'):
+            self.assertIn(key, head)
+        self.assertIn('_raw["rows"]["W1"] = {"arms": arms, "path_dependence": path_dependence}', identity)
+
+    def test_r1_unreached_levels_get_a_tree_derived_pose(self):
+        # Run 48600903860: levels 5 and 7 never drawn from pose A (camera inside the
+        # root's sphere; level-5 nodes behind it). Extra poses come from the tree.
+        regions = self._harness_function("_regions_rows")
+        extra = regions.split("var extra_poses: Array = []", 1)[1].split('_raw["rows"]["R1"]', 1)[0]
+        self.assertIn("if level in observed_lods:", extra)
+        self.assertIn("var view = await _r1_view(tree, level)", extra)
+        self.assertNotRegex(extra, r"expected_lods\s*(\.append|=|\+=)")
+        self.assertIn('"extra_poses": extra_poses', regions)
+        view = self._harness_function("_r1_view")
+        self.assertIn('obs.get("nodes", [])', view)
+        self.assertNotIn("hlod_drawn_node_ids", view)
+        self.assertNotIn("_drawn_", view)
+        self.assertIn('var radius = float(best["edge"]) * sqrt(3.0) * 0.5', view)
+        self.assertIn("var distance = radius * 1.5 + 20.0", view)
+
+    def test_r2_probes_are_in_view_and_spread_over_drawn_nodes(self):
+        # Run 48600903860: 32 probes from one node, 0/32 colour-valid in both arms.
+        rows = self._harness_function("_r2_r3")
+        # A coroutine call without await would let _run() clear the bridge first.
+        self.assertIn("\tawait _r2_r3(target)\n", self._harness_function("_regions_rows"))
+        self.assertIn('_camera.is_position_in_frustum(splat["position"])', rows)
+        self.assertIn("if per_node >= 2 or keys.size() >= 32:", rows)
+        self.assertIn('" found no in-frustum target-region probe"', rows)
+        self.assertIn('"not_run_reason": "R2 probes not colour-valid: 0/%d, %s" % [keys.size(), where]', rows)
+        # Run 48733442190: 0/32 again. A capture without an authored change, first,
+        # separates unreachable probes from the tint-change frame; counts on every branch.
+        self.assertLess(rows.index("var plain = await _capture(keys, target)\n"),
+                        rows.index("var capture = await _capture(keys, target, -1, func(): _overrides[target].tint = Color(0, 1, 0))"))
+        self.assertIn('var counts = {"probes": keys.size(), "plain_valid_probes": plain_valid,\n'
+                      '\t\t\t"first_valid_probes": first_valid, "return_valid_probes": return_valid}', rows)
+        self.assertEqual(rows.count("}.merged(counts)"), 3)
 
     def test_w4_probes_are_in_view_and_a_missing_row_names_why(self):
         # Locally all 64 W4 probes came from the first drawn node, outside the

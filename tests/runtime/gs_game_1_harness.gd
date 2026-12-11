@@ -462,6 +462,12 @@ func _pages(obs: Dictionary, ids: Array = []) -> Array:
 # Pose A stands at (0, 3, 24) looking -z. Every churn camera stands on an arc in the
 # +z half and looks outward, at most 60 degrees from +z (45 on arcs nearer than
 # 130 m): a 60-degree view from 60 m redrew pose-A nodes locally.
+#
+# Run 48600903860 (amortization-off arm): every pose-A node was evicted, but the
+# far arcs preoccupied only 467 of 468 freed pages; the 60 m arc then drew pose-A
+# nodes again (refused by evict(), protected) and lost the eviction. So the near
+# arc runs only while the eviction is incomplete, and two raised far rings looking
+# down and outward add demand that pose A does not draw.
 func _churn_poses() -> Array:
 	var poses: Array = []
 	for radius in [230.0, 180.0, 120.0, 60.0]:
@@ -471,7 +477,17 @@ func _churn_poses() -> Array:
 			var angle = deg_to_rad(15.0 * step)
 			var pose = Vector3(radius * sin(angle), 8, radius * cos(angle))
 			if absf(pose.x) <= 250 and absf(pose.z) <= 250:
-				poses.append(pose)
+				var outward = Vector3(pose.x, 0, pose.z).normalized()
+				poses.append({"position": pose, "target": Vector3(pose.x, 1, pose.z) + outward * 100, "near": radius < 130})
+		if radius == 120.0:
+			for height in [40.0, 80.0]:
+				for far in [230.0, 180.0]:
+					for step in range(-4, 5):
+						var angle = deg_to_rad(15.0 * step)
+						var pose = Vector3(far * sin(angle), height, far * cos(angle))
+						if absf(pose.x) <= 250 and absf(pose.z) <= 250:
+							var outward = Vector3(pose.x, 0, pose.z).normalized()
+							poses.append({"position": pose, "target": Vector3(pose.x, 0, pose.z) + outward * 40, "near": false})
 	return poses
 
 
@@ -483,9 +499,21 @@ func _churn(before: Dictionary) -> Dictionary:
 	var evidence: Array = []
 	var deadline = Time.get_ticks_msec() + DEADLINE_MS
 	var last: Dictionary = {}
-	for pose in _churn_poses():
-		var outward = Vector3(pose.x, 0, pose.z).normalized()
-		_camera.look_at_from_position(pose, Vector3(pose.x, 1, pose.z) + outward * 100, Vector3.UP)
+	var fully_evicted = false
+	var skipped_redraw: Array = []
+	for view in _churn_poses():
+		# The near arc redraws pose A; once every pose-A node was out it can only undo that.
+		if view["near"] and fully_evicted:
+			continue
+		var pose: Vector3 = view["position"]
+		_camera.look_at_from_position(pose, view["target"], Vector3.UP)
+		# Run 48733442190: the raised rings at (±155, 90) and (199, 115) drew pose-A
+		# leaves 117/118/145 again; the view's own drawn hold (ADR A7a) then refused
+		# their eviction, and the control ended at 467/468. Any pose whose frustum
+		# meets a pose-A node's bounding sphere is skipped once all were out.
+		if fully_evicted and _frustum_meets(before.get("nodes", []), ids):
+			skipped_redraw.append([int(pose.x), int(pose.y), int(pose.z)])
+			continue
 		var settled = await _settle()
 		var obs = await _native("_test_gs_game_1_observe")
 		# Page pressure first; then force out what it left, never a protected node.
@@ -511,15 +539,36 @@ func _churn(before: Dictionary) -> Dictionary:
 				for page in node["pages"]:
 					if int(page) in old_pages and int(page) not in occupied:
 						occupied.append(int(page))
-		evidence.append({"pose": [int(pose.x), int(pose.z)], "settled": settled.get("ready"), "evicted": evicted,
+		evidence.append({"pose": [int(pose.x), int(pose.z)], "height": int(pose.y), "settled": settled.get("ready"), "evicted": evicted,
 			"absent_before_forcing": lru_evicted, "forced": forced, "preoccupied": occupied,
 			"residency": _churn_counters(obs, ids)})
+		fully_evicted = fully_evicted or (not ids.is_empty() and evicted.size() == ids.size())
 		if not ids.is_empty() and evicted.size() == ids.size() and not old_pages.is_empty() and occupied.size() == old_pages.size():
 			return {"evicted_nodes": evicted, "preoccupied_pages": occupied, "evidence": evidence}
 		if Time.get_ticks_msec() > deadline:
 			break
 	return {"error": "full drawn-set eviction and preoccupation not observed", "evidence": evidence,
-		"not_run_reason": _churn_reason(ids, evidence, last)}
+		"skipped_redrawing_poses": skipped_redraw,
+		"not_run_reason": _churn_reason(ids, old_pages, evidence, last) + "; %d poses skipped as they would redraw pose A" % skipped_redraw.size()}
+
+
+# Bounding-sphere test against the camera frustum (Godot planes face outward).
+func _frustum_meets(nodes: Array, ids: Array) -> bool:
+	var planes: Array = _camera.get_frustum()
+	for id in ids:
+		if id >= nodes.size():
+			continue
+		var node: Dictionary = nodes[id]
+		var center = Vector3(node["center"][0], node["center"][1], node["center"][2])
+		var radius = float(node["edge"]) * sqrt(3.0) * 0.5
+		var inside = true
+		for plane in planes:
+			if plane.distance_to(center) > radius:
+				inside = false
+				break
+		if inside:
+			return true
+	return false
 
 
 const CHURN_COUNTERS = ["hlod_stream_pages_capacity", "hlod_stream_pages_free", "hlod_stream_pages_resident",
@@ -544,6 +593,7 @@ func _churn_counters(obs: Dictionary, ids: Array) -> Dictionary:
 			var hold: Dictionary = nodes[id].get("hold", {})
 			held.append({"node": id, "level": nodes[id]["level"], "pages": nodes[id]["pages"].size(),
 				"leases": hold.get("leases"), "sibling_leases": hold.get("sibling_leases"),
+				"other_leases": hold.get("other_leases"), "draw_holds": hold.get("draw_holds"),
 				"drawn_this_frame": hold.get("drawn_this_frame"), "edit_hold": hold.get("edit_hold"),
 				"pinned_root": hold.get("pinned_root"), "last_drawn_frame": hold.get("last_drawn_frame")})
 	counters["residency_frame"] = obs.get("residency_frame")
@@ -554,10 +604,12 @@ func _churn_counters(obs: Dictionary, ids: Array) -> Dictionary:
 # Names why W1/C1/R2 cannot run: the churn never evicted the whole pose-A set.
 # Survivors are split into drawn, ancestors of drawn (protected by design) and
 # the rest, which page pressure alone did not evict.
-func _churn_reason(ids: Array, evidence: Array, last: Dictionary) -> String:
+func _churn_reason(ids: Array, old_pages: Array, evidence: Array, last: Dictionary) -> String:
 	var best = 0
+	var best_preoccupied = 0
 	for item in evidence:
 		best = maxi(best, item["evicted"].size())
+		best_preoccupied = maxi(best_preoccupied, item["preoccupied"].size())
 	var drawn: Array = []
 	for id in last.get("stats", {}).get("hlod_drawn_node_ids", []):
 		drawn.append(int(id))
@@ -569,10 +621,23 @@ func _churn_reason(ids: Array, evidence: Array, last: Dictionary) -> String:
 			ancestors[n] = true
 			n = int(nodes[n]["parent"])
 	var stuck = 0
+	var other_owner = 0
+	var drawn_hold = 0
 	for id in ids:
 		if id < nodes.size() and nodes[id]["resident"] and id not in drawn and not ancestors.has(id):
 			stuck += 1
-	return "churn cannot reach full eviction: %d/%d; %d non-drawn non-ancestor nodes stay resident" % [best, ids.size(), stuck]
+			# ADR A7a: other_leases are other owners' leases; draw_holds count the
+			# drawn cuts of ALL owners (hlod_node_residency.h), this view's previous
+			# cut included, so they do not name another owner.
+			var hold: Dictionary = nodes[id].get("hold", {})
+			if int(hold.get("other_leases", 0)) > 0:
+				other_owner += 1
+			elif int(hold.get("draw_holds", 0)) > 0:
+				drawn_hold += 1
+	# Run 48600903860 printed "64/64" here: eviction was complete, the gap was the
+	# preoccupation (467/468 pages). Both counts are named.
+	return "churn cannot reach full eviction and preoccupation: evicted %d/%d, preoccupied %d/%d pages; %d non-drawn non-ancestor nodes stay resident (%d by another owner's lease, %d by a drawn-cut hold)" % [
+		best, ids.size(), best_preoccupied, old_pages.size(), stuck, other_owner, drawn_hold]
 
 
 func _identity() -> void:
@@ -581,6 +646,31 @@ func _identity() -> void:
 	for override in _overrides.values():
 		override.opacity = 1
 		override.tint_strength = 0
+	# ADR §7 W1 step 2 records digest A after settling at pose A; step 4 makes a
+	# different digest after the churn INVALID. Run 48600903860: the first settle
+	# after the camera path drew 62 nodes (bc47...), every return after a churn 64
+	# (5b6b...): the 35 % atlas makes the cut budget-bound, so it depends on what the
+	# path left resident. Baseline A is therefore taken after one conditioning churn
+	# and return, a state each arm's return can reproduce. The unconditioned first
+	# visit is kept and reported (path_dependence), never dropped.
+	_setting(PIPE + "enable_sh_amortization", true)
+	_setting(PIPE + "sh_amortization_divisor", 8)
+	_pose_a()
+	var first_visit_settled = await _settle()
+	var first_visit = await _native("_test_gs_game_1_observe")
+	var conditioning = await _churn(first_visit)
+	_pose_a()
+	var conditioned_settled = await _settle()
+	var conditioned = await _native("_test_gs_game_1_observe")
+	var first_digest = first_visit.get("stats", {}).get("hlod_drawn_node_digest")
+	var conditioned_digest = conditioned.get("stats", {}).get("hlod_drawn_node_digest")
+	var path_dependence = {"first_visit_digest": first_digest, "first_visit_nodes": _drawn_ids(first_visit),
+		"first_visit_settled": first_visit_settled.get("ready") == true,
+		"conditioned_digest": conditioned_digest, "conditioned_nodes": _drawn_ids(conditioned),
+		"conditioned_settled": conditioned_settled.get("ready") == true,
+		"differs": first_digest != conditioned_digest,
+		"conditioning_churn_complete": not conditioning.has("error"),
+		"conditioning_churn_reason": conditioning.get("not_run_reason", "")}
 	var arms: Array = []
 	for divisor in [8, 0]:
 		_setting(PIPE + "enable_sh_amortization", divisor != 0)
@@ -602,6 +692,7 @@ func _identity() -> void:
 		var first_proof: Dictionary = {}
 		var reference: Image = null
 		var reference_proof: Dictionary = {}
+		var hold_release: Dictionary = {}
 		if not churn.has("error"):
 			# Arm while every original node is still absent, before returning the camera.
 			var away = _camera.global_transform
@@ -613,11 +704,16 @@ func _identity() -> void:
 			if armed.get("armed") == true:
 				first = await _wait_image()
 				first_proof = _last_image_proof.duplicate(true) if first != null else {}
+				# The first readmission frame set the upload hold (C1): the reference
+				# below draws from the same residency. Released before the W1 resettle.
 				if divisor == 8 and first != null:
 					_setting(PIPE + "sh_amortization_divisor", 1)
 					reference = await _image()
 					reference_proof = _last_image_proof.duplicate(true) if reference != null else {}
 					_setting(PIPE + "sh_amortization_divisor", 8)
+			# Always: also when the first image never came, so the still-armed request
+			# cannot set the hold on a later frame (it is cancelled before the release).
+			hold_release = await _native("_test_gs_game_1_release_hold")
 		else:
 			_pose_a()
 
@@ -643,15 +739,23 @@ func _identity() -> void:
 			"drawn_digest_before": before.get("stats", {}).get("hlod_drawn_node_digest"),
 			"drawn_digest_after": after.get("stats", {}).get("hlod_drawn_node_digest"),
 			"frames_compared": comparisons.size(), "changed_frames": changed, "comparisons": comparisons,
-			"baseline_sha256": _image_sha(image_a), "churn": churn, "atlas_missing": missing})
+			"baseline_sha256": _image_sha(image_a), "churn": churn, "atlas_missing": missing,
+			"hold_release": hold_release, "upload_hold_after": after.get("upload_hold")})
 		if divisor == 8 and first != null and reference != null:
 			_raw["rows"]["C1"] = {"changed_pixels": [_count_diff(first, reference)],
 				"first_frame_after_admission": not first_proof.get("first_readmitted_nodes", []).is_empty(),
 				"native_first_frame": first_proof, "native_reference_frame": reference_proof,
 				"divisor": 8, "reference_divisor": 1, "same_pose": true,
 				"same_drawn_digest": first_proof.get("drawn_digest") != null and first_proof.get("drawn_digest") == reference_proof.get("drawn_digest"),
+				# The game's default cross-fade stays on: equal fade weights are part of "the same drawn set".
+				"crossfade": ProjectSettings.get_setting("rendering/gaussian_splatting/lod/hlod_crossfade_enabled", true),
+				"upload_hold": first_proof.get("upload_hold") == true,
+				"same_drawn_fades": first_proof.get("drawn_fades") != null and first_proof.get("drawn_fades") == reference_proof.get("drawn_fades"),
+				# Effective fade of the readmitted nodes and the band pairs in that frame.
+				"readmitted_fades": first_proof.get("readmitted_fades"), "fade_pairs": first_proof.get("fade_pairs"),
+				"hold_release": hold_release,
 				"first_sha256": _image_sha(first), "reference_sha256": _image_sha(reference)}
-	_raw["rows"]["W1"] = {"arms": arms}
+	_raw["rows"]["W1"] = {"arms": arms, "path_dependence": path_dependence}
 	for arm in arms:
 		if not arm["atlas_missing"].is_empty():
 			_raw["rows"]["W1"]["not_run_reason"] = "W1 atlas pages not read completely: %s" % _missing_summary(arm["atlas_missing"])
@@ -1106,76 +1210,140 @@ func _regions_rows() -> void:
 	var tree = _region_levels(await _native("_test_gs_game_1_observe"), "mid")
 	var expected_lods: Array = tree.get("levels", [])
 	var observed_lods: Array = []
-	var obs: Dictionary = {}
 	for node in _objects:
 		node.visible = false
 	for tau in [0.05, 0.25, 1.0, 4.0, 16.0, 64.0, 256.0, 1024.0]:
 		if not expected_lods.is_empty() and expected_lods.all(func(l): return l in observed_lods):
 			break
-		_world.set_hlod_tau_px(tau)
-		await _settle()
-		obs = await _native("_test_gs_game_1_observe")
-		var drawn_levels: Array = []
-		for id in obs.get("stats", {}).get("hlod_drawn_node_ids", []):
-			var level = int(obs["nodes"][int(id)]["level"])
-			if level not in drawn_levels and level not in observed_lods:
-				drawn_levels.append(level)
-		var keys = _world_keys(obs, 1)
-		if keys.is_empty():
-			continue
-		for level in drawn_levels:
-			# Test-only selection in all three shader consumers isolates the LOD
-			# whose pixels are counted. A whole-image mask is never reused for other LODs.
-			await _capture(keys, target, level)
-			await _native("_test_gs_game_1_expected_regions", [true])
-			_overrides[target].tint_strength = 0
-			var neutral = await _image()
-			_overrides[target].tint = Color(1, 0, 0)
-			_overrides[target].tint_strength = 1
-			var expected = await _image()
-			await _native("_test_gs_game_1_expected_regions", [false])
-			var actual = await _image()
-			if neutral == null or expected == null or actual == null:
+		await _r1_measure(tau, target, observed_lods, lods, [])
+	# Run 48600903860: levels 5 and 7 were never drawn from pose A at any tau. The
+	# root's sphere holds the pose-A camera (selection error = eps x f / (distance -
+	# radius) is unbounded inside it, so it always refines) and the level-5 nodes
+	# stand in the +z half behind it. Each unreached tree level gets one pose of its
+	# own, derived from the tree alone (outside the cell sphere of a node of that
+	# level that meets the region, looking at it), and a tau sweep around that
+	# node's estimated error. The expected levels do not change.
+	var extra_poses: Array = []
+	if not tree.has("error"):
+		for level in expected_lods:
+			if level in observed_lods:
 				continue
-			var n = neutral.get_data()
-			var e = expected.get_data()
-			var aa = actual.get_data()
-			if n.size() != e.size() or e.size() != aa.size():
+			var view = await _r1_view(tree, level)
+			extra_poses.append(view)
+			if view.has("error"):
 				continue
-			var stride = e.size() / (expected.get_width() * expected.get_height())
-			var region_pixels = 0
-			var tinted = 0
-			var foreign = 0
-			for pixel in range(expected.get_width() * expected.get_height()):
-				var mask = false
-				var matches = true
-				for c in range(stride):
-					mask = mask or n[pixel * stride + c] != e[pixel * stride + c]
-					matches = matches and e[pixel * stride + c] == aa[pixel * stride + c]
-				if mask:
-					region_pixels += 1
-					tinted += 1 if matches else 0
-				elif not matches:
-					foreign += 1
-			if region_pixels > 0:
-				observed_lods.append(level)
-				lods.append({"level": level, "region_pixels": region_pixels, "tinted_pixels": tinted, "foreign_pixels": foreign,
-					"reference_sha256": _sha(e), "actual_sha256": _sha(aa), "tau": tau, "isolated_level": level})
+			_camera.look_at_from_position(view["position"], view["target"], Vector3.UP)
+			for factor in [0.5, 1.0, 2.0, 4.0, 8.0, 16.0]:
+				if level in observed_lods:
+					break
+				await _r1_measure(float(view["estimated_error_px"]) * factor, target, observed_lods, lods, view["position"])
+		_pose_a()
+	_world.set_hlod_tau_px(0)
 
 	var unreached: Array = []
 	for level in expected_lods:
 		if level not in observed_lods:
 			unreached.append(level)
 	_raw["rows"]["R1"] = {"lods": lods, "expected_lods": expected_lods, "expected_source": "tree_region_volume",
-		"unreached_lods": unreached, "tree": tree}
+		"unreached_lods": unreached, "tree": tree, "extra_poses": extra_poses}
 	if tree.has("error"):
 		_raw["rows"]["R1"]["not_run_reason"] = "R1 tree levels unknown: " + str(tree["error"])
 	elif not unreached.is_empty():
-		_raw["rows"]["R1"]["not_run_reason"] = "R1 tau sweep never drew target-region pixels at tree levels %s" % str(unreached)
+		_raw["rows"]["R1"]["not_run_reason"] = "R1 tau sweep never drew target-region pixels at tree levels %s (pose A and one tree-derived pose per level)" % str(unreached)
+	await _r2_r3(target)
+
+
+# R1 pose for a tree level pose A cannot draw: the largest node of that level whose
+# cell box meets the region volume, seen from outside its cell's circumscribed
+# sphere (1.5 x radius + 20 m), from +z and slightly above, looking at its centre.
+# Uses the tree and the region volume only, never what was drawn.
+func _r1_view(tree: Dictionary, level: int) -> Dictionary:
+	var obs = await _native("_test_gs_game_1_observe")
+	var low = Vector3(tree["low"][0], tree["low"][1], tree["low"][2])
+	var high = Vector3(tree["high"][0], tree["high"][1], tree["high"][2])
+	var best: Dictionary = {}
+	for node in obs.get("nodes", []):
+		if int(node["level"]) != level or int(node["splats"]) <= 0:
+			continue
+		var center = Vector3(node["center"][0], node["center"][1], node["center"][2])
+		var reach = Vector3.ONE * float(node["edge"]) * 0.5
+		var a = center - reach
+		var b = center + reach
+		if a.x <= high.x and b.x >= low.x and a.y <= high.y and b.y >= low.y and a.z <= high.z and b.z >= low.z:
+			if best.is_empty() or int(node["splats"]) > int(best["splats"]):
+				best = node
+	if best.is_empty():
+		return {"level": level, "error": "no node of level %d meets the region" % level}
+	var center = Vector3(best["center"][0], best["center"][1], best["center"][2])
+	var radius = float(best["edge"]) * sqrt(3.0) * 0.5
+	var distance = radius * 1.5 + 20.0
+	var position = center + Vector3(0, 0.35, 1).normalized() * distance
+	var focal = VIEW.y * 0.5 / tan(deg_to_rad(_camera.fov) * 0.5)
+	return {"level": level, "node": int(best["node"]), "position": position, "target": center,
+		"estimated_error_px": float(best["eps"]) * focal / maxf(distance - radius, 1.0)}
+
+
+# One R1 measurement at the current camera: every not yet observed level drawn at
+# this tau is isolated and its region pixels are compared (expected vs actual).
+func _r1_measure(tau: float, target: int, observed_lods: Array, lods: Array, pose: Variant) -> void:
+	_world.set_hlod_tau_px(tau)
+	await _settle()
+	var obs = await _native("_test_gs_game_1_observe")
+	var drawn_levels: Array = []
+	for id in _drawn_ids(obs):
+		var level = int(obs["nodes"][int(id)]["level"])
+		if level not in drawn_levels and level not in observed_lods:
+			drawn_levels.append(level)
+	var keys = _world_keys(obs, 1)
+	if keys.is_empty():
+		return
+	for level in drawn_levels:
+		# Test-only selection in all three shader consumers isolates the LOD
+		# whose pixels are counted. A whole-image mask is never reused for other LODs.
+		await _capture(keys, target, level)
+		await _native("_test_gs_game_1_expected_regions", [true])
+		_overrides[target].tint_strength = 0
+		var neutral = await _image()
+		_overrides[target].tint = Color(1, 0, 0)
+		_overrides[target].tint_strength = 1
+		var expected = await _image()
+		await _native("_test_gs_game_1_expected_regions", [false])
+		var actual = await _image()
+		if neutral == null or expected == null or actual == null:
+			continue
+		var n = neutral.get_data()
+		var e = expected.get_data()
+		var aa = actual.get_data()
+		if n.size() != e.size() or e.size() != aa.size():
+			continue
+		var stride = e.size() / (expected.get_width() * expected.get_height())
+		var region_pixels = 0
+		var tinted = 0
+		var foreign = 0
+		for pixel in range(expected.get_width() * expected.get_height()):
+			var mask = false
+			var matches = true
+			for c in range(stride):
+				mask = mask or n[pixel * stride + c] != e[pixel * stride + c]
+				matches = matches and e[pixel * stride + c] == aa[pixel * stride + c]
+			if mask:
+				region_pixels += 1
+				tinted += 1 if matches else 0
+			elif not matches:
+				foreign += 1
+		if region_pixels > 0:
+			observed_lods.append(level)
+			lods.append({"level": level, "region_pixels": region_pixels, "tinted_pixels": tinted, "foreign_pixels": foreign,
+				"reference_sha256": _sha(e), "actual_sha256": _sha(aa), "tau": tau, "isolated_level": level, "pose": pose})
+
+
+# R2 and R3 at pose A, tau 0 (after R1).
+func _r2_r3(target: int) -> void:
+	_pose_a()
 	_world.set_hlod_tau_px(0)
 	await _settle()
 	# Select actual target-region splats from resident raw pages.
-	obs = await _native("_test_gs_game_1_observe")
+	var obs = await _native("_test_gs_game_1_observe")
 	var bytes = await _atlas_pages(obs, _drawn_nodes(obs))
 	var missing = _atlas_missing(obs, _drawn_nodes(obs), bytes)
 	var keys: Array = []
@@ -1185,31 +1353,60 @@ func _regions_rows() -> void:
 		for row in ["R2", "R3"]:
 			_raw["rows"][row] = {"not_run_reason": row + " " + reason}
 		obs = {}
-	for id in obs.get("stats", {}).get("hlod_drawn_node_ids", []):
+	# Run 48600903860: all 32 probes came from the first matching node (29) and none
+	# reached the capture (it writes after culling): 0/32 colour-valid in subject
+	# and control. Probes are now in-frustum splats, at most two per drawn node.
+	for id in _drawn_ids(obs):
 		var node = obs["nodes"][int(id)]
+		var per_node = 0
 		for local in range(mini(int(node["splats"]), 64)):
 			var splat = _raw_splat(bytes, node, local)
-			if not splat.is_empty() and (int(splat["semantic"]) & 65535) == target:
+			if not splat.is_empty() and (int(splat["semantic"]) & 65535) == target and _camera.is_position_in_frustum(splat["position"]):
 				keys.append({"node": int(id), "local": local, "row": 0})
-			if keys.size() >= 32:
+				per_node += 1
+			if per_node >= 2 or keys.size() >= 32:
 				break
 		if keys.size() >= 32:
 			break
+	if keys.is_empty() and missing.is_empty():
+		for row in ["R2", "R3"]:
+			_raw["rows"][row] = {"not_run_reason": row + " found no in-frustum target-region probe"}
 	if not keys.is_empty():
+		# Run 48733442190: 0/32 colour-valid again, now from 16 drawn in-frustum nodes
+		# while the same capture path wrote 45/49 for O2/W3 (no override change in the
+		# armed frame). A capture without an authored change first separates "the
+		# probes never reach the capture" from "not in the frame the tint was set".
+		var plain = await _capture(keys, target)
+		var plain_valid = 0
+		for sample in plain.get("samples", []):
+			plain_valid += 1 if sample["colour_valid"] else 0
 		var capture = await _capture(keys, target, -1, func(): _overrides[target].tint = Color(0, 1, 0))
 		var visible_count = int(capture.get("target_region_sort_records", 0))
 		var first_effect = _green_capture(capture)
+		var first_valid = 0
+		for sample in capture.get("samples", []):
+			first_valid += 1 if sample["colour_valid"] else 0
 		var before = await _native("_test_gs_game_1_observe")
 		var churn = await _churn(before)
 		_pose_a()
 		await _settle()
 		var returned = await _capture(keys, target)
-		if not churn.has("error"):
+		var return_valid = 0
+		for sample in returned.get("samples", []):
+			return_valid += 1 if sample["colour_valid"] else 0
+		var counts = {"probes": keys.size(), "plain_valid_probes": plain_valid,
+			"first_valid_probes": first_valid, "return_valid_probes": return_valid}
+		if first_valid == 0:
+			var where = "in the frame the tint was set (%d/%d valid without that change)" % [plain_valid, keys.size()] \
+				if plain_valid > 0 else "with or without an override change in the armed frame"
+			_raw["rows"]["R2"] = {"not_run_reason": "R2 probes not colour-valid: 0/%d, %s" % [keys.size(), where],
+				"plain_capture": plain, "first_capture": capture, "churn": churn}.merged(counts)
+		elif not churn.has("error"):
 			_raw["rows"]["R2"] = {"set_frame": capture.get("armed_frame"),
 				"same_frame_effect": first_effect, "survives_far_evict_near": _green_capture(returned, false),
-				"first_capture": capture, "return_capture": returned, "churn": churn}
+				"plain_capture": plain, "first_capture": capture, "return_capture": returned, "churn": churn}.merged(counts)
 		else:
-			_raw["rows"]["R2"] = {"not_run_reason": churn.get("not_run_reason", churn["error"]), "churn": churn}
+			_raw["rows"]["R2"] = {"not_run_reason": churn.get("not_run_reason", churn["error"]), "churn": churn}.merged(counts)
 		for region in _regions:
 			_overrides[region].cast_shadow = int(region) == target
 		_overrides[target].opacity = 0
@@ -1466,6 +1663,16 @@ func _sample_frames() -> void:
 	_save()
 
 
+# C1's readmission hold freezes the residency. A row measured while it is still set
+# does not measure the streamed world: each row records the hold as observed right
+# after its group (the verdict makes an active hold INVALID outside C1).
+func _stamp_hold(rows: Array) -> void:
+	var obs = await _native("_test_gs_game_1_observe")
+	for row in rows:
+		if _raw["rows"].get(row) is Dictionary:
+			_raw["rows"][row]["upload_hold_after"] = obs.get("upload_hold")
+
+
 func _run() -> void:
 	var args = OS.get_cmdline_user_args()
 	if args.size() != 2 or args[0] != "--plan":
@@ -1539,14 +1746,19 @@ func _run() -> void:
 	var control = str(_plan["control"])
 	if control in ["none", "W1", "C1"]:
 		await _identity()
+		await _stamp_hold(["W1", "C1"])
 	if control in ["none", "W2"]:
 		await _wind_lod()
+		await _stamp_hold(["W2"])
 	if control in ["none", "W3", "W4", "O2"]:
 		await _deformation_rows()
+		await _stamp_hold(["W3", "W4", "O2"])
 	if control in ["none", "L1", "L2"]:
 		await _lighting_rows()
+		await _stamp_hold(["L1", "L2"])
 	if control in ["none", "R1", "R2", "R3"]:
 		await _regions_rows()
+		await _stamp_hold(["R1", "R2", "R3"])
 	await _native("_test_gs_game_1_clear")
 	await _native("_test_gs_game_1_control", ["none"])
 	_raw["completed"] = true

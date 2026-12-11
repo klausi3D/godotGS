@@ -57,7 +57,12 @@ def identity(changed=0):
                       "pages_before": [3], "pages_after": [7],
                       "drawn_digest_before": "abc", "drawn_digest_after": "abc",
                       "frames_compared": 2, "baseline_sha256": "baseline",
-                      "comparisons": [{"changed_pixels": changed, "image_sha256": "image"}, {"changed_pixels": 0, "image_sha256": "image"}], "changed_frames": changed} for d in (8, 0)]}
+                      "comparisons": [{"changed_pixels": changed, "image_sha256": "image"}, {"changed_pixels": 0, "image_sha256": "image"}], "changed_frames": changed,
+                      "upload_hold_after": False} for d in (8, 0)],
+            "path_dependence": {"first_visit_digest": "first", "first_visit_nodes": [2, 4],
+                                "conditioned_digest": "abc", "conditioned_nodes": [2], "differs": True,
+                                "first_visit_settled": True, "conditioned_settled": True,
+                                "conditioning_churn_complete": True}}
 
 
 def record():
@@ -69,9 +74,13 @@ def record():
         "W2": {"errors_px": [0.1], "samples": 1, "children_displacement_px": 2.0, "distance_fade": 1.0},
         "W3": {"errors_shadow_texels": [0.1], "samples": 1},
         "W4": {"weight_zero_displacement_px": [0.0], "samples": 1},
-        "C1": {"native_first_frame": {"frame": 20, "absent_at_arm": [2], "first_readmitted_nodes": [2], "drawn_digest": "abc"},
-               "native_reference_frame": {"frame": 21, "drawn_digest": "abc"}, "changed_pixels": [0], "first_frame_after_admission": True,
-               "divisor": 8, "reference_divisor": 1, "same_pose": True, "same_drawn_digest": True},
+        "C1": {"native_first_frame": {"frame": 20, "absent_at_arm": [2], "first_readmitted_nodes": [2], "drawn_digest": "abc",
+                                      "drawn_fades": [1.0, 0.5]},
+               "native_reference_frame": {"frame": 21, "drawn_digest": "abc", "drawn_fades": [1.0, 0.5]},
+               "changed_pixels": [0], "first_frame_after_admission": True,
+               "divisor": 8, "reference_divisor": 1, "same_pose": True, "same_drawn_digest": True,
+               "crossfade": True, "upload_hold": True, "same_drawn_fades": True,
+               "readmitted_fades": [0.5], "fade_pairs": 0},
         "R1": {"lods": [{"level": 0, "region_pixels": 8, "tinted_pixels": 8, "foreign_pixels": 0}],
                "expected_lods": [0], "expected_source": "tree_region_volume"},
         "R2": {"set_frame": 20, "same_frame_effect": True, "survives_far_evict_near": True},
@@ -85,6 +94,9 @@ def record():
         "F3": {"region_keyed_interior_bytes": 110, "single_region_interior_bytes": 100,
                "world": "synthetic T0", "producer": "B2"},
     }
+    # The harness stamps every row measured after C1's window with the hold it observed.
+    for row in V.HOLD_STAMPED_ROWS:
+        measurements[row]["upload_hold_after"] = False
     bad = copy.deepcopy(measurements)
     bad["P1"] = stretch(p1_captured(), 25.0) | {"calibration": {"attempts": 2,
         "bounded_attempts": 8, "calibrated": True, "iterations": 4096,
@@ -93,7 +105,7 @@ def record():
         "stalls": [{"frame": f["frame"], "stall_ms": 31, "stall_valid": True}
                    for f in P1_CAPTURE["measurement"]["frames"][::10]]}
     bad["H1"]["nonresident_drawn"] = 1
-    bad["W1"] = identity(1)
+    bad["W1"] = identity(1) | {"upload_hold_after": False}
     bad["W2"]["errors_px"] = [1]
     bad["W3"]["errors_shadow_texels"] = [2]
     bad["W4"]["weight_zero_displacement_px"] = [1]
@@ -183,6 +195,119 @@ class VerdictTests(unittest.TestCase):
             r = record()
             r["rows"]["W1"]["measurement"]["arms"][0][field] = value
             self.assertNotEqual(self.evaluate(r)["rows"]["W1"]["state"], "PASS", field)
+
+    def test_w1_path_dependence_is_required_and_reported_never_a_pass(self):
+        # Run 48600903860: the first pose-A visit drew 62 nodes, every return 64. The
+        # baseline follows a conditioning churn; the first visit stays on record.
+        result = self.evaluate()["rows"]["W1"]
+        self.assertEqual(result["state"], "PASS")
+        self.assertEqual(result["path_dependence"]["state"], V.MEASURED)
+        self.assertTrue(result["path_dependence"]["differs"])
+        self.assertIn("W1 path dependence (finding, never a pass)", V.markdown(self.evaluate()))
+        for mutation in ("absent", "empty_digest", "lying_differs", "no_nodes"):
+            with self.subTest(mutation=mutation):
+                r = record()
+                p = r["rows"]["W1"]["measurement"]["path_dependence"]
+                if mutation == "absent": del r["rows"]["W1"]["measurement"]["path_dependence"]
+                if mutation == "empty_digest": p["first_visit_digest"] = ""
+                if mutation == "lying_differs": p["differs"] = False
+                if mutation == "no_nodes": p["first_visit_nodes"] = []
+                out = self.evaluate(r)["rows"]["W1"]
+                self.assertIn(out["state"], ("NOT_RUN", "INVALID"), mutation)
+                self.assertNotEqual(out["path_dependence"]["state"], V.MEASURED, mutation)
+        # The finding is reported even when the row itself cannot run.
+        r = record()
+        r["rows"]["W1"]["measurement"]["not_run_reason"] = "churn"
+        self.assertEqual(self.evaluate(r)["rows"]["W1"]["path_dependence"]["state"], V.MEASURED)
+
+    def test_rows_measured_under_a_leaked_c1_hold_are_invalid(self):
+        # PR #1675 review: an unanswered readmission request could set the hold after
+        # its release and freeze the residency for every later row.
+        for row in V.HOLD_STAMPED_ROWS:
+            with self.subTest(row=row):
+                r = record()
+                r["rows"][row]["measurement"]["upload_hold_after"] = True
+                self.assertEqual(self.evaluate(r)["rows"][row]["state"], "INVALID", row)
+                r = record()
+                del r["rows"][row]["measurement"]["upload_hold_after"]
+                self.assertEqual(self.evaluate(r)["rows"][row]["state"], "NOT_RUN", row)
+        # Also a named NOT_RUN row turns INVALID when it ran under the hold.
+        r = record()
+        r["rows"]["R2"]["measurement"] = {"not_run_reason": "R2 probes not colour-valid: 0/4", "upload_hold_after": True}
+        self.assertEqual(self.evaluate(r)["rows"]["R2"]["state"], "INVALID")
+        for arm_index in (0, 1):
+            for value in (True, None):
+                r = record()
+                arm = r["rows"]["W1"]["measurement"]["arms"][arm_index]
+                if value is None:
+                    del arm["upload_hold_after"]
+                else:
+                    arm["upload_hold_after"] = value
+                self.assertIn(self.evaluate(r)["rows"]["W1"]["state"], ("INVALID", "NOT_RUN"))
+        # C1 itself is measured inside its own window.
+        r = record()
+        r["rows"]["C1"]["measurement"]["upload_hold_after"] = True
+        self.assertEqual(self.evaluate(r)["rows"]["C1"]["state"], "PASS")
+
+    def test_w1_path_dependence_needs_settled_cuts_and_a_complete_conditioning(self):
+        for key in ("first_visit_settled", "conditioned_settled", "conditioning_churn_complete"):
+            with self.subTest(key=key):
+                r = record()
+                r["rows"]["W1"]["measurement"]["path_dependence"][key] = False
+                out = self.evaluate(r)["rows"]["W1"]
+                self.assertEqual(out["path_dependence"]["state"], "NOT_RUN", key)
+                self.assertEqual(out["state"], "NOT_RUN", key)
+        out = self.evaluate()["rows"]["W1"]["path_dependence"]
+        self.assertEqual(out["arm_baselines_equal_conditioned"], [True, True])
+
+    def test_c1_names_a_fade_only_digest_difference(self):
+        # Run 48733442190: same 22 nodes, fades 0.125 vs 0.375, so the fade-hashing
+        # digest differed and the generic "proof absent" hid the cause.
+        r = record()
+        m = r["rows"]["C1"]["measurement"]
+        m["same_drawn_digest"] = False
+        m["native_first_frame"].update(drawn_nodes=[5, 288], drawn_fades=[1.0, 0.125], readmitted_fades=[0.125],
+                                       drawn_digest="57b4")
+        m["native_reference_frame"].update(drawn_nodes=[5, 288], drawn_fades=[1.0, 0.375], drawn_digest="feb2")
+        out = self.evaluate(r)["rows"]["C1"]
+        self.assertEqual(out["state"], "NOT_RUN")
+        self.assertIn("same drawn nodes, fade weights differ", out["measurement"]["reason"])
+        # Different nodes keep the generic reason; it never turns into a pass.
+        m["native_reference_frame"]["drawn_nodes"] = [5]
+        out = self.evaluate(r)["rows"]["C1"]
+        self.assertEqual(out["state"], "NOT_RUN")
+        self.assertIn("proof absent", out["measurement"]["reason"])
+
+    def test_c1_readmitted_node_at_fade_zero_is_not_run(self):
+        # A readmitted node drawn at or below kFadeMinWeight puts nothing on screen.
+        for fades in ([1.0 / 64.0], [0.0], [0.9, 0.01]):
+            with self.subTest(fades=fades):
+                r = record()
+                r["rows"]["C1"]["measurement"]["readmitted_fades"] = fades
+                out = self.evaluate(r)["rows"]["C1"]
+                self.assertEqual(out["state"], "NOT_RUN")
+                self.assertIn("fade ≈ 0", out["measurement"]["reason"])
+        for key in ("readmitted_fades", "fade_pairs"):
+            r = record()
+            del r["rows"]["C1"]["measurement"][key]
+            self.assertEqual(self.evaluate(r)["rows"]["C1"]["state"], "NOT_RUN", key)
+
+    def test_c1_needs_crossfade_on_held_residency_and_equal_fades(self):
+        # Run 48600903860: the reference came two frames later from a cut that had
+        # streamed on (22 vs 28 nodes); with the cross-fade on, equal ids alone do
+        # not make the same drawn set.
+        for field, value in (("crossfade", False), ("upload_hold", False), ("same_drawn_fades", False)):
+            with self.subTest(field=field):
+                r = record()
+                r["rows"]["C1"]["measurement"][field] = value
+                out = self.evaluate(r)["rows"]["C1"]
+                self.assertEqual(out["state"], "NOT_RUN", field)
+        r = record()
+        r["rows"]["C1"]["measurement"]["native_reference_frame"]["drawn_fades"] = [1.0, 0.75]
+        self.assertEqual(self.evaluate(r)["rows"]["C1"]["state"], "NOT_RUN")
+        r = record()
+        del r["rows"]["C1"]["measurement"]["native_first_frame"]["drawn_fades"]
+        self.assertEqual(self.evaluate(r)["rows"]["C1"]["state"], "NOT_RUN")
 
     def test_w2_vacuous_probe_is_not_run_in_either_arm(self):
         # Run 45231549548: a probe 270 m from pose A compared 0 px with 0 px and
@@ -376,7 +501,8 @@ class VerdictTests(unittest.TestCase):
         good = {"level": 0, "region_pixels": 8, "tinted_pixels": 8, "foreign_pixels": 0}
         # (a) The tree expects 0, 5 and 7; only 0 was measured: NOT_RUN naming 5 and 7.
         r = record()
-        r["rows"]["R1"]["measurement"] = {"lods": [good], "expected_lods": [0, 5, 7], "expected_source": "tree_region_volume"}
+        r["rows"]["R1"]["measurement"] = {"lods": [good], "expected_lods": [0, 5, 7], "expected_source": "tree_region_volume",
+                                          "upload_hold_after": False}
         out = self.evaluate(r)["rows"]["R1"]
         self.assertEqual(out["state"], "NOT_RUN")
         self.assertIn("[5, 7]", out["measurement"]["reason"])
@@ -384,7 +510,7 @@ class VerdictTests(unittest.TestCase):
         # cannot pass, even when it equals what was measured.
         for source in (None, "sweep"):
             r = record()
-            m = {"lods": [good], "expected_lods": [0]}
+            m = {"lods": [good], "expected_lods": [0], "upload_hold_after": False}
             if source:
                 m["expected_source"] = source
             r["rows"]["R1"]["measurement"] = m
