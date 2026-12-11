@@ -3006,6 +3006,11 @@ void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
         // route's own count of the same view sees the same sequence).
         auto &state = get_resource_state();
         ++state.hlod_main_view_sequence;
+        // Review M3 (PR #1677 round 1): a refused world is admitted again when G changes. Such a frame may never reach the
+        // publication (no objects), so the changed setting is looked at here, once per main view.
+        if (state.hlod_snapshot.is_valid() && state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED && get_device_state().rd) {
+            readmit_hlod_world_for_budget_change();
+        }
         if (state.hlod_snapshot.is_valid() && state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED &&
                 state.hlod_world_absent_frame != state.hlod_main_view_sequence) {
             state.hlod_world_absent_frame = state.hlod_main_view_sequence;

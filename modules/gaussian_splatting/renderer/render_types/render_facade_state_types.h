@@ -373,10 +373,18 @@ struct ResourceState {
     // The streamed pool's reserve a re-pricing measured (G minus it is the pool's share), and the G it applies under.
     uint64_t hlod_repriced_reserve_bytes = UINT64_MAX;
     uint64_t hlod_repriced_reserve_g = 0;
+    // Review H1 (PR #1677 round 1): a re-priced pool is priced against G minus all the route's bytes, the bundle it released
+    // (retiring) included, so it is small. Once that retire window has passed (the RenderingDevice frame index of the re-pricing
+    // plus its frame delay), one rebuild beside it refines the pool when that frees more than 5 % of G. UINT64_MAX: none pending.
+    uint64_t hlod_repriced_refine_frame = UINT64_MAX;
+    uint64_t hlod_repriced_refines = 0; // Refinement rebuilds started (render stats hlod_repriced_refines).
+    uint64_t hlod_repriced_root_prime_usec_last = 0, hlod_repriced_root_prime_usec_max = 0; // Review P-M1: the synchronous root's cost.
+    Vector2i hlod_requested_view_size; // Review P-H2: the size the last provisioned frame asked for (a backoff latch key).
     uint64_t hlod_frame_over_budget_hold_frame = UINT64_MAX; // The frame a FRAME_OVER_BUDGET hold applies to (prepare_hlod_frame).
     // The streamed pool's reserve G - W as last applied, and the G it was applied under (two-sided hysteresis, P-M8).
     uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
     uint64_t hlod_pool_reserve_g = 0;
+    uint64_t hlod_pool_reserve_view_pixels = 0; // Review P-L3: the view pixels of the classes the reserve was applied with.
     uint64_t hlod_budget_pool_stride_bytes = 0; // Review P-M1: a pool record's atlas stride and per-record scratch.
     uint64_t hlod_budget_pool_scratch_bytes_per_record = 0;
     // Review P-m6 (plan section 2.3): the largest overlap-record demand the frames of the installed world asked for (also when

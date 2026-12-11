@@ -4216,6 +4216,28 @@ void TileRenderer::get_hlod_scratch_reservation(uint32_t p_visible, uint64_t &r_
     r_bytes_per_record = sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) * GaussianSplatting::TILE_SH_CACHE_GROWTH_SLACK_PERCENT / 100u;
 }
 
+uint64_t TileRenderer::get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_unpacked) const {
+    uint64_t fixed = 0, per_record = 0;
+    get_hlod_scratch_reservation(p_visible, fixed, per_record);
+    const uint32_t required = MAX<uint32_t>(p_visible, 1u);
+    uint64_t projection_capacity = 1u;
+    while (projection_capacity < required) { projection_capacity <<= 1u; }
+    const uint64_t projection = projection_capacity * TileProjectionLayout::STRIDE_FULL;
+    const uint64_t visibility = uint64_t(p_visible) * sizeof(uint32_t);
+    uint64_t growth = fixed;
+    // prepare_hlod_scratch() reallocates the projection buffer when it is smaller or when the layout changes; held unpacked at
+    // the full stride and staying unpacked, it is kept.
+    if (p_unpacked && !render_settings.enable_packed_stage_data && projection_buffers.projection_buffer.is_valid() &&
+            uint64_t(projection_buffers.projection_buffer_size) >= projection) {
+        growth -= projection;
+    }
+    if (subpixel_visibility_buffers.subpixel_visibility_buffer.is_valid() &&
+            uint64_t(subpixel_visibility_buffers.subpixel_visibility_size) >= visibility) {
+        growth -= visibility;
+    }
+    return growth;
+}
+
 bool TileRenderer::_plan_hlod_scratch(const RenderParams &p_params, HlodScratchPlan &r_plan) {
     // Resolve the CURRENT route's layout before admission, not the last pass's
     // settings. A canonical leaf atlas can fit packed indices while the all-node

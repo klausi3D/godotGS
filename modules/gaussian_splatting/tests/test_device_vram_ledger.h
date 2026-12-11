@@ -569,4 +569,26 @@ TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][DeviceVramLedger][HLOD] the 
     CHECK(fresh.max_buffer_bytes() == DeviceVramLedger::kMaxAtlasBufferBytes);
 }
 
+
+// Review M1 (PR #1677 round 1): F prices min(48, measured) B/px only from a complete measurement. The compositor scratch is a
+// term of it: with its ledger missing (no scratch yet) the textures alone under-price F, so the estimate stays. Mutation: the
+// scratch's validity ignored (the textures alone used) makes the second check red.
+TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][HLOD] the view bytes per pixel are measured only with the compositor scratch measured too") {
+    using gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE;
+    using gs_hlod_budget::view_bytes_per_pixel;
+    // Complete: (textures + scratch) / grid pixels, rounded up.
+    CHECK(view_bytes_per_pixel(true, 20000, true, 4000, 1000, 1000) == 24u);
+    CHECK(view_bytes_per_pixel(true, 20001, true, 4000, 1000, 1000) == 25u);
+    // The compositor scratch not measured: the estimate, never 20 B/px from the textures alone.
+    CHECK(view_bytes_per_pixel(true, 20000, false, 0, 1000, 1000) == VIEW_BYTES_PER_PIXEL_ESTIMATE);
+    // The textures not measured, or none: the estimate.
+    CHECK(view_bytes_per_pixel(false, 20000, true, 4000, 1000, 1000) == VIEW_BYTES_PER_PIXEL_ESTIMATE);
+    CHECK(view_bytes_per_pixel(true, 0, true, 4000, 1000, 1000) == VIEW_BYTES_PER_PIXEL_ESTIMATE);
+    // A grid below a quarter of the priced pixels: the estimate.
+    CHECK(view_bytes_per_pixel(true, 20000, true, 4000, 1000, 4001) == VIEW_BYTES_PER_PIXEL_ESTIMATE);
+    CHECK(view_bytes_per_pixel(true, 20000, true, 4000, 1000, 4000) == 24u);
+    // Capped at the estimate.
+    CHECK(view_bytes_per_pixel(true, 100000, true, 4000, 1000, 1000) == VIEW_BYTES_PER_PIXEL_ESTIMATE);
+}
+
 } // namespace DeviceVramLedgerTests

@@ -364,6 +364,21 @@ inline bool next_view_extent(ViewExtentState &r_state, int32_t p_width, int32_t 
 	return false;
 }
 
+// The bytes per view pixel F prices (owner decision 12 as revised 2026-12-11): min(estimate, measured) where a measurement
+// holds, else the estimate. The measurement is (HLOD textures + compositor scratch) / grid pixels of a grid of at least a quarter
+// of the priced pixels (a small grid's fixed parts would overstate it). Review M1 (PR #1677 round 1): both terms must be
+// measured; the textures alone (no compositor scratch ledger yet) would under-price F.
+inline uint64_t view_bytes_per_pixel(bool p_textures_measured, uint64_t p_texture_bytes, bool p_scratch_measured, uint64_t p_scratch_bytes,
+		uint64_t p_grid_pixels, uint64_t p_priced_pixels) {
+	if (!p_textures_measured || p_texture_bytes == 0 || !p_scratch_measured || p_grid_pixels == 0 ||
+			sat_mul(p_grid_pixels, 4u) < p_priced_pixels) {
+		return VIEW_BYTES_PER_PIXEL_ESTIMATE;
+	}
+	const uint64_t sum = sat_add(p_texture_bytes, p_scratch_bytes);
+	const uint64_t measured = sum / p_grid_pixels + (sum % p_grid_pixels != 0 ? 1u : 0u);
+	return measured < 1u ? 1u : (measured < VIEW_BYTES_PER_PIXEL_ESTIMATE ? measured : VIEW_BYTES_PER_PIXEL_ESTIMATE);
+}
+
 // Backoff of the emergency brake's retries (P-M6): after the n-th consecutive brake of one cause the next candidate attempt
 // waits 1, 2, 4 ... 64 frames.
 static constexpr uint32_t BRAKE_BACKOFF_MAX_FRAMES = 64;

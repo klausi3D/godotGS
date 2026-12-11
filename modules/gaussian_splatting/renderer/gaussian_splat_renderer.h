@@ -983,8 +983,13 @@ public:
     // Records the decision for the snapshot that is installed now (render stats hlod_budget_*; the editor warning).
     void apply_hlod_world_admission(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, const gs_hlod_budget::WorldDecision &p_decision);
     // The key of the installed world's refused admission, empty when it was admitted (GaussianSplatWorld3D warning, paged
-    // fallback). Any thread (a copy under no lock: written at install on the main thread, as the contract fields are).
+    // fallback). Any thread. Review L1 (PR #1677 round 1): the admission is applied on the thread that installs the world
+    // (the main thread) and re-applied on the render thread (a changed G); the reader gets a copy published under a lock
+    // (publish_hlod_world_admission_reason), never the String the render thread writes.
     String get_hlod_world_admission_reason() const;
+    void publish_hlod_world_admission_reason();
+    mutable Mutex hlod_admission_reason_mutex;
+    String hlod_admission_reason_published;
     // The chunk route's frame report into the device ledger (report-only until Step C, ADR D-11). Render thread.
     void report_chunk_route_to_device_vram_ledger(uint64_t p_chunk_bytes);
     // p_renderer_teardown: called from _teardown_resources(). It must not query the rendering server; RSG::rasterizer
