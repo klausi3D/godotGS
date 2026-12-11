@@ -354,8 +354,9 @@ uint64_t hlod_applied_pool_reserve(const GaussianRenderFacadeState::ResourceStat
 
 } // namespace
 
-// PR-11a-3c1 (ADR section 13.1): counts one frame of a world with a snapshot that drew no world record, once per frame.
-// p_world_drawn: the frame's world draw records (a frame that ends before its view is prepared drew none).
+// PR-11a-3c1 (ADR section 13.1): counts one frame of a world with a snapshot that drew no world record, once per frame
+// (p_frame: the main-view sequence, ResourceState::hlod_main_view_sequence). p_world_drawn: the frame's world draw records (a
+// frame that ends before its view is prepared drew none).
 static void hlod_count_world_absent_frame(GaussianRenderFacadeState::ResourceState &r_state, uint64_t p_frame, bool p_world_drawn) {
     if (r_state.hlod_snapshot.is_null() || p_world_drawn || r_state.hlod_world_absent_frame == p_frame) { return; }
     r_state.hlod_world_absent_frame = p_frame;
@@ -422,7 +423,7 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
     auto route_owned_empty = [&]() {
         auto &state = p_renderer->get_resource_state();
         // PR-11a-3c1: a route-owned frame that ends here draws no world record (prepare_hlod_frame does not run for it).
-        hlod_count_world_absent_frame(state, p_renderer->get_frame_state().frame_counter, false);
+        hlod_count_world_absent_frame(state, state.hlod_main_view_sequence, false);
         state.hlod_active = state.hlod_frame_active = false;
         p_renderer->clear_instance_pipeline_buffers();
         if (r_reason) { *r_reason = state.hlod_reason.is_empty() ? String("hlod_route_refused") : state.hlod_reason; }
@@ -2962,26 +2963,30 @@ static uint64_t hlod_route_limit_bytes(GaussianRenderFacadeState::ResourceState 
     return hlod_route_ledger(p_state, p_rd).limit();
 }
 
-// PR-11a-3c3 (plan section 2.3, owner decision 12): the view bytes the frame class F reserves: one tile grid (textures and its
-// count/range/prefix/workgroup buffers) and the compositor scratch, at the largest size a view takes. The tile renderer keeps
-// ONE grid that every view resizes, so the largest size is what the route holds. The size is the screen's (decision 12), or
-// the project's window size when no screen is reported (headless), and never below the views drawn so far. The bytes per
-// pixel are measured from the live grid and scratch when it is at least a quarter of that size, else
-// HLOD_VIEW_BYTES_PER_PIXEL_ESTIMATE.
+// PR-11a-3c3 (plan section 2.3, owner decision 12 as revised 2026-12-11): the view bytes the frame class F reserves: one tile
+// grid (textures and its count/range/prefix/workgroup buffers) and the compositor scratch, at the size the route renders. The
+// tile renderer keeps ONE grid that every view resizes; its provisioned size is the view the route draws. Before any view was
+// drawn (no grid), the main window's size stands in for it, or the project's window size when no window is reported
+// (headless). The screen's size is not read: a screen larger than the view reserves nothing. A view that grows after the
+// admission is the resize-growth path's (try_publish_hlod_resident_contract: the pool is re-priced smaller inside G). The
+// bytes per pixel are min(estimate, measured) once the live grid and scratch were measured (a grid of at least a quarter of
+// the priced size), else HLOD_VIEW_BYTES_PER_PIXEL_ESTIMATE, the safe upper bound.
 static constexpr uint64_t HLOD_VIEW_BYTES_PER_PIXEL_ESTIMATE = gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE;
 static uint64_t hlod_admission_view_bytes(const Ref<TileRenderer> &p_tile, const OutputCompositor *p_compositor, RenderingDevice *p_rd,
-        Vector2i p_view_floor, uint64_t &r_pixels) {
-    Vector2i size;
-    if (DisplayServer *ds = DisplayServer::get_singleton()) {
-        const Size2i screen = ds->screen_get_size();
-        size = Vector2i(screen.width, screen.height);
+        uint64_t &r_pixels) {
+    Vector2i size = p_tile.is_valid() ? p_tile->get_provisioned_viewport() : Vector2i();
+    if (size.x <= 0 || size.y <= 0) {
+        size = Vector2i();
+        if (DisplayServer *ds = DisplayServer::get_singleton()) {
+            const Size2i window = ds->window_get_size(DisplayServer::MAIN_WINDOW_ID);
+            size = Vector2i(window.width, window.height);
+        }
     }
     if (size.x <= 0 || size.y <= 0) {
         ProjectSettings *ps = ProjectSettings::get_singleton();
         size = Vector2i(gs::settings::get_int(ps, "display/window/size/viewport_width", 1152),
                 gs::settings::get_int(ps, "display/window/size/viewport_height", 648));
     }
-    size = Vector2i(MAX(size.x, p_view_floor.x), MAX(size.y, p_view_floor.y));
     size = Vector2i(gs_hlod_budget::quantize_view_extent(size.x), gs_hlod_budget::quantize_view_extent(size.y));
     const uint64_t pixels = uint64_t(MAX(size.x, 1)) * uint64_t(MAX(size.y, 1));
     r_pixels = pixels;
@@ -2989,13 +2994,13 @@ static uint64_t hlod_admission_view_bytes(const Ref<TileRenderer> &p_tile, const
     if (p_tile.is_valid()) {
         const Vector2i grid = p_tile->get_provisioned_viewport();
         uint64_t textures = 0, scratch = 0;
-        // Measured only from a grid of at least a quarter of the reserved size: the grid's fixed parts divided by a small
-        // grid's pixels would price the screen many times over (and change F with each resize).
+        // Measured only from a grid of at least a quarter of the priced size: the grid's fixed parts divided by a small
+        // grid's pixels would overstate the bytes per pixel (and change F with each resize).
         if (grid.x > 0 && grid.y > 0 && uint64_t(grid.x) * uint64_t(grid.y) * 4u >= pixels &&
                 p_tile->get_hlod_texture_byte_upper_bound(textures) && textures > 0) {
             if (p_compositor && p_rd) { p_compositor->get_hlod_scratch_byte_upper_bound(p_rd, scratch); }
             const uint64_t grid_pixels = uint64_t(grid.x) * uint64_t(grid.y);
-            per_pixel = MAX<uint64_t>(1u, (textures + scratch + grid_pixels - 1u) / grid_pixels);
+            per_pixel = MIN(HLOD_VIEW_BYTES_PER_PIXEL_ESTIMATE, MAX<uint64_t>(1u, (textures + scratch + grid_pixels - 1u) / grid_pixels));
         }
     }
     const uint64_t tile_size = p_tile.is_valid() ? uint64_t(MAX(p_tile->get_tile_size(), 1)) : 16u;
@@ -3079,8 +3084,7 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     const uint32_t views = MAX<uint32_t>(frame_context_manager.get_hlod_view_set().view_count(), 1u);
     const uint64_t histories = hlod_view_reservation_bytes(uint32_t(MIN<int64_t>(data.nodes.size(), UINT32_MAX)), views, false);
     in.cpu_view_bytes = histories == UINT64_MAX ? UINT64_MAX : hlod_mandatory_cpu_reservation_bytes(histories, 0u);
-    in.view_bytes = hlod_admission_view_bytes(priced_tile, subsystem_state.output_compositor.ptr(), rd,
-            priced_tile.is_valid() ? priced_tile->get_provisioned_viewport() : Vector2i(), in.view_pixels);
+    in.view_bytes = hlod_admission_view_bytes(priced_tile, subsystem_state.output_compositor.ptr(), rd, in.view_pixels);
     in.splat_reserve = k;
     const Classes classes = budget_classes(in);
     out.pool_stride_bytes = stride;
@@ -5149,7 +5153,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         ~WorldAbsentCount() {
             if (main_view) { hlod_count_world_absent_frame(state, frame, state.hlod_world_draw_records != 0); }
         }
-    } world_absent_count{ state, p_context.pass_kind == RenderPassKind::MAIN_VIEW, get_frame_state().frame_counter };
+    } world_absent_count{ state, p_context.pass_kind == RenderPassKind::MAIN_VIEW, state.hlod_main_view_sequence };
     if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
         // The per-view budget outcome describes THIS main view only: a view that never reaches the budget rule refuses
         // nothing and draws no object, so no earlier view's refusal survives into it.

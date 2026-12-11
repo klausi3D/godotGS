@@ -32,6 +32,7 @@
 #include "core/io/dir_access.h"
 #include "core/os/os.h"
 #include "scene/main/scene_tree.h"
+#include "servers/display_server.h"
 #include "scene/main/viewport.h"
 #include "scene/main/window.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
@@ -377,7 +378,7 @@ static int64_t g_without_world_class(const gs_hlod_budget::Classes &p_classes) {
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a world over its class is refused at load, keyed and loud, and only its objects draw") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
-	// Admitted once at the real G, for the classes this scene has (O, F at the screen size).
+	// Admitted once at the real G, for the classes this scene has (O, F at the size the route renders).
 	scene.add_world(wall_world());
 	Ref<GaussianSplatRenderer> renderer = scene.renderer();
 	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
@@ -749,11 +750,16 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // world keeps drawing in every frame (the run-time re-admission of c4 refuses the lowered setting too and keeps G_old).
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a refused admission changes neither G nor the ledger") {
 	GS_ROUTE_BUDGET_PREAMBLE();
+	// The setting moves in whole MiB, so the forcing needs O + F of several MiB: F is priced for the view the route renders
+	// (owner decision 12, revised 2026-12-11), and the 64 x 64 view's F is below 1 MiB, which no setting can go under. A
+	// 512 x 512 view prices about 10 MiB.
+	TestGaussianSplatting::GsTestPresentTarget large(Size2i(512, 512));
+	if (!large.is_valid()) { FAIL("present target: ", large.get_failure()); return; }
 	Scene scene(false);
 	scene.add_world(wall_world());
 	Ref<GaussianSplatRenderer> renderer = scene.renderer();
 	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
-	View view(target);
+	View view(large);
 	const String failure = pump_until_active(scene.tree, renderer, view);
 	if (!failure.is_empty()) { FAIL(failure); return; }
 	const auto &state = renderer->get_resource_state();
@@ -765,7 +771,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	const Ref<GaussianSplatWorld> replacement = baked_wall_world();
 	gs_hlod_budget::Classes probe;
 	REQUIRE(probe_classes(renderer, replacement, probe));
-	const int64_t tight_mb = MAX<int64_t>(1, g_without_world_class(probe) / int64_t(gs_hlod_budget::MIB));
+	const int64_t tight_mb = g_without_world_class(probe) / int64_t(gs_hlod_budget::MIB);
+	REQUIRE_MESSAGE(tight_mb >= 2, "forcing premise: O + F ", probe.o + probe.f, " B leave no whole MiB to go under");
 	settings.budget.set(tight_mb);
 	const uint64_t refusals = state.hlod_world_admission_refusals;
 	scene.world_node->set_world(replacement);
@@ -776,8 +783,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	CHECK_MESSAGE(state.device_vram_ledger.limit() == limit_old, "ledger limit ", state.device_vram_ledger.limit(), " (before ", limit_old, ")");
 	int frames = 0, worldless = 0;
 	const auto kept = TestGaussianSplatting::gs_pump_until([&]() {
-		const FrameLight light = render_frame(scene.tree, renderer, target, view);
-		worldless += (light.world <= 0 || state.hlod_world_draw_records == 0) ? 1 : 0;
+		const FrameLight light = render_frame(scene.tree, renderer, large, view);
+		(void)light; // The world rows of the 64 x 64 layout do not apply to this view: the world's draw records say it drew.
+		worldless += state.hlod_world_draw_records == 0 ? 1 : 0;
 		return ++frames >= 20;
 	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 19);
 	CHECK_MESSAGE(kept.ready(), kept.describe());
@@ -787,8 +795,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 
 // K-M2: a first load on a renderer that has drawn nothing yet (no tile renderer) is admitted at install, not deferred: a
 // world refused there is keyed with its class (not no_device), shown as a configuration warning at once, and the objects
-// draw in the very first frame. F is priced at the screen's (or the project window's) size in both cases (owner decision 12);
-// without a grid with the per-pixel estimate. Each renderer here is fresh (a World3D of its own); a renderer that has drawn
+// draw in the very first frame. Neither load has drawn a view, so F is priced at the main window's (or the project window's)
+// size in both cases (owner decision 12 as revised 2026-12-11: the size the route renders, the window standing in before a
+// grid exists); without a grid with the per-pixel estimate. Each renderer here is fresh (a World3D of its own); a renderer that has drawn
 // would hide a mutation that needs the tile renderer at the admission.
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a first load refused on a fresh renderer draws its objects in the first frame") {
 	GS_ROUTE_BUDGET_PREAMBLE();
@@ -827,7 +836,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		// The admission without a tile renderer (a renderer whose GPU initialization is still pending when its first contract
 		// arrives): a decision, never deferred as no_device while a device exists. In this harness the director initializes
 		// the renderer (and its tile renderer) before it applies the contract, so the install below prices with the grid;
-		// this call is the tile-less first load, priced at the screen's (or project window's) size with the estimate.
+		// this call is the tile-less first load, priced at the main window's (or project window's) size with the estimate.
 		Ref<GaussianSplatHlodRuntimeData> snapshot;
 		String capture_reason;
 		REQUIRE(world->capture_hlod_runtime_snapshot(snapshot, capture_reason) == OK);
@@ -839,8 +848,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 				gs_hlod_budget::world_admission_name(tileless.kind));
 		const char *key = gs_hlod_budget::world_refusal_reason(tileless.refusal);
 		CHECK_MESSAGE(String(key ? key : "").begins_with("hlod_world_over_budget_class:"), "tile-less refusal ", String(key ? key : "(none)"));
-		// Review K-M2 (owner decision 12): without a grid F is priced at the same screen size with the per-pixel estimate, which
-		// bounds the measured grid (test "the view bytes per pixel F prices ..."): never below the F a grid prices.
+		// Review K-M2 (owner decision 12, revised): without a grid F is priced at the same window size with the per-pixel
+		// estimate, which bounds the measured grid (test "the view bytes per pixel F prices ..."): never below the F the first
+		// load (with a tile renderer but no grid of a drawn view yet) prices.
 		CHECK_MESSAGE(tileless.classes.f >= first_load.f, "F tile-less ", tileless.classes.f, " B below F with the grid ", first_load.f, " B");
 		MESSAGE("K-M2: F tile-less ", tileless.classes.f, " B, F at a first load with the grid ", first_load.f, " B, refusal ",
 				String(key ? key : "(none)"));
@@ -1299,6 +1309,155 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	MESSAGE("K-m3: HLOD textures ", textures, " B + compositor scratch ", compositor, " B at ", size.x, "x", size.y, " = ", per_pixel,
 			" B/px (estimate ", gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE, " B/px)");
 	CHECK_MESSAGE(per_pixel <= double(gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE), per_pixel, " B/px measured above the estimate");
+}
+
+// Owner decision 12 (revised 2026-12-11): the admission reserves F for the size the route renders, not for the screen, and with
+// the measured bytes per pixel (min(estimate, measured)) once a grid was measured. The admission of the installed world,
+// priced after a 512 x 512 view was drawn, prices exactly that view's pixels although the screen (or the main window, or the
+// project window when no screen is reported) is larger: a screen larger than the view reserves nothing. Every term of F
+// bounds what it prices, as the route ledger measured it over frames of that view (peak per source). Mutations: F priced at
+// the screen's size again, or the measured bytes per pixel underestimated, make this red.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the admission prices F for the view the route renders, and each term bounds its measured peak") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) {
+		FAIL("WorldSceneTree GPU harness required");
+		return;
+	}
+	const Size2i size(512, 512);
+	TestGaussianSplatting::GsTestPresentTarget target(size);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	if (tile.is_null()) { FAIL("the renderer has no tile renderer"); return; }
+	REQUIRE(tile->get_provisioned_viewport() == Vector2i(size.x, size.y));
+	// The peaks of frames of this view only.
+	renderer->test_reset_hlod_route_peak();
+	for (int i = 0; i < 4; ++i) {
+		render_frame(scene.tree, renderer, target, view);
+		// The world rows of the 64 x 64 layout do not apply to this view: the world's draw records say it drew.
+		CHECK_MESSAGE(state.hlod_world_draw_records > 0, "frame ", i, " drew no world (reason ", state.hlod_reason, ")");
+	}
+	REQUIRE(state.hlod_snapshot.is_valid());
+	const gs_hlod_budget::WorldDecision probe = renderer->admit_hlod_world(state.hlod_snapshot, renderer->get_max_splats());
+	REQUIRE_MESSAGE(probe.kind == gs_hlod_budget::WorldAdmission::WHOLE, "control: the probe admits the wall ",
+			gs_hlod_budget::world_admission_name(probe.kind));
+	const gs_hlod_budget::ClassInputs &in = probe.classes.inputs;
+	// The premise of "the screen reserves nothing": the screen (or the window standing in for it) is not this view's size.
+	Size2i screen;
+	if (DisplayServer *ds = DisplayServer::get_singleton()) { screen = ds->screen_get_size(); }
+	if (screen.width <= 0 || screen.height <= 0) {
+		if (DisplayServer *ds = DisplayServer::get_singleton()) { screen = ds->window_get_size(DisplayServer::MAIN_WINDOW_ID); }
+	}
+	if (screen.width <= 0 || screen.height <= 0) {
+		screen = Size2i(int(GLOBAL_GET("display/window/size/viewport_width")), int(GLOBAL_GET("display/window/size/viewport_height")));
+	}
+	const uint64_t screen_pixels = uint64_t(gs_hlod_budget::quantize_view_extent(screen.width)) * uint64_t(gs_hlod_budget::quantize_view_extent(screen.height));
+	const uint64_t view_pixels = uint64_t(size.x) * uint64_t(size.y);
+	REQUIRE_MESSAGE(screen_pixels > view_pixels, "premise: the screen ", screen, " is not larger than the view ", size);
+	CHECK_MESSAGE(in.view_pixels == view_pixels, "F priced ", in.view_pixels, " px for a view of ", view_pixels, " px (screen ", screen_pixels, " px)");
+	// Each term against the route ledger's peak of what it prices.
+	const RouteOwnedLedger &ledger = state.hlod_route_ledger;
+	const uint64_t textures = ledger.peak_live_bytes(RouteOwnedLedger::TARGET_TEXTURES);
+	const uint64_t compositor = ledger.peak_live_bytes(RouteOwnedLedger::COMPOSITOR);
+	const uint64_t tile_buffers = ledger.peak_live_bytes(RouteOwnedLedger::TILE_BUFFERS);
+	const uint64_t sort = ledger.peak_live_bytes(RouteOwnedLedger::SORT);
+	const uint64_t scratch = ledger.peak_live_bytes(RouteOwnedLedger::HLOD_SCRATCH);
+	const uint64_t caster = ledger.peak_live_bytes(RouteOwnedLedger::SHADOW_CASTER);
+	const uint64_t records = uint64_t(state.hlod_snapshot->leaf_count) + state.hlod_snapshot->parent_count + in.object_records;
+	const uint64_t scratch_priced = in.fixed_scratch_bytes + records * in.scratch_bytes_per_record;
+	MESSAGE("F terms at ", size.x, "x", size.y, " (screen ", screen, "): view ", in.view_bytes, " B >= textures ", textures, " + compositor ", compositor,
+			"; view + overlap ", in.view_bytes + probe.classes.overlap, " B >= + tile buffers ", tile_buffers, "; sort ", in.sort_bytes, " B >= ", sort,
+			"; scratch ", scratch_priced, " B >= ", scratch, "; caster ", in.shadow_caster_bytes, " B >= ", caster);
+	CHECK(textures > 0);
+	CHECK_MESSAGE(in.view_bytes >= textures + compositor, "view term ", in.view_bytes, " B below the measured ", textures + compositor, " B");
+	CHECK_MESSAGE(in.view_bytes + probe.classes.overlap >= textures + compositor + tile_buffers, "view + overlap terms below the measured grid");
+	CHECK_MESSAGE(in.sort_bytes >= sort, "sort term ", in.sort_bytes, " B below the measured ", sort, " B");
+	CHECK_MESSAGE(scratch_priced >= scratch, "scratch terms ", scratch_priced, " B below the measured ", scratch, " B");
+	CHECK_MESSAGE(in.shadow_caster_bytes >= caster, "caster term ", in.shadow_caster_bytes, " B below the measured ", caster, " B");
+	// The render stats (b5c02ebe35b) report the installed admission's terms and the ledger's peaks per source, as the state holds them.
+	const Dictionary stats = renderer->get_render_stats();
+	const Dictionary f_terms = stats.get("hlod_budget_f_terms", Dictionary());
+	const Dictionary peaks = stats.get("hlod_route_peak_bytes_by_source", Dictionary());
+	const gs_hlod_budget::ClassInputs &installed = state.hlod_budget_classes.inputs;
+	CHECK(int64_t(f_terms.get("view", -1)) == int64_t(installed.view_bytes));
+	CHECK(int64_t(f_terms.get("view_pixels", -1)) == int64_t(installed.view_pixels));
+	CHECK(int64_t(f_terms.get("sort", -1)) == int64_t(installed.sort_bytes));
+	CHECK(int64_t(f_terms.get("fixed_scratch", -1)) == int64_t(installed.fixed_scratch_bytes));
+	CHECK(int64_t(f_terms.get("overlap", -1)) == int64_t(state.hlod_budget_classes.overlap));
+	CHECK(int64_t(f_terms.get("splat_reserve", -1)) == int64_t(installed.splat_reserve));
+	CHECK(int64_t(peaks.get("target_textures", -1)) == int64_t(textures));
+	CHECK(int64_t(peaks.get("sort", -1)) == int64_t(sort));
+	CHECK(int64_t(peaks.get("tile_buffers", -1)) == int64_t(tile_buffers));
+}
+
+// Review (Riff evidence, PR-11a-3c3): a world refused at its admission draws no world record in any main view, and render stat
+// hlod_world_absent_frames counts every such view, also when the frame never reaches the route (no objects: nothing is
+// published and the renderer skips the frame, so frame_counter stands still). Before, a refused world that never drew left the
+// count at 0. Mutation: the refused-admission count in render_scene_instance removed makes this red.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: hlod_world_absent_frames counts every main view of a refused world without objects") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const Ref<GaussianSplatWorld> world = baked_wall_world();
+	REQUIRE(world.is_valid());
+	// The classes of a first load at the real G on a fresh renderer (as in the K-M2 case above).
+	gs_hlod_budget::Classes first_load;
+	{
+		Scene probe(false, true);
+		probe.add_empty_world_node();
+		Ref<GaussianSplatRenderer> probe_renderer = probe.renderer();
+		if (probe_renderer.is_null()) { FAIL("the probe's world node did not obtain its renderer"); return; }
+		probe.world_node->set_world(world);
+		probe.world_node->apply_world();
+		probe.tree->process(0.0);
+		REQUIRE_MESSAGE(probe_renderer->get_resource_state().hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE, "control: the first load at the real G ",
+				gs_hlod_budget::world_admission_name(probe_renderer->get_resource_state().hlod_world_admission));
+		first_load = probe_renderer->get_resource_state().hlod_budget_classes;
+	}
+	Scene scene(false, true);
+	scene.add_empty_world_node();
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the world node did not obtain its renderer"); return; }
+	const auto &state = renderer->get_resource_state();
+	renderer->test_set_hlod_route_limit_override(g_without_world_class(first_load));
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	scene.world_node->set_world(world);
+	scene.world_node->apply_world();
+	scene.tree->process(0.0);
+	REQUIRE_MESSAGE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED, "premise: admission ",
+			gs_hlod_budget::world_admission_name(state.hlod_world_admission));
+	View view(target);
+	const uint64_t absent = state.hlod_world_absent_frames;
+	int frames = 0, world_lit = 0;
+	const auto pumped = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		world_lit += light.world > 0 ? 1 : 0;
+		return ++frames >= 12;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 11);
+	CHECK_MESSAGE(pumped.ready(), pumped.describe());
+	MESSAGE("refused world: hlod_world_absent_frames +", state.hlod_world_absent_frames - absent, " in ", frames, " main views (reason ", state.hlod_reason, ")");
+	{
+		const Dictionary stats = renderer->get_render_stats();
+		// Not asserted dark: without objects there is no objects-only bundle, and the resident direct publisher (path (b),
+		// resident_direct_entries, owner decision 7: until PR-13) draws the refused world's canonical data outside the route.
+		// The route drew no world record in any of these views, which is what the stat counts. A paged world has no such copy.
+		MESSAGE("refused whole world without objects: lit in ", world_lit, " of ", frames, " views, route_uid ", stats.get("route_uid", "?"),
+				", backend ", stats.get("instance_backend_policy", "?"), ", resident_direct_entries ", stats.get("resident_direct_entries", -1),
+				", route world records ", state.hlod_world_draw_records);
+		CHECK(state.hlod_world_draw_records == 0);
+	}
+	CHECK_MESSAGE(state.hlod_world_absent_frames - absent == uint64_t(frames), "hlod_world_absent_frames +", state.hlod_world_absent_frames - absent,
+			" in ", frames, " main views of a refused world");
 }
 
 // `p_count` large splats in a row 4 m in front of the default camera: a small world seen up close, whose overlap demand per leaf is far

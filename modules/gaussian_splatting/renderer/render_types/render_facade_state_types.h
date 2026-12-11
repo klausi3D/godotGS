@@ -129,8 +129,11 @@ struct ResourceState {
     uint64_t hlod_world_producer_dropped_frames = 0;
     // PR-11a-3c1 (ADR section 13.1): main-view frames with a world snapshot that drew no world record (render stat
     // hlod_world_absent_frames); hlod_world_absent_frame keeps such a frame from being counted twice. Render thread.
+    // The frame is the main-view sequence (one per render_scene_instance), not frame_counter: a frame the renderer skips (an
+    // empty route frame, a world refused at its admission) does not advance frame_counter, and would be counted only once.
     uint64_t hlod_world_absent_frames = 0;
     uint64_t hlod_world_absent_frame = UINT64_MAX;
+    uint64_t hlod_main_view_sequence = 0;
     // PR-11a-3c1: the object admission at registration (renderer/hlod_budget_classes.h). The refused director asset ids, the
     // director asset generation they were refused at, and the frame from which they are tried again (review M2: a refusal is
     // not held for the whole generation; it waits out the device's deferred frees, then backs off: hlod_admission_backoff_frames

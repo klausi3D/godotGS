@@ -1021,9 +1021,12 @@ PR-2. PR-10 follows OD-4. PR-11 comes after PR-1, PR-2 and PR-6 to PR-10. Then P
   - A frame without the world remains only in three counted cases, each with a key: a world that does
     not fit even with its coarsest cut (loud at load); a changed world source when even the
     reduced streamer does not fit next to the old bundle (decision 11, then decision 8); a view
-    larger than the budget allows (decision 12).
+    that grows after the admission beyond what even a re-priced pool leaves room for (decision 12,
+    revised 2026-12-11).
   - `hlod_world_absent_frames` counts main-view frames that have a world snapshot and draw no world
-    record. `hlod_world_producer_dropped_frames` keeps counting frames without a snapshot.
+    record, once per main view (`render_scene_instance`), including every view of a world refused at
+    its admission that never reaches the route. `hlod_world_producer_dropped_frames` keeps counting
+    frames without a snapshot.
 - **Object admission at registration** (c1). A changed object set is admitted before the sorter grows:
   the old bundle plus the new region, the sort growth and the scratch per record are checked against
   the route's headroom (`gs_hlod_budget::admit_registered_objects`, `renderer/hlod_budget_classes.h`).
@@ -1086,7 +1089,8 @@ after all of 3c (decision 7).
 | --- | --- | --- |
 | 10 | `max_splats` above the splat reserve | Build the new sort buffers next to the old ones when old + new fit in `G`; otherwise refuse with a key (the value takes effect after a reload). |
 | 11 | The world source changes (edit, quantization, device) and old + new do not fit | Force the rebuild onto a smaller streamer (briefly coarser, never absent); only when that does not fit either, objects-only under decision 8. |
-| 12 | A view larger than `G` allows | Reserve `F` at admission for the screen size (the pool is smaller accordingly); only a view larger than the screen draws without the world. |
+| 12 | A view larger than `G` allows | Revised by the owner 2026-12-11 (replaces the screen-size rule of 2026-12-09): reserve `F` at admission for the size the route actually renders, not for the screen. A view that grows after the admission re-prices the pool smaller through the c4 re-pricing / resize-growth path (the world stays visible, the route's bytes stay within `G`). The bytes per pixel are measured, `min(48, measured)`, once a grid was measured; 48 B/px is the safe upper bound before. |
+| 13 | Projection and sort buffers rounded up to a power of two of `K_res` | Owner 2026-12-11: exact sizing on `K` is its own measured PR after Lane A, not part of c3/c4. |
 
 - **Decided by:** the owner, 2026-12-09, in the coordination session.
 - **Confirmation:** as for §12.7: a confirming comment from `klausi3D` on the PR that adds this
@@ -1104,10 +1108,15 @@ no owner decision.
   - `F` = view + sort at the reserve + fixed scratch + `R_F` + shadow caster + CPU views;
   - `W = G - O - margin - F`, or 0 when that does not fit. Sums saturate.
 
-  `F` prices **one** tile grid at the screen size. The tile renderer keeps one grid that every view
-  resizes, so this is what the route holds. The bytes per pixel are measured from the live grid and
-  compositor scratch, or 48 B/px before the first grid exists. A screen of size 0 (headless) falls
-  back to the project's window size.
+  `F` prices **one** tile grid at the size the route renders (decision 12 as revised 2026-12-11): the
+  tile renderer's provisioned grid, which every view resizes, so this is what the route holds. Before
+  any view was drawn (no grid) the main window's size stands in for it, or the project's window size
+  when no window is reported (headless). The screen's size is not read. The bytes per pixel are
+  `min(48, measured)` from the live grid and compositor scratch, or 48 B/px before a grid exists. A
+  view that grows after the admission is the resize-growth path's (13.5): the pool is re-priced
+  smaller inside `G`. A whole-tree world has no pool to re-price: its view can grow by the margin and
+  the minimal-streamer room the whole admission keeps; beyond that the larger view is refused by name
+  (`hlod_view_size_memory_limit`).
 - **Admission** (`gs_hlod_budget::admit_world`, `GaussianSplatRenderer::admit_hlod_world`). It runs
   in both install paths, after the c2 validation and before anything is released.
   - **Whole** needs the whole tree plus a minimal streamer (its tables and the root's page run) to
@@ -1173,7 +1182,7 @@ no owner decision.
   - The admission is pure: it returns the `G` setting and source it priced under, and only
     `apply_hlod_world_admission()` takes them over and configures the ledger (K-M1).
   - The admission no longer needs the tile renderer: a first load on a renderer that has not drawn
-    yet is admitted at install (view priced at the screen or project viewport size). A world
+    yet is admitted at install (view priced at the main window's or project viewport size). A world
     admitted only at its first RD frame and refused there continues that frame as objects-only, and
     the editor refreshes the node's configuration warning when the reason changes (K-M2).
   - The compositor's HLOD scratch and the splat shadow caster report freed bytes; the ledger retires
@@ -1206,8 +1215,8 @@ no owner decision.
   - Every pricing caller records the limit it priced with (test builds only). A GPU test checks that
     the objects-only publication, the world's publication and the frame price with `G`; a second
     test shows the in-place region refresh pricing an object's admission with `G` (K-M4, N-c3-5).
-    A behavioural refusal at `G` is not reachable with the test worlds: `F` reserves the
-    screen-sized view, so a `G` that admits the world leaves tens of MiB beside the route's live bytes.
+    A behavioural refusal at `G` is not reachable with the test worlds: a `G` that admits the world
+    leaves the margin (5 % of `G`) beside the route's live bytes.
 - **Remaining** (not changed by c3):
   - #1674 is not closed. The original mutation M-c2-4 (objects-only capacity from `max_splats`) now
     ends in a refusal instead of a crash. M-c2-1 (the contract check's capacity from `max_splats`)

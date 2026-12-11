@@ -123,8 +123,9 @@ inline const char *max_splats_refusal_reason(MaxSplatsRefusal p_refusal) {
 //
 // The classes split G before anything of a world is installed:
 //   O (objects)  the node instances' region, their per-record frame scratch and their rows;
-//   F (frame)    every registered view's grid textures, grid buffers and compositor scratch, reserved for the screen size
-//                (owner decision 12), and once: the sort at the splat reserve, the fixed frame scratch, the overlap storage
+//   F (frame)    every registered view's grid textures, grid buffers and compositor scratch, reserved for the size the
+//                route renders (owner decision 12, revised 2026-12-11: not the screen's; a view that grows after the
+//                admission re-prices the pool), and once: the sort at the splat reserve, the fixed frame scratch, the overlap storage
 //                R_F, the shadow caster's buffers and the CPU view-set reservation;
 //   W (world)    G - O - F - margin. Whole when the whole bundle with its scratch fits W next to a minimal streamer (so a
 //                later whole -> stream switch is always old + new feasible), else streamed with the pool min(W, override).
@@ -138,8 +139,9 @@ static constexpr uint32_t MARGIN_PERCENT = 5;
 static constexpr uint32_t OVERLAP_MAX_PERCENT = 25;
 // What one overlap record costs as a full allocation (TileRenderer::HLOD_OVERLAP_GROWTH_BYTES_PER_RECORD).
 static constexpr uint64_t OVERLAP_BYTES_PER_RECORD = 32;
-// What one view pixel costs in F before a grid of the reserved size was measured: the tile renderer's HLOD textures and the
-// compositor scratch per pixel (review K-m3). Measured, not assumed: the GPU test "the view bytes per pixel F prices bound
+// What one view pixel costs in F before a grid of the reserved size was measured, and the cap on the measured value
+// (min(estimate, measured), owner decision 12 as revised 2026-12-11): the tile renderer's HLOD textures and the compositor
+// scratch per pixel (review K-m3). Measured, not assumed: the GPU test "the view bytes per pixel F prices bound
 // the grid and the compositor scratch the route holds" checks it against the route ledger's live bytes at 512 x 512.
 static constexpr uint64_t VIEW_BYTES_PER_PIXEL_ESTIMATE = 48;
 
