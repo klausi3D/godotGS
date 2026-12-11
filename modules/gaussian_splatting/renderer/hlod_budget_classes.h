@@ -179,6 +179,9 @@ struct ClassInputs {
 	uint64_t overlap_records = 0; // max(seed at the reserve, measured demand of the last admission), clamped to the cap.
 	uint64_t shadow_caster_bytes = 0;
 	uint64_t cpu_view_bytes = 0; // The CPU view-set reservation, charged against G as before (pub: ViewSet reservation).
+	// Informational (render stat hlod_budget_f_terms): the pixels view_bytes was priced for and the splat reserve K_res.
+	uint64_t view_pixels = 0;
+	uint64_t splat_reserve = 0;
 };
 
 struct Classes {
@@ -190,10 +193,12 @@ struct Classes {
 	uint64_t w = 0; // 0 when O + F + margin fill G.
 	bool objects_fit = false; // O + margin <= G
 	bool frame_fits = false; // O + F + margin <= G
+	ClassInputs inputs; // The terms O and F were summed from (render stat hlod_budget_f_terms).
 };
 
 inline Classes budget_classes(const ClassInputs &p_in) {
 	Classes out;
+	out.inputs = p_in;
 	out.g = p_in.g;
 	out.margin = p_in.g / 100u * MARGIN_PERCENT + (p_in.g % 100u) * MARGIN_PERCENT / 100u;
 	out.o = sat_add(sat_add(p_in.object_region_bytes, p_in.object_rows_bytes), sat_mul(p_in.object_records, p_in.scratch_bytes_per_record));

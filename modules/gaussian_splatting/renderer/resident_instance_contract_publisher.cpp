@@ -2970,7 +2970,7 @@ static uint64_t hlod_route_limit_bytes(GaussianRenderFacadeState::ResourceState 
 // HLOD_VIEW_BYTES_PER_PIXEL_ESTIMATE.
 static constexpr uint64_t HLOD_VIEW_BYTES_PER_PIXEL_ESTIMATE = gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE;
 static uint64_t hlod_admission_view_bytes(const Ref<TileRenderer> &p_tile, const OutputCompositor *p_compositor, RenderingDevice *p_rd,
-        Vector2i p_view_floor) {
+        Vector2i p_view_floor, uint64_t &r_pixels) {
     Vector2i size;
     if (DisplayServer *ds = DisplayServer::get_singleton()) {
         const Size2i screen = ds->screen_get_size();
@@ -2984,6 +2984,7 @@ static uint64_t hlod_admission_view_bytes(const Ref<TileRenderer> &p_tile, const
     size = Vector2i(MAX(size.x, p_view_floor.x), MAX(size.y, p_view_floor.y));
     size = Vector2i(gs_hlod_budget::quantize_view_extent(size.x), gs_hlod_budget::quantize_view_extent(size.y));
     const uint64_t pixels = uint64_t(MAX(size.x, 1)) * uint64_t(MAX(size.y, 1));
+    r_pixels = pixels;
     uint64_t per_pixel = HLOD_VIEW_BYTES_PER_PIXEL_ESTIMATE;
     if (p_tile.is_valid()) {
         const Vector2i grid = p_tile->get_provisioned_viewport();
@@ -3079,7 +3080,8 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     const uint64_t histories = hlod_view_reservation_bytes(uint32_t(MIN<int64_t>(data.nodes.size(), UINT32_MAX)), views, false);
     in.cpu_view_bytes = histories == UINT64_MAX ? UINT64_MAX : hlod_mandatory_cpu_reservation_bytes(histories, 0u);
     in.view_bytes = hlod_admission_view_bytes(priced_tile, subsystem_state.output_compositor.ptr(), rd,
-            priced_tile.is_valid() ? priced_tile->get_provisioned_viewport() : Vector2i());
+            priced_tile.is_valid() ? priced_tile->get_provisioned_viewport() : Vector2i(), in.view_pixels);
+    in.splat_reserve = k;
     const Classes classes = budget_classes(in);
     out.pool_stride_bytes = stride;
     out.pool_scratch_bytes_per_record = scratch_per_record;

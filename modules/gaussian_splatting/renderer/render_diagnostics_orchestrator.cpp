@@ -1828,6 +1828,23 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             sources[RouteOwnedLedger::source_name(RouteOwnedLedger::Source(i))] = int64_t(route.live_bytes(RouteOwnedLedger::Source(i)));
         }
         stats["hlod_route_live_bytes_by_source"] = sources;
+        Dictionary source_peaks;
+        for (uint32_t i = 0; i < RouteOwnedLedger::SOURCE_COUNT; ++i) {
+            source_peaks[RouteOwnedLedger::source_name(RouteOwnedLedger::Source(i))] = int64_t(route.peak_live_bytes(RouteOwnedLedger::Source(i)));
+        }
+        stats["hlod_route_peak_bytes_by_source"] = source_peaks;
+        // The terms F was summed from (PR-11a-3c3), each set against the measured peak of the sources it bounds.
+        Dictionary f_terms;
+        f_terms["view"] = int64_t(classes.inputs.view_bytes);
+        f_terms["sort"] = int64_t(classes.inputs.sort_bytes);
+        f_terms["fixed_scratch"] = int64_t(classes.inputs.fixed_scratch_bytes);
+        f_terms["overlap"] = int64_t(classes.overlap);
+        f_terms["overlap_records"] = int64_t(classes.inputs.overlap_records);
+        f_terms["shadow_caster"] = int64_t(classes.inputs.shadow_caster_bytes);
+        f_terms["cpu_view"] = int64_t(classes.inputs.cpu_view_bytes);
+        f_terms["view_pixels"] = int64_t(classes.inputs.view_pixels);
+        f_terms["splat_reserve"] = int64_t(classes.inputs.splat_reserve);
+        stats["hlod_budget_f_terms"] = f_terms;
         stats["hlod_device_guard_frames"] = int64_t(resource_state.hlod_device_guard_frames);
         stats["hlod_capacity_mismatch_frames"] = int64_t(resource_state.hlod_capacity_mismatch_frames);
         // PR-11a-3c4: G at run time, the FRAME_OVER_BUDGET brake, its backoff latch and the pool hysteresis.

@@ -387,6 +387,7 @@ public:
 		s.live = p_live;
 		s.freed_total = p_freed_total;
 		s.observed = true;
+		if (p_live > s.peak_live) { s.peak_live = p_live; }
 		if (freed != 0) { _retire(freed, p_frame_index); }
 	}
 	// Retires bytes no source reports any more (a whole owner released at once, e.g. at a device change).
@@ -406,6 +407,8 @@ public:
 		return sum;
 	}
 	uint64_t live_bytes(Source p_source) const { return p_source < SOURCE_COUNT ? sources[p_source].live : 0u; }
+	// The most one source held live since the last reset_peak() (per-term evidence for the frame class F, PR-11a-3c3).
+	uint64_t peak_live_bytes(Source p_source) const { return p_source < SOURCE_COUNT ? sources[p_source].peak_live : 0u; }
 	uint64_t retiring_bytes() const {
 		uint64_t sum = 0;
 		for (uint32_t i = 0; i < retire_count; ++i) { sum = _sat_add(sum, retire[i].bytes); }
@@ -429,6 +432,7 @@ public:
 	void reset_peak() {
 		peak = peak_foreign = 0;
 		samples = 0;
+		for (uint32_t i = 0; i < SOURCE_COUNT; ++i) { sources[i].peak_live = sources[i].live; }
 	}
 	// The device was replaced: every source and every retire entry belonged to the old one.
 	void clear() {
@@ -440,6 +444,7 @@ private:
 	struct SourceState {
 		uint64_t live = 0;
 		uint64_t freed_total = 0;
+		uint64_t peak_live = 0;
 		bool observed = false;
 	};
 	struct RetireEntry {
