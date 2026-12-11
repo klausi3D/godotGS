@@ -30,6 +30,7 @@
 #include "gs_wind_bounds.h"
 #include "resident_atlas_budget.h"
 #include "../core/gs_project_settings.h"
+#include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/object/worker_thread_pool.h"
 #include "core/templates/hashfuncs.h"
@@ -3108,7 +3109,12 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     }
     const uint32_t overlap_records = uint32_t(MIN<uint64_t>(overlap_need, UINT32_MAX));
     in.overlap_records = priced_tile.is_valid() ? priced_tile->clamp_hlod_overlap_records(overlap_records) : overlap_records;
-    in.shadow_caster_bytes = splat_shadow_caster ? splat_shadow_caster->get_owned_buffer_bytes() : 0u;
+    // Review P-M2 (PR #1677 round 1): the caster's upper bound for this world's bundle (its rows and its relative draw list),
+    // not its current bytes: at a load the caster usually holds nothing yet (it allocates with the first splat-shadow
+    // light), so F priced 0 for buffers the route allocates later.
+    in.shadow_caster_bytes = MAX(splat_shadow_caster ? splat_shadow_caster->get_owned_buffer_bytes() : 0u,
+            GsSplatShadowCaster::owned_buffer_bytes_upper_bound(MAX<uint64_t>(state.hlod_instance_rows, 1u),
+                    gs_hlod_bundle::visible_chunk_capacity(uint64_t(data.nodes.size()), true, region)));
     const uint32_t views = MAX<uint32_t>(frame_context_manager.get_hlod_view_set().view_count(), 1u);
     const uint64_t histories = hlod_view_reservation_bytes(uint32_t(MIN<int64_t>(data.nodes.size(), UINT32_MAX)), views, false);
     in.cpu_view_bytes = histories == UINT64_MAX ? UINT64_MAX : hlod_mandatory_cpu_reservation_bytes(histories, 0u);
@@ -3723,7 +3729,20 @@ void GaussianSplatRenderer::report_chunk_route_to_device_vram_ledger(uint64_t p_
 bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_render_buffers, String &r_reason) {
     auto &state = get_resource_state();
     // Review P-H2: the view size this frame asks for, a key of the backoff latch (try_publish_hlod_resident_contract).
-    if (p_render_buffers) { state.hlod_requested_view_size = p_render_buffers->get_internal_size(); }
+    if (p_render_buffers) {
+        const Vector2i requested = p_render_buffers->get_internal_size();
+        // Review H2 (PR #1677 round 1, scope): F prices one route view (hlod_budget_classes.h). A second route view of another
+        // size in the same engine frame is not priced: counted and warned by name, never silent. Multi-view pricing is a follow-up.
+        const uint64_t engine_frame = Engine::get_singleton() ? Engine::get_singleton()->get_frames_drawn() : UINT64_MAX;
+        if (engine_frame != UINT64_MAX && engine_frame == state.hlod_requested_view_engine_frame && requested != state.hlod_requested_view_size) {
+            ++state.hlod_route_multi_view_frames;
+            WARN_PRINT_ONCE("[GaussianSplatRenderer] hlod_route_multi_view_unpriced: a second HLOD route view of another size draws in the same "
+                            "frame. The route budget G prices one view (multi-view pricing is a follow-up); the views share one tile grid and "
+                            "may hold or re-price each other. See the render stat hlod_route_multi_view_frames.");
+        }
+        state.hlod_requested_view_engine_frame = engine_frame;
+        state.hlod_requested_view_size = requested;
+    }
     const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;
     // PR-11a-3b-1: every frame the route can own is provisioned before its publication, not only a paged world's (E1):
     // without the compositor scratch the route's byte ledger does not exist, and a whole-tree world or an objects-only
@@ -4830,7 +4849,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // PR-11a-3c4 (C-B3, way (b)): a route re-priced for its own bytes over G released its bundle first, so nothing draws
         // the world until the new streamer's root is resident. The root is made resident here, in this frame, inside the pool
         // priced above (no byte beyond it): the world is coarse but never dark, and normal streaming refines it afterwards.
-        if (streaming && state.hlod_frame_over_budget_repricing && !candidate.streamer->is_root_resident()) {
+        // Review H1 / coordinator bound (PR #1677 round 1): under K2 the re-priced pool is often built only after the released
+        // bundle has retired, in a later attempt under the same re-priced G with nothing beside it drawing the world: its root
+        // is made resident in that frame too, so the world is dark for the retire window only, not for the streamer's load.
+        const bool world_released_by_repricing = state.hlod_repriced_reserve_g == route_limit && !rebuild_beside;
+        if (streaming && (state.hlod_frame_over_budget_repricing || world_released_by_repricing) && !candidate.streamer->is_root_resident()) {
             HlodNodeStreamer::Buffers buffers;
             buffers.atlas = candidate.relative.buffers.atlas_gaussian_buffer;
             buffers.page_table = candidate.relative.buffers.hlod_page_table_buffer;

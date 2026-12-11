@@ -123,10 +123,13 @@ inline const char *max_splats_refusal_reason(MaxSplatsRefusal p_refusal) {
 //
 // The classes split G before anything of a world is installed:
 //   O (objects)  the node instances' region, their per-record frame scratch and their rows;
-//   F (frame)    every registered view's grid textures, grid buffers and compositor scratch, reserved for the size the
-//                route renders (owner decision 12, revised 2026-12-11: not the screen's; a view that grows after the
-//                admission re-prices the pool), and once: the sort at the splat reserve, the fixed frame scratch, the overlap storage
-//                R_F, the shadow caster's buffers and the CPU view-set reservation;
+//   F (frame)    ONE route view's grid textures, grid buffers and compositor scratch, reserved for the size the route
+//                renders (owner decision 12, revised 2026-12-11: not the screen's; a view that grows after the admission
+//                re-prices the pool). Multi-view pricing (the sum over registered route views and the retire of their grid
+//                reallocations) is a follow-up of PR #1677: a second route view of another size in the same frame is counted
+//                and warned by name (hlod_route_multi_view_frames), not priced. And once: the sort at the splat reserve, the
+//                fixed frame scratch, the overlap storage R_F, the shadow caster's buffers at their upper bound
+//                (gs_shadow_caster::owned_buffer_bytes_upper_bound, review P-M2) and the CPU view-set reservation;
 //   W (world)    G - O - F - margin. Whole when the whole bundle with its scratch fits W next to a minimal streamer (so a
 //                later whole -> stream switch is always old + new feasible), else streamed with the pool min(W, override).
 // ---------------------------------------------------------------------------------------------------------------------------

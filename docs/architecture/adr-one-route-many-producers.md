@@ -1117,6 +1117,18 @@ no owner decision.
   smaller inside `G`. A whole-tree world has no pool to re-price: its view can grow by the margin and
   the minimal-streamer room the whole admission keeps; beyond that the larger view is refused by name
   (`hlod_view_size_memory_limit`).
+
+  **Scope (PR #1677):** `F` prices one route view. Two route views of different sizes in one frame
+  (split screen, a second camera) share the one tile grid and are not priced as a sum; such a frame is
+  counted (`hlod_route_multi_view_frames`) and warned once by name (`hlod_route_multi_view_unpriced`).
+  Pricing the sum over the registered route views, with the retire of their grid reallocations, is
+  the follow-up PR after #1677.
+
+  The shadow caster term is the caster's upper bound for the world's bundle, not its bytes at
+  admission (it allocates with the first splat-shadow light, usually after the load): one flag per
+  bundle row, the deformation uniform, and one draw record per entry of the relative draw list (the
+  world's nodes plus one per row and chunk), because a light view lists the main list's object
+  records and its own world cut, which names each node at most once (review P-M2).
 - **Admission** (`gs_hlod_budget::admit_world`, `GaussianSplatRenderer::admit_hlod_world`). It runs
   in both install paths, after the c2 validation and before anything is released.
   - **Whole** needs the whole tree plus a minimal streamer (its tables and the root's page run) to

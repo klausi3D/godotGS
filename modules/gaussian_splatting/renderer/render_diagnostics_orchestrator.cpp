@@ -1854,6 +1854,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_overlap_readmissions"] = int64_t(resource_state.hlod_overlap_readmissions);
         stats["hlod_overlap_readmission_refusals"] = int64_t(resource_state.hlod_overlap_readmission_refusals);
         stats["hlod_overlap_rf_bound_frames"] = int64_t(resource_state.hlod_overlap_rf_bound_frames);
+        stats["hlod_route_multi_view_frames"] = int64_t(resource_state.hlod_route_multi_view_frames); // Review H2: unpriced second views.
         stats["hlod_budget_change_last_refusal"] = resource_state.hlod_budget_change_last_refusal;
         stats["hlod_frame_over_budget_frames"] = int64_t(resource_state.hlod_frame_over_budget_frames);
         stats["hlod_frame_over_budget_held_frames"] = int64_t(resource_state.hlod_frame_over_budget_held_frames);

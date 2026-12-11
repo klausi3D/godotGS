@@ -19,6 +19,7 @@
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/device_vram_ledger.h"
+#include "../renderer/gs_shadow_caster.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/hlod_budget_classes.h"
 #include "../renderer/hlod_world_instances.h"
@@ -558,6 +559,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	REQUIRE_MESSAGE(freed > 0, "premise: the release freed no route-owned bytes (live ", ledger.live_bytes(), ")");
 	CHECK_MESSAGE(device_bytes() + freed > before, "the device freed the route's bytes at once (before ", before, ", now ", device_bytes(), ")");
 	int device_step = -1, ledger_step = -1;
+	uint64_t retiring_at_device_step = 0;
 	String steps;
 	for (uint32_t step = 1; step <= delay + 3; ++step) {
 		advance();
@@ -566,12 +568,17 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		steps += vformat("%d: device -%d, retiring %d; ", step, int64_t(before > now ? before - now : 0), int64_t(ledger.retiring_bytes()));
 		if (device_step < 0 && now + freed <= before) { device_step = int(step); }
 		if (ledger_step < 0 && ledger.retiring_bytes() == 0) { ledger_step = int(step); }
+		if (device_step == int(step)) { retiring_at_device_step = ledger.retiring_bytes(); }
 	}
 	CHECK_MESSAGE(device_step > 0, "the device never freed the route's ", freed, " bytes: ", steps);
 	// Review L3 (PR #1677 round 1): one frame after the device, never before it (the frame index can advance by two between two
 	// device frames when the renderer runs on its own thread; the ledger keeps one frame of margin).
 	CHECK_MESSAGE(ledger_step == device_step + 1, "the ledger retired at step ", ledger_step, ", the device freed at step ", device_step,
 			" (frame delay ", delay, ", the ledger keeps one frame of margin): ", steps);
+	// The margin over-counts, never under-counts: in the frame the device has freed the bytes, the ledger still charges all of
+	// them as retiring (G sees more than the device holds, for one frame), and none before the device frees them.
+	CHECK_MESSAGE(retiring_at_device_step == freed, "in the frame the device freed ", freed, " B the ledger charged ", retiring_at_device_step,
+			" B as retiring (one frame of over-counting expected): ", steps);
 }
 
 // N-c3-4: the route-owned bytes are complete. With the objects' route active and settled, a control phase without change
@@ -1117,10 +1124,20 @@ static void run_streamed_reprice(TestGaussianSplatting::GsTestPresentTarget &tar
 			// the released bytes have retired it is within G. Mutation: a pool priced against G minus the LIVE bytes only puts a
 			// new pool beside the retiring bundle (peak above the bytes before).
 			const uint64_t total_before = state.hlod_route_ledger.total();
+			const uint64_t absent_before = state.hlod_world_absent_frames;
 			renderer->test_set_hlod_route_limit_override(g);
 			renderer->test_reset_hlod_route_peak();
+			// Per frame: world lit, objects lit, reason, brake action, retiring bytes (the dark window's evidence).
+			String trace;
+			const auto note = [&](int p_frame, const FrameLight &p_light) {
+				if (p_frame < 8) {
+					trace += vformat("%d: w%d o%d %s/%s ret %d; ", p_frame, int64_t(p_light.world > 0), int64_t(p_light.object > 0), state.hlod_reason,
+							state.hlod_emergency_brake_action, int64_t(state.hlod_route_ledger.retiring_bytes()));
+				}
+			};
 			// The frame G drops under the route.
 			const FrameLight first = render_frame(scene.tree, renderer, target, view);
+			note(0, first);
 			MESSAGE("N-c4-4 (", p_count, " splats): pool ", pool_before, " -> ", state.hlod_stream_atlas_records, " records, live ", live, " -> ",
 					state.hlod_route_ledger.live_bytes(), " (G ", g, "), reason ", state.hlod_reason, ", brake ", state.hlod_emergency_brake_reason,
 					" (", state.hlod_emergency_brake_action, "), world lit ", first.world, ", objects lit ", first.object);
@@ -1133,6 +1150,7 @@ static void run_streamed_reprice(TestGaussianSplatting::GsTestPresentTarget &tar
 			int frames = 1, world_dark = 0, object_dark = first.object <= 0 ? 1 : 0, last_world_dark = -1;
 			const auto after = TestGaussianSplatting::gs_pump_until([&]() {
 				const FrameLight light = render_frame(scene.tree, renderer, target, view);
+				note(frames, light);
 				if (light.world <= 0 || state.hlod_world_draw_records == 0) {
 					++world_dark;
 					last_world_dark = frames;
@@ -1144,6 +1162,7 @@ static void run_streamed_reprice(TestGaussianSplatting::GsTestPresentTarget &tar
 			MESSAGE("N-c4-4 (", p_count, " splats): world dark in ", world_dark, " of ", frames, " frames (last ", last_world_dark, "), objects dark in ",
 					object_dark, ", frame delay ", frame_delay, ", peak ", state.hlod_route_ledger.peak_bytes(), ", total before ", total_before,
 					", pool ", state.hlod_stream_atlas_records, ", refines +", state.hlod_repriced_refines, ", reason ", state.hlod_reason);
+			MESSAGE("N-c4-4 (", p_count, " splats) trace: ", trace, "absent frames +", state.hlod_world_absent_frames - absent_before);
 			CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= total_before, "route peak ", state.hlod_route_ledger.peak_bytes(),
 					" over the ", total_before, " bytes before G dropped");
 			CHECK_MESSAGE(state.hlod_route_ledger.total() <= uint64_t(g), "route bytes ", state.hlod_route_ledger.total(), " over G ", g, " after the retire window");
@@ -1169,6 +1188,12 @@ static void run_streamed_reprice(TestGaussianSplatting::GsTestPresentTarget &tar
 				return;
 			}
 			CHECK_MESSAGE(tail_world_dark == 0, "the world was dark in ", tail_world_dark, " of 8 frames under G (reason ", state.hlod_reason, ")");
+			// Coordinator bound (PR #1677 round 1): the world is dark for the retire window only (K2: nothing goes beside the
+			// released bundle), at most frame_delay + 1 frames, and every dark frame is counted in hlod_world_absent_frames.
+			const int dark_total = (first.world <= 0 ? 1 : 0) + world_dark;
+			CHECK_MESSAGE(dark_total <= int(frame_delay) + 1, "the world was dark in ", dark_total, " frames after the re-pricing (frame delay ", frame_delay, "): ", trace);
+			CHECK_MESSAGE(state.hlod_world_absent_frames - absent_before == uint64_t(dark_total), "hlod_world_absent_frames +",
+					state.hlod_world_absent_frames - absent_before, " for ", dark_total, " dark frames");
 			CHECK_MESSAGE(state.hlod_frame_active, "the route is not active under G (reason ", state.hlod_reason, ")");
 			CHECK_MESSAGE(state.hlod_candidate_root_prime_failures == prime_failures, "a re-priced root was not made resident in its frame");
 			CHECK_MESSAGE(state.hlod_stream_atlas_records < pool_before, "the pool did not shrink: ", pool_before, " -> ", state.hlod_stream_atlas_records);
@@ -1229,14 +1254,19 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		CHECK_MESSAGE(state.hlod_frame_over_budget_repriced_frames == repriced + 1, "re-priced +", state.hlod_frame_over_budget_repriced_frames - repriced);
 		CHECK_MESSAGE(state.hlod_frame_over_budget_held_frames == held, "the route's own excess was held");
 	}
+	int held_frames_dark = 0;
 	const auto braked = TestGaussianSplatting::gs_pump_until([&]() {
+		const uint64_t held_now = state.hlod_frame_over_budget_held_frames;
 		const FrameLight light = render_frame(scene.tree, renderer, target, view);
 		world_lit += light.world > 0 ? 1 : 0;
 		object_dark += light.object <= 0 ? 1 : 0;
+		// A frame counted as held draws what it holds; one whose bundle the re-pricing released draws nothing.
+		held_frames_dark += (state.hlod_frame_over_budget_held_frames > held_now && light.world <= 0 && light.object <= 0) ? 1 : 0;
 		return ++frames >= 64;
 	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 63);
 	CHECK_MESSAGE(braked.ready(), braked.describe());
 	CHECK_MESSAGE(state.hlod_frame_over_budget_frames >= over + 1, "over-budget frames +", state.hlod_frame_over_budget_frames - over);
+	MESSAGE("N-c4-4 (whole): held frames that drew nothing: ", held_frames_dark, " (action ", state.hlod_emergency_brake_action, ")");
 	MESSAGE("N-c4-4 (whole): world lit in ", world_lit, " of ", frames, " frames; held +", state.hlod_frame_over_budget_held_frames - held,
 			", last reason ", state.hlod_reason, ", brake ", state.hlod_emergency_brake_reason);
 	// The whole tree is its own minimal set (one node): G one byte under it leaves no room for it, so the world stays dark and
@@ -1309,6 +1339,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	View larger_view(larger);
 	int frames = 0, world_dark = 0, last_world_dark = -1;
 	uint64_t over_frames = 0;
+	String growth_trace;
+	const uint64_t growth_absent_before = state.hlod_world_absent_frames;
 	const auto grown = TestGaussianSplatting::gs_pump_until([&]() {
 		scene.tree->process(0.0);
 		if (!larger.clear_to_black()) { return true; }
@@ -1318,6 +1350,11 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			last_world_dark = frames;
 		}
 		over_frames += state.hlod_route_ledger.total() > uint64_t(g) ? 1u : 0u;
+		if (frames < 8) {
+			growth_trace += vformat("%d: w%d %s/%s ret %d grown %d; ", frames, int64_t(state.hlod_world_draw_records > 0), state.hlod_reason,
+					state.hlod_emergency_brake_action, int64_t(state.hlod_route_ledger.retiring_bytes()),
+					int64_t(state.hlod_view_growth_repriced_frames - repriced));
+		}
 		advance_device_frame();
 		return ++frames >= 32;
 	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 31);
@@ -1325,6 +1362,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	MESSAGE("H1 growth: G ", g, " (growth ~", growth, "), re-priced +", state.hlod_view_growth_repriced_frames - repriced, ", pool ", pool_before, " -> ",
 			state.hlod_stream_atlas_records, ", world dark in ", world_dark, " of ", frames, " (last ", last_world_dark, "), peak ",
 			state.hlod_route_ledger.peak_bytes(), ", refines ", state.hlod_repriced_refines, ", reason ", state.hlod_reason);
+	MESSAGE("H1 growth trace: ", growth_trace, "absent frames +", state.hlod_world_absent_frames - growth_absent_before);
 	REQUIRE_MESSAGE(state.hlod_view_growth_repriced_frames > repriced, "forcing premise: the larger view was not re-priced for its grid growth");
 	CHECK(state.hlod_route_ledger.peak_samples() > 0);
 	CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= uint64_t(g), "route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", g,
@@ -1510,6 +1548,40 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	CHECK_MESSAGE(state.hlod_bundle_builds - builds <= 8u, (state.hlod_bundle_builds - builds), " bundle builds in ", span, " publication attempts");
 }
 
+// Review H2 (PR #1677 round 1, scope): F prices one route view. A second route view of another size in the same frame is
+// counted and warned by name (hlod_route_multi_view_frames), never silent; one view per frame, of any size, is not counted.
+// Mutation: the detection removed leaves the count at 0: red.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a second route view of another size in one frame is counted by name") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(false);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	const Size2i other_size(VIEW_SIZE.x * 2, VIEW_SIZE.y * 2);
+	TestGaussianSplatting::GsTestPresentTarget other(other_size);
+	REQUIRE_MESSAGE(other.is_valid(), "present target: ", other.get_failure());
+	View other_view(other);
+	// Control: one view per frame, alternating sizes, is not a second view.
+	const uint64_t before = state.hlod_route_multi_view_frames;
+	for (int i = 0; i < 2; ++i) {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&(i % 2 ? view : other_view).render);
+		advance_device_frame();
+	}
+	CHECK_MESSAGE(state.hlod_route_multi_view_frames == before, "one view per frame was counted as a second view");
+	// Two views of different sizes in one frame.
+	scene.tree->process(0.0);
+	renderer->render_scene_instance(&view.render);
+	renderer->render_scene_instance(&other_view.render);
+	advance_device_frame();
+	CHECK_MESSAGE(state.hlod_route_multi_view_frames == before + 1, "the second view of another size was counted ", state.hlod_route_multi_view_frames - before, " times");
+	CHECK(int64_t(renderer->get_render_stats().get("hlod_route_multi_view_frames", -1)) == int64_t(state.hlod_route_multi_view_frames));
+}
+
 // N-c3-5 (review K-M4, plan section 5.2): G binds every caller that prices the route, not only the frame. G is set below the
 // device limit L before anything is drawn; the objects-only publication, the world's publication and the frame then each
 // price with G (hlod_test_priced_limit, the limit the caller's ledger was configured with). The in-place region refresh is
@@ -1656,6 +1728,15 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	CHECK_MESSAGE(in.sort_bytes >= sort, "sort term ", in.sort_bytes, " B below the measured ", sort, " B");
 	CHECK_MESSAGE(scratch_priced >= scratch, "scratch terms ", scratch_priced, " B below the measured ", scratch, " B");
 	CHECK_MESSAGE(in.shadow_caster_bytes >= caster, "caster term ", in.shadow_caster_bytes, " B below the measured ", caster, " B");
+	// Review P-M2 (PR #1677 round 1): the caster term is its upper bound for this bundle even while the caster holds nothing
+	// (no light casts splat shadows here): one flag per row, the deformation uniform and one record per draw-list entry.
+	// Mutation: pricing the caster's current bytes (0 at a load) makes this red.
+	const uint64_t caster_bound = GsSplatShadowCaster::owned_buffer_bytes_upper_bound(MAX<uint64_t>(state.hlod_instance_rows, 1u),
+			gs_hlod_bundle::visible_chunk_capacity(uint64_t(state.hlod_snapshot->nodes.size()), true, state.hlod_instance_region));
+	CHECK_MESSAGE(caster == 0, "premise: the caster allocated ", caster, " B without a splat-shadow light");
+	CHECK_MESSAGE(in.shadow_caster_bytes >= caster_bound, "caster term ", in.shadow_caster_bytes, " B below the caster's bound ", caster_bound,
+			" B for ", state.hlod_instance_rows, " rows and ", state.hlod_snapshot->nodes.size(), " nodes");
+	CHECK(caster_bound > 0);
 	// The render stats (b5c02ebe35b) report the installed admission's terms and the ledger's peaks per source, as the state holds them.
 	const Dictionary stats = renderer->get_render_stats();
 	const Dictionary f_terms = stats.get("hlod_budget_f_terms", Dictionary());
@@ -1787,6 +1868,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	View view(target);
 	const auto &state = renderer->get_resource_state();
 	const uint64_t readmissions = state.hlod_overlap_readmissions;
+	const uint64_t rf_bound_first = state.hlod_overlap_rf_bound_frames;
 	const String failure = pump_until_active(scene.tree, renderer, view);
 	if (!failure.is_empty()) { FAIL(failure, " (overlap re-admissions ", state.hlod_overlap_readmissions - readmissions, ", refused ", state.hlod_overlap_readmission_refusals, ")"); return; }
 	REQUIRE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE);
@@ -1794,9 +1876,14 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	const uint64_t peak = state.hlod_overlap_demand_peak_records;
 	REQUIRE_MESSAGE(peak > seed_records, "premise: the close-up demand ", peak, " records is not above the seed ", seed_records);
 	CHECK_MESSAGE(state.hlod_overlap_readmissions > readmissions, "the demand above R_F did not re-admit the world");
-	// Review P-L2 (PR #1677 round 1): a later peak re-admits only above +10 %, so R_F holds the demand within 10 %.
-	CHECK_MESSAGE(state.hlod_budget_classes.overlap * 11u >= peak * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD * 10u, "R_F ",
-			state.hlod_budget_classes.overlap, " B after the re-admission, demand ", peak, " records");
+	// Review P-L2 (PR #1677 round 1): a later peak re-admits only above +10 % of the last re-admitted one. No tolerance here:
+	// either R_F holds the measured peak, or every frame whose demand was above R_F was bounded at R_F and counted by name
+	// (hlod_overlap_rf_bound_frames). Mutation: a demand above R_F that is neither re-admitted nor bounded is red.
+	const bool rf_holds_peak = state.hlod_budget_classes.overlap >= peak * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD;
+	MESSAGE("R_F after re-admission: ", state.hlod_budget_classes.overlap, " B, demand peak ", peak, " records (",
+			peak * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, " B), bounded frames +", state.hlod_overlap_rf_bound_frames - rf_bound_first);
+	CHECK_MESSAGE((rf_holds_peak || state.hlod_overlap_rf_bound_frames > rf_bound_first), "R_F ", state.hlod_budget_classes.overlap,
+			" B below the demand peak ", peak, " records and no frame bounded at R_F");
 	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
 	if (tile.is_null()) { FAIL("the renderer has no tile renderer"); return; }
 	CHECK_MESSAGE(uint64_t(tile->get_allocated_overlap_capacity()) > seed_records, "storage ", tile->get_allocated_overlap_capacity());
