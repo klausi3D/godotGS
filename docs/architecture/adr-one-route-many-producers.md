@@ -1253,15 +1253,28 @@ no owner decision.
   held, and the held frame draws world and objects with the resources it holds: its retiring bytes
   are not charged against `G` for the mandatory checks, and optional growth is 0. When the route's
   own live bytes exceed `G`, nothing is held and the publication does not brake either: the attempt
-  releases the bundle first, re-prices the pool against `G` minus the route's live bytes in the same
-  frame (the pool shrinks; `hlod_frame_over_budget_repriced_frames`), makes the new streamer's root
-  resident in that frame (a blocking wait on the root's job, inside the re-priced pool), and that
-  frame draws like a hold: the world is coarse but never dark, and normal streaming refines it. The
-  root is the minimal mandatory set: when the margin of `W` leaves less than the root, the root
-  alone is priced against `G` minus the live bytes. Only when not even the root fits does the
-  attempt brake to objects-only under its own cause (counted, keyed), and it releases the tile grid
-  (`hlod_repriced_grid_releases`, the #1619 pattern) so that a smaller view can provision a grid of
-  its own size. A streamed view whose larger grid does not fit next to the pool is re-priced the
+  releases the bundle first, re-prices the pool against `G` minus all the route's bytes in the same
+  frame, the released bundle still retiring included (K2; the pool shrinks;
+  `hlod_frame_over_budget_repriced_frames`), and refines the pool once that bundle has retired
+  (`hlod_repriced_refines`). The world is dark at most for that retire window (frame delay + 1
+  frames on a streamed re-pricing; frame delay + 2 when a view grows over `G`, the third frame being
+  the grid's warm-up), and every such frame is counted in `hlod_world_absent_frames`. The root is
+  the minimal mandatory set; when not even the root fits, the attempt brakes to objects-only under
+  its own cause (counted, keyed). Only a tile grid of another size than the requested view is
+  released (`hlod_repriced_grid_releases`, the #1619 pattern).
+- **Objects in the retire window (owner decision 16, Option B).** Objects draw in every frame
+  (decision 8). The world and the objects share one bundle, so a re-pricing releases them together,
+  and objects-only priced against `G` minus all route bytes would not fit beside the retiring world.
+  In a re-priced frame with retiring bytes (the route over `G` by its own bytes, not a view's grid
+  growth), an objects-only bundle of at most 5 % of `G` is therefore priced against `G` minus the
+  route's live bytes, with all its bytes within `G` + 5 %; its frames draw within `G` + 5 % and grow
+  nothing while the released bytes retire. The route exceeds `G` by at most that bundle, and only
+  until the released bytes retire (`hlod_objects_only_margin_builds`,
+  `hlod_objects_only_margin_bytes_max`). A grid-growth re-pricing keeps strict pricing: there the
+  objects-only bundle beside the retiring bytes put the larger grid's frames over `G` (measured). Larger objects are
+  priced strictly and stay dark for the retire window, at most frame delay + 1 frames
+  (`hlod_objects_only_margin_refusals`, `hlod_objects_dark_frames`). Separate object and world
+  bundles, which remove the trade-off, are a follow-up. A streamed view whose larger grid does not fit next to the pool is re-priced the
   same way with the grid's bytes counted (`hlod_view_growth_repriced_frames`): the pool shrinks
   first, then the grid is allocated, never next to the old pool over `G`. A repeated hold during
   the backoff draws like the first one.

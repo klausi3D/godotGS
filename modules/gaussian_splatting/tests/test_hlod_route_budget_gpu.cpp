@@ -1078,7 +1078,15 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // (candidate_memory_limit), the objects draw and the tile grid is released (#1619 pattern).
 // Mutations: "price against G minus the live bytes" (H1): a new pool goes beside the retiring bundle, the peak exceeds the
 // bytes before: red. "Hold on the route's own excess too": the route is never rebuilt within G: red.
-static void run_streamed_reprice(TestGaussianSplatting::GsTestPresentTarget &target, uint32_t p_count, bool p_root_fits) {
+// Owner decision 16 (Option B): the objects draw in every frame. Their objects-only bundle (within the margin, 5 % of G) goes
+// beside the retiring bundle, priced against G minus the live bytes: the peak exceeds the bytes before by at most that bundle
+// and G by at most the margin. p_margin_override (the margin in bytes, UINT64_MAX = 5 % of G) below the objects' bytes: priced
+// strictly, the objects are dark for the retire window only (at most frame delay + 1 frames), every dark frame counted.
+// Mutations: "no margin condition" (objects beside the retiring bytes whatever their size): the strict case draws its objects
+// and exceeds G by more than its margin: red. "Strict pricing always": the objects are dark in the re-priced frames: red.
+static void run_streamed_reprice(TestGaussianSplatting::GsTestPresentTarget &target, uint32_t p_count, bool p_root_fits,
+		uint64_t p_margin_override = UINT64_MAX) {
+	const bool strict = p_margin_override != UINT64_MAX;
 	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_reprice_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
 	struct RemovePackage {
 		String path;
@@ -1105,11 +1113,20 @@ static void run_streamed_reprice(TestGaussianSplatting::GsTestPresentTarget &tar
 					renderer->get_resource_state().hlod_snapshot.is_valid() ? renderer->get_resource_state().hlod_snapshot->nodes.size() : 0,
 					" nodes (", p_root_fits ? "more than one" : "one", " expected)");
 		} else {
-			const auto &state = renderer->get_resource_state();
+			auto &mutable_state = renderer->get_resource_state();
+			const auto &state = mutable_state;
 			struct ClearOverride {
 				Ref<GaussianSplatRenderer> renderer;
-				~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+				~ClearOverride() {
+					renderer->test_set_hlod_route_limit_override(0);
+					renderer->get_resource_state().hlod_test_objects_only_margin_override = UINT64_MAX;
+				}
 			} clear_override{ renderer };
+			mutable_state.hlod_test_objects_only_margin_override = p_margin_override;
+			mutable_state.hlod_objects_only_margin_bytes_max = 0;
+			const uint64_t margin_builds = state.hlod_objects_only_margin_builds;
+			const uint64_t margin_refusals = state.hlod_objects_only_margin_refusals;
+			const uint64_t objects_dark_before = state.hlod_objects_dark_frames;
 			const uint64_t pool_before = state.hlod_stream_atlas_records;
 			const uint64_t live = state.hlod_route_ledger.live_bytes();
 			const uint64_t held = state.hlod_frame_over_budget_held_frames;
@@ -1143,8 +1160,19 @@ static void run_streamed_reprice(TestGaussianSplatting::GsTestPresentTarget &tar
 					" (", state.hlod_emergency_brake_action, "), world lit ", first.world, ", objects lit ", first.object);
 			CHECK_MESSAGE(state.hlod_frame_over_budget_repriced_frames >= repriced + 1, "re-priced +", state.hlod_frame_over_budget_repriced_frames - repriced);
 			CHECK_MESSAGE(state.hlod_frame_over_budget_held_frames == held, "the route's own excess was held");
-			CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= total_before, "the re-priced frame allocated beside the retiring bundle: peak ",
-					state.hlod_route_ledger.peak_bytes(), " over the ", total_before, " bytes before (G ", g, ")");
+			// Decision 16: beside the retiring bundle goes at most the objects-only bundle (objects_only_bytes <= the margin, 5 % of
+			// G): peak <= the bytes before + objects_only_bytes (the bytes before are G + 1 here: G dropped one byte under them),
+			// and peak <= G + the margin, hard. Strict (objects over the margin): nothing goes beside it, peak <= the bytes before.
+			const uint64_t margin = strict ? p_margin_override : uint64_t(g) / 20u;
+			const auto check_peak = [&](const char *p_when) {
+				const uint64_t objects_only_bytes = state.hlod_objects_only_margin_bytes_max;
+				const uint64_t peak = state.hlod_route_ledger.peak_bytes();
+				CHECK_MESSAGE(objects_only_bytes <= margin, p_when, ": objects-only bundle of ", objects_only_bytes, " B beside the retiring bytes, over the margin ", margin);
+				CHECK_MESSAGE(peak <= total_before + objects_only_bytes, p_when, ": peak ", peak, " over the ", total_before, " bytes before + ", objects_only_bytes,
+						" objects-only bytes (G ", g, ")");
+				CHECK_MESSAGE(peak <= uint64_t(g) + margin, p_when, ": peak ", peak, " over G ", g, " + margin ", margin);
+			};
+			check_peak("re-priced frame");
 			// The frames after it: the released bundle retires, then the route is rebuilt within G.
 			const uint32_t frame_delay = RenderingDevice::get_singleton()->get_frame_delay();
 			int frames = 1, world_dark = 0, object_dark = first.object <= 0 ? 1 : 0, last_world_dark = -1;
@@ -1163,9 +1191,24 @@ static void run_streamed_reprice(TestGaussianSplatting::GsTestPresentTarget &tar
 					object_dark, ", frame delay ", frame_delay, ", peak ", state.hlod_route_ledger.peak_bytes(), ", total before ", total_before,
 					", pool ", state.hlod_stream_atlas_records, ", refines +", state.hlod_repriced_refines, ", reason ", state.hlod_reason);
 			MESSAGE("N-c4-4 (", p_count, " splats) trace: ", trace, "absent frames +", state.hlod_world_absent_frames - absent_before);
-			CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= total_before, "route peak ", state.hlod_route_ledger.peak_bytes(),
-					" over the ", total_before, " bytes before G dropped");
+			check_peak("re-pricing and retire window");
 			CHECK_MESSAGE(state.hlod_route_ledger.total() <= uint64_t(g), "route bytes ", state.hlod_route_ledger.total(), " over G ", g, " after the retire window");
+			// Decision 16 (and decision 8): the objects draw in every frame when their bundle is within the margin; over it they
+			// are dark for the retire window only, every dark frame counted (hlod_objects_dark_frames, one view per frame here).
+			MESSAGE("decision 16 (", p_count, " splats", String(strict ? ", strict" : ""), "): objects dark in ", object_dark, " of ", frames, " frames, objects-only beside retiring +",
+					state.hlod_objects_only_margin_builds - margin_builds, " (", state.hlod_objects_only_margin_bytes_max, " B, margin ", margin, "), strict refusals +",
+					state.hlod_objects_only_margin_refusals - margin_refusals, ", dark counted +", state.hlod_objects_dark_frames - objects_dark_before);
+			CHECK_MESSAGE(state.hlod_objects_dark_frames - objects_dark_before == uint64_t(object_dark), "hlod_objects_dark_frames +",
+					state.hlod_objects_dark_frames - objects_dark_before, " for ", object_dark, " frames with dark objects");
+			if (strict) {
+				CHECK_MESSAGE(state.hlod_objects_only_margin_builds == margin_builds, "objects over the margin went beside the retiring bytes");
+				CHECK_MESSAGE(state.hlod_objects_only_margin_refusals > margin_refusals, "forcing premise: no objects-only pricing was refused over the margin");
+				CHECK_MESSAGE(object_dark >= 1, "forcing premise: the strict objects drew in the retire window (", trace, ")");
+				CHECK_MESSAGE(object_dark <= int(frame_delay) + 1, "the strict objects were dark in ", object_dark, " frames (frame delay ", frame_delay, "): ", trace);
+			} else {
+				CHECK_MESSAGE(state.hlod_objects_only_margin_builds > margin_builds, "forcing premise: no objects-only bundle went beside the retiring bytes");
+				CHECK_MESSAGE(object_dark == 0, "the objects were dark in ", object_dark, " of ", frames, " frames after the re-pricing: ", trace);
+			}
 			// Within G from here on: the peak over the last frames, retiring bytes included.
 			renderer->test_reset_hlod_route_peak();
 			int tail_world_dark = 0, tail_object_dark = 0;
@@ -1211,6 +1254,13 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	run_streamed_reprice(target, 16384, false);
 }
 
+// Owner decision 16: objects over the margin (forced: a margin of one byte) are priced strictly against G minus all the route's
+// bytes; they stay dark for the retire window only, at most frame delay + 1 frames, and every such frame is counted.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: objects over the margin are priced strictly in the retire window, dark at most frame delay + 1 frames, counted") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	run_streamed_reprice(target, 65536, true, 1u);
+}
+
 // N-c4-4 (the rest) and N-c4-5: a whole-tree route over G itself (one byte). It is not held either; the attempt re-prices it,
 // and what still does not fit G brakes to objects-only under the attempt's own cause. The next attempts back off
 // (1, 2, 4 ... 64 frames): over 64 frames at most log2(64) + 1 candidate attempts run, the other frames repeat the brake.
@@ -1228,6 +1278,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		Ref<GaussianSplatRenderer> renderer;
 		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
 	} clear_override{ renderer };
+	renderer->get_resource_state().hlod_objects_only_margin_bytes_max = 0;
+	const uint64_t margin_builds = state.hlod_objects_only_margin_builds;
 	const uint64_t held = state.hlod_frame_over_budget_held_frames;
 	const uint64_t over = state.hlod_frame_over_budget_frames;
 	const uint64_t attempts = state.hlod_brake_retry_attempts;
@@ -1275,14 +1327,22 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	// Held only while the released whole bundle retires (the device frees it within its frame delay), never for good.
 	CHECK_MESSAGE(state.hlod_frame_over_budget_held_frames - held <= uint64_t(frame_delay) + 2u, "a route over G was held in ",
 			(state.hlod_frame_over_budget_held_frames - held), " frames (frame delay ", frame_delay, ")");
-	// The objects-only bundle goes on the device only once the released whole bundle has retired (the frame delay), then the
-	// backoff's next attempt builds it.
+	// Owner decision 16 (Option B): the objects-only bundle (within the margin, 5 % of G) goes beside the retiring whole bundle,
+	// priced against G minus the live bytes, so the objects draw in every frame (decision 8), the held ones included. The peak
+	// exceeds the bytes before (G + 1) by at most that bundle and G by at most the margin.
+	const uint64_t objects_only_bytes = state.hlod_objects_only_margin_bytes_max;
+	const uint64_t margin = uint64_t(g) / 20u;
 	MESSAGE("N-c4-4 (whole): objects dark in ", object_dark, " of ", frames, " frames, frame delay ", frame_delay, ", peak ",
-			state.hlod_route_ledger.peak_bytes(), ", total before ", total_before, ", G ", g);
-	CHECK_MESSAGE(object_dark <= int(frame_delay) + 2, "the objects did not draw in ", object_dark, " of ", frames, " frames (action ",
+			state.hlod_route_ledger.peak_bytes(), ", total before ", total_before, ", G ", g, ", objects-only beside retiring +",
+			state.hlod_objects_only_margin_builds - margin_builds, " (", objects_only_bytes, " B, margin ", margin, ")");
+	CHECK_MESSAGE(state.hlod_objects_only_margin_builds > margin_builds, "forcing premise: no objects-only bundle went beside the retiring bytes");
+	CHECK_MESSAGE(object_dark == 0, "the objects did not draw in ", object_dark, " of ", frames, " frames (action ",
 			state.hlod_emergency_brake_action, ", frame delay ", frame_delay, ")");
-	CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= total_before, "the re-pricing allocated beside the retiring whole bundle: peak ",
-			state.hlod_route_ledger.peak_bytes(), " over the ", total_before, " bytes before");
+	CHECK_MESSAGE(held_frames_dark == 0, "a held frame drew nothing in ", held_frames_dark, " frames");
+	CHECK_MESSAGE(objects_only_bytes <= margin, "objects-only bundle of ", objects_only_bytes, " B beside the retiring bytes, over the margin ", margin);
+	CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= total_before + objects_only_bytes, "the re-pricing allocated more than the objects-only bundle beside the retiring whole bundle: peak ",
+			state.hlod_route_ledger.peak_bytes(), " over the ", total_before, " bytes before + ", objects_only_bytes);
+	CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= uint64_t(g) + margin, "peak ", state.hlod_route_ledger.peak_bytes(), " over G ", g, " + margin ", margin);
 	CHECK_MESSAGE(state.hlod_route_ledger.total() <= uint64_t(g), "route bytes ", state.hlod_route_ledger.total(), " over G ", g);
 	const uint64_t tries = state.hlod_brake_retry_attempts - attempts + 1u; // The first brake is an attempt too.
 	MESSAGE("N-c4-5: ", tries, " candidate attempts and ", state.hlod_brake_retry_skipped_frames - skipped, " backed-off frames in ", frames, " frames");
@@ -1368,6 +1428,13 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= uint64_t(g), "route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", g,
 			" across the re-pricing and its retire window");
 	CHECK_MESSAGE(over_frames == 0, "the route's bytes were over G after ", over_frames, " frames");
+	// Coordinator bound (PR #1677 round 1, part 13): a view growing over G darkens the world for at most frame delay + 2 frames
+	// (the re-pricing, the retire window, and the larger grid's warm-up frame), every one counted in hlod_world_absent_frames.
+	// The streamed re-pricing without growth keeps frame delay + 1 (run_streamed_reprice).
+	const uint32_t frame_delay = RenderingDevice::get_singleton()->get_frame_delay();
+	CHECK_MESSAGE(world_dark <= int(frame_delay) + 2, "the world was dark in ", world_dark, " frames on the grown view (frame delay ", frame_delay, "): ", growth_trace);
+	CHECK_MESSAGE(state.hlod_world_absent_frames - growth_absent_before == uint64_t(world_dark), "hlod_world_absent_frames +",
+			state.hlod_world_absent_frames - growth_absent_before, " for ", world_dark, " dark frames");
 	CHECK_MESSAGE(last_world_dark < frames - 8, "the world was still dark ", frames - 1 - last_world_dark, " frames before the end (reason ",
 			state.hlod_reason, ")");
 	CHECK_MESSAGE(state.hlod_frame_active, "the route is not active on the larger view (reason ", state.hlod_reason, ")");

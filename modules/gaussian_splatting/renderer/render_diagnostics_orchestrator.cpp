@@ -1791,6 +1791,12 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // at registration (refusals, the last key, its CPU time); the streamed candidates prepared next to the kept bundle until
     // their root was resident (committed primes, their wait in wall time and frames, cancelled ones, and whether one is pending).
     stats["hlod_world_absent_frames"] = int64_t(resource_state.hlod_world_absent_frames);
+    // Owner decision 16: objects-only bundles built beside the retiring bytes of a re-pricing (within the 5 % margin of G), the
+    // strict refusals over it, the largest such bundle, and the brakes that left a scene's objects dark.
+    stats["hlod_objects_only_margin_builds"] = int64_t(resource_state.hlod_objects_only_margin_builds);
+    stats["hlod_objects_only_margin_refusals"] = int64_t(resource_state.hlod_objects_only_margin_refusals);
+    stats["hlod_objects_only_margin_bytes_max"] = int64_t(resource_state.hlod_objects_only_margin_bytes_max);
+    stats["hlod_objects_dark_frames"] = int64_t(resource_state.hlod_objects_dark_frames);
     // PR-11a-3c3 (one-route ADR section 13.2): the route budget G, the installed world's admission against it (kind, key, classes,
     // CPU time), the route's own bytes (live, retiring, peak and the foreign bytes next to the peak, samples, measuring time)
     // and the device guard.

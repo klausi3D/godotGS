@@ -4960,6 +4960,8 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::hlod_emergency_
         }
         action = BrakeAction::EMPTY;
     }
+    // Owner decision 16: a brake that draws nothing although the scene has objects darkens them; counted per publication.
+    state.hlod_objects_dark_frames += director && director->get_instance_count_for_renderer(this) > 0 ? 1u : 0u;
     state.hlod_active = state.hlod_frame_active = false;
     state.hlod_reason = concrete;
     state.hlod_emergency_brake_action = gs_hlod_route_exit::brake_action_name(BrakeAction::EMPTY);
@@ -5115,10 +5117,30 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
         state.hlod_reason = "hlod_existing_atlas_limit";
         return brake(BrakeCause::EXISTING_ATLAS_LIMIT);
     }
-    ledger.observe_device_bytes(device_bytes);
+    // Owner decision 16 (Option B, K2 against decision 8): in a re-priced frame whose released bundle still retires, objects of
+    // at most the margin (5 % of G) are priced against G minus the route's LIVE bytes, so they keep drawing; the route's bytes
+    // (live + retiring + these) may exceed G by at most the margin, and only until the released bytes retire (frame delay + 1).
+    // Objects over the margin are priced strictly, against G minus all the route's bytes (K2): dark until the retire window ends.
+    const RouteOwnedLedger &route_ledger = state.hlod_route_ledger;
+    uint64_t margin = route_limit / 20u;
+#ifdef TESTS_ENABLED
+    if (state.hlod_test_objects_only_margin_override != UINT64_MAX) { margin = state.hlod_test_objects_only_margin_override; }
+#endif
+    // A re-pricing for a view's grid growth is excluded: its larger grid is allocated after the pool shrank, within G, and an
+    // objects-only bundle beside its retiring bytes put that grid's frames over G (measured: peak over G, the world dark longer).
+    const bool retire_window = state.hlod_frame_over_budget_repricing && state.hlod_frame_over_budget_growth_bytes == 0 &&
+            route_ledger.retiring_bytes() > 0;
+    const bool beside_retiring = retire_window && candidate_bytes <= margin &&
+            gs_hlod_budget::sat_add(device_bytes, candidate_bytes) <= gs_hlod_budget::sat_add(route_limit, margin);
+    const uint64_t priced_bytes = beside_retiring ? device_bytes - MIN(device_bytes, route_ledger.retiring_bytes()) : device_bytes;
+    // The reservation is made against the bytes the candidate is priced with; the full measurement is observed again after it.
+    ledger.observe_device_bytes(priced_bytes);
     DeviceVramLedger::ScopedReservation candidate_reservation(ledger, DeviceVramLedger::POOL);
-    if (!ResidentAtlasBudget::hlod_candidate_fits(candidate_bytes, device_bytes, route_limit, hlod_owned_cap_for(false, route_limit)) ||
-            !candidate_reservation.acquire(candidate_bytes)) {
+    const bool candidate_fits = ResidentAtlasBudget::hlod_candidate_fits(candidate_bytes, priced_bytes, route_limit, hlod_owned_cap_for(false, route_limit)) &&
+            candidate_reservation.acquire(candidate_bytes);
+    ledger.observe_device_bytes(device_bytes);
+    if (!candidate_fits) {
+        state.hlod_objects_only_margin_refusals += retire_window && !beside_retiring ? 1u : 0u;
         state.hlod_reason = "hlod_candidate_memory_limit";
         return brake(BrakeCause::CANDIDATE_MEMORY_LIMIT);
     }
@@ -5153,7 +5175,11 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
         r_request.retry = true;
         return 0;
     }
-    if (identity_changed || !handles.valid || handles.capacity < sort_capacity || after_bytes > route_limit) {
+    // Decision 16: beside the retiring bytes, the live bytes stay within G and all of them within G plus the margin.
+    const bool over_after = beside_retiring
+            ? (after_bytes - MIN(after_bytes, route_ledger.retiring_bytes()) > route_limit || after_bytes > gs_hlod_budget::sat_add(route_limit, margin))
+            : after_bytes > route_limit;
+    if (identity_changed || !handles.valid || handles.capacity < sort_capacity || over_after) {
         release_hlod_bundle(relative);
         state.hlod_reason = "hlod_candidate_readiness_or_memory_failed";
         return brake(identity_changed ? BrakeCause::SAME_FRAME_REBUILD_FAILED : BrakeCause::CANDIDATE_READINESS_OR_MEMORY_FAILED);
@@ -5173,6 +5199,11 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
     state.hlod_instance_row_keys = row_keys;
     state.hlod_relative_capacity = relative_capacity;
     hlod_latch_splat_reserve(relative_capacity, HLOD_OBJECTS_ONLY_RESERVE_KEY); // PR-11a-3c2: the objects-only bundle's reserve.
+    state.hlod_objects_only_margin_beside = beside_retiring ? margin : 0u;
+    if (beside_retiring) {
+        ++state.hlod_objects_only_margin_builds;
+        state.hlod_objects_only_margin_bytes_max = MAX(state.hlod_objects_only_margin_bytes_max, candidate_bytes);
+    }
     ++state.hlod_bundle_builds;
     hlod_record_bundle_build(state, get_frame_state().frame_counter);
     state.hlod_grading_generation = grading_generation;
@@ -5409,9 +5440,13 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // grows nothing (optional headroom 0 below). Without this the held frame refused here and drew nothing.
     // Review L2 (PR #1677 round 1): the hold names the publication attempt it was made in (the latch's clock), not a renderer
     // frame: frame_counter stands still across skipped frames, so a stale hold could apply again.
-    const bool budget_hold = state.hlod_frame_over_budget_hold_frame == state.hlod_brake_latch_attempts;
+    // Owner decision 16: an objects-only bundle built beside retiring bytes (within the margin) draws like a held frame while
+    // they retire: within G plus that margin, growing nothing.
+    const bool objects_beside = state.hlod_objects_only && state.hlod_objects_only_margin_beside > 0 && state.hlod_route_ledger.retiring_bytes() > 0;
+    if (!objects_beside) { state.hlod_objects_only_margin_beside = 0; } // Once retired, later retiring bytes are not its window.
+    const bool budget_hold = state.hlod_frame_over_budget_hold_frame == state.hlod_brake_latch_attempts || objects_beside;
     const uint64_t route_limit = gs_hlod_budget::sat_add(hlod_route_limit_bytes(state, get_device_state().rd),
-            budget_hold ? state.hlod_route_ledger.retiring_bytes() : 0u);
+            objects_beside ? state.hlod_objects_only_margin_beside : budget_hold ? state.hlod_route_ledger.retiring_bytes() : 0u);
 #ifdef TESTS_ENABLED
     state.hlod_test_priced_limit[GaussianRenderFacadeState::ResourceState::HLOD_PRICING_FRAME] = hlod_route_limit_bytes(state, get_device_state().rd);
 #endif

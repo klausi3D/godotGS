@@ -363,6 +363,19 @@ struct ResourceState {
     uint64_t hlod_frame_over_budget_repriced_frames = 0;
     bool hlod_frame_over_budget_repricing = false; // Set for the publication attempt of a re-priced frame only.
     uint64_t hlod_repriced_grid_releases = 0; // Re-pricings that braked and released the tile grid (#1619 pattern).
+    // Owner decision 16 (Option B): in a re-priced frame whose released bytes still retire (the route over G by its own bytes;
+    // a view's grid-growth re-pricing stays strict), an objects-only bundle of at most
+    // the margin (5 % of G) is priced against G minus the LIVE bytes, so the objects keep drawing (decision 8); the route then
+    // exceeds G by at most those bytes, for the retire window only. Larger, it is priced strictly (G minus all route bytes).
+    // Counted: the builds beside the retiring bytes, the strict refusals over the margin, the largest such bundle, and the
+    // frames whose objects drew nothing because a brake found no room for them (hlod_objects_dark_frames).
+    // The margin the installed objects-only bundle was built beside retiring bytes with (0 = priced strictly): while those bytes
+    // retire, its frames draw within G plus this margin and grow nothing, like a held frame.
+    uint64_t hlod_objects_only_margin_beside = 0;
+    uint64_t hlod_objects_only_margin_builds = 0;
+    uint64_t hlod_objects_only_margin_refusals = 0;
+    uint64_t hlod_objects_only_margin_bytes_max = 0;
+    uint64_t hlod_objects_dark_frames = 0;
     // Plan section 2.4 (resize growth): the grid bytes a streamed view was refused for (hlod_view_size_memory_limit, the grid
     // could not grow next to the pool). The next publication re-prices the pool with them counted, so the pool shrinks first
     // and the grid is allocated after it, inside G. Consumed by that publication; during its attempt they are
@@ -659,6 +672,8 @@ struct ResourceState {
     uint64_t hlod_test_stale_bundle_bind_refusals = 0;
     // Lowers the HLOD route's device-ledger limit (0 = off) so a runtime scenario can force a memory refusal. Never raises it.
     std::atomic<uint64_t> hlod_test_route_limit_override{ 0 };
+    // Owner decision 16: replaces the objects-only margin (5 % of G) when not UINT64_MAX, so a test can price objects over it.
+    uint64_t hlod_test_objects_only_margin_override = UINT64_MAX;
     // Review K-M4 (N-c3-5): the route limit each pricing caller last priced with (0 = not yet): publication, in-place region
     // refresh, objects-only publication, frame. The test compares it with the G it set; it changes nothing.
     enum HlodPricingCaller : uint8_t { HLOD_PRICING_PUBLICATION = 0, HLOD_PRICING_REGION_REFRESH, HLOD_PRICING_OBJECTS_ONLY, HLOD_PRICING_FRAME, HLOD_PRICING_CALLER_COUNT };
