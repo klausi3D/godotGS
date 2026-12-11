@@ -30,6 +30,7 @@
 #include "gs_wind_bounds.h"
 #include "resident_atlas_budget.h"
 #include "../core/gs_project_settings.h"
+#include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/object/worker_thread_pool.h"
 #include "core/templates/hashfuncs.h"
@@ -3783,12 +3784,18 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     const Vector2i grid = tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_provisioned_viewport() : Vector2i();
     const uint64_t latch_key = (input.is_valid() ? uint64_t(input->get_instance_id()) : 0u) * 1000003u ^ state.hlod_budget_g_bytes * 31u ^
             (uint64_t(uint32_t(grid.x)) << 32 | uint32_t(grid.y)) ^ state.hlod_instance_generation * 7919u;
+    // The latch waits in engine frames (the device's frame index), never in renderer frames: a brake that draws nothing
+    // skips the renderer frame (gaussian_splat_renderer.cpp, the resident skip), so frame_counter stands still while the
+    // latch repeats an empty brake, and a wait measured in it never ended (a world refused once stayed dark for good).
+    RenderingServer *latch_rs = RenderingServer::get_singleton();
+    const uint64_t latch_clock = rd && latch_rs && latch_rs->is_on_render_thread() ? rd->get_captured_timestamps_frame()
+                                                                                  : Engine::get_singleton()->get_frames_drawn();
     if (state.hlod_brake_latch_streak > 0) {
         const bool fell = state.hlod_brake_latch_cause == BrakeCause::FRAME_OVER_BUDGET && owned_known &&
                 owned < g / 100u * (100u - gs_hlod_budget::MARGIN_PERCENT);
         if (latch_key != state.hlod_brake_latch_key || fell) {
             state.hlod_brake_latch_streak = 0;
-        } else if (frame < state.hlod_brake_latch_next_frame) {
+        } else if (latch_clock < state.hlod_brake_latch_next_frame) {
             // Waiting: the same brake again, without a new candidate attempt.
             ++state.hlod_brake_retry_skipped_frames;
             return hlod_emergency_brake(state.hlod_brake_latch_cause, r_reason, state.hlod_last_brake_allow_hold, state.hlod_last_brake_allow_objects_only);
@@ -3805,7 +3812,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         state.hlod_brake_latch_streak = state.hlod_brake_latch_cause == state.hlod_last_brake_cause ? state.hlod_brake_latch_streak + 1u : 1u;
         state.hlod_brake_latch_cause = state.hlod_last_brake_cause;
         state.hlod_brake_latch_key = latch_key;
-        state.hlod_brake_latch_next_frame = frame + gs_hlod_budget::brake_backoff_frames(state.hlod_brake_latch_streak);
+        state.hlod_brake_latch_next_frame = latch_clock + gs_hlod_budget::brake_backoff_frames(state.hlod_brake_latch_streak);
         return p_result;
     };
     // PR-11a-3c4 (C-B3): the route's own bytes over G at publication. Held only while its live bytes fit G (the rest is bytes

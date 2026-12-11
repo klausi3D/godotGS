@@ -1028,6 +1028,51 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	CHECK_MESSAGE(back.ready(), "the world did not return with G (reason ", state.hlod_reason, ") ", back.describe());
 }
 
+// N-c4-5 (the empty brake): a brake with nothing to hold and no objects draws nothing, and the renderer skips that frame, so
+// its frame_counter stands still. The latch must still wait out its backoff in engine frames: measured in renderer frames
+// it never ended, and a world refused once (here its sort allocation, then repaired) stayed dark for good (the Resident HLOD
+// Main View recovery in streaming-gpu-ci).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: an empty brake backs off in engine frames, and the route returns") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(false);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	struct Disarm {
+		Ref<GaussianSplatRenderer> renderer;
+		~Disarm() { renderer->test_set_hlod_publication_failure(0); }
+	} disarm{ renderer };
+	const auto &state = renderer->get_resource_state();
+	const uint64_t brakes = state.hlod_emergency_brake_frames;
+	// Failure 1: the replacement world's candidate fails its sort allocation; there are no objects, nothing current to hold.
+	renderer->test_set_hlod_publication_failure(1);
+	scene.remove_world();
+	scene.add_world(wall_world());
+	if (scene.renderer() != renderer) { FAIL("the replacement world obtained another renderer"); return; }
+	const auto braked = TestGaussianSplatting::gs_pump_until([&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		advance_device_frame();
+		return state.hlod_emergency_brake_frames > brakes && state.hlod_brake_latch_streak > 0;
+	});
+	if (!braked.ready()) { FAIL("the armed sort failure never braked (reason ", state.hlod_reason, ") ", braked.describe()); return; }
+	CHECK_MESSAGE(state.hlod_emergency_brake_action == String("empty"), "action ", state.hlod_emergency_brake_action);
+	// The precondition this case exists for: further braked frames are skipped and do not advance the renderer's frame.
+	const uint64_t renderer_frame = renderer->get_frame_state().frame_counter;
+	for (int i = 0; i < 8; ++i) { render_frame(scene.tree, renderer, target, view); }
+	CHECK_MESSAGE(renderer->get_frame_state().frame_counter == renderer_frame, "an empty brake advanced the renderer frame by ",
+			renderer->get_frame_state().frame_counter - renderer_frame, ": this case no longer covers a skipped frame");
+	const uint64_t skipped = state.hlod_brake_retry_skipped_frames;
+	const uint64_t attempts = state.hlod_brake_retry_attempts;
+	renderer->test_set_hlod_publication_failure(0);
+	const String back = pump_until_active(scene.tree, renderer, view);
+	CHECK_MESSAGE(back.is_empty(), "after an empty brake the route never returned: ", back, " (latch streak ", state.hlod_brake_latch_streak,
+			", backed-off frames +", state.hlod_brake_retry_skipped_frames - skipped, ", retries +", state.hlod_brake_retry_attempts - attempts, ")");
+}
+
 // N-c3-5 (review K-M4, plan section 5.2): G binds every caller that prices the route, not only the frame. G is set below the
 // device limit L before anything is drawn; the objects-only publication, the world's publication and the frame then each
 // price with G (hlod_test_priced_limit, the limit the caller's ledger was configured with). The in-place region refresh is
