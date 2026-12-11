@@ -337,7 +337,10 @@ uint64_t hlod_outstanding_frame_class(const GaussianRenderFacadeState::ResourceS
                  RouteOwnedLedger::COMPOSITOR, RouteOwnedLedger::SHADOW_CASTER }) {
         live = gs_hlod_budget::sat_add(live, route.live_bytes(source));
     }
-    return classes.f > live ? classes.f - live : 0u;
+    // The fixed frame scratch is not outstanding here: the page budget reserves it itself (hlod_stream_page_budget*, scratch_fixed),
+    // and counting it in this term too priced it twice (the Riff at G = 1 GiB: 375 MB twice, no page left, the world never drew).
+    const uint64_t f = classes.f > classes.inputs.fixed_scratch_bytes ? classes.f - classes.inputs.fixed_scratch_bytes : 0u;
+    return f > live ? f - live : 0u;
 }
 
 // The reserve as last applied, for a const check (the contract check prices what the publication applied).
