@@ -416,6 +416,16 @@ Dictionary GaussianSplatRenderer::_test_gs_game_1_observe() {
     result["capture_buffer"] = test_game_capture_buffer;
     result["capture_epoch"] = test_game_capture_epoch;
     result["shader_variant"] = GSSplatIdentityTestControl::shader_variant();
+    // The SH amortization the last EMIT pass ran with (W1's divisor arms prove their divisor with it).
+    const Ref<TileRenderer> sh_tile = get_tile_renderer();
+    if (sh_tile.is_valid() && sh_tile->test_sh_frame.valid) {
+        Dictionary sh_frame;
+        sh_frame["serial"] = int64_t(sh_tile->test_sh_frame.serial);
+        sh_frame["bands"] = sh_tile->test_sh_frame.bands;
+        sh_frame["divisor"] = sh_tile->test_sh_frame.divisor;
+        sh_frame["force"] = sh_tile->test_sh_frame.force;
+        result["sh_frame"] = sh_frame;
+    }
     result["atlas_buffer"] = state.hlod_relative.buffers.atlas_gaussian_buffer;
     result["raw_stride"] = int(sizeof(PackedGaussian));
     result["raw_payload"] = !state.hlod_relative.buffers.quantization_required;

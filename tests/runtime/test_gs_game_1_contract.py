@@ -368,6 +368,28 @@ class ContractTests(unittest.TestCase):
         self.assertNotRegex(script, r'(?<![A-Za-z_])_setting\([^)]*hlod_crossfade_enabled')
         self.assertNotRegex(script, r'set_setting\([^)]*hlod_crossfade_enabled')
 
+    def test_sh_amortization_reaches_the_renderer(self):
+        # Run 48895176811: ProjectSettings alone never reached the pipeline feature set
+        # (loaded at start-up and by reload_pipeline_feature_set only), so every
+        # "divisor 8" arm ran at divisor 1 with no SH cache.
+        helper = self._harness_function("_sh_amortization")
+        self.assertLess(helper.index('_setting(PIPE + "sh_amortization_divisor", maxi(divisor, 1))'),
+                        helper.index('await _native("reload_pipeline_feature_set")'))
+        self.assertIn('_setting(PIPE + "enable_sh_amortization", divisor > 1)', helper)
+        script = (ROOT / "tests/runtime/gs_game_1_harness.gd").read_text(encoding="utf-8")
+        outside = script.replace(helper, "")
+        self.assertNotRegex(outside, r"_setting\(PIPE \+ \"(enable_sh_amortization|sh_amortization_divisor)\"")
+        identity = self._harness_function("_identity")
+        self.assertIn("await _sh_amortization(8)", identity)
+        self.assertIn("await _sh_amortization(divisor)", identity)
+        self.assertIn('"effective_sh_divisor": [before.get("sh_frame", {}).get("divisor"), after.get("sh_frame", {}).get("divisor")]',
+                      identity)
+        self.assertIn("await _sh_amortization(0)", self._harness_function("_regions_rows"))
+        bridge = (ROOT / "modules/gaussian_splatting/renderer/gaussian_splat_renderer_bindings.cpp").read_text(encoding="utf-8")
+        observe = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_observe(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn('sh_frame["divisor"] = sh_tile->test_sh_frame.divisor;', observe)
+        self.assertIn('ClassDB::bind_method(D_METHOD("reload_pipeline_feature_set")', bridge)
+
     def test_c1_reads_the_sh_cache_against_a_fresh_evaluation(self):
         # Owner decision 2026-12-11 (ADR §7 C1): a data oracle, not pixels.
         renderer = ROOT / "modules/gaussian_splatting/renderer"

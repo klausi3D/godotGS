@@ -388,6 +388,11 @@ def judge(row, m, cap):
                 raise Invalid("W1 arm measured while the C1 upload hold was still set")
             if not isinstance(a.get("upload_hold_after"), bool):
                 raise Missing("W1 arm upload hold state not recorded")
+            # Run 48895176811: the requested divisor never reached the renderer; both
+            # arms ran at divisor 1. The arm counts only at the divisor it ran.
+            ran = numbers(a, "effective_sh_divisor")
+            if ran != [max(a["divisor"], 1)] * 2:
+                raise Missing(f"W1 arm divisor {a['divisor']} ran at SH divisor {ran}")
             if field(a, "drawn_digest_before") != field(a, "drawn_digest_after"):
                 raise Invalid("W1 drawn digest differs; path-dependent cut, ADR §7 oracle step 4")
             if not field(a, "drawn_digest_before"):

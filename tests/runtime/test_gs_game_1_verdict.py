@@ -58,7 +58,7 @@ def identity(changed=0):
                       "drawn_digest_before": "abc", "drawn_digest_after": "abc",
                       "frames_compared": 2, "baseline_sha256": "baseline",
                       "comparisons": [{"changed_pixels": changed, "image_sha256": "image"}, {"changed_pixels": 0, "image_sha256": "image"}], "changed_frames": changed,
-                      "upload_hold_after": False} for d in (8, 0)],
+                      "upload_hold_after": False, "effective_sh_divisor": [max(d, 1)] * 2} for d in (8, 0)],
             "path_dependence": {"first_visit_digest": "first", "first_visit_nodes": [2, 4],
                                 "conditioned_digest": "abc", "conditioned_nodes": [2], "differs": True,
                                 "first_visit_settled": True, "conditioned_settled": True,
@@ -199,6 +199,18 @@ class VerdictTests(unittest.TestCase):
             for arm in r["rows"]["W1"]["measurement"]["arms"]:
                 if arm["divisor"] == divisor: arm["drawn_digest_after"] = "different"
             self.assertEqual(self.evaluate(r)["rows"]["W1"]["state"], "INVALID")
+
+    def test_w1_arm_counts_only_at_the_divisor_the_renderer_ran(self):
+        # Run 48895176811: the "divisor 8" arm ran at divisor 1 (setting never reloaded).
+        for index, value in ((0, [1, 1]), (0, [8, 1]), (1, [8, 8]), (0, None)):
+            with self.subTest(index=index, value=value):
+                r = record()
+                arm = r["rows"]["W1"]["measurement"]["arms"][index]
+                if value is None:
+                    del arm["effective_sh_divisor"]
+                else:
+                    arm["effective_sh_divisor"] = value
+                self.assertEqual(self.evaluate(r)["rows"]["W1"]["state"], "NOT_RUN")
 
     def test_w1_requires_the_entire_oracle(self):
         for field, value in (("preoccupied_pages", []), ("pages_after", [3]),

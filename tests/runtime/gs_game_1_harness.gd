@@ -114,6 +114,17 @@ func _setting(key: String, value: Variant) -> void:
 	ProjectSettings.emit_signal("settings_changed")
 
 
+# SH amortization at the given divisor (<= 1: off). The pipeline feature set is read at
+# start-up and by reload_pipeline_feature_set() only (render_debug_state_orchestrator.cpp
+# reload_pipeline_feature_set, pipeline_feature_set.cpp initialize_pipeline_feature_set);
+# settings_changed does not reach it. Run 48895176811: without the reload every
+# "divisor 8" arm rendered at divisor 1 with no SH cache.
+func _sh_amortization(divisor: int) -> void:
+	_setting(PIPE + "enable_sh_amortization", divisor > 1)
+	_setting(PIPE + "sh_amortization_divisor", maxi(divisor, 1))
+	await _native("reload_pipeline_feature_set")
+
+
 func _pose_a() -> void:
 	_camera.look_at_from_position(Vector3(0, 3, 24), Vector3(0, 1, -16), Vector3.UP)
 
@@ -736,8 +747,7 @@ func _identity() -> void:
 	# path left resident. Baseline A is therefore taken after one conditioning churn
 	# and return, a state each arm's return can reproduce. The unconditioned first
 	# visit is kept and reported (path_dependence), never dropped.
-	_setting(PIPE + "enable_sh_amortization", true)
-	_setting(PIPE + "sh_amortization_divisor", 8)
+	await _sh_amortization(8)
 	_pose_a()
 	var first_visit_settled = await _settle()
 	var first_visit = await _native("_test_gs_game_1_observe")
@@ -756,8 +766,7 @@ func _identity() -> void:
 		"conditioning_churn_reason": conditioning.get("not_run_reason", "")}
 	var arms: Array = []
 	for divisor in [8, 0]:
-		_setting(PIPE + "enable_sh_amortization", divisor != 0)
-		_setting(PIPE + "sh_amortization_divisor", maxi(divisor, 1))
+		await _sh_amortization(divisor)
 		_pose_a()
 		var settled = await _settle()
 		var before = await _native("_test_gs_game_1_observe")
@@ -817,6 +826,8 @@ func _identity() -> void:
 		for id in before.get("stats", {}).get("hlod_drawn_node_ids", []):
 			ids.append(int(id))
 		arms.append({"divisor": divisor, "wind_time_scale": ProjectSettings.get_setting(WIND + "wind_time_scale"),
+			# What the renderer ran, not what the arm asked for (run 48895176811).
+			"effective_sh_divisor": [before.get("sh_frame", {}).get("divisor"), after.get("sh_frame", {}).get("divisor")],
 			"wind_nonzero": wind_nonzero, "hysteresis": "after >= 2 frames", "frames_after_readmission": 3,
 			"settled": settled.get("ready") == true and returned.get("ready") == true,
 			"drawn_nodes_before": before.get("stats", {}).get("hlod_drawn_node_ids", []),
@@ -1294,7 +1305,7 @@ func _green_capture(capture: Dictionary, first: bool = true) -> Variant:
 
 func _regions_rows() -> void:
 	_pose_a()
-	_setting(PIPE + "enable_sh_amortization", false)
+	await _sh_amortization(0)
 	for override in _overrides.values():
 		override.opacity = 1
 		override.tint_strength = 0
