@@ -500,12 +500,20 @@ func _churn(before: Dictionary) -> Dictionary:
 	var deadline = Time.get_ticks_msec() + DEADLINE_MS
 	var last: Dictionary = {}
 	var fully_evicted = false
+	var skipped_redraw: Array = []
 	for view in _churn_poses():
 		# The near arc redraws pose A; once every pose-A node was out it can only undo that.
 		if view["near"] and fully_evicted:
 			continue
 		var pose: Vector3 = view["position"]
 		_camera.look_at_from_position(pose, view["target"], Vector3.UP)
+		# Run 48733442190: the raised rings at (±155, 90) and (199, 115) drew pose-A
+		# leaves 117/118/145 again; the view's own drawn hold (ADR A7a) then refused
+		# their eviction, and the control ended at 467/468. Any pose whose frustum
+		# meets a pose-A node's bounding sphere is skipped once all were out.
+		if fully_evicted and _frustum_meets(before.get("nodes", []), ids):
+			skipped_redraw.append([int(pose.x), int(pose.y), int(pose.z)])
+			continue
 		var settled = await _settle()
 		var obs = await _native("_test_gs_game_1_observe")
 		# Page pressure first; then force out what it left, never a protected node.
@@ -540,7 +548,27 @@ func _churn(before: Dictionary) -> Dictionary:
 		if Time.get_ticks_msec() > deadline:
 			break
 	return {"error": "full drawn-set eviction and preoccupation not observed", "evidence": evidence,
-		"not_run_reason": _churn_reason(ids, old_pages, evidence, last)}
+		"skipped_redrawing_poses": skipped_redraw,
+		"not_run_reason": _churn_reason(ids, old_pages, evidence, last) + "; %d poses skipped as they would redraw pose A" % skipped_redraw.size()}
+
+
+# Bounding-sphere test against the camera frustum (Godot planes face outward).
+func _frustum_meets(nodes: Array, ids: Array) -> bool:
+	var planes: Array = _camera.get_frustum()
+	for id in ids:
+		if id >= nodes.size():
+			continue
+		var node: Dictionary = nodes[id]
+		var center = Vector3(node["center"][0], node["center"][1], node["center"][2])
+		var radius = float(node["edge"]) * sqrt(3.0) * 0.5
+		var inside = true
+		for plane in planes:
+			if plane.distance_to(center) > radius:
+				inside = false
+				break
+		if inside:
+			return true
+	return false
 
 
 const CHURN_COUNTERS = ["hlod_stream_pages_capacity", "hlod_stream_pages_free", "hlod_stream_pages_resident",
@@ -594,17 +622,22 @@ func _churn_reason(ids: Array, old_pages: Array, evidence: Array, last: Dictiona
 			n = int(nodes[n]["parent"])
 	var stuck = 0
 	var other_owner = 0
+	var drawn_hold = 0
 	for id in ids:
 		if id < nodes.size() and nodes[id]["resident"] and id not in drawn and not ancestors.has(id):
 			stuck += 1
-			# ADR A7a: a second owner (another view) protects through its leases or drawn holds.
+			# ADR A7a: other_leases are other owners' leases; draw_holds count the
+			# drawn cuts of ALL owners (hlod_node_residency.h), this view's previous
+			# cut included, so they do not name another owner.
 			var hold: Dictionary = nodes[id].get("hold", {})
-			if int(hold.get("other_leases", 0)) > 0 or int(hold.get("draw_holds", 0)) > 0:
+			if int(hold.get("other_leases", 0)) > 0:
 				other_owner += 1
+			elif int(hold.get("draw_holds", 0)) > 0:
+				drawn_hold += 1
 	# Run 48600903860 printed "64/64" here: eviction was complete, the gap was the
 	# preoccupation (467/468 pages). Both counts are named.
-	return "churn cannot reach full eviction and preoccupation: evicted %d/%d, preoccupied %d/%d pages; %d non-drawn non-ancestor nodes stay resident (%d held by another owner)" % [
-		best, ids.size(), best_preoccupied, old_pages.size(), stuck, other_owner]
+	return "churn cannot reach full eviction and preoccupation: evicted %d/%d, preoccupied %d/%d pages; %d non-drawn non-ancestor nodes stay resident (%d by another owner's lease, %d by a drawn-cut hold)" % [
+		best, ids.size(), best_preoccupied, old_pages.size(), stuck, other_owner, drawn_hold]
 
 
 func _identity() -> void:
@@ -1339,6 +1372,14 @@ func _r2_r3(target: int) -> void:
 		for row in ["R2", "R3"]:
 			_raw["rows"][row] = {"not_run_reason": row + " found no in-frustum target-region probe"}
 	if not keys.is_empty():
+		# Run 48733442190: 0/32 colour-valid again, now from 16 drawn in-frustum nodes
+		# while the same capture path wrote 45/49 for O2/W3 (no override change in the
+		# armed frame). A capture without an authored change first separates "the
+		# probes never reach the capture" from "not in the frame the tint was set".
+		var plain = await _capture(keys, target)
+		var plain_valid = 0
+		for sample in plain.get("samples", []):
+			plain_valid += 1 if sample["colour_valid"] else 0
 		var capture = await _capture(keys, target, -1, func(): _overrides[target].tint = Color(0, 1, 0))
 		var visible_count = int(capture.get("target_region_sort_records", 0))
 		var first_effect = _green_capture(capture)
@@ -1353,16 +1394,19 @@ func _r2_r3(target: int) -> void:
 		var return_valid = 0
 		for sample in returned.get("samples", []):
 			return_valid += 1 if sample["colour_valid"] else 0
+		var counts = {"probes": keys.size(), "plain_valid_probes": plain_valid,
+			"first_valid_probes": first_valid, "return_valid_probes": return_valid}
 		if first_valid == 0:
-			_raw["rows"]["R2"] = {"not_run_reason": "R2 probes not colour-valid: 0/%d" % keys.size(),
-				"first_capture": capture, "churn": churn}
+			var where = "in the frame the tint was set (%d/%d valid without that change)" % [plain_valid, keys.size()] \
+				if plain_valid > 0 else "with or without an override change in the armed frame"
+			_raw["rows"]["R2"] = {"not_run_reason": "R2 probes not colour-valid: 0/%d, %s" % [keys.size(), where],
+				"plain_capture": plain, "first_capture": capture, "churn": churn}.merged(counts)
 		elif not churn.has("error"):
 			_raw["rows"]["R2"] = {"set_frame": capture.get("armed_frame"),
 				"same_frame_effect": first_effect, "survives_far_evict_near": _green_capture(returned, false),
-				"first_capture": capture, "return_capture": returned, "churn": churn,
-				"probes": keys.size(), "first_valid_probes": first_valid, "return_valid_probes": return_valid}
+				"plain_capture": plain, "first_capture": capture, "return_capture": returned, "churn": churn}.merged(counts)
 		else:
-			_raw["rows"]["R2"] = {"not_run_reason": churn.get("not_run_reason", churn["error"]), "churn": churn}
+			_raw["rows"]["R2"] = {"not_run_reason": churn.get("not_run_reason", churn["error"]), "churn": churn}.merged(counts)
 		for region in _regions:
 			_overrides[region].cast_shadow = int(region) == target
 		_overrides[target].opacity = 0

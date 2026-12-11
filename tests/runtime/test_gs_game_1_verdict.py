@@ -260,6 +260,24 @@ class VerdictTests(unittest.TestCase):
         out = self.evaluate()["rows"]["W1"]["path_dependence"]
         self.assertEqual(out["arm_baselines_equal_conditioned"], [True, True])
 
+    def test_c1_names_a_fade_only_digest_difference(self):
+        # Run 48733442190: same 22 nodes, fades 0.125 vs 0.375, so the fade-hashing
+        # digest differed and the generic "proof absent" hid the cause.
+        r = record()
+        m = r["rows"]["C1"]["measurement"]
+        m["same_drawn_digest"] = False
+        m["native_first_frame"].update(drawn_nodes=[5, 288], drawn_fades=[1.0, 0.125], readmitted_fades=[0.125],
+                                       drawn_digest="57b4")
+        m["native_reference_frame"].update(drawn_nodes=[5, 288], drawn_fades=[1.0, 0.375], drawn_digest="feb2")
+        out = self.evaluate(r)["rows"]["C1"]
+        self.assertEqual(out["state"], "NOT_RUN")
+        self.assertIn("same drawn nodes, fade weights differ", out["measurement"]["reason"])
+        # Different nodes keep the generic reason; it never turns into a pass.
+        m["native_reference_frame"]["drawn_nodes"] = [5]
+        out = self.evaluate(r)["rows"]["C1"]
+        self.assertEqual(out["state"], "NOT_RUN")
+        self.assertIn("proof absent", out["measurement"]["reason"])
+
     def test_c1_readmitted_node_at_fade_zero_is_not_run(self):
         # A readmitted node drawn at or below kFadeMinWeight puts nothing on screen.
         for fades in ([1.0 / 64.0], [0.0], [0.9, 0.01]):

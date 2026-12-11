@@ -327,6 +327,18 @@ def judge(row, m, cap):
         maxima = {key: max(numbers(m, key)) for key, _ in limits[row]}
         return ("PASS" if all(maxima[k] <= limit for k, limit in limits[row]) else "FAIL"), maxima
     if row == "C1":
+        # Run 48733442190: the same 22 nodes in both frames, only the readmitted
+        # nodes' fades differed (0.125 vs 0.375); the drawn digest hashes every
+        # fade != 1 (hlod_cut_telemetry.h), so same_drawn_digest was false and
+        # the generic reason hid the cause. Name it, then keep every check.
+        if truth(m, "same_drawn_digest") is False:
+            first, reference = m.get("native_first_frame"), m.get("native_reference_frame")
+            if isinstance(first, dict) and isinstance(reference, dict) \
+                    and first.get("drawn_nodes") is not None and first.get("drawn_nodes") == reference.get("drawn_nodes") \
+                    and first.get("drawn_fades") != reference.get("drawn_fades"):
+                raise Missing("C1 same drawn nodes, fade weights differ: first "
+                              f"{first.get('readmitted_fades')} vs reference frame {reference.get('frame')} "
+                              "(the temporal fade advances per selection; the reference is a later selection)")
         if not all(truth(m, key) for key in ("first_frame_after_admission", "same_pose", "same_drawn_digest")) \
                 or number(m, "divisor") != 8 or number(m, "reference_divisor") != 1:
             raise Missing("C1 first-admission/divisor-1 identical-pose/drawn-set proof absent")

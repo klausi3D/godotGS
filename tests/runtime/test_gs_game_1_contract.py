@@ -253,14 +253,17 @@ class ContractTests(unittest.TestCase):
         # Churn never evicts the whole pose-A set (44/63 at best locally), so W1,
         # C1 and R2 have no ADR §7 oracle; they must say so, not just be absent.
         churn = self._harness_function("_churn")
-        self.assertIn('"not_run_reason": _churn_reason(ids, old_pages, evidence, last)', churn)
+        self.assertIn('"not_run_reason": _churn_reason(ids, old_pages, evidence, last) + "; %d poses skipped as they would redraw pose A" % skipped_redraw.size()', churn)
         reason = self._harness_function("_churn_reason")
         # Run 48600903860 printed "64/64" while the gap was the preoccupation (467/468):
         # both counts, and nodes another owner holds (ADR A7a), are named.
         self.assertIn("churn cannot reach full eviction and preoccupation: evicted %d/%d, preoccupied %d/%d pages; "
-                      "%d non-drawn non-ancestor nodes stay resident (%d held by another owner)", reason)
+                      "%d non-drawn non-ancestor nodes stay resident (%d by another owner's lease, %d by a drawn-cut hold)", reason)
         self.assertIn('best_preoccupied = maxi(best_preoccupied, item["preoccupied"].size())', reason)
-        self.assertIn('int(hold.get("other_leases", 0)) > 0 or int(hold.get("draw_holds", 0)) > 0', reason)
+        # Run 48733442190 named node 145 "held by another owner": its hold was a draw
+        # hold, which counts every owner's drawn cut, this view's included.
+        self.assertIn('if int(hold.get("other_leases", 0)) > 0:\n\t\t\t\tother_owner += 1\n\t\t\telif int(hold.get("draw_holds", 0)) > 0:\n\t\t\t\tdrawn_hold += 1', reason)
+        self.assertNotIn('or int(hold.get("draw_holds", 0)) > 0', reason)
         identity = self._harness_function("_identity")
         self.assertIn('_raw["rows"]["W1"]["not_run_reason"] = reason', identity)
         self.assertIn('_raw["rows"]["C1"] = {"not_run_reason": reason}', identity)
@@ -272,6 +275,14 @@ class ContractTests(unittest.TestCase):
         self.assertIn('_camera.look_at_from_position(pose, view["target"], Vector3.UP)', churn)
         # Once every pose-A node was out, the near arc (which redraws pose A) is skipped.
         self.assertIn('if view["near"] and fully_evicted:', churn)
+        # ... and so is any pose whose frustum meets a pose-A node's bounding sphere.
+        self.assertIn('if fully_evicted and _frustum_meets(before.get("nodes", []), ids):', churn)
+        self.assertLess(churn.index('_camera.look_at_from_position(pose, view["target"], Vector3.UP)'),
+                        churn.index("_frustum_meets(before"))
+        self.assertLess(churn.index("_frustum_meets(before"), churn.index("var settled = await _settle()"))
+        meets = self._harness_function("_frustum_meets")
+        self.assertIn("if plane.distance_to(center) > radius:", meets)
+        self.assertIn('var radius = float(node["edge"]) * sqrt(3.0) * 0.5', meets)
         self.assertIn("fully_evicted = fully_evicted or (not ids.is_empty() and evicted.size() == ids.size())", churn)
         poses = self._harness_function("_churn_poses")
         self.assertIn('"target": Vector3(pose.x, 1, pose.z) + outward * 100, "near": radius < 130', poses)
@@ -396,8 +407,14 @@ class ContractTests(unittest.TestCase):
         self.assertIn('_camera.is_position_in_frustum(splat["position"])', rows)
         self.assertIn("if per_node >= 2 or keys.size() >= 32:", rows)
         self.assertIn('" found no in-frustum target-region probe"', rows)
-        self.assertIn('"not_run_reason": "R2 probes not colour-valid: 0/%d" % keys.size()', rows)
-        self.assertIn('"probes": keys.size(), "first_valid_probes": first_valid, "return_valid_probes": return_valid', rows)
+        self.assertIn('"not_run_reason": "R2 probes not colour-valid: 0/%d, %s" % [keys.size(), where]', rows)
+        # Run 48733442190: 0/32 again. A capture without an authored change, first,
+        # separates unreachable probes from the tint-change frame; counts on every branch.
+        self.assertLess(rows.index("var plain = await _capture(keys, target)\n"),
+                        rows.index("var capture = await _capture(keys, target, -1, func(): _overrides[target].tint = Color(0, 1, 0))"))
+        self.assertIn('var counts = {"probes": keys.size(), "plain_valid_probes": plain_valid,\n'
+                      '\t\t\t"first_valid_probes": first_valid, "return_valid_probes": return_valid}', rows)
+        self.assertEqual(rows.count("}.merged(counts)"), 3)
 
     def test_w4_probes_are_in_view_and_a_missing_row_names_why(self):
         # Locally all 64 W4 probes came from the first drawn node, outside the
