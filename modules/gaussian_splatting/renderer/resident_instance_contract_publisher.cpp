@@ -3821,6 +3821,13 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             state.hlod_brake_latch_streak = 0; // No brake this attempt: the latch is released.
             return p_result;
         }
+        // PR-11a-3c4 (C-B3): a re-pricing that brakes also releases the tile grid (#1619 pattern): a grid a refused larger view
+        // left standing would otherwise keep the route over G, and an empty brake runs no view that could shrink it; released,
+        // the next view provisions a grid of its own size, priced against G.
+        if (state.hlod_frame_over_budget_repricing && tile_renderer_state.renderer.is_valid()) {
+            tile_renderer_state.renderer->release_hlod_route_grid();
+            ++state.hlod_repriced_grid_releases;
+        }
         state.hlod_brake_latch_streak = state.hlod_brake_latch_cause == state.hlod_last_brake_cause ? state.hlod_brake_latch_streak + 1u : 1u;
         state.hlod_brake_latch_cause = state.hlod_last_brake_cause;
         state.hlod_brake_latch_key = latch_key;
@@ -3868,23 +3875,12 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     } reprice_end{ state.hlod_frame_over_budget_repricing, state.hlod_frame_over_budget_growth_bytes };
     // PR-11a-3b-1: a bundle whose identity or readiness changed under the publication is rebuilt once in the same frame,
     // instead of leaving the frame to the resident direct publisher (path (b)). A second change brakes (PR-11a-3b-2).
-    // A re-pricing that fails brakes under the attempt's own cause. It also releases the tile grid (#1619 pattern): a grid a
-    // refused larger view left standing would otherwise keep the route over G, and an empty brake runs no view that could
-    // shrink it; released, the next view provisions a grid of its own size, priced against G.
-    const bool repricing = state.hlod_frame_over_budget_repricing;
-    const uint64_t reprice_brakes_before = state.hlod_emergency_brake_frames;
-    const auto release_grid_if_refused = [&](Outcome p_result) {
-        if (repricing && state.hlod_emergency_brake_frames != reprice_brakes_before && tile_renderer_state.renderer.is_valid()) {
-            tile_renderer_state.renderer->release_hlod_route_grid();
-            ++state.hlod_repriced_grid_releases;
-        }
-        return p_result;
-    };
+    // A re-pricing that fails brakes under the attempt's own cause (the latch releases the tile grid then).
     bool retry = false;
     const Outcome result = try_publish_hlod_resident_contract_attempt(r_reason, true, retry);
-    if (!retry) { return latch(release_grid_if_refused(result)); }
+    if (!retry) { return latch(result); }
     ++state.hlod_same_frame_rebuilds;
-    return latch(release_grid_if_refused(try_publish_hlod_resident_contract_attempt(r_reason, false, retry)));
+    return latch(try_publish_hlod_resident_contract_attempt(r_reason, false, retry));
 }
 
 GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlod_resident_contract_attempt(String &r_reason,
