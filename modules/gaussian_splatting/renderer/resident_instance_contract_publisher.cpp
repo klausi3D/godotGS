@@ -3732,15 +3732,18 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
     if (p_render_buffers) {
         const Vector2i requested = p_render_buffers->get_internal_size();
         // Review H2 (PR #1677 round 1, scope): F prices one route view (hlod_budget_classes.h). A second route view of another
-        // size in the same engine frame is not priced: counted and warned by name, never silent. Multi-view pricing is a follow-up.
-        const uint64_t engine_frame = Engine::get_singleton() ? Engine::get_singleton()->get_frames_drawn() : UINT64_MAX;
-        if (engine_frame != UINT64_MAX && engine_frame == state.hlod_requested_view_engine_frame && requested != state.hlod_requested_view_size) {
+        // size in the same frame is not priced: counted and warned by name, never silent. Multi-view pricing is a follow-up.
+        // The frame is the RenderingDevice's frame index, the one the route ledger retires with; the engine's frame counters
+        // are not read here (frame pacing is measured in one place, #1084; check_shipped_project_scripts).
+        RenderingDevice *frame_rd = get_device_state().rd;
+        const uint64_t device_frame = frame_rd ? frame_rd->get_captured_timestamps_frame() : UINT64_MAX;
+        if (device_frame != UINT64_MAX && device_frame == state.hlod_requested_view_device_frame && requested != state.hlod_requested_view_size) {
             ++state.hlod_route_multi_view_frames;
             WARN_PRINT_ONCE("[GaussianSplatRenderer] hlod_route_multi_view_unpriced: a second HLOD route view of another size draws in the same "
                             "frame. The route budget G prices one view (multi-view pricing is a follow-up); the views share one tile grid and "
                             "may hold or re-price each other. See the render stat hlod_route_multi_view_frames.");
         }
-        state.hlod_requested_view_engine_frame = engine_frame;
+        state.hlod_requested_view_device_frame = device_frame;
         state.hlod_requested_view_size = requested;
     }
     const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;
