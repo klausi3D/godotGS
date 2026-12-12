@@ -271,7 +271,7 @@ class ContractTests(unittest.TestCase):
         # The churn stands behind the pose-A camera and looks away from what pose A
         # draws: poses looking through the centre redrew pose A's nodes, so the LRU
         # (atlas full, no leases) kept them.
-        self.assertIn("for view in _churn_poses():", churn)
+        self.assertIn("var poses: Array = _churn_poses()", churn)
         self.assertIn('_camera.look_at_from_position(pose, view["target"], Vector3.UP)', churn)
         # Once every pose-A node was out, the near arc (which redraws pose A) is skipped.
         self.assertIn('if view["near"] and fully_evicted:', churn)
@@ -367,6 +367,24 @@ class ContractTests(unittest.TestCase):
         script = (ROOT / "tests/runtime/gs_game_1_harness.gd").read_text(encoding="utf-8")
         self.assertNotRegex(script, r'(?<![A-Za-z_])_setting\([^)]*hlod_crossfade_enabled')
         self.assertNotRegex(script, r'set_setting\([^)]*hlod_crossfade_enabled')
+
+    def test_churn_revisits_only_poses_that_did_not_readmit_pose_a(self):
+        # Run 48901758185: light-view owners (not the camera) readmitted and held pose-A
+        # leaves 117/118/145; the camera-frustum skip saw none of it.
+        churn = self._harness_function("_churn")
+        self.assertIn("for churn_pass in range(2):", churn)
+        self.assertIn('if visit["pass"] == 1 and readmitting.has(visit["index"]):\n\t\t\tcontinue', churn)
+        # Any owner: a resident pose-A node after the full eviction, read before forcing.
+        self.assertIn("var readmitted: Array = still.duplicate() if fully_evicted else []", churn)
+        self.assertLess(churn.index("var readmitted: Array = still.duplicate() if fully_evicted else []"),
+                        churn.index('forced = await _native("_test_gs_game_1_evict", [still])'))
+        self.assertLess(churn.index("readmitting[visit[\"index\"]] = readmitted"),
+                        churn.index("fully_evicted = fully_evicted or"))
+        self.assertIn('"pass": visit["pass"], "readmitted_after_full_eviction": readmitted', churn)
+        self.assertIn('"; %d poses readmitted pose-A nodes after the full eviction (any owner) and were not revisited" % readmitting.size()',
+                      churn)
+        # The success condition is unchanged: every node out and every old page preoccupied.
+        self.assertIn("evicted.size() == ids.size() and not old_pages.is_empty() and occupied.size() == old_pages.size()", churn)
 
     def test_sh_amortization_reaches_the_renderer(self):
         # Run 48895176811: ProjectSettings alone never reached the pipeline feature set

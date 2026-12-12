@@ -595,7 +595,23 @@ func _churn(before: Dictionary) -> Dictionary:
 	var last: Dictionary = {}
 	var fully_evicted = false
 	var skipped_redraw: Array = []
-	for view in _churn_poses():
+	# Run 48901758185: every pose-A node was out after the first pose, yet the raised
+	# rings at (199, 40, 115), (±155, 40|80, 90) readmitted leaves 117/118/145. No camera
+	# frustum met them (0 skips below) and the main cut did not draw them: another owner
+	# of the residency drew and held them (draw_holds 1, other_leases 0; the light views
+	# are owners, hlod_light_view_world_cut.cpp, ADR A7a), and the last pose left 145
+	# held. Whichever owner draws it, a pose that readmits a pose-A node after the full
+	# eviction is recorded, and a second pass revisits only the poses that did not.
+	var poses: Array = _churn_poses()
+	var visits: Array = []
+	for churn_pass in range(2):
+		for index in range(poses.size()):
+			visits.append({"view": poses[index], "index": index, "pass": churn_pass})
+	var readmitting: Dictionary = {}
+	for visit in visits:
+		var view: Dictionary = visit["view"]
+		if visit["pass"] == 1 and readmitting.has(visit["index"]):
+			continue
 		# The near arc redraws pose A; once every pose-A node was out it can only undo that.
 		if view["near"] and fully_evicted:
 			continue
@@ -619,6 +635,9 @@ func _churn(before: Dictionary) -> Dictionary:
 					still.append(int(node["node"]))
 				else:
 					lru_evicted.append(int(node["node"]))
+		var readmitted: Array = still.duplicate() if fully_evicted else []
+		if not readmitted.is_empty():
+			readmitting[visit["index"]] = readmitted
 		var forced: Dictionary = {}
 		if not still.is_empty():
 			forced = await _native("_test_gs_game_1_evict", [still])
@@ -635,6 +654,7 @@ func _churn(before: Dictionary) -> Dictionary:
 						occupied.append(int(page))
 		evidence.append({"pose": [int(pose.x), int(pose.z)], "height": int(pose.y), "settled": settled.get("ready"), "evicted": evicted,
 			"absent_before_forcing": lru_evicted, "forced": forced, "preoccupied": occupied,
+			"pass": visit["pass"], "readmitted_after_full_eviction": readmitted,
 			"residency": _churn_counters(obs, ids)})
 		fully_evicted = fully_evicted or (not ids.is_empty() and evicted.size() == ids.size())
 		if not ids.is_empty() and evicted.size() == ids.size() and not old_pages.is_empty() and occupied.size() == old_pages.size():
@@ -642,8 +662,9 @@ func _churn(before: Dictionary) -> Dictionary:
 		if Time.get_ticks_msec() > deadline:
 			break
 	return {"error": "full drawn-set eviction and preoccupation not observed", "evidence": evidence,
-		"skipped_redrawing_poses": skipped_redraw,
-		"not_run_reason": _churn_reason(ids, old_pages, evidence, last) + "; %d poses skipped as they would redraw pose A" % skipped_redraw.size()}
+		"skipped_redrawing_poses": skipped_redraw, "readmitting_poses": readmitting.size(),
+		"not_run_reason": _churn_reason(ids, old_pages, evidence, last) + "; %d poses skipped as they would redraw pose A" % skipped_redraw.size()
+			+ "; %d poses readmitted pose-A nodes after the full eviction (any owner) and were not revisited" % readmitting.size()}
 
 
 # Bounding-sphere test against the camera frustum (Godot planes face outward).
