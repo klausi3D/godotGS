@@ -4553,6 +4553,113 @@ TEST_CASE("[GaussianSplatting][Sort][SHCache][RequiresGPU] Amortized SH cache se
     CHECK(kept > 0u);
     CHECK(refreshed > 0u);
 }
+
+// #1678, GS-GAME-1 W1 run 48914156538: a cache hit draws the stored R11G11B10 colour, but the
+// update frame drew the unrounded evaluation. At a static camera every frame redrew another
+// 1/divisor of the Gaussians at the other precision, so the image repeated with the divisor's
+// period (~150k pixels per frame at divisor 8). Graded colour makes the rounding reach the
+// pixels (an identity transform would re-pack to the same payload either way). Every frame of
+// two full phase cycles must equal the forced first frame byte for byte.
+TEST_CASE("[GaussianSplatting][Sort][SHCache][RequiresGPU] Amortized SH cache hit and update draw the same colour at a static camera") {
+    RenderingDevice *rd = RenderingDevice::get_singleton();
+    if (!rd) { FAIL("SH cache test requires a rendering device"); return; }
+    ScopedTileCaptureManagerDevice manager_device(rd);
+    struct Restore {
+        SHBandLevel bands;
+        ~Restore() { g_sh_config.sh_bands = bands; }
+    } restore{g_sh_config.sh_bands};
+    g_sh_config.sh_bands = SH_BAND_4;
+    struct Owned {
+        RenderingDevice *rd; LocalVector<RID> rids;
+        ~Owned() { for (uint32_t i = rids.size(); i-- > 0;) { rd->free(rids[i]); } }
+        RID upload(const void *data, uint32_t size) {
+            Vector<uint8_t> bytes; if (bytes.resize(size) != OK) { return RID(); }
+            memcpy(bytes.ptrw(), data, size); RID value = rd->storage_buffer_create(size, bytes);
+            if (value.is_valid()) { rids.push_back(value); } return value;
+        }
+    } owned{rd, {}};
+    Ref<TileRenderer> tile; tile.instantiate();
+    if (tile->initialize(rd, Vector2i(64, 32), 16) != OK) { FAIL("SH cache tile init"); return; }
+    constexpr uint32_t count = 4;
+    struct InstanceOwner {
+        RenderingDevice *rd; InstancePipelineTestInputs data;
+        ~InstanceOwner() { data.free(rd); }
+    } instances{rd, create_instance_pipeline_test_inputs(rd, count)};
+    if (!instances.data.is_valid()) { FAIL("SH cache instance buffers"); return; }
+    // SH1 content referenced at band 1: cached at bands 4 (see the case above). Separate
+    // footprints, so no pixel depends on the blend order of two Gaussians.
+    PackedGaussian gaussians[count] = {};
+    Vector3 high[21] = {};
+    const Color dc[count] = { Color(.41, .53, .67), Color(.73, .29, .37), Color(.23, .61, .47), Color(.57, .43, .19) };
+    for (uint32_t i = 0; i < count; ++i) {
+        Gaussian g = {}; g.position = Vector3(-1.8f + 1.2f * i, 0, -5);
+        g.scale = Vector3(.16, .16, .16); g.rotation = Quaternion(); g.opacity = .9;
+        g.sh_dc = dc[i]; g.normal = Vector3(0,0,1); g.brush_axes = Vector2(1,1);
+        for (int k = 0; k < 3; ++k) { g.sh_1[k] = Vector3(0.07f * (k + 1), -0.05f, 0.08f); }
+        SHCompressionMetrics metrics;
+        pack_gaussian(g, gaussians[i], metrics, high, 3u, 0u, 24u);
+    }
+    const uint32_t order[count] = {0, 1, 2, 3};
+    const RID atlas = owned.upload(gaussians, sizeof(gaussians));
+    const RID indices = owned.upload(order, sizeof(order));
+    if (!atlas.is_valid() || !indices.is_valid()) { FAIL("SH cache fixture buffers"); return; }
+    SplatRefGPU refs[count];
+    for (uint32_t i = 0; i < count; ++i) { refs[i] = { 0u, gs_splat_ref::gs_pack_splat_ref_atlas_index(i, 1u) }; }
+    if (rd->buffer_update(instances.data.splat_ref_buffer, 0, sizeof(refs), refs) != OK) { FAIL("SH cache references"); return; }
+    InstanceDataGPU row = {};
+    row.rotation[3] = row.inv_rotation[3] = row.translation_scale[3] = 1;
+    row.params[0] = 1;
+    if (rd->buffer_update(instances.data.instance_buffer, 0, sizeof(row), &row) != OK) { FAIL("SH cache instance row"); return; }
+    // Enabled grading: exposure +0.7 EV, contrast and saturation 1, no temperature, tint or hue.
+    InstanceGradingGPU grading = {};
+    grading.primary[0] = 1.0f; grading.primary[1] = 0.7f; grading.primary[2] = 1.0f; grading.primary[3] = 1.0f;
+    if (rd->buffer_update(instances.data.instance_grading_buffer, 0, sizeof(grading), &grading) != OK) { FAIL("SH cache grading"); return; }
+    auto params = make_render_params(atlas, indices, count, 64, 32, 16);
+    bind_instance_pipeline_inputs(params, instances.data, count);
+    params.debug_show_performance_hud = false; params.enable_direct_lighting = false;
+    params.distance_cull_enabled = false; params.wind_enabled = false;
+    params.compute_raster_policy = GaussianSplatting::ComputeRasterPolicy::ForceOff;
+    params.request_sh_amortization = true; params.sh_amortization_divisor = 4u;
+    auto render = [&](Vector<uint8_t> &r_pixels) {
+        ++params.frame_serial;
+        const RID texture = tile->render(rd, params);
+        return read_texture_pixels(rd, texture, r_pixels) && r_pixels.size() == 64 * 32 * 4;
+    };
+    // The first amortized frame evaluates every Gaussian (forced refresh).
+    Vector<uint8_t> first;
+    if (!render(first)) { FAIL("SH cache first frame"); return; }
+    if (!tile->test_sh_frame.valid || tile->test_sh_frame.divisor != 4u || !tile->test_sh_frame.force) {
+        FAIL("SH cache first frame did not run the forced amortized refresh");
+        return;
+    }
+    CHECK(compute_texture_metrics(first).non_zero_pixels > 0u);
+    {
+        const RID buffer = tile->_test_sh_color_cache();
+        if (!buffer.is_valid() || tile->_test_sh_color_cache_size() < count * sizeof(uint32_t)) { FAIL("SH cache absent"); return; }
+        const Vector<uint8_t> bytes = rd->buffer_get_data(buffer, 0, count * sizeof(uint32_t));
+        if (bytes.size() != int(count * sizeof(uint32_t))) { FAIL("SH cache readback"); return; }
+        for (uint32_t i = 0; i < count; ++i) {
+            uint32_t word = 0;
+            memcpy(&word, bytes.ptr() + i * sizeof(uint32_t), sizeof(uint32_t));
+            CHECK_MESSAGE(word != 0u, "Gaussian ", i, " not cached: the case would not exercise a hit");
+        }
+    }
+    // Two full cycles of divisor 4: every phase draws some Gaussians from hits and one from an update.
+    bool phases[4] = {};
+    uint32_t differing = 0;
+    for (int frame = 0; frame < 8; ++frame) {
+        Vector<uint8_t> pixels;
+        if (!render(pixels)) { FAIL("SH cache amortized frame"); return; }
+        if (!tile->test_sh_frame.valid || tile->test_sh_frame.force || tile->test_sh_frame.divisor != 4u) {
+            FAIL("SH cache frame ", frame, " was not an unforced amortized frame");
+            return;
+        }
+        phases[tile->test_sh_frame.phase % 4u] = true;
+        differing += pixels == first ? 0u : 1u;
+    }
+    for (uint32_t phase = 0; phase < 4; ++phase) { CHECK_MESSAGE(phases[phase], "phase ", phase, " never ran"); }
+    CHECK_MESSAGE(differing == 0u, differing, " of 8 static frames differ from the forced first frame");
+}
 #endif
 
 

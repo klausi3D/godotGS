@@ -1556,7 +1556,12 @@ void main() {
         sh_color = max(sh_color, vec3(0.0));
         // Cache ungraded SH color so color grading changes immediately affect all splats
         if (use_cache) {
-            sh_color_cache.colors[gaussian_idx] = gs_pack_color_r11g11b10(sh_color);
+            // Draw the value the cache stores. A hit reads it back as R11G11B10; drawing the unrounded
+            // colour in the update frame made a static camera's image repeat with the divisor's period
+            // (GS-GAME-1 W1, run 48914156538: ~150k pixels per frame at divisor 8, #1678).
+            uint packed_sh = gs_pack_color_r11g11b10(sh_color);
+            sh_color_cache.colors[gaussian_idx] = packed_sh;
+            sh_color = gs_unpack_color_r11g11b10(packed_sh);
             GS_DEBUG_INCREMENT(sh_cache_updates);
             if (sh_force_update) {
                 GS_DEBUG_INCREMENT(sh_cache_forced_updates);
