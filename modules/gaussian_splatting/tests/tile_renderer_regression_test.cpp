@@ -4445,6 +4445,114 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU][C] R1 every region pixel
         }
     }
 }
+
+#include "../renderer/sh_config.h"
+
+// #1678: the amortized SH cache gate compared the reference limit with the configured band, so
+// SH3 content at bands 4 (the default) never used the cache. It now compares with the band the
+// Gaussian is evaluated at. Mixed degrees share the per-Gaussian cache: SH3 and SH1 references
+// at their own degree use it; an SH4 Gaussian referenced at 3 still bypasses its entry.
+TEST_CASE("[GaussianSplatting][Sort][SHCache][RequiresGPU] Amortized SH cache serves content stored below the configured band") {
+    RenderingDevice *rd = RenderingDevice::get_singleton();
+    if (!rd) { FAIL("SH cache test requires a rendering device"); return; }
+    ScopedTileCaptureManagerDevice manager_device(rd);
+    struct Restore {
+        SHBandLevel bands;
+        ~Restore() { g_sh_config.sh_bands = bands; }
+    } restore{g_sh_config.sh_bands};
+    g_sh_config.sh_bands = SH_BAND_4;
+    struct Owned {
+        RenderingDevice *rd; LocalVector<RID> rids;
+        ~Owned() { for (uint32_t i = rids.size(); i-- > 0;) { rd->free(rids[i]); } }
+        RID upload(const void *data, uint32_t size) {
+            Vector<uint8_t> bytes; if (bytes.resize(size) != OK) { return RID(); }
+            memcpy(bytes.ptrw(), data, size); RID value = rd->storage_buffer_create(size, bytes);
+            if (value.is_valid()) { rids.push_back(value); } return value;
+        }
+    } owned{rd, {}};
+    Ref<TileRenderer> tile; tile.instantiate();
+    if (tile->initialize(rd, Vector2i(64, 32), 16) != OK) { FAIL("SH cache tile init"); return; }
+    struct InstanceOwner {
+        RenderingDevice *rd; InstancePipelineTestInputs data;
+        ~InstanceOwner() { data.free(rd); }
+    } instances{rd, create_instance_pipeline_test_inputs(rd, 3)};
+    if (!instances.data.is_valid()) { FAIL("SH cache instance buffers"); return; }
+    // Stored degree / reference limit: SH3 at 3 (cached), SH4 at 3 (reduced: bypass), SH1 at 1 (cached).
+    const uint32_t stored_high[3] = { 12u, 21u, 0u };
+    const uint32_t ref_limit[3] = { 3u, 3u, 1u };
+    PackedGaussian gaussians[3] = {};
+    Vector3 high[21];
+    for (int c = 0; c < 21; ++c) { high[c] = Vector3(0.05f * ((c % 3) - 1), 0.04f, -0.03f); }
+    for (int i = 0; i < 3; ++i) {
+        Gaussian g = {}; g.position = Vector3(-1.5f + 1.5f * i, 0, -5);
+        g.scale = Vector3(.16, .16, .16); g.rotation = Quaternion(); g.opacity = .9;
+        g.sh_dc = Color(.4, .5, .6); g.normal = Vector3(0,0,1); g.brush_axes = Vector2(1,1);
+        for (int k = 0; k < 3; ++k) { g.sh_1[k] = Vector3(0.1f, -0.05f, 0.08f); }
+        SHCompressionMetrics metrics;
+        pack_gaussian(g, gaussians[i], metrics, high, 3u, stored_high[i], 24u);
+    }
+    const uint32_t order[3] = {0,1,2};
+    const RID atlas = owned.upload(gaussians, sizeof(gaussians));
+    const RID indices = owned.upload(order, sizeof(order));
+    if (!atlas.is_valid() || !indices.is_valid()) { FAIL("SH cache fixture buffers"); return; }
+    SplatRefGPU refs[3];
+    for (uint32_t i = 0; i < 3; ++i) { refs[i] = { 0u, gs_splat_ref::gs_pack_splat_ref_atlas_index(i, ref_limit[i]) }; }
+    if (rd->buffer_update(instances.data.splat_ref_buffer,0,sizeof(refs),refs) != OK) { FAIL("SH cache references"); return; }
+    InstanceDataGPU row = {};
+    row.rotation[3] = row.inv_rotation[3] = row.translation_scale[3] = 1;
+    row.params[0] = 1;
+    if (rd->buffer_update(instances.data.instance_buffer,0,sizeof(row),&row) != OK) { FAIL("SH cache instance row"); return; }
+    auto params = make_render_params(atlas, indices, 3, 64,32,16);
+    bind_instance_pipeline_inputs(params, instances.data, 3);
+    params.debug_show_performance_hud = false; params.enable_direct_lighting = false;
+    params.distance_cull_enabled = false; params.wind_enabled = false;
+    params.compute_raster_policy = GaussianSplatting::ComputeRasterPolicy::ForceOff;
+    params.request_sh_amortization = true; params.sh_amortization_divisor = 4u;
+    auto render = [&]() {
+        ++params.frame_serial;
+        const RID texture = tile->render(rd, params);
+        Vector<uint8_t> pixels;
+        return read_texture_pixels(rd, texture, pixels) && pixels.size() == 64*32*4;
+    };
+    auto cache = [&](uint32_t r_words[3]) {
+        const RID buffer = tile->_test_sh_color_cache();
+        if (!buffer.is_valid() || tile->_test_sh_color_cache_size() < 3u * sizeof(uint32_t)) { return false; }
+        const Vector<uint8_t> bytes = rd->buffer_get_data(buffer, 0, 3u * sizeof(uint32_t));
+        if (bytes.size() != 3 * int(sizeof(uint32_t))) { return false; }
+        memcpy(r_words, bytes.ptr(), 3u * sizeof(uint32_t));
+        return true;
+    };
+    // The first amortized frame evaluates every Gaussian (forced) and writes the entries it may use.
+    if (!render()) { FAIL("SH cache first frame"); return; }
+    REQUIRE(tile->test_sh_frame.valid);
+    REQUIRE(tile->test_sh_frame.bands == 4u);
+    REQUIRE(tile->test_sh_frame.divisor == 4u);
+    CHECK(tile->test_sh_frame.force);
+    uint32_t words[3] = {};
+    if (!cache(words)) { FAIL("SH cache readback"); return; }
+    CHECK(words[0] != 0u); // SH3 at bands 4: the defect left this 0.
+    CHECK(words[1] == 0u); // SH4 referenced at 3 evaluates fewer bands than its entry would hold.
+    CHECK(words[2] != 0u); // SH1 at bands 4.
+    // Read path: an entry off its phase keeps whatever the cache holds, a planted marker here;
+    // on its phase it is evaluated again. Four frames cover every phase of divisor 4.
+    const uint32_t marker = 0x00012345u;
+    uint32_t kept = 0, refreshed = 0;
+    for (int frame = 0; frame < 4; ++frame) {
+        const uint32_t plant[3] = { marker, 0u, marker };
+        if (rd->buffer_update(tile->_test_sh_color_cache(), 0, sizeof(plant), plant) != OK) { FAIL("SH cache marker"); return; }
+        if (!render() || !cache(words)) { FAIL("SH cache amortized frame"); return; }
+        if (tile->test_sh_frame.force) { continue; }
+        const uint32_t phase = tile->test_sh_frame.phase;
+        for (uint32_t i : {0u, 2u}) {
+            const bool due = (i + phase) % 4u == 0u;
+            CHECK((words[i] == marker) == !due);
+            (due ? refreshed : kept) += 1u;
+        }
+        CHECK(words[1] == 0u);
+    }
+    CHECK(kept > 0u);
+    CHECK(refreshed > 0u);
+}
 #endif
 
 

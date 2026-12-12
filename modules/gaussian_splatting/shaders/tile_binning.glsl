@@ -1532,7 +1532,11 @@ void main() {
     uint sh_phase = gs_get_sh_amortization_phase();
     bool sh_force_update = gs_get_sh_amortization_force_update();
     vec3 sh_color = vec3(0.0);
-    bool use_cache = sh_divisor > 1u && gs_sh_cache_allowed(chunk_sh_limit, gs_get_sh_band_level());
+    // The cache is per physical Gaussian and shared by every reference to it (PR #1205). Every user
+    // must evaluate the same colour: the configured band, clamped to the bands this Gaussian stores.
+    // Comparing against the configured band alone kept SH3 content out of the cache at bands 4 (#1678).
+    uint sh_cache_band = min(gs_get_sh_band_level(), gaussian_sh_stored_band(g.sh_metadata));
+    bool use_cache = sh_divisor > 1u && gs_sh_cache_allowed(chunk_sh_limit, sh_cache_band);
     bool update_sh = !use_cache || sh_force_update;
     uint cached_color = 0u;
     if (use_cache && !sh_force_update) {

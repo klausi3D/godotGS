@@ -16,6 +16,18 @@ uint gs_sh_high_count(uint high, uint first, uint encoded) {
     uint offset = gs_sh_first_count(first, encoded);
     return min(high, min(encoded - offset, 21u));
 }
+// Lowest band at which evaluate_sh_with_bands() reads every stored term (#1678). Lower basis
+// entries do not depend on the requested band and absent terms add nothing, so any band at or
+// above it gives the same colour. 0 when the encoding is unsupported (DC only).
+uint gs_sh_stored_band(uint first, uint high, uint encoded, uint supported) {
+    if (supported == 0u) return 0u;
+    uint first_count = gs_sh_first_count(first, encoded);
+    uint high_count = gs_sh_high_count(high, first, encoded);
+    if (high_count == 0u) return first_count == 0u ? 0u : 1u;
+    if (high_count <= 5u) return 2u;
+    if (high_count <= 12u) return 3u;
+    return 4u;
+}
 
 void gs_compute_real_sh_basis(vec3 dir, uint max_band, GS_SH_OUT float basis[25]) {
     for (int i = 0; i < 25; i++) basis[i] = 0.0;
