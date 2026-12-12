@@ -1960,6 +1960,25 @@ bool GaussianSplatNodeRendererHelper::can_apply_renderer_settings() const {
         return false;
     }
 
+    // A renderer that a GaussianSplatWorld3D submission feeds belongs to that
+    // world: its contract (apply_world_submission_contract) sets max_splats,
+    // LOD, frustum culling, async upload and the streaming overrides, and no
+    // node may hold the settings lease while it is live. The check below cannot
+    // say this on its own: it infers the owner from the renderer's resident
+    // GaussianData, which only an in-memory world installs. A paged V4 world
+    // (and a file-backed one) carries none, so an object node next to it used
+    // to claim the lease and write its quality preset's max_splat_count
+    // (Balanced: 500000) over the world's cap every frame. Releasing here also
+    // covers the object-first order: the lease the node took while it was
+    // alone is dropped on the first apply after the world submits, and it is
+    // claimable again once the world's submission is gone.
+    if (GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
+        if (director->has_world_submission_for_renderer(owner.renderer.ptr())) {
+            _release_renderer_settings_owner(renderer_id, node_id);
+            return false;
+        }
+    }
+
     const auto &scene_state = owner.renderer->get_scene_state();
     if (scene_state.gaussian_data.is_valid()) {
         const bool owns_scene_data = owner.renderer_data.is_valid() && scene_state.gaussian_data == owner.renderer_data;
