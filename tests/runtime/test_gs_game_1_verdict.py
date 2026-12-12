@@ -58,7 +58,8 @@ def identity(changed=0):
                       "drawn_digest_before": "abc", "drawn_digest_after": "abc",
                       "frames_compared": 2, "baseline_sha256": "baseline",
                       "comparisons": [{"changed_pixels": changed, "image_sha256": "image"}, {"changed_pixels": 0, "image_sha256": "image"}], "changed_frames": changed,
-                      "upload_hold_after": False, "effective_sh_divisor": [max(d, 1)] * 2} for d in (8, 0)],
+                      "upload_hold_after": False, "effective_sh_divisor": [max(d, 1)] * 2,
+                      "baseline_stability": {"stable": True, "readbacks": 2, "sha256": "baseline"}} for d in (8, 0)],
             "path_dependence": {"first_visit_digest": "first", "first_visit_nodes": [2, 4],
                                 "conditioned_digest": "abc", "conditioned_nodes": [2], "differs": True,
                                 "first_visit_settled": True, "conditioned_settled": True,
@@ -79,9 +80,11 @@ def c1(mismatched=0):
     nodes = [{"node": 2, "splats": 4, "pages": 1, "read": 4, "compared": 3, "mismatched": mismatched,
               "first_unevaluated": 1, "first_only": 0, "neither_evaluated": 0, "max_quanta": [mismatched, 0, 0], "same_pages": True},
              {"node": 3, "splats": 2, "pages": 1, "read": 2, "compared": 1, "mismatched": 0,
-              "first_unevaluated": 0, "first_only": 1, "neither_evaluated": 0, "max_quanta": [0, 0, 0], "same_pages": True}]
+              "first_unevaluated": 0, "first_only": 0, "neither_evaluated": 1, "max_quanta": [0, 0, 0], "same_pages": True}]
     return {"oracle": V.C1_ORACLE, "divisor": 8, "crossfade": True, "readmitted_fades": [0.5, 1.0], "fade_pairs": 0,
             "hold_release": {"released": True}, "native_first_frame": first, "native_reference_frame": reference,
+            "precondition": {"met": True, "reason": "", "vacate": {"vacated_pages": [7, 9, 11]},
+                             "readmitted_pages": [7, 9], "uncovered_pages": []},
             "comparison": {"tolerance_quanta": 0, "page_splats": 1024, "nodes": nodes, "mismatch_samples": []}}
 
 
@@ -222,6 +225,25 @@ class VerdictTests(unittest.TestCase):
             r["rows"]["W1"]["measurement"]["arms"][0][field] = value
             self.assertNotEqual(self.evaluate(r)["rows"]["W1"]["state"], "PASS", field)
 
+    def test_w1_baseline_must_be_stable_at_the_static_camera(self):
+        # Lane C1 (#1678): the divisor-0 arm's first image after the reload differed by
+        # 434 px from the next ones. A baseline that never repeats is a changed frame.
+        for arm in (0, 1):
+            for value, expected in ((None, "NOT_RUN"), ({"stable": False, "readbacks": 9, "last_sha256": ["a", "b"]}, "FAIL"),
+                                    ({"stable": True, "readbacks": 2, "sha256": "other"}, "INVALID"),
+                                    ({"stable": True, "readbacks": 2}, "NOT_RUN"), ({"readbacks": 2}, "NOT_RUN")):
+                with self.subTest(arm=arm, value=value):
+                    r = record()
+                    a = r["rows"]["W1"]["measurement"]["arms"][arm]
+                    if value is None:
+                        a.pop("baseline_stability")
+                    else:
+                        a["baseline_stability"] = value
+                    out = self.evaluate(r)["rows"]["W1"]
+                    self.assertEqual(out["state"], expected)
+                    if expected == "FAIL":
+                        self.assertEqual(out["measurement"]["unstable_baseline_divisors"], [(8, 0)[arm]])
+
     def test_w1_path_dependence_is_required_and_reported_never_a_pass(self):
         # Run 48600903860: the first pose-A visit drew 62 nodes, every return 64. The
         # baseline follows a conditioning churn; the first visit stays on record.
@@ -290,8 +312,8 @@ class VerdictTests(unittest.TestCase):
         out = self.evaluate()["rows"]["C1"]
         self.assertEqual(out["state"], "PASS")
         self.assertEqual((out["measurement"]["compared"], out["measurement"]["mismatched"]), (4, 0))
-        # Entries only the first frame evaluated are not compared, but visible.
-        self.assertEqual((out["measurement"]["first_only"], out["measurement"]["neither_evaluated"]), (1, 0))
+        # Entries neither pass evaluated are not compared, but visible.
+        self.assertEqual((out["measurement"]["first_only"], out["measurement"]["neither_evaluated"]), (0, 1))
         self.assertEqual(out["measurement"]["tolerance_quanta"], 0)
         self.assertEqual(V.C1_TOLERANCE_QUANTA, 0)
         r = record()
@@ -363,7 +385,16 @@ class VerdictTests(unittest.TestCase):
             "bands_absent": (lambda m: ref(m)["sh_frame"].pop("bands"), "NOT_RUN"),
             "off_pose_frames": (lambda m: first(m).update(off_pose_readmission_frames=1), "NOT_RUN"),
             "off_pose_unrecorded": (lambda m: first(m).pop("off_pose_readmission_frames"), "NOT_RUN"),
-            "first_only_unrecorded": (lambda m: node(m, 1).pop("first_only"), "NOT_RUN"),        }
+            "first_only_unrecorded": (lambda m: node(m, 1).pop("first_only"), "NOT_RUN"),
+            # Decision 2026-12-12 (#1678 phase 2): precondition and stale first-only entries.
+            "first_only_stale": (lambda m: node(m, 1).update(first_only=1, neither_evaluated=0), "FAIL"),
+            "precondition_absent": (lambda m: m.pop("precondition"), "NOT_RUN"),
+            "precondition_unmet": (lambda m: m["precondition"].update(met=False, reason="uncovered"), "NOT_RUN"),
+            "precondition_met_absent": (lambda m: m["precondition"].pop("met"), "NOT_RUN"),
+            "precondition_vacate_absent": (lambda m: m["precondition"].pop("vacate"), "NOT_RUN"),
+            "precondition_nothing_vacated": (lambda m: m["precondition"]["vacate"].update(vacated_pages=[]), "NOT_RUN"),
+            "precondition_uncovered": (lambda m: m["precondition"]["vacate"].update(vacated_pages=[7]), "INVALID"),
+        }
         for name, (mutate, expected) in mutations.items():
             with self.subTest(mutation=name):
                 r = record()

@@ -489,6 +489,41 @@ class ContractTests(unittest.TestCase):
         verdict = (ROOT / "tests/runtime/gs_game_1_verdict.py").read_text(encoding="utf-8")
         self.assertIn('C1_ORACLE = "sh_cache_first_readmission_vs_fresh_evaluation"', verdict)
 
+    def test_c1_precondition_and_w1_stable_baseline(self):
+        # Decision 2026-12-12 (#1678 phase 2). Run 48914156538: the C1 control read only
+        # sentinel zeros on the readmitted pages; the precondition comes through the normal
+        # route (evict drawn tenants just before readmission) and is checked, never assumed.
+        identity = self._harness_function("_identity")
+        vacate_call = "vacate = await _vacate_drawn_pages(before_ids, _pages(before, before_ids))"
+        self.assertIn(vacate_call, identity)
+        self.assertLess(identity.index("var churn = await _churn(before)"), identity.index(vacate_call))
+        self.assertLess(identity.index(vacate_call), identity.index('_native("_test_gs_game_1_image_request", [churn["evicted_nodes"], target_pose])'))
+        self.assertIn('"precondition": _c1_precondition(vacate, sh_first)}', identity)
+        unmet = 'c1["not_run_reason"] = "C1 precondition unmet: %s" % c1["precondition"]["reason"]'
+        self.assertLess(identity.index(unmet), identity.index('c1["comparison"] = _c1_compare(sh_first, sh_reference)'))
+        vacate = self._harness_function("_vacate_drawn_pages")
+        for text in ("if not node[\"resident\"] or id in drawn_now or id in ids or not _drawn_tenancy.has(id):",
+                     "pages != _drawn_tenancy[id] or pages.any(func(p): return p in old_pages)",
+                     'await _native("_test_gs_game_1_evict", [candidates])', "var settled = await _settle()"):
+            self.assertIn(text, vacate)
+        self.assertNotIn("buffer_update", vacate)
+        precondition = self._harness_function("_c1_precondition")
+        self.assertIn('out["met"] = true', precondition)
+        self.assertLess(precondition.index("elif not uncovered.is_empty():"), precondition.index('out["met"] = true'))
+        churn = self._harness_function("_churn")
+        self.assertLess(churn.index('var obs = await _native("_test_gs_game_1_observe")'), churn.index("_note_drawn_tenancy(obs)"))
+        # W1: the baseline is two identical consecutive readbacks, bound by the deadline.
+        self.assertIn("var baseline = await _stable_image()", identity)
+        self.assertIn('"baseline_stability": baseline["proof"]', identity)
+        stable = self._harness_function("_stable_image")
+        self.assertIn("if previous != null and sha == previous_sha and Time.get_ticks_msec() - start <= DEADLINE_MS:", stable)
+        self.assertIn('return {"image": previous, "proof": {"stable": false', stable)
+        # Product fix: the update frame draws the stored (unpacked) colour.
+        binning = (ROOT / "modules/gaussian_splatting/shaders/tile_binning.glsl").read_text(encoding="utf-8")
+        update = binning.split("        if (use_cache) {\n", 1)[1].split("GS_DEBUG_INCREMENT(sh_cache_updates);", 1)[0]
+        self.assertIn("sh_color_cache.colors[gaussian_idx] = packed_sh;", update)
+        self.assertIn("sh_color = gs_unpack_color_r11g11b10(packed_sh);", update)
+
     def test_w1_baseline_follows_a_conditioning_churn_and_keeps_the_first_visit(self):
         # Run 48600903860: first pose-A visit 62 nodes (bc47...), every return 64
         # (5b6b...). The first visit is recorded beside the conditioned baseline.

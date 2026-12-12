@@ -270,6 +270,16 @@ def c1_sh_oracle(m):
         pages[label] = {n["node"]: sequence(n, "pages") for n in nodes}
     if pages["first"] != pages["reference"]:
         raise Missing("C1 readmitted nodes moved pages between the first frame and the fresh evaluation")
+    # Precondition (run 48914156538): the readmitted pages must hold a drawn node's SH
+    # entries before readmission, or no invalidation defect can show (the control stayed
+    # green on sentinel zeros). Recomputed from the raw page lists, never taken on trust.
+    precondition = field(m, "precondition")
+    if truth(precondition, "met") is not True:
+        raise Missing(f"C1 precondition unmet: {precondition.get('reason') or 'no reason recorded'}")
+    vacated = set(sequence(field(precondition, "vacate"), "vacated_pages"))
+    landed = {p for node_pages in pages["first"].values() for p in node_pages}
+    if not landed <= vacated:
+        raise Invalid(f"C1 precondition marked met, but pages {sorted(landed - vacated)[:8]} were not vacated by a drawn node")
     comparison = field(m, "comparison")
     if comparison.get("error"):
         raise Missing(f"C1 SH comparison refused: {comparison['error']}")
@@ -307,7 +317,10 @@ def c1_sh_oracle(m):
     if uncompared:
         raise Missing(f"C1 readmitted nodes without a compared SH entry: {uncompared}")
     # ADR §7 C1: 0 quanta between cached and fresh entries in the first frame after admission.
-    state = "PASS" if max(worst) <= C1_TOLERANCE_QUANTA and totals["mismatched"] == 0 else "FAIL"
+    # A value the first frame holds where the fresh pass evaluated nothing (first_only) was
+    # left by the pages' previous tenant: admission did not invalidate it (decision 2026-12-12).
+    state = "PASS" if (max(worst) <= C1_TOLERANCE_QUANTA and totals["mismatched"] == 0
+                       and totals["first_only"] == 0) else "FAIL"
     return state, {**totals, "max_quanta_rgb": worst, "tolerance_quanta": C1_TOLERANCE_QUANTA,
                    "nodes": len(rows), "first_frame": first["frame"], "reference_frame": reference["frame"],
                    "readmitted_fades": m.get("readmitted_fades"), "fade_pairs": m.get("fade_pairs"),
@@ -383,6 +396,7 @@ def judge(row, m, cap):
         if sorted(number(a, "divisor") for a in arms) != [0, 8]:
             raise Missing("W1 needs divisor 8 and amortization off")
         changed = []
+        unstable = []
         for a in arms:
             if a.get("upload_hold_after") is True:
                 raise Invalid("W1 arm measured while the C1 upload hold was still set")
@@ -420,9 +434,18 @@ def judge(row, m, cap):
                 raise Missing("W1 image readback absent")
             if observed_changed != count:
                 raise Invalid("W1 changed-frame counter disagrees with image comparisons")
+            # The baseline must be an image the static camera reproduces (two identical
+            # consecutive readbacks). One that never settles is a changed static frame.
+            stability = field(a, "baseline_stability")
+            if truth(stability, "stable"):
+                if field(stability, "sha256") != a["baseline_sha256"]:
+                    raise Invalid("W1 stable baseline is not the compared baseline")
+            else:
+                unstable.append(a["divisor"])
             changed.append(count)
-        # ADR §7 W1: **0 changed frames**, on both required arms.
-        return ("PASS" if max(changed) == 0 else "FAIL"), {"changed_frames": changed, "arms": arms}
+        # ADR §7 W1: **0 changed frames**, on both required arms, against a stable baseline.
+        state = "PASS" if max(changed) == 0 and not unstable else "FAIL"
+        return state, {"changed_frames": changed, "unstable_baseline_divisors": unstable, "arms": arms}
     if row == "W2":
         # A probe whose children do not move compares 0 px with 0 px (run
         # 45231549548: 270 m from pose A, outside the distance fade). Such a
