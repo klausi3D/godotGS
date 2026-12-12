@@ -562,10 +562,10 @@ func _run() -> void:
 		return
 	# 4b. A route over a limit that not even its root fits next to the 640x360 grid (half the bytes the 160x90 grid saves are
 	# taken off a frame without any pool): the re-pricing fails, the view is refused by name and draws nothing (this scene
-	# has no objects: the brake is empty). Review M2 of PR #1677 (round 1): the failed re-pricing keeps the grid of the view it
-	# was asked for (this same-size view); only a grid of another size is released (#1619 pattern), since the view's own grid is
-	# provisioned again at once. A smaller view then provisions a grid of its own size, the pool is priced next to it, and it
-	# draws again instead of being refused for good.
+	# has no objects: the brake is empty), and the failed re-pricing releases the tile grid (#1619 pattern): an empty brake runs
+	# no view that would provision it again (review M2 of PR #1677 keeps the requested view's grid only when the brake draws
+	# objects; owner decision 17, 2026-12-12). A smaller view then provisions a grid of its own size, the pool is priced next to it, and it draws again
+	# instead of being refused for good.
 	_renderer.test_set_hlod_route_limit_override(0)
 	_set_size(Vector2i(160, 90))
 	rows = await _run_frames(8, 4)
@@ -593,7 +593,7 @@ func _run() -> void:
 			return
 	_metrics["repriced_frames_over_limit"] = int(rows[-1]["repriced"]) - repriced_before
 	_metrics["grid_releases_over_limit"] = int(rows[-1]["grid_releases"]) - releases_before
-	if not _check(int(rows[-1]["repriced"]) > repriced_before and int(rows[-1]["grid_releases"]) == releases_before, "the over-limit route was not re-priced, or its failed re-pricing released the requested view's own grid (re-priced +%d, grid releases +%d)" % [int(rows[-1]["repriced"]) - repriced_before, int(rows[-1]["grid_releases"]) - releases_before]):
+	if not _check(int(rows[-1]["repriced"]) > repriced_before and int(rows[-1]["grid_releases"]) > releases_before, "the over-limit route was not re-priced or its failed re-pricing kept the grid (re-priced +%d, grid releases +%d)" % [int(rows[-1]["repriced"]) - repriced_before, int(rows[-1]["grid_releases"]) - releases_before]):
 		return
 	_set_size(Vector2i(160, 90))
 	rows = await _run_frames(12, 4)

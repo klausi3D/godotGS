@@ -3941,9 +3941,14 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // the next view provisions a grid of its own size, priced against G.
         // Review M2 (PR #1677 round 1): only a grid of another size than the view the frame asks for. The view's own grid is
         // provisioned again at once (and, released, re-priced at the safe 48 B/px with nothing measured), so releasing it
-        // gained nothing and kept the route from drawing even its objects.
-        if (state.hlod_frame_over_budget_repricing && tile_renderer_state.renderer.is_valid() &&
-                tile_renderer_state.renderer->get_provisioned_viewport() != state.hlod_requested_view_size) {
+        // gained nothing and kept the route from drawing even its objects. An empty brake (no objects either) runs no view that
+        // would provision it again: there the grid is released too, so that a smaller next view has room for its own grid and
+        // pool (owner decision 17, 2026-12-12; streaming-gpu-ci Streamed HLOD Resize Views 4b; the latch key is the requested
+        // view size, not the grid).
+        const bool empty_brake = state.hlod_emergency_brake_action == String(gs_hlod_route_exit::brake_action_name(gs_hlod_route_exit::BrakeAction::EMPTY));
+        // A grid already released (0, 0) is not released, nor counted, again.
+        const Vector2i grid = tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_provisioned_viewport() : Vector2i();
+        if (state.hlod_frame_over_budget_repricing && grid != Vector2i() && (empty_brake || grid != state.hlod_requested_view_size)) {
             tile_renderer_state.renderer->release_hlod_route_grid();
             ++state.hlod_repriced_grid_releases;
         }

@@ -1260,8 +1260,10 @@ no owner decision.
   frames on a streamed re-pricing; frame delay + 2 when a view grows over `G`, the third frame being
   the grid's warm-up), and every such frame is counted in `hlod_world_absent_frames`. The root is
   the minimal mandatory set; when not even the root fits, the attempt brakes to objects-only under
-  its own cause (counted, keyed). Only a tile grid of another size than the requested view is
-  released (`hlod_repriced_grid_releases`, the #1619 pattern).
+  its own cause (counted, keyed). A tile grid of another size than the requested view is released
+  (`hlod_repriced_grid_releases`, the #1619 pattern); the requested view's own grid only when the
+  brake draws nothing (no objects), because then no view provisions it again and a smaller next
+  view needs the room (owner decision 17, 2026-12-12).
 - **Objects in the retire window (owner decision 16, Option B).** Objects draw in every frame
   (decision 8). The world and the objects share one bundle, so a re-pricing releases them together,
   and objects-only priced against `G` minus all route bytes would not fit beside the retiring world.

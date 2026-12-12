@@ -1571,10 +1571,15 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= uint64_t(g), "route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", g);
 }
 
-// Review M2 / P-H2 (PR #1677 round 1): a route whose root does not fit G (no objects: every brake is empty) backs off in
-// publication attempts. The latch key holds only what changes from outside the attempt; the grid the failed re-pricing
-// releases and the instance generation the release resets are not in it, so the backoff grows past 1 and the candidate is not
-// rebuilt in every attempt. Mutation: the provisioned grid back in the key: the streak never exceeds 1, red.
+// Review M2 / P-H2 (PR #1677 round 1) and owner decision 17 (2026-12-12): a route whose root does not fit G (no objects: every
+// brake is empty) does not churn. Decision 17 lets the empty brake release the route's own grid (streaming-gpu-ci Streamed HLOD
+// Resize Views 4b), after which the series stops early and the backoff streak no longer grows; it replaced the round-1 assertion
+// "streak > 1" by the property itself: over N publication attempts at most log2(N) + 1 candidate attempts, at most one bundle
+// rebuild, and an attempt series that stops carries a named reason. Phase 1 (a limit under the route's live bytes): the empty
+// brake releases the grid, and the view is then refused by name (hlod_view_size_memory_limit): the series stops. Phase 2 (a limit
+// under what the route still holds after the release): the brake stands and the series backs off in publication attempts.
+// Mutations (measured): the backoff removed (a candidate attempt in every publication attempt): phase 2 red; the bundle rebuilt in
+// every attempt: red.
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a root over G without objects backs off and is not rebuilt in every attempt") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(false);
@@ -1592,27 +1597,69 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		Ref<GaussianSplatRenderer> renderer;
 		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
 	} clear_override{ renderer };
+	constexpr int FRAMES = 64;
 	const uint64_t builds = state.hlod_bundle_builds;
-	const uint64_t attempts = state.hlod_brake_latch_attempts;
-	const uint64_t retries = state.hlod_brake_retry_attempts;
-	const uint64_t releases = state.hlod_repriced_grid_releases;
-	uint64_t max_streak = 0;
-	renderer->test_set_hlod_route_limit_override(int64_t(state.hlod_route_ledger.live_bytes()) - 1);
-	for (int i = 0; i < 64; ++i) {
-		scene.tree->process(0.0);
-		renderer->render_scene_instance(&view.render);
-		advance_device_frame();
-		max_streak = MAX(max_streak, uint64_t(state.hlod_brake_latch_streak));
-	}
-	const uint64_t span = state.hlod_brake_latch_attempts - attempts;
-	const uint64_t tries = state.hlod_brake_retry_attempts - retries + 1u;
-	MESSAGE("M2: ", tries, " candidate attempts, ", state.hlod_bundle_builds - builds, " bundle builds, ", state.hlod_repriced_grid_releases - releases,
-			" grid releases in ", span, " publication attempts; latch streak max ", max_streak, ", brake ", state.hlod_emergency_brake_reason,
-			" (", state.hlod_emergency_brake_action, ")");
-	REQUIRE_MESSAGE(span >= 32u, "premise: only ", span, " publication attempts in 64 frames");
-	CHECK_MESSAGE(max_streak > 1u, "the backoff never passed its first step (streak ", max_streak, ")");
-	CHECK_MESSAGE(tries <= 8u, tries, " candidate attempts in ", span, " publication attempts (backoff 1, 2, 4 ... allows 8)");
-	CHECK_MESSAGE(state.hlod_bundle_builds - builds <= 8u, (state.hlod_bundle_builds - builds), " bundle builds in ", span, " publication attempts");
+	struct Series {
+		uint64_t publications = 0;
+		uint64_t candidates = 0;
+		uint64_t builds = 0;
+		uint32_t max_streak = 0;
+	};
+	// A candidate attempt is the first brake of a series (the limit override is a new latch key: the series starts with the
+	// phase) or a retry after the backoff; a frame the latch waits, or a hold that draws what it holds, is none.
+	const auto run_phase = [&](int64_t p_limit) {
+		Series series;
+		const uint64_t publications = state.hlod_brake_latch_attempts;
+		const uint64_t phase_builds = state.hlod_bundle_builds;
+		uint64_t retries = state.hlod_brake_retry_attempts;
+		uint32_t streak = 0;
+		renderer->test_set_hlod_route_limit_override(p_limit);
+		for (int i = 0; i < FRAMES; ++i) {
+			scene.tree->process(0.0);
+			renderer->render_scene_instance(&view.render);
+			advance_device_frame();
+			const uint32_t streak_now = state.hlod_brake_latch_streak;
+			if (state.hlod_brake_retry_attempts != retries || (streak == 0 && streak_now > 0)) { ++series.candidates; }
+			retries = state.hlod_brake_retry_attempts;
+			streak = streak_now;
+			series.max_streak = MAX(series.max_streak, streak_now);
+		}
+		series.publications = state.hlod_brake_latch_attempts - publications;
+		series.builds = state.hlod_bundle_builds - phase_builds;
+		return series;
+	};
+	const auto log2_bound = [](uint64_t p_n) {
+		uint64_t bound = 1;
+		while (p_n > 1) {
+			p_n >>= 1;
+			++bound;
+		}
+		return bound;
+	};
+	// Phase 1: the series stops, by name.
+	const Series stopped = run_phase(int64_t(state.hlod_route_ledger.live_bytes()) - 1);
+	const String stop_reason = state.hlod_reason;
+	const uint32_t stop_streak = state.hlod_brake_latch_streak;
+	MESSAGE("M2 phase 1: ", stopped.candidates, " candidate attempts, ", stopped.builds, " bundle builds in ", stopped.publications,
+			" publication attempts; latch streak max ", stopped.max_streak, ", at the end ", stop_streak, ", reason ", stop_reason);
+	REQUIRE_MESSAGE(stopped.publications >= uint64_t(FRAMES), "premise: only ", stopped.publications, " publication attempts in ", FRAMES, " frames");
+	CHECK_MESSAGE(stopped.candidates <= log2_bound(stopped.publications), stopped.candidates, " candidate attempts in ", stopped.publications,
+			" publication attempts (at most ", log2_bound(stopped.publications), ")");
+	CHECK_MESSAGE(stop_streak == 0u, "decision 17: the released grid did not stop the series (streak ", stop_streak, ")");
+	CHECK_MESSAGE(stop_reason == "hlod_view_size_memory_limit", "the stopped series carries no named reason: '", stop_reason, "'");
+	CHECK_MESSAGE(!state.hlod_frame_active, "the view drew a world over its limit");
+	// Phase 2: the brake stands; the series backs off. Premise for the backoff mutation: the series is still running at the end.
+	const Series backing_off = run_phase(int64_t(state.hlod_route_ledger.live_bytes()) - 1);
+	MESSAGE("M2 phase 2: ", backing_off.candidates, " candidate attempts, ", backing_off.builds, " bundle builds in ", backing_off.publications,
+			" publication attempts; latch streak max ", backing_off.max_streak, ", brake ", state.hlod_emergency_brake_reason, " (",
+			state.hlod_emergency_brake_action, ")");
+	REQUIRE_MESSAGE(backing_off.publications >= uint64_t(FRAMES), "premise: only ", backing_off.publications, " publication attempts in ", FRAMES, " frames");
+	CHECK_MESSAGE(state.hlod_brake_latch_streak > 0u, "premise: the brake of phase 2 did not stand (streak 0, reason ", state.hlod_reason, ")");
+	CHECK_MESSAGE(!state.hlod_emergency_brake_reason.is_empty(), "the standing brake carries no named reason");
+	CHECK_MESSAGE(backing_off.candidates <= log2_bound(backing_off.publications), backing_off.candidates, " candidate attempts in ",
+			backing_off.publications, " publication attempts (at most ", log2_bound(backing_off.publications), ")");
+	CHECK_MESSAGE(state.hlod_bundle_builds - builds <= 1u, (state.hlod_bundle_builds - builds), " bundle builds in ",
+			stopped.publications + backing_off.publications, " publication attempts (at most one rebuild)");
 }
 
 // Review H2 (PR #1677 round 1, scope): F prices one route view. A second route view of another size in the same frame is
