@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `192` documented functions, `41` undocumented functions, `84` documented uniform fields, `102` undocumented uniform fields.
+Coverage summary: `194` documented functions, `41` undocumented functions, `84` documented uniform fields, `102` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -1042,6 +1042,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td><pre><code>gs_sh_first_count(uint first, uint encoded)</code></pre></td>
       <td>Compact packing places higher terms immediately after the stored first prefix.</td>
     </tr>
+    <tr>
+      <td><pre><code>gs_sh_stored_band(uint first, uint high, uint encoded, uint supported)</code></pre></td>
+      <td>Lowest band at which evaluate_sh_with_bands() reads every stored term (#1678). Lower basis entries do not depend on the requested band and absent terms add nothing, so any band at or above it gives the same colour. 0 when the encoding is unsupported (DC only).</td>
+    </tr>
   </tbody>
 </table>
 
@@ -1091,6 +1095,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>evaluate_sh_with_bands(Gaussian g, vec3 view_dir, uint sh_band_level)</code></pre></td>
       <td>Evaluate SH color with configurable band level sh_band_level: 0=DC only, 1=1st order, 2=2nd order, 3=3rd order, 4=4th order</td>
+    </tr>
+    <tr>
+      <td><pre><code>gaussian_sh_stored_band(uint meta)</code></pre></td>
+      <td>The band this Gaussian's colour stops changing at; see gs_sh_stored_band() (#1678).</td>
     </tr>
     <tr>
       <td><pre><code>evaluate_sh_1st_order(Gaussian g, vec3 view_dir)</code></pre></td>

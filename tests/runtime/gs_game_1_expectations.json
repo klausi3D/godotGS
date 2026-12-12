@@ -39,7 +39,7 @@
     },
     "C1": {
       "source": "docs/architecture/adr-dynamics-on-hlod.md §7 C1",
-      "threshold_verbatim": "0 changed pixels in the first frame after admission",
+      "threshold_verbatim": "0 R11G11B10 quanta between cached and fresh entries in the first frame after admission",
       "control_verbatim": "invalidation switched off"
     },
     "R1": {

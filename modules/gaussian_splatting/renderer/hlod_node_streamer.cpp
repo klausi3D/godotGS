@@ -630,6 +630,12 @@ Error HlodNodeStreamer::_test_set_upload_hold(bool p_hold) {
 	return OK;
 }
 
+bool HlodNodeStreamer::_test_upload_hold() const {
+	if (ledger.is_null()) { return false; }
+	MutexLock lock(ledger->mutex);
+	return ledger->control.hold_uploads;
+}
+
 Error HlodNodeStreamer::_test_set_control(const TestControl &p_control) {
 	if (ledger.is_null() || !active) { return ERR_UNAVAILABLE; }
 	if (p_control.cpu_upload_sink && (test_metadata.size() != data->nodes.size() || test_quantization.size() != data->nodes.size())) {

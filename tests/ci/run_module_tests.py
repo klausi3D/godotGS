@@ -49,6 +49,8 @@ HLOD_S1B_QUALITY_TEST_SCRIPT = ROOT / "tests" / "runtime" / "hlod_s1b_quality" /
 WORLD_MANIFEST_VERIFIER_TEST_SCRIPT = ROOT / "tests" / "runtime" / "flythrough" / "test_verify_world_manifest.py"
 # L5: the local real-scan world tool must never delete or overwrite a read-only scan.
 REALSCAN_WORLD_TOOL_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_realscan_world.py"
+# Lane D: the dispatch-only CPU batch workflow stays dispatch-only, CPU-runner-only and injection-free.
+CPU_BATCH_WORKFLOW_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_cpu_batch_workflow.py"
 CULL_SIGNATURE_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_cull_signature_parity.py"
 CULL_SIGNATURE_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_check_cull_signature_parity.py"
 METRIC_RESET_PARITY_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_metric_reset_parity.py"
@@ -1252,6 +1254,20 @@ def _run_realscan_world_tool_tests() -> tuple[bool, list[str]]:
     )
     if completed is None:
         return False, output_lines + ["Real-scan world tool tests have no complete, nonempty success summary without skips."]
+    return True, output_lines
+
+
+def _run_cpu_batch_workflow_tests() -> tuple[bool, list[str]]:
+    """Static contract of cpu_batch.yml and its helper (mutation-checked); no runner, no binary."""
+    script = CPU_BATCH_WORKFLOW_TEST_SCRIPT
+    if not script.is_file():
+        return False, [f"Missing CPU batch workflow test script: {script.relative_to(ROOT)}"]
+    code, out, err = _run_command([sys.executable, "-B", str(script)])
+    output_lines = [line for line in (out + err).splitlines() if line.strip()]
+    if code != 0:
+        return False, output_lines or [f"CPU batch workflow tests failed with exit code {code}."]
+    if re.search(r"(?m)^Ran ([1-9][0-9]*) tests? in [0-9.]+s\r?\n\r?\nOK\Z", (out + "\n" + err).rstrip("\r\n")) is None:
+        return False, output_lines + ["CPU batch workflow tests have no complete, nonempty success summary without skips."]
     return True, output_lines
 
 
@@ -4586,6 +4602,11 @@ def _run_required_message_guards() -> int | None:
             _run_realscan_world_tool_tests,
             "Real-scan world tool tests failed.",
             "Real-scan world tool tests passed (compose, bake and load mocked; no scan exercised).",
+        ),
+        (
+            _run_cpu_batch_workflow_tests,
+            "CPU batch workflow contract tests failed.",
+            "CPU batch workflow contract tests passed (static workflow and helper; nothing dispatched).",
         ),
     )
     for runner, failure_summary, success_summary in required_guards:
