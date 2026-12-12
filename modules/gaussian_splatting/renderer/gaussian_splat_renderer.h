@@ -897,8 +897,16 @@ public:
         Array absent_nodes;
         Transform3D pose;
         static void readback(const Vector<uint8_t> &p_bytes, const Ref<GameImageObservation> &p_box);
+        static void sh_readback(const Vector<uint8_t> &p_bytes, const Ref<GameImageObservation> &p_box);
     };
     Ref<GameImageObservation> test_game_image;
+    // GS-GAME-1 C1 (ADR §7, owner decision 2026-12-11): the fresh SH evaluation of the first readmission frame's
+    // nodes, read in the frame that consumed a full cache refresh at the same pose.
+    Ref<GameImageObservation> test_game_sh_reference;
+    Dictionary _test_gs_game_1_sh_reference_request(const Transform3D &p_pose);
+    Dictionary _test_gs_game_1_sh_poll(bool p_reference);
+    void _test_gs_game_1_publish_sh_reference(const RasterStageOutput &p_output);
+    String _test_gs_game_1_sh_snapshot(Dictionary &r_out, const Array &p_nodes, RID &r_cache, uint32_t &r_bytes);
     RID test_game_capture_buffer;
     GaussianSplatting::BufferOwnership test_game_capture_owner;
     uint32_t test_game_capture_epoch = 0;

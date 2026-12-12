@@ -778,6 +778,15 @@ private:
 	bool _upload_param_buffer(float p_overlap_keep_ratio) {
 		TileRenderParamsGPU params_gpu = renderer.params_builder.build_params(params, initial_overlap_record_count,
 				resolved_total_gaussians, resource_device, p_overlap_keep_ratio);
+#ifdef TESTS_ENABLED
+		// GS-GAME-1 C1 names the frame whose SH cache it reads by this record.
+		renderer.test_sh_frame.valid = true;
+		renderer.test_sh_frame.serial = renderer.frame_state.current_frame_serial;
+		renderer.test_sh_frame.bands = uint32_t(params_gpu.sh_config[0]);
+		renderer.test_sh_frame.divisor = uint32_t(params_gpu.sh_config[1]);
+		renderer.test_sh_frame.phase = uint32_t(params_gpu.sh_config[2]);
+		renderer.test_sh_frame.force = params_gpu.sh_config[3] != 0.0f;
+#endif
 
 		uint32_t param_hash = hash_murmur3_buffer(&params_gpu, int(sizeof(TileRenderParamsGPU)));
 		const RID param_buffer = renderer.uniform_buffers.param_uniform_buffer;
@@ -4170,6 +4179,15 @@ TileRenderer::HlodOverlapGrowth TileRenderer::ensure_hlod_overlap_capacity(uint3
     global_sort_resources.ensure_resources(needed, false, padded);
     return _hlod_overlap_capacity_usable(needed) ? HlodOverlapGrowth::GREW : HlodOverlapGrowth::ALLOCATION_FAILED;
 }
+
+#ifdef TESTS_ENABLED
+bool TileRenderer::_test_refresh_sh_cache() {
+    if (!render_settings.enable_sh_amortization || !sh_cache_buffers.sh_color_cache.is_valid() ||
+            !sh_cache_buffers.clear_color_cache(_get_resource_device())) { return false; }
+    sh_cache_needs_full_update = true;
+    return true;
+}
+#endif
 
 void TileRenderer::invalidate_sh_color_cache_range(uint32_t p_first_record, uint32_t p_record_count) {
     // The streamer's synchronous content-range hook runs before the upload and

@@ -30,10 +30,14 @@ W2_MIN_CHILD_DISPLACEMENT_PX = 1.0
 # Rows the harness measures after C1's readmission window opened; each records the
 # upload hold as observed after its group (gs_game_1_harness.gd _stamp_hold).
 HOLD_STAMPED_ROWS = ("W1", "W2", "W3", "W4", "O2", "L1", "L2", "R1", "R2", "R3")
-# Below this weight the selection drops an old-configuration node rather than drawing
-# it (kFadeMinWeight, lod/hlod_runtime_selection.h): a readmitted node at or below it
-# puts no pixels on screen, so C1 would compare nothing.
-C1_MIN_READMITTED_FADE = 1.0 / 64.0
+# ADR §7 C1 is a data oracle (owner decision 2026-12-11): SH cache entries of the
+# readmitted nodes in the first frame after admission versus a fresh evaluation of
+# the same records at the same pose. Both are gs_pack_color_r11g11b10 of the same
+# evaluate_sh_with_bands inputs (tile_binning.glsl), so the R11G11B10 rounding is the
+# same on both sides and cancels: the tolerance is 0 quanta, not a chosen margin.
+C1_ORACLE = "sh_cache_first_readmission_vs_fresh_evaluation"
+C1_TOLERANCE_QUANTA = 0
+C1_DIVISOR = 8
 # P1 frames are the intervals between consecutive post_draw boundaries (#1552), so
 # every cost of a game frame, the harness's own bookkeeping included, lands in
 # exactly one sample. frame_ms comes from integer microsecond ticks: per frame only
@@ -208,6 +212,121 @@ def w1_path_dependence(m):
             "arm_baselines_equal_conditioned": [b == conditioned for b in baselines]}
 
 
+def c1_sh_frame(frame, label):
+    """The binning parameters the frame's EMIT pass used, recorded in that frame."""
+    sh = field(frame, "sh_frame")
+    if truth(sh, "valid") is not True:
+        raise Missing(f"C1 {label} frame recorded no SH binning parameters")
+    if number(sh, "serial", positive=True) != number(sh, "current_serial", positive=True) \
+            or sh["serial"] != number(frame, "frame", positive=True):
+        raise Missing(f"C1 {label} SH cache read is not from the frame whose parameters it names")
+    if number(sh, "divisor") != C1_DIVISOR:
+        raise Missing(f"C1 {label} frame ran SH amortization at divisor {sh['divisor']}, not {C1_DIVISOR}")
+    return sh
+
+
+def c1_sh_oracle(m):
+    """ADR §7 C1: the readmitted nodes' SH cache in the first frame after admission
+    equals a fresh evaluation of the same records at the same pose. 0 compared
+    entries, a missing node or a frame that is not the named one is NOT_RUN."""
+    if m.get("oracle") != C1_ORACLE:
+        raise Missing("C1 SH cache data oracle absent")
+    if truth(m, "crossfade") is not True:
+        raise Missing("C1 measured with the cross-fade off; only the game default (on) counts")
+    first = field(m, "native_first_frame")
+    reference = field(m, "native_reference_frame")
+    readmitted = sequence(first, "first_readmitted_nodes")
+    if not set(readmitted) <= set(sequence(first, "absent_at_arm")):
+        raise Invalid("C1 readmission not a previously absent target")
+    if truth(first, "upload_hold") is not True or truth(reference, "upload_hold") is not True:
+        raise Missing("C1 residency hold absent between the first frame and the fresh evaluation")
+    # A target node drawn at another pose before the answered frame evaluated SH
+    # there first; the answered frame is then not the first after admission.
+    off_pose = number(first, "off_pose_readmission_frames")
+    if off_pose > 0:
+        raise Missing(f"C1 readmitted nodes were drawn in {off_pose} frame(s) away from the target pose first")
+    first_sh = c1_sh_frame(first, "first readmission")
+    # A forced full refresh in the first frame re-evaluates every entry whatever the
+    # invalidation did, so that frame cannot show a stale entry.
+    if truth(first_sh, "force") is not False:
+        raise Missing("C1 first readmission frame ran a forced full SH refresh; admission invalidation not observable")
+    reference_sh = c1_sh_frame(reference, "fresh evaluation")
+    if truth(reference_sh, "force") is not True:
+        raise Missing("C1 fresh evaluation frame did not run the full SH refresh")
+    # Another SH degree evaluates other bands: not the same evaluation.
+    if number(first_sh, "bands") != number(reference_sh, "bands"):
+        raise Missing(f"C1 SH bands differ: first {first_sh['bands']}, fresh evaluation {reference_sh['bands']}")
+    if reference["frame"] <= first["frame"]:
+        raise Missing("C1 fresh evaluation did not follow the first readmission frame")
+    if truth(reference, "same_pose") is not True:
+        raise Missing("C1 fresh evaluation not at the first readmission frame's pose")
+    if not isinstance(reference.get("undrawn_nodes"), list) or reference["undrawn_nodes"]:
+        raise Missing(f"C1 readmitted nodes not drawn in the fresh evaluation: {reference.get('undrawn_nodes')}")
+    pages = {}
+    for label, frame in (("first", first), ("reference", reference)):
+        nodes = sequence(frame, "sh_nodes")
+        if sorted(number(n, "node") for n in nodes) != sorted(readmitted):
+            raise Missing(f"C1 {label} SH read does not cover exactly the readmitted nodes")
+        pages[label] = {n["node"]: sequence(n, "pages") for n in nodes}
+    if pages["first"] != pages["reference"]:
+        raise Missing("C1 readmitted nodes moved pages between the first frame and the fresh evaluation")
+    # Precondition (run 48914156538): the readmitted pages must hold a drawn node's SH
+    # entries before readmission, or no invalidation defect can show (the control stayed
+    # green on sentinel zeros). Recomputed from the raw page lists, never taken on trust.
+    precondition = field(m, "precondition")
+    if truth(precondition, "met") is not True:
+        raise Missing(f"C1 precondition unmet: {precondition.get('reason') or 'no reason recorded'}")
+    vacated = set(sequence(field(precondition, "vacate"), "vacated_pages"))
+    landed = {p for node_pages in pages["first"].values() for p in node_pages}
+    if not landed <= vacated:
+        raise Invalid(f"C1 precondition marked met, but pages {sorted(landed - vacated)[:8]} were not vacated by a drawn node")
+    comparison = field(m, "comparison")
+    if comparison.get("error"):
+        raise Missing(f"C1 SH comparison refused: {comparison['error']}")
+    if number(comparison, "tolerance_quanta") != C1_TOLERANCE_QUANTA:
+        raise Invalid(f"C1 harness tolerance {comparison['tolerance_quanta']} is not the documented {C1_TOLERANCE_QUANTA}")
+    rows = sequence(comparison, "nodes")
+    if sorted(number(r, "node") for r in rows) != sorted(readmitted):
+        raise Missing("C1 comparison does not cover exactly the readmitted nodes")
+    # Disjoint classes of the records read: compared (both evaluated), first_unevaluated
+    # (only the fresh pass), first_only (only the first frame; reported, no fresh value
+    # to compare with) and neither_evaluated.
+    totals = {"compared": 0, "mismatched": 0, "first_unevaluated": 0, "first_only": 0, "neither_evaluated": 0}
+    worst = [0, 0, 0]
+    unread, uncompared = [], []
+    for r in rows:
+        if truth(r, "same_pages") is not True:
+            raise Missing(f"C1 node {r['node']} pages differ between the compared reads")
+        if number(r, "read") != number(r, "splats", positive=True):
+            unread.append(r["node"])
+        if number(r, "compared") == 0:
+            uncompared.append(r["node"])
+        if number(r, "mismatched") > r["compared"]:
+            raise Invalid(f"C1 node {r['node']} mismatches exceed compared entries")
+        if r["compared"] + number(r, "first_unevaluated") + number(r, "first_only") \
+                + number(r, "neither_evaluated") != r["read"]:
+            raise Invalid(f"C1 node {r['node']} entry counts do not add up to the records read")
+        for key in totals:
+            totals[key] += r[key]
+        quanta = numbers(r, "max_quanta")
+        if len(quanta) != 3 or (r["mismatched"] == 0) != (max(quanta) == 0):
+            raise Invalid(f"C1 node {r['node']} max_quanta disagrees with its mismatch count")
+        worst = [max(w, q) for w, q in zip(worst, quanta)]
+    if unread:
+        raise Missing(f"C1 SH cache entries not read for every record of nodes {unread}")
+    if uncompared:
+        raise Missing(f"C1 readmitted nodes without a compared SH entry: {uncompared}")
+    # ADR §7 C1: 0 quanta between cached and fresh entries in the first frame after admission.
+    # A value the first frame holds where the fresh pass evaluated nothing (first_only) was
+    # left by the pages' previous tenant: admission did not invalidate it (decision 2026-12-12).
+    state = "PASS" if (max(worst) <= C1_TOLERANCE_QUANTA and totals["mismatched"] == 0
+                       and totals["first_only"] == 0) else "FAIL"
+    return state, {**totals, "max_quanta_rgb": worst, "tolerance_quanta": C1_TOLERANCE_QUANTA,
+                   "nodes": len(rows), "first_frame": first["frame"], "reference_frame": reference["frame"],
+                   "readmitted_fades": m.get("readmitted_fades"), "fade_pairs": m.get("fade_pairs"),
+                   "mismatch_samples": comparison.get("mismatch_samples", [])[:8]}
+
+
 def judge(row, m, cap):
     """Return measurement state + raw-derived statistics; all limits cite §7 row."""
     # A producer that could not build the row's oracle names why. This can only
@@ -277,11 +396,17 @@ def judge(row, m, cap):
         if sorted(number(a, "divisor") for a in arms) != [0, 8]:
             raise Missing("W1 needs divisor 8 and amortization off")
         changed = []
+        unstable = []
         for a in arms:
             if a.get("upload_hold_after") is True:
                 raise Invalid("W1 arm measured while the C1 upload hold was still set")
             if not isinstance(a.get("upload_hold_after"), bool):
                 raise Missing("W1 arm upload hold state not recorded")
+            # Run 48895176811: the requested divisor never reached the renderer; both
+            # arms ran at divisor 1. The arm counts only at the divisor it ran.
+            ran = numbers(a, "effective_sh_divisor")
+            if ran != [max(a["divisor"], 1)] * 2:
+                raise Missing(f"W1 arm divisor {a['divisor']} ran at SH divisor {ran}")
             if field(a, "drawn_digest_before") != field(a, "drawn_digest_after"):
                 raise Invalid("W1 drawn digest differs; path-dependent cut, ADR §7 oracle step 4")
             if not field(a, "drawn_digest_before"):
@@ -309,9 +434,18 @@ def judge(row, m, cap):
                 raise Missing("W1 image readback absent")
             if observed_changed != count:
                 raise Invalid("W1 changed-frame counter disagrees with image comparisons")
+            # The baseline must be an image the static camera reproduces (two identical
+            # consecutive readbacks). One that never settles is a changed static frame.
+            stability = field(a, "baseline_stability")
+            if truth(stability, "stable"):
+                if field(stability, "sha256") != a["baseline_sha256"]:
+                    raise Invalid("W1 stable baseline is not the compared baseline")
+            else:
+                unstable.append(a["divisor"])
             changed.append(count)
-        # ADR §7 W1: **0 changed frames**, on both required arms.
-        return ("PASS" if max(changed) == 0 else "FAIL"), {"changed_frames": changed, "arms": arms}
+        # ADR §7 W1: **0 changed frames**, on both required arms, against a stable baseline.
+        state = "PASS" if max(changed) == 0 and not unstable else "FAIL"
+        return state, {"changed_frames": changed, "unstable_baseline_divisors": unstable, "arms": arms}
     if row == "W2":
         # A probe whose children do not move compares 0 px with 0 px (run
         # 45231549548: 270 m from pose A, outside the distance fade). Such a
@@ -327,46 +461,7 @@ def judge(row, m, cap):
         maxima = {key: max(numbers(m, key)) for key, _ in limits[row]}
         return ("PASS" if all(maxima[k] <= limit for k, limit in limits[row]) else "FAIL"), maxima
     if row == "C1":
-        # Run 48733442190: the same 22 nodes in both frames, only the readmitted
-        # nodes' fades differed (0.125 vs 0.375); the drawn digest hashes every
-        # fade != 1 (hlod_cut_telemetry.h), so same_drawn_digest was false and
-        # the generic reason hid the cause. Name it, then keep every check.
-        if truth(m, "same_drawn_digest") is False:
-            first, reference = m.get("native_first_frame"), m.get("native_reference_frame")
-            if isinstance(first, dict) and isinstance(reference, dict) \
-                    and first.get("drawn_nodes") is not None and first.get("drawn_nodes") == reference.get("drawn_nodes") \
-                    and first.get("drawn_fades") != reference.get("drawn_fades"):
-                raise Missing("C1 same drawn nodes, fade weights differ: first "
-                              f"{first.get('readmitted_fades')} vs reference frame {reference.get('frame')} "
-                              "(the temporal fade advances per selection; the reference is a later selection)")
-        if not all(truth(m, key) for key in ("first_frame_after_admission", "same_pose", "same_drawn_digest")) \
-                or number(m, "divisor") != 8 or number(m, "reference_divisor") != 1:
-            raise Missing("C1 first-admission/divisor-1 identical-pose/drawn-set proof absent")
-        first = field(m, "native_first_frame")
-        reference = field(m, "native_reference_frame")
-        sequence(first, "absent_at_arm")
-        if not set(sequence(first, "first_readmitted_nodes")) <= set(first["absent_at_arm"]):
-            raise Invalid("C1 readmission not a previously absent target")
-        number(first, "frame", positive=True)
-        if number(reference, "frame", positive=True) <= first["frame"]:
-            raise Missing("C1 reference did not follow the first readmission frame")
-        if not field(first, "drawn_digest") or first["drawn_digest"] != field(reference, "drawn_digest"):
-            raise Missing("C1 native first/reference drawn digest mismatch")
-        # Same drawn set includes the fade weights (cross-fade on); the residency
-        # was held so the reference could draw it.
-        if truth(m, "crossfade") is not True:
-            raise Missing("C1 measured with the cross-fade off; only the game default (on) counts")
-        if not truth(m, "upload_hold") or not truth(m, "same_drawn_fades"):
-            raise Missing("C1 residency hold or equal first/reference fade states absent")
-        if sequence(first, "drawn_fades") != sequence(reference, "drawn_fades"):
-            raise Missing("C1 native first/reference fade weights differ")
-        number(m, "fade_pairs")
-        faint = [f for f in numbers(m, "readmitted_fades") if f <= C1_MIN_READMITTED_FADE]
-        if faint:
-            raise Missing(f"C1 readmitted nodes drawn at fade ≈ 0 ({faint}); nothing on screen to compare")
-        changed = numbers(m, "changed_pixels")
-        # ADR §7 C1: 0 changed pixels in the first frame after admission.
-        return ("PASS" if max(changed) == 0 else "FAIL"), {"changed_pixels": changed}
+        return c1_sh_oracle(m)
     if row == "R1":
         # ADR §7 R1 "at every LOD level": the expected set must come from the tree,
         # never from what the sweep drew, or an unreached level leaves the oracle.

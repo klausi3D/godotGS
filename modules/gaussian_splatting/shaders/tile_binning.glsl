@@ -1532,7 +1532,11 @@ void main() {
     uint sh_phase = gs_get_sh_amortization_phase();
     bool sh_force_update = gs_get_sh_amortization_force_update();
     vec3 sh_color = vec3(0.0);
-    bool use_cache = sh_divisor > 1u && gs_sh_cache_allowed(chunk_sh_limit, gs_get_sh_band_level());
+    // The cache is per physical Gaussian and shared by every reference to it (PR #1205). Every user
+    // must evaluate the same colour: the configured band, clamped to the bands this Gaussian stores.
+    // Comparing against the configured band alone kept SH3 content out of the cache at bands 4 (#1678).
+    uint sh_cache_band = min(gs_get_sh_band_level(), gaussian_sh_stored_band(g.sh_metadata));
+    bool use_cache = sh_divisor > 1u && gs_sh_cache_allowed(chunk_sh_limit, sh_cache_band);
     bool update_sh = !use_cache || sh_force_update;
     uint cached_color = 0u;
     if (use_cache && !sh_force_update) {
@@ -1552,7 +1556,12 @@ void main() {
         sh_color = max(sh_color, vec3(0.0));
         // Cache ungraded SH color so color grading changes immediately affect all splats
         if (use_cache) {
-            sh_color_cache.colors[gaussian_idx] = gs_pack_color_r11g11b10(sh_color);
+            // Draw the value the cache stores. A hit reads it back as R11G11B10; drawing the unrounded
+            // colour in the update frame made a static camera's image repeat with the divisor's period
+            // (GS-GAME-1 W1, run 48914156538: ~150k pixels per frame at divisor 8, #1678).
+            uint packed_sh = gs_pack_color_r11g11b10(sh_color);
+            sh_color_cache.colors[gaussian_idx] = packed_sh;
+            sh_color = gs_unpack_color_r11g11b10(packed_sh);
             GS_DEBUG_INCREMENT(sh_cache_updates);
             if (sh_force_update) {
                 GS_DEBUG_INCREMENT(sh_cache_forced_updates);

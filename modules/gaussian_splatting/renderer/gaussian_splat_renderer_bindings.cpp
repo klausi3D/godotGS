@@ -161,6 +161,154 @@ void GaussianSplatRenderer::GameImageObservation::readback(const Vector<uint8_t>
     p_box->result["complete"] = !p_bytes.is_empty();
 }
 
+void GaussianSplatRenderer::GameImageObservation::sh_readback(const Vector<uint8_t> &p_bytes, const Ref<GameImageObservation> &p_box) {
+    if (p_box.is_null()) { return; }
+    MutexLock lock(p_box->mutex);
+    if (p_box->cancelled) { return; }
+    p_box->result["sh_bytes"] = p_bytes;
+    p_box->result["sh_complete"] = !p_bytes.is_empty();
+}
+
+// GS-GAME-1 C1: the SH cache state of one frame for the given nodes. Records the binning parameters of the frame
+// (serial, divisor, phase, forced refresh) and every node's page list; the caller reads the whole cache (4 B per
+// atlas record) in this frame and the harness maps record = page * page_splats + local. Returns a reason on refusal.
+String GaussianSplatRenderer::_test_gs_game_1_sh_snapshot(Dictionary &r_out, const Array &p_nodes, RID &r_cache, uint32_t &r_bytes) {
+    RenderingDevice *rd = get_device_state().rd;
+    const Ref<TileRenderer> tile = get_tile_renderer();
+    if (tile.is_null() || !rd || tile->get_active_device() != rd) { return "sh_cache_device_mismatch"; }
+    const TileRenderer::TestSHFrame &frame = tile->test_sh_frame;
+    Dictionary sh_frame;
+    sh_frame["valid"] = frame.valid;
+    sh_frame["serial"] = int64_t(frame.serial);
+    sh_frame["current_serial"] = int64_t(GaussianSplatting::GpuPassTiming::current_frame_serial());
+    sh_frame["bands"] = frame.bands;
+    sh_frame["divisor"] = frame.divisor;
+    sh_frame["phase"] = frame.phase;
+    sh_frame["force"] = frame.force;
+    r_out["sh_frame"] = sh_frame;
+    const auto &state = get_resource_state();
+    if (state.hlod_streamer.is_null() || state.hlod_prepared_snapshot.is_null()) { return "streamer_absent"; }
+    const auto &source = *state.hlod_prepared_snapshot.ptr();
+    const auto &residency = state.hlod_streamer->get_residency();
+    Array nodes;
+    for (int i = 0; i < p_nodes.size(); ++i) {
+        const uint32_t id = uint32_t(int64_t(p_nodes[i]));
+        Vector<uint32_t> pages;
+        uint32_t base = 0;
+        if (id >= uint32_t(source.nodes.size()) || residency.state(id) != gs_hlod_runtime::NodeResidency::RESIDENT ||
+                !residency.page_allocation(id, pages, base)) { return "readmitted_node_without_pages"; }
+        Dictionary entry;
+        entry["node"] = id;
+        entry["splats"] = source.nodes[id].topology.payload_count;
+        Array page_values;
+        for (uint32_t page : pages) { page_values.push_back(page); }
+        entry["pages"] = page_values;
+        nodes.push_back(entry);
+    }
+    r_out["sh_nodes"] = nodes;
+    r_cache = tile->_test_sh_color_cache();
+    r_bytes = tile->_test_sh_color_cache_size();
+    r_out["sh_cache_bytes"] = r_bytes;
+    if (!r_cache.is_valid() || r_bytes == 0) { return "sh_cache_absent"; }
+    return "";
+}
+
+// Arms the fresh evaluation for C1: the production band-change refresh (every entry to the sentinel, the next EMIT pass
+// evaluates every Gaussian it reaches) at the pose of the first readmission frame, under that frame's upload hold.
+Dictionary GaussianSplatRenderer::_test_gs_game_1_sh_reference_request(const Transform3D &p_pose) {
+    Dictionary result;
+    auto *server = RenderingServer::get_singleton();
+    if (!server || !server->is_on_render_thread()) { result["error"] = "render_thread_required"; return result; }
+    if (test_game_sh_reference.is_valid()) { MutexLock lock(test_game_sh_reference->mutex); test_game_sh_reference->cancelled = true; }
+    test_game_sh_reference.unref();
+    Array nodes;
+    {
+        if (test_game_image.is_null()) { result["error"] = "first_frame_absent"; return result; }
+        MutexLock lock(test_game_image->mutex);
+        if (!test_game_image->submitted || test_game_image->cancelled) { result["error"] = "first_frame_absent"; return result; }
+        nodes = Array(test_game_image->result.get("first_readmitted_nodes", Array())).duplicate();
+    }
+    if (nodes.is_empty()) { result["error"] = "no_readmitted_nodes"; return result; }
+    const auto &state = get_resource_state();
+    if (state.hlod_streamer.is_null() || !state.hlod_streamer->_test_upload_hold()) { result["error"] = "upload_hold_absent"; return result; }
+    const Ref<TileRenderer> tile = get_tile_renderer();
+    if (tile.is_null() || !tile->_test_refresh_sh_cache()) { result["error"] = "sh_refresh_refused"; return result; }
+    test_game_sh_reference.instantiate();
+    test_game_sh_reference->pose = p_pose;
+    test_game_sh_reference->absent_nodes = nodes;
+    invalidate_cached_render();
+    result["armed"] = true;
+    return result;
+}
+
+// The frame that consumed the refresh is the reference, or nothing is: any other state of that frame is recorded as
+// an error (one shot), never answered by a later frame without the refresh.
+void GaussianSplatRenderer::_test_gs_game_1_publish_sh_reference(const RasterStageOutput &p_output) {
+    Ref<GameImageObservation> box = test_game_sh_reference;
+    RenderingDevice *rd = get_device_state().rd;
+    const Ref<TileRenderer> tile = get_tile_renderer();
+    RID cache;
+    uint32_t bytes = 0;
+    {
+        MutexLock lock(box->mutex);
+        // A reused render ran no EMIT pass; it neither consumes the refresh nor answers the request.
+        if (box->cancelled || box->submitted || !rd || tile.is_null() || p_output.reused_cached_render) { return; }
+        box->submitted = true;
+        box->result["frame"] = int64_t(GaussianSplatting::GpuPassTiming::current_frame_serial());
+        // The first rendered frame after the request is the one that consumed the refresh. Without it, or with a
+        // parameter record from another frame, the request is refused here, once, and never answered later.
+        if (!tile->test_sh_frame.valid || tile->test_sh_frame.serial != GaussianSplatting::GpuPassTiming::current_frame_serial()) {
+            box->result["sh_error"] = "reference_frame_parameters_from_another_frame";
+            return;
+        }
+        if (!tile->test_sh_frame.force) { box->result["sh_error"] = "reference_frame_without_refresh"; return; }
+        const Dictionary stats = get_render_stats();
+        const Array drawn = stats.get("hlod_drawn_node_ids", Array());
+        box->result["drawn_nodes"] = drawn.duplicate();
+        box->result["drawn_digest"] = stats.get("hlod_drawn_node_digest", Variant());
+        box->result["same_pose"] = get_camera_transform().is_equal_approx(box->pose);
+        Array undrawn;
+        for (int i = 0; i < box->absent_nodes.size(); ++i) {
+            if (!drawn.has(box->absent_nodes[i])) { undrawn.push_back(box->absent_nodes[i]); }
+        }
+        box->result["undrawn_nodes"] = undrawn;
+        const auto &state = get_resource_state();
+        box->result["upload_hold"] = state.hlod_streamer.is_valid() && state.hlod_streamer->_test_upload_hold();
+        if (p_output.rastered_splat_count == 0) { box->result["sh_error"] = "reference_frame_rastered_nothing"; return; }
+        const String refused = _test_gs_game_1_sh_snapshot(box->result, box->absent_nodes, cache, bytes);
+        if (!refused.is_empty()) { box->result["sh_error"] = refused; return; }
+    }
+    const Error error = rd->buffer_get_data_async(cache, callable_mp_static(&GameImageObservation::sh_readback).bind(box), 0, bytes);
+    if (error != OK) { MutexLock lock(box->mutex); box->result["sh_error"] = "sh_readback_submission_failed"; }
+}
+
+// A copy of a box's result without its SH cache bytes. With p_take_sh the bytes are handed over once and leave the
+// box (sh_taken records it), so no poll copies the cache readback again.
+static Dictionary gs_game_1_box_result(GaussianSplatRenderer::GameImageObservation &r_box, bool p_take_sh) {
+    MutexLock lock(r_box.mutex);
+    const Variant sh_bytes = r_box.result.get("sh_bytes", Variant());
+    r_box.result.erase("sh_bytes");
+    Dictionary out = r_box.result.duplicate(true);
+    if (sh_bytes.get_type() == Variant::NIL) { return out; }
+    if (p_take_sh) {
+        out["sh_bytes"] = sh_bytes;
+        r_box.result["sh_taken"] = true;
+    } else {
+        r_box.result["sh_bytes"] = sh_bytes;
+    }
+    return out;
+}
+
+// C1: the first readmission frame's SH box (p_reference false) or the fresh evaluation's (true).
+Dictionary GaussianSplatRenderer::_test_gs_game_1_sh_poll(bool p_reference) {
+    auto *server = RenderingServer::get_singleton();
+    const Ref<GameImageObservation> box = p_reference ? test_game_sh_reference : test_game_image;
+    if (!server || !server->is_on_render_thread() || box.is_null()) { return Dictionary(); }
+    Dictionary out = gs_game_1_box_result(*box.ptr(), true);
+    out.erase("bytes"); // The image belongs to _test_gs_game_1_image_poll.
+    return out;
+}
+
 Dictionary GaussianSplatRenderer::_test_gs_game_1_image_request(const Array &p_absent_nodes, const Transform3D &p_pose) {
     Dictionary result;
     auto *server = RenderingServer::get_singleton();
@@ -178,24 +326,36 @@ Dictionary GaussianSplatRenderer::_test_gs_game_1_image_request(const Array &p_a
         }
     }
     test_game_image->absent_nodes = p_absent_nodes.duplicate();
+    test_game_image->result["off_pose_readmission_frames"] = int64_t(0); // Recorded, so its absence is visible.
     invalidate_cached_render();
     result["armed"] = true;
     return result;
 }
 
 void GaussianSplatRenderer::_test_gs_game_1_publish_image(const RasterStageOutput &p_output) {
+    if (test_game_sh_reference.is_valid()) { _test_gs_game_1_publish_sh_reference(p_output); }
     if (test_game_image.is_null()) { return; }
     Ref<GameImageObservation> box = test_game_image;
     RenderingDevice *rd = get_device_state().rd;
+    RID sh_cache;
+    uint32_t sh_bytes = 0;
     {
         MutexLock lock(box->mutex);
         if (box->cancelled || box->submitted || !rd || p_output.reused_cached_render || p_output.rastered_splat_count == 0 ||
-                !p_output.color.is_valid() || !get_camera_transform().is_equal_approx(box->pose)) { return; }
+                !p_output.color.is_valid()) { return; }
         const Dictionary stats = get_render_stats();
         const Array drawn = stats.get("hlod_drawn_node_ids", Array());
         Array admitted;
         for (int i = 0; i < box->absent_nodes.size(); ++i) {
             if (drawn.has(box->absent_nodes[i])) { admitted.push_back(box->absent_nodes[i]); }
+        }
+        if (!get_camera_transform().is_equal_approx(box->pose)) {
+            // C1: a target node drawn away from the target pose evaluated (and cached) SH there first, so the frame
+            // this box answers would not be the first after admission. Counted; the verdict refuses a count > 0.
+            if (!admitted.is_empty()) {
+                box->result["off_pose_readmission_frames"] = int64_t(box->result.get("off_pose_readmission_frames", 0)) + 1;
+            }
+            return;
         }
         if (!box->absent_nodes.is_empty() && admitted.is_empty()) { return; }
         box->submitted = true; // One shot, before scheduling the copy. Later frames cannot replace it.
@@ -221,6 +381,9 @@ void GaussianSplatRenderer::_test_gs_game_1_publish_image(const RasterStageOutpu
             // follows can draw the same set. Uploads wait (the existing test hold); the harness releases it.
             const auto &state = get_resource_state();
             box->result["upload_hold"] = state.hlod_streamer.is_valid() && state.hlod_streamer->_test_set_upload_hold(true) == OK;
+            // ADR §7 C1 (owner decision 2026-12-11): the readmitted nodes' SH cache entries as this frame left them.
+            const String refused = _test_gs_game_1_sh_snapshot(box->result, admitted, sh_cache, sh_bytes);
+            if (!refused.is_empty()) { box->result["sh_error"] = refused; sh_bytes = 0; }
         }
         box->result["width"] = p_output.internal_size.x;
         box->result["height"] = p_output.internal_size.y;
@@ -229,13 +392,16 @@ void GaussianSplatRenderer::_test_gs_game_1_publish_image(const RasterStageOutpu
     const Error error = rd->texture_get_data_async(p_output.color, 0,
             callable_mp_static(&GameImageObservation::readback).bind(box));
     if (error != OK) { MutexLock lock(box->mutex); box->result["error"] = "image_readback_submission_failed"; }
+    if (sh_bytes != 0 && rd->buffer_get_data_async(sh_cache, callable_mp_static(&GameImageObservation::sh_readback).bind(box), 0, sh_bytes) != OK) {
+        MutexLock lock(box->mutex);
+        box->result["sh_error"] = "sh_readback_submission_failed";
+    }
 }
 
 Dictionary GaussianSplatRenderer::_test_gs_game_1_image_poll() {
     auto *server = RenderingServer::get_singleton();
     if (!server || !server->is_on_render_thread() || test_game_image.is_null()) { return Dictionary(); }
-    MutexLock lock(test_game_image->mutex);
-    return test_game_image->result.duplicate(true);
+    return gs_game_1_box_result(*test_game_image.ptr(), false);
 }
 
 Dictionary GaussianSplatRenderer::_test_gs_game_1_observe() {
@@ -250,6 +416,16 @@ Dictionary GaussianSplatRenderer::_test_gs_game_1_observe() {
     result["capture_buffer"] = test_game_capture_buffer;
     result["capture_epoch"] = test_game_capture_epoch;
     result["shader_variant"] = GSSplatIdentityTestControl::shader_variant();
+    // The SH amortization the last EMIT pass ran with (W1's divisor arms prove their divisor with it).
+    const Ref<TileRenderer> sh_tile = get_tile_renderer();
+    if (sh_tile.is_valid() && sh_tile->test_sh_frame.valid) {
+        Dictionary sh_frame;
+        sh_frame["serial"] = int64_t(sh_tile->test_sh_frame.serial);
+        sh_frame["bands"] = sh_tile->test_sh_frame.bands;
+        sh_frame["divisor"] = sh_tile->test_sh_frame.divisor;
+        sh_frame["force"] = sh_tile->test_sh_frame.force;
+        result["sh_frame"] = sh_frame;
+    }
     result["atlas_buffer"] = state.hlod_relative.buffers.atlas_gaussian_buffer;
     result["raw_stride"] = int(sizeof(PackedGaussian));
     result["raw_payload"] = !state.hlod_relative.buffers.quantization_required;
@@ -345,6 +521,11 @@ Dictionary GaussianSplatRenderer::_test_gs_game_1_release_hold() {
         cancelled = !test_game_image->submitted;
         test_game_image->cancelled = true;
     }
+    if (test_game_sh_reference.is_valid()) {
+        MutexLock lock(test_game_sh_reference->mutex);
+        cancelled = cancelled || !test_game_sh_reference->submitted;
+        test_game_sh_reference->cancelled = true;
+    }
     result["cancelled_pending_request"] = cancelled;
     const auto &state = get_resource_state();
     if (state.hlod_streamer.is_null()) { result["error"] = "streamer_absent"; result["upload_hold"] = false; return result; }
@@ -373,6 +554,8 @@ void GaussianSplatRenderer::_test_gs_game_1_clear_resources() {
     using namespace GSSplatIdentityTestControl;
     if (test_game_image.is_valid()) { MutexLock lock(test_game_image->mutex); test_game_image->cancelled = true; }
     test_game_image.unref();
+    if (test_game_sh_reference.is_valid()) { MutexLock lock(test_game_sh_reference->mutex); test_game_sh_reference->cancelled = true; }
+    test_game_sh_reference.unref();
     expected_region_key.store(false);
     if (capture_buffer == test_game_capture_buffer) {
         capture_enabled.store(false);
@@ -400,6 +583,8 @@ void GaussianSplatRenderer::_bind_methods() {
     ClassDB::bind_method(D_METHOD("_test_gs_game_1_arm_capture"), &GaussianSplatRenderer::_test_gs_game_1_arm_capture);
     ClassDB::bind_method(D_METHOD("_test_gs_game_1_image_request", "absent_nodes", "pose"), &GaussianSplatRenderer::_test_gs_game_1_image_request);
     ClassDB::bind_method(D_METHOD("_test_gs_game_1_image_poll"), &GaussianSplatRenderer::_test_gs_game_1_image_poll);
+    ClassDB::bind_method(D_METHOD("_test_gs_game_1_sh_reference_request", "pose"), &GaussianSplatRenderer::_test_gs_game_1_sh_reference_request);
+    ClassDB::bind_method(D_METHOD("_test_gs_game_1_sh_poll", "reference"), &GaussianSplatRenderer::_test_gs_game_1_sh_poll);
     ClassDB::bind_method(D_METHOD("_test_gs_game_1_observe"), &GaussianSplatRenderer::_test_gs_game_1_observe);
     ClassDB::bind_method(D_METHOD("_test_gs_game_1_evict", "nodes"), &GaussianSplatRenderer::_test_gs_game_1_evict);
     ClassDB::bind_method(D_METHOD("_test_gs_game_1_release_hold"), &GaussianSplatRenderer::_test_gs_game_1_release_hold);

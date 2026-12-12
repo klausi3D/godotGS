@@ -271,7 +271,7 @@ class ContractTests(unittest.TestCase):
         # The churn stands behind the pose-A camera and looks away from what pose A
         # draws: poses looking through the centre redrew pose A's nodes, so the LRU
         # (atlas full, no leases) kept them.
-        self.assertIn("for view in _churn_poses():", churn)
+        self.assertIn("var poses: Array = _churn_poses()", churn)
         self.assertIn('_camera.look_at_from_position(pose, view["target"], Vector3.UP)', churn)
         # Once every pose-A node was out, the near arc (which redraws pose A) is skipped.
         self.assertIn('if view["near"] and fully_evicted:', churn)
@@ -333,7 +333,8 @@ class ContractTests(unittest.TestCase):
         self.assertLess(publish.index("box->submitted = true;"), publish.index("_test_set_upload_hold(true)"))
         identity = self._harness_function("_identity")
         armed = identity.split('if armed.get("armed") == true:', 1)[1].split("\t\telse:", 1)[0]
-        self.assertLess(armed.index("reference = await _image()"),
+        # Owner decision 2026-12-11: the fresh SH evaluation is read under the hold.
+        self.assertLess(armed.index("sh_reference = await _wait_sh(true)"),
                         armed.index('hold_release = await _native("_test_gs_game_1_release_hold")'))
         # PR #1675 review: the release runs on every armed path, at the request's
         # level (not only when the first image arrived), so an unanswered request
@@ -360,14 +361,168 @@ class ContractTests(unittest.TestCase):
         self.assertIn('box->result["fade_pairs"] = stats.get("hlod_fade_pairs", Variant());', publish)
         self.assertIn('box->result["readmitted_fades"] = readmitted_fades;', publish)
         self.assertIn('"readmitted_fades": first_proof.get("readmitted_fades"), "fade_pairs": first_proof.get("fade_pairs")', identity)
-        for key in ('"crossfade": ProjectSettings.get_setting("rendering/gaussian_splatting/lod/hlod_crossfade_enabled", true)',
-                    '"upload_hold": first_proof.get("upload_hold") == true',
-                    '"same_drawn_fades": first_proof.get("drawn_fades") != null and first_proof.get("drawn_fades") == reference_proof.get("drawn_fades")'):
-            self.assertIn(key, identity)
+        self.assertIn('"crossfade": ProjectSettings.get_setting("rendering/gaussian_splatting/lod/hlod_crossfade_enabled", true)',
+                      identity)
         # The game default stays: no harness row turns the cross-fade off.
         script = (ROOT / "tests/runtime/gs_game_1_harness.gd").read_text(encoding="utf-8")
         self.assertNotRegex(script, r'(?<![A-Za-z_])_setting\([^)]*hlod_crossfade_enabled')
         self.assertNotRegex(script, r'set_setting\([^)]*hlod_crossfade_enabled')
+
+    def test_churn_revisits_only_poses_that_did_not_readmit_pose_a(self):
+        # Run 48901758185: light-view owners (not the camera) readmitted and held pose-A
+        # leaves 117/118/145; the camera-frustum skip saw none of it.
+        churn = self._harness_function("_churn")
+        self.assertIn("for churn_pass in range(2):", churn)
+        self.assertIn('if visit["pass"] == 1 and readmitting.has(visit["index"]):\n\t\t\tcontinue', churn)
+        # Any owner: a resident pose-A node after the full eviction, read before forcing.
+        self.assertIn("var readmitted: Array = still.duplicate() if fully_evicted else []", churn)
+        self.assertLess(churn.index("var readmitted: Array = still.duplicate() if fully_evicted else []"),
+                        churn.index('forced = await _native("_test_gs_game_1_evict", [still])'))
+        self.assertLess(churn.index("readmitting[visit[\"index\"]] = readmitted"),
+                        churn.index("fully_evicted = fully_evicted or"))
+        self.assertIn('"pass": visit["pass"], "readmitted_after_full_eviction": readmitted', churn)
+        self.assertIn('"; %d poses readmitted pose-A nodes after the full eviction (any owner) and were not revisited" % readmitting.size()',
+                      churn)
+        # The success condition is unchanged: every node out and every old page preoccupied.
+        self.assertIn("evicted.size() == ids.size() and not old_pages.is_empty() and occupied.size() == old_pages.size()", churn)
+
+    def test_sh_amortization_reaches_the_renderer(self):
+        # Run 48895176811: ProjectSettings alone never reached the pipeline feature set
+        # (loaded at start-up and by reload_pipeline_feature_set only), so every
+        # "divisor 8" arm ran at divisor 1 with no SH cache.
+        helper = self._harness_function("_sh_amortization")
+        self.assertLess(helper.index('_setting(PIPE + "sh_amortization_divisor", maxi(divisor, 1))'),
+                        helper.index('await _native("reload_pipeline_feature_set")'))
+        self.assertIn('_setting(PIPE + "enable_sh_amortization", divisor > 1)', helper)
+        script = (ROOT / "tests/runtime/gs_game_1_harness.gd").read_text(encoding="utf-8")
+        outside = script.replace(helper, "")
+        self.assertNotRegex(outside, r"_setting\(PIPE \+ \"(enable_sh_amortization|sh_amortization_divisor)\"")
+        identity = self._harness_function("_identity")
+        self.assertIn("await _sh_amortization(8)", identity)
+        self.assertIn("await _sh_amortization(divisor)", identity)
+        self.assertIn('"effective_sh_divisor": [before.get("sh_frame", {}).get("divisor"), after.get("sh_frame", {}).get("divisor")]',
+                      identity)
+        self.assertIn("await _sh_amortization(0)", self._harness_function("_regions_rows"))
+        bridge = (ROOT / "modules/gaussian_splatting/renderer/gaussian_splat_renderer_bindings.cpp").read_text(encoding="utf-8")
+        observe = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_observe(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn('sh_frame["divisor"] = sh_tile->test_sh_frame.divisor;', observe)
+        self.assertIn('ClassDB::bind_method(D_METHOD("reload_pipeline_feature_set")', bridge)
+
+    def test_c1_reads_the_sh_cache_against_a_fresh_evaluation(self):
+        # Owner decision 2026-12-11 (ADR §7 C1): a data oracle, not pixels.
+        renderer = ROOT / "modules/gaussian_splatting/renderer"
+        bridge = (renderer / "gaussian_splat_renderer_bindings.cpp").read_text(encoding="utf-8")
+        publish = bridge.split("void GaussianSplatRenderer::_test_gs_game_1_publish_image(", 1)[1].split("\n}\n", 1)[0]
+        snap = 'const String refused = _test_gs_game_1_sh_snapshot(box->result, admitted, sh_cache, sh_bytes);'
+        self.assertIn(snap, publish)
+        # In the first readmission frame, after the hold, inside the one-shot submission.
+        self.assertLess(publish.index("_test_set_upload_hold(true)"), publish.index(snap))
+        self.assertLess(publish.index(snap), publish.index("buffer_get_data_async(sh_cache,"))
+        self.assertIn("_test_gs_game_1_publish_sh_reference(p_output); }", publish)
+        snapshot = bridge.split("String GaussianSplatRenderer::_test_gs_game_1_sh_snapshot(", 1)[1].split("\n}\n", 1)[0]
+        for text in ('sh_frame["force"] = frame.force;', 'sh_frame["serial"] = int64_t(frame.serial);',
+                     "!residency.page_allocation(id, pages, base)) { return \"readmitted_node_without_pages\"; }",
+                     'if (!r_cache.is_valid() || r_bytes == 0) { return "sh_cache_absent"; }'):
+            self.assertIn(text, snapshot)
+        reference = bridge.split("void GaussianSplatRenderer::_test_gs_game_1_publish_sh_reference(", 1)[1].split("\n}\n", 1)[0]
+        # Only the frame that consumed the refresh can be the reference. Review #1678: a
+        # first rendered frame without it is refused once and recorded, never skipped.
+        submitted = reference.index("box->submitted = true;")
+        for refusal in ('box->result["sh_error"] = "reference_frame_parameters_from_another_frame";',
+                        'if (!tile->test_sh_frame.force) { box->result["sh_error"] = "reference_frame_without_refresh"; return; }'):
+            self.assertLess(submitted, reference.index(refusal))
+        self.assertLess(reference.index("tile->test_sh_frame.serial != GaussianSplatting::GpuPassTiming::current_frame_serial()"),
+                        reference.index("reference_frame_parameters_from_another_frame"))
+        self.assertNotIn("test_sh_frame", reference[:submitted])
+        # Review #1678: a target node drawn away from the target pose is counted (the
+        # verdict refuses > 0), starting from a recorded 0.
+        self.assertIn('            if (!admitted.is_empty()) {\n'
+                      '                box->result["off_pose_readmission_frames"] = int64_t(box->result.get("off_pose_readmission_frames", 0)) + 1;\n'
+                      '            }\n            return;\n        }', publish)
+        self.assertLess(publish.index("if (!get_camera_transform().is_equal_approx(box->pose)) {"),
+                        publish.index("box->submitted = true;"))
+        self.assertIn('test_game_image->result["off_pose_readmission_frames"] = int64_t(0);', bridge)
+        # Review #1678: the cache bytes are handed over once and never deep-copied per poll.
+        box_result = bridge.split("static Dictionary gs_game_1_box_result(", 1)[1].split("\n}\n", 1)[0]
+        self.assertLess(box_result.index('r_box.result.erase("sh_bytes");'), box_result.index("r_box.result.duplicate(true)"))
+        self.assertIn('r_box.result["sh_taken"] = true;', box_result)
+        image_poll = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_image_poll(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("return gs_game_1_box_result(*test_game_image.ptr(), false);", image_poll)
+        self.assertNotIn(".duplicate(true)", image_poll)
+        sh_poll = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_sh_poll(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("gs_game_1_box_result(*box.ptr(), true)", sh_poll)
+        request = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_sh_reference_request(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn('!state.hlod_streamer->_test_upload_hold()) { result["error"] = "upload_hold_absent"', request)
+        self.assertIn("!tile->_test_refresh_sh_cache()", request)
+        release = bridge.split("Dictionary GaussianSplatRenderer::_test_gs_game_1_release_hold(", 1)[1].split("\n}\n", 1)[0]
+        self.assertLess(release.index("test_game_sh_reference->cancelled = true;"), release.index("_test_set_upload_hold(false)"))
+        for name in ("_test_gs_game_1_sh_reference_request", "_test_gs_game_1_sh_poll"):
+            self.assertIn(f'ClassDB::bind_method(D_METHOD("{name}"', bridge)
+        tile = (renderer / "tile_renderer.cpp").read_text(encoding="utf-8")
+        upload = tile.split("bool _upload_param_buffer(", 1)[1].split("\n\t}\n", 1)[0]
+        self.assertIn("renderer.test_sh_frame.force = params_gpu.sh_config[3] != 0.0f;", upload)
+        self.assertLess(upload.index("build_params("), upload.index("renderer.test_sh_frame.force"))
+        refresh = tile.split("bool TileRenderer::_test_refresh_sh_cache() {", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("!sh_cache_buffers.clear_color_cache(_get_resource_device())", refresh)
+        self.assertIn("sh_cache_needs_full_update = true;", refresh)
+        # The control is the production invalidation hook switched off, nothing else.
+        publisher = (renderer / "resident_instance_contract_publisher.cpp").read_text(encoding="utf-8")
+        hook = publisher.split("void hlod_invalidate_content_range(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("if (GSSplatIdentityTestControl::disable_cache_invalidation.load()) { return; }", hook)
+        self.assertIn('disable_cache_invalidation.store(p_control == "C1");', bridge)
+        # Harness: every record of every readmitted node; sentinel entries are not compared.
+        compare = self._harness_function("_c1_compare")
+        for text in ("for local in range(splats):", "if y == 0:", "if x == 0:", "if x == y:",
+                     'row["first_only" if x != 0 else "neither_evaluated"] += 1',
+                     "(int(pages[slot]) * PAGE_SPLATS + local % PAGE_SPLATS) * 4",
+                     "absi((x & 0x7FF) - (y & 0x7FF))", "absi(((x >> 22) & 0x3FF) - ((y >> 22) & 0x3FF))"):
+            self.assertIn(text, compare)
+        script = (ROOT / "tests/runtime/gs_game_1_harness.gd").read_text(encoding="utf-8")
+        self.assertIn("const C1_TOLERANCE_QUANTA = 0\n", script)
+        self.assertIn('var result: Dictionary = await _native("_test_gs_game_1_sh_poll", [reference])',
+                      self._harness_function("_wait_sh"))
+        identity = self._harness_function("_identity")
+        self.assertIn('var c1 = {"oracle": "sh_cache_first_readmission_vs_fresh_evaluation"', identity)
+        self.assertIn('c1["comparison"] = _c1_compare(sh_first, sh_reference)', identity)
+        self.assertNotIn("_count_diff(first, reference)", identity)
+        self.assertNotIn('_setting(PIPE + "sh_amortization_divisor", 1)', identity)
+        verdict = (ROOT / "tests/runtime/gs_game_1_verdict.py").read_text(encoding="utf-8")
+        self.assertIn('C1_ORACLE = "sh_cache_first_readmission_vs_fresh_evaluation"', verdict)
+
+    def test_c1_precondition_and_w1_stable_baseline(self):
+        # Decision 2026-12-12 (#1678 phase 2). Run 48914156538: the C1 control read only
+        # sentinel zeros on the readmitted pages; the precondition comes through the normal
+        # route (evict drawn tenants just before readmission) and is checked, never assumed.
+        identity = self._harness_function("_identity")
+        vacate_call = "vacate = await _vacate_drawn_pages(before_ids, _pages(before, before_ids))"
+        self.assertIn(vacate_call, identity)
+        self.assertLess(identity.index("var churn = await _churn(before)"), identity.index(vacate_call))
+        self.assertLess(identity.index(vacate_call), identity.index('_native("_test_gs_game_1_image_request", [churn["evicted_nodes"], target_pose])'))
+        self.assertIn('"precondition": _c1_precondition(vacate, sh_first)}', identity)
+        unmet = 'c1["not_run_reason"] = "C1 precondition unmet: %s" % c1["precondition"]["reason"]'
+        self.assertLess(identity.index(unmet), identity.index('c1["comparison"] = _c1_compare(sh_first, sh_reference)'))
+        vacate = self._harness_function("_vacate_drawn_pages")
+        for text in ("if not node[\"resident\"] or id in drawn_now or id in ids or not _drawn_tenancy.has(id):",
+                     "pages != _drawn_tenancy[id] or pages.any(func(p): return p in old_pages)",
+                     'await _native("_test_gs_game_1_evict", [candidates])', "var settled = await _settle()"):
+            self.assertIn(text, vacate)
+        self.assertNotIn("buffer_update", vacate)
+        precondition = self._harness_function("_c1_precondition")
+        self.assertIn('out["met"] = true', precondition)
+        self.assertLess(precondition.index("elif not uncovered.is_empty():"), precondition.index('out["met"] = true'))
+        churn = self._harness_function("_churn")
+        self.assertLess(churn.index('var obs = await _native("_test_gs_game_1_observe")'), churn.index("_note_drawn_tenancy(obs)"))
+        # W1: the baseline is two identical consecutive readbacks, bound by the deadline.
+        self.assertIn("var baseline = await _stable_image()", identity)
+        self.assertIn('"baseline_stability": baseline["proof"]', identity)
+        stable = self._harness_function("_stable_image")
+        self.assertIn("if previous != null and sha == previous_sha and Time.get_ticks_msec() - start <= DEADLINE_MS:", stable)
+        self.assertIn('return {"image": previous, "proof": {"stable": false', stable)
+        # Product fix: the update frame draws the stored (unpacked) colour.
+        binning = (ROOT / "modules/gaussian_splatting/shaders/tile_binning.glsl").read_text(encoding="utf-8")
+        update = binning.split("        if (use_cache) {\n", 1)[1].split("GS_DEBUG_INCREMENT(sh_cache_updates);", 1)[0]
+        self.assertIn("sh_color_cache.colors[gaussian_idx] = packed_sh;", update)
+        self.assertIn("sh_color = gs_unpack_color_r11g11b10(packed_sh);", update)
 
     def test_w1_baseline_follows_a_conditioning_churn_and_keeps_the_first_visit(self):
         # Run 48600903860: first pose-A visit 62 nodes (bc47...), every return 64

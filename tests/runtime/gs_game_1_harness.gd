@@ -11,6 +11,8 @@ const CAPTURE_STRIDE = 224 # GSGame1Sample, existing layout guard + contract tes
 const VIEW = Vector2i(1920, 1080)
 const RAW_STRIDE = 176 # PackedGaussian; checked against the bridge's raw_stride.
 const PAGE_SPLATS = 1024 # GS_HLOD_PAGE_SPLATS / HlodNodeStreamer DEFAULT_PAGE_SPLATS.
+# C1: both sides pack the same SH evaluation with the same R11G11B10 rounding (_c1_compare).
+const C1_TOLERANCE_QUANTA = 0
 
 var _plan: Dictionary
 var _raw: Dictionary = {"rows": {}, "frames": [], "completed": false}
@@ -39,6 +41,8 @@ var _stall_results: Dictionary = {}
 var _last_timestamp_frame = -1
 var _last_image_proof: Dictionary = {}
 var _png_index: Array = []
+# C1 precondition: node -> sorted pages it held while the main view drew it (this arm's churn).
+var _drawn_tenancy: Dictionary = {}
 
 
 func _init() -> void:
@@ -110,6 +114,17 @@ func _native(method: String, args: Array = []) -> Variant:
 func _setting(key: String, value: Variant) -> void:
 	ProjectSettings.set_setting(key, value)
 	ProjectSettings.emit_signal("settings_changed")
+
+
+# SH amortization at the given divisor (<= 1: off). The pipeline feature set is read at
+# start-up and by reload_pipeline_feature_set() only (render_debug_state_orchestrator.cpp
+# reload_pipeline_feature_set, pipeline_feature_set.cpp initialize_pipeline_feature_set);
+# settings_changed does not reach it. Run 48895176811: without the reload every
+# "divisor 8" arm rendered at divisor 1 with no SH cache.
+func _sh_amortization(divisor: int) -> void:
+	_setting(PIPE + "enable_sh_amortization", divisor > 1)
+	_setting(PIPE + "sh_amortization_divisor", maxi(divisor, 1))
+	await _native("reload_pipeline_feature_set")
 
 
 func _pose_a() -> void:
@@ -384,6 +399,8 @@ func _wait_image() -> Image:
 				return null
 			var bytes: PackedByteArray = result["bytes"]
 			result.erase("bytes")
+			# C1's SH cache bytes travel in the same box; _wait_sh reads them.
+			result.erase("sh_bytes")
 			result["sha256"] = _sha(bytes)
 			_last_image_proof = result
 			var image = Image.create_from_data(int(result["width"]), int(result["height"]), false, format, bytes)
@@ -391,6 +408,111 @@ func _wait_image() -> Image:
 			return image
 		await RenderingServer.frame_post_draw
 	return null
+
+
+# C1: polls one of the native SH boxes until its cache readback arrived or it names a
+# refusal. A late arrival past the deadline is not accepted.
+func _wait_sh(reference: bool) -> Dictionary:
+	var deadline = Time.get_ticks_msec() + DEADLINE_MS
+	while Time.get_ticks_msec() <= deadline:
+		# The bridge hands the cache bytes over once (sh_taken) and copies them no more.
+		var result: Dictionary = await _native("_test_gs_game_1_sh_poll", [reference])
+		if Time.get_ticks_msec() > deadline:
+			break
+		if result.has("sh_error") or result.has("error"):
+			result.erase("bytes")
+			result.erase("sh_bytes")
+			return result
+		if result.get("sh_complete") == true:
+			result.erase("bytes")
+			return result
+		await RenderingServer.frame_post_draw
+	return {"sh_error": "sh readback did not arrive before the deadline"}
+
+
+# The readmitted nodes' pages in the first frame against the pages vacated by drawn
+# nodes (_vacate_drawn_pages). Met only if every page is covered; never assumed.
+func _c1_precondition(vacate: Dictionary, first: Dictionary) -> Dictionary:
+	var vacated: Array = vacate.get("vacated_pages", [])
+	var landed: Array = []
+	for entry in first.get("sh_nodes", []):
+		for page in entry["pages"]:
+			landed.append(int(page))
+	var uncovered: Array = landed.filter(func(p): return not vacated.has(p))
+	var out = {"vacate": vacate, "readmitted_pages": landed, "uncovered_pages": uncovered, "met": false, "reason": ""}
+	if vacate.is_empty():
+		out["reason"] = "no drawn-tenant pages were vacated"
+	elif str(vacate.get("error", "")) != "":
+		out["reason"] = "vacating eviction refused: %s" % vacate["error"]
+	elif vacated.is_empty():
+		out["reason"] = "no page vacated by a drawn node stayed free (%d candidates, %d evicted, %d retaken)" % [
+			vacate.get("candidates", 0), vacate.get("evicted", []).size(), vacate.get("retaken_pages", []).size()]
+	elif landed.is_empty():
+		out["reason"] = "first readmission frame named no pages"
+	elif not uncovered.is_empty():
+		out["reason"] = "%d of %d readmitted pages were not vacated by a drawn node: %s" % [uncovered.size(), landed.size(), str(uncovered.slice(0, 8))]
+	else:
+		out["met"] = true
+	return out
+
+
+# ADR §7 C1 (owner decision 2026-12-11): every SH cache entry of every readmitted node,
+# as the first readmission frame left it, against the fresh evaluation of the same
+# records at the same pose. Both sides are gs_pack_color_r11g11b10 of the same
+# evaluate_sh_with_bands inputs, so the R11G11B10 rounding is applied identically and
+# the tolerance is 0 quanta (C1_TOLERANCE_QUANTA). An entry the reference left at the
+# sentinel 0 was not evaluated there; one the first frame left at 0 was not evaluated
+# then and is re-evaluated before it is ever drawn. Neither can be compared.
+func _c1_compare(first: Dictionary, reference: Dictionary) -> Dictionary:
+	var a: PackedByteArray = first.get("sh_bytes", PackedByteArray())
+	var b: PackedByteArray = reference.get("sh_bytes", PackedByteArray())
+	var out = {"tolerance_quanta": C1_TOLERANCE_QUANTA, "page_splats": PAGE_SPLATS,
+		"cache_bytes": [a.size(), b.size()], "nodes": [], "mismatch_samples": []}
+	if a.is_empty() or a.size() != b.size():
+		out["error"] = "SH cache readbacks empty or of different size: %d vs %d bytes" % [a.size(), b.size()]
+		return out
+	var reference_pages: Dictionary = {}
+	for entry in reference.get("sh_nodes", []):
+		reference_pages[int(entry["node"])] = entry["pages"]
+	for entry in first.get("sh_nodes", []):
+		var node = int(entry["node"])
+		var pages: Array = entry["pages"]
+		var splats = int(entry["splats"])
+		var row = {"node": node, "splats": splats, "pages": pages.size(), "read": 0, "compared": 0,
+			"mismatched": 0, "first_unevaluated": 0, "first_only": 0, "neither_evaluated": 0, "max_quanta": [0, 0, 0],
+			"same_pages": reference_pages.get(node) == pages}
+		for local in range(splats):
+			var slot = local / PAGE_SPLATS
+			if slot >= pages.size():
+				break
+			var offset = (int(pages[slot]) * PAGE_SPLATS + local % PAGE_SPLATS) * 4
+			if offset + 4 > a.size():
+				break
+			row["read"] += 1
+			var x = a.decode_u32(offset)
+			var y = b.decode_u32(offset)
+			if y == 0:
+				# Not evaluated by the fresh pass. A non-zero first entry there (first_only)
+				# has no fresh value to compare with; it is counted apart and reported.
+				row["first_only" if x != 0 else "neither_evaluated"] += 1
+				continue
+			if x == 0:
+				row["first_unevaluated"] += 1
+				continue
+			row["compared"] += 1
+			if x == y:
+				continue
+			row["mismatched"] += 1
+			# R11 bits 0-10, G11 bits 11-21, B10 bits 22-31; for non-negative floats the
+			# field distance is the distance in quanta.
+			var quanta = [absi((x & 0x7FF) - (y & 0x7FF)), absi(((x >> 11) & 0x7FF) - ((y >> 11) & 0x7FF)),
+				absi(((x >> 22) & 0x3FF) - ((y >> 22) & 0x3FF))]
+			for c in range(3):
+				row["max_quanta"][c] = maxi(row["max_quanta"][c], quanta[c])
+			if out["mismatch_samples"].size() < 8:
+				out["mismatch_samples"].append({"node": node, "local": local, "first": x, "reference": y})
+		out["nodes"].append(row)
+	return out
 
 
 # Opt-in (CLN-PT05-0, gap L3): with the plan key png_dir, every image read back above is also
@@ -426,6 +548,34 @@ func _image() -> Image:
 	if request.get("armed") != true:
 		return null
 	return await _wait_image()
+
+
+# W1's baseline is an image a static camera reproduces: two consecutive identical
+# readbacks. Lane C1 (local, divisor-0 arm): the first image after the pipeline reload
+# differed by 434 px from the one two frames later at the same drawn digest; a settled
+# cut alone does not prove a settled image. Pumped until a wall-clock deadline; a pair
+# seen after the deadline does not count. Never stable is reported (the verdict fails
+# the arm), never dropped.
+func _stable_image() -> Dictionary:
+	var start = Time.get_ticks_msec()
+	var previous: Image = null
+	var previous_sha = ""
+	var readbacks = 0
+	var last: Array = []
+	while Time.get_ticks_msec() - start <= DEADLINE_MS:
+		var image = await _image()
+		if image == null:
+			break
+		readbacks += 1
+		var sha = _image_sha(image)
+		last.append(sha)
+		if last.size() > 8:
+			last.pop_front()
+		if previous != null and sha == previous_sha and Time.get_ticks_msec() - start <= DEADLINE_MS:
+			return {"image": image, "proof": {"stable": true, "readbacks": readbacks, "sha256": sha}}
+		previous = image
+		previous_sha = sha
+	return {"image": previous, "proof": {"stable": false, "readbacks": readbacks, "last_sha256": last}}
 
 
 func _image_sha(image: Image) -> String:
@@ -501,7 +651,23 @@ func _churn(before: Dictionary) -> Dictionary:
 	var last: Dictionary = {}
 	var fully_evicted = false
 	var skipped_redraw: Array = []
-	for view in _churn_poses():
+	# Run 48901758185: every pose-A node was out after the first pose, yet the raised
+	# rings at (199, 40, 115), (±155, 40|80, 90) readmitted leaves 117/118/145. No camera
+	# frustum met them (0 skips below) and the main cut did not draw them: another owner
+	# of the residency drew and held them (draw_holds 1, other_leases 0; the light views
+	# are owners, hlod_light_view_world_cut.cpp, ADR A7a), and the last pose left 145
+	# held. Whichever owner draws it, a pose that readmits a pose-A node after the full
+	# eviction is recorded, and a second pass revisits only the poses that did not.
+	var poses: Array = _churn_poses()
+	var visits: Array = []
+	for churn_pass in range(2):
+		for index in range(poses.size()):
+			visits.append({"view": poses[index], "index": index, "pass": churn_pass})
+	var readmitting: Dictionary = {}
+	for visit in visits:
+		var view: Dictionary = visit["view"]
+		if visit["pass"] == 1 and readmitting.has(visit["index"]):
+			continue
 		# The near arc redraws pose A; once every pose-A node was out it can only undo that.
 		if view["near"] and fully_evicted:
 			continue
@@ -516,6 +682,7 @@ func _churn(before: Dictionary) -> Dictionary:
 			continue
 		var settled = await _settle()
 		var obs = await _native("_test_gs_game_1_observe")
+		_note_drawn_tenancy(obs)
 		# Page pressure first; then force out what it left, never a protected node.
 		var lru_evicted: Array = []
 		var still: Array = []
@@ -525,6 +692,9 @@ func _churn(before: Dictionary) -> Dictionary:
 					still.append(int(node["node"]))
 				else:
 					lru_evicted.append(int(node["node"]))
+		var readmitted: Array = still.duplicate() if fully_evicted else []
+		if not readmitted.is_empty():
+			readmitting[visit["index"]] = readmitted
 		var forced: Dictionary = {}
 		if not still.is_empty():
 			forced = await _native("_test_gs_game_1_evict", [still])
@@ -541,6 +711,7 @@ func _churn(before: Dictionary) -> Dictionary:
 						occupied.append(int(page))
 		evidence.append({"pose": [int(pose.x), int(pose.z)], "height": int(pose.y), "settled": settled.get("ready"), "evicted": evicted,
 			"absent_before_forcing": lru_evicted, "forced": forced, "preoccupied": occupied,
+			"pass": visit["pass"], "readmitted_after_full_eviction": readmitted,
 			"residency": _churn_counters(obs, ids)})
 		fully_evicted = fully_evicted or (not ids.is_empty() and evicted.size() == ids.size())
 		if not ids.is_empty() and evicted.size() == ids.size() and not old_pages.is_empty() and occupied.size() == old_pages.size():
@@ -548,8 +719,78 @@ func _churn(before: Dictionary) -> Dictionary:
 		if Time.get_ticks_msec() > deadline:
 			break
 	return {"error": "full drawn-set eviction and preoccupation not observed", "evidence": evidence,
-		"skipped_redrawing_poses": skipped_redraw,
-		"not_run_reason": _churn_reason(ids, old_pages, evidence, last) + "; %d poses skipped as they would redraw pose A" % skipped_redraw.size()}
+		"skipped_redrawing_poses": skipped_redraw, "readmitting_poses": readmitting.size(),
+		"not_run_reason": _churn_reason(ids, old_pages, evidence, last) + "; %d poses skipped as they would redraw pose A" % skipped_redraw.size()
+			+ "; %d poses readmitted pose-A nodes after the full eviction (any owner) and were not revisited" % readmitting.size()}
+
+
+func _note_drawn_tenancy(obs: Dictionary) -> void:
+	var drawn: Array = []
+	for id in obs.get("stats", {}).get("hlod_drawn_node_ids", []):
+		drawn.append(int(id))
+	for node in obs.get("nodes", []):
+		if node["resident"] and int(node["node"]) in drawn:
+			var pages: Array = []
+			for page in node["pages"]:
+				pages.append(int(page))
+			pages.sort()
+			_drawn_tenancy[int(node["node"])] = pages
+
+
+# ADR §7 C1 precondition (coordinator decision 2026-12-12): the pages a readmitted node
+# lands on must hold SH cache entries of a node the main view drew. Run 48914156538: the
+# control (invalidation off) read only sentinel zeros there, because the previous tenant
+# was never drawn, so it could not turn red. Through the normal route, no cache write:
+# after the churn, evict resident nodes still on the pages they held when the main view
+# drew them (not drawn now, not pose-A nodes, not on pose A's freed pages, outside pose
+# A's frustum). The page pool hands out the most recently released pages first
+# (hlod_page_pool.h allocate/release), so the first readmission lands on them unless
+# something else is released in between; the caller checks the landing pages.
+func _vacate_drawn_pages(ids: Array, old_pages: Array) -> Dictionary:
+	var obs = await _native("_test_gs_game_1_observe")
+	var drawn_now: Array = []
+	for id in obs.get("stats", {}).get("hlod_drawn_node_ids", []):
+		drawn_now.append(int(id))
+	var nodes: Array = obs.get("nodes", [])
+	var away = _camera.global_transform
+	_pose_a()
+	var candidates: Array = []
+	var held: Dictionary = {}
+	for node in nodes:
+		var id = int(node["node"])
+		if not node["resident"] or id in drawn_now or id in ids or not _drawn_tenancy.has(id):
+			continue
+		var pages: Array = []
+		for page in node["pages"]:
+			pages.append(int(page))
+		pages.sort()
+		if pages.is_empty() or pages != _drawn_tenancy[id] or pages.any(func(p): return p in old_pages):
+			continue
+		if _frustum_meets(nodes, [id]):
+			continue
+		candidates.append(id)
+		held[id] = pages
+	_camera.global_transform = away
+	var forced = await _native("_test_gs_game_1_evict", [candidates]) if not candidates.is_empty() else {"evicted": [], "refused": []}
+	# Released pages retire first; resettle at the away pose so they are free, then keep
+	# only those no node took back.
+	var settled = await _settle()
+	var after = await _native("_test_gs_game_1_observe")
+	var owned: Dictionary = {}
+	for node in after.get("nodes", []):
+		for page in node["pages"]:
+			owned[int(page)] = int(node["node"])
+	var vacated: Array = []
+	var retaken: Array = []
+	for id in forced.get("evicted", []):
+		for page in held.get(int(id), []):
+			if owned.has(page):
+				retaken.append(page)
+			else:
+				vacated.append(page)
+	return {"candidates": candidates.size(), "evicted": forced.get("evicted", []), "refused": forced.get("refused", []),
+		"error": forced.get("error", ""), "settled": settled.get("ready") == true, "vacated_pages": vacated,
+		"retaken_pages": retaken, "pages_retiring": after.get("stats", {}).get("hlod_stream_pages_retiring")}
 
 
 # Bounding-sphere test against the camera frustum (Godot planes face outward).
@@ -653,8 +894,7 @@ func _identity() -> void:
 	# path left resident. Baseline A is therefore taken after one conditioning churn
 	# and return, a state each arm's return can reproduce. The unconditioned first
 	# visit is kept and reported (path_dependence), never dropped.
-	_setting(PIPE + "enable_sh_amortization", true)
-	_setting(PIPE + "sh_amortization_divisor", 8)
+	await _sh_amortization(8)
 	_pose_a()
 	var first_visit_settled = await _settle()
 	var first_visit = await _native("_test_gs_game_1_observe")
@@ -673,8 +913,7 @@ func _identity() -> void:
 		"conditioning_churn_reason": conditioning.get("not_run_reason", "")}
 	var arms: Array = []
 	for divisor in [8, 0]:
-		_setting(PIPE + "enable_sh_amortization", divisor != 0)
-		_setting(PIPE + "sh_amortization_divisor", maxi(divisor, 1))
+		await _sh_amortization(divisor)
 		_pose_a()
 		var settled = await _settle()
 		var before = await _native("_test_gs_game_1_observe")
@@ -686,14 +925,23 @@ func _identity() -> void:
 		var wind_nonzero = false
 		for sample in capture.get("samples", []):
 			wind_nonzero = wind_nonzero or (sample["colour_valid"] and sample["rest"] != sample["colour"])
-		var image_a = await _image()
+		var baseline = await _stable_image()
+		var image_a: Image = baseline["image"]
+		_drawn_tenancy = {}
 		var churn = await _churn(before)
 		var first: Image = null
 		var first_proof: Dictionary = {}
-		var reference: Image = null
-		var reference_proof: Dictionary = {}
+		var sh_first: Dictionary = {}
+		var sh_reference: Dictionary = {}
+		var sh_reference_request: Dictionary = {}
 		var hold_release: Dictionary = {}
+		var vacate: Dictionary = {}
 		if not churn.has("error"):
+			if divisor == 8:
+				var before_ids: Array = []
+				for id in before.get("stats", {}).get("hlod_drawn_node_ids", []):
+					before_ids.append(int(id))
+				vacate = await _vacate_drawn_pages(before_ids, _pages(before, before_ids))
 			# Arm while every original node is still absent, before returning the camera.
 			var away = _camera.global_transform
 			_pose_a()
@@ -704,13 +952,15 @@ func _identity() -> void:
 			if armed.get("armed") == true:
 				first = await _wait_image()
 				first_proof = _last_image_proof.duplicate(true) if first != null else {}
-				# The first readmission frame set the upload hold (C1): the reference
-				# below draws from the same residency. Released before the W1 resettle.
+				# The first readmission frame set the upload hold and read the SH cache
+				# (C1): the fresh evaluation below reads the same held records at the
+				# same pose. Released before the W1 resettle.
 				if divisor == 8 and first != null:
-					_setting(PIPE + "sh_amortization_divisor", 1)
-					reference = await _image()
-					reference_proof = _last_image_proof.duplicate(true) if reference != null else {}
-					_setting(PIPE + "sh_amortization_divisor", 8)
+					sh_first = await _wait_sh(false)
+					if not sh_first.has("sh_error") and not sh_first.has("error"):
+						sh_reference_request = await _native("_test_gs_game_1_sh_reference_request", [target_pose])
+						if sh_reference_request.get("armed") == true:
+							sh_reference = await _wait_sh(true)
 			# Always: also when the first image never came, so the still-armed request
 			# cannot set the hold on a later frame (it is cancelled before the release).
 			hold_release = await _native("_test_gs_game_1_release_hold")
@@ -731,6 +981,8 @@ func _identity() -> void:
 		for id in before.get("stats", {}).get("hlod_drawn_node_ids", []):
 			ids.append(int(id))
 		arms.append({"divisor": divisor, "wind_time_scale": ProjectSettings.get_setting(WIND + "wind_time_scale"),
+			# What the renderer ran, not what the arm asked for (run 48895176811).
+			"effective_sh_divisor": [before.get("sh_frame", {}).get("divisor"), after.get("sh_frame", {}).get("divisor")],
 			"wind_nonzero": wind_nonzero, "hysteresis": "after >= 2 frames", "frames_after_readmission": 3,
 			"settled": settled.get("ready") == true and returned.get("ready") == true,
 			"drawn_nodes_before": before.get("stats", {}).get("hlod_drawn_node_ids", []),
@@ -739,22 +991,34 @@ func _identity() -> void:
 			"drawn_digest_before": before.get("stats", {}).get("hlod_drawn_node_digest"),
 			"drawn_digest_after": after.get("stats", {}).get("hlod_drawn_node_digest"),
 			"frames_compared": comparisons.size(), "changed_frames": changed, "comparisons": comparisons,
-			"baseline_sha256": _image_sha(image_a), "churn": churn, "atlas_missing": missing,
+			"baseline_sha256": _image_sha(image_a), "baseline_stability": baseline["proof"], "churn": churn, "atlas_missing": missing,
 			"hold_release": hold_release, "upload_hold_after": after.get("upload_hold")})
-		if divisor == 8 and first != null and reference != null:
-			_raw["rows"]["C1"] = {"changed_pixels": [_count_diff(first, reference)],
-				"first_frame_after_admission": not first_proof.get("first_readmitted_nodes", []).is_empty(),
-				"native_first_frame": first_proof, "native_reference_frame": reference_proof,
-				"divisor": 8, "reference_divisor": 1, "same_pose": true,
-				"same_drawn_digest": first_proof.get("drawn_digest") != null and first_proof.get("drawn_digest") == reference_proof.get("drawn_digest"),
-				# The game's default cross-fade stays on: equal fade weights are part of "the same drawn set".
+		if divisor == 8 and not churn.has("error"):
+			# ADR §7 C1 is a data oracle (owner decision 2026-12-11): the SH cache, not
+			# pixels. The SH colour does not depend on the fade, so the cross-fade (game
+			# default, on) and the readmitted fades are reported, not compared.
+			var c1 = {"oracle": "sh_cache_first_readmission_vs_fresh_evaluation", "divisor": 8,
 				"crossfade": ProjectSettings.get_setting("rendering/gaussian_splatting/lod/hlod_crossfade_enabled", true),
-				"upload_hold": first_proof.get("upload_hold") == true,
-				"same_drawn_fades": first_proof.get("drawn_fades") != null and first_proof.get("drawn_fades") == reference_proof.get("drawn_fades"),
-				# Effective fade of the readmitted nodes and the band pairs in that frame.
 				"readmitted_fades": first_proof.get("readmitted_fades"), "fade_pairs": first_proof.get("fade_pairs"),
-				"hold_release": hold_release,
-				"first_sha256": _image_sha(first), "reference_sha256": _image_sha(reference)}
+				"hold_release": hold_release, "first_sha256": _image_sha(first) if first != null else null,
+				"precondition": _c1_precondition(vacate, sh_first)}
+			if first == null:
+				c1["not_run_reason"] = "C1 first readmission frame never answered"
+			elif sh_first.has("sh_error") or sh_first.has("error"):
+				c1["not_run_reason"] = "C1 first-frame SH cache read refused: %s" % sh_first.get("sh_error", sh_first.get("error"))
+			elif sh_reference_request.get("armed") != true:
+				c1["not_run_reason"] = "C1 fresh SH evaluation not armed: %s" % sh_reference_request.get("error", "no request")
+			elif sh_reference.has("sh_error") or sh_reference.has("error"):
+				c1["not_run_reason"] = "C1 fresh SH evaluation refused: %s" % sh_reference.get("sh_error", sh_reference.get("error"))
+			elif c1["precondition"]["met"] != true:
+				c1["not_run_reason"] = "C1 precondition unmet: %s" % c1["precondition"]["reason"]
+			else:
+				c1["comparison"] = _c1_compare(sh_first, sh_reference)
+			sh_first.erase("sh_bytes")
+			sh_reference.erase("sh_bytes")
+			c1["native_first_frame"] = sh_first
+			c1["native_reference_frame"] = sh_reference
+			_raw["rows"]["C1"] = c1
 	_raw["rows"]["W1"] = {"arms": arms, "path_dependence": path_dependence}
 	for arm in arms:
 		if not arm["atlas_missing"].is_empty():
@@ -1199,7 +1463,7 @@ func _green_capture(capture: Dictionary, first: bool = true) -> Variant:
 
 func _regions_rows() -> void:
 	_pose_a()
-	_setting(PIPE + "enable_sh_amortization", false)
+	await _sh_amortization(0)
 	for override in _overrides.values():
 		override.opacity = 1
 		override.tint_strength = 0
