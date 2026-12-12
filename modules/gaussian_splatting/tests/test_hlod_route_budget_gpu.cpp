@@ -1679,9 +1679,11 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	TestGaussianSplatting::GsTestPresentTarget other(other_size);
 	REQUIRE_MESSAGE(other.is_valid(), "present target: ", other.get_failure());
 	View other_view(other);
-	// Control: one view per frame, alternating sizes, is not a second view.
+	// Control: one view per frame, alternating sizes, is not a second view. Four frames, so that at least three consecutive
+	// frames are compared also when the device's first frames carry no frame identity (the RenderingDevice frame index 0,
+	// which its first two frames share, is not compared).
 	const uint64_t before = state.hlod_route_multi_view_frames;
-	for (int i = 0; i < 2; ++i) {
+	for (int i = 0; i < 4; ++i) {
 		scene.tree->process(0.0);
 		renderer->render_scene_instance(&(i % 2 ? view : other_view).render);
 		advance_device_frame();

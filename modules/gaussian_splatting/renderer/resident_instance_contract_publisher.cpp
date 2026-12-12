@@ -3735,8 +3735,13 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
         // size in the same frame is not priced: counted and warned by name, never silent. Multi-view pricing is a follow-up.
         // The frame is the RenderingDevice's frame index, the one the route ledger retires with; the engine's frame counters
         // are not read here (frame pacing is measured in one place, #1084; check_shipped_project_scripts).
+        // The index is written when the device begins a frame; every frame slot starts at 0 and the first frame begun writes 0
+        // as well, so 0 names two frames and is no frame identity: such a view is not compared (a second view in the device's
+        // first two frames goes uncounted). Off the render thread the device has no current frame (and reports 0).
         RenderingDevice *frame_rd = get_device_state().rd;
-        const uint64_t device_frame = frame_rd ? frame_rd->get_captured_timestamps_frame() : UINT64_MAX;
+        RenderingServer *frame_rs = RenderingServer::get_singleton();
+        const uint64_t frame_index = frame_rd && frame_rs && frame_rs->is_on_render_thread() ? frame_rd->get_captured_timestamps_frame() : 0u;
+        const uint64_t device_frame = frame_index != 0 ? frame_index : UINT64_MAX;
         if (device_frame != UINT64_MAX && device_frame == state.hlod_requested_view_device_frame && requested != state.hlod_requested_view_size) {
             ++state.hlod_route_multi_view_frames;
             WARN_PRINT_ONCE("[GaussianSplatRenderer] hlod_route_multi_view_unpriced: a second HLOD route view of another size draws in the same "

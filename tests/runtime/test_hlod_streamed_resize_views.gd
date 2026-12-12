@@ -160,7 +160,7 @@ func _all_drawn(rows: Array, label: String) -> bool:
 	if not _check(not rows.is_empty(), "%s: no frames" % label):
 		return false
 	for row in rows:
-		if not _check(bool(row["streaming"]), "%s: world is not streamed" % label):
+		if not _check(bool(row["streaming"]), "%s: world is not streamed (at %s, reason %s, active %s, lit %d)" % [label, row["win"], row["reason"], row["active"], row["lit"]]):
 			return false
 		if not _check(bool(row["has_owned"]) and int(row["owned"]) > 0, "%s: route bytes stat missing or zero" % label):
 			return false
