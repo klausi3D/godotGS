@@ -3917,11 +3917,13 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // (or its test override), the view size the frame asks for (not the grid: a braked re-pricing releases it, and its (0, 0)
     // released the latch on every attempt, 7304 builds in 10 s) and the director's object set (not the bundle's instance
     // generation, which the release resets).
+    // Lane G (audit A2-1): the object set is its asset generation only. The row generation (hlod_row_generation) moves with
+    // every transform update, frustum flip and sphere effector, none of which changes what the attempt prices: a moving object
+    // released the latch in every attempt and a standing brake rebuilt its candidate every frame.
     const Vector2i requested_view = state.hlod_requested_view_size;
     uint64_t latch_key = _mix_generation(input.is_valid() ? uint64_t(input->get_instance_id()) : 0u, hlod_route_limit_clamp(state));
     latch_key = _mix_generation(latch_key, uint64_t(uint32_t(requested_view.x)) << 32 | uint32_t(requested_view.y));
     if (director) {
-        latch_key = _mix_generation(latch_key, hlod_row_generation(director));
         latch_key = _mix_generation(latch_key, director->get_instance_asset_generation_for_renderer(this));
     }
     // The latch waits in publication attempts (one per frame the route is asked to draw), never in renderer frames: a brake

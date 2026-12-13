@@ -2141,6 +2141,16 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // Lane G (route correctness after the audit of master 16404c3f0b2).
 // ---------------------------------------------------------------------------------------------------------------------------
 
+// The candidate-attempt bound of a backoff series (1, 2, 4 ... publication attempts between candidate attempts).
+static uint64_t backoff_log2_bound(uint64_t p_n) {
+	uint64_t bound = 1;
+	while (p_n > 1) {
+		p_n >>= 1;
+		++bound;
+	}
+	return bound;
+}
+
 // Lane G item 1 (audit A2-3): a FRAME_OVER_BUDGET hold applies to the light views of the held frame as it applies to the main
 // view: their world cuts select against the device headroom plus the route's retiring bytes. The publication names the hold
 // by its own attempt; the light views compared it with the renderer's frame counter, another clock, so a held frame's light
@@ -2196,6 +2206,59 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			state.hlod_brake_latch_attempts);
 	CHECK_MESSAGE(held_budget == expected, "the light views of the held frame selected against ", held_budget, " B, the main view against ", expected, " B");
 	advance_device_frame();
+}
+
+// Lane G item 2 (audit A2-1): the brake latch backs off in publication attempts while the cause stands. Its key held the
+// director's row generation, which every transform update and frustum flip moves: an animated object restarted the backoff
+// in every attempt, and a standing brake rebuilt its candidate every frame. The object moves in every frame of the measured
+// phase; the candidate attempts (counted by the publisher, hlod_brake_candidate_attempts) must stay within the backoff.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a moving object does not restart the brake backoff") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null() || !scene.object) { FAIL("World3D did not obtain its shared renderer"); return; }
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+	if (!director) { FAIL("no scene director"); return; }
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const auto active = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		return state.hlod_frame_active && light.world > 0 && light.object > 0;
+	});
+	if (!active.ready()) { FAIL("the world and the object never drew (reason ", state.hlod_reason, ") ", active.describe()); return; }
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	constexpr int FRAMES = 64;
+	// Settle: the route over its limit by one byte, the object still; the first brake series (and any grid release) runs.
+	renderer->test_set_hlod_route_limit_override(int64_t(state.hlod_route_ledger.live_bytes()) - 1);
+	for (int i = 0; i < FRAMES; ++i) { render_frame(scene.tree, renderer, target, view); }
+	// Measured: the same limit, the object moving in every frame.
+	renderer->test_set_hlod_route_limit_override(int64_t(state.hlod_route_ledger.live_bytes()) - 1);
+	const uint64_t publications = state.hlod_brake_latch_attempts;
+	const uint64_t candidates = state.hlod_brake_candidate_attempts;
+	const uint64_t brakes = state.hlod_emergency_brake_frames;
+	const uint64_t generation = director->get_instance_generation_for_renderer(renderer.ptr());
+	uint32_t max_streak = 0;
+	for (int i = 0; i < FRAMES; ++i) {
+		scene.object->set_position(Vector3(-0.15f + (i % 2 ? 0.01f : 0.0f), -1.5f, -4.0f));
+		render_frame(scene.tree, renderer, target, view);
+		max_streak = MAX(max_streak, state.hlod_brake_latch_streak);
+	}
+	const uint64_t series_publications = state.hlod_brake_latch_attempts - publications;
+	const uint64_t series_candidates = state.hlod_brake_candidate_attempts - candidates;
+	MESSAGE("moving object under a standing brake: ", series_candidates, " candidate attempts in ", series_publications, " publication attempts (bound ",
+			backoff_log2_bound(series_publications), "), brakes +", state.hlod_emergency_brake_frames - brakes, ", streak max ", max_streak, ", brake ",
+			state.hlod_emergency_brake_reason, " (", state.hlod_emergency_brake_action, "), row generation +",
+			director->get_instance_generation_for_renderer(renderer.ptr()) - generation);
+	REQUIRE_MESSAGE(series_publications >= uint64_t(FRAMES), "premise: only ", series_publications, " publication attempts in ", FRAMES, " frames");
+	REQUIRE_MESSAGE(director->get_instance_generation_for_renderer(renderer.ptr()) != generation, "premise: the moving object did not move the row generation");
+	REQUIRE_MESSAGE((state.hlod_emergency_brake_frames > brakes && state.hlod_brake_latch_streak > 0), "premise: no brake stood over the series (reason ",
+			state.hlod_reason, ")");
+	CHECK_MESSAGE(series_candidates <= backoff_log2_bound(series_publications), series_candidates, " candidate attempts in ", series_publications,
+			" publication attempts while the object moved (the backoff allows ", backoff_log2_bound(series_publications), ")");
 }
 
 } // namespace TestHlodRouteBudget
