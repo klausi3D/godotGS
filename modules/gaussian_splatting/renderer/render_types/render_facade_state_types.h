@@ -401,7 +401,10 @@ struct ResourceState {
     // by name; multi-view pricing is a follow-up.
     uint64_t hlod_requested_view_server_frame = UINT64_MAX;
     uint64_t hlod_route_multi_view_frames = 0;
-    uint64_t hlod_frame_over_budget_hold_frame = UINT64_MAX; // The frame a FRAME_OVER_BUDGET hold applies to (prepare_hlod_frame).
+    // Lane G (audit A2-3): the last publication attempt held the frame for FRAME_OVER_BUDGET. Read by the main view
+    // (prepare_hlod_frame) and the light views (hlod_light_view_physical_budget) of the frame that publication drew; reset by
+    // the next attempt. A flag of the attempt, not a stored clock value: the light views compared one with another clock.
+    bool hlod_frame_over_budget_held = false;
     // The streamed pool's reserve G - W as last applied, and the G it was applied under (two-sided hysteresis, P-M8).
     uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
     uint64_t hlod_pool_reserve_g = 0;

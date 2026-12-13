@@ -3879,6 +3879,8 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // A world with committed edits states the CURRENT cause on every blank frame: start from a generic one, so a return that
     // sets no reason of its own never keeps last frame's cause (or last frame's "active").
     if (hlod_edit_committed_here()) { state.hlod_reason = "hlod_publish_failed"; }
+    // Lane G (audit A2-3): a hold belongs to the attempt that made it; every attempt starts unheld (the hold sites below).
+    state.hlod_frame_over_budget_held = false;
     auto *director = GaussianSplatSceneDirector::get_singleton();
     const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;
     if (input.is_valid()) {
@@ -3937,7 +3939,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     if (owned_known && owned > g && !grows_over && live_now <= g) {
         ++state.hlod_frame_over_budget_frames;
         ++state.hlod_frame_over_budget_held_frames;
-        state.hlod_frame_over_budget_hold_frame = latch_clock;
+        state.hlod_frame_over_budget_held = true;
         state.hlod_reason = "hlod_frame_over_budget";
         return hlod_emergency_brake(BrakeCause::FRAME_OVER_BUDGET, r_reason, true, true);
     }
@@ -3952,7 +3954,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             ++state.hlod_brake_retry_skipped_frames;
             // A repeated FRAME_OVER_BUDGET hold draws with what it holds, as the first one did (prepare_hlod_frame).
             if (state.hlod_brake_latch_cause == BrakeCause::FRAME_OVER_BUDGET && state.hlod_last_brake_allow_hold) {
-                state.hlod_frame_over_budget_hold_frame = latch_clock;
+                state.hlod_frame_over_budget_held = true;
             }
             return hlod_emergency_brake(state.hlod_brake_latch_cause, r_reason, state.hlod_last_brake_allow_hold, state.hlod_last_brake_allow_objects_only);
         } else {
@@ -5476,13 +5478,14 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // PR-11a-3c4: a frame the publication held for FRAME_OVER_BUDGET (the route's live bytes fit G; the excess is bytes the
     // device frees within its frame delay) draws with what it holds: those retiring bytes are not held against it, and it
     // grows nothing (optional headroom 0 below). Without this the held frame refused here and drew nothing.
-    // Review L2 (PR #1677 round 1): the hold names the publication attempt it was made in (the latch's clock), not a renderer
-    // frame: frame_counter stands still across skipped frames, so a stale hold could apply again.
+    // Review L2 (PR #1677 round 1), Lane G (audit A2-3): the hold is a flag of the publication attempt that made it, reset by
+    // the next attempt; never a renderer frame (frame_counter stands still across skipped frames, so a stale hold could apply
+    // again). The light views read the same flag (hlod_light_view_physical_budget).
     // Owner decision 16: an objects-only bundle built beside retiring bytes (within the margin) draws like a held frame while
     // they retire: within G plus that margin, growing nothing.
     const bool objects_beside = state.hlod_objects_only && state.hlod_objects_only_margin_beside > 0 && state.hlod_route_ledger.retiring_bytes() > 0;
     if (!objects_beside) { state.hlod_objects_only_margin_beside = 0; } // Once retired, later retiring bytes are not its window.
-    const bool budget_hold = state.hlod_frame_over_budget_hold_frame == state.hlod_brake_latch_attempts || objects_beside;
+    const bool budget_hold = state.hlod_frame_over_budget_held || objects_beside;
     const uint64_t route_limit = gs_hlod_budget::sat_add(hlod_route_limit_bytes(state, get_device_state().rd),
             objects_beside ? state.hlod_objects_only_margin_beside : budget_hold ? state.hlod_route_ledger.retiring_bytes() : 0u);
 #ifdef TESTS_ENABLED

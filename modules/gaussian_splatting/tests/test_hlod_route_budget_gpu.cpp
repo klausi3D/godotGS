@@ -2137,6 +2137,67 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			", frames ", frames, ") ", drawn.describe());
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------
+// Lane G (route correctness after the audit of master 16404c3f0b2).
+// ---------------------------------------------------------------------------------------------------------------------------
+
+// Lane G item 1 (audit A2-3): a FRAME_OVER_BUDGET hold applies to the light views of the held frame as it applies to the main
+// view: their world cuts select against the device headroom plus the route's retiring bytes. The publication names the hold
+// by its own attempt; the light views compared it with the renderer's frame counter, another clock, so a held frame's light
+// views selected without the retiring bytes (shadow casters refused in a frame that draws) and an unheld one could match by
+// accident. The retiring bytes are injected into the route's ledger (the entry a release makes), as N-c4-3 does.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the light views of a held frame select with its retiring bytes, and only of a held frame") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(false);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	auto &state = renderer->get_resource_state();
+	// The two clocks apart, as in a running game: an empty brake series publishes in frames the renderer skips (its frame
+	// counter stands still while the publication attempts count on). A fresh renderer has them equal, and a comparison of
+	// the wrong clock passes by accident.
+	{
+		struct Disarm {
+			Ref<GaussianSplatRenderer> renderer;
+			~Disarm() { renderer->test_set_hlod_publication_failure(0); }
+		} disarm{ renderer };
+		renderer->test_set_hlod_publication_failure(1);
+		scene.remove_world();
+		scene.add_world(wall_world());
+		if (scene.renderer() != renderer) { FAIL("the replacement world obtained another renderer"); return; }
+		for (int i = 0; i < 8; ++i) { render_frame(scene.tree, renderer, target, view); }
+	}
+	const String back = pump_until_active(scene.tree, renderer, view);
+	if (!back.is_empty()) { FAIL(back); return; }
+	REQUIRE_MESSAGE(renderer->get_frame_state().frame_counter != state.hlod_brake_latch_attempts, "premise: the renderer frame ",
+			renderer->get_frame_state().frame_counter, " and the publication attempt ", state.hlod_brake_latch_attempts, " did not come apart");
+	const uint64_t held = state.hlod_frame_over_budget_held_frames;
+	state.hlod_route_ledger.retire_bytes(state.hlod_budget_g_bytes, rd->get_captured_timestamps_frame());
+	const uint64_t retiring = state.hlod_route_ledger.retiring_bytes();
+	REQUIRE_MESSAGE(retiring > 0, "premise: no retiring bytes were injected");
+	// Control: the last publication did not hold; the retiring bytes are held against its light views.
+	const uint64_t unheld_budget = renderer->hlod_light_view_physical_budget();
+	CHECK_MESSAGE(unheld_budget == state.device_vram_ledger.headroom(), "a frame that was not held gave its light views ", unheld_budget,
+			" B, the headroom is ", state.device_vram_ledger.headroom(), " B (retiring ", retiring, " B)");
+	// The held frame: published and drawn, its light views asked before the device frame ends (the retiring bytes still stand).
+	scene.tree->process(0.0);
+	if (!target.clear_to_black()) { FAIL("present target could not be cleared"); return; }
+	renderer->render_scene_instance(&view.render);
+	REQUIRE_MESSAGE(state.hlod_frame_over_budget_held_frames == held + 1, "premise: the frame was not held (action ", state.hlod_emergency_brake_action,
+			", reason ", state.hlod_reason, ")");
+	REQUIRE_MESSAGE(state.hlod_route_ledger.retiring_bytes() > 0, "premise: the retiring bytes expired within the held frame");
+	const uint64_t expected = gs_hlod_budget::sat_add(state.device_vram_ledger.headroom(), state.hlod_route_ledger.retiring_bytes());
+	const uint64_t held_budget = renderer->hlod_light_view_physical_budget();
+	MESSAGE("light-view budget: held ", held_budget, " B, expected ", expected, " B (headroom ", state.device_vram_ledger.headroom(), " B, retiring ",
+			state.hlod_route_ledger.retiring_bytes(), " B); renderer frame ", renderer->get_frame_state().frame_counter, ", publication attempt ",
+			state.hlod_brake_latch_attempts);
+	CHECK_MESSAGE(held_budget == expected, "the light views of the held frame selected against ", held_budget, " B, the main view against ", expected, " B");
+	advance_device_frame();
+}
+
 } // namespace TestHlodRouteBudget
 
 extern "C" int test_hlod_route_budget_gpu_cpp_force_link() { return 0; }
