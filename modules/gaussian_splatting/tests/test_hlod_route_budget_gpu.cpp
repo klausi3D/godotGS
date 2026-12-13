@@ -2261,6 +2261,36 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			" publication attempts while the object moved (the backoff allows ", backoff_log2_bound(series_publications), ")");
 }
 
+// Lane G item 4 (audit Codex-4): G binds a scene of node instances only. A fresh renderer with no world read G from
+// route_vram_budget_mb only through a world admission, so a nodes-only scene priced with the device limit L whatever the
+// setting said. The real setting, no test override.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a fresh renderer with node instances only prices with the route budget setting") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const uint64_t l = DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(), GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT);
+	const int64_t setting_mb = 2048;
+	const uint64_t g = uint64_t(setting_mb) * gs_hlod_budget::MIB;
+	REQUIRE_MESSAGE(l > g, "premise: the device limit L ", l, " B is not above the setting ", g, " B");
+	settings.budget.set(setting_mb);
+	Scene scene(true, true); // A World3D of its own: a fresh renderer that never saw a world.
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the object did not obtain its renderer"); return; }
+	const auto &state = renderer->get_resource_state();
+	REQUIRE_MESSAGE(state.hlod_snapshot.is_null(), "premise: the fresh renderer holds a world");
+	using RS = GaussianRenderFacadeState::ResourceState;
+	View view(target);
+	const auto objects = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		return light.object > 0 && state.hlod_test_priced_limit[RS::HLOD_PRICING_OBJECTS_ONLY] != 0;
+	});
+	if (!objects.ready()) { FAIL("the objects-only bundle never drew (reason ", state.hlod_reason, ") ", objects.describe()); return; }
+	CHECK_MESSAGE(state.hlod_test_priced_limit[RS::HLOD_PRICING_OBJECTS_ONLY] == g, "the objects-only publication priced with ",
+			state.hlod_test_priced_limit[RS::HLOD_PRICING_OBJECTS_ONLY], " B; the setting is ", g, " B, L ", l, " B");
+	CHECK_MESSAGE(state.hlod_test_priced_limit[RS::HLOD_PRICING_FRAME] == g, "the frame priced with ", state.hlod_test_priced_limit[RS::HLOD_PRICING_FRAME],
+			" B; the setting is ", g, " B");
+	CHECK_MESSAGE(state.hlod_budget_g_bytes == g, "G ", state.hlod_budget_g_bytes, " B, the setting ", g, " B");
+	CHECK(String(renderer->get_render_stats().get("hlod_budget_g_source", "")) == "setting");
+}
+
 } // namespace TestHlodRouteBudget
 
 extern "C" int test_hlod_route_budget_gpu_cpp_force_link() { return 0; }

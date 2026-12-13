@@ -5010,9 +5010,27 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::hlod_emergency_
     return Outcome::ROUTE_REFUSED;
 }
 
+// Lane G (audit Codex-4): G binds a route without a world too. A world takes the setting over only with its admission
+// (apply_hlod_world_admission, review K-M1), so with no world installed nothing ever read it: a scene of node instances only
+// priced with the device limit L whatever route_vram_budget_mb said. With no world, the setting applies as it reads.
+static void hlod_adopt_route_budget_without_world(GaussianSplatRenderer *p_renderer) {
+    auto &state = p_renderer->get_resource_state();
+    RenderingDevice *rd = p_renderer->get_device_state().rd;
+    if (!rd || state.hlod_snapshot.is_valid()) { return; }
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    const int64_t setting = ps ? int64_t(gs::settings::get_int(ps, gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0)) : 0;
+    if (setting == state.hlod_budget_g_setting_mb) { return; }
+    const uint64_t device_limit = DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(), GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT);
+    state.hlod_budget_g_setting_mb = setting;
+    state.hlod_budget_g_source = gs_hlod_budget::route_budget(setting, device_limit).source;
+    state.hlod_budget_g_refused_setting_mb = -1;
+    hlod_route_ledger(state, rd);
+}
+
 int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reason, HlodObjectsOnlyRequest &r_request) {
     using gs_hlod_route_exit::BrakeCause;
     auto &state = get_resource_state();
+    hlod_adopt_route_budget_without_world(this);
     r_request.applies = false;
     r_request.retry = false;
     r_request.no_render_target = false;
