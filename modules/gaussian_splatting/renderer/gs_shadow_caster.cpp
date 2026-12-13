@@ -219,6 +219,7 @@ bool GsSplatShadowCaster::_upload_view_draws(RenderingDevice *p_device, const Lo
 void GsSplatShadowCaster::_free_draw_args_buffer() {
 	if (draw_args_buffer.is_valid() && draw_args_owner.device) {
 		draw_args_owner.device->free(draw_args_buffer);
+		freed_buffer_bytes += uint64_t(draw_args_capacity) * kDrawArgsBytes; // The route ledger retires it like the other caster buffers.
 	}
 	draw_args_buffer = RID();
 	draw_args_owner.clear();

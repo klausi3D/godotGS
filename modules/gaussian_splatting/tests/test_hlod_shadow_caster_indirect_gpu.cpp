@@ -45,6 +45,29 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] indirect caster draw-command
 	CHECK(GsSplatShadowCaster::grown_draw_args_capacity(limit, limit) == limit);
 }
 
+// The route budget prices the caster at owned_buffer_bytes_upper_bound (PR #1677, review P-M2). The bound must cover the
+// draw-command buffer at the largest capacity growth can reach for a draw list of N records: every pass of 1..N records in
+// rising order (each one more than the buffer holds), only the passes that may draw indirectly (indirect_fits).
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] the caster's budget bound covers the indirect draw-command buffer") {
+	constexpr uint64_t command_bytes = 4 * sizeof(uint32_t); // VkDrawIndirectCommand.
+	const uint64_t lists[] = { 1, 3, 40, 1000, 2049, GsSplatShadowCaster::kMaxIndirectRecords, 10000 };
+	for (const uint64_t records : lists) {
+		uint32_t capacity = 0, peak = 0;
+		for (uint32_t r = 1; r <= records && GsSplatShadowCaster::indirect_fits(r, 1); ++r) {
+			if (r > capacity) {
+				capacity = GsSplatShadowCaster::grown_draw_args_capacity(capacity, r);
+			}
+			peak = MAX(peak, capacity);
+		}
+		const uint64_t rows = 7;
+		const uint64_t without_commands = rows * sizeof(uint32_t) + sizeof(GsSplatShadowCaster::DeformationUniform) + records * sizeof(DrawnNodeGPU);
+		const uint64_t bound = GsSplatShadowCaster::owned_buffer_bytes_upper_bound(rows, records);
+		CHECK_MESSAGE(bound >= without_commands + uint64_t(peak) * command_bytes, records, " records: bound ", bound,
+				" B misses the draw-command buffer's ", peak, " commands");
+		CHECK(peak > 0);
+	}
+}
+
 // Frame stats count indirect passes, silent fallbacks (not the test's forced reference) and the issued slots.
 TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] caster frame stats count indirect passes, fallbacks and issued slots") {
 	using Route = GsSplatShadowCaster::IndirectRoute;
@@ -398,7 +421,34 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] indirect caster draws ca
 		}
 	}
 	inputs.view_draws = nullptr;
-	caster.clear();
+	// The route ledger (PR #1677) sees the caster through get_owned_buffer_bytes() and the monotonic
+	// get_freed_buffer_bytes(): every byte the caster frees, the draw-command buffer's included, must be counted as freed,
+	// or the ledger keeps it live forever. Growth: a 3-record pass sizes the command buffer at 3, a 96-record pass grows it
+	// to 96 and frees the 3. Teardown: clear() frees all the caster owns.
+	{
+		constexpr uint64_t command_bytes = 4 * sizeof(uint32_t);
+		Vector<uint8_t> pixels;
+		bool used = false;
+		caster.clear();
+		inputs.slot_stride = stride;
+		inputs.draw_count = 3;
+		inputs.instance_slots = 3 * stride;
+		CHECK(draw(views[0].clip, views[0].perspective, false, pixels, used));
+		CHECK(used);
+		const uint64_t owned_small = caster.get_owned_buffer_bytes(), freed_small = caster.get_freed_buffer_bytes();
+		inputs.draw_count = node_count;
+		inputs.instance_slots = node_count * stride;
+		CHECK(draw(views[0].clip, views[0].perspective, false, pixels, used));
+		CHECK(used);
+		const uint64_t owned_large = caster.get_owned_buffer_bytes(), freed_large = caster.get_freed_buffer_bytes();
+		MESSAGE("caster ledger: owned ", owned_small, " -> ", owned_large, " B, freed ", freed_small, " -> ", freed_large, " B");
+		CHECK_MESSAGE(owned_large - owned_small == (node_count - 3) * command_bytes, "the command buffer's growth is not owned");
+		CHECK_MESSAGE(freed_large - freed_small == 3 * command_bytes, "the 3-command buffer the growth replaced was not counted freed");
+		caster.clear();
+		CHECK(caster.get_owned_buffer_bytes() == 0);
+		CHECK_MESSAGE(caster.get_freed_buffer_bytes() - freed_large == owned_large, "clear() freed ", owned_large,
+				" B but counted ", caster.get_freed_buffer_bytes() - freed_large, " B");
+	}
 	MESSAGE("high index: ", high_identical, " of ", views.size(), " views byte-identical; record 2 casts in ", record_two_casts,
 			" views");
 	CHECK_MESSAGE(record_two_casts >= 2, "the record past 2^31 casts in only ", record_two_casts, " views");

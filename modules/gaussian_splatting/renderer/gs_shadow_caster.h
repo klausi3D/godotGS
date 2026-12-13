@@ -125,9 +125,13 @@ public:
 	// The row-cast flags are one per bundle row; a light view's draws are the main list's object records plus that view's
 	// own world cut, which lists each world node at most once, so never more than the draw list itself; the deformation
 	// uniform is one. F prices this bound at admission: the caster allocates only when a light first casts splat shadows,
-	// usually after the load, so its measured bytes at admission are 0.
+	// usually after the load, so its measured bytes at admission are 0. The indirect draw-command buffer holds one command
+	// per record of an indirect pass (at most kMaxIndirectRecords, indirect_fits); grown_draw_args_capacity grows it only when
+	// a pass lists more records than it holds, to less than twice that pass's records, so it stays within
+	// min(2 * p_draw_records, kMaxIndirectRecords) commands.
 	static uint64_t owned_buffer_bytes_upper_bound(uint64_t p_rows, uint64_t p_draw_records) {
-		return p_rows * sizeof(uint32_t) + sizeof(DeformationUniform) + p_draw_records * sizeof(DrawnNodeGPU);
+		return p_rows * sizeof(uint32_t) + sizeof(DeformationUniform) + p_draw_records * sizeof(DrawnNodeGPU) +
+				MIN(2u * p_draw_records, uint64_t(kMaxIndirectRecords)) * kDrawArgsBytes;
 	}
 	// Bytes of owned buffers freed so far (monotonic): the HLOD route ledger retires them for the device's frame delay.
 	uint64_t get_freed_buffer_bytes() const { return freed_buffer_bytes; }
