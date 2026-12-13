@@ -35,8 +35,17 @@ def _load_harness():
 
 harness = _load_harness()
 
+
+def _rejected_empty_run(out: str, err: str) -> bool:
+    """Either rejection is a rejection: the runner's own diagnostic (exit 0 without a nonempty footer, Python < 3.12),
+    or unittest's native one (Python >= 3.12 exits 5 with "NO TESTS RAN" for an empty or all-skipped run, which
+    _run_command keeps as the failure it is). Review on PR #1687: Python 3.14 takes the second path."""
+    text = out + "\n" + err
+    return "unittest_summary_missing" in text or "NO TESTS RAN" in text
+
 ONE_PASSING = """
 import unittest
+
 class T(unittest.TestCase):
     def test_one(self):
         self.assertTrue(True)
@@ -116,12 +125,12 @@ class UnittestSummaryContract(unittest.TestCase):
     def test_zero_tests_is_red(self) -> None:
         code, _out, err = self._run("test_zero.py", ZERO_TESTS)
         self.assertNotEqual(code, 0)
-        self.assertIn("unittest_summary_missing", err)
+        self.assertTrue(_rejected_empty_run(_out, err), err)
 
     def test_all_skipped_is_red(self) -> None:
         code, _out, err = self._run("test_skipped.py", ALL_SKIPPED)
         self.assertNotEqual(code, 0)
-        self.assertIn("unittest_summary_missing", err)
+        self.assertTrue(_rejected_empty_run(_out, err), err)
 
     def test_a_platform_skip_next_to_a_pass_passes_the_generic_check(self) -> None:
         # Not a zero-test run: at least one test executed and passed (POSIX-only cases skip on Windows).
@@ -136,12 +145,12 @@ class UnittestSummaryContract(unittest.TestCase):
     def test_interpreter_flags_do_not_hide_the_script(self) -> None:
         code, _out, err = self._run("test_zero_flagged.py", ZERO_TESTS, "-B")
         self.assertNotEqual(code, 0)
-        self.assertIn("unittest_summary_missing", err)
+        self.assertTrue(_rejected_empty_run(_out, err), err)
 
     def test_a_unittest_module_without_the_test_prefix_is_still_one(self) -> None:
         code, _out, err = self._run("contract_suite.py", ZERO_TESTS)
         self.assertNotEqual(code, 0)
-        self.assertIn("unittest_summary_missing", err)
+        self.assertTrue(_rejected_empty_run(_out, err), err)
 
     def test_a_failing_run_keeps_its_own_exit_code(self) -> None:
         code, _out, err = self._run("test_failing.py", FAILING)
@@ -183,7 +192,7 @@ class RealWrappersRequireTheFooter(unittest.TestCase):
         with mock.patch.object(harness, "GS_COMBINED_1_VERDICT_TEST_SCRIPT", self.zero):
             ok, lines = harness._run_gs_combined_1_verdict_guard()
         self.assertFalse(ok, lines)
-        self.assertTrue(any("unittest_summary_missing" in line for line in lines), lines)
+        self.assertTrue(_rejected_empty_run("\n".join(lines), ""), lines)
 
     def test_gs_combined_1_wrapper_rejects_a_partly_skipped_run(self) -> None:
         partly = self.dir / "test_partly_skipped.py"
