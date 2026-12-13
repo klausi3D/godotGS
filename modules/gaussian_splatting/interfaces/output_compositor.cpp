@@ -508,7 +508,10 @@ void OutputCompositor::_reconcile_hlod_scratch_ledger(RenderingDevice *p_current
     }
     for (const RID &rid : dead) {
         const HlodScratchEntry *entry = hlod_scratch_live.getptr(rid);
-        if (entry) { hlod_scratch_texture_bytes -= MIN(hlod_scratch_texture_bytes, entry->bytes); }
+        if (entry) {
+            hlod_scratch_texture_bytes -= MIN(hlod_scratch_texture_bytes, entry->bytes);
+            hlod_scratch_freed_bytes += entry->bytes; // PR-11a-3c3 review K-M3: the route ledger retires it.
+        }
         hlod_scratch_live.erase(rid);
     }
     if (hlod_scratch_live.is_empty()) {

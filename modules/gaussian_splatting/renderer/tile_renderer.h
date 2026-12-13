@@ -141,6 +141,15 @@ public:
 
     // Physical texture-allocation deltas, retained conservatively through deferred release.
     bool get_hlod_texture_byte_upper_bound(uint64_t &r_bytes) const;
+    // PR-11a-3c3 (plan section 4): what the HLOD route's own ledger (RouteOwnedLedger) reads from the tile renderer. The
+    // grid and overlap buffers live now and freed so far; the texture ledger's bytes of textures found freed; the frame
+    // scratch freed so far by prepare_hlod_scratch() (cumulative counters, RouteRetireScope).
+    uint64_t get_hlod_route_buffer_bytes() const;
+    uint64_t get_hlod_route_buffer_retired_bytes() const;
+    uint64_t get_hlod_texture_freed_bytes() const { return hlod_texture_freed_bytes; }
+    // Live bytes as of the last reconcile (get_hlod_texture_byte_upper_bound), without reconciling again (review P-m2).
+    uint64_t get_hlod_texture_live_bytes_unreconciled() const { return hlod_texture_ledger_valid ? hlod_texture_bytes : 0u; }
+    uint64_t get_hlod_scratch_retired_bytes() const { return hlod_scratch_retired_bytes; }
     // The frame scratch held now (device ledger attribution, BV-11).
     uint64_t get_hlod_scratch_live_bytes() const {
         return uint64_t(projection_buffers.projection_buffer_size) + subpixel_history_buffers.subpixel_history_size +
@@ -157,6 +166,12 @@ public:
     // splats and an atlas of R records: r_fixed_bytes + R * r_bytes_per_record (every buffer a full new allocation,
     // unpacked projection, SH colour cache with its growth slack). A streamed page budget reserves it.
     static void get_hlod_scratch_reservation(uint32_t p_visible, uint64_t &r_fixed_bytes, uint64_t &r_bytes_per_record);
+    // Review P-H1 (PR #1677 round 1): the part of get_hlod_scratch_reservation()'s r_fixed_bytes this renderer would newly
+    // allocate. A fixed buffer already held live at the size it needs is in the route's measurement (HLOD_SCRATCH) and is not
+    // allocated again, so a page budget that also reserved it counted it twice. A buffer that grows is a full new allocation
+    // next to the old one (which retires and stays measured): it keeps its full size here. `p_unpacked` says the next frame
+    // keeps the unpacked projection layout (more than 65535 atlas records); otherwise a layout change reallocates it.
+    uint64_t get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_unpacked) const;
     // Why the last render() refused an HLOD-relative frame (empty when it did not refuse one).
     const String &get_last_hlod_refusal() const { return last_hlod_refusal; }
     // Streamed and V4 paged HLOD worlds never run a canonical frame after startup, so nothing else resizes the tile grid for them.
@@ -175,6 +190,10 @@ public:
     // new size but releases the resources, so reporting that size let the HLOD route keep a grid it could not draw with
     // and refuse every later frame without allocating again. Not provisioned, the route resizes, so it retries each frame.
     Vector2i get_provisioned_viewport() const { return _has_required_grid_resources() ? grid_state.viewport_size : Vector2i(); }
+    // PR-11a-3c4 (C-B3): releases the grid's targets and buffers as a refused allocation does (#1619), so the provisioner
+    // sees (0,0) and the next view resizes the grid to its own size. The HLOD route calls it when a re-pricing of its own
+    // bytes over G fails: a grid a refused larger view left standing must not keep every later view over G.
+    void release_hlod_route_grid();
     // What provision_hlod_route(.., p_overlap_records) really allocates for the overlap storage: the records are capped at
     // the configured max_overlap_records (ensure_resources does the same), and each costs the sort keys (1 or 2 words,
     // 2 with 64-bit keys) plus the values word, twice (the sorter's alternate buffers): 24 B with 64-bit keys.
@@ -705,6 +724,9 @@ private:
     mutable uint64_t hlod_texture_bytes = 0;
     mutable uint64_t hlod_texture_device = 0;
     mutable bool hlod_texture_ledger_valid = true;
+    mutable uint64_t hlod_texture_freed_bytes = 0;
+    uint64_t hlod_scratch_retired_bytes = 0;
+    uint32_t hlod_scratch_retire_depth = 0;
     bool hlod_scratch_preparing = false;
     String last_hlod_refusal;
     void _record_hlod_texture_allocation(RenderingDevice *p_device, uint64_t p_before, RID p_created);

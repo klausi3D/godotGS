@@ -1,5 +1,6 @@
 #include "tile_render_resources.h"
 #include "tile_renderer.h"
+#include "route_retire_scope.h"
 
 #include "core/error/error_macros.h"
 #include "gaussian_gpu_layout.h"
@@ -1140,7 +1141,26 @@ void TileShaderResources::reset_state() {
 	tile_resolve_shader_source = std::make_unique<TileResolveShaderRD>();
 }
 
+uint64_t TileGlobalSortResources::route_live_bytes() const {
+	uint64_t bytes = 0;
+	if (sorter.is_valid() && !sorter->get_allocated_buffer_bytes(bytes)) { bytes = 0; }
+	if (keys_buffer.is_valid()) { bytes += keys_bytes_live; }
+	if (values_buffer.is_valid()) { bytes += values_bytes_live; }
+	const uint64_t tiles = tile_buffer_tiles;
+	for (const RID &buffer : tile_counts_buffers) {
+		if (buffer.is_valid()) { bytes += tiles * sizeof(uint32_t); }
+	}
+	if (tile_ranges_buffer.is_valid()) { bytes += tiles * sizeof(uint32_t) * 2u; }
+	if (prefix_total_buffer.is_valid()) { bytes += sizeof(uint32_t); }
+	if (indirect_dispatch_buffer.is_valid()) { bytes += sizeof(GaussianSplatting::IndirectDispatchLayout); }
+	const uint64_t wg_bytes = MAX<uint64_t>((tiles + TileRenderer::BINNING_GROUP_SIZE - 1) / TileRenderer::BINNING_GROUP_SIZE, 1u) * sizeof(uint32_t);
+	if (wg_sums_buffer.is_valid()) { bytes += wg_bytes; }
+	if (wg_offsets_buffer.is_valid()) { bytes += wg_bytes; }
+	return bytes;
+}
+
 void TileGlobalSortResources::release(RenderingDevice *p_default_device) {
+	RouteRetireScope retire_scope(p_default_device, retired_bytes, retire_scope_depth, [this]() { return route_live_bytes(); });
 	if (sorter.is_valid()) {
 		sorter->shutdown();
 		sorter.unref();
@@ -1273,6 +1293,7 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 	if (!device) {
 		return;
 	}
+	RouteRetireScope retire_scope(device, retired_bytes, retire_scope_depth, [this]() { return route_live_bytes(); });
 
 	// Keep allocation demand-driven based on current overlap estimates while still
 	// respecting configured caps.
@@ -1774,6 +1795,7 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 
 		if (!keys_buffer.is_valid() || !buffer_owner.matches(device)) {
 			keys_buffer = device->storage_buffer_create(keys_bytes);
+			keys_bytes_live = keys_bytes;
 			if (keys_buffer.is_valid()) {
 				device->set_resource_name(keys_buffer, "GS_TileRenderer_OverlapKeysBuffer");
 			}
@@ -1782,6 +1804,7 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 
 		if (!values_buffer.is_valid() || !buffer_owner.matches(device)) {
 			values_buffer = device->storage_buffer_create(values_bytes);
+			values_bytes_live = values_bytes;
 			if (values_buffer.is_valid()) {
 				device->set_resource_name(values_buffer, "GS_TileRenderer_OverlapValuesBuffer");
 			}

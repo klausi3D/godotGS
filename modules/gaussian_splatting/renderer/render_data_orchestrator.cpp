@@ -719,6 +719,39 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
             return ERR_INVALID_PARAMETER;
         }
     }
+    // PR-11a-3c3 (plan section 2.3, K5, C-B2): the world is admitted against the route budget G BEFORE anything of it is
+    // installed. Refused while another world is installed and admitted, the submission is refused and that world keeps
+    // drawing, keyed (hlod_world_over_budget_class:<class>). Refused without one (a first load, or a world already refused)
+    // it is the error state: installed, its world route closed (objects-only), loud at load (apply_hlod_world_admission).
+    // The installed, admitted world submitted again (a policy resubmission, a rollback) keeps its admission: a changed G
+    // applies to the next world installed (c3), not to the one drawing.
+    gs_hlod_budget::WorldDecision admission;
+    {
+        const auto &resource = get_resource_state();
+        const bool kept = resource.hlod_snapshot.is_valid() && resource.hlod_snapshot == p_snapshot.hlod_snapshot &&
+                (resource.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE ||
+                        resource.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM);
+        if (kept) {
+            admission.kind = resource.hlod_world_admission;
+            admission.classes = resource.hlod_budget_classes;
+        } else {
+            admission = admit_hlod_world(p_snapshot.hlod_snapshot, p_snapshot.max_splats);
+        }
+    }
+    {
+        const auto &resource = get_resource_state();
+        const bool prior_world = resource.hlod_snapshot.is_valid() && resource.hlod_snapshot != p_snapshot.hlod_snapshot &&
+                resource.hlod_world_admission != gs_hlod_budget::WorldAdmission::REFUSED;
+        if (admission.kind == gs_hlod_budget::WorldAdmission::REFUSED && prior_world) {
+            auto &state = get_resource_state();
+            ++state.hlod_world_admission_refusals;
+            const char *key = gs_hlod_budget::world_refusal_reason(admission.refusal);
+            state.hlod_world_admission_last_refusal = key ? String(key) : String();
+            WARN_PRINT(vformat("[GaussianSplatRenderer] A world submission was refused: it does not fit the route budget (%s). The "
+                               "installed world keeps drawing.", state.hlod_world_admission_last_refusal));
+            return ERR_OUT_OF_MEMORY;
+        }
+    }
     clear_max_splats_refusal_latch(); // A new contract: values refused under the old one are asked again.
     // A failed/empty replacement must not leave a prepared route available to
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
@@ -727,6 +760,7 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
                 get_resource_state().hlod_auto_route_demotion) && p_snapshot.hlod_snapshot.is_valid()) {
         get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
     }
+    apply_hlod_world_admission(p_snapshot.hlod_snapshot, admission);
 	// Before the setters: set_max_splats admits the contract's value against the contract's view cap (review M3).
 	get_resource_state().hlod_view_splat_cap = p_snapshot.view_max_splats;
 	get_resource_state().hlod_view_splat_cap_clamped = p_snapshot.view_max_splats > 0 ? MAX(1, p_snapshot.max_splats) : 0;
@@ -771,6 +805,7 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
 							? set_file_backed_payload_source(p_snapshot.payload_source)
 							: set_gaussian_data(Ref<GaussianData>()));
 	if (err != OK) {
+        apply_hlod_world_admission(Ref<GaussianSplatHlodRuntimeData>(), gs_hlod_budget::WorldDecision());
         release_hlod_resources();
         get_resource_state().hlod_snapshot.unref();
         release_hlod_committed_edit(); // The world contract is gone: so is the edit that keeps its world and package alive.
@@ -828,6 +863,39 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
             return ERR_INVALID_PARAMETER;
         }
     }
+    // PR-11a-3c3 (plan section 2.3, K5, C-B2): the world is admitted against the route budget G BEFORE anything of it is
+    // installed. Refused while another world is installed and admitted, the submission is refused and that world keeps
+    // drawing, keyed (hlod_world_over_budget_class:<class>). Refused without one (a first load, or a world already refused)
+    // it is the error state: installed, its world route closed (objects-only), loud at load (apply_hlod_world_admission).
+    // The installed, admitted world submitted again (a policy resubmission, a rollback) keeps its admission: a changed G
+    // applies to the next world installed (c3), not to the one drawing.
+    gs_hlod_budget::WorldDecision admission;
+    {
+        const auto &resource = get_resource_state();
+        const bool kept = resource.hlod_snapshot.is_valid() && resource.hlod_snapshot == p_contract.hlod_snapshot &&
+                (resource.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE ||
+                        resource.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM);
+        if (kept) {
+            admission.kind = resource.hlod_world_admission;
+            admission.classes = resource.hlod_budget_classes;
+        } else {
+            admission = admit_hlod_world(p_contract.hlod_snapshot, p_contract.max_splats);
+        }
+    }
+    {
+        const auto &resource = get_resource_state();
+        const bool prior_world = resource.hlod_snapshot.is_valid() && resource.hlod_snapshot != p_contract.hlod_snapshot &&
+                resource.hlod_world_admission != gs_hlod_budget::WorldAdmission::REFUSED;
+        if (admission.kind == gs_hlod_budget::WorldAdmission::REFUSED && prior_world) {
+            auto &state = get_resource_state();
+            ++state.hlod_world_admission_refusals;
+            const char *key = gs_hlod_budget::world_refusal_reason(admission.refusal);
+            state.hlod_world_admission_last_refusal = key ? String(key) : String();
+            WARN_PRINT(vformat("[GaussianSplatRenderer] A world submission was refused: it does not fit the route budget (%s). The "
+                               "installed world keeps drawing.", state.hlod_world_admission_last_refusal));
+            return ERR_OUT_OF_MEMORY;
+        }
+    }
     clear_max_splats_refusal_latch(); // A new contract: values refused under the old one are asked again.
     // A failed/empty replacement must not leave a prepared route available to
     // a later frame or scope restore. Same-input policy resubmission can reuse it.
@@ -837,6 +905,7 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
                 get_resource_state().hlod_auto_route_demotion) && p_contract.hlod_snapshot.is_valid()) {
         get_resource_state().hlod_refusal_warned_reasons.clear(); // PR-11a-1: one refusal warning per world and reason.
     }
+    apply_hlod_world_admission(p_contract.hlod_snapshot, admission);
 	// Before the setters: set_max_splats admits the contract's value against the contract's view cap (review M3).
 	get_resource_state().hlod_view_splat_cap = p_contract.view_max_splats;
 	get_resource_state().hlod_view_splat_cap_clamped = p_contract.view_max_splats > 0 ? MAX(1, p_contract.max_splats) : 0;
@@ -881,6 +950,7 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 							? set_file_backed_payload_source(p_contract.payload_source)
 							: set_gaussian_data(Ref<GaussianData>()));
 	if (err != OK) {
+        apply_hlod_world_admission(Ref<GaussianSplatHlodRuntimeData>(), gs_hlod_budget::WorldDecision());
         release_hlod_resources();
         get_resource_state().hlod_snapshot.unref();
         release_hlod_committed_edit(); // The world contract is gone: so is the edit that keeps its world and package alive.

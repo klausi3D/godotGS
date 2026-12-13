@@ -331,4 +331,150 @@ private:
 	std::atomic<uint64_t> report_only_overruns{ 0 };
 };
 
+// PR-11a-3c3 (docs/architecture/adr-one-route-many-producers.md section 13.2, plan section 4, K2): the bytes the HLOD route
+// itself owns, the admission basis of the route budget G. The device-wide measurement above (DeviceVramLedger) holds foreign
+// Godot buffers too; it stays as the guard against the device limit L, never as the basis of G.
+//
+// Each source is one owner of route resources (the bundles, the sort, the tile grid and overlap storage, the frame scratch,
+// the targets, the compositor scratch, the shadow caster). An observation reports its live bytes and, where the owner counts
+// them, the bytes it freed so far (monotonic). Freed bytes are not gone: RenderingDevice destroys a freed resource only when
+// the frame slot that freed it comes round again (rendering_device.cpp, _free_pending_resources at the slot's begin), so the
+// route still holds them for get_frame_delay() frames. They retire with the RenderingDevice's own frame index
+// (get_captured_timestamps_frame(), the engine frame the current slot began with) and expire once that index has advanced by
+// the frame delay. The route's total is live + retiring; its peak is sampled after every observation.
+//
+// What an observation counts as freed: the larger of the owner's own freed counter and the drop of its live bytes. A
+// reallocation of equal size between two observations is only seen through the owner's counter, so owners that reallocate
+// (bundle, sort, overlap storage) count. An index that does not advance (a harness that draws without the engine's frame
+// counter) never expires anything: the ledger then over-counts, it never under-counts.
+//
+// Threads: the render thread is the only writer. Pure: no RenderingDevice, so the retire predicate is a CPU doctest.
+class RouteOwnedLedger {
+public:
+	enum Source : uint8_t {
+		BUNDLE = 0, // The HLOD bundles: atlas, page tables, region, rows, refs, draw records (hlod_create_buffer).
+		SORT, // The shared sort keys and indices and the sorter's internals (GPUSortingPipeline).
+		TILE_BUFFERS, // The tile grid's buffers and the overlap sort storage (TileGlobalSortResources).
+		HLOD_SCRATCH, // Projection, subpixel history and visibility, SH colour cache.
+		TARGET_TEXTURES, // The tile renderer's HLOD textures (its texture ledger).
+		COMPOSITOR, // The output compositor's HLOD scratch, with the older sizes its pool keeps.
+		SHADOW_CASTER, // The splat shadow caster's own buffers.
+		SOURCE_COUNT,
+	};
+	static const char *source_name(Source p_source) {
+		static const char *names[SOURCE_COUNT] = { "bundle", "sort", "tile_buffers", "hlod_scratch", "target_textures", "compositor",
+			"shadow_caster" };
+		return p_source < SOURCE_COUNT ? names[p_source] : "invalid";
+	}
+	// Retire entries are merged per frame index; more distinct indices than this fold into the newest (conservative: an older
+	// free stamped later expires later).
+	static constexpr uint32_t kMaxRetireEntries = 16;
+
+	// The retire predicate (plan B11): a resource freed while the RenderingDevice's frame index was `p_stamp` is destroyed
+	// when its slot begins again, which is the case once the index has advanced by the frame delay.
+	static bool retire_expired(uint64_t p_stamp, uint64_t p_now, uint32_t p_frame_delay) {
+		return p_now >= p_stamp && p_now - p_stamp >= uint64_t(p_frame_delay);
+	}
+
+	// One owner's state now. p_freed_total is the owner's cumulative freed bytes (0 for an owner that does not count them);
+	// a value below the last one is a reset of that counter (an owner recreated), never a negative free.
+	void observe(Source p_source, uint64_t p_live, uint64_t p_freed_total, uint64_t p_frame_index) {
+		if (p_source >= SOURCE_COUNT) { return; }
+		SourceState &s = sources[p_source];
+		uint64_t freed = 0;
+		if (s.observed && p_freed_total >= s.freed_total) { freed = p_freed_total - s.freed_total; }
+		if (s.observed && s.live > p_live && s.live - p_live > freed) { freed = s.live - p_live; }
+		s.live = p_live;
+		s.freed_total = p_freed_total;
+		s.observed = true;
+		if (p_live > s.peak_live) { s.peak_live = p_live; }
+		if (freed != 0) { _retire(freed, p_frame_index); }
+	}
+	// Retires bytes no source reports any more (a whole owner released at once, e.g. at a device change).
+	void retire_bytes(uint64_t p_bytes, uint64_t p_frame_index) {
+		if (p_bytes != 0) { _retire(p_bytes, p_frame_index); }
+	}
+	void expire(uint64_t p_frame_index, uint32_t p_frame_delay) {
+		uint32_t kept = 0;
+		for (uint32_t i = 0; i < retire_count; ++i) {
+			if (!retire_expired(retire[i].stamp, p_frame_index, p_frame_delay)) { retire[kept++] = retire[i]; }
+		}
+		retire_count = kept;
+	}
+	uint64_t live_bytes() const {
+		uint64_t sum = 0;
+		for (uint32_t i = 0; i < SOURCE_COUNT; ++i) { sum = _sat_add(sum, sources[i].live); }
+		return sum;
+	}
+	uint64_t live_bytes(Source p_source) const { return p_source < SOURCE_COUNT ? sources[p_source].live : 0u; }
+	// The most one source held live since the last reset_peak() (per-term evidence for the frame class F, PR-11a-3c3).
+	uint64_t peak_live_bytes(Source p_source) const { return p_source < SOURCE_COUNT ? sources[p_source].peak_live : 0u; }
+	uint64_t retiring_bytes() const {
+		uint64_t sum = 0;
+		for (uint32_t i = 0; i < retire_count; ++i) { sum = _sat_add(sum, retire[i].bytes); }
+		return sum;
+	}
+	uint64_t total() const { return _sat_add(live_bytes(), retiring_bytes()); }
+
+	// Samples the peak after an observation. p_device_bytes is the device-wide measurement of the same moment (0 when not
+	// measured): what it holds beyond the route's own bytes is foreign and reported next to the peak, never charged to G.
+	void sample(uint64_t p_device_bytes) {
+		const uint64_t now = total();
+		++samples;
+		if (now >= peak) {
+			peak = now;
+			peak_foreign = p_device_bytes > now ? p_device_bytes - now : 0u;
+		}
+	}
+	uint64_t peak_bytes() const { return peak; }
+	uint64_t peak_foreign_bytes() const { return peak_foreign; }
+	uint64_t peak_samples() const { return samples; }
+	void reset_peak() {
+		peak = peak_foreign = 0;
+		samples = 0;
+		for (uint32_t i = 0; i < SOURCE_COUNT; ++i) { sources[i].peak_live = sources[i].live; }
+	}
+	// The device was replaced: every source and every retire entry belonged to the old one.
+	void clear() {
+		for (uint32_t i = 0; i < SOURCE_COUNT; ++i) { sources[i] = SourceState(); }
+		retire_count = 0;
+	}
+
+private:
+	struct SourceState {
+		uint64_t live = 0;
+		uint64_t freed_total = 0;
+		uint64_t peak_live = 0;
+		bool observed = false;
+	};
+	struct RetireEntry {
+		uint64_t bytes = 0;
+		uint64_t stamp = 0;
+	};
+	static uint64_t _sat_add(uint64_t p_a, uint64_t p_b) { return p_b > UINT64_MAX - p_a ? UINT64_MAX : p_a + p_b; }
+	void _retire(uint64_t p_bytes, uint64_t p_stamp) {
+		for (uint32_t i = 0; i < retire_count; ++i) {
+			if (retire[i].stamp == p_stamp) {
+				retire[i].bytes = _sat_add(retire[i].bytes, p_bytes);
+				return;
+			}
+		}
+		if (retire_count < kMaxRetireEntries) {
+			retire[retire_count++] = RetireEntry{ p_bytes, p_stamp };
+			return;
+		}
+		// Full: fold the oldest entry into the next one, stamped with the later index (expires later, never earlier).
+		retire[1].bytes = _sat_add(retire[1].bytes, retire[0].bytes);
+		for (uint32_t i = 1; i < retire_count; ++i) { retire[i - 1] = retire[i]; }
+		retire[retire_count - 1] = RetireEntry{ p_bytes, p_stamp };
+	}
+
+	SourceState sources[SOURCE_COUNT];
+	RetireEntry retire[kMaxRetireEntries];
+	uint32_t retire_count = 0;
+	uint64_t peak = 0;
+	uint64_t peak_foreign = 0;
+	uint64_t samples = 0;
+};
+
 #endif // GS_DEVICE_VRAM_LEDGER_H
