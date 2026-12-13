@@ -3106,7 +3106,11 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     // the configured cap and, in budget_classes(), to a quarter of G. Pure: the measured demand is read, record_demand is not.
     uint64_t overlap_need = gs_hlod_bundle::world_overlap_seed_records(data.leaf_count, int(MIN<uint32_t>(k, INT32_MAX)));
     if (state.hlod_overlap_demand_peak_snapshot == uint64_t(p_snapshot->get_instance_id())) {
-        overlap_need = MAX(overlap_need, state.hlod_overlap_demand_peak_records);
+        // The measured peak with the +10 % the re-admission skips (review P-L2, readmit_hlod_world_for_overlap_demand): a demand
+        // within it is not re-admitted, so R_F must hold it, or it is bounded at the bare peak for good with neither a
+        // re-admission nor a refusal (GS-COMBINED-1 variant B on PR #1677: the world cut held at the record cap).
+        const uint64_t peak = state.hlod_overlap_demand_peak_records;
+        overlap_need = MAX(overlap_need, gs_hlod_budget::sat_add(peak, peak / 10u));
     }
     const uint32_t overlap_records = uint32_t(MIN<uint64_t>(overlap_need, UINT32_MAX));
     in.overlap_records = priced_tile.is_valid() ? priced_tile->clamp_hlod_overlap_records(overlap_records) : overlap_records;

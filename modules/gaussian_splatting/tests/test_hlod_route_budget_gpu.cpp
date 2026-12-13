@@ -2005,6 +2005,17 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			" B below the demand peak ", peak, " records and no frame bounded at R_F");
 	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
 	if (tile.is_null()) { FAIL("the renderer has no tile renderer"); return; }
+	// The +10 % window is skipped by the re-admission, so R_F must hold it: a demand above the re-admitted peak but within
+	// +10 % is neither re-admitted nor refused, and an R_F of the bare peak bounded it for good (GS-COMBINED-1 variant B on
+	// PR #1677: the world cut held at the record cap, 41994 of 92524 splats, hlod_overlap_rf_bound_frames in every frame
+	// with no refusal). Up to the overlap clamp (the configured cap); G here is far above a quarter of this R_F.
+	const uint64_t readmitted = state.hlod_overlap_readmit_peak_records;
+	REQUIRE_MESSAGE(readmitted > seed_records, "premise: no re-admitted peak above the seed (", readmitted, " records)");
+	const uint64_t window = MIN<uint64_t>(gs_hlod_budget::sat_add(readmitted, readmitted / 10u), UINT32_MAX);
+	const uint64_t window_records = tile->clamp_hlod_overlap_records(uint32_t(window));
+	CHECK_MESSAGE(state.hlod_budget_classes.overlap >= window_records * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, "R_F ",
+			state.hlod_budget_classes.overlap / gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, " records does not hold the re-admission's +10 % window (",
+			readmitted, " -> ", window_records, " records): a demand in it is bounded without a re-admission or a refusal");
 	CHECK_MESSAGE(uint64_t(tile->get_allocated_overlap_capacity()) > seed_records, "storage ", tile->get_allocated_overlap_capacity());
 	CHECK(lit_pixels_in_rows(target, 0, size.y) > 0);
 
