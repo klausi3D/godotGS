@@ -3104,16 +3104,19 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     }
     // R_F (review P-m6, plan section 2.3): max(the seed at K_res, the demand the frames of this world measured), clamped to
     // the configured cap and, in budget_classes(), to a quarter of G. Pure: the measured demand is read, record_demand is not.
-    uint64_t overlap_need = gs_hlod_bundle::world_overlap_seed_records(data.leaf_count, int(MIN<uint32_t>(k, INT32_MAX)));
-    if (state.hlod_overlap_demand_peak_snapshot == uint64_t(p_snapshot->get_instance_id())) {
-        // The measured peak with the +10 % the re-admission skips (review P-L2, readmit_hlod_world_for_overlap_demand): a demand
-        // within it is not re-admitted, so R_F must hold it, or it is bounded at the bare peak for good with neither a
-        // re-admission nor a refusal (GS-COMBINED-1 variant B on PR #1677: the world cut held at the record cap).
-        const uint64_t peak = state.hlod_overlap_demand_peak_records;
-        overlap_need = MAX(overlap_need, gs_hlod_budget::sat_add(peak, peak / 10u));
-    }
-    const uint32_t overlap_records = uint32_t(MIN<uint64_t>(overlap_need, UINT32_MAX));
-    in.overlap_records = priced_tile.is_valid() ? priced_tile->clamp_hlod_overlap_records(overlap_records) : overlap_records;
+    const uint64_t overlap_seed = gs_hlod_bundle::world_overlap_seed_records(data.leaf_count, int(MIN<uint32_t>(k, INT32_MAX)));
+    const bool peak_measured = state.hlod_overlap_demand_peak_snapshot == uint64_t(p_snapshot->get_instance_id());
+    const uint64_t peak = peak_measured ? state.hlod_overlap_demand_peak_records : 0u;
+    const auto overlap_records_for = [&](uint64_t p_need) {
+        const uint32_t records = uint32_t(MIN<uint64_t>(MAX(overlap_seed, p_need), UINT32_MAX));
+        return priced_tile.is_valid() ? priced_tile->clamp_hlod_overlap_records(records) : records;
+    };
+    // The measured peak with the +10 % the re-admission skips (review P-L2, readmit_hlod_world_for_overlap_demand): a demand
+    // within it is not re-admitted, so R_F must hold it, or it is bounded at the bare peak for good with neither a
+    // re-admission nor a refusal (GS-COMBINED-1 variant B on PR #1677: the world cut held at the record cap). Where the +10 %
+    // does not fit G but the bare peak does, the world is priced at the bare peak below (bounded, counted), never refused.
+    const uint32_t bare_overlap_records = overlap_records_for(peak);
+    in.overlap_records = overlap_records_for(gs_hlod_budget::sat_add(peak, peak / 10u));
     // Review P-M2 (PR #1677 round 1): the caster's upper bound for this world's bundle (its rows and its relative draw list),
     // not its current bytes: at a load the caster usually holds nothing yet (it allocates with the first splat-shadow
     // light), so F priced 0 for buffers the route allocates later.
@@ -3144,7 +3147,19 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     world.stream_min_world_bytes = sat_add(hlod_bundle_bytes(data, true, quantized, k, 1u, no_region, uint32_t(MIN<uint64_t>(root_records, UINT32_MAX))),
             sat_mul(root_records, scratch_per_record));
     const bool same_world = state.hlod_snapshot == p_snapshot;
-    out = admit_world(classes, world, same_world ? state.hlod_world_admission : WorldAdmission::UNKNOWN);
+    const WorldAdmission installed = same_world ? state.hlod_world_admission : WorldAdmission::UNKNOWN;
+    out = admit_world(classes, world, installed);
+    if (out.kind == WorldAdmission::REFUSED && bare_overlap_records < in.overlap_records) {
+        // Review S2 (PR #1677, final round; game renderer first): the +10 % window is a headroom, not a requirement. A world
+        // whose bare measured peak fits G draws, with R_F at that peak (bounded at it, as before P-L2's window), and is counted
+        // (hlod_overlap_window_fallbacks); refused only when even the bare peak does not fit.
+        in.overlap_records = bare_overlap_records;
+        const WorldDecision bare = admit_world(budget_classes(in), world, installed);
+        if (bare.kind != WorldAdmission::REFUSED) {
+            out = bare;
+            ++state.hlod_overlap_window_fallbacks;
+        }
+    }
     out.pool_stride_bytes = stride;
     out.pool_scratch_bytes_per_record = scratch_per_record;
     out.g_setting_mb = setting_mb;
@@ -3926,6 +3941,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         state.hlod_reason = "hlod_frame_over_budget";
         return hlod_emergency_brake(BrakeCause::FRAME_OVER_BUDGET, r_reason, true, true);
     }
+    bool retried = false;
     if (state.hlod_brake_latch_streak > 0) {
         const bool fell = state.hlod_brake_latch_cause == BrakeCause::FRAME_OVER_BUDGET && owned_known &&
                 owned < g / 100u * (100u - gs_hlod_budget::MARGIN_PERCENT);
@@ -3941,10 +3957,14 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             return hlod_emergency_brake(state.hlod_brake_latch_cause, r_reason, state.hlod_last_brake_allow_hold, state.hlod_last_brake_allow_objects_only);
         } else {
             ++state.hlod_brake_retry_attempts;
+            retried = true;
         }
     }
     const uint64_t brakes_before = state.hlod_emergency_brake_frames;
     const auto latch = [&](Outcome p_result) {
+        // Review S1 (PR #1677): a candidate attempt of a brake series is a retry after the backoff or an attempt that braked,
+        // a latch key change included (it resets the streak without a retry); counted here, not inferred from the streak.
+        if (retried || state.hlod_emergency_brake_frames != brakes_before) { ++state.hlod_brake_candidate_attempts; }
         if (state.hlod_emergency_brake_frames == brakes_before) {
             state.hlod_brake_latch_streak = 0; // No brake this attempt: the latch is released.
             return p_result;

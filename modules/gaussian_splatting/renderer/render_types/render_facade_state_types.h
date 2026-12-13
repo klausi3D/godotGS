@@ -356,6 +356,9 @@ struct ResourceState {
     uint64_t hlod_brake_latch_attempts = 0;
     uint64_t hlod_brake_retry_skipped_frames = 0;
     uint64_t hlod_brake_retry_attempts = 0;
+    // Review S1 (PR #1677): publication attempts that ran a candidate attempt (past the hold and the backoff wait), latch key
+    // changes included; the M2 property counts these, not streak transitions.
+    uint64_t hlod_brake_candidate_attempts = 0;
     // FRAME_OVER_BUDGET (C-B3): frames whose route-owned bytes exceeded G at publication, and of them the ones held.
     uint64_t hlod_frame_over_budget_frames = 0;
     uint64_t hlod_frame_over_budget_held_frames = 0;
@@ -415,6 +418,8 @@ struct ResourceState {
     uint64_t hlod_overlap_demand_peak_snapshot = 0;
     uint64_t hlod_overlap_rf_bound_frames = 0;
     uint64_t hlod_overlap_readmit_peak_records = 0;
+    // Review S2 (PR #1677): admissions priced at the bare overlap peak because peak + 10 % did not fit G.
+    uint64_t hlod_overlap_window_fallbacks = 0;
     uint64_t hlod_overlap_readmit_snapshot = 0;
     uint64_t hlod_overlap_readmissions = 0;
     uint64_t hlod_overlap_readmission_refusals = 0;

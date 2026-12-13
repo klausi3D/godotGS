@@ -1583,7 +1583,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // brake releases the grid, and the view is then refused by name (hlod_view_size_memory_limit): the series stops. Phase 2 (a limit
 // under what the route still holds after the release): the brake stands and the series backs off in publication attempts.
 // Mutations (measured): the backoff removed (a candidate attempt in every publication attempt): phase 2 red; the bundle rebuilt in
-// every attempt: red.
+// every attempt: red; the latch key changed in every attempt (review S1): phase 2 red, 63 candidate attempts, streak max 1.
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a root over G without objects backs off and is not rebuilt in every attempt") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(false);
@@ -1609,25 +1609,22 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		uint64_t builds = 0;
 		uint32_t max_streak = 0;
 	};
-	// A candidate attempt is the first brake of a series (the limit override is a new latch key: the series starts with the
-	// phase) or a retry after the backoff; a frame the latch waits, or a hold that draws what it holds, is none.
+	// A candidate attempt of a brake series is an attempt that braked or a retry after the backoff, counted by the publisher
+	// (hlod_brake_candidate_attempts; review S1 of PR #1677: inferred from streak transitions, an unstable latch key, reset
+	// to 0 and braked to 1 in every attempt, counted 1 candidate in 64 frames). A frame the latch waits, or a hold, is none.
 	const auto run_phase = [&](int64_t p_limit) {
 		Series series;
 		const uint64_t publications = state.hlod_brake_latch_attempts;
 		const uint64_t phase_builds = state.hlod_bundle_builds;
-		uint64_t retries = state.hlod_brake_retry_attempts;
-		uint32_t streak = 0;
+		const uint64_t candidates = state.hlod_brake_candidate_attempts;
 		renderer->test_set_hlod_route_limit_override(p_limit);
 		for (int i = 0; i < FRAMES; ++i) {
 			scene.tree->process(0.0);
 			renderer->render_scene_instance(&view.render);
 			advance_device_frame();
-			const uint32_t streak_now = state.hlod_brake_latch_streak;
-			if (state.hlod_brake_retry_attempts != retries || (streak == 0 && streak_now > 0)) { ++series.candidates; }
-			retries = state.hlod_brake_retry_attempts;
-			streak = streak_now;
-			series.max_streak = MAX(series.max_streak, streak_now);
+			series.max_streak = MAX(series.max_streak, state.hlod_brake_latch_streak);
 		}
+		series.candidates = state.hlod_brake_candidate_attempts - candidates;
 		series.publications = state.hlod_brake_latch_attempts - publications;
 		series.builds = state.hlod_bundle_builds - phase_builds;
 		return series;
@@ -1659,6 +1656,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			state.hlod_emergency_brake_action, ")");
 	REQUIRE_MESSAGE(backing_off.publications >= uint64_t(FRAMES), "premise: only ", backing_off.publications, " publication attempts in ", FRAMES, " frames");
 	CHECK_MESSAGE(state.hlod_brake_latch_streak > 0u, "premise: the brake of phase 2 did not stand (streak 0, reason ", state.hlod_reason, ")");
+	// The latch key is stable over the series: the streak grows (an unstable key restarts it at 1 in every attempt).
+	CHECK_MESSAGE(backing_off.max_streak > 1u, "the backoff streak never grew past 1 in ", backing_off.publications,
+			" publication attempts: the latch key is not stable");
 	CHECK_MESSAGE(!state.hlod_emergency_brake_reason.is_empty(), "the standing brake carries no named reason");
 	CHECK_MESSAGE(backing_off.candidates <= log2_bound(backing_off.publications), backing_off.candidates, " candidate attempts in ",
 			backing_off.publications, " publication attempts (at most ", log2_bound(backing_off.publications), ")");
@@ -2058,6 +2058,83 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	CHECK_MESSAGE(state.hlod_overlap_rf_bound_frames > bound, "no frame was bounded at R_F");
 	CHECK_MESSAGE(uint64_t(tile->get_allocated_overlap_capacity()) < tight_peak, "the storage grew to the demand ", tight_peak,
 			" records above R_F ", state.hlod_budget_classes.overlap / gs_hlod_budget::OVERLAP_BYTES_PER_RECORD);
+}
+
+// Review S2 (PR #1677, final round; game renderer first): R_F prices the measured overlap peak with the +10 % the re-admission
+// skips. Under a G that holds the bare peak but not the window, a fresh admission (a G change, a re-pricing, a reload) must
+// not refuse a world that can draw: it is admitted at the bare peak (bounded there, as before the window), counted
+// (hlod_overlap_window_fallbacks), and draws. Refused only when even the bare peak does not fit. Mutation: the window
+// priced as a requirement (fd6d6e30586) refuses the world at this G: red.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a world whose bare overlap peak fits G but not its +10 % window is admitted at the peak and draws") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) {
+		FAIL("WorldSceneTree GPU harness required");
+		return;
+	}
+	const Size2i size(256, 256);
+	TestGaussianSplatting::GsTestPresentTarget target(size);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true);
+	scene.add_world(close_wall_world(5));
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	if (tile.is_null()) { FAIL("the renderer has no tile renderer"); return; }
+	const Ref<GaussianSplatHlodRuntimeData> snapshot = state.hlod_snapshot;
+	REQUIRE(snapshot.is_valid());
+	const uint64_t seed_records = uint64_t(5) * gs_hlod_bundle::WORLD_OVERLAP_RECORDS_PER_LEAF;
+	const uint64_t peak = state.hlod_overlap_demand_peak_records;
+	REQUIRE_MESSAGE(peak > seed_records, "premise: the close-up demand ", peak, " records is not above the seed ", seed_records);
+	const uint64_t window_records = tile->clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(gs_hlod_budget::sat_add(peak, peak / 10u), UINT32_MAX)));
+	const uint64_t bare_records = tile->clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(peak, UINT32_MAX)));
+	const uint64_t window_bytes = (window_records - bare_records) * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD;
+	REQUIRE_MESSAGE(window_bytes > 16384u, "premise: the window ", window_bytes, " B is below the search resolution");
+	const auto decide = [&](uint64_t p_g) {
+		renderer->test_set_hlod_route_limit_override(int64_t(p_g));
+		return renderer->admit_hlod_world(snapshot, renderer->get_max_splats());
+	};
+	// The smallest G whose admission holds the whole window.
+	const auto holds_window = [&](uint64_t p_g) {
+		const gs_hlod_budget::WorldDecision d = decide(p_g);
+		return d.kind != gs_hlod_budget::WorldAdmission::REFUSED && d.classes.overlap >= window_records * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD;
+	};
+	uint64_t lo = 0, hi = state.hlod_budget_g_bytes;
+	REQUIRE_MESSAGE(holds_window(hi), "premise: the installed G does not hold the window");
+	while (hi - lo > 4096) {
+		const uint64_t mid = lo + (hi - lo) / 2;
+		(holds_window(mid) ? hi : lo) = mid;
+	}
+	// Half the window's bytes below it: the bare peak fits (F is smaller by the window), the window does not.
+	const uint64_t tight_g = hi - window_bytes / 2;
+	const uint64_t fallbacks = state.hlod_overlap_window_fallbacks;
+	const gs_hlod_budget::WorldDecision decision = decide(tight_g);
+	MESSAGE("S2: peak ", peak, " records, window ", window_records, " records; the window fits from G ", hi, " B; at G ", tight_g, " B: ",
+			String(gs_hlod_budget::world_admission_name(decision.kind)), ", R_F ", decision.classes.overlap / gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, " records");
+	REQUIRE_MESSAGE(decision.kind != gs_hlod_budget::WorldAdmission::REFUSED, "a world whose bare overlap peak fits G ", tight_g,
+			" B was refused for the +10 % window");
+	CHECK(decision.classes.overlap < window_records * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD);
+	CHECK(decision.classes.overlap >= bare_records * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD);
+	CHECK_MESSAGE(state.hlod_overlap_window_fallbacks > fallbacks, "the fallback to the bare peak was not counted");
+	renderer->apply_hlod_world_admission(snapshot, decision);
+	int frames = 0;
+	FrameLight light;
+	const auto drawn = TestGaussianSplatting::gs_pump_until([&]() {
+		light = render_frame(scene.tree, renderer, target, view);
+		++frames;
+		return state.hlod_frame_active && state.hlod_world_draw_records > 0 && lit_pixels_in_rows(target, 0, size.y) > 0;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 59);
+	CHECK_MESSAGE(drawn.ready(), "the world admitted at the bare peak did not draw under G ", tight_g, " B (reason ", state.hlod_reason,
+			", frames ", frames, ") ", drawn.describe());
 }
 
 } // namespace TestHlodRouteBudget

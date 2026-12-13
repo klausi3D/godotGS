@@ -1858,6 +1858,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_budget_change_refusals"] = int64_t(resource_state.hlod_budget_change_refusals);
         // Review P-m6: R_F from the measured overlap demand (re-admissions), and the frames it still bounded the storage.
         stats["hlod_overlap_readmissions"] = int64_t(resource_state.hlod_overlap_readmissions);
+        stats["hlod_overlap_window_fallbacks"] = int64_t(resource_state.hlod_overlap_window_fallbacks);
         stats["hlod_overlap_readmission_refusals"] = int64_t(resource_state.hlod_overlap_readmission_refusals);
         stats["hlod_overlap_rf_bound_frames"] = int64_t(resource_state.hlod_overlap_rf_bound_frames);
         stats["hlod_route_multi_view_frames"] = int64_t(resource_state.hlod_route_multi_view_frames); // Review H2: unpriced second views.
@@ -1872,6 +1873,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_view_growth_repriced_frames"] = int64_t(resource_state.hlod_view_growth_repriced_frames);
         stats["hlod_brake_retry_skipped_frames"] = int64_t(resource_state.hlod_brake_retry_skipped_frames);
         stats["hlod_brake_retry_attempts"] = int64_t(resource_state.hlod_brake_retry_attempts);
+        stats["hlod_brake_candidate_attempts"] = int64_t(resource_state.hlod_brake_candidate_attempts);
         stats["hlod_brake_latch_streak"] = int64_t(resource_state.hlod_brake_latch_streak);
         stats["hlod_pool_reserve_bytes"] = resource_state.hlod_pool_reserve_bytes == UINT64_MAX ? int64_t(-1) : int64_t(resource_state.hlod_pool_reserve_bytes);
     }
