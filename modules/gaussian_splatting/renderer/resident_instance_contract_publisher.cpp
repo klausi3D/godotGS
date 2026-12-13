@@ -3129,9 +3129,11 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     in.view_bytes = hlod_admission_view_bytes(priced_tile, subsystem_state.output_compositor.ptr(), rd, in.view_pixels);
     in.splat_reserve = k;
     // Lane G (audit A1-2): R_F is priced at what its sort allocates, at the configuration that sorts it (64-bit keys before
-    // a tile renderer exists: the wider, never the cheaper, key).
+    // a tile renderer exists: the wider, never the cheaper, key), at the workgroup size the device selects (Codex review of
+    // #1686: a reduced size allocates larger histograms than the configured preference).
     in.overlap_sort.radix_bits = g_gpu_sorting_config.radix_bits;
-    in.overlap_sort.workgroup_size = g_gpu_sorting_config.workgroup_size;
+    in.overlap_sort.workgroup_size = priced_tile.is_valid() ? priced_tile->get_hlod_overlap_sort_workgroup_size()
+                                                            : TileRenderer::hlod_overlap_sort_workgroup_size_on(rd);
     in.overlap_sort.key_bits = priced_tile.is_valid() ? priced_tile->get_hlod_overlap_sort_key_bits() : 64u;
     const Classes classes = budget_classes(in);
     out.pool_stride_bytes = stride;
@@ -3295,7 +3297,7 @@ bool GaussianSplatRenderer::readmit_hlod_world_for_overlap_demand() {
     // Review P-L2 (PR #1677 round 1): no re-admission per frame. Lane G (audit Codex-8): the window a peak is not re-admitted
     // in is the overlap capacity the world was actually admitted with (R_F), not +10 % of the last peak: an admission that fell
     // back to the bare peak (hlod_overlap_window_fallbacks) holds no +10 %, and a demand between it and +10 % was bounded at
-    // R_F for good although it fit G. A refused peak is not priced again within its +10 %.
+    // R_F for good although it fit G. A peak that is refused, or admitted below itself, is not priced again within its +10 %.
     if (state.hlod_overlap_readmit_snapshot == world) {
         const uint64_t admitted = state.hlod_budget_classes.overlap_records;
         const uint64_t refused_window = state.hlod_overlap_readmit_refused
@@ -3310,7 +3312,9 @@ bool GaussianSplatRenderer::readmit_hlod_world_for_overlap_demand() {
         state.hlod_overlap_readmit_refused = true;
         return false;
     }
-    state.hlod_overlap_readmit_refused = false;
+    // Codex review of #1686: an admission whose R_F does not hold the peak (clipped at OVERLAP_MAX_PERCENT of G or at the
+    // record cap) is suppressed within the peak's +10 % like a refusal; it would price the same peak again every frame.
+    state.hlod_overlap_readmit_refused = decision.classes.overlap_records < state.hlod_overlap_readmit_peak_records;
     ++state.hlod_overlap_readmissions;
     state.hlod_budget_classes = decision.classes;
     state.hlod_budget_pool_stride_bytes = decision.pool_stride_bytes;

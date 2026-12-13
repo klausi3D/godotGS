@@ -4149,13 +4149,25 @@ uint64_t TileRenderer::get_hlod_overlap_bytes_per_record() const {
     // BV-10 E4: the whole sort, radix histograms included, rounded up over a representative capacity.
     constexpr uint64_t SAMPLE_RECORDS = 1u << 20;
     const uint64_t bytes = GPUSortingConstants::overlap_sort_total_bytes(SAMPLE_RECORDS, g_gpu_sorting_config.radix_bits,
-            g_gpu_sorting_config.workgroup_size, _get_effective_sort_key_config().key_bits);
+            get_hlod_overlap_sort_workgroup_size(), _get_effective_sort_key_config().key_bits);
     return (bytes + SAMPLE_RECORDS - 1u) / SAMPLE_RECORDS;
 }
 
 uint64_t TileRenderer::get_hlod_overlap_storage_bytes(uint32_t p_records) const {
-    return GPUSortingConstants::overlap_sort_total_bytes(p_records, g_gpu_sorting_config.radix_bits, g_gpu_sorting_config.workgroup_size,
+    return GPUSortingConstants::overlap_sort_total_bytes(p_records, g_gpu_sorting_config.radix_bits, get_hlod_overlap_sort_workgroup_size(),
             _get_effective_sort_key_config().key_bits);
+}
+
+uint32_t TileRenderer::get_hlod_overlap_sort_workgroup_size() const {
+    return hlod_overlap_sort_workgroup_size_on(_get_resource_device());
+}
+
+uint32_t TileRenderer::hlod_overlap_sort_workgroup_size_on(RenderingDevice *p_rd) {
+    const uint32_t selected = RadixSort::device_workgroup_size(p_rd);
+    if (selected > 0u) { return selected; }
+    // The narrowest size radix_workgroup_size_for_device() tries: the most histogram bytes any device that sorts pays.
+    const uint32_t configured = g_gpu_sorting_config.workgroup_size > 0 ? g_gpu_sorting_config.workgroup_size : GPUSortingConstants::DEFAULT_RADIX_WORKGROUP_SIZE;
+    return MIN(configured, GPUSortingConstants::DEFAULT_WORKGROUP_SIZE);
 }
 
 uint32_t TileRenderer::get_hlod_overlap_sort_key_bits() const {

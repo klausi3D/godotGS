@@ -2467,7 +2467,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		const gs_hlod_budget::WorldDecision d = decide(p_g);
 		return d.kind != gs_hlod_budget::WorldAdmission::REFUSED && d.classes.overlap_records >= window_records;
 	};
-	uint64_t lo = 0, hi = state.hlod_budget_g_bytes;
+	const uint64_t g_installed = state.hlod_budget_g_bytes;
+	uint64_t lo = 0, hi = g_installed;
 	REQUIRE_MESSAGE(holds_window(hi), "premise: the installed G does not hold the window");
 	while (hi - lo > 4096) {
 		const uint64_t mid = lo + (hi - lo) / 2;
@@ -2498,6 +2499,33 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	const uint64_t readmissions = state.hlod_overlap_readmissions;
 	CHECK_FALSE(renderer->readmit_hlod_world_for_overlap_demand());
 	CHECK(state.hlod_overlap_readmissions == readmissions);
+
+	// Codex review of #1686: a peak admitted below itself (R_F clipped at OVERLAP_MAX_PERCENT of G or at the record cap) is
+	// not priced again every frame either. A demand far beyond a quarter of the installed G is admitted clipped once; the
+	// same demand again is skipped, and only a demand above its +10 % is priced again.
+	const uint64_t g0 = g_installed;
+	const gs_hlod_budget::WorldDecision roomy = decide(g0);
+	REQUIRE_MESSAGE(roomy.kind == decision.kind, "premise: the world changes kind at G ", g0, " B");
+	renderer->apply_hlod_world_admission(snapshot, roomy);
+	const uint64_t per_record = MAX<uint64_t>(1u, gs_hlod_budget::overlap_bytes_per_record(overlap_sort));
+	const uint64_t clipped_demand = MIN<uint64_t>(g0 / per_record * 2u, UINT32_MAX);
+	state.hlod_overlap_demand_peak_records = clipped_demand;
+	const bool clipped_admitted = renderer->readmit_hlod_world_for_overlap_demand();
+	MESSAGE("clipped peak: demand ", clipped_demand, " records at G ", g0, " B; admitted ", clipped_admitted, ", R_F ",
+			state.hlod_budget_classes.overlap_records, " records");
+	REQUIRE_MESSAGE((clipped_admitted && state.hlod_budget_classes.overlap_records < clipped_demand),
+			"premise: the demand ", clipped_demand, " records was not admitted below itself (R_F ", state.hlod_budget_classes.overlap_records, ")");
+	const uint64_t clipped_readmissions = state.hlod_overlap_readmissions;
+	const uint64_t clipped_refusals = state.hlod_overlap_readmission_refusals;
+	for (int repeat = 0; repeat < 4; ++repeat) {
+		CHECK_FALSE_MESSAGE(renderer->readmit_hlod_world_for_overlap_demand(), "the clipped peak was priced again in repeat ", repeat);
+	}
+	CHECK(state.hlod_overlap_readmissions == clipped_readmissions);
+	CHECK(state.hlod_overlap_readmission_refusals == clipped_refusals);
+	// Beyond its +10 % the peak is priced again (the suppression is a window, not a latch).
+	state.hlod_overlap_demand_peak_records = clipped_demand + clipped_demand / 10u + 1u;
+	renderer->readmit_hlod_world_for_overlap_demand();
+	CHECK(state.hlod_overlap_readmissions + state.hlod_overlap_readmission_refusals == clipped_readmissions + clipped_refusals + 1u);
 }
 
 // Lane G item 7 (audit A1-2): the overlap storage R_F reserves in F is priced at what the overlap sort allocates per record
@@ -2542,6 +2570,27 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		const TileRenderer::HlodOverlapGrowth growth = tile->ensure_hlod_overlap_capacity(needed, needed, short_headroom);
 		CHECK_MESSAGE(growth == TileRenderer::HlodOverlapGrowth::REFUSED_HEADROOM, "radix ", radix, ": a growth to ", needed, " records (",
 				growth_bytes, " B) was not refused under a headroom of ", short_headroom, " B");
+	}
+	// Codex review of #1686: a device that cannot run the configured workgroup size sorts at a reduced one, whose histograms
+	// are larger. The storage and F are priced at the size the device selects, not at the configured preference.
+	g_gpu_sorting_config.radix_bits = 4u;
+	{
+		const uint32_t reduced = 256u;
+		REQUIRE_MESSAGE(g_gpu_sorting_config.workgroup_size > reduced, "premise: the configured workgroup size ", g_gpu_sorting_config.workgroup_size,
+				" is not above ", reduced);
+		RadixSort::ScopedDeviceLimitsForTesting limits(reduced, reduced, UINT64_MAX);
+		CHECK(tile->get_hlod_overlap_sort_workgroup_size() == reduced);
+		// A storage of many workgroups (a few records fit one workgroup at either size and allocate the same).
+		constexpr uint32_t many = 1u << 20;
+		const uint64_t allocated = GPUSortingConstants::overlap_sort_total_bytes(many, 4u, reduced, tile->get_hlod_overlap_sort_key_bits());
+		const uint64_t tile_priced = tile->get_hlod_overlap_storage_bytes(many);
+		MESSAGE("workgroup ", reduced, ": a storage of ", many, " records allocates ", allocated, " B; the tile prices ", tile_priced, " B");
+		CHECK(tile_priced == allocated);
+		// F prices R_F with the same sort configuration (overlap_storage_bytes of its records at inputs.overlap_sort).
+		gs_hlod_budget::Classes classes;
+		probe_classes(renderer, world, classes);
+		CHECK(classes.inputs.overlap_sort.workgroup_size == reduced);
+		CHECK(gs_hlod_budget::overlap_storage_bytes(many, classes.inputs.overlap_sort) == allocated);
 	}
 }
 

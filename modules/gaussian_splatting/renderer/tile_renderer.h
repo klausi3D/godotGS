@@ -205,6 +205,11 @@ public:
     uint64_t get_hlod_overlap_storage_bytes(uint32_t p_records) const;
     // The key width the overlap sort uses (32 or 64), for pricing the storage before it exists.
     uint32_t get_hlod_overlap_sort_key_bits() const;
+    // The workgroup size the overlap sort runs at on this renderer's device (RadixSort::device_workgroup_size; a device
+    // that fits none of them, or no device yet, prices at the narrowest size the selection falls back to). Lane G (Codex
+    // review of #1686): the histograms grow as the size shrinks, so the configured preference under-prices a reduced size.
+    uint32_t get_hlod_overlap_sort_workgroup_size() const;
+    static uint32_t hlod_overlap_sort_workgroup_size_on(RenderingDevice *p_rd);
     // Upper bound of the texture bytes a resize to `p_viewport` leaves charged to the ledger: the live bytes scaled by
     // the pixel ratio (never below the live bytes), so a refusal can be decided before anything is reallocated.
     uint64_t estimate_hlod_texture_bytes_for_viewport(const Vector2i &p_viewport) const;

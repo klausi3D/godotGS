@@ -3729,6 +3729,18 @@ bool RadixSort::is_stable_sort() const {
     return true;
 }
 
+uint32_t RadixSort::device_workgroup_size(RenderingDevice *p_rd) {
+    if (!p_rd) {
+        return 0;
+    }
+    const GPUSortingConfig &config = g_gpu_sorting_config;
+    const uint32_t configured_workgroup_size = config.workgroup_size > 0 ? config.workgroup_size : GPUSortingConstants::DEFAULT_RADIX_WORKGROUP_SIZE;
+    // The same selection as initialize(): same probe, same configured size, same radix.
+    const ComputeCapabilityProbe probe = _probe_radix_compute_capabilities(p_rd);
+    return GPUSortingConstants::radix_workgroup_size_for_device(configured_workgroup_size, probe.workgroup_size_x,
+            probe.workgroup_invocations, probe.shared_memory_bytes, config.radix_bits);
+}
+
 SorterCapabilities RadixSort::get_capabilities() {
     SorterCapabilities caps;
     // 512 is preferred; the per-device fallback stops at 256 (radix_workgroup_size_for_device).
