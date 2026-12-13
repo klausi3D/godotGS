@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `194` documented functions, `41` undocumented functions, `84` documented uniform fields, `102` undocumented uniform fields.
+Coverage summary: `194` documented functions, `42` undocumented functions, `86` documented uniform fields, `104` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -206,7 +206,38 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>atlas</code></pre></td>
       <td><pre><code>uvec4</code></pre></td>
-      <td>x = atlas records (0 = unknown); see ShadowCasterPushConstant::atlas</td>
+      <td>x = atlas records (0 = unknown), y = slot from gl_VertexIndex / 6 (indirect); see ShadowCasterPushConstant::atlas</td>
+    </tr>
+  </tbody>
+</table>
+
+
+## gs_shadow_caster_args.glsl
+
+`modules/gaussian_splatting/shaders/gs_shadow_caster_args.glsl`
+
+### Uniform Blocks
+
+#### Params (params)
+
+<table>
+  <thead>
+    <tr>
+      <th>Field</th>
+      <th>Type</th>
+      <th>Description</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><pre><code>draw_count</code></pre></td>
+      <td><pre><code>uint</code></pre></td>
+      <td>Records in the bound list (the caster's counts.x).</td>
+    </tr>
+    <tr>
+      <td><pre><code>stride</code></pre></td>
+      <td><pre><code>uint</code></pre></td>
+      <td>Slot stride (the caster's counts.y, max_chunk_splats).</td>
     </tr>
   </tbody>
 </table>
