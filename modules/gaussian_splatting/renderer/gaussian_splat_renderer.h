@@ -882,6 +882,7 @@ public:
     void _test_gs_game_1_publish_image(const RasterStageOutput &p_output);
     Dictionary _test_gs_game_1_observe();
     Dictionary _test_gs_game_1_evict(const Array &p_nodes);
+    Dictionary _test_gs_game_1_release_hold();
     bool _test_gs_game_1_expected_regions(bool p_enabled);
     void _test_gs_game_1_clear();
     void _test_gs_game_1_clear_resources();
@@ -896,8 +897,16 @@ public:
         Array absent_nodes;
         Transform3D pose;
         static void readback(const Vector<uint8_t> &p_bytes, const Ref<GameImageObservation> &p_box);
+        static void sh_readback(const Vector<uint8_t> &p_bytes, const Ref<GameImageObservation> &p_box);
     };
     Ref<GameImageObservation> test_game_image;
+    // GS-GAME-1 C1 (ADR §7, owner decision 2026-12-11): the fresh SH evaluation of the first readmission frame's
+    // nodes, read in the frame that consumed a full cache refresh at the same pose.
+    Ref<GameImageObservation> test_game_sh_reference;
+    Dictionary _test_gs_game_1_sh_reference_request(const Transform3D &p_pose);
+    Dictionary _test_gs_game_1_sh_poll(bool p_reference);
+    void _test_gs_game_1_publish_sh_reference(const RasterStageOutput &p_output);
+    String _test_gs_game_1_sh_snapshot(Dictionary &r_out, const Array &p_nodes, RID &r_cache, uint32_t &r_bytes);
     RID test_game_capture_buffer;
     GaussianSplatting::BufferOwnership test_game_capture_owner;
     uint32_t test_game_capture_epoch = 0;
@@ -961,7 +970,35 @@ public:
     // otherwise) when no render target or no tile renderer exists.
     bool provision_hlod_route_frame(RenderSceneBuffersRD *p_render_buffers, String &r_reason);
     bool prepare_hlod_frame(const RenderFrameContext &p_context);
+    // PR-11a-3c3 (plan section 4, K2): the bytes the HLOD route owns, live and retiring (RouteOwnedLedger), the basis of G.
+    // Observes every route source, expires the retire window with the RenderingDevice's frame index and samples the peak
+    // (render thread; elsewhere it returns the last total). False when the device-wide measurement is unavailable (as before:
+    // no device, no tile renderer, no texture or compositor ledger).
     bool get_hlod_owned_byte_upper_bound(uint64_t &r_bytes) const;
+    // The device-wide measurement (every RD buffer plus the tracked textures; foreign Godot buffers included): only the
+    // guard against the device limit L and the foreign share reported next to the peak. Never the basis of G.
+    bool get_hlod_device_byte_measurement(uint64_t &r_bytes) const;
+    // PR-11a-3c3 (plan section 2.3, K5): admits a world against G BEFORE it is installed (render_data_orchestrator.cpp):
+    // the classes O, F and W and the world's kind (whole, stream) or the refusal. Reads the heap, G, the registered objects
+    // and the view sizes only; changes nothing. Without a RenderingDevice the kind is UNKNOWN (hlod_budget_no_device).
+    // p_setting_mb: the G setting to admit under (PR-11a-3c4, a run-time change); -1 reads the project setting.
+    gs_hlod_budget::WorldDecision admit_hlod_world(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, int p_max_splats, int64_t p_setting_mb = -1);
+    // PR-11a-3c4 (plan section 2.4): a changed G setting re-admits the installed world; refused, G_old stays (keyed).
+    void readmit_hlod_world_for_budget_change();
+    // Review P-m6 (plan section 2.3, R_F = max(seed, measured)): an overlap demand above R_F re-admits the installed world
+    // under the same G with the measured peak. True when it was admitted with the same kind (R_F, F, W follow); false when
+    // refused, not admitted or already tried for this peak (R_F stays and bounds the storage).
+    bool readmit_hlod_world_for_overlap_demand();
+    // Records the decision for the snapshot that is installed now (render stats hlod_budget_*; the editor warning).
+    void apply_hlod_world_admission(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, const gs_hlod_budget::WorldDecision &p_decision);
+    // The key of the installed world's refused admission, empty when it was admitted (GaussianSplatWorld3D warning, paged
+    // fallback). Any thread. Review L1 (PR #1677 round 1): the admission is applied on the thread that installs the world
+    // (the main thread) and re-applied on the render thread (a changed G); the reader gets a copy published under a lock
+    // (publish_hlod_world_admission_reason), never the String the render thread writes.
+    String get_hlod_world_admission_reason() const;
+    void publish_hlod_world_admission_reason();
+    mutable Mutex hlod_admission_reason_mutex;
+    String hlod_admission_reason_published;
     // The chunk route's frame report into the device ledger (report-only until Step C, ADR D-11). Render thread.
     void report_chunk_route_to_device_vram_ledger(uint64_t p_chunk_bytes);
     // p_renderer_teardown: called from _teardown_resources(). It must not query the rendering server; RSG::rasterizer
@@ -2399,6 +2436,17 @@ public:
     // payload does not pack (rows_refusal).
     void test_set_hlod_publication_failure(int p_failure, bool p_one_shot = false);
     void test_set_hlod_route_limit_override(int64_t p_bytes);
+    // PR-11a-3c3 (plan section 3): adds `p_bytes` to the device-wide measurement only (0 = off): foreign bytes the route does
+    // not own, the forcing control of the device guard (hlod_device_guard_frames) and of the hold of c4.
+    void test_set_hlod_foreign_device_bytes(int64_t p_bytes);
+    // The route-owned peak since the last reset (and the reset itself); the classes of the installed world's admission.
+    void test_reset_hlod_route_peak();
+    // Review P-M3: the GPU buffer manager's sort buffers the route's sorter has adopted (counted as SORT while adopted).
+    uint64_t test_get_hlod_external_sort_bytes() const;
+    // #1674: adds `p_splats` to the frame's draw-list splat count before the capacity check (0 = off), so a test forces the
+    // capacity/contract mismatch without a mutation.
+    void test_set_hlod_capacity_skew(int64_t p_splats);
+    Dictionary test_get_hlod_budget_classes() const;
     // PR-11a-3c1: lowers the limit the object admission at registration checks old + new against (0 = off), so a test
     // refuses an object without also refusing the frame's own views. Never raises it; the admission's arithmetic is unchanged.
     void test_set_hlod_object_admission_limit_override(int64_t p_bytes);

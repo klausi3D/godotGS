@@ -57,7 +57,35 @@ def identity(changed=0):
                       "pages_before": [3], "pages_after": [7],
                       "drawn_digest_before": "abc", "drawn_digest_after": "abc",
                       "frames_compared": 2, "baseline_sha256": "baseline",
-                      "comparisons": [{"changed_pixels": changed, "image_sha256": "image"}, {"changed_pixels": 0, "image_sha256": "image"}], "changed_frames": changed} for d in (8, 0)]}
+                      "comparisons": [{"changed_pixels": changed, "image_sha256": "image"}, {"changed_pixels": 0, "image_sha256": "image"}], "changed_frames": changed,
+                      "upload_hold_after": False, "effective_sh_divisor": [max(d, 1)] * 2,
+                      "baseline_stability": {"stable": True, "readbacks": 2, "sha256": "baseline"}} for d in (8, 0)],
+            "path_dependence": {"first_visit_digest": "first", "first_visit_nodes": [2, 4],
+                                "conditioned_digest": "abc", "conditioned_nodes": [2], "differs": True,
+                                "first_visit_settled": True, "conditioned_settled": True,
+                                "conditioning_churn_complete": True}}
+
+
+def c1(mismatched=0):
+    """A constructed C1 SH-cache comparison (harness _c1_compare shape)."""
+    pages = [{"node": 2, "splats": 4, "pages": [7]}, {"node": 3, "splats": 2, "pages": [9]}]
+    first = {"frame": 20, "absent_at_arm": [2, 3, 5], "first_readmitted_nodes": [2, 3], "upload_hold": True, "off_pose_readmission_frames": 0,
+             "sh_frame": {"valid": True, "serial": 20, "current_serial": 20, "bands": 3, "divisor": 8,
+                          "phase": 4, "force": False},
+             "sh_nodes": copy.deepcopy(pages)}
+    reference = {"frame": 23, "upload_hold": True, "same_pose": True, "undrawn_nodes": [],
+                 "sh_frame": {"valid": True, "serial": 23, "current_serial": 23, "bands": 3, "divisor": 8,
+                              "phase": 7, "force": True},
+                 "sh_nodes": copy.deepcopy(pages)}
+    nodes = [{"node": 2, "splats": 4, "pages": 1, "read": 4, "compared": 3, "mismatched": mismatched,
+              "first_unevaluated": 1, "first_only": 0, "neither_evaluated": 0, "max_quanta": [mismatched, 0, 0], "same_pages": True},
+             {"node": 3, "splats": 2, "pages": 1, "read": 2, "compared": 1, "mismatched": 0,
+              "first_unevaluated": 0, "first_only": 0, "neither_evaluated": 1, "max_quanta": [0, 0, 0], "same_pages": True}]
+    return {"oracle": V.C1_ORACLE, "divisor": 8, "crossfade": True, "readmitted_fades": [0.5, 1.0], "fade_pairs": 0,
+            "hold_release": {"released": True}, "native_first_frame": first, "native_reference_frame": reference,
+            "precondition": {"met": True, "reason": "", "vacate": {"vacated_pages": [7, 9, 11]},
+                             "readmitted_pages": [7, 9], "uncovered_pages": []},
+            "comparison": {"tolerance_quanta": 0, "page_splats": 1024, "nodes": nodes, "mismatch_samples": []}}
 
 
 def record():
@@ -69,9 +97,7 @@ def record():
         "W2": {"errors_px": [0.1], "samples": 1, "children_displacement_px": 2.0, "distance_fade": 1.0},
         "W3": {"errors_shadow_texels": [0.1], "samples": 1},
         "W4": {"weight_zero_displacement_px": [0.0], "samples": 1},
-        "C1": {"native_first_frame": {"frame": 20, "absent_at_arm": [2], "first_readmitted_nodes": [2], "drawn_digest": "abc"},
-               "native_reference_frame": {"frame": 21, "drawn_digest": "abc"}, "changed_pixels": [0], "first_frame_after_admission": True,
-               "divisor": 8, "reference_divisor": 1, "same_pose": True, "same_drawn_digest": True},
+        "C1": c1(),
         "R1": {"lods": [{"level": 0, "region_pixels": 8, "tinted_pixels": 8, "foreign_pixels": 0}],
                "expected_lods": [0], "expected_source": "tree_region_volume"},
         "R2": {"set_frame": 20, "same_frame_effect": True, "survives_far_evict_near": True},
@@ -85,6 +111,9 @@ def record():
         "F3": {"region_keyed_interior_bytes": 110, "single_region_interior_bytes": 100,
                "world": "synthetic T0", "producer": "B2"},
     }
+    # The harness stamps every row measured after C1's window with the hold it observed.
+    for row in V.HOLD_STAMPED_ROWS:
+        measurements[row]["upload_hold_after"] = False
     bad = copy.deepcopy(measurements)
     bad["P1"] = stretch(p1_captured(), 25.0) | {"calibration": {"attempts": 2,
         "bounded_attempts": 8, "calibrated": True, "iterations": 4096,
@@ -93,11 +122,11 @@ def record():
         "stalls": [{"frame": f["frame"], "stall_ms": 31, "stall_valid": True}
                    for f in P1_CAPTURE["measurement"]["frames"][::10]]}
     bad["H1"]["nonresident_drawn"] = 1
-    bad["W1"] = identity(1)
+    bad["W1"] = identity(1) | {"upload_hold_after": False}
     bad["W2"]["errors_px"] = [1]
     bad["W3"]["errors_shadow_texels"] = [2]
     bad["W4"]["weight_zero_displacement_px"] = [1]
-    bad["C1"]["changed_pixels"] = [1]
+    bad["C1"] = c1(mismatched=1)
     bad["R1"]["lods"][0]["foreign_pixels"] = 1
     bad["R2"]["same_frame_effect"] = False
     bad["R3"]["hidden_region_sort_records"] = 2
@@ -174,6 +203,18 @@ class VerdictTests(unittest.TestCase):
                 if arm["divisor"] == divisor: arm["drawn_digest_after"] = "different"
             self.assertEqual(self.evaluate(r)["rows"]["W1"]["state"], "INVALID")
 
+    def test_w1_arm_counts_only_at_the_divisor_the_renderer_ran(self):
+        # Run 48895176811: the "divisor 8" arm ran at divisor 1 (setting never reloaded).
+        for index, value in ((0, [1, 1]), (0, [8, 1]), (1, [8, 8]), (0, None)):
+            with self.subTest(index=index, value=value):
+                r = record()
+                arm = r["rows"]["W1"]["measurement"]["arms"][index]
+                if value is None:
+                    del arm["effective_sh_divisor"]
+                else:
+                    arm["effective_sh_divisor"] = value
+                self.assertEqual(self.evaluate(r)["rows"]["W1"]["state"], "NOT_RUN")
+
     def test_w1_requires_the_entire_oracle(self):
         for field, value in (("preoccupied_pages", []), ("pages_after", [3]),
                              ("drawn_nodes_before", [2, 3]), ("baseline_sha256", ""),
@@ -183,6 +224,182 @@ class VerdictTests(unittest.TestCase):
             r = record()
             r["rows"]["W1"]["measurement"]["arms"][0][field] = value
             self.assertNotEqual(self.evaluate(r)["rows"]["W1"]["state"], "PASS", field)
+
+    def test_w1_baseline_must_be_stable_at_the_static_camera(self):
+        # Lane C1 (#1678): the divisor-0 arm's first image after the reload differed by
+        # 434 px from the next ones. A baseline that never repeats is a changed frame.
+        for arm in (0, 1):
+            for value, expected in ((None, "NOT_RUN"), ({"stable": False, "readbacks": 9, "last_sha256": ["a", "b"]}, "FAIL"),
+                                    ({"stable": True, "readbacks": 2, "sha256": "other"}, "INVALID"),
+                                    ({"stable": True, "readbacks": 2}, "NOT_RUN"), ({"readbacks": 2}, "NOT_RUN")):
+                with self.subTest(arm=arm, value=value):
+                    r = record()
+                    a = r["rows"]["W1"]["measurement"]["arms"][arm]
+                    if value is None:
+                        a.pop("baseline_stability")
+                    else:
+                        a["baseline_stability"] = value
+                    out = self.evaluate(r)["rows"]["W1"]
+                    self.assertEqual(out["state"], expected)
+                    if expected == "FAIL":
+                        self.assertEqual(out["measurement"]["unstable_baseline_divisors"], [(8, 0)[arm]])
+
+    def test_w1_path_dependence_is_required_and_reported_never_a_pass(self):
+        # Run 48600903860: the first pose-A visit drew 62 nodes, every return 64. The
+        # baseline follows a conditioning churn; the first visit stays on record.
+        result = self.evaluate()["rows"]["W1"]
+        self.assertEqual(result["state"], "PASS")
+        self.assertEqual(result["path_dependence"]["state"], V.MEASURED)
+        self.assertTrue(result["path_dependence"]["differs"])
+        self.assertIn("W1 path dependence (finding, never a pass)", V.markdown(self.evaluate()))
+        for mutation in ("absent", "empty_digest", "lying_differs", "no_nodes"):
+            with self.subTest(mutation=mutation):
+                r = record()
+                p = r["rows"]["W1"]["measurement"]["path_dependence"]
+                if mutation == "absent": del r["rows"]["W1"]["measurement"]["path_dependence"]
+                if mutation == "empty_digest": p["first_visit_digest"] = ""
+                if mutation == "lying_differs": p["differs"] = False
+                if mutation == "no_nodes": p["first_visit_nodes"] = []
+                out = self.evaluate(r)["rows"]["W1"]
+                self.assertIn(out["state"], ("NOT_RUN", "INVALID"), mutation)
+                self.assertNotEqual(out["path_dependence"]["state"], V.MEASURED, mutation)
+        # The finding is reported even when the row itself cannot run.
+        r = record()
+        r["rows"]["W1"]["measurement"]["not_run_reason"] = "churn"
+        self.assertEqual(self.evaluate(r)["rows"]["W1"]["path_dependence"]["state"], V.MEASURED)
+
+    def test_rows_measured_under_a_leaked_c1_hold_are_invalid(self):
+        # PR #1675 review: an unanswered readmission request could set the hold after
+        # its release and freeze the residency for every later row.
+        for row in V.HOLD_STAMPED_ROWS:
+            with self.subTest(row=row):
+                r = record()
+                r["rows"][row]["measurement"]["upload_hold_after"] = True
+                self.assertEqual(self.evaluate(r)["rows"][row]["state"], "INVALID", row)
+                r = record()
+                del r["rows"][row]["measurement"]["upload_hold_after"]
+                self.assertEqual(self.evaluate(r)["rows"][row]["state"], "NOT_RUN", row)
+        # Also a named NOT_RUN row turns INVALID when it ran under the hold.
+        r = record()
+        r["rows"]["R2"]["measurement"] = {"not_run_reason": "R2 probes not colour-valid: 0/4", "upload_hold_after": True}
+        self.assertEqual(self.evaluate(r)["rows"]["R2"]["state"], "INVALID")
+        for arm_index in (0, 1):
+            for value in (True, None):
+                r = record()
+                arm = r["rows"]["W1"]["measurement"]["arms"][arm_index]
+                if value is None:
+                    del arm["upload_hold_after"]
+                else:
+                    arm["upload_hold_after"] = value
+                self.assertIn(self.evaluate(r)["rows"]["W1"]["state"], ("INVALID", "NOT_RUN"))
+        # C1 itself is measured inside its own window.
+        r = record()
+        r["rows"]["C1"]["measurement"]["upload_hold_after"] = True
+        self.assertEqual(self.evaluate(r)["rows"]["C1"]["state"], "PASS")
+
+    def test_w1_path_dependence_needs_settled_cuts_and_a_complete_conditioning(self):
+        for key in ("first_visit_settled", "conditioned_settled", "conditioning_churn_complete"):
+            with self.subTest(key=key):
+                r = record()
+                r["rows"]["W1"]["measurement"]["path_dependence"][key] = False
+                out = self.evaluate(r)["rows"]["W1"]
+                self.assertEqual(out["path_dependence"]["state"], "NOT_RUN", key)
+                self.assertEqual(out["state"], "NOT_RUN", key)
+        out = self.evaluate()["rows"]["W1"]["path_dependence"]
+        self.assertEqual(out["arm_baselines_equal_conditioned"], [True, True])
+
+    def test_c1_sh_oracle_passes_only_on_equal_entries_and_reports_counts(self):
+        out = self.evaluate()["rows"]["C1"]
+        self.assertEqual(out["state"], "PASS")
+        self.assertEqual((out["measurement"]["compared"], out["measurement"]["mismatched"]), (4, 0))
+        # Entries neither pass evaluated are not compared, but visible.
+        self.assertEqual((out["measurement"]["first_only"], out["measurement"]["neither_evaluated"]), (0, 1))
+        self.assertEqual(out["measurement"]["tolerance_quanta"], 0)
+        self.assertEqual(V.C1_TOLERANCE_QUANTA, 0)
+        r = record()
+        r["rows"]["C1"]["measurement"] = c1(mismatched=1)
+        out = self.evaluate(r)["rows"]["C1"]
+        self.assertEqual(out["state"], "FAIL")
+        self.assertEqual(out["measurement"]["max_quanta_rgb"], [1, 0, 0])
+        # Owner decision 2026-12-11: the fade does not enter the SH colour; fades are
+        # reported, not judged (a pixel oracle needed them, the data oracle does not).
+        r = record()
+        r["rows"]["C1"]["measurement"]["readmitted_fades"] = [0.0]
+        out = self.evaluate(r)["rows"]["C1"]
+        self.assertEqual(out["state"], "PASS")
+        self.assertEqual(out["measurement"]["readmitted_fades"], [0.0])
+
+    def test_c1_control_that_stays_green_fails_the_row(self):
+        # Invalidation switched off must show stale entries; if it does not, the
+        # oracle could not see the defect and the row is FAIL, never PASS.
+        r = record()
+        r["rows"]["C1"]["control"]["measurement"] = c1()
+        out = self.evaluate(r)["rows"]["C1"]
+        self.assertEqual(out["state"], "FAIL")
+        self.assertEqual(out["control_state"], "PASS")
+        r = record()
+        r["rows"]["C1"]["control"]["measurement"]["comparison"]["nodes"][0]["compared"] = 0
+        r["rows"]["C1"]["control"]["measurement"]["comparison"]["nodes"][0]["first_unevaluated"] = 4
+        r["rows"]["C1"]["control"]["measurement"]["comparison"]["nodes"][0]["mismatched"] = 0
+        r["rows"]["C1"]["control"]["measurement"]["comparison"]["nodes"][0]["max_quanta"] = [0, 0, 0]
+        self.assertEqual(self.evaluate(r)["rows"]["C1"]["state"], "NOT_RUN")
+
+    def test_c1_every_check_of_the_sh_oracle_is_load_bearing(self):
+        def first(m): return m["native_first_frame"]
+        def ref(m): return m["native_reference_frame"]
+        def node(m, i): return m["comparison"]["nodes"][i]
+        mutations = {
+            "oracle": (lambda m: m.pop("oracle"), "NOT_RUN"),
+            "crossfade": (lambda m: m.update(crossfade=False), "NOT_RUN"),
+            "not_absent": (lambda m: first(m).update(absent_at_arm=[2]), "INVALID"),
+            "first_hold": (lambda m: first(m).update(upload_hold=False), "NOT_RUN"),
+            "reference_hold": (lambda m: ref(m).update(upload_hold=False), "NOT_RUN"),
+            "first_sh_frame": (lambda m: first(m).pop("sh_frame"), "NOT_RUN"),
+            "first_sh_invalid": (lambda m: first(m)["sh_frame"].update(valid=False), "NOT_RUN"),
+            "first_other_frame": (lambda m: first(m)["sh_frame"].update(serial=19), "NOT_RUN"),
+            "first_stale_record": (lambda m: first(m)["sh_frame"].update(current_serial=21), "NOT_RUN"),
+            "first_divisor": (lambda m: first(m)["sh_frame"].update(divisor=1), "NOT_RUN"),
+            "first_forced": (lambda m: first(m)["sh_frame"].update(force=True), "NOT_RUN"),
+            "reference_not_forced": (lambda m: ref(m)["sh_frame"].update(force=False), "NOT_RUN"),
+            "reference_other_frame": (lambda m: ref(m)["sh_frame"].update(serial=22), "NOT_RUN"),
+            "reference_divisor": (lambda m: ref(m)["sh_frame"].update(divisor=1), "NOT_RUN"),
+            "reference_before": (lambda m: (ref(m).update(frame=20), ref(m)["sh_frame"].update(serial=20, current_serial=20)), "NOT_RUN"),
+            "reference_pose": (lambda m: ref(m).update(same_pose=False), "NOT_RUN"),
+            "reference_undrawn": (lambda m: ref(m).update(undrawn_nodes=[3]), "NOT_RUN"),
+            "reference_undrawn_absent": (lambda m: ref(m).pop("undrawn_nodes"), "NOT_RUN"),
+            "first_node_missing": (lambda m: first(m)["sh_nodes"].pop(), "NOT_RUN"),
+            "reference_node_missing": (lambda m: ref(m)["sh_nodes"].pop(), "NOT_RUN"),
+            "pages_moved": (lambda m: ref(m)["sh_nodes"][0].update(pages=[8]), "NOT_RUN"),
+            "comparison": (lambda m: m.pop("comparison"), "NOT_RUN"),
+            "comparison_error": (lambda m: m["comparison"].update(error="sizes differ"), "NOT_RUN"),
+            "tolerance": (lambda m: m["comparison"].update(tolerance_quanta=1), "INVALID"),
+            "comparison_node_missing": (lambda m: m["comparison"]["nodes"].pop(), "NOT_RUN"),
+            "same_pages": (lambda m: node(m, 0).update(same_pages=False), "NOT_RUN"),
+            "unread": (lambda m: node(m, 0).update(read=3, first_unevaluated=0), "NOT_RUN"),
+            "uncompared_node": (lambda m: node(m, 1).update(compared=0, first_only=0, neither_evaluated=2), "NOT_RUN"),
+            "counts": (lambda m: node(m, 0).update(first_unevaluated=0), "INVALID"),
+            "mismatch_over_compared": (lambda m: node(m, 1).update(mismatched=2, max_quanta=[1, 0, 0]), "INVALID"),
+            "quanta_lie": (lambda m: node(m, 0).update(mismatched=1), "INVALID"),
+            # Review round 1 (#1678).
+            "bands_differ": (lambda m: ref(m)["sh_frame"].update(bands=2), "NOT_RUN"),
+            "bands_absent": (lambda m: ref(m)["sh_frame"].pop("bands"), "NOT_RUN"),
+            "off_pose_frames": (lambda m: first(m).update(off_pose_readmission_frames=1), "NOT_RUN"),
+            "off_pose_unrecorded": (lambda m: first(m).pop("off_pose_readmission_frames"), "NOT_RUN"),
+            "first_only_unrecorded": (lambda m: node(m, 1).pop("first_only"), "NOT_RUN"),
+            # Decision 2026-12-12 (#1678 phase 2): precondition and stale first-only entries.
+            "first_only_stale": (lambda m: node(m, 1).update(first_only=1, neither_evaluated=0), "FAIL"),
+            "precondition_absent": (lambda m: m.pop("precondition"), "NOT_RUN"),
+            "precondition_unmet": (lambda m: m["precondition"].update(met=False, reason="uncovered"), "NOT_RUN"),
+            "precondition_met_absent": (lambda m: m["precondition"].pop("met"), "NOT_RUN"),
+            "precondition_vacate_absent": (lambda m: m["precondition"].pop("vacate"), "NOT_RUN"),
+            "precondition_nothing_vacated": (lambda m: m["precondition"]["vacate"].update(vacated_pages=[]), "NOT_RUN"),
+            "precondition_uncovered": (lambda m: m["precondition"]["vacate"].update(vacated_pages=[7]), "INVALID"),
+        }
+        for name, (mutate, expected) in mutations.items():
+            with self.subTest(mutation=name):
+                r = record()
+                mutate(r["rows"]["C1"]["measurement"])
+                self.assertEqual(self.evaluate(r)["rows"]["C1"]["state"], expected, name)
 
     def test_w2_vacuous_probe_is_not_run_in_either_arm(self):
         # Run 45231549548: a probe 270 m from pose A compared 0 px with 0 px and
@@ -205,7 +422,7 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(self.evaluate(r)["rows"]["W2"]["state"], "PASS")
 
     def test_c1_needs_native_first_readmission_and_reference(self):
-        for field in ("native_first_frame", "native_reference_frame"):
+        for field in ("native_first_frame", "native_reference_frame", "comparison"):
             r = record()
             del r["rows"]["C1"]["measurement"][field]
             self.assertEqual(self.evaluate(r)["rows"]["C1"]["state"], "NOT_RUN")
@@ -376,7 +593,8 @@ class VerdictTests(unittest.TestCase):
         good = {"level": 0, "region_pixels": 8, "tinted_pixels": 8, "foreign_pixels": 0}
         # (a) The tree expects 0, 5 and 7; only 0 was measured: NOT_RUN naming 5 and 7.
         r = record()
-        r["rows"]["R1"]["measurement"] = {"lods": [good], "expected_lods": [0, 5, 7], "expected_source": "tree_region_volume"}
+        r["rows"]["R1"]["measurement"] = {"lods": [good], "expected_lods": [0, 5, 7], "expected_source": "tree_region_volume",
+                                          "upload_hold_after": False}
         out = self.evaluate(r)["rows"]["R1"]
         self.assertEqual(out["state"], "NOT_RUN")
         self.assertIn("[5, 7]", out["measurement"]["reason"])
@@ -384,7 +602,7 @@ class VerdictTests(unittest.TestCase):
         # cannot pass, even when it equals what was measured.
         for source in (None, "sweep"):
             r = record()
-            m = {"lods": [good], "expected_lods": [0]}
+            m = {"lods": [good], "expected_lods": [0], "upload_hold_after": False}
             if source:
                 m["expected_source"] = source
             r["rows"]["R1"]["measurement"] = m

@@ -184,6 +184,12 @@ public:
     // Statistics
     uint32_t get_sort_buffer_capacity() const { return sort_buffer_capacity; }
     bool get_allocated_buffer_bytes(uint64_t &r_bytes) const;
+    // PR-11a-3c3 review P-M3: bytes of adopted external sort buffers (the GPU buffer manager's), which
+    // get_allocated_buffer_bytes() leaves out. The HLOD route counts them as its SORT bytes while it sorts in them.
+    uint64_t get_external_sort_buffer_bytes() const {
+        return (sort_keys_external ? uint64_t(sort_buffer_capacity) * sizeof(uint32_t) * 2u : 0u) +
+                (sort_indices_external ? uint64_t(sort_buffer_capacity) * sizeof(uint32_t) : 0u);
+    }
     uint32_t get_local_buffer_capacity() const { return local_sort_buffer_capacity; }
     bool are_buffers_external() const { return sort_keys_external || sort_indices_external; }
     // PR-11a-3c2 (plan section 2.2): sorters this pipeline actually created (render stat gpu_sorter_rebuilds). A rebuild
@@ -201,6 +207,10 @@ public:
     // both exist are the old ones released (the deferred-free RD path). On any failure nothing changes and the current
     // sorter and buffers stay in use (false). The caller republishes the contract's copies of the sort RIDs (#980).
     bool rebuild_sorter_beside(uint32_t p_capacity);
+    // PR-11a-3c3 (plan section 4): the bytes this pipeline's sorter and sort buffers freed so far (cumulative), counted by
+    // RouteRetireScope around every call that frees or reallocates them. The HLOD route's own ledger retires them for the
+    // device's frame delay (RouteOwnedLedger).
+    uint64_t get_retired_buffer_bytes() const { return retired_buffer_bytes; }
 
 protected:
     static void _bind_methods();
@@ -222,6 +232,9 @@ private:
     bool sorter_needs_rebuild = true;
     uint64_t sorter_rebuilds = 0;
     uint64_t sort_buffer_allocations = 0;
+    uint64_t retired_buffer_bytes = 0;
+    uint32_t retire_scope_depth = 0;
+    uint64_t _route_live_bytes() const;
     uint64_t depth_shader_creations = 0;
     SortKeyConfig _instance_sort_key_config() const;
     GPUSorterFactory::SortingAlgorithm forced_sort_algorithm = GPUSorterFactory::ALGORITHM_AUTO;

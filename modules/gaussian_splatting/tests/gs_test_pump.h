@@ -12,6 +12,8 @@
 
 #include "core/os/os.h"
 #include "core/variant/variant.h"
+#include "modules/gaussian_splatting/interfaces/sync_policy.h"
+#include "servers/rendering/rendering_device.h"
 
 namespace TestGaussianSplatting {
 
@@ -53,6 +55,26 @@ namespace TestGaussianSplatting {
 // returns on the first frame that satisfies the condition, so the bound costs
 // nothing until something is genuinely broken.
 static constexpr uint64_t GS_PUMP_DEADLINE_USEC = 10ULL * 1000ULL * 1000ULL; // 10 s ~= 8x the ~1.2 s measured in #879.
+
+// #1674: the pump ends a harness frame the way Godot's frame loop ends one. In production the renderer records on the main
+// RenderingDevice (GaussianSplatManager hands it out, core/gaussian_splat_manager.cpp), which the frame loop submits every
+// frame, so one frame's draw graph holds one frame's commands. The --gs-gpu-test device is not the main device and has no
+// frame loop: nothing submits it unless a case reads back. A pump that never reads back recorded every frame into one
+// graph, and freed buffers stayed alive with it (their free waits for the frame to end). Under the M-c2-1 mutation the
+// route braked for the whole deadline and its objects-only fallback rebuilt a bundle (fresh buffers, each cleared) again
+// and again: about 200,000 buffer clears in one graph, all independent, so one barrier group. Flushing it at teardown
+// overflowed the stack array the Vulkan driver allocates for the barriers (rendering_device_driver_vulkan.cpp,
+// command_pipeline_barrier, ALLOCA_ARRAY of VkBufferMemoryBarrier): a crash of the harness, not of the route. Every
+// GS_PUMP_SUBMIT_INTERVAL frames the pump submits and syncs that device, so a graph never holds more than that many frames.
+// A case that converges sooner is not touched; on the main device (the --test runner) and without a device it does nothing.
+static constexpr int GS_PUMP_SUBMIT_INTERVAL = 256;
+
+inline void gs_pump_end_harness_frames() {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (rd && gs_device_utils::is_local_device(rd)) {
+		gs_device_utils::safe_submit_and_sync(rd);
+	}
+}
 
 struct GSPumpOutcome;
 
@@ -247,6 +269,9 @@ GSPumpOutcome gs_pump_until(TPump p_pump, uint64_t p_deadline_usec, int p_min_fr
 	for (;;) {
 		outcome.frames++;
 		const bool ready = p_pump();
+		if (outcome.frames % GS_PUMP_SUBMIT_INTERVAL == 0) {
+			gs_pump_end_harness_frames(); // #1674: bounded draw graph (see GS_PUMP_SUBMIT_INTERVAL).
+		}
 		// No clock means the wall-clock bound cannot be enforced at all, so treat
 		// it as already expired: fail-closed. Accepting readiness in that state
 		// would be a pass obtained without the bound this helper exists to apply.

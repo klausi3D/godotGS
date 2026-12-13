@@ -15,6 +15,7 @@
 #include "../core/gaussian_splat_manager.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
+#include "../core/gaussian_splat_hlod_runtime_data.h"
 #include "../core/gaussian_splat_hlod_tree.h"
 #include "../core/gaussian_splat_world_frame.h"
 #include "../interfaces/gpu_sorting_pipeline.h"
@@ -25,6 +26,7 @@
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
+#include "../renderer/device_vram_ledger.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/quantization_config.h"
 #include "../renderer/tile_renderer.h"
@@ -1379,6 +1381,78 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	if (had_tail) { ps->set_setting(TAIL_KEY, prev_tail); } else { ps->clear(TAIL_KEY); }
 }
 
+// N-c3-5, the in-place region refresh (review K-M4): the fourth pricing caller. The streamed world is re-installed under a G
+// below L (test_set_hlod_route_limit_override, then apply_world, so the admission is priced at it), and an object spawned into
+// its tail takes the in-place region refresh, whose object admission prices with G (hlod_test_priced_limit). Mutation: the
+// refresh priced with L records L. A behavioural refusal at G is not reachable with this world: F reserves the screen-sized
+// view, so a G that admits the world leaves tens of MiB beside the route's live bytes, far above one object (see the PR).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: the in-place region refresh prices an object's admission with G") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	static const char *TAIL_KEY = "rendering/gaussian_splatting/hlod/object_tail_reservation_percent";
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	const bool had_tail = ps->has_setting(TAIL_KEY);
+	const Variant prev_tail = had_tail ? ps->get_setting(TAIL_KEY) : Variant();
+	ps->set_setting(TAIL_KEY, 100);
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_refuse_g_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+	if (paged.is_null()) {
+		FAIL("the V4 package could not be written or loaded as a paged world");
+	} else {
+		Scene scene(true, false, paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.failure.is_empty() ? scene.renderer() : Ref<GaussianSplatRenderer>();
+		if (!scene.failure.is_empty() || renderer.is_null()) {
+			FAIL("scene: ", scene.failure.is_empty() ? String("World3D did not obtain its shared renderer") : scene.failure);
+		} else {
+			View view(target);
+			const String failure = pump_until_active(scene.tree, renderer, view);
+			const auto &state = renderer->get_resource_state();
+			if (!failure.is_empty()) {
+				FAIL(failure);
+			} else if (!state.hlod_streaming || state.hlod_instance_region.reserved_records == 0) {
+				FAIL("forcing premise: the paged world does not stream with an object tail (reserved records ",
+						uint64_t(state.hlod_instance_region.reserved_records), ")");
+			} else {
+				// G below L and not a MiB multiple (only the override yields it), taken over by a re-install so the admission's
+				// classes are priced at it (a G change re-admits; the override alone does not).
+				const uint64_t l = DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(), GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT);
+				const uint64_t g = l - 256 * 1024 * 1024 - 4096;
+				renderer->test_set_hlod_route_limit_override(int64_t(g));
+				scene.world_node->apply_world();
+				const String readmitted = pump_until_active(scene.tree, renderer, view);
+				CHECK_MESSAGE(readmitted.is_empty(), readmitted);
+				CHECK_MESSAGE(state.hlod_budget_classes.g == g, "the admission's G ", state.hlod_budget_classes.g, ", G ", g);
+				const uint64_t refresh_builds = state.hlod_bundle_builds;
+				GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
+				object->set_splat_asset(object_asset());
+				object->set_position(Vector3(0.0f, -1.5f, -4.0f));
+				scene.tree->get_root()->add_child(object);
+				using RS = GaussianRenderFacadeState::ResourceState;
+				const auto priced = TestGaussianSplatting::gs_pump_until([&]() {
+					scene.tree->process(0.0);
+					renderer->render_scene_instance(&view.render);
+					return state.hlod_test_priced_limit[RS::HLOD_PRICING_REGION_REFRESH] != 0 && state.hlod_instance_rows >= 2;
+				});
+				CHECK_MESSAGE(priced.ready(), "the spawn never reached the in-place region refresh (reason ", state.hlod_reason, ") ", priced.describe());
+				CHECK_MESSAGE(state.hlod_bundle_builds == refresh_builds, "the spawn rebuilt the bundle instead of refreshing its region");
+				CHECK_MESSAGE(state.hlod_test_priced_limit[RS::HLOD_PRICING_REGION_REFRESH] == g, "the region refresh priced with ",
+						state.hlod_test_priced_limit[RS::HLOD_PRICING_REGION_REFRESH], ", G ", g, ", L ", l);
+				renderer->test_set_hlod_route_limit_override(0);
+				scene.tree->get_root()->remove_child(object);
+				memdelete(object);
+				scene.tree->process(0.0);
+			}
+		}
+	}
+	paged.unref();
+	DirAccess::remove_absolute(path);
+	if (had_tail) { ps->set_setting(TAIL_KEY, prev_tail); } else { ps->clear(TAIL_KEY); }
+}
+
 // N-c1-3 (PR-11a-3c1, plan section 2.1; ADR section 13.1; review M2): the bundle a FULL_REBUILD keeps next to its candidate is
 // what lets a candidate that fails for the objects it adds end in a refusal instead of a brake. The spawn into a world without
 // a tail rebuilds the whole bundle; the candidate's memory check refuses once (seam 3, candidate memory). The added object is
@@ -2431,6 +2505,301 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	}
 	mutable_state.hlod_route_splat_reserve_world_min = latched_before;
 	remove_world();
+}
+
+// #1674 (high priority): under the M-c2-1 mutation the route braked for a whole 10 s pump while its objects-only fallback
+// rebuilt bundles; the harness device was never submitted, so ~200,000 buffer clears piled into one draw graph and its flush
+// at teardown overflowed the Vulkan driver's stack-allocated barrier array (a segfault of the harness, not a GPU write past a
+// buffer: the frame path's capacity check refused every frame). The pump now ends a harness frame every
+// GS_PUMP_SUBMIT_INTERVAL frames, as the frame loop does on the main device. A pump that records a fresh, cleared and freed
+// buffer every frame, never reading back, shows it: a freed buffer is released only once its frame has ended, so without the
+// submissions every buffer of the pump is still held at its last frame.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a pump that never reads back still ends the harness frames, so one draw graph never holds the whole deadline (#1674)") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	if (!gs_device_utils::is_local_device(rd)) { FAIL("the --gs-gpu-test device is expected to be a local device"); return; }
+	constexpr uint32_t BUFFER_BYTES = 16u * 1024u;
+	constexpr int FRAMES = 16 * TestGaussianSplatting::GS_PUMP_SUBMIT_INTERVAL;
+	TestGaussianSplatting::gs_pump_end_harness_frames(); // Start from an ended frame.
+	const uint64_t before = rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS);
+	uint64_t held_at_last_frame = 0;
+	int frames = 0;
+	bool recorded = true;
+	const auto pumped = TestGaussianSplatting::gs_pump_until([&]() {
+		const RID buffer = rd->storage_buffer_create(BUFFER_BYTES);
+		recorded = recorded && buffer.is_valid() && rd->buffer_clear(buffer, 0, BUFFER_BYTES) == OK;
+		if (buffer.is_valid()) { rd->free(buffer); }
+		if (++frames < FRAMES) { return false; }
+		const uint64_t now = rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS);
+		held_at_last_frame = now > before ? now - before : 0;
+		return true;
+	}, 60ULL * 1000ULL * 1000ULL);
+	REQUIRE_MESSAGE(pumped.ready(), "the pump did not reach ", FRAMES, " frames ", pumped.describe());
+	CHECK_MESSAGE(recorded, "a frame could not create or clear its buffer");
+	// Freed buffers wait for their frame slot to come round again: at most get_frame_delay() + 1 slots of
+	// GS_PUMP_SUBMIT_INTERVAL frames each, plus the frames since the last submission. Without the submissions all FRAMES are held.
+	const uint64_t bound = uint64_t(rd->get_frame_delay() + 2u) * uint64_t(TestGaussianSplatting::GS_PUMP_SUBMIT_INTERVAL) * BUFFER_BYTES;
+	CHECK_MESSAGE(held_at_last_frame <= bound, "freed buffers still held at the pump's last frame: ", held_at_last_frame,
+			" bytes (", held_at_last_frame / BUFFER_BYTES, " buffers), bound ", bound, " of ", uint64_t(FRAMES) * BUFFER_BYTES,
+			" for the whole pump: the harness frames were not ended");
+	TestGaussianSplatting::gs_pump_end_harness_frames();
+}
+
+// Lane F (reef diagnosis A1): a world owns its renderer's renderer-wide settings. An object GaussianSplatNode3D with the
+// default quality preset Balanced (max_splat_count 500000) next to a paged V4 world claimed the settings lease, because
+// can_apply_renderer_settings() inferred the owner from the renderer's resident GaussianData and a paged world has none.
+// The object then wrote max_splats, LOD bias and distance, frustum culling and async upload over the world's contract on
+// every frame: the 209 M reef drew 0.47 M splats under its world's 4 M cap. The world here sets every one of those values
+// away from the object's, so any write by the object is visible; both spawn orders. The object then changes every value
+// while the world is live (still the world's), and after the world leaves the renderer must hold the object's new values,
+// which nothing but the object's own write can produce (the director's restore brings back the values from before the world).
+struct RendererWideSettings {
+	int max_splats = 0;
+	float lod_bias = 0.0f;
+	float lod_max_distance = 0.0f;
+	bool frustum_culling = false;
+	bool async_upload = false;
+	static RendererWideSettings of(const Ref<GaussianSplatRenderer> &p_renderer) {
+		return RendererWideSettings{ p_renderer->get_max_splats(), p_renderer->get_lod_bias(), p_renderer->get_lod_max_distance(),
+			p_renderer->get_frustum_culling(), p_renderer->get_async_upload_enabled() };
+	}
+	String describe() const {
+		return vformat("max_splats %d, lod_bias %.3f, lod_max_distance %.1f, frustum_culling %s, async_upload %s", max_splats, lod_bias,
+				lod_max_distance, frustum_culling ? "on" : "off", async_upload ? "on" : "off");
+	}
+	void check_same(const RendererWideSettings &p_world, const String &p_what) const {
+		CHECK_MESSAGE(max_splats == p_world.max_splats, p_what, ": max_splats ", max_splats, " instead of the world's ", p_world.max_splats);
+		CHECK_MESSAGE(Math::is_equal_approx(lod_bias, p_world.lod_bias), p_what, ": lod_bias ", lod_bias, " instead of the world's ", p_world.lod_bias);
+		CHECK_MESSAGE(Math::is_equal_approx(lod_max_distance, p_world.lod_max_distance), p_what, ": lod_max_distance ", lod_max_distance,
+				" instead of the world's ", p_world.lod_max_distance);
+		CHECK_MESSAGE(frustum_culling == p_world.frustum_culling, p_what, ": frustum_culling was overwritten");
+		CHECK_MESSAGE(async_upload == p_world.async_upload, p_what, ": async_upload was overwritten");
+	}
+};
+
+static constexpr int OWNER_WORLD_MAX_SPLATS = 4000000;
+static constexpr int BALANCED_MAX_SPLATS = 500000;
+
+// The object's asset with its import metadata's optimize_for_gpu: the node's only route to the renderer's async upload.
+static Ref<GaussianSplatAsset> object_asset_optimized_for_gpu(bool p_optimize_for_gpu) {
+	Ref<GaussianSplatAsset> asset = object_asset();
+	Dictionary metadata;
+	metadata[StringName("optimize_for_gpu")] = p_optimize_for_gpu;
+	asset->set_import_metadata(metadata);
+	return asset;
+}
+
+// The renderer the previous scene used: a shared renderer that outlives its scene carries that scene's values into the next.
+static ObjectID previous_scene_renderer;
+
+// One scene: p_world (resident wall or loaded paged package) next to one Balanced object, the object first or the world
+// first; the world's values are those the renderer holds right after its submission. p_variant makes the object's second
+// set of values (written while the world is live) unique to the scene, so no value left on a reused renderer by an earlier
+// scene can stand in for them.
+static void check_world_keeps_renderer_wide_settings(const TestGaussianSplatting::GsTestPresentTarget &p_target,
+		const Ref<GaussianSplatWorld> &p_world, bool p_object_first, int p_expected_world_max_splats, int p_variant, const String &p_label) {
+	SceneTree *tree = SceneTree::get_singleton();
+	GaussianSplatSceneDirector *owned_director = nullptr;
+	if (!GaussianSplatSceneDirector::get_singleton()) { owned_director = memnew(GaussianSplatSceneDirector); }
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+	// What the renderer holds right before the world submits: the director restores exactly this
+	// (snapshot_world_submission_runtime_state) when the world leaves, so the object's values after the world must differ
+	// from it on every field, or a restore would pass for the object taking its settings back.
+	RendererWideSettings before_world;
+	bool before_world_known = false;
+
+	GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
+	object->set_quality_preset(GaussianSplatNode3D::QUALITY_BALANCED);
+	object->set_splat_asset(object_asset());
+	object->set_position(Vector3(0.25f, 0.0f, -4.0f));
+	GaussianSplatWorld3D *world_node = memnew(GaussianSplatWorld3D);
+	world_node->set_auto_apply_on_ready(false);
+	world_node->set_max_splat_count(OWNER_WORLD_MAX_SPLATS);
+	world_node->set_lod_bias(0.5f);
+	world_node->set_max_render_distance(250.0f);
+	world_node->set_use_frustum_culling(false);
+	world_node->set_async_upload_enabled(false);
+	world_node->set_world(p_world);
+	bool world_in_tree = false;
+
+	RendererWideSettings world_values;
+	auto add_world = [&]() {
+		tree->get_root()->add_child(world_node);
+		world_in_tree = true;
+		tree->process(0.0);
+		world_node->apply_world();
+		Ref<GaussianSplatRenderer> world_renderer = world_node->get_renderer();
+		if (world_renderer.is_valid()) { world_values = RendererWideSettings::of(world_renderer); }
+	};
+
+	if (object->get_max_splat_count() != BALANCED_MAX_SPLATS) {
+		FAIL(p_label, ": premise: the Balanced object's max_splat_count is ", object->get_max_splat_count(), ", not ", BALANCED_MAX_SPLATS);
+	} else if (p_object_first) {
+		tree->get_root()->add_child(object);
+		tree->process(0.0);
+		object->force_update();
+		const Ref<GaussianSplatRenderer> alone = object->get_renderer();
+		// Positive control: alone on its renderer the object owns the settings, so a write by it is observable.
+		if (alone.is_null() || alone->get_max_splats() != BALANCED_MAX_SPLATS) {
+			FAIL(p_label, ": premise: the object alone did not set its renderer's max_splats (",
+					alone.is_valid() ? alone->get_max_splats() : -1, ")");
+		}
+		if (alone.is_valid()) {
+			before_world = RendererWideSettings::of(alone);
+			before_world_known = true;
+		}
+		add_world();
+	} else {
+		// The renderer the world will resolve (the nodes resolve it the same way), read before the world submits.
+		const Ref<GaussianSplatRenderer> pre = director->get_shared_renderer(tree->get_root()->find_world_3d().ptr());
+		if (pre.is_valid()) {
+			before_world = RendererWideSettings::of(pre);
+			before_world_known = true;
+		}
+		add_world();
+		tree->get_root()->add_child(object);
+		tree->process(0.0);
+	}
+
+	const Ref<GaussianSplatRenderer> renderer = world_node->get_renderer();
+	if (renderer.is_null() || object->get_renderer() != renderer) {
+		FAIL(p_label, ": the world and the object must resolve the same shared renderer");
+	} else if (!director->has_world_submission_for_renderer(renderer.ptr())) {
+		FAIL(p_label, ": premise: no live world submission on the renderer, so the settings lease is the object's by design");
+	} else {
+		CHECK_MESSAGE(world_values.max_splats == p_expected_world_max_splats, p_label, ": the world's contract set max_splats ",
+				world_values.max_splats, ", not ", p_expected_world_max_splats);
+		// The reference is the world's, not a copy of whatever the object wrote: every value differs from the object's.
+		CHECK_MESSAGE(Math::is_equal_approx(world_values.lod_bias, 0.5f), p_label, ": world lod_bias ", world_values.lod_bias);
+		CHECK_MESSAGE(Math::is_equal_approx(world_values.lod_max_distance, 250.0f), p_label, ": world lod_max_distance ", world_values.lod_max_distance);
+		CHECK_MESSAGE(!world_values.frustum_culling, p_label, ": world frustum_culling");
+		CHECK_MESSAGE(!world_values.async_upload, p_label, ": world async_upload");
+		MESSAGE(p_label, ": world values ", world_values.describe());
+		View view(p_target);
+		const auto active = TestGaussianSplatting::gs_pump_until([&]() {
+			tree->process(0.0);
+			object->force_update();
+			renderer->render_scene_instance(&view.render);
+			const auto &state = renderer->get_resource_state();
+			return state.hlod_frame_active && state.hlod_reason == String("active") && renderer->has_rendered_content();
+		});
+		if (!active.ready()) {
+			FAIL(p_label, ": the HLOD route never became active (reason ", renderer->get_resource_state().hlod_reason, ") ", active.describe());
+		}
+		for (int frame = 0; frame < 3; ++frame) {
+			tree->process(0.0);
+			object->force_update();
+			renderer->render_scene_instance(&view.render);
+			const String what = vformat("%s, frame %d", p_label, frame);
+			RendererWideSettings::of(renderer).check_same(world_values, what);
+			CHECK_MESSAGE(renderer->get_resource_state().hlod_reason == String("active"), what, ": reason ", renderer->get_resource_state().hlod_reason);
+		}
+
+		const bool reused = previous_scene_renderer != ObjectID() && previous_scene_renderer == renderer->get_instance_id();
+		MESSAGE(p_label, ": shared renderer ", String(reused ? "reused from the previous scene" : "new for this scene"),
+				"; before the world: ", before_world_known ? before_world.describe() : String("unknown"));
+		previous_scene_renderer = renderer->get_instance_id();
+		if (!before_world_known) { FAIL(p_label, ": premise: the renderer's values before the world submitted are unknown"); }
+
+		// The object changes every renderer-wide value while the world is live (the setter route, which applies at once,
+		// and the per-frame route). The numbers differ from the world's, from the object's first values and from any earlier
+		// scene's; the two booleans are the negation of what the director would restore (a boolean cannot also differ from
+		// the world's, so in this window only the three numbers can see a boolean write; the world's leave below sees both).
+		RendererWideSettings object_values;
+		object_values.max_splats = 300000 + 10000 * p_variant;
+		object_values.lod_bias = 0.75f + 0.05f * float(p_variant);
+		object_values.lod_max_distance = 600.0f + 25.0f * float(p_variant);
+		object_values.frustum_culling = !before_world.frustum_culling;
+		object_values.async_upload = !before_world.async_upload;
+		object->set_quality_preset(GaussianSplatNode3D::QUALITY_CUSTOM);
+		object->set_max_splat_count(object_values.max_splats);
+		object->set_lod_bias(object_values.lod_bias);
+		object->set_max_render_distance(object_values.lod_max_distance);
+		object->set_use_frustum_culling(object_values.frustum_culling);
+		object->set_splat_asset(object_asset_optimized_for_gpu(object_values.async_upload));
+		if (object->get_max_splat_count() != object_values.max_splats || !Math::is_equal_approx(object->get_lod_bias(), object_values.lod_bias) ||
+				!Math::is_equal_approx(object->get_max_render_distance(), object_values.lod_max_distance) ||
+				object->is_frustum_culling_enabled() != object_values.frustum_culling) {
+			FAIL(p_label, ": premise: the object did not take its second values");
+		}
+		CHECK_MESSAGE(object_values.max_splats != before_world.max_splats, p_label, ": premise: max_splats equals the restore value");
+		CHECK_MESSAGE(!Math::is_equal_approx(object_values.lod_bias, before_world.lod_bias), p_label, ": premise: lod_bias equals the restore value");
+		CHECK_MESSAGE(!Math::is_equal_approx(object_values.lod_max_distance, before_world.lod_max_distance), p_label,
+				": premise: lod_max_distance equals the restore value");
+		for (int frame = 0; frame < 3; ++frame) {
+			tree->process(0.0);
+			object->force_update();
+			renderer->render_scene_instance(&view.render);
+			RendererWideSettings::of(renderer).check_same(world_values, vformat("%s, object changed its values, frame %d", p_label, frame));
+		}
+
+		// The world leaves: its submission is gone, the director restores before_world, and the object, alone again, writes
+		// its own values over it. Only the object's write can produce these values.
+		tree->get_root()->remove_child(world_node);
+		world_in_tree = false;
+		tree->process(0.0);
+		object->force_update();
+		CHECK_MESSAGE(!director->has_world_submission_for_renderer(renderer.ptr()), p_label, ": the world's submission outlived the world");
+		const RendererWideSettings after = RendererWideSettings::of(renderer);
+		const String after_what = p_label + ", after the world left (the object must own the settings again)";
+		CHECK_MESSAGE(after.max_splats == object_values.max_splats, after_what, ": max_splats ", after.max_splats, " instead of ", object_values.max_splats);
+		CHECK_MESSAGE(Math::is_equal_approx(after.lod_bias, object_values.lod_bias), after_what, ": lod_bias ", after.lod_bias, " instead of ", object_values.lod_bias);
+		CHECK_MESSAGE(Math::is_equal_approx(after.lod_max_distance, object_values.lod_max_distance), after_what, ": lod_max_distance ",
+				after.lod_max_distance, " instead of ", object_values.lod_max_distance);
+		CHECK_MESSAGE(after.frustum_culling == object_values.frustum_culling, after_what, ": frustum_culling");
+		CHECK_MESSAGE(after.async_upload == object_values.async_upload, after_what, ": async_upload");
+	}
+
+	if (object->is_inside_tree()) { tree->get_root()->remove_child(object); }
+	if (world_in_tree) { tree->get_root()->remove_child(world_node); }
+	memdelete(object);
+	memdelete(world_node);
+	tree->process(0.0);
+	if (owned_director) { memdelete(owned_director); }
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: an object node never overwrites the renderer-wide settings of the world it shares a renderer with") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_world_owns_settings_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	Ref<GaussianSplatWorld> paged;
+	{
+		Ref<GaussianSplatWorld> source;
+		source.instantiate();
+		source->set_gaussian_data(wall_data());
+		if (source->bake_hlod() != OK || source->save_hlod_paged(path) != OK) { FAIL("the V4 package could not be written"); return; }
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		paged = loader.load(path, "", &err);
+		if (err != OK || paged.is_null() || !paged->has_hlod_paged_source() || paged->has_resident_gaussian_data()) {
+			FAIL("the V4 package did not load as a paged world");
+			DirAccess::remove_absolute(path);
+			return;
+		}
+	}
+	// The defect: a paged world gives the renderer no resident GaussianData. A paged world's cap is its own (no data count clamps it).
+	SUBCASE("paged V4 world, object first") { check_world_keeps_renderer_wide_settings(target, paged, true, OWNER_WORLD_MAX_SPLATS, 0, "paged, object first"); }
+	SUBCASE("paged V4 world, world first") { check_world_keeps_renderer_wide_settings(target, paged, false, OWNER_WORLD_MAX_SPLATS, 1, "paged, world first"); }
+	// Control: a resident world installs its GaussianData, which already kept the object out; its cap is clamped to its five splats.
+	SUBCASE("resident world, object first") {
+		Ref<GaussianSplatWorld> resident;
+		resident.instantiate();
+		resident->set_gaussian_data(wall_data());
+		check_world_keeps_renderer_wide_settings(target, resident, true, 5, 2, "resident, object first");
+	}
+	SUBCASE("resident world, world first") {
+		Ref<GaussianSplatWorld> resident;
+		resident.instantiate();
+		resident->set_gaussian_data(wall_data());
+		check_world_keeps_renderer_wide_settings(target, resident, false, 5, 3, "resident, world first");
+	}
+	paged.unref();
+	DirAccess::remove_absolute(path);
 }
 
 } // namespace TestHlodPresentTarget

@@ -630,6 +630,12 @@ Error HlodNodeStreamer::_test_set_upload_hold(bool p_hold) {
 	return OK;
 }
 
+bool HlodNodeStreamer::_test_upload_hold() const {
+	if (ledger.is_null()) { return false; }
+	MutexLock lock(ledger->mutex);
+	return ledger->control.hold_uploads;
+}
+
 Error HlodNodeStreamer::_test_set_control(const TestControl &p_control) {
 	if (ledger.is_null() || !active) { return ERR_UNAVAILABLE; }
 	if (p_control.cpu_upload_sink && (test_metadata.size() != data->nodes.size() || test_quantization.size() != data->nodes.size())) {
@@ -1615,7 +1621,7 @@ bool HlodNodeStreamer::is_root_resident() const {
 	return active && data.is_valid() && !data->nodes.is_empty() && residency.state(0) == NodeResidency::RESIDENT;
 }
 
-bool HlodNodeStreamer::poll_root(RenderingDevice *p_device, const Buffers &p_buffers) {
+bool HlodNodeStreamer::poll_root(RenderingDevice *p_device, const Buffers &p_buffers, bool p_new_frame) {
 	if (!active || data.is_null() || data->nodes.is_empty()) { return false; }
 	if (residency.state(0) == NodeResidency::RESIDENT) { return true; }
 	// The root alone, as a view's bootstrap demands it: nothing draws until it is resident, so it is served first.
@@ -1624,9 +1630,24 @@ bool HlodNodeStreamer::poll_root(RenderingDevice *p_device, const Buffers &p_buf
 	root.node = 0;
 	root.keep = false;
 	root.transition.priority = std::numeric_limits<float>::infinity();
-	begin_frame(p_device, &p_buffers);
+	if (p_new_frame) {
+		begin_frame(p_device, &p_buffers);
+	} else {
+		frame_written_bytes = 0; // A continuation of the frame (prime_root_now): a fresh upload slice, the same frame and ages.
+	}
 	update(p_device, p_buffers, &root, 1u, nullptr, 0u, 0u);
 	collect_finished_tasks(false); // Reaps completed jobs only; never waits.
+	return is_root_resident();
+}
+
+bool HlodNodeStreamer::prime_root_now(RenderingDevice *p_device, const Buffers &p_buffers, uint64_t p_max_usec) {
+	const uint64_t start = OS::get_singleton()->get_ticks_usec();
+	for (bool first = true;; first = false) {
+		if (poll_root(p_device, p_buffers, first)) { return true; }
+		if (!active || residency.root_permanently_failed()) { return false; }
+		if (OS::get_singleton()->get_ticks_usec() - start >= p_max_usec) { break; }
+		collect_finished_tasks(true); // The root's job finishes before the next poll uploads it.
+	}
 	return is_root_resident();
 }
 

@@ -28,6 +28,10 @@ public:
     // route waits for) for a destination of `p_destination_format` and `p_extent`, without drawing. A composite whose real
     // destination differs allocates its own scratch, which the ledger counts too.
     bool ensure_hlod_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_destination_format, const Size2i &p_extent);
+    // PR-11a-3c3 review K-M3: bytes of HLOD scratch textures released so far (after the reconcile of get_hlod_scratch_byte_upper_bound).
+    uint64_t get_hlod_scratch_freed_bytes() const { return hlod_scratch_freed_bytes; }
+    // Live bytes as of the last reconcile (get_hlod_scratch_byte_upper_bound), without reconciling again (review P-m2).
+    uint64_t get_hlod_scratch_live_bytes_unreconciled() const { return hlod_scratch_ledger_valid ? hlod_scratch_texture_bytes : 0u; }
     // Live bytes of the destination-copy scratch textures on `p_device` (reconciled against the device: freed textures
     // are subtracted). False when none exists yet or the ledger is invalid for that device.
     bool get_hlod_scratch_byte_upper_bound(RenderingDevice *p_device, uint64_t &r_bytes) const;
@@ -286,6 +290,7 @@ private:
     };
     mutable HashMap<RID, HlodScratchEntry> hlod_scratch_live;
     mutable uint64_t hlod_scratch_texture_bytes = 0;
+    mutable uint64_t hlod_scratch_freed_bytes = 0; // Monotonic: bytes of HLOD scratch textures released (reconciled dead).
     mutable uint64_t hlod_scratch_device = 0;
     mutable bool hlod_scratch_ledger_valid = true;
     void _reconcile_hlod_scratch_ledger(RenderingDevice *p_current) const;

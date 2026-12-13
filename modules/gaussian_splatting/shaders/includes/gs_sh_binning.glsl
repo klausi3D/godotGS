@@ -138,6 +138,12 @@ vec3 evaluate_sh_with_bands(Gaussian g, vec3 view_dir, uint sh_band_level) {
     return color;
 }
 
+// The band this Gaussian's colour stops changing at; see gs_sh_stored_band() (#1678).
+uint gaussian_sh_stored_band(uint meta) {
+    return gs_sh_stored_band(gaussian_get_first_order_count(meta), gaussian_get_high_order_count(meta),
+            min(gaussian_get_encoded_count(meta), 24u), gaussian_get_sh_encoding(meta) == SH_ENCODING_SNORM10_SPLAT_SCALE ? 1u : 0u);
+}
+
 // Legacy evaluate function that uses 1st order only (for backwards compatibility)
 vec3 evaluate_sh_1st_order(Gaussian g, vec3 view_dir) {
     return evaluate_sh_with_bands(g, view_dir, 1u);

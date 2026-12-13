@@ -289,8 +289,15 @@ public:
 	// (begin_frame(), update(): admission, the worker pack, the bounded upload) and reaps finished jobs WITHOUT waiting. It never
 	// blocks the render thread. True when the root is resident. is_root_resident() only reads; the commit asks it before the
 	// frame's poll, so a committed streamer gets one begin_frame() per frame.
-	bool poll_root(RenderingDevice *p_device, const Buffers &p_buffers);
+	bool poll_root(RenderingDevice *p_device, const Buffers &p_buffers, bool p_new_frame = true);
 	bool is_root_resident() const;
+	// PR-11a-3c4 (C-B3): the root made resident NOW, for a streamer that replaces a released one in the same frame (a route
+	// re-priced for its own bytes over G has nothing left to draw with). poll_root() repeated, waiting for the root's job
+	// between the polls (a blocking wait by design, counted in get_blocking_waits()). Review P-M1 (PR #1677 round 1): bounded
+	// in time (p_max_usec), not in polls, and ONE streamer frame: only the first poll begins a frame (the later ones continue it
+	// with a fresh upload slice), so the nodes' ages are not advanced once per poll. True when the root is resident; false when
+	// it failed permanently or the time ran out.
+	bool prime_root_now(RenderingDevice *p_device, const Buffers &p_buffers, uint64_t p_max_usec);
 	// Waits of the render thread on a worker job that had not finished (collect_finished_tasks(true) on a running job): the
 	// structural sign that a caller blocked on this streamer. A pending candidate's poll must leave it unchanged (review B1).
 	uint64_t get_blocking_waits() const { return blocking_waits; }
@@ -417,6 +424,7 @@ public:
 	// metadata AND finish as RESIDENT, while preserving the old provenance.
 	Error _test_set_control(const TestControl &p_control);
 	Error _test_set_upload_hold(bool p_hold); // Changes only the existing test upload hold.
+	bool _test_upload_hold() const; // Reads that hold; false without a ledger.
 	Error _test_set_fault(TestFault p_fault);
 	// Cumulative owner/peak counters survive epoch replacement and shutdown.
 	TestSnapshot _test_snapshot() const;

@@ -91,6 +91,8 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
         GLOBAL_DEF("rendering/gaussian_splatting/diagnostics/payload_content_digests", false);
         GLOBAL_DEF("rendering/gaussian_splatting/hlod/runtime_full_payload_validation", true);
         GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/gaussian_splatting/hlod/object_tail_reservation_percent", PROPERTY_HINT_RANGE, "0,100,1"), 10);
+        // PR-11a-3c3 (ADR one-route section 13.2): the HLOD route's memory budget G in MiB. 0 = the device ledger limit L; > 0 = min(value, L).
+        GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/gaussian_splatting/hlod/route_vram_budget_mb", PROPERTY_HINT_RANGE, "0,65536,1,or_greater"), 0);
         GSStartupTrace::get_singleton()->refresh_enabled();
         GSStartupTrace::get_singleton()->reset();
     }

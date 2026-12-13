@@ -629,7 +629,7 @@ one is available, the 3080 runner runs with the ledger limited to 8 GB, and ever
 | W2 | Wind LOD consistency: parent displacement versus the weighted mean of its children, inside the distance fade (children moving ≥ 1 px) | ≤ 0.5 px | parent-child agreement broken: interior nodes held still while leaves sway |
 | W3 | Wind shadow phase: caster displacement versus colour displacement | ≤ 1 shadow texel | caster without deformation |
 | W4 | Rigid region: splats with weight 0 move | 0 px | legacy opacity stiffness forced |
-| C1 | SH cache after readmission: pixels of a readmitted node versus a divisor-1 render of the same pose and drawn set | 0 changed pixels in the first frame after admission | invalidation switched off |
+| C1 | SH cache after readmission, a data oracle (owner decision 2026-12-11): the SH cache entries of every readmitted node, read back in the first frame after admission, versus a fresh evaluation of the same records at the same pose (a full cache refresh, which evaluates as divisor 1 does). Both sides share the R11G11B10 rounding. No compared entry, a missing node or another frame is NOT_RUN. | 0 R11G11B10 quanta between cached and fresh entries in the first frame after admission | invalidation switched off |
 | R1 | Recolour coverage: ID mask per pixel versus the expected region, at every LOD level | 100 % of region pixels tinted, 0 foreign pixels | override applied by address |
 | R2 | Recolour latency | effect in the frame it was set; survives far → evict → near | upload deferred by one frame |
 | R3 | Hide | 0 sort records for the hidden region; no shadow | hide applied only in raster |
@@ -648,8 +648,11 @@ one is available, the 3080 runner runs with the ledger limited to 8 GB, and ever
 2. Hold the camera static at pose A, settle, and record frame A and the drawn node-key digest A.
 3. Force eviction of the drawn set (page-budget churn). Pre-occupy the freed runs so readmission
    lands on **different** pages, then let it resettle.
-4. If the drawn digest differs from A, the verdict is **INVALID**, not pass: HLOD ADR §6.4
-   accepts path-dependent drawn sets [ADR].
+4. Frame A and digest A are taken after one conditioning churn and return, so every arm compares
+   a return against a return. If an arm's drawn digest after readmission differs from A, the
+   verdict is **INVALID**, not pass: HLOD ADR §6.4 accepts path-dependent drawn sets [ADR]. A
+   first, unconditioned visit whose digest differs from A is recorded: the first-visit
+   difference is a MEASURED finding, not INVALID (owner decision 2026-12-11).
 5. Otherwise, compare against frame A: changed frames must be 0 (the static-frame oracle of #1050
    [I; established in that issue, not re-run here]).
 6. Run once with SH amortization at divisor 8 (this also covers C1) and once with it off.

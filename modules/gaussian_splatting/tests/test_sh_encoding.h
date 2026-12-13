@@ -196,6 +196,55 @@ TEST_CASE("[GaussianSplatting][SHEncoding] Amortized SH cache only serves refere
     CHECK_FALSE(gs_sh_cache_allowed(MIN(4u, gs_instance_sh_limit(policy, 2u)), 3u));
 }
 
+TEST_CASE("[GaussianSplatting][SHEncoding] Amortized SH cache serves content stored below the configured band") {
+    // #1678: tile_binning.glsl decides with min(configured band, gs_sh_stored_band()). Comparing
+    // against the configured band alone kept every SH3 Gaussian out of the cache at bands 4.
+    using GSProductionSHBasis::gs_sh_stored_band;
+    using gs_splat_ref::gs_sh_cache_allowed;
+    // Terms evaluate_sh_with_bands() reads at a band: the first-order prefix from band 1,
+    // higher terms from band 2, capped at 5 / 12 / 21 for bands 2 / 3 / 4.
+    auto terms_read = [](uint32_t p_first, uint32_t p_high, uint32_t p_band) {
+        const uint32_t cap = p_band == 2u ? 5u : (p_band == 3u ? 12u : 21u);
+        return (p_band >= 1u ? MIN(p_first, 3u) : 0u) + (p_band >= 2u ? MIN(p_high, cap) : 0u);
+    };
+    struct Stored {
+        uint32_t first, high, degree;
+    };
+    // Compact layouts as the packers write them: degree d stores 3 first-order and d^2 + 2d - 3 higher terms.
+    const Stored stored[] = { { 0u, 0u, 0u }, { 3u, 0u, 1u }, { 3u, 5u, 2u }, { 3u, 12u, 3u }, { 3u, 21u, 4u } };
+    for (const Stored &s : stored) {
+        const uint32_t encoded = s.first + s.high;
+        CHECK(gs_sh_stored_band(s.first, s.high, encoded, 1u) == s.degree);
+        CHECK(gs_sh_stored_band(s.first, s.high, encoded, 0u) == 0u);
+        // The stored band is the lowest band that reads every stored term, so the colour is the
+        // same at every band from it up. The basis entries it reads do not depend on the band.
+        for (uint32_t band = 0; band <= 4; band++) {
+            CHECK((terms_read(s.first, s.high, band) == encoded) == (band >= s.degree));
+        }
+        Vector3 dir = Vector3(0.3f, -0.5f, 0.81f).normalized();
+        float at_stored[25];
+        float at_four[25];
+        GSProductionSHBasis::gs_compute_real_sh_basis(dir, s.degree, at_stored);
+        GSProductionSHBasis::gs_compute_real_sh_basis(dir, 4u, at_four);
+        for (uint32_t i = 0; i < (s.degree + 1u) * (s.degree + 1u); i++) {
+            CHECK(at_stored[i] == at_four[i]);
+        }
+    }
+    // SH3 content at bands 4, no instance reduction: reference limit 3 (the chunk's degree).
+    CHECK(gs_sh_cache_allowed(3u, MIN(4u, gs_sh_stored_band(3u, 12u, 15u, 1u))));
+    CHECK_FALSE(gs_sh_cache_allowed(3u, 4u)); // The old gate.
+    // Mixed degrees in one cache, each entry per Gaussian: SH1 and SH0 content is served too.
+    CHECK(gs_sh_cache_allowed(1u, MIN(4u, gs_sh_stored_band(3u, 0u, 3u, 1u))));
+    CHECK(gs_sh_cache_allowed(0u, MIN(4u, gs_sh_stored_band(0u, 0u, 0u, 1u))));
+    // A reference reduced below what the Gaussian stores still bypasses the shared entry:
+    // SH4 content referenced at 3, SH3 content referenced at 1 (per-LOD reduction at LOD 2).
+    CHECK_FALSE(gs_sh_cache_allowed(3u, MIN(4u, gs_sh_stored_band(3u, 21u, 24u, 1u))));
+    const uint32_t policy = gs_splat_ref::gs_pack_instance_sh_policy(3u, true);
+    CHECK_FALSE(gs_sh_cache_allowed(MIN(3u, gs_splat_ref::gs_instance_sh_limit(policy, 2u)), MIN(3u, gs_sh_stored_band(3u, 12u, 15u, 1u))));
+    // At bands 2 the SH3 Gaussian evaluates two bands: a reference limited to 2 shares the entry.
+    CHECK(gs_sh_cache_allowed(2u, MIN(2u, gs_sh_stored_band(3u, 12u, 15u, 1u))));
+}
+
 // #1054 / docs/architecture/adr-splat-colour-encoding.md (option E, evidence item 1).
 // SH coefficients are signed. Both GPU packers now store each coefficient triplet as three
 // 10-bit two's-complement integers scaled by one per-splat magnitude in the sh_dc.w lane.

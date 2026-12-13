@@ -120,6 +120,17 @@ public:
 	// Test-only: record the direct draw, the reference the indirect draw must match byte for byte.
 	void set_test_force_direct(bool p_direct) { test_force_direct = p_direct; }
 #endif
+	// Review P-M2 (PR #1677 round 1): what get_owned_buffer_bytes() can reach for a bundle of p_rows rows whose relative draw
+	// list holds p_draw_records entries (gs_hlod_bundle::visible_chunk_capacity: the world's nodes, then one per (row, chunk)).
+	// The row-cast flags are one per bundle row; a light view's draws are the main list's object records plus that view's
+	// own world cut, which lists each world node at most once, so never more than the draw list itself; the deformation
+	// uniform is one. F prices this bound at admission: the caster allocates only when a light first casts splat shadows,
+	// usually after the load, so its measured bytes at admission are 0.
+	static uint64_t owned_buffer_bytes_upper_bound(uint64_t p_rows, uint64_t p_draw_records) {
+		return p_rows * sizeof(uint32_t) + sizeof(DeformationUniform) + p_draw_records * sizeof(DrawnNodeGPU);
+	}
+	// Bytes of owned buffers freed so far (monotonic): the HLOD route ledger retires them for the device's frame delay.
+	uint64_t get_freed_buffer_bytes() const { return freed_buffer_bytes; }
 
 private:
 	static constexpr uint32_t kDrawArgsBytes = 4 * sizeof(uint32_t); // VkDrawIndirectCommand.
@@ -157,6 +168,7 @@ private:
 	// through its owner, on device replacement, or on a failed upload.
 	RID view_draw_buffer;
 	uint32_t view_draw_capacity = 0;
+	uint64_t freed_buffer_bytes = 0;
 	GaussianSplatting::BufferOwnership view_draw_owner;
 	// Per-record indirect draw commands and the compute pass that writes them. The shader and pipeline follow the caster
 	// shader (_free_shader); the buffer grows to the largest list and is freed by clear() through its owner, on device

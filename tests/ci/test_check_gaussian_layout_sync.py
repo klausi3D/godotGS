@@ -275,8 +275,15 @@ class SHSelectionWiringTests(unittest.TestCase):
         self.assertRegex(common, r"chunk_sh_limit\s*=\s*gs_splat_ref_sh_limit\(splat_ref\.atlas_index\)")
         self.assertRegex(binning, r"sh_band_level\s*=\s*min\(sh_band_level,\s*chunk_sh_limit\)")
         # The per-Gaussian amortized SH cache is shared by every instance: reduced-limit
-        # references must bypass it (PR #1205 review).
-        self.assertRegex(binning, r"bool use_cache\s*=\s*sh_divisor\s*>\s*1u\s*&&\s*gs_sh_cache_allowed\(chunk_sh_limit,\s*gs_get_sh_band_level\(\)\);")
+        # references must bypass it (PR #1205 review). The limit is compared with the band the
+        # Gaussian is evaluated at, not the configured band: SH3 content at bands 4 uses the
+        # cache too (#1678).
+        self.assertRegex(binning, r"uint sh_cache_band\s*=\s*min\(gs_get_sh_band_level\(\),\s*gaussian_sh_stored_band\(g\.sh_metadata\)\);")
+        self.assertRegex(binning, r"bool use_cache\s*=\s*sh_divisor\s*>\s*1u\s*&&\s*gs_sh_cache_allowed\(chunk_sh_limit,\s*sh_cache_band\);")
+        self.assertNotRegex(binning, r"gs_sh_cache_allowed\(chunk_sh_limit,\s*gs_get_sh_band_level\(\)\)")
+        sh_binning = (module / "shaders/includes/gs_sh_binning.glsl").read_text(encoding="utf-8")
+        self.assertRegex(sh_binning, r"gs_sh_stored_band\(gaussian_get_first_order_count\(meta\),\s*gaussian_get_high_order_count\(meta\),\s*"
+                         r"min\(gaussian_get_encoded_count\(meta\),\s*24u\),\s*gaussian_get_sh_encoding\(meta\)\s*==\s*SH_ENCODING_SNORM10_SPLAT_SCALE")
 
     def test_resident_raster_params_reload_runtime_sh_settings(self) -> None:
         source = (ROOT / "modules/gaussian_splatting/renderer/tile_render_stages.cpp").read_text(encoding="utf-8")

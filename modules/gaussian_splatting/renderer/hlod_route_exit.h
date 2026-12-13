@@ -74,6 +74,9 @@ enum class BrakeCause : uint8_t {
 	ROWS_UNAVAILABLE,
 	SNAPSHOT_NO_LONGER_CURRENT,
 	SAME_FRAME_REBUILD_FAILED,
+	// PR-11a-3c4 (C-B3): the route-owned bytes exceed G at publication. Held only while the route's live bytes fit G (the
+	// excess is bytes the device has not yet freed); a route over G itself is not held (objects-only).
+	FRAME_OVER_BUDGET,
 	COUNT,
 };
 
@@ -106,6 +109,8 @@ inline const char *brake_cause_name(BrakeCause p_cause) {
 			return "snapshot_no_longer_current";
 		case BrakeCause::SAME_FRAME_REBUILD_FAILED:
 			return "same_frame_rebuild_failed";
+		case BrakeCause::FRAME_OVER_BUDGET:
+			return "frame_over_budget";
 		case BrakeCause::COUNT:
 			break;
 	}
