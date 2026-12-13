@@ -2515,9 +2515,14 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
             list_stats.placeholder = false;
             list_stats.total = list_stats.total - content.world_records + cut_records;
         }
+        // What the indirect args pass issues for this list: min(payload, stride) per submitted record, placeholders included
+        // (PassPlan::listed_payload; the args pass checks neither row casts nor face reach).
+        const uint64_t payload_stride = record.max_chunk_splats;
+        uint64_t listed_payload = 0;
         view_draws.resize(list.size());
         for (uint32_t i = 0; i < view_draws.size(); ++i) {
             view_draws[i] = content.list.gpu_draws[list[i]];
+            listed_payload += MIN<uint64_t>(content.list.geometry[list[i]].splats, payload_stride);
         }
         if (world_cut_pass) {
             uint32_t world_listed = 0;
@@ -2531,6 +2536,7 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
                 view_draws.push_back(world_cut->draws[j]);
                 ++world_listed;
                 world_splats += world_cut->splats[j];
+                listed_payload += MIN<uint64_t>(world_cut->splats[j], payload_stride);
             }
             list_stats.listed_splats += world_splats;
             plan.world_records = world_listed;
@@ -2540,8 +2546,10 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
                 // Proven empty: one record that emits nothing keeps the pass's side effects (hlod_shadow_face_cull.h).
                 if (placeholder_record != UINT32_MAX) {
                     view_draws.push_back(content.list.gpu_draws[placeholder_record]);
+                    listed_payload += MIN<uint64_t>(content.list.geometry[placeholder_record].splats, payload_stride);
                 } else if (world_outside != UINT32_MAX) {
                     view_draws.push_back(world_cut->draws[world_outside]);
+                    listed_payload += MIN<uint64_t>(world_cut->splats[world_outside], payload_stride);
                 }
                 list_stats.placeholder = !view_draws.is_empty() && view_list;
                 list_stats.listed_splats = 0;
@@ -2565,6 +2573,7 @@ bool GaussianSplatRenderer::_render_hlod_shadow_casters(const Projection &p_ligh
         }
         gs_shadow_light_view::apply_cap_outcome(plan, cap_stats);
         gs_shadow_light_view::finish_slots(plan, view_draws.size(), record.max_chunk_splats);
+        plan.listed_payload = plan.draws() ? listed_payload : 0u;
         inputs.instance_slots = plan.instance_slots;
         listed_view = view_list;
         listed_records = list_stats.listed;

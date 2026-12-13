@@ -75,6 +75,7 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] caster frame stats count ind
 	gs_shadow_caster::PassPlan plan;
 	plan.instance_slots = 3072;
 	plan.casters = 1491;
+	plan.listed_payload = 1500; // The submitted records' payload: a listed record of a non-casting row adds 9.
 	auto pass = [&](uint64_t p_frame, Route p_route) {
 		stats.record(p_frame, plan);
 		stats.record_draw(plan, p_route == Route::INDIRECT, p_route != Route::INDIRECT && p_route != Route::FORCED_DIRECT, uint8_t(p_route));
@@ -86,7 +87,21 @@ TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] caster frame stats count ind
 	CHECK(stats.indirect_passes == 2);
 	CHECK(stats.indirect_fallbacks == 1);
 	CHECK(Route(stats.last_indirect_fallback) == Route::OVER_LIMIT);
-	CHECK(stats.issued_slots == 2 * 1491 + 2 * 3072);
+	CHECK(stats.issued_slots == 2 * 1500 + 2 * 3072);
+	// A proven-empty face casts 0 but its placeholder record still issues its payload through the args pass (PR #1685
+	// review): issued_slots counts the submitted payload, never the cast splats.
+	{
+		gs_shadow_caster::FrameStats empty_stats;
+		gs_shadow_caster::PassPlan empty_face;
+		empty_face.instance_slots = 32;
+		empty_face.casters = 0;
+		empty_face.proven_empty = true;
+		empty_face.listed_payload = 17;
+		empty_stats.record(1, empty_face);
+		empty_stats.record_draw(empty_face, true, false, uint8_t(Route::INDIRECT));
+		CHECK(empty_stats.casters == 0);
+		CHECK(empty_stats.issued_slots == 17);
+	}
 	gs_shadow_caster::PassPlan refused;
 	refused.refusal = gs_shadow_caster::Refusal::EMPTY_DRAW_LIST;
 	stats.record(1, refused);

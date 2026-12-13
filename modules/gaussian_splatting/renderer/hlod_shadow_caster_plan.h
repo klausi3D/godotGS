@@ -265,6 +265,10 @@ struct PassPlan {
 	// The pass's per-view list proved that no record can reach its light face (hlod_shadow_face_cull.h placeholder): it
 	// draws, writes the face's (empty) depth and submits 0 casters. Its own outcome, never a dropped face (PR-3).
 	bool proven_empty = false;
+	// min(payload, stride) summed over every record the pass submits, a proven-empty face's placeholder and any listed
+	// record that casts nothing included: the slots the indirect args pass (gs_shadow_caster_args.glsl) issues, which
+	// checks neither row casts nor face reach. Set by the renderer on the final list; casters is what the pass cast.
+	uint64_t listed_payload = 0;
 	// Per-light-view caps (hlod_shadow_light_view.h): objects that reached this view and were admitted or refused whole,
 	// the refused objects' splats, and the admitted objects the previous main view did not draw. Counted on refused
 	// passes too (a LIGHT_VIEW_CAP refusal refuses every object that reached the view).
@@ -504,8 +508,9 @@ struct FrameStats {
 	// Cast passes drawn with per-record indirect draws (GsSplatShadowCaster::IndirectRoute::INDIRECT) and the passes that
 	// fell back to the direct draw for any reason but a test's forced reference (last_indirect_fallback names the last
 	// one's IndirectRoute), this frame and over the lifetime. issued_slots: the slots the frame's cast passes issued to
-	// the vertex stage as the host counts them, instance_slots for a direct pass and the listed payload splats
-	// (PassPlan::casters) for an indirect one, whose args pass issues min(payload, stride) per record.
+	// the vertex stage as the host counts them, instance_slots for a direct pass and PassPlan::listed_payload for an
+	// indirect one, whose args pass issues min(payload, stride) per submitted record (a placeholder's too, so a proven-empty
+	// face can issue slots while it casts 0).
 	uint32_t indirect_passes = 0;
 	uint64_t total_indirect_passes = 0;
 	uint32_t indirect_fallbacks = 0;
@@ -595,7 +600,7 @@ struct FrameStats {
 	// IndirectRoute, kept as a byte so this header does not depend on the caster).
 	void record_draw(const PassPlan &p_plan, bool p_indirect, bool p_fallback, uint8_t p_route) {
 		if (!p_plan.draws()) { return; }
-		issued_slots += p_indirect ? p_plan.casters : p_plan.instance_slots;
+		issued_slots += p_indirect ? p_plan.listed_payload : p_plan.instance_slots;
 		if (p_indirect) {
 			++indirect_passes;
 			++total_indirect_passes;
