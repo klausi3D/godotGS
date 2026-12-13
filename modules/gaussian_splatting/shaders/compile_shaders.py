@@ -676,6 +676,14 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
                   Variant("legacy_wind_weight_control", ("GS_TESTS_ENABLED=1", "GS_TEST_LEGACY_WIND_WEIGHT=1"))),
     ),
     ShaderMatrixEntry(
+        key="gs_shadow_caster_args",
+        source=SHADERS_DIR / "gs_shadow_caster_args.glsl",
+        stages=("compute",),
+        issue_ids=("#1095",),
+        # GsSplatShadowCaster builds one variant with no defines (the per-record indirect draw commands).
+        variants=(Variant("default", (), ("#1095",)),),
+    ),
+    ShaderMatrixEntry(
         key="viewport_blit",
         source=SHADERS_DIR / "viewport_blit.glsl",
         stages=("compute",),

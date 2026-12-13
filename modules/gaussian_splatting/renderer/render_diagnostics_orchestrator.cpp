@@ -8,6 +8,7 @@
 #include "sh_config.h"
 #include "splat_identity.h"
 #include "hlod_world_placement.h"
+#include "gs_shadow_caster.h"
 #include "../lod/hlod_auto_route.h"
 #include "../lod/hlod_resident_auto_tree.h"
 
@@ -1986,6 +1987,14 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         // A7b (#1593): cast passes that read a quantized payload (the quantized caster variant), this frame and lifetime.
         stats["shadow_caster_quantized_passes"] = int64_t(sc.quantized_passes);
         stats["shadow_caster_total_quantized_passes"] = int64_t(sc.total_quantized_passes);
+        // Indirect caster draws (gs_shadow_caster_args.glsl): passes drawn indirectly, silent fallbacks to the direct draw
+        // with the last one's reason, and the slots issued (hlod_shadow_caster_plan.h FrameStats).
+        stats["shadow_caster_indirect_passes"] = int64_t(sc.indirect_passes);
+        stats["shadow_caster_total_indirect_passes"] = int64_t(sc.total_indirect_passes);
+        stats["shadow_caster_indirect_fallbacks"] = int64_t(sc.indirect_fallbacks);
+        stats["shadow_caster_total_indirect_fallbacks"] = int64_t(sc.total_indirect_fallbacks);
+        stats["shadow_caster_last_indirect_fallback"] = String(GsSplatShadowCaster::indirect_route_name(GsSplatShadowCaster::IndirectRoute(sc.last_indirect_fallback)));
+        stats["shadow_caster_issued_slots"] = int64_t(sc.issued_slots);
         // Light-view demand (renderer/hlod_shadow_light_view.h, one-route PR-4): where the last pass's object casters came
         // from, and over this frame's passes the objects the per-light-view caps admitted, refused (with their splats) and
         // the admitted objects the previous main view did not draw. Refusals are also counted over the lifetime.
