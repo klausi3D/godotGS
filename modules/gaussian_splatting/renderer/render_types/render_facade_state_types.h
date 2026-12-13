@@ -427,6 +427,8 @@ struct ResourceState {
     // Review S2 (PR #1677): admissions priced at the bare overlap peak because peak + 10 % did not fit G.
     uint64_t hlod_overlap_window_fallbacks = 0;
     uint64_t hlod_overlap_readmit_snapshot = 0;
+    // Lane G (audit Codex-8): the last re-admission of hlod_overlap_readmit_peak_records was refused (its +10 % is not tried again).
+    bool hlod_overlap_readmit_refused = false;
     uint64_t hlod_overlap_readmissions = 0;
     uint64_t hlod_overlap_readmission_refusals = 0;
     bool hlod_device_guard_warned = false;

@@ -3292,18 +3292,25 @@ bool GaussianSplatRenderer::readmit_hlod_world_for_overlap_demand() {
             (state.hlod_world_admission != WorldAdmission::WHOLE && state.hlod_world_admission != WorldAdmission::STREAM)) { return false; }
     const uint64_t world = uint64_t(snapshot->get_instance_id());
     if (state.hlod_overlap_demand_peak_snapshot != world) { return false; }
-    // Review P-L2 (PR #1677 round 1): a peak re-admits the world only when it exceeds the last re-admitted one by more than 10 %.
-    if (state.hlod_overlap_readmit_snapshot == world &&
-            state.hlod_overlap_demand_peak_records <= gs_hlod_budget::sat_add(state.hlod_overlap_readmit_peak_records, state.hlod_overlap_readmit_peak_records / 10u)) {
-        return false;
+    // Review P-L2 (PR #1677 round 1): no re-admission per frame. Lane G (audit Codex-8): the window a peak is not re-admitted
+    // in is the overlap capacity the world was actually admitted with (R_F), not +10 % of the last peak: an admission that fell
+    // back to the bare peak (hlod_overlap_window_fallbacks) holds no +10 %, and a demand between it and +10 % was bounded at
+    // R_F for good although it fit G. A refused peak is not priced again within its +10 %.
+    if (state.hlod_overlap_readmit_snapshot == world) {
+        const uint64_t admitted = state.hlod_budget_classes.overlap_records;
+        const uint64_t refused_window = state.hlod_overlap_readmit_refused
+                ? gs_hlod_budget::sat_add(state.hlod_overlap_readmit_peak_records, state.hlod_overlap_readmit_peak_records / 10u) : 0u;
+        if (state.hlod_overlap_demand_peak_records <= MAX(admitted, refused_window)) { return false; }
     }
     state.hlod_overlap_readmit_snapshot = world;
     state.hlod_overlap_readmit_peak_records = state.hlod_overlap_demand_peak_records;
     const WorldDecision decision = admit_hlod_world(snapshot, get_max_splats(), state.hlod_budget_g_setting_mb);
     if (decision.kind != state.hlod_world_admission || decision.classes.g != state.hlod_budget_classes.g) {
         ++state.hlod_overlap_readmission_refusals;
+        state.hlod_overlap_readmit_refused = true;
         return false;
     }
+    state.hlod_overlap_readmit_refused = false;
     ++state.hlod_overlap_readmissions;
     state.hlod_budget_classes = decision.classes;
     state.hlod_budget_pool_stride_bytes = decision.pool_stride_bytes;
