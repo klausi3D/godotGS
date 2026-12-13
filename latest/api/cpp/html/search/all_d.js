@@ -297,7 +297,7 @@ var searchData=
   ['listed_5fsplats_294',['listed_splats',['../structgs__shadow__face__cull_1_1ListStats.html#a4337dc2f74dc6bb5958715031ba5bc87',1,'gs_shadow_face_cull::ListStats']]],
   ['liststats_295',['ListStats',['../structgs__shadow__face__cull_1_1ListStats.html',1,'gs_shadow_face_cull']]],
   ['live_296',['live',['../structDeviceVramLedger_1_1Snapshot.html#a5505e2759be05b40d7955ad229d46d70',1,'DeviceVramLedger::Snapshot']]],
-  ['live_5fbytes_297',['live_bytes',['../structgs__hlod__budget_1_1ObjectAdmissionInputs.html#a2a7eefcdaee0fe296e5853d0bb0fd8bd',1,'gs_hlod_budget::ObjectAdmissionInputs']]],
+  ['live_5fbytes_297',['live_bytes',['../structgs__hlod__budget_1_1ObjectAdmissionInputs.html#a2a7eefcdaee0fe296e5853d0bb0fd8bd',1,'gs_hlod_budget::ObjectAdmissionInputs::live_bytes'],['../classRouteOwnedLedger.html#a60fa308c4a8c90540401178e170a2435',1,'RouteOwnedLedger::live_bytes() const'],['../classRouteOwnedLedger.html#a0c1f3de7811ae8d4a35e560f9c170a75',1,'RouteOwnedLedger::live_bytes(Source p_source) const']]],
   ['live_5freservations_298',['live_reservations',['../structPayloadPageStore_1_1Stats.html#a4324a9f003e2bb02a62c711cbb5db165',1,'PayloadPageStore::Stats::live_reservations'],['../structHlodNodeStreamer_1_1Telemetry.html#aa670e84cea74e0ddd990cc24a3f50f9e',1,'HlodNodeStreamer::Telemetry::live_reservations']]],
   ['live_5freserved_299',['live_reserved',['../structgs__hlod_1_1tiled__bake_1_1Context.html#a0e3053ac19b9a4c01a903f170c753142',1,'gs_hlod::tiled_bake::Context']]],
   ['live_5fscratch_300',['live_scratch',['../structgs__world__writer_1_1WriterV4_1_1Impl.html#ab114e82f9831f80da7e6c8a9153cb317',1,'gs_world_writer::WriterV4::Impl']]],

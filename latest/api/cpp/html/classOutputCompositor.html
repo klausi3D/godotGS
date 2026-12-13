@@ -118,6 +118,8 @@ Public Types</h2></td></tr>
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:ab9f9ac315e8cb3767af6255d4d32d6f3" id="r_ab9f9ac315e8cb3767af6255d4d32d6f3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab9f9ac315e8cb3767af6255d4d32d6f3">ensure_hlod_scratch</a> (RenderingDevice *p_device, const RD::TextureFormat &amp;p_destination_format, const Size2i &amp;p_extent)</td></tr>
+<tr class="memitem:a9b6b958eeb8159b6a81ed75ae25c5b24" id="r_a9b6b958eeb8159b6a81ed75ae25c5b24"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9b6b958eeb8159b6a81ed75ae25c5b24">get_hlod_scratch_freed_bytes</a> () const</td></tr>
+<tr class="memitem:a6fc70e8d90781ccaa0d835cf987118a7" id="r_a6fc70e8d90781ccaa0d835cf987118a7"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6fc70e8d90781ccaa0d835cf987118a7">get_hlod_scratch_live_bytes_unreconciled</a> () const</td></tr>
 <tr class="memitem:a810eb718cafd2502505861df16ec638c" id="r_a810eb718cafd2502505861df16ec638c"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a810eb718cafd2502505861df16ec638c">get_hlod_scratch_byte_upper_bound</a> (RenderingDevice *p_device, uint64_t &amp;r_bytes) const</td></tr>
 <tr class="memitem:a8588c840dff2ab5e0116a852e0300e54" id="r_a8588c840dff2ab5e0116a852e0300e54"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8588c840dff2ab5e0116a852e0300e54">OutputCompositor</a> ()</td></tr>
 <tr class="memitem:acea1013ed2521e301d2eaf34fddfb02c" id="r_acea1013ed2521e301d2eaf34fddfb02c"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acea1013ed2521e301d2eaf34fddfb02c">~OutputCompositor</a> ()</td></tr>
@@ -700,6 +702,56 @@ Friends</h2></td></tr>
           <td class="paramtype">uint64_t &amp;</td>          <td class="paramname"><span class="paramname"><em>r_bytes</em></span>&#160;) const</td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a9b6b958eeb8159b6a81ed75ae25c5b24" name="a9b6b958eeb8159b6a81ed75ae25c5b24"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9b6b958eeb8159b6a81ed75ae25c5b24">&#9670;&#160;</a></span>get_hlod_scratch_freed_bytes()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t OutputCompositor::get_hlod_scratch_freed_bytes </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a6fc70e8d90781ccaa0d835cf987118a7" name="a6fc70e8d90781ccaa0d835cf987118a7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6fc70e8d90781ccaa0d835cf987118a7">&#9670;&#160;</a></span>get_hlod_scratch_live_bytes_unreconciled()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t OutputCompositor::get_hlod_scratch_live_bytes_unreconciled </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>

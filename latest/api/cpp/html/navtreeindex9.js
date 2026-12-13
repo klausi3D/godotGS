@@ -1,5 +1,17 @@
 var NAVTREEINDEX9 =
 {
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aa157d44e1c7cd486f094287860402451":[1,0,9,5,6],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aa3620cc61e799a099386cf1eb6682c69":[0,0,12,6,22],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aa3620cc61e799a099386cf1eb6682c69":[1,0,9,5,22],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aa7180bff9843a49afab53a291f517a68":[0,0,12,6,20],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aa7180bff9843a49afab53a291f517a68":[1,0,9,5,20],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aaa10c1835905df454a8de527f3c37e7d":[0,0,12,6,29],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aaa10c1835905df454a8de527f3c37e7d":[1,0,9,5,29],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aad6b3a50b8ebe08dbe36026469b8f1c1":[0,0,12,6,55],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aad6b3a50b8ebe08dbe36026469b8f1c1":[1,0,9,5,55],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aad7dd8db6a8ec0b58c0766a9b80f9302":[0,0,12,6,41],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aad7dd8db6a8ec0b58c0766a9b80f9302":[1,0,9,5,41],
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aae13c81193bec52bf5ed10b857a186eb":[0,0,12,6,56],
 "classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aae13c81193bec52bf5ed10b857a186eb":[1,0,9,5,56],
 "classGaussianSplatting_1_1GaussianAnimationStateMachine.html#ab7d5fb713a1a53f718aa69e31b19e844":[0,0,12,6,7],
 "classGaussianSplatting_1_1GaussianAnimationStateMachine.html#ab7d5fb713a1a53f718aa69e31b19e844":[1,0,9,5,7],
@@ -237,17 +249,5 @@ var NAVTREEINDEX9 =
 "classGaussianSplatting_1_1PainterlyManager.html#aef11e3674f45fcbda9e5af637f9c17c1":[1,0,9,15,1],
 "classGaussianSplatting_1_1ScopedGpuMarker.html":[0,0,12,31],
 "classGaussianSplatting_1_1ScopedGpuMarker.html":[1,0,9,30],
-"classGaussianSplatting_1_1ScopedGpuMarker.html#a085d64b38dbd277ba70ba5b8759a571f":[0,0,12,31,3],
-"classGaussianSplatting_1_1ScopedGpuMarker.html#a085d64b38dbd277ba70ba5b8759a571f":[1,0,9,30,3],
-"classGaussianSplatting_1_1ScopedGpuMarker.html#a73ce651b98bbf9be6c483fe0890655e6":[0,0,12,31,4],
-"classGaussianSplatting_1_1ScopedGpuMarker.html#a73ce651b98bbf9be6c483fe0890655e6":[1,0,9,30,4],
-"classGaussianSplatting_1_1ScopedGpuMarker.html#a999449988bbd82d1a5ee46584459da1b":[0,0,12,31,2],
-"classGaussianSplatting_1_1ScopedGpuMarker.html#a999449988bbd82d1a5ee46584459da1b":[1,0,9,30,2],
-"classGaussianSplatting_1_1ScopedGpuMarker.html#aad6662a8e68d7a933232ec6ae296cfb1":[0,0,12,31,0],
-"classGaussianSplatting_1_1ScopedGpuMarker.html#aad6662a8e68d7a933232ec6ae296cfb1":[1,0,9,30,0],
-"classGaussianSplatting_1_1ScopedGpuMarker.html#ac254acc79f858aa4a38be21f77231248":[0,0,12,31,5],
-"classGaussianSplatting_1_1ScopedGpuMarker.html#ac254acc79f858aa4a38be21f77231248":[1,0,9,30,5],
-"classGaussianSplatting_1_1ScopedGpuMarker.html#ac5c8d1c770645a25deb3203d1d5d44d4":[0,0,12,31,1],
-"classGaussianSplatting_1_1ScopedGpuMarker.html#ac5c8d1c770645a25deb3203d1d5d44d4":[1,0,9,30,1],
-"classGaussianSplatting_1_1ScopedGpuMarkerEx.html":[0,0,12,32]
+"classGaussianSplatting_1_1ScopedGpuMarker.html#a085d64b38dbd277ba70ba5b8759a571f":[0,0,12,31,3]
 };

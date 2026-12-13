@@ -166,6 +166,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:afcb4f3bc81fed00258437adbed4ed6b8" id="r_afcb4f3bc81fed00258437adbed4ed6b8"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classIGPUSorter.html">IGPUSorter</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afcb4f3bc81fed00258437adbed4ed6b8">rebuild_sorter_if_needed</a> (RenderingDevice *p_device, uint32_t p_capacity, bool p_needs_rebuild)</td></tr>
 <tr class="memitem:a5aacd4d7bf254c8f29846618dfad2922" id="r_a5aacd4d7bf254c8f29846618dfad2922"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5aacd4d7bf254c8f29846618dfad2922">get_sort_buffer_capacity</a> () const</td></tr>
 <tr class="memitem:a9ddc3f61ed3c93a894ee7d7a3984403e" id="r_a9ddc3f61ed3c93a894ee7d7a3984403e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9ddc3f61ed3c93a894ee7d7a3984403e">get_allocated_buffer_bytes</a> (uint64_t &amp;r_bytes) const</td></tr>
+<tr class="memitem:a4910c048cc97acd72a8ed5217635e4f2" id="r_a4910c048cc97acd72a8ed5217635e4f2"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4910c048cc97acd72a8ed5217635e4f2">get_external_sort_buffer_bytes</a> () const</td></tr>
 <tr class="memitem:adb310d4c259e2fd4785c0938d39d95c9" id="r_adb310d4c259e2fd4785c0938d39d95c9"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adb310d4c259e2fd4785c0938d39d95c9">get_local_buffer_capacity</a> () const</td></tr>
 <tr class="memitem:a8021c197a620e86bbdf2b9a619a81334" id="r_a8021c197a620e86bbdf2b9a619a81334"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8021c197a620e86bbdf2b9a619a81334">are_buffers_external</a> () const</td></tr>
 <tr class="memitem:abc45c5568d0f00ea64b68e459388cf9e" id="r_abc45c5568d0f00ea64b68e459388cf9e"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abc45c5568d0f00ea64b68e459388cf9e">get_sorter_rebuild_count</a> () const</td></tr>
@@ -173,6 +174,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:afde3733b51e43442fe001b9e6a7aeb8d" id="r_afde3733b51e43442fe001b9e6a7aeb8d"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afde3733b51e43442fe001b9e6a7aeb8d">get_depth_shader_creation_count</a> () const</td></tr>
 <tr class="memitem:a74b211def582d472ca79f92108c7b6ba" id="r_a74b211def582d472ca79f92108c7b6ba"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a74b211def582d472ca79f92108c7b6ba">estimate_buffer_bytes</a> (uint32_t p_capacity, uint64_t &amp;r_bytes) const</td></tr>
 <tr class="memitem:a698b4a58e7a762657504446894d333b3" id="r_a698b4a58e7a762657504446894d333b3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a698b4a58e7a762657504446894d333b3">rebuild_sorter_beside</a> (uint32_t p_capacity)</td></tr>
+<tr class="memitem:a7c1818d3decfa1e6f52a2bf6a34139e4" id="r_a7c1818d3decfa1e6f52a2bf6a34139e4"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7c1818d3decfa1e6f52a2bf6a34139e4">get_retired_buffer_bytes</a> () const</td></tr>
 <tr class="inherit_header pub_methods_classIGPUSortingPipeline"><td colspan="2" onclick="javascript:dynsection.toggleInherit('pub_methods_classIGPUSortingPipeline')"><span class="dynarrow"><span class="arrowhead closed"></span></span>Public Member Functions inherited from <a class="el" href="classIGPUSortingPipeline.html">IGPUSortingPipeline</a></td></tr>
 <tr class="memitem:aea43f044885eb92ccfec5f0022b4e541 inherit pub_methods_classIGPUSortingPipeline" id="r_aea43f044885eb92ccfec5f0022b4e541"><td class="memItemLeft" align="right" valign="top">virtual&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classIGPUSortingPipeline.html#aea43f044885eb92ccfec5f0022b4e541">~IGPUSortingPipeline</a> ()=default</td></tr>
 </table><table class="memberdecls">
@@ -671,6 +673,31 @@ Static Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="a4910c048cc97acd72a8ed5217635e4f2" name="a4910c048cc97acd72a8ed5217635e4f2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4910c048cc97acd72a8ed5217635e4f2">&#9670;&#160;</a></span>get_external_sort_buffer_bytes()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GPUSortingPipeline::get_external_sort_buffer_bytes </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a35999597a5ab5f55c3b9de62fe3fdd35" name="a35999597a5ab5f55c3b9de62fe3fdd35"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a35999597a5ab5f55c3b9de62fe3fdd35">&#9670;&#160;</a></span>get_forced_sort_algorithm()</h2>
 
@@ -932,6 +959,31 @@ Static Protected Member Functions</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">int64_t GPUSortingPipeline::get_published_instance_count_source_frame </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a7c1818d3decfa1e6f52a2bf6a34139e4" name="a7c1818d3decfa1e6f52a2bf6a34139e4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7c1818d3decfa1e6f52a2bf6a34139e4">&#9670;&#160;</a></span>get_retired_buffer_bytes()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GPUSortingPipeline::get_retired_buffer_bytes </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>

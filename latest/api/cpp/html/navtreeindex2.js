@@ -1,5 +1,7 @@
 var NAVTREEINDEX2 =
 {
+"classGSStartupTrace.html#aed98bb0ac31f496a1b6689f099adf746":[1,0,146,7],
+"classGSStartupTrace.html#af3e36ebc506bd71c6c0b4ba0763f2e62":[1,0,146,8],
 "classGSStartupTraceScope.html":[1,0,147],
 "classGSStartupTraceScope.html#a4574811ab046a55e0517ab8878731f41":[1,0,147,1],
 "classGSStartupTraceScope.html#adae6b249396b6ddc753a936c83edb8ce":[1,0,147,0],
@@ -247,7 +249,5 @@ var NAVTREEINDEX2 =
 "classGaussianSplatAsset.html#ab3861322db54bca3e559d47ab222958a":[1,0,91,45],
 "classGaussianSplatAsset.html#ab40e687a1c0e4713c00ee756725c46fb":[1,0,91,56],
 "classGaussianSplatAsset.html#abd1496756fb47f009cdb2929f2cf9723":[1,0,91,58],
-"classGaussianSplatAsset.html#ac83e73cad050dbdb33da8881aa8f3317":[1,0,91,75],
-"classGaussianSplatAsset.html#aca68337a130906ad4f4a907c642dae93":[1,0,91,21],
-"classGaussianSplatAsset.html#acbe6a325ae4132ddb96ff31294ead41c":[1,0,91,35]
+"classGaussianSplatAsset.html#ac83e73cad050dbdb33da8881aa8f3317":[1,0,91,75]
 };

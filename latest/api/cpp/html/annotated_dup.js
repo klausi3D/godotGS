@@ -266,7 +266,13 @@ var annotated_dup =
     ] ],
     [ "gs_hlod_budget", "namespacegs__hlod__budget.html", [
       [ "ObjectAdmissionInputs", "structgs__hlod__budget_1_1ObjectAdmissionInputs.html", "structgs__hlod__budget_1_1ObjectAdmissionInputs" ],
-      [ "ObjectAdmission", "structgs__hlod__budget_1_1ObjectAdmission.html", "structgs__hlod__budget_1_1ObjectAdmission" ]
+      [ "ObjectAdmission", "structgs__hlod__budget_1_1ObjectAdmission.html", "structgs__hlod__budget_1_1ObjectAdmission" ],
+      [ "RouteBudget", "structgs__hlod__budget_1_1RouteBudget.html", "structgs__hlod__budget_1_1RouteBudget" ],
+      [ "ClassInputs", "structgs__hlod__budget_1_1ClassInputs.html", "structgs__hlod__budget_1_1ClassInputs" ],
+      [ "Classes", "structgs__hlod__budget_1_1Classes.html", "structgs__hlod__budget_1_1Classes" ],
+      [ "WorldInputs", "structgs__hlod__budget_1_1WorldInputs.html", "structgs__hlod__budget_1_1WorldInputs" ],
+      [ "WorldDecision", "structgs__hlod__budget_1_1WorldDecision.html", "structgs__hlod__budget_1_1WorldDecision" ],
+      [ "ViewExtentState", "structgs__hlod__budget_1_1ViewExtentState.html", "structgs__hlod__budget_1_1ViewExtentState" ]
     ] ],
     [ "gs_hlod_bundle", "namespacegs__hlod__bundle.html", [
       [ "Rows", "structgs__hlod__bundle_1_1Rows.html", "structgs__hlod__bundle_1_1Rows" ],
@@ -641,6 +647,8 @@ var annotated_dup =
     [ "ResourceFormatLoaderImportedGaussianSplatWorld", "classResourceFormatLoaderImportedGaussianSplatWorld.html", "classResourceFormatLoaderImportedGaussianSplatWorld" ],
     [ "ResourceFormatSaverGaussianSplatWorld", "classResourceFormatSaverGaussianSplatWorld.html", "classResourceFormatSaverGaussianSplatWorld" ],
     [ "ResourceOwnerMismatchContract", "classResourceOwnerMismatchContract.html", "classResourceOwnerMismatchContract" ],
+    [ "RouteOwnedLedger", "classRouteOwnedLedger.html", "classRouteOwnedLedger" ],
+    [ "RouteRetireScope", "classRouteRetireScope.html", "classRouteRetireScope" ],
     [ "ScopedGpuMarker", "classScopedGpuMarker.html", "classScopedGpuMarker" ],
     [ "ScopedGpuMarkerEx", "classScopedGpuMarkerEx.html", "classScopedGpuMarkerEx" ],
     [ "SelectionState", "structSelectionState.html", "structSelectionState" ],

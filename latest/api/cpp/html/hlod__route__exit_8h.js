@@ -19,6 +19,7 @@ var hlod__route__exit_8h =
       [ "gs_hlod_route_exit::BrakeCause::ROWS_UNAVAILABLE", "namespacegs__hlod__route__exit.html#a0269ebc544884b71a170c6d594e63e0aaaef4376b30a00653bd4fe8a8417c3265", null ],
       [ "gs_hlod_route_exit::BrakeCause::SNAPSHOT_NO_LONGER_CURRENT", "namespacegs__hlod__route__exit.html#a0269ebc544884b71a170c6d594e63e0aaf8132384088ec02d14874334db9b075d", null ],
       [ "gs_hlod_route_exit::BrakeCause::SAME_FRAME_REBUILD_FAILED", "namespacegs__hlod__route__exit.html#a0269ebc544884b71a170c6d594e63e0aa9d78fade3669d0c4d576c4992860511e", null ],
+      [ "gs_hlod_route_exit::BrakeCause::FRAME_OVER_BUDGET", "namespacegs__hlod__route__exit.html#a0269ebc544884b71a170c6d594e63e0aad9bbbb40a93510fc1a43944284b0d339", null ],
       [ "gs_hlod_route_exit::BrakeCause::COUNT", "namespacegs__hlod__route__exit.html#a0269ebc544884b71a170c6d594e63e0aa4905ac9d6a22bdfc1ae096094ce6248d", null ]
     ] ],
     [ "gs_hlod_route_exit::Exit", "namespacegs__hlod__route__exit.html#ab54032b5443eab6ada6960af081a6cd6", [

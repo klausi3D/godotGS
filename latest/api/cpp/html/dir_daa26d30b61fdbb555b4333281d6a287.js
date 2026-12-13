@@ -99,6 +99,7 @@ var dir_daa26d30b61fdbb555b4333281d6a287 =
     [ "resident_instance_contract_publisher.h", "resident__instance__contract__publisher_8h.html", "resident__instance__contract__publisher_8h" ],
     [ "resource_owner_mismatch_contract.cpp", "resource__owner__mismatch__contract_8cpp.html", null ],
     [ "resource_owner_mismatch_contract.h", "resource__owner__mismatch__contract_8h.html", "resource__owner__mismatch__contract_8h" ],
+    [ "route_retire_scope.h", "route__retire__scope_8h.html", "route__retire__scope_8h" ],
     [ "sh_config.cpp", "sh__config_8cpp.html", "sh__config_8cpp" ],
     [ "sh_config.h", "sh__config_8h.html", "sh__config_8h" ],
     [ "shader_compilation_helper.cpp", "shader__compilation__helper_8cpp.html", null ],

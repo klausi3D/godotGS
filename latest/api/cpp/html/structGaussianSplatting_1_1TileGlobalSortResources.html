@@ -107,6 +107,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:ad91f7979d01b170474f5856097a4c02c" id="r_ad91f7979d01b170474f5856097a4c02c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad91f7979d01b170474f5856097a4c02c">ensure_resources</a> (uint32_t p_visible_count, bool p_growth_headroom=false, uint32_t p_padded_elements=0)</td></tr>
 <tr class="memitem:a028b9ecde5ff4e304ff2f7fc2fa52db9" id="r_a028b9ecde5ff4e304ff2f7fc2fa52db9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a028b9ecde5ff4e304ff2f7fc2fa52db9">note_sorted_frame_published</a> ()</td></tr>
 <tr class="memitem:aef57e38f2593fa3935e426d99824770c" id="r_aef57e38f2593fa3935e426d99824770c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aef57e38f2593fa3935e426d99824770c">allocated_sort_bytes</a> () const</td></tr>
+<tr class="memitem:a0533779e41aad4059581f50beae71142" id="r_a0533779e41aad4059581f50beae71142"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0533779e41aad4059581f50beae71142">route_live_bytes</a> () const</td></tr>
 <tr class="memitem:a8a97d49048624d19b3860d3bc1a4bf3d" id="r_a8a97d49048624d19b3860d3bc1a4bf3d"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8a97d49048624d19b3860d3bc1a4bf3d">get_tile_counts_buffer</a> () const</td></tr>
 <tr class="memitem:a18ed8836e753befef28a044fcef692d4" id="r_a18ed8836e753befef28a044fcef692d4"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a18ed8836e753befef28a044fcef692d4">get_previous_tile_counts_buffer</a> () const</td></tr>
 <tr class="memitem:abdac7f3c1bdbd528c8cb6c9cbbde4383" id="r_abdac7f3c1bdbd528c8cb6c9cbbde4383"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abdac7f3c1bdbd528c8cb6c9cbbde4383">advance_tile_counts_buffer</a> ()</td></tr>
@@ -152,6 +153,10 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a9392761e846fc8d67139b89e37c4bc0d" id="r_a9392761e846fc8d67139b89e37c4bc0d"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9392761e846fc8d67139b89e37c4bc0d">wg_offsets_buffer</a></td></tr>
 <tr class="memitem:a0f872e2add993e85cf4f9c7fe01022af" id="r_a0f872e2add993e85cf4f9c7fe01022af"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatting_1_1BufferOwnership.html">BufferOwnership</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0f872e2add993e85cf4f9c7fe01022af">buffer_owner</a></td></tr>
 <tr class="memitem:a2b0e30fc82501d3025ae753c2b548ced" id="r_a2b0e30fc82501d3025ae753c2b548ced"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2b0e30fc82501d3025ae753c2b548ced">tile_buffer_tiles</a> = 0</td></tr>
+<tr class="memitem:a1b7da2621758e7cbd6b7d4f8bd0c1d20" id="r_a1b7da2621758e7cbd6b7d4f8bd0c1d20"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1b7da2621758e7cbd6b7d4f8bd0c1d20">keys_bytes_live</a> = 0</td></tr>
+<tr class="memitem:aa86479aa735a24215a9bc02c1c34ed2d" id="r_aa86479aa735a24215a9bc02c1c34ed2d"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa86479aa735a24215a9bc02c1c34ed2d">values_bytes_live</a> = 0</td></tr>
+<tr class="memitem:abfd2e6450f58a24bd92676f4832bae8a" id="r_abfd2e6450f58a24bd92676f4832bae8a"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abfd2e6450f58a24bd92676f4832bae8a">retired_bytes</a> = 0</td></tr>
+<tr class="memitem:a5484c11aea69b74eb064ab03672ced4e" id="r_a5484c11aea69b74eb064ab03672ced4e"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5484c11aea69b74eb064ab03672ced4e">retire_scope_depth</a> = 0</td></tr>
 </table>
 <a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="a44b5ebe3e04cabfba77c77b937fca17f" name="a44b5ebe3e04cabfba77c77b937fca17f"></a>
@@ -392,6 +397,23 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a0533779e41aad4059581f50beae71142" name="a0533779e41aad4059581f50beae71142"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0533779e41aad4059581f50beae71142">&#9670;&#160;</a></span>route_live_bytes()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatting::TileGlobalSortResources::route_live_bytes </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
 <a id="a0f872e2add993e85cf4f9c7fe01022af" name="a0f872e2add993e85cf4f9c7fe01022af"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a0f872e2add993e85cf4f9c7fe01022af">&#9670;&#160;</a></span>buffer_owner</h2>
@@ -471,6 +493,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">RID GaussianSplatting::TileGlobalSortResources::keys_buffer</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a1b7da2621758e7cbd6b7d4f8bd0c1d20" name="a1b7da2621758e7cbd6b7d4f8bd0c1d20"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1b7da2621758e7cbd6b7d4f8bd0c1d20">&#9670;&#160;</a></span>keys_bytes_live</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatting::TileGlobalSortResources::keys_bytes_live = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -611,6 +647,34 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">bool GaussianSplatting::TileGlobalSortResources::resize_preflight_unverified_logged = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a5484c11aea69b74eb064ab03672ced4e" name="a5484c11aea69b74eb064ab03672ced4e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5484c11aea69b74eb064ab03672ced4e">&#9670;&#160;</a></span>retire_scope_depth</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t GaussianSplatting::TileGlobalSortResources::retire_scope_depth = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="abfd2e6450f58a24bd92676f4832bae8a" name="abfd2e6450f58a24bd92676f4832bae8a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abfd2e6450f58a24bd92676f4832bae8a">&#9670;&#160;</a></span>retired_bytes</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatting::TileGlobalSortResources::retired_bytes = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -863,6 +927,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">RID GaussianSplatting::TileGlobalSortResources::values_buffer</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa86479aa735a24215a9bc02c1c34ed2d" name="aa86479aa735a24215a9bc02c1c34ed2d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa86479aa735a24215a9bc02c1c34ed2d">&#9670;&#160;</a></span>values_bytes_live</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatting::TileGlobalSortResources::values_bytes_live = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">

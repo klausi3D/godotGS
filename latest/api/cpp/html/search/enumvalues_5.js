@@ -13,5 +13,7 @@ var searchData=
   ['forceoff_10',['ForceOff',['../namespaceGaussianSplatting.html#a2fde404be00a5f2432c11126268c6e47a166d20aa6a9e4682ff7109afa8946dad',1,'GaussianSplatting']]],
   ['forceon_11',['ForceOn',['../namespaceGaussianSplatting.html#a2fde404be00a5f2432c11126268c6e47a6fa9b12f12b20b64444789b4bbae210f',1,'GaussianSplatting']]],
   ['frame_12',['FRAME',['../namespacegs__hlod__auto__route.html#a0aaf9173c339d854241848338cb671c0ac57e921596445b99ab85558984966184',1,'gs_hlod_auto_route']]],
-  ['full_5frebuild_13',['FULL_REBUILD',['../namespacegs__hlod__bundle.html#aad55d73c0176cdecd261f962d09e0bd1aeb53875742efdfa97535090442db6799',1,'gs_hlod_bundle']]]
+  ['frame_5fexceeds_5fbudget_13',['FRAME_EXCEEDS_BUDGET',['../namespacegs__hlod__budget.html#a488f09844a71a4eb4074de088e0b3132a8e751852d6cd46d14eee37b3b1c2a859',1,'gs_hlod_budget']]],
+  ['frame_5fover_5fbudget_14',['FRAME_OVER_BUDGET',['../namespacegs__hlod__route__exit.html#a0269ebc544884b71a170c6d594e63e0aad9bbbb40a93510fc1a43944284b0d339',1,'gs_hlod_route_exit']]],
+  ['full_5frebuild_15',['FULL_REBUILD',['../namespacegs__hlod__bundle.html#aad55d73c0176cdecd261f962d09e0bd1aeb53875742efdfa97535090442db6799',1,'gs_hlod_bundle']]]
 ];
