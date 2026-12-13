@@ -17,9 +17,10 @@ var searchData=
   ['other_14',['OTHER',['../namespacegs__layout__hint.html#a329b5298f6544f2f39c10b80a2e9a561a03570470bad94692ce93e32700d2e1cb',1,'gs_layout_hint::OTHER'],['../render__streaming__orchestrator_8cpp.html#a88958f1a30737454cd46d6e0109c0134a03570470bad94692ce93e32700d2e1cb',1,'OTHER:&#160;render_streaming_orchestrator.cpp']]],
   ['output_5fcompositor_5funavailable_15',['OUTPUT_COMPOSITOR_UNAVAILABLE',['../namespaceGaussianRenderPipeline.html#ac9ecc7299776a37b03192d26f3ad8a27a9004779bf02d7e6012fbdbf267bb616c',1,'GaussianRenderPipeline']]],
   ['over_5fcpu_5fbudget_16',['OVER_CPU_BUDGET',['../namespacegs__hlod__runtime.html#ab8dd45d354a0b510d3b8b7ece7384c9eaed2e823bcbd37a9170187f058b4a9687',1,'gs_hlod_runtime']]],
-  ['over_5fmemory_5fbudget_17',['OVER_MEMORY_BUDGET',['../namespacegs__hlod__resident__auto__tree.html#a05b1182441b45a1dd3fb20d6273e90dba8976b11f1e6a4e0174eb605db2dc3422',1,'gs_hlod_resident_auto_tree']]],
-  ['over_5fsplat_5fbudget_18',['OVER_SPLAT_BUDGET',['../namespacegs__hlod__resident__auto__tree.html#a05b1182441b45a1dd3fb20d6273e90dbaace1e027549fa518a046a9b78a467247',1,'gs_hlod_resident_auto_tree']]],
-  ['over_5ftime_5fbudget_19',['OVER_TIME_BUDGET',['../namespacegs__hlod__resident__auto__tree.html#a05b1182441b45a1dd3fb20d6273e90dba3c67638a5bd74093c65b4022e050e2d1',1,'gs_hlod_resident_auto_tree']]],
-  ['overlap_20',['OVERLAP',['../classDeviceVramLedger.html#af151b5f82a39fd1a2c08722b03ae96f6a3080d33bada8533f1fa862c456fb1169',1,'DeviceVramLedger']]],
-  ['override_21',['OVERRIDE',['../classDeviceVramLedger.html#ac6a45c5dc489780183955a5cc15aeb69a3a5974efbe92686d30f0261a204e6ee7',1,'DeviceVramLedger']]]
+  ['over_5flimit_17',['OVER_LIMIT',['../classGsSplatShadowCaster.html#aa034a20a0e42af2f8dc46d52ba9a3789add7de7b383dcc76f8909b24a573aa41e',1,'GsSplatShadowCaster']]],
+  ['over_5fmemory_5fbudget_18',['OVER_MEMORY_BUDGET',['../namespacegs__hlod__resident__auto__tree.html#a05b1182441b45a1dd3fb20d6273e90dba8976b11f1e6a4e0174eb605db2dc3422',1,'gs_hlod_resident_auto_tree']]],
+  ['over_5fsplat_5fbudget_19',['OVER_SPLAT_BUDGET',['../namespacegs__hlod__resident__auto__tree.html#a05b1182441b45a1dd3fb20d6273e90dbaace1e027549fa518a046a9b78a467247',1,'gs_hlod_resident_auto_tree']]],
+  ['over_5ftime_5fbudget_20',['OVER_TIME_BUDGET',['../namespacegs__hlod__resident__auto__tree.html#a05b1182441b45a1dd3fb20d6273e90dba3c67638a5bd74093c65b4022e050e2d1',1,'gs_hlod_resident_auto_tree']]],
+  ['overlap_21',['OVERLAP',['../classDeviceVramLedger.html#af151b5f82a39fd1a2c08722b03ae96f6a3080d33bada8533f1fa862c456fb1169',1,'DeviceVramLedger']]],
+  ['override_22',['OVERRIDE',['../classDeviceVramLedger.html#ac6a45c5dc489780183955a5cc15aeb69a3a5974efbe92686d30f0261a204e6ee7',1,'DeviceVramLedger']]]
 ];

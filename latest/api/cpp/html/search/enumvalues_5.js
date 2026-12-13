@@ -10,10 +10,11 @@ var searchData=
   ['finalizing_7',['FINALIZING',['../namespacegs__world__writer.html#af2f092b0d82a0132fb9ec7afd85671e6a4766d063d62e2112da80412f36c3ed07',1,'gs_world_writer']]],
   ['fits_8',['FITS',['../namespaceGaussianSplatting.html#a00c95599047b9feec787475781225887a6c9f7af0b3d765adfa41f8a5ecb6bd5b',1,'GaussianSplatting']]],
   ['force_5fcpu_5foverride_9',['FORCE_CPU_OVERRIDE',['../namespaceGaussianSplatting.html#a4da9145f34a054fc10a9369700af7ba4a2a5aad1664f828448481ee7377612724',1,'GaussianSplatting']]],
-  ['forceoff_10',['ForceOff',['../namespaceGaussianSplatting.html#a2fde404be00a5f2432c11126268c6e47a166d20aa6a9e4682ff7109afa8946dad',1,'GaussianSplatting']]],
-  ['forceon_11',['ForceOn',['../namespaceGaussianSplatting.html#a2fde404be00a5f2432c11126268c6e47a6fa9b12f12b20b64444789b4bbae210f',1,'GaussianSplatting']]],
-  ['frame_12',['FRAME',['../namespacegs__hlod__auto__route.html#a0aaf9173c339d854241848338cb671c0ac57e921596445b99ab85558984966184',1,'gs_hlod_auto_route']]],
-  ['frame_5fexceeds_5fbudget_13',['FRAME_EXCEEDS_BUDGET',['../namespacegs__hlod__budget.html#a488f09844a71a4eb4074de088e0b3132a8e751852d6cd46d14eee37b3b1c2a859',1,'gs_hlod_budget']]],
-  ['frame_5fover_5fbudget_14',['FRAME_OVER_BUDGET',['../namespacegs__hlod__route__exit.html#a0269ebc544884b71a170c6d594e63e0aad9bbbb40a93510fc1a43944284b0d339',1,'gs_hlod_route_exit']]],
-  ['full_5frebuild_15',['FULL_REBUILD',['../namespacegs__hlod__bundle.html#aad55d73c0176cdecd261f962d09e0bd1aeb53875742efdfa97535090442db6799',1,'gs_hlod_bundle']]]
+  ['forced_5fdirect_10',['FORCED_DIRECT',['../classGsSplatShadowCaster.html#aa034a20a0e42af2f8dc46d52ba9a3789a538de9abff51fca87d0f29bfea9ecbd0',1,'GsSplatShadowCaster']]],
+  ['forceoff_11',['ForceOff',['../namespaceGaussianSplatting.html#a2fde404be00a5f2432c11126268c6e47a166d20aa6a9e4682ff7109afa8946dad',1,'GaussianSplatting']]],
+  ['forceon_12',['ForceOn',['../namespaceGaussianSplatting.html#a2fde404be00a5f2432c11126268c6e47a6fa9b12f12b20b64444789b4bbae210f',1,'GaussianSplatting']]],
+  ['frame_13',['FRAME',['../namespacegs__hlod__auto__route.html#a0aaf9173c339d854241848338cb671c0ac57e921596445b99ab85558984966184',1,'gs_hlod_auto_route']]],
+  ['frame_5fexceeds_5fbudget_14',['FRAME_EXCEEDS_BUDGET',['../namespacegs__hlod__budget.html#a488f09844a71a4eb4074de088e0b3132a8e751852d6cd46d14eee37b3b1c2a859',1,'gs_hlod_budget']]],
+  ['frame_5fover_5fbudget_15',['FRAME_OVER_BUDGET',['../namespacegs__hlod__route__exit.html#a0269ebc544884b71a170c6d594e63e0aad9bbbb40a93510fc1a43944284b0d339',1,'gs_hlod_route_exit']]],
+  ['full_5frebuild_16',['FULL_REBUILD',['../namespacegs__hlod__bundle.html#aad55d73c0176cdecd261f962d09e0bd1aeb53875742efdfa97535090442db6799',1,'gs_hlod_bundle']]]
 ];

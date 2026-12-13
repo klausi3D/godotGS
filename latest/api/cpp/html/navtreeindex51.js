@@ -1,5 +1,15 @@
 var NAVTREEINDEX51 =
 {
+"structGaussianSplatting_1_1TileSHCacheClearRange.html":[1,0,9,56],
+"structGaussianSplatting_1_1TileSHCacheClearRange.html#a1c808ff327948af93722db1a2b3a8d6c":[0,0,12,57,0],
+"structGaussianSplatting_1_1TileSHCacheClearRange.html#a1c808ff327948af93722db1a2b3a8d6c":[1,0,9,56,0],
+"structGaussianSplatting_1_1TileSHCacheClearRange.html#a53eb0757ced9dbf559cbab325d291697":[0,0,12,57,2],
+"structGaussianSplatting_1_1TileSHCacheClearRange.html#a53eb0757ced9dbf559cbab325d291697":[1,0,9,56,2],
+"structGaussianSplatting_1_1TileSHCacheClearRange.html#a9393a294b0185ded33a2314b9623797e":[0,0,12,57,1],
+"structGaussianSplatting_1_1TileSHCacheClearRange.html#a9393a294b0185ded33a2314b9623797e":[1,0,9,56,1],
+"structGaussianSplatting_1_1TileSceneLightingInputs.html":[0,0,12,86],
+"structGaussianSplatting_1_1TileSceneLightingInputs.html":[1,0,9,85],
+"structGaussianSplatting_1_1TileSceneLightingInputs.html#a40ead7b313be16febc62cc07163fae91":[0,0,12,86,1],
 "structGaussianSplatting_1_1TileSceneLightingInputs.html#a40ead7b313be16febc62cc07163fae91":[1,0,9,85,1],
 "structGaussianSplatting_1_1TileSceneLightingInputs.html#a43c3135c92ca930026531b75411ad3a7":[0,0,12,86,9],
 "structGaussianSplatting_1_1TileSceneLightingInputs.html#a43c3135c92ca930026531b75411ad3a7":[1,0,9,85,9],
@@ -239,15 +249,5 @@ var NAVTREEINDEX51 =
 "structGaussianSplatting_1_1TileTimingState.html#ab5b6b8e7830c95b3cf087bfedf5ca820":[1,0,9,78,3],
 "structGaussianSplatting_1_1TileTimingState.html#ac3c2755b26502d93cd8629f84f0a526a":[0,0,12,79,14],
 "structGaussianSplatting_1_1TileTimingState.html#ac3c2755b26502d93cd8629f84f0a526a":[1,0,9,78,14],
-"structGaussianSplatting_1_1TileTimingState.html#ac5960da5a1051a778e04096c0506ccd5":[0,0,12,79,2],
-"structGaussianSplatting_1_1TileTimingState.html#ac5960da5a1051a778e04096c0506ccd5":[1,0,9,78,2],
-"structGaussianSplatting_1_1TileTimingState.html#ac7aaebe7c9391b7eaaa0b70c123d00a4":[0,0,12,79,31],
-"structGaussianSplatting_1_1TileTimingState.html#ac7aaebe7c9391b7eaaa0b70c123d00a4":[1,0,9,78,31],
-"structGaussianSplatting_1_1TileTimingState.html#ad4c630b44020b21be80d14c11d57298f":[0,0,12,79,15],
-"structGaussianSplatting_1_1TileTimingState.html#ad4c630b44020b21be80d14c11d57298f":[1,0,9,78,15],
-"structGaussianSplatting_1_1TileTimingState.html#ae3e6dc6686cfa0e8ee6e1cf2bdebdee8":[0,0,12,79,12],
-"structGaussianSplatting_1_1TileTimingState.html#ae3e6dc6686cfa0e8ee6e1cf2bdebdee8":[1,0,9,78,12],
-"structGaussianSplatting_1_1TileTimingState.html#ae8f7df301d576aeb623c2291b2ada546":[0,0,12,79,37],
-"structGaussianSplatting_1_1TileTimingState.html#ae8f7df301d576aeb623c2291b2ada546":[1,0,9,78,37],
-"structGaussianSplatting_1_1TileTimingState.html#aebe830bf16dd5265feeb417d0e1cd1d4":[0,0,12,79,25]
+"structGaussianSplatting_1_1TileTimingState.html#ac5960da5a1051a778e04096c0506ccd5":[0,0,12,79,2]
 };

@@ -1,5 +1,15 @@
 var NAVTREEINDEX57 =
 {
+"structPayloadReadService_1_1Stats.html#ae937207c10e7633a1220805c24d103bb":[1,0,202,2,16],
+"structPayloadReadService_1_1Stats.html#ae9dc7819d58e3e3fa91bf66b7d4c8775":[1,0,202,2,15],
+"structPickParams.html":[1,0,203],
+"structPickParams.html#a356d36f5b502dd3a75b4f71f6b5aa495":[1,0,203,1],
+"structPickParams.html#aadf17daf6ba5927a507fdb28aae68219":[1,0,203,2],
+"structPickParams.html#abd0eb3a306725f0eaaaa85d4fcbe5afe":[1,0,203,0],
+"structPickParams.html#af227bfc1a18cccceb52db9ca83bb097b":[1,0,203,3],
+"structPickResult.html":[1,0,204],
+"structPickResult.html#a201486be18ac48f8e6ca479c85bb9141":[1,0,204,3],
+"structPickResult.html#a6c934c882d1e36c0fbc0f84ae3eb1bb7":[1,0,204,1],
 "structPickResult.html#a9fc58942790e26a9b0ab69705b8a7995":[1,0,204,2],
 "structPickResult.html#acd1c0e67c4e7b2750c60f94258f77206":[1,0,204,0],
 "structPipelineFeatureSet.html":[1,0,205],
@@ -239,15 +249,5 @@ var NAVTREEINDEX57 =
 "structRasterStats.html#aebbbdbdcbeaebb5ccd04af2caffc4562":[1,0,218,24],
 "structRasterStats.html#aefbc8959c2caee04477b4f1b40845102":[1,0,218,35],
 "structRasterStats.html#afc93ce6c92498181eacbe8f54bc4c633":[1,0,218,21],
-"structRasterStats.html#afd4bf85cec9e310c463b17d89632ce4e":[1,0,218,18],
-"structRegionOverrideGPU.html":[1,0,219],
-"structRegionOverrideGPU.html#a60d6682f4c5551062d2fbf8eaffbce61":[1,0,219,3],
-"structRegionOverrideGPU.html#a660a9cca1c434db195aa9b14aa9dba1b":[1,0,219,1],
-"structRegionOverrideGPU.html#aa4a3be95e2896c9555725905740c5b4c":[1,0,219,2],
-"structRegionOverrideGPU.html#aba7eb0f2467df89ff835cd2303c5bf51":[1,0,219,0],
-"structRenderConfigOrchestrator_1_1Dependencies.html":[1,0,220,0],
-"structRenderConfigOrchestrator_1_1Dependencies.html#a0080f54ae93f9d37006f128c2f832c8c":[1,0,220,0,1],
-"structRenderConfigOrchestrator_1_1Dependencies.html#a70f794d347cfc97dcad9ff64b728cbce":[1,0,220,0,3],
-"structRenderConfigOrchestrator_1_1Dependencies.html#a97106b0ba1b85fd211fa8414fd8c6fe5":[1,0,220,0,2],
-"structRenderConfigOrchestrator_1_1Dependencies.html#aa7bf33a8e608fa832c9b39c6ab48b70b":[1,0,220,0,4]
+"structRasterStats.html#afd4bf85cec9e310c463b17d89632ce4e":[1,0,218,18]
 };

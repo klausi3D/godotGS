@@ -98,6 +98,7 @@ $(function(){initNavTree('structgs__shadow__caster_1_1FrameStats.html','','struc
 Public Member Functions</h2></td></tr>
 <tr class="memitem:a7d71b2168f8f94a003b56d57b9d9a6fc" id="r_a7d71b2168f8f94a003b56d57b9d9a6fc"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7d71b2168f8f94a003b56d57b9d9a6fc">record</a> (uint64_t p_frame, const <a class="el" href="structgs__shadow__caster_1_1PassPlan.html">PassPlan</a> &amp;p_plan)</td></tr>
 <tr class="memitem:a4a9334b91e17384edbc250bcc480fc7f" id="r_a4a9334b91e17384edbc250bcc480fc7f"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4a9334b91e17384edbc250bcc480fc7f">record_payload</a> (const <a class="el" href="structgs__shadow__caster_1_1PassPlan.html">PassPlan</a> &amp;p_plan, bool p_quantized)</td></tr>
+<tr class="memitem:a9aafd1873f402673ef781765e05fa890" id="r_a9aafd1873f402673ef781765e05fa890"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9aafd1873f402673ef781765e05fa890">record_draw</a> (const <a class="el" href="structgs__shadow__caster_1_1PassPlan.html">PassPlan</a> &amp;p_plan, bool p_indirect, bool p_fallback, uint8_t p_route)</td></tr>
 <tr class="memitem:a7eb229533e6a87cc53bdd3f6c33c6e80" id="r_a7eb229533e6a87cc53bdd3f6c33c6e80"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7eb229533e6a87cc53bdd3f6c33c6e80">record_list</a> (const <a class="el" href="structgs__shadow__caster_1_1PassPlan.html">PassPlan</a> &amp;p_plan, bool p_view_list, uint32_t p_listed, uint32_t p_available)</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
@@ -118,6 +119,12 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:aa57e546b8878e4922a372b6b4cbf9c64" id="r_aa57e546b8878e4922a372b6b4cbf9c64"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa57e546b8878e4922a372b6b4cbf9c64">total_faces_proven_empty</a> = 0</td></tr>
 <tr class="memitem:a895eb2e70430259b31e5d3782846ebdc" id="r_a895eb2e70430259b31e5d3782846ebdc"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a895eb2e70430259b31e5d3782846ebdc">quantized_passes</a> = 0</td></tr>
 <tr class="memitem:acd16c1a56ab13b933d8c24911a42f4c6" id="r_acd16c1a56ab13b933d8c24911a42f4c6"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acd16c1a56ab13b933d8c24911a42f4c6">total_quantized_passes</a> = 0</td></tr>
+<tr class="memitem:aa67fe9a95243fd0f505906c51d2c9b3b" id="r_aa67fe9a95243fd0f505906c51d2c9b3b"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa67fe9a95243fd0f505906c51d2c9b3b">indirect_passes</a> = 0</td></tr>
+<tr class="memitem:a2c9a2acd46dcfe223a7c0110b21d1312" id="r_a2c9a2acd46dcfe223a7c0110b21d1312"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2c9a2acd46dcfe223a7c0110b21d1312">total_indirect_passes</a> = 0</td></tr>
+<tr class="memitem:a13d65a884168adae57fed1f99502fa0f" id="r_a13d65a884168adae57fed1f99502fa0f"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a13d65a884168adae57fed1f99502fa0f">indirect_fallbacks</a> = 0</td></tr>
+<tr class="memitem:a3a358f54607173b748e0e9ff4f6194c9" id="r_a3a358f54607173b748e0e9ff4f6194c9"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3a358f54607173b748e0e9ff4f6194c9">total_indirect_fallbacks</a> = 0</td></tr>
+<tr class="memitem:a2ced29cf25a91baca59a6cc2c8ebe608" id="r_a2ced29cf25a91baca59a6cc2c8ebe608"><td class="memItemLeft" align="right" valign="top">uint8_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2ced29cf25a91baca59a6cc2c8ebe608">last_indirect_fallback</a> = 0</td></tr>
+<tr class="memitem:ade86261d87d807b2ff73ebbb558ace7c" id="r_ade86261d87d807b2ff73ebbb558ace7c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ade86261d87d807b2ff73ebbb558ace7c">issued_slots</a> = 0</td></tr>
 <tr class="memitem:ae3af37578b5a705ad8d00244e42ba178" id="r_ae3af37578b5a705ad8d00244e42ba178"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae3af37578b5a705ad8d00244e42ba178">light_view_objects</a> = 0</td></tr>
 <tr class="memitem:a3acd954a913f3e96e5c649270d4abd03" id="r_a3acd954a913f3e96e5c649270d4abd03"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3acd954a913f3e96e5c649270d4abd03">light_view_objects_refused</a> = 0</td></tr>
 <tr class="memitem:a0d078b1aea664c3292005a70a8d34f3b" id="r_a0d078b1aea664c3292005a70a8d34f3b"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0d078b1aea664c3292005a70a8d34f3b">light_view_splats_refused</a> = 0</td></tr>
@@ -152,6 +159,45 @@ Public Attributes</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">const <a class="el" href="structgs__shadow__caster_1_1PassPlan.html">PassPlan</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_plan</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a9aafd1873f402673ef781765e05fa890" name="a9aafd1873f402673ef781765e05fa890"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9aafd1873f402673ef781765e05fa890">&#9670;&#160;</a></span>record_draw()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void gs_shadow_caster::FrameStats::record_draw </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structgs__shadow__caster_1_1PassPlan.html">PassPlan</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_plan</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_indirect</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_fallback</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint8_t</td>          <td class="paramname"><span class="paramname"><em>p_route</em></span>&#160;)</td>
         </tr>
       </table>
   </td>
@@ -288,6 +334,34 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a13d65a884168adae57fed1f99502fa0f" name="a13d65a884168adae57fed1f99502fa0f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a13d65a884168adae57fed1f99502fa0f">&#9670;&#160;</a></span>indirect_fallbacks</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_shadow_caster::FrameStats::indirect_fallbacks = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa67fe9a95243fd0f505906c51d2c9b3b" name="aa67fe9a95243fd0f505906c51d2c9b3b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa67fe9a95243fd0f505906c51d2c9b3b">&#9670;&#160;</a></span>indirect_passes</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_shadow_caster::FrameStats::indirect_passes = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a212e98ce9d1134dc76d27acc7d0dbaf2" name="a212e98ce9d1134dc76d27acc7d0dbaf2"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a212e98ce9d1134dc76d27acc7d0dbaf2">&#9670;&#160;</a></span>instance_slots</h2>
 
@@ -296,6 +370,34 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t gs_shadow_caster::FrameStats::instance_slots = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ade86261d87d807b2ff73ebbb558ace7c" name="ade86261d87d807b2ff73ebbb558ace7c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ade86261d87d807b2ff73ebbb558ace7c">&#9670;&#160;</a></span>issued_slots</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_shadow_caster::FrameStats::issued_slots = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a2ced29cf25a91baca59a6cc2c8ebe608" name="a2ced29cf25a91baca59a6cc2c8ebe608"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2ced29cf25a91baca59a6cc2c8ebe608">&#9670;&#160;</a></span>last_indirect_fallback</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint8_t gs_shadow_caster::FrameStats::last_indirect_fallback = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -464,6 +566,34 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t gs_shadow_caster::FrameStats::total_faces_proven_empty = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a3a358f54607173b748e0e9ff4f6194c9" name="a3a358f54607173b748e0e9ff4f6194c9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3a358f54607173b748e0e9ff4f6194c9">&#9670;&#160;</a></span>total_indirect_fallbacks</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_shadow_caster::FrameStats::total_indirect_fallbacks = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a2c9a2acd46dcfe223a7c0110b21d1312" name="a2c9a2acd46dcfe223a7c0110b21d1312"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2c9a2acd46dcfe223a7c0110b21d1312">&#9670;&#160;</a></span>total_indirect_passes</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_shadow_caster::FrameStats::total_indirect_passes = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">

@@ -1,5 +1,15 @@
 var NAVTREEINDEX31 =
 {
+"structDebugCounterSnapshot.html#a0dae19982f6949e4876cb25a6e44bde1":[1,0,70,1],
+"structDebugCounterSnapshot.html#a0f3fe20b0597968cd086c00ef12bf043":[1,0,70,12],
+"structDebugCounterSnapshot.html#a1a6ed039a06e1e466c5f91ec5d75ba6c":[1,0,70,4],
+"structDebugCounterSnapshot.html#a378685bdd0fb96b1c4ad0764b5bd6531":[1,0,70,21],
+"structDebugCounterSnapshot.html#a3b681004a4fdb6367129b5bd9e3afb80":[1,0,70,23],
+"structDebugCounterSnapshot.html#a4b1e13605c5ec74fac227ed3dcae3bc8":[1,0,70,19],
+"structDebugCounterSnapshot.html#a576b193d36c903b85f35ace86668b4f7":[1,0,70,6],
+"structDebugCounterSnapshot.html#a628253aea4287eebe5daab6904559052":[1,0,70,14],
+"structDebugCounterSnapshot.html#a6da56aeea4e32d3bc131203fe9f2597d":[1,0,70,9],
+"structDebugCounterSnapshot.html#a84bddef08a245546dc1b7ba4de1a0522":[1,0,70,15],
 "structDebugCounterSnapshot.html#a8a085152735e6943b59aac4ec7a92785":[1,0,70,3],
 "structDebugCounterSnapshot.html#a8af522c3292b1dd8d2bb1febdab1f296":[1,0,70,5],
 "structDebugCounterSnapshot.html#a8c81a01d810518abdd7b10baf8832eb0":[1,0,70,8],
@@ -239,15 +249,5 @@ var NAVTREEINDEX31 =
 "structGPUPerformanceMonitor_1_1FrameMetrics.html#a5f636707e1f25d8ff27f0e64155d8f2a":[1,0,134,0,9],
 "structGPUPerformanceMonitor_1_1FrameMetrics.html#a89a727541669f8f8f9428789f9090785":[1,0,134,0,6],
 "structGPUPerformanceMonitor_1_1FrameMetrics.html#a8d15a578c7671ad7cc610593f7800ddb":[1,0,134,0,10],
-"structGPUPerformanceMonitor_1_1FrameMetrics.html#a8fc706f59fac4b4530041fd1d569a390":[1,0,134,0,5],
-"structGPUPerformanceMonitor_1_1FrameMetrics.html#ac877160dea7c73805f718b977d98df17":[1,0,134,0,4],
-"structGPUPerformanceMonitor_1_1FrameMetrics.html#ad54be6d639e4b37cf3b7deecaff327f9":[1,0,134,0,7],
-"structGPUPerformanceMonitor_1_1FrameMetrics.html#aeb6c7938c16ebf1aeffb4f23e320b394":[1,0,134,0,3],
-"structGPUPerformanceMonitor_1_1FrameMetrics.html#af4a7be3b9a8c43d0ff353d15e995796a":[1,0,134,0,1],
-"structGPUPerformanceMonitor_1_1SummaryMetrics.html":[1,0,134,1],
-"structGPUPerformanceMonitor_1_1SummaryMetrics.html#a03fa35f7adf0912eb1d60063442f180d":[1,0,134,1,1],
-"structGPUPerformanceMonitor_1_1SummaryMetrics.html#a0644dfa2934af4da06af7e1bec7c4a78":[1,0,134,1,0],
-"structGPUPerformanceMonitor_1_1SummaryMetrics.html#a283da8bc60725690603a173488fee89a":[1,0,134,1,3],
-"structGPUPerformanceMonitor_1_1SummaryMetrics.html#a328bc13d04e725c7942ece3213303c3b":[1,0,134,1,4],
-"structGPUPerformanceMonitor_1_1SummaryMetrics.html#a4a0f272cf4954b2a0d4508e00d5bd77e":[1,0,134,1,5]
+"structGPUPerformanceMonitor_1_1FrameMetrics.html#a8fc706f59fac4b4530041fd1d569a390":[1,0,134,0,5]
 };

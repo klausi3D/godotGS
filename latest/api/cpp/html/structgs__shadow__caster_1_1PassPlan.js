@@ -4,6 +4,7 @@ var structgs__shadow__caster_1_1PassPlan =
     [ "casters", "structgs__shadow__caster_1_1PassPlan.html#a52f70728081fb3ddfb3ab3dbe5898012", null ],
     [ "coverage_miss", "structgs__shadow__caster_1_1PassPlan.html#a4e7ccec89cfb7c19e368953ea0b74274", null ],
     [ "instance_slots", "structgs__shadow__caster_1_1PassPlan.html#aec7f8ae943eddf70a52a026d47a3fb65", null ],
+    [ "listed_payload", "structgs__shadow__caster_1_1PassPlan.html#a1d63b779e5d5232ec9743ae748215043", null ],
     [ "objects_admitted", "structgs__shadow__caster_1_1PassPlan.html#aa06badccd65c52941325401a49e82ae6", null ],
     [ "objects_off_main", "structgs__shadow__caster_1_1PassPlan.html#af4fa348129125a68be437b1489abdeeb", null ],
     [ "objects_refused", "structgs__shadow__caster_1_1PassPlan.html#a4bd86fd50b948991c32984976e2caae8", null ],

@@ -1,5 +1,15 @@
 var NAVTREEINDEX64 =
 {
+"structgs__hlod_1_1QualityProjected.html#a6bda7da2f8eb24e15ef51d4acbf59977":[0,0,21,20,8],
+"structgs__hlod_1_1QualityProjected.html#a6bda7da2f8eb24e15ef51d4acbf59977":[1,0,14,20,8],
+"structgs__hlod_1_1QualityProjected.html#a8c71addfea9f2a594d628d7c15542d54":[0,0,21,20,9],
+"structgs__hlod_1_1QualityProjected.html#a8c71addfea9f2a594d628d7c15542d54":[1,0,14,20,9],
+"structgs__hlod_1_1QualityProjected.html#a918ee8041b9cf6ae0fc47832f2877aa3":[0,0,21,20,4],
+"structgs__hlod_1_1QualityProjected.html#a918ee8041b9cf6ae0fc47832f2877aa3":[1,0,14,20,4],
+"structgs__hlod_1_1QualityProjected.html#ae625ccecd6fb787bb5b116879625cb8a":[0,0,21,20,3],
+"structgs__hlod_1_1QualityProjected.html#ae625ccecd6fb787bb5b116879625cb8a":[1,0,14,20,3],
+"structgs__hlod_1_1QualityProjected.html#aecd723cd560ac4fedd85ef19167a9835":[0,0,21,20,10],
+"structgs__hlod_1_1QualityProjected.html#aecd723cd560ac4fedd85ef19167a9835":[1,0,14,20,10],
 "structgs__hlod_1_1QualityProjected.html#af46a264150452817ca95be33f1e85d57":[0,0,21,20,5],
 "structgs__hlod_1_1QualityProjected.html#af46a264150452817ca95be33f1e85d57":[1,0,14,20,5],
 "structgs__hlod_1_1QualityResourceLimits.html":[0,0,21,17],
@@ -239,15 +249,5 @@ var NAVTREEINDEX64 =
 "structgs__hlod_1_1tiled__bake_1_1Context.html#aa23a16de2f31284dce468904456b89ca":[0,0,21,2,2,20],
 "structgs__hlod_1_1tiled__bake_1_1Context.html#aa23a16de2f31284dce468904456b89ca":[1,0,14,2,2,20],
 "structgs__hlod_1_1tiled__bake_1_1Context.html#aa30bd02e302bb732c924e2dbf34f9cbf":[0,0,21,2,2,19],
-"structgs__hlod_1_1tiled__bake_1_1Context.html#aa30bd02e302bb732c924e2dbf34f9cbf":[1,0,14,2,2,19],
-"structgs__hlod_1_1tiled__bake_1_1Context.html#aa4a1ae6e9903f890d14e6dd4d4169dc6":[0,0,21,2,2,10],
-"structgs__hlod_1_1tiled__bake_1_1Context.html#aa4a1ae6e9903f890d14e6dd4d4169dc6":[1,0,14,2,2,10],
-"structgs__hlod_1_1tiled__bake_1_1Context.html#aa8e5e6be5cae204ba4c4b7dd1834b709":[0,0,21,2,2,9],
-"structgs__hlod_1_1tiled__bake_1_1Context.html#aa8e5e6be5cae204ba4c4b7dd1834b709":[1,0,14,2,2,9],
-"structgs__hlod_1_1tiled__bake_1_1Context.html#abacbcbcf8323c929f3934a47044103bf":[0,0,21,2,2,14],
-"structgs__hlod_1_1tiled__bake_1_1Context.html#abacbcbcf8323c929f3934a47044103bf":[1,0,14,2,2,14],
-"structgs__hlod_1_1tiled__bake_1_1Context.html#abc0969128a59e63cc75def1ff23e9075":[0,0,21,2,2,13],
-"structgs__hlod_1_1tiled__bake_1_1Context.html#abc0969128a59e63cc75def1ff23e9075":[1,0,14,2,2,13],
-"structgs__hlod_1_1tiled__bake_1_1Context.html#abe3fca9d0e2d4c122a299bcb402f0640":[0,0,21,2,2,11],
-"structgs__hlod_1_1tiled__bake_1_1Context.html#abe3fca9d0e2d4c122a299bcb402f0640":[1,0,14,2,2,11]
+"structgs__hlod_1_1tiled__bake_1_1Context.html#aa30bd02e302bb732c924e2dbf34f9cbf":[1,0,14,2,2,19]
 };

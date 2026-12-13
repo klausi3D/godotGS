@@ -1,5 +1,15 @@
 var NAVTREEINDEX60 =
 {
+"structStreamingQueuePressureController_1_1PressureSummary.html#ac1bdb7f5558be2cc3aacc3a7f428207b":[1,0,284,3,0],
+"structStreamingQueuePressureController_1_1PressureSummary.html#ad49189c086afcc14413e6bb7f79d98ff":[1,0,284,3,7],
+"structStreamingQueuePressureController_1_1PressureSummary.html#afeb4f4a78c6e9857c250635110e1d819":[1,0,284,3,1],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html":[1,0,284,0],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a0131d1101babdc19e09fe84b7200e055":[1,0,284,0,3],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a17bf1bf9e08f7e40790eb2d2ada341bf":[1,0,284,0,0],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a3abec082e0acaae4a66e46fdcb84ccab":[1,0,284,0,2],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a40ec51ffa4bdd96bb2563362ed5e34d3":[1,0,284,0,5],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a4296adcc14a0a8692d615de97343334f":[1,0,284,0,6],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a83ae4de0981483b14633740089f0f7b8":[1,0,284,0,4],
 "structStreamingQueuePressureController_1_1ScanBudgetInput.html#af764edea42c38a3d6df05a1c65ceee50":[1,0,284,0,1],
 "structStreamingQueuePressureController_1_1ScanBudgetResult.html":[1,0,284,1],
 "structStreamingQueuePressureController_1_1ScanBudgetResult.html#a9f2a9ebcfe165c5f39aa8da22f241aa4":[1,0,284,1,0],
@@ -239,15 +249,5 @@ var NAVTREEINDEX60 =
 "structTileBinningStage.html#a93e708ed403eb60a0b611d0e4409db94":[1,0,291,17],
 "structTileBinningStage.html#ab37254b961e69ee29915dc758c08d45a":[1,0,291,14],
 "structTileBinningStage.html#abeaa8221a62a5436fa11f0f8702fa58c":[1,0,291,8],
-"structTileBinningStage.html#ac3ea31b1dc1beebd4c577e5d05582e0e":[1,0,291,7],
-"structTileBinningStage.html#ace2011d08fbbff03a042cabe2b162f56":[1,0,291,11],
-"structTileBinningStage.html#ad25db4fdca2410460b07ed2269185ab6":[1,0,291,25],
-"structTileBinningStage.html#ad7624e34674127a330109756c1821e4a":[1,0,291,19],
-"structTileBinningStage.html#aeb6573596a9d6b58b24fffbd4f524381":[1,0,291,22],
-"structTileBinningStage_1_1BinningUniformSets.html":[1,0,291,0],
-"structTileBinningStage_1_1BinningUniformSets.html#a539c411c0970cae0e144442026a74610":[1,0,291,0,1],
-"structTileBinningStage_1_1BinningUniformSets.html#aa5de5bb6de5471ce5182d709a18675a6":[1,0,291,0,0],
-"structTileBinningStage_1_1BinningUniformSets.html#ae11ea550780050d374bc5e8cedabab12":[1,0,291,0,2],
-"structTilePrefixScanStage.html":[1,0,292],
-"structTilePrefixScanStage.html#a0044b6e95784d276aebd4c7268d38da8":[1,0,292,9]
+"structTileBinningStage.html#ac3ea31b1dc1beebd4c577e5d05582e0e":[1,0,291,7]
 };

@@ -99,6 +99,20 @@ Classes</h2></td></tr>
 <tr class="memitem:DeformationUniform" id="r_DeformationUniform"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGsSplatShadowCaster_1_1DeformationUniform.html">DeformationUniform</a></td></tr>
 <tr class="memitem:Inputs" id="r_Inputs"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGsSplatShadowCaster_1_1Inputs.html">Inputs</a></td></tr>
 </table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pub-types" class="groupheader"><a id="pub-types" name="pub-types"></a>
+Public Types</h2></td></tr>
+<tr class="memitem:aa034a20a0e42af2f8dc46d52ba9a3789" id="r_aa034a20a0e42af2f8dc46d52ba9a3789"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa034a20a0e42af2f8dc46d52ba9a3789">IndirectRoute</a> : uint8_t { <br />
+&#160;&#160;<a class="el" href="#aa034a20a0e42af2f8dc46d52ba9a3789a7b056c5fe8b068768d64dd87b20348f6">NOT_DRAWN</a>
+, <a class="el" href="#aa034a20a0e42af2f8dc46d52ba9a3789a55e8f99cd4149c397fc50a5d1c86bd06">INDIRECT</a>
+, <a class="el" href="#aa034a20a0e42af2f8dc46d52ba9a3789a538de9abff51fca87d0f29bfea9ecbd0">FORCED_DIRECT</a>
+, <a class="el" href="#aa034a20a0e42af2f8dc46d52ba9a3789afed7501ffc43dfdc30560b7958c12231">NO_ARGS_PIPELINE</a>
+, <br />
+&#160;&#160;<a class="el" href="#aa034a20a0e42af2f8dc46d52ba9a3789add7de7b383dcc76f8909b24a573aa41e">OVER_LIMIT</a>
+, <a class="el" href="#aa034a20a0e42af2f8dc46d52ba9a3789adab7d9b40cb4d3ea6bd8e418c7e149de">NO_ARGS_BUFFER</a>
+, <a class="el" href="#aa034a20a0e42af2f8dc46d52ba9a3789a23a29a1b98a599916ae226ac31ae8b31">NO_UNIFORM_SET</a>
+<br />
+ }</td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:aa8de58da9199b6efea5d9c8ec48e69a1" id="r_aa8de58da9199b6efea5d9c8ec48e69a1"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa8de58da9199b6efea5d9c8ec48e69a1">GsSplatShadowCaster</a> ()</td></tr>
@@ -106,13 +120,54 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a6080b5716a165a69ea9d6bb0256206b9" id="r_a6080b5716a165a69ea9d6bb0256206b9"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6080b5716a165a69ea9d6bb0256206b9">draw</a> (RenderingDevice *p_device, RID p_shadow_framebuffer, const Rect2i &amp;p_atlas_rect, const Projection &amp;p_light_from_frame, const <a class="el" href="structGsSplatShadowCaster_1_1Inputs.html">Inputs</a> &amp;p_inputs, String &amp;r_error)</td></tr>
 <tr class="memitem:a9ca502926ace144791c78d63a1dad792" id="r_a9ca502926ace144791c78d63a1dad792"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9ca502926ace144791c78d63a1dad792">clear</a> ()</td></tr>
 <tr class="memitem:af746d1a94aadda65ff425e4f7cfce68e" id="r_af746d1a94aadda65ff425e4f7cfce68e"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af746d1a94aadda65ff425e4f7cfce68e">get_owned_buffer_bytes</a> () const</td></tr>
+<tr class="memitem:a9a53b701484d991b5cef7c1bffba5aec" id="r_a9a53b701484d991b5cef7c1bffba5aec"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9a53b701484d991b5cef7c1bffba5aec">last_draw_indirect</a> () const</td></tr>
+<tr class="memitem:ae3ec3d812ad8de052f3e03203ffa77d9" id="r_ae3ec3d812ad8de052f3e03203ffa77d9"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#aa034a20a0e42af2f8dc46d52ba9a3789">IndirectRoute</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae3ec3d812ad8de052f3e03203ffa77d9">last_indirect_route</a> () const</td></tr>
 <tr class="memitem:a5bfe42e5848969399e292bc35b5f9f06" id="r_a5bfe42e5848969399e292bc35b5f9f06"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5bfe42e5848969399e292bc35b5f9f06">get_freed_buffer_bytes</a> () const</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-methods" class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
 Static Public Member Functions</h2></td></tr>
 <tr class="memitem:a5c8e4811d1d8cde6c846dd7e8b0f647c" id="r_a5c8e4811d1d8cde6c846dd7e8b0f647c"><td class="memItemLeft" align="right" valign="top">static Vector&lt; String &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5c8e4811d1d8cde6c846dd7e8b0f647c">payload_defines</a> (bool p_quantized)</td></tr>
+<tr class="memitem:abbef1dbb42a89bab891c10d206873826" id="r_abbef1dbb42a89bab891c10d206873826"><td class="memItemLeft" align="right" valign="top">static const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abbef1dbb42a89bab891c10d206873826">indirect_route_name</a> (<a class="el" href="#aa034a20a0e42af2f8dc46d52ba9a3789">IndirectRoute</a> p_route)</td></tr>
+<tr class="memitem:a8b9362116f9b1dd21b3526fccc944106" id="r_a8b9362116f9b1dd21b3526fccc944106"><td class="memItemLeft" align="right" valign="top">static constexpr bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8b9362116f9b1dd21b3526fccc944106">indirect_fits</a> (uint32_t p_draw_count, uint32_t p_stride)</td></tr>
+<tr class="memitem:a1fe77af3f7b807795b73bae08bbeba53" id="r_a1fe77af3f7b807795b73bae08bbeba53"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1fe77af3f7b807795b73bae08bbeba53">grown_draw_args_capacity</a> (uint32_t p_capacity, uint32_t p_records)</td></tr>
 <tr class="memitem:a705d642dfcdb2a3d7b3027ee21963a40" id="r_a705d642dfcdb2a3d7b3027ee21963a40"><td class="memItemLeft" align="right" valign="top">static uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a705d642dfcdb2a3d7b3027ee21963a40">owned_buffer_bytes_upper_bound</a> (uint64_t p_rows, uint64_t p_draw_records)</td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pub-static-attribs" class="groupheader"><a id="pub-static-attribs" name="pub-static-attribs"></a>
+Static Public Attributes</h2></td></tr>
+<tr class="memitem:a0239ab0c866c99a67049a625abfefeee" id="r_a0239ab0c866c99a67049a625abfefeee"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0239ab0c866c99a67049a625abfefeee">kMaxIndirectRecords</a> = 4096</td></tr>
 </table>
+<a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Member Enumeration Documentation</h2>
+<a id="aa034a20a0e42af2f8dc46d52ba9a3789" name="aa034a20a0e42af2f8dc46d52ba9a3789"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa034a20a0e42af2f8dc46d52ba9a3789">&#9670;&#160;</a></span>IndirectRoute</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="#aa034a20a0e42af2f8dc46d52ba9a3789">GsSplatShadowCaster::IndirectRoute</a> : uint8_t</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="aa034a20a0e42af2f8dc46d52ba9a3789a7b056c5fe8b068768d64dd87b20348f6" name="aa034a20a0e42af2f8dc46d52ba9a3789a7b056c5fe8b068768d64dd87b20348f6"></a>NOT_DRAWN&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aa034a20a0e42af2f8dc46d52ba9a3789a55e8f99cd4149c397fc50a5d1c86bd06" name="aa034a20a0e42af2f8dc46d52ba9a3789a55e8f99cd4149c397fc50a5d1c86bd06"></a>INDIRECT&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aa034a20a0e42af2f8dc46d52ba9a3789a538de9abff51fca87d0f29bfea9ecbd0" name="aa034a20a0e42af2f8dc46d52ba9a3789a538de9abff51fca87d0f29bfea9ecbd0"></a>FORCED_DIRECT&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aa034a20a0e42af2f8dc46d52ba9a3789afed7501ffc43dfdc30560b7958c12231" name="aa034a20a0e42af2f8dc46d52ba9a3789afed7501ffc43dfdc30560b7958c12231"></a>NO_ARGS_PIPELINE&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aa034a20a0e42af2f8dc46d52ba9a3789add7de7b383dcc76f8909b24a573aa41e" name="aa034a20a0e42af2f8dc46d52ba9a3789add7de7b383dcc76f8909b24a573aa41e"></a>OVER_LIMIT&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aa034a20a0e42af2f8dc46d52ba9a3789adab7d9b40cb4d3ea6bd8e418c7e149de" name="aa034a20a0e42af2f8dc46d52ba9a3789adab7d9b40cb4d3ea6bd8e418c7e149de"></a>NO_ARGS_BUFFER&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="aa034a20a0e42af2f8dc46d52ba9a3789a23a29a1b98a599916ae226ac31ae8b31" name="aa034a20a0e42af2f8dc46d52ba9a3789a23a29a1b98a599916ae226ac31ae8b31"></a>NO_UNIFORM_SET&#160;</td><td class="fielddoc"></td></tr>
+</table>
+
+</div>
+</div>
 <a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="aa8de58da9199b6efea5d9c8ec48e69a1" name="aa8de58da9199b6efea5d9c8ec48e69a1"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aa8de58da9199b6efea5d9c8ec48e69a1">&#9670;&#160;</a></span>GsSplatShadowCaster()</h2>
@@ -265,6 +320,139 @@ Static Public Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="a1fe77af3f7b807795b73bae08bbeba53" name="a1fe77af3f7b807795b73bae08bbeba53"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1fe77af3f7b807795b73bae08bbeba53">&#9670;&#160;</a></span>grown_draw_args_capacity()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">constexpr uint32_t GsSplatShadowCaster::grown_draw_args_capacity </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_capacity</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_records</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a8b9362116f9b1dd21b3526fccc944106" name="a8b9362116f9b1dd21b3526fccc944106"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8b9362116f9b1dd21b3526fccc944106">&#9670;&#160;</a></span>indirect_fits()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">constexpr bool GsSplatShadowCaster::indirect_fits </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_draw_count</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_stride</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="abbef1dbb42a89bab891c10d206873826" name="abbef1dbb42a89bab891c10d206873826"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#abbef1dbb42a89bab891c10d206873826">&#9670;&#160;</a></span>indirect_route_name()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">const char * GsSplatShadowCaster::indirect_route_name </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#aa034a20a0e42af2f8dc46d52ba9a3789">IndirectRoute</a></td>          <td class="paramname"><span class="paramname"><em>p_route</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a9a53b701484d991b5cef7c1bffba5aec" name="a9a53b701484d991b5cef7c1bffba5aec"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9a53b701484d991b5cef7c1bffba5aec">&#9670;&#160;</a></span>last_draw_indirect()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GsSplatShadowCaster::last_draw_indirect </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ae3ec3d812ad8de052f3e03203ffa77d9" name="ae3ec3d812ad8de052f3e03203ffa77d9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae3ec3d812ad8de052f3e03203ffa77d9">&#9670;&#160;</a></span>last_indirect_route()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="#aa034a20a0e42af2f8dc46d52ba9a3789">IndirectRoute</a> GsSplatShadowCaster::last_indirect_route </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a705d642dfcdb2a3d7b3027ee21963a40" name="a705d642dfcdb2a3d7b3027ee21963a40"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a705d642dfcdb2a3d7b3027ee21963a40">&#9670;&#160;</a></span>owned_buffer_bytes_upper_bound()</h2>
 
@@ -313,6 +501,29 @@ Static Public Member Functions</h2></td></tr>
   </td>
   <td class="mlabels-right">
 <span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
+<a id="a0239ab0c866c99a67049a625abfefeee" name="a0239ab0c866c99a67049a625abfefeee"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0239ab0c866c99a67049a625abfefeee">&#9670;&#160;</a></span>kMaxIndirectRecords</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t GsSplatShadowCaster::kMaxIndirectRecords = 4096</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel constexpr">constexpr</span></span>  </td>
   </tr>
 </table>
 </div><div class="memdoc">
