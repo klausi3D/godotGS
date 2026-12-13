@@ -38,6 +38,7 @@
 #include "scene/main/window.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_scene_data_rd.h"
+#include "servers/rendering/rendering_server_globals.h"
 
 namespace TestHlodRouteBudget {
 
@@ -243,10 +244,13 @@ static int64_t lit_pixels_in_rows(const TestGaussianSplatting::GsTestPresentTarg
 }
 
 // Ends the device frame as the engine does (Main::iteration: the swap, then the drawn-frame count), so frees the device
-// defers are carried out and the route's retiring bytes expire, as in a running game.
+// defers are carried out and the route's retiring bytes expire, as in a running game. Then begins the next server frame as
+// RenderingServerDefault::_draw does (RendererCompositor::begin_frame advances the compositor's frame number, the frame
+// identity of the route's multi-view count), so views rendered before the next advance share one frame, as in a game.
 static void advance_device_frame() {
 	if (RenderingDevice *rd = RenderingDevice::get_singleton()) { rd->swap_buffers(false); }
 	Engine::get_singleton()->increment_frames_drawn();
+	if (RenderingServer::get_singleton() && RSG::rasterizer) { RSG::rasterizer->begin_frame(0.0); }
 }
 
 // Renders one main view on a cleared target; returns the lit pixels of the world's and the object's rows.
@@ -1664,7 +1668,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 
 // Review H2 (PR #1677 round 1, scope): F prices one route view. A second route view of another size in the same frame is
 // counted and warned by name (hlod_route_multi_view_frames), never silent; one view per frame, of any size, is not counted.
-// Mutation: the detection removed leaves the count at 0: red.
+// Mutations: the detection removed leaves the count at 0: red; the frame key replaced by a constant counts the control's
+// frames as second views: red (measured).
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a second route view of another size in one frame is counted by name") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(false);
@@ -1679,9 +1684,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	TestGaussianSplatting::GsTestPresentTarget other(other_size);
 	REQUIRE_MESSAGE(other.is_valid(), "present target: ", other.get_failure());
 	View other_view(other);
-	// Control: one view per frame, alternating sizes, is not a second view. Four frames, so that at least three consecutive
-	// frames are compared also when the device's first frames carry no frame identity (the RenderingDevice frame index 0,
-	// which its first two frames share, is not compared).
+	// Control: one view per frame, alternating sizes, is not a second view (four frames, three consecutive frame changes).
 	const uint64_t before = state.hlod_route_multi_view_frames;
 	for (int i = 0; i < 4; ++i) {
 		scene.tree->process(0.0);

@@ -28,6 +28,7 @@
 #include "../resources/color_grading_resource.h"
 #include "gs_shadow_caster.h"
 #include "gs_wind_bounds.h"
+#include "servers/rendering/rendering_server_globals.h"
 #include "resident_atlas_budget.h"
 #include "../core/gs_project_settings.h"
 #include "core/config/engine.h"
@@ -3733,22 +3734,22 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
         const Vector2i requested = p_render_buffers->get_internal_size();
         // Review H2 (PR #1677 round 1, scope): F prices one route view (hlod_budget_classes.h). A second route view of another
         // size in the same frame is not priced: counted and warned by name, never silent. Multi-view pricing is a follow-up.
-        // The frame is the RenderingDevice's frame index, the one the route ledger retires with; the engine's frame counters
-        // are not read here (frame pacing is measured in one place, #1084; check_shipped_project_scripts).
-        // The index is written when the device begins a frame; every frame slot starts at 0 and the first frame begun writes 0
-        // as well, so 0 names two frames and is no frame identity: such a view is not compared (a second view in the device's
-        // first two frames goes uncounted). Off the render thread the device has no current frame (and reports 0).
-        RenderingDevice *frame_rd = get_device_state().rd;
-        RenderingServer *frame_rs = RenderingServer::get_singleton();
-        const uint64_t frame_index = frame_rd && frame_rs && frame_rs->is_on_render_thread() ? frame_rd->get_captured_timestamps_frame() : 0u;
-        const uint64_t device_frame = frame_index != 0 ? frame_index : UINT64_MAX;
-        if (device_frame != UINT64_MAX && device_frame == state.hlod_requested_view_device_frame && requested != state.hlod_requested_view_size) {
+        // The frame is the RenderingServer frame: the compositor's frame number, advanced once per RenderingServer draw
+        // (RendererCompositorRD::begin_frame, render thread; never by a device flush or readback), the key the shadow-row
+        // latch already uses. It is read as an identity only (which views share one drawn frame), never as frame pacing: the
+        // engine's frame counters are not read here, and frame pacing is measured in one place (#1084,
+        // check_shipped_project_scripts). Not the RenderingDevice frame index: a flush within a frame begins a device frame
+        // again and writes the next index early, so two consecutive frames could share it (PR #1677 GPU CI, run 49033485641).
+        // Without a live server (host tests) the frame is unknown and no view is compared.
+        RendererCompositor *frame_compositor = RenderingServer::get_singleton() ? RSG::rasterizer : nullptr;
+        const uint64_t server_frame = frame_compositor ? frame_compositor->get_frame_number() : UINT64_MAX;
+        if (server_frame != UINT64_MAX && server_frame == state.hlod_requested_view_server_frame && requested != state.hlod_requested_view_size) {
             ++state.hlod_route_multi_view_frames;
             WARN_PRINT_ONCE("[GaussianSplatRenderer] hlod_route_multi_view_unpriced: a second HLOD route view of another size draws in the same "
                             "frame. The route budget G prices one view (multi-view pricing is a follow-up); the views share one tile grid and "
                             "may hold or re-price each other. See the render stat hlod_route_multi_view_frames.");
         }
-        state.hlod_requested_view_device_frame = device_frame;
+        state.hlod_requested_view_server_frame = server_frame;
         state.hlod_requested_view_size = requested;
     }
     const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;

@@ -394,9 +394,9 @@ struct ResourceState {
     uint64_t hlod_repriced_root_prime_usec_last = 0, hlod_repriced_root_prime_usec_max = 0; // Review P-M1: the synchronous root's cost.
     Vector2i hlod_requested_view_size; // Review P-H2: the size the last provisioned frame asked for (a backoff latch key).
     // Review H2 (PR #1677 round 1, scope): F prices one route view. A second view of another size provisioned in the same
-    // RenderingDevice frame (the route ledger's frame index) is counted (render stats hlod_route_multi_view_frames) and warned once
+    // RenderingServer frame (the compositor's frame number) is counted (render stats hlod_route_multi_view_frames) and warned once
     // by name; multi-view pricing is a follow-up.
-    uint64_t hlod_requested_view_device_frame = UINT64_MAX;
+    uint64_t hlod_requested_view_server_frame = UINT64_MAX;
     uint64_t hlod_route_multi_view_frames = 0;
     uint64_t hlod_frame_over_budget_hold_frame = UINT64_MAX; // The frame a FRAME_OVER_BUDGET hold applies to (prepare_hlod_frame).
     // The streamed pool's reserve G - W as last applied, and the G it was applied under (two-sided hysteresis, P-M8).
