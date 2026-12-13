@@ -302,6 +302,12 @@ def _eval_a1(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
     if mcode or not isinstance(mask, list):
         codes.append("missing:frustum_objects")
         mask = []
+    elif not mask and not codes:
+        # Audit 2026-12-13 (Lane H, A4-3): an empty CPU frustum mask has no object to check, so the per-object half
+        # of A1 passed vacuously and a frame without any object in view counted as an A1 pass. Such a frame cannot
+        # judge A1: it is not evaluated (it never counts towards coverage, so a run without objects in view is
+        # coverage:below_minimum with coverage:empty_object_mask as its reason). A world failure on it still fails.
+        return None
     drawn, dcode = _stat(frame, "object_drawn_splats")
     if dcode:
         codes.append(dcode)
@@ -850,6 +856,17 @@ def evaluate_assertions(record: Dict[str, Any], log_text: Optional[str]) -> Dict
             detail["pick_opportunities"] = opportunities
             if opportunities < A6_MIN_OPPORTUNITIES:
                 codes = sorted(set(codes) | {"coverage:no_pick_opportunity"})
+        if aid == "A1":
+            # Audit 2026-12-13 (Lane H, A4-3): coverage of A1 counts frames that had at least one object in the CPU
+            # frustum mask. When the floor is missed because the mask was empty, the reason is named.
+            empty = sum(1 for frame, ok in zip(frames, fresh)
+                        if ok and isinstance(frame, dict) and frame.get("frustum_objects") == [])
+            detail["empty_object_mask_frames"] = empty
+            detail["objects_in_any_mask"] = len({i for frame, ok in zip(frames, fresh) if ok and isinstance(frame, dict)
+                                                 and isinstance(frame.get("frustum_objects"), list)
+                                                 for i in frame["frustum_objects"] if isinstance(i, int)})
+            if evaluated < minimum and empty > 0:
+                codes = sorted(set(codes) | {"coverage:empty_object_mask"})
         if fresh_count < FRESH_FRAMES_MIN and aid not in ("V1",):
             codes = sorted(set(codes) | {STALE_CODE})
         if evaluated < minimum:

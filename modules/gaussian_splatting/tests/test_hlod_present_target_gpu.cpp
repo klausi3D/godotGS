@@ -33,6 +33,7 @@
 #include "gs_realscan_merge.h"
 #include "gs_test_present_target.h"
 #include "gs_test_pump.h"
+#include "gs_test_real_frame.h"
 #include "gs_test_route_render.h"
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
@@ -207,6 +208,77 @@ struct View {
 	}
 };
 
+// Audit 2026-12-13 (Lane H): every frame a case renders ends as a real frame (gs_test_real_frame.h): the device swaps,
+// the engine counts the frame drawn and the compositor begins the next server frame, and the fixture asserts that all
+// three clocks advanced. Before, the whole suite rendered every "frame" into one device, engine and compositor frame, so
+// retirement, deferred frees and frame identities were never exercised (audit A4-1).
+static bool end_frame(const Ref<GaussianSplatRenderer> &p_renderer) {
+	return TestGaussianSplatting::gs_end_real_frame(p_renderer.is_valid() ? p_renderer->get_device_state().rd : nullptr);
+}
+
+// The fixture's own contract, with a control for each clock: each clock is checked across its own boundary, and a frame
+// that skips one boundary is reported, naming that clock. A fixture whose checks could not see a missing boundary would
+// make every converted case's "the frame advanced" vacuous.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] real-frame fixture: every frame clock advances across its own boundary, and a skipped boundary is reported") {
+	using namespace TestGaussianSplatting;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !RenderingServer::get_singleton() || !RSG::rasterizer || !Engine::get_singleton()) {
+		FAIL("WorldSceneTree GPU harness with a device and a compositor required");
+		return;
+	}
+	// Two full frames first, so the device check binds (see the declared limit in gs_test_real_frame.h).
+	for (int frame = 0; frame < 2; ++frame) {
+		const GsFrameClocks before = gs_read_frame_clocks();
+		CHECK_MESSAGE(gs_end_real_frame(rd), "full frame ", frame);
+		const GsFrameClocks after = gs_read_frame_clocks();
+		CHECK_MESSAGE(after.device_slot == before.engine_drawn, "device slot ", after.device_slot, " engine before ", before.engine_drawn);
+		CHECK(after.engine_drawn == before.engine_drawn + 1);
+		CHECK(after.compositor == before.compositor + 1);
+	}
+	// Control 0: no frame end at all. Every clock is reported.
+	{
+		const GsFrameClocks before = gs_read_frame_clocks();
+		const String failure = gs_frame_advance_failure(before, gs_read_frame_clocks());
+		CHECK_MESSAGE(failure.contains("device slot"), failure);
+		CHECK_MESSAGE(failure.contains("engine frames drawn"), failure);
+		CHECK_MESSAGE(failure.contains("compositor frame"), failure);
+	}
+	// Control 1: no swap (directly after a full frame, so the device stamp is one engine frame behind).
+	{
+		const GsFrameClocks before = gs_read_frame_clocks();
+		Engine::get_singleton()->increment_frames_drawn();
+		RSG::rasterizer->begin_frame(0.0);
+		const String failure = gs_frame_advance_failure(before, gs_read_frame_clocks());
+		CHECK_MESSAGE(failure.contains("device slot"), "a missing swap was not reported: '", failure, "'");
+		CHECK_MESSAGE(!failure.contains("engine frames drawn"), failure);
+		CHECK_MESSAGE(!failure.contains("compositor frame"), failure);
+	}
+	// Control 2: no engine frame count.
+	{
+		const GsFrameClocks before = gs_read_frame_clocks();
+		rd->swap_buffers(false);
+		RSG::rasterizer->begin_frame(0.0);
+		const String failure = gs_frame_advance_failure(before, gs_read_frame_clocks());
+		CHECK_MESSAGE(failure.contains("engine frames drawn"), "a missing increment_frames_drawn was not reported: '", failure, "'");
+		CHECK_MESSAGE(!failure.contains("device slot"), failure);
+		CHECK_MESSAGE(!failure.contains("compositor frame"), failure);
+	}
+	CHECK(gs_end_real_frame(rd)); // Back to a full frame, so the next control starts one engine frame ahead of the stamp.
+	// Control 3: no compositor begin_frame.
+	{
+		const GsFrameClocks before = gs_read_frame_clocks();
+		rd->swap_buffers(false);
+		Engine::get_singleton()->increment_frames_drawn();
+		const String failure = gs_frame_advance_failure(before, gs_read_frame_clocks());
+		CHECK_MESSAGE(failure.contains("compositor frame"), "a missing begin_frame was not reported: '", failure, "'");
+		CHECK_MESSAGE(!failure.contains("device slot"), failure);
+		CHECK_MESSAGE(!failure.contains("engine frames drawn"), failure);
+	}
+	// A renderer drawing on another device is reported instead of being advanced.
+	CHECK_FALSE(gs_advance_real_frame(reinterpret_cast<RenderingDevice *>(uintptr_t(1))).is_empty());
+	CHECK(gs_end_real_frame(rd));
+}
+
 static uint64_t refused_by(const Ref<GaussianSplatRenderer> &p_renderer, const String &p_reason) {
 	const uint64_t *count = p_renderer->get_resource_state().hlod_refused_views_by_reason.getptr(p_reason);
 	return count ? *count : 0u;
@@ -237,6 +309,7 @@ static String pump_until_active(SceneTree *p_tree, const Ref<GaussianSplatRender
 	const auto active = TestGaussianSplatting::gs_pump_until([&]() {
 		p_tree->process(0.0);
 		p_renderer->render_scene_instance(&p_view.render);
+		end_frame(p_renderer);
 		const auto &state = p_renderer->get_resource_state();
 		return state.hlod_frame_active && state.hlod_reason == String("active") && p_renderer->has_rendered_content();
 	});
@@ -306,6 +379,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
 		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
 		const String what = vformat("C2b frame %d", frame);
 		const int64_t lit = target.count_lit_pixels();
 		CHECK_MESSAGE(lit > 0, what, ": the presented target shows no splat (lit pixels ", lit, ")");
@@ -340,6 +414,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
 		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
 		const String what = vformat("C1 frame %d", frame);
 		const int64_t lit = target.count_lit_pixels();
 		CHECK_MESSAGE(lit > 0, what, ": the presented target shows no splat (lit pixels ", lit, ")");
@@ -363,6 +438,7 @@ static void check_frame_zero_drawn_by_route(const Scene &p_scene, const TestGaus
 	p_scene.tree->process(0.0);
 	if (!p_target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
 	renderer->render_scene_instance(&view.render);
+	end_frame(renderer);
 	const auto &state = renderer->get_resource_state();
 	const int64_t lit = p_target.count_lit_pixels();
 	CHECK_MESSAGE((state.hlod_frame_active && state.hlod_reason == String("active")), p_what, ": reason ", state.hlod_reason, ", active=",
@@ -437,6 +513,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 	for (int frame = 1; frame <= 4; ++frame) {
 		scene.tree->process(0.0);
 		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
 		check_active_view(renderer, before, vformat("objects next to a snapshot-less world, frame %d", frame));
 		CHECK_MESSAGE(state.hlod_instance_draw_records > 0, "frame ", frame, ": no instance draw records");
 	}
@@ -523,6 +600,7 @@ static void check_paged_world_draws(const TestGaussianSplatting::GsTestPresentTa
 					scene.tree->process(0.0);
 					if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); break; }
 					renderer->render_scene_instance(&view.render);
+					end_frame(renderer);
 					const String what = vformat("paged frame %d", frame);
 					const int64_t lit = target.count_lit_pixels();
 					CHECK_MESSAGE(lit > 0, what, ": the presented target shows no splat (lit pixels ", lit, ")");
@@ -723,6 +801,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 			scene.tree->process(0.0);
 			if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
 			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
 			const auto &state = renderer->get_resource_state();
 			const String what = vformat("shifted frame %d", frame);
 			CHECK_MESSAGE(renderer->get_visible_splat_count() == 0, what);
@@ -781,6 +860,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
 		renderer->render_instanced(&view.render, GaussianSplatManager::SharedDynamicAssetHandle(), view_transform, projection,
 				projection, domain->transforms);
+		end_frame(renderer);
 		const auto &state = renderer->get_resource_state();
 		CHECK_MESSAGE(state.hlod_reason == key, name, ": reason ", state.hlod_reason);
 		CHECK_MESSAGE(state.hlod_last_refusal_reason == key, name);
@@ -825,6 +905,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	const auto warm = TestGaussianSplatting::gs_pump_until([&]() {
 		scene.tree->process(0.0);
 		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
 		return world_active();
 	});
 	if (!warm.ready()) { FAIL("the world route never became active: ", state.hlod_reason, " ", warm.describe()); return; }
@@ -856,6 +937,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
 		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
 		const int64_t lit = target.count_lit_pixels();
 		const int64_t hits = renderer->test_get_hlod_publication_failure_hits();
 		CHECK_MESSAGE(hits > 0, what, ": the failure seam was not reached");
@@ -881,6 +963,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		const auto recovered = TestGaussianSplatting::gs_pump_until([&]() {
 			scene.tree->process(0.0);
 			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
 			return world_active();
 		});
 		CHECK_MESSAGE(recovered.ready(), what, ": the world route did not recover (", state.hlod_reason, ") ", recovered.describe());
@@ -899,6 +982,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 			scene.tree->process(0.0);
 			if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
 			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
 			const int64_t lit = target.count_lit_pixels();
 			CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes + 1, frame_what, ": brake frames ", state.hlod_emergency_brake_frames - brakes);
 			CHECK_MESSAGE(state.hlod_emergency_brake_action == String("objects_only"), frame_what, ": action ", state.hlod_emergency_brake_action);
@@ -917,6 +1001,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		const auto recovered = TestGaussianSplatting::gs_pump_until([&]() {
 			scene.tree->process(0.0);
 			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
 			return world_active();
 		});
 		CHECK_MESSAGE(recovered.ready(), what, ": the world route did not recover (", state.hlod_reason, ") ", recovered.describe());
@@ -938,6 +1023,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
 		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
 		const int64_t lit = target.count_lit_pixels();
 		renderer->test_set_hlod_publication_failure(0);
 		g_quantization_config.per_chunk_quantization = quantized_before;
@@ -952,6 +1038,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		const auto recovered = TestGaussianSplatting::gs_pump_until([&]() {
 			scene.tree->process(0.0);
 			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
 			return world_active();
 		});
 		CHECK_MESSAGE(recovered.ready(), what, ": the world route did not recover (", state.hlod_reason, ") ", recovered.describe());
@@ -978,6 +1065,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
 		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
 		const int64_t lit = target.count_lit_pixels();
 		renderer->test_set_hlod_publication_failure(0);
 		renderer->test_hlod_before_emergency_brake = nullptr;
@@ -1001,6 +1089,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		const auto recovered = TestGaussianSplatting::gs_pump_until([&]() {
 			scene.tree->process(0.0);
 			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
 			return world_active();
 		});
 		CHECK_MESSAGE(recovered.ready(), what, ": the world route did not recover (", state.hlod_reason, ") ", recovered.describe());
@@ -1017,6 +1106,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] a forced pat
 	TestGaussianSplatting::GsTestRouteRender route(TestGaussianSplatting::GsRouteCase::C2B_WORLD, wall_data(), VIEW_SIZE, Transform3D(), projection,
 			"forced path (b)");
 	if (!route.is_valid()) { FAIL(route.get_failure()); return; }
+	route.use_real_frames();
 	if (!route.warm_up()) { FAIL(route.get_failure()); return; }
 	const Ref<GaussianSplatRenderer> renderer = route.get_renderer();
 	auto &state = renderer->get_resource_state();
@@ -1087,6 +1177,7 @@ TEST_CASE("[GaussianSplatting][HLOD][Edit][World][SceneTree][RequiresGPU] presen
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
 		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
 		const int64_t lit = target.count_lit_pixels();
 		CHECK_MESSAGE(state.hlod_edit_blank_frames == blanks + 1, what, ": blank frames ", state.hlod_edit_blank_frames - blanks);
 		CHECK_MESSAGE(state.hlod_edit_objects_only_frames == objects_frames + 1, what, ": objects-only frames ",
@@ -1115,6 +1206,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	TestGaussianSplatting::GsTestRouteRender route(TestGaussianSplatting::GsRouteCase::C2B_WORLD, wall_data(), VIEW_SIZE, Transform3D(), projection,
 			"target, no target, target");
 	if (!route.is_valid()) { FAIL(route.get_failure()); return; }
+	route.use_real_frames();
 	if (!route.warm_up()) { FAIL(route.get_failure()); return; }
 	const Ref<GaussianSplatRenderer> renderer = route.get_renderer();
 	const auto &state = renderer->get_resource_state();
@@ -1132,6 +1224,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	none.scene_data = route.get_scene_data();
 	none.render_buffers = Ref<RenderSceneBuffersRD>();
 	renderer->render_scene_instance(&none);
+	end_frame(renderer);
 	CHECK(state.hlod_reason == String("hlod_view_no_render_target"));
 	CHECK(state.hlod_view_no_render_target_frames == refused + 1);
 	CHECK_FALSE(state.hlod_frame_active);
@@ -1232,6 +1325,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 				scene.tree->process(0.0);
 				if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); }
 				renderer->render_scene_instance(&view.render);
+				end_frame(renderer);
 				const int64_t world_before = lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END);
 				const int64_t object_before = lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END);
 				CHECK_MESSAGE(world_before > 0, "control: the world's rows are not lit before the spawn (", world_before, ")");
@@ -1250,6 +1344,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 					scene.tree->process(0.0);
 					if (!target.clear_to_black()) { return false; }
 					renderer->render_scene_instance(&view.render);
+					end_frame(renderer);
 					const int64_t world_lit = lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END);
 					if (world_lit <= 0 || state.hlod_world_draw_records == 0) {
 						if (first_worldless < 0) {
@@ -1342,6 +1437,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 					scene.tree->process(0.0);
 					if (!target.clear_to_black()) { return false; }
 					renderer->render_scene_instance(&view.render);
+					end_frame(renderer);
 					if (lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) <= 0 || state.hlod_world_draw_records == 0) { ++worldless; }
 					if (lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) != 0) { ++object_lit_frames; }
 					++frames;
@@ -1435,6 +1531,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 				const auto priced = TestGaussianSplatting::gs_pump_until([&]() {
 					scene.tree->process(0.0);
 					renderer->render_scene_instance(&view.render);
+					end_frame(renderer);
 					return state.hlod_test_priced_limit[RS::HLOD_PRICING_REGION_REFRESH] != 0 && state.hlod_instance_rows >= 2;
 				});
 				CHECK_MESSAGE(priced.ready(), "the spawn never reached the in-place region refresh (reason ", state.hlod_reason, ") ", priced.describe());
@@ -1504,6 +1601,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 					scene.tree->process(0.0);
 					if (!target.clear_to_black()) { return false; }
 					renderer->render_scene_instance(&view.render);
+					end_frame(renderer);
 					if (lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) <= 0 || state.hlod_world_draw_records == 0) {
 						if (worldless == 0) {
 							first_worldless = vformat("frame %d: reason %s, world records %d, builds +%d, pending %d, last rebuild %s", frames,
@@ -1612,6 +1710,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 					const uint64_t cleared = os->get_ticks_usec();
 					renderer->render_scene_instance(&view.render);
 					const uint64_t rendered = os->get_ticks_usec();
+					end_frame(renderer); // After the timestamp: the frame time measured here is the route's, not the swap's.
 					frame_usecs += vformat("%d ", int64_t(rendered - start));
 					if (rendered - start > frame_usec_max) {
 						frame_usec_max = rendered - start;
@@ -1762,6 +1861,7 @@ static int64_t draw_world_rows(Scene &p_scene, const Ref<GaussianSplatRenderer> 
 	p_scene.tree->process(0.0);
 	if (!p_target.clear_to_black()) { return -1; }
 	p_renderer->render_scene_instance(&p_view.render);
+	end_frame(p_renderer);
 	return lit_pixels_in_rows(p_target, WORLD_ROWS_BEGIN, WORLD_ROWS_END);
 }
 
@@ -2211,6 +2311,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { return false; }
 		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
 		if (lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) <= 0 || state.hlod_world_draw_records == 0) { ++worldless; }
 		object_lit = lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END);
 		++frames;
@@ -2352,6 +2453,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 			scene.tree->process(0.0);
 			if (!target.clear_to_black()) { FAIL("the present target could not be cleared"); return; }
 			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
 			CHECK_MESSAGE(target.count_lit_pixels() > 0, what, " frame ", frame, ": the objects are not drawn (reason ", state.hlod_reason, ")");
 		}
 		CHECK_MESSAGE(state.hlod_bundle_builds == builds, what, ": the objects-only bundle was rebuilt ", state.hlod_bundle_builds - builds,
@@ -2370,6 +2472,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { return false; }
 		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
 		return true;
 	};
 	const uint64_t builds_second = state.hlod_bundle_builds;
@@ -2431,6 +2534,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		scene.tree->process(0.0);
 		if (!target.clear_to_black()) { return false; }
 		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
 		return true;
 	};
 	const auto joined = TestGaussianSplatting::gs_pump_until([&]() {
@@ -2680,6 +2784,7 @@ static void check_world_keeps_renderer_wide_settings(const TestGaussianSplatting
 			tree->process(0.0);
 			object->force_update();
 			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
 			const auto &state = renderer->get_resource_state();
 			return state.hlod_frame_active && state.hlod_reason == String("active") && renderer->has_rendered_content();
 		});
@@ -2690,6 +2795,7 @@ static void check_world_keeps_renderer_wide_settings(const TestGaussianSplatting
 			tree->process(0.0);
 			object->force_update();
 			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
 			const String what = vformat("%s, frame %d", p_label, frame);
 			RendererWideSettings::of(renderer).check_same(world_values, what);
 			CHECK_MESSAGE(renderer->get_resource_state().hlod_reason == String("active"), what, ": reason ", renderer->get_resource_state().hlod_reason);
@@ -2730,6 +2836,7 @@ static void check_world_keeps_renderer_wide_settings(const TestGaussianSplatting
 			tree->process(0.0);
 			object->force_update();
 			renderer->render_scene_instance(&view.render);
+			end_frame(renderer);
 			RendererWideSettings::of(renderer).check_same(world_values, vformat("%s, object changed its values, frame %d", p_label, frame));
 		}
 
