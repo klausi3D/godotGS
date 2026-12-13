@@ -83,7 +83,8 @@ inline bool hlod_should_stream(uint64_t whole_atlas_bytes, uint64_t atlas_limit_
 // BV-17: the ledger bytes a streamed HLOD route's frame buffers can claim next to its pool, the reserve the streamed atlas
 // limit leaves (DeviceVramLedger::streamed_atlas_limit_for_device). Both terms are the charges the ledger itself uses:
 //  - the overlap (raster) storage at its configured cap, charged per record as its growth is admitted
-//    (TileRenderer::HLOD_OVERLAP_GROWTH_BYTES_PER_RECORD): the pool never takes the room the overlap storage can grow into;
+//    (TileRenderer::get_hlod_overlap_bytes_per_record, the whole overlap sort per record): the pool never takes the room the
+//    overlap storage can grow into;
 //  - the sort keys and indices at the route's sort capacity, as the ledger reports SORT.
 // Saturating: an unprovable sum reserves everything (no ledger share, refused with a named reason).
 inline uint64_t hlod_streamed_frame_reserve_bytes(uint64_t p_overlap_cap_records, uint64_t p_overlap_bytes_per_record,

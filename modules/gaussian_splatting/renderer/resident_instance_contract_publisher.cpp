@@ -285,7 +285,7 @@ DeviceVramLedger::StreamedAtlasLimit hlod_streamed_atlas_limit(uint64_t p_device
         reserve = p_frame_class_bytes;
     } else if (p_tile.is_valid()) {
         reserve = ResidentAtlasBudget::hlod_streamed_frame_reserve_bytes(p_tile->clamp_hlod_overlap_records(UINT32_MAX),
-                TileRenderer::HLOD_OVERLAP_GROWTH_BYTES_PER_RECORD, p_sort_capacity, p_tile->get_hlod_overlap_bytes_per_record() / 2u);
+                p_tile->get_hlod_overlap_bytes_per_record(), p_sort_capacity, p_tile->get_hlod_overlap_bytes_per_record() / 2u);
     }
     return DeviceVramLedger::streamed_atlas_limit_for_device(p_device_heap_bytes, p_ledger_limit_bytes, p_override_mb, reserve,
             p_max_buffer_bytes);
@@ -3128,6 +3128,11 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     in.cpu_view_bytes = histories == UINT64_MAX ? UINT64_MAX : hlod_mandatory_cpu_reservation_bytes(histories, 0u);
     in.view_bytes = hlod_admission_view_bytes(priced_tile, subsystem_state.output_compositor.ptr(), rd, in.view_pixels);
     in.splat_reserve = k;
+    // Lane G (audit A1-2): R_F is priced at what its sort allocates, at the configuration that sorts it (64-bit keys before
+    // a tile renderer exists: the wider, never the cheaper, key).
+    in.overlap_sort.radix_bits = g_gpu_sorting_config.radix_bits;
+    in.overlap_sort.workgroup_size = g_gpu_sorting_config.workgroup_size;
+    in.overlap_sort.key_bits = priced_tile.is_valid() ? priced_tile->get_hlod_overlap_sort_key_bits() : 64u;
     const Classes classes = budget_classes(in);
     out.pool_stride_bytes = stride;
     out.pool_scratch_bytes_per_record = scratch_per_record;
@@ -5634,7 +5639,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                                     state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM) &&
             state.hlod_budget_classes.g == hlod_route_limit_bytes(state, get_device_state().rd);
     const auto rf_records_of = [&]() {
-        return rf_applies ? uint32_t(MIN<uint64_t>(state.hlod_budget_classes.overlap / gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, UINT32_MAX)) :
+        return rf_applies ? uint32_t(MIN<uint64_t>(state.hlod_budget_classes.overlap_records, UINT32_MAX)) :
                             UINT32_MAX;
     };
     uint32_t rf_records = rf_records_of();
