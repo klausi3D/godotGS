@@ -159,6 +159,7 @@ func _run_frames(count: int, settle: int) -> Array:
 
 
 var _last_row_text := ""
+var _last_row: Dictionary = {}
 
 
 # The 1-based index of the first of up to `limit` frames that is streamed, active and lit; 0 when none is.
@@ -168,6 +169,7 @@ func _first_drawn(limit: int) -> int:
 		if rows.is_empty():
 			return 0
 		var row: Dictionary = rows[0]
+		_last_row = row
 		_last_row_text = "at %s, reason %s, active %s, streaming %s, lit %d" % [row["win"], row["reason"], row["active"], row["streaming"], row["lit"]]
 		if bool(row["streaming"]) and bool(row["active"]) and int(row["lit"]) > 0:
 			return i + 1
@@ -629,8 +631,10 @@ func _run() -> void:
 	rows = await _run_frames(8, 0)
 	if not _all_drawn(rows, "smaller view after an over-limit route"):
 		return
-	if not _check(int(rows[-1]["owned"]) <= limit_4b, "route bytes %d over the limit %d in the smaller view" % [rows[-1]["owned"], limit_4b]):
-		return
+	# Review L1 (PR #1677, final round): every frame from the first drawn one on stays under the limit, not only the last.
+	for row in [_last_row] + rows:
+		if not _check(int(row["owned"]) <= limit_4b, "route bytes %d over the limit %d in the smaller view (at %s)" % [row["owned"], limit_4b, row["win"]]):
+			return
 	_renderer.test_set_hlod_route_limit_override(0)
 	_set_size(MAIN)
 	rows = await _run_frames(12, 4)
