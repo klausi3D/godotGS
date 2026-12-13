@@ -3169,6 +3169,15 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     return out;
 }
 
+// Lane G (audit Codex-6): what an admission prices besides G and the snapshot: the objects registered now (the prepared
+// bundle's asset generation and region, O) and max_splats (the splat reserve K).
+static uint64_t hlod_admission_pricing_key(GaussianSplatRenderer *p_renderer) {
+    const auto &state = p_renderer->get_resource_state();
+    uint64_t key = _mix_generation(state.hlod_instance_asset_generation, uint64_t(state.hlod_instance_region.records));
+    key = _mix_generation(key, uint64_t(state.hlod_instance_rows));
+    return _mix_generation(key, uint64_t(uint32_t(p_renderer->get_max_splats())));
+}
+
 void GaussianSplatRenderer::apply_hlod_world_admission(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot,
         const gs_hlod_budget::WorldDecision &p_decision) {
     using namespace gs_hlod_budget;
@@ -3196,11 +3205,12 @@ void GaussianSplatRenderer::apply_hlod_world_admission(const Ref<GaussianSplatHl
     state.hlod_route_ledger.reset_peak(); // Review (plan section 4): the peak is per installed world.
     if (p_decision.kind == WorldAdmission::REFUSED) {
         state.hlod_world_admission_refused_snapshot = uint64_t(p_snapshot->get_instance_id());
+        state.hlod_world_admission_refused_pricing = hlod_admission_pricing_key(this);
         state.hlod_world_admission_last_refusal = state.hlod_world_admission_reason;
         if (previously_refused == state.hlod_world_admission_refused_snapshot) { return; } // Counted and warned once per world.
         ++state.hlod_world_admission_refusals;
         // K5: loud at load. The objects draw (objects-only bundle); the world does not until the snapshot, G, max_splats or
-        // the object set changes. GaussianSplatWorld3D shows the reason as a configuration warning.
+        // the object set changes (readmit_hlod_world_for_budget_change, Lane G). GaussianSplatWorld3D shows the reason as a configuration warning.
         WARN_PRINT(vformat("[GaussianSplatRenderer] The HLOD world does not fit the route budget (%s; G %d MiB, objects %d MiB, frame %d MiB). "
                            "Bake it as a paged world, raise rendering/gaussian_splatting/hlod/route_vram_budget_mb, or raise max_splats.",
                 state.hlod_world_admission_reason, int64_t(p_decision.classes.g >> 20), int64_t(p_decision.classes.o >> 20),
@@ -3218,14 +3228,24 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
             (!refused && state.hlod_world_admission != WorldAdmission::WHOLE && state.hlod_world_admission != WorldAdmission::STREAM)) { return; }
     ProjectSettings *ps = ProjectSettings::get_singleton();
     const int64_t setting = ps ? int64_t(gs::settings::get_int(ps, ROUTE_VRAM_BUDGET_SETTING, 0)) : 0;
-    if (setting == state.hlod_budget_g_setting_mb || setting == state.hlod_budget_g_refused_setting_mb) { return; }
+    const bool g_changed = setting != state.hlod_budget_g_setting_mb && setting != state.hlod_budget_g_refused_setting_mb;
+    // Lane G (audit Codex-6): a world refused at its admission is admitted again when what it was priced with changes, not
+    // only G: the objects (removed objects free O for W) or max_splats. Without it a world refused beside objects stayed
+    // refused after they were removed, until a reload or a change of G.
+    // Only a region that describes the director's object set prices O: between a release and the next bundle the region is
+    // empty although objects are registered, and an admission priced then would take a world that does not fit beside them.
+    const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    const bool region_current = director && (director->get_instance_count_for_renderer(this) == 0 ||
+            (state.has_hlod_prepared_bundle() && state.hlod_instance_asset_generation == hlod_admitted_asset_generation(director)));
+    const bool pricing_changed = refused && region_current && hlod_admission_pricing_key(this) != state.hlod_world_admission_refused_pricing;
+    if (!g_changed && !pricing_changed) { return; }
     const WorldDecision decision = admit_hlod_world(snapshot, get_max_splats(), setting);
     if (refused) {
         // Review M3 (PR #1677 round 1): a world refused at its admission is admitted again under the changed G; nothing of it is
         // installed on the route, so there is no G_old to keep: the decision applies either way (a world that fits now draws,
         // one that still does not stays refused under the new G, counted and warned once per world).
         if (decision.kind == WorldAdmission::UNKNOWN) { return; }
-        if (decision.kind != WorldAdmission::REFUSED) { ++state.hlod_budget_readmissions; }
+        if (decision.kind != WorldAdmission::REFUSED && g_changed) { ++state.hlod_budget_readmissions; }
         apply_hlod_world_admission(snapshot, decision);
         return;
     }

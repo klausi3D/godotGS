@@ -2151,6 +2151,40 @@ static uint64_t backoff_log2_bound(uint64_t p_n) {
 	return bound;
 }
 
+// `p_count` small splats in a grid (an object asset whose region, scratch and splat reserve weigh in O and F).
+static Ref<GaussianSplatAsset> object_asset_of(uint32_t p_count) {
+	Ref<GaussianSplatAsset> asset;
+	asset.instantiate();
+	asset->set_splat_count(p_count);
+	PackedFloat32Array positions, scales, rotations, dc, opacity;
+	positions.resize(p_count * 3);
+	scales.resize(p_count * 3);
+	rotations.resize(p_count * 4);
+	dc.resize(p_count * 3);
+	opacity.resize(p_count);
+	const uint32_t columns = 256;
+	for (uint32_t i = 0; i < p_count; ++i) {
+		positions.set(i * 3 + 0, 0.001f * float(i % columns));
+		positions.set(i * 3 + 1, 0.001f * float(i / columns));
+		positions.set(i * 3 + 2, 0.0f);
+		for (int a = 0; a < 3; ++a) {
+			scales.set(i * 3 + a, 0.01f);
+			dc.set(i * 3 + a, 1.0f);
+		}
+		rotations.set(i * 4 + 0, 0.0f);
+		rotations.set(i * 4 + 1, 0.0f);
+		rotations.set(i * 4 + 2, 0.0f);
+		rotations.set(i * 4 + 3, 1.0f);
+		opacity.set(i, 6.0f);
+	}
+	asset->set_positions(positions);
+	asset->set_scales(scales);
+	asset->set_rotations(rotations);
+	asset->set_sh_dc_coefficients(dc);
+	asset->set_opacity_logits(opacity);
+	return asset;
+}
+
 // Lane G item 1 (audit A2-3): a FRAME_OVER_BUDGET hold applies to the light views of the held frame as it applies to the main
 // view: their world cuts select against the device headroom plus the route's retiring bytes. The publication names the hold
 // by its own attempt; the light views compared it with the renderer's frame counter, another clock, so a held frame's light
@@ -2289,6 +2323,97 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			" B; the setting is ", g, " B");
 	CHECK_MESSAGE(state.hlod_budget_g_bytes == g, "G ", state.hlod_budget_g_bytes, " B, the setting ", g, " B");
 	CHECK(String(renderer->get_render_stats().get("hlod_budget_g_source", "")) == "setting");
+}
+
+// Lane G item 5 (audit Codex-6): a world refused because its objects fill G is admitted when they are removed, with neither a
+// reload (apply_world) nor a change of G. The refusal promised a retry on a change of the object set, but only a change of the
+// G setting re-admitted a refused world. G is the test override, set once before the world is installed and never changed.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a world refused for its objects is admitted when they are removed, without a reload or a G change") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true, true); // The small object keeps the renderer; a fresh one, so nothing of an earlier case is measured.
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the object did not obtain its renderer"); return; }
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	constexpr uint32_t BIG_SPLATS = 200000;
+	GaussianSplatNode3D *big = memnew(GaussianSplatNode3D);
+	big->set_splat_asset(object_asset_of(BIG_SPLATS));
+	big->set_position(Vector3(0.3f, -1.5f, -4.0f));
+	scene.parent->add_child(big);
+	struct RemoveBig {
+		Scene &scene;
+		GaussianSplatNode3D *&big;
+		~RemoveBig() {
+			if (!big) { return; }
+			scene.parent->remove_child(big);
+			memdelete(big);
+			big = nullptr;
+		}
+	} remove_big{ scene, big };
+	const auto &state = renderer->get_resource_state();
+	View view(target);
+	const auto objects = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		return light.object > 0 && state.hlod_instance_region.records >= BIG_SPLATS;
+	});
+	if (!objects.ready()) { FAIL("the objects never drew (reason ", state.hlod_reason, ", region ", uint64_t(state.hlod_instance_region.records), ") ", objects.describe()); return; }
+	// A world of some weight (its whole bundle about a tenth of the large object), so the G chosen below sits well inside the
+	// gap between "fits beside the objects" and "fits without them": the frame's measured terms (the view grid, the overlap
+	// demand) move F by far less than that gap between the install and the frames after it.
+	const Ref<GaussianSplatWorld> world = dense_wall_world(20000);
+	if (world.is_null() || world->bake_hlod() != OK) { FAIL("the wall world could not be baked"); return; }
+	Ref<GaussianSplatHlodRuntimeData> snapshot;
+	String snapshot_reason;
+	if (world->capture_hlod_runtime_snapshot(snapshot, snapshot_reason) != OK || snapshot.is_null()) { FAIL("no snapshot: ", snapshot_reason); return; }
+	gs_hlod_budget::Classes with_objects;
+	probe_classes(renderer, world, with_objects);
+	// g0: the objects and the frame fit, the world class is empty. admits: the smallest G that admits the world beside them.
+	const uint64_t g0 = uint64_t(g_without_world_class(with_objects));
+	uint64_t lo = g0, admits = state.hlod_budget_g_bytes;
+	REQUIRE_MESSAGE(probe_kind(renderer, snapshot, admits) != gs_hlod_budget::WorldAdmission::REFUSED, "premise: G ", admits, " does not admit the world");
+	while (admits - lo > 4096) {
+		const uint64_t mid = lo + (admits - lo) / 2;
+		(probe_kind(renderer, snapshot, mid) == gs_hlod_budget::WorldAdmission::REFUSED ? lo : admits) = mid;
+	}
+	const uint64_t g = g0 + (admits - g0) / 2;
+	MESSAGE("objects fill G: O ", with_objects.o, " B, G without a world class ", g0, " B, admitted beside the objects from ", admits, " B; G ", g, " B");
+	renderer->test_set_hlod_route_limit_override(int64_t(g));
+	scene.add_world(world);
+	if (scene.renderer() != renderer) { FAIL("the world obtained another renderer"); return; }
+	REQUIRE_MESSAGE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED, "premise: the world was not refused beside the objects at G ", g,
+			" (admission ", String(gs_hlod_budget::world_admission_name(state.hlod_world_admission)), ", O ", with_objects.o, ", F ", with_objects.f, ")");
+	const auto classes_text = [](const gs_hlod_budget::Classes &c) {
+		return vformat("O %d F %d (view %d sort %d fixed %d overlap %d caster %d cpu %d) W %d rows-bytes %d records %d reserve %d", int64_t(c.o), int64_t(c.f),
+				int64_t(c.inputs.view_bytes), int64_t(c.inputs.sort_bytes), int64_t(c.inputs.fixed_scratch_bytes), int64_t(c.overlap),
+				int64_t(c.inputs.shadow_caster_bytes), int64_t(c.inputs.cpu_view_bytes), int64_t(c.w), int64_t(c.inputs.object_rows_bytes),
+				int64_t(c.inputs.object_records), int64_t(c.inputs.splat_reserve));
+	};
+	MESSAGE("at the refusal: ", classes_text(state.hlod_budget_classes), "; probe: ", classes_text(with_objects));
+	for (int i = 0; i < 4; ++i) { render_frame(scene.tree, renderer, target, view); }
+	MESSAGE("after 4 frames: ", String(gs_hlod_budget::world_admission_name(state.hlod_world_admission)), " ", classes_text(state.hlod_budget_classes));
+	if (state.hlod_world_admission != gs_hlod_budget::WorldAdmission::REFUSED) {
+		FAIL("premise: the refusal did not stand with the objects present");
+		return;
+	}
+	const uint64_t applies = state.hlod_world_admissions;
+	scene.parent->remove_child(big);
+	memdelete(big);
+	big = nullptr;
+	scene.tree->process(0.0);
+	FrameLight light;
+	const auto admitted = TestGaussianSplatting::gs_pump_until([&]() {
+		light = render_frame(scene.tree, renderer, target, view);
+		return state.hlod_world_admission != gs_hlod_budget::WorldAdmission::REFUSED && state.hlod_frame_active && state.hlod_world_draw_records > 0;
+	});
+	MESSAGE("objects removed: admission ", String(gs_hlod_budget::world_admission_name(state.hlod_world_admission)), " (", state.hlod_world_admission_reason,
+			"), admissions +", state.hlod_world_admissions - applies, ", G ", state.hlod_budget_g_bytes, " B (override ", g, " B), reason ", state.hlod_reason,
+			", frame active ", state.hlod_frame_active, ", world records ", state.hlod_world_draw_records, ", world rows lit ", light.world, ", objects-only ",
+			state.hlod_objects_only, ", route live ", state.hlod_route_ledger.live_bytes(), " B");
+	CHECK_MESSAGE(admitted.ready(), "the world stayed refused after its objects were removed (admission ",
+			String(gs_hlod_budget::world_admission_name(state.hlod_world_admission)), ", reason ", state.hlod_reason, ") ", admitted.describe());
+	CHECK_MESSAGE(state.hlod_budget_g_bytes == g, "G changed: ", state.hlod_budget_g_bytes, " B, set ", g, " B");
 }
 
 } // namespace TestHlodRouteBudget

@@ -333,6 +333,9 @@ struct ResourceState {
     uint64_t hlod_world_admission_usec_max = 0;
     // The snapshot a world admission refused (no world route for it until another snapshot, G or max_splats).
     uint64_t hlod_world_admission_refused_snapshot = 0;
+    // Lane G (audit Codex-6): what the refused admission priced besides G: the objects (the prepared bundle's asset generation
+    // and region) and max_splats. A change of it admits the refused world again (readmit_hlod_world_for_budget_change).
+    uint64_t hlod_world_admission_refused_pricing = 0;
     // PR-11a-3c3: the device-wide guard. Frames whose device-wide measurement was above L: the route held and grew nothing.
     uint64_t hlod_device_guard_frames = 0;
     // #1674: frames whose draw list named more splats than the bundle's splat refs or the sort buffers hold (refused).
