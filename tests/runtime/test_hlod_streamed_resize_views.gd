@@ -13,6 +13,8 @@ const STARTUP_MSEC_ARG := "--startup-msec="
 const MAIN := Vector2i(320, 180)
 const SPLATS := 120000
 const PATH_FRAMES := 180
+# 4b: frames the smaller view has to draw again after an over-limit route (see its use).
+const RECOVERY_FRAMES := 24
 
 var _report := GsRuntimeReport.new(SCENARIO)
 var _scene: Node3D
@@ -154,6 +156,22 @@ func _run_frames(count: int, settle: int) -> Array:
 		var row: Dictionary = await _frame()
 		rows.append(row)
 	return rows.slice(settle)
+
+
+var _last_row_text := ""
+
+
+# The 1-based index of the first of up to `limit` frames that is streamed, active and lit; 0 when none is.
+func _first_drawn(limit: int) -> int:
+	for i in range(limit):
+		var rows := await _run_frames(1, 0)
+		if rows.is_empty():
+			return 0
+		var row: Dictionary = rows[0]
+		_last_row_text = "at %s, reason %s, active %s, streaming %s, lit %d" % [row["win"], row["reason"], row["active"], row["streaming"], row["lit"]]
+		if bool(row["streaming"]) and bool(row["active"]) and int(row["lit"]) > 0:
+			return i + 1
+	return 0
 
 
 func _all_drawn(rows: Array, label: String) -> bool:
@@ -596,7 +614,19 @@ func _run() -> void:
 	if not _check(int(rows[-1]["repriced"]) > repriced_before and int(rows[-1]["grid_releases"]) > releases_before, "the over-limit route was not re-priced or its failed re-pricing kept the grid (re-priced +%d, grid releases +%d)" % [int(rows[-1]["repriced"]) - repriced_before, int(rows[-1]["grid_releases"]) - releases_before]):
 		return
 	_set_size(Vector2i(160, 90))
-	rows = await _run_frames(12, 4)
+	# The smaller view recovers on one of two paths, and which one a device takes depends on a few hundred KB of margin
+	# (the GPU driver's texture sizes, the OS's minimum window width): the pool the over-limit view priced already fits
+	# next to the smaller grid (it draws within the frame delay), or that pool is re-priced too, its bundle retires
+	# within the frame delay with its bytes still held against G (K2, review H1), and the attempts in between are refused
+	# (hlod_existing_atlas_limit) and backed off 1, 2, 4, 8 attempts (P-M6). A fixed 4-frame settle passed the first path
+	# only (streaming-gpu-ci run 49044581378 on the RTX 3080, and locally with limit_4b 256 KB lower: drawn from frame 9).
+	# Both must recover: the first drawn frame within RECOVERY_FRAMES (backoff attempts at 2, 3, 5, 9, 17: a retire of up
+	# to 8 frames), then every frame after it streamed and lit, under the limit. A view refused for good stays red.
+	var recovery := await _first_drawn(RECOVERY_FRAMES)
+	_metrics["smaller_view_recovery_frames"] = recovery
+	if not _check(recovery > 0, "smaller view after an over-limit route: no streamed, lit frame within %d frames (last: %s)" % [RECOVERY_FRAMES, _last_row_text]):
+		return
+	rows = await _run_frames(8, 0)
 	if not _all_drawn(rows, "smaller view after an over-limit route"):
 		return
 	if not _check(int(rows[-1]["owned"]) <= limit_4b, "route bytes %d over the limit %d in the smaller view" % [rows[-1]["owned"], limit_4b]):
