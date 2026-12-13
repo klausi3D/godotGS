@@ -1,0 +1,119 @@
+#pragma once
+
+#include "test_macros.h"
+
+// #1313 / #530: the counting rules behind the GS-COMBINED-1 counters (renderer/hlod_source_counters.h) and the frame-total
+// validity rule (renderer/gpu_pass_timing.h, frame_total_reportable). [HLOD] is a strict lane of run_module_tests.py.
+
+#include "../renderer/gpu_pass_timing.h"
+#include "../renderer/hlod_drawn_node.h"
+#include "../renderer/hlod_source_counters.h"
+
+namespace TestHlodSourceCounters {
+
+using namespace GaussianSplatting::GpuPassTiming;
+
+static DrawnNodeGPU draw(uint32_t p_row, uint32_t p_chunk) {
+	DrawnNodeGPU d = {};
+	d.instance_id = p_row;
+	d.chunk_id = p_chunk;
+	return d;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] object splats are summed per row from the uploaded records only") {
+	// Three world nodes, then a region of four chunks: rows 1 and 2 are objects; row 3 is submitted but not in the list.
+	const uint32_t world_nodes = 3;
+	const uint32_t chunk_splats[4] = { 10, 20, 30, 40 };
+	auto splats = [&](uint32_t p_chunk) { return chunk_splats[p_chunk]; };
+	LocalVector<DrawnNodeGPU> list;
+	list.push_back(draw(0, 0)); // world records first
+	list.push_back(draw(0, 2));
+	list.push_back(draw(1, world_nodes + 0));
+	list.push_back(draw(1, world_nodes + 1));
+	list.push_back(draw(2, world_nodes + 3));
+	LocalVector<uint64_t> rows;
+	if (!gs_hlod_sources::count_object_drawn_splats(list.ptr(), 2, 3, world_nodes, 4, 4, splats, rows) || rows.size() != 4) {
+		FAIL("a valid list was not attributed to its four rows");
+		return;
+	}
+	CHECK(rows[0] == 0);
+	CHECK(rows[1] == 30);
+	CHECK(rows[2] == 40);
+	CHECK_MESSAGE(rows[3] == 0, "a submitted row the list does not name reads 0, not absent");
+	// One record fewer in the list: the count moves with it.
+	if (!gs_hlod_sources::count_object_drawn_splats(list.ptr(), 2, 2, world_nodes, 4, 4, splats, rows) || rows.size() != 4) {
+		FAIL("the shorter list was not attributed");
+		return;
+	}
+	CHECK(rows[1] == 30);
+	CHECK(rows[2] == 0);
+	// No object record: every row 0.
+	if (!gs_hlod_sources::count_object_drawn_splats(list.ptr(), 2, 0, world_nodes, 4, 4, splats, rows) || rows.size() != 4) {
+		FAIL("the list without objects was not attributed");
+		return;
+	}
+	CHECK(rows[1] == 0);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] a record outside the bundle publishes nothing") {
+	const uint32_t chunk_splats[2] = { 5, 6 };
+	auto splats = [&](uint32_t p_chunk) { return chunk_splats[p_chunk]; };
+	LocalVector<uint64_t> rows;
+	LocalVector<DrawnNodeGPU> list;
+	list.push_back(draw(1, 1)); // a world node index, not a region chunk
+	CHECK_FALSE(gs_hlod_sources::count_object_drawn_splats(list.ptr(), 0, 1, 2, 2, 3, splats, rows));
+	CHECK(rows.is_empty());
+	list[0] = draw(3, 2); // a row past the rows
+	CHECK_FALSE(gs_hlod_sources::count_object_drawn_splats(list.ptr(), 0, 1, 2, 2, 3, splats, rows));
+	list[0] = draw(1, 4); // a chunk past the region
+	CHECK_FALSE(gs_hlod_sources::count_object_drawn_splats(list.ptr(), 0, 1, 2, 2, 3, splats, rows));
+	list[0] = draw(0, 2); // the world's row among the object records
+	CHECK_FALSE(gs_hlod_sources::count_object_drawn_splats(list.ptr(), 0, 1, 2, 2, 3, splats, rows));
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] the splat composite count is per viewport and server frame") {
+	gs_hlod_sources::SplatCompositeCounter counter;
+	CHECK_MESSAGE(counter.count(7, 100) == -1, "a frame never seen is unknown, not 0");
+	counter.note(7, 100);
+	CHECK(counter.count(7, 100) == 1);
+	CHECK(counter.count(8, 100) == 0);
+	counter.note(7, 100); // a second composite into the same view in the same frame
+	CHECK(counter.count(7, 100) == 2);
+	counter.note(7, 101);
+	CHECK(counter.count(7, 101) == 1);
+	CHECK(counter.count(7, 100) == 2);
+	counter.note(7, 100 + gs_hlod_sources::SplatCompositeCounter::FRAMES);
+	CHECK_MESSAGE(counter.count(7, 100) == -1, "an evicted frame is unknown, never a count");
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] lights over the unclustered caps are counted") {
+	CHECK(gs_hlod_sources::lights_dropped(4, 4, 0, 0) == 0);
+	CHECK(gs_hlod_sources::lights_dropped(10, 8, 9, 8) == 3);
+	CHECK(gs_hlod_sources::lights_dropped(3, 8, 0, 8) == 0);
+}
+
+static PassTimingSnapshot coherent_frame(uint64_t p_serial, uint32_t p_dispatched, uint32_t p_measured, uint64_t p_age) {
+	PassTimingSnapshot s;
+	s.coherent_frame_serial = p_serial;
+	s.coherent_pass_mask = p_measured;
+	s.coherent_dispatch.serial = p_serial;
+	s.coherent_dispatch.route = ROUTE_HLOD_FUSED;
+	s.coherent_dispatch.dispatched_pass_mask = p_dispatched;
+	s.coherent_age_resolves = p_age;
+	s.coherent_total_ms = 3.0f;
+	return s;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] a frame total is valid only for a fresh, complete, new frame (#530)") {
+	const uint32_t all = HLOD_REQUIRED_PASSES_MASK;
+	CHECK(frame_total_reportable(coherent_frame(40, all, all, 0), 40, 39));
+	CHECK_MESSAGE(!frame_total_reportable(coherent_frame(40, all, all, 0), 40, 40), "the same frame twice is stale");
+	CHECK_MESSAGE(!frame_total_reportable(coherent_frame(40, all, all, 1), 40, 39), "a held frame is stale");
+	CHECK_MESSAGE(!frame_total_reportable(coherent_frame(40, all, all, 0), 0, 39), "a resolve without data reports nothing");
+	CHECK_MESSAGE(!frame_total_reportable(coherent_frame(40, all, all, 0), 41, 39), "the snapshot holds another frame");
+	const uint32_t missing_raster = all & ~(1u << PASS_RASTER);
+	CHECK_MESSAGE(!frame_total_reportable(coherent_frame(40, all, missing_raster, 0), 40, 39),
+			"a frame whose dispatched raster has no timestamp is partial");
+}
+
+} // namespace TestHlodSourceCounters

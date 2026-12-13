@@ -19,6 +19,7 @@
 #include "../hlod_shadow_face_cull.h"
 #include "../hlod_shadow_light_view.h"
 #include "../hlod_light_view_cut.h"
+#include "../hlod_source_counters.h"
 #include "../../lod/hlod_auto_route.h"
 #include "core/os/mutex.h"
 #include "core/math/color.h"
@@ -134,6 +135,22 @@ struct ResourceState {
     uint64_t hlod_world_absent_frames = 0;
     uint64_t hlod_world_absent_frame = UINT64_MAX;
     uint64_t hlod_main_view_sequence = 0;
+    // #1313 (GS-COMBINED-1 A1-A3): the per-source counters of the last main view that reached the HLOD route, read from the
+    // draw list it uploaded (renderer/hlod_source_counters.h). Published only while their sequence is the latest main view's.
+    gs_hlod_sources::ViewCounters hlod_view_counters;
+    // The viewport (RenderSceneBuffers instance id, 0 = none) and server frame of the latest main view, so the render stats can
+    // read the process-wide splat composite count of exactly that view (gs_hlod_sources::splat_composites()). Render thread.
+    uint64_t main_view_viewport_id = 0;
+    uint64_t main_view_server_frame = 0;
+    // #1313 (L3): lights the last main view's raster did not bind, and that view's main-view sequence (0 = none yet). The
+    // render stats publish it only while the sequence is the latest main view's. Render thread.
+    uint32_t lights_dropped = 0;
+    uint64_t lights_dropped_main_view_sequence = 0;
+    // #1313 (B1): main views in which a capacity cut the drawn set (a GPU drop signal advanced: overlap overflow, binning or
+    // raster tile cap drops, instance-count overflow), cumulative; truncation_signal_total is the signal sum at the last main
+    // view. Published only once a drop-signal readback has completed (a zero without one is not evidence). Render thread.
+    uint64_t silent_truncation_frames = 0;
+    uint64_t truncation_signal_total = 0;
     // PR-11a-3c1: the object admission at registration (renderer/hlod_budget_classes.h). The refused director asset ids, the
     // director asset generation they were refused at, and the frame from which they are tried again (review M2: a refusal is
     // not held for the whole generation; it waits out the device's deferred frees, then backs off: hlod_admission_backoff_frames

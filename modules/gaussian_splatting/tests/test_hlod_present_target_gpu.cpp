@@ -41,6 +41,9 @@
 #include "core/os/os.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
+#include "servers/rendering/renderer_compositor.h"
+#include "servers/rendering/rendering_server_globals.h"
+#include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_scene_data_rd.h"
 
@@ -439,6 +442,12 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] pres
 		renderer->render_scene_instance(&view.render);
 		check_active_view(renderer, before, vformat("objects next to a snapshot-less world, frame %d", frame));
 		CHECK_MESSAGE(state.hlod_instance_draw_records > 0, "frame ", frame, ": no instance draw records");
+		// #1313 (A1/A3): the submitted world draws nothing on this route and is a dropped source; only the objects are sorted.
+		const Dictionary stats = renderer->get_render_stats();
+		CHECK_MESSAGE(int64_t(stats.get("world_drawn_splats", -1)) == 0, "frame ", frame, ": world ", stats.get("world_drawn_splats", -1));
+		CHECK_MESSAGE(int64_t(stats.get("dropped_sources", -1)) == 1, "frame ", frame, ": dropped ", stats.get("dropped_sources", -1));
+		const Array sources = stats.get("sort_input_sources", Array());
+		CHECK_MESSAGE((sources.size() == 1 && sources.has("objects")), "frame ", frame, ": sources ", sources);
 	}
 	CHECK_MESSAGE(refused_by(renderer, refusal) == refused_before, "the route refused ", refused_by(renderer, refusal) - refused_before,
 			" views with ", refusal);
@@ -743,6 +752,104 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	director->set_world_origin(gs_world_frame::PreciseCoord());
 	const String recovered = pump_until_active(scene.tree, renderer, view);
 	CHECK_MESSAGE(recovered.is_empty(), "after the origin returned: ", recovered);
+}
+
+// #1313 (GS-COMBINED-1 A1-A3): the per-source counters a main view publishes in the render stats come from the draw list
+// the route uploaded. They follow the scene: the world's 5 splats and the object's 4 while both are in view, 0 object splats
+// and no "objects" sort source once the object leaves the frustum, the refusal key and both producers dropped on a refused
+// view. The splat composite count sees a second composite into the same viewport in the same server frame.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: the render stats count the splats each producer drew, from the uploaded list") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton() || !RenderingServer::get_singleton() || !RSG::rasterizer) {
+		FAIL("WorldSceneTree GPU harness with a RenderingServer required");
+		return;
+	}
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (!director || renderer.is_null()) { FAIL("director and the world's renderer required"); return; }
+	struct OriginRestore {
+		GaussianSplatSceneDirector *director;
+		~OriginRestore() { director->set_world_origin(gs_world_frame::PreciseCoord()); }
+	} origin_restore{ director };
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const int64_t object_key = int64_t(scene.object->get_instance_id());
+	// One server frame per main view, as RenderingServerDefault::_draw does (RendererCompositor::begin_frame advances the
+	// compositor's frame number, the frame identity of the composite count).
+	auto render_frame = [&]() {
+		RSG::rasterizer->begin_frame(0.0);
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		return renderer->get_render_stats();
+	};
+	auto object_splats = [&](const Dictionary &p_stats) -> int64_t {
+		const Variant by_instance = p_stats.get("object_drawn_splats_by_instance", Variant());
+		if (by_instance.get_type() != Variant::DICTIONARY) { return -1; }
+		const Dictionary entries = by_instance;
+		return entries.has(object_key) ? int64_t(entries[object_key]) : int64_t(-1);
+	};
+	for (int frame = 0; frame < 3; ++frame) {
+		const Dictionary stats = render_frame();
+		const String what = vformat("world + object frame %d", frame);
+		CHECK_MESSAGE(String(stats.get("route_skip_reason", "<absent>")) == "none", what, ": ", stats.get("route_skip_reason", "<absent>"));
+		CHECK_MESSAGE(int64_t(stats.get("world_drawn_splats", -1)) == 5, what, ": world ", stats.get("world_drawn_splats", -1));
+		CHECK_MESSAGE(object_splats(stats) == 4, what, ": object ", object_splats(stats));
+		const Array sources = stats.get("sort_input_sources", Array());
+		CHECK_MESSAGE((sources.size() == 2 && sources.has("world") && sources.has("objects")), what, ": sources ", sources);
+		CHECK_MESSAGE(int64_t(stats.get("dropped_sources", -1)) == 0, what);
+		CHECK_MESSAGE(int64_t(stats.get("splat_composite_passes_frame", -1)) == 1, what, ": composites ",
+				stats.get("splat_composite_passes_frame", -1));
+		CHECK_MESSAGE(int64_t(stats.get("ledger_bytes", -1)) > 0, what);
+		CHECK_MESSAGE(int64_t(stats.get("device_allocated_bytes", -1)) > 0, what);
+		CHECK_MESSAGE(int64_t(stats.get("ledger_budget_bytes", -1)) > 0, what);
+		// lights_dropped is published only when the light storage was read (fail closed: unmeasured is absent, never 0).
+		// This harness has no RD light storage, so the count must be absent here; where it exists, nothing is dropped.
+		const bool lights_measured = RendererRD::LightStorage::get_singleton() != nullptr;
+		CHECK_MESSAGE(stats.has("lights_dropped") == lights_measured, what, ": lights_dropped published without a measurement");
+		if (lights_measured) { CHECK(int64_t(stats.get("lights_dropped", -1)) == 0); }
+	}
+	{
+		// A second main view of the same viewport in the same server frame composites a second time.
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		const Dictionary stats = renderer->get_render_stats();
+		CHECK_MESSAGE(int64_t(stats.get("splat_composite_passes_frame", -1)) == 2, "two composites in one server frame: ",
+				stats.get("splat_composite_passes_frame", -1));
+	}
+	// The object leaves the frustum (behind the camera): it draws nothing and is no sort source; the world is unchanged.
+	scene.object->set_position(Vector3(0.25f, 0.0f, 4.0f));
+	bool left = false;
+	Dictionary out_of_view;
+	for (int frame = 0; frame < 30 && !left; ++frame) {
+		out_of_view = render_frame();
+		left = object_splats(out_of_view) == 0;
+	}
+	CHECK_MESSAGE(left, "the object behind the camera still reports ", object_splats(out_of_view), " drawn splats");
+	CHECK(int64_t(out_of_view.get("world_drawn_splats", -1)) == 5);
+	const Array world_only = out_of_view.get("sort_input_sources", Array());
+	CHECK_MESSAGE((world_only.size() == 1 && world_only.has("world")), "sources ", world_only);
+	CHECK(String(out_of_view.get("route_skip_reason", "<absent>")) == "none");
+	CHECK_MESSAGE(int64_t(out_of_view.get("dropped_sources", -1)) == 0, "an object outside the view is not dropped");
+	// A refused view: the key, no world splat, and both producers dropped.
+	scene.object->set_position(Vector3(0.25f, 0.0f, -4.0f));
+	const double shifted[3] = { 1024.0, 0.0, 0.0 };
+	gs_world_frame::PreciseCoord origin;
+	if (!gs_world_frame::PreciseCoord::from_doubles(shifted, origin)) { FAIL("origin not representable"); return; }
+	if (!director->set_world_origin(origin)) { FAIL("the director refused the origin"); return; }
+	const Dictionary refused = render_frame();
+	CHECK_MESSAGE(String(refused.get("route_skip_reason", "<absent>")) == "hlod_world_origin_shifted", "reason ",
+			refused.get("route_skip_reason", "<absent>"));
+	CHECK(int64_t(refused.get("world_drawn_splats", -1)) == 0);
+	CHECK_MESSAGE(object_splats(refused) == 0, "object ", object_splats(refused));
+	CHECK_MESSAGE(int64_t(refused.get("dropped_sources", -1)) == 2, "dropped ", refused.get("dropped_sources", -1));
+	CHECK(Array(refused.get("sort_input_sources", Array())).is_empty());
 }
 
 // Moved here from #1610/#1616: render_instanced admits only the one identity transform the product passes

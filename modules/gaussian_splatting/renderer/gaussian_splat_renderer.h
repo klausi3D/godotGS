@@ -1035,6 +1035,9 @@ public:
     void hlod_collect_admitted_assets(const GaussianSplatSceneDirector *p_director, LocalVector<InstanceAssetRegistration> &r_assets) const;
     bool hlod_admission_refusal_active(const GaussianSplatSceneDirector *p_director) const;
     bool hlod_shadow_rows_latched() const;
+    // The live compositor's frame number (RendererCompositor::begin_frame advances it once per server frame), or 0 where no
+    // RenderingServer runs. #1313 (A2): the frame identity of the splat composites the render stats count.
+    static uint64_t live_server_frame();
     bool hlod_shadow_colour_refused() const;
     // #1545 diagnostics at every latched-contract refusal: counts it, keeps `site:change reason:branch` (render stats
     // hlod_shadow_rows_contract_refusal_site) and prints it verbosely when it differs from the last one.

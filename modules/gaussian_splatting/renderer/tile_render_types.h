@@ -399,6 +399,8 @@ struct TileTimingState {
 	bool frame_gpu_timing_valid = false;
 	uint64_t gpu_timing_frame_serial = 0;
 	uint64_t gpu_timing_frames_behind = 0;
+	// #530: the newest frame serial whose total was reported valid; a frame is reported valid at most once.
+	uint64_t last_valid_frame_serial = 0;
 	// Monotonic counter advanced on EVERY _update_timing_metrics call (work AND no-work frames).
 	// The sticky-timing staleness ages against this, NOT the rasterizer's current_frame_serial:
 	// that serial freezes on the empty/no-dispatch path (which returns before rasterization) while
@@ -935,6 +937,10 @@ struct TileSceneLightingInputs {
 	RID shadow_atlas;
 	uint32_t omni_light_count = 0;
 	uint32_t spot_light_count = 0;
+	// #1313 (L3): omni and spot lights the scene had that the counts above do not bind (the unclustered caps).
+	uint32_t lights_dropped = 0;
+	// lights_dropped was measured (the light storage was read); otherwise it is unknown, never 0.
+	bool lights_counted = false;
 	uint32_t cluster_size = 0;
 	uint32_t cluster_max_elements = 0;
 	uint32_t light_mask = 0xFFFFFFFFu;

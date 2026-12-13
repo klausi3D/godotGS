@@ -524,6 +524,16 @@ public:
 	const PassTimingSnapshot &get_snapshot() const { return snapshot; }
 };
 
+// #530: whether the frame total may be reported VALID after a resolve. Only a frame measured by THIS resolve
+// (p_resolved_serial, the newest frame the resolve parsed; 0 = the resolve parsed nothing), refreshed into the snapshot by it
+// (coherent_age_resolves == 0), with every pass its route dispatched measured in that same frame
+// (all_route_passes_coherent), and newer than the last frame reported valid. A held, partial or repeated frame is stale: its
+// time may still be shown, but never as valid, so a consumer cannot take a frame-coherent sample from it.
+inline bool frame_total_reportable(const PassTimingSnapshot &p_snapshot, uint64_t p_resolved_serial, uint64_t p_last_valid_serial) {
+	return p_resolved_serial != 0 && p_snapshot.coherent_age_resolves == 0 && p_snapshot.coherent_frame_serial == p_resolved_serial &&
+			p_snapshot.all_route_passes_coherent() && p_resolved_serial > p_last_valid_serial;
+}
+
 // Telemetry surface (render stats and streaming_state). Flat keys for the four BV-04b passes, and a
 // nested "gpu_pass_timing" dictionary with every pass:
 //   passes.<name> = { time_ms, valid, frame_serial }

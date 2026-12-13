@@ -2008,6 +2008,10 @@ static RendererCompositor *gs_live_rasterizer() {
     return RenderingServer::get_singleton() ? RSG::rasterizer : nullptr;
 }
 
+uint64_t GaussianSplatRenderer::live_server_frame() {
+    return gs_live_rasterizer() ? gs_live_rasterizer()->get_frame_number() : 0;
+}
+
 bool GaussianSplatRenderer::hlod_shadow_rows_latched() const {
     const auto &state = get_resource_state();
     return gs_live_rasterizer() && gs_shadow_caster::rows_frame_latched(gs_live_rasterizer()->get_frame_number(),
@@ -3006,6 +3010,10 @@ void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
         // route's own count of the same view sees the same sequence).
         auto &state = get_resource_state();
         ++state.hlod_main_view_sequence;
+        // #1313 (A2): the view and server frame whose splat composites the render stats report.
+        state.main_view_viewport_id = (p_render_data && p_render_data->render_buffers.is_valid())
+                ? uint64_t(p_render_data->render_buffers->get_instance_id()) : 0u;
+        state.main_view_server_frame = live_server_frame();
         // Review M3 (PR #1677 round 1): a refused world is admitted again when G changes. Such a frame may never reach the
         // publication (no objects), so the changed setting is looked at here, once per main view.
         if (state.hlod_snapshot.is_valid() && state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED && get_device_state().rd) {

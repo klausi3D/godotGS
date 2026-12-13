@@ -16,47 +16,12 @@
   },
   "blocked": {
     "A": {
-      "A1": {
-        "issue": "#1313",
-        "followup": "#1313 per-source counters (ADR one-route section 7 PR1b, GR-21)",
-        "reason": "The renderer publishes no world_drawn_splats or per-object object_drawn_splats; PR1b publishes row counts (hlod_world_draw_records, hlod_instance_draw_records), which the verdict also checks but which cannot satisfy A1.",
-        "expected_failures": [
-          "missing:world_drawn_splats",
-          "missing:object_drawn_splats"
-        ]
-      },
-      "A2": {
-        "issue": "#1313",
-        "followup": "#1313 sort input sources and composite pass count",
-        "reason": "sort_dispatches_frame == 1 is published and checked live; sort_input_sources and a per-frame splat composite pass count are not published.",
-        "expected_failures": [
-          "missing:sort_input_sources",
-          "missing:splat_composite_passes_frame"
-        ]
-      },
-      "A3": {
-        "issue": "#1313",
-        "followup": "#1313 route_skip_reason and dropped_sources (#788 Option 1, GR-21)",
-        "reason": "hlod_reason and the forbidden log lines are checked live; route_skip_reason and dropped_sources are not published.",
-        "expected_failures": [
-          "missing:route_skip_reason",
-          "missing:dropped_sources"
-        ]
-      },
       "A6": {
         "issue": "#1312",
         "followup": "#1312 picking (ADR one-route section 7 F4)",
         "reason": "InteractiveStateManager::pick() returns an empty result and no pick method is bound to script (GR-05). The harness computes whether the target is under the cursor every frame; there is nothing to call.",
         "expected_failures": [
           "missing:pick_api"
-        ]
-      },
-      "L3": {
-        "issue": "#1313",
-        "followup": "#1313 lights_dropped (GR-08)",
-        "reason": "Light caps clamp silently (tile_renderer.h MAX_OMNI_LIGHTS); no lights_dropped counter is published.",
-        "expected_failures": [
-          "missing:lights_dropped"
         ]
       },
       "S1": {
@@ -76,21 +41,10 @@
           "value:shadow_ratio>0.6"
         ]
       },
-      "B1": {
-        "issue": "#1313",
-        "followup": "#1313 ledger bytes and silent_truncation_frames; truncation itself is #1131",
-        "reason": "No per-view byte ledger, device allocation or silent_truncation_frames counter is published.",
-        "expected_failures": [
-          "missing:ledger_bytes",
-          "missing:device_allocated_bytes",
-          "missing:ledger_budget_bytes",
-          "missing:silent_truncation_frames"
-        ]
-      },
       "P1": {
         "issue": "#530",
         "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "gpu_timing_frame_serial stays fixed for tens of frames while gpu_frame_valid is true, so no frame-coherent sample exists to take a percentile of.",
+        "reason": "No frame-coherent GPU sample: after #530 a frame total is reported valid only for the resolve that measured every pass of one frame, and in this run the timestamp resolves stop after main-view serial 31 (gpu_timing_frame_serial stays 31, gpu_frame_valid false, gpu_frame_ms 0), so no sample exists to take a percentile of. Local RTX 3090 run 2026-12-13 (Lane GR-1): 0 complete frames, 0 stale. Before #530 the same run reported 60 stale frames as valid.",
         "expected_failures": [
           "invalid:timing_not_frame_coherent",
           "coverage:below_minimum",
@@ -110,9 +64,8 @@
       "P3": {
         "issue": "#530",
         "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "Sticky GPU timestamps: the same gpu_timing_frame_serial is reported valid on consecutive frames (stale), and under 1 % of frames carry complete timing.",
+        "reason": "Timing is unavailable, no longer stale: since #530 no stale timestamp is reported valid (0 stale frames), but the GPU timestamp resolves stop after main-view serial 31, so 0 of 600 frames carry complete timing (local RTX 3090 run 2026-12-13, Lane GR-1). Suspected cause, unverified: the harness's per-frame get_image() readback.",
         "expected_failures": [
-          "stale:gpu_timing_frame_serial",
           "value:timing_complete<99%"
         ]
       },
@@ -178,47 +131,12 @@
       }
     },
     "B": {
-      "A1": {
-        "issue": "#1313",
-        "followup": "#1313 per-source counters (ADR one-route section 7 PR1b, GR-21)",
-        "reason": "The renderer publishes no world_drawn_splats or per-object object_drawn_splats; PR1b publishes row counts (hlod_world_draw_records, hlod_instance_draw_records), which the verdict also checks but which cannot satisfy A1.",
-        "expected_failures": [
-          "missing:world_drawn_splats",
-          "missing:object_drawn_splats"
-        ]
-      },
-      "A2": {
-        "issue": "#1313",
-        "followup": "#1313 sort input sources and composite pass count",
-        "reason": "sort_dispatches_frame == 1 is published and checked live; sort_input_sources and a per-frame splat composite pass count are not published.",
-        "expected_failures": [
-          "missing:sort_input_sources",
-          "missing:splat_composite_passes_frame"
-        ]
-      },
-      "A3": {
-        "issue": "#1313",
-        "followup": "#1313 route_skip_reason and dropped_sources (#788 Option 1, GR-21)",
-        "reason": "hlod_reason and the forbidden log lines are checked live; route_skip_reason and dropped_sources are not published.",
-        "expected_failures": [
-          "missing:route_skip_reason",
-          "missing:dropped_sources"
-        ]
-      },
       "A6": {
         "issue": "#1312",
         "followup": "#1312 picking (ADR one-route section 7 F4)",
         "reason": "InteractiveStateManager::pick() returns an empty result and no pick method is bound to script (GR-05). The harness computes whether the target is under the cursor every frame; there is nothing to call.",
         "expected_failures": [
           "missing:pick_api"
-        ]
-      },
-      "L3": {
-        "issue": "#1313",
-        "followup": "#1313 lights_dropped (GR-08)",
-        "reason": "Light caps clamp silently (tile_renderer.h MAX_OMNI_LIGHTS); no lights_dropped counter is published.",
-        "expected_failures": [
-          "missing:lights_dropped"
         ]
       },
       "S1": {
@@ -238,21 +156,10 @@
           "value:shadow_ratio>0.6"
         ]
       },
-      "B1": {
-        "issue": "#1313",
-        "followup": "#1313 ledger bytes and silent_truncation_frames; truncation itself is #1131",
-        "reason": "No per-view byte ledger, device allocation or silent_truncation_frames counter is published.",
-        "expected_failures": [
-          "missing:ledger_bytes",
-          "missing:device_allocated_bytes",
-          "missing:ledger_budget_bytes",
-          "missing:silent_truncation_frames"
-        ]
-      },
       "P1": {
         "issue": "#530",
         "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "gpu_timing_frame_serial stays fixed for tens of frames while gpu_frame_valid is true, so no frame-coherent sample exists to take a percentile of.",
+        "reason": "No frame-coherent GPU sample: after #530 a frame total is reported valid only for the resolve that measured every pass of one frame, and in this run the timestamp resolves stop after main-view serial 31 (gpu_timing_frame_serial stays 31, gpu_frame_valid false, gpu_frame_ms 0), so no sample exists to take a percentile of. Local RTX 3090 run 2026-12-13 (Lane GR-1): 0 complete frames, 0 stale. Before #530 the same run reported 60 stale frames as valid.",
         "expected_failures": [
           "invalid:timing_not_frame_coherent",
           "coverage:below_minimum",
@@ -272,9 +179,8 @@
       "P3": {
         "issue": "#530",
         "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "Sticky GPU timestamps: the same gpu_timing_frame_serial is reported valid on consecutive frames (stale), and under 1 % of frames carry complete timing.",
+        "reason": "Timing is unavailable, no longer stale: since #530 no stale timestamp is reported valid (0 stale frames), but the GPU timestamp resolves stop after main-view serial 31, so 0 of 600 frames carry complete timing (local RTX 3090 run 2026-12-13, Lane GR-1). Suspected cause, unverified: the harness's per-frame get_image() readback.",
         "expected_failures": [
-          "stale:gpu_timing_frame_serial",
           "value:timing_complete<99%"
         ]
       },
@@ -312,6 +218,18 @@
       },
       "A5": {
         "reason": "needs triage (renderer vs reference): 0.5-1.2 px tracer errors, mostly on the fastest mover (pick ball)."
+      },
+      "A1": {
+        "reason": "variant A's world has no HLOD runtime snapshot; the objects-only bundle draws the objects alone, so world_drawn_splats is 0 on every frame (#788)."
+      },
+      "A2": {
+        "reason": "as A1: the one sort consumes only the objects (sort_input_sources = [objects]) (#788)."
+      },
+      "A3": {
+        "reason": "as A1: the submitted world is a dropped source of every view (dropped_sources = 1) (#788)."
+      },
+      "B1": {
+        "reason": "ledger 50.2 MB against 71.9 MB device bytes (device_bytes is device-wide and includes foreign Godot buffers); silent_truncation_frames 2 (a drop signal advanced). Needs triage (#1131)."
       }
     },
     "B": {
@@ -323,6 +241,9 @@
       },
       "S3": {
         "reason": "needs triage (renderer vs reference): 1 of 600 frames at ratio 0.601 (limit 0.6); median 0.29."
+      },
+      "B1": {
+        "reason": "ledger 182.0 MB against 200.2 MB device bytes (9 % apart, limit 2 %); device_bytes is device-wide and includes foreign Godot buffers. Needs triage."
       }
     }
   }

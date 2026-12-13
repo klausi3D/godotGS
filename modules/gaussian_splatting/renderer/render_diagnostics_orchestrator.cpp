@@ -8,6 +8,8 @@
 #include "sh_config.h"
 #include "splat_identity.h"
 #include "hlod_world_placement.h"
+#include "hlod_source_counters.h"
+#include "tile_renderer.h"
 #include "../lod/hlod_auto_route.h"
 #include "../lod/hlod_resident_auto_tree.h"
 
@@ -1224,6 +1226,19 @@ void RenderDiagnosticsOrchestrator::increment_frame_counter(bool p_main_view_com
 	state_provider.get_frame_state_mut().frame_counter++;
 	if (p_main_view_completed) {
 		state_provider.get_frame_state_mut().main_view_frame_counter++;
+		// #1313 (B1): a main view in which a GPU drop signal advanced had its drawn set cut by a capacity.
+		uint64_t signal = 0;
+		const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+		if (tile.is_valid()) {
+			signal += uint64_t(tile->get_overflow_drop_events()) + uint64_t(tile->get_binning_drop_events()) +
+					uint64_t(tile->get_raster_tile_cap_drop_events());
+		}
+		if (GPUSortingPipeline *sorting_pipeline = state_provider.get_sorting_pipeline()) {
+			signal += uint64_t(sorting_pipeline->get_instance_count_overflow_events());
+		}
+		auto &resource_state = renderer->get_resource_state();
+		if (signal > resource_state.truncation_signal_total) { ++resource_state.silent_truncation_frames; }
+		resource_state.truncation_signal_total = signal;
 	}
 	// See notify_error: avoid post-destroy resurrection.
 	if (GaussianRenderingDiagnostics::get_singleton()) {
@@ -1616,6 +1631,23 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         }
         ledger["live"] = ledger_live;
         stats["device_vram_ledger"] = ledger;
+        // #1313 (GS-COMBINED-1 B1): the ledger sum, the device bytes it must explain and the GS share it must stay within.
+        // device_allocated_bytes is the device-wide measurement the route is admitted against (every RD buffer plus the
+        // tracked textures, foreign Godot buffers included: RenderingDevice has no per-owner query); without a measurement
+        // neither it nor the ledger sum is published, so B1 cannot compare an unmeasured device.
+        if (ledger_snapshot.device_observed) {
+            stats["ledger_bytes"] = int64_t(ledger_snapshot.attributed_bytes);
+            stats["device_allocated_bytes"] = int64_t(ledger_snapshot.device_bytes);
+        }
+        if (ledger_snapshot.limit_bytes > 0) { stats["ledger_budget_bytes"] = int64_t(ledger_snapshot.limit_bytes); }
+    }
+    {
+        // #1313 (B1): main views whose drawn set a capacity cut (render_diagnostics_orchestrator increment_frame_counter). Only
+        // once a drop-signal readback completed: before that a zero is not evidence.
+        const Ref<TileRenderer> drop_tile = renderer->get_tile_renderer();
+        if (drop_tile.is_valid() && drop_tile->get_drop_signal_samples() > 0) {
+            stats["silent_truncation_frames"] = int64_t(resource_state.silent_truncation_frames);
+        }
     }
     stats["hlod_active"] = resource_state.hlod_frame_active;
     stats["hlod_tile_stage_refused_frames"] = int64_t(resource_state.hlod_tile_stage_refused_frames);
@@ -1913,6 +1945,42 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_instance_view_frame"] = int64_t(resource_state.hlod_instance_view_frame);
     stats["hlod_overlap_capacity_records"] = int64_t(resource_state.hlod_overlap_capacity_records);
     stats["hlod_instance_overlap_growths"] = int64_t(resource_state.hlod_instance_overlap_growths);
+    {
+        // #1313 (GS-COMBINED-1 A1-A3): the per-source counters of the latest main view, from the draw list the HLOD route
+        // uploaded for it (renderer/hlod_source_counters.h). Published only when that view reached the route: a renderer on
+        // another route, or a view the route never saw, publishes none of them (absent, never a zero).
+        const gs_hlod_sources::ViewCounters &counters = resource_state.hlod_view_counters;
+        if (counters.main_view_sequence != 0 && counters.main_view_sequence == resource_state.hlod_main_view_sequence) {
+            stats["route_skip_reason"] = counters.skip_reason;
+            stats["world_drawn_splats"] = int64_t(counters.world_drawn_splats);
+            stats["dropped_sources"] = int64_t(counters.dropped_sources);
+            // The producers in the one list the one depth sort consumed (A2 also reads sort_dispatches_frame).
+            Array sources;
+            if (counters.world_records > 0) { sources.push_back("world"); }
+            if (counters.object_records > 0) { sources.push_back("objects"); }
+            stats["sort_input_sources"] = sources;
+            if (counters.object_splats_valid) {
+                // Keyed by the node's instance id (ObjectID), every submitted object row: 0 = not drawn in this view.
+                Dictionary by_instance;
+                for (uint32_t row = 1; row < counters.row_drawn_splats.size() && row < counters.row_keys.size(); ++row) {
+                    by_instance[int64_t(counters.row_keys[row])] = int64_t(counters.row_drawn_splats[row]);
+                }
+                stats["object_drawn_splats_by_instance"] = by_instance;
+            }
+        }
+    }
+    {
+        // #1313 (A2): splat composites executed into the latest main view's viewport during its server frame, by any renderer.
+        const int64_t composites = resource_state.main_view_viewport_id != 0
+                ? gs_hlod_sources::splat_composites().count(resource_state.main_view_viewport_id, resource_state.main_view_server_frame)
+                : int64_t(-1);
+        if (composites >= 0) { stats["splat_composite_passes_frame"] = composites; }
+        // #1313 (L3): lights the latest main view's raster did not bind.
+        if (resource_state.lights_dropped_main_view_sequence != 0 &&
+                resource_state.lights_dropped_main_view_sequence == resource_state.hlod_main_view_sequence) {
+            stats["lights_dropped"] = int64_t(resource_state.lights_dropped);
+        }
+    }
     stats["hlod_world_overlap_growths"] = int64_t(resource_state.hlod_world_overlap_growths);
     stats["hlod_overlap_growth_failures"] = int64_t(resource_state.hlod_overlap_growth_failures);
     stats["hlod_bundle_builds"] = int64_t(resource_state.hlod_bundle_builds);

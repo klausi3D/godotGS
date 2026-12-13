@@ -5,6 +5,7 @@
 #include "render_diagnostics_orchestrator.h"
 #include "gaussian_gpu_layout.h"
 #include "gpu_pass_timing.h"
+#include "hlod_source_counters.h"
 
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
@@ -280,12 +281,17 @@ static GaussianSplatting::TileSceneLightingInputs _gather_scene_lighting_inputs(
 		const bool use_clustered = inputs.cluster_buffer.is_valid() &&
 				inputs.cluster_size > 0u &&
 				inputs.cluster_max_elements > 0u;
+		const uint32_t scene_omni = omni_count;
+		const uint32_t scene_spot = spot_count;
 		if (!use_clustered) {
 			omni_count = MIN(omni_count, uint32_t(TileRenderer::MAX_OMNI_LIGHTS));
 			spot_count = MIN(spot_count, uint32_t(TileRenderer::MAX_SPOT_LIGHTS));
 		}
 		inputs.omni_light_count = omni_count;
 		inputs.spot_light_count = spot_count;
+		// #1313 (L3, GR-08): the caps above used to clamp silently; what they cut is counted.
+		inputs.lights_dropped = gs_hlod_sources::lights_dropped(scene_omni, omni_count, scene_spot, spot_count);
+		inputs.lights_counted = true;
 	}
 	return inputs;
 }
@@ -2110,6 +2116,11 @@ struct RenderPipelineStages::RasterCompositeStage {
 		composite_input.state_view = &state_view;
 		uint64_t composite_start_usec = OS::get_singleton()->get_ticks_usec();
 		r_composite_result = composite_stage->execute(composite_input, r_composite_executed);
+		if (r_composite_executed && p_context.render_buffers) {
+			// #1313 (A2): every executed splat composite into a viewport, whichever renderer issued it.
+			gs_hlod_sources::splat_composites().note(uint64_t(p_context.render_buffers->get_instance_id()),
+					GaussianSplatRenderer::live_server_frame());
+		}
 		stamp_stage_result_contract(r_composite_result, "composite", r_raster_result.route_uid,
 				GaussianSplatRenderer::IndexDomain::UNKNOWN, GaussianSplatRenderer::IndexDomain::UNKNOWN,
 				r_raster_output.color.is_valid() ? 1u : 0u,
@@ -2353,9 +2364,15 @@ Error RenderPipelineStages::RasterStage::render_tile_fallback(const Size2i &p_vi
 	render_params.color_grading = render_config.color_grading;
 	// #851: the lighting/shadow/cluster family is written through the ONE shared
 	// applier, from the same gathered inputs the painterly producer receives.
+	const GaussianSplatting::TileSceneLightingInputs lighting_inputs = _gather_scene_lighting_inputs(p_render_data);
 	apply_lighting_to_render_params(render_params,
-			gs::settings::get_lighting_settings(ProjectSettings::get_singleton()),
-			_gather_scene_lighting_inputs(p_render_data));
+			gs::settings::get_lighting_settings(ProjectSettings::get_singleton()), lighting_inputs);
+	if (p_render_data && lighting_inputs.lights_counted) {
+		// #1313 (L3): this main view's dropped lights, stamped with its sequence (a shadow pass has no render data).
+		auto &light_state = renderer->get_resource_state();
+		light_state.lights_dropped = lighting_inputs.lights_dropped;
+		light_state.lights_dropped_main_view_sequence = light_state.hlod_main_view_sequence;
+	}
 
 	// Per-splat scene-depth clip (compositing slice D): give the raster the opaque
 	// scene depth so splats behind meshes are clipped inside the accumulation loop.
