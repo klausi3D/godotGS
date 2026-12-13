@@ -1,8 +1,10 @@
 // gs_shadow_caster.glsl -- depth-only HLOD splat casters: directional, spot and omni cube (#1095, #1163, #1424).
 //
-// One instanced quad per splat slot of the main view's HLOD draw list (DrawnNodeGPU[]): slot = record * max_chunk_splats
-// + splat, the depth pass's 2D dispatch flattened (compute/depth_compute.glsl). Slots past a record's payload emit a
-// degenerate quad. Positions are camera-relative (gs_camera_relative.glsl); light_from_frame folds the frame camera back
+// One quad per splat slot of the main view's HLOD draw list (DrawnNodeGPU[]): slot = record * max_chunk_splats + splat,
+// the depth pass's 2D dispatch flattened (compute/depth_compute.glsl). Drawn directly, a slot is an instance and slots past
+// a record's payload emit a degenerate quad; drawn indirectly (params.atlas.y, gs_shadow_caster_args.glsl), a slot is six
+// vertices from the record's firstVertex and only the payload's slots are issued. gl_VertexIndex may exceed 2^31 there,
+// so it is only ever read as uint. Positions are camera-relative (gs_camera_relative.glsl); light_from_frame folds the frame camera back
 // in, so the clip transform is exactly Godot's directional shadow transform (correction * P * V, reverse-Z), and the
 // pancake clamp matches Godot's mesh casters. The hardware depth test (GREATER_OR_EQUAL) keeps the nearest occluder; a
 // fragment occludes when its Gaussian alpha reaches the threshold (renderer/hlod_shadow_caster_plan.h). No sort.
@@ -90,7 +92,7 @@ layout(push_constant, std430) uniform Params {
     mat4 light_from_frame;  // Godot shadow clip transform of a camera-relative position
     vec4 viewport;          // xy = atlas rect size in texels, z = alpha threshold, w = low-pass dilation (texels^2)
     uvec4 counts;           // x = draw records, y = slot stride, z = ortho (0), pancake (1), perspective (2), w = opacity float bits
-    uvec4 atlas;            // x = atlas records (0 = unknown); see ShadowCasterPushConstant::atlas
+    uvec4 atlas;            // x = atlas records (0 = unknown), y = slot from gl_VertexIndex / 6 (indirect); see ShadowCasterPushConstant::atlas
 } params;
 
 layout(location = 0) out vec2 v_sigma_uv; // Fragment position in units of sigma along the ellipse's eigen axes.
@@ -151,7 +153,9 @@ void main() {
         gs_caster_reject();
         return;
     }
-    uint slot = uint(gl_InstanceIndex);
+    // atlas.y = 1: per-record indirect draws (gs_shadow_caster_args.glsl) carry the slot in firstVertex, one quad per six
+    // vertices; otherwise one instanced quad per slot.
+    uint slot = params.atlas.y != 0u ? uint(gl_VertexIndex) / 6u : uint(gl_InstanceIndex);
     uint record = slot / stride;
     uint local_index = slot - record * stride;
     if (record >= params.counts.x || record >= uint(hlod_draw_list_buffer.entries.length())) {
@@ -353,7 +357,7 @@ void main() {
         return;
     }
 
-    vec2 corner = GS_CASTER_CORNERS[gl_VertexIndex % 6];
+    vec2 corner = GS_CASTER_CORNERS[uint(gl_VertexIndex) % 6u];
     vec2 offset_texels = extent0 * corner.x + extent1 * corner.y;
     // Depth follows the Gaussian across its footprint: along the light ray through a texel offset u from the centre, the
     // Gaussian's mean depth is z0 + g . u with g = S^-1 c (S = dilated 2D covariance in texels, c = covariance of the texel axes
@@ -383,7 +387,7 @@ void main() {
         plane_dz = dot(g, offset_texels);
     }
 #ifdef GS_GAME_1_CAPTURE
-    if ((gl_VertexIndex % 6) == 0) {
+    if ((uint(gl_VertexIndex) % 6u) == 0u) {
         uint game_slot = gs_game_1_slot(drawn.chunk_id, local_index, drawn.instance_id);
         if (game_slot != 0xffffffffu && gs_game_1.header.y != 0u && gs_game_1.samples[game_slot].meta.y == 0u) {
             gs_game_1.samples[game_slot].shadow = vec4(frame_position + deformation_params.frame_anchor.xyz, 1.0);
