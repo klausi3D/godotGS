@@ -226,9 +226,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] real-frame f
 		FAIL("WorldSceneTree GPU harness with a device and a compositor required");
 		return;
 	}
-	// Two full frames first, so the device check binds (see the declared limit in gs_test_real_frame.h).
+	// Two full frames first.
 	for (int frame = 0; frame < 2; ++frame) {
-		const GsFrameClocks before = gs_read_frame_clocks();
+		const GsFrameClocks before = gs_read_frame_clocks(true);
 		CHECK_MESSAGE(gs_end_real_frame(rd), "full frame ", frame);
 		const GsFrameClocks after = gs_read_frame_clocks();
 		CHECK_MESSAGE(after.device_slot == before.engine_drawn, "device slot ", after.device_slot, " engine before ", before.engine_drawn);
@@ -237,7 +237,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] real-frame f
 	}
 	// Control 0: no frame end at all. Every clock is reported.
 	{
-		const GsFrameClocks before = gs_read_frame_clocks();
+		const GsFrameClocks before = gs_read_frame_clocks(true);
 		const String failure = gs_frame_advance_failure(before, gs_read_frame_clocks());
 		CHECK_MESSAGE(failure.contains("device slot"), failure);
 		CHECK_MESSAGE(failure.contains("engine frames drawn"), failure);
@@ -245,7 +245,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] real-frame f
 	}
 	// Control 1: no swap (directly after a full frame, so the device stamp is one engine frame behind).
 	{
-		const GsFrameClocks before = gs_read_frame_clocks();
+		const GsFrameClocks before = gs_read_frame_clocks(true);
 		Engine::get_singleton()->increment_frames_drawn();
 		RSG::rasterizer->begin_frame(0.0);
 		const String failure = gs_frame_advance_failure(before, gs_read_frame_clocks());
@@ -253,9 +253,39 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] real-frame f
 		CHECK_MESSAGE(!failure.contains("engine frames drawn"), failure);
 		CHECK_MESSAGE(!failure.contains("compositor frame"), failure);
 	}
+	CHECK(gs_end_real_frame(rd));
+	// Control 1b: no swap after a synchronous readback. The readback restarts the device frame and stamps it with the current
+	// engine frame, so the index is the expected one without any swap; only the probe buffer sees the missing boundary.
+	{
+		Vector<uint8_t> zero;
+		zero.resize(16);
+		zero.fill(0);
+		const RID buffer = rd->storage_buffer_create(zero.size(), zero);
+		if (!buffer.is_valid()) {
+			FAIL("readback control buffer unavailable");
+			return;
+		}
+		const bool read = rd->buffer_get_data(buffer).size() == zero.size();
+		rd->free(buffer);
+		CHECK_MESSAGE(read, "premise: the readback returned no data");
+		const GsFrameClocks before = gs_read_frame_clocks(true);
+		Engine::get_singleton()->increment_frames_drawn();
+		RSG::rasterizer->begin_frame(0.0);
+		const GsFrameClocks after = gs_read_frame_clocks();
+		CHECK_MESSAGE(after.device_slot == before.engine_drawn, "premise: the readback did not stamp the index a swap would leave (", after.device_slot,
+				", engine ", before.engine_drawn, ")");
+		const String failure = gs_frame_advance_failure(before, after);
+		CHECK_MESSAGE(failure.contains("device slot"), "a missing swap after a readback was not reported: '", failure, "'");
+		CHECK_MESSAGE(!failure.contains("engine frames drawn"), failure);
+		CHECK_MESSAGE(!failure.contains("compositor frame"), failure);
+	}
+	// Control 1c: a full frame after a readback is not reported.
+	CHECK(gs_end_real_frame(rd));
+	// A reading without the probe cannot prove a swap and is reported.
+	CHECK(gs_frame_advance_failure(gs_read_frame_clocks(), gs_read_frame_clocks()).contains("not armed"));
 	// Control 2: no engine frame count.
 	{
-		const GsFrameClocks before = gs_read_frame_clocks();
+		const GsFrameClocks before = gs_read_frame_clocks(true);
 		rd->swap_buffers(false);
 		RSG::rasterizer->begin_frame(0.0);
 		const String failure = gs_frame_advance_failure(before, gs_read_frame_clocks());
@@ -266,7 +296,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] real-frame f
 	CHECK(gs_end_real_frame(rd)); // Back to a full frame, so the next control starts one engine frame ahead of the stamp.
 	// Control 3: no compositor begin_frame.
 	{
-		const GsFrameClocks before = gs_read_frame_clocks();
+		const GsFrameClocks before = gs_read_frame_clocks(true);
 		rd->swap_buffers(false);
 		Engine::get_singleton()->increment_frames_drawn();
 		const String failure = gs_frame_advance_failure(before, gs_read_frame_clocks());

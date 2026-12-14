@@ -302,12 +302,6 @@ def _eval_a1(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
     if mcode or not isinstance(mask, list):
         codes.append("missing:frustum_objects")
         mask = []
-    elif not mask and not codes:
-        # Audit 2026-12-13 (Lane H, A4-3): an empty CPU frustum mask has no object to check, so the per-object half
-        # of A1 passed vacuously and a frame without any object in view counted as an A1 pass. Such a frame cannot
-        # judge A1: it is not evaluated (it never counts towards coverage, so a run without objects in view is
-        # coverage:below_minimum with coverage:empty_object_mask as its reason). A world failure on it still fails.
-        return None
     drawn, dcode = _stat(frame, "object_drawn_splats")
     if dcode:
         codes.append(dcode)
@@ -335,6 +329,13 @@ def _eval_a1(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
             codes.append(code)
         elif inst < len(mask):
             codes.append("value:hlod_instance_draw_records<frustum_objects")
+    if not mask and not codes:
+        # Audit 2026-12-13 (Lane H, A4-3): an empty CPU frustum mask has no object to check, so the per-object half
+        # of A1 passed vacuously and a frame without any object in view counted as an A1 pass. Such a frame cannot
+        # judge A1: it is not evaluated (it never counts towards coverage, so a run without objects in view is
+        # coverage:below_minimum with coverage:empty_object_mask as its reason). Decided last, after every check that
+        # needs no object, so a world failure on such a frame still fails (variant B's draw records included).
+        return None
     return codes
 
 
