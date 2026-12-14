@@ -252,8 +252,11 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "hlod_tail_warned_snapshot", "structGaussianRenderFacadeState_1_1ResourceState.html#ab9a73eca877b82c1b3b650e2f7c64f23", null ],
     [ "hlod_tau_px", "structGaussianRenderFacadeState_1_1ResourceState.html#a5180168ba8686990247b99bf3b1001ef", null ],
     [ "hlod_tile_stage_refused_frames", "structGaussianRenderFacadeState_1_1ResourceState.html#a10a411b4accf22760c22417071647f8f", null ],
+    [ "hlod_unprepared_key", "structGaussianRenderFacadeState_1_1ResourceState.html#a6034bb29f8e66a304ebda539afcd652a", null ],
+    [ "hlod_unprepared_spheres", "structGaussianRenderFacadeState_1_1ResourceState.html#a86733395ead68b1b95a4704b9e4d5e79", null ],
     [ "hlod_validation_history", "structGaussianRenderFacadeState_1_1ResourceState.html#a442c4eafb37b409871d7d07e162df4bd", null ],
     [ "hlod_validation_history_nodes", "structGaussianRenderFacadeState_1_1ResourceState.html#a46be4e9989d21033b3d40af8e0b9110b", null ],
+    [ "hlod_view_counters", "structGaussianRenderFacadeState_1_1ResourceState.html#a10dff51ed69d8d6a62d4b16a6107b97b", null ],
     [ "hlod_view_epoch", "structGaussianRenderFacadeState_1_1ResourceState.html#a04464ae39fe10cc0330cad6c6ec9c896", null ],
     [ "hlod_view_growth_bytes", "structGaussianRenderFacadeState_1_1ResourceState.html#a326e34fca803c403a3863fcfbf05c347", null ],
     [ "hlod_view_growth_repriced_frames", "structGaussianRenderFacadeState_1_1ResourceState.html#afcfdc12c1464752fa86986f9eb30d3e2", null ],
@@ -301,6 +304,10 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "instance_splat_ref_capacity", "structGaussianRenderFacadeState_1_1ResourceState.html#a0f371d38582dc64cadc977c6ff748399", null ],
     [ "instance_visible_chunk_buffer", "structGaussianRenderFacadeState_1_1ResourceState.html#a12288f0f8ea2707ad21d8a946cdc8675", null ],
     [ "instance_visible_chunk_capacity", "structGaussianRenderFacadeState_1_1ResourceState.html#ae3fbf3158e481cd7433df503331bfd91", null ],
+    [ "lights_dropped", "structGaussianRenderFacadeState_1_1ResourceState.html#a19b2a0d9e7e26cfb931e70e1c975b569", null ],
+    [ "lights_dropped_main_view_sequence", "structGaussianRenderFacadeState_1_1ResourceState.html#a0c138ad1971104ce67dd32cc677ec546", null ],
+    [ "main_view_server_frame", "structGaussianRenderFacadeState_1_1ResourceState.html#a135c8597fbf05eee53fb0b5ef9bcb543", null ],
+    [ "main_view_viewport_id", "structGaussianRenderFacadeState_1_1ResourceState.html#a14ddd5961fe17554b6e6ad9fde4cff1f", null ],
     [ "max_splats_last_printed_refusal", "structGaussianRenderFacadeState_1_1ResourceState.html#ac81bc7d8ac1b8c0dc693f71b6d66a85b", null ],
     [ "max_splats_last_refusal", "structGaussianRenderFacadeState_1_1ResourceState.html#a8d53f5a2921ed8793f446ddbb38394cc", null ],
     [ "max_splats_latch_lod_enabled", "structGaussianRenderFacadeState_1_1ResourceState.html#aad3f6a6f20a22e39362c9034b131b451", null ],
@@ -334,5 +341,7 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "shadow_light_snapshot_mutex", "structGaussianRenderFacadeState_1_1ResourceState.html#aaa9d25a111ff5e591c7cee3a626de9ea", null ],
     [ "shadow_light_stats", "structGaussianRenderFacadeState_1_1ResourceState.html#a4230911ca54a78ec4fc2d626de3ae898", null ],
     [ "shadow_route_not_hlod_passes", "structGaussianRenderFacadeState_1_1ResourceState.html#ade560693e144dc985f3544a6634afb69", null ],
-    [ "shadow_route_not_hlod_reason", "structGaussianRenderFacadeState_1_1ResourceState.html#aa514ebf2aeb917da7e9328fe2c1c75f0", null ]
+    [ "shadow_route_not_hlod_reason", "structGaussianRenderFacadeState_1_1ResourceState.html#aa514ebf2aeb917da7e9328fe2c1c75f0", null ],
+    [ "silent_truncation_frames", "structGaussianRenderFacadeState_1_1ResourceState.html#a0af48a040f58cdfa72658471ba93cd79", null ],
+    [ "truncation_signal_total", "structGaussianRenderFacadeState_1_1ResourceState.html#abc751d4b1895c42c23892819de044047", null ]
 ];

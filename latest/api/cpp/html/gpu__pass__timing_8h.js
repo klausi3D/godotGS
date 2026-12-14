@@ -10,6 +10,7 @@ var gpu__pass__timing_8h =
     [ "GaussianSplatting::GpuPassTiming::FrameDurations", "structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html", "structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations" ],
     [ "GaussianSplatting::GpuPassTiming::PassTimingSnapshot", "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html", "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot" ],
     [ "GaussianSplatting::GpuPassTiming::PassTimingAccumulator", "classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html", "classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator" ],
+    [ "GaussianSplatting::GpuPassTiming::FrameTotalGate", "structGaussianSplatting_1_1GpuPassTiming_1_1FrameTotalGate.html", "structGaussianSplatting_1_1GpuPassTiming_1_1FrameTotalGate" ],
     [ "GaussianSplatting::GpuPassTiming::FrameRoute", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a54219e6e5ffd66ae2a18c7e59849662e", [
       [ "GaussianSplatting::GpuPassTiming::ROUTE_UNKNOWN", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a54219e6e5ffd66ae2a18c7e59849662ead9d9c4be6a82f6df9779f66155ced55c", null ],
       [ "GaussianSplatting::GpuPassTiming::ROUTE_STANDALONE_CULL", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a54219e6e5ffd66ae2a18c7e59849662ea12391d8c9c181b8075bc6104f6595ff3", null ],
@@ -37,6 +38,7 @@ var gpu__pass__timing_8h =
     [ "GaussianSplatting::GpuPassTiming::begin_frame_dispatch_record", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a9f5598b737fda03093d2258ab92f2981", null ],
     [ "GaussianSplatting::GpuPassTiming::current_frame_serial", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a96bc3c5c7493d40ca6211046e6dc4170", null ],
     [ "GaussianSplatting::GpuPassTiming::frame_dispatch_record", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a5ec7dd1b3d43273e9a76e8df29509e33", null ],
+    [ "GaussianSplatting::GpuPassTiming::frame_total_reportable", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a07d2ebc7d843be2821ed2085ce182f15", null ],
     [ "GaussianSplatting::GpuPassTiming::label_prefix", "namespaceGaussianSplatting_1_1GpuPassTiming.html#ad57e4d91565475f7c25fc5a945cee3e6", null ],
     [ "GaussianSplatting::GpuPassTiming::latest_frame", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a9b1bfb8f7fc6db7beacaeb308e641697", null ],
     [ "GaussianSplatting::GpuPassTiming::make_label", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a5fe4f5eb457ddca8e38be031f32099d0", null ],

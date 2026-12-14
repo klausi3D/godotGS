@@ -85,7 +85,8 @@ var annotated_dup =
         [ "FrameStages", "structGaussianSplatting_1_1GpuPassTiming_1_1FrameStages.html", "structGaussianSplatting_1_1GpuPassTiming_1_1FrameStages" ],
         [ "FrameDurations", "structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html", "structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations" ],
         [ "PassTimingSnapshot", "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html", "structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot" ],
-        [ "PassTimingAccumulator", "classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html", "classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator" ]
+        [ "PassTimingAccumulator", "classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html", "classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator" ],
+        [ "FrameTotalGate", "structGaussianSplatting_1_1GpuPassTiming_1_1FrameTotalGate.html", "structGaussianSplatting_1_1GpuPassTiming_1_1FrameTotalGate" ]
       ] ],
       [ "InstancePipelineContract", "namespaceGaussianSplatting_1_1InstancePipelineContract.html", [
         [ "InvariantViolation", "structGaussianSplatting_1_1InstancePipelineContract_1_1InvariantViolation.html", "structGaussianSplatting_1_1InstancePipelineContract_1_1InvariantViolation" ]
@@ -323,6 +324,10 @@ var annotated_dup =
       [ "DrawRecord", "structgs__hlod__runtime_1_1DrawRecord.html", "structgs__hlod__runtime_1_1DrawRecord" ],
       [ "DesiredRecord", "structgs__hlod__runtime_1_1DesiredRecord.html", "structgs__hlod__runtime_1_1DesiredRecord" ],
       [ "ViewSet", "classgs__hlod__runtime_1_1ViewSet.html", "classgs__hlod__runtime_1_1ViewSet" ]
+    ] ],
+    [ "gs_hlod_sources", "namespacegs__hlod__sources.html", [
+      [ "ViewCounters", "structgs__hlod__sources_1_1ViewCounters.html", "structgs__hlod__sources_1_1ViewCounters" ],
+      [ "SplatCompositeCounter", "classgs__hlod__sources_1_1SplatCompositeCounter.html", "classgs__hlod__sources_1_1SplatCompositeCounter" ]
     ] ],
     [ "gs_layout_hint", "namespacegs__layout__hint.html", [
       [ "LayoutHintValidationFailure", "structgs__layout__hint_1_1LayoutHintValidationFailure.html", "structgs__layout__hint_1_1LayoutHintValidationFailure" ],

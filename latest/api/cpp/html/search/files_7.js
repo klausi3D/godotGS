@@ -34,9 +34,10 @@ var searchData=
   ['hlod_5fshadow_5fface_5fcull_2eh_31',['hlod_shadow_face_cull.h',['../hlod__shadow__face__cull_8h.html',1,'']]],
   ['hlod_5fshadow_5flight_5fview_2eh_32',['hlod_shadow_light_view.h',['../hlod__shadow__light__view_8h.html',1,'']]],
   ['hlod_5fshadow_5frefresh_2eh_33',['hlod_shadow_refresh.h',['../hlod__shadow__refresh_8h.html',1,'']]],
-  ['hlod_5ftransition_2eh_34',['hlod_transition.h',['../hlod__transition_8h.html',1,'']]],
-  ['hlod_5fview_5fset_2ecpp_35',['hlod_view_set.cpp',['../hlod__view__set_8cpp.html',1,'']]],
-  ['hlod_5fview_5fset_2eh_36',['hlod_view_set.h',['../hlod__view__set_8h.html',1,'']]],
-  ['hlod_5fworld_5finstances_2eh_37',['hlod_world_instances.h',['../hlod__world__instances_8h.html',1,'']]],
-  ['hlod_5fworld_5fplacement_2eh_38',['hlod_world_placement.h',['../hlod__world__placement_8h.html',1,'']]]
+  ['hlod_5fsource_5fcounters_2eh_34',['hlod_source_counters.h',['../hlod__source__counters_8h.html',1,'']]],
+  ['hlod_5ftransition_2eh_35',['hlod_transition.h',['../hlod__transition_8h.html',1,'']]],
+  ['hlod_5fview_5fset_2ecpp_36',['hlod_view_set.cpp',['../hlod__view__set_8cpp.html',1,'']]],
+  ['hlod_5fview_5fset_2eh_37',['hlod_view_set.h',['../hlod__view__set_8h.html',1,'']]],
+  ['hlod_5fworld_5finstances_2eh_38',['hlod_world_instances.h',['../hlod__world__instances_8h.html',1,'']]],
+  ['hlod_5fworld_5fplacement_2eh_39',['hlod_world_placement.h',['../hlod__world__placement_8h.html',1,'']]]
 ];

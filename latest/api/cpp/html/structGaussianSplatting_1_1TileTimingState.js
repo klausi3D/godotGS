@@ -2,6 +2,7 @@ var structGaussianSplatting_1_1TileTimingState =
 [
     [ "binning_timestamp", "structGaussianSplatting_1_1TileTimingState.html#a4f05fde1f17d100679c1114d7d9c8dbe", null ],
     [ "frame_gpu_timing_valid", "structGaussianSplatting_1_1TileTimingState.html#a0f1699d4e429f6dc446e88832ca72a4d", null ],
+    [ "frame_total_gate", "structGaussianSplatting_1_1TileTimingState.html#a78dec6facf2373cbb05599a92bc07e2d", null ],
     [ "gpu_timing_age_serial", "structGaussianSplatting_1_1TileTimingState.html#ac5960da5a1051a778e04096c0506ccd5", null ],
     [ "gpu_timing_frame_serial", "structGaussianSplatting_1_1TileTimingState.html#ab5b6b8e7830c95b3cf087bfedf5ca820", null ],
     [ "gpu_timing_frames_behind", "structGaussianSplatting_1_1TileTimingState.html#aef1a1a95ff701f9b9eb0b3d0a32966d3", null ],

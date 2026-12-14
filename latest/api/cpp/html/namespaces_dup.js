@@ -114,6 +114,7 @@ var namespaces_dup =
       [ "refuses_shadow_rows", "namespacegs__hlod__route__exit.html#a9f060d562b83bf5c7d2fc8cb602534c4", null ]
     ] ],
     [ "gs_hlod_runtime", "namespacegs__hlod__runtime.html", "namespacegs__hlod__runtime" ],
+    [ "gs_hlod_sources", "namespacegs__hlod__sources.html", "namespacegs__hlod__sources" ],
     [ "gs_hlod_world_placement", "namespacegs__hlod__world__placement.html", [
       [ "fill_row", "namespacegs__hlod__world__placement.html#af6606fa1bc7daf30a1b437f875063c1e", null ],
       [ "identity_row", "namespacegs__hlod__world__placement.html#abfd44a4c1d6458b280f88449a96e2974", null ],

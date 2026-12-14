@@ -61,10 +61,11 @@ var searchData=
   ['normal_5fxy_58',['normal_xy',['../structPackedGaussianQuantized.html#a909aed848a3578195cdb61162941572e',1,'PackedGaussianQuantized']]],
   ['normal_5fz_5fstroke_59',['normal_z_stroke',['../structPackedGaussianQuantized.html#a99c59f7596e92a6237a944dd44a2e635',1,'PackedGaussianQuantized']]],
   ['normals_60',['normals',['../structGaussianSplatAsset_1_1PayloadSnapshot.html#af422cf8c58782a104c0e461e2170851c',1,'GaussianSplatAsset::PayloadSnapshot']]],
-  ['not_5fstable_5fsorts_61',['not_stable_sorts',['../structGaussianSplatting_1_1SortStageReport.html#a804593bddcf2189302585330677f1dd8',1,'GaussianSplatting::SortStageReport']]],
-  ['num_5flevels_62',['num_levels',['../structLODConfig.html#a24971ed2fcbe28b3092f45a48eaa5bb5',1,'LODConfig']]],
-  ['num_5flevels_5fpath_63',['NUM_LEVELS_PATH',['../structLODConfig.html#a387738ccf621bab55ea9ca79d26b399a',1,'LODConfig']]],
-  ['num_5flod_5flevels_64',['num_lod_levels',['../structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a0af8b3c1837fb84a6556a6da0c65f0d2',1,'GaussianSplatting::GaussianSplatStreamingConfig']]],
-  ['num_5fpoints_65',['num_points',['../structSPZLoader_1_1SPZHeader.html#a30d8fa14fa354b89c109777c889782ea',1,'SPZLoader::SPZHeader']]],
-  ['numpoints_66',['numPoints',['../structspz_1_1PackedGaussians.html#abe31b4b4ae1f889ba89078d3468e9e52',1,'spz::PackedGaussians::numPoints'],['../structGaussianCloudData.html#a2f3917741e8959737c12c438eac8ad32',1,'GaussianCloudData::numPoints'],['../structspz_1_1GaussianCloud.html#a39112262c37df02039aaae763006dc36',1,'spz::GaussianCloud::numPoints']]]
+  ['not_5fcomposited_61',['NOT_COMPOSITED',['../structgs__hlod__sources_1_1ViewCounters.html#aca112fd1af79e218f0fc8ccedecf22ff',1,'gs_hlod_sources::ViewCounters']]],
+  ['not_5fstable_5fsorts_62',['not_stable_sorts',['../structGaussianSplatting_1_1SortStageReport.html#a804593bddcf2189302585330677f1dd8',1,'GaussianSplatting::SortStageReport']]],
+  ['num_5flevels_63',['num_levels',['../structLODConfig.html#a24971ed2fcbe28b3092f45a48eaa5bb5',1,'LODConfig']]],
+  ['num_5flevels_5fpath_64',['NUM_LEVELS_PATH',['../structLODConfig.html#a387738ccf621bab55ea9ca79d26b399a',1,'LODConfig']]],
+  ['num_5flod_5flevels_65',['num_lod_levels',['../structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a0af8b3c1837fb84a6556a6da0c65f0d2',1,'GaussianSplatting::GaussianSplatStreamingConfig']]],
+  ['num_5fpoints_66',['num_points',['../structSPZLoader_1_1SPZHeader.html#a30d8fa14fa354b89c109777c889782ea',1,'SPZLoader::SPZHeader']]],
+  ['numpoints_67',['numPoints',['../structspz_1_1PackedGaussians.html#abe31b4b4ae1f889ba89078d3468e9e52',1,'spz::PackedGaussians::numPoints'],['../structGaussianCloudData.html#a2f3917741e8959737c12c438eac8ad32',1,'GaussianCloudData::numPoints'],['../structspz_1_1GaussianCloud.html#a39112262c37df02039aaae763006dc36',1,'spz::GaussianCloud::numPoints']]]
 ];

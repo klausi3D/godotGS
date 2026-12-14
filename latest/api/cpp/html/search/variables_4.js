@@ -245,7 +245,8 @@ var searchData=
   ['drop_5fsignal_5fsamples_242',['drop_signal_samples',['../structGaussianSplatting_1_1TileDiagnosticsState.html#a7fa369047bca68e8ae6d225cf5e42258',1,'GaussianSplatting::TileDiagnosticsState']]],
   ['dropped_5fcoefficient_5fcount_243',['dropped_coefficient_count',['../structSHCompressionMetrics.html#a9f9d0156536676ff63fde3e02f6b4a17',1,'SHCompressionMetrics']]],
   ['dropped_5frecords_244',['dropped_records',['../structGaussianSplatting_1_1TileDropFrameSample.html#ad4d231ec2e8c653da1c505e28e7a5519',1,'GaussianSplatting::TileDropFrameSample']]],
-  ['dump_5fgpu_5fcounters_245',['dump_gpu_counters',['../structDebugOverlayOptions.html#ad14487bdb0867c9738cf9efb8e6ed866',1,'DebugOverlayOptions::dump_gpu_counters'],['../structRasterDebugOptions.html#a961d0810427813811aaf60124c02f703',1,'RasterDebugOptions::dump_gpu_counters'],['../structGaussianRenderDebug_1_1DebugConfigBase.html#a3b3eaea493636ecab26885d820e2be55',1,'GaussianRenderDebug::DebugConfigBase::dump_gpu_counters']]],
-  ['dump_5fpipeline_5ftrace_5fto_5ffile_246',['dump_pipeline_trace_to_file',['../structRenderDebugStateOrchestrator_1_1RuntimePorts.html#ac98b366953333ea12710571683c03cf9',1,'RenderDebugStateOrchestrator::RuntimePorts']]],
-  ['duration_247',['duration',['../structGaussianSplatting_1_1AnimationClip.html#a4a88d790b0e80314d1b345778247b80b',1,'GaussianSplatting::AnimationClip']]]
+  ['dropped_5fsources_245',['dropped_sources',['../structgs__hlod__sources_1_1ViewCounters.html#ab5d0ea270077820d103cb2606147092e',1,'gs_hlod_sources::ViewCounters']]],
+  ['dump_5fgpu_5fcounters_246',['dump_gpu_counters',['../structDebugOverlayOptions.html#ad14487bdb0867c9738cf9efb8e6ed866',1,'DebugOverlayOptions::dump_gpu_counters'],['../structRasterDebugOptions.html#a961d0810427813811aaf60124c02f703',1,'RasterDebugOptions::dump_gpu_counters'],['../structGaussianRenderDebug_1_1DebugConfigBase.html#a3b3eaea493636ecab26885d820e2be55',1,'GaussianRenderDebug::DebugConfigBase::dump_gpu_counters']]],
+  ['dump_5fpipeline_5ftrace_5fto_5ffile_247',['dump_pipeline_trace_to_file',['../structRenderDebugStateOrchestrator_1_1RuntimePorts.html#ac98b366953333ea12710571683c03cf9',1,'RenderDebugStateOrchestrator::RuntimePorts']]],
+  ['duration_248',['duration',['../structGaussianSplatting_1_1AnimationClip.html#a4a88d790b0e80314d1b345778247b80b',1,'GaussianSplatting::AnimationClip']]]
 ];

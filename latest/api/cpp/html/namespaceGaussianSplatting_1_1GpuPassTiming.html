@@ -103,6 +103,7 @@ Classes</h2></td></tr>
 <tr class="memitem:FrameDurations" id="r_FrameDurations"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html">FrameDurations</a></td></tr>
 <tr class="memitem:PassTimingSnapshot" id="r_PassTimingSnapshot"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html">PassTimingSnapshot</a></td></tr>
 <tr class="memitem:PassTimingAccumulator" id="r_PassTimingAccumulator"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html">PassTimingAccumulator</a></td></tr>
+<tr class="memitem:FrameTotalGate" id="r_FrameTotalGate"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianSplatting_1_1GpuPassTiming_1_1FrameTotalGate.html">FrameTotalGate</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
 Enumerations</h2></td></tr>
@@ -146,6 +147,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a22d53e8de109bffd29e1141ce410b990" id="r_a22d53e8de109bffd29e1141ce410b990"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a22d53e8de109bffd29e1141ce410b990">parse_label</a> (const String &amp;p_name, <a class="el" href="#a2597f395226531e343c4644eb9e16cab">Pass</a> &amp;r_pass, bool &amp;r_is_begin, uint64_t &amp;r_serial)</td></tr>
 <tr class="memitem:a2d8dc98229c77e2435566b74d12afdda" id="r_a2d8dc98229c77e2435566b74d12afdda"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2d8dc98229c77e2435566b74d12afdda">accumulate</a> (HashMap&lt; uint64_t, <a class="el" href="structGaussianSplatting_1_1GpuPassTiming_1_1FrameStages.html">FrameStages</a> &gt; &amp;r_frames, const String &amp;p_name, double p_gpu_ns)</td></tr>
 <tr class="memitem:a9b1bfb8f7fc6db7beacaeb308e641697" id="r_a9b1bfb8f7fc6db7beacaeb308e641697"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html">FrameDurations</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9b1bfb8f7fc6db7beacaeb308e641697">latest_frame</a> (const HashMap&lt; uint64_t, <a class="el" href="structGaussianSplatting_1_1GpuPassTiming_1_1FrameStages.html">FrameStages</a> &gt; &amp;p_frames, uint32_t p_select_mask=ANY_PASS_MASK)</td></tr>
+<tr class="memitem:a07d2ebc7d843be2821ed2085ce182f15" id="r_a07d2ebc7d843be2821ed2085ce182f15"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a07d2ebc7d843be2821ed2085ce182f15">frame_total_reportable</a> (const <a class="el" href="structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html">PassTimingSnapshot</a> &amp;p_snapshot, uint64_t p_resolved_serial, uint64_t p_last_valid_serial)</td></tr>
 <tr class="memitem:a72e19e1d007027f8df1ae6a5ce12a4ad" id="r_a72e19e1d007027f8df1ae6a5ce12a4ad"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a72e19e1d007027f8df1ae6a5ce12a4ad">append_to_dictionary</a> (Dictionary &amp;r_metrics, const <a class="el" href="structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html">PassTimingSnapshot</a> &amp;p_snapshot)</td></tr>
 </table>
 <a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
@@ -412,6 +414,40 @@ Functions</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_serial</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a07d2ebc7d843be2821ed2085ce182f15" name="a07d2ebc7d843be2821ed2085ce182f15"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a07d2ebc7d843be2821ed2085ce182f15">&#9670;&#160;</a></span>frame_total_reportable()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatting::GpuPassTiming::frame_total_reportable </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html">PassTimingSnapshot</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_snapshot</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_resolved_serial</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_last_valid_serial</em></span>&#160;)</td>
         </tr>
       </table>
   </td>

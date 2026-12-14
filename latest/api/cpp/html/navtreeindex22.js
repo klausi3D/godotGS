@@ -1,5 +1,16 @@
 var NAVTREEINDEX22 =
 {
+"gaussian__splat__hlod__tree_8h.html#a92001bc4450b6fc33d9b79a741b9adc4":[2,0,0,0,3,41,6],
+"gaussian__splat__hlod__tree_8h_source.html":[2,0,0,0,3,41],
+"gaussian__splat__manager_8cpp.html":[2,0,0,0,3,42],
+"gaussian__splat__manager_8cpp.html#a1dc1bedaaa68c7c0737a2a1c4408b804":[2,0,0,0,3,42,1],
+"gaussian__splat__manager_8cpp.html#a8cab600c00e305409dbaa012757099f2":[2,0,0,0,3,42,0],
+"gaussian__splat__manager_8h.html":[2,0,0,0,3,43],
+"gaussian__splat__manager_8h_source.html":[2,0,0,0,3,43],
+"gaussian__splat__merge__utils_8cpp.html":[2,0,0,0,3,44],
+"gaussian__splat__merge__utils_8cpp.html#a3002d3560cbc804058caf4e3db322691":[2,0,0,0,3,44,0],
+"gaussian__splat__merge__utils_8h.html":[2,0,0,0,3,45],
+"gaussian__splat__merge__utils_8h.html#a3002d3560cbc804058caf4e3db322691":[2,0,0,0,3,45,2],
 "gaussian__splat__merge__utils_8h_source.html":[2,0,0,0,3,45],
 "gaussian__splat__node__3d_8cpp.html":[2,0,0,0,9,8],
 "gaussian__splat__node__3d_8h.html":[2,0,0,0,9,9],
@@ -238,16 +249,5 @@ var NAVTREEINDEX22 =
 "gs__logger_8h.html#a6c79d404a5e5e59e7412436d690fb958":[2,0,0,0,8,3,14],
 "gs__logger_8h.html#a6e7eb1432e44b7c754581fb1eea2fe57":[2,0,0,0,8,3,38],
 "gs__logger_8h.html#a6fd44ce05e671eb108755872285a0854":[2,0,0,0,8,3,15],
-"gs__logger_8h.html#a72fd4b1f7d7f1fd86f7d5f76f9843088":[2,0,0,0,8,3,32],
-"gs__logger_8h.html#a86dc79afd2b33d0a7c79f6acb253c836":[2,0,0,0,8,3,26],
-"gs__logger_8h.html#a8e8401f90693a96a522d4e868b474b76":[2,0,0,0,8,3,34],
-"gs__logger_8h.html#a99d59edf76f4d77971301869c87aba13":[2,0,0,0,8,3,1],
-"gs__logger_8h.html#a9c8ac38284c0c06663a796d2307b361f":[2,0,0,0,8,3,25],
-"gs__logger_8h.html#aa8ab4bb97bc17f8a76ff208a47e12589":[2,0,0,0,8,3,30],
-"gs__logger_8h.html#aadbfb4a5d567548f85b20044bfe60b85":[2,0,0,0,8,3,31],
-"gs__logger_8h.html#abfebefa5d223970cfe268df2635a905d":[2,0,0,0,8,3,24],
-"gs__logger_8h.html#acfe208da9203bdef9bc6e47beeaf468b":[2,0,0,0,8,3,18],
-"gs__logger_8h.html#ad1f1e915fe65b78d861481f2df6b1804":[2,0,0,0,8,3,29],
-"gs__logger_8h.html#adf2bdd37529e8f3a7bf37a8c237345c6":[2,0,0,0,8,3,41],
-"gs__logger_8h.html#aec161806dfc37341d07e8d4decc1d368":[2,0,0,0,8,3,20]
+"gs__logger_8h.html#a72fd4b1f7d7f1fd86f7d5f76f9843088":[2,0,0,0,8,3,32]
 };
