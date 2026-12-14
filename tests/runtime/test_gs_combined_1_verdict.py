@@ -51,7 +51,7 @@ def _frame(i: int, variant: str) -> dict:
         "shadow_light_faces": {light: {"passes": 4, "cast_passes": 4, "no_caster_passes": 1, "proven_empty_passes": 1}
                                for light in V.SHADOWED_LIGHTS},
         "ledger_bytes": 1_000_000,
-        "device_allocated_bytes": 1_010_000,
+        "device_allocated_bytes": 1_510_000,  # 500,000 of it is Godot's own (device_baseline)
         "ledger_budget_bytes": 2_000_000,
         "silent_truncation_frames": 0,
         "sort_dispatches_frame": 1,
@@ -97,6 +97,8 @@ def passing_record(variant: str = "B") -> dict:
         "gpu_class": "rtx3090", "build_optimized": True,
         "split_screen": None,
         "warmup": {"ready": True, "frames": 40, "msec": 500, "timeout_msec": 240000},
+        "device_baseline": {"stable": True, "frames": 121, "msec": 90, "timeout_msec": 120000, "splat_nodes": 0,
+                            "splat_renderer_alive": 0, "splat_renderer_alive_with_splats": 1, "buffer_bytes": 500_000},
         "serial_before": {"main_view_frame_count": 1999, "engine_frame": 299},
         "frames": [_frame(i, variant) for i in range(600)],
     }
@@ -380,7 +382,7 @@ class PerAssertionTests(unittest.TestCase):
                ("missing", lambda f: f["shadow_rois"]["splat_ground_under_mesh"].__setitem__("shadow_luma", None))],
         "S4": [("value", lambda f: f["shadow_rois"]["splat_object_over_splat_world"].__setitem__("shadow_luma", 0.25)),
                ("missing", lambda f: f.pop("shadow_rois"))],
-        "B1": [("value", lambda f: f["stats"].__setitem__("device_allocated_bytes", 1_030_000)),
+        "B1": [("value", lambda f: f["stats"].__setitem__("device_allocated_bytes", 1_530_000)),
                ("value", lambda f: f["stats"].__setitem__("ledger_budget_bytes", 10)),
                ("value", lambda f: f["stats"].__setitem__("silent_truncation_frames", 1)),
                ("missing", lambda f: f["stats"].pop("ledger_bytes")),
@@ -474,6 +476,103 @@ class PerAssertionTests(unittest.TestCase):
         states, v = _states(passing_record(), log=None)
         self.assertEqual(states["A3"], "live-fail")
         self.assertIn("missing:log", v["assertions"]["A3"]["codes"])
+
+
+class DeviceBaselineTests(unittest.TestCase):
+    """B1 (owner decision 2026-12-14): the ledger against the device bytes less Godot's own, measured without splats."""
+
+    def _b1(self, baseline=None, device=None, ledger=None, drop=()):
+        record = passing_record()
+        record["device_baseline"].update(baseline or {})
+        for key in drop:
+            record["device_baseline"].pop(key)
+        for frame in record["frames"]:
+            if device is not None:
+                frame["stats"]["device_allocated_bytes"] = device
+            if ledger is not None:
+                frame["stats"]["ledger_bytes"] = ledger
+                frame["stats"]["ledger_budget_bytes"] = 2 * ledger
+        states, v = _states(record)
+        return states["B1"], v["assertions"]["B1"]
+
+    def test_a_correct_baseline_passes_and_its_numbers_are_reported(self):
+        state, row = self._b1()
+        self.assertEqual((state, row["codes"]), ("live-pass", []))
+        self.assertEqual({k: row["detail"][k] for k in ("device_bytes", "baseline_bytes", "ledger_bytes", "unexplained_bytes")},
+                         {"device_bytes": 1_510_000, "baseline_bytes": 500_000, "ledger_bytes": 1_000_000, "unexplained_bytes": 10_000})
+
+    def test_the_readable_report_names_the_four_numbers(self):
+        record = passing_record()
+        self.assertIn("Variant B: B1 device 1510000 B - Godot baseline 500000 B - ledger 1000000 B = unexplained 10000 B",
+                      V.markdown_table([_states(record)[1]]))
+        record["device_baseline"]["splat_nodes"] = 1  # Refused: shown, but nothing is subtracted.
+        self.assertIn("Variant B: B1 device 1510000 B - Godot baseline 500000 B - ledger 1000000 B = unexplained missing B",
+                      V.markdown_table([_states(record)[1]]))
+
+    def test_the_tolerance_is_two_percent_of_the_splat_share(self):
+        # 1.9 % and 2.1 % of the share, in both directions. 2 % of the whole device (30,429 B) would let all four pass.
+        self.assertEqual(self._b1(device=1_519_368)[0], "live-pass")
+        self.assertEqual(self._b1(device=1_521_451)[1]["codes"], ["value:ledger_vs_device"])
+        self.assertEqual(self._b1(device=1_500_000, ledger=1_019_000)[0], "live-pass")
+        self.assertEqual(self._b1(device=1_500_000, ledger=1_021_000)[1]["codes"], ["value:ledger_vs_device"])
+
+    def test_every_unusable_baseline_fails_with_its_own_code(self):
+        cases = [
+            ({"buffer_bytes": 0}, (), "value:device_baseline<=0"),
+            ({"buffer_bytes": -5}, (), "value:device_baseline<=0"),
+            ({"buffer_bytes": float("nan")}, (), "missing:device_baseline_bytes"),
+            ({}, ("buffer_bytes",), "missing:device_baseline_bytes"),
+            ({"buffer_bytes": 1_510_000}, (), "value:device_baseline>=device"),
+            ({"buffer_bytes": 2_000_000}, (), "value:device_baseline>=device"),
+            ({"stable": False}, (), "invalid:device_baseline_not_settled"),
+            ({"msec": 120_001}, (), "invalid:device_baseline_not_settled"),
+            ({"splat_nodes": 1}, (), "invalid:device_baseline_with_live_route"),
+            ({"splat_renderer_alive": 1}, (), "invalid:device_baseline_with_live_route"),
+            ({}, ("splat_renderer_alive",), "missing:device_baseline_route_check"),
+            ({}, ("splat_nodes",), "missing:device_baseline_route_check"),
+            # The renderer monitor never read 1: its 0 during the baseline proves nothing.
+            ({"splat_renderer_alive_with_splats": 0}, (), "missing:device_baseline_route_check"),
+            ({"splat_renderer_alive_with_splats": None}, (), "missing:device_baseline_route_check"),
+        ]
+        for baseline, drop, code in cases:
+            with self.subTest(baseline=baseline, drop=drop):
+                state, row = self._b1(baseline, drop=drop)
+                self.assertEqual((state, row["codes"]), ("live-fail", [code]))
+
+    def test_a_missing_baseline_fails(self):
+        for value in (None, 500_000, "absent"):
+            record = passing_record()
+            record["device_baseline"] = value
+            if value == "absent":
+                del record["device_baseline"]
+            states, v = _states(record)
+            self.assertEqual((states["B1"], v["assertions"]["B1"]["codes"]), ("live-fail", ["missing:device_baseline"]))
+
+    def test_the_other_b1_checks_do_not_depend_on_the_baseline(self):
+        record = passing_record()
+        del record["device_baseline"]
+        for frame in record["frames"]:
+            frame["stats"]["silent_truncation_frames"] = 1
+            frame["stats"]["ledger_budget_bytes"] = 10
+        self.assertEqual(_states(record)[1]["assertions"]["B1"]["codes"],
+                         ["missing:device_baseline", "value:ledger_over_budget", "value:silent_truncation_frames"])
+
+    def test_a_route_category_left_out_of_the_ledger_fails(self):
+        # Variant B as measured on 2026-12-14, with the 12,000,000 B of #1697 counted: complete, then without the
+        # compositor scratch (7,864,320 B).
+        numbers = {"baseline": {"buffer_bytes": 18_468_000}, "device": 230_717_424}
+        self.assertEqual(self._b1(ledger=212_246_640, **numbers)[0], "live-pass")
+        self.assertEqual(self._b1(ledger=212_246_640 - 7_864_320, **numbers)[1]["codes"], ["value:ledger_vs_device"])
+
+    def test_an_inflated_baseline_turns_a_complete_ledger_red(self):
+        numbers = {"device": 230_717_424, "ledger": 212_246_640}
+        self.assertEqual(self._b1({"buffer_bytes": 18_468_000 + 7_864_320}, **numbers)[1]["codes"], ["value:ledger_vs_device"])
+
+    def test_known_limit_an_unowned_buffer_in_the_baseline_can_hide_an_equal_gap(self):
+        # Not a wish: the limit of the method. Bytes that no splat node and no renderer owns cannot be told from Godot's,
+        # so an inflation as large as the unexplained bytes (#1697: 12,000,000 B) would hide them.
+        state, _row = self._b1({"buffer_bytes": 18_468_000 + 12_000_000}, device=230_717_424, ledger=200_246_640)
+        self.assertEqual(state, "live-pass")
 
 
 class CoverageTests(unittest.TestCase):
