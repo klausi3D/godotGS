@@ -28,6 +28,9 @@ const STEP := 1.0 / 60.0
 const VIEW_SIZE := Vector2i(1280, 720)
 const WARMUP_TIMEOUT_MSEC := 240_000
 const RUN_TIMEOUT_MSEC := 900_000
+const BASELINE_TIMEOUT_MSEC := 120_000
+const BASELINE_STABLE_FRAMES := 120
+const RENDERER_ALIVE_MONITOR := "gaussian_splatting/telemetry_active"
 const SCREENSHOT_FRAMES := [0, 100, 199, 240, 300, 399, 450, 599]
 
 # Spec keys (ADR 9.3) first, then the PR1b / renderer counters the verdict also reads.
@@ -250,7 +253,8 @@ func _build_character() -> void:
 	mi.skeleton = mi.get_path_to(_skeleton)
 
 
-func _build_scene(world_res: GaussianSplatWorld) -> void:
+# The Godot part of the scene: everything but the splats. B1 measures Godot's own device buffers with exactly this.
+func _build_scene() -> void:
 	_scene = Node3D.new()
 	_scene.name = "GsCombined1"
 	get_root().add_child(_scene)
@@ -269,24 +273,6 @@ func _build_scene(world_res: GaussianSplatWorld) -> void:
 	_camera.far = 1500.0
 	_scene.add_child(_camera)
 	_camera.make_current()
-	_world_node = GaussianSplatWorld3D.new()
-	_world_node.name = "World"
-	_world_node.set_auto_apply_on_ready(false)
-	_world_node.world = world_res
-	_scene.add_child(_world_node)
-	_world_node.apply_world()
-	for kind in range(4):
-		_assets.append(Content.build_asset(kind))
-	for i in range(32):
-		var n := GaussianSplatNode3D.new()
-		n.name = "Object%02d" % i
-		n.set_splat_asset(_assets[i / 8]["asset"])
-		n.transform = Content.object_transform(i, 0.0)
-		# The property is registered as `rendering/cast_shadow`; set("cast_shadow", ...) was a
-		# silent no-op that left every object a non-caster. Use the bound setter; _run checks it.
-		n.set_cast_shadow(true)
-		_scene.add_child(n)
-		_objects.append(n)
 	_build_character()
 	_sun = DirectionalLight3D.new()
 	_sun.shadow_enabled = true
@@ -327,6 +313,66 @@ func _build_scene(world_res: GaussianSplatWorld) -> void:
 	_s3_mesh.position = Content.S3_MESH_CENTER
 	_s3_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_scene.add_child(_s3_mesh)
+
+
+func _add_splats(world_res: GaussianSplatWorld) -> void:
+	_world_node = GaussianSplatWorld3D.new()
+	_world_node.name = "World"
+	_world_node.set_auto_apply_on_ready(false)
+	_world_node.world = world_res
+	_scene.add_child(_world_node)
+	_world_node.apply_world()
+	for kind in range(4):
+		_assets.append(Content.build_asset(kind))
+	for i in range(32):
+		var n := GaussianSplatNode3D.new()
+		n.name = "Object%02d" % i
+		n.set_splat_asset(_assets[i / 8]["asset"])
+		n.transform = Content.object_transform(i, 0.0)
+		# The property is registered as `rendering/cast_shadow`; set("cast_shadow", ...) was a
+		# silent no-op that left every object a non-caster. Use the bound setter; _run checks it.
+		n.set_cast_shadow(true)
+		_scene.add_child(n)
+		_objects.append(n)
+
+
+# 1 while any splat renderer is alive in the process, whether or not a node owns it; 0 when none is; null without the monitor.
+func _splat_renderer_alive() -> Variant:
+	if not Performance.has_custom_monitor(RENDERER_ALIVE_MONITOR):
+		return null
+	return Performance.get_custom_monitor(RENDERER_ALIVE_MONITOR)
+
+
+# B1 (owner decision 2026-12-14): the device buffers Godot holds for this scene, measured in every run before the first
+# splat node exists. Not after the splats are removed: 100 MB (A) and 219 MB (B) of splat buffers were still alive then
+# (RTX 3090, 2026-12-14). Buffers only: device_allocated_bytes counts every device buffer but only the splat route's own
+# textures, so Godot's textures are not in it and must not be subtracted.
+# The scripted inputs move meanwhile. The value counts once it held for BASELINE_STABLE_FRAMES frames, inside a wall-clock
+# bound; a splat node or renderer seen in any of these frames is recorded, and the verdict then refuses the baseline.
+func _measure_device_baseline(rd: RenderingDevice) -> Dictionary:
+	var out := {"stable": false, "frames": 0, "msec": 0, "timeout_msec": BASELINE_TIMEOUT_MSEC, "splat_nodes": 0}
+	var start := Time.get_ticks_msec()
+	var held := 0
+	var last := -1
+	while held < BASELINE_STABLE_FRAMES:
+		var f: int = out["frames"] % FRAMES
+		_apply_inputs(f, f * STEP)
+		await RenderingServer.frame_post_draw
+		out["msec"] = Time.get_ticks_msec() - start
+		if out["msec"] > BASELINE_TIMEOUT_MSEC:
+			return out
+		out["frames"] += 1
+		for type in ["GaussianSplatWorld3D", "GaussianSplatNode3D"]:
+			out["splat_nodes"] = maxi(out["splat_nodes"], get_root().find_children("*", type, true, false).size())
+		var alive: Variant = _splat_renderer_alive()
+		if alive != null:
+			out["splat_renderer_alive"] = maxi(out.get("splat_renderer_alive", 0), int(alive))
+		var bytes := rd.get_memory_usage(RenderingDevice.MEMORY_BUFFERS)
+		held = held + 1 if bytes == last else 0
+		last = bytes
+	out["stable"] = true
+	out["buffer_bytes"] = last
+	return out
 
 
 func _apply_inputs(frame: int, t: float) -> void:
@@ -1029,7 +1075,9 @@ func _run() -> void:
 	if world.has("error"):
 		_fail(world["error"])
 		return
-	_build_scene(world["resource"])
+	_build_scene()
+	var baseline := await _measure_device_baseline(rd)
+	_add_splats(world["resource"])
 	var shadow_light_ids := {"directional": _sun.get_instance().get_id()}
 	for k in range(_omnis.size()):
 		shadow_light_ids["omni_%d" % k] = _omnis[k].get_instance().get_id()
@@ -1077,6 +1125,8 @@ func _run() -> void:
 	if not warm["ready"]:
 		_fail("warm-up not ready within %d ms (%d frames, %d stable): the world and objects never both drew in time" % [WARMUP_TIMEOUT_MSEC, warm["frames"], stable])
 		return
+	# The control of the baseline's renderer check: the same monitor must read 1 now.
+	baseline["splat_renderer_alive_with_splats"] = _splat_renderer_alive()
 	var renderer := _renderer()
 	var frames := []
 	var stats_keys_frame0 := []
@@ -1179,6 +1229,7 @@ func _run() -> void:
 		"objects": {"count": _objects.size(), "assets": 4, "tracers_per_object": Content.TRACERS,
 				"pick_target": Content.PICK_TARGET_INDEX, "interpenetrating": 8},
 		"shader_time_note": "No material in the scene reads TIME and no wind or effector is present; the harness cannot freeze the engine's own shader clock.",
+		"device_baseline": baseline,
 		"warmup": warm,
 		"serial_before": serial_before,
 		"stats_keys_frame0": stats_keys_frame0,
