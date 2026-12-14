@@ -1,5 +1,15 @@
 var NAVTREEINDEX58 =
 {
+"structRasterStats.html#ad1ae2a5ef6bfb6639d8bee017e0ac8e6":[1,0,218,6],
+"structRasterStats.html#ad8f5bdf350c4dab0d14842b1d37db0a4":[1,0,218,31],
+"structRasterStats.html#adca5e258a91741d44a6db9330383e3d7":[1,0,218,19],
+"structRasterStats.html#ae325a160dce4fb4019ab5e3d418acfc8":[1,0,218,29],
+"structRasterStats.html#ae911433f94d5cf087d056680faee54aa":[1,0,218,30],
+"structRasterStats.html#aeb644f520a89a8cbe2484436d15a2f84":[1,0,218,27],
+"structRasterStats.html#aebbbdbdcbeaebb5ccd04af2caffc4562":[1,0,218,24],
+"structRasterStats.html#aefbc8959c2caee04477b4f1b40845102":[1,0,218,35],
+"structRasterStats.html#afc93ce6c92498181eacbe8f54bc4c633":[1,0,218,21],
+"structRasterStats.html#afd4bf85cec9e310c463b17d89632ce4e":[1,0,218,18],
 "structRegionOverrideGPU.html":[1,0,219],
 "structRegionOverrideGPU.html#a60d6682f4c5551062d2fbf8eaffbce61":[1,0,219,3],
 "structRegionOverrideGPU.html#a660a9cca1c434db195aa9b14aa9dba1b":[1,0,219,1],
@@ -239,15 +249,5 @@ var NAVTREEINDEX58 =
 "structResourceOwnerMismatchContract_1_1Inputs.html#a3da395fa16986b846ef8259e1352788b":[1,0,243,0,3],
 "structResourceOwnerMismatchContract_1_1Inputs.html#aa3dd64de1e27b1117b97bd2f31a477c0":[1,0,243,0,0],
 "structSHCompressionMetrics.html":[1,0,251],
-"structSHCompressionMetrics.html#a3e49ff84e5005d26b578e102f0bcc80e":[1,0,251,1],
-"structSHCompressionMetrics.html#a7c8a695faa1a0acec1a11b9a411f53d1":[1,0,251,0],
-"structSHCompressionMetrics.html#a9f9d0156536676ff63fde3e02f6b4a17":[1,0,251,2],
-"structSHCompressionMetrics.html#ad8ab71ece81f1eedf39e3b1ca397ec14":[1,0,251,3],
-"structSHCompressionMetrics.html#add332ab02fcbcff702eb039d7475a82b":[1,0,251,4],
-"structSHConfig.html":[1,0,252],
-"structSHConfig.html#a4a03b4e6b6b4776e5b8c887c6a6d1b87":[1,0,252,3],
-"structSHConfig.html#a53af17e15102e3657bc14e30cbff6b91":[1,0,252,0],
-"structSHConfig.html#a5d1141fe904aa023d4fbef2196ff2b53":[1,0,252,1],
-"structSHConfig.html#a62d49517c1baf3d93a284a8b300359f4":[1,0,252,6],
-"structSHConfig.html#a715d2721e7bc8a40a3d8b29164f2ee7f":[1,0,252,5]
+"structSHCompressionMetrics.html#a3e49ff84e5005d26b578e102f0bcc80e":[1,0,251,1]
 };

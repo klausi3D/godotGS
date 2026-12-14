@@ -70,7 +70,7 @@ var searchData=
   ['workgroup_5fcount_67',['workgroup_count',['../structTilePrefixScanStage_1_1PrefixDispatchContext.html#a7ad0db83795e6771c4c0f678facb7c76',1,'TilePrefixScanStage::PrefixDispatchContext::workgroup_count'],['../structTileRenderer_1_1TilePrefixScanStage_1_1PrefixDispatchContext.html#a23df07676f4c48beb5bd845a8c249298',1,'TileRenderer::TilePrefixScanStage::PrefixDispatchContext::workgroup_count']]],
   ['workgroup_5fcount_5fx_68',['workgroup_count_x',['../structComputeCapabilityProbe.html#a283b5e68ded4b3afe9e656700381a05d',1,'ComputeCapabilityProbe']]],
   ['workgroup_5finvocations_69',['workgroup_invocations',['../structComputeCapabilityProbe.html#ac8de9c8bd99b4e4c592fe593b58a7636',1,'ComputeCapabilityProbe']]],
-  ['workgroup_5fsize_70',['workgroup_size',['../structGPUSortingConfig.html#ab17e20d86eb65760260554d4498d2d54',1,'GPUSortingConfig']]],
+  ['workgroup_5fsize_70',['workgroup_size',['../structGPUSortingConfig.html#ab17e20d86eb65760260554d4498d2d54',1,'GPUSortingConfig::workgroup_size'],['../structgs__hlod__budget_1_1OverlapSort.html#ad9952bf0b11fd1386d6e767c6d75e8e3',1,'gs_hlod_budget::OverlapSort::workgroup_size']]],
   ['workgroup_5fsize_5fpath_71',['WORKGROUP_SIZE_PATH',['../structGPUSortingConfig.html#af454b18663ae946596e21ab5e539c514',1,'GPUSortingConfig']]],
   ['workgroup_5fsize_5fx_72',['workgroup_size_x',['../structComputeCapabilityProbe.html#a7584d5f85cfb159a946da075765ea9a5',1,'ComputeCapabilityProbe']]],
   ['workgroup_5fstride_73',['workgroup_stride',['../structGaussianSplatting_1_1TilePrefixParamsLayout.html#a26596b5970e4a51842d03412e607801e',1,'GaussianSplatting::TilePrefixParamsLayout']]],

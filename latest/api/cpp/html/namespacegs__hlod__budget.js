@@ -2,6 +2,7 @@ var namespacegs__hlod__budget =
 [
     [ "ObjectAdmissionInputs", "structgs__hlod__budget_1_1ObjectAdmissionInputs.html", "structgs__hlod__budget_1_1ObjectAdmissionInputs" ],
     [ "ObjectAdmission", "structgs__hlod__budget_1_1ObjectAdmission.html", "structgs__hlod__budget_1_1ObjectAdmission" ],
+    [ "OverlapSort", "structgs__hlod__budget_1_1OverlapSort.html", "structgs__hlod__budget_1_1OverlapSort" ],
     [ "RouteBudget", "structgs__hlod__budget_1_1RouteBudget.html", "structgs__hlod__budget_1_1RouteBudget" ],
     [ "ClassInputs", "structgs__hlod__budget_1_1ClassInputs.html", "structgs__hlod__budget_1_1ClassInputs" ],
     [ "Classes", "structgs__hlod__budget_1_1Classes.html", "structgs__hlod__budget_1_1Classes" ],
@@ -40,6 +41,8 @@ var namespacegs__hlod__budget =
     [ "max_splats_refusal_reason", "namespacegs__hlod__budget.html#a0c4fdb519ae825118f87dafbef956804", null ],
     [ "next_view_extent", "namespacegs__hlod__budget.html#a2f6732665b60e3691f8647ae3f63022b", null ],
     [ "object_admission_refusal_reason", "namespacegs__hlod__budget.html#a89537781159cf31e1229cba4db8789ce", null ],
+    [ "overlap_bytes_per_record", "namespacegs__hlod__budget.html#ad93f5dc4696956b35d5f160a8e141adc", null ],
+    [ "overlap_storage_bytes", "namespacegs__hlod__budget.html#aefb8ed81a0bb63cf3540e5b5db574961", null ],
     [ "pool_bound_moves", "namespacegs__hlod__budget.html#a2c5e917b15557481b8f68f0e4e6909d4", null ],
     [ "quantize_view_extent", "namespacegs__hlod__budget.html#a35b0bebd033523efb9c8792d99044aa4", null ],
     [ "route_budget", "namespacegs__hlod__budget.html#a4a4a324eaf5f2a515cb5ca578ebd16f9", null ],

@@ -1,5 +1,6 @@
 var NAVTREEINDEX13 =
 {
+"classNodeResidency.html#aa20ed8a2f8e5faa2b4c021d67c674c69":[1,0,188,70],
 "classNodeResidency.html#aa467263f7674d391f9e5afd30a9314ac":[1,0,188,44],
 "classNodeResidency.html#aab72d85d381a0f253954a6b4fa86894a":[1,0,188,41],
 "classNodeResidency.html#aaf233b0bc7efe48bef8de0996c96f618":[1,0,188,67],
@@ -248,6 +249,5 @@ var NAVTREEINDEX13 =
 "classPayloadPageStore_1_1DecoderLease.html":[1,0,201,4],
 "classPayloadPageStore_1_1DecoderLease.html#a1033a15f1656e689c4ec32928e216b18":[1,0,201,4,2],
 "classPayloadPageStore_1_1DecoderLease.html#a1368e2c96810a78f65297328d093fa66":[1,0,201,4,5],
-"classPayloadPageStore_1_1DecoderLease.html#a195b42ed1c04f241ac451662b3f7cfca":[1,0,201,4,8],
-"classPayloadPageStore_1_1DecoderLease.html#a2d6fb4ecce1ee5b29f9950deaf3f91c5":[1,0,201,4,6]
+"classPayloadPageStore_1_1DecoderLease.html#a195b42ed1c04f241ac451662b3f7cfca":[1,0,201,4,8]
 };

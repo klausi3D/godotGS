@@ -7,7 +7,7 @@ var searchData=
   ['radix_4',['RADIX',['../structSortingStrategyConfig.html#a777134502f78b3db1455bda220b35053a74fd9b16d4b2f7b0458f518f6ed9317d',1,'SortingStrategyConfig']]],
   ['radix_20sort_20algorithm_5',['RADIX SORT ALGORITHM',['..//home/runner/work/godotGS/godotGS/modules/gaussian_splatting/renderer/gpu_sorter.cpp#autotoc_md12',1,'']]],
   ['radix_20sort_20implementation_20for_20gaussian_20splatting_6',['GPU Radix Sort Implementation for Gaussian Splatting',['..//home/runner/work/godotGS/godotGS/modules/gaussian_splatting/renderer/gpu_sorter.cpp#autotoc_md10',1,'']]],
-  ['radix_5fbits_7',['radix_bits',['../structGPUSortingConfig.html#a374c312b141cae3b810b08b4c9c4d53c',1,'GPUSortingConfig']]],
+  ['radix_5fbits_7',['radix_bits',['../structGPUSortingConfig.html#a374c312b141cae3b810b08b4c9c4d53c',1,'GPUSortingConfig::radix_bits'],['../structgs__hlod__budget_1_1OverlapSort.html#a4743a74b7165c78548cefa2c4beb0cc2',1,'gs_hlod_budget::OverlapSort::radix_bits']]],
   ['radix_5fbits_5fpath_8',['RADIX_BITS_PATH',['../structGPUSortingConfig.html#a95ffacaf9b6b6b56e05ea073ebe49460',1,'GPUSortingConfig']]],
   ['radix_5fcreate_5fbuffer_9',['RADIX_CREATE_BUFFER',['../gpu__sorter_8cpp.html#acb8109ae62d68f47c0702c9a7217240b',1,'gpu_sorter.cpp']]],
   ['radix_5fmax_5felements_10',['radix_max_elements',['../structSortingStrategyConfig.html#a7bf07de972f33026754a81273032950c',1,'SortingStrategyConfig']]],

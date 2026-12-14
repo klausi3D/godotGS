@@ -1,5 +1,15 @@
 var NAVTREEINDEX59 =
 {
+"structSHCompressionMetrics.html#a7c8a695faa1a0acec1a11b9a411f53d1":[1,0,251,0],
+"structSHCompressionMetrics.html#a9f9d0156536676ff63fde3e02f6b4a17":[1,0,251,2],
+"structSHCompressionMetrics.html#ad8ab71ece81f1eedf39e3b1ca397ec14":[1,0,251,3],
+"structSHCompressionMetrics.html#add332ab02fcbcff702eb039d7475a82b":[1,0,251,4],
+"structSHConfig.html":[1,0,252],
+"structSHConfig.html#a4a03b4e6b6b4776e5b8c887c6a6d1b87":[1,0,252,3],
+"structSHConfig.html#a53af17e15102e3657bc14e30cbff6b91":[1,0,252,0],
+"structSHConfig.html#a5d1141fe904aa023d4fbef2196ff2b53":[1,0,252,1],
+"structSHConfig.html#a62d49517c1baf3d93a284a8b300359f4":[1,0,252,6],
+"structSHConfig.html#a715d2721e7bc8a40a3d8b29164f2ee7f":[1,0,252,5],
 "structSHConfig.html#a99fe2f0357c0793e9ebbff93698c3973":[1,0,252,7],
 "structSHConfig.html#aa534c502c5fdcbe8b5f0a7e39010c5e6":[1,0,252,2],
 "structSHConfig.html#ab79832b105346c731a3a8d8a1d2c7df5":[1,0,252,4],
@@ -239,15 +249,5 @@ var NAVTREEINDEX59 =
 "structStreamingQueuePressureController_1_1PressureSample.html#a46a1c1aea2b9ae6fa780ed3220443f85":[1,0,284,2,7],
 "structStreamingQueuePressureController_1_1PressureSample.html#a5c08989342dc519ec8557b62295ba690":[1,0,284,2,2],
 "structStreamingQueuePressureController_1_1PressureSample.html#a7df7311d5033913ce5f537d05e540d73":[1,0,284,2,8],
-"structStreamingQueuePressureController_1_1PressureSample.html#a9ba9c25f3976b27388661b92e38fe28a":[1,0,284,2,3],
-"structStreamingQueuePressureController_1_1PressureSample.html#aac698d35c68e088e4203918ca76d319b":[1,0,284,2,6],
-"structStreamingQueuePressureController_1_1PressureSample.html#accfbae84a43b0d9186e32f477ad8faa3":[1,0,284,2,9],
-"structStreamingQueuePressureController_1_1PressureSample.html#aeff6a079fab0d65746842b077ad3bfb7":[1,0,284,2,5],
-"structStreamingQueuePressureController_1_1PressureSummary.html":[1,0,284,3],
-"structStreamingQueuePressureController_1_1PressureSummary.html#a00bd5b44988f66efad1ef8868e56a606":[1,0,284,3,8],
-"structStreamingQueuePressureController_1_1PressureSummary.html#a1764ff34141110ffced497caff8f0d27":[1,0,284,3,6],
-"structStreamingQueuePressureController_1_1PressureSummary.html#a2575cb336838638c04a0d92764ffb29a":[1,0,284,3,2],
-"structStreamingQueuePressureController_1_1PressureSummary.html#a47471d3dc37b134118d64859cb7d0110":[1,0,284,3,5],
-"structStreamingQueuePressureController_1_1PressureSummary.html#a76aabf640e8410ad7d02900cb4397d82":[1,0,284,3,4],
-"structStreamingQueuePressureController_1_1PressureSummary.html#aa495b353e0c0ab9e7378c06d8fa2305c":[1,0,284,3,3]
+"structStreamingQueuePressureController_1_1PressureSample.html#a9ba9c25f3976b27388661b92e38fe28a":[1,0,284,2,3]
 };

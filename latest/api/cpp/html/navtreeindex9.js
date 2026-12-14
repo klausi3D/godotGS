@@ -1,5 +1,6 @@
 var NAVTREEINDEX9 =
 {
+"classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aa157d44e1c7cd486f094287860402451":[0,0,12,6,6],
 "classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aa157d44e1c7cd486f094287860402451":[1,0,9,5,6],
 "classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aa3620cc61e799a099386cf1eb6682c69":[0,0,12,6,22],
 "classGaussianSplatting_1_1GaussianAnimationStateMachine.html#aa3620cc61e799a099386cf1eb6682c69":[1,0,9,5,22],
@@ -248,6 +249,5 @@ var NAVTREEINDEX9 =
 "classGaussianSplatting_1_1PainterlyManager.html#aef11e3674f45fcbda9e5af637f9c17c1":[0,0,12,16,1],
 "classGaussianSplatting_1_1PainterlyManager.html#aef11e3674f45fcbda9e5af637f9c17c1":[1,0,9,15,1],
 "classGaussianSplatting_1_1ScopedGpuMarker.html":[0,0,12,31],
-"classGaussianSplatting_1_1ScopedGpuMarker.html":[1,0,9,30],
-"classGaussianSplatting_1_1ScopedGpuMarker.html#a085d64b38dbd277ba70ba5b8759a571f":[0,0,12,31,3]
+"classGaussianSplatting_1_1ScopedGpuMarker.html":[1,0,9,30]
 };

@@ -8,5 +8,6 @@ var structgs__hlod__budget_1_1Classes =
     [ "o", "structgs__hlod__budget_1_1Classes.html#a5896b31c20f3c27281e312d232e578c2", null ],
     [ "objects_fit", "structgs__hlod__budget_1_1Classes.html#ae19dbf3803070a88aaf52cad3c550216", null ],
     [ "overlap", "structgs__hlod__budget_1_1Classes.html#afe1a4541e73d20929c0e65018a38ff5a", null ],
+    [ "overlap_records", "structgs__hlod__budget_1_1Classes.html#ab565f1c61b4cc75a0a851bc0c6a60c0f", null ],
     [ "w", "structgs__hlod__budget_1_1Classes.html#acbd72efc031bba7131bff8cd5151023d", null ]
 ];

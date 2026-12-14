@@ -1,5 +1,9 @@
 var NAVTREEINDEX21 =
 {
+"functions_l.html":[1,3,0,12],
+"functions_m.html":[1,3,0,13],
+"functions_n.html":[1,3,0,14],
+"functions_o.html":[1,3,0,15],
 "functions_p.html":[1,3,0,16],
 "functions_q.html":[1,3,0,17],
 "functions_r.html":[1,3,0,18],
@@ -245,9 +249,5 @@ var NAVTREEINDEX21 =
 "gaussian__splat__merge__utils_8cpp.html":[2,0,0,0,3,44],
 "gaussian__splat__merge__utils_8cpp.html#a3002d3560cbc804058caf4e3db322691":[2,0,0,0,3,44,0],
 "gaussian__splat__merge__utils_8h.html":[2,0,0,0,3,45],
-"gaussian__splat__merge__utils_8h.html#a3002d3560cbc804058caf4e3db322691":[2,0,0,0,3,45,2],
-"gaussian__splat__merge__utils_8h_source.html":[2,0,0,0,3,45],
-"gaussian__splat__node__3d_8cpp.html":[2,0,0,0,9,8],
-"gaussian__splat__node__3d_8h.html":[2,0,0,0,9,9],
-"gaussian__splat__node__3d_8h.html#a019510ceebc65d72facc5fa62295d64c":[2,0,0,0,9,9,2]
+"gaussian__splat__merge__utils_8h.html#a3002d3560cbc804058caf4e3db322691":[2,0,0,0,3,45,2]
 };

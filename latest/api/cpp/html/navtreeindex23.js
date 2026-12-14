@@ -1,5 +1,9 @@
 var NAVTREEINDEX23 =
 {
+"gs__logger_8h.html#af1875d070365d9a9522241bb8cb2b82a":[2,0,0,0,8,3,40],
+"gs__logger_8h.html#af8193eeb45db057c8ff3cd05a416eea7":[2,0,0,0,8,3,8],
+"gs__logger_8h.html#afbffb1c36826db6d14a74f4f98b04c73":[2,0,0,0,8,3,6],
+"gs__logger_8h.html#afc4be8e663e95990b3f91226b129e5d6":[2,0,0,0,8,3,4],
 "gs__logger_8h_source.html":[2,0,0,0,8,3],
 "gs__payload__page__store_8cpp.html":[2,0,0,0,6,18],
 "gs__payload__page__store_8h.html":[2,0,0,0,6,19],
@@ -245,9 +249,5 @@ var NAVTREEINDEX23 =
 "namespaceGaussianRenderRouteLabels.html#a5c2192f6c2c76c4123714043d664b8ed":[0,0,8,4],
 "namespaceGaussianRenderRouteLabels.html#a7c7835b2dbd1b3ec413490c6c8c5e79c":[0,0,8,2],
 "namespaceGaussianRenderRouteLabels.html#aa7575999894e0a33b05d7f265cf0ad5b":[0,0,8,1],
-"namespaceGaussianRenderRouteLabels.html#aee57c25563d34135764e8001a376362f":[0,0,8,6],
-"namespaceGaussianRenderRouteLabels.html#afed255357ea6477a01b4a5a29b831320":[0,0,8,3],
-"namespaceGaussianRenderState.html":[0,0,9],
-"namespaceGaussianRenderState.html#a4218918624f7d386c4ccda75fefab934":[0,0,9,6],
-"namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8":[0,0,9,5]
+"namespaceGaussianRenderRouteLabels.html#aee57c25563d34135764e8001a376362f":[0,0,8,6]
 };

@@ -267,6 +267,7 @@ var annotated_dup =
     [ "gs_hlod_budget", "namespacegs__hlod__budget.html", [
       [ "ObjectAdmissionInputs", "structgs__hlod__budget_1_1ObjectAdmissionInputs.html", "structgs__hlod__budget_1_1ObjectAdmissionInputs" ],
       [ "ObjectAdmission", "structgs__hlod__budget_1_1ObjectAdmission.html", "structgs__hlod__budget_1_1ObjectAdmission" ],
+      [ "OverlapSort", "structgs__hlod__budget_1_1OverlapSort.html", "structgs__hlod__budget_1_1OverlapSort" ],
       [ "RouteBudget", "structgs__hlod__budget_1_1RouteBudget.html", "structgs__hlod__budget_1_1RouteBudget" ],
       [ "ClassInputs", "structgs__hlod__budget_1_1ClassInputs.html", "structgs__hlod__budget_1_1ClassInputs" ],
       [ "Classes", "structgs__hlod__budget_1_1Classes.html", "structgs__hlod__budget_1_1Classes" ],

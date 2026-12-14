@@ -433,6 +433,7 @@ var hierarchy =
     [ "GaussianSplatting::OverlapFrameSizingPlan", "structGaussianSplatting_1_1OverlapFrameSizingPlan.html", null ],
     [ "GaussianSplatting::OverlapMeasurementDecision", "structGaussianSplatting_1_1OverlapMeasurementDecision.html", null ],
     [ "GaussianSplatting::OverlapOverflowRecoveryPlan", "structGaussianSplatting_1_1OverlapOverflowRecoveryPlan.html", null ],
+    [ "gs_hlod_budget::OverlapSort", "structgs__hlod__budget_1_1OverlapSort.html", null ],
     [ "gs_hlod_bundle::OverlapWorldNeed", "structgs__hlod__bundle_1_1OverlapWorldNeed.html", null ],
     [ "gs_shadow_refresh::Owner", "structgs__shadow__refresh_1_1Owner.html", null ],
     [ "OwnerMismatchRemediationResult", "structOwnerMismatchRemediationResult.html", null ],

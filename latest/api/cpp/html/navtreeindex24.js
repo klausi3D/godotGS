@@ -1,5 +1,9 @@
 var NAVTREEINDEX24 =
 {
+"namespaceGaussianRenderRouteLabels.html#afed255357ea6477a01b4a5a29b831320":[0,0,8,3],
+"namespaceGaussianRenderState.html":[0,0,9],
+"namespaceGaussianRenderState.html#a4218918624f7d386c4ccda75fefab934":[0,0,9,6],
+"namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8":[0,0,9,5],
 "namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8a696b031073e74bf2cb98e5ef201d4aa3":[0,0,9,5,0],
 "namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8a90ae77b86c2fd923765b3e1b4387c0f0":[0,0,9,5,2],
 "namespaceGaussianRenderState.html#ad57abd2c957c18ec4a26fa4e3a8525f8ac3abe2d624ac2d94e566153de21487b8":[0,0,9,5,1],
@@ -245,9 +249,5 @@ var NAVTREEINDEX24 =
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a4ffc67a68b8925149693e1a00a59ca34":[0,0,12,3,2,35],
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a5a7e3ce8ee3bf84cabaf9342be406430":[0,0,12,3,2,38],
 "namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a5c4b11e1cc9b7afe030e36835633e937":[0,0,12,3,2,5],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a5edb6899c0a971d30309ccdfb9700a06":[0,0,12,3,2,30],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a60bbf0e190333694b41e97a90cb5be02":[0,0,12,3,2,22],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a61f3f87090a8ab59b5c46ea0c69e314d":[0,0,12,3,2,2],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a6386a9b14d2690399ae605edec288fdc":[0,0,12,3,2,4],
-"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a6fa04fa21577fa8db83340582680b870":[0,0,12,3,2,13]
+"namespaceGaussianSplatting_1_1InstancePipelineContract.html#a22ab67c6e269cc32bac91c96e8b30f76a5edb6899c0a971d30309ccdfb9700a06":[0,0,12,3,2,30]
 };

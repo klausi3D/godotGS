@@ -938,6 +938,7 @@ Engine Integration</h2></td></tr>
 <tr class="memitem:ad40bb384b372efcc68e3acac83fe1de2" id="r_ad40bb384b372efcc68e3acac83fe1de2"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad40bb384b372efcc68e3acac83fe1de2">prepare_hlod_light_views</a> (const <a class="el" href="structgs__light__view__cut_1_1FrameCascades.html">gs_light_view_cut::FrameCascades</a> &amp;p_frame)</td></tr>
 <tr class="memitem:a563d33c4e86e139a319594bb82cb14ba" id="r_a563d33c4e86e139a319594bb82cb14ba"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html">GaussianRenderFacadeState::ResourceState::HlodLightViewCut</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a563d33c4e86e139a319594bb82cb14ba">find_hlod_light_view_cut</a> (uint64_t p_light, uint32_t p_cascade) const</td></tr>
 <tr class="memitem:a1a21a4f01394edb89ba9dcacb2cb32cd" id="r_a1a21a4f01394edb89ba9dcacb2cb32cd"><td class="memItemLeft" align="right" valign="top">real_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1a21a4f01394edb89ba9dcacb2cb32cd">hlod_world_row_displacement_margin</a> () const</td></tr>
+<tr class="memitem:aa938ec567200adccab9e550bbaf908cd" id="r_aa938ec567200adccab9e550bbaf908cd"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa938ec567200adccab9e550bbaf908cd">hlod_light_view_physical_budget</a> () const</td></tr>
 <tr class="memitem:a651af705d5157aef778bd0bf5cf09d9c" id="r_a651af705d5157aef778bd0bf5cf09d9c"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structGaussianSplatRenderer_1_1ShadowRenderResult.html">ShadowRenderResult</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a651af705d5157aef778bd0bf5cf09d9c">get_last_shadow_render_result</a> () const</td></tr>
 <tr class="memitem:a26c1e3f3502f533d7f460706910d9fc5" id="r_a26c1e3f3502f533d7f460706910d9fc5"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a26c1e3f3502f533d7f460706910d9fc5">render_for_view</a> (const Transform3D &amp;p_world_to_camera_transform, const Projection &amp;p_cam_projection, RID p_render_target, const Size2i &amp;p_viewport_size) override</td></tr>
 <tr class="memdesc:a26c1e3f3502f533d7f460706910d9fc5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Renders splats for a specific camera view.  <br /></td></tr>
@@ -8579,6 +8580,23 @@ Usage</h2>
       <table class="memname">
         <tr>
           <td class="memname"><a class="el" href="structgs__shadow__light__view_1_1Caps.html">gs_shadow_light_view::Caps</a> GaussianSplatRenderer::hlod_light_view_caps </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa938ec567200adccab9e550bbaf908cd" name="aa938ec567200adccab9e550bbaf908cd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa938ec567200adccab9e550bbaf908cd">&#9670;&#160;</a></span>hlod_light_view_physical_budget()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatRenderer::hlod_light_view_physical_budget </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>
