@@ -139,7 +139,7 @@ ASSERTIONS: Tuple[Tuple[str, str, int, str], ...] = (
     ("S2", "shadows", FAMILY_MIN_FRAMES, "mesh floor under a splat object: receiver ROI luminance ratio <= 0.6"),
     ("S3", "shadows", FAMILY_MIN_FRAMES, "splat ground under a mesh: receiver ROI luminance ratio <= 0.6"),
     ("S4", "shadows", FAMILY_MIN_FRAMES, "splat object over the splat world: receiver ROI luminance ratio <= 0.6"),
-    ("B1", "budget", FAMILY_MIN_FRAMES, "ledger sum equals device allocation within 2 %, within budget, silent_truncation_frames == 0"),
+    ("B1", "budget", FAMILY_MIN_FRAMES, "ledger sum equals the device allocation less Godot's measured baseline within 2 %, within budget, silent_truncation_frames == 0"),
     ("T1", "stability", FROZEN_SEGMENT_FRAMES, "120-frame frozen segment, TAA off: 0 frames differ from the first; input digests equal"),
     ("P1", "performance", FAMILY_MIN_FRAMES, "frame-coherent p95 against GR-15 (report-only)"),
     ("P2", "performance", FAMILY_MIN_FRAMES, "frame-coherent p99 against GR-15 (report-only)"),
@@ -600,16 +600,67 @@ def _make_s_eval(setup_id: str) -> FrameEval:
     return _eval
 
 
-def _eval_b1(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str]]:
+def b1_baseline(record: Dict[str, Any]) -> Tuple[Optional[float], List[str]]:
+    """Godot's own device buffers, measured in this run before the first splat node (owner decision 2026-12-14).
+
+    Returns the bytes, or None with the reasons the measurement cannot be used. Splat memory alive while it was
+    measured would be subtracted from the device side and hide itself, so any splat node or renderer refuses it. The
+    renderer check is itself checked: the same monitor must have read 1 once the splats were there. What this cannot
+    see is a splat buffer that no node and no renderer owns.
+    """
+    base = record.get("device_baseline")
+    if not isinstance(base, dict):
+        return None, ["missing:device_baseline"]
     codes: List[str] = []
+    msec, bound = _number(base.get("msec")), _number(base.get("timeout_msec"))
+    if base.get("stable") is not True or msec is None or bound is None or msec > bound:
+        codes.append("invalid:device_baseline_not_settled")
+    nodes, alive = _number(base.get("splat_nodes")), _number(base.get("splat_renderer_alive"))
+    if nodes is None or alive is None or _number(base.get("splat_renderer_alive_with_splats")) != 1:
+        codes.append("missing:device_baseline_route_check")
+    if (nodes is not None and nodes != 0) or (alive is not None and alive != 0):
+        codes.append("invalid:device_baseline_with_live_route")
+    value = _number(base.get("buffer_bytes"))
+    if value is None:
+        codes.append("missing:device_baseline_bytes")
+    elif value <= 0:
+        codes.append("value:device_baseline<=0")
+    return (None if codes else value), codes
+
+
+def _b1_detail(record: Dict[str, Any], frames, fresh) -> Dict[str, Any]:
+    """The B1 numbers of the fresh frame with the largest unexplained rest. A refused baseline is shown, with no rest."""
+    usable, _codes = b1_baseline(record)
+    base = record.get("device_baseline")
+    raw = _number(base.get("buffer_bytes")) if isinstance(base, dict) else None
+    worst: Dict[str, Any] = {"device_bytes": None, "baseline_bytes": raw, "ledger_bytes": None, "unexplained_bytes": None}
+    for frame, ok in zip(frames, fresh):
+        if not ok:
+            continue
+        ledger, lcode = _stat_number(frame, "ledger_bytes")
+        device, dcode = _stat_number(frame, "device_allocated_bytes")
+        if lcode or dcode:
+            continue
+        rest = None if usable is None else device - usable - ledger
+        if worst["device_bytes"] is None or (rest is not None and abs(rest) > abs(worst["unexplained_bytes"])):
+            worst.update(device_bytes=device, ledger_bytes=ledger, unexplained_bytes=rest)
+    return worst
+
+
+def _eval_b1(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str]]:
+    baseline, codes = b1_baseline(record)
     ledger, lcode = _stat_number(frame, "ledger_bytes")
     device, dcode = _stat_number(frame, "device_allocated_bytes")
     budget, bcode = _stat_number(frame, "ledger_budget_bytes")
     for c in (lcode, dcode, bcode):
         if c:
             codes.append(c)
-    if not (lcode or dcode):
-        if device <= 0 or abs(ledger - device) > B1_LEDGER_TOLERANCE * device:
+    if not dcode and baseline is not None and baseline >= device:
+        codes.append("value:device_baseline>=device")
+    elif not (lcode or dcode) and baseline is not None:
+        # 2 % of the splat share, so the tolerance does not grow with Godot's buffers.
+        share = device - baseline
+        if abs(ledger - share) > B1_LEDGER_TOLERANCE * share:
             codes.append("value:ledger_vs_device")
     if not (lcode or bcode) and ledger > budget:
         codes.append("value:ledger_over_budget")
@@ -848,6 +899,8 @@ def evaluate_assertions(record: Dict[str, Any], log_text: Optional[str]) -> Dict
             evaluated, codes, detail = _eval_v1(record, frames, fresh)
         else:  # pragma: no cover - registry and dispatch are tested to match
             raise AssertionError(aid)
+        if aid == "B1":
+            detail.update(_b1_detail(record, frames, fresh))
         if aid == "A3":
             codes = sorted(set(codes) | set(_log_codes(log_text)))
         if aid == "A6":
@@ -1160,6 +1213,11 @@ def markdown_table(verdicts: Sequence[Dict[str, Any]]) -> str:
         fr = v.get("freshness") or {}
         lines.append(f"Variant {v['variant']}: fresh frames {fr.get('fresh_frames')}/{fr.get('required')} "
                      f"(serial {fr.get('serial_key')}, stale {fr.get('stale_frames')})")
+        b1 = v["assertions"]["B1"]["detail"]
+        shown = {k: "missing" if b1.get(k) is None else f"{b1[k]:.0f}"
+                 for k in ("device_bytes", "baseline_bytes", "ledger_bytes", "unexplained_bytes")}
+        lines.append(f"Variant {v['variant']}: B1 device {shown['device_bytes']} B - Godot baseline {shown['baseline_bytes']} B "
+                     f"- ledger {shown['ledger_bytes']} B = unexplained {shown['unexplained_bytes']} B")
     return "\n".join(lines)
 
 
