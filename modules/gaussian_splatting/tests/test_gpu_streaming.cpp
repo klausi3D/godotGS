@@ -160,7 +160,7 @@ struct WorldBackedRendererHarness {
 
     bool setup(const Ref<GaussianData> &data, bool include_static_chunk = false,
             const Vector<GaussianSplatRenderer::StaticChunk> &static_chunks = Vector<GaussianSplatRenderer::StaticChunk>(),
-            bool p_streamed = false) {
+            bool p_streamed = false, int p_max_splats = 0) {
         tree = SceneTree::get_singleton();
         if (tree == nullptr) {
             return false;
@@ -190,6 +190,9 @@ struct WorldBackedRendererHarness {
                 return false;
             }
             world = streamed->world;
+        }
+        if (p_max_splats > 0) {
+            world_node->set_max_splat_count(p_max_splats);
         }
         world_node->set_world(world);
         world_node->apply_world();
@@ -795,29 +798,117 @@ void _snapshot_sh_reader_thread(void *p_userdata) {
 // harness MemoryStream batch ("*MemoryStream*][RequiresGPU]*") selects them and the headless
 // lanes, which exclude [RequiresGPU], do not.
 TEST_CASE("[GaussianSplatting][MemoryStream][RequiresGPU] GPU Memory Stream Initialization") {
-    Ref<GaussianMemoryStream> stream;
-    stream.instantiate();
-
-    // Test initialization without RenderingDevice (should fail)
-    Error err = stream->initialize(nullptr, 100000, 256);
-    CHECK(err == ERR_INVALID_PARAMETER);
-
-    RenderingDevice *rd = RenderingDevice::get_singleton();
-    if (!rd) {
-        FAIL("RenderingDevice::get_singleton() is null: this [RequiresGPU] case runs in the GPU harness MemoryStream batch, which provides it.");
+    if (GaussianMemoryStream::test_buffer_count() != 3) {
+        FAIL("The standalone uploader must own three buffers");
         return;
     }
+    // Use an isolated device: its deferred-free byte counter must return to the
+    // exact baseline, without other renderer allocations racing this assertion.
+    struct LocalDevice {
+        RenderingDevice *rd = gs_test_create_local_rendering_device();
+        ~LocalDevice() { if (rd) memdelete(rd); }
+    } device;
+    RenderingDevice *rd = device.rd;
+    if (!rd) {
+        FAIL("No local RenderingDevice: the MemoryStream GPU batch must provide one");
+        return;
+    }
+    const auto drain_frees = [&]() {
+        // Synchronous local-device submissions drain every deferred-free slot.
+        for (uint32_t frame = 0; frame <= rd->get_frame_delay(); ++frame) {
+            rd->submit();
+            rd->sync();
+        }
+    };
+    const uint64_t baseline_bytes = rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS);
+    Ref<RenderDeviceManager> owner;
+    owner.instantiate();
+    const Error owner_error = owner->initialize(rd);
+    if (owner_error != OK) {
+        FAIL("Local resource owner could not initialize: ", owner_error);
+        return;
+    }
+    Ref<GaussianMemoryStream> stream;
+    stream.instantiate();
+    stream->set_device_manager(owner);
 
-    {
-        // Test valid initialization
-        err = stream->initialize(rd, 100000, 256);
-        CHECK(err == OK);
+    ERR_PRINT_OFF;
+    const Error null_error = stream->initialize(nullptr, 8192, 1);
+    ERR_PRINT_ON;
+    CHECK(null_error == ERR_INVALID_PARAMETER);
 
-        // Verify initialization
-        CHECK(stream->get_max_gaussians() == 100000);
+    // Every partial-init boundary, including failure before the first RID.
+    for (int fail_after = 0; fail_after < GaussianMemoryStream::test_buffer_count(); ++fail_after) {
+        stream->test_fail_buffer_allocation_after(fail_after);
+        ERR_PRINT_OFF;
+        const Error error = stream->initialize(rd, 8192, 1);
+        ERR_PRINT_ON;
+        CHECK(error == ERR_OUT_OF_MEMORY);
+        CHECK(stream->get_stats().pool_hits == uint32_t(fail_after));
+        CHECK(stream->get_allocated_memory_mb() == 0);
+        CHECK(stream->test_pool_used_bytes() == 0);
+        CHECK(stream->test_pool_block_count() == 0);
+        CHECK(stream->get_upload_owner_thread() == Thread::UNASSIGNED_ID);
+        for (int slot = 0; slot < GaussianMemoryStream::test_buffer_count(); ++slot) {
+            CHECK_FALSE(stream->test_buffer_rid(slot).is_valid());
+        }
+        CHECK(owner->get_tracked_owned_resource_count() == 0);
+        stream->compact_memory();
+        drain_frees();
+        CHECK(rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS) == baseline_bytes);
+
+        // The failure is one-shot. Recovery must allocate three real RIDs and
+        // carry a payload, not merely report success after doing nothing.
+        const Error recovered = stream->initialize(rd, 8192, 1);
+        if (recovered != OK) {
+            FAIL("Memory stream did not recover after allocation failure: ", recovered);
+            return;
+        }
+        CHECK(stream->get_max_gaussians() == 8192);
         CHECK(stream->get_allocated_memory_mb() > 0);
-
+        CHECK(owner->get_tracked_owned_resource_count() == 3);
+        RID retained[3];
+        for (int slot = 0; slot < GaussianMemoryStream::test_buffer_count(); ++slot) {
+            retained[slot] = stream->test_buffer_rid(slot);
+            if (!retained[slot].is_valid() || owner->get_resource_owner(retained[slot], nullptr) != rd) {
+                FAIL("Recovered buffer must be valid and owned by the isolated test device");
+                return;
+            }
+            CHECK(retained[slot].is_valid());
+        }
+        ERR_PRINT_OFF;
+        const Error duplicate = stream->initialize(rd, 16384, 1);
+        ERR_PRINT_ON;
+        CHECK(duplicate == ERR_ALREADY_IN_USE);
+        CHECK(stream->get_max_gaussians() == 8192);
+        for (int slot = 0; slot < GaussianMemoryStream::test_buffer_count(); ++slot) {
+            CHECK(stream->test_buffer_rid(slot) == retained[slot]);
+        }
+        const LocalVector<Gaussian> payload = create_test_gaussians(8);
+        const Error uploaded = stream->stream_gaussians_immediate(payload);
+        CHECK(uploaded == OK);
+        const RID current = stream->get_current_gpu_buffer();
+        if (uploaded != OK || !current.is_valid()) {
+            FAIL("Recovered stream did not publish its uploaded buffer");
+            return;
+        }
+        const Vector<uint8_t> bytes = rd->buffer_get_data(current, 0, payload.size() * sizeof(PackedGaussian));
+        if (bytes.size() != int(payload.size() * sizeof(PackedGaussian))) {
+            FAIL("Recovered stream payload readback has the wrong size");
+            return;
+        }
+        const PackedGaussian *packed = reinterpret_cast<const PackedGaussian *>(bytes.ptr());
+        for (uint32_t i = 0; i < payload.size(); ++i) {
+            CHECK(packed[i].position[0] == doctest::Approx(payload[i].position.x));
+            CHECK(packed[i].position[1] == doctest::Approx(payload[i].position.y));
+            CHECK(packed[i].position[2] == doctest::Approx(payload[i].position.z));
+        }
         stream->shutdown();
+        stream->shutdown();
+        stream->compact_memory();
+        CHECK(owner->get_tracked_owned_resource_count() == 0);
+        drain_frees();
+        CHECK(rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS) == baseline_bytes);
     }
 }
 
@@ -864,6 +955,18 @@ TEST_CASE("[GPU Memory Stream] Triple Buffering") {
 }
 
 TEST_CASE("[GPU Memory Stream] Memory Pool Allocation") {
+    // Empty and shut-down streams have no accounting blocks. Compaction must
+    // not underflow size()-1 and index an empty LocalVector (#1637).
+    Ref<GaussianMemoryStream> empty_stream;
+    empty_stream.instantiate();
+    empty_stream->compact_memory();
+    empty_stream->shutdown();
+    empty_stream->shutdown();
+    empty_stream->compact_memory();
+    CHECK(empty_stream->test_pool_block_count() == 0);
+    CHECK(empty_stream->test_pool_used_bytes() == 0);
+    CHECK(empty_stream->get_upload_owner_thread() == Thread::UNASSIGNED_ID);
+
     // Test memory pool functionality
     GaussianMemoryStream::MemoryPool pool;
     pool.total_size = 1024 * 1024; // 1MB
@@ -3857,7 +3960,7 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streame
     CHECK(static_chunks[1].indices[0] == chunk_size);
     CHECK(static_chunks[0].bounds.get_end().x < static_chunks[1].bounds.position.x);
     WorldBackedRendererHarness harness;
-    if (!harness.setup(data, false, static_chunks, true)) {
+    if (!harness.setup(data, false, static_chunks, true, chunk_size)) {
         FAIL("World-backed renderer unavailable: ", harness.failure);
         return;
     }
@@ -3867,6 +3970,11 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streame
         harness.teardown();
         return;
     }
+
+    const auto initial_plan = renderer->build_frame_backend_plan(true);
+    CHECK_FALSE(initial_plan.prefer_resident_backend);
+    CHECK_FALSE(initial_plan.runtime_policy.preserve_source_fidelity);
+    CHECK(initial_plan.runtime_policy.runtime_budget_splats == chunk_size);
 
     // Keep this regression deterministic by disabling Stage-B filters for the baseline.
     renderer->set_frustum_culling(false);
@@ -3893,7 +4001,8 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streame
     render_data.render_buffers = Ref<RenderSceneBuffersRD>();
     const auto streamed_content = TestGaussianSplatting::gs_pump_until([&]() {
         renderer->render_scene_instance(&render_data);
-        return renderer->has_rendered_content() && renderer->get_visible_splat_count() == chunk_size;
+        const bool rendered = renderer->has_rendered_content() && renderer->get_visible_splat_count() == chunk_size;
+        return TestGaussianSplatting::gs_end_real_frame(primary_device) && rendered;
     });
     if (!streamed_content.ready()) {
         FAIL("The non-zero streaming chunk did not become visible ", streamed_content.describe(),
@@ -3902,6 +4011,35 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streame
     }
 
     CHECK(renderer->has_rendered_content());
+    CHECK(renderer->get_visible_splat_count() == chunk_size);
+
+    // Raising the draw budget must not discard the real streaming runtime or
+    // its resident atlas merely because a diagnostics proxy had a smaller cap.
+    const Ref<GaussianStreamingSystem> retained_system = renderer->get_streaming_state().current_streaming_system;
+    if (retained_system.is_null()) {
+        FAIL("Rendered chunk has no owning streaming system");
+        return;
+    }
+    const RID retained_atlas = renderer->get_instance_pipeline_buffers().atlas_gaussian_buffer;
+    CHECK(retained_atlas.is_valid());
+    const auto before_growth = renderer->get_monitor_streaming_snapshot();
+    CHECK_FALSE(before_growth.memory_stream_valid);
+    CHECK(int64_t(before_growth.streaming_analytics.get("upload_bytes_total", int64_t(-1))) > 0);
+    renderer->set_max_splats(total_gaussians);
+    const auto grown_plan = renderer->build_frame_backend_plan(true);
+    CHECK(grown_plan.runtime_policy.runtime_budget_splats == total_gaussians);
+    const auto grown = TestGaussianSplatting::gs_pump_until([&]() {
+        renderer->render_scene_instance(&render_data);
+        const bool ready = renderer->has_rendered_content() &&
+                renderer->get_instance_pipeline_buffers().max_visible_splats == total_gaussians;
+        return TestGaussianSplatting::gs_end_real_frame(primary_device) && ready;
+    });
+    if (!grown.ready()) {
+        FAIL("Streaming draw budget did not grow ", grown.describe());
+        return;
+    }
+    CHECK(renderer->get_streaming_state().current_streaming_system == retained_system);
+    CHECK(renderer->get_instance_pipeline_buffers().atlas_gaussian_buffer == retained_atlas);
     CHECK(renderer->get_visible_splat_count() == chunk_size);
 
     harness.teardown();
@@ -4180,24 +4318,60 @@ TEST_CASE("[Streaming Pipeline][RequiresGPU] Reported streaming VRAM total folds
         return;
     }
 
-    Ref<GaussianStreamingSystem> system;
-    system.instantiate();
-    system->initialize_with_device(create_test_gaussian_data(GaussianStreamingSystem::CHUNK_SIZE), rd);
-    if (!system->is_runtime_ready()) {
-        FAIL("Streaming runtime did not become ready on the harness RenderingDevice.");
-        return;
+    SUBCASE("Persistent atlas allocation is included before any upload") {
+        Ref<GaussianStreamingSystem> system;
+        system.instantiate();
+        system->initialize_with_device(create_test_gaussian_data(GaussianStreamingSystem::CHUNK_SIZE), rd);
+        if (!system->is_runtime_ready()) {
+            FAIL("Streaming runtime did not become ready on the harness RenderingDevice.");
+            return;
+        }
+
+        // The persistent storage buffer is allocated at init even before any chunk
+        // payload is uploaded. It is the single largest streaming VRAM allocation,
+        // so the reported total must account for the whole allocation, not just the
+        // (currently zero) loaded payload. Regression guard for the under-count:
+        // pre-fix get_vram_usage() returned only the auxiliary overhead here.
+        const uint32_t persistent_bytes = system->_test_get_persistent_buffer_size();
+        REQUIRE(persistent_bytes > 0u);
+        const uint64_t reported = system->get_vram_usage();
+        CHECK(reported >= uint64_t(persistent_bytes));
+        CHECK(reported > 0u);
     }
 
-    // The persistent storage buffer is allocated at init even before any chunk
-    // payload is uploaded. It is the single largest streaming VRAM allocation,
-    // so the reported total must account for the whole allocation, not just the
-    // (currently zero) loaded payload. Regression guard for the under-count:
-    // pre-fix get_vram_usage() returned only the auxiliary overhead here.
-    const uint32_t persistent_bytes = system->_test_get_persistent_buffer_size();
-    REQUIRE(persistent_bytes > 0u);
-    const uint64_t reported = system->get_vram_usage();
-    CHECK(reported >= uint64_t(persistent_bytes));
-    CHECK(reported > 0u);
+    SUBCASE("Renderer data initialization allocates no diagnostics triple buffer") {
+        const Ref<GaussianData> data = create_test_gaussian_data(GaussianStreamingSystem::CHUNK_SIZE);
+        const Ref<GaussianSplatWorld> world = make_world_resource(data, true);
+        GsTestStreamedWorld streamed(world);
+        if (!streamed.failure.is_empty()) {
+            FAIL("File-backed world fixture failed: ", streamed.failure);
+            return;
+        }
+        Ref<GaussianSplatRenderer> renderer;
+        renderer.instantiate(rd);
+        renderer->initialize();
+        const Ref<RenderDeviceManager> owner = renderer->get_subsystem_state().device_manager;
+        if (!renderer->get_resource_state().gpu_resources_initialized || owner.is_null()) {
+            FAIL("Renderer resources and their owner must initialize on the harness device");
+            return;
+        }
+        const uint32_t owned_before = owner->get_tracked_owned_resource_count();
+        const Error accepted = renderer->set_file_backed_payload_source(streamed.world->get_chunk_payload_source());
+        CHECK(accepted == OK);
+        const auto snapshot = renderer->get_monitor_streaming_snapshot();
+        CHECK(snapshot.has_streaming_system);
+        CHECK(snapshot.runtime_ready);
+        CHECK(snapshot.buffer_capacity_splats > 0);
+        CHECK_FALSE(snapshot.memory_stream_valid);
+        // The actual atlas belongs to GaussianStreamingSystem. The old renderer
+        // path added three GMS-owned buffers to this manager at set-data time.
+        CHECK(owner->get_tracked_owned_resource_count() == owned_before);
+        renderer->set_async_upload_enabled(false);
+        CHECK_FALSE(renderer->get_async_upload_enabled());
+        renderer->set_async_upload_enabled(true);
+        CHECK(renderer->get_async_upload_enabled());
+        renderer.unref();
+    }
 }
 
 // ---------------------------------------------------------------------------

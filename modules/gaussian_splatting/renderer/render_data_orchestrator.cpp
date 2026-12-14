@@ -33,13 +33,6 @@ RenderDataOrchestrator::RenderDataOrchestrator(const Dependencies &p_dependencie
 	ERR_FAIL_COND_MSG(!invalidate_static_chunk_caches, "RenderDataOrchestrator requires cache invalidation callback.");
 	ERR_FAIL_COND_MSG(!runtime_ports.invalidate_cached_render, "RenderDataOrchestrator requires invalidate_cached_render runtime port.");
 
-	GaussianSplatRenderer::FrameStateProvider init_state_provider(renderer);
-	const GaussianSplatRenderer::IFrameStateView &init_state_view = init_state_provider;
-
-	streaming_state.memory_stream.instantiate();
-	if (streaming_state.memory_stream.is_valid()) {
-		streaming_state.memory_stream->set_device_manager(init_state_view.get_subsystem_state_view().device_manager);
-	}
 	streaming_state.gpu_gaussian_cache.clear();
 	streaming_state.gpu_gaussian_cache_buffer = RID();
 	streaming_state.gpu_gaussian_cache_start = 0;
@@ -362,19 +355,6 @@ Error RenderDataOrchestrator::update_gpu_buffers_with_real_data() {
 		return OK;
 	}
 
-	if (log_enabled) {
-		GS_LOG_STREAMING_DEBUG(vformat("[RenderDataOrch] memory_stream valid=%s",
-				streaming_state.memory_stream.is_valid() ? "yes" : "no"));
-	}
-	if (!streaming_state.memory_stream.is_valid()) {
-		if (log_enabled) {
-			GS_LOG_STREAMING_DEBUG("[RenderDataOrch] early return: memory stream not available");
-		}
-		GS_LOG_WARN_DEFAULT("[GPU Streaming] Memory stream not available; skipping real data upload");
-		streaming_state.current_streaming_system.unref();
-		return ERR_UNCONFIGURED;
-	}
-
 	RenderingDevice *rd_ptr = acquire_rendering_device();
 	if (log_enabled) {
 		GS_LOG_STREAMING_DEBUG(vformat("[RenderDataOrch] rd_ptr=%s", rd_ptr ? "valid" : "null"));
@@ -386,7 +366,6 @@ Error RenderDataOrchestrator::update_gpu_buffers_with_real_data() {
 	}
 
 	// Reset existing streaming resources before re-initializing.
-	streaming_state.memory_stream->shutdown();
 	streaming_state.current_streaming_system.unref();
 	streaming_state.cached_streamed_gaussians.clear();
 	streaming_state.cached_streamed_indices.clear();
@@ -406,12 +385,6 @@ Error RenderDataOrchestrator::update_gpu_buffers_with_real_data() {
 	if (max_streamed == 0) {
 		GS_LOG_WARN_DEFAULT("[GPU Streaming] Max splat budget is zero; skipping real data upload");
 		return ERR_PARAMETER_RANGE_ERROR;
-	}
-
-	Error err = streaming_state.memory_stream->initialize(rd_ptr, max_streamed, 64);
-	if (err != OK) {
-		GS_LOG_ERROR_DEFAULT(vformat("[GPU Streaming] Memory stream initialization failed: %d", err));
-		return err;
 	}
 
 	Ref<GaussianStreamingSystem> streaming_system;
@@ -437,7 +410,6 @@ Error RenderDataOrchestrator::update_gpu_buffers_with_real_data() {
 		GS_LOG_STREAMING_DEBUG(vformat("[RenderDataOrch] streaming_system after initialize: chunks=%d",
 				streaming_state.current_streaming_system.is_valid() ? 0 : -1));
 	}
-	streaming_system->attach_memory_stream(streaming_state.memory_stream);
 	streaming_state.current_streaming_system = streaming_system;
 	if (log_enabled) {
 		GS_LOG_STREAMING_DEBUG(vformat("[STREAM-INIT] Streaming system CREATED valid=%s",

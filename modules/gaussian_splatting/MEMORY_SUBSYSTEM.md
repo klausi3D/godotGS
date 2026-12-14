@@ -2,7 +2,7 @@
 
 Related docs: [ARCHITECTURE](ARCHITECTURE.md), [READING_ORDER](READING_ORDER.md), [ABBREVIATIONS](ABBREVIATIONS.md), [README](README.md)
 
-This module has two distinct GPU memory paths that share data but serve different runtime modes. The goal is to keep budget logic centralized while allowing each path to manage its own buffers.
+The renderer has two distinct GPU memory paths that share data but serve different runtime modes. The goal is to keep budget logic centralized while allowing each path to manage its own buffers.
 
 ## High-Level Layout
 
@@ -16,8 +16,10 @@ Streaming path
   GaussianSplatRenderer
     -> GaussianStreamingSystem (visibility + budget)
         -> StreamingUploadPipeline (pack threads + upload queue -> persistent_buffer)
-        -> GaussianMemoryStream (optional, diagnostics-only proxy; not an upload path)
 ```
+
+Custom callers can separately initialize `GaussianMemoryStream` for the standalone
+`StreamingPipeline` API. It is not created by either renderer path above.
 
 ## Components and Responsibilities
 
@@ -50,14 +52,33 @@ Streaming path
   This is the real streaming upload path.
 - **Memory tracking**: Exposes pack/upload telemetry (bytes, queue depth, latency) via `PackTelemetry`; does **not** decide budgets.
 
-### GaussianMemoryStream (optional diagnostics proxy)
+### GaussianMemoryStream (standalone uploader)
 - **Files**: `renderer/gpu_memory_stream.h`, `renderer/gpu_memory_stream.cpp`
-- **Role**: Not part of the production upload path. `GaussianStreamingSystem::attach_memory_stream()`
-  stores it as `memory_stream_proxy`, which only receives `begin_frame()`/`end_frame()`
-  calls and reports `get_task_debug_state()` for diagnostics — it does not pack
-  or upload chunk data itself. Actual streamed uploads flow through
-  `StreamingUploadPipeline` above.
-- **Memory tracking**: Reports allocated/used MB and efficiency for its own (diagnostics-only) buffers; does **not** decide budgets.
+- **Role**: An explicitly initialized uploader used by the standalone `StreamingPipeline` API.
+  The renderer does not instantiate, initialize or attach it. Production chunk uploads
+  use `StreamingUploadPipeline` and the persistent atlas; the draw budget does not
+  allocate a second triple buffer or recreate the streaming system when it grows.
+  `GaussianStreamingSystem::attach_memory_stream()` remains available to explicit
+  callers: it forwards frame notifications and task-debug queries, not chunk uploads.
+- **Real allocations**: `initialize()` creates three independent storage-buffer RIDs,
+  each `align_up(max_gaussians * (sizeof(PackedGaussian) + sizeof(uint32_t)), 256)`
+  bytes. `buffer_size_mb` sizes a CPU accounting table, not a separately allocated
+  GPU arena and not a cap on those three buffers. A pool hit still creates a buffer.
+  Failure releases every acquired RID and accounting reservation and returns an error.
+  An already initialized stream must be shut down before initializing it again.
+- **Accounting**: `get_allocated_memory_mb()` sums buffer capacities; `get_used_memory_mb()`
+  sums uploaded payload bytes in the slots. Both return whole MiB. The standalone
+  `peak_memory_mb` statistic tracks that payload occupancy, not reserved VRAM or
+  device-heap usage. CPU pool free space must not be added to GPU allocation bytes.
+- **Compaction**: Merges adjacent free accounting blocks only. It never relocates GPU
+  bytes or live owners; unsafe defragmentation remains disabled (#73).
+
+Production monitor `streaming_bytes_uploaded_mb` and its retained
+`memory_stream_total_bytes_uploaded_mb` alias read the real upload pipeline's
+`upload_bytes_total`. Standalone-only download, buffer-switch, stall and pool/peak
+monitors have no producer on this route and return `-1` (unavailable); the overlay
+shows `n/a`. Evicted bytes are not downloads. The renderer's async-upload setter/getter
+retain their compatibility setting; this flag does not control the production pipeline.
 
 ### GaussianStreamingSystem + VRAMBudgetRegulator (budgeting)
 - **Files**: `core/gaussian_streaming.h`, `core/gaussian_streaming.cpp`

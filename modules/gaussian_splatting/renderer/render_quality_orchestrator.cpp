@@ -327,9 +327,7 @@ void RenderQualityOrchestrator::set_frustum_culling(bool p_enabled) {
 
 void RenderQualityOrchestrator::set_async_upload_enabled(bool p_enabled) {
 	GaussianSplatRenderer::StreamingState &streaming_state = (renderer->*runtime_ports.get_streaming_state_mut)();
-	if (streaming_state.memory_stream.is_valid()) {
-		streaming_state.memory_stream->set_async_upload(p_enabled);
-	}
+	streaming_state.async_upload_enabled = p_enabled;
 }
 
 void RenderQualityOrchestrator::set_quality_preset(const String &p_preset) {
@@ -390,10 +388,7 @@ String RenderQualityOrchestrator::get_quality_preset() const {
 
 bool RenderQualityOrchestrator::get_async_upload_enabled() const {
 	const GaussianSplatRenderer::StreamingState &streaming_state = (renderer->*runtime_ports.get_streaming_state_view)();
-	if (streaming_state.memory_stream.is_valid()) {
-		return streaming_state.memory_stream->get_async_upload();
-	}
-	return true; // Default to enabled
+	return streaming_state.async_upload_enabled;
 }
 
 // GPU culling pass (absorbed from RenderCullingOrchestrator, ISSUE-016).
