@@ -151,6 +151,7 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] A ray reports the object it 
 
 	// The segment ends before the splat, starts behind it, or has no length.
 	CHECK_FALSE(scene.pick(Vector3(0, 0, 10), Vector3(0, 0, 4)));
+	CHECK_FALSE(scene.pick(Vector3(0, 0, 10), Vector3(0, 0, 3.2))); // Inside the splat's box, short of its centre.
 	CHECK_FALSE(scene.pick(Vector3(0, 0, 2), Vector3(0, 0, -10)));
 	CHECK_FALSE(scene.pick(Vector3(0, 0, 3), Vector3(0, 0, 3)));
 }
