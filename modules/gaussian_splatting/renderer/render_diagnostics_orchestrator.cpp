@@ -1633,12 +1633,12 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         ledger["live"] = ledger_live;
         stats["device_vram_ledger"] = ledger;
         // #1313 (GS-COMBINED-1 B1): the ledger sum, the device bytes it must explain and the GS share it must stay within.
-        // device_allocated_bytes is the device-wide measurement the route is admitted against (every RD buffer plus the
-        // tracked textures, foreign Godot buffers included: RenderingDevice has no per-owner query); without a measurement
-        // neither it nor the ledger sum is published, so B1 cannot compare an unmeasured device.
-        if (ledger_snapshot.device_observed) {
+        // device_allocated_bytes is the device-wide measurement (get_hlod_device_byte_measurement: every RD buffer, foreign
+        // Godot buffers included, plus the tracked textures), never the ledger's device_bytes: on the HLOD route that field
+        // holds the route's OWN bytes. Without a measurement neither key is published, so B1 cannot compare an unmeasured device.
+        if (ledger_snapshot.device_observed && resource_state.hlod_device_bytes_last > 0) {
             stats["ledger_bytes"] = int64_t(ledger_snapshot.attributed_bytes);
-            stats["device_allocated_bytes"] = int64_t(ledger_snapshot.device_bytes);
+            stats["device_allocated_bytes"] = int64_t(resource_state.hlod_device_bytes_last);
         }
         if (ledger_snapshot.limit_bytes > 0) { stats["ledger_budget_bytes"] = int64_t(ledger_snapshot.limit_bytes); }
     }

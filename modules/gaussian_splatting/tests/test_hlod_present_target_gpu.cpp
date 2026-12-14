@@ -890,13 +890,14 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	const String failure = pump_until_active(scene.tree, renderer, view);
 	if (!failure.is_empty()) { FAIL(failure); return; }
 	const int64_t object_key = int64_t(scene.object->get_instance_id());
-	// One server frame per main view, as RenderingServerDefault::_draw does (RendererCompositor::begin_frame advances the
-	// compositor's frame number, the frame identity of the composite count).
-	auto render_frame = [&]() {
-		RSG::rasterizer->begin_frame(0.0);
+	// One main view; p_end_frame ends it as a real frame. The composite count is keyed by the compositor frame, which moves only
+	// at RendererCompositor::begin_frame: the fixture asserts that it advanced by exactly one.
+	auto render_frame = [&](bool p_end_frame = true) {
 		scene.tree->process(0.0);
 		renderer->render_scene_instance(&view.render);
-		return renderer->get_render_stats();
+		const Dictionary stats = renderer->get_render_stats();
+		if (p_end_frame) { end_frame(renderer); }
+		return stats;
 	};
 	auto object_splats = [&](const Dictionary &p_stats) -> int64_t {
 		const Variant by_instance = p_stats.get("object_drawn_splats_by_instance", Variant());
@@ -925,12 +926,16 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		if (lights_measured) { CHECK(int64_t(stats.get("lights_dropped", -1)) == 0); }
 	}
 	{
-		// A second main view of the same viewport in the same server frame composites a second time.
-		scene.tree->process(0.0);
-		renderer->render_scene_instance(&view.render);
-		const Dictionary stats = renderer->get_render_stats();
-		CHECK_MESSAGE(int64_t(stats.get("splat_composite_passes_frame", -1)) == 2, "two composites in one server frame: ",
-				stats.get("splat_composite_passes_frame", -1));
+		// A second main view of the same viewport in the same compositor frame composites a second time; the next frame counts
+		// from zero again.
+		const Dictionary first = render_frame(false);
+		CHECK(int64_t(first.get("splat_composite_passes_frame", -1)) == 1);
+		const Dictionary second = render_frame();
+		CHECK_MESSAGE(int64_t(second.get("splat_composite_passes_frame", -1)) == 2, "two composites in one compositor frame: ",
+				second.get("splat_composite_passes_frame", -1));
+		const Dictionary next = render_frame();
+		CHECK_MESSAGE(int64_t(next.get("splat_composite_passes_frame", -1)) == 1, "composites of the frame after: ",
+				next.get("splat_composite_passes_frame", -1));
 	}
 	// The object leaves the frustum (behind the camera): it draws nothing and is no sort source; the world is unchanged.
 	scene.object->set_position(Vector3(0.25f, 0.0f, 4.0f));
@@ -959,6 +964,70 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	CHECK_MESSAGE(object_splats(refused) == 0, "object ", object_splats(refused));
 	CHECK_MESSAGE(int64_t(refused.get("dropped_sources", -1)) == 2, "dropped ", refused.get("dropped_sources", -1));
 	CHECK(Array(refused.get("sort_input_sources", Array())).is_empty());
+}
+
+// #1313 (GS-COMBINED-1 B1): the values behind the budget keys. A real 1 MiB buffer the route does not own raises
+// device_allocated_bytes by exactly its size and leaves the ledger sum alone; the ledger sum is the sum of its categories and
+// the budget is the GS share of this device's heap. One drop signal in the tile renderer's statistics buffer, read back by
+// the route's own poll, is exactly one truncated main view.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: the budget stats follow the device allocation and count a dropped frame once") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	auto render_frame = [&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		const Dictionary stats = renderer->get_render_stats();
+		end_frame(renderer);
+		return stats;
+	};
+	auto number = [](const Dictionary &p_stats, const char *p_key) { return int64_t(p_stats.get(p_key, -1)); };
+	Dictionary before;
+	for (int frame = 0; frame < 8; ++frame) { before = render_frame(); } // The warm-up's retired buffers leave the device.
+	const Dictionary settled = render_frame();
+	const int64_t device_bytes = number(settled, "device_allocated_bytes");
+	const int64_t ledger_bytes = number(settled, "ledger_bytes");
+	CHECK_MESSAGE(device_bytes == number(before, "device_allocated_bytes"), "premise: the device allocation is steady");
+	const Dictionary ledger = settled.get("device_vram_ledger", Dictionary());
+	const Array live = Dictionary(ledger.get("live", Dictionary())).values();
+	int64_t live_sum = 0;
+	for (int i = 0; i < live.size(); ++i) { live_sum += int64_t(live[i]); }
+	CHECK_MESSAGE((ledger_bytes > 0 && ledger_bytes == live_sum), "ledger ", ledger_bytes, ", categories ", live_sum);
+	const int64_t share = int64_t(DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(),
+			GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT));
+	CHECK_MESSAGE(number(settled, "ledger_budget_bytes") == share, "budget ", number(settled, "ledger_budget_bytes"), ", share ", share);
+
+	constexpr uint32_t foreign_bytes = 1u << 20;
+	const RID foreign = rd->storage_buffer_create(foreign_bytes);
+	if (!foreign.is_valid()) { FAIL("the foreign buffer could not be created"); return; }
+	const Dictionary beside = render_frame();
+	rd->free(foreign);
+	CHECK_MESSAGE(number(beside, "device_allocated_bytes") == device_bytes + int64_t(foreign_bytes), "device ", device_bytes, " -> ",
+			number(beside, "device_allocated_bytes"));
+	CHECK_MESSAGE(number(beside, "ledger_bytes") == ledger_bytes, "ledger ", ledger_bytes, " -> ", number(beside, "ledger_bytes"));
+
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	if (tile.is_null() || !tile->_test_debug_stats().overflow_statistics_buffer.is_valid()) { FAIL("no overflow statistics buffer"); return; }
+	const int64_t clean = number(render_frame(), "silent_truncation_frames");
+	CHECK_MESSAGE(clean == 0, "premise: truncated frames before the drop (-1: no readback yet): ", clean);
+	const uint32_t drop = GaussianSplatting::OVERFLOW_DROP_SIGNAL_BINNING;
+	rd->buffer_update(tile->_test_debug_stats().overflow_statistics_buffer,
+			uint32_t(offsetof(TileRenderer::OverflowStatsSnapshot, overflow_drop_signal)), sizeof(drop), &drop);
+	int64_t truncated = clean;
+	for (int frame = 0; frame < 30 && truncated == clean; ++frame) { truncated = number(render_frame(), "silent_truncation_frames"); }
+	CHECK_MESSAGE(truncated == 1, "truncated frames after one drop signal: ", truncated);
+	for (int frame = 0; frame < 5; ++frame) { truncated = number(render_frame(), "silent_truncation_frames"); }
+	CHECK_MESSAGE(truncated == 1, "the one drop was counted again: ", truncated);
 }
 
 // Moved here from #1610/#1616: render_instanced admits only the one identity transform the product passes
