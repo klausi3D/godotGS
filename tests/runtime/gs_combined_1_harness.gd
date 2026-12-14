@@ -75,6 +75,10 @@ var _s3_mesh: MeshInstance3D
 var _cursor_px := Vector2.ZERO
 var _record: Dictionary = {}
 var _out_dir := ""
+# Frame index -> the frame's viewport bytes (ZSTD), filled by worker tasks when the device completed the copy.
+var _captures := {}
+var _captures_mutex := Mutex.new()
+var _capture_tasks: Array[int] = []
 
 
 func _variant() -> String:
@@ -861,6 +865,96 @@ func _renderer() -> GaussianSplatRenderer:
 
 
 # ------------------------------------------------------------------------------------------
+# Image capture without a device flush (#530)
+#
+# A synchronous readback (Texture2D.get_image()) flushes the device frame, and the flush discards the GPU timestamps the
+# device has ready for the next view. Measured on this scene (RTX 3090, 2026-12-14): 20 markers ready after
+# frame_post_draw, 0 after get_image(), so 1 of 600 frames had timing; 600 of 600 without the readback. The recorded
+# frames are therefore copied with texture_get_data_async(): the timed frames ARE the judged frames. The image rows are
+# measured after the run (_measure_captures), because CPU work between two frames leaves the GPU idle and changes the time
+# it reports (25 ms of idle per frame: p50 10.2 ms instead of 3.0 ms).
+
+
+func _request_capture(rd: RenderingDevice, frame: int) -> String:
+	var texture := RenderingServer.texture_get_rd_texture(get_root().get_texture().get_rid())
+	if not texture.is_valid():
+		return "the viewport has no device texture"
+	var format := rd.texture_get_format(texture)
+	if format.format != RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM or Vector2i(format.width, format.height) != VIEW_SIZE:
+		return "unexpected viewport texture: format %d, %dx%d" % [format.format, format.width, format.height]
+	if rd.texture_get_data_async(texture, 0, _store_capture.bind(frame)) != OK:
+		return "texture_get_data_async refused"
+	return ""
+
+
+# Called between two frames: the compression runs on a worker thread, so it adds no GPU idle time there.
+func _store_capture(bytes: PackedByteArray, frame: int) -> void:
+	_capture_tasks.append(WorkerThreadPool.add_task(_compress_capture.bind(bytes, frame)))
+
+
+func _compress_capture(bytes: PackedByteArray, frame: int) -> void:
+	var packed := bytes.compress(FileAccess.COMPRESSION_ZSTD)
+	_captures_mutex.lock()
+	_captures[frame] = packed
+	_captures_mutex.unlock()
+
+
+func _captured_image(frame: int, format: Image.Format) -> Image:
+	if not _captures.has(frame):
+		return null
+	var size := VIEW_SIZE.x * VIEW_SIZE.y * 4
+	var packed: PackedByteArray = _captures[frame]
+	var bytes := packed.decompress(size, FileAccess.COMPRESSION_ZSTD)
+	if bytes.size() != size:
+		return null
+	var img := Image.create_from_data(VIEW_SIZE.x, VIEW_SIZE.y, false, Image.FORMAT_RGBA8, bytes)
+	img.convert(format)
+	return img
+
+
+# The image rows of every recorded frame. Each frame's inputs are applied again and must give the digest recorded while the
+# frame was drawn: the CPU reference (camera, objects, skeleton) is then the one the image shows. No frame is drawn here.
+# `reference` is a synchronous get_image() of the last frame; its asynchronous copy must hold the same bytes.
+func _measure_captures(frames: Array, reference: Image, deadline: int, shots: Dictionary) -> String:
+	if reference == null or reference.get_size() != VIEW_SIZE:
+		return "viewport capture missing at frame %d" % (frames.size() - 1)
+	for task in _capture_tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	for rec in frames:
+		var f: int = rec["frame"]
+		if Time.get_ticks_msec() > deadline:
+			return "run exceeded its wall-clock bound while measuring frame %d" % f
+		var img := _captured_image(f, reference.get_format())
+		if img == null:
+			return "viewport capture missing at frame %d" % f
+		if f == frames.size() - 1 and img.get_data() != reference.get_data():
+			return "the asynchronous capture of frame %d differs from get_image()" % f
+		_apply_inputs(f, rec["t"])
+		if _input_digest(rec["t"]) != rec["input_digest"]:
+			return "the inputs of frame %d could not be reproduced for its measurement" % f
+		var ctx := HashingContext.new()
+		ctx.start(HashingContext.HASH_SHA256)
+		ctx.update(img.get_data())
+		rec["frame_digest"] = ctx.finish().hex_encode()
+		var char_boxes := _character_boxes()
+		_build_sphere_cache()
+		rec["frustum_objects"] = _frustum_objects()
+		rec["a4_probes"] = _measure_a4(img, char_boxes)
+		rec["a5_tracers"] = _measure_a5(img, char_boxes)
+		rec["pick"] = _pick(char_boxes)
+		rec["character"] = _measure_character(img, f, char_boxes)
+		rec["lights"] = _measure_lights(img)
+		rec["shadow_rois"] = _measure_shadows(img)
+		_report.ok()
+		if f in SCREENSHOT_FRAMES:
+			var path := "%s/frame_%03d.png" % [_out_dir, f]
+			if img.save_png(path) == OK:
+				shots[str(f)] = path
+				_on_screenshot(f, path)
+	return ""
+
+
+# ------------------------------------------------------------------------------------------
 # Run
 
 
@@ -1001,31 +1095,18 @@ func _run() -> void:
 		if f == 0:
 			timing_sources = timing["sources"]
 		rec["stats"] = copied
-		var img := get_root().get_texture().get_image()
-		if img == null or img.get_size() != VIEW_SIZE:
-			_fail("viewport capture missing at frame %d" % f)
+		var capture_error := _request_capture(rd, f)
+		if capture_error != "":
+			_fail("viewport capture failed at frame %d: %s" % [f, capture_error])
 			return
-		var ctx := HashingContext.new()
-		ctx.start(HashingContext.HASH_SHA256)
-		ctx.update(img.get_data())
-		rec["frame_digest"] = ctx.finish().hex_encode()
 		rec["input_digest"] = _input_digest(t)
-		var char_boxes := _character_boxes()
-		_build_sphere_cache()
-		rec["frustum_objects"] = _frustum_objects()
-		rec["a4_probes"] = _measure_a4(img, char_boxes)
-		rec["a5_tracers"] = _measure_a5(img, char_boxes)
-		rec["pick"] = _pick(char_boxes)
-		rec["character"] = _measure_character(img, f, char_boxes)
-		rec["lights"] = _measure_lights(img)
-		rec["shadow_rois"] = _measure_shadows(img)
 		frames.append(rec)
-		_report.ok()
-		if f in SCREENSHOT_FRAMES:
-			var path := "%s/frame_%03d.png" % [_out_dir, f]
-			if img.save_png(path) == OK:
-				shots[str(f)] = path
-				_on_screenshot(f, path)
+	# The one synchronous readback, after the last recorded frame: it completes every pending copy, and it is the control
+	# of the asynchronous copies. It costs no timing: no later view would have read the timestamps it discards.
+	var measure_error := _measure_captures(frames, get_root().get_texture().get_image(), deadline, shots)
+	if measure_error != "":
+		_fail(measure_error)
+		return
 	var adapter := RenderingServer.get_video_adapter_name()
 	var gpu_class := "rtx3090" if "3090" in adapter else ("rtx3080" if "3080" in adapter else "unknown")
 	_record = {

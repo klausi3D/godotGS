@@ -1065,6 +1065,18 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	int64_t live_sum = 0;
 	for (int i = 0; i < live.size(); ++i) { live_sum += int64_t(live[i]); }
 	CHECK_MESSAGE((ledger_bytes > 0 && ledger_bytes == live_sum), "ledger ", ledger_bytes, ", categories ", live_sum);
+	// GS-COMBINED-1 B1: no route byte is missing from the sum. Each category is what its owner holds on the device, so the
+	// sorter's internal buffers and the compositor scratch are in it.
+	const Dictionary categories = ledger.get("live", Dictionary());
+	const Dictionary owned = settled.get("hlod_route_live_bytes_by_source", Dictionary());
+	CHECK_MESSAGE((number(owned, "sort") > 0 && number(categories, "sort") == number(owned, "sort")), "sort category ", number(categories, "sort"),
+			", owned ", number(owned, "sort"));
+	CHECK_MESSAGE((number(owned, "tile_buffers") > 0 && number(categories, "overlap") == number(owned, "tile_buffers")), "overlap category ",
+			number(categories, "overlap"), ", owned ", number(owned, "tile_buffers"));
+	CHECK_MESSAGE((number(owned, "compositor") > 0 && number(categories, "target_textures") == number(owned, "target_textures") + number(owned, "compositor")),
+			"texture category ", number(categories, "target_textures"), ", owned ", number(owned, "target_textures"), " + ", number(owned, "compositor"));
+	CHECK_MESSAGE(ledger_bytes >= number(settled, "hlod_route_live_bytes"), "ledger ", ledger_bytes, " below the route's own ",
+			number(settled, "hlod_route_live_bytes"));
 	const int64_t share = int64_t(DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(),
 			GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT));
 	CHECK_MESSAGE(number(settled, "ledger_budget_bytes") == share, "budget ", number(settled, "ledger_budget_bytes"), ", share ", share);

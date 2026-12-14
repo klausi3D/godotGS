@@ -30,8 +30,8 @@ class DeviceVramLedger {
 public:
 	enum Category : uint8_t {
 		POOL = 0, // The world's atlas in the HLOD bundles (streamed pool or whole tree).
-		SORT, // The shared sort keys and indices.
-		OVERLAP, // The tile overlap sort storage.
+		SORT, // The shared sort keys and indices, with the sorter's internal buffers.
+		OVERLAP, // The tile overlap sort storage, with the tile grid's buffers.
 		VIEW, // Per-visible and per-view buffers of the HLOD bundles (refs, draw records, rows, metadata).
 		HLOD_SCRATCH, // Projection, subpixel history and visibility, SH colour cache.
 		TARGET_TEXTURES, // Tile and compositor textures.
