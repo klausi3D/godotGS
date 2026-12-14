@@ -1,15 +1,14 @@
 extern "C" int test_hlod_shadow_caster_ledger_gpu_cpp_force_link() { return 0; }
 #include "test_macros.h"
 #include "gs_test_real_frame.h"
+#include "gs_test_uniform_set_cache.h"
 #include "../renderer/device_vram_ledger.h"
 #include "../renderer/gaussian_gpu_layout.h"
 #include "../renderer/gs_shadow_caster.h"
 
-#include "servers/rendering/renderer_rd/uniform_set_cache_rd.h"
 #include "servers/rendering/rendering_device.h"
 
 #include <cstring>
-#include <new>
 
 // Audit 2026-12-13 (Lane H, item 6): the splat shadow caster's bytes in the HLOD route ledger, quantitatively. The route
 // budget's coverage case (test_hlod_route_budget_gpu.cpp, "the route-owned bytes cover what the route allocated") draws no
@@ -39,25 +38,27 @@ extern "C" int test_hlod_shadow_caster_ledger_gpu_cpp_force_link() { return 0; }
 // (shaders/gs_shadow_caster.glsl main(): the row-cast test precedes every payload read), and the zero-filled inputs are
 // never interpreted as splats. What is measured is the caster's buffer lifetime, which does not depend on what it draws.
 //
+// Every draw must take the per-record indirect route (shaders/gs_shadow_caster_args.glsl), because only that route
+// allocates the draw-command buffer: the case checks the route after each draw, and the live bytes against a sum derived
+// from the element sizes, which contains the commands. The zero-filled chunk metadata gives every record 0 splats, so the
+// args pass writes empty commands; the buffer's size and lifetime do not depend on their contents.
+//
 // The caster binds its inputs through UniformSetCacheRD, which the engine's RendererCompositorRD creates. The GPU harness
 // runs the dummy rasterizer and has none (test_shadow_pass_isolation.h, test_c_region_overrides_gpu.h note the same), so
-// GsSplatShadowCaster::draw() refuses there with "uniform set cache unavailable". The case installs one cache for the rest
-// of the process when none exists: the object the engine would provide, not a stand-in. It is never destroyed, because
-// UniformSetCacheRD's destructor does not clear its singleton. Uniform sets hold no buffer memory, so the cache moves no
-// byte of MEMORY_BUFFERS.
+// GsSplatShadowCaster::draw() refuses there with "uniform set cache unavailable". gs_test_uniform_set_cache.h installs one
+// for the rest of the process when none exists. Uniform sets hold no buffer memory, so the cache moves no byte of
+// MEMORY_BUFFERS.
 namespace {
-
-UniformSetCacheRD *ensure_uniform_set_cache() {
-	if (UniformSetCacheRD::get_singleton()) { return UniformSetCacheRD::get_singleton(); }
-	// Never destroyed: a function-local static ran its destructor after the engine's teardown and crashed the process at
-	// exit (measured: segfault after ObjectDB::cleanup). Its few allocator pages are reclaimed with the process.
-	alignas(UniformSetCacheRD) static uint8_t storage[sizeof(UniformSetCacheRD)];
-	new (storage) UniformSetCacheRD();
-	return UniformSetCacheRD::get_singleton();
-}
 
 constexpr int32_t kTargetSize = 64;
 constexpr uint32_t kInputBytes = 4096;
+
+// The live bytes of a caster whose buffers hold exactly p_rows rows and p_records view records: one uint cast flag per
+// row, the deformation uniform, and one DrawnNodeGPU and one VkDrawIndirectCommand (four uints) per record.
+constexpr uint64_t caster_bytes(uint64_t p_rows, uint64_t p_records) {
+	return p_rows * sizeof(uint32_t) + sizeof(GsSplatShadowCaster::DeformationUniform) + p_records * sizeof(DrawnNodeGPU) +
+			p_records * 4u * sizeof(uint32_t);
+}
 
 struct CasterLedgerResources {
 	RenderingDevice *rd;
@@ -87,7 +88,7 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][SceneTree][RequiresGPU] shadow caster
 		FAIL("GPU harness RenderingDevice required");
 		return;
 	}
-	if (!ensure_uniform_set_cache()) {
+	if (!gs_test_ensure_uniform_set_cache()) {
 		FAIL("no UniformSetCacheRD: the production caster cannot bind its inputs");
 		return;
 	}
@@ -147,6 +148,9 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][SceneTree][RequiresGPU] shadow caster
 		String error;
 		const bool drawn = caster->draw(rd, framebuffer, Rect2i(0, 0, kTargetSize, kTargetSize), Projection(), inputs, error);
 		CHECK_MESSAGE(drawn, "the production caster did not record its draw: ", error);
+		CHECK_MESSAGE(caster->last_draw_indirect(), "the draw took route ",
+				String(GsSplatShadowCaster::indirect_route_name(caster->last_indirect_route())),
+				", not the indirect one: the draw-command buffer would go unmeasured");
 		observe();
 		return drawn;
 	};
@@ -168,10 +172,12 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][SceneTree][RequiresGPU] shadow caster
 		return device_delta;
 	};
 
-	// 1. The caster's first draw allocates its row casts, its deformation uniform and its view list.
+	// 1. The caster's first draw allocates its row casts, its deformation uniform, its view list and its draw commands.
 	if (!draw(8, 4)) { return; }
 	const int64_t first = compare("first draw");
 	CHECK_MESSAGE(first > 0, "premise: the caster's first draw allocated no buffer bytes");
+	CHECK_MESSAGE(first == int64_t(caster_bytes(8, 4)), "first draw: the device holds ", first, " B, the buffer sizes sum to ",
+			int64_t(caster_bytes(8, 4)));
 	CHECK(uint64_t(first) <= GsSplatShadowCaster::owned_buffer_bytes_upper_bound(8, 4));
 
 	// Control: draws and frames without a size change move neither the device nor the ledger.
@@ -184,13 +190,19 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][SceneTree][RequiresGPU] shadow caster
 	if (!draw(4, 2)) { return; }
 	CHECK(compare("smaller draw") == first);
 
-	// 2. Growth replaces the row-cast and view-list buffers: the new ones are live at once, the old ones stay on the device
+	// 2. Growth replaces the row-cast, view-list and draw-command buffers (48 records are more than twice the 4 held, so the
+	// command buffer's geometric growth asks for exactly 48): the new ones are live at once, the old ones stay on the device
 	// until their frame slot comes round again, and the ledger counts them as retiring meanwhile.
 	if (!draw(64, 48)) { return; }
 	const uint64_t retiring_after_growth = ledger.retiring_bytes();
 	CHECK_MESSAGE(retiring_after_growth > 0, "premise: the growth replaced no caster buffer");
 	compare("growth (replacement)");
 	const uint64_t live_after_growth = ledger.live_bytes();
+	CHECK_MESSAGE(live_after_growth == caster_bytes(64, 48), "growth: live ", int64_t(live_after_growth), " B, the buffer sizes sum to ",
+			int64_t(caster_bytes(64, 48)));
+	// The deformation uniform is kept; everything else of the first draw retires.
+	CHECK_MESSAGE(retiring_after_growth == caster_bytes(8, 4) - sizeof(GsSplatShadowCaster::DeformationUniform), "growth: retiring ",
+			int64_t(retiring_after_growth), " B");
 
 	// Retirement of the replaced buffers: the device frees them first, the ledger one frame later, never before.
 	const auto retire = [&](const char *p_step, uint64_t p_live, int &r_device_step, int &r_ledger_step) {

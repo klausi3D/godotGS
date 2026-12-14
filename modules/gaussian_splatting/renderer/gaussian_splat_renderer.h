@@ -2146,6 +2146,9 @@ public:
     const GaussianRenderFacadeState::ResourceState::HlodLightViewCut *find_hlod_light_view_cut(uint64_t p_light, uint32_t p_cascade) const;
     // The world row's (row 0) displacement bound of this frame (wind, position effectors), rounded up; negative when invalid.
     real_t hlod_world_row_displacement_margin() const;
+    // The physical bytes the light-view world cuts of this frame select against (prepare_hlod_light_views): the device
+    // ledger's headroom, plus the route's retiring bytes when the last publication held the frame for FRAME_OVER_BUDGET.
+    uint64_t hlod_light_view_physical_budget() const;
     // p_visible: the camera-visible slots; p_scenario_casters: every casting slot of the scenario (off-screen casters
     // included), indexed after the camera's so an on-screen renderer keeps its owner exactly as before.
     static void collect_hlod_shadow_refresh_owners(const PagedArray<RID> &p_visible, const PagedArray<RID> &p_scenario_casters,

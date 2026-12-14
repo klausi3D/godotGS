@@ -79,17 +79,21 @@ TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][HlodBudgetClasses] G from th
     in.view_bytes = 20000;
     in.sort_bytes = 3000;
     in.fixed_scratch_bytes = 500;
-    in.overlap_records = 100; // 3200 B, under 25 % of G
+    in.overlap_records = 100; // Under 25 % of G at the default sort (radix 4, 64-bit keys).
     in.shadow_caster_bytes = 70;
     in.cpu_view_bytes = 30;
     const uint64_t o = 1000 + 64 + 10 * 13;
-    const uint64_t f = 20000 + 3000 + 500 + 100 * 32 + 70 + 30;
+    // Lane G (audit A1-2): R_F is what the overlap sort allocates for its records, not a constant 32 B per record.
+    const uint64_t overlap = GPUSortingConstants::overlap_sort_total_bytes(100, GPUSortingConstants::DEFAULT_RADIX_BITS,
+            GPUSortingConstants::DEFAULT_RADIX_WORKGROUP_SIZE, 64);
+    const uint64_t f = 20000 + 3000 + 500 + overlap + 70 + 30;
     const uint64_t margin = 5000;
     Classes c = budget_classes(in);
     CHECK(c.o == o);
     CHECK(c.f == f);
     CHECK(c.margin == margin);
-    CHECK(c.overlap == 3200);
+    CHECK(c.overlap == overlap);
+    CHECK(c.overlap_records == 100);
     CHECK(c.w == in.g - o - f - margin);
     CHECK(c.objects_fit);
     CHECK(c.frame_fits);
@@ -116,13 +120,25 @@ TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][HlodBudgetClasses] G from th
     c = budget_classes(in);
     CHECK_FALSE(c.objects_fit);
     CHECK(admit_world(c, WorldInputs()).refusal == WorldRefusal::OBJECTS_EXCEED_BUDGET);
-    // The overlap class is capped at 25 % of G (whole records).
+    // The overlap class is capped at 25 % of G: the most records whose storage fits it.
     in = ClassInputs();
     in.g = 100000;
     in.overlap_records = 1000000;
     c = budget_classes(in);
-    CHECK(c.overlap == (25000 / 32) * 32); // 781 whole records.
-    CHECK(c.f == (25000 / 32) * 32);
+    CHECK(c.overlap <= 25000);
+    CHECK(c.overlap == overlap_storage_bytes(c.overlap_records, in.overlap_sort));
+    CHECK(overlap_storage_bytes(c.overlap_records + 1, in.overlap_sort) > 25000);
+    CHECK(c.f == c.overlap);
+    // Radix 8 doubles the histograms: about 56 B per record against 28 B at radix 4 (64-bit keys).
+    in = ClassInputs();
+    in.g = uint64_t(1) << 40;
+    in.overlap_records = 1u << 20;
+    const uint64_t radix4 = budget_classes(in).overlap;
+    in.overlap_sort.radix_bits = 8;
+    const uint64_t radix8 = budget_classes(in).overlap;
+    CHECK(radix4 / (1u << 20) == 28u);
+    CHECK(radix8 / (1u << 20) == 56u);
+    CHECK(overlap_bytes_per_record(in.overlap_sort) == 57u);
     // Saturation: nothing wraps.
     in.view_bytes = UINT64_MAX;
     c = budget_classes(in);

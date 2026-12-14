@@ -10,6 +10,7 @@ extern "C" int test_hlod_shadow_caster_quantized_gpu_cpp_force_link() { return 0
 #include "../shaders/gs_shadow_caster.glsl.gen.h"
 
 #include "core/math/random_pcg.h"
+#include "gs_test_uniform_set_cache.h"
 #include "servers/rendering/rendering_device.h"
 
 #include <cmath>
@@ -496,6 +497,137 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] quantized HLOD casters w
 		MESSAGE(what, ": no-dequant control violations ", control.violations, " / ", control_back.violations);
 		CHECK_MESSAGE(control.violations + control_back.violations > 0, what, ": the comparison cannot see a caster that drops the dequantised position");
 	}
+}
+
+// Indirect caster draws (gs_shadow_caster_args.glsl) on the quantized route: the production caster draws the quantized
+// fixture, with payloads trimmed to 0..kNodeSplats splats per node, forced direct and indirect into the same directional
+// cascade; the depth must be byte-identical and the indirect path taken.
+TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] quantized HLOD casters drawn indirectly cast the direct draw's depth byte for byte") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd) {
+		FAIL("GpuSorting harness RenderingDevice required");
+		return;
+	}
+	struct Resources {
+		RenderingDevice *rd;
+		LocalVector<RID> owned;
+		explicit Resources(RenderingDevice *p_rd) :
+				rd(p_rd) {}
+		~Resources() {
+			for (uint32_t i = owned.size(); i-- > 0;) { rd->free(owned[i]); }
+		}
+		RID retain(RID p_rid) {
+			if (p_rid.is_valid()) { owned.push_back(p_rid); }
+			return p_rid;
+		}
+		RID buffer(uint32_t p_bytes, const void *p_data) {
+			Vector<uint8_t> bytes;
+			if (bytes.resize(p_bytes) != OK) { return RID(); }
+			memcpy(bytes.ptrw(), p_data, p_bytes);
+			return retain(rd->storage_buffer_create(p_bytes, bytes));
+		}
+	} resources(rd);
+	if (!gs_test_ensure_uniform_set_cache()) {
+		FAIL("UniformSetCacheRD unavailable");
+		return;
+	}
+	GsSplatShadowCaster caster;
+
+	constexpr uint32_t size = 128;
+	RD::TextureFormat format;
+	format.format = RD::DATA_FORMAT_D32_SFLOAT;
+	format.width = format.height = size;
+	format.usage_bits = RD::TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT;
+	const RID target = resources.retain(rd->texture_create(format, RD::TextureView()));
+	Vector<RID> attachments;
+	attachments.push_back(target);
+	const RID framebuffer = target.is_valid() ? resources.retain(rd->framebuffer_create(attachments)) : RID();
+	if (!framebuffer.is_valid()) {
+		FAIL("D32 shadow target with readback is required");
+		return;
+	}
+
+	const Vector3 camera(3.0f, 1.5f, 4.0f);
+	Fixture fixture;
+	if (!build_fixture(false, 16, 12, camera, fixture)) {
+		FAIL("the production packer refused the fixture");
+		return;
+	}
+	uint64_t payload = 0;
+	for (uint32_t n = 0; n < kNodes; ++n) {
+		fixture.quantized_meta[n].splat_count = (n * 7u) % (kNodeSplats + 1u);
+		payload += fixture.quantized_meta[n].splat_count;
+	}
+	InstanceDataGPU row = {};
+	row.rotation[3] = row.inv_rotation[3] = row.translation_scale[3] = 1.0f;
+	row.params[0] = 1.0f;
+	row.ids[1] = GS_INSTANCE_FLAG_ROTATION_IDENTITY | GS_INSTANCE_FLAG_SCALE_IDENTITY | GS_INSTANCE_FLAG_TRANSLATION_ZERO;
+	LocalVector<uint32_t> casts;
+	casts.push_back(1u);
+	const uint32_t page = 0u;
+	const RegionOverrideGPU neutral_region = GSRegionOverrideBuffer::neutral();
+	GsSplatShadowCaster::Inputs inputs;
+	inputs.quantized = true;
+	inputs.atlas_gaussian_buffer = resources.buffer(fixture.quantized.size() * sizeof(PackedGaussianQuantized), fixture.quantized.ptr());
+	inputs.quantization_buffer = resources.buffer(fixture.quant.size() * sizeof(ChunkQuantizationGPU), fixture.quant.ptr());
+	inputs.chunk_meta_buffer = resources.buffer(fixture.quantized_meta.size() * sizeof(ChunkMetaGPU), fixture.quantized_meta.ptr());
+	inputs.draw_list_buffer = resources.buffer(fixture.draws.size() * sizeof(DrawnNodeGPU), fixture.draws.ptr());
+	inputs.instance_buffer = resources.buffer(sizeof(InstanceDataGPU), &row);
+	inputs.region_override_buffer = resources.buffer(sizeof(RegionOverrideGPU), &neutral_region);
+	inputs.page_table_buffer = resources.buffer(sizeof(page), &page);
+	inputs.draw_count = kNodes;
+	inputs.slot_stride = kNodeSplats;
+	inputs.instance_slots = kNodes * kNodeSplats;
+	inputs.row_casts = &casts;
+	inputs.perspective = false;
+	inputs.pancake = true;
+	if (!inputs.atlas_gaussian_buffer.is_valid() || !inputs.quantization_buffer.is_valid() || !inputs.chunk_meta_buffer.is_valid() ||
+			!inputs.draw_list_buffer.is_valid() || !inputs.instance_buffer.is_valid() || !inputs.region_override_buffer.is_valid() ||
+			!inputs.page_table_buffer.is_valid()) {
+		FAIL("quantized caster inputs unavailable");
+		return;
+	}
+	const Vector3 light_dir = Vector3(0.3f, -1.0f, 0.2f).normalized();
+	Transform3D light;
+	light.origin = -light_dir * 25.0f;
+	light = light.looking_at(Vector3(), Vector3(0.0f, 0.0f, -1.0f));
+	Projection ortho;
+	ortho.set_orthogonal(-15.0f, 15.0f, -15.0f, 15.0f, 0.0f, 50.0f);
+	const Projection clip = gs_shadow_caster::frame_relative_shadow_clip(ortho, light, true, camera);
+
+	auto draw = [&](bool p_direct, Vector<uint8_t> &r_pixels, bool &r_indirect) -> bool {
+		const RD::DrawListID clear = rd->draw_list_begin(framebuffer, RD::DRAW_CLEAR_DEPTH, VectorView<Color>(), 0.0f);
+		if (clear == RD::INVALID_ID) { return false; }
+		rd->draw_list_end();
+		caster.set_test_force_direct(p_direct);
+		String error;
+		if (!caster.draw(rd, framebuffer, Rect2i(0, 0, size, size), clip, inputs, error)) {
+			MESSAGE("caster draw failed: ", error);
+			return false;
+		}
+		r_indirect = caster.last_draw_indirect();
+		r_pixels = rd->texture_get_data(target, 0);
+		return r_pixels.size() == int(size * size * sizeof(float));
+	};
+	Vector<uint8_t> direct, indirect;
+	bool direct_used_indirect = true, indirect_used_indirect = false;
+	if (!draw(true, direct, direct_used_indirect) || !draw(false, indirect, indirect_used_indirect)) {
+		FAIL("quantized caster draw or complete depth readback failed");
+		return;
+	}
+	caster.clear();
+	CHECK(!direct_used_indirect);
+	CHECK_MESSAGE(indirect_used_indirect, "the indirect path was not taken on the quantized route");
+	CHECK_MESSAGE(memcmp(direct.ptr(), indirect.ptr(), size_t(direct.size())) == 0, "quantized indirect depth differs from the direct draw");
+	uint32_t covered = 0;
+	for (uint32_t i = 0; i < size * size; ++i) {
+		float z = 0.0f;
+		memcpy(&z, direct.ptr() + i * sizeof(float), sizeof(z));
+		covered += z > 0.0f ? 1u : 0u;
+	}
+	MESSAGE("quantized indirect: ", covered, " covered texels; payload ", payload, " of ", kNodes * kNodeSplats, " slots");
+	CHECK_MESSAGE(covered >= size * size / 16, "covered texels: ", covered); // Non-vacuous: the cascade receives depth.
+	CHECK_MESSAGE(payload * 4 < uint64_t(kNodes) * kNodeSplats * 3, "payload ", payload, " leaves too few slots empty");
 }
 
 } // namespace TestHlodShadowCasterQuantizedGpu

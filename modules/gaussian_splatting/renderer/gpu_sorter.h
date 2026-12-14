@@ -480,6 +480,9 @@ public:
     // Static capability probe - check if algorithm is supported without instantiation
     static bool is_supported(RenderingDevice *p_rd);
     static SorterCapabilities get_capabilities();
+    // The workgroup size initialize() selects on this device for the configured radix (0: none fits). Histograms scale
+    // with 1 / workgroup size, so pricing a sort before it exists must use this size, not the configured preference.
+    static uint32_t device_workgroup_size(RenderingDevice *p_rd);
 };
 
 // OneSweep Sort - Ultimate performance for large datasets

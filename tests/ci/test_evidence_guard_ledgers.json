@@ -7,262 +7,117 @@
     {
       "path": "modules/gaussian_splatting/tests/test_gpu_streaming.cpp",
       "name": "[Streaming Pipeline][SceneTree][RequiresGPU] Instance content generation tracks instance pipeline budget changes",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_gpu_streaming.cpp",
       "name": "[Streaming Pipeline][SceneTree][RequiresGPU] Instance content generation stays stable on a static route scene (#1630)",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_gpu_streaming.cpp",
       "name": "[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streamed non-zero chunk",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a world over its class is refused at load, keyed and loud, and only its objects draw",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a world refused at load is admitted when only the G setting is raised",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a replacement world over its class is refused and the installed world keeps drawing",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: freed route bytes retire one frame after the device frees them, never before",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the route-owned bytes cover what the route allocated on the device",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: G from the setting reaches the ledger, the admission and the stats, capped at L",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: foreign device bytes above L trip the guard but never refuse the route",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a draw list over the bundle's capacity is refused, not drawn (#1674)",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a refused admission changes neither G nor the ledger",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a first load refused on a fresh renderer draws its objects in the first frame",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a view growing under the device guard still draws its world",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a resize drag draws the world in every frame under G",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: G changed at run time is re-admitted, or refused keeping G_old",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a frame over G by bytes the device still frees is held",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a streamed route over G itself is not held: nothing goes beside its retiring bundle, and a smaller pool draws within G",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a streamed route over G whose root does not fit G is objects-only, keyed by the attempt",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: objects over the margin are priced strictly in the retire window, dark at most frame delay + 1 frames, counted",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a route over G itself is not held, and its retries back off",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a streamed view re-priced for its grid growth keeps the route's peak within G",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: an empty brake backs off in publication attempts, and the route returns",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a streamed first load with W below the fixed scratch draws: the scratch is reserved once",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a root over G without objects backs off and is not rebuilt in every attempt",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a second route view of another size in one frame is counted by name",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the objects-only publication, the world's publication and the frame all price with G",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the view bytes per pixel F prices bound the grid and the compositor scratch the route holds",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the admission prices F for the view the route renders, and each term bounds its measured peak",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: hlod_world_absent_frames counts every main view of a refused world without objects",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: an overlap demand above R_F re-admits the world, or is bounded at R_F",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
-    },
-    {
-      "path": "modules/gaussian_splatting/tests/test_hlod_route_budget_gpu.cpp",
-      "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a world whose bare overlap peak fits G but not its +10 % window is admitted at the peak and draws",
-      "reason": "Advances real frames through its own advance_device_frame(), the model of the shared fixture (swap_buffers, increment_frames_drawn, compositor begin_frame), but without the fixture's asserted frame identities. Lane G edits this suite during the 2026-12-13 audit; migrate it to gs_end_real_frame() once that lands."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_hlod_runtime_gpu_identity.cpp",
       "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] resident World3D enters no path (b) and says why when no present target exists",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_hlod_runtime_gpu_identity.cpp",
       "name": "[GaussianSplatting][HLOD][PagedV4][World][SceneTree][RequiresGPU] a paged World3D draws nothing from a stand-in and says why when no present target exists",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_hlod_runtime_gpu_identity.cpp",
       "name": "[GaussianSplatting][HLOD][PagedV4][World][SceneTree][RequiresGPU] a paged World3D with LOD off keeps its paged HLOD route and loads nothing into memory",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_hlod_runtime_gpu_identity.cpp",
       "name": "[GaussianSplatting][HLOD][SceneDirector][SceneTree][RequiresGPU] objects-only rows edited during publication are re-uploaded, never kept stale",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_integration.cpp",
       "name": "[Integration][SceneTree][RequiresGPU] Full pipeline execution with 100K splats",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_integration.cpp",
       "name": "[Integration][SceneTree][RequiresGPU] Shared submission device prevents main queue submission errors",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_ply_sh_degree_stride.h",
       "name": "[GaussianSplatting][SHRoute][SceneTree][RequiresGPU] PLY-loaded degree-1 and degree-2 SH render the reference view-dependent colour per channel (#1546)",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_render_validation.h",
       "name": "[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Debug projection output matches golden gradient",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_scene_director_submission_scaffolding.h",
       "name": "[GaussianSplatting][World][SceneTree][RequiresGPU] Runtime sorting-config reload keeps the resident instance route rendering and republishes the sort buffers (#980)",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_scene_director_submission_scaffolding.h",
       "name": "[GaussianSplatting][World][SceneTree][RequiresGPU] Local-device instance cull publishes the current frame's visible count and unblocks the sort stage",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_scene_director_submission_scaffolding.h",
       "name": "[GaussianSplatting][SceneDirector][SceneTree][RequiresGPU] Asset-backed GaussianSplatNode3D renders without direct set_gaussian_data",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_sh_encoding.h",
       "name": "[GaussianSplatting][SHRoute][SceneTree][RequiresGPU] Band-1 SH renders the reference colour delta on-axis and off-axis, unquantized and quantized (#1054, #1063)",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_sh_encoding.h",
       "name": "[GaussianSplatting][SHRoute][SceneTree][RequiresGPU] Partial SH prefixes render the even degree-2 colour in both GPU layouts",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_sh_encoding.h",
       "name": "[GaussianSplatting][SHRoute][SceneTree][RequiresGPU] SH colours on the route do not depend on the scenes drawn before (#1618)",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_shadow_pass_isolation.h",
       "name": "[GaussianSplatting][SceneTree][RequiresGPU] Shadow pass leaves the atlas untouched when no splat is in the light's view (#1089, #1095)",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_sort_order_contract.h",
       "name": "[GaussianSplatting][SceneTree][RequiresGPU] Sort order contract: production sorts are stable, every depth sort is audited, the fixture has no equal depth keys (#1544)",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_sort_order_contract.h",
       "name": "[GaussianSplatting][SceneTree][RequiresGPU] Sort order contract: controls flip the production predicates (#1544)",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_tile_overlap_total_order.h",
       "name": "[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort: equal-key records blend in one order every frame under a static camera (#1544)",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_tile_overlap_total_order.h",
       "name": "[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order: controls flip the static-frame predicate, overflow is counted (#1544)",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
       "path": "modules/gaussian_splatting/tests/test_tile_overlap_total_order.h",
       "name": "[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order: a failed counters allocation refuses frames and is retried (#1544)",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target and renderer-pipeline suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
+      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     }
   ],
   "hlod_cut_opt_out_writes": [

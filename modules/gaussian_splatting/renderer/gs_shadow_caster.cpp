@@ -7,8 +7,10 @@
 #include "shader_compilation_helper.h"
 #include "../core/gs_vector_alloc.h"
 #include "../shaders/gs_shadow_caster.glsl.gen.h"
+#include "../shaders/gs_shadow_caster_args.glsl.gen.h"
 
 #include "core/math/math_funcs.h"
+#include "core/os/os.h"
 #include "servers/rendering/renderer_rd/uniform_set_cache_rd.h"
 
 #include <cstring>
@@ -20,8 +22,9 @@ struct ShadowCasterPushConstant {
 	float light_from_frame[16]; // Column-major mat4.
 	float viewport[4]; // xy = atlas rect size, z = alpha threshold, w = low-pass dilation (texels^2).
 	uint32_t counts[4]; // x = draw records, y = slot stride, z = projection mode (0/1/2), w = opacity multiplier (float bits).
-	// x = the records the atlas buffer holds (0 = unknown: the array length); yzw unused. Bounds the atlas index instead of
+	// x = the records the atlas buffer holds (0 = unknown: the array length). Bounds the atlas index instead of
 	// gaussians.length(), which is wrong for an atlas binding above 2^31 bytes on the RTX 3090 (BV-17).
+	// y = 1: per-record indirect draws, slot = gl_VertexIndex / 6 (shaders/gs_shadow_caster_args.glsl); zw unused.
 	uint32_t atlas[4];
 };
 static_assert(sizeof(ShadowCasterPushConstant) == 112, "ShadowCasterPushConstant must match gs_shadow_caster.glsl Params");
@@ -98,9 +101,17 @@ bool GsSplatShadowCaster::_upload_row_casts(RenderingDevice *p_device, const Loc
 
 void GsSplatShadowCaster::_free_shader() {
 	pipeline_cache.clear();
-	if (shader.is_valid() && shader_owner.device) {
-		shader_owner.device->free(shader);
+	if (shader_owner.device) {
+		// The args pipeline is freed with its shader (RD frees dependents); both were created on shader_owner's device.
+		if (args_shader.is_valid()) {
+			shader_owner.device->free(args_shader);
+		}
+		if (shader.is_valid()) {
+			shader_owner.device->free(shader);
+		}
 	}
+	args_shader = RID();
+	args_pipeline = RID();
 	shader = RID();
 	shader_quantized = false;
 	shader_owner.clear();
@@ -110,6 +121,7 @@ void GsSplatShadowCaster::clear() {
 	_free_row_cast_buffer();
 	_free_deformation_buffer();
 	_free_view_draw_buffer();
+	_free_draw_args_buffer();
 	_free_shader();
 }
 
@@ -204,6 +216,91 @@ bool GsSplatShadowCaster::_upload_view_draws(RenderingDevice *p_device, const Lo
 	return true;
 }
 
+void GsSplatShadowCaster::_free_draw_args_buffer() {
+	if (draw_args_buffer.is_valid() && draw_args_owner.device) {
+		draw_args_owner.device->free(draw_args_buffer);
+		freed_buffer_bytes += uint64_t(draw_args_capacity) * kDrawArgsBytes; // The route ledger retires it like the other caster buffers.
+	}
+	draw_args_buffer = RID();
+	draw_args_owner.clear();
+	draw_args_capacity = 0;
+}
+
+bool GsSplatShadowCaster::_ensure_draw_args_buffer(RenderingDevice *p_device, uint32_t p_records) {
+	if (draw_args_buffer.is_valid() && (!draw_args_owner.matches(p_device) || !p_device->buffer_is_valid(draw_args_buffer))) {
+		_free_draw_args_buffer();
+	}
+	if (draw_args_buffer.is_valid() && draw_args_capacity >= p_records) {
+		return true; // Commands past p_records are stale but never drawn: draw() issues exactly p_records of them.
+	}
+	const uint32_t capacity = grown_draw_args_capacity(draw_args_capacity, p_records);
+	_free_draw_args_buffer();
+	const uint64_t bytes = uint64_t(capacity) * kDrawArgsBytes;
+	if (p_records == 0 || bytes > UINT32_MAX) {
+		return false;
+	}
+	draw_args_buffer = p_device->storage_buffer_create(uint32_t(bytes), {}, RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
+	if (!draw_args_buffer.is_valid()) {
+		return false;
+	}
+	p_device->set_resource_name(draw_args_buffer, "GS_ShadowCaster_DrawArgs");
+	draw_args_owner.set(p_device);
+	draw_args_capacity = capacity;
+	return true;
+}
+
+// Writes one draw command per record (shaders/gs_shadow_caster_args.glsl). False: record the direct draw instead.
+GsSplatShadowCaster::IndirectRoute GsSplatShadowCaster::_prepare_indirect(RenderingDevice *p_device, RID p_draw_list_buffer, const Inputs &p_inputs) {
+#ifdef TESTS_ENABLED
+	// GS_TEST_SHADOW_CASTER_FORCE_DIRECT=1 forces the direct reference in a whole running scene, read per draw so a script
+	// can alternate direct and indirect frames of one frozen scene (A/B readback of a game frame).
+	const bool env_force_direct = OS::get_singleton() &&
+			OS::get_singleton()->get_environment("GS_TEST_SHADOW_CASTER_FORCE_DIRECT") == "1";
+	if (test_force_direct || env_force_direct) {
+		return IndirectRoute::FORCED_DIRECT;
+	}
+#endif
+	if (!args_pipeline.is_valid()) {
+		return IndirectRoute::NO_ARGS_PIPELINE;
+	}
+	if (!indirect_fits(p_inputs.draw_count, p_inputs.slot_stride)) {
+		return IndirectRoute::OVER_LIMIT;
+	}
+	if (!_ensure_draw_args_buffer(p_device, p_inputs.draw_count)) {
+		return IndirectRoute::NO_ARGS_BUFFER;
+	}
+	UniformSetCacheRD *uniform_set_cache = UniformSetCacheRD::get_singleton();
+	if (!uniform_set_cache) {
+		return IndirectRoute::NO_UNIFORM_SET;
+	}
+	const RID set = uniform_set_cache->get_cache(args_shader, 0, storage_uniform(0, p_inputs.chunk_meta_buffer),
+			storage_uniform(1, p_draw_list_buffer), storage_uniform(2, draw_args_buffer));
+	if (!set.is_valid()) {
+		return IndirectRoute::NO_UNIFORM_SET;
+	}
+	const uint32_t push[4] = { p_inputs.draw_count, p_inputs.slot_stride, 0u, 0u };
+	const RD::ComputeListID compute_list = p_device->compute_list_begin();
+	p_device->compute_list_bind_compute_pipeline(compute_list, args_pipeline);
+	p_device->compute_list_bind_uniform_set(compute_list, set, 0);
+	p_device->compute_list_set_push_constant(compute_list, push, sizeof(push));
+	p_device->compute_list_dispatch(compute_list, (p_inputs.draw_count + 63u) / 64u, 1, 1);
+	p_device->compute_list_end();
+	return IndirectRoute::INDIRECT;
+}
+
+const char *GsSplatShadowCaster::indirect_route_name(IndirectRoute p_route) {
+	switch (p_route) {
+		case IndirectRoute::NOT_DRAWN: return "not_drawn";
+		case IndirectRoute::INDIRECT: return "indirect";
+		case IndirectRoute::FORCED_DIRECT: return "forced_direct";
+		case IndirectRoute::NO_ARGS_PIPELINE: return "no_args_pipeline";
+		case IndirectRoute::OVER_LIMIT: return "over_limit";
+		case IndirectRoute::NO_ARGS_BUFFER: return "no_args_buffer";
+		case IndirectRoute::NO_UNIFORM_SET: return "no_uniform_set";
+	}
+	return "unknown";
+}
+
 bool GsSplatShadowCaster::_ensure_shader(RenderingDevice *p_device, bool p_quantized, String &r_error) {
 #ifdef TESTS_ENABLED
     if (test_game_shader_variant != GSSplatIdentityTestControl::shader_variant()) { clear(); }
@@ -265,11 +362,35 @@ bool GsSplatShadowCaster::_ensure_shader(RenderingDevice *p_device, bool p_quant
 	RD::PipelineColorBlendState blend_state = RD::PipelineColorBlendState::create_disabled(0);
 	pipeline_cache.setup(shader, RD::RENDER_PRIMITIVE_TRIANGLES, raster_state, RD::PipelineMultisampleState(), depth_state,
 			blend_state, 0);
+
+	// The indirect args pass. Optional: without it the caster records the direct draw (same depth, more empty slots).
+	if (!args_shader_source) {
+		args_shader_source = std::make_unique<GsShadowCasterArgsShaderRD>();
+		Vector<String> args_versions;
+		args_versions.push_back(String());
+		args_shader_source->initialize(args_versions);
+	}
+	RID args_version = args_shader_source->version_create();
+	if (args_version.is_valid()) {
+		Vector<String> args_sources = args_shader_source->version_build_variant_stage_sources(args_version, 0);
+		args_shader_source->version_free(args_version);
+		if (args_sources.size() > RD::SHADER_STAGE_COMPUTE) {
+			String args_error;
+			args_shader = ShaderCompilationHelper::compile_shader_on_device(p_device, args_sources[RD::SHADER_STAGE_COMPUTE],
+					"gs_shadow_caster_args", Vector<String>(), &args_error);
+			if (args_shader.is_valid()) {
+				args_pipeline = p_device->compute_pipeline_create(args_shader);
+			} else {
+				WARN_PRINT_ONCE("GS shadow caster: indirect args shader unavailable, casters draw every slot: " + args_error);
+			}
+		}
+	}
 	return true;
 }
 
 bool GsSplatShadowCaster::draw(RenderingDevice *p_device, RID p_shadow_framebuffer, const Rect2i &p_atlas_rect,
 		const Projection &p_light_from_frame, const Inputs &p_inputs, String &r_error) {
+	last_indirect = IndirectRoute::NOT_DRAWN; // Until a draw is recorded.
 	if (!p_device || !p_shadow_framebuffer.is_valid() || !p_device->framebuffer_is_valid(p_shadow_framebuffer)) {
 		r_error = "shadow framebuffer invalid";
 		return false;
@@ -378,18 +499,29 @@ bool GsSplatShadowCaster::draw(RenderingDevice *p_device, RID p_shadow_framebuff
 	const float opacity_multiplier = Math::is_finite(p_inputs.opacity_multiplier) ? MAX(p_inputs.opacity_multiplier, 0.0f) : 0.0f;
 	memcpy(&push.counts[3], &opacity_multiplier, sizeof(float));
 	push.atlas[0] = p_inputs.atlas_record_count;
+	// Before draw_list_begin: the args pass is a compute list, and the shadow framebuffer's draw list must not be open.
+	last_indirect = _prepare_indirect(p_device, draw_list_buffer, p_inputs);
+	push.atlas[1] = last_indirect == IndirectRoute::INDIRECT ? 1u : 0u;
 
 	RD::DrawListID draw_list = p_device->draw_list_begin(p_shadow_framebuffer, RD::DRAW_DEFAULT_ALL, VectorView<Color>(), 0.0f, 0,
 			Rect2(p_atlas_rect));
 	if (draw_list == RD::INVALID_ID) {
 		_free_deformation_buffer();
+		last_indirect = IndirectRoute::NOT_DRAWN;
 		r_error = "draw_list_begin failed";
 		return false;
 	}
 	p_device->draw_list_bind_render_pipeline(draw_list, pipeline);
 	p_device->draw_list_bind_uniform_set(draw_list, uniform_set, 0);
 	p_device->draw_list_set_push_constant(draw_list, &push, sizeof(push));
-	p_device->draw_list_draw(draw_list, false, p_inputs.instance_slots, 6);
+	if (last_indirect == IndirectRoute::INDIRECT) {
+		// One indirect draw per record (drawCount 1: multiDrawIndirect is not queryable through RenderingDevice).
+		for (uint32_t record = 0; record < p_inputs.draw_count; ++record) {
+			p_device->draw_list_draw_indirect(draw_list, false, draw_args_buffer, record * kDrawArgsBytes, 1, 0);
+		}
+	} else {
+		p_device->draw_list_draw(draw_list, false, p_inputs.instance_slots, 6);
+	}
 	p_device->draw_list_end();
 	return true;
 }

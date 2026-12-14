@@ -1,6 +1,8 @@
 #ifndef GS_HLOD_BUDGET_CLASSES_H
 #define GS_HLOD_BUDGET_CLASSES_H
 
+#include "gpu_sorting_constants.h"
+
 #include <cstdint>
 
 // PR-11a-3c (docs/architecture/adr-one-route-many-producers.md section 13): the HLOD route's budget rules, pure, so every
@@ -140,8 +142,25 @@ static constexpr uint64_t MIB = uint64_t(1) << 20;
 static constexpr uint32_t MARGIN_PERCENT = 5;
 // R_F, the overlap storage a world is admitted with, is at most this share of G.
 static constexpr uint32_t OVERLAP_MAX_PERCENT = 25;
-// What one overlap record costs as a full allocation (TileRenderer::HLOD_OVERLAP_GROWTH_BYTES_PER_RECORD).
-static constexpr uint64_t OVERLAP_BYTES_PER_RECORD = 32;
+// Lane G (audit A1-2): what the overlap storage costs is what its sort allocates (GPUSortingConstants::overlap_sort_total_bytes:
+// keys, values, the radix temporaries, histograms and bins), at the configuration that sorts it. About 28 B per record at
+// radix 4 and 56 B at radix 8 with 64-bit keys; a constant 32 B under-priced radix 8 by 24 B per record.
+struct OverlapSort {
+	uint32_t radix_bits = GPUSortingConstants::DEFAULT_RADIX_BITS;
+	uint32_t workgroup_size = GPUSortingConstants::DEFAULT_RADIX_WORKGROUP_SIZE;
+	uint32_t key_bits = 64;
+};
+// The bytes of an overlap storage of p_records (a full allocation). UINT64_MAX for an unsupported radix (never fits).
+inline uint64_t overlap_storage_bytes(uint64_t p_records, const OverlapSort &p_sort) {
+	return GPUSortingConstants::overlap_sort_total_bytes(p_records, p_sort.radix_bits, p_sort.workgroup_size, p_sort.key_bits);
+}
+// The same per record, rounded up over a representative capacity (2^20 records): what a capacity in bytes holds in records.
+inline uint64_t overlap_bytes_per_record(const OverlapSort &p_sort) {
+	constexpr uint64_t SAMPLE_RECORDS = uint64_t(1) << 20;
+	const uint64_t bytes = overlap_storage_bytes(SAMPLE_RECORDS, p_sort);
+	if (bytes == GPUSortingConstants::SORT_PATH_SIZE_UNSUPPORTED) { return UINT64_MAX; }
+	return (bytes + SAMPLE_RECORDS - 1u) / SAMPLE_RECORDS;
+}
 // What one view pixel costs in F before a grid of the reserved size was measured, and the cap on the measured value
 // (min(estimate, measured), owner decision 12 as revised 2026-12-11): the tile renderer's HLOD textures and the compositor
 // scratch per pixel (review K-m3). Measured, not assumed: the GPU test "the view bytes per pixel F prices bound
@@ -182,6 +201,7 @@ struct ClassInputs {
 	uint64_t sort_bytes = 0; // The sort at the splat reserve, sorter internals included.
 	uint64_t fixed_scratch_bytes = 0; // TileRenderer::get_hlod_scratch_reservation(): the part that does not scale with records.
 	uint64_t overlap_records = 0; // max(seed at the reserve, measured demand of the last admission), clamped to the cap.
+	OverlapSort overlap_sort; // The sort configuration R_F is priced at (Lane G, audit A1-2).
 	uint64_t shadow_caster_bytes = 0;
 	uint64_t cpu_view_bytes = 0; // The CPU view-set reservation, charged against G as before (pub: ViewSet reservation).
 	// Informational (render stat hlod_budget_f_terms): the pixels view_bytes was priced for and the splat reserve K_res.
@@ -194,6 +214,7 @@ struct Classes {
 	uint64_t o = 0;
 	uint64_t f = 0;
 	uint64_t overlap = 0; // R_F in bytes (part of F).
+	uint64_t overlap_records = 0; // The records R_F holds (inputs.overlap_records, or fewer at the overlap cap).
 	uint64_t margin = 0;
 	uint64_t w = 0; // 0 when O + F + margin fill G.
 	bool objects_fit = false; // O + margin <= G
@@ -208,8 +229,15 @@ inline Classes budget_classes(const ClassInputs &p_in) {
 	out.margin = p_in.g / 100u * MARGIN_PERCENT + (p_in.g % 100u) * MARGIN_PERCENT / 100u;
 	out.o = sat_add(sat_add(p_in.object_region_bytes, p_in.object_rows_bytes), sat_mul(p_in.object_records, p_in.scratch_bytes_per_record));
 	const uint64_t overlap_cap = p_in.g / 100u * OVERLAP_MAX_PERCENT;
-	out.overlap = sat_mul(p_in.overlap_records, OVERLAP_BYTES_PER_RECORD);
-	if (out.overlap > overlap_cap) { out.overlap = overlap_cap - overlap_cap % OVERLAP_BYTES_PER_RECORD; }
+	out.overlap_records = p_in.overlap_records;
+	out.overlap = overlap_storage_bytes(out.overlap_records, p_in.overlap_sort);
+	if (out.overlap > overlap_cap) {
+		// At the cap: the most records whose storage fits it (the fixed bins and the last workgroup's histograms included).
+		const uint64_t per_record = overlap_bytes_per_record(p_in.overlap_sort);
+		out.overlap_records = per_record == UINT64_MAX ? 0u : overlap_cap / per_record;
+		while (out.overlap_records > 0 && overlap_storage_bytes(out.overlap_records, p_in.overlap_sort) > overlap_cap) { --out.overlap_records; }
+		out.overlap = overlap_storage_bytes(out.overlap_records, p_in.overlap_sort);
+	}
 	out.f = sat_add(sat_add(sat_add(p_in.view_bytes, p_in.sort_bytes), sat_add(p_in.fixed_scratch_bytes, out.overlap)),
 			sat_add(p_in.shadow_caster_bytes, p_in.cpu_view_bytes));
 	const uint64_t o_margin = sat_add(out.o, out.margin);
