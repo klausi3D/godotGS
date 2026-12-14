@@ -76,7 +76,12 @@ TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] the splat composite count i
 	CHECK_MESSAGE(counter.count(7, 100) == -1, "a frame never seen is unknown, not 0");
 	counter.note(7, 100);
 	CHECK(counter.count(7, 100) == 1);
-	CHECK(counter.count(8, 100) == 0);
+	CHECK_MESSAGE(counter.count(8, 100) == -1, "a viewport never seen in a held frame is unknown, not 0");
+	counter.observe(8, 100);
+	CHECK_MESSAGE(counter.count(8, 100) == 0, "a view that started and composited nothing");
+	CHECK_MESSAGE(counter.count(7, 100) == 1, "another viewport's start keeps the count");
+	counter.observe(7, 100);
+	CHECK_MESSAGE(counter.count(7, 100) == 1, "a second view of the same viewport keeps the count");
 	counter.note(7, 100); // a second composite into the same view in the same frame
 	CHECK(counter.count(7, 100) == 2);
 	counter.note(7, 101);
@@ -84,6 +89,17 @@ TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] the splat composite count i
 	CHECK(counter.count(7, 100) == 2);
 	counter.note(7, 100 + gs_hlod_sources::SplatCompositeCounter::FRAMES);
 	CHECK_MESSAGE(counter.count(7, 100) == -1, "an evicted frame is unknown, never a count");
+	// A new RenderingServer counts its frames from the start: frame 101 comes again, with another viewport.
+	CHECK(counter.count(7, 101) == 1);
+	CHECK_MESSAGE(counter.count(9, 101) == -1, "an entry of an earlier server is not an observation of this view");
+	counter.observe(9, 101);
+	CHECK(counter.count(9, 101) == 0);
+	counter.note(9, 101);
+	CHECK(counter.count(9, 101) == 1);
+	// A view that starts in a new frame evicts the old one by itself.
+	counter.observe(9, 101 + gs_hlod_sources::SplatCompositeCounter::FRAMES);
+	CHECK(counter.count(9, 101 + gs_hlod_sources::SplatCompositeCounter::FRAMES) == 0);
+	CHECK(counter.count(9, 101) == -1);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] lights over the unclustered caps are counted") {

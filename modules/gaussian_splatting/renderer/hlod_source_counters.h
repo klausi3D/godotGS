@@ -129,7 +129,10 @@ struct ViewCounters {
 };
 
 // The splat composites executed per (viewport, server frame). The last FRAMES server frames are held, so a reader one or two
-// frames late still finds its frame; an older frame reads as unknown (-1), never as 0.
+// frames late still finds its frame. A view registers itself when it starts (observe), so one that composites nothing reads 0;
+// a viewport not seen in that frame, and an older frame, read as unknown (-1), never as 0.
+// Server frame numbers start again with a new RenderingServer, so a slot can hold entries of an earlier one under the same
+// number. They cannot pass for a current view: the key is the viewport's ObjectID, which is never used twice.
 class SplatCompositeCounter {
 public:
 	static constexpr uint32_t FRAMES = 8;
@@ -142,8 +145,7 @@ private:
 	mutable Mutex mutex;
 	Slot slots[FRAMES];
 
-public:
-	void note(uint64_t p_viewport, uint64_t p_frame) {
+	void _add(uint64_t p_viewport, uint64_t p_frame, uint32_t p_composites) {
 		MutexLock lock(mutex);
 		Slot &slot = slots[p_frame % FRAMES];
 		if (slot.frame != p_frame) {
@@ -152,12 +154,17 @@ public:
 		}
 		uint32_t *count = slot.counts.getptr(p_viewport);
 		if (count) {
-			++*count;
+			*count += p_composites;
 		} else {
-			slot.counts.insert(p_viewport, 1u);
+			slot.counts.insert(p_viewport, p_composites);
 		}
 	}
-	// Composites into p_viewport during p_frame; -1 when that frame is no longer held.
+
+public:
+	// A main view of p_viewport starts in p_frame. Keeps what earlier views of the frame already counted.
+	void observe(uint64_t p_viewport, uint64_t p_frame) { _add(p_viewport, p_frame, 0u); }
+	void note(uint64_t p_viewport, uint64_t p_frame) { _add(p_viewport, p_frame, 1u); }
+	// Composites into p_viewport during p_frame; -1 when the viewport was not seen in it or the frame is no longer held.
 	int64_t count(uint64_t p_viewport, uint64_t p_frame) const {
 		MutexLock lock(mutex);
 		const Slot &slot = slots[p_frame % FRAMES];
@@ -165,7 +172,7 @@ public:
 			return -1;
 		}
 		const uint32_t *count = slot.counts.getptr(p_viewport);
-		return count ? int64_t(*count) : 0;
+		return count ? int64_t(*count) : -1;
 	}
 };
 

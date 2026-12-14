@@ -3028,6 +3028,9 @@ void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
         state.main_view_viewport_id = (p_render_data && p_render_data->render_buffers.is_valid())
                 ? uint64_t(p_render_data->render_buffers->get_instance_id()) : 0u;
         state.main_view_server_frame = live_server_frame();
+        if (state.main_view_viewport_id != 0) {
+            gs_hlod_sources::splat_composites().observe(state.main_view_viewport_id, state.main_view_server_frame);
+        }
         // Review M3 (PR #1677 round 1): a refused world is admitted again when G changes. Such a frame may never reach the
         // publication (no objects), so the changed setting is looked at here, once per main view.
         if (state.hlod_snapshot.is_valid() && state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED && get_device_state().rd) {
