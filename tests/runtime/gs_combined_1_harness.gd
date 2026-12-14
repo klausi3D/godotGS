@@ -971,6 +971,15 @@ func _run() -> void:
 				if per_light.has(light_id):
 					named[light_name] = per_light[light_id]
 			copied["shadow_casters_rastered"] = named
+		# A1 (#1313): the renderer keys each object's drawn splats by the node's instance id; the verdict indexes them by
+		# the harness's object order (the frustum mask's indices). An object the renderer did not report stays null (missing).
+		if stats.has("object_drawn_splats_by_instance") and stats["object_drawn_splats_by_instance"] is Dictionary:
+			var by_instance: Dictionary = stats["object_drawn_splats_by_instance"]
+			var drawn := []
+			for obj in _objects:
+				var key: int = obj.get_instance_id()
+				drawn.append(by_instance[key] if by_instance.has(key) else null)
+			copied["object_drawn_splats"] = drawn
 		# S1 per light face (PR-3): each named light's pass outcomes, so the verdict can tell a face proven empty by its
 		# view list from a face that rastered nothing without proof. Missing lights or keys stay absent (never zero).
 		if stats.has("shadow_light_pass_kinds") and stats["shadow_light_pass_kinds"] is Dictionary:

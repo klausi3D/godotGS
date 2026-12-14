@@ -2800,6 +2800,40 @@ void GaussianSplatRenderer::hlod_build_admitted_rows(const GaussianSplatSceneDir
     if (keyed) { r_keys.resize(kept); }
 }
 
+uint32_t GaussianSplatRenderer::hlod_unprepared_objects_in_view(const Transform3D &p_world_to_camera, const Projection &p_cull_projection) {
+    auto &state = get_resource_state();
+    const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    if (!director) { return 0; }
+    uint64_t key = _mix_generation(hlod_row_generation(director), hlod_admitted_asset_generation(director));
+    key = _mix_generation(key, state.hlod_instance_generation);
+    key = _mix_generation(key, state.hlod_instance_asset_generation);
+    key = _mix_generation(key, state.hlod_bundle_builds);
+    key = _mix_generation(key, state.hlod_instance_row_keys.size());
+    if (key == 0) { key = 1; }
+    if (key != state.hlod_unprepared_key) {
+        director->collect_unprepared_instances_for_renderer(this, state.hlod_instance_row_keys, state.hlod_unprepared_spheres);
+        state.hlod_unprepared_key = key;
+    }
+    if (state.hlod_unprepared_spheres.is_empty()) { return 0; }
+    const Transform3D view_to_world = p_world_to_camera.affine_inverse();
+    uint32_t visible = 0;
+    for (const Plane &sphere : state.hlod_unprepared_spheres) {
+        bool inside = true;
+        for (uint32_t i = 0; i < 6 && inside; ++i) {
+            inside = view_to_world.xform(p_cull_projection.get_projection_plane(Projection::Planes(i))).distance_to(sphere.normal) <= sphere.d;
+        }
+        visible += inside ? 1u : 0u;
+    }
+    return visible;
+}
+
+void GaussianSplatRenderer::settle_hlod_view_sources(RenderPassKind p_pass_kind) {
+    auto &state = get_resource_state();
+    if (p_pass_kind == RenderPassKind::MAIN_VIEW && state.hlod_view_counters.main_view_sequence == state.hlod_main_view_sequence) {
+        state.hlod_view_counters.settle();
+    }
+}
+
 void GaussianSplatRenderer::hlod_collect_admitted_assets(const GaussianSplatSceneDirector *p_director,
         LocalVector<InstanceAssetRegistration> &r_assets) const {
     p_director->collect_registered_assets_for_renderer(this, r_assets);
@@ -5421,6 +5455,13 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         state.hlod_instance_refused_keys.clear();
         // A submitted world the objects-only bundle cannot draw (renderer/hlod_objects_only.h): counted per main view.
         if (state.hlod_objects_only && !state.hlod_world_producer_reason.is_empty()) { ++state.hlod_world_producer_dropped_frames; }
+        // #1313: this view's per-source counters start empty; a return below that neither draws nor refuses leaves the
+        // view reported as incomplete, never as drawn.
+        const uint32_t world_sources = (HlodWorld::prepared(state).present() ||
+                (state.hlod_objects_only && !state.hlod_world_producer_reason.is_empty())) ? 1u : 0u;
+        const uint32_t rows = state.hlod_instance_row_keys.size();
+        state.hlod_view_counters.begin(state.hlod_main_view_sequence, world_sources + (rows > 0 ? rows - 1u : 0u),
+                hlod_unprepared_objects_in_view(p_context.world_to_camera_transform, p_context.cull_projection));
     }
     // Includes admission, scratch readiness, selection and draw-list upload on
     // every return. This CPU elapsed duration is distinct from selection-only
@@ -5436,6 +5477,24 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // world node, no ViewSet, no world floor; the node instances are admitted from the whole view caps and drawn whole.
     const HlodWorld world = HlodWorld::prepared(state);
     const bool world_present = world.present();
+    // #1313 (GS-COMBINED-1 A1-A3): the per-source counters of this main view, read from the list it uploads: p_draws holds
+    // p_world_records world records, then p_object_records object records (renderer/hlod_source_counters.h).
+    bool objects_visibility_known = false; // This view's frustum test of the objects ran.
+    uint32_t visible_objects = 0;
+    // A submitted world the objects-only bundle cannot draw (hlod_world_producer_reason) is a dropped source of this view.
+    const uint32_t world_producer_dropped = (state.hlod_objects_only && !world_present && !state.hlod_world_producer_reason.is_empty()) ? 1u : 0u;
+    auto count_view_sources = [&](const DrawnNodeGPU *p_draws, uint32_t p_world_records, uint64_t p_world_splats,
+                                      uint32_t p_object_records) {
+        gs_hlod_sources::ViewCounters &counters = state.hlod_view_counters;
+        counters.world_records = p_world_records;
+        counters.world_drawn_splats = p_world_splats;
+        counters.object_records = p_object_records;
+        counters.row_keys = state.hlod_instance_row_keys;
+        const LocalVector<gs_shadow_refresh::Geometry> &chunks = state.hlod_relative.shadow_instance_geometry;
+        counters.object_splats_valid = gs_hlod_sources::count_object_drawn_splats(p_draws, p_world_records, p_object_records,
+                world.nodes(), chunks.size(), counters.row_keys.size(), [&](uint32_t p_chunk) { return chunks[p_chunk].splats; },
+                counters.row_drawn_splats);
+    };
     // No world has a canonical copy to fall back to (PR-11a-1 deleted path (c), the GPU-culled whole-tree bundle a
     // whole-tree world drew here): every non-active frame draws no world splat (explicitly, with the reason) instead of a
     // partial cut or a whole-world copy, for a whole-tree world exactly as for a streamed or paged one.
@@ -5460,11 +5519,25 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         request_hlod_auto_route_demotion(refusal);
         // ADR 4.4: an idle world still draws the objects of this view (world records = 0) once their records are formed.
         const bool with_instances = instance_draws_ready && !state.hlod_instance_draws.is_empty();
-        if (idle_hlod_bundle(with_instances, instance_draws_origin_revision) && with_instances &&
-                p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
+        const bool objects_drawn = idle_hlod_bundle(with_instances, instance_draws_origin_revision) && with_instances &&
+                p_context.pass_kind == RenderPassKind::MAIN_VIEW;
+        if (objects_drawn) {
             state.hlod_instance_draw_records = state.hlod_instance_draws.size();
             // The objects this view still draws keep casting: their records are the whole uploaded list.
             if (instance_casters_ready) { publish_shadow_casters(0u, 0u); }
+        }
+        if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
+            // #1313: a refused view draws no world splat. Its objects count only when the idle list above drew them; the
+            // world (when present) and every object this view did not draw are dropped sources. Objects whose visibility
+            // this view never established are all counted (fail closed).
+            gs_hlod_sources::ViewCounters &counters = state.hlod_view_counters;
+            count_view_sources(objects_drawn ? state.hlod_instance_draws.ptr() : nullptr, 0u, 0u,
+                    objects_drawn ? state.hlod_instance_draws.size() : 0u);
+            counters.skip_reason = state.hlod_reason;
+            const uint32_t submitted_objects = state.hlod_instance_row_keys.size() > 0 ? state.hlod_instance_row_keys.size() - 1u : 0u;
+            counters.dropped_sources = (world_present ? 1u : 0u) + world_producer_dropped + counters.unprepared_objects +
+                    (objects_drawn ? state.hlod_instance_refused_objects
+                                   : (objects_visibility_known ? visible_objects : submitted_objects));
         }
         return false;
     };
@@ -5736,6 +5809,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             demands.push_back(demand);
             if (std::isfinite(demand.records)) { demand_records += demand.records; }
         }
+        visible_objects = demands.size();
+        objects_visibility_known = true;
         // The world's need is tracked apart from the storage (gs_hlod_bundle::world_overlap_need): the storage already
         // holds the objects' estimate of earlier frames, so it is not the world's need, and the requirement is absolute
         // (world need + this view's estimate, once). Unchanged content never grows it again.
@@ -6316,6 +6391,15 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         publish_shadow_casters(selected_count, world_record_splats);
         // The world was drawn by this view (an active cut, possibly empty in its frustum): its light views may cast it.
         state.hlod_shadow_record_world_drawn = world_present;
+    }
+    if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
+        // #1313: the list uploaded above, world records first. A LOD-off view whose leaves cut was refused drew no world
+        // record: its world is a dropped source and its key is the skip reason.
+        gs_hlod_sources::ViewCounters &counters = state.hlod_view_counters;
+        count_view_sources(bundle.draw_entries.ptr(), selected_count, world_record_splats, instance_records);
+        counters.skip_reason = lod_off_refusal ? String(lod_off_refusal) : String("none");
+        counters.dropped_sources = admission.refused.size() + ((lod_off_refusal && world_present) ? 1u : 0u) + world_producer_dropped +
+                counters.unprepared_objects;
     }
     return true;
 }

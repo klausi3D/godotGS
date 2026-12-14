@@ -2040,6 +2040,38 @@ bool GaussianSplatSceneDirector::collect_hlod_shadow_caster_keys_for_renderer(co
 	return world->submission_store.is_active() && world->submission_store.get_record().casts_shadow;
 }
 
+void GaussianSplatSceneDirector::collect_unprepared_instances_for_renderer(const GaussianSplatRenderer *p_renderer,
+		const LocalVector<uint64_t> &p_prepared_keys, LocalVector<Plane> &r_spheres) const {
+	r_spheres.clear();
+	HashSet<uint64_t> prepared;
+	for (uint64_t key : p_prepared_keys) {
+		prepared.insert(key);
+	}
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	const SharedWorld *world = _find_world_for_renderer(p_renderer);
+	if (!world) {
+		return;
+	}
+	for (const InstanceRecord &record : world->instance_store.records()) {
+		if (!record.visible || prepared.has(uint64_t(record.node_id))) {
+			continue;
+		}
+		const AssetRecord *asset = world->instance_store.find_asset(record.asset_id);
+		if (!asset || asset->data.is_null() || asset->data->get_count() <= 0) {
+			continue; // Nothing to draw.
+		}
+		// The same placement and bounds as a prepared row's (prepare_hlod_frame, hlod_pack_instance_assets).
+		InstanceDataGPU row = {};
+		_fill_instance_row(record, LocalVector<SphereEffectorSelection>(), row);
+		const float scale = Math::abs(row.translation_scale[3]);
+		const AABB bounds = asset->data->get_aabb();
+		const Quaternion rotation(row.rotation[0], row.rotation[1], row.rotation[2], row.rotation[3]);
+		const Vector3 center = rotation.xform(bounds.get_center() * scale) +
+				Vector3(row.translation_scale[0], row.translation_scale[1], row.translation_scale[2]);
+		r_spheres.push_back(Plane(center, (bounds.size * 0.5f).length() * scale));
+	}
+}
+
 void GaussianSplatSceneDirector::set_world_submission_casts_shadow(ObjectID p_owner_id, bool p_casts_shadow) {
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
 	SharedWorld *world = _find_world_for_world_submission(p_owner_id);

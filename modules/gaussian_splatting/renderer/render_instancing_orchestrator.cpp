@@ -184,10 +184,12 @@ void RenderInstancingOrchestrator::render_instanced(RenderDataRD *p_render_data,
 		struct HlodContractRestore {
 			GaussianSplatRenderer *owner;
 			bool relative;
+			GaussianSplatRenderer::RenderPassKind pass_kind;
 			~HlodContractRestore() {
+				owner->settle_hlod_view_sources(pass_kind); // #1313: every exit below ends the view here.
 				owner->publish_hlod_bundle(relative); // Revalidates the complete current identity before restoration.
 			}
-		} hlod_restore{ renderer, previous_hlod_relative };
+		} hlod_restore{ renderer, previous_hlod_relative, frame_context.pass_kind };
 		if (instance_count == 1 && instance_xform == Transform3D()) {
 			renderer->prepare_hlod_frame(frame_context);
 		} else if (renderer->get_resource_state().has_hlod_prepared_bundle()) {

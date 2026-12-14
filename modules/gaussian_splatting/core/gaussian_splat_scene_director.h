@@ -482,6 +482,11 @@ public:
     // visible and cast shadows. The HLOD shadow pass casts exactly the drawn rows among them. Returns whether the world
     // itself (row 0) casts: its submission's casts_shadow; false without an active world submission.
     bool collect_hlod_shadow_caster_keys_for_renderer(const GaussianSplatRenderer *p_renderer, LocalVector<uint64_t> &r_keys) const;
+    // #1313: the visible node instances with splats that p_prepared_keys (the rows a renderer prepared) does not hold, as
+    // world spheres (normal = centre, d = radius), whatever kept them out: also the ones the row builder itself skips
+    // (sort identity refusal).
+    void collect_unprepared_instances_for_renderer(const GaussianSplatRenderer *p_renderer,
+            const LocalVector<uint64_t> &p_prepared_keys, LocalVector<Plane> &r_spheres) const;
     // The world node's cast_shadow changed: update the active submission in place (no resubmission, no bundle rebuild).
     void set_world_submission_casts_shadow(ObjectID p_owner_id, bool p_casts_shadow);
     // The world node moved (one-route PR-8): row 0 of the HLOD bundle follows the new placement. Only the rows change

@@ -16,6 +16,7 @@
 #include "core/config/project_settings.h"
 #include "servers/rendering/rendering_device.h"
 #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
+#include "servers/rendering/rendering_server_globals.h"
 #include "core/templates/hash_map.h"
 #include "core/templates/hashfuncs.h"
 
@@ -2939,6 +2940,7 @@ void TileRenderer::_reset_timestamp_tracking() {
 		timing_state.gpu_timing_frame_serial = 0;
 		timing_state.gpu_timing_frames_behind = 0;
 		timing_state.pass_timing.reset();
+		timing_state.frame_total_gate.drop_report();
 		return;
 	}
 	// Keep last resolved values across frames. Timestamp availability can lag by
@@ -3082,24 +3084,26 @@ void TileRenderer::_update_timing_metrics(const GaussianSplatting::GpuPassTiming
 	expire_stale(timing_state.raster_gpu_timing_valid, timing_state.last_raster_gpu_ms, timing_state.last_raster_resolved_serial);
 	expire_stale(timing_state.prefix_gpu_timing_valid, timing_state.last_prefix_gpu_ms, timing_state.last_prefix_resolved_serial);
 	expire_stale(timing_state.resolve_gpu_timing_valid, timing_state.last_resolve_gpu_ms, timing_state.last_resolve_resolved_serial);
-	// Frame total from the (sticky) last-known per-pass values, so it reflects the full pipeline
-	// (~13ms) rather than just whichever passes happened to resolve this frame (which made it read
-	// ~8ms = sort only). The GaussianSplat_ total marker is itself flush-discarded, so don't rely on it.
-	float frame_total = 0.0f;
-	frame_total += timing_state.overlap_count_gpu_timing_valid ? timing_state.last_overlap_count_gpu_ms : 0.0f;
-	frame_total += timing_state.prefix_gpu_timing_valid ? timing_state.last_prefix_gpu_ms : 0.0f;
-	frame_total += timing_state.overlap_emit_gpu_timing_valid ? timing_state.last_overlap_emit_gpu_ms : 0.0f;
-	frame_total += timing_state.overlap_sort_gpu_timing_valid ? timing_state.last_overlap_sort_gpu_ms : 0.0f;
-	frame_total += timing_state.raster_gpu_timing_valid ? timing_state.last_raster_gpu_ms : 0.0f;
-	frame_total += timing_state.resolve_gpu_timing_valid ? timing_state.last_resolve_gpu_ms : 0.0f;
-	timing_state.last_frame_gpu_ms = frame_total;
-	timing_state.frame_gpu_timing_valid = frame_total > 0.0f;
-	// Only fresh data advances the reported frame serial / frames-behind; a no-data ageing call
-	// must not stamp the default serial (UINT64_MAX) over the last real measurement.
-	if (p_durations.has_data) {
-		timing_state.gpu_timing_frame_serial = p_durations.serial;
-		timing_state.gpu_timing_frames_behind = (frame_state.current_frame_serial > p_durations.serial)
-				? (frame_state.current_frame_serial - p_durations.serial)
+	// #530: the frame total is ONE frame's sum, never a sum of sticky per-pass values from different frames (that sum was
+	// reported valid with a serial that stayed fixed for tens of frames). It is the newest coherent frame of the pass table
+	// (every pass its route dispatched, measured in that frame), reported valid only in the engine frame whose resolve
+	// measured it (FrameTotalGate: every refresh of that engine frame, no later one). Otherwise the last coherent total stays readable but invalid, with its serial, so
+	// gpu_timing_frames_behind shows its age; once that frame ages out of the table the total reads 0.
+	const PassTimingSnapshot &coherent = timing_state.pass_timing.get_snapshot();
+	const uint64_t resolved_serial = p_pipeline_frame.has_data ? p_pipeline_frame.serial : 0u;
+	// RSG::rasterizer dangles after a RenderingServer finished; the server singleton gates the read (see gs_live_rasterizer).
+	const uint64_t engine_frame = RenderingServer::get_singleton() && RSG::rasterizer ? RSG::rasterizer->get_frame_number() : 0u;
+	if (timing_state.frame_total_gate.update(coherent, resolved_serial, engine_frame)) {
+		timing_state.last_frame_gpu_ms = timing_state.frame_total_gate.total_ms;
+		timing_state.frame_gpu_timing_valid = true;
+		timing_state.gpu_timing_frame_serial = timing_state.frame_total_gate.serial;
+	} else {
+		timing_state.frame_gpu_timing_valid = false;
+		if (coherent.coherent_pass_mask == 0u) { timing_state.last_frame_gpu_ms = 0.0f; }
+	}
+	if (timing_state.gpu_timing_frame_serial != 0) {
+		timing_state.gpu_timing_frames_behind = (frame_state.current_frame_serial > timing_state.gpu_timing_frame_serial)
+				? (frame_state.current_frame_serial - timing_state.gpu_timing_frame_serial)
 				: 0;
 	}
 }

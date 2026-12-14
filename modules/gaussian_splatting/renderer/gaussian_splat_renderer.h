@@ -1034,7 +1034,14 @@ public:
             bool p_empty_world_row = false) const;
     void hlod_collect_admitted_assets(const GaussianSplatSceneDirector *p_director, LocalVector<InstanceAssetRegistration> &r_assets) const;
     bool hlod_admission_refusal_active(const GaussianSplatSceneDirector *p_director) const;
+    // #1313: how many visible objects of the scene inside this frustum the prepared bundle has no row for.
+    uint32_t hlod_unprepared_objects_in_view(const Transform3D &p_world_to_camera, const Projection &p_cull_projection);
+    // #1313: the end of a main view, on every exit: a list that was not composited is reported as lost. Render thread.
+    void settle_hlod_view_sources(RenderPassKind p_pass_kind);
     bool hlod_shadow_rows_latched() const;
+    // The live compositor's frame number (RendererCompositor::begin_frame advances it once per server frame), or 0 where no
+    // RenderingServer runs. #1313 (A2): the frame identity of the splat composites the render stats count.
+    static uint64_t live_server_frame();
     bool hlod_shadow_colour_refused() const;
     // #1545 diagnostics at every latched-contract refusal: counts it, keeps `site:change reason:branch` (render stats
     // hlod_shadow_rows_contract_refusal_site) and prints it verbosely when it differs from the last one.
