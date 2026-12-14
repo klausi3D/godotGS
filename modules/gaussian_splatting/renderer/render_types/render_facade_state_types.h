@@ -350,6 +350,9 @@ struct ResourceState {
     uint64_t hlod_world_admission_usec_max = 0;
     // The snapshot a world admission refused (no world route for it until another snapshot, G or max_splats).
     uint64_t hlod_world_admission_refused_snapshot = 0;
+    // Lane G (audit Codex-6): what the refused admission priced besides G: the objects (the prepared bundle's asset generation
+    // and region) and max_splats. A change of it admits the refused world again (readmit_hlod_world_for_budget_change).
+    uint64_t hlod_world_admission_refused_pricing = 0;
     // PR-11a-3c3: the device-wide guard. Frames whose device-wide measurement was above L: the route held and grew nothing.
     uint64_t hlod_device_guard_frames = 0;
     // #1674: frames whose draw list named more splats than the bundle's splat refs or the sort buffers hold (refused).
@@ -418,7 +421,10 @@ struct ResourceState {
     // by name; multi-view pricing is a follow-up.
     uint64_t hlod_requested_view_server_frame = UINT64_MAX;
     uint64_t hlod_route_multi_view_frames = 0;
-    uint64_t hlod_frame_over_budget_hold_frame = UINT64_MAX; // The frame a FRAME_OVER_BUDGET hold applies to (prepare_hlod_frame).
+    // Lane G (audit A2-3): the last publication attempt held the frame for FRAME_OVER_BUDGET. Read by the main view
+    // (prepare_hlod_frame) and the light views (hlod_light_view_physical_budget) of the frame that publication drew; reset by
+    // the next attempt. A flag of the attempt, not a stored clock value: the light views compared one with another clock.
+    bool hlod_frame_over_budget_held = false;
     // The streamed pool's reserve G - W as last applied, and the G it was applied under (two-sided hysteresis, P-M8).
     uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
     uint64_t hlod_pool_reserve_g = 0;
@@ -438,6 +444,8 @@ struct ResourceState {
     // Review S2 (PR #1677): admissions priced at the bare overlap peak because peak + 10 % did not fit G.
     uint64_t hlod_overlap_window_fallbacks = 0;
     uint64_t hlod_overlap_readmit_snapshot = 0;
+    // Lane G (audit Codex-8): the last re-admission of hlod_overlap_readmit_peak_records was refused (its +10 % is not tried again).
+    bool hlod_overlap_readmit_refused = false;
     uint64_t hlod_overlap_readmissions = 0;
     uint64_t hlod_overlap_readmission_refusals = 0;
     bool hlod_device_guard_warned = false;

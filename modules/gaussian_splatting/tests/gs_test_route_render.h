@@ -10,6 +10,7 @@
 
 #include "gs_test_present_target.h"
 #include "gs_test_pump.h"
+#include "gs_test_real_frame.h"
 #include "test_macros.h"
 
 #include "../core/gaussian_data.h"
@@ -118,6 +119,7 @@ class GsTestRouteRender {
 	String label;
 	String failure;
 	bool warmed_up = false;
+	bool real_frames = false;
 	// resident_direct_entries when the scene obtained its renderer (_finish(), before any frame) and after the warm-up.
 	uint64_t entries_at_start = 0;
 	uint64_t entries_at_warm_up = 0;
@@ -142,6 +144,10 @@ class GsTestRouteRender {
 		sort_device.bind(rd);
 		if (!GaussianSplatSceneDirector::get_singleton()) { owned_director = memnew(GaussianSplatSceneDirector); }
 		return true;
+	}
+
+	void _end_frame() {
+		if (real_frames) { gs_end_real_frame(renderer.is_valid() ? renderer->get_device_state().rd : nullptr); }
 	}
 
 	void _add_world(const Ref<GaussianSplatWorld> &p_world) {
@@ -259,10 +265,18 @@ public:
 				(route_case == GsRouteCase::C1_NODE ? state.hlod_objects_only : !state.hlod_objects_only);
 	}
 
+	// Audit 2026-12-13 (Lane H): from this call on, every frame this helper renders (render_frame(), render_frame_on() and
+	// the warm-up) ends as a real frame (gs_test_real_frame.h), and the fixture asserts that the device, engine and
+	// compositor frames advanced. Opt-in, so the suites converted so far are the ones that call it; the static guard
+	// tests/ci/check_gpu_frame_advance.py lists the rest.
+	void use_real_frames() { real_frames = true; }
+	bool uses_real_frames() const { return real_frames; }
+
 	// One frame of the scene on the present target.
 	void render_frame() {
 		tree->process(0.0);
 		renderer->render_scene_instance(&render_data);
+		_end_frame();
 	}
 
 	// One frame on another present target (a resize). That target must be declared before this helper, so it outlives
@@ -273,6 +287,7 @@ public:
 		other.render_buffers = p_target.get_buffers();
 		tree->process(0.0);
 		renderer->render_scene_instance(&other);
+		_end_frame();
 	}
 
 	// Pumps frames until the route draws. Path (b) must not be entered from frame 0 on (PR-11a-3b-1, #1613).

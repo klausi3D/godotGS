@@ -653,7 +653,7 @@ TEST_CASE("[GaussianSplatting][HLOD][Resize][RequiresGPU] a refused padded overl
         CHECK(sort.sorter.is_valid()); // the working sorter is kept
         // Headroom too small for the exact size: refused before any allocation.
         sort.test_refuse_sorter_above_elements = 0;
-        CHECK(tile->ensure_hlod_overlap_capacity(held * 2u, held * 3u, uint64_t(held) * TileRenderer::HLOD_OVERLAP_GROWTH_BYTES_PER_RECORD) ==
+        CHECK(tile->ensure_hlod_overlap_capacity(held * 2u, held * 3u, tile->get_hlod_overlap_storage_bytes(held)) ==
                 Growth::REFUSED_HEADROOM);
         CHECK(tile->get_allocated_overlap_capacity() == held);
         // A storage that already holds the request allocates nothing.

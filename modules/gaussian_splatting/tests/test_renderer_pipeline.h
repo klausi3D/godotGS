@@ -9,6 +9,7 @@
 #include "test_macros.h"
 
 #include "gs_test_pump.h"
+#include "gs_test_real_frame.h"
 #include "gs_test_route_render.h"
 #include "gs_test_threaded_rendering_server.h"
 #include "gs_test_setting_guard.h"
@@ -52,6 +53,14 @@
 #include "gs_test_streamed_world.h"
 
 namespace TestGaussianSplatting {
+
+// Audit 2026-12-13 (Lane H): every frame a [RequiresGPU] case of this suite renders ends as a real frame
+// (gs_test_real_frame.h): the device swaps, the engine counts the frame drawn, the compositor begins the next server frame,
+// and the fixture asserts that all three clocks advanced. Before, the 39 GPU cases rendered every "frame" into one device,
+// engine and compositor frame (audit A4-9). Cases that draw through GsTestRouteRender opt in with use_real_frames().
+static bool end_pipeline_frame(const Ref<GaussianSplatRenderer> &p_renderer) {
+    return gs_end_real_frame(p_renderer.is_valid() ? p_renderer->get_device_state().rd : nullptr);
+}
 
 static_assert(GS_RENDER_PARAMS_LAYOUT_VERSION == 21,"Render params layout version mismatch");
 
@@ -881,7 +890,25 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Global 
 	renderer.unref();
 }
 
+// Audit 2026-12-13 (Lane H, A4-9): these two cases run only the CPU culler, and that is their point. Their [RequiresGPU]
+// tag is justified, not accidental: the property is that an instance-pipeline input without a device falls through to
+// the global CPU cull (or to the explicit no-data skip) EVEN WHEN the process has a RenderingDevice, so a device in the
+// process never diverts incomplete inputs onto the GPU path. Headless there is no device and the property is vacuous,
+// so each case now requires the harness device (a FAIL without it, never a silent pass). Neither case renders a frame,
+// so neither needs the real-frame fixture.
+static bool require_harness_device_for_cpu_cull_case() {
+    if (RenderingDevice::get_singleton() == nullptr) {
+        FAIL("[RequiresGPU] CPU-cull case without the harness RenderingDevice: the property (a device in the process does not "
+             "divert incomplete instance inputs onto the GPU path) is vacuous without one");
+        return false;
+    }
+    return true;
+}
+
 TEST_CASE("[GaussianSplatting][RequiresGPU] Instance cull failures that fall through to global CPU publish global CPU routes") {
+    if (!require_harness_device_for_cpu_cull_case()) {
+        return;
+    }
     Ref<GPUCuller> culler;
     culler.instantiate();
     CHECK(culler.is_valid());
@@ -910,6 +937,9 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] Instance cull failures that fall thr
 }
 
 TEST_CASE("[GaussianSplatting][RequiresGPU] Instance cull failures without fallback preserve explicit no-data skip routes") {
+    if (!require_harness_device_for_cpu_cull_case()) {
+        return;
+    }
     Ref<GPUCuller> culler;
     culler.instantiate();
     CHECK(culler.is_valid());
@@ -2062,6 +2092,7 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] World-backed RenderSceneI
     uint32_t visible_splat_count = 0;
     const GSPumpOutcome warmup = gs_pump_until([&]() {
         renderer->render_scene_instance(&render_data);
+        end_pipeline_frame(renderer);
         visible_splat_count = renderer->get_visible_splat_count();
         return renderer->has_instance_pipeline_buffers() && renderer->has_rendered_content() &&
                 visible_splat_count > 0;
@@ -2147,6 +2178,7 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] World-backed RenderSceneI
             project_settings->set_setting(lod_max_setting, 321.0);
             project_settings->emit_signal("settings_changed");
             renderer->render_scene_instance(&render_data);
+            end_pipeline_frame(renderer);
             // Read the limit the frame actually pushed straight from the streaming system:
             // nothing pushes again until the next frame.
             const Ref<GaussianStreamingSystem> changed_system = renderer->get_streaming_state().current_streaming_system;
@@ -2432,6 +2464,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] World s
     // results report the streaming not-ready skip on every stage".
     const GSPumpOutcome warmup = gs_pump_until([&]() {
         renderer->render_scene_instance(&render_data);
+        end_pipeline_frame(renderer);
         streaming_system_ready = streaming_system_ready || renderer->test_has_current_streaming_system();
         instance_buffers_ready = instance_buffers_ready || renderer->has_instance_pipeline_buffers();
         return streaming_system_ready && instance_buffers_ready;
@@ -2484,6 +2517,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] World s
     // streaming path, so bound this by wall clock too rather than by 6 frames.
     const GSPumpOutcome recovery = gs_pump_until([&]() {
         renderer->render_scene_instance(&render_data);
+        end_pipeline_frame(renderer);
         const GaussianRenderPipeline::InstancePipelineBuffers &recovered_buffers =
                 renderer->get_instance_pipeline_buffers();
         return renderer->has_instance_pipeline_buffers() &&
@@ -2544,6 +2578,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Dynamic
     render_data.render_buffers = Ref<RenderSceneBuffersRD>();
 
     renderer->render_scene_instance(&render_data);
+    end_pipeline_frame(renderer);
 
     const Dictionary stats = renderer->get_render_stats();
     const String cull_route_uid = stats.get("cull_route_uid", String());
@@ -2602,6 +2637,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Missing
     render_data.render_buffers = Ref<RenderSceneBuffersRD>();
 
     renderer->render_scene_instance(&render_data);
+    end_pipeline_frame(renderer);
 
     const Dictionary stats = renderer->get_render_stats();
     const String cull_route_uid = stats.get("cull_route_uid", String());
@@ -2670,6 +2706,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Streami
     render_data.render_buffers = Ref<RenderSceneBuffersRD>();
 
     renderer->render_scene_instance(&render_data);
+    end_pipeline_frame(renderer);
 
     const String route_uid = renderer->get_debug_state().route_uid;
     CHECK_MESSAGE(route_uid.begins_with("COMMON.SKIP.STREAMING_NOT_READY."),
@@ -2767,6 +2804,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Static 
     // (measured), so the gate also waits for the frame that does (render_diagnostics_orchestrator.cpp:611-613).
     const GSPumpOutcome streaming_warmup = gs_pump_until([&]() {
         renderer->render_scene_instance(&render_data);
+        end_pipeline_frame(renderer);
         return renderer->test_has_current_streaming_system() && renderer->get_render_stats().has("streaming_state");
     });
 
@@ -2918,6 +2956,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] RenderScen
     {
         GsTestRouteRender control(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE * 2), Size2i(128, 128),
                 Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f)), route_pipeline_projection(70.0f, 1.0f, 100.0f), "forced CPU sort control");
+        control.use_real_frames();
         if (!control.warm_up()) {
             FAIL(control.get_failure());
             return;
@@ -2934,6 +2973,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] RenderScen
     project_settings->set_setting(force_cpu_setting, true);
     GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE * 2), Size2i(128, 128),
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f)), route_pipeline_projection(70.0f, 1.0f, 100.0f), "forced CPU sort");
+    route.use_real_frames();
     if (!route.warm_up()) {
         FAIL(route.get_failure());
         return;
@@ -3527,6 +3567,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Production
 
     GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE * 2), Size2i(128, 128),
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f)), route_pipeline_projection(70.0f, 1.0f, 100.0f), "production metrics");
+    route.use_real_frames();
     if (!route.warm_up()) {
         FAIL(route.get_failure());
         return;
@@ -3623,6 +3664,7 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Streaming tier caps reach
     render_data.scene_data = &scene_data;
     const GSPumpOutcome warmup = gs_pump_until([&]() {
         renderer->render_scene_instance(&render_data);
+        end_pipeline_frame(renderer);
         return renderer->has_instance_pipeline_buffers() && renderer->has_rendered_content() && renderer->get_visible_splat_count() > 0;
     });
     if (!warmup.ready()) {
@@ -3676,6 +3718,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Production
 
     GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(512), Size2i(128, 128),
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 5.0f)), route_pipeline_projection(70.0f, 1.0f, 100.0f), "diagnostics-disabled");
+    route.use_real_frames();
     if (!route.warm_up()) {
         FAIL(route.get_failure());
         return;
@@ -3986,6 +4029,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage r
     const GSPumpOutcome raster_bootstrap = gs_pump_until([&]() {
         renderer->invalidate_cached_render();
         renderer->render_scene_instance(&render_data);
+        end_pipeline_frame(renderer);
         const Dictionary bootstrap_stats = renderer->get_render_stats();
         return String(bootstrap_stats.get("stage_raster_status", String())) == String("success");
     });
@@ -4003,6 +4047,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage r
 
     renderer->invalidate_cached_render();
     renderer->render_scene_instance(&render_data);
+    end_pipeline_frame(renderer);
 
     Dictionary stats = renderer->get_render_stats();
     CHECK_MESSAGE(stats.get("stage_metrics_valid", false), "Expected stage metrics to be valid");
@@ -4047,6 +4092,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage r
         FAIL(route.get_failure());
         return;
     }
+    route.use_real_frames();
     if (!route.warm_up()) {
         FAIL(route.get_failure());
         return;
@@ -4146,6 +4192,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Stage r
     render_data.render_buffers = Ref<RenderSceneBuffersRD>();
 
     renderer->render_scene_instance(&render_data);
+    end_pipeline_frame(renderer);
 
     Dictionary stats = renderer->get_render_stats();
     const String cull_route_uid = stats.get("cull_route_uid", String());
@@ -4260,6 +4307,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Serial 
     const GSPumpOutcome raster_bootstrap = gs_pump_until([&]() {
         renderer->invalidate_cached_render();
         renderer->render_scene_instance(&render_data);
+        end_pipeline_frame(renderer);
         const Dictionary bootstrap_stats = renderer->get_render_stats();
         return String(bootstrap_stats.get("stage_raster_status", String())) == String("success");
     });
@@ -4317,6 +4365,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Serial 
 
     renderer->render_instanced(&render_data, GaussianSplatManager::SharedDynamicAssetHandle(),
             world_to_camera, projection, projection, instance_transforms);
+    end_pipeline_frame(renderer);
 
     Dictionary stats = renderer->get_render_stats();
     CHECK_MESSAGE(stats.get("stage_metrics_valid", false), "Expected stage metrics to be valid");
@@ -4650,6 +4699,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Raster out
             continue;
         }
         route.get_renderer()->set_debug_compute_raster_policy(1); // ForceOn, as before.
+        route.use_real_frames();
         if (!route.warm_up()) {
             FAIL(route.get_failure());
             continue;
@@ -4680,6 +4730,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Final outp
     const Vector2i resolution(128, 64);
     GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE), Size2i(resolution),
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 6.0f)), route_pipeline_projection(65.0f, 16.0f / 9.0f, 200.0f), "final output copy");
+    route.use_real_frames();
     if (!route.warm_up()) {
         FAIL(route.get_failure());
         return;
@@ -4821,6 +4872,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Tile rende
     const Vector2i resolution(320, 180);
     GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE), resolution,
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 6.0f)), route_pipeline_projection(65.0f, 16.0f / 9.0f, 200.0f), "viewport composite");
+    route.use_real_frames();
     if (!route.warm_up()) {
         FAIL(route.get_failure());
         return;
@@ -4854,6 +4906,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Scene comp
 
     GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE), GsTestPresentTargetConfig{ Size2i(320, 180), Size2i(320, 180) },
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 6.0f)), route_pipeline_projection(65.0f, 16.0f / 9.0f, 200.0f), "composite");
+    route.use_real_frames();
     if (!route.warm_up()) {
         FAIL(route.get_failure());
         return;
@@ -4904,6 +4957,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Scene comp
 
     GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE), GsTestPresentTargetConfig{ Size2i(320, 180), Size2i(320, 180) },
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 6.0f)), route_pipeline_projection(65.0f, 16.0f / 9.0f, 200.0f), "composite");
+    route.use_real_frames();
     if (!route.warm_up()) {
         FAIL(route.get_failure());
         return;
@@ -4957,6 +5011,7 @@ TEST_CASE("[GaussianSplatting][RoutePipeline][SceneTree][RequiresGPU] Scene comp
 
     GsTestRouteRender route(GsRouteCase::C2B_WORLD, route_pipeline_payload(GaussianStreamingSystem::CHUNK_SIZE), GsTestPresentTargetConfig{ Size2i(320, 180), Size2i(640, 360), RS::VIEWPORT_SCALING_3D_MODE_FSR },
             Transform3D(Basis(), Vector3(0.0f, 0.0f, 6.0f)), route_pipeline_projection(65.0f, 16.0f / 9.0f, 200.0f), "composite");
+    route.use_real_frames();
     if (!route.warm_up()) {
         FAIL(route.get_failure());
         return;

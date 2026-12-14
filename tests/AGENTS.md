@@ -108,6 +108,28 @@ Full command reference: `docs/reference/build-test-ci.md`.
     outlives *"this flag refuses"*.
   - **Say which mode a result came from.** Enforcement often sits behind
     `_is_ci()`; a local green can say nothing about CI.
+- **Prove the mechanism ran before judging what it produced** (audit 2026-12-13).
+  - **A requested setting is not evidence that it is active.** Write it, activate
+    it (for pipeline settings, `reload_pipeline_feature_set`; `settings_changed`
+    does not reach the feature set), then read back the *effective* value and
+    record that. Run 48895176811 rendered every "divisor 8" arm at divisor 1.
+    `tests/ci/check_test_evidence_guards.py` enforces the GDScript case.
+  - **Before judging output, prove the feature was active** — with a control that
+    changes the activity you observe. Output that looks right while the feature
+    was off is the most expensive false green.
+  - **Name every clock and frame counter with the boundary that advances it.** The
+    device frame slot moves at `swap_buffers`, the engine's drawn-frame count at
+    `increment_frames_drawn`, the compositor frame at `begin_frame`. A render call
+    advances none of them. GPU cases that render use the shared fixture
+    (`modules/gaussian_splatting/tests/gs_test_real_frame.h`), which asserts that
+    every clock moved.
+  - **An inventory hash is not behaviour identity.** A digest of paths and names
+    stays the same when a body is gutted. Hash what the claim is about, or claim
+    less.
+  - **Do not fix platform timing by raising settle counts.** Inject the delay
+    instead, and exercise both recovery paths: the late arrival and the early one.
+  - **Ask of every oracle: would it still pass if the mechanism were removed or
+    reset?** If yes, it is not evidence of the mechanism.
 - **No unjustified baseline/threshold updates.** Never edit a golden baseline,
   performance threshold, or release-gate manifest just to make a test pass.
   Changing a baseline requires its own justification and review; treat it as a

@@ -285,7 +285,7 @@ DeviceVramLedger::StreamedAtlasLimit hlod_streamed_atlas_limit(uint64_t p_device
         reserve = p_frame_class_bytes;
     } else if (p_tile.is_valid()) {
         reserve = ResidentAtlasBudget::hlod_streamed_frame_reserve_bytes(p_tile->clamp_hlod_overlap_records(UINT32_MAX),
-                TileRenderer::HLOD_OVERLAP_GROWTH_BYTES_PER_RECORD, p_sort_capacity, p_tile->get_hlod_overlap_bytes_per_record() / 2u);
+                p_tile->get_hlod_overlap_bytes_per_record(), p_sort_capacity, p_tile->get_hlod_overlap_bytes_per_record() / 2u);
     }
     return DeviceVramLedger::streamed_atlas_limit_for_device(p_device_heap_bytes, p_ledger_limit_bytes, p_override_mb, reserve,
             p_max_buffer_bytes);
@@ -3128,6 +3128,13 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     in.cpu_view_bytes = histories == UINT64_MAX ? UINT64_MAX : hlod_mandatory_cpu_reservation_bytes(histories, 0u);
     in.view_bytes = hlod_admission_view_bytes(priced_tile, subsystem_state.output_compositor.ptr(), rd, in.view_pixels);
     in.splat_reserve = k;
+    // Lane G (audit A1-2): R_F is priced at what its sort allocates, at the configuration that sorts it (64-bit keys before
+    // a tile renderer exists: the wider, never the cheaper, key), at the workgroup size the device selects (Codex review of
+    // #1686: a reduced size allocates larger histograms than the configured preference).
+    in.overlap_sort.radix_bits = g_gpu_sorting_config.radix_bits;
+    in.overlap_sort.workgroup_size = priced_tile.is_valid() ? priced_tile->get_hlod_overlap_sort_workgroup_size()
+                                                            : TileRenderer::hlod_overlap_sort_workgroup_size_on(rd);
+    in.overlap_sort.key_bits = priced_tile.is_valid() ? priced_tile->get_hlod_overlap_sort_key_bits() : 64u;
     const Classes classes = budget_classes(in);
     out.pool_stride_bytes = stride;
     out.pool_scratch_bytes_per_record = scratch_per_record;
@@ -3169,6 +3176,15 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     return out;
 }
 
+// Lane G (audit Codex-6): what an admission prices besides G and the snapshot: the objects registered now (the prepared
+// bundle's asset generation and region, O) and max_splats (the splat reserve K).
+static uint64_t hlod_admission_pricing_key(GaussianSplatRenderer *p_renderer) {
+    const auto &state = p_renderer->get_resource_state();
+    uint64_t key = _mix_generation(state.hlod_instance_asset_generation, uint64_t(state.hlod_instance_region.records));
+    key = _mix_generation(key, uint64_t(state.hlod_instance_rows));
+    return _mix_generation(key, uint64_t(uint32_t(p_renderer->get_max_splats())));
+}
+
 void GaussianSplatRenderer::apply_hlod_world_admission(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot,
         const gs_hlod_budget::WorldDecision &p_decision) {
     using namespace gs_hlod_budget;
@@ -3196,11 +3212,12 @@ void GaussianSplatRenderer::apply_hlod_world_admission(const Ref<GaussianSplatHl
     state.hlod_route_ledger.reset_peak(); // Review (plan section 4): the peak is per installed world.
     if (p_decision.kind == WorldAdmission::REFUSED) {
         state.hlod_world_admission_refused_snapshot = uint64_t(p_snapshot->get_instance_id());
+        state.hlod_world_admission_refused_pricing = hlod_admission_pricing_key(this);
         state.hlod_world_admission_last_refusal = state.hlod_world_admission_reason;
         if (previously_refused == state.hlod_world_admission_refused_snapshot) { return; } // Counted and warned once per world.
         ++state.hlod_world_admission_refusals;
         // K5: loud at load. The objects draw (objects-only bundle); the world does not until the snapshot, G, max_splats or
-        // the object set changes. GaussianSplatWorld3D shows the reason as a configuration warning.
+        // the object set changes (readmit_hlod_world_for_budget_change, Lane G). GaussianSplatWorld3D shows the reason as a configuration warning.
         WARN_PRINT(vformat("[GaussianSplatRenderer] The HLOD world does not fit the route budget (%s; G %d MiB, objects %d MiB, frame %d MiB). "
                            "Bake it as a paged world, raise rendering/gaussian_splatting/hlod/route_vram_budget_mb, or raise max_splats.",
                 state.hlod_world_admission_reason, int64_t(p_decision.classes.g >> 20), int64_t(p_decision.classes.o >> 20),
@@ -3218,14 +3235,24 @@ void GaussianSplatRenderer::readmit_hlod_world_for_budget_change() {
             (!refused && state.hlod_world_admission != WorldAdmission::WHOLE && state.hlod_world_admission != WorldAdmission::STREAM)) { return; }
     ProjectSettings *ps = ProjectSettings::get_singleton();
     const int64_t setting = ps ? int64_t(gs::settings::get_int(ps, ROUTE_VRAM_BUDGET_SETTING, 0)) : 0;
-    if (setting == state.hlod_budget_g_setting_mb || setting == state.hlod_budget_g_refused_setting_mb) { return; }
+    const bool g_changed = setting != state.hlod_budget_g_setting_mb && setting != state.hlod_budget_g_refused_setting_mb;
+    // Lane G (audit Codex-6): a world refused at its admission is admitted again when what it was priced with changes, not
+    // only G: the objects (removed objects free O for W) or max_splats. Without it a world refused beside objects stayed
+    // refused after they were removed, until a reload or a change of G.
+    // Only a region that describes the director's object set prices O: between a release and the next bundle the region is
+    // empty although objects are registered, and an admission priced then would take a world that does not fit beside them.
+    const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    const bool region_current = director && (director->get_instance_count_for_renderer(this) == 0 ||
+            (state.has_hlod_prepared_bundle() && state.hlod_instance_asset_generation == hlod_admitted_asset_generation(director)));
+    const bool pricing_changed = refused && region_current && hlod_admission_pricing_key(this) != state.hlod_world_admission_refused_pricing;
+    if (!g_changed && !pricing_changed) { return; }
     const WorldDecision decision = admit_hlod_world(snapshot, get_max_splats(), setting);
     if (refused) {
         // Review M3 (PR #1677 round 1): a world refused at its admission is admitted again under the changed G; nothing of it is
         // installed on the route, so there is no G_old to keep: the decision applies either way (a world that fits now draws,
         // one that still does not stays refused under the new G, counted and warned once per world).
         if (decision.kind == WorldAdmission::UNKNOWN) { return; }
-        if (decision.kind != WorldAdmission::REFUSED) { ++state.hlod_budget_readmissions; }
+        if (decision.kind != WorldAdmission::REFUSED && g_changed) { ++state.hlod_budget_readmissions; }
         apply_hlod_world_admission(snapshot, decision);
         return;
     }
@@ -3267,18 +3294,27 @@ bool GaussianSplatRenderer::readmit_hlod_world_for_overlap_demand() {
             (state.hlod_world_admission != WorldAdmission::WHOLE && state.hlod_world_admission != WorldAdmission::STREAM)) { return false; }
     const uint64_t world = uint64_t(snapshot->get_instance_id());
     if (state.hlod_overlap_demand_peak_snapshot != world) { return false; }
-    // Review P-L2 (PR #1677 round 1): a peak re-admits the world only when it exceeds the last re-admitted one by more than 10 %.
-    if (state.hlod_overlap_readmit_snapshot == world &&
-            state.hlod_overlap_demand_peak_records <= gs_hlod_budget::sat_add(state.hlod_overlap_readmit_peak_records, state.hlod_overlap_readmit_peak_records / 10u)) {
-        return false;
+    // Review P-L2 (PR #1677 round 1): no re-admission per frame. Lane G (audit Codex-8): the window a peak is not re-admitted
+    // in is the overlap capacity the world was actually admitted with (R_F), not +10 % of the last peak: an admission that fell
+    // back to the bare peak (hlod_overlap_window_fallbacks) holds no +10 %, and a demand between it and +10 % was bounded at
+    // R_F for good although it fit G. A peak that is refused, or admitted below itself, is not priced again within its +10 %.
+    if (state.hlod_overlap_readmit_snapshot == world) {
+        const uint64_t admitted = state.hlod_budget_classes.overlap_records;
+        const uint64_t refused_window = state.hlod_overlap_readmit_refused
+                ? gs_hlod_budget::sat_add(state.hlod_overlap_readmit_peak_records, state.hlod_overlap_readmit_peak_records / 10u) : 0u;
+        if (state.hlod_overlap_demand_peak_records <= MAX(admitted, refused_window)) { return false; }
     }
     state.hlod_overlap_readmit_snapshot = world;
     state.hlod_overlap_readmit_peak_records = state.hlod_overlap_demand_peak_records;
     const WorldDecision decision = admit_hlod_world(snapshot, get_max_splats(), state.hlod_budget_g_setting_mb);
     if (decision.kind != state.hlod_world_admission || decision.classes.g != state.hlod_budget_classes.g) {
         ++state.hlod_overlap_readmission_refusals;
+        state.hlod_overlap_readmit_refused = true;
         return false;
     }
+    // Codex review of #1686: an admission whose R_F does not hold the peak (clipped at OVERLAP_MAX_PERCENT of G or at the
+    // record cap) is suppressed within the peak's +10 % like a refusal; it would price the same peak again every frame.
+    state.hlod_overlap_readmit_refused = decision.classes.overlap_records < state.hlod_overlap_readmit_peak_records;
     ++state.hlod_overlap_readmissions;
     state.hlod_budget_classes = decision.classes;
     state.hlod_budget_pool_stride_bytes = decision.pool_stride_bytes;
@@ -3879,6 +3915,8 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // A world with committed edits states the CURRENT cause on every blank frame: start from a generic one, so a return that
     // sets no reason of its own never keeps last frame's cause (or last frame's "active").
     if (hlod_edit_committed_here()) { state.hlod_reason = "hlod_publish_failed"; }
+    // Lane G (audit A2-3): a hold belongs to the attempt that made it; every attempt starts unheld (the hold sites below).
+    state.hlod_frame_over_budget_held = false;
     auto *director = GaussianSplatSceneDirector::get_singleton();
     const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;
     if (input.is_valid()) {
@@ -3915,11 +3953,13 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // (or its test override), the view size the frame asks for (not the grid: a braked re-pricing releases it, and its (0, 0)
     // released the latch on every attempt, 7304 builds in 10 s) and the director's object set (not the bundle's instance
     // generation, which the release resets).
+    // Lane G (audit A2-1): the object set is its asset generation only. The row generation (hlod_row_generation) moves with
+    // every transform update, frustum flip and sphere effector, none of which changes what the attempt prices: a moving object
+    // released the latch in every attempt and a standing brake rebuilt its candidate every frame.
     const Vector2i requested_view = state.hlod_requested_view_size;
     uint64_t latch_key = _mix_generation(input.is_valid() ? uint64_t(input->get_instance_id()) : 0u, hlod_route_limit_clamp(state));
     latch_key = _mix_generation(latch_key, uint64_t(uint32_t(requested_view.x)) << 32 | uint32_t(requested_view.y));
     if (director) {
-        latch_key = _mix_generation(latch_key, hlod_row_generation(director));
         latch_key = _mix_generation(latch_key, director->get_instance_asset_generation_for_renderer(this));
     }
     // The latch waits in publication attempts (one per frame the route is asked to draw), never in renderer frames: a brake
@@ -3937,7 +3977,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     if (owned_known && owned > g && !grows_over && live_now <= g) {
         ++state.hlod_frame_over_budget_frames;
         ++state.hlod_frame_over_budget_held_frames;
-        state.hlod_frame_over_budget_hold_frame = latch_clock;
+        state.hlod_frame_over_budget_held = true;
         state.hlod_reason = "hlod_frame_over_budget";
         return hlod_emergency_brake(BrakeCause::FRAME_OVER_BUDGET, r_reason, true, true);
     }
@@ -3952,7 +3992,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             ++state.hlod_brake_retry_skipped_frames;
             // A repeated FRAME_OVER_BUDGET hold draws with what it holds, as the first one did (prepare_hlod_frame).
             if (state.hlod_brake_latch_cause == BrakeCause::FRAME_OVER_BUDGET && state.hlod_last_brake_allow_hold) {
-                state.hlod_frame_over_budget_hold_frame = latch_clock;
+                state.hlod_frame_over_budget_held = true;
             }
             return hlod_emergency_brake(state.hlod_brake_latch_cause, r_reason, state.hlod_last_brake_allow_hold, state.hlod_last_brake_allow_objects_only);
         } else {
@@ -5006,9 +5046,27 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::hlod_emergency_
     return Outcome::ROUTE_REFUSED;
 }
 
+// Lane G (audit Codex-4): G binds a route without a world too. A world takes the setting over only with its admission
+// (apply_hlod_world_admission, review K-M1), so with no world installed nothing ever read it: a scene of node instances only
+// priced with the device limit L whatever route_vram_budget_mb said. With no world, the setting applies as it reads.
+static void hlod_adopt_route_budget_without_world(GaussianSplatRenderer *p_renderer) {
+    auto &state = p_renderer->get_resource_state();
+    RenderingDevice *rd = p_renderer->get_device_state().rd;
+    if (!rd || state.hlod_snapshot.is_valid()) { return; }
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    const int64_t setting = ps ? int64_t(gs::settings::get_int(ps, gs_hlod_budget::ROUTE_VRAM_BUDGET_SETTING, 0)) : 0;
+    if (setting == state.hlod_budget_g_setting_mb) { return; }
+    const uint64_t device_limit = DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(), GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT);
+    state.hlod_budget_g_setting_mb = setting;
+    state.hlod_budget_g_source = gs_hlod_budget::route_budget(setting, device_limit).source;
+    state.hlod_budget_g_refused_setting_mb = -1;
+    hlod_route_ledger(state, rd);
+}
+
 int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reason, HlodObjectsOnlyRequest &r_request) {
     using gs_hlod_route_exit::BrakeCause;
     auto &state = get_resource_state();
+    hlod_adopt_route_budget_without_world(this);
     r_request.applies = false;
     r_request.retry = false;
     r_request.no_render_target = false;
@@ -5510,13 +5568,14 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // PR-11a-3c4: a frame the publication held for FRAME_OVER_BUDGET (the route's live bytes fit G; the excess is bytes the
     // device frees within its frame delay) draws with what it holds: those retiring bytes are not held against it, and it
     // grows nothing (optional headroom 0 below). Without this the held frame refused here and drew nothing.
-    // Review L2 (PR #1677 round 1): the hold names the publication attempt it was made in (the latch's clock), not a renderer
-    // frame: frame_counter stands still across skipped frames, so a stale hold could apply again.
+    // Review L2 (PR #1677 round 1), Lane G (audit A2-3): the hold is a flag of the publication attempt that made it, reset by
+    // the next attempt; never a renderer frame (frame_counter stands still across skipped frames, so a stale hold could apply
+    // again). The light views read the same flag (hlod_light_view_physical_budget).
     // Owner decision 16: an objects-only bundle built beside retiring bytes (within the margin) draws like a held frame while
     // they retire: within G plus that margin, growing nothing.
     const bool objects_beside = state.hlod_objects_only && state.hlod_objects_only_margin_beside > 0 && state.hlod_route_ledger.retiring_bytes() > 0;
     if (!objects_beside) { state.hlod_objects_only_margin_beside = 0; } // Once retired, later retiring bytes are not its window.
-    const bool budget_hold = state.hlod_frame_over_budget_hold_frame == state.hlod_brake_latch_attempts || objects_beside;
+    const bool budget_hold = state.hlod_frame_over_budget_held || objects_beside;
     const uint64_t route_limit = gs_hlod_budget::sat_add(hlod_route_limit_bytes(state, get_device_state().rd),
             objects_beside ? state.hlod_objects_only_margin_beside : budget_hold ? state.hlod_route_ledger.retiring_bytes() : 0u);
 #ifdef TESTS_ENABLED
@@ -5625,7 +5684,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                                     state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM) &&
             state.hlod_budget_classes.g == hlod_route_limit_bytes(state, get_device_state().rd);
     const auto rf_records_of = [&]() {
-        return rf_applies ? uint32_t(MIN<uint64_t>(state.hlod_budget_classes.overlap / gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, UINT32_MAX)) :
+        return rf_applies ? uint32_t(MIN<uint64_t>(state.hlod_budget_classes.overlap_records, UINT32_MAX)) :
                             UINT32_MAX;
     };
     uint32_t rf_records = rf_records_of();

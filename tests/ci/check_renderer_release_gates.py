@@ -90,19 +90,123 @@ def _extract_requires_gpu_tests(root: Path) -> list[dict[str, Any]]:
             continue
         for match in TEST_CASE_RE.finditer(text):
             name = match.group(1)
+            body = _test_case_body(text, match.end())
             tests.append(
                 {
                     "path": path.relative_to(root).as_posix(),
                     "line": text[: match.start()].count("\n") + 1,
                     "name": name,
                     "tags": TAG_RE.findall(name),
+                    # None when the body cannot be delimited: hashed as a sentinel that no real body produces, so an
+                    # unparseable case moves the digest instead of hashing as an empty body.
+                    "body_sha256": (
+                        hashlib.sha256(_normalize_cpp_body(body).encode("utf-8")).hexdigest() if body is not None else None
+                    ),
                 }
             )
     return tests
 
 
+# Audit 2026-12-13 (Lane H, A4-7): the snapshot hashed each case's path and name only, so gutting a case's body, or
+# rewriting what it asserts under the same name, left the digest - and the manifest's claim about the GPU corpus -
+# unchanged. Each row now carries the case's tags (explicitly, though they are also part of the name) and the sha256 of
+# its normalized body. An inventory hash is still not behaviour identity: a moved digest says "this corpus changed and
+# needs fresh execution evidence", never "this corpus passed".
+REQUIRES_GPU_SNAPSHOT_ROW_FORMAT = "path\\0name\\0tags\\0sha256(normalized body)"
+
+
+def _test_case_body(text: str, start: int) -> str | None:
+    """The text between the braces of the TEST_CASE body that follows ``start``; None when it cannot be delimited.
+
+    Skips string and character literals and comments, so a brace inside them never ends the body.
+    """
+    index = text.find("{", start)
+    if index < 0:
+        return None
+    depth = 0
+    i = index
+    length = len(text)
+    while i < length:
+        ch = text[i]
+        if ch == "/" and text.startswith("//", i):
+            end = text.find("\n", i)
+            i = length if end < 0 else end
+            continue
+        if ch == "/" and text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            if end < 0:
+                return None
+            i = end + 2
+            continue
+        if ch == "R" and text.startswith('R"', i):
+            open_paren = text.find("(", i + 2)
+            if open_paren < 0:
+                return None
+            delimiter = text[i + 2 : open_paren]
+            end = text.find(")" + delimiter + '"', open_paren)
+            if end < 0:
+                return None
+            i = end + len(delimiter) + 2
+            continue
+        if ch in "\"'":
+            j = i + 1
+            while j < length and text[j] != ch:
+                j += 2 if text[j] == "\\" else 1
+            if j >= length:
+                return None
+            i = j + 1
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[index + 1 : i]
+        i += 1
+    return None
+
+
+def _normalize_cpp_body(body: str) -> str:
+    """Comments removed and whitespace runs collapsed, so reformatting or re-commenting a body leaves its hash."""
+    out: list[str] = []
+    i = 0
+    length = len(body)
+    while i < length:
+        ch = body[i]
+        if ch == "/" and body.startswith("//", i):
+            end = body.find("\n", i)
+            i = length if end < 0 else end
+            out.append(" ")
+            continue
+        if ch == "/" and body.startswith("/*", i):
+            end = body.find("*/", i + 2)
+            i = length if end < 0 else end + 2
+            out.append(" ")
+            continue
+        if ch in "\"'":
+            j = i + 1
+            while j < length and body[j] != ch:
+                j += 2 if body[j] == "\\" else 1
+            out.append(body[i : j + 1])
+            i = j + 1
+            continue
+        out.append(ch)
+        i += 1
+    return re.sub(r"\s+", " ", "".join(out)).strip()
+
+
 def _requires_gpu_snapshot(tests: Iterable[dict[str, Any]]) -> tuple[int, str]:
-    rows = [f"{item['path']}\0{item['name']}" for item in tests]
+    rows = [
+        "\0".join(
+            (
+                item["path"],
+                item["name"],
+                ",".join(item.get("tags", [])),
+                item.get("body_sha256") or "<body-not-delimited>",
+            )
+        )
+        for item in tests
+    ]
     payload = "\n".join(rows).encode("utf-8")
     return len(rows), hashlib.sha256(payload).hexdigest()
 
@@ -358,6 +462,15 @@ def _validate_requires_gpu_snapshot(
     test_list = list(tests)
     count, digest = _requires_gpu_snapshot(test_list)
     snapshot = manifest.get("requires_gpu_test_snapshot", {})
+    if snapshot.get("row_format") != REQUIRES_GPU_SNAPSHOT_ROW_FORMAT:
+        # A manifest digest derived with another row format cannot be compared; it must be re-derived, not trusted.
+        failures.append(
+            f"RequiresGPU test snapshot row_format is {snapshot.get('row_format')!r}, "
+            f"expected {REQUIRES_GPU_SNAPSHOT_ROW_FORMAT!r}: re-derive the snapshot"
+        )
+    undelimited = [f"{item['path']}:{item.get('line')}" for item in test_list if not item.get("body_sha256")]
+    if undelimited:
+        failures.append("RequiresGPU test bodies that cannot be delimited (fail closed): " + ", ".join(undelimited))
     if count != snapshot.get("test_count") or digest != snapshot.get("sha256"):
         failures.append(
             "RequiresGPU test snapshot drift: "
