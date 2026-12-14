@@ -89,6 +89,14 @@ real_t GaussianSplatRenderer::hlod_world_row_displacement_margin() const {
 	return rounded;
 }
 
+uint64_t GaussianSplatRenderer::hlod_light_view_physical_budget() const {
+	const auto &state = get_resource_state();
+	// PR-11a-3c4: a FRAME_OVER_BUDGET hold draws its light views too; the retiring bytes are not held against them.
+	// Lane G (audit A2-3): the hold of the last publication attempt, as the main view reads it (prepare_hlod_frame).
+	const bool budget_hold = state.hlod_frame_over_budget_held;
+	return gs_hlod_budget::sat_add(state.device_vram_ledger.headroom(), budget_hold ? state.hlod_route_ledger.retiring_bytes() : 0u);
+}
+
 void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::FrameCascades &p_frame) {
 	using gs_light_view_cut::WorldRefusal;
 	using Cut = GaussianRenderFacadeState::ResourceState::HlodLightViewCut;
@@ -203,10 +211,7 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 		snapshot.hierarchy_revision = state.hlod_prepared_snapshot->source_revision;
 		snapshot.origin = origin;
 		snapshot.origin_revision = origin_revision;
-		// PR-11a-3c4: a FRAME_OVER_BUDGET hold draws its light views too; the retiring bytes are not held against them.
-		const bool budget_hold = state.hlod_frame_over_budget_hold_frame == get_frame_state().frame_counter;
-		snapshot.budget.physical_bytes = gs_hlod_budget::sat_add(state.device_vram_ledger.headroom(),
-				budget_hold ? state.hlod_route_ledger.retiring_bytes() : 0u);
+		snapshot.budget.physical_bytes = hlod_light_view_physical_budget();
 		snapshot.assets.resize(1);
 		snapshot.instances.resize(1);
 	}

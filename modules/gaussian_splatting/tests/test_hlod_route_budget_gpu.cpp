@@ -19,6 +19,7 @@
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/device_vram_ledger.h"
+#include "../renderer/gpu_sorting_config.h"
 #include "../renderer/gs_shadow_caster.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/hlod_budget_classes.h"
@@ -1998,9 +1999,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	// Review P-L2 (PR #1677 round 1): a later peak re-admits only above +10 % of the last re-admitted one. No tolerance here:
 	// either R_F holds the measured peak, or every frame whose demand was above R_F was bounded at R_F and counted by name
 	// (hlod_overlap_rf_bound_frames). Mutation: a demand above R_F that is neither re-admitted nor bounded is red.
-	const bool rf_holds_peak = state.hlod_budget_classes.overlap >= peak * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD;
+	const bool rf_holds_peak = state.hlod_budget_classes.overlap_records >= peak;
 	MESSAGE("R_F after re-admission: ", state.hlod_budget_classes.overlap, " B, demand peak ", peak, " records (",
-			peak * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, " B), bounded frames +", state.hlod_overlap_rf_bound_frames - rf_bound_first);
+			gs_hlod_budget::overlap_storage_bytes(peak, state.hlod_budget_classes.inputs.overlap_sort), " B), bounded frames +", state.hlod_overlap_rf_bound_frames - rf_bound_first);
 	CHECK_MESSAGE((rf_holds_peak || state.hlod_overlap_rf_bound_frames > rf_bound_first), "R_F ", state.hlod_budget_classes.overlap,
 			" B below the demand peak ", peak, " records and no frame bounded at R_F");
 	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
@@ -2013,8 +2014,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	REQUIRE_MESSAGE(readmitted > seed_records, "premise: no re-admitted peak above the seed (", readmitted, " records)");
 	const uint64_t window = MIN<uint64_t>(gs_hlod_budget::sat_add(readmitted, readmitted / 10u), UINT32_MAX);
 	const uint64_t window_records = tile->clamp_hlod_overlap_records(uint32_t(window));
-	CHECK_MESSAGE(state.hlod_budget_classes.overlap >= window_records * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, "R_F ",
-			state.hlod_budget_classes.overlap / gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, " records does not hold the re-admission's +10 % window (",
+	CHECK_MESSAGE(state.hlod_budget_classes.overlap_records >= window_records, "R_F ",
+			state.hlod_budget_classes.overlap_records, " records does not hold the re-admission's +10 % window (",
 			readmitted, " -> ", window_records, " records): a demand in it is bounded without a re-admission or a refusal");
 	CHECK_MESSAGE(uint64_t(tile->get_allocated_overlap_capacity()) > seed_records, "storage ", tile->get_allocated_overlap_capacity());
 	CHECK(lit_pixels_in_rows(target, 0, size.y) > 0);
@@ -2035,7 +2036,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		const uint64_t mid = lo + (hi - lo) / 2;
 		(probe_kind(renderer, snapshot, mid) == gs_hlod_budget::WorldAdmission::REFUSED ? lo : hi) = mid;
 	}
-	const uint64_t extra = (peak - seed_records) * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD;
+	const gs_hlod_budget::OverlapSort &overlap_sort = state.hlod_budget_classes.inputs.overlap_sort;
+	const uint64_t extra = gs_hlod_budget::overlap_storage_bytes(peak, overlap_sort) - gs_hlod_budget::overlap_storage_bytes(seed_records, overlap_sort);
 	const uint64_t tight_g = hi + extra / 2;
 	renderer->test_set_hlod_route_limit_override(int64_t(tight_g));
 	const uint64_t refusals = state.hlod_overlap_readmission_refusals;
@@ -2057,7 +2059,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	CHECK_MESSAGE(state.hlod_overlap_readmission_refusals > refusals, "the re-admission was not refused under the tight G");
 	CHECK_MESSAGE(state.hlod_overlap_rf_bound_frames > bound, "no frame was bounded at R_F");
 	CHECK_MESSAGE(uint64_t(tile->get_allocated_overlap_capacity()) < tight_peak, "the storage grew to the demand ", tight_peak,
-			" records above R_F ", state.hlod_budget_classes.overlap / gs_hlod_budget::OVERLAP_BYTES_PER_RECORD);
+			" records above R_F ", state.hlod_budget_classes.overlap_records);
 }
 
 // Review S2 (PR #1677, final round; game renderer first): R_F prices the measured overlap peak with the +10 % the re-admission
@@ -2097,7 +2099,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	REQUIRE_MESSAGE(peak > seed_records, "premise: the close-up demand ", peak, " records is not above the seed ", seed_records);
 	const uint64_t window_records = tile->clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(gs_hlod_budget::sat_add(peak, peak / 10u), UINT32_MAX)));
 	const uint64_t bare_records = tile->clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(peak, UINT32_MAX)));
-	const uint64_t window_bytes = (window_records - bare_records) * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD;
+	const gs_hlod_budget::OverlapSort &overlap_sort = state.hlod_budget_classes.inputs.overlap_sort;
+	const uint64_t window_bytes = gs_hlod_budget::overlap_storage_bytes(window_records, overlap_sort) - gs_hlod_budget::overlap_storage_bytes(bare_records, overlap_sort);
 	REQUIRE_MESSAGE(window_bytes > 16384u, "premise: the window ", window_bytes, " B is below the search resolution");
 	const auto decide = [&](uint64_t p_g) {
 		renderer->test_set_hlod_route_limit_override(int64_t(p_g));
@@ -2106,7 +2109,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	// The smallest G whose admission holds the whole window.
 	const auto holds_window = [&](uint64_t p_g) {
 		const gs_hlod_budget::WorldDecision d = decide(p_g);
-		return d.kind != gs_hlod_budget::WorldAdmission::REFUSED && d.classes.overlap >= window_records * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD;
+		return d.kind != gs_hlod_budget::WorldAdmission::REFUSED && d.classes.overlap_records >= window_records;
 	};
 	uint64_t lo = 0, hi = state.hlod_budget_g_bytes;
 	REQUIRE_MESSAGE(holds_window(hi), "premise: the installed G does not hold the window");
@@ -2119,11 +2122,11 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	const uint64_t fallbacks = state.hlod_overlap_window_fallbacks;
 	const gs_hlod_budget::WorldDecision decision = decide(tight_g);
 	MESSAGE("S2: peak ", peak, " records, window ", window_records, " records; the window fits from G ", hi, " B; at G ", tight_g, " B: ",
-			String(gs_hlod_budget::world_admission_name(decision.kind)), ", R_F ", decision.classes.overlap / gs_hlod_budget::OVERLAP_BYTES_PER_RECORD, " records");
+			String(gs_hlod_budget::world_admission_name(decision.kind)), ", R_F ", decision.classes.overlap_records, " records");
 	REQUIRE_MESSAGE(decision.kind != gs_hlod_budget::WorldAdmission::REFUSED, "a world whose bare overlap peak fits G ", tight_g,
 			" B was refused for the +10 % window");
-	CHECK(decision.classes.overlap < window_records * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD);
-	CHECK(decision.classes.overlap >= bare_records * gs_hlod_budget::OVERLAP_BYTES_PER_RECORD);
+	CHECK(decision.classes.overlap_records < window_records);
+	CHECK(decision.classes.overlap_records >= bare_records);
 	CHECK_MESSAGE(state.hlod_overlap_window_fallbacks > fallbacks, "the fallback to the bare peak was not counted");
 	renderer->apply_hlod_world_admission(snapshot, decision);
 	int frames = 0;
@@ -2135,6 +2138,460 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 59);
 	CHECK_MESSAGE(drawn.ready(), "the world admitted at the bare peak did not draw under G ", tight_g, " B (reason ", state.hlod_reason,
 			", frames ", frames, ") ", drawn.describe());
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Lane G (route correctness after the audit of master 16404c3f0b2).
+// ---------------------------------------------------------------------------------------------------------------------------
+
+// The candidate-attempt bound of a backoff series (1, 2, 4 ... publication attempts between candidate attempts).
+static uint64_t backoff_log2_bound(uint64_t p_n) {
+	uint64_t bound = 1;
+	while (p_n > 1) {
+		p_n >>= 1;
+		++bound;
+	}
+	return bound;
+}
+
+// `p_count` small splats in a grid (an object asset whose region, scratch and splat reserve weigh in O and F).
+static Ref<GaussianSplatAsset> object_asset_of(uint32_t p_count) {
+	Ref<GaussianSplatAsset> asset;
+	asset.instantiate();
+	asset->set_splat_count(p_count);
+	PackedFloat32Array positions, scales, rotations, dc, opacity;
+	positions.resize(p_count * 3);
+	scales.resize(p_count * 3);
+	rotations.resize(p_count * 4);
+	dc.resize(p_count * 3);
+	opacity.resize(p_count);
+	const uint32_t columns = 256;
+	for (uint32_t i = 0; i < p_count; ++i) {
+		positions.set(i * 3 + 0, 0.001f * float(i % columns));
+		positions.set(i * 3 + 1, 0.001f * float(i / columns));
+		positions.set(i * 3 + 2, 0.0f);
+		for (int a = 0; a < 3; ++a) {
+			scales.set(i * 3 + a, 0.01f);
+			dc.set(i * 3 + a, 1.0f);
+		}
+		rotations.set(i * 4 + 0, 0.0f);
+		rotations.set(i * 4 + 1, 0.0f);
+		rotations.set(i * 4 + 2, 0.0f);
+		rotations.set(i * 4 + 3, 1.0f);
+		opacity.set(i, 6.0f);
+	}
+	asset->set_positions(positions);
+	asset->set_scales(scales);
+	asset->set_rotations(rotations);
+	asset->set_sh_dc_coefficients(dc);
+	asset->set_opacity_logits(opacity);
+	return asset;
+}
+
+// Lane G item 1 (audit A2-3): a FRAME_OVER_BUDGET hold applies to the light views of the held frame as it applies to the main
+// view: their world cuts select against the device headroom plus the route's retiring bytes. The publication names the hold
+// by its own attempt; the light views compared it with the renderer's frame counter, another clock, so a held frame's light
+// views selected without the retiring bytes (shadow casters refused in a frame that draws) and an unheld one could match by
+// accident. The retiring bytes are injected into the route's ledger (the entry a release makes), as N-c4-3 does.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the light views of a held frame select with its retiring bytes, and only of a held frame") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(false);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	auto &state = renderer->get_resource_state();
+	// The two clocks apart, as in a running game: an empty brake series publishes in frames the renderer skips (its frame
+	// counter stands still while the publication attempts count on). A fresh renderer has them equal, and a comparison of
+	// the wrong clock passes by accident.
+	{
+		struct Disarm {
+			Ref<GaussianSplatRenderer> renderer;
+			~Disarm() { renderer->test_set_hlod_publication_failure(0); }
+		} disarm{ renderer };
+		renderer->test_set_hlod_publication_failure(1);
+		scene.remove_world();
+		scene.add_world(wall_world());
+		if (scene.renderer() != renderer) { FAIL("the replacement world obtained another renderer"); return; }
+		for (int i = 0; i < 8; ++i) { render_frame(scene.tree, renderer, target, view); }
+	}
+	const String back = pump_until_active(scene.tree, renderer, view);
+	if (!back.is_empty()) { FAIL(back); return; }
+	REQUIRE_MESSAGE(renderer->get_frame_state().frame_counter != state.hlod_brake_latch_attempts, "premise: the renderer frame ",
+			renderer->get_frame_state().frame_counter, " and the publication attempt ", state.hlod_brake_latch_attempts, " did not come apart");
+	const uint64_t held = state.hlod_frame_over_budget_held_frames;
+	state.hlod_route_ledger.retire_bytes(state.hlod_budget_g_bytes, rd->get_captured_timestamps_frame());
+	const uint64_t retiring = state.hlod_route_ledger.retiring_bytes();
+	REQUIRE_MESSAGE(retiring > 0, "premise: no retiring bytes were injected");
+	// Control: the last publication did not hold; the retiring bytes are held against its light views.
+	const uint64_t unheld_budget = renderer->hlod_light_view_physical_budget();
+	CHECK_MESSAGE(unheld_budget == state.device_vram_ledger.headroom(), "a frame that was not held gave its light views ", unheld_budget,
+			" B, the headroom is ", state.device_vram_ledger.headroom(), " B (retiring ", retiring, " B)");
+	// The held frame: published and drawn, its light views asked before the device frame ends (the retiring bytes still stand).
+	scene.tree->process(0.0);
+	if (!target.clear_to_black()) { FAIL("present target could not be cleared"); return; }
+	renderer->render_scene_instance(&view.render);
+	REQUIRE_MESSAGE(state.hlod_frame_over_budget_held_frames == held + 1, "premise: the frame was not held (action ", state.hlod_emergency_brake_action,
+			", reason ", state.hlod_reason, ")");
+	REQUIRE_MESSAGE(state.hlod_route_ledger.retiring_bytes() > 0, "premise: the retiring bytes expired within the held frame");
+	const uint64_t expected = gs_hlod_budget::sat_add(state.device_vram_ledger.headroom(), state.hlod_route_ledger.retiring_bytes());
+	const uint64_t held_budget = renderer->hlod_light_view_physical_budget();
+	MESSAGE("light-view budget: held ", held_budget, " B, expected ", expected, " B (headroom ", state.device_vram_ledger.headroom(), " B, retiring ",
+			state.hlod_route_ledger.retiring_bytes(), " B); renderer frame ", renderer->get_frame_state().frame_counter, ", publication attempt ",
+			state.hlod_brake_latch_attempts);
+	CHECK_MESSAGE(held_budget == expected, "the light views of the held frame selected against ", held_budget, " B, the main view against ", expected, " B");
+	advance_device_frame();
+}
+
+// Lane G item 2 (audit A2-1): the brake latch backs off in publication attempts while the cause stands. Its key held the
+// director's row generation, which every transform update and frustum flip moves: an animated object restarted the backoff
+// in every attempt, and a standing brake rebuilt its candidate every frame. The object moves in every frame of the measured
+// phase; the candidate attempts (counted by the publisher, hlod_brake_candidate_attempts) must stay within the backoff.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a moving object does not restart the brake backoff") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null() || !scene.object) { FAIL("World3D did not obtain its shared renderer"); return; }
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+	if (!director) { FAIL("no scene director"); return; }
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const auto active = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		return state.hlod_frame_active && light.world > 0 && light.object > 0;
+	});
+	if (!active.ready()) { FAIL("the world and the object never drew (reason ", state.hlod_reason, ") ", active.describe()); return; }
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	constexpr int FRAMES = 64;
+	// Settle: the route over its limit by one byte, the object still; the first brake series (and any grid release) runs.
+	renderer->test_set_hlod_route_limit_override(int64_t(state.hlod_route_ledger.live_bytes()) - 1);
+	for (int i = 0; i < FRAMES; ++i) { render_frame(scene.tree, renderer, target, view); }
+	// Measured: the same limit, the object moving in every frame.
+	renderer->test_set_hlod_route_limit_override(int64_t(state.hlod_route_ledger.live_bytes()) - 1);
+	const uint64_t publications = state.hlod_brake_latch_attempts;
+	const uint64_t candidates = state.hlod_brake_candidate_attempts;
+	const uint64_t brakes = state.hlod_emergency_brake_frames;
+	const uint64_t generation = director->get_instance_generation_for_renderer(renderer.ptr());
+	uint32_t max_streak = 0;
+	for (int i = 0; i < FRAMES; ++i) {
+		scene.object->set_position(Vector3(-0.15f + (i % 2 ? 0.01f : 0.0f), -1.5f, -4.0f));
+		render_frame(scene.tree, renderer, target, view);
+		max_streak = MAX(max_streak, state.hlod_brake_latch_streak);
+	}
+	const uint64_t series_publications = state.hlod_brake_latch_attempts - publications;
+	const uint64_t series_candidates = state.hlod_brake_candidate_attempts - candidates;
+	MESSAGE("moving object under a standing brake: ", series_candidates, " candidate attempts in ", series_publications, " publication attempts (bound ",
+			backoff_log2_bound(series_publications), "), brakes +", state.hlod_emergency_brake_frames - brakes, ", streak max ", max_streak, ", brake ",
+			state.hlod_emergency_brake_reason, " (", state.hlod_emergency_brake_action, "), row generation +",
+			director->get_instance_generation_for_renderer(renderer.ptr()) - generation);
+	REQUIRE_MESSAGE(series_publications >= uint64_t(FRAMES), "premise: only ", series_publications, " publication attempts in ", FRAMES, " frames");
+	REQUIRE_MESSAGE(director->get_instance_generation_for_renderer(renderer.ptr()) != generation, "premise: the moving object did not move the row generation");
+	REQUIRE_MESSAGE((state.hlod_emergency_brake_frames > brakes && state.hlod_brake_latch_streak > 0), "premise: no brake stood over the series (reason ",
+			state.hlod_reason, ")");
+	CHECK_MESSAGE(series_candidates <= backoff_log2_bound(series_publications), series_candidates, " candidate attempts in ", series_publications,
+			" publication attempts while the object moved (the backoff allows ", backoff_log2_bound(series_publications), ")");
+}
+
+// Lane G item 4 (audit Codex-4): G binds a scene of node instances only. A fresh renderer with no world read G from
+// route_vram_budget_mb only through a world admission, so a nodes-only scene priced with the device limit L whatever the
+// setting said. The real setting, no test override.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a fresh renderer with node instances only prices with the route budget setting") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const uint64_t l = DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(), GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT);
+	const int64_t setting_mb = 2048;
+	const uint64_t g = uint64_t(setting_mb) * gs_hlod_budget::MIB;
+	REQUIRE_MESSAGE(l > g, "premise: the device limit L ", l, " B is not above the setting ", g, " B");
+	settings.budget.set(setting_mb);
+	Scene scene(true, true); // A World3D of its own: a fresh renderer that never saw a world.
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the object did not obtain its renderer"); return; }
+	const auto &state = renderer->get_resource_state();
+	REQUIRE_MESSAGE(state.hlod_snapshot.is_null(), "premise: the fresh renderer holds a world");
+	using RS = GaussianRenderFacadeState::ResourceState;
+	View view(target);
+	const auto objects = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		return light.object > 0 && state.hlod_test_priced_limit[RS::HLOD_PRICING_OBJECTS_ONLY] != 0;
+	});
+	if (!objects.ready()) { FAIL("the objects-only bundle never drew (reason ", state.hlod_reason, ") ", objects.describe()); return; }
+	CHECK_MESSAGE(state.hlod_test_priced_limit[RS::HLOD_PRICING_OBJECTS_ONLY] == g, "the objects-only publication priced with ",
+			state.hlod_test_priced_limit[RS::HLOD_PRICING_OBJECTS_ONLY], " B; the setting is ", g, " B, L ", l, " B");
+	CHECK_MESSAGE(state.hlod_test_priced_limit[RS::HLOD_PRICING_FRAME] == g, "the frame priced with ", state.hlod_test_priced_limit[RS::HLOD_PRICING_FRAME],
+			" B; the setting is ", g, " B");
+	CHECK_MESSAGE(state.hlod_budget_g_bytes == g, "G ", state.hlod_budget_g_bytes, " B, the setting ", g, " B");
+	CHECK(String(renderer->get_render_stats().get("hlod_budget_g_source", "")) == "setting");
+}
+
+// Lane G item 5 (audit Codex-6): a world refused because its objects fill G is admitted when they are removed, with neither a
+// reload (apply_world) nor a change of G. The refusal promised a retry on a change of the object set, but only a change of the
+// G setting re-admitted a refused world. G is the test override, set once before the world is installed and never changed.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a world refused for its objects is admitted when they are removed, without a reload or a G change") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(true, true); // The small object keeps the renderer; a fresh one, so nothing of an earlier case is measured.
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the object did not obtain its renderer"); return; }
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	constexpr uint32_t BIG_SPLATS = 200000;
+	GaussianSplatNode3D *big = memnew(GaussianSplatNode3D);
+	big->set_splat_asset(object_asset_of(BIG_SPLATS));
+	big->set_position(Vector3(0.3f, -1.5f, -4.0f));
+	scene.parent->add_child(big);
+	struct RemoveBig {
+		Scene &scene;
+		GaussianSplatNode3D *&big;
+		~RemoveBig() {
+			if (!big) { return; }
+			scene.parent->remove_child(big);
+			memdelete(big);
+			big = nullptr;
+		}
+	} remove_big{ scene, big };
+	const auto &state = renderer->get_resource_state();
+	View view(target);
+	const auto objects = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		return light.object > 0 && state.hlod_instance_region.records >= BIG_SPLATS;
+	});
+	if (!objects.ready()) { FAIL("the objects never drew (reason ", state.hlod_reason, ", region ", uint64_t(state.hlod_instance_region.records), ") ", objects.describe()); return; }
+	// A world of some weight (its whole bundle about a tenth of the large object), so the G chosen below sits well inside the
+	// gap between "fits beside the objects" and "fits without them": the frame's measured terms (the view grid, the overlap
+	// demand) move F by far less than that gap between the install and the frames after it.
+	const Ref<GaussianSplatWorld> world = dense_wall_world(20000);
+	if (world.is_null() || world->bake_hlod() != OK) { FAIL("the wall world could not be baked"); return; }
+	Ref<GaussianSplatHlodRuntimeData> snapshot;
+	String snapshot_reason;
+	if (world->capture_hlod_runtime_snapshot(snapshot, snapshot_reason) != OK || snapshot.is_null()) { FAIL("no snapshot: ", snapshot_reason); return; }
+	gs_hlod_budget::Classes with_objects;
+	probe_classes(renderer, world, with_objects);
+	// g0: the objects and the frame fit, the world class is empty. admits: the smallest G that admits the world beside them.
+	const uint64_t g0 = uint64_t(g_without_world_class(with_objects));
+	uint64_t lo = g0, admits = state.hlod_budget_g_bytes;
+	REQUIRE_MESSAGE(probe_kind(renderer, snapshot, admits) != gs_hlod_budget::WorldAdmission::REFUSED, "premise: G ", admits, " does not admit the world");
+	while (admits - lo > 4096) {
+		const uint64_t mid = lo + (admits - lo) / 2;
+		(probe_kind(renderer, snapshot, mid) == gs_hlod_budget::WorldAdmission::REFUSED ? lo : admits) = mid;
+	}
+	const uint64_t g = g0 + (admits - g0) / 2;
+	MESSAGE("objects fill G: O ", with_objects.o, " B, G without a world class ", g0, " B, admitted beside the objects from ", admits, " B; G ", g, " B");
+	renderer->test_set_hlod_route_limit_override(int64_t(g));
+	scene.add_world(world);
+	if (scene.renderer() != renderer) { FAIL("the world obtained another renderer"); return; }
+	REQUIRE_MESSAGE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::REFUSED, "premise: the world was not refused beside the objects at G ", g,
+			" (admission ", String(gs_hlod_budget::world_admission_name(state.hlod_world_admission)), ", O ", with_objects.o, ", F ", with_objects.f, ")");
+	const auto classes_text = [](const gs_hlod_budget::Classes &c) {
+		return vformat("O %d F %d (view %d sort %d fixed %d overlap %d caster %d cpu %d) W %d rows-bytes %d records %d reserve %d", int64_t(c.o), int64_t(c.f),
+				int64_t(c.inputs.view_bytes), int64_t(c.inputs.sort_bytes), int64_t(c.inputs.fixed_scratch_bytes), int64_t(c.overlap),
+				int64_t(c.inputs.shadow_caster_bytes), int64_t(c.inputs.cpu_view_bytes), int64_t(c.w), int64_t(c.inputs.object_rows_bytes),
+				int64_t(c.inputs.object_records), int64_t(c.inputs.splat_reserve));
+	};
+	MESSAGE("at the refusal: ", classes_text(state.hlod_budget_classes), "; probe: ", classes_text(with_objects));
+	for (int i = 0; i < 4; ++i) { render_frame(scene.tree, renderer, target, view); }
+	MESSAGE("after 4 frames: ", String(gs_hlod_budget::world_admission_name(state.hlod_world_admission)), " ", classes_text(state.hlod_budget_classes));
+	if (state.hlod_world_admission != gs_hlod_budget::WorldAdmission::REFUSED) {
+		FAIL("premise: the refusal did not stand with the objects present");
+		return;
+	}
+	const uint64_t applies = state.hlod_world_admissions;
+	scene.parent->remove_child(big);
+	memdelete(big);
+	big = nullptr;
+	scene.tree->process(0.0);
+	FrameLight light;
+	const auto admitted = TestGaussianSplatting::gs_pump_until([&]() {
+		light = render_frame(scene.tree, renderer, target, view);
+		return state.hlod_world_admission != gs_hlod_budget::WorldAdmission::REFUSED && state.hlod_frame_active && state.hlod_world_draw_records > 0;
+	});
+	MESSAGE("objects removed: admission ", String(gs_hlod_budget::world_admission_name(state.hlod_world_admission)), " (", state.hlod_world_admission_reason,
+			"), admissions +", state.hlod_world_admissions - applies, ", G ", state.hlod_budget_g_bytes, " B (override ", g, " B), reason ", state.hlod_reason,
+			", frame active ", state.hlod_frame_active, ", world records ", state.hlod_world_draw_records, ", world rows lit ", light.world, ", objects-only ",
+			state.hlod_objects_only, ", route live ", state.hlod_route_ledger.live_bytes(), " B");
+	CHECK_MESSAGE(admitted.ready(), "the world stayed refused after its objects were removed (admission ",
+			String(gs_hlod_budget::world_admission_name(state.hlod_world_admission)), ", reason ", state.hlod_reason, ") ", admitted.describe());
+	CHECK_MESSAGE(state.hlod_budget_g_bytes == g, "G changed: ", state.hlod_budget_g_bytes, " B, set ", g, " B");
+}
+
+// Lane G item 6 (audit Codex-8): the re-admission's hysteresis follows the overlap capacity actually admitted. A world
+// admitted at its bare overlap peak P (its +10 % window did not fit G, review S2 of PR #1677) holds R_F = P; the re-admission
+// skipped every demand up to 1.1 P, so a demand of 1.03 P was bounded at P for good although it fits G. Here the fallback is
+// the admission of the re-admitted peak P; the next demand is 3 % above it, inside the old window, and fits G bare.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: after a fallback to the bare overlap peak, a demand inside the skipped window is re-admitted") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) {
+		FAIL("WorldSceneTree GPU harness required");
+		return;
+	}
+	const Size2i size(256, 256);
+	TestGaussianSplatting::GsTestPresentTarget target(size);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true);
+	scene.add_world(close_wall_world(5));
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	struct ClearOverride {
+		Ref<GaussianSplatRenderer> renderer;
+		~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+	} clear_override{ renderer };
+	View view(target);
+	auto &state = renderer->get_resource_state();
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	if (tile.is_null()) { FAIL("the renderer has no tile renderer"); return; }
+	const Ref<GaussianSplatHlodRuntimeData> snapshot = state.hlod_snapshot;
+	REQUIRE(snapshot.is_valid());
+	const gs_hlod_budget::OverlapSort &overlap_sort = state.hlod_budget_classes.inputs.overlap_sort;
+	const uint64_t peak = state.hlod_overlap_demand_peak_records;
+	const uint64_t window_records = tile->clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(gs_hlod_budget::sat_add(peak, peak / 10u), UINT32_MAX)));
+	const uint64_t bare_records = tile->clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(peak, UINT32_MAX)));
+	const uint64_t demand = tile->clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(peak + peak * 3u / 100u, UINT32_MAX)));
+	REQUIRE_MESSAGE((demand > bare_records && demand < window_records), "premise: the demand ", demand, " records is not inside the window (", bare_records,
+			", ", window_records, ")");
+	const uint64_t window_bytes = gs_hlod_budget::overlap_storage_bytes(window_records, overlap_sort) - gs_hlod_budget::overlap_storage_bytes(bare_records, overlap_sort);
+	REQUIRE_MESSAGE(window_bytes > 16384u, "premise: the window ", window_bytes, " B is below the search resolution");
+	const auto decide = [&](uint64_t p_g) {
+		renderer->test_set_hlod_route_limit_override(int64_t(p_g));
+		return renderer->admit_hlod_world(snapshot, renderer->get_max_splats());
+	};
+	const auto holds_window = [&](uint64_t p_g) {
+		const gs_hlod_budget::WorldDecision d = decide(p_g);
+		return d.kind != gs_hlod_budget::WorldAdmission::REFUSED && d.classes.overlap_records >= window_records;
+	};
+	const uint64_t g_installed = state.hlod_budget_g_bytes;
+	uint64_t lo = 0, hi = g_installed;
+	REQUIRE_MESSAGE(holds_window(hi), "premise: the installed G does not hold the window");
+	while (hi - lo > 4096) {
+		const uint64_t mid = lo + (hi - lo) / 2;
+		(holds_window(mid) ? hi : lo) = mid;
+	}
+	// Half the window's bytes below it: the bare peak (and a demand 3 % above it) fits, the window does not.
+	const uint64_t tight_g = hi - window_bytes / 2;
+	const gs_hlod_budget::WorldDecision decision = decide(tight_g);
+	REQUIRE_MESSAGE((decision.kind != gs_hlod_budget::WorldAdmission::REFUSED && decision.classes.overlap_records < window_records),
+			"premise: at G ", tight_g, " B the world is not admitted at its bare peak (", gs_hlod_budget::world_admission_name(decision.kind), ", R_F ",
+			decision.classes.overlap_records, " records)");
+	renderer->apply_hlod_world_admission(snapshot, decision);
+	// The state the re-admission of the peak leaves when it is the one that fell back.
+	state.hlod_overlap_readmit_snapshot = uint64_t(snapshot->get_instance_id());
+	state.hlod_overlap_readmit_peak_records = peak;
+	REQUIRE_MESSAGE(state.hlod_budget_classes.overlap_records < demand, "premise: R_F ", state.hlod_budget_classes.overlap_records,
+			" records already holds the demand ", demand);
+	// The demand 3 % above the admitted peak, as the frame's overlap growth records it before it asks for a re-admission.
+	state.hlod_overlap_demand_peak_records = demand;
+	const uint64_t refusals = state.hlod_overlap_readmission_refusals;
+	const bool readmitted = renderer->readmit_hlod_world_for_overlap_demand();
+	MESSAGE("after the fallback: peak ", peak, ", demand ", demand, ", window ", window_records, " records; G ", tight_g, " B; re-admitted ", readmitted,
+			", R_F ", state.hlod_budget_classes.overlap_records, " records, refusals +", state.hlod_overlap_readmission_refusals - refusals);
+	CHECK_MESSAGE(readmitted, "a demand inside the skipped window was not re-admitted after the fallback to the bare peak");
+	CHECK_MESSAGE(state.hlod_budget_classes.overlap_records >= demand, "R_F ", state.hlod_budget_classes.overlap_records, " records does not hold the demand ",
+			demand, " records that fits G ", tight_g, " B: it is bounded without a re-admission or a refusal");
+	// No re-admission per frame: the same demand again is not priced again.
+	const uint64_t readmissions = state.hlod_overlap_readmissions;
+	CHECK_FALSE(renderer->readmit_hlod_world_for_overlap_demand());
+	CHECK(state.hlod_overlap_readmissions == readmissions);
+
+	// Codex review of #1686: a peak admitted below itself (R_F clipped at OVERLAP_MAX_PERCENT of G or at the record cap) is
+	// not priced again every frame either. A demand far beyond a quarter of the installed G is admitted clipped once; the
+	// same demand again is skipped, and only a demand above its +10 % is priced again.
+	const uint64_t g0 = g_installed;
+	const gs_hlod_budget::WorldDecision roomy = decide(g0);
+	REQUIRE_MESSAGE(roomy.kind == decision.kind, "premise: the world changes kind at G ", g0, " B");
+	renderer->apply_hlod_world_admission(snapshot, roomy);
+	const uint64_t per_record = MAX<uint64_t>(1u, gs_hlod_budget::overlap_bytes_per_record(overlap_sort));
+	const uint64_t clipped_demand = MIN<uint64_t>(g0 / per_record * 2u, UINT32_MAX);
+	state.hlod_overlap_demand_peak_records = clipped_demand;
+	const bool clipped_admitted = renderer->readmit_hlod_world_for_overlap_demand();
+	MESSAGE("clipped peak: demand ", clipped_demand, " records at G ", g0, " B; admitted ", clipped_admitted, ", R_F ",
+			state.hlod_budget_classes.overlap_records, " records");
+	REQUIRE_MESSAGE((clipped_admitted && state.hlod_budget_classes.overlap_records < clipped_demand),
+			"premise: the demand ", clipped_demand, " records was not admitted below itself (R_F ", state.hlod_budget_classes.overlap_records, ")");
+	const uint64_t clipped_readmissions = state.hlod_overlap_readmissions;
+	const uint64_t clipped_refusals = state.hlod_overlap_readmission_refusals;
+	for (int repeat = 0; repeat < 4; ++repeat) {
+		CHECK_FALSE_MESSAGE(renderer->readmit_hlod_world_for_overlap_demand(), "the clipped peak was priced again in repeat ", repeat);
+	}
+	CHECK(state.hlod_overlap_readmissions == clipped_readmissions);
+	CHECK(state.hlod_overlap_readmission_refusals == clipped_refusals);
+	// Beyond its +10 % the peak is priced again (the suppression is a window, not a latch).
+	state.hlod_overlap_demand_peak_records = clipped_demand + clipped_demand / 10u + 1u;
+	renderer->readmit_hlod_world_for_overlap_demand();
+	CHECK(state.hlod_overlap_readmissions + state.hlod_overlap_readmission_refusals == clipped_readmissions + clipped_refusals + 1u);
+}
+
+// Lane G item 7 (audit A1-2): the overlap storage R_F reserves in F is priced at what the overlap sort allocates per record
+// (GPUSortingConstants::overlap_sort_total_bytes: keys, values, radix temporaries, histograms; about 28 B at radix 4 and
+// 56 B at radix 8), and its growth is charged the same against the headroom. A constant 32 B under-priced radix 8 by
+// 24 B per record. Both radix settings; the radix is only read for pricing here (nothing is sorted at radix 8).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the overlap storage is priced at what the sort allocates per record, at radix 4 and 8") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	struct RestoreRadix {
+		uint32_t radix = g_gpu_sorting_config.radix_bits;
+		~RestoreRadix() { g_gpu_sorting_config.radix_bits = radix; }
+	} restore_radix;
+	Scene scene(true);
+	scene.add_world(wall_world());
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	if (tile.is_null()) { FAIL("the renderer has no tile renderer"); return; }
+	const Ref<GaussianSplatWorld> world = baked_wall_world();
+	if (world.is_null()) { FAIL("the wall world could not be baked"); return; }
+	for (const uint32_t radix : { 4u, 8u }) {
+		g_gpu_sorting_config.radix_bits = radix;
+		const uint64_t real_per_record = tile->get_hlod_overlap_bytes_per_record();
+		gs_hlod_budget::Classes classes;
+		probe_classes(renderer, world, classes);
+		const uint64_t records = classes.inputs.overlap_records;
+		REQUIRE_MESSAGE(records > 0, "premise: no overlap records priced at radix ", radix);
+		REQUIRE_MESSAGE(classes.overlap < classes.g / 100u * gs_hlod_budget::OVERLAP_MAX_PERCENT, "premise: R_F is at its cap at radix ", radix);
+		MESSAGE("radix ", radix, ": the sort allocates ", real_per_record, " B per overlap record; F prices ", classes.overlap, " B for ", records, " records");
+		// What the storage of exactly these records allocates (keys, values, radix temporaries, histograms and bins).
+		const uint64_t allocated = tile->get_hlod_overlap_storage_bytes(uint32_t(MIN<uint64_t>(records, UINT32_MAX)));
+		CHECK_MESSAGE(classes.overlap >= allocated, "radix ", radix, ": F prices ", classes.overlap, " B for ", records,
+				" overlap records, their storage allocates ", allocated, " B");
+		// The growth is charged what it allocates: a headroom one byte short of the real cost refuses it (nothing is allocated).
+		const uint32_t needed = tile->clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(uint64_t(tile->get_allocated_overlap_capacity()) * 2u + 4096u, UINT32_MAX)));
+		REQUIRE_MESSAGE(needed > tile->get_allocated_overlap_capacity(), "premise: the growth is clamped to the storage at radix ", radix);
+		const uint64_t growth_bytes = tile->get_hlod_overlap_storage_bytes(needed);
+		const uint64_t short_headroom = growth_bytes - 1u;
+		const TileRenderer::HlodOverlapGrowth growth = tile->ensure_hlod_overlap_capacity(needed, needed, short_headroom);
+		CHECK_MESSAGE(growth == TileRenderer::HlodOverlapGrowth::REFUSED_HEADROOM, "radix ", radix, ": a growth to ", needed, " records (",
+				growth_bytes, " B) was not refused under a headroom of ", short_headroom, " B");
+	}
+	// Codex review of #1686: a device that cannot run the configured workgroup size sorts at a reduced one, whose histograms
+	// are larger. The storage and F are priced at the size the device selects, not at the configured preference.
+	g_gpu_sorting_config.radix_bits = 4u;
+	{
+		const uint32_t reduced = 256u;
+		REQUIRE_MESSAGE(g_gpu_sorting_config.workgroup_size > reduced, "premise: the configured workgroup size ", g_gpu_sorting_config.workgroup_size,
+				" is not above ", reduced);
+		RadixSort::ScopedDeviceLimitsForTesting limits(reduced, reduced, UINT64_MAX);
+		CHECK(tile->get_hlod_overlap_sort_workgroup_size() == reduced);
+		// A storage of many workgroups (a few records fit one workgroup at either size and allocate the same).
+		constexpr uint32_t many = 1u << 20;
+		const uint64_t allocated = GPUSortingConstants::overlap_sort_total_bytes(many, 4u, reduced, tile->get_hlod_overlap_sort_key_bits());
+		const uint64_t tile_priced = tile->get_hlod_overlap_storage_bytes(many);
+		MESSAGE("workgroup ", reduced, ": a storage of ", many, " records allocates ", allocated, " B; the tile prices ", tile_priced, " B");
+		CHECK(tile_priced == allocated);
+		// F prices R_F with the same sort configuration (overlap_storage_bytes of its records at inputs.overlap_sort).
+		gs_hlod_budget::Classes classes;
+		probe_classes(renderer, world, classes);
+		CHECK(classes.inputs.overlap_sort.workgroup_size == reduced);
+		CHECK(gs_hlod_budget::overlap_storage_bytes(many, classes.inputs.overlap_sort) == allocated);
+	}
 }
 
 } // namespace TestHlodRouteBudget

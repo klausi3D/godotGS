@@ -199,6 +199,17 @@ public:
     // 2 with 64-bit keys) plus the values word, twice (the sorter's alternate buffers): 24 B with 64-bit keys.
     uint32_t clamp_hlod_overlap_records(uint32_t p_records) const;
     uint64_t get_hlod_overlap_bytes_per_record() const;
+    // Lane G (audit A1-2): what an overlap storage of p_records allocates, all of its sort (keys, values, radix temporaries,
+    // histograms, bins) at the configuration that sorts it. Both growths charge it against their headroom as a full new
+    // allocation (the old buffers stay charged until retired); the route's class F prices R_F with it.
+    uint64_t get_hlod_overlap_storage_bytes(uint32_t p_records) const;
+    // The key width the overlap sort uses (32 or 64), for pricing the storage before it exists.
+    uint32_t get_hlod_overlap_sort_key_bits() const;
+    // The workgroup size the overlap sort runs at on this renderer's device (RadixSort::device_workgroup_size; a device
+    // that fits none of them, or no device yet, prices at the narrowest size the selection falls back to). Lane G (Codex
+    // review of #1686): the histograms grow as the size shrinks, so the configured preference under-prices a reduced size.
+    uint32_t get_hlod_overlap_sort_workgroup_size() const;
+    static uint32_t hlod_overlap_sort_workgroup_size_on(RenderingDevice *p_rd);
     // Upper bound of the texture bytes a resize to `p_viewport` leaves charged to the ledger: the live bytes scaled by
     // the pixel ratio (never below the live bytes), so a refusal can be decided before anything is reallocated.
     uint64_t estimate_hlod_texture_bytes_for_viewport(const Vector2i &p_viewport) const;
@@ -215,14 +226,11 @@ public:
         ALLOCATION_FAILED, // Attempted and refused (pre-flight, sorter build, buffers or grow backoff): the old storage stays.
     };
     // Same safe point (PR1b): grows the overlap storage to `p_records` (clamped like the seed) when it holds fewer, if the
-    // full new allocation fits `p_headroom` (32 B per record, as grow_hlod_overlap_storage charges). `p_padded_records` is
+    // full new allocation fits `p_headroom` (get_hlod_overlap_storage_bytes, as grow_hlod_overlap_storage charges). `p_padded_records` is
     // the optional slack: built when it fits the headroom and the device, else the same attempt builds the exact size. The
     // HLOD route uses it so the node instances' record reserve is held next to the world's, instead of being taken out of a
     // storage that only grows on a measured overflow (a world cut pinned coarse by the reserve never overflows).
     HlodOverlapGrowth ensure_hlod_overlap_capacity(uint32_t p_records, uint32_t p_padded_records, uint64_t p_headroom);
-    // The headroom both growths charge per record: keys and values (8 B each), tile ranges and scan scratch, as a full new
-    // allocation. The streamed HLOD atlas limit reserves the overlap storage at its cap with the same charge (BV-17).
-    static constexpr uint64_t HLOD_OVERLAP_GROWTH_BYTES_PER_RECORD = 32u;
     int get_tile_size() const { return config_state.tile_size; }
     Vector2i get_tile_grid_size() const { return Vector2i(grid_state.tiles_x, grid_state.tiles_y); }
     int get_tile_splat_capacity() const { return config_state.effective_splat_capacity; }

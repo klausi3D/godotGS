@@ -4149,8 +4149,29 @@ uint64_t TileRenderer::get_hlod_overlap_bytes_per_record() const {
     // BV-10 E4: the whole sort, radix histograms included, rounded up over a representative capacity.
     constexpr uint64_t SAMPLE_RECORDS = 1u << 20;
     const uint64_t bytes = GPUSortingConstants::overlap_sort_total_bytes(SAMPLE_RECORDS, g_gpu_sorting_config.radix_bits,
-            g_gpu_sorting_config.workgroup_size, _get_effective_sort_key_config().key_bits);
+            get_hlod_overlap_sort_workgroup_size(), _get_effective_sort_key_config().key_bits);
     return (bytes + SAMPLE_RECORDS - 1u) / SAMPLE_RECORDS;
+}
+
+uint64_t TileRenderer::get_hlod_overlap_storage_bytes(uint32_t p_records) const {
+    return GPUSortingConstants::overlap_sort_total_bytes(p_records, g_gpu_sorting_config.radix_bits, get_hlod_overlap_sort_workgroup_size(),
+            _get_effective_sort_key_config().key_bits);
+}
+
+uint32_t TileRenderer::get_hlod_overlap_sort_workgroup_size() const {
+    return hlod_overlap_sort_workgroup_size_on(_get_resource_device());
+}
+
+uint32_t TileRenderer::hlod_overlap_sort_workgroup_size_on(RenderingDevice *p_rd) {
+    const uint32_t selected = RadixSort::device_workgroup_size(p_rd);
+    if (selected > 0u) { return selected; }
+    // The narrowest size radix_workgroup_size_for_device() tries: the most histogram bytes any device that sorts pays.
+    const uint32_t configured = g_gpu_sorting_config.workgroup_size > 0 ? g_gpu_sorting_config.workgroup_size : GPUSortingConstants::DEFAULT_RADIX_WORKGROUP_SIZE;
+    return MIN(configured, GPUSortingConstants::DEFAULT_WORKGROUP_SIZE);
+}
+
+uint32_t TileRenderer::get_hlod_overlap_sort_key_bits() const {
+    return _get_effective_sort_key_config().key_bits;
 }
 
 uint64_t TileRenderer::estimate_hlod_texture_bytes_for_viewport(const Vector2i &p_viewport) const {
@@ -4172,9 +4193,9 @@ bool TileRenderer::grow_hlod_overlap_storage(uint64_t p_headroom) {
         overflow.overflow_detected = false;
         return false;
     }
-    // Keys and values (8 B each), tile ranges and scan scratch scale with the record count: charge 32 B per record,
-    // as a full new allocation (the old buffers stay charged until retired). Refused growth keeps the flag set.
-    if (uint64_t(needed) * HLOD_OVERLAP_GROWTH_BYTES_PER_RECORD > p_headroom) { return false; }
+    // Lane G (audit A1-2): charged what the storage allocates (all of its sort), as a full new allocation (the old buffers
+    // stay charged until retired). Refused growth keeps the flag set.
+    if (get_hlod_overlap_storage_bytes(needed) > p_headroom) { return false; }
     _ensure_global_sort_resources(needed);
     // Codex F3: the allocator can refuse (pre-flight, sorter build, grow backoff) and keep the old storage. Only a
     // storage that now holds the demand settles it; otherwise the overflow stays pending for the next safe point.
@@ -4193,10 +4214,10 @@ TileRenderer::HlodOverlapGrowth TileRenderer::ensure_hlod_overlap_capacity(uint3
         uint64_t p_headroom) {
     const uint32_t needed = clamp_hlod_overlap_records(p_records);
     if (_hlod_overlap_capacity_usable(needed)) { return HlodOverlapGrowth::HELD; }
-    if (uint64_t(needed) * HLOD_OVERLAP_GROWTH_BYTES_PER_RECORD > p_headroom) { return HlodOverlapGrowth::REFUSED_HEADROOM; }
+    if (get_hlod_overlap_storage_bytes(needed) > p_headroom) { return HlodOverlapGrowth::REFUSED_HEADROOM; }
     // The slack is optional: charged against the same headroom, and dropped (not the growth) when it does not fit.
     uint32_t padded = clamp_hlod_overlap_records(MAX(p_padded_records, needed));
-    if (uint64_t(padded) * HLOD_OVERLAP_GROWTH_BYTES_PER_RECORD > p_headroom) { padded = needed; }
+    if (get_hlod_overlap_storage_bytes(padded) > p_headroom) { padded = needed; }
     // One attempt: a refused padded build falls back to the exact size inside it, so the grow backoff a failure arms
     // cannot skip the exact size (Codex F3).
     global_sort_resources.ensure_resources(needed, false, padded);
