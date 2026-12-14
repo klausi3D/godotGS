@@ -1949,6 +1949,7 @@ func _run() -> void:
 	_plan = parsed
 	_raw.merge({"job_id": _plan["job_id"], "run": _plan["run"], "adapter": RenderingServer.get_video_adapter_name(),
 		"control": _plan["control"], "dynamics": _plan["dynamics"], "tests_enabled": false,
+		"sampling_only": _plan.get("sampling_only", false),
 		"approximation": "APPROXIMATION: RTX 3080 with an 8 GB ledger cap; not the mid-range result"})
 	_save()
 	if DisplayServer.get_name() == "headless" or RenderingServer.get_rendering_device() == null:
@@ -1996,6 +1997,13 @@ func _run() -> void:
 		return
 	_raw["switch"] = await _native("_test_gs_game_1_control", [str(_plan["control"])])
 	await _sample_frames()
+	# P2's repeat runs (#1690) need the timing pass only; it is the same code on every
+	# arm, and what is left out here runs after it.
+	if _plan.get("sampling_only") == true:
+		_raw["completed"] = true
+		_save()
+		quit(0)
+		return
 	_setting(WIND + "wind_time_scale", 0.0)
 	_inputs(0)
 	_pose_a()

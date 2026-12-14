@@ -64,6 +64,18 @@ P1_NOT_MEASURABLE = {
     "present": "no per-frame swapchain present timing exists in the engine; present is inside engine_main_loop",
 }
 
+# ADR §7 P2 (owner decision 2026-12-14, #1690): three on and three off runs per job,
+# interleaved in this order. The lane runs exactly this list and the verdict accepts
+# nothing else. The first on run is the subject arm, the first off run dynamics-off.
+P2_RUNS = (("subject", True), ("dynamics-off", False), ("dynamics-on-2", True), ("dynamics-off-2", False),
+           ("dynamics-on-3", True), ("dynamics-off-3", False))
+P2_LIMIT_MS = 1.5
+# Informational only, never part of P2's state: a run is marked when the mean of its
+# three pair values is further than this from each of its two sister runs' means.
+# Resampled from five RTX 3080 jobs: marks 0-13 % of the draws without any cost, and
+# 91-100 % of those in which one on run costs 2 ms extra.
+P2_STANDOUT_MS = 1.0
+
 
 class Missing(ValueError):
     pass
@@ -327,6 +339,83 @@ def c1_sh_oracle(m):
                    "mismatch_samples": comparison.get("mismatch_samples", [])[:8]}
 
 
+def p2_pair(a_run, b_run):
+    """One pair of runs: p95 of the per-sample paired overhead, and of the ratio."""
+    a_frames, b_frames = a_run["frames"], b_run["frames"]
+    label = f"{a_run['run']} vs {b_run['run']}"
+    if len(a_frames) != len(b_frames):
+        raise Missing(f"P2 arms have different samples ({label}: {len(a_frames)} vs {len(b_frames)})")
+    ratios, overhead = [], []
+    for a, b in zip(a_frames, b_frames):
+        if field(a, "sample") != field(b, "sample") or not field(a, "input_digest") \
+                or field(a, "input_digest") != field(b, "input_digest"):
+            raise Missing(f"P2 arms have nonidentical input samples ({label})")
+        ratio = a["frame_ms"] / b["frame_ms"]
+        ratios.append(ratio)
+        overhead.append((ratio - 1) * b["frame_ms"])
+    return percentile(overhead, .95), percentile(ratios, .95)
+
+
+def p2_standout(pairs):
+    """Runs whose pair values differ from their two sister runs' (informational)."""
+    marked = []
+    for side in ("on", "off"):
+        values = {}
+        for pair in pairs:
+            values.setdefault(pair[side], []).append(pair["overhead_p95_ms"])
+        means = {run: math.fsum(v) / len(v) for run, v in values.items()}
+        for run, mean in means.items():
+            # The nearer sister run: with the sisters' mean instead, one outlier would
+            # mark all three runs.
+            delta = min((mean - v for other, v in means.items() if other != run), key=abs)
+            if abs(delta) > P2_STANDOUT_MS:
+                marked.append({"run": run, "dynamics": side, "mean_ms": mean, "versus_nearest_sister_run_ms": delta})
+    return marked
+
+
+def p2_overhead(m):
+    """ADR §7 P2: mean over all nine on/off pairs of the paired-overhead p95, limit 1.5 ms.
+
+    Exactly the six runs of P2_RUNS, each a capture of its own, or no value: a missing,
+    failed, short or repeated run is never averaged away."""
+    runs = sequence(m, "runs")
+    named = [(field(r, "run"), truth(r, "dynamics")) for r in runs]
+    if named != list(P2_RUNS):
+        raise Missing(f"P2 needs the runs {[n for n, _ in P2_RUNS]} in this order, on/off alternating; got {named}")
+    for r in runs:
+        try:
+            timed_frames(r)
+        except Missing as exc:
+            raise Missing(f"P2 run {r['run']}: {r.get('reason') or exc}") from exc
+    # Two processes never time 1200 frames identically to the microsecond: equal
+    # sequences are one capture under two names.
+    seen = {}
+    for r in runs:
+        capture = tuple(f["frame_ms"] for f in r["frames"])
+        if capture in seen:
+            raise Missing(f"P2 runs {seen[capture]} and {r['run']} are the same capture")
+        seen[capture] = r["run"]
+    on, off = [r for r in runs if r["dynamics"]], [r for r in runs if not r["dynamics"]]
+    pairs = []
+    for a in on:
+        for b in off:
+            value, ratio = p2_pair(a, b)
+            pairs.append({"on": a["run"], "off": b["run"], "overhead_p95_ms": value, "ratio_p95": ratio})
+    values = [p["overhead_p95_ms"] for p in pairs]
+    mean = math.fsum(values) / len(values)
+    # Same statistic between runs that differ in nothing, both directions: the job's own
+    # noise. Shown beside the value, never subtracted from it (#1690).
+    noise = {}
+    for name, side in (("off_off", off), ("on_on", on)):
+        null = [p2_pair(a, b)[0] for a in side for b in side if a is not b]
+        noise[name] = {"mean_ms": math.fsum(null) / len(null), "values_ms": null}
+    # ADR §7 P2: ≤ +1.5 ms p95; paired per sample, never subtract percentiles.
+    return (NO_CONTROL_PASS if mean <= P2_LIMIT_MS else "FAIL"), {
+        "paired_overhead_p95_ms": mean, "pairs_above_limit": sum(v > P2_LIMIT_MS for v in values),
+        "one_run_stands_out": p2_standout(pairs), "pairs": pairs,
+        "noise_p95_ms": noise, "samples": len(on[0]["frames"])}
+
+
 def judge(row, m, cap):
     """Return measurement state + raw-derived statistics; all limits cite §7 row."""
     # A producer that could not build the row's oracle names why. This can only
@@ -365,21 +454,7 @@ def judge(row, m, cap):
         ok = values["p95_ms"] <= 25 and values["p99_ms"] <= 33.3 and max(spawn) <= 50
         return ("PASS" if ok else "FAIL"), values
     if row == "P2":
-        on, off = timed_frames(m, "on"), timed_frames(m, "off")
-        if len(on) != len(off):
-            raise Missing("P2 arms have different samples")
-        ratios, overhead = [], []
-        for a, b in zip(on, off):
-            if field(a, "sample") != field(b, "sample") or not field(a, "input_digest") \
-                    or field(a, "input_digest") != field(b, "input_digest"):
-                raise Missing("P2 arms have nonidentical input samples")
-            ratio = a["frame_ms"] / b["frame_ms"]
-            ratios.append(ratio)
-            overhead.append((ratio - 1) * b["frame_ms"])
-        # ADR §7 P2: ≤ +1.5 ms p95; paired ratios, never subtract percentiles.
-        return (NO_CONTROL_PASS if percentile(overhead, .95) <= 1.5 else "FAIL"), {
-            "paired_ratio_p95": percentile(ratios, .95),
-            "paired_overhead_p95_ms": percentile(overhead, .95), "samples": len(on)}
+        return p2_overhead(m)
     if row == "H1":
         if not truth(m, "settled"):
             raise Missing("H1 not settled")
@@ -606,6 +681,17 @@ def markdown(result):
         if len(details) > 500:
             details = "See raw.json rows." + row + " and verdict.json for full measurement; " + details[:400] + "…"
         lines.append(f"| {row} | {value['state']} | {value.get('control_state', 'none' if not value['control_required'] else 'NOT_RUN')} | {value['adr_threshold']} ({value['adr_source']}) | {details} |")
+    p2 = result["rows"].get("P2", {}).get("measurement", {})
+    if "pairs" in p2:
+        lines += ["", f"P2: mean of nine on/off pairs {p2['paired_overhead_p95_ms']:.3f} ms (limit {P2_LIMIT_MS} ms); pairs "
+                  + ", ".join(f"{p['overhead_p95_ms']:.3f}" for p in p2["pairs"])
+                  + f"; {p2['pairs_above_limit']} of {len(p2['pairs'])} above the limit.",
+                  "P2 noise of this job, same statistic between equal runs, not subtracted: off/off "
+                  + f"{p2['noise_p95_ms']['off_off']['mean_ms']:.3f} ms, on/on {p2['noise_p95_ms']['on_on']['mean_ms']:.3f} ms."]
+        for run in p2["one_run_stands_out"]:
+            lines.append(f"**P2 ONE RUN STANDS OUT:** {run['run']} differs from the nearer of its two sister runs by "
+                         f"{run['versus_nearest_sister_run_ms']:+.3f} ms; the mean dilutes a cost that occurs in one run only. "
+                         "Informational, not part of the state.")
     finding = result["rows"].get("W1", {}).get("path_dependence")
     if finding:
         lines += ["", "W1 path dependence (finding, never a pass): "
