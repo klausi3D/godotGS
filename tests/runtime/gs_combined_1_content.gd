@@ -294,7 +294,20 @@ static func build_asset(kind: int) -> Dictionary:
 	var margin := 0.1
 	return {"asset": asset, "name": ASSET_NAMES[kind], "body_aabb": AABB(lo - Vector3.ONE * margin, hi - lo + Vector3.ONE * 2.0 * margin),
 			"body_radius": (hi - lo).length() * 0.5 + margin, "body_center": (lo + hi) * 0.5, "tracers": tracers,
-			"splats": pts.size() + tracers.size()}
+			"splats": pts.size() + tracers.size(),
+			# The generated splats themselves, for CPU references (every rotation is the identity).
+			"positions": p, "scales": s, "opacity_logits": o,
+			# Every point where any splat still counts (4.71 sigma, rounded up).
+			"asset_reach": _asset_reach(p, s)}
+
+
+static func _asset_reach(positions: PackedFloat32Array, scales: PackedFloat32Array) -> AABB:
+	var reach := AABB(Vector3(positions[0], positions[1], positions[2]), Vector3.ZERO)
+	for i in range(0, positions.size(), 3):
+		var center := Vector3(positions[i], positions[i + 1], positions[i + 2])
+		var extent := 5.0 * Vector3(scales[i], scales[i + 1], scales[i + 2])
+		reach = reach.expand(center - extent).expand(center + extent)
+	return reach
 
 
 # Instance i in [0, 32): asset i / 8, slot i % 8. All paths are functions of the scene time t

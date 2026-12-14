@@ -57,8 +57,8 @@ const TIMING_KEYS := {
 	"gpu_timing_frames_behind": ["gpu_timing_frames_behind", "timing_frames_behind"],
 }
 const NESTED_STATS := ["production_metrics", "gpu_performance"]
-# Methods a future pick API might be bound as. None is bound today (ADR GR-05, F4).
-const PICK_METHODS := ["pick", "pick_splat", "pick_instance", "raycast_splats"]
+# A6: the target is under the cursor when the splats up to and including its own cover at least this much of the ray.
+const PICK_ALPHA := 0.5
 
 var _report: GsRuntimeReport
 var _variant_id := ""
@@ -810,27 +810,71 @@ func _frustum_objects() -> Array:
 	return out
 
 
-func _pick(char_boxes: Array) -> Dictionary:
+# The engine's answer, asked live: right after the frame's inputs moved the objects and before the frame is drawn, as a game
+# asks it. Only the answer and the world's residency are taken here; the reference is computed after the run.
+func _pick_live() -> Dictionary:
+	var director: Object = Engine.get_singleton("GaussianSplatSceneDirector")
+	if director == null or not director.has_method("intersect_ray"):
+		return {"api_available": false, "api": ""}
+	var o := _camera.project_ray_origin(_cursor_px)
+	var query := GaussianSplatRayQueryParameters3D.create(o, o + _camera.project_ray_normal(_cursor_px) * _camera.far)
+	query.alpha_threshold = PICK_ALPHA
+	var result := GaussianSplatRayQueryResult3D.new()
+	var start := Time.get_ticks_usec()
+	var hit: bool = director.intersect_ray(_scene.get_world_3d(), query, result)
+	return {"api_available": true, "api": "GaussianSplatSceneDirector.intersect_ray", "query_usec": Time.get_ticks_usec() - start,
+			"hit_key": str(result.collider_id) if hit else null, "hit_distance": result.distance if hit else null,
+			"partial": result.partial, "world_splats_on_cpu": _world_node.world.get("payload/has_resident_data")}
+
+
+# The CPU reference for that answer, from the harness's own splats and the world resource. It never reads the answer.
+func _pick_reference(char_boxes: Array, world_splats_on_cpu: bool) -> Dictionary:
 	var target := Content.PICK_TARGET_INDEX
-	var a: Dictionary = _assets[target / 8]
 	var o := _camera.project_ray_origin(_cursor_px)
 	var d := _camera.project_ray_normal(_cursor_px)
-	var xf: Transform3D = _objects[target].global_transform
-	var t := _ray_sphere(o, d, xf * a["body_center"], 0.3)
-	var under := t < INF and not _occluded(o, d, t, target, char_boxes)
-	var available := false
-	var api := ""
-	for holder in [_world_node, _objects[target]]:
-		for m in PICK_METHODS:
-			if holder.has_method(m):
-				available = true
-				api = "%s.%s" % [holder.get_class(), m]
-	var entry := {"api_available": available, "api": api, "target_under_cursor": under,
-			"target_key": str(_objects[target].get_instance_id()), "hit_key": null, "partial": false,
-			"ray_region_resident": true}
-	# When a pick API is bound, this is where it is called; its signature is F4's to define,
-	# so the harness does not guess one. api_available stays false until then.
-	return entry
+	var first := _first_covering_object(o, d)
+	var limit: float = first["t"] if not first.is_empty() else _camera.far
+	var under: bool = first.get("object", -1) == target and not _occluded(o, d, limit, -1, char_boxes, true, true, [])
+	# A region is resident when its splats have a CPU copy. Regions the ray does not enter before the hit do not matter.
+	var regions: Array = _world_node.world.get_chunk_aabbs()
+	if regions.is_empty():
+		regions = [_world_node.world.bounds]  # A paged HLOD world publishes no region list to scripts.
+	var enters_region := regions.any(func(box: AABB) -> bool: return _ray_aabb(o, d, box) < limit)
+	return {"target_under_cursor": under, "target_key": str(_objects[target].get_instance_id()),
+			"reference_object": first.get("object"), "reference_distance": first.get("t"),
+			"ray_region_resident": world_splats_on_cpu or not enters_region}
+
+
+# The object whose splat brings the covered share of the ray to PICK_ALPHA: every splat near the ray, front to back.
+func _first_covering_object(origin: Vector3, dir: Vector3) -> Dictionary:
+	var crossed := []  # [distance, alpha, object]
+	for j in range(_objects.size()):
+		var inv: Transform3D = _objects[j].global_transform.affine_inverse()
+		var o := inv * origin
+		var d := inv.basis * dir
+		var a: Dictionary = _assets[j / 8]
+		var reach: AABB = a["asset_reach"]
+		if _ray_aabb(o, d, reach) == INF:
+			continue
+		var positions: PackedFloat32Array = a["positions"]
+		var scales: PackedFloat32Array = a["scales"]
+		var logits: PackedFloat32Array = a["opacity_logits"]
+		for i in range(logits.size()):
+			var s := Vector3(scales[3 * i], scales[3 * i + 1], scales[3 * i + 2])
+			# In units of sigma the splat is a unit sphere; the distance of a line from a point is |r x d| / |d|.
+			var r := (Vector3(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]) - o) / s
+			var u := d / s
+			var t := r.dot(u) / u.length_squared()
+			var alpha := minf(exp(-0.5 * r.cross(u).length_squared() / u.length_squared()) / (1.0 + exp(-logits[i])), 0.99)
+			if t >= 0.0 and alpha > 1.0 / 255.0:
+				crossed.append([t, alpha, j])
+	crossed.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var open := 1.0
+	for splat in crossed:
+		open *= 1.0 - splat[1]
+		if 1.0 - open >= PICK_ALPHA:
+			return {"object": splat[2], "t": splat[0]}
+	return {}
 
 
 func _resolve_timing(stats: Dictionary) -> Dictionary:
@@ -941,7 +985,8 @@ func _measure_captures(frames: Array, reference: Image, deadline: int, shots: Di
 		rec["frustum_objects"] = _frustum_objects()
 		rec["a4_probes"] = _measure_a4(img, char_boxes)
 		rec["a5_tracers"] = _measure_a5(img, char_boxes)
-		rec["pick"] = _pick(char_boxes)
+		if rec["pick"]["api_available"]:
+			rec["pick"].merge(_pick_reference(char_boxes, rec["pick"]["world_splats_on_cpu"]))
 		rec["character"] = _measure_character(img, f, char_boxes)
 		rec["lights"] = _measure_lights(img)
 		rec["shadow_rois"] = _measure_shadows(img)
@@ -1044,8 +1089,9 @@ func _run() -> void:
 		var frozen := f >= FROZEN_START and f < FROZEN_START + FROZEN_FRAMES
 		var t := (FROZEN_START if frozen else f) * STEP
 		_apply_inputs(f, t)
+		var pick := _pick_live()
 		await RenderingServer.frame_post_draw
-		var rec := {"frame": f, "engine_frame": Engine.get_frames_drawn(), "t": t, "frozen": frozen}
+		var rec := {"frame": f, "engine_frame": Engine.get_frames_drawn(), "t": t, "frozen": frozen, "pick": pick}
 		var stats: Dictionary = renderer.get_render_stats() if renderer != null else {}
 		if f == 0:
 			stats_keys_frame0 = stats.keys()
