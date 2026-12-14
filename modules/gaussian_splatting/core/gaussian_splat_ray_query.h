@@ -107,19 +107,33 @@ private:
 // The director's lazily built indices, one per GaussianData (nodes that share an asset share its index).
 // Main thread only, so it has no lock.
 class GaussianSplatRayIndexCache {
+public:
+	// A box around all splats. Not tight, but one pass over them; min > max when nothing can be hit.
+	struct Bounds {
+		float min[3];
+		float max[3];
+	};
+
+private:
 	struct Entry {
 		uint64_t revision = 0;
-		int count = 0;
+		int count = -1;
+		bool built = false;
+		Bounds bounds;
 		GaussianSplatRayIndex index;
 	};
 	HashMap<ObjectID, Entry *> entries;
 	uint32_t requests_since_sweep = 0;
 
+	Entry &_current_entry(const Ref<GaussianData> &p_data);
 	void _sweep();
 
 public:
-	// The index of p_data's current content: rebuilt here when the content revision or the count changed.
+	// Both follow p_data's current content: they are renewed when the content revision or the count changed. The bounds
+	// alone do not build the index, so an object no ray comes near never pays for one.
+	const Bounds &get_bounds(const Ref<GaussianData> &p_data) { return _current_entry(p_data).bounds; }
 	const GaussianSplatRayIndex &get_or_build(const Ref<GaussianData> &p_data);
+	uint32_t built_count() const;
 	uint32_t size() const { return entries.size(); }
 	void clear();
 	~GaussianSplatRayIndexCache() { clear(); }

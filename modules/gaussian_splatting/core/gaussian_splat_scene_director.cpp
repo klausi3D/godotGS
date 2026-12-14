@@ -488,6 +488,7 @@ void GaussianSplatSceneDirector::_on_deformation_frame_pre_draw() {
 
 void GaussianSplatSceneDirector::_bind_methods() {
     ClassDB::bind_method(D_METHOD("intersect_ray", "world_3d", "parameters", "result"), &GaussianSplatSceneDirector::intersect_ray);
+    ClassDB::bind_method(D_METHOD("prepare_ray_query", "world_3d"), &GaussianSplatSceneDirector::prepare_ray_query);
 }
 
 GaussianSplatSceneDirector::SharedWorld *GaussianSplatSceneDirector::_get_or_create_world_for_scenario(const RID &p_scenario, bool p_require_renderer,

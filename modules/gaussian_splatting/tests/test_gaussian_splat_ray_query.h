@@ -333,6 +333,30 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] Changed splat data is picked
 	CHECK(scene.pick_z(4));
 }
 
+TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] An index is built when a ray comes near, or by prepare_ray_query()") {
+	RAY_QUERY_SCENE(scene);
+	scene.add({ make_splat(Vector3()) });
+	CHECK(scene.pick_z()); // Also drops what earlier cases left in the cache, so the count below only grows.
+	const uint32_t built = scene.director->get_built_ray_index_count();
+	CHECK(built >= 1);
+
+	GaussianSplatNode3D *aside = scene.add({ make_splat(Vector3(6, 0, 0)), make_splat(Vector3(8, 0, 0), 1.0f, Vector3(0.1f, 0.5f, 0.1f)) });
+	CHECK(scene.pick_z());
+	CHECK(scene.director->get_built_ray_index_count() == built);
+	CHECK(scene.pick_z(8, 0.55)); // Only the long axis reaches this far: the bounds must not cut it off.
+	CHECK(scene.result->get_collider() == aside);
+	CHECK(scene.director->get_built_ray_index_count() == built + 1);
+
+	GaussianSplatNode3D *hidden = scene.add({ make_splat(Vector3(0, 6, 0)) });
+	hidden->hide();
+	scene.director->prepare_ray_query(scene.world);
+	CHECK(scene.director->get_built_ray_index_count() == built + 2);
+	hidden->show();
+	CHECK(scene.pick_z(0, 6));
+	CHECK(scene.result->get_collider() == hidden);
+	CHECK(scene.director->get_built_ray_index_count() == built + 2);
+}
+
 TEST_CASE("[GaussianSplatting][RayQuery] The index cache follows the data's content revision") {
 	GaussianSplatRayIndexCache cache;
 	Ref<GaussianData> data = make_data({ make_splat(Vector3()) });

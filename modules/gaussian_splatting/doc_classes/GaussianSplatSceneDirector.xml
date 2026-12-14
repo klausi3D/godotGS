@@ -24,11 +24,19 @@
 				[/codeblock]
 				The opacity of the splats is added up front to back across all objects. The ray hits where the sum reaches [member GaussianSplatRayQueryParameters3D.alpha_threshold], so a single faint splat does not block it, but dense fog does.
 				The query runs on the CPU and uses the current transforms, visibility and opacity, including changes made in the same frame. Cameras do not matter: objects off screen or beyond [member GaussianSplatNode3D.quality/max_render_distance] are found too. Nodes that are hidden, outside the tree or fully transparent are not.
-				The first query after an object's splats were loaded or changed builds a search structure for them, which takes time in proportion to the number of splats. Nodes that share a [GaussianSplatAsset] share it.
+				The first ray that comes near an object after its splats were loaded or changed builds a search structure for them. This takes time in proportion to the number of splats and can drop a frame for large objects. Call [method prepare_ray_query] while loading to avoid that. Nodes that share a [GaussianSplatAsset] share the structure.
 				[b]Limits:[/b]
 				- The splats of a [GaussianSplatWorld3D] are not tested yet. An object behind a wall of the world is still returned, with [member GaussianSplatRayQueryResult3D.partial] set to [code]true[/code].
 				- Wind and sphere effectors are not seen. An object is hit where it would be without them, and one that an effector dissolved can still be hit.
 				- Meshes and physics bodies are not tested. Compare [member GaussianSplatRayQueryResult3D.distance] with the result of [method PhysicsDirectSpaceState3D.intersect_ray].
+				[b]Note:[/b] Call this method on the main thread only.
+			</description>
+		</method>
+		<method name="prepare_ray_query">
+			<return type="void" />
+			<param index="0" name="world_3d" type="World3D" />
+			<description>
+				Builds the search structures that [method intersect_ray] needs for every [GaussianSplatNode3D] in [param world_3d], including hidden ones. Structures that are still valid are kept. The method returns when all of them are built, so call it while loading, after the nodes were added to the tree.
 				[b]Note:[/b] Call this method on the main thread only.
 			</description>
 		</method>

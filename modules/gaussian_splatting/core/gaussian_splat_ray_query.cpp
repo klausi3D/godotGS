@@ -305,6 +305,15 @@ uint64_t GaussianSplatRayIndex::get_memory_usage() const {
 }
 
 const GaussianSplatRayIndex &GaussianSplatRayIndexCache::get_or_build(const Ref<GaussianData> &p_data) {
+	Entry &entry = _current_entry(p_data);
+	if (!entry.built) {
+		entry.index.build(p_data->get_gaussian_storage());
+		entry.built = true;
+	}
+	return entry.index;
+}
+
+GaussianSplatRayIndexCache::Entry &GaussianSplatRayIndexCache::_current_entry(const Ref<GaussianData> &p_data) {
 	const ObjectID key = p_data->get_instance_id();
 	Entry **found = entries.getptr(key);
 	if (++requests_since_sweep >= 4096 || !found) {
@@ -315,16 +324,39 @@ const GaussianSplatRayIndex &GaussianSplatRayIndexCache::get_or_build(const Ref<
 	const uint64_t revision = p_data->get_content_revision();
 	const int count = p_data->get_count();
 	if (entry && entry->revision == revision && entry->count == count) {
-		return entry->index;
+		return *entry;
 	}
 	if (!entry) {
 		entry = memnew(Entry);
 		entries.insert(key, entry);
 	}
-	entry->index.build(p_data->get_gaussian_storage());
+	for (int axis = 0; axis < 3; axis++) {
+		entry->bounds.min[axis] = INFINITY;
+		entry->bounds.max[axis] = -INFINITY;
+	}
+	for (const Gaussian &g : p_data->get_gaussian_storage()) {
+		if (!_is_drawable(g)) {
+			continue;
+		}
+		const float radius = float(GaussianSplatRayIndex::MAX_SIGMA) * MAX(g.scale.x, MAX(g.scale.y, g.scale.z)) * 1.00001f;
+		for (int axis = 0; axis < 3; axis++) {
+			const float extent = radius + Math::abs(float(g.position[axis])) * 1e-6f;
+			entry->bounds.min[axis] = MIN(entry->bounds.min[axis], float(g.position[axis]) - extent);
+			entry->bounds.max[axis] = MAX(entry->bounds.max[axis], float(g.position[axis]) + extent);
+		}
+	}
+	entry->built = false;
 	entry->revision = revision;
 	entry->count = count;
-	return entry->index;
+	return *entry;
+}
+
+uint32_t GaussianSplatRayIndexCache::built_count() const {
+	uint32_t built = 0;
+	for (const KeyValue<ObjectID, Entry *> &item : entries) {
+		built += item.value->built ? 1 : 0;
+	}
+	return built;
 }
 
 // Drops the indices of freed data. Object ids are never reused, so a stale entry is only memory, never a wrong answer.
@@ -450,6 +482,35 @@ bool _world_region_before(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, c
 
 } // namespace
 
+void GaussianSplatSceneDirector::prepare_ray_query(const Ref<World3D> &p_world) {
+	ERR_FAIL_COND_MSG(!Thread::is_main_thread(), "prepare_ray_query() must be called on the main thread.");
+	ERR_FAIL_COND(p_world.is_null());
+	LocalVector<Ref<GaussianData>> data;
+	{
+		GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+		const SharedWorld *world = world_registry.find(p_world->get_scenario());
+		if (!world) {
+			return;
+		}
+		for (const InstanceRecord &record : world->instance_store.records()) {
+			const AssetRecord *asset = world->instance_store.find_asset(record.asset_id);
+			if (asset && asset->data.is_valid()) {
+				data.push_back(asset->data);
+			}
+		}
+	}
+	if (!ray_index_cache) {
+		ray_index_cache = memnew(GaussianSplatRayIndexCache);
+	}
+	for (const Ref<GaussianData> &item : data) {
+		ray_index_cache->get_or_build(item);
+	}
+}
+
+uint32_t GaussianSplatSceneDirector::get_built_ray_index_count() const {
+	return ray_index_cache ? ray_index_cache->built_count() : 0;
+}
+
 bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, const Ref<GaussianSplatRayQueryParameters3D> &p_parameters,
 		const Ref<GaussianSplatRayQueryResult3D> &p_result) {
 	ERR_FAIL_COND_V(p_result.is_null(), false);
@@ -524,11 +585,15 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 		if (!ray_index_cache) {
 			ray_index_cache = memnew(GaussianSplatRayIndexCache);
 		}
+		double entry = 0.0;
+		const GaussianSplatRayIndexCache::Bounds &bounds = ray_index_cache->get_bounds(candidate.data);
+		if (!ray.enters(bounds.min, bounds.max, 1.0, entry)) {
+			continue;
+		}
 		const GaussianSplatRayIndex &index = ray_index_cache->get_or_build(candidate.data);
 		if (index.get_nodes().is_empty()) {
 			continue;
 		}
-		double entry = 0.0;
 		const GaussianSplatRayIndex::Node &root = index.get_nodes()[0];
 		if (!ray.enters(root.min, root.max, 1.0, entry)) {
 			continue;

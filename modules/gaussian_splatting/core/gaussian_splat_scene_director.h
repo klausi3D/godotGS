@@ -525,6 +525,9 @@ public:
     // Defined in gaussian_splat_ray_query.cpp.
     bool intersect_ray(const Ref<World3D> &p_world, const Ref<GaussianSplatRayQueryParameters3D> &p_parameters,
             const Ref<GaussianSplatRayQueryResult3D> &p_result);
+    // Builds the search structure of every splat object of the world now, so that no later query has to. Main thread only.
+    void prepare_ray_query(const Ref<World3D> &p_world);
+    uint32_t get_built_ray_index_count() const; // For tests.
 
 protected:
     static void _bind_methods();
