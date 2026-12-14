@@ -52,7 +52,7 @@ inline bool count_object_drawn_splats(const DrawnNodeGPU *p_draws, uint32_t p_fi
 struct ViewCounters {
 	// hlod_main_view_sequence of the view these describe; 0 = no main view reached the route yet.
 	uint64_t main_view_sequence = 0;
-	// "none" when the route drew the view; otherwise the key it refused the view with (hlod_reason of that view).
+	// "none" when the view drew; otherwise the key it was refused with (hlod_reason of that view), or NOT_COMPOSITED.
 	String skip_reason;
 	// Splats of the world records in the uploaded list (sum of the drawn nodes' payloads).
 	uint64_t world_drawn_splats = 0;
@@ -63,20 +63,68 @@ struct ViewCounters {
 	// The instance key (the node's ObjectID) of each row, as of the uploaded list.
 	LocalVector<uint64_t> row_keys;
 	bool object_splats_valid = false;
-	// Sources this view was given that drew nothing in it: objects the budget rule refused, plus on a refused view the
-	// world (when present) and every visible object the refused view did not draw.
+	// Sources this view was given that drew nothing in it: objects the budget rule refused and unprepared_objects, plus on
+	// a refused or lost view the world (when present) and every visible object that view did not draw.
 	uint32_t dropped_sources = 0;
+	// The scene's visible objects in this view's frustum that the prepared bundle has no row for (refused at registration,
+	// held out by a pending rebuild, refused by the sort identity): no later step of the view can see them.
+	uint32_t unprepared_objects = 0;
+	// Every producer the view was given before any of them was tested against it (an incomplete view drops them all).
+	uint32_t submitted_sources = 0;
+	// The view's splat image was composited into its viewport.
+	bool composited = false;
 
-	void begin(uint64_t p_main_view_sequence) {
+	static constexpr const char *INCOMPLETE = "hlod_view_incomplete";
+	static constexpr const char *NOT_COMPOSITED = "hlod_view_not_composited";
+
+	void begin(uint64_t p_main_view_sequence, uint32_t p_submitted_sources = 0, uint32_t p_unprepared_objects = 0) {
 		main_view_sequence = p_main_view_sequence;
+		submitted_sources = p_submitted_sources;
+		unprepared_objects = p_unprepared_objects;
+		composited = false;
 		// Until the route draws or refuses this view, it is reported as not drawn (never as "none").
-		skip_reason = "hlod_view_incomplete";
+		skip_reason = INCOMPLETE;
 		world_drawn_splats = 0;
 		world_records = object_records = 0;
 		row_drawn_splats.clear();
 		row_keys.clear();
 		object_splats_valid = false;
 		dropped_sources = 0;
+	}
+
+	// The uploaded list did not reach the viewport: its producers are dropped and nothing of it reads as drawn. The first
+	// cause stays the skip reason. A second call finds no record and changes nothing, so no producer counts twice.
+	void lose_drawn(const String &p_reason) {
+		if (world_records > 0) {
+			++dropped_sources;
+		}
+		if (object_records > 0) {
+			uint32_t objects = 0;
+			for (uint32_t row = 1; row < row_drawn_splats.size(); ++row) {
+				objects += row_drawn_splats[row] > 0 ? 1u : 0u;
+				row_drawn_splats[row] = 0;
+			}
+			// A list that could not be attributed to its rows: every row counts (fail closed).
+			dropped_sources += object_splats_valid ? objects : MAX(row_keys.size(), 2u) - 1u;
+		}
+		world_drawn_splats = 0;
+		world_records = object_records = 0;
+		if (skip_reason == "none") {
+			skip_reason = p_reason;
+		}
+	}
+
+	// The end of the main view, whatever exit it took: the one place every loss after the list's upload ends up.
+	void settle() {
+		if (skip_reason == INCOMPLETE) {
+			world_drawn_splats = 0;
+			world_records = object_records = 0;
+			row_drawn_splats.clear();
+			object_splats_valid = false;
+			dropped_sources = submitted_sources + unprepared_objects;
+		} else if (!composited && (world_records > 0 || object_records > 0)) {
+			lose_drawn(NOT_COMPOSITED);
+		}
 	}
 };
 

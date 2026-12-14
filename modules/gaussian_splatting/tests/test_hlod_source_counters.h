@@ -92,6 +92,59 @@ TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] lights over the unclustered
 	CHECK(gs_hlod_sources::lights_dropped(3, 8, 0, 8) == 0);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] a list that never reached the viewport is dropped, each producer once") {
+	gs_hlod_sources::ViewCounters counters;
+	auto uploaded = [&]() { // The world, two drawn objects, one row outside the view, one object the budget refused.
+		counters.begin(3, 5, 0);
+		counters.skip_reason = "none";
+		counters.world_records = 1;
+		counters.world_drawn_splats = 10;
+		counters.object_records = 2;
+		counters.object_splats_valid = true;
+		counters.dropped_sources = 1;
+		const uint64_t splats[5] = { 0, 4, 0, 6, 0 };
+		for (uint64_t value : splats) {
+			counters.row_drawn_splats.push_back(value);
+			counters.row_keys.push_back(counters.row_keys.size());
+		}
+	};
+	uploaded();
+	counters.composited = true;
+	counters.settle();
+	CHECK(counters.skip_reason == "none");
+	CHECK(counters.world_drawn_splats == 10);
+	CHECK(counters.dropped_sources == 1);
+	uploaded();
+	counters.settle();
+	CHECK(counters.skip_reason == gs_hlod_sources::ViewCounters::NOT_COMPOSITED);
+	CHECK(counters.world_drawn_splats == 0);
+	CHECK(counters.world_records + counters.object_records == 0);
+	CHECK(counters.row_drawn_splats[1] + counters.row_drawn_splats[3] == 0);
+	CHECK_MESSAGE(counters.dropped_sources == 4, "the world, two drawn objects and the refused one: ", counters.dropped_sources);
+	// The tile stage reports the loss first; the end of the view adds nothing.
+	uploaded();
+	counters.lose_drawn("refused");
+	counters.settle();
+	CHECK(counters.skip_reason == "refused");
+	CHECK(counters.dropped_sources == 4);
+	// A list that could not be attributed: every object row counts.
+	uploaded();
+	counters.object_splats_valid = false;
+	counters.settle();
+	CHECK(counters.dropped_sources == 1 + 1 + 4);
+	// A view that ended without an outcome drops everything it was given.
+	counters.begin(4, 3, 2);
+	counters.settle();
+	CHECK(counters.skip_reason == gs_hlod_sources::ViewCounters::INCOMPLETE);
+	CHECK(counters.dropped_sources == 5);
+	// A drawn view with nothing in it (all outside the frustum) lost nothing.
+	counters.begin(5, 3, 0);
+	counters.skip_reason = "none";
+	counters.settle();
+	CHECK(counters.skip_reason == "none");
+	CHECK(counters.dropped_sources == 0);
+}
+
 static PassTimingSnapshot coherent_frame(uint64_t p_serial, uint32_t p_dispatched, uint32_t p_measured, uint64_t p_age) {
 	PassTimingSnapshot s;
 	s.coherent_frame_serial = p_serial;

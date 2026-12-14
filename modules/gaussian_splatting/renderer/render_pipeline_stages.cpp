@@ -1312,10 +1312,12 @@ void RenderPipelineStages::execute_frame_entry(const RenderFrameContext &p_frame
     struct HlodContractRestore {
         GaussianSplatRenderer *owner;
         bool relative;
+        GaussianSplatRenderer::RenderPassKind pass_kind;
         ~HlodContractRestore() {
+            owner->settle_hlod_view_sources(pass_kind); // #1313: every exit below ends the view here.
             owner->publish_hlod_bundle(relative); // Revalidates the complete current identity before restoration.
         }
-    } hlod_restore{ renderer, previous_relative };
+    } hlod_restore{ renderer, previous_relative, frame_context.pass_kind };
     renderer->prepare_hlod_frame(frame_context);
 	const InstancePipelineBuffers *instance_buffers = renderer->has_instance_pipeline_buffers()
 			? &renderer->get_instance_pipeline_buffers()
@@ -2116,8 +2118,12 @@ struct RenderPipelineStages::RasterCompositeStage {
 		composite_input.state_view = &state_view;
 		uint64_t composite_start_usec = OS::get_singleton()->get_ticks_usec();
 		r_composite_result = composite_stage->execute(composite_input, r_composite_executed);
-		if (r_composite_executed && p_context.render_buffers) {
-			// #1313 (A2): every executed splat composite into a viewport, whichever renderer issued it.
+		const bool composited = r_composite_executed && r_composite_result.status != StageResult::StageStatus::FAILED;
+		if (composited && p_context.pass_kind == GaussianSplatRenderer::RenderPassKind::MAIN_VIEW) {
+			state_mut.get_resource_state_mut().hlod_view_counters.composited = true;
+		}
+		if (composited && p_context.render_buffers) {
+			// #1313 (A2): every splat composite that reached a viewport, whichever renderer issued it; a failed copy is none.
 			gs_hlod_sources::splat_composites().note(uint64_t(p_context.render_buffers->get_instance_id()),
 					GaussianSplatRenderer::live_server_frame());
 		}

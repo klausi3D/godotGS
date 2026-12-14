@@ -966,6 +966,68 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	CHECK(Array(refused.get("sort_input_sources", Array())).is_empty());
 }
 
+// #1313: a list the route admitted and uploaded but the tile stage did not draw. The stats must not keep the counts the
+// upload left: nothing drawn, both producers dropped, the refusal as the reason, no composite. The second half holds the world
+// idle: its objects draw without an active frame, so hlod_mark_tile_stage_refused does not apply and only the end of the view
+// (settle_hlod_view_sources) can see the loss.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a view the tile stage refuses reports its producers as dropped, never as drawn") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	if (tile.is_null()) { FAIL("no tile renderer"); return; }
+	const auto &state = renderer->get_resource_state();
+	const int64_t object_key = int64_t(scene.object->get_instance_id());
+	float x = 0.25f;
+	auto render_frame = [&](bool p_fail_raster) {
+		scene.object->set_position(Vector3(x += 0.001f, 0.0f, -4.0f)); // A new image each frame: no cached render is reused.
+		scene.tree->process(0.0);
+		if (p_fail_raster) { tile->_test_fail_next_raster_dispatch(); }
+		renderer->render_scene_instance(&view.render);
+		CHECK_MESSAGE(!tile->_test_raster_failure_pending(), "premise: the frame never reached the raster dispatch");
+		const Dictionary stats = renderer->get_render_stats();
+		end_frame(renderer);
+		return stats;
+	};
+	auto check = [&](const Dictionary &p_stats, const String &p_what, const String &p_reason, int p_world, int p_object, int p_dropped,
+						 int p_composites) {
+		const String reason = p_stats.get("route_skip_reason", "<absent>");
+		CHECK_MESSAGE(reason == p_reason, p_what, ": reason ", reason);
+		CHECK_MESSAGE(int64_t(p_stats.get("world_drawn_splats", -1)) == p_world, p_what, ": world ", p_stats.get("world_drawn_splats", -1));
+		const Dictionary objects = p_stats.get("object_drawn_splats_by_instance", Dictionary());
+		CHECK_MESSAGE(int64_t(objects.get(object_key, -1)) == p_object, p_what, ": objects ", objects);
+		CHECK_MESSAGE(int64_t(p_stats.get("dropped_sources", -1)) == p_dropped, p_what, ": dropped ", p_stats.get("dropped_sources", -1));
+		CHECK_MESSAGE(int64_t(p_stats.get("splat_composite_passes_frame", -1)) == p_composites, p_what, ": composites ",
+				p_stats.get("splat_composite_passes_frame", -1));
+		const Array sources = p_stats.get("sort_input_sources", Array());
+		CHECK_MESSAGE(sources.has("world") == (p_world > 0), p_what, ": sources ", sources);
+		CHECK_MESSAGE(sources.has("objects") == (p_object > 0), p_what, ": sources ", sources);
+	};
+	const String tile_refusal = "hlod_tile_stage_refused:tile_render_failed";
+	check(render_frame(false), "drawn", "none", 5, 4, 0, 1);
+	const uint64_t refused_frames = state.hlod_tile_stage_refused_frames;
+	check(render_frame(true), "tile refusal", tile_refusal, 0, 0, 2, 0);
+	CHECK(state.hlod_tile_stage_refused_frames == refused_frames + 1);
+	check(render_frame(false), "drawn again", "none", 5, 4, 0, 1);
+
+	renderer->test_set_hlod_hold_world_idle(true);
+	const Dictionary idle = render_frame(false);
+	const Dictionary idle_refused = render_frame(true);
+	renderer->test_set_hlod_hold_world_idle(false);
+	check(idle, "idle world", "hlod_test_world_held_idle", 0, 4, 1, 1);
+	check(idle_refused, "idle world, tile refusal", "hlod_test_world_held_idle", 0, 0, 2, 0);
+}
+
 // #1313 (GS-COMBINED-1 B1): the values behind the budget keys. A real 1 MiB buffer the route does not own raises
 // device_allocated_bytes by exactly its size and leaves the ledger sum alone; the ledger sum is the sum of its categories and
 // the budget is the GS share of this device's heap. One drop signal in the tile renderer's statistics buffer, read back by
@@ -1701,6 +1763,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 				object->set_position(Vector3(0.0f, -1.5f, -4.0f));
 				scene.tree->get_root()->add_child(object);
 				int frames = 0, worldless = 0, object_lit_frames = 0;
+				int refused_frames = 0, dropped_frames = 0;
 				const auto pump_frame = [&]() {
 					scene.tree->process(0.0);
 					if (!target.clear_to_black()) { return false; }
@@ -1709,6 +1772,10 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 					if (lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) <= 0 || state.hlod_world_draw_records == 0) { ++worldless; }
 					if (lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) != 0) { ++object_lit_frames; }
 					++frames;
+					if (state.hlod_object_admission_refusals > refusals) {
+						++refused_frames;
+						if (int64_t(renderer->get_render_stats().get("dropped_sources", -1)) == 1) { ++dropped_frames; }
+					}
 					return true;
 				};
 				const auto refused = TestGaussianSplatting::gs_pump_until([&]() {
@@ -1732,6 +1799,16 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 					CHECK_MESSAGE(object_lit_frames == 0, "the refused object drew in ", object_lit_frames, " of ", frames, " frames");
 					CHECK_MESSAGE(state.hlod_world_absent_frames == absent_before, "hlod_world_absent_frames rose by ",
 							state.hlod_world_absent_frames - absent_before);
+					// #1313: the refused object has no row, so only the scene's own list shows it: one dropped source in every
+					// frame it is in view (never two), none once it left the frustum.
+					CHECK_MESSAGE(dropped_frames == refused_frames, "one dropped source in ", dropped_frames, " of ", refused_frames,
+							" frames, last ", renderer->get_render_stats().get("dropped_sources", -1));
+					object->set_position(Vector3(0.0f, -1.5f, 40.0f)); // Behind the camera, still refused.
+					CHECK(pump_frame());
+					CHECK_MESSAGE(int64_t(renderer->get_render_stats().get("dropped_sources", -1)) == 0, "an object outside the view counts: ",
+							renderer->get_render_stats().get("dropped_sources", -1));
+					CHECK_MESSAGE(renderer->get_hlod_instance_refusal(uint64_t(object->get_instance_id())) == String("hlod_instance_over_route_budget"),
+							"premise: the object behind the camera is no longer refused");
 				}
 				renderer->test_set_hlod_object_admission_limit_override(0);
 				scene.tree->get_root()->remove_child(object);

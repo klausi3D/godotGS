@@ -1955,7 +1955,8 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             stats["route_skip_reason"] = counters.skip_reason;
             stats["world_drawn_splats"] = int64_t(counters.world_drawn_splats);
             stats["dropped_sources"] = int64_t(counters.dropped_sources);
-            // The producers in the one list the one depth sort consumed (A2 also reads sort_dispatches_frame).
+            // The producers in the one list the one depth sort consumed, for a view that drew that list (A2 also reads
+            // sort_dispatches_frame); empty for a view that was refused or lost, even when its sort had run.
             Array sources;
             if (counters.world_records > 0) { sources.push_back("world"); }
             if (counters.object_records > 0) { sources.push_back("objects"); }

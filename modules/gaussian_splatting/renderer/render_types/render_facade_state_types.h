@@ -463,6 +463,10 @@ struct ResourceState {
     gs_hlod_bundle::InstanceRegion hlod_instance_region;
     gs_hlod_bundle::Rows hlod_instance_row_data;
     LocalVector<uint64_t> hlod_instance_row_keys;
+    // #1313: the scene's visible objects the prepared rows do not hold, as world spheres (xyz, radius); rebuilt only when
+    // the scene's rows, the admitted asset set or the prepared rows changed (hlod_unprepared_objects_in_view).
+    LocalVector<Plane> hlod_unprepared_spheres;
+    uint64_t hlod_unprepared_key = 0;
     uint32_t hlod_relative_capacity = 0;
     uint64_t hlod_remap_asset_generation = 0;
     // The world contract's view splat cap and the clamped max_splats it came with (get_hlod_view_splat_cap).
@@ -834,6 +838,7 @@ inline void hlod_mark_tile_stage_refused(ResourceState &r_state, const String &p
     r_state.hlod_frame_active = false;
     r_state.hlod_reason = String("hlod_tile_stage_refused:") + (p_cause.is_empty() ? String("tile_render_failed") : p_cause);
     ++r_state.hlod_tile_stage_refused_frames;
+    r_state.hlod_view_counters.lose_drawn(r_state.hlod_reason); // #1313: the admitted list was not drawn.
     if (r_state.hlod_streaming && r_state.hlod_stream_ready_frames > 0) {
         // An active streamed frame was counted ready in this same frame (prepare_hlod_frame).
         --r_state.hlod_stream_ready_frames;
