@@ -276,6 +276,13 @@ A `GaussianSplatNode3D` is always resident (it never streams; see [Streaming](..
       <td><code>GaussianSplatNode3D::set_color_grading</code></td>
     </tr>
     <tr>
+      <td><code>pick_layer</code></td>
+      <td><code>int</code></td>
+      <td><code>set_pick_layer</code>, <code>get_pick_layer</code></td>
+      <td>Layers on which <code>GaussianSplatSceneDirector.intersect_ray()</code> finds this node. Default <code>1</code>; <code>0</code> makes it unpickable. Does not affect rendering.</td>
+      <td><code>GaussianSplatNode3D::set_pick_layer</code></td>
+    </tr>
+    <tr>
       <td><code>debug/preview_enabled</code></td>
       <td><code>bool</code></td>
       <td><code>set_preview_enabled</code>, <code>is_preview_enabled</code></td>

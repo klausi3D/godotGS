@@ -10,6 +10,7 @@
 #include "../logger/gs_logger.h"
 #include "../logger/gs_debug_trace.h"
 #include "gaussian_splat_manager.h"
+#include "gaussian_splat_ray_query.h"
 #include "../renderer/gaussian_gpu_layout.h"
 #include "../renderer/gs_wind_bounds.h"
 #include "../renderer/hlod_world_placement.h"
@@ -468,6 +469,10 @@ GaussianSplatSceneDirector::~GaussianSplatSceneDirector() {
     // RIDs, buffers) to be freed.  Without this, each F6 runtime cycle
     // leaks an entire renderer's worth of GPU allocations.
     world_registry.clear();
+    if (ray_index_cache) {
+        memdelete(ray_index_cache);
+        ray_index_cache = nullptr;
+    }
     if (singleton == this) {
         singleton = nullptr;
     }
@@ -482,6 +487,7 @@ void GaussianSplatSceneDirector::_on_deformation_frame_pre_draw() {
 }
 
 void GaussianSplatSceneDirector::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("intersect_ray", "world_3d", "parameters", "result"), &GaussianSplatSceneDirector::intersect_ray);
 }
 
 GaussianSplatSceneDirector::SharedWorld *GaussianSplatSceneDirector::_get_or_create_world_for_scenario(const RID &p_scenario, bool p_require_renderer,

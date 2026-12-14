@@ -26,6 +26,9 @@
 #include "../renderer/gaussian_gpu_layout.h"
 
 class ColorGradingResource;
+class GaussianSplatRayIndexCache;
+class GaussianSplatRayQueryParameters3D;
+class GaussianSplatRayQueryResult3D;
 class GaussianSplatRenderer;
 class Node;
 class Node3D;
@@ -517,6 +520,12 @@ public:
 
     Ref<GaussianSplatRenderer> get_shared_renderer(World3D *p_world);
 
+    // The first splat object along a ray, tested on the CPU against the scene's current state: independent of any camera,
+    // of the frustum cull and of what the last frame drew. Main thread only. p_result is reset first; true on a hit.
+    // Defined in gaussian_splat_ray_query.cpp.
+    bool intersect_ray(const Ref<World3D> &p_world, const Ref<GaussianSplatRayQueryParameters3D> &p_parameters,
+            const Ref<GaussianSplatRayQueryResult3D> &p_result);
+
 protected:
     static void _bind_methods();
 
@@ -651,6 +660,8 @@ private:
     };
 
     WorldRegistry world_registry;
+    // Splat indices of intersect_ray(), built on first use. Main thread only, so not under world_mutex.
+    GaussianSplatRayIndexCache *ray_index_cache = nullptr;
 
     SharedWorld *_get_or_create_world_for_scenario(const RID &p_scenario, bool p_require_renderer = true,
             RendererContractWorkQueue *r_deferred_work = nullptr);

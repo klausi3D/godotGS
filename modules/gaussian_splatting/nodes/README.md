@@ -146,6 +146,7 @@ Stored values only, none of them changes the image:
 - `rendering/wind_strength`: Per-node wind amplitude when override mode is enabled
 - `rendering/wind_direction`: Per-node wind direction when override mode is enabled
 - `rendering/wind_frequency`: Per-node wind oscillation rate when override mode is enabled
+- `pick_layer`: Layers on which `GaussianSplatSceneDirector.intersect_ray()` finds this node (no effect on rendering)
 
 #### Effector Workflow
 - Authored splat opacity still lives in the Gaussian data or imported asset.

@@ -103,6 +103,15 @@ Ref<GaussianSplatRegionOverride> GSRegionOverrideState::whole_asset() {
     if (!overrides.has(0)) { Ref<GaussianSplatRegionOverride> value; value.instantiate(); overrides[0] = value; }
     return overrides[0];
 }
+bool GSRegionOverrideState::is_hidden() const { MutexLock lock(mutex); return hidden; }
+bool GSRegionOverrideState::has_overrides() const { MutexLock lock(mutex); return hidden || !overrides.is_empty(); }
+float GSRegionOverrideState::resolve_opacity(int p_region) const {
+    MutexLock lock(mutex);
+    if (hidden) { return 0.0f; }
+    const auto *value = overrides.getptr(p_region);
+    if (!value) { value = overrides.getptr(0); } // Missing regions inherit the whole-asset default.
+    return value ? CLAMP((*value)->get_opacity(), 0.0f, 1.0f) : 1.0f;
+}
 void GSRegionOverrideState::snapshot(LocalVector<RegionOverrideGPU> &r_entries) const {
     MutexLock lock(mutex);
     r_entries.clear();

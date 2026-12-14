@@ -206,6 +206,7 @@ private:
     bool scene_effectors_enabled = true;
     uint32_t scene_effector_layer_mask = 1u;
     NodePath scene_effector_scope_root;
+    uint32_t pick_layer = 1u;
     bool wind_override_enabled = false;
     bool wind_enabled = true;
     float wind_strength = 1.0f;
@@ -754,6 +755,10 @@ public:
     /** @brief Optional root node used to constrain matching to effectors scoped to the same subtree. */
     void set_scene_effector_scope_root(const NodePath &p_scope_root);
     NodePath get_scene_effector_scope_root() const { return scene_effector_scope_root; }
+
+    /** @brief Layers on which GaussianSplatSceneDirector::intersect_ray() finds this node. The query reads it live. */
+    void set_pick_layer(uint32_t p_layer) { pick_layer = p_layer; }
+    uint32_t get_pick_layer() const { return pick_layer; }
 
     /** @brief Returns the number of currently matched scene effectors for this node. */
     uint32_t get_last_matched_scene_effector_count() const;
