@@ -116,4 +116,27 @@ TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] a frame total is valid only
 			"a frame whose dispatched raster has no timestamp is partial");
 }
 
+TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] a reported frame total holds for every refresh of its engine frame and no later one (#530)") {
+	const uint32_t all = HLOD_REQUIRED_PASSES_MASK;
+	FrameTotalGate gate;
+	CHECK(gate.update(coherent_frame(40, all, all, 0), 40, 7));
+	CHECK_MESSAGE(gate.update(coherent_frame(40, all, all, 0), 40, 7), "the second refresh of the view lost the sample");
+	// A device flush between two refreshes leaves newer, partial timestamps, or none.
+	PassTimingSnapshot partial = coherent_frame(41, all, all & ~(1u << PASS_RASTER), 0);
+	partial.coherent_total_ms = 1.0f;
+	CHECK_MESSAGE(gate.update(partial, 41, 7), "a partial refresh replaced the complete sample");
+	CHECK(gate.update(coherent_frame(40, all, all, 1), 0, 7));
+	CHECK(gate.serial == 40);
+	CHECK_MESSAGE(gate.total_ms == 3.0f, "the held total is the complete frame's, got ", gate.total_ms);
+	CHECK_MESSAGE(!gate.update(coherent_frame(40, all, all, 0), 40, 8), "the same sample was valid in a later engine frame");
+	CHECK_MESSAGE(!gate.update(partial, 41, 8), "a partial frame was reported");
+	CHECK(gate.update(coherent_frame(42, all, all, 0), 42, 8));
+	CHECK(gate.serial == 42);
+	gate.drop_report();
+	CHECK_MESSAGE(!gate.update(coherent_frame(42, all, all, 0), 42, 8), "disabled capture still reported the total");
+	FrameTotalGate unclocked;
+	CHECK(unclocked.update(coherent_frame(40, all, all, 0), 40, 0));
+	CHECK_MESSAGE(!unclocked.update(coherent_frame(40, all, all, 0), 40, 0), "without an engine frame nothing is held");
+}
+
 } // namespace TestHlodSourceCounters

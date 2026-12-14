@@ -399,8 +399,8 @@ struct TileTimingState {
 	bool frame_gpu_timing_valid = false;
 	uint64_t gpu_timing_frame_serial = 0;
 	uint64_t gpu_timing_frames_behind = 0;
-	// #530: the newest frame serial whose total was reported valid; a frame is reported valid at most once.
-	uint64_t last_valid_frame_serial = 0;
+	// #530: a measured frame's total is reported valid in one engine frame only, in every refresh of that frame.
+	GaussianSplatting::GpuPassTiming::FrameTotalGate frame_total_gate;
 	// Monotonic counter advanced on EVERY _update_timing_metrics call (work AND no-work frames).
 	// The sticky-timing staleness ages against this, NOT the rasterizer's current_frame_serial:
 	// that serial freezes on the empty/no-dispatch path (which returns before rasterization) while

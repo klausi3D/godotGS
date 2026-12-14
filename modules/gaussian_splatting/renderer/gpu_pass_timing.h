@@ -534,6 +534,28 @@ inline bool frame_total_reportable(const PassTimingSnapshot &p_snapshot, uint64_
 			p_snapshot.all_route_passes_coherent() && p_resolved_serial > p_last_valid_serial;
 }
 
+// #530: the frame total's validity per ENGINE frame. The metrics are refreshed more than once per engine frame (after the
+// raster stage, at the end of the view, and again for a shadow pass), and a device flush in between replaces the captured
+// timestamps. So a total first reported in engine frame F stays the reported one for the rest of F, with its own time and
+// serial, and is never valid in a later frame unless a newer complete frame was measured. p_engine_frame 0 = unknown: no hold.
+struct FrameTotalGate {
+	uint64_t serial = 0; // The newest frame whose total was reported valid.
+	float total_ms = 0.0f;
+	uint64_t reported_in_engine_frame = 0;
+
+	bool update(const PassTimingSnapshot &p_snapshot, uint64_t p_resolved_serial, uint64_t p_engine_frame) {
+		if (frame_total_reportable(p_snapshot, p_resolved_serial, serial)) {
+			serial = p_resolved_serial;
+			total_ms = p_snapshot.coherent_total_ms;
+			reported_in_engine_frame = p_engine_frame;
+			return true;
+		}
+		return p_engine_frame != 0 && reported_in_engine_frame == p_engine_frame;
+	}
+	// Timestamp capture was disabled: nothing is held, and the serial is still never reported again.
+	void drop_report() { reported_in_engine_frame = 0; }
+};
+
 // Telemetry surface (render stats and streaming_state). Flat keys for the four BV-04b passes, and a
 // nested "gpu_pass_timing" dictionary with every pass:
 //   passes.<name> = { time_ms, valid, frame_serial }

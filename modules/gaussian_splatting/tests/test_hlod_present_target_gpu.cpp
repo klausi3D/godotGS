@@ -1030,6 +1030,68 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	CHECK_MESSAGE(truncated == 1, "the one drop was counted again: ", truncated);
 }
 
+// #530: a view refreshes the GPU metrics twice (after the raster stage, then in finalize_frame_metrics) and publishes the
+// second result. The synchronous readbacks of a frame split its own markers over several captured sets, so no rendered frame
+// of this harness is complete by itself (its resolve sees the last segment only). The case therefore writes one complete set
+// of markers, for the passes the frame really dispatched, through the device's real timestamp pool.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a complete GPU frame time survives both metrics refreshes of a view and no later frame") {
+	using namespace GaussianSplatting::GpuPassTiming;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	scene.tree->process(0.0);
+	renderer->render_scene_instance(&view.render);
+
+	const uint64_t serial = current_frame_serial();
+	const uint32_t dispatched = frame_dispatch_record(rd, serial).dispatched_pass_mask;
+	if ((dispatched & HLOD_REQUIRED_PASSES_MASK) != HLOD_REQUIRED_PASSES_MASK) { FAIL("premise: no full HLOD frame, mask ", dispatched); return; }
+	constexpr uint32_t work_bytes = 16u << 20; // Work between the markers, so that every duration is above 0.
+	const RID work = rd->storage_buffer_create(work_bytes);
+	if (!work.is_valid()) { FAIL("the work buffer could not be created"); return; }
+	auto mark = [&](const char *p_suffix) {
+		for (uint32_t pass = 0; pass < PIPELINE_PASS_COUNT; ++pass) {
+			if ((dispatched >> pass) & 1u) { rd->capture_timestamp(String(label_prefix(Pass(pass))) + String::num_uint64(serial) + p_suffix); }
+		}
+	};
+	mark("_Begin");
+	rd->buffer_clear(work, 0, work_bytes);
+	mark("_End");
+	rd->free(work);
+
+	auto refresh_after_raster = [&]() { renderer->update_gpu_pass_metrics_from_tile_renderer(); };
+	auto published = [&]() { renderer->test_finalize_frame_metrics(); return renderer->get_render_stats(); };
+	bool captured = false;
+	for (int frame = 0; frame < 8 && !captured; ++frame) { // The device reads a frame's markers back when its slot comes round.
+		end_frame(renderer);
+		for (uint32_t i = 0; i < rd->get_captured_timestamps_count() && !captured; ++i) {
+			captured = rd->get_captured_timestamp_name(i) == String(label_prefix(PASS_RASTER)) + String::num_uint64(serial) + "_End";
+		}
+	}
+	if (!captured) { FAIL("premise: the device never returned the markers"); return; }
+	refresh_after_raster();
+	const Dictionary stats = published();
+	CHECK_MESSAGE(bool(stats.get("gpu_frame_valid", false)), "the second refresh of the view lost the complete sample: ", stats.get("gpu_pass_timing", Variant()));
+	CHECK(int64_t(stats.get("gpu_timing_frame_serial", -1)) == int64_t(serial));
+	const double frame_ms = double(stats.get("gpu_frame_ms", 0.0));
+	CHECK(frame_ms > 0.0);
+
+	end_frame(renderer);
+	refresh_after_raster();
+	const Dictionary later = published();
+	CHECK_MESSAGE(!bool(later.get("gpu_frame_valid", true)), "the sample of serial ", serial, " was valid again in the next frame");
+	CHECK_MESSAGE(double(later.get("gpu_frame_ms", 0.0)) == frame_ms, "the last total stays readable, marked invalid");
+}
+
 // Moved here from #1610/#1616: render_instanced admits only the one identity transform the product passes
 // (gaussian_splat_renderer.cpp, _try_render_resident_frame). Any other instance domain (a moved transform, or more than
 // one) is refused (render_instancing_orchestrator.cpp): counted, and the idle bundle is bound, so no world splat is drawn.

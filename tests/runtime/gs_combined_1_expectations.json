@@ -44,7 +44,7 @@
       "P1": {
         "issue": "#530",
         "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "No frame-coherent GPU sample: after #530 a frame total is reported valid only for the resolve that measured every pass of one frame, and in this run the timestamp resolves stop after main-view serial 31 (gpu_timing_frame_serial stays 31, gpu_frame_valid false, gpu_frame_ms 0), so no sample exists to take a percentile of. Local RTX 3090 run 2026-12-13 (Lane GR-1): 0 complete frames, 0 stale. Before #530 the same run reported 60 stale frames as valid.",
+        "reason": "No frame-coherent GPU sample: after #530 a frame total is reported valid only for the resolve that measured every pass of one frame, and in this run the device returns no timestamp at all (captured count 0) after the first recorded frame, so there is one sample and no percentile; the warm-up views before it do resolve complete frames. Local RTX 3090 run 2026-12-14 (Lane GR-1): 1 of 600 frames complete, 0 stale. Before #530 the same run reported 60 stale frames as valid.",
         "expected_failures": [
           "invalid:timing_not_frame_coherent",
           "coverage:below_minimum",
@@ -64,7 +64,7 @@
       "P3": {
         "issue": "#530",
         "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "Timing is unavailable, no longer stale: since #530 no stale timestamp is reported valid (0 stale frames), but the GPU timestamp resolves stop after main-view serial 31, so 0 of 600 frames carry complete timing (local RTX 3090 run 2026-12-13, Lane GR-1). Suspected cause, unverified: the harness's per-frame get_image() readback.",
+        "reason": "Timing is unavailable, no longer stale: since #530 no stale timestamp is reported valid (0 stale frames), but the device returns no timestamp (captured count 0) after the first recorded frame, so 1 of 600 frames carries complete timing (local RTX 3090 run 2026-12-14, Lane GR-1). Suspected cause, not tested by removing it: a synchronous readback (the harness's per-frame get_image()) flushes the device frame, and only the last, empty segment of its markers is returned.",
         "expected_failures": [
           "value:timing_complete<99%"
         ]
@@ -159,7 +159,7 @@
       "P1": {
         "issue": "#530",
         "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "No frame-coherent GPU sample: after #530 a frame total is reported valid only for the resolve that measured every pass of one frame, and in this run the timestamp resolves stop after main-view serial 31 (gpu_timing_frame_serial stays 31, gpu_frame_valid false, gpu_frame_ms 0), so no sample exists to take a percentile of. Local RTX 3090 run 2026-12-13 (Lane GR-1): 0 complete frames, 0 stale. Before #530 the same run reported 60 stale frames as valid.",
+        "reason": "No frame-coherent GPU sample: after #530 a frame total is reported valid only for the resolve that measured every pass of one frame, and in this run the device returns no timestamp at all (captured count 0) after the first recorded frame, so there is one sample and no percentile; the warm-up views before it do resolve complete frames. Local RTX 3090 run 2026-12-14 (Lane GR-1): 1 of 600 frames complete, 0 stale. Before #530 the same run reported 60 stale frames as valid.",
         "expected_failures": [
           "invalid:timing_not_frame_coherent",
           "coverage:below_minimum",
@@ -179,7 +179,7 @@
       "P3": {
         "issue": "#530",
         "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "Timing is unavailable, no longer stale: since #530 no stale timestamp is reported valid (0 stale frames), but the GPU timestamp resolves stop after main-view serial 31, so 0 of 600 frames carry complete timing (local RTX 3090 run 2026-12-13, Lane GR-1). Suspected cause, unverified: the harness's per-frame get_image() readback.",
+        "reason": "Timing is unavailable, no longer stale: since #530 no stale timestamp is reported valid (0 stale frames), but the device returns no timestamp (captured count 0) after the first recorded frame, so 1 of 600 frames carries complete timing (local RTX 3090 run 2026-12-14, Lane GR-1). Suspected cause, not tested by removing it: a synchronous readback (the harness's per-frame get_image()) flushes the device frame, and only the last, empty segment of its markers is returned.",
         "expected_failures": [
           "value:timing_complete<99%"
         ]
