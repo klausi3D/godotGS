@@ -134,6 +134,7 @@ def _base_manifest(root: Path) -> dict[str, Any]:
         "requires_gpu_test_snapshot": {
             "test_count": count,
             "sha256": digest,
+            "row_format": checker.REQUIRES_GPU_SNAPSHOT_ROW_FORMAT,
             "deferred_tags_any": ["SceneTree", "Importer"],
             "deferred_count": 0,
             "closure_policy": "deferred RequiresGPU coverage blocks closure",
@@ -353,6 +354,69 @@ class RendererReleaseGateTests(unittest.TestCase):
             )
             failures = checker.validate_contract(root, manifest)
             self.assertTrue(any("RequiresGPU test snapshot drift" in item for item in failures))
+
+    # Audit 2026-12-13 (Lane H, A4-7): the snapshot hashed path and name only, so a gutted body under the same name left
+    # the digest unchanged. Without the body hash the first case below passes the snapshot contract.
+    _GPU_CASE = (
+        'TEST_CASE("[GaussianSplatting][RequiresGPU][HazardRepro] Smoke") {\n'
+        "    RenderingDevice *rd = RenderingDevice::get_singleton(); // the device\n"
+        '    CHECK_MESSAGE(rd != nullptr, "a } in a string does not end the body");\n'
+        "}\n"
+    )
+
+    def _snapshot_of(self, root: Path, text: str) -> tuple[int, str]:
+        _write(root / "modules/gaussian_splatting/tests/test_gpu.h", text)
+        return checker._requires_gpu_snapshot(checker._extract_requires_gpu_tests(root))
+
+    def test_gutted_body_under_the_same_name_moves_the_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = _base_manifest(root)
+            count, digest = self._snapshot_of(root, self._GPU_CASE)
+            manifest["requires_gpu_test_snapshot"]["test_count"] = count
+            manifest["requires_gpu_test_snapshot"]["sha256"] = digest
+            self.assertFalse(any("snapshot drift" in f for f in checker.validate_contract(root, manifest)))
+            gutted = 'TEST_CASE("[GaussianSplatting][RequiresGPU][HazardRepro] Smoke") {\n    return;\n}\n'
+            _write(root / "modules/gaussian_splatting/tests/test_gpu.h", gutted)
+            failures = checker.validate_contract(root, manifest)
+            self.assertTrue(any("RequiresGPU test snapshot drift" in item for item in failures), failures)
+
+    def test_changed_tag_moves_the_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _base_manifest(root)
+            _, digest = self._snapshot_of(root, self._GPU_CASE)
+            _, retagged = self._snapshot_of(root, self._GPU_CASE.replace("[HazardRepro]", "[HazardRepro][SceneTree]"))
+            self.assertNotEqual(digest, retagged)
+
+    def test_reformatting_or_recommenting_a_body_keeps_the_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _base_manifest(root)
+            _, digest = self._snapshot_of(root, self._GPU_CASE)
+            reformatted = self._GPU_CASE.replace("// the device", "/* another comment */").replace("    ", "\t\t")
+            _, same = self._snapshot_of(root, reformatted)
+            self.assertEqual(digest, same)
+            _, changed = self._snapshot_of(root, self._GPU_CASE.replace("rd != nullptr", "rd == nullptr"))
+            self.assertNotEqual(digest, changed)
+
+    def test_snapshot_without_the_current_row_format_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = _base_manifest(root)
+            del manifest["requires_gpu_test_snapshot"]["row_format"]
+            failures = checker.validate_contract(root, manifest)
+            self.assertTrue(any("row_format" in item for item in failures), failures)
+
+    def test_undelimitable_body_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = _base_manifest(root)
+            count, digest = self._snapshot_of(root, 'TEST_CASE("[GaussianSplatting][RequiresGPU][HazardRepro] Smoke") {\n')
+            manifest["requires_gpu_test_snapshot"]["test_count"] = count
+            manifest["requires_gpu_test_snapshot"]["sha256"] = digest
+            failures = checker.validate_contract(root, manifest)
+            self.assertTrue(any("cannot be delimited" in item for item in failures), failures)
 
     def test_missing_visual_reference_fails_contract(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

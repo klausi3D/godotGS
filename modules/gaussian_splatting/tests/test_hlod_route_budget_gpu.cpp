@@ -28,6 +28,7 @@
 #include "../renderer/tile_renderer.h"
 #include "gs_test_present_target.h"
 #include "gs_test_pump.h"
+#include "gs_test_real_frame.h"
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
@@ -248,10 +249,9 @@ static int64_t lit_pixels_in_rows(const TestGaussianSplatting::GsTestPresentTarg
 // defers are carried out and the route's retiring bytes expire, as in a running game. Then begins the next server frame as
 // RenderingServerDefault::_draw does (RendererCompositor::begin_frame advances the compositor's frame number, the frame
 // identity of the route's multi-view count), so views rendered before the next advance share one frame, as in a game.
+// The shared fixture (gs_test_real_frame.h) does both and fails the case when one of the three clocks did not advance.
 static void advance_device_frame() {
-	if (RenderingDevice *rd = RenderingDevice::get_singleton()) { rd->swap_buffers(false); }
-	Engine::get_singleton()->increment_frames_drawn();
-	if (RenderingServer::get_singleton() && RSG::rasterizer) { RSG::rasterizer->begin_frame(0.0); }
+	TestGaussianSplatting::gs_end_real_frame(RenderingDevice::get_singleton());
 }
 
 // Renders one main view on a cleared target; returns the lit pixels of the world's and the object's rows.
@@ -545,10 +545,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		uint64_t bytes = 0;
 		return renderer->get_hlod_owned_byte_upper_bound(bytes);
 	};
-	const auto advance = [&]() { // As the engine: the swap, then the drawn-frame count (Main::iteration).
-		rd->swap_buffers(false);
-		Engine::get_singleton()->increment_frames_drawn();
-	};
+	const auto advance = [&]() { advance_device_frame(); };
 	const uint32_t delay = rd->get_frame_delay();
 	// Settle: everything freed so far is gone from the device and the ledger.
 	for (uint32_t i = 0; i <= delay + 1; ++i) {

@@ -477,6 +477,56 @@ class PerAssertionTests(unittest.TestCase):
 
 
 class CoverageTests(unittest.TestCase):
+    # Audit 2026-12-13 (Lane H, A4-3): an empty object mask made the per-object half of A1 vacuous, so a run without
+    # any object in view passed A1 on the world alone. Without the fix the first case reads live-pass.
+    def test_a1_with_every_object_mask_empty_is_never_a_pass(self):
+        record = _all_frames(passing_record(), lambda f: f.__setitem__("frustum_objects", []))
+        states, v = _states(record)
+        self.assertEqual(states["A1"], "live-fail")
+        self.assertIn("coverage:empty_object_mask", v["assertions"]["A1"]["codes"])
+        self.assertIn("coverage:below_minimum", v["assertions"]["A1"]["codes"])
+        self.assertEqual(v["assertions"]["A1"]["evaluated"], 0)
+        self.assertEqual(v["assertions"]["A1"]["detail"]["empty_object_mask_frames"], 600)
+        self.assertEqual(v["assertions"]["A1"]["detail"]["objects_in_any_mask"], 0)
+
+    def test_a1_with_every_object_mask_empty_is_never_a_pass_on_variant_a(self):
+        record = _all_frames(passing_record("A"), lambda f: f.__setitem__("frustum_objects", []))
+        states, v = _states(record)
+        self.assertEqual(states["A1"], "live-fail")
+        self.assertIn("coverage:empty_object_mask", v["assertions"]["A1"]["codes"])
+
+    def test_a1_empty_object_masks_count_against_the_coverage_floor(self):
+        record = passing_record()
+        for f in record["frames"][:10]:
+            f["frustum_objects"] = []
+        states, v = _states(record)
+        self.assertEqual(states["A1"], "live-pass")
+        self.assertEqual(v["assertions"]["A1"]["evaluated"], 590)
+        record["frames"][10]["frustum_objects"] = []
+        states, v = _states(record)
+        self.assertEqual(states["A1"], "live-fail")
+        self.assertIn("coverage:empty_object_mask", v["assertions"]["A1"]["codes"])
+
+    def test_a1_world_failure_on_an_empty_mask_frame_still_fails(self):
+        record = passing_record()
+        record["frames"][3]["frustum_objects"] = []
+        record["frames"][3]["stats"]["world_drawn_splats"] = 0
+        states, v = _states(record)
+        self.assertEqual(states["A1"], "live-fail")
+        self.assertIn("value:world_drawn_splats<=0", v["assertions"]["A1"]["codes"])
+
+    # Codex review of PR #1687: the empty-mask rule returned before variant B's world-route check, so ten frames without
+    # any world draw record read live-pass with 590 evaluated frames.
+    def test_a1_world_route_failure_on_empty_mask_frames_still_fails(self):
+        record = passing_record("B")
+        for f in record["frames"][:10]:
+            f["frustum_objects"] = []
+            f["stats"]["hlod_world_draw_records"] = 0
+        states, v = _states(record)
+        self.assertEqual(states["A1"], "live-fail")
+        self.assertIn("value:hlod_world_draw_records<=0", v["assertions"]["A1"]["codes"])
+        self.assertEqual(v["assertions"]["A1"]["failing_frames"], 10)
+
     def test_a5_with_no_measurable_tracer_fails_on_coverage(self):
         record = _all_frames(passing_record(), lambda f: f["a5_tracers"].__setitem__("errors_px", []))
         states, v = _states(record)

@@ -101,6 +101,10 @@ BENCHMARK_ASSET_GUARD_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_check_ben
 # runner actually reaches these contract-test files.
 RUNTIME_VALIDATION_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_runtime_validation_proof_contract.py"
 GS_COMBINED_1_VERDICT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_combined_1_verdict.py"
+# Audit 2026-12-13 (Lane H): the unittest-footer contract of _run_command, and the static test-evidence guards.
+UNITTEST_SUMMARY_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_run_module_tests_unittest_summary.py"
+TEST_EVIDENCE_GUARD_SCRIPT = ROOT / "tests" / "ci" / "check_test_evidence_guards.py"
+TEST_EVIDENCE_GUARD_TEST_SCRIPT = ROOT / "tests" / "ci" / "test_check_test_evidence_guards.py"
 GS_GAME_1_VERDICT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_game_1_verdict.py"
 GS_GAME_1_CONTRACT_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_gs_game_1_contract.py"
 EXPORT_SMOKE_PRESET_STATE_TEST_SCRIPT = ROOT / "tests" / "runtime" / "test_export_smoke_preset_state.py"
@@ -716,7 +720,68 @@ def _run_command(
         errors="replace",
         env=env,
     )
-    return result.returncode, result.stdout or "", result.stderr or ""
+    code, out, err = result.returncode, result.stdout or "", result.stderr or ""
+    failure = _unittest_summary_failure(args, code, out, err)
+    if failure is not None:
+        return 1, out, err + ("\n" if err and not err.endswith("\n") else "") + failure + "\n"
+    return code, out, err
+
+
+# Audit 2026-12-13 (Lane H, A4-5): a unittest script that exits 0 has not necessarily run anything. Exit 0 also describes
+# a deleted unittest.main(), zero discovered cases (`Ran 0 tests ... OK`, or `NO TESTS RAN` on newer Pythons), a module
+# whose tests all skipped, and a script that returned before reaching unittest. Several wrappers below (GS-COMBINED-1's
+# among them) decided on the exit code alone, while GS-GAME-1's required the footer. The check now lives here, in the one
+# function every wrapper calls, so it covers every wrapper, present and future, instead of the ones somebody remembered:
+# a unittest script passes only with unittest's complete, nonempty, skip-free success footer. Which scripts are unittest
+# scripts is derived from the script, not listed: a `test_*.py` file, or one that imports unittest. A path-gated
+# self-test that was not run never reaches this point (it returns above with its printed SKIPPED line).
+_UNITTEST_OK_SUMMARY = re.compile(r"(?m)^-+\r?\nRan ([1-9][0-9]*) tests? in [0-9]+(?:\.[0-9]+)?s\r?\n\r?\nOK\Z")
+# Every unittest wrapper (through _run_command): at least one test ran and at least one was not skipped. A platform skip
+# next to executed tests (POSIX-only cases on Windows, test_run_module_tests_lane_ledger.py) is not a zero-test run; an
+# all-skipped run is. Wrappers that need a skip-free run (GS-GAME-1, GS-COMBINED-1, docs media) also check
+# _UNITTEST_OK_SUMMARY themselves.
+_UNITTEST_RAN_OK = re.compile(
+    r"(?m)^-+\r?\nRan ([1-9][0-9]*) tests? in [0-9]+(?:\.[0-9]+)?s\r?\n\r?\nOK(?: \(skipped=([0-9]+)\))?\Z"
+)
+_UNITTEST_IMPORT = re.compile(r"(?m)^\s*(?:import\s+unittest\b|from\s+unittest\b)")
+
+
+def _unittest_script_of(args: list[str]) -> Path | None:
+    """The unittest script a Python invocation runs, or None when the command is not one."""
+    if len(args) < 2 or Path(args[0]).name.lower() not in {Path(sys.executable).name.lower(), "python", "python3", "python.exe"}:
+        return None
+    rest = list(args[1:])
+    while rest and rest[0].startswith("-") and not rest[0].endswith(".py"):
+        if rest[0] == "-m":
+            return Path("unittest") if len(rest) > 1 and rest[1] == "unittest" else None
+        rest.pop(0)
+    if not rest or not rest[0].endswith(".py"):
+        return None
+    script = Path(rest[0])
+    if script.name.startswith("test_"):
+        return script
+    try:
+        text = script.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    return script if _UNITTEST_IMPORT.search(text) else None
+
+
+def _unittest_summary_failure(args: list[str], code: int, out: str, err: str) -> str | None:
+    """Why a unittest invocation that exited 0 is not a pass; None when it is one or is not a unittest run."""
+    if code != 0:
+        return None
+    script = _unittest_script_of(args)
+    if script is None:
+        return None
+    match = _UNITTEST_RAN_OK.search((out + "\n" + err).rstrip("\r\n"))
+    if match is not None and (match.group(2) is None or int(match.group(2)) < int(match.group(1))):
+        return None
+    return (
+        f"unittest_summary_missing: {script.name} exited 0 without unittest's success footer for a nonempty run "
+        "('Ran N tests in Xs' with N >= 1, then 'OK' with fewer than N skipped): zero tests, all tests skipped or a "
+        "script that never reached unittest are not a pass."
+    )
 
 
 def _build_doctest_run_args(test_case_filters: tuple[str, ...], test_case_exclude_filters: tuple[str, ...]) -> list[str]:
@@ -2018,9 +2083,6 @@ def _run_download_build_flavor_guard() -> tuple[bool, list[str]]:
     return True, output_lines
 
 
-_UNITTEST_OK_SUMMARY = re.compile(r"(?m)^-+\r?\nRan ([1-9][0-9]*) tests? in [0-9]+(?:\.[0-9]+)?s\r?\n\r?\nOK\Z")
-
-
 def _run_docs_media_provenance_guard() -> tuple[bool, list[str]]:
     # Every docs medium needs a provenance manifest, must not be a placeholder, and every embedded
     # medium must exist (scripts/media/provenance.py; the 16 KB "Example: Video" test clip shipped for
@@ -2601,14 +2663,54 @@ def _run_gs_combined_1_verdict_guard() -> tuple[bool, list[str]]:
     if not script.is_file():
         return False, [f"Missing GS-COMBINED-1 verdict test: {script.relative_to(ROOT)}"]
 
+    # Exit 0 is not enough (audit 2026-12-13, A4-5): _run_command turns a unittest run without a nonempty success
+    # footer into exit 1, and this wrapper also requires it skip-free, as the GS-GAME-1 wrapper does; proven by
+    # test_run_module_tests_unittest_summary.py on this very wrapper.
     code, out, err = _run_command([sys.executable, str(script)])
     if code != 0:
         output_lines = [line for line in (out + err).splitlines() if line.strip()]
         if not output_lines:
             output_lines = [f"GS-COMBINED-1 verdict test failed with exit code {code}."]
         return False, output_lines
+    if _UNITTEST_OK_SUMMARY.search((out + "\n" + err).rstrip("\r\n")) is None:
+        # As GS-GAME-1: the verdict's own tests run on every platform, so a skip is a hole, not a platform case.
+        return False, [line for line in (out + err).splitlines() if line.strip()] + [
+            f"{script.name} has no complete, nonempty success summary without skips."
+        ]
 
     return True, ["GS-COMBINED-1 verdict test passed."]
+
+
+def _run_unittest_summary_contract_guard() -> tuple[bool, list[str]]:
+    """Guard (audit 2026-12-13, A4-5): no unittest wrapper passes a zero-test, all-skipped or main-less run."""
+    script = UNITTEST_SUMMARY_CONTRACT_TEST_SCRIPT
+    if not script.is_file():
+        return False, [f"Missing unittest summary contract test: {script.relative_to(ROOT)}"]
+    code, out, err = _run_command([sys.executable, str(script)])
+    lines = [line for line in (out + err).splitlines() if line.strip()]
+    if code != 0:
+        return False, lines or [f"Unittest summary contract test failed with exit code {code}."]
+    return True, lines[-3:] if len(lines) >= 3 else lines
+
+
+def _run_test_evidence_guards() -> tuple[bool, list[str]]:
+    """Guards (audit 2026-12-13, Lane H item 5): pipeline-setting activation in tests/runtime, real-frame advance in
+    [RequiresGPU] render cases, and the shrink-only list of HLOD cut opt-out writes in tests. Self-test first: the
+    guard passing proves the tree is clean today, not that the guard can still fail."""
+    for label, script in (
+        ("Test evidence guards unit test", TEST_EVIDENCE_GUARD_TEST_SCRIPT),
+        ("Test evidence guards", TEST_EVIDENCE_GUARD_SCRIPT),
+    ):
+        if not script.is_file():
+            return False, [f"Missing {label} script: {script.relative_to(ROOT)}"]
+    output_lines: list[str] = []
+    for script in (TEST_EVIDENCE_GUARD_TEST_SCRIPT, TEST_EVIDENCE_GUARD_SCRIPT):
+        code, out, err = _run_command([sys.executable, str(script)])
+        lines = [line for line in (out + err).splitlines() if line.strip()]
+        if code != 0:
+            return False, output_lines + (lines or [f"{script.name} failed with exit code {code}."])
+        output_lines.extend(lines[-3:])
+    return True, output_lines
 
 
 def _run_gpu_runner_environment_contract_guard() -> tuple[bool, list[str]]:
@@ -4892,6 +4994,18 @@ def _run_optional_message_guards(cli_args: argparse.Namespace) -> int | None:
             _run_gs_combined_1_verdict_guard,
             "GS-COMBINED-1 verdict guard failed.",
             "GS-COMBINED-1 verdict guard passed.",
+        ),
+        (
+            True,
+            _run_unittest_summary_contract_guard,
+            "Unittest summary contract guard failed.",
+            "Unittest summary contract guard passed.",
+        ),
+        (
+            True,
+            _run_test_evidence_guards,
+            "Test evidence guards failed.",
+            "Test evidence guards passed.",
         ),
         (
             True,
