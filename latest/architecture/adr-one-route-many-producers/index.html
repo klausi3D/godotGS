@@ -6662,7 +6662,7 @@ executes nothing fails.</p>
 <tr>
 <td>B1</td>
 <td>Budget</td>
-<td>Ledger sum equals the device allocation within 2 %, stays within budget; <code>silent_truncation_frames == 0</code></td>
+<td>Ledger sum equals the device allocation less Godot's own measured baseline within 2 % (note below), stays within budget; <code>silent_truncation_frames == 0</code></td>
 </tr>
 <tr>
 <td>T1</td>
@@ -6681,6 +6681,18 @@ executes nothing fails.</p>
 </tr>
 </tbody>
 </table></div>
+<p><strong>B1 baseline (owner decision 2026-12-14).</strong> <code>device_allocated_bytes</code> counts every device buffer, Godot's own
+included; alone they are 8 % of variant B, so the ledger could never meet 2 %. The harness therefore measures them in
+every run: same renderer, resolution, lights, meshes and shadows, before the first splat node exists. B1 compares the
+ledger with <code>device − baseline</code>, and the 2 % is 2 % of that difference.</p>
+<ul>
+<li>Never a constant. A missing, zero, unsettled or too large baseline fails B1 with its own code.</li>
+<li>Never after the splats are removed: splat buffers of 100 MB (A) and 219 MB (B) were still alive then.</li>
+<li>Buffers only. The device value holds no Godot textures, so subtracting them would hide splat memory.</li>
+<li>A splat node or a live splat renderer during the measurement refuses the baseline.</li>
+<li>Limit of the method: a device buffer that no splat node and no renderer owns counts as Godot's. One as large as the
+  unexplained rest would hide that rest.</li>
+</ul>
 <h3 id="94-forcing-controls-each-must-make-the-gate-fail-in-the-same-job">9.4 Forcing controls (each must make the gate fail, in the same job)<a class="headerlink" href="#94-forcing-controls-each-must-make-the-gate-fail-in-the-same-job" title="Permanent link">¶</a></h3>
 <ol>
 <li>Restore <code>instance_store.is_empty()</code> exclusivity → A1 or A3 fails.</li>
@@ -7766,7 +7778,7 @@ no owner decision.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-13
+    Source updated: 2026-12-14
   </span>
 
     
