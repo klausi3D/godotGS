@@ -198,7 +198,9 @@ class WorkflowContract(unittest.TestCase):
         lease = events.index("lease:gs-game-1-T0-v4-raw")
         self.assertLess(events.index("lock"), lease)
         self.assertLess(lease, events.index("unlock"), "lease not taken under .lock")
-        self.assertEqual(len(arms), 2 + len(lane.verdict.CONTROLLED), events)
+        self.assertEqual([events[i] for i in arms],
+                         ["arm:" + name for name, _ in lane.verdict.P2_RUNS]
+                         + ["arm:control-" + row for row in lane.verdict.CONTROLLED])
         self.assertGreater(events.index("unlease"), arms[-1], "lease released before the last arm ended")
 
 
