@@ -5,6 +5,24 @@
 #include <cmath>
 
 namespace gs_hlod {
+String slow_source_warning(const TiledBakeReport &p_report, uint32_t p_splat_count, uint64_t p_splat_bytes,
+		uint32_t p_workers, uint32_t p_max_tile_splats, uint32_t p_slow_passes) {
+	if (p_splat_count == 0u || p_workers == 0u) {
+		return String();
+	}
+	const double passes = double(p_report.tile_read_splats) / double(p_splat_count);
+	if (passes < double(p_slow_passes)) {
+		return String();
+	}
+	const double bytes = double(p_report.tile_read_splats) * double(p_splat_bytes);
+	const double minutes = bytes / (double(kSourceBytesPerWorkerSecond) * double(p_workers)) / 60.0;
+	return vformat("HLOD bake: the input is not in spatial order, so its %d tiles read the whole file about %d times (%s GB). "
+				   "Expect about %s minutes of reading on top of the bake, more if the file does not fit into free memory. "
+				   "Larger tiles read less: raise max_tile_splats (now %d) as far as max_ram_bytes allows. "
+				   "An input whose splats are stored in spatial order avoids this.",
+			p_report.tiles_planned, int64_t(passes + 0.5), String::num(bytes / 1.0e9, 1), String::num(minutes, 1), p_max_tile_splats);
+}
+
 namespace tiled_bake {
 namespace {
 
@@ -213,6 +231,31 @@ Error bake_tiles(Context &p_context) {
 #ifndef THREADS_ENABLED
 	capacity = 1u;
 #endif
+	// The exact reading bake_tile will do, before any of the long work starts.
+	for (const PlanNode &node : p_context.plan) {
+		if (!node.work) {
+			continue;
+		}
+		if (p_context.check() != OK) {
+			return p_context.check();
+		}
+		for (const Chunk &chunk : p_context.chunks) {
+			if (chunk_may_select(p_context, node, chunk.info)) {
+				p_context.report.tile_read_splats += chunk.info.splat_count;
+			}
+		}
+	}
+	uint32_t slow_passes = kSlowSourcePasses;
+#ifdef TESTS_ENABLED
+	if (p_context.params.test_hooks) {
+		slow_passes = MIN(slow_passes, p_context.params.test_hooks->slow_source_passes);
+	}
+#endif
+	const String warning = slow_source_warning(p_context.report, p_context.info.splat_count, p_context.payload_bytes,
+			capacity, p_context.params.max_tile_splats, slow_passes);
+	if (!warning.is_empty()) {
+		WARN_PRINT(warning);
+	}
 	const uint64_t worker_bytes = 2u * uint64_t(MAX(2u, capacity)) * (sizeof(Worker) + sizeof(Thread));
 	if (!p_context.reserve(worker_bytes)) {
 		return p_context.fail(ERR_OUT_OF_MEMORY);
