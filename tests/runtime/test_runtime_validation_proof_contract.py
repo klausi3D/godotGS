@@ -2668,6 +2668,15 @@ class MovingNodesScenarioTests(unittest.TestCase):
         self.assertIn("_check(_shadow_off_frames == 0,", self.script)
         self.assertNotRegex(self.script, r"shadow_(normal_)?bias\s*=")  # The proof runs with the light's default bias.
 
+    def test_the_coarse_ground_is_reported_and_never_judged(self) -> None:
+        run = self.script.split("func _run() -> void:", 1)[1]
+        self.assertIn("_build_paged_world(GROUND_SIGMA)", run)
+        self.assertNotIn("COARSE_GROUND_SIGMA", run)
+        self.assertLess(run.index("_measure_coarse_ground()"), run.index("_check(_shadow_off_frames == 0,"))
+        measure = self.script.split("func _measure_coarse_ground() -> bool:", 1)[1].split("\nfunc ", 1)[0]
+        self.assertIn('_metrics["coarse_ground"]', measure)
+        self.assertNotIn("_shadow_off_frames", measure)
+
     def test_late_is_judged_apart_from_a_constant_offset(self) -> None:
         self.assertIn('_check(found["lag"] == 0, "the %s is not from the same frame', self.script)
         self.assertIn('_check(found["lag"] == 1, "control %s: the %s was not found one frame late', self.script)
