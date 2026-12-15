@@ -1295,10 +1295,13 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Bound auto-tree API refuses in
 	CHECK(int(missing.get("error", OK)) == ERR_FILE_NOT_FOUND);
 	CHECK(String(missing.get("reason", "")) == "input_not_found");
 	const Dictionary flat = bound_build(plain.input, output, fixture.options());
-	CHECK(int(flat.get("error", OK)) == ERR_UNAVAILABLE);
-	CHECK(String(flat.get("reason", "")) == "input_requires_plain_v3_gsq");
-	CHECK_FALSE(FileAccess::exists(output));
-	CHECK_FALSE(FileAccess::exists(gs_world_generator::manifest_path_for(output)));
+	// 2.2a: an uncompressed plain v3 world is an input too. What stays refused, and the
+	// key of each refusal, is pinned in test_hlod_raw_v3_auto_tree.h.
+	CHECK_MESSAGE(int(flat.get("error", FAILED)) == OK, String(flat.get("reason", "")));
+	success_report(flat);
+	CHECK(FileAccess::exists(output));
+	DirAccess::remove_absolute(output);
+	DirAccess::remove_absolute(gs_world_generator::manifest_path_for(output));
 	CHECK(directory_empty(fixture.scratch));
 	D2_AUTO_NEED(directory_names(fixture.dir, after));
 	CHECK(after == before);

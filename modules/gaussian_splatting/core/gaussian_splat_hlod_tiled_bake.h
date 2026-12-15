@@ -49,10 +49,19 @@ struct TiledBakeLimits {
 	const std::atomic<bool> *cancel = nullptr; // borrowed through synchronous build
 };
 
+// A source whose chunks are not in spatial order is read once per tile. From this many
+// passes on, reading takes about as long as the bake itself: 8M splats of 288 bytes with
+// four workers took 387 s at 2.6 passes and 1585 s at 306 (2026-12-15, file in the OS cache).
+constexpr uint32_t kSlowSourcePasses = 100;
+// The same measurement: 699 GB more in 1198 s more, by four workers.
+constexpr uint64_t kSourceBytesPerWorkerSecond = 146000000;
+
 #ifdef TESTS_ENABLED
 struct TiledBakeTestHooks {
 	// Lower-only cap to exercise histogram coarsening with small fixtures.
 	uint32_t histogram_max_bins = 8192;
+	// Lower-only passes threshold of the slow source warning.
+	uint32_t slow_source_passes = kSlowSourcePasses;
 	// R9 mutation: retain source enumeration order when gathering tile input,
 	// bypassing ascending-global-index assembly. Never change payload values or
 	// global source IDs, and never apply this switch to canonical BFS assembly.
@@ -113,7 +122,14 @@ struct TiledBakeReport {
 	uint32_t stitch_levels = 0; // levels above the deepest frontier cell
 	uint32_t histogram_passes = 0; // includes capacity-triggered coarser retries
 	uint64_t peak_reserved_bytes = 0; // aggregate, not a per-worker maximum
+	// Splats of every chunk each tile has to read, summed over the tiles. Known after
+	// planning. Divided by the splat count: how often the tiles read the whole source.
+	uint64_t tile_read_splats = 0;
 };
+
+// The text of the warning, empty below p_slow_passes.
+String slow_source_warning(const TiledBakeReport &p_report, uint32_t p_splat_count, uint64_t p_splat_bytes,
+		uint32_t p_workers, uint32_t p_max_tile_splats, uint32_t p_slow_passes = kSlowSourcePasses);
 
 class TiledAutoTree {
 public:
