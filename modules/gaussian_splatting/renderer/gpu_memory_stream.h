@@ -149,7 +149,7 @@ private:
     Ref<RenderDeviceManager> device_manager;
 
     // Helper methods
-    void _create_buffer(StreamBuffer &buffer, uint32_t size);
+    Error _create_buffer(StreamBuffer &buffer, uint32_t size);
     void _destroy_buffer(StreamBuffer &buffer);
     int _get_next_write_buffer();
     int _get_current_read_buffer() const;
@@ -212,6 +212,8 @@ public:
 
 private:
     ScratchGrowInjection scratch_grow_injection = SCRATCH_GROW_INJECT_NONE;
+    // Fail one actual allocation attempt after this many successful attempts.
+    int buffer_allocation_failure_after = -1;
 
 public:
     // One-shot: consumed by the next coalesced upload that needs to grow the scratch.
@@ -224,6 +226,12 @@ public:
         return (p_index >= 0 && p_index < BUFFER_COUNT) ? buffers[p_index].state.load() : BUFFER_FREE;
     }
     static constexpr int test_buffer_count() { return BUFFER_COUNT; }
+    void test_fail_buffer_allocation_after(int p_count) { buffer_allocation_failure_after = p_count; }
+    RID test_buffer_rid(int p_index) const {
+        return (p_index >= 0 && p_index < BUFFER_COUNT) ? buffers[p_index].gpu_buffer : RID();
+    }
+    uint32_t test_pool_used_bytes() const { return gpu_memory_pool.used_size; }
+    uint32_t test_pool_block_count() const { return gpu_memory_pool.blocks.size(); }
 
 private:
 #endif // TESTS_ENABLED

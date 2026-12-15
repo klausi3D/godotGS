@@ -210,7 +210,16 @@ String fmt_text(const Variant &p_v) {
 }
 
 Variant monitor(const GaussianSplatPerformanceOverlay::ReportInputs &p_in, const char *p_id) {
-	return stat(p_in.monitors, p_id);
+	const Variant value = stat(p_in.monitors, p_id);
+	// These legacy monitors use numeric -1 for unavailable data so the remote
+	// debugger can consume them. Reports encode the same absence as null / n/a.
+	const StringName id(p_id);
+	if ((id == "gaussian_splatting/memory_stream_total_bytes_uploaded_mb" ||
+			id == "gaussian_splatting/memory_stream_stall_percent") &&
+			(value.get_type() == Variant::INT || value.get_type() == Variant::FLOAT) && double(value) < 0.0) {
+		return Variant();
+	}
+	return value;
 }
 
 void header(Vector<String> &r_lines, const char *p_title) {
