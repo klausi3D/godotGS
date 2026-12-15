@@ -7,6 +7,7 @@
 #include "core/gaussian_splat_asset.h"
 #include "core/gaussian_splat_hlod_auto_tree.h"
 #include "core/gaussian_splat_world.h"
+#include "core/gaussian_splat_ray_query.h"
 #include "core/gaussian_splat_scene_director.h"
 #include "core/gaussian_splat_config_registry.h"
 #include "core/gaussian_streaming.h"
@@ -92,6 +93,7 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
         GLOBAL_DEF("rendering/gaussian_splatting/hlod/runtime_full_payload_validation", true);
         GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/gaussian_splatting/hlod/object_tail_reservation_percent", PROPERTY_HINT_RANGE, "0,100,1"), 10);
         // PR-11a-3c3 (ADR one-route section 13.2): the HLOD route's memory budget G in MiB. 0 = the device ledger limit L; > 0 = min(value, L).
+        GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/gaussian_splatting/ray_query/world_cache_mb", PROPERTY_HINT_RANGE, "0,64,1"), 64);
         GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/gaussian_splatting/hlod/route_vram_budget_mb", PROPERTY_HINT_RANGE, "0,65536,1,or_greater"), 0);
         GSStartupTrace::get_singleton()->refresh_enabled();
         GSStartupTrace::get_singleton()->reset();
@@ -140,6 +142,8 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
             GDREGISTER_CLASS(GPUBufferManager);
             GDREGISTER_CLASS(GaussianSplatManager);
             GDREGISTER_CLASS(GaussianSplatSceneDirector);
+            GDREGISTER_CLASS(GaussianSplatRayQueryParameters3D);
+            GDREGISTER_CLASS(GaussianSplatRayQueryResult3D);
             GDREGISTER_CLASS(ColorGradingResource);
             GDREGISTER_CLASS(GaussianSplatRegionOverride);
 

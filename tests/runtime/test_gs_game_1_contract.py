@@ -84,11 +84,11 @@ class ContractTests(unittest.TestCase):
         finally:
             sys.path.remove(str(here))
         plan = {"job_id": "job", "control": "W1", "dynamics": True}
-        valid = plan | {"run": "control-W1", "completed": True, "tests_enabled": True, "ledger_cap_verified": True}
+        valid = plan | {"run": "control-W1", "completed": True, "sampling_only": False, "tests_enabled": True, "ledger_cap_verified": True}
         self.assertEqual(lane.producer_error(valid, plan, "control-W1", 0), "")
         self.assertIn("NOT_RUN", lane.producer_error(valid, plan, "control-W1", 1))
         for key, value in (("completed", False), ("job_id", "other"),
-                           ("run", "stale"), ("control", "none"),
+                           ("run", "stale"), ("control", "none"), ("sampling_only", True),
                            ("tests_enabled", False), ("ledger_cap_verified", False), ("dynamics", False)):
             with self.subTest(key=key):
                 self.assertTrue(lane.producer_error(valid | {key: value}, plan, "control-W1", 0))
@@ -96,6 +96,81 @@ class ContractTests(unittest.TestCase):
             out = Path(temporary)
             lane.save(out / "raw.json", {"rows": {}})
             self.assertEqual(lane.finalize(out, "failure"), 2)
+
+    @staticmethod
+    def _lane(name):
+        here = ROOT / "tests/runtime"
+        sys.path.insert(0, str(here))
+        try:
+            spec = importlib.util.spec_from_file_location(name, here / "gs_game_1_lane.py")
+            lane = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(lane)
+        finally:
+            sys.path.remove(str(here))
+        return lane
+
+    def _execute_lane(self, lane, failing=None):
+        """Run execute() with constructed arms; returns the arm calls and the written raw record."""
+        import json
+        calls = []
+
+        def run_arm(binary, project, plan, out, name):
+            calls.append((name, plan["dynamics"], plan["control"], plan.get("sampling_only", False), "png_dir" in plan))
+            if name == failing:
+                raise lane.subprocess.TimeoutExpired("godot", 1200)
+            offset = len(calls) / 64
+            frames = [{"sample": i, "input_digest": f"pose-{i}", "frame": i + 1, "gpu_frame": i + 1, "gpu_frame_valid": True,
+                       "frame_ms": 12.0 + offset + plan["dynamics"], "gpu_frame_ms": 4.0} for i in range(20)]
+            return {"job_id": plan["job_id"], "run": name, "dynamics": plan["dynamics"], "frames": frames,
+                    "tests_enabled": True, "adapter": "RTX 3080", "rows": {"P1": {"arm": name}}}
+
+        with tempfile.TemporaryDirectory() as temporary, \
+                mock.patch.object(lane, "run_arm", run_arm), \
+                mock.patch.object(lane, "prepare_world", lambda *a: (Path("world"), {}, {})), \
+                mock.patch.object(lane.shared_layers, "tree_page_count", lambda world: 1000):
+            out = Path(temporary) / "out"
+            binary = Path(temporary) / "godot"
+            binary.write_bytes(b"")
+            lane.execute(SimpleNamespace(out=out, job_id="job", godot_binary=binary, cache_root=Path(temporary) / "cache",
+                                         prime_world_cache=False, png_dir=Path(temporary) / "png"))
+            raw = json.loads((out / "raw.json").read_text(encoding="utf-8"))
+            verdict = json.loads((out / "verdict.json").read_text(encoding="utf-8"))
+        return calls, raw, verdict
+
+    def test_p2_runs_three_interleaved_on_off_pairs_and_leaves_the_other_arms_alone(self):
+        # Owner decision 2026-12-14 (#1690).
+        lane = self._lane("game_lane_p2")
+        calls, raw, verdict = self._execute_lane(lane)
+        self.assertEqual(calls[:6], [
+            ("subject", True, "none", False, True), ("dynamics-off", False, "none", False, False),
+            ("dynamics-on-2", True, "none", True, False), ("dynamics-off-2", False, "none", True, False),
+            ("dynamics-on-3", True, "none", True, False), ("dynamics-off-3", False, "none", True, False)])
+        # No other arm is cut or changed: every control still runs in full, with dynamics on.
+        self.assertEqual(calls[6:], [("control-" + row, True, row, False, False) for row in lane.verdict.CONTROLLED])
+        runs = raw["rows"]["P2"]["measurement"]["runs"]
+        self.assertEqual([(r["run"], r["dynamics"]) for r in runs], list(lane.verdict.P2_RUNS))
+        self.assertEqual(runs[0]["frames"], raw["subject"]["frames"])
+        self.assertEqual(runs[1]["frames"], raw["dynamics_off"]["frames"])
+        # Every other row reads the first subject arm.
+        self.assertEqual(raw["rows"]["P1"]["measurement"], {"arm": "subject"})
+        self.assertEqual(verdict["rows"]["P2"]["state"], lane.verdict.NO_CONTROL_PASS)
+        self.assertEqual(len(verdict["rows"]["P2"]["measurement"]["pairs"]), 9)
+
+    def test_a_failed_p2_repeat_is_not_run_and_keeps_the_controls_running(self):
+        lane = self._lane("game_lane_p2_failure")
+        calls, raw, verdict = self._execute_lane(lane, failing="dynamics-off-2")
+        self.assertEqual([c[0] for c in calls[6:]], ["control-" + row for row in lane.verdict.CONTROLLED])
+        self.assertEqual(verdict["rows"]["P2"]["state"], "NOT_RUN")
+        self.assertIn("dynamics-off-2", verdict["rows"]["P2"]["measurement"]["reason"])
+        self.assertIn("producer failed", raw["p2_repeats"]["dynamics-off-2"]["reason"])
+
+    def test_sampling_only_skips_nothing_before_or_inside_the_timing_pass(self):
+        run = self._harness_function("_run")
+        self.assertIn('"sampling_only": _plan.get("sampling_only", false)', run)
+        self.assertRegex(run, r'\n\tawait _sample_frames\(\)\n(\t#[^\n]*\n)*\tif _plan\.get\("sampling_only"\) == true:\n'
+                              r'\t\t_raw\["completed"\] = true\n\t\t_save\(\)\n\t\tquit\(0\)\n\t\treturn\n')
+        script = (ROOT / "tests/runtime/gs_game_1_harness.gd").read_text(encoding="utf-8")
+        self.assertEqual(script.count("sampling_only"), 3)  # The record of it and the one early end.
 
     def test_t0_world_is_generated_in_the_auto_tree_producer_input_encoding(self):
         # Run 45026893667: the lane generated plain_v3_uncompressed and the native

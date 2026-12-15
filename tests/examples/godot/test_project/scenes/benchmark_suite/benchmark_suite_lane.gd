@@ -1171,9 +1171,11 @@ func _sample_proof_metrics(stats: Dictionary) -> void:
 		if _proof_first_visible_ms < 0.0 and visible > 0:
 			_proof_first_visible_ms = _elapsed_s * 1000.0
 
-	var uploaded := _read_stat_int_max(stats, ["uploaded_splat_count", "buffer_manager_count"], -1)
-	var total := _read_stat_int_max(stats, ["total_splats", "uploaded_splat_count", "buffer_manager_count"], -1)
-	if uploaded >= 0 and total > 0:
+	# The renderer resets uploaded_splat_count but nothing writes it, so its 0 is not a measurement:
+	# uploaded_splats is null in the proof unless the counter ever moves (#1697).
+	var uploaded := _read_stat_int_max(stats, ["uploaded_splat_count"], 0)
+	var total := _read_stat_int_max(stats, ["total_splats", "uploaded_splat_count"], -1)
+	if total > 0:
 		_proof_residency_available = true
 		_proof_last_uploaded_splats = uploaded
 		_proof_last_total_splats = total
@@ -1429,7 +1431,7 @@ func _build_proof_metrics(overall: Dictionary, steady_overall: Dictionary, rende
 		"chunk_evictions_per_frame_max": chunk_evictions_summary.get("max"),
 		"chunk_evictions_per_frame_samples": chunk_evictions_summary.get("sample_count"),
 		"chunk_evictions_total": chunk_evictions_window_summary.get("total"),
-		"uploaded_splats": _proof_last_uploaded_splats if _proof_residency_available else null,
+		"uploaded_splats": _proof_last_uploaded_splats if _proof_residency_available and _proof_last_uploaded_splats > 0 else null,
 		"total_splats": _proof_last_total_splats if _proof_residency_available else null,
 		"visible_splats": _proof_last_visible_splats if _proof_visibility_metric_available else null,
 		"loaded_chunks": _proof_last_loaded_chunks if _proof_atlas_published_available else null,

@@ -25,7 +25,7 @@ Related docs: [MEMORY_SUBSYSTEM](MEMORY_SUBSYSTEM.md), [READING_ORDER](READING_O
 - `render_pipeline_stages.*` - Cull -> Sort -> Raster -> Composite stage runner
 - `render_*_orchestrator.*` - Focused subsystems for culling, sorting, streaming, output, and diagnostics (T9 long-method cleanup)
 - `gpu_sorter.*` - GPU sorting (Bitonic, Radix, OneSweep)
-- `gpu_memory_stream.*` - Triple-buffered GPU uploads
+- `gpu_memory_stream.*` - Standalone triple-buffered uploader for explicit callers; the renderer does not create one
 - `tile_renderer.*` / `tile_render_resources.*` - Tile-based rasterization; the graphics raster pipeline is pre-created eagerly during `TileRenderer::initialize()` (#345) using the real framebuffer format when `_ensure_resources()` already built one, or a probable-format guess otherwise, rather than lazily on first frame — eliminating the first-frame stall in the common case. If the guess is wrong, the lazy reformat path in `dispatch_tile_rasterizer()` still frees and recreates the pipeline on first use (`renderer/tile_renderer.cpp:1514-1638`, `renderer/tile_render_rasterizer_stage.cpp:228-248`).
 - `spirv_disk_cache.*` - Persistent on-disk cache for compiled SPIR-V binaries. Keyed per-device (`compute_key()` accepts the `RenderingDevice` so the per-device subdir is resolved under the same mutex critical section as the file op). Integrated through `shader_compilation_helper.cpp`; wired up in `register_types.cpp` (#343).
 
@@ -40,11 +40,11 @@ Related docs: [MEMORY_SUBSYSTEM](MEMORY_SUBSYSTEM.md), [READING_ORDER](READING_O
 - `output_compositor.{cpp,h}` - Implements `IOutputCompositor`. Owns the scratch-copy compute path (see Output Compositing below).
 
 ### Logger (`logger/`)
-- `startup_trace.{cpp,h}` - RAII timer system `GS_STARTUP_SCOPE(name)`. Each `[StartupTrace]` line emits at the start of an asset's first rendered frame, attributing time across 17 scope sites (`module_register`, `manager_construct`, `device_request_primary`, `device_request_shared`, `renderer_construct`, `gpu_buffer_manager_init`, `shader_compile_binning/prefix/raster`, `sorter_create_variant`, `streaming_persistent_buffer_alloc`, `streaming_atlas_build_cpu/sync_gpu`, `first_frame_raster_pipeline_create`, `ply_payload_parse`, `asset_populate_gaussian_data`, `asset_prefetch_parallel`). Thread-safe accumulator with `flush_one_pending()` under mutex and per-asset-open `sealed_traces` snapshots; drained at `execute_frame_entry`. Gated by the `rendering/gaussian_splatting/diagnostics/startup_trace` project setting (default on, registered in `register_types.cpp`). Arming sites are `GaussianSplatNode3D`'s four `begin_asset_open()` call sites (PLY-migration `set`, in-place reload `_load_asset`, drag-drop, and direct `set_splat_asset()` assignment while already in-tree) - NOT `load_from_file` or leaf loaders, to avoid arming headless contexts (#342).
+- `startup_trace.{cpp,h}` - RAII timer system `GS_STARTUP_SCOPE(name)`. Each `[StartupTrace]` line emits at the start of an asset's first rendered frame, attributing time across 16 scope sites (`module_register`, `manager_construct`, `device_request_primary`, `device_request_shared`, `renderer_construct`, `shader_compile_binning/prefix/raster`, `sorter_create_variant`, `streaming_persistent_buffer_alloc`, `streaming_atlas_build_cpu/sync_gpu`, `first_frame_raster_pipeline_create`, `ply_payload_parse`, `asset_populate_gaussian_data`, `asset_prefetch_parallel`). Thread-safe accumulator with `flush_one_pending()` under mutex and per-asset-open `sealed_traces` snapshots; drained at `execute_frame_entry`. Gated by the `rendering/gaussian_splatting/diagnostics/startup_trace` project setting (default on, registered in `register_types.cpp`). Arming sites are `GaussianSplatNode3D`'s four `begin_asset_open()` call sites (PLY-migration `set`, in-place reload `_load_asset`, drag-drop, and direct `set_splat_asset()` assignment while already in-tree) - NOT `load_from_file` or leaf loaders, to avoid arming headless contexts (#342).
 - `gs_logger.*`, `gs_debug_trace.*`, `logging_config.h` - Module logging plumbing.
 
 ### Memory Subsystem (shared)
-- `renderer/gpu_buffer_manager.*` - Resident buffers for non-streaming data
+- `renderer/gpu_buffer_manager.*` - Script-driven double-buffered store; the renderer does not create one (#1697)
 - `renderer/gpu_memory_stream.*` - Triple-buffered uploads + pooling for streaming
 - `core/gaussian_streaming.*` - VRAM budget regulation and eviction policy
 - See [MEMORY_SUBSYSTEM](MEMORY_SUBSYSTEM.md) for the full budget/config flow

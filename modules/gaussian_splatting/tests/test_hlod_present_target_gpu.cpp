@@ -35,12 +35,14 @@
 #include "gs_test_pump.h"
 #include "gs_test_real_frame.h"
 #include "gs_test_route_render.h"
+#include "gs_test_storage_fixture.h"
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
 #include "core/io/dir_access.h"
 #include "core/io/resource_saver.h"
 #include "core/os/os.h"
 #include "scene/main/scene_tree.h"
+#include "scene/main/viewport.h"
 #include "scene/main/window.h"
 #include "servers/rendering/renderer_compositor.h"
 #include "servers/rendering/rendering_server_globals.h"
@@ -1065,6 +1067,18 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	int64_t live_sum = 0;
 	for (int i = 0; i < live.size(); ++i) { live_sum += int64_t(live[i]); }
 	CHECK_MESSAGE((ledger_bytes > 0 && ledger_bytes == live_sum), "ledger ", ledger_bytes, ", categories ", live_sum);
+	// GS-COMBINED-1 B1: no route byte is missing from the sum. Each category is what its owner holds on the device, so the
+	// sorter's internal buffers and the compositor scratch are in it.
+	const Dictionary categories = ledger.get("live", Dictionary());
+	const Dictionary owned = settled.get("hlod_route_live_bytes_by_source", Dictionary());
+	CHECK_MESSAGE((number(owned, "sort") > 0 && number(categories, "sort") == number(owned, "sort")), "sort category ", number(categories, "sort"),
+			", owned ", number(owned, "sort"));
+	CHECK_MESSAGE((number(owned, "tile_buffers") > 0 && number(categories, "overlap") == number(owned, "tile_buffers")), "overlap category ",
+			number(categories, "overlap"), ", owned ", number(owned, "tile_buffers"));
+	CHECK_MESSAGE((number(owned, "compositor") > 0 && number(categories, "target_textures") == number(owned, "target_textures") + number(owned, "compositor")),
+			"texture category ", number(categories, "target_textures"), ", owned ", number(owned, "target_textures"), " + ", number(owned, "compositor"));
+	CHECK_MESSAGE(ledger_bytes >= number(settled, "hlod_route_live_bytes"), "ledger ", ledger_bytes, " below the route's own ",
+			number(settled, "hlod_route_live_bytes"));
 	const int64_t share = int64_t(DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(),
 			GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT));
 	CHECK_MESSAGE(number(settled, "ledger_budget_bytes") == share, "budget ", number(settled, "ledger_budget_bytes"), ", share ", share);
@@ -3252,6 +3266,405 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	}
 	paged.unref();
 	DirAccess::remove_absolute(path);
+}
+
+// #1700: a splat node freed while it is still inside the tree (queue_free() or memdelete() without remove_child(), which is
+// how a game frees an object) runs NOTIFICATION_PREDELETE before NOTIFICATION_EXIT_TREE (core/object/object.cpp notifies the
+// derived class first; scene/main/node.cpp takes the node out of the tree afterwards). Before the fix the PREDELETE prune ran
+// while the node's storage slot still held a renderer Ref, EXIT_TREE dropped that Ref afterwards and nobody pruned again:
+// the renderer and its SharedWorld outlived the last node, and a new World3D per level leaked one renderer per level.
+//
+// Every case builds its own level: a SubViewport with its own World3D, so no case shares a scenario with another and a
+// leak cannot hide in (or leak into) the root world. The cases need a real renderer: without one the director's prune is
+// trivially true (a null renderer is "unshared") and the defect cannot be seen, so a missing renderer is a FAIL, never a
+// pass.
+namespace Lifetime1700 {
+
+enum class FreeHow {
+	QUEUE_FREE, // Node::queue_free(), carried out by the next SceneTree::process (SceneTree::_flush_delete_queue).
+	MEMDELETE, // memdelete() of a node inside the tree.
+	DETACH_FIRST, // remove_child() and then memdelete(): EXIT_TREE before PREDELETE, the order that already worked.
+};
+
+static const char *free_how_name(FreeHow p_how) {
+	switch (p_how) {
+		case FreeHow::QUEUE_FREE: return "queue_free in tree";
+		case FreeHow::MEMDELETE: return "memdelete in tree";
+		case FreeHow::DETACH_FIRST: return "remove_child, then memdelete";
+	}
+	return "?";
+}
+
+static void free_node(SceneTree *p_tree, Node *p_node, FreeHow p_how) {
+	switch (p_how) {
+		case FreeHow::QUEUE_FREE: p_node->queue_free(); break;
+		case FreeHow::MEMDELETE: memdelete(p_node); break;
+		case FreeHow::DETACH_FIRST:
+			p_node->get_parent()->remove_child(p_node);
+			memdelete(p_node);
+			break;
+	}
+	p_tree->process(0.0);
+}
+
+// A level: a SubViewport with its own World3D under the root.
+static SubViewport *add_level(SceneTree *p_tree) {
+	SubViewport *level = memnew(SubViewport);
+	level->set_use_own_world_3d(true);
+	level->set_size(VIEW_SIZE);
+	p_tree->get_root()->add_child(level);
+	return level;
+}
+
+static RID level_scenario(SubViewport *p_level) {
+	const Ref<World3D> world = p_level->find_world_3d();
+	return world.is_valid() ? world->get_scenario() : RID();
+}
+
+static GaussianSplatNode3D *add_object(Node *p_parent, float p_x) {
+	GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
+	object->set_splat_asset(object_asset());
+	object->set_position(Vector3(p_x, 0.0f, -4.0f));
+	p_parent->add_child(object);
+	return object;
+}
+
+static bool object_alive(ObjectID p_id) { return ObjectDB::get_instance(p_id) != nullptr; }
+
+// Ends real frames until the device's buffer and texture bytes are back at or below the baseline, or the deadline expires.
+// The device has one frame slot (gs_test_real_frame.h), so a freed resource leaves the counters at the next swap.
+static String pump_until_device_bytes_at(uint64_t p_buffers, uint64_t p_textures, const String &p_what) {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
+		SceneTree::get_singleton()->process(0.0);
+		TestGaussianSplatting::gs_end_real_frame(rd);
+		return rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS) <= p_buffers &&
+				rd->get_memory_usage(RenderingDevice::MEMORY_TEXTURES) <= p_textures;
+	});
+	if (settled.ready()) { return String(); }
+	const int64_t buffers = int64_t(rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS));
+	const int64_t textures = int64_t(rd->get_memory_usage(RenderingDevice::MEMORY_TEXTURES));
+	return vformat("%s: the device kept %d buffer bytes and %d texture bytes above the baseline (%d / %d B) %s", p_what,
+			buffers - int64_t(p_buffers), textures - int64_t(p_textures), int64_t(p_buffers), int64_t(p_textures), settled.describe());
+}
+
+// One level with p_objects nodes, drawn until the route is active. Returns the failure, empty on success; r_renderer_id is
+// the shared renderer's object id (no Ref is kept, so it cannot keep the renderer alive).
+static String build_and_draw_level(SceneTree *p_tree, const TestGaussianSplatting::GsTestPresentTarget &p_target, int p_objects,
+		SubViewport *&r_level, LocalVector<GaussianSplatNode3D *> &r_objects, RID &r_scenario, ObjectID &r_renderer_id) {
+	r_level = add_level(p_tree);
+	r_objects.clear();
+	for (int i = 0; i < p_objects; ++i) { r_objects.push_back(add_object(r_level, -0.25f + 0.5f * float(i))); }
+	p_tree->process(0.0);
+	r_scenario = level_scenario(r_level);
+	if (!r_scenario.is_valid()) { return "the level has no scenario of its own"; }
+	if (r_scenario == p_tree->get_root()->find_world_3d()->get_scenario()) { return "the level shares the root's scenario"; }
+	Ref<GaussianSplatRenderer> renderer = r_objects[0]->get_renderer();
+	if (renderer.is_null()) { return "the node did not obtain its shared renderer (no renderer: the defect cannot be observed)"; }
+	for (GaussianSplatNode3D *object : r_objects) {
+		if (object->get_renderer() != renderer) { return "the level's nodes do not share one renderer"; }
+	}
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+	if (!director || !director->has_shared_world_for_scenario(r_scenario)) { return "the director has no SharedWorld for the level"; }
+	View view(p_target);
+	const String failure = pump_until_active(p_tree, renderer, view);
+	if (!failure.is_empty()) { return failure; }
+	// As in a running game, every node's storage slot holds the renderer next to the node's own member (the second Ref
+	// #1700 was about), plus the director's and this function's. Without the storage fixture the slots hold nothing and
+	// only half of the defect can be seen.
+	const int expected_refs = 2 + 2 * p_objects;
+	if (renderer->get_reference_count() < expected_refs) {
+		return vformat("the renderer has %d references, expected at least %d (director, this check, and a member and a storage slot "
+					   "per node): the storage slots do not hold it, so the level does not model a running game",
+				renderer->get_reference_count(), expected_refs);
+	}
+	r_renderer_id = renderer->get_instance_id();
+	return String();
+}
+
+// Every #1700 case: the GPU harness renders through a bare RenderingDevice and has no GaussianSplatStorage, so the
+// cases install one (gs_test_storage_fixture.h) before any node exists.
+#define LIFETIME_1700_STORAGE()                                                               \
+	TestGaussianStorageRenderThreadRouting::StorageRoutingFixture storage_fixture;            \
+	{                                                                                         \
+		const String storage_error = storage_fixture.install();                               \
+		if (!storage_error.is_empty()) {                                                      \
+			FAIL("storage fixture: ", storage_error);                                         \
+			return;                                                                           \
+		}                                                                                     \
+	}
+
+} // namespace Lifetime1700
+
+TEST_CASE("[GaussianSplatting][Lifetime][World][SceneTree][RequiresGPU] #1700: the last splat node freed inside the tree takes its renderer and SharedWorld with it") {
+	using namespace Lifetime1700;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	LIFETIME_1700_STORAGE();
+	SceneTree *tree = SceneTree::get_singleton();
+	GaussianSplatSceneDirector *owned_director = GaussianSplatSceneDirector::get_singleton() ? nullptr : memnew(GaussianSplatSceneDirector);
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+
+	// DETACH_FIRST is the control: the order the existing prune tests use, which worked before the fix.
+	for (FreeHow how : { FreeHow::QUEUE_FREE, FreeHow::MEMDELETE, FreeHow::DETACH_FIRST }) {
+		const String what = free_how_name(how);
+		SubViewport *level = nullptr;
+		LocalVector<GaussianSplatNode3D *> objects;
+		RID scenario;
+		ObjectID renderer_id;
+		const String failure = build_and_draw_level(tree, target, 1, level, objects, scenario, renderer_id);
+		if (!failure.is_empty()) {
+			FAIL_CHECK(what, ": ", failure);
+		} else {
+			free_node(tree, objects[0], how);
+			CHECK_MESSAGE(!director->has_shared_world_for_scenario(scenario), what,
+					": the SharedWorld outlived the level's last splat node (#1700)");
+			CHECK_MESSAGE(!object_alive(renderer_id), what, ": the shared renderer outlived the level's last splat node (#1700)");
+		}
+		if (level) { free_node(tree, level, FreeHow::DETACH_FIRST); }
+		// Never let a leaked world reach the next arm or case.
+		if (scenario.is_valid()) { director->teardown_world_for_scenario(scenario); }
+	}
+	if (owned_director) { memdelete(owned_director); }
+}
+
+TEST_CASE("[GaussianSplatting][Lifetime][World][SceneTree][RequiresGPU] #1700: a GaussianSplatWorld3D freed inside the tree takes its renderer and SharedWorld with it") {
+	using namespace Lifetime1700;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	LIFETIME_1700_STORAGE();
+	SceneTree *tree = SceneTree::get_singleton();
+	GaussianSplatSceneDirector *owned_director = GaussianSplatSceneDirector::get_singleton() ? nullptr : memnew(GaussianSplatSceneDirector);
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+
+	for (FreeHow how : { FreeHow::QUEUE_FREE, FreeHow::MEMDELETE, FreeHow::DETACH_FIRST }) {
+		const String what = free_how_name(how);
+		SubViewport *level = add_level(tree);
+		Ref<GaussianSplatWorld> world;
+		world.instantiate();
+		world->set_gaussian_data(wall_data());
+		GaussianSplatWorld3D *world_node = memnew(GaussianSplatWorld3D);
+		world_node->set_auto_apply_on_ready(false);
+		world_node->set_world(world);
+		level->add_child(world_node);
+		tree->process(0.0);
+		world_node->apply_world();
+		const RID scenario = level_scenario(level);
+		ObjectID renderer_id;
+		{
+			const Ref<GaussianSplatRenderer> renderer = world_node->get_renderer();
+			if (renderer.is_null() || !scenario.is_valid() || !director->has_shared_world_for_scenario(scenario)) {
+				FAIL_CHECK(what, ": the world node has no shared renderer or SharedWorld in its level (the defect cannot be observed)");
+			} else {
+				View view(target);
+				const String failure = pump_until_active(tree, renderer, view);
+				if (!failure.is_empty()) {
+					FAIL_CHECK(what, ": ", failure);
+				} else if (renderer->get_reference_count() < 4) {
+					// Director, this scope, the node's member and its storage slot (the Ref #1700 was about).
+					FAIL_CHECK(what, ": the renderer has ", renderer->get_reference_count(),
+							" references, expected at least 4: the storage slot does not hold it");
+				} else {
+					renderer_id = renderer->get_instance_id();
+				}
+			}
+		}
+		if (renderer_id.is_valid()) {
+			free_node(tree, world_node, how);
+			CHECK_MESSAGE(!director->has_shared_world_for_scenario(scenario), what,
+					": the SharedWorld outlived the level's GaussianSplatWorld3D (#1700)");
+			CHECK_MESSAGE(!object_alive(renderer_id), what, ": the shared renderer outlived the level's GaussianSplatWorld3D (#1700)");
+		} else {
+			free_node(tree, world_node, FreeHow::DETACH_FIRST);
+		}
+		world.unref();
+		free_node(tree, level, FreeHow::DETACH_FIRST);
+		if (scenario.is_valid()) { director->teardown_world_for_scenario(scenario); }
+	}
+	if (owned_director) { memdelete(owned_director); }
+}
+
+TEST_CASE("[GaussianSplatting][Lifetime][World][SceneTree][RequiresGPU] #1700: freeing one of two sibling nodes inside the tree keeps the world for the other, which still draws") {
+	using namespace Lifetime1700;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	LIFETIME_1700_STORAGE();
+	SceneTree *tree = SceneTree::get_singleton();
+	GaussianSplatSceneDirector *owned_director = GaussianSplatSceneDirector::get_singleton() ? nullptr : memnew(GaussianSplatSceneDirector);
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+
+	for (FreeHow how : { FreeHow::QUEUE_FREE, FreeHow::MEMDELETE }) {
+		const String what = free_how_name(how);
+		SubViewport *level = nullptr;
+		LocalVector<GaussianSplatNode3D *> objects;
+		RID scenario;
+		ObjectID renderer_id;
+		const String failure = build_and_draw_level(tree, target, 2, level, objects, scenario, renderer_id);
+		if (!failure.is_empty()) {
+			FAIL_CHECK(what, ": ", failure);
+		} else {
+			GaussianSplatNode3D *survivor = objects[1];
+			free_node(tree, objects[0], how);
+			CHECK_MESSAGE(director->has_shared_world_for_scenario(scenario), what, ": freeing one sibling dropped the world of the other");
+			{
+				// Scoped: a Ref held across the last free would keep the world (see the script-held case below).
+				const Ref<GaussianSplatRenderer> renderer = survivor->get_renderer();
+				const bool same_renderer = renderer.is_valid() && renderer->get_instance_id() == renderer_id;
+				CHECK_MESSAGE(same_renderer, what, ": the surviving sibling lost or changed its shared renderer");
+				if (renderer.is_valid()) {
+					View view(target);
+					for (int frame = 0; frame < 3; ++frame) {
+						tree->process(0.0);
+						if (!target.clear_to_black()) { FAIL_CHECK("the present target could not be cleared"); break; }
+						renderer->render_scene_instance(&view.render);
+						end_frame(renderer);
+						const String at = vformat("%s, survivor frame %d", what, frame);
+						CHECK_MESSAGE(target.count_lit_pixels() > 0, at, ": the surviving sibling no longer draws");
+						CHECK_MESSAGE(renderer->get_sorting_state().sorted_splat_count == 4, at, ": sorted ",
+								renderer->get_sorting_state().sorted_splat_count, ", expected the survivor's 4 splats");
+					}
+				}
+			}
+			// The survivor is now the last node: freeing it the same way must take the world with it.
+			free_node(tree, survivor, how);
+			CHECK_MESSAGE(!director->has_shared_world_for_scenario(scenario), what, ": the SharedWorld outlived the last sibling (#1700)");
+			CHECK_MESSAGE(!object_alive(renderer_id), what, ": the renderer outlived the last sibling (#1700)");
+		}
+		if (level) { free_node(tree, level, FreeHow::DETACH_FIRST); }
+		if (scenario.is_valid()) { director->teardown_world_for_scenario(scenario); }
+	}
+	if (owned_director) { memdelete(owned_director); }
+}
+
+TEST_CASE("[GaussianSplatting][Lifetime][World][SceneTree][RequiresGPU] #1700: a renderer Ref held by a script keeps the renderer and its world after the last node is freed inside the tree") {
+	using namespace Lifetime1700;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	LIFETIME_1700_STORAGE();
+	SceneTree *tree = SceneTree::get_singleton();
+	GaussianSplatSceneDirector *owned_director = GaussianSplatSceneDirector::get_singleton() ? nullptr : memnew(GaussianSplatSceneDirector);
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+
+	SubViewport *level = nullptr;
+	LocalVector<GaussianSplatNode3D *> objects;
+	RID scenario;
+	ObjectID renderer_id;
+	const String failure = build_and_draw_level(tree, target, 1, level, objects, scenario, renderer_id);
+	if (!failure.is_empty()) {
+		FAIL_CHECK(failure);
+	} else {
+		// What a script's `var r = node.get_renderer()` holds.
+		Ref<GaussianSplatRenderer> held = objects[0]->get_renderer();
+		free_node(tree, objects[0], FreeHow::QUEUE_FREE);
+		CHECK_MESSAGE(director->has_shared_world_for_scenario(scenario), "a renderer held by a script lost its SharedWorld");
+		CHECK_MESSAGE(director->get_shared_renderer(level->find_world_3d().ptr()) == held,
+				"the director no longer hands out the renderer the script holds");
+		// Once the holder lets go, the next prune of the scenario reclaims both (nothing in the engine runs that prune on
+		// its own when a script drops its Ref; this case only pins that holding keeps them).
+		held.unref();
+		director->try_prune_world_if_unused(scenario);
+		CHECK_FALSE(director->has_shared_world_for_scenario(scenario));
+		CHECK_FALSE(object_alive(renderer_id));
+	}
+	if (level) { free_node(tree, level, FreeHow::DETACH_FIRST); }
+	if (scenario.is_valid()) { director->teardown_world_for_scenario(scenario); }
+	if (owned_director) { memdelete(owned_director); }
+}
+
+// #1700 on the device: three levels, each with its own World3D and two nodes, freed node by node with queue_free(); the
+// device's buffer and texture bytes must come back to the baseline after each level, so nothing grows per level. The arm
+// that frees the level root instead (its nodes see EXIT_TREE before PREDELETE) must stay at the baseline too. The baseline
+// is taken after a warm-up level freed by its root, so first-use allocations outside the renderer are inside it.
+TEST_CASE("[GaussianSplatting][Lifetime][World][SceneTree][RequiresGPU] #1700: levels with their own World3D freed node by node return the device to its baseline every cycle") {
+	using namespace Lifetime1700;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	LIFETIME_1700_STORAGE();
+	SceneTree *tree = SceneTree::get_singleton();
+	GaussianSplatSceneDirector *owned_director = GaussianSplatSceneDirector::get_singleton() ? nullptr : memnew(GaussianSplatSceneDirector);
+	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+	LocalVector<RID> scenarios;
+
+	enum class Arm { ROOT, NODE_BY_NODE };
+	struct Cycle {
+		Arm arm;
+		const char *name;
+		bool measured;
+	};
+	const Cycle cycles[] = {
+		{ Arm::ROOT, "warm-up, level root freed", false },
+		{ Arm::NODE_BY_NODE, "cycle 1, node by node", true },
+		{ Arm::NODE_BY_NODE, "cycle 2, node by node", true },
+		{ Arm::NODE_BY_NODE, "cycle 3, node by node", true },
+		{ Arm::ROOT, "control, level root freed", true },
+	};
+	uint64_t baseline_buffers = 0;
+	uint64_t baseline_textures = 0;
+	for (const Cycle &cycle : cycles) {
+		SubViewport *level = nullptr;
+		LocalVector<GaussianSplatNode3D *> objects;
+		RID scenario;
+		ObjectID renderer_id;
+		const String failure = build_and_draw_level(tree, target, 2, level, objects, scenario, renderer_id);
+		if (scenario.is_valid()) { scenarios.push_back(scenario); }
+		if (!failure.is_empty()) {
+			FAIL_CHECK(String(cycle.name), ": ", failure);
+			if (level) { free_node(tree, level, FreeHow::DETACH_FIRST); }
+			break;
+		}
+		const uint64_t drawn_buffers = rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS);
+		if (cycle.arm == Arm::NODE_BY_NODE) {
+			for (GaussianSplatNode3D *object : objects) { free_node(tree, object, FreeHow::QUEUE_FREE); }
+			free_node(tree, level, FreeHow::QUEUE_FREE);
+		} else {
+			free_node(tree, level, FreeHow::QUEUE_FREE);
+		}
+		CHECK_MESSAGE(!director->has_shared_world_for_scenario(scenario), String(cycle.name), ": the level's SharedWorld outlived the level (#1700)");
+		CHECK_MESSAGE(!object_alive(renderer_id), String(cycle.name), ": the level's renderer outlived the level (#1700)");
+		if (!cycle.measured) {
+			// The warm-up must free its renderer as well (checked above), or the baseline would carry it. A fixed lower bound
+			// of real frames carries its frees out; anything still retiring later only lowers the counters below the
+			// baseline, which the measured cycles accept.
+			for (int frame = 0; frame < 8; ++frame) {
+				tree->process(0.0);
+				TestGaussianSplatting::gs_end_real_frame(rd);
+			}
+			baseline_buffers = rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS);
+			baseline_textures = rd->get_memory_usage(RenderingDevice::MEMORY_TEXTURES);
+			MESSAGE("#1700 baseline after the warm-up: ", int64_t(baseline_buffers), " buffer B, ", int64_t(baseline_textures),
+					" texture B; the warm-up level drew with ", int64_t(drawn_buffers), " buffer B");
+			continue;
+		}
+		CHECK_MESSAGE(drawn_buffers > baseline_buffers, String(cycle.name), ": the level allocated no device buffers, so a leak could not be seen");
+		const String settled = pump_until_device_bytes_at(baseline_buffers, baseline_textures, cycle.name);
+		CHECK_MESSAGE(settled.is_empty(), settled);
+		MESSAGE("#1700 ", String(cycle.name), ": drew with ", int64_t(drawn_buffers), " buffer B, left ",
+				int64_t(rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS)) - int64_t(baseline_buffers), " buffer B and ",
+				int64_t(rd->get_memory_usage(RenderingDevice::MEMORY_TEXTURES)) - int64_t(baseline_textures),
+				" texture B above the baseline");
+	}
+	for (const RID &scenario : scenarios) { director->teardown_world_for_scenario(scenario); }
+	if (owned_director) { memdelete(owned_director); }
 }
 
 } // namespace TestHlodPresentTarget

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GaussianSplatRayQueryParameters3D" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Parameters of [method GaussianSplatSceneDirector.intersect_ray].
+	</brief_description>
+	<description>
+		Describes one ray query against the splat objects and the splat world of a [World3D]. Change the properties and reuse the object for the next query.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="create" qualifiers="static">
+			<return type="GaussianSplatRayQueryParameters3D" />
+			<param index="0" name="from" type="Vector3" />
+			<param index="1" name="to" type="Vector3" />
+			<param index="2" name="pick_mask" type="int" default="4294967295" />
+			<param index="3" name="exclude" type="Node[]" default="Array[Node]([])" />
+			<description>
+				Returns a new, pre-configured parameters object.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="alpha_threshold" type="float" setter="set_alpha_threshold" getter="get_alpha_threshold" default="0.5">
+			The opacity that the splats along the ray must reach together, front to back, to count as a hit. Clamped to the range from [code]0.01[/code] to [code]0.99[/code]. Lower values make thin or translucent objects easier to hit.
+		</member>
+		<member name="exclude" type="Node[]" setter="set_exclude" getter="get_exclude" default="Array[Node]([])">
+			The [GaussianSplatNode3D] and [GaussianSplatWorld3D] nodes that the ray passes through. Only the listed nodes are excluded, not their children.
+		</member>
+		<member name="from" type="Vector3" setter="set_from" getter="get_from" default="Vector3(0, 0, 0)">
+			The start of the ray, in global coordinates.
+		</member>
+		<member name="pick_mask" type="int" setter="set_pick_mask" getter="get_pick_mask" default="4294967295">
+			The ray only sees nodes whose [member GaussianSplatNode3D.pick_layer] or [member GaussianSplatWorld3D.pick_layer] shares a bit with this mask. All others are passed through and do not cover anything.
+		</member>
+		<member name="to" type="Vector3" setter="set_to" getter="get_to" default="Vector3(0, 0, 0)">
+			The end of the ray, in global coordinates.
+		</member>
+	</members>
+</class>

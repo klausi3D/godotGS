@@ -4,8 +4,62 @@
 		Scene-level coordinator for Gaussian splat rendering.
 	</brief_description>
 	<description>
-		Orchestrates shared, scene-wide concerns across the Gaussian splat nodes in a scene so that per-node work stays minimal.
+		Orchestrates shared, scene-wide concerns across the Gaussian splat nodes in a scene so that per-node work stays minimal. Available as the engine singleton [code]GaussianSplatSceneDirector[/code].
 	</description>
 	<tutorials>
 	</tutorials>
+	<methods>
+		<method name="intersect_ray">
+			<return type="bool" />
+			<param index="0" name="world_3d" type="World3D" />
+			<param index="1" name="parameters" type="GaussianSplatRayQueryParameters3D" />
+			<param index="2" name="result" type="GaussianSplatRayQueryResult3D" />
+			<description>
+				Finds the first [GaussianSplatNode3D] or [GaussianSplatWorld3D] along a ray and writes it to [param result]. Returns [code]true[/code] on a hit. No collision shapes are needed.
+				[codeblock]
+				var query = GaussianSplatRayQueryParameters3D.create(from, to)
+				var result = GaussianSplatRayQueryResult3D.new()
+				if GaussianSplatSceneDirector.intersect_ray(get_world_3d(), query, result):
+				    print(result.collider, result.position)
+				[/codeblock]
+				The opacity of the splats is added up front to back across all objects and the splat world. The ray hits where the sum reaches [member GaussianSplatRayQueryParameters3D.alpha_threshold], so a single faint splat does not block it, but dense fog does. Each splat counts as drawn: with the renderer's [code]opacity_multiplier[/code] (which a [GaussianSplatWorld3D] in the same world sets from its [member GaussianSplatWorld3D.rendering/opacity]) and without the splats that the project setting [code]rendering/gaussian_splatting/culling/alpha_clip[/code] drops.
+				The query runs on the CPU and uses the current transforms, visibility, opacity and [member GaussianSplatNode3D.splat_asset], including changes made in the same frame: a node moved or given another asset is hit where and as it is now, before the next frame draws it. Cameras do not matter: objects off screen or beyond [member GaussianSplatNode3D.quality/max_render_distance] are found too. Nodes that are hidden, outside the tree or fully transparent are not.
+				The first ray that comes near an object after its splats were loaded or changed builds a search structure for them. This takes time in proportion to the number of splats and can drop a frame for large objects. Call [method prepare_ray_query] while loading to avoid that. Nodes that share a [GaussianSplatAsset] share the structure.
+				[b]Splat worlds:[/b] The splats of a [GaussianSplatWorld3D] with an HLOD tree are tested at full detail, region by region. The regions are kept in a CPU cache, whose size the project setting [code]rendering/gaussian_splatting/ray_query/world_cache_mb[/code] limits (64 MiB at most). The query never waits for a file: if a region on the ray is not in the cache, the query asks for it in the background, answers without it and sets [member GaussianSplatRayQueryResult3D.partial] to [code]true[/code]. Repeat the query in a later frame for the complete answer, or load the surroundings first with [method prepare_ray_query_region].
+				[b]Limits:[/b]
+				- A world without an HLOD tree, or with a transform that is not uniformly scaled, is not tested. An object behind a wall of such a world is still returned, with [member GaussianSplatRayQueryResult3D.partial] set to [code]true[/code].
+				- The world is tested with its original splats. From afar the renderer draws a coarser version, so the outline on screen can differ slightly from the one that is hit.
+				- Wind and sphere effectors are not seen. An object or the world is hit where it would be without them, and what an effector dissolved can still be hit.
+				- Meshes and physics bodies are not tested. Compare [member GaussianSplatRayQueryResult3D.distance] with the result of [method PhysicsDirectSpaceState3D.intersect_ray].
+				[b]Note:[/b] Call this method on the main thread only.
+			</description>
+		</method>
+		<method name="prepare_ray_query">
+			<return type="void" />
+			<param index="0" name="world_3d" type="World3D" />
+			<description>
+				Builds the search structures that [method intersect_ray] needs for every [GaussianSplatNode3D] in [param world_3d], including hidden ones. Structures that are still valid are kept. The method returns when all of them are built, so call it while loading, after the nodes were added to the tree.
+				[b]Note:[/b] Call this method on the main thread only.
+			</description>
+		</method>
+		<method name="prepare_ray_query_region">
+			<return type="int" enum="Error" />
+			<param index="0" name="world_3d" type="World3D" />
+			<param index="1" name="region" type="AABB" />
+			<description>
+				Loads the part of the splat world in [param region] (in global coordinates) that [method intersect_ray] needs, for example around a spawn point. The work runs in the background. Call the method once per frame until it no longer returns [constant ERR_BUSY]:
+				- [constant OK]: everything is loaded, or [param world_3d] has no splat world.
+				- [constant ERR_BUSY]: still loading.
+				- [constant ERR_OUT_OF_MEMORY]: the region does not fit into the cache ([code]rendering/gaussian_splatting/ray_query/world_cache_mb[/code]). Choose a smaller one.
+				- [constant ERR_FILE_CANT_READ]: some of it could not be read. The rest is loaded.
+				- [constant ERR_UNAVAILABLE]: the world has no HLOD tree, or its transform is not uniformly scaled.
+				A loaded region stays in the cache until other regions or rays need its space. Only one region loads at a time: asking for another one replaces a region that is still loading.
+				[codeblock]
+				while GaussianSplatSceneDirector.prepare_ray_query_region(get_world_3d(), region) == ERR_BUSY:
+				    await get_tree().process_frame
+				[/codeblock]
+				[b]Note:[/b] Call this method on the main thread only.
+			</description>
+		</method>
+	</methods>
 </class>

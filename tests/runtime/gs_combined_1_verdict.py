@@ -86,6 +86,8 @@ STALE_CODE = "stale:frame_serial"
 # ADR 9.3 thresholds. They are the spec; tests pin them so a change is a diff.
 A4_TOLERANCE = 3.0 / 255.0
 A5_TOLERANCE_PX = 0.5
+A6_DISTANCE_TOLERANCE_M = 0.01  # Both sides name one splat's nearest point on the ray; this covers float32 at 40 m.
+A6_FENCE_SHARE = 0.9  # Below it other surfaces mix into the pixel and its chromaticity names no single one.
 A4_PROBES = 8
 # A probe whose CPU reference is undefined (coplanar layers, a third layer on the ray)
 # is excluded; a frame counts towards A4 coverage only with this many defined probes.
@@ -139,7 +141,7 @@ ASSERTIONS: Tuple[Tuple[str, str, int, str], ...] = (
     ("S2", "shadows", FAMILY_MIN_FRAMES, "mesh floor under a splat object: receiver ROI luminance ratio <= 0.6"),
     ("S3", "shadows", FAMILY_MIN_FRAMES, "splat ground under a mesh: receiver ROI luminance ratio <= 0.6"),
     ("S4", "shadows", FAMILY_MIN_FRAMES, "splat object over the splat world: receiver ROI luminance ratio <= 0.6"),
-    ("B1", "budget", FAMILY_MIN_FRAMES, "ledger sum equals device allocation within 2 %, within budget, silent_truncation_frames == 0"),
+    ("B1", "budget", FAMILY_MIN_FRAMES, "ledger sum equals the device allocation less Godot's measured baseline within 2 %, within budget, silent_truncation_frames == 0"),
     ("T1", "stability", FROZEN_SEGMENT_FRAMES, "120-frame frozen segment, TAA off: 0 frames differ from the first; input digests equal"),
     ("P1", "performance", FAMILY_MIN_FRAMES, "frame-coherent p95 against GR-15 (report-only)"),
     ("P2", "performance", FAMILY_MIN_FRAMES, "frame-coherent p99 against GR-15 (report-only)"),
@@ -479,7 +481,88 @@ def _eval_a6(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
         codes.append("value:pick_hit_target_off_cursor")
     if partial and pick.get("ray_region_resident") is not False:
         codes.append("value:pick_partial_in_resident_region")
+    if under and hit is not None:
+        codes.extend(_pick_image_codes(pick, hit, record))
+    codes.extend(_pick_world_codes(pick, hit, partial, record))
     return codes
+
+
+def _pick_world_codes(pick: Dict[str, Any], hit: Any, partial: bool, record: Dict[str, Any]) -> List[str]:
+    """The splat world is part of the answer (#1703).
+
+    Variant B's world has an HLOD tree and is loaded for rays during the warm-up, so every answer must be complete. A
+    complete answer must name the node and the distance of the harness's own front-to-back sum over the objects' and the
+    world's splats. Variant A pins the chunk route, whose world is never tested: there every ray into the world is partial.
+    """
+    codes: List[str] = []
+    if record.get("variant") == "B" and pick.get("world_splats_on_cpu") is not True:
+        codes.append("value:pick_world_not_loaded")
+    reference = pick.get("reference_hit")
+    if not isinstance(reference, dict) or not isinstance(reference.get("known"), bool):
+        return codes + ["missing:pick_reference_hit"]
+    if partial:
+        return codes
+    if not reference["known"]:
+        return codes + ["missing:pick_reference_hit"]
+    expected, share = _number(reference.get("distance")), _number(reference.get("fence_share"))
+    if expected is None or share is None or not isinstance(reference.get("key"), str):
+        return codes + ["nan_or_type:pick_reference_hit"]
+    if hit != reference["key"]:
+        return codes + ["value:pick_wrong_first_hit"]
+    distance = _number(pick.get("hit_distance"))
+    if distance is None:
+        return codes + ["missing:pick_hit_distance"]
+    if abs(distance - expected) > A6_DISTANCE_TOLERANCE_M:
+        codes.append("value:pick_distance_off")
+    # The image's own witness for the world: where (almost) only the fence is seen, the pixel has the fence's colour.
+    if hit == pick.get("world_key") and share >= A6_FENCE_SHARE:
+        objects = record.get("objects")
+        palette = objects.get("pick_colors") if isinstance(objects, dict) else None
+        fence, rgb = record.get("world_fence_color"), pick.get("cursor_rgb")
+        if not isinstance(palette, dict) or not isinstance(fence, list) or not isinstance(rgb, list) or len(rgb) != 3:
+            return codes + ["missing:pick_world_colors"]
+        pixel = _chroma(rgb)
+        if pixel is None or any(math.dist(pixel, _chroma(c)) <= math.dist(pixel, _chroma(fence)) for c in palette.values()):
+            codes.append("value:pick_world_hit_disagrees_with_image")
+    return codes
+
+
+def _chroma(rgb: Sequence[float]) -> Optional[Tuple[float, float, float]]:
+    total = sum(rgb)
+    if not total > 0:
+        return None
+    return (rgb[0] / total, rgb[1] / total, rgb[2] / total)
+
+
+def _pick_image_codes(pick: Dict[str, Any], hit: Any, record: Dict[str, Any]) -> List[str]:
+    """The drawn frame must show the hit object's colour at the cursor.
+
+    The answer and the CPU reference (target_under_cursor) share one model of the splats, so they can agree on a wrong
+    object. The cursor pixel is independent of both: its chromaticity must be nearest to the colour of the hit
+    object's asset among all the scene's asset colours. Brightness (light, shadow) does not change chromaticity. It
+    tells assets apart, not two objects of the same asset.
+    """
+    objects = record.get("objects")
+    colors = objects.get("pick_colors") if isinstance(objects, dict) else None
+    if not isinstance(colors, dict) or not colors:
+        return ["missing:pick_colors"]
+    rgb = pick.get("cursor_rgb")
+    if not isinstance(rgb, list) or len(rgb) != 3 or any(_number(v) is None for v in rgb):
+        return ["missing:pick_cursor_rgb"]
+    hit_color = colors.get(hit)
+    if not isinstance(hit_color, list) or len(hit_color) != 3:
+        return ["value:pick_hit_unknown_object"]
+    pixel = _chroma(rgb)
+    if pixel is None:
+        return ["value:pick_hit_disagrees_with_image"]
+    palette = {tuple(c) for c in colors.values() if isinstance(c, list) and len(c) == 3}
+    def distance(color: Sequence[float]) -> float:
+        reference = _chroma(color)
+        return math.inf if reference is None else math.dist(pixel, reference)
+    nearest = min(palette, key=distance)
+    if distance(nearest) < distance(hit_color) or distance(hit_color) == math.inf:
+        return ["value:pick_hit_disagrees_with_image"]
+    return []
 
 
 def _pick_opportunities(frames: Sequence[Dict[str, Any]], fresh: Sequence[bool]) -> int:
@@ -600,16 +683,67 @@ def _make_s_eval(setup_id: str) -> FrameEval:
     return _eval
 
 
-def _eval_b1(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str]]:
+def b1_baseline(record: Dict[str, Any]) -> Tuple[Optional[float], List[str]]:
+    """Godot's own device buffers, measured in this run before the first splat node (owner decision 2026-12-14).
+
+    Returns the bytes, or None with the reasons the measurement cannot be used. Splat memory alive while it was
+    measured would be subtracted from the device side and hide itself, so any splat node or renderer refuses it. The
+    renderer check is itself checked: the same monitor must have read 1 once the splats were there. What this cannot
+    see is a splat buffer that no node and no renderer owns.
+    """
+    base = record.get("device_baseline")
+    if not isinstance(base, dict):
+        return None, ["missing:device_baseline"]
     codes: List[str] = []
+    msec, bound = _number(base.get("msec")), _number(base.get("timeout_msec"))
+    if base.get("stable") is not True or msec is None or bound is None or msec > bound:
+        codes.append("invalid:device_baseline_not_settled")
+    nodes, alive = _number(base.get("splat_nodes")), _number(base.get("splat_renderer_alive"))
+    if nodes is None or alive is None or _number(base.get("splat_renderer_alive_with_splats")) != 1:
+        codes.append("missing:device_baseline_route_check")
+    if (nodes is not None and nodes != 0) or (alive is not None and alive != 0):
+        codes.append("invalid:device_baseline_with_live_route")
+    value = _number(base.get("buffer_bytes"))
+    if value is None:
+        codes.append("missing:device_baseline_bytes")
+    elif value <= 0:
+        codes.append("value:device_baseline<=0")
+    return (None if codes else value), codes
+
+
+def _b1_detail(record: Dict[str, Any], frames, fresh) -> Dict[str, Any]:
+    """The B1 numbers of the fresh frame with the largest unexplained rest. A refused baseline is shown, with no rest."""
+    usable, _codes = b1_baseline(record)
+    base = record.get("device_baseline")
+    raw = _number(base.get("buffer_bytes")) if isinstance(base, dict) else None
+    worst: Dict[str, Any] = {"device_bytes": None, "baseline_bytes": raw, "ledger_bytes": None, "unexplained_bytes": None}
+    for frame, ok in zip(frames, fresh):
+        if not ok:
+            continue
+        ledger, lcode = _stat_number(frame, "ledger_bytes")
+        device, dcode = _stat_number(frame, "device_allocated_bytes")
+        if lcode or dcode:
+            continue
+        rest = None if usable is None else device - usable - ledger
+        if worst["device_bytes"] is None or (rest is not None and abs(rest) > abs(worst["unexplained_bytes"])):
+            worst.update(device_bytes=device, ledger_bytes=ledger, unexplained_bytes=rest)
+    return worst
+
+
+def _eval_b1(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str]]:
+    baseline, codes = b1_baseline(record)
     ledger, lcode = _stat_number(frame, "ledger_bytes")
     device, dcode = _stat_number(frame, "device_allocated_bytes")
     budget, bcode = _stat_number(frame, "ledger_budget_bytes")
     for c in (lcode, dcode, bcode):
         if c:
             codes.append(c)
-    if not (lcode or dcode):
-        if device <= 0 or abs(ledger - device) > B1_LEDGER_TOLERANCE * device:
+    if not dcode and baseline is not None and baseline >= device:
+        codes.append("value:device_baseline>=device")
+    elif not (lcode or dcode) and baseline is not None:
+        # 2 % of the splat share, so the tolerance does not grow with Godot's buffers.
+        share = device - baseline
+        if abs(ledger - share) > B1_LEDGER_TOLERANCE * share:
             codes.append("value:ledger_vs_device")
     if not (lcode or bcode) and ledger > budget:
         codes.append("value:ledger_over_budget")
@@ -848,6 +982,8 @@ def evaluate_assertions(record: Dict[str, Any], log_text: Optional[str]) -> Dict
             evaluated, codes, detail = _eval_v1(record, frames, fresh)
         else:  # pragma: no cover - registry and dispatch are tested to match
             raise AssertionError(aid)
+        if aid == "B1":
+            detail.update(_b1_detail(record, frames, fresh))
         if aid == "A3":
             codes = sorted(set(codes) | set(_log_codes(log_text)))
         if aid == "A6":
@@ -1160,6 +1296,11 @@ def markdown_table(verdicts: Sequence[Dict[str, Any]]) -> str:
         fr = v.get("freshness") or {}
         lines.append(f"Variant {v['variant']}: fresh frames {fr.get('fresh_frames')}/{fr.get('required')} "
                      f"(serial {fr.get('serial_key')}, stale {fr.get('stale_frames')})")
+        b1 = v["assertions"]["B1"]["detail"]
+        shown = {k: "missing" if b1.get(k) is None else f"{b1[k]:.0f}"
+                 for k in ("device_bytes", "baseline_bytes", "ledger_bytes", "unexplained_bytes")}
+        lines.append(f"Variant {v['variant']}: B1 device {shown['device_bytes']} B - Godot baseline {shown['baseline_bytes']} B "
+                     f"- ledger {shown['ledger_bytes']} B = unexplained {shown['unexplained_bytes']} B")
     return "\n".join(lines)
 
 

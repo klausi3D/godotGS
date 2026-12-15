@@ -50,6 +50,18 @@ def captured_p95(m):
     return V.percentile([f["frame_ms"] for f in m["frames"]], .95)
 
 
+def p2_runs(on=(13.0, 13.0, 13.0), off=(12.0, 12.0, 12.0)):
+    """Six constructed runs. Sample 0 of every run is its own, so no two captures are
+    equal; it can only lower the pair's p95 sample set by one of 20 and never sets it."""
+    level = {True: iter(on), False: iter(off)}
+    runs = []
+    for index, (name, dynamics) in enumerate(V.P2_RUNS):
+        run = {"run": name, "dynamics": dynamics, "frames": frames(next(level[dynamics]))}
+        run["frames"][0]["frame_ms"] = 8.0 + index / 8 if dynamics else 16.0 + index / 8
+        runs.append(run)
+    return {"runs": runs}
+
+
 def identity(changed=0):
     return {"arms": [{"divisor": d, "wind_time_scale": 0, "wind_nonzero": True,
                       "hysteresis": "disabled", "settled": True,
@@ -91,7 +103,7 @@ def c1(mismatched=0):
 def record():
     measurements = {
         "P1": p1_captured(),
-        "P2": {"on": frames(13), "off": frames(12)},
+        "P2": p2_runs(),
         "H1": {"settled": True, "nonresident_drawn": 0, "missing_nodes": 0, "expected_nodes": 8},
         "W1": identity(),
         "W2": {"errors_px": [0.1], "samples": 1, "children_displacement_px": 2.0, "distance_fade": 1.0},
@@ -575,18 +587,115 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(self.evaluate(r)["rows"]["P1"]["state"], "PASS")
 
     def test_uncontrolled_rows_need_measurement_proof(self):
-        for row, field in (("P2", "off"), ("L1", "lit_pixels"),
+        for row, field in (("P2", "runs"), ("L1", "lit_pixels"),
                            ("L2", "spot_splat_shadow_pixels"), ("M1", "external_vram_bytes"),
                            ("F3", "single_region_interior_bytes")):
             r = record()
             del r["rows"][row]["measurement"][field]
             self.assertNotIn(self.evaluate(r)["rows"][row]["state"], ("PASS", V.NO_CONTROL_PASS))
+
+    def p2(self, measurement):
         r = record()
-        r["rows"]["P2"]["measurement"]["off"][0]["input_digest"] = "other"
-        self.assertEqual(self.evaluate(r)["rows"]["P2"]["state"], "NOT_RUN")
-        r["rows"]["P2"]["measurement"]["off"] = frames()
-        r["rows"]["P2"]["measurement"]["off"][0]["gpu_frame_valid"] = False
-        self.assertEqual(self.evaluate(r)["rows"]["P2"]["state"], "NOT_RUN")
+        r["rows"]["P2"]["measurement"] = measurement
+        out = self.evaluate(r)["rows"]["P2"]
+        return out["state"], out["measurement"]
+
+    def test_p2_is_the_mean_over_all_nine_pairs(self):
+        # Hand-computed: on 12.5, 14, 13.75 minus off 12, 12.25, 11.5 ms.
+        state, m = self.p2(p2_runs(on=(12.5, 14.0, 13.75), off=(12.0, 12.25, 11.5)))
+        expected = [0.5, 0.25, 1.0, 2.0, 1.75, 2.5, 1.75, 1.5, 2.25]
+        self.assertEqual([(p["on"], p["off"]) for p in m["pairs"]],
+                         [(a, b) for a in ("subject", "dynamics-on-2", "dynamics-on-3")
+                          for b in ("dynamics-off", "dynamics-off-2", "dynamics-off-3")])
+        for pair, value in zip(m["pairs"], expected):
+            self.assertAlmostEqual(pair["overhead_p95_ms"], value, places=9)
+        self.assertAlmostEqual(m["paired_overhead_p95_ms"], 1.5, places=9)  # 13.5 / 9
+        self.assertEqual(sum(v > 1.6 for v in expected), 5)
+        # Away from the limit the state follows the mean, not the best or worst pair.
+        state, m = self.p2(p2_runs(on=(12.5, 13.0, 15.0)))
+        self.assertAlmostEqual(m["paired_overhead_p95_ms"], 1.5, places=9)
+        self.assertEqual(m["pairs_above_limit"], 3)
+        state, m = self.p2(p2_runs(on=(12.5, 13.0, 14.5)))
+        self.assertEqual((state, m["pairs_above_limit"]), (V.NO_CONTROL_PASS, 3))
+        state, m = self.p2(p2_runs(on=(12.5, 13.0, 16.0)))
+        self.assertEqual((state, m["pairs_above_limit"]), ("FAIL", 3))
+
+    def test_p2_limit_is_inclusive_at_exactly_one_and_a_half(self):
+        state, m = self.p2(p2_runs(on=(13.5,) * 3))
+        self.assertEqual((state, m["paired_overhead_p95_ms"], m["pairs_above_limit"]), (V.NO_CONTROL_PASS, 1.5, 0))
+        state, m = self.p2(p2_runs(on=(13.5 + 1 / 1024,) * 3))
+        self.assertEqual((state, m["pairs_above_limit"]), ("FAIL", 9))
+        self.assertLess(m["paired_overhead_p95_ms"], 1.501)
+
+    def test_p2_direction_is_on_minus_off(self):
+        state, m = self.p2(p2_runs(on=(12.0,) * 3, off=(15.0,) * 3))
+        self.assertEqual(state, V.NO_CONTROL_PASS)
+        self.assertLess(m["paired_overhead_p95_ms"], 0)
+        self.assertEqual(self.p2(p2_runs(on=(15.0,) * 3, off=(12.0,) * 3))[0], "FAIL")
+
+    def test_p2_noise_is_reported_and_never_subtracted(self):
+        # Each off run is 1 ms slower on two samples of its own: off/off p95 is 1 ms in
+        # both directions. On is 2 ms above the quiet off level: the pair p95 stays 2 ms.
+        m = p2_runs(on=(14.0,) * 3)
+        off = [r for r in m["runs"] if not r["dynamics"]]
+        for i, run in enumerate(off):
+            for s in (1 + 2 * i, 2 + 2 * i):
+                run["frames"][s]["frame_ms"] = 13.0
+        state, out = self.p2(m)
+        self.assertEqual(len(out["noise_p95_ms"]["off_off"]["values_ms"]), 6)
+        self.assertEqual(len(out["noise_p95_ms"]["on_on"]["values_ms"]), 6)
+        self.assertAlmostEqual(out["noise_p95_ms"]["off_off"]["mean_ms"], 1.0, places=9)
+        self.assertAlmostEqual(out["noise_p95_ms"]["on_on"]["mean_ms"], 0.0, places=9)
+        self.assertAlmostEqual(out["paired_overhead_p95_ms"], 2.0, places=9)
+        self.assertEqual(state, "FAIL")
+
+    def test_p2_never_averages_over_fewer_than_nine_valid_pairs(self):
+        def drop(m): del m["runs"][3]
+        def drop_pair(m): del m["runs"][4:]
+        def empty(m): m["runs"][4].update(frames=[], reason="NOT_RUN: producer did not complete successfully")
+        def short(m): m["runs"][5]["frames"].pop()
+        def digest(m): m["runs"][2]["frames"][7]["input_digest"] = "other"
+        def sample(m): m["runs"][3]["frames"][7]["sample"] = 99
+        def gpu(m): m["runs"][1]["frames"][0]["gpu_frame_valid"] = False
+        def same_name(m): m["runs"][4] = copy.deepcopy(m["runs"][2])
+        def same_capture(m): m["runs"][4]["frames"] = copy.deepcopy(m["runs"][2]["frames"])
+        def same_off_capture(m): m["runs"][5]["frames"] = copy.deepcopy(m["runs"][1]["frames"])
+        def not_interleaved(m): m["runs"].sort(key=lambda r: not r["dynamics"])
+        def swapped(m):
+            for r in m["runs"]: r["dynamics"] = not r["dynamics"]
+        def seventh(m): m["runs"].append(dict(copy.deepcopy(m["runs"][0]), run="dynamics-on-4"))
+        def unnamed(m): del m["runs"][0]["run"]
+        self.assertEqual(self.p2(p2_runs())[0], V.NO_CONTROL_PASS)
+        for mutate in (drop, drop_pair, empty, short, digest, sample, gpu, same_name, same_capture,
+                       same_off_capture, not_interleaved, swapped, seventh, unnamed):
+            with self.subTest(mutate.__name__):
+                m = p2_runs()
+                mutate(m)
+                state, out = self.p2(m)
+                self.assertEqual(state, "NOT_RUN")
+                self.assertEqual(set(out), {"reason"})
+        m = p2_runs()
+        empty(m)
+        self.assertIn("dynamics-on-3: NOT_RUN: producer did not complete", self.p2(m)[1]["reason"])
+
+    def test_p2_marks_one_run_that_stands_out_without_judging_it(self):
+        self.assertEqual(self.p2(p2_runs())[1]["one_run_stands_out"], [])
+        r = record()
+        r["rows"]["P2"]["measurement"] = p2_runs(on=(12.0, 15.0, 12.0))
+        result = self.evaluate(r)
+        out = result["rows"]["P2"]
+        self.assertEqual(out["state"], V.NO_CONTROL_PASS)  # Mean 1.0: the dilution the mark exists for.
+        self.assertEqual([(s["run"], s["dynamics"]) for s in out["measurement"]["one_run_stands_out"]], [("dynamics-on-2", "on")])
+        self.assertAlmostEqual(out["measurement"]["one_run_stands_out"][0]["versus_nearest_sister_run_ms"], 3.0, places=9)
+        text = V.markdown(result)
+        self.assertIn("**P2 ONE RUN STANDS OUT:** dynamics-on-2 differs from the nearer of its two sister runs by +3.000 ms", text)
+        self.assertIn("P2: mean of nine on/off pairs 1.000 ms (limit 1.5 ms); pairs 0.000, 0.000, 0.000, 3.000, 3.000, 3.000, "
+                      "0.000, 0.000, 0.000; 3 of 9 above the limit.", text)
+        self.assertIn("not subtracted: off/off 0.000 ms, on/on ", text)
+        # A slow off run hides overhead; it is marked as well.
+        marked = self.p2(p2_runs(off=(12.0, 12.0, 14.0)))[1]["one_run_stands_out"]
+        self.assertEqual([(s["run"], s["dynamics"]) for s in marked], [("dynamics-off-3", "off")])
+        self.assertNotIn("STANDS OUT", V.markdown(self.evaluate()))
 
     def test_r1_skipped_level_never_passes(self):
         # PR #1532 review: a level the sweep never reached must stay missing coverage.

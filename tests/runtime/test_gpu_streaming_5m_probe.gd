@@ -403,7 +403,7 @@ func _run_tier(name: String, size: int) -> Dictionary:
         "diagnostics_categories": diagnostics_categories,
         "last_data_source": String(last_stats.get("data_source", "")),
         "last_visible_splats": _read_int(last_stats, ["visible_after_culling", "visible_splats", "cull_cpu_visible_count"]),
-        "last_total_splats": _read_int(last_stats, ["total_splats", "uploaded_splat_count", "buffer_manager_count"]),
+        "last_total_splats": _read_int(last_stats, ["total_splats", "uploaded_splat_count"]),
         "last_sort_avg_ms": _read_float(last_stats, ["gpu_sorter_avg_sort_ms", "gpu_sorter_avg_sort_time_ms"])
     }
     # World-backed setup that succeeds at apply_world() but never publishes

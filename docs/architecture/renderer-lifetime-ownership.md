@@ -81,8 +81,7 @@ GaussianSplatRenderer                               renderer/gaussian_splat_rend
 ├── shadow_blit_state (ShadowBlitState)
 ├── render_thread_dispatcher (std::unique_ptr<IRenderThreadDispatcher>)
 ├── resource_orchestrator (RenderResourceOrchestrator)
-│   ├── resource_state (ResourceState)              ── Ref<GPUBufferManager> buffer_manager,
-│   │                                                  deletion_queue, 8 instance-pipeline buffers,
+│   ├── resource_state (ResourceState)              ── deletion_queue, 8 instance-pipeline buffers,
 │   │                                                  5 resident_* contract buffers
 │   └── pipeline_state (GaussianSplatRenderer::PipelineState) ── gaussian_shader(_version/_source)
 ├── data orchestrator (RenderDataOrchestrator)
@@ -251,7 +250,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      (`shader_source`, `shader`, `shader_owner`, `pipeline_cache`, `sampler`, `sampler_owner`).
      The shadow output compositor went with the canonical shadow pass (one-route PR-2); since then only a
      test-build forcing control blits a shadow depth.
-   - In `RenderResourceOrchestrator`: `ResourceState`. It holds `buffer_manager`, the
+   - In `RenderResourceOrchestrator`: `ResourceState`. It holds the
      `deletion_queue`, eight instance-pipeline buffers (`instance_buffer`,
      `instance_grading_buffer`, `instance_visible_chunk_buffer`, `instance_splat_ref_buffer`,
      `instance_counter_buffer`, `instance_chunk_dispatch_buffer`, `instance_indirect_count_buffer`,
@@ -269,11 +268,10 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      `GaussianSplatSceneDirector::RendererLifecycleOwner::create()`.
    - The constructor eagerly instantiates every `SubsystemState` sub-owner except `rasterizer`,
      including `device_manager`, which it also initializes.
-   - `buffer_manager` is created in the `RenderResourceOrchestrator` constructor and
-     `memory_stream` in the `RenderDataOrchestrator` constructor.
+   - `memory_stream` is created in the `RenderDataOrchestrator` constructor.
    - `tile_renderer_state.renderer` and `rasterizer` are created in
-     `RenderResourceOrchestrator::create_gpu_resources_safe()`, which also initializes
-     `GPUBufferManager` under `GS_STARTUP_SCOPE("gpu_buffer_manager_init")`.
+     `RenderResourceOrchestrator::create_gpu_resources_safe()`, which also builds the sorter and its
+     sort buffers through `refresh_gpu_sorter()`.
 4. **Destroyed where:**
    - `~GaussianSplatRenderer()` runs, in order:
      1. Disconnect the ProjectSettings `settings_changed` handler.
@@ -300,16 +298,15 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
          `unref()` each, in that order.
      12. `sorting_pipeline`: rebind sink and host context, `release_sort_buffers()`,
          `shutdown()`, `unref()`.
-     13. `buffer_manager.unref()`.
-     14. `gpu_sorter->shutdown()`, then `unref()`.
-     15. `_release_resident_contract_buffers()`: frees the five resident contract buffers
+     13. `gpu_sorter->shutdown()`, then `unref()`.
+     14. `_release_resident_contract_buffers()`: frees the five resident contract buffers
          through their recorded owner (an RID with no owner is just nulled), then zeroes the
          atlas counters.
-     16. Only if the device is non-null: `version_free` the gaussian shader, then
+     15. Only if the device is non-null: `version_free` the gaussian shader, then
          `_free_owned_resource()` on the eight instance-pipeline buffers and then the five
          TestData buffers.
-     17. `memdelete(gaussian_shader_source)`.
-     18. `device_manager->shutdown()`, snapshot its counts for the lifetime fixture, then
+     16. `memdelete(gaussian_shader_source)`.
+     17. `device_manager->shutdown()`, snapshot its counts for the lifetime fixture, then
          `unref()`. The device manager is released last.
 
      `painterly_material`, `overflow_auto_tuner`, `rasterizer` and the orchestrators are
@@ -325,9 +322,8 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 6. **Known leak vectors / open gaps:**
    - If the renderer `Ref<>` is leaked (for example through a leaked director),
      `_teardown_resources()` never runs and every sub-owner leaks with it.
-   - When `GPUBufferManager` initialization fails in `create_gpu_resources_safe()`, the
-     orchestrator only marks `buffer_manager_initialized = false`. The partial-allocation
-     rollback is inside `GPUBufferManager::create_buffers()`, which calls `cleanup_buffers()`.
+   - A failed sorter build does not fail `create_gpu_resources_safe()`: `refresh_gpu_sorter()` retries
+     it with its own backoff.
 
 ### RenderDeviceManager
 
@@ -485,10 +481,9 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
    - `GPUBufferManager::DeferredDeletionQueue` is only a nested type. The manager owns no
      instance of it. The only instance is the renderer's `ResourceState::deletion_queue`.
 3. **Created where:**
-   - Instantiated in the `RenderResourceOrchestrator` constructor.
-   - Initialized by `GPUBufferManager::initialize()` from
-     `RenderResourceOrchestrator::create_gpu_resources_safe()`, under
-     `gpu_buffer_manager_init`. `initialize()` first cleans up any existing buffers, then calls
+   - Not by the renderer (#1697): its sort buffers are `GPUSortingPipeline`'s. Only scripts (ClassDB)
+     and the module's tests instantiate the class.
+   - `GPUBufferManager::initialize()` first cleans up any existing buffers, then calls
      `create_buffers()`, which rolls back with `cleanup_buffers()` on a partial failure.
 4. **Destroyed where:**
    - `~GPUBufferManager()` calls `cleanup_buffers()`, which runs:
@@ -499,7 +494,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      5. `_reset_state(true)`.
 
      Steps 3 and 4 run under `ScopedSubmissionLock`.
-   - The renderer drops its reference in `_teardown_resources()`.
    - **Idempotent:** yes (the `_has_allocated_resources()` early return).
 5. **Threading / locking:** allocation and free take `GaussianSplatManager::ScopedSubmissionLock`
    (manager L1).
@@ -753,7 +747,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
   | `module_register` | `initialize_gaussian_splatting_module()` |
   | `manager_construct`, `device_request_primary`, `device_request_shared` | `GaussianSplatManager::GaussianSplatManager()` |
   | `renderer_construct` | `GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *)` |
-  | `gpu_buffer_manager_init` | `RenderResourceOrchestrator::create_gpu_resources_safe()` |
   | `sorter_create_variant` | `RadixSort::create_variant()` |
   | `first_frame_raster_pipeline_create` | `TileRenderer::TileRasterizerStage::dispatch_tile_rasterizer()` |
   | `shader_compile_binning`, `shader_compile_prefix`, `shader_compile_raster` | `ShaderCompilationManager::compile_binning_shaders()` / `compile_prefix_shaders()` / `compile_raster_shaders()` |

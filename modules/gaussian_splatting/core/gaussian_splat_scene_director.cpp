@@ -10,6 +10,8 @@
 #include "../logger/gs_logger.h"
 #include "../logger/gs_debug_trace.h"
 #include "gaussian_splat_manager.h"
+#include "gaussian_splat_ray_query.h"
+#include "gaussian_splat_ray_world_cache.h"
 #include "../renderer/gaussian_gpu_layout.h"
 #include "../renderer/gs_wind_bounds.h"
 #include "../renderer/hlod_world_placement.h"
@@ -448,6 +450,7 @@ GaussianSplatSceneDirector::GaussianSplatSceneDirector() {
     if (!singleton) {
         singleton = this;
     }
+    ray_world_cache = memnew(GaussianSplatRayWorldCache);
     _ensure_deformation_pre_draw_connected();
 }
 
@@ -468,6 +471,12 @@ GaussianSplatSceneDirector::~GaussianSplatSceneDirector() {
     // RIDs, buffers) to be freed.  Without this, each F6 runtime cycle
     // leaks an entire renderer's worth of GPU allocations.
     world_registry.clear();
+    if (ray_index_cache) {
+        memdelete(ray_index_cache);
+        ray_index_cache = nullptr;
+    }
+    memdelete(ray_world_cache);
+    ray_world_cache = nullptr;
     if (singleton == this) {
         singleton = nullptr;
     }
@@ -482,6 +491,9 @@ void GaussianSplatSceneDirector::_on_deformation_frame_pre_draw() {
 }
 
 void GaussianSplatSceneDirector::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("intersect_ray", "world_3d", "parameters", "result"), &GaussianSplatSceneDirector::intersect_ray);
+    ClassDB::bind_method(D_METHOD("prepare_ray_query", "world_3d"), &GaussianSplatSceneDirector::prepare_ray_query);
+    ClassDB::bind_method(D_METHOD("prepare_ray_query_region", "world_3d", "region"), &GaussianSplatSceneDirector::prepare_ray_query_region);
 }
 
 GaussianSplatSceneDirector::SharedWorld *GaussianSplatSceneDirector::_get_or_create_world_for_scenario(const RID &p_scenario, bool p_require_renderer,
@@ -569,6 +581,26 @@ GaussianSplatSceneDirector::SharedWorld *GaussianSplatSceneDirector::_get_world_
 		return nullptr;
 	}
 	return _get_or_create_world(world, true, r_deferred_work);
+}
+
+// #1700: an update or an unregister acts only on an existing record, and a record lives in an existing SharedWorld, so
+// these paths must never create one. _get_world_for_instance() did: a node freed inside the tree runs PREDELETE (which
+// unregisters it and may prune its world) before EXIT_TREE, and EXIT_TREE then pushed its visibility through
+// update_instance_params(). The lookup re-created the SharedWorld with a fresh renderer, found no record and returned,
+// leaving an empty world and a renderer that no node and no prune would ever reach again. r_in_world reproduces when the
+// old lookup returned a world (the caller's fallback to _find_world_for_instance() runs only when it did not).
+GaussianSplatSceneDirector::SharedWorld *GaussianSplatSceneDirector::_existing_world_for_instance(ObjectID p_node_id, bool &r_in_world) {
+	r_in_world = false;
+	Node3D *node = Object::cast_to<Node3D>(ObjectDB::get_instance(p_node_id));
+	if (!node || !node->is_inside_world()) {
+		return nullptr;
+	}
+	const Ref<World3D> world = node->get_world_3d();
+	if (world.is_null() || !world->get_scenario().is_valid()) {
+		return nullptr;
+	}
+	r_in_world = true;
+	return world_registry.find(world->get_scenario());
 }
 
 GaussianSplatSceneDirector::SharedWorld *GaussianSplatSceneDirector::_find_world_for_instance(ObjectID p_node_id) {
@@ -1342,14 +1374,12 @@ void GaussianSplatSceneDirector::register_instance(ObjectID p_node_id, const Ref
 }
 
 void GaussianSplatSceneDirector::update_instance_transform(ObjectID p_node_id, const Transform3D &p_transform) {
-	// #611: declared before the lock so the apply that
-	// _get_or_create_world_for_scenario may queue (when it lazily creates this
-	// world's renderer) dispatches to the render thread only after world_mutex is
-	// released. See RendererContractWorkQueue in the header for the ordering rules.
-	RendererContractWorkQueue deferred_renderer_work;
+	// #1700: no RendererContractWorkQueue. The lookup below never creates a world or a renderer, so nothing is applied
+	// or released here.
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
-	SharedWorld *world = _get_world_for_instance(p_node_id, &deferred_renderer_work);
-	if (!world) {
+	bool in_world = false;
+	SharedWorld *world = _existing_world_for_instance(p_node_id, in_world); // #1700: never creates one.
+	if (!world && !in_world) {
 		world = _find_world_for_instance(p_node_id);
 	}
 	if (!world) {
@@ -1373,14 +1403,11 @@ void GaussianSplatSceneDirector::update_instance_transform(ObjectID p_node_id, c
 void GaussianSplatSceneDirector::update_instance_scene_effector_filter(ObjectID p_node_id, bool p_enabled,
 		uint32_t p_layer_mask, bool p_scope_filter_present, bool p_scope_filter_valid,
 		ObjectID p_scope_root_id, const LocalVector<ObjectID> &p_scene_tree_ancestor_ids) {
-	// #611: declared before the lock so the apply that
-	// _get_or_create_world_for_scenario may queue (when it lazily creates this
-	// world's renderer) dispatches to the render thread only after world_mutex is
-	// released. See RendererContractWorkQueue in the header for the ordering rules.
-	RendererContractWorkQueue deferred_renderer_work;
+	// #1700: no RendererContractWorkQueue; see update_instance_transform().
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
-	SharedWorld *world = _get_world_for_instance(p_node_id, &deferred_renderer_work);
-	if (!world) {
+	bool in_world = false;
+	SharedWorld *world = _existing_world_for_instance(p_node_id, in_world); // #1700: never creates one.
+	if (!world && !in_world) {
 		world = _find_world_for_instance(p_node_id);
 	}
 	if (!world) {
@@ -1424,14 +1451,11 @@ void GaussianSplatSceneDirector::update_instance_params(ObjectID p_node_id, floa
 		const Vector3 &p_wind_direction, float p_wind_frequency, bool p_visible,
 		bool p_has_desired_residency_hint, int32_t p_desired_residency_hint,
 		float p_effect_position_scale, float p_effect_opacity_scale) {
-	// #611: declared before the lock so the apply that
-	// _get_or_create_world_for_scenario may queue (when it lazily creates this
-	// world's renderer) dispatches to the render thread only after world_mutex is
-	// released. See RendererContractWorkQueue in the header for the ordering rules.
-	RendererContractWorkQueue deferred_renderer_work;
+	// #1700: no RendererContractWorkQueue; see update_instance_transform().
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
-	SharedWorld *world = _get_world_for_instance(p_node_id, &deferred_renderer_work);
-	if (!world) {
+	bool in_world = false;
+	SharedWorld *world = _existing_world_for_instance(p_node_id, in_world); // #1700: never creates one.
+	if (!world && !in_world) {
 		world = _find_world_for_instance(p_node_id);
 	}
 	if (!world) {
@@ -1535,16 +1559,16 @@ void GaussianSplatSceneDirector::set_instance_frustum_culled(ObjectID p_node_id,
 }
 
 void GaussianSplatSceneDirector::unregister_instance(ObjectID p_node_id) {
-	// #611/#628: declared before the lock so both the apply that
-	// _get_or_create_world_for_scenario may queue (when it lazily creates this
-	// world's renderer) and the blocking teardown of any renderer the prune below
-	// frees dispatch/run only after world_mutex is released. The single
-	// RendererContractWorkQueue owns both the deferred work and the release vector
-	// and fixes their relative teardown order internally; see the header.
+	// #611/#628: declared before the lock so the blocking teardown of any renderer
+	// the prune below frees runs only after world_mutex is released. The
+	// RendererContractWorkQueue owns the release vector the prune fills; see the
+	// header. (#1700: the lookup below no longer creates a world, so nothing is
+	// applied here.)
 	RendererContractWorkQueue deferred_renderer_work;
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
-	SharedWorld *world = _get_world_for_instance(p_node_id, &deferred_renderer_work);
-	if (!world) {
+	bool in_world = false;
+	SharedWorld *world = _existing_world_for_instance(p_node_id, in_world); // #1700: never creates one.
+	if (!world && !in_world) {
 		world = _find_world_for_instance(p_node_id);
 	}
 	if (!world) {
@@ -2984,6 +3008,7 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 				world->instance_store.bump_generation();
 			}
 			world->submission_store.mutable_record() = candidate_record;
+			_drop_unused_ray_leaves();
 			committed = true;
 		} else {
 			// Rollback + reject. Queued rather than dispatched inline, because a
@@ -3068,6 +3093,7 @@ void GaussianSplatSceneDirector::release_world_submission(ObjectID p_owner_id) {
 	const GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot restore_state =
 			world->submission_store.get_record().renderer_restore_state;
 	world->submission_store.reset();
+	_drop_unused_ray_leaves();
 	// Alias the queue's owned release vector so the delicate capture-after-prune
 	// logic below reads exactly as the reviewed pre-S6 code did. This is a
 	// reference, not an owning local: it runs no ~GaussianSplatRenderer at scope
@@ -3205,6 +3231,7 @@ void GaussianSplatSceneDirector::teardown_world_for_scenario(const RID &p_scenar
 
 		// Erase the map entry -- last reference holder for everything above.
 		world_registry.erase(p_scenario);
+		_drop_unused_ray_leaves();
 	}
 
 	// world_mutex is released. Drop the renderer's world-submission contract (so it

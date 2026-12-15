@@ -3130,12 +3130,6 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     in.fixed_scratch_bytes = scratch_fixed;
     in.sort_bytes = uint64_t(k) * 24u; // As GPUSortingPipeline::estimate_buffer_bytes without a sorter.
     if (subsystem_state.sorting_pipeline.is_valid()) { subsystem_state.sorting_pipeline->estimate_buffer_bytes(k, in.sort_bytes); }
-    {
-        // Review P-M3: the route's sorter adopts the GPU buffer manager's sort buffers when they exist (the objects-only route
-        // does); they are its SORT bytes then, so F prices them.
-        const SortExternalBufferState external = get_sort_external_buffer_state();
-        if (external.valid) { in.sort_bytes = MAX(in.sort_bytes, uint64_t(external.capacity) * sizeof(uint32_t) * 3u); }
-    }
     // R_F (review P-m6, plan section 2.3): max(the seed at K_res, the demand the frames of this world measured), clamped to
     // the configured cap and, in budget_classes(), to a quarter of G. Pure: the measured demand is read, record_demand is not.
     const uint64_t overlap_seed = gs_hlod_bundle::world_overlap_seed_records(data.leaf_count, int(MIN<uint32_t>(k, INT32_MAX)));
@@ -3781,9 +3775,11 @@ bool GaussianSplatRenderer::test_hlod_validate_splat_budget(int64_t p_splats, St
 #endif
 
 // The category split of the measured device bytes, once the frame is admitted. It only explains the measurement: what it
-// misses stays unattributed, and no admission reads it.
+// misses stays unattributed, and no admission reads it. The sort, the tile buffers and the textures are the live bytes the
+// route's own ledger (RouteOwnedLedger) observed for this frame: an estimate per record left out the sorter's internal
+// buffers and the compositor scratch (GS-COMBINED-1 B1: 18.3 MB of 200.2 MB).
 static void report_hlod_ledger_categories(GaussianRenderFacadeState::ResourceState &p_state, uint32_t p_leaf_count, uint32_t p_parent_count,
-        const TileRenderer &p_tile, uint64_t p_textures, const SortBufferHandles &p_sort, uint64_t p_shadow_caster_bytes) {
+        const TileRenderer &p_tile, uint64_t p_shadow_caster_bytes) {
     DeviceVramLedger &ledger = p_state.device_vram_ledger;
     const uint64_t stride = g_quantization_config.per_chunk_quantization ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian);
     const uint64_t relative_world_records = p_state.hlod_streaming ? uint64_t(p_state.hlod_stream_atlas_records) :
@@ -3792,16 +3788,15 @@ static void report_hlod_ledger_categories(GaussianRenderFacadeState::ResourceSta
     const uint64_t region_bytes = MAX(p_state.hlod_instance_region.records, p_state.hlod_instance_region.reserved_records) * stride;
     const uint64_t bundle_bytes = p_state.hlod_relative.bytes;
     const uint64_t atlas_bytes = pool_bytes + region_bytes;
-    const uint64_t overlap_per_record = p_tile.get_hlod_overlap_bytes_per_record();
+    const RouteOwnedLedger &owned = p_state.hlod_route_ledger;
     ledger.report(DeviceVramLedger::POOL, pool_bytes);
     ledger.report(DeviceVramLedger::INSTANCE_REGION, region_bytes);
     ledger.report(DeviceVramLedger::VIEW, (bundle_bytes > atlas_bytes ? bundle_bytes - atlas_bytes : 0u) +
             p_state.region_override_buffer.bytes() + p_tile.get_region_override_neutral_bytes());
-    ledger.report(DeviceVramLedger::OVERLAP, uint64_t(p_tile.get_allocated_overlap_capacity()) * overlap_per_record);
-    // One sort record costs one overlap record without the sorter's alternate buffer (same key width).
-    ledger.report(DeviceVramLedger::SORT, uint64_t(p_sort.capacity) * (overlap_per_record / 2u));
+    ledger.report(DeviceVramLedger::OVERLAP, owned.live_bytes(RouteOwnedLedger::TILE_BUFFERS));
+    ledger.report(DeviceVramLedger::SORT, owned.live_bytes(RouteOwnedLedger::SORT));
     ledger.report(DeviceVramLedger::HLOD_SCRATCH, p_tile.get_hlod_scratch_live_bytes());
-    ledger.report(DeviceVramLedger::TARGET_TEXTURES, p_textures);
+    ledger.report(DeviceVramLedger::TARGET_TEXTURES, owned.live_bytes(RouteOwnedLedger::TARGET_TEXTURES) + owned.live_bytes(RouteOwnedLedger::COMPOSITOR));
     ledger.report(DeviceVramLedger::OBJECT_ATLAS, p_state.resident_atlas_gaussian_buffer_size);
     ledger.report(DeviceVramLedger::SHADOW_CASTER, p_shadow_caster_bytes);
 }
@@ -5888,12 +5883,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 route_limit - route_bytes)) { return fallback("tile_capacity_warmup_or_memory_limit"); }
     if (!get_hlod_owned_byte_upper_bound(route_bytes) || route_bytes > route_limit) { return fallback("prepared_route_memory_limit"); }
     state.device_vram_ledger.admit_device_bytes(route_bytes);
-    {
-        uint64_t ledger_textures = 0;
-        if (!tile->get_hlod_texture_byte_upper_bound(ledger_textures)) { ledger_textures = 0; } // Attribution only.
-        report_hlod_ledger_categories(state, world.leaves(), world.parents(), *tile.ptr(), ledger_textures, subsystem_state.sorting_pipeline->get_buffer_handles(),
-                splat_shadow_caster ? splat_shadow_caster->get_owned_buffer_bytes() : 0u);
-    }
+    report_hlod_ledger_categories(state, world.leaves(), world.parents(), *tile.ptr(), splat_shadow_caster ? splat_shadow_caster->get_owned_buffer_bytes() : 0u);
     const uint32_t records = tile->get_allocated_overlap_capacity();
     if (records == 0) { return fallback("overlap_capacity_unavailable"); }
     state.hlod_overlap_capacity_records = records;

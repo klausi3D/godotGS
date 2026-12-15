@@ -1150,13 +1150,8 @@ float GaussianSplattingPerformanceMonitors::_get_streaming_bytes_uploaded_mb() c
 }
 
 int GaussianSplattingPerformanceMonitors::_get_streaming_buffer_switches() const {
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer(true);
-    if (!renderer) return -1;
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    if (!snapshot.memory_stream_valid) return -1;
-    const StreamingStats &stats = snapshot.memory_stream_stats;
-    return (int)stats.buffer_switches;
+    // No upload ring on the production route (#1637): not available.
+    return -1;
 }
 
 float GaussianSplattingPerformanceMonitors::_get_streaming_effective_upload_cap_mb_per_frame() const {
@@ -1355,6 +1350,8 @@ int GaussianSplattingPerformanceMonitors::_get_lod_quality_degradation_active() 
 // ============================================================================
 // GPU Memory Stream Monitor Getters (Phase 2)
 // ============================================================================
+// The renderer owns no GaussianMemoryStream (#1637). The monitor names stay registered for tools that read them; what only
+// that ring could measure is -1 (not available), never 0.
 
 float GaussianSplattingPerformanceMonitors::_get_memory_stream_total_bytes_uploaded_mb() const {
     // Retained monitor name: production uploads belong to the persistent atlas.
@@ -1368,76 +1365,31 @@ float GaussianSplattingPerformanceMonitors::_get_memory_stream_total_bytes_downl
 }
 
 int GaussianSplattingPerformanceMonitors::_get_memory_stream_buffer_switches() const {
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer(true);
-    if (!renderer) return -1;
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    if (!snapshot.memory_stream_valid) return -1;
-    const StreamingStats &stats = snapshot.memory_stream_stats;
-    return (int)stats.buffer_switches;
+    return -1;
 }
 
 int GaussianSplattingPerformanceMonitors::_get_memory_stream_stalls() const {
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer(true);
-    if (!renderer) return -1;
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    if (!snapshot.memory_stream_valid) return -1;
-    const StreamingStats &stats = snapshot.memory_stream_stats;
-    return (int)stats.stalls;
+    return -1;
 }
 
 float GaussianSplattingPerformanceMonitors::_get_memory_stream_stall_percent() const {
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer(true);
-    if (!renderer) return -1.0f;
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    if (!snapshot.memory_stream_valid) return -1.0f;
-    const StreamingStats &stats = snapshot.memory_stream_stats;
-    if (stats.total_frames == 0) return 0.0f;
-    return 100.0f * (float)stats.stalls / (float)stats.total_frames;
+    return -1.0f;
 }
 
 int GaussianSplattingPerformanceMonitors::_get_memory_stream_pool_hits() const {
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer(true);
-    if (!renderer) return -1;
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    if (!snapshot.memory_stream_valid) return -1;
-    const StreamingStats &stats = snapshot.memory_stream_stats;
-    return (int)stats.pool_hits;
+    return -1;
 }
 
 int GaussianSplattingPerformanceMonitors::_get_memory_stream_pool_misses() const {
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer(true);
-    if (!renderer) return -1;
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    if (!snapshot.memory_stream_valid) return -1;
-    const StreamingStats &stats = snapshot.memory_stream_stats;
-    return (int)stats.pool_misses;
+    return -1;
 }
 
 float GaussianSplattingPerformanceMonitors::_get_memory_stream_pool_hit_rate_pct() const {
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer(true);
-    if (!renderer) return -1.0f;
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    if (!snapshot.memory_stream_valid) return -1.0f;
-    const StreamingStats &stats = snapshot.memory_stream_stats;
-    uint32_t total = stats.pool_hits + stats.pool_misses;
-    if (total == 0) return 0.0f;
-    return 100.0f * (float)stats.pool_hits / (float)total;
+    return -1.0f;
 }
 
 float GaussianSplattingPerformanceMonitors::_get_memory_stream_peak_memory_mb() const {
-    GaussianSplatRenderer *renderer = _get_active_splat_renderer(true);
-    if (!renderer) return -1.0f;
-    const GaussianSplatRenderer::MonitorStreamingSnapshot snapshot =
-            _streaming_snapshot_for_monitors(renderer);
-    if (!snapshot.memory_stream_valid) return -1.0f;
-    const StreamingStats &stats = snapshot.memory_stream_stats;
-    return stats.peak_memory_mb;
+    return -1.0f;
 }
 
 // ============================================================================

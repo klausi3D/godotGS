@@ -55,6 +55,10 @@ public:
     void set_hidden(bool p_hidden);
     Ref<GaussianSplatRegionOverride> whole_asset();
     void snapshot(LocalVector<RegionOverrideGPU> &r_entries) const;
+    // For the CPU ray query: the same resolution as snapshot(), one region at a time and without building the table.
+    bool is_hidden() const;
+    bool has_overrides() const;
+    float resolve_opacity(int p_region) const;
 };
 
 #endif

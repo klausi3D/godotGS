@@ -28,6 +28,9 @@ const STEP := 1.0 / 60.0
 const VIEW_SIZE := Vector2i(1280, 720)
 const WARMUP_TIMEOUT_MSEC := 240_000
 const RUN_TIMEOUT_MSEC := 900_000
+const BASELINE_TIMEOUT_MSEC := 120_000
+const BASELINE_STABLE_FRAMES := 120
+const RENDERER_ALIVE_MONITOR := "gaussian_splatting/telemetry_active"
 const SCREENSHOT_FRAMES := [0, 100, 199, 240, 300, 399, 450, 599]
 
 # Spec keys (ADR 9.3) first, then the PR1b / renderer counters the verdict also reads.
@@ -57,8 +60,10 @@ const TIMING_KEYS := {
 	"gpu_timing_frames_behind": ["gpu_timing_frames_behind", "timing_frames_behind"],
 }
 const NESTED_STATS := ["production_metrics", "gpu_performance"]
-# Methods a future pick API might be bound as. None is bound today (ADR GR-05, F4).
-const PICK_METHODS := ["pick", "pick_splat", "pick_instance", "raycast_splats"]
+# A6: the target is under the cursor when the splats up to and including its own cover at least this much of the ray.
+const PICK_ALPHA := 0.5
+# Every cursor ray is followed inside this box only: down to below the set ground, which covers it.
+const PICK_WORLD_BOX := AABB(Vector3(-1.5, -0.25, -48.0), Vector3(3.0, 4.0, 52.0))
 
 var _report: GsRuntimeReport
 var _variant_id := ""
@@ -73,8 +78,14 @@ var _sun: DirectionalLight3D
 var _omnis: Array = []
 var _s3_mesh: MeshInstance3D
 var _cursor_px := Vector2.ZERO
+var _world_rays_ready := ERR_UNAVAILABLE  # prepare_ray_query_region()'s last answer for the whole world.
+var _world_ray_splats := []  # [position, scale, opacity, is_fence] of the world splats that reach PICK_WORLD_BOX.
 var _record: Dictionary = {}
 var _out_dir := ""
+# Frame index -> the frame's viewport bytes (ZSTD), filled by worker tasks when the device completed the copy.
+var _captures := {}
+var _captures_mutex := Mutex.new()
+var _capture_tasks: Array[int] = []
 
 
 func _variant() -> String:
@@ -246,7 +257,8 @@ func _build_character() -> void:
 	mi.skeleton = mi.get_path_to(_skeleton)
 
 
-func _build_scene(world_res: GaussianSplatWorld) -> void:
+# The Godot part of the scene: everything but the splats. B1 measures Godot's own device buffers with exactly this.
+func _build_scene() -> void:
 	_scene = Node3D.new()
 	_scene.name = "GsCombined1"
 	get_root().add_child(_scene)
@@ -265,24 +277,6 @@ func _build_scene(world_res: GaussianSplatWorld) -> void:
 	_camera.far = 1500.0
 	_scene.add_child(_camera)
 	_camera.make_current()
-	_world_node = GaussianSplatWorld3D.new()
-	_world_node.name = "World"
-	_world_node.set_auto_apply_on_ready(false)
-	_world_node.world = world_res
-	_scene.add_child(_world_node)
-	_world_node.apply_world()
-	for kind in range(4):
-		_assets.append(Content.build_asset(kind))
-	for i in range(32):
-		var n := GaussianSplatNode3D.new()
-		n.name = "Object%02d" % i
-		n.set_splat_asset(_assets[i / 8]["asset"])
-		n.transform = Content.object_transform(i, 0.0)
-		# The property is registered as `rendering/cast_shadow`; set("cast_shadow", ...) was a
-		# silent no-op that left every object a non-caster. Use the bound setter; _run checks it.
-		n.set_cast_shadow(true)
-		_scene.add_child(n)
-		_objects.append(n)
 	_build_character()
 	_sun = DirectionalLight3D.new()
 	_sun.shadow_enabled = true
@@ -323,6 +317,66 @@ func _build_scene(world_res: GaussianSplatWorld) -> void:
 	_s3_mesh.position = Content.S3_MESH_CENTER
 	_s3_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_scene.add_child(_s3_mesh)
+
+
+func _add_splats(world_res: GaussianSplatWorld) -> void:
+	_world_node = GaussianSplatWorld3D.new()
+	_world_node.name = "World"
+	_world_node.set_auto_apply_on_ready(false)
+	_world_node.world = world_res
+	_scene.add_child(_world_node)
+	_world_node.apply_world()
+	for kind in range(4):
+		_assets.append(Content.build_asset(kind))
+	for i in range(32):
+		var n := GaussianSplatNode3D.new()
+		n.name = "Object%02d" % i
+		n.set_splat_asset(_assets[i / 8]["asset"])
+		n.transform = Content.object_transform(i, 0.0)
+		# The property is registered as `rendering/cast_shadow`; set("cast_shadow", ...) was a
+		# silent no-op that left every object a non-caster. Use the bound setter; _run checks it.
+		n.set_cast_shadow(true)
+		_scene.add_child(n)
+		_objects.append(n)
+
+
+# 1 while any splat renderer is alive in the process, whether or not a node owns it; 0 when none is; null without the monitor.
+func _splat_renderer_alive() -> Variant:
+	if not Performance.has_custom_monitor(RENDERER_ALIVE_MONITOR):
+		return null
+	return Performance.get_custom_monitor(RENDERER_ALIVE_MONITOR)
+
+
+# B1 (owner decision 2026-12-14): the device buffers Godot holds for this scene, measured in every run before the first
+# splat node exists. Not after the splats are removed: 100 MB (A) and 219 MB (B) of splat buffers were still alive then
+# (RTX 3090, 2026-12-14). Buffers only: device_allocated_bytes counts every device buffer but only the splat route's own
+# textures, so Godot's textures are not in it and must not be subtracted.
+# The scripted inputs move meanwhile. The value counts once it held for BASELINE_STABLE_FRAMES frames, inside a wall-clock
+# bound; a splat node or renderer seen in any of these frames is recorded, and the verdict then refuses the baseline.
+func _measure_device_baseline(rd: RenderingDevice) -> Dictionary:
+	var out := {"stable": false, "frames": 0, "msec": 0, "timeout_msec": BASELINE_TIMEOUT_MSEC, "splat_nodes": 0}
+	var start := Time.get_ticks_msec()
+	var held := 0
+	var last := -1
+	while held < BASELINE_STABLE_FRAMES:
+		var f: int = out["frames"] % FRAMES
+		_apply_inputs(f, f * STEP)
+		await RenderingServer.frame_post_draw
+		out["msec"] = Time.get_ticks_msec() - start
+		if out["msec"] > BASELINE_TIMEOUT_MSEC:
+			return out
+		out["frames"] += 1
+		for type in ["GaussianSplatWorld3D", "GaussianSplatNode3D"]:
+			out["splat_nodes"] = maxi(out["splat_nodes"], get_root().find_children("*", type, true, false).size())
+		var alive: Variant = _splat_renderer_alive()
+		if alive != null:
+			out["splat_renderer_alive"] = maxi(out.get("splat_renderer_alive", 0), int(alive))
+		var bytes := rd.get_memory_usage(RenderingDevice.MEMORY_BUFFERS)
+		held = held + 1 if bytes == last else 0
+		last = bytes
+	out["stable"] = true
+	out["buffer_bytes"] = last
+	return out
 
 
 func _apply_inputs(frame: int, t: float) -> void:
@@ -806,27 +860,145 @@ func _frustum_objects() -> Array:
 	return out
 
 
-func _pick(char_boxes: Array) -> Dictionary:
+# Loads the whole world for ray queries, as a level start would. A world the engine cannot test answers ERR_UNAVAILABLE.
+func _prepare_world_rays() -> int:
+	var director: Object = Engine.get_singleton("GaussianSplatSceneDirector")
+	if director == null or not director.has_method("prepare_ray_query_region"):
+		return ERR_UNAVAILABLE
+	return director.prepare_ray_query_region(_scene.get_world_3d(), _world_node.world.bounds)
+
+
+func _collect_world_ray_splats(world_info: Dictionary) -> void:
+	var positions: PackedVector3Array = world_info["positions"]
+	var scales: PackedVector3Array = world_info["scales"]
+	var opacities: PackedFloat32Array = world_info["opacities"]
+	var fence_first: int = world_info["fence_first"]
+	var fence_end: int = fence_first + world_info["counts"]["fence"]
+	for i in range(positions.size()):
+		var extent := 5.0 * scales[i]
+		if AABB(positions[i] - extent, 2.0 * extent).intersects(PICK_WORLD_BOX):
+			_world_ray_splats.append([positions[i], scales[i], opacities[i], i >= fence_first and i < fence_end])
+
+
+# The engine's answer, asked live: right after the frame's inputs moved the objects and before the frame is drawn, as a game
+# asks it. Only the answer and the world's residency are taken here; the reference is computed after the run.
+func _pick_live() -> Dictionary:
+	var director: Object = Engine.get_singleton("GaussianSplatSceneDirector")
+	if director == null or not director.has_method("intersect_ray"):
+		return {"api_available": false, "api": ""}
+	var o := _camera.project_ray_origin(_cursor_px)
+	var query := GaussianSplatRayQueryParameters3D.create(o, o + _camera.project_ray_normal(_cursor_px) * _camera.far)
+	query.alpha_threshold = PICK_ALPHA
+	var result := GaussianSplatRayQueryResult3D.new()
+	var start := Time.get_ticks_usec()
+	var hit: bool = director.intersect_ray(_scene.get_world_3d(), query, result)
+	return {"api_available": true, "api": "GaussianSplatSceneDirector.intersect_ray", "query_usec": Time.get_ticks_usec() - start,
+			"hit_key": str(result.collider_id) if hit else null, "hit_distance": result.distance if hit else null,
+			"partial": result.partial,
+			"world_splats_on_cpu": _world_rays_ready == OK or _world_node.world.get("payload/has_resident_data")}
+
+
+# The CPU reference for that answer, from the harness's own splats and the world resource. It never reads the answer.
+func _pick_reference(char_boxes: Array, world_splats_on_cpu: bool) -> Dictionary:
 	var target := Content.PICK_TARGET_INDEX
-	var a: Dictionary = _assets[target / 8]
 	var o := _camera.project_ray_origin(_cursor_px)
 	var d := _camera.project_ray_normal(_cursor_px)
-	var xf: Transform3D = _objects[target].global_transform
-	var t := _ray_sphere(o, d, xf * a["body_center"], 0.3)
-	var under := t < INF and not _occluded(o, d, t, target, char_boxes)
-	var available := false
-	var api := ""
-	for holder in [_world_node, _objects[target]]:
-		for m in PICK_METHODS:
-			if holder.has_method(m):
-				available = true
-				api = "%s.%s" % [holder.get_class(), m]
-	var entry := {"api_available": available, "api": api, "target_under_cursor": under,
-			"target_key": str(_objects[target].get_instance_id()), "hit_key": null, "partial": false,
-			"ray_region_resident": true}
-	# When a pick API is bound, this is where it is called; its signature is F4's to define,
-	# so the harness does not guess one. api_available stays false until then.
-	return entry
+	var crossed := _object_splats_on_ray(o, d)
+	var first := _first_covering(crossed)
+	crossed.append_array(_world_splats_on_ray(o, d))
+	var first_of_all := _first_covering(crossed)
+	var limit: float = first["t"] if not first.is_empty() else _camera.far
+	var under: bool = first.get("object", -1) == target and not _occluded(o, d, limit, -1, char_boxes, true, true, [])
+	# A region is resident when its splats have a CPU copy. Regions the ray does not enter before the hit do not matter.
+	var regions: Array = _world_node.world.get_chunk_aabbs()
+	if regions.is_empty():
+		regions = [_world_node.world.bounds]  # A paged HLOD world publishes no region list to scripts.
+	var enters_region := regions.any(func(box: AABB) -> bool: return _ray_aabb(o, d, box) < limit)
+	return {"target_under_cursor": under, "target_key": str(_objects[target].get_instance_id()),
+			"reference_object": first.get("object"), "reference_distance": first.get("t"),
+			# The same with the world's splats: what the query must answer when nothing on the ray is missing.
+			"world_key": str(_world_node.get_instance_id()), "reference_hit": _reference_hit(first_of_all, o, d),
+			"ray_region_resident": world_splats_on_cpu or not enters_region}
+
+
+# Each object's key and the colour its asset is authored in (SH DC only), for A6's image check.
+func _pick_colors() -> Dictionary:
+	var out := {}
+	for j in range(_objects.size()):
+		out[str(_objects[j].get_instance_id())] = _rgb(Content.ASSET_COLORS[j / 8])
+	return out
+
+
+func _reference_hit(first: Dictionary, o: Vector3, d: Vector3) -> Dictionary:
+	if first.is_empty() or not PICK_WORLD_BOX.has_point(o + d * first["t"]):
+		return {"known": false}  # Past the part of the world that the reference knows.
+	var object: int = first["object"]
+	return {"known": true, "key": str((_objects[object] if object >= 0 else _world_node).get_instance_id()),
+			"distance": first["t"], "fence_share": first["fence_share"]}
+
+
+# [distance, alpha, -1, is_fence] of every world splat that the ray passes near enough to count.
+func _world_splats_on_ray(o: Vector3, d: Vector3) -> Array:
+	var crossed := []
+	for splat in _world_ray_splats:
+		var s: Vector3 = splat[1]
+		# In units of sigma the splat is a unit sphere; the distance of a line from a point is |r x d| / |d|.
+		var r: Vector3 = (splat[0] - o) / s
+		var u := d / s
+		var length_squared := u.length_squared()
+		var q := r.cross(u).length_squared() / length_squared
+		if q > 23.0:  # As far as the objects' reach (4.71 sigma, rounded up).
+			continue
+		var t := r.dot(u) / length_squared
+		var alpha := exp(-0.5 * q) * minf(splat[2], 0.99)
+		if t >= 0.0 and alpha > 1.0 / 255.0:
+			crossed.append([t, alpha, -1, splat[3]])
+	return crossed
+
+
+# Every object splat near the ray: [distance, alpha, object, false].
+func _object_splats_on_ray(origin: Vector3, dir: Vector3) -> Array:
+	var crossed := []  # [distance, alpha, object]
+	for j in range(_objects.size()):
+		var inv: Transform3D = _objects[j].global_transform.affine_inverse()
+		var o := inv * origin
+		var d := inv.basis * dir
+		var a: Dictionary = _assets[j / 8]
+		var reach: AABB = a["asset_reach"]
+		if _ray_aabb(o, d, reach) == INF:
+			continue
+		var positions: PackedFloat32Array = a["positions"]
+		var scales: PackedFloat32Array = a["scales"]
+		var logits: PackedFloat32Array = a["opacity_logits"]
+		for i in range(logits.size()):
+			var s := Vector3(scales[3 * i], scales[3 * i + 1], scales[3 * i + 2])
+			# In units of sigma the splat is a unit sphere; the distance of a line from a point is |r x d| / |d|.
+			var r := (Vector3(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]) - o) / s
+			var u := d / s
+			var t := r.dot(u) / u.length_squared()
+			# The raster caps the opacity before the falloff (tile_binning.glsl, base_opacity).
+			var alpha := exp(-0.5 * r.cross(u).length_squared() / u.length_squared()) * minf(1.0 / (1.0 + exp(-logits[i])), 0.99)
+			if t >= 0.0 and alpha > 1.0 / 255.0:
+				crossed.append([t, alpha, j, false])
+	return crossed
+
+
+# The splat that brings the covered share of the ray to PICK_ALPHA, front to back: its object (-1 for the world) and
+# distance. fence_share is the fence's part of everything the ray sees.
+func _first_covering(crossed: Array) -> Dictionary:
+	crossed.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var open := 1.0
+	var fence := 0.0
+	var first := {}
+	for splat in crossed:
+		if splat[3]:
+			fence += open * splat[1]
+		open *= 1.0 - splat[1]
+		if first.is_empty() and 1.0 - open >= PICK_ALPHA:
+			first = {"object": splat[2], "t": splat[0]}
+	if not first.is_empty():
+		first["fence_share"] = fence
+	return first
 
 
 func _resolve_timing(stats: Dictionary) -> Dictionary:
@@ -861,6 +1033,100 @@ func _renderer() -> GaussianSplatRenderer:
 
 
 # ------------------------------------------------------------------------------------------
+# Image capture without a device flush (#530)
+#
+# A synchronous readback (Texture2D.get_image()) flushes the device frame, and the flush discards the GPU timestamps the
+# device has ready for the next view. Measured on this scene (RTX 3090, 2026-12-14): 20 markers ready after
+# frame_post_draw, 0 after get_image(), so 1 of 600 frames had timing; 600 of 600 without the readback. The recorded
+# frames are therefore copied with texture_get_data_async(): the timed frames ARE the judged frames. The image rows are
+# measured after the run (_measure_captures), because CPU work between two frames leaves the GPU idle and changes the time
+# it reports (25 ms of idle per frame: p50 10.2 ms instead of 3.0 ms).
+
+
+func _request_capture(rd: RenderingDevice, frame: int) -> String:
+	var texture := RenderingServer.texture_get_rd_texture(get_root().get_texture().get_rid())
+	if not texture.is_valid():
+		return "the viewport has no device texture"
+	var format := rd.texture_get_format(texture)
+	if format.format != RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM or Vector2i(format.width, format.height) != VIEW_SIZE:
+		return "unexpected viewport texture: format %d, %dx%d" % [format.format, format.width, format.height]
+	if rd.texture_get_data_async(texture, 0, _store_capture.bind(frame)) != OK:
+		return "texture_get_data_async refused"
+	return ""
+
+
+# Called between two frames: the compression runs on a worker thread, so it adds no GPU idle time there.
+func _store_capture(bytes: PackedByteArray, frame: int) -> void:
+	_capture_tasks.append(WorkerThreadPool.add_task(_compress_capture.bind(bytes, frame)))
+
+
+func _compress_capture(bytes: PackedByteArray, frame: int) -> void:
+	var packed := bytes.compress(FileAccess.COMPRESSION_ZSTD)
+	_captures_mutex.lock()
+	_captures[frame] = packed
+	_captures_mutex.unlock()
+
+
+func _captured_image(frame: int, format: Image.Format) -> Image:
+	if not _captures.has(frame):
+		return null
+	var size := VIEW_SIZE.x * VIEW_SIZE.y * 4
+	var packed: PackedByteArray = _captures[frame]
+	var bytes := packed.decompress(size, FileAccess.COMPRESSION_ZSTD)
+	if bytes.size() != size:
+		return null
+	var img := Image.create_from_data(VIEW_SIZE.x, VIEW_SIZE.y, false, Image.FORMAT_RGBA8, bytes)
+	img.convert(format)
+	return img
+
+
+# The image rows of every recorded frame. Each frame's inputs are applied again and must give the digest recorded while the
+# frame was drawn: the CPU reference (camera, objects, skeleton) is then the one the image shows. No frame is drawn here.
+# `reference` is a synchronous get_image() of the last frame; its asynchronous copy must hold the same bytes.
+func _measure_captures(frames: Array, reference: Image, deadline: int, shots: Dictionary) -> String:
+	if reference == null or reference.get_size() != VIEW_SIZE:
+		return "viewport capture missing at frame %d" % (frames.size() - 1)
+	for task in _capture_tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	for rec in frames:
+		var f: int = rec["frame"]
+		if Time.get_ticks_msec() > deadline:
+			return "run exceeded its wall-clock bound while measuring frame %d" % f
+		var img := _captured_image(f, reference.get_format())
+		if img == null:
+			return "viewport capture missing at frame %d" % f
+		if f == frames.size() - 1 and img.get_data() != reference.get_data():
+			return "the asynchronous capture of frame %d differs from get_image()" % f
+		_apply_inputs(f, rec["t"])
+		if _input_digest(rec["t"]) != rec["input_digest"]:
+			return "the inputs of frame %d could not be reproduced for its measurement" % f
+		var ctx := HashingContext.new()
+		ctx.start(HashingContext.HASH_SHA256)
+		ctx.update(img.get_data())
+		rec["frame_digest"] = ctx.finish().hex_encode()
+		var char_boxes := _character_boxes()
+		_build_sphere_cache()
+		rec["frustum_objects"] = _frustum_objects()
+		rec["a4_probes"] = _measure_a4(img, char_boxes)
+		rec["a5_tracers"] = _measure_a5(img, char_boxes)
+		if rec["pick"]["api_available"]:
+			rec["pick"].merge(_pick_reference(char_boxes, rec["pick"]["world_splats_on_cpu"]))
+			# The image's own witness: what the drawn frame shows at the cursor. The answer and the CPU reference share a
+			# model of the splats; the image does not.
+			rec["pick"]["cursor_rgb"] = _rgb(_px(img, _cursor_px))
+		rec["character"] = _measure_character(img, f, char_boxes)
+		rec["lights"] = _measure_lights(img)
+		rec["shadow_rois"] = _measure_shadows(img)
+		_report.ok()
+		if f in SCREENSHOT_FRAMES:
+			var path := "%s/frame_%03d.png" % [_out_dir, f]
+			if img.save_png(path) == OK:
+				shots[str(f)] = path
+				_on_screenshot(f, path)
+	return ""
+
+
+# ------------------------------------------------------------------------------------------
 # Run
 
 
@@ -890,7 +1156,10 @@ func _run() -> void:
 	if world.has("error"):
 		_fail(world["error"])
 		return
-	_build_scene(world["resource"])
+	_build_scene()
+	var baseline := await _measure_device_baseline(rd)
+	_add_splats(world["resource"])
+	_collect_world_ray_splats(world_info)
 	var shadow_light_ids := {"directional": _sun.get_instance().get_id()}
 	for k in range(_omnis.size()):
 		shadow_light_ids["omni_%d" % k] = _omnis[k].get_instance().get_id()
@@ -904,7 +1173,9 @@ func _run() -> void:
 			return
 	_report.ok()
 	_apply_inputs(0, 0.0)
-	_cursor_px = _camera.unproject_position(Content.PICK_PATH_CENTER)
+	# The centre of the pixel the path crosses: the pick ray, the CPU reference and A6's image check then all use the point
+	# the renderer samples for that pixel.
+	_cursor_px = _camera.unproject_position(Content.PICK_PATH_CENTER).floor() + Vector2(0.5, 0.5)
 	# Warm-up: pump frames until the world and the objects both draw, or a wall-clock
 	# deadline. The deadline binds the pass (tests/AGENTS.md): elapsed time is read after
 	# each awaited frame, and a frame that ended past the deadline never counts towards
@@ -915,8 +1186,11 @@ func _run() -> void:
 	# The last warm-up frame's serials: the verdict judges frame 0's freshness against them
 	# (#1519), so the first recorded frame is never fresh by default. Absent key stays absent.
 	var serial_before := {}
+	_world_rays_ready = _prepare_world_rays()
 	while stable < 30:
 		await RenderingServer.frame_post_draw
+		if _world_rays_ready == ERR_BUSY:
+			_world_rays_ready = _prepare_world_rays()
 		serial_before = {}
 		var elapsed := Time.get_ticks_msec() - warm_start
 		warm["msec"] = elapsed
@@ -930,7 +1204,7 @@ func _run() -> void:
 		serial_before = {"engine_frame": Engine.get_frames_drawn()}
 		if st.has("main_view_frame_count"):
 			serial_before["main_view_frame_count"] = st["main_view_frame_count"]
-		var ready := r.has_rendered_content()
+		var ready := r.has_rendered_content() and _world_rays_ready != ERR_BUSY
 		if _variant_id == "B":
 			ready = ready and str(st.get("hlod_reason", "")) == "active" and int(st.get("hlod_world_draw_records", 0)) > 0 and int(st.get("hlod_instance_draw_records", 0)) > 0
 		stable = stable + 1 if ready else 0
@@ -938,6 +1212,8 @@ func _run() -> void:
 	if not warm["ready"]:
 		_fail("warm-up not ready within %d ms (%d frames, %d stable): the world and objects never both drew in time" % [WARMUP_TIMEOUT_MSEC, warm["frames"], stable])
 		return
+	# The control of the baseline's renderer check: the same monitor must read 1 now.
+	baseline["splat_renderer_alive_with_splats"] = _splat_renderer_alive()
 	var renderer := _renderer()
 	var frames := []
 	var stats_keys_frame0 := []
@@ -950,8 +1226,9 @@ func _run() -> void:
 		var frozen := f >= FROZEN_START and f < FROZEN_START + FROZEN_FRAMES
 		var t := (FROZEN_START if frozen else f) * STEP
 		_apply_inputs(f, t)
+		var pick := _pick_live()
 		await RenderingServer.frame_post_draw
-		var rec := {"frame": f, "engine_frame": Engine.get_frames_drawn(), "t": t, "frozen": frozen}
+		var rec := {"frame": f, "engine_frame": Engine.get_frames_drawn(), "t": t, "frozen": frozen, "pick": pick}
 		var stats: Dictionary = renderer.get_render_stats() if renderer != null else {}
 		if f == 0:
 			stats_keys_frame0 = stats.keys()
@@ -1001,31 +1278,18 @@ func _run() -> void:
 		if f == 0:
 			timing_sources = timing["sources"]
 		rec["stats"] = copied
-		var img := get_root().get_texture().get_image()
-		if img == null or img.get_size() != VIEW_SIZE:
-			_fail("viewport capture missing at frame %d" % f)
+		var capture_error := _request_capture(rd, f)
+		if capture_error != "":
+			_fail("viewport capture failed at frame %d: %s" % [f, capture_error])
 			return
-		var ctx := HashingContext.new()
-		ctx.start(HashingContext.HASH_SHA256)
-		ctx.update(img.get_data())
-		rec["frame_digest"] = ctx.finish().hex_encode()
 		rec["input_digest"] = _input_digest(t)
-		var char_boxes := _character_boxes()
-		_build_sphere_cache()
-		rec["frustum_objects"] = _frustum_objects()
-		rec["a4_probes"] = _measure_a4(img, char_boxes)
-		rec["a5_tracers"] = _measure_a5(img, char_boxes)
-		rec["pick"] = _pick(char_boxes)
-		rec["character"] = _measure_character(img, f, char_boxes)
-		rec["lights"] = _measure_lights(img)
-		rec["shadow_rois"] = _measure_shadows(img)
 		frames.append(rec)
-		_report.ok()
-		if f in SCREENSHOT_FRAMES:
-			var path := "%s/frame_%03d.png" % [_out_dir, f]
-			if img.save_png(path) == OK:
-				shots[str(f)] = path
-				_on_screenshot(f, path)
+	# The one synchronous readback, after the last recorded frame: it completes every pending copy, and it is the control
+	# of the asynchronous copies. It costs no timing: no later view would have read the timestamps it discards.
+	var measure_error := _measure_captures(frames, get_root().get_texture().get_image(), deadline, shots)
+	if measure_error != "":
+		_fail(measure_error)
+		return
 	var adapter := RenderingServer.get_video_adapter_name()
 	var gpu_class := "rtx3090" if "3090" in adapter else ("rtx3080" if "3080" in adapter else "unknown")
 	_record = {
@@ -1050,8 +1314,11 @@ func _run() -> void:
 				"sh_degree": world["sh_degree"], "splats": world_info["splats"], "counts": world_info["counts"],
 				"content_digest": world_info["digest"], "area_m2": world_info["area_m2"]},
 		"objects": {"count": _objects.size(), "assets": 4, "tracers_per_object": Content.TRACERS,
-				"pick_target": Content.PICK_TARGET_INDEX, "interpenetrating": 8},
+				"pick_target": Content.PICK_TARGET_INDEX, "interpenetrating": 8, "pick_colors": _pick_colors()},
+		"world_fence_color": _rgb(Content.FENCE_COLOR),
+		"world_rays_prepared": _world_rays_ready,
 		"shader_time_note": "No material in the scene reads TIME and no wind or effector is present; the harness cannot freeze the engine's own shader clock.",
+		"device_baseline": baseline,
 		"warmup": warm,
 		"serial_before": serial_before,
 		"stats_keys_frame0": stats_keys_frame0,

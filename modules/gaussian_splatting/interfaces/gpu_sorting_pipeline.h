@@ -184,8 +184,9 @@ public:
     // Statistics
     uint32_t get_sort_buffer_capacity() const { return sort_buffer_capacity; }
     bool get_allocated_buffer_bytes(uint64_t &r_bytes) const;
-    // PR-11a-3c3 review P-M3: bytes of adopted external sort buffers (the GPU buffer manager's), which
-    // get_allocated_buffer_bytes() leaves out. The HLOD route counts them as its SORT bytes while it sorts in them.
+    // PR-11a-3c3 review P-M3: bytes of adopted external sort buffers, which get_allocated_buffer_bytes() leaves out. The
+    // HLOD route counts them as its SORT bytes while it sorts in them. No renderer offers any since #1697; only instance
+    // inputs that name a foreign pair (_sort_instance_pipeline) are external, so this is 0 on every route.
     uint64_t get_external_sort_buffer_bytes() const {
         return (sort_keys_external ? uint64_t(sort_buffer_capacity) * sizeof(uint32_t) * 2u : 0u) +
                 (sort_indices_external ? uint64_t(sort_buffer_capacity) * sizeof(uint32_t) : 0u);

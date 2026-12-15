@@ -16,14 +16,6 @@
   },
   "blocked": {
     "A": {
-      "A6": {
-        "issue": "#1312",
-        "followup": "#1312 picking (ADR one-route section 7 F4)",
-        "reason": "InteractiveStateManager::pick() returns an empty result and no pick method is bound to script (GR-05). The harness computes whether the target is under the cursor every frame; there is nothing to call.",
-        "expected_failures": [
-          "missing:pick_api"
-        ]
-      },
       "S1": {
         "issue": "#1313",
         "followup": "#1313 per-light caster counters; the casters themselves are #1095 / #1163",
@@ -39,34 +31,6 @@
         "reason": "Variant A pins the chunk route, and splat shadow casters exist only on the HLOD route (#1316: the caster list is the active HLOD main-view draw list; canonical routes keep the #1113 fail-closed behaviour). CI run 42876253541 (PR #1315 head a362b287a09, merged as d628a5af625): shadow_casters_rastered 0 on all 600 A frames, receiver/control luminance ratio 1.5-3.0 on every frame, while variant B (HLOD route) rasters 192384 casters per frame and passes S2 (ratio 0.29-0.44). A gets casters when the chunk-route content moves onto the one route (#788).",
         "expected_failures": [
           "value:shadow_ratio>0.6"
-        ]
-      },
-      "P1": {
-        "issue": "#530",
-        "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "No frame-coherent GPU sample: after #530 a frame total is reported valid only for the resolve that measured every pass of one frame, and in this run the device returns no timestamp at all (captured count 0) after the first recorded frame, so there is one sample and no percentile; the warm-up views before it do resolve complete frames. Local RTX 3090 run 2026-12-14 (Lane GR-1): 1 of 600 frames complete, 0 stale. Before #530 the same run reported 60 stale frames as valid.",
-        "expected_failures": [
-          "invalid:timing_not_frame_coherent",
-          "coverage:below_minimum",
-          "invalid:build_not_optimized"
-        ]
-      },
-      "P2": {
-        "issue": "#530",
-        "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "As P1.",
-        "expected_failures": [
-          "invalid:timing_not_frame_coherent",
-          "coverage:below_minimum",
-          "invalid:build_not_optimized"
-        ]
-      },
-      "P3": {
-        "issue": "#530",
-        "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "Timing is unavailable, no longer stale: since #530 no stale timestamp is reported valid (0 stale frames), but the device returns no timestamp (captured count 0) after the first recorded frame, so 1 of 600 frames carries complete timing (local RTX 3090 run 2026-12-14, Lane GR-1). Suspected cause, not tested by removing it: a synchronous readback (the harness's per-frame get_image()) flushes the device frame, and only the last, empty segment of its markers is returned.",
-        "expected_failures": [
-          "value:timing_complete<99%"
         ]
       },
       "V1": {
@@ -131,14 +95,6 @@
       }
     },
     "B": {
-      "A6": {
-        "issue": "#1312",
-        "followup": "#1312 picking (ADR one-route section 7 F4)",
-        "reason": "InteractiveStateManager::pick() returns an empty result and no pick method is bound to script (GR-05). The harness computes whether the target is under the cursor every frame; there is nothing to call.",
-        "expected_failures": [
-          "missing:pick_api"
-        ]
-      },
       "S1": {
         "issue": "#1313",
         "followup": "#1313 per-light caster counters; the casters themselves are #1095 / #1163",
@@ -154,34 +110,6 @@
         "reason": "A splat object casts no shadow onto the splat world: receiver/control luminance ratio about 1.0 on every frame.",
         "expected_failures": [
           "value:shadow_ratio>0.6"
-        ]
-      },
-      "P1": {
-        "issue": "#530",
-        "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "No frame-coherent GPU sample: after #530 a frame total is reported valid only for the resolve that measured every pass of one frame, and in this run the device returns no timestamp at all (captured count 0) after the first recorded frame, so there is one sample and no percentile; the warm-up views before it do resolve complete frames. Local RTX 3090 run 2026-12-14 (Lane GR-1): 1 of 600 frames complete, 0 stale. Before #530 the same run reported 60 stale frames as valid.",
-        "expected_failures": [
-          "invalid:timing_not_frame_coherent",
-          "coverage:below_minimum",
-          "invalid:build_not_optimized"
-        ]
-      },
-      "P2": {
-        "issue": "#530",
-        "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "As P1.",
-        "expected_failures": [
-          "invalid:timing_not_frame_coherent",
-          "coverage:below_minimum",
-          "invalid:build_not_optimized"
-        ]
-      },
-      "P3": {
-        "issue": "#530",
-        "followup": "GR-18 frame-coherent measurement (BV-04b)",
-        "reason": "Timing is unavailable, no longer stale: since #530 no stale timestamp is reported valid (0 stale frames), but the device returns no timestamp (captured count 0) after the first recorded frame, so 1 of 600 frames carries complete timing (local RTX 3090 run 2026-12-14, Lane GR-1). Suspected cause, not tested by removing it: a synchronous readback (the harness's per-frame get_image()) flushes the device frame, and only the last, empty segment of its markers is returned.",
-        "expected_failures": [
-          "value:timing_complete<99%"
         ]
       },
       "V1": {
@@ -229,7 +157,7 @@
         "reason": "as A1: the submitted world is a dropped source of every view (dropped_sources = 1) (#788)."
       },
       "B1": {
-        "reason": "ledger 50.2 MB against a device-wide allocation of 198.5 MB (foreign Godot buffers included); silent_truncation_frames is 1 from frame 0 on, so a drop signal advanced during warm-up. Needs triage (#1131)."
+        "reason": "96.1 MB of the splat share are in no ledger. Device 186.5 MB less Godot's measured baseline 18.5 MB is 168.0 MB, the ledger holds 71.9 MB (local RTX 3090, 2026-12-15). The rest is the idle chunk-streaming buffers of the snapshot-less world (#788). silent_truncation_frames is 1 from frame 0 on: the first warm-up view dropped 56768 of 116352 overlap records (objects-only overlap storage, 59584 records), visibly; no later view drops any (#1698)."
       }
     },
     "B": {
@@ -243,7 +171,7 @@
         "reason": "needs triage (renderer vs reference): 1 of 600 frames at ratio 0.601 (limit 0.6); median 0.29."
       },
       "B1": {
-        "reason": "ledger 182.0 MB against a device-wide allocation of 230.7 MB (21 % apart, limit 2 %; foreign Godot buffers included). Needs triage."
+        "reason": "intermittent: for up to two consecutive frames among the first eight the device holds 191.8 MB that are in no ledger; where that moment falls before frame 0, B1 passes. In those frames device 410.5 MB less Godot's measured baseline 18.5 MB is 392.0 MB, the ledger holds 200.2 MB. The other frames are complete: device 218.7 MB less the baseline is 200.2 MB, within 3 kB of the ledger since #1697 (local RTX 3090, 2026-12-15)."
       }
     }
   }

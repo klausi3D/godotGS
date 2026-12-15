@@ -4023,7 +4023,6 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streame
     const RID retained_atlas = renderer->get_instance_pipeline_buffers().atlas_gaussian_buffer;
     CHECK(retained_atlas.is_valid());
     const auto before_growth = renderer->get_monitor_streaming_snapshot();
-    CHECK_FALSE(before_growth.memory_stream_valid);
     CHECK(int64_t(before_growth.streaming_analytics.get("upload_bytes_total", int64_t(-1))) > 0);
     renderer->set_max_splats(total_gaussians);
     const auto grown_plan = renderer->build_frame_backend_plan(true);
@@ -4362,7 +4361,6 @@ TEST_CASE("[Streaming Pipeline][RequiresGPU] Reported streaming VRAM total folds
         CHECK(snapshot.has_streaming_system);
         CHECK(snapshot.runtime_ready);
         CHECK(snapshot.buffer_capacity_splats > 0);
-        CHECK_FALSE(snapshot.memory_stream_valid);
         // The actual atlas belongs to GaussianStreamingSystem. The old renderer
         // path added three GMS-owned buffers to this manager at set-data time.
         CHECK(owner->get_tracked_owned_resource_count() == owned_before);

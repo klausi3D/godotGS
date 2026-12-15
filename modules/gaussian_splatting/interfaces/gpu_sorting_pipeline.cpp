@@ -1373,49 +1373,6 @@ void GPUSortingPipeline::ensure_sort_buffers(uint32_t p_required_elements) {
         max_elements = MIN(padded_required, sorter_capacity);
     }
 
-    SortExternalBufferState external_state = sort_buffer_host_context->get_sort_external_buffer_state();
-    if (external_state.valid) {
-        uint32_t manager_capacity = external_state.capacity;
-        if (manager_capacity > 0) {
-            max_elements = max_elements == 0 ? manager_capacity : MIN(max_elements, manager_capacity);
-        }
-
-        if (external_state.keys_buffer.is_valid() && external_state.indices_buffer.is_valid() && external_state.device) {
-            if (sort_keys_buffer.is_valid() || sort_indices_buffer.is_valid()) {
-                release_buffers();
-            }
-
-            sort_resource_device = external_state.device;
-            sort_keys_buffer = external_state.keys_buffer;
-            sort_indices_buffer = external_state.indices_buffer;
-            sort_keys_external = true;
-            sort_indices_external = true;
-            _track_resource(sort_keys_buffer, sort_resource_device, false, "sort_keys_external");
-            _track_resource(sort_indices_buffer, sort_resource_device, false, "sort_indices_external");
-
-			sort_buffer_capacity = manager_capacity > 0 ? manager_capacity : padded_required;
-			if (sort_buffer_capacity == 0) {
-				sort_buffer_capacity = 1;
-			}
-			uint32_t cpu_capacity = MIN(padded_required, sort_buffer_capacity);
-			uint32_t key_stride_bytes = _get_sort_key_stride_bytes();
-			if (!_resize_sort_byte_vectors(sort_key_bytes, sort_index_bytes, cpu_capacity, key_stride_bytes, "ensure_sort_buffers(external/local)")) {
-				GS_LOG_WARN_DEFAULT("[GPU Sort] Failed to size local sort CPU buffers for external sort handles");
-				release_sort_buffers();
-				return;
-			}
-			if (!sort_buffer_host_context->resize_sort_state_byte_vectors(cpu_capacity, key_stride_bytes, "ensure_sort_buffers(external/state)")) {
-				GS_LOG_WARN_DEFAULT("[GPU Sort] Failed to size renderer sort CPU buffers for external sort handles");
-				release_sort_buffers();
-				return;
-			}
-            sort_buffer_host_context->set_sort_buffer_binding_state(true, true, false, sort_buffer_capacity);
-            return;
-        } else {
-            GS_LOG_WARN_DEFAULT("[GPU Sort] GPU buffer manager returned invalid sort buffers; using local buffers instead");
-        }
-    }
-
     if (max_elements == 0) {
         max_elements = padded_required > 0 ? padded_required : 1;
     }

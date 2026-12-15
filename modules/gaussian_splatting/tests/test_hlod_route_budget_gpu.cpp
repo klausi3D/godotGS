@@ -14,6 +14,7 @@
 #include "../core/gaussian_splat_manager.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_world.h"
+#include "../interfaces/gpu_sorting_pipeline.h"
 #include "../io/gaussian_splat_world_io.h"
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_node_3d.h"
@@ -25,10 +26,13 @@
 #include "../renderer/hlod_budget_classes.h"
 #include "../renderer/hlod_world_instances.h"
 #include "../renderer/quantization_config.h"
+#include "../renderer/sorting_contract.h"
+#include "../renderer/render_debug_state_orchestrator.h"
 #include "../renderer/tile_renderer.h"
 #include "gs_test_present_target.h"
 #include "gs_test_pump.h"
 #include "gs_test_real_frame.h"
+#include "gs_test_streamed_world.h"
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
@@ -313,7 +317,7 @@ static Ref<GaussianSplatWorld> baked_wall_world() {
 
 // A wall of p_count splats in the world's rows (a grid across x, y in 0.05..0.2, z = -4): with thousands of splats its
 // tree has many nodes, so a streamed bundle holds a pool of several pages.
-static Ref<GaussianSplatWorld> dense_wall_world(uint32_t p_count) {
+static Ref<GaussianSplatWorld> dense_wall_world(uint32_t p_count, float p_scale = 0.01f) {
 	Ref<GaussianData> data;
 	data.instantiate();
 	LocalVector<Gaussian> splats;
@@ -324,7 +328,7 @@ static Ref<GaussianSplatWorld> dense_wall_world(uint32_t p_count) {
 		const float u = (float(i % columns) + 0.5f) / float(columns);
 		const float v = (float(i / columns) + 0.5f) / float(rows);
 		splats[i].position = Vector3(-0.6f + 1.2f * u, 0.05f + 0.15f * v, -4.0f);
-		splats[i].scale = Vector3(0.01f, 0.01f, 0.01f);
+		splats[i].scale = Vector3(p_scale, p_scale, p_scale);
 		splats[i].rotation = Quaternion();
 		splats[i].opacity = 0.75f;
 	}
@@ -618,16 +622,15 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		}
 		return out;
 	};
-	// The GPU buffer manager's sort buffers are the route's SORT bytes while its sorter has adopted them (review P-M3; the
-	// objects-only route does); adopting or dropping them moves bytes between the route and the device's other owners
-	// without a device allocation, so the route's change is compared net of that transfer.
-	uint64_t external_before = 0;
+	// #1697: the route sorts in buffers it allocated itself. Until then the sorter could adopt another owner's pair, which
+	// moved bytes into the route's count without a device allocation, and this comparison had to net that transfer out.
 	const auto compare = [&](const char *p_step, uint64_t p_device_before, uint64_t p_route_before, int64_t p_min_change) {
 		const int64_t device_delta = int64_t(device_bytes()) - int64_t(p_device_before);
-		const int64_t transfer = int64_t(renderer->test_get_hlod_external_sort_bytes()) - int64_t(external_before);
-		const int64_t route_delta = int64_t(ledger.total()) - int64_t(p_route_before) - transfer;
+		const int64_t route_delta = int64_t(ledger.total()) - int64_t(p_route_before);
+		CHECK_MESSAGE(renderer->test_get_hlod_external_sort_bytes() == 0, String(p_step), ": the route sorts in ", renderer->test_get_hlod_external_sort_bytes(),
+				" B it did not allocate (#1697)");
 		const int64_t gap = device_delta > route_delta ? device_delta - route_delta : route_delta - device_delta;
-		MESSAGE("N-c3-4 ", String(p_step), ": device ", device_delta, " B, external sort transfer ", transfer, " B, route ", route_delta, " B (live ", ledger.live_bytes(), ", retiring ",
+		MESSAGE("N-c3-4 ", String(p_step), ": device ", device_delta, " B, route ", route_delta, " B (live ", ledger.live_bytes(), ", retiring ",
 				ledger.retiring_bytes(), "); ", sources());
 		const int64_t scale = device_delta < 0 ? -device_delta : device_delta;
 		CHECK_MESSAGE(scale >= p_min_change, "premise (", String(p_step), "): the device changed by only ", device_delta, " B");
@@ -638,14 +641,12 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	// Control: frames without a change move neither.
 	uint64_t device_before = device_bytes();
 	uint64_t route_before = ledger.total();
-	external_before = renderer->test_get_hlod_external_sort_bytes();
 	for (int i = 0; i < 3; ++i) { render_frame(scene.tree, renderer, target, view); }
 	REQUIRE(settle());
 	compare("control", device_before, route_before, 0);
 	// A world comes in.
 	device_before = device_bytes();
 	route_before = ledger.total();
-	external_before = renderer->test_get_hlod_external_sort_bytes();
 	scene.add_world(wall_world());
 	failure = pump_until_active(scene.tree, renderer, view, false);
 	if (!failure.is_empty()) { FAIL(failure); return; }
@@ -659,11 +660,156 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	REQUIRE(settle());
 	device_before = device_bytes();
 	route_before = ledger.total();
-	external_before = renderer->test_get_hlod_external_sort_bytes();
 	failure = pump_until_active(scene.tree, renderer, larger_view, false);
 	if (!failure.is_empty()) { FAIL(failure); return; }
 	REQUIRE(settle());
 	compare("resize", device_before, route_before, 16 * 1024);
+}
+
+// #1697: a renderer holds one sort pair, its sorting pipeline's, on every route. Until then GPUBufferManager allocated two
+// more sets (24 B per max_splats) for every renderer at its first frame; the pipeline read at most one of them, the other
+// was never read, and what the pipeline did not read was in no ledger. The case walks one renderer (in a World3D of its
+// own) through objects only -> HLOD world -> chunk streaming -> HLOD world -> objects only and checks on each route:
+//   - the pair exists, is the pipeline's own, and SORT in the route ledger is the pair's size on the device (a whole-buffer
+//     readback returns the size the buffer was created with, not the capacity the pipeline recorded) plus the sorter's own
+//     buffers and the depth parameters;
+//   - the admission prices that sort at the same device bytes, scaled to the padded capacity: neither without the pair nor
+//     with it twice;
+//   - on the one route, the device bytes that neither the ledger nor the culler staging buffer chunk streaming leaves behind
+//     accounts for stay below ONE set of max_splats: a second pair shows;
+//   - the route draws, and coming back to a route gives the bytes of its first visit, from the first frame it is active.
+static uint64_t device_buffer_size(RenderingDevice *p_rd, const RID &p_buffer) {
+	return p_buffer.is_valid() && p_rd->buffer_is_valid(p_buffer) ? uint64_t(p_rd->buffer_get_data(p_buffer).size()) : 0u;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: one sort pair on every route, in the ledger at its device size, across route changes (#1697)") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	// Splats of about a pixel at this view size (0.01 is far below one and draws nothing).
+	const Ref<GaussianSplatWorld> tree_world = dense_wall_world(4096, 0.06f);
+	GsTestStreamedWorld streamed(dense_wall_world(4096, 0.06f)); // Before the scene: it outlives the node that reads it.
+	if (!streamed.failure.is_empty()) { FAIL(streamed.failure); return; }
+	const auto device_bytes = [&]() {
+		return rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS) + rd->get_memory_usage(RenderingDevice::MEMORY_TEXTURES);
+	};
+	// The device before this renderer exists, with what earlier cases freed gone.
+	for (uint32_t i = 0; i <= rd->get_frame_delay() + 1u; ++i) { advance_device_frame(); }
+	const uint64_t device_before = device_bytes();
+	Scene scene(true, true);
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("the object did not obtain a renderer"); return; }
+	const Ref<GPUSortingPipeline> sorter = renderer->get_subsystem_state().sorting_pipeline;
+	if (sorter.is_null()) { FAIL("the renderer has no sorting pipeline"); return; }
+	View view(target);
+	const auto &state = renderer->get_resource_state();
+	const RouteOwnedLedger &ledger = state.hlod_route_ledger;
+	const uint64_t one_set = uint64_t(renderer->get_max_splats()) * 12u; // 8 B key and 4 B index per splat.
+
+	const auto check_pair = [&](const char *p_route, bool p_one_route) {
+		uint64_t owned = 0;
+		for (uint32_t i = 0; i <= rd->get_frame_delay() + 1u; ++i) { advance_device_frame(); }
+		if (!renderer->get_hlod_owned_byte_upper_bound(owned)) { FAIL_CHECK(String(p_route), ": the route-owned bytes are not available"); return; }
+		const SortBufferHandles handles = sorter->get_buffer_handles();
+		const uint64_t pair = device_buffer_size(rd, handles.keys_buffer) + device_buffer_size(rd, handles.indices_buffer);
+		uint64_t internals = 0;
+		const bool known = sorter->get_sorter().is_valid() && sorter->get_sorter()->get_allocated_buffer_bytes(internals);
+		const int64_t rest = int64_t(ledger.live_bytes(RouteOwnedLedger::SORT)) - int64_t(internals) - int64_t(pair);
+		// One thing chunk streaming made outlives the route, in no ledger (not this pair's, #788): the culler's readback staging
+		// buffer, 64 MiB from its initialization on (gpu_culler.cpp). The upload ring is gone (#1637): nothing is subtracted for it.
+		const Ref<GPUCuller> &culler = renderer->get_subsystem_state().gpu_culler;
+		const int64_t staging_bytes = culler.is_valid() && culler->is_ready() ? 64 * 1024 * 1024 : 0;
+		const int64_t unnamed = int64_t(device_bytes()) - int64_t(device_before) - int64_t(owned) - staging_bytes;
+		MESSAGE("#1697 ", String(p_route), ": pair ", pair, " B on the device (capacity ", handles.capacity, "), sorter ", internals, " B, SORT ",
+				ledger.live_bytes(RouteOwnedLedger::SORT), " B, route ", owned, " B, culler staging ", staging_bytes, " B, in no ledger besides ", unnamed, " B, one set of max_splats ", one_set, " B");
+		CHECK_MESSAGE(known, String(p_route), ": the sorter does not know its bytes");
+		CHECK_MESSAGE(handles.valid, String(p_route), ": the route has no sort pair");
+		CHECK_MESSAGE(pair >= 4096u, String(p_route), ": premise: a pair of ", pair, " B is too small to see a wrong size");
+		CHECK_MESSAGE(!sorter->are_buffers_external(), String(p_route), ": the sorter uses a pair it did not allocate");
+		CHECK_MESSAGE(rest == int64_t(sizeof(InstanceDepthParamsGPU)), String(p_route), ": SORT differs from the device bytes of the pair and the sorter by ", rest,
+				" B, expected the ", sizeof(InstanceDepthParamsGPU), " B of the depth parameters");
+		// The admission's price for the capacity the route has: what the device holds for the sort, for the padded capacity.
+		uint64_t priced = 0;
+		const uint64_t held = internals + pair + sizeof(InstanceDepthParamsGPU);
+		const uint64_t capacity = MAX<uint64_t>(sorter->get_max_elements(), handles.capacity);
+		const uint64_t padded = GaussianSplatting::get_sort_padding(uint32_t(capacity)).padded_elements;
+		CHECK_MESSAGE(sorter->estimate_buffer_bytes(uint32_t(capacity), priced), String(p_route), ": the sort has no price");
+		const uint64_t expected_price = capacity > 0 ? (held * padded + capacity - 1u) / capacity : 0u;
+		CHECK_MESSAGE(priced == expected_price, String(p_route), ": the admission prices the sort at ", priced, " B; the device holds ", held, " B for ",
+				capacity, " elements, ", expected_price, " B for the padded ", padded);
+		if (p_one_route) {
+			CHECK_MESSAGE(unnamed >= 0, String(p_route), ": ", unnamed, " B: a buffer this case subtracts is not that large any more");
+			CHECK_MESSAGE(unnamed < int64_t(one_set), String(p_route), ": ", unnamed, " B of this renderer are in no ledger, at least one sort set of max_splats (",
+					one_set, " B)");
+		}
+	};
+	// Renders until the one route is active; with a reference, every frame the route is active must be that image.
+	const auto drive_route = [&](const char *p_route, const Vector<uint8_t> &p_reference, Vector<uint8_t> &r_image) {
+		int active = 0, wrong = 0;
+		const auto drawn = TestGaussianSplatting::gs_pump_until([&]() {
+			render_frame(scene.tree, renderer, target, view);
+			if (!state.hlod_frame_active || state.hlod_reason != String("active") || !renderer->has_rendered_content()) { return false; }
+			r_image = target.read_pixels();
+			wrong += !p_reference.is_empty() && r_image != p_reference ? 1 : 0;
+			return ++active >= 5;
+		}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 5);
+		CHECK_MESSAGE(drawn.ready(), String(p_route), ": the route is not active (reason ", state.hlod_reason, ") ", drawn.describe());
+		CHECK_MESSAGE(wrong == 0, String(p_route), ": ", wrong, " of ", active, " active frames differ from the route's first visit");
+		return drawn.ready();
+	};
+
+	Vector<uint8_t> objects_image, both_image, world_image, image;
+	if (!drive_route("objects only", Vector<uint8_t>(), objects_image)) { return; }
+	CHECK_MESSAGE(state.hlod_objects_only, "premise: the objects-only bundle");
+	CHECK_MESSAGE(lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END) > 0, "objects only: the object is dark");
+	check_pair("objects only", true);
+
+	scene.add_world(tree_world);
+	if (scene.renderer() != renderer) { FAIL("premise: the world does not share the object's renderer"); return; }
+	if (!drive_route("HLOD world and object", Vector<uint8_t>(), both_image)) { return; }
+	CHECK_MESSAGE(!state.hlod_objects_only, "premise: the world's bundle");
+	CHECK_MESSAGE(lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END) > 0, "HLOD world: the world is dark");
+	check_pair("HLOD world and object", true);
+
+	// The world alone: next to an object, a streamed world without a tree is not drawn (#788).
+	scene.parent->remove_child(scene.object);
+	memdelete(scene.object);
+	scene.object = nullptr;
+	if (!drive_route("HLOD world", Vector<uint8_t>(), image)) { return; }
+	// The bundle without the object is in place once the object's rows are dark.
+	const auto alone = TestGaussianSplatting::gs_pump_until([&]() {
+		const FrameLight light = render_frame(scene.tree, renderer, target, view);
+		world_image = target.read_pixels();
+		return light.object == 0 && light.world > 0 && state.hlod_frame_active;
+	});
+	CHECK_MESSAGE(alone.ready(), "HLOD world: the removed object is still drawn ", alone.describe());
+	check_pair("HLOD world", true);
+
+	scene.world_node->set_world(streamed.world);
+	scene.world_node->apply_world();
+	FrameLight chunk_light;
+	const auto chunks = TestGaussianSplatting::gs_pump_until([&]() {
+		chunk_light = render_frame(scene.tree, renderer, target, view);
+		return String(renderer->get_render_stats().get("selected_route_uid", String())) == String(RenderRouteUID::INSTANCE_STREAMING) &&
+				renderer->has_rendered_content() && chunk_light.world > 0;
+	});
+	CHECK_MESSAGE(chunks.ready(), "chunk streaming: the route never drew the world (route ",
+			String(renderer->get_render_stats().get("selected_route_uid", String())), ", lit ", chunk_light.world, ") ", chunks.describe());
+	check_pair("chunk streaming", false);
+
+	scene.world_node->set_world(tree_world);
+	scene.world_node->apply_world();
+	if (!drive_route("back to the HLOD world", world_image, image)) { return; }
+	check_pair("back to the HLOD world", true);
+
+	scene.add_object();
+	scene.remove_world();
+	// The world's bundle may serve the frame of the change; the objects-only bundle must then give its first image.
+	const auto objects_again = TestGaussianSplatting::gs_pump_until([&]() {
+		render_frame(scene.tree, renderer, target, view);
+		return state.hlod_objects_only && state.hlod_frame_active;
+	});
+	CHECK_MESSAGE(objects_again.ready(), "back to objects only: ", objects_again.describe());
+	if (!drive_route("back to objects only", objects_image, image)) { return; }
+	check_pair("back to objects only", true);
 }
 
 // N-c3-5: G reaches every caller. The setting below L is G (source "setting") in the ledger the publication and the object
@@ -1003,7 +1149,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: G changed at run time is re-admitted, or refused keeping G_old") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
-	scene.add_world(wall_world());
+	// A world whose own bytes are over 1 MiB (the small wall's are not, #1697).
+	scene.add_world(dense_wall_world(4096, 0.06f));
 	Ref<GaussianSplatRenderer> renderer = scene.renderer();
 	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
 	View view(target);
@@ -1012,6 +1159,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	const auto &state = renderer->get_resource_state();
 	const uint64_t g_old = state.hlod_budget_g_bytes;
 	const uint64_t refusals = state.hlod_budget_change_refusals;
+	if (state.hlod_route_ledger.total() <= gs_hlod_budget::MIB) { FAIL("premise: the route owns ", state.hlod_route_ledger.total(), " B, not over 1 MiB"); return; }
 	settings.budget.set(1); // 1 MiB: not even the frame class fits.
 	int frames = 0, worldless = 0;
 	const auto pump = [&](int p_frames) {

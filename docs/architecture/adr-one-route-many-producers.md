@@ -404,10 +404,22 @@ executes nothing fails.
 | C1–C3 | Compositing | Character mask in front, inside and behind foliage against a depth-prepass reference |
 | L1–L3 | Lights | Each light's ROI luminance follows its intensity ramp (Pearson r ≥ 0.95); `lights_dropped == 0` |
 | S1–S4 | Shadows | `shadow_casters_rastered[light] > 0` for every shadowed light every frame; receiver ROI luminance ratio ≤ 0.6 in the three setups; `NO_CASTER_RASTERED == 0` |
-| B1 | Budget | Ledger sum equals the device allocation within 2 %, stays within budget; `silent_truncation_frames == 0` |
+| B1 | Budget | Ledger sum equals the device allocation less Godot's own measured baseline within 2 % (note below), stays within budget; `silent_truncation_frames == 0` |
 | T1 | Stability | A 120-frame **frozen-scene** segment with TAA off. Every time-dependent input is frozen for the segment: the camera, object transforms and scripted paths, character animation, light intensities and positions, wind and effectors, and the scene time handed to shaders. Pass: 0 frames differ from the segment's first frame. The harness asserts that the inputs really were frozen (their per-frame digests are equal); a segment whose inputs changed is INVALID, not a pass |
 | P1–P3 | Performance | Frame-coherent p95/p99 against GR-15. Report-only until the BV calibration, but with a **hard** validity check that timing is complete for ≥ 99 % of frames |
 | V1 | Multi-view (variant job) | Split screen: A1–A4 per half |
+
+**B1 baseline (owner decision 2026-12-14).** `device_allocated_bytes` counts every device buffer, Godot's own
+included; alone they are 8 % of variant B, so the ledger could never meet 2 %. The harness therefore measures them in
+every run: same renderer, resolution, lights, meshes and shadows, before the first splat node exists. B1 compares the
+ledger with `device − baseline`, and the 2 % is 2 % of that difference.
+
+- Never a constant. A missing, zero, unsettled or too large baseline fails B1 with its own code.
+- Never after the splats are removed: splat buffers of 100 MB (A) and 219 MB (B) were still alive then.
+- Buffers only. The device value holds no Godot textures, so subtracting them would hide splat memory.
+- A splat node or a live splat renderer during the measurement refuses the baseline.
+- Limit of the method: a device buffer that no splat node and no renderer owns counts as Godot's. One as large as the
+  unexplained rest would hide that rest.
 
 ### 9.4 Forcing controls (each must make the gate fail, in the same job)
 
@@ -1198,9 +1210,9 @@ no owner decision.
     admitted only at its first RD frame and refused there continues that frame as objects-only, and
     the editor refreshes the node's configuration warning when the reason changes (K-M2).
   - The compositor's HLOD scratch and the splat shadow caster report freed bytes; the ledger retires
-    them for the frame delay like the other sources. The GPU buffer manager's sort buffers count as
-    `SORT` while the route's sorter has adopted them (the objects-only route does), and `F` prices
-    them (K-M3, P-M3). The tile resolve's fallback textures were already recorded as route textures.
+    them for the frame delay like the other sources. The GPU buffer manager's sort buffers counted as
+    `SORT` while the route's sorter had adopted them, and `F` priced them (K-M3, P-M3); since #1697 the
+    renderer has no such buffers, and `SORT` is the sorting pipeline's own allocation on every route. The tile resolve's fallback textures were already recorded as route textures.
   - A pool record is priced with its per-record frame scratch: the pool's atlas share of `W` is
     `W x stride / (stride + scratch per record)` (P-M1, partly).
   - The peak resets with every install; a device change clears the ledger (K-m4).

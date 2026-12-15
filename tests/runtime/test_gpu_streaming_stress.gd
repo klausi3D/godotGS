@@ -846,14 +846,14 @@ func _validate_residency(size: int, stats: Dictionary) -> Dictionary:
 
     # `uploaded_splat_count` is reset in render_data_orchestrator.cpp but the
     # streaming render path never increments it, so it reports 0 for streaming
-    # worlds even when the pipeline is fully loaded. Use renderer-side
-    # residency proxies (`buffer_manager_count`, `total_splats`) as the primary
+    # worlds even when the pipeline is fully loaded. Use the renderer-side
+    # residency proxy `total_splats` as the primary
     # signal, and fall back to `visible_splats` only when the streaming atlas
     # custom monitor is registered — mirroring benchmark_suite_lane.gd's
     # `_proof_last_uploaded_splats → _proof_last_visible_splats` gate.
     var visible = _read_stat_int_max(stats, ["visible_after_culling", "visible_splats", "cull_cpu_visible_count"])
-    var total = _read_stat_int_max(stats, ["total_splats", "buffer_manager_count"])
-    var residency_numerator := _read_stat_int_max(stats, ["buffer_manager_count", "total_splats"])
+    var total = _read_stat_int_max(stats, ["total_splats"])
+    var residency_numerator := _read_stat_int_max(stats, ["total_splats"])
     var atlas_monitor_available := (
         Performance.has_custom_monitor("gaussian_splatting/streaming_loaded_chunks")
         or Performance.has_custom_monitor("gaussian_splatting/streaming_atlas_published_chunks")

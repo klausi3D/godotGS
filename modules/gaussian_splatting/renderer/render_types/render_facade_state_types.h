@@ -746,8 +746,6 @@ struct ResourceState {
 #endif
 	bool gpu_resources_initialized = false;
 	bool gpu_initialization_pending = false;
-	Ref<GPUBufferManager> buffer_manager;
-	bool buffer_manager_initialized = false;
 	GPUBufferManager::DeferredDeletionQueue deletion_queue;
 	GSRegionOverrideBuffer region_override_buffer;
     HashMap<uint64_t, uint64_t> region_override_digests;
