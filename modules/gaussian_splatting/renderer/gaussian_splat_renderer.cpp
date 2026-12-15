@@ -2059,8 +2059,12 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     // A refused object's retry is a pending rebuild too, once a publication has found it due (hlod_admission_retry_deferred):
     // taken after the latch it left the whole frame dark.
     const bool retry_waits_for_rows = state.hlod_admission_retry_deferred && state.hlod_admission_refusal_holding;
-    if (commit_before_latch && state.has_hlod_prepared_bundle() && (retry_waits_for_rows ||
-            hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY)) {
+    if (commit_before_latch && state.has_hlod_prepared_bundle() && retry_waits_for_rows) {
+        ++state.hlod_shadow_rows_commit_pending_refusals;
+        return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
+    }
+    if (commit_before_latch && state.has_hlod_prepared_bundle() &&
+            hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY) {
         ++state.hlod_shadow_rows_commit_pending_refusals;
         return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
     }
