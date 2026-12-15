@@ -537,28 +537,49 @@ void GaussianSplatNode3D::_notification(int p_what) {
             // container surface) -- see PR 4 of #352 and the F6 reload path
             // in gaussian_splat_world_3d.cpp.
             //
-            // Ordering matters here. NOTIFICATION_EXIT_TREE already ran
-            // _unregister_shared_renderer() -> unregister_instance() ->
-            // _prune_world_if_unused(); at that point this node still held
-            // its `renderer` member Ref, so _should_prune_world saw
-            // refcount>1 and skipped the prune. We now drop our renderer
-            // Ref first so the refcount actually falls when we explicitly
-            // re-run the prune below. The second _unregister_shared_renderer()
-            // call is harmless but a no-op for prune purposes -- the
-            // instance record was removed in EXIT_TREE so unregister_instance
-            // returns early without calling _prune_world_if_unused, which is
-            // exactly the bug Codex review comment #3294797692 on PR #387
-            // flagged. Without the explicit try_prune_world_if_unused() the
-            // SharedWorld lingers across reload cycles holding the
-            // renderer/data lifetime anchor, defeating the F6-reload-leak
-            // fix that motivated the per-node teardown originally.
+            // Ordering matters here, and PREDELETE can come on either side of
+            // NOTIFICATION_EXIT_TREE:
+            //   * remove_child() first, then memdelete()/queue_free(): EXIT_TREE
+            //     already ran _unregister_shared_renderer() ->
+            //     unregister_instance() -> _prune_world_if_unused() while this
+            //     node still held its `renderer` member Ref, so the prune saw
+            //     refcount>1 and skipped. EXIT_TREE also released the gaussian
+            //     base, so the member is the last Ref this node holds. The
+            //     second _unregister_shared_renderer() is a no-op for prune
+            //     purposes (the instance record is gone, so unregister_instance
+            //     returns before _prune_world_if_unused -- Codex review comment
+            //     #3294797692 on PR #387), hence the explicit
+            //     try_prune_world_if_unused() below.
+            //   * queue_free()/memdelete() of a node that is still inside the
+            //     tree: Object::_predelete() notifies the derived class first
+            //     (core/object/object.cpp), so this handler runs BEFORE Node
+            //     takes the node out of the tree and EXIT_TREE runs. The storage
+            //     slot behind gaussian_base still holds a second renderer Ref
+            //     (gaussian_set_renderer). Without releasing it here, the prune
+            //     below saw refcount>1, and EXIT_TREE then dropped that Ref with
+            //     nobody pruning afterwards: the renderer and its SharedWorld
+            //     outlived the last node (#1700; a new World3D per level leaked
+            //     one renderer per level). EXIT_TREE still follows the prune and
+            //     pushes this node's visibility to the director; its update and
+            //     unregister paths look worlds up without creating one
+            //     (_existing_world_for_instance), or that push would re-create
+            //     the pruned SharedWorld with a fresh renderer.
+            // So both Refs go before the prune: the gaussian base first (its
+            // #1161 order -- unset base, clear the slot's renderer, free through
+            // the RenderingServer -- lives in _release_gaussian_base()), then the
+            // member. On the EXIT_TREE-first path the release is a no-op, and on
+            // the PREDELETE-first path the later EXIT_TREE release is one.
+            // Without the explicit prune the SharedWorld lingers across reload
+            // cycles holding the renderer/data lifetime anchor, defeating the
+            // F6-reload-leak fix that motivated the per-node teardown originally.
             //
             // #839 round 8: dropping the `renderer` Ref IS the unbind, so the
             // binding record goes first -- after the unref() there is no Ref
-            // left to name the renderer to forget. Normally redundant (EXIT_TREE
-            // already ran), but the record must not be able to outlive the node
-            // on any path, and this is the one that is unconditionally last.
+            // left to name the renderer to forget. Redundant when EXIT_TREE
+            // already ran, but the record must not be able to outlive the
+            // node's last Ref on either order.
             _unbind_renderer_binding_record();
+            _release_gaussian_base();
             renderer.unref();
             _unregister_shared_renderer();
             if (GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
