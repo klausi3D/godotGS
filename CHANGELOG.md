@@ -34,9 +34,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   GSQ worlds; the format that `GaussianSplatWorld.save_to_file()` and the exports write was refused with
   `input_requires_plain_v3_gsq`. It now bakes to a V4 paged package without loading the world: the payload is read in runs of
   4096 splats, and every read is checked against the SHA-256 recorded at the start. SH, regions and opacity are kept as for
-  GSQ input; GSQ input gives the same bytes as before. Inputs that stay refused have their own keys. **Limit:** a file whose
-  splats are not in spatial order, which is usual for trained captures, is read once per tile. The builder warns before the
-  long part; docs/features/large-worlds.md has the measured times.
+  GSQ input; GSQ input gives the same bytes as before. Inputs that stay refused have their own keys. A file whose
+  splats are not in spatial order, which is usual for trained captures, is first written once as a sorted copy into
+  the scratch directory instead of being read once per tile; docs/features/large-worlds.md has the disk it needs.
 - **The world importer can write a paged V4 package** (N1b, #1549). New import option `hlod/output_format`. Its default,
   Streamable Copy, keeps the import of format version 7 unchanged, so no format-version bump. Paged V4 Package loads the
   source, bakes its tree and writes a paged package, which takes the HLOD route; the import metadata reads `output_format`

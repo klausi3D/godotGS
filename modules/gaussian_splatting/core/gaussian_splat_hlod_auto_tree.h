@@ -3,6 +3,12 @@
 #include "core/object/ref_counted.h"
 #include "core/variant/dictionary.h"
 
+#ifdef TESTS_ENABLED
+namespace gs_hlod {
+struct TiledBakeTestHooks;
+}
+#endif
+
 // D2-3 driver: plain v3 input, GSQ pages (GsqAutoTreeSource) or uncompressed
 // (RawV3AutoTreeSource), chosen by open_auto_tree_source() -> TiledAutoTree -> WriterV4 (NONE or GSQ v1)
 // -> reopen every node, recompute metrics and compare pre-finalize digests ->
@@ -83,6 +89,7 @@ public:
 	struct TestHooks {
 		uint64_t frontier_ram_bytes = uint64_t(64) << 20; // zero forces lossless disk storage
 		bool fail_after_frontier = false; // exercise reporting/cleanup after actual writes
+		const gs_hlod::TiledBakeTestHooks *tiled = nullptr; // borrowed through the build
 	};
 	static Dictionary build_streamed_for_test(const String &p_input_path, const String &p_output_path, const Dictionary &p_options, const TestHooks &p_hooks);
 	// Unbound C++ identity oracle: old retained BakeResult -> BFS/bucket-0 writer
