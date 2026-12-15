@@ -270,6 +270,9 @@
 		<member name="cast_shadow" type="bool" setter="set_cast_shadow" getter="is_cast_shadow" default="false">
 			Enables shadow casting from this world node.
 		</member>
+		<member name="pick_layer" type="int" setter="set_pick_layer" getter="get_pick_layer" default="1">
+			The layers on which ray queries find this world. [method GaussianSplatSceneDirector.intersect_ray] only tests it when it shares a layer with the [member GaussianSplatRayQueryParameters3D.pick_mask]. With [code]0[/code] rays pass through the world. Does not affect rendering.
+		</member>
 		<member name="wind_mode" type="int" setter="set_wind_mode" getter="get_wind_mode" enum="GaussianSplatWorld3D.WindMode" default="0">
 			Controls how this world inherits project wind, including on the streamed HLOD route. The project setting [code]rendering/gaussian_splatting/animation/wind_enabled[/code] must also be enabled. [constant WIND_MODE_AUTO] uses baked weights only on splats with valid semantic data; legacy splats stay still. [constant WIND_MODE_ON] also opts legacy splats into the opacity stiffness heuristic. [constant WIND_MODE_OFF] disables wind even on semantic splats. Semantic content with no authored wind input has weight zero and stays still. The rest-position phase uses a smoothly interpolated 32-metre lattice in world XZ space. Wind has full weight through 64 metres from the camera, smoothly reaches zero at 128 metres, and fades from full weight at leaf height 0 to zero at HLOD height 4. These are explicit shader constants; instance rows without an HLOD level use height 0. Sphere effectors are controlled independently by [member effectors_enabled]. [GaussianSplatNode3D] instances keep their own wind modes independently of this property.
 		</member>

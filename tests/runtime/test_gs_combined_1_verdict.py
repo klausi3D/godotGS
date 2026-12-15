@@ -75,14 +75,19 @@ def _frame(i: int, variant: str) -> dict:
         obj, world = [0.1, 0.35, 1.0], [0.9, 0.1, 0.1]
         probes.append({"probe": k, "cpu_front": front, "pixel": list(obj if front == "object" else world),
                        "object_ref": obj, "world_ref": world})
+    under = i % 3 == 0  # Else the cursor is on the world's fence.
     return {
         "frame": i, "engine_frame": 300 + i, "t": t, "frozen": frozen, "stats": stats,
         "frustum_objects": list(range(32)),
         "a4_probes": probes,
         "a5_tracers": {"errors_px": [0.1, 0.2, 0.3], "excluded": {}},
-        "pick": {"api_available": True, "target_under_cursor": i % 3 == 0, "target_key": "42",
-                 "hit_key": "42" if i % 3 == 0 else None, "partial": False, "ray_region_resident": True,
-                 "cursor_rgb": [0.1, 0.45, 0.15]},  # The green ball, darker than authored.
+        "pick": {"api_available": True, "target_under_cursor": under, "target_key": "42", "world_key": "7",
+                 "hit_key": "42" if under else "7", "hit_distance": 11.7 if under else 14.1,
+                 "partial": False, "ray_region_resident": True, "world_splats_on_cpu": True,
+                 "reference_hit": {"known": True, "key": "42" if under else "7", "distance": 11.701 if under else 14.1,
+                                   "fence_share": 0.0 if under else 0.99},
+                 # The green ball, darker than authored, or the red fence.
+                 "cursor_rgb": [0.1, 0.45, 0.15] if under else [1.0, 0.07, 0.07]},
         "character": {"pose": pose, "reference_pixels": 400, "agreeing_pixels": 396},
         "lights": lights,
         "shadow_rois": {name: {"shadow_luma": 0.1, "control_luma": 0.4} for name in V.SHADOW_SETUPS.values()},
@@ -102,6 +107,7 @@ def passing_record(variant: str = "B") -> dict:
                             "splat_renderer_alive": 0, "splat_renderer_alive_with_splats": 1, "buffer_bytes": 500_000},
         "serial_before": {"main_view_frame_count": 1999, "engine_frame": 299},
         "objects": {"pick_colors": {"42": [0.2, 0.9, 0.3], "43": [1.0, 0.75, 0.1], "44": [0.5, 0.2, 0.9]}},
+        "world_fence_color": [0.9, 0.1, 0.1],
         "frames": [_frame(i, variant) for i in range(600)],
     }
 
@@ -368,7 +374,19 @@ class PerAssertionTests(unittest.TestCase):
                ("missing", lambda f: f["pick"].update({"target_under_cursor": True, "hit_key": "42"})
                 or f["pick"].pop("cursor_rgb")),
                ("missing", lambda f: f["pick"].__setitem__("api_available", False)),
-               ("missing", lambda f: f.pop("pick"))],
+               ("missing", lambda f: f.pop("pick")),
+               # The splat world is part of the answer (frame 100 is on the fence).
+               ("value", lambda f: f["pick"].update({"hit_key": None})),
+               ("value", lambda f: f["pick"].update({"hit_key": "43"})),
+               ("value", lambda f: f["pick"].update({"hit_distance": 14.12})),
+               ("value", lambda f: f["pick"].update({"world_splats_on_cpu": False})),
+               ("value", lambda f: f["pick"].update({"partial": True, "ray_region_resident": False,
+                                                     "world_splats_on_cpu": False})),
+               ("value", lambda f: f["pick"].update({"cursor_rgb": [0.1, 0.45, 0.15]})),
+               ("missing", lambda f: f["pick"].pop("hit_distance")),
+               ("missing", lambda f: f["pick"].pop("reference_hit")),
+               ("missing", lambda f: f["pick"].update({"reference_hit": {"known": False}})),
+               ("missing", lambda f: f["pick"]["reference_hit"].pop("distance"))],
         "L3": [("value", lambda f: f["stats"].__setitem__("lights_dropped", 1)),
                ("missing", lambda f: f["stats"].pop("lights_dropped"))],
         "S1": [("value", lambda f: f["stats"]["shadow_casters_rastered"].__setitem__("omni_2", 0)),
@@ -703,8 +721,10 @@ class CoverageTests(unittest.TestCase):
     def test_a6_one_opportunity_is_enough_coverage(self):
         record = passing_record()
         for i, f in enumerate(record["frames"]):
-            f["pick"]["target_under_cursor"] = i == 7
-            f["pick"]["hit_key"] = "42" if i == 7 else None
+            key = "42" if i == 7 else "7"
+            f["pick"].update({"target_under_cursor": i == 7, "hit_key": key, "hit_distance": 12.0,
+                              "cursor_rgb": [0.1, 0.45, 0.15] if i == 7 else [1.0, 0.07, 0.07],
+                              "reference_hit": {"known": True, "key": key, "distance": 12.0, "fence_share": 1.0}})
         self.assertEqual(_states(record)[0]["A6"], "live-pass")
         record["frames"][7]["pick"]["hit_key"] = None
         self.assertEqual(_states(record)[0]["A6"], "live-fail")
@@ -716,12 +736,34 @@ class CoverageTests(unittest.TestCase):
         for f in record["frames"]:
             if f["pick"]["target_under_cursor"]:
                 f["pick"].update({"target_key": "43", "hit_key": "43"})
+                f["pick"]["reference_hit"]["key"] = "43"
         states, v = _states(record)
         self.assertEqual(states["A6"], "live-fail")
         self.assertEqual(v["assertions"]["A6"]["codes"], ["value:pick_hit_disagrees_with_image"])
         # The image alone decides: the same record with a yellow cursor pixel passes.
         for f in record["frames"]:
-            f["pick"]["cursor_rgb"] = [0.6, 0.45, 0.06]
+            if f["pick"]["target_under_cursor"]:
+                f["pick"]["cursor_rgb"] = [0.6, 0.45, 0.06]
+        self.assertEqual(_states(record)[0]["A6"], "live-pass")
+
+    def test_a6_variant_a_may_answer_without_its_untested_world(self):
+        # Variant A pins the chunk route: its world is never tested and every ray into it is partial.
+        record = passing_record("A")
+        for f in record["frames"]:
+            f["pick"].update({"partial": True, "ray_region_resident": False, "world_splats_on_cpu": False})
+            if not f["pick"]["target_under_cursor"]:
+                f["pick"].update({"hit_key": None, "hit_distance": None})
+        self.assertEqual(_states(record)[0]["A6"], "live-pass")
+        # The same answers without the admission that something is missing are wrong answers.
+        for f in record["frames"]:
+            f["pick"]["partial"] = False
+        self.assertIn("value:pick_wrong_first_hit", _states(record)[1]["assertions"]["A6"]["codes"])
+
+    def test_a6_fence_colour_is_only_judged_where_the_fence_fills_the_pixel(self):
+        record = passing_record()
+        record["frames"][100]["pick"]["cursor_rgb"] = [0.3, 0.25, 0.05]
+        self.assertEqual(_states(record)[1]["assertions"]["A6"]["codes"], ["value:pick_world_hit_disagrees_with_image"])
+        record["frames"][100]["pick"]["reference_hit"]["fence_share"] = 0.6
         self.assertEqual(_states(record)[0]["A6"], "live-pass")
 
     def test_a6_image_check_needs_the_colours_and_a_lit_pixel(self):

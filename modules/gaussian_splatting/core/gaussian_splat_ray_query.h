@@ -88,10 +88,12 @@ public:
 	static constexpr double REJECT_Q = 11.08252716;
 	static constexpr double MAX_SIGMA = 3.32904339;
 
-	void build(const LocalVector<Gaussian> &p_gaussians);
+	void build(const Gaussian *p_gaussians, uint32_t p_count);
 	const LocalVector<Node> &get_nodes() const { return nodes; }
 	const LocalVector<uint32_t> &get_order() const { return order; }
 	uint64_t get_memory_usage() const;
+	// Hands the nodes over; the index is empty afterwards.
+	LocalVector<Node> take_nodes();
 
 private:
 	struct BuildEntry {
@@ -101,7 +103,7 @@ private:
 	LocalVector<Node> nodes;
 	LocalVector<uint32_t> order;
 
-	uint32_t _build_range(const LocalVector<Gaussian> &p_gaussians, LocalVector<BuildEntry> &r_entries, uint32_t p_begin, uint32_t p_end);
+	uint32_t _build_range(const Gaussian *p_gaussians, LocalVector<BuildEntry> &r_entries, uint32_t p_begin, uint32_t p_end);
 };
 
 // The director's lazily built indices, one per GaussianData (nodes that share an asset share its index).

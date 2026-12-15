@@ -6,6 +6,7 @@
 #include "core/os/os.h"
 #include "core/variant/variant.h"
 #include "gaussian_data.h"
+#include "gaussian_splat_scene_director.h"
 #include "gs_project_settings.h"
 #include "module_string_names.h"
 #include "quality_tier_config.h"
@@ -949,6 +950,12 @@ void GaussianSplatManager::update_stats(uint64_t p_gaussian_count, uint64_t p_me
 }
 
 Dictionary GaussianSplatManager::get_global_stats() const {
+    // Before the lock below: this one belongs to the director.
+    uint64_t ray_cache_bytes = 0;
+    uint64_t ray_cache_limit = 0;
+    if (const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
+        director->get_ray_world_cache_usage(ray_cache_bytes, ray_cache_limit);
+    }
     GS_LOCK_ORDER_GUARD(GaussianSplatManager::LOCK_LEVEL_RESOURCE_MAPS, "resource_maps_mutex");
     MutexLock resource_lock(resource_maps_mutex);
 
@@ -961,6 +968,8 @@ Dictionary GaussianSplatManager::get_global_stats() const {
     stats["sorting"] = get_sorting_config();
     stats["reported_gaussians"] = last_reported_gaussians;
     stats["reported_memory_mb"] = last_reported_memory / (1024.0 * 1024.0);
+    stats["ray_query_world_cache_mb"] = ray_cache_bytes / (1024.0 * 1024.0);
+    stats["ray_query_world_cache_limit_mb"] = ray_cache_limit / (1024.0 * 1024.0);
     return stats;
 }
 

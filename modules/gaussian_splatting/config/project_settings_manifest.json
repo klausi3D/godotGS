@@ -1083,6 +1083,15 @@
       "test_coverage": "inventory_only"
     },
     {
+      "effective_state": "GaussianSplatRayWorldCache::Stats.limit_bytes",
+      "key": "rendering/gaussian_splatting/ray_query/world_cache_mb",
+      "notes": "CPU memory, in MiB, that GaussianSplatSceneDirector.intersect_ray() may use for the leaves of HLOD splat worlds: the loaded splats, their search structures and the working memory of the load in progress. Default 64, which is also the hard limit; larger values are clamped. 0 turns world hits off: rays through a world then report partial. Least recently used leaves are dropped first. Used and limit are reported by GaussianSplatManager.get_global_stats().",
+      "owner": "GaussianSplatSceneDirector",
+      "reload_semantics": "on_demand",
+      "test_coverage": "partial",
+      "visibility": "editor_visible"
+    },
+    {
       "effective_state": "GaussianSplatManager device initialization flag.",
       "key": "rendering/gaussian_splatting/renderdoc_compatibility",
       "notes": "Device-init compatibility toggle: forces RenderDoc-friendly capture behavior. Auto-detected via _detect_renderdoc(); this key is the manual override (default false, behavior-neutral). Public, editor-visible compatibility knob; basic registration+default test in test_config_validation.h. Downstream-effect test tracked by #174 (#163).",

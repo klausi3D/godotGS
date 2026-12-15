@@ -86,6 +86,8 @@ STALE_CODE = "stale:frame_serial"
 # ADR 9.3 thresholds. They are the spec; tests pin them so a change is a diff.
 A4_TOLERANCE = 3.0 / 255.0
 A5_TOLERANCE_PX = 0.5
+A6_DISTANCE_TOLERANCE_M = 0.01  # Both sides name one splat's nearest point on the ray; this covers float32 at 40 m.
+A6_FENCE_SHARE = 0.9  # Below it other surfaces mix into the pixel and its chromaticity names no single one.
 A4_PROBES = 8
 # A probe whose CPU reference is undefined (coplanar layers, a third layer on the ray)
 # is excluded; a frame counts towards A4 coverage only with this many defined probes.
@@ -481,6 +483,47 @@ def _eval_a6(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
         codes.append("value:pick_partial_in_resident_region")
     if under and hit is not None:
         codes.extend(_pick_image_codes(pick, hit, record))
+    codes.extend(_pick_world_codes(pick, hit, partial, record))
+    return codes
+
+
+def _pick_world_codes(pick: Dict[str, Any], hit: Any, partial: bool, record: Dict[str, Any]) -> List[str]:
+    """The splat world is part of the answer (#1703).
+
+    Variant B's world has an HLOD tree and is loaded for rays during the warm-up, so every answer must be complete. A
+    complete answer must name the node and the distance of the harness's own front-to-back sum over the objects' and the
+    world's splats. Variant A pins the chunk route, whose world is never tested: there every ray into the world is partial.
+    """
+    codes: List[str] = []
+    if record.get("variant") == "B" and pick.get("world_splats_on_cpu") is not True:
+        codes.append("value:pick_world_not_loaded")
+    reference = pick.get("reference_hit")
+    if not isinstance(reference, dict) or not isinstance(reference.get("known"), bool):
+        return codes + ["missing:pick_reference_hit"]
+    if partial:
+        return codes
+    if not reference["known"]:
+        return codes + ["missing:pick_reference_hit"]
+    expected, share = _number(reference.get("distance")), _number(reference.get("fence_share"))
+    if expected is None or share is None or not isinstance(reference.get("key"), str):
+        return codes + ["nan_or_type:pick_reference_hit"]
+    if hit != reference["key"]:
+        return codes + ["value:pick_wrong_first_hit"]
+    distance = _number(pick.get("hit_distance"))
+    if distance is None:
+        return codes + ["missing:pick_hit_distance"]
+    if abs(distance - expected) > A6_DISTANCE_TOLERANCE_M:
+        codes.append("value:pick_distance_off")
+    # The image's own witness for the world: where (almost) only the fence is seen, the pixel has the fence's colour.
+    if hit == pick.get("world_key") and share >= A6_FENCE_SHARE:
+        objects = record.get("objects")
+        palette = objects.get("pick_colors") if isinstance(objects, dict) else None
+        fence, rgb = record.get("world_fence_color"), pick.get("cursor_rgb")
+        if not isinstance(palette, dict) or not isinstance(fence, list) or not isinstance(rgb, list) or len(rgb) != 3:
+            return codes + ["missing:pick_world_colors"]
+        pixel = _chroma(rgb)
+        if pixel is None or any(math.dist(pixel, _chroma(c)) <= math.dist(pixel, _chroma(fence)) for c in palette.values()):
+            codes.append("value:pick_world_hit_disagrees_with_image")
     return codes
 
 

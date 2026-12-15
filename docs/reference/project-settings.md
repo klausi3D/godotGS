@@ -99,8 +99,8 @@ A default is shown as the C++ expression passed at registration (for example a n
 
 | Coverage | Count |
 | --- | ---: |
-| Keys in the manifest | 203 |
-| Registered by the module at startup | 191 |
+| Keys in the manifest | 204 |
+| Registered by the module at startup | 192 |
 | Read by the module but not registered | 7 |
 | Deprecated aliases (read only, never registered) | 5 |
 
@@ -1122,6 +1122,25 @@ Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings:
       <td><pre><code>rendering/gaussian_splatting/rasterization/low_pass_filter</code></pre></td>
       <td><pre><code>gs::RASTER_LOW_PASS_FILTER_DEFAULT</code></pre></td>
       <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
+    </tr>
+  </tbody>
+</table>
+
+#### ray_query
+
+<table>
+  <thead>
+    <tr>
+      <th>Setting</th>
+      <th>Default (as registered)</th>
+      <th>Registered in</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><pre><code>rendering/gaussian_splatting/ray_query/world_cache_mb</code></pre></td>
+      <td><pre><code>64</code></pre></td>
+      <td><pre><code>modules/gaussian_splatting/register_types.cpp</code></pre></td>
     </tr>
   </tbody>
 </table>
