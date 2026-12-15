@@ -637,9 +637,16 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 bake memory stays insid
 	// - a run: two copies of its directory record (RawV3AutoTreeSource::open) and the 256 bytes
 	//   the tiled bake charges per chunk, with bookkeeping below 4 KiB;
 	// - the tile working set does not grow with the world. One tile more or less full changes its
-	//   two owners, the gathered input (bake_tile) and the reordered leaves (bake_world).
+	//   two owners, the gathered input (bake_tile) and the reordered leaves (bake_world);
+	// - merging a node holds the payloads of its children twice: stitch() reserves exactly
+	//   stitch_bytes() below. Children hold at most 16384 splats each, so this stops at eight
+	//   full ones, which a small world does not have. It decides the peak of the largest one.
 	constexpr int64_t kNode = 96 * 1024, kRun = 4 * 1024, kTileOwners = 2 * kTile * kSplat;
-	int64_t payload[RUNS] = {}, measured[RUNS] = {}, nodes[RUNS] = {}, runs[RUNS] = {};
+	auto stitch_bytes = [](int64_t p_children) {
+		const int64_t candidate = MIN((p_children + 3) / 4, int64_t(gs_hlod::kMaxNodeSplats));
+		return (2 * p_children + 3 * candidate) * kSplat + p_children * 128 + candidate * 64 + (int64_t(1) << 20);
+	};
+	int64_t payload[RUNS] = {}, measured[RUNS] = {}, nodes[RUNS] = {}, runs[RUNS] = {}, merged[RUNS] = {};
 	for (int i = 0; i < RUNS; ++i) {
 		TestHlodD2AutoTree::Fixture fixture;
 		RAW_V3_NEED(fixture.create(planned[i], gs_world_writer::kCodecNone));
@@ -658,6 +665,22 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 bake memory stays insid
 		payload[i] = report.get("source_payload_bytes", 0);
 		nodes[i] = report.get("node_count", 0);
 		runs[i] = int64_t(fixture.generated.splat_count) / RawV3AutoTreeSource::kRunSplats + 1;
+		{
+			Ref<GaussianSplatHlodPagedSource> paged;
+			paged.instantiate();
+			GaussianSplatHlodTree tree;
+			Dictionary metadata;
+			String reason;
+			RAW_V3_NEED(paged->open(fixture.dir.path_join("tree.gsplatworld"), tree, metadata, reason) == OK);
+			for (const GaussianSplatHlodNode &node : tree.nodes) {
+				int64_t children = 0;
+				for (uint32_t c = 0; c < node.child_count; ++c) {
+					children += tree.nodes[node.first_child + c].payload_count;
+				}
+				merged[i] = MAX(merged[i], children);
+			}
+		}
+		MESSAGE("largest merge: ", merged[i], " splats, ", stitch_bytes(merged[i]), " bytes");
 		MESSAGE("raw v3 memory: workers ", workers[i], " payload ", payload[i], " heap peak ", measured[i], " reserved ", reserved,
 				" limit ", kLimit, " nodes ", nodes[i], " bytes read ", int64_t(report.get("source_bytes_read", 0)));
 		CHECK(payload[i] == int64_t(fixture.generated.splat_count) * kSplat);
@@ -666,12 +689,13 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Raw v3 bake memory stays insid
 		CHECK(measured[i] <= reserved); // the reservation is honest
 	}
 	for (int i = 1; i < SIZES; ++i) {
-		const int64_t allowed = (nodes[i] - nodes[0]) * kNode + (runs[i] - runs[0]) * kRun + kTileOwners;
+		const int64_t working_set = MAX(stitch_bytes(merged[i]), measured[0] + kTileOwners) - measured[0];
+		const int64_t allowed = (nodes[i] - nodes[0]) * kNode + (runs[i] - runs[0]) * kRun + working_set;
 		const int64_t grown = payload[i] - payload[0];
 		MESSAGE("raw v3 growth: payload +", grown, " heap +", measured[i] - measured[0], " allowed +", allowed);
 		CHECK(measured[i] - measured[0] <= allowed);
 		if (i == SIZES - 1) {
-			CHECK(grown > 4 * allowed); // holding the world would break the bound by far
+			CHECK(grown > 2 * allowed); // holding the world would break the bound by far
 		}
 	}
 	// Four workers hold four tiles, still not the world.
