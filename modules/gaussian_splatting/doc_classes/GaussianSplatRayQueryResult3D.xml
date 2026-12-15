@@ -10,7 +10,7 @@
 	</tutorials>
 	<members>
 		<member name="collider" type="Object" setter="" getter="get_collider">
-			The [GaussianSplatNode3D] that was hit. [code]null[/code] without a hit, or when the node has been freed since the query.
+			The [GaussianSplatNode3D] or [GaussianSplatWorld3D] that was hit. [code]null[/code] without a hit, or when the node has been freed since the query.
 		</member>
 		<member name="collider_id" type="int" setter="" getter="get_collider_id" default="0">
 			The instance ID of the node that was hit, or [code]0[/code] without a hit.
@@ -20,16 +20,16 @@
 		</member>
 		<member name="partial" type="bool" setter="" getter="is_partial" default="false">
 			If [code]true[/code], a region of the [GaussianSplatWorld3D] that the query could not test lies on the ray before the hit, or before the end of the ray without a hit. Something in that region may cover the ray. The reported hit itself is valid. Regions are judged by their bounding boxes, so a region that the ray only passes through also counts.
-			[b]Note:[/b] The query does not test the splats of the world yet, so every world region counts, loaded or not.
+			For a world with an HLOD tree this means that the region is still loading. The same query gives the complete answer once it is loaded, unless the region cannot be read or does not fit into the cache. For any other world every region counts, because its splats are never tested. See [method GaussianSplatSceneDirector.intersect_ray].
 		</member>
 		<member name="position" type="Vector3" setter="" getter="get_position" default="Vector3(0, 0, 0)">
 			The point on the ray, in global coordinates, where the accumulated opacity reached [member GaussianSplatRayQueryParameters3D.alpha_threshold].
 		</member>
 		<member name="rest_pose_only" type="bool" setter="" getter="is_rest_pose_only" default="false">
-			[code]true[/code] on every hit: the object was tested without wind and sphere effectors, which exist only on the GPU.
+			[code]true[/code] on every hit: the object or world was tested without wind and sphere effectors, which exist only on the GPU.
 		</member>
 		<member name="splat_index" type="int" setter="" getter="get_splat_index" default="-1">
-			The index, in the node's splat data, of the splat at which the accumulated opacity reached the threshold. [code]-1[/code] without a hit.
+			The index, in the node's splat data, of the splat at which the accumulated opacity reached the threshold. For a [GaussianSplatWorld3D] it counts in the order of the baked world. [code]-1[/code] without a hit, and for a world splat that has no such index (an edited region, or an index above 2147483647).
 		</member>
 	</members>
 </class>

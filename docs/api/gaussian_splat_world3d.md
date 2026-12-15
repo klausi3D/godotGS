@@ -86,6 +86,13 @@ This class does not define any enums.
       <td><code>GaussianSplatWorld3D::set_cast_shadow</code></td>
     </tr>
     <tr>
+      <td><code>pick_layer</code></td>
+      <td><code>int</code></td>
+      <td><code>set_pick_layer</code>, <code>get_pick_layer</code></td>
+      <td>Layers on which <code>GaussianSplatSceneDirector.intersect_ray()</code> finds this world. Default <code>1</code>; <code>0</code> lets rays pass through. Does not affect rendering.</td>
+      <td><code>GaussianSplatWorld3D::set_pick_layer</code></td>
+    </tr>
+    <tr>
       <td><code>quality/lod_enabled</code></td>
       <td><code>bool</code></td>
       <td><code>set_lod_enabled</code>, <code>is_lod_enabled</code></td>

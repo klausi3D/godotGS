@@ -11,6 +11,7 @@
 #include "../logger/gs_debug_trace.h"
 #include "gaussian_splat_manager.h"
 #include "gaussian_splat_ray_query.h"
+#include "gaussian_splat_ray_world_cache.h"
 #include "../renderer/gaussian_gpu_layout.h"
 #include "../renderer/gs_wind_bounds.h"
 #include "../renderer/hlod_world_placement.h"
@@ -449,6 +450,7 @@ GaussianSplatSceneDirector::GaussianSplatSceneDirector() {
     if (!singleton) {
         singleton = this;
     }
+    ray_world_cache = memnew(GaussianSplatRayWorldCache);
     _ensure_deformation_pre_draw_connected();
 }
 
@@ -473,6 +475,8 @@ GaussianSplatSceneDirector::~GaussianSplatSceneDirector() {
         memdelete(ray_index_cache);
         ray_index_cache = nullptr;
     }
+    memdelete(ray_world_cache);
+    ray_world_cache = nullptr;
     if (singleton == this) {
         singleton = nullptr;
     }
@@ -489,6 +493,7 @@ void GaussianSplatSceneDirector::_on_deformation_frame_pre_draw() {
 void GaussianSplatSceneDirector::_bind_methods() {
     ClassDB::bind_method(D_METHOD("intersect_ray", "world_3d", "parameters", "result"), &GaussianSplatSceneDirector::intersect_ray);
     ClassDB::bind_method(D_METHOD("prepare_ray_query", "world_3d"), &GaussianSplatSceneDirector::prepare_ray_query);
+    ClassDB::bind_method(D_METHOD("prepare_ray_query_region", "world_3d", "region"), &GaussianSplatSceneDirector::prepare_ray_query_region);
 }
 
 GaussianSplatSceneDirector::SharedWorld *GaussianSplatSceneDirector::_get_or_create_world_for_scenario(const RID &p_scenario, bool p_require_renderer,
@@ -3003,6 +3008,7 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 				world->instance_store.bump_generation();
 			}
 			world->submission_store.mutable_record() = candidate_record;
+			_drop_unused_ray_leaves();
 			committed = true;
 		} else {
 			// Rollback + reject. Queued rather than dispatched inline, because a
@@ -3087,6 +3093,7 @@ void GaussianSplatSceneDirector::release_world_submission(ObjectID p_owner_id) {
 	const GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot restore_state =
 			world->submission_store.get_record().renderer_restore_state;
 	world->submission_store.reset();
+	_drop_unused_ray_leaves();
 	// Alias the queue's owned release vector so the delicate capture-after-prune
 	// logic below reads exactly as the reviewed pre-S6 code did. This is a
 	// reference, not an owning local: it runs no ~GaussianSplatRenderer at scope
@@ -3224,6 +3231,7 @@ void GaussianSplatSceneDirector::teardown_world_for_scenario(const RID &p_scenar
 
 		// Erase the map entry -- last reference holder for everything above.
 		world_registry.erase(p_scenario);
+		_drop_unused_ray_leaves();
 	}
 
 	// world_mutex is released. Drop the renderer's world-submission contract (so it

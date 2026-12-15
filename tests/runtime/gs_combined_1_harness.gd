@@ -62,6 +62,8 @@ const TIMING_KEYS := {
 const NESTED_STATS := ["production_metrics", "gpu_performance"]
 # A6: the target is under the cursor when the splats up to and including its own cover at least this much of the ray.
 const PICK_ALPHA := 0.5
+# Every cursor ray is followed inside this box only: down to below the set ground, which covers it.
+const PICK_WORLD_BOX := AABB(Vector3(-1.5, -0.25, -48.0), Vector3(3.0, 4.0, 52.0))
 
 var _report: GsRuntimeReport
 var _variant_id := ""
@@ -76,6 +78,8 @@ var _sun: DirectionalLight3D
 var _omnis: Array = []
 var _s3_mesh: MeshInstance3D
 var _cursor_px := Vector2.ZERO
+var _world_rays_ready := ERR_UNAVAILABLE  # prepare_ray_query_region()'s last answer for the whole world.
+var _world_ray_splats := []  # [position, scale, opacity, is_fence] of the world splats that reach PICK_WORLD_BOX.
 var _record: Dictionary = {}
 var _out_dir := ""
 # Frame index -> the frame's viewport bytes (ZSTD), filled by worker tasks when the device completed the copy.
@@ -856,6 +860,26 @@ func _frustum_objects() -> Array:
 	return out
 
 
+# Loads the whole world for ray queries, as a level start would. A world the engine cannot test answers ERR_UNAVAILABLE.
+func _prepare_world_rays() -> int:
+	var director: Object = Engine.get_singleton("GaussianSplatSceneDirector")
+	if director == null or not director.has_method("prepare_ray_query_region"):
+		return ERR_UNAVAILABLE
+	return director.prepare_ray_query_region(_scene.get_world_3d(), _world_node.world.bounds)
+
+
+func _collect_world_ray_splats(world_info: Dictionary) -> void:
+	var positions: PackedVector3Array = world_info["positions"]
+	var scales: PackedVector3Array = world_info["scales"]
+	var opacities: PackedFloat32Array = world_info["opacities"]
+	var fence_first: int = world_info["fence_first"]
+	var fence_end: int = fence_first + world_info["counts"]["fence"]
+	for i in range(positions.size()):
+		var extent := 5.0 * scales[i]
+		if AABB(positions[i] - extent, 2.0 * extent).intersects(PICK_WORLD_BOX):
+			_world_ray_splats.append([positions[i], scales[i], opacities[i], i >= fence_first and i < fence_end])
+
+
 # The engine's answer, asked live: right after the frame's inputs moved the objects and before the frame is drawn, as a game
 # asks it. Only the answer and the world's residency are taken here; the reference is computed after the run.
 func _pick_live() -> Dictionary:
@@ -870,7 +894,8 @@ func _pick_live() -> Dictionary:
 	var hit: bool = director.intersect_ray(_scene.get_world_3d(), query, result)
 	return {"api_available": true, "api": "GaussianSplatSceneDirector.intersect_ray", "query_usec": Time.get_ticks_usec() - start,
 			"hit_key": str(result.collider_id) if hit else null, "hit_distance": result.distance if hit else null,
-			"partial": result.partial, "world_splats_on_cpu": _world_node.world.get("payload/has_resident_data")}
+			"partial": result.partial,
+			"world_splats_on_cpu": _world_rays_ready == OK or _world_node.world.get("payload/has_resident_data")}
 
 
 # The CPU reference for that answer, from the harness's own splats and the world resource. It never reads the answer.
@@ -878,7 +903,10 @@ func _pick_reference(char_boxes: Array, world_splats_on_cpu: bool) -> Dictionary
 	var target := Content.PICK_TARGET_INDEX
 	var o := _camera.project_ray_origin(_cursor_px)
 	var d := _camera.project_ray_normal(_cursor_px)
-	var first := _first_covering_object(o, d)
+	var crossed := _object_splats_on_ray(o, d)
+	var first := _first_covering(crossed)
+	crossed.append_array(_world_splats_on_ray(o, d))
+	var first_of_all := _first_covering(crossed)
 	var limit: float = first["t"] if not first.is_empty() else _camera.far
 	var under: bool = first.get("object", -1) == target and not _occluded(o, d, limit, -1, char_boxes, true, true, [])
 	# A region is resident when its splats have a CPU copy. Regions the ray does not enter before the hit do not matter.
@@ -888,6 +916,8 @@ func _pick_reference(char_boxes: Array, world_splats_on_cpu: bool) -> Dictionary
 	var enters_region := regions.any(func(box: AABB) -> bool: return _ray_aabb(o, d, box) < limit)
 	return {"target_under_cursor": under, "target_key": str(_objects[target].get_instance_id()),
 			"reference_object": first.get("object"), "reference_distance": first.get("t"),
+			# The same with the world's splats: what the query must answer when nothing on the ray is missing.
+			"world_key": str(_world_node.get_instance_id()), "reference_hit": _reference_hit(first_of_all, o, d),
 			"ray_region_resident": world_splats_on_cpu or not enters_region}
 
 
@@ -899,8 +929,35 @@ func _pick_colors() -> Dictionary:
 	return out
 
 
-# The object whose splat brings the covered share of the ray to PICK_ALPHA: every splat near the ray, front to back.
-func _first_covering_object(origin: Vector3, dir: Vector3) -> Dictionary:
+func _reference_hit(first: Dictionary, o: Vector3, d: Vector3) -> Dictionary:
+	if first.is_empty() or not PICK_WORLD_BOX.has_point(o + d * first["t"]):
+		return {"known": false}  # Past the part of the world that the reference knows.
+	var object: int = first["object"]
+	return {"known": true, "key": str((_objects[object] if object >= 0 else _world_node).get_instance_id()),
+			"distance": first["t"], "fence_share": first["fence_share"]}
+
+
+# [distance, alpha, -1, is_fence] of every world splat that the ray passes near enough to count.
+func _world_splats_on_ray(o: Vector3, d: Vector3) -> Array:
+	var crossed := []
+	for splat in _world_ray_splats:
+		var s: Vector3 = splat[1]
+		# In units of sigma the splat is a unit sphere; the distance of a line from a point is |r x d| / |d|.
+		var r: Vector3 = (splat[0] - o) / s
+		var u := d / s
+		var length_squared := u.length_squared()
+		var q := r.cross(u).length_squared() / length_squared
+		if q > 23.0:  # As far as the objects' reach (4.71 sigma, rounded up).
+			continue
+		var t := r.dot(u) / length_squared
+		var alpha := exp(-0.5 * q) * minf(splat[2], 0.99)
+		if t >= 0.0 and alpha > 1.0 / 255.0:
+			crossed.append([t, alpha, -1, splat[3]])
+	return crossed
+
+
+# Every object splat near the ray: [distance, alpha, object, false].
+func _object_splats_on_ray(origin: Vector3, dir: Vector3) -> Array:
 	var crossed := []  # [distance, alpha, object]
 	for j in range(_objects.size()):
 		var inv: Transform3D = _objects[j].global_transform.affine_inverse()
@@ -919,16 +976,29 @@ func _first_covering_object(origin: Vector3, dir: Vector3) -> Dictionary:
 			var r := (Vector3(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]) - o) / s
 			var u := d / s
 			var t := r.dot(u) / u.length_squared()
-			var alpha := minf(exp(-0.5 * r.cross(u).length_squared() / u.length_squared()) / (1.0 + exp(-logits[i])), 0.99)
+			# The raster caps the opacity before the falloff (tile_binning.glsl, base_opacity).
+			var alpha := exp(-0.5 * r.cross(u).length_squared() / u.length_squared()) * minf(1.0 / (1.0 + exp(-logits[i])), 0.99)
 			if t >= 0.0 and alpha > 1.0 / 255.0:
-				crossed.append([t, alpha, j])
+				crossed.append([t, alpha, j, false])
+	return crossed
+
+
+# The splat that brings the covered share of the ray to PICK_ALPHA, front to back: its object (-1 for the world) and
+# distance. fence_share is the fence's part of everything the ray sees.
+func _first_covering(crossed: Array) -> Dictionary:
 	crossed.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var open := 1.0
+	var fence := 0.0
+	var first := {}
 	for splat in crossed:
+		if splat[3]:
+			fence += open * splat[1]
 		open *= 1.0 - splat[1]
-		if 1.0 - open >= PICK_ALPHA:
-			return {"object": splat[2], "t": splat[0]}
-	return {}
+		if first.is_empty() and 1.0 - open >= PICK_ALPHA:
+			first = {"object": splat[2], "t": splat[0]}
+	if not first.is_empty():
+		first["fence_share"] = fence
+	return first
 
 
 func _resolve_timing(stats: Dictionary) -> Dictionary:
@@ -1089,6 +1159,7 @@ func _run() -> void:
 	_build_scene()
 	var baseline := await _measure_device_baseline(rd)
 	_add_splats(world["resource"])
+	_collect_world_ray_splats(world_info)
 	var shadow_light_ids := {"directional": _sun.get_instance().get_id()}
 	for k in range(_omnis.size()):
 		shadow_light_ids["omni_%d" % k] = _omnis[k].get_instance().get_id()
@@ -1115,8 +1186,11 @@ func _run() -> void:
 	# The last warm-up frame's serials: the verdict judges frame 0's freshness against them
 	# (#1519), so the first recorded frame is never fresh by default. Absent key stays absent.
 	var serial_before := {}
+	_world_rays_ready = _prepare_world_rays()
 	while stable < 30:
 		await RenderingServer.frame_post_draw
+		if _world_rays_ready == ERR_BUSY:
+			_world_rays_ready = _prepare_world_rays()
 		serial_before = {}
 		var elapsed := Time.get_ticks_msec() - warm_start
 		warm["msec"] = elapsed
@@ -1130,7 +1204,7 @@ func _run() -> void:
 		serial_before = {"engine_frame": Engine.get_frames_drawn()}
 		if st.has("main_view_frame_count"):
 			serial_before["main_view_frame_count"] = st["main_view_frame_count"]
-		var ready := r.has_rendered_content()
+		var ready := r.has_rendered_content() and _world_rays_ready != ERR_BUSY
 		if _variant_id == "B":
 			ready = ready and str(st.get("hlod_reason", "")) == "active" and int(st.get("hlod_world_draw_records", 0)) > 0 and int(st.get("hlod_instance_draw_records", 0)) > 0
 		stable = stable + 1 if ready else 0
@@ -1241,6 +1315,8 @@ func _run() -> void:
 				"content_digest": world_info["digest"], "area_m2": world_info["area_m2"]},
 		"objects": {"count": _objects.size(), "assets": 4, "tracers_per_object": Content.TRACERS,
 				"pick_target": Content.PICK_TARGET_INDEX, "interpenetrating": 8, "pick_colors": _pick_colors()},
+		"world_fence_color": _rgb(Content.FENCE_COLOR),
+		"world_rays_prepared": _world_rays_ready,
 		"shader_time_note": "No material in the scene reads TIME and no wind or effector is present; the harness cannot freeze the engine's own shader clock.",
 		"device_baseline": baseline,
 		"warmup": warm,

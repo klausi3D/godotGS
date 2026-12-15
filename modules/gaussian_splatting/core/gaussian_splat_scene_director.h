@@ -27,6 +27,7 @@
 
 class ColorGradingResource;
 class GaussianSplatRayIndexCache;
+class GaussianSplatRayWorldCache;
 class GaussianSplatRayQueryParameters3D;
 class GaussianSplatRayQueryResult3D;
 class GaussianSplatRenderer;
@@ -520,14 +521,20 @@ public:
 
     Ref<GaussianSplatRenderer> get_shared_renderer(World3D *p_world);
 
-    // The first splat object along a ray, tested on the CPU against the scene's current state: independent of any camera,
+    // The first splat object or HLOD splat world along a ray, tested on the CPU against the scene's current state: independent of any camera,
     // of the frustum cull and of what the last frame drew. Main thread only. p_result is reset first; true on a hit.
     // Defined in gaussian_splat_ray_query.cpp.
     bool intersect_ray(const Ref<World3D> &p_world, const Ref<GaussianSplatRayQueryParameters3D> &p_parameters,
             const Ref<GaussianSplatRayQueryResult3D> &p_result);
     // Builds the search structure of every splat object of the world now, so that no later query has to. Main thread only.
     void prepare_ray_query(const Ref<World3D> &p_world);
+    // Loads the HLOD world's leaves that touch p_region (global space) for intersect_ray(), in the background. Main thread
+    // only. Call until it returns something other than ERR_BUSY; see the class reference for the results.
+    Error prepare_ray_query_region(const Ref<World3D> &p_world, const AABB &p_region);
+    // CPU memory of the loaded world leaves and of the load in progress, and its limit. Any thread.
+    void get_ray_world_cache_usage(uint64_t &r_bytes, uint64_t &r_limit_bytes) const;
     uint32_t get_built_ray_index_count() const; // For tests.
+    GaussianSplatRayWorldCache *get_ray_world_cache() const { return ray_world_cache; } // For tests.
 
 protected:
     static void _bind_methods();
@@ -665,6 +672,11 @@ private:
     WorldRegistry world_registry;
     // Splat indices of intersect_ray(), built on first use. Main thread only, so not under world_mutex.
     GaussianSplatRayIndexCache *ray_index_cache = nullptr;
+    // World leaves for intersect_ray(), alive as long as the director. Has its own lock, taken after world_mutex.
+    GaussianSplatRayWorldCache *ray_world_cache = nullptr;
+    static uint64_t _ray_world_cache_limit();
+    // Drops the leaves of worlds that are no longer submitted. Call after every change of a submission.
+    void _drop_unused_ray_leaves();
 
     SharedWorld *_get_or_create_world_for_scenario(const RID &p_scenario, bool p_require_renderer = true,
             RendererContractWorkQueue *r_deferred_work = nullptr);

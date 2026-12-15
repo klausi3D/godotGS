@@ -1,11 +1,15 @@
 #include "gaussian_splat_ray_query.h"
 
+#include "gaussian_splat_ray_world_cache.h"
 #include "scene_director_world_registry.h"
 
 #include "../nodes/gaussian_splat_node_3d.h"
+#include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/gaussian_splat_renderer.h" // SharedWorld holds a Ref to it.
+#include "../renderer/hlod_world_placement.h"
 #include "gs_project_settings.h"
 
+#include "core/config/engine.h"
 #include "core/object/class_db.h"
 #include "core/os/thread.h"
 
@@ -126,7 +130,8 @@ bool _is_indexable(const Gaussian &p_gaussian) {
 }
 
 // The raster refuses a splat whose scale, times the node's scale, leaves [1e-6, 100]. Float, as the shader computes it.
-bool _drawn_at_scale(const Gaussian &p_gaussian, float p_node_scale) {
+template <typename Splat>
+bool _drawn_at_scale(const Splat &p_gaussian, float p_node_scale) {
 	for (int axis = 0; axis < 3; axis++) {
 		const float scale = p_gaussian.scale[axis] * p_node_scale;
 		if (!(scale >= 1e-6f && scale <= 100.0f)) {
@@ -174,7 +179,8 @@ struct Ray {
 
 // Opacity of one splat on the ray, and the parameter of the ray point nearest its centre in units of sigma. The ray is
 // taken into the splat's unit sphere; double, because a millimetre splat 100 m away is 1e5 sigma from the origin.
-bool _splat_on_ray(const Gaussian &p_gaussian, const Ray &p_ray, double p_opacity_scale, double &r_parameter, double &r_alpha) {
+template <typename Splat>
+bool _splat_on_ray(const Splat &p_gaussian, const Ray &p_ray, double p_opacity_scale, double &r_parameter, double &r_alpha) {
 	const Basis basis(p_gaussian.rotation.normalized());
 	double origin[3];
 	double direction[3];
@@ -217,12 +223,12 @@ bool _splat_on_ray(const Gaussian &p_gaussian, const Ray &p_ray, double p_opacit
 
 } // namespace
 
-void GaussianSplatRayIndex::build(const LocalVector<Gaussian> &p_gaussians) {
+void GaussianSplatRayIndex::build(const Gaussian *p_gaussians, uint32_t p_count) {
 	nodes.reset();
 	order.reset();
 	LocalVector<BuildEntry> entries;
-	entries.reserve(p_gaussians.size());
-	for (uint32_t i = 0; i < p_gaussians.size(); i++) {
+	entries.reserve(p_count);
+	for (uint32_t i = 0; i < p_count; i++) {
 		const Gaussian &g = p_gaussians[i];
 		if (_is_indexable(g)) {
 			entries.push_back({ { float(g.position.x), float(g.position.y), float(g.position.z) }, i });
@@ -246,7 +252,7 @@ void GaussianSplatRayIndex::build(const LocalVector<Gaussian> &p_gaussians) {
 	nodes = std::move(exact);
 }
 
-uint32_t GaussianSplatRayIndex::_build_range(const LocalVector<Gaussian> &p_gaussians, LocalVector<BuildEntry> &r_entries, uint32_t p_begin,
+uint32_t GaussianSplatRayIndex::_build_range(const Gaussian *p_gaussians, LocalVector<BuildEntry> &r_entries, uint32_t p_begin,
 		uint32_t p_end) {
 	const uint32_t self = nodes.size();
 	nodes.push_back(Node());
@@ -315,6 +321,13 @@ uint32_t GaussianSplatRayIndex::_build_range(const LocalVector<Gaussian> &p_gaus
 	return self;
 }
 
+LocalVector<GaussianSplatRayIndex::Node> GaussianSplatRayIndex::take_nodes() {
+	LocalVector<Node> taken = std::move(nodes);
+	nodes.reset();
+	order.reset();
+	return taken;
+}
+
 uint64_t GaussianSplatRayIndex::get_memory_usage() const {
 	return uint64_t(nodes.get_capacity()) * sizeof(Node) + uint64_t(order.get_capacity()) * sizeof(uint32_t);
 }
@@ -322,7 +335,8 @@ uint64_t GaussianSplatRayIndex::get_memory_usage() const {
 const GaussianSplatRayIndex &GaussianSplatRayIndexCache::get_or_build(const Ref<GaussianData> &p_data) {
 	Entry &entry = _current_entry(p_data);
 	if (!entry.built) {
-		entry.index.build(p_data->get_gaussian_storage());
+		const LocalVector<Gaussian> &gaussians = p_data->get_gaussian_storage();
+		entry.index.build(gaussians.ptr(), gaussians.size());
 		entry.built = true;
 	}
 	return entry.index;
@@ -407,22 +421,27 @@ struct Candidate {
 	Ref<GSRegionOverrideState> regions;
 };
 
+// One searched structure: an object, or one loaded leaf of the world.
 struct Target {
 	ObjectID node_id;
-	const GaussianSplatRayIndex *index = nullptr;
-	const Gaussian *gaussians = nullptr;
+	const GaussianSplatRayIndex::Node *nodes = nullptr;
+	const uint32_t *order = nullptr; // Objects only.
+	const Gaussian *gaussians = nullptr; // Objects only.
+	const GaussianSplatRaySplat *world_splats = nullptr; // World leaves only, in the order of the nodes.
+	int64_t first_index = 0; // World leaves only: the leaf's first splat in the world; -1 when it has no index there.
 	const GSRegionOverrideState *regions = nullptr; // Null when nothing is overridden.
 	Ray ray;
 	double opacity = 1.0;
 	float scale = 1.0f; // The node's scale as drawn (the largest axis).
 };
 
-// Work list of the traversal: boxes and splats of all objects in one queue, ordered by ray parameter. A box is entered
-// no later than any splat inside it is passed, so a splat at the front of the queue is the next one along the ray.
+// Work list of the traversal: boxes and splats of all objects and of the world in one queue, ordered by ray parameter. A
+// box is entered no later than any splat inside it is passed, so a splat at the front of the queue is the next one along
+// the ray.
 struct QueueItem {
 	double parameter;
 	double alpha;
-	uint32_t target;
+	uint32_t target; // WORLD_TREE for a node of the world's HLOD tree.
 	uint32_t index; // Node or splat.
 	bool is_splat;
 
@@ -444,42 +463,39 @@ QueueItem _pop(LocalVector<QueueItem> &r_queue) {
 	return item;
 }
 
-// Whether a region of the splat world starts on the ray before p_limit. Table lookups only, no file access.
-bool _world_region_before(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, const Vector<StaticChunk> &p_chunks, const AABB &p_bounds,
-		const Ray &p_ray, double p_limit) {
-	double entry = 0.0;
-	if (p_snapshot.is_valid() && !p_snapshot->nodes.is_empty()) {
-		const GaussianSplatHlodRuntimeData::Node *nodes = p_snapshot->nodes.ptr();
-		const uint32_t node_count = p_snapshot->nodes.size();
-		LocalVector<uint32_t> stack;
-		stack.push_back(0);
-		while (!stack.is_empty()) {
-			const uint32_t current = stack[stack.size() - 1];
-			stack.resize(stack.size() - 1);
-			const GaussianSplatHlodRuntimeData::Node &node = nodes[current];
-			double center[3];
-			node.precise_center.to_doubles(center);
-			double low[3];
-			double high[3];
-			for (int axis = 0; axis < 3; axis++) {
-				low[axis] = center[axis] + double(node.topology.aabb_min[axis]);
-				high[axis] = center[axis] + double(node.topology.aabb_max[axis]);
-			}
-			if (!p_ray.enters(low, high, p_limit, entry) || entry >= p_limit) {
-				continue;
-			}
-			if (node.topology.is_leaf()) {
-				return true;
-			}
-			for (uint32_t child = 0; child < node.topology.child_count; child++) {
-				const uint32_t child_index = node.topology.first_child + child;
-				if (child_index > current && child_index < node_count) {
-					stack.push_back(child_index);
-				}
-			}
-		}
-		return false;
+constexpr uint32_t WORLD_TREE = UINT32_MAX;
+
+// The box of an HLOD node as rays test it. The baked box holds its splats to 3 sigma, the raster draws them to 3.33. Grown
+// about its own middle by that ratio it holds them to the raster's cut-off, and a child's box stays inside its parent's.
+void _hlod_box(const GaussianSplatHlodRuntimeData::Node &p_node, double *r_low, double *r_high) {
+	double center[3];
+	p_node.precise_center.to_doubles(center);
+	for (int axis = 0; axis < 3; axis++) {
+		const double low = double(p_node.topology.aabb_min[axis]);
+		const double high = double(p_node.topology.aabb_max[axis]);
+		const double middle = center[axis] + 0.5 * (low + high);
+		// The margin covers the leaf positions' float rounding.
+		const double extent = 0.5 * (high - low) * (GaussianSplatRayIndex::MAX_SIGMA / 3.0) * 1.00001 + Math::abs(middle) * 1e-6;
+		r_low[axis] = middle - extent;
+		r_high[axis] = middle + extent;
 	}
+}
+
+// Calls p_visit(child index) for every valid child.
+template <typename Visitor>
+void _for_each_hlod_child(const GaussianSplatHlodRuntimeData &p_snapshot, uint32_t p_node, Visitor p_visit) {
+	const GaussianSplatHlodNode &topology = p_snapshot.nodes[p_node].topology;
+	for (uint32_t child = 0; child < topology.child_count; child++) {
+		const uint32_t child_index = topology.first_child + child;
+		if (child_index > p_node && child_index < uint32_t(p_snapshot.nodes.size())) {
+			p_visit(child_index);
+		}
+	}
+}
+
+// Whether a chunk of a splat world without an HLOD tree starts on the ray before p_limit. Its splats are never tested.
+bool _world_chunk_before(const Vector<StaticChunk> &p_chunks, const AABB &p_bounds, const Ray &p_ray, double p_limit) {
+	double entry = 0.0;
 	const auto box_before = [&](const AABB &p_box) {
 		const Vector3 low = p_box.position;
 		const Vector3 high = p_box.get_end();
@@ -525,6 +541,93 @@ void GaussianSplatSceneDirector::prepare_ray_query(const Ref<World3D> &p_world) 
 
 uint32_t GaussianSplatSceneDirector::get_built_ray_index_count() const {
 	return ray_index_cache ? ray_index_cache->built_count() : 0;
+}
+
+Error GaussianSplatSceneDirector::prepare_ray_query_region(const Ref<World3D> &p_world, const AABB &p_region) {
+	ERR_FAIL_COND_V_MSG(!Thread::is_main_thread(), ERR_UNAVAILABLE, "prepare_ray_query_region() must be called on the main thread.");
+	ERR_FAIL_COND_V(p_world.is_null(), ERR_INVALID_PARAMETER);
+	ERR_FAIL_COND_V_MSG(!p_region.is_finite(), ERR_INVALID_PARAMETER, "The region must be finite.");
+	ObjectID owner_id;
+	Transform3D placement;
+	Ref<GaussianSplatHlodRuntimeData> snapshot;
+	{
+		GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+		const SharedWorld *world = world_registry.find(p_world->get_scenario());
+		if (!world || !world->submission_store.is_active()) {
+			return OK;
+		}
+		const WorldSubmissionRecord &record = world->submission_store.get_record();
+		owner_id = record.owner_id;
+		placement = record.transform;
+		snapshot = record.hlod_snapshot;
+	}
+	if (snapshot.is_null() || snapshot->nodes.is_empty()) {
+		return ERR_UNAVAILABLE;
+	}
+	const Node3D *owner = ObjectDB::get_instance<Node3D>(owner_id);
+	if (owner && owner->is_inside_tree()) {
+		placement = owner->get_global_transform();
+	}
+	if (!gs_hlod_world_placement::transform_supported(placement)) {
+		return ERR_UNAVAILABLE;
+	}
+	const AABB region = placement.affine_inverse().xform(p_region.abs());
+
+	LocalVector<uint32_t> leaves;
+	LocalVector<uint32_t> stack;
+	stack.push_back(0);
+	while (!stack.is_empty()) {
+		const uint32_t current = stack[stack.size() - 1];
+		stack.resize(stack.size() - 1);
+		double low[3];
+		double high[3];
+		_hlod_box(snapshot->nodes[current], low, high);
+		bool touches = true;
+		for (int axis = 0; axis < 3; axis++) {
+			touches = touches && low[axis] <= double(region.position[axis]) + double(region.size[axis]) && high[axis] >= double(region.position[axis]);
+		}
+		if (!touches) {
+			continue;
+		}
+		if (snapshot->nodes[current].topology.is_leaf()) {
+			leaves.push_back(current);
+			continue;
+		}
+		_for_each_hlod_child(**snapshot, current, [&stack](uint32_t p_child) { stack.push_back(p_child); });
+	}
+
+	ray_world_cache->begin(Engine::get_singleton()->get_process_frames(), _ray_world_cache_limit());
+	Error error = OK;
+	{
+		MutexLock lock(ray_world_cache->get_mutex());
+		error = ray_world_cache->request_region(GaussianSplatRayWorldCache::source_of(**snapshot), **snapshot, leaves);
+	}
+	ray_world_cache->start_loading();
+	return error;
+}
+
+uint64_t GaussianSplatSceneDirector::_ray_world_cache_limit() {
+	const int64_t megabytes = gs::settings::get_int(ProjectSettings::get_singleton(), "rendering/gaussian_splatting/ray_query/world_cache_mb",
+			int(GaussianSplatRayWorldCache::MAX_LIMIT_MB));
+	return uint64_t(CLAMP(megabytes, int64_t(0), int64_t(GaussianSplatRayWorldCache::MAX_LIMIT_MB))) << 20;
+}
+
+void GaussianSplatSceneDirector::get_ray_world_cache_usage(uint64_t &r_bytes, uint64_t &r_limit_bytes) const {
+	const GaussianSplatRayWorldCache::Stats stats = ray_world_cache->get_stats();
+	r_bytes = stats.used_bytes + stats.reserved_bytes;
+	r_limit_bytes = _ray_world_cache_limit();
+}
+
+void GaussianSplatSceneDirector::_drop_unused_ray_leaves() {
+	LocalVector<GaussianSplatRayWorldCache::Source> live;
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	for (const KeyValue<RID, SharedWorld> &item : world_registry) {
+		const WorldSubmissionRecord &record = item.value.submission_store.get_record();
+		if (record.active && record.hlod_snapshot.is_valid()) {
+			live.push_back(GaussianSplatRayWorldCache::source_of(**record.hlod_snapshot));
+		}
+	}
+	ray_world_cache->retain(live);
 }
 
 bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, const Ref<GaussianSplatRayQueryParameters3D> &p_parameters,
@@ -638,9 +741,57 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 		}
 		const bool has_overrides = candidate.regions.is_valid() && candidate.regions->has_overrides();
 		_push(queue, { entry, 0.0, targets.size(), 0, false });
-		targets.push_back({ candidate.node_id, &index, candidate.data->get_gaussian_storage().ptr(),
-				has_overrides ? candidate.regions.ptr() : nullptr, ray, opacity * double(opacity_multiplier), float(scale) });
+		Target target;
+		target.node_id = candidate.node_id;
+		target.nodes = index.get_nodes().ptr();
+		target.order = index.get_order().ptr();
+		target.gaussians = candidate.data->get_gaussian_storage().ptr();
+		target.regions = has_overrides ? candidate.regions.ptr() : nullptr;
+		target.ray = ray;
+		target.opacity = opacity * double(opacity_multiplier);
+		target.scale = float(scale);
+		targets.push_back(target);
 	}
+
+	// The splat world. An HLOD world is tested leaf by leaf; every other world is only known by its chunks' boxes.
+	const Node3D *owner = world_active ? ObjectDB::get_instance<Node3D>(world_owner) : nullptr;
+	const bool owner_in_tree = owner && owner->is_inside_tree();
+	const GaussianSplatWorld3D *world_node = Object::cast_to<GaussianSplatWorld3D>(owner);
+	const uint32_t world_layer = world_node ? world_node->get_pick_layer() : 1u;
+	const bool world_pickable = world_active && !(world_regions.is_valid() && world_regions->is_hidden()) &&
+			(!owner_in_tree || owner->is_visible_in_tree()) && (world_layer & p_parameters->get_pick_mask()) != 0 &&
+			!p_parameters->is_excluded(world_owner);
+	const bool has_tree = world_snapshot.is_valid() && !world_snapshot->nodes.is_empty();
+	Target world_target; // What every leaf shares.
+	GaussianSplatRayWorldCache::Source world_source;
+	if (world_pickable && has_tree) {
+		const Transform3D placement = owner_in_tree ? owner->get_global_transform() : world_transform;
+		// The HLOD route draws a world only with a rigid, uniformly scaled transform (hlod_world_placement.h).
+		if (gs_hlod_world_placement::transform_supported(placement)) {
+			InstanceDataGPU row = {};
+			Transform3D drawn;
+			gs_hlod_world_placement::fill_row(placement, row);
+			gs_hlod_world_placement::row_transform(row, drawn);
+			const Transform3D to_local = drawn.affine_inverse();
+			world_target.node_id = world_owner;
+			world_target.regions = world_regions.is_valid() && world_regions->has_overrides() ? world_regions.ptr() : nullptr;
+			world_target.ray = Ray(to_local.xform(from), to_local.basis.xform(segment));
+			world_target.opacity = opacity_multiplier; // The world's own opacity is this multiplier.
+			world_target.scale = row.translation_scale[3];
+			world_source = GaussianSplatRayWorldCache::source_of(**world_snapshot);
+			double low[3];
+			double high[3];
+			double entry = 0.0;
+			_hlod_box(world_snapshot->nodes[0], low, high);
+			if (world_target.ray.enters(low, high, 1.0, entry)) {
+				_push(queue, { entry, 0.0, WORLD_TREE, 0, false });
+			}
+		}
+	}
+
+	ray_world_cache->begin(Engine::get_singleton()->get_process_frames(), _ray_world_cache_limit());
+	// Held to the end, so the loader cannot drop a leaf under the query. The loader never holds it while it reads or builds.
+	MutexLock cache_lock(ray_world_cache->get_mutex());
 
 	double transmittance = 1.0;
 	const double blocked = 1.0 - double(p_parameters->get_alpha_threshold());
@@ -648,6 +799,37 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 	double limit = 1.0;
 	while (!queue.is_empty()) {
 		const QueueItem item = _pop(queue);
+		if (item.target == WORLD_TREE) {
+			if (!world_snapshot->nodes[item.index].topology.is_leaf()) {
+				_for_each_hlod_child(**world_snapshot, item.index, [&](uint32_t p_child) {
+					double low[3];
+					double high[3];
+					double entry = 0.0;
+					_hlod_box(world_snapshot->nodes[p_child], low, high);
+					if (world_target.ray.enters(low, high, 1.0, entry)) {
+						_push(queue, { entry, 0.0, WORLD_TREE, p_child, false });
+					}
+				});
+				continue;
+			}
+			const GaussianSplatRayWorldCache::Leaf *leaf = ray_world_cache->use(world_source, **world_snapshot, item.index);
+			if (!leaf) {
+				// The ray reached this leaf before any hit, so what it holds could change the answer.
+				p_result->partial = true;
+				ray_world_cache->request(world_source, **world_snapshot, item.index);
+				continue;
+			}
+			double entry = 0.0;
+			if (!leaf->nodes.is_empty() && world_target.ray.enters(leaf->nodes[0].min, leaf->nodes[0].max, 1.0, entry)) {
+				_push(queue, { entry, 0.0, targets.size(), 0, false });
+				Target target = world_target;
+				target.nodes = leaf->nodes.ptr();
+				target.world_splats = leaf->splats.ptr();
+				target.first_index = world_snapshot->find_edited(item.index) ? -1 : int64_t(world_snapshot->nodes[item.index].topology.payload_first);
+				targets.push_back(target);
+			}
+			continue;
+		}
 		const Target &target = targets[item.target];
 		if (item.is_splat) {
 			transmittance *= 1.0 - item.alpha;
@@ -657,13 +839,18 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 				p_result->collider_id = target.node_id;
 				p_result->position = from + segment * real_t(limit);
 				p_result->distance = segment.length() * real_t(limit);
-				p_result->splat_index = int(item.index);
+				if (!target.world_splats) {
+					p_result->splat_index = int(item.index);
+				} else if (target.first_index >= 0) {
+					const int64_t splat_index = target.first_index + target.world_splats[item.index].index();
+					p_result->splat_index = splat_index <= INT32_MAX ? int(splat_index) : -1;
+				}
 				p_result->rest_pose_only = true;
 				break;
 			}
 			continue;
 		}
-		const LocalVector<GaussianSplatRayIndex::Node> &nodes = target.index->get_nodes();
+		const GaussianSplatRayIndex::Node *nodes = target.nodes;
 		const GaussianSplatRayIndex::Node &node = nodes[item.index];
 		if (node.count == 0) {
 			for (const uint32_t child : { item.index + 1, node.right_or_first }) {
@@ -674,41 +861,33 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 			}
 			continue;
 		}
-		for (uint32_t i = 0; i < node.count; i++) {
-			const uint32_t splat = target.index->get_order()[node.right_or_first + i];
-			const Gaussian &gaussian = target.gaussians[splat];
+		const auto test_splat = [&](const auto &p_splat, int p_region, uint32_t p_index) {
 			// The raster's alpha clip tests the stored opacity, before any multiplier (tile_binning.glsl).
-			if (gaussian.opacity <= alpha_clip || !_drawn_at_scale(gaussian, target.scale)) {
-				continue;
+			if (p_splat.opacity <= alpha_clip || !_drawn_at_scale(p_splat, target.scale)) {
+				return;
 			}
-			double opacity = target.opacity;
-			if (target.regions) {
-				opacity *= target.regions->resolve_opacity(gaussian_semantic_valid(gaussian.semantic) ? gaussian_semantic_region(gaussian.semantic) : 0);
-			}
+			const double opacity = target.regions ? target.opacity * target.regions->resolve_opacity(p_region) : target.opacity;
 			double parameter = 0.0;
 			double alpha = 0.0;
-			if (_splat_on_ray(gaussian, target.ray, opacity, parameter, alpha)) {
-				_push(queue, { parameter, alpha, item.target, splat, true });
+			if (_splat_on_ray(p_splat, target.ray, opacity, parameter, alpha)) {
+				_push(queue, { parameter, alpha, item.target, p_index, true });
+			}
+		};
+		for (uint32_t i = node.right_or_first; i < node.right_or_first + node.count; i++) {
+			if (target.world_splats) {
+				test_splat(target.world_splats[i], target.world_splats[i].region(), i);
+			} else {
+				const Gaussian &gaussian = target.gaussians[target.order[i]];
+				test_splat(gaussian, gaussian_semantic_valid(gaussian.semantic) ? gaussian_semantic_region(gaussian.semantic) : 0, target.order[i]);
 			}
 		}
 	}
+	ray_world_cache->start_loading();
 
-	// The splat world itself is not tested yet, so any of its regions before the hit leaves the answer open.
-	if (world_active && !(world_regions.is_valid() && world_regions->is_hidden())) {
-		const Node3D *owner = ObjectDB::get_instance<Node3D>(world_owner);
-		const bool owner_in_tree = owner && owner->is_inside_tree();
-		if (!owner_in_tree || owner->is_visible_in_tree()) {
-			// Only the HLOD route places the world by its node; every other route draws it where it was authored.
-			Transform3D placement;
-			if (world_snapshot.is_valid()) {
-				placement = owner_in_tree ? owner->get_global_transform() : world_transform;
-			}
-			if (placement.is_finite() && placement.basis.determinant() != 0) {
-				const Basis to_local = placement.basis.inverse();
-				const Ray ray(to_local.xform(from - placement.origin), to_local.xform(segment));
-				p_result->partial = _world_region_before(world_snapshot, world_chunks, world_bounds, ray, limit);
-			}
-		}
+	// Every route but HLOD draws the world where it was authored, whatever its node's transform. An HLOD world with a
+	// transform that route cannot draw is about to be resubmitted to one of them.
+	if (world_pickable && world_target.node_id.is_null()) {
+		p_result->partial = _world_chunk_before(world_chunks, world_bounds, Ray(from, segment), limit);
 	}
 	return hit;
 }

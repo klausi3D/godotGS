@@ -81,7 +81,7 @@ This class does not expose any enums through `BIND_ENUM_CONSTANT`.
   <tbody>
     <tr>
       <td><code>get_global_stats() -> Dictionary</code></td>
-      <td>Returns a Dictionary with keys: <code>total_gaussians</code> (int), <code>total_memory_mb</code> (float), <code>buffer_count</code> (int), <code>gpu_sorting_enabled</code> (bool), <code>shared_submission_device_enabled</code> (bool), <code>sorting</code> (Dictionary from <code>get_sorting_config()</code>), <code>reported_gaussians</code> (int), and <code>reported_memory_mb</code> (float). Thread-safe via resource maps mutex.</td>
+      <td>Returns a Dictionary with keys: <code>total_gaussians</code> (int), <code>total_memory_mb</code> (float), <code>buffer_count</code> (int), <code>gpu_sorting_enabled</code> (bool), <code>shared_submission_device_enabled</code> (bool), <code>sorting</code> (Dictionary from <code>get_sorting_config()</code>), <code>reported_gaussians</code> (int), <code>reported_memory_mb</code> (float), <code>ray_query_world_cache_mb</code> (float, CPU memory used to test rays against splat worlds, a load in progress included), and <code>ray_query_world_cache_limit_mb</code> (float). Thread-safe via resource maps mutex.</td>
       <td><code>GaussianSplatManager::get_global_stats</code></td>
     </tr>
     <tr>

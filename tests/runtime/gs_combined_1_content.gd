@@ -211,6 +211,8 @@ static func build_world() -> Dictionary:
 	ctx.update(b.op.to_byte_array())
 	ctx.update(b.sh.to_byte_array())
 	return {"data": data, "counts": counts, "splats": b.pos.size(), "digest": ctx.finish().hex_encode(),
+			# The generated splats themselves, for CPU references (every rotation is the identity).
+			"positions": b.pos, "scales": b.sc, "opacities": b.op, "fence_first": counts["terrain"] + counts["set_ground"],
 			"sh_floats_per_splat": SH_FLOATS, "area_m2": 1000.0 * 1000.0}
 
 

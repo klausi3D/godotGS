@@ -41,6 +41,7 @@ private:
 
     bool auto_apply_on_ready = true;
     bool cast_shadow = false;
+    uint32_t pick_layer = 1u;
     // AUTO inherits project wind only for splats with baked semantics; legacy worlds opt in with ON.
     WindMode wind_mode = WIND_MODE_AUTO;
     float wind_intensity = 1.0f;
@@ -210,6 +211,9 @@ public:
 
     void set_cast_shadow(bool p_enabled);
     bool is_cast_shadow() const { return cast_shadow; }
+    // Read live by GaussianSplatSceneDirector::intersect_ray(); no effect on rendering.
+    void set_pick_layer(uint32_t p_layer) { pick_layer = p_layer; }
+    uint32_t get_pick_layer() const { return pick_layer; }
 
     void set_wind_mode(WindMode p_mode);
     WindMode get_wind_mode() const { return wind_mode; }
