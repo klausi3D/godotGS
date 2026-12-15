@@ -220,11 +220,16 @@ static func build_world() -> Dictionary:
 # Objects
 
 
+# The height of the tracer ring's centre over an asset whose highest splat is at `top`. The harness's occlusion test uses the same.
+static func tracer_ring_height(top: float) -> float:
+	return top + 0.6
+
+
 static func _tracer_locals(top: float) -> Array:
 	var out := []
 	for i in range(TRACERS):
 		var a := TAU * float(i) / TRACERS
-		out.append(Vector3(TRACER_RING_RADIUS * cos(a), top + 0.6 + TRACER_RING_RADIUS * sin(a), 0.0))
+		out.append(Vector3(TRACER_RING_RADIUS * cos(a), tracer_ring_height(top) + TRACER_RING_RADIUS * sin(a), 0.0))
 	return out
 
 
@@ -295,7 +300,7 @@ static func build_asset(kind: int) -> Dictionary:
 	asset.set_opacity_logits(o)
 	var margin := 0.1
 	return {"asset": asset, "name": ASSET_NAMES[kind], "body_aabb": AABB(lo - Vector3.ONE * margin, hi - lo + Vector3.ONE * 2.0 * margin),
-			"body_radius": (hi - lo).length() * 0.5 + margin, "body_center": (lo + hi) * 0.5, "tracers": tracers,
+			"body_radius": (hi - lo).length() * 0.5 + margin, "body_center": (lo + hi) * 0.5, "tracers": tracers, "ring_center": Vector3(0.0, tracer_ring_height(hi.y), 0.0),
 			"splats": pts.size() + tracers.size(),
 			# The generated splats themselves, for CPU references (every rotation is the identity).
 			"positions": p, "scales": s, "opacity_logits": o,

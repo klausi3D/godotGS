@@ -496,7 +496,7 @@ func _build_sphere_cache() -> void:
 		# The ring sphere is only a broad phase: a ray that enters it is occluded only if it
 		# passes within 5 cm of one of the 16 tracer splats (run 1 over-excluded A4 probes).
 		for sph in [[xf * a["body_center"], a["body_radius"], []],
-				[xf * Vector3(0.0, a["tracers"][4].y, 0.0), Content.TRACER_RING_RADIUS + 0.1, ring_points]]:
+				[xf * a["ring_center"], Content.TRACER_RING_RADIUS + 0.1, ring_points]]:
 			var c: Vector3 = sph[0]
 			var r: float = sph[1]
 			var screen = null if _camera.is_position_behind(c) else _camera.unproject_position(c)
