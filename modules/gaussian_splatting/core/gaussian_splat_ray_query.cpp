@@ -108,18 +108,30 @@ void GaussianSplatRayQueryResult3D::_bind_methods() {
 
 namespace {
 
-// The splats the raster itself refuses (tile_binning.glsl: scale outside [1e-6, 100], quaternion far from unit length).
-bool _is_drawable(const Gaussian &p_gaussian) {
+// The splats that some node could draw. The raster's scale range applies to the scale after the node's scale
+// (tile_binning.glsl, project_gaussian_2d), so it is checked per node in _drawn_at_scale(), not here.
+bool _is_indexable(const Gaussian &p_gaussian) {
 	if (!p_gaussian.position.is_finite() || !Math::is_finite(p_gaussian.opacity) || p_gaussian.opacity <= 0.0f) {
 		return false;
 	}
 	for (int axis = 0; axis < 3; axis++) {
-		if (!(p_gaussian.scale[axis] >= 1e-6f && p_gaussian.scale[axis] <= 100.0f)) {
+		if (!(p_gaussian.scale[axis] > 0.0f && Math::is_finite(p_gaussian.scale[axis]))) {
 			return false;
 		}
 	}
 	const real_t length_squared = p_gaussian.rotation.length_squared();
 	return length_squared >= 0.81f && length_squared <= 1.21f;
+}
+
+// The raster refuses a splat whose scale, times the node's scale, leaves [1e-6, 100]. Float, as the shader computes it.
+bool _drawn_at_scale(const Gaussian &p_gaussian, float p_node_scale) {
+	for (int axis = 0; axis < 3; axis++) {
+		const float scale = p_gaussian.scale[axis] * p_node_scale;
+		if (!(scale >= 1e-6f && scale <= 100.0f)) {
+			return false;
+		}
+	}
+	return true;
 }
 
 struct Ray {
@@ -209,7 +221,7 @@ void GaussianSplatRayIndex::build(const LocalVector<Gaussian> &p_gaussians) {
 	entries.reserve(p_gaussians.size());
 	for (uint32_t i = 0; i < p_gaussians.size(); i++) {
 		const Gaussian &g = p_gaussians[i];
-		if (_is_drawable(g)) {
+		if (_is_indexable(g)) {
 			entries.push_back({ { float(g.position.x), float(g.position.y), float(g.position.z) }, i });
 		}
 	}
@@ -335,7 +347,7 @@ GaussianSplatRayIndexCache::Entry &GaussianSplatRayIndexCache::_current_entry(co
 		entry->bounds.max[axis] = -INFINITY;
 	}
 	for (const Gaussian &g : p_data->get_gaussian_storage()) {
-		if (!_is_drawable(g)) {
+		if (!_is_indexable(g)) {
 			continue;
 		}
 		const float radius = float(GaussianSplatRayIndex::MAX_SIGMA) * MAX(g.scale.x, MAX(g.scale.y, g.scale.z)) * 1.00001f;
@@ -399,6 +411,7 @@ struct Target {
 	const GSRegionOverrideState *regions = nullptr; // Null when nothing is overridden.
 	Ray ray;
 	double opacity = 1.0;
+	float scale = 1.0f; // The node's scale as drawn (the largest axis).
 };
 
 // Work list of the traversal: boxes and splats of all objects in one queue, ordered by ray parameter. A box is entered
@@ -601,7 +614,7 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 		const bool has_overrides = candidate.regions.is_valid() && candidate.regions->has_overrides();
 		_push(queue, { entry, 0.0, targets.size(), 0, false });
 		targets.push_back({ candidate.node_id, &index, candidate.data->get_gaussian_storage().ptr(),
-				has_overrides ? candidate.regions.ptr() : nullptr, ray, opacity });
+				has_overrides ? candidate.regions.ptr() : nullptr, ray, opacity, float(scale) });
 	}
 
 	double transmittance = 1.0;
@@ -639,6 +652,9 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 		for (uint32_t i = 0; i < node.count; i++) {
 			const uint32_t splat = target.index->get_order()[node.right_or_first + i];
 			const Gaussian &gaussian = target.gaussians[splat];
+			if (!_drawn_at_scale(gaussian, target.scale)) {
+				continue;
+			}
 			double opacity = target.opacity;
 			if (target.regions) {
 				opacity *= target.regions->resolve_opacity(gaussian_semantic_valid(gaussian.semantic) ? gaussian_semantic_region(gaussian.semantic) : 0);

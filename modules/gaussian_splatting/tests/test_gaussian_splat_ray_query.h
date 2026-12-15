@@ -246,6 +246,26 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] Rotation and scale follow wh
 	CHECK(scene.pick_z(-5.4, 0));
 }
 
+TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] The raster's scale limits apply after the node's scale") {
+	RAY_QUERY_SCENE(scene);
+	// The raster refuses a splat whose drawn scale leaves [1e-6, 100] (tile_binning.glsl, project_gaussian_2d).
+	// Sigma 200 in the asset, 2 as drawn: drawn, so hit.
+	GaussianSplatNode3D *small = scene.add({ make_splat(Vector3(), 1.0f, Vector3(200, 200, 200)) }, Vector3(10, 0, 0));
+	small->set_scale(Vector3(0.01, 0.01, 0.01));
+	CHECK(scene.pick_z(11, 0));
+	CHECK(scene.result->get_collider() == small);
+	small->set_visible(false);
+
+	// Sigma 0.2 in the asset, 200 as drawn: refused by the raster, so not hit.
+	GaussianSplatNode3D *large = scene.add({ make_splat(Vector3(), 1.0f, Vector3(0.2f, 0.2f, 0.2f)) }, Vector3(0, 30, 0));
+	large->set_scale(Vector3(1000, 1000, 1000));
+	CHECK_FALSE(scene.pick_z(0, 30));
+	// The same node at sigma 80 as drawn is hit, so it was the limit that refused it.
+	large->set_scale(Vector3(400, 400, 400));
+	CHECK(scene.pick_z(0, 30));
+	CHECK(scene.result->get_collider() == large);
+}
+
 TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] Hidden objects are not hit") {
 	RAY_QUERY_SCENE(scene);
 	Node3D *parent = memnew(Node3D);
