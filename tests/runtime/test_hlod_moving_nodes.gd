@@ -379,16 +379,22 @@ func _judge(img: Image, t: float, floor_luma: float) -> Dictionary:
 		var pose := _pose(k, t)
 		var hue := _expected_hue(k)
 		var body_found := _find(img, pose, hue, floor_luma, false, 0.0, WIND_BOUND if k == WINDY else 0.0)
-		var shadow_found := _find(img, pose, hue, floor_luma, true, 0.0, WIND_BOUND if k == WINDY else 0.0)
-		if k == WINDY:
+		# Wind moves the whole node along one known direction by one unknown distance: the six measured coordinates of the
+		# body must agree on it, and the shadow must be where that same sway puts it.
+		var shift := 0.0
+		if k == WINDY and not body_found.has(null):
 			# A window that holds the largest sway (0.21 m each way) reaches the neighbour marker: they are 0.9 m apart
 			# at scale 1 and 0.73 m at scale 0.8, and sway together. So it only says where to look: the measurement uses
 			# the window of a still node, moved by the sway. A wrong place cuts the marker and shows as an error.
 			for pass_index in range(2):
 				if not body_found.has(null):
 					body_found = _find(img, pose, hue, floor_luma, false, _solve_shift(pose, body_found, false), 0.0)
-				if not shadow_found.has(null):
-					shadow_found = _find(img, pose, hue, floor_luma, true, _solve_shift(pose, shadow_found, true), 0.0)
+			if not body_found.has(null):
+				shift = _solve_shift(pose, body_found, false)
+				wind.append(shift)
+				if absf(shift) > WIND_BOUND:
+					codes["body_wind_out_of_range:%d" % k] = true
+		var shadow_found := _find(img, pose, hue, floor_luma, true, shift, 0.0)
 		points.append([body_found, shadow_found])
 		for list in [[body_found, "body", false], [shadow_found, "shadow", true]]:
 			var found: Array = list[0]
@@ -396,14 +402,6 @@ func _judge(img: Image, t: float, floor_luma: float) -> Dictionary:
 			if found.has(null):
 				codes["%s_missing:%d" % [what, k]] = true
 				continue
-			# Wind moves the whole node along one known direction by one unknown distance. Solve for it: the six
-			# measured coordinates must agree on it.
-			var shift := 0.0
-			if k == WINDY:
-				shift = _solve_shift(pose, found, list[2])
-				if absf(shift) > WIND_BOUND:
-					codes["%s_wind_out_of_range:%d" % [what, k]] = true
-				wind.append(shift)
 			var error := 0.0
 			for m in range(3):
 				var q: Vector3 = pose * MARKERS[m] + WIND_DIRECTION * shift
@@ -573,7 +571,6 @@ func _run_judged() -> bool:
 	var body := []
 	var shadow := []
 	var sway := []
-	var sway_gap := 0.0
 	var tints := {}
 	var last_t := -1.0
 	var samples := []
@@ -605,14 +602,12 @@ func _run_judged() -> bool:
 			return false
 		body.append(verdict["body_px"])
 		shadow.append(verdict["shadow_px"])
-		sway.append(verdict["wind_m"][0]) # Two entries in a frame without codes: the node's sway and its shadow's.
-		sway_gap = maxf(sway_gap, absf(verdict["wind_m"][0] - verdict["wind_m"][1]))
+		sway.append(verdict["wind_m"][0])
 		tints[_tint_on] = true
 	_metrics["judged_frames"] = JUDGED_FRAMES
 	_metrics["body_px_max"] = body.max()
 	_metrics["shadow_px_max"] = shadow.max()
 	_metrics["wind_range_m"] = [sway.min(), sway.max()]
-	_metrics["wind_body_shadow_gap_m"] = sway_gap
 	if not _check(sway.max() - sway.min() >= WIND_MIN_RANGE, "wind did not move node %d: %s" % [WINDY, _metrics["wind_range_m"]]):
 		return false
 	_metrics["shadow_off_frames"] = _shadow_off_frames
@@ -770,8 +765,10 @@ func _run() -> void:
 	if not await _run_control("no_shadow", ["shadow_missing:0"],
 			func() -> void: _nodes[0].set_cast_shadow(false), func() -> void: _nodes[0].set_cast_shadow(true)):
 		return
-	if not await _run_control("world_missing", ["world_black"],
-			func() -> void: _world.visible = false, func() -> void: _world.visible = true):
+	# The world leaves the renderer. Hiding its node is not enough: the visible nodes' shared renderer draws it all the same.
+	if not await _run_control("world_missing", ["world_black"], _world.clear_world, func() -> void:
+			_world.world = world
+			_world.apply_world()):
 		return
 	# The recolour of this frame is withheld: the judge expects the new colour and must miss it.
 	if not await _run_control("recolour_missing", ["body_missing:%d" % TINTED], func() -> void:
