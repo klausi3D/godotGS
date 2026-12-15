@@ -5998,6 +5998,10 @@
   classes, the splat reserve, admission before install and at object registration, a world in
   every frame across a bundle change) and the owner decisions 10 to 12. See
   <a href="#owner-decisions-10-to-12">Owner decisions 10 to 12</a>.</li>
+<li><strong>Status update (2026-12-13):</strong> §14 records the approved target form (world floor, degradation
+  ladder, clocks and policy) and the owner decisions N1 to N15. It says which of the decisions 1 to
+  17 stay and which are superseded: §13 describes what is built, §14 what replaces it. See
+  <a href="#144-earlier-decisions">Earlier decisions</a>.</li>
 <li><strong>Date:</strong> 2026-11-04.</li>
 <li><strong>Risk:</strong> this document is R0 (<code>docs/**</code>). The implementation PRs it schedules are <strong>R2</strong>
   (<code>modules/gaussian_splatting/renderer/**</code>, and the director changes that alter what the
@@ -7758,6 +7762,360 @@ no owner decision.</p>
   frame whose size changed, and the frame-delay retire keeps those bytes inside <code>G</code> (GPU test "a
   resize drag draws the world in every frame under G"). Owner #1613.</li>
 </ul>
+<hr>
+<h2 id="14-target-form-of-the-route-phase-0-of-the-deletion-plan">14. Target form of the route (phase 0 of the deletion plan)<a class="headerlink" href="#14-target-form-of-the-route-phase-0-of-the-deletion-plan" title="Permanent link">¶</a></h2>
+<p><strong>Status:</strong> owner decision 2026-12-13 (plan v2 approved with all its recommendations). Nothing in this section is built
+unless it says so. Code facts were read at master <code>d8bdf308780</code> (2026-12-15); names, not line numbers, are the reference.</p>
+<p>The yardstick is a game-ready renderer: animated nodes, picking, effects (wind, recolour, effectors), lighting, shadows, and
+world and objects in one frame. A deletion or a refusal of something drawn today is a regression unless its replacement is
+merged first. Each change below states what it keeps.</p>
+<p>Words used here: <code>G</code> is the route's byte limit (decision 1). <code>K</code> is the splat capacity of the sort and projection buffers.
+<em>Floor</em> is the coarsest world that can be drawn (the root run) together with the admitted objects.</p>
+<h3 id="141-byte-states-and-the-floor">14.1 Byte states and the floor<a class="headerlink" href="#141-byte-states-and-the-floor" title="Permanent link">¶</a></h3>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>F(K, V)</code></td>
+<td>Frame storage for the set <code>V</code> of all views of the frame: grids, scratch, sort buffers, overlap</td>
+</tr>
+<tr>
+<td><code>O</code>, <code>Of</code></td>
+<td>Object bytes in the main bundle, and their copy in the floor bundle</td>
+</tr>
+<tr>
+<td><code>M</code></td>
+<td>Margin, 5 % of <code>G</code></td>
+</tr>
+<tr>
+<td><code>Wf</code></td>
+<td>World bytes of the floor (<code>stream_min_world_bytes</code>)</td>
+</tr>
+<tr>
+<td><code>W</code></td>
+<td>World pool of the main bundle</td>
+</tr>
+</tbody>
+</table></div>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>State</th>
+<th>Live at the same time</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>STEADY</td>
+<td><code>F + O + M + Wf + Of + W</code></td>
+<td><code>&lt;= G</code></td>
+</tr>
+<tr>
+<td>REPLACING: a candidate is built next to the old bundle</td>
+<td><code>F + O + M + Wf + Of + W_old + W_new + Sort_new</code></td>
+<td><code>&lt;= G</code>, otherwise <strong>the candidate is dropped</strong>; old bundle and floor stay</td>
+</tr>
+<tr>
+<td>CANDIDATE_READY: committed, the old bundle retires</td>
+<td>as REPLACING, with <code>W_old</code> retiring</td>
+<td>no new peak</td>
+</tr>
+<tr>
+<td>FLOOR_ONLY: no main bundle</td>
+<td><code>F + O + M + Wf + Of</code></td>
+<td><code>&lt;= G</code>; admission requires it</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><code>K</code> follows from the budget: the largest <code>k</code> with <code>F(k, V) + O + M + Wf + Of &lt;= G - W_min_pool</code>. Today admission computes
+  <code>k</code> from the cap, the view cap and the world's need, with a 25 % reserve, and does not go back to <code>k</code> when <code>G</code> is short.</li>
+<li>The release-first retry (<code>hlod_candidate_release_first</code>) stays only for worlds without a floor.</li>
+<li>A re-pricing never releases the floor. A test that releases it must be red.</li>
+<li>
+<p><strong>Changed since the plan was written:</strong> there is one sort buffer pair per renderer, and it is priced (#1708). <code>Sort_new</code>
+  is therefore the only second pair that can exist, and only while it grows.</p>
+</li>
+<li>
+<p><strong>The table must hold for the measured device bytes, not only for the ledger.</strong> It does not yet: in GS-COMBINED-1
+  variant B the device holds about 190 MB more than the ledger for up to two frames near the start. The cause is unknown
+  (#1709). Until it is named, a state that fits <code>G</code> in the ledger is not proven to fit on the device.</p>
+</li>
+</ul>
+<p><strong>Open (measurement, not a decision):</strong> the size of <code>Wf</code> for the 200M reef and the floor total at <code>G</code> = 1 and 4 GiB, each at
+1080p and 4K. It is needed before the floor is built (PR 1.6a), not before 14.3.</p>
+<h3 id="142-degradation-ladder">14.2 Degradation ladder<a class="headerlink" href="#142-degradation-ladder" title="Permanent link">¶</a></h3>
+<p>One step at a time. Each step is a state of the policy in 14.3, has a counter and has a test that is red without it.</p>
+<ol>
+<li><strong>Lower <code>K</code></strong> down to the world's minimum. The cut gets coarser.</li>
+<li><strong>Coarser cut</strong> per view through <code>world_view_caps</code>, down to the root run.</li>
+<li><strong>Lower internal resolution</strong> automatically, with a lower bound (N3). The 50 % in the plan is an example; the bound itself
+   is <strong>open</strong> and needs an owner decision before PR 1.5.</li>
+<li><strong>Loud refusal at load:</strong> editor warning, refusal key, counter, <code>WARN_PRINT</code>. The last accepted binding (world, objects,
+   grid) stays. No frame becomes silently empty.</li>
+</ol>
+<p>A change of step prices again. The ladder needs a render target; without one, decision 9 holds.</p>
+<h3 id="143-clock-policy-ready-commit-device-guard">14.3 Clock, policy, ready commit, device guard<a class="headerlink" href="#143-clock-policy-ready-commit-device-guard" title="Permanent link">¶</a></h3>
+<p>This is the contract for PR 1.1 and PR 1.2a.</p>
+<p><strong>Clocks.</strong> Each time domain is a type of its own (<code>renderer/hlod_route_clock.h</code>, PR 1.1). Ticks of two domains neither
+convert nor compare.</p>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Advances</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RouteAttempt</code></td>
+<td>once per publication attempt, whatever comes of it: drawn, braked to nothing, refused. Two views in one engine frame are two attempts</td>
+<td>every wait, retry, backoff and poll of the route</td>
+</tr>
+<tr>
+<td><code>RendererFrame</code> (<code>frame_counter</code>)</td>
+<td>per completed render pass; stands still while a publication draws nothing</td>
+<td>diagnostics only, never a wait</td>
+</tr>
+<tr>
+<td><code>ServerFrame</code></td>
+<td>per compositor frame</td>
+<td>which views share a frame. <strong>Exception, stays:</strong> a light view is retired after 8 server frames without use (<code>HLOD_LIGHT_VIEW_IDLE_FRAMES</code>)</td>
+</tr>
+<tr>
+<td><code>DeviceFrame</code></td>
+<td>per device frame</td>
+<td>when a freed resource is really gone. <strong>Exception, stays:</strong> a re-priced pool is refined once after the old bundle has been freed (<code>hlod_repriced_refine_frame</code>), because it waits for exactly that</td>
+</tr>
+<tr>
+<td><code>WallTime</code></td>
+<td>always</td>
+<td>measured durations. <strong>Exception:</strong> after a re-pricing the root is loaded synchronously for at most about 50 ms (<code>HLOD_REPRICED_ROOT_MAX_USEC</code>). PR 1.7 decides whether the floor makes it unnecessary</td>
+</tr>
+</tbody>
+</table></div>
+<p>The streamer keeps a sixth counter of its own, the <em>streamer tick</em>. It advances once per <code>HlodNodeStreamer::begin_frame()</code>:
+per prepared main view, or per root poll. It drives page retirement, read retries and owner expiry, and keeps that meaning.
+It is <strong>not</strong> a device frame: with two views it runs twice as fast, and in frames that prepare nothing it stands still. Its
+retire delay alone therefore does not make page reuse safe. The order on the device does: pages and tables are written only
+with <code>buffer_update</code>, a copy that the rendering graph places after earlier readers. The check under synchronization
+validation with four or more views is open (#1710).</p>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>Part of PR 1.1</th>
+<th>State at <code>d8bdf308780</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Brake latch waits in publication attempts (<code>hlod_brake_latch_attempts</code>)</td>
+<td>done</td>
+</tr>
+<tr>
+<td>Light view reads the hold of the last attempt (<code>hlod_frame_over_budget_held</code>)</td>
+<td>done</td>
+</tr>
+<tr>
+<td>Admission retry deadline (<code>hlod_admission_retry_frame</code>)</td>
+<td><strong>open</strong>, runs on <code>frame_counter</code></td>
+</tr>
+<tr>
+<td>Polling and age of the pending candidate (<code>polled_frame</code>, <code>frames</code>)</td>
+<td><strong>open</strong>, runs on <code>frame_counter</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>With PR 1.1 the admission wait also ages in attempts that draw nothing. For a world that is not paged, a due retry runs only
+in an attempt with a render target: without one it would release the kept bundle for a candidate that is never built.</p>
+<p><strong>Policy.</strong> The target is one pure header (<code>renderer/hlod_route_policy.h</code>) with a CPU test over the whole state table.</p>
+<ul>
+<li>States: <code>UNPRICED</code>, <code>ADMITTED(kind, capacity)</code>, <code>REFUSED(reason)</code>, <code>REPLACING(candidate)</code>, plus the ladder step.</li>
+<li>One price fingerprint: snapshot, object set, view set, splat cap, device, <code>G</code>. The object set is the <strong>asset</strong> generation,
+  never the row generation: a node that moves must not cause a new price. The brake latch already does this.</li>
+<li>A new fingerprint gives exactly one new attempt. The same fingerprint backs off.</li>
+<li><strong>The bound on attempts, as the code has it:</strong> at most <code>log2(N) + 1</code> attempts in <code>N</code> publication attempts until the wait
+  reaches its cap (64 for the brake, 240 for the admission), then one attempt per cap length. Decision 17 states the bound
+  without the cap. That is stricter than what is built; the cap stays, so a standing refusal is still looked at again.</li>
+<li>Hysteresis uses the capacity that was really admitted.</li>
+</ul>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>PR</th>
+<th>Builds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.2a</td>
+<td>The retry rule, shared by the brake latch and the admission retry. Each keeps its present key fields</td>
+</tr>
+<tr>
+<td>1.2b</td>
+<td><code>ADMITTED</code>; splat cap and device in the fingerprint; the re-admissions for <code>G</code> and overlap, the bare-peak hysteresis and the splat-cap latch</td>
+</tr>
+<tr>
+<td>1.3</td>
+<td>The view set in the fingerprint</td>
+</tr>
+<tr>
+<td>1.7</td>
+<td><code>REPLACING</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Known gap until PR 1.3:</strong> with two views of different size, the size in the brake latch's key alternates. Each change looks
+like a new situation, so the backoff does not take hold.</p>
+<p><strong>Ready commit (PR 1.7).</strong> A candidate commits only with a resident root. A timeout drops the candidate, counts it and backs
+off. Today a candidate also commits after 600 polled frames without a root (<code>HLOD_PENDING_CANDIDATE_MAX_FRAMES</code>); that stays
+until PR 1.7, because dropping it without a floor would leave no world.</p>
+<p><strong>Device guard (PR 1.3).</strong> Checked before <strong>every</strong> allocation, mandatory grid and scratch included, against a value read in
+the same frame: <code>RD(MEMORY_BUFFERS + MEMORY_TEXTURES) + wanted &lt;= 0.60 x heap</code>. A refused mandatory allocation is a ladder
+step, never an attempt to allocate. Today the guard compares the value of an earlier frame and holds optional growth only; the
+view grid is resized although the guard is active (counted in <code>hlod_device_guard_grid_resizes</code>).</p>
+<h3 id="144-earlier-decisions">14.4 Earlier decisions<a class="headerlink" href="#144-earlier-decisions" title="Permanent link">¶</a></h3>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Subject</th>
+<th>Now</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>G</code> = min(user, device); the atlas override is an extra pool limit</td>
+<td><strong>stays</strong>, the override included</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>force_cpu_sort</code> is refused loudly and testably</td>
+<td><strong>stays</strong>, also after the CPU sort code is deleted</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Stale bundle and failed rebuild: objects only</td>
+<td><strong>superseded by the floor</strong>: coarse world and objects draw. Objects-only stays for a route without a world snapshot</td>
+</tr>
+<tr>
+<td>9</td>
+<td>No render target: refused, nothing drawn</td>
+<td><strong>stays</strong></td>
+</tr>
+<tr>
+<td>10, 11</td>
+<td>Splat cap above the reserve; world source changes</td>
+<td><strong>stay</strong>, as ladder steps 1 and 2 with the same behaviour (proof in PR 1.4a)</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Buffers exactly at <code>K</code> instead of a power of two</td>
+<td><strong>stays</strong>, its own measured PR (1.4b)</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Objects-only in the retire window against <code>G - live</code></td>
+<td><strong>superseded by the floor</strong>, which carries the objects through the window</td>
+</tr>
+<tr>
+<td>17</td>
+<td>An empty brake releases its own grid; bounded attempts</td>
+<td><strong>partly superseded</strong>: an empty brake exists only without a snapshot and without objects, and releases its grid there. The bound on attempts stays, with the cap named in 14.3</td>
+</tr>
+</tbody>
+</table></div>
+<p>A superseded rule stays in force in the code until the PR that builds its replacement is merged.</p>
+<h3 id="145-decisions-n1-to-n15-approved-2026-12-13">14.5 Decisions N1 to N15 (approved 2026-12-13)<a class="headerlink" href="#145-decisions-n1-to-n15-approved-2026-12-13" title="Permanent link">¶</a></h3>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>N1</td>
+<td>The importer writes V4 by default, only together with the out-of-core source; importer version 7 to 8; the import matrix is the acceptance</td>
+</tr>
+<tr>
+<td>N2</td>
+<td>Migration: re-import by the version step, editor warning, export preflight, loud refusal at run time. No run-time converter</td>
+</tr>
+<tr>
+<td>N3</td>
+<td>Ladder step 3 is allowed, with a lower bound and a counter (the bound is open, 14.2)</td>
+</tr>
+<tr>
+<td>N4</td>
+<td>Non-rigid world transforms are baked in, not refused. Mirrored worlds are baked in (this needs mirrored SH) or refused loudly; <strong>which of the two is open</strong></td>
+</tr>
+<tr>
+<td>N5</td>
+<td>Worlds with mixed DC encodings are served quantized</td>
+</tr>
+<tr>
+<td>N6</td>
+<td>Named product limits: no CPU sort fallback, V4 in an encrypted PCK (preflight), XR (#1160), orthographic views, spot and omni shadow limits</td>
+</tr>
+<tr>
+<td>N7</td>
+<td>A world whose payload carries a <code>GaussianAnimationStateMachine</code> warns and is drawn without it. This holds only while animated <strong>nodes</strong> are proven on the route (14.6)</td>
+</tr>
+<tr>
+<td>N8</td>
+<td><code>set_gaussian_data</code> is deprecated first and removed one release later at the earliest</td>
+</tr>
+<tr>
+<td>N9</td>
+<td>GC1 variant A moves to V4 before the opt-out goes, after A4 and A5 are triaged</td>
+</tr>
+<tr>
+<td>N10</td>
+<td>Each report-only flythrough threshold is enforced, kept as a report, or removed before the chunk route is unwired. <strong>The choice per threshold is open</strong></td>
+</tr>
+<tr>
+<td>N11</td>
+<td>A read throughput target in MB/s for reef and teleport. <strong>The value is open</strong></td>
+</tr>
+<tr>
+<td>N12</td>
+<td>HLOD node load and evict telemetry replaces <code>open_world_proof</code> in the release gate</td>
+</tr>
+<tr>
+<td>N13</td>
+<td><code>streaming_chunk_bake</code> stays as asset chunking and is renamed; no format change</td>
+</tr>
+<tr>
+<td>N14</td>
+<td>The floor is a bundle of its own (variant F), measured at a 1 GiB budget</td>
+</tr>
+<tr>
+<td>N15</td>
+<td>A frozen reference of the chunk route: at least three runs with spread, the shared-layers T0 arm included</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="146-animation">14.6 Animation<a class="headerlink" href="#146-animation" title="Permanent link">¶</a></h3>
+<p><code>GaussianAnimationStateMachine</code> (keyframes per splat) is drawn on <strong>no</strong> route, before and after this plan
+(<a href="../../features/animation/">features/animation.md</a>). That is a known gap, not a regression, and it is not closed here.</p>
+<p>Animated nodes are a different thing: an <code>AnimationPlayer</code> that moves, turns and scales <code>GaussianSplatNode3D</code>. The owner's
+condition on N7 is an image proof of this on the route, with a streamed world, wind, recolour and shadows, and one failing
+control per defect. The runtime scenario "Moving Nodes On HLOD Route" is written for it and lands in a PR of its own. <strong>Until
+that PR is merged with a passing GPU run, the condition is open</strong>, and N7 must not be built.</p>
+<h3 id="147-order">14.7 Order<a class="headerlink" href="#147-order" title="Permanent link">¶</a></h3>
+<p>Clock, policy, view-set price and device guard, <code>K</code> from the budget, ladder, floor, ready commit. <code>K</code> and the view set come
+before the floor because <code>F</code> depends mostly on <code>K</code>. The ladder comes before the floor so that every overrun has a named
+result. <code>route_policy</code> goes only together with the chunk route. Changes that touch the world-cache key share one rebake.</p>
 
 
 
