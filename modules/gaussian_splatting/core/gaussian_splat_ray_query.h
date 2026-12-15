@@ -7,8 +7,7 @@
 #include "core/templates/local_vector.h"
 #include "core/variant/typed_array.h"
 #include "gaussian_data.h"
-
-class Node;
+#include "scene/main/node.h" // The default argument TypedArray<Node>() needs the complete type.
 
 // Input of GaussianSplatSceneDirector::intersect_ray(). Reusable between queries.
 class GaussianSplatRayQueryParameters3D : public RefCounted {

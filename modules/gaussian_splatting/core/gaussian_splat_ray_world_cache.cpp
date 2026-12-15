@@ -143,7 +143,6 @@ void GaussianSplatRayWorldCache::request(const Source &p_source, const GaussianS
 	}
 	if (Request *found = _find_waiting(key)) {
 		found->frame = frame;
-		found->tick = tick;
 		return;
 	}
 	if (requests_this_frame >= MAX_REQUESTS_PER_FRAME || _recent_failure(key)) {
@@ -163,16 +162,27 @@ void GaussianSplatRayWorldCache::request(const Source &p_source, const GaussianS
 		return;
 	}
 	item.frame = frame;
-	item.tick = tick;
 	waiting.push_back(item);
 	requests_this_frame++;
 }
 
 Error GaussianSplatRayWorldCache::request_region(const Source &p_source, const GaussianSplatHlodRuntimeData &p_snapshot,
 		const LocalVector<uint32_t> &p_nodes) {
+	// The region before ends here, whatever this call returns. A load in progress for it becomes an ordinary one.
 	for (const KeyValue<Key, Entry *> &item : entries) {
 		item.value->in_region = false;
 	}
+	loading_for_region = false;
+	uint32_t kept = 0;
+	for (uint32_t i = 0; i < waiting.size(); i++) {
+		if (!waiting[i].for_region) {
+			if (kept != i) {
+				waiting[kept] = waiting[i];
+			}
+			kept++;
+		}
+	}
+	waiting.resize(kept);
 	uint64_t expected = 0;
 	uint64_t load_extra = 0; // What the last load needs beyond the leaf it leaves behind.
 	LocalVector<Request> missing;
@@ -211,25 +221,16 @@ Error GaussianSplatRayWorldCache::request_region(const Source &p_source, const G
 	}
 	for (Request &item : missing) {
 		if (is_loading && loading == item.key) {
+			loading_for_region = true;
 			continue;
 		}
 		if (Request *found = _find_waiting(item.key)) {
 			found->for_region = true;
-			found->tick = tick;
 			continue;
 		}
 		item.for_region = true;
 		item.frame = frame;
-		item.tick = tick;
 		waiting.push_back(item);
-	}
-	// What is left of an earlier region.
-	for (uint32_t i = 0; i < waiting.size();) {
-		if (waiting[i].for_region && waiting[i].tick != tick) {
-			waiting.remove_at(i);
-		} else {
-			i++;
-		}
 	}
 	return ERR_BUSY;
 }
@@ -260,6 +261,11 @@ void GaussianSplatRayWorldCache::_worker(void *p_self) {
 		}
 		Entry *entry = memnew(Entry);
 		String reason;
+#ifdef TESTS_ENABLED
+		if (self->test_during_load) {
+			self->test_during_load(self->test_userdata);
+		}
+#endif
 		const Error error = _load(request, entry->leaf, reason);
 		if (error != OK) {
 			WARN_PRINT(vformat("The ray query could not load leaf %d of a splat world (%s). Rays through it report partial.", request.key.node, reason));
@@ -302,6 +308,7 @@ bool GaussianSplatRayWorldCache::_take_next(Request &r_request) {
 	_note_peak();
 	loading = r_request.key;
 	is_loading = true;
+	loading_for_region = r_request.for_region;
 	loading_dropped = false;
 	return true;
 }
@@ -321,7 +328,7 @@ void GaussianSplatRayWorldCache::_finish(const Request &p_request, Entry *p_entr
 	p_entry->bytes = uint64_t(p_entry->leaf.nodes.get_capacity()) * sizeof(GaussianSplatRayIndex::Node) +
 			uint64_t(p_entry->leaf.splats.get_capacity()) * sizeof(GaussianSplatRaySplat) + ENTRY_OVERHEAD;
 	p_entry->last_used = tick;
-	p_entry->in_region = p_request.for_region;
+	p_entry->in_region = loading_for_region;
 	entries.insert(p_request.key, p_entry);
 	stats.used_bytes += p_entry->bytes;
 	stats.loads++;

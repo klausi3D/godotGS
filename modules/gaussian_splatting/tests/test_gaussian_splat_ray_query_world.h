@@ -851,6 +851,122 @@ TEST_CASE("[GaussianSplatting][RayQuery][World] A region that does not fit is re
 	}
 	CHECK(replaced.get_stats().waiting == 1);
 	replaced._test_hold_loading(false);
+	replaced.wait_until_idle();
+	CHECK(replaced.get_stats().leaves == 1);
+
+	// So does one that has nothing to load, because it is there, is empty or does not fit.
+	LocalVector<uint32_t> all;
+	for (uint32_t node = 1; node <= 8; node++) {
+		all.push_back(node);
+	}
+	const LocalVector<uint32_t> none;
+	const struct {
+		const LocalVector<uint32_t> *nodes;
+		Error expected;
+	} nothing_to_load[] = { { &other, OK }, { &none, OK }, { &all, ERR_OUT_OF_MEMORY } };
+	for (const auto &next : nothing_to_load) {
+		replaced._test_hold_loading(true);
+		replaced.begin(++frame, limit);
+		{
+			MutexLock lock(replaced.get_mutex());
+			CHECK(replaced.request_region(source, **row, region) == ERR_BUSY);
+			CHECK(replaced.request_region(source, **row, *next.nodes) == next.expected);
+		}
+		CHECK(replaced.get_stats().waiting == 0);
+		replaced._test_hold_loading(false);
+	}
+}
+
+// The region changes while a leaf loads. The callback runs on the worker, so the order does not depend on its speed.
+struct RegionChange {
+	Cache cache;
+	const GaussianSplatHlodRuntimeData *snapshot = nullptr;
+	Cache::Source source;
+	LocalVector<uint32_t> region; // Asked for during the first load.
+	LocalVector<uint32_t> used; // Used by rays during every load, as long as they are there.
+	uint64_t limit = 0;
+	uint64_t frame = 0;
+	uint32_t loads = 0;
+	Error error = FAILED;
+
+	Error ask(const LocalVector<uint32_t> &p_nodes) {
+		cache.begin(++frame, limit);
+		MutexLock lock(cache.get_mutex());
+		return cache.request_region(source, *snapshot, p_nodes);
+	}
+
+	static void during_load(void *p_self) {
+		RegionChange *self = static_cast<RegionChange *>(p_self);
+		if (self->loads++ == 0) {
+			self->error = self->ask(self->region);
+		}
+		self->cache.begin(++self->frame, self->limit);
+		MutexLock lock(self->cache.get_mutex());
+		for (const uint32_t node : self->used) {
+			self->cache.use(self->source, *self->snapshot, node);
+		}
+	}
+};
+
+TEST_CASE("[GaussianSplatting][RayQuery][World] A leaf that loads while the region changes belongs to the new region or to none") {
+	const Ref<GaussianSplatHlodRuntimeData> row = make_row(8, 1000);
+	uint64_t limit = 0; // Room for four leaves.
+	{
+		RegionChange one;
+		one.snapshot = row.ptr();
+		one.source = Cache::source_of(**row);
+		one.limit = FULL_LIMIT;
+		LocalVector<uint32_t> first;
+		first.push_back(1);
+		CHECK(one.ask(first) == ERR_BUSY);
+		one.cache.wait_until_idle();
+		const Cache::Stats stats = one.cache.get_stats();
+		limit = 3 * stats.used_bytes + stats.peak_bytes + stats.used_bytes / 2;
+	}
+
+	SUBCASE("A leaf of the old region does not take the new one's room") {
+		RegionChange change;
+		change.snapshot = row.ptr();
+		change.source = Cache::source_of(**row);
+		change.limit = limit;
+		LocalVector<uint32_t> old_region;
+		for (uint32_t node = 1; node <= 4; node++) {
+			old_region.push_back(node);
+			change.region.push_back(node + 4);
+		}
+		CHECK(change.ask(old_region) == ERR_BUSY);
+		change.cache._test_set_during_load(&RegionChange::during_load, &change);
+		change.cache.wait_until_idle();
+		CHECK(change.error == ERR_BUSY);
+		CHECK(change.loads == 5);
+		CHECK(change.ask(change.region) == OK);
+	}
+
+	SUBCASE("A ray's leaf that the new region names stays") {
+		RegionChange change;
+		change.snapshot = row.ptr();
+		change.source = Cache::source_of(**row);
+		change.limit = limit;
+		const auto request = [&](uint32_t p_node) {
+			change.cache.begin(++change.frame, limit);
+			MutexLock lock(change.cache.get_mutex());
+			change.cache.request(change.source, **row, p_node);
+		};
+		for (uint32_t node = 5; node <= 7; node++) {
+			request(node);
+			change.cache.wait_until_idle();
+			change.used.push_back(node);
+		}
+		for (uint32_t node = 1; node <= 4; node++) {
+			change.region.push_back(node);
+		}
+		request(1);
+		change.cache._test_set_during_load(&RegionChange::during_load, &change);
+		change.cache.wait_until_idle();
+		CHECK(change.error == ERR_BUSY);
+		CHECK(change.loads == 4);
+		CHECK(change.ask(change.region) == OK);
+	}
 }
 
 TEST_CASE("[GaussianSplatting][RayQuery][World] Requests are bounded per frame, stale ones are dropped, and the newest frame is served first") {

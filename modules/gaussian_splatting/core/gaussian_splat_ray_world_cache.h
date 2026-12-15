@@ -77,7 +77,7 @@ public:
 	void request(const Source &p_source, const GaussianSplatHlodRuntimeData &p_snapshot, uint32_t p_node);
 	// Asks for all p_nodes together. OK when all are loaded, ERR_BUSY while some are loading, ERR_OUT_OF_MEMORY when they do
 	// not fit the limit together, ERR_FILE_CANT_READ when the rest is loaded but some could not be read. One region at a time:
-	// another list replaces the one before, whose leaves become ordinary ones and whose waiting requests are dropped.
+	// every call replaces the one before, whose leaves become ordinary ones and whose waiting requests are dropped.
 	Error request_region(const Source &p_source, const GaussianSplatHlodRuntimeData &p_snapshot, const LocalVector<uint32_t> &p_nodes);
 	// Starts the worker when something waits. Main thread only.
 	void start_loading();
@@ -90,6 +90,11 @@ public:
 	void wait_until_idle();
 #ifdef TESTS_ENABLED
 	void _test_hold_loading(bool p_hold) { hold_loading = p_hold; }
+	// Runs on the worker during every load, without the mutex. Set it only while nothing loads.
+	void _test_set_during_load(void (*p_function)(void *), void *p_userdata) {
+		test_during_load = p_function;
+		test_userdata = p_userdata;
+	}
 #endif
 
 private:
@@ -116,7 +121,6 @@ private:
 		uint32_t count = 0;
 		uint64_t working_bytes = 0;
 		uint64_t frame = 0;
-		uint64_t tick = 0;
 		bool for_region = false;
 	};
 	struct Failure {
@@ -131,6 +135,7 @@ private:
 	LocalVector<WorkerThreadPool::TaskID> tasks; // Started and not yet waited for.
 	Key loading;
 	bool is_loading = false;
+	bool loading_for_region = false; // Named by the latest request_region(), whoever asked for it first.
 	bool loading_dropped = false;
 	bool worker_active = false;
 	bool stopping = false;
@@ -139,6 +144,10 @@ private:
 	uint64_t tick = 0;
 	uint32_t requests_this_frame = 0;
 	Stats stats;
+#ifdef TESTS_ENABLED
+	void (*test_during_load)(void *) = nullptr;
+	void *test_userdata = nullptr;
+#endif
 
 	static Key _key(const Source &p_source, const GaussianSplatHlodRuntimeData &p_snapshot, uint32_t p_node);
 	static bool _fill_request(const Key &p_key, const GaussianSplatHlodRuntimeData &p_snapshot, Request &r_request);
