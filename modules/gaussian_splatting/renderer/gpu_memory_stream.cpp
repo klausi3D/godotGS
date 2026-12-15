@@ -107,6 +107,7 @@ void GaussianMemoryStream::_bind_methods() {
 Error GaussianMemoryStream::initialize(RenderingDevice *p_rd, uint32_t p_max_gaussians, uint32_t p_buffer_size_mb) {
     ERR_FAIL_NULL_V_MSG(p_rd, ERR_INVALID_PARAMETER, "RenderingDevice is null");
     ERR_FAIL_COND_V_MSG(p_max_gaussians == 0, ERR_INVALID_PARAMETER, "Max gaussians must be > 0");
+    ERR_FAIL_COND_V_MSG(rd != nullptr, ERR_ALREADY_IN_USE, "Shut down the memory stream before initializing it again");
 
     // Calculate buffer size
     uint32_t gaussian_buffer_size = 0;
@@ -147,9 +148,12 @@ Error GaussianMemoryStream::initialize(RenderingDevice *p_rd, uint32_t p_max_gau
     stats = StreamingStats();
 
     // Create triple buffers to minimize GPU stalls
-    // With proper pool allocation and async upload, target is <5% stall rate
     for (int i = 0; i < BUFFER_COUNT; i++) {
-        _create_buffer(buffers[i], aligned_total_buffer_size);
+        const Error err = _create_buffer(buffers[i], aligned_total_buffer_size);
+        if (err != OK) {
+            shutdown();
+            return err;
+        }
         buffers[i].gaussian_offset = 0;
         buffers[i].sort_key_offset = gaussian_buffer_size;
     }
@@ -180,43 +184,70 @@ void GaussianMemoryStream::shutdown() {
     gpu_memory_pool.total_size = 0;
     gpu_memory_pool.used_size = 0;
 
+    write_index.store(0);
+    read_index.store(0);
+    upload_index.store(0);
+    active_rendering_index.store(-1);
+    upload_timeline.store(0);
+    completed_timeline.store(0);
+    upload_owner_thread = Thread::UNASSIGNED_ID;
     rd = nullptr;
     GS_LOG_GPU_MEMORY_INFO("[GPU Memory Stream] Shutdown complete");
 }
 
-void GaussianMemoryStream::_create_buffer(StreamBuffer &buffer, uint32_t size) {
-    ERR_FAIL_NULL_MSG(rd, "RenderingDevice is null");
+Error GaussianMemoryStream::_create_buffer(StreamBuffer &buffer, uint32_t size) {
+    ERR_FAIL_NULL_V_MSG(rd, ERR_UNCONFIGURED, "RenderingDevice is null");
 
     RenderingDevice *submission_device = rd;
     GaussianSplatManager::ScopedSubmissionLock submission_lock;
     if (GaussianSplatManager *manager = GaussianSplatManager::get_singleton()) {
         submission_device = manager->acquire_submission_device(rd, submission_lock);
     }
-    ERR_FAIL_NULL_MSG(submission_device, "RenderingDevice unavailable for buffer allocation");
+    ERR_FAIL_NULL_V_MSG(submission_device, ERR_UNCONFIGURED, "RenderingDevice unavailable for buffer allocation");
 
     // Try to allocate from memory pool first
     MutexLock lock(pool_mutex);
     uint32_t pool_offset = gpu_memory_pool.allocate(size, kUploadAlignmentBytes);
 
-    if (pool_offset != UINT32_MAX) {
+    RID gpu_buffer;
+    bool fail_allocation = false;
+#ifdef TESTS_ENABLED
+    fail_allocation = buffer_allocation_failure_after == 0;
+    if (buffer_allocation_failure_after >= 0) {
+        --buffer_allocation_failure_after;
+    }
+#endif
+    if (!fail_allocation && pool_offset != UINT32_MAX) {
         // Successfully allocated from pool
-        buffer.gpu_buffer = _allocate_from_pool(submission_device, size, pool_offset);
-        buffer.pool_offset = pool_offset;
-        buffer.from_pool = true;
+        gpu_buffer = _allocate_from_pool(submission_device, size, pool_offset);
+    } else if (!fail_allocation) {
+        // Pool allocation failed, allocate directly
+        gpu_buffer = submission_device->storage_buffer_create(size, Vector<uint8_t>());
+        if (gpu_buffer.is_valid()) {
+            submission_device->set_resource_name(gpu_buffer, "GS_GaussianMemoryStream_DirectBuffer");
+        }
+    }
+
+    if (!gpu_buffer.is_valid()) {
+        // The pool is bookkeeping for independent RIDs. Roll back its reservation
+        // even when RenderingDevice never returned a RID to destroy.
+        if (pool_offset != UINT32_MAX) {
+            gpu_memory_pool.deallocate(pool_offset);
+        }
+        ERR_FAIL_V_MSG(ERR_OUT_OF_MEMORY, "Failed to create GPU buffer");
+    }
+
+    buffer.gpu_buffer = gpu_buffer;
+    buffer.pool_offset = pool_offset;
+    buffer.from_pool = pool_offset != UINT32_MAX;
+    if (buffer.from_pool) {
         stats.pool_hits++;
         GS_LOG_GPU_MEMORY_DEBUG(vformat("[MEMORY POOL] Allocated %d bytes from pool at offset %d", size, pool_offset));
     } else {
-        // Pool allocation failed, allocate directly
-        buffer.gpu_buffer = submission_device->storage_buffer_create(size, Vector<uint8_t>());
-        if (buffer.gpu_buffer.is_valid()) {
-            submission_device->set_resource_name(buffer.gpu_buffer, "GS_GaussianMemoryStream_DirectBuffer");
-        }
-        buffer.from_pool = false;
         stats.pool_misses++;
         GS_LOG_GPU_MEMORY_WARN(vformat("[MEMORY POOL] Direct allocation of %d bytes (pool full)", size));
     }
 
-    ERR_FAIL_COND_MSG(!buffer.gpu_buffer.is_valid(), "Failed to create GPU buffer");
     buffer.gpu_allocation_device = submission_device;
     buffer.gpu_allocation_device_id = submission_device->get_instance_id();
     if (device_manager.is_valid()) {
@@ -244,6 +275,7 @@ void GaussianMemoryStream::_create_buffer(StreamBuffer &buffer, uint32_t size) {
         GS_LOG_GPU_MEMORY_INFO(vformat("[MEMORY POOL] Hits: %d, Misses: %d, Hit Rate: %.1f%%",
                           stats.pool_hits, stats.pool_misses, hit_rate));
     }
+    return OK;
 }
 
 void GaussianMemoryStream::_destroy_buffer(StreamBuffer &buffer) {
@@ -956,7 +988,7 @@ void GaussianMemoryStream::compact_memory() {
     bool merged;
     do {
         merged = false;
-        for (uint32_t i = 0; i < gpu_memory_pool.blocks.size() - 1; i++) {
+        for (uint32_t i = 0; i + 1 < gpu_memory_pool.blocks.size(); i++) {
             auto &block1 = gpu_memory_pool.blocks[i];
             auto &block2 = gpu_memory_pool.blocks[i + 1];
 

@@ -4,9 +4,9 @@
 		Triple-buffered GPU memory stream for asynchronous Gaussian splat data uploads.
 	</brief_description>
 	<description>
-		GaussianMemoryStream manages the GPU-side memory pipeline for Gaussian splat rendering. It implements a triple-buffering scheme that overlaps data upload with rendering, targeting less than 5% GPU stall rates on modern hardware.
-		The stream maintains an internal memory pool with suballocation, defragmentation, and bandwidth monitoring. It supports both asynchronous and immediate upload paths, and tracks detailed statistics including bytes transferred, stall counts, and spherical harmonics compression ratios.
-		Initialize with a [RenderingDevice] reference, then use [method swap_buffers] each frame to rotate the triple buffer. The [GaussianStreamingSystem] typically drives this class; direct usage is needed only for custom streaming pipelines.
+		GaussianMemoryStream is a standalone uploader with three GPU storage buffers. The production renderer uses the persistent atlas owned by [GaussianStreamingSystem] and does not create this stream.
+		The internal pool tracks logical allocation ranges on the CPU. Each occupied range has its own storage-buffer RID; there is no shared GPU arena. Compaction merges free accounting ranges and does not move GPU data. Unsafe defragmentation is disabled.
+		Initialize with a [RenderingDevice] reference for a custom streaming pipeline, then use [method swap_buffers] each frame to rotate the triple buffer.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -17,7 +17,7 @@
 			<param index="1" name="max_gaussians" type="int" />
 			<param index="2" name="buffer_size_mb" type="int" default="256" />
 			<description>
-				Initializes the memory stream with the given [RenderingDevice], maximum Gaussian capacity, and memory pool budget in megabytes. Creates the triple-buffer set and internal memory pool. Returns [constant OK] on success.
+				Initializes three real GPU buffers sized to [param max_gaussians]. [param buffer_size_mb] specifies the logical pool size in MiB, expanded to cover the buffers; it is not a GPU memory cap. Returns [constant OK] only after all three allocations succeed. On allocation failure, acquired resources are released. Returns [constant ERR_ALREADY_IN_USE] if initialized already; call [method shutdown] before reinitializing.
 			</description>
 		</method>
 		<method name="shutdown">
@@ -53,31 +53,31 @@
 		<method name="compact_memory">
 			<return type="void" />
 			<description>
-				Compacts the internal memory pool by releasing unused blocks and merging adjacent free regions.
+				Merges adjacent free regions in the CPU accounting table. Does not release or relocate GPU buffers. Safe before initialization and after shutdown.
 			</description>
 		</method>
 		<method name="get_allocated_memory_mb">
 			<return type="int" />
 			<description>
-				Returns the total allocated GPU memory in megabytes, including free pool space.
+				Returns the sum of the three storage-buffer capacities in whole MiB. Logical free pool space is not GPU memory and is not included. Driver allocation overhead and device-heap usage are separate measurements.
 			</description>
 		</method>
 		<method name="get_used_memory_mb">
 			<return type="int" />
 			<description>
-				Returns the actively used GPU memory in megabytes.
+				Returns the uploaded payload bytes retained in the buffer slots, rounded down to whole MiB. Empty slots still reserve their full allocated capacity.
 			</description>
 		</method>
 		<method name="get_memory_efficiency">
 			<return type="float" />
 			<description>
-				Returns the memory efficiency ratio (used / allocated) as a value between [code]0.0[/code] and [code]1.0[/code]. Values below [code]0.7[/code] may indicate fragmentation.
+				Returns the ratio of whole-MiB payload occupancy to whole-MiB allocated capacity. Returns zero when the allocated capacity rounds down to zero. This is not a measure of driver memory fragmentation.
 			</description>
 		</method>
 		<method name="get_task_debug_state">
 			<return type="Dictionary" />
 			<description>
-				Returns a dictionary containing buffer state details, fence values, and upload progress for debugging purposes.
+				Returns placeholder task dictionaries named [code]upload[/code], [code]residency[/code], and [code]eviction[/code]. These do not contain measured GPU activity; production upload telemetry is supplied by [GaussianStreamingSystem].
 			</description>
 		</method>
 	</methods>
