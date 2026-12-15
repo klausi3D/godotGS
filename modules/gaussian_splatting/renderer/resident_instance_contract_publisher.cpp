@@ -4112,15 +4112,25 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // draw: a frame without a render target ends below (NO_RENDER_TARGET) and would release the kept bundle for a candidate
     // it never builds.
     // The retry is latched here, at the publication, so a contract never changes between a frame's publication and its views.
+    // Nor is it taken once the frame's light view has latched the shadow rows: the change of the admitted set would refuse the
+    // whole frame (hlod_shadow_rows_contract_changed_within_frame). It stays due and asks the next light view for an unlatched
+    // frame (refresh_hlod_shadow_rows), so a light view that comes first in every frame delays it by one frame at most.
     const bool undrawable = state.hlod_frame_without_render_target && input.is_valid() && !input->is_paged();
+    const bool rows_latched = hlod_shadow_rows_latched();
     if (director && !state.hlod_admission_refused_assets.is_empty()) {
         state.hlod_admission_retry.decide(hlod_admission_fingerprint(director->get_instance_asset_generation_for_renderer(this)),
-                state.hlod_route_clock.now(), !undrawable);
+                state.hlod_route_clock.now(), !undrawable && !rows_latched);
         if (state.hlod_admission_retry.phase() == gs_hlod_route_policy::Phase::OPEN) {
             state.hlod_admission_refused_assets.clear();
             MutexLock lock(state.hlod_instance_refusal_mutex);
             state.hlod_instance_admission_refused_keys.clear();
         }
+    }
+    // Still waiting although due, and only the latched rows stand in its way.
+    if (!rows_latched) {
+        state.hlod_admission_retry_deferred = false;
+    } else if (!undrawable && state.hlod_admission_retry.waiting() && state.hlod_route_clock.now() >= state.hlod_admission_retry.due()) {
+        state.hlod_admission_retry_deferred = true;
     }
     using PendingCandidate = GaussianRenderFacadeState::ResourceState::HlodPendingCandidate;
     // Replaces the prepared bundle (a kept one included) with a complete candidate.

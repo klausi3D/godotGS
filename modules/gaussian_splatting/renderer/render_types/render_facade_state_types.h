@@ -161,6 +161,9 @@ struct ResourceState {
     // hlod_instance_refusal_mutex.
     LocalVector<uint64_t> hlod_admission_refused_assets;
     gs_hlod_route_policy::RetrySeries hlod_admission_retry;
+    // A due retry found the shadow rows of its frame already latched: the next light view leaves the rows unlatched, so that
+    // the publication after it can take the retry. Cleared by the first publication whose rows are not latched.
+    bool hlod_admission_retry_deferred = false;
     uint64_t hlod_object_admission_refusals = 0;
     String hlod_last_object_admission_refusal;
     uint64_t hlod_object_admission_usec_last = 0;

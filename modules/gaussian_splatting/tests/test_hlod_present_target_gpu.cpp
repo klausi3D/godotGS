@@ -2228,6 +2228,23 @@ static int64_t selected_splats(const Ref<GaussianSplatRenderer> &p_renderer) {
 	return int64_t(p_renderer->get_render_stats().get("hlod_selected_splats", -1));
 }
 
+// The wall of wall_data() as many small splats: its records alone exceed 1 MiB.
+static Ref<GaussianData> wall_data_over_one_mib() {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats;
+	splats.resize((uint32_t(1) << 20) / uint32_t(sizeof(PackedGaussian)) + 1024u);
+	for (uint32_t i = 0; i < splats.size(); ++i) {
+		splats[i].position = Vector3(-0.5f + float(i % 128u) / 128.0f, float((i / 128u) % 32u) / 128.0f, -4.0f - float(i / 4096u) * 0.01f);
+		splats[i].scale = Vector3(0.01f, 0.01f, 0.01f);
+		splats[i].rotation = Quaternion();
+		splats[i].opacity = 0.75f;
+	}
+	LocalVector<Vector3> sh;
+	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+	return data;
+}
+
 // PR 1.1 (one-route plan v2, renderer/hlod_route_clock.h): every wait of the route is measured in publication attempts, which
 // go on while nothing is drawn, not in the renderer's frame_counter, which stands still then. One scene for both cases: a world,
 // an object that moves in every frame and a directional light whose cascade is committed before the views, as the engine does.
@@ -2243,6 +2260,7 @@ struct RouteClockStage {
 	int views = 1; // Main views per engine frame.
 	int step = 0;
 	int64_t world_lit_min = INT64_MAX; // Over the views of the last drawn frame.
+	bool light_ready = false; // The cascade was committed in the last frame.
 	int64_t spawned_lit = 0;
 
 	RouteClockStage(TestGaussianSplatting::GsTestPresentTarget &p_target, int p_views, const Ref<GaussianSplatWorld> &p_world = Ref<GaussianSplatWorld>()) :
@@ -2279,6 +2297,7 @@ struct RouteClockStage {
 		scene.object->set_position(Vector3(0.25f + (++step % 2 ? 0.01f : 0.0f), 0.0f, -4.0f));
 		scene.tree->process(0.0);
 		renderer->prepare_hlod_light_views(sun);
+		light_ready = renderer->get_resource_state().hlod_light_view_stats.ready == 1;
 		world_lit_min = INT64_MAX;
 		for (int i = 0; i < views; ++i) {
 			if (!p_drawable) {
@@ -2305,12 +2324,13 @@ struct RouteClockStage {
 	}
 };
 
-// The admission retry. Every candidate of the spawned object is refused (seam 3), so the backoff grows; then the window has no
-// render target for exactly the rest of the wait. The retry is due in the first drawable frame, not a whole wait later, and it
-// is not taken in a frame that cannot draw: there it would release the kept bundle for a candidate it never builds, so the world
-// must still draw in that first frame although the retry is refused again. With one and with two views per frame the wait is the
-// same number of attempts.
-// Mutations: the retry measured in frame_counter; the retry taken without a render target. Both red.
+// The admission retry. Every candidate of the spawned object is refused (seam 3), so the backoff grows. The light view latches
+// the shadow rows first in every frame, and still the world draws in every one of these frames and every retry runs, at most one
+// frame after it is due. Then the window has no render target until the retry is due and two frames longer. The retry runs in
+// the first drawable frames, not a whole wait later, and not in a frame that cannot draw: there it would release the kept bundle
+// for a candidate it never builds. With one and with two views per frame the wait is the same number of attempts.
+// Mutations, all red: the retry measured in frame_counter; the retry taken without a render target; the retry taken although
+// the rows are latched (dark frames); the light view latching over a deferred retry (it never runs).
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a refused object's retry ages through frames that draw nothing, with one and with two views") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
@@ -2328,24 +2348,29 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		stage.spawn();
 		static constexpr uint32_t LONG_WAIT = 32;
 		uint64_t refusals = state.hlod_object_admission_refusals;
-		int worldless = 0, drawn = 0;
+		int worldless = 0, shadowless = 0, drawn = 0, retries = 0;
 		const auto refused = TestGaussianSplatting::gs_pump_until([&]() {
 			const gs_hlod_route_clock::RouteAttempt due = state.hlod_admission_retry.due();
 			const bool waiting = state.hlod_admission_retry.waiting();
 			if (!stage.frame(true)) { return false; }
 			++drawn;
 			worldless += stage.world_lit_min <= 0 ? 1 : 0;
+			shadowless += stage.light_ready ? 0 : 1;
 			if (state.hlod_object_admission_refusals != refusals) {
 				// The attempt of this refusal, and the one its wait allowed. Two views: the same attempts, half the frames.
 				const uint64_t attempt = state.hlod_admission_retry.due().value() - state.hlod_admission_retry.wait_length();
 				CHECK_MESSAGE((!waiting || attempt >= due.value()), views, " views: retried at attempt ", attempt, ", due at ", due.value());
+				CHECK_MESSAGE((!waiting || attempt <= due.value() + uint64_t(views)), views, " views: retried at attempt ", attempt, ", more than one frame after it was due at ", due.value());
+				retries += waiting ? 1 : 0;
 				refusals = state.hlod_object_admission_refusals;
 			}
 			return state.hlod_admission_retry.wait_length() >= LONG_WAIT && state.hlod_admission_retry.waiting();
 		});
 		if (!refused.ready()) { FAIL(views, " views: the backoff never grew to ", LONG_WAIT, " (now ", state.hlod_admission_retry.wait_length(), ") ", refused.describe()); return; }
-		MESSAGE("route clock, ", views, " views: ", worldless, " of ", drawn, " drawn frames without the world while the object was refused; site ",
-				state.hlod_shadow_rows_contract_refusal_site);
+		MESSAGE("route clock, ", views, " views: ", retries, " refused retries in ", drawn, " drawn frames, ", worldless, " without the world, ", shadowless,
+				" without the light's world cut; site ", state.hlod_shadow_rows_contract_refusal_site);
+		CHECK_MESSAGE(retries > 0, views, " views: no retry ran while the light view came first in every frame");
+		CHECK_MESSAGE(worldless == 0, views, " views: ", worldless, " frames without the world while the object was refused");
 		const gs_hlod_route_clock::RouteAttempt due = state.hlod_admission_retry.due();
 		const uint64_t renderer_frame = stage.renderer->get_frame_state().frame_counter;
 		const uint64_t builds = state.hlod_bundle_builds;
@@ -2356,10 +2381,15 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 			stage.frame(false);
 			++blank_frames;
 		}
+		// Due, the retry could run at the next attempt whose shadow rows are not latched: the light view of the frame after the due
+		// attempt leaves them unlatched. Two more frames therefore hold an attempt that would take it.
+		static constexpr int FRAMES_PAST_DUE = 2;
+		for (int i = 0; i < FRAMES_PAST_DUE; ++i, ++blank_frames) { stage.frame(false); }
 		CHECK_MESSAGE(clock.now() >= due, views, " views: ", blank_frames, " frames without a render target aged the wait by ", clock.attempts() - blank_start, " attempts");
 		CHECK_MESSAGE(clock.attempts() - blank_start == uint64_t(blank_frames) * uint64_t(views), "one attempt per view and frame");
 		REQUIRE_MESSAGE(stage.renderer->get_frame_state().frame_counter == renderer_frame, "premise: the frames without a render target advanced the renderer frame");
 		CHECK_MESSAGE(state.hlod_object_admission_refusals == refusals, "the retry ran in a frame that cannot draw");
+		CHECK_MESSAGE((state.has_hlod_prepared_bundle() && state.hlod_admission_retry.waiting()), views, " views: a frame that cannot draw took the retry and released the kept bundle");
 		// The retry is refused once more; the kept bundle must draw the world through it.
 		const auto retried = TestGaussianSplatting::gs_pump_until([&]() {
 			return stage.frame(true) && state.hlod_object_admission_refusals > refusals;
@@ -2384,8 +2414,10 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	}
 }
 
-// The pending candidate of a streamed world: polled once per attempt, also in frames that draw nothing, so its root loads and
-// it is committed there; with two views it is polled twice per frame, as before. Nothing ends it early: its limit stays 600 polls.
+// The pending candidate of a streamed world whose payload is in memory (the whole tree is over its budget). Without a render
+// target its publication polls the candidate and then ends as NO_RENDER_TARGET, so the renderer skips the frame and frame_counter
+// stands still. (A paged world has no such exit: it publishes its kept bundle and the counter goes on.) The candidate is polled in
+// every such frame, its root loads and it is committed there. Its limit stays 600 polls.
 // Mutation: the poll keyed by frame_counter. Red: no poll and no commit while nothing draws.
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a pending candidate is polled and committed through frames that draw nothing, with one and with two views") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
@@ -2394,19 +2426,26 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
 	DefaultRouteSettings settings;
 	ScopedSortDevice manager_device(rd);
-	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_clock_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
-	struct RemovePackage {
-		String path;
-		~RemovePackage() { DirAccess::remove_absolute(path); }
-	} remove_package{ path };
-	const Ref<GaussianSplatWorld> paged = paged_wall_world(path);
-	if (paged.is_null()) { FAIL("the V4 package could not be written or loaded as a paged world"); return; }
+	// A real setting: the smallest whole-tree budget, 1 MiB, under a world of more than that.
+	static const char *BUDGET_KEY = "rendering/gaussian_splatting/lod/hlod_whole_tree_vram_budget_mb";
+	struct WholeTreeBudget {
+		ProjectSettings *ps = ProjectSettings::get_singleton();
+		bool had = ps->has_setting(BUDGET_KEY);
+		Variant previous = had ? ps->get_setting(BUDGET_KEY) : Variant();
+		WholeTreeBudget() { ps->set_setting(BUDGET_KEY, 1); }
+		~WholeTreeBudget() {
+			if (had) { ps->set_setting(BUDGET_KEY, previous); } else { ps->clear(BUDGET_KEY); }
+		}
+	} whole_tree_budget;
 	for (const int views : { 1, 2 }) {
-		RouteClockStage stage(target, views, paged);
+		Ref<GaussianSplatWorld> streamed;
+		streamed.instantiate();
+		streamed->set_gaussian_data(wall_data_over_one_mib());
+		RouteClockStage stage(target, views, streamed);
 		const String failure = stage.warm_up();
 		if (!failure.is_empty()) { FAIL(views, " views: ", failure); return; }
 		auto &state = stage.renderer->get_resource_state();
-		REQUIRE_MESSAGE(state.hlod_streaming, "premise: the paged world does not stream");
+		if (!state.hlod_streaming || state.hlod_snapshot.is_null() || state.hlod_snapshot->is_paged()) { FAIL(views, " views: premise: the world does not stream from memory"); return; }
 		state.hlod_test_hold_candidate_workers.store(true);
 		stage.spawn();
 		const auto pending = TestGaussianSplatting::gs_pump_until([&]() { return stage.frame(true) && state.hlod_pending_candidate.active; });
@@ -2421,7 +2460,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 				", polls +", state.hlod_pending_candidate.frames - polls, ", renderer frames +", stage.renderer->get_frame_state().frame_counter - renderer_frame,
 				", reason ", state.hlod_reason);
 		CHECK_MESSAGE(state.hlod_pending_candidate.active, "the candidate was dropped while nothing was drawn");
-		CHECK_MESSAGE(state.hlod_pending_candidate.frames - polls == uint32_t(HELD * views), views, " views: ", state.hlod_pending_candidate.frames - polls,
+		// The second view of a frame may end at the shadow rows the light latched, before the candidate: one poll per frame at least.
+		CHECK_MESSAGE((state.hlod_pending_candidate.frames - polls >= uint32_t(HELD) && state.hlod_pending_candidate.frames - polls <= uint32_t(HELD * views)), views, " views: ", state.hlod_pending_candidate.frames - polls,
 				" polls in ", HELD, " frames that draw nothing");
 		REQUIRE_MESSAGE(stage.renderer->get_frame_state().frame_counter == renderer_frame, "premise: the frames without a render target advanced the renderer frame");
 		// Its workers released: the root loads and the candidate is committed while still nothing is drawn.
