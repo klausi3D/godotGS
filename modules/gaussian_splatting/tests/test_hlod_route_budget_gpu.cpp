@@ -676,8 +676,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 //     buffers and the depth parameters;
 //   - the admission prices that sort at the same device bytes, scaled to the padded capacity: neither without the pair nor
 //     with it twice;
-//   - on the one route, the device bytes that neither the ledger nor the two buffers chunk streaming leaves behind account
-//     for stay below ONE set of max_splats: a second pair shows;
+//   - on the one route, the device bytes that neither the ledger nor the culler staging buffer chunk streaming leaves behind
+//     accounts for stay below ONE set of max_splats: a second pair shows;
 //   - the route draws, and coming back to a route gives the bytes of its first visit, from the first frame it is active.
 static uint64_t device_buffer_size(RenderingDevice *p_rd, const RID &p_buffer) {
 	return p_buffer.is_valid() && p_rd->buffer_is_valid(p_buffer) ? uint64_t(p_rd->buffer_get_data(p_buffer).size()) : 0u;
@@ -714,15 +714,13 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		uint64_t internals = 0;
 		const bool known = sorter->get_sorter().is_valid() && sorter->get_sorter()->get_allocated_buffer_bytes(internals);
 		const int64_t rest = int64_t(ledger.live_bytes(RouteOwnedLedger::SORT)) - int64_t(internals) - int64_t(pair);
-		// Two things chunk streaming made outlive the route, in no ledger (not this pair's, #788): the upload ring, which names
-		// its size in whole MiB, and the culler's readback staging buffer, 64 MiB from its initialization on (gpu_culler.cpp).
-		const Ref<GaussianMemoryStream> &ring = renderer->get_streaming_state().memory_stream;
-		const int64_t ring_bytes = ring.is_valid() ? int64_t(ring->get_allocated_memory_mb()) * 1024 * 1024 : 0;
+		// One thing chunk streaming made outlives the route, in no ledger (not this pair's, #788): the culler's readback staging
+		// buffer, 64 MiB from its initialization on (gpu_culler.cpp). The upload ring is gone (#1637): nothing is subtracted for it.
 		const Ref<GPUCuller> &culler = renderer->get_subsystem_state().gpu_culler;
 		const int64_t staging_bytes = culler.is_valid() && culler->is_ready() ? 64 * 1024 * 1024 : 0;
-		const int64_t unnamed = int64_t(device_bytes()) - int64_t(device_before) - int64_t(owned) - ring_bytes - staging_bytes;
+		const int64_t unnamed = int64_t(device_bytes()) - int64_t(device_before) - int64_t(owned) - staging_bytes;
 		MESSAGE("#1697 ", String(p_route), ": pair ", pair, " B on the device (capacity ", handles.capacity, "), sorter ", internals, " B, SORT ",
-				ledger.live_bytes(RouteOwnedLedger::SORT), " B, route ", owned, " B, upload ring ", ring_bytes, " B, culler staging ", staging_bytes, " B, in no ledger besides ", unnamed, " B, one set of max_splats ", one_set, " B");
+				ledger.live_bytes(RouteOwnedLedger::SORT), " B, route ", owned, " B, culler staging ", staging_bytes, " B, in no ledger besides ", unnamed, " B, one set of max_splats ", one_set, " B");
 		CHECK_MESSAGE(known, String(p_route), ": the sorter does not know its bytes");
 		CHECK_MESSAGE(handles.valid, String(p_route), ": the route has no sort pair");
 		CHECK_MESSAGE(pair >= 4096u, String(p_route), ": premise: a pair of ", pair, " B is too small to see a wrong size");

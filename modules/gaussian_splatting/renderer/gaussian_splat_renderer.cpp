@@ -1360,10 +1360,6 @@ void GaussianSplatRenderer::_teardown_resources() {
     if (streaming_state_ref.current_streaming_system.is_valid()) {
         streaming_state_ref.current_streaming_system.unref();
     }
-    if (streaming_state_ref.memory_stream.is_valid()) {
-        streaming_state_ref.memory_stream->shutdown();
-        streaming_state_ref.memory_stream.unref();
-    }
 
     _invalidate_static_chunk_caches(true);
 
@@ -2966,9 +2962,6 @@ void GaussianSplatRenderer::_finish_skipped_scene_instance_frame(const StageMetr
     if (debug_state_orchestrator) {
         debug_state_orchestrator->store_stage_metrics(p_stage_metrics);
     }
-    if (get_streaming_state().memory_stream.is_valid()) {
-        get_streaming_state().memory_stream->end_frame();
-    }
     if (get_streaming_state().current_streaming_system.is_valid()) {
         get_streaming_state().current_streaming_system->end_frame();
     }
@@ -3899,9 +3892,6 @@ void GaussianSplatRenderer::test_force_disable_streaming() {
     streaming_state.cached_streamed_sh_limits.clear();
     streaming_state.cached_streamed_index_lookup.clear();
     streaming_state.current_stream_gpu_buffer = RID();
-    if (streaming_state.memory_stream.is_valid()) {
-        streaming_state.memory_stream->shutdown();
-    }
 }
 
 void GaussianSplatRenderer::test_release_current_streaming_system() {

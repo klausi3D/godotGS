@@ -15,11 +15,6 @@
       "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
     },
     {
-      "path": "modules/gaussian_splatting/tests/test_gpu_streaming.cpp",
-      "name": "[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streamed non-zero chunk",
-      "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
-    },
-    {
       "path": "modules/gaussian_splatting/tests/test_hlod_runtime_gpu_identity.cpp",
       "name": "[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] resident World3D enters no path (b) and says why when no present target exists",
       "reason": "Not converted to the real-frame fixture yet (the 2026-12-13 audit, Lane H, converted the present-target, renderer-pipeline and route-budget suites). Until it is, this case proves rendering inside one device, engine and compositor frame, never frame-boundary behaviour (retirement, deferred frees, frame identities)."
