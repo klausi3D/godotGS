@@ -2525,10 +2525,11 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
         for profile in ("streaming-gpu-ci", "release-ci"):
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Resident HLOD Main View"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Streamed HLOD Resize Views"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Moving Nodes On HLOD Route"), 1)
 
     def test_profile_wiring_deletions_fail_through_config_loader(self) -> None:
         original = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
-        for scenario in ("Resident HLOD Main View", "Streamed HLOD Resize Views"):
+        for scenario in ("Resident HLOD Main View", "Streamed HLOD Resize Views", "Moving Nodes On HLOD Route"):
             for profile in ("streaming-gpu-ci", "release-ci"):
                 with self.subTest(profile=profile, scenario=scenario), tempfile.TemporaryDirectory() as tmp:
                     mutated = copy.deepcopy(original)
@@ -2618,12 +2619,51 @@ class HlodMainViewProjectWiringTests(unittest.TestCase):
         launch.assert_not_called()
         self.assertEqual(results[0].status, "failed")
 
+    def test_moving_nodes_runs_one_animation_step_per_frame(self) -> None:
+        # The late-pose control is as strong as the motion per frame, so the step is fixed by the runner.
+        _, launch = self._run(scenario="Moving Nodes On HLOD Route")
+        command = launch.call_args.args[1]
+        self.assertEqual(Path(command[command.index("--path") + 1]), ROOT / "tests/runtime/hlod_main_view_project")
+        self.assertEqual(command[command.index("--fixed-fps") + 1], "60")
+        self.assertLess(command.index("--fixed-fps"), command.index("--script"))
+        _, launch = self._run()
+        self.assertNotIn("--fixed-fps", launch.call_args.args[1])
+
     def test_other_scenarios_keep_their_existing_no_project_command(self) -> None:
         _, launch = self._run(scenario="Engine Capability Sanity")
         command = launch.call_args.args[1]
         self.assertNotIn("--path", command)
         self.assertEqual(Path(command[command.index("--script") + 1]),
                          runtime_validation.GDS_TESTS["Engine Capability Sanity"].relative_to(ROOT))
+
+
+class MovingNodesScenarioTests(unittest.TestCase):
+    """Source guard for the owner condition N7; only a GPU run proves the image."""
+
+    CONTROLS = {
+        "pose_one_frame_late": "body_off:0", "shadow_one_frame_late": "shadow_off:0", "node_missing": "body_missing:0",
+        "no_shadow": "shadow_missing:0", "world_missing": "world_black", "recolour_missing": "body_missing:%d"}
+
+    def setUp(self) -> None:
+        self.script = (ROOT / "tests/runtime/test_hlod_moving_nodes.gd").read_text(encoding="utf-8")
+
+    def test_every_control_runs_and_must_be_red_in_every_frame(self) -> None:
+        run = self.script.split("func _run() -> void:", 1)[1]
+        for name, code in self.CONTROLS.items():
+            with self.subTest(control=name):
+                self.assertRegex(run, r'if not await _run_control\("%s", \["%s"' % (name, re.escape(code)))
+        self.assertIn("if not await _run_wind_control():", run)
+        self.assertIn("_check(missed.is_empty(),", self.script)
+
+    def test_an_animation_player_moves_the_nodes(self) -> None:
+        # Only the late-pose control may drive the player by hand; nothing else writes a node's transform.
+        self.assertNotRegex(self.script, r"_nodes\[[^\]]+\]\.(transform|position|rotation|scale|global_\w+)\s*=[^=]")
+        self.assertEqual(self.script.count("_player.play("), 2)
+        for track in ("TYPE_POSITION_3D", "TYPE_ROTATION_3D", "TYPE_SCALE_3D"):
+            self.assertIn(track, self.script)
+
+    def test_limits(self) -> None:
+        self.assertIn("const BODY_LIMIT_PX := 0.5\n", self.script)  # ADR dynamics-on-hlod section 7, row O2
 
 
 def _hlod_async_observation_contract_errors(script: str, native: str) -> list[str]:

@@ -36,7 +36,8 @@
         "Pipeline Trace Freshness",
         "Monitor Lifecycle Hardening",
         "Resident HLOD Main View",
-        "Streamed HLOD Resize Views"
+        "Streamed HLOD Resize Views",
+        "Moving Nodes On HLOD Route"
       ],
       "godot_args": [],
       "fail_on_skip": true,
@@ -62,7 +63,8 @@
         "World Streaming Gate",
         "Streaming Residency API",
         "Resident HLOD Main View",
-        "Streamed HLOD Resize Views"
+        "Streamed HLOD Resize Views",
+        "Moving Nodes On HLOD Route"
       ],
       "godot_args": [],
       "gd_timeout": 420,

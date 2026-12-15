@@ -220,6 +220,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Monitor Lifecycle Hardening": RUNTIME_DIR / "test_monitor_lifecycle_hardening.gd",
     "Resident HLOD Main View": RUNTIME_DIR / "test_hlod_resident_main_view.gd",
     "Streamed HLOD Resize Views": RUNTIME_DIR / "test_hlod_streamed_resize_views.gd",
+    "Moving Nodes On HLOD Route": RUNTIME_DIR / "test_hlod_moving_nodes.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
     "GS-COMBINED-1 Variant B": RUNTIME_DIR / "test_gs_combined_1_variant_b.gd",
 }
@@ -228,6 +229,7 @@ GDS_TESTS: Dict[str, Path] = {
 # these existing GPU lanes. This does not flip the legacy completion ladder.
 HLOD_MAIN_VIEW_SCENARIO = "Resident HLOD Main View"
 HLOD_RESIZE_VIEWS_SCENARIO = "Streamed HLOD Resize Views"
+HLOD_MOVING_NODES_SCENARIO = "Moving Nodes On HLOD Route"
 HLOD_REQUIRED_PROFILES = ("streaming-gpu-ci", "release-ci")
 HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
 
@@ -296,6 +298,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Streamed HLOD Resize Views": ScenarioFixtureContract(
         GDS_TESTS["Streamed HLOD Resize Views"], ()
+    ),
+    "GDScript: Moving Nodes On HLOD Route": ScenarioFixtureContract(
+        GDS_TESTS["Moving Nodes On HLOD Route"], ()
     ),
     # Content is generated in-process from a fixed seed (gs_combined_1_content.gd).
     "GDScript: GS-COMBINED-1 Variant A": ScenarioFixtureContract(
@@ -1679,7 +1684,8 @@ def _resolve_mode_args(mode: str) -> List[str]:
 def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     command = [config.binary, *_resolve_mode_args(config.mode)]
     project_path = config.project_path
-    if script in (RUNTIME_DIR / "test_hlod_resident_main_view.gd", RUNTIME_DIR / "test_hlod_streamed_resize_views.gd"):
+    if script in {GDS_TESTS[name] for name in (
+            HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_MOVING_NODES_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
@@ -1696,6 +1702,9 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     if project_path is not None:
         command.extend(["--path", str(project_path)])
     command.extend(config.extra_args)
+    if script == GDS_TESTS[HLOD_MOVING_NODES_SCENARIO]:
+        # One frame is one animation step; the scenario refuses any other step.
+        command.extend(["--fixed-fps", "60"])
     script_arg: Path
     if project_path is None:
         script_arg = script.relative_to(ROOT)
@@ -1935,7 +1944,8 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
     # in each required GPU profile, so none can be silently dropped.
     for scenario, source_name in (
             (HLOD_MAIN_VIEW_SCENARIO, "test_hlod_resident_main_view.gd"),
-            (HLOD_RESIZE_VIEWS_SCENARIO, "test_hlod_streamed_resize_views.gd")):
+            (HLOD_RESIZE_VIEWS_SCENARIO, "test_hlod_streamed_resize_views.gd"),
+            (HLOD_MOVING_NODES_SCENARIO, "test_hlod_moving_nodes.gd")):
         source = RUNTIME_DIR / source_name
         if GDS_TESTS.get(scenario) != source or not source.is_file():
             raise ValueError(f"Required {scenario} registry/source is missing.")

@@ -637,7 +637,10 @@ func _measure_a4(img: Image, char_boxes: Array) -> Array:
 
 
 func _measure_a5(img: Image, char_boxes: Array) -> Dictionary:
+	# Every tracer of the scene ends up exactly once in `measured` (parallel to `errors`) or under a reason of `excluded`,
+	# by its id: object * tracers per object + tracer. The verdict refuses a frame that does not add up (#1694).
 	var errors := []
+	var measured := []
 	var excluded := {}
 	var failures := []
 	var origin := _camera.global_position
@@ -689,8 +692,9 @@ func _measure_a5(img: Image, char_boxes: Array) -> Dictionary:
 						why = "crowded"
 					if why == "" and _occluded(origin, (tracer_pos - origin).normalized(), dist - 0.05, i, char_boxes):
 						why = "occluded"
+			var tracer_id := i * Content.TRACERS + ti
 			if why != "":
-				excluded[why] = int(excluded.get(why, 0)) + 1
+				excluded.get_or_add(why, []).append(tracer_id)
 				continue
 			# Background-subtracted luminance centroid in a (2r+1)^2 window.
 			var cx := int(floor(s.x))
@@ -705,7 +709,7 @@ func _measure_a5(img: Image, char_boxes: Array) -> Dictionary:
 			# A white tracer over a bright background (lit ground) has too little contrast
 			# for a 0.5 px centroid; run 3 counted those as misses. Fixed rule, not a fit.
 			if bg > 0.45:
-				excluded["low_contrast"] = int(excluded.get("low_contrast", 0)) + 1
+				excluded.get_or_add("low_contrast", []).append(tracer_id)
 				continue
 			var sw := 0.0
 			var sx := 0.0
@@ -717,13 +721,17 @@ func _measure_a5(img: Image, char_boxes: Array) -> Dictionary:
 					sx += w * (x + 0.5)
 					sy += w * (y + 0.5)
 			var err := 99.0
+			var offset = null
 			if sw >= 0.3:
-				err = Vector2(sx / sw, sy / sw).distance_to(s)
+				offset = Vector2(sx / sw, sy / sw) - s
+				err = offset.length()
 			# sw < 0.3: CPU says visible, frame shows no tracer -- a failure, not an exclusion.
 			errors.append(err)
+			measured.append(tracer_id)
 			if err > 0.5 and failures.size() < 12:
-				failures.append({"object": i, "tracer": ti, "screen": [s.x, s.y], "error_px": err, "weight": sw, "bg": bg})
-	return {"errors_px": errors, "excluded": excluded, "failures": failures}
+				failures.append({"object": i, "tracer": ti, "screen": [s.x, s.y], "error_px": err,
+						"offset_px": null if offset == null else [offset.x, offset.y], "weight": sw, "bg": bg})
+	return {"errors_px": errors, "measured": measured, "excluded": excluded, "failures": failures}
 
 
 func _measure_character(img: Image, frame: int, char_boxes: Array) -> Dictionary:
