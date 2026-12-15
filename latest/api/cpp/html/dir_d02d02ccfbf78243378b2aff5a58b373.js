@@ -47,6 +47,8 @@ var dir_d02d02ccfbf78243378b2aff5a58b373 =
     [ "gaussian_splat_merge_utils.cpp", "gaussian__splat__merge__utils_8cpp.html", "gaussian__splat__merge__utils_8cpp" ],
     [ "gaussian_splat_merge_utils.h", "gaussian__splat__merge__utils_8h.html", "gaussian__splat__merge__utils_8h" ],
     [ "gaussian_splat_quality_config.h", "gaussian__splat__quality__config_8h.html", "gaussian__splat__quality__config_8h" ],
+    [ "gaussian_splat_ray_query.cpp", "gaussian__splat__ray__query_8cpp.html", null ],
+    [ "gaussian_splat_ray_query.h", "gaussian__splat__ray__query_8h.html", "gaussian__splat__ray__query_8h" ],
     [ "gaussian_splat_scene_director.cpp", "gaussian__splat__scene__director_8cpp.html", null ],
     [ "gaussian_splat_scene_director.h", "gaussian__splat__scene__director_8h.html", "gaussian__splat__scene__director_8h" ],
     [ "gaussian_splat_settings_manager.cpp", "gaussian__splat__settings__manager_8cpp.html", "gaussian__splat__settings__manager_8cpp" ],

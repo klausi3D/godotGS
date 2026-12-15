@@ -40,6 +40,7 @@ var hierarchy =
     [ "TileBinningStage::BinningUniformSets", "structTileBinningStage_1_1BinningUniformSets.html", null ],
     [ "TileRenderer::TileBinningStage::BinningUniformSets", "structTileRenderer_1_1TileBinningStage_1_1BinningUniformSets.html", null ],
     [ "GaussianMemoryStream::MemoryPool::Block", "structGaussianMemoryStream_1_1MemoryPool_1_1Block.html", null ],
+    [ "GaussianSplatRayIndexCache::Bounds", "structGaussianSplatRayIndexCache_1_1Bounds.html", null ],
     [ "gs_hlod::bake_bounds::BoundsAccumulator", "structgs__hlod_1_1bake__bounds_1_1BoundsAccumulator.html", null ],
     [ "gs_hlod::BoundsAccumulator", "structgs__hlod_1_1BoundsAccumulator.html", null ],
     [ "gs_hlod_resident_auto_tree::Budget", "structgs__hlod__resident__auto__tree_1_1Budget.html", null ],
@@ -225,6 +226,8 @@ var hierarchy =
     [ "GaussianSplatNodeRendererHelper", "classGaussianSplatNodeRendererHelper.html", null ],
     [ "GaussianSplatNodeViewportHelper", "classGaussianSplatNodeViewportHelper.html", null ],
     [ "GaussianSplatNodeVisibilityHelper", "classGaussianSplatNodeVisibilityHelper.html", null ],
+    [ "GaussianSplatRayIndex", "classGaussianSplatRayIndex.html", null ],
+    [ "GaussianSplatRayIndexCache", "classGaussianSplatRayIndexCache.html", null ],
     [ "GaussianSplatSettingsManager", "classGaussianSplatSettingsManager.html", null ],
     [ "GaussianSplatting::GaussianSplatStreamingConfig", "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html", null ],
     [ "GaussianSplatWorldSubmissionContract", "structGaussianSplatWorldSubmissionContract.html", null ],
@@ -388,6 +391,7 @@ var hierarchy =
     [ "StreamingQueuePressureController::NeededSetProgressInput", "structStreamingQueuePressureController_1_1NeededSetProgressInput.html", null ],
     [ "StreamingQueuePressureController::NeededSetProgressState", "structStreamingQueuePressureController_1_1NeededSetProgressState.html", null ],
     [ "GaussianSplatHlodRuntimeData::Node", "structGaussianSplatHlodRuntimeData_1_1Node.html", null ],
+    [ "GaussianSplatRayIndex::Node", "structGaussianSplatRayIndex_1_1Node.html", null ],
     [ "Node3D", null, [
       [ "GaussianSplatBakeVolume3D", "classGaussianSplatBakeVolume3D.html", [
         [ "GaussianSplatDynamicIslandVolume3D", "classGaussianSplatDynamicIslandVolume3D.html", null ],
@@ -558,6 +562,8 @@ var hierarchy =
       [ "GaussianSplatHlodAutoTree", "classGaussianSplatHlodAutoTree.html", null ],
       [ "GaussianSplatHlodPagedSource", "classGaussianSplatHlodPagedSource.html", null ],
       [ "GaussianSplatHlodRuntimeData", "classGaussianSplatHlodRuntimeData.html", null ],
+      [ "GaussianSplatRayQueryParameters3D", "classGaussianSplatRayQueryParameters3D.html", null ],
+      [ "GaussianSplatRayQueryResult3D", "classGaussianSplatRayQueryResult3D.html", null ],
       [ "GaussianSplatRenderer", "classGaussianSplatRenderer.html", null ],
       [ "GaussianSplatWorldGenerator", "classGaussianSplatWorldGenerator.html", null ],
       [ "GaussianStreamingSystem", "classGaussianStreamingSystem.html", null ],

@@ -206,6 +206,9 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a4f80683e3fa4efb9d6bbfd03a7057eb0" id="r_a4f80683e3fa4efb9d6bbfd03a7057eb0"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4f80683e3fa4efb9d6bbfd03a7057eb0">get_submission_residency_hint_for_renderer</a> (const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, int32_t *r_hint, String *r_source=nullptr) const</td></tr>
 <tr class="memitem:adc529618765e4ee5f2878722dafe6881" id="r_adc529618765e4ee5f2878722dafe6881"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatSceneDirector_1_1SubmissionCounts.html">SubmissionCounts</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adc529618765e4ee5f2878722dafe6881">get_submission_counts</a> () const</td></tr>
 <tr class="memitem:af29cab002807be75c1058d5cd3458e0b" id="r_af29cab002807be75c1058d5cd3458e0b"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af29cab002807be75c1058d5cd3458e0b">get_shared_renderer</a> (World3D *p_world)</td></tr>
+<tr class="memitem:a97e74013ce424a6fc462674c8f14662c" id="r_a97e74013ce424a6fc462674c8f14662c"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a97e74013ce424a6fc462674c8f14662c">intersect_ray</a> (const Ref&lt; World3D &gt; &amp;p_world, const Ref&lt; <a class="el" href="classGaussianSplatRayQueryParameters3D.html">GaussianSplatRayQueryParameters3D</a> &gt; &amp;p_parameters, const Ref&lt; <a class="el" href="classGaussianSplatRayQueryResult3D.html">GaussianSplatRayQueryResult3D</a> &gt; &amp;p_result)</td></tr>
+<tr class="memitem:a6de295e46eef918e387702303d35cafe" id="r_a6de295e46eef918e387702303d35cafe"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6de295e46eef918e387702303d35cafe">prepare_ray_query</a> (const Ref&lt; World3D &gt; &amp;p_world)</td></tr>
+<tr class="memitem:ad7227bfadaad50b23a859c3dd0dc7a7c" id="r_ad7227bfadaad50b23a859c3dd0dc7a7c"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad7227bfadaad50b23a859c3dd0dc7a7c">get_built_ray_index_count</a> () const</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-methods" class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
 Static Public Member Functions</h2></td></tr>
@@ -728,6 +731,23 @@ Static Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="ad7227bfadaad50b23a859c3dd0dc7a7c" name="ad7227bfadaad50b23a859c3dd0dc7a7c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad7227bfadaad50b23a859c3dd0dc7a7c">&#9670;&#160;</a></span>get_built_ray_index_count()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t GaussianSplatSceneDirector::get_built_ray_index_count </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a269970737bade9539745b40b29d85389" name="a269970737bade9539745b40b29d85389"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a269970737bade9539745b40b29d85389">&#9670;&#160;</a></span>get_hlod_instance_refusal_for_node()</h2>
 
@@ -1173,6 +1193,32 @@ Static Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="a97e74013ce424a6fc462674c8f14662c" name="a97e74013ce424a6fc462674c8f14662c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a97e74013ce424a6fc462674c8f14662c">&#9670;&#160;</a></span>intersect_ray()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatSceneDirector::intersect_ray </td>
+          <td>(</td>
+          <td class="paramtype">const Ref&lt; World3D &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_world</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const Ref&lt; <a class="el" href="classGaussianSplatRayQueryParameters3D.html">GaussianSplatRayQueryParameters3D</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_parameters</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const Ref&lt; <a class="el" href="classGaussianSplatRayQueryResult3D.html">GaussianSplatRayQueryResult3D</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_result</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ac83e6134b9753fb5be0d692e1a937340" name="ac83e6134b9753fb5be0d692e1a937340"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ac83e6134b9753fb5be0d692e1a937340">&#9670;&#160;</a></span>invalidate_grading_for_renderer()</h2>
 
@@ -1211,6 +1257,23 @@ Static Protected Member Functions</h2></td></tr>
 <span class="mlabels"><span class="mlabel static">static</span></span>  </td>
   </tr>
 </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a6de295e46eef918e387702303d35cafe" name="a6de295e46eef918e387702303d35cafe"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6de295e46eef918e387702303d35cafe">&#9670;&#160;</a></span>prepare_ray_query()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatSceneDirector::prepare_ray_query </td>
+          <td>(</td>
+          <td class="paramtype">const Ref&lt; World3D &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_world</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
 </div><div class="memdoc">
 
 </div>
@@ -2230,6 +2293,7 @@ Static Protected Member Functions</h2></td></tr>
 </div>
 <hr/>The documentation for this class was generated from the following files:<ul>
 <li><a class="el" href="gaussian__splat__scene__director_8h_source.html">gaussian_splat_scene_director.h</a></li>
+<li><a class="el" href="gaussian__splat__ray__query_8cpp.html">gaussian_splat_ray_query.cpp</a></li>
 <li><a class="el" href="gaussian__splat__scene__director_8cpp.html">gaussian_splat_scene_director.cpp</a></li>
 <li><a class="el" href="scene__director__sphere__effectors_8cpp.html">scene_director_sphere_effectors.cpp</a></li>
 </ul>

@@ -249,6 +249,9 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:ae40813fb0f9b28d05b7acd792a1a8378" id="r_ae40813fb0f9b28d05b7acd792a1a8378"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae40813fb0f9b28d05b7acd792a1a8378">set_scene_effector_scope_root</a> (const NodePath &amp;p_scope_root)</td></tr>
 <tr class="memdesc:ae40813fb0f9b28d05b7acd792a1a8378"><td class="mdescLeft">&#160;</td><td class="mdescRight">Optional root node used to constrain matching to effectors scoped to the same subtree.  <br /></td></tr>
 <tr class="memitem:acbc2d9c1b9be00a893fab9f225cd8e8b" id="r_acbc2d9c1b9be00a893fab9f225cd8e8b"><td class="memItemLeft" align="right" valign="top">NodePath&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acbc2d9c1b9be00a893fab9f225cd8e8b">get_scene_effector_scope_root</a> () const</td></tr>
+<tr class="memitem:aaf368ffe8d91cde790bf1bdeb2504ced" id="r_aaf368ffe8d91cde790bf1bdeb2504ced"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaf368ffe8d91cde790bf1bdeb2504ced">set_pick_layer</a> (uint32_t p_layer)</td></tr>
+<tr class="memdesc:aaf368ffe8d91cde790bf1bdeb2504ced"><td class="mdescLeft">&#160;</td><td class="mdescRight">Layers on which <a class="el" href="classGaussianSplatSceneDirector.html#a97e74013ce424a6fc462674c8f14662c">GaussianSplatSceneDirector::intersect_ray()</a> finds this node.  <br /></td></tr>
+<tr class="memitem:a768b729fc1e8d08b84f91aee11a57d68" id="r_a768b729fc1e8d08b84f91aee11a57d68"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a768b729fc1e8d08b84f91aee11a57d68">get_pick_layer</a> () const</td></tr>
 <tr class="memitem:a46f2348856a434fd53ec6ca14e21faa8" id="r_a46f2348856a434fd53ec6ca14e21faa8"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a46f2348856a434fd53ec6ca14e21faa8">get_last_matched_scene_effector_count</a> () const</td></tr>
 <tr class="memdesc:a46f2348856a434fd53ec6ca14e21faa8"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the number of currently matched scene effectors for this node.  <br /></td></tr>
 <tr class="memitem:a0323a45d006c4b708373ac4f90160a4e" id="r_a0323a45d006c4b708373ac4f90160a4e"><td class="memItemLeft" align="right" valign="top">Dictionary&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0323a45d006c4b708373ac4f90160a4e">get_scene_effector_debug_state</a> () const</td></tr>
@@ -419,7 +422,7 @@ Basic Usage</h2>
 <div class="line">splat_node.quality_preset = <a class="code hl_function" href="#ac4c63f6f9297817d0131e6be600ea910">GaussianSplatNode3D</a>.<a class="code hl_enumvalue" href="#a324efef8204dc33e146c3c457ed614b2a103a64cee03f112351adf5e973a43e33">QUALITY_BALANCED</a></div>
 <div class="line">add_child(splat_node)</div>
 <div class="ttc" id="aclassGaussianSplatNode3D_html_a324efef8204dc33e146c3c457ed614b2a103a64cee03f112351adf5e973a43e33"><div class="ttname"><a href="#a324efef8204dc33e146c3c457ed614b2a103a64cee03f112351adf5e973a43e33">GaussianSplatNode3D::QUALITY_BALANCED</a></div><div class="ttdeci">@ QUALITY_BALANCED</div><div class="ttdef"><b>Definition</b> gaussian_splat_node_3d.h:94</div></div>
-<div class="ttc" id="aclassGaussianSplatNode3D_html_ac4c63f6f9297817d0131e6be600ea910"><div class="ttname"><a href="#ac4c63f6f9297817d0131e6be600ea910">GaussianSplatNode3D::GaussianSplatNode3D</a></div><div class="ttdeci">GaussianSplatNode3D()</div><div class="ttdef"><b>Definition</b> gaussian_splat_node_3d.cpp:355</div></div>
+<div class="ttc" id="aclassGaussianSplatNode3D_html_ac4c63f6f9297817d0131e6be600ea910"><div class="ttname"><a href="#ac4c63f6f9297817d0131e6be600ea910">GaussianSplatNode3D::GaussianSplatNode3D</a></div><div class="ttdeci">GaussianSplatNode3D()</div><div class="ttdef"><b>Definition</b> gaussian_splat_node_3d.cpp:360</div></div>
 </div><!-- fragment --><dl class="section user"><dt>Note: Use <span class="tt">splat_asset</span> (imported or raw PLY/SPZ resource) or</dt><dd><span class="tt"><a class="el" href="#acc3d654ab0aae9335bf66dd9c17d20c0" title="Sets splat data directly from arrays (procedural generation).">set_splat_data()</a></span> (procedural) instead. This node and <a class="el" href="classGaussianSplatWorld3D.html">GaussianSplatWorld3D</a> are the two canonical public scene surfaces for <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> splatting content. </dd></dl>
 <dl class="section user"><dt>Note: This node participates in the shared scene renderer registry and does not</dt><dd>own a dedicated <a class="el" href="classGaussianSplatRenderer.html" title="GPU rendering backend for Gaussian Splatting.">GaussianSplatRenderer</a> instance. It always registers as a resident instance submission; the project-wide streaming/route_policy applies to <a class="el" href="classGaussianSplatWorld3D.html">GaussianSplatWorld3D</a> only. </dd></dl>
 </div><a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Member Enumeration Documentation</h2>
@@ -1481,6 +1484,31 @@ Basic Usage</h2>
 </div><div class="memdoc">
 
 <p>Returns the painterly seed. </p>
+
+</div>
+</div>
+<a id="a768b729fc1e8d08b84f91aee11a57d68" name="a768b729fc1e8d08b84f91aee11a57d68"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a768b729fc1e8d08b84f91aee11a57d68">&#9670;&#160;</a></span>get_pick_layer()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t GaussianSplatNode3D::get_pick_layer </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
 
 </div>
 </div>
@@ -2894,6 +2922,34 @@ Basic Usage</h2>
   </table>
   </dd>
 </dl>
+
+</div>
+</div>
+<a id="aaf368ffe8d91cde790bf1bdeb2504ced" name="aaf368ffe8d91cde790bf1bdeb2504ced"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aaf368ffe8d91cde790bf1bdeb2504ced">&#9670;&#160;</a></span>set_pick_layer()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatNode3D::set_pick_layer </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_layer</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Layers on which <a class="el" href="classGaussianSplatSceneDirector.html#a97e74013ce424a6fc462674c8f14662c">GaussianSplatSceneDirector::intersect_ray()</a> finds this node. </p>
+<p>The query reads it live. </p>
 
 </div>
 </div>
