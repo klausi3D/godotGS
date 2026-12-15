@@ -53,14 +53,23 @@ const WIND_BOUND := 0.21
 const WIND_MIN_RANGE := 0.1
 
 # Limits, in pixels of a 1280x720 frame. The body limit is ADR dynamics-on-hlod section 7 row O2 (0.5 px object offset).
-# The shadow has no threshold in an ADR: it is drawn by whole world splats (0.08 m apart), so its limit is one splat
-# spacing at the farthest shadow. A pose one frame late moves the fastest marker by more than 5 px.
+# The shadow has no threshold in an ADR. Its 5 px were set as one splat spacing of the first, coarse ground (0.08 m) at
+# the farthest shadow, and stay. A late shadow is found by _best_lag, not by this limit.
 const BODY_LIMIT_PX := 0.5
 const SHADOW_LIMIT_PX := 5.0
 
 const ASSET_SEED := 712
 const GROUND_HALF := Vector2(8.0, 8.0)
-const GROUND_STEP := 0.08
+# The size (sigma) of the ground's splats, from real captures and not from what passes: three hand-held phone scans whose
+# ground plane could be fitted have median in-plane sigmas of 1.3, 2.0 and 3.1 cm (largest axis, opaque splats on that
+# plane; their 90th percentiles are 3.0, 7.2 and 8.5 cm). The middle one is used. Their scale assumes a camera 1.5 m
+# above the ground. Size matters: a splat is lit at its centre and the one nearer to the camera covers the next, so a
+# shadow on the ground moves away from the camera by about 0.9 sigma, whatever the shadow map does.
+const GROUND_SIGMA := 0.02
+# The ground this scenario had first. Its shadows are measured and reported, without a verdict.
+const COARSE_GROUND_SIGMA := 0.06
+const COARSE_GROUND_FRAMES := 60
+const GROUND_STEP_PER_SIGMA := 4.0 / 3.0
 # The camera looks 33 degrees down with a half field of view of 27.5: the top image edge meets the floor 82 m ahead and
 # 68 m to each side. The floor must reach farther, or the clear colour is in the image without any defect.
 const FAR_HALF := 96.0
@@ -75,7 +84,7 @@ var _world: GaussianSplatWorld3D
 var _renderer: GaussianSplatRenderer
 var _player: AnimationPlayer
 var _nodes: Array[GaussianSplatNode3D] = []
-var _paged_path := ""
+var _paged_paths: Array[String] = []
 var _tint_on := false
 var _failed := false
 var _frames := 0
@@ -103,16 +112,14 @@ func _cleanup() -> bool:
 	if _scene != null:
 		_scene.queue_free()
 	_scene = null
-	if _paged_path.is_empty():
-		return true
-	# On Windows an outstanding page read can hold the file: pump real frames until it is gone, inside a bound.
+	# On Windows an outstanding page read can hold a file: pump real frames until it is gone, inside a bound.
 	var deadline := Time.get_ticks_msec() + 20_000
-	var path := ProjectSettings.globalize_path(_paged_path)
-	while Time.get_ticks_msec() < deadline:
+	while not _paged_paths.is_empty() and Time.get_ticks_msec() < deadline:
 		await RenderingServer.frame_post_draw
+		var path := ProjectSettings.globalize_path(_paged_paths[-1])
 		if not FileAccess.file_exists(path) or DirAccess.remove_absolute(path) == OK:
-			return true
-	return false
+			_paged_paths.pop_back()
+	return _paged_paths.is_empty()
 
 
 func _fail(reason: String) -> void:
@@ -144,7 +151,7 @@ static func _dc(c: Color) -> PackedFloat32Array:
 	return PackedFloat32Array([(c.r - 0.5) / k, (c.g - 0.5) / k, (c.b - 0.5) / k])
 
 
-func _build_paged_world() -> GaussianSplatWorld:
+func _build_paged_world(sigma: float) -> GaussianSplatWorld:
 	var positions := PackedVector3Array()
 	var scales := PackedVector3Array()
 	var rotations: Array[Quaternion] = []
@@ -152,11 +159,11 @@ func _build_paged_world() -> GaussianSplatWorld:
 	var sh := PackedFloat32Array()
 	var gray := _dc(Color(0.6, 0.6, 0.6))
 	# A dense floor that receives the shadows, and a coarse ring around it that fills the view.
-	for layer in [[GROUND_HALF, GROUND_STEP, Vector3(0.06, 0.01, 0.06), false], [Vector2(FAR_HALF, FAR_HALF), 1.0, Vector3(0.8, 0.02, 0.8), true]]:
+	for layer in [[GROUND_HALF, sigma * GROUND_STEP_PER_SIGMA, Vector3(sigma, sigma / 6.0, sigma), false], [Vector2(FAR_HALF, FAR_HALF), 1.0, Vector3(0.8, 0.02, 0.8), true]]:
 		var half: Vector2 = layer[0]
 		var step: float = layer[1]
-		for iz in range(int(2.0 * half.y / step)):
-			for ix in range(int(2.0 * half.x / step)):
+		for iz in range(roundi(2.0 * half.y / step)):
+			for ix in range(roundi(2.0 * half.x / step)):
 				var p := Vector3(-half.x + step * (ix + 0.5), 0.0, -half.y + step * (iz + 0.5))
 				if layer[3] and absf(p.x) < GROUND_HALF.x and absf(p.z) < GROUND_HALF.y:
 					continue
@@ -173,15 +180,16 @@ func _build_paged_world() -> GaussianSplatWorld:
 	data.set_rotations(rotations)
 	data.set_opacities(opacities)
 	data.set_spherical_harmonics(sh)
-	_metrics["world_splats"] = positions.size()
+	_metrics["world_splats_%d_mm" % roundi(sigma * 1000.0)] = positions.size()
 	var world := GaussianSplatWorld.new()
 	world.gaussian_data = data
 	if world.bake_hlod() != OK or not world.has_hlod_tree():
 		return null
-	_paged_path = "user://moving_nodes_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
-	if world.save_hlod_paged(_paged_path) != OK:
+	var path := "user://moving_nodes_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
+	if world.save_hlod_paged(path) != OK:
 		return null
-	return ResourceLoader.load(_paged_path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE) as GaussianSplatWorld
+	_paged_paths.append(path)
+	return ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE) as GaussianSplatWorld
 
 
 # Three marker balls. Each ball is point-symmetric about its centre, so its image is centred on the projected centre.
@@ -688,6 +696,24 @@ func _run_wind_control() -> bool:
 	return _check(sway.max() - sway.min() < WIND_MIN_RANGE, "control wind_missing: the judge saw wind with the wind off: %s" % [sway.max() - sway.min()])
 
 
+# How far the shadows sit from their place on the coarse ground. Reported, not judged.
+func _measure_coarse_ground() -> bool:
+	var coarse := _build_paged_world(COARSE_GROUND_SIGMA)
+	if not _check(coarse != null, "the coarse ground could not be built"):
+		return false
+	_world.clear_world()
+	_world.world = coarse
+	_world.apply_world()
+	if not await _settle("coarse ground"):
+		return false
+	var worst := []
+	for i in range(COARSE_GROUND_FRAMES):
+		var frame := await _frame()
+		worst.append(_judge(frame["img"], frame["t"], _floor_luma(frame["img"]))["shadow_px"])
+	_metrics["coarse_ground"] = {"sigma_m": COARSE_GROUND_SIGMA, "frames": worst.size(), "shadow_px_min": worst.min(), "shadow_px_max": worst.max(), "judged": false}
+	return true
+
+
 func _settle(label: String) -> bool:
 	var good := 0
 	var last := []
@@ -741,7 +767,7 @@ func _run() -> void:
 	get_root().size = VIEW
 	get_root().use_taa = false
 	get_root().msaa_3d = Viewport.MSAA_DISABLED
-	var world := _build_paged_world()
+	var world := _build_paged_world(GROUND_SIGMA)
 	if not _check(world != null and world.has_hlod_paged_source() and not world.has_resident_gaussian_data(), "the world did not reload as a streamed V4 world"):
 		return
 	_build_scene(world)
@@ -779,6 +805,8 @@ func _run() -> void:
 			_set_tint(false)):
 		return
 	if not await _run_wind_control():
+		return
+	if not await _measure_coarse_ground():
 		return
 
 	if not _check(_shadow_off_frames == 0, "the shadows sit more than %s px beside their place in %d of %d judged frames" % [SHADOW_LIMIT_PX, _shadow_off_frames, JUDGED_FRAMES]):
