@@ -15,6 +15,10 @@ const SPLATS := 120000
 const PATH_FRAMES := 180
 # 4b: frames the smaller view has to draw again after an over-limit route (see its use).
 const RECOVERY_FRAMES := 24
+# Section 5: a floor shadow ratio (_shadow_ratio) below this is the splats' shadow. Measured on the RTX 3090 with this floor,
+# light and world, 2026-12-15: with the shadow 0.0 (640x360, whole pool) and 0.483 (960x540, shrunk pool, the coarser cut);
+# without it 0.923 to 1.093. 0.7 is the middle between the two groups, (0.483 + 0.923) / 2.
+const SHADOW_RATIO_MAX := 0.7
 
 var _report := GsRuntimeReport.new(SCENARIO)
 var _scene: Node3D
@@ -470,7 +474,7 @@ func _growth_step(view: SubViewport, world: GaussianSplatWorld, casting: bool, a
 	if not _check(bool(small["streaming"]), "%s: forcing premise: the world does not stream" % arm):
 		return {}
 	# The shadow is the splats': present only while the world casts. Both directions, or the caller's check sees nothing.
-	if not _check(float(small["ratio"]) >= 0.0 and (float(small["ratio"]) < 0.5) == casting, "%s: floor shadow ratio %f before the growth" % [arm, small["ratio"]]):
+	if not _check(float(small["ratio"]) >= 0.0 and (float(small["ratio"]) < SHADOW_RATIO_MAX) == casting, "%s: floor shadow ratio %f before the growth" % [arm, small["ratio"]]):
 		return {}
 	var limit := maxi(int(small["owned"]) + 512 * 1024, int(wide["owned"]) - int(small["pages"]) * page_bytes / 2)
 	if not _check(limit < int(wide["owned"]), "%s: forcing premise: the limit %d holds the larger view with its whole pool (%d)" % [arm, limit, wide["owned"]]):
@@ -489,7 +493,7 @@ func _growth_step(view: SubViewport, world: GaussianSplatWorld, casting: bool, a
 		if not bool(row["drawn"]):
 			dark += 1
 			last_dark = i
-		if i >= STEP_FRAMES - 8 and float(row["ratio"]) >= 0.0 and float(row["ratio"]) < 0.5:
+		if i >= STEP_FRAMES - 8 and float(row["ratio"]) >= 0.0 and float(row["ratio"]) < SHADOW_RATIO_MAX:
 			shadow_frames += 1
 	renderer.test_set_hlod_route_limit_override(0)
 	if not _check(last_dark < STEP_FRAMES - 8, "%s: the world did not return (dark %d of %d, reason %s)" % [arm, dark, STEP_FRAMES, row["reason"]]):
