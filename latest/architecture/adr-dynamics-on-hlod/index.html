@@ -6739,7 +6739,7 @@ one is available, the 3080 runner runs with the ledger limited to 8 GB, and ever
 </tr>
 <tr>
 <td>P2</td>
-<td>Dynamics overhead: dynamics on versus off, ratio over identical samples (percentiles are not additive)</td>
+<td>Dynamics overhead: dynamics on versus off, ratio over identical samples (percentiles are not additive). Three on and three off runs per job, interleaved; the value is the mean, over all nine on/off pairs, of the p95 of the per-sample paired overhead (owner decision 2026-12-14, #1690; below). A missing, failed, short or repeated run is NOT_RUN.</td>
 <td>≤ +1.5 ms p95</td>
 <td>— (ratio row)</td>
 </tr>
@@ -6841,6 +6841,17 @@ one is available, the 3080 runner runs with the ledger limited to 8 GB, and ever
 </tr>
 </tbody>
 </table></div>
+<p><strong>Dynamics overhead estimator (P2), owner decision 2026-12-14 (#1690):</strong>
+- One on/off pair measured mostly run-to-run noise. On the RTX 3080, runs that differed in nothing gave a
+  median of 0.71 ms, and about 14 % of such pairs exceeded 1.5 ms. This was resampled from the arms of five
+  stored jobs, all with dynamics on; it is not an off/off measurement on that card.
+- The statistic of a pair and the limit are unchanged. Averaging nine pairs lowers the share of accidental
+  failures to about 2 to 5 % in the same resampling. No added cost of 1.5 ms or more was missed there.
+- The value still contains the noise (about 0.9 ms), so a FAIL is not proof of more than 1.5 ms of overhead.
+  The off/off and on/on values of the same job are reported beside it and <strong>never subtracted</strong>: with the
+  noise subtracted, the resampling missed added costs of 2 ms.
+- Known weakness: a cost that occurs in one of the three runs is diluted. The report lists all nine values and
+  marks a run that differs from both of its sister runs by more than 1 ms. The mark is informational, not a gate.</p>
 <p><strong>Wind identity oracle (W1) [P]:</strong>
 1. Freeze wind time with the existing <code>rendering/gaussian_splatting/animation/wind_time_scale = 0</code>
    (read at <code>core/gs_project_settings.h:270</code>, applied at <code>:283-285</code>) [V]. Displacement is then
@@ -7198,7 +7209,7 @@ accepted the recommended option of each question below. O6 stays open.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-12
+    Source updated: 2026-12-15
   </span>
 
     
