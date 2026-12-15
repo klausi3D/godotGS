@@ -8,14 +8,12 @@
 #include "gpu_sorting_config.h"
 #include "../interfaces/interactive_state_manager.h"
 #include "../logger/gs_logger.h"
-#include "../logger/startup_trace.h"
 #include "../shaders/gaussian_splat.glsl.gen.h"
 #include <cstring>
 
 RenderResourceOrchestrator::RenderResourceOrchestrator(const Dependencies &p_dependencies) :
 		renderer(p_dependencies.renderer),
 		device_state(p_dependencies.device_state),
-		performance_settings(p_dependencies.performance_settings),
 		debug_config(p_dependencies.debug_config),
 		test_data_state(p_dependencies.test_data_state),
 		tile_renderer_state(p_dependencies.tile_renderer_state),
@@ -25,7 +23,6 @@ RenderResourceOrchestrator::RenderResourceOrchestrator(const Dependencies &p_dep
 		runtime_ports(p_dependencies.runtime_ports) {
 	ERR_FAIL_NULL(renderer);
 	ERR_FAIL_NULL(device_state);
-	ERR_FAIL_NULL(performance_settings);
 	ERR_FAIL_NULL(debug_config);
 	ERR_FAIL_NULL(test_data_state);
 	ERR_FAIL_NULL(tile_renderer_state);
@@ -40,8 +37,6 @@ RenderResourceOrchestrator::RenderResourceOrchestrator(const Dependencies &p_dep
 	ERR_FAIL_COND_MSG(!runtime_ports.free_owned_resource, "RenderResourceOrchestrator requires free_owned_resource runtime port.");
 	resource_state.gpu_resources_initialized = false;
 	resource_state.gpu_initialization_pending = false;
-	resource_state.buffer_manager.instantiate();
-	resource_state.buffer_manager_initialized = false;
 }
 
 void RenderResourceOrchestrator::initialize_shaders() {
@@ -117,24 +112,12 @@ void RenderResourceOrchestrator::initialize_shaders() {
 void RenderResourceOrchestrator::create_gpu_resources_safe() {
 	// Safe GPU resource creation - called during first process frame
 	GaussianSplatRenderer::TestDataState &local_test_data_state = *test_data_state;
-	const GaussianSplatRenderer::PerformanceSettings &local_performance_settings = *performance_settings;
 	const GaussianSplatRenderer::DebugConfig &local_debug_config = *debug_config;
 	GaussianSplatRenderer::TileRendererState &local_tile_renderer_state = *tile_renderer_state;
 	GaussianSplatRenderer::SubsystemState &local_subsystem_state = *subsystem_state;
 
-	bool needs_buffer_resize = false;
 	if (resource_state.gpu_resources_initialized && !resource_state.gpu_initialization_pending) {
-		if (resource_state.buffer_manager.is_valid() && resource_state.buffer_manager_initialized) {
-			const uint32_t current_capacity = resource_state.buffer_manager->get_buffer_capacity();
-			const uint32_t desired_capacity = static_cast<uint32_t>(MAX(0, local_performance_settings.max_splats));
-			// PR-11a-3c2 (plan section 2.2): on the HLOD route the sort is sized by the route's splat reserve K_res
-			// (refresh_gpu_sorter, RenderGpuSorting::rebuild_gpu_sorter_beside), not by max_splats; a max_splats change
-			// there resizes nothing here (the instance pipeline binds the sorting pipeline's buffers, not these).
-			needs_buffer_resize = renderer->hlod_route_splat_reserve() == 0 && desired_capacity > current_capacity;
-		}
-		if (!needs_buffer_resize) {
-			return; // Already initialized
-		}
+		return; // Already initialized
 	}
 
 	resource_state.gpu_initialization_pending = true;
@@ -156,54 +139,11 @@ void RenderResourceOrchestrator::create_gpu_resources_safe() {
 
 	(renderer->*runtime_ports.get_submission_device)();
 
-	bool buffer_manager_ready = true;
-
-	// Initialize GPU buffer manager
-	if (resource_state.buffer_manager.is_valid() && (!resource_state.buffer_manager_initialized || needs_buffer_resize)) {
-		GS_STARTUP_SCOPE("gpu_buffer_manager_init");
-		int max_splats_for_buffer = local_performance_settings.max_splats;
-		// Skip the dead gaussian_buffer (144 B x max_splats x2, the largest allocation):
-		// the instance pipeline binds the instance atlas, never this buffer, and
-		// upload_gaussian_data has no production caller. The live sort_key/sorted_indices
-		// buffers are still allocated. (Legacy painterly / tests use the default-true 2-arg
-		// initialize and keep allocating it.)
-		Error err = resource_state.buffer_manager->initialize(
-				device_state->rd, max_splats_for_buffer, /*p_allocate_gaussian_buffer=*/ false);
-		if (err == OK) {
-			resource_state.buffer_manager_initialized = true;
-		} else {
-			resource_state.buffer_manager_initialized = false;
-			GS_LOG_GPU_MEMORY_WARN("[GPU Buffer] Failed to initialize GPU buffer manager: " + itos(err));
-			buffer_manager_ready = false;
-		}
-	}
-
-	if (resource_state.buffer_manager.is_valid() && resource_state.buffer_manager_initialized) {
-		// Validate readiness on the LIVE sort buffers (sort_key + sorted_indices) — NOT on
-		// get_current_read_buffer(), which returns the now-skipped gaussian_buffer. With the
-		// gaussian_buffer gone, keying off it would wrongly mark the (otherwise ready) manager
-		// uninitialized; the manager IS ready as long as its sort buffers exist.
-		const RID sort_key_rid = resource_state.buffer_manager->get_sort_key_buffer();
-		const RID sorted_indices_rid = resource_state.buffer_manager->get_sorted_indices_buffer();
-		if (!sort_key_rid.is_valid() || !sorted_indices_rid.is_valid()) {
-			GS_LOG_WARN_DEFAULT("[GPU Buffer] GPU buffer manager initialized without sort buffers");
-			buffer_manager_ready = false;
-			resource_state.buffer_manager_initialized = false;
-		}
-	}
-
-	// Initialize shaders and GPU sorter infrastructure
+	// Initialize shaders and GPU sorter infrastructure. The sort keys and indices are the sorting pipeline's own pair on
+	// every route (#1697): sized by the sorter, counted as SORT in the route ledger and priced by the admission. A sorter
+	// that fails to build retries through refresh_gpu_sorter()'s own backoff.
 	initialize_shaders();
-	if (buffer_manager_ready) {
-		(renderer->*runtime_ports.refresh_gpu_sorter)("create_gpu_resources_safe");
-	}
-	if (!buffer_manager_ready && g_gpu_sorting_config.enable_performance_logging) {
-		static uint32_t sorter_skip_log_counter = 0;
-		if (++sorter_skip_log_counter % 60u == 1u) {
-			GS_LOG_GPU_SORT_WARN(vformat("[GPU Sort] Skipping sorter init; buffer manager not ready (max_splats=%d)",
-					local_performance_settings.max_splats));
-		}
-	}
+	(renderer->*runtime_ports.refresh_gpu_sorter)("create_gpu_resources_safe");
 
 	// Create vertex buffer for test splats
 	const int splat_count = local_test_data_state.positions.size();
@@ -462,13 +402,8 @@ void RenderResourceOrchestrator::create_gpu_resources_safe() {
 		}
 	}
 
-	if (buffer_manager_ready) {
-		resource_state.gpu_resources_initialized = true;
-		resource_state.gpu_initialization_pending = false;
-	} else {
-		resource_state.gpu_resources_initialized = false;
-		// Keep pending true so that we retry initialization on the next frame once the device becomes available.
-	}
+	resource_state.gpu_resources_initialized = true;
+	resource_state.gpu_initialization_pending = false;
 }
 
 void RenderResourceOrchestrator::update_pipeline_features(RenderingDevice *p_device) {

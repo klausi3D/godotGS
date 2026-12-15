@@ -1310,7 +1310,6 @@ public:
     void synchronize_tile_submission(RenderingDevice *p_device, const char *p_context) { _synchronize_tile_submission(p_device, p_context); }
     bool ensure_sort_rendering_device(const char *p_context) override;
     RenderingDevice *get_sort_rendering_device() const override;
-    SortExternalBufferState get_sort_external_buffer_state() const override;
     bool resize_sort_state_byte_vectors(uint32_t p_cpu_capacity, uint32_t p_key_stride_bytes, const char *p_context) override;
     void set_sort_buffer_binding_state(bool p_keys_external, bool p_indices_external,
             bool p_pipeline_managed, uint32_t p_capacity) override;
@@ -2451,7 +2450,7 @@ public:
     void test_set_hlod_foreign_device_bytes(int64_t p_bytes);
     // The route-owned peak since the last reset (and the reset itself); the classes of the installed world's admission.
     void test_reset_hlod_route_peak();
-    // Review P-M3: the GPU buffer manager's sort buffers the route's sorter has adopted (counted as SORT while adopted).
+    // Review P-M3: external sort buffers the route's sorter has adopted (counted as SORT while adopted); 0 since #1697.
     uint64_t test_get_hlod_external_sort_bytes() const;
     // #1674: adds `p_splats` to the frame's draw-list splat count before the capacity check (0 = off), so a test forces the
     // capacity/contract mismatch without a mutation.

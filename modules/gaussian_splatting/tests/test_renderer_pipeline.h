@@ -4507,16 +4507,21 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Rendere
 	REQUIRE(device_manager.is_valid());
 
 	GaussianSplatRenderer::ResourceState &resource_state = renderer->get_resource_state();
-	REQUIRE(resource_state.buffer_manager.is_valid());
-	const Error buffer_manager_err = resource_state.buffer_manager->initialize(primary_rd, 16);
-	CHECK(buffer_manager_err == OK);
-	if (buffer_manager_err != OK) {
+	// #1697: the renderer's only sort buffers are its sorting pipeline's; teardown must free them.
+	const Ref<GPUSortingPipeline> sorting_pipeline = renderer->get_subsystem_state().sorting_pipeline;
+	if (sorting_pipeline.is_null()) {
 		renderer.unref();
+		FAIL("the initialized renderer has no sorting pipeline");
 		return;
 	}
-	resource_state.buffer_manager_initialized = true;
-	GPUBufferManager::BufferHandle buffer_manager_handle = resource_state.buffer_manager->get_current_read_handle();
-	REQUIRE(buffer_manager_handle.is_valid());
+	const SortBufferHandles sort_handles = sorting_pipeline->get_buffer_handles();
+	RenderingDevice *sort_device = sorting_pipeline->get_sort_resource_device();
+	if (!sort_handles.valid || !sort_device || !sort_device->buffer_is_valid(sort_handles.keys_buffer) ||
+			!sort_device->buffer_is_valid(sort_handles.indices_buffer)) {
+		renderer.unref();
+		FAIL("the initialized renderer has no sort buffers, so their teardown could not be observed");
+		return;
+	}
 
 	const RID atlas_buffer = primary_rd->storage_buffer_create(128);
 	const RID asset_meta_buffer = primary_rd->storage_buffer_create(64);
@@ -4670,7 +4675,8 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Rendere
 
 	CHECK(device_manager->get_last_shutdown_owned_resource_count() == 0u);
 	CHECK(device_manager->get_tracked_owned_resource_count() == 0u);
-	CHECK_FALSE(buffer_manager_handle.device->buffer_is_valid(buffer_manager_handle.buffer));
+	CHECK_FALSE(sort_device->buffer_is_valid(sort_handles.keys_buffer));
+	CHECK_FALSE(sort_device->buffer_is_valid(sort_handles.indices_buffer));
 	CHECK_FALSE(primary_rd->buffer_is_valid(atlas_buffer));
 	CHECK_FALSE(primary_rd->buffer_is_valid(asset_meta_buffer));
 	CHECK_FALSE(primary_rd->buffer_is_valid(chunk_meta_buffer));

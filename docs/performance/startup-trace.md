@@ -52,7 +52,7 @@ Format is stable and intended to be machine-parseable:
 Illustrative sample (not a measurement):
 
 ```
-[StartupTrace] module_register=0.42ms manager_construct=1.1ms device_request_primary=8.31ms device_request_shared=0.05ms renderer_construct=2.04ms gpu_buffer_manager_init=0.71ms shader_compile_binning=143.22ms shader_compile_prefix=58.4ms shader_compile_raster=212.18ms sorter_create_variant=4.66ms streaming_persistent_buffer_alloc=11.93ms streaming_atlas_build_cpu=27.55ms streaming_atlas_sync_gpu=9.04ms first_frame_raster_pipeline_create=0.0ms ply_payload_parse=361.42ms asset_populate_gaussian_data=84.27ms total=925.3ms
+[StartupTrace] module_register=0.42ms manager_construct=1.1ms device_request_primary=8.31ms device_request_shared=0.05ms renderer_construct=2.04ms shader_compile_binning=143.22ms shader_compile_prefix=58.4ms shader_compile_raster=212.18ms sorter_create_variant=4.66ms streaming_persistent_buffer_alloc=11.93ms streaming_atlas_build_cpu=27.55ms streaming_atlas_sync_gpu=9.04ms first_frame_raster_pipeline_create=0.0ms ply_payload_parse=361.42ms asset_populate_gaussian_data=84.27ms total=925.3ms
 ```
 
 Field rules:
@@ -81,7 +81,6 @@ new init code in `GS_STARTUP_SCOPE("name")`. Current phases (roughly ordered):
 | `device_request_primary` | `core/gaussian_splat_manager.cpp` | Acquiring the primary `RenderingDevice`. |
 | `device_request_shared` | `core/gaussian_splat_manager.cpp` | Acquiring a shared device (multi-window / editor). |
 | `renderer_construct` | `renderer/gaussian_splat_renderer.cpp` | Renderer object construction. |
-| `gpu_buffer_manager_init` | `renderer/render_resource_orchestrator.cpp` | Resident-path buffer allocation. |
 | `shader_compile_binning` | `renderer/shader_compilation_helper.cpp` | Tile-binning compute compile (SPIR-V cache hit makes this near-zero). |
 | `shader_compile_prefix` | `renderer/shader_compilation_helper.cpp` | Prefix-sum compute compile. |
 | `shader_compile_raster` | `renderer/shader_compilation_helper.cpp` | Raster shader compile (compute and graphics variants). |

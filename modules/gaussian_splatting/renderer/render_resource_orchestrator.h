@@ -17,7 +17,6 @@ public:
 	struct Dependencies {
 		GaussianSplatRenderer *renderer = nullptr;
 		GaussianSplatRenderer::DeviceState *device_state = nullptr;
-		const GaussianSplatRenderer::PerformanceSettings *performance_settings = nullptr;
 		const GaussianSplatRenderer::DebugConfig *debug_config = nullptr;
 		GaussianSplatRenderer::TestDataState *test_data_state = nullptr;
 		GaussianSplatRenderer::TileRendererState *tile_renderer_state = nullptr;
@@ -44,7 +43,6 @@ private:
 	GaussianSplatRenderer::ResourceState resource_state;
 	GaussianSplatRenderer *renderer = nullptr;
 	GaussianSplatRenderer::DeviceState *device_state = nullptr;
-	const GaussianSplatRenderer::PerformanceSettings *performance_settings = nullptr;
 	const GaussianSplatRenderer::DebugConfig *debug_config = nullptr;
 	GaussianSplatRenderer::TestDataState *test_data_state = nullptr;
 	GaussianSplatRenderer::TileRendererState *tile_renderer_state = nullptr;

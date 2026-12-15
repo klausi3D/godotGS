@@ -1571,12 +1571,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
 		stats["overlap_sort_async"] = overlap_metrics.last_sort_async;
 	}
 
-	// GPU buffer manager stats
-	if (resource_state.buffer_manager.is_valid() && resource_state.buffer_manager_initialized) {
-		stats["buffer_manager_memory_mb"] = resource_state.buffer_manager->get_memory_usage_mb();
-		stats["buffer_manager_capacity"] = resource_state.buffer_manager->get_buffer_capacity();
-		stats["buffer_manager_count"] = resource_state.buffer_manager->get_gaussian_count();
-	} else {
+	if (!resource_state.gpu_resources_initialized) {
 		stats["visible_ratio"] = 0.0;
 		stats["culled_ratio"] = 0.0;
 	}

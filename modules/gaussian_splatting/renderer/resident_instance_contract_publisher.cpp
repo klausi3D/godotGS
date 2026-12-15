@@ -3130,12 +3130,6 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
     in.fixed_scratch_bytes = scratch_fixed;
     in.sort_bytes = uint64_t(k) * 24u; // As GPUSortingPipeline::estimate_buffer_bytes without a sorter.
     if (subsystem_state.sorting_pipeline.is_valid()) { subsystem_state.sorting_pipeline->estimate_buffer_bytes(k, in.sort_bytes); }
-    {
-        // Review P-M3: the route's sorter adopts the GPU buffer manager's sort buffers when they exist (the objects-only route
-        // does); they are its SORT bytes then, so F prices them.
-        const SortExternalBufferState external = get_sort_external_buffer_state();
-        if (external.valid) { in.sort_bytes = MAX(in.sort_bytes, uint64_t(external.capacity) * sizeof(uint32_t) * 3u); }
-    }
     // R_F (review P-m6, plan section 2.3): max(the seed at K_res, the demand the frames of this world measured), clamped to
     // the configured cap and, in budget_classes(), to a quarter of G. Pure: the measured demand is read, record_demand is not.
     const uint64_t overlap_seed = gs_hlod_bundle::world_overlap_seed_records(data.leaf_count, int(MIN<uint32_t>(k, INT32_MAX)));

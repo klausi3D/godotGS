@@ -381,15 +381,7 @@ static String _streaming_not_ready_reason_code(const String &p_route_uid) {
 
 static bool _has_primary_resident_render_data(const GaussianSplatRenderer &p_renderer) {
     const GaussianSplatRenderer::SceneState &scene_state = p_renderer.get_scene_state();
-    if (scene_state.gaussian_data.is_valid() && scene_state.gaussian_data->get_count() > 0) {
-        return true;
-    }
-
-    const GaussianSplatRenderer::ResourceState &resource_state = p_renderer.get_resource_state();
-    if (!resource_state.buffer_manager.is_valid() || !resource_state.buffer_manager_initialized) {
-        return false;
-    }
-    return resource_state.buffer_manager->get_gaussian_count() > 0;
+    return scene_state.gaussian_data.is_valid() && scene_state.gaussian_data->get_count() > 0;
 }
 
 static bool _projection_nearly_equal(const Projection &p_a, const Projection &p_b, real_t p_tolerance = 1e-6f) {
@@ -1081,7 +1073,6 @@ GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *p_device) {
     RenderResourceOrchestrator::Dependencies resource_dependencies;
     resource_dependencies.renderer = this;
     resource_dependencies.device_state = &get_device_state();
-    resource_dependencies.performance_settings = &get_performance_settings();
     resource_dependencies.debug_config = &get_debug_config();
     resource_dependencies.test_data_state = &get_test_data_state();
     resource_dependencies.tile_renderer_state = &get_tile_renderer_state();
@@ -1140,27 +1131,6 @@ bool GaussianSplatRenderer::ensure_sort_rendering_device(const char *p_context) 
 
 RenderingDevice *GaussianSplatRenderer::get_sort_rendering_device() const {
     return get_device_state().rd;
-}
-
-SortExternalBufferState GaussianSplatRenderer::get_sort_external_buffer_state() const {
-    SortExternalBufferState state;
-    const ResourceState &resource_state = get_resource_state();
-    if (!resource_state.buffer_manager.is_valid() || !resource_state.buffer_manager_initialized) {
-        return state;
-    }
-
-    GPUBufferManager::BufferHandle manager_keys = resource_state.buffer_manager->get_sort_key_handle();
-    GPUBufferManager::BufferHandle manager_indices = resource_state.buffer_manager->get_sorted_indices_handle();
-    if (!manager_keys.is_valid() || !manager_indices.is_valid() || manager_keys.device != manager_indices.device) {
-        return state;
-    }
-
-    state.keys_buffer = manager_keys.buffer;
-    state.indices_buffer = manager_indices.buffer;
-    state.device = manager_keys.device;
-    state.capacity = resource_state.buffer_manager->get_buffer_capacity();
-    state.valid = true;
-    return state;
 }
 
 bool GaussianSplatRenderer::resize_sort_state_byte_vectors(uint32_t p_cpu_capacity, uint32_t p_key_stride_bytes, const char *p_context) {
@@ -1417,12 +1387,6 @@ void GaussianSplatRenderer::_teardown_resources() {
         subsystem_state.sorting_pipeline->shutdown();
         subsystem_state.sorting_pipeline.unref();
     }
-
-    // Clean up GPU buffer manager
-    if (get_resource_state().buffer_manager.is_valid()) {
-        get_resource_state().buffer_manager.unref();
-    }
-    get_resource_state().buffer_manager_initialized = false;
 
     if (get_sorting_state().gpu_sorter.is_valid()) {
         get_sorting_state().gpu_sorter->shutdown();
@@ -2863,11 +2827,6 @@ bool GaussianSplatRenderer::_try_render_resident_frame(RenderDataRD *p_render_da
     // Package F1 (ADR 14.5): there is NO early gate here. The publisher below decides after its HLOD publish attempt, because
     // that attempt is what rebuilds a released streamer from the committed snapshot (an early return made it unreachable).
     const bool has_gaussian_dataset = get_scene_state().gaussian_data.is_valid();
-    bool has_buffer_manager_data = get_resource_state().buffer_manager.is_valid() &&
-            get_resource_state().buffer_manager_initialized;
-    if (has_buffer_manager_data) {
-        has_buffer_manager_data = get_resource_state().buffer_manager->get_gaussian_count() > 0;
-    }
 
 #if defined(DEBUG_ENABLED) || kLogFrameDebug
     // DEBUG: Log instance transform in resident path
@@ -2895,7 +2854,7 @@ bool GaussianSplatRenderer::_try_render_resident_frame(RenderDataRD *p_render_da
             get_resource_state().hlod_reason = provision_reason;
         }
     }
-    if (!has_gaussian_dataset && !has_buffer_manager_data && !has_paged_hlod) {
+    if (!has_gaussian_dataset && !has_paged_hlod) {
         // The resident contract publisher below builds the atlas from director-registered
         // InstanceRecords even when scene_state has no primary gaussian_data. Asset-backed
         // GaussianSplatNode3D scenes hit this path: they register their asset with the director

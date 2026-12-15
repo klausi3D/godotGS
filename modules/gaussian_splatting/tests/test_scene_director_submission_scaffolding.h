@@ -883,8 +883,7 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 //      splats and a non-skipped sort route -- several frames, so a fix that survives one frame
 //      and decays still fails;
 //   3. the pipeline's sort buffers differ from the pre-reload ones (the reload really
-//      reallocated: it moves the pipeline from the publisher's owned buffers to the GPU buffer
-//      manager's), the contract's sort RIDs equal the pipeline's CURRENT handles, and the
+//      reallocated them), the contract's sort RIDs equal the pipeline's CURRENT handles, and the
 //      instance-pipeline content
 //      generation MOVED. Visible splats prove the depth pass got good RIDs; the generation
 //      proves the record became honest. A fix that patches the RIDs but leaves the
@@ -1032,9 +1031,7 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Runtime sorting-co
 				" capacity=", handles.capacity, " | contract keys=", published.sort_key_buffer.get_id(), " values=",
 				published.sort_value_buffer.get_id(), " max_visible_splats=", published.max_visible_splats,
 				" | content_generation=", renderer->get_instance_pipeline_content_generation(), " republishes=", republish_count(),
-				" sorter_capacity=", sorting_pipeline->get_max_elements(), " manager_capacity=",
-				(renderer->get_resource_state().buffer_manager.is_valid() ? renderer->get_resource_state().buffer_manager->get_buffer_capacity() : 0u),
-				" buffer_manager_initialized=", renderer->get_resource_state().buffer_manager_initialized,
+				" sorter_capacity=", sorting_pipeline->get_max_elements(), " external=", sorting_pipeline->are_buffers_external(),
 				" visible=", renderer->get_visible_splat_count(), " max_splats=", renderer->get_max_splats());
 	};
 	dump_state("after the healthy control frame");
@@ -1049,11 +1046,9 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Runtime sorting-co
 
 	// Drives p_frames frames after a trigger and checks every one of them, then the record.
 	// p_expect_reallocation: the trigger must leave the pipeline on DIFFERENT sort buffers (the
-	// reload does: it moves the pipeline from the publisher's owned buffers to the GPU buffer
-	// manager's). p_min_sorter_capacity_after: the trigger must leave the pipeline's sorter at
+	// reload does). p_min_sorter_capacity_after: the trigger must leave the pipeline's sorter at
 	// least this large (the deferred preset does: max_splats 250000). Two different observables
-	// because the resident publisher may itself republish within a frame and the buffer
-	// manager's external buffers are re-adopted after a rebuild, so end-state RIDs alone cannot
+	// because the resident publisher may itself republish within a frame, so end-state RIDs alone cannot
 	// tell a serviced rebuild from an unserviced one; the sorter capacity can.
 	// #984 review round 1: after ANY trigger the instance route must still be sized for the
 	// PUBLISHED requirement -- sorter, buffers and the contract itself -- and show the same
@@ -1173,8 +1168,8 @@ TEST_CASE("[GaussianSplatting][World][SceneTree][RequiresGPU] Runtime sorting-co
 	// set_max_splats() refreshes immediately with the single-instance budget, here 8, while the
 	// published requirement is 32. The sorter and the buffers must stay at >= 32, the contract
 	// must not be clamped, and the frame must show the same splats as the control. Round-1
-	// head: the sorter was rebuilt at 8 and, once the GPU buffer manager followed the budget,
-	// the republish clamped the contract to the manager's capacity -- permanently, because the
+	// head: the sorter was rebuilt at 8 and the republish clamped the contract to the smaller
+	// buffers' capacity -- permanently, because the
 	// resident publisher's fast path sees an unchanged source generation and valid RIDs.
 	const RID keys_before_budget = sorting_pipeline->get_buffer_handles().keys_buffer;
 	const uint64_t generation_before_budget = renderer->get_instance_pipeline_content_generation();
