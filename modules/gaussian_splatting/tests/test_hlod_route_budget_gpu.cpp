@@ -42,6 +42,7 @@
 #include "servers/display_server.h"
 #include "scene/main/viewport.h"
 #include "scene/main/window.h"
+#include "servers/rendering/renderer_rd/storage_rd/gaussian_splat_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_scene_data_rd.h"
 #include "servers/rendering/rendering_server_globals.h"
@@ -1605,12 +1606,33 @@ static gs_light_view_cut::FrameCascades latching_sun() {
 	return sun;
 }
 
+// What the scene cull does for a casting world before the colour pass of every scene render (renderer_scene_cull.cpp): commit
+// the cascades to the casting renderers of the scenario, then collect their refresh owners. Both latch the shadow rows.
+// Returns the owners found.
+static uint32_t engine_shadow_prepass(const Ref<GaussianSplatRenderer> &p_renderer, const gs_light_view_cut::FrameCascades &p_sun) {
+	const RendererRD::GaussianSplatStorage *storage = RendererRD::GaussianSplatStorage::get_singleton();
+	if (!storage) { return 0; }
+	const RID scenario = p_renderer->get_shadow_scenario();
+	storage->gaussian_prepare_light_views(scenario, p_sun);
+	PagedArrayPool<RID> pool;
+	PagedArray<RID> visible, casters;
+	visible.set_page_pool(&pool);
+	casters.set_page_pool(&pool);
+	storage->gaussian_get_shadow_casters(scenario, casters);
+	LocalVector<gs_shadow_refresh::Owner> owners;
+	GaussianSplatRenderer::collect_hlod_shadow_refresh_owners(visible, casters, owners);
+	visible.reset();
+	casters.reset();
+	return owners.size();
+}
+
 // #1714: a streamed view that grows so far that the page pool must shrink, while the light view latches the shadow rows first in
 // every frame. Only the publication knows the larger view's need, so the latch passed over it and the publication was refused,
 // in every frame: the world stayed dark. Now the frame after a refused one leaves the rows unlatched. The same steps run without
 // the light view first; with it the world may be dark for one frame more per step (the refused one), never longer. Grow and
-// shrink three times, with one and with two views per frame. A drag that changes the size in every frame is only reported: the
-// world does not return after it without the light view either (a defect of its own).
+// shrink three times, with one and with two views per frame. G is set and settled before the first step: the latch sees a
+// change of G itself and gives way to it, which would hide the defect. A drag that changes the size in every frame is only
+// reported (#1716).
 // Mutations, red: a refusal that does not make the next frame give way (dark for good); a frame that gives way for ever (the
 // light view never returns).
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a growing streamed view shrinks its pool under latched shadow rows, and world and light view return, with one and with two views") {
@@ -1630,6 +1652,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			const String arm = vformat("%d views, %s", views, latched ? "latched" : "not latched");
 			Scene scene(true);
 			scene.add_world(paged);
+			scene.world_node->set_cast_shadow(latched);
 			const Ref<GaussianSplatRenderer> renderer = scene.renderer();
 			if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
 			const gs_light_view_cut::FrameCascades sun = latching_sun();
@@ -1637,11 +1660,11 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			bool light_ready = false;
 			const auto frame = [&](TestGaussianSplatting::GsTestPresentTarget &p_target, View &p_view) {
 				scene.tree->process(0.0);
-				if (latched) { renderer->prepare_hlod_light_views(sun); }
-				light_ready = latched && state.hlod_light_view_stats.ready == 1;
 				bool world = true;
 				for (int i = 0; i < views; ++i) {
 					if (!p_target.clear_to_black()) { return false; }
+					// Before every view, as the engine does; it finds nothing to latch while the world does not cast.
+					light_ready = engine_shadow_prepass(renderer, sun) == 1 && state.hlod_light_view_stats.ready == 1;
 					renderer->render_scene_instance(&p_view.render);
 					world = world && state.hlod_world_draw_records > 0 && lit_pixels_in_rows(p_target, p_target.get_size().y / 3, p_target.get_size().y) > 0;
 				}
@@ -1660,11 +1683,18 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			const uint64_t textures = state.hlod_route_ledger.live_bytes(RouteOwnedLedger::TARGET_TEXTURES);
 			const uint64_t growth = textures * uint64_t(larger_size.x * larger_size.y - VIEW_SIZE.x * VIEW_SIZE.y) / uint64_t(VIEW_SIZE.x * VIEW_SIZE.y);
 			const uint64_t g = state.hlod_route_ledger.total() + growth / 2u;
+			renderer->test_set_hlod_route_limit_override(int64_t(g));
+			renderer->test_reset_hlod_route_peak();
+			int settled_frames = 0;
+			const auto under_g = TestGaussianSplatting::gs_pump_until([&]() {
+				settled_frames = frame(target, view) && (!latched || light_ready) ? settled_frames + 1 : 0;
+				return settled_frames >= 10;
+			});
+			if (!under_g.ready()) { FAIL(arm, ": the world did not settle under G (reason ", state.hlod_reason, ") ", under_g.describe()); return; }
 			const uint64_t pool_before = state.hlod_stream_atlas_records;
 			const uint64_t repriced = state.hlod_view_growth_repriced_frames;
 			const uint64_t gave_way = state.hlod_shadow_rows_gave_way_frames;
-			renderer->test_set_hlod_route_limit_override(int64_t(g));
-			renderer->test_reset_hlod_route_peak();
+			const uint64_t refused = state.hlod_shadow_rows_contract_refusals;
 			// p_frames frames of one size: the dark ones, and the last dark one.
 			const auto run = [&](TestGaussianSplatting::GsTestPresentTarget &p_target, int p_frames, int &r_last) {
 				View step_view(p_target);
@@ -1687,6 +1717,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 				trace += vformat("%s dark %d (last %d); ", step % 2 == 0 ? "grow" : "shrink", dark, last);
 				if (step == 0) {
 					CHECK_MESSAGE(state.hlod_view_growth_repriced_frames > repriced, arm, ": forcing premise: the larger view was not re-priced for its growth");
+					CHECK_MESSAGE((state.hlod_shadow_rows_contract_refusals > refused) == latched, arm, ": forcing premise: ", state.hlod_shadow_rows_contract_refusals - refused,
+							" publications were refused over latched shadow rows");
 					CHECK_MESSAGE(state.hlod_stream_atlas_records < pool_before, arm, ": the pool did not shrink (", pool_before, " -> ", state.hlod_stream_atlas_records, ")");
 				}
 				CHECK_MESSAGE(last < STEP_FRAMES - 8, arm, ", step ", step, ": the world did not return (dark ", dark, ", last ", last, ", reason ", state.hlod_reason, ")");
@@ -1712,7 +1744,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			int last = -1;
 			const int dark = run(settled, STEP_FRAMES, last);
 			MESSAGE("grown view, ", arm, ": ", trace, "drag dark ", drag_dark, " of ", DRAG_FRAMES, ", after it ", dark, " (last ", last, "); gave way in ",
-					state.hlod_shadow_rows_gave_way_frames - gave_way, " frames; pool ", pool_before, " -> ", state.hlod_stream_atlas_records);
+					state.hlod_shadow_rows_gave_way_frames - gave_way, " frames, refused over latched rows +", state.hlod_shadow_rows_contract_refusals - refused, "; pool ", pool_before, " -> ", state.hlod_stream_atlas_records);
 		}
 	}
 }
