@@ -2449,14 +2449,25 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // wait the same numbers of attempts (1, 2, 4 ...) as one view, so half the frames; that is unchanged by the typed clock. A
 // wait may end at its due attempt, never before it.
 // Mutation: the due attempt measured in frame_counter (it stands still through the empty brake). Red: no second candidate.
+// The third arm only reports: two views of different sizes. The latch key holds the size of the one view the attempt asks for,
+// so the count is expected to be higher there; a view set in the fingerprint is PR 1.3, which turns the number into a check.
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the brake backoff waits the same attempts with one and with two views per frame") {
 	GS_ROUTE_BUDGET_PREAMBLE();
-	for (const int views : { 1, 2 }) {
+	const Size2i other_size(VIEW_SIZE.x * 2, VIEW_SIZE.y * 2);
+	TestGaussianSplatting::GsTestPresentTarget other(other_size);
+	if (!other.is_valid()) { FAIL("present target: ", other.get_failure()); return; }
+	struct Arm {
+		int views;
+		bool two_sizes;
+	};
+	for (const Arm arm : { Arm{ 1, false }, Arm{ 2, false }, Arm{ 2, true } }) {
+		const int views = arm.views;
 		Scene scene(false);
 		scene.add_world(wall_world());
 		Ref<GaussianSplatRenderer> renderer = scene.renderer();
 		if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
 		View view(target);
+		View other_view(other);
 		const String failure = pump_until_active(scene.tree, renderer, view);
 		if (!failure.is_empty()) { FAIL(views, " views: ", failure); return; }
 		const auto &state = renderer->get_resource_state();
@@ -2476,12 +2487,23 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			scene.tree->process(0.0);
 			for (int v = 0; v < views; ++v) {
 				const uint64_t before = state.hlod_brake_candidate_attempts;
-				renderer->render_scene_instance(&view.render);
+				renderer->render_scene_instance(&(arm.two_sizes && v == 1 ? other_view : view).render);
 				if (state.hlod_brake_candidate_attempts != before) { candidates.push_back(state.hlod_route_clock.attempts()); }
 			}
 			advance_device_frame();
 		}
 		CHECK_MESSAGE(state.hlod_route_clock.attempts() - first_attempt == uint64_t(FRAMES * views), "one attempt per view and frame");
+		if (arm.two_sizes) {
+			CHECK_MESSAGE(!candidates.is_empty(), "premise: no candidate was tried");
+			MESSAGE("MEASURE two view sizes under a standing brake: ", candidates.size(), " candidate attempts in ", FRAMES * views,
+					" publication attempts (one size: at most ", backoff_log2_bound(uint64_t(FRAMES * views)), "), latch streak ", state.hlod_brake_latch_streak,
+					", reason ", state.hlod_reason);
+			continue;
+		}
+		if (candidates.size() < 6u) {
+			FAIL(views, " views: only ", candidates.size(), " candidate attempts in ", FRAMES * views, " attempts");
+			return;
+		}
 		String gaps;
 		for (uint32_t i = 1; i < candidates.size(); ++i) {
 			gaps += vformat("%d ", int64_t(candidates[i] - candidates[i - 1]));
@@ -2489,7 +2511,6 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 					candidates[i] - candidates[i - 1], " attempts, the backoff is ", gs_hlod_budget::brake_backoff_frames(i));
 		}
 		MESSAGE("brake backoff, ", views, " views: waits ", gaps, "attempts in ", FRAMES, " frames");
-		CHECK_MESSAGE(candidates.size() >= 6u, views, " views: only ", candidates.size(), " candidate attempts in ", FRAMES * views, " attempts");
 	}
 }
 
