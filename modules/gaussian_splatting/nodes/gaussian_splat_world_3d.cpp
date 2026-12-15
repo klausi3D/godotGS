@@ -285,6 +285,9 @@ void GaussianSplatWorld3D::_bind_methods() {
             "set_world", "get_world");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "auto_apply_on_ready"), "set_auto_apply_on_ready", "is_auto_apply_on_ready");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "cast_shadow"), "set_cast_shadow", "is_cast_shadow");
+    ClassDB::bind_method(D_METHOD("set_pick_layer", "layer"), &GaussianSplatWorld3D::set_pick_layer);
+    ClassDB::bind_method(D_METHOD("get_pick_layer"), &GaussianSplatWorld3D::get_pick_layer);
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "pick_layer", PROPERTY_HINT_LAYERS_3D_RENDER), "set_pick_layer", "get_pick_layer");
     ADD_PROPERTY(PropertyInfo(Variant::INT, gs::settings::WORLD_WIND_MODE_PROPERTY, PROPERTY_HINT_ENUM, "Auto,On,Off"), "set_wind_mode", "get_wind_mode");
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, gs::settings::WORLD_WIND_INTENSITY_PROPERTY, PROPERTY_HINT_RANGE, "0,4,0.01,or_greater"),
             "set_wind_intensity", "get_wind_intensity");

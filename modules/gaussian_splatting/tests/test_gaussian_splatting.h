@@ -118,6 +118,7 @@
 #include "test_scene_director_submission_scaffolding.h"
 #include "test_scene_director_asset_id_collision.h"
 #include "test_gaussian_splat_ray_query.h"
+#include "test_gaussian_splat_ray_query_world.h"
 #include "test_scene_director_lod_walk_cache.h"
 #include "test_scene_director_generation_bump.h"
 #include "test_scene_director_renderer_contract_lock.h"
