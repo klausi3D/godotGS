@@ -164,9 +164,6 @@ struct ResourceState {
     gs_hlod_route_clock::RouteAttempt hlod_admission_retry_at;
     uint32_t hlod_admission_backoff_frames = 0; // Length in publication attempts (hlod_route_clock.h).
     bool hlod_admission_refusal_holding = false; // Cleared at a publication once hlod_admission_retry_at is reached.
-    // A due retry found the shadow rows of its frame already latched: the next light view leaves the rows unlatched, so that
-    // the publication after it can take the retry. Cleared by the first publication whose rows are not latched.
-    bool hlod_admission_retry_deferred = false;
     uint64_t hlod_object_admission_refusals = 0;
     String hlod_last_object_admission_refusal;
     uint64_t hlod_object_admission_usec_last = 0;
@@ -661,6 +658,12 @@ struct ResourceState {
     // latched-contract refusal of a publication with the site and the pending change that caused it (lifetime counts).
     uint64_t hlod_shadow_rows_commit_pending_refusals = 0;
     uint64_t hlod_shadow_rows_contract_refusals = 0;
+    // The next frame leaves its shadow rows unlatched, so that its publication can change the contract. Asked for by a
+    // publication that could not: refused over latched rows (#1714), or holding back a due admission retry. Cleared by the
+    // first publication whose rows are not latched, so no two frames in a row give way. Counted once per server frame.
+    bool hlod_shadow_rows_give_way = false;
+    uint64_t hlod_shadow_rows_gave_way_frame = UINT64_MAX;
+    uint64_t hlod_shadow_rows_gave_way_frames = 0;
     String hlod_shadow_rows_contract_refusal_site;
     uint64_t hlod_shadow_rows_generation = 0;
     gs_shadow_caster::Refusal hlod_shadow_rows_refusal = gs_shadow_caster::Refusal::ROWS_NOT_CURRENT;

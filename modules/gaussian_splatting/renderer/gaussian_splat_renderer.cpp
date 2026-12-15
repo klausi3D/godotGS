@@ -2008,6 +2008,9 @@ void GaussianSplatRenderer::note_hlod_shadow_rows_contract_refusal(const String 
     // Once per RS frame: the first refusal stamps the frame, and the nested and outer publishers repeat it after that.
     if (hlod_shadow_colour_refused()) { return; }
     ++state.hlod_shadow_rows_contract_refusals;
+    // #1714: what made the publication change the contract can be known to the publication alone (the grid a larger view
+    // needs). The next latch would pass over it again and the world stayed dark for good.
+    state.hlod_shadow_rows_give_way = true;
     String detail = p_site;
     if (!state.has_hlod_prepared_bundle()) {
         detail += ":no_prepared_bundle";
@@ -2056,11 +2059,13 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     // #1545 forcing control, a runtime switch: latch over a pending rebuild, as before the fix.
     commit_before_latch = !(OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_SHADOW_LATCH_BEFORE_COMMIT") == "1");
 #endif
-    // A refused object's retry is a pending rebuild too, once a publication has found it due (hlod_admission_retry_deferred):
-    // taken after the latch it left the whole frame dark.
-    const bool retry_waits_for_rows = state.hlod_admission_retry_deferred && state.hlod_admission_refusal_holding;
-    if (commit_before_latch && state.has_hlod_prepared_bundle() && retry_waits_for_rows) {
+    // The last publication could not change the contract over latched rows (hlod_shadow_rows_give_way): this frame's can.
+    if (commit_before_latch && state.has_hlod_prepared_bundle() && state.hlod_shadow_rows_give_way) {
         ++state.hlod_shadow_rows_commit_pending_refusals;
+        if (state.hlod_shadow_rows_gave_way_frame != live_server_frame()) {
+            state.hlod_shadow_rows_gave_way_frame = live_server_frame();
+            ++state.hlod_shadow_rows_gave_way_frames;
+        }
         return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
     }
     if (commit_before_latch && state.has_hlod_prepared_bundle() &&
