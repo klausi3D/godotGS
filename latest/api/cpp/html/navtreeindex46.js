@@ -1,7 +1,5 @@
 var NAVTREEINDEX46 =
 {
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode.html#afafefd2a02faf03c8fc6316e9ce7add1":[1,0,9,18,1,5],
-"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html":[0,0,12,19,1,0],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html":[1,0,9,18,1,0],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#a18b33d9b66cf14deee3fb322a3c09b49":[0,0,12,19,1,0,0],
 "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html#a18b33d9b66cf14deee3fb322a3c09b49":[1,0,9,18,1,0,0],
@@ -249,5 +247,7 @@ var NAVTREEINDEX46 =
 "structGaussianSplatting_1_1SortKey64.html":[1,0,9,45],
 "structGaussianSplatting_1_1SortKey64.html#a0ae33d84df436b4609cd28254cba4c5a":[0,0,12,46,1],
 "structGaussianSplatting_1_1SortKey64.html#a0ae33d84df436b4609cd28254cba4c5a":[1,0,9,45,1],
-"structGaussianSplatting_1_1SortKey64.html#a95b75d34633b1750d695266a71b68c69":[0,0,12,46,0]
+"structGaussianSplatting_1_1SortKey64.html#a95b75d34633b1750d695266a71b68c69":[0,0,12,46,0],
+"structGaussianSplatting_1_1SortKey64.html#a95b75d34633b1750d695266a71b68c69":[1,0,9,45,0],
+"structGaussianSplatting_1_1SortOrderContractVerdict.html":[0,0,12,42]
 };

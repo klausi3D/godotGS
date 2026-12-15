@@ -1,5 +1,6 @@
 var structGaussianRenderState_1_1StreamingState =
 [
+    [ "async_upload_enabled", "structGaussianRenderState_1_1StreamingState.html#abf39bcc109ce4977b262cd697c390029", null ],
     [ "cached_streamed_gaussians", "structGaussianRenderState_1_1StreamingState.html#a9dd9cb04d9e7efbfc98daaf38ec65dbc", null ],
     [ "cached_streamed_index_lookup", "structGaussianRenderState_1_1StreamingState.html#a6ada1e38e3b2cc5155058ac5e5ff5b32", null ],
     [ "cached_streamed_indices", "structGaussianRenderState_1_1StreamingState.html#a6131e524ebe8e038d563e67cda5c739e", null ],
@@ -18,7 +19,6 @@ var structGaussianRenderState_1_1StreamingState =
     [ "last_rebuild_frame", "structGaussianRenderState_1_1StreamingState.html#ad577ee61687702ec7231e78f027d0047", null ],
     [ "last_streaming_init_attempt_frame", "structGaussianRenderState_1_1StreamingState.html#a4ccaf598fab7d5d0ecd02a33a4158d02", null ],
     [ "last_throttle_log_frame", "structGaussianRenderState_1_1StreamingState.html#a72e84332461c0f549ac88babc7db438b", null ],
-    [ "memory_stream", "structGaussianRenderState_1_1StreamingState.html#ae0596f9a1bff0bd2f1423ec6b62aff09", null ],
     [ "pending_payload_source", "structGaussianRenderState_1_1StreamingState.html#ab50777206cdd9024d60b5553fbdd8fea", null ],
     [ "perf_log_counter", "structGaussianRenderState_1_1StreamingState.html#adbe3a5bf2a6e7ca497257d7e7f5fdaca", null ],
     [ "registered_gaussian_buffer", "structGaussianRenderState_1_1StreamingState.html#af57d2c74cbc36cd82d0893e67aa8b961", null ],

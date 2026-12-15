@@ -1,7 +1,5 @@
 var NAVTREEINDEX71 =
 {
-"structgs__shadow__caster_1_1OffscreenPassStats.html#a34b47fca4528dc55a94d217068153b01":[1,0,26,7,6],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#a48e601e4317aab4ddd804af99a24a2ec":[0,0,38,7,3],
 "structgs__shadow__caster_1_1OffscreenPassStats.html#a48e601e4317aab4ddd804af99a24a2ec":[1,0,26,7,3],
 "structgs__shadow__caster_1_1OffscreenPassStats.html#a5dfe00bed1e128bffb27ba3158203f2a":[0,0,38,7,1],
 "structgs__shadow__caster_1_1OffscreenPassStats.html#a5dfe00bed1e128bffb27ba3158203f2a":[1,0,26,7,1],
@@ -249,5 +247,7 @@ var NAVTREEINDEX71 =
 "structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a4b245a2227db7e6d623ce2510c139c40":[1,0,29,3,1,2],
 "structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a4e79fab5130841fb3c45b070145c49a6":[0,0,41,3,1,5],
 "structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a4e79fab5130841fb3c45b070145c49a6":[1,0,29,3,1,5],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a83cff089971833e5fdbed24d8279bc99":[0,0,41,3,1,6]
+"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a83cff089971833e5fdbed24d8279bc99":[0,0,41,3,1,6],
+"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a83cff089971833e5fdbed24d8279bc99":[1,0,29,3,1,6],
+"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a8c1fde757a6a729708503390b84aab48":[0,0,41,3,1,7]
 };

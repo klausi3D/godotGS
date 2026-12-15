@@ -1,7 +1,5 @@
 var NAVTREEINDEX61 =
 {
-"structStreamingUploadPipeline_1_1PackTelemetry_1_1Snapshot.html#a091ec7dc808cf9d8467c017358630348":[1,0,293,6,0,9],
-"structStreamingUploadPipeline_1_1PackTelemetry_1_1Snapshot.html#a0ad6e4752ec66921289311e3f727ebb7":[1,0,293,6,0,18],
 "structStreamingUploadPipeline_1_1PackTelemetry_1_1Snapshot.html#a0e15a469efaf7d6526f35de3757b0221":[1,0,293,6,0,12],
 "structStreamingUploadPipeline_1_1PackTelemetry_1_1Snapshot.html#a15158c45ad2ee75eb5db87538964fa4e":[1,0,293,6,0,14],
 "structStreamingUploadPipeline_1_1PackTelemetry_1_1Snapshot.html#a2237c258abbf8d1b3283c6b593c3049a":[1,0,293,6,0,0],
@@ -249,5 +247,7 @@ var NAVTREEINDEX61 =
 "structTileRasterizerStage_1_1RasterUniformSets.html#aba5e7ad11d4cceb22307a2025e2c0a30":[1,0,301,0,0],
 "structTileRasterizerStage_1_1RasterUniformSets.html#af5aae2790b704cb3bbb2dead8610fd9b":[1,0,301,0,1],
 "structTileRenderParamsBuilder.html":[1,0,304],
-"structTileRenderParamsBuilder.html#a1f6d783d9fe8dced40f4f97d08479813":[1,0,304,1]
+"structTileRenderParamsBuilder.html#a1f6d783d9fe8dced40f4f97d08479813":[1,0,304,1],
+"structTileRenderParamsBuilder.html#aee6c53d4a83a41c450c4471161f83421":[1,0,304,0],
+"structTileRenderParamsGPU.html":[1,0,305]
 };

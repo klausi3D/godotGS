@@ -1,7 +1,5 @@
 var NAVTREEINDEX76 =
 {
-"structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html":[1,0,41,7],
-"structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#a3d8a9788be95d9dc49a61fde3ee12f81":[0,0,58,7,1],
 "structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#a3d8a9788be95d9dc49a61fde3ee12f81":[1,0,41,7,1],
 "structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#a4af3ccfd1aba5a8947e219c228d92cb9":[0,0,58,7,6],
 "structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#a4af3ccfd1aba5a8947e219c228d92cb9":[1,0,41,7,6],

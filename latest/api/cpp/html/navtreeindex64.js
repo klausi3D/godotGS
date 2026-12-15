@@ -1,7 +1,5 @@
 var NAVTREEINDEX64 =
 {
-"structgs__hlod_1_1InteriorBakeParams.html#af87ecfc90fd460f22799f5d16d9c3b2a":[1,0,14,14,1],
-"structgs__hlod_1_1InteriorBakeResult.html":[0,0,21,16],
 "structgs__hlod_1_1InteriorBakeResult.html":[1,0,14,16],
 "structgs__hlod_1_1InteriorBakeResult.html#a006a049e2db08aec4dd7522dcd1ca4d4":[0,0,21,16,1],
 "structgs__hlod_1_1InteriorBakeResult.html#a006a049e2db08aec4dd7522dcd1ca4d4":[1,0,14,16,1],
@@ -249,5 +247,7 @@ var NAVTREEINDEX64 =
 "structgs__hlod_1_1SemanticBakeSource_1_1State.html#a5154d21e0df1f561ef4a3859c1c85be2":[1,0,14,3,0,13],
 "structgs__hlod_1_1SemanticBakeSource_1_1State.html#a580ae4910e647c23437ef112dbde914f":[0,0,21,3,0,18],
 "structgs__hlod_1_1SemanticBakeSource_1_1State.html#a580ae4910e647c23437ef112dbde914f":[1,0,14,3,0,18],
-"structgs__hlod_1_1SemanticBakeSource_1_1State.html#a606838e2daf72448b6571a73c36c5e2a":[0,0,21,3,0,16]
+"structgs__hlod_1_1SemanticBakeSource_1_1State.html#a606838e2daf72448b6571a73c36c5e2a":[0,0,21,3,0,16],
+"structgs__hlod_1_1SemanticBakeSource_1_1State.html#a606838e2daf72448b6571a73c36c5e2a":[1,0,14,3,0,16],
+"structgs__hlod_1_1SemanticBakeSource_1_1State.html#a61135f4f302aa5a443bc3fd8cc7185cc":[0,0,21,3,0,12]
 };

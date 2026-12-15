@@ -1,7 +1,5 @@
 var NAVTREEINDEX68 =
 {
-"structgs__hlod__runtime_1_1DrawRecord.html#a8119a415b332c9b3a09dd0ff262681bf":[1,0,22,14,3],
-"structgs__hlod__runtime_1_1LeafEdit.html":[0,0,31,0],
 "structgs__hlod__runtime_1_1LeafEdit.html":[1,0,22,0],
 "structgs__hlod__runtime_1_1LeafEdit.html#aafa1dd038276232496f474b0a5683827":[0,0,31,0,0],
 "structgs__hlod__runtime_1_1LeafEdit.html#aafa1dd038276232496f474b0a5683827":[1,0,22,0,0],
@@ -249,5 +247,7 @@ var NAVTREEINDEX68 =
 "structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html#a5c51b2664766e9b5cbb9589ae979c6c7":[1,0,22,1,2,7],
 "structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html#a7f78a63e455b65837c94b65855c9854a":[0,0,31,1,2,5],
 "structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html#a7f78a63e455b65837c94b65855c9854a":[1,0,22,1,2,5],
-"structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html#a9bcb48b5e5d38bb8277f212273d4fea5":[0,0,31,1,2,2]
+"structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html#a9bcb48b5e5d38bb8277f212273d4fea5":[0,0,31,1,2,2],
+"structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html#a9bcb48b5e5d38bb8277f212273d4fea5":[1,0,22,1,2,2],
+"structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html#ad5b06b14ca3b4faba1635dd6c5deaa3a":[0,0,31,1,2,6]
 };

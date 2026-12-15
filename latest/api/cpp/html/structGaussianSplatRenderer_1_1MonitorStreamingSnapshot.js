@@ -15,8 +15,6 @@ var structGaussianSplatRenderer_1_1MonitorStreamingSnapshot =
     [ "lod_debug_stats", "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#a25ea4180b4f22a99c3bd56390ee87349", null ],
     [ "lod_distance_multiplier", "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#a83bd3fd1df8f76b22f4a743369550d95", null ],
     [ "lod_hysteresis_zone", "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#a77c0f292caa72cf838e7bfd0f501ec26", null ],
-    [ "memory_stream_stats", "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#a2d010c540dcbb2b338a22d4e1805b607", null ],
-    [ "memory_stream_valid", "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#ac60fbe5ab7f701eb433ed0c10fa5e0d3", null ],
     [ "metrics_culling_time_ms", "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#aabb608091f3b4e685cce4b4c69c9a2ce", null ],
     [ "metrics_gpu_frame_time_ms", "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#ac99e854b75e014d26c0d725cae320802", null ],
     [ "metrics_gpu_tile_binning_time_ms", "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#abac0ceddafbf93f332bb57086e446a1d", null ],

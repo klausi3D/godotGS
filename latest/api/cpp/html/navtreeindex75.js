@@ -1,7 +1,5 @@
 var NAVTREEINDEX75 =
 {
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a23183813c2541a39c62f7876a3a57b78":[1,0,38,15,0,11],
-"structgs__world__writer_1_1WriterV4_1_1Impl.html#a29920f92b54a65ac68e4591b2db2a306":[0,0,52,15,0,20],
 "structgs__world__writer_1_1WriterV4_1_1Impl.html#a29920f92b54a65ac68e4591b2db2a306":[1,0,38,15,0,20],
 "structgs__world__writer_1_1WriterV4_1_1Impl.html#a2acdf0fa61ae5060887fc7f159b8b000":[0,0,52,15,0,12],
 "structgs__world__writer_1_1WriterV4_1_1Impl.html#a2acdf0fa61ae5060887fc7f159b8b000":[1,0,38,15,0,12],
@@ -249,5 +247,7 @@ var NAVTREEINDEX75 =
 "structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ab93de4773700f295990c10845f8f353a":[1,0,41,0,4],
 "structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ade51e4344dbbea634638c714843e67be":[0,0,58,0,2],
 "structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ade51e4344dbbea634638c714843e67be":[1,0,41,0,2],
-"structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html":[0,0,58,7]
+"structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html":[0,0,58,7],
+"structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html":[1,0,41,7],
+"structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#a3d8a9788be95d9dc49a61fde3ee12f81":[0,0,58,7,1]
 };

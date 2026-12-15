@@ -1,7 +1,5 @@
 var NAVTREEINDEX53 =
 {
-"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a54c7c698e9c8295d2123c7e44cf5d374":[1,0,10,10,1],
-"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#ac04ccf26b905ec79b5eb33243632cf94":[0,0,14,10,6],
 "structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#ac04ccf26b905ec79b5eb33243632cf94":[1,0,10,10,6],
 "structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#ade63a0eb770a64a06ce19a7e0594f2f0":[0,0,14,10,0],
 "structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#ade63a0eb770a64a06ce19a7e0594f2f0":[1,0,10,10,0],
@@ -249,5 +247,7 @@ var NAVTREEINDEX53 =
 "structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#ac92c5e7031be385ea82feab9f8f1d63d":[1,0,10,11,1],
 "structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#ae25eedc89907b35efc38e3ad863d828c":[0,0,14,11,4],
 "structGaussianStreamingTypes_1_1PrimaryChunkLayoutMetrics.html#ae25eedc89907b35efc38e3ad863d828c":[1,0,10,11,4],
-"structGaussianStreamingTypes_1_1RequestedChunkState.html":[0,0,14,2]
+"structGaussianStreamingTypes_1_1RequestedChunkState.html":[0,0,14,2],
+"structGaussianStreamingTypes_1_1RequestedChunkState.html":[1,0,10,2],
+"structGaussianStreamingTypes_1_1RequestedChunkState.html#a209b856c3820d9901b4485d770a62e10":[0,0,14,2,3]
 };
