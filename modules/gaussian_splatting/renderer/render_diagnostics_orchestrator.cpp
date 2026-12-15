@@ -1938,7 +1938,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_instance_reserve_refusal_frames"] = int64_t(resource_state.hlod_instance_reserve_refusal_frames);
     stats["hlod_instance_reserve_splats"] = int64_t(resource_state.hlod_instance_reserve_splats);
     stats["hlod_instance_reserve_records"] = resource_state.hlod_instance_reserve_records;
-    stats["hlod_instance_view_frame"] = int64_t(resource_state.hlod_instance_view_frame);
+    stats["hlod_instance_view_frame"] = int64_t(resource_state.hlod_instance_view_frame.value());
     stats["hlod_overlap_capacity_records"] = int64_t(resource_state.hlod_overlap_capacity_records);
     stats["hlod_instance_overlap_growths"] = int64_t(resource_state.hlod_instance_overlap_growths);
     {
@@ -2012,7 +2012,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // Why the last bundle build happened ("<ContractChangeReason>:<branch>" of the stale-contract check that released the
     // previous bundle, or "no_prepared_bundle") and its renderer frame.
     stats["hlod_last_rebuild_reason"] = resource_state.hlod_last_rebuild_reason;
-    stats["hlod_last_rebuild_frame"] = int64_t(resource_state.hlod_last_rebuild_frame);
+    stats["hlod_last_rebuild_frame"] = int64_t(resource_state.hlod_last_rebuild_frame.value());
     stats["hlod_instance_row_reuploads"] = int64_t(resource_state.hlod_instance_row_reuploads);
     // Splat shadow casters (#1095, #1163; renderer/hlod_shadow_caster_plan.h), per renderer frame shadow_caster_frame (the
     // shadow passes of a frame run before its main view, so a fresh value is frame_count - 1). shadow_casters_rastered:
@@ -2084,7 +2084,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             // The frame-boundary commits of the light-view cuts (prepare_hlod_light_views): the last RS frame's views and
             // their outcomes, per cascade in cull order, and lifetime counts.
             const auto &lv = resource_state.hlod_light_view_stats;
-            stats["hlod_light_view_frame"] = lv.server_frame == UINT64_MAX ? int64_t(-1) : int64_t(lv.server_frame);
+            stats["hlod_light_view_frame"] = lv.server_frame.is_set() ? int64_t(lv.server_frame.value()) : int64_t(-1);
             stats["hlod_light_views"] = int64_t(lv.views);
             stats["hlod_light_views_ready"] = int64_t(lv.ready);
             stats["hlod_light_views_loading"] = int64_t(lv.loading);

@@ -10,6 +10,7 @@
 #include "../../io/gs_payload_page_store.h"
 #include "../device_vram_ledger.h"
 #include "../hlod_budget_classes.h"
+#include "../hlod_route_clock.h"
 #include "../hlod_route_exit.h"
 #include "../hlod_node_streamer.h"
 #include "../hlod_cut_telemetry.h"
@@ -152,7 +153,7 @@ struct ResourceState {
     uint64_t silent_truncation_frames = 0;
     uint64_t truncation_signal_total = 0;
     // PR-11a-3c1: the object admission at registration (renderer/hlod_budget_classes.h). The refused director asset ids, the
-    // director asset generation they were refused at, and the frame from which they are tried again (review M2: a refusal is
+    // director asset generation they were refused at, and the publication attempt from which they are tried again (review M2: a refusal is
     // not held for the whole generation; it waits out the device's deferred frees, then backs off: hlod_admission_backoff_frames
     // doubles on each refusal of a retry, up to HLOD_ADMISSION_BACKOFF_MAX_FRAMES, and resets when an admission succeeds).
     // Admissions refused (cumulative), the last one's key and the admission's CPU time (last, max). Render thread, except the
@@ -160,9 +161,9 @@ struct ResourceState {
     // hlod_instance_refusal_mutex.
     LocalVector<uint64_t> hlod_admission_refused_assets;
     uint64_t hlod_admission_refused_generation = 0;
-    uint64_t hlod_admission_retry_frame = 0;
-    uint32_t hlod_admission_backoff_frames = 0;
-    bool hlod_admission_refusal_holding = false; // Cleared at a publication once hlod_admission_retry_frame is reached.
+    gs_hlod_route_clock::RouteAttempt hlod_admission_retry_at;
+    uint32_t hlod_admission_backoff_frames = 0; // Length in publication attempts (hlod_route_clock.h).
+    bool hlod_admission_refusal_holding = false; // Cleared at a publication once hlod_admission_retry_at is reached.
     uint64_t hlod_object_admission_refusals = 0;
     String hlod_last_object_admission_refusal;
     uint64_t hlod_object_admission_usec_last = 0;
@@ -200,10 +201,10 @@ struct ResourceState {
         uint32_t scale_bits = 0;
         bool quantize_scales = false;
         LocalVector<uint64_t> assets;
-        uint64_t start_usec = 0;
-        uint32_t frames = 0;
+        gs_hlod_route_clock::WallTime start_usec;
+        uint32_t frames = 0; // Polls so far, at most one per publication attempt.
         String rebuild_reason; // hlod_pending_rebuild_reason of the frame that built it (hlod_last_rebuild_reason at its commit).
-        uint64_t polled_frame = UINT64_MAX;
+        gs_hlod_route_clock::RouteAttempt polled_at;
         bool test_held = false; // TESTS_ENABLED: its streamer's workers are held (hlod_test_hold_candidate_workers).
     };
     HlodPendingCandidate hlod_pending_candidate;
@@ -293,7 +294,7 @@ struct ResourceState {
     // frame of that build (render stats hlod_last_rebuild_reason / hlod_last_rebuild_frame). Render thread.
     String hlod_pending_rebuild_reason;
     String hlod_last_rebuild_reason;
-    uint64_t hlod_last_rebuild_frame = 0;
+    gs_hlod_route_clock::RendererFrame hlod_last_rebuild_frame{ 0 };
     uint64_t hlod_tail_warned_snapshot = 0, hlod_tail_warned_asset_generation = 0;
     uint64_t hlod_root_dropped_frames = 0;
     uint64_t hlod_cpu_cut_usec = 0;
@@ -326,7 +327,7 @@ struct ResourceState {
     mutable uint64_t hlod_route_measure_usec_max = 0;
     // Review P-m2: the measurement's cost per frame (sum and calls of the frame in progress; the last completed frame's
     // published), and review K-m4: the device the ledger counts for (a device change clears it).
-    mutable uint64_t hlod_route_measure_frame = UINT64_MAX;
+    mutable gs_hlod_route_clock::DeviceFrame hlod_route_measure_frame;
     mutable uint64_t hlod_route_measure_frame_usec = 0;
     mutable uint64_t hlod_route_measure_frame_calls = 0;
     mutable uint64_t hlod_route_measure_prev_frame_usec = 0;
@@ -364,16 +365,17 @@ struct ResourceState {
     uint64_t hlod_budget_change_refusals = 0;
     uint64_t hlod_budget_readmissions = 0;
     // The emergency brake's backoff and latch (P-M6): the cause and switches of the last brake, its streak, the publication
-    // attempt of the next candidate attempt (hlod_brake_latch_attempts counts the publications that reach the latch: a skipped
-    // renderer frame does not advance frame_counter), and what releases the latch early (snapshot, G, view, objects).
+    // attempt of the next candidate attempt (hlod_route_clock: a skipped renderer frame does not advance frame_counter), and
+    // what releases the latch early (snapshot, G, view, objects).
     gs_hlod_route_exit::BrakeCause hlod_last_brake_cause = gs_hlod_route_exit::BrakeCause::COUNT;
     bool hlod_last_brake_allow_hold = true;
     bool hlod_last_brake_allow_objects_only = true;
     gs_hlod_route_exit::BrakeCause hlod_brake_latch_cause = gs_hlod_route_exit::BrakeCause::COUNT;
     uint32_t hlod_brake_latch_streak = 0;
-    uint64_t hlod_brake_latch_next_frame = 0;
+    gs_hlod_route_clock::RouteAttempt hlod_brake_latch_retry_at;
     uint64_t hlod_brake_latch_key = 0;
-    uint64_t hlod_brake_latch_attempts = 0;
+    // The publication attempts of this route: the clock of every wait above and of the pending candidate's poll.
+    gs_hlod_route_clock::RouteClock hlod_route_clock;
     uint64_t hlod_brake_retry_skipped_frames = 0;
     uint64_t hlod_brake_retry_attempts = 0;
     // Review S1 (PR #1677): publication attempts that ran a candidate attempt (past the hold and the backoff wait), latch key
@@ -411,15 +413,15 @@ struct ResourceState {
     uint64_t hlod_repriced_reserve_g = 0;
     // Review H1 (PR #1677 round 1): a re-priced pool is priced against G minus all the route's bytes, the bundle it released
     // (retiring) included, so it is small. Once that retire window has passed (the RenderingDevice frame index of the re-pricing
-    // plus its frame delay), one rebuild beside it refines the pool when that frees more than 5 % of G. UINT64_MAX: none pending.
-    uint64_t hlod_repriced_refine_frame = UINT64_MAX;
+    // plus its frame delay), one rebuild beside it refines the pool when that frees more than 5 % of G. Unset: none pending.
+    gs_hlod_route_clock::DeviceFrame hlod_repriced_refine_frame;
     uint64_t hlod_repriced_refines = 0; // Refinement rebuilds started (render stats hlod_repriced_refines).
     uint64_t hlod_repriced_root_prime_usec_last = 0, hlod_repriced_root_prime_usec_max = 0; // Review P-M1: the synchronous root's cost.
     Vector2i hlod_requested_view_size; // Review P-H2: the size the last provisioned frame asked for (a backoff latch key).
     // Review H2 (PR #1677 round 1, scope): F prices one route view. A second view of another size provisioned in the same
     // RenderingServer frame (the compositor's frame number) is counted (render stats hlod_route_multi_view_frames) and warned once
     // by name; multi-view pricing is a follow-up.
-    uint64_t hlod_requested_view_server_frame = UINT64_MAX;
+    gs_hlod_route_clock::ServerFrame hlod_requested_view_server_frame;
     uint64_t hlod_route_multi_view_frames = 0;
     // Lane G (audit A2-3): the last publication attempt held the frame for FRAME_OVER_BUDGET. Read by the main view
     // (prepare_hlod_frame) and the light views (hlod_light_view_physical_budget) of the frame that publication drew; reset by
@@ -565,7 +567,7 @@ struct ResourceState {
     // Codex F3: overlap growths (world demand or objects' estimate) that were attempted and refused by the allocator
     // (pre-flight, sorter build, buffers, grow backoff); the storage stayed as it was. Cumulative. Render thread only.
     uint64_t hlod_overlap_growth_failures = 0;
-    uint64_t hlod_instance_view_frame = 0; // Renderer frame counter of the view these counters describe.
+    gs_hlod_route_clock::RendererFrame hlod_instance_view_frame{ 0 }; // Renderer frame counter of the view these counters describe.
     LocalVector<DrawnNodeGPU> hlod_instance_draws; // Scratch: this view's instance records (also drawn by an idle bundle).
     // Splat shadow casters (#1095, #1163; renderer/hlod_shadow_caster_plan.h). The record names the draw list the last
     // main view uploaded: the world cut plus the admitted objects, or (an idle streamed world) the objects alone. It is
@@ -600,7 +602,7 @@ struct ResourceState {
         uint64_t viewport = 0;
         uint64_t light = 0;
         uint32_t cascade = 0;
-        uint64_t server_frame = UINT64_MAX;
+        gs_hlod_route_clock::ServerFrame server_frame;
         uint64_t bundle_builds = 0;
         uint64_t origin_revision = 0;
         uint64_t draw_generation = 0; // ViewResult::draw_generation: the cut's own generation.
@@ -634,7 +636,7 @@ struct ResourceState {
 #endif
     // Lifetime and last-frame counters of the light views (render stats hlod_light_view_*). Render thread only.
     struct HlodLightViewStats {
-        uint64_t server_frame = UINT64_MAX; // RS frame of the last commit.
+        gs_hlod_route_clock::ServerFrame server_frame; // RS frame of the last commit.
         uint32_t views = 0, ready = 0, loading = 0, refused = 0; // Last commit.
         uint32_t budget_bound = 0; // Last commit: cascades the light's shared caps held coarse.
         uint64_t records = 0, record_splats = 0; // Last commit, summed over its cascades.

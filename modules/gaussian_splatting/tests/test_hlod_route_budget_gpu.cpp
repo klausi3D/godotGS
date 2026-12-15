@@ -1204,7 +1204,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	auto &state = renderer->get_resource_state();
 	const uint64_t over = state.hlod_frame_over_budget_frames;
 	const uint64_t held = state.hlod_frame_over_budget_held_frames;
-	state.hlod_route_ledger.retire_bytes(state.hlod_budget_g_bytes, rd->get_captured_timestamps_frame());
+	state.hlod_route_ledger.retire_bytes(state.hlod_budget_g_bytes, gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame()));
 	const FrameLight light = render_frame(scene.tree, renderer, target, view);
 	CHECK_MESSAGE(state.hlod_frame_over_budget_frames == over + 1, "over-budget frames +", state.hlod_frame_over_budget_frames - over);
 	CHECK_MESSAGE(state.hlod_frame_over_budget_held_frames == held + 1, "held +", state.hlod_frame_over_budget_held_frames - held,
@@ -1706,12 +1706,12 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	MESSAGE("scratch once: G ", g, ", W ", state.hlod_budget_classes.w, ", fixed scratch ", fixed, ", F ", state.hlod_budget_classes.f, " (probe F ", first_load.f, ")");
 	View view(target);
 	const uint64_t builds_before = state.hlod_bundle_builds;
-	const uint64_t attempts_before = state.hlod_brake_latch_attempts;
+	const uint64_t attempts_before = state.hlod_route_clock.attempts();
 	const String failure = pump_until_active(scene.tree, renderer, view);
 	// Review P-H2 (PR #1677 round 1): whatever the outcome, the attempts back off; a latch released by the attempt's own grid
 	// release rebuilt the bundle on every attempt (7304 builds in 10 s).
 	const uint64_t builds = state.hlod_bundle_builds - builds_before;
-	const uint64_t attempts = state.hlod_brake_latch_attempts - attempts_before;
+	const uint64_t attempts = state.hlod_route_clock.attempts() - attempts_before;
 	uint64_t bound = 2;
 	for (uint64_t span = 1; span < attempts; span <<= 1u) { ++bound; }
 	MESSAGE("scratch once: ", builds, " bundle builds in ", attempts, " publication attempts (bound ", bound, ")");
@@ -1762,7 +1762,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	// to 0 and braked to 1 in every attempt, counted 1 candidate in 64 frames). A frame the latch waits, or a hold, is none.
 	const auto run_phase = [&](int64_t p_limit) {
 		Series series;
-		const uint64_t publications = state.hlod_brake_latch_attempts;
+		const uint64_t publications = state.hlod_route_clock.attempts();
 		const uint64_t phase_builds = state.hlod_bundle_builds;
 		const uint64_t candidates = state.hlod_brake_candidate_attempts;
 		renderer->test_set_hlod_route_limit_override(p_limit);
@@ -1773,7 +1773,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			series.max_streak = MAX(series.max_streak, state.hlod_brake_latch_streak);
 		}
 		series.candidates = state.hlod_brake_candidate_attempts - candidates;
-		series.publications = state.hlod_brake_latch_attempts - publications;
+		series.publications = state.hlod_route_clock.attempts() - publications;
 		series.builds = state.hlod_bundle_builds - phase_builds;
 		return series;
 	};
@@ -2366,10 +2366,10 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	}
 	const String back = pump_until_active(scene.tree, renderer, view);
 	if (!back.is_empty()) { FAIL(back); return; }
-	REQUIRE_MESSAGE(renderer->get_frame_state().frame_counter != state.hlod_brake_latch_attempts, "premise: the renderer frame ",
-			renderer->get_frame_state().frame_counter, " and the publication attempt ", state.hlod_brake_latch_attempts, " did not come apart");
+	REQUIRE_MESSAGE(renderer->get_frame_state().frame_counter != state.hlod_route_clock.attempts(), "premise: the renderer frame ",
+			renderer->get_frame_state().frame_counter, " and the publication attempt ", state.hlod_route_clock.attempts(), " did not come apart");
 	const uint64_t held = state.hlod_frame_over_budget_held_frames;
-	state.hlod_route_ledger.retire_bytes(state.hlod_budget_g_bytes, rd->get_captured_timestamps_frame());
+	state.hlod_route_ledger.retire_bytes(state.hlod_budget_g_bytes, gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame()));
 	const uint64_t retiring = state.hlod_route_ledger.retiring_bytes();
 	REQUIRE_MESSAGE(retiring > 0, "premise: no retiring bytes were injected");
 	// Control: the last publication did not hold; the retiring bytes are held against its light views.
@@ -2387,7 +2387,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	const uint64_t held_budget = renderer->hlod_light_view_physical_budget();
 	MESSAGE("light-view budget: held ", held_budget, " B, expected ", expected, " B (headroom ", state.device_vram_ledger.headroom(), " B, retiring ",
 			state.hlod_route_ledger.retiring_bytes(), " B); renderer frame ", renderer->get_frame_state().frame_counter, ", publication attempt ",
-			state.hlod_brake_latch_attempts);
+			state.hlod_route_clock.attempts());
 	CHECK_MESSAGE(held_budget == expected, "the light views of the held frame selected against ", held_budget, " B, the main view against ", expected, " B");
 	advance_device_frame();
 }
@@ -2421,7 +2421,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	for (int i = 0; i < FRAMES; ++i) { render_frame(scene.tree, renderer, target, view); }
 	// Measured: the same limit, the object moving in every frame.
 	renderer->test_set_hlod_route_limit_override(int64_t(state.hlod_route_ledger.live_bytes()) - 1);
-	const uint64_t publications = state.hlod_brake_latch_attempts;
+	const uint64_t publications = state.hlod_route_clock.attempts();
 	const uint64_t candidates = state.hlod_brake_candidate_attempts;
 	const uint64_t brakes = state.hlod_emergency_brake_frames;
 	const uint64_t generation = director->get_instance_generation_for_renderer(renderer.ptr());
@@ -2431,7 +2431,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		render_frame(scene.tree, renderer, target, view);
 		max_streak = MAX(max_streak, state.hlod_brake_latch_streak);
 	}
-	const uint64_t series_publications = state.hlod_brake_latch_attempts - publications;
+	const uint64_t series_publications = state.hlod_route_clock.attempts() - publications;
 	const uint64_t series_candidates = state.hlod_brake_candidate_attempts - candidates;
 	MESSAGE("moving object under a standing brake: ", series_candidates, " candidate attempts in ", series_publications, " publication attempts (bound ",
 			backoff_log2_bound(series_publications), "), brakes +", state.hlod_emergency_brake_frames - brakes, ", streak max ", max_streak, ", brake ",
@@ -2443,6 +2443,54 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			state.hlod_reason, ")");
 	CHECK_MESSAGE(series_candidates <= backoff_log2_bound(series_publications), series_candidates, " candidate attempts in ", series_publications,
 			" publication attempts while the object moved (the backoff allows ", backoff_log2_bound(series_publications), ")");
+}
+
+// PR 1.1 (renderer/hlod_route_clock.h): the brake latch waits in publication attempts, one per main view. Two views per frame
+// wait the same numbers of attempts (1, 2, 4 ...) as one view, so half the frames; that is unchanged by the typed clock. A
+// wait may end at its due attempt, never before it.
+// Mutation: the due attempt measured in frame_counter (it stands still through the empty brake). Red: no second candidate.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the brake backoff waits the same attempts with one and with two views per frame") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	for (const int views : { 1, 2 }) {
+		Scene scene(false);
+		scene.add_world(wall_world());
+		Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+		View view(target);
+		const String failure = pump_until_active(scene.tree, renderer, view);
+		if (!failure.is_empty()) { FAIL(views, " views: ", failure); return; }
+		const auto &state = renderer->get_resource_state();
+		struct Disarm {
+			Ref<GaussianSplatRenderer> renderer;
+			~Disarm() { renderer->test_set_hlod_publication_failure(0); }
+		} disarm{ renderer };
+		// The replacement world's candidate fails its sort allocation in every attempt: nothing to hold, every brake is empty.
+		renderer->test_set_hlod_publication_failure(1);
+		scene.remove_world();
+		scene.add_world(wall_world());
+		if (scene.renderer() != renderer) { FAIL("the replacement world obtained another renderer"); return; }
+		constexpr int FRAMES = 64;
+		const uint64_t first_attempt = state.hlod_route_clock.attempts();
+		LocalVector<uint64_t> candidates; // The attempts that tried a candidate.
+		for (int i = 0; i < FRAMES; ++i) {
+			scene.tree->process(0.0);
+			for (int v = 0; v < views; ++v) {
+				const uint64_t before = state.hlod_brake_candidate_attempts;
+				renderer->render_scene_instance(&view.render);
+				if (state.hlod_brake_candidate_attempts != before) { candidates.push_back(state.hlod_route_clock.attempts()); }
+			}
+			advance_device_frame();
+		}
+		CHECK_MESSAGE(state.hlod_route_clock.attempts() - first_attempt == uint64_t(FRAMES * views), "one attempt per view and frame");
+		String gaps;
+		for (uint32_t i = 1; i < candidates.size(); ++i) {
+			gaps += vformat("%d ", int64_t(candidates[i] - candidates[i - 1]));
+			CHECK_MESSAGE(candidates[i] - candidates[i - 1] == uint64_t(gs_hlod_budget::brake_backoff_frames(i)), views, " views: wait ", i, " took ",
+					candidates[i] - candidates[i - 1], " attempts, the backoff is ", gs_hlod_budget::brake_backoff_frames(i));
+		}
+		MESSAGE("brake backoff, ", views, " views: waits ", gaps, "attempts in ", FRAMES, " frames");
+		CHECK_MESSAGE(candidates.size() >= 6u, views, " views: only ", candidates.size(), " candidate attempts in ", FRAMES * views, " attempts");
+	}
 }
 
 // Lane G item 4 (audit Codex-4): G binds a scene of node instances only. A fresh renderer with no world read G from

@@ -2084,7 +2084,7 @@ void GaussianSplatRenderer::release_hlod_resources(bool p_renderer_teardown) {
 }
 
 // Every HLOD bundle build records why it happened and when (render stats hlod_last_rebuild_reason / _frame).
-static void hlod_record_bundle_build(GaussianRenderFacadeState::ResourceState &r_state, uint64_t p_frame) {
+static void hlod_record_bundle_build(GaussianRenderFacadeState::ResourceState &r_state, gs_hlod_route_clock::RendererFrame p_frame) {
     r_state.hlod_last_rebuild_reason = r_state.hlod_pending_rebuild_reason.is_empty() ? String("no_prepared_bundle")
             : r_state.hlod_pending_rebuild_reason;
     r_state.hlod_pending_rebuild_reason = String();
@@ -2221,8 +2221,8 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     if (!fits) { return resources_changed("memory_fit"); }
     // Review H1 (PR #1677 round 1): a pool re-priced next to its released (retiring) bundle is refined once that bundle is gone,
     // by one rebuild beside it, when the reserve it was priced with exceeds the route's bytes now by more than 5 % of G.
-    if (streaming && state.hlod_repriced_refine_frame != UINT64_MAX && state.hlod_repriced_reserve_g == limit &&
-            RouteOwnedLedger::retire_expired(state.hlod_repriced_refine_frame, rd->get_captured_timestamps_frame(), rd->get_frame_delay() + 1u) &&
+    if (streaming && state.hlod_repriced_refine_frame.is_set() && state.hlod_repriced_reserve_g == limit &&
+            RouteOwnedLedger::retire_expired(state.hlod_repriced_refine_frame, gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame()), rd->get_frame_delay() + 1u) &&
             state.hlod_repriced_reserve_bytes != UINT64_MAX &&
             state.hlod_repriced_reserve_bytes > gs_hlod_budget::sat_add(state.hlod_route_ledger.total(), limit / 100u * gs_hlod_budget::MARGIN_PERCENT)) {
         return resources_changed("repriced_refine");
@@ -2463,7 +2463,7 @@ static constexpr uint64_t HLOD_REPRICED_ROOT_MAX_USEC = 50000;
 // PR-11a-3c1 (ADR section 13.1): refuses, as whole assets, the assets of p_candidate that the prepared bundle does not pack
 // (the ones this registration adds) with p_key, for the director asset generation of now. Their instances are reported by
 // get_hlod_instance_refusal(). False when the candidate adds no asset (nothing can be refused; the caller rebuilds).
-// PR-11a-3c1 (review M2): the longest wait between two admission retries of one refused object set, in frames.
+// PR-11a-3c1 (review M2): the longest wait between two admission retries of one refused object set, in publication attempts.
 static constexpr uint32_t HLOD_ADMISSION_BACKOFF_MAX_FRAMES = 240;
 
 static bool hlod_refuse_new_objects(GaussianSplatRenderer *p_renderer, const GaussianSplatSceneDirector *p_director,
@@ -2494,7 +2494,8 @@ static bool hlod_refuse_new_objects(GaussianSplatRenderer *p_renderer, const Gau
     const uint32_t settle = (rd ? rd->get_frame_delay() : 0u) + 1u;
     state.hlod_admission_backoff_frames = retry ? MIN(MAX(settle, state.hlod_admission_backoff_frames * 2u), HLOD_ADMISSION_BACKOFF_MAX_FRAMES)
                                                 : settle;
-    state.hlod_admission_retry_frame = p_renderer->get_frame_state().frame_counter + state.hlod_admission_backoff_frames;
+    // In publication attempts, not renderer frames: those stand still while the route draws nothing (hlod_route_clock.h).
+    state.hlod_admission_retry_at = state.hlod_route_clock.now().after(state.hlod_admission_backoff_frames);
     state.hlod_admission_refusal_holding = true;
     {
         MutexLock lock(state.hlod_instance_refusal_mutex);
@@ -2729,7 +2730,7 @@ uint64_t GaussianSplatRenderer::hlod_row_generation(const GaussianSplatSceneDire
 }
 
 // PR-11a-3c1: the director asset ids held out of the route's admitted set. Refused assets (review M2: only until their
-// retry frame, hlod_admission_retry_frame) and the assets a pending candidate adds (review B1: while it is prepared next to
+// retry is due, hlod_admission_retry_at) and the assets a pending candidate adds (review B1: while it is prepared next to
 // the kept bundle). Both only at the director asset generation they were held out at; any other generation admits them.
 static bool hlod_pending_holds_out(const GaussianRenderFacadeState::ResourceState &p_state, uint64_t p_raw) {
     const auto &pending = p_state.hlod_pending_candidate;
@@ -3219,7 +3220,7 @@ void GaussianSplatRenderer::apply_hlod_world_admission(const Ref<GaussianSplatHl
     auto &state = get_resource_state();
     state.hlod_world_admission = p_snapshot.is_valid() ? p_decision.kind : WorldAdmission::UNKNOWN;
     state.hlod_repriced_reserve_g = 0; // A re-priced reserve belongs to the world it was measured for.
-    state.hlod_repriced_refine_frame = UINT64_MAX;
+    state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame();
     state.hlod_budget_classes = p_decision.classes;
     state.hlod_budget_pool_stride_bytes = p_decision.pool_stride_bytes;
     state.hlod_budget_pool_scratch_bytes_per_record = p_decision.pool_scratch_bytes_per_record;
@@ -3826,8 +3827,9 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
         // again and writes the next index early, so two consecutive frames could share it (PR #1677 GPU CI, run 49033485641).
         // Without a live server (host tests) the frame is unknown and no view is compared.
         RendererCompositor *frame_compositor = RenderingServer::get_singleton() ? RSG::rasterizer : nullptr;
-        const uint64_t server_frame = frame_compositor ? frame_compositor->get_frame_number() : UINT64_MAX;
-        if (server_frame != UINT64_MAX && server_frame == state.hlod_requested_view_server_frame && requested != state.hlod_requested_view_size) {
+        const gs_hlod_route_clock::ServerFrame server_frame = frame_compositor
+                ? gs_hlod_route_clock::ServerFrame(frame_compositor->get_frame_number()) : gs_hlod_route_clock::ServerFrame();
+        if (server_frame.is_set() && server_frame == state.hlod_requested_view_server_frame && requested != state.hlod_requested_view_size) {
             ++state.hlod_route_multi_view_frames;
             WARN_PRINT_ONCE("[GaussianSplatRenderer] hlod_route_multi_view_unpriced: a second HLOD route view of another size draws in the same "
                             "frame. The route budget G prices one view (multi-view pricing is a follow-up); the views share one tile grid and "
@@ -3935,6 +3937,8 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
 GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlod_resident_contract(String &r_reason) {
     using gs_hlod_route_exit::Outcome;
     auto &state = get_resource_state();
+    // One attempt, whatever it draws: every wait of the route counts these, so it also ends through frames that draw nothing.
+    const gs_hlod_route_clock::RouteAttempt attempt_now = state.hlod_route_clock.begin_attempt();
     if (hlod_shadow_colour_refused()) {
         state.hlod_reason = "hlod_shadow_rows_contract_changed_within_frame";
         r_reason = state.hlod_reason;
@@ -3995,7 +3999,6 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // that draws nothing skips the renderer frame (gaussian_splat_renderer.cpp, the resident skip), so frame_counter stands
     // still while the latch repeats an empty brake, and a wait measured in it never ended (a world refused once stayed dark
     // for good). The engine's frame counters are not read here (one place measures frame pacing, #1084).
-    const uint64_t latch_clock = ++state.hlod_brake_latch_attempts;
     // Review M2 / H1 (PR #1677 round 1): the hold comes before the backoff. It is no candidate attempt: the route's live bytes
     // fit G and the excess retires within the frame delay (after a re-pricing released its bundle, for one), so the frame draws
     // with what it holds and the latch is neither consulted nor changed; a hold restarted the backoff of the brake after it.
@@ -4016,7 +4019,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 owned < g / 100u * (100u - gs_hlod_budget::MARGIN_PERCENT);
         if (latch_key != state.hlod_brake_latch_key || fell) {
             state.hlod_brake_latch_streak = 0;
-        } else if (latch_clock < state.hlod_brake_latch_next_frame) {
+        } else if (attempt_now < state.hlod_brake_latch_retry_at) {
             // Waiting: the same brake again, without a new candidate attempt.
             ++state.hlod_brake_retry_skipped_frames;
             // A repeated FRAME_OVER_BUDGET hold draws with what it holds, as the first one did (prepare_hlod_frame).
@@ -4057,7 +4060,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         state.hlod_brake_latch_streak = state.hlod_brake_latch_cause == state.hlod_last_brake_cause ? state.hlod_brake_latch_streak + 1u : 1u;
         state.hlod_brake_latch_cause = state.hlod_last_brake_cause;
         state.hlod_brake_latch_key = latch_key;
-        state.hlod_brake_latch_next_frame = latch_clock + gs_hlod_budget::brake_backoff_frames(state.hlod_brake_latch_streak);
+        state.hlod_brake_latch_retry_at = attempt_now.after(gs_hlod_budget::brake_backoff_frames(state.hlod_brake_latch_streak));
         return p_result;
     };
     // PR-11a-3c4 (C-B3): the route's own bytes over G at publication. p_allow_hold = route-owned live bytes <= G: the brake
@@ -4106,10 +4109,13 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     auto *director = GaussianSplatSceneDirector::get_singleton();
     const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;
     // PR-11a-3c1: an admission refusal belongs to the director asset generation it was made at; a new generation starts over.
-    // Within it, the refusal is retried from hlod_admission_retry_frame (review M2) and kept until an admission succeeds, so a
-    // refused retry backs off.
+    // Within it, the refusal is retried from hlod_admission_retry_at (review M2) and kept until an admission succeeds, so a
+    // refused retry backs off. The wait ages through frames that draw nothing; the retry itself waits for a frame that can
+    // draw: a frame without a render target ends below (NO_RENDER_TARGET) and would release the kept bundle for a candidate
+    // it never builds.
     // The retry is latched here, at the publication, so a contract never changes between a frame's publication and its views.
-    if (state.hlod_admission_refusal_holding && get_frame_state().frame_counter >= state.hlod_admission_retry_frame) {
+    const bool undrawable = state.hlod_frame_without_render_target && input.is_valid() && !input->is_paged();
+    if (state.hlod_admission_refusal_holding && !undrawable && state.hlod_route_clock.now() >= state.hlod_admission_retry_at) {
         state.hlod_admission_refusal_holding = false;
     }
     if (!state.hlod_admission_refused_assets.is_empty() && director &&
@@ -4146,7 +4152,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // PR-11a-3c2: the admission of this world fixes its splat reserve (the capacity the bundle was built for).
         if (p_candidate.snapshot.is_valid()) { hlod_latch_splat_reserve(p_candidate.relative_capacity, uint64_t(p_candidate.snapshot->get_instance_id())); }
         ++state.hlod_bundle_builds;
-        hlod_record_bundle_build(state, get_frame_state().frame_counter);
+        hlod_record_bundle_build(state, gs_hlod_route_clock::RendererFrame(get_frame_state().frame_counter));
         state.hlod_grading_generation = p_candidate.grading_generation;
         state.hlod_prepared_owner_key = p_candidate.owner_key;
         state.hlod_position_bits = p_candidate.position_bits;
@@ -4160,12 +4166,13 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             state.hlod_instance_admission_refused_keys.clear();
         }
     };
-    // Polls the pending candidate's root once per frame: requests it and reaps finished jobs, never waits (review B1).
+    // Polls the pending candidate's root once per publication attempt (also in one that draws nothing): requests it and reaps
+    // finished jobs, never waits (review B1).
     const auto poll_pending_candidate = [&]() {
         auto &pending = state.hlod_pending_candidate;
-        const uint64_t frame = get_frame_state().frame_counter;
-        if (!pending.active || pending.streamer.is_null() || pending.polled_frame == frame) { return; }
-        pending.polled_frame = frame;
+        const gs_hlod_route_clock::RouteAttempt now = state.hlod_route_clock.now();
+        if (!pending.active || pending.streamer.is_null() || pending.polled_at == now) { return; }
+        pending.polled_at = now;
         ++pending.frames;
 #ifdef TESTS_ENABLED
         const bool hold = state.hlod_test_hold_candidate_workers.load(std::memory_order_acquire);
@@ -4214,7 +4221,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             if (!pending.streamer->is_root_resident()) { ++state.hlod_candidate_root_prime_failures; }
             PendingCandidate candidate = std::move(pending);
             pending = PendingCandidate();
-            state.hlod_candidate_root_prime_usec_last = OS::get_singleton()->get_ticks_usec() - candidate.start_usec;
+            state.hlod_candidate_root_prime_usec_last = gs_hlod_route_clock::WallTime(OS::get_singleton()->get_ticks_usec()).since(candidate.start_usec);
             state.hlod_candidate_root_prime_usec_max = MAX(state.hlod_candidate_root_prime_usec_max, state.hlod_candidate_root_prime_usec_last);
             state.hlod_candidate_root_prime_frames_last = candidate.frames;
             state.hlod_candidate_root_prime_frames_max = MAX(state.hlod_candidate_root_prime_frames_max, candidate.frames);
@@ -4657,8 +4664,8 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 // applied, so the contract check prices the same pool (hlod_applied_pool_reserve).
                 frame_reserve = frame_reserve == UINT64_MAX ? device_bytes : MAX(frame_reserve, device_bytes);
                 state.hlod_repriced_reserve_bytes = frame_reserve;
-                if (state.hlod_repriced_refine_frame != UINT64_MAX) {
-                    state.hlod_repriced_refine_frame = UINT64_MAX;
+                if (state.hlod_repriced_refine_frame.is_set()) {
+                    state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame();
                     ++state.hlod_repriced_refines;
                 }
             }
@@ -4923,9 +4930,9 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         candidate.position_bits = position_bits;
         candidate.scale_bits = scale_bits;
         candidate.quantize_scales = quantize_scales;
-        candidate.start_usec = OS::get_singleton()->get_ticks_usec();
+        candidate.start_usec = gs_hlod_route_clock::WallTime(OS::get_singleton()->get_ticks_usec());
         candidate.rebuild_reason = state.hlod_pending_rebuild_reason;
-        state.hlod_candidate_build_usec_last = candidate.start_usec - candidate_start;
+        state.hlod_candidate_build_usec_last = candidate.start_usec.since(gs_hlod_route_clock::WallTime(candidate_start));
         // PR-11a-3c1 (ADR section 13.1, review B1): a streamed candidate starts with an empty atlas, so committing it now would
         // leave the world absent until its root loads. When the kept bundle can keep drawing (the rebuild only adds objects,
         // which are held out of the admitted set meanwhile), the candidate waits next to it, is polled once per frame and is
@@ -4977,7 +4984,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             state.hlod_repriced_root_prime_usec_max = MAX(state.hlod_repriced_root_prime_usec_max, state.hlod_repriced_root_prime_usec_last);
         }
         // Review H1: the pool was priced beside the retiring bundle; refined once that has retired (hlod_prepared_contract_change).
-        if (streaming && state.hlod_frame_over_budget_repricing) { state.hlod_repriced_refine_frame = rd->get_captured_timestamps_frame(); }
+        if (streaming && state.hlod_frame_over_budget_repricing) { state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame()); }
         // Only now replace complete old bundles, the one kept for this rebuild included (PR-11a-3c1). No candidate wrote any
         // old RID.
         rebuild_beside = false;
@@ -5330,7 +5337,7 @@ int GaussianSplatRenderer::try_publish_hlod_objects_only_contract(String &r_reas
         state.hlod_objects_only_margin_bytes_max = MAX(state.hlod_objects_only_margin_bytes_max, candidate_bytes);
     }
     ++state.hlod_bundle_builds;
-    hlod_record_bundle_build(state, get_frame_state().frame_counter);
+    hlod_record_bundle_build(state, gs_hlod_route_clock::RendererFrame(get_frame_state().frame_counter));
     state.hlod_grading_generation = grading_generation;
     state.hlod_prepared_owner_key = owner_key;
     state.hlod_position_bits = position_bits;
@@ -5442,7 +5449,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         state.hlod_instance_visible_objects = state.hlod_instance_admitted_objects = state.hlod_instance_refused_objects = 0;
         state.hlod_instance_reserve_splats = 0;
         state.hlod_instance_reserve_records = 0.0;
-        state.hlod_instance_view_frame = get_frame_state().frame_counter;
+        state.hlod_instance_view_frame = gs_hlod_route_clock::RendererFrame(get_frame_state().frame_counter);
         // Shadow casters draw only a list an ACTIVE main view uploaded; an idle or refused view rewrites or abandons it.
         state.hlod_shadow_caster_record = gs_shadow_caster::FrameRecord();
         state.hlod_shadow_record_world_drawn = false;
@@ -5956,7 +5963,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     state.hlod_instance_refused_objects = admission.refused.size();
     state.hlod_instance_reserve_splats = admission.splats;
     state.hlod_instance_reserve_records = admission.records;
-    state.hlod_instance_view_frame = get_frame_state().frame_counter;
+    state.hlod_instance_view_frame = gs_hlod_route_clock::RendererFrame(get_frame_state().frame_counter);
     if (!admission.refused.is_empty()) {
         ++state.hlod_instance_reserve_refusal_frames;
         WARN_PRINT_ONCE(vformat("[GaussianSplatRenderer] HLOD route: %d object(s) refused (%s): their reserve exceeds the object share "
@@ -6427,7 +6434,7 @@ bool GaussianSplatRenderer::get_hlod_owned_byte_upper_bound(uint64_t &r_bytes) c
     RenderingServer *rs = RenderingServer::get_singleton();
     if (rs && rs->is_on_render_thread()) {
         const uint64_t start = OS::get_singleton()->get_ticks_usec();
-        const uint64_t frame = rd->get_captured_timestamps_frame();
+        const gs_hlod_route_clock::DeviceFrame frame(rd->get_captured_timestamps_frame());
         if (state.hlod_route_ledger_device != rd->get_device_instance_id()) {
             // Review K-m4: bytes counted on another device are not this one's.
             ledger.clear();
@@ -6471,7 +6478,7 @@ bool GaussianSplatRenderer::get_hlod_owned_byte_upper_bound(uint64_t &r_bytes) c
         state.hlod_route_measure_usec_last = OS::get_singleton()->get_ticks_usec() - start;
         state.hlod_route_measure_usec_max = MAX(state.hlod_route_measure_usec_max, state.hlod_route_measure_usec_last);
         if (state.hlod_route_measure_frame != frame) {
-            if (state.hlod_route_measure_frame != UINT64_MAX) {
+            if (state.hlod_route_measure_frame.is_set()) {
                 state.hlod_route_measure_prev_frame_usec = state.hlod_route_measure_frame_usec;
                 state.hlod_route_measure_prev_frame_calls = state.hlod_route_measure_frame_calls;
                 state.hlod_route_measure_frame_usec_max = MAX(state.hlod_route_measure_frame_usec_max, state.hlod_route_measure_frame_usec);

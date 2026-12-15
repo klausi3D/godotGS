@@ -1988,7 +1988,7 @@ void GaussianSplatRenderer::publish_hlod_shadow_rows_snapshot() {
     snapshot.observed_server_frame = gs_live_rasterizer() ? gs_live_rasterizer()->get_frame_number() : 0;
     snapshot.synced_server_frame = state.hlod_shadow_rows_server_frame;
     snapshot.generation = state.hlod_shadow_rows_generation;
-    snapshot.entry_renderer_frame = state.hlod_instance_view_frame;
+    snapshot.entry_renderer_frame = state.hlod_instance_view_frame.value();
     snapshot.entered = state.hlod_shadow_rows_entered_this_frame_not_cast;
     snapshot.current = hlod_shadow_rows_latched() && state.hlod_shadow_rows_refusal == gs_shadow_caster::Refusal::NONE;
     snapshot.refusal = snapshot.current ? gs_shadow_caster::Refusal::NONE :
