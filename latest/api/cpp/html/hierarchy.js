@@ -709,7 +709,6 @@ var hierarchy =
     [ "GaussianSplatting::SortBenchmarkTimingMetrics", "structGaussianSplatting_1_1SortBenchmarkTimingMetrics.html", null ],
     [ "SortBufferHandles", "structSortBufferHandles.html", null ],
     [ "SorterCapabilities", "structSorterCapabilities.html", null ],
-    [ "SortExternalBufferState", "structSortExternalBufferState.html", null ],
     [ "GaussianSplatting::SortFallbackPolicyDecision", "structGaussianSplatting_1_1SortFallbackPolicyDecision.html", null ],
     [ "SortFrameContext", "structSortFrameContext.html", null ],
     [ "GaussianRenderPerformance::SortFrameMetrics", "structGaussianRenderPerformance_1_1SortFrameMetrics.html", null ],

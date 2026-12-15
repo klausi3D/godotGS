@@ -1,11 +1,5 @@
 var NAVTREEINDEX44 =
 {
-"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a97345d6dfad51e30fb0042e6a101d0c7":[1,0,127,14,9],
-"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#aa02da6c76dd1cf9c88dd5fc1798cb684":[1,0,127,14,2],
-"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#abb34148ece3a57e70dbd0016139edb4f":[1,0,127,14,15],
-"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#abe3efd8a0255bfa522f6b0c7ae941847":[1,0,127,14,17],
-"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ac41f70bd73e4a7506282c7d61089cdb4":[1,0,127,14,4],
-"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ac7b3611b62a1f0b7e90b6136553490e1":[1,0,127,14,1],
 "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ad1bcbaf405344ed7b8591de473d198b7":[1,0,127,14,18],
 "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#add8e6816c13410bed405b9cd96b8aa71":[1,0,127,14,13],
 "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#aed320e52b3f9d34b5b9539a2a1456221":[1,0,127,14,5],
@@ -249,5 +243,11 @@ var NAVTREEINDEX44 =
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationInput.html#ac4a62cb27a70f95d86e4ca42e2048e01":[1,0,9,0,4,2],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationInput.html#ae6afc87476e0e250f79487ea84511112":[0,0,12,0,4,5],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationInput.html#ae6afc87476e0e250f79487ea84511112":[1,0,9,0,4,5],
-"structGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationInput.html#ae8ac73c785736869dcc674455e7dcb85":[0,0,12,0,4,4]
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationInput.html#ae8ac73c785736869dcc674455e7dcb85":[0,0,12,0,4,4],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationInput.html#ae8ac73c785736869dcc674455e7dcb85":[1,0,9,0,4,4],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationRecord.html":[0,0,12,0,5],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationRecord.html":[1,0,9,0,5],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationRecord.html#a9dedbd550243c87b638acf57ea1b131f":[0,0,12,0,5,0],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationRecord.html#a9dedbd550243c87b638acf57ea1b131f":[1,0,9,0,5,0],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationRecord.html#adb00d20f0d2d84882d07a10be49d5245":[0,0,12,0,5,1]
 };

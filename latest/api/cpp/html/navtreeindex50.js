@@ -1,11 +1,5 @@
 var NAVTREEINDEX50 =
 {
-"structGaussianSplatting_1_1TileRenderParams.html#a4f9a5bb4663ea85eed1e7031b4bd084f":[1,0,9,84,66],
-"structGaussianSplatting_1_1TileRenderParams.html#a5055f3e5addeceea196aaf1a63428894":[0,0,12,85,81],
-"structGaussianSplatting_1_1TileRenderParams.html#a5055f3e5addeceea196aaf1a63428894":[1,0,9,84,81],
-"structGaussianSplatting_1_1TileRenderParams.html#a5264f92b04f81558d2bd2d0738e740de":[0,0,12,85,119],
-"structGaussianSplatting_1_1TileRenderParams.html#a5264f92b04f81558d2bd2d0738e740de":[1,0,9,84,119],
-"structGaussianSplatting_1_1TileRenderParams.html#a536e9fd5572950f44bd6d6f2252f8123":[0,0,12,85,21],
 "structGaussianSplatting_1_1TileRenderParams.html#a536e9fd5572950f44bd6d6f2252f8123":[1,0,9,84,21],
 "structGaussianSplatting_1_1TileRenderParams.html#a54e433df066adb27f87250cedc6b1467":[0,0,12,85,78],
 "structGaussianSplatting_1_1TileRenderParams.html#a54e433df066adb27f87250cedc6b1467":[1,0,9,84,78],
@@ -249,5 +243,11 @@ var NAVTREEINDEX50 =
 "structGaussianSplatting_1_1TileRenderStats.html#a655650b11a0e60c45859d14347ff755c":[1,0,9,75,16],
 "structGaussianSplatting_1_1TileRenderStats.html#a65c7378bab3dd656f82c79da67f66bf8":[0,0,12,76,21],
 "structGaussianSplatting_1_1TileRenderStats.html#a65c7378bab3dd656f82c79da67f66bf8":[1,0,9,75,21],
-"structGaussianSplatting_1_1TileRenderStats.html#a6ad1214d835fb89df64b4580dd4f88e1":[0,0,12,76,27]
+"structGaussianSplatting_1_1TileRenderStats.html#a6ad1214d835fb89df64b4580dd4f88e1":[0,0,12,76,27],
+"structGaussianSplatting_1_1TileRenderStats.html#a6ad1214d835fb89df64b4580dd4f88e1":[1,0,9,75,27],
+"structGaussianSplatting_1_1TileRenderStats.html#a73322634dbce0dcbb372fe0fd1c095b4":[0,0,12,76,4],
+"structGaussianSplatting_1_1TileRenderStats.html#a73322634dbce0dcbb372fe0fd1c095b4":[1,0,9,75,4],
+"structGaussianSplatting_1_1TileRenderStats.html#a918ded0bd8b20ca1e96f312c2e4ff956":[0,0,12,76,33],
+"structGaussianSplatting_1_1TileRenderStats.html#a918ded0bd8b20ca1e96f312c2e4ff956":[1,0,9,75,33],
+"structGaussianSplatting_1_1TileRenderStats.html#a938ead27ae3e51daf5d4733ad7aa57c4":[0,0,12,76,15]
 };

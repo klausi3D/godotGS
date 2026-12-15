@@ -1,11 +1,5 @@
 var NAVTREEINDEX52 =
 {
-"structGaussianSplatting_1_1TileShaderResources.html#ab25669927775cbb7338d5689fc526aa4":[1,0,9,60,28],
-"structGaussianSplatting_1_1TileShaderResources.html#aceb7256053222b357d137436a7b71069":[0,0,12,61,36],
-"structGaussianSplatting_1_1TileShaderResources.html#aceb7256053222b357d137436a7b71069":[1,0,9,60,36],
-"structGaussianSplatting_1_1TileShaderResources.html#ad04aaf88160da530fa4c1644475d8ebd":[0,0,12,61,15],
-"structGaussianSplatting_1_1TileShaderResources.html#ad04aaf88160da530fa4c1644475d8ebd":[1,0,9,60,15],
-"structGaussianSplatting_1_1TileShaderResources.html#ad5a13034f5708f5062afed77d3a65cd1":[0,0,12,61,21],
 "structGaussianSplatting_1_1TileShaderResources.html#ad5a13034f5708f5062afed77d3a65cd1":[1,0,9,60,21],
 "structGaussianSplatting_1_1TileShaderResources.html#ad7571668b200065585e97c19ff17c317":[0,0,12,61,30],
 "structGaussianSplatting_1_1TileShaderResources.html#ad7571668b200065585e97c19ff17c317":[1,0,9,60,30],
@@ -249,5 +243,11 @@ var NAVTREEINDEX52 =
 "structGaussianStreamingTypes_1_1AssetRegistryState.html#aed7d378ef2fe551c3ad3a7830e2f88b0":[1,0,10,4,6],
 "structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html":[0,0,14,10],
 "structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html":[1,0,10,10],
-"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a028f1f6c0ea505aebe03341019f6cf1f":[0,0,14,10,4]
+"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a028f1f6c0ea505aebe03341019f6cf1f":[0,0,14,10,4],
+"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a028f1f6c0ea505aebe03341019f6cf1f":[1,0,10,10,4],
+"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a0d1a579740cc1b03411a54081a7297b5":[0,0,14,10,2],
+"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a0d1a579740cc1b03411a54081a7297b5":[1,0,10,10,2],
+"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a1ce855909e8eb7d03658ec59d7901eda":[0,0,14,10,5],
+"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a1ce855909e8eb7d03658ec59d7901eda":[1,0,10,10,5],
+"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a54c7c698e9c8295d2123c7e44cf5d374":[0,0,14,10,1]
 };

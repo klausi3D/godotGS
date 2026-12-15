@@ -1,11 +1,5 @@
 var NAVTREEINDEX48 =
 {
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a724009439da2558006a420453e0b05e6":[1,0,9,80,2],
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a7712d8bce4d33a9a9ce79ec092d37db8":[0,0,12,81,14],
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a7712d8bce4d33a9a9ce79ec092d37db8":[1,0,9,80,14],
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a798446ba6b414a6eb2c93a0c59b9195a":[0,0,12,81,0],
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a798446ba6b414a6eb2c93a0c59b9195a":[1,0,9,80,0],
-"structGaussianSplatting_1_1TileDiagnosticsState.html#a7cca4fb2e163737b39586da0d1a2c90f":[0,0,12,81,40],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a7cca4fb2e163737b39586da0d1a2c90f":[1,0,9,80,40],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a7fa369047bca68e8ae6d225cf5e42258":[0,0,12,81,18],
 "structGaussianSplatting_1_1TileDiagnosticsState.html#a7fa369047bca68e8ae6d225cf5e42258":[1,0,9,80,18],
@@ -249,5 +243,11 @@ var NAVTREEINDEX48 =
 "structGaussianSplatting_1_1TileOrderStatsGPU.html":[1,0,9,48],
 "structGaussianSplatting_1_1TileOrderStatsGPU.html#a1c76c428b260b32b156fe236b7f3a67a":[0,0,12,49,4],
 "structGaussianSplatting_1_1TileOrderStatsGPU.html#a1c76c428b260b32b156fe236b7f3a67a":[1,0,9,48,4],
-"structGaussianSplatting_1_1TileOrderStatsGPU.html#a7702bb6957336013ab49b0824cc9e5c8":[0,0,12,49,3]
+"structGaussianSplatting_1_1TileOrderStatsGPU.html#a7702bb6957336013ab49b0824cc9e5c8":[0,0,12,49,3],
+"structGaussianSplatting_1_1TileOrderStatsGPU.html#a7702bb6957336013ab49b0824cc9e5c8":[1,0,9,48,3],
+"structGaussianSplatting_1_1TileOrderStatsGPU.html#a7d9b7b2f4b99c48973d555138f11c9d9":[0,0,12,49,6],
+"structGaussianSplatting_1_1TileOrderStatsGPU.html#a7d9b7b2f4b99c48973d555138f11c9d9":[1,0,9,48,6],
+"structGaussianSplatting_1_1TileOrderStatsGPU.html#a91ad05d1d1feeab2b382cad908b9840d":[0,0,12,49,5],
+"structGaussianSplatting_1_1TileOrderStatsGPU.html#a91ad05d1d1feeab2b382cad908b9840d":[1,0,9,48,5],
+"structGaussianSplatting_1_1TileOrderStatsGPU.html#a9efccf4d323643a04388a01c96be5e09":[0,0,12,49,1]
 };

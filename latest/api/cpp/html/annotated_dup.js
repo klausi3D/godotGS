@@ -670,7 +670,6 @@ var annotated_dup =
     [ "SHConfig", "structSHConfig.html", "structSHConfig" ],
     [ "SortBufferHandles", "structSortBufferHandles.html", "structSortBufferHandles" ],
     [ "SorterCapabilities", "structSorterCapabilities.html", "structSorterCapabilities" ],
-    [ "SortExternalBufferState", "structSortExternalBufferState.html", "structSortExternalBufferState" ],
     [ "SortFrameContext", "structSortFrameContext.html", "structSortFrameContext" ],
     [ "SortingMetrics", "structSortingMetrics.html", "structSortingMetrics" ],
     [ "SortingMetricsCollector", "classSortingMetricsCollector.html", "classSortingMetricsCollector" ],

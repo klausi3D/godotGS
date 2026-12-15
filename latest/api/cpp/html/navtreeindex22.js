@@ -1,7 +1,5 @@
 var NAVTREEINDEX22 =
 {
-"gaussian__splat__asset_8h_source.html":[2,0,0,0,3,15],
-"gaussian__splat__bake__semantics_8cpp.html":[2,0,0,0,3,16],
 "gaussian__splat__bake__semantics_8h.html":[2,0,0,0,3,17],
 "gaussian__splat__bake__semantics_8h_source.html":[2,0,0,0,3,17],
 "gaussian__splat__bake__volume__3d_8cpp.html":[2,0,0,0,9,0],
@@ -239,15 +237,17 @@ var NAVTREEINDEX22 =
 "gpu__sorting__pipeline_8h.html":[2,0,0,0,5,8],
 "gpu__sorting__pipeline_8h_source.html":[2,0,0,0,5,8],
 "gpu__sorting__pipeline__interfaces_8h.html":[2,0,0,0,5,9],
-"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35ec":[2,0,0,0,5,9,13],
-"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35eca09374ad61dfb958fc8274577327aa19e":[2,0,0,0,5,9,13,5],
-"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35eca35cc6c86bf5cfc254d8708c9561e97b5":[2,0,0,0,5,9,13,8],
-"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35eca555d75fb308aa9e44cb7ee4332d40f9b":[2,0,0,0,5,9,13,10],
-"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35eca6fea10211453b38c2fbd9fd6b091d47c":[2,0,0,0,5,9,13,4],
-"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35eca713d905c6c30ad44d432e4f91c0952db":[2,0,0,0,5,9,13,11],
-"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35eca9a287329c9598465a3d79d783faf6b66":[2,0,0,0,5,9,13,2],
-"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35ecab50339a10e1de285ac99d4c3990b8693":[2,0,0,0,5,9,13,0],
-"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35ecabca10a47d740ed8ac685baefaaaecc88":[2,0,0,0,5,9,13,1],
-"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35ecad37e92613a3b852e829476831beb2872":[2,0,0,0,5,9,13,3],
-"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35ecaeb0b89b81dc9525c531e5cb6fc70d67a":[2,0,0,0,5,9,13,6]
+"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35ec":[2,0,0,0,5,9,12],
+"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35eca09374ad61dfb958fc8274577327aa19e":[2,0,0,0,5,9,12,5],
+"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35eca35cc6c86bf5cfc254d8708c9561e97b5":[2,0,0,0,5,9,12,8],
+"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35eca555d75fb308aa9e44cb7ee4332d40f9b":[2,0,0,0,5,9,12,10],
+"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35eca6fea10211453b38c2fbd9fd6b091d47c":[2,0,0,0,5,9,12,4],
+"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35eca713d905c6c30ad44d432e4f91c0952db":[2,0,0,0,5,9,12,11],
+"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35eca9a287329c9598465a3d79d783faf6b66":[2,0,0,0,5,9,12,2],
+"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35ecab50339a10e1de285ac99d4c3990b8693":[2,0,0,0,5,9,12,0],
+"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35ecabca10a47d740ed8ac685baefaaaecc88":[2,0,0,0,5,9,12,1],
+"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35ecad37e92613a3b852e829476831beb2872":[2,0,0,0,5,9,12,3],
+"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35ecaeb0b89b81dc9525c531e5cb6fc70d67a":[2,0,0,0,5,9,12,6],
+"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35ecaf083c7f17a7110a20b865f9e6c6316ca":[2,0,0,0,5,9,12,9],
+"gpu__sorting__pipeline__interfaces_8h.html#a2d27fa1b59489b674860ec89b86c35ecaf37b4be0ce37e1b3a4c668c5f5c5bf61":[2,0,0,0,5,9,12,7]
 };

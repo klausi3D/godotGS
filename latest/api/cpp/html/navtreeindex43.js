@@ -1,11 +1,5 @@
 var NAVTREEINDEX43 =
 {
-"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#ae26a0337d7b4f18c7474e9b681dded59":[1,0,126,13,0],
-"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#ae6d5c3a4ea87d17dbea02ed67bb9e01d":[1,0,126,13,26],
-"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#aef8f04feb1fc2eb3956582a195e8f66c":[1,0,126,13,24],
-"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#af448e904b6eb975e17565f14d5422e55":[1,0,126,13,8],
-"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#af72c680cf4d933e5d4de9370e7c22b04":[1,0,126,13,33],
-"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#af79e244ada9514a995bb9f2f4f5eeaac":[1,0,126,13,25],
 "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#af9b908b3dcf7f5031827793d8c1ad2ef":[1,0,126,13,36],
 "structGaussianSplatRenderer_1_1PipelineState.html":[1,0,126,0],
 "structGaussianSplatRenderer_1_1PipelineState.html#a099cad178838e482f7e78732e4c57419":[1,0,126,0,3],
@@ -249,5 +243,11 @@ var NAVTREEINDEX43 =
 "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a6157919d62d1aef5650ee3f65db73329":[1,0,127,14,11],
 "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a66cb95931e093c790be25d029413b75e":[1,0,127,14,6],
 "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a8f41b2aebe6b46f089b003f09232e550":[1,0,127,14,10],
-"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a8ffbe7764f061de92775e4a75dbeeb02":[1,0,127,14,8]
+"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a8ffbe7764f061de92775e4a75dbeeb02":[1,0,127,14,8],
+"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a97345d6dfad51e30fb0042e6a101d0c7":[1,0,127,14,9],
+"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#aa02da6c76dd1cf9c88dd5fc1798cb684":[1,0,127,14,2],
+"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#abb34148ece3a57e70dbd0016139edb4f":[1,0,127,14,15],
+"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#abe3efd8a0255bfa522f6b0c7ae941847":[1,0,127,14,17],
+"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ac41f70bd73e4a7506282c7d61089cdb4":[1,0,127,14,4],
+"structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ac7b3611b62a1f0b7e90b6136553490e1":[1,0,127,14,1]
 };

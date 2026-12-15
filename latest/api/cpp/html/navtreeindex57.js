@@ -1,11 +1,5 @@
 var NAVTREEINDEX57 =
 {
-"structOverflowAutoTuneConfig.html#a6b6830a4e1e99c9841e906aed2cccfe4":[1,0,200,1],
-"structOverflowAutoTuneConfig.html#a88fcf09efaf7c757d5dc8e5be55a92ad":[1,0,200,11],
-"structOverflowAutoTuneConfig.html#a9c063f7ec07338a24b2618faeb1126d9":[1,0,200,14],
-"structOverflowAutoTuneConfig.html#aa63495de683a4fdea5b677425721fc84":[1,0,200,7],
-"structOverflowAutoTuneConfig.html#aa7a9706037d02dd3fa20ad1dbd66275c":[1,0,200,3],
-"structOverflowAutoTuneConfig.html#ab16dec73f678cfd09815041866aa7a0d":[1,0,200,10],
 "structOverflowAutoTuneConfig.html#abfdc5f7cdc3341beb9798ce19a5c51bf":[1,0,200,5],
 "structOverflowAutoTuneConfig.html#acd7bfe860668cf83a501b56432717b65":[1,0,200,8],
 "structOverflowAutoTuneConfig.html#acde223be767839927a464e1194c3cfc1":[1,0,200,9],
@@ -249,5 +243,11 @@ var NAVTREEINDEX57 =
 "structQuantizationConfig.html#ad7ab438a6234df1c10e2c948301445af":[1,0,217,0],
 "structRasterDebugCounters.html":[1,0,219],
 "structRasterDebugCounters.html#a129f75263054f0dd267db02df5f169e3":[1,0,219,9],
-"structRasterDebugCounters.html#a261cc00476b361c9523646d574b8413b":[1,0,219,13]
+"structRasterDebugCounters.html#a261cc00476b361c9523646d574b8413b":[1,0,219,13],
+"structRasterDebugCounters.html#a47bb72236eb2ef5685a68233f0bca2ab":[1,0,219,10],
+"structRasterDebugCounters.html#a710e9dd397d971829897fd9f4485dc9e":[1,0,219,4],
+"structRasterDebugCounters.html#a7ef52f3dd75eb13a71f29919c9eabc39":[1,0,219,6],
+"structRasterDebugCounters.html#a981c064cbc6aad6c9ed988e5a2eb3d8b":[1,0,219,7],
+"structRasterDebugCounters.html#a9ae454a3e567c04dfa095213efebfc94":[1,0,219,8],
+"structRasterDebugCounters.html#aa37da77d447591e38b520e0a83b99894":[1,0,219,16]
 };

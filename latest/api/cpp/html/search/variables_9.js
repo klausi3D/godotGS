@@ -39,7 +39,7 @@ var searchData=
   ['index_5fsplit_5fgroups_36',['index_split_groups',['../structGaussianSplatHlodBakeStats.html#ad5bb33f8a0cf94c76c360b148f495cc8',1,'GaussianSplatHlodBakeStats']]],
   ['indexed_37',['indexed',['../structgs__hlod_1_1tiled__bake_1_1PlanNode.html#aff567a6d0f25491e26252bf2238c1fb6',1,'gs_hlod::tiled_bake::PlanNode']]],
   ['indices_38',['indices',['../structStaticChunk.html#ad5eef0884e63900d7019d52de4e2f54e',1,'StaticChunk']]],
-  ['indices_5fbuffer_39',['indices_buffer',['../structSortBufferHandles.html#a4c756813aa2e74fc5db5e6485b42e89f',1,'SortBufferHandles::indices_buffer'],['../structSortExternalBufferState.html#ac4e6be785210d70b6b350552d726bde9',1,'SortExternalBufferState::indices_buffer']]],
+  ['indices_5fbuffer_39',['indices_buffer',['../structSortBufferHandles.html#a4c756813aa2e74fc5db5e6485b42e89f',1,'SortBufferHandles']]],
   ['indirect_5fcount_5fbuffer_40',['indirect_count_buffer',['../structGPUSortingPipeline_1_1InstancePipelineInputs.html#ae9512d7610d0d12c73aeeff31de3e43b',1,'GPUSortingPipeline::InstancePipelineInputs::indirect_count_buffer'],['../structGaussianRenderPipeline_1_1InstancePipelineBuffers.html#a34dbe93776ddfe00b9214010c69e495e',1,'GaussianRenderPipeline::InstancePipelineBuffers::indirect_count_buffer']]],
   ['indirect_5fdispatch_41',['indirect_dispatch',['../structGaussianSplatting_1_1TilePrefixCpuScanResult.html#a22277d335ff8ff4e0299f6e51b1e6867',1,'GaussianSplatting::TilePrefixCpuScanResult']]],
   ['indirect_5fdispatch_5fbuffer_42',['indirect_dispatch_buffer',['../structGaussianSplatting_1_1TileGlobalSortResources.html#a59fe55ea1123625994568cf93730b7d0',1,'GaussianSplatting::TileGlobalSortResources']]],

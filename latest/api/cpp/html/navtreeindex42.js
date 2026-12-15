@@ -1,11 +1,5 @@
 var NAVTREEINDEX42 =
 {
-"structGaussianSplatHlodNode.html#a9cbc32bc18b0cdde7664a22090880c1d":[1,0,103,6],
-"structGaussianSplatHlodNode.html#aa5cb6080edfe9a8d7ac2ecb6a2a6b5c7":[1,0,103,10],
-"structGaussianSplatHlodNode.html#ab391a07ba9403107e7de52467e609a14":[1,0,103,0],
-"structGaussianSplatHlodNode.html#abfcc7708f4b445c269bec146e987997a":[1,0,103,12],
-"structGaussianSplatHlodPagedSource_1_1Info.html":[1,0,104,1],
-"structGaussianSplatHlodPagedSource_1_1Info.html#a149e4fa8b2885d9c447b9bbc0cc5cadd":[1,0,104,1,10],
 "structGaussianSplatHlodPagedSource_1_1Info.html#a1599f1caef39050f62a220d8f0a512cc":[1,0,104,1,13],
 "structGaussianSplatHlodPagedSource_1_1Info.html#a1ed511732f9ac93eb32e7946c5b40a7b":[1,0,104,1,0],
 "structGaussianSplatHlodPagedSource_1_1Info.html#a2ba83c75e0f13382525bee7867ae5e22":[1,0,104,1,2],
@@ -249,5 +243,11 @@ var NAVTREEINDEX42 =
 "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#ac60fbe5ab7f701eb433ed0c10fa5e0d3":[1,0,126,13,16],
 "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#ac99e854b75e014d26c0d725cae320802":[1,0,126,13,18],
 "structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#acf747a5363444b71bcbbfc7660029155":[1,0,126,13,37],
-"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#ad4a5169d2c86436f737cf4f35621bc56":[1,0,126,13,3]
+"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#ad4a5169d2c86436f737cf4f35621bc56":[1,0,126,13,3],
+"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#ae26a0337d7b4f18c7474e9b681dded59":[1,0,126,13,0],
+"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#ae6d5c3a4ea87d17dbea02ed67bb9e01d":[1,0,126,13,26],
+"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#aef8f04feb1fc2eb3956582a195e8f66c":[1,0,126,13,24],
+"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#af448e904b6eb975e17565f14d5422e55":[1,0,126,13,8],
+"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#af72c680cf4d933e5d4de9370e7c22b04":[1,0,126,13,33],
+"structGaussianSplatRenderer_1_1MonitorStreamingSnapshot.html#af79e244ada9514a995bb9f2f4f5eeaac":[1,0,126,13,25]
 };

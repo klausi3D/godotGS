@@ -5447,9 +5447,9 @@ which mutexes or threading rules guard the owner. It exists because leaks such a
 leak and failed-init cascades can only be reasoned about against one ownership map.</p>
 <p>The doc complements:</p>
 <ul>
-<li><a href="https://github.com/klausi3D/godotGS/blob/e97a14372fa5841ebc12d8844c3458ccd08abf57/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/d8bdf308780ebb0ed5e8f64550645dab6efd058f/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
   — subsystem composition and data flow.</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/e97a14372fa5841ebc12d8844c3458ccd08abf57/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/d8bdf308780ebb0ed5e8f64550645dab6efd058f/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
   — VRAM-budget policy and persistent-buffer sizing.</li>
 <li><a href="../stage-first-ownership-inventory/"><code>docs/architecture/stage-first-ownership-inventory.md</code></a>
   — stage-level write ownership for the decomposition work package (#356). That page is a
@@ -5496,8 +5496,7 @@ GaussianSplatRenderer                               renderer/gaussian_splat_rend
 ├── shadow_blit_state (ShadowBlitState)
 ├── render_thread_dispatcher (std::unique_ptr&lt;IRenderThreadDispatcher&gt;)
 ├── resource_orchestrator (RenderResourceOrchestrator)
-│   ├── resource_state (ResourceState)              ── Ref&lt;GPUBufferManager&gt; buffer_manager,
-│   │                                                  deletion_queue, 8 instance-pipeline buffers,
+│   ├── resource_state (ResourceState)              ── deletion_queue, 8 instance-pipeline buffers,
 │   │                                                  5 resident_* contract buffers
 │   └── pipeline_state (GaussianSplatRenderer::PipelineState) ── gaussian_shader(_version/_source)
 ├── data orchestrator (RenderDataOrchestrator)
@@ -5668,7 +5667,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      (<code>shader_source</code>, <code>shader</code>, <code>shader_owner</code>, <code>pipeline_cache</code>, <code>sampler</code>, <code>sampler_owner</code>).
      The shadow output compositor went with the canonical shadow pass (one-route PR-2); since then only a
      test-build forcing control blits a shadow depth.</li>
-<li>In <code>RenderResourceOrchestrator</code>: <code>ResourceState</code>. It holds <code>buffer_manager</code>, the
+<li>In <code>RenderResourceOrchestrator</code>: <code>ResourceState</code>. It holds the
      <code>deletion_queue</code>, eight instance-pipeline buffers (<code>instance_buffer</code>,
      <code>instance_grading_buffer</code>, <code>instance_visible_chunk_buffer</code>, <code>instance_splat_ref_buffer</code>,
      <code>instance_counter_buffer</code>, <code>instance_chunk_dispatch_buffer</code>, <code>instance_indirect_count_buffer</code>,
@@ -5686,11 +5685,10 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      <code>GaussianSplatSceneDirector::RendererLifecycleOwner::create()</code>.</li>
 <li>The constructor eagerly instantiates every <code>SubsystemState</code> sub-owner except <code>rasterizer</code>,
      including <code>device_manager</code>, which it also initializes.</li>
-<li><code>buffer_manager</code> is created in the <code>RenderResourceOrchestrator</code> constructor and
-     <code>memory_stream</code> in the <code>RenderDataOrchestrator</code> constructor.</li>
+<li><code>memory_stream</code> is created in the <code>RenderDataOrchestrator</code> constructor.</li>
 <li><code>tile_renderer_state.renderer</code> and <code>rasterizer</code> are created in
-     <code>RenderResourceOrchestrator::create_gpu_resources_safe()</code>, which also initializes
-     <code>GPUBufferManager</code> under <code>GS_STARTUP_SCOPE("gpu_buffer_manager_init")</code>.</li>
+     <code>RenderResourceOrchestrator::create_gpu_resources_safe()</code>, which also builds the sorter and its
+     sort buffers through <code>refresh_gpu_sorter()</code>.</li>
 <li><strong>Destroyed where:</strong></li>
 <li><code>~GaussianSplatRenderer()</code> runs, in order:<ol>
 <li>Disconnect the ProjectSettings <code>settings_changed</code> handler.</li>
@@ -5721,7 +5719,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      <code>unref()</code> each, in that order.</li>
 <li><code>sorting_pipeline</code>: rebind sink and host context, <code>release_sort_buffers()</code>,
      <code>shutdown()</code>, <code>unref()</code>.</li>
-<li><code>buffer_manager.unref()</code>.</li>
 <li><code>gpu_sorter-&gt;shutdown()</code>, then <code>unref()</code>.</li>
 <li><code>_release_resident_contract_buffers()</code>: frees the five resident contract buffers
      through their recorded owner (an RID with no owner is just nulled), then zeroes the
@@ -5746,9 +5743,8 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 6. <strong>Known leak vectors / open gaps:</strong>
    - If the renderer <code>Ref&lt;&gt;</code> is leaked (for example through a leaked director),
  <code>_teardown_resources()</code> never runs and every sub-owner leaks with it.
-   - When <code>GPUBufferManager</code> initialization fails in <code>create_gpu_resources_safe()</code>, the
- orchestrator only marks <code>buffer_manager_initialized = false</code>. The partial-allocation
- rollback is inside <code>GPUBufferManager::create_buffers()</code>, which calls <code>cleanup_buffers()</code>.</p>
+   - A failed sorter build does not fail <code>create_gpu_resources_safe()</code>: <code>refresh_gpu_sorter()</code> retries
+ it with its own backoff.</p>
 </li>
 </ol>
 <h3 id="renderdevicemanager">RenderDeviceManager<a class="headerlink" href="#renderdevicemanager" title="Permanent link">¶</a></h3>
@@ -5917,10 +5913,9 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <li><code>GPUBufferManager::DeferredDeletionQueue</code> is only a nested type. The manager owns no
      instance of it. The only instance is the renderer's <code>ResourceState::deletion_queue</code>.</li>
 <li><strong>Created where:</strong></li>
-<li>Instantiated in the <code>RenderResourceOrchestrator</code> constructor.</li>
-<li>Initialized by <code>GPUBufferManager::initialize()</code> from
-     <code>RenderResourceOrchestrator::create_gpu_resources_safe()</code>, under
-     <code>gpu_buffer_manager_init</code>. <code>initialize()</code> first cleans up any existing buffers, then calls
+<li>Not by the renderer (#1697): its sort buffers are <code>GPUSortingPipeline</code>'s. Only scripts (ClassDB)
+     and the module's tests instantiate the class.</li>
+<li><code>GPUBufferManager::initialize()</code> first cleans up any existing buffers, then calls
      <code>create_buffers()</code>, which rolls back with <code>cleanup_buffers()</code> on a partial failure.</li>
 <li><strong>Destroyed where:</strong></li>
 <li>
@@ -5933,7 +5928,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <li><code>_reset_state(true)</code>.</li>
 </ol>
 <p>Steps 3 and 4 run under <code>ScopedSubmissionLock</code>.
-   - The renderer drops its reference in <code>_teardown_resources()</code>.
    - <strong>Idempotent:</strong> yes (the <code>_has_allocated_resources()</code> early return).
 5. <strong>Threading / locking:</strong> allocation and free take <code>GaussianSplatManager::ScopedSubmissionLock</code>
    (manager L1).
@@ -6218,10 +6212,6 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <td><code>GaussianSplatRenderer::GaussianSplatRenderer(RenderingDevice *)</code></td>
 </tr>
 <tr>
-<td><code>gpu_buffer_manager_init</code></td>
-<td><code>RenderResourceOrchestrator::create_gpu_resources_safe()</code></td>
-</tr>
-<tr>
 <td><code>sorter_create_variant</code></td>
 <td><code>RadixSort::create_variant()</code></td>
 </tr>
@@ -6302,11 +6292,11 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <ul>
 <li><a href="../stage-first-ownership-inventory/"><code>docs/architecture/stage-first-ownership-inventory.md</code></a>
   — stage-level write ownership for #356 (a 2026-05-20 snapshot).</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/e97a14372fa5841ebc12d8844c3458ccd08abf57/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/d8bdf308780ebb0ed5e8f64550645dab6efd058f/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
   — subsystem map and data flow.</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/e97a14372fa5841ebc12d8844c3458ccd08abf57/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/d8bdf308780ebb0ed5e8f64550645dab6efd058f/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
   — VRAM budget policy and persistent-buffer right-sizing (PR #344).</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/e97a14372fa5841ebc12d8844c3458ccd08abf57/modules/gaussian_splatting/READING_ORDER.md"><code>modules/gaussian_splatting/READING_ORDER.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/d8bdf308780ebb0ed5e8f64550645dab6efd058f/modules/gaussian_splatting/READING_ORDER.md"><code>modules/gaussian_splatting/READING_ORDER.md</code></a>
   — recommended reading sequence for new contributors.</li>
 <li>Related work-package issues and PRs:</li>
 <li><strong>#352</strong>: Renderer Lifetime Proof (this work package). Follow-ups #383, #386, #387, #388
@@ -6336,7 +6326,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-04
+    Source updated: 2026-12-15
   </span>
 
     

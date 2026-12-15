@@ -1,7 +1,6 @@
 var gpu__sorting__pipeline__interfaces_8h =
 [
     [ "SortBufferHandles", "structSortBufferHandles.html", "structSortBufferHandles" ],
-    [ "SortExternalBufferState", "structSortExternalBufferState.html", "structSortExternalBufferState" ],
     [ "SortPublicationPayload", "structSortPublicationPayload.html", "structSortPublicationPayload" ],
     [ "SortRuntimeState", "structSortRuntimeState.html", "structSortRuntimeState" ],
     [ "SortViewContext", "structSortViewContext.html", "structSortViewContext" ],

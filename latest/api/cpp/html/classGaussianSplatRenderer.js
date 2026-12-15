@@ -334,7 +334,6 @@ var classGaussianSplatRenderer =
     [ "get_scene_state", "classGaussianSplatRenderer.html#a4191a69c5a12bb09701d63906e29ae36", null ],
     [ "get_shadow_scenario", "classGaussianSplatRenderer.html#a416428b6a4c68394bb71d6c798a5c235", null ],
     [ "get_solid_coverage_alpha_floor", "classGaussianSplatRenderer.html#a8b85853acb290a861c647a53ec0efeef", null ],
-    [ "get_sort_external_buffer_state", "classGaussianSplatRenderer.html#ae9ebd23bd60364e63cc0f4c4297f3fdf", null ],
     [ "get_sort_metrics_history", "classGaussianSplatRenderer.html#aefb4021346a36fb0ef9909bd00f874b4", null ],
     [ "get_sort_rendering_device", "classGaussianSplatRenderer.html#add324947d9843b167b85ecb6a12e3125", null ],
     [ "get_sort_time_ms", "classGaussianSplatRenderer.html#ab6f429d59aa6a97fc98ec75b24b5ec85", null ],

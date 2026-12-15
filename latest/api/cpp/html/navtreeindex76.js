@@ -1,18 +1,5 @@
 var NAVTREEINDEX76 =
 {
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a692172b1606340edcb16dae271e3a798":[0,0,58,0,5],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a692172b1606340edcb16dae271e3a798":[1,0,41,0,5],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a6e3e71f755929b4f827270c97dcd81f7":[0,0,58,0,8],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a6e3e71f755929b4f827270c97dcd81f7":[1,0,41,0,8],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a998f123c99205e82ea9636478e15b685":[0,0,58,0,1],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a998f123c99205e82ea9636478e15b685":[1,0,41,0,1],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a9c3e8d03c308448e26dd5da9fb6969c6":[0,0,58,0,6],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#a9c3e8d03c308448e26dd5da9fb6969c6":[1,0,41,0,6],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ab93de4773700f295990c10845f8f353a":[0,0,58,0,4],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ab93de4773700f295990c10845f8f353a":[1,0,41,0,4],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ade51e4344dbbea634638c714843e67be":[0,0,58,0,2],
-"structspz_1_1SpzExtensionCoordinateSystemAdobe.html#ade51e4344dbbea634638c714843e67be":[1,0,41,0,2],
-"structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html":[0,0,58,7],
 "structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html":[1,0,41,7],
 "structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#a3d8a9788be95d9dc49a61fde3ee12f81":[0,0,58,7,1],
 "structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#a3d8a9788be95d9dc49a61fde3ee12f81":[1,0,41,7,1],

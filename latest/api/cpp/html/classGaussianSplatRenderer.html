@@ -901,7 +901,6 @@ Internal State Access</h2></td></tr>
 <tr class="memitem:a04551a9de681827b5a145fa8ee90c07e" id="r_a04551a9de681827b5a145fa8ee90c07e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a04551a9de681827b5a145fa8ee90c07e">synchronize_tile_submission</a> (RenderingDevice *p_device, const char *p_context)</td></tr>
 <tr class="memitem:a0d58b724eb7e46c91168956cfbdfa564" id="r_a0d58b724eb7e46c91168956cfbdfa564"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0d58b724eb7e46c91168956cfbdfa564">ensure_sort_rendering_device</a> (const char *p_context) override</td></tr>
 <tr class="memitem:add324947d9843b167b85ecb6a12e3125" id="r_add324947d9843b167b85ecb6a12e3125"><td class="memItemLeft" align="right" valign="top">RenderingDevice *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#add324947d9843b167b85ecb6a12e3125">get_sort_rendering_device</a> () const override</td></tr>
-<tr class="memitem:ae9ebd23bd60364e63cc0f4c4297f3fdf" id="r_ae9ebd23bd60364e63cc0f4c4297f3fdf"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structSortExternalBufferState.html">SortExternalBufferState</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae9ebd23bd60364e63cc0f4c4297f3fdf">get_sort_external_buffer_state</a> () const override</td></tr>
 <tr class="memitem:a83ef700b267504f4ad7dd90bdd3431c6" id="r_a83ef700b267504f4ad7dd90bdd3431c6"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a83ef700b267504f4ad7dd90bdd3431c6">resize_sort_state_byte_vectors</a> (uint32_t p_cpu_capacity, uint32_t p_key_stride_bytes, const char *p_context) override</td></tr>
 <tr class="memitem:a53093a8314ee5ce741ac61686868b614" id="r_a53093a8314ee5ce741ac61686868b614"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a53093a8314ee5ce741ac61686868b614">set_sort_buffer_binding_state</a> (bool p_keys_external, bool p_indices_external, bool p_pipeline_managed, uint32_t p_capacity) override</td></tr>
 <tr class="memitem:afa79f84e5918a042caf421094938947f" id="r_afa79f84e5918a042caf421094938947f"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afa79f84e5918a042caf421094938947f">clear_sort_buffer_binding_state</a> () override</td></tr>
@@ -7499,33 +7498,6 @@ Usage</h2>
   </tr>
 </table>
 </div><div class="memdoc">
-
-</div>
-</div>
-<a id="ae9ebd23bd60364e63cc0f4c4297f3fdf" name="ae9ebd23bd60364e63cc0f4c4297f3fdf"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae9ebd23bd60364e63cc0f4c4297f3fdf">&#9670;&#160;</a></span>get_sort_external_buffer_state()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname"><a class="el" href="structSortExternalBufferState.html">SortExternalBufferState</a> GaussianSplatRenderer::get_sort_external_buffer_state </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel override">override</span><span class="mlabel virtual">virtual</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p>Implements <a class="el" href="classISortBufferHostContext.html#adbd4efe46142c7a3d45bf4a51c00bfe7">ISortBufferHostContext</a>.</p>
 
 </div>
 </div>

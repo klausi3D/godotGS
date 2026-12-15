@@ -1,7 +1,5 @@
 var NAVTREEINDEX24 =
 {
-"lod__config_8h.html#afab55a48724c5469a0acbd0c63b75f63":[2,0,0,0,7,20,17],
-"lod__config_8h_source.html":[2,0,0,0,7,20],
 "logging__config_8h.html":[2,0,0,0,8,4],
 "logging__config_8h_source.html":[2,0,0,0,8,4],
 "module__string__names_8cpp.html":[2,0,0,0,3,67],
@@ -249,5 +247,7 @@ var NAVTREEINDEX24 =
 "namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a1ca67e799d099560930113bcfa1e342a":[0,0,12,0,10],
 "namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a3e14ff5ee9422f2c27d924383ca77956":[0,0,12,0,13],
 "namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a6f5ae7595f89777668ab2446d38be9b1":[0,0,12,0,14],
-"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a72fbc97357b86bdc2e17276b7d59e1f6":[0,0,12,0,11]
+"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a72fbc97357b86bdc2e17276b7d59e1f6":[0,0,12,0,11],
+"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a769b871c128ce6a6bc68887e94807b66":[0,0,12,0,7],
+"namespaceGaussianSplatting_1_1ComputeInfrastructure.html#a769b871c128ce6a6bc68887e94807b66a09248b038e8f980e79378733e101c20b":[0,0,12,0,7,3]
 };

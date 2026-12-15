@@ -1,6 +1,5 @@
 var NAVTREEINDEX12 =
 {
-"classIInteractiveStateManager.html#ab5a2421d434cfb0265090da051bd6e1c":[1,0,168,24],
 "classIInteractiveStateManager.html#ab79606e8e840935a328a3b196137e70b":[1,0,168,9],
 "classIInteractiveStateManager.html#abbfaaded87d3e81dd43b906542f363cd":[1,0,168,15],
 "classIInteractiveStateManager.html#acdba1940ddb1ef40a854809127dca92d":[1,0,168,25],
@@ -170,12 +169,11 @@ var NAVTREEINDEX12 =
 "classIRendererProvider.html#a3ff3806051778516682d7b5ab7c31449":[1,0,186,1],
 "classIRendererProvider.html#a8f19c476d2bce6a6f438c29248c34676":[1,0,186,2],
 "classISortBufferHostContext.html":[1,0,188],
-"classISortBufferHostContext.html#a0038ad5b5db5fa9281f9aaf5381dd140":[1,0,188,6],
-"classISortBufferHostContext.html#a81e234f3b152f25edb6e0dec05aa979e":[1,0,188,5],
+"classISortBufferHostContext.html#a0038ad5b5db5fa9281f9aaf5381dd140":[1,0,188,5],
+"classISortBufferHostContext.html#a81e234f3b152f25edb6e0dec05aa979e":[1,0,188,4],
 "classISortBufferHostContext.html#aa8b07de4d41b55bd95dbc71253a9d5b7":[1,0,188,2],
 "classISortBufferHostContext.html#ac7d86c16f2912179bb4e13779b515f7d":[1,0,188,0],
-"classISortBufferHostContext.html#adbd4efe46142c7a3d45bf4a51c00bfe7":[1,0,188,3],
-"classISortBufferHostContext.html#af1d454f2224b43d641729862ecc83849":[1,0,188,4],
+"classISortBufferHostContext.html#af1d454f2224b43d641729862ecc83849":[1,0,188,3],
 "classISortBufferHostContext.html#afb118c98ff7346358653dd58cbbe5dd4":[1,0,188,1],
 "classISortResultSink.html":[1,0,189],
 "classISortResultSink.html#a5b388c36d40c4cdb7c4c66dc3e7864ab":[1,0,189,0],
@@ -249,5 +247,7 @@ var NAVTREEINDEX12 =
 "classInteractiveStateManager.html#aee2db82851547496dc4f45014eb919df":[1,0,175,24],
 "classInteractiveStateManager.html#af293f53d785ebe04623f7df27ab847f4":[1,0,175,36],
 "classInteractiveStateManager.html#af2b03ef140f5b58d5ab4bdd0aa5a32f1":[1,0,175,34],
-"classInteractiveStateManager.html#af47a0b6e6332640303df6df412a8d0b9":[1,0,175,4]
+"classInteractiveStateManager.html#af47a0b6e6332640303df6df412a8d0b9":[1,0,175,4],
+"classInteractiveStateManager.html#af9a254dfe39b9932d06f165800a720ae":[1,0,175,33],
+"classInteractiveStateManager.html#af9c94c0515ba0a950913ffb1dc2bf27d":[1,0,175,7]
 };

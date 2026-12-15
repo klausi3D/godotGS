@@ -104,7 +104,6 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:ac7d86c16f2912179bb4e13779b515f7d" id="r_ac7d86c16f2912179bb4e13779b515f7d"><td class="memItemLeft" align="right" valign="top">virtual&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac7d86c16f2912179bb4e13779b515f7d">~ISortBufferHostContext</a> ()=default</td></tr>
 <tr class="memitem:aa8b07de4d41b55bd95dbc71253a9d5b7" id="r_aa8b07de4d41b55bd95dbc71253a9d5b7"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa8b07de4d41b55bd95dbc71253a9d5b7">ensure_sort_rendering_device</a> (const char *p_context)=0</td></tr>
 <tr class="memitem:af1d454f2224b43d641729862ecc83849" id="r_af1d454f2224b43d641729862ecc83849"><td class="memItemLeft" align="right" valign="top">virtual RenderingDevice *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af1d454f2224b43d641729862ecc83849">get_sort_rendering_device</a> () const =0</td></tr>
-<tr class="memitem:adbd4efe46142c7a3d45bf4a51c00bfe7" id="r_adbd4efe46142c7a3d45bf4a51c00bfe7"><td class="memItemLeft" align="right" valign="top">virtual <a class="el" href="structSortExternalBufferState.html">SortExternalBufferState</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adbd4efe46142c7a3d45bf4a51c00bfe7">get_sort_external_buffer_state</a> () const =0</td></tr>
 <tr class="memitem:a81e234f3b152f25edb6e0dec05aa979e" id="r_a81e234f3b152f25edb6e0dec05aa979e"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a81e234f3b152f25edb6e0dec05aa979e">resize_sort_state_byte_vectors</a> (uint32_t p_cpu_capacity, uint32_t p_key_stride_bytes, const char *p_context)=0</td></tr>
 <tr class="memitem:a0038ad5b5db5fa9281f9aaf5381dd140" id="r_a0038ad5b5db5fa9281f9aaf5381dd140"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0038ad5b5db5fa9281f9aaf5381dd140">set_sort_buffer_binding_state</a> (bool p_keys_external, bool p_indices_external, bool p_pipeline_managed, uint32_t p_capacity)=0</td></tr>
 <tr class="memitem:afb118c98ff7346358653dd58cbbe5dd4" id="r_afb118c98ff7346358653dd58cbbe5dd4"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afb118c98ff7346358653dd58cbbe5dd4">clear_sort_buffer_binding_state</a> ()=0</td></tr>
@@ -187,33 +186,6 @@ Public Member Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Implemented in <a class="el" href="classGaussianSplatRenderer.html#a0d58b724eb7e46c91168956cfbdfa564">GaussianSplatRenderer</a>.</p>
-
-</div>
-</div>
-<a id="adbd4efe46142c7a3d45bf4a51c00bfe7" name="adbd4efe46142c7a3d45bf4a51c00bfe7"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#adbd4efe46142c7a3d45bf4a51c00bfe7">&#9670;&#160;</a></span>get_sort_external_buffer_state()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">virtual <a class="el" href="structSortExternalBufferState.html">SortExternalBufferState</a> ISortBufferHostContext::get_sort_external_buffer_state </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel pure-virtual">pure virtual</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p>Implemented in <a class="el" href="classGaussianSplatRenderer.html#ae9ebd23bd60364e63cc0f4c4297f3fdf">GaussianSplatRenderer</a>.</p>
 
 </div>
 </div>
