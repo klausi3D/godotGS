@@ -16,14 +16,6 @@
   },
   "blocked": {
     "A": {
-      "A6": {
-        "issue": "#1312",
-        "followup": "#1312 picking (ADR one-route section 7 F4)",
-        "reason": "InteractiveStateManager::pick() returns an empty result and no pick method is bound to script (GR-05). The harness computes whether the target is under the cursor every frame; there is nothing to call.",
-        "expected_failures": [
-          "missing:pick_api"
-        ]
-      },
       "S1": {
         "issue": "#1313",
         "followup": "#1313 per-light caster counters; the casters themselves are #1095 / #1163",
@@ -103,14 +95,6 @@
       }
     },
     "B": {
-      "A6": {
-        "issue": "#1312",
-        "followup": "#1312 picking (ADR one-route section 7 F4)",
-        "reason": "InteractiveStateManager::pick() returns an empty result and no pick method is bound to script (GR-05). The harness computes whether the target is under the cursor every frame; there is nothing to call.",
-        "expected_failures": [
-          "missing:pick_api"
-        ]
-      },
       "S1": {
         "issue": "#1313",
         "followup": "#1313 per-light caster counters; the casters themselves are #1095 / #1163",

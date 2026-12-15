@@ -635,6 +635,9 @@
 		<member name="splat_asset" type="GaussianSplatAsset" setter="set_splat_asset" getter="get_splat_asset">
 			The GaussianSplatAsset resource providing splat data.
 		</member>
+		<member name="pick_layer" type="int" setter="set_pick_layer" getter="get_pick_layer" default="1">
+			The layers on which ray queries find this node. [method GaussianSplatSceneDirector.intersect_ray] only tests nodes that share a layer with its [member GaussianSplatRayQueryParameters3D.pick_mask]. With [code]0[/code] no query finds the node. Does not affect rendering.
+		</member>
 		<member name="quality/preset" type="int" setter="set_quality_preset" getter="get_quality_preset" enum="GaussianSplatNode3D.QualityPreset" default="1">
 			The quality preset controlling LOD, distance, and splat count tradeoffs.
 		</member>

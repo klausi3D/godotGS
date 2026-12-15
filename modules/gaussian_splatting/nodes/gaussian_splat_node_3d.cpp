@@ -260,6 +260,11 @@ void GaussianSplatNode3D::_bind_methods() {
     ClassDB::bind_method(D_METHOD("restore_color_grading"), &GaussianSplatNode3D::restore_color_grading);
     ClassDB::bind_method(D_METHOD("is_color_grading_baked"), &GaussianSplatNode3D::is_color_grading_baked);
 
+    ADD_GROUP("Picking", "");
+    ClassDB::bind_method(D_METHOD("set_pick_layer", "layer"), &GaussianSplatNode3D::set_pick_layer);
+    ClassDB::bind_method(D_METHOD("get_pick_layer"), &GaussianSplatNode3D::get_pick_layer);
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "pick_layer", PROPERTY_HINT_LAYERS_3D_RENDER), "set_pick_layer", "get_pick_layer");
+
     // Performance monitoring
     ClassDB::bind_method(D_METHOD("get_visible_splat_count"), &GaussianSplatNode3D::get_visible_splat_count);
     ClassDB::bind_method(D_METHOD("get_total_splat_count"), &GaussianSplatNode3D::get_total_splat_count);

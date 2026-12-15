@@ -479,7 +479,47 @@ def _eval_a6(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
         codes.append("value:pick_hit_target_off_cursor")
     if partial and pick.get("ray_region_resident") is not False:
         codes.append("value:pick_partial_in_resident_region")
+    if under and hit is not None:
+        codes.extend(_pick_image_codes(pick, hit, record))
     return codes
+
+
+def _chroma(rgb: Sequence[float]) -> Optional[Tuple[float, float, float]]:
+    total = sum(rgb)
+    if not total > 0:
+        return None
+    return (rgb[0] / total, rgb[1] / total, rgb[2] / total)
+
+
+def _pick_image_codes(pick: Dict[str, Any], hit: Any, record: Dict[str, Any]) -> List[str]:
+    """The drawn frame must show the hit object's colour at the cursor.
+
+    The answer and the CPU reference (target_under_cursor) share one model of the splats, so they can agree on a wrong
+    object. The cursor pixel is independent of both: its chromaticity must be nearest to the colour of the hit
+    object's asset among all the scene's asset colours. Brightness (light, shadow) does not change chromaticity. It
+    tells assets apart, not two objects of the same asset.
+    """
+    objects = record.get("objects")
+    colors = objects.get("pick_colors") if isinstance(objects, dict) else None
+    if not isinstance(colors, dict) or not colors:
+        return ["missing:pick_colors"]
+    rgb = pick.get("cursor_rgb")
+    if not isinstance(rgb, list) or len(rgb) != 3 or any(_number(v) is None for v in rgb):
+        return ["missing:pick_cursor_rgb"]
+    hit_color = colors.get(hit)
+    if not isinstance(hit_color, list) or len(hit_color) != 3:
+        return ["value:pick_hit_unknown_object"]
+    pixel = _chroma(rgb)
+    if pixel is None:
+        return ["value:pick_hit_disagrees_with_image"]
+    palette = {tuple(c) for c in colors.values() if isinstance(c, list) and len(c) == 3}
+    def distance(color: Sequence[float]) -> float:
+        reference = _chroma(color)
+        return math.inf if reference is None else math.dist(pixel, reference)
+    nearest = min(palette, key=distance)
+    if distance(nearest) < distance(hit_color) or distance(hit_color) == math.inf:
+        return ["value:pick_hit_disagrees_with_image"]
+    return []
 
 
 def _pick_opportunities(frames: Sequence[Dict[str, Any]], fresh: Sequence[bool]) -> int:

@@ -81,7 +81,8 @@ def _frame(i: int, variant: str) -> dict:
         "a4_probes": probes,
         "a5_tracers": {"errors_px": [0.1, 0.2, 0.3], "excluded": {}},
         "pick": {"api_available": True, "target_under_cursor": i % 3 == 0, "target_key": "42",
-                 "hit_key": "42" if i % 3 == 0 else None, "partial": False, "ray_region_resident": True},
+                 "hit_key": "42" if i % 3 == 0 else None, "partial": False, "ray_region_resident": True,
+                 "cursor_rgb": [0.1, 0.45, 0.15]},  # The green ball, darker than authored.
         "character": {"pose": pose, "reference_pixels": 400, "agreeing_pixels": 396},
         "lights": lights,
         "shadow_rois": {name: {"shadow_luma": 0.1, "control_luma": 0.4} for name in V.SHADOW_SETUPS.values()},
@@ -100,6 +101,7 @@ def passing_record(variant: str = "B") -> dict:
         "device_baseline": {"stable": True, "frames": 121, "msec": 90, "timeout_msec": 120000, "splat_nodes": 0,
                             "splat_renderer_alive": 0, "splat_renderer_alive_with_splats": 1, "buffer_bytes": 500_000},
         "serial_before": {"main_view_frame_count": 1999, "engine_frame": 299},
+        "objects": {"pick_colors": {"42": [0.2, 0.9, 0.3], "43": [1.0, 0.75, 0.1], "44": [0.5, 0.2, 0.9]}},
         "frames": [_frame(i, variant) for i in range(600)],
     }
 
@@ -361,6 +363,10 @@ class PerAssertionTests(unittest.TestCase):
         "A6": [("value", lambda f: f["pick"].update({"target_under_cursor": True, "hit_key": None})),
                ("value", lambda f: f["pick"].update({"target_under_cursor": False, "hit_key": "42"})),
                ("value", lambda f: f["pick"].update({"partial": True})),
+               ("value", lambda f: f["pick"].update({"target_under_cursor": True, "hit_key": "42",
+                                                     "cursor_rgb": [0.5, 0.38, 0.05]})),
+               ("missing", lambda f: f["pick"].update({"target_under_cursor": True, "hit_key": "42"})
+                or f["pick"].pop("cursor_rgb")),
                ("missing", lambda f: f["pick"].__setitem__("api_available", False)),
                ("missing", lambda f: f.pop("pick"))],
         "L3": [("value", lambda f: f["stats"].__setitem__("lights_dropped", 1)),
@@ -702,6 +708,35 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(_states(record)[0]["A6"], "live-pass")
         record["frames"][7]["pick"]["hit_key"] = None
         self.assertEqual(_states(record)[0]["A6"], "live-fail")
+
+    def test_a6_image_refuses_a_wrong_object_the_cpu_model_agrees_on(self):
+        # The answer and the CPU reference share one splat model: both name the ring (43) at the ball's distance, so the
+        # CPU-only checks pass. The drawn frame shows the green ball at the cursor.
+        record = passing_record()
+        for f in record["frames"]:
+            if f["pick"]["target_under_cursor"]:
+                f["pick"].update({"target_key": "43", "hit_key": "43"})
+        states, v = _states(record)
+        self.assertEqual(states["A6"], "live-fail")
+        self.assertEqual(v["assertions"]["A6"]["codes"], ["value:pick_hit_disagrees_with_image"])
+        # The image alone decides: the same record with a yellow cursor pixel passes.
+        for f in record["frames"]:
+            f["pick"]["cursor_rgb"] = [0.6, 0.45, 0.06]
+        self.assertEqual(_states(record)[0]["A6"], "live-pass")
+
+    def test_a6_image_check_needs_the_colours_and_a_lit_pixel(self):
+        record = passing_record()
+        del record["objects"]
+        states, v = _states(record)
+        self.assertEqual(states["A6"], "live-fail")
+        self.assertIn("missing:pick_colors", v["assertions"]["A6"]["codes"])
+        record = passing_record()
+        record["frames"][0]["pick"]["cursor_rgb"] = [0.0, 0.0, 0.0]
+        self.assertIn("value:pick_hit_disagrees_with_image", _states(record)[1]["assertions"]["A6"]["codes"])
+        record = passing_record()
+        record["frames"][0]["pick"]["hit_key"] = "99"
+        record["frames"][0]["pick"]["target_key"] = "99"
+        self.assertIn("value:pick_hit_unknown_object", _states(record)[1]["assertions"]["A6"]["codes"])
 
     def test_a4_excluded_frame_still_reports_a_mismatch(self):
         record = passing_record()

@@ -7,6 +7,7 @@
 #include "core/gaussian_splat_asset.h"
 #include "core/gaussian_splat_hlod_auto_tree.h"
 #include "core/gaussian_splat_world.h"
+#include "core/gaussian_splat_ray_query.h"
 #include "core/gaussian_splat_scene_director.h"
 #include "core/gaussian_splat_config_registry.h"
 #include "core/gaussian_streaming.h"
@@ -140,6 +141,8 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
             GDREGISTER_CLASS(GPUBufferManager);
             GDREGISTER_CLASS(GaussianSplatManager);
             GDREGISTER_CLASS(GaussianSplatSceneDirector);
+            GDREGISTER_CLASS(GaussianSplatRayQueryParameters3D);
+            GDREGISTER_CLASS(GaussianSplatRayQueryResult3D);
             GDREGISTER_CLASS(ColorGradingResource);
             GDREGISTER_CLASS(GaussianSplatRegionOverride);
 

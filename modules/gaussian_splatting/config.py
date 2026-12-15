@@ -107,6 +107,8 @@ def get_doc_classes():
         "GaussianSplatManager",
         "GaussianSplatNode3D",
         "GaussianSplatPerformanceOverlay",
+        "GaussianSplatRayQueryParameters3D",
+        "GaussianSplatRayQueryResult3D",
         "GaussianSplatRenderer",
         "GaussianSplatSceneDirector",
         "GaussianSplatBakeVolume3D",

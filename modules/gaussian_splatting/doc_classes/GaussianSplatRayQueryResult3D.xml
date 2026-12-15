@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GaussianSplatRayQueryResult3D" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Result of [method GaussianSplatSceneDirector.intersect_ray].
+	</brief_description>
+	<description>
+		Receives the answer of a ray query. Every query resets all properties first, so one object can be reused. [member partial] is also valid when nothing was hit.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="collider" type="Object" setter="" getter="get_collider">
+			The [GaussianSplatNode3D] that was hit. [code]null[/code] without a hit, or when the node has been freed since the query.
+		</member>
+		<member name="collider_id" type="int" setter="" getter="get_collider_id" default="0">
+			The instance ID of the node that was hit, or [code]0[/code] without a hit.
+		</member>
+		<member name="distance" type="float" setter="" getter="get_distance" default="0.0">
+			The distance from the start of the ray to [member position].
+		</member>
+		<member name="partial" type="bool" setter="" getter="is_partial" default="false">
+			If [code]true[/code], a region of the [GaussianSplatWorld3D] that the query could not test lies on the ray before the hit, or before the end of the ray without a hit. Something in that region may cover the ray. The reported hit itself is valid. Regions are judged by their bounding boxes, so a region that the ray only passes through also counts.
+			[b]Note:[/b] The query does not test the splats of the world yet, so every world region counts, loaded or not.
+		</member>
+		<member name="position" type="Vector3" setter="" getter="get_position" default="Vector3(0, 0, 0)">
+			The point on the ray, in global coordinates, where the accumulated opacity reached [member GaussianSplatRayQueryParameters3D.alpha_threshold].
+		</member>
+		<member name="rest_pose_only" type="bool" setter="" getter="is_rest_pose_only" default="false">
+			[code]true[/code] on every hit: the object was tested without wind and sphere effectors, which exist only on the GPU.
+		</member>
+		<member name="splat_index" type="int" setter="" getter="get_splat_index" default="-1">
+			The index, in the node's splat data, of the splat at which the accumulated opacity reached the threshold. [code]-1[/code] without a hit.
+		</member>
+	</members>
+</class>
