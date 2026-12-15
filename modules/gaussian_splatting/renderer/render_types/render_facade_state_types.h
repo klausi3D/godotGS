@@ -164,6 +164,9 @@ struct ResourceState {
     gs_hlod_route_clock::RouteAttempt hlod_admission_retry_at;
     uint32_t hlod_admission_backoff_frames = 0; // Length in publication attempts (hlod_route_clock.h).
     bool hlod_admission_refusal_holding = false; // Cleared at a publication once hlod_admission_retry_at is reached.
+    // A due retry found the shadow rows of its frame already latched: the next light view leaves the rows unlatched, so that
+    // the publication after it can take the retry. Cleared by the first publication whose rows are not latched.
+    bool hlod_admission_retry_deferred = false;
     uint64_t hlod_object_admission_refusals = 0;
     String hlod_last_object_admission_refusal;
     uint64_t hlod_object_admission_usec_last = 0;
