@@ -671,6 +671,9 @@ private:
     SharedWorld *_get_or_create_world(World3D *p_world, bool p_require_renderer = true,
             RendererContractWorkQueue *r_deferred_work = nullptr);
     SharedWorld *_get_world_for_instance(ObjectID p_node_id, RendererContractWorkQueue *r_deferred_work = nullptr);
+    // #1700: the SharedWorld of the World3D the node is in, never created. r_in_world says whether the node resolves a
+    // scenario at all. For the update and unregister paths, which only act on an existing record.
+    SharedWorld *_existing_world_for_instance(ObjectID p_node_id, bool &r_in_world);
     SharedWorld *_find_world_for_instance(ObjectID p_node_id);
     SharedWorld *_get_world_for_effector(ObjectID p_effector_id);
     SharedWorld *_find_world_for_effector(ObjectID p_effector_id);

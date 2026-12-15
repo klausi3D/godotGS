@@ -415,23 +415,37 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             // (release_world_submission resolves the scenario from the
             // owner id), but cleared for parity with the node-side fix.
             //
-            // Ordering matters here. NOTIFICATION_EXIT_TREE already ran
-            // _unregister_shared_renderer() -> release_world_submission(),
-            // which cleared the world_submission record and called
-            // _prune_world_if_unused. At that point this node still held
-            // its `renderer` member Ref so _should_prune_world saw
-            // refcount>1 and skipped the prune. We now drop our renderer
-            // Ref first so the refcount actually falls when we explicitly
-            // re-run the prune below. The second _unregister_shared_renderer()
-            // call is a no-op for prune purposes -- the owner record was
-            // cleared in EXIT_TREE so release_world_submission's
-            // _find_world_for_world_submission() returns null and never
-            // reaches _prune_world_if_unused, which is exactly the bug
-            // Codex review comment #3294797697 on PR #387 flagged. Without
-            // the explicit try_prune_world_if_unused() the SharedWorld
-            // lingers across reload cycles holding the renderer/data
-            // lifetime anchor, defeating the F6-reload-leak fix that
-            // motivated the scenario-wide teardown originally.
+            // Ordering matters here, and PREDELETE can come on either side of
+            // NOTIFICATION_EXIT_TREE:
+            //   * remove_child() first, then memdelete()/queue_free(): EXIT_TREE
+            //     already ran _unregister_shared_renderer() ->
+            //     release_world_submission(), which cleared the
+            //     world_submission record and called _prune_world_if_unused
+            //     while this node still held its `renderer` member Ref, so the
+            //     prune saw refcount>1 and skipped. EXIT_TREE also released the
+            //     gaussian base. The second _unregister_shared_renderer() call
+            //     is a no-op for prune purposes -- the owner record is gone, so
+            //     _find_world_for_world_submission() returns null and never
+            //     reaches _prune_world_if_unused (Codex review comment
+            //     #3294797697 on PR #387) -- hence the explicit
+            //     try_prune_world_if_unused() below.
+            //   * queue_free()/memdelete() of a node that is still inside the
+            //     tree: Object::_predelete() notifies the derived class first
+            //     (core/object/object.cpp), so this handler runs BEFORE Node
+            //     takes the node out of the tree and EXIT_TREE runs. The
+            //     storage slot behind gaussian_base still holds a second
+            //     renderer Ref (gaussian_set_renderer); without releasing it
+            //     here the prune saw refcount>1, EXIT_TREE dropped that Ref
+            //     afterwards and nobody pruned again (#1700).
+            // So both Refs go before the prune: the gaussian base first (its
+            // #1161 order -- unset base, clear the slot's renderer, free through
+            // the RenderingServer -- lives in _release_gaussian_base()), then the
+            // member. On the EXIT_TREE-first path the release is a no-op, and on
+            // the PREDELETE-first path the later EXIT_TREE release is one.
+            // Without the explicit prune the SharedWorld lingers across reload
+            // cycles holding the renderer/data lifetime anchor, defeating the
+            // F6-reload-leak fix that motivated the scenario-wide teardown
+            // originally.
             //
             // #862: drop the `changed` connection to the assigned resource.
             //
@@ -450,6 +464,7 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             // care: flush() skips a call whose target object is gone
             // (core/object/message_queue.cpp:260-270).
             _set_world_resource_changed_connection(world, false);
+            _release_gaussian_base();
             renderer.unref();
             _unregister_shared_renderer();
             if (GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
