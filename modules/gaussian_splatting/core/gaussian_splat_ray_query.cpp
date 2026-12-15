@@ -4,6 +4,8 @@
 
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../renderer/gaussian_splat_renderer.h" // SharedWorld holds a Ref to it.
+#include "gs_project_settings.h"
+
 #include "core/object/class_db.h"
 #include "core/os/thread.h"
 
@@ -207,8 +209,9 @@ bool _splat_on_ray(const Gaussian &p_gaussian, const Ray &p_ray, double p_opacit
 	if (q > GaussianSplatRayIndex::REJECT_Q) {
 		return false;
 	}
-	const double opacity = CLAMP(double(p_gaussian.opacity) * p_opacity_scale, 0.0, 1.0);
-	r_alpha = MIN(opacity * std::exp(-0.5 * q), 0.99); // The raster's per-splat cap (tile_raster_common.glsl).
+	// Clamped before the falloff, as tile_binning.glsl clamps base_opacity; the raster's cap then holds by itself.
+	const double opacity = CLAMP(double(p_gaussian.opacity) * p_opacity_scale, 0.0, 0.99);
+	r_alpha = opacity * std::exp(-0.5 * q);
 	return r_alpha > 1.0 / 255.0; // GS_RASTER_ALPHA_THRESHOLD.
 }
 
@@ -547,6 +550,12 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 	Vector<StaticChunk> world_chunks;
 	Ref<GaussianSplatHlodRuntimeData> world_snapshot;
 	Ref<GSRegionOverrideState> world_regions;
+	// The opacity the raster draws with (tile_binning.glsl): every splat is multiplied by the world's renderer's
+	// opacity_multiplier, and a splat whose stored opacity is at or below alpha_clip is never drawn.
+	float opacity_multiplier = 1.0f;
+	// Read and clamped as GPUCuller::update_culling_settings() does; no node overrides it.
+	const float alpha_clip = CLAMP(gs::settings::get_float(ProjectSettings::get_singleton(), "rendering/gaussian_splatting/culling/alpha_clip", 0.0f),
+			0.0f, 0.99f);
 	{
 		GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
 		const SharedWorld *world = world_registry.find(p_world->get_scenario());
@@ -570,7 +579,23 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 			world_snapshot = record.hlod_snapshot;
 			world_regions = record.region_overrides;
 		}
+		if (world->renderer_owner.is_valid()) {
+			opacity_multiplier = world->renderer_owner.ptr()->get_opacity_multiplier();
+		}
+		// The world's override is what SubmissionStore::build_contract() hands the renderer; read it from the record, so the
+		// answer does not wait for the deferred apply and holds where no renderer exists.
+		if (world->submission_store.is_active()) {
+			const Dictionary &overrides = world->submission_store.get_record().desired_renderer_overrides;
+			const StringName key("opacity_multiplier");
+			if (overrides.has(key)) {
+				const Variant value = overrides[key];
+				opacity_multiplier = value.get_type() == Variant::INT ? float(int64_t(value)) : float(double(value));
+			}
+		}
 	}
+	// As RenderConfigOrchestrator::set_opacity_multiplier() stores it; a non-finite value draws nothing, as in the shadow
+	// caster (gs_shadow_caster.cpp).
+	opacity_multiplier = Math::is_finite(opacity_multiplier) ? CLAMP(opacity_multiplier, 0.0f, 8.0f) : 0.0f;
 
 	LocalVector<Target> targets;
 	LocalVector<QueueItem> queue;
@@ -614,7 +639,7 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 		const bool has_overrides = candidate.regions.is_valid() && candidate.regions->has_overrides();
 		_push(queue, { entry, 0.0, targets.size(), 0, false });
 		targets.push_back({ candidate.node_id, &index, candidate.data->get_gaussian_storage().ptr(),
-				has_overrides ? candidate.regions.ptr() : nullptr, ray, opacity, float(scale) });
+				has_overrides ? candidate.regions.ptr() : nullptr, ray, opacity * double(opacity_multiplier), float(scale) });
 	}
 
 	double transmittance = 1.0;
@@ -652,7 +677,8 @@ bool GaussianSplatSceneDirector::intersect_ray(const Ref<World3D> &p_world, cons
 		for (uint32_t i = 0; i < node.count; i++) {
 			const uint32_t splat = target.index->get_order()[node.right_or_first + i];
 			const Gaussian &gaussian = target.gaussians[splat];
-			if (!_drawn_at_scale(gaussian, target.scale)) {
+			// The raster's alpha clip tests the stored opacity, before any multiplier (tile_binning.glsl).
+			if (gaussian.opacity <= alpha_clip || !_drawn_at_scale(gaussian, target.scale)) {
 				continue;
 			}
 			double opacity = target.opacity;

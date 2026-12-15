@@ -891,6 +891,14 @@ func _pick_reference(char_boxes: Array, world_splats_on_cpu: bool) -> Dictionary
 			"ray_region_resident": world_splats_on_cpu or not enters_region}
 
 
+# Each object's key and the colour its asset is authored in (SH DC only), for A6's image check.
+func _pick_colors() -> Dictionary:
+	var out := {}
+	for j in range(_objects.size()):
+		out[str(_objects[j].get_instance_id())] = _rgb(Content.ASSET_COLORS[j / 8])
+	return out
+
+
 # The object whose splat brings the covered share of the ray to PICK_ALPHA: every splat near the ray, front to back.
 func _first_covering_object(origin: Vector3, dir: Vector3) -> Dictionary:
 	var crossed := []  # [distance, alpha, object]
@@ -1033,6 +1041,9 @@ func _measure_captures(frames: Array, reference: Image, deadline: int, shots: Di
 		rec["a5_tracers"] = _measure_a5(img, char_boxes)
 		if rec["pick"]["api_available"]:
 			rec["pick"].merge(_pick_reference(char_boxes, rec["pick"]["world_splats_on_cpu"]))
+			# The image's own witness: what the drawn frame shows at the cursor. The answer and the CPU reference share a
+			# model of the splats; the image does not.
+			rec["pick"]["cursor_rgb"] = _rgb(_px(img, _cursor_px))
 		rec["character"] = _measure_character(img, f, char_boxes)
 		rec["lights"] = _measure_lights(img)
 		rec["shadow_rois"] = _measure_shadows(img)
@@ -1091,7 +1102,9 @@ func _run() -> void:
 			return
 	_report.ok()
 	_apply_inputs(0, 0.0)
-	_cursor_px = _camera.unproject_position(Content.PICK_PATH_CENTER)
+	# The centre of the pixel the path crosses: the pick ray, the CPU reference and A6's image check then all use the point
+	# the renderer samples for that pixel.
+	_cursor_px = _camera.unproject_position(Content.PICK_PATH_CENTER).floor() + Vector2(0.5, 0.5)
 	# Warm-up: pump frames until the world and the objects both draw, or a wall-clock
 	# deadline. The deadline binds the pass (tests/AGENTS.md): elapsed time is read after
 	# each awaited frame, and a frame that ended past the deadline never counts towards
@@ -1227,7 +1240,7 @@ func _run() -> void:
 				"sh_degree": world["sh_degree"], "splats": world_info["splats"], "counts": world_info["counts"],
 				"content_digest": world_info["digest"], "area_m2": world_info["area_m2"]},
 		"objects": {"count": _objects.size(), "assets": 4, "tracers_per_object": Content.TRACERS,
-				"pick_target": Content.PICK_TARGET_INDEX, "interpenetrating": 8},
+				"pick_target": Content.PICK_TARGET_INDEX, "interpenetrating": 8, "pick_colors": _pick_colors()},
 		"shader_time_note": "No material in the scene reads TIME and no wind or effector is present; the harness cannot freeze the engine's own shader clock.",
 		"device_baseline": baseline,
 		"warmup": warm,

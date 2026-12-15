@@ -9,6 +9,7 @@
 #include "../core/gaussian_splat_ray_query.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../nodes/gaussian_splat_node_3d.h"
+#include "core/config/project_settings.h"
 #include "core/math/random_pcg.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
@@ -199,6 +200,58 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] Opacity accumulates: one fai
 	CHECK_FALSE(scene.pick_z());
 }
 
+TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] The world's opacity_multiplier and the project's alpha_clip apply as drawn") {
+	RAY_QUERY_SCENE(scene);
+	// Three splats of 15 % cover 1 - 0.85^3 = 0.39: not opaque enough.
+	GaussianSplatNode3D *fog = scene.add({ make_splat(Vector3(0, 0, 1), 0.15f), make_splat(Vector3(0, 0, 2), 0.15f), make_splat(Vector3(0, 0, 3), 0.15f) });
+	CHECK_FALSE(scene.pick_z());
+
+	// The world's opacity_multiplier override, which the renderer multiplies into every splat (tile_binning.glsl): at 2
+	// each covers 30 %, so the fog reaches 0.66 and is hit.
+	Node3D *owner = memnew(Node3D);
+	scene.root->add_child(owner);
+	scene.nodes.push_back(owner->get_instance_id());
+	GaussianSplatSceneDirector::WorldSubmission submission;
+	submission.owner_id = owner->get_instance_id();
+	submission.scenario = scene.world->get_scenario();
+	submission.gaussian_data = make_data({ make_splat(Vector3(40, 40, 40)) });
+	submission.bounds = AABB(Vector3(39, 39, 39), Vector3(2, 2, 2)); // Off the ray, so partial stays false.
+	submission.desired_renderer_overrides[StringName("opacity_multiplier")] = 2.0;
+	CHECK(scene.director->submit_world_submission(submission));
+	CHECK(scene.pick_z());
+	CHECK(scene.result->get_collider() == fog);
+	CHECK_FALSE(scene.result->is_partial());
+	CHECK(scene.result->get_position().z == doctest::Approx(2.0));
+
+	// The project's alpha_clip drops a splat whose stored opacity is at or below it, before the multiplier: 0.15 stays
+	// 0.15 against the clip even though it is drawn at 0.3.
+	ProjectSettings *settings = ProjectSettings::get_singleton();
+	const StringName clip("rendering/gaussian_splatting/culling/alpha_clip");
+	const bool had_clip = settings->has_setting(clip);
+	const Variant old_clip = had_clip ? settings->get_setting(clip) : Variant();
+	settings->set_setting(clip, 0.15);
+	CHECK_FALSE(scene.pick_z());
+	settings->set_setting(clip, 0.14);
+	CHECK(scene.pick_z());
+	CHECK(scene.result->get_collider() == fog);
+
+	// Without the multiplier a single opaque splat is hit, and the same clip leaves it alone; above its opacity it is gone.
+	scene.director->release_world_submission(owner->get_instance_id());
+	fog->set_visible(false);
+	GaussianSplatNode3D *solid = scene.add({ make_splat(Vector3(), 0.6f) });
+	CHECK(scene.pick_z());
+	CHECK(scene.result->get_collider() == solid);
+	settings->set_setting(clip, 0.6);
+	CHECK_FALSE(scene.pick_z());
+
+	if (had_clip) {
+		settings->set_setting(clip, old_clip);
+	} else {
+		settings->clear(clip);
+	}
+	CHECK(scene.pick_z());
+}
+
 TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] An object moved in the same frame is hit where it is now") {
 	RAY_QUERY_SCENE(scene);
 	Node3D *parent = memnew(Node3D);
@@ -351,6 +404,24 @@ TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] Changed splat data is picked
 	SceneTree::get_singleton()->process(0.0);
 	CHECK_FALSE(scene.pick_z());
 	CHECK(scene.pick_z(4));
+}
+
+TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] A new splat_asset is picked in the same frame") {
+	RAY_QUERY_SCENE(scene);
+	GaussianSplatNode3D *node = scene.add({ make_splat(Vector3()) });
+	CHECK(scene.pick_z());
+
+	// No process step in between: the asset is registered with the director when it is set.
+	node->set_splat_asset(make_asset({ make_splat(Vector3(4, 0, 0)) }));
+	CHECK_FALSE(scene.pick_z());
+	CHECK(scene.pick_z(4));
+	CHECK(scene.result->get_collider() == node);
+
+	// Changed splats of the same asset, likewise.
+	const Ref<GaussianSplatAsset> asset = node->get_splat_asset();
+	CHECK(asset->populate_from_gaussian_data(make_data({ make_splat(Vector3(0, 4, 0)) })) == OK);
+	CHECK_FALSE(scene.pick_z(4));
+	CHECK(scene.pick_z(0, 4));
 }
 
 TEST_CASE("[GaussianSplatting][RayQuery][SceneTree] An index is built when a ray comes near, or by prepare_ray_query()") {
