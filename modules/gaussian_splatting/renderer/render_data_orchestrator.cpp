@@ -81,7 +81,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 	GaussianSplatRenderer::PerformanceState &performance_state = state_mut.get_performance_state_mut();
 	GaussianSplatRenderer::SortingState &sorting_state = state_mut.get_sorting_state_mut();
 	GaussianSplatRenderer::FrameState &frame_state = state_mut.get_frame_state_mut();
-	GaussianSplatRenderer::ResourceState &resource_state = state_mut.get_resource_state_mut();
 
 	if (incoming_data_id != streaming_state.registered_gaussian_data_id) {
 		release_shared_dynamic_asset();
@@ -146,18 +145,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 	performance_state.metrics.raster_path = "unknown";
 
 	Error status = OK;
-
-	bool buf_valid = resource_state.buffer_manager.is_valid();
-	bool buf_init = resource_state.buffer_manager_initialized;
-	if (log_enabled) {
-		GS_LOG_RENDERER_DEBUG(vformat("[RenderDataOrch] buffer_manager valid=%s initialized=%s",
-				buf_valid ? "yes" : "no", buf_init ? "yes" : "no"));
-		GS_LOG_RENDERER_DEBUG(vformat("[RDO-SET-DATA] buf_valid=%s buf_init=%s",
-				buf_valid ? "yes" : "no", buf_init ? "yes" : "no"));
-	}
-	if (buf_valid && buf_init) {
-		resource_state.buffer_manager->clear_gaussian_data();
-	}
 
 	if (log_enabled) {
 		GS_LOG_RENDERER_DEBUG("[RenderDataOrch] status before update_gpu_buffers: " + itos(status));

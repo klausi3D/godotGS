@@ -29,19 +29,13 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] GPUBufferManager cleanup frees parti
 	CHECK(buffer_manager->test_simulate_partial_allocation_cleanup(rd));
 }
 
-// S1: the instance pipeline never samples the GPUBufferManager gaussian_buffer (it binds
-// the instance atlas), so production initializes with allocate_gaussian_buffer=false
-// (render_resource_orchestrator.cpp:167) to reclaim it (~144 B x max_splats x BUFFER_COUNT).
-// The ClassDB default of the flag is true (gpu_buffer_manager.cpp:48), which still allocates
-// it. The live sort_key/sorted_indices buffers must be allocated on both branches (the sort
-// pipeline adopts them as external buffers).
+// The renderer does not create a GPUBufferManager (#1697); scripts do, through ClassDB. The flag's
+// ClassDB default is true (gpu_buffer_manager.cpp:48). The sort_key/sorted_indices buffers are
+// allocated on both branches.
 //
 // This case checks both branches on a real device: true allocates the two gaussian buffers
 // (BUFFER_COUNT) and accounts their memory; false allocates none and reclaims exactly that
-// memory; both keep valid sort buffers. After a flag=false init the readiness check in
-// RenderResourceOrchestrator::create_gpu_resources_safe() keys off get_sort_key_buffer() +
-// get_sorted_indices_buffer() (NOT get_current_read_buffer(), the skipped gaussian_buffer),
-// so the assertions mirror that getter set.
+// memory; both keep valid sort buffers.
 //
 // #906 (PR-Q5): it used to ask only the RenderingServer for a device and returned silently
 // with 0 assertions under --gs-gpu-test; ScopedLocalRD (test_macros.h) gives it the runner's
@@ -69,14 +63,14 @@ TEST_CASE("[GaussianSplatting][RequiresGPU] GPUBufferManager allocate_gaussian_b
 	CHECK(bm->get_sorted_indices_buffer().is_valid());
 	const float mem_with = bm->get_memory_usage_mb();
 
-	// Instance path (flag=false): gaussian_buffer skipped, live sort buffers kept.
+	// flag=false: gaussian_buffer skipped, sort buffers kept.
 	REQUIRE(bm->initialize(rd, kCap, /*allocate_gaussian_buffer=*/ false) == OK);
 	CHECK_FALSE(bm->get_current_read_buffer().is_valid()); // gaussian_buffer skipped
 	CHECK_FALSE(bm->get_current_write_buffer().is_valid());
 	CHECK_FALSE(bm->get_current_read_handle().is_valid());
-	CHECK(bm->get_sort_key_buffer().is_valid()); // live sort buffers still allocated
+	CHECK(bm->get_sort_key_buffer().is_valid()); // sort buffers still allocated
 	CHECK(bm->get_sorted_indices_buffer().is_valid());
-	CHECK(bm->get_sort_key_handle().is_valid()); // -> get_sort_external_buffer_state would be valid
+	CHECK(bm->get_sort_key_handle().is_valid());
 	CHECK(bm->get_sorted_indices_handle().is_valid());
 	const float mem_without = bm->get_memory_usage_mb();
 

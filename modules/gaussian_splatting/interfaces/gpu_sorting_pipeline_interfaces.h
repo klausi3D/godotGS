@@ -28,14 +28,6 @@ struct SortBufferHandles {
     bool valid = false;
 };
 
-struct SortExternalBufferState {
-    RID keys_buffer;
-    RID indices_buffer;
-    RenderingDevice *device = nullptr;
-    uint32_t capacity = 0;
-    bool valid = false;
-};
-
 struct SortPublicationPayload {
     Vector<uint32_t> sorted_indices;
     RID sort_indices_buffer;
@@ -184,7 +176,6 @@ public:
 
     virtual bool ensure_sort_rendering_device(const char *p_context) = 0;
     virtual RenderingDevice *get_sort_rendering_device() const = 0;
-    virtual SortExternalBufferState get_sort_external_buffer_state() const = 0;
     virtual bool resize_sort_state_byte_vectors(uint32_t p_cpu_capacity, uint32_t p_key_stride_bytes, const char *p_context) = 0;
     virtual void set_sort_buffer_binding_state(bool p_keys_external, bool p_indices_external,
             bool p_pipeline_managed, uint32_t p_capacity) = 0;

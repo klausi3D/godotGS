@@ -10,7 +10,7 @@ This module has two distinct GPU memory paths that share data but serve differen
 Resident path (non-streaming)
   GaussianSplatRenderer
     -> ResidentInstanceContractPublisher (resident atlas storage: resident_atlas_gaussian_buffer)
-    -> GPUBufferManager (sort-key + sorted-indices buffers only; its own gaussian_buffer is dead-by-default)
+    -> GPUSortingPipeline (the one sort-key + sorted-indices pair, sized by the route; counted as SORT)
 
 Streaming path
   GaussianSplatRenderer
@@ -30,16 +30,18 @@ Streaming path
 - **Entry point**: `GaussianSplatRenderer::_publish_resident_direct_data_contract()`
   calls `ResidentInstanceContractPublisher::publish_resident_direct_data_contract()`.
 
-### GPUBufferManager (sort-key / sorted-indices buffers)
+### GPUSortingPipeline (sort-key / sorted-indices buffers)
+- **Files**: `interfaces/gpu_sorting_pipeline.h`, `interfaces/gpu_sorting_pipeline.cpp`
+- **Role**: Owns the only sort-key and sorted-indices buffers a renderer has, next to its sorter's
+  internal buffers. Every route (HLOD, objects only, chunk streaming, the CPU-sort upload) sorts in them.
+- **Memory tracking**: `get_allocated_buffer_bytes()` is the `SORT` source of the route-owned ledger;
+  `estimate_buffer_bytes()` prices the same buffers in the admission.
+
+### GPUBufferManager (not used by the renderer)
 - **Files**: `renderer/gpu_buffer_manager.h`, `renderer/gpu_buffer_manager.cpp`
-- **Role**: Allocates the double-buffered sort-key and sorted-indices buffers
-  used by both paths. Its own resident `gaussian_buffer` allocation is an
-  opt-in manual-upload path that production never enables —
-  `renderer/render_resource_orchestrator.cpp` always initializes it with
-  `allocate_gaussian_buffer=false`, and `upload_gaussian_data()` has no
-  production caller (see `renderer/gpu_buffer_manager.cpp:147-155`). Real
-  resident Gaussian data comes from `ResidentInstanceContractPublisher` above.
-- **Memory tracking**: Provides `get_memory_usage_mb()` as a size estimate, but does **not** enforce budgets.
+- **Role**: A double-buffered Gaussian, sort-key and index store for scripts that drive it themselves
+  (ClassDB). The renderer does not create one: until #1697 every renderer allocated its two sort
+  buffer sets (24 B per `max_splats`), of which at most one was ever read and neither was needed.
 
 ### StreamingUploadPipeline (streamed uploads)
 - **Files**: `core/streaming_upload_pipeline.h`, `core/streaming_upload_pipeline.cpp`
@@ -149,7 +151,7 @@ User-facing summary of these settings and metrics:
 - **Budget warnings**: `GaussianStreamingSystem::is_vram_budget_warning_active()`
 - **Budget stats**: `GaussianStreamingSystem::get_vram_debug_stats()`
 - **Stream usage**: `StreamingUploadPipeline::telemetry` (pack/upload bytes, queue depth, latency)
-- **Resident usage**: `GPUBufferManager::get_memory_usage_mb()` (sort-key/index buffers only; resident atlas size is tracked via `resident_atlas_gaussian_buffer_size` on the renderer's resource state)
+- **Resident usage**: `GPUSortingPipeline::get_allocated_buffer_bytes()` for the sort buffers; resident atlas size is tracked via `resident_atlas_gaussian_buffer_size` on the renderer's resource state
 
 For the per-owner lifetime contract of each buffer in this subsystem (who creates, who destroys, idempotency, threading), see [`docs/architecture/renderer-lifetime-ownership.md`](../../docs/architecture/renderer-lifetime-ownership.md).
 
