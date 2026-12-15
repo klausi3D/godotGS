@@ -2664,6 +2664,15 @@ class MovingNodesScenarioTests(unittest.TestCase):
 
     def test_limits(self) -> None:
         self.assertIn("const BODY_LIMIT_PX := 0.5\n", self.script)  # ADR dynamics-on-hlod section 7, row O2
+        self.assertIn("const SHADOW_LIMIT_PX := 5.0\n", self.script)
+        self.assertIn("_check(_shadow_off_frames == 0,", self.script)
+        self.assertNotRegex(self.script, r"shadow_(normal_)?bias\s*=")  # The proof runs with the light's default bias.
+
+    def test_late_is_judged_apart_from_a_constant_offset(self) -> None:
+        self.assertIn('_check(found["lag"] == 0, "the %s is not from the same frame', self.script)
+        self.assertIn('_check(found["lag"] == 1, "control %s: the %s was not found one frame late', self.script)
+        self.assertIn('nothing, nothing, true, "body")', self.script)
+        self.assertIn('_shadow_rows_late.bind(false), false, "shadow")', self.script)
 
 
 def _hlod_async_observation_contract_errors(script: str, native: str) -> list[str]:
