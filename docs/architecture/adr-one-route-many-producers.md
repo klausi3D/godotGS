@@ -403,7 +403,7 @@ executes nothing fails.
 | A2 | One sort | World and object splats enter one overlap sort: one sort dispatch per view, `sort_input_sources ⊇ {world, objects}`, no second splat composite pass |
 | A3 | Route | `route_skip_reason == "none"`; `hlod_reason == "active"` on B; `dropped_sources == 0`; no log line matching `frame skipped`, `not_exclusive` or `identity_shim` |
 | A4 | Interpenetration | 8 pixel probes where world and object splats alternate in depth match a CPU-sorted reference within 3/255 |
-| A5 | Transforms | Tracer centres within 0.5 px of the CPU projection |
+| A5 | Transforms | Tracer centres within 0.5 px of the CPU projection; each of the 512 tracers is measured or excluded for a named reason, a frame that does not add up fails (#1694) |
 | A6 | Picking | `pick` returns the target whenever it is under the cursor; `partial` only for non-resident regions |
 | C1–C3 | Compositing | Character mask in front, inside and behind foliage against a depth-prepass reference |
 | L1–L3 | Lights | Each light's ROI luminance follows its intensity ramp (Pearson r ≥ 0.95); `lights_dropped == 0` |
