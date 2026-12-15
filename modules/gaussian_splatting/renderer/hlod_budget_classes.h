@@ -410,15 +410,6 @@ inline uint64_t view_bytes_per_pixel(bool p_textures_measured, uint64_t p_textur
 	return measured < 1u ? 1u : (measured < VIEW_BYTES_PER_PIXEL_ESTIMATE ? measured : VIEW_BYTES_PER_PIXEL_ESTIMATE);
 }
 
-// Backoff of the emergency brake's retries (P-M6): after the n-th consecutive brake of one cause the next candidate attempt
-// waits 1, 2, 4 ... 64 frames.
-static constexpr uint32_t BRAKE_BACKOFF_MAX_FRAMES = 64;
-inline uint32_t brake_backoff_frames(uint32_t p_consecutive_brakes) {
-	if (p_consecutive_brakes == 0) { return 0; }
-	const uint32_t shift = p_consecutive_brakes - 1u;
-	return shift >= 6u ? BRAKE_BACKOFF_MAX_FRAMES : (1u << shift);
-}
-
 // Pool hysteresis (P-M8): the streamed pool follows the world class only when that moved by more than 5 % of G, or when G
 // or the view size changed. A spawn at the boundary therefore leaves the page budget as it is.
 static constexpr uint32_t POOL_HYSTERESIS_PERCENT = 5;

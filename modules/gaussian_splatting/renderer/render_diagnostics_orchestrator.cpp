@@ -1902,7 +1902,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_brake_retry_skipped_frames"] = int64_t(resource_state.hlod_brake_retry_skipped_frames);
         stats["hlod_brake_retry_attempts"] = int64_t(resource_state.hlod_brake_retry_attempts);
         stats["hlod_brake_candidate_attempts"] = int64_t(resource_state.hlod_brake_candidate_attempts);
-        stats["hlod_brake_latch_streak"] = int64_t(resource_state.hlod_brake_latch_streak);
+        stats["hlod_brake_latch_streak"] = int64_t(resource_state.hlod_brake_retry.streak());
         stats["hlod_pool_reserve_bytes"] = resource_state.hlod_pool_reserve_bytes == UINT64_MAX ? int64_t(-1) : int64_t(resource_state.hlod_pool_reserve_bytes);
     }
     stats["hlod_object_admission_refusals"] = int64_t(resource_state.hlod_object_admission_refusals);

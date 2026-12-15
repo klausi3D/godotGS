@@ -1620,7 +1620,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		scene.tree->process(0.0);
 		renderer->render_scene_instance(&view.render);
 		advance_device_frame();
-		return state.hlod_emergency_brake_frames > brakes && state.hlod_brake_latch_streak > 0;
+		return state.hlod_emergency_brake_frames > brakes && state.hlod_brake_retry.streak() > 0;
 	});
 	if (!braked.ready()) { FAIL("the armed sort failure never braked (reason ", state.hlod_reason, ") ", braked.describe()); return; }
 	CHECK_MESSAGE(state.hlod_emergency_brake_action == String("empty"), "action ", state.hlod_emergency_brake_action);
@@ -1633,7 +1633,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	const uint64_t attempts = state.hlod_brake_retry_attempts;
 	renderer->test_set_hlod_publication_failure(0);
 	const String back = pump_until_active(scene.tree, renderer, view);
-	CHECK_MESSAGE(back.is_empty(), "after an empty brake the route never returned: ", back, " (latch streak ", state.hlod_brake_latch_streak,
+	CHECK_MESSAGE(back.is_empty(), "after an empty brake the route never returned: ", back, " (latch streak ", state.hlod_brake_retry.streak(),
 			", backed-off frames +", state.hlod_brake_retry_skipped_frames - skipped, ", retries +", state.hlod_brake_retry_attempts - attempts, ")");
 }
 
@@ -1770,7 +1770,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			scene.tree->process(0.0);
 			renderer->render_scene_instance(&view.render);
 			advance_device_frame();
-			series.max_streak = MAX(series.max_streak, state.hlod_brake_latch_streak);
+			series.max_streak = MAX(series.max_streak, state.hlod_brake_retry.streak());
 		}
 		series.candidates = state.hlod_brake_candidate_attempts - candidates;
 		series.publications = state.hlod_route_clock.attempts() - publications;
@@ -1788,7 +1788,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	// Phase 1: the series stops, by name.
 	const Series stopped = run_phase(int64_t(state.hlod_route_ledger.live_bytes()) - 1);
 	const String stop_reason = state.hlod_reason;
-	const uint32_t stop_streak = state.hlod_brake_latch_streak;
+	const uint32_t stop_streak = state.hlod_brake_retry.streak();
 	MESSAGE("M2 phase 1: ", stopped.candidates, " candidate attempts, ", stopped.builds, " bundle builds in ", stopped.publications,
 			" publication attempts; latch streak max ", stopped.max_streak, ", at the end ", stop_streak, ", reason ", stop_reason);
 	REQUIRE_MESSAGE(stopped.publications >= uint64_t(FRAMES), "premise: only ", stopped.publications, " publication attempts in ", FRAMES, " frames");
@@ -1803,7 +1803,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			" publication attempts; latch streak max ", backing_off.max_streak, ", brake ", state.hlod_emergency_brake_reason, " (",
 			state.hlod_emergency_brake_action, ")");
 	REQUIRE_MESSAGE(backing_off.publications >= uint64_t(FRAMES), "premise: only ", backing_off.publications, " publication attempts in ", FRAMES, " frames");
-	CHECK_MESSAGE(state.hlod_brake_latch_streak > 0u, "premise: the brake of phase 2 did not stand (streak 0, reason ", state.hlod_reason, ")");
+	CHECK_MESSAGE(state.hlod_brake_retry.streak() > 0u, "premise: the brake of phase 2 did not stand (streak 0, reason ", state.hlod_reason, ")");
 	// The latch key is stable over the series: the streak grows (an unstable key restarts it at 1 in every attempt).
 	CHECK_MESSAGE(backing_off.max_streak > 1u, "the backoff streak never grew past 1 in ", backing_off.publications,
 			" publication attempts: the latch key is not stable");
@@ -2429,7 +2429,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	for (int i = 0; i < FRAMES; ++i) {
 		scene.object->set_position(Vector3(-0.15f + (i % 2 ? 0.01f : 0.0f), -1.5f, -4.0f));
 		render_frame(scene.tree, renderer, target, view);
-		max_streak = MAX(max_streak, state.hlod_brake_latch_streak);
+		max_streak = MAX(max_streak, state.hlod_brake_retry.streak());
 	}
 	const uint64_t series_publications = state.hlod_route_clock.attempts() - publications;
 	const uint64_t series_candidates = state.hlod_brake_candidate_attempts - candidates;
@@ -2439,7 +2439,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			director->get_instance_generation_for_renderer(renderer.ptr()) - generation);
 	REQUIRE_MESSAGE(series_publications >= uint64_t(FRAMES), "premise: only ", series_publications, " publication attempts in ", FRAMES, " frames");
 	REQUIRE_MESSAGE(director->get_instance_generation_for_renderer(renderer.ptr()) != generation, "premise: the moving object did not move the row generation");
-	REQUIRE_MESSAGE((state.hlod_emergency_brake_frames > brakes && state.hlod_brake_latch_streak > 0), "premise: no brake stood over the series (reason ",
+	REQUIRE_MESSAGE((state.hlod_emergency_brake_frames > brakes && state.hlod_brake_retry.streak() > 0), "premise: no brake stood over the series (reason ",
 			state.hlod_reason, ")");
 	CHECK_MESSAGE(series_candidates <= backoff_log2_bound(series_publications), series_candidates, " candidate attempts in ", series_publications,
 			" publication attempts while the object moved (the backoff allows ", backoff_log2_bound(series_publications), ")");
@@ -2496,7 +2496,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		if (arm.two_sizes) {
 			CHECK_MESSAGE(!candidates.is_empty(), "premise: no candidate was tried");
 			MESSAGE("MEASURE two view sizes under a standing brake: ", candidates.size(), " candidate attempts in ", FRAMES * views,
-					" publication attempts (one size: at most ", backoff_log2_bound(uint64_t(FRAMES * views)), "), latch streak ", state.hlod_brake_latch_streak,
+					" publication attempts (one size: at most ", backoff_log2_bound(uint64_t(FRAMES * views)), "), latch streak ", state.hlod_brake_retry.streak(),
 					", reason ", state.hlod_reason);
 			continue;
 		}
@@ -2507,8 +2507,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		String gaps;
 		for (uint32_t i = 1; i < candidates.size(); ++i) {
 			gaps += vformat("%d ", int64_t(candidates[i] - candidates[i - 1]));
-			CHECK_MESSAGE(candidates[i] - candidates[i - 1] == uint64_t(gs_hlod_budget::brake_backoff_frames(i)), views, " views: wait ", i, " took ",
-					candidates[i] - candidates[i - 1], " attempts, the backoff is ", gs_hlod_budget::brake_backoff_frames(i));
+			CHECK_MESSAGE(candidates[i] - candidates[i - 1] == uint64_t(gs_hlod_route_policy::BRAKE_BACKOFF.wait(i)), views, " views: wait ", i, " took ",
+					candidates[i] - candidates[i - 1], " attempts, the backoff is ", gs_hlod_route_policy::BRAKE_BACKOFF.wait(i));
 		}
 		MESSAGE("brake backoff, ", views, " views: waits ", gaps, "attempts in ", FRAMES, " frames");
 	}

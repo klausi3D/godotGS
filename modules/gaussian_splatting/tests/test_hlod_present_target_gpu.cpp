@@ -2330,23 +2330,23 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		uint64_t refusals = state.hlod_object_admission_refusals;
 		int worldless = 0, drawn = 0;
 		const auto refused = TestGaussianSplatting::gs_pump_until([&]() {
-			const gs_hlod_route_clock::RouteAttempt due = state.hlod_admission_retry_at;
-			const bool waiting = state.hlod_admission_refusal_holding;
+			const gs_hlod_route_clock::RouteAttempt due = state.hlod_admission_retry.due();
+			const bool waiting = state.hlod_admission_retry.waiting();
 			if (!stage.frame(true)) { return false; }
 			++drawn;
 			worldless += stage.world_lit_min <= 0 ? 1 : 0;
 			if (state.hlod_object_admission_refusals != refusals) {
 				// The attempt of this refusal, and the one its wait allowed. Two views: the same attempts, half the frames.
-				const uint64_t attempt = state.hlod_admission_retry_at.value() - state.hlod_admission_backoff_frames;
+				const uint64_t attempt = state.hlod_admission_retry.due().value() - state.hlod_admission_retry.wait_length();
 				CHECK_MESSAGE((!waiting || attempt >= due.value()), views, " views: retried at attempt ", attempt, ", due at ", due.value());
 				refusals = state.hlod_object_admission_refusals;
 			}
-			return state.hlod_admission_backoff_frames >= LONG_WAIT && state.hlod_admission_refusal_holding;
+			return state.hlod_admission_retry.wait_length() >= LONG_WAIT && state.hlod_admission_retry.waiting();
 		});
-		if (!refused.ready()) { FAIL(views, " views: the backoff never grew to ", LONG_WAIT, " (now ", state.hlod_admission_backoff_frames, ") ", refused.describe()); return; }
+		if (!refused.ready()) { FAIL(views, " views: the backoff never grew to ", LONG_WAIT, " (now ", state.hlod_admission_retry.wait_length(), ") ", refused.describe()); return; }
 		MESSAGE("route clock, ", views, " views: ", worldless, " of ", drawn, " drawn frames without the world while the object was refused; site ",
 				state.hlod_shadow_rows_contract_refusal_site);
-		const gs_hlod_route_clock::RouteAttempt due = state.hlod_admission_retry_at;
+		const gs_hlod_route_clock::RouteAttempt due = state.hlod_admission_retry.due();
 		const uint64_t renderer_frame = stage.renderer->get_frame_state().frame_counter;
 		const uint64_t builds = state.hlod_bundle_builds;
 		refusals = state.hlod_object_admission_refusals;
@@ -2371,7 +2371,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		CHECK_MESSAGE(stage.world_lit_min > 0, views, " views: the world did not draw in the frame of the refused retry (reason ", state.hlod_reason, ")");
 		// Room again: the next wait also passes without a render target, and everything draws together.
 		stage.renderer->test_set_hlod_publication_failure(0);
-		const gs_hlod_route_clock::RouteAttempt next_due = state.hlod_admission_retry_at;
+		const gs_hlod_route_clock::RouteAttempt next_due = state.hlod_admission_retry.due();
 		for (int i = 0; i < int(LONG_WAIT) * 8 && clock.now() < next_due; ++i) { stage.frame(false); }
 		const uint64_t second_start = stage.renderer->get_frame_state().frame_counter;
 		const auto admitted = TestGaussianSplatting::gs_pump_until([&]() {
