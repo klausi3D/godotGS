@@ -1628,9 +1628,11 @@ static uint32_t engine_shadow_prepass(const Ref<GaussianSplatRenderer> &p_render
 // every frame. Only the publication knows the larger view's need, so the latch passed over it and the publication was refused,
 // in every frame: the world stayed dark. Now the frame after a refused one leaves the rows unlatched. The same steps run without
 // the light view first; with it the world may be dark for one frame more per step (the refused one), never longer. Grow and
-// shrink three times, with one and with two views per frame. G is set and settled before the first step: the latch sees a
-// change of G itself and gives way to it, which would hide the defect. A drag that changes the size in every frame is only
-// reported (#1716).
+// shrink three times, with one and with two views per frame. A drag that changes the size in every frame is only reported
+// (#1716).
+// The streamed atlas limit is fixed at 16 MB (the project setting). Without it that limit follows G, which the case lowers in
+// the growing frame: the latch would see that change itself and give way to it, which hides the defect. In a project G does
+// not change when a view grows.
 // Mutations, red: a refusal that does not make the next frame give way (dark for good); a frame that gives way for ever (the
 // light view never returns).
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a growing streamed view shrinks its pool under latched shadow rows, and world and light view return, with one and with two views") {
@@ -1642,6 +1644,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	} remove_package{ path };
 	const Ref<GaussianSplatWorld> paged = paged_wall_world(path, 65536);
 	if (paged.is_null()) { FAIL("the V4 package could not be written or loaded as a paged world"); return; }
+	ScopedSetting atlas_limit{ "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 16 };
 	static constexpr int CYCLES = 3, STEPS = CYCLES * 2, STEP_FRAMES = 40, DRAG_FRAMES = 60;
 	const Size2i larger_size(VIEW_SIZE.x * 3, VIEW_SIZE.y * 5 / 2);
 	for (const int views : { 1, 2 }) {
@@ -1683,12 +1686,6 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			const uint64_t g = state.hlod_route_ledger.total() + growth / 2u;
 			renderer->test_set_hlod_route_limit_override(int64_t(g));
 			renderer->test_reset_hlod_route_peak();
-			int settled_frames = 0;
-			const auto under_g = TestGaussianSplatting::gs_pump_until([&]() {
-				settled_frames = frame(target, view) && (!latched || light_ready) ? settled_frames + 1 : 0;
-				return settled_frames >= 10;
-			});
-			if (!under_g.ready()) { FAIL(arm, ": the world did not settle under G (reason ", state.hlod_reason, ") ", under_g.describe()); return; }
 			const uint64_t pool_before = state.hlod_stream_atlas_records;
 			const uint64_t repriced = state.hlod_view_growth_repriced_frames;
 			const uint64_t gave_way = state.hlod_shadow_rows_gave_way_frames;
