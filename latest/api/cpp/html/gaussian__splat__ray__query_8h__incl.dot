@@ -101,4 +101,6 @@ digraph "gaussian_splat_ray_query.h"
   Node35 -> Node32 [id="edge60_Node000035_Node000032",color="steelblue1",style="solid",tooltip=" "];
   Node35 -> Node36 [id="edge61_Node000035_Node000036",color="steelblue1",style="solid",tooltip=" "];
   Node36 [id="Node000036",label="../shaders/includes\l/gs_semantic.glsl",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
+  Node1 -> Node37 [id="edge62_Node000001_Node000037",color="steelblue1",style="solid",tooltip=" "];
+  Node37 [id="Node000037",label="scene/main/node.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
 }

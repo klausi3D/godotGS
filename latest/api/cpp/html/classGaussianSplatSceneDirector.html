@@ -208,7 +208,10 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:af29cab002807be75c1058d5cd3458e0b" id="r_af29cab002807be75c1058d5cd3458e0b"><td class="memItemLeft" align="right" valign="top">Ref&lt; <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af29cab002807be75c1058d5cd3458e0b">get_shared_renderer</a> (World3D *p_world)</td></tr>
 <tr class="memitem:a97e74013ce424a6fc462674c8f14662c" id="r_a97e74013ce424a6fc462674c8f14662c"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a97e74013ce424a6fc462674c8f14662c">intersect_ray</a> (const Ref&lt; World3D &gt; &amp;p_world, const Ref&lt; <a class="el" href="classGaussianSplatRayQueryParameters3D.html">GaussianSplatRayQueryParameters3D</a> &gt; &amp;p_parameters, const Ref&lt; <a class="el" href="classGaussianSplatRayQueryResult3D.html">GaussianSplatRayQueryResult3D</a> &gt; &amp;p_result)</td></tr>
 <tr class="memitem:a6de295e46eef918e387702303d35cafe" id="r_a6de295e46eef918e387702303d35cafe"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6de295e46eef918e387702303d35cafe">prepare_ray_query</a> (const Ref&lt; World3D &gt; &amp;p_world)</td></tr>
+<tr class="memitem:ae172327db291884f58b0e77c786c8a1a" id="r_ae172327db291884f58b0e77c786c8a1a"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae172327db291884f58b0e77c786c8a1a">prepare_ray_query_region</a> (const Ref&lt; World3D &gt; &amp;p_world, const AABB &amp;p_region)</td></tr>
+<tr class="memitem:a27aa7289ee0065bf1718a3f3e9d92d79" id="r_a27aa7289ee0065bf1718a3f3e9d92d79"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a27aa7289ee0065bf1718a3f3e9d92d79">get_ray_world_cache_usage</a> (uint64_t &amp;r_bytes, uint64_t &amp;r_limit_bytes) const</td></tr>
 <tr class="memitem:ad7227bfadaad50b23a859c3dd0dc7a7c" id="r_ad7227bfadaad50b23a859c3dd0dc7a7c"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad7227bfadaad50b23a859c3dd0dc7a7c">get_built_ray_index_count</a> () const</td></tr>
+<tr class="memitem:ab9523a184ece1053eb3d72d25acb476a" id="r_ab9523a184ece1053eb3d72d25acb476a"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classGaussianSplatRayWorldCache.html">GaussianSplatRayWorldCache</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab9523a184ece1053eb3d72d25acb476a">get_ray_world_cache</a> () const</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-methods" class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
 Static Public Member Functions</h2></td></tr>
@@ -871,6 +874,52 @@ Static Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="ab9523a184ece1053eb3d72d25acb476a" name="ab9523a184ece1053eb3d72d25acb476a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab9523a184ece1053eb3d72d25acb476a">&#9670;&#160;</a></span>get_ray_world_cache()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classGaussianSplatRayWorldCache.html">GaussianSplatRayWorldCache</a> * GaussianSplatSceneDirector::get_ray_world_cache </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a27aa7289ee0065bf1718a3f3e9d92d79" name="a27aa7289ee0065bf1718a3f3e9d92d79"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a27aa7289ee0065bf1718a3f3e9d92d79">&#9670;&#160;</a></span>get_ray_world_cache_usage()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatSceneDirector::get_ray_world_cache_usage </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t &amp;</td>          <td class="paramname"><span class="paramname"><em>r_bytes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t &amp;</td>          <td class="paramname"><span class="paramname"><em>r_limit_bytes</em></span>&#160;) const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="abccb8d9a41df632327001046e5bfb205" name="abccb8d9a41df632327001046e5bfb205"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#abccb8d9a41df632327001046e5bfb205">&#9670;&#160;</a></span>get_renderer_contract_lock_violation_count()</h2>
 
@@ -1272,6 +1321,27 @@ Static Protected Member Functions</h2></td></tr>
           <td>(</td>
           <td class="paramtype">const Ref&lt; World3D &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_world</em></span></td><td>)</td>
           <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ae172327db291884f58b0e77c786c8a1a" name="ae172327db291884f58b0e77c786c8a1a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae172327db291884f58b0e77c786c8a1a">&#9670;&#160;</a></span>prepare_ray_query_region()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">Error GaussianSplatSceneDirector::prepare_ray_query_region </td>
+          <td>(</td>
+          <td class="paramtype">const Ref&lt; World3D &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_world</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const AABB &amp;</td>          <td class="paramname"><span class="paramname"><em>p_region</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

@@ -26,7 +26,7 @@ var searchData=
   ['failure_5freason_23',['failure_reason',['../structGaussianSplatRenderer_1_1ShadowRenderResult.html#a5891e696d9ab7f1fdbf2f9f2f95e5667',1,'GaussianSplatRenderer::ShadowRenderResult']]],
   ['failure_5fretry_5flater_24',['FAILURE_RETRY_LATER',['../namespacegs__hlod__runtime.html#a13094606ca42a651f039b6be3f925d91a6e0362936680a167cdaca9cf7e01b1ab',1,'gs_hlod_runtime']]],
   ['failureclass_25',['FailureClass',['../namespacegs__hlod__runtime.html#a13094606ca42a651f039b6be3f925d91',1,'gs_hlod_runtime']]],
-  ['failures_26',['failures',['../structGsqAutoTreeSource_1_1Stats.html#a8b5655111af26e2bebf7076f56839762',1,'GsqAutoTreeSource::Stats']]],
+  ['failures_26',['failures',['../structGaussianSplatRayWorldCache_1_1Stats.html#aaef1a6e5af0724275b4a2a4aff8ab2b1',1,'GaussianSplatRayWorldCache::Stats::failures'],['../structGsqAutoTreeSource_1_1Stats.html#a8b5655111af26e2bebf7076f56839762',1,'GsqAutoTreeSource::Stats::failures']]],
   ['fallback_27',['FALLBACK',['../structGaussianRenderPipeline_1_1StageResult.html#a42af5f162e96539c39df047ee4d05946af35b388d8d4adeab05bce916c73d7a72',1,'GaussianRenderPipeline::StageResult']]],
   ['fallback_28',['fallback',['../structHlodViewOutcome.html#a3c8ee9568ec386a1f9747afe28a33b59',1,'HlodViewOutcome']]],
   ['fallback_5fcluster_5fbuffer_29',['fallback_cluster_buffer',['../structTileResolveStage.html#a3119ad271d9b77953d020c4f5e5220e5',1,'TileResolveStage']]],

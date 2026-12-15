@@ -530,6 +530,8 @@ var annotated_dup =
     [ "GaussianSplatRayIndexCache", "classGaussianSplatRayIndexCache.html", "classGaussianSplatRayIndexCache" ],
     [ "GaussianSplatRayQueryParameters3D", "classGaussianSplatRayQueryParameters3D.html", "classGaussianSplatRayQueryParameters3D" ],
     [ "GaussianSplatRayQueryResult3D", "classGaussianSplatRayQueryResult3D.html", "classGaussianSplatRayQueryResult3D" ],
+    [ "GaussianSplatRaySplat", "structGaussianSplatRaySplat.html", "structGaussianSplatRaySplat" ],
+    [ "GaussianSplatRayWorldCache", "classGaussianSplatRayWorldCache.html", "classGaussianSplatRayWorldCache" ],
     [ "GaussianSplatRegionOverride", "classGaussianSplatRegionOverride.html", "classGaussianSplatRegionOverride" ],
     [ "GaussianSplatRegionVolume3D", "classGaussianSplatRegionVolume3D.html", "classGaussianSplatRegionVolume3D" ],
     [ "GaussianSplatRenderer", "classGaussianSplatRenderer.html", "classGaussianSplatRenderer" ],
