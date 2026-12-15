@@ -402,7 +402,8 @@ func _settle_shadow(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2
 # stayed dark for good. The same step without cast_shadow, in the same run, is the measure: at most one dark frame more (the
 # refused one), and the splats' shadow on the floor is back.
 # One step, each arm in a World3D and with a renderer of its own: a route that was re-priced before stays dark after such a
-# step without any shadow light too (#1716, repeated growth).
+# step without any shadow light too (#1716, repeated growth). Shown under this test's 16 MB atlas limit only: without it, under
+# the project's route budget alone, one such step leaves the world dark without a shadow light too (#1716).
 func _run_growth_under_shadow_light(world: GaussianSplatWorld, page_bytes: int) -> bool:
 	var dark_without := -1
 	var report := {}
