@@ -189,12 +189,32 @@ def run_arm(binary, project, plan, output, name):
     return raw
 
 
+def p2_measurement(binary, project, plan, out, raw, subject, off):
+    """ADR §7 P2: the subject and dynamics-off arms plus four sampling-only repeats.
+
+    A repeat that fails leaves its run without frames, which makes P2 NOT_RUN; it
+    must not end the job before the forcing controls of the other rows."""
+    arms = {"subject": subject, "dynamics-off": off}
+    for name, dynamics in verdict.P2_RUNS:
+        if name in arms:
+            continue
+        try:
+            arms[name] = run_arm(binary, project, plan | {"dynamics": dynamics, "sampling_only": True}, out, name)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            arms[name] = {"frames": [], "reason": f"producer failed: {exc}"}
+        raw.setdefault("p2_repeats", {})[name] = {k: v for k, v in arms[name].items() if k not in ("frames", "rows")}
+    return {"runs": [{"run": name, "dynamics": arms[name].get("dynamics", dynamics), "frames": arms[name].get("frames", []),
+                      "reason": arms[name].get("rejection") or arms[name].get("reason")}
+                     for name, dynamics in verdict.P2_RUNS]}
+
+
 def producer_error(raw, plan, name, rc):
     """Validate a constructed arm envelope; partial/stale captures are not evidence."""
     if rc != 0 or raw.get("completed") is not True:
         return "NOT_RUN: producer did not complete successfully"
     for key, expected in (("job_id", plan["job_id"]), ("run", name),
                           ("control", plan["control"]), ("dynamics", plan["dynamics"]),
+                          ("sampling_only", plan.get("sampling_only", False)),
                           ("tests_enabled", True), ("ledger_cap_verified", True)):
         if raw.get(key) != expected:
             return f"INVALID: producer {key} provenance mismatch"
@@ -248,7 +268,9 @@ def execute(args):
             raw["rows"] = {row: {"measurement": m} for row, m in subject.get("rows", {}).items()}
             off = run_arm(args.godot_binary.resolve(), project, plan | {"dynamics": False}, out, "dynamics-off")
             raw["dynamics_off"] = off
-            raw["rows"]["P2"] = {"measurement": {"on": subject.get("frames", []), "off": off.get("frames", [])}}
+            raw["rows"]["P2"] = {"measurement": p2_measurement(args.godot_binary.resolve(), project, plan, out, raw,
+                                                               subject, off)}
+            save(out / "raw.json", raw)
             for row in verdict.CONTROLLED:
                 arm = run_arm(args.godot_binary.resolve(), project, plan | {"control": row}, out, "control-" + row)
                 raw.setdefault("controls", {})[row] = arm

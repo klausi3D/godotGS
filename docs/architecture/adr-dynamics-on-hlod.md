@@ -623,7 +623,7 @@ one is available, the 3080 runner runs with the ledger limited to 8 GB, and ever
 | ID | Measure | Pass | Control (must fail) |
 | --- | --- | --- | --- |
 | P1 | Frame time with valid GPU timestamps (`*_valid`, GR-18) | Hard gate (O7): p95 ≤ 25 ms, p99 ≤ 33.3 ms (the GR-15 3080 numbers); max ≤ 50 ms at spawn. **Target:** p95 ≤ 16.7 ms, **always reported next to the gate**, never instead of it. | a scripted 30 ms GPU stall |
-| P2 | Dynamics overhead: dynamics on versus off, ratio over identical samples (percentiles are not additive) | ≤ +1.5 ms p95 | — (ratio row) |
+| P2 | Dynamics overhead: dynamics on versus off, ratio over identical samples (percentiles are not additive). Three on and three off runs per job, interleaved; the value is the mean, over all nine on/off pairs, of the p95 of the per-sample paired overhead (owner decision 2026-12-14, #1690; below). A missing, failed, short or repeated run is NOT_RUN. | ≤ +1.5 ms p95 | — (ratio row) |
 | H1 | Holes: `nonresident_drawn`; G16 missing-node fraction after settle | 0 / 0 % | a forced non-resident draw |
 | W1 | **Wind identity oracle** (below) | **0 changed frames** | forcing switch: address-keyed phase and tie-break restored |
 | W2 | Wind LOD consistency: parent displacement versus the weighted mean of its children, inside the distance fade (children moving ≥ 1 px) | ≤ 0.5 px | parent-child agreement broken: interior nodes held still while leaves sway |
@@ -640,6 +640,18 @@ one is available, the 3080 runner runs with the ledger limited to 8 GB, and ever
 | L2 | Omni and spot splat shadows | pass after #1424. Before that, **reported as a known fail**, never skipped. | — |
 | M1 | VRAM ledger versus external VRAM; upload bytes per second | within budget; upload ≤ a threshold fixed before the first run | — |
 | F3 | Region-key compression cost (T0, §5.2 setup) | interior bytes ≤ +10 % versus single-region | — |
+
+**Dynamics overhead estimator (P2), owner decision 2026-12-14 (#1690):**
+- One on/off pair measured mostly run-to-run noise. On the RTX 3080, runs that differed in nothing gave a
+  median of 0.71 ms, and about 14 % of such pairs exceeded 1.5 ms. This was resampled from the arms of five
+  stored jobs, all with dynamics on; it is not an off/off measurement on that card.
+- The statistic of a pair and the limit are unchanged. Averaging nine pairs lowers the share of accidental
+  failures to about 2 to 5 % in the same resampling. No added cost of 1.5 ms or more was missed there.
+- The value still contains the noise (about 0.9 ms), so a FAIL is not proof of more than 1.5 ms of overhead.
+  The off/off and on/on values of the same job are reported beside it and **never subtracted**: with the
+  noise subtracted, the resampling missed added costs of 2 ms.
+- Known weakness: a cost that occurs in one of the three runs is diluted. The report lists all nine values and
+  marks a run that differs from both of its sister runs by more than 1 ms. The mark is informational, not a gate.
 
 **Wind identity oracle (W1) [P]:**
 1. Freeze wind time with the existing `rendering/gaussian_splatting/animation/wind_time_scale = 0`
