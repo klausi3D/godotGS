@@ -2784,10 +2784,5 @@ GaussianSplatRenderer::MonitorStreamingSnapshot GaussianSplatRenderer::get_monit
 		snapshot.lod_distance_multiplier = regulator->get_lod_distance_multiplier();
 	}
 
-	if (streaming_state.memory_stream.is_valid()) {
-		snapshot.memory_stream_valid = true;
-		snapshot.memory_stream_stats = streaming_state.memory_stream->get_stats();
-	}
-
 	return snapshot;
 }

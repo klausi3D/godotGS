@@ -502,6 +502,23 @@ TEST_CASE("[GaussianSplatting][Node][PerformanceOverlay] The snapshot carries ev
 		CHECK_MESSAGE(vram.get(key, Variant()).get_type() != Variant::NIL, key);
 	}
 
+	// An active production streamer does not measure standalone-buffer stalls.
+	// Numeric -1 is the custom-monitor sentinel; both report surfaces show absence.
+	in.monitors["gaussian_splatting/memory_stream_total_bytes_uploaded_mb"] = -1.0;
+	in.monitors["gaussian_splatting/memory_stream_stall_percent"] = -1.0;
+	gs_overlay_test::Overlay::build_report(in, lines, snap);
+	const Dictionary unavailable_streaming = gs_overlay_test::section(snap, "streaming");
+	CHECK(unavailable_streaming.get("total_uploaded_mb", 0).get_type() == Variant::NIL);
+	CHECK(unavailable_streaming.get("stall_percent", 0).get_type() == Variant::NIL);
+	CHECK_FALSE(gs_overlay_test::joined(lines).contains("-1.0"));
+
+	// A measured zero remains a number.
+	in.monitors["gaussian_splatting/memory_stream_total_bytes_uploaded_mb"] = 0.0;
+	gs_overlay_test::Overlay::build_report(in, lines, snap);
+	const Dictionary zero_streaming = gs_overlay_test::section(snap, "streaming");
+	CHECK(zero_streaming.get("total_uploaded_mb", Variant()).get_type() != Variant::NIL);
+	CHECK(double(zero_streaming.get("total_uploaded_mb", -1)) == 0.0);
+
 	// Not ready: the same keys, every one null (n/a), never 0.
 	in.streaming_monitors_match = false;
 	gs_overlay_test::Overlay::build_report(in, lines, snap);

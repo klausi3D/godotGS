@@ -112,20 +112,24 @@
       "A": {
         "path_sha256": "2d18b9de04e527abba8f32351ab2e383fed01b8a9c00dc5f8bdcb2a3af54f4d6",
         "generator_params_sha": "404e9cc0104b2cb7ebeb7fa374d8888ced9a387e25e51c2b5fafd704577bd759",
-        "gen_sha": "77b570207233d6e8aca48f23a3054daeea077744d58d4bbd02511b560f36f649",
-        "file_sha256": "fb73dec1263250af77f3f5d21e8a46e06b7edb782ade6e009537e7eba7247f8e",
-        "file_bytes": 7579247737,
+        "gen_sha": "ebc556e1381bd504054133f7892d6ea45f4c6b520f412ddd337929c9b9bc2d8a",
+        "file_sha256": "dd01936269780b8887de2c921a91a6ac2deb7ba07cd84c40cbd3d2cd5065de76",
+        "file_bytes": 7579907204,
         "splat_count": 201326592,
-        "chunk_count": 4939
+        "chunk_count": 4939,
+        "generator_sources_sha256": "0a2adad0ea4da6079e27793e053233e379117c62ed64cfd35915d74dce5e9fd6",
+        "gaussian_layout_version": 2
       },
       "T0": {
         "path_sha256": "797af91c148f6ec8d1efb6fbba45efe37e93e67abd4e6372ad368e98b82c37cb",
         "generator_params_sha": "87a0952abb0a9404a833e6323d2967f84b8b91090da3b6d8cad959a83439d05b",
-        "gen_sha": "ad1a84a7489f7a9e0da9af50de039839449709c86177fc905fe55b70e36aa415",
-        "file_sha256": "937957098b5014fbe2dc0789ef196fe6490326420356f7da66d99d2184405196",
+        "gen_sha": "2513b4455ab0527b1fb75b5e8c26cc1ba4636de5f0ef1aeed6b999778d6b8b42",
+        "file_sha256": "147f19adfbb4fc21520458a7db326b6dc50b1fab9f1a2e3792ce94724a34c8ba",
         "file_bytes": 1224756353,
         "splat_count": 4194304,
-        "chunk_count": 343
+        "chunk_count": 343,
+        "generator_sources_sha256": "0a2adad0ea4da6079e27793e053233e379117c62ed64cfd35915d74dce5e9fd6",
+        "gaussian_layout_version": 2
       }
     },
     "settings": {
@@ -167,6 +171,46 @@
         "encoding": "flat (uncompressed M1 world, run 42512864344)"
       },
       "calibration_record": "No gate value changes: the gate values are the ADR 8.3 pre-registered values and were never calibrated from a world digest (provenance.method). No tightening proposal is applied from two runs. V2 stays an exact comparison; a flat Tier A run is INVALID on V2 from now on, because V2 keys the committed digests by world name and the lane's Tier A is GSQ."
+    },
+    {
+      "world": "A",
+      "run_id": "49622155452",
+      "date": "2026-12-15",
+      "reason": "#1528 (282fa964438, 2026-11-22) gave each splat a semantic word: Gaussian layout 2 and, for GSQ, codec 2. It is the only commit since the old digests that changed a generator source. The committed digests were not renewed, so V2 was INVALID. The old file hashes to the new digest after the GSQ codec 2 step alone: layout word and codec id 1 -> 2, four zero semantic byte planes per sub-block, and what follows from them (frame sizes, page digests, offsets, decoded digests with semantic = 0, gen_sha). All 50600 pages hold the same quantised position, scale, rotation, opacity, colour, SH and normal values.",
+      "encoding": "plain_v3_gsq",
+      "gen_sha": "ebc556e1381bd504054133f7892d6ea45f4c6b520f412ddd337929c9b9bc2d8a",
+      "file_sha256": "dd01936269780b8887de2c921a91a6ac2deb7ba07cd84c40cbd3d2cd5065de76",
+      "file_bytes": 7579907204,
+      "generator_sources_sha256": "0a2adad0ea4da6079e27793e053233e379117c62ed64cfd35915d74dce5e9fd6",
+      "gaussian_layout_version": 2,
+      "source": "worlds/A.world.manifest.json and steps/prime_cache.json (source_fingerprint) of artifact beyond-vram-prime-A-plain_v3_gsq-49622155452-1 (master, 68dd55d18408484b361c3dc13ff2318af3380a62); the manifest is byte-identical to the one of run 45001208033 (branch dyn-format-pr2, 898a692a87936dc51f98f7f3196954704aec1200)",
+      "confirming_run_id": "45001208033",
+      "replaces": {
+        "gen_sha": "77b570207233d6e8aca48f23a3054daeea077744d58d4bbd02511b560f36f649",
+        "file_sha256": "fb73dec1263250af77f3f5d21e8a46e06b7edb782ade6e009537e7eba7247f8e",
+        "file_bytes": 7579247737
+      },
+      "calibration_record": "No gate value changes: the gate values are the ADR 8.3 pre-registered values and were never calibrated from a world digest (provenance.method)."
+    },
+    {
+      "world": "T0",
+      "run_id": "49622155452",
+      "date": "2026-12-15",
+      "reason": "#1528 (282fa964438, 2026-11-22) gave each splat a semantic word: Gaussian layout 2 and, for GSQ, codec 2. It is the only commit since the old digests that changed a generator source. The committed digests were not renewed, so V2 was INVALID. The old file hashes to the new digest after two changes, 59 of 1224756353 bytes: the header's Gaussian layout word (1 -> 2) and gen_sha in the metadata (it hashes the layout version). Every chunk's Gaussian and SH digest is unchanged.",
+      "encoding": "plain_v3_uncompressed",
+      "gen_sha": "2513b4455ab0527b1fb75b5e8c26cc1ba4636de5f0ef1aeed6b999778d6b8b42",
+      "file_sha256": "147f19adfbb4fc21520458a7db326b6dc50b1fab9f1a2e3792ce94724a34c8ba",
+      "file_bytes": 1224756353,
+      "generator_sources_sha256": "0a2adad0ea4da6079e27793e053233e379117c62ed64cfd35915d74dce5e9fd6",
+      "gaussian_layout_version": 2,
+      "source": "worlds/T0.world.manifest.json and steps/prime_cache.json (source_fingerprint) of artifact beyond-vram-prime-A-plain_v3_gsq-49622155452-1 (master, 68dd55d18408484b361c3dc13ff2318af3380a62); the manifest is byte-identical to the one of run 45001208033 (branch dyn-format-pr2, 898a692a87936dc51f98f7f3196954704aec1200)",
+      "confirming_run_id": "45001208033",
+      "replaces": {
+        "gen_sha": "ad1a84a7489f7a9e0da9af50de039839449709c86177fc905fe55b70e36aa415",
+        "file_sha256": "937957098b5014fbe2dc0789ef196fe6490326420356f7da66d99d2184405196",
+        "file_bytes": 1224756353
+      },
+      "calibration_record": "No gate value changes: the gate values are the ADR 8.3 pre-registered values and were never calibrated from a world digest (provenance.method)."
     }
   ],
   "waivers": [],

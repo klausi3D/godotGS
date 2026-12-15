@@ -18,6 +18,10 @@ the same file at an immutable review base and fails on any of (ADR 8.4):
 * a world's frozen digests (`path_sha256`, `generator_params_sha`, file
   digest, counts) changed without a new `reprime_records` entry that names
   the new values, a run and a calibration record;
+* a world whose `generator_sources_sha256` or `gaussian_layout_version` is not
+  the checkout's: a change of `world_cache.GENERATOR_SOURCES` or of the persisted
+  Gaussian layout can change every world byte, so the PR that makes it must
+  prime the worlds and renew the digests (found weeks later after #1528);
 * a removed `reprime_records` or `waivers` entry;
 * non-finite numbers anywhere;
 * an unresolvable base, or a thresholds file missing at HEAD;
@@ -39,7 +43,9 @@ Exit codes: 0 clean, 1 a rule fired, 2 the guard could not run (no base, no
 file, unparsable JSON). A guard that cannot run never reports clean.
 
 Limits (stated, not hidden): the guard reads values, not their meaning. It
-cannot tell whether a new gate's value is sensible, whether a calibration
+cannot tell whether a new gate's value is sensible, whether the digests in a
+reprime record are those of the run it names (V2 finds that on the next run),
+whether a calibration
 record is truthful, or whether the waiver's evidence shows G11q and Q-codec
 passing at the new value; those are review questions.
 """
@@ -81,6 +87,10 @@ WAIVER_GATES = ("G11q", "Q-codec")
 WAIVER_KEYS = ("setting", "maintainer", "date", "reason", "evidence_url")
 REPRIME_KEYS = ("world", "run_id", "date", "calibration_record")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+#: The persisted layout version is an input of every world file, and its header is not in GENERATOR_SOURCES:
+#: that header changes often and would stale the runner's world cache each time.
+LAYOUT_HEADER_REL = "modules/gaussian_splatting/core/gaussian_data.h"
+LAYOUT_VERSION = re.compile(r"^static constexpr uint32_t GAUSSIAN_STRUCT_LAYOUT_VERSION = (\d+)u;", re.MULTILINE)
 
 EXIT_CLEAN, EXIT_FIRED, EXIT_CANNOT_RUN = 0, 1, 2
 
@@ -336,6 +346,33 @@ def compare(base: dict, head: dict) -> List[str]:
     return problems
 
 
+def check_generator(repo: Path, head: dict) -> List[str]:
+    """The committed digests must belong to the generator in this checkout."""
+    sys.path.insert(0, str(ROOT / "tests" / "runtime" / "flythrough"))
+    import world_cache
+
+    try:
+        sources = world_cache.source_fingerprint(repo)
+        layouts = LAYOUT_VERSION.findall((repo / LAYOUT_HEADER_REL).read_text(encoding="utf-8"))
+    except (world_cache.CacheError, OSError) as exc:
+        raise GuardError(f"cannot fingerprint the world generator: {exc}") from exc
+    if len(layouts) != 1:
+        raise GuardError(f"{LAYOUT_HEADER_REL}: found {len(layouts)} GAUSSIAN_STRUCT_LAYOUT_VERSION definitions, expected 1")
+    worlds = (head.get("globals") or {}).get("worlds") or {}
+    if not worlds:
+        return ["globals.worlds absent or empty: no digest to check against the generator"]
+    problems = []
+    for name, world in worlds.items():
+        for key, now in (("generator_sources_sha256", sources), ("gaussian_layout_version", int(layouts[0]))):
+            if (world or {}).get(key) != now:
+                problems.append(
+                    f"globals.worlds.{name}.{key} is {(world or {}).get(key)!r}, the checkout has {now!r}: the world "
+                    "generator changed. Prime the worlds with this code, then commit the digests of that run with a "
+                    f"reprime_records entry for {name}"
+                )
+    return problems
+
+
 # --------------------------------------------------------------------------
 # base resolution
 # --------------------------------------------------------------------------
@@ -387,7 +424,7 @@ def run(repo: Path, base_ref: Optional[str]) -> Tuple[int, List[str]]:
         raise GuardError(f"{THRESHOLDS_REL} is missing at HEAD")
     head = parse(head_path.read_text(encoding="utf-8"), THRESHOLDS_REL)
     sha, how = resolve_base(repo, base_ref)
-    problems = [f"HEAD: {p}" for p in validate(head)]
+    problems = [f"HEAD: {p}" for p in validate(head) + check_generator(repo, head)]
     code, head_sha, _ = _git(repo, "rev-parse", "HEAD")
     base = read_base(repo, sha)
     if base is None:
