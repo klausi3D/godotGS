@@ -15,6 +15,10 @@ const SPLATS := 120000
 const PATH_FRAMES := 180
 # 4b: frames the smaller view has to draw again after an over-limit route (see its use).
 const RECOVERY_FRAMES := 24
+# Section 5: a floor shadow ratio (_shadow_ratio) below this is the splats' shadow. Measured on the RTX 3090 with this floor,
+# light and world, 2026-12-15: with the shadow 0.0 (640x360, whole pool) and 0.483 (960x540, shrunk pool, the coarser cut);
+# without it 0.923 to 1.093. 0.7 is the middle between the two groups, (0.483 + 0.923) / 2.
+const SHADOW_RATIO_MAX := 0.7
 
 var _report := GsRuntimeReport.new(SCENARIO)
 var _scene: Node3D
@@ -336,6 +340,199 @@ func _run_two_owner_path(camera: Camera3D, subcam: Camera3D) -> bool:
 	return await _settle_two_views("two-owner path end")
 
 
+# Samples of the world's splats: they are tinted, the floor of section 5 is grey under a white light.
+func _tinted(image: Image) -> int:
+	var count := 0
+	for y in range(0, image.get_height(), 4):
+		for x in range(0, image.get_width(), 4):
+			var pixel := image.get_pixel(x, y)
+			if pixel.r > 0.05 and pixel.r > pixel.b * 1.15:
+				count += 1
+	return count
+
+
+# Mean brightness of the floor where the cloud's shadow falls over that of the mirrored floor beside it: about 1 without the
+# shadow, about 0 with it. -1: the lit floor itself is not there.
+func _shadow_ratio(image: Image, camera: Camera3D) -> float:
+	var means: Array[float] = []
+	for point in [Vector3(4.0, -2.5, -6.0), Vector3(-4.0, -2.5, -6.0)]:
+		var at := Vector2i(camera.unproject_position(point))
+		var sum := 0.0
+		for y in range(-3, 4):
+			for x in range(-3, 4):
+				sum += image.get_pixelv(at + Vector2i(x, y)).get_luminance()
+		means.append(sum / 49.0)
+	return means[0] / means[1] if means[1] > 0.02 else -1.0
+
+
+# The splats' shadow is on the floor in this frame (_shadow_frame).
+func _shadowed(row: Dictionary) -> bool:
+	return float(row["ratio"]) >= 0.0 and float(row["ratio"]) < SHADOW_RATIO_MAX
+
+
+# One drawn frame of section 5: the world is drawn (stats and tinted pixels), and the floor's shadow ratio.
+func _shadow_frame(view: SubViewport, node: GaussianSplatWorld3D) -> Dictionary:
+	await RenderingServer.frame_post_draw
+	var renderer := node.get_renderer()
+	var stats := renderer.get_render_stats() if renderer != null else {}
+	var image := view.get_texture().get_image()
+	var empty := image == null or image.is_empty()
+	return {
+		"drawn": not empty and bool(stats.get("hlod_active", false)) and int(stats.get("hlod_world_draw_records", 0)) > 0 and _tinted(image) > 0,
+		"ratio": -1.0 if empty else _shadow_ratio(image, view.get_camera_3d()),
+		"streaming": bool(stats.get("hlod_streaming", false)),
+		"reason": str(stats.get("hlod_reason", "")),
+		"owned": int(stats.get("hlod_owned_byte_upper_bound", 0)),
+		"pages": int(stats.get("hlod_stream_pages_capacity", -1)),
+		"refused": int(stats.get("hlod_shadow_rows_contract_refusals", -1)),
+		"gave_way": int(stats.get("hlod_shadow_rows_gave_way_frames", -1)),
+	}
+
+
+# The last of 10 drawn frames in a row at `size`; empty (and failed) when the deadline came first.
+func _settle_shadow(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, label: String) -> Dictionary:
+	view.size = size
+	var drawn := 0
+	var row: Dictionary = {}
+	while drawn < 10:
+		row = await _shadow_frame(view, node)
+		if not _check(Time.get_ticks_msec() < _deadline, "%s: the world did not draw before the deadline (reason %s)" % [label, row["reason"]]):
+			return {}
+		drawn = drawn + 1 if bool(row["drawn"]) else 0
+	return row
+
+
+# #1714: a larger view whose grid needs half of the pool's bytes, while a shadow light latches the world's shadow rows before
+# the publication. Only the publication knows that need, so it was refused over the latched rows in every frame and the world
+# stayed dark for good. The same step without cast_shadow, in the same run, is the measure: at most one dark frame more (the
+# refused one), and the splats' shadow on the floor is back.
+# One step, each arm in a World3D and with a renderer of its own: a route that was re-priced before stays dark after such a
+# step without any shadow light too (#1716, repeated growth). Shown under this test's 16 MB atlas limit only: without it, under
+# the project's route budget alone, one such step leaves the world dark without a shadow light too (#1716).
+func _run_growth_under_shadow_light(world: GaussianSplatWorld, page_bytes: int) -> bool:
+	var dark_without := -1
+	var report := {}
+	for casting in [false, true]:
+		var arm := "growth with cast_shadow" if casting else "growth without cast_shadow"
+		var view := SubViewport.new()
+		view.own_world_3d = true
+		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		view.msaa_3d = Viewport.MSAA_DISABLED
+		get_root().add_child(view)
+		var row := await _growth_step(view, world, casting, arm, page_bytes)
+		view.queue_free()
+		if row.is_empty():
+			return false
+		report[arm] = row
+		_metrics["shadow_light_growth"] = report
+		if not casting:
+			dark_without = int(row["dark"])
+			continue
+		if not _check(int(row["refused"]) > 0, "%s: forcing premise: no publication was refused over latched shadow rows" % arm):
+			return false
+		if not _check(int(row["dark"]) <= dark_without + 1, "%s: %d dark frames, %d without cast_shadow" % [arm, row["dark"], dark_without]):
+			return false
+		if not _check(int(row["shadow_frames"]) == 8, "%s: the splats' shadow is on the floor in %d of the last 8 frames (ratio %f)" % [arm, row["shadow_frames"], row["shadow_ratio"]]):
+			return false
+	return true
+
+
+# The step of one arm: its measurements, or empty (and failed).
+func _growth_step(view: SubViewport, world: GaussianSplatWorld, casting: bool, arm: String, page_bytes: int) -> Dictionary:
+	const SMALL := Vector2i(640, 360)
+	const LARGE := Vector2i(960, 540)
+	const STABLE_FRAMES := 8
+	var camera := Camera3D.new()
+	camera.fov = 70.0
+	camera.near = 0.1
+	camera.far = 100.0
+	view.add_child(camera)
+	camera.make_current()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.6, 0.6, 0.6)
+	material.roughness = 1.0
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(20, 20)
+	plane.material = material
+	var ground := MeshInstance3D.new()
+	ground.mesh = plane
+	ground.position = Vector3(0, -2.5, -6)
+	view.add_child(ground)
+	var light := DirectionalLight3D.new()
+	light.light_energy = 0.8
+	light.directional_shadow_max_distance = 40.0
+	light.shadow_enabled = true
+	view.add_child(light)
+	light.look_at_from_position(Vector3.ZERO, Vector3(1.6, -1.0, 0.0), Vector3.FORWARD)
+	var node := GaussianSplatWorld3D.new()
+	node.set_auto_apply_on_ready(false)
+	node.world = world
+	node.set_hlod_tau_px(8.0)
+	view.add_child(node)
+	node.set_cast_shadow(casting)
+	node.apply_world()
+	var wide := await _settle_shadow(view, node, LARGE, arm + ", larger view without a limit")
+	if wide.is_empty():
+		return {}
+	var small := await _settle_shadow(view, node, SMALL, arm + ", small view without a limit")
+	if small.is_empty():
+		return {}
+	if not _check(bool(small["streaming"]), "%s: forcing premise: the world does not stream" % arm):
+		return {}
+	# The shadow is the splats': present only while the world casts. Both directions, or the caller's check sees nothing.
+	if not _check(float(small["ratio"]) >= 0.0 and (float(small["ratio"]) < SHADOW_RATIO_MAX) == casting, "%s: floor shadow ratio %f before the growth" % [arm, small["ratio"]]):
+		return {}
+	var limit := maxi(int(small["owned"]) + 512 * 1024, int(wide["owned"]) - int(small["pages"]) * page_bytes / 2)
+	if not _check(limit < int(wide["owned"]), "%s: forcing premise: the limit %d holds the larger view with its whole pool (%d)" % [arm, limit, wide["owned"]]):
+		return {}
+	var renderer := node.get_renderer()
+	renderer.test_set_hlod_route_limit_override(limit)
+	view.size = LARGE
+	var dark := 0
+	var last_dark := -1
+	var shadow_frames := 0
+	var row: Dictionary = {}
+	var frames := 0
+	# Streaming workers bring the world back, so this waits for the state, bound by the deadline; a frame that shows it but ended
+	# past the deadline does not count.
+	while true:
+		row = await _shadow_frame(view, node)
+		var missing := ""
+		if not bool(row["drawn"]):
+			dark += 1
+			last_dark = frames
+			missing = "the world never drew again"
+		elif casting and not _shadowed(row):
+			missing = "the world drew, but the splats' shadow never returned to the floor"
+		frames += 1
+		if not _check(Time.get_ticks_msec() < _deadline, "%s: deadline after the growth: %s (%d frames, %d dark, last dark %d, ratio %f, reason %s)" % [arm,
+				missing if missing != "" else "the world was back only in a frame that ended past it", frames, dark, last_dark, row["ratio"], row["reason"]]):
+			return {}
+		if missing == "":
+			break
+	# From there on every frame counts, without another try.
+	for i in range(STABLE_FRAMES):
+		row = await _shadow_frame(view, node)
+		if not _check(Time.get_ticks_msec() < _deadline, "%s: deadline in stable frame %d of %d" % [arm, i + 1, STABLE_FRAMES]):
+			return {}
+		if not bool(row["drawn"]):
+			dark += 1
+			last_dark = frames
+		if _shadowed(row):
+			shadow_frames += 1
+		frames += 1
+	renderer.test_set_hlod_route_limit_override(0)
+	if not _check(last_dark < frames - STABLE_FRAMES, "%s: the world was back and went dark again (dark %d of %d, last %d, reason %s)" % [arm, dark, frames, last_dark, row["reason"]]):
+		return {}
+	if not _check(int(row["pages"]) > 0 and int(row["pages"]) < int(small["pages"]), "%s: the pool did not shrink: %d -> %d pages" % [arm, small["pages"], row["pages"]]):
+		return {}
+	if not _check(int(row["owned"]) <= limit, "%s: route bytes %d over the limit %d" % [arm, row["owned"], limit]):
+		return {}
+	return {"frames": frames, "dark": dark, "last_dark": last_dark, "shadow_frames": shadow_frames, "shadow_ratio": row["ratio"], "pages_before": small["pages"],
+		"pages": row["pages"], "owned": row["owned"], "limit": limit, "refused": int(row["refused"]) - int(small["refused"]),
+		"gave_way": int(row["gave_way"]) - int(small["gave_way"])}
+
+
 # Pumps until both views draw for 5 consecutive frames, bound by the scenario deadline (each sample checked).
 func _settle_two_views(label: String) -> bool:
 	var stable := 0
@@ -647,6 +844,9 @@ func _run() -> void:
 
 	if not await _cleanup():
 		_fail("Paged page-store fixture cleanup failed")
+		return
+	# 5. The larger view of 4a under a shadow light the world casts into (#1714), in scenes of their own.
+	if not await _run_growth_under_shadow_light(world, page_bytes):
 		return
 	if not _check(Time.get_ticks_msec() < _deadline, "Proof completed after its deadline"):
 		return

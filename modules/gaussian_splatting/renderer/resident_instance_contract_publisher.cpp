@@ -3945,6 +3945,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         clear_instance_pipeline_buffers();
         return Outcome::SHADOW_ROWS_REFUSED;
     }
+    if (!hlod_shadow_rows_latched()) { state.hlod_shadow_rows_give_way = false; } // This publication can change the contract.
     // A world with committed edits states the CURRENT cause on every blank frame: start from a generic one, so a return that
     // sets no reason of its own never keeps last frame's cause (or last frame's "active").
     if (hlod_edit_committed_here()) { state.hlod_reason = "hlod_publish_failed"; }
@@ -4119,9 +4120,8 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // frame (refresh_hlod_shadow_rows), so a light view that comes first in every frame delays it by one frame at most.
     const bool undrawable = state.hlod_frame_without_render_target && input.is_valid() && !input->is_paged();
     const bool rows_latched = hlod_shadow_rows_latched();
-    if (!rows_latched) { state.hlod_admission_retry_deferred = false; }
     if (state.hlod_admission_refusal_holding && !undrawable && state.hlod_route_clock.now() >= state.hlod_admission_retry_at) {
-        state.hlod_admission_retry_deferred = rows_latched;
+        state.hlod_shadow_rows_give_way = rows_latched;
         state.hlod_admission_refusal_holding = rows_latched;
     }
     if (!state.hlod_admission_refused_assets.is_empty() && director &&

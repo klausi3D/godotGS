@@ -1590,6 +1590,61 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	CHECK_MESSAGE(state.hlod_frame_active, "the route is not active on the larger view (reason ", state.hlod_reason, ")");
 }
 
+// #1714: a directional cascade whose light view latches the shadow rows before the publication, as a casting world does.
+static gs_light_view_cut::FrameCascades latching_sun() {
+	gs_light_view_cut::FrameCascades sun;
+	sun.viewport_id = 0x7711;
+	gs_light_view_cut::Cascade cascade;
+	cascade.light_id = 0x77;
+	cascade.cascade_count = 1;
+	cascade.projection.set_orthogonal(-4.0f, 4.0f, -4.0f, 4.0f, 0.1f, 20.0f);
+	cascade.texel_world_size = 8.0 / 1024.0;
+	sun.cascades.push_back(cascade);
+	return sun;
+}
+
+// #1714, the bound of giving way: a contract that changes between the latch and the publication of EVERY frame. A refused (dark)
+// frame and a frame that gives way take turns: never two dark frames in a row, never two without the light view in a row, and
+// hlod_shadow_rows_gave_way_frames counts the second kind. Before, the light view refused only a change it could see.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a contract that changes after every latch alternates refused and unlatched frames, and the stats count them") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	Scene scene(false);
+	scene.add_world(wall_world());
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	const gs_light_view_cut::FrameCascades sun = latching_sun();
+	auto &state = renderer->get_resource_state();
+	View view(target);
+	const auto active = TestGaussianSplatting::gs_pump_until([&]() {
+		renderer->prepare_hlod_light_views(sun);
+		return render_frame(scene.tree, renderer, target, view).world > 0 && state.hlod_light_view_stats.ready == 1;
+	});
+	if (!active.ready()) { FAIL("world and light view never drew together (reason ", state.hlod_reason, ") ", active.describe()); return; }
+	static constexpr int FRAMES = 40;
+	const uint64_t gave_way = state.hlod_shadow_rows_gave_way_frames;
+	const uint64_t refused = state.hlod_shadow_rows_contract_refusals;
+	int dark = 0, shadowless = 0, longest_dark = 0, longest_shadowless = 0, dark_run = 0, shadowless_run = 0;
+	for (int i = 0; i < FRAMES; ++i) {
+		renderer->prepare_hlod_light_views(sun);
+		const bool light = state.hlod_light_view_stats.ready == 1;
+		state.instance_grading_defaults_generation.fetch_add(1, std::memory_order_relaxed); // After the latch, before the publication.
+		const bool world = render_frame(scene.tree, renderer, target, view).world > 0;
+		dark_run = world ? 0 : dark_run + 1;
+		shadowless_run = light ? 0 : shadowless_run + 1;
+		dark += world ? 0 : 1;
+		shadowless += light ? 0 : 1;
+		longest_dark = MAX(longest_dark, dark_run);
+		longest_shadowless = MAX(longest_shadowless, shadowless_run);
+	}
+	const uint64_t counted = state.hlod_shadow_rows_gave_way_frames - gave_way;
+	MESSAGE("a contract change after every latch, ", FRAMES, " frames: ", dark, " dark, ", shadowless, " without the light view, gave way +", counted,
+			", refusals +", state.hlod_shadow_rows_contract_refusals - refused);
+	REQUIRE_MESSAGE(dark > 0, "forcing premise: no publication was refused over latched rows");
+	CHECK_MESSAGE(longest_dark == 1, longest_dark, " dark frames in a row");
+	CHECK_MESSAGE(longest_shadowless == 1, longest_shadowless, " frames in a row without the light view");
+	CHECK_MESSAGE(counted == uint64_t(shadowless), "counted ", counted, " frames that gave way, ", shadowless, " had no light view");
+}
+
 // N-c4-5 (the empty brake): a brake with nothing to hold and no objects draws nothing, and the renderer skips that frame, so
 // its frame_counter stands still. The latch must still wait out its backoff in publication attempts: measured in renderer frames
 // it never ended, and a world refused once (here its sort allocation, then repaired) stayed dark for good (the Resident HLOD
