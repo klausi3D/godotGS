@@ -625,6 +625,11 @@ or a **declared residual** with an always-on counter that test 1 asserts is zero
   closure `pinned ∪ drawn ∪ ancestors(drawn) ∪ fade pairs ∪ in-flight runs`, not against the
   drawn set alone. Ancestors stay resident because a refined node's parent must be available
   when the camera moves back. Only nodes outside the closure may be evicted.
+  The closure also holds the nodes the cut **refined into nothing** (#1654): visible, but with
+  every child outside the frustum. The cut does not draw them and they are not an ancestor of a
+  drawn node, yet it books their pages and refines their parent only while they are resident.
+  Left evictable, such a node is dropped and requested again for as long as the camera stands.
+  The selection names them per view and per cut, and the protection ends with that cut.
 - **Pinned levels.** The original alpha plan pins every asset's root and the top levels
   down to the first level whose total payload exceeds 5% of the budget. Its partially
   uploaded pinned-node prefix is a loading preview, not proof of a non-empty *complete*
