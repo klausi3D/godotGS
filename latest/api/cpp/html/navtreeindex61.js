@@ -1,5 +1,9 @@
 var NAVTREEINDEX61 =
 {
+"structStreamingUploadPipeline_1_1PackSnapshotScratch.html#ab33c3a8740a6149a382c93a324db793c":[1,0,294,0,0],
+"structStreamingUploadPipeline_1_1PackSnapshotScratch.html#aff69d2d08fe2743604eb38b8cade0323":[1,0,294,0,1],
+"structStreamingUploadPipeline_1_1PackTelemetry.html":[1,0,294,6],
+"structStreamingUploadPipeline_1_1PackTelemetry.html#a06a50a7467013cbde8cd2f24cffc0f93":[1,0,294,6,19],
 "structStreamingUploadPipeline_1_1PackTelemetry.html#a0b29ba6b605c52463a242ece7ac28a32":[1,0,294,6,26],
 "structStreamingUploadPipeline_1_1PackTelemetry.html#a0e4e06bee44f0eb142fea4e2c1accd6a":[1,0,294,6,2],
 "structStreamingUploadPipeline_1_1PackTelemetry.html#a11013984c4829ce499f1e4db3071c224":[1,0,294,6,20],
@@ -245,9 +249,5 @@ var NAVTREEINDEX61 =
 "structTileRasterizerStage.html#a245574292c8335ffc58dc8074b8897c0":[1,0,302,16],
 "structTileRasterizerStage.html#a2467f398caf6a74545d6b68a04f7fb0d":[1,0,302,1],
 "structTileRasterizerStage.html#a257e2af2d7397a610bf1f59089dcf5be":[1,0,302,15],
-"structTileRasterizerStage.html#a311876111eb0a35af139d4b6422e51e4":[1,0,302,41],
-"structTileRasterizerStage.html#a348a61d3cfa4fcf6b1e8a44294346f92":[1,0,302,21],
-"structTileRasterizerStage.html#a35f388e810575e4c986d8a56c7a61de0":[1,0,302,22],
-"structTileRasterizerStage.html#a3763bf992a126860630872b76f56367b":[1,0,302,38],
-"structTileRasterizerStage.html#a3df44563630a60707acfbf089e1bad0b":[1,0,302,43]
+"structTileRasterizerStage.html#a311876111eb0a35af139d4b6422e51e4":[1,0,302,41]
 };

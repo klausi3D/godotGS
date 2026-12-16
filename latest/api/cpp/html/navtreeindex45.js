@@ -1,5 +1,9 @@
 var NAVTREEINDEX45 =
 {
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bb":[0,0,12,0,2,0],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bb":[1,0,9,0,2,0],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bba370716e2f46f813ed0143a0d3310e350":[0,0,12,0,2,0,3],
+"structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bba370716e2f46f813ed0143a0d3310e350":[1,0,9,0,2,0,3],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bbab50339a10e1de285ac99d4c3990b8693":[0,0,12,0,2,0,0],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bbab50339a10e1de285ac99d4c3990b8693":[1,0,9,0,2,0,0],
 "structGaussianSplatting_1_1ComputeInfrastructure_1_1FallbackDecision.html#a98336322ce426958e5657e4cd53c10bbac9e6549f45022caba0ebc77847018f0c":[0,0,12,0,2,0,1],
@@ -245,9 +249,5 @@ var NAVTREEINDEX45 =
 "structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html#a5261cb735fe015a51da0186ce1005b5c":[0,0,12,2,4,1],
 "structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html#a5261cb735fe015a51da0186ce1005b5c":[1,0,9,1,4,1],
 "structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html#ab9bad9c27a520324639347cd52814aa2":[0,0,12,2,4,2],
-"structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html#ab9bad9c27a520324639347cd52814aa2":[1,0,9,1,4,2],
-"structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html#acf172398e39b0b74d42c54f07988b4bd":[0,0,12,2,4,3],
-"structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html#acf172398e39b0b74d42c54f07988b4bd":[1,0,9,1,4,3],
-"structGaussianSplatting_1_1GpuPassTiming_1_1SubmissionRecords.html":[0,0,12,2,2],
-"structGaussianSplatting_1_1GpuPassTiming_1_1SubmissionRecords.html":[1,0,9,1,2]
+"structGaussianSplatting_1_1GpuPassTiming_1_1StageTimes.html#ab9bad9c27a520324639347cd52814aa2":[1,0,9,1,4,2]
 };
