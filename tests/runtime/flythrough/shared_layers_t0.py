@@ -25,9 +25,6 @@ import run_probe as rp
 import world_cache as wc
 import verify_world_manifest as vm
 
-# Immutable provenance base: original pre-#1453 source
-# f2f19bcb580cc131615b3fa262a11d99e6abc70c plus only #1453's count provenance.
-PRE_D3 = "5a438363cd6939bca1041d738e2bfa10f2b024f2"
 SCHEMA = "godotgs-shared-layers-t0-experiment/1"
 # Viewport readbacks stall the single GPU runner; quarter the moving captures.
 # The probe still captures every checkpoint independently of this cadence.
@@ -524,9 +521,9 @@ def pressure_request(tree: Path) -> dict:
             "object_tail_setting": "rendering/gaussian_splatting/hlod/object_tail_reservation_percent",
             "object_tail_reservation_percent": 0,
             "object_tail_reason": (
-                "T0 has no objects and the pre-D3 base binary has no object tail. A tail carved from a "
-                "pressure atlas without headroom would make migration capacities incomparable; "
-                "the unconstrained variant keeps the shipped default."),
+                "T0 has no objects, so a tail carved from the capped atlas would hold nothing and take pages "
+                "from the streamed world; 0 keeps the atlas cap comparable with earlier pressure runs. "
+                "The unconstrained variant keeps the shipped default."),
             "page_splats": PRESSURE_PAGE_SPLATS, "record_bytes": PRESSURE_RECORD_BYTES,
             "tree_pages_source": "V4 node directory of the prepared tree, read before any arm runs",
             "chunk_arm": {"role": "unconstrained_reference", "reason": (
@@ -677,7 +674,7 @@ def run_arm(binary: Path, world: Path, route: str, prepared: dict, path: dict, t
 
 def payload_behavior(result: dict, trace) -> dict:
     stats = result.get("final_render_stats", {})
-    # All three flags exist on immutable pre-D3. Resource shape alone is not
+    # All three flags are required. Resource shape alone is not
     # proof that the process served HLOD streaming rather than a fallback.
     actual_hlod = all(stats.get(key) is True for key in ("hlod_streaming", "hlod_active", "hlod_stream_paged"))
     actual_chunk = (result.get("route") == "chunk" and isinstance(stats.get("streaming_state"), dict))
@@ -687,10 +684,10 @@ def payload_behavior(result: dict, trace) -> dict:
             "world_payload": copy.deepcopy(result.get("world_payload_readback")),
             "native_payload": {key: copy.deepcopy(value) for key, value in stats.items()
                                if key.startswith("hlod_stream_")},
-            "decoded_bytes": missing("no route-common decoded byte counter exists on pre-D3 and candidate"),
-            "decoded_digest": missing("immutable pre-D3 exposes no decoded-payload digest"),
-            "decoded_splats": missing("immutable pre-D3 exposes no decoded-splat counter"),
-            "decoded_pages": missing("resident atlas pages are not decoded payload pages; pre-D3 has no decode-page counter"),
+            "decoded_bytes": missing("no route-common decoded byte counter is exported"),
+            "decoded_digest": missing("no whole-payload digest is exported; content_digests holds the per-node digests"),
+            "decoded_splats": missing("render stats export no decoded-splat counter; see the route's payload telemetry"),
+            "decoded_pages": missing("resident atlas pages are not decoded payload pages; see the route's payload telemetry"),
             "content_digests": copy.deepcopy((result.get("payload_telemetry") or {}).get("content_digests")),
             "stored_bytes_read": stats.get("hlod_stream_payload_bytes_read_total",
                                              missing("HLOD stored-byte counter absent")),
@@ -699,7 +696,7 @@ def payload_behavior(result: dict, trace) -> dict:
                               "drawn_nodes": cp.get("hlod_drawn_nodes")}
                              for cp in result.get("checkpoints", [])],
             "trace_drawn_splats_max": max(trace.col("drawn_splats")) if trace and trace.rows else missing("no trace"),
-            "D3_5_payload_stages": missing("not a pre-D3 common measurement; use per-route candidate summary")}
+            "D3_5_payload_stages": missing("not part of this record; see the route's payload telemetry")}
     endpoints = result.get("residency_pass_endpoints")
     if isinstance(endpoints, list):
         behavior["residency_pass_endpoints"] = [
@@ -708,24 +705,6 @@ def payload_behavior(result: dict, trace) -> dict:
                 if isinstance(entry.get(edge), dict)}}
             for entry in endpoints if isinstance(entry, dict)]
     return behavior
-
-
-def migration_arm(arm: dict, identity: dict) -> dict:
-    return {"execution": arm["execution"], "binary_commit": identity["commit"],
-            "binary_sha256": identity["sha256"], "exit_code": arm["observed"]["exit_code"],
-            "final_marker": arm["observed"]["final_marker"], "trace_file": arm["trace"]["file"],
-            "input_file_sha256": arm["source"]["loaded_file_sha256"],
-            "settings_readback": arm["observed"]["settings"], "payload_behavior": arm["payload_behavior"],
-            "camera_application": arm["observed"].get("camera_application"),
-            "actual_checkpoint_poses": arm["observed"].get("actual_checkpoint_poses"),
-            "settings_scope": arm["observed"].get("settings_scope"), "native": arm.get("native"),
-            "checkpoint_evidence": copy.deepcopy(arm["observed"].get("checkpoint_evidence")),
-            "static_sort_cache": copy.deepcopy(arm["observed"].get("static_sort_cache")),
-            # #1445: the driver script is the same for both binaries, so the pre-D3 arm reports its
-            # wall-clock and game-relevant frame times too (report-only).
-            "frame_time": ps.frame_time_passes(arm.get("probe")),
-            "cache": arm["cache"], "legacy_unmeasured": missing(
-                "pre-D3 has no D3-5 payload telemetry or queue/publication exports; all arms use shipped capacity settings")}
 
 
 def capture_arm(binary: Path, world: Path, route: str, prepared: dict, path: dict, truth: dict,
@@ -753,7 +732,7 @@ def corrupt_copy(source: Path, target: Path) -> dict:
 
     Index entries and their digests are untouched, so a demanded node must reach
     the real stored-byte verification path. Never modify the clean input used
-    for either measured route or the migration control.
+    for either measured route.
     """
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, target)
@@ -782,13 +761,13 @@ def corrupt_copy(source: Path, target: Path) -> dict:
             "mutations": mutations, "forcing": "stored payload byte flip; header and node-directory digests unchanged"}
 
 
-def run(repo: Path, binary: Path, base_binary: Path, base_build_info: Path, cache_root: Path,
-        out: Path, run_id: str, control: str = "none", variant: str = "unconstrained") -> int:
+def run(repo: Path, binary: Path, cache_root: Path, out: Path, run_id: str,
+        control: str = "none", variant: str = "unconstrained") -> int:
     import dispatch_lane as lane
 
     out.mkdir(parents=True, exist_ok=True)
     experiment = {"schema": SCHEMA, "run_id": run_id, "control": control, "prepared": {},
-                  "arms": {}, "migration": {"base_commit": PRE_D3, "candidate_commit": None, "arms": {}}}
+                  "arms": {}}
     write_json(out / "experiment.json", experiment)
     extra = {}  # Stays empty for the unconstrained variant: its arms and its record are unchanged.
     try:
@@ -798,9 +777,7 @@ def run(repo: Path, binary: Path, base_binary: Path, base_build_info: Path, cach
             raise ValueError("the pressure variant runs without a negative control; dispatch the control unconstrained")
         candidate_commit = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"],
                                           capture_output=True, text=True, check=True).stdout.strip()
-        candidate = verified_binary(binary, out / "build_info.json", candidate_commit)
-        base = verified_binary(base_binary, base_build_info, PRE_D3)
-        experiment["migration"]["candidate_commit"] = candidate_commit
+        verified_binary(binary, out / "build_info.json", candidate_commit)
         cache_root.parent.mkdir(parents=True, exist_ok=True)
         # Same runner cache lock/scratch parent convention as D2. No cached key
         # or real-scan path is read, written, copied into artifacts or uploaded.
@@ -824,11 +801,6 @@ def run(repo: Path, binary: Path, base_binary: Path, base_build_info: Path, cach
             for route, world in (("chunk", plain), ("hlod", tree)):
                 experiment["arms"][route] = capture_arm(binary, world, route, prepared, path, truth, manifest, out / route,
                                                          expected_commit=candidate_commit, **extra)
-                write_json(out / "experiment.json", experiment)
-            for name, executable, identity in (("base", base_binary, base), ("candidate", binary, candidate)):
-                arm = capture_arm(executable, tree, "hlod", prepared, path, truth, manifest, out / "migration" / name,
-                                  expected_commit=identity["commit"], **extra)
-                experiment["migration"]["arms"][name] = migration_arm(arm, identity)
                 write_json(out / "experiment.json", experiment)
             # Negative controls execute only AFTER every independently prepared
             # cold measurement; all measured source receipts remain clean.
