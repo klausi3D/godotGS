@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   GSQ input; GSQ input gives the same bytes as before. Inputs that stay refused have their own keys. A file whose
   splats are not in spatial order, which is usual for trained captures, is first written once as a sorted copy into
   the scratch directory instead of being read once per tile; docs/features/large-worlds.md has the disk it needs.
+  Planning reads such a file once per level of dense cells, not once per dense cell.
 - **The world importer can write a paged V4 package** (N1b, #1549). New import option `hlod/output_format`. Its default,
   Streamable Copy, keeps the import of format version 7 unchanged, so no format-version bump. Paged V4 Package loads the
   source, bakes its tree and writes a paged package, which takes the HLOD route; the import metadata reads `output_format`
