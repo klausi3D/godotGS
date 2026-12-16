@@ -4039,8 +4039,8 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     uint64_t owned = 0;
     const bool owned_known = input.is_valid() && rd && get_hlod_owned_byte_upper_bound(owned);
     const uint64_t g = owned_known ? hlod_route_limit_bytes(state, rd) : 0u;
-    // The backoff latch (P-M6) is released by a change of snapshot, G, view or objects, and for FRAME_OVER_BUDGET when the
-    // route's bytes fall below G - 5 %.
+    // The brake's retry series (P-M6, hlod_route_policy.h) ends with a change of snapshot, G, view or objects. Its cause is never
+    // FRAME_OVER_BUDGET: that hold returns below, before the series is asked.
     // Review P-H2/M2 (PR #1677 round 1): the key holds only what changes from outside the attempt: the snapshot, the G setting
     // (or its test override), the view size the frame asks for (not the grid: a braked re-pricing releases it, and its (0, 0)
     // released the latch on every attempt, 7304 builds in 10 s) and the director's object set (not the bundle's instance
@@ -4074,16 +4074,10 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     }
     bool retried = false;
     auto &series = state.hlod_brake_retry;
-    const bool over_budget = series.streak() > 0 && BrakeCause(series.cause()) == BrakeCause::FRAME_OVER_BUDGET;
-    if (over_budget && owned_known && owned < g / 100u * (100u - gs_hlod_budget::MARGIN_PERCENT)) {
-        series.admitted(); // The route fell below G by itself.
-    }
     switch (series.decide(price, attempt_now)) {
         case gs_hlod_route_policy::Decision::WAIT:
             // The same brake again, without a new candidate attempt.
             ++state.hlod_brake_retry_skipped_frames;
-            // A repeated FRAME_OVER_BUDGET hold draws with what it holds, as the first one did (prepare_hlod_frame).
-            if (over_budget && state.hlod_last_brake_allow_hold) { state.hlod_frame_over_budget_held = true; }
             return hlod_emergency_brake(BrakeCause(series.cause()), r_reason, state.hlod_last_brake_allow_hold, state.hlod_last_brake_allow_objects_only);
         case gs_hlod_route_policy::Decision::RETRY:
             ++state.hlod_brake_retry_attempts;
