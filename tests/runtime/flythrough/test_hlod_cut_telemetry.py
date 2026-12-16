@@ -67,48 +67,13 @@ class HlodCutTelemetry(unittest.TestCase):
                 captured = shared.payload_behavior(result, None)["drawn_counts"][0]
                 self.assertEqual({field: captured[field] for field in FIELDS}, telemetry)
                 problems = []
-                summary, migration = driver._checkpoint_observations({}, {
-                    "candidate": {"payload_behavior": {"drawn_counts": [captured]}}
-                }, lambda *args: problems.append(args))
-                row = migration["candidate"][0]
-                self.assertEqual({field: row[field] for field in FIELDS}, telemetry)
+                summary = driver._checkpoint_observations(
+                    {"hlod": {"probe": {"passes": [{"pass_index": 0, "checkpoints": [captured]}]}}},
+                    lambda *args: problems.append(args))
                 persisted = json.loads(json.dumps(summary))["checkpoints"][0]
                 self.assertEqual({field: persisted[field] for field in FIELDS}, telemetry)
                 self.assertEqual(summary["verdict"], "UNUSABLE", "optional telemetry cannot establish settlement")
                 self.assertTrue(problems)
-
-    def test_candidate_repeat_difference_is_a_sorted_set_difference(self):
-        rows = [{"checkpoint": "C2", "pass_index": 0, "hlod_drawn_node_ids": [8, 3]},
-                {"checkpoint": "C2", "pass_index": 1, "hlod_drawn_node_ids": [3, 5]}]
-        saved = copy.deepcopy(rows)
-        report = driver._candidate_drawn_id_repeat(rows)
-        self.assertEqual(report, [{"checkpoint": "C2", "measured": True,
-                                   "symmetric_difference": [5, 8], "count": 2}])
-        self.assertEqual(rows, saved)
-        observations = driver._migration_observations({}, {"base": [], "candidate": rows})
-        self.assertEqual(observations["candidate_drawn_id_repeat"], report, "report generator must call the diagnostic")
-        markdown = driver.render_markdown({"migration_observations": observations})
-        self.assertIn("Candidate C2 pass-0/pass-1 drawn-ID symmetric difference (report-only): 2 node IDs [5, 8]", markdown)
-
-    def test_empty_measured_sets_are_distinct_from_absent_or_malformed_ids(self):
-        rows = [{"checkpoint": "C2", "pass_index": index, "hlod_drawn_node_ids": []} for index in (0, 1)]
-        measured = driver._candidate_drawn_id_repeat(rows)[0]
-        self.assertIs(measured["measured"], True)
-        self.assertEqual(measured["symmetric_difference"], [])
-        self.assertEqual(measured["count"], 0)
-        for value in (None, "", [-1], [True], [2, 2]):
-            with self.subTest(value=value):
-                altered = copy.deepcopy(rows)
-                altered[0]["hlod_drawn_node_ids"] = value
-                missing = driver._candidate_drawn_id_repeat(altered)[0]
-                self.assertIs(missing["measured"], False)
-                self.assertIsNone(missing["symmetric_difference"])
-                self.assertIsNone(missing["count"])
-                self.assertTrue(missing["reason"])
-        for altered in (rows[:1], rows + [rows[0]], [dict(row) for row in rows]):
-            if len(altered) == 2:
-                altered[0].pop("hlod_drawn_node_ids")
-            self.assertIs(driver._candidate_drawn_id_repeat(altered)[0]["measured"], False)
 
 
 class HlodPressureTelemetry(unittest.TestCase):
