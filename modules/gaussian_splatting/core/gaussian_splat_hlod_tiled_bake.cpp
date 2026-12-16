@@ -417,6 +417,207 @@ uint64_t spread21(uint64_t p_value) {
 	return p_value;
 }
 
+// The overfull cells below the finest histogram cell, counted one lattice level per read of
+// the source before the planner walks the tree. The planner only looks the counts up, so the
+// order of the plan does not depend on this. Whatever does not fit is left out, and the
+// planner reads the source for that cell alone.
+class LevelCounts {
+	struct Cell {
+		int64_t index[3] = {};
+		uint32_t total = 0;
+		uint32_t counts[kMaxChildren] = {};
+		uint8_t identical = 0; // one bit per octant
+		bool counted = false;
+		bool operator<(const Cell &p_other) const {
+			return std::lexicographical_compare(index, index + 3, p_other.index, p_other.index + 3);
+		}
+	};
+	static constexpr uint32_t kLevels = 32;
+	// Kept until the plan is complete. Below the native stack and the tile envelope that every
+	// worker books afterwards, so it cannot fail a bake that would otherwise fit.
+	static constexpr uint64_t kKeptBytes = uint64_t(4) << 20;
+	// Eight octants per cell, held twice by the allocation probe.
+	static constexpr uint64_t kWorkBytes = 2u * kMaxChildren * sizeof(Counts);
+
+	Context &context;
+	Reservation memory;
+	LocalVector<Cell> levels[kLevels];
+	int32_t fine = 0;
+
+	uint64_t room() const {
+		const uint64_t limit = context.params.limits.max_ram_bytes;
+		return limit > context.live_reserved ? limit - context.live_reserved : 0u;
+	}
+	// The planner divides such a cell in space, whatever its ancestors are.
+	bool overfull(uint32_t p_count, bool p_identical) const {
+		return p_count > MAX(kMaxNodeSplats, context.params.max_tile_splats) && !p_identical;
+	}
+	static void find_batch(const LocalVector<Cell> &p_cells, uint32_t p_from, uint32_t p_to, const GaussianSplatHlodCell &p_cell, uint32_t &r_found) {
+		Cell key;
+		key.index[0] = p_cell.ix;
+		key.index[1] = p_cell.iy;
+		key.index[2] = p_cell.iz;
+		const Cell *end = p_cells.ptr() + p_to;
+		const Cell *at = std::lower_bound(p_cells.ptr() + p_from, end, key);
+		r_found = at != end && !(key < *at) ? uint32_t(at - p_cells.ptr()) : p_to;
+	}
+
+	// One read of the source for the cells [p_from, p_to) of one level.
+	Error count(LocalVector<Cell> &r_cells, int32_t p_exponent, uint32_t p_from, uint32_t p_to) {
+		LocalVector<Counts> work;
+		if (!fallible_resize(work, uint64_t(p_to - p_from) * kMaxChildren, "gs_hlod::tiled level counts")) {
+			return context.fail(ERR_OUT_OF_MEMORY);
+		}
+		for (Counts &counts : work) {
+			counts = Counts();
+		}
+		++context.report.plan_count_passes;
+		const double half = std::ldexp(0.5, p_exponent);
+		TiledBakeChunk chunk;
+		for (uint32_t id : context.ordered_chunks) {
+			bool wanted = false;
+			GaussianSplatHlodNode node;
+			node.cell.e = p_exponent;
+			for (uint32_t i = p_from; i < p_to && !wanted; ++i) {
+				node.cell.ix = r_cells[i].index[0];
+				node.cell.iy = r_cells[i].index[1];
+				node.cell.iz = r_cells[i].index[2];
+				wanted = intersects(node, context.chunks[id].info.centre_bounds);
+			}
+			if (!wanted) {
+				continue;
+			}
+			if (context.read(id, chunk) != OK) {
+				return context.check();
+			}
+			for (uint32_t i = 0; i < chunk.gaussians.size(); ++i) {
+				if ((i & 4095u) == 0u && context.check() != OK) {
+					return context.check();
+				}
+				const Vector3 &p = chunk.gaussians[i].position;
+				GaussianSplatHlodCell cell;
+				uint32_t found = p_to;
+				if (cell_at(p, p_exponent, cell)) {
+					find_batch(r_cells, p_from, p_to, cell, found);
+				}
+				if (found < p_to) {
+					const uint32_t octant = (double(p.x) >= double(2 * cell.ix + 1) * half ? 1u : 0u) |
+							(double(p.y) >= double(2 * cell.iy + 1) * half ? 2u : 0u) | (double(p.z) >= double(2 * cell.iz + 1) * half ? 4u : 0u);
+					work[(found - p_from) * kMaxChildren + octant].add(p);
+				}
+			}
+		}
+		for (uint32_t i = p_from; i < p_to; ++i) {
+			Cell &cell = r_cells[i];
+			uint64_t sum = 0;
+			for (uint32_t c = 0; c < kMaxChildren; ++c) {
+				const Counts &counts = work[(i - p_from) * kMaxChildren + c];
+				cell.counts[c] = counts.count;
+				cell.identical |= uint8_t(counts.identical ? 1u << c : 0u);
+				sum += counts.count;
+			}
+			cell.counted = sum == cell.total; // otherwise the planner reads and judges it
+		}
+		return context.check();
+	}
+
+	template <typename Visit>
+	void each_overfull(const Histogram &p_histogram, uint32_t p_level, Visit p_visit) const {
+		Cell cell;
+		if (p_level == 0u) {
+			for (const Bin &bin : p_histogram.bins) {
+				if (bin.cell.e == fine && overfull(bin.counts.count, bin.counts.identical)) {
+					cell.index[0] = bin.cell.ix;
+					cell.index[1] = bin.cell.iy;
+					cell.index[2] = bin.cell.iz;
+					cell.total = bin.counts.count;
+					p_visit(cell);
+				}
+			}
+			return;
+		}
+		for (const Cell &parent : levels[p_level - 1u]) {
+			for (uint32_t c = 0; parent.counted && c < kMaxChildren; ++c) {
+				if (overfull(parent.counts[c], (parent.identical >> c) & 1u)) {
+					for (uint32_t a = 0; a < 3u; ++a) {
+						cell.index[a] = parent.index[a] * 2 + int64_t((c >> a) & 1u);
+					}
+					cell.total = parent.counts[c];
+					p_visit(cell);
+				}
+			}
+		}
+	}
+
+public:
+	explicit LevelCounts(Context &p_context) : context(p_context), memory(p_context) {}
+
+	Error build(const Histogram &p_histogram, int32_t p_fine) {
+		fine = p_fine;
+		const uint64_t before = context.live_reserved;
+		for (uint32_t level = 0; level < kLevels && fine - int32_t(level) > kMinCellExponent; ++level) {
+			uint64_t found = 0;
+			each_overfull(p_histogram, level, [&found](const Cell &) { ++found; });
+			const uint64_t kept = 2u * MAX(found, uint64_t(2)) * sizeof(Cell); // twice: the allocation probe
+			if (found == 0u || kept > kKeptBytes - memory.bytes || kept > room()) {
+				break;
+			}
+			LocalVector<Cell> &cells = levels[level];
+			if (!memory.take(kept)) {
+				return context.check();
+			}
+			if (!fallible_resize(cells, found, "gs_hlod::tiled level cells")) {
+				return context.fail(ERR_OUT_OF_MEMORY);
+			}
+			uint32_t next = 0;
+			each_overfull(p_histogram, level, [&](const Cell &p_cell) { cells[next++] = p_cell; });
+			std::sort(cells.ptr(), cells.ptr() + cells.size());
+			for (uint32_t from = 0; from < cells.size();) {
+				uint64_t available = room();
+				available = available > context.decode_bytes ? available - context.decode_bytes : 0u;
+#ifdef TESTS_ENABLED
+				if (context.params.test_hooks) {
+					available = MIN(available, context.params.test_hooks->plan_count_bytes);
+				}
+#endif
+				const uint32_t batch = uint32_t(MIN(uint64_t(cells.size() - from), available / kWorkBytes));
+				if (batch == 0u) {
+					return context.check();
+				}
+				Reservation work(context);
+				if (!work.take(batch * kWorkBytes + context.decode_bytes)) {
+					return context.check();
+				}
+				context.report.plan_count_bytes = MAX(context.report.plan_count_bytes, context.live_reserved - before);
+				if (count(cells, fine - int32_t(level), from, from + batch) != OK) {
+					return context.check();
+				}
+				from += batch;
+			}
+		}
+		return context.check();
+	}
+
+	// Counts and the identical flag only; that is all the planner asks of a child.
+	bool find(const GaussianSplatHlodNode &p_node, Counts r_counts[kMaxChildren]) const {
+		const int64_t level = int64_t(fine) - p_node.cell.e;
+		if ((p_node.flags & kNodeFlagOriginCentredRoot) || level < 0 || level >= int64_t(kLevels)) {
+			return false;
+		}
+		const LocalVector<Cell> &cells = levels[level];
+		uint32_t at = 0;
+		find_batch(cells, 0u, cells.size(), p_node.cell, at);
+		if (at >= cells.size() || !cells[at].counted) {
+			return false;
+		}
+		for (uint32_t c = 0; c < kMaxChildren; ++c) {
+			r_counts[c].count = cells[at].counts[c];
+			r_counts[c].identical = (cells[at].identical >> c) & 1u;
+		}
+		return true;
+	}
+};
+
 struct IndexEntry {
 	uint64_t key = 0;
 	uint32_t global = 0;
@@ -425,6 +626,7 @@ struct IndexEntry {
 class Planner {
 	Context &context;
 	Histogram &histogram;
+	const LevelCounts &levels;
 	int32_t fine_exponent;
 
 	uint32_t add_child(uint32_t p_parent, const GaussianSplatHlodCell &p_cell, uint32_t p_count, uint32_t p_flags) {
@@ -460,9 +662,10 @@ class Planner {
 					r_counts[c] = *found;
 				}
 			}
-		} else {
-			// Only overfull fine bins need another histogram pass. Refine one
-			// occupied cell at a time instead of retaining a splat-sized partition.
+		} else if (!levels.find(record, r_counts)) {
+			// An overfull fine cell LevelCounts had no room for: read it alone
+			// instead of retaining a splat-sized partition.
+			++context.report.plan_cell_reads;
 			Reservation decode(context);
 			if (!decode.take(context.decode_bytes)) {
 				return context.check();
@@ -600,8 +803,8 @@ class Planner {
 	}
 
 public:
-	Planner(Context &p_context, Histogram &p_histogram, int32_t p_fine_exponent) :
-			context(p_context), histogram(p_histogram), fine_exponent(p_fine_exponent) {}
+	Planner(Context &p_context, Histogram &p_histogram, const LevelCounts &p_levels, int32_t p_fine_exponent) :
+			context(p_context), histogram(p_histogram), levels(p_levels), fine_exponent(p_fine_exponent) {}
 
 	Error split(uint32_t p_node, const Counts &p_counts) {
 		if (context.check() != OK) {
@@ -805,7 +1008,11 @@ Error histogram_and_plan_attempt(Context &p_context, int32_t p_fine, int32_t p_c
 	}
 	ctx.plan[0].record.flags = origin_centred ? kNodeFlagOriginCentredRoot : 0u;
 	ctx.plan[0].input_count = total.count;
-	Planner planner(ctx, histogram, p_fine);
+	LevelCounts levels(ctx);
+	if (ctx.plan[0].record.cell.e >= p_fine && levels.build(histogram, p_fine) != OK) {
+		return ctx.check();
+	}
+	Planner planner(ctx, histogram, levels, p_fine);
 	return planner.split(0u, total);
 }
 

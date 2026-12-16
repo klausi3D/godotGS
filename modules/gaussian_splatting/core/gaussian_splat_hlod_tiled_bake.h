@@ -70,6 +70,8 @@ struct TiledBakeTestHooks {
 	void (*order_file_ready)(void *, const String &) = nullptr;
 	// Lower-only cap to exercise histogram coarsening with small fixtures.
 	uint32_t histogram_max_bins = 8192;
+	// Lower-only cap of the counters of one planning read; 0 reads once per overfull cell.
+	uint64_t plan_count_bytes = UINT64_MAX;
 	// Lower-only passes threshold of the slow source warning.
 	uint32_t slow_source_passes = kSlowSourcePasses;
 	// R9 mutation: retain source enumeration order when gathering tile input,
@@ -136,6 +138,11 @@ struct TiledBakeReport {
 	uint32_t largest_tile_splats = 0;
 	uint32_t stitch_levels = 0; // levels above the deepest frontier cell
 	uint32_t histogram_passes = 0; // includes capacity-triggered coarser retries
+	// Planning below the histogram's finest cell. A pass reads the source once for many
+	// overfull cells of one level; a cell read is a read for a single cell that had no room.
+	uint32_t plan_count_passes = 0;
+	uint32_t plan_cell_reads = 0;
+	uint64_t plan_count_bytes = 0; // most the passes had reserved, decoded chunk included
 	uint64_t peak_reserved_bytes = 0; // aggregate, not a per-worker maximum
 	// Splats of every chunk each tile has to read, summed over the tiles. Known after
 	// planning. Divided by the splat count: how often the tiles read the whole source.
@@ -169,7 +176,7 @@ public:
 	// source indices, independent of worker count and chunk enumeration order.
 	// No bound script API, GSQ I/O, Tier A job or cache integration here.
 	// The initial histogram is serial; overfull fine cells are refined by bounded
-	// rereads. Coincident/finest-cell overflow uses the in-core index-split shape
+	// rereads, one per lattice level where the counters fit. Coincident/finest-cell overflow uses the in-core index-split shape
 	// with reserved Morton/global-index scratch, never an oversized spatial tile.
 	//
 	// Synchronous, all-or-nothing: on ANY error reset r_result, drain workers and
