@@ -138,7 +138,7 @@
 			<return type="void" />
 			<param index="0" name="pixels" type="float" />
 			<description>
-				Sets the minimum projected screen size in pixels. Splats smaller than this threshold are culled.
+				Sets the minimum projected screen size in pixels. Splats smaller than this threshold are culled. World nodes drawn by the HLOD route are exempt: their cut already chooses a level by the size of its splats.
 			</description>
 		</method>
 		<method name="get_lod_min_screen_size">
@@ -229,7 +229,7 @@
 			<return type="void" />
 			<param index="0" name="pixels" type="float" />
 			<description>
-				Sets the screen-space radius threshold below which splats are considered too small to render and are culled.
+				Sets the screen-space radius threshold below which splats are considered too small to render and are culled. For world nodes drawn by the HLOD route the depth pass skips this test, because their cut already chooses a level by the size of its splats; the binning pass still applies it to a splat's minor radius.
 			</description>
 		</method>
 		<method name="get_tiny_splat_screen_radius">
@@ -1075,7 +1075,7 @@
 			LOD bias multiplier. Higher values keep more splats visible at distance.
 		</member>
 		<member name="lod_min_screen_size" type="float" setter="set_lod_min_screen_size" getter="get_lod_min_screen_size" default="1.0">
-			Minimum projected screen size in pixels below which splats are culled.
+			Minimum projected screen size in pixels below which splats are culled. World nodes drawn by the HLOD route are exempt: their cut already chooses a level by the size of its splats.
 		</member>
 		<member name="lod_max_distance" type="float" setter="set_lod_max_distance" getter="get_lod_max_distance" default="500.0">
 			Maximum distance from camera beyond which splats are culled (divided by the LOD bias, and only while LOD is enabled). Streaming applies the same limit to chunk demand: a chunk whose bounds lie entirely beyond it is neither discovered nor loaded. On the streamed-world route the per-splat distance cut is off, so there the limit applies per chunk only. [code]0[/code] disables the limit.
@@ -1096,7 +1096,7 @@
 			Far-plane culling tolerance.
 		</member>
 		<member name="cull/tiny_splat_screen_radius" type="float" setter="set_tiny_splat_screen_radius" getter="get_tiny_splat_screen_radius" default="0.5">
-			Screen radius in pixels below which splats are culled.
+			Screen radius in pixels below which splats are culled. For world nodes drawn by the HLOD route the depth pass skips this test, because their cut already chooses a level by the size of its splats; the binning pass still applies it to a splat's minor radius.
 		</member>
 		<member name="cull/opacity_aware_culling" type="bool" setter="set_opacity_aware_culling" getter="is_opacity_aware_culling" default="false">
 			When enabled, nearly transparent splats are culled earlier.

@@ -265,10 +265,7 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 			spec.frustum_enabled = true;
 			for (int i = 0; i < 6; ++i) { spec.frustum[i] = cut.volume.planes[i]; }
 			spec.focal_pixels = gs_light_view_cut::cascade_focal(cascade.texel_world_size);
-			spec.orthographic = true;
-			spec.tau_pixels = tau;
-			spec.crossfade = false; // A depth pass: fade is a binary predicate of the caster, never a blend.
-			spec.fade_frames = 0;
+			gs_light_view_cut::apply_cascade_policy(spec, tau);
 			spec.tile_area = 256.0;
 			spec.caps = light_caps; // The reservation: the light's whole caps.
 			if (state.hlod_streaming) {
@@ -286,8 +283,9 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 						known.camera, known.frustum);
 				if (registered) {
 					known.focal_pixels = spec.focal_pixels * double(world_frame_transform.basis.get_column(0).length());
-					known.orthographic = true;
+					known.orthographic = spec.orthographic;
 					known.tau_pixels = spec.tau_pixels;
+					known.resolvable_pixels = spec.resolvable_pixels;
 					known.record_budget = light_caps.record_budget;
 					known.tile_area = spec.tile_area;
 					known.splat_budget = light_caps.splat_budget;

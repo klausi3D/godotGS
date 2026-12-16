@@ -566,6 +566,22 @@ refinement loop; a root that does not fit must not short-circuit that search.
   and `e > tau`** (threshold hysteresis, h = 1.25; with S6 the band `tau < e ≤ h x tau` is a
   fade instead, §6.7); (2) **all its frustum-visible children are resident and complete** (§6.6); and
   (3) the drawn set after the refinement still fits **every cap** in §6.5.
+- **Resolution limit (#1450).** In a main view the error is also bounded by the size of the splats the
+  refinement would draw: `e = min(e, tau x D / L)` with `L = 1.5 px`, where `D` is the largest child's mean 3-sigma
+  splat diameter in pixels, `sqrt(F / count) x f_px / max(dist - radius, epsilon)` with the baked
+  footprint `F` of §6.5. So a node is not refined into splats narrower than `L`, and the hysteresis and the
+  fade band work on the bounded error unchanged. `L` is a **measured compromise** over five views, not
+  derived from sampling: two samples per splat would ask for 2 px, but merged levels are darker than the
+  levels they replace (#1741), so at 2 px a far view got worse than without the limit. It is to be
+  measured again after #1741 and #1737. **The depth pass keeps what the cut picks**: its
+  per-splat size tests (`lod_min_screen_size`, `cull/tiny_splat_screen_radius`) do not
+  apply to world nodes. Before, the cut took levels whose splats those tests then dropped one by one,
+  which left holes in far ground. One size test is left for world nodes: the binning pass drops a splat whose
+  *minor* projected radius is below `cull/tiny_splat_screen_radius`, so flat ground at a grazing angle can still
+  have gaps at middle heights (#1450, open). Placed objects have one level only and keep the size tests. Not
+  limited: LOD off (every leaf), shadow cascades (the caster has no size test, so there is no hole to
+  close) and the bake's oracle. Wind inflates `F` for the record estimate only; the limit uses the
+  payload's own footprint.
 - **A node that fails (2) is drawn itself and the loop continues.** No ancestor is ever drawn
   for a missing descendant, so a region is never drawn twice: **the invariant is that no drawn
   node has a drawn ancestor**, except the two levels of a fade pair (§6.7). Residency requests
