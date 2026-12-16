@@ -2007,6 +2007,8 @@ void GaussianSplatRenderer::note_hlod_shadow_rows_contract_refusal(const String 
     // #1714: what made the publication change the contract can be known to the publication alone (the grid a larger view
     // needs). The next latch would pass over it again and the world stayed dark for good.
     state.hlod_shadow_rows_give_way = true;
+    state.hlod_shadow_rows_give_way_view = state.hlod_requested_view_size;
+    state.hlod_shadow_rows_give_way_frame = UINT64_MAX;
     String detail = p_site;
     if (!state.has_hlod_prepared_bundle()) {
         detail += ":no_prepared_bundle";
@@ -2055,9 +2057,14 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     // #1545 forcing control, a runtime switch: latch over a pending rebuild, as before the fix.
     commit_before_latch = !(OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_SHADOW_LATCH_BEFORE_COMMIT") == "1");
 #endif
-    // The last publication could not change the contract over latched rows (hlod_shadow_rows_give_way): this frame's can.
+    // A publication could not change the contract over latched rows (hlod_shadow_rows_give_way): this frame's can. The request
+    // ends with that frame, whether or not the view that asked was drawn in it.
+    if (state.hlod_shadow_rows_give_way_frame != UINT64_MAX && state.hlod_shadow_rows_give_way_frame != live_server_frame()) {
+        state.hlod_shadow_rows_give_way = false;
+    }
     if (commit_before_latch && state.has_hlod_prepared_bundle() && state.hlod_shadow_rows_give_way) {
         ++state.hlod_shadow_rows_commit_pending_refusals;
+        state.hlod_shadow_rows_give_way_frame = live_server_frame();
         if (state.hlod_shadow_rows_gave_way_frame != live_server_frame()) {
             state.hlod_shadow_rows_gave_way_frame = live_server_frame();
             ++state.hlod_shadow_rows_gave_way_frames;

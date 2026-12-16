@@ -428,6 +428,9 @@ struct ResourceState {
     bool hlod_repriced_refine_open = false;
     uint64_t hlod_repriced_refine_retiring_bytes = 0;
     uint64_t hlod_repriced_refines = 0; // Refinement rebuilds started (render stats hlod_repriced_refines).
+    // A refinement whose price gives no larger pool builds nothing and waits this many device frames (0: not postponed yet).
+    uint32_t hlod_repriced_refine_wait = 0;
+    uint64_t hlod_repriced_refines_postponed = 0;
     uint64_t hlod_repriced_root_prime_usec_last = 0, hlod_repriced_root_prime_usec_max = 0; // Review P-M1: the synchronous root's cost.
     Vector2i hlod_requested_view_size; // Review P-H2: the size the last provisioned frame asked for (a backoff latch key).
     // Review H2 (PR #1677 round 1, scope): F prices one route view. A second view of another size provisioned in the same
@@ -680,9 +683,14 @@ struct ResourceState {
     uint64_t hlod_shadow_rows_commit_pending_refusals = 0;
     uint64_t hlod_shadow_rows_contract_refusals = 0;
     // The next frame leaves its shadow rows unlatched, so that its publication can change the contract. Asked for by a
-    // publication that could not: refused over latched rows (#1714), or holding back a due admission retry. Cleared by the
-    // first publication whose rows are not latched, so no two frames in a row give way. Counted once per server frame.
+    // publication that could not: refused over latched rows (#1714), or holding back a due admission retry. It ends with the
+    // unlatched publication of the view that asked: another view's, earlier in the same frame, can find nothing to change. An
+    // admission retry is any publication's (view 0 x 0). It ends at the latest with the server frame that gave way
+    // (hlod_shadow_rows_give_way_frame, UINT64_MAX before), so no two frames in a row give way for one request.
     bool hlod_shadow_rows_give_way = false;
+    Vector2i hlod_shadow_rows_give_way_view;
+    uint64_t hlod_shadow_rows_give_way_frame = UINT64_MAX;
+    // Frames that gave way, counted once per server frame.
     uint64_t hlod_shadow_rows_gave_way_frame = UINT64_MAX;
     uint64_t hlod_shadow_rows_gave_way_frames = 0;
     String hlod_shadow_rows_contract_refusal_site;
