@@ -178,7 +178,7 @@ struct LightRun {
 	RenderFrameContextManager manager;
 	gs_hlod_runtime::SelectionSnapshot snapshot;
 	Ref<GaussianSplatHlodRuntimeData> tree;
-	uint64_t frame = 1;
+	gs_hlod_route_clock::ServerFrame frame{ 1 };
 };
 
 // One cascade's selection exactly as prepare_hlod_light_views() forms it: the selection volume's planes, the cascade's
@@ -261,7 +261,7 @@ TEST_CASE("[GaussianSplatting][HLOD][LightView] a far cascade selects coarser no
 	// Over the cap: the light's cap holds the near cascade's cut plus less than the far one needs.
 	const uint64_t far_needs = far_out.view.selected_splats;
 	const uint64_t light_cap = near_splats + far_needs / 2;
-	++run.frame;
+	run.frame = run.frame.after(1);
 	const uint64_t used[2] = { 0, 0 };
 	const HlodViewOutcome near_capped = select_cascade(run, near, light_cap, cascade_splat_cap(light_cap, used, 0));
 	CHECK(near_capped.active());
@@ -322,8 +322,8 @@ TEST_CASE("[GaussianSplatting][HLOD][LightView] light views are bounded apart fr
 	CHECK(run.manager.hlod_bound_light_view_count() == RenderFrameContextManager::HLOD_MAX_LIGHT_VIEWS - 4);
 	CHECK_FALSE(run.manager.is_hlod_view_live(light_view_key(3, retired_light, 0)));
 	// Another viewport's render retires nothing of viewport 3 until its views idle past HLOD_LIGHT_VIEW_IDLE_FRAMES.
-	CHECK(run.manager.retire_light_views(4, LocalVector<uint64_t>(), run.frame + 1) == 0);
-	CHECK(run.manager.retire_light_views(4, LocalVector<uint64_t>(), run.frame + RenderFrameContextManager::HLOD_LIGHT_VIEW_IDLE_FRAMES) ==
+	CHECK(run.manager.retire_light_views(4, LocalVector<uint64_t>(), run.frame.after(1)) == 0);
+	CHECK(run.manager.retire_light_views(4, LocalVector<uint64_t>(), run.frame.after(RenderFrameContextManager::HLOD_LIGHT_VIEW_IDLE_FRAMES)) ==
 			RenderFrameContextManager::HLOD_MAX_LIGHT_VIEWS - 4);
 	CHECK(run.manager.hlod_bound_light_view_count() == 0);
 	CHECK(run.manager.get_hlod_view_set().view_count() == 0);

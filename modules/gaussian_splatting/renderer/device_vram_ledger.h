@@ -23,6 +23,8 @@
 // Threads: the render thread is the only writer (I-11). The fields are relaxed atomics so that the diagnostics may read a
 // snapshot from any thread; a snapshot is therefore per-field, not a consistent cut of one frame.
 
+#include "hlod_route_clock.h"
+
 #include <atomic>
 #include <cstdint>
 
@@ -372,13 +374,14 @@ public:
 
 	// The retire predicate (plan B11): a resource freed while the RenderingDevice's frame index was `p_stamp` is destroyed
 	// when its slot begins again, which is the case once the index has advanced by the frame delay.
-	static bool retire_expired(uint64_t p_stamp, uint64_t p_now, uint32_t p_frame_delay) {
-		return p_now >= p_stamp && p_now - p_stamp >= uint64_t(p_frame_delay);
+	using DeviceFrame = gs_hlod_route_clock::DeviceFrame; // The only clock this ledger takes (hlod_route_clock.h).
+	static bool retire_expired(DeviceFrame p_stamp, DeviceFrame p_now, uint32_t p_frame_delay) {
+		return p_now >= p_stamp && p_now.since(p_stamp) >= uint64_t(p_frame_delay);
 	}
 
 	// One owner's state now. p_freed_total is the owner's cumulative freed bytes (0 for an owner that does not count them);
 	// a value below the last one is a reset of that counter (an owner recreated), never a negative free.
-	void observe(Source p_source, uint64_t p_live, uint64_t p_freed_total, uint64_t p_frame_index) {
+	void observe(Source p_source, uint64_t p_live, uint64_t p_freed_total, DeviceFrame p_frame_index) {
 		if (p_source >= SOURCE_COUNT) { return; }
 		SourceState &s = sources[p_source];
 		uint64_t freed = 0;
@@ -391,10 +394,10 @@ public:
 		if (freed != 0) { _retire(freed, p_frame_index); }
 	}
 	// Retires bytes no source reports any more (a whole owner released at once, e.g. at a device change).
-	void retire_bytes(uint64_t p_bytes, uint64_t p_frame_index) {
+	void retire_bytes(uint64_t p_bytes, DeviceFrame p_frame_index) {
 		if (p_bytes != 0) { _retire(p_bytes, p_frame_index); }
 	}
-	void expire(uint64_t p_frame_index, uint32_t p_frame_delay) {
+	void expire(DeviceFrame p_frame_index, uint32_t p_frame_delay) {
 		uint32_t kept = 0;
 		for (uint32_t i = 0; i < retire_count; ++i) {
 			if (!retire_expired(retire[i].stamp, p_frame_index, p_frame_delay)) { retire[kept++] = retire[i]; }
@@ -449,10 +452,10 @@ private:
 	};
 	struct RetireEntry {
 		uint64_t bytes = 0;
-		uint64_t stamp = 0;
+		DeviceFrame stamp;
 	};
 	static uint64_t _sat_add(uint64_t p_a, uint64_t p_b) { return p_b > UINT64_MAX - p_a ? UINT64_MAX : p_a + p_b; }
-	void _retire(uint64_t p_bytes, uint64_t p_stamp) {
+	void _retire(uint64_t p_bytes, DeviceFrame p_stamp) {
 		for (uint32_t i = 0; i < retire_count; ++i) {
 			if (retire[i].stamp == p_stamp) {
 				retire[i].bytes = _sat_add(retire[i].bytes, p_bytes);

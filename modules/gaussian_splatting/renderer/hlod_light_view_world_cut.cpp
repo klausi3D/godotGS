@@ -32,8 +32,8 @@ void gs_hlod_light_view_invalidate_content_range(void *p_context, uint32_t p_fir
 
 namespace {
 
-uint64_t light_view_server_frame() {
-	return RenderingServer::get_singleton() && RSG::rasterizer ? RSG::rasterizer->get_frame_number() : 0;
+gs_hlod_route_clock::ServerFrame light_view_server_frame() {
+	return gs_hlod_route_clock::ServerFrame(RenderingServer::get_singleton() && RSG::rasterizer ? RSG::rasterizer->get_frame_number() : 0);
 }
 
 // The world node's caster support, exactly as publish_shadow_casters() forms it for the main view's world records.
@@ -102,7 +102,7 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 	using Cut = GaussianRenderFacadeState::ResourceState::HlodLightViewCut;
 	auto &state = get_resource_state();
 	auto &stats = state.hlod_light_view_stats;
-	const uint64_t server_frame = light_view_server_frame();
+	const gs_hlod_route_clock::ServerFrame server_frame = light_view_server_frame();
 	// This scene render's cuts replace the previous render's (another viewport keeps its own cuts until its next render).
 	for (uint32_t i = state.hlod_light_view_cuts.size(); i-- > 0;) {
 		if (state.hlod_light_view_cuts[i].viewport == p_frame.viewport_id || state.hlod_light_view_cuts[i].server_frame != server_frame) {
@@ -414,7 +414,7 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 const GaussianRenderFacadeState::ResourceState::HlodLightViewCut *GaussianSplatRenderer::find_hlod_light_view_cut(uint64_t p_light,
 		uint32_t p_cascade) const {
 	const auto &state = get_resource_state();
-	const uint64_t server_frame = light_view_server_frame();
+	const gs_hlod_route_clock::ServerFrame server_frame = light_view_server_frame();
 	const GaussianRenderFacadeState::ResourceState::HlodLightViewCut *found = nullptr;
 	// The latest scene render's cut of this light and cascade in this RS frame (the hook ran right before these passes).
 	for (const auto &cut : state.hlod_light_view_cuts) {

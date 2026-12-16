@@ -1984,7 +1984,7 @@ void GaussianSplatRenderer::publish_hlod_shadow_rows_snapshot() {
     snapshot.observed_server_frame = gs_live_rasterizer() ? gs_live_rasterizer()->get_frame_number() : 0;
     snapshot.synced_server_frame = state.hlod_shadow_rows_server_frame;
     snapshot.generation = state.hlod_shadow_rows_generation;
-    snapshot.entry_renderer_frame = state.hlod_instance_view_frame;
+    snapshot.entry_renderer_frame = state.hlod_instance_view_frame.value();
     snapshot.entered = state.hlod_shadow_rows_entered_this_frame_not_cast;
     snapshot.current = hlod_shadow_rows_latched() && state.hlod_shadow_rows_refusal == gs_shadow_caster::Refusal::NONE;
     snapshot.refusal = snapshot.current ? gs_shadow_caster::Refusal::NONE :
@@ -2052,6 +2052,13 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     // #1545 forcing control, a runtime switch: latch over a pending rebuild, as before the fix.
     commit_before_latch = !(OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_SHADOW_LATCH_BEFORE_COMMIT") == "1");
 #endif
+    // A refused object's retry is a pending rebuild too, once a publication has found it due (hlod_admission_retry_deferred):
+    // taken after the latch it left the whole frame dark.
+    const bool retry_waits_for_rows = state.hlod_admission_retry_deferred && state.hlod_admission_refusal_holding;
+    if (commit_before_latch && state.has_hlod_prepared_bundle() && retry_waits_for_rows) {
+        ++state.hlod_shadow_rows_commit_pending_refusals;
+        return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
+    }
     if (commit_before_latch && state.has_hlod_prepared_bundle() &&
             hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY) {
         ++state.hlod_shadow_rows_commit_pending_refusals;
