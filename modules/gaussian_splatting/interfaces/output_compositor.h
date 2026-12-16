@@ -32,7 +32,8 @@ public:
     bool ensure_hlod_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_destination_format, const Size2i &p_extent,
             gs_hlod_route_clock::ServerFrame p_server_frame = gs_hlod_route_clock::ServerFrame());
     // #1716: releases the scratch of every size no view used in this server frame or the one before. The device frees it after its
-    // frame delay; until then the route's ledger counts it as retiring. Returns the textures released.
+    // frame delay; until then the route's ledger counts it as retiring. The newest one stays when nothing else would: without any
+    // scratch the route has no byte ledger and nothing would be priced. Returns the textures released.
     uint32_t release_unused_hlod_scratch(RenderingDevice *p_device, gs_hlod_route_clock::ServerFrame p_now);
     // Live scratch bytes of one size, in every format.
     uint64_t get_hlod_scratch_bytes_for_extent(RenderingDevice *p_device, const Size2i &p_extent) const;

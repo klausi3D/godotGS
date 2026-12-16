@@ -3932,6 +3932,10 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
     if (!compositor->ensure_hlod_scratch(rd, rd->texture_get_format(color), size, state.hlod_requested_view_server_frame)) {
         return refuse("hlod_paged_compositor_scratch_failed", "hlod_compositor_scratch_failed");
     }
+    // The view has its own scratch now: the one kept above for the ledger goes too.
+    if (grid_now != Vector2i(size.x, size.y)) {
+        state.hlod_scratch_sizes_released += compositor->release_unused_hlod_scratch(rd, state.hlod_requested_view_server_frame);
+    }
     if (!paged) {
         // Whole-tree worlds and objects-only bundles: the tile ledger is valid without textures, and prepare_hlod_frame's
         // per-view provisioner sizes the grid and seeds or grows the overlap storage on the first frame (measured, 3b-1).

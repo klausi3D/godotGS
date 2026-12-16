@@ -533,8 +533,13 @@ bool OutputCompositor::get_hlod_scratch_byte_upper_bound(RenderingDevice *p_devi
 uint32_t OutputCompositor::release_unused_hlod_scratch(RenderingDevice *p_device, gs_hlod_route_clock::ServerFrame p_now) {
     if (!p_device || !p_now.is_set()) { return 0; }
     LocalVector<uint64_t> unused;
+    uint64_t newest_id = 0;
+    for (const KeyValue<uint64_t, ViewportBlitScratch> &kv : viewport_blit_scratch) { newest_id = MAX(newest_id, kv.value.last_used_id); }
     for (const KeyValue<uint64_t, ViewportBlitScratch> &kv : viewport_blit_scratch) {
-        if (kv.value.owner_device == p_device && kv.value.last_used_frame.is_set() && p_now.since(kv.value.last_used_frame) > 1u) { unused.push_back(kv.key); }
+        if (kv.value.owner_device == p_device && kv.value.last_used_id != newest_id && kv.value.last_used_frame.is_set() &&
+                p_now.since(kv.value.last_used_frame) > 1u) {
+            unused.push_back(kv.key);
+        }
     }
     for (const uint64_t key : unused) {
         _free_tracked_resource(p_device, viewport_blit_scratch[key].texture, TrackedResourceKind::Texture);
