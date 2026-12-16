@@ -2105,6 +2105,104 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 		}
 		CHECK_MESSAGE(last < FRAMES - 8, arm, ": the world did not return after the layout was switched off again (reason ", reason, ")");
 	}
+	// Switched on all the time, a pool too large for the packed layout draws unpacked. Rebuilt while its bytes still count, the
+	// new pool is small enough to pack, and the live unpacked buffer does not serve it: the pool must leave the new one its room.
+	// Mutation, red: the buffer never reserved.
+	{
+		g_pipeline_feature_set.enable_packed_stage_data = true;
+		Scene scene(false);
+		scene.add_world(paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+		View view(target);
+		const String failure = pump_until_active(scene.tree, renderer, view);
+		if (!failure.is_empty()) { FAIL(failure); return; }
+		auto &state = renderer->get_resource_state();
+		const uint32_t first_pool = state.hlod_stream_atlas_records;
+		const bool first_packed = renderer->get_performance_state().metrics.raster_feature_packed_stage_data;
+		const int64_t limit_mb = 90; // Room for a pool of 33 pages beside the first one, with the buffer reserved.
+		const uint64_t g = uint64_t(limit_mb) * gs_hlod_budget::MIB;
+		ScopedSetting limit(BUDGET_KEY, limit_mb); // Admits the world anew, as in a running game.
+		renderer->test_reset_hlod_route_peak();
+		state.instance_grading_defaults_generation.fetch_add(1, std::memory_order_relaxed); // Rebuilds the bundle.
+		int dark = 0, last = -1, refused = 0;
+		String reason;
+		for (int i = 0; i < FRAMES; ++i) {
+			const FrameLight light = render_frame(scene.tree, renderer, target, view);
+			refused += state.hlod_reason == String("tile_capacity_warmup_or_memory_limit") ? 1 : 0;
+			if (light.world > 0 && state.hlod_world_draw_records > 0) { continue; }
+			++dark;
+			last = i;
+			reason = state.hlod_reason;
+		}
+		MESSAGE("packed layout, large pool rebuilt small: pool ", first_pool, " -> ", state.hlod_stream_atlas_records, " records, packed ", first_packed, " -> ", renderer->get_performance_state().metrics.raster_feature_packed_stage_data,
+				", dark ", dark, " of ", FRAMES, " (last ", last, ", ", reason, "), scratch refused ", refused, ", route peak ", state.hlod_route_ledger.peak_bytes(), ", G ", g);
+		CHECK_MESSAGE((!first_packed && first_pool > UINT16_MAX), "large pool rebuilt small: forcing premise: the first pool does not draw unpacked");
+		CHECK_MESSAGE((state.hlod_stream_atlas_records > 0 && state.hlod_stream_atlas_records <= UINT16_MAX), "large pool rebuilt small: forcing premise: the rebuilt pool does not allow the packed layout");
+		CHECK_MESSAGE(renderer->get_performance_state().metrics.raster_feature_packed_stage_data, "large pool rebuilt small: the layout did not change");
+		CHECK_MESSAGE(refused == 0, "large pool rebuilt small: the pool left no room for the packed buffer in ", refused, " frames");
+		CHECK_MESSAGE(last < 8, "large pool rebuilt small: the world did not return (last dark ", last, ", reason ", reason, ")"); // Its root loads first.
+		CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= g, "large pool rebuilt small: route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", g);
+	}
+	// The refinement builds its pool beside the one that draws, with the unpacked buffer live. Switched on in the frame before
+	// it (a frame takes the setting for the next publication), the layout changes with the new pool, which must leave the
+	// buffer its room: no dark frame. Switched on after it, the pool already took that room: the old buffer is released first,
+	// so the world is dark for the frames its bytes retire, never for good.
+	// Mutations, red: the buffer never reserved (first arm); the old buffer kept on the refusal (second arm).
+	static const Size2i WIDE(384, 384); // Its grid retires enough bytes at the re-pricing for a second, larger pool.
+	for (const bool after_refinement : { false, true }) {
+		const String arm = after_refinement ? "switched on after the refinement" : "switched on at the refinement";
+		g_pipeline_feature_set.enable_packed_stage_data = false;
+		Scene scene(false);
+		scene.add_world(paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+		TestGaussianSplatting::GsTestPresentTarget wide(WIDE);
+		if (!wide.is_valid()) { FAIL("present target: ", wide.get_failure()); return; }
+		View view(wide);
+		const String failure = pump_until_active(scene.tree, renderer, view);
+		if (!failure.is_empty()) { FAIL(failure); return; }
+		const auto &state = renderer->get_resource_state();
+		struct ClearOverride {
+			Ref<GaussianSplatRenderer> renderer;
+			~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+		} clear_override{ renderer };
+		const uint64_t g = state.hlod_route_ledger.total() - 8u * 1024u * 196u;
+		renderer->test_set_hlod_route_limit_override(int64_t(g));
+		const uint64_t refines = state.hlod_repriced_refines;
+		int dark = 0, last = -1, after = -1, refined_for = 0;
+		String reason;
+		for (int i = 0; i < 3 * FRAMES && after < FRAMES; ++i) {
+			const bool due = after_refinement ? refined_for == 5
+											  : state.hlod_repriced_refine_frame.is_set() && RouteOwnedLedger::retire_expired(state.hlod_repriced_refine_frame, gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame() + 1u), rd->get_frame_delay() + 1u);
+			if (after < 0 && due) {
+				g_pipeline_feature_set.enable_packed_stage_data = true;
+				renderer->test_reset_hlod_route_peak();
+				after = 0;
+			}
+			render_frame(scene.tree, renderer, wide, view);
+			refined_for += state.hlod_repriced_refines > refines ? 1 : 0;
+			if (after < 0) { continue; }
+			if (lit_pixels_in_rows(wide, 0, WIDE.y) <= 0 || state.hlod_world_draw_records == 0) {
+				++dark;
+				last = after;
+				reason = state.hlod_reason;
+			}
+			++after;
+		}
+		MESSAGE("packed layout, ", arm, ": pool ", state.hlod_stream_atlas_records, " records, refines +", state.hlod_repriced_refines - refines, ", dark ", dark, " of ", after, " (last ", last, ", ", reason,
+				"), packed ", renderer->get_performance_state().metrics.raster_feature_packed_stage_data, ", route peak ", state.hlod_route_ledger.peak_bytes(), ", G ", g);
+		CHECK_MESSAGE(after == FRAMES, arm, ": forcing premise: the setting was never switched");
+		CHECK_MESSAGE(state.hlod_repriced_refines == refines + 1, arm, ": forcing premise: the pool was not refined once");
+		CHECK_MESSAGE((state.hlod_stream_atlas_records > 0 && state.hlod_stream_atlas_records <= UINT16_MAX), arm, ": forcing premise: the refined pool does not allow the packed layout");
+		CHECK_MESSAGE(renderer->get_performance_state().metrics.raster_feature_packed_stage_data, arm, ": the layout did not change (reason ", reason, ")");
+		if (after_refinement) {
+			CHECK_MESSAGE(last < 8, arm, ": the world did not return (last dark ", last, ", reason ", reason, ")");
+		} else {
+			CHECK_MESSAGE(dark == 0, arm, ": no room left for the packed buffer: ", dark, " dark frames (", reason, ")");
+		}
+		CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= g, arm, ": route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", g);
+	}
 }
 
 // Review H2 (PR #1677 round 1, scope): F prices one route view. A second route view of another size in the same frame is

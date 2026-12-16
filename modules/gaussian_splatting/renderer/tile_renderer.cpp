@@ -4351,7 +4351,17 @@ bool TileRenderer::prepare_hlod_scratch(const RenderParams &p_params, uint64_t p
     const uint64_t sh_bytes = plan.sh_bytes;
     const uint64_t visibility_bytes = plan.visibility_bytes;
     // The caller rechecks the actual ledger before publishing the cut.
-    if (plan.extra > p_headroom) { return false; }
+    if (plan.extra > p_headroom) {
+        // #1716: the layout was switched while a pool that left no room for a second projection buffer draws. The buffer of the
+        // old layout serves no frame any more: released, its bytes retire and a later frame allocates the new one within the
+        // headroom. Kept, the same refusal would repeat for good.
+        const uint64_t held = get_hlod_projection_live_bytes();
+        if (packed_changed && held > 0 && plan.extra - p_headroom <= held) {
+            projection_buffers.release(_get_resource_device());
+            _invalidate_descriptor_cache();
+        }
+        return false;
+    }
     struct ScratchPreparationGuard {
         bool &active;
         explicit ScratchPreparationGuard(bool &p_active) : active(p_active) { active = true; }

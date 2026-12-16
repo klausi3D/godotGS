@@ -291,6 +291,13 @@ DeviceVramLedger::StreamedAtlasLimit hlod_streamed_atlas_limit(uint64_t p_device
             p_max_buffer_bytes);
 }
 
+// #1716: whether a pool rebuilt for this tree can be small enough for the packed projection layout, which allocates the
+// projection buffer anew: asked of the smallest pool (the root's pages) with the condition the frame's scratch is planned with.
+bool hlod_smallest_pool_packs(const GaussianSplatHlodRuntimeData &p_tree, bool p_requested, uint64_t p_page_splats, uint64_t p_region_records) {
+    const uint64_t root_pages = (uint64_t(p_tree.nodes[0].topology.payload_count) + p_page_splats - 1u) / p_page_splats;
+    return TileRenderer::hlod_scratch_packs(p_requested, root_pages * p_page_splats + p_region_records);
+}
+
 // What the streamed pool leaves to the other classes: G - W = O + F + margin of the installed world's admission, when it was
 // made under the G the route is held to now, so the pool is at most W (plan section 2.3). UINT64_MAX (the reserve before c3)
 // when no admission applies.
@@ -2225,7 +2232,9 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     // this bundle, after the fixed scratch and the frame class a rebuild reserves, so that room must exceed this bundle's bytes.
     const auto refinement_is_larger = [&]() {
         const uint64_t reserved = gs_hlod_budget::sat_add(state.hlod_route_ledger.total(), gs_hlod_budget::sat_add(hlod_outstanding_frame_class(state, limit),
-                tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_hlod_scratch_fixed_growth_bytes(relative_capacity, pipeline_features_effective.enable_packed_stage_data) : 0u));
+                tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_hlod_scratch_fixed_growth_bytes(relative_capacity,
+                        hlod_smallest_pool_packs(*input.ptr(), pipeline_features_effective.enable_packed_stage_data,
+                                state.hlod_streamer->get_residency().config().page_splats, region.records)) : 0u));
         return gs_hlod_budget::sat_add(reserved, state.hlod_relative.bytes) < limit;
     };
     if (streaming && state.hlod_repriced_refine_frame.is_set() && state.hlod_repriced_reserve_g == limit &&
@@ -4790,7 +4799,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             const uint64_t root_pages_min = (uint64_t(served->nodes[0].topology.payload_count) + stream_config.page_splats - 1) / stream_config.page_splats;
             uint64_t scratch_projection = 0;
             scratch_fixed = tile_renderer_state.renderer->get_hlod_scratch_fixed_growth_bytes(relative_capacity,
-                    TileRenderer::hlod_scratch_packs(pipeline_features_effective.enable_packed_stage_data, root_pages_min * stream_config.page_splats + region.records),
+                    hlod_smallest_pool_packs(*served.ptr(), pipeline_features_effective.enable_packed_stage_data, stream_config.page_splats, region.records),
                     &scratch_projection);
             // #1716: with the packed layout switched on a small pool may change the projection's layout, so it is reserved here
             // although one is live. The view's need in device_bytes holds the same new buffer already (hlod_view_need): one is
