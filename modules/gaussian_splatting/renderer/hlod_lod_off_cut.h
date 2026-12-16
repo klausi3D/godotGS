@@ -25,10 +25,12 @@
 namespace gs_hlod_lod_off {
 
 // The selection policy of a leaves cut, applied to a view request (gs_hlod_runtime::ViewSpec or CutRequest). No
-// cross-fade and no temporal fade: the drawn set is exactly the cut, never a parent blended over it.
+// cross-fade and no temporal fade: the drawn set is exactly the cut, never a parent blended over it. No resolution limit
+// either (#1450): it would stop the walk above the leaves in a far view, which is the LOD the user turned off.
 template <typename Request>
 inline void apply_leaves_policy(Request &r_request) {
 	r_request.tau_pixels = DBL_MIN;
+	r_request.resolvable_pixels = 0.0;
 	r_request.crossfade = false;
 	r_request.fade_frames = 0u;
 }

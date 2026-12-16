@@ -42,6 +42,9 @@ public:
 		gs_world_frame::PreciseCoord precise_center;
 		Vector3 bounds_center;
 		double footprint = 0.0;
+		// The factor a displaced selection copy (wind, ViewSet) folded into `footprint` for its record estimate; 1 everywhere
+		// else. footprint / footprint_inflation is the payload's own footprint.
+		double footprint_inflation = 1.0;
 		uint32_t dc_encoding = 0;
 		bool homogeneous_dc = true;
 	};
