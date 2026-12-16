@@ -46,20 +46,12 @@ same record is in `.github/workflows/AGENTS.md` and
 
 Dispatch `mode=shared_layers_t0` adds a paired **report-only diagnostic**, with
 `shared_layers_control=none|corrupt|saturate|skip_compare` (default `none`, ignored
-by other modes). The hosted `baseline-qa-gate`, `build-linux-editor`,
-`build-pre-d3-editor`, and `shared-layers-t0` run in this mode. The CPU build job checks out immutable
-pre-D3 + provenance `5a438363cd6939bca1041d738e2bfa10f2b024f2`, reachable on
-`bv-pre-d3-provenance`: original pre-#1453 source
-`f2f19bcb580cc131615b3fa262a11d99e6abc70c` (the parent of D3-1) plus only #1453's
-count-provenance export. It uses the same `BVW_SCONS_ARGS` as the candidate;
-its artifact name contains the full provenance-base SHA. `actions/checkout@v4`
-uses that reachable SHA as `ref` with `fetch-depth: 1`, matching the existing
-immutable checkout style. Both migration binaries run the candidate checkout's
-probe and Python tooling; historical captured identities remain unchanged.
-The single 3080 GPU job verifies both binaries' provenance, build run and measured
+by other modes). The hosted `baseline-qa-gate`, `build-linux-editor`
+and `shared-layers-t0` run in this mode. The single 3080 GPU job verifies the
+candidate binary's provenance, build run and measured
 digest, then prepares one synthetic 4,194,304-splat, 512 x 512 m T0 plain-GSQ
-world and its V4 tree through D2's `auto-tree-t0` path. It runs chunk and HLOD
-routes and pre-D3/candidate migration controls sequentially against retained
+world and its V4 tree through D2's `auto-tree-t0` path. It runs the chunk and HLOD
+routes sequentially against retained
 inputs, with settings read back from each process, independent cold preparation,
 traces, route telemetry and synthetic screenshots. Moving-frame screenshots use
 a cadence of every 400 frames to reduce GPU runner time; every checkpoint still
@@ -68,11 +60,8 @@ Every checkpoint retains its settle receipt, count source frame, pose first
 frame, render frame, and separate `evidence_verdict`/`evidence_reasons`; process
 `ok` only records plan completion. Admissible evidence requires `settled=true`
 and `0 <= pose_first_frame <= rendered_splat_count_source_frame <= render_frame_counter`.
-An unsettled/provenance-invalid migration reference is
-`migration_reference_unsettled`; an invalid candidate, chunk or HLOD checkpoint
-is `checkpoint_unsettled`. Pair assessments are INCONCLUSIVE and the report is
-UNUSABLE (exit 2), including equal counts. Unusable pairs cannot widen a reference
-range or become migration mismatches; usable pairs retain the #1448 drawn-count rule.
+An invalid chunk or HLOD checkpoint is `checkpoint_unsettled` and the report is
+UNUSABLE (exit 2).
 Deadline misses remain visible as `checkpoint_settle_deadline_missed`, with
 diagnostic captures retained. The JSON/markdown report exposes these receipts,
 and `--require-report` revalidates checkpoint evidence before accepting a report.
@@ -132,11 +121,20 @@ postflight writes its native JSON before comparison; comparison requires that
 record to be CLEAN, so a contended or unobserved run cannot produce VALID.
 Candidate content identity compares decoded chunk pages exactly with their GSQ
 directory digests and decoded HLOD nodes with the independent prepare/W13 node
-reference. The candidate migration arm must also match that reference. Migration
-content identity remains NOT_MEASURED because pre-D3 exposes no script API for
-decoded V4 runtime nodes. Exact cross-route identity is NOT_COMPARABLE: the tree
+reference. Exact cross-route identity is NOT_COMPARABLE: the tree
 re-encodes node-relative leaves, so its decoded values can differ from the source
 chunk pages.
+
+The comparison used to run a third and a fourth arm: one V4 tree on an immutable
+pre-D3 binary and on the candidate. They are retired (#1461). Since #1528 the tree is
+written in Gaussian layout 2, which that binary refuses (`v4_gaussian_layout_mismatch`),
+so the arm could not pass any more. With it went the only comparison against an older
+engine, a second independent HLOD process on the same tree, the requirement that every
+planned checkpoint is present in both passes, the check that resident pages stay
+within the pool capacity, and the check of the loaded world's splat count and SH degree.
+No other check in this mode covers those five. Two report-only tables went too:
+residency per pass and the drawn-node difference between the passes; their raw data stays
+in each arm's `arm.json`.
 
 ## Required Checks
 
@@ -212,7 +210,7 @@ contract-source ADR.
 | --- | --- | --- |
 | `baseline_qa.yml` | `debug_mode` | `true`, `false` |
 | `baseline_qa.yml` | `baseline_mode` | `compare`, `update` |
-| `beyond_vram_flythrough.yml` | `mode` | `flythrough` (default, the lane), `flythrough_hlod` (read-only Tier A HLOD physical run, not acceptance), `auto_tree` (build and prime `A-v4_gsq_auto` only), `real_scan` (build, D2 identity and BV-C2 codec probe only), `shared_layers_t0` (candidate/pre-D3 builds and one sequential paired synthetic GPU diagnostic), or `watchdog` (only the liveness watchdog) |
+| `beyond_vram_flythrough.yml` | `mode` | `flythrough` (default, the lane), `flythrough_hlod` (read-only Tier A HLOD physical run, not acceptance), `auto_tree` (build and prime `A-v4_gsq_auto` only), `real_scan` (build, D2 identity and BV-C2 codec probe only), `shared_layers_t0` (one build and one sequential paired synthetic GPU diagnostic), or `watchdog` (only the liveness watchdog) |
 | `beyond_vram_flythrough.yml` | `shared_layers_control` | `none` (default), `corrupt`, `saturate`, or `skip_compare`; used only in `mode=shared_layers_t0`. Corrupt/saturate pass only with DETECTED and usable non-control arms; missing evidence fails. `skip_compare` must be red. Saturation holds actual ready HLOD uploads through the tests-only hook and requires native hold/queue evidence. |
 | `beyond_vram_flythrough.yml` | `shared_layers_variant` | `unconstrained` (default, the unchanged run) or `pressure` (#1471); used only in `mode=shared_layers_t0`, with `shared_layers_control=none`. Pressure caps the HLOD atlas to 20-25 % of the tree's pages and the drawn budget to 250k on every arm, and is UNUSABLE with a named reason without observed evictions, budget-bound frames and a teleport settle that streamed. |
 | `beyond_vram_flythrough.yml` | `tier` | `T0` (default, 4.19M-splat smoke world), `A` (the 201M-splat world, uncompressed plain v3; also uses `T0`). The weekly schedule runs `A`. |
@@ -313,8 +311,8 @@ gh workflow run beyond_vram_flythrough.yml --ref optd-d3-6-paired-t0 -f mode=sha
 
 This mode always prepares the fixed 4,194,304-splat, 512 × 512 m GSQ T0;
 `tier`, Tier A `encoding`, scan inputs and existing gate controls do not select
-its content or policy. One GPU job runs independently cold-prepared chunk,
-HLOD, pre-D3 V4 and candidate V4 processes sequentially, then the selected
+its content or policy. One GPU job runs independently cold-prepared chunk
+and HLOD processes sequentially, then the selected
 control. Corruption flips stored bytes in a copy of every V4 node payload.
 Contention postflight precedes comparison; finalization independently requires
 the current run/control's report and rechecks its bound experiment/artifacts.
@@ -340,8 +338,8 @@ Metrics retain native CPU-stage scopes and cold/repeat labels. Unknown values
 have explicit not-measured reasons. #1441 is not closed: frame intervals and
 coherent GPU timings are captured when present, and a positive observed device
 ledger is retained, but the renderer's zero VRAM placeholder is never measured
-VRAM. External VRAM, unique uploads, staging allowance and common pre-D3 decoded
-bytes/digests remain not measured. Artifacts contain only dedicated synthetic
+VRAM. External VRAM, unique uploads, staging allowance and route-common decoded
+bytes remain not measured. Artifacts contain only dedicated synthetic
 JSON/Markdown/log reports and viewport PNGs; payloads stay in scratch.
 
 ## Renderer Release Gate Contract
@@ -453,7 +451,7 @@ if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.re
 
 - `baseline_qa.yml` — `gpu-tests` (form above, ANDed with "`changes` found a code change"). `changes` and `cpu-tests` are GitHub-hosted and run for fork PRs too.
 - `gaussian_production_gates.yml` — `build-linux-editor` (form above, ANDed with "schedule, or a dispatch asking for an openworld surface"), and `openworld-proof-evidence`, which carries a *narrower* guard: `if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && ...)`, so it never runs on a pull request at all, fork or same-repo. The workflow has no `pull_request` trigger since the CI diet; the guard is kept fail-closed.
-- `beyond_vram_flythrough.yml` — `build-linux-editor`, `build-pre-d3-editor`, `shared-layers-t0`, `prime-world-cache`, `prime-auto-tree`, `flythrough`, `real-scan-identity`, `codec-probe` (form above). `schedule` and `workflow_dispatch` only, so the guard is trivially satisfied; it is carried explicitly to keep the self-hosted jobs fail-closed if a `pull_request` trigger is ever added. `build-pre-d3-editor` and `shared-layers-t0` additionally require dispatch `mode=shared_layers_t0`; the GPU diagnostic has explicit `contents: read` job permissions. Both builds require a successful GitHub-hosted `baseline-qa-gate`; every self-hosted job depends on those builds. Dispatches wait for green Baseline QA on their SHA, or run ungated with an explicit absent notice after five minutes without a run. The weekly schedule proceeds with a not-applicable summary. GitHub-hosted `liveness-watchdog` has no dependency on this gate.
+- `beyond_vram_flythrough.yml` — `build-linux-editor`, `shared-layers-t0`, `prime-world-cache`, `prime-auto-tree`, `flythrough`, `real-scan-identity`, `codec-probe` (form above). `schedule` and `workflow_dispatch` only, so the guard is trivially satisfied; it is carried explicitly to keep the self-hosted jobs fail-closed if a `pull_request` trigger is ever added. `shared-layers-t0` additionally requires dispatch `mode=shared_layers_t0` and has explicit `contents: read` job permissions. The build requires a successful GitHub-hosted `baseline-qa-gate`; every self-hosted job depends on that build. Dispatches wait for green Baseline QA on their SHA, or run ungated with an explicit absent notice after five minutes without a run. The weekly schedule proceeds with a not-applicable summary. GitHub-hosted `liveness-watchdog` has no dependency on this gate.
 - `cpu_batch.yml` — `cpu-batch` (form above). `workflow_dispatch` only, so the guard is trivially satisfied. The trust boundary is write access to this repository: only a user who can dispatch can start it, and anyone who can push a branch can make that branch's code run on the persistent CPU runner. The hosted `resolve` job only narrows this to code of this repository (it refuses `refs/pull/*` and any commit no branch reaches, such as a fork-only commit); it is not itself the boundary. Recorded in `docs/governance/review-policy.md`.
 - `gaussian_shader_validation.yml` — `shader-validation` (form above).
 - `release_ci_runtime.yml` — `build-linux-editor`, `runtime-release-ci` (form above). This workflow has no `pull_request` trigger (schedule + `workflow_dispatch` only), so the guard is trivially satisfied; it is carried explicitly to keep the self-hosted job fail-closed if a `pull_request` trigger is ever added.
@@ -798,8 +796,7 @@ the time of writing that set is `gpu-tests`
 The self-hosted jobs *without* the `gpu` label — `shader-validation`
 (`gaussian_shader_validation.yml`), the three `build-linux-editor` jobs
 (`gaussian_production_gates.yml`, `release_ci_runtime.yml`,
-`beyond_vram_flythrough.yml`), plus `build-pre-d3-editor`
-(`beyond_vram_flythrough.yml`) —
+`beyond_vram_flythrough.yml`) —
 may run on the Linux GPU runner (they match its `self-hosted, Linux, X64` labels)
 but do not create a Vulkan device, so they are deliberately out of scope. The
 GPU jobs those build jobs feed have no SCons step, so their ordering anchor is
@@ -890,17 +887,6 @@ take the job once one is registered.
   halves already accept; `prime-world-cache`, `prime-auto-tree` and `flythrough` resolve only that name and their
   `build_info` step fails if the SCons arguments it records are not the D-10
   producer flags.
-- **D3-6 migration identity.** `build-pre-d3-editor` compiles immutable
-  pre-D3 + provenance `5a438363cd6939bca1041d738e2bfa10f2b024f2` with those same
-  optimized flags. Its pre-#1453 source is
-  `f2f19bcb580cc131615b3fa262a11d99e6abc70c`; only #1453 was cherry-picked.
-  The source checkout must equal the provenance-base SHA before the current staging tool runs
-  with its expected `GITHUB_SHA` set to the immutable SHA for that command only.
-  Its separate artifact includes the full SHA. `shared-layers-t0` verifies the
-  artifact's exact members, commit, current run id and SHA256, keeps it separate
-  from the installed candidate, and executes `build-info` against each binary.
-  The migration arms consume identical retained V4 input; telemetry absent from
-  the old binary is explicitly not-measured, never a fabricated zero.
 - **A failed build is red, not hidden.** The GPU jobs are skipped behind a red
   `build-linux-editor`; none of them is a required check. On the
   `openworld-proof-evidence` events the build job does not inherit that job's

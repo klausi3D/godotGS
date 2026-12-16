@@ -3,8 +3,8 @@
 
 The small run43602195987 extracts now include real paired T0 observations;
 they omit trace binaries and cannot certify a complete local paired execution.
-The run43629131401 extract retains complete real content-reference/runtime maps
-and migration draw counts; tests plug these into the synthetic policy envelope,
+The run43629131401 extract retains complete real content-reference/runtime maps;
+tests plug these into the synthetic policy envelope,
 not a replay claiming that the original UNUSABLE GPU run was VALID.
 Other native probe inputs below come from the REAL BV-07 trace/result and D3-5 telemetry captures, with provenance
 in fixtures/bv07/README.md and fixtures/d3_5/README.md (CI run 43580666400).
@@ -12,7 +12,7 @@ Summaries are built by the real producer-side Python helpers: summarise_path,
 trace_integrity, route_telemetry_summary and screenshot_record. We do not author
 a replacement probe format or edit the checked-in captures.
 
-The NEW comparison-owned envelope (prepared/observed/migration) is a constructed
+The NEW comparison-owned envelope (prepared/observed) is a constructed
 policy scenario, not a captured producer output. In particular its T0 identities,
 GPU drawing, queue/publication observations and tiny screenshot files are test
 preconditions, NOT measurements from those captures. D3-5 used a CPU upload sink;
@@ -23,8 +23,7 @@ those observations explicitly; telemetry alone cannot certify GPU evidence.
 
 Envelope contract: prepared describes the ONE T0; each arm has source receipts,
 requested settings, independent observed settings/health/queues, a native probe
-summary and an on-disk trace. Migration has immutable binary identities and the
-same V4 digest for both runs. compare() returns diagnostic validity only; CLI
+summary and an on-disk trace. compare() returns diagnostic validity only; CLI
 writes comparison.json/.md, and a separate --require-report invocation binds the
 report to run_id/control and fails closed. Missing execution is NOT_RUN (exit 3),
 executed but bad/incomplete evidence is UNUSABLE (exit 2), VALID is exit 0.
@@ -66,10 +65,8 @@ driver = _load("compare_shared_layers_t0")
 shared = _load("shared_layers_t0")
 workflow_pins = _load("test_dispatch_lane")
 
-PRE_D3 = "5a438363cd6939bca1041d738e2bfa10f2b024f2"
-PRE_D3_SOURCE_1454 = "f2f19bcb580cc131615b3fa262a11d99e6abc70c"
-PROVENANCE_BASE_1454 = "5a438363cd6939bca1041d738e2bfa10f2b024f2"
-CANDIDATE = "6343fdba2690b1066123bb299f65110ff5e0e285"
+# The retired migration arm's immutable binary (#1461): nothing may build or require it again.
+RETIRED_PRE_D3 = "5a438363cd6939bca1041d738e2bfa10f2b024f2"
 WORKFLOW = ROOT / ".github/workflows/beyond_vram_flythrough.yml"
 DRIVER = "tests/runtime/flythrough/compare_shared_layers_t0.py"
 FORK_GUARD = ("github.event_name != 'pull_request' || "
@@ -126,7 +123,6 @@ class ComparisonContract(unittest.TestCase):
         cls.manifest = _captured("bv07/tsmoke.manifest.json")
         cls.hlod_capture = _captured("d3_5/d3_5_hlod_test_results.json")
         cls.chunk_capture = _captured("d3_5/d3_5_chunk_test_results.json")["skipped"]
-        cls.migration_capture = _captured("d3_6/run43602195987_migration.json")
         cls.content_capture = _captured("d3_6/run43629131401_content.json")
         cls.path = rp.probe_path.resolve_path(cls.manifest)
         cls.truth = rp.probe_groundtruth.build_groundtruth(
@@ -137,8 +133,6 @@ class ComparisonContract(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.tmp = Path(temporary.name)
         self.experiment = self.make_experiment()
-        for arm in self.experiment["migration"]["arms"].values():
-            self.apply_migration_admissibility_policy(arm)
 
     def make_arm(self, route, prepared):
         directory = self.tmp / route
@@ -238,31 +232,6 @@ class ComparisonContract(unittest.TestCase):
             "w13": {"available": True, "passed": True, "node_count": 1, "nodes_verified": 1},
         }
         arms = {route: self.make_arm(route, prepared) for route in ("chunk", "hlod")}
-        migration = {
-            "base_commit": PRE_D3, "candidate_commit": CANDIDATE,
-            "arms": {name: {"execution": "RAN", "binary_commit": commit, "exit_code": 0,
-                            "binary_sha256": _sha(f"optimized binary {commit}"),
-                            "final_marker": True, "trace_file": arms["hlod"]["trace"]["file"],
-                            "input_file_sha256": prepared["tree_file_sha256"],
-                            # Constructed migration policy observations, using
-                            # real captured checkpoint counts. This is not a
-                            # captured old/new execution; see the module docstring.
-                            "payload_behavior": {
-                                "route": "hlod", "loaded_file_sha256": prepared["tree_file_sha256"],
-                                "drawn_counts": copy.deepcopy(self.migration_capture["arms"][name]["payload_behavior"]["drawn_counts"]),
-                                "decoded_bytes": ps.missing("no common native decoded-byte observation"),
-                            },
-                            "settings_readback": copy.deepcopy(arms["hlod"]["observed"]["settings"])}
-                     for name, commit in (("base", PRE_D3), ("candidate", CANDIDATE))},
-        }
-        for arm in migration["arms"].values():
-            arm["camera_application"] = copy.deepcopy(arms["hlod"]["observed"]["camera_application"])
-        for name, arm in migration["arms"].items():
-            native = self.migration_capture["arms"][name]
-            behavior = arm["payload_behavior"]
-            behavior["native_payload"] = copy.deepcopy(native["final_render_stats"])
-            behavior["world_payload"] = copy.deepcopy(native["world_payload_readback"])
-            behavior["route_evidence"] = copy.deepcopy(native["payload_behavior"]["route_evidence"])
         # Constructed comparison-owned content contract, NOT native producer
         # telemetry or a captured digest fixture. Real captures remain untouched.
         prepared["content_references"] = {
@@ -270,14 +239,8 @@ class ComparisonContract(unittest.TestCase):
             for route in ("chunk", "hlod")}
         for route, arm in arms.items():
             arm["content_digests"] = copy.deepcopy(prepared["content_references"][route])
-        migration["arms"]["candidate"]["payload_behavior"]["content_digests"] = copy.deepcopy(
-            prepared["content_references"]["hlod"])
-        # Default is a passing policy scenario. The captured C2 jitter is replayed
-        # separately below and must fail; do not bless it as identity here.
-        migration["arms"]["candidate"]["payload_behavior"]["drawn_counts"] = copy.deepcopy(
-            migration["arms"]["base"]["payload_behavior"]["drawn_counts"])
         return {"schema": "godotgs-shared-layers-t0-experiment/1", "run_id": "unit-policy-scenario",
-                "control": "none", "prepared": prepared, "arms": arms, "migration": migration}
+                "control": "none", "prepared": prepared, "arms": arms}
 
     def arm(self, name="hlod"):
         return self.experiment["arms"][name]
@@ -304,11 +267,23 @@ class ComparisonContract(unittest.TestCase):
     def test_valid_paired_policy_scenario_is_report_only(self):
         report = self.assert_verdict("VALID")
         self.assertEqual(report["reasons"], [])
-        self.assertEqual(report["migration"]["base_commit"], PRE_D3)
+        self.assertEqual({row["arm"] for row in report["checkpoint_evidence"]["checkpoints"]}, {"chunk", "hlod"})
         text = driver.render_markdown(report)
         self.assertIn("report-only", text.lower())
         self.assertNotIn("Tier A PASS", text)
         self.assertNotIn("regression_threshold", report)
+
+    def test_a_leftover_migration_block_is_neither_required_nor_judged(self):
+        """#1461: the pre-D3 arm is retired. An older experiment that still carries it is judged on the
+        chunk and HLOD arms alone: the block can neither fail nor rescue the comparison."""
+        for drops in (0, 5):
+            with self.scenario(drops=drops):
+                self.arm("hlod")["observed"]["failures"]["drop_events"] = drops
+                before = driver.compare(self.experiment)
+                self.assertEqual(before["verdict"], "UNUSABLE" if drops else "VALID")
+                self.experiment["migration"] = {"base_commit": RETIRED_PRE_D3, "arms": {
+                    "base": {"execution": "NOT_RUN"}, "candidate": {"execution": "RAN", "exit_code": 1}}}
+                self.assertEqual(driver.compare(self.experiment), before)
 
     def use_scoped_observation_policy(self):
         """New constructed policy envelope; NOT a capture of new engine fields.
@@ -362,8 +337,6 @@ class ComparisonContract(unittest.TestCase):
                     {"row": index, **{key: copy.deepcopy(settings[key]) for key in (
                         "project_settings_readback", "node_readback", "camera", "resolution",
                         "sh_bands", "visible_splats", "drawn_splats")}} for index in range(len(trace.rows))]
-        for arm in self.experiment["migration"]["arms"].values():
-            arm["settings_readback"]["camera"] = copy.deepcopy(rp.CAMERA)
 
     def test_native_scoped_limits_and_hlod_row_settings_have_a_valid_path(self):
         self.use_scoped_observation_policy()
@@ -607,8 +580,6 @@ class ComparisonContract(unittest.TestCase):
         for route in ("chunk", "hlod"):
             for settings in (self.arm(route)["requested"], self.arm(route)["observed"]["settings"]):
                 settings["timing_windows"]["settle"] = copy.deepcopy(rp.SETTLE)
-        for arm in self.experiment["migration"]["arms"].values():
-            arm["settings_readback"]["timing_windows"]["settle"] = copy.deepcopy(rp.SETTLE)
         deadline = rp.SETTLE["stop_deadline_s"]
         samples = [{"row": index, "t_usec": int(index * deadline * 1_000_000), "route": "hlod", "measured": True,
             "demand_outstanding": True, "progress_counts": {"read_completions": 1, "pages_decoded": 1,
@@ -967,48 +938,6 @@ class ComparisonContract(unittest.TestCase):
                 self.arm()["cache"][key] = value
                 self.assert_verdict("UNUSABLE", "cache_unproven")
 
-    def test_missing_migration_control_is_not_run(self):
-        for key in (None, "base", "candidate"):
-            with self.scenario(key=key):
-                if key is None:
-                    self.experiment["migration"] = None
-                else:
-                    self.experiment["migration"]["arms"].pop(key)
-                self.assert_verdict("NOT_RUN", "missing_migration")
-
-    def test_migration_requires_immutable_pred3_and_candidate_binary_identities(self):
-        for name, value in (("base", CANDIDATE), ("candidate", PRE_D3)):
-            with self.scenario(name=name):
-                arm = self.experiment["migration"]["arms"][name]
-                arm["binary_commit"] = value
-                self.assert_verdict("UNUSABLE", "migration_identity_mismatch")
-
-    def test_migration_requires_two_measured_binary_digests(self):
-        for absent in (True, False):
-            with self.scenario(absent=absent):
-                base = self.experiment["migration"]["arms"]["base"]
-                if absent:
-                    base.pop("binary_sha256")
-                else:
-                    base["binary_sha256"] = self.experiment["migration"]["arms"]["candidate"]["binary_sha256"]
-                self.assert_verdict("UNUSABLE", "migration_identity_mismatch")
-
-    def test_migration_requires_exactly_the_same_v4_payload_and_settings(self):
-        for key, value in (("input_file_sha256", self.experiment["prepared"]["input_file_sha256"]),
-                           ("settings_readback", {"drawn_splats": 1_000_000})):
-            with self.scenario(key=key):
-                arm = self.experiment["migration"]["arms"]["base"]
-                arm[key] = value
-                self.assert_verdict("UNUSABLE", "migration_identity_mismatch")
-
-    def test_migration_cannot_be_a_success_record_without_execution_or_trace(self):
-        for key, value in (("execution", "NOT_RUN"), ("exit_code", 1), ("final_marker", False),
-                           ("trace_file", str(self.tmp / "absent-migration.bin"))):
-            with self.scenario(key=key):
-                arm = self.experiment["migration"]["arms"]["base"]
-                arm[key] = value
-                self.assert_verdict("NOT_RUN" if key == "execution" else "UNUSABLE", "migration_unproven")
-
     def test_unmeasured_values_and_zero_vram_are_never_measured_zero(self):
         report = driver.compare(self.experiment)
         self.assertIn("hlod", report.get("metrics", {}))
@@ -1050,6 +979,11 @@ class ComparisonContract(unittest.TestCase):
         self.assertTrue((out / "comparison.json").is_file())
         self.assertEqual(json.loads((out / "comparison.json").read_text())["verdict"], "UNUSABLE")
 
+    def test_skip_compare_control_is_not_run_even_if_the_comparison_is_invoked(self):
+        self.experiment["control"] = "skip_compare"
+        report = self.assert_verdict("NOT_RUN", "comparison_skipped")
+        self.assertEqual(len(report["reasons"]), 1)
+
     def test_skip_compare_control_missing_report_fails_closed(self):
         report = self.tmp / "comparison.json"
         # The workflow invokes ONLY finalization, just as when the compare step
@@ -1080,313 +1014,12 @@ class ComparisonContract(unittest.TestCase):
         self.assertNotEqual(driver.main(["--require-report", str(report), "--run-id", self.experiment["run_id"],
                                          "--control", "skip_compare"]), 0)
 
-    def test_migration_common_behavior_cannot_be_omitted_or_have_payload_failures(self):
-        for missing in (True, False):
-            with self.scenario(missing=missing):
-                base = self.experiment["migration"]["arms"]["base"]
-                if missing:
-                    base.pop("payload_behavior")
-                    self.assert_verdict("UNUSABLE", "migration_unproven")
-                else:
-                    base["payload_behavior"]["native_payload"]["hlod_stream_payload_read_failures_total"] = 1
-                    self.assert_verdict("UNUSABLE", "payload_failure")
-
-    def use_residency_pass_endpoints_1474(self):
-        """Construct endpoint arithmetic scenarios from captured native observations.
-
-        These are NEW comparison-owned policy inputs, not captured pass boundaries
-        or an invented probe-output fixture. Reuse make_experiment's captures and
-        the actual payload_behavior producer for each snapshot. The new envelope is
-        payload_behavior.residency_pass_endpoints: pass_index + start/end snapshots.
-        Offsets, gaps and digest-map subsets below are deliberate numeric mutations;
-        they cannot certify runtime residency. The checked-in captures stay intact.
-        """
-        counters = {
-            "evicted": "hlod_stream_evicted_total",
-            "skipped_groups": "hlod_stream_skipped_groups_total",
-            "cancelled": "hlod_stream_cancelled_total",
-            "payload_reads": "hlod_stream_payload_reads_total",
-            "bytes_read": "hlod_stream_payload_bytes_read_total",
-        }
-        expected = {}
-        for name, arm in self.experiment["migration"]["arms"].items():
-            captured = self.migration_capture["arms"][name]["final_render_stats"]
-            seed = self.hlod_capture["completed"]
-            step = {key: captured.get(key, seed[key]) for key in counters.values()}
-            # Exercise a positive skip delta as well as the separately tested zero.
-            step[counters["skipped_groups"]] += captured[counters["cancelled"]]
-            digests = self.content_capture["migration"]["arms"][name]["payload_behavior"]["content_digests"]
-
-            def snapshot(pass_index, *, end, distinct):
-                result = copy.deepcopy(self.result)
-                stats = copy.deepcopy(captured)
-                for key in counters.values():
-                    start = seed[key] + (3 * pass_index + 1) * step[key]
-                    stats[key] = start + ((pass_index + 1) * step[key] if end else 0)
-                result.update(route="hlod", final_render_stats=stats,
-                              payload_telemetry={"content_digests": (
-                                  dict(list(digests.items())[:distinct]) if digests is not None else None)})
-                behavior = shared.payload_behavior(result, None)
-                return {key: behavior[key] for key in ("native_payload", "content_digests")}
-
-            endpoints, rows = [], []
-            for index, (before, after) in enumerate(((10, 50), (80, 100))):
-                endpoints.append({"pass_index": index,
-                                  "start": snapshot(index, end=False, distinct=before),
-                                  "end": snapshot(index, end=True, distinct=after)})
-                values = {metric: (index + 1) * step[key] for metric, key in counters.items()}
-                values["excess_read_proxy"] = (values["payload_reads"] - (after - before)
-                                                if digests is not None else None)
-                rows.append(values)
-            arm["payload_behavior"]["residency_pass_endpoints"] = endpoints
-            expected[name] = rows
-        return counters, expected
-
-    def residency_rows_1474(self, report, name):
-        rows = report["migration_observations"]["residency_by_pass"][name]
-        self.assertEqual([row["pass_index"] for row in rows], [0, 1])
-        return rows
-
-    def assert_unmeasured_residency_1474(self, value):
-        self.assertIs(value["measured"], False)
-        self.assertIsNone(value["value"])
-        self.assertTrue(value["reason"].strip(), "absence needs an explanation, not a zero")
-
-    def test_1474_residency_deltas_use_each_pass_start_and_end(self):
-        _, expected = self.use_residency_pass_endpoints_1474()
-        report = self.assert_verdict("VALID")
-        for name, values in expected.items():
-            for row, wanted in zip(self.residency_rows_1474(report, name), values):
-                for metric, value in wanted.items():
-                    with self.subTest(arm=name, pass_index=row["pass_index"], metric=metric):
-                        if value is None:
-                            self.assert_unmeasured_residency_1474(row[metric])
-                        else:
-                            self.assertIs(row[metric]["measured"], True)
-                            self.assertEqual(row[metric]["value"], value)
-
-    def test_1474_absent_pass_endpoints_are_not_measured_even_with_aggregate_work(self):
-        # The unmodified builders have real aggregate work and checkpoint counts,
-        # but no pass boundaries. Neither source may stand in for those boundaries.
-        report = self.assert_verdict("VALID")
-        for name in ("base", "candidate"):
-            for row in self.residency_rows_1474(report, name):
-                for metric in ("evicted", "skipped_groups", "cancelled", "payload_reads",
-                               "bytes_read", "excess_read_proxy"):
-                    self.assert_unmeasured_residency_1474(row[metric])
-
-    def test_1474_identical_endpoints_are_measured_zero_including_the_proxy(self):
-        counters, _ = self.use_residency_pass_endpoints_1474()
-        for arm in self.experiment["migration"]["arms"].values():
-            for entry in arm["payload_behavior"]["residency_pass_endpoints"]:
-                entry["end"] = copy.deepcopy(entry["start"])
-        report = self.assert_verdict("VALID")
-        for name in ("base", "candidate"):
-            for row in self.residency_rows_1474(report, name):
-                for metric in counters:
-                    self.assertIs(row[metric]["measured"], True)
-                    self.assertEqual(row[metric]["value"], 0)
-                if name == "candidate":
-                    self.assertIs(row["excess_read_proxy"]["measured"], True)
-                    self.assertEqual(row["excess_read_proxy"]["value"], 0)
-                else:
-                    self.assert_unmeasured_residency_1474(row["excess_read_proxy"])
-
-    def test_1474_missing_one_endpoint_counter_or_digest_is_not_zero(self):
-        counters, expected = self.use_residency_pass_endpoints_1474()
-        for arm in self.experiment["migration"]["arms"].values():
-            cold = arm["payload_behavior"]["residency_pass_endpoints"][0]
-            for index, key in enumerate(counters.values()):
-                cold["start" if index % 2 else "end"]["native_payload"].pop(key)
-            cold["end"].pop("content_digests")
-        report = self.assert_verdict("VALID")
-        for name in ("base", "candidate"):
-            cold, repeat = self.residency_rows_1474(report, name)
-            for metric in (*counters, "excess_read_proxy"):
-                self.assert_unmeasured_residency_1474(cold[metric])
-            for metric in counters:
-                self.assertIs(repeat[metric]["measured"], True)
-                self.assertEqual(repeat[metric]["value"], expected[name][1][metric])
-
-    def test_1474_absent_digest_endpoint_does_not_hide_measured_reads(self):
-        _, expected = self.use_residency_pass_endpoints_1474()
-        candidate = self.experiment["migration"]["arms"]["candidate"]["payload_behavior"]
-        candidate["residency_pass_endpoints"][0]["start"].pop("content_digests")
-        candidate["residency_pass_endpoints"][1]["end"].pop("content_digests")
-        report = self.assert_verdict("VALID")
-        for row, wanted in zip(self.residency_rows_1474(report, "candidate"), expected["candidate"]):
-            self.assertIs(row["payload_reads"]["measured"], True)
-            self.assertEqual(row["payload_reads"]["value"], wanted["payload_reads"])
-            self.assert_unmeasured_residency_1474(row["excess_read_proxy"])
-
-    def test_1474_cli_writes_residency_observations_to_json_and_markdown(self):
-        _, expected = self.use_residency_pass_endpoints_1474()
-        source = self.tmp / "residency-experiment.json"
-        source.write_text(json.dumps(self.experiment), encoding="utf-8")
-        out = self.tmp / "residency-comparison"
-        self.assertEqual(driver.main(["--experiment", str(source), "--out", str(out)]), 0)
-        report = json.loads((out / "comparison.json").read_text(encoding="utf-8"))
-        markdown = (out / "comparison.md").read_text(encoding="utf-8")
-        for name in ("base", "candidate"):
-            for row, wanted in zip(self.residency_rows_1474(report, name), expected[name]):
-                cells = [str(wanted[key]) if wanted[key] is not None else
-                         "not measured: " + row[key]["reason"] for key in wanted]
-                self.assertIn(f"| {name} | {row['pass_index']} | " + " | ".join(cells) + " |", markdown)
-
-    def test_1474_markdown_explains_report_only_residency_and_absence(self):
-        markdown = driver.render_markdown(self.assert_verdict("VALID"))
-        header = ("| Arm | Pass | Evicted | Skipped groups | Cancelled | Payload reads | "
-                  "Bytes read | Excess-read proxy |")
-        self.assertTrue(header in markdown, "per-pass residency Markdown table is absent")
-        self.assertGreater(markdown.index(header), markdown.index("Aggregate payload work"))
-        self.assertIn("An unconstrained repeat should predominantly reuse residency; additional evictions "
-                      "and rereads warrant investigation. Pressure runs are compared at identical constraints. "
-                      "These observations do not affect the verdict.", markdown)
-        for name in ("base", "candidate"):
-            for index in (0, 1):
-                line = next(line for line in markdown.splitlines() if line.startswith(f"| {name} | {index} |"))
-                self.assertEqual(line.count("not measured:"), 6)
-
-    def test_1474_residency_has_no_route_to_change_verdict_or_reason_bytes(self):
-        def verdict_bytes(report):
-            return json.dumps({key: report[key] for key in ("verdict", "reasons", "exit_code", "control_verdict")},
-                              sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-        for variant in ("unconstrained", "pressure"):
-            for verdict in ("VALID", "UNUSABLE", "NOT_RUN"):
-                with self.scenario(variant=variant, verdict=verdict):
-                    if variant == "pressure":
-                        self.use_pressure_policy()
-                    if verdict == "UNUSABLE":
-                        self.arm()["observed"]["exit_code"] = 91
-                    elif verdict == "NOT_RUN":
-                        self.arm()["execution"] = "NOT_RUN"
-                    baseline = self.assert_verdict(verdict)
-                    baseline_bytes = verdict_bytes(baseline)
-                    source = self.tmp / "residency-property.json"
-                    out = self.tmp / "residency-property-report"
-                    source.write_text(json.dumps(self.experiment), encoding="utf-8")
-                    self.assertEqual(driver.main(["--experiment", str(source), "--out", str(out),
-                                                  "--variant", variant]), baseline["exit_code"])
-                    without = json.loads((out / "comparison.json").read_text(encoding="utf-8"))
-                    self.assertEqual(verdict_bytes(without), baseline_bytes)
-                    counters, _ = self.use_residency_pass_endpoints_1474()
-                    measured = copy.deepcopy(self.experiment)
-                    for state in ("measured", "zero", "large", "missing", "malformed"):
-                        with self.subTest(state=state):
-                            changed = copy.deepcopy(measured)
-                            for arm in changed["migration"]["arms"].values():
-                                behavior = arm["payload_behavior"]
-                                for entry in behavior["residency_pass_endpoints"]:
-                                    if state == "zero":
-                                        entry["end"] = copy.deepcopy(entry["start"])
-                                    elif state == "large":
-                                        for key in counters.values():
-                                            entry["end"]["native_payload"][key] += 10**12
-                                    elif state == "missing":
-                                        entry.pop("start")
-                                if state == "malformed":
-                                    behavior["residency_pass_endpoints"] = {"verdict": "UNUSABLE", "reasons": ["diagnostic only"]}
-                            report = driver.compare(changed)
-                            self.assertEqual(verdict_bytes(report), baseline_bytes)
-                            # Require the new observation to be wired, rather than
-                            # letting a comparator that ignores every input pass.
-                            self.assertTrue("residency_by_pass" in report["migration_observations"],
-                                            "report-only residency observation is absent")
-                            source.write_text(json.dumps(changed), encoding="utf-8")
-                            self.assertEqual(driver.main(["--experiment", str(source), "--out", str(out),
-                                                          "--variant", variant]), baseline["exit_code"])
-                            written = json.loads((out / "comparison.json").read_text(encoding="utf-8"))
-                            self.assertEqual(verdict_bytes(written), baseline_bytes)
-
-    def use_real_migration_observations(self):
-        for name, arm in self.experiment["migration"]["arms"].items():
-            native = self.migration_capture["arms"][name]
-            behavior = copy.deepcopy(native["payload_behavior"])
-            # Source receipts are constructed policy inputs in this envelope;
-            # only the observations come from the real run. Keep that explicit.
-            behavior["loaded_file_sha256"] = self.experiment["prepared"]["tree_file_sha256"]
-            behavior["native_payload"] = copy.deepcopy(native["final_render_stats"])
-            behavior["world_payload"] = copy.deepcopy(native["world_payload_readback"])
-            arm["payload_behavior"] = behavior
-            self.apply_migration_admissibility_policy(arm)
-
-    def apply_migration_admissibility_policy(self, arm):
-        # Preserve captured counts/native work while constructing admissibility
-        # for count/range policy tests. Historical JSON remains unchanged and
-        # this envelope does not claim that the old base exported provenance.
-        source = self.experiment["arms"]["hlod"]["probe"]["passes"][0]["checkpoints"][0]
-        keys = ("settle", "pose_first_frame", "rendered_splat_count_source_frame",
-                "render_frame_counter", "evidence_verdict", "evidence_reasons", "static_sort_cache")
-        for row in arm["payload_behavior"]["drawn_counts"]:
-            row.update({key: copy.deepcopy(source[key]) for key in keys})
-        arm["static_sort_cache"] = {"enabled": False, "applicable": False}
-
-    def test_real_same_binary_variation_is_reported_without_claiming_draw_identity(self):
-        self.use_real_migration_observations()
-        report = self.assert_verdict("UNUSABLE", "content_unproven")
-        self.assertIn("migration_identity_mismatch", [r["code"] for r in report["reasons"]])
-        observations = report["migration_observations"]
-        self.assertEqual([(r["pass_index"], r["checkpoint"], r["candidate_minus_base"])
-                          for r in observations["draw_differences"]], [(0, "C2", 2631), (1, "C7", -248069)])
-        self.assertTrue(all(r["within_binary_variation_observed"] for r in observations["draw_differences"]))
-        self.assertEqual([r["assessment"] for r in observations["draw_differences"]], ["mismatch", "inconclusive"])
-        self.assertEqual({(r["arm"], r["checkpoint"]) for r in observations["within_binary_changes"]},
-                         {("base", "C7"), ("candidate", "C2")})
-        reads = observations["native_payload"]["hlod_stream_payload_reads_total"]
-        self.assertEqual(reads["candidate_minus_base"]["value"], -11)
-        self.assertIs(observations["decode"]["base"]["decoded_digest"]["measured"], False)
-        self.assertIn("Same-binary cold/repeat draw observation", driver.render_markdown(report))
-
-    def test_self_consistent_cross_binary_draw_difference_still_fails(self):
-        self.use_real_migration_observations()
-        for row in self.experiment["migration"]["arms"]["candidate"]["payload_behavior"]["drawn_counts"]:
-            if row["checkpoint"] == "C1":
-                row["drawn_splats"] += 1  # Same difference in both passes.
-        self.assert_verdict("UNUSABLE", "migration_identity_mismatch")
-
-    def test_missing_or_zero_common_payload_work_is_unproven(self):
-        for key in driver.MIGRATION_WORK:
-            for value in (None, 0, ps.missing("not exported")):
-                with self.scenario(key=key, value=value):
-                    self.experiment["migration"]["arms"]["base"]["payload_behavior"]["native_payload"][key] = value
-                    self.assert_verdict("UNUSABLE", "migration_unproven")
-
-    def test_common_payload_failures_cannot_be_hidden_by_draw_variation(self):
-        for key in driver.MIGRATION_FAILURES:
-            with self.scenario(key=key):
-                self.use_real_migration_observations()
-                self.experiment["migration"]["arms"]["base"]["payload_behavior"]["native_payload"][key] = 1
-                self.assert_verdict("UNUSABLE", "payload_failure")
-
-    def test_two_migration_arms_cannot_share_the_same_missing_checkpoint(self):
-        for arm in self.experiment["migration"]["arms"].values():
-            arm["payload_behavior"]["drawn_counts"].pop()
-        self.assert_verdict("UNUSABLE", "migration_unproven")
-
-    def test_missing_common_payload_failure_is_not_zero(self):
-        for key in driver.MIGRATION_FAILURES:
-            with self.scenario(key=key):
-                self.experiment["migration"]["arms"]["base"]["payload_behavior"]["native_payload"].pop(key)
-                self.assert_verdict("UNUSABLE", "migration_unproven")
-
-    def test_migration_world_shape_and_page_capacity_are_required(self):
-        for key in ("world_payload", "route_evidence"):
-            with self.scenario(key=key):
-                self.experiment["migration"]["arms"]["base"]["payload_behavior"].pop(key)
-                self.assert_verdict("UNUSABLE", "migration_unproven")
-        with self.scenario(key="capacity escape"):
-            native = self.experiment["migration"]["arms"]["base"]["payload_behavior"]["native_payload"]
-            native["hlod_stream_pages_resident"] = native["hlod_stream_pages_capacity"] + 1
-            self.assert_verdict("UNUSABLE", "payload_failure")
-
     def test_runtime_content_contract_requires_independent_per_node_match(self):
         # Synthetic contract coverage complements the complete captured-map
         # regression below; these values are not claimed as producer output.
-        for route in ("chunk", "hlod", "candidate"):
+        for route in ("chunk", "hlod"):
             with self.scenario(route=route):
-                digests = (self.arm(route)["content_digests"] if route != "candidate" else
-                           self.experiment["migration"]["arms"][route]["payload_behavior"]["content_digests"])
+                digests = self.arm(route)["content_digests"]
                 digests["0"], digests["1"] = digests["1"], digests["0"]
                 self.assert_verdict("UNUSABLE", "content_mismatch")
 
@@ -1404,9 +1037,6 @@ class ComparisonContract(unittest.TestCase):
             telemetry["content_digests"] = copy.deepcopy(
                 capture["arms"][route]["native"]["payload_telemetry"]["content_digests"])
             arm["native"] = {"payload_telemetry": telemetry}
-        for name in ("base", "candidate"):
-            self.experiment["migration"]["arms"][name]["payload_behavior"]["content_digests"] = copy.deepcopy(
-                capture["migration"]["arms"][name]["payload_behavior"]["content_digests"])
 
     def test_captured_runtime_content_digests_match_preparation(self):
         self.use_captured_content_digests()
@@ -1416,13 +1046,6 @@ class ComparisonContract(unittest.TestCase):
             self.assertEqual(identity["status"], "MATCHED")
             self.assertEqual(identity["nodes_checked"], count)
             self.assertEqual(identity["reference_nodes"], count)
-        migration = report["migration"]["content_identity"]
-        self.assertEqual(migration["status"], "NOT_MEASURED")
-        self.assertEqual(migration["base"]["status"], "NOT_MEASURED")
-        self.assertEqual(migration["candidate"]["status"], "MATCHED")
-        self.assertEqual(migration["candidate"]["nodes_checked"], 614)
-        self.assertEqual(migration["candidate"]["reference_nodes"], 614)
-        self.assertIsNone(self.content_capture["migration"]["arms"]["base"]["payload_behavior"]["content_digests"])
 
         for route, swap in (("hlod", True), ("chunk", False)):
             with self.scenario(route=route, swap=swap):
@@ -1442,38 +1065,12 @@ class ComparisonContract(unittest.TestCase):
                                     for r in bad["reasons"]))
                 self.assertEqual(bad["content_identity"][route]["status"], "MISMATCH")
                 self.assertEqual(bad["content_identity"][route]["mismatched_nodes"], sorted(replacement))
-        with self.scenario(mutation="missing migration candidate runtime map"):
-            self.experiment["migration"]["arms"]["candidate"]["payload_behavior"].pop("content_digests")
-            bad = self.assert_verdict("UNUSABLE", "content_unproven")
-            self.assertTrue(any(r["code"] == "content_unproven" and r.get("arm") == "candidate"
-                                for r in bad["reasons"]))
-            self.assertEqual(bad["migration"]["content_identity"]["candidate"]["status"], "NOT_MEASURED")
-
-    def test_captured_candidate_only_c4_c7_draw_jitter_is_rejected(self):
-        self.use_captured_content_digests()
-        for name in ("base", "candidate"):
-            self.experiment["migration"]["arms"][name]["payload_behavior"]["drawn_counts"] = copy.deepcopy(
-                self.content_capture["migration"]["arms"][name]["payload_behavior"]["drawn_counts"])
-            self.apply_migration_admissibility_policy(self.experiment["migration"]["arms"][name])
-        report = self.assert_verdict("UNUSABLE", "migration_identity_mismatch")
-        differences = report["migration_observations"]["draw_differences"]
-        self.assertEqual({(d["checkpoint"], d["pass_index"], d["assessment"]) for d in differences},
-                         {("C4", 1, "mismatch"), ("C7", 1, "mismatch")})
-        for checkpoint in ("C4", "C7"):
-            for name, distinct in (("base", 1), ("candidate", 2)):
-                rows = self.content_capture["migration"]["arms"][name]["payload_behavior"]["drawn_counts"]
-                self.assertEqual(len({row["drawn_splats"] for row in rows if row["checkpoint"] == checkpoint}), distinct)
-        self.assertEqual(report["content_identity"]["chunk"]["status"], "MATCHED")
-        self.assertEqual(report["content_identity"]["hlod"]["status"], "MATCHED")
-        self.assertEqual(report["migration"]["content_identity"]["candidate"]["status"], "MATCHED")
 
     def test_content_evidence_absence_or_malformed_cannot_pass(self):
-        for route in ("chunk", "hlod", "candidate"):
+        for route in ("chunk", "hlod"):
             for value in (None, {}, [], {"0": "not a digest"}, {"unknown": _sha("bytes")}):
                 with self.scenario(route=route, value=value):
-                    arm = (self.arm(route) if route != "candidate" else
-                           self.experiment["migration"]["arms"][route]["payload_behavior"])
-                    arm["content_digests"] = value
+                    self.arm(route)["content_digests"] = value
                     self.assert_verdict("UNUSABLE", "content_mismatch" if isinstance(value, dict) and "unknown" in value
                                         else "content_unproven")
 
@@ -1497,72 +1094,28 @@ class ComparisonContract(unittest.TestCase):
         report = self.assert_verdict("VALID")
         self.assertEqual(report["content_identity"]["hlod"]["nodes_checked"], 1)
 
-    def test_migration_content_scope_explicitly_excludes_unobservable_base(self):
-        report = self.assert_verdict("VALID")
-        identity = report["migration"]["content_identity"]
-        self.assertEqual(identity["status"], "NOT_MEASURED")
-        self.assertEqual(identity["candidate"]["status"], "MATCHED")
-        self.assertIn("NOT_MEASURED", driver.render_markdown(report))
-
-    def test_candidate_c7_one_is_outside_observed_base_variation(self):
-        self.use_real_migration_observations()
-        for row in self.experiment["migration"]["arms"]["candidate"]["payload_behavior"]["drawn_counts"]:
-            if row["checkpoint"] == "C7":
-                row["drawn_splats"] = 1
-        report = self.assert_verdict("UNUSABLE", "migration_identity_mismatch")
-        self.assertTrue(any(r["checkpoint"] == "C7" and r["assessment"] == "mismatch"
-                            for r in report["migration_observations"]["draw_differences"]))
-
-    def test_stable_base_candidate_only_c2_jitter_is_rejected(self):
-        self.use_real_migration_observations()
-        self.assert_verdict("UNUSABLE", "migration_identity_mismatch")
-
-    def test_candidate_inside_base_range_is_visible_inconclusive(self):
-        for row in self.experiment["migration"]["arms"]["candidate"]["payload_behavior"]["drawn_counts"]:
-            if row["checkpoint"] == "C7":
-                row["drawn_splats"] = 400_000
-        report = self.assert_verdict("VALID")
-        differences = report["migration_observations"]["draw_differences"]
-        self.assertTrue(differences)
-        self.assertTrue(all(d["assessment"] == "inconclusive" for d in differences))
-        self.assertIn("inconclusive", driver.render_markdown(report))
-
-    def test_usable_pair_preserves_the_one_sided_drawn_node_mismatch(self):
-        # #1448 compared the union of measured count fields. An absent optional
-        # node count cannot silently erase that existing comparison.
-        for side in ("base", "candidate"):
-            with self.scenario(side=side):
-                self.migration_checkpoint_1454(side).pop("drawn_nodes")
-                self.assert_verdict("UNUSABLE", "migration_identity_mismatch")
-
     def test_cut_diagnostics_pass_through_without_affecting_comparison_rules(self):
         before = driver.compare(self.experiment)
         diagnostics = {"hlod_drawn_node_digest": "0123456789abcdef", "hlod_cut_hysteresis_held": [1],
                        "hlod_cut_budget_bound": True, "hlod_cut_first_cap_refused_node": 7,
                        "hlod_cut_residency_missed": [2], "hlod_cut_residency_missed_demanded": [False]}
-        for index, ids in enumerate(([1, 2], [1, 4])):
-            self.migration_checkpoint_1454("candidate", index).update(diagnostics, hlod_drawn_node_ids=ids)
-        row = self.migration_checkpoint_1454("base")
+        self.paired_checkpoint_1454("hlod").update(diagnostics, hlod_drawn_node_ids=[1, 2])
+        row = self.paired_checkpoint_1454("chunk")
         for key in (*diagnostics, "hlod_drawn_node_ids"):
             row[key] = None
         after = driver.compare(self.experiment)
         for key in ("verdict", "exit_code", "reasons"):
             self.assertEqual(after[key], before[key], key)
-        for key in ("draw_differences", "checkpoint_pairs", "within_binary_changes"):
-            self.assertEqual(after["migration_observations"][key], before["migration_observations"][key], key)
-        observations = after["migration_observations"]["candidate_drawn_id_repeat"]
-        c2 = next(record for record in observations if record["checkpoint"] == "C2")
-        self.assertEqual(c2["symmetric_difference"], [2, 4])
-        receipts = after["checkpoint_evidence"]["checkpoints"]
-        candidate = next(record for record in receipts if record["arm"] == "migration_candidate"
-                         and record["pass_index"] == 0 and record["checkpoint"] == "C2")
-        base = next(record for record in receipts if record["arm"] == "migration_base"
-                    and record["pass_index"] == 0 and record["checkpoint"] == "C2")
+        receipts = {record["arm"]: record for record in after["checkpoint_evidence"]["checkpoints"]
+                    if record["pass_index"] == 0 and record["checkpoint"] == row["checkpoint"]}
         for key, value in diagnostics.items():
-            self.assertEqual(candidate[key], value)
-            self.assertIsNone(base[key])
-        self.assertEqual(candidate["hlod_drawn_node_ids"], [1, 2])
-        self.assertIsNone(base["hlod_drawn_node_ids"])
+            self.assertEqual(receipts["hlod"][key], value)
+            self.assertIsNone(receipts["chunk"][key])
+        self.assertEqual(receipts["hlod"]["hlod_drawn_node_ids"], [1, 2])
+        self.assertIsNone(receipts["chunk"]["hlod_drawn_node_ids"])
+
+    def paired_checkpoint_1454(self, route):
+        return self.arm(route)["probe"]["passes"][0]["checkpoints"][2]
 
     def checkpoint_policy_1454(self):
         """Constructed comparison policy, not an instrumented-base execution.
@@ -1581,11 +1134,6 @@ class ComparisonContract(unittest.TestCase):
             "pose_first_frame": 6966, "render_frame_counter": 6973,
             "evidence_verdict": "VALID",
         }
-        for name, arm in self.experiment["migration"]["arms"].items():
-            arm["static_sort_cache"] = {"enabled": False, "applicable": False}
-            for row in arm["payload_behavior"]["drawn_counts"]:
-                row.update(copy.deepcopy(receipt))
-                row["static_sort_cache"] = copy.deepcopy(arm["static_sort_cache"])
         for route, arm in self.experiment["arms"].items():
             state = {"enabled": False, "applicable": route == "chunk"}
             arm["observed"]["static_sort_cache"] = copy.deepcopy(state)
@@ -1594,10 +1142,6 @@ class ComparisonContract(unittest.TestCase):
                     row.update(copy.deepcopy(receipt))
                     row["settled"] = True
                     row["static_sort_cache"] = copy.deepcopy(state)
-
-    def migration_checkpoint_1454(self, name="base", pass_index=0, checkpoint="C2"):
-        return next(row for row in self.experiment["migration"]["arms"][name]["payload_behavior"]["drawn_counts"]
-                    if row["pass_index"] == pass_index and row["checkpoint"] == checkpoint)
 
     @staticmethod
     def miss_checkpoint_1454(row):
@@ -1609,70 +1153,22 @@ class ComparisonContract(unittest.TestCase):
         if "settled" in row:
             row["settled"] = False
 
-    def assert_inconclusive_pair_1454(self, report, reason):
-        pairs = report.get("migration_observations", {}).get("checkpoint_pairs", [])
-        pair = next((row for row in pairs if row.get("pass_index") == 0 and row.get("checkpoint") == "C2"), {})
-        self.assertEqual(pair.get("assessment"), "INCONCLUSIVE", pair)
-        self.assertEqual(pair.get("reason"), reason, pair)
-        differences = report.get("migration_observations", {}).get("draw_differences", [])
-        self.assertFalse(any(row.get("pass_index") == 0 and row.get("checkpoint") == "C2"
-                             and row.get("assessment") == "mismatch"
-                             for row in differences), differences)
-
-    def test_1454_unsettled_reference_is_unusable_even_with_equal_counts(self):
-        self.checkpoint_policy_1454()
-        row = self.migration_checkpoint_1454()
-        self.assertEqual(row["drawn_splats"], self.migration_checkpoint_1454("candidate")["drawn_splats"])
-        self.miss_checkpoint_1454(row)
-        report = self.assert_verdict("UNUSABLE", "migration_reference_unsettled")
-        self.assert_inconclusive_pair_1454(report, "migration_reference_unsettled")
-
-    def test_1454_missing_reference_settlement_is_unusable(self):
-        for missing in ("settle", "settled"):
-            with self.scenario(missing=missing):
-                self.checkpoint_policy_1454()
-                row = self.migration_checkpoint_1454()
-                (row if missing == "settle" else row["settle"]).pop(missing)
-                self.assert_verdict("UNUSABLE", "migration_reference_unsettled")
-
-    def test_1454_reference_provenance_must_belong_to_the_pose(self):
+    def test_1454_count_provenance_must_belong_to_the_pose(self):
         changes = [(key, None) for key in ("rendered_splat_count_source_frame", "pose_first_frame", "render_frame_counter")]
         changes += [("rendered_splat_count_source_frame", 6965),
                     ("rendered_splat_count_source_frame", 6974),
                     ("rendered_splat_count_source_frame", -1),
                     ("pose_first_frame", -1), ("rendered_splat_count_source_frame", "6971")]
-        for key, value in changes:
-            with self.scenario(key=key, value=value):
-                self.checkpoint_policy_1454()
-                row = self.migration_checkpoint_1454()
-                if value is None:
-                    row.pop(key)
-                else:
-                    row[key] = value
-                self.assert_verdict("UNUSABLE", "migration_reference_unsettled")
-
-    def test_1454_candidate_admissibility_is_symmetric(self):
-        for mutation in ("unsettled", "missing_settle", "missing_settled", "missing_source",
-                         "missing_pose_first", "missing_render_frame", "stale_source", "future_source"):
-            with self.scenario(mutation=mutation):
-                self.checkpoint_policy_1454()
-                row = self.migration_checkpoint_1454("candidate")
-                if mutation == "unsettled":
-                    self.miss_checkpoint_1454(row)
-                elif mutation == "missing_settle":
-                    row.pop("settle")
-                elif mutation == "missing_settled":
-                    row["settle"].pop("settled")
-                elif mutation == "missing_source":
-                    row.pop("rendered_splat_count_source_frame")
-                elif mutation == "missing_pose_first":
-                    row.pop("pose_first_frame")
-                elif mutation == "missing_render_frame":
-                    row.pop("render_frame_counter")
-                else:
-                    row["rendered_splat_count_source_frame"] = 6965 if mutation == "stale_source" else 6974
-                report = self.assert_verdict("UNUSABLE", "checkpoint_unsettled")
-                self.assert_inconclusive_pair_1454(report, "checkpoint_unsettled")
+        for route in ("chunk", "hlod"):
+            for key, value in changes:
+                with self.scenario(route=route, key=key, value=value):
+                    self.checkpoint_policy_1454()
+                    row = self.paired_checkpoint_1454(route)
+                    if value is None:
+                        row.pop(key)
+                    else:
+                        row[key] = value
+                    self.assert_verdict("UNUSABLE", "checkpoint_unsettled")
 
     def test_1454_paired_chunk_and_hlod_checkpoints_require_admissibility(self):
         for route in ("chunk", "hlod"):
@@ -1699,65 +1195,14 @@ class ComparisonContract(unittest.TestCase):
                         row["rendered_splat_count_source_frame"] = 6965 if mutation == "stale_source" else 6974
                     self.assert_verdict("UNUSABLE", "checkpoint_unsettled")
 
-    def test_1454_unsettled_base_cannot_widen_the_reference_range(self):
-        self.checkpoint_policy_1454()
-        base = self.migration_checkpoint_1454()
-        base["drawn_splats"] = 100_000  # Constructed range mutation, not a capture.
-        self.miss_checkpoint_1454(base)
-        for index in (0, 1):
-            self.migration_checkpoint_1454("candidate", index)["drawn_splats"] = 150_000
-        report = self.assert_verdict("UNUSABLE", "migration_reference_unsettled")
-        self.assert_inconclusive_pair_1454(report, "migration_reference_unsettled")
-        # The usable repeat pair must still use the admissible base range:
-        # 150k was inside the old [100k, 204115] range but is outside [204115].
-        self.assertIn("migration_identity_mismatch", [row["code"] for row in report["reasons"]])
-        differences = report.get("migration_observations", {}).get("draw_differences", [])
-        self.assertTrue(any(row.get("pass_index") == 1 and row.get("checkpoint") == "C2"
-                            and row.get("assessment") == "mismatch" for row in differences), differences)
-
-    def test_1454_unsettled_different_counts_are_not_a_migration_mismatch(self):
-        self.checkpoint_policy_1454()
-        base = self.migration_checkpoint_1454()
-        self.miss_checkpoint_1454(base)
-        base["drawn_splats"] = 1
-        report = self.assert_verdict("UNUSABLE", "migration_reference_unsettled")
-        self.assertNotIn("migration_identity_mismatch", [row["code"] for row in report["reasons"]])
-        self.assert_inconclusive_pair_1454(report, "migration_reference_unsettled")
-
-    def test_1454_unsettled_candidate_cannot_poison_a_usable_pair_assessment(self):
-        self.checkpoint_policy_1454()
-        # Constructed count policy: both base samples are admissible. The
-        # usable repeat candidate is inside their range; the cold candidate is
-        # inadmissible and cannot turn that repeat assessment into a mismatch.
-        self.migration_checkpoint_1454("base", 0)["drawn_splats"] = 100_000
-        self.migration_checkpoint_1454("base", 1)["drawn_splats"] = 200_000
-        cold = self.migration_checkpoint_1454("candidate", 0)
-        cold["drawn_splats"] = 999_999
-        self.miss_checkpoint_1454(cold)
-        self.migration_checkpoint_1454("candidate", 1)["drawn_splats"] = 150_000
-        report = self.assert_verdict("UNUSABLE", "checkpoint_unsettled")
-        self.assert_inconclusive_pair_1454(report, "checkpoint_unsettled")
-        self.assertNotIn("migration_identity_mismatch", [row["code"] for row in report["reasons"]])
-        differences = report.get("migration_observations", {}).get("draw_differences", [])
-        self.assertTrue(any(row.get("pass_index") == 1 and row.get("checkpoint") == "C2"
-                            and row.get("assessment") == "inconclusive" for row in differences), differences)
-
-    def test_1454_usable_pairs_keep_the_1448_drawn_count_rule(self):
-        self.checkpoint_policy_1454()
-        equal = self.assert_verdict("VALID")
-        self.assertEqual(equal.get("checkpoint_evidence", {}).get("verdict"), "VALID")
-        for index in (0, 1):
-            self.migration_checkpoint_1454("candidate", index)["drawn_splats"] += 1
-        self.assert_verdict("UNUSABLE", "migration_identity_mismatch")
-
-    def test_1454_json_reports_each_checkpoint_even_when_counts_equal(self):
+    def test_1454_json_reports_each_checkpoint(self):
         self.checkpoint_policy_1454()
         report = self.assert_verdict("VALID")
         evidence = report.get("checkpoint_evidence", {})
         self.assertEqual(evidence.get("verdict"), "VALID", evidence)
         rows = evidence.get("checkpoints", [])
         self.assertEqual({row.get("arm") for row in rows},
-                         {"chunk", "hlod", "migration_base", "migration_candidate"})
+                         {"chunk", "hlod"})
         for row in rows:
             self.assertEqual(row.get("evidence_verdict"), "VALID", row)
             for key in ("checkpoint", "pass_index", "settle", "rendered_splat_count_source_frame",
@@ -1766,9 +1211,9 @@ class ComparisonContract(unittest.TestCase):
 
     def test_1454_markdown_names_the_checkpoint_deadline_verdict(self):
         self.checkpoint_policy_1454()
-        self.miss_checkpoint_1454(self.migration_checkpoint_1454())
+        self.miss_checkpoint_1454(self.paired_checkpoint_1454("hlod"))
         text = driver.render_markdown(driver.compare(self.experiment))
-        for token in ("migration_reference_unsettled", "checkpoint_settle_deadline_missed", "INCONCLUSIVE", "C2"):
+        for token in ("checkpoint_unsettled", "checkpoint_settle_deadline_missed", self.paired_checkpoint_1454("hlod")["checkpoint"]):
             with self.subTest(token=token):
                 self.assertIn(token, text)
 
@@ -1786,9 +1231,9 @@ class ComparisonContract(unittest.TestCase):
                     report = self.assert_verdict(verdict, reason if verdict == "UNUSABLE" else None)
                     self.assertEqual(report.get("checkpoint_evidence", {}).get("verdict"), verdict)
 
-    def test_1454_cli_unsettled_reference_exits_two_and_keeps_diagnostics(self):
+    def test_1454_cli_unsettled_checkpoint_exits_two_and_keeps_diagnostics(self):
         self.checkpoint_policy_1454()
-        self.miss_checkpoint_1454(self.migration_checkpoint_1454())
+        self.miss_checkpoint_1454(self.paired_checkpoint_1454("hlod"))
         source, out = self.tmp / "settle-experiment.json", self.tmp / "settle-comparison"
         source.write_text(json.dumps(self.experiment), encoding="utf-8")
         self.assertEqual(driver.main(["--experiment", str(source), "--out", str(out)]), 2)
@@ -1814,15 +1259,12 @@ class ComparisonContract(unittest.TestCase):
 
     def test_1454_require_report_revalidates_unsettled_checkpoint_with_valid_seal(self):
         self.checkpoint_policy_1454()
-        self.miss_checkpoint_1454(self.migration_checkpoint_1454())
+        self.miss_checkpoint_1454(self.paired_checkpoint_1454("hlod"))
         source, out = self.tmp / "settle-experiment.json", self.tmp / "settle-comparison"
         source.write_text(json.dumps(self.experiment), encoding="utf-8")
         driver.main(["--experiment", str(source), "--out", str(out)])
         self.assertEqual(driver.main(["--require-report", str(out / "comparison.json"),
                                       "--run-id", self.experiment["run_id"]]), 2)
-
-    def test_1454_comparator_pins_the_provenance_base(self):
-        self.assertEqual(driver.PRE_D3, PROVENANCE_BASE_1454)
 
     def set_detected_control(self, control):
         if control == "saturate":
@@ -1992,23 +1434,21 @@ class ComparisonContract(unittest.TestCase):
             for record in self.arm(route)["probe"]["passes"]:
                 record["moving_frame_breakdown"] = copy.deepcopy(block)
                 record["measured_frame_breakdown"] = copy.deepcopy(block)
-        for arm in self.experiment["migration"]["arms"].values():
-            arm["frame_time"] = ps.frame_time_passes(self.arm("hlod")["probe"])
         return block
 
     def test_frame_time_reports_wall_clock_and_game_relevant_side_by_side(self):
         block = self.use_frame_breakdown()
         report = self.assert_verdict("VALID")
-        self.assertEqual(set(report["frame_time"]), {"chunk", "hlod", "migration_base", "migration_candidate"})
+        self.assertEqual(set(report["frame_time"]), {"chunk", "hlod"})
         for arm, passes in report["frame_time"].items():
             self.assertEqual(len(passes), 1, arm)
             self.assertEqual(passes[0]["moving_frame_breakdown"], block, arm)
             # The old wall-clock block is carried unchanged beside the new one.
             self.assertEqual(passes[0]["moving_frame_interval"],
-                             self.arm("chunk" if arm == "chunk" else "hlod")["probe"]["passes"][0]["moving_frame_interval"])
+                             self.arm(arm)["probe"]["passes"][0]["moving_frame_interval"])
         self.assertIn("game-relevant", report["measurement_scopes"]["frame_time"])
         text = driver.render_markdown(report)
-        for arm in ("chunk", "hlod", "migration_base", "migration_candidate"):
+        for arm in ("chunk", "hlod"):
             # frames | wall p50/p95/p99 | game p50/p95/p99 | harness | shares | GPU | slow frames.
             # Time-weighted: the one capture frame holds over half the wall time, so it is the
             # wall-clock median too, while the engine needed 3.6 ms for every frame.
@@ -2031,8 +1471,7 @@ class ComparisonContract(unittest.TestCase):
         self.assertRegex(text, r"\| hlod, cold, moving \| 9 \| [^|]+\| 300\.00 / 300\.00 / 300\.00 \|")
 
     def test_frame_time_without_a_breakdown_is_not_measured_and_changes_no_verdict(self):
-        # The captured trace has no breakdown columns (a driver older than #1445), and the
-        # constructed migration arms carry no frame-time record at all.
+        # The captured trace has no breakdown columns (a driver older than #1445).
         report = self.assert_verdict("VALID")
         self.assertEqual(report["reasons"], [])
         for route in ("chunk", "hlod"):
@@ -2040,19 +1479,14 @@ class ComparisonContract(unittest.TestCase):
             self.assertEqual(record["moving_frame_breakdown"]["status"], ps.MISSING)
             self.assertNotIn("game_frame", record["moving_frame_breakdown"])
             self.assertEqual(record["moving_frame_interval"]["p95_time_weighted"]["status"], ps.OK)
-        self.assertEqual(report["frame_time"]["migration_base"], [])
         text = driver.render_markdown(report)
         table = text[text.index("## Frame time: wall clock and game-relevant"):]
         self.assertIn("| chunk, cold, moving | not measured: the trace has no frame breakdown columns", table)
         self.assertIn("(driver older than #1445)", table)
-        self.assertIn("| migration_base | not measured: the arm carries no frame-time record |", table)
         # Wall clock is still reported for the moving rows; nothing unmeasured reads as a number.
         wall = report["frame_time"]["chunk"][0]["moving_frame_interval"]
         self.assertIn(f"| not measured / {wall['p95_time_weighted']['value']:.2f} / "
                       f"{wall['p99_time_weighted']['value']:.2f} |", table)
-        for line in table.splitlines():
-            if line.startswith("| migration_"):
-                self.assertNotRegex(line, r"\d", line)
         self.assertNotRegex(table, r"\|\s*0(?:\.0+)?\s*\|")
         # A report written before the block existed renders the same way, never as zeros.
         report.pop("frame_time")
@@ -2161,7 +1595,6 @@ class ComparisonContract(unittest.TestCase):
         setting, cap = request["atlas_setting"], request["atlas_override_mb"]
         records = [arm[key] for arm in self.experiment["arms"].values() for key in ("requested",)]
         records += [arm["observed"]["settings"] for arm in self.experiment["arms"].values()]
-        records += [arm["settings_readback"] for arm in self.experiment["migration"]["arms"].values()]
         for settings in records:
             settings["project_settings_readback"][setting] = cap
             settings["node_readback"]["max_splat_count"] = 250_000
@@ -2391,8 +1824,6 @@ class ComparisonContract(unittest.TestCase):
                     for arm in self.experiment["arms"].values():
                         arm["requested"]["node_readback"]["max_splat_count"] = budget
                         arm["observed"]["settings"]["node_readback"]["max_splat_count"] = budget
-                    for arm in self.experiment["migration"]["arms"].values():
-                        arm["settings_readback"]["node_readback"]["max_splat_count"] = budget
                     report = self.assert_verdict("UNUSABLE", "pressure_not_applied")
                     self.assertIn(route, [r.get("arm") for r in report["reasons"] if r["code"] == "pressure_not_applied"])
 
@@ -2513,31 +1944,6 @@ class WorkflowContract(unittest.TestCase):
         self.assertIn("shared_layers_variant", readme)
         self.assertIn("#1471", readme)
 
-    def test_1454_workflow_pins_the_provenance_base_checkout_and_artifacts(self):
-        # Derive locations rather than pinning a job ID that phase 3 may rename.
-        pins = re.findall(r"(?m)^\s+PRE_D3_SHA:\s*([0-9a-f]{40})\s*$", self.text)
-        self.assertTrue(pins, "migration build/run SHA environments are missing")
-        for value in pins:
-            with self.subTest(surface="PRE_D3_SHA", value=value):
-                self.assertEqual(value, PROVENANCE_BASE_1454)
-        with self.subTest(surface="checkout"):
-            self.assertRegex(self.text, rf"(?m)^\s+ref:\s*{PROVENANCE_BASE_1454}\s*$")
-        artifacts = re.findall(r"(?m)^\s+name:\s*(godot-linuxbsd-editor-tests-[^\s]+)\s*$", self.text)
-        migration_artifacts = [value for value in artifacts if "pred3" in value or "provenance" in value]
-        self.assertTrue(migration_artifacts, "migration upload/download artifact names are missing")
-        for value in migration_artifacts:
-            with self.subTest(surface="artifact", value=value):
-                self.assertIn(PROVENANCE_BASE_1454, value)
-
-    def test_1454_provenance_base_is_named_and_original_source_is_documented(self):
-        readme = (ROOT / ".github/workflows/README.md").read_text(encoding="utf-8")
-        self.assertIn(PROVENANCE_BASE_1454, readme)
-        self.assertIn(PRE_D3_SOURCE_1454, readme, "retain the original pre-#1453 source identity")
-        self.assertIn("#1453", readme)
-        names = re.findall(r"(?m)^\s+(?:- )?name:\s*(.+)$", self.text)
-        self.assertTrue(any("provenance" in name.lower() and "pre-d3" in name.lower() for name in names),
-                        "the migration build must identify pre-D3 + provenance")
-
     def test_job_is_dispatch_only_fork_guarded_on_the_3080_with_read_only_permissions(self):
         job = self.job()
         condition = workflow_pins.WorkflowContract.job_if(job)
@@ -2605,7 +2011,13 @@ class WorkflowContract(unittest.TestCase):
     def test_workflow_inventory_documents_the_new_mode(self):
         readme = (ROOT / ".github/workflows/README.md").read_text(encoding="utf-8")
         self.assertTrue("mode=shared_layers_t0" in readme, "workflow inventory must describe the paired diagnostic")
-        self.assertTrue(PRE_D3 in readme, "inventory must identify the immutable migration binary")
+        self.assertNotIn("build-pre-d3-editor", readme, "the inventory lists a job that no longer exists")
+
+    def test_1461_no_step_builds_or_passes_the_retired_pre_d3_binary(self):
+        for token in (RETIRED_PRE_D3, "PRE_D3_SHA", "pre-d3", "pred3", "--base-binary", "--base-build-info"):
+            self.assertNotIn(token.lower(), self.text.lower())
+        needs = [line.strip() for line in self.job() if line.startswith("    needs:")]
+        self.assertEqual(needs, ["needs: build-linux-editor"])
 
     def test_unit_test_is_registered_with_the_existing_guard_lane(self):
         spec = importlib.util.spec_from_file_location("d36_module_runner", ROOT / "tests/ci/run_module_tests.py")
