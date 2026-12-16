@@ -12,7 +12,8 @@
       "gd_tests": [
         "Streaming GPU Tier Budget Contract",
         "Streaming Residency API",
-        "Monitor Lifecycle Hardening"
+        "Monitor Lifecycle Hardening",
+        "GS Combined Occluder Geometry"
       ],
       "godot_args": [],
       "fail_on_skip": true

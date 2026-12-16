@@ -326,12 +326,12 @@ func _add_splats(world_res: GaussianSplatWorld) -> void:
 	_world_node.world = world_res
 	_scene.add_child(_world_node)
 	_world_node.apply_world()
-	for kind in range(4):
-		_assets.append(Content.build_asset(kind))
+	for index in range(Content.ASSET_COUNT):
+		_assets.append(Content.build_asset(index))
 	for i in range(32):
 		var n := GaussianSplatNode3D.new()
 		n.name = "Object%02d" % i
-		n.set_splat_asset(_assets[i / 8]["asset"])
+		n.set_splat_asset(_assets[Content.asset_index(i)]["asset"])
 		n.transform = Content.object_transform(i, 0.0)
 		# The property is registered as `rendering/cast_shadow`; set("cast_shadow", ...) was a
 		# silent no-op that left every object a non-caster. Use the bound setter; _run checks it.
@@ -488,15 +488,15 @@ func _build_sphere_cache() -> void:
 	var focal := VIEW_SIZE.y / (2.0 * tan(deg_to_rad(_camera.fov) * 0.5))
 	var origin := _camera.global_position
 	for j in range(_objects.size()):
-		var a: Dictionary = _assets[j / 8]
+		var a: Dictionary = _assets[Content.asset_index(j)]
 		var xf: Transform3D = _objects[j].global_transform
 		var ring_points := []
 		for t in a["tracers"]:
 			ring_points.append(xf * t)
 		# The ring sphere is only a broad phase: a ray that enters it is occluded only if it
-		# passes within 5 cm of one of the 16 tracer splats (run 1 over-excluded A4 probes).
+		# passes within TRACER_FOOTPRINT of one of the 16 tracer splats (run 1 over-excluded A4 probes).
 		for sph in [[xf * a["body_center"], a["body_radius"], []],
-				[xf * Vector3(0.0, a["tracers"][4].y, 0.0), Content.TRACER_RING_RADIUS + 0.1, ring_points]]:
+				[xf * a["ring_center"], Content.TRACER_RING_RADIUS + 0.1, ring_points]]:
 			var c: Vector3 = sph[0]
 			var r: float = sph[1]
 			var screen = null if _camera.is_position_behind(c) else _camera.unproject_position(c)
@@ -532,8 +532,7 @@ func _occluded(origin: Vector3, dir: Vector3, limit: float, skip_object: int, ch
 			if points.is_empty():
 				return true
 			for q in points:
-				# A tracer's visible footprint (3 sigma plus the raster's dilation) is ~10 cm.
-				if _ray_sphere(origin, dir, q, 0.1) < limit:
+				if _ray_sphere(origin, dir, q, Content.TRACER_FOOTPRINT) < limit:
 					return true
 	for cb in char_boxes:
 		if _ray_obb(origin, dir, cb[2], cb[1]) < limit:
@@ -597,8 +596,8 @@ func _measure_a4(img: Image, char_boxes: Array) -> Array:
 		var zc := xf.origin.z
 		var entry := {"probe": k, "card_z": zc}
 		var p_probe := Vector3(cx - Content.PROBE_OFFSET, Content.CARD_Y, zc)
-		var p_obj := Vector3(cx + Content.PROBE_OFFSET, Content.CARD_Y, zc)
-		var p_world := Vector3(cx - Content.PROBE_OFFSET, Content.CARD_Y + Content.CARD_HALF + 0.5, Content.FENCE_Z)
+		var p_obj := Vector3(cx + Content.object_ref_offset(k), Content.CARD_Y, zc)
+		var p_world := Vector3(cx - Content.PROBE_OFFSET, Content.CARD_Y + Content.CARD_HALF + Content.WORLD_REF_RISE, Content.FENCE_Z)
 		var excluded := ""
 		if absf(zc - Content.FENCE_Z) < 0.05:
 			excluded = "coplanar"
@@ -650,7 +649,7 @@ func _measure_a5(img: Image, char_boxes: Array) -> Dictionary:
 	var bins := {}
 	for i in range(_objects.size()):
 		var xf_i: Transform3D = _objects[i].global_transform
-		for t in _assets[i / 8]["tracers"]:
+		for t in _assets[Content.asset_index(i)]["tracers"]:
 			var wp: Vector3 = xf_i * t
 			if _camera.is_position_behind(wp):
 				continue
@@ -660,7 +659,7 @@ func _measure_a5(img: Image, char_boxes: Array) -> Dictionary:
 				bins[key] = []
 			bins[key].append(sp)
 	for i in range(_objects.size()):
-		var a: Dictionary = _assets[i / 8]
+		var a: Dictionary = _assets[Content.asset_index(i)]
 		var xf: Transform3D = _objects[i].global_transform
 		var pts := []
 		for t in a["tracers"]:
@@ -850,7 +849,7 @@ func _frustum_objects() -> Array:
 	var planes := _camera.get_frustum()
 	var out := []
 	for i in range(_objects.size()):
-		var a: Dictionary = _assets[i / 8]
+		var a: Dictionary = _assets[Content.asset_index(i)]
 		var xf: Transform3D = _objects[i].global_transform
 		var box: AABB = xf * a["body_aabb"]
 		var inside := true
@@ -971,7 +970,7 @@ func _object_splats_on_ray(origin: Vector3, dir: Vector3) -> Array:
 		var inv: Transform3D = _objects[j].global_transform.affine_inverse()
 		var o := inv * origin
 		var d := inv.basis * dir
-		var a: Dictionary = _assets[j / 8]
+		var a: Dictionary = _assets[Content.asset_index(j)]
 		var reach: AABB = a["asset_reach"]
 		if _ray_aabb(o, d, reach) == INF:
 			continue

@@ -221,6 +221,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Resident HLOD Main View": RUNTIME_DIR / "test_hlod_resident_main_view.gd",
     "Streamed HLOD Resize Views": RUNTIME_DIR / "test_hlod_streamed_resize_views.gd",
     "Moving Nodes On HLOD Route": RUNTIME_DIR / "test_hlod_moving_nodes.gd",
+    "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
     "GS-COMBINED-1 Variant B": RUNTIME_DIR / "test_gs_combined_1_variant_b.gd",
 }
@@ -237,6 +238,8 @@ HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
 # The scenario script only captures a record; gs_combined_1_verdict.py decides, and a
 # scenario passes only when the gate is met (every assertion live-pass, nothing blocked).
 GS_COMBINED_1_SCENARIOS = {"GS-COMBINED-1 Variant A": "A", "GS-COMBINED-1 Variant B": "B"}
+# The harness's CPU occlusion test on its own, headless: it judges no image.
+GS_COMBINED_1_OCCLUDERS = "GS Combined Occluder Geometry"
 GS_COMBINED_1_PROFILE = "gs-combined-1"
 GS_COMBINED_1_PROJECT = RUNTIME_DIR / "gs_combined_1_project"
 GS_COMBINED_1_VERDICT = RUNTIME_DIR / "gs_combined_1_verdict.py"
@@ -298,6 +301,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Streamed HLOD Resize Views": ScenarioFixtureContract(
         GDS_TESTS["Streamed HLOD Resize Views"], ()
+    ),
+    "GDScript: GS Combined Occluder Geometry": ScenarioFixtureContract(
+        GDS_TESTS["GS Combined Occluder Geometry"], ()
     ),
     "GDScript: Moving Nodes On HLOD Route": ScenarioFixtureContract(
         GDS_TESTS["Moving Nodes On HLOD Route"], ()
@@ -1693,7 +1699,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             project_path = HLOD_MAIN_VIEW_PROJECT
         if not (project_path / "project.godot").is_file():
             raise ValueError(f"Required HLOD project.godot missing under {project_path}.")
-    if script in {GDS_TESTS[name] for name in GS_COMBINED_1_SCENARIOS}:
+    if script in {GDS_TESTS[name] for name in (*GS_COMBINED_1_SCENARIOS, GS_COMBINED_1_OCCLUDERS)}:
         # The pinned settings file of the gate (ADR 9.1); an explicit caller project wins.
         if project_path is None:
             project_path = GS_COMBINED_1_PROJECT
