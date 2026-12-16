@@ -2225,7 +2225,7 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
     // this bundle, after the fixed scratch and the frame class a rebuild reserves, so that room must exceed this bundle's bytes.
     const auto refinement_is_larger = [&]() {
         const uint64_t reserved = gs_hlod_budget::sat_add(state.hlod_route_ledger.total(), gs_hlod_budget::sat_add(hlod_outstanding_frame_class(state, limit),
-                tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_hlod_scratch_fixed_growth_bytes(relative_capacity, false) : 0u));
+                tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_hlod_scratch_fixed_growth_bytes(relative_capacity, pipeline_features_effective.enable_packed_stage_data) : 0u));
         return gs_hlod_budget::sat_add(reserved, state.hlod_relative.bytes) < limit;
     };
     if (streaming && state.hlod_repriced_refine_frame.is_set() && state.hlod_repriced_reserve_g == limit &&
@@ -4790,9 +4790,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             const uint64_t root_pages_min = (uint64_t(served->nodes[0].topology.payload_count) + stream_config.page_splats - 1) / stream_config.page_splats;
             uint64_t scratch_projection = 0;
             scratch_fixed = tile_renderer_state.renderer->get_hlod_scratch_fixed_growth_bytes(relative_capacity,
-                    root_pages_min * stream_config.page_splats + region.records > UINT16_MAX, &scratch_projection);
-            // #1716: a small pool may change the projection's layout, so it is reserved here although one is live; the view's need
-            // in device_bytes holds the same new buffer already (hlod_view_need). One is allocated, so one is priced.
+                    TileRenderer::hlod_scratch_packs(pipeline_features_effective.enable_packed_stage_data, root_pages_min * stream_config.page_splats + region.records),
+                    &scratch_projection);
+            // #1716: with the packed layout switched on a small pool may change the projection's layout, so it is reserved here
+            // although one is live. The view's need in device_bytes holds the same new buffer already (hlod_view_need): one is
+            // allocated, so one is priced.
             const uint64_t scratch_fixed_all = scratch_fixed;
             scratch_fixed -= MIN(scratch_projection, state.hlod_attempt_view_need_bytes - state.hlod_attempt_view_grid_bytes);
             // #1716: no room for the root next to what the requested view still allocates, but room without it: the view is what

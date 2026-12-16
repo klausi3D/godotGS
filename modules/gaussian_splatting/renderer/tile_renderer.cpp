@@ -4259,7 +4259,7 @@ void TileRenderer::get_hlod_scratch_reservation(uint32_t p_visible, uint64_t &r_
     r_bytes_per_record = sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) * GaussianSplatting::TILE_SH_CACHE_GROWTH_SLACK_PERCENT / 100u;
 }
 
-uint64_t TileRenderer::get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_unpacked, uint64_t *r_projection) const {
+uint64_t TileRenderer::get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_may_pack, uint64_t *r_projection) const {
     uint64_t fixed = 0, per_record = 0;
     get_hlod_scratch_reservation(p_visible, fixed, per_record);
     const uint32_t required = MAX<uint32_t>(p_visible, 1u);
@@ -4271,7 +4271,7 @@ uint64_t TileRenderer::get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, b
     if (r_projection) { *r_projection = projection; }
     // prepare_hlod_scratch() reallocates the projection buffer when it is smaller or when the layout changes; held unpacked at
     // the full stride and staying unpacked, it is kept.
-    if (p_unpacked && !render_settings.enable_packed_stage_data && projection_buffers.projection_buffer.is_valid() &&
+    if (!p_may_pack && !render_settings.enable_packed_stage_data && projection_buffers.projection_buffer.is_valid() &&
             uint64_t(projection_buffers.projection_buffer_size) >= projection) {
         growth -= projection;
         if (r_projection) { *r_projection = 0; }
@@ -4291,7 +4291,7 @@ bool TileRenderer::_plan_hlod_scratch(const RenderParams &p_params, HlodScratchP
     const uint32_t total = p_params.total_gaussians;
     const uint32_t visible = p_params.max_visible_splats;
     if (total == 0 || visible == 0) { return false; }
-    r_plan.packed = p_params.request_packed_stage_data && total <= UINT16_MAX;
+    r_plan.packed = hlod_scratch_packs(p_params.request_packed_stage_data, total);
     r_plan.sh = p_params.request_sh_amortization && p_params.sh_amortization_divisor > 1u && total > 0;
     r_plan.divisor = r_plan.sh ? p_params.sh_amortization_divisor : 1u;
     r_plan.packed_changed = render_settings.enable_packed_stage_data != r_plan.packed;

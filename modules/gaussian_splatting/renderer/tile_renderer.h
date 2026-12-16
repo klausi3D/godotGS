@@ -173,10 +173,13 @@ public:
     // Review P-H1 (PR #1677 round 1): the part of get_hlod_scratch_reservation()'s r_fixed_bytes this renderer would newly
     // allocate. A fixed buffer already held live at the size it needs is in the route's measurement (HLOD_SCRATCH) and is not
     // allocated again, so a page budget that also reserved it counted it twice. A buffer that grows is a full new allocation
-    // next to the old one (which retires and stays measured): it keeps its full size here. `p_unpacked` says the next frame
-    // keeps the unpacked projection layout (more than 65535 atlas records); otherwise a layout change reallocates it.
+    // next to the old one (which retires and stays measured): it keeps its full size here. `p_may_pack` says the next frame may
+    // ask for the packed projection layout (hlod_scratch_packs at the smallest pool); that change reallocates the buffer (#1716).
     // r_projection: the part of it that is the projection buffer.
-    uint64_t get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_unpacked, uint64_t *r_projection = nullptr) const;
+    uint64_t get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_may_pack, uint64_t *r_projection = nullptr) const;
+    // Whether a frame of `p_records` atlas records draws with the packed projection layout (16-bit indices). The one rule: the
+    // frame's scratch is planned with it (_plan_hlod_scratch) and a page budget reserves for it.
+    static bool hlod_scratch_packs(bool p_requested, uint64_t p_records) { return p_requested && p_records <= UINT16_MAX; }
     // Why the last render() refused an HLOD-relative frame (empty when it did not refuse one).
     const String &get_last_hlod_refusal() const { return last_hlod_refusal; }
     // Streamed and V4 paged HLOD worlds never run a canonical frame after startup, so nothing else resizes the tile grid for them.

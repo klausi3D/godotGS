@@ -387,6 +387,7 @@ func _shadow_frame(view: SubViewport, node: GaussianSplatWorld3D) -> Dictionary:
 		"gave_way": int(stats.get("hlod_shadow_rows_gave_way_frames", -1)),
 		"repriced": int(stats.get("hlod_view_growth_repriced_frames", -1)),
 		"peak": int(stats.get("hlod_route_peak_bytes", -1)),
+		"splats": int(stats.get("hlod_selected_splats", -1)),
 	}
 
 
@@ -520,6 +521,27 @@ func _growth_step(view: SubViewport, world: GaussianSplatWorld, casting: bool, a
 		"gave_way": int(row["gave_way"]) - int(small["gave_way"])}
 
 
+# The splats a world selects when it starts at `size`, in a World3D of its own; -1 (and failed) when it never drew.
+func _fresh_cut(world: GaussianSplatWorld, casting: bool, size: Vector2i, frames: int, arm: String) -> int:
+	var view := SubViewport.new()
+	view.own_world_3d = true
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	view.msaa_3d = Viewport.MSAA_DISABLED
+	view.size = size
+	get_root().add_child(view)
+	var node := _growth_scene(view, world, casting)
+	var row := await _settle_shadow(view, node, size, arm + ", fresh start at the larger size")
+	if row.is_empty():
+		return -1
+	for i in range(frames):
+		row = await _shadow_frame(view, node)
+	view.queue_free()
+	await process_frame
+	if not _check(bool(row["drawn"]) and bool(row["streaming"]) and int(row["splats"]) > 0, "%s: forcing premise: the fresh start does not stream (%s)" % [arm, row]):
+		return -1
+	return int(row["splats"])
+
+
 # #1716: the view grows, shrinks, grows again and is dragged, under one byte limit. The pool was priced without what the larger view
 # still allocates (its grid, its compositor scratch, the projection buffer a resize releases), once its re-pricing had released the
 # bundle or, under the project's route budget alone, from the first step on: the world stayed dark for good. `budget_mb` 0: the
@@ -549,6 +571,11 @@ func _run_growth_sequence(world: GaussianSplatWorld, page_bytes: int, budget_mb:
 		var node := _growth_scene(view, world, casting)
 		var limit := budget_mb * 1024 * 1024
 		var wide_owned := 0
+		var fresh_splats := -1
+		if budget_mb > 0:
+			fresh_splats = await _fresh_cut(world, casting, LARGE, STEP_FRAMES, arm)
+			if fresh_splats < 0:
+				return false
 		if budget_mb == 0:
 			var wide := await _settle_shadow(view, node, LARGE, arm + ", larger view without a limit")
 			if wide.is_empty():
@@ -593,7 +620,7 @@ func _run_growth_sequence(world: GaussianSplatWorld, page_bytes: int, budget_mb:
 					last_dark = i
 			repriced = int(row["repriced"]) - repriced
 			var over := int(row["peak"]) - limit
-			steps.append({"step": step, "dark": dark, "last_dark": last_dark, "drag_dark": drag_dark, "repriced": repriced, "first_pages": first_pages, "pages": row["pages"],
+			steps.append({"step": step, "dark": dark, "last_dark": last_dark, "drag_dark": drag_dark, "repriced": repriced, "first_pages": first_pages, "pages": row["pages"], "splats": row["splats"], "fresh_splats": fresh_splats,
 				"peak_over_limit": over, "shadow_ratio": row["ratio"]})
 			report[arm] = steps
 			_metrics["view_growth_%d" % budget_mb] = report
@@ -604,6 +631,9 @@ func _run_growth_sequence(world: GaussianSplatWorld, page_bytes: int, budget_mb:
 			if not _check(repriced <= 1 + int(casting), "%s, %s: %d re-pricings after the last size change" % [arm, step, repriced]):
 				return false
 			if not _check(int(row["peak"]) > 0 and over <= 0, "%s, %s: route peak %d over the limit %d" % [arm, step, row["peak"], limit]):
+				return false
+			# The same view under the same budget: a world that was enlarged is not coarser than one started at that size.
+			if budget_mb > 0 and view.size == LARGE and not _check(int(row["splats"]) == fresh_splats, "%s, %s: the cut has %d splats, %d after a fresh start at this size" % [arm, step, row["splats"], fresh_splats]):
 				return false
 			if not _check((float(row["ratio"]) < SHADOW_RATIO_MAX) == casting, "%s, %s: floor shadow ratio %f" % [arm, step, row["ratio"]]):
 				return false

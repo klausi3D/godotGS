@@ -2031,6 +2031,82 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	}
 }
 
+// #1716: the packed projection layout (off by default) needs at most 65535 atlas records, so a pool that shrinks below them
+// changes the layout and allocates the projection buffer anew. The page budget reserves that buffer exactly then: switched on,
+// the re-priced pool leaves its room and the world returns. Switched while a small pool is drawing, G still holds: a frame
+// without room for the new buffer is refused by name.
+// Mutation, red: the buffer never reserved.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a small pool leaves room for the packed projection layout, and switching the layout never exceeds the limit") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_packed_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackage {
+		String path;
+		~RemovePackage() { DirAccess::remove_absolute(path); }
+	} remove_package{ path };
+	const Ref<GaussianSplatWorld> paged = paged_wall_world(path, 65536);
+	if (paged.is_null()) { FAIL("the V4 package could not be written or loaded as a paged world"); return; }
+	struct PackedFeature {
+		const bool before = g_pipeline_feature_set.enable_packed_stage_data;
+		~PackedFeature() { g_pipeline_feature_set.enable_packed_stage_data = before; }
+	} packed_feature;
+	static constexpr int FRAMES = 40;
+	for (const bool switched : { false, true }) {
+		const String arm = switched ? "switched while drawing" : "on from the start";
+		g_pipeline_feature_set.enable_packed_stage_data = !switched;
+		Scene scene(false);
+		scene.add_world(paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+		View view(target);
+		const String failure = pump_until_active(scene.tree, renderer, view);
+		if (!failure.is_empty()) { FAIL(failure); return; }
+		const auto &state = renderer->get_resource_state();
+		if (!state.hlod_streaming || state.hlod_stream_atlas_records <= UINT16_MAX) { FAIL(arm, ": forcing premise: no streamed pool above the packed layout's records"); return; }
+		struct ClearOverride {
+			Ref<GaussianSplatRenderer> renderer;
+			~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+		} clear_override{ renderer };
+		// G without 25 pages: the pool falls under 64 pages with and without the reserved buffer.
+		const uint64_t before = state.hlod_route_ledger.total();
+		const uint64_t g = before - 25u * 1024u * 196u;
+		const auto run = [&](const String &p_step, int &r_last, String &r_dark_reason) {
+			int dark = 0;
+			r_last = -1;
+			r_dark_reason = String();
+			for (int i = 0; i < FRAMES; ++i) {
+				const FrameLight light = render_frame(scene.tree, renderer, target, view);
+				if (light.world > 0 && state.hlod_world_draw_records > 0) { continue; }
+				++dark;
+				r_last = i;
+				r_dark_reason = state.hlod_reason;
+			}
+			MESSAGE("packed layout, ", arm, ", ", p_step, ": dark ", dark, " of ", FRAMES, " (last ", r_last, ", ", r_dark_reason, "), packed ",
+					renderer->get_performance_state().metrics.raster_feature_packed_stage_data, ", pool ", state.hlod_stream_atlas_records, " records, re-priced +",
+					state.hlod_frame_over_budget_repriced_frames, ", route peak ", state.hlod_route_ledger.peak_bytes(), ", G ", g);
+			return dark;
+		};
+		renderer->test_set_hlod_route_limit_override(int64_t(g));
+		renderer->test_reset_hlod_route_peak();
+		int last = -1;
+		String reason;
+		run("smaller limit", last, reason);
+		CHECK_MESSAGE(last < FRAMES - 8, arm, ": the world did not return after the re-pricing (last dark ", last, ", reason ", reason, ")");
+		CHECK_MESSAGE((state.hlod_stream_atlas_records > 0 && state.hlod_stream_atlas_records <= UINT16_MAX), arm, ": forcing premise: the pool of ", state.hlod_stream_atlas_records, " records does not allow the packed layout");
+		CHECK_MESSAGE(renderer->get_performance_state().metrics.raster_feature_packed_stage_data == !switched, arm, ": the frame's layout");
+		CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= before, arm, ": route peak ", state.hlod_route_ledger.peak_bytes(), " over the ", before, " bytes before");
+		CHECK_MESSAGE(state.hlod_route_ledger.total() <= g, arm, ": route bytes ", state.hlod_route_ledger.total(), " over G ", g);
+		if (!switched) { continue; }
+		renderer->test_reset_hlod_route_peak();
+		for (const bool packed : { true, false }) {
+			g_pipeline_feature_set.enable_packed_stage_data = packed;
+			const int dark = run(packed ? "layout on" : "layout off", last, reason);
+			CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= g, arm, ": route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", g);
+			CHECK_MESSAGE((dark == 0 || !reason.is_empty()), arm, ": ", dark, " dark frames without a reason");
+		}
+		CHECK_MESSAGE(last < FRAMES - 8, arm, ": the world did not return after the layout was switched off again (reason ", reason, ")");
+	}
+}
+
 // Review H2 (PR #1677 round 1, scope): F prices one route view. A second route view of another size in the same frame is
 // counted and warned by name (hlod_route_multi_view_frames), never silent; one view per frame, of any size, is not counted.
 // Mutations: the detection removed leaves the count at 0: red; the frame key replaced by a constant counts the control's
