@@ -34,6 +34,9 @@ public:
 	// Per concurrent read: private scratch, excluding the returned chunk.
 	uint64_t get_decode_scratch_bytes() const { return decode_scratch_bytes; }
 	// Adds report fields that exist only for this input format.
+	// A new kind of input may be refused when the order pass has no disk. One that could be
+	// baked before the pass existed falls back to reading the source per tile.
+	virtual bool requires_order_pass() const { return false; }
 	virtual void add_report_fields(Dictionary &r_report) const {}
 
 protected:
@@ -111,6 +114,7 @@ public:
 	Error get_chunk_info(uint32_t p_chunk, gs_hlod::TiledBakeChunkInfo &r_info, String *r_error = nullptr) const override;
 	Error read_chunk(uint32_t p_chunk, gs_hlod::TiledBakeChunk &r_chunk, String *r_error = nullptr) const override;
 	void add_report_fields(Dictionary &r_report) const override;
+	bool requires_order_pass() const override { return true; }
 	uint64_t get_payload_bytes() const { return payload_bytes; }
 	// Payload bytes read from the file so far, including the pass in open().
 	uint64_t get_bytes_read() const;

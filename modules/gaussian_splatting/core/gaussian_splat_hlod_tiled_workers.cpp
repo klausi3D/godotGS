@@ -1,8 +1,11 @@
 #include "gaussian_splat_hlod_tiled_internal.h"
 
+#include "core/crypto/crypto_core.h"
+#include "core/io/file_access.h"
 #include "core/os/thread.h"
 
 #include <cmath>
+#include <cstring>
 
 namespace gs_hlod {
 String slow_source_warning(const TiledBakeReport &p_report, uint32_t p_splat_count, uint64_t p_splat_bytes,
@@ -94,6 +97,274 @@ bool selects(const Context &, const PlanNode &p_node, uint32_t p_global, const V
 	return (p_node.octant_mask & (1u << octant)) != 0u;
 }
 
+// The work node a splat belongs to. Work nodes partition the input, with the test bake_tile
+// applies itself, so there is exactly one.
+uint32_t locate_tile(const Context &p_context, uint32_t p_id, uint32_t p_global, const Vector3 &p_position) {
+	const PlanNode &node = p_context.plan[p_id];
+	if (node.work) {
+		return selects(p_context, node, p_global, p_position) ? p_id : kNoParent;
+	}
+	double corner[3], edge;
+	tile_region(node, corner, edge);
+	for (uint32_t axis = 0; axis < 3u; ++axis) {
+		const double value = double(p_position[axis]);
+		if (value < corner[axis] || value >= corner[axis] + edge) {
+			return kNoParent;
+		}
+	}
+	for (uint32_t i = 0; i < node.record.child_count; ++i) {
+		const uint32_t found = locate_tile(p_context, node.children[i], p_global, p_position);
+		if (found != kNoParent) {
+			return found;
+		}
+	}
+	return kNoParent;
+}
+
+uint32_t order_block_count(const Context &p_context, uint32_t p_splats) {
+	return uint32_t((uint64_t(p_splats) + p_context.order_block_records - 1u) / p_context.order_block_records);
+}
+
+void block_digest(const uint8_t *p_bytes, uint64_t p_size, uint8_t r_digest[32]) {
+	CryptoCore::SHA256Context hash;
+	hash.start();
+	hash.update(p_bytes, size_t(p_size));
+	hash.finish(r_digest);
+}
+
+constexpr uint64_t kOrderMinBuffer = uint64_t(16) << 10;
+constexpr uint64_t kOrderMaxBuffer = uint64_t(1) << 20;
+constexpr uint64_t kOrderMaxBuffers = uint64_t(256) << 20;
+
+// Writes every tile's splats, with their original indices, into one scratch file. Leaves
+// order_path empty, with report.order_skipped, when there is no room for it: the tiles then
+// read the source as they always did. p_passes: what that would cost.
+Error order_pass(Context &p_context, uint32_t p_tiles, uint32_t p_passes) {
+	const uint64_t record = sizeof(uint32_t) + p_context.payload_bytes;
+	const uint64_t minimum = MAX(kOrderMinBuffer, record);
+	struct Cursor {
+		uint32_t buffered = 0;
+		uint32_t written = 0;
+	};
+	// Cursor and the two block records of rounding per tile, each allocation with its probe.
+	auto skip = [&]() -> Error { // no room in memory, or no gain over reading per tile
+		p_context.report.order_skipped = true;
+		WARN_PRINT("HLOD bake: the input is not in spatial order and is read once per tile, because max_ram_bytes leaves no room for a sorted copy.");
+		return p_context.check();
+	};
+	const uint64_t table_bytes = 2u * uint64_t(p_tiles) * (sizeof(Cursor) + sizeof(uint32_t) + 2u * sizeof(OrderBlock));
+	uint64_t room = p_context.params.limits.max_ram_bytes > p_context.live_reserved
+			? p_context.params.limits.max_ram_bytes - p_context.live_reserved
+			: 0u;
+	const uint64_t fixed = p_context.decode_bytes + table_bytes;
+	room = room > fixed ? (room - fixed) / 2u : 0u; // half: the allocation probe holds it twice
+	room = MIN(room, kOrderMaxBuffers);
+#ifdef TESTS_ENABLED
+	if (p_context.params.test_hooks && p_context.params.test_hooks->order_buffer_bytes) {
+		room = MIN(room, p_context.params.test_hooks->order_buffer_bytes);
+	}
+#endif
+	// A tile that reads its section does not decode a source chunk: its block, with the
+	// allocation probe, stays inside the decode memory every worker books anyway.
+	const uint64_t block_limit = MIN(kOrderMaxBuffer, p_context.decode_bytes / 2u);
+	const uint32_t group_tiles = block_limit < minimum ? 0u : uint32_t(MIN(uint64_t(p_tiles), room / minimum));
+	const uint32_t groups = group_tiles == 0u ? 0u : (p_tiles + group_tiles - 1u) / group_tiles;
+	if (groups == 0u || (groups > 1u && groups + 2u >= p_passes)) {
+		return skip();
+	}
+	const uint64_t buffer = MIN(block_limit, room / group_tiles);
+	p_context.order_block_records = uint32_t(buffer / record);
+	const uint64_t block_bytes = uint64_t(p_context.order_block_records) * record;
+
+	LocalVector<uint32_t> tiles;
+	uint64_t blocks = 0;
+	for (const PlanNode &node : p_context.plan) {
+		if (node.work) {
+			blocks += order_block_count(p_context, node.input_count);
+		}
+	}
+	const uint64_t block_table = 2u * blocks * sizeof(OrderBlock);
+	// Refusing the reservation only skips the pass: nothing that fitted before may fail now.
+	struct PassMemory {
+		Context &context;
+		uint64_t bytes = 0;
+		~PassMemory() { context.release(bytes); }
+	} memory{ p_context };
+	const uint64_t pass_bytes = fixed + 2u * uint64_t(group_tiles) * block_bytes;
+	if (blocks > UINT32_MAX || !p_context.reserve(block_table)) {
+		return skip();
+	}
+	p_context.order_table_reserved = block_table;
+	if (!p_context.reserve(pass_bytes)) {
+		p_context.end_order();
+		return skip();
+	}
+	memory.bytes = pass_bytes;
+	const uint64_t total = uint64_t(p_context.info.splat_count) * record;
+	String path;
+	const Error begun = p_context.sink.begin_order_file(total, path);
+	if (begun == ERR_UNAVAILABLE) { // the sink has none, or has said why
+		p_context.report.order_skipped = true;
+		p_context.end_order();
+		return p_context.check();
+	}
+	if (begun != OK) {
+		return p_context.fail(begun);
+	}
+	LocalVector<Cursor> cursors;
+	LocalVector<uint8_t> bytes;
+	if (!fallible_resize(tiles, p_tiles, "gs_hlod::order tiles") ||
+			!fallible_resize(cursors, p_tiles, "gs_hlod::order cursors") ||
+			!fallible_resize(p_context.order_blocks, blocks, "gs_hlod::order blocks") ||
+			!fallible_resize(bytes, uint64_t(group_tiles) * block_bytes, "gs_hlod::order buffers")) {
+		return p_context.fail(ERR_OUT_OF_MEMORY);
+	}
+	uint32_t tile_count = 0, first_block = 0;
+	for (uint32_t id = 0; id < p_context.plan.size(); ++id) {
+		PlanNode &node = p_context.plan[id];
+		if (node.work) {
+			node.order_first_block = first_block;
+			node.extra_id_first = tile_count; // the slot, until emission assigns the real value
+			first_block += order_block_count(p_context, node.input_count);
+			tiles[tile_count++] = id;
+		}
+	}
+	Error error = OK;
+	Ref<FileAccess> file = FileAccess::open(path, FileAccess::WRITE, &error);
+	if (file.is_null()) {
+		return p_context.fail(ERR_FILE_CANT_WRITE);
+	}
+	uint64_t length = 0;
+	auto flush = [&](uint32_t p_slot, uint32_t p_group_first) -> Error {
+		Cursor &cursor = cursors[p_slot];
+		const uint8_t *data = bytes.ptr() + uint64_t(p_slot - p_group_first) * block_bytes;
+		const uint64_t size = uint64_t(cursor.buffered) * record;
+		const uint32_t index = p_context.plan[tiles[p_slot]].order_first_block + cursor.written / p_context.order_block_records;
+		OrderBlock &block = p_context.order_blocks[index];
+		block.offset = length;
+		block_digest(data, size, block.digest);
+		if (!file->store_buffer(data, size) || file->get_error() != OK) {
+			return p_context.fail(ERR_FILE_CANT_WRITE);
+		}
+		length += size;
+		cursor.written += cursor.buffered;
+		cursor.buffered = 0;
+		const Error recorded = p_context.sink.order_file_written(length);
+		return recorded == OK ? OK : p_context.fail(recorded);
+	};
+	for (uint32_t group = 0; group < groups; ++group) {
+		const uint32_t from = group * group_tiles;
+		const uint32_t to = MIN(p_tiles, from + group_tiles);
+		for (uint32_t chunk_id : p_context.ordered_chunks) {
+			TiledBakeChunk decoded;
+			if (p_context.read(chunk_id, decoded) != OK) {
+				return p_context.check();
+			}
+			const TiledBakeChunkInfo &info = p_context.chunks[chunk_id].info;
+			for (uint32_t j = 0; j < info.splat_count; ++j) {
+				const uint32_t global = info.first_splat + j;
+				const uint32_t id = locate_tile(p_context, 0u, global, decoded.gaussians[j].position);
+				if (id == kNoParent) {
+					return p_context.fail(ERR_INVALID_DATA);
+				}
+				const uint32_t slot = p_context.plan[id].extra_id_first;
+				if (slot < from || slot >= to) {
+					continue;
+				}
+				Cursor &cursor = cursors[slot];
+				if (cursor.written + cursor.buffered >= p_context.plan[id].input_count) {
+					return p_context.fail(ERR_INVALID_DATA);
+				}
+				uint8_t *out = bytes.ptr() + uint64_t(slot - from) * block_bytes + uint64_t(cursor.buffered) * record;
+				std::memcpy(out, &global, sizeof(global));
+				std::memcpy(out + sizeof(global), &decoded.gaussians[j], sizeof(Gaussian));
+				if (p_context.info.sh_high_order_count > 0u) {
+					std::memcpy(out + sizeof(global) + sizeof(Gaussian),
+							decoded.sh_high_order.ptr() + uint64_t(j) * p_context.info.sh_high_order_count,
+							size_t(p_context.info.sh_high_order_count) * sizeof(Vector3));
+				}
+				if (++cursor.buffered == p_context.order_block_records && flush(slot, from) != OK) {
+					return p_context.check();
+				}
+			}
+		}
+		for (uint32_t slot = from; slot < to; ++slot) {
+			if (cursors[slot].buffered > 0u && flush(slot, from) != OK) {
+				return p_context.check();
+			}
+			if (cursors[slot].written != p_context.plan[tiles[slot]].input_count) {
+				return p_context.fail(ERR_INVALID_DATA);
+			}
+		}
+	}
+	file->flush();
+	if (file->get_error() != OK || length != total) {
+		return p_context.fail(ERR_FILE_CANT_WRITE);
+	}
+	file.unref();
+	for (uint32_t id : tiles) {
+		p_context.plan[id].extra_id_first = 0u;
+	}
+	p_context.order_path = path;
+	p_context.report.order_groups = groups;
+	p_context.report.order_bytes = length;
+#ifdef TESTS_ENABLED
+	if (p_context.params.test_hooks && p_context.params.test_hooks->order_file_ready) {
+		p_context.params.test_hooks->order_file_ready(p_context.params.test_hooks->userdata, path);
+	}
+#endif
+	return p_context.check();
+}
+
+// A tile's input from its section: the splats, order and indices the gathering below finds.
+// A block that is short, changed or out of order fails the build; it never becomes a tree.
+Error read_order_section(Context &p_context, const PlanNode &p_node, TiledBakeChunk &r_gathered, LocalVector<uint32_t> &r_global) {
+	const uint32_t high = p_context.info.sh_high_order_count;
+	const uint64_t record = sizeof(uint32_t) + p_context.payload_bytes;
+	auto corrupt = [&]() {
+		p_context.order_corrupt.store(true);
+		return p_context.fail(ERR_FILE_CORRUPT);
+	};
+	LocalVector<uint8_t> bytes;
+	if (!fallible_resize(bytes, uint64_t(p_context.order_block_records) * record, "gs_hlod::order read")) {
+		return p_context.fail(ERR_OUT_OF_MEMORY);
+	}
+	Ref<FileAccess> file = FileAccess::open(p_context.order_path, FileAccess::READ);
+	if (file.is_null()) {
+		return corrupt();
+	}
+	uint32_t done = 0;
+	for (uint32_t b = p_node.order_first_block; done < p_node.input_count; ++b) {
+		if (p_context.check() != OK) {
+			return p_context.check();
+		}
+		const uint32_t records = MIN(p_context.order_block_records, p_node.input_count - done);
+		const uint64_t size = uint64_t(records) * record;
+		const OrderBlock &block = p_context.order_blocks[b];
+		uint8_t digest[32];
+		file->seek(block.offset);
+		if (file->get_buffer(bytes.ptr(), size) != size) {
+			return corrupt();
+		}
+		block_digest(bytes.ptr(), size, digest);
+		if (std::memcmp(digest, block.digest, sizeof(digest)) != 0) {
+			return corrupt();
+		}
+		for (uint32_t i = 0; i < records; ++i, ++done) {
+			const uint8_t *in = bytes.ptr() + uint64_t(i) * record;
+			std::memcpy(&r_global[done], in, sizeof(uint32_t));
+			std::memcpy(static_cast<void *>(&r_gathered.gaussians[done]), in + sizeof(uint32_t), sizeof(Gaussian));
+			if (high > 0u) {
+				std::memcpy(r_gathered.sh_high_order.ptr() + uint64_t(done) * high, in + sizeof(uint32_t) + sizeof(Gaussian), size_t(high) * sizeof(Vector3));
+			}
+			if (r_global[done] >= p_context.info.splat_count || (done > 0u && r_global[done] <= r_global[done - 1u])) {
+				return corrupt();
+			}
+		}
+	}
+	return OK;
+}
+
 Error bake_tile(Worker &p_worker) {
 	Context &context = *p_worker.context;
 	PlanNode &node = context.plan[p_worker.node];
@@ -115,7 +386,14 @@ Error bake_tile(Worker &p_worker) {
 	}
 #endif
 	uint32_t written = 0;
-	for (uint32_t i = 0; i < context.chunks.size(); ++i) {
+	const bool sectioned = !context.order_path.is_empty();
+	if (sectioned) {
+		if (read_order_section(context, node, gathered, global_indices) != OK) {
+			return context.check();
+		}
+		written = node.input_count;
+	}
+	for (uint32_t i = 0; !sectioned && i < context.chunks.size(); ++i) {
 		if (context.check() != OK) {
 			return context.check();
 		}
@@ -251,7 +529,17 @@ Error bake_tiles(Context &p_context) {
 		slow_passes = MIN(slow_passes, p_context.params.test_hooks->slow_source_passes);
 	}
 #endif
-	const String warning = slow_source_warning(p_context.report, p_context.info.splat_count, p_context.payload_bytes,
+	const uint64_t passes = p_context.report.tile_read_splats / p_context.info.splat_count;
+	uint32_t order_min = kOrderPassMinPasses;
+#ifdef TESTS_ENABLED
+	if (p_context.params.test_hooks) {
+		order_min = p_context.params.test_hooks->order_pass_min;
+	}
+#endif
+	if (passes >= order_min && order_pass(p_context, work_count, uint32_t(MIN(passes, uint64_t(UINT32_MAX)))) != OK) {
+		return p_context.check();
+	}
+	const String warning = !p_context.order_path.is_empty() ? String() : slow_source_warning(p_context.report, p_context.info.splat_count, p_context.payload_bytes,
 			capacity, p_context.params.max_tile_splats, slow_passes);
 	if (!warning.is_empty()) {
 		WARN_PRINT(warning);
@@ -395,6 +683,8 @@ Error bake_tiles(Context &p_context) {
 		}
 	}
 	p_context.release(worker_bytes);
+	p_context.report.order_corrupt = p_context.order_corrupt.load();
+	p_context.end_order();
 	return p_context.check();
 }
 
