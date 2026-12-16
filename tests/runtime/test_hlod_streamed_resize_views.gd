@@ -521,8 +521,35 @@ func _growth_step(view: SubViewport, world: GaussianSplatWorld, casting: bool, a
 		"gave_way": int(row["gave_way"]) - int(small["gave_way"])}
 
 
+# The splats the world selects once its streamer has loaded all it wants; -1 (and failed) when the deadline came first. Workers load
+# the nodes, so no frame count shows that: for 10 drawn frames in a row nothing loads, is in flight, retires, is requested or is
+# uploaded, and the cut stays the same.
+func _settled_cut(view: SubViewport, node: GaussianSplatWorld3D, label: String) -> int:
+	const BUSY := ["hlod_stream_loading_nodes", "hlod_stream_pages_in_flight", "hlod_stream_pages_retiring", "hlod_stream_requested_this_frame", "hlod_stream_uploaded_this_frame"]
+	var idle := 0
+	var frames := 0
+	var splats := -1
+	var busy := {}
+	while idle < 10:
+		var row := await _shadow_frame(view, node)
+		frames += 1
+		var stats := node.get_renderer().get_render_stats()
+		busy = {}
+		for key in BUSY:
+			var value := int(stats.get(key, -1)) # A stat that is missing is not idle.
+			if value != 0:
+				busy[key] = value
+		var same := int(row["splats"]) == splats
+		splats = int(row["splats"])
+		idle = idle + 1 if bool(row["drawn"]) and splats > 0 and same and busy.is_empty() else 0
+		if not _check(Time.get_ticks_msec() < _deadline, "%s: the streamer was not idle before the deadline (%d splats, %s, reason %s)" % [label, splats, busy, row["reason"]]):
+			return -1
+	_metrics["settled_cut_frames_max"] = maxi(int(_metrics.get("settled_cut_frames_max", 0)), frames)
+	return splats
+
+
 # The splats a world selects when it starts at `size`, in a World3D of its own; -1 (and failed) when it never drew.
-func _fresh_cut(world: GaussianSplatWorld, casting: bool, size: Vector2i, frames: int, arm: String) -> int:
+func _fresh_cut(world: GaussianSplatWorld, casting: bool, size: Vector2i, arm: String) -> int:
 	var view := SubViewport.new()
 	view.own_world_3d = true
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -533,13 +560,12 @@ func _fresh_cut(world: GaussianSplatWorld, casting: bool, size: Vector2i, frames
 	var row := await _settle_shadow(view, node, size, arm + ", fresh start at the larger size")
 	if row.is_empty():
 		return -1
-	for i in range(frames):
-		row = await _shadow_frame(view, node)
+	var splats := await _settled_cut(view, node, arm + ", fresh start at the larger size")
 	view.queue_free()
 	await process_frame
-	if not _check(bool(row["drawn"]) and bool(row["streaming"]) and int(row["splats"]) > 0, "%s: forcing premise: the fresh start does not stream (%s)" % [arm, row]):
+	if splats < 0 or not _check(bool(row["streaming"]), "%s: forcing premise: the fresh start does not stream (%s)" % [arm, row]):
 		return -1
-	return int(row["splats"])
+	return splats
 
 
 # #1716: the view grows, shrinks, grows again and is dragged, under one byte limit. The pool was priced without what the larger view
@@ -573,7 +599,7 @@ func _run_growth_sequence(world: GaussianSplatWorld, page_bytes: int, budget_mb:
 		var wide_owned := 0
 		var fresh_splats := -1
 		if budget_mb > 0:
-			fresh_splats = await _fresh_cut(world, casting, LARGE, STEP_FRAMES, arm)
+			fresh_splats = await _fresh_cut(world, casting, LARGE, arm)
 			if fresh_splats < 0:
 				return false
 		if budget_mb == 0:
@@ -633,8 +659,14 @@ func _run_growth_sequence(world: GaussianSplatWorld, page_bytes: int, budget_mb:
 			if not _check(int(row["peak"]) > 0 and over <= 0, "%s, %s: route peak %d over the limit %d" % [arm, step, row["peak"], limit]):
 				return false
 			# The same view under the same budget: a world that was enlarged is not coarser than one started at that size.
-			if budget_mb > 0 and view.size == LARGE and not _check(int(row["splats"]) == fresh_splats, "%s, %s: the cut has %d splats, %d after a fresh start at this size" % [arm, step, row["splats"], fresh_splats]):
-				return false
+			# Both cuts are taken once their streamer is idle; the return within a few frames is checked above on its own.
+			if budget_mb > 0 and view.size == LARGE:
+				var splats := await _settled_cut(view, node, "%s, %s" % [arm, step])
+				if splats < 0:
+					return false
+				steps[-1]["splats"] = splats
+				if not _check(splats == fresh_splats, "%s, %s: the cut has %d splats, %d after a fresh start at this size" % [arm, step, splats, fresh_splats]):
+					return false
 			if not _check((float(row["ratio"]) < SHADOW_RATIO_MAX) == casting, "%s, %s: floor shadow ratio %f" % [arm, step, row["ratio"]]):
 				return false
 		var released := int(renderer.get_render_stats().get("hlod_scratch_sizes_released", -1))
