@@ -2220,11 +2220,20 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
                     hlod_owned_cap_for(streaming, limit));
     if (!fits) { return resources_changed("memory_fit"); }
     // Review H1 (PR #1677 round 1): a pool re-priced next to its released (retiring) bundle is refined once that bundle is gone,
-    // by one rebuild beside it, when the reserve it was priced with exceeds the route's bytes now by more than 5 % of G.
+    // by one rebuild beside it, when the reserve it was priced with exceeds the route's bytes now by more than 5 % of G, or
+    // more than that still retired when it was built (#1716). Only when the new pool can be the larger one: it is priced beside
+    // this bundle, after the fixed scratch and the frame class a rebuild reserves, so that room must exceed this bundle's bytes.
+    const auto refinement_is_larger = [&]() {
+        const uint64_t reserved = gs_hlod_budget::sat_add(state.hlod_route_ledger.total(), gs_hlod_budget::sat_add(hlod_outstanding_frame_class(state, limit),
+                tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_hlod_scratch_fixed_growth_bytes(relative_capacity, false) : 0u));
+        return gs_hlod_budget::sat_add(reserved, state.hlod_relative.bytes) < limit;
+    };
     if (streaming && state.hlod_repriced_refine_frame.is_set() && state.hlod_repriced_reserve_g == limit &&
             RouteOwnedLedger::retire_expired(state.hlod_repriced_refine_frame, gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame()), rd->get_frame_delay() + 1u) &&
             state.hlod_repriced_reserve_bytes != UINT64_MAX &&
-            state.hlod_repriced_reserve_bytes > gs_hlod_budget::sat_add(state.hlod_route_ledger.total(), limit / 100u * gs_hlod_budget::MARGIN_PERCENT)) {
+            MAX(state.hlod_repriced_reserve_bytes, gs_hlod_budget::sat_add(state.hlod_route_ledger.total(), state.hlod_repriced_refine_retiring_bytes)) >
+                gs_hlod_budget::sat_add(state.hlod_route_ledger.total(), limit / 100u * gs_hlod_budget::MARGIN_PERCENT) &&
+            refinement_is_larger()) {
         return resources_changed("repriced_refine");
     }
     if (change.prepared_asset_generation != change.asset_generation) {
@@ -3080,7 +3089,7 @@ static uint64_t hlod_view_bytes_for_size(const Ref<TileRenderer> &p_tile, const 
 //   because a texture's alignment does not scale with its pixels. Plus one 64 KiB alignment step per texture, which dominates
 //   on small views. Less the scratch already held for this size.
 // - The projection buffer: a grid resize releases it and the frame allocates it again in full, next to the retiring one. The
-//   page budget reserves it only while it is not live (get_hlod_scratch_fixed_growth_bytes), so the two never count it twice.
+//   page budget reserves it too while it is not live or its layout may change; there it is taken out again (scratch_projection).
 struct HlodViewNeed {
     uint64_t grid_bytes = 0;
     uint64_t projection_bytes = 0;
@@ -3251,6 +3260,7 @@ void GaussianSplatRenderer::apply_hlod_world_admission(const Ref<GaussianSplatHl
     state.hlod_world_admission = p_snapshot.is_valid() ? p_decision.kind : WorldAdmission::UNKNOWN;
     state.hlod_repriced_reserve_g = 0; // A re-priced reserve belongs to the world it was measured for.
     state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame();
+    state.hlod_repriced_refine_open = false;
     state.hlod_budget_classes = p_decision.classes;
     state.hlod_budget_pool_stride_bytes = p_decision.pool_stride_bytes;
     state.hlod_budget_pool_scratch_bytes_per_record = p_decision.pool_scratch_bytes_per_record;
@@ -4727,6 +4737,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 frame_reserve = frame_reserve == UINT64_MAX ? device_bytes : MAX(frame_reserve, device_bytes);
                 state.hlod_repriced_reserve_bytes = frame_reserve;
                 state.hlod_repriced_reserve_g = route_limit;
+                state.hlod_repriced_refine_open = true;
             } else if (state.hlod_repriced_reserve_g == route_limit) {
                 // A later attempt under a G that was re-priced prices from G minus its own measurement too, not the one of the
                 // re-pricing: a tile grid a failed re-pricing released, or the bundle it released, is no longer in it (the
@@ -4771,8 +4782,12 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             // only the part a rebuild allocates anew is reserved beside it (a buffer that grows: its full new size, the old one
             // retires and stays measured). Reserving the full fixed scratch again counted a live scratch twice.
             const uint64_t root_pages_min = (uint64_t(served->nodes[0].topology.payload_count) + stream_config.page_splats - 1) / stream_config.page_splats;
+            uint64_t scratch_projection = 0;
             scratch_fixed = tile_renderer_state.renderer->get_hlod_scratch_fixed_growth_bytes(relative_capacity,
-                    root_pages_min * stream_config.page_splats + region.records > UINT16_MAX);
+                    root_pages_min * stream_config.page_splats + region.records > UINT16_MAX, &scratch_projection);
+            // #1716: a small pool may change the projection's layout, so it is reserved here although one is live; the view's need
+            // in device_bytes holds the same new buffer already (hlod_view_need). One is allocated, so one is priced.
+            scratch_fixed -= MIN(scratch_projection, state.hlod_attempt_view_need_bytes - state.hlod_attempt_view_grid_bytes);
             // PR1b: the instance region's records get their frame scratch too (prepare_hlod_scratch sizes it from world + region).
             uint64_t pages = ResidentAtlasBudget::hlod_stream_page_budget_with_instances(stream_atlas.bytes, region.records,
                     record_stride, stream_config.page_splats,
@@ -5039,7 +5054,9 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // bundle has retired, in a later attempt under the same re-priced G with nothing beside it drawing the world: its root
         // is made resident in that frame too, so the world is dark for the retire window only, not for the streamer's load.
         const bool world_released_by_repricing = state.hlod_repriced_reserve_g == route_limit && !rebuild_beside;
-        if (streaming && (state.hlod_frame_over_budget_repricing || world_released_by_repricing) && !candidate.streamer->is_root_resident()) {
+        // #1716: the refinement replaces the drawing pool in this frame too, so its root is loaded the same way: no dark frame.
+        const bool refining = rebuild_branch_name == "repriced_refine";
+        if (streaming && (state.hlod_frame_over_budget_repricing || world_released_by_repricing || refining) && !candidate.streamer->is_root_resident()) {
             HlodNodeStreamer::Buffers buffers;
             buffers.atlas = candidate.relative.buffers.atlas_gaussian_buffer;
             buffers.page_table = candidate.relative.buffers.hlod_page_table_buffer;
@@ -5056,7 +5073,13 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             state.hlod_repriced_root_prime_usec_max = MAX(state.hlod_repriced_root_prime_usec_max, state.hlod_repriced_root_prime_usec_last);
         }
         // Review H1: the pool was priced beside the retiring bundle; refined once that has retired (hlod_prepared_contract_change).
-        if (streaming && state.hlod_frame_over_budget_repricing) { state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame()); }
+        // #1716: so is a pool a later attempt built, while the released bytes still retired. Once per re-pricing: a refinement that
+        // fails releases the bundle, and the pool after it may not ask for the next one.
+        if (streaming && state.hlod_repriced_refine_open && (state.hlod_frame_over_budget_repricing || world_released_by_repricing)) {
+            state.hlod_repriced_refine_open = false;
+            state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame());
+            state.hlod_repriced_refine_retiring_bytes = state.hlod_route_ledger.retiring_bytes();
+        }
         // Only now replace complete old bundles, the one kept for this rebuild included (PR-11a-3c1). No candidate wrote any
         // old RID.
         rebuild_beside = false;

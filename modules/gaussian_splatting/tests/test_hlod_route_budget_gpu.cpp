@@ -1590,6 +1590,89 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	CHECK_MESSAGE(state.hlod_frame_active, "the route is not active on the larger view (reason ", state.hlod_reason, ")");
 }
 
+// #1724, #1716: a streamed view that grows so far that its page pool must shrink, then shrinks again, three times. The pool was
+// priced without the projection buffer the grid resize releases and the frame allocates anew, nor the larger compositor scratch:
+// with two views per frame the route then held 81,116 bytes more than G. G is lowered in the growing frame (the case above).
+// Mutation, red: the need of the requested view left out of the pool's price.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a growing streamed view stays within the route limit at every measurement, with one and with two views per frame") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_growth_peak_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackage {
+		String path;
+		~RemovePackage() { DirAccess::remove_absolute(path); }
+	} remove_package{ path };
+	const Ref<GaussianSplatWorld> paged = paged_wall_world(path, 65536);
+	if (paged.is_null()) { FAIL("the V4 package could not be written or loaded as a paged world"); return; }
+	static constexpr int CYCLES = 3, STEPS = CYCLES * 2, STEP_FRAMES = 40;
+	const Size2i larger_size(VIEW_SIZE.x * 3, VIEW_SIZE.y * 5 / 2);
+	for (const int views : { 1, 2 }) {
+		const String arm = vformat("%d views", views);
+		Scene scene(true);
+		scene.add_world(paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+		const auto &state = renderer->get_resource_state();
+		const auto frame = [&](TestGaussianSplatting::GsTestPresentTarget &p_target, View &p_view) {
+			scene.tree->process(0.0);
+			bool world = true;
+			for (int i = 0; i < views; ++i) {
+				if (!p_target.clear_to_black()) { return false; }
+				renderer->render_scene_instance(&p_view.render);
+				world = world && state.hlod_world_draw_records > 0 && lit_pixels_in_rows(p_target, p_target.get_size().y / 3, p_target.get_size().y) > 0;
+			}
+			advance_device_frame();
+			return world;
+		};
+		View view(target);
+		const auto active = TestGaussianSplatting::gs_pump_until([&]() { return frame(target, view); });
+		if (!active.ready()) { FAIL(arm, ": the world never drew (reason ", state.hlod_reason, ") ", active.describe()); return; }
+		if (!state.hlod_streaming) { FAIL(arm, ": forcing premise: the paged world does not stream"); return; }
+		struct ClearOverride {
+			Ref<GaussianSplatRenderer> renderer;
+			~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+		} clear_override{ renderer };
+		// G leaves half the larger view's texture growth next to the route (the case above).
+		const uint64_t textures = state.hlod_route_ledger.live_bytes(RouteOwnedLedger::TARGET_TEXTURES);
+		const uint64_t growth = textures * uint64_t(larger_size.x * larger_size.y - VIEW_SIZE.x * VIEW_SIZE.y) / uint64_t(VIEW_SIZE.x * VIEW_SIZE.y);
+		const uint64_t g = state.hlod_route_ledger.total() + growth / 2u;
+		const uint64_t pool_before = state.hlod_stream_atlas_records;
+		const uint64_t repriced = state.hlod_view_growth_repriced_frames;
+		renderer->test_set_hlod_route_limit_override(int64_t(g));
+		renderer->test_reset_hlod_route_peak();
+		// p_frames frames of one size: the dark ones, and the last dark one.
+		const auto run = [&](TestGaussianSplatting::GsTestPresentTarget &p_target, int p_frames, int &r_last) {
+			View step_view(p_target);
+			int dark = 0;
+			r_last = -1;
+			for (int i = 0; i < p_frames; ++i) {
+				if (!frame(p_target, step_view)) {
+					++dark;
+					r_last = i;
+				}
+			}
+			return dark;
+		};
+		String trace;
+		for (int step = 0; step < STEPS; ++step) {
+			TestGaussianSplatting::GsTestPresentTarget sized(step % 2 == 0 ? larger_size : VIEW_SIZE);
+			if (!sized.is_valid()) { FAIL("present target: ", sized.get_failure()); return; }
+			int last = -1;
+			const int dark = run(sized, STEP_FRAMES, last);
+			trace += vformat("%s dark %d (last %d); ", step % 2 == 0 ? "grow" : "shrink", dark, last);
+			if (step == 0) {
+				CHECK_MESSAGE(state.hlod_view_growth_repriced_frames > repriced, arm, ": forcing premise: the larger view was not re-priced for its growth");
+				CHECK_MESSAGE(state.hlod_stream_atlas_records < pool_before, arm, ": the pool did not shrink (", pool_before, " -> ", state.hlod_stream_atlas_records, ")");
+			}
+			CHECK_MESSAGE(last < STEP_FRAMES - 8, arm, ", step ", step, ": the world did not return (dark ", dark, ", last ", last, ", reason ", state.hlod_reason, ")");
+		}
+		// A refinement of a re-priced pool builds beside it: without room for a larger one it left the world 3 pages instead of 39.
+		CHECK_MESSAGE(state.hlod_stream_atlas_records >= pool_before / 4u, arm, ": the pool was left with ", state.hlod_stream_atlas_records, " of ", pool_before, " records");
+		CHECK(state.hlod_route_ledger.peak_samples() > 0);
+		CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= g, arm, ": route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", g);
+		MESSAGE("grown view, ", arm, ": ", trace, "pool ", pool_before, " -> ", state.hlod_stream_atlas_records, ", route peak ", int64_t(state.hlod_route_ledger.peak_bytes()) - int64_t(g), " against G");
+	}
+}
+
 // #1714: a directional cascade whose light view latches the shadow rows before the publication, as a casting world does.
 static gs_light_view_cut::FrameCascades latching_sun() {
 	gs_light_view_cut::FrameCascades sun;

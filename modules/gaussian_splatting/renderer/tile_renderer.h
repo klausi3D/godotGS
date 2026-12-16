@@ -175,7 +175,8 @@ public:
     // allocated again, so a page budget that also reserved it counted it twice. A buffer that grows is a full new allocation
     // next to the old one (which retires and stays measured): it keeps its full size here. `p_unpacked` says the next frame
     // keeps the unpacked projection layout (more than 65535 atlas records); otherwise a layout change reallocates it.
-    uint64_t get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_unpacked) const;
+    // r_projection: the part of it that is the projection buffer.
+    uint64_t get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_unpacked, uint64_t *r_projection = nullptr) const;
     // Why the last render() refused an HLOD-relative frame (empty when it did not refuse one).
     const String &get_last_hlod_refusal() const { return last_hlod_refusal; }
     // Streamed and V4 paged HLOD worlds never run a canonical frame after startup, so nothing else resizes the tile grid for them.

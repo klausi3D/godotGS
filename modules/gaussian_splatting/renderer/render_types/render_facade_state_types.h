@@ -419,6 +419,10 @@ struct ResourceState {
     // (retiring) included, so it is small. Once that retire window has passed (the RenderingDevice frame index of the re-pricing
     // plus its frame delay), one rebuild beside it refines the pool when that frees more than 5 % of G. Unset: none pending.
     gs_hlod_route_clock::DeviceFrame hlod_repriced_refine_frame;
+    // #1716: the first pool built after a re-pricing may be refined once (open from the re-pricing to that pool), and what still
+    // retired when it was built: bytes the pool did without, free a few frames later.
+    bool hlod_repriced_refine_open = false;
+    uint64_t hlod_repriced_refine_retiring_bytes = 0;
     uint64_t hlod_repriced_refines = 0; // Refinement rebuilds started (render stats hlod_repriced_refines).
     uint64_t hlod_repriced_root_prime_usec_last = 0, hlod_repriced_root_prime_usec_max = 0; // Review P-M1: the synchronous root's cost.
     Vector2i hlod_requested_view_size; // Review P-H2: the size the last provisioned frame asked for (a backoff latch key).
