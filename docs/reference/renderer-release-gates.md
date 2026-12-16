@@ -194,8 +194,8 @@ the manifest fails contract validation.
 harness does not bootstrap the ResourceLoader/ResourceSaver paths they need.
 
 `[SceneTree][RequiresGPU]` is **no longer** a deferred tag (#329). That corpus
-now executes in the `NodeSceneTree`, `WorldSceneTree` and
-`SceneDirectorSceneTree` batches of `tests/ci/run_gpu_harness.py`. Two harness
+now executes in the `NodeSceneTree`, `WorldSceneTree`,
+`RouteBudgetSceneTree` and `SceneDirectorSceneTree` batches of `tests/ci/run_gpu_harness.py`. Two harness
 bugs had kept all 28 cases out of every lane: the runner never registered the
 mock `DisplayServer` driver the `[SceneTree]` listener needs (so
 `RenderingServerDefault::init()` ran with no DisplayServer and null-dereffed),
