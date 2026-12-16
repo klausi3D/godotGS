@@ -294,6 +294,61 @@ def _checkpoint_observations(arms, problem):
     return ps.checkpoint_evidence_summary(records)
 
 
+def _check_checkpoint_coverage(passes, settings, problem, route):
+    """Every planned checkpoint must be drawn exactly once in the cold AND the repeat pass.
+
+    The plan is the process's own readback. A checkpoint that never arrived leaves
+    no row to judge, so its absence has to be a reason of its own.
+    """
+    planned_passes = _dict(settings.get("timing_windows")).get("moving_passes")
+    segments = settings.get("camera_poses")
+    planned = {segment["checkpoint"] for segment in (segments if isinstance(segments, list) else [])
+               if isinstance(segment, dict) and isinstance(segment.get("checkpoint"), str) and segment["checkpoint"]}
+    if not _count(planned_passes) or planned_passes != 2 or not planned:
+        problem("checkpoint_coverage", "planned cold/repeat checkpoint coverage is missing", route)
+        return
+    seen = set()
+    for record in passes if isinstance(passes, list) else []:
+        record = _dict(record)
+        rows = record.get("checkpoints")
+        for row in rows if isinstance(rows, list) else []:
+            row = _dict(row)
+            key, drawn = (record.get("pass_index"), row.get("checkpoint")), row.get("drawn_splats")
+            if (not _count(key[0]) or not isinstance(key[1], str) or not key[1] or key in seen
+                    or not _count(drawn) or drawn <= 0):
+                problem("checkpoint_coverage", f"pass {key[0]} checkpoint {key[1]}: invalid, repeated or empty "
+                        "checkpoint draw observation", route)
+                continue
+            seen.add(key)
+    expected = {(index, checkpoint) for index in range(int(planned_passes)) for checkpoint in planned}
+    if seen != expected:
+        problem("checkpoint_coverage", f"planned cold/repeat checkpoints missing: {sorted(expected - seen)}; "
+                f"unplanned: {sorted(seen - expected)}", route)
+
+
+def _check_hlod_atlas_capacity(behavior, problem, route):
+    """Resident atlas pages must be measured, present and within the pool capacity."""
+    native = _dict(behavior.get("native_payload"))
+    resident, capacity = native.get("hlod_stream_pages_resident"), native.get("hlod_stream_pages_capacity")
+    if not _count(resident) or resident <= 0 or not _count(capacity) or capacity <= 0:
+        problem("atlas_capacity", f"resident pages or page capacity not measured: {resident!r} of {capacity!r}", route)
+    elif resident > capacity:
+        problem("atlas_capacity", f"resident atlas pages exceed capacity: {resident} of {capacity}", route)
+
+
+def _check_hlod_world(behavior, prepared, problem, route):
+    """The loaded world must be the paged V4 source with the prepared splat count and SH degree."""
+    world, flags = _dict(behavior.get("world_payload")), _dict(behavior.get("route_evidence"))
+    expected = {"has_hlod_paged_source": True, "mode": "hlod_paged_v4",
+                "splat_count": prepared.get("splat_count"), "sh_degree": _dict(prepared.get("codec")).get("sh_bands")}
+    wrong = [f"{key} is {world.get(key)!r}, expected {value!r}" for key, value in expected.items()
+             if value is None or world.get(key) != value]
+    wrong += [f"{key} is {flags.get(key)!r}, expected True"
+              for key in ("hlod_streaming", "hlod_active", "hlod_stream_paged") if flags.get(key) is not True]
+    if wrong:
+        problem("world_mismatch", "loaded world differs from the prepared tree: " + "; ".join(wrong), route)
+
+
 def _trace_problem(path, expected=None):
     if not isinstance(path, str) or not Path(path).is_file():
         return "missing_trace", "trace file is absent"
@@ -608,6 +663,11 @@ def compare(experiment: dict) -> dict:
                 intervals = _dict(_dict(record).get("moving_frame_interval"))
                 if any(_dict(intervals.get(f"p{q}_time_weighted")).get("status") != ps.OK for q in (95, 99)):
                     problem("missing_metric", "time-weighted moving frame intervals are unavailable", route)
+        _check_checkpoint_coverage(passes, settings, problem, route)
+        if route == "hlod":
+            behavior = _dict(arm.get("payload_behavior"))
+            _check_hlod_atlas_capacity(behavior, problem, route)
+            _check_hlod_world(behavior, prepared, problem, route)
         summary_telemetry = _dict(probe.get("payload_telemetry"))
         telemetry = _dict(_dict(arm.get("native")).get("payload_telemetry")) or summary_telemetry
         if not summary_telemetry:

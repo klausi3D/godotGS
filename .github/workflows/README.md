@@ -128,13 +128,19 @@ chunk pages.
 The comparison used to run a third and a fourth arm: one V4 tree on an immutable
 pre-D3 binary and on the candidate. They are retired (#1461). Since #1528 the tree is
 written in Gaussian layout 2, which that binary refuses (`v4_gaussian_layout_mismatch`),
-so the arm could not pass any more. With it went the only comparison against an older
-engine, a second independent HLOD process on the same tree, the requirement that every
-planned checkpoint is present in both passes, the check that resident pages stay
-within the pool capacity, and the check of the loaded world's splat count and SH degree.
-No other check in this mode covers those five. Two report-only tables went too:
-residency per pass and the drawn-node difference between the passes; their raw data stays
-in each arm's `arm.json`.
+so the arm could not pass any more. Three of its checks moved to the remaining arms, with
+the same strictness; a missing value is UNUSABLE:
+
+- `checkpoint_coverage` (chunk and HLOD): every planned checkpoint is drawn in the cold and
+  in the repeat pass.
+- `atlas_capacity` (HLOD): the resident pages are measured and fit the page capacity.
+- `world_mismatch` (HLOD): the loaded world has the prepared splat count and SH degree, and
+  is served by the paged HLOD stream.
+
+Two things are no longer covered: the comparison against an older engine, and a second
+independent HLOD process on the same tree. The two passes in one process still have their
+content checked, but not across a process change. Two report-only tables went too: residency per pass and
+the drawn-node difference between the passes; their raw data stays in each arm's `arm.json`.
 
 ## Required Checks
 

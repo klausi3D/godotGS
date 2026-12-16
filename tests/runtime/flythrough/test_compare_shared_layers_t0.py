@@ -102,6 +102,38 @@ def _captured(name):
     return json.loads((HERE / "fixtures" / name).read_text(encoding="utf-8"))
 
 
+def _with_constructed_repeat_pass(trace_bytes, result):
+    """The captured path has one pass; the paired plan has a cold and a repeat pass.
+
+    The repeat is CONSTRUCTED: the captured rows and checkpoints again, as pass 1,
+    with row, frame and clock continued and without the load interval, which only
+    the first pass has. It is not a second capture.
+    """
+    body = 12 + struct.unpack_from("<I", trace_bytes, 8)[0]
+    header = json.loads(trace_bytes[12:body])
+    fields, fmt = header["fields"], "<" + header["types"]
+    rows = [list(row) for row in struct.iter_unpack(fmt, trace_bytes[body:])]
+    at = {name: index for index, name in enumerate(fields)}
+    load = next(index for index, row in enumerate(rows)
+                if (row[at["segment"]], row[at["state"]]) != (ps.LOAD_SEGMENT, ps.STATE_SETTLING))
+    end, step = rows[-1][at["t_usec"]], rows[-1][at["t_usec"]] - rows[-2][at["t_usec"]]
+    shift, rows = len(rows) - load, rows[load:]
+    clock = end + step - rows[0][at["t_usec"]]
+    for row in rows:
+        row[at["pass_index"]] = 1
+        for name, offset in (("row", shift), ("engine_frame", shift), ("t_usec", clock)):
+            row[at[name]] += offset
+    result = copy.deepcopy(result)
+    repeat = copy.deepcopy(result["checkpoints"])
+    for checkpoint in repeat:
+        checkpoint["pass_index"] = 1
+        checkpoint["row"] += shift
+    result["checkpoints"] += repeat
+    total = rows[-1][at["row"]] + 1
+    result.update(rows_written=total, frames_rendered=total)
+    return trace_bytes + b"".join(struct.pack(fmt, *row) for row in rows), result
+
+
 class ComparisonContract(unittest.TestCase):
     def test_sync_cut_reporting_preserves_missing_counter_and_measured_zero(self):
         absent = driver._route_metrics({})["performance"]["overlap_sync_cuts"]
@@ -118,8 +150,10 @@ class ComparisonContract(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.trace_bytes = gzip.decompress((HERE / "fixtures/bv07/tsmoke_path.trace.bin.gz").read_bytes())
-        cls.result = _captured("bv07/tsmoke_path.result.json")
+        cls.trace_bytes, cls.result = _with_constructed_repeat_pass(
+            gzip.decompress((HERE / "fixtures/bv07/tsmoke_path.trace.bin.gz").read_bytes()),
+            _captured("bv07/tsmoke_path.result.json"))
+        cls.hlod_world_capture = _captured("d3_6/run43602195987_migration.json")["arms"]["candidate"]
         cls.manifest = _captured("bv07/tsmoke.manifest.json")
         cls.hlod_capture = _captured("d3_5/d3_5_hlod_test_results.json")
         cls.chunk_capture = _captured("d3_5/d3_5_chunk_test_results.json")["skipped"]
@@ -158,7 +192,7 @@ class ComparisonContract(unittest.TestCase):
         run = {"result": result, "trace": str(trace_path)}
         trace, integrity = rp.trace_integrity(run)
         self.assertEqual(integrity["status"], ps.OK)
-        probe = rp.summarise_path(trace, run, self.path, self.truth, 1, self.manifest)
+        probe = rp.summarise_path(trace, run, self.path, self.truth, 2, self.manifest)
         self.assertEqual(probe["payload_telemetry"]["status"], ps.OK)
         self.assertEqual(probe["payload_telemetry"], ps.route_telemetry_summary(
             record["payload_telemetry"], route=route, source_generation=generation))
@@ -214,6 +248,8 @@ class ComparisonContract(unittest.TestCase):
         return {"execution": "RAN", "source": source, "requested": settings, "observed": observed,
                 "probe": probe, "trace": {"file": str(trace_path), "integrity": integrity},
                 "artifact_root": str(directory),
+                # Real T0 HLOD readbacks (run43602195987) through the real producer.
+                "payload_behavior": shared.payload_behavior(self.hlod_world_capture if route == "hlod" else result, None),
                 "cache": {"label": "cold", "independently_prepared": True, "repeat_label": "repeat"},
                 "optional_measurements": {
                     "os_peak_rss_bytes": ps.missing("not sampled in this unit-test replay"),
@@ -284,6 +320,79 @@ class ComparisonContract(unittest.TestCase):
                 self.experiment["migration"] = {"base_commit": RETIRED_PRE_D3, "arms": {
                     "base": {"execution": "NOT_RUN"}, "candidate": {"execution": "RAN", "exit_code": 1}}}
                 self.assertEqual(driver.compare(self.experiment), before)
+
+    def test_every_planned_checkpoint_is_required_in_both_passes_of_both_arms(self):
+        self.assertEqual(self.assert_verdict("VALID")["reasons"], [])
+
+        def rows(arm, index):
+            return arm["probe"]["passes"][index]["checkpoints"]
+
+        mutations = {
+            "missing in the cold pass": lambda a: rows(a, 0).pop(2),
+            "missing in the repeat pass": lambda a: rows(a, 1).pop(2),
+            "no repeat pass": lambda a: a["probe"]["passes"].pop(),
+            "both passes are the cold one": lambda a: a["probe"]["passes"][1].update(pass_index=0),
+            "repeated instead of the planned one": lambda a: rows(a, 1)[2].update(checkpoint="C1"),
+            "unplanned": lambda a: rows(a, 1).append({**rows(a, 1)[2], "checkpoint": "C99"}),
+            "nothing drawn": lambda a: rows(a, 1)[2].update(drawn_splats=0),
+            "draw count missing": lambda a: rows(a, 1)[2].pop("drawn_splats"),
+            "pass index missing": lambda a: a["probe"]["passes"][1].pop("pass_index"),
+        }
+        for route in ("chunk", "hlod"):
+            for name, mutate in mutations.items():
+                with self.scenario(route=route, mutation=name):
+                    mutate(self.arm(route))
+                    report = self.assert_verdict("UNUSABLE", "checkpoint_coverage")
+                    self.assertIn(("checkpoint_coverage", route), [(r["code"], r.get("arm")) for r in report["reasons"]])
+
+    def test_checkpoint_coverage_needs_the_plan_of_two_passes(self):
+        for name, mutate in {
+            "one pass planned": lambda s: s["timing_windows"].update(moving_passes=1),
+            "pass count missing": lambda s: s["timing_windows"].pop("moving_passes"),
+            "no planned checkpoint": lambda s: [segment.pop("checkpoint", None) for segment in s["camera_poses"]],
+        }.items():
+            with self.scenario(mutation=name):
+                # The same plan everywhere, so that no settings mismatch can be the reason.
+                for route in ("chunk", "hlod"):
+                    mutate(self.arm(route)["requested"])
+                    self.arm(route)["observed"]["settings"] = copy.deepcopy(self.arm(route)["requested"])
+                report = self.assert_verdict("UNUSABLE", "checkpoint_coverage")
+                self.assertEqual({r["code"] for r in report["reasons"]}, {"checkpoint_coverage"})
+
+    def test_hlod_resident_pages_must_be_measured_and_fit_the_capacity(self):
+        native = self.arm()["payload_behavior"]["native_payload"]
+        self.assertEqual((native["hlod_stream_pages_resident"], native["hlod_stream_pages_capacity"]), (5136, 5136))
+        self.assert_verdict("VALID")  # A full pool is within its capacity.
+        for resident, capacity in ((5137, 5136), (None, 5136), (5136, None), (0, 5136), (5136, 0), (-1, 5136),
+                                   (True, 5136), ("5136", 5136)):
+            with self.scenario(resident=resident, capacity=capacity):
+                self.arm()["payload_behavior"]["native_payload"].update(
+                    hlod_stream_pages_resident=resident, hlod_stream_pages_capacity=capacity)
+                report = self.assert_verdict("UNUSABLE", "atlas_capacity")
+                self.assertEqual([(r["code"], r["arm"]) for r in report["reasons"]], [("atlas_capacity", "hlod")])
+        for key in ("hlod_stream_pages_resident", "hlod_stream_pages_capacity"):
+            with self.scenario(missing=key):
+                self.arm()["payload_behavior"]["native_payload"].pop(key)
+                self.assert_verdict("UNUSABLE", "atlas_capacity")
+
+    def test_hlod_loaded_world_must_have_the_prepared_splat_count_and_sh_degree(self):
+        world = self.arm()["payload_behavior"]["world_payload"]
+        self.assertEqual((world["splat_count"], world["sh_degree"]), (4_194_304, 3))
+        for block, key, wrong in (("world_payload", "splat_count", 4_194_303), ("world_payload", "sh_degree", 2),
+                                  ("world_payload", "mode", "streamable_uncompressed"),
+                                  ("world_payload", "has_hlod_paged_source", False),
+                                  ("route_evidence", "hlod_streaming", False), ("route_evidence", "hlod_active", False),
+                                  ("route_evidence", "hlod_stream_paged", False)):
+            for value in (wrong, None):
+                with self.scenario(key=key, value=value):
+                    self.arm()["payload_behavior"][block][key] = value
+                    report = self.assert_verdict("UNUSABLE", "world_mismatch")
+                    self.assertEqual([(r["code"], r["arm"]) for r in report["reasons"]], [("world_mismatch", "hlod")])
+                    self.assertIn(key, report["reasons"][0]["detail"])
+        with self.scenario(missing="whole readback"):
+            self.arm()["payload_behavior"] = {}
+            report = self.assert_verdict("UNUSABLE", "world_mismatch")
+            self.assertEqual({r["code"] for r in report["reasons"]}, {"world_mismatch", "atlas_capacity"})
 
     def use_scoped_observation_policy(self):
         """New constructed policy envelope; NOT a capture of new engine fields.
@@ -1441,11 +1550,12 @@ class ComparisonContract(unittest.TestCase):
         report = self.assert_verdict("VALID")
         self.assertEqual(set(report["frame_time"]), {"chunk", "hlod"})
         for arm, passes in report["frame_time"].items():
-            self.assertEqual(len(passes), 1, arm)
-            self.assertEqual(passes[0]["moving_frame_breakdown"], block, arm)
-            # The old wall-clock block is carried unchanged beside the new one.
-            self.assertEqual(passes[0]["moving_frame_interval"],
-                             self.arm(arm)["probe"]["passes"][0]["moving_frame_interval"])
+            self.assertEqual(len(passes), 2, arm)
+            for index, record in enumerate(passes):
+                self.assertEqual(record["moving_frame_breakdown"], block, arm)
+                # The old wall-clock block is carried unchanged beside the new one.
+                self.assertEqual(record["moving_frame_interval"],
+                                 self.arm(arm)["probe"]["passes"][index]["moving_frame_interval"])
         self.assertIn("game-relevant", report["measurement_scopes"]["frame_time"])
         text = driver.render_markdown(report)
         for arm in ("chunk", "hlod"):
