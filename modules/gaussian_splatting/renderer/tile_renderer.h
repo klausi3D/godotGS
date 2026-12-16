@@ -155,6 +155,10 @@ public:
         return uint64_t(projection_buffers.projection_buffer_size) + subpixel_history_buffers.subpixel_history_size +
                 subpixel_visibility_buffers.subpixel_visibility_size + sh_cache_buffers.sh_color_cache_size;
     }
+    // The part of it every grid resize releases and the next frame allocates anew (_ensure_resources).
+    uint64_t get_hlod_projection_live_bytes() const {
+        return projection_buffers.projection_buffer.is_valid() ? uint64_t(projection_buffers.projection_buffer_size) : 0u;
+    }
     uint64_t get_region_override_neutral_bytes() const { return neutral_region_overrides.bytes(); }
     uint32_t get_allocated_overlap_capacity() const { return _get_effective_overlap_capacity(); }
     bool prepare_hlod_scratch(const RenderParams &p_params, uint64_t p_headroom);
