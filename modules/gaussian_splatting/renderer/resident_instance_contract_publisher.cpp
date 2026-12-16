@@ -2131,6 +2131,31 @@ bool GaussianSplatRenderer::hlod_repriced_refinement_due() const {
     return gs_hlod_budget::sat_add(reserved, state.hlod_relative.bytes) < limit;
 }
 
+// Whether the smallest pool fits G next to a view that still allocates `p_view_bytes`, once the present pool is gone and its
+// bytes are freed: the price a re-pricing for that view ends at. Asked only while two view sizes share the route: no, and the
+// pool is not given up for the view, nor is the other view's pool priced for it. Unknown (no attempt yet): yes.
+bool GaussianSplatRenderer::hlod_root_fits_beside(uint64_t p_view_bytes) const {
+    const auto &state = get_resource_state();
+    RenderingDevice *rd = get_device_state().rd;
+    const Ref<TileRenderer> &tile = tile_renderer_state.renderer;
+    const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;
+    if (!rd || tile.is_null() || input.is_null() || state.hlod_root_pool_world != uint64_t(input->get_instance_id())) { return true; }
+    using gs_hlod_budget::sat_add;
+    const uint64_t limit = hlod_route_limit_of(state, rd);
+    const uint64_t live = state.hlod_route_ledger.live_bytes();
+    const uint64_t others = sat_add(live - MIN(live, state.hlod_route_ledger.live_bytes(RouteOwnedLedger::BUNDLE)), p_view_bytes);
+    const uint64_t outstanding = hlod_outstanding_frame_class(state, limit);
+    const uint64_t scratch = tile->get_hlod_scratch_fixed_growth_bytes(state.hlod_root_pool_capacity,
+            hlod_smallest_pool_packs(*input.ptr(), pipeline_features_effective.enable_packed_stage_data, HlodNodeStreamer::Config().page_splats,
+                    state.hlod_instance_region.records));
+    const uint64_t pool = sat_add(state.hlod_root_pool_bytes, sat_add(scratch, outstanding - MIN(outstanding, p_view_bytes)));
+    const auto atlas = hlod_streamed_atlas_limit(rd->get_device_memory_budget(), limit,
+            gs::settings::get_uint(ProjectSettings::get_singleton(), "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 0u),
+            tile, state.hlod_root_pool_capacity, device_storage_buffer_binding_limit(state, rd), others);
+    return sat_add(others, pool) <= limit && atlas.bound != DeviceVramLedger::StreamedAtlasBound::NO_LEDGER_SHARE &&
+            atlas.bytes >= state.hlod_root_pool_atlas_bytes;
+}
+
 gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_contract_change(const char **r_branch) const {
     gs_hlod_bundle::ContractChange change;
     // r_branch names the check that decided a full rebuild (render stat hlod_last_rebuild_reason).
@@ -3881,6 +3906,7 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
                 ? gs_hlod_route_clock::ServerFrame(frame_compositor->get_frame_number()) : gs_hlod_route_clock::ServerFrame();
         if (server_frame.is_set() && server_frame == state.hlod_requested_view_server_frame && requested != state.hlod_requested_view_size) {
             ++state.hlod_route_multi_view_frames;
+            state.hlod_two_view_sizes_frame = server_frame;
             WARN_PRINT_ONCE("[GaussianSplatRenderer] hlod_route_multi_view_unpriced: a second HLOD route view of another size draws in the same "
                             "frame. The route budget G prices one view (multi-view pricing is a follow-up); the views share one tile grid and "
                             "may hold or re-price each other. See the render stat hlod_route_multi_view_frames.");
@@ -4078,7 +4104,13 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     const uint64_t growth = state.hlod_view_growth_bytes;
     state.hlod_view_growth_bytes = 0;
     const uint64_t live_now = state.hlod_route_ledger.live_bytes();
-    const bool grows_over = owned_known && growth > 0 && state.hlod_streaming && (live_now > g || growth > g - live_now);
+    // A view the root does not fit beside gains nothing from a re-pricing, and another view draws from this pool: the view is
+    // refused by name (prepare_hlod_frame) and the pool stays. A single view is re-priced as before (owner decision 17).
+    const bool two_view_sizes = state.hlod_two_view_sizes_frame.is_set() && state.hlod_requested_view_server_frame.is_set() &&
+            state.hlod_requested_view_server_frame.since(state.hlod_two_view_sizes_frame) <= 1u;
+    const bool hopeless_growth = owned_known && growth > 0 && state.hlod_streaming && two_view_sizes && !hlod_root_fits_beside(growth);
+    state.hlod_view_growth_refused_frames += hopeless_growth ? 1u : 0u;
+    const bool grows_over = owned_known && growth > 0 && state.hlod_streaming && !hopeless_growth && (live_now > g || growth > g - live_now);
     if (owned_known && owned > g && !grows_over && live_now <= g) {
         ++state.hlod_frame_over_budget_frames;
         ++state.hlod_frame_over_budget_held_frames;
@@ -4151,10 +4183,19 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // attempts after a re-pricing released its bundle priced the pool without that need, the view was refused again beside the
     // new pool, and the two took turns for good.
     if (owned_known && hlod_route_streams(state, g)) {
+        // Of two sizes, the one the root does not fit beside does not take the pool from the other. When neither fits, the view
+        // is refused by calculation below.
+        uint64_t all = 0, fitting = 0;
+        bool any_fits = false;
         for (const Vector2i &size : { state.hlod_requested_view_size, state.hlod_largest_view_size, state.hlod_largest_view_size_before }) {
-            state.hlod_attempt_view_need_bytes = MAX(state.hlod_attempt_view_need_bytes,
-                    hlod_view_need(tile_renderer_state.renderer, subsystem_state.output_compositor.ptr(), get_device_state().rd, size));
+            const uint64_t need = hlod_view_need(tile_renderer_state.renderer, subsystem_state.output_compositor.ptr(), get_device_state().rd, size);
+            all = MAX(all, need);
+            if (two_view_sizes && size != Vector2i() && hlod_root_fits_beside(need)) {
+                any_fits = true;
+                fitting = MAX(fitting, need);
+            }
         }
+        state.hlod_attempt_view_need_bytes = any_fits ? fitting : all;
     }
     struct RepriceEnd {
         bool &flag;
@@ -4826,6 +4867,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             const uint64_t root_pages_min = (uint64_t(served->nodes[0].topology.payload_count) + stream_config.page_splats - 1) / stream_config.page_splats;
             scratch_fixed = tile_renderer_state.renderer->get_hlod_scratch_fixed_growth_bytes(relative_capacity,
                     hlod_smallest_pool_packs(*served.ptr(), pipeline_features_effective.enable_packed_stage_data, stream_config.page_splats, region.records));
+            state.hlod_root_pool_world = uint64_t(input->get_instance_id());
+            state.hlod_root_pool_capacity = relative_capacity;
+            state.hlod_root_pool_atlas_bytes = (root_pages_min * stream_config.page_splats + region.records) * record_stride;
+            state.hlod_root_pool_bytes = fixed_bytes + root_pages_min * (stream_config.page_splats * (record_stride + scratch_per_record) + page_bookkeeping_bytes) +
+                    region.records * scratch_per_record;
             // #1716: no room for the root next to what the requested view still allocates, but room without it: the view is what
             // does not fit, not the root. Refused by name before anything is built, and not a brake: a brake waits longer and
             // longer, this calculation is repeated by the next attempt, so bytes that still retire, a smaller view or a larger G

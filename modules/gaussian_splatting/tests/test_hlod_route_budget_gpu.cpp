@@ -1880,6 +1880,95 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	CHECK_MESSAGE(closed.light[0] >= FRAMES - 4, "after B closed A had its light view in ", closed.light[0], " of ", FRAMES, " frames");
 }
 
+// #1738: a small view A that draws, and a second view B in the same frames whose grid has no room even next to the bare root.
+// B's growth re-priced the pool: it was released, no smaller one fits beside B, and from then on A's own pool was priced for B
+// too, so A was dark for good and B gained nothing. B alone is refused, by name; the pool A draws from stays. With A drawn first
+// the pool is never touched. With B first, its first frame has no second size yet and gives the pool up once: A is back as soon as
+// the freed bytes are gone.
+// Mutations, red: the growth re-priced again; the pool of A priced for B again; no view ever fits (the case above this one).
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a second view the root does not fit beside is refused alone, and the view that draws keeps its pool") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_hopeless_view_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackage {
+		String path;
+		~RemovePackage() { DirAccess::remove_absolute(path); }
+	} remove_package{ path };
+	const Ref<GaussianSplatWorld> paged = paged_wall_world(path, 65536);
+	if (paged.is_null()) { FAIL("the V4 package could not be written or loaded as a paged world"); return; }
+	static constexpr int FRAMES = 60, BUDGET_MB = 92;
+	const struct {
+		String name;
+		bool lights, b_first;
+	} arms[] = { { "A first, without light", false, false }, { "A first, with light", true, false }, { "B first, without light", false, true }, { "B first, with light", true, true } };
+	for (const auto &arm : arms) {
+		Scene scene(false, true);
+		scene.add_world(paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL(arm.name, ": no renderer"); return; }
+		const auto &state = renderer->get_resource_state();
+		TestGaussianSplatting::GsTestPresentTarget targets[2] = { TestGaussianSplatting::GsTestPresentTarget(VIEW_SIZE), TestGaussianSplatting::GsTestPresentTarget(Size2i(1280, 1280)) };
+		if (!targets[0].is_valid() || !targets[1].is_valid()) { FAIL(arm.name, ": present target: ", targets[0].get_failure(), targets[1].get_failure()); return; }
+		View views[2] = { View(targets[0]), View(targets[1]) };
+		bool world[2] = {};
+		String reason[2];
+		const auto draw = [&](int v) {
+			world[v] = false;
+			if (arm.lights) {
+				gs_light_view_cut::FrameCascades sun = latching_sun();
+				sun.viewport_id += uint64_t(v);
+				renderer->prepare_hlod_light_views(sun);
+			}
+			if (!targets[v].clear_to_black()) { return; }
+			renderer->render_scene_instance(&views[v].render);
+			reason[v] = state.hlod_reason;
+			world[v] = state.hlod_world_draw_records > 0 && lit_pixels_in_rows(targets[v], targets[v].get_size().y / 3, targets[v].get_size().y) > 0;
+		};
+		const auto settle = [&]() {
+			int settled = 0;
+			return TestGaussianSplatting::gs_pump_until([&]() {
+				scene.tree->process(0.0);
+				draw(0);
+				advance_device_frame();
+				settled = world[0] && state.hlod_route_ledger.retiring_bytes() == 0 ? settled + 1 : 0;
+				return settled >= 8;
+			}).ready();
+		};
+		if (!settle()) { FAIL(arm.name, ": view A never settled (reason ", state.hlod_reason, ")"); return; }
+		ScopedSetting budget(BUDGET_KEY, BUDGET_MB); // The budget of a running game is lowered.
+		if (!settle()) { FAIL(arm.name, ": view A never settled under the budget (reason ", state.hlod_reason, ")"); return; }
+		if (!state.hlod_streaming) { FAIL(arm.name, ": forcing premise: the paged world does not stream"); return; }
+		renderer->test_reset_hlod_route_peak();
+		const uint64_t pool = state.hlod_stream_atlas_records, builds = state.hlod_bundle_builds, repriced = state.hlod_view_growth_repriced_frames,
+				refused = state.hlod_view_growth_refused_frames;
+		int drawn_a = 0, drawn_b = 0, last_dark_a = -1, unnamed = 0;
+		for (int i = 0; i < FRAMES; ++i) {
+			scene.tree->process(0.0);
+			draw(arm.b_first ? 1 : 0);
+			draw(arm.b_first ? 0 : 1);
+			advance_device_frame();
+			drawn_a += world[0] ? 1 : 0;
+			last_dark_a = world[0] ? last_dark_a : i;
+			drawn_b += world[1] ? 1 : 0;
+			unnamed += world[1] || reason[1] == String("hlod_view_size_memory_limit") ? 0 : 1;
+		}
+		const uint64_t peak = state.hlod_route_ledger.peak_bytes();
+		MESSAGE(arm.name, ", ", FRAMES, " frames: A drawn ", drawn_a, " (last dark ", last_dark_a, "), B drawn ", drawn_b, ", pool ", pool, " -> ", state.hlod_stream_atlas_records, ", builds ", state.hlod_bundle_builds - builds,
+				", growths re-priced ", state.hlod_view_growth_repriced_frames - repriced, " refused ", state.hlod_view_growth_refused_frames - refused, ", B refused under another name ", unnamed, " (", reason[1], "), peak ", peak);
+		CHECK_MESSAGE(peak <= uint64_t(BUDGET_MB) << 20, arm.name, ": route peak ", peak, " over G");
+		CHECK_MESSAGE(drawn_b == 0, arm.name, ": forcing premise: B fits, it drew ", drawn_b, " frames");
+		CHECK_MESSAGE(state.hlod_view_growth_refused_frames > refused, arm.name, ": forcing premise: no growth of B was refused");
+		if (!arm.b_first) {
+			CHECK_MESSAGE(drawn_a == FRAMES, arm.name, ": A drew only ", drawn_a, " of ", FRAMES, " frames");
+			CHECK_MESSAGE(state.hlod_bundle_builds == builds, arm.name, ": the pool was rebuilt ", state.hlod_bundle_builds - builds, " times");
+			CHECK_MESSAGE(state.hlod_stream_atlas_records == pool, arm.name, ": the pool changed from ", pool, " to ", state.hlod_stream_atlas_records, " records");
+			CHECK_MESSAGE(unnamed == 0, arm.name, ": B was refused under another name in ", unnamed, " frames");
+		} else {
+			CHECK_MESSAGE(last_dark_a < FRAMES / 2, arm.name, ": A was still dark in frame ", last_dark_a);
+			CHECK_MESSAGE(state.hlod_view_growth_repriced_frames - repriced <= 1u, arm.name, ": the pool was given up ", state.hlod_view_growth_repriced_frames - repriced, " times");
+		}
+	}
+}
+
 // #1716: the one refinement of a re-priced pool meets a resize. The grid the larger view needs came into the refinement's
 // decision in the middle of the frame, or only in the price behind it: the frame released the pool it was about to draw, and
 // the refinement was spent on a pool no larger than the one it replaced. The pool is never given up for it: no dark frame, no
