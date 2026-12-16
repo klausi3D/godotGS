@@ -218,7 +218,7 @@ var searchData=
   ['plane_5fz_5fm_215',['plane_z_m',['../structgs__world__generator_1_1Feature.html#a5c5e2761d15a9a0de1ae3b5074762a8b',1,'gs_world_generator::Feature']]],
   ['planes_216',['planes',['../structgs__light__view__cut_1_1Volume.html#ae8bdf66c6cc102a73269cb5f05ff3930',1,'gs_light_view_cut::Volume']]],
   ['ply_5fislands_217',['ply_islands',['../structgs__hlod_1_1SemanticBakeSource_1_1State.html#a606838e2daf72448b6571a73c36c5e2a',1,'gs_hlod::SemanticBakeSource::State']]],
-  ['polled_5fframe_218',['polled_frame',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a484fcda40c105916b68152cbd5a6232f',1,'GaussianRenderFacadeState::ResourceState::HlodPendingCandidate']]],
+  ['polled_5fat_218',['polled_at',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#ac2119bd9a4c186462d4a3f70de8745b3',1,'GaussianRenderFacadeState::ResourceState::HlodPendingCandidate']]],
   ['pool_5fhits_219',['pool_hits',['../structStreamingStats.html#ae64a4e24b8ced82868ba4fa4c2d8b065',1,'StreamingStats']]],
   ['pool_5fmisses_220',['pool_misses',['../structStreamingStats.html#aa1b6cfae855d8d1b5785a4f7c8421ab4',1,'StreamingStats']]],
   ['pool_5foffset_221',['pool_offset',['../structGaussianMemoryStream_1_1StreamBuffer.html#a004f3e37377f36ac2f2f743ded291ebf',1,'GaussianMemoryStream::StreamBuffer']]],

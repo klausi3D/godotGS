@@ -7916,7 +7916,7 @@ validation with four or more views is open (#1710).</p>
 </thead>
 <tbody>
 <tr>
-<td>Brake latch waits in publication attempts (<code>hlod_brake_latch_attempts</code>)</td>
+<td>Brake latch waits in publication attempts (<code>hlod_route_clock</code>; <code>hlod_brake_latch_attempts</code> before PR 1.1)</td>
 <td>done</td>
 </tr>
 <tr>
@@ -7924,12 +7924,12 @@ validation with four or more views is open (#1710).</p>
 <td>done</td>
 </tr>
 <tr>
-<td>Admission retry deadline (<code>hlod_admission_retry_frame</code>)</td>
-<td><strong>open</strong>, runs on <code>frame_counter</code></td>
+<td>Admission retry deadline (<code>hlod_admission_retry_at</code>)</td>
+<td>done in PR 1.1, waits in publication attempts</td>
 </tr>
 <tr>
-<td>Polling and age of the pending candidate (<code>polled_frame</code>, <code>frames</code>)</td>
-<td><strong>open</strong>, runs on <code>frame_counter</code></td>
+<td>Polling and age of the pending candidate (<code>polled_at</code>, <code>frames</code>)</td>
+<td>done in PR 1.1, one poll per publication attempt</td>
 </tr>
 </tbody>
 </table></div>

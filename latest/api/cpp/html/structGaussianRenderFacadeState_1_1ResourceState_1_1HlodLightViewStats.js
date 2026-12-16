@@ -9,7 +9,7 @@ var structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats =
     [ "record_splats", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a3b13d5421f1cf8e318c70a4a5e84cee9", null ],
     [ "records", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#ad8a54c5693f178b9723462e113168247", null ],
     [ "refused", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a2f5091bcac221808e62ba97a34c1acd6", null ],
-    [ "server_frame", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a2132e9f2a90960cd3336304df244e1dd", null ],
+    [ "server_frame", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a15c6d0d3b2f3bc1fad2ad95e6e578e7e", null ],
     [ "total_budget_bound", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a3aee3fe4ea91d789555c5d708a83d3ee", null ],
     [ "total_commits", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#aec12a5e19cc4b2b39f585cc9e71a4150", null ],
     [ "total_nonresident_drawn", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#ad4f79fa540cbd4856afd0b5a9137a761", null ],

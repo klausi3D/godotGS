@@ -366,7 +366,7 @@ var searchData=
   ['poll_5froot_363',['poll_root',['../classHlodNodeStreamer.html#aedf15fb78f333e149310841ae853d9bf',1,'HlodNodeStreamer']]],
   ['poll_5ftile_5forder_5fstats_364',['poll_tile_order_stats',['../structTileRendererDebugStats.html#a8c3b96ea60ae76e4f9738f2bd3aeadcd',1,'TileRendererDebugStats']]],
   ['poll_5ftimeline_5fvalue_365',['poll_timeline_value',['../classFrameCompletionTracker.html#ab8333e55746071fecba2025fe3fbba22',1,'FrameCompletionTracker']]],
-  ['polled_5fframe_366',['polled_frame',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a484fcda40c105916b68152cbd5a6232f',1,'GaussianRenderFacadeState::ResourceState::HlodPendingCandidate']]],
+  ['polled_5fat_366',['polled_at',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#ac2119bd9a4c186462d4a3f70de8745b3',1,'GaussianRenderFacadeState::ResourceState::HlodPendingCandidate']]],
   ['pool_367',['POOL',['../classDeviceVramLedger.html#af151b5f82a39fd1a2c08722b03ae96f6a1943ef380f0669a9e14cb15a51898cb3',1,'DeviceVramLedger']]],
   ['pool_5fbound_5fmoves_368',['pool_bound_moves',['../namespacegs__hlod__budget.html#a2c5e917b15557481b8f68f0e4e6909d4',1,'gs_hlod_budget']]],
   ['pool_5fhits_369',['pool_hits',['../structStreamingStats.html#ae64a4e24b8ced82868ba4fa4c2d8b065',1,'StreamingStats']]],

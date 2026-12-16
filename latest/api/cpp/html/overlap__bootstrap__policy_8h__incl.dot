@@ -107,12 +107,15 @@ digraph "overlap_bootstrap_policy.h"
   Node2 -> Node4 [id="edge63_Node000002_Node000004",color="steelblue1",style="solid",tooltip=" "];
   Node2 -> Node39 [id="edge64_Node000002_Node000039",color="steelblue1",style="solid",tooltip=" "];
   Node39 [id="Node000039",label="device_vram_ledger.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$device__vram__ledger_8h.html",tooltip=" "];
-  Node39 -> Node5 [id="edge65_Node000039_Node000005",color="steelblue1",style="solid",tooltip=" "];
-  Node39 -> Node32 [id="edge66_Node000039_Node000032",color="steelblue1",style="solid",tooltip=" "];
-  Node2 -> Node37 [id="edge67_Node000002_Node000037",color="steelblue1",style="solid",tooltip=" "];
-  Node2 -> Node16 [id="edge68_Node000002_Node000016",color="steelblue1",style="solid",tooltip=" "];
-  Node2 -> Node19 [id="edge69_Node000002_Node000019",color="steelblue1",style="solid",tooltip=" "];
-  Node2 -> Node38 [id="edge70_Node000002_Node000038",color="steelblue1",style="solid",tooltip=" "];
-  Node2 -> Node32 [id="edge71_Node000002_Node000032",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node32 [id="edge72_Node000001_Node000032",color="steelblue1",style="solid",tooltip=" "];
+  Node39 -> Node40 [id="edge65_Node000039_Node000040",color="steelblue1",style="solid",tooltip=" "];
+  Node40 [id="Node000040",label="hlod_route_clock.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__route__clock_8h.html",tooltip="The time domains of the HLOD route, one type each (one-route plan v2, PR 1.1)."];
+  Node40 -> Node32 [id="edge66_Node000040_Node000032",color="steelblue1",style="solid",tooltip=" "];
+  Node39 -> Node5 [id="edge67_Node000039_Node000005",color="steelblue1",style="solid",tooltip=" "];
+  Node39 -> Node32 [id="edge68_Node000039_Node000032",color="steelblue1",style="solid",tooltip=" "];
+  Node2 -> Node37 [id="edge69_Node000002_Node000037",color="steelblue1",style="solid",tooltip=" "];
+  Node2 -> Node16 [id="edge70_Node000002_Node000016",color="steelblue1",style="solid",tooltip=" "];
+  Node2 -> Node19 [id="edge71_Node000002_Node000019",color="steelblue1",style="solid",tooltip=" "];
+  Node2 -> Node38 [id="edge72_Node000002_Node000038",color="steelblue1",style="solid",tooltip=" "];
+  Node2 -> Node32 [id="edge73_Node000002_Node000032",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node32 [id="edge74_Node000001_Node000032",color="steelblue1",style="solid",tooltip=" "];
 }

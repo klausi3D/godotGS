@@ -5,7 +5,7 @@ var searchData=
   ['object_5fshare_5fsplats_2',['object_share_splats',['../namespacegs__hlod__bundle.html#af97b4304b12b777669c0901bb216e89b',1,'gs_hlod_bundle']]],
   ['object_5ftail_5fpages_3',['object_tail_pages',['../namespacegs__hlod__bundle.html#ad66ec887a0ee65c17dd3418121fc4a2d',1,'gs_hlod_bundle']]],
   ['object_5fview_5fdemand_4',['object_view_demand',['../namespacegs__hlod__bundle.html#a8ed97c0f8b91cd089fefa3fddd29a406',1,'gs_hlod_bundle']]],
-  ['observe_5',['observe',['../classRouteOwnedLedger.html#a72b1c0854b8ff5c1383bb49bc2e36b50',1,'RouteOwnedLedger::observe()'],['../classgs__hlod__sources_1_1SplatCompositeCounter.html#aa777b56deaef03d9d85db74927d9fbd1',1,'gs_hlod_sources::SplatCompositeCounter::observe()']]],
+  ['observe_5',['observe',['../classRouteOwnedLedger.html#ab250ab05cc26680922ac04b4038d453b',1,'RouteOwnedLedger::observe()'],['../classgs__hlod__sources_1_1SplatCompositeCounter.html#aa777b56deaef03d9d85db74927d9fbd1',1,'gs_hlod_sources::SplatCompositeCounter::observe()']]],
   ['observe_5fdemand_6',['observe_demand',['../classgs__hlod__runtime_1_1NodeResidency.html#a7f3e47306ed4d750d4243a1f3598abff',1,'gs_hlod_runtime::NodeResidency::observe_demand()'],['../classNodeResidency.html#a7f3e47306ed4d750d4243a1f3598abff',1,'NodeResidency::observe_demand()']]],
   ['observe_5fdevice_5fbytes_7',['observe_device_bytes',['../classDeviceVramLedger.html#a44ed98d090b0db6220076f7e2a462800',1,'DeviceVramLedger']]],
   ['observe_5feffective_5fsettings_8',['observe_effective_settings',['../structGaussianStreamingTypes_1_1DiagnosticsState.html#aea70436af27e876f65efcd40c1a0d029',1,'GaussianStreamingTypes::DiagnosticsState']]],

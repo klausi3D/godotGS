@@ -16,7 +16,7 @@ var structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut =
     [ "record_splats", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#aa47e4479eb2a6b9cbec389d3e3b063ee", null ],
     [ "refusal", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a6c27b51c2cfe407a7d00e957db1c73b8", null ],
     [ "selected_splats", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a2b9042465758cdce64184409291a294e", null ],
-    [ "server_frame", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a81c6faf33dfe38bad64ba79696d5cd71", null ],
+    [ "server_frame", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#af7b81b471dd6ad141259c436e718f965", null ],
     [ "splat_cap", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#ac9ae72f7267441866695b0380e449a21", null ],
     [ "splats", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#a37331776f113ed9e851a871f29a6b6d3", null ],
     [ "texel_world_size", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html#af32cf91a2c011d586943fc5c3c7032d0", null ],

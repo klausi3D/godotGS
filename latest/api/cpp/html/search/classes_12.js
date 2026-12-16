@@ -64,11 +64,12 @@ var searchData=
   ['resultrollback_61',['ResultRollback',['../classgs__hlod_1_1bake__admission_1_1ResultRollback.html',1,'gs_hlod::bake_admission']]],
   ['rotation_62',['Rotation',['../structGaussianSHRotation_1_1Rotation.html',1,'GaussianSHRotation']]],
   ['routebudget_63',['RouteBudget',['../structgs__hlod__budget_1_1RouteBudget.html',1,'gs_hlod_budget']]],
-  ['routeownedledger_64',['RouteOwnedLedger',['../classRouteOwnedLedger.html',1,'']]],
-  ['routeretirescope_65',['RouteRetireScope',['../classRouteRetireScope.html',1,'']]],
-  ['rows_66',['Rows',['../structgs__hlod__bundle_1_1Rows.html',1,'gs_hlod_bundle']]],
-  ['rowsyncsnapshot_67',['RowSyncSnapshot',['../structgs__shadow__caster_1_1RowSyncSnapshot.html',1,'gs_shadow_caster']]],
-  ['runtimeerrorstatistics_68',['RuntimeErrorStatistics',['../structGaussianRenderFrame_1_1RuntimeErrorStatistics.html',1,'GaussianRenderFrame']]],
-  ['runtimefidelitypolicy_69',['RuntimeFidelityPolicy',['../structGaussianSplatRenderer_1_1RuntimeFidelityPolicy.html',1,'GaussianSplatRenderer']]],
-  ['runtimeports_70',['RuntimePorts',['../structRenderDataOrchestrator_1_1RuntimePorts.html',1,'RenderDataOrchestrator::RuntimePorts'],['../structRenderDebugStateOrchestrator_1_1RuntimePorts.html',1,'RenderDebugStateOrchestrator::RuntimePorts'],['../structRenderDiagnosticsOrchestrator_1_1RuntimePorts.html',1,'RenderDiagnosticsOrchestrator::RuntimePorts'],['../structRenderOutputOrchestrator_1_1RuntimePorts.html',1,'RenderOutputOrchestrator::RuntimePorts'],['../structRenderQualityOrchestrator_1_1RuntimePorts.html',1,'RenderQualityOrchestrator::RuntimePorts'],['../structRenderResourceOrchestrator_1_1RuntimePorts.html',1,'RenderResourceOrchestrator::RuntimePorts'],['../structRenderStreamingOrchestratorDependencies_1_1RuntimePorts.html',1,'RenderStreamingOrchestratorDependencies::RuntimePorts']]]
+  ['routeclock_64',['RouteClock',['../classgs__hlod__route__clock_1_1RouteClock.html',1,'gs_hlod_route_clock']]],
+  ['routeownedledger_65',['RouteOwnedLedger',['../classRouteOwnedLedger.html',1,'']]],
+  ['routeretirescope_66',['RouteRetireScope',['../classRouteRetireScope.html',1,'']]],
+  ['rows_67',['Rows',['../structgs__hlod__bundle_1_1Rows.html',1,'gs_hlod_bundle']]],
+  ['rowsyncsnapshot_68',['RowSyncSnapshot',['../structgs__shadow__caster_1_1RowSyncSnapshot.html',1,'gs_shadow_caster']]],
+  ['runtimeerrorstatistics_69',['RuntimeErrorStatistics',['../structGaussianRenderFrame_1_1RuntimeErrorStatistics.html',1,'GaussianRenderFrame']]],
+  ['runtimefidelitypolicy_70',['RuntimeFidelityPolicy',['../structGaussianSplatRenderer_1_1RuntimeFidelityPolicy.html',1,'GaussianSplatRenderer']]],
+  ['runtimeports_71',['RuntimePorts',['../structRenderDataOrchestrator_1_1RuntimePorts.html',1,'RenderDataOrchestrator::RuntimePorts'],['../structRenderDebugStateOrchestrator_1_1RuntimePorts.html',1,'RenderDebugStateOrchestrator::RuntimePorts'],['../structRenderDiagnosticsOrchestrator_1_1RuntimePorts.html',1,'RenderDiagnosticsOrchestrator::RuntimePorts'],['../structRenderOutputOrchestrator_1_1RuntimePorts.html',1,'RenderOutputOrchestrator::RuntimePorts'],['../structRenderQualityOrchestrator_1_1RuntimePorts.html',1,'RenderQualityOrchestrator::RuntimePorts'],['../structRenderResourceOrchestrator_1_1RuntimePorts.html',1,'RenderResourceOrchestrator::RuntimePorts'],['../structRenderStreamingOrchestratorDependencies_1_1RuntimePorts.html',1,'RenderStreamingOrchestratorDependencies::RuntimePorts']]]
 ];

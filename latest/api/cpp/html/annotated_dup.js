@@ -306,6 +306,10 @@ var annotated_dup =
       [ "Build", "structgs__hlod__resident__auto__tree_1_1Build.html", "structgs__hlod__resident__auto__tree_1_1Build" ],
       [ "BuildOptions", "structgs__hlod__resident__auto__tree_1_1BuildOptions.html", "structgs__hlod__resident__auto__tree_1_1BuildOptions" ]
     ] ],
+    [ "gs_hlod_route_clock", "namespacegs__hlod__route__clock.html", [
+      [ "Tick", "classgs__hlod__route__clock_1_1Tick.html", "classgs__hlod__route__clock_1_1Tick" ],
+      [ "RouteClock", "classgs__hlod__route__clock_1_1RouteClock.html", "classgs__hlod__route__clock_1_1RouteClock" ]
+    ] ],
     [ "gs_hlod_runtime", "namespacegs__hlod__runtime.html", [
       [ "LeafEdit", "structgs__hlod__runtime_1_1LeafEdit.html", "structgs__hlod__runtime_1_1LeafEdit" ],
       [ "NodeResidency", "classgs__hlod__runtime_1_1NodeResidency.html", "classgs__hlod__runtime_1_1NodeResidency" ],

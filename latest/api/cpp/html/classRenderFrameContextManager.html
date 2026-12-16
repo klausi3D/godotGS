@@ -116,8 +116,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a30265631d1245c5652b910d6bd1dee81" id="r_a30265631d1245c5652b910d6bd1dee81"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a30265631d1245c5652b910d6bd1dee81">release_hlod_snapshot_data</a> ()</td></tr>
 <tr class="memitem:aee8cbde2671a26d870c85003d011c66b" id="r_aee8cbde2671a26d870c85003d011c66b"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structHlodViewOutcome.html">HlodViewOutcome</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aee8cbde2671a26d870c85003d011c66b">select_hlod_view</a> (const <a class="el" href="structHlodViewIdentity.html">HlodViewIdentity</a> &amp;p_identity, uint64_t p_source, <a class="el" href="structgs__hlod__runtime_1_1SelectionSnapshot.html">gs_hlod_runtime::SelectionSnapshot</a> &amp;p_snapshot, <a class="el" href="structgs__hlod__runtime_1_1ViewSpec.html">gs_hlod_runtime::ViewSpec</a> p_spec)</td></tr>
 <tr class="memitem:a14f4e135b964ff19a1c61485a382dad8" id="r_a14f4e135b964ff19a1c61485a382dad8"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a14f4e135b964ff19a1c61485a382dad8">hlod_bound_view_count</a> () const</td></tr>
-<tr class="memitem:ac46f736347e3f737c52bb032c83aeefb" id="r_ac46f736347e3f737c52bb032c83aeefb"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structHlodViewOutcome.html">HlodViewOutcome</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac46f736347e3f737c52bb032c83aeefb">select_hlod_light_view</a> (const <a class="el" href="structRenderFrameContextManager_1_1HlodLightViewIdentity.html">HlodLightViewIdentity</a> &amp;p_identity, uint64_t p_source, uint64_t p_server_frame, <a class="el" href="structgs__hlod__runtime_1_1SelectionSnapshot.html">gs_hlod_runtime::SelectionSnapshot</a> &amp;p_snapshot, <a class="el" href="structgs__hlod__runtime_1_1ViewSpec.html">gs_hlod_runtime::ViewSpec</a> p_spec)</td></tr>
-<tr class="memitem:ae31c3d8f91ed1fd9cdf46e6f3dbb30dc" id="r_ae31c3d8f91ed1fd9cdf46e6f3dbb30dc"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae31c3d8f91ed1fd9cdf46e6f3dbb30dc">retire_light_views</a> (uint64_t p_viewport, const LocalVector&lt; uint64_t &gt; &amp;p_keep, uint64_t p_server_frame, LocalVector&lt; uint64_t &gt; *r_retired=nullptr)</td></tr>
+<tr class="memitem:a639b0876be15887faee7b009c55c51f0" id="r_a639b0876be15887faee7b009c55c51f0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structHlodViewOutcome.html">HlodViewOutcome</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a639b0876be15887faee7b009c55c51f0">select_hlod_light_view</a> (const <a class="el" href="structRenderFrameContextManager_1_1HlodLightViewIdentity.html">HlodLightViewIdentity</a> &amp;p_identity, uint64_t p_source, <a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a> p_server_frame, <a class="el" href="structgs__hlod__runtime_1_1SelectionSnapshot.html">gs_hlod_runtime::SelectionSnapshot</a> &amp;p_snapshot, <a class="el" href="structgs__hlod__runtime_1_1ViewSpec.html">gs_hlod_runtime::ViewSpec</a> p_spec)</td></tr>
+<tr class="memitem:ace45fa50af09ab3bae798a9336b38b8d" id="r_ace45fa50af09ab3bae798a9336b38b8d"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ace45fa50af09ab3bae798a9336b38b8d">retire_light_views</a> (uint64_t p_viewport, const LocalVector&lt; uint64_t &gt; &amp;p_keep, <a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a> p_server_frame, LocalVector&lt; uint64_t &gt; *r_retired=nullptr)</td></tr>
 <tr class="memitem:ae25de9ccbe005d4e725bb973fde2119c" id="r_ae25de9ccbe005d4e725bb973fde2119c"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae25de9ccbe005d4e725bb973fde2119c">hlod_bound_light_view_count</a> () const</td></tr>
 <tr class="memitem:a666c2d4e9b436df430ad4825590b5c89" id="r_a666c2d4e9b436df430ad4825590b5c89"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a666c2d4e9b436df430ad4825590b5c89">is_hlod_view_live</a> (uint64_t p_view_key) const</td></tr>
 <tr class="memitem:a245974f4f12ce8b537dc3463785b1b78" id="r_a245974f4f12ce8b537dc3463785b1b78"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="classgs__hlod__runtime_1_1ViewSet.html">gs_hlod_runtime::ViewSet</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a245974f4f12ce8b537dc3463785b1b78">get_hlod_view_set</a> () const</td></tr>
@@ -675,8 +675,8 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="ae31c3d8f91ed1fd9cdf46e6f3dbb30dc" name="ae31c3d8f91ed1fd9cdf46e6f3dbb30dc"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae31c3d8f91ed1fd9cdf46e6f3dbb30dc">&#9670;&#160;</a></span>retire_light_views()</h2>
+<a id="ace45fa50af09ab3bae798a9336b38b8d" name="ace45fa50af09ab3bae798a9336b38b8d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ace45fa50af09ab3bae798a9336b38b8d">&#9670;&#160;</a></span>retire_light_views()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -694,7 +694,7 @@ Static Public Attributes</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_server_frame</em></span>, </td>
+          <td class="paramtype"><a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a></td>          <td class="paramname"><span class="paramname"><em>p_server_frame</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
@@ -731,8 +731,8 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a id="ac46f736347e3f737c52bb032c83aeefb" name="ac46f736347e3f737c52bb032c83aeefb"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac46f736347e3f737c52bb032c83aeefb">&#9670;&#160;</a></span>select_hlod_light_view()</h2>
+<a id="a639b0876be15887faee7b009c55c51f0" name="a639b0876be15887faee7b009c55c51f0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a639b0876be15887faee7b009c55c51f0">&#9670;&#160;</a></span>select_hlod_light_view()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -750,7 +750,7 @@ Static Public Attributes</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_server_frame</em></span>, </td>
+          <td class="paramtype"><a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a></td>          <td class="paramname"><span class="paramname"><em>p_server_frame</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>

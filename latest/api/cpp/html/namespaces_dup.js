@@ -71,6 +71,7 @@ var namespaces_dup =
     [ "gs_hlod_objects_only", "namespacegs__hlod__objects__only.html", "namespacegs__hlod__objects__only" ],
     [ "gs_hlod_pack", "namespacegs__hlod__pack.html", "namespacegs__hlod__pack" ],
     [ "gs_hlod_resident_auto_tree", "namespacegs__hlod__resident__auto__tree.html", "namespacegs__hlod__resident__auto__tree" ],
+    [ "gs_hlod_route_clock", "namespacegs__hlod__route__clock.html", "namespacegs__hlod__route__clock" ],
     [ "gs_hlod_route_exit", "namespacegs__hlod__route__exit.html", [
       [ "BrakeAction", "namespacegs__hlod__route__exit.html#abe7641b49e3c024578fe99aa444aab9e", [
         [ "NONE", "namespacegs__hlod__route__exit.html#abe7641b49e3c024578fe99aa444aab9eab50339a10e1de285ac99d4c3990b8693", null ],

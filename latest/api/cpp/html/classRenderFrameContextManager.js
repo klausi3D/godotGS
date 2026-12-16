@@ -20,8 +20,8 @@ var classRenderFrameContextManager =
     [ "reset", "classRenderFrameContextManager.html#abee5a4a40471a1e5916919c1ff45264e", null ],
     [ "reset_frame_state", "classRenderFrameContextManager.html#ae4011e0a6dc69bfb8ce62caec9acf119", null ],
     [ "reset_view_state_defaults", "classRenderFrameContextManager.html#ae7f9ae257e3c4423c44edd10b3f0a2c4", null ],
-    [ "retire_light_views", "classRenderFrameContextManager.html#ae31c3d8f91ed1fd9cdf46e6f3dbb30dc", null ],
-    [ "select_hlod_light_view", "classRenderFrameContextManager.html#ac46f736347e3f737c52bb032c83aeefb", null ],
+    [ "retire_light_views", "classRenderFrameContextManager.html#ace45fa50af09ab3bae798a9336b38b8d", null ],
+    [ "select_hlod_light_view", "classRenderFrameContextManager.html#a639b0876be15887faee7b009c55c51f0", null ],
     [ "select_hlod_view", "classRenderFrameContextManager.html#aee8cbde2671a26d870c85003d011c66b", null ],
     [ "set_hlod_liveness_check", "classRenderFrameContextManager.html#a30f52098b23bcb5327c23d87e5351b7e", null ]
 ];
