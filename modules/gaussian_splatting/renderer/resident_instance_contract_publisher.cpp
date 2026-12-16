@@ -4166,6 +4166,17 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // PR-11a-3b-1: a bundle whose identity or readiness changed under the publication is rebuilt once in the same frame,
     // instead of leaving the frame to the resident direct publisher (path (b)). A second change brakes (PR-11a-3b-2).
     // A re-pricing that fails brakes under the attempt's own cause (the latch releases the tile grid then).
+    struct ViewRefusalTime {
+        GaussianRenderFacadeState::ResourceState &state;
+        const uint64_t refusals;
+        const uint64_t start;
+        ~ViewRefusalTime() {
+            if (state.hlod_view_need_refusals == refusals) { return; }
+            state.hlod_view_need_refusal_usec_last = OS::get_singleton()->get_ticks_usec() - start;
+            state.hlod_view_need_refusal_usec_max = MAX(state.hlod_view_need_refusal_usec_max, state.hlod_view_need_refusal_usec_last);
+            state.hlod_view_need_refusal_usec_total += state.hlod_view_need_refusal_usec_last;
+        }
+    } view_refusal_time{ state, state.hlod_view_need_refusals, OS::get_singleton()->get_ticks_usec() };
     bool retry = false;
     const Outcome result = try_publish_hlod_resident_contract_attempt(r_reason, true, retry);
     if (!retry) { return latch(result); }
@@ -4730,6 +4741,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             const uint64_t page_bookkeeping_bytes = (uint64_t(hlod_max_pages_per_node(*input.ptr())) + 1u) * sizeof(uint32_t);
             uint64_t frame_reserve = hlod_frame_class_reserve(state, route_limit, gs_hlod_budget::sat_mul(region.records, record_stride),
                     stream_config.page_splats, page_bookkeeping_bytes);
+            const uint64_t class_reserve = frame_reserve;
             if (state.hlod_frame_over_budget_repricing) {
                 // PR-11a-3c4 (C-B3): the pool of a route over G by its own bytes is priced from G minus the measurement (the
                 // route's live bytes, its bundle released above); never above W where an admission under this G bounds it.
@@ -4758,12 +4770,6 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             const uint64_t outstanding_f_all = hlod_outstanding_frame_class(state, route_limit);
             const uint64_t outstanding_f = outstanding_f_all - MIN(outstanding_f_all, state.hlod_attempt_view_grid_bytes);
             const uint64_t page_ledger_limit = route_limit > outstanding_f ? route_limit - outstanding_f : 0u;
-            if (stream_atlas.bound == DeviceVramLedger::StreamedAtlasBound::NO_LEDGER_SHARE) {
-                state.hlod_stream_atlas_limit_bytes = 0;
-                state.hlod_stream_atlas_limit_bound = uint8_t(stream_atlas.bound);
-                state.hlod_reason = "hlod_stream_atlas_no_ledger_share";
-                return beside_brake(BrakeCause::STREAM_ATLAS_NO_LEDGER_SHARE);
-            }
             uint64_t node_pages = 0;
             for (int n = 0; n < served->nodes.size(); ++n) {
                 node_pages += (uint64_t(served->nodes[n].topology.payload_count) + stream_config.page_splats - 1u) / stream_config.page_splats;
@@ -4787,7 +4793,46 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                     root_pages_min * stream_config.page_splats + region.records > UINT16_MAX, &scratch_projection);
             // #1716: a small pool may change the projection's layout, so it is reserved here although one is live; the view's need
             // in device_bytes holds the same new buffer already (hlod_view_need). One is allocated, so one is priced.
+            const uint64_t scratch_fixed_all = scratch_fixed;
             scratch_fixed -= MIN(scratch_projection, state.hlod_attempt_view_need_bytes - state.hlod_attempt_view_grid_bytes);
+            // #1716: no room for the root next to what the requested view still allocates, but room without it: the view is what
+            // does not fit, not the root. Refused by name before anything is built, and not a brake: a brake waits longer and
+            // longer, this calculation is repeated by the next attempt, so bytes that still retire, a smaller view or a larger G
+            // let the world draw at once. With objects the brake draws them (objects-only), and a re-pricing or a kept bundle
+            // still has bytes of its own to release first: all three stay with the brake.
+            const auto only_the_view_does_not_fit = [&]() {
+                const uint64_t need = state.hlod_attempt_view_need_bytes;
+                if (need == 0 || need > device_bytes || state.hlod_frame_over_budget_repricing || rebuild_beside || region.records != 0 ||
+                        served->is_stale(0) || tile_renderer_state.renderer->get_provisioned_viewport() != Vector2i() ||
+                        (director && director->get_instance_count_for_renderer(this) > 0)) { return false; }
+                const uint64_t bytes = device_bytes - need;
+                // A small tree that fits whole without the view's need holds its root as well.
+                if (state.hlod_world_admission != gs_hlod_budget::WorldAdmission::STREAM && whole_atlas_bytes <= atlas_limit &&
+                        ResidentAtlasBudget::hlod_candidate_fits(whole_candidate_bytes, bytes, route_limit, hlod_owned_cap_for(false, route_limit))) { return true; }
+                const bool repriced = state.hlod_repriced_reserve_g == route_limit;
+                const uint64_t reserve = !repriced ? class_reserve : (class_reserve == UINT64_MAX ? bytes : MAX(class_reserve, bytes));
+                const auto atlas = hlod_streamed_atlas_limit(rd->get_device_memory_budget(), route_limit, atlas_override,
+                        tile_renderer_state.renderer, relative_capacity, ledger.max_buffer_bytes(), reserve);
+                return atlas.bound != DeviceVramLedger::StreamedAtlasBound::NO_LEDGER_SHARE &&
+                        ResidentAtlasBudget::hlod_stream_page_budget_with_instances(atlas.bytes, 0, record_stride, stream_config.page_splats,
+                                node_pages, fixed_bytes, hlod_owned_cap_for(true, route_limit),
+                                route_limit > outstanding_f_all ? route_limit - outstanding_f_all : 0u, bytes, scratch_fixed_all,
+                                scratch_per_record, page_bookkeeping_bytes) >= root_pages_min;
+            };
+            const auto refuse_view = [&]() {
+                ++state.hlod_view_need_refusals;
+                state.hlod_reason = "hlod_view_size_memory_limit";
+                r_reason = state.hlod_reason;
+                note_hlod_view_refusal(state.hlod_reason, state.hlod_route_ledger.retiring_bytes() == 0);
+                return Outcome::ROUTE_REFUSED;
+            };
+            if (stream_atlas.bound == DeviceVramLedger::StreamedAtlasBound::NO_LEDGER_SHARE) {
+                state.hlod_stream_atlas_limit_bytes = 0;
+                state.hlod_stream_atlas_limit_bound = uint8_t(stream_atlas.bound);
+                if (only_the_view_does_not_fit()) { return refuse_view(); }
+                state.hlod_reason = "hlod_stream_atlas_no_ledger_share";
+                return beside_brake(BrakeCause::STREAM_ATLAS_NO_LEDGER_SHARE);
+            }
             // PR1b: the instance region's records get their frame scratch too (prepare_hlod_scratch sizes it from world + region).
             uint64_t pages = ResidentAtlasBudget::hlod_stream_page_budget_with_instances(stream_atlas.bytes, region.records,
                     record_stride, stream_config.page_splats,
@@ -4829,6 +4874,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                     state.hlod_repriced_reserve_bytes = device_bytes; // The reserve this pool was priced with stays current.
                 }
             }
+            if (root_mandatory && pages < root_pages && only_the_view_does_not_fit()) { return refuse_view(); }
             // A pool without room for the root cannot draw the world: refused for memory (objects-only), never an allocation
             // failure of the streamer.
             if (root_mandatory && pages > 0 && pages < root_pages) {

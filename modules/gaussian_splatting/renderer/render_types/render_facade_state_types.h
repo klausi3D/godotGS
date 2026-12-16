@@ -434,6 +434,11 @@ struct ResourceState {
     // #1716: the largest view asked for in that server frame and in the one before it (zero: none). A pool is priced for it too,
     // so that a second, smaller view of the same frame does not spend the larger one's room.
     Vector2i hlod_largest_view_size, hlod_largest_view_size_before;
+    // #1716: attempts that refused the view by calculation alone (hlod_view_size_memory_limit): the root fits G, the root next to
+    // what this view still allocates does not, and no object would draw. No brake, so no backoff: the next attempt calculates
+    // again. With the CPU time of the whole attempt.
+    uint64_t hlod_view_need_refusals = 0;
+    uint64_t hlod_view_need_refusal_usec_last = 0, hlod_view_need_refusal_usec_max = 0, hlod_view_need_refusal_usec_total = 0;
     uint64_t hlod_scratch_sizes_released = 0; // Compositor scratch textures released because no view uses their size any more.
     // Lane G (audit A2-3): the last publication attempt held the frame for FRAME_OVER_BUDGET. Read by the main view
     // (prepare_hlod_frame) and the light views (hlod_light_view_physical_budget) of the frame that publication drew; reset by

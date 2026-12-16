@@ -1950,6 +1950,87 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			stopped.publications + backing_off.publications, " publication attempts (at most one rebuild)");
 }
 
+// #1716: the root fits G and the root next to what the view still allocates does not, without objects: the attempt refuses the
+// view by name and is calculation only. Over 64 attempts nothing is allocated, released or built, every attempt is counted
+// (hlod_view_need_refusals) and none brakes. The refusal does not stand: after a larger G, and after a smaller view under the
+// same G, the world draws again.
+// Mutations, red: a refusal that stands once it was made; with objects the same refusal instead of the brake.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a view without room next to the root is refused by calculation alone, and the world returns with a larger limit or a smaller view") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const Size2i large_size(960, 540);
+	TestGaussianSplatting::GsTestPresentTarget large(large_size);
+	if (!large.is_valid()) { FAIL("present target: ", large.get_failure()); return; }
+	enum Recovery { LARGER_LIMIT, SMALLER_VIEW, WITH_OBJECTS };
+	for (const Recovery recovery : { LARGER_LIMIT, SMALLER_VIEW, WITH_OBJECTS }) {
+		const String arm = recovery == LARGER_LIMIT ? "larger limit" : (recovery == SMALLER_VIEW ? "smaller view" : "with objects");
+		Scene scene(recovery == WITH_OBJECTS);
+		scene.add_world(wall_world());
+		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+		const auto &state = renderer->get_resource_state();
+		struct ClearOverride {
+			Ref<GaussianSplatRenderer> renderer;
+			~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+		} clear_override{ renderer };
+		const auto frame = [&](TestGaussianSplatting::GsTestPresentTarget &p_target, View &p_view) {
+			scene.tree->process(0.0);
+			if (!p_target.clear_to_black()) { return false; }
+			renderer->render_scene_instance(&p_view.render);
+			advance_device_frame();
+			return state.hlod_frame_active && state.hlod_world_draw_records > 0 && lit_pixels_in_rows(p_target, 0, p_target.get_size().y) > 0;
+		};
+		View large_view(large);
+		const auto active = TestGaussianSplatting::gs_pump_until([&]() { return frame(large, large_view); });
+		if (!active.ready()) { FAIL(arm, ": the world never drew (reason ", state.hlod_reason, ") ", active.describe()); return; }
+		const int64_t fits = int64_t(state.hlod_route_ledger.live_bytes());
+		renderer->test_set_hlod_route_limit_override(fits - 1);
+		// The re-pricing brakes once and releases the pool and the grid; what they held retires within the frame delay.
+		for (int i = 0; i < 16; ++i) { frame(large, large_view); }
+		if (recovery == WITH_OBJECTS) {
+			for (int i = 0; i < 64; ++i) { frame(large, large_view); }
+			CHECK_MESSAGE(state.hlod_view_need_refusals == 0u, arm, ": ", state.hlod_view_need_refusals, " attempts refused the view, the brake draws the objects");
+			continue;
+		}
+		REQUIRE_MESSAGE(state.hlod_view_need_refusals > 0u, arm, ": forcing premise: no attempt refused the view (reason ", state.hlod_reason, ")");
+		REQUIRE_MESSAGE(state.hlod_route_ledger.retiring_bytes() == 0u, arm, ": premise: bytes still retire");
+		// Calculation only: every counter and every byte stands still, the refusals count each attempt.
+		const uint64_t refusals = state.hlod_view_need_refusals, attempts = state.hlod_route_clock.attempts(), builds = state.hlod_bundle_builds;
+		const uint64_t brakes = state.hlod_emergency_brake_frames, candidates = state.hlod_brake_candidate_attempts, usec = state.hlod_view_need_refusal_usec_total;
+		const uint64_t repriced = state.hlod_frame_over_budget_repriced_frames, grids = state.hlod_repriced_grid_releases, scratch = state.hlod_scratch_sizes_released;
+		const uint64_t bytes = state.hlod_route_ledger.total(), device_memory = rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS) + rd->get_memory_usage(RenderingDevice::MEMORY_TEXTURES);
+		int drawn = 0, moved = 0;
+		for (int i = 0; i < 64; ++i) {
+			drawn += frame(large, large_view) ? 1 : 0;
+			moved += state.hlod_route_ledger.total() != bytes || state.hlod_route_ledger.retiring_bytes() != 0u ||
+							rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS) + rd->get_memory_usage(RenderingDevice::MEMORY_TEXTURES) != device_memory
+					? 1
+					: 0;
+		}
+		const uint64_t refused = state.hlod_view_need_refusals - refusals;
+		MESSAGE("view refusal, ", arm, ": ", refused, " refusals in ", state.hlod_route_clock.attempts() - attempts, " attempts, ", double(state.hlod_view_need_refusal_usec_total - usec) / MAX<uint64_t>(refused, 1u),
+				" usec each (max ", state.hlod_view_need_refusal_usec_max, "), route bytes ", bytes, " under ", fits - 1);
+		CHECK_MESSAGE(refused == 64u, arm, ": ", refused, " of 64 attempts refused the view by calculation");
+		CHECK_MESSAGE(state.hlod_route_clock.attempts() - attempts == 64u, arm, ": ", state.hlod_route_clock.attempts() - attempts, " attempts in 64 frames");
+		CHECK_MESSAGE(drawn == 0, arm, ": premise: the refused view drew");
+		CHECK_MESSAGE(moved == 0, arm, ": bytes were allocated or released in ", moved, " of 64 attempts");
+		CHECK_MESSAGE(state.hlod_bundle_builds == builds, arm, ": ", state.hlod_bundle_builds - builds, " bundle builds");
+		CHECK_MESSAGE(state.hlod_emergency_brake_frames == brakes, arm, ": ", state.hlod_emergency_brake_frames - brakes, " brakes");
+		CHECK_MESSAGE(state.hlod_brake_candidate_attempts == candidates, arm, ": ", state.hlod_brake_candidate_attempts - candidates, " candidate attempts");
+		CHECK_MESSAGE(state.hlod_frame_over_budget_repriced_frames == repriced, arm, ": ", state.hlod_frame_over_budget_repriced_frames - repriced, " re-pricings");
+		CHECK_MESSAGE(state.hlod_repriced_grid_releases + state.hlod_scratch_sizes_released == grids + scratch, arm, ": grid or scratch released");
+		CHECK_MESSAGE(state.hlod_brake_latch_streak == 0u, arm, ": latch streak ", state.hlod_brake_latch_streak);
+		CHECK_MESSAGE(state.hlod_reason == "hlod_view_size_memory_limit", arm, ": reason ", state.hlod_reason);
+		// The refusal ends with its cause.
+		View small_view(target);
+		TestGaussianSplatting::GsTestPresentTarget &next = recovery == SMALLER_VIEW ? target : large;
+		View &next_view = recovery == SMALLER_VIEW ? small_view : large_view;
+		if (recovery == LARGER_LIMIT) { renderer->test_set_hlod_route_limit_override(fits + fits / 2); }
+		const auto back = TestGaussianSplatting::gs_pump_until([&]() { return frame(next, next_view); });
+		CHECK_MESSAGE(back.ready(), arm, ": the world did not return (reason ", state.hlod_reason, ") ", back.describe());
+		MESSAGE("view refusal, ", arm, ": back, ", back.describe());
+	}
+}
+
 // Review H2 (PR #1677 round 1, scope): F prices one route view. A second route view of another size in the same frame is
 // counted and warned by name (hlod_route_multi_view_frames), never silent; one view per frame, of any size, is not counted.
 // Mutations: the detection removed leaves the count at 0: red; the frame key replaced by a constant counts the control's
