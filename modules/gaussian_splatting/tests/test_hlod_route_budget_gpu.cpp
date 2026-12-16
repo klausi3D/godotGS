@@ -1673,6 +1673,83 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 	}
 }
 
+// #1716: a resize keeps the projection buffer, which still holds the old view's splats. None of it may reach the image: every
+// frame the world draws after the resize, with a still camera, equals a fresh renderer's at that size, byte for byte, the first
+// one included. Both directions. Mutations, red: the buffer released at a resize (another buffer); EMIT keeps the old screen y.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a resize keeps the projection buffer and shows nothing of the old view") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const Size2i sizes[2] = { VIEW_SIZE, Size2i(VIEW_SIZE.x * 3, VIEW_SIZE.y * 5 / 2) };
+	const Ref<GaussianSplatWorld> world = dense_wall_world(16384, 0.05f); // Splats of several pixels: no sub-pixel hysteresis.
+	// One frame: its pixels, empty when the world did not draw.
+	const auto draw = [&](Scene &p_scene, TestGaussianSplatting::GsTestPresentTarget &p_target) {
+		View step_view(p_target);
+		Vector<uint8_t> pixels;
+		p_scene.tree->process(0.0);
+		if (!p_target.clear_to_black()) { return pixels; }
+		p_scene.renderer()->render_scene_instance(&step_view.render);
+		if (p_scene.renderer()->get_resource_state().hlod_world_draw_records > 0 && lit_pixels_in_rows(p_target, 0, p_target.get_size().y) > 0) {
+			pixels = p_target.read_pixels();
+		}
+		advance_device_frame();
+		return pixels;
+	};
+	static constexpr int SETTLE_FRAMES = 12;
+	// The last of SETTLE_FRAMES drawn frames in a row with the same pixels; empty when that never happens.
+	const auto settle = [&](Scene &p_scene, TestGaussianSplatting::GsTestPresentTarget &p_target) {
+		Vector<uint8_t> last;
+		int same = 0;
+		const auto settled = TestGaussianSplatting::gs_pump_until([&]() {
+			const Vector<uint8_t> now = draw(p_scene, p_target);
+			same = !now.is_empty() && now == last ? same + 1 : 0;
+			last = now;
+			return same >= SETTLE_FRAMES;
+		});
+		return settled.ready() ? last : Vector<uint8_t>();
+	};
+	for (const int to : { 1, 0 }) {
+		const String arm = to == 1 ? "grown view" : "shrunk view";
+		Vector<uint8_t> fresh;
+		{
+			TestGaussianSplatting::GsTestPresentTarget sized(sizes[to]);
+			if (!sized.is_valid()) { FAIL("present target: ", sized.get_failure()); return; }
+			Scene scene(false, true);
+			scene.add_world(world);
+			if (scene.renderer().is_null()) { FAIL(arm, ": no renderer for the fresh start"); return; }
+			fresh = settle(scene, sized);
+			if (fresh.is_empty()) { FAIL(arm, ": the fresh start never settled (reason ", scene.renderer()->get_resource_state().hlod_reason, ")"); return; }
+		}
+		TestGaussianSplatting::GsTestPresentTarget before(sizes[1 - to]), after(sizes[to]);
+		if (!before.is_valid() || !after.is_valid()) { FAIL("present target: ", before.get_failure(), after.get_failure()); return; }
+		Scene scene(false, true);
+		scene.add_world(world);
+		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL(arm, ": no renderer"); return; }
+		if (settle(scene, before).is_empty()) { FAIL(arm, ": the view before the resize never settled (reason ", renderer->get_resource_state().hlod_reason, ")"); return; }
+		const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+		if (tile.is_null()) { FAIL(arm, ": no tile renderer"); return; }
+		const RID held = tile->_test_projection_buffer();
+		const uint64_t held_bytes = tile->get_hlod_projection_live_bytes();
+		if (!held.is_valid() || held_bytes == 0) { FAIL(arm, ": forcing premise: no projection buffer before the resize"); return; }
+		int drawn = 0, first_drawn = -1, different = 0, first_different = -1;
+		for (int i = 0; i < SETTLE_FRAMES * 2; ++i) {
+			const Vector<uint8_t> now = draw(scene, after);
+			if (now.is_empty()) { continue; }
+			++drawn;
+			first_drawn = first_drawn < 0 ? i : first_drawn;
+			if (now != fresh) {
+				++different;
+				first_different = first_different < 0 ? i : first_different;
+			}
+		}
+		MESSAGE(arm, ": ", drawn, " frames drawn, the first at ", first_drawn, ", ", different, " unlike the fresh start (first ", first_different, "), projection buffer ", held_bytes, " bytes");
+		CHECK_MESSAGE(drawn >= SETTLE_FRAMES, arm, ": the world drew only ", drawn, " frames after the resize");
+		CHECK_MESSAGE(tile->get_provisioned_viewport() == Vector2i(sizes[to]), arm, ": forcing premise: the grid did not take the new size");
+		CHECK_MESSAGE(tile->_test_projection_buffer() == held, arm, ": the resize replaced the projection buffer");
+		CHECK_MESSAGE(tile->get_hlod_projection_live_bytes() == held_bytes, arm, ": projection bytes ", held_bytes, " -> ", tile->get_hlod_projection_live_bytes());
+		CHECK_MESSAGE(different == 0, arm, ": ", different, " frames differ from the fresh start, the first at ", first_different);
+	}
+}
+
 // #1714: a directional cascade whose light view latches the shadow rows before the publication, as a casting world does.
 static gs_light_view_cut::FrameCascades latching_sun() {
 	gs_light_view_cut::FrameCascades sun;

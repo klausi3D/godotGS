@@ -2229,7 +2229,9 @@ Error TileRenderer::_ensure_resources(const Vector2i &p_size, int p_tile_size, R
             !debug_stats.tile_order_stats_buffer.is_valid();
 
 	if (recreate_buffers) {
-		projection_buffers.release(device);
+		// The projection buffer stays: its size follows the splat count, not the grid (#1716). Released here, its bytes retired
+		// next to the new ones for the frame delay at every step of a window drag. What it holds is never read: a frame's COUNT and
+		// EMIT write a splat's slot before any of its overlap records exist.
 		debug_stats.free_buffers(device);
 		_destroy_output_textures();
 		render_targets.depth_texture_copy_compatible = false;
@@ -4259,7 +4261,7 @@ void TileRenderer::get_hlod_scratch_reservation(uint32_t p_visible, uint64_t &r_
     r_bytes_per_record = sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) * GaussianSplatting::TILE_SH_CACHE_GROWTH_SLACK_PERCENT / 100u;
 }
 
-uint64_t TileRenderer::get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_may_pack, uint64_t *r_projection) const {
+uint64_t TileRenderer::get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_may_pack) const {
     uint64_t fixed = 0, per_record = 0;
     get_hlod_scratch_reservation(p_visible, fixed, per_record);
     const uint32_t required = MAX<uint32_t>(p_visible, 1u);
@@ -4268,13 +4270,11 @@ uint64_t TileRenderer::get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, b
     const uint64_t projection = projection_capacity * TileProjectionLayout::STRIDE_FULL;
     const uint64_t visibility = uint64_t(p_visible) * sizeof(uint32_t);
     uint64_t growth = fixed;
-    if (r_projection) { *r_projection = projection; }
     // prepare_hlod_scratch() reallocates the projection buffer when it is smaller or when the layout changes; held unpacked at
     // the full stride and staying unpacked, it is kept.
     if (!p_may_pack && !render_settings.enable_packed_stage_data && projection_buffers.projection_buffer.is_valid() &&
             uint64_t(projection_buffers.projection_buffer_size) >= projection) {
         growth -= projection;
-        if (r_projection) { *r_projection = 0; }
     }
     if (subpixel_visibility_buffers.subpixel_visibility_buffer.is_valid() &&
             uint64_t(subpixel_visibility_buffers.subpixel_visibility_size) >= visibility) {
