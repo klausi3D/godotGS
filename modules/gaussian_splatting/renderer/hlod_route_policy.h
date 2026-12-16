@@ -25,6 +25,13 @@
 // Attempts in N publication attempts of one series: at most log2(N) + 1 while the wait doubles; from max_wait on one more in
 // every max_wait attempts (the limit bounds how late a recovery that changes no fingerprint is noticed).
 //
+// What is NOT a refusal of a series, and stays with the publisher (resident_instance_contract_publisher.cpp):
+//   - a view refused by calculation (hlod_view_size_memory_limit, #1716): builds nothing, so it may repeat in every attempt; it
+//     is no brake and ends the brake series;
+//   - the one refinement of a re-priced pool (#1716): an optional rebuild that waits for freed bytes, in DeviceFrame;
+//   - the light view that leaves its shadow rows unlatched (#1714): a due retry asks for it, the policy only keeps it due;
+//   - a hold of a frame over budget: decided before the series is asked, and neither consults nor changes it.
+//
 // Pure: no RenderingDevice, no engine singletons. Only states with a user are here: the brake series and the object admission.
 // PR 1.2b adds the admitted kind and capacity (G and overlap readmission, hysteresis, splat latch), and the splat cap and the
 // device to the fingerprint; PR 1.3 the view set in place of one view size; PR 1.7 the replacing candidate (ready commit).
@@ -89,12 +96,13 @@ public:
 	Phase phase() const { return phase_now; }
 	bool waiting() const { return phase_now == Phase::WAITING; }
 	uint32_t cause() const { return cause_now; }
-	uint32_t streak() const { return streak_now; }
-	uint32_t wait_length() const { return wait_now; }
-	RouteAttempt due() const { return due_at; }
+	const uint32_t &streak() const { return streak_now; }
+	const uint32_t &wait_length() const { return wait_now; }
+	const RouteAttempt &due() const { return due_at; }
 	const Fingerprint &fingerprint() const { return key; }
 
-	// Before an attempt. p_can_try = false: the attempt could not carry a retry out (no render target); a due retry stays due.
+	// Before an attempt. p_can_try = false: the attempt could not carry a retry out (no render target, shadow rows already
+	// latched); a due retry stays due.
 	Decision decide(const Fingerprint &p_key, RouteAttempt p_now, bool p_can_try = true) {
 		if (phase_now == Phase::OPEN) { return Decision::TRY; }
 		if (p_key != key) {

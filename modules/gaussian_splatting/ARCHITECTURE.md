@@ -25,7 +25,7 @@ Related docs: [MEMORY_SUBSYSTEM](MEMORY_SUBSYSTEM.md), [READING_ORDER](READING_O
 - `render_pipeline_stages.*` - Cull -> Sort -> Raster -> Composite stage runner
 - `render_*_orchestrator.*` - Focused subsystems for culling, sorting, streaming, output, and diagnostics (T9 long-method cleanup)
 - `gpu_sorter.*` - GPU sorting (Bitonic, Radix, OneSweep)
-- `gpu_memory_stream.*` - Triple-buffered GPU uploads
+- `gpu_memory_stream.*` - Standalone triple-buffered uploader for explicit callers; the renderer does not create one
 - `tile_renderer.*` / `tile_render_resources.*` - Tile-based rasterization; the graphics raster pipeline is pre-created eagerly during `TileRenderer::initialize()` (#345) using the real framebuffer format when `_ensure_resources()` already built one, or a probable-format guess otherwise, rather than lazily on first frame — eliminating the first-frame stall in the common case. If the guess is wrong, the lazy reformat path in `dispatch_tile_rasterizer()` still frees and recreates the pipeline on first use (`renderer/tile_renderer.cpp:1514-1638`, `renderer/tile_render_rasterizer_stage.cpp:228-248`).
 - `spirv_disk_cache.*` - Persistent on-disk cache for compiled SPIR-V binaries. Keyed per-device (`compute_key()` accepts the `RenderingDevice` so the per-device subdir is resolved under the same mutex critical section as the file op). Integrated through `shader_compilation_helper.cpp`; wired up in `register_types.cpp` (#343).
 

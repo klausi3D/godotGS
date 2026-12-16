@@ -2011,8 +2011,6 @@ public:
         float lod_hysteresis_zone = 0.0f;
         float lod_blend_distance = 0.0f;
         float lod_distance_multiplier = 1.0f;
-        bool memory_stream_valid = false;
-        StreamingStats memory_stream_stats;
         bool sh_compression_metrics_valid = false;
         SHCompressionMetrics sh_compression_metrics;
     };

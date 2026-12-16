@@ -294,6 +294,11 @@ TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][HlodBudgetClasses] resize is
     CHECK(view.width == 1280);
     CHECK(view.height == 768);
     // Backoff 1, 2, 4 ... 64.
+    CHECK(brake_backoff_frames(0) == 0);
+    CHECK(brake_backoff_frames(1) == 1);
+    CHECK(brake_backoff_frames(2) == 2);
+    CHECK(brake_backoff_frames(7) == 64);
+    CHECK(brake_backoff_frames(40) == 64);
     // Pool hysteresis: 5 % of G.
     CHECK_FALSE(pool_bound_moves(1000, 1050, 1000, false));
     CHECK(pool_bound_moves(1000, 1051, 1000, false));

@@ -54,15 +54,15 @@ _INPUTS = _fixture_inputs()
 _THRESHOLDS = fv.load_thresholds()
 
 
-def _flat_m1_world_a(thresholds: dict) -> dict:
-    """Tier A's committed digests before the GSQ re-prime (#1389), from the record's `replaces`.
+def _captured_m1_world(thresholds: dict, name: str) -> dict:
+    """A world's committed digests when the M1 run was captured, from its first record's `replaces`.
 
-    The captured M1 run is the uncompressed world. Since BV-C7 the committed digests are the GSQ
-    world, so the fixture is judged against the digests it was captured with; the record keeps
-    them. Built from the committed file, never hand-typed.
+    The captured Tier A is the uncompressed world (GSQ since #1389), and both worlds predate the
+    semantic word (#1528), so the fixture is judged against the digests it was captured with; the
+    records keep them. Built from the committed file, never hand-typed.
     """
-    record = next(r for r in thresholds["reprime_records"] if r["world"] == "A" and "replaces" in r)
-    world = dict(thresholds["globals"]["worlds"]["A"])
+    record = next(r for r in thresholds["reprime_records"] if r["world"] == name and "replaces" in r)
+    world = dict(thresholds["globals"]["worlds"][name])
     world.update({k: v for k, v in record["replaces"].items() if k in world})
     return world
 
@@ -155,9 +155,10 @@ class _Case(unittest.TestCase):
                 # captured run without them is INVALID.
                 p["moving_coverage"] = coverage([0] * 20)
         self.th = copy.deepcopy(_THRESHOLDS)
-        # The M1 run predates the GSQ re-prime of Tier A (#1389); Reprime proves the committed
+        # The M1 run predates both re-primes (#1389, #1528); Reprime proves the committed
         # GSQ digests and that this flat run is INVALID against them.
-        self.th["globals"]["worlds"]["A"] = _flat_m1_world_a(_THRESHOLDS)
+        for name in WORLDS_A:
+            self.th["globals"]["worlds"][name] = _captured_m1_world(_THRESHOLDS, name)
 
     @property
     def a(self) -> dict:
@@ -751,16 +752,22 @@ class Reprime(_Case):
     def setUp(self) -> None:
         super().setUp()
         self.th = copy.deepcopy(_THRESHOLDS)  # the committed digests, not the flat M1 ones
-        self.record = next(r for r in _THRESHOLDS["reprime_records"] if r["world"] == "A")
+        self.records = {n: [r for r in _THRESHOLDS["reprime_records"] if r["world"] == n] for n in WORLDS_A}
+        self.record = self.records["A"][-1]
 
-    def test_the_committed_digests_are_the_record(self) -> None:
-        committed = _THRESHOLDS["globals"]["worlds"]["A"]
+    def test_the_committed_digests_are_the_last_record(self) -> None:
         self.assertEqual(self.record["encoding"], "plain_v3_gsq")
-        for key in ("gen_sha", "file_sha256", "file_bytes"):
-            self.assertEqual(committed[key], self.record[key], key)
-        # `replaces` is the captured M1 world, so the flat run is still traceable.
-        self.assertEqual(self.record["replaces"]["file_sha256"], self.a["world_file_sha256"])
-        self.assertEqual(self.record["replaces"]["file_bytes"], self.a["file_bytes"])
+        captured = {"A": self.a, "T0": self.inputs["summary"]["worlds"]["T0"]}
+        for name, records in self.records.items():
+            committed = _THRESHOLDS["globals"]["worlds"][name]
+            for key in ("gen_sha", "file_sha256", "file_bytes", "generator_sources_sha256", "gaussian_layout_version"):
+                self.assertEqual(committed[key], records[-1][key], f"{name}.{key}")
+            # The records chain back to the captured M1 world, so every replaced digest is still traceable.
+            for older, newer in zip(records, records[1:]):
+                for key in ("gen_sha", "file_sha256", "file_bytes"):
+                    self.assertEqual(newer["replaces"][key], older[key], f"{name}.{key}")
+            self.assertEqual(records[0]["replaces"]["file_sha256"], captured[name]["world_file_sha256"])
+            self.assertEqual(records[0]["replaces"]["file_bytes"], captured[name]["file_bytes"])
 
     def test_the_flat_m1_world_is_invalid_against_the_gsq_digests(self) -> None:
         self.assert_entry("V2", fv.INVALID, "A.file_sha256")
@@ -768,6 +775,8 @@ class Reprime(_Case):
     def test_a_world_with_the_recorded_gsq_digests_passes_v2(self) -> None:
         self.a["world_file_sha256"] = self.record["file_sha256"]
         self.a["file_bytes"] = self.record["file_bytes"]
+        self.assert_entry("V2", fv.INVALID, "T0.file_sha256")
+        self.inputs["summary"]["worlds"]["T0"]["world_file_sha256"] = self.records["T0"][-1]["file_sha256"]
         self.assert_entry("V2", fv.PASS, "every world matches")
         self.a["file_bytes"] += 1
         self.assert_entry("V2", fv.INVALID, "A.file_bytes")

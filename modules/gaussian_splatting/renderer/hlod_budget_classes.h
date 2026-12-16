@@ -2,6 +2,7 @@
 #define GS_HLOD_BUDGET_CLASSES_H
 
 #include "gpu_sorting_constants.h"
+#include "hlod_route_policy.h"
 
 #include <cstdint>
 
@@ -409,6 +410,13 @@ inline uint64_t view_bytes_per_pixel(bool p_textures_measured, uint64_t p_textur
 	const uint64_t measured = sum / p_grid_pixels + (sum % p_grid_pixels != 0 ? 1u : 0u);
 	return measured < 1u ? 1u : (measured < VIEW_BYTES_PER_PIXEL_ESTIMATE ? measured : VIEW_BYTES_PER_PIXEL_ESTIMATE);
 }
+
+#ifdef TESTS_ENABLED
+// The brake's wait after its n-th refusal in a row (P-M6), by the name the route's tests use (hlod_route_policy.h).
+inline uint32_t brake_backoff_frames(uint32_t p_consecutive_brakes) {
+	return p_consecutive_brakes == 0 ? 0u : gs_hlod_route_policy::BRAKE_BACKOFF.wait(p_consecutive_brakes);
+}
+#endif
 
 // Pool hysteresis (P-M8): the streamed pool follows the world class only when that moved by more than 5 % of G, or when G
 // or the view size changed. A spawn at the boundary therefore leaves the page budget as it is.

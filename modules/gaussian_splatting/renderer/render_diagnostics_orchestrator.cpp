@@ -1898,6 +1898,11 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_repriced_refines"] = int64_t(resource_state.hlod_repriced_refines);
         stats["hlod_repriced_root_prime_usec_last"] = int64_t(resource_state.hlod_repriced_root_prime_usec_last);
         stats["hlod_repriced_root_prime_usec_max"] = int64_t(resource_state.hlod_repriced_root_prime_usec_max);
+        stats["hlod_view_need_refusals"] = int64_t(resource_state.hlod_view_need_refusals);
+        stats["hlod_view_need_refusal_usec_last"] = int64_t(resource_state.hlod_view_need_refusal_usec_last);
+        stats["hlod_view_need_refusal_usec_max"] = int64_t(resource_state.hlod_view_need_refusal_usec_max);
+        stats["hlod_view_need_refusal_usec_total"] = int64_t(resource_state.hlod_view_need_refusal_usec_total);
+        stats["hlod_scratch_sizes_released"] = int64_t(resource_state.hlod_scratch_sizes_released);
         stats["hlod_view_growth_repriced_frames"] = int64_t(resource_state.hlod_view_growth_repriced_frames);
         stats["hlod_brake_retry_skipped_frames"] = int64_t(resource_state.hlod_brake_retry_skipped_frames);
         stats["hlod_brake_retry_attempts"] = int64_t(resource_state.hlod_brake_retry_attempts);
@@ -2142,6 +2147,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         // latched-contract refusal of a publication with its site and the pending change (lifetime counts).
         stats["hlod_shadow_rows_commit_pending_refusals"] = int64_t(resource_state.hlod_shadow_rows_commit_pending_refusals);
         stats["hlod_shadow_rows_contract_refusals"] = int64_t(resource_state.hlod_shadow_rows_contract_refusals);
+        stats["hlod_shadow_rows_gave_way_frames"] = int64_t(resource_state.hlod_shadow_rows_gave_way_frames);
         stats["hlod_shadow_rows_contract_refusal_site"] = resource_state.hlod_shadow_rows_contract_refusal_site;
         stats["shadow_caster_rows_observed_server_frame"] = rows.observed_server_frame == UINT64_MAX ? int64_t(-1) : int64_t(rows.observed_server_frame);
         stats["shadow_caster_rows_server_frame"] = rows.synced_server_frame == UINT64_MAX ? int64_t(-1) : int64_t(rows.synced_server_frame);
@@ -2782,11 +2788,6 @@ GaussianSplatRenderer::MonitorStreamingSnapshot GaussianSplatRenderer::get_monit
 	Ref<VRAMBudgetRegulator> regulator = streaming_system->get_vram_regulator();
 	if (regulator.is_valid()) {
 		snapshot.lod_distance_multiplier = regulator->get_lod_distance_multiplier();
-	}
-
-	if (streaming_state.memory_stream.is_valid()) {
-		snapshot.memory_stream_valid = true;
-		snapshot.memory_stream_stats = streaming_state.memory_stream->get_stats();
 	}
 
 	return snapshot;

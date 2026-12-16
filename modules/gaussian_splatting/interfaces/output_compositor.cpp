@@ -530,8 +530,38 @@ bool OutputCompositor::get_hlod_scratch_byte_upper_bound(RenderingDevice *p_devi
     return true;
 }
 
-bool OutputCompositor::ensure_hlod_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_destination_format, const Size2i &p_extent) {
+uint32_t OutputCompositor::release_unused_hlod_scratch(RenderingDevice *p_device, gs_hlod_route_clock::ServerFrame p_now) {
+    if (!p_device || !p_now.is_set()) { return 0; }
+    LocalVector<uint64_t> unused;
+    uint64_t newest_id = 0;
+    for (const KeyValue<uint64_t, ViewportBlitScratch> &kv : viewport_blit_scratch) { newest_id = MAX(newest_id, kv.value.last_used_id); }
+    for (const KeyValue<uint64_t, ViewportBlitScratch> &kv : viewport_blit_scratch) {
+        if (kv.value.owner_device == p_device && kv.value.last_used_id != newest_id && kv.value.last_used_frame.is_set() &&
+                p_now.since(kv.value.last_used_frame) > 1u) {
+            unused.push_back(kv.key);
+        }
+    }
+    for (const uint64_t key : unused) {
+        _free_tracked_resource(p_device, viewport_blit_scratch[key].texture, TrackedResourceKind::Texture);
+        viewport_blit_scratch.erase(key);
+    }
+    return unused.size();
+}
+
+uint64_t OutputCompositor::get_hlod_scratch_bytes_for_extent(RenderingDevice *p_device, const Size2i &p_extent) const {
+    uint64_t bytes = 0;
+    for (const KeyValue<uint64_t, ViewportBlitScratch> &kv : viewport_blit_scratch) {
+        if (kv.value.owner_device != p_device || kv.value.extent != p_extent || !p_device->texture_is_valid(kv.value.texture)) { continue; }
+        const HlodScratchEntry *entry = hlod_scratch_live.getptr(kv.value.texture);
+        bytes += entry ? entry->bytes : 0u;
+    }
+    return bytes;
+}
+
+bool OutputCompositor::ensure_hlod_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_destination_format, const Size2i &p_extent,
+        gs_hlod_route_clock::ServerFrame p_server_frame) {
     if (!p_device || p_extent.x <= 0 || p_extent.y <= 0) { return false; }
+    viewport_blit_scratch_frame = p_server_frame;
     return _ensure_viewport_blit_scratch(p_device, p_destination_format, p_extent, nullptr).is_valid();
 }
 
@@ -557,6 +587,7 @@ RID OutputCompositor::_ensure_viewport_blit_scratch(RenderingDevice *p_device, c
                 existing->extent == p_extent && existing->format == canonical_format &&
                 p_device->texture_is_valid(existing->texture)) {
             existing->last_used_id = ++viewport_blit_scratch_next_id;
+            existing->last_used_frame = viewport_blit_scratch_frame;
             if (r_reused) {
                 *r_reused = true;
             }
@@ -651,6 +682,7 @@ RID OutputCompositor::_ensure_viewport_blit_scratch(RenderingDevice *p_device, c
     entry.format = canonical_format;
     entry.owner_device = p_device;
     entry.last_used_id = ++viewport_blit_scratch_next_id;
+    entry.last_used_frame = viewport_blit_scratch_frame;
     viewport_blit_scratch.insert(key, entry);
     return texture;
 }

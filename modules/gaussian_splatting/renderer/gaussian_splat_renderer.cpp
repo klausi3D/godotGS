@@ -1360,10 +1360,6 @@ void GaussianSplatRenderer::_teardown_resources() {
     if (streaming_state_ref.current_streaming_system.is_valid()) {
         streaming_state_ref.current_streaming_system.unref();
     }
-    if (streaming_state_ref.memory_stream.is_valid()) {
-        streaming_state_ref.memory_stream->shutdown();
-        streaming_state_ref.memory_stream.unref();
-    }
 
     _invalidate_static_chunk_caches(true);
 
@@ -2008,6 +2004,9 @@ void GaussianSplatRenderer::note_hlod_shadow_rows_contract_refusal(const String 
     // Once per RS frame: the first refusal stamps the frame, and the nested and outer publishers repeat it after that.
     if (hlod_shadow_colour_refused()) { return; }
     ++state.hlod_shadow_rows_contract_refusals;
+    // #1714: what made the publication change the contract can be known to the publication alone (the grid a larger view
+    // needs). The next latch would pass over it again and the world stayed dark for good.
+    state.hlod_shadow_rows_give_way = true;
     String detail = p_site;
     if (!state.has_hlod_prepared_bundle()) {
         detail += ":no_prepared_bundle";
@@ -2056,11 +2055,17 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     // #1545 forcing control, a runtime switch: latch over a pending rebuild, as before the fix.
     commit_before_latch = !(OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_SHADOW_LATCH_BEFORE_COMMIT") == "1");
 #endif
-    // A refused object's retry is a pending rebuild too, once a publication has found it due (hlod_admission_retry_deferred):
-    // taken after the latch it left the whole frame dark.
-    const bool retry_waits_for_rows = state.hlod_admission_retry_deferred && state.hlod_admission_retry.waiting();
-    if (commit_before_latch && state.has_hlod_prepared_bundle() && (retry_waits_for_rows ||
-            hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY)) {
+    // The last publication could not change the contract over latched rows (hlod_shadow_rows_give_way): this frame's can.
+    if (commit_before_latch && state.has_hlod_prepared_bundle() && state.hlod_shadow_rows_give_way) {
+        ++state.hlod_shadow_rows_commit_pending_refusals;
+        if (state.hlod_shadow_rows_gave_way_frame != live_server_frame()) {
+            state.hlod_shadow_rows_gave_way_frame = live_server_frame();
+            ++state.hlod_shadow_rows_gave_way_frames;
+        }
+        return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
+    }
+    if (commit_before_latch && state.has_hlod_prepared_bundle() &&
+            hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY) {
         ++state.hlod_shadow_rows_commit_pending_refusals;
         return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
     }
@@ -2956,9 +2961,6 @@ void GaussianSplatRenderer::_finish_skipped_scene_instance_frame(const StageMetr
     pipeline_stages->reset_render_state_for_frame();
     if (debug_state_orchestrator) {
         debug_state_orchestrator->store_stage_metrics(p_stage_metrics);
-    }
-    if (get_streaming_state().memory_stream.is_valid()) {
-        get_streaming_state().memory_stream->end_frame();
     }
     if (get_streaming_state().current_streaming_system.is_valid()) {
         get_streaming_state().current_streaming_system->end_frame();
@@ -3890,9 +3892,6 @@ void GaussianSplatRenderer::test_force_disable_streaming() {
     streaming_state.cached_streamed_sh_limits.clear();
     streaming_state.cached_streamed_index_lookup.clear();
     streaming_state.current_stream_gpu_buffer = RID();
-    if (streaming_state.memory_stream.is_valid()) {
-        streaming_state.memory_stream->shutdown();
-    }
 }
 
 void GaussianSplatRenderer::test_release_current_streaming_system() {
