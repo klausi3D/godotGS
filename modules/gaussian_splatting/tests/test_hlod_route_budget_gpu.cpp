@@ -1885,7 +1885,10 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // too, so A was dark for good and B gained nothing. B alone is refused, by name; the pool A draws from stays. With A drawn first
 // the pool is never touched. With B first, its first frame has no second size yet and gives the pool up once: A is back as soon as
 // the freed bytes are gone.
-// Mutations, red: the growth re-priced again; the pool of A priced for B again; no view ever fits (the case above this one).
+// The price of the root's pool follows the objects also when they come and go in place, without a rebuild of the pool: a stale
+// one would keep a view refused that fits once an object is gone.
+// Mutations, red: the growth re-priced again; the pool of A priced for B again; no view ever fits (the case above this one); the
+// price not noted by the refresh in place.
 TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a second view the root does not fit beside is refused alone, and the view that draws keeps its pool") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_hopeless_view_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
@@ -1967,6 +1970,42 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 			CHECK_MESSAGE(state.hlod_view_growth_repriced_frames - repriced <= 1u, arm.name, ": the pool was given up ", state.hlod_view_growth_repriced_frames - repriced, " times");
 		}
 	}
+	// Objects in place.
+	Scene scene(false, true);
+	scene.add_world(paged);
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("objects in place: no renderer"); return; }
+	const auto &state = renderer->get_resource_state();
+	View view(target);
+	ScopedSetting budget(BUDGET_KEY, BUDGET_MB);
+	const auto settle = [&](bool p_object) {
+		int settled = 0;
+		return TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			if (target.clear_to_black()) { renderer->render_scene_instance(&view.render); }
+			advance_device_frame();
+			const bool now = state.hlod_streaming && state.hlod_world_draw_records > 0 && (state.hlod_instance_region.records > 0) == p_object &&
+					state.hlod_route_ledger.retiring_bytes() == 0;
+			settled = now ? settled + 1 : 0;
+			return settled >= 8;
+		}).ready();
+	};
+	if (!settle(false)) { FAIL("objects in place: the world never settled (reason ", state.hlod_reason, ")"); return; }
+	const HlodNodeStreamer *streamer = state.hlod_streamer.ptr();
+	const uint64_t before = state.hlod_root_pool_bytes;
+	scene.add_object();
+	if (!settle(true)) { FAIL("objects in place: the object never arrived (reason ", state.hlod_reason, ")"); return; }
+	const uint64_t with_object = state.hlod_root_pool_bytes;
+	const uint64_t object_bytes = state.hlod_instance_region.records * (state.hlod_relative.quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian));
+	scene.parent->remove_child(scene.object);
+	memdelete(scene.object);
+	scene.object = nullptr;
+	if (!settle(false)) { FAIL("objects in place: the object never left (reason ", state.hlod_reason, ")"); return; }
+	MESSAGE("objects in place: the root's pool ", before, " -> ", with_object, " -> ", state.hlod_root_pool_bytes, " bytes, the object ", object_bytes);
+	REQUIRE_MESSAGE((before > 0 && object_bytes > 0), "forcing premise: no root price or no object bytes");
+	REQUIRE_MESSAGE(state.hlod_streamer.ptr() == streamer, "forcing premise: the pool was rebuilt, the object did not come and go in place");
+	CHECK_MESSAGE(with_object >= before + object_bytes, "the root's pool was not priced with the object");
+	CHECK_MESSAGE(state.hlod_root_pool_bytes + object_bytes <= with_object, "the root's pool is still priced with the object that left");
 }
 
 // #1716: the one refinement of a re-priced pool meets a resize. The grid the larger view needs came into the refinement's

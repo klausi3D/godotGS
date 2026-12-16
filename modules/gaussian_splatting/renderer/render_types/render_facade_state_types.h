@@ -439,8 +439,8 @@ struct ResourceState {
     gs_hlod_route_clock::ServerFrame hlod_requested_view_server_frame;
     uint64_t hlod_route_multi_view_frames = 0;
     gs_hlod_route_clock::ServerFrame hlod_two_view_sizes_frame; // The last server frame that asked for two sizes.
-    // The smallest pool of this world (the root's pages) as the last streamed attempt priced it, without the fixed scratch, and
-    // the splat capacity it was priced for: whether a view fits next to it is then known before a pool is given up for the view.
+    // The smallest pool of this world (the root's pages) with the objects it holds now, without the fixed scratch, and the
+    // splat capacity it was priced for (hlod_note_root_pool): whether a view fits next to it is then known before a pool is given up for the view.
     uint64_t hlod_root_pool_world = 0, hlod_root_pool_bytes = 0, hlod_root_pool_atlas_bytes = 0;
     uint32_t hlod_root_pool_capacity = 0;
     uint64_t hlod_view_growth_refused_frames = 0; // Growths not re-priced for: the root does not fit next to that view.

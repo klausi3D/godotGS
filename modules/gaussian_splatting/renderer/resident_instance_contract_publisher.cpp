@@ -1541,6 +1541,24 @@ uint64_t hlod_bundle_bytes(const GaussianSplatHlodRuntimeData &p_data, bool p_re
     return hlod_bundle_bytes(world, p_relative, p_quantized, p_capacity, p_rows, p_region, p_atlas_records);
 }
 
+// The smallest streamed pool of this world with these rows and objects (hlod_root_fits_beside): the root's pages, the bundle's
+// tables and the per-record scratch, without the fixed scratch. Noted where the region's contract changes: by a streamed attempt
+// and by the refresh in place.
+void hlod_note_root_pool(GaussianRenderFacadeState::ResourceState &r_state, const GaussianSplatHlodRuntimeData &p_data, bool p_quantized, uint32_t p_capacity,
+        uint32_t p_rows, const gs_hlod_bundle::InstanceRegion &p_region) {
+    static constexpr uint64_t PAGE = GaussianSplatHlodRuntimeData::DEFAULT_PAGE_SPLATS;
+    const uint64_t stride = p_quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian);
+    const uint64_t root_records = (uint64_t(p_data.nodes[0].topology.payload_count) + PAGE - 1u) / PAGE * PAGE;
+    uint64_t scratch_fixed = 0, scratch_per_record = 0;
+    TileRenderer::get_hlod_scratch_reservation(p_capacity, scratch_fixed, scratch_per_record);
+    r_state.hlod_root_pool_world = uint64_t(p_data.get_instance_id());
+    r_state.hlod_root_pool_capacity = p_capacity;
+    r_state.hlod_root_pool_atlas_bytes = (root_records + p_region.records) * stride;
+    // The reserved tail is optional: the smallest pool holds the objects' records only.
+    r_state.hlod_root_pool_bytes = hlod_bundle_bytes(p_data, true, p_quantized, p_capacity, p_rows, p_region, uint32_t(root_records)) -
+            (MAX(p_region.records, p_region.reserved_records) - p_region.records) * stride + (root_records + p_region.records) * scratch_per_record;
+}
+
 // PR1b: the node assets of an HLOD bundle, packed once on the CPU (region-local addresses) and placed after the world by
 // hlod_build_bundle(). Positions are asset-local in both bundles (the relative frame takes T - camera per draw, the
 // canonical frame the row's T), so the same records serve the canonical and the relative bundle.
@@ -2750,6 +2768,7 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
         state.hlod_instance_row_keys = keys;
         state.hlod_instance_rows = rows.count();
         state.hlod_relative_capacity = capacity;
+        hlod_note_root_pool(state, *input.ptr(), quantized, capacity, rows.count(), payload.region);
         hlod_latch_splat_reserve(capacity, reserve_key); // PR-11a-3c2: a need that outgrew the reserve raises it.
         clear_max_splats_refusal_latch(); // The object set changed: a refused max_splats may fit now.
         state.hlod_instance_generation = row_generation;
@@ -4867,11 +4886,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             const uint64_t root_pages_min = (uint64_t(served->nodes[0].topology.payload_count) + stream_config.page_splats - 1) / stream_config.page_splats;
             scratch_fixed = tile_renderer_state.renderer->get_hlod_scratch_fixed_growth_bytes(relative_capacity,
                     hlod_smallest_pool_packs(*served.ptr(), pipeline_features_effective.enable_packed_stage_data, stream_config.page_splats, region.records));
-            state.hlod_root_pool_world = uint64_t(input->get_instance_id());
-            state.hlod_root_pool_capacity = relative_capacity;
-            state.hlod_root_pool_atlas_bytes = (root_pages_min * stream_config.page_splats + region.records) * record_stride;
-            state.hlod_root_pool_bytes = fixed_bytes + root_pages_min * (stream_config.page_splats * (record_stride + scratch_per_record) + page_bookkeeping_bytes) +
-                    region.records * scratch_per_record;
+            hlod_note_root_pool(state, *input.ptr(), quantized, relative_capacity, row_count, region);
             // #1716: no room for the root next to what the requested view still allocates, but room without it: the view is what
             // does not fit, not the root. Refused by name before anything is built, and not a brake: a brake waits longer and
             // longer, this calculation is repeated by the next attempt, so bytes that still retire, a smaller view or a larger G
