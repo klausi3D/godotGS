@@ -17,7 +17,8 @@ namespace gs_hlod_runtime {
 // n + edge + q, with the area term q = footprint x f^2 x w x <1 / d^2> / s^2 (the footprint is the baked sum of a x b in m^2).
 // The bake stores no sum of a + b. For n equal square splats the edge term is exactly 2 sqrt(n q); a spread of sizes
 // lowers it (Cauchy: sum sqrt(a b) / s <= sqrt(n q)), elongated splats raise it, and a frustum that cuts the node lowers
-// all three terms. The factor is therefore empirical: 0.5 was chosen over 0 and 1 against measured records (#1734).
+// all three terms. The factor is therefore empirical, between 0 and that 2: 1 keeps the estimate at 0.8 times the measured
+// records or more, which 0.5 did not (ADR 6.5 has the data, #1734).
 //
 // Distance. <1 / d^2> is the mean of 1 / d^2 over the node's bounding ball (splats spread evenly in the ball), not 1 / d^2
 // of its near surface: a camera inside or next to the ball is near a few of the splats, not near all of them. It is
@@ -31,7 +32,7 @@ namespace gs_hlod_runtime {
 // It is the same for every node of the view. Without it a wide view got up to 1.36 times the records it was admitted for.
 //
 // This is an estimate, not an upper bound: kRecordAdmissionFactor is the margin and the overflow counters the tripwire.
-constexpr double kRecordEdgeFactor = 0.5;
+constexpr double kRecordEdgeFactor = 1.0;
 constexpr double kRecordMinRadius = 1.0e-6; // Metres; keeps a node of radius 0 finite with the camera on it.
 inline double mean_inverse_square_distance(double p_center_distance, double p_radius) {
 	const double radius = p_radius > kRecordMinRadius ? p_radius : kRecordMinRadius;
