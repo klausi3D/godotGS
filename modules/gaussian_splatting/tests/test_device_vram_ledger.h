@@ -226,42 +226,43 @@ TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][HlodBudgetClasses] whole and
 // The retire predicate (plan B11) and the route-owned ledger's accounting; N-c3-3 checks the predicate against the device.
 TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][RouteOwnedLedger] freed bytes retire for the frame delay, and the peak holds them") {
     using R = RouteOwnedLedger;
-    CHECK_FALSE(R::retire_expired(10, 10, 3));
-    CHECK_FALSE(R::retire_expired(10, 12, 3));
-    CHECK(R::retire_expired(10, 13, 3));
-    CHECK_FALSE(R::retire_expired(10, 9, 3)); // An index behind the stamp never expires.
+    using F = gs_hlod_route_clock::DeviceFrame;
+    CHECK_FALSE(R::retire_expired(F(10), F(10), 3));
+    CHECK_FALSE(R::retire_expired(F(10), F(12), 3));
+    CHECK(R::retire_expired(F(10), F(13), 3));
+    CHECK_FALSE(R::retire_expired(F(10), F(9), 3)); // An index behind the stamp never expires.
     R ledger;
-    ledger.observe(R::BUNDLE, 1000, 0, 10);
-    ledger.observe(R::SORT, 200, 0, 10);
+    ledger.observe(R::BUNDLE, 1000, 0, F(10));
+    ledger.observe(R::SORT, 200, 0, F(10));
     ledger.sample(1500);
     CHECK(ledger.total() == 1200);
     CHECK(ledger.peak_bytes() == 1200);
     CHECK(ledger.peak_foreign_bytes() == 300);
     // A reallocation of equal size: the live bytes do not move, the owner's freed counter does.
-    ledger.observe(R::SORT, 200, 200, 11);
+    ledger.observe(R::SORT, 200, 200, F(11));
     CHECK(ledger.live_bytes() == 1200);
     CHECK(ledger.retiring_bytes() == 200);
     // A release seen only as a drop of the live bytes.
-    ledger.observe(R::BUNDLE, 400, 0, 11);
+    ledger.observe(R::BUNDLE, 400, 0, F(11));
     CHECK(ledger.retiring_bytes() == 800);
     ledger.sample(0);
     CHECK(ledger.peak_bytes() == 1400);
     // The larger of the two, never both: a shrink of 600 reported as freed 1000 retires 1000.
-    ledger.observe(R::BUNDLE, 0, 1000, 11);
+    ledger.observe(R::BUNDLE, 0, 1000, F(11));
     CHECK(ledger.retiring_bytes() == 800 + 1000);
     // Expiry with the device's frame delay (3): index 13 is not enough for stamp 11, 14 is.
-    ledger.expire(13, 3);
+    ledger.expire(F(13), 3);
     CHECK(ledger.retiring_bytes() == 1800);
-    ledger.expire(14, 3);
+    ledger.expire(F(14), 3);
     CHECK(ledger.retiring_bytes() == 0);
     CHECK(ledger.total() == 200);
     // A counter below its last value is a reset, never a negative free.
-    ledger.observe(R::SORT, 200, 0, 15);
+    ledger.observe(R::SORT, 200, 0, F(15));
     CHECK(ledger.retiring_bytes() == 0);
     // More distinct stamps than entries fold the oldest into a later stamp (expires later, never earlier).
-    for (uint32_t i = 0; i < R::kMaxRetireEntries + 4; ++i) { ledger.retire_bytes(1, 100 + i); }
+    for (uint32_t i = 0; i < R::kMaxRetireEntries + 4; ++i) { ledger.retire_bytes(1, F(100 + i)); }
     CHECK(ledger.retiring_bytes() == R::kMaxRetireEntries + 4);
-    ledger.expire(100 + R::kMaxRetireEntries + 3, 1);
+    ledger.expire(F(100 + R::kMaxRetireEntries + 3), 1);
     CHECK(ledger.retiring_bytes() == 1);
     ledger.reset_peak();
     CHECK(ledger.peak_samples() == 0);
