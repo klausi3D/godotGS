@@ -12,6 +12,7 @@
 #include "../hlod_budget_classes.h"
 #include "../hlod_route_clock.h"
 #include "../hlod_route_exit.h"
+#include "../hlod_route_policy.h"
 #include "../hlod_node_streamer.h"
 #include "../hlod_cut_telemetry.h"
 #include "../hlod_world_instances.h"
@@ -152,18 +153,23 @@ struct ResourceState {
     // view. Published only once a drop-signal readback has completed (a zero without one is not evidence). Render thread.
     uint64_t silent_truncation_frames = 0;
     uint64_t truncation_signal_total = 0;
-    // PR-11a-3c1: the object admission at registration (renderer/hlod_budget_classes.h). The refused director asset ids, the
-    // director asset generation they were refused at, and the publication attempt from which they are tried again (review M2: a refusal is
-    // not held for the whole generation; it waits out the device's deferred frees, then backs off: hlod_admission_backoff_frames
-    // doubles on each refusal of a retry, up to HLOD_ADMISSION_BACKOFF_MAX_FRAMES, and resets when an admission succeeds).
+    // PR-11a-3c1: the object admission at registration (renderer/hlod_budget_classes.h). The refused director asset ids and
+    // their retry series (hlod_route_policy.h), whose fingerprint is the director asset generation alone. Review M2: a refusal
+    // is not held for the whole generation; it waits out the device's deferred frees, then backs off.
     // Admissions refused (cumulative), the last one's key and the admission's CPU time (last, max). Render thread, except the
     // refused instance keys (hlod_instance_admission_refused_keys), which get_hlod_instance_refusal() reads under
     // hlod_instance_refusal_mutex.
     LocalVector<uint64_t> hlod_admission_refused_assets;
-    uint64_t hlod_admission_refused_generation = 0;
-    gs_hlod_route_clock::RouteAttempt hlod_admission_retry_at;
-    uint32_t hlod_admission_backoff_frames = 0; // Length in publication attempts (hlod_route_clock.h).
-    bool hlod_admission_refusal_holding = false; // Cleared at a publication once hlod_admission_retry_at is reached.
+    gs_hlod_route_policy::RetrySeries hlod_admission_retry;
+#ifdef TESTS_ENABLED
+    // The names the route's tests read: references into the series, no state of their own.
+    const gs_hlod_route_clock::RouteAttempt &hlod_admission_retry_at = hlod_admission_retry.due();
+    const uint32_t &hlod_admission_backoff_frames = hlod_admission_retry.wait_length();
+    struct HlodSeriesWaiting {
+        const gs_hlod_route_policy::RetrySeries &series;
+        operator bool() const { return series.waiting(); }
+    } hlod_admission_refusal_holding{ hlod_admission_retry };
+#endif
     uint64_t hlod_object_admission_refusals = 0;
     String hlod_last_object_admission_refusal;
     uint64_t hlod_object_admission_usec_last = 0;
@@ -364,16 +370,15 @@ struct ResourceState {
     String hlod_budget_change_last_refusal;
     uint64_t hlod_budget_change_refusals = 0;
     uint64_t hlod_budget_readmissions = 0;
-    // The emergency brake's backoff and latch (P-M6): the cause and switches of the last brake, its streak, the publication
-    // attempt of the next candidate attempt (hlod_route_clock: a skipped renderer frame does not advance frame_counter), and
-    // what releases the latch early (snapshot, G, view, objects).
+    // The emergency brake's backoff (P-M6): the cause and switches of the last brake, and its retry series
+    // (hlod_route_policy.h), whose fingerprint is the snapshot, G, the requested view and the objects.
     gs_hlod_route_exit::BrakeCause hlod_last_brake_cause = gs_hlod_route_exit::BrakeCause::COUNT;
     bool hlod_last_brake_allow_hold = true;
     bool hlod_last_brake_allow_objects_only = true;
-    gs_hlod_route_exit::BrakeCause hlod_brake_latch_cause = gs_hlod_route_exit::BrakeCause::COUNT;
-    uint32_t hlod_brake_latch_streak = 0;
-    gs_hlod_route_clock::RouteAttempt hlod_brake_latch_retry_at;
-    uint64_t hlod_brake_latch_key = 0;
+    gs_hlod_route_policy::RetrySeries hlod_brake_retry;
+#ifdef TESTS_ENABLED
+    const uint32_t &hlod_brake_latch_streak = hlod_brake_retry.streak(); // The name the route's tests read.
+#endif
     // The publication attempts of this route: the clock of every wait above and of the pending candidate's poll.
     gs_hlod_route_clock::RouteClock hlod_route_clock;
     uint64_t hlod_brake_retry_skipped_frames = 0;
@@ -423,6 +428,9 @@ struct ResourceState {
     bool hlod_repriced_refine_open = false;
     uint64_t hlod_repriced_refine_retiring_bytes = 0;
     uint64_t hlod_repriced_refines = 0; // Refinement rebuilds started (render stats hlod_repriced_refines).
+    // A refinement whose price gives no larger pool builds nothing and waits this many device frames (0: not postponed yet).
+    uint32_t hlod_repriced_refine_wait = 0;
+    uint64_t hlod_repriced_refines_postponed = 0;
     uint64_t hlod_repriced_root_prime_usec_last = 0, hlod_repriced_root_prime_usec_max = 0; // Review P-M1: the synchronous root's cost.
     Vector2i hlod_requested_view_size; // Review P-H2: the size the last provisioned frame asked for (a backoff latch key).
     // Review H2 (PR #1677 round 1, scope): F prices one route view. A second view of another size provisioned in the same
@@ -430,6 +438,12 @@ struct ResourceState {
     // by name; multi-view pricing is a follow-up.
     gs_hlod_route_clock::ServerFrame hlod_requested_view_server_frame;
     uint64_t hlod_route_multi_view_frames = 0;
+    gs_hlod_route_clock::ServerFrame hlod_two_view_sizes_frame; // The last server frame that asked for two sizes.
+    // The smallest pool of this world (the root's pages) with the objects it holds now, without the fixed scratch, and the
+    // splat capacity it was priced for (hlod_note_root_pool): whether a view fits next to it is then known before a pool is given up for the view.
+    uint64_t hlod_root_pool_world = 0, hlod_root_pool_bytes = 0, hlod_root_pool_atlas_bytes = 0;
+    uint32_t hlod_root_pool_capacity = 0;
+    uint64_t hlod_view_growth_refused_frames = 0; // Growths not re-priced for: the root does not fit next to that view.
     // #1716: the largest view asked for in that server frame and in the one before it (zero: none). A pool is priced for it too,
     // so that a second, smaller view of the same frame does not spend the larger one's room.
     Vector2i hlod_largest_view_size, hlod_largest_view_size_before;
@@ -675,9 +689,14 @@ struct ResourceState {
     uint64_t hlod_shadow_rows_commit_pending_refusals = 0;
     uint64_t hlod_shadow_rows_contract_refusals = 0;
     // The next frame leaves its shadow rows unlatched, so that its publication can change the contract. Asked for by a
-    // publication that could not: refused over latched rows (#1714), or holding back a due admission retry. Cleared by the
-    // first publication whose rows are not latched, so no two frames in a row give way. Counted once per server frame.
+    // publication that could not: refused over latched rows (#1714), or holding back a due admission retry. It ends with the
+    // unlatched publication of the view that asked: another view's, earlier in the same frame, can find nothing to change. An
+    // admission retry is any publication's (view 0 x 0). It ends at the latest with the server frame that gave way
+    // (hlod_shadow_rows_give_way_frame, UINT64_MAX before), so no two frames in a row give way for one request.
     bool hlod_shadow_rows_give_way = false;
+    Vector2i hlod_shadow_rows_give_way_view;
+    uint64_t hlod_shadow_rows_give_way_frame = UINT64_MAX;
+    // Frames that gave way, counted once per server frame.
     uint64_t hlod_shadow_rows_gave_way_frame = UINT64_MAX;
     uint64_t hlod_shadow_rows_gave_way_frames = 0;
     String hlod_shadow_rows_contract_refusal_site;

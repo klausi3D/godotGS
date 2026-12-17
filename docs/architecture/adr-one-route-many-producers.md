@@ -1294,7 +1294,10 @@ no owner decision.
   (`hlod_objects_only_margin_refusals`, `hlod_objects_dark_frames`). Separate object and world
   bundles, which remove the trade-off, are a follow-up. A streamed view whose larger grid does not fit next to the pool is re-priced the
   same way with the grid's bytes counted (`hlod_view_growth_repriced_frames`): the pool shrinks
-  first, then the grid is allocated, never next to the old pool over `G`. A repeated hold during
+  first, then the grid is allocated, never next to the old pool over `G`. While two view sizes share
+  the route, a view whose grid has no room even next to the bare root is refused alone
+  (`hlod_view_growth_refused_frames`): the pool the other view draws from is neither released nor
+  priced for it. A repeated hold during
   the backoff draws like the first one.
 - **Backoff and latch.** Per brake cause, the next candidate attempt waits 1, 2, 4 ... 64 frames
   (`hlod_brake_retry_skipped_frames`). A change of snapshot, `G`, view size or object set, or a

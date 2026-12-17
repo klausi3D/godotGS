@@ -24,6 +24,7 @@
 #include "../renderer/pipeline_io_contracts.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_manager.h"
+#include "../core/gs_low_pass_compensation.h"
 #include "gs_test_setting_guard.h"
 
 namespace {
@@ -4659,6 +4660,87 @@ TEST_CASE("[GaussianSplatting][Sort][SHCache][RequiresGPU] Amortized SH cache hi
     }
     for (uint32_t phase = 0; phase < 4; ++phase) { CHECK_MESSAGE(phases[phase], "phase ", phase, " never ran"); }
     CHECK_MESSAGE(differing == 0u, differing, " of 8 static frames differ from the forced first frame");
+}
+
+// #1737: a splat below one pixel must not cover more than its own footprint. The integral of alpha * exp(-r^2 / 2v) over
+// the image is 2 pi alpha v. The raster draws v + l (l = 0.3 px^2) and cuts at tau = GS_RASTER_ALPHA_THRESHOLD, so a splat
+// with peak alpha' leaves 2 pi (alpha' - tau) (v + l). For sigma = 0.5 px, alpha = 0.9, tau = 1/255:
+//   the splat itself                      2 pi 0.9 0.25            = 1.4137 px
+//   compensated, alpha' = 0.9 v / (v + l)  2 pi (0.4091 - tau) 0.55 = 1.4002 px
+//   not compensated, alpha' = 0.9         2 pi (0.9 - tau) 0.55    = 3.0966 px
+// The row's flag comes from the host rule and the project mode, as for a scan without recorded training.
+TEST_CASE("[GaussianSplatting][Sort][LowPass][RequiresGPU] A scan's sub-pixel splats keep their energy by default, and the off mode draws them as before") {
+    RenderingDevice *rd = RenderingDevice::get_singleton();
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    if (!rd || !ps) { FAIL("low-pass energy test requires a rendering device and project settings"); return; }
+    ScopedTileCaptureManagerDevice manager_device(rd);
+    const StringName key("rendering/gaussian_splatting/rasterization/antialiasing_compensation");
+    struct RestoreSetting {
+        ProjectSettings *ps; StringName key; Variant saved;
+        ~RestoreSetting() { ps->set_setting(key, saved); }
+    } restore{ps, key, ps->get_setting(key)};
+    struct Owned {
+        RenderingDevice *rd; LocalVector<RID> rids;
+        ~Owned() { for (uint32_t i = rids.size(); i-- > 0;) { rd->free(rids[i]); } }
+        RID upload(const void *data, uint32_t size) {
+            Vector<uint8_t> bytes; if (bytes.resize(size) != OK) { return RID(); }
+            memcpy(bytes.ptrw(), data, size); RID value = rd->storage_buffer_create(size, bytes);
+            if (value.is_valid()) { rids.push_back(value); } return value;
+        }
+    } owned{rd, {}};
+    // Large, so that the splats stay within 8 degrees of the axis: farther out a sphere projects to a larger ellipse, and
+    // the sums above hold for a circle.
+    constexpr int width = 512, height = 512;
+    constexpr uint32_t count = 9; // 16 px apart, each at another sub-pixel phase.
+    Ref<TileRenderer> tile; tile.instantiate();
+    if (tile->initialize(rd, Vector2i(width, height), 16) != OK) { FAIL("low-pass energy tile init"); return; }
+    struct InstanceOwner {
+        RenderingDevice *rd; InstancePipelineTestInputs data;
+        ~InstanceOwner() { data.free(rd); }
+    } instances{rd, create_instance_pipeline_test_inputs(rd, count)};
+    if (!instances.data.is_valid()) { FAIL("low-pass energy instance buffers"); return; }
+    const float depth = 5.0f;
+    const float unit = depth * std::tan(Math::deg_to_rad(30.0f)) / (0.5f * height); // World size of one pixel (60 degrees).
+    PackedGaussian gaussians[count] = {};
+    uint32_t order[count] = {};
+    const Vector3 no_sh[21] = {};
+    for (uint32_t i = 0; i < count; ++i) {
+        order[i] = i;
+        Gaussian g = {};
+        g.position = Vector3((-64.0f + 16.0f * i + (i % 3) / 3.0f) * unit, ((i / 3) / 3.0f) * unit, -depth);
+        g.scale = Vector3(0.5f, 0.5f, 0.5f) * unit; g.rotation = Quaternion(); g.opacity = 0.9f;
+        g.sh_dc = Color(.5, .5, .5); g.normal = Vector3(0, 0, 1); g.brush_axes = Vector2(1, 1);
+        SHCompressionMetrics metrics;
+        pack_gaussian(g, gaussians[i], metrics, no_sh, 0u, 0u, 0u);
+    }
+    const RID atlas = owned.upload(gaussians, sizeof(gaussians));
+    const RID indices = owned.upload(order, sizeof(order));
+    if (!atlas.is_valid() || !indices.is_valid()) { FAIL("low-pass energy fixture buffers"); return; }
+    auto params = make_render_params(atlas, indices, count, width, height, 16);
+    bind_instance_pipeline_inputs(params, instances.data, count);
+    params.debug_show_performance_hud = false; params.enable_direct_lighting = false;
+    params.distance_cull_enabled = false; params.wind_enabled = false;
+    params.compute_raster_policy = GaussianSplatting::ComputeRasterPolicy::ForceOff;
+    auto energy = [&](const Variant &p_mode) {
+        ps->set_setting(key, p_mode);
+        InstanceDataGPU row = {};
+        row.rotation[3] = row.inv_rotation[3] = row.translation_scale[3] = 1;
+        row.params[0] = 1;
+        row.ids[1] = gs_low_pass::compensates(gs::settings::get_antialiasing_compensation_mode(ps), gs_low_pass::TRAINING_UNRECORDED, false)
+                ? GS_INSTANCE_FLAG_ANTIALIASED : 0u;
+        if (rd->buffer_update(instances.data.instance_buffer, 0, sizeof(row), &row) != OK) { return -1.0; }
+        ++params.frame_serial;
+        Vector<uint8_t> pixels;
+        if (!read_texture_pixels(rd, tile->render(rd, params), pixels) || pixels.size() != width * height * 4) { return -1.0; }
+        double sum = 0.0;
+        for (int i = 3; i < pixels.size(); i += 4) { sum += pixels[i] / 255.0; }
+        return sum / count;
+    };
+    const double compensated = energy(false); // The default, as an old project file stores it.
+    const double off = energy(2);
+    MESSAGE("energy per splat, px: compensated ", compensated, ", off ", off);
+    CHECK(std::abs(compensated - 1.4002) < 0.07);
+    CHECK(std::abs(off - 3.0966) < 0.16);
 }
 #endif
 
