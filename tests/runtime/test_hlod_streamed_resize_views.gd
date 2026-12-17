@@ -12,6 +12,9 @@ const STARTUP_MSEC := 40_000
 const STARTUP_MSEC_ARG := "--startup-msec="
 const MAIN := Vector2i(320, 180)
 const SPLATS := 120000
+# 7: streams under this budget, so a larger view has to shrink its pool.
+const BUDGET_SPLATS := 240000
+const BUDGET_MB := 128
 const PATH_FRAMES := 180
 # 4b: frames the smaller view has to draw again after an over-limit route (see its use).
 const RECOVERY_FRAMES := 24
@@ -137,6 +140,7 @@ func _frame() -> Dictionary:
 		"world_records": int(stats.get("hlod_world_draw_records", -1)),
 		"repriced": int(stats.get("hlod_frame_over_budget_repriced_frames", -1)),
 		"grid_releases": int(stats.get("hlod_repriced_grid_releases", -1)),
+		"scratch_released": int(stats.get("hlod_scratch_sizes_released", -1)),
 		"lit": _lit(get_root().get_texture().get_image()),
 		"sub_lit": 0,
 		"win": get_root().size,
@@ -193,17 +197,17 @@ func _all_drawn(rows: Array, label: String) -> bool:
 	return true
 
 
-func _build_world() -> GaussianSplatWorld:
+func _build_world(count := SPLATS) -> GaussianSplatWorld:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var data := GaussianData.new()
-	data.resize(SPLATS)
+	data.resize(count)
 	var positions := PackedVector3Array()
 	var scales := PackedVector3Array()
 	var rotations: Array[Quaternion] = []
 	var opacities := PackedFloat32Array()
 	var coefficients := PackedFloat32Array()
-	for i in range(SPLATS):
+	for i in range(count):
 		var p := Vector3(rng.randfn(0.0, 1.2), rng.randfn(0.0, 0.8), rng.randfn(0.0, 1.2))
 		# Dyadic positions: the HLOD exact-reconstruction check (hlod_center_reconstruction_not_exact) needs values the
 		# lattice represents exactly.
@@ -386,6 +390,9 @@ func _shadow_frame(view: SubViewport, node: GaussianSplatWorld3D) -> Dictionary:
 		"pages": int(stats.get("hlod_stream_pages_capacity", -1)),
 		"refused": int(stats.get("hlod_shadow_rows_contract_refusals", -1)),
 		"gave_way": int(stats.get("hlod_shadow_rows_gave_way_frames", -1)),
+		"repriced": int(stats.get("hlod_view_growth_repriced_frames", -1)),
+		"peak": int(stats.get("hlod_route_peak_bytes", -1)),
+		"splats": int(stats.get("hlod_selected_splats", -1)),
 	}
 
 
@@ -437,11 +444,8 @@ func _run_growth_under_shadow_light(world: GaussianSplatWorld, page_bytes: int) 
 	return true
 
 
-# The step of one arm: its measurements, or empty (and failed).
-func _growth_step(view: SubViewport, world: GaussianSplatWorld, casting: bool, arm: String, page_bytes: int) -> Dictionary:
-	const SMALL := Vector2i(640, 360)
-	const LARGE := Vector2i(960, 540)
-	const STABLE_FRAMES := 8
+# A camera, a lit floor with a shadow light, and the world, in `view`'s own World3D.
+func _growth_scene(view: SubViewport, world: GaussianSplatWorld, casting: bool) -> GaussianSplatWorld3D:
 	var camera := Camera3D.new()
 	camera.fov = 70.0
 	camera.near = 0.1
@@ -471,6 +475,15 @@ func _growth_step(view: SubViewport, world: GaussianSplatWorld, casting: bool, a
 	view.add_child(node)
 	node.set_cast_shadow(casting)
 	node.apply_world()
+	return node
+
+
+# The step of one arm: its measurements, or empty (and failed).
+func _growth_step(view: SubViewport, world: GaussianSplatWorld, casting: bool, arm: String, page_bytes: int) -> Dictionary:
+	const SMALL := Vector2i(640, 360)
+	const LARGE := Vector2i(960, 540)
+	const STABLE_FRAMES := 8
+	var node := _growth_scene(view, world, casting)
 	var wide := await _settle_shadow(view, node, LARGE, arm + ", larger view without a limit")
 	if wide.is_empty():
 		return {}
@@ -531,6 +544,167 @@ func _growth_step(view: SubViewport, world: GaussianSplatWorld, casting: bool, a
 	return {"frames": frames, "dark": dark, "last_dark": last_dark, "shadow_frames": shadow_frames, "shadow_ratio": row["ratio"], "pages_before": small["pages"],
 		"pages": row["pages"], "owned": row["owned"], "limit": limit, "refused": int(row["refused"]) - int(small["refused"]),
 		"gave_way": int(row["gave_way"]) - int(small["gave_way"])}
+
+
+# The splats the world selects once its streamer has loaded all it wants; -1 (and failed) when the deadline came first. Workers load
+# the nodes, so no frame count shows that: for 10 drawn frames in a row nothing loads, is in flight, retires, is requested or is
+# uploaded, and the cut stays the same.
+func _settled_cut(view: SubViewport, node: GaussianSplatWorld3D, label: String) -> int:
+	const BUSY := ["hlod_stream_loading_nodes", "hlod_stream_pages_in_flight", "hlod_stream_pages_retiring", "hlod_stream_requested_this_frame", "hlod_stream_uploaded_this_frame"]
+	var idle := 0
+	var frames := 0
+	var splats := -1
+	var busy := {}
+	while idle < 10:
+		var row := await _shadow_frame(view, node)
+		frames += 1
+		var stats := node.get_renderer().get_render_stats()
+		busy = {}
+		for key in BUSY:
+			var value := int(stats.get(key, -1)) # A stat that is missing is not idle.
+			if value != 0:
+				busy[key] = value
+		var same := int(row["splats"]) == splats
+		splats = int(row["splats"])
+		idle = idle + 1 if bool(row["drawn"]) and splats > 0 and same and busy.is_empty() else 0
+		if not _check(Time.get_ticks_msec() < _deadline, "%s: the streamer was not idle before the deadline (%d splats, %s, reason %s)" % [label, splats, busy, row["reason"]]):
+			return -1
+	_metrics["settled_cut_frames_max"] = maxi(int(_metrics.get("settled_cut_frames_max", 0)), frames)
+	return splats
+
+
+# The splats a world selects when it starts at `size`, in a World3D of its own; -1 (and failed) when it never drew.
+func _fresh_cut(world: GaussianSplatWorld, casting: bool, size: Vector2i, arm: String) -> int:
+	var view := SubViewport.new()
+	view.own_world_3d = true
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	view.msaa_3d = Viewport.MSAA_DISABLED
+	view.size = size
+	get_root().add_child(view)
+	var node := _growth_scene(view, world, casting)
+	var row := await _settle_shadow(view, node, size, arm + ", fresh start at the larger size")
+	if row.is_empty():
+		return -1
+	var splats := await _settled_cut(view, node, arm + ", fresh start at the larger size")
+	view.queue_free()
+	await process_frame
+	if splats < 0 or not _check(bool(row["streaming"]), "%s: forcing premise: the fresh start does not stream (%s)" % [arm, row]):
+		return -1
+	return splats
+
+
+# #1716: the view grows, shrinks, grows again and is dragged, under one byte limit. The pool was priced without what the larger view
+# still allocates (its grid, its compositor scratch, the projection buffer a resize releases), once its re-pricing had released the
+# bundle or, under the project's route budget alone, from the first step on: the world stayed dark for good. `budget_mb` 0: the
+# tight limit of 4a under the 16 MB atlas override. Otherwise only the project's route budget, G as a project has it.
+# - After the last size change the world is back within 7 frames, 8 under a shadow light (#1714's refused frame). A re-pricing
+#   releases the bundle and brakes; the brake retries after 1, 2 and 4 attempts, so 1, 3 and 7 frames later, and the released
+#   bytes are gone after the frame delay + 1 (at most 4): the third retry at the latest finds the room.
+# - One re-pricing at most belongs to the last size: the pool built after it leaves this size its room. Two under a shadow light:
+#   the attempt that is refused over the fixed shadow rows has counted its re-pricing already, and the next frame repeats it.
+# - The route's bytes stay under the limit at every one of the route's own measurements, not only between frames.
+# The dark frames DURING a drag are reported, not bounded.
+func _run_growth_sequence(world: GaussianSplatWorld, page_bytes: int, budget_mb: int) -> bool:
+	const SMALL := Vector2i(640, 360)
+	const LARGE := Vector2i(960, 540)
+	const STEP_FRAMES := 40
+	const DRAG_FRAMES := 60
+	const RETURN_FRAMES := 7
+	var report := {}
+	for casting in [false, true]:
+		var arm := "%s, %s cast_shadow" % ["16 MB atlas" if budget_mb == 0 else "route budget %d MB" % budget_mb, "with" if casting else "without"]
+		var view := SubViewport.new()
+		view.own_world_3d = true
+		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		view.msaa_3d = Viewport.MSAA_DISABLED
+		view.size = SMALL
+		get_root().add_child(view)
+		var node := _growth_scene(view, world, casting)
+		var limit := budget_mb * 1024 * 1024
+		var wide_owned := 0
+		var fresh_splats := -1
+		if budget_mb > 0:
+			fresh_splats = await _fresh_cut(world, casting, LARGE, arm)
+			if fresh_splats < 0:
+				return false
+		if budget_mb == 0:
+			var wide := await _settle_shadow(view, node, LARGE, arm + ", larger view without a limit")
+			if wide.is_empty():
+				return false
+			wide_owned = int(wide["owned"])
+		var small := await _settle_shadow(view, node, SMALL, arm + ", small view")
+		if small.is_empty():
+			return false
+		if not _check(bool(small["streaming"]), "%s: forcing premise: the world does not stream" % arm):
+			return false
+		var renderer := node.get_renderer()
+		if budget_mb == 0:
+			limit = maxi(int(small["owned"]) + 512 * 1024, wide_owned - int(small["pages"]) * page_bytes / 2)
+			if not _check(limit < wide_owned, "%s: forcing premise: the limit %d holds the larger view with its whole pool (%d)" % [arm, limit, wide_owned]):
+				return false
+			renderer.test_set_hlod_route_limit_override(limit)
+		renderer.test_reset_hlod_route_peak()
+		var steps: Array = []
+		for step in ["grow", "shrink", "grow again", "shrink again", "drag"]:
+			var drag_dark := 0
+			var row: Dictionary = {}
+			if step == "drag":
+				for i in range(1, DRAG_FRAMES):
+					view.size = SMALL + (LARGE - SMALL) * i / DRAG_FRAMES
+					row = await _shadow_frame(view, node)
+					drag_dark += 0 if bool(row["drawn"]) else 1
+			var repriced := int(node.get_renderer().get_render_stats().get("hlod_view_growth_repriced_frames", -1))
+			if not _check(repriced >= 0, "%s: no hlod_view_growth_repriced_frames" % arm):
+				return false
+			view.size = SMALL if str(step).begins_with("shrink") else LARGE
+			var dark := 0
+			var last_dark := -1
+			var first_pages := 0 # Of the pool that ended the darkness.
+			for i in range(STEP_FRAMES):
+				row = await _shadow_frame(view, node)
+				if bool(row["drawn"]) and last_dark >= 0 and first_pages == 0:
+					first_pages = int(row["pages"])
+				if not _check(Time.get_ticks_msec() < _deadline, "%s, %s: deadline" % [arm, step]):
+					return false
+				if not bool(row["drawn"]):
+					dark += 1
+					last_dark = i
+			repriced = int(row["repriced"]) - repriced
+			var over := int(row["peak"]) - limit
+			steps.append({"step": step, "dark": dark, "last_dark": last_dark, "drag_dark": drag_dark, "repriced": repriced, "first_pages": first_pages, "pages": row["pages"], "splats": row["splats"], "fresh_splats": fresh_splats,
+				"peak_over_limit": over, "shadow_ratio": row["ratio"]})
+			report[arm] = steps
+			_metrics["view_growth_%d" % budget_mb] = report
+			if step == "grow" and not _check(repriced > 0, "%s: forcing premise: the first step did not re-price the pool" % arm):
+				return false
+			if not _check(last_dark < RETURN_FRAMES + int(casting), "%s, %s: the world did not return (dark %d of %d, last %d, reason %s)" % [arm, step, dark, STEP_FRAMES, last_dark, row["reason"]]):
+				return false
+			if not _check(repriced <= 1 + int(casting), "%s, %s: %d re-pricings after the last size change" % [arm, step, repriced]):
+				return false
+			if not _check(int(row["peak"]) > 0 and over <= 0, "%s, %s: route peak %d over the limit %d" % [arm, step, row["peak"], limit]):
+				return false
+			# The same view under the same budget: a world that was enlarged is not coarser than one started at that size.
+			# Both cuts are taken once their streamer is idle; the return within a few frames is checked above on its own.
+			if budget_mb > 0 and view.size == LARGE:
+				var splats := await _settled_cut(view, node, "%s, %s" % [arm, step])
+				if splats < 0:
+					return false
+				steps[-1]["splats"] = splats
+				if not _check(splats == fresh_splats, "%s, %s: the cut has %d splats, %d after a fresh start at this size" % [arm, step, splats, fresh_splats]):
+					return false
+			if not _check((float(row["ratio"]) < SHADOW_RATIO_MAX) == casting, "%s, %s: floor shadow ratio %f" % [arm, step, row["ratio"]]):
+				return false
+		var released := int(renderer.get_render_stats().get("hlod_scratch_sizes_released", -1))
+		if not _check(released > 0, "%s: no compositor scratch of an old size was released (%d)" % [arm, released]):
+			return false
+		# Under the project's budget the first step's pool is built while most of the old one still retires. It is refined once
+		# that is gone, without another dark frame (bounded above): the world may not stay at that pool's detail.
+		if budget_mb > 0 and not _check(int(steps[0]["pages"]) > int(steps[0]["first_pages"]), "%s: the pool built beside the retiring one was never refined (%d pages)" % [arm, steps[0]["pages"]]):
+			return false
+		renderer.test_set_hlod_route_limit_override(0)
+		view.queue_free()
+		await process_frame
+	return true
 
 
 # Pumps until both views draw for 5 consecutive frames, bound by the scenario deadline (each sample checked).
@@ -713,6 +887,12 @@ func _run() -> void:
 		return
 	if not _check(int(rows[-1]["refused_views"]) == baseline_refused, "A view was refused while both views fit (refused %d, baseline %d, last %s)" % [rows[-1]["refused_views"], baseline_refused, rows[-1]["last_refusal"]]):
 		return
+	# #1716: the compositor scratch of sizes no view uses any more is released at a size change, and two views of different sizes
+	# change the size twice per frame. Neither may lose its own: both were used in this frame or the one before.
+	# That the counter exists and counts is checked in the growth sequence, where sizes do go out of use.
+	if not _check(int(rows[-1]["scratch_released"]) == int(rows[0]["scratch_released"]),
+			"two views: compositor scratch was released while both draw (%d -> %d)" % [rows[0]["scratch_released"], rows[-1]["scratch_released"]]):
+		return
 	# 3b. ADR A7a: the two views are two owners of the one streamed tree. The main camera flies a path through the
 	# cloud while the second view stays: both draw every frame (no LOADING livelock), no drawn node is ever non-resident
 	# (H1), no node either view's latest cut draws is evicted by the other's requests, and both are served by shared-owner
@@ -847,6 +1027,18 @@ func _run() -> void:
 		return
 	# 5. The larger view of 4a under a shadow light the world casts into (#1714), in scenes of their own.
 	if not await _run_growth_under_shadow_light(world, page_bytes):
+		return
+	# 6. The view grows and shrinks repeatedly and is dragged (#1716).
+	if not await _run_growth_sequence(world, page_bytes, 0):
+		return
+	# 7. The same under the project's route budget alone, without the atlas override and without a test limit. A larger world: the
+	# one above fits such a budget as a whole.
+	ProjectSettings.set_setting("rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 0)
+	ProjectSettings.set_setting("rendering/gaussian_splatting/hlod/route_vram_budget_mb", BUDGET_MB)
+	var budget_world := _build_world(BUDGET_SPLATS)
+	if not _check(budget_world != null, "Synthetic HLOD bake failed (larger world)"):
+		return
+	if not await _run_growth_sequence(budget_world, page_bytes, BUDGET_MB):
 		return
 	if not _check(Time.get_ticks_msec() < _deadline, "Proof completed after its deadline"):
 		return

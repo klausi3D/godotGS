@@ -1898,6 +1898,11 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_repriced_refines"] = int64_t(resource_state.hlod_repriced_refines);
         stats["hlod_repriced_root_prime_usec_last"] = int64_t(resource_state.hlod_repriced_root_prime_usec_last);
         stats["hlod_repriced_root_prime_usec_max"] = int64_t(resource_state.hlod_repriced_root_prime_usec_max);
+        stats["hlod_view_need_refusals"] = int64_t(resource_state.hlod_view_need_refusals);
+        stats["hlod_view_need_refusal_usec_last"] = int64_t(resource_state.hlod_view_need_refusal_usec_last);
+        stats["hlod_view_need_refusal_usec_max"] = int64_t(resource_state.hlod_view_need_refusal_usec_max);
+        stats["hlod_view_need_refusal_usec_total"] = int64_t(resource_state.hlod_view_need_refusal_usec_total);
+        stats["hlod_scratch_sizes_released"] = int64_t(resource_state.hlod_scratch_sizes_released);
         stats["hlod_view_growth_repriced_frames"] = int64_t(resource_state.hlod_view_growth_repriced_frames);
         stats["hlod_brake_retry_skipped_frames"] = int64_t(resource_state.hlod_brake_retry_skipped_frames);
         stats["hlod_brake_retry_attempts"] = int64_t(resource_state.hlod_brake_retry_attempts);

@@ -4259,7 +4259,7 @@ void TileRenderer::get_hlod_scratch_reservation(uint32_t p_visible, uint64_t &r_
     r_bytes_per_record = sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) * GaussianSplatting::TILE_SH_CACHE_GROWTH_SLACK_PERCENT / 100u;
 }
 
-uint64_t TileRenderer::get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_unpacked) const {
+uint64_t TileRenderer::get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_may_pack, uint64_t *r_projection) const {
     uint64_t fixed = 0, per_record = 0;
     get_hlod_scratch_reservation(p_visible, fixed, per_record);
     const uint32_t required = MAX<uint32_t>(p_visible, 1u);
@@ -4268,11 +4268,13 @@ uint64_t TileRenderer::get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, b
     const uint64_t projection = projection_capacity * TileProjectionLayout::STRIDE_FULL;
     const uint64_t visibility = uint64_t(p_visible) * sizeof(uint32_t);
     uint64_t growth = fixed;
+    if (r_projection) { *r_projection = projection; }
     // prepare_hlod_scratch() reallocates the projection buffer when it is smaller or when the layout changes; held unpacked at
     // the full stride and staying unpacked, it is kept.
-    if (p_unpacked && !render_settings.enable_packed_stage_data && projection_buffers.projection_buffer.is_valid() &&
+    if (!p_may_pack && !render_settings.enable_packed_stage_data && projection_buffers.projection_buffer.is_valid() &&
             uint64_t(projection_buffers.projection_buffer_size) >= projection) {
         growth -= projection;
+        if (r_projection) { *r_projection = 0; }
     }
     if (subpixel_visibility_buffers.subpixel_visibility_buffer.is_valid() &&
             uint64_t(subpixel_visibility_buffers.subpixel_visibility_size) >= visibility) {
@@ -4289,7 +4291,7 @@ bool TileRenderer::_plan_hlod_scratch(const RenderParams &p_params, HlodScratchP
     const uint32_t total = p_params.total_gaussians;
     const uint32_t visible = p_params.max_visible_splats;
     if (total == 0 || visible == 0) { return false; }
-    r_plan.packed = p_params.request_packed_stage_data && total <= UINT16_MAX;
+    r_plan.packed = hlod_scratch_packs(p_params.request_packed_stage_data, total);
     r_plan.sh = p_params.request_sh_amortization && p_params.sh_amortization_divisor > 1u && total > 0;
     r_plan.divisor = r_plan.sh ? p_params.sh_amortization_divisor : 1u;
     r_plan.packed_changed = render_settings.enable_packed_stage_data != r_plan.packed;
@@ -4349,7 +4351,17 @@ bool TileRenderer::prepare_hlod_scratch(const RenderParams &p_params, uint64_t p
     const uint64_t sh_bytes = plan.sh_bytes;
     const uint64_t visibility_bytes = plan.visibility_bytes;
     // The caller rechecks the actual ledger before publishing the cut.
-    if (plan.extra > p_headroom) { return false; }
+    if (plan.extra > p_headroom) {
+        // #1716: the layout was switched while a pool that left no room for a second projection buffer draws. The buffer of the
+        // old layout serves no frame any more: released, its bytes retire and a later frame allocates the new one within the
+        // headroom. Kept, the same refusal would repeat for good.
+        const uint64_t held = get_hlod_projection_live_bytes();
+        if (packed_changed && held > 0 && plan.extra - p_headroom <= held) {
+            projection_buffers.release(_get_resource_device());
+            _invalidate_descriptor_cache();
+        }
+        return false;
+    }
     struct ScratchPreparationGuard {
         bool &active;
         explicit ScratchPreparationGuard(bool &p_active) : active(p_active) { active = true; }
