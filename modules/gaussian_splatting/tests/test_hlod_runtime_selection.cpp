@@ -453,7 +453,7 @@ TEST_CASE("[GaussianSplatting][HLOD] runtime cut keeps refinement hysteresis for
 	history.invalidate();
 	CHECK(history.select(data, r).selected_count == 1); // Cold start in the band: no hysteresis, root stays.
 }
-// The record estimate (estimate_overlap_records): tile coverage n + sqrt(n q) + q with q = footprint x f^2 x w x <1 / d^2> / tile
+// The record estimate (estimate_overlap_records): tile coverage n + 1.25 sqrt(n q) + q with q = footprint x f^2 x w x <1 / d^2> / tile
 // area (w: the view angle factor, 1 in this fixture, which has no frustum), the mean taken over the node's bounding ball. A camera inside the ball must get a finite estimate: an unbounded one admits no
 // frontier, so a world with no canonical route (V4 paged, streamed) draws nothing for good (#1734 is the milder form: estimates 10
 // to 17 times the measured records stopped the cut at 7 nodes). Expected values are hard-coded from a numeric integration of
@@ -483,9 +483,9 @@ TEST_CASE("[GaussianSplatting][HLOD] runtime cut admits a frontier when the came
 	auto cut = history.select(data, r);
 	CHECK(cut.status == gs_hlod_runtime::CutHistory::COMPLETE);
 	CHECK(cut.selected_count == 4); // The leaves: the quality rule refines everything at distance 0.
-	CHECK(cut.estimated_records == doctest::Approx(52.070508)); // <1 / d^2> = 3 / 25: each leaf is 13.017627.
-	// A genuinely over-budget view stays refused: 80 percent of 12 = 9.6 is below every node (9.749362, 9.749362, 13.017627).
-	r.record_budget = 12;
+	CHECK(cut.estimated_records == doctest::Approx(56.400635)); // <1 / d^2> = 3 / 25: each leaf is 14.100159.
+	// A genuinely over-budget view stays refused: 80 percent of 13 = 10.4 is below every node (10.514828, 10.514828, 14.100159).
+	r.record_budget = 13;
 	CHECK(history.select(data, r).status == gs_hlod_runtime::CutHistory::BOOTSTRAP_INFEASIBLE);
 }
 TEST_CASE("[GaussianSplatting][HLOD] runtime cut record estimate is finite, monotone towards a node, and exact outside, on the surface and inside") {
@@ -510,14 +510,14 @@ TEST_CASE("[GaussianSplatting][HLOD] runtime cut record estimate is finite, mono
 		CHECK(e > previous); // Strictly: there is no floor any more, inside the ball included.
 		previous = e;
 	}
-	CHECK(root_estimate(30.0f) == doctest::Approx(2.339102)); // Far outside.
-	CHECK(root_estimate(6.5f) == doctest::Approx(4.544347));
-	CHECK(root_estimate(6.25f) == doctest::Approx(4.724575));
-	CHECK(root_estimate(6.0f) == doctest::Approx(4.934148));
-	CHECK(root_estimate(5.5f) == doctest::Approx(5.486151)); // Just outside.
-	CHECK(root_estimate(5.0f) == doctest::Approx(6.508814)); // On the surface.
-	CHECK(root_estimate(4.0f) == doctest::Approx(8.149117)); // Strictly inside.
-	CHECK(root_estimate(0.0f) == doctest::Approx(9.749362)); // Centre.
+	CHECK(root_estimate(30.0f) == doctest::Approx(2.412966)); // Far outside.
+	CHECK(root_estimate(6.5f) == doctest::Approx(4.911229));
+	CHECK(root_estimate(6.25f) == doctest::Approx(5.109454));
+	CHECK(root_estimate(6.0f) == doctest::Approx(5.339333));
+	CHECK(root_estimate(5.5f) == doctest::Approx(5.942033)); // Just outside.
+	CHECK(root_estimate(5.0f) == doctest::Approx(7.050079)); // On the surface.
+	CHECK(root_estimate(4.0f) == doctest::Approx(8.810786)); // Strictly inside.
+	CHECK(root_estimate(0.0f) == doctest::Approx(10.514828)); // Centre.
 }
 TEST_CASE("[GaussianSplatting][HLOD] runtime cut record estimate follows each node's own radius when children are smaller than their parent") {
 	GaussianSplatHlodRuntimeData data;
@@ -530,18 +530,18 @@ TEST_CASE("[GaussianSplatting][HLOD] runtime cut record estimate follows each no
 	auto cut = history.select(data, r);
 	CHECK(cut.status == gs_hlod_runtime::CutHistory::COMPLETE);
 	CHECK(cut.selected_count == 4);
-	// Leaf 44.122193 (<1 / d^2> = 3 / 4); four leaves 176.488770. (Interior 13.151546, root 5.744719.)
-	CHECK(cut.estimated_records == doctest::Approx(176.488770));
-	r.record_budget = 32; // 80 percent = 25.6: only the root (5.744719) fits; the interiors (26.303093 together) are refused.
+	// Leaf 46.828522 (<1 / d^2> = 3 / 4); four leaves 187.314088. (Interior 14.108378, root 6.223135.)
+	CHECK(cut.estimated_records == doctest::Approx(187.314088));
+	r.record_budget = 35; // 80 percent = 28: only the root (6.223135) fits; the interiors (28.216757 together) are refused.
 	auto root_only = history.select(data, r);
 	CHECK(root_only.status == gs_hlod_runtime::CutHistory::COMPLETE);
 	CHECK(root_only.selected_count == 1);
-	CHECK(root_only.estimated_records == doctest::Approx(5.744719));
-	r.record_budget = 33; // 80 percent = 26.4: the two interiors (26.303093) fit; the leaves (176.488770) do not.
+	CHECK(root_only.estimated_records == doctest::Approx(6.223135));
+	r.record_budget = 36; // 80 percent = 28.8: the two interiors (28.216757) fit; the leaves (187.314088) do not.
 	auto coarse = history.select(data, r);
 	CHECK(coarse.status == gs_hlod_runtime::CutHistory::COMPLETE);
 	CHECK(coarse.selected_count == 2);
-	CHECK(coarse.estimated_records == doctest::Approx(26.303093));
+	CHECK(coarse.estimated_records == doctest::Approx(28.216757));
 }
 // The mean of 1 / d^2 over a ball, integrated without the closed form: in spherical coordinates around the camera the
 // 1 / d^2 cancels the volume element, so the mean is 3 / (2 r^3) x the integral over theta of sin(theta) x the length of the
@@ -600,16 +600,16 @@ TEST_CASE("[GaussianSplatting][HLOD] the record estimate is finite, continuous a
 	CHECK(mean_inverse_square_distance(0.0, 0.0) > mean_inverse_square_distance(1.0e-6, 0.0));
 	CHECK(std::isfinite(gs_hlod_runtime::estimate_overlap_records(1.0, 1.0, 0.0, 0.0, 1000.0, 256.0, 3.0)));
 }
-TEST_CASE("[GaussianSplatting][HLOD] the record estimate is the tile coverage n + sqrt(n q) + q, never below one record per splat (#1734)") {
+TEST_CASE("[GaussianSplatting][HLOD] the record estimate is the tile coverage n + 1.25 sqrt(n q) + q, never below one record per splat (#1734)") {
 	using namespace gs_hlod_runtime;
-	CHECK(tile_coverage_records(100.0, 400.0) == doctest::Approx(700.0)); // 100 + 200 + 400: edge factor 1.
+	CHECK(tile_coverage_records(100.0, 400.0) == doctest::Approx(750.0)); // 100 + 250 + 400: edge factor 1.25.
 	CHECK(tile_coverage_records(100.0, 0.0) == 100.0); // Splats without extent: one record each.
-	// Far away: q = 2 x 1000^2 / (256 x 100^2) = 0.78125 for 50 splats, plus the edge term sqrt(39.0625) = 6.25.
-	CHECK(estimate_overlap_records(50.0, 2.0, 100.0, 0.0, 1000.0, 256.0, 1.0) == doctest::Approx(57.03125));
-	// The view angle factor scales the area: 4 x 0.78125, edge sqrt(4 x 39.0625) = 12.5.
-	CHECK(estimate_overlap_records(50.0, 2.0, 100.0, 0.0, 1000.0, 256.0, 4.0) == doctest::Approx(65.625));
-	// Orthographic: 10 px per metre, q = 64 x 100 / 256 = 25 for 100 splats, edge 50; no distance in it.
-	CHECK(estimate_overlap_records_orthographic(100.0, 64.0, 10.0, 256.0) == doctest::Approx(175.0));
+	// Far away: q = 2 x 1000^2 / (256 x 100^2) = 0.78125 for 50 splats, plus the edge term 1.25 sqrt(39.0625) = 7.8125.
+	CHECK(estimate_overlap_records(50.0, 2.0, 100.0, 0.0, 1000.0, 256.0, 1.0) == doctest::Approx(58.59375));
+	// The view angle factor scales the area: 4 x 0.78125, edge 1.25 sqrt(4 x 39.0625) = 15.625.
+	CHECK(estimate_overlap_records(50.0, 2.0, 100.0, 0.0, 1000.0, 256.0, 4.0) == doctest::Approx(68.75));
+	// Orthographic: 10 px per metre, q = 64 x 100 / 256 = 25 for 100 splats, edge 62.5; no distance in it.
+	CHECK(estimate_overlap_records_orthographic(100.0, 64.0, 10.0, 256.0) == doctest::Approx(187.5));
 	// A displacement margin enlarges the ball and must never lower the estimate; in the centre it leaves it unchanged.
 	for (const double rest : { 0.0, 0.1, 3.0 }) {
 		for (const double margin : { 0.0, 0.01, 2.0 }) {
@@ -721,11 +721,11 @@ TEST_CASE("[GaussianSplatting][HLOD] the cut prices a wide view with its angle, 
 	for (int i = 0; i < 6; ++i) { r.frustum[i] = planes[i]; }
 	for (const bool culling : { true, false }) {
 		r.frustum_enabled = culling;
-		// q x 3.299262 = 15.465290: 2 + sqrt(30.930580) + 15.465290.
-		CHECK(history.select(data, r).estimated_records == doctest::Approx(23.026817).epsilon(1.0e-4));
+		// q x 3.299262 = 15.465290: 2 + 1.25 sqrt(30.930580) + 15.465290.
+		CHECK(history.select(data, r).estimated_records == doctest::Approx(24.417199).epsilon(1.0e-4));
 	}
 	r.orthographic = true; // Here 100 is pixels per metre: q = 39.0625, no distance and no angle.
-	CHECK(history.select(data, r).estimated_records == doctest::Approx(2.0 + std::sqrt(78.125) + 39.0625));
+	CHECK(history.select(data, r).estimated_records == doctest::Approx(2.0 + 1.25 * std::sqrt(78.125) + 39.0625));
 }
 // #1734: the groups a camera stands in must not use up the record cap on paper. The old near-surface estimate priced each
 // interior here at 2 + 100 x 39.0625 = 3908 records and stopped at the root, with room for every leaf.
@@ -737,12 +737,12 @@ TEST_CASE("[GaussianSplatting][HLOD] a camera inside large nodes still refines w
 	if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
 	auto r = sphere_request();
 	r.camera = Vector3(0, 0, -10);
-	r.record_budget = 2500; // 80 percent = 2000: root 204.2, interiors 1545.4 together, leaves 176.5.
+	r.record_budget = 2500; // 80 percent = 2000: root 209.0, interiors 1564.5 together, leaves 187.3.
 	const auto cut = history.select(data, r);
 	CHECK(cut.status == gs_hlod_runtime::CutHistory::COMPLETE);
 	CHECK(cut.selected_count == 4);
 	CHECK_FALSE(cut.budget_bound);
-	CHECK(cut.estimated_records == doctest::Approx(176.488770));
+	CHECK(cut.estimated_records == doctest::Approx(187.314088));
 }
 
 static std::vector<uint32_t> demand_of(const gs_hlod_runtime::CutHistory &p_history) {
