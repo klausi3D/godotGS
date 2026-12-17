@@ -369,6 +369,11 @@ func _shadow_ratio(image: Image, camera: Camera3D) -> float:
 	return means[0] / means[1] if means[1] > 0.02 else -1.0
 
 
+# The splats' shadow is on the floor in this frame (_shadow_frame).
+func _shadowed(row: Dictionary) -> bool:
+	return float(row["ratio"]) >= 0.0 and float(row["ratio"]) < SHADOW_RATIO_MAX
+
+
 # One drawn frame of section 5: the world is drawn (stats and tinted pixels), and the floor's shadow ratio.
 func _shadow_frame(view: SubViewport, node: GaussianSplatWorld3D) -> Dictionary:
 	await RenderingServer.frame_post_draw
@@ -477,7 +482,7 @@ func _growth_scene(view: SubViewport, world: GaussianSplatWorld, casting: bool) 
 func _growth_step(view: SubViewport, world: GaussianSplatWorld, casting: bool, arm: String, page_bytes: int) -> Dictionary:
 	const SMALL := Vector2i(640, 360)
 	const LARGE := Vector2i(960, 540)
-	const STEP_FRAMES := 40
+	const STABLE_FRAMES := 8
 	var node := _growth_scene(view, world, casting)
 	var wide := await _settle_shadow(view, node, LARGE, arm + ", larger view without a limit")
 	if wide.is_empty():
@@ -500,23 +505,43 @@ func _growth_step(view: SubViewport, world: GaussianSplatWorld, casting: bool, a
 	var last_dark := -1
 	var shadow_frames := 0
 	var row: Dictionary = {}
-	for i in range(STEP_FRAMES):
+	var frames := 0
+	# Streaming workers bring the world back, so this waits for the state, bound by the deadline; a frame that shows it but ended
+	# past the deadline does not count.
+	while true:
 		row = await _shadow_frame(view, node)
-		if not _check(Time.get_ticks_msec() < _deadline, "%s: deadline" % arm):
+		var missing := ""
+		if not bool(row["drawn"]):
+			dark += 1
+			last_dark = frames
+			missing = "the world never drew again"
+		elif casting and not _shadowed(row):
+			missing = "the world drew, but the splats' shadow never returned to the floor"
+		frames += 1
+		if not _check(Time.get_ticks_msec() < _deadline, "%s: deadline after the growth: %s (%d frames, %d dark, last dark %d, ratio %f, reason %s)" % [arm,
+				missing if missing != "" else "the world was back only in a frame that ended past it", frames, dark, last_dark, row["ratio"], row["reason"]]):
+			return {}
+		if missing == "":
+			break
+	# From there on every frame counts, without another try.
+	for i in range(STABLE_FRAMES):
+		row = await _shadow_frame(view, node)
+		if not _check(Time.get_ticks_msec() < _deadline, "%s: deadline in stable frame %d of %d" % [arm, i + 1, STABLE_FRAMES]):
 			return {}
 		if not bool(row["drawn"]):
 			dark += 1
-			last_dark = i
-		if i >= STEP_FRAMES - 8 and float(row["ratio"]) >= 0.0 and float(row["ratio"]) < SHADOW_RATIO_MAX:
+			last_dark = frames
+		if _shadowed(row):
 			shadow_frames += 1
+		frames += 1
 	renderer.test_set_hlod_route_limit_override(0)
-	if not _check(last_dark < STEP_FRAMES - 8, "%s: the world did not return (dark %d of %d, reason %s)" % [arm, dark, STEP_FRAMES, row["reason"]]):
+	if not _check(last_dark < frames - STABLE_FRAMES, "%s: the world was back and went dark again (dark %d of %d, last %d, reason %s)" % [arm, dark, frames, last_dark, row["reason"]]):
 		return {}
 	if not _check(int(row["pages"]) > 0 and int(row["pages"]) < int(small["pages"]), "%s: the pool did not shrink: %d -> %d pages" % [arm, small["pages"], row["pages"]]):
 		return {}
 	if not _check(int(row["owned"]) <= limit, "%s: route bytes %d over the limit %d" % [arm, row["owned"], limit]):
 		return {}
-	return {"dark": dark, "last_dark": last_dark, "shadow_frames": shadow_frames, "shadow_ratio": row["ratio"], "pages_before": small["pages"],
+	return {"frames": frames, "dark": dark, "last_dark": last_dark, "shadow_frames": shadow_frames, "shadow_ratio": row["ratio"], "pages_before": small["pages"],
 		"pages": row["pages"], "owned": row["owned"], "limit": limit, "refused": int(row["refused"]) - int(small["refused"]),
 		"gave_way": int(row["gave_way"]) - int(small["gave_way"])}
 

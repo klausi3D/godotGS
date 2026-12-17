@@ -438,6 +438,12 @@ BATCHES: tuple[BatchSpec, ...] = (
     # #745 un-excluded the resident case above, the batch runs one additional case (5 total);
     # 180 s remains conservative headroom.
     BatchSpec("WorldSceneTree", ("*[World][SceneTree][RequiresGPU]*",), timeout_seconds=180),
+    # #1716: the "route budget:" cases (test_hlod_route_budget_gpu.cpp) left WorldSceneTree: same tags plus [RouteBudget], so
+    # its filter no longer matches them. Together the 94 cases ran into the 180 s limit in CI run 49894846034, where 13 of them
+    # never started; the limit was not raised. Measured on an RTX 3090 (Vulkan) before the split, summed case times: these 41
+    # cases ~31 s, the 53 that stay ~28 s. Required (below), as the cases were in WorldSceneTree. The contract test
+    # (test_gpu_harness_deferred_contract.py) pins that each of them runs in this batch and in no other.
+    BatchSpec("RouteBudgetSceneTree", ("*[RouteBudget][SceneTree][RequiresGPU]*",), timeout_seconds=180),
     # Two filters, not one, because doctest treats "[" and "]" literally: a case
     # tagged [SceneDirector][WorldSubmission][SceneTree][RequiresGPU] does NOT match
     # "*[SceneDirector][SceneTree][RequiresGPU]*". The world-submission cases in
@@ -589,6 +595,8 @@ REQUIRED_BATCHES: frozenset[str] = frozenset({
     "RoutePipelineSceneTree",
     "StreamingPipeline",  # #1195: every device-dependent Streaming Pipeline case must execute
     "WorldSceneTree",
+    # #1716: moved out of WorldSceneTree (required); the move keeps the empty-batch, hollow-case and RID-leak checks.
+    "RouteBudgetSceneTree",
     "SceneDirectorSceneTree",
     "GpuSorting",  # #744: gates the #508 [GPUSortPipeline] overflow-sticky case (see BatchSpec note)
     # HLOD D1 resize fix: the provisioning/ledger cases formerly rode in GpuSorting (required); moving them to their own batch
@@ -611,7 +619,7 @@ REQUIRED_BATCHES: frozenset[str] = frozenset({
 #   python tests/ci/test_gpu_harness_deferred_contract.py --print-summary
 DEFERRED_SCENETREE_NOTE = (
     "The [SceneTree]+[RequiresGPU] corpus runs in the NodeSceneTree / WorldSceneTree / "
-    "SceneDirectorSceneTree batches. Cases still deferred are exactly the BatchSpec.excludes "
+    "RouteBudgetSceneTree / SceneDirectorSceneTree batches. Cases still deferred are exactly the BatchSpec.excludes "
     "entries, each of which must carry a waiver in "
     "docs/reference/renderer_release_gate_manifest.json:deferred_requires_gpu_waivers."
 )

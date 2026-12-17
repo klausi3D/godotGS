@@ -29,6 +29,8 @@ shared = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = shared
 spec.loader.exec_module(shared)
 
+COMMIT = "c0" * 20  # Any immutable 40-digit commit; the binary itself is a test double.
+
 
 class RunnerPlumbing(unittest.TestCase):
     def test_sync_cuts_absent_counter_is_not_measured_never_zero(self):
@@ -146,11 +148,6 @@ class RunnerPlumbing(unittest.TestCase):
         return {"ok": True, "reason": "plan completed", "route": route,
                 "checkpoints": [copy.deepcopy(checkpoints[name])]}
 
-    def test_pre_d3_pin_requires_immutable_provenance_base(self):
-        # Policy pin: f2f19bcb580cc131615b3fa262a11d99e6abc70c plus only #1453.
-        # Historical captured binary identities must not be rewritten.
-        self.assertEqual(shared.PRE_D3, "5a438363cd6939bca1041d738e2bfa10f2b024f2")
-
     def test_payload_behavior_keeps_settle_and_count_provenance_receipts(self):
         for name in ("chunk", "base", "candidate"):
             with self.subTest(arm=name):
@@ -170,7 +167,7 @@ class RunnerPlumbing(unittest.TestCase):
                 receipt["settle"]["settled"] = "changed"
                 self.assertIs(native_cp["settle"]["settled"], name != "base")
 
-    def test_residency_boundaries_use_payload_behavior_and_survive_migration(self):
+    def test_residency_boundaries_use_payload_behavior(self):
         # Construct the new boundary envelope from existing captured snapshots;
         # these are not claimed to be captured pass endpoints.
         native = self.captured("d3_6/run43602195987_migration.json")["arms"]
@@ -187,11 +184,6 @@ class RunnerPlumbing(unittest.TestCase):
                 self.assertEqual(entry["pass_index"], 0)
                 for edge in ("start", "end"):
                     self.assertEqual(entry[edge], shared.payload_behavior(snapshot, None))
-                arm = {"execution": "RAN", "observed": {"exit_code": 0, "final_marker": True, "settings": {}},
-                       "source": {"loaded_file_sha256": "a" * 64}, "trace": {"file": "trace.bin"},
-                       "payload_behavior": behavior, "cache": {}, "probe": {}}
-                migration = shared.migration_arm(arm, {"commit": "c" * 40, "sha256": "d" * 64})
-                self.assertEqual(migration["payload_behavior"]["residency_pass_endpoints"], [entry])
                 entry["end"]["native_payload"]["hlod_stream_evicted_total"] = -1
                 self.assertEqual(result["residency_pass_endpoints"][0]["end"], snapshot)
         self.assertNotIn("residency_pass_endpoints", shared.payload_behavior({}, None))
@@ -250,25 +242,6 @@ class RunnerPlumbing(unittest.TestCase):
                 self.assertEqual(persisted["observed"].get("checkpoint_evidence"), evidence)
                 self.assertEqual(persisted["payload_behavior"]["drawn_counts"][0], cp)
 
-    def test_migration_arm_keeps_checkpoint_evidence_and_actual_cache_receipt(self):
-        # Constructed normalized receipt contract; native settle/count fields
-        # come unchanged from the selected producer capture above.
-        result = self.settle_capture_1454("base")
-        checkpoint = {**result["checkpoints"][0],
-                      "evidence_verdict": "checkpoint_settle_deadline_missed"}
-        evidence = {"verdict": "UNUSABLE", "reasons": ["checkpoint_settle_deadline_missed"],
-                    "checkpoints": [checkpoint]}
-        cache = {"enabled": True, "applicable": False}
-        arm = {"execution": "RAN", "observed": {"exit_code": 0, "final_marker": True,
-               "settings": {}, "checkpoint_evidence": evidence, "static_sort_cache": cache},
-               "trace": {"file": "trace.bin"}, "source": {"loaded_file_sha256": "0" * 64},
-               "payload_behavior": {"drawn_counts": [checkpoint]}, "cache": {}, "probe": {}}
-        receipt = shared.migration_arm(arm, {"commit": "c" * 40, "sha256": "d" * 64})
-        self.assertIs(receipt["final_marker"], True)
-        self.assertEqual(receipt.get("checkpoint_evidence"), evidence)
-        self.assertEqual(receipt.get("static_sort_cache"), cache)
-        self.assertEqual(receipt["payload_behavior"]["drawn_counts"][0], checkpoint)
-
     def test_static_cache_receipts_distinguish_chunk_exclusion_and_hlod_bypass(self):
         # New probe readback contract, constructed deliberately. enabled=None
         # means unavailable getter; zero hits never substitutes for that state.
@@ -297,18 +270,18 @@ class RunnerPlumbing(unittest.TestCase):
         binary = self.tmp / "godot.linuxbsd.editor.x86_64"
         binary.write_bytes(b"identity test bytes, not an engine executable")
         identity = shared.rp.binary_identity(binary)
-        info = {"sha256": identity["sha256"], "version": "4.5.rc.custom_build." + shared.PRE_D3[:9], "provenance": {
-            "commit": shared.PRE_D3, "binary": binary.name, "sha256": identity["sha256"]}}
+        info = {"sha256": identity["sha256"], "version": "4.5.rc.custom_build." + COMMIT[:9], "provenance": {
+            "commit": COMMIT, "binary": binary.name, "sha256": identity["sha256"]}}
         path = self.tmp / "build_info.json"
         shared.write_json(path, info)
-        self.assertEqual(shared.verified_binary(binary, path, shared.PRE_D3)["sha256"], identity["sha256"])
+        self.assertEqual(shared.verified_binary(binary, path, COMMIT)["sha256"], identity["sha256"])
         for where, key in ((info, "sha256"), (info["provenance"], "sha256"), (info["provenance"], "commit")):
             with self.subTest(key=key):
                 original = where[key]
                 where[key] = "wrong"
                 shared.write_json(path, info)
                 with self.assertRaisesRegex(ValueError, "identity mismatch"):
-                    shared.verified_binary(binary, path, shared.PRE_D3)
+                    shared.verified_binary(binary, path, COMMIT)
                 where[key] = original
 
     def test_process_settings_never_borrows_the_requested_settings(self):
@@ -368,9 +341,9 @@ class RunnerPlumbing(unittest.TestCase):
 
     def test_arm_failure_is_recorded_without_raising_into_later_arms(self):
         with mock.patch.object(shared, "run_arm", side_effect=OSError("test missing process")):
-            for name in ("chunk", "hlod", "base", "candidate"):
+            for name in ("chunk", "hlod"):
                 result = shared.capture_arm(self.tmp / "binary", self.tmp / "world", "hlod", {}, {}, {}, {},
-                                            self.tmp / name, shared.PRE_D3)
+                                            self.tmp / name, COMMIT)
                 self.assertEqual(result["execution"], "NOT_RUN")
                 self.assertIs(result["observed"]["final_marker"], False)
                 self.assertTrue((self.tmp / name / "arm.json").is_file())
@@ -433,12 +406,12 @@ class RunnerPlumbing(unittest.TestCase):
         world = self.tmp / "world.gsplatworld"
         with mock.patch.object(shared.wc, "drop_from_page_cache", return_value=55) as drop, mock.patch.object(
                 shared.wc, "residency", return_value={"cold": True}) as resident:
-            for _arm in ("chunk", "hlod", "base", "candidate"):
+            for _arm in ("chunk", "hlod"):
                 result = shared.cold_prepare(world)
                 self.assertIs(result["independently_prepared"], True)
                 self.assertEqual(result["repeat_label"], "repeat")
-            self.assertEqual(drop.call_count, 4)
-            self.assertEqual(resident.call_count, 4)
+            self.assertEqual(drop.call_count, 2)
+            self.assertEqual(resident.call_count, 2)
             self.assertEqual(drop.call_args.args[0], [world, world.with_suffix(".manifest.json")])
 
     def test_missing_cold_measurement_is_not_cold(self):
@@ -476,7 +449,7 @@ class RunnerPlumbing(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires a V4"):
             shared.corrupt_copy(source, self.tmp / "control" / "world.gsplatworld")
 
-    def test_pre_d3_common_behavior_does_not_fabricate_decoded_bytes(self):
+    def test_payload_behavior_does_not_fabricate_decoded_bytes(self):
         native = self.captured("bv07/tsmoke_path.result.json")
         behavior = shared.payload_behavior(native, None)
         self.assertIs(behavior["decoded_bytes"]["measured"], False)
@@ -521,7 +494,7 @@ class RunnerPlumbing(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "content reference GSQ decoded digest set differs"):
             shared.content_references(plain, source, tree, w13)
 
-    def test_real_migration_payload_observations_are_retained_without_decode_invention(self):
+    def test_real_hlod_payload_observations_are_retained_without_decode_invention(self):
         capture = self.captured("d3_6/run43602195987_migration.json")
         for name, arm in capture["arms"].items():
             # Real selected result.json fields; field selection is documented in
@@ -559,34 +532,16 @@ class RunnerPlumbing(unittest.TestCase):
             self.assertEqual(arm["observed"]["failures"]["drop_events"], drops["whole_run"]["drop_events"])
             self.assertGreater(arm["observed"]["failures"]["drop_events"], 0)
 
-    def test_cpu_sink_capture_cannot_claim_actual_migration_hlod_route(self):
+    def test_cpu_sink_capture_cannot_claim_actual_hlod_route(self):
         native = self.captured("d3_5/d3_5_hlod_test_results.json")["completed"]
         self.assertIs(native["hlod_active"], False)
         result = {"final_render_stats": native, "route": "hlod"}
         self.assertIsNone(shared.payload_behavior(result, None)["route"])
 
-    def test_migration_arm_keeps_the_frame_time_blocks_and_never_invents_them(self):
-        # #1445. Constructed arm envelope (this module's own shape); the blocks are opaque here.
-        blocks = {"moving_frame_interval": {"frames": 3}, "moving_frame_breakdown": {"status": "OK", "frames": 3},
-                  "measured_frame_breakdown": {"status": "MISSING", "reason": "driver older than #1445"}}
-        arm = {"execution": "RAN", "observed": {"exit_code": 0, "final_marker": True, "settings": {}},
-               "trace": {"file": "trace.bin"}, "source": {"loaded_file_sha256": "0" * 64},
-               "payload_behavior": {}, "cache": {},
-               "probe": {"passes": [{"pass_index": 0, "label": "first", "segments": {"S1": {}}, **blocks}]}}
-        identity = {"commit": "c" * 40, "sha256": "d" * 64}
-        self.assertEqual(shared.migration_arm(arm, identity)["frame_time"],
-                         [{"pass_index": 0, "label": "first", **blocks}])
-        # An arm without a path summary (no trace) has no record: the report renders "not measured".
-        for probe in ({}, {"passes": None}, None):
-            self.assertEqual(shared.migration_arm({**arm, "probe": probe}, identity)["frame_time"], [])
-        older = shared.migration_arm({**arm, "probe": {"passes": [{"pass_index": 0, "label": "first"}]}}, identity)
-        self.assertEqual(older["frame_time"], [{"pass_index": 0, "label": "first", "moving_frame_interval": None,
-                                                "moving_frame_breakdown": None, "measured_frame_breakdown": None}])
-
     def test_capture_arm_forwards_the_real_saturation_probe_plan(self):
         with mock.patch.object(shared, "run_arm", return_value={}) as run:
             shared.capture_arm(self.tmp / "candidate", self.tmp / "world", "hlod", {}, {}, {}, {},
-                               self.tmp / "saturate", shared.PRE_D3, control="saturate")
+                               self.tmp / "saturate", COMMIT, control="saturate")
         self.assertEqual(run.call_args.kwargs.get("control"), "saturate")
 
     def test_only_saturation_arm_sets_the_forcing_plan_and_all_arms_keep_shipped_caps(self):
@@ -630,18 +585,17 @@ class RunnerPlumbing(unittest.TestCase):
         self.assertEqual(build.call_args.args[3], result["tree"])
         self.assertEqual(build.call_args.args[6], lane.auto_tree_job("T0"))
 
-    def test_dispatch_command_calls_the_runner_with_both_binaries_and_control(self):
+    def test_dispatch_command_calls_the_runner_with_the_binary_and_control(self):
         import dispatch_lane as lane
         with mock.patch.object(shared, "run", return_value=0) as run:
             rc = lane.main(["shared-layers-t0", "--repo", str(self.tmp), "--godot-binary", str(self.tmp / "candidate"),
-                            "--base-binary", str(self.tmp / "base"), "--base-build-info", str(self.tmp / "base-info.json"),
                             "--cache-root", str(self.tmp / "cache"), "--out", str(self.tmp / "out"),
                             "--run-id", "unit-orchestration", "--control", "skip_compare"])
         self.assertEqual(rc, 0)
         self.assertEqual(run.call_args.args[-2:], ("unit-orchestration", "skip_compare"))
-        self.assertEqual(run.call_args.args[1:3], (self.tmp / "candidate", self.tmp / "base"))
+        self.assertEqual(run.call_args.args[1:3], (self.tmp / "candidate", self.tmp / "cache"))
 
-    def test_four_clean_arms_finish_before_corrupt_control_and_clean_v4_is_reused(self):
+    def test_both_clean_arms_finish_before_corrupt_control_and_clean_v4_is_reused(self):
         # The arm records are constructed controller-policy preconditions, not
         # fabricated native probe output. Native-format parsers are tested with
         # real captures elsewhere in this file and in phase-1 comparison tests.
@@ -656,7 +610,7 @@ class RunnerPlumbing(unittest.TestCase):
                     "trace": {"file": str(out / "trace.bin")}, "cache": {}, "native": {"process_failure": None},
                     "probe": {"payload_telemetry": None}}
         def corrupt(source, target):
-            self.assertEqual([call[0] for call in calls], ["chunk", "hlod", "base", "candidate"])
+            self.assertEqual([call[0] for call in calls], ["chunk", "hlod"])
             self.assertEqual(source, tree)
             return {"status": "FORCED"}
         with mock.patch.object(shared.subprocess, "run", return_value=mock.Mock(stdout="a" * 40 + "\n")), mock.patch.object(
@@ -665,14 +619,14 @@ class RunnerPlumbing(unittest.TestCase):
                 lane, "prepare_auto_tree_t0", return_value={"plain": plain, "tree": tree, "report": {}}), mock.patch.object(
                 shared, "prepared_receipt", return_value={}), mock.patch.object(shared, "read_json", return_value=manifest), mock.patch.object(
                 shared, "capture_arm", side_effect=capture), mock.patch.object(shared, "corrupt_copy", side_effect=corrupt):
-            rc = shared.run(self.tmp, self.tmp / "candidate", self.tmp / "base", self.tmp / "base-info.json",
+            rc = shared.run(self.tmp, self.tmp / "candidate",
                             self.tmp / "cache", self.tmp / "out", "unit-orchestration", "corrupt")
         self.assertEqual(rc, 0)
-        self.assertEqual([call[0] for call in calls], ["chunk", "hlod", "base", "candidate", "corrupt"])
-        self.assertEqual([call[2] for call in calls[:4]], [plain, tree, tree, tree])
-        self.assertEqual([call[1].name for call in calls[:4]], ["candidate", "candidate", "base", "candidate"])
+        self.assertEqual([call[0] for call in calls], ["chunk", "hlod", "corrupt"])
+        self.assertEqual([call[2] for call in calls[:2]], [plain, tree])
+        self.assertEqual([call[1].name for call in calls], ["candidate"] * 3)
 
-    def test_saturation_control_runs_a_fifth_hlod_arm_after_all_clean_measurements(self):
+    def test_saturation_control_runs_a_third_arm_after_all_clean_measurements(self):
         import dispatch_lane as lane
         manifest = self.captured("bv07/tsmoke.manifest.json")
         plain, tree = self.tmp / "plain/world.gsplatworld", self.tmp / "tree/world.gsplatworld"
@@ -690,10 +644,10 @@ class RunnerPlumbing(unittest.TestCase):
                 lane, "prepare_auto_tree_t0", return_value={"plain": plain, "tree": tree, "report": {}}), mock.patch.object(
                 shared, "prepared_receipt", return_value={}), mock.patch.object(shared, "read_json", return_value=manifest), mock.patch.object(
                 shared, "capture_arm", side_effect=capture):
-            rc = shared.run(self.tmp, self.tmp / "candidate", self.tmp / "base", self.tmp / "base-info.json",
+            rc = shared.run(self.tmp, self.tmp / "candidate",
                             self.tmp / "cache", self.tmp / "out", "unit-orchestration", "saturate")
         self.assertEqual(rc, 0)
-        self.assertEqual([call[0] for call in calls], ["chunk", "hlod", "base", "candidate", "saturate"])
+        self.assertEqual([call[0] for call in calls], ["chunk", "hlod", "saturate"])
         self.assertEqual(calls[-1][1:], (tree, "hlod", "saturate"))
         receipt = json.loads((self.tmp / "out/experiment.json").read_text())["control_receipt"]
         self.assertEqual(receipt["status"], "FORCED")
@@ -910,7 +864,7 @@ class PressureVariant(unittest.TestCase):
                 persisted = json.loads((Path(arm["artifact_root"]) / "arm.json").read_text(encoding="utf-8"))
                 self.assertEqual(persisted["pressure"], arm["pressure"])
 
-    def test_pressure_disables_object_tail_for_comparable_migration_capacity_only(self):
+    def test_pressure_alone_disables_the_object_tail(self):
         setting = "rendering/gaussian_splatting/hlod/object_tail_reservation_percent"
         request = self.request()
         self.assertEqual(request["object_tail_setting"], setting)
@@ -921,7 +875,7 @@ class PressureVariant(unittest.TestCase):
         for variant in ("pressure", "unconstrained"):
             rc, calls, experiment = self.orchestrate(variant)
             self.assertEqual(rc, 0)
-            self.assertEqual([name for name, _ in calls], ["chunk", "hlod", "base", "candidate"])
+            self.assertEqual([name for name, _ in calls], ["chunk", "hlod"])
             if variant == "pressure":
                 self.assertEqual(experiment["variant"], request)
             for name, extra in calls:
@@ -992,18 +946,19 @@ class PressureVariant(unittest.TestCase):
                 shared, "prepared_receipt", return_value={}), mock.patch.object(shared, "read_json", return_value=manifest), mock.patch.object(
                 shared, "tree_page_count", return_value=self.T0_TREE_PAGES), mock.patch.object(
                 shared, "capture_arm", side_effect=capture):
-            rc = shared.run(self.tmp, self.tmp / "candidate", self.tmp / "base", self.tmp / "base-info.json",
+            rc = shared.run(self.tmp, self.tmp / "candidate",
                             self.tmp / "cache", self.tmp / "out", "unit-orchestration", control, variant=variant)
         return rc, calls, json.loads((self.tmp / "out/experiment.json").read_text(encoding="utf-8"))
 
-    def test_run_gives_all_four_arms_the_same_pressure_request_and_records_it(self):
+    def test_run_gives_both_arms_the_same_pressure_request_and_records_it(self):
         rc, calls, experiment = self.orchestrate("pressure")
         self.assertEqual(rc, 0)
-        self.assertEqual([name for name, _ in calls], ["chunk", "hlod", "base", "candidate"])
+        self.assertEqual([name for name, _ in calls], ["chunk", "hlod"])
         request = self.request()
         for name, extra in calls:
             self.assertEqual(extra.get("pressure"), request, name)
         self.assertEqual(experiment["variant"], request)
+        self.assertNotIn("migration", experiment)
 
     def test_unconstrained_run_is_unchanged(self):
         rc, calls, experiment = self.orchestrate("unconstrained")
@@ -1023,7 +978,6 @@ class PressureVariant(unittest.TestCase):
     def test_dispatch_command_forwards_the_variant_and_defaults_to_unconstrained(self):
         import dispatch_lane as lane
         base = ["shared-layers-t0", "--repo", str(self.tmp), "--godot-binary", str(self.tmp / "candidate"),
-                "--base-binary", str(self.tmp / "base"), "--base-build-info", str(self.tmp / "base-info.json"),
                 "--cache-root", str(self.tmp / "cache"), "--out", str(self.tmp / "out"), "--run-id", "unit"]
         for extra, expected in (([], "unconstrained"), (["--variant", "pressure"], "pressure")):
             with self.subTest(extra=extra), mock.patch.object(shared, "run", return_value=0) as run:

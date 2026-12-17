@@ -2467,8 +2467,6 @@ def _parser() -> argparse.ArgumentParser:
     common(p, world=False)
     p.add_argument("--repo", type=Path, default=ROOT)
     p.add_argument("--godot-binary", type=Path, required=True)
-    p.add_argument("--base-binary", type=Path, required=True)
-    p.add_argument("--base-build-info", type=Path, required=True)
     p.add_argument("--cache-root", type=Path, required=True)
     p.add_argument("--run-id", required=True)
     p.add_argument("--control", choices=("none", "corrupt", "saturate", "skip_compare"), default="none")
@@ -2527,8 +2525,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.command == "shared-layers-t0":
         import shared_layers_t0
 
-        return shared_layers_t0.run(args.repo, args.godot_binary, args.base_binary, args.base_build_info,
-                                    args.cache_root, args.out, args.run_id, args.control, variant=args.variant)
+        return shared_layers_t0.run(args.repo, args.godot_binary, args.cache_root,
+                                    args.out, args.run_id, args.control, variant=args.variant)
     if args.command == "disk-throughput":
         return disk_throughput(args.world_root, args.out, args.probe_gib)
     if args.command == "vulkan-limits":
