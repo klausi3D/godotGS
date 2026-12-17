@@ -36,6 +36,44 @@ _spec.loader.exec_module(glsl)
 # ---------------------------------------------------------------------------
 
 
+class LowPassCompensationNumerics(unittest.TestCase):
+    """#1737: the opacity ratio of the production shader. The GPU image is measured in tile_renderer_regression_test.cpp."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        ratio = re.search(r"alpha_rescale = compensate \? ([^:;]+) : 1\.0;", cls.binning)
+        if ratio is None:
+            raise AssertionError("production opacity compensation missing")
+        # A static method, so that self is not passed into the GLSL function.
+        cls.ratio = staticmethod(glsl.GlslProgram(
+            "float ratio(float det_raw, float det) { return " + ratio.group(1) + "; }").fn("ratio"))
+
+    def test_row_flag_alone_enables_the_compensation(self):
+        self.assertIn("bool compensate_low_pass = (instance_flags & GS_INSTANCE_FLAG_ANTIALIASED) != 0u;", self.binning)
+        self.assertIn("project_gaussian_2d(g, compensate_low_pass,", self.binning)
+        caster = (SHADERS_DIR / "gs_shadow_caster.glsl").read_text(encoding="utf-8")
+        self.assertNotIn("GS_INSTANCE_FLAG_ANTIALIASED", caster, "shadows are excluded from the compensation (#1737)")
+
+    def test_subpixel_energy_matches_analytic_integral(self):
+        # 2 pi alpha v is the energy of alpha * exp(-r^2 / 2v). Drawn with v + l and peak alpha' and cut at tau, 2 pi
+        # (alpha' - tau) (v + l) remain. For sigma = 0.15 px, alpha = 0.9, l = 0.3 px^2, tau = 1/255: 0.1193 px of the
+        # splat's own 0.1272 px; without the compensation 1.8157 px.
+        variance, low_pass, opacity = .15 ** 2, .3, .9
+        source = (INCLUDES_DIR / "gs_alpha_threshold.glsl").read_text(encoding="utf-8")
+        threshold = re.search(r"const float GS_RASTER_ALPHA_THRESHOLD = ([^;]+);", source)
+        self.assertIsNotNone(threshold)
+        tau = float(glsl.GlslProgram("float threshold() { return " + threshold.group(1) + "; }").fn("threshold")())
+        wide = variance + low_pass
+        peak = opacity * self.ratio(variance ** 2, wide ** 2)
+        energy = 2 * math.pi * (peak - tau) * wide
+        self.assertAlmostEqual(energy, .1193, delta=.0001)
+        self.assertGreater(energy, .93 * 2 * math.pi * opacity * variance)
+
+    def test_close_splat_keeps_its_opacity(self):
+        self.assertGreater(self.ratio(10000. ** 2, 10000.3 ** 2), .9999)
+
+
 class CRegionOverrideNumerics(unittest.TestCase):
     def test_detached_world_resource_change_checks_queue_before_latching(self):
         source = (SHADERS_DIR.parent / "nodes/gaussian_splat_world_3d.cpp").read_text(encoding="utf-8")

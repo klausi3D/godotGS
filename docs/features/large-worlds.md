@@ -165,6 +165,47 @@ exports a synthetic paged world and checks each row of this table in the exporte
 | Why a world is or is not on the route | `get_render_stats()["hlod_reason"]` on the renderer. Each refusal key and its owner is listed in [`hlod_refusal_owners.json`](../reference/hlod_refusal_owners.json). |
 | See the levels | `debug/show_hlod_level_tint` on `GaussianSplatRenderer` tints each splat by the level of the node that drew it: leaf green, then blue, yellow, orange, red, and purple for level 5 and above. Off by default. |
 
+## Opacity of distant scans
+
+The renderer widens every splat by a fixed 0.3 px² on the screen, as the reference implementations do. Seen from farther
+away than the training cameras, that covers too much of the scene: the scan gets brighter and coarser with distance. The
+opacity compensation lowers the opacity of small splats to match, so a splat keeps the energy it was trained with. Close
+splats are many pixels wide and do not change.
+
+`rendering/gaussian_splatting/rasterization/antialiasing_compensation` selects who is compensated (restart required):
+
+| Mode | Value | Compensated |
+| --- | --- | --- |
+| Automatic (default) | `0`, or `false` in an older project file | every scan, but no world with merged HLOD levels |
+| Always (Unless Recorded Classic) | `1`, or `true` in an older project file | everything whose asset does not record classic training; worlds with merged levels too |
+| Off | `2` | only assets recorded as trained with antialiasing |
+
+Before this setting had modes, `false` meant what Off means now. An older project that stored `false`, or nothing, gets the
+automatic mode. Choose Off to keep its earlier image.
+
+For a `GaussianSplatNode3D`, its own `rendering/antialiasing_compensation` wins, then antialiased training recorded by the
+asset, then the project mode:
+
+| Node | Asset records | Automatic | Always | Off |
+| --- | --- | --- | --- | --- |
+| Off | anything | no | no | no |
+| On | anything | yes | yes | yes |
+| Auto | antialiased training (SPZ flag, GSF v3) | yes | yes | yes |
+| Auto | classic training (SPZ without the flag, GSF v3) | yes | no | no |
+| Auto | nothing (PLY) | yes | yes | no |
+
+**The same scan can look different as a node and as a world.** As a `GaussianSplatNode3D` it draws its original splats and is
+compensated. As a `GaussianSplatWorld3D` it is not, once its HLOD tree has merged levels: with more than 16,384 splats the
+world normally gets such a tree (see above). Merged levels need their own answer (#1741); compensating them today makes the
+far view worse. The exception covers the whole world, its leaves included, so that near and far parts match, and it holds
+on every route. A scan placed beside a world keeps its own answer.
+
+A world's answer is decided when it is submitted: by `apply_world()`, by assigning another world, by replaced world data, and
+by a changed node property. A world that leaves the HLOD route while it is shown keeps its answer until `apply_world()`.
+
+Shadows are not compensated. A splat casts a shadow only where its own opacity reaches 0.5, so compensated shadows of finely
+splatted scans would get holes or vanish.
+
 ## Limits
 
 - **This is an alpha route.** Its admission limits and diagnostics describe a bounded route,

@@ -1039,6 +1039,8 @@ public:
     // #1313: the end of a main view, on every exit: a list that was not composited is reported as lost. Render thread.
     void settle_hlod_view_sources(RenderPassKind p_pass_kind);
     bool hlod_shadow_rows_latched() const;
+    bool hlod_repriced_refinement_due() const;
+    bool hlod_root_fits_beside(uint64_t p_view_bytes) const;
     // The live compositor's frame number (RendererCompositor::begin_frame advances it once per server frame), or 0 where no
     // RenderingServer runs. #1313 (A2): the frame identity of the splat composites the render stats count.
     static uint64_t live_server_frame();

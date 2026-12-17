@@ -1763,6 +1763,360 @@ static gs_light_view_cut::FrameCascades latching_sun() {
 	return sun;
 }
 
+// #1714 with two views: a small view A and, after it in every frame, a larger view B that opens later. B's grid needs room the
+// pool holds: only B's publication re-prices the pool for it, refused over the rows A's light view or B's own latched. A's
+// publication, unlatched because A's light view gave way, changed nothing and ended the request, so B's light view latched
+// again: B drew nothing and A lost its light view in every frame, for good. Each view alone, and the pair without lights, is the
+// measure in the same run. Mutations, red: the request ends with any unlatched publication; it outlives the frame that gave way.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a larger second view whose light latches after a smaller view's publication still gets its room") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_two_lights_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackage {
+		String path;
+		~RemovePackage() { DirAccess::remove_absolute(path); }
+	} remove_package{ path };
+	const Ref<GaussianSplatWorld> paged = paged_wall_world(path, 65536);
+	if (paged.is_null()) { FAIL("the V4 package could not be written or loaded as a paged world"); return; }
+	static constexpr int FRAMES = 60, BUDGET_MB = 92;
+	enum { A = 1, B = 2, LIGHTS = 4, B_CLOSES = 8 }; // B_CLOSES: B is gone after its first refused frame.
+	struct Result {
+		int drawn[2] = {}, last_dark[2] = { -1, -1 }, light[2] = {}, longest_shadowless[2] = {};
+		uint64_t pool_before = 0, pool = 0, refusals = 0, gave_way = 0, repriced = 0, builds = 0, peak = 0;
+		String reason;
+	};
+	// p_views in every frame, after A alone has settled under the budget.
+	const auto run = [&](int p_views, Result &r) -> String {
+		Scene scene(false, true);
+		scene.add_world(paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { return "no renderer"; }
+		const auto &state = renderer->get_resource_state();
+		TestGaussianSplatting::GsTestPresentTarget targets[2] = { TestGaussianSplatting::GsTestPresentTarget(VIEW_SIZE), TestGaussianSplatting::GsTestPresentTarget(Size2i(640, 640)) };
+		if (!targets[0].is_valid() || !targets[1].is_valid()) { return "present target: " + targets[0].get_failure() + targets[1].get_failure(); }
+		View views[2] = { View(targets[0]), View(targets[1]) };
+		bool world[2] = {}, light[2] = {};
+		const auto frame = [&](int p_mask) {
+			scene.tree->process(0.0);
+			for (int v = 0; v < 2; ++v) {
+				world[v] = light[v] = false;
+				if (!(p_mask & (1 << v))) { continue; }
+				if (p_mask & LIGHTS) {
+					gs_light_view_cut::FrameCascades sun = latching_sun();
+					sun.viewport_id += uint64_t(v);
+					renderer->prepare_hlod_light_views(sun);
+					light[v] = state.hlod_light_view_stats.ready == 1;
+				}
+				if (!targets[v].clear_to_black()) { continue; }
+				renderer->render_scene_instance(&views[v].render);
+				world[v] = state.hlod_world_draw_records > 0 && lit_pixels_in_rows(targets[v], targets[v].get_size().y / 3, targets[v].get_size().y) > 0;
+			}
+			advance_device_frame();
+		};
+		const int lights = p_views & LIGHTS;
+		const auto settle = [&]() {
+			int settled = 0;
+			return TestGaussianSplatting::gs_pump_until([&]() {
+				frame(A | lights);
+				settled = world[0] && (!lights || light[0]) && state.hlod_route_ledger.retiring_bytes() == 0 ? settled + 1 : 0;
+				return settled >= 8;
+			}).ready();
+		};
+		if (!settle()) { return vformat("view A never settled (reason %s)", state.hlod_reason); }
+		// The budget of a running game is lowered: the pool then takes what A leaves of it.
+		ScopedSetting budget(BUDGET_KEY, BUDGET_MB);
+		if (!settle()) { return vformat("view A never settled under the budget (reason %s)", state.hlod_reason); }
+		if (!state.hlod_streaming) { return "forcing premise: the paged world does not stream"; }
+		renderer->test_reset_hlod_route_peak();
+		r.pool_before = state.hlod_stream_atlas_records;
+		const uint64_t refusals = state.hlod_shadow_rows_contract_refusals, gave_way = state.hlod_shadow_rows_gave_way_frames,
+				repriced = state.hlod_view_growth_repriced_frames, builds = state.hlod_bundle_builds;
+		int shadowless[2] = {};
+		for (int i = 0; i < FRAMES; ++i) {
+			frame((p_views & B_CLOSES) && state.hlod_shadow_rows_contract_refusals > refusals ? A | lights : p_views);
+			for (int v = 0; v < 2; ++v) {
+				r.drawn[v] += world[v] ? 1 : 0;
+				r.last_dark[v] = world[v] ? r.last_dark[v] : i;
+				r.light[v] += light[v] ? 1 : 0;
+				shadowless[v] = light[v] ? 0 : shadowless[v] + 1;
+				r.longest_shadowless[v] = MAX(r.longest_shadowless[v], shadowless[v]);
+			}
+		}
+		r.pool = state.hlod_stream_atlas_records;
+		r.refusals = state.hlod_shadow_rows_contract_refusals - refusals;
+		r.gave_way = state.hlod_shadow_rows_gave_way_frames - gave_way;
+		r.repriced = state.hlod_view_growth_repriced_frames - repriced;
+		r.builds = state.hlod_bundle_builds - builds;
+		r.peak = state.hlod_route_ledger.peak_bytes();
+		r.reason = state.hlod_reason;
+		return String();
+	};
+	Result alone_b, unlit, lit, closed;
+	const struct {
+		String name;
+		int views;
+		Result &result;
+	} arms[] = { { "B alone with light", B | LIGHTS, alone_b }, { "A and B without light", A | B, unlit }, { "A and B with light", A | B | LIGHTS, lit }, { "B closes, with light", A | B | LIGHTS | B_CLOSES, closed } };
+	for (const auto &arm : arms) {
+		Result &r = arm.result;
+		const String failure = run(arm.views, r);
+		if (!failure.is_empty()) { FAIL(arm.name, ": ", failure); return; }
+		MESSAGE(arm.name, ", ", FRAMES, " frames: A drawn ", r.drawn[0], " (last dark ", r.last_dark[0], "), B drawn ", r.drawn[1], " (last dark ", r.last_dark[1],
+				"), light views A ", r.light[0], " B ", r.light[1], ", longest without A ", r.longest_shadowless[0], " B ", r.longest_shadowless[1], ", pool ", r.pool_before, " -> ", r.pool,
+				", refusals ", r.refusals, ", gave way ", r.gave_way, ", re-priced ", r.repriced, ", builds ", r.builds, ", reason ", r.reason);
+		CHECK_MESSAGE(r.peak <= uint64_t(BUDGET_MB) << 20, arm.name, ": route peak ", r.peak, " over G");
+	}
+	// B fits beside the pool it needs, alone and next to A: the two sizes only take turns while the replaced grids retire (#1713).
+	REQUIRE_MESSAGE(alone_b.last_dark[1] < FRAMES - 8, "forcing premise: B alone did not return");
+	REQUIRE_MESSAGE(unlit.drawn[1] > 0, "forcing premise: without light views B never drew next to A");
+	REQUIRE_MESSAGE(unlit.repriced > 0, "forcing premise: B was not re-priced for its growth");
+	REQUIRE_MESSAGE(lit.refusals > 0, "forcing premise: no publication was refused over latched rows");
+	CHECK_MESSAGE(lit.repriced <= unlit.repriced + 1, "the pool was re-priced ", lit.repriced, " times for one growth, ", unlit.repriced, " without light views");
+	CHECK_MESSAGE(lit.drawn[1] + 2 >= unlit.drawn[1], "B drew ", lit.drawn[1], " frames, ", unlit.drawn[1], " without light views");
+	CHECK_MESSAGE(lit.drawn[0] + 2 >= unlit.drawn[0], "A drew ", lit.drawn[0], " frames, ", unlit.drawn[0], " without light views");
+	CHECK_MESSAGE(lit.gave_way <= lit.refusals, lit.gave_way, " frames gave way for ", lit.refusals, " refusals");
+	// The view that asked is gone: its request ends with the one frame that gave way for it.
+	REQUIRE_MESSAGE(closed.refusals == 1, "forcing premise: B was refused ", closed.refusals, " times before it closed");
+	CHECK_MESSAGE((closed.gave_way == 1 && closed.longest_shadowless[0] <= 2), "after B closed ", closed.gave_way, " frames gave way, A had no light view for ", closed.longest_shadowless[0], " frames in a row");
+	CHECK_MESSAGE(closed.light[0] >= FRAMES - 4, "after B closed A had its light view in ", closed.light[0], " of ", FRAMES, " frames");
+}
+
+// #1738: a small view A that draws, and a second view B in the same frames whose grid has no room even next to the bare root.
+// B's growth re-priced the pool: it was released, no smaller one fits beside B, and from then on A's own pool was priced for B
+// too, so A was dark for good and B gained nothing. B alone is refused, by name; the pool A draws from stays. With A drawn first
+// the pool is never touched. With B first, its first frame has no second size yet and gives the pool up once: A is back as soon as
+// the freed bytes are gone.
+// The price of the root's pool follows the objects also when they come and go in place, without a rebuild of the pool: a stale
+// one would keep a view refused that fits once an object is gone.
+// Mutations, red: the growth re-priced again; the pool of A priced for B again; no view ever fits (the case above this one); the
+// price not noted by the refresh in place.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a second view the root does not fit beside is refused alone, and the view that draws keeps its pool") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_hopeless_view_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackage {
+		String path;
+		~RemovePackage() { DirAccess::remove_absolute(path); }
+	} remove_package{ path };
+	const Ref<GaussianSplatWorld> paged = paged_wall_world(path, 65536);
+	if (paged.is_null()) { FAIL("the V4 package could not be written or loaded as a paged world"); return; }
+	static constexpr int FRAMES = 60, BUDGET_MB = 92;
+	const struct {
+		String name;
+		bool lights, b_first;
+	} arms[] = { { "A first, without light", false, false }, { "A first, with light", true, false }, { "B first, without light", false, true }, { "B first, with light", true, true } };
+	for (const auto &arm : arms) {
+		Scene scene(false, true);
+		scene.add_world(paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL(arm.name, ": no renderer"); return; }
+		const auto &state = renderer->get_resource_state();
+		TestGaussianSplatting::GsTestPresentTarget targets[2] = { TestGaussianSplatting::GsTestPresentTarget(VIEW_SIZE), TestGaussianSplatting::GsTestPresentTarget(Size2i(1280, 1280)) };
+		if (!targets[0].is_valid() || !targets[1].is_valid()) { FAIL(arm.name, ": present target: ", targets[0].get_failure(), targets[1].get_failure()); return; }
+		View views[2] = { View(targets[0]), View(targets[1]) };
+		bool world[2] = {};
+		String reason[2];
+		const auto draw = [&](int v) {
+			world[v] = false;
+			if (arm.lights) {
+				gs_light_view_cut::FrameCascades sun = latching_sun();
+				sun.viewport_id += uint64_t(v);
+				renderer->prepare_hlod_light_views(sun);
+			}
+			if (!targets[v].clear_to_black()) { return; }
+			renderer->render_scene_instance(&views[v].render);
+			reason[v] = state.hlod_reason;
+			world[v] = state.hlod_world_draw_records > 0 && lit_pixels_in_rows(targets[v], targets[v].get_size().y / 3, targets[v].get_size().y) > 0;
+		};
+		const auto settle = [&]() {
+			int settled = 0;
+			return TestGaussianSplatting::gs_pump_until([&]() {
+				scene.tree->process(0.0);
+				draw(0);
+				advance_device_frame();
+				settled = world[0] && state.hlod_route_ledger.retiring_bytes() == 0 ? settled + 1 : 0;
+				return settled >= 8;
+			}).ready();
+		};
+		if (!settle()) { FAIL(arm.name, ": view A never settled (reason ", state.hlod_reason, ")"); return; }
+		ScopedSetting budget(BUDGET_KEY, BUDGET_MB); // The budget of a running game is lowered.
+		if (!settle()) { FAIL(arm.name, ": view A never settled under the budget (reason ", state.hlod_reason, ")"); return; }
+		if (!state.hlod_streaming) { FAIL(arm.name, ": forcing premise: the paged world does not stream"); return; }
+		renderer->test_reset_hlod_route_peak();
+		const uint64_t pool = state.hlod_stream_atlas_records, builds = state.hlod_bundle_builds, repriced = state.hlod_view_growth_repriced_frames,
+				refused = state.hlod_view_growth_refused_frames;
+		int drawn_a = 0, drawn_b = 0, last_dark_a = -1, unnamed = 0;
+		for (int i = 0; i < FRAMES; ++i) {
+			scene.tree->process(0.0);
+			draw(arm.b_first ? 1 : 0);
+			draw(arm.b_first ? 0 : 1);
+			advance_device_frame();
+			drawn_a += world[0] ? 1 : 0;
+			last_dark_a = world[0] ? last_dark_a : i;
+			drawn_b += world[1] ? 1 : 0;
+			unnamed += world[1] || reason[1] == String("hlod_view_size_memory_limit") ? 0 : 1;
+		}
+		const uint64_t peak = state.hlod_route_ledger.peak_bytes();
+		MESSAGE(arm.name, ", ", FRAMES, " frames: A drawn ", drawn_a, " (last dark ", last_dark_a, "), B drawn ", drawn_b, ", pool ", pool, " -> ", state.hlod_stream_atlas_records, ", builds ", state.hlod_bundle_builds - builds,
+				", growths re-priced ", state.hlod_view_growth_repriced_frames - repriced, " refused ", state.hlod_view_growth_refused_frames - refused, ", B refused under another name ", unnamed, " (", reason[1], "), peak ", peak);
+		CHECK_MESSAGE(peak <= uint64_t(BUDGET_MB) << 20, arm.name, ": route peak ", peak, " over G");
+		CHECK_MESSAGE(drawn_b == 0, arm.name, ": forcing premise: B fits, it drew ", drawn_b, " frames");
+		CHECK_MESSAGE(state.hlod_view_growth_refused_frames > refused, arm.name, ": forcing premise: no growth of B was refused");
+		if (!arm.b_first) {
+			CHECK_MESSAGE(drawn_a == FRAMES, arm.name, ": A drew only ", drawn_a, " of ", FRAMES, " frames");
+			CHECK_MESSAGE(state.hlod_bundle_builds == builds, arm.name, ": the pool was rebuilt ", state.hlod_bundle_builds - builds, " times");
+			CHECK_MESSAGE(state.hlod_stream_atlas_records == pool, arm.name, ": the pool changed from ", pool, " to ", state.hlod_stream_atlas_records, " records");
+			CHECK_MESSAGE(unnamed == 0, arm.name, ": B was refused under another name in ", unnamed, " frames");
+		} else {
+			CHECK_MESSAGE(last_dark_a < FRAMES / 2, arm.name, ": A was still dark in frame ", last_dark_a);
+			CHECK_MESSAGE(state.hlod_view_growth_repriced_frames - repriced <= 1u, arm.name, ": the pool was given up ", state.hlod_view_growth_repriced_frames - repriced, " times");
+		}
+	}
+	// Objects in place.
+	Scene scene(false, true);
+	scene.add_world(paged);
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("objects in place: no renderer"); return; }
+	const auto &state = renderer->get_resource_state();
+	View view(target);
+	ScopedSetting budget(BUDGET_KEY, BUDGET_MB);
+	const auto settle = [&](bool p_object) {
+		int settled = 0;
+		return TestGaussianSplatting::gs_pump_until([&]() {
+			scene.tree->process(0.0);
+			if (target.clear_to_black()) { renderer->render_scene_instance(&view.render); }
+			advance_device_frame();
+			const bool now = state.hlod_streaming && state.hlod_world_draw_records > 0 && (state.hlod_instance_region.records > 0) == p_object &&
+					state.hlod_route_ledger.retiring_bytes() == 0;
+			settled = now ? settled + 1 : 0;
+			return settled >= 8;
+		}).ready();
+	};
+	if (!settle(false)) { FAIL("objects in place: the world never settled (reason ", state.hlod_reason, ")"); return; }
+	const HlodNodeStreamer *streamer = state.hlod_streamer.ptr();
+	const uint64_t before = state.hlod_root_pool_bytes;
+	scene.add_object();
+	if (!settle(true)) { FAIL("objects in place: the object never arrived (reason ", state.hlod_reason, ")"); return; }
+	const uint64_t with_object = state.hlod_root_pool_bytes;
+	const uint64_t object_bytes = state.hlod_instance_region.records * (state.hlod_relative.quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian));
+	scene.parent->remove_child(scene.object);
+	memdelete(scene.object);
+	scene.object = nullptr;
+	if (!settle(false)) { FAIL("objects in place: the object never left (reason ", state.hlod_reason, ")"); return; }
+	MESSAGE("objects in place: the root's pool ", before, " -> ", with_object, " -> ", state.hlod_root_pool_bytes, " bytes, the object ", object_bytes);
+	REQUIRE_MESSAGE((before > 0 && object_bytes > 0), "forcing premise: no root price or no object bytes");
+	REQUIRE_MESSAGE(state.hlod_streamer.ptr() == streamer, "forcing premise: the pool was rebuilt, the object did not come and go in place");
+	CHECK_MESSAGE(with_object >= before + object_bytes, "the root's pool was not priced with the object");
+	CHECK_MESSAGE(state.hlod_root_pool_bytes + object_bytes <= with_object, "the root's pool is still priced with the object that left");
+}
+
+// #1716: the one refinement of a re-priced pool meets a resize. The grid the larger view needs came into the refinement's
+// decision in the middle of the frame, or only in the price behind it: the frame released the pool it was about to draw, and
+// the refinement was spent on a pool no larger than the one it replaced. The pool is never given up for it: no dark frame, no
+// smaller pool, and a refinement whose price gives no larger pool builds nothing, waits and is tried again, not in every
+// frame. With a light view too, which must leave its rows unlatched for the rebuild.
+// Mutations, red: the refinement part of the contract again; the price not compared; the wait removed; the reserve of a
+// postponed attempt kept; no unlatched rows asked for; no refinement.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a refinement that comes due with a resize keeps the drawing pool until a larger one is built") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_refine_resize_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackage {
+		String path;
+		~RemovePackage() { DirAccess::remove_absolute(path); }
+	} remove_package{ path };
+	const Ref<GaussianSplatWorld> paged = paged_wall_world(path, 65536);
+	if (paged.is_null()) { FAIL("the V4 package could not be written or loaded as a paged world"); return; }
+	RenderingDevice *device = RenderingDevice::get_singleton();
+	static constexpr int FRAMES = 40, WIDE = 384;
+	const struct {
+		String name;
+		int growth;
+		bool light;
+		int drag; // Frames in which the view changes between both sizes, so that a replaced grid retires all the time.
+	} arms[] = { { "no resize", 0, false, 0 }, { "resize", 64, false, 0 }, { "resize with light", 64, true, 0 }, { "drag", 64, false, 24 } };
+	for (const auto &arm : arms) {
+		Scene scene(false);
+		scene.add_world(paged);
+		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+		const auto &state = renderer->get_resource_state();
+		TestGaussianSplatting::GsTestPresentTarget before(Size2i(WIDE, WIDE)), after(Size2i(WIDE + arm.growth, WIDE + arm.growth));
+		if (!before.is_valid() || !after.is_valid()) { FAIL("present target: ", before.get_failure(), after.get_failure()); return; }
+		View view_before(before), view_after(after);
+		const gs_light_view_cut::FrameCascades sun = latching_sun();
+		bool light = false;
+		const auto frame = [&](bool p_after) {
+			if (arm.light) {
+				renderer->prepare_hlod_light_views(sun);
+				light = state.hlod_light_view_stats.ready == 1;
+			}
+			render_frame(scene.tree, renderer, p_after ? after : before, p_after ? view_after : view_before);
+			return state.hlod_world_draw_records > 0;
+		};
+		int settled = 0;
+		const auto active = TestGaussianSplatting::gs_pump_until([&]() {
+			settled = frame(false) && (!arm.light || light) && state.hlod_route_ledger.retiring_bytes() == 0 ? settled + 1 : 0;
+			return settled >= 8;
+		});
+		if (!active.ready()) { FAIL(arm.name, ": the world never settled (reason ", state.hlod_reason, ") ", active.describe()); return; }
+		struct ClearOverride {
+			Ref<GaussianSplatRenderer> renderer;
+			~ClearOverride() { renderer->test_set_hlod_route_limit_override(0); }
+		} clear_override{ renderer };
+		// Four pages below what the route holds: its pool is priced anew while the old one's bytes still retire, so it is small.
+		const uint64_t g = state.hlod_route_ledger.total() - 4u * 1024u * 196u;
+		const uint64_t refines = state.hlod_repriced_refines, postponed = state.hlod_repriced_refines_postponed;
+		renderer->test_set_hlod_route_limit_override(int64_t(g));
+		// The frame whose publication finds the refinement's wait over.
+		const auto due = [&]() {
+			return state.hlod_stream_atlas_records > 0 && state.hlod_repriced_refine_frame.is_set() &&
+					RouteOwnedLedger::retire_expired(state.hlod_repriced_refine_frame, gs_hlod_route_clock::DeviceFrame(device->get_captured_timestamps_frame() + 1u), device->get_frame_delay() + 1u);
+		};
+		const auto reached = TestGaussianSplatting::gs_pump_until([&]() {
+			if (due()) { return true; }
+			frame(false);
+			return false;
+		});
+		if (!reached.ready()) { FAIL(arm.name, ": forcing premise: the re-priced pool never came due for its refinement (reason ", state.hlod_reason, ") ", reached.describe()); return; }
+		const uint64_t small_pool = state.hlod_stream_atlas_records, repriced = state.hlod_view_growth_repriced_frames, gave_way_before = state.hlod_shadow_rows_gave_way_frames;
+		CHECK_MESSAGE(state.hlod_repriced_refines == refines, arm.name, ": forcing premise: the pool was refined before the resize");
+		renderer->test_reset_hlod_route_peak();
+		uint64_t smallest = small_pool;
+		int dark = 0, shadowless = 0, shadowless_run = 0, longest_shadowless = 0;
+		int last_dark = -1;
+		String trace, dark_reasons;
+		uint64_t last_pool = small_pool;
+		for (int i = 0; i < FRAMES; ++i) {
+			if (!frame(i >= arm.drag || i % 2 == 0)) {
+				++dark;
+				last_dark = i;
+				if (!dark_reasons.contains(state.hlod_reason)) { dark_reasons += " " + state.hlod_reason; }
+			}
+			shadowless_run = !arm.light || light ? 0 : shadowless_run + 1;
+			shadowless += shadowless_run > 0 ? 1 : 0;
+			longest_shadowless = MAX(longest_shadowless, shadowless_run);
+			const uint64_t pool = state.hlod_stream_atlas_records;
+			smallest = MIN(smallest, pool);
+			if (pool != last_pool) { trace += vformat("%d: %d; ", i, int64_t(pool)); }
+			last_pool = pool;
+		}
+		const uint64_t waits = state.hlod_repriced_refines_postponed - postponed, gave_way = state.hlod_shadow_rows_gave_way_frames - gave_way_before;
+		MESSAGE(arm.name, ": pool ", small_pool, " -> ", last_pool, " (smallest ", smallest, "; ", trace, "), refines +", state.hlod_repriced_refines - refines, ", postponed ", waits, ", gave way ", gave_way, ", dark ", dark, " (last ", last_dark, dark_reasons, ")",
+				", without light view ", shadowless, " (longest ", longest_shadowless, "), route peak ", int64_t(state.hlod_route_ledger.peak_bytes()) - int64_t(g), " against G, reason ", state.hlod_reason);
+		CHECK_MESSAGE(state.hlod_view_growth_repriced_frames == repriced, arm.name, ": forcing premise: the larger view did not fit beside the small pool");
+		// While the view drags, the larger grid may find no room beside the retiring ones: dark then, refinement or not.
+		CHECK_MESSAGE((dark == 0 || (last_dark < arm.drag && dark_reasons == " hlod_view_size_memory_limit")), arm.name, ": the world was dark in ", dark, " frames, last in ", last_dark, ":", dark_reasons);
+		CHECK_MESSAGE(smallest == small_pool, arm.name, ": the pool fell from ", small_pool, " to ", smallest, " records");
+		CHECK_MESSAGE(last_pool > small_pool, arm.name, ": the refinement left ", last_pool, " of ", small_pool, " records");
+		CHECK_MESSAGE(state.hlod_repriced_refines == refines + 1, arm.name, ": refined ", state.hlod_repriced_refines - refines, " times");
+		CHECK_MESSAGE(waits <= (arm.drag ? 4u : 2u), arm.name, ": the refinement was priced ", waits, " times without a larger pool");
+		CHECK_MESSAGE((arm.drag == 0 || waits > 1), arm.name, ": forcing premise: the refinement was not postponed again");
+		// With light the refinement first asks for unlatched rows; by the frame that gives way the replaced grid can be gone.
+		CHECK_MESSAGE((arm.growth == 0 || arm.light || waits > 0), arm.name, ": forcing premise: the resize did not take the refinement's room");
+		CHECK_MESSAGE((!arm.light || gave_way > 0), arm.name, ": forcing premise: no frame gave way for the refinement");
+		CHECK_MESSAGE(shadowless <= int(waits) + 2, arm.name, ": ", shadowless, " frames without the light view");
+		CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= g, arm.name, ": route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", g);
+	}
+}
+
 // #1714, the bound of giving way: a contract that changes between the latch and the publication of EVERY frame. A refused (dark)
 // frame and a frame that gives way take turns: never two dark frames in a row, never two without the light view in a row, and
 // hlod_shadow_rows_gave_way_frames counts the second kind. Before, the light view refused only a change it could see.

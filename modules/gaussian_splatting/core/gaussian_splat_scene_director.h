@@ -104,6 +104,9 @@ public:
         float wind_intensity = 1.0f;
         uint32_t wind_mode = INSTANCE_WIND_SEMANTIC_INHERIT;
         bool scene_effectors_enabled = false;
+        // The world has merged HLOD levels (gs_low_pass::WorldAnswer): the automatic low-pass compensation leaves it out.
+        // True until the submitter knows better.
+        bool has_merged_levels = true;
         // The automatic HLOD route's sticky demotion (lod/hlod_auto_route.h): called deferred, on the main thread, with the
         // cause when the renderer finds that the route cannot serve this world. Empty: the world is never demoted. The
         // node binds its submission generation to it and drops a call that arrives for an older submission.

@@ -61,7 +61,7 @@ const uint GS_INSTANCE_FLAG_IS_2D = 1u << 0u;
 const uint GS_INSTANCE_FLAG_ROTATION_IDENTITY = 1u << 1u;
 const uint GS_INSTANCE_FLAG_SCALE_IDENTITY = 1u << 2u;
 const uint GS_INSTANCE_FLAG_TRANSLATION_ZERO = 1u << 3u;
-// Mip-Splatting opacity compensation for assets trained with antialiasing (#1173).
+// Opacity compensation for the low-pass, decided on the host (#1173, #1737). Not a record of the asset's training.
 // Mirrors GS_INSTANCE_FLAG_ANTIALIASED in renderer/gaussian_gpu_layout.h.
 const uint GS_INSTANCE_FLAG_ANTIALIASED = 1u << 4u;
 const uint GS_INSTANCE_FLAG_SHADOW_PASS = 1u << 5u;

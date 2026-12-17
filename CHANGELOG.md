@@ -30,6 +30,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Distant scans are no longer too bright and coarse** (#1737). New default: the opacity compensation for the 0.3 px²
+  screen-space widening now applies to every scan, not only to assets recorded as trained with antialiasing. Worlds with
+  merged HLOD levels are left out (#1741), and shadows do not change. `rendering/gaussian_splatting/rasterization/antialiasing_compensation`
+  is now an enum: Automatic (`0`, default), Always (`1`), Off (`2`). Older project files stay readable: `true` means Always,
+  which draws as before; `false` and a missing value mean Automatic, **which changes the image of scans seen from far away**.
+  Off restores the earlier image. `GaussianSplatNode3D.rendering/antialiasing_compensation` still overrides it per node.
+  See docs/features/large-worlds.md.
 - **The world importer can write a paged V4 package** (N1b, #1549). New import option `hlod/output_format`. Its default,
   Streamable Copy, keeps the import of format version 7 unchanged, so no format-version bump. Paged V4 Package loads the
   source, bakes its tree and writes a paged package, which takes the HLOD route; the import metadata reads `output_format`
