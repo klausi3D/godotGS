@@ -155,7 +155,7 @@ public:
         return uint64_t(projection_buffers.projection_buffer_size) + subpixel_history_buffers.subpixel_history_size +
                 subpixel_visibility_buffers.subpixel_visibility_size + sh_cache_buffers.sh_color_cache_size;
     }
-    // The part of it every grid resize releases and the next frame allocates anew (_ensure_resources).
+    // The projection buffer's part of it. A grid resize keeps it (_ensure_resources).
     uint64_t get_hlod_projection_live_bytes() const {
         return projection_buffers.projection_buffer.is_valid() ? uint64_t(projection_buffers.projection_buffer_size) : 0u;
     }
@@ -175,8 +175,7 @@ public:
     // allocated again, so a page budget that also reserved it counted it twice. A buffer that grows is a full new allocation
     // next to the old one (which retires and stays measured): it keeps its full size here. `p_may_pack` says the next frame may
     // ask for the packed projection layout (hlod_scratch_packs at the smallest pool); that change reallocates the buffer (#1716).
-    // r_projection: the part of it that is the projection buffer.
-    uint64_t get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_may_pack, uint64_t *r_projection = nullptr) const;
+    uint64_t get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_may_pack) const;
     // Whether a frame of `p_records` atlas records draws with the packed projection layout (16-bit indices). The one rule: the
     // frame's scratch is planned with it (_plan_hlod_scratch) and a page budget reserves for it.
     static bool hlod_scratch_packs(bool p_requested, uint64_t p_records) { return p_requested && p_records <= UINT16_MAX; }
@@ -415,6 +414,7 @@ public:
     // GS-GAME-1 C1 (ADR §7 C1): the amortized SH colour cache the EMIT pass reads and writes, one R11G11B10 word
     // per atlas record, and what the last uploaded binning parameters told that pass (sh_config).
     RID _test_sh_color_cache() const { return sh_cache_buffers.sh_color_cache; }
+    RID _test_projection_buffer() const { return projection_buffers.projection_buffer; }
     uint32_t _test_sh_color_cache_size() const { return sh_cache_buffers.sh_color_cache_size; }
     struct TestSHFrame {
         bool valid = false;
