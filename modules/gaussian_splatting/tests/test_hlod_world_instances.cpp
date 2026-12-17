@@ -1114,6 +1114,14 @@ TEST_CASE("[GaussianSplatting][HLOD] an object's view demand: outside the frustu
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -0.2f), 1.0f, frustum, false, Vector3(), 400.0, 256.0, inside_importance, inside_records));
 	CHECK(inside_records == doctest::Approx(16056.066246));
 	CHECK(std::isfinite(inside_records));
+	// A displacement margin enlarges the ball; that never lowers the object's estimate, inside, on and outside the sphere.
+	for (const float z : { 0.0f, -0.2f, -0.5f, -0.8f, -2.0f, -10.0f }) {
+		INFO("z ", z);
+		double rest_records = 0.0, moved_records = 0.0, unused = 0.0;
+		GS_NEED(object_view_demand(asset, Vector3(0, 0, z), 1.0f, frustum, false, Vector3(), 400.0, 256.0, unused, rest_records));
+		GS_NEED(object_view_demand(asset, Vector3(0, 0, z), 1.0f, frustum, false, Vector3(), 400.0, 256.0, unused, moved_records, 0.3));
+		CHECK(moved_records >= rest_records * (1.0 - 1.0e-9));
+	}
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] instance draw records name their row and chunk after the world, with T - camera in double at 1 km and 100 km") {

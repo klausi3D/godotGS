@@ -1048,7 +1048,14 @@ TEST_CASE("[GaussianSplatting][HLOD] a record reservation is raised in place: th
 	CHECK(unchanged.total() == raised.total());
 	exact.budget.physical_bytes += 1;
 	CHECK(set.raise_record_reservation(exact, other));
-	// A second instance needs workspace the view never reserved: that stays a re-admission.
+	// Wind on the same instance needs a displacement table the view never reserved, with every cap and the draw storage
+	// unchanged: that stays a re-admission.
+	auto windy = snap;
+	windy.instances.write[0].displacement_margin = 0.1;
+	other.caps = caps(100, 8, 2500);
+	CHECK_FALSE(set.raise_record_reservation(windy, other));
+	CHECK(set.raise_record_reservation(snap, other));
+	// A second instance does too.
 	SnapshotInstance second = snap.instances[0];
 	second.instance_key = 12;
 	snap.instances.write[0].caps = caps(50, 4, 500);
