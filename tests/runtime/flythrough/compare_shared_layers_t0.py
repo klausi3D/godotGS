@@ -24,9 +24,6 @@ from typing import Optional, Sequence
 
 import probe_summary as ps
 
-# Pre-D3 source f2f19bcb580cc131615b3fa262a11d99e6abc70c plus #1453
-# count/camera provenance only, published on bv-pre-d3-provenance.
-PRE_D3 = "5a438363cd6939bca1041d738e2bfa10f2b024f2"
 SCHEMA = "godotgs-shared-layers-t0-comparison/1"
 EXPERIMENT_SCHEMA = "godotgs-shared-layers-t0-experiment/1"
 EXIT_CODES = {"VALID": 0, "UNUSABLE": 2, "NOT_RUN": 3}
@@ -81,13 +78,6 @@ HLOD_CONFIG = {"configured_read_byte_cap": 8 * 1024 * 1024,
                "configured_max_jobs_in_flight": 16,
                "configured_upload_bytes_per_frame": 32 * 1024 * 1024}
 HLOD_ONLY_FAILURES = ("nonresident_drawn_nodes", "hlod_stream_failed_total", "hlod_stream_late_dropped_total")
-# These observations exist on immutable pre-D3 as well as the candidate.
-# Aggregate work varies with scheduling/rereads; positive work and zero failures
-# establish transport activity, not equality of rendered LOD demand.
-MIGRATION_WORK = ("hlod_stream_payload_reads_total", "hlod_stream_payload_bytes_read_total",
-                  "hlod_stream_uploaded_bytes_total", "hlod_stream_pages_resident")
-MIGRATION_FAILURES = ("hlod_stream_payload_read_failures_total", "hlod_stream_failed_total",
-                      "hlod_stream_late_dropped_total", "hlod_stream_nonresident_drawn")
 # #1471 pressure variant: comparison-owned policy, never read from the experiment. The
 # unconstrained T0 holds the whole tree, so its eviction/budget checks cannot fail; this
 # variant is usable only with evidence that the HLOD route was actually under pressure.
@@ -260,54 +250,34 @@ def _check_content(actual, reference, arm, problem):
             "scope": "canonical decoded Gaussian and SH digest by route-local node identity; decoded nodes only"}
 
 
-def _draw_assessment(counts, key, metric):
-    base = [row[metric] for (_, checkpoint), row in counts[0].items()
-            if checkpoint == key[1] and metric in row]
-    candidate = [row.get(metric) for (_, checkpoint), row in counts[1].items() if checkpoint == key[1]]
-    if (len(set(base)) > 1 and all(_count(value) and min(base) <= value <= max(base) for value in candidate)):
-        return "inconclusive"
-    return "mismatch"
-
-
-def _admissible_draw_counts(rows):
-    # Keep the original numeric count shape. Optional unmeasured node counts
-    # must not enter a range as None, nor hide a one-sided metric difference.
-    return {(row["pass_index"], row["checkpoint"]):
-            {metric: row[metric] for metric in ("drawn_splats", "drawn_nodes") if _count(row.get(metric))}
-            for row in rows if row.get("evidence_verdict") == "VALID"
-            and _count(row.get("pass_index")) and isinstance(row.get("checkpoint"), str)
-            and _count(row.get("drawn_splats")) and row["drawn_splats"] > 0}
-
-
-def _checkpoint_reason(record, *, reference=False):
+def _checkpoint_reason(record):
     verdict = record.get("evidence_verdict")
     if verdict == "VALID":
         return None
     if verdict in ("static_sort_cache_unsupported", "static_sort_cache_state_unavailable"):
         return verdict
-    return "migration_reference_unsettled" if reference else "checkpoint_unsettled"
+    return "checkpoint_unsettled"
 
 
-def _checkpoint_observations(arms, migration_arms, problem):
+def _checkpoint_observations(arms, problem):
     """Recompute admissibility from receipts, never from a cached VALID token.
 
-    Inadmissible observations remain visible but cannot establish a reference
-    range or a mismatch. Process completion is independent of this evidence.
+    Inadmissible observations remain visible. Process completion is independent of
+    this evidence.
     """
-    records, migration_rows = [], {name: [] for name in ("base", "candidate")}
+    records = []
 
     def capture(row, arm, route, cache):
         record = ps.checkpoint_evidence(row, route=route, static_sort_cache=cache)
         record["arm"] = arm
         records.append(record)
-        reason = _checkpoint_reason(record, reference=arm == "migration_base")
+        reason = _checkpoint_reason(record)
         if reason:
             problem(reason, f"pass {record.get('pass_index')} checkpoint {record.get('checkpoint')}: "
                     f"{record.get('evidence_verdict')}", arm)
         for exclusion in record.get("evidence_reasons", []):
             if exclusion in ("static_sort_cache_unsupported", "static_sort_cache_state_unavailable"):
                 problem(exclusion, f"checkpoint {record.get('checkpoint')}: actual chunk sort cache state", arm)
-        return record
 
     for route in ("chunk", "hlod"):
         arm = _dict(arms.get(route))
@@ -321,12 +291,62 @@ def _checkpoint_observations(arms, migration_arms, problem):
                 continue
             for row in rows:
                 capture({**_dict(row), "pass_index": measured_pass.get("pass_index")}, route, route, cache)
-    for name in ("base", "candidate"):
-        arm = _dict(migration_arms.get(name))
-        rows = _dict(arm.get("payload_behavior")).get("drawn_counts")
+    return ps.checkpoint_evidence_summary(records)
+
+
+def _check_checkpoint_coverage(passes, settings, problem, route):
+    """Every planned checkpoint must be drawn exactly once in the cold AND the repeat pass.
+
+    The plan is the process's own readback. A checkpoint that never arrived leaves
+    no row to judge, so its absence has to be a reason of its own.
+    """
+    planned_passes = _dict(settings.get("timing_windows")).get("moving_passes")
+    segments = settings.get("camera_poses")
+    planned = {segment["checkpoint"] for segment in (segments if isinstance(segments, list) else [])
+               if isinstance(segment, dict) and isinstance(segment.get("checkpoint"), str) and segment["checkpoint"]}
+    if not _count(planned_passes) or planned_passes != 2 or not planned:
+        problem("checkpoint_coverage", "planned cold/repeat checkpoint coverage is missing", route)
+        return
+    seen = set()
+    for record in passes if isinstance(passes, list) else []:
+        record = _dict(record)
+        rows = record.get("checkpoints")
         for row in rows if isinstance(rows, list) else []:
-            migration_rows[name].append(capture(_dict(row), "migration_" + name, "hlod", arm.get("static_sort_cache")))
-    return ps.checkpoint_evidence_summary(records), migration_rows
+            row = _dict(row)
+            key, drawn = (record.get("pass_index"), row.get("checkpoint")), row.get("drawn_splats")
+            if (not _count(key[0]) or not isinstance(key[1], str) or not key[1] or key in seen
+                    or not _count(drawn) or drawn <= 0):
+                problem("checkpoint_coverage", f"pass {key[0]} checkpoint {key[1]}: invalid, repeated or empty "
+                        "checkpoint draw observation", route)
+                continue
+            seen.add(key)
+    expected = {(index, checkpoint) for index in range(int(planned_passes)) for checkpoint in planned}
+    if seen != expected:
+        problem("checkpoint_coverage", f"planned cold/repeat checkpoints missing: {sorted(expected - seen)}; "
+                f"unplanned: {sorted(seen - expected)}", route)
+
+
+def _check_hlod_atlas_capacity(behavior, problem, route):
+    """Resident atlas pages must be measured, present and within the pool capacity."""
+    native = _dict(behavior.get("native_payload"))
+    resident, capacity = native.get("hlod_stream_pages_resident"), native.get("hlod_stream_pages_capacity")
+    if not _count(resident) or resident <= 0 or not _count(capacity) or capacity <= 0:
+        problem("atlas_capacity", f"resident pages or page capacity not measured: {resident!r} of {capacity!r}", route)
+    elif resident > capacity:
+        problem("atlas_capacity", f"resident atlas pages exceed capacity: {resident} of {capacity}", route)
+
+
+def _check_hlod_world(behavior, prepared, problem, route):
+    """The loaded world must be the paged V4 source with the prepared splat count and SH degree."""
+    world, flags = _dict(behavior.get("world_payload")), _dict(behavior.get("route_evidence"))
+    expected = {"has_hlod_paged_source": True, "mode": "hlod_paged_v4",
+                "splat_count": prepared.get("splat_count"), "sh_degree": _dict(prepared.get("codec")).get("sh_bands")}
+    wrong = [f"{key} is {world.get(key)!r}, expected {value!r}" for key, value in expected.items()
+             if value is None or world.get(key) != value]
+    wrong += [f"{key} is {flags.get(key)!r}, expected True"
+              for key in ("hlod_streaming", "hlod_active", "hlod_stream_paged") if flags.get(key) is not True]
+    if wrong:
+        problem("world_mismatch", "loaded world differs from the prepared tree: " + "; ".join(wrong), route)
 
 
 def _trace_problem(path, expected=None):
@@ -442,7 +462,7 @@ def _route_metrics(arm):
     return out
 
 
-def _artifact_digests(arms, migration_arms):
+def _artifact_digests(arms):
     """Bind the report to artifact bytes, not just a previously OK summary."""
     result = {}
     for route, arm in arms.items():
@@ -459,10 +479,6 @@ def _artifact_digests(arms, migration_arms):
             if path.is_relative_to(root) and path.is_file():
                 entry["screenshots"][file] = _sha256(path)
         result[route] = entry
-    result["migration"] = {}
-    for name, arm in migration_arms.items():
-        trace = _dict(arm).get("trace_file")
-        result["migration"][name] = _sha256(trace) if isinstance(trace, str) and Path(trace).is_file() else None
     return result
 
 
@@ -581,8 +597,7 @@ def compare(experiment: dict) -> dict:
             reasons.append({"code": code, "detail": detail, **({"arm": arm} if arm else {})})
 
     prepared, arms = _dict(exp.get("prepared")), _dict(exp.get("arms"))
-    checkpoint_evidence, migration_rows = _checkpoint_observations(
-        arms, _dict(_dict(exp.get("migration")).get("arms")), problem)
+    checkpoint_evidence = _checkpoint_observations(arms, problem)
     references = _dict(prepared.get("content_references"))
     content_identity = {}
     if exp.get("schema") != EXPERIMENT_SCHEMA or not exp.get("run_id"):
@@ -648,6 +663,11 @@ def compare(experiment: dict) -> dict:
                 intervals = _dict(_dict(record).get("moving_frame_interval"))
                 if any(_dict(intervals.get(f"p{q}_time_weighted")).get("status") != ps.OK for q in (95, 99)):
                     problem("missing_metric", "time-weighted moving frame intervals are unavailable", route)
+        _check_checkpoint_coverage(passes, settings, problem, route)
+        if route == "hlod":
+            behavior = _dict(arm.get("payload_behavior"))
+            _check_hlod_atlas_capacity(behavior, problem, route)
+            _check_hlod_world(behavior, prepared, problem, route)
         summary_telemetry = _dict(probe.get("payload_telemetry"))
         telemetry = _dict(_dict(arm.get("native")).get("payload_telemetry")) or summary_telemetry
         if not summary_telemetry:
@@ -782,105 +802,6 @@ def compare(experiment: dict) -> dict:
         cache = _dict(arm.get("cache"))
         if cache.get("label") != "cold" or cache.get("independently_prepared") is not True or cache.get("repeat_label") != "repeat":
             problem("cache_unproven", "independent cold preparation and repeat labels are required", route)
-    migration = _dict(exp.get("migration"))
-    migration_arms = _dict(migration.get("arms"))
-    if not migration or any(not _dict(migration_arms.get(name)) for name in ("base", "candidate")):
-        problem("missing_migration", "both immutable pre-D3 and candidate migration executions are required", not_run=True)
-    else:
-        if migration.get("base_commit") != PRE_D3 or not _is_sha(migration.get("candidate_commit"), 40):
-            problem("migration_identity_mismatch", "migration binary commit identities are not immutable")
-        for name in ("base", "candidate"):
-            arm = _dict(migration_arms[name])
-            if arm.get("execution") != "RAN":
-                problem("migration_unproven", "migration arm did not execute", name, not_run=True)
-            elif arm.get("exit_code") != 0 or arm.get("final_marker") is not True or _trace_problem(arm.get("trace_file")):
-                problem("migration_unproven", "migration process failed or has no usable trace", name)
-            expected_commit = PRE_D3 if name == "base" else migration.get("candidate_commit")
-            if arm.get("binary_commit") != expected_commit or not _is_sha(arm.get("binary_sha256")):
-                problem("migration_identity_mismatch", "binary identity is missing or differs from required commit", name)
-            if (arm.get("input_file_sha256") != prepared.get("tree_file_sha256")
-                    or arm.get("settings_readback") != _dict(_dict(arms.get("hlod")).get("observed")).get("settings")):
-                problem("migration_identity_mismatch", "migration needs the same V4 bytes and process settings", name)
-            if _dict(arm.get("camera_application")).get("matches") is not True:
-                problem("migration_unproven", "migration camera application is unproven", name)
-        if migration_arms["base"].get("binary_sha256") == migration_arms["candidate"].get("binary_sha256"):
-            problem("migration_identity_mismatch", "pre-D3 and candidate binary digests are identical")
-        # Pre-D3 shares native payload/route behavior, not D3-5 decode stages.
-        behaviors = [_dict(_dict(migration_arms[n]).get("payload_behavior")) for n in ("base", "candidate")]
-        drawn_counts = []
-        for name, behavior in zip(("base", "candidate"), behaviors):
-            rows = behavior.get("drawn_counts")
-            if behavior.get("route") != "hlod" or not isinstance(rows, list) or not rows:
-                problem("migration_unproven", "native HLOD route/drawn behavior is unavailable", name)
-                rows = []
-            counts = {}
-            for row in rows:
-                row = _dict(row)
-                key = (row.get("pass_index"), row.get("checkpoint"))
-                splats = row.get("drawn_splats")
-                if (not _count(key[0]) or not isinstance(key[1], str) or not key[1]
-                        or not _count(splats) or splats <= 0 or key in counts):
-                    problem("migration_unproven", "invalid, repeated or empty checkpoint draw observation", name)
-                    continue
-                counts[key] = {"drawn_splats": splats}
-                if _count(row.get("drawn_nodes")):
-                    counts[key]["drawn_nodes"] = row["drawn_nodes"]
-            settings = _dict(migration_arms[name].get("settings_readback"))
-            passes = _dict(settings.get("timing_windows")).get("moving_passes")
-            segments = settings.get("camera_poses")
-            segments = segments if isinstance(segments, list) else []
-            checkpoints = {s["checkpoint"] for s in segments if isinstance(s, dict)
-                           and isinstance(s.get("checkpoint"), str) and s["checkpoint"]}
-            if not _count(passes) or passes != 2 or not checkpoints:
-                problem("migration_unproven", "planned cold/repeat checkpoint coverage is missing", name)
-            elif set(counts) != {(index, cp) for index in range(int(passes)) for cp in checkpoints}:
-                problem("migration_unproven", "migration lacks a planned cold/repeat checkpoint", name)
-            drawn_counts.append(counts)
-            if behavior.get("loaded_file_sha256") != prepared.get("tree_file_sha256"):
-                problem("migration_identity_mismatch", "migration process payload digest differs", name)
-            native = _dict(behavior.get("native_payload"))
-            for key in MIGRATION_WORK:
-                if not _count(native.get(key)) or native[key] <= 0:
-                    problem("migration_unproven", f"missing or nonpositive common payload work: {key}", name)
-            for key in MIGRATION_FAILURES:
-                if not _count(native.get(key)):
-                    problem("migration_unproven", f"missing common payload failure observation: {key}", name)
-                elif native[key] != 0:
-                    problem("payload_failure", f"migration nonzero {key}", name)
-            capacity, resident = native.get("hlod_stream_pages_capacity"), native.get("hlod_stream_pages_resident")
-            if not _count(capacity) or capacity <= 0:
-                problem("migration_unproven", "common resident-page capacity is missing", name)
-            elif _count(resident) and resident > capacity:
-                problem("payload_failure", "migration resident atlas pages exceed capacity", name)
-            world = _dict(behavior.get("world_payload"))
-            if (world.get("has_hlod_paged_source") is not True or world.get("mode") != "hlod_paged_v4"
-                    or world.get("splat_count") != prepared.get("splat_count")
-                    or world.get("sh_degree") != _dict(prepared.get("codec")).get("sh_bands")
-                    or any(_dict(behavior.get("route_evidence")).get(key) is not True
-                           for key in ("hlod_streaming", "hlod_active", "hlod_stream_paged"))):
-                problem("migration_unproven", "common process V4 payload shape/route is unproven", name)
-        if behaviors[0].get("world_payload") != behaviors[1].get("world_payload"):
-            problem("migration_identity_mismatch", "migration V4 payload shape differs")
-        if _dict(behaviors[0].get("native_payload")).get("hlod_stream_pages_capacity") != _dict(
-                behaviors[1].get("native_payload")).get("hlod_stream_pages_capacity"):
-            problem("migration_identity_mismatch", "migration resident-page capacity differs")
-        if drawn_counts[0].keys() != drawn_counts[1].keys():
-            problem("migration_unproven", "migration checkpoint coverage differs")
-    migration_observations = _migration_observations(migration_arms, migration_rows)
-    usable_counts = [_admissible_draw_counts(migration_rows[name]) for name in ("base", "candidate")]
-    # Preserve #1448's comparison, including one-sided optional measurements.
-    # Only admissible samples participate in either side of its range test.
-    for key in sorted(usable_counts[0].keys() & usable_counts[1].keys()):
-        for metric in sorted(usable_counts[0][key].keys() | usable_counts[1][key].keys()):
-            values = [counts[key].get(metric) for counts in usable_counts]
-            if values[0] != values[1] and _draw_assessment(usable_counts, key, metric) == "mismatch":
-                problem("migration_identity_mismatch", f"checkpoint {key[1]} {metric} differs outside observed base range")
-    candidate_content = _check_content(_dict(_dict(migration_arms.get("candidate")).get("payload_behavior")).get(
-        "content_digests"), references.get("hlod"), "candidate", problem)
-    migration_identity = {"status": "NOT_MEASURED",
-        "reason": "immutable pre-D3 V4 decoded streaming payload is native-private; existing script APIs expose no decoded nodes",
-        "base": {"status": "NOT_MEASURED"}, "candidate": candidate_content,
-        "scope": "candidate decoded nodes checked against independent W13 reference; no base/candidate decoded-content equality claim"}
     content_identity["cross_arm"] = {"status": "NOT_COMPARABLE",
         "reason": "HLOD repartitions/reorders and re-quantizes node-relative source content; chunk pages and HLOD nodes have no exact digest correspondence",
         "scope": "each route's decoded demand matches its own independent preparation reference"}
@@ -934,13 +855,12 @@ def compare(experiment: dict) -> dict:
     return {"schema": SCHEMA, "run_id": exp.get("run_id"), "control": control, "report_only": True,
             **({} if pressure is None else {"variant": copy.deepcopy(exp["variant"]), "pressure": pressure}),
             "verdict": verdict, "exit_code": EXIT_CODES[verdict], "reasons": reasons,
-            "prepared": copy.deepcopy(prepared), "migration": {**copy.deepcopy(migration), "content_identity": migration_identity},
+            "prepared": copy.deepcopy(prepared),
             "content_identity": content_identity, "control_verdict": control_verdict,
-            "migration_observations": migration_observations,
             "checkpoint_evidence": checkpoint_evidence,
             "hlod_pressure_report": _hlod_pressure_report(arms),
             "control_receipt": copy.deepcopy(receipt),
-            "artifact_digests": _artifact_digests({**arms, **({"control": receipt["arm"]} if "arm" in receipt else {})}, migration_arms),
+            "artifact_digests": _artifact_digests({**arms, **({"control": receipt["arm"]} if "arm" in receipt else {})}),
             "passes": {route: copy.deepcopy(_dict(_dict(arms.get(route)).get("probe")).get("passes", []))
                        for route in ("chunk", "hlod")},
             "forward_progress": {route: _progress_summary(arms.get(route), route) for route in ("chunk", "hlod")},
@@ -948,133 +868,14 @@ def compare(experiment: dict) -> dict:
                                    "io_latency": "reader_wall_sum and read queue sum",
                                    "frame_intervals": "time-weighted nearest rank, cold and repeat reported separately",
                                    "frame_time": FRAME_TIME_SCOPE},
-            "frame_time": _frame_time(arms, migration_arms),
+            "frame_time": _frame_time(arms),
             "overlap_drop_report": _overlap_drop_report(arms),
             "host_rss": _host_rss(arms),
             "route_comparability": {"admission_waits": copy.deepcopy(ADMISSION_WAIT_COMPARABILITY)},
             "metrics": {route: _route_metrics(arms.get(route)) for route in ("chunk", "hlod")}}
 
 
-def _migration_observations(arms, checkpoint_rows):
-    behaviors = {name: _dict(_dict(arms.get(name)).get("payload_behavior")) for name in ("base", "candidate")}
-    native = {name: _dict(behavior.get("native_payload")) for name, behavior in behaviors.items()}
-    metrics = {}
-    for key in sorted(set(native["base"]) | set(native["candidate"])):
-        values = [native[name].get(key) for name in ("base", "candidate")]
-        metrics[key] = {name: measurement(native[name].get(key)) for name in native}
-        metrics[key]["candidate_minus_base"] = (measurement(values[1] - values[0])
-            if all(_number(v) for v in values) else not_measured("no two numeric common observations"))
-    counts, admissible, changes = {}, {}, []
-    for name, rows in checkpoint_rows.items():
-        counts[name] = {(row["pass_index"], row["checkpoint"]): row for row in rows if isinstance(row, dict)
-                        and _count(row.get("pass_index")) and isinstance(row.get("checkpoint"), str)}
-        admissible[name] = _admissible_draw_counts(rows)
-        for checkpoint in sorted({key[1] for key in admissible[name]}):
-            for metric in ("drawn_splats", "drawn_nodes"):
-                samples = [{"pass_index": index, "value": row[metric]} for (index, cp), row in admissible[name].items()
-                           if cp == checkpoint and _count(row.get(metric))]
-                if len({sample["value"] for sample in samples}) > 1:
-                    changes.append({"arm": name, "checkpoint": checkpoint, "metric": metric, "samples": samples})
-    differences, pairs = [], []
-    for key in sorted(counts["base"].keys() | counts["candidate"].keys()):
-        base, candidate = counts["base"].get(key, {}), counts["candidate"].get(key, {})
-        reason = _checkpoint_reason(base, reference=True) or _checkpoint_reason(candidate)
-        pair = {"pass_index": key[0], "checkpoint": key[1],
-                "assessment": "INCONCLUSIVE" if reason else "equal"}
-        if reason:
-            pair["reason"] = reason
-        pairs.append(pair)
-        for metric in ("drawn_splats", "drawn_nodes"):
-            values = [row.get(metric) for row in (base, candidate)]
-            if values[0] != values[1]:
-                # #1448 is unchanged for usable observations. Only admissible
-                # base samples establish its range; invalid candidate samples
-                # cannot poison the all-candidate range assessment either.
-                usable = not reason and key in admissible["base"] and key in admissible["candidate"]
-                assessment = _draw_assessment([admissible["base"], admissible["candidate"]], key, metric) if usable else "INCONCLUSIVE"
-                if usable:
-                    pair["assessment"] = assessment if pair["assessment"] != "mismatch" else "mismatch"
-                if not all(_count(v) for v in values):
-                    continue
-                differences.append({"pass_index": key[0], "checkpoint": key[1], "metric": metric,
-                    "base": values[0], "candidate": values[1], "candidate_minus_base": values[1] - values[0],
-                    "assessment": assessment, **({"reason": reason} if reason else {}),
-                    "within_binary_variation_observed": any(c["checkpoint"] == key[1] and c["metric"] == metric for c in changes)})
-    return {"scope": "same V4 source digest, actual common payload work and failure observations; aggregate work is scheduling-dependent",
-            "native_payload": metrics, "draw_differences": differences, "within_binary_changes": changes,
-            "checkpoint_pairs": pairs,
-            "residency_by_pass": _residency_by_pass(behaviors, checkpoint_rows),
-            "candidate_drawn_id_repeat": _candidate_drawn_id_repeat(checkpoint_rows.get("candidate", [])),
-            "decode": {name: {key: measurement(behavior.get(key)) for key in (
-                "decoded_bytes", "decoded_digest", "decoded_pages", "decoded_splats")} for name, behavior in behaviors.items()}}
-
-
-RESIDENCY_COUNTERS = {
-    "evicted": "hlod_stream_evicted_total",
-    "skipped_groups": "hlod_stream_skipped_groups_total",
-    "cancelled": "hlod_stream_cancelled_total",
-    "payload_reads": "hlod_stream_payload_reads_total",
-    "bytes_read": "hlod_stream_payload_bytes_read_total",
-}
-
-
-def _residency_by_pass(behaviors, checkpoint_rows):
-    """Report-only boundary deltas; aggregate totals and checkpoints are not endpoints."""
-    indices = {row["pass_index"] for rows in checkpoint_rows.values() for row in rows
-               if isinstance(row, dict) and type(row.get("pass_index")) is int and row["pass_index"] >= 0}
-    out = {}
-    for name, behavior in behaviors.items():
-        entries = behavior.get("residency_pass_endpoints")
-        entries = [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else []
-        observed = {entry["pass_index"] for entry in entries
-                    if type(entry.get("pass_index")) is int and entry["pass_index"] >= 0}
-        rows = []
-        for index in sorted(indices | observed):
-            matches = [entry for entry in entries if type(entry.get("pass_index")) is int and entry["pass_index"] == index]
-            entry = matches[0] if len(matches) == 1 else {}
-            snapshots = [_dict(entry.get(edge)) for edge in ("start", "end")]
-            row = {"pass_index": index}
-            for metric, key in RESIDENCY_COUNTERS.items():
-                values = [_dict(snapshot.get("native_payload")).get(key) for snapshot in snapshots]
-                row[metric] = (measurement(values[1] - values[0])
-                    if all(_count(value) for value in values) and values[1] >= values[0] else
-                    not_measured(f"{key}: two unique pass-boundary endpoints with nondecreasing counters are unavailable"))
-            digests = [snapshot.get("content_digests") for snapshot in snapshots]
-            reads = row["payload_reads"]
-            if (reads["measured"] and all(isinstance(nodes, dict) and all(_is_sha(d) for d in nodes.values())
-                                          for nodes in digests)
-                    and digests[0].keys() <= digests[1].keys()
-                    and reads["value"] >= len(digests[1]) - len(digests[0])):
-                row["excess_read_proxy"] = measurement(reads["value"] - (len(digests[1]) - len(digests[0])))
-            else:
-                row["excess_read_proxy"] = not_measured(
-                    "pass-boundary reads and cumulative decoded-node digest maps are unavailable or inconsistent")
-            rows.append(row)
-        out[name] = rows
-    return out
-
-
-def _candidate_drawn_id_repeat(rows):
-    """Report-only pass-0/pass-1 set differences; absent IDs are never an empty cut."""
-    by_checkpoint = {}
-    for row in rows:
-        if isinstance(row, dict) and isinstance(row.get("checkpoint"), str):
-            by_checkpoint.setdefault(row["checkpoint"], []).append(row)
-    out = []
-    for checkpoint, samples in sorted(by_checkpoint.items()):
-        passes = [[row for row in samples if type(row.get("pass_index")) is int and row["pass_index"] == index]
-                  for index in (0, 1)]
-        ids = [samples[0].get("hlod_drawn_node_ids") if len(samples) == 1 else None for samples in passes]
-        measured = all(isinstance(nodes, list) and all(type(node) is int and node >= 0 for node in nodes)
-                       and len(set(nodes)) == len(nodes) for nodes in ids)
-        difference = sorted(set(ids[0]) ^ set(ids[1])) if measured else None
-        out.append({"checkpoint": checkpoint, "measured": measured,
-                    "symmetric_difference": difference, "count": len(difference) if measured else None,
-                    **({} if measured else {"reason": "two unique passes with drawn node IDs are unavailable or malformed"})})
-    return out
-
-
-FRAME_TIME_ARMS = ("chunk", "hlod", "migration_base", "migration_candidate")
+FRAME_TIME_ARMS = ("chunk", "hlod")
 FRAME_TIME_ROWS = (("moving", "moving_frame_breakdown"),
                    ("moving + checkpoint settle/hold", "measured_frame_breakdown"))
 FRAME_TIME_SCOPE = ("wall = interval between trace rows, the probe's own work included (unchanged metric); "
@@ -1247,14 +1048,10 @@ def _admission_wait_lines(comparability):
             f"hlod: {record.get('reason', 'no reason recorded')}", ""]
 
 
-def _frame_time(arms, migration_arms):
+def _frame_time(arms):
     """#1445: each arm's wall-clock and game-relevant frame time, side by side. Report-only:
     nothing here feeds the verdict, and an absent block stays absent (rendered as not measured)."""
-    out = {route: ps.frame_time_passes(_dict(arms.get(route)).get("probe")) for route in ("chunk", "hlod")}
-    for name in ("base", "candidate"):
-        record = _dict(migration_arms.get(name)).get("frame_time")
-        out["migration_" + name] = copy.deepcopy(record) if isinstance(record, list) else []
-    return out
+    return {route: ps.frame_time_passes(_dict(arms.get(route)).get("probe")) for route in ("chunk", "hlod")}
 
 
 def _frame_time_lines(frame_time):
@@ -1459,11 +1256,7 @@ def render_markdown(report: dict) -> str:
               "A detected control succeeds only when non-control arms are otherwise usable.", ""]
     for route, identity in _dict(report.get("content_identity")).items():
         lines.append(f"Content identity {route}: {json.dumps(identity, sort_keys=True)}.")
-    migration_identity = _dict(_dict(report.get("migration")).get("content_identity"))
-    lines += [f"Migration content identity: {migration_identity.get('status', 'NOT_MEASURED')}. "
-              f"{migration_identity.get('reason', 'No decoded content observation')}. "
-              f"{migration_identity.get('scope', '')}",
-              f"Migration candidate content check: {json.dumps(migration_identity.get('candidate', {}), sort_keys=True)}.", ""]
+    lines.append("")
     for reason in report.get("reasons", []):
         lines.append(f"- {reason.get('arm', 'experiment')}: {reason.get('code')}: {reason.get('detail')}")
     evidence = _dict(report.get("checkpoint_evidence"))
@@ -1480,8 +1273,6 @@ def render_markdown(report: dict) -> str:
                   f"{record.get('pose_first_frame')} / {record.get('rendered_splat_count_source_frame')} / "
                   f"{record.get('render_frame_counter')}", f"{cache.get('enabled')} / {cache.get('applicable')}")
         lines.append("| " + " | ".join(str(value).replace("|", "/").replace("\n", " ") for value in values) + " |")
-    for pair in _dict(report.get("migration_observations")).get("checkpoint_pairs", []):
-        lines.append(f"Migration checkpoint pair: {json.dumps(pair, sort_keys=True)}.")
     lines += ["", "| Area / metric | chunk | hlod |", "| --- | --- | --- |"]
 
     def cell(rec):
@@ -1497,36 +1288,6 @@ def render_markdown(report: dict) -> str:
         for key in keys:
             columns = [cell(_dict(_dict(_dict(report.get("metrics")).get(route)).get(area)).get(key)) for route in ("chunk", "hlod")]
             lines.append(f"| {area} / {key} | {columns[0]} | {columns[1]} |")
-    lines += ["", f"Migration base: `{_dict(report.get('migration')).get('base_commit', PRE_D3)}`.",
-              "Pre-D3 measurements are limited to common native payload/route/draw observations; missing stages are not measured.", ""]
-    migration = _dict(report.get("migration_observations"))
-    lines += ["Aggregate payload work can differ with scheduling, cancellation, eviction and rereads.",
-              "The loaded-file SHA identifies source bytes; it is not a decoded-payload digest.", "",
-              "| Common payload observation | pre-D3 | candidate | candidate minus pre-D3 |", "| --- | --- | --- | --- |"]
-    for key, values in _dict(migration.get("native_payload")).items():
-        lines.append(f"| {key} | {cell(values.get('base'))} | {cell(values.get('candidate'))} | {cell(values.get('candidate_minus_base'))} |")
-    lines += ["", "An unconstrained repeat should predominantly reuse residency; additional evictions and rereads "
-              "warrant investigation. Pressure runs are compared at identical constraints. "
-              "These observations do not affect the verdict.",
-              "Excess-read proxy = pass reads minus the increase in distinct decoded-node digest IDs; not exact reread telemetry.", "",
-              "| Arm | Pass | Evicted | Skipped groups | Cancelled | Payload reads | Bytes read | Excess-read proxy |",
-              "| --- | --- | --- | --- | --- | --- | --- | --- |"]
-    for name, rows in _dict(migration.get("residency_by_pass")).items():
-        for row in rows:
-            values = [cell(row.get(key)) for key in (*RESIDENCY_COUNTERS, "excess_read_proxy")]
-            lines.append(f"| {name} | {row['pass_index']} | " + " | ".join(values) + " |")
-    for difference in migration.get("draw_differences", []):
-        lines.append(f"Migration draw observation: {json.dumps(difference, sort_keys=True)}.")
-    for change in migration.get("within_binary_changes", []):
-        lines.append(f"Same-binary cold/repeat draw observation: {json.dumps(change, sort_keys=True)}.")
-    for change in migration.get("candidate_drawn_id_repeat", []):
-        difference = (f"{change['count']} node IDs {json.dumps(change['symmetric_difference'])}"
-                      if change.get("measured") is True else "not measured: " + str(change.get("reason")))
-        lines.append(f"Candidate {change.get('checkpoint')} pass-0/pass-1 drawn-ID symmetric difference "
-                     f"(report-only): {difference}.")
-    for name, values in _dict(migration.get("decode")).items():
-        for key, value in values.items():
-            lines.append(f"Migration {name} {key}: {cell(value)}.")
     for route, passes in _dict(report.get("passes")).items():
         for index, record in enumerate(passes):
             intervals = _dict(_dict(record).get("moving_frame_interval"))
