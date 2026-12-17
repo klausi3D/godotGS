@@ -993,6 +993,38 @@ TEST_CASE("[GaussianSplatting][HLOD] a smaller record budget binds in the same s
 		}
 	}
 }
+TEST_CASE("[GaussianSplatting][HLOD] the drawn set of a running fade is priced with the view angle, with culling on or off (#1734)") {
+	for (const bool culling : { true, false }) {
+		INFO("culling ", culling);
+		auto tree = make_tree(IDENT);
+		for (int i = 0; i < 7; ++i) { tree->nodes.write[i].footprint = 1.0; }
+		auto snap = snapshot(tree);
+		snap.instances.write[0].caps = caps(3, 8, 1000);
+		ViewSpec v = perspective(1);
+		v.fade_frames = 12;
+		v.frustum_enabled = culling;
+		Projection p;
+		p.set_perspective(100.0f, 16.0f / 9.0f, 0.05f, 400.0f);
+		const Vector<Plane> planes = p.get_projection_planes(Transform3D(Basis(), v.camera));
+		if (planes.size() != 6) { FAIL("planes missing"); return; }
+		for (int i = 0; i < 6; ++i) { v.frustum[i] = planes[i]; }
+		ViewSet set;
+		CHECK(set.admit_view(snap, v).status == ViewSet::ADMITTED);
+		snap.views.push_back(v);
+		Vector<ViewSet::ViewResult> results;
+		for (int k = 0; k < 3; ++k) { run(set, snap, results); }
+		snap.instances.write[0].caps = caps(100, 8, 1000);
+		run(set, snap, results);
+		CHECK(same(sorted_nodes_of(set, 1), { 0, 3, 4, 5, 6 })); // The old root on top of the leaves.
+		double expected = 0.0;
+		for (const uint32_t node : sorted_nodes_of(set, 1)) {
+			const auto &n = tree->nodes[node];
+			expected += gs_hlod_runtime::estimate_overlap_records(n.topology.payload_count, 1.0, (n.bounds_center - v.camera).length(),
+					n.topology.radius, 100.0, v.tile_area, 3.299262); // The angle factor of 100 degrees in 16:9.
+		}
+		CHECK(results[0].estimated_records == doctest::Approx(expected).epsilon(1.0e-4));
+	}
+}
 TEST_CASE("[GaussianSplatting][HLOD] a record reservation is raised in place: the running fade goes on and the charge is admission's (#1734)") {
 	auto snap = snapshot(make_tree(IDENT));
 	snap.instances.write[0].caps = caps(3, 8, 1000);
