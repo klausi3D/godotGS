@@ -201,7 +201,7 @@ TEST_CASE("[GaussianSplatting][TileRenderer][SceneTree][RequiresGPU] Narrow FOV 
 	CHECK(((words[2] >> 27u) & 31u) != 31u);
 	const Vector<uint8_t> depth = rd->texture_get_data(depth_texture, 0);
 	if (depth.size() != size.x * size.y * int(sizeof(float))) { FAIL("#1745: incomplete R32F depth output"); return; }
-	int bad_depths = 0; // One check for the picture: 65536 single checks cost seconds of the batch's time limit.
+	int bad_depths = 0; // One check for the whole picture.
 	for (int i = 0; i < size.x * size.y; ++i) {
 		float value;
 		memcpy(&value, depth.ptr() + i * sizeof(float), sizeof(float));
