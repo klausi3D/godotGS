@@ -637,6 +637,8 @@ or a **declared residual** with an always-on counter that test 1 asserts is zero
     (minimum 0.53 on the dense generated world, 42 of 180 values below 0.8; 0.83 on the large streamed world). No
     record was lost at the budget in those 222 poses, before or after #1734: where the estimate was lowest, other caps
     or the detail target ended the cut far below the record budget. That is no guarantee for other content.
+    Against the code before #1734 the per-tile raster cap (a separate residual) dropped 6% more records per
+    frame on the large world at 2.0 and 6% fewer on the generated one.
 - **Historical alpha admission fallback.** Every instance's asset root node is pinned
   (§6.6). If the visible instance roots alone exceed a cap, the original S2a contract drops
   whole instances **farthest first**, ties by instance key, with `WARN_PRINT_ONCE` and a
