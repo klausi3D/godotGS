@@ -18,7 +18,6 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "hlod_admission_refused_assets", "structGaussianRenderFacadeState_1_1ResourceState.html#adfb975cbbd896c2add57bcaca2e8af82", null ],
     [ "hlod_admission_refused_generation", "structGaussianRenderFacadeState_1_1ResourceState.html#acba19b455c334637359cb1787a34bf27", null ],
     [ "hlod_admission_retry_at", "structGaussianRenderFacadeState_1_1ResourceState.html#af9acbb138f3de5a92bb391c4784b89ca", null ],
-    [ "hlod_attempt_view_grid_bytes", "structGaussianRenderFacadeState_1_1ResourceState.html#af6b7c2b4c791c9b4930bf1af6602e772", null ],
     [ "hlod_attempt_view_need_bytes", "structGaussianRenderFacadeState_1_1ResourceState.html#a5dea67ff92b0dfe35bc3cf11bd8abda1", null ],
     [ "hlod_auto_route_demotion", "structGaussianRenderFacadeState_1_1ResourceState.html#a72358d010a8ccdb945f4ebfedb8a3794", null ],
     [ "hlod_auto_route_demotions", "structGaussianRenderFacadeState_1_1ResourceState.html#a577b154d73d872b3f072130c90019e1f", null ],

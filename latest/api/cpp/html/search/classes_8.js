@@ -18,7 +18,6 @@ var searchData=
   ['hlodpendingcandidate_15',['HlodPendingCandidate',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html',1,'GaussianRenderFacadeState::ResourceState']]],
   ['hlodsplatvalidation_16',['HlodSplatValidation',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html',1,'GaussianRenderFacadeState::ResourceState']]],
   ['hlodviewidentity_17',['HlodViewIdentity',['../structHlodViewIdentity.html',1,'']]],
-  ['hlodviewneed_18',['HlodViewNeed',['../structHlodViewNeed.html',1,'']]],
-  ['hlodviewoutcome_19',['HlodViewOutcome',['../structHlodViewOutcome.html',1,'']]],
-  ['hlodworldminslot_20',['HlodWorldMinSlot',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html',1,'GaussianRenderFacadeState::ResourceState']]]
+  ['hlodviewoutcome_18',['HlodViewOutcome',['../structHlodViewOutcome.html',1,'']]],
+  ['hlodworldminslot_19',['HlodWorldMinSlot',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html',1,'GaussianRenderFacadeState::ResourceState']]]
 ];

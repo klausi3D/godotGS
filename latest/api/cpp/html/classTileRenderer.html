@@ -192,7 +192,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a7a221c996307414aba44ab5b79518748" id="r_a7a221c996307414aba44ab5b79518748"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7a221c996307414aba44ab5b79518748">get_allocated_overlap_capacity</a> () const</td></tr>
 <tr class="memitem:a6c56141486974d3a3d3c15a1530a78aa" id="r_a6c56141486974d3a3d3c15a1530a78aa"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6c56141486974d3a3d3c15a1530a78aa">prepare_hlod_scratch</a> (const <a class="el" href="#a62d67b57014413cde1e553ffaebb9b8b">RenderParams</a> &amp;p_params, uint64_t p_headroom)</td></tr>
 <tr class="memitem:a1d3d985793f817c14961374c9aa7a889" id="r_a1d3d985793f817c14961374c9aa7a889"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1d3d985793f817c14961374c9aa7a889">get_hlod_scratch_outstanding_bytes</a> (const <a class="el" href="#a62d67b57014413cde1e553ffaebb9b8b">RenderParams</a> &amp;p_params)</td></tr>
-<tr class="memitem:ae74e27c1cfa8854a7bfe39e76b80d2c8" id="r_ae74e27c1cfa8854a7bfe39e76b80d2c8"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae74e27c1cfa8854a7bfe39e76b80d2c8">get_hlod_scratch_fixed_growth_bytes</a> (uint32_t p_visible, bool p_may_pack, uint64_t *r_projection=nullptr) const</td></tr>
+<tr class="memitem:a49bde36c7d8bfac243444e3077d048f8" id="r_a49bde36c7d8bfac243444e3077d048f8"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a49bde36c7d8bfac243444e3077d048f8">get_hlod_scratch_fixed_growth_bytes</a> (uint32_t p_visible, bool p_may_pack) const</td></tr>
 <tr class="memitem:a400995cf18b374a2473e835c133ff954" id="r_a400995cf18b374a2473e835c133ff954"><td class="memItemLeft" align="right" valign="top">const String &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a400995cf18b374a2473e835c133ff954">get_last_hlod_refusal</a> () const</td></tr>
 <tr class="memitem:accb123f11a4469b2d206f31801f6f82f" id="r_accb123f11a4469b2d206f31801f6f82f"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#accb123f11a4469b2d206f31801f6f82f">provision_hlod_route</a> (const Vector2i &amp;p_viewport, RD::DataFormat p_format, uint32_t p_overlap_records)</td></tr>
 <tr class="memitem:a3b7fb2c44cc43fe8e817842945611001" id="r_a3b7fb2c44cc43fe8e817842945611001"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3b7fb2c44cc43fe8e817842945611001">enter_hlod_route_sort_mode</a> ()</td></tr>
@@ -1823,8 +1823,8 @@ Friends</h2></td></tr>
 
 </div>
 </div>
-<a id="ae74e27c1cfa8854a7bfe39e76b80d2c8" name="ae74e27c1cfa8854a7bfe39e76b80d2c8"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ae74e27c1cfa8854a7bfe39e76b80d2c8">&#9670;&#160;</a></span>get_hlod_scratch_fixed_growth_bytes()</h2>
+<a id="a49bde36c7d8bfac243444e3077d048f8" name="a49bde36c7d8bfac243444e3077d048f8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a49bde36c7d8bfac243444e3077d048f8">&#9670;&#160;</a></span>get_hlod_scratch_fixed_growth_bytes()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1837,12 +1837,7 @@ Friends</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_may_pack</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">uint64_t *</td>          <td class="paramname"><span class="paramname"><em>r_projection</em></span><span class="paramdefsep"> = </span><span class="paramdefval">nullptr</span>&#160;) const</td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_may_pack</em></span>&#160;) const</td>
         </tr>
       </table>
 </div><div class="memdoc">

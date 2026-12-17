@@ -404,7 +404,7 @@ var searchData=
   ['get_5fhlod_5fruntime_5fcut_5fenabled_401',['get_hlod_runtime_cut_enabled',['../namespacegs_1_1settings.html#ab80a8a2f092f535a0e426647d13b93f2',1,'gs::settings']]],
   ['get_5fhlod_5fscratch_5fbyte_5fupper_5fbound_402',['get_hlod_scratch_byte_upper_bound',['../classOutputCompositor.html#a810eb718cafd2502505861df16ec638c',1,'OutputCompositor']]],
   ['get_5fhlod_5fscratch_5fbytes_5ffor_5fextent_403',['get_hlod_scratch_bytes_for_extent',['../classOutputCompositor.html#acf7b78ab3ec5e865b73f55dcaa06bbc0',1,'OutputCompositor']]],
-  ['get_5fhlod_5fscratch_5ffixed_5fgrowth_5fbytes_404',['get_hlod_scratch_fixed_growth_bytes',['../classTileRenderer.html#ae74e27c1cfa8854a7bfe39e76b80d2c8',1,'TileRenderer']]],
+  ['get_5fhlod_5fscratch_5ffixed_5fgrowth_5fbytes_404',['get_hlod_scratch_fixed_growth_bytes',['../classTileRenderer.html#a49bde36c7d8bfac243444e3077d048f8',1,'TileRenderer']]],
   ['get_5fhlod_5fscratch_5ffreed_5fbytes_405',['get_hlod_scratch_freed_bytes',['../classOutputCompositor.html#a9b6b958eeb8159b6a81ed75ae25c5b24',1,'OutputCompositor']]],
   ['get_5fhlod_5fscratch_5flive_5fbytes_406',['get_hlod_scratch_live_bytes',['../classTileRenderer.html#a1b2b508c225a8743eac0b5e75d0be7b6',1,'TileRenderer']]],
   ['get_5fhlod_5fscratch_5flive_5fbytes_5funreconciled_407',['get_hlod_scratch_live_bytes_unreconciled',['../classOutputCompositor.html#a6fc70e8d90781ccaa0d835cf987118a7',1,'OutputCompositor']]],

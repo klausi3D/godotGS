@@ -84,7 +84,7 @@ var classTileRenderer =
     [ "get_hlod_projection_live_bytes", "classTileRenderer.html#ade659009c40fc3722221bce7487ad75f", null ],
     [ "get_hlod_route_buffer_bytes", "classTileRenderer.html#a980dd58b46ee7ee652cd79ee989fdb66", null ],
     [ "get_hlod_route_buffer_retired_bytes", "classTileRenderer.html#a202c7e11468c57ad112cd58f3ed0fed5", null ],
-    [ "get_hlod_scratch_fixed_growth_bytes", "classTileRenderer.html#ae74e27c1cfa8854a7bfe39e76b80d2c8", null ],
+    [ "get_hlod_scratch_fixed_growth_bytes", "classTileRenderer.html#a49bde36c7d8bfac243444e3077d048f8", null ],
     [ "get_hlod_scratch_live_bytes", "classTileRenderer.html#a1b2b508c225a8743eac0b5e75d0be7b6", null ],
     [ "get_hlod_scratch_outstanding_bytes", "classTileRenderer.html#a1d3d985793f817c14961374c9aa7a889", null ],
     [ "get_hlod_scratch_retired_bytes", "classTileRenderer.html#a2bcafc3d3d749382018f8327d4819907", null ],
