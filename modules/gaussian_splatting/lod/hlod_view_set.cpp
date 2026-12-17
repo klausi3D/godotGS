@@ -67,15 +67,18 @@ uint64_t refinement_policy_hash(const ViewSpec &p_spec, double p_local_margin) {
 	if (p_spec.orthographic) { h = mix(h, 0x4f525448u); } // PR-9: another error metric; unchanged hash for perspective.
 	return h;
 }
-// The instance caps (splat, node and record budgets). They change whenever instances enter or leave the view
+// The instance's splat and node budgets. They change whenever instances enter or leave the view
 // (prepare_hlod_frame re-divides the reserve), which changes what the cut can afford, not how it is measured: the
 // refinement stamps are dropped as before, the temporal fade history is kept, so the cut change blends when the new
 // caps leave headroom for it (thread 4676033881 on #1542).
+// The record budget is deliberately not part of it (#1734): it is the allocated overlap storage, which grows in small
+// steps while the camera moves, and dropping the stamps on each step threw a tenth of the cut away and brought it back.
+// The stamps only order the walk and hold the hysteresis band; the walk tests every step against the budget of this
+// selection, so a smaller budget binds at once, with the history kept.
 uint64_t cap_policy_hash(const Caps &p_instance_caps) {
 	uint64_t h = 0x43415053u;
 	h = mix(h, p_instance_caps.splat_budget);
 	h = mix(h, p_instance_caps.node_budget);
-	h = mix(h, bits_of(p_instance_caps.record_budget));
 	return h;
 }
 // Rank of every node's NodeKey (ties by index only when keys are identical, i.e. corrupt input).
@@ -593,6 +596,33 @@ ViewSet::AdmitResult ViewSet::admit_view(const SelectionSnapshot &p_snapshot, co
 	prune_rank_cache();
 	out.status = ADMITTED;
 	return out;
+}
+
+bool ViewSet::raise_record_reservation(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec) {
+	for (View &view : views) {
+		if (view.view_key != p_spec.view_key) { continue; }
+		// Exactly admit_view()'s conditions, for a view whose own storage already suffices: the record budget sizes nothing
+		// the view allocates, it is only charged.
+		Caps raised = view.reserved;
+		if (!validate_snapshot(p_snapshot) || !caps_valid(p_spec.caps) || !(p_spec.caps.record_budget > raised.record_budget)) { return false; }
+		raised.record_budget = p_spec.caps.record_budget;
+		Caps instance_sum;
+		uint64_t history_bytes = 0, node_total = 0, view_bytes = 0, others = 0, total = 0;
+		Ledger current;
+		if (!caps_fit(p_spec.caps, raised) || !sum_instance_caps(p_snapshot, instance_sum) || !caps_fit(instance_sum, p_spec.caps) ||
+				!required_storage(p_snapshot, history_bytes, node_total) || history_bytes > view.reserved_history_bytes ||
+				std::min<uint64_t>(raised.node_budget, node_total) > view.reserved_draw_capacity || !ledger_impl(p_snapshot, current) ||
+				current.view_bytes < view.reserved_bytes ||
+				!view_cost(p_snapshot.budget, raised, view.reserved_history_bytes, view.reserved_draw_capacity, view_bytes) ||
+				!add_u64(current.shared_payload_bytes, current.view_bytes - view.reserved_bytes, others) || !add_u64(others, view_bytes, total) ||
+				total > p_snapshot.budget.physical_bytes) {
+			return false;
+		}
+		view.reserved = raised;
+		view.reserved_bytes = view_bytes;
+		return true;
+	}
+	return false;
 }
 
 bool ViewSet::remove_view(uint64_t p_view_key) {

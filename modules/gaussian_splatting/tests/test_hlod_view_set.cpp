@@ -939,6 +939,125 @@ TEST_CASE("[GaussianSplatting][HLOD] a cap-only policy change keeps the temporal
 	CHECK(drawn_fade(set, 1, 1) == 1.0f);
 }
 
+// #1734: the record budget is the allocated overlap storage. It grows in small steps while the camera moves; neither a step up
+// nor a step down may erase what the view remembers.
+TEST_CASE("[GaussianSplatting][HLOD] a changed record budget keeps the refinement history, a changed splat budget does not (#1734)") {
+	struct Row { uint64_t splats; double records; bool kept; };
+	// 80 percent of 13 to 14 holds one refined interior (10 records), not both (16).
+	for (const Row &row : { Row{ 100, 13.0, true }, Row{ 100, 13.001, true }, Row{ 100, 14.0, true }, Row{ 100, 12.6, true }, Row{ 99, 13.0, false } }) {
+		INFO("splats ", row.splats, " records ", row.records);
+		auto snap = snapshot(make_tree(IDENT));
+		snap.instances.write[0].caps = caps(100, 8, 13.0);
+		ViewSpec v = perspective(1);
+		v.camera = Vector3(1, 0, 10); // Nearer to interior 2: it is the one refined.
+		ViewSet set;
+		CHECK(set.admit_view(snap, v).status == ViewSet::ADMITTED);
+		snap.views.push_back(v);
+		Vector<ViewSet::ViewResult> results;
+		run(set, snap, results);
+		CHECK(same(sorted_nodes_of(set, 1), { 1, 5, 6 }));
+		// Centred: both interiors have the same error. The history keeps interior 2; without it the key order takes 1.
+		snap.views.write[0].camera = Vector3(0, 0, 10);
+		snap.instances.write[0].caps = caps(row.splats, 8, row.records);
+		run(set, snap, results);
+		if (row.kept) {
+			CHECK(same(sorted_nodes_of(set, 1), { 1, 5, 6 }));
+		} else {
+			CHECK(same(sorted_nodes_of(set, 1), { 2, 3, 4 }));
+		}
+	}
+}
+TEST_CASE("[GaussianSplatting][HLOD] a smaller record budget binds in the same selection, fades included, with the history kept (#1734)") {
+	for (const uint32_t fade_frames : { 0u, 12u }) {
+		auto snap = snapshot(make_tree(IDENT));
+		ViewSpec v = perspective(1);
+		v.fade_frames = fade_frames;
+		ViewSet set;
+		CHECK(set.admit_view(snap, v).status == ViewSet::ADMITTED);
+		snap.views.push_back(v);
+		Vector<ViewSet::ViewResult> results;
+		for (int k = 0; k < 3; ++k) { run(set, snap, results); }
+		CHECK(same(sorted_nodes_of(set, 1), { 3, 4, 5, 6 }));
+		// No footprint in this tree: a node costs one record per splat. Each budget is tried right after the full cut's.
+		for (const double budget : { 19.9, 13.0, 12.4, 5.0, 2.5, 13.0, 1000.0, 12.5 }) {
+			INFO("fade frames ", fade_frames, " record budget ", budget);
+			snap.instances.write[0].caps = caps(100, 8, budget);
+			run(set, snap, results);
+			const ViewSet::ViewResult *result = result_of(results, 1);
+			if (!result) { FAIL("view result missing"); return; }
+			CHECK(result->readiness == ViewSet::READY);
+			CHECK(result->estimated_records <= 0.8 * budget);
+			uint64_t drawn = 0;
+			for (const uint32_t node : sorted_nodes_of(set, 1)) { drawn += node == 0 ? 2 : (node < 3 ? 2 : 4); }
+			CHECK(double(drawn) <= 0.8 * budget); // The old configurations of a running fade count against it too.
+		}
+	}
+}
+TEST_CASE("[GaussianSplatting][HLOD] a record reservation is raised in place: the running fade goes on and the charge is admission's (#1734)") {
+	auto snap = snapshot(make_tree(IDENT));
+	snap.instances.write[0].caps = caps(3, 8, 1000);
+	ViewSpec v = perspective(1);
+	v.fade_frames = 12;
+	ViewSet set;
+	CHECK(set.admit_view(snap, v).status == ViewSet::ADMITTED);
+	snap.views.push_back(v);
+	Vector<ViewSet::ViewResult> results;
+	for (int k = 0; k < 3; ++k) { run(set, snap, results); }
+	snap.instances.write[0].caps = caps(100, 8, 1000); // Root to leaves: a fade starts.
+	run(set, snap, results);
+	const float before = drawn_fade(set, 1, 3);
+	CHECK(before > 0.0f);
+	CHECK(before < 1.0f);
+	const uint64_t builds = set.tie_rank_builds(), bytes = set.allocated_bytes();
+	// The storage grew: the view's and the instance's record budget exceed the reservation.
+	snap.views.write[0].caps = caps(100, 8, 1001);
+	snap.instances.write[0].caps = caps(100, 8, 1001);
+	run(set, snap, results);
+	CHECK(results[0].reservation_exceeded);
+	CHECK(set.raise_record_reservation(snap, snap.views[0]));
+	run(set, snap, results);
+	CHECK(results[0].readiness == ViewSet::READY);
+	CHECK(results[0].fade_groups == 1);
+	CHECK(drawn_fade(set, 1, 3) > before);
+	CHECK(drawn_fade(set, 1, 3) < 1.0f);
+	CHECK(set.tie_rank_builds() == builds);
+	CHECK(set.allocated_bytes() == bytes);
+	// The ledger charges what a fresh admission of the same caps charges.
+	ViewSet fresh;
+	CHECK(fresh.admit_view(snap, snap.views[0]).status == ViewSet::ADMITTED);
+	ViewSet::Ledger raised, admitted;
+	CHECK(set.ledger(snap, raised));
+	CHECK(fresh.ledger(snap, admitted));
+	CHECK(raised.total() == admitted.total());
+	// Refused, with nothing changed: no growth, another cap grew as well, an unknown view, a budget that no longer holds it.
+	CHECK_FALSE(set.raise_record_reservation(snap, snap.views[0]));
+	ViewSpec other = snap.views[0];
+	other.caps = caps(101, 8, 2000);
+	CHECK_FALSE(set.raise_record_reservation(snap, other));
+	other.caps = caps(100, 9, 2000);
+	CHECK_FALSE(set.raise_record_reservation(snap, other));
+	other.caps = caps(100, 8, 2000);
+	other.view_key = 2;
+	CHECK_FALSE(set.raise_record_reservation(snap, other));
+	other.view_key = 1;
+	auto exact = snap;
+	exact.budget.physical_bytes = raised.total() + 998; // 999 more records at 1 byte do not fit; one byte more does.
+	CHECK_FALSE(set.raise_record_reservation(exact, other));
+	ViewSet::Ledger unchanged;
+	CHECK(set.ledger(snap, unchanged));
+	CHECK(unchanged.total() == raised.total());
+	exact.budget.physical_bytes += 1;
+	CHECK(set.raise_record_reservation(exact, other));
+	// A second instance needs workspace the view never reserved: that stays a re-admission.
+	SnapshotInstance second = snap.instances[0];
+	second.instance_key = 12;
+	snap.instances.write[0].caps = caps(50, 4, 500);
+	second.caps = caps(50, 4, 500);
+	snap.instances.push_back(second);
+	other.caps = caps(100, 8, 3000);
+	CHECK_FALSE(set.raise_record_reservation(snap, other));
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] a snapshot that outgrows a view's reservation is reported, not failed, until re-admitted") {
 	auto tree = make_tree(IDENT);
 	auto snap = snapshot(tree, 1000, 1000000);
@@ -1235,6 +1354,15 @@ TEST_CASE("[GaussianSplatting][HLOD] every non-ready view state falls back to th
 	out = mgr.select_hlod_view(id, 1, snap, bigger);
 	CHECK(out.active());
 	CHECK(out.admitted_now);
+	// A larger record budget alone (the overlap storage grew) is no re-admission: the view and its history go on (#1734).
+	const uint64_t carried = out.view.draw_generation;
+	bigger.caps = caps(200, 7, 1001);
+	snap.instances.write[0].caps = caps(90, 7, 1001);
+	out = mgr.select_hlod_view(id, 1, snap, bigger);
+	CHECK(out.active());
+	CHECK_FALSE(out.admitted_now);
+	CHECK(out.view.draw_generation == carried + 1);
+	snap.instances.write[0].caps = caps(90, 7, 1000);
 	// ...and when the re-admission is refused the result is the explicit refusal, never an active cut.
 	SelectionSnapshot tiny = snap;
 	tiny.budget.physical_bytes = 10;

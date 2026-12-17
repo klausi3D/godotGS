@@ -347,6 +347,8 @@ HlodViewOutcome RenderFrameContextManager::select_hlod_view(const HlodViewIdenti
 			return out;
 		}
 		if (out.view.reservation_exceeded && attempt == 0) {
+			// Only the record budget grew: the view keeps its histories and fades (#1734).
+			if (hlod_view_set.raise_record_reservation(p_snapshot, p_spec)) { continue; }
 			// The snapshot or caps outgrew the reservation: re-admit against the current snapshot, once.
 			drop_hlod_binding(*binding);
 			binding = nullptr;

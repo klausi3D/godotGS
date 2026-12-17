@@ -245,6 +245,11 @@ public:
 	};
 
 	AdmitResult admit_view(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec);
+	// Raises an admitted view's record reservation to p_spec's, in place, under admit_view()'s own conditions (#1734). The
+	// overlap storage grows while the camera moves; re-admitting the view for it dropped its histories and running fades
+	// and rebuilt its tables. False, with nothing changed, when that is not the only thing the view lacks or it does not
+	// fit the budget: the caller then re-admits. Call it after a selection reported reservation_exceeded.
+	bool raise_record_reservation(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec);
 	bool remove_view(uint64_t p_view_key);
 	uint32_t view_count() const { return views.size(); }
 
@@ -311,7 +316,7 @@ private:
 		uint32_t node_count = 0;
 		uint64_t content_revision = 0;
 		uint64_t policy = 0; // refinement_policy_hash: a change drops the whole history.
-		uint64_t cap_policy = 0; // cap_policy_hash: a change drops the refinement stamps only (S6b fades continue).
+		uint64_t cap_policy = 0; // cap_policy_hash (splats, nodes): a change drops the refinement stamps only (S6b fades continue).
 		CutHistory history;
 		CutHistory::Result last_cut;
 		Vector<uint32_t> tie_rank; // Rank of each node's NodeKey: array-order independent tie-break.
