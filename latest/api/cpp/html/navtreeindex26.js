@@ -1,10 +1,16 @@
 var NAVTREEINDEX26 =
 {
-"namespaceResidentInstanceContractPublisher.html#a3046dd9730c099a2f93a6e1d1a8f6d6d":[0,0,59,0],
-"namespaceStreamingChunkBakeIO.html":[0,0,61],
-"namespaceStreamingChunkBakeIO.html#ac3cd9450bf585c09d79b89cef1a809f0":[0,0,61,1],
-"namespaceStreamingChunkBakeIO.html#adde21ea893f9521d12dfaa7ba67b5f15":[0,0,61,0],
-"namespaceTileShaderCompilation.html":[0,0,62],
+"namespaceResidentAtlasBudget.html#ad3a88f1f891d1c388758cab52828ab24":[0,0,59,12],
+"namespaceResidentAtlasBudget.html#adebd7eec3ba52b1d7ed475b38a062045":[0,0,59,4],
+"namespaceResidentAtlasBudget.html#adffcd47010aa6f0a4a5559e7eb0af949":[0,0,59,14],
+"namespaceResidentAtlasBudget.html#ae64d38527c62d7dfe72bd8e114e76c53":[0,0,59,13],
+"namespaceResidentAtlasBudget.html#af7123abf6b7bd6a83e49ae34dfa23194":[0,0,59,19],
+"namespaceResidentInstanceContractPublisher.html":[0,0,60],
+"namespaceResidentInstanceContractPublisher.html#a3046dd9730c099a2f93a6e1d1a8f6d6d":[0,0,60,0],
+"namespaceStreamingChunkBakeIO.html":[0,0,62],
+"namespaceStreamingChunkBakeIO.html#ac3cd9450bf585c09d79b89cef1a809f0":[0,0,62,1],
+"namespaceStreamingChunkBakeIO.html#adde21ea893f9521d12dfaa7ba67b5f15":[0,0,62,0],
+"namespaceTileShaderCompilation.html":[0,0,63],
 "namespacegs.html":[0,0,16],
 "namespacegs.html#a147c4abef635062ae7e33c4589146056":[0,0,16,6],
 "namespacegs.html#a4456ceaba1a43debe20b4039e126762b":[0,0,16,5],
@@ -243,11 +249,5 @@ var NAVTREEINDEX26 =
 "namespacegs__hlod__gpu.html":[0,0,25],
 "namespacegs__hlod__gpu.html#a3117c1829bbd39792f87b6e1d1433d96":[0,0,25,2],
 "namespacegs__hlod__gpu.html#a7bcd77a964cd41f58c524c58f9c47e58":[0,0,25,1],
-"namespacegs__hlod__gpu.html#aa224d5f42528ec9b16271a83fb74c2bf":[0,0,25,0],
-"namespacegs__hlod__lod__off.html":[0,0,26],
-"namespacegs__hlod__lod__off.html#a15e523b8622e980e25ac079e99aa2467":[0,0,26,5],
-"namespacegs__hlod__lod__off.html#a3b0883c795a6fcebee7978c6fd019d4c":[0,0,26,6],
-"namespacegs__hlod__lod__off.html#a44292a62f5a23a2f5f8568b6aab2edc5":[0,0,26,1],
-"namespacegs__hlod__lod__off.html#a44292a62f5a23a2f5f8568b6aab2edc5a2cc5a5ca5dd11dfe26e74967d2e4474f":[0,0,26,1,0],
-"namespacegs__hlod__lod__off.html#a44292a62f5a23a2f5f8568b6aab2edc5ae59265d02aa1f83840a6df18c71da3f2":[0,0,26,1,2]
+"namespacegs__hlod__gpu.html#aa224d5f42528ec9b16271a83fb74c2bf":[0,0,25,0]
 };

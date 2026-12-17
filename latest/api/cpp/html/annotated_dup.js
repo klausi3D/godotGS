@@ -349,6 +349,9 @@ var annotated_dup =
       [ "FrameCascades", "structgs__light__view__cut_1_1FrameCascades.html", "structgs__light__view__cut_1_1FrameCascades" ],
       [ "Volume", "structgs__light__view__cut_1_1Volume.html", "structgs__light__view__cut_1_1Volume" ]
     ] ],
+    [ "gs_low_pass", "namespacegs__low__pass.html", [
+      [ "WorldAnswer", "classgs__low__pass_1_1WorldAnswer.html", "classgs__low__pass_1_1WorldAnswer" ]
+    ] ],
     [ "gs_shadow_caster", "namespacegs__shadow__caster.html", [
       [ "FrameRecord", "structgs__shadow__caster_1_1FrameRecord.html", "structgs__shadow__caster_1_1FrameRecord" ],
       [ "RowSyncSnapshot", "structgs__shadow__caster_1_1RowSyncSnapshot.html", "structgs__shadow__caster_1_1RowSyncSnapshot" ],

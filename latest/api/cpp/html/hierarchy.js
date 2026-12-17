@@ -908,6 +908,7 @@ var hierarchy =
     [ "VRAMBudgetConfig", "structVRAMBudgetConfig.html", null ],
     [ "VRAMDebugStats", "structVRAMDebugStats.html", null ],
     [ "GaussianSplatPerformanceOverlay::FrameClock::Window", "structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html", null ],
+    [ "gs_low_pass::WorldAnswer", "classgs__low__pass_1_1WorldAnswer.html", null ],
     [ "gs_hlod_budget::WorldDecision", "structgs__hlod__budget_1_1WorldDecision.html", null ],
     [ "gs_hlod_auto_route::WorldInputs", "structgs__hlod__auto__route_1_1WorldInputs.html", null ],
     [ "gs_hlod_budget::WorldInputs", "structgs__hlod__budget_1_1WorldInputs.html", null ],

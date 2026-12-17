@@ -7,6 +7,7 @@ var structGaussianSplatSceneDirector_1_1WorldSubmissionRecord =
     [ "desired_residency_hint", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ac41f70bd73e4a7506282c7d61089cdb4", null ],
     [ "gaussian_data", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#aed320e52b3f9d34b5b9539a2a1456221", null ],
     [ "has_desired_residency_hint", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a66cb95931e093c790be25d029413b75e", null ],
+    [ "has_merged_levels", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ae9e068db7cde412580e801a6fc8b26cd", null ],
     [ "hlod_demotion_callback", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a001f28ab5ce3a7c9dd87f1f9392c5888", null ],
     [ "hlod_reason", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a8ffbe7764f061de92775e4a75dbeeb02", null ],
     [ "hlod_snapshot", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a97345d6dfad51e30fb0042e6a101d0c7", null ],

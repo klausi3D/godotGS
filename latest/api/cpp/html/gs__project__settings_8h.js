@@ -8,6 +8,11 @@ var gs__project__settings_8h =
       [ "gs::settings::GS_ROUTE_RESIDENT", "namespacegs_1_1settings.html#aa27837ccd5814217365e11a518ac303eabf314684d6b75e1f14d6de1328bbf999", null ],
       [ "gs::settings::GS_ROUTE_STREAMING", "namespacegs_1_1settings.html#aa27837ccd5814217365e11a518ac303ea47f0b30e8efe0c1a29c1ece5abd0f07f", null ]
     ] ],
+    [ "gs_low_pass::Mode", "namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528", [
+      [ "gs_low_pass::MODE_AUTOMATIC", "namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528aaab16bdf77ca03f8c2539e34816f21fb", null ],
+      [ "gs_low_pass::MODE_ALWAYS", "namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528ab6061fb21a4ed27f598d977e232a73b5", null ],
+      [ "gs_low_pass::MODE_OFF", "namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528ab72e5e72fbdedc03674d6499eabc8b26", null ]
+    ] ],
     [ "gs::settings::get_hlod_crossfade_enabled", "namespacegs_1_1settings.html#a49537021caf262dac86e938e8421bb60", null ],
     [ "gs::settings::get_hlod_paged_materialize_ram_budget_bytes", "namespacegs_1_1settings.html#a993e26cd69fc9a0f65caa01a73895b0f", null ],
     [ "gs::settings::get_hlod_runtime_cut_enabled", "namespacegs_1_1settings.html#ab80a8a2f092f535a0e426647d13b93f2", null ],

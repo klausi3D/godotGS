@@ -14,5 +14,8 @@ var searchData=
   ['missing_5fstreaming_5fsystem_11',['MISSING_STREAMING_SYSTEM',['../render__streaming__orchestrator_8cpp.html#a5bdf13d8cdf2b774d0958ffdc29ad97fa5fa4ac6be91ff18797f3344be2808205',1,'render_streaming_orchestrator.cpp']]],
   ['mode_5f2d_12',['MODE_2D',['../classGaussianSplatRenderer.html#a91cb3531ac5079da25fb4c11d1376472a829d8d71800fd317cb7b0f4d60144de1',1,'GaussianSplatRenderer']]],
   ['mode_5f3d_13',['MODE_3D',['../classGaussianSplatRenderer.html#a91cb3531ac5079da25fb4c11d1376472a3b17b5c3aa29216fefdc1030f249180c',1,'GaussianSplatRenderer']]],
-  ['mode_5fhybrid_14',['MODE_HYBRID',['../classGaussianSplatRenderer.html#a91cb3531ac5079da25fb4c11d1376472a4dfcb0041dceb6deac85bf7aa42171c7',1,'GaussianSplatRenderer']]]
+  ['mode_5falways_14',['MODE_ALWAYS',['../namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528ab6061fb21a4ed27f598d977e232a73b5',1,'gs_low_pass']]],
+  ['mode_5fautomatic_15',['MODE_AUTOMATIC',['../namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528aaab16bdf77ca03f8c2539e34816f21fb',1,'gs_low_pass']]],
+  ['mode_5fhybrid_16',['MODE_HYBRID',['../classGaussianSplatRenderer.html#a91cb3531ac5079da25fb4c11d1376472a4dfcb0041dceb6deac85bf7aa42171c7',1,'GaussianSplatRenderer']]],
+  ['mode_5foff_17',['MODE_OFF',['../namespacegs__low__pass.html#a9954ebbd5b167cbcb02b1f6ea9193528ab72e5e72fbdedc03674d6499eabc8b26',1,'gs_low_pass']]]
 ];

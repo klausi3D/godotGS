@@ -63,6 +63,7 @@ var dir_d02d02ccfbf78243378b2aff5a58b373 =
     [ "gaussian_splat_world_submission_contract.h", "gaussian__splat__world__submission__contract_8h.html", "gaussian__splat__world__submission__contract_8h" ],
     [ "gaussian_streaming.cpp", "gaussian__streaming_8cpp.html", null ],
     [ "gaussian_streaming.h", "gaussian__streaming_8h.html", "gaussian__streaming_8h" ],
+    [ "gs_low_pass_compensation.h", "gs__low__pass__compensation_8h.html", "gs__low__pass__compensation_8h" ],
     [ "gs_project_settings.h", "gs__project__settings_8h.html", "gs__project__settings_8h" ],
     [ "gs_upload_sizing.cpp", "gs__upload__sizing_8cpp.html", "gs__upload__sizing_8cpp" ],
     [ "gs_upload_sizing.h", "gs__upload__sizing_8h.html", "gs__upload__sizing_8h" ],

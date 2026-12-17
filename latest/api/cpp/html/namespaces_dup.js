@@ -132,6 +132,7 @@ var namespaces_dup =
     [ "gs_layout_hint", "namespacegs__layout__hint.html", "namespacegs__layout__hint" ],
     [ "gs_light_view_cut", "namespacegs__light__view__cut.html", "namespacegs__light__view__cut" ],
     [ "gs_logger", "namespacegs__logger.html", "namespacegs__logger" ],
+    [ "gs_low_pass", "namespacegs__low__pass.html", "namespacegs__low__pass" ],
     [ "gs_overlap_drop", "namespacegs__overlap__drop.html", [
       [ "uint", "namespacegs__overlap__drop.html#ae9b88bca686c230ee1b94d8fdb015cbe", null ],
       [ "gs_max_tile_key_identifies", "namespacegs__overlap__drop.html#aac7a5d0ab8ad02bbe445053420070289", null ],

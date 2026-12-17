@@ -213,7 +213,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:ad0cdb40080ba02da7c55f523b3de7c64" id="r_ad0cdb40080ba02da7c55f523b3de7c64"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad0cdb40080ba02da7c55f523b3de7c64">get_cast_shadow</a> () const</td></tr>
 <tr class="memdesc:ad0cdb40080ba02da7c55f523b3de7c64"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns true if shadow casting is enabled.  <br /></td></tr>
 <tr class="memitem:a81b13575c9683653bbba463d1d45c34c" id="r_a81b13575c9683653bbba463d1d45c34c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a81b13575c9683653bbba463d1d45c34c">set_antialiasing_compensation</a> (<a class="el" href="#a844e04484eb8b961d433378753991823">AntialiasingCompensation</a> p_mode)</td></tr>
-<tr class="memdesc:a81b13575c9683653bbba463d1d45c34c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets how the asset was trained (#1173).  <br /></td></tr>
+<tr class="memdesc:a81b13575c9683653bbba463d1d45c34c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sets whether this scan's opacity is compensated for the low-pass (#1173, #1737).  <br /></td></tr>
 <tr class="memitem:acfe45c073174f679e3c0de6d1bb076d1" id="r_acfe45c073174f679e3c0de6d1bb076d1"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a844e04484eb8b961d433378753991823">AntialiasingCompensation</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acfe45c073174f679e3c0de6d1bb076d1">get_antialiasing_compensation</a> () const</td></tr>
 <tr class="memdesc:acfe45c073174f679e3c0de6d1bb076d1"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the antialiasing-compensation mode.  <br /></td></tr>
 <tr class="memitem:a2bdcbaf23c193b3075af4aabfbb2e82b" id="r_a2bdcbaf23c193b3075af4aabfbb2e82b"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2bdcbaf23c193b3075af4aabfbb2e82b">set_use_frustum_culling</a> (bool p_enabled)</td></tr>
@@ -422,7 +422,7 @@ Basic Usage</h2>
 <div class="line">splat_node.quality_preset = <a class="code hl_function" href="#ac4c63f6f9297817d0131e6be600ea910">GaussianSplatNode3D</a>.<a class="code hl_enumvalue" href="#a324efef8204dc33e146c3c457ed614b2a103a64cee03f112351adf5e973a43e33">QUALITY_BALANCED</a></div>
 <div class="line">add_child(splat_node)</div>
 <div class="ttc" id="aclassGaussianSplatNode3D_html_a324efef8204dc33e146c3c457ed614b2a103a64cee03f112351adf5e973a43e33"><div class="ttname"><a href="#a324efef8204dc33e146c3c457ed614b2a103a64cee03f112351adf5e973a43e33">GaussianSplatNode3D::QUALITY_BALANCED</a></div><div class="ttdeci">@ QUALITY_BALANCED</div><div class="ttdef"><b>Definition</b> gaussian_splat_node_3d.h:94</div></div>
-<div class="ttc" id="aclassGaussianSplatNode3D_html_ac4c63f6f9297817d0131e6be600ea910"><div class="ttname"><a href="#ac4c63f6f9297817d0131e6be600ea910">GaussianSplatNode3D::GaussianSplatNode3D</a></div><div class="ttdeci">GaussianSplatNode3D()</div><div class="ttdef"><b>Definition</b> gaussian_splat_node_3d.cpp:360</div></div>
+<div class="ttc" id="aclassGaussianSplatNode3D_html_ac4c63f6f9297817d0131e6be600ea910"><div class="ttname"><a href="#ac4c63f6f9297817d0131e6be600ea910">GaussianSplatNode3D::GaussianSplatNode3D</a></div><div class="ttdeci">GaussianSplatNode3D()</div><div class="ttdef"><b>Definition</b> gaussian_splat_node_3d.cpp:361</div></div>
 </div><!-- fragment --><dl class="section user"><dt>Note: Use <span class="tt">splat_asset</span> (imported or raw PLY/SPZ resource) or</dt><dd><span class="tt"><a class="el" href="#acc3d654ab0aae9335bf66dd9c17d20c0" title="Sets splat data directly from arrays (procedural generation).">set_splat_data()</a></span> (procedural) instead. This node and <a class="el" href="classGaussianSplatWorld3D.html">GaussianSplatWorld3D</a> are the two canonical public scene surfaces for <a class="el" href="structGaussian.html" title="GPU-aligned structure for efficient splat rendering.">Gaussian</a> splatting content. </dd></dl>
 <dl class="section user"><dt>Note: This node participates in the shared scene renderer registry and does not</dt><dd>own a dedicated <a class="el" href="classGaussianSplatRenderer.html" title="GPU rendering backend for Gaussian Splatting.">GaussianSplatRenderer</a> instance. It always registers as a resident instance submission; the project-wide streaming/route_policy applies to <a class="el" href="classGaussianSplatWorld3D.html">GaussianSplatWorld3D</a> only. </dd></dl>
 </div><a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Member Enumeration Documentation</h2>
@@ -440,11 +440,11 @@ Basic Usage</h2>
 
 <p>How the asset was trained, which decides the Mip-Splatting opacity compensation in binning (#1173). </p>
 <table class="fieldtable">
-<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a844e04484eb8b961d433378753991823a640aa6b7275143b888d26d61b78670ec" name="a844e04484eb8b961d433378753991823a640aa6b7275143b888d26d61b78670ec"></a>ANTIALIASING_COMPENSATION_AUTO&#160;</td><td class="fielddoc"><p>Asset's recorded training mode (SPZ flag), else the project setting. </p>
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a844e04484eb8b961d433378753991823a640aa6b7275143b888d26d61b78670ec" name="a844e04484eb8b961d433378753991823a640aa6b7275143b888d26d61b78670ec"></a>ANTIALIASING_COMPENSATION_AUTO&#160;</td><td class="fielddoc"><p>On for recorded antialiased training (SPZ flag), else the project mode. </p>
 </td></tr>
-<tr><td class="fieldname"><a id="a844e04484eb8b961d433378753991823aedb70dce2f7e87b5bf9c0516fa855f26" name="a844e04484eb8b961d433378753991823aedb70dce2f7e87b5bf9c0516fa855f26"></a>ANTIALIASING_COMPENSATION_OFF&#160;</td><td class="fielddoc"><p>Classic 3DGS (Inria, gsplat <span class="tt">classic</span>): no compensation. </p>
+<tr><td class="fieldname"><a id="a844e04484eb8b961d433378753991823aedb70dce2f7e87b5bf9c0516fa855f26" name="a844e04484eb8b961d433378753991823aedb70dce2f7e87b5bf9c0516fa855f26"></a>ANTIALIASING_COMPENSATION_OFF&#160;</td><td class="fielddoc"><p>Never compensated. </p>
 </td></tr>
-<tr><td class="fieldname"><a id="a844e04484eb8b961d433378753991823a47b6f3b1948870f318e53fdfc14e15bd" name="a844e04484eb8b961d433378753991823a47b6f3b1948870f318e53fdfc14e15bd"></a>ANTIALIASING_COMPENSATION_ON&#160;</td><td class="fielddoc"><p>Trained with antialiasing (Mip-Splatting, gsplat <span class="tt">antialiased</span>). </p>
+<tr><td class="fieldname"><a id="a844e04484eb8b961d433378753991823a47b6f3b1948870f318e53fdfc14e15bd" name="a844e04484eb8b961d433378753991823a47b6f3b1948870f318e53fdfc14e15bd"></a>ANTIALIASING_COMPENSATION_ON&#160;</td><td class="fielddoc"><p>Always compensated. </p>
 </td></tr>
 </table>
 
@@ -2559,8 +2559,8 @@ Basic Usage</h2>
       </table>
 </div><div class="memdoc">
 
-<p>Sets how the asset was trained (#1173). </p>
-<p>Auto uses the asset's recorded flag (SPZ), else <span class="tt">rendering/gaussian_splatting/rasterization/antialiasing_compensation</span>. </p>
+<p>Sets whether this scan's opacity is compensated for the low-pass (#1173, #1737). </p>
+<p>Auto compensates an asset recorded as trained with antialiasing, else it follows <span class="tt">rendering/gaussian_splatting/rasterization/antialiasing_compensation</span>. </p>
 
 </div>
 </div>
