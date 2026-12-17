@@ -69,14 +69,14 @@ bool CutHistory::reserve(uint32_t p_nodes) {
 	members = std::move(new_members);
 	next_members = std::move(new_next_members);
 	prev_drawn_count = group_count = member_count = 0;
-	demand_size = 0;
+	demand_size = booked_size = 0;
 	capacity = p_nodes;
 	epoch = 0;
 	return true;
 }
 
 void CutHistory::invalidate() {
-	demand_size = 0;
+	demand_size = booked_size = 0;
 	refined.fill(0);
 	diagnostics.fill(0);
 	drawn_stamp.fill(0);
@@ -88,7 +88,7 @@ void CutHistory::invalidate() {
 void CutHistory::invalidate_refinement() {
 	// A stamp of 0 never equals the previous epoch of a selection (>= 1 once any selection ran), so no node counts as
 	// refined last time. drawn_stamp, shown, prev_drawn and the fade groups are untouched.
-	demand_size = 0;
+	demand_size = booked_size = 0;
 	refined.fill(0);
 	diagnostics.fill(0);
 }
@@ -113,7 +113,11 @@ uint64_t CutHistory::allocated_bytes() const {
 }
 
 CutHistory::Result CutHistory::select(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request) {
-	if (p_request.fade_frames == 0) { return select_cut(p_data, p_request); }
+	if (p_request.fade_frames == 0) {
+		const Result out = select_cut(p_data, p_request);
+		if (out.status == INVALID) { booked_size = 0; }
+		return out;
+	}
 	if (epoch >= 0x7fffffffu) { invalidate(); } // Drawn stamps keep 31 epoch bits.
 	const uint64_t previous = epoch;
 	// The cut and its band fades are selected against the full caps, exactly as without the temporal fade: a fade never
@@ -121,11 +125,13 @@ CutHistory::Result CutHistory::select(const GaussianSplatHlodRuntimeData &p_data
 	// configurations of fading regions are drawn only from the headroom the cut leaves.
 	Result out = select_cut(p_data, p_request);
 	if (out.status == COMPLETE || out.status == EMPTY) { apply_temporal_fade(p_data, p_request, previous, out); }
+	if (out.status == INVALID) { booked_size = 0; }
 	return out;
 }
 
 CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request) {
 	Result out;
+	booked_size = 0;
 	diagnostics.fill(0);
 	const uint32_t count = p_data.nodes.size();
 	if (count == 0 || count > capacity || p_request.node_budget == 0 || p_request.node_budget > capacity ||
@@ -148,7 +154,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 	// A group is demanded whole or not at all: a truncated group would request part of a transition that can
 	// then never complete.
 	auto push_group = [&](const uint32_t *p_nodes, uint32_t p_count, TransitionGroup p_group) {
-		if (demand_size + p_count > capacity) { return false; }
+		if (demand_size + p_count > capacity - booked_size) { return false; }
 		p_group.ordinal = demand_size;
 		for (uint32_t i = 0; i < p_count; ++i) {
 			demand_groups.write[demand_size] = p_group;
@@ -171,6 +177,14 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 	// demanded; the walk replaces it by its children whatever the quality rule or the caps say. A stale node is
 	// "available" only in the sense that it needs no residency: it is never drawn, only expanded.
 	auto stale = [&](uint32_t p_node) { return p_data.is_stale(p_node); };
+	// #1654: a node refined into nothing (booked_node()). Its pages are in closure_pages like those of any refined node.
+	auto book = [&](uint32_t p_node) {
+		if (stale(p_node)) { return; } // Holds no pages and is never resident.
+		// Booked nodes are resident and distinct, demanded ones are missing: only duplicates in the demand can meet them
+		// here. The lowest-priority group then yields, whole.
+		while (demand_size != 0 && demand_size + booked_size >= capacity) { demand_size = demand_groups[demand_size - 1u].ordinal; }
+		demand.write[capacity - 1u - booked_size++] = p_node;
+	};
 	auto visible = [&](uint32_t p_node) {
 		const auto &n = p_data.nodes[p_node];
 		if (!p_request.frustum_enabled) { return true; }
@@ -329,6 +343,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 					if (!stale(node) && available(node)) { selected.write[partial_size++] = node; }
 				}
 			}
+			if (p_status != BOOTSTRAP_MISSING_RESIDENCY) { booked_size = 0; }
 			out.status = p_status;
 			out.selected_count = 0;
 			out.selected_splats = 0;
@@ -436,6 +451,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 			closure_pages += child_pages;
 			out.bootstrap_bypass_over_budget |= out.closure_measured && out.demanded_closure_pages > out.page_budget;
 			refined.write[parent] = epoch; // Same hysteresis stamp as ordinary refinement.
+			if (visible_children == 0) { book(parent); }
 		}
 		// Refinement below starts from the complete frontier, not from the bootstrap heap.
 		heap_count = 0;
@@ -631,6 +647,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 			}
 		}
 		refined.write[parent] = epoch;
+		if (visible_children == 0) { book(parent); }
 		out.selected_splats = next_splats;
 		out.estimated_records = next_cost;
 	}

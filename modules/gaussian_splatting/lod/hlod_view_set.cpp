@@ -811,6 +811,22 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 				any_not_admitted = true;
 				if (result.worst_status == CutHistory::COMPLETE) { result.worst_status = CutHistory::BOOTSTRAP_INFEASIBLE; }
 			}
+			// #1654: what the cut booked comes before what it only asks for, so without room the lowest demand yields. A
+			// bootstrap bundle is indivisible: if it fits only without the booked records, they are left out and reported.
+			const uint64_t bundle = cut.status == CutHistory::BOOTSTRAP_MISSING_RESIDENCY ?
+					uint64_t(slot.history.demand_count()) + slot.history.partial_frontier_count() : 0u;
+			for (uint32_t k = 0; !bootstrap_truncated && k < slot.history.booked_count(); ++k) {
+				if (uint64_t(view.desired_count) + slot.history.booked_count() - k + bundle > uint64_t(view.desired.size())) {
+					result.desired_truncated = true;
+					if (bundle != 0 || view.desired_count >= uint32_t(view.desired.size())) { break; }
+				}
+				DesiredRecord &want = view.desired.write[view.desired_count++];
+				want.instance_key = inst.instance_key;
+				want.node = slot.history.booked_node(k);
+				want.keep = want.booked = true;
+				want.transition = TransitionGroup();
+				++result.booked_count;
+			}
 			for (uint32_t k = 0; !bootstrap_truncated && k < slot.history.demand_count(); ++k) {
 				if (view.desired_count >= uint32_t(view.desired.size())) {
 					result.desired_truncated = true;
@@ -826,7 +842,7 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 				DesiredRecord &want = view.desired.write[view.desired_count++];
 				want.instance_key = inst.instance_key;
 				want.node = slot.history.demand_node(k);
-				want.keep = false;
+				want.keep = want.booked = false;
 				want.transition = slot.history.demand_transition(k);
 				want.transition.priority = demand_priority(selection_data, request, want.transition);
 			}
@@ -836,9 +852,10 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 				want.instance_key = inst.instance_key;
 				want.node = slot.history.partial_frontier_node(k);
 				want.keep = true;
+				want.booked = false;
 				want.transition = { UINT32_MAX, 0, 0, 0, TRANSITION_BOOTSTRAP };
 			}
-			result.desired_count = view.desired_count;
+			result.desired_count = view.desired_count - result.booked_count;
 			switch (cut.status) {
 				case CutHistory::COMPLETE:
 				case CutHistory::EMPTY:

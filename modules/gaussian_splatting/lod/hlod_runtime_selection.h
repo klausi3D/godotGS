@@ -171,6 +171,15 @@ public:
 	// Valid until the next select(); 0 for every other status.
 	uint32_t partial_frontier_count() const { return partial_size; }
 	uint32_t partial_frontier_node(uint32_t p_index) const { return selected[p_index]; }
+	// Nodes the cut refined into nothing (#1654): visible, every child outside the frustum. The walk replaced such a node by
+	// its visible children, of which there are none, so the cut does not draw it, but its pages stay booked in the closure
+	// and its parent is refined only while it is resident. Neither a drawn node nor an ancestor of one names it, so the
+	// residency layer must protect it like the drawn set: evicted, it would be missing again, the cut would fall back to
+	// the parent and it would be requested again, for as long as anything else wants pages. Resident, never stale, not in
+	// the demand, and drawn only while it still fades out of an old configuration. Set by a COMPLETE, EMPTY or BOOTSTRAP_MISSING_RESIDENCY selection, 0 for
+	// every other status. Valid until the next select(): it belongs to this cut only.
+	uint32_t booked_count() const { return booked_size; }
+	uint32_t booked_node(uint32_t p_index) const { return demand[capacity - 1u - p_index]; }
 	// With fade_frames != 0 the published set is the cut plus the old configuration of fading regions; the
 	// selected_*() accessors and selected_count/selected_splats/estimated_records describe that drawn set.
 	Result select(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request);
@@ -209,11 +218,12 @@ private:
 	Vector<uint32_t> selected;
 	Vector<uint32_t> selected_position;
 	Vector<uint64_t> refined;
-	Vector<uint32_t> demand;
+	Vector<uint32_t> demand; // Front: the demand. Back: the booked_node() list (resident, so disjoint from the demand).
 	Vector<TransitionGroup> demand_groups; // Parallel to demand; admitted before select(), owner-thread only.
 	Vector<uint8_t> diagnostics; // Preallocated; cleared per selection. Only TRANSITION_PLANNED participates in admission.
 	Vector<float> fade; // Per node; valid only where diagnostics has FADING.
 	uint32_t demand_size = 0;
+	uint32_t booked_size = 0;
 	uint32_t partial_size = 0;
 	uint64_t epoch = 0;
 	uint32_t capacity = 0;

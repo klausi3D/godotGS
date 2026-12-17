@@ -2319,6 +2319,7 @@ void HlodNodeStreamer::update(RenderingDevice *p_device, const Buffers &p_buffer
 	telemetry.oversized_wait_live = false;
 	split_protection_and_demand(p_desired, p_desired_count, p_drawn, p_drawn_count, drawn_scratch, demand_scratch,
 			&kept_scratch, &transition_scratch);
+	const bool wants_content = !demand_scratch.is_empty() || !kept_scratch.is_empty(); // Not the booked records (#1654).
 	telemetry.desired = 0;
 	for (uint32_t node : demand_scratch) { if (residency.state(node) != NodeResidency::RESIDENT) { ++telemetry.desired; } }
 	telemetry.drawn = p_drawn_count;
@@ -2421,6 +2422,9 @@ void HlodNodeStreamer::update(RenderingDevice *p_device, const Buffers &p_buffer
 			for (uint32_t i = 0; i < p_drawn_count; ++i) {
 				if (p_drawn[i].instance_key == owner_instances_scratch[o]) { owner_drawn_scratch.push_back(p_drawn[i].node); }
 			}
+			for (uint32_t i = 0; i < p_desired_count; ++i) {
+				if (p_desired[i].booked && p_desired[i].instance_key == owner_instances_scratch[o]) { owner_drawn_scratch.push_back(p_desired[i].node); }
+			}
 			residency.protect_drawn(owner_drawn_scratch.ptr(), owner_drawn_scratch.size());
 		}
 	}
@@ -2461,7 +2465,7 @@ void HlodNodeStreamer::update(RenderingDevice *p_device, const Buffers &p_buffer
 				}
 			}
 			for (uint32_t i = 0; i < p_desired_count; ++i) {
-				if (p_desired[i].keep && p_desired[i].instance_key == key) { owner_kept_scratch.push_back(p_desired[i].node); }
+				if (p_desired[i].keep && !p_desired[i].booked && p_desired[i].instance_key == key) { owner_kept_scratch.push_back(p_desired[i].node); }
 			}
 			if (!residency.begin_owner(owner_key(o))) { continue; }
 			const NodeResidency::RequestResult part = residency.request(owner_demand_scratch.ptr(), owner_demand_scratch.size(), tickets_scratch,
@@ -2530,7 +2534,7 @@ void HlodNodeStreamer::update(RenderingDevice *p_device, const Buffers &p_buffer
 			owner_stalls.push_back(OwnerStall{ p_owner, 0u });
 			stall = &owner_stalls[owner_stalls.size() - 1];
 		}
-		stall->frames = (p_desired_count != 0 && nothing_moving && requested.requested == 0) ? stall->frames + 1 : 0;
+		stall->frames = (wants_content && nothing_moving && requested.requested == 0) ? stall->frames + 1 : 0;
 		telemetry.stall_frames = stall->frames;
 	}
 	const RefusingGate previous_gate = telemetry.refusing_gate;
@@ -2563,7 +2567,8 @@ void HlodNodeStreamer::split_protection_and_demand(const gs_hlod_runtime::Desire
 		r_protected.push_back(p_drawn[i].node);
 	}
 	for (uint32_t i = 0; i < p_desired_count; ++i) {
-		if (p_desired[i].keep) { (r_kept ? *r_kept : r_protected).push_back(p_desired[i].node); }
+		if (p_desired[i].booked) { r_protected.push_back(p_desired[i].node); } // #1654: booked by the current cut, like a drawn node.
+		else if (p_desired[i].keep) { (r_kept ? *r_kept : r_protected).push_back(p_desired[i].node); }
 		else {
 			r_demand.push_back(p_desired[i].node);
 			if (r_groups) { r_groups->push_back(p_desired[i].transition); }
