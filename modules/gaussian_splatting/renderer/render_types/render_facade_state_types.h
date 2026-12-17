@@ -407,6 +407,10 @@ struct ResourceState {
     // hlod_frame_over_budget_growth_bytes.
     uint64_t hlod_view_growth_bytes = 0;
     uint64_t hlod_frame_over_budget_growth_bytes = 0;
+    // #1716: what the requested view still allocates after this attempt's pool is built (hlod_view_need), computed at every
+    // attempt from what is allocated then, so it outlives neither the view nor a release. Nonzero during the attempt only.
+    uint64_t hlod_attempt_view_need_bytes = 0;
+    uint64_t hlod_attempt_view_grid_bytes = 0; // Of it the grid and compositor scratch, which class F holds as well.
     uint64_t hlod_view_growth_repriced_frames = 0; // Re-pricings for a view's grid growth (of hlod_frame_over_budget_repriced_frames).
     // The streamed pool's reserve a re-pricing measured (G minus it is the pool's share), and the G it applies under.
     uint64_t hlod_repriced_reserve_bytes = UINT64_MAX;
@@ -415,6 +419,10 @@ struct ResourceState {
     // (retiring) included, so it is small. Once that retire window has passed (the RenderingDevice frame index of the re-pricing
     // plus its frame delay), one rebuild beside it refines the pool when that frees more than 5 % of G. Unset: none pending.
     gs_hlod_route_clock::DeviceFrame hlod_repriced_refine_frame;
+    // #1716: the first pool built after a re-pricing may be refined once (open from the re-pricing to that pool), and what still
+    // retired when it was built: bytes the pool did without, free a few frames later.
+    bool hlod_repriced_refine_open = false;
+    uint64_t hlod_repriced_refine_retiring_bytes = 0;
     uint64_t hlod_repriced_refines = 0; // Refinement rebuilds started (render stats hlod_repriced_refines).
     uint64_t hlod_repriced_root_prime_usec_last = 0, hlod_repriced_root_prime_usec_max = 0; // Review P-M1: the synchronous root's cost.
     Vector2i hlod_requested_view_size; // Review P-H2: the size the last provisioned frame asked for (a backoff latch key).
@@ -423,6 +431,15 @@ struct ResourceState {
     // by name; multi-view pricing is a follow-up.
     gs_hlod_route_clock::ServerFrame hlod_requested_view_server_frame;
     uint64_t hlod_route_multi_view_frames = 0;
+    // #1716: the largest view asked for in that server frame and in the one before it (zero: none). A pool is priced for it too,
+    // so that a second, smaller view of the same frame does not spend the larger one's room.
+    Vector2i hlod_largest_view_size, hlod_largest_view_size_before;
+    // #1716: attempts that refused the view by calculation alone (hlod_view_size_memory_limit): the root fits G, the root next to
+    // what this view still allocates does not, and no object would draw. No brake, so no backoff: the next attempt calculates
+    // again. With the CPU time of the whole attempt.
+    uint64_t hlod_view_need_refusals = 0;
+    uint64_t hlod_view_need_refusal_usec_last = 0, hlod_view_need_refusal_usec_max = 0, hlod_view_need_refusal_usec_total = 0;
+    uint64_t hlod_scratch_sizes_released = 0; // Compositor scratch textures released because no view uses their size any more.
     // Lane G (audit A2-3): the last publication attempt held the frame for FRAME_OVER_BUDGET. Read by the main view
     // (prepare_hlod_frame) and the light views (hlod_light_view_physical_budget) of the frame that publication drew; reset by
     // the next attempt. A flag of the attempt, not a stored clock value: the light views compared one with another clock.
