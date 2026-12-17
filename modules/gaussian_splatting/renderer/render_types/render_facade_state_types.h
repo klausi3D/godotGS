@@ -410,7 +410,6 @@ struct ResourceState {
     // #1716: what the requested view still allocates after this attempt's pool is built (hlod_view_need), computed at every
     // attempt from what is allocated then, so it outlives neither the view nor a release. Nonzero during the attempt only.
     uint64_t hlod_attempt_view_need_bytes = 0;
-    uint64_t hlod_attempt_view_grid_bytes = 0; // Of it the grid and compositor scratch, which class F holds as well.
     uint64_t hlod_view_growth_repriced_frames = 0; // Re-pricings for a view's grid growth (of hlod_frame_over_budget_repriced_frames).
     // The streamed pool's reserve a re-pricing measured (G minus it is the pool's share), and the G it applies under.
     uint64_t hlod_repriced_reserve_bytes = UINT64_MAX;
