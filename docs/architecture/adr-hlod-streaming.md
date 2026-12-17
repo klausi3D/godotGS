@@ -599,6 +599,12 @@ or a **declared residual** with an always-on counter that test 1 asserts is zero
 
 - **The record estimate (#1734).** One function prices every consumer (`estimate_overlap_records()`,
   `lod/hlod_runtime_selection.h`): the cut, its fades, the wind margin and the objects' view demand.
+  - *Objects take the higher of two estimates.* The estimate spreads a node's splats over its ball. An imported object can
+    be a dense core with a few outliers: a camera near the core then gets far more records than the mean over the ball
+    says. An object's view demand is therefore never below `count + F f_px² / (d² tile_area)`, with `d` the distance to the near
+    surface, at least 0.25 x the radius (the rule before #1734). In 137 measured object views this left one value
+    below 0.8 that held more than 10% of the record capacity instead of six (an extreme wide angle inside the object,
+    #1761), at the price of a higher overestimate near objects, as before #1734.
   - *Tile coverage.* A splat box of `a x b` pixels touches `(1 + a/s)(1 + b/s)` tiles of side `s` in the mean.
     Summed over a node: one record per splat, an edge term, and the area term `q`.
   - *Distance.* `<1/d²>` is the mean of `1/d²` over the node's bounding ball: `3/r²` in its centre, `1.5/r²` on its

@@ -383,10 +383,11 @@ inline void world_view_caps(uint32_t p_leaf_count, int p_max_splats, uint64_t p_
 	r_record_budget = p_records - p_admission.records;
 }
 
+constexpr double kObjectNearFraction = 0.25; // Of the object's radius; see object_view_demand().
 // One object's view demand: false when its bounding sphere (asset bounds under R s + T) is outside the frustum (the
 // object is not visible in this view: it reserves nothing and is not refused). Otherwise its importance (projected
 // radius in pixels) and its overlap-record estimate, with the selector's own function (estimate_overlap_records in
-// lod/hlod_runtime_selection.h).
+// lod/hlod_runtime_selection.h), raised to the near-surface estimate where that is higher.
 inline bool object_view_demand(const InstanceAsset &p_asset, const Vector3 &p_world_center, float p_uniform_scale,
 		const Plane *p_frustum, bool p_frustum_enabled, const Vector3 &p_camera, double p_focal_pixels, double p_tile_area,
 		double &r_importance, double &r_records, double p_displacement_margin = 0.0, bool p_orthographic = false) {
@@ -417,6 +418,13 @@ inline bool object_view_demand(const InstanceAsset &p_asset, const Vector3 &p_wo
 	r_records = gs_hlod_runtime::estimate_overlap_records(double(p_asset.splat_count),
 			p_asset.footprint * scale * scale * gs_hlod_runtime::inflated_radius_footprint_scale(rest_radius, radius), dist, radius,
 			p_focal_pixels, tile_area, p_frustum ? gs_hlod_runtime::view_angle_factor(p_frustum) : 1.0);
+	// That estimate spreads the splats over the ball. An imported object can be a dense core with a few outliers, far above it
+	// for a camera near the core, so an object never costs less than with all its splats at the near surface of the ball,
+	// at least kObjectNearFraction x radius away (the rule before #1734).
+	const double near_distance = MAX(MAX(dist - radius, 1.0e-6), kObjectNearFraction * radius);
+	const double margin_ratio = MAX(1.0, radius / MAX(1.0e-6, rest_radius)); // Keeps the margin from lowering it inside the ball.
+	r_records = MAX(r_records, double(p_asset.splat_count) + p_asset.footprint * scale * scale * margin_ratio * margin_ratio *
+					p_focal_pixels * p_focal_pixels / (MAX(near_distance * near_distance, 1.0e-12) * tile_area));
 	return true;
 }
 
