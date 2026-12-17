@@ -2,6 +2,7 @@
 #include "scene_director_world_registry.h"
 
 #include "../renderer/gaussian_splat_renderer.h"
+#include "gs_low_pass_compensation.h"
 #include "gs_project_settings.h"
 #include "core/config/project_settings.h"
 #include "core/object/callable_method_pointer.h"
@@ -987,6 +988,7 @@ void GaussianSplatSceneDirector::SubmissionStore::store_submission(WorldSubmissi
 	r_record.wind_intensity = MAX(0.0f, p_submission.wind_intensity);
 	r_record.wind_mode = MIN(p_submission.wind_mode, uint32_t(INSTANCE_WIND_SEMANTIC_INHERIT));
 	r_record.scene_effectors_enabled = p_submission.scene_effectors_enabled;
+	r_record.has_merged_levels = p_submission.has_merged_levels;
 	r_record.hlod_demotion_callback = p_submission.hlod_demotion_callback;
 	r_record.renderer_restore_state = GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot();
 	r_record.active = true;
@@ -1028,6 +1030,7 @@ void GaussianSplatSceneDirector::_copy_world_submission_record(const SharedWorld
 	r_submission->wind_intensity = p_record.wind_intensity;
 	r_submission->wind_mode = p_record.wind_mode;
 	r_submission->scene_effectors_enabled = p_record.scene_effectors_enabled;
+	r_submission->has_merged_levels = p_record.has_merged_levels;
 	r_submission->hlod_demotion_callback = p_record.hlod_demotion_callback;
 }
 
@@ -1871,8 +1874,9 @@ void GaussianSplatSceneDirector::_fill_world_identity_row(const WorldSubmissionR
 	entry.ids[1] = GS_INSTANCE_FLAG_ROTATION_IDENTITY |
 			GS_INSTANCE_FLAG_SCALE_IDENTITY |
 			GS_INSTANCE_FLAG_TRANSLATION_ZERO;
-	// No node states the training mode here: use the project default (#1173).
-	if (gs::settings::get_antialiasing_compensation_default(ProjectSettings::get_singleton())) {
+	// No node states the training mode here, and a world does not pass on what its data records (#1244).
+	if (gs_low_pass::compensates(gs::settings::get_antialiasing_compensation_mode(ProjectSettings::get_singleton()),
+				gs_low_pass::TRAINING_UNRECORDED, p_record.has_merged_levels)) {
 		entry.ids[1] |= GS_INSTANCE_FLAG_ANTIALIASED;
 	}
 	entry.lod[0] = 0;

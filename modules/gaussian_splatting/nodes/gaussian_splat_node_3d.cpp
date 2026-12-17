@@ -1,5 +1,6 @@
 #include "gaussian_splat_node_3d.h"
 #include "../core/effective_config_snapshot.h"
+#include "../core/gs_low_pass_compensation.h"
 #include "../core/gs_project_settings.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_manager.h"
@@ -2744,10 +2745,9 @@ bool GaussianSplatNode3D::_resolve_is_2d_mode() const {
     return false;
 }
 
-// #1173: the Mip-Splatting opacity compensation is right only for splats trained
-// with antialiasing. Precedence: the node's explicit mode, then the training
-// mode the asset recorded on import (SPZ header flag 0x1, stored as
-// `spz_antialiased`), then the project setting.
+// #1173, #1737: whether this scan's opacity is compensated for the low-pass. Precedence: the node's explicit mode, then
+// antialiased training recorded by the asset (SPZ header flag 0x1, GSF v3), then the project mode. A node draws original
+// splats, never merged HLOD levels, also beside a world that has them.
 bool GaussianSplatNode3D::_resolve_antialiasing_compensation() const {
     if (antialiasing_compensation == ANTIALIASING_COMPENSATION_ON) {
         return true;
@@ -2755,19 +2755,18 @@ bool GaussianSplatNode3D::_resolve_antialiasing_compensation() const {
     if (antialiasing_compensation == ANTIALIASING_COMPENSATION_OFF) {
         return false;
     }
-    if (splat_asset.is_valid()) {
+    gs_low_pass::Training training = gs_low_pass::TRAINING_UNRECORDED;
+    const Dictionary import_metadata = splat_asset.is_valid() ? splat_asset->get_import_metadata() : Dictionary();
+    if (import_metadata.has(StringName("gaussian_antialiased")) || import_metadata.has(StringName("spz_antialiased"))) {
         // The canonical gaussian_antialiased key (GSF v3, populate_from_gaussian_data) wins
         // over the legacy spz_antialiased import key; both resolve through the asset's rule.
-        const Dictionary import_metadata = splat_asset->get_import_metadata();
-        if (import_metadata.has(StringName("gaussian_antialiased")) || import_metadata.has(StringName("spz_antialiased"))) {
-            return GaussianSplatAsset::resolve_antialiased_from_metadata(import_metadata);
-        }
+        training = GaussianSplatAsset::resolve_antialiased_from_metadata(import_metadata) ? gs_low_pass::TRAINING_ANTIALIASED
+                                                                                            : gs_low_pass::TRAINING_CLASSIC;
+    } else if (renderer_data.is_valid() && renderer_data->get_antialiased()) {
+        // Directly assigned data records antialiased training only as a positive flag.
+        training = gs_low_pass::TRAINING_ANTIALIASED;
     }
-    // Directly assigned data records antialiased training only as a positive flag.
-    if (renderer_data.is_valid() && renderer_data->get_antialiased()) {
-        return true;
-    }
-    return gs::settings::get_antialiasing_compensation_default(ProjectSettings::get_singleton());
+    return gs_low_pass::compensates(gs::settings::get_antialiasing_compensation_mode(ProjectSettings::get_singleton()), training, false);
 }
 
 uint32_t GaussianSplatNode3D::_get_instance_flags() const {

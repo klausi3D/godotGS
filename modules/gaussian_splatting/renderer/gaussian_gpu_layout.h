@@ -131,12 +131,12 @@ static constexpr uint32_t GS_INSTANCE_FLAG_IS_2D = 1u << 0;
 static constexpr uint32_t GS_INSTANCE_FLAG_ROTATION_IDENTITY = 1u << 1;
 static constexpr uint32_t GS_INSTANCE_FLAG_SCALE_IDENTITY = 1u << 2;
 static constexpr uint32_t GS_INSTANCE_FLAG_TRANSLATION_ZERO = 1u << 3;
-// Set when the instance's asset was trained with antialiasing (Mip-Splatting,
-// gsplat `antialiased`): binning then rescales opacity by sqrt(det(cov2d_raw) /
-// det(cov2d_filtered)). Clear = classic 3DGS (Inria, gsplat `classic`), which
-// adds the low-pass with no compensation (#1173). Resolved on the host:
-// GaussianSplatNode3D::_get_instance_flags() and the nodeless instances use
-// gs::settings::get_antialiased_compensation_default().
+// Set when the host decided to compensate the low-pass: the asset was trained with
+// antialiasing (#1173), or it is a classic scan without merged HLOD levels (#1737).
+// It does not say how the asset was trained. Binning then rescales opacity by
+// sqrt(det(cov2d_raw) / det(cov2d_filtered)); clear adds the low-pass with no
+// compensation. Shadow casters do not read it. Resolved on the host:
+// core/gs_low_pass_compensation.h, for node, world and bootstrap rows.
 static constexpr uint32_t GS_INSTANCE_FLAG_ANTIALIASED = 1u << 4;
 static constexpr uint32_t GS_INSTANCE_FLAG_SHADOW_PASS = 1u << 5;
 // A2 sort metadata in previously unused flag bits; InstanceDataGPU stays 128 B.
