@@ -594,9 +594,49 @@ or a **declared residual** with an always-on counter that test 1 asserts is zero
 | --- | --- | --- |
 | Visible splats | `max_visible_splats`, `depth_compute.glsl:225-227` (Channel B) | **Bounded.** The effective splat budget is `min(quality/max_splat_count, max_sort_elements, allocated buffer capacity)` (the resident publisher already applies `sort_cap`, `resident_instance_contract_publisher.cpp:865-868`). `max_visible_splats` is sized **once** from it, not per frame. The drawn set's count, including fade pairs and prefixes, is ≤ it. |
 | Visible chunks / nodes | `max_visible_chunks`, `frustum_cull.glsl:143`, `overflowed_chunks`; sized at `render_streaming_orchestrator.cpp:1803-1808` | **Bounded.** The drawn node count, fade pairs included, is a cut cap; the buffer is sized from the configured node cap. For HLOD content the list is written by the CPU in the cut's order (S2b's `DrawnNodeGPU`), not appended by GPU atomics. |
-| Global overlap records | `max_overlap_records`, tile binning (overflow ADR Channel A, #54) | **Admission estimate.** Each node bakes a footprint `F = sum (6 sigma_a)(6 sigma_b)` (m²); the cut keeps `sum (count + sqrt(count x q) + q)` ≤ 80% of the effective record budget, with `q = F f_px² <1/d²> / tile_area` (orthographic: `f_px` is the pixels per metre and `<1/d²>` is 1). It is the tile coverage of a splat box `a x b` on tiles of side `s`, `(1 + a/s)(1 + b/s)`, summed over the node: one record per splat, the tile edges it crosses, its area. The edge term needs `sum (a + b)`, which is not baked; for equal square splats it is `2 sqrt(count x q)`, a spread of sizes lowers it, and the factor 1 is empirical (chosen over 0 and 2 against measured records, #1734). `<1/d²>` is the mean of `1/d²` over the node's bounding ball: `3/r²` in its centre, `1.5/r²` on its surface, towards `1/D²` far from its centre; finite, continuous and falling with the distance everywhere (closed form in `estimate_overlap_records()`, `lod/hlod_runtime_selection.h`). Before #1734 `d` was the distance to the near surface, floored at 0.25 x the radius. That priced a node the camera stands in at `16/r²`: on a large streamed world at 3840x2160 the cut was estimated at 10 to 17 times its measured records, and the first cap refusal (§6.4) stopped the walk at 7 to 30 nodes. This is an admission estimate without a guaranteed upper bound, so `overflow_splats_clamped` stays the tripwire. |
+| Global overlap records | `max_overlap_records`, tile binning (overflow ADR Channel A, #54) | **Admission estimate.** Each node bakes a footprint `F = sum (6 sigma_a)(6 sigma_b)` (m²); the cut keeps `sum (count + 1.25 sqrt(count x q) + q)` ≤ 80% of the effective record budget, with `q = F f_px² w <1/d²> / tile_area`. Derivation, data and limits: "The record estimate" below. It has no guaranteed upper bound, so `overflow_splats_clamped` stays the tripwire. |
 | Per-tile raster records | `GS_MAX_RASTER_SPLATS_PER_TILE` = 24,576 per 16 px tile under the default `gpu_preset="high"` (#1137; 12,288 before #1444, 16,384 before #1461) | **Residual.** It depends on depth complexity per tile, which node-level estimates cannot bound. HLOD lowers it where #1137 bites (far, dense content becomes fewer splats), but merged splats are larger, so S2a's evidence reports peak records per tile at the A/B views. Its drop must be counted and warned (#1137's fix); test 1 asserts it is zero. |
 
+- **The record estimate (#1734).** One function prices every consumer (`estimate_overlap_records()`,
+  `lod/hlod_runtime_selection.h`): the cut, its fades, the wind margin and the objects' view demand.
+  - *Tile coverage.* A splat box of `a x b` pixels touches `(1 + a/s)(1 + b/s)` tiles of side `s` in the mean.
+    Summed over a node: one record per splat, an edge term, and the area term `q`.
+  - *Distance.* `<1/d²>` is the mean of `1/d²` over the node's bounding ball: `3/r²` in its centre, `1.5/r²` on its
+    surface, towards `1/D²` far away. It is finite, continuous and falls with the distance everywhere. Before #1734
+    `d` was the distance to the near surface, floored at 0.25 x the radius. That priced a node the camera stands in
+    at `16/r²`: on a large streamed world at 3840x2160 the cut was estimated at 10 to 17 times its measured records,
+    and the first cap refusal (§6.4) stopped the walk at 7 to 30 nodes.
+  - *View angle.* `f_px²/d²` is the image area per area only in the middle of the image; at the angle `t` from the view
+    axis it is `f_px²/(d² cos³ t)`. `w` is the mean of `1/cos³ t` over the view's solid angle, i.e. the image area on
+    the plane at distance 1 over the solid angle: 1.62 at 60 degrees vertical in 16:9, 3.30 at 100. Without it a
+    view of 100 degrees was estimated at 0.73 times its records and lost some at the budget after a hard cut. An
+    orthographic view has `f_px` pixels per metre, `<1/d²>` = 1 and `w` = 1.
+  - *Edge term.* It needs `sum (a + b)`, which is not baked. For equal square splats it is `2 sqrt(count x q)`; a spread
+    of sizes and the image edge lower it, elongated splats raise it. **The factor 1.25 is empirical.** The condition,
+    set beforehand: no estimate below 0.8 of the measured records (the 80% margin), and none lost at the budget.
+
+    | Form | Data | Values | Min | Median | Below 0.8 |
+    | --- | --- | --- | --- | --- | --- |
+    | factor 0.5 | all data below but the last row | 4895 | 0.73 | 1.76 | 24, rejected |
+    | factor 1 | same | 4895 | 0.796 | 1.97 | 1, rejected |
+    | factor 1.25 | same, the data it was chosen on | 4895 | 0.827 | 2.08 | 0 |
+    | factor 1.25 | new poses and one new capture, after the factor was fixed | 1253 | 0.822 | 1.70 | 0 |
+
+    The data are a dense generated world, real captures, an object and a large streamed world, at 1920x1080,
+    3840x2160, 9:16 and 21:9, vertical fields of view of 40 to 110 degrees, and orthographic.
+  - *Rejected: a minimum size per splat.* The projection adds `low_pass_filter` (0.3 px² by default) to each splat's
+    variance, so a drawn splat is at least 3.65 px wide, about 1.51 records on 16 px tiles. This explains the lowest
+    values: 1.54 records per splat with `q` at 0.04 per splat. Added to every splat (without the edge term), or as a lower bound per node, it
+    kept every value above 0.86, but estimated the high flight over the large world at 1.26 to 1.30 times the cap
+    (factor 1: 1.03) where 0.76 was measured. It is not true of every splat: those whose minor radius before the filter
+    is below the cull threshold cost nothing, and translucent ones get a smaller cut-out. That flight had 0.91 records
+    per splat at a similar `q` (0.05). The baked data cannot tell the two cases apart; a baked distribution of sizes and
+    opacities could.
+  - *Limits.* The estimate does not follow `rendering/gaussian_splatting/rasterization/low_pass_filter`; the data above
+    are for its default. At 2.0, the top of the range the code accepts, it is too low
+    (minimum 0.53 on the dense generated world, 42 of 180 values below 0.8; 0.83 on the large streamed world). No
+    record was lost at the budget in those 222 poses, before or after #1734: where the estimate was lowest, other caps
+    or the detail target ended the cut far below the record budget. That is no guarantee for other content.
 - **Historical alpha admission fallback.** Every instance's asset root node is pinned
   (§6.6). If the visible instance roots alone exceed a cap, the original S2a contract drops
   whole instances **farthest first**, ties by instance key, with `WARN_PRINT_ONCE` and a
