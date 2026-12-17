@@ -445,6 +445,10 @@ public:
     // names are private nested types of TileRenderer; callers use `auto &` to
     // bind without naming the inaccessible identifier.
     auto &_test_async_readback() { return async_readback; }
+    RID _test_projection_buffer(uint32_t &r_stride) const {
+        r_stride = _get_projection_stride();
+        return projection_buffers.projection_buffer;
+    }
     // C4b (G4), Channel A (PR #508 review): reach the always-on overflow_drop_signal state
     // machine (poll_overflow_drop_signal / on_overflow_signal_readback / clear_counters and the
     // overflow_signal_readback.pending flag) so the read-and-reset
