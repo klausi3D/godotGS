@@ -700,6 +700,8 @@ private:
         RID instance_grading_buffer;
         RID region_override_buffer;
         RID splat_ref_buffer;
+        RID depth_sort_keys;
+        bool presort_omitted = false;
         RID hlod_draw_entry_buffer;
         RID hlod_page_owner_buffer;
         RID hlod_draw_list_buffer;

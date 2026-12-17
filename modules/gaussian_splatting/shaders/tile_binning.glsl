@@ -106,6 +106,13 @@ layout(set = 0, binding = 1, std430) readonly buffer SortedIndices {
     uint indices[];
 } sorted_indices;
 
+#if defined(GS_TILE_IDENTITY_ORDER) && !defined(GS_TILE_GLOBAL_SORT_COUNT_PASS)
+// Unsorted depth keys: low word is the logical identity written with each compacted splat.
+layout(set = 0, binding = 28, std430) readonly buffer DepthIdentityKeys {
+    uvec2 keys[];
+} depth_identity;
+#endif
+
 layout(set = 0, binding = 12, std430) readonly buffer SplatRefBuffer {
     SplatRefGPU splat_refs[];
 } splat_ref_buffer;
@@ -1835,7 +1842,12 @@ void main() {
                 atomicOr(overflow_stats.overflow_drop_signal, GS_OVERFLOW_DROP_BINNING | GS_OVERFLOW_DROP_BINNING_BUDGET); // C4b: resident drop flag (global overlap budget)
                 continue;
             }
+#ifdef GS_TILE_IDENTITY_ORDER
+            global_sort_keys.keys[record_idx] = gs_pack_sort_key(tile_idx, linear_depth,
+                    gs_identity_tile_tie(depth_identity.keys[splat_ref_idx].x));
+#else
             global_sort_keys.keys[record_idx] = gs_pack_sort_key(tile_idx, linear_depth, global_idx);
+#endif
             global_sort_values.values[record_idx] = global_idx;
         }
     }

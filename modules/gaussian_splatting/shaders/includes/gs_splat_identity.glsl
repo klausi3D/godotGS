@@ -52,6 +52,15 @@ uint gs_identity_tie_break(uint stable_key, uint atlas_index) {
 #endif
 }
 
+// The bits of tie_break the overlap sort key carries (its low GS_SORT_TIE_BITS; the caller masks).
+// World keys (bit 31 clear) keep their low bits: local index, then node. An instance's rank sits above its
+// C+L asset bits, so the same splat of every instance of one asset would share the low word, and at one
+// depth (a field seen straight from above) the run of equal keys grows with the instance count past the
+// total-order cap. Folding the high half in keeps such runs short; the full order stays in pass 4.
+uint gs_identity_tile_tie(uint tie_break) {
+    return (tie_break & 0x80000000u) != 0u ? tie_break ^ gs_identity_hash_u32(tie_break >> 16u) : tie_break;
+}
+
 // Reverse entries are absolute forward-table slots. The selected node's slot
 // interval proves ownership and recovers the local page without a forward scan.
 bool gs_hlod_local_splat_index(uint atlas_index, uint reverse_slot, uint page_table_ref,

@@ -312,6 +312,14 @@ RID TileRenderer::TileBinningStage::acquire_binning_buffer_uniform_set(Rendering
     indices_uniform.binding = 1;
     indices_uniform.append_id(p_sorted_indices);
     uniforms.push_back(indices_uniform);
+    if (owner.instance_pipeline_buffers.presort_omitted) {
+        ERR_FAIL_COND_V(!owner.instance_pipeline_buffers.depth_sort_keys.is_valid(), RID());
+        RD::Uniform depth_keys;
+        depth_keys.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;
+        depth_keys.binding = 28;
+        depth_keys.append_id(owner.instance_pipeline_buffers.depth_sort_keys);
+        uniforms.push_back(depth_keys);
+    }
 
 	RD::Uniform splat_ref_uniform;
 	splat_ref_uniform.uniform_type = RD::UNIFORM_TYPE_STORAGE_BUFFER;

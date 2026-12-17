@@ -113,6 +113,7 @@ BEYOND_VRAM_DISPATCH_LANE_TEST_SCRIPT = ROOT / "tests" / "runtime" / "flythrough
 AUTO_TREE_BINARY_TEST_SCRIPT = ROOT / "tests" / "runtime" / "flythrough" / "test_build_auto_tree_binary.py"
 # BV-06b: the world cache / D-14 cold-cache helpers and the liveness watchdog.
 BEYOND_VRAM_LANE_TEST_SCRIPTS = (
+    ROOT / "tests" / "runtime" / "flythrough" / "test_no_presort.py",
     BEYOND_VRAM_DISPATCH_LANE_TEST_SCRIPT,
     ROOT / "tests" / "runtime" / "flythrough" / "test_world_cache.py",
     ROOT / "tests" / "runtime" / "flythrough" / "test_lane_watchdog.py",
