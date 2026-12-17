@@ -178,7 +178,7 @@ var searchData=
   ['ensure_5fhierarchical_5fstructure_175',['ensure_hierarchical_structure',['../classGPUCuller.html#aaeff0230988c3d8947ffd47a09175a54',1,'GPUCuller']]],
   ['ensure_5fhistory_5fbuffer_176',['ensure_history_buffer',['../structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#a37743bb71d7134af74f22050138967ad',1,'GaussianSplatting::TileSubpixelHistoryBuffers']]],
   ['ensure_5fhlod_5foverlap_5fcapacity_177',['ensure_hlod_overlap_capacity',['../classTileRenderer.html#a1469aaa3360306fc7c2b071f09792281',1,'TileRenderer']]],
-  ['ensure_5fhlod_5fscratch_178',['ensure_hlod_scratch',['../classOutputCompositor.html#ab9f9ac315e8cb3767af6255d4d32d6f3',1,'OutputCompositor']]],
+  ['ensure_5fhlod_5fscratch_178',['ensure_hlod_scratch',['../classOutputCompositor.html#aa4181c5a8296e6529389ffa8049dc9f3',1,'OutputCompositor']]],
   ['ensure_5finstance_5fstreaming_5fsystem_179',['ensure_instance_streaming_system',['../classRenderStreamingOrchestrator.html#adf68576a44171848c46f190f6afe4a3a',1,'RenderStreamingOrchestrator']]],
   ['ensure_5fmetadata_5ffor_5flevel_180',['ensure_metadata_for_level',['../classGaussianSplatting_1_1PainterlyManager.html#a014938b95fb08476907473b72fe811a9',1,'GaussianSplatting::PainterlyManager']]],
   ['ensure_5fneutral_181',['ensure_neutral',['../classGSRegionOverrideBuffer.html#a1451943a6ffbe4a174e56164fcc8944a',1,'GSRegionOverrideBuffer']]],

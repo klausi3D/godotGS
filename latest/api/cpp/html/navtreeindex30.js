@@ -1,6 +1,9 @@
 var NAVTREEINDEX30 =
 {
-"resident__instance__contract__publisher_8cpp.html#afcb6c158e3ca24b35d2337a4e232ef98":[2,0,0,0,12,97,1],
+"resident__instance__contract__publisher_8cpp.html#a79d5771e58f4ed1da93993b8809089b5":[2,0,0,0,12,97,1],
+"resident__instance__contract__publisher_8cpp.html#a79d5771e58f4ed1da93993b8809089b5a5e4ecd403704990178e788971923c247":[2,0,0,0,12,97,1,0],
+"resident__instance__contract__publisher_8cpp.html#a79d5771e58f4ed1da93993b8809089b5a61a08efe8c5e9d579a4555dab9e74c21":[2,0,0,0,12,97,1,1],
+"resident__instance__contract__publisher_8cpp.html#afcb6c158e3ca24b35d2337a4e232ef98":[2,0,0,0,12,97,2],
 "resident__instance__contract__publisher_8h.html":[2,0,0,0,12,98],
 "resident__instance__contract__publisher_8h_source.html":[2,0,0,0,12,98],
 "resource__importer__gsplatworld_8cpp.html":[2,0,0,0,6,33],
@@ -246,8 +249,5 @@ var NAVTREEINDEX30 =
 "structBatchedAsyncReadback_1_1ReadbackRequest.html#ae43cdbb0809e0ffe9d72766c6a7c557a":[1,0,55,0,1],
 "structBatchedAsyncReadback_1_1ReadbackRequest.html#aeb9fa357a4815b5d3c0f091a6ce4e2a3":[1,0,55,0,4],
 "structChunkBounds.html":[1,0,57],
-"structChunkBounds.html#a120f62e074ff77a080fcad158e711f9a":[1,0,57,0],
-"structChunkBounds.html#a72f991086f91468cb535892fd7e251ef":[1,0,57,1],
-"structChunkBounds.html#ab6e6eb09396b8ca3cec40a8aada44084":[1,0,57,3],
-"structChunkBounds.html#ad7a8153f0285313abcc0a0aa45553775":[1,0,57,2]
+"structChunkBounds.html#a120f62e074ff77a080fcad158e711f9a":[1,0,57,0]
 };

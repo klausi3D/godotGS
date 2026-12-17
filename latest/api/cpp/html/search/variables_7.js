@@ -103,13 +103,14 @@ var searchData=
   ['gpu_5fvisible_5findices_5fdevice_100',['gpu_visible_indices_device',['../structGPUCuller_1_1CullingState.html#abb08a68bc3be14e5acb8b0c9f0ddbb34',1,'GPUCuller::CullingState']]],
   ['grading_101',['grading',['../structgs__hlod__bundle_1_1Rows.html#ab9639e115dec2ecc9efc6c24f7112020',1,'gs_hlod_bundle::Rows']]],
   ['grading_5fgeneration_102',['grading_generation',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a7aa09411450fc0b936df5ddda95aa2e1',1,'GaussianRenderFacadeState::ResourceState::HlodPendingCandidate']]],
-  ['ground_5fflatten_5fshift_103',['ground_flatten_shift',['../structgs__world__generator_1_1Params.html#a4d0c9e1efdfba119a7af2f472d8c6513',1,'gs_world_generator::Params']]],
-  ['growth_5fslack_5fpercent_104',['growth_slack_percent',['../structGaussianSplatting_1_1TileBufferShrinkPolicy.html#ab84b84bf6a5963756a872f756413341d',1,'GaussianSplatting::TileBufferShrinkPolicy']]],
-  ['gs_5fmax_5ftile_5fkey_5frecords_5fmax_105',['GS_MAX_TILE_KEY_RECORDS_MAX',['../namespacegs__overlap__drop.html#aba6eeea88ec1a54b2387ce22784e715d',1,'gs_overlap_drop']]],
-  ['gs_5fmax_5ftile_5fkey_5ftile_5fbits_106',['GS_MAX_TILE_KEY_TILE_BITS',['../namespacegs__overlap__drop.html#a1ed078c54bc4bdb14227619482639b05',1,'gs_overlap_drop']]],
-  ['gs_5fmax_5ftile_5fkey_5ftile_5fmask_107',['GS_MAX_TILE_KEY_TILE_MASK',['../namespacegs__overlap__drop.html#af56ee38e198d2d479b3058395255d592',1,'gs_overlap_drop']]],
-  ['gs_5fsplat_5fref_5fatlas_5findex_5fmask_108',['GS_SPLAT_REF_ATLAS_INDEX_MASK',['../namespacegs__splat__ref.html#abfcf275ee63142e2c2e2ba7b74af5357',1,'gs_splat_ref']]],
-  ['guard_5fworld_109',['guard_world',['../structgs__light__view__cut_1_1Volume.html#a4167543ece0c1366340af1f87e6926e7',1,'gs_light_view_cut::Volume']]],
-  ['guard_5fx_110',['guard_x',['../structgs__shadow__face__cull_1_1View.html#a3a8340044b43482f6dc1b37d283518ad',1,'gs_shadow_face_cull::View']]],
-  ['guard_5fy_111',['guard_y',['../structgs__shadow__face__cull_1_1View.html#a9d351bb135070fbe2954c8690e75aa58',1,'gs_shadow_face_cull::View']]]
+  ['grid_5fbytes_103',['grid_bytes',['../structHlodViewNeed.html#abdb8cd25abdbd02f13f87bc886ff5533',1,'HlodViewNeed']]],
+  ['ground_5fflatten_5fshift_104',['ground_flatten_shift',['../structgs__world__generator_1_1Params.html#a4d0c9e1efdfba119a7af2f472d8c6513',1,'gs_world_generator::Params']]],
+  ['growth_5fslack_5fpercent_105',['growth_slack_percent',['../structGaussianSplatting_1_1TileBufferShrinkPolicy.html#ab84b84bf6a5963756a872f756413341d',1,'GaussianSplatting::TileBufferShrinkPolicy']]],
+  ['gs_5fmax_5ftile_5fkey_5frecords_5fmax_106',['GS_MAX_TILE_KEY_RECORDS_MAX',['../namespacegs__overlap__drop.html#aba6eeea88ec1a54b2387ce22784e715d',1,'gs_overlap_drop']]],
+  ['gs_5fmax_5ftile_5fkey_5ftile_5fbits_107',['GS_MAX_TILE_KEY_TILE_BITS',['../namespacegs__overlap__drop.html#a1ed078c54bc4bdb14227619482639b05',1,'gs_overlap_drop']]],
+  ['gs_5fmax_5ftile_5fkey_5ftile_5fmask_108',['GS_MAX_TILE_KEY_TILE_MASK',['../namespacegs__overlap__drop.html#af56ee38e198d2d479b3058395255d592',1,'gs_overlap_drop']]],
+  ['gs_5fsplat_5fref_5fatlas_5findex_5fmask_109',['GS_SPLAT_REF_ATLAS_INDEX_MASK',['../namespacegs__splat__ref.html#abfcf275ee63142e2c2e2ba7b74af5357',1,'gs_splat_ref']]],
+  ['guard_5fworld_110',['guard_world',['../structgs__light__view__cut_1_1Volume.html#a4167543ece0c1366340af1f87e6926e7',1,'gs_light_view_cut::Volume']]],
+  ['guard_5fx_111',['guard_x',['../structgs__shadow__face__cull_1_1View.html#a3a8340044b43482f6dc1b37d283518ad',1,'gs_shadow_face_cull::View']]],
+  ['guard_5fy_112',['guard_y',['../structgs__shadow__face__cull_1_1View.html#a9d351bb135070fbe2954c8690e75aa58',1,'gs_shadow_face_cull::View']]]
 ];

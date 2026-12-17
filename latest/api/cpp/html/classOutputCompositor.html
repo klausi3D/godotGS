@@ -117,7 +117,9 @@ Public Types</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
-<tr class="memitem:ab9f9ac315e8cb3767af6255d4d32d6f3" id="r_ab9f9ac315e8cb3767af6255d4d32d6f3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab9f9ac315e8cb3767af6255d4d32d6f3">ensure_hlod_scratch</a> (RenderingDevice *p_device, const RD::TextureFormat &amp;p_destination_format, const Size2i &amp;p_extent)</td></tr>
+<tr class="memitem:aa4181c5a8296e6529389ffa8049dc9f3" id="r_aa4181c5a8296e6529389ffa8049dc9f3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa4181c5a8296e6529389ffa8049dc9f3">ensure_hlod_scratch</a> (RenderingDevice *p_device, const RD::TextureFormat &amp;p_destination_format, const Size2i &amp;p_extent, <a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a> p_server_frame=<a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a>())</td></tr>
+<tr class="memitem:afca3d2d3a933e8cc32fe0d3b179cc5f7" id="r_afca3d2d3a933e8cc32fe0d3b179cc5f7"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afca3d2d3a933e8cc32fe0d3b179cc5f7">release_unused_hlod_scratch</a> (RenderingDevice *p_device, <a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a> p_now)</td></tr>
+<tr class="memitem:acf7b78ab3ec5e865b73f55dcaa06bbc0" id="r_acf7b78ab3ec5e865b73f55dcaa06bbc0"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acf7b78ab3ec5e865b73f55dcaa06bbc0">get_hlod_scratch_bytes_for_extent</a> (RenderingDevice *p_device, const Size2i &amp;p_extent) const</td></tr>
 <tr class="memitem:a9b6b958eeb8159b6a81ed75ae25c5b24" id="r_a9b6b958eeb8159b6a81ed75ae25c5b24"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9b6b958eeb8159b6a81ed75ae25c5b24">get_hlod_scratch_freed_bytes</a> () const</td></tr>
 <tr class="memitem:a6fc70e8d90781ccaa0d835cf987118a7" id="r_a6fc70e8d90781ccaa0d835cf987118a7"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6fc70e8d90781ccaa0d835cf987118a7">get_hlod_scratch_live_bytes_unreconciled</a> () const</td></tr>
 <tr class="memitem:a810eb718cafd2502505861df16ec638c" id="r_a810eb718cafd2502505861df16ec638c"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a810eb718cafd2502505861df16ec638c">get_hlod_scratch_byte_upper_bound</a> (RenderingDevice *p_device, uint64_t &amp;r_bytes) const</td></tr>
@@ -424,8 +426,8 @@ Friends</h2></td></tr>
 
 </div>
 </div>
-<a id="ab9f9ac315e8cb3767af6255d4d32d6f3" name="ab9f9ac315e8cb3767af6255d4d32d6f3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab9f9ac315e8cb3767af6255d4d32d6f3">&#9670;&#160;</a></span>ensure_hlod_scratch()</h2>
+<a id="aa4181c5a8296e6529389ffa8049dc9f3" name="aa4181c5a8296e6529389ffa8049dc9f3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa4181c5a8296e6529389ffa8049dc9f3">&#9670;&#160;</a></span>ensure_hlod_scratch()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -443,7 +445,12 @@ Friends</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">const Size2i &amp;</td>          <td class="paramname"><span class="paramname"><em>p_extent</em></span>&#160;)</td>
+          <td class="paramtype">const Size2i &amp;</td>          <td class="paramname"><span class="paramname"><em>p_extent</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a></td>          <td class="paramname"><span class="paramname"><em>p_server_frame</em></span><span class="paramdefsep"> = </span><span class="paramdefval"><a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a>()</span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -700,6 +707,27 @@ Friends</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">uint64_t &amp;</td>          <td class="paramname"><span class="paramname"><em>r_bytes</em></span>&#160;) const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="acf7b78ab3ec5e865b73f55dcaa06bbc0" name="acf7b78ab3ec5e865b73f55dcaa06bbc0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acf7b78ab3ec5e865b73f55dcaa06bbc0">&#9670;&#160;</a></span>get_hlod_scratch_bytes_for_extent()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t OutputCompositor::get_hlod_scratch_bytes_for_extent </td>
+          <td>(</td>
+          <td class="paramtype">RenderingDevice *</td>          <td class="paramname"><span class="paramname"><em>p_device</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const Size2i &amp;</td>          <td class="paramname"><span class="paramname"><em>p_extent</em></span>&#160;) const</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -1083,6 +1111,27 @@ Friends</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Implements <a class="el" href="classIOutputCompositor.html#afe8a8293b72031531421f279f627a513">IOutputCompositor</a>.</p>
+
+</div>
+</div>
+<a id="afca3d2d3a933e8cc32fe0d3b179cc5f7" name="afca3d2d3a933e8cc32fe0d3b179cc5f7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afca3d2d3a933e8cc32fe0d3b179cc5f7">&#9670;&#160;</a></span>release_unused_hlod_scratch()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t OutputCompositor::release_unused_hlod_scratch </td>
+          <td>(</td>
+          <td class="paramtype">RenderingDevice *</td>          <td class="paramname"><span class="paramname"><em>p_device</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a></td>          <td class="paramname"><span class="paramname"><em>p_now</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
 
 </div>
 </div>

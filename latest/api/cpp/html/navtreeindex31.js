@@ -1,5 +1,8 @@
 var NAVTREEINDEX31 =
 {
+"structChunkBounds.html#a72f991086f91468cb535892fd7e251ef":[1,0,57,1],
+"structChunkBounds.html#ab6e6eb09396b8ca3cec40a8aada44084":[1,0,57,3],
+"structChunkBounds.html#ad7a8153f0285313abcc0a0aa45553775":[1,0,57,2],
 "structChunkLODMetadata.html":[1,0,58],
 "structChunkLODMetadata.html#a54ff1b742c1b57420056823d377eccbc":[1,0,58,5],
 "structChunkLODMetadata.html#a6c9f13febc206260671e31cc7988c209":[1,0,58,2],
@@ -246,8 +249,5 @@ var NAVTREEINDEX31 =
 "structFrustumCullParamsGPU.html#a79f89a8d62f718be76bcdfa4c8020fae":[1,0,83,16],
 "structFrustumCullParamsGPU.html#a8923a5b0d3d78ec2763b174d0835065c":[1,0,83,5],
 "structFrustumCullParamsGPU.html#a9e5918e7197e1e703476f9f5a0ec6449":[1,0,83,3],
-"structFrustumCullParamsGPU.html#ab67b2e396121ad4d8dba471a74b1f77c":[1,0,83,14],
-"structFrustumCullParamsGPU.html#ab87388d26c656bc6ed54b9e27499aea2":[1,0,83,2],
-"structFrustumCullParamsGPU.html#ac050bed4877827b3ea275c5d6a17d314":[1,0,83,1],
-"structFrustumCullParamsGPU.html#ac56640b8b151b5784dfd91ec37c611f4":[1,0,83,13]
+"structFrustumCullParamsGPU.html#ab67b2e396121ad4d8dba471a74b1f77c":[1,0,83,14]
 };

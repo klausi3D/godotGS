@@ -269,6 +269,7 @@ var hierarchy =
     [ "GaussianRenderFacadeState::ResourceState::HlodPendingCandidate", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html", null ],
     [ "GaussianRenderFacadeState::ResourceState::HlodSplatValidation", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html", null ],
     [ "HlodViewIdentity", "structHlodViewIdentity.html", null ],
+    [ "HlodViewNeed", "structHlodViewNeed.html", null ],
     [ "HlodViewOutcome", "structHlodViewOutcome.html", null ],
     [ "GaussianRenderFacadeState::ResourceState::HlodWorldMinSlot", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html", null ],
     [ "ICuller", "classICuller.html", [
