@@ -1404,10 +1404,9 @@ class WorkflowContract(unittest.TestCase):
                          '--event "$GITHUB_EVENT_NAME"', '--mode "$MODE"'):
             self.assertIn(argument, script)
         self.assertIn("          MODE: ${{ inputs.mode }}", gate)
-        for name in ("build-linux-editor", "build-pre-d3-editor"):
-            block = _job_block(self.text, name)
-            self.assertIn("    needs: baseline-qa-gate", block)
-            self.assertIn("needs.baseline-qa-gate.result == 'success'", self.job_if(block))
+        block = _job_block(self.text, "build-linux-editor")
+        self.assertIn("    needs: baseline-qa-gate", block)
+        self.assertIn("needs.baseline-qa-gate.result == 'success'", self.job_if(block))
         self.assertFalse(any(line.startswith("    needs:") for line in self.watchdog))
 
     def test_baseline_gate_routing_preserves_schedule_and_skips_watchdog(self):
@@ -1420,10 +1419,8 @@ class WorkflowContract(unittest.TestCase):
         for mode in ("flythrough", "auto_tree", "real_scan", "shared_layers_t0"):
             self.assertTrue(evaluator.enabled(gate, mode=mode), mode)
         self.assertFalse(evaluator.enabled(gate, mode="watchdog"))
-        for name in ("build-linux-editor", "build-pre-d3-editor"):
-            condition = self.job_if(_job_block(self.text, name))
-            for result in ("failure", "cancelled", "skipped"):
-                self.assertFalse(evaluator.enabled(condition, mode="shared_layers_t0", baseline_result=result))
+        for result in ("failure", "cancelled", "skipped"):
+            self.assertFalse(evaluator.enabled(build, mode="shared_layers_t0", baseline_result=result))
 
     def assert_gate_reaches_self_hosted_jobs(self, text):
         names = re.findall(r"^  ([a-z][a-z0-9-]*):$", text.split("\njobs:\n", 1)[1], re.M)
@@ -1450,13 +1447,11 @@ class WorkflowContract(unittest.TestCase):
         self.assert_gate_reaches_self_hosted_jobs(self.text)
 
     def test_deleted_gate_dependency_wiring_is_detected(self):
-        for name in ("build-linux-editor", "build-pre-d3-editor"):
-            with self.subTest(job=name):
-                block = "\n".join(_job_block(self.text, name))
-                mutant = block.replace("    needs: baseline-qa-gate\n", "")
-                self.assertNotEqual(mutant, block)
-                with self.assertRaises(AssertionError):
-                    self.assert_gate_reaches_self_hosted_jobs(self.text.replace(block, mutant))
+        block = "\n".join(_job_block(self.text, "build-linux-editor"))
+        mutant = block.replace("    needs: baseline-qa-gate\n", "")
+        self.assertNotEqual(mutant, block)
+        with self.assertRaises(AssertionError):
+            self.assert_gate_reaches_self_hosted_jobs(self.text.replace(block, mutant))
 
     def test_nothing_may_swallow_a_failure(self) -> None:
         self.assertNotIn("continue-on-error", self.text)
@@ -2329,7 +2324,7 @@ class D25AutoTreeWorkflow(unittest.TestCase):
                 self.assertNotIn("inputs.mode != 'auto_tree'", condition)
             elif name == "liveness-watchdog":
                 self.assertEqual(condition, f"${{{{ github.event.schedule == '{WATCHDOG_CRON}' || inputs.mode == 'watchdog' }}}}")
-            elif name in ("real-scan-identity", "build-pre-d3-editor", "shared-layers-t0"):
+            elif name in ("real-scan-identity", "shared-layers-t0"):
                 self.assertFalse(self.enabled(condition, mode="auto_tree"))
             else:
                 self.assertIn("inputs.mode != 'auto_tree'", condition, name)
@@ -2645,7 +2640,7 @@ class RealScanIdentity(_TempCase):
 
 
 class D36SharedLayersWorkflow(unittest.TestCase):
-    """The synthetic diagnostic owns one GPU job and an immutable CPU migration build."""
+    """The synthetic diagnostic owns one GPU job behind the candidate CPU build."""
 
     def setUp(self):
         self.text = WORKFLOW.read_text(encoding="utf-8")
@@ -2657,15 +2652,14 @@ class D36SharedLayersWorkflow(unittest.TestCase):
         return {name for name in names if self.evaluator.enabled(
             WorkflowContract.job_if(_job_block(text, name)), mode=mode, fork=fork)}
 
-    def test_shared_mode_runs_only_two_cpu_builds_and_one_gpu_job(self):
+    def test_shared_mode_runs_only_one_cpu_build_and_one_gpu_job(self):
         self.assertEqual(self.enabled_jobs("shared_layers_t0"), {
-            "baseline-qa-gate", "build-linux-editor", "build-pre-d3-editor", "shared-layers-t0",
+            "baseline-qa-gate", "build-linux-editor", "shared-layers-t0",
         })
         self.assertEqual(self.enabled_jobs("shared_layers_t0", fork=True), set())
         for mode in ("flythrough", "auto_tree", "real_scan", "watchdog"):
             with self.subTest(mode=mode):
                 self.assertNotIn("shared-layers-t0", self.enabled_jobs(mode))
-                self.assertNotIn("build-pre-d3-editor", self.enabled_jobs(mode))
 
     def test_mutation_missing_unrelated_mode_exclusion_is_detected(self):
         mutant = self.text.replace(" && inputs.mode != 'shared_layers_t0'", "", 1)
@@ -2693,26 +2687,6 @@ class D36SharedLayersWorkflow(unittest.TestCase):
         self.assertEqual(postflight[0][1]["if"], "always()")
         self.assertIn('--json "$SHARED_LAYERS_OUT/contention/postflight.json"', postflight[0][1]["run"])
         self.assertIn('--contention-report "$SHARED_LAYERS_OUT/contention/postflight.json"', compare[0][1]["run"])
-
-    def test_immutable_migration_build_uses_candidate_flags_and_pinned_artifact(self):
-        sha = "5a438363cd6939bca1041d738e2bfa10f2b024f2"
-        block = "\n".join(_job_block(self.text, "build-pre-d3-editor"))
-        self.assertIn("    runs-on: [self-hosted, Linux, X64]", block)
-        self.assertIn(f"ref: {sha}", block)
-        self.assertIn(f"PRE_D3_SHA: {sha}", block)
-        self.assertIn(f"name: godot-linuxbsd-editor-tests-pred3-{sha}", block)
-        runs = "\n".join(step.get("run", "") for step in _steps(block.splitlines()))
-        self.assertIn('test "$(git rev-parse HEAD)" = "$PRE_D3_SHA"', runs)
-        self.assertIn("python -m SCons $BVW_SCONS_ARGS", runs)
-        self.assertIn('GITHUB_SHA="$PRE_D3_SHA"', runs)
-        self.assertIn(" stage-binary ", runs)
-        gpu = "\n".join(_job_block(self.text, "shared-layers-t0"))
-        self.assertIn("needs: [build-linux-editor, build-pre-d3-editor]", gpu)
-        self.assertIn(f"name: godot-linuxbsd-editor-tests-pred3-{sha}", gpu)
-        for check in ("provenance['commit']", "provenance['run_id']", "provenance['binary']",
-                      "provenance['sha256']", "directory.iterdir()"):
-            self.assertIn(check, gpu)
-
 
 class HlodAdmission(_CacheCase):
     """Cache/process orchestration doubles; no invented native telemetry."""

@@ -385,7 +385,7 @@ static int64_t g_without_world_class(const gs_hlod_budget::Classes &p_classes) {
 // world route is closed: the objects draw (objects-only), the world's rows stay dark in every frame. A new submission under
 // a G that fits admits it and the world draws. Before c3 there was no admission: the world was installed and the frame
 // braked or drew under the device-wide limit.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a world over its class is refused at load, keyed and loud, and only its objects draw") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a world over its class is refused at load, keyed and loud, and only its objects draw") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
 	// Admitted once at the real G, for the classes this scene has (O, F at the size the route renders).
@@ -456,7 +456,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // Review M3 (PR #1677 round 1): a world refused at load under G comes back when only the G setting changes (no new submission).
 // Without objects, so the refused frames never reach the publication (the re-admission is looked at once per main view).
 // Mutation: a refused world excluded from the re-admission: the world never draws, red.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a world refused at load is admitted when only the G setting is raised") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a world refused at load is admitted when only the G setting is raised") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(false);
 	settings.budget.set(1); // 1 MiB: not even the frame class fits.
@@ -486,7 +486,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // N-c3-2 (replacement): with an admitted world installed, a submission whose world does not fit G is refused before anything
 // of it is installed (K5, C-B2): keyed (hlod_budget_admission_last_refusal), counted, and the installed world keeps drawing in
 // every frame. Before c3 the old bundle was released for a new one that then braked.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a replacement world over its class is refused and the installed world keeps drawing") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a replacement world over its class is refused and the installed world keeps drawing") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(false);
 	scene.add_world(wall_world());
@@ -531,7 +531,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // the route-owned ledger stamps the freed bytes with the frame index (get_captured_timestamps_frame()) and retires them
 // after get_frame_delay(). Oracle: the step at which the device's MEMORY_BUFFERS + MEMORY_TEXTURES first drop by the freed
 // bytes equals the step at which the ledger's retiring bytes reach zero; one frame early would under-count, late over-count.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: freed route bytes retire one frame after the device frees them, never before") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: freed route bytes retire one frame after the device frees them, never before") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(false);
 	scene.add_world(wall_world());
@@ -594,7 +594,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // sort's ~10 KiB), so a source the ledger misses shows (review K-M3). The shadow caster is not exercised (no light casts
 // splat shadows in this scene): ADR 13.4 "Remaining".
 static const int64_t ROUTE_COVERAGE_TOLERANCE_BYTES = 4096;
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the route-owned bytes cover what the route allocated on the device") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: the route-owned bytes cover what the route allocated on the device") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
 	Ref<GaussianSplatRenderer> renderer = scene.renderer();
@@ -682,7 +682,7 @@ static uint64_t device_buffer_size(RenderingDevice *p_rd, const RID &p_buffer) {
 	return p_buffer.is_valid() && p_rd->buffer_is_valid(p_buffer) ? uint64_t(p_rd->buffer_get_data(p_buffer).size()) : 0u;
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: one sort pair on every route, in the ledger at its device size, across route changes (#1697)") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: one sort pair on every route, in the ledger at its device size, across route changes (#1697)") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	// Splats of about a pixel at this view size (0.01 is far below one and draws nothing).
 	const Ref<GaussianSplatWorld> tree_world = dense_wall_world(4096, 0.06f);
@@ -814,7 +814,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 
 // N-c3-5: G reaches every caller. The setting below L is G (source "setting") in the ledger the publication and the object
 // admission price against, in the admission's classes and in the stats; above L, G is L (source "device_limit").
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: G from the setting reaches the ledger, the admission and the stats, capped at L") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: G from the setting reaches the ledger, the admission and the stats, capped at L") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
 	scene.add_world(wall_world());
@@ -853,7 +853,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // N-c3-6: the device-wide measurement is a guard, not the route's budget. Foreign device bytes (another renderer, the
 // game) above L neither refuse nor brake the route: it keeps drawing with its own bytes under G; the guard counts the frames
 // (hlod_device_guard_frames) and holds optional growth. The foreign bytes are reported next to the route's peak.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: foreign device bytes above L trip the guard but never refuse the route") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: foreign device bytes above L trip the guard but never refuse the route") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
 	scene.add_world(wall_world());
@@ -899,7 +899,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // keyed hlod_capacity_contract_mismatch and counted, nothing is drawn from it, and the next frame without the mismatch draws.
 // Forced with test_set_hlod_capacity_skew (the splats the check sees on top of the list's own). Before the fix the frame
 // dispatched and the emit pass wrote past the refs buffer.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a draw list over the bundle's capacity is refused, not drawn (#1674)") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a draw list over the bundle's capacity is refused, not drawn (#1674)") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
 	scene.add_world(wall_world());
@@ -935,7 +935,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // K-M1: the admission is pure. The setting is lowered so far that no world fits, and a replacement is submitted before any
 // frame: it is refused, and the refused admission left G, the setting and the ledger limit as they were; the installed
 // world keeps drawing in every frame (the run-time re-admission of c4 refuses the lowered setting too and keeps G_old).
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a refused admission changes neither G nor the ledger") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a refused admission changes neither G nor the ledger") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	// The setting moves in whole MiB, so the forcing needs O + F of several MiB: F is priced for the view the route renders
 	// (owner decision 12, revised 2026-12-11), and the 64 x 64 view's F is below 1 MiB, which no setting can go under. A
@@ -986,7 +986,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // size in both cases (owner decision 12 as revised 2026-12-11: the size the route renders, the window standing in before a
 // grid exists); without a grid with the per-pixel estimate. Each renderer here is fresh (a World3D of its own); a renderer that has drawn
 // would hide a mutation that needs the tile renderer at the admission.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a first load refused on a fresh renderer draws its objects in the first frame") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a first load refused on a fresh renderer draws its objects in the first frame") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	const Ref<GaussianSplatWorld> world = baked_wall_world();
 	REQUIRE(world.is_valid());
@@ -1065,7 +1065,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 
 // K-m1: under the device guard (foreign bytes over L), a view that grows still draws: the grid is the frame's mandatory
 // storage and grows within G; it is never held at the old size (which would leave the view empty).
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a view growing under the device guard still draws its world") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a view growing under the device guard still draws its world") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
 	scene.add_world(wall_world());
@@ -1105,7 +1105,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // N-c4-1: a resize drag (the present target grows in steps) keeps the world drawn in every frame and the route's peak under G.
 // The grid follows the view exactly (the tile renderer draws a view into a grid of its own size; ADR 13.5 records why the
 // 128 px quantization is not part of c4).
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a resize drag draws the world in every frame under G") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a resize drag draws the world in every frame under G") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
 	scene.add_world(wall_world());
@@ -1146,7 +1146,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // N-c4-2: G changed at run time. A G the installed world does not fit is refused (hlod_budget_change_refused:<class>): G_old
 // stays and the world draws in every frame. A G it fits is applied at once (re-admission): G is the new value and the
 // route's bytes stay under it.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: G changed at run time is re-admitted, or refused keeping G_old") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: G changed at run time is re-admitted, or refused keeping G_old") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
 	// A world whose own bytes are over 1 MiB (the small wall's are not, #1697).
@@ -1190,7 +1190,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // N-c4-3: route-owned bytes over G that the device has not yet freed (retiring) brake with FRAME_OVER_BUDGET and are held:
 // the current bundle is held (plan 5.2: held, p_allow_hold true, counted), and once the bytes retire the route is active again. The retiring bytes are
 // injected into the route's ledger (the same entry a release makes).
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a frame over G by bytes the device still frees is held") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a frame over G by bytes the device still frees is held") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
 	scene.add_world(wall_world());
@@ -1394,19 +1394,19 @@ static void run_streamed_reprice(TestGaussianSplatting::GsTestPresentTarget &tar
 	}
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a streamed route over G itself is not held: nothing goes beside its retiring bundle, and a smaller pool draws within G") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a streamed route over G itself is not held: nothing goes beside its retiring bundle, and a smaller pool draws within G") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	run_streamed_reprice(target, 65536, true);
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a streamed route over G whose root does not fit G is objects-only, keyed by the attempt") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a streamed route over G whose root does not fit G is objects-only, keyed by the attempt") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	run_streamed_reprice(target, 16384, false);
 }
 
 // Owner decision 16: objects over the margin (forced: a margin of one byte) are priced strictly against G minus all the route's
 // bytes; they stay dark for the retire window only, at most frame delay + 1 frames, and every such frame is counted.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: objects over the margin are priced strictly in the retire window, dark at most frame delay + 1 frames, counted") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: objects over the margin are priced strictly in the retire window, dark at most frame delay + 1 frames, counted") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	run_streamed_reprice(target, 65536, true, 1u);
 }
@@ -1414,7 +1414,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // N-c4-4 (the rest) and N-c4-5: a whole-tree route over G itself (one byte). It is not held either; the attempt re-prices it,
 // and what still does not fit G brakes to objects-only under the attempt's own cause. The next attempts back off
 // (1, 2, 4 ... 64 frames): over 64 frames at most log2(64) + 1 candidate attempts run, the other frames repeat the brake.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a route over G itself is not held, and its retries back off") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a route over G itself is not held, and its retries back off") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
 	scene.add_world(wall_world());
@@ -1513,7 +1513,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // and the new pool is priced against G minus all the route's bytes and the growth, so the route's peak (live + retiring) stays
 // within G over the re-pricing, the frame delay and the frames after it. The world comes back on the larger view.
 // Mutation: a pool priced against G minus the LIVE bytes goes beside the retiring bundle: peak over G, red.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a streamed view re-priced for its grid growth keeps the route's peak within G") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a streamed view re-priced for its grid growth keeps the route's peak within G") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_growth_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
 	struct RemovePackage {
@@ -1594,7 +1594,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // priced without the projection buffer the grid resize releases and the frame allocates anew, nor the larger compositor scratch:
 // with two views per frame the route then held 81,116 bytes more than G. G is lowered in the growing frame (the case above).
 // Mutation, red: the need of the requested view left out of the pool's price.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a growing streamed view stays within the route limit at every measurement, with one and with two views per frame") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a growing streamed view stays within the route limit at every measurement, with one and with two views per frame") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_growth_peak_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
 	struct RemovePackage {
@@ -1676,7 +1676,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // #1716: a resize keeps the projection buffer, which still holds the old view's splats. None of it may reach the image: every
 // frame the world draws after the resize, with a still camera, equals a fresh renderer's at that size, byte for byte, the first
 // one included. Both directions. Mutations, red: the buffer released at a resize (another buffer); EMIT keeps the old screen y.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a resize keeps the projection buffer and shows nothing of the old view") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a resize keeps the projection buffer and shows nothing of the old view") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	const Size2i sizes[2] = { VIEW_SIZE, Size2i(VIEW_SIZE.x * 3, VIEW_SIZE.y * 5 / 2) };
 	const Ref<GaussianSplatWorld> world = dense_wall_world(16384, 0.05f); // Splats of several pixels: no sub-pixel hysteresis.
@@ -1766,7 +1766,7 @@ static gs_light_view_cut::FrameCascades latching_sun() {
 // #1714, the bound of giving way: a contract that changes between the latch and the publication of EVERY frame. A refused (dark)
 // frame and a frame that gives way take turns: never two dark frames in a row, never two without the light view in a row, and
 // hlod_shadow_rows_gave_way_frames counts the second kind. Before, the light view refused only a change it could see.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a contract that changes after every latch alternates refused and unlatched frames, and the stats count them") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a contract that changes after every latch alternates refused and unlatched frames, and the stats count them") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(false);
 	scene.add_world(wall_world());
@@ -1809,7 +1809,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // its frame_counter stands still. The latch must still wait out its backoff in publication attempts: measured in renderer frames
 // it never ended, and a world refused once (here its sort allocation, then repaired) stayed dark for good (the Resident HLOD
 // Main View recovery in streaming-gpu-ci).
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: an empty brake backs off in publication attempts, and the route returns") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: an empty brake backs off in publication attempts, and the route returns") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(false);
 	scene.add_world(wall_world());
@@ -1855,7 +1855,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // smaller than the fixed scratch had no page left and never drew (hlod_existing_atlas_limit in every frame). Here G leaves
 // W = 60 % of the fixed scratch: admitted STREAM, the world draws and the route stays within G. Mutation: the fixed scratch
 // counted in the outstanding F again makes this red.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a streamed first load with W below the fixed scratch draws: the scratch is reserved once") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a streamed first load with W below the fixed scratch draws: the scratch is reserved once") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_scratch_once_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
 	struct RemovePackage {
@@ -1945,7 +1945,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // under what the route still holds after the release): the brake stands and the series backs off in publication attempts.
 // Mutations (measured): the backoff removed (a candidate attempt in every publication attempt): phase 2 red; the bundle rebuilt in
 // every attempt: red; the latch key changed in every attempt (review S1): phase 2 red, 63 candidate attempts, streak max 1.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a root over G without objects backs off and is not rebuilt in every attempt") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a root over G without objects backs off and is not rebuilt in every attempt") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(false);
 	scene.add_world(wall_world()); // One node: its root is the whole tree.
@@ -2032,7 +2032,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // (hlod_view_need_refusals) and none brakes. The refusal does not stand: after a larger G, and after a smaller view under the
 // same G, the world draws again.
 // Mutations, red: a refusal that stands once it was made; with objects the same refusal instead of the brake.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a view without room next to the root is refused by calculation alone, and the world returns with a larger limit or a smaller view") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a view without room next to the root is refused by calculation alone, and the world returns with a larger limit or a smaller view") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	const Size2i large_size(960, 540);
 	TestGaussianSplatting::GsTestPresentTarget large(large_size);
@@ -2113,7 +2113,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // the re-priced pool leaves its room and the world returns. Switched while a small pool is drawing, G still holds: a frame
 // without room for the new buffer is refused by name.
 // Mutation, red: the buffer never reserved.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a small pool leaves room for the packed projection layout, and switching the layout never exceeds the limit") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a small pool leaves room for the packed projection layout, and switching the layout never exceeds the limit") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_packed_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
 	struct RemovePackage {
@@ -2286,7 +2286,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // counted and warned by name (hlod_route_multi_view_frames), never silent; one view per frame, of any size, is not counted.
 // Mutations: the detection removed leaves the count at 0: red; the frame key replaced by a constant counts the control's
 // frames as second views: red (measured).
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a second route view of another size in one frame is counted by name") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a second route view of another size in one frame is counted by name") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(false);
 	scene.add_world(wall_world());
@@ -2322,7 +2322,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // price with G (hlod_test_priced_limit, the limit the caller's ledger was configured with). The in-place region refresh is
 // the fourth caller; its refusal at G is shown in test_hlod_present_target_gpu.cpp ("an object over G is refused at
 // registration"). Mutation: a caller that prices with L (the clamp only in the frame path) records L here.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the objects-only publication, the world's publication and the frame all price with G") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: the objects-only publication, the world's publication and the frame all price with G") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
 	Ref<GaussianSplatRenderer> renderer = scene.renderer();
@@ -2359,7 +2359,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // (gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE) bound what the route holds for a view: the tile renderer's HLOD textures and
 // the compositor scratch, as the route ledger observes them, per pixel of a 512 x 512 view (large enough that the grid's
 // fixed parts do not dominate). The value is printed for the PR.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the view bytes per pixel F prices bound the grid and the compositor scratch the route holds") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: the view bytes per pixel F prices bound the grid and the compositor scratch the route holds") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) {
 		FAIL("WorldSceneTree GPU harness required");
@@ -2397,7 +2397,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // project window when no screen is reported) is larger: a screen larger than the view reserves nothing. Every term of F
 // bounds what it prices, as the route ledger measured it over frames of that view (peak per source). Mutations: F priced at
 // the screen's size again, or the measured bytes per pixel underestimated, make this red.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the admission prices F for the view the route renders, and each term bounds its measured peak") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: the admission prices F for the view the route renders, and each term bounds its measured peak") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) {
 		FAIL("WorldSceneTree GPU harness required");
@@ -2492,7 +2492,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // hlod_world_absent_frames counts every such view, also when the frame never reaches the route (no objects: nothing is
 // published and the renderer skips the frame, so frame_counter stands still). Before, a refused world that never drew left the
 // count at 0. Mutation: the refused-admission count in render_scene_instance removed makes this red.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: hlod_world_absent_frames counts every main view of a refused world without objects") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: hlod_world_absent_frames counts every main view of a refused world without objects") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	const Ref<GaussianSplatWorld> world = baked_wall_world();
 	REQUIRE(world.is_valid());
@@ -2581,7 +2581,7 @@ static gs_hlod_budget::WorldAdmission probe_kind(const Ref<GaussianSplatRenderer
 // world draws. Before, R_F held the storage below every frontier of such a world: hlod_bootstrap_infeasible in every frame
 // (the RouteSHSceneTree and #1089 shadow cases, 7b67017a932). Under a G with no room for the larger R_F the re-admission is
 // refused and counted, and R_F bounds the storage: it never grows to the demand.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: an overlap demand above R_F re-admits the world, or is bounded at R_F") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: an overlap demand above R_F re-admits the world, or is bounded at R_F") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) {
 		FAIL("WorldSceneTree GPU harness required");
@@ -2682,7 +2682,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // not refuse a world that can draw: it is admitted at the bare peak (bounded there, as before the window), counted
 // (hlod_overlap_window_fallbacks), and draws. Refused only when even the bare peak does not fit. Mutation: the window
 // priced as a requirement (fd6d6e30586) refuses the world at this G: red.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a world whose bare overlap peak fits G but not its +10 % window is admitted at the peak and draws") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a world whose bare overlap peak fits G but not its +10 % window is admitted at the peak and draws") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) {
 		FAIL("WorldSceneTree GPU harness required");
@@ -2808,7 +2808,7 @@ static Ref<GaussianSplatAsset> object_asset_of(uint32_t p_count) {
 // by its own attempt; the light views compared it with the renderer's frame counter, another clock, so a held frame's light
 // views selected without the retiring bytes (shadow casters refused in a frame that draws) and an unheld one could match by
 // accident. The retiring bytes are injected into the route's ledger (the entry a release makes), as N-c4-3 does.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the light views of a held frame select with its retiring bytes, and only of a held frame") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: the light views of a held frame select with its retiring bytes, and only of a held frame") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(false);
 	scene.add_world(wall_world());
@@ -2864,7 +2864,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // director's row generation, which every transform update and frustum flip moves: an animated object restarted the backoff
 // in every attempt, and a standing brake rebuilt its candidate every frame. The object moves in every frame of the measured
 // phase; the candidate attempts (counted by the publisher, hlod_brake_candidate_attempts) must stay within the backoff.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a moving object does not restart the brake backoff") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a moving object does not restart the brake backoff") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true);
 	scene.add_world(wall_world());
@@ -2919,7 +2919,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // Mutation: the due attempt measured in frame_counter (it stands still through the empty brake). Red: no second candidate.
 // The third arm only reports: two views of different sizes. The latch key holds the size of the one view the attempt asks for,
 // so the count is expected to be higher there; a view set in the fingerprint is PR 1.3, which turns the number into a check.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the brake backoff waits the same attempts with one and with two views per frame") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: the brake backoff waits the same attempts with one and with two views per frame") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	const Size2i other_size(VIEW_SIZE.x * 2, VIEW_SIZE.y * 2);
 	TestGaussianSplatting::GsTestPresentTarget other(other_size);
@@ -2985,7 +2985,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // Lane G item 4 (audit Codex-4): G binds a scene of node instances only. A fresh renderer with no world read G from
 // route_vram_budget_mb only through a world admission, so a nodes-only scene priced with the device limit L whatever the
 // setting said. The real setting, no test override.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a fresh renderer with node instances only prices with the route budget setting") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a fresh renderer with node instances only prices with the route budget setting") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	const uint64_t l = DeviceVramLedger::gs_limit_for_device(rd->get_device_memory_budget(), GaussianSplatHlodRuntimeData::UNKNOWN_HEAP_GS_BYTE_LIMIT);
 	const int64_t setting_mb = 2048;
@@ -3015,7 +3015,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // Lane G item 5 (audit Codex-6): a world refused because its objects fill G is admitted when they are removed, with neither a
 // reload (apply_world) nor a change of G. The refusal promised a retry on a change of the object set, but only a change of the
 // G setting re-admitted a refused world. G is the test override, set once before the world is installed and never changed.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: a world refused for its objects is admitted when they are removed, without a reload or a G change") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a world refused for its objects is admitted when they are removed, without a reload or a G change") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(true, true); // The small object keeps the renderer; a fresh one, so nothing of an earlier case is measured.
 	Ref<GaussianSplatRenderer> renderer = scene.renderer();
@@ -3107,7 +3107,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // admitted at its bare overlap peak P (its +10 % window did not fit G, review S2 of PR #1677) holds R_F = P; the re-admission
 // skipped every demand up to 1.1 P, so a demand of 1.03 P was bounded at P for good although it fits G. Here the fallback is
 // the admission of the re-admitted peak P; the next demand is 3 % above it, inside the old window, and fits G bare.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: after a fallback to the bare overlap peak, a demand inside the skipped window is re-admitted") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: after a fallback to the bare overlap peak, a demand inside the skipped window is re-admitted") {
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	if (!rd || !SceneTree::get_singleton() || !SceneTree::get_singleton()->get_root() || !ProjectSettings::get_singleton()) {
 		FAIL("WorldSceneTree GPU harness required");
@@ -3216,7 +3216,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget
 // (GPUSortingConstants::overlap_sort_total_bytes: keys, values, radix temporaries, histograms; about 28 B at radix 4 and
 // 56 B at radix 8), and its growth is charged the same against the headroom. A constant 32 B under-priced radix 8 by
 // 24 B per record. Both radix settings; the radix is only read for pricing here (nothing is sorted at radix 8).
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] route budget: the overlap storage is priced at what the sort allocates per record, at radix 4 and 8") {
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: the overlap storage is priced at what the sort allocates per record, at radix 4 and 8") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	struct RestoreRadix {
 		uint32_t radix = g_gpu_sorting_config.radix_bits;

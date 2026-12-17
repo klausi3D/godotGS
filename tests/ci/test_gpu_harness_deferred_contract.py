@@ -532,6 +532,29 @@ def _batch_membership(tests, batches):
     return runs, excluded
 
 
+ROUTE_BUDGET_BATCH = "RouteBudgetSceneTree"
+ROUTE_BUDGET_SUBJECT = "] route budget:"
+
+
+def route_budget_partition_failures(names, batches, required) -> list[str]:
+    """#1716: every "route budget:" case runs in RouteBudgetSceneTree and nowhere else, and nothing else runs there.
+
+    The batch was split from WorldSceneTree, whose filter still matches a new case written without the [RouteBudget] tag.
+    """
+    runs, _ = _batch_membership([{"name": n} for n in names], batches)
+    subject = [n for n in names if ROUTE_BUDGET_SUBJECT in n]
+    failures = [] if subject else ['no "route budget:" case found: nothing was checked']
+    if ROUTE_BUDGET_BATCH not in required:
+        failures.append(f"{ROUTE_BUDGET_BATCH} is not a required batch")
+    for name in subject:
+        if runs.get(name, []) != [ROUTE_BUDGET_BATCH]:
+            failures.append(f"runs in {runs.get(name, [])}, not only in {ROUTE_BUDGET_BATCH}: {name}")
+    for name in names:
+        if ROUTE_BUDGET_BATCH in runs.get(name, []) and ROUTE_BUDGET_SUBJECT not in name:
+            failures.append(f'runs in {ROUTE_BUDGET_BATCH} without "route budget:": {name}')
+    return failures
+
+
 class GpuHarnessDeferredContractTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tests = _corpus()
@@ -601,6 +624,35 @@ class GpuHarnessDeferredContractTests(unittest.TestCase):
             "and lower BACKLOG_MAX_ENTRIES to match. If you ADDED entries, stop: put the test\n"
             "in a batch instead.",
         )
+
+    def test_route_budget_cases_run_in_their_own_batch_only(self):
+        names = [t["name"] for t in self.tests]
+        required = _load("gs_harness_contract_required", HARNESS_PATH).REQUIRED_BATCHES
+        self.assertEqual(route_budget_partition_failures(names, self.batches, required), [])
+        # Red for a case without the tag, for one that two filters match, for a foreign case, and for an empty check.
+        case = next(n for n in names if ROUTE_BUDGET_SUBJECT in n)
+        rest = [n for n in names if n != case]
+        for label, broken, said in (
+            ("tag missing", rest + [case.replace("[RouteBudget]", "")], "runs in ['WorldSceneTree']"),
+            ("matched twice", rest + [case.replace("[HLOD]", "[HLOD][World][SceneTree][RequiresGPU]")],
+             "runs in ['WorldSceneTree', 'RouteBudgetSceneTree']"),
+            ("foreign case", names + [case.replace("route budget:", "other:")], "without \"route budget:\""),
+            ("nothing to check", [n for n in names if ROUTE_BUDGET_SUBJECT not in n], "nothing was checked"),
+        ):
+            with self.subTest(label):
+                failures = route_budget_partition_failures(broken, self.batches, required)
+                self.assertEqual(len(failures), 1, failures)
+                self.assertIn(said, failures[0])
+        not_required = route_budget_partition_failures(names, self.batches, required - {ROUTE_BUDGET_BATCH})
+        self.assertEqual(not_required, [f"{ROUTE_BUDGET_BATCH} is not a required batch"])
+
+    def test_split_world_batches_cannot_shrink_unnoticed(self):
+        """#1716: the manifest's minimum is the batch's real size, so a lost case fails either of the two batches."""
+        minimum = {b["name"]: b["minimum_test_cases"]
+                   for b in self.manifest["gpu_harness_policy"]["required_batches"]}
+        for batch in ("WorldSceneTree", ROUTE_BUDGET_BATCH):
+            with self.subTest(batch):
+                self.assertEqual(minimum.get(batch), sum(batch in ran for ran in self.runs.values()))
 
     def test_unbatched_backlog_is_a_ratchet(self):
         """The backlog may only shrink: entries that now run must be removed."""

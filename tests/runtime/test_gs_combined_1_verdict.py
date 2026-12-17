@@ -16,6 +16,7 @@ import copy
 import importlib.util
 import json
 import math
+import re
 import unittest
 from pathlib import Path
 
@@ -30,6 +31,24 @@ _spec.loader.exec_module(V)
 
 NO_BLOCKS = {"A": {}, "B": {}}
 CLEAN_LOG = "engine started\nall good\n"
+
+
+def _a5(errors=(0.1, 0.2, 0.3), drop=0) -> dict:
+    """A frame's tracer account: the given errors measured, every other tracer excluded; `drop` leaves that many out."""
+    population = V.A5_OBJECTS * V.A5_TRACERS_PER_OBJECT
+    measured = list(range(len(errors)))
+    rest = list(range(len(errors), population - drop))
+    return {"errors_px": list(errors), "measured": measured,
+            "excluded": {"sub_pixel": rest[::2], "crowded": rest[1::2]},
+            "failures": [{"object": i // V.A5_TRACERS_PER_OBJECT, "tracer": i % V.A5_TRACERS_PER_OBJECT, "error_px": e}
+                         for i, e in enumerate(errors) if e > V.A5_TOLERANCE_PX][:V.A5_FAILURE_DETAILS_MAX]}
+
+
+def _keep_last_error(frame: dict) -> None:
+    """The collector defect of #1694: each measurement overwrites the one before."""
+    tracers = frame["a5_tracers"]
+    tracers["errors_px"] = tracers["errors_px"][-1:]
+    tracers["measured"] = tracers["measured"][-1:]
 
 
 def _frame(i: int, variant: str) -> dict:
@@ -80,7 +99,7 @@ def _frame(i: int, variant: str) -> dict:
         "frame": i, "engine_frame": 300 + i, "t": t, "frozen": frozen, "stats": stats,
         "frustum_objects": list(range(32)),
         "a4_probes": probes,
-        "a5_tracers": {"errors_px": [0.1, 0.2, 0.3], "excluded": {}},
+        "a5_tracers": _a5(),
         "pick": {"api_available": True, "target_under_cursor": under, "target_key": "42", "world_key": "7",
                  "hit_key": "42" if under else "7", "hit_distance": 11.7 if under else 14.1,
                  "partial": False, "ray_region_resident": True, "world_splats_on_cpu": True,
@@ -363,7 +382,22 @@ class PerAssertionTests(unittest.TestCase):
                ("missing", lambda f: f.pop("a4_probes")),
                ("missing", lambda f: f["a4_probes"].pop()),
                ("missing", lambda f: f["a4_probes"][2].pop("pixel"))],
-        "A5": [("value", lambda f: f["a5_tracers"].__setitem__("errors_px", [0.1, 0.51])),
+        "A5": [("value", lambda f: f.__setitem__("a5_tracers", _a5([0.1, 0.51]))),
+               # #1694: the population must add up, tracer by tracer.
+               ("missing", _keep_last_error),
+               ("missing", lambda f: f.__setitem__("a5_tracers", _a5(drop=1))),
+               ("missing", lambda f: f["a5_tracers"]["errors_px"].pop()),
+               ("missing", lambda f: f["a5_tracers"].pop("measured")),
+               ("missing", lambda f: f["a5_tracers"].pop("excluded")),
+               ("missing", lambda f: f["a5_tracers"].pop("failures")),
+               ("value", lambda f: f["a5_tracers"]["excluded"]["crowded"].append(0)),
+               ("value", lambda f: f["a5_tracers"]["excluded"].__setitem__(
+                   "inconvenient", f["a5_tracers"]["excluded"].pop("crowded"))),
+               ("value", lambda f: f["a5_tracers"].__setitem__("failures", [{"object": 0, "tracer": 1, "error_px": 0.9}])),
+               ("value", lambda f: f.__setitem__("a5_tracers", {**_a5([0.1, 0.51]), "failures": []})),
+               ("nan", lambda f: f["a5_tracers"]["measured"].__setitem__(0, 512)),
+               ("nan", lambda f: f["a5_tracers"]["errors_px"].__setitem__(0, -0.1)),
+               ("nan", lambda f: f["a5_tracers"]["excluded"].__setitem__("crowded", 254)),
                ("missing", lambda f: f.pop("a5_tracers")),
                ("missing", lambda f: f["a5_tracers"].__setitem__("errors_px", [float("nan")]))],
         "A6": [("value", lambda f: f["pick"].update({"target_under_cursor": True, "hit_key": None})),
@@ -651,7 +685,7 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(v["assertions"]["A1"]["failing_frames"], 10)
 
     def test_a5_with_no_measurable_tracer_fails_on_coverage(self):
-        record = _all_frames(passing_record(), lambda f: f["a5_tracers"].__setitem__("errors_px", []))
+        record = _all_frames(passing_record(), lambda f: f.__setitem__("a5_tracers", _a5([])))
         states, v = _states(record)
         self.assertEqual(states["A5"], "live-fail")
         self.assertEqual(v["assertions"]["A5"]["codes"], ["coverage:below_minimum"])
@@ -659,10 +693,30 @@ class CoverageTests(unittest.TestCase):
     def test_a5_coverage_floor_is_590(self):
         record = passing_record()
         for f in record["frames"][:10]:
-            f["a5_tracers"]["errors_px"] = []
+            f["a5_tracers"] = _a5([])
         self.assertEqual(_states(record)[0]["A5"], "live-pass")
-        record["frames"][10]["a5_tracers"]["errors_px"] = []
+        record["frames"][10]["a5_tracers"] = _a5([])
         self.assertEqual(_states(record)[0]["A5"], "live-fail")
+
+    def test_a5_last_error_only_is_red_although_every_kept_error_is_small(self):
+        # #1694: the original is red for its errors. Keeping only each frame's last, small error must not turn it green.
+        record = _all_frames(passing_record(), lambda f: f.__setitem__("a5_tracers", _a5([0.9, 0.1])))
+        self.assertEqual(_states(record)[0]["A5"], "live-fail")
+        _all_frames(record, _keep_last_error)
+        self.assertTrue(all(max(f["a5_tracers"]["errors_px"]) <= V.A5_TOLERANCE_PX for f in record["frames"]))
+        states, v = _states(record)
+        self.assertEqual(states["A5"], "live-fail")
+        self.assertIn("missing:a5_tracers_unaccounted", v["assertions"]["A5"]["codes"])
+
+    def test_a5_population_and_exclusion_reasons_are_the_harness_ones(self):
+        content = (ROOT / "tests/runtime/gs_combined_1_content.gd").read_text(encoding="utf-8")
+        harness = (ROOT / "tests/runtime/gs_combined_1_harness.gd").read_text(encoding="utf-8")
+        self.assertIn(f"const TRACERS := {V.A5_TRACERS_PER_OBJECT}\n", content)
+        self.assertIn(f"for i in range({V.A5_OBJECTS}):\n\t\tvar n := GaussianSplatNode3D.new()", harness)
+        producer = harness.split("func _measure_a5(", 1)[1].split("\nfunc ", 1)[0]
+        emitted = re.findall(r'\bwhy = "(\w+)"', producer) + re.findall(r'excluded\.get_or_add\("(\w+)"', producer)
+        self.assertEqual(sorted(emitted), sorted(V.A5_EXCLUSIONS))
+        self.assertIn(f"failures.size() < {V.A5_FAILURE_DETAILS_MAX}", producer)
 
     def test_a4_excluded_probes(self):
         record = passing_record()
@@ -948,7 +1002,7 @@ class ExpectationsLoaderTests(unittest.TestCase):
                     V.load_expectations(data)
 
     def test_notes_never_change_a_state(self):
-        record = _all_frames(passing_record(), lambda f: f["a5_tracers"].__setitem__("errors_px", [0.9]))
+        record = _all_frames(passing_record(), lambda f: f.__setitem__("a5_tracers", _a5([0.9])))
         with_note = V.verdict(record, NO_BLOCKS, CLEAN_LOG, {"B": {"A5": "needs triage"}})
         without = V.verdict(record, NO_BLOCKS, CLEAN_LOG)
         self.assertEqual(with_note["assertions"]["A5"]["state"], without["assertions"]["A5"]["state"])
