@@ -1,5 +1,7 @@
 var NAVTREEINDEX10 =
 {
+"classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#a21c2e2c7ee48094b3a9893c29b23a2ff":[1,0,9,1,8,1],
+"classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#ac4e839f3ac213d71b35d8eaa98d7a6bf":[0,0,12,2,8,0],
 "classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#ac4e839f3ac213d71b35d8eaa98d7a6bf":[1,0,9,1,8,0],
 "classGaussianSplatting_1_1GpuPassTiming_1_1ScopedPassTimestamp.html":[0,0,12,2,3],
 "classGaussianSplatting_1_1GpuPassTiming_1_1ScopedPassTimestamp.html":[1,0,9,1,3],
@@ -247,7 +249,5 @@ var NAVTREEINDEX10 =
 "classGsSplatShadowCaster.html#aa034a20a0e42af2f8dc46d52ba9a3789a7b056c5fe8b068768d64dd87b20348f6":[1,0,154,2,0],
 "classGsSplatShadowCaster.html#aa034a20a0e42af2f8dc46d52ba9a3789adab7d9b40cb4d3ea6bd8e418c7e149de":[1,0,154,2,5],
 "classGsSplatShadowCaster.html#aa034a20a0e42af2f8dc46d52ba9a3789add7de7b383dcc76f8909b24a573aa41e":[1,0,154,2,4],
-"classGsSplatShadowCaster.html#aa034a20a0e42af2f8dc46d52ba9a3789afed7501ffc43dfdc30560b7958c12231":[1,0,154,2,3],
-"classGsSplatShadowCaster.html#aa8de58da9199b6efea5d9c8ec48e69a1":[1,0,154,3],
-"classGsSplatShadowCaster.html#ae3ec3d812ad8de052f3e03203ffa77d9":[1,0,154,10]
+"classGsSplatShadowCaster.html#aa034a20a0e42af2f8dc46d52ba9a3789afed7501ffc43dfdc30560b7958c12231":[1,0,154,2,3]
 };

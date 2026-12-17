@@ -1,5 +1,7 @@
 var NAVTREEINDEX32 =
 {
+"structFloat16Utils_1_1Float16ConversionStats.html#a4c887abcf432b263992384be02857640":[1,0,0,1,2],
+"structFloat16Utils_1_1Float16ConversionStats.html#a637be65c4c03091bf3ce7c154e321065":[0,0,0,1,3],
 "structFloat16Utils_1_1Float16ConversionStats.html#a637be65c4c03091bf3ce7c154e321065":[1,0,0,1,3],
 "structFloat16Utils_1_1Float16ConversionStats.html#ae1777331f48264149ae2eaa0359df2be":[0,0,0,1,4],
 "structFloat16Utils_1_1Float16ConversionStats.html#ae1777331f48264149ae2eaa0359df2be":[1,0,0,1,4],
@@ -247,7 +249,5 @@ var NAVTREEINDEX32 =
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#aa54d36449a89f61e322439491c5ead8c":[1,0,146,0,0],
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#ab3a1cb8f2127e269e96d94eb29c4618f":[1,0,146,0,21],
 "structGPUSortingPipeline_1_1InstancePipelineInputs.html#abbea455c9c58ce82f30a2bf59b531852":[1,0,146,0,15],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#abc80a1b3250f8e6f4f48619ae801d722":[1,0,146,0,1],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#ac66a19e4e9f5179f98228d09d0daf46f":[1,0,146,0,17],
-"structGPUSortingPipeline_1_1InstancePipelineInputs.html#acaed9a7e318a0027ebcc66a22f51eff0":[1,0,146,0,10]
+"structGPUSortingPipeline_1_1InstancePipelineInputs.html#abc80a1b3250f8e6f4f48619ae801d722":[1,0,146,0,1]
 };

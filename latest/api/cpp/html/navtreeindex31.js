@@ -1,5 +1,7 @@
 var NAVTREEINDEX31 =
 {
+"structAssetMetaGPU.html#ac95e0f2630b1353d9980cb100172231c":[1,0,53,4],
+"structAssetMetaGPU.html#acbb0ee3cac5b7a7be6641c99301d0092":[1,0,53,8],
 "structAssetMetaGPU.html#ae30af43e1d7de28d95fb73c759cc4a11":[1,0,53,7],
 "structAssetMetadata.html":[1,0,52],
 "structAssetMetadata.html#a03bada33d233a5805f0867ab52b408d3":[1,0,52,6],
@@ -247,7 +249,5 @@ var NAVTREEINDEX31 =
 "structFloat16Utils_1_1Float16ConversionStats.html#a39ef90134a70725329799d3e14f93ad3":[1,0,0,1,5],
 "structFloat16Utils_1_1Float16ConversionStats.html#a437f8d56ea0ca0432a82f9a02488045b":[0,0,0,1,1],
 "structFloat16Utils_1_1Float16ConversionStats.html#a437f8d56ea0ca0432a82f9a02488045b":[1,0,0,1,1],
-"structFloat16Utils_1_1Float16ConversionStats.html#a4c887abcf432b263992384be02857640":[0,0,0,1,2],
-"structFloat16Utils_1_1Float16ConversionStats.html#a4c887abcf432b263992384be02857640":[1,0,0,1,2],
-"structFloat16Utils_1_1Float16ConversionStats.html#a637be65c4c03091bf3ce7c154e321065":[0,0,0,1,3]
+"structFloat16Utils_1_1Float16ConversionStats.html#a4c887abcf432b263992384be02857640":[0,0,0,1,2]
 };

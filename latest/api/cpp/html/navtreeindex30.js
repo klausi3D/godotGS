@@ -1,5 +1,7 @@
 var NAVTREEINDEX30 =
 {
+"render__streaming__orchestrator_8cpp.html#ace7a1e4912b2a9c5e0531ec1800493fe":[2,0,0,0,12,91,18],
+"render__streaming__orchestrator_8cpp.html#ae2e20f365baae5581cad8cdc5219c503":[2,0,0,0,12,91,17],
 "render__streaming__orchestrator_8cpp.html#ae2fb875c56bf491f934bbb2a56cbfd0e":[2,0,0,0,12,91,5],
 "render__streaming__orchestrator_8cpp.html#af7eb2001e84ee3c7f4cdbe534efb9975":[2,0,0,0,12,91,13],
 "render__streaming__orchestrator_8cpp.html#af7eb2001e84ee3c7f4cdbe534efb9975a0b4e2edce28ffa49187f380ac69b36d3":[2,0,0,0,12,91,13,2],
@@ -247,7 +249,5 @@ var NAVTREEINDEX30 =
 "structAssetMetaGPU.html#aa53527215d8e7603a0e6b7ecf9d7e6a4":[1,0,53,10],
 "structAssetMetaGPU.html#ab21d38c6a29830825c8f3abc257babae":[1,0,53,3],
 "structAssetMetaGPU.html#abfe9a33e052fe12cfaa9d5451bf417bd":[1,0,53,6],
-"structAssetMetaGPU.html#ac577571988274c044509c22a95e0ae82":[1,0,53,0],
-"structAssetMetaGPU.html#ac95e0f2630b1353d9980cb100172231c":[1,0,53,4],
-"structAssetMetaGPU.html#acbb0ee3cac5b7a7be6641c99301d0092":[1,0,53,8]
+"structAssetMetaGPU.html#ac577571988274c044509c22a95e0ae82":[1,0,53,0]
 };
