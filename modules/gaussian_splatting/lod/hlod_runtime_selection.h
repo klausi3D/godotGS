@@ -5,12 +5,66 @@
 #include "hlod_transition.h"
 #include "core/math/plane.h"
 
+#include <cmath>
+
 namespace gs_hlod_runtime {
 
-// Overlap-record estimate (ADR 6.5): the distance used for a node's footprint term is never smaller than this fraction
-// of the node's bounding radius, so a camera inside a node's sphere (or in the shell up to radius x 1.25 outside it) gets
-// a finite estimate. A heuristic, not a bound (see CutHistory::select()).
-constexpr double kCostInsideDistanceFraction = 0.25;
+// Overlap-record estimate (ADR 6.5), the one rule every cost consumer uses: the cut, its temporal fades, the wind margin
+// of the view set and the objects' view demand (renderer/hlod_world_instances.h).
+//
+// Tile coverage. A splat whose box is a x b pixels, placed at random on a grid of s x s tiles, touches
+// (1 + a / s)(1 + b / s) = 1 + (a + b) / s + a b / s^2 tiles in the mean. Summed over a node of n splats this is
+// n + edge + q, with the area term q = footprint x f^2 x <1 / d^2> / s^2 (the footprint is the baked sum of a x b in m^2).
+// The bake stores no sum of a + b. For n equal square splats the edge term is exactly 2 sqrt(n q); a spread of sizes
+// lowers it (Cauchy: sum sqrt(a b) / s <= sqrt(n q)), elongated splats raise it, and a frustum that cuts the node lowers
+// all three terms. The factor is therefore empirical: 1 was chosen over 0 and 2 against measured records (#1734).
+//
+// Distance. <1 / d^2> is the mean of 1 / d^2 over the node's bounding ball (splats spread evenly in the ball), not 1 / d^2
+// of its near surface: a camera inside or next to the ball is near a few of the splats, not near all of them. It is
+// finite and continuous everywhere (3 / r^2 in the centre, 1.5 / r^2 on the surface, towards 1 / D^2 far away) and falls
+// strictly with the distance D to the centre. With x = D / r:
+//   r^2 <1 / d^2> = 3/4 (2 + (1 - x^2) / x ln((1 + x) / |1 - x|)), and for large x = 3 sum_k x^-2k / (4 k^2 - 1).
+//
+// This is an estimate, not an upper bound: kRecordAdmissionFactor is the margin and the overflow counters the tripwire.
+constexpr double kRecordEdgeFactor = 1.0;
+constexpr double kRecordMinRadius = 1.0e-6; // Metres; keeps a node of radius 0 finite with the camera on it.
+inline double mean_inverse_square_distance(double p_center_distance, double p_radius) {
+	const double radius = p_radius > kRecordMinRadius ? p_radius : kRecordMinRadius;
+	const double x = p_center_distance / radius;
+	double scaled;
+	if (x < 1.0e-8) {
+		scaled = 3.0;
+	} else if (x > 32.0) { // The closed form cancels; the series is exact to 1e-10 here.
+		const double y = 1.0 / (x * x);
+		scaled = y * (1.0 + y * (1.0 / 5.0 + y * (3.0 / 35.0)));
+	} else if (x == 1.0) {
+		scaled = 1.5;
+	} else {
+		const double log_ratio = x < 1.0 ? std::log1p(2.0 * x / (1.0 - x)) : std::log1p(2.0 / (x - 1.0));
+		scaled = 0.75 * (2.0 + (1.0 - x) * (1.0 + x) / x * log_ratio);
+	}
+	return scaled / (radius * radius);
+}
+inline double tile_coverage_records(double p_splats, double p_area_tiles) {
+	return p_splats + kRecordEdgeFactor * std::sqrt(p_splats * p_area_tiles) + p_area_tiles;
+}
+inline double estimate_overlap_records(double p_splats, double p_footprint, double p_center_distance, double p_radius,
+		double p_focal_pixels, double p_tile_area) {
+	return tile_coverage_records(p_splats, p_footprint * p_focal_pixels * p_focal_pixels / p_tile_area *
+					mean_inverse_square_distance(p_center_distance, p_radius));
+}
+// One-route PR-9: an orthographic view has the same pixels per metre at every distance.
+inline double estimate_overlap_records_orthographic(double p_splats, double p_footprint, double p_pixels_per_metre, double p_tile_area) {
+	return tile_coverage_records(p_splats, p_footprint * p_pixels_per_metre * p_pixels_per_metre / p_tile_area);
+}
+// The factor on the footprint that keeps the estimate from falling when a displacement margin enlarges the ball from
+// p_rest_radius to p_radius: r^2 <1 / d^2> falls with x = D / r, so (p_radius / p_rest_radius)^2 suffices at every distance
+// and is exact in the centre.
+inline double inflated_radius_footprint_scale(double p_rest_radius, double p_radius) {
+	const double ratio = (p_radius > kRecordMinRadius ? p_radius : kRecordMinRadius) /
+			(p_rest_radius > kRecordMinRadius ? p_rest_radius : kRecordMinRadius);
+	return ratio > 1.0 ? ratio * ratio : 1.0;
+}
 // The admission factor of the overlap-record cap (ADR 6.5): a cut is admitted while its record estimate stays within this
 // fraction of the record budget (the allocated overlap storage). The estimate is a heuristic, so the rest is its margin.
 constexpr double kRecordAdmissionFactor = 0.8;

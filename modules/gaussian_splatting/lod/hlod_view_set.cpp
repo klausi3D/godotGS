@@ -529,13 +529,9 @@ bool ViewSet::prepare_displacement_bounds(InstanceSlot &r_slot, const SnapshotIn
 	for (int i = 0; i < source.nodes.size(); ++i) {
 		const auto &original = source.nodes[i];
 		auto &node = nodes[i];
-		// Inflating the sphere also increases CutHistory's inside-distance floor. Compensate by the
-		// squared floor ratio so the record estimate cannot DECREASE near or inside a displaced node.
-		// The selector's 1e-6 near-distance clamp handles zero-radius nodes without division by zero.
-		const double old_floor = std::max(1.0e-6, kCostInsideDistanceFraction * double(original.topology.radius));
-		const double new_floor = std::max(1.0e-6, kCostInsideDistanceFraction * double(node.topology.radius));
-		const double ratio = new_floor / old_floor;
-		node.footprint = original.footprint * ratio * ratio;
+		// A larger ball spreads the node's splats out, which lowers the record estimate near and inside it. Compensate, so
+		// the estimate cannot DECREASE for a displaced node (a node of radius 0 included).
+		node.footprint = original.footprint * inflated_radius_footprint_scale(double(original.topology.radius), double(node.topology.radius));
 		if (!(node.footprint >= 0.0) || !std::isfinite(node.footprint)) { return false; }
 	}
 	r_slot.displacement_source = p_asset.data;

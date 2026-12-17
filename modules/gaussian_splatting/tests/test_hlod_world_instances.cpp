@@ -1100,19 +1100,19 @@ TEST_CASE("[GaussianSplatting][HLOD] an object's view demand: outside the frustu
 	CHECK(object_view_demand(asset, Vector3(0, 0, 10), 1.0f, frustum, false, Vector3(), 400.0, 256.0, importance, records)); // Frustum off.
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -10), 1.0f, frustum, true, Vector3(), 400.0, 256.0, importance, records));
 	CHECK(importance == doctest::Approx(0.5 * 400.0 / 10.0));
-	CHECK(records == doctest::Approx(200.0 + 2.0 * 400.0 * 400.0 / (9.5 * 9.5 * 256.0)));
+	CHECK(records == doctest::Approx(262.518797)); // Numeric integration of 1 / d^2 over the sphere, as in test_hlod_runtime_selection.cpp.
 	double near_importance = 0.0, near_records = 0.0;
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -2), 1.0f, frustum, true, Vector3(), 400.0, 256.0, near_importance, near_records));
 	CHECK(near_importance > importance); // Closer is more important and costs more records.
 	CHECK(near_records > records);
-	// Scale enlarges the object (radius and footprint); inside the sphere the distance is floored like the selector's.
+	CHECK(near_records == doctest::Approx(768.115392));
+	// Scale enlarges the object (radius and footprint); inside the sphere the estimate stays finite, like the selector's.
 	double scaled_importance = 0.0, scaled_records = 0.0;
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -10), 2.0f, frustum, true, Vector3(), 400.0, 256.0, scaled_importance, scaled_records));
 	CHECK(scaled_importance == doctest::Approx(2.0 * importance));
 	double inside_importance = 0.0, inside_records = 0.0;
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -0.2f), 1.0f, frustum, false, Vector3(), 400.0, 256.0, inside_importance, inside_records));
-	const double floored = gs_hlod_runtime::kCostInsideDistanceFraction * 0.5;
-	CHECK(inside_records == doctest::Approx(200.0 + 2.0 * 400.0 * 400.0 / (floored * floored * 256.0)));
+	CHECK(inside_records == doctest::Approx(16056.066246));
 	CHECK(std::isfinite(inside_records));
 }
 
