@@ -25,7 +25,7 @@ namespace GaussianSplatting {
 
 // Longest run of equal keys pass 4 orders. With 64-bit keys and 16 tie bits a run needs 2^16
 // equal-depth splats per extra member on the rank route; on the identity route gs_identity_tile_tie() spreads
-// the instances of one asset over the tie. Longer runs are left as
+// the instances of one asset over the tie, and one instance adds at most 2^(index bits - 15) members. Longer runs are left as
 // the sort produced them and counted in key_overflow (tile_order_key_overflow), never truncated.
 static constexpr uint32_t kTileOrderRunCap = 256u;
 

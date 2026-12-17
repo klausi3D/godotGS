@@ -1184,8 +1184,8 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>History tag only: node is the baked node / asset-local chunk; placement is the full ObjectID.</td>
     </tr>
     <tr>
-      <td><pre><code>gs_identity_tile_tie(uint tie_break)</code></pre></td>
-      <td>The bits of tie_break the overlap sort key carries (its low GS_SORT_TIE_BITS; the caller masks). World keys (bit 31 clear) keep their low bits: local index, then node. An instance's rank sits above its C+L asset bits, so the same splat of every instance of one asset would share the low word, and at one depth (a field seen straight from above) the run of equal keys grows with the instance count past the total-order cap. Folding the high half in keeps such runs short; the full order stays in pass 4.</td>
+      <td><pre><code>gs_identity_tile_tie(uint tie_break, uint asset_bits, uint index_bits, uint tie_bits)</code></pre></td>
+      <td>The tie_bits (<= 16) the overlap sort key carries for a splat. Pass 4 orders equal keys by the full tie_break. World keys (bit 31 clear) keep their low bits (the caller masks): local index, then node. Instances: tie_break is rank above asset_bits bits of asset-local splat index. Two rules: - Within one instance the tie never falls while the index rises (#792: at equal depth the lower index is in front). The index fills at most the lower half of the tie; an asset beyond 2^15 splats drops low bits, and pass 4 orders the neighbours that then share a key. - Instances of one asset must not pile up on one key: at one depth (a field seen straight from above) the run would grow with their number past the total-order cap. Each rank shifts its instance by a step, modulo the other half, so the sum cannot wrap: the same splat repeats a key every 128 ranks at the earliest. Between two wraps of the shift (every 128 ranks, later for assets under 128 splats) it also keeps rank order. index_bits covers the asset's own splat count, so another asset in the scene changes no tie.</td>
     </tr>
   </tbody>
 </table>

@@ -1566,6 +1566,56 @@ class StableSplatIdentityTests(unittest.TestCase):
         other = self.evaluate(forced=True, tests_enabled=False, atlas=19461)
         self.assertEqual((first[0], first[2]), (other[0], other[2]))
 
+    def tile_tie(self):
+        shared = (INCLUDES_DIR / "gs_splat_identity.glsl").read_text(encoding="utf-8")
+        tie = glsl.GlslProgram(shared, defines={"GS_HLOD_RELATIVE_PAYLOAD": "1"}).fn("gs_identity_tile_tie")
+
+        def call(rank, index, asset_bits, index_bits, tie_bits=16):
+            identity = 0x80000000 | (rank << asset_bits) | index
+            return int(tie(*(glsl.U32(v) for v in (identity, asset_bits, index_bits, tie_bits))))
+        return tie, call
+
+    def test_tile_tie_never_falls_within_one_instance(self):
+        # #792: at equal depth the lower index of one object is in front, for every rank, asset size and tie width.
+        _, tie = self.tile_tie()
+        for index_bits, asset_bits in ((1, 14), (8, 14), (14, 14), (15, 22), (16, 16), (17, 17), (20, 20), (22, 22)):
+            last = (1 << index_bits) - 1
+            edges = {0, last}
+            for bit in range(index_bits):
+                edges.update(v for v in ((1 << bit) - 1, 1 << bit, last - (1 << bit)) if 0 <= v <= last)
+            for rank in (1, 2, 3, 127, 128, 129, (1 << min(31 - asset_bits, 16)) - 1):
+                for tie_bits in (16, 15, 12):
+                    ties = [tie(rank, index, asset_bits, index_bits, tie_bits) for index in sorted(edges)]
+                    self.assertEqual(ties, sorted(ties), (index_bits, asset_bits, rank, tie_bits))
+                    self.assertLess(ties[-1], 1 << tie_bits)
+        # Up to 2^15 splats the tie alone separates them; above, at most 2^(index_bits - 15) neighbours share one.
+        self.assertEqual(len({tie(9, index, 14, 10) for index in range(1024)}), 1024)
+        shared = [tie(9, index, 18, 18) for index in range(4096)]
+        self.assertEqual(max(shared.count(value) for value in set(shared)), 8)
+
+    def test_tile_tie_keeps_many_instances_under_the_run_cap(self):
+        _, tie = self.tile_tie()
+        # One splat of every instance at one depth. The asset width of another, larger asset must not matter.
+        for index_bits, asset_bits, instances, longest in ((2, 14, 1100, 1), (12, 14, 1100, 9), (12, 18, 4096, 32),
+                                                           (14, 14, 30000, 235)):
+            counts = {}
+            for rank in range(1, instances + 1):
+                value = tie(rank, 3, asset_bits, index_bits)
+                counts[value] = counts.get(value, 0) + 1
+            self.assertLessEqual(max(counts.values()), longest, (index_bits, instances))
+            self.assertLessEqual(longest, 256)
+            self.assertEqual(tie(5, 3, asset_bits, index_bits), tie(5, 3, 20, index_bits))
+
+    def test_tile_tie_leaves_world_keys_alone_and_is_wired(self):
+        tie, _ = self.tile_tie()
+        for key in (0, 1029, (7 << 14) | 1029, 0x7fffffff):
+            self.assertEqual(int(tie(*(glsl.U32(v) for v in (key, 0, 0, 16)))), key)
+        binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        self.assertIn("(instance.ids.y & GS_INSTANCE_SORT_ASSET_BITS_MASK) >> GS_INSTANCE_SORT_ASSET_BITS_SHIFT,", binning)
+        self.assertIn("selected_node.reserved_node_z >> GS_CHUNK_INDEX_BITS_SHIFT, uint(GS_SORT_TIE_BITS)", binning)
+        publisher = (ROOT / "modules/gaussian_splatting/renderer/resident_instance_contract_publisher.cpp").read_text(encoding="utf-8")
+        self.assertIn("(index_bits << GS_CHUNK_INDEX_BITS_SHIFT)", publisher)
+
     def test_identity_is_wired_to_baked_node_local_index_and_registration_layout(self):
         depth = (ROOT / "modules/gaussian_splatting/compute/depth_compute.glsl").read_text()
         binning = (SHADERS_DIR / "tile_binning.glsl").read_text()

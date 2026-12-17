@@ -8,8 +8,8 @@
 // order and leave it in that order. Their blend order then follows the GPU's atomic scheduling and can
 // change from frame to frame under a static camera.
 //
-// #1180: the HLOD route with 64-bit tile keys has no depth pre-sort; there the tie is the splat's identity with the
-// high half of an instance key folded in (gs_identity_tile_tie). Every case below runs on both orders, each with the
+// #1180: the HLOD route with 64-bit tile keys has no depth pre-sort; there the tie is the splat's index in its object,
+// shifted per instance (gs_identity_tile_tie). Every case below runs on both orders, each with the
 // fixture whose co-located pair has equal keys on that order: Order::IDENTITY (production HLOD64) and
 // Order::PRESORTED (the pre-sort forced on, as chunk and 32-bit frames run it).
 //
@@ -90,12 +90,9 @@ struct RunResult {
 };
 
 // The second member of a pair sits PAIRS splats later. On the pre-sorted order its rank has the same low 16 bits as the
-// first member's. On the identity order the keys of splats i and PAIRS + (i ^ fold) agree, with fold the difference of
-// the two folded high halves: one instance has rank 1 above 17 asset bits (gs_splat_identity::instance_layout), and bit 16
-// of the asset bits tells the members apart. A wrong premise fails the equal-key precondition.
+// first member's. On the identity order an object of 2^17 splats drops two index bits from the tie, so the members sit
+// next to each other (2i, 2i + 1). A wrong premise fails the equal-key precondition.
 static Ref<::GaussianData> _make_fixture(Order p_order = Order::PRESORTED) {
-	const uint32_t fold = p_order == Order::PRESORTED ? 0u
-			: (GSSplatIdentityTestControl::hash(0x8002u) ^ GSSplatIdentityTestControl::hash(0x8003u)) & 0xFFFFu;
 	Vector<Gaussian> gaussians;
 	if (gaussians.resize(2 * PAIRS) != OK) {
 		return Ref<::GaussianData>();
@@ -112,7 +109,7 @@ static Ref<::GaussianData> _make_fixture(Order p_order = Order::PRESORTED) {
 			g.rotation = Quaternion();
 			g.opacity = 0.6f;
 			g.sh_dc = member == 0 ? Color(1.2f, -1.2f, -1.2f) : Color(-1.2f, -1.2f, 1.2f);
-			w[member == 0 ? uint32_t(i) : uint32_t(PAIRS) + (uint32_t(i) ^ fold)] = g;
+			w[p_order == Order::PRESORTED ? member * PAIRS + i : 2 * i + member] = g;
 		}
 	}
 	Ref<::GaussianData> data;

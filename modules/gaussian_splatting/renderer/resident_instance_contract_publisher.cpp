@@ -1649,6 +1649,9 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
         for (int a = 0; a < 3; ++a) { meta.bounds_center_local[a] = asset.bounds_center[a]; }
         meta.bounds_radius_local = asset.bounds_radius;
         meta.chunk_index_base = asset.first_chunk;
+        // Asset-local splat index = chunk << 16 | local; the tile sort's tie spreads the instances by this width.
+        const uint32_t index_bits = gs_splat_identity::bits_for_count(
+                (uint64_t(chunks.size() - 1) << GS_INSTANCE_SORT_MAX_LOCAL_BITS) + chunks[chunks.size() - 1].count);
         for (const ResidentChunkDescriptor &chunk : chunks) {
             LocalVector<Gaussian> gaussians;
             LocalVector<Vector3> sh;
@@ -1699,7 +1702,8 @@ bool hlod_pack_instance_assets(const LocalVector<InstanceAssetRegistration> &p_r
             chunk_meta.atlas_base = uint32_t(base);
             chunk_meta.splat_count = chunk.count;
             chunk_meta.reserved_node_y = asset.chunk_count; // Asset-local, independent of other assets' table offsets.
-            chunk_meta.reserved_node_z = gs_splat_identity::world_local_bits(GaussianStreamingSystem::CHUNK_SIZE);
+            chunk_meta.reserved_node_z = gs_splat_identity::world_local_bits(GaussianStreamingSystem::CHUNK_SIZE) |
+                    (index_bits << GS_CHUNK_INDEX_BITS_SHIFT);
             const Vector3 chunk_center = chunk.bounds.get_center();
             for (int a = 0; a < 3; ++a) { chunk_meta.bounds_center_local[a] = chunk_center[a]; }
             chunk_meta.bounds_radius_local = (chunk.bounds.size * 0.5f).length();

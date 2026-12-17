@@ -154,18 +154,19 @@ static void run(bool p_equal, uint32_t p_order_mode = TILE_ORDER_TEST_MODE_PRODU
 
 // Many instances of one asset at one depth, as in a planted field seen straight from above: the same splat of
 // every instance has the same depth and the same low asset bits. The tie in the tile key must keep them apart.
-static void run_instances() {
+// p_splats 4: every instance gets its own shift. 300: the shift wraps every 128 ranks, so keys do repeat.
+static void run_instances(int p_splats) {
 	using namespace TestTileOverlapTotalOrder;
 	RenderingDevice *rd = _device();
 	if (!rd) { return; }
 	Controls controls;
-	constexpr int INSTANCES = 1100; // Over 4 * 256: an unfolded 14-bit local index leaves two rank bits in the tie.
+	constexpr int INSTANCES = 1100; // Over 4 * 256: a tie of the low 16 identity bits leaves two rank bits beside a 14-bit index.
 	Vector<Gaussian> splats;
-	if (splats.resize(4) != OK) { FAIL("#1180 instance payload allocation failed"); return; }
+	if (splats.resize(p_splats) != OK) { FAIL("#1180 instance payload allocation failed"); return; }
 	for (int i = 0; i < splats.size(); i++) {
 		Gaussian g = {};
-		g.position = Vector3(i * 0.1f, 0, -8);
-		g.scale = Vector3(0.08f, 0.08f, 0.08f);
+		g.position = Vector3((i % 20) * 0.1f, (i / 20) * 0.1f, -8.0f - (i / 4) * 0.001f);
+		g.scale = Vector3(0.02f, 0.02f, 0.02f);
 		g.rotation = Quaternion();
 		g.opacity = 0.6f;
 		g.sh_dc = Color((i & 1) ? 1.2f : -1.2f, -1.2f, (i & 1) ? -1.2f : 1.2f);
@@ -200,7 +201,7 @@ static void run_instances() {
 	// The nodes register over several frames; the premise is that all of them are drawn.
 	const TestGaussianSplatting::GSPumpOutcome all = TestGaussianSplatting::gs_pump_until([&]() {
 		route.render_frame();
-		return route.route_drew() && pipeline->get_last_instance_visible_splat_count() == uint32_t(INSTANCES * 4);
+		return route.route_drew() && pipeline->get_last_instance_visible_splat_count() == uint32_t(INSTANCES * p_splats);
 	}, 60000000);
 	if (!all.ready()) { FAIL("#1180 premise: not every instance is drawn (", pipeline->get_last_instance_visible_splat_count(), "): ", all.describe()); return; }
 	TileOrderStatsGPU before, after;
@@ -214,7 +215,201 @@ static void run_instances() {
 	CHECK(after.passes > before.passes);
 	CHECK(after.equal_depth_pairs - before.equal_depth_pairs >= uint32_t(INSTANCES - 1));
 	CHECK(after.key_overflow == before.key_overflow);
-	CHECK(after.longest_run <= 16u); // Without the fold at least INSTANCES / 4 records share one key.
+	CHECK(after.longest_run <= 16u); // Without the shift at least INSTANCES / 4 records share one key.
+	CHECK((after.equal_key_pairs > before.equal_key_pairs) == (p_splats > 4)); // The wrap is reached only by the larger asset.
+}
+
+struct Placed {
+	Ref<GaussianSplatAsset> asset;
+	Vector3 position;
+};
+
+static const Color RED(1.2f, -1.2f, -1.2f), GREEN(-1.2f, 1.2f, -1.2f), BLUE(-1.2f, -1.2f, 1.2f);
+
+static Gaussian coloured(const Vector3 &p_position, const Color &p_colour) {
+	Gaussian g = {};
+	g.position = p_position;
+	g.scale = Vector3(0.08f, 0.08f, 0.08f);
+	g.rotation = Quaternion();
+	g.opacity = 0.9f;
+	g.sh_dc = p_colour;
+	return g;
+}
+
+static Ref<GaussianSplatAsset> asset_of(const Vector<Gaussian> &p_splats) {
+	Ref<::GaussianData> data;
+	data.instantiate();
+	data->set_gaussians(p_splats);
+	Ref<GaussianSplatAsset> asset;
+	asset.instantiate();
+	return asset->populate_from_gaussian_data(data) == OK ? asset : Ref<GaussianSplatAsset>();
+}
+
+// Objects in registration (rank) order, drawn by the route; add and remove change the scene between frames.
+struct ObjectScene {
+	TestGaussianSplatting::GsTestRouteRender route;
+	LocalVector<GaussianSplatNode3D *> nodes; // Without the first object, which the helper owns.
+	RID target;
+	RenderingDevice *rd;
+
+	ObjectScene(RenderingDevice *p_rd, const Placed &p_first) :
+			route(p_first.asset, Transform3D(Basis(), p_first.position), TestTileOverlapTotalOrder::RESOLUTION, Transform3D(),
+					TestTileOverlapTotalOrder::_projection(), "#1180 objects"), rd(p_rd) {
+		target = TestTileOverlapTotalOrder::_create_readback_texture(p_rd);
+	}
+	~ObjectScene() {
+		for (uint32_t i = nodes.size(); i > 0; i--) { remove(i - 1); }
+		if (target.is_valid()) { rd->free(target); }
+	}
+	void add(const Placed &p_object) {
+		GaussianSplatNode3D *node = memnew(GaussianSplatNode3D);
+		node->set_splat_asset(p_object.asset);
+		node->set_position(p_object.position);
+		SceneTree::get_singleton()->get_root()->add_child(node);
+		nodes.push_back(node);
+	}
+	void remove(uint32_t p_index) {
+		GaussianSplatNode3D *node = nodes[p_index];
+		nodes.remove_at(p_index);
+		node->get_parent()->remove_child(node);
+		memdelete(node);
+	}
+	// The image once exactly p_visible splats are drawn, with or without the pre-sort. Empty after a FAIL.
+	Vector<uint8_t> image(uint32_t p_visible, bool p_presort) {
+		const Ref<GaussianSplatRenderer> &renderer = route.get_renderer();
+		GaussianSplatRenderer::FrameStateProvider provider(renderer.ptr());
+		GPUSortingPipeline *pipeline = provider.get_sorting_pipeline();
+		if (!pipeline || !target.is_valid()) { FAIL("#1180 objects: sorting pipeline or readback target missing"); return Vector<uint8_t>(); }
+		GSSortOrderTestControl::force_hlod_presort.store(p_presort);
+		const SortStabilityState expected = p_presort ? SortStabilityState::STABLE : SortStabilityState::OMITTED;
+		const TestGaussianSplatting::GSPumpOutcome drawn = TestGaussianSplatting::gs_pump_until([&]() {
+			route.render_frame();
+			return route.route_drew() && pipeline->get_last_instance_visible_splat_count() == p_visible &&
+					pipeline->get_depth_sort_report().state == expected;
+		}, 60000000);
+		if (!drawn.ready()) {
+			FAIL("#1180 objects: ", p_visible, " splats expected, ", pipeline->get_last_instance_visible_splat_count(), " drawn: ", drawn.describe());
+			return Vector<uint8_t>();
+		}
+		route.render_frame(); // The visible count may come from a readback; draw the same state once more.
+		CHECK(route.route_drew());
+		CHECK(pipeline->get_depth_sort_report().state == expected);
+		if (!renderer->copy_final_texture_to_target(target, TestTileOverlapTotalOrder::RESOLUTION)) { FAIL("#1180 objects: copy failed"); return Vector<uint8_t>(); }
+		return rd->texture_get_data(target, 0);
+	}
+};
+
+// Red leads green and blue at the projection of a point at depth 8 in front of the identity camera.
+static bool red_in_front(const Vector<uint8_t> &p_image, const Vector3 &p_position) {
+	const Vector2i size = TestTileOverlapTotalOrder::RESOLUTION;
+	const float pixels_per_unit = size.y * 0.5f / (Math::tan(Math::deg_to_rad(30.0f)) * 8.0f);
+	// Rows are mirror images of each other in every fixture here, so the sign of y does not matter.
+	const int x = int(size.x * 0.5f + p_position.x * pixels_per_unit), y = int(size.y * 0.5f + p_position.y * pixels_per_unit);
+	const uint8_t *pixel = p_image.ptr() + (y * size.x + x) * 4;
+	return int(pixel[0]) > int(pixel[1]) + 40 && int(pixel[0]) > int(pixel[2]) + 40;
+}
+
+// #792: splats of one object at one depth blend by ascending index, whatever the object's rank.
+static void run_object_order() {
+	RenderingDevice *rd = TestTileOverlapTotalOrder::_device();
+	if (!rd) { return; }
+	Controls controls;
+	const Ref<GaussianSplatAsset> pair = asset_of({ coloured(Vector3(), RED), coloured(Vector3(), GREEN) });
+	const Ref<GaussianSplatAsset> five = asset_of({ coloured(Vector3(), RED), coloured(Vector3(), GREEN), coloured(Vector3(), BLUE),
+			coloured(Vector3(), GREEN), coloured(Vector3(), BLUE) });
+	if (pair.is_null() || five.is_null()) { FAIL("#1180 object assets failed"); return; }
+	LocalVector<Placed> objects;
+	for (int i = 0; i < 24; i++) {
+		objects.push_back({ (i & 1) ? five : pair, Vector3((i % 8 - 3.5f) * 1.6f, (i / 8 - 1) * 2.0f, -8) });
+	}
+	ObjectScene scene(rd, objects[0]);
+	for (uint32_t i = 1; i < objects.size(); i++) { scene.add(objects[i]); }
+	scene.route.use_real_frames();
+	if (!scene.route.warm_up(60000000)) { FAIL(scene.route.get_failure()); return; }
+	const Vector<uint8_t> with = scene.image(12 * 2 + 12 * 5, true), without = scene.image(12 * 2 + 12 * 5, false);
+	if (with.is_empty() || without.is_empty()) { return; }
+	for (uint32_t i = 0; i < objects.size(); i++) {
+		CHECK_MESSAGE(red_in_front(with, objects[i].position), "pre-sort: splat 0 of object ", i, " is not in front");
+		CHECK_MESSAGE(red_in_front(without, objects[i].position), "no pre-sort: splat 0 of object ", i, " is not in front");
+	}
+	CHECK(with == without);
+}
+
+// The same for an object of 70,000 splats: its index does not fit the tie, so some neighbours share a key, and the pairs
+// lie on both sides of every power of two a truncated index would wrap at.
+static void run_large_object_order() {
+	RenderingDevice *rd = TestTileOverlapTotalOrder::_device();
+	if (!rd) { return; }
+	Controls controls;
+	static const int PAIRS[][2] = { { 0, 1 }, { 2, 65538 }, { 3, 65536 }, { 32767, 32768 }, { 16383, 16384 }, { 65535, 65537 }, { 5, 32769 }, { 255, 256 } };
+	Vector<Gaussian> splats;
+	if (splats.resize(70000) != OK) { FAIL("#1180 large object allocation failed"); return; }
+	for (int i = 0; i < splats.size(); i++) { splats.write[i] = coloured(Vector3(0, 0, 40), BLUE); } // Behind the camera.
+	for (int p = 0; p < 8; p++) {
+		const Vector3 position((p - 3.5f) * 1.6f, 0, 0);
+		splats.write[PAIRS[p][0]] = coloured(position, RED);
+		splats.write[PAIRS[p][1]] = coloured(position, GREEN);
+	}
+	const Ref<GaussianSplatAsset> asset = asset_of(splats);
+	if (asset.is_null()) { FAIL("#1180 large object asset failed"); return; }
+	ObjectScene scene(rd, { asset, Vector3(0, 0, -8) });
+	scene.add({ asset, Vector3(0, 2, -8) });
+	scene.add({ asset, Vector3(0, -2, -8) });
+	scene.route.use_real_frames();
+	if (!scene.route.warm_up(60000000)) { FAIL(scene.route.get_failure()); return; }
+	const Vector<uint8_t> with = scene.image(3 * 16, true), without = scene.image(3 * 16, false);
+	if (with.is_empty() || without.is_empty()) { return; }
+	for (int p = 0; p < 8; p++) {
+		for (int row = -1; row <= 1; row++) {
+			const Vector3 position((p - 3.5f) * 1.6f, row * 2.0f, 0);
+			CHECK_MESSAGE(red_in_front(without, position), "no pre-sort: splat ", PAIRS[p][0], " is not in front of ", PAIRS[p][1], " in row ", row);
+		}
+	}
+	CHECK(with == without);
+}
+
+// One object more or less in the scene must not reorder the others, also when it widens the asset part of the identity.
+static void run_object_transition() {
+	RenderingDevice *rd = TestTileOverlapTotalOrder::_device();
+	if (!rd) { return; }
+	Controls controls;
+	const Color colours[3] = { RED, GREEN, BLUE };
+	Ref<GaussianSplatAsset> assets[3];
+	for (int i = 0; i < 3; i++) {
+		assets[i] = asset_of({ coloured(Vector3(), colours[i]), coloured(Vector3(0.1f, 0, 0), colours[(i + 1) % 3]) });
+		if (assets[i].is_null()) { FAIL("#1180 transition asset failed"); return; }
+	}
+	Vector<Gaussian> splats;
+	if (splats.resize(70000) != OK) { FAIL("#1180 transition allocation failed"); return; }
+	for (int i = 0; i < splats.size(); i++) { splats.write[i] = coloured(Vector3(0, 0, 40), BLUE); }
+	splats.write[0] = coloured(Vector3(), GREEN);
+	const Ref<GaussianSplatAsset> large = asset_of(splats);
+	if (large.is_null()) { FAIL("#1180 transition asset failed"); return; }
+	const Vector3 corner(-6, 0, -8);
+	ObjectScene scene(rd, { assets[0], Vector3(0, 0, -8) });
+	scene.add({ assets[0], corner }); // Rank 2, removed later: every later rank falls by one.
+	for (int i = 1; i < 12; i++) { scene.add({ assets[i % 3], Vector3(i * 0.02f, 0, -8) }); } // One stack at one depth.
+	scene.route.use_real_frames();
+	if (!scene.route.warm_up(60000000)) { FAIL(scene.route.get_failure()); return; }
+	auto stack_of = [](const Vector<uint8_t> &p_image) {
+		Vector<uint8_t> stack; // The middle 200 x 200 pixels, away from the corner object.
+		for (int y = 80; y < 280; y++) { stack.append_array(p_image.slice((y * 640 + 220) * 4, (y * 640 + 420) * 4)); }
+		return stack;
+	};
+	const Vector<uint8_t> before = scene.image(26, false);
+	if (before.is_empty()) { return; }
+	scene.add({ large, Vector3(6, 0, -8) });
+	const Vector<uint8_t> added = scene.image(27, false);
+	if (added.is_empty()) { return; }
+	CHECK(added != before); // The new object itself is drawn.
+	CHECK(stack_of(added) == stack_of(before));
+	scene.remove(0);
+	const Vector<uint8_t> removed = scene.image(25, false);
+	if (removed.is_empty()) { return; }
+	CHECK(removed != added);
+	CHECK(stack_of(removed) == stack_of(before));
+	const Vector<uint8_t> with = scene.image(25, true);
+	if (!with.is_empty()) { CHECK(with == removed); }
 }
 } // namespace TestHlodNoPresort
 
@@ -284,7 +479,20 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 oversized run
 }
 
 TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 many instances of one asset at one depth stay under the run cap") {
-	TestHlodNoPresort::run_instances();
+	TestHlodNoPresort::run_instances(4);
+	TestHlodNoPresort::run_instances(300);
+}
+
+TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 equal-depth splats of one object keep ascending index for every instance rank") {
+	TestHlodNoPresort::run_object_order();
+}
+
+TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 equal-depth splats keep ascending index in an object larger than the tie") {
+	TestHlodNoPresort::run_large_object_order();
+}
+
+TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 adding or removing one object does not reorder the others at one depth") {
+	TestHlodNoPresort::run_object_transition();
 }
 
 TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 HLOD32 still dispatches depth pre-sort") {
