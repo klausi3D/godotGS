@@ -1100,19 +1100,19 @@ TEST_CASE("[GaussianSplatting][HLOD] an object's view demand: outside the frustu
 	CHECK(object_view_demand(asset, Vector3(0, 0, 10), 1.0f, frustum, false, Vector3(), 400.0, 256.0, importance, records)); // Frustum off.
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -10), 1.0f, frustum, true, Vector3(), 400.0, 256.0, importance, records));
 	CHECK(importance == doctest::Approx(0.5 * 400.0 / 10.0));
-	CHECK(records == doctest::Approx(262.518797)); // Numeric integration of 1 / d^2 over the sphere, as in test_hlod_runtime_selection.cpp.
+	CHECK(records == doctest::Approx(248.53222).epsilon(1.0e-4)); // Numeric integration over the sphere and, for the view angle, over the image.
 	double near_importance = 0.0, near_records = 0.0;
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -2), 1.0f, frustum, true, Vector3(), 400.0, 256.0, near_importance, near_records));
 	CHECK(near_importance > importance); // Closer is more important and costs more records.
 	CHECK(near_records > records);
-	CHECK(near_records == doctest::Approx(768.115392));
+	CHECK(near_records == doctest::Approx(815.05025).epsilon(1.0e-4));
 	// Scale enlarges the object (radius and footprint); inside the sphere the estimate stays finite, like the selector's.
 	double scaled_importance = 0.0, scaled_records = 0.0;
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -10), 2.0f, frustum, true, Vector3(), 400.0, 256.0, scaled_importance, scaled_records));
 	CHECK(scaled_importance == doctest::Approx(2.0 * importance));
 	double inside_importance = 0.0, inside_records = 0.0;
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -0.2f), 1.0f, frustum, false, Vector3(), 400.0, 256.0, inside_importance, inside_records));
-	CHECK(inside_records == doctest::Approx(16056.066246));
+	CHECK(inside_records == doctest::Approx(21945.74241).epsilon(1.0e-4));
 	CHECK(std::isfinite(inside_records));
 	// A displacement margin enlarges the ball; that never lowers the object's estimate, inside, on and outside the sphere.
 	for (const float z : { 0.0f, -0.2f, -0.5f, -0.8f, -2.0f, -10.0f }) {

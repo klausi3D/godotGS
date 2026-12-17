@@ -8,7 +8,7 @@
 namespace gs_hlod_runtime {
 
 // The overlap-record estimate of one node in the request's view (estimate_overlap_records, ADR 6.5).
-static double node_records(const GaussianSplatHlodRuntimeData::Node &p_node, const CutRequest &p_request) {
+static double node_records(const GaussianSplatHlodRuntimeData::Node &p_node, const CutRequest &p_request, double p_view_angle_factor) {
 	if (p_request.orthographic) {
 		return estimate_overlap_records_orthographic(double(p_node.topology.payload_count), p_node.footprint, p_request.focal_pixels, p_request.tile_area);
 	}
@@ -16,7 +16,7 @@ static double node_records(const GaussianSplatHlodRuntimeData::Node &p_node, con
 	const double dy = double(p_node.bounds_center.y) - p_request.camera.y;
 	const double dz = double(p_node.bounds_center.z) - p_request.camera.z;
 	return estimate_overlap_records(double(p_node.topology.payload_count), p_node.footprint, std::sqrt(dx * dx + dy * dy + dz * dz),
-			double(p_node.topology.radius), p_request.focal_pixels, p_request.tile_area);
+			double(p_node.topology.radius), p_request.focal_pixels, p_request.tile_area, p_view_angle_factor);
 }
 
 bool CutHistory::reserve(uint32_t p_nodes) {
@@ -212,7 +212,8 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		}
 		return double(p_data.nodes[p_node].topology.geometric_error) * p_request.focal_pixels / distance(p_node);
 	};
-	auto cost = [&](uint32_t p_node) { return node_records(p_data.nodes[p_node], p_request); };
+	const double angle_factor = view_angle_factor(p_request.frustum);
+	auto cost = [&](uint32_t p_node) { return node_records(p_data.nodes[p_node], p_request, angle_factor); };
 	auto lower_priority = [](const Candidate &a, const Candidate &b) {
 		if (a.priority != b.priority) { return a.priority < b.priority; }
 		return a.tie == b.tie ? a.node > b.node : a.tie > b.tie;
@@ -802,7 +803,8 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 	for (uint32_t g = 0; g < group_count; ++g) { group_mark.write[groups[g].root] = 0; }
 	// 4. Admission from the headroom, oldest group first (the list keeps creation order): the old nodes a group draws on
 	// top of the cut must fit the caps together with the cut and the groups admitted before it.
-	auto node_cost = [&](uint32_t p_node) { return node_records(p_data.nodes[p_node], p_request); };
+	const double angle_factor = view_angle_factor(p_request.frustum);
+	auto node_cost = [&](uint32_t p_node) { return node_records(p_data.nodes[p_node], p_request, angle_factor); };
 	auto usable = [&](const FadeMember &p_member, float p_t) {
 		const bool available = !p_request.resident || p_request.resident[p_member.node] != 0;
 		return available && !p_data.is_stale(p_member.node) && fade_cover(1.0 - p_t) * p_member.weight >= kFadeMinWeight;

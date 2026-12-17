@@ -416,7 +416,7 @@ inline bool object_view_demand(const InstanceAsset &p_asset, const Vector3 &p_wo
 	// Enlarging the ball by the displacement margin must not reduce the record estimate.
 	r_records = gs_hlod_runtime::estimate_overlap_records(double(p_asset.splat_count),
 			p_asset.footprint * scale * scale * gs_hlod_runtime::inflated_radius_footprint_scale(rest_radius, radius), dist, radius,
-			p_focal_pixels, tile_area);
+			p_focal_pixels, tile_area, p_frustum ? gs_hlod_runtime::view_angle_factor(p_frustum) : 1.0);
 	return true;
 }
 

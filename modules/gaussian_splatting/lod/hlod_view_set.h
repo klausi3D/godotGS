@@ -101,7 +101,7 @@ struct SnapshotInstance {
 bool rigid_uniform(const Basis &p_basis);
 
 // A frame-space camera and frustum expressed in an instance frame: `p_frame_transform` maps instance positions to the
-// frame (rigid + uniform scale). Planes are renormalised and only transformed when `p_frustum_enabled`. False for a
+// frame (rigid + uniform scale). Planes are renormalised; without `p_frustum_enabled` unset ones are skipped. False for a
 // degenerate plane (r_frustum is then unspecified). ViewSet::select() forms every instance's cut request with it.
 bool view_in_instance_frame(const Transform3D &p_frame_transform, const Vector3 &p_camera, const Plane *p_frustum,
 		bool p_frustum_enabled, Vector3 &r_camera, Plane *r_frustum);

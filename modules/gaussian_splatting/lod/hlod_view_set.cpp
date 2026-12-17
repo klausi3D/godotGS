@@ -117,8 +117,10 @@ bool view_in_instance_frame(const Transform3D &p_frame_transform, const Vector3 
 		bool p_frustum_enabled, Vector3 &r_camera, Plane *r_frustum) {
 	const Transform3D inverse = p_frame_transform.affine_inverse();
 	r_camera = inverse.xform(p_camera);
-	for (int p = 0; p < 6 && p_frustum_enabled; ++p) {
+	for (int p = 0; p < 6; ++p) {
 		const Vector3 &n = p_frustum[p].normal;
+		// Without culling the planes only give the record estimate its view angle: a view need not set them.
+		if (!p_frustum_enabled && (!n.is_finite() || n.is_zero_approx())) { continue; }
 		const Basis &b = p_frame_transform.basis;
 		Vector3 local(b.get_column(0).dot(n), b.get_column(1).dot(n), b.get_column(2).dot(n));
 		double d = p_frustum[p].d - n.dot(p_frame_transform.origin);
