@@ -201,19 +201,18 @@ TEST_CASE("[GaussianSplatting][TileRenderer][SceneTree][RequiresGPU] Narrow FOV 
 	CHECK(((words[2] >> 27u) & 31u) != 31u);
 	const Vector<uint8_t> depth = rd->texture_get_data(depth_texture, 0);
 	if (depth.size() != size.x * size.y * int(sizeof(float))) { FAIL("#1745: incomplete R32F depth output"); return; }
+	int bad_depths = 0; // One check for the picture: 65536 single checks cost seconds of the batch's time limit.
 	for (int i = 0; i < size.x * size.y; ++i) {
 		float value;
 		memcpy(&value, depth.ptr() + i * sizeof(float), sizeof(float));
-		CHECK_FALSE(Math::is_nan(value));
-		CHECK_FALSE(Math::is_inf(value));
-		CHECK(value >= 0.0f);
-		CHECK(value <= 1.0f);
+		bad_depths += !(value >= 0.0f && value <= 1.0f); // NaN and infinity fail the range as well.
 		if (i == 64 * size.x + 64) {
 			// The Jacobian floor must not replace the real depth .25 by .5.
 			// 1e-5 covers float32 near/far extraction and normalization.
 			CHECK(Math::abs(value - (0.25f - 0.05f) / (4.0f - 0.05f)) < 1e-5f);
 		}
 	}
+	CHECK(bad_depths == 0);
 	// Read the actual SSBO: get_overflow_stats() schedules an async sample
 	// and may return an old zero, which would not prove this frame was safe.
 	const RID overflow_buffer = tiles->_test_debug_stats().overflow_statistics_buffer;
