@@ -47,7 +47,7 @@ inline bool has_merged_levels(const GaussianSplatHlodTree &p_tree) {
 
 // Whether a world counts as one with merged levels, per submission: read from the submitted world's tree, which a file
 // brings along whatever route draws it. A world that leaves the HLOD route while it is shown (a demotion, an edit of an
-// automatic tree's source) keeps the answer it was drawn with, so its brightness does not jump; apply_world() decides
+// automatic tree's source, a transform the route cannot place) keeps the answer it was drawn with, so its brightness does not jump; apply_world() decides
 // again. Main thread.
 class WorldAnswer {
 	ObjectID world;

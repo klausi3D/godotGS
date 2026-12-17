@@ -1509,7 +1509,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 		r_world = rows.size() == 2 ? int((rows[0].ids[1] & GS_INSTANCE_FLAG_ANTIALIASED) != 0u) : -1;
 		r_scan = rows.size() == 2 ? int((rows[1].ids[1] & GS_INSTANCE_FLAG_ANTIALIASED) != 0u) : -1;
 	};
-	auto expect = [&](const char *p_what, bool p_snapshot, bool p_merged) {
+	auto expect = [&](const String &p_what, bool p_snapshot, bool p_merged) {
 		int world_flag = -1, scan_flag = -1;
 		if (!scene.submission(s)) { FAIL(p_what, ": no submission"); return; }
 		CHECK_MESSAGE(s.hlod_snapshot.is_valid() == p_snapshot, p_what);
@@ -1545,6 +1545,28 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 	// A demotion keeps it as well.
 	s.hlod_demotion_callback.call("unsupported_view_or_material");
 	expect("merged world, demoted", false, true);
+	auto scale = [&](const Vector3 &p_scale) {
+		scene.node->set_scale(p_scale);
+		SceneTree::get_singleton()->flush_transform_notifications(); // As the next frame does.
+		scene.flush();
+	};
+	// So does a stretch the route cannot place, there and back; applied while stretched, the world is decided anew.
+	scene.node->apply_world();
+	scale(Vector3(1, 2, 1));
+	expect("merged world, stretched", false, true);
+	scale(Vector3(1, 1, 1));
+	expect("merged world, placed again", true, true);
+	scale(Vector3(1, 2, 1));
+	scene.node->apply_world();
+	expect("merged world, applied while stretched", false, false);
+	scale(Vector3(1, 1, 1));
+	expect("merged world, applied and placed again", true, true);
+	// A payload replaced while stretched is not the one the kept answer was about.
+	scale(Vector3(1, 2, 1));
+	scene.world->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
+	scene.flush();
+	expect("merged world, replaced while stretched", false, false);
+	scale(Vector3(1, 1, 1));
 	// A replaced payload is decided anew, in both directions.
 	scene.node->apply_world();
 	scene.world->set_gaussian_data(TestHlodAutoRoute::wall_data(small));
