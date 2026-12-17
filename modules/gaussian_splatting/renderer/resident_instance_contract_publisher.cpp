@@ -2478,12 +2478,16 @@ static constexpr uint32_t HLOD_PENDING_CANDIDATE_MAX_FRAMES = 600;
 // count); a root that is not resident by then is counted (hlod_candidate_root_prime_failures) and streams in like any other.
 static constexpr uint64_t HLOD_REPRICED_ROOT_MAX_USEC = 50000;
 
+// The object admission's fingerprint: the director asset generation alone (a refusal belongs to the object set it was made for).
+static gs_hlod_route_policy::Fingerprint hlod_admission_fingerprint(uint64_t p_asset_generation) {
+    gs_hlod_route_policy::Fingerprint fingerprint;
+    fingerprint.objects = p_asset_generation;
+    return fingerprint;
+}
+
 // PR-11a-3c1 (ADR section 13.1): refuses, as whole assets, the assets of p_candidate that the prepared bundle does not pack
 // (the ones this registration adds) with p_key, for the director asset generation of now. Their instances are reported by
 // get_hlod_instance_refusal(). False when the candidate adds no asset (nothing can be refused; the caller rebuilds).
-// PR-11a-3c1 (review M2): the longest wait between two admission retries of one refused object set, in publication attempts.
-static constexpr uint32_t HLOD_ADMISSION_BACKOFF_MAX_FRAMES = 240;
-
 static bool hlod_refuse_new_objects(GaussianSplatRenderer *p_renderer, const GaussianSplatSceneDirector *p_director,
         const gs_hlod_bundle::InstanceRegion &p_candidate, const LocalVector<uint64_t> &p_row_asset_ids,
         const LocalVector<uint64_t> &p_row_keys, const char *p_key) {
@@ -2500,21 +2504,17 @@ static bool hlod_refuse_new_objects(GaussianSplatRenderer *p_renderer, const Gau
     const bool active = p_renderer->hlod_admission_refusal_active(p_director);
     const uint64_t raw = p_director->get_instance_asset_generation_for_renderer(p_renderer);
     // A refusal of the same generation's retry backs off (review M2); a new generation starts over and warns once.
-    const bool retry = !active && !state.hlod_admission_refused_assets.is_empty() && state.hlod_admission_refused_generation == raw;
+    const bool retry = !active && !state.hlod_admission_refused_assets.is_empty() && state.hlod_admission_retry.fingerprint() == hlod_admission_fingerprint(raw);
     if (!active) { state.hlod_admission_refused_assets.clear(); }
     for (uint64_t id : added) {
         if (!state.hlod_admission_refused_assets.has(id)) { state.hlod_admission_refused_assets.push_back(id); }
     }
-    state.hlod_admission_refused_generation = raw;
     // Tried again once the device has destroyed the frees of a rebuild (its frame delay: the route's live bytes count them
     // until then), at the earliest, and later after each refused retry.
     RenderingDevice *rd = p_renderer->get_device_state().rd;
     const uint32_t settle = (rd ? rd->get_frame_delay() : 0u) + 1u;
-    state.hlod_admission_backoff_frames = retry ? MIN(MAX(settle, state.hlod_admission_backoff_frames * 2u), HLOD_ADMISSION_BACKOFF_MAX_FRAMES)
-                                                : settle;
-    // In publication attempts, not renderer frames: those stand still while the route draws nothing (hlod_route_clock.h).
-    state.hlod_admission_retry_at = state.hlod_route_clock.now().after(state.hlod_admission_backoff_frames);
-    state.hlod_admission_refusal_holding = true;
+    state.hlod_admission_retry.refused(hlod_admission_fingerprint(raw), 0, state.hlod_route_clock.now(),
+            gs_hlod_route_policy::Backoff{ settle, gs_hlod_route_policy::ADMISSION_MAX_WAIT });
     {
         MutexLock lock(state.hlod_instance_refusal_mutex);
         if (!active) { state.hlod_instance_admission_refused_keys.clear(); }
@@ -2632,7 +2632,7 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
         if (!hlod_admission_refusal_active(director)) {
             // Admitted with no refusal holding anything out: a refusal retried here has ended, and its backoff with it.
             state.hlod_admission_refused_assets.clear();
-            state.hlod_admission_backoff_frames = 0;
+            state.hlod_admission_retry.admitted();
             MutexLock lock(state.hlod_instance_refusal_mutex);
             state.hlod_instance_admission_refused_keys.clear();
         }
@@ -2748,7 +2748,7 @@ uint64_t GaussianSplatRenderer::hlod_row_generation(const GaussianSplatSceneDire
 }
 
 // PR-11a-3c1: the director asset ids held out of the route's admitted set. Refused assets (review M2: only until their
-// retry is due, hlod_admission_retry_at) and the assets a pending candidate adds (review B1: while it is prepared next to
+// retry is due, hlod_admission_retry) and the assets a pending candidate adds (review B1: while it is prepared next to
 // the kept bundle). Both only at the director asset generation they were held out at; any other generation admits them.
 static bool hlod_pending_holds_out(const GaussianRenderFacadeState::ResourceState &p_state, uint64_t p_raw) {
     const auto &pending = p_state.hlod_pending_candidate;
@@ -2758,8 +2758,8 @@ static bool hlod_pending_holds_out(const GaussianRenderFacadeState::ResourceStat
 bool GaussianSplatRenderer::hlod_admission_refusal_active(const GaussianSplatSceneDirector *p_director) const {
     const auto &state = get_resource_state();
     return p_director && !state.hlod_admission_refused_assets.is_empty() &&
-            state.hlod_admission_refused_generation == p_director->get_instance_asset_generation_for_renderer(this) &&
-            state.hlod_admission_refusal_holding;
+            state.hlod_admission_retry.fingerprint() == hlod_admission_fingerprint(p_director->get_instance_asset_generation_for_renderer(this)) &&
+            state.hlod_admission_retry.waiting();
 }
 
 static bool hlod_asset_held_out(const GaussianRenderFacadeState::ResourceState &p_state, bool p_refused, bool p_pending, uint64_t p_id) {
@@ -4039,8 +4039,8 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     uint64_t owned = 0;
     const bool owned_known = input.is_valid() && rd && get_hlod_owned_byte_upper_bound(owned);
     const uint64_t g = owned_known ? hlod_route_limit_bytes(state, rd) : 0u;
-    // The backoff latch (P-M6) is released by a change of snapshot, G, view or objects, and for FRAME_OVER_BUDGET when the
-    // route's bytes fall below G - 5 %.
+    // The brake's retry series (P-M6, hlod_route_policy.h) ends with a change of snapshot, G, view or objects. Its cause is never
+    // FRAME_OVER_BUDGET: that hold returns below, before the series is asked.
     // Review P-H2/M2 (PR #1677 round 1): the key holds only what changes from outside the attempt: the snapshot, the G setting
     // (or its test override), the view size the frame asks for (not the grid: a braked re-pricing releases it, and its (0, 0)
     // released the latch on every attempt, 7304 builds in 10 s) and the director's object set (not the bundle's instance
@@ -4049,11 +4049,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // every transform update, frustum flip and sphere effector, none of which changes what the attempt prices: a moving object
     // released the latch in every attempt and a standing brake rebuilt its candidate every frame.
     const Vector2i requested_view = state.hlod_requested_view_size;
-    uint64_t latch_key = _mix_generation(input.is_valid() ? uint64_t(input->get_instance_id()) : 0u, hlod_route_limit_clamp(state));
-    latch_key = _mix_generation(latch_key, uint64_t(uint32_t(requested_view.x)) << 32 | uint32_t(requested_view.y));
-    if (director) {
-        latch_key = _mix_generation(latch_key, director->get_instance_asset_generation_for_renderer(this));
-    }
+    gs_hlod_route_policy::Fingerprint price;
+    price.world = input.is_valid() ? uint64_t(input->get_instance_id()) : 0u;
+    price.limit = hlod_route_limit_clamp(state);
+    price.view = uint64_t(uint32_t(requested_view.x)) << 32 | uint32_t(requested_view.y);
+    price.objects = director ? director->get_instance_asset_generation_for_renderer(this) : 0u;
     // The latch waits in publication attempts (one per frame the route is asked to draw), never in renderer frames: a brake
     // that draws nothing skips the renderer frame (gaussian_splat_renderer.cpp, the resident skip), so frame_counter stands
     // still while the latch repeats an empty brake, and a wait measured in it never ended (a world refused once stayed dark
@@ -4073,23 +4073,18 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         return hlod_emergency_brake(BrakeCause::FRAME_OVER_BUDGET, r_reason, true, true);
     }
     bool retried = false;
-    if (state.hlod_brake_latch_streak > 0) {
-        const bool fell = state.hlod_brake_latch_cause == BrakeCause::FRAME_OVER_BUDGET && owned_known &&
-                owned < g / 100u * (100u - gs_hlod_budget::MARGIN_PERCENT);
-        if (latch_key != state.hlod_brake_latch_key || fell) {
-            state.hlod_brake_latch_streak = 0;
-        } else if (attempt_now < state.hlod_brake_latch_retry_at) {
-            // Waiting: the same brake again, without a new candidate attempt.
+    auto &series = state.hlod_brake_retry;
+    switch (series.decide(price, attempt_now)) {
+        case gs_hlod_route_policy::Decision::WAIT:
+            // The same brake again, without a new candidate attempt.
             ++state.hlod_brake_retry_skipped_frames;
-            // A repeated FRAME_OVER_BUDGET hold draws with what it holds, as the first one did (prepare_hlod_frame).
-            if (state.hlod_brake_latch_cause == BrakeCause::FRAME_OVER_BUDGET && state.hlod_last_brake_allow_hold) {
-                state.hlod_frame_over_budget_held = true;
-            }
-            return hlod_emergency_brake(state.hlod_brake_latch_cause, r_reason, state.hlod_last_brake_allow_hold, state.hlod_last_brake_allow_objects_only);
-        } else {
+            return hlod_emergency_brake(BrakeCause(series.cause()), r_reason, state.hlod_last_brake_allow_hold, state.hlod_last_brake_allow_objects_only);
+        case gs_hlod_route_policy::Decision::RETRY:
             ++state.hlod_brake_retry_attempts;
             retried = true;
-        }
+            break;
+        case gs_hlod_route_policy::Decision::TRY:
+            break;
     }
     const uint64_t brakes_before = state.hlod_emergency_brake_frames;
     const auto latch = [&](Outcome p_result) {
@@ -4097,7 +4092,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // a latch key change included (it resets the streak without a retry); counted here, not inferred from the streak.
         if (retried || state.hlod_emergency_brake_frames != brakes_before) { ++state.hlod_brake_candidate_attempts; }
         if (state.hlod_emergency_brake_frames == brakes_before) {
-            state.hlod_brake_latch_streak = 0; // No brake this attempt: the latch is released.
+            state.hlod_brake_retry.admitted(); // No brake this attempt: the series ends.
             return p_result;
         }
         // PR-11a-3c4 (C-B3): a re-pricing that brakes also releases the tile grid (#1619 pattern): a grid a refused larger view
@@ -4116,10 +4111,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             tile_renderer_state.renderer->release_hlod_route_grid();
             ++state.hlod_repriced_grid_releases;
         }
-        state.hlod_brake_latch_streak = state.hlod_brake_latch_cause == state.hlod_last_brake_cause ? state.hlod_brake_latch_streak + 1u : 1u;
-        state.hlod_brake_latch_cause = state.hlod_last_brake_cause;
-        state.hlod_brake_latch_key = latch_key;
-        state.hlod_brake_latch_retry_at = attempt_now.after(gs_hlod_budget::brake_backoff_frames(state.hlod_brake_latch_streak));
+        state.hlod_brake_retry.refused(price, uint32_t(state.hlod_last_brake_cause), attempt_now, gs_hlod_route_policy::BRAKE_BACKOFF);
         return p_result;
     };
     // PR-11a-3c4 (C-B3): the route's own bytes over G at publication. p_allow_hold = route-owned live bytes <= G: the brake
@@ -4189,8 +4181,8 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     auto *director = GaussianSplatSceneDirector::get_singleton();
     const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;
     // PR-11a-3c1: an admission refusal belongs to the director asset generation it was made at; a new generation starts over.
-    // Within it, the refusal is retried from hlod_admission_retry_at (review M2) and kept until an admission succeeds, so a
-    // refused retry backs off. The wait ages through frames that draw nothing; the retry itself waits for a frame that can
+    // Within it, the refusal is retried after its wait (hlod_admission_retry, review M2) and kept until an admission succeeds,
+    // so a refused retry backs off. The wait ages through frames that draw nothing; the retry itself waits for a frame that can
     // draw: a frame without a render target ends below (NO_RENDER_TARGET) and would release the kept bundle for a candidate
     // it never builds.
     // The retry is latched here, at the publication, so a contract never changes between a frame's publication and its views.
@@ -4199,17 +4191,18 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // frame (refresh_hlod_shadow_rows), so a light view that comes first in every frame delays it by one frame at most.
     const bool undrawable = state.hlod_frame_without_render_target && input.is_valid() && !input->is_paged();
     const bool rows_latched = hlod_shadow_rows_latched();
-    if (state.hlod_admission_refusal_holding && !undrawable && state.hlod_route_clock.now() >= state.hlod_admission_retry_at) {
-        state.hlod_shadow_rows_give_way = rows_latched;
-        state.hlod_admission_refusal_holding = rows_latched;
-    }
-    if (!state.hlod_admission_refused_assets.is_empty() && director &&
-            state.hlod_admission_refused_generation != director->get_instance_asset_generation_for_renderer(this)) {
-        state.hlod_admission_refusal_holding = false;
-        state.hlod_admission_backoff_frames = 0;
-        state.hlod_admission_refused_assets.clear();
-        MutexLock lock(state.hlod_instance_refusal_mutex);
-        state.hlod_instance_admission_refused_keys.clear();
+    if (director && !state.hlod_admission_refused_assets.is_empty()) {
+        // Due, and only the latched rows may stand in its way: the next light view leaves them unlatched.
+        if (!undrawable && state.hlod_admission_retry.waiting() && state.hlod_route_clock.now() >= state.hlod_admission_retry.due()) {
+            state.hlod_shadow_rows_give_way = rows_latched;
+        }
+        state.hlod_admission_retry.decide(hlod_admission_fingerprint(director->get_instance_asset_generation_for_renderer(this)),
+                state.hlod_route_clock.now(), !undrawable && !rows_latched);
+        if (state.hlod_admission_retry.phase() == gs_hlod_route_policy::Phase::OPEN) {
+            state.hlod_admission_refused_assets.clear();
+            MutexLock lock(state.hlod_instance_refusal_mutex);
+            state.hlod_instance_admission_refused_keys.clear();
+        }
     }
     using PendingCandidate = GaussianRenderFacadeState::ResourceState::HlodPendingCandidate;
     // Replaces the prepared bundle (a kept one included) with a complete candidate.
@@ -4246,7 +4239,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         if (!state.hlod_admission_refused_assets.is_empty() && !hlod_admission_refusal_active(director)) {
             // A refused object set retried by this rebuild was admitted: its refusal and backoff end (review M2).
             state.hlod_admission_refused_assets.clear();
-            state.hlod_admission_backoff_frames = 0;
+            state.hlod_admission_retry.admitted();
             MutexLock lock(state.hlod_instance_refusal_mutex);
             state.hlod_instance_admission_refused_keys.clear();
         }
