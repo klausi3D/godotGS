@@ -1158,9 +1158,6 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     // fails, the world itself is submitted with the refusal as its hlod_reason (counted and warned once).
     Ref<GaussianSplatWorld> route_world = world;
     gs_hlod_resident_auto_tree::Refusal auto_tree_refusal = gs_hlod_resident_auto_tree::Refusal::NONE;
-    // Read before the call below moves the key on: whether the automatic tree was last asked for this very payload.
-    const gs_hlod_resident_auto_tree::SourceKey source_key = gs_hlod_resident_auto_tree::source_key(**world);
-    const bool same_source = source_key.data.is_valid() && hlod_auto_tree_key.world == source_key.world && hlod_auto_tree_key.data == source_key.data;
     if (_hlod_auto_tree_wanted(rigid_transform)) {
         route_world = _resolve_hlod_auto_tree(auto_tree_refusal);
     } else {
@@ -1252,8 +1249,9 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
                     String(get_path()), submission.hlod_reason, route_policy_streaming ? "chunk-streaming" : "resident"));
         }
     }
+    const Ref<GaussianData> low_pass_payload = world->get_gaussian_data();
     submission.has_merged_levels = low_pass_world_answer.resolve(world->get_instance_id(),
-            route_world->get_hlod_tree(), !hlod_auto_route_demoted_cause.is_empty() || (same_source && route_world == world));
+            low_pass_payload.is_valid() ? low_pass_payload->get_instance_id() : ObjectID(), route_world->get_hlod_tree());
     const String world_path = world->get_path();
     if (!world_path.is_empty()) {
         submission.metadata[StringName("world_path")] = world_path;

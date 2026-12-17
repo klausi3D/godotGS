@@ -46,19 +46,20 @@ inline bool has_merged_levels(const GaussianSplatHlodTree &p_tree) {
 }
 
 // Whether a world counts as one with merged levels, per submission: read from the submitted world's tree, which a file
-// brings along whatever route draws it. A world that leaves the HLOD route while it is shown (a demotion, an edit of an
-// automatic tree's source, a transform the route cannot place) keeps the answer it was drawn with, so its brightness does not jump; apply_world() decides
-// again. Main thread.
+// brings along whatever route draws it. A shown world can lose an automatic tree without showing anything else (a
+// demotion, an edit, a transform the route cannot place). The answer then stays while world and payload are the same
+// objects, so the brightness does not jump; another payload and apply_world() decide again. Main thread.
 class WorldAnswer {
 	ObjectID world;
+	ObjectID payload; // The world's GaussianData; invalid while only a file holds it, then the world's own tree decides.
 	bool merged = true;
 
 public:
-	bool resolve(ObjectID p_world, const GaussianSplatHlodTree &p_tree, bool p_left_route) {
-		if (!p_left_route || p_world != world) {
-			merged = has_merged_levels(p_tree);
-		}
+	bool resolve(ObjectID p_world, ObjectID p_payload, const GaussianSplatHlodTree &p_tree) {
+		const bool same = p_payload.is_valid() && p_world == world && p_payload == payload;
+		merged = has_merged_levels(p_tree) || (same && merged);
 		world = p_world;
+		payload = p_payload;
 		return merged;
 	}
 };

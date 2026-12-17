@@ -1567,6 +1567,26 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 	scene.flush();
 	expect("merged world, replaced while stretched", false, false);
 	scale(Vector3(1, 1, 1));
+	// Nor is one replaced while demoted, whether the new one has merged levels or not.
+	scene.node->apply_world();
+	expect("merged world, before the second demotion", true, true);
+	s.hlod_demotion_callback.call("unsupported_view_or_material");
+	expect("merged world, demoted again", false, true);
+	scene.world->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
+	scene.flush();
+	expect("demoted world, replaced by a scan without levels", false, false);
+	edit(0.25f);
+	expect("demoted world without levels, edited", false, false);
+	{
+		const Ref<GaussianSplatWorld> levels = memnew(GaussianSplatWorld);
+		levels->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
+		CHECK(levels->bake_hlod() == OK);
+		GaussianSplatHlodTree tree = levels->get_hlod_tree();
+		scene.world->set_gaussian_data(levels->get_gaussian_data());
+		scene.world->set_hlod_tree(std::move(tree));
+		scene.flush();
+		expect("demoted world, replaced by one with merged levels", false, true);
+	}
 	// A replaced payload is decided anew, in both directions.
 	scene.node->apply_world();
 	scene.world->set_gaussian_data(TestHlodAutoRoute::wall_data(small));
@@ -1579,6 +1599,26 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 	scene.flush();
 	expect("merged world again", true, true);
 	// A streamed file can bring a tree along that the HLOD route does not take: its levels decide all the same.
+	// A paged world has no payload object until a demotion loads it: its own tree decides before and after.
+	{
+		String path;
+		Ref<GaussianSplatWorld> paged = TestHlodAutoRoute::load_world(TestHlodAutoRoute::Tree::PAGED, path, false, large);
+		if (paged.is_null()) { FAIL("no paged world"); return; }
+		scene.node->set_world(paged);
+		scene.node->apply_world();
+		expect("paged world", true, true);
+		CHECK(paged->get_gaussian_data().is_null());
+		s.hlod_demotion_callback.call("unsupported_view_or_material");
+		expect("paged world, demoted", false, true);
+		CHECK(paged->get_gaussian_data().is_valid());
+		paged->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
+		scene.flush();
+		expect("paged world, demoted and replaced by a scan without levels", false, false);
+		s = GaussianSplatSceneDirector::WorldSubmission();
+		scene.node->set_world(scene.world);
+		paged.unref();
+		DirAccess::remove_absolute(path);
+	}
 	for (uint32_t splats : { small, large }) {
 		String path;
 		Ref<GaussianSplatWorld> streamed = TestHlodAutoRoute::load_world(TestHlodAutoRoute::Tree::FILE_BACKED, path, false, splats);
@@ -1610,10 +1650,13 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 	CHECK(gs_low_pass::has_merged_levels(selected));
 	gs_low_pass::WorldAnswer answer;
 	const ObjectID a = scene.world->get_instance_id(), b = scene.node->get_instance_id();
-	CHECK(answer.resolve(a, merged, false));
-	CHECK(answer.resolve(a, none, true)); // Left the route: kept.
-	CHECK_FALSE(answer.resolve(b, none, true));
-	CHECK_FALSE(answer.resolve(a, none, false));
+	CHECK(answer.resolve(a, a, merged));
+	CHECK(answer.resolve(a, a, none)); // The same payload lost its tree: kept.
+	CHECK_FALSE(answer.resolve(a, b, none)); // Another payload.
+	CHECK(answer.resolve(a, b, merged)); // Merged levels always count.
+	CHECK_FALSE(answer.resolve(b, b, none)); // Another world.
+	CHECK(answer.resolve(b, ObjectID(), merged));
+	CHECK_FALSE(answer.resolve(b, ObjectID(), none)); // No payload object: nothing to recognise.
 	CHECK(GaussianSplatSceneDirector::WorldSubmission().has_merged_levels); // A submitter that does not say: left out.
 }
 
