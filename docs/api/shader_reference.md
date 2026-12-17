@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `194` documented functions, `42` undocumented functions, `86` documented uniform fields, `104` undocumented uniform fields.
+Coverage summary: `195` documented functions, `43` undocumented functions, `86` documented uniform fields, `104` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -1182,6 +1182,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_splat_identity_hash(uint node, uint local, uvec2 placement)</code></pre></td>
       <td>History tag only: node is the baked node / asset-local chunk; placement is the full ObjectID.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_identity_tile_tie(uint tie_break)</code></pre></td>
+      <td>The bits of tie_break the overlap sort key carries (its low GS_SORT_TIE_BITS; the caller masks). World keys (bit 31 clear) keep their low bits: local index, then node. An instance's rank sits above its C+L asset bits, so the same splat of every instance of one asset would share the low word, and at one depth (a field seen straight from above) the run of equal keys grows with the instance count past the total-order cap. Folding the high half in keeps such runs short; the full order stays in pass 4.</td>
     </tr>
   </tbody>
 </table>
