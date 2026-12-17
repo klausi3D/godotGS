@@ -1076,15 +1076,13 @@ void GaussianSplatManager::initialize_module() {
                     "0.05,1.0,0.01"),
             gs::RASTER_LOW_PASS_FILTER_DEFAULT);
 
-    // Mip-Splatting opacity compensation (#1173): alpha *= sqrt(det(cov2d) /
-    // det(cov2d + low_pass)). Correct only for splats trained with antialiasing
-    // (Mip-Splatting, gsplat `antialiased`, SPZ flag 0x1). Off = classic 3DGS,
-    // which is how Inria and gsplat's default mode train and render. This is the
-    // project default for GaussianSplatNode3D.antialiasing_compensation = Auto
-    // when the asset does not record its training mode, and for nodeless
-    // (world-submission / bootstrap) instances.
+    // Opacity compensation for the low-pass above (#1173, #1737): alpha *= sqrt(det(cov2d) / det(cov2d + low_pass)).
+    // Rule and modes: gs_low_pass_compensation.h. The key was a bool; stored false/true read as modes 0/1.
     // Restart-required: nodes resolve it when they register or change params.
-    GLOBAL_DEF_RST("rendering/gaussian_splatting/rasterization/antialiasing_compensation", false);
+    GLOBAL_DEF_RST(PropertyInfo(Variant::INT,
+                    "rendering/gaussian_splatting/rasterization/antialiasing_compensation",
+                    PROPERTY_HINT_ENUM, "Automatic,Always (Unless Recorded Classic),Off"),
+            0); // gs_low_pass::MODE_AUTOMATIC
 
 	// Opacity-aware bounding (FlashGS optimization) - reduces tile-Gaussian pairs by ~94%
 	// When enabled, splat radii are calculated based on opacity: r = sqrt(2 * ln(alpha/tau) * lambda)

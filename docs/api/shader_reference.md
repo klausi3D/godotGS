@@ -1717,8 +1717,8 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>Pack quantized spherical-harmonic metadata for the renderer.</td>
     </tr>
     <tr>
-      <td><pre><code>project_gaussian_2d(Gaussian g, bool antialiased, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale)</code></pre></td>
-      <td>Project a Gaussian into screen space and derive its 2D covariance. `alpha_rescale` is the Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3), sqrt(det(Σ_raw) / det(Σ_filtered)). It is correct only for assets trained with antialiasing (`antialiased` = GS_INSTANCE_FLAG_ANTIALIASED; gsplat `rasterize_mode="antialiased"`). Classic 3DGS (Inria forward.cu, gsplat `classic`, aras-p) adds the low-pass with NO compensation, and its optimizer trained the opacities against that dilated footprint; rescaling them removes coverage the model relies on (#1173). Classic is therefore alpha_rescale = 1. Defaults to 1.0 on early-return paths so non-rendering splats are unaffected.</td>
+      <td><pre><code>project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale)</code></pre></td>
+      <td>Project a Gaussian into screen space and derive its 2D covariance. `alpha_rescale` is the Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3), sqrt(det(Σ_raw) / det(Σ_filtered)). The host decides per instance row (`compensate` = GS_INSTANCE_FLAG_ANTIALIASED, core/gs_low_pass_compensation.h): assets trained with antialiasing (#1173; gsplat `rasterize_mode="antialiased"`) and classic scans without merged HLOD levels (#1737). Classic training expects the uncompensated dilation at its own resolution, where the two differ little; seen from farther away the fixed 0.3 px² covers too much of the scene. Defaults to 1.0 on early-return paths so non-rendering splats are unaffected.</td>
     </tr>
     <tr>
       <td><pre><code>main()</code></pre></td>

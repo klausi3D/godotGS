@@ -1070,9 +1070,9 @@
       "test_coverage": "partial"
     },
     {
-      "effective_state": "GS_INSTANCE_FLAG_ANTIALIASED in InstanceDataGPU.ids[1], consumed by tile_binning.glsl project_gaussian_2d (Mip-Splatting alpha rescale on/off)",
+      "effective_state": "GS_INSTANCE_FLAG_ANTIALIASED in InstanceDataGPU.ids[1], consumed by tile_binning.glsl project_gaussian_2d (low-pass opacity compensation on/off); shadow casters do not read it",
       "key": "rendering/gaussian_splatting/rasterization/antialiasing_compensation",
-      "notes": "Project default for the Mip-Splatting opacity compensation (#1173). Resolved per instance on the host: GaussianSplatNode3D.antialiasing_compensation (Auto/Off/On) wins, then the asset's import metadata spz_antialiased, then this key; nodeless world-submission and bootstrap instances use this key. Default false = classic 3DGS (Inria, gsplat classic). Restart-required (GLOBAL_DEF_RST): nodes resolve it when they register or change params.",
+      "notes": "Opacity compensation for the screen-space low-pass (#1173, #1737). 0 Automatic (default; a stored false reads as this): every source except a world with merged HLOD levels. 1 Always (Unless Recorded Classic) (a stored true): every source whose asset does not record classic training. 2 Off (what false meant before #1737): only assets recorded as trained with antialiasing. Resolved per instance on the host (core/gs_low_pass_compensation.h): GaussianSplatNode3D.antialiasing_compensation (Off/On) wins, then recorded antialiased training, then this key; world and bootstrap rows record no training. Restart-required (GLOBAL_DEF_RST): nodes resolve it when they register or change params.",
       "owner": "GaussianSplatNode3D / GaussianSplatSceneDirector instance flags",
       "reload_semantics": "startup",
       "test_coverage": "partial"

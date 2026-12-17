@@ -12,6 +12,7 @@
 #include "hlod_world_instances.h"
 #include "hlod_world_placement.h"
 #include "hlod_objects_only.h"
+#include "../core/gs_low_pass_compensation.h"
 #include "hlod_route_exit.h"
 #include "hlod_lod_off_cut.h"
 #include "hlod_node_pack.h"
@@ -726,8 +727,9 @@ bool publish_resident_direct_data_contract(GaussianSplatRenderer *p_renderer, St
 		bootstrap_instance.ids[1] = GS_INSTANCE_FLAG_ROTATION_IDENTITY |
 				GS_INSTANCE_FLAG_SCALE_IDENTITY |
 				GS_INSTANCE_FLAG_TRANSLATION_ZERO;
-		// No node states the training mode here: use the project default (#1173).
-		if (gs::settings::get_antialiasing_compensation_default(ProjectSettings::get_singleton())) {
+		// No node states the training mode here, and raw data has no HLOD levels (#1173, #1737).
+		if (gs_low_pass::compensates(gs::settings::get_antialiasing_compensation_mode(ProjectSettings::get_singleton()),
+					gs_low_pass::TRAINING_UNRECORDED, false)) {
 			bootstrap_instance.ids[1] |= GS_INSTANCE_FLAG_ANTIALIASED;
 		}
 		instances.push_back(bootstrap_instance);

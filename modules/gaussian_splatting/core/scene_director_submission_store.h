@@ -28,6 +28,7 @@ uint64_t hlod_world_key = 0;
     float wind_intensity = 1.0f;
     uint32_t wind_mode = INSTANCE_WIND_SEMANTIC_INHERIT;
     bool scene_effectors_enabled = false;
+    bool has_merged_levels = true; // WorldSubmission::has_merged_levels.
     Callable hlod_demotion_callback;
     GaussianSplatWorldSubmissionRuntimeStateSnapshot renderer_restore_state;
     bool active = false;
