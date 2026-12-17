@@ -67,15 +67,18 @@ uint64_t refinement_policy_hash(const ViewSpec &p_spec, double p_local_margin) {
 	if (p_spec.orthographic) { h = mix(h, 0x4f525448u); } // PR-9: another error metric; unchanged hash for perspective.
 	return h;
 }
-// The instance caps (splat, node and record budgets). They change whenever instances enter or leave the view
+// The instance's splat and node budgets. They change whenever instances enter or leave the view
 // (prepare_hlod_frame re-divides the reserve), which changes what the cut can afford, not how it is measured: the
 // refinement stamps are dropped as before, the temporal fade history is kept, so the cut change blends when the new
 // caps leave headroom for it (thread 4676033881 on #1542).
+// The record budget is deliberately not part of it (#1734): it is the allocated overlap storage, which grows in small
+// steps while the camera moves, and dropping the stamps on each step threw a tenth of the cut away and brought it back.
+// The stamps only order the walk and hold the hysteresis band; the walk tests every step against the budget of this
+// selection, so a smaller budget binds at once, with the history kept.
 uint64_t cap_policy_hash(const Caps &p_instance_caps) {
 	uint64_t h = 0x43415053u;
 	h = mix(h, p_instance_caps.splat_budget);
 	h = mix(h, p_instance_caps.node_budget);
-	h = mix(h, bits_of(p_instance_caps.record_budget));
 	return h;
 }
 // Rank of every node's NodeKey (ties by index only when keys are identical, i.e. corrupt input).
@@ -114,8 +117,10 @@ bool view_in_instance_frame(const Transform3D &p_frame_transform, const Vector3 
 		bool p_frustum_enabled, Vector3 &r_camera, Plane *r_frustum) {
 	const Transform3D inverse = p_frame_transform.affine_inverse();
 	r_camera = inverse.xform(p_camera);
-	for (int p = 0; p < 6 && p_frustum_enabled; ++p) {
+	for (int p = 0; p < 6; ++p) {
 		const Vector3 &n = p_frustum[p].normal;
+		// Without culling the planes only give the record estimate its view angle: a view need not set them.
+		if (!p_frustum_enabled && (!n.is_finite() || n.is_zero_approx())) { continue; }
 		const Basis &b = p_frame_transform.basis;
 		Vector3 local(b.get_column(0).dot(n), b.get_column(1).dot(n), b.get_column(2).dot(n));
 		double d = p_frustum[p].d - n.dot(p_frame_transform.origin);
@@ -529,13 +534,9 @@ bool ViewSet::prepare_displacement_bounds(InstanceSlot &r_slot, const SnapshotIn
 	for (int i = 0; i < source.nodes.size(); ++i) {
 		const auto &original = source.nodes[i];
 		auto &node = nodes[i];
-		// Inflating the sphere also increases CutHistory's inside-distance floor. Compensate by the
-		// squared floor ratio so the record estimate cannot DECREASE near or inside a displaced node.
-		// The selector's 1e-6 near-distance clamp handles zero-radius nodes without division by zero.
-		const double old_floor = std::max(1.0e-6, kCostInsideDistanceFraction * double(original.topology.radius));
-		const double new_floor = std::max(1.0e-6, kCostInsideDistanceFraction * double(node.topology.radius));
-		const double ratio = new_floor / old_floor;
-		node.footprint = original.footprint * ratio * ratio;
+		// A larger ball spreads the node's splats out, which lowers the record estimate near and inside it. Compensate, so
+		// the estimate cannot DECREASE for a displaced node (a node of radius 0 included).
+		node.footprint = original.footprint * inflated_radius_footprint_scale(double(original.topology.radius), double(node.topology.radius));
 		if (!(node.footprint >= 0.0) || !std::isfinite(node.footprint)) { return false; }
 	}
 	r_slot.displacement_source = p_asset.data;
@@ -597,6 +598,33 @@ ViewSet::AdmitResult ViewSet::admit_view(const SelectionSnapshot &p_snapshot, co
 	prune_rank_cache();
 	out.status = ADMITTED;
 	return out;
+}
+
+bool ViewSet::raise_record_reservation(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec) {
+	for (View &view : views) {
+		if (view.view_key != p_spec.view_key) { continue; }
+		// Exactly admit_view()'s conditions, for a view whose own storage already suffices: the record budget sizes nothing
+		// the view allocates, it is only charged.
+		Caps raised = view.reserved;
+		if (!validate_snapshot(p_snapshot) || !caps_valid(p_spec.caps) || !(p_spec.caps.record_budget > raised.record_budget)) { return false; }
+		raised.record_budget = p_spec.caps.record_budget;
+		Caps instance_sum;
+		uint64_t history_bytes = 0, node_total = 0, view_bytes = 0, others = 0, total = 0;
+		Ledger current;
+		if (!caps_fit(p_spec.caps, raised) || !sum_instance_caps(p_snapshot, instance_sum) || !caps_fit(instance_sum, p_spec.caps) ||
+				!required_storage(p_snapshot, history_bytes, node_total) || history_bytes > view.reserved_history_bytes ||
+				std::min<uint64_t>(raised.node_budget, node_total) > view.reserved_draw_capacity || !ledger_impl(p_snapshot, current) ||
+				current.view_bytes < view.reserved_bytes ||
+				!view_cost(p_snapshot.budget, raised, view.reserved_history_bytes, view.reserved_draw_capacity, view_bytes) ||
+				!add_u64(current.shared_payload_bytes, current.view_bytes - view.reserved_bytes, others) || !add_u64(others, view_bytes, total) ||
+				total > p_snapshot.budget.physical_bytes) {
+			return false;
+		}
+		view.reserved = raised;
+		view.reserved_bytes = view_bytes;
+		return true;
+	}
+	return false;
 }
 
 bool ViewSet::remove_view(uint64_t p_view_key) {
@@ -811,6 +839,22 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 				any_not_admitted = true;
 				if (result.worst_status == CutHistory::COMPLETE) { result.worst_status = CutHistory::BOOTSTRAP_INFEASIBLE; }
 			}
+			// #1654: what the cut booked comes before what it only asks for, so without room the lowest demand yields. A
+			// bootstrap bundle is indivisible: if it fits only without the booked records, they are left out and reported.
+			const uint64_t bundle = cut.status == CutHistory::BOOTSTRAP_MISSING_RESIDENCY ?
+					uint64_t(slot.history.demand_count()) + slot.history.partial_frontier_count() : 0u;
+			for (uint32_t k = 0; !bootstrap_truncated && k < slot.history.booked_count(); ++k) {
+				if (uint64_t(view.desired_count) + slot.history.booked_count() - k + bundle > uint64_t(view.desired.size())) {
+					result.desired_truncated = true;
+					if (bundle != 0 || view.desired_count >= uint32_t(view.desired.size())) { break; }
+				}
+				DesiredRecord &want = view.desired.write[view.desired_count++];
+				want.instance_key = inst.instance_key;
+				want.node = slot.history.booked_node(k);
+				want.keep = want.booked = true;
+				want.transition = TransitionGroup();
+				++result.booked_count;
+			}
 			for (uint32_t k = 0; !bootstrap_truncated && k < slot.history.demand_count(); ++k) {
 				if (view.desired_count >= uint32_t(view.desired.size())) {
 					result.desired_truncated = true;
@@ -826,7 +870,7 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 				DesiredRecord &want = view.desired.write[view.desired_count++];
 				want.instance_key = inst.instance_key;
 				want.node = slot.history.demand_node(k);
-				want.keep = false;
+				want.keep = want.booked = false;
 				want.transition = slot.history.demand_transition(k);
 				want.transition.priority = demand_priority(selection_data, request, want.transition);
 			}
@@ -836,9 +880,10 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 				want.instance_key = inst.instance_key;
 				want.node = slot.history.partial_frontier_node(k);
 				want.keep = true;
+				want.booked = false;
 				want.transition = { UINT32_MAX, 0, 0, 0, TRANSITION_BOOTSTRAP };
 			}
-			result.desired_count = view.desired_count;
+			result.desired_count = view.desired_count - result.booked_count;
 			switch (cut.status) {
 				case CutHistory::COMPLETE:
 				case CutHistory::EMPTY:

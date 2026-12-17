@@ -2493,6 +2493,10 @@ static Ref<GaussianSplatWorld> close_wall_world(uint32_t p_count) {
 	return world;
 }
 
+// Leaves of the two +10 % window cases. The window has to be wider than their search resolution (16 KiB, about 6800 records
+// of demand at 24 B each). Five leaves reached that only through the overestimate of a close node before #1734.
+static constexpr uint32_t WINDOW_WALL_LEAVES = 40;
+
 // The kind the renderer's admission gives `p_snapshot` under the route limit `p_g` (test override; 0 clears it).
 static gs_hlod_budget::WorldAdmission probe_kind(const Ref<GaussianSplatRenderer> &p_renderer, const Ref<GaussianSplatHlodRuntimeData> &p_snapshot, uint64_t p_g) {
 	p_renderer->test_set_hlod_route_limit_override(int64_t(p_g));
@@ -2617,7 +2621,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	DefaultRouteSettings settings;
 	ScopedSortDevice manager_device(rd);
 	Scene scene(true);
-	scene.add_world(close_wall_world(5));
+	scene.add_world(close_wall_world(WINDOW_WALL_LEAVES));
 	Ref<GaussianSplatRenderer> renderer = scene.renderer();
 	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
 	struct ClearOverride {
@@ -2632,7 +2636,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	if (tile.is_null()) { FAIL("the renderer has no tile renderer"); return; }
 	const Ref<GaussianSplatHlodRuntimeData> snapshot = state.hlod_snapshot;
 	REQUIRE(snapshot.is_valid());
-	const uint64_t seed_records = uint64_t(5) * gs_hlod_bundle::WORLD_OVERLAP_RECORDS_PER_LEAF;
+	const uint64_t seed_records = uint64_t(WINDOW_WALL_LEAVES) * gs_hlod_bundle::WORLD_OVERLAP_RECORDS_PER_LEAF;
 	const uint64_t peak = state.hlod_overlap_demand_peak_records;
 	REQUIRE_MESSAGE(peak > seed_records, "premise: the close-up demand ", peak, " records is not above the seed ", seed_records);
 	const uint64_t window_records = tile->clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(gs_hlod_budget::sat_add(peak, peak / 10u), UINT32_MAX)));
@@ -3042,7 +3046,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	DefaultRouteSettings settings;
 	ScopedSortDevice manager_device(rd);
 	Scene scene(true);
-	scene.add_world(close_wall_world(5));
+	scene.add_world(close_wall_world(WINDOW_WALL_LEAVES));
 	Ref<GaussianSplatRenderer> renderer = scene.renderer();
 	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
 	struct ClearOverride {

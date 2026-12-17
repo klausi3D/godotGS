@@ -494,6 +494,7 @@ public:
 	// Splits a view's Desired records into what must be protected and what must be requested: drawn nodes and the
 	// resident "keep" part of an incomplete bootstrap frontier are protected (nothing is drawn until the frontier
 	// is complete, but evicting it would undo the work every frame); only the other records are demand.
+	// Booked records (#1654: refined into nothing by this cut) go to r_protected, next to the drawn nodes.
 	// Runtime callers supply r_kept/r_groups: bootstrap keeps then become revocable plan dependencies,
 	// separate from r_protected's genuinely drawn nodes. The six-argument form retains legacy splitting.
 	static void split_protection_and_demand(const gs_hlod_runtime::DesiredRecord *p_desired, uint32_t p_desired_count,
