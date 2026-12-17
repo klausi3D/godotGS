@@ -310,6 +310,11 @@ var annotated_dup =
       [ "Tick", "classgs__hlod__route__clock_1_1Tick.html", "classgs__hlod__route__clock_1_1Tick" ],
       [ "RouteClock", "classgs__hlod__route__clock_1_1RouteClock.html", "classgs__hlod__route__clock_1_1RouteClock" ]
     ] ],
+    [ "gs_hlod_route_policy", "namespacegs__hlod__route__policy.html", [
+      [ "Fingerprint", "structgs__hlod__route__policy_1_1Fingerprint.html", "structgs__hlod__route__policy_1_1Fingerprint" ],
+      [ "Backoff", "structgs__hlod__route__policy_1_1Backoff.html", "structgs__hlod__route__policy_1_1Backoff" ],
+      [ "RetrySeries", "classgs__hlod__route__policy_1_1RetrySeries.html", "classgs__hlod__route__policy_1_1RetrySeries" ]
+    ] ],
     [ "gs_hlod_runtime", "namespacegs__hlod__runtime.html", [
       [ "LeafEdit", "structgs__hlod__runtime_1_1LeafEdit.html", "structgs__hlod__runtime_1_1LeafEdit" ],
       [ "NodeResidency", "classgs__hlod__runtime_1_1NodeResidency.html", "classgs__hlod__runtime_1_1NodeResidency" ],

@@ -18,6 +18,6 @@ var searchData=
   ['renderstats_15',['RenderStats',['../classTileRenderer.html#a311682fd78749394fce63ece3e9078a4',1,'TileRenderer']]],
   ['resolvedebugmode_16',['ResolveDebugMode',['../classTileRenderer.html#a9dc666e46ed78e9a7b399f15e5abdadf',1,'TileRenderer']]],
   ['resourcestate_17',['ResourceState',['../classGaussianSplatRenderer.html#aa9bb289e882ae03936a4c382a019fb2d',1,'GaussianSplatRenderer::ResourceState'],['../classRenderPipelineStages.html#aa14b41aff3d64a205d0e147cb3371df1',1,'RenderPipelineStages::ResourceState'],['../render__streaming__orchestrator_8cpp.html#a9ac64b3889dbe99ff3ea98a7787053c2',1,'ResourceState:&#160;render_streaming_orchestrator.cpp']]],
-  ['routeattempt_18',['RouteAttempt',['../namespacegs__hlod__route__clock.html#a76b9a12fd0158fb61766661d2becfd38',1,'gs_hlod_route_clock']]],
+  ['routeattempt_18',['RouteAttempt',['../namespacegs__hlod__route__clock.html#a76b9a12fd0158fb61766661d2becfd38',1,'gs_hlod_route_clock::RouteAttempt'],['../namespacegs__hlod__route__policy.html#a5d13a3e55ebb0f2e23b7bc05b6013e03',1,'gs_hlod_route_policy::RouteAttempt']]],
   ['runtimeerrorstatistics_19',['RuntimeErrorStatistics',['../classGaussianSplatRenderer.html#a0595ef3231592151c43352835fc823ff',1,'GaussianSplatRenderer']]]
 ];

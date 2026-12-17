@@ -34,7 +34,6 @@ var hlod__budget__classes_8h =
     ] ],
     [ "gs_hlod_budget::admit_registered_objects", "namespacegs__hlod__budget.html#a2ce856ed05d82ccff1f5188bd38284c5", null ],
     [ "gs_hlod_budget::admit_world", "namespacegs__hlod__budget.html#a8c9ccac40367ac6405075e13040b7af3", null ],
-    [ "gs_hlod_budget::brake_backoff_frames", "namespacegs__hlod__budget.html#a5cd668faa2ba6cd2b5dfd1bc0dc36d8e", null ],
     [ "gs_hlod_budget::budget_change_refusal_reason", "namespacegs__hlod__budget.html#ad931228e65b6a7c146b8eb451100ab9d", null ],
     [ "gs_hlod_budget::budget_classes", "namespacegs__hlod__budget.html#a6522bbae3633f06716034c6b0cf6458e", null ],
     [ "gs_hlod_budget::budget_source_name", "namespacegs__hlod__budget.html#a0becb27f2b0b16298ff023c7ff326cba", null ],

@@ -2,7 +2,7 @@ var searchData=
 [
   ['pass_0',['Pass',['../namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16cab',1,'GaussianSplatting::GpuPassTiming']]],
   ['payloadsavemode_1',['PayloadSaveMode',['../classResourceFormatSaverGaussianSplatWorld.html#a08c4e99fa62b7901d6d710c19f3cda95',1,'ResourceFormatSaverGaussianSplatWorld']]],
-  ['phase_2',['Phase',['../namespacegs__world__writer.html#af2f092b0d82a0132fb9ec7afd85671e6',1,'gs_world_writer']]],
+  ['phase_2',['Phase',['../namespacegs__world__writer.html#af2f092b0d82a0132fb9ec7afd85671e6',1,'gs_world_writer::Phase'],['../namespacegs__hlod__route__policy.html#a96cf7308fdea6634d73007e423444a06',1,'gs_hlod_route_policy::Phase']]],
   ['placementreason_3',['PlacementReason',['../classgs__hlod__runtime_1_1CutHistory.html#a64d3dec280986dd5d507b9f8e362b440',1,'gs_hlod_runtime::CutHistory']]],
   ['placementreservestate_4',['PlacementReserveState',['../classgs__hlod__runtime_1_1CutHistory.html#abc16abac1d6ac3ada72a66786a37d166',1,'gs_hlod_runtime::CutHistory']]],
   ['prefixoverflowmode_5',['PrefixOverflowMode',['../structTilePrefixScanStage.html#a53327882cd260df1b35fa3ac2933abad',1,'TilePrefixScanStage']]],
