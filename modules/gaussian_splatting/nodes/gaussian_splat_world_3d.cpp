@@ -1248,6 +1248,9 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
                     String(get_path()), submission.hlod_reason, route_policy_streaming ? "chunk-streaming" : "resident"));
         }
     }
+    submission.has_merged_levels = low_pass_world_answer.resolve(world->get_instance_id(),
+            route_world->get_hlod_tree(), !hlod_auto_route_demoted_cause.is_empty() ||
+                    auto_tree_refusal == gs_hlod_resident_auto_tree::Refusal::SOURCE_EDITED);
     const String world_path = world->get_path();
     if (!world_path.is_empty()) {
         submission.metadata[StringName("world_path")] = world_path;
