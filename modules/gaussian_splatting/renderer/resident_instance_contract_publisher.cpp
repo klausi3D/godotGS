@@ -1541,6 +1541,24 @@ uint64_t hlod_bundle_bytes(const GaussianSplatHlodRuntimeData &p_data, bool p_re
     return hlod_bundle_bytes(world, p_relative, p_quantized, p_capacity, p_rows, p_region, p_atlas_records);
 }
 
+// The smallest streamed pool of this world with these rows and objects (hlod_root_fits_beside): the root's pages, the bundle's
+// tables and the per-record scratch, without the fixed scratch. Noted where the region's contract changes: by a streamed attempt
+// and by the refresh in place.
+void hlod_note_root_pool(GaussianRenderFacadeState::ResourceState &r_state, const GaussianSplatHlodRuntimeData &p_data, bool p_quantized, uint32_t p_capacity,
+        uint32_t p_rows, const gs_hlod_bundle::InstanceRegion &p_region) {
+    static constexpr uint64_t PAGE = GaussianSplatHlodRuntimeData::DEFAULT_PAGE_SPLATS;
+    const uint64_t stride = p_quantized ? sizeof(PackedGaussianQuantized) : sizeof(PackedGaussian);
+    const uint64_t root_records = (uint64_t(p_data.nodes[0].topology.payload_count) + PAGE - 1u) / PAGE * PAGE;
+    uint64_t scratch_fixed = 0, scratch_per_record = 0;
+    TileRenderer::get_hlod_scratch_reservation(p_capacity, scratch_fixed, scratch_per_record);
+    r_state.hlod_root_pool_world = uint64_t(p_data.get_instance_id());
+    r_state.hlod_root_pool_capacity = p_capacity;
+    r_state.hlod_root_pool_atlas_bytes = (root_records + p_region.records) * stride;
+    // The reserved tail is optional: the smallest pool holds the objects' records only.
+    r_state.hlod_root_pool_bytes = hlod_bundle_bytes(p_data, true, p_quantized, p_capacity, p_rows, p_region, uint32_t(root_records)) -
+            (MAX(p_region.records, p_region.reserved_records) - p_region.records) * stride + (root_records + p_region.records) * scratch_per_record;
+}
+
 // PR1b: the node assets of an HLOD bundle, packed once on the CPU (region-local addresses) and placed after the world by
 // hlod_build_bundle(). Positions are asset-local in both bundles (the relative frame takes T - camera per draw, the
 // canonical frame the row's T), so the same records serve the canonical and the relative bundle.
@@ -2102,6 +2120,60 @@ bool GaussianSplatRenderer::is_hlod_prepared_contract_current() const {
     return hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::FULL_REBUILD;
 }
 
+// Review H1 (PR #1677 round 1): a pool re-priced next to its released (retiring) bundle is refined once that bundle is gone,
+// by one rebuild beside it, when the reserve it was priced with exceeds the route's bytes now by more than 5 % of G, or
+// more than that still retired when it was built (#1716). Only when the new pool can be the larger one: it is priced beside
+// this bundle, after the fixed scratch and the frame class a rebuild reserves, so that room must exceed this bundle's bytes.
+// A cheap condition: the publication's own price decides (postpone_refinement), and a refinement that would not enlarge the
+// pool waits (hlod_repriced_refine_wait).
+// Not a contract change: the bundle stays the frame's. Asked at the publication only. As part of the contract it came due in
+// the middle of a frame, when the view's grid left the outstanding frame class, and that frame's own bind released the pool
+// it was about to draw.
+bool GaussianSplatRenderer::hlod_repriced_refinement_due() const {
+    const auto &state = get_resource_state();
+    RenderingDevice *rd = get_device_state().rd;
+    const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;
+    const auto &tile = tile_renderer_state.renderer;
+    if (!rd || input.is_null() || !state.hlod_streaming || state.hlod_objects_only || state.hlod_streamer.is_null() ||
+            !state.hlod_prepared_snapshot.is_valid() || !state.hlod_repriced_refine_frame.is_set() || state.hlod_repriced_reserve_bytes == UINT64_MAX) { return false; }
+    const uint64_t limit = hlod_route_limit_of(state, rd);
+    if (state.hlod_repriced_reserve_g != limit || !RouteOwnedLedger::retire_expired(state.hlod_repriced_refine_frame,
+                gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame()), MAX(rd->get_frame_delay() + 1u, state.hlod_repriced_refine_wait))) { return false; }
+    const uint64_t total = state.hlod_route_ledger.total();
+    if (MAX(state.hlod_repriced_reserve_bytes, gs_hlod_budget::sat_add(total, state.hlod_repriced_refine_retiring_bytes)) <=
+            gs_hlod_budget::sat_add(total, limit / 100u * gs_hlod_budget::MARGIN_PERCENT)) { return false; }
+    const uint64_t reserved = gs_hlod_budget::sat_add(total, gs_hlod_budget::sat_add(hlod_outstanding_frame_class(state, limit),
+            tile.is_valid() ? tile->get_hlod_scratch_fixed_growth_bytes(state.hlod_relative_capacity,
+                    hlod_smallest_pool_packs(*input.ptr(), pipeline_features_effective.enable_packed_stage_data,
+                            state.hlod_streamer->get_residency().config().page_splats, state.hlod_instance_region.records)) : 0u));
+    return gs_hlod_budget::sat_add(reserved, state.hlod_relative.bytes) < limit;
+}
+
+// Whether the smallest pool fits G next to a view that still allocates `p_view_bytes`, once the present pool is gone and its
+// bytes are freed: the price a re-pricing for that view ends at. Asked only while two view sizes share the route: no, and the
+// pool is not given up for the view, nor is the other view's pool priced for it. Unknown (no attempt yet): yes.
+bool GaussianSplatRenderer::hlod_root_fits_beside(uint64_t p_view_bytes) const {
+    const auto &state = get_resource_state();
+    RenderingDevice *rd = get_device_state().rd;
+    const Ref<TileRenderer> &tile = tile_renderer_state.renderer;
+    const Ref<GaussianSplatHlodRuntimeData> input = state.hlod_snapshot;
+    if (!rd || tile.is_null() || input.is_null() || state.hlod_root_pool_world != uint64_t(input->get_instance_id())) { return true; }
+    using gs_hlod_budget::sat_add;
+    const uint64_t limit = hlod_route_limit_of(state, rd);
+    const uint64_t live = state.hlod_route_ledger.live_bytes();
+    const uint64_t others = sat_add(live - MIN(live, state.hlod_route_ledger.live_bytes(RouteOwnedLedger::BUNDLE)), p_view_bytes);
+    const uint64_t outstanding = hlod_outstanding_frame_class(state, limit);
+    const uint64_t scratch = tile->get_hlod_scratch_fixed_growth_bytes(state.hlod_root_pool_capacity,
+            hlod_smallest_pool_packs(*input.ptr(), pipeline_features_effective.enable_packed_stage_data, HlodNodeStreamer::Config().page_splats,
+                    state.hlod_instance_region.records));
+    const uint64_t pool = sat_add(state.hlod_root_pool_bytes, sat_add(scratch, outstanding - MIN(outstanding, p_view_bytes)));
+    const auto atlas = hlod_streamed_atlas_limit(rd->get_device_memory_budget(), limit,
+            gs::settings::get_uint(ProjectSettings::get_singleton(), "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb", 0u),
+            tile, state.hlod_root_pool_capacity, device_storage_buffer_binding_limit(state, rd), others);
+    return sat_add(others, pool) <= limit && atlas.bound != DeviceVramLedger::StreamedAtlasBound::NO_LEDGER_SHARE &&
+            atlas.bytes >= state.hlod_root_pool_atlas_bytes;
+}
+
 gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_contract_change(const char **r_branch) const {
     gs_hlod_bundle::ContractChange change;
     // r_branch names the check that decided a full rebuild (render stat hlod_last_rebuild_reason).
@@ -2226,25 +2298,6 @@ gs_hlod_bundle::ContractChangeDecision GaussianSplatRenderer::hlod_prepared_cont
                     state.hlod_frame_over_budget_repricing ? state.hlod_frame_over_budget_growth_bytes : 0u), limit,
                     hlod_owned_cap_for(streaming, limit));
     if (!fits) { return resources_changed("memory_fit"); }
-    // Review H1 (PR #1677 round 1): a pool re-priced next to its released (retiring) bundle is refined once that bundle is gone,
-    // by one rebuild beside it, when the reserve it was priced with exceeds the route's bytes now by more than 5 % of G, or
-    // more than that still retired when it was built (#1716). Only when the new pool can be the larger one: it is priced beside
-    // this bundle, after the fixed scratch and the frame class a rebuild reserves, so that room must exceed this bundle's bytes.
-    const auto refinement_is_larger = [&]() {
-        const uint64_t reserved = gs_hlod_budget::sat_add(state.hlod_route_ledger.total(), gs_hlod_budget::sat_add(hlod_outstanding_frame_class(state, limit),
-                tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_hlod_scratch_fixed_growth_bytes(relative_capacity,
-                        hlod_smallest_pool_packs(*input.ptr(), pipeline_features_effective.enable_packed_stage_data,
-                                state.hlod_streamer->get_residency().config().page_splats, region.records)) : 0u));
-        return gs_hlod_budget::sat_add(reserved, state.hlod_relative.bytes) < limit;
-    };
-    if (streaming && state.hlod_repriced_refine_frame.is_set() && state.hlod_repriced_reserve_g == limit &&
-            RouteOwnedLedger::retire_expired(state.hlod_repriced_refine_frame, gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame()), rd->get_frame_delay() + 1u) &&
-            state.hlod_repriced_reserve_bytes != UINT64_MAX &&
-            MAX(state.hlod_repriced_reserve_bytes, gs_hlod_budget::sat_add(state.hlod_route_ledger.total(), state.hlod_repriced_refine_retiring_bytes)) >
-                gs_hlod_budget::sat_add(state.hlod_route_ledger.total(), limit / 100u * gs_hlod_budget::MARGIN_PERCENT) &&
-            refinement_is_larger()) {
-        return resources_changed("repriced_refine");
-    }
     if (change.prepared_asset_generation != change.asset_generation) {
 #ifdef TESTS_ENABLED
         if (GSSplatIdentityTestControl::asset_set_reset.load()) { return resources_changed("test_asset_set_reset"); }
@@ -2715,6 +2768,7 @@ bool GaussianSplatRenderer::refresh_hlod_instance_region() {
         state.hlod_instance_row_keys = keys;
         state.hlod_instance_rows = rows.count();
         state.hlod_relative_capacity = capacity;
+        hlod_note_root_pool(state, *input.ptr(), quantized, capacity, rows.count(), payload.region);
         hlod_latch_splat_reserve(capacity, reserve_key); // PR-11a-3c2: a need that outgrew the reserve raises it.
         clear_max_splats_refusal_latch(); // The object set changed: a refused max_splats may fit now.
         state.hlod_instance_generation = row_generation;
@@ -3871,6 +3925,7 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
                 ? gs_hlod_route_clock::ServerFrame(frame_compositor->get_frame_number()) : gs_hlod_route_clock::ServerFrame();
         if (server_frame.is_set() && server_frame == state.hlod_requested_view_server_frame && requested != state.hlod_requested_view_size) {
             ++state.hlod_route_multi_view_frames;
+            state.hlod_two_view_sizes_frame = server_frame;
             WARN_PRINT_ONCE("[GaussianSplatRenderer] hlod_route_multi_view_unpriced: a second HLOD route view of another size draws in the same "
                             "frame. The route budget G prices one view (multi-view pricing is a follow-up); the views share one tile grid and "
                             "may hold or re-price each other. See the render stat hlod_route_multi_view_frames.");
@@ -4003,7 +4058,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         clear_instance_pipeline_buffers();
         return Outcome::SHADOW_ROWS_REFUSED;
     }
-    if (!hlod_shadow_rows_latched()) { state.hlod_shadow_rows_give_way = false; } // This publication can change the contract.
+    // The publication that asked for unlatched rows can change the contract now. Another view's leaves the request standing.
+    if (!hlod_shadow_rows_latched() && (state.hlod_shadow_rows_give_way_view == Vector2i() ||
+                                               state.hlod_shadow_rows_give_way_view == state.hlod_requested_view_size)) {
+        state.hlod_shadow_rows_give_way = false;
+    }
     // A world with committed edits states the CURRENT cause on every blank frame: start from a generic one, so a return that
     // sets no reason of its own never keeps last frame's cause (or last frame's "active").
     if (hlod_edit_committed_here()) { state.hlod_reason = "hlod_publish_failed"; }
@@ -4064,7 +4123,13 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     const uint64_t growth = state.hlod_view_growth_bytes;
     state.hlod_view_growth_bytes = 0;
     const uint64_t live_now = state.hlod_route_ledger.live_bytes();
-    const bool grows_over = owned_known && growth > 0 && state.hlod_streaming && (live_now > g || growth > g - live_now);
+    // A view the root does not fit beside gains nothing from a re-pricing, and another view draws from this pool: the view is
+    // refused by name (prepare_hlod_frame) and the pool stays. A single view is re-priced as before (owner decision 17).
+    const bool two_view_sizes = state.hlod_two_view_sizes_frame.is_set() && state.hlod_requested_view_server_frame.is_set() &&
+            state.hlod_requested_view_server_frame.since(state.hlod_two_view_sizes_frame) <= 1u;
+    const bool hopeless_growth = owned_known && growth > 0 && state.hlod_streaming && two_view_sizes && !hlod_root_fits_beside(growth);
+    state.hlod_view_growth_refused_frames += hopeless_growth ? 1u : 0u;
+    const bool grows_over = owned_known && growth > 0 && state.hlod_streaming && !hopeless_growth && (live_now > g || growth > g - live_now);
     if (owned_known && owned > g && !grows_over && live_now <= g) {
         ++state.hlod_frame_over_budget_frames;
         ++state.hlod_frame_over_budget_held_frames;
@@ -4137,10 +4202,19 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // attempts after a re-pricing released its bundle priced the pool without that need, the view was refused again beside the
     // new pool, and the two took turns for good.
     if (owned_known && hlod_route_streams(state, g)) {
+        // Of two sizes, the one the root does not fit beside does not take the pool from the other. When neither fits, the view
+        // is refused by calculation below.
+        uint64_t all = 0, fitting = 0;
+        bool any_fits = false;
         for (const Vector2i &size : { state.hlod_requested_view_size, state.hlod_largest_view_size, state.hlod_largest_view_size_before }) {
-            state.hlod_attempt_view_need_bytes = MAX(state.hlod_attempt_view_need_bytes,
-                    hlod_view_need(tile_renderer_state.renderer, subsystem_state.output_compositor.ptr(), get_device_state().rd, size));
+            const uint64_t need = hlod_view_need(tile_renderer_state.renderer, subsystem_state.output_compositor.ptr(), get_device_state().rd, size);
+            all = MAX(all, need);
+            if (two_view_sizes && size != Vector2i() && hlod_root_fits_beside(need)) {
+                any_fits = true;
+                fitting = MAX(fitting, need);
+            }
         }
+        state.hlod_attempt_view_need_bytes = any_fits ? fitting : all;
     }
     struct RepriceEnd {
         bool &flag;
@@ -4166,9 +4240,10 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         }
     } view_refusal_time{ state, state.hlod_view_need_refusals, OS::get_singleton()->get_ticks_usec() };
     bool retry = false;
+    const uint64_t postponed = state.hlod_repriced_refines_postponed;
     const Outcome result = try_publish_hlod_resident_contract_attempt(r_reason, true, retry);
     if (!retry) { return latch(result); }
-    ++state.hlod_same_frame_rebuilds;
+    state.hlod_same_frame_rebuilds += state.hlod_repriced_refines_postponed == postponed ? 1u : 0u;
     return latch(try_publish_hlod_resident_contract_attempt(r_reason, false, retry));
 }
 
@@ -4191,10 +4266,15 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // frame (refresh_hlod_shadow_rows), so a light view that comes first in every frame delays it by one frame at most.
     const bool undrawable = state.hlod_frame_without_render_target && input.is_valid() && !input->is_paged();
     const bool rows_latched = hlod_shadow_rows_latched();
+    const auto request_unlatched_rows = [&]() {
+        state.hlod_shadow_rows_give_way = true;
+        state.hlod_shadow_rows_give_way_view = Vector2i(); // Any view's publication can do it.
+        state.hlod_shadow_rows_give_way_frame = UINT64_MAX;
+    };
     if (director && !state.hlod_admission_refused_assets.is_empty()) {
         // Due, and only the latched rows may stand in its way: the next light view leaves them unlatched.
-        if (!undrawable && state.hlod_admission_retry.waiting() && state.hlod_route_clock.now() >= state.hlod_admission_retry.due()) {
-            state.hlod_shadow_rows_give_way = rows_latched;
+        if (rows_latched && !undrawable && state.hlod_admission_retry.waiting() && state.hlod_route_clock.now() >= state.hlod_admission_retry.due()) {
+            request_unlatched_rows();
         }
         state.hlod_admission_retry.decide(hlod_admission_fingerprint(director->get_instance_asset_generation_for_renderer(this)),
                 state.hlod_route_clock.now(), !undrawable && !rows_latched);
@@ -4317,6 +4397,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
     // It stays where it is (it is never bound: its contract is stale, owner decision 8), the candidate is built next to it and
     // made drawable, and only the commit below releases it. Every exit without a commit releases it first (`beside` below).
     bool rebuild_beside = false;
+    bool refining = false; // The rebuild is the one refinement of a re-priced pool (hlod_repriced_refinement_due).
     gs_hlod_bundle::ContractChangeReason rebuild_reason = gs_hlod_bundle::ContractChangeReason::UNCHANGED;
     String rebuild_branch_name;
     const auto keep_beside = [&]() {
@@ -4330,6 +4411,8 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         const auto change = hlod_prepared_contract_change(&rebuild_branch);
         rebuild_reason = change.reason;
         rebuild_branch_name = rebuild_branch;
+        const bool refinement_due = p_retry_allowed && change.action != gs_hlod_bundle::ContractChangeAction::FULL_REBUILD && keep_beside() &&
+                hlod_repriced_refinement_due();
         if (change.action == gs_hlod_bundle::ContractChangeAction::FULL_REBUILD) {
             state.hlod_pending_rebuild_reason = String(gs_hlod_bundle::contract_change_reason_name(change.reason)) + ":" + rebuild_branch;
         }
@@ -4352,6 +4435,13 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             }
             rebuild_beside = keep_beside();
             if (!rebuild_beside) { release_hlod_resources(); }
+        } else if (refinement_due && rows_latched) {
+            request_unlatched_rows(); // The pool draws this frame; the next one can replace it.
+        } else if (refinement_due) {
+            refining = rebuild_beside = true;
+            rebuild_reason = gs_hlod_bundle::ContractChangeReason::RESOURCES_CHANGED;
+            rebuild_branch_name = "repriced_refine";
+            state.hlod_pending_rebuild_reason = String(gs_hlod_bundle::contract_change_reason_name(rebuild_reason)) + ":" + rebuild_branch_name;
         } else if (change.action == gs_hlod_bundle::ContractChangeAction::INSTANCE_REGION_ONLY && !refresh_hlod_instance_region()) {
             // PR-11a-3b-1: the region could not be refreshed in place; the whole bundle is rebuilt below, in this frame.
             rebuild_reason = gs_hlod_bundle::ContractChangeReason::INSTANCE_REFRESH_FAILED;
@@ -4590,7 +4680,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         return true;
     };
     // A retained objects-only bundle is current but is not the world's bundle: the world candidate is built.
-    const bool prepared = !retained_objects_only && is_hlod_prepared_contract_current();
+    const bool prepared = !retained_objects_only && !refining && is_hlod_prepared_contract_current();
     // PR-11a-3c1 (review M3): a bundle kept for a rebuild whose contract is current again (a refresh that failed for a
     // transient identity) is the frame's bundle: it is published below and must not be released when this attempt returns.
     if (prepared && rebuild_beside) { rebuild_beside = false; }
@@ -4731,6 +4821,23 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             uint64_t frame_reserve = hlod_frame_class_reserve(state, route_limit, gs_hlod_budget::sat_mul(region.records, record_stride),
                     stream_config.page_splats, page_bookkeeping_bytes);
             const uint64_t class_reserve = frame_reserve;
+            const uint64_t reserve_before = state.hlod_repriced_reserve_bytes;
+            // The price of this attempt leaves the refinement no larger pool (the view still needs room, its old grid still
+            // retires): nothing is built, the drawing pool stays current and is published by the second attempt, and the
+            // refinement stays open for a later frame. It waits until the device has freed what retires now, then twice as long
+            // each time.
+            const auto postpone_refinement = [&]() {
+                state.hlod_repriced_reserve_bytes = reserve_before;
+                state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame());
+                state.hlod_repriced_refine_wait = state.hlod_repriced_refine_wait == 0 ? rd->get_frame_delay() + 1u
+                        : MIN(state.hlod_repriced_refine_wait * 2u, gs_hlod_route_policy::ADMISSION_MAX_WAIT);
+                ++state.hlod_repriced_refines_postponed;
+                rebuild_beside = false;
+                state.hlod_pending_rebuild_reason = String();
+                state.hlod_reason = "hlod_repriced_refine_postponed";
+                r_retry = true;
+                return Outcome::ROUTE_REFUSED;
+            };
             if (state.hlod_frame_over_budget_repricing) {
                 // PR-11a-3c4 (C-B3): the pool of a route over G by its own bytes is priced from G minus the measurement (the
                 // route's live bytes, its bundle released above); never above W where an admission under this G bounds it.
@@ -4746,7 +4853,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 // applied, so the contract check prices the same pool (hlod_applied_pool_reserve).
                 frame_reserve = frame_reserve == UINT64_MAX ? device_bytes : MAX(frame_reserve, device_bytes);
                 state.hlod_repriced_reserve_bytes = frame_reserve;
-                if (state.hlod_repriced_refine_frame.is_set()) {
+                if (state.hlod_repriced_refine_frame.is_set() && !refining) {
                     state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame();
                     ++state.hlod_repriced_refines;
                 }
@@ -4779,6 +4886,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             const uint64_t root_pages_min = (uint64_t(served->nodes[0].topology.payload_count) + stream_config.page_splats - 1) / stream_config.page_splats;
             scratch_fixed = tile_renderer_state.renderer->get_hlod_scratch_fixed_growth_bytes(relative_capacity,
                     hlod_smallest_pool_packs(*served.ptr(), pipeline_features_effective.enable_packed_stage_data, stream_config.page_splats, region.records));
+            hlod_note_root_pool(state, *input.ptr(), quantized, relative_capacity, row_count, region);
             // #1716: no room for the root next to what the requested view still allocates, but room without it: the view is what
             // does not fit, not the root. Refused by name before anything is built, and not a brake: a brake waits longer and
             // longer, this calculation is repeated by the next attempt, so bytes that still retire, a smaller view or a larger G
@@ -4811,6 +4919,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 return Outcome::ROUTE_REFUSED;
             };
             if (stream_atlas.bound == DeviceVramLedger::StreamedAtlasBound::NO_LEDGER_SHARE) {
+                if (refining) { return postpone_refinement(); }
                 state.hlod_stream_atlas_limit_bytes = 0;
                 state.hlod_stream_atlas_limit_bound = uint8_t(stream_atlas.bound);
                 if (only_the_view_does_not_fit()) { return refuse_view(); }
@@ -4857,6 +4966,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                     stream_atlas = root_atlas;
                     state.hlod_repriced_reserve_bytes = device_bytes; // The reserve this pool was priced with stays current.
                 }
+            }
+            if (refining) {
+                if (pages * stream_config.page_splats <= state.hlod_stream_atlas_records) { return postpone_refinement(); }
+                state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame();
+                ++state.hlod_repriced_refines;
             }
             if (root_mandatory && pages < root_pages && only_the_view_does_not_fit()) { return refuse_view(); }
             // A pool without room for the root cannot draw the world: refused for memory (objects-only), never an allocation
@@ -5085,7 +5199,6 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // is made resident in that frame too, so the world is dark for the retire window only, not for the streamer's load.
         const bool world_released_by_repricing = state.hlod_repriced_reserve_g == route_limit && !rebuild_beside;
         // #1716: the refinement replaces the drawing pool in this frame too, so its root is loaded the same way: no dark frame.
-        const bool refining = rebuild_branch_name == "repriced_refine";
         if (streaming && (state.hlod_frame_over_budget_repricing || world_released_by_repricing || refining) && !candidate.streamer->is_root_resident()) {
             HlodNodeStreamer::Buffers buffers;
             buffers.atlas = candidate.relative.buffers.atlas_gaussian_buffer;
@@ -5107,6 +5220,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // fails releases the bundle, and the pool after it may not ask for the next one.
         if (streaming && state.hlod_repriced_refine_open && (state.hlod_frame_over_budget_repricing || world_released_by_repricing)) {
             state.hlod_repriced_refine_open = false;
+            state.hlod_repriced_refine_wait = 0;
             state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame());
             state.hlod_repriced_refine_retiring_bytes = state.hlod_route_ledger.retiring_bytes();
         }
