@@ -6125,6 +6125,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                         demands.is_empty() ? 0u : world_overlap_seed) :
                 world_need;
         state.hlod_overlap_world_need.world_records = tracked_need;
+        // The objects' admission of this frame (below) reads the same need: not the share a failed growth would have
+        // given (Codex P2 on #1766).
+        world_record_need = double(tracked_need);
         state.hlod_overlap_world_need.storage_records = tile->get_allocated_overlap_capacity();
     }
     {
