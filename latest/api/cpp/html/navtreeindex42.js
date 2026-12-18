@@ -1,5 +1,11 @@
 var NAVTREEINDEX42 =
 {
+"structGaussianRenderState_1_1SortingState.html#ac8ae41053cd37943ff97873746ff0a6e":[1,0,7,4,10],
+"structGaussianRenderState_1_1SortingState.html#ad69f539f05b1ec2d1671861172ef3417":[0,0,9,4,27],
+"structGaussianRenderState_1_1SortingState.html#ad69f539f05b1ec2d1671861172ef3417":[1,0,7,4,27],
+"structGaussianRenderState_1_1SortingState.html#af4afda9b9f89c7a51fbc9737818930f9":[0,0,9,4,16],
+"structGaussianRenderState_1_1SortingState.html#af4afda9b9f89c7a51fbc9737818930f9":[1,0,7,4,16],
+"structGaussianRenderState_1_1SortingState.html#af8e34e7e98ec9e2e67200f69e9f9719f":[0,0,9,4,24],
 "structGaussianRenderState_1_1SortingState.html#af8e34e7e98ec9e2e67200f69e9f9719f":[1,0,7,4,24],
 "structGaussianRenderState_1_1StreamingState.html":[0,0,9,3],
 "structGaussianRenderState_1_1StreamingState.html":[1,0,7,3],
@@ -243,11 +249,5 @@ var NAVTREEINDEX42 =
 "structGaussianSplatPerformanceOverlay_1_1FrameClock.html#ad02b300d9bd3ee307afb4ad06a0b3e17":[1,0,120,0,2],
 "structGaussianSplatPerformanceOverlay_1_1FrameClock.html#af33ae6014c83579feeebc1aeb04cdb8e":[1,0,120,0,11],
 "structGaussianSplatPerformanceOverlay_1_1FrameClock.html#afe919f21242401c40655bf118ae91183":[1,0,120,0,3],
-"structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html":[1,0,120,0,0],
-"structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html#a876ee9964c816809564c767e89f82da4":[1,0,120,0,0,5],
-"structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html#a8a6bcf5ff159cb7bab3edb0bd3531ad7":[1,0,120,0,0,1],
-"structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html#ac207965828ee02e7ffe6a68d4b72ae2f":[1,0,120,0,0,3],
-"structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html#acd01d0b7380c7275a986ba4596a0ec84":[1,0,120,0,0,0],
-"structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html#ae57e5d737b24ae5dce1fa4f09ddce96f":[1,0,120,0,0,2],
-"structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html#af1ea44ec04e6dd56f4b10088dcfe5669":[1,0,120,0,0,4]
+"structGaussianSplatPerformanceOverlay_1_1FrameClock_1_1Window.html":[1,0,120,0,0]
 };

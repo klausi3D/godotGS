@@ -914,6 +914,7 @@ var hierarchy =
     [ "gs_hlod_budget::WorldInputs", "structgs__hlod__budget_1_1WorldInputs.html", null ],
     [ "gs_splat_identity::WorldLayout", "structgs__splat__identity_1_1WorldLayout.html", null ],
     [ "gs_world_frame::WorldOriginContext", "classgs__world__frame_1_1WorldOriginContext.html", null ],
+    [ "gs_hlod_bundle::WorldOverlapGrowthPlan", "structgs__hlod__bundle_1_1WorldOverlapGrowthPlan.html", null ],
     [ "gs_hlod_auto_route::WorldPlan", "structgs__hlod__auto__route_1_1WorldPlan.html", null ],
     [ "GaussianSplatSceneDirector::WorldSubmission", "structGaussianSplatSceneDirector_1_1WorldSubmission.html", null ],
     [ "GaussianSplatSceneDirector::WorldSubmissionRecord", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html", null ],

@@ -76,11 +76,12 @@ var searchData=
   ['free_5fdata_73',['free_data',['../classGaussianHlodViewLifetime.html#a62d297c360793ffde167ed7c087e376f',1,'GaussianHlodViewLifetime']]],
   ['free_5ffallback_5flighting_5fbuffers_74',['free_fallback_lighting_buffers',['../structTileResolveStage.html#a74ddac2525421772704c598c42b5e464',1,'TileResolveStage']]],
   ['free_5fowned_5fresource_75',['free_owned_resource',['../classIRenderDeviceManager.html#a2c0974e762af1d4246f043a1c916de66',1,'IRenderDeviceManager::free_owned_resource()'],['../classRenderDeviceManager.html#ae2ef7e55a6e3e6454fe4a5299b484c5f',1,'RenderDeviceManager::free_owned_resource()'],['../classGaussianSplatRenderer.html#a30f9a005b8096d124e0c33db9e6eed3b',1,'GaussianSplatRenderer::free_owned_resource()'],['../classRenderDeviceOrchestrator.html#afff73c5bf31cdf0a1d004e6887e1bf2d',1,'RenderDeviceOrchestrator::free_owned_resource()']]],
-  ['from_5fdict_76',['from_dict',['../classGaussianSplatting_1_1GaussianAnimationStateMachine.html#a3190e71302ccb3e8952a36dc99139efe',1,'GaussianSplatting::GaussianAnimationStateMachine']]],
-  ['from_5fdoubles_77',['from_doubles',['../structgs__world__frame_1_1PreciseCoord.html#a506a1c14800afe2f049706a3cf2453a3',1,'gs_world_frame::PreciseCoord']]],
-  ['from_5fframe_5ftransform_78',['from_frame_transform',['../structgs__world__frame_1_1PrecisePlacement.html#aa75ca2d5711534cf26f67dabf90ca2b6',1,'gs_world_frame::PrecisePlacement']]],
-  ['from_5fproject_5fsettings_79',['from_project_settings',['../structGPUSorterFactory_1_1AutoThresholds.html#a53938b0fe2542208bdc66a945b1c1f7b',1,'GPUSorterFactory::AutoThresholds']]],
-  ['from_5fsettings_80',['from_settings',['../structSortKeyConfig.html#afe1ef7fc2068de8de52027dc696b52eb',1,'SortKeyConfig']]],
-  ['from_5fstring_81',['from_string',['../structAssetID.html#a5d4bce3183591a5a3cf019f24cd6e34d',1,'AssetID']]],
-  ['from_5ftree_5fcell_5fcenter_82',['from_tree_cell_center',['../structgs__world__frame_1_1PreciseCoord.html#a376ee7b751bfa0a170ba05d4d6473252',1,'gs_world_frame::PreciseCoord']]]
+  ['freed_5fbytes_76',['freed_bytes',['../classRouteOwnedLedger.html#a96f776cc5d854beb99c0989adf3b958f',1,'RouteOwnedLedger']]],
+  ['from_5fdict_77',['from_dict',['../classGaussianSplatting_1_1GaussianAnimationStateMachine.html#a3190e71302ccb3e8952a36dc99139efe',1,'GaussianSplatting::GaussianAnimationStateMachine']]],
+  ['from_5fdoubles_78',['from_doubles',['../structgs__world__frame_1_1PreciseCoord.html#a506a1c14800afe2f049706a3cf2453a3',1,'gs_world_frame::PreciseCoord']]],
+  ['from_5fframe_5ftransform_79',['from_frame_transform',['../structgs__world__frame_1_1PrecisePlacement.html#aa75ca2d5711534cf26f67dabf90ca2b6',1,'gs_world_frame::PrecisePlacement']]],
+  ['from_5fproject_5fsettings_80',['from_project_settings',['../structGPUSorterFactory_1_1AutoThresholds.html#a53938b0fe2542208bdc66a945b1c1f7b',1,'GPUSorterFactory::AutoThresholds']]],
+  ['from_5fsettings_81',['from_settings',['../structSortKeyConfig.html#afe1ef7fc2068de8de52027dc696b52eb',1,'SortKeyConfig']]],
+  ['from_5fstring_82',['from_string',['../structAssetID.html#a5d4bce3183591a5a3cf019f24cd6e34d',1,'AssetID']]],
+  ['from_5ftree_5fcell_5fcenter_83',['from_tree_cell_center',['../structgs__world__frame_1_1PreciseCoord.html#a376ee7b751bfa0a170ba05d4d6473252',1,'gs_world_frame::PreciseCoord']]]
 ];

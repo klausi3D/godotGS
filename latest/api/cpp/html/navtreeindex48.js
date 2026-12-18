@@ -1,5 +1,11 @@
 var NAVTREEINDEX48 =
 {
+"structGaussianSplatting_1_1TileBufferResizePlan.html#a6f20c83bf7e89b5adddbea2b993d587b":[1,0,9,55,0],
+"structGaussianSplatting_1_1TileBufferResizePlan.html#ae8f4d104be6d1f351ba88d357c244068":[0,0,12,56,1],
+"structGaussianSplatting_1_1TileBufferResizePlan.html#ae8f4d104be6d1f351ba88d357c244068":[1,0,9,55,1],
+"structGaussianSplatting_1_1TileBufferShrinkPolicy.html":[0,0,12,55],
+"structGaussianSplatting_1_1TileBufferShrinkPolicy.html":[1,0,9,54],
+"structGaussianSplatting_1_1TileBufferShrinkPolicy.html#ab84b84bf6a5963756a872f756413341d":[0,0,12,55,0],
 "structGaussianSplatting_1_1TileBufferShrinkPolicy.html#ab84b84bf6a5963756a872f756413341d":[1,0,9,54,0],
 "structGaussianSplatting_1_1TileBufferShrinkPolicy.html#acc782f044ab4768bb3084f751d153461":[0,0,12,55,1],
 "structGaussianSplatting_1_1TileBufferShrinkPolicy.html#acc782f044ab4768bb3084f751d153461":[1,0,9,54,1],
@@ -243,11 +249,5 @@ var NAVTREEINDEX48 =
 "structGaussianSplatting_1_1TileGlobalSortResources.html#a04a9f28bb8b666d5d60ffce723a77570":[1,0,9,61,11],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#a0533779e41aad4059581f50beae71142":[0,0,12,62,12],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#a0533779e41aad4059581f50beae71142":[1,0,9,61,12],
-"structGaussianSplatting_1_1TileGlobalSortResources.html#a061160aba2c23d4aa4ffce7a61bc8542":[0,0,12,62,24],
-"structGaussianSplatting_1_1TileGlobalSortResources.html#a061160aba2c23d4aa4ffce7a61bc8542":[1,0,9,61,24],
-"structGaussianSplatting_1_1TileGlobalSortResources.html#a0b79beab1891a0385e8f45b8edc6714f":[0,0,12,62,45],
-"structGaussianSplatting_1_1TileGlobalSortResources.html#a0b79beab1891a0385e8f45b8edc6714f":[1,0,9,61,45],
-"structGaussianSplatting_1_1TileGlobalSortResources.html#a0e0e4afcf578e43be91c42531084b7e0":[0,0,12,62,47],
-"structGaussianSplatting_1_1TileGlobalSortResources.html#a0e0e4afcf578e43be91c42531084b7e0":[1,0,9,61,47],
-"structGaussianSplatting_1_1TileGlobalSortResources.html#a0f872e2add993e85cf4f9c7fe01022af":[0,0,12,62,13]
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a061160aba2c23d4aa4ffce7a61bc8542":[0,0,12,62,24]
 };

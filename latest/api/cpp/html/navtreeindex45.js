@@ -1,5 +1,11 @@
 var NAVTREEINDEX45 =
 {
+"structGaussianSplatting_1_1AnimationTrack.html#a77b8f798e1b90254249c71b3bb4f7381":[1,0,9,3,4],
+"structGaussianSplatting_1_1AnimationTrack.html#ab65cc0ff577923089f2c6abe703b258d":[0,0,12,4,3],
+"structGaussianSplatting_1_1AnimationTrack.html#ab65cc0ff577923089f2c6abe703b258d":[1,0,9,3,3],
+"structGaussianSplatting_1_1AnimationTrack.html#ab6e1e0c9c5344760905c2776a5c31af9":[0,0,12,4,1],
+"structGaussianSplatting_1_1AnimationTrack.html#ab6e1e0c9c5344760905c2776a5c31af9":[1,0,9,3,1],
+"structGaussianSplatting_1_1AssetReference.html":[0,0,12,22],
 "structGaussianSplatting_1_1AssetReference.html":[1,0,9,21],
 "structGaussianSplatting_1_1AssetReference.html#a0ca5c5dbe11da5b16557721e3a06eddc":[0,0,12,22,3],
 "structGaussianSplatting_1_1AssetReference.html#a0ca5c5dbe11da5b16557721e3a06eddc":[1,0,9,21,3],
@@ -243,11 +249,5 @@ var NAVTREEINDEX45 =
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a3c5cffd793871dee0fca7b131f9bee80":[1,0,9,14,0],
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a472e1f0c4893be99e00a708fda86aec6":[0,0,12,15,15],
 "structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a472e1f0c4893be99e00a708fda86aec6":[1,0,9,14,15],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a4f801088e433667d145840caac00ef62":[0,0,12,15,17],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a4f801088e433667d145840caac00ef62":[1,0,9,14,17],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a5c0538cd6afb6d506d13a0537af6d3f2":[0,0,12,15,12],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a5c0538cd6afb6d506d13a0537af6d3f2":[1,0,9,14,12],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a6cc9d1c0cbd1af368623b5802aafb825":[0,0,12,15,4],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a6cc9d1c0cbd1af368623b5802aafb825":[1,0,9,14,4],
-"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a6fd3427dbb304cddf5bce7ca7d0a5802":[0,0,12,15,16]
+"structGaussianSplatting_1_1GaussianSplatStreamingConfig.html#a4f801088e433667d145840caac00ef62":[0,0,12,15,17]
 };

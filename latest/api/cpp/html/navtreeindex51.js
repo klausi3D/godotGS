@@ -1,5 +1,11 @@
 var NAVTREEINDEX51 =
 {
+"structGaussianSplatting_1_1TileRenderParams.html#aa9a425564eb2c592d632edc900ca8ac7":[1,0,9,84,98],
+"structGaussianSplatting_1_1TileRenderParams.html#aae2784c3276d039952350ab03c860762":[0,0,12,85,51],
+"structGaussianSplatting_1_1TileRenderParams.html#aae2784c3276d039952350ab03c860762":[1,0,9,84,51],
+"structGaussianSplatting_1_1TileRenderParams.html#ab23391e37162f28a5f4df6a5fb770c18":[0,0,12,85,123],
+"structGaussianSplatting_1_1TileRenderParams.html#ab23391e37162f28a5f4df6a5fb770c18":[1,0,9,84,123],
+"structGaussianSplatting_1_1TileRenderParams.html#ab2cef55da8f374ac6ba05837576c7814":[0,0,12,85,33],
 "structGaussianSplatting_1_1TileRenderParams.html#ab2cef55da8f374ac6ba05837576c7814":[1,0,9,84,33],
 "structGaussianSplatting_1_1TileRenderParams.html#ab3a841acdf1a1a81db3027124e3e8596":[0,0,12,85,43],
 "structGaussianSplatting_1_1TileRenderParams.html#ab3a841acdf1a1a81db3027124e3e8596":[1,0,9,84,43],
@@ -243,11 +249,5 @@ var NAVTREEINDEX51 =
 "structGaussianSplatting_1_1TileRenderTargets.html#ae9bb7bb7014f1ae126147ff16f6a5ecd":[1,0,9,57,10],
 "structGaussianSplatting_1_1TileRenderTargets.html#aeafd3cdff173c3920a750d939f368ce6":[0,0,12,58,21],
 "structGaussianSplatting_1_1TileRenderTargets.html#aeafd3cdff173c3920a750d939f368ce6":[1,0,9,57,21],
-"structGaussianSplatting_1_1TileRenderTargets.html#af04747c796dfdaa6524b48fd71e11853":[0,0,12,58,11],
-"structGaussianSplatting_1_1TileRenderTargets.html#af04747c796dfdaa6524b48fd71e11853":[1,0,9,57,11],
-"structGaussianSplatting_1_1TileResourceController.html":[0,0,12,59],
-"structGaussianSplatting_1_1TileResourceController.html":[1,0,9,58],
-"structGaussianSplatting_1_1TileResourceController.html#a113687f02bdb5970c51fcfbad46e1da3":[0,0,12,59,13],
-"structGaussianSplatting_1_1TileResourceController.html#a113687f02bdb5970c51fcfbad46e1da3":[1,0,9,58,13],
-"structGaussianSplatting_1_1TileResourceController.html#a1cffc9ce33f16c39242038d8298f5d21":[0,0,12,59,7]
+"structGaussianSplatting_1_1TileRenderTargets.html#af04747c796dfdaa6524b48fd71e11853":[0,0,12,58,11]
 };

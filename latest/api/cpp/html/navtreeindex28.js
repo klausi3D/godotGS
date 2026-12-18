@@ -1,5 +1,11 @@
 var NAVTREEINDEX28 =
 {
+"namespacegs__logger.html#adff94b27f1e0dab276953e7026874590":[0,0,38,9],
+"namespacegs__logger.html#af6d0de58a88d02f957c610a1f9cb9584":[0,0,38,12],
+"namespacegs__logger_1_1test.html":[0,0,38,0],
+"namespacegs__logger_1_1test.html#a18bc8b1a91ca2602d82a38f549212841":[0,0,38,0,0],
+"namespacegs__logger_1_1test.html#a61ee5803a21774d422153c243f568b36":[0,0,38,0,3],
+"namespacegs__logger_1_1test.html#aa9442aee00ad51032642c1ab29324e09":[0,0,38,0,1],
 "namespacegs__logger_1_1test.html#ace28493382b3550a24b629002a893a96":[0,0,38,0,2],
 "namespacegs__low__pass.html":[0,0,39],
 "namespacegs__low__pass.html#a25ab458cda118374b36a05da6c59381b":[0,0,39,3],
@@ -243,11 +249,5 @@ var NAVTREEINDEX28 =
 "namespacemembers_func_n.html":[0,1,1,12],
 "namespacemembers_func_o.html":[0,1,1,13],
 "namespacemembers_func_p.html":[0,1,1,14],
-"namespacemembers_func_q.html":[0,1,1,15],
-"namespacemembers_func_r.html":[0,1,1,16],
-"namespacemembers_func_s.html":[0,1,1,17],
-"namespacemembers_func_t.html":[0,1,1,18],
-"namespacemembers_func_u.html":[0,1,1,19],
-"namespacemembers_func_v.html":[0,1,1,20],
-"namespacemembers_func_w.html":[0,1,1,21]
+"namespacemembers_func_q.html":[0,1,1,15]
 };

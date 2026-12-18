@@ -1,5 +1,9 @@
 var NAVTREEINDEX23 =
 {
+"gpu__debug__utils_8h.html#a4d79b14a4948827433cfa03ab0c52e7f":[2,0,0,0,12,16,10],
+"gpu__debug__utils_8h.html#a5b698cb33bed25b8f761ec6d5849cb73":[2,0,0,0,12,16,11],
+"gpu__debug__utils_8h.html#a85b024ab67c4dad22eb7bba83d6c232c":[2,0,0,0,12,16,7],
+"gpu__debug__utils_8h.html#a928574e2ccf891f56e51c7680da443a2":[2,0,0,0,12,16,4],
 "gpu__debug__utils_8h.html#a94457c0d34f028df470f40954008c4b0":[2,0,0,0,12,16,9],
 "gpu__debug__utils_8h.html#adb9acf7d5c82581a3a29cfc6916ab4be":[2,0,0,0,12,16,3],
 "gpu__debug__utils_8h.html#ae09a453a42299f23248991e59d2e2152":[2,0,0,0,12,16,8],
@@ -245,9 +249,5 @@ var NAVTREEINDEX23 =
 "hlod__runtime__selection_8cpp.html":[2,0,0,0,7,14],
 "hlod__runtime__selection_8h.html":[2,0,0,0,7,15],
 "hlod__runtime__selection_8h_source.html":[2,0,0,0,7,15],
-"hlod__shadow__caster__plan_8h.html":[2,0,0,0,12,49],
-"hlod__shadow__caster__plan_8h_source.html":[2,0,0,0,12,49],
-"hlod__shadow__face__cull_8h.html":[2,0,0,0,12,50],
-"hlod__shadow__face__cull_8h_source.html":[2,0,0,0,12,50],
-"hlod__shadow__light__view_8h.html":[2,0,0,0,12,51]
+"hlod__shadow__caster__plan_8h.html":[2,0,0,0,12,49]
 };

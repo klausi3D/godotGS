@@ -1,5 +1,11 @@
 var NAVTREEINDEX31 =
 {
+"structAssetDependencyManager_1_1DependencyStats.html#a303719292aebd4f1360bb4811cb02c9b":[1,0,49,0,2],
+"structAssetDependencyManager_1_1DependencyStats.html#a4a342f5181984b704d4ec9ee4621830a":[1,0,49,0,0],
+"structAssetDependencyManager_1_1DependencyStats.html#a5bb8b81f485dbd2b2e13ed1097928ac9":[1,0,49,0,1],
+"structAssetDependencyManager_1_1DependencyStats.html#aac8c21d1587c7433f83f7a9528ce1756":[1,0,49,0,5],
+"structAssetDependencyManager_1_1DependencyStats.html#ab1cf3bf3c836d3e18ee211c361976a4c":[1,0,49,0,4],
+"structAssetDependencyManager_1_1DependencyStats.html#ae6c8b9f741f75723c722a72001021d4f":[1,0,49,0,3],
 "structAssetID.html":[1,0,50],
 "structAssetID.html#a173f56440085115ae5ccbf794f7cef01":[1,0,50,0],
 "structAssetID.html#a54e58807d8abef66bcf094cf034d6645":[1,0,50,3],
@@ -243,11 +249,5 @@ var NAVTREEINDEX31 =
 "structDeviceVramLedger_1_1Snapshot.html#a33fbe7814fa383ff79bd05c94ec36272":[1,0,81,1,3],
 "structDeviceVramLedger_1_1Snapshot.html#a383d03a7edf0544f0edf1d2f9fd42bdc":[1,0,81,1,7],
 "structDeviceVramLedger_1_1Snapshot.html#a39b4249fd9a029f8fc4dfd3b9690d728":[1,0,81,1,6],
-"structDeviceVramLedger_1_1Snapshot.html#a43fe00455e0b24e1c131bf91c4b6a935":[1,0,81,1,11],
-"structDeviceVramLedger_1_1Snapshot.html#a536ad61d9cf668422aaf4b1fa29da1f9":[1,0,81,1,10],
-"structDeviceVramLedger_1_1Snapshot.html#a54d8aabb5f29b47bf0b379d2b4fd51ad":[1,0,81,1,2],
-"structDeviceVramLedger_1_1Snapshot.html#a5505e2759be05b40d7955ad229d46d70":[1,0,81,1,8],
-"structDeviceVramLedger_1_1Snapshot.html#a55311de4043e11ee707a648bbd2d8a8e":[1,0,81,1,5],
-"structDeviceVramLedger_1_1Snapshot.html#a55c0064a37a97a1ba7093c791a9530dc":[1,0,81,1,0],
-"structDeviceVramLedger_1_1Snapshot.html#a5ab60043cac51eeb8d2fe4f121c401e0":[1,0,81,1,9]
+"structDeviceVramLedger_1_1Snapshot.html#a43fe00455e0b24e1c131bf91c4b6a935":[1,0,81,1,11]
 };

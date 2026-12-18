@@ -789,7 +789,7 @@ var searchData=
   ['retired_5fupload_5fbytes_5fthis_5fframe_786',['retired_upload_bytes_this_frame',['../structGaussianStreamingTypes_1_1BudgetState.html#a9148c2c6fccbaf40dc6e1bc7eb06757b',1,'GaussianStreamingTypes::BudgetState']]],
   ['retired_5fupload_5fslots_5fthis_5fframe_787',['retired_upload_slots_this_frame',['../structGaussianStreamingTypes_1_1BudgetState.html#a4b847d54e81d9a0cffaf35c3ae2fdc51',1,'GaussianStreamingTypes::BudgetState']]],
   ['retirement_5fwait_788',['RETIREMENT_WAIT',['../classgs__hlod__runtime_1_1NodeResidency.html#accab8cb3285bdc0f1c363710383601e7aca080e639562a9f9f71d1833f20722b9',1,'gs_hlod_runtime::NodeResidency::RETIREMENT_WAIT'],['../classNodeResidency.html#accab8cb3285bdc0f1c363710383601e7aca080e639562a9f9f71d1833f20722b9',1,'NodeResidency::RETIREMENT_WAIT']]],
-  ['retiring_5fbytes_789',['retiring_bytes',['../classRouteOwnedLedger.html#ac95a7a18599ba8e2a797e9b396d5a1b3',1,'RouteOwnedLedger']]],
+  ['retiring_5fbytes_789',['retiring_bytes',['../classRouteOwnedLedger.html#ac95a7a18599ba8e2a797e9b396d5a1b3',1,'RouteOwnedLedger::retiring_bytes() const'],['../classRouteOwnedLedger.html#a427dacb89d3fc7f5dbb22f05d922228c',1,'RouteOwnedLedger::retiring_bytes(Source p_source) const']]],
   ['retry_790',['RETRY',['../namespacegs__hlod__route__policy.html#aa0c3d49da81fc76673561d04d28814cdac0cc02c3b3d55abb7bfb49ddbb4866c8',1,'gs_hlod_route_policy']]],
   ['retry_791',['retry',['../structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html#ad5c064388924ee2661dcc4286d7a473f',1,'GaussianSplatRenderer::HlodObjectsOnlyRequest']]],
   ['retry_5fafter_5fframe_792',['retry_after_frame',['../structGaussianStreamingTypes_1_1StreamingChunk.html#af8c73ec4965b7117e41122ecea11d529',1,'GaussianStreamingTypes::StreamingChunk']]],

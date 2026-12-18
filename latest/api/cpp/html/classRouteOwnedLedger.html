@@ -119,6 +119,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a0c1f3de7811ae8d4a35e560f9c170a75" id="r_a0c1f3de7811ae8d4a35e560f9c170a75"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0c1f3de7811ae8d4a35e560f9c170a75">live_bytes</a> (<a class="el" href="#a4d41db27bbf71ecc41845338291fd22c">Source</a> p_source) const</td></tr>
 <tr class="memitem:adbc632fdb4c917a115f1c850933b1925" id="r_adbc632fdb4c917a115f1c850933b1925"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adbc632fdb4c917a115f1c850933b1925">peak_live_bytes</a> (<a class="el" href="#a4d41db27bbf71ecc41845338291fd22c">Source</a> p_source) const</td></tr>
 <tr class="memitem:ac95a7a18599ba8e2a797e9b396d5a1b3" id="r_ac95a7a18599ba8e2a797e9b396d5a1b3"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac95a7a18599ba8e2a797e9b396d5a1b3">retiring_bytes</a> () const</td></tr>
+<tr class="memitem:a427dacb89d3fc7f5dbb22f05d922228c" id="r_a427dacb89d3fc7f5dbb22f05d922228c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a427dacb89d3fc7f5dbb22f05d922228c">retiring_bytes</a> (<a class="el" href="#a4d41db27bbf71ecc41845338291fd22c">Source</a> p_source) const</td></tr>
+<tr class="memitem:a96f776cc5d854beb99c0989adf3b958f" id="r_a96f776cc5d854beb99c0989adf3b958f"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a96f776cc5d854beb99c0989adf3b958f">freed_bytes</a> (<a class="el" href="#a4d41db27bbf71ecc41845338291fd22c">Source</a> p_source) const</td></tr>
 <tr class="memitem:ae5d35a91ffa580924e2bce6a96b8b734" id="r_ae5d35a91ffa580924e2bce6a96b8b734"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae5d35a91ffa580924e2bce6a96b8b734">total</a> () const</td></tr>
 <tr class="memitem:a4e2a69f87cd72087dd7a08835327a19b" id="r_a4e2a69f87cd72087dd7a08835327a19b"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4e2a69f87cd72087dd7a08835327a19b">sample</a> (uint64_t p_device_bytes)</td></tr>
 <tr class="memitem:abae202b92f6b7fb5779a40ac900cfa8c" id="r_abae202b92f6b7fb5779a40ac900cfa8c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abae202b92f6b7fb5779a40ac900cfa8c">peak_bytes</a> () const</td></tr>
@@ -220,6 +222,31 @@ Static Public Attributes</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_frame_delay</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a96f776cc5d854beb99c0989adf3b958f" name="a96f776cc5d854beb99c0989adf3b958f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a96f776cc5d854beb99c0989adf3b958f">&#9670;&#160;</a></span>freed_bytes()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t RouteOwnedLedger::freed_bytes </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#a4d41db27bbf71ecc41845338291fd22c">Source</a></td>          <td class="paramname"><span class="paramname"><em>p_source</em></span></td><td>)</td>
+          <td> const</td>
         </tr>
       </table>
   </td>
@@ -509,7 +536,7 @@ Static Public Attributes</h2></td></tr>
 </div>
 </div>
 <a id="ac95a7a18599ba8e2a797e9b396d5a1b3" name="ac95a7a18599ba8e2a797e9b396d5a1b3"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ac95a7a18599ba8e2a797e9b396d5a1b3">&#9670;&#160;</a></span>retiring_bytes()</h2>
+<h2 class="memtitle"><span class="permalink"><a href="#ac95a7a18599ba8e2a797e9b396d5a1b3">&#9670;&#160;</a></span>retiring_bytes() <span class="overload">[1/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -521,6 +548,31 @@ Static Public Attributes</h2></td></tr>
           <td class="memname">uint64_t RouteOwnedLedger::retiring_bytes </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a427dacb89d3fc7f5dbb22f05d922228c" name="a427dacb89d3fc7f5dbb22f05d922228c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a427dacb89d3fc7f5dbb22f05d922228c">&#9670;&#160;</a></span>retiring_bytes() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t RouteOwnedLedger::retiring_bytes </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#a4d41db27bbf71ecc41845338291fd22c">Source</a></td>          <td class="paramname"><span class="paramname"><em>p_source</em></span></td><td>)</td>
           <td> const</td>
         </tr>
       </table>

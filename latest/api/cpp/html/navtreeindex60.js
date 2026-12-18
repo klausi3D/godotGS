@@ -1,5 +1,11 @@
 var NAVTREEINDEX60 =
 {
+"structRenderStreamingOrchestrator_1_1VisibleLODSelection.html#a6c0bdfacde275046eed90a22ab3575d2":[1,0,245,0,3],
+"structRenderStreamingOrchestrator_1_1VisibleLODSelection.html#ae5824f6150e20ddd78fa3ffccdd196fe":[1,0,245,0,2],
+"structRenderStreamingOrchestrator_1_1VisibleLODSelection.html#ae7d89437cfba05cf753891adac59f5f4":[1,0,245,0,1],
+"structRenderingError_1_1Code.html":[1,0,237,0],
+"structRenderingError_1_1Code.html#a9c6e8283acdb42735319543fce8c61a3":[1,0,237,0,2],
+"structRenderingError_1_1Code.html#ab78a8289314fba35fa9181606e52fa89":[1,0,237,0,1],
 "structRenderingError_1_1Code.html#abf2b704edbe59e91387f20352fd4bbbb":[1,0,237,0,0],
 "structResidencyBudgetController_1_1AdmissionContext.html":[1,0,248,2],
 "structResidencyBudgetController_1_1AdmissionContext.html#a13892d5777e9f697b20d37d47a744816":[1,0,248,2,8],
@@ -243,11 +249,5 @@ var NAVTREEINDEX60 =
 "structStreamingChunkBakeRecord.html#a94f84f328cd9dfee330c3c964f1d6b6b":[1,0,288,3],
 "structStreamingChunkBakeRecord.html#ab58cbca42c151f6587952465b6231031":[1,0,288,1],
 "structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html":[1,0,289,0],
-"structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html#a279cf6d52aad4b85991b69ef450c5b0f":[1,0,289,0,2],
-"structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html#a2a48aa81dc1aff14d8374d57e5f70f84":[1,0,289,0,3],
-"structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html#a32932d7b28f669a3def486416e2f7c0b":[1,0,289,0,0],
-"structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html#a3e9d69508930092a834e0b98ac04dccd":[1,0,289,0,1],
-"structStreamingGlobalAtlasRegistry_1_1ChunkMetaUploadPlan.html":[1,0,290,0],
-"structStreamingGlobalAtlasRegistry_1_1ChunkMetaUploadPlan.html#a32aa1be6c6e23146cf217f6d087e62b0":[1,0,290,0,1],
-"structStreamingGlobalAtlasRegistry_1_1ChunkMetaUploadPlan.html#a33a335cfb9b6db5b59f293c1dea6ccb7":[1,0,290,0,0]
+"structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html#a279cf6d52aad4b85991b69ef450c5b0f":[1,0,289,0,2]
 };

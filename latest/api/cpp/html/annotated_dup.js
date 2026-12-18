@@ -284,6 +284,7 @@ var annotated_dup =
       [ "InstanceAsset", "structgs__hlod__bundle_1_1InstanceAsset.html", "structgs__hlod__bundle_1_1InstanceAsset" ],
       [ "InstanceRegion", "structgs__hlod__bundle_1_1InstanceRegion.html", "structgs__hlod__bundle_1_1InstanceRegion" ],
       [ "OverlapWorldNeed", "structgs__hlod__bundle_1_1OverlapWorldNeed.html", "structgs__hlod__bundle_1_1OverlapWorldNeed" ],
+      [ "WorldOverlapGrowthPlan", "structgs__hlod__bundle_1_1WorldOverlapGrowthPlan.html", "structgs__hlod__bundle_1_1WorldOverlapGrowthPlan" ],
       [ "ObjectDemand", "structgs__hlod__bundle_1_1ObjectDemand.html", "structgs__hlod__bundle_1_1ObjectDemand" ],
       [ "ObjectShare", "structgs__hlod__bundle_1_1ObjectShare.html", "structgs__hlod__bundle_1_1ObjectShare" ],
       [ "Admission", "structgs__hlod__bundle_1_1Admission.html", "structgs__hlod__bundle_1_1Admission" ]

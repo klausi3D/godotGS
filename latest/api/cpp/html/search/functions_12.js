@@ -268,7 +268,7 @@ var searchData=
   ['retire_5fbytes_265',['retire_bytes',['../classRouteOwnedLedger.html#ac4fa0a6a3911ab4d25c70d33bbe74648',1,'RouteOwnedLedger']]],
   ['retire_5fexpired_266',['retire_expired',['../classRouteOwnedLedger.html#afa6c4c15ed4be21ff3a2cac725240837',1,'RouteOwnedLedger']]],
   ['retire_5flight_5fviews_267',['retire_light_views',['../classRenderFrameContextManager.html#ace45fa50af09ab3bae798a9336b38b8d',1,'RenderFrameContextManager']]],
-  ['retiring_5fbytes_268',['retiring_bytes',['../classRouteOwnedLedger.html#ac95a7a18599ba8e2a797e9b396d5a1b3',1,'RouteOwnedLedger']]],
+  ['retiring_5fbytes_268',['retiring_bytes',['../classRouteOwnedLedger.html#ac95a7a18599ba8e2a797e9b396d5a1b3',1,'RouteOwnedLedger::retiring_bytes() const'],['../classRouteOwnedLedger.html#a427dacb89d3fc7f5dbb22f05d922228c',1,'RouteOwnedLedger::retiring_bytes(Source p_source) const']]],
   ['revert_5fruntime_5fchanges_269',['revert_runtime_changes',['../classGaussianData.html#a77b035d0293cda2752865c2b6b97b9fb',1,'GaussianData']]],
   ['revert_5fto_5fversion_270',['revert_to_version',['../classAssetDependencyManager.html#a2a6b7f55adda60038b64b68236cdd86e',1,'AssetDependencyManager']]],
   ['revision_271',['revision',['../classGSRegionOverrideBuffer.html#adb8ec1dd9e55fa73e1a0a5601d58be5c',1,'GSRegionOverrideBuffer']]],

@@ -205,6 +205,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a08c80a70771f43b03470086bdb26392f" id="r_a08c80a70771f43b03470086bdb26392f"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a08c80a70771f43b03470086bdb26392f">get_hlod_overlap_sort_workgroup_size</a> () const</td></tr>
 <tr class="memitem:a98b6e68c73eaae9deab42e2ef6dbf180" id="r_a98b6e68c73eaae9deab42e2ef6dbf180"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a98b6e68c73eaae9deab42e2ef6dbf180">estimate_hlod_texture_bytes_for_viewport</a> (const Vector2i &amp;p_viewport) const</td></tr>
 <tr class="memitem:a0bfc49ff07d9ba50e2bf839403b3fcb3" id="r_a0bfc49ff07d9ba50e2bf839403b3fcb3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0bfc49ff07d9ba50e2bf839403b3fcb3">grow_hlod_overlap_storage</a> (uint64_t p_headroom)</td></tr>
+<tr class="memitem:af69c42238b2229b2c27c8eb85bf69621" id="r_af69c42238b2229b2c27c8eb85bf69621"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af69c42238b2229b2c27c8eb85bf69621">get_hlod_overlap_overflow_request</a> () const</td></tr>
+<tr class="memitem:a8f6736c48ced973269c8f3698ed7b6d7" id="r_a8f6736c48ced973269c8f3698ed7b6d7"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8f6736c48ced973269c8f3698ed7b6d7">settle_hlod_overlap_overflow</a> ()</td></tr>
 <tr class="memitem:a1469aaa3360306fc7c2b071f09792281" id="r_a1469aaa3360306fc7c2b071f09792281"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a0c4350df501a8c4025db1617b0d23464">HlodOverlapGrowth</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1469aaa3360306fc7c2b071f09792281">ensure_hlod_overlap_capacity</a> (uint32_t p_records, uint32_t p_padded_records, uint64_t p_headroom)</td></tr>
 <tr class="memitem:a6136e9f15e454651d1038dc5debcd1cc" id="r_a6136e9f15e454651d1038dc5debcd1cc"><td class="memItemLeft" align="right" valign="top">int&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6136e9f15e454651d1038dc5debcd1cc">get_tile_size</a> () const</td></tr>
 <tr class="memitem:a3d7f7a7783808097bc1a091c923be3bf" id="r_a3d7f7a7783808097bc1a091c923be3bf"><td class="memItemLeft" align="right" valign="top">Vector2i&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3d7f7a7783808097bc1a091c923be3bf">get_tile_grid_size</a> () const</td></tr>
@@ -1704,6 +1706,23 @@ Friends</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t TileRenderer::get_hlod_overlap_bytes_per_record </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="af69c42238b2229b2c27c8eb85bf69621" name="af69c42238b2229b2c27c8eb85bf69621"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af69c42238b2229b2c27c8eb85bf69621">&#9670;&#160;</a></span>get_hlod_overlap_overflow_request()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t TileRenderer::get_hlod_overlap_overflow_request </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>
@@ -4693,6 +4712,23 @@ Friends</h2></td></tr>
           <td class="memname">void TileRenderer::set_resolve_use_texel_fetch </td>
           <td>(</td>
           <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_enabled</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a8f6736c48ced973269c8f3698ed7b6d7" name="a8f6736c48ced973269c8f3698ed7b6d7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8f6736c48ced973269c8f3698ed7b6d7">&#9670;&#160;</a></span>settle_hlod_overlap_overflow()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void TileRenderer::settle_hlod_overlap_overflow </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>

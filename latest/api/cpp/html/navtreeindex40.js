@@ -1,5 +1,11 @@
 var NAVTREEINDEX40 =
 {
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#ae9d66983295dd98797184d93838421aa":[1,0,5,2,81],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#aea262e1398da4d3447651b2854fac0ae":[0,0,6,2,27],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#aea262e1398da4d3447651b2854fac0ae":[1,0,5,2,27],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#aec8023ac81cb9b9eddc2f6b74b36b1bc":[0,0,6,2,18],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#aec8023ac81cb9b9eddc2f6b74b36b1bc":[1,0,5,2,18],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#aed20798ee7ce8d3680534c453dafb501":[0,0,6,2,2],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#aed20798ee7ce8d3680534c453dafb501":[1,0,5,2,2],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#aed44686615bff1d01f2b9a42fbc872f8":[0,0,6,2,69],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#aed44686615bff1d01f2b9a42fbc872f8":[1,0,5,2,69],
@@ -243,11 +249,5 @@ var NAVTREEINDEX40 =
 "structGaussianRenderPipeline_1_1RenderRouteDecision.html#ad208392e2b704120a95bea9e59fae66d":[1,0,6,1,0],
 "structGaussianRenderPipeline_1_1SortStageOutput.html":[0,0,7,4],
 "structGaussianRenderPipeline_1_1SortStageOutput.html":[1,0,6,4],
-"structGaussianRenderPipeline_1_1SortStageOutput.html#a1fac2e0a24ecb3c3884da2786c847b55":[0,0,7,4,2],
-"structGaussianRenderPipeline_1_1SortStageOutput.html#a1fac2e0a24ecb3c3884da2786c847b55":[1,0,6,4,2],
-"structGaussianRenderPipeline_1_1SortStageOutput.html#a55608a14b9333c8f511fca5fa5afb71a":[0,0,7,4,6],
-"structGaussianRenderPipeline_1_1SortStageOutput.html#a55608a14b9333c8f511fca5fa5afb71a":[1,0,6,4,6],
-"structGaussianRenderPipeline_1_1SortStageOutput.html#a85c94d7bfa043eafe70b54d6e6922190":[0,0,7,4,1],
-"structGaussianRenderPipeline_1_1SortStageOutput.html#a85c94d7bfa043eafe70b54d6e6922190":[1,0,6,4,1],
-"structGaussianRenderPipeline_1_1SortStageOutput.html#a8a86f0143ddc7be083dd927f5ed45e32":[0,0,7,4,5]
+"structGaussianRenderPipeline_1_1SortStageOutput.html#a1fac2e0a24ecb3c3884da2786c847b55":[0,0,7,4,2]
 };

@@ -13,6 +13,7 @@ var classRouteOwnedLedger =
     ] ],
     [ "clear", "classRouteOwnedLedger.html#a23754ed84eae7d90d09feb2260a8eb85", null ],
     [ "expire", "classRouteOwnedLedger.html#ab772977f7b585b96876af65baf26cab4", null ],
+    [ "freed_bytes", "classRouteOwnedLedger.html#a96f776cc5d854beb99c0989adf3b958f", null ],
     [ "live_bytes", "classRouteOwnedLedger.html#a60fa308c4a8c90540401178e170a2435", null ],
     [ "live_bytes", "classRouteOwnedLedger.html#a0c1f3de7811ae8d4a35e560f9c170a75", null ],
     [ "observe", "classRouteOwnedLedger.html#ab250ab05cc26680922ac04b4038d453b", null ],
@@ -23,6 +24,7 @@ var classRouteOwnedLedger =
     [ "reset_peak", "classRouteOwnedLedger.html#a5a68716e42e42dec2c0a04d9e73cf001", null ],
     [ "retire_bytes", "classRouteOwnedLedger.html#ac4fa0a6a3911ab4d25c70d33bbe74648", null ],
     [ "retiring_bytes", "classRouteOwnedLedger.html#ac95a7a18599ba8e2a797e9b396d5a1b3", null ],
+    [ "retiring_bytes", "classRouteOwnedLedger.html#a427dacb89d3fc7f5dbb22f05d922228c", null ],
     [ "sample", "classRouteOwnedLedger.html#a4e2a69f87cd72087dd7a08835327a19b", null ],
     [ "total", "classRouteOwnedLedger.html#ae5d35a91ffa580924e2bce6a96b8b734", null ]
 ];
