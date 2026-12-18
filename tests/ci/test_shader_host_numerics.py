@@ -1721,5 +1721,75 @@ class StableSplatIdentityTests(unittest.TestCase):
         self.assertIn("force_address_keying{ false }", control)
 
 
+class PerspectiveFocalNumerics(unittest.TestCase):
+    """#1745: a perspective view is refused for a focal length below one pixel, never for a narrow angle."""
+
+    TILE_SIZE = 16.0
+
+    @staticmethod
+    def condition_before(source, start, marker):
+        """The `if` condition whose block reaches `marker` first after `start`; comments and layout do not matter."""
+        code = re.sub(r"//[^\n]*|/\*.*?\*/", " ", source, flags=re.DOTALL)
+        code = code[code.index(start):]
+        opening = code.rindex("if (", 0, code.index(marker)) + len("if ")
+        depth = 0
+        for end in range(opening, len(code)):
+            depth += {"(": 1, ")": -1}.get(code[end], 0)
+            if depth == 0:
+                return " ".join(code[opening + 1:end].split())
+        raise AssertionError("unbalanced condition before " + marker)
+
+    @classmethod
+    def setUpClass(cls):
+        # Run the two production conditions themselves, so that any new limit in them is executed here.
+        shader = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        refusal = cls.condition_before(shader[shader.index("vec3 project_gaussian_2d("):],
+                                       "} else if", "GS_DEBUG_INCREMENT(focal_length_reject)")
+        cls.rejects = staticmethod(glsl.GlslProgram(
+            "bool rejects(float focal_x_abs, float focal_y_abs, vec2 viewport) { return "
+            + refusal.replace("params.viewport_size", "viewport") + "; }").fn("rejects"))
+        host = (SHADERS_DIR.parent / "renderer" / "tile_render_stages.cpp").read_text(encoding="utf-8")
+        warning = cls.condition_before(host, "const float focal_x_abs", "WARN_PRINT_ONCE(")
+        for cpp, shader_name in (("projection_gpu.columns[2][3]", "w_row"), ("params.viewport_size[0]", "viewport.x"),
+                                 ("params.viewport_size[1]", "viewport.y"), ("owner.get_tile_size()", "tile_size"),
+                                 ("Math::is_nan", "isnan"), ("Math::is_inf", "isinf"), ("Math::abs", "abs"),
+                                 ("MIN(", "min(")):
+            warning = warning.replace(cpp, shader_name)
+        warning = re.sub(r"(\d\.\d+)f", r"\1", warning)
+        cls.warns = staticmethod(glsl.GlslProgram(
+            "bool warns(float focal_x_abs, float focal_y_abs, vec2 viewport, float w_row, float tile_size) { return "
+            + warning + "; }").fn("warns"))
+
+    def check(self, x, y, width, height, refused):
+        viewport = glsl.Vec((float(width), float(height)))
+        self.assertEqual(bool(self.rejects(x, y, viewport)), refused)
+        # Every refused view is reported, except one smaller than a tile; a light view (w row 0) never is.
+        self.assertEqual(bool(self.warns(x, y, viewport, -1.0, self.TILE_SIZE)),
+                         refused and min(width, height) >= self.TILE_SIZE)
+        self.assertFalse(self.warns(x, y, viewport, 0.0, self.TILE_SIZE))
+
+    def test_only_a_focal_length_below_one_pixel_is_refused(self):
+        refused = []
+        for width, height in ((1, 1), (2, 2), (128, 128), (360, 640), (640, 360), (1920, 1080)):
+            for fov in (179, 178, 120, 75, 60, 28.5, 27.5, 20, 10, 5, 2, 1):
+                # KEEP_HEIGHT: fx = fy = height / (2*tan(fov/2)). Below 1 px the picture is
+                # refused: 128 px high from 178.21 degrees, 1080 px high from 179.89 degrees.
+                focal = height / (2 * math.tan(math.radians(fov) / 2))
+                with self.subTest(viewport=(width, height), fov=fov):
+                    self.check(focal, focal, width, height, focal < 1.0)
+                    self.check(focal, focal, height, width, focal < 1.0)  # KEEP_WIDTH
+                if focal < 1.0:
+                    refused.append((height, fov))
+        # The formula must put cases on both sides of the limit, or the sweep proves nothing about it.
+        self.assertIn((128, 179), refused)
+        self.assertNotIn((128, 178), refused)
+
+    def test_invalid_focals_are_refused_on_either_axis(self):
+        for invalid in (0.0, math.nan, math.inf):
+            with self.subTest(focal=invalid):
+                self.check(invalid, 100.0, 128, 128, True)
+                self.check(100.0, invalid, 128, 128, True)
+
+
 if __name__ == "__main__":
     unittest.main()

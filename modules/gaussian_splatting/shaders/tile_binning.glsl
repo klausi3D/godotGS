@@ -748,8 +748,9 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
             GS_DEBUG_INCREMENT(focal_length_reject);
             return vec3(0.0); // Invalid focal length
         }
-    } else if (focal_x_abs < 1.0 || focal_y_abs < 1.0 || focal_x_abs > params.viewport_size.x * 2.0 || focal_y_abs > params.viewport_size.y * 2.0) {
-        // Validate focal lengths are reasonable (use absolute values)
+    } else if (focal_x_abs < 1.0 || focal_y_abs < 1.0 || isnan(focal_x_abs) || isnan(focal_y_abs) || isinf(focal_x_abs) || isinf(focal_y_abs)) {
+        // Perspective focal = viewport / (2*tan(fov/2)): no upper ratio (#1745).
+        // Covariance finiteness, radius and tile-range checks below bound the work.
         GS_DEBUG_INCREMENT(focal_length_reject);
         return vec3(0.0); // Invalid focal length
     }

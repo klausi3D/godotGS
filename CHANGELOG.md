@@ -165,6 +165,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Splats vanished when the camera's view angle was below 28 degrees on either axis (zoom, scopes, narrow portrait windows). They are drawn now, and a perspective view that is refused for its focal length says so once (#1745).
 - Duplicated mike version/alias in docs deploy workflow
 - GDScript const compatibility in benchmark scripts
 - Missing `ColorGradingResource` include and `batches_completed` getter
