@@ -5944,10 +5944,11 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // Safe point for the overlap storage: the previous frames' measured overlap demand, before this frame's passes. It runs
     // before the per-view grid decision below, so that decision (and the seed) reads the grown capacity. Optional: only
     // from the headroom the mandatory allocations leave (an over-limit route grows nothing and is refused below).
-    if (tile->grow_hlod_overlap_storage(optional_headroom(mandatory_bytes))) {
-        if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return fallback("resource_ledger_unavailable"); }
-        state.device_vram_ledger.admit_device_bytes(route_bytes);
-    }
+    // #1709: this step and the two below only state what the storage must hold; it grows once, after the objects' step,
+    // to the largest of the three. Grown one step at a time, the storage was reallocated up to three times in one frame
+    // and every replaced allocation stayed on the device for the frame delay (191.8 MB beside 200 MB live in GS-COMBINED-1 B).
+    const uint64_t overlap_headroom = optional_headroom(mandatory_bytes);
+    const uint32_t measured_overlap = tile->get_hlod_overlap_overflow_request();
     // #1472, the same safe point: the storage is the cut's record budget, so a storage below the view's demand never
     // overflows; it holds the cut coarse. The last cut of this bundle named the record demand its cap alone refused
     // (below, after the selection): grow to it, with slack, else exactly. Optional like the growth above, clamped to the
@@ -5971,7 +5972,11 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     };
     uint32_t rf_records = rf_records_of();
     bool rf_bound_counted = false;
-    auto grow_overlap = [&](uint32_t p_exact, uint32_t p_padded, uint64_t p_headroom, uint64_t &r_growths) {
+    // The demand-driven requests (the world's cut, the objects' estimate): R_F bounds them, never the measured overflow.
+    uint32_t demand_exact = 0, demand_padded = 0;
+    uint32_t world_exact = 0, world_padded = 0; // The world's request alone: the fallback when the combined one does not fit.
+    bool world_demand_grows = false, objects_grow = false;
+    auto request_overlap = [&](uint32_t p_exact, uint32_t p_padded) {
         const uint64_t peak_world = state.hlod_snapshot.is_valid() ? uint64_t(state.hlod_snapshot->get_instance_id()) : 0u;
         if (state.hlod_overlap_demand_peak_snapshot != peak_world) {
             state.hlod_overlap_demand_peak_snapshot = peak_world;
@@ -5985,24 +5990,20 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 ++state.hlod_overlap_rf_bound_frames;
             }
             p_exact = rf_records;
-            if (tile->clamp_hlod_overlap_records(p_exact) <= tile->get_allocated_overlap_capacity()) { return true; }
+            if (tile->clamp_hlod_overlap_records(p_exact) <= tile->get_allocated_overlap_capacity()) { return false; }
         }
         p_padded = MIN(MAX(p_padded, p_exact), MAX(rf_records, p_exact));
-        const TileRenderer::HlodOverlapGrowth growth = tile->ensure_hlod_overlap_capacity(p_exact, p_padded, p_headroom);
-        if (growth == TileRenderer::HlodOverlapGrowth::GREW) { ++r_growths; }
-        if (growth == TileRenderer::HlodOverlapGrowth::ALLOCATION_FAILED) { ++state.hlod_overlap_growth_failures; }
-        if (growth == TileRenderer::HlodOverlapGrowth::HELD || growth == TileRenderer::HlodOverlapGrowth::REFUSED_HEADROOM) { return true; }
-        if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return false; }
-        state.device_vram_ledger.admit_device_bytes(route_bytes);
+        demand_exact = MAX(demand_exact, p_exact);
+        demand_padded = MAX(demand_padded, p_padded);
         return true;
     };
     if (state.hlod_world_overlap_demand_records != 0) {
         const uint32_t wanted = state.hlod_world_overlap_demand_build == state.hlod_bundle_builds ? state.hlod_world_overlap_demand_records : 0u;
         state.hlod_world_overlap_demand_records = 0;
-        const uint64_t headroom = optional_headroom(mandatory_bytes);
-        if (wanted != 0 && tile->clamp_hlod_overlap_records(wanted) > tile->get_allocated_overlap_capacity() &&
-                !grow_overlap(wanted, gs_hlod_bundle::world_demand_overlap_growth(wanted), headroom, state.hlod_world_overlap_growths)) {
-            return fallback("resource_ledger_unavailable");
+        if (wanted != 0 && tile->clamp_hlod_overlap_records(wanted) > tile->get_allocated_overlap_capacity()) {
+            world_demand_grows = request_overlap(wanted, gs_hlod_bundle::world_demand_overlap_growth(wanted));
+            world_exact = demand_exact;
+            world_padded = demand_padded;
         }
     }
     // PR1b: this view's visible node instances and their demand (ADR 4.5), computed here, at the same safe point, from
@@ -6057,20 +6058,59 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // The world's need is tracked apart from the storage (gs_hlod_bundle::world_overlap_need): the storage already
         // holds the objects' estimate of earlier frames, so it is not the world's need, and the requirement is absolute
         // (world need + this view's estimate, once). Unchanged content never grows it again.
-        const uint64_t world_need = gs_hlod_bundle::world_overlap_need(state.hlod_overlap_world_need, tile->get_allocated_overlap_capacity(),
+        // #1709: the world's steps above no longer grow the storage first, so a storage they will grow is read as the size
+        // they would have grown it to, slack included (as the grown storage was read before): the world's share of this
+        // frame's single growth, and the same final size as growing step by step.
+        const uint32_t world_storage = MAX(tile->get_allocated_overlap_capacity(),
+                tile->clamp_hlod_overlap_records(MAX(measured_overlap, demand_padded)));
+        const uint64_t world_need = gs_hlod_bundle::world_overlap_need(state.hlod_overlap_world_need, world_storage,
                 demands.is_empty() ? 0u : world_overlap_seed);
         world_record_need = double(world_need);
         if (!demands.is_empty()) {
             const uint32_t wanted = gs_hlod_bundle::world_plus_objects_overlap_records(world_need, demand_records);
-            // Optional: only what the outstanding mandatory allocations leave (see the ledger order above).
-            const uint64_t headroom = optional_headroom(mandatory_bytes);
             // Grow with slack (moving objects must not reallocate it on every small rise), else exactly to the requirement.
-            if (tile->clamp_hlod_overlap_records(wanted) > tile->get_allocated_overlap_capacity() &&
-                    !grow_overlap(wanted, gs_hlod_bundle::world_plus_objects_overlap_growth(world_need, demand_records), headroom,
-                            state.hlod_instance_overlap_growths)) {
-                return fallback("resource_ledger_unavailable");
+            if (tile->clamp_hlod_overlap_records(wanted) > tile->get_allocated_overlap_capacity()) {
+                objects_grow = request_overlap(wanted, gs_hlod_bundle::world_plus_objects_overlap_growth(world_need, demand_records));
             }
         }
+        // #1709: the one growth of this frame, to the largest request, with the largest slack. Optional: only what the
+        // outstanding mandatory allocations leave (see the ledger order above). The measured overflow is settled once the
+        // storage holds it, as before.
+        // When the combined request does not fit the headroom, a single one may, as each was tried on its own before: the
+        // larger of the world's demand and the measured overflow first, then the smaller. A refusal for headroom allocates
+        // nothing, so this is still at most one growth.
+        const uint32_t exact = MAX(measured_overlap, demand_exact);
+        if (exact != 0 && tile->clamp_hlod_overlap_records(exact) > tile->get_allocated_overlap_capacity()) {
+            TileRenderer::HlodOverlapGrowth growth = tile->ensure_hlod_overlap_capacity(exact, MAX(exact, demand_padded), overlap_headroom);
+            struct Single {
+                uint32_t exact, padded;
+                bool world;
+            };
+            Single singles[2] = { { world_exact, MAX(world_exact, world_padded), true }, { measured_overlap, measured_overlap, false } };
+            if (singles[1].exact > singles[0].exact) { SWAP(singles[0], singles[1]); }
+            bool counts_world = world_demand_grows, counts_objects = objects_grow;
+            for (const Single &single : singles) {
+                if (growth != TileRenderer::HlodOverlapGrowth::REFUSED_HEADROOM) { break; }
+                if (single.exact == 0 || single.exact == exact || tile->clamp_hlod_overlap_records(single.exact) <= tile->get_allocated_overlap_capacity()) {
+                    continue;
+                }
+                growth = tile->ensure_hlod_overlap_capacity(single.exact, single.padded, overlap_headroom);
+                counts_world = world_demand_grows && single.world;
+                counts_objects = false;
+            }
+            if (growth == TileRenderer::HlodOverlapGrowth::GREW) {
+                // Each counter counts the frames its own request grew the storage, as before; a growth both requested
+                // counts in both.
+                if (counts_world) { ++state.hlod_world_overlap_growths; }
+                if (counts_objects) { ++state.hlod_instance_overlap_growths; }
+            }
+            if (growth == TileRenderer::HlodOverlapGrowth::ALLOCATION_FAILED) { ++state.hlod_overlap_growth_failures; }
+            if (growth == TileRenderer::HlodOverlapGrowth::GREW || growth == TileRenderer::HlodOverlapGrowth::ALLOCATION_FAILED) {
+                if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return fallback("resource_ledger_unavailable"); }
+                state.device_vram_ledger.admit_device_bytes(route_bytes);
+            }
+        }
+        tile->settle_hlod_overlap_overflow();
         state.hlod_overlap_world_need.world_records = world_need;
         state.hlod_overlap_world_need.storage_records = tile->get_allocated_overlap_capacity();
     }

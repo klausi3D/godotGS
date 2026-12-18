@@ -1867,6 +1867,18 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             source_peaks[RouteOwnedLedger::source_name(RouteOwnedLedger::Source(i))] = int64_t(route.peak_live_bytes(RouteOwnedLedger::Source(i)));
         }
         stats["hlod_route_peak_bytes_by_source"] = source_peaks;
+        // #1709: who freed the retiring bytes. The values add up to hlod_route_retiring_bytes; "unnamed" is what no source claims.
+        // The freed totals never expire, so two samples further apart than the retire window still show a free between them.
+        Dictionary source_retiring;
+        Dictionary source_freed;
+        for (uint32_t i = 0; i < RouteOwnedLedger::SOURCE_COUNT; ++i) {
+            const RouteOwnedLedger::Source source = RouteOwnedLedger::Source(i);
+            source_retiring[RouteOwnedLedger::source_name(source)] = int64_t(route.retiring_bytes(source));
+            source_freed[RouteOwnedLedger::source_name(source)] = int64_t(route.freed_bytes(source));
+        }
+        source_retiring["unnamed"] = int64_t(route.retiring_bytes(RouteOwnedLedger::SOURCE_COUNT));
+        stats["hlod_route_retiring_bytes_by_source"] = source_retiring;
+        stats["hlod_route_freed_bytes_by_source"] = source_freed;
         // The terms F was summed from (PR-11a-3c3), each set against the measured peak of the sources it bounds.
         Dictionary f_terms;
         f_terms["view"] = int64_t(classes.inputs.view_bytes);
