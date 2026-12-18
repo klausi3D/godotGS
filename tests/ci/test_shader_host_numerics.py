@@ -1570,9 +1570,14 @@ class StableSplatIdentityTests(unittest.TestCase):
         shared = (INCLUDES_DIR / "gs_splat_identity.glsl").read_text(encoding="utf-8")
         tie = glsl.GlslProgram(shared, defines={"GS_HLOD_RELATIVE_PAYLOAD": "1"}).fn("gs_identity_tile_tie")
 
-        def call(rank, index, asset_bits, index_bits, tie_bits=16):
+        uvec2 = glsl.GlslProgram("").namespace["uvec2"]
+
+        def call(rank, index, asset_bits, index_bits, tie_bits=16, placement=None):
+            # Placements as ObjectDB hands them out: a running validator above a 24-bit slot.
+            placement = ((rank + 4000) << 24 | (rank * 7 % 977)) if placement is None else placement
             identity = 0x80000000 | (rank << asset_bits) | index
-            return int(tie(*(glsl.U32(v) for v in (identity, asset_bits, index_bits, tie_bits))))
+            return int(tie(glsl.U32(identity), uvec2(placement & 0xffffffff, placement >> 32),
+                           *(glsl.U32(v) for v in (asset_bits, index_bits, tie_bits))))
         return tie, call
 
     def test_tile_tie_never_falls_within_one_instance(self):
@@ -1596,8 +1601,8 @@ class StableSplatIdentityTests(unittest.TestCase):
     def test_tile_tie_keeps_many_instances_under_the_run_cap(self):
         _, tie = self.tile_tie()
         # One splat of every instance at one depth. The asset width of another, larger asset must not matter.
-        for index_bits, asset_bits, instances, longest in ((2, 14, 1100, 1), (12, 14, 1100, 9), (12, 18, 4096, 32),
-                                                           (14, 14, 30000, 235)):
+        for index_bits, asset_bits, instances, longest in ((2, 14, 1100, 3), (12, 14, 1100, 3), (12, 18, 4096, 4),
+                                                           (14, 14, 30000, 8)):
             counts = {}
             for rank in range(1, instances + 1):
                 value = tie(rank, 3, asset_bits, index_bits)
@@ -1606,11 +1611,23 @@ class StableSplatIdentityTests(unittest.TestCase):
             self.assertLessEqual(longest, 256)
             self.assertEqual(tie(5, 3, asset_bits, index_bits), tie(5, 3, 20, index_bits))
 
+    def test_tile_tie_of_an_instance_ignores_its_rank(self):
+        # Codex on #1751: ranks are renumbered when another instance leaves. Two instances keep their order, because
+        # each tie comes from the instance's own placement.
+        _, tie = self.tile_tie()
+        a, b = (5001 << 24) | 17, (5002 << 24) | 18
+        for index_bits in (8, 14, 17):
+            for ranks in ((127, 128), (126, 127), (1, 2), (300, 301)):
+                pair = (tie(ranks[0], 7, 17, index_bits, placement=a), tie(ranks[1], 9, 17, index_bits, placement=b))
+                self.assertEqual(pair, (tie(1, 7, 17, index_bits, placement=a), tie(2, 9, 17, index_bits, placement=b)))
+
     def test_tile_tie_leaves_world_keys_alone_and_is_wired(self):
         tie, _ = self.tile_tie()
+        uvec2 = glsl.GlslProgram("").namespace["uvec2"]
         for key in (0, 1029, (7 << 14) | 1029, 0x7fffffff):
-            self.assertEqual(int(tie(*(glsl.U32(v) for v in (key, 0, 0, 16)))), key)
+            self.assertEqual(int(tie(glsl.U32(key), uvec2(0, 0), *(glsl.U32(v) for v in (0, 0, 16)))), key)
         binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        self.assertIn("gs_identity_tile_tie(depth_identity.keys[splat_ref_idx].x, instance.placement_key,", binning)
         self.assertIn("(instance.ids.y & GS_INSTANCE_SORT_ASSET_BITS_MASK) >> GS_INSTANCE_SORT_ASSET_BITS_SHIFT,", binning)
         self.assertIn("selected_node.reserved_node_z >> GS_CHUNK_INDEX_BITS_SHIFT, uint(GS_SORT_TIE_BITS)", binning)
         publisher = (ROOT / "modules/gaussian_splatting/renderer/resident_instance_contract_publisher.cpp").read_text(encoding="utf-8")

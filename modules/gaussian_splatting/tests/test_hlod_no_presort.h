@@ -154,7 +154,7 @@ static void run(bool p_equal, uint32_t p_order_mode = TILE_ORDER_TEST_MODE_PRODU
 
 // Many instances of one asset at one depth, as in a planted field seen straight from above: the same splat of
 // every instance has the same depth and the same low asset bits. The tie in the tile key must keep them apart.
-// p_splats 4: every instance gets its own shift. 300: the shift wraps every 128 ranks, so keys do repeat.
+// Each instance is shifted by a hash of its placement; p_splats 4 and 300 cover a small and a wider index.
 static void run_instances(int p_splats) {
 	using namespace TestTileOverlapTotalOrder;
 	RenderingDevice *rd = _device();
@@ -216,7 +216,6 @@ static void run_instances(int p_splats) {
 	CHECK(after.equal_depth_pairs - before.equal_depth_pairs >= uint32_t(INSTANCES - 1));
 	CHECK(after.key_overflow == before.key_overflow);
 	CHECK(after.longest_run <= 16u); // Without the shift at least INSTANCES / 4 records share one key.
-	CHECK((after.equal_key_pairs > before.equal_key_pairs) == (p_splats > 4)); // The wrap is reached only by the larger asset.
 }
 
 struct Placed {
@@ -368,6 +367,42 @@ static void run_large_object_order() {
 	CHECK(with == without);
 }
 
+// Codex on #1751: 128 instances of a 256-splat asset. The two visible ones, ranks 127 and 128, overlap at one depth with
+// different splats on top of each other. Removing an unrelated instance behind the camera renumbers them to 126 and 127;
+// their order, and so the image, must stay. A shift taken from the rank wraps between them and reverses it.
+static void run_rank_renumbering() {
+	RenderingDevice *rd = TestTileOverlapTotalOrder::_device();
+	if (!rd) { return; }
+	Controls controls;
+	Vector<Gaussian> splats;
+	if (splats.resize(256) != OK) { FAIL("#1180 renumbering allocation failed"); return; }
+	for (int i = 0; i < 256; i++) {
+		splats.write[i] = coloured(Vector3((i % 16) * 0.1f, (i / 16) * 0.1f - 0.75f, 0), (i & 1) ? GREEN : RED);
+	}
+	const Ref<GaussianSplatAsset> asset = asset_of(splats);
+	if (asset.is_null()) { FAIL("#1180 renumbering asset failed"); return; }
+	const Vector3 hidden(0, 0, 40); // Behind the camera: registered, ranked, never drawn.
+	ObjectScene scene(rd, { asset, hidden });
+	for (int i = 1; i < 126; i++) { scene.add({ asset, hidden }); }
+	scene.add({ asset, Vector3(-0.8f, 0, -8) }); // Rank 127.
+	scene.add({ asset, Vector3(-0.7f, 0, -8) }); // Rank 128: one column over, every overlap pairs different splats.
+	scene.route.use_real_frames();
+	if (!scene.route.warm_up(60000000)) { FAIL(scene.route.get_failure()); return; }
+	const Vector<uint8_t> before = scene.image(512, false);
+	if (before.is_empty()) { return; }
+	scene.remove(0); // Rank 2, behind the camera.
+	const Vector<uint8_t> after = scene.image(512, false);
+	if (after.is_empty()) { return; }
+	uint64_t lit = 0, differing = 0;
+	for (int p = 0; p < before.size(); p += 4) {
+		lit += before[p] > 24u || before[p + 1] > 24u;
+		differing += std::memcmp(before.ptr() + p, after.ptr() + p, 4) != 0;
+	}
+	MESSAGE("#1180 renumbering: lit pixels ", lit, ", pixels changed by removing an unrelated instance ", differing);
+	CHECK(lit > 1000u);
+	CHECK(differing == 0u);
+}
+
 // One object more or less in the scene must not reorder the others, also when it widens the asset part of the identity.
 static void run_object_transition() {
 	RenderingDevice *rd = TestTileOverlapTotalOrder::_device();
@@ -396,8 +431,11 @@ static void run_object_transition() {
 		for (int y = 80; y < 280; y++) { stack.append_array(p_image.slice((y * 640 + 220) * 4, (y * 640 + 420) * 4)); }
 		return stack;
 	};
+	// The pre-sort orders different objects at one depth by rank; without it the placement hash decides. Each order
+	// must survive the same removal on its own.
+	const Vector<uint8_t> before_presorted = scene.image(26, true);
 	const Vector<uint8_t> before = scene.image(26, false);
-	if (before.is_empty()) { return; }
+	if (before.is_empty() || before_presorted.is_empty()) { return; }
 	scene.add({ large, Vector3(6, 0, -8) });
 	const Vector<uint8_t> added = scene.image(27, false);
 	if (added.is_empty()) { return; }
@@ -409,7 +447,7 @@ static void run_object_transition() {
 	CHECK(removed != added);
 	CHECK(stack_of(removed) == stack_of(before));
 	const Vector<uint8_t> with = scene.image(25, true);
-	if (!with.is_empty()) { CHECK(with == removed); }
+	if (!with.is_empty()) { CHECK(stack_of(with) == stack_of(before_presorted)); }
 }
 } // namespace TestHlodNoPresort
 
@@ -493,6 +531,10 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 equal-depth s
 
 TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 adding or removing one object does not reorder the others at one depth") {
 	TestHlodNoPresort::run_object_transition();
+}
+
+TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 renumbered ranks keep the order of two instances at one depth") {
+	TestHlodNoPresort::run_rank_renumbering();
 }
 
 TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] #1180 HLOD32 still dispatches depth pre-sort") {

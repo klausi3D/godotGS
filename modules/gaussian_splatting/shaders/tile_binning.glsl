@@ -1843,7 +1843,7 @@ void main() {
             }
 #ifdef GS_TILE_IDENTITY_ORDER
             global_sort_keys.keys[record_idx] = gs_pack_sort_key(tile_idx, linear_depth,
-                    gs_identity_tile_tie(depth_identity.keys[splat_ref_idx].x,
+                    gs_identity_tile_tie(depth_identity.keys[splat_ref_idx].x, instance.placement_key,
                             (instance.ids.y & GS_INSTANCE_SORT_ASSET_BITS_MASK) >> GS_INSTANCE_SORT_ASSET_BITS_SHIFT,
                             selected_node.reserved_node_z >> GS_CHUNK_INDEX_BITS_SHIFT, uint(GS_SORT_TIE_BITS)));
 #else
