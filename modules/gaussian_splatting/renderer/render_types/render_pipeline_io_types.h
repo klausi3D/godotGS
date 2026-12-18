@@ -133,7 +133,6 @@ struct SortStageOutput {
 struct SplatDataSource {
 	static constexpr const char *kSourceNone = "none";
 	static constexpr const char *kSourceUnavailable = "Unavailable";
-	static constexpr const char *kSourceBufferManager = "GPUBufferManager";
 	static constexpr const char *kSourceStreaming = "StreamingGPU";
 	static constexpr const char *kSourceResidentInstance = "ResidentInstanceAtlas";
 	static constexpr const char *kSourceCpuData = "gaussian_data";

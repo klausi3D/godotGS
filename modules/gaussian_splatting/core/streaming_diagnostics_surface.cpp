@@ -15,7 +15,6 @@
 #include "core/variant/dictionary.h"
 #include "gaussian_splat_manager.h"
 #include "../renderer/gaussian_gpu_layout.h"
-#include "../renderer/gpu_memory_stream.h"
 #include "../logger/gs_logger.h"
 #include "../lod/lod_config.h"
 #include <cstdint>
@@ -108,11 +107,7 @@ void GaussianStreamingSystem::end_frame() {
 }
 
 void GaussianStreamingSystem::end_frame_with_overlay(AnalyticsOverlay p_overlay) {
-    if (memory_stream_proxy.is_valid()) {
-        memory_stream_proxy->end_frame();
-    }
     std::shared_ptr<StreamingAnalyticsFrame> frame = std::make_shared<StreamingAnalyticsFrame>();
-    frame->task_debug_state = memory_stream_proxy.is_valid() ? memory_stream_proxy->get_task_debug_state() : Dictionary();
     frame->overlay = std::move(p_overlay);
     StreamingAnalyticsFrame::AnalyticsValues &analytics = frame->analytics;
     using AK = StreamingAnalyticsFrame::AnalyticsKey;
@@ -973,13 +968,6 @@ void GaussianStreamingSystem::_capture_streaming_diagnostics(StreamingAnalyticsF
     diagnostics_values[DK::last_integrity_mismatch_message] = diagnostics.last_integrity_mismatch_message;
     diagnostics_values[DK::atlas_generation] = static_cast<int64_t>(global_atlas_registry.get_atlas_generation());
     diagnostics_values[DK::request_generation] = static_cast<int64_t>(asset_registry.request_generation);
-}
-
-Dictionary GaussianStreamingSystem::get_task_debug_state() const {
-    if (memory_stream_proxy.is_null()) {
-        return Dictionary();
-    }
-    return memory_stream_proxy->get_task_debug_state();
 }
 
 Dictionary GaussianStreamingSystem::get_streaming_analytics() const {

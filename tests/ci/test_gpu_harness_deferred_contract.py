@@ -179,11 +179,12 @@ BACKLOG_FINGERPRINT = "5d3e7153983f9a8acf4ce93d195660fad6878c9e58c9ac00412c81c1a
 #   #910 -- names the [Importer][RequiresGPU] legacy-thumbnail case explicitly
 #           ("6 unbatched [RequiresGPU] singletons ... and importer"); the
 #           Importer waiver was re-pointed here from #329 by #1165.
-#   #917 -- the GPU Memory Streaming Performance budget waiver.
+# #917 (the GPU Memory Streaming Performance budget waiver) was dropped from the
+# allowlist when that waiver was retired with its test (#1763): nothing cites it.
 # Verified CLOSED at the same time, and therefore deliberately NOT listed:
 #   #329 (closed 2026-07-22, still cited by the Importer waiver until #1165),
 #   #643 (closed 2026-07-25 by PR #776; its waiver is retired by #1165).
-WAIVER_ISSUES_VERIFIED_OPEN = frozenset({910, 917})
+WAIVER_ISSUES_VERIFIED_OPEN = frozenset({910})
 WAIVER_ISSUES_VERIFIED_OPEN_UTC = "2026-11-01T00:00:00Z"
 # The allowlist only answers "was this open when a human last looked". Bound how
 # stale that answer may get; same horizon as the quarantine manifest's guard.
@@ -856,7 +857,7 @@ class GpuHarnessWaiverLivenessTests(unittest.TestCase):
     def _waiver(self, **overrides: Any) -> dict[str, Any]:
         waiver = {
             "test_name": "[TileRenderer][RequiresGPU] Example",
-            "issue_url": "https://github.com/klausi3D/godotGS/issues/917",
+            "issue_url": "https://github.com/klausi3D/godotGS/issues/910",
             "expires_utc": "2026-10-31T00:00:00Z",
         }
         waiver.update(overrides)
@@ -865,8 +866,10 @@ class GpuHarnessWaiverLivenessTests(unittest.TestCase):
     def test_every_shipped_waiver_is_live(self):
         """The real manifest at the real current time -- this is the guard."""
         now = datetime.now(timezone.utc)
+        # #1763 retired the last waiver (#917, with its test). An empty list is the real state
+        # now, and the liveness rule still applies to any waiver added later; the excludes and
+        # waivers bijection test keeps an exclude from existing without one.
         waivers = _manifest().get("deferred_requires_gpu_waivers", [])
-        self.assertTrue(waivers, "no waivers to check; if all were retired, drop this assertion")
         problems = [p for w in waivers for p in waiver_liveness_problems(w, now)]
         self.assertEqual(problems, [], "\n".join(problems))
 

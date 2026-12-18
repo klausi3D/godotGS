@@ -13,7 +13,6 @@
 #include <functional>
 #include <memory>
 
-class GaussianMemoryStream;
 class OS;
 class StreamingAnalyticsFrame;
 
@@ -212,8 +211,6 @@ private:
     uint64_t last_completed_upload_ticket_id = 0;
     String last_upload_completion_mode = "none";
 
-    // Streaming orchestration hooks
-    Ref<GaussianMemoryStream> memory_stream_proxy;
     // Published by end_frame(), built into a Dictionary by the first reader (streaming_analytics_frame.h).
     // analytics_frame_mutex guards the pointer only: end_frame() and readers run on different threads.
     mutable BinaryMutex analytics_frame_mutex;
@@ -259,7 +256,6 @@ public:
     void initialize_with_device(Ref<::GaussianData> p_data, RenderingDevice *p_device);
     void initialize_empty(RenderingDevice *p_device);
     void update_primary_asset_data(Ref<::GaussianData> p_data);
-    void attach_memory_stream(const Ref<GaussianMemoryStream> &p_stream);
     void set_config_overrides(const ConfigOverrides &p_overrides);
     void clear_config_overrides();
     void set_io_chunk_layout_hints(const Vector<ChunkLayoutHint> &p_hints, uint32_t p_asset_id = INVALID_ASSET_ID);
@@ -306,7 +302,6 @@ public:
     uint32_t get_pending_upload_retirement_slots() const;
     uint64_t get_pending_upload_retirement_bytes() const;
     SHCompressionMetrics get_total_sh_metrics() const { return total_sh_metrics; }
-    Dictionary get_task_debug_state() const;
     Dictionary get_streaming_analytics() const;
     Variant get_payload_telemetry(); // Owner-thread, merges the actual GSQ source and upload window.
     bool is_runtime_ready(String *r_reason = nullptr) const;

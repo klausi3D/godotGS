@@ -15,7 +15,6 @@
 
 #include "test_gpu_integration.h"
 #include "../renderer/gpu_sorter.h"
-#include "../renderer/gpu_memory_stream.h"
 #include "../renderer/tile_renderer.h"
 #include "../core/gaussian_data.h"
 #include "core/config/engine.h"
@@ -133,61 +132,6 @@ private:
         rd->free(values_buffer);
     }
 
-
-    void validate_memory_streaming() {
-        print_line("\n=== MEMORY STREAMING VALIDATION ===");
-
-        Ref<GaussianMemoryStream> stream;
-        stream.instantiate();
-        Error err = stream->initialize(rd, 100000, 64);
-
-        if (err != OK) {
-            print_line("[ERROR] Failed to initialize memory stream");
-            return;
-        }
-
-        print_line("\n1. Buffer Configuration:");
-        print_line(vformat("  Triple buffering: %d buffers", 3));
-        print_line(vformat("  Max Gaussians: %d", 100000));
-        print_line(vformat("  Buffer size: %d MB", 64));
-
-        print_line("\n2. Memory Pool:");
-        print_line("  Type: Hybrid (pool + direct allocation)");
-        print_line("  Fragmentation tracking: ENABLED");
-        print_line("  Defrag threshold: 30%");
-
-        // Simulate workload
-        LocalVector<Gaussian> test_data;
-        test_data.resize(10000);
-
-        for (int frame = 0; frame < 20; frame++) {
-            stream->begin_frame(frame);
-            stream->stream_gaussians_async(test_data, 0, 10000);
-            stream->swap_buffers();
-            stream->end_frame();
-        }
-
-        print_line("\n3. Performance Metrics:");
-        StreamingStats streaming_stats = stream->get_stats();
-        float stall_percentage = streaming_stats.total_frames > 0
-            ? (static_cast<float>(streaming_stats.stalls) / streaming_stats.total_frames * 100.0f)
-            : 0.0f;
-        uint32_t total_pool_accesses = streaming_stats.pool_hits + streaming_stats.pool_misses;
-        float pool_hit_rate = total_pool_accesses > 0
-            ? (static_cast<float>(streaming_stats.pool_hits) / total_pool_accesses * 100.0f)
-            : 100.0f;
-        print_line(vformat("  Stall rate: %.1f%% (target <5%%)", stall_percentage));
-        print_line(vformat("  Pool hit rate: %.1f%%", pool_hit_rate));
-        print_line(vformat("  Memory efficiency: %.1f%%",
-                          stream->get_memory_efficiency() * 100));
-
-        if (stall_percentage > 5.0f) {
-            print_line("\n[WARNING] Stall rate exceeds 5% target!");
-        }
-
-        print_line("\n[VALIDATION] Triple buffering minimizes GPU stalls");
-        print_line("[VALIDATION] Pool diagnostics track fragmentation");
-    }
 
     void validate_tile_renderer() {
         print_line("\n=== TILE RENDERER VALIDATION ===");
@@ -335,7 +279,6 @@ public:
 
         // Run validation tests
         validate_sorting_algorithms();
-        validate_memory_streaming();
         validate_tile_renderer();
 
         // Summary
@@ -349,9 +292,7 @@ public:
 
         print_line("\n✓ WORKING:");
         print_line("  • Radix sort (O(n) GPU path)");
-        print_line("  • Triple-buffered GPU streaming");
         print_line("  • Tile-based rasterization composite shader");
-        print_line("  • Memory pool with fragmentation tracking");
         print_line("  • GPU timestamp metrics (when supported)");
         print_line("  • Buffer lifecycle management");
 
@@ -362,7 +303,6 @@ public:
         print_line("  • All GPU work on graphics queue (synchronous)");
 
         print_line("\n📊 PERFORMANCE TARGETS:");
-        print_line("  • Memory stalls: <5% with triple buffering");
         print_line("  • Sort complexity: O(n) radix");
 
         print_line("\n🔧 RECOMMENDATIONS:");

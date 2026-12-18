@@ -3,7 +3,7 @@ extends SceneTree
 ## Validates the GPU streaming system by simulating a frame of updates over a large splat
 ## dataset; only prints metrics as a side effect.
 func test_streaming_system() -> int:
-    print("Testing GPU Memory Streaming System...")
+    print("Testing GPU Streaming System...")
 
     # Create test data
     var gaussian_data = GaussianData.new()
@@ -13,27 +13,12 @@ func test_streaming_system() -> int:
     var streaming = GaussianStreamingSystem.new()
     streaming.initialize(gaussian_data)
 
-    # Attach GPU memory stream to validate scheduler plumbing even without hardware
-    var memory_stream = GaussianMemoryStream.new()
-    streaming.attach_memory_stream(memory_stream)
-
-    var task_state = memory_stream.get_task_debug_state()
-    if not task_state.has("upload"):
-        printerr("FAIL: task_state missing 'upload'")
-        return 1
-    if not task_state.has("residency"):
-        printerr("FAIL: task_state missing 'residency'")
-        return 1
-    if not task_state.has("eviction"):
-        printerr("FAIL: task_state missing 'eviction'")
-        return 1
-
     # Test frame management
     for i in range(6):
         streaming.begin_frame()
         streaming.end_frame()
 
-    # Stress triple-buffering bookkeeping by forcing rapid swaps
+    # Drive several streaming updates
     for i in range(9):
         streaming.begin_frame()
         streaming.update_streaming(Transform3D(Basis(), Vector3(0, 0, -10)), Projection())

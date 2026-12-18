@@ -44,14 +44,16 @@
 // TileRasterizer used to arrive through ../interfaces/painterly_renderer.h (deleted in PR-11b-2);
 // the renderer facade and its orchestrators call into it, so it is included here directly.
 #include "../interfaces/tile_rasterizer.h"
-#include "gpu_memory_stream.h"
+// Formerly reached through the removed memory-stream header (#1763); kept direct.
+#include "core/object/object_id.h"
+#include "core/os/thread.h"
+#include "core/variant/dictionary.h"
 #include "gaussian_gpu_layout.h"
 #include "hlod_contract_lifecycle.h"
 #include "hlod_shadow_refresh.h"
 #include "hlod_route_exit.h"
 #include "../core/gaussian_streaming.h"
 #include "tile_renderer.h"
-#include "gpu_buffer_manager.h"
 #include "gpu_performance_monitor.h"
 #include "render_frame_context_manager.h"
 #include "pipeline_feature_set.h"

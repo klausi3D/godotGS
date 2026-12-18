@@ -160,12 +160,6 @@ func _ready():
         data.resize(1000)
         print("✓ Resized to 1000 splats")
 
-    var stream = GaussianMemoryStream.new()
-    if stream:
-        print("✓ GaussianMemoryStream instantiated")
-        if stream.initialize(rd, 10000) == OK:
-            print("✓ Memory stream initialized")
-
     print("GPU initialization test completed successfully")
     get_tree().quit(0)
 """
@@ -258,7 +252,6 @@ extends Node
 
 var frame_count = 0
 var data_objects = []
-var stream_objects = []
 
 func _ready():
     print("Starting memory leak test...")
@@ -274,20 +267,14 @@ func _process(_delta):
         data.resize(10000)
         data_objects.append(data)
 
-        var stream = GaussianMemoryStream.new()
-        stream_objects.append(stream)
-
         # Clean up old objects
         if data_objects.size() > 10:
             data_objects.pop_front()
-        if stream_objects.size() > 10:
-            stream_objects.pop_front()
 
     # Run for 100 frames
     if frame_count >= 100:
         print("Memory leak test completed")
         data_objects.clear()
-        stream_objects.clear()
         get_tree().quit(0)
 """
 
@@ -383,17 +370,7 @@ func _ready():
     var errors = []
     var rd = RenderingServer.create_local_rendering_device()
 
-    # Test 1: GaussianMemoryStream lifecycle
-    print("Testing GaussianMemoryStream...")
-    var stream = GaussianMemoryStream.new()
-    if stream.initialize(rd, 10000) != OK:
-        errors.append("Failed to initialize memory stream")
-    stream.begin_frame(0)
-    stream.end_frame()
-    stream.cleanup()  # Should not crash
-    print("✓ Memory stream lifecycle complete")
-
-    # Test 2: RadixSort lifecycle
+    # Test 1: RadixSort lifecycle
     print("Testing RadixSort...")
     var sorter = RadixSort.new()
     if sorter.initialize(rd, 1024) != OK:
@@ -401,7 +378,7 @@ func _ready():
     sorter.shutdown()  # Should not crash
     print("✓ Sorter lifecycle complete")
 
-    # Test 3: AsyncComputePipeline lifecycle
+    # Test 2: AsyncComputePipeline lifecycle
     print("Testing AsyncComputePipeline...")
     var async_pipeline = AsyncComputePipeline.new()
     var async_available = async_pipeline.initialize(rd) == OK
@@ -411,7 +388,7 @@ func _ready():
     else:
         print("✓ Async pipeline not available (expected on some systems)")
 
-    # Test 4: Reference counting
+    # Test 3: Reference counting
     print("Testing reference counting...")
     var data = GaussianData.new()
     var initial_ref = data.get_reference_count()
