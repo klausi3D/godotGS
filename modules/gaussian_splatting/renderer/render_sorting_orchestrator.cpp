@@ -25,6 +25,7 @@
 #include "sort_fallback_policy.h"
 #include "sorting_config.h"
 #include "sorting_contract.h"
+#include "tile_renderer.h"
 
 namespace {
 
@@ -98,6 +99,8 @@ static void _set_instance_sort_inputs(const GaussianSplatRenderer::InstancePipel
 		GaussianSplatRenderer *p_renderer, uint32_t p_visible_chunk_count) {
 	GPUSortingPipeline::InstancePipelineInputs instance_inputs;
 	instance_inputs.atlas_gaussian_buffer = p_buffers.atlas_gaussian_buffer;
+	const Ref<TileRenderer> tile = p_renderer->get_tile_renderer();
+	instance_inputs.tile_sort_key_bits = tile.is_valid() ? tile->get_hlod_overlap_sort_key_bits() : 32u;
 	instance_inputs.atlas_record_count = p_buffers.atlas_gaussian_count;
 	instance_inputs.quantization_buffer = p_buffers.quantization_required ? p_buffers.quantization_buffer : RID();
 	instance_inputs.instance_buffer = p_buffers.instance_buffer;
@@ -880,6 +883,7 @@ GaussianRenderState::SortStageSummary RenderSortingOrchestrator::sort_gaussians_
 		summary.sorted_count = sorting_state.sorted_splat_count;
 		summary.sort_time_ms = frame_state_view.sort_time_ms;
 		summary.did_execute = sort_executed;
+		summary.presort_omitted = sort_executed && sorting_pipeline && sorting_pipeline->get_depth_sort_report().state == GaussianSplatting::SortStabilityState::OMITTED;
 		summary.input_domain = p_input_domain;
 		summary.output_domain = resolve_output_domain_for_input(p_input_domain);
 		return summary;
@@ -1071,6 +1075,9 @@ GaussianRenderState::SortStageSummary RenderSortingOrchestrator::sort_gaussians_
 
 	auto record_gpu_sort_sample = [&]() {
 		GaussianSplatRenderer::SortFrameMetrics sample;
+		// Without the depth pre-sort the GPU overlap sort alone orders the frame: still a GPU-sorted frame, but its
+		// zero pre-sort time is marked as omitted, never as a measurement.
+		sample.presort_omitted = sorting_pipeline && sorting_pipeline->get_depth_sort_report().state == GaussianSplatting::SortStabilityState::OMITTED;
 		sample.frame_index = frame_state_view.frame_counter;
 		sample.element_count = sorting_state.sorted_splat_count;
 		sample.total_ms = frame_state_view.sort_time_ms;
@@ -1090,7 +1097,12 @@ GaussianRenderState::SortStageSummary RenderSortingOrchestrator::sort_gaussians_
 		renderer->record_sort_sample(sample);
 	};
 
+	const bool previous_presort_omitted = sorting_pipeline &&
+			sorting_pipeline->get_depth_sort_report().state == GaussianSplatting::SortStabilityState::OMITTED;
 	auto reuse_previous_sort = [&](const String &p_reason, const char *p_route_uid) -> bool {
+		if (previous_presort_omitted) {
+			return false; // Compaction indices from an omitted pre-sort cannot back a sorted-order fallback.
+		}
 		const bool has_valid_sort_buffer = sorting_pipeline && sorting_pipeline->get_sort_indices_buffer().is_valid();
 		if (strict_global_sort && has_valid_sort_buffer) {
 			return false;
@@ -1156,7 +1168,7 @@ GaussianRenderState::SortStageSummary RenderSortingOrchestrator::sort_gaussians_
 		}
 	}
 
-	// HLOD disables reuse above, but still requires this fresh instance sort.
+	// HLOD disables reuse above and requires fresh depth/compaction; exact tile keys replace its pre-sort.
 	// Its CPU cut does not populate the legacy culled_indices splat domain.
 	if (!force_cpu_sort && !sorting_state.sorter_needs_rebuild &&
 			instance_pipeline_active && instance_sort_inputs_ready) {
@@ -1169,6 +1181,8 @@ GaussianRenderState::SortStageSummary RenderSortingOrchestrator::sort_gaussians_
 			sorting_state.sorted_splat_count_source_frame = sorting_pipeline->get_published_instance_count_source_frame();
 			frame_state.visible_splat_count_source_frame = sorting_state.sorted_splat_count_source_frame;
 			sort_executed = true;
+			// Compatibility route UID also covers depth/compaction without pre-sort. depth_sort_stability
+			// and the per-frame omission receipt distinguish it without rewriting route baselines.
 			debug_state.sort_route_uid = RenderRouteUID::INSTANCE_SORT_GPU;
 			sorting_state.last_sort_world_to_camera_transform = p_world_to_camera_transform;
 			sorting_state.last_sort_transform_valid = true;
@@ -1184,7 +1198,9 @@ GaussianRenderState::SortStageSummary RenderSortingOrchestrator::sort_gaussians_
 					: String("automatic GPU algorithm selection");
 			set_active_sort_algorithm(gpu_algorithm, gpu_switch_reason);
 			record_gpu_sort_sample();
-			if (instance_max_visible_splats > 0) {
+			if (sorting_pipeline->get_depth_sort_report().state == GaussianSplatting::SortStabilityState::OMITTED) {
+				instance_sort_cache.valid = false;
+			} else if (instance_max_visible_splats > 0) {
 				if (!instance_camera_valid) {
 					instance_camera_to_world = p_world_to_camera_transform.affine_inverse();
 					instance_camera_valid = true;
@@ -1271,7 +1287,7 @@ GaussianRenderState::SortStageSummary RenderSortingOrchestrator::sort_gaussians_
 
 	if (!need_sort) {
 		const bool can_reuse_previous_sorted =
-				sorting_pipeline &&
+				!previous_presort_omitted && sorting_pipeline &&
 				sorting_pipeline->get_sort_indices_buffer().is_valid() &&
 				((!instance_pipeline_active && available_splats > 0) ||
 						(instance_pipeline_active && sorting_state.sorted_splat_count > 0));

@@ -810,6 +810,7 @@ void GaussianSplatSceneDirector::InstanceStore::rebuild_sort_identity() {
     if (order.size() > 1) {
         std::sort(order.ptr(), order.ptr() + order.size(), [&](uint32_t a, uint32_t b) { return instances[a].node_id < instances[b].node_id; });
     }
+    static_assert(GaussianStreamingSystem::CHUNK_SIZE == (1u << GS_INSTANCE_SORT_MAX_LOCAL_BITS), "Instance local tie width mismatch");
     const auto layout = gs_splat_identity::instance_layout(instances.size(), chunks, local_splats);
     const String reason = layout.refusal();
     for (uint32_t i = 0; i < order.size(); ++i) {

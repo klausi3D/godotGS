@@ -241,12 +241,12 @@ void main() {
 // Pass 4 (#1544): total order of the sorted overlap records.
 //
 // The overlap sort key is (tile, depth, tie) with a tie of at most GS_SORT_TIE_BITS (<= 16) low bits of
-// global_idx, and EMIT takes each record's slot from atomicAdd. Two records of one tile whose full keys
+// rank (or identity on HLOD without pre-sort), and EMIT takes each record's slot from atomicAdd. Two records of one tile whose full keys
 // are equal (bitwise-equal depth, global_idx equal modulo 2^tie_bits) therefore leave the sort in emit
 // order, which varies from frame to frame. This pass runs on the sorted arrays, inside the overlap
-// sort's command list, and orders every run of equal keys by its value (global_idx, unique within a
-// tile). The result is the lexicographic order (key, global_idx): a total order that depends neither
-// on the emit slots nor on the stability of the sort. Keys are not modified.
+// sort's command list. Without pre-sort it compares full tie_break, atlas index, then instance.
+// World node IDs can fold, so tie_break alone is not unique. Atlas/instance distinguishes those
+// collisions without consulting splat slots. Other routes keep their rank order. Keys are unchanged.
 //
 // A run longer than run_cap is left as it is and counted in key_overflow (tile_order_key_overflow):
 // refused and reported, never resolved by a truncated tie. With 64-bit keys and 16 tie bits a run
@@ -269,14 +269,14 @@ layout(set = 0, binding = 2, std430) restrict readonly buffer OrderCount {
 
 // TileOrderStatsGPU (renderer/tile_order_contract.h). Cumulative; the renderer never clears it.
 layout(set = 0, binding = 3, std430) restrict buffer OrderStats {
-    uint runs_resolved;        // runs of equal keys this pass ordered by value
-    uint runs_reordered;       // runs the sort left out of global_idx order (counted before ordering)
+    uint runs_resolved;        // runs of equal keys this pass ordered by identity or rank
+    uint runs_reordered;       // runs out of identity/rank order (counted before ordering)
     uint key_overflow;         // tile_order_key_overflow: runs longer than run_cap, left unresolved
     uint equal_key_pairs;      // sort_equal_key_adjacent_pairs: adjacent records with equal full keys
     uint equal_depth_pairs;    // tile_equal_depth_adjacent_pairs: adjacent records with equal (tile, depth)
     uint truncated_tie_equal;  // test mode 2 only: runs in which the truncated tie compared two values equal
     uint passes;               // dispatches of this pass
-    uint reserved;
+    uint longest_run;          // longest run of equal keys seen (cumulative maximum; stops at run_cap + 1)
 } order_stats;
 
 // TileOrderControlGPU (renderer/tile_order_contract.h).
@@ -306,13 +306,35 @@ uvec2 gs_order_key_without_tie(uvec2 key) {
     return uvec2(key.x >> s, 0u);
 }
 
-uint gs_order_rank_value(uint value) {
+// The compacted slot is only a lookup address. It never breaks an identity tie.
+#ifdef GS_TILE_IDENTITY_ORDER
+#include "includes/gs_splat_ref_encoding.glsl"
+layout(set = 0, binding = 4, std430) readonly buffer DepthIdentityKeys { uvec2 keys[]; } depth_identity;
+layout(set = 0, binding = 5, std430) readonly buffer SplatReferences { uvec2 refs[]; } splat_references;
+#endif
+
+uvec3 gs_order_identity(uint value) {
+#ifdef GS_TILE_IDENTITY_ORDER
+    uvec2 ref = splat_references.refs[value];
+    uvec3 identity = uvec3(depth_identity.keys[value].x, gs_splat_ref_atlas_index(ref.y), ref.x);
+#else
+    uvec3 identity = uvec3(value, 0u, 0u);
+#endif
 #ifdef GS_TESTS_ENABLED
     if (order_control.test_mode == 2u) {
-        return value & 0xFFFFu;
+#ifdef GS_TILE_IDENTITY_ORDER
+        identity.x = 0u; // the key's folded tie is equal within a run by definition
+#endif
+        return uvec3(identity.x & 0xFFFFu, 0u, 0u);
     }
 #endif
-    return value;
+    return identity;
+}
+
+bool gs_order_less(uvec3 a, uvec3 b) {
+    if (a.x != b.x) { return a.x < b.x; }
+    if (a.y != b.y) { return a.y < b.y; }
+    return a.z < b.z;
 }
 
 void gs_order_record(uint i, uint n) {
@@ -337,13 +359,14 @@ void gs_order_record(uint i, uint n) {
     while (i + run_length < n && run_length <= order_control.run_cap && all(equal(gs_order_key(i + run_length), key))) {
         run_length += 1u;
     }
+    atomicMax(order_stats.longest_run, run_length);
     if (run_length > order_control.run_cap) {
         atomicAdd(order_stats.key_overflow, 1u);
         return;
     }
-    // runs_reordered: the sort left this run out of global_idx order (measured before any reordering).
+    // Count runs left out of identity/rank order before any reordering.
     for (uint a = 1u; a < run_length; ++a) {
-        if (order_values.values[i + a - 1u] > order_values.values[i + a]) {
+        if (gs_order_less(gs_order_identity(order_values.values[i + a]), gs_order_identity(order_values.values[i + a - 1u]))) {
             atomicAdd(order_stats.runs_reordered, 1u);
             break;
         }
@@ -353,19 +376,18 @@ void gs_order_record(uint i, uint n) {
         return;
     }
 #endif
-    // Insertion sort by value. Values are unique within a tile, so the result does not depend on
-    // the order in which the sort left the run.
+    // Insertion sort by the full identity (by rank on the pre-sorted routes).
     bool truncated_equal = false;
     for (uint a = 1u; a < run_length; ++a) {
         uint value = order_values.values[i + a];
-        uint rank = gs_order_rank_value(value);
+        uvec3 identity = gs_order_identity(value);
         uint b = a;
         while (b > 0u) {
-            uint other_rank = gs_order_rank_value(order_values.values[i + b - 1u]);
-            if (other_rank == rank) {
+            uvec3 other = gs_order_identity(order_values.values[i + b - 1u]);
+            if (all(equal(other, identity))) {
                 truncated_equal = true;
             }
-            if (other_rank <= rank) {
+            if (!gs_order_less(identity, other)) {
                 break;
             }
             order_values.values[i + b] = order_values.values[i + b - 1u];
