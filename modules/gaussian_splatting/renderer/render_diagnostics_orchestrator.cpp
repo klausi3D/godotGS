@@ -367,8 +367,11 @@ static void _append_production_gpu_metrics(Dictionary &r_metrics,
 		r_metrics["gpu_cull_valid"] = pt.valid[PASS_CULL];
 		r_metrics["gpu_projection_ms"] = pt.ms[PASS_PROJECTION];
 		r_metrics["gpu_projection_valid"] = pt.valid[PASS_PROJECTION];
-		r_metrics["gpu_presort_ms"] = pt.ms[PASS_PRESORT];
-		r_metrics["gpu_presort_valid"] = pt.valid[PASS_PRESORT];
+		// #1180: an omitted pre-sort has no time; the last measured one would be stale.
+		const bool presort_omitted = (pt.coherent_dispatch.omitted_pass_mask & (1u << PASS_PRESORT)) != 0u;
+		r_metrics["gpu_presort_ms"] = presort_omitted ? 0.0f : pt.ms[PASS_PRESORT];
+		r_metrics["gpu_presort_valid"] = !presort_omitted && pt.valid[PASS_PRESORT];
+		r_metrics["gpu_presort_omitted"] = presort_omitted;
 		r_metrics["gpu_composite_ms"] = pt.ms[PASS_COMPOSITE];
 		r_metrics["gpu_composite_valid"] = pt.valid[PASS_COMPOSITE];
 		r_metrics["gpu_coherent_frame_serial"] = static_cast<int64_t>(pt.coherent_frame_serial);
@@ -417,6 +420,7 @@ static void _append_production_stage_contract_metrics(Dictionary &r_metrics,
 	r_metrics["stage_metrics_valid"] = p_stage_valid;
 	r_metrics["stage_cull_status"] = _stage_status_snapshot(p_stage_valid, p_stage_metrics.cull_result.status);
 	r_metrics["stage_sort_status"] = _stage_status_snapshot(p_stage_valid, p_stage_metrics.sort_result.status);
+	r_metrics["stage_sort_presort_omitted"] = p_stage_valid && p_stage_metrics.sort.presort_omitted; // #1180
 	r_metrics["stage_raster_status"] = _stage_status_snapshot(p_stage_valid, p_stage_metrics.raster_result.status);
 	r_metrics["stage_composite_status"] = _stage_status_snapshot(p_stage_valid, p_stage_metrics.composite_result.status);
 	r_metrics["stage_first_failure"] = p_stage_valid ? p_stage_metrics.first_failure_stage : String();
@@ -951,7 +955,12 @@ static Dictionary _validate_production_metrics(const Dictionary &p_metrics) {
 	if (stage_valid && has_meaningful_workload && total_splats > 0 && stage_cull_status == "success" && cull_ms <= 0.0f) {
 		issues.push_back("cull_ms_placeholder");
 	}
-	if (stage_valid && has_meaningful_workload && visible_splats > 0 && stage_sort_status == "success" && sort_ms <= 0.0f) {
+	// #1180: a frame whose sort stage reports the omitted depth pre-sort has no sort time, and may not carry one.
+	const bool presort_omitted = p_metrics.get("stage_sort_presort_omitted", false);
+	if (stage_valid && presort_omitted && sort_ms > 0.0f) {
+		issues.push_back("sort_ms_on_omitted_presort");
+	}
+	if (stage_valid && has_meaningful_workload && visible_splats > 0 && stage_sort_status == "success" && !presort_omitted && sort_ms <= 0.0f) {
 		issues.push_back("sort_ms_placeholder");
 	}
 	if (stage_valid && has_meaningful_workload && visible_splats > 0 && stage_raster_status == "success" && raster_ms <= 0.0f) {
@@ -2420,6 +2429,7 @@ Dictionary RenderDiagnosticsOrchestrator::get_last_sort_metrics_internal() const
 		metrics["cpu_selection_ms"] = sample.cpu_selection_ms;
 		metrics["algorithm"] = String(sample.algorithm);
 		metrics["used_gpu"] = sample.used_gpu;
+		metrics["presort_omitted"] = sample.presort_omitted;
 		metrics["cpu_fallback"] = sample.used_cpu_fallback;
 		metrics["hybrid"] = sample.used_hybrid;
 	}
@@ -2466,6 +2476,7 @@ Array RenderDiagnosticsOrchestrator::get_sort_metrics_history_internal() const {
 		entry["cpu_selection_ms"] = sample.cpu_selection_ms;
 		entry["algorithm"] = String(sample.algorithm);
 		entry["used_gpu"] = sample.used_gpu;
+		entry["presort_omitted"] = sample.presort_omitted;
 		entry["cpu_fallback"] = sample.used_cpu_fallback;
 		entry["hybrid"] = sample.used_hybrid;
 		history.push_back(entry);

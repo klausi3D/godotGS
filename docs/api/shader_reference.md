@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `194` documented functions, `42` undocumented functions, `86` documented uniform fields, `104` undocumented uniform fields.
+Coverage summary: `195` documented functions, `43` undocumented functions, `86` documented uniform fields, `104` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -1182,6 +1182,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_splat_identity_hash(uint node, uint local, uvec2 placement)</code></pre></td>
       <td>History tag only: node is the baked node / asset-local chunk; placement is the full ObjectID.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_identity_tile_tie(uint tie_break, uvec2 placement, uint asset_bits, uint index_bits, uint tie_bits)</code></pre></td>
+      <td>The tie_bits (<= 16) the overlap sort key carries for a splat. Pass 4 orders equal keys by the full tie_break. World keys (bit 31 clear) keep their low bits (the caller masks): local index, then node. Instances: tie_break is rank above asset_bits bits of asset-local splat index. Two rules: - Within one instance the tie never falls while the index rises (#792: at equal depth the lower index is in front). The index fills at most the lower half of the tie; an asset beyond 2^15 splats drops low bits, and pass 4 orders the neighbours that then share a key. - Instances of one asset must not pile up on one key: at one depth (a field seen straight from above) the run would grow with their number past the total-order cap. Each instance is shifted by a hash of its placement (the node's ObjectID) into the other half, so the sum cannot wrap. - The order of two instances must not change when another one comes or goes. The shift depends on the instance alone, never on its rank: ranks are renumbered whenever an instance with a lower ObjectID leaves. Equal ties fall to pass 4, which compares the full identity, and renumbering keeps the order of ranks. index_bits covers the asset's own splat count, so another asset in the scene changes no tie.</td>
     </tr>
   </tbody>
 </table>

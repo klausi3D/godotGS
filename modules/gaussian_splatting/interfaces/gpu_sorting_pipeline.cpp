@@ -2998,38 +2998,59 @@ bool GPUSortingPipeline::_sort_instance_pipeline(const Transform3D &p_cam_transf
                 false);
     }
 
-    SortOperationParams sort_params;
-    sort_params.element_count = max_visible_splats;
-    sort_params.keys_buffer = inputs.sort_key_buffer;
-    sort_params.values_buffer = inputs.sort_value_buffer;
-    sort_params.count_buffer = inputs.instance_count_buffer;
-    if (trace_enabled) {
-        GaussianSplatting::debug_trace_record_event("sort",
-                "InstancePipeline calling sort_async() with instance count buffer",
-                false);
-    }
-    // BV-04b: the depth pre-sort brackets itself (RadixSort indirect path) with this frame's
-    // GPU-timing serial under its own label, never the overlap sort's.
-    if (gpu_sorter.is_valid()) {
-        gpu_sorter->set_dispatch_timing_pass(GaussianSplatting::GpuPassTiming::PASS_PRESORT);
-        gpu_sorter->set_timestamp_label_prefix(GaussianSplatting::GpuPassTiming::label_prefix(
-                GaussianSplatting::GpuPassTiming::PASS_PRESORT));
-        gpu_sorter->set_pending_frame_label_serial(GaussianSplatting::GpuPassTiming::current_frame_serial());
-    }
-    SortOperationResult sort_result = sort_async(sort_params);
-    if (!sort_result.success) {
-        GS_LOG_WARN_DEFAULT(vformat("[GPU Sort] Instance pipeline sort failed: %s", sort_result.error));
-        if (trace_enabled) {
-            GaussianSplatting::debug_trace_record_event("sort",
-                    vformat("InstancePipeline SORT FAILED: %s", sort_result.error),
-                    true);
-        }
+    // Keep the opt-in 32-bit configuration on its old route even when the previous viewport
+    // forced a 64-bit fallback: this frame's resized tile grid may fit 32 bits again.
+    const bool omit_presort = g_gpu_sorting_config.key_bits == 64u &&
+            !GaussianSplatting::depth_presort_required(inputs.hlod_relative, inputs.tile_sort_key_bits)
+#ifdef TESTS_ENABLED
+            && !GSSortOrderTestControl::hlod_presort_forced()
+#endif
+            ;
+#ifdef TESTS_ENABLED
+    if (GSSortOrderTestControl::permute_splat_slots.load() &&
+            !test_permute_splat_slots(compute_rd)) {
+        last_compute_error = "Test splat-slot permutation failed";
         return false;
     }
-    if (trace_enabled) {
-        GaussianSplatting::debug_trace_record_event("sort",
-                vformat("InstancePipeline sort SUCCESS: time=%.2fms", sort_result.gpu_time_ms),
-                false);
+#endif
+    SortOperationResult sort_result;
+    if (omit_presort) {
+        depth_sort_report.record_omitted();
+        GaussianSplatting::GpuPassTiming::record_omission(compute_rd, GaussianSplatting::GpuPassTiming::PASS_PRESORT);
+    } else {
+        SortOperationParams sort_params;
+        sort_params.element_count = max_visible_splats;
+        sort_params.keys_buffer = inputs.sort_key_buffer;
+        sort_params.values_buffer = inputs.sort_value_buffer;
+        sort_params.count_buffer = inputs.instance_count_buffer;
+        if (trace_enabled) {
+            GaussianSplatting::debug_trace_record_event("sort",
+                    "InstancePipeline calling sort_async() with instance count buffer",
+                    false);
+        }
+        // BV-04b: the depth pre-sort brackets itself (RadixSort indirect path) with this frame's
+        // GPU-timing serial under its own label, never the overlap sort's.
+        if (gpu_sorter.is_valid()) {
+            gpu_sorter->set_dispatch_timing_pass(GaussianSplatting::GpuPassTiming::PASS_PRESORT);
+            gpu_sorter->set_timestamp_label_prefix(GaussianSplatting::GpuPassTiming::label_prefix(
+                    GaussianSplatting::GpuPassTiming::PASS_PRESORT));
+            gpu_sorter->set_pending_frame_label_serial(GaussianSplatting::GpuPassTiming::current_frame_serial());
+        }
+        sort_result = sort_async(sort_params);
+        if (!sort_result.success) {
+            GS_LOG_WARN_DEFAULT(vformat("[GPU Sort] Instance pipeline sort failed: %s", sort_result.error));
+            if (trace_enabled) {
+                GaussianSplatting::debug_trace_record_event("sort",
+                        vformat("InstancePipeline SORT FAILED: %s", sort_result.error),
+                        true);
+            }
+            return false;
+        }
+        if (trace_enabled) {
+            GaussianSplatting::debug_trace_record_event("sort",
+                    vformat("InstancePipeline sort SUCCESS: time=%.2fms", sort_result.gpu_time_ms),
+                    false);
+        }
     }
 
     const bool debug_sync_requested =
@@ -3164,6 +3185,7 @@ bool GPUSortingPipeline::_sort_instance_pipeline(const Transform3D &p_cam_transf
 }
 
 bool GPUSortingPipeline::sort_gaussians_gpu(const Transform3D &p_cam_transform, const SortFrameContext &p_context) {
+    depth_sort_report.state = GaussianSplatting::SortStabilityState::NOT_MEASURED;
     if (GaussianSplatting::debug_trace_is_enabled()) {
         GaussianSplatting::debug_trace_record_event("sort",
                 vformat("SortGaussiansGPU ENTER: inst_pipe=YES inst_inputs_valid=%s",
@@ -3662,6 +3684,48 @@ void GPUSortingPipeline::_on_depth_order_audit_readback(const Vector<uint8_t> &p
 }
 
 #ifdef TESTS_ENABLED
+bool GPUSortingPipeline::test_permute_splat_slots(RenderingDevice *p_device) {
+    if ((GaussianSplatting::GpuPassTiming::current_frame_serial() & 1u) == 0u) {
+        return true;
+    }
+    const auto &inputs = instance_inputs;
+    const Vector<uint8_t> counts = gs_device_utils::safe_buffer_get_data(p_device, inputs.instance_count_buffer, 0,
+            sizeof(GaussianSplatting::IndirectDispatchLayout));
+    if (counts.size() != sizeof(GaussianSplatting::IndirectDispatchLayout)) { return false; }
+    GaussianSplatting::IndirectDispatchLayout count;
+    std::memcpy(&count, counts.ptr(), sizeof(count));
+    const uint32_t n = count.element_count;
+    if (n > inputs.max_visible_splats) { return false; }
+    if (n < 2u) { return true; }
+    // Reverse the actual compacted splat domain, not the overlap records or the index indirection.
+    // values[i] stays i; each splat's identity, reference and draw entry travel together.
+    const RID buffers[] = { inputs.sort_key_buffer, inputs.splat_ref_buffer, inputs.hlod_draw_entry_buffer };
+    const uint32_t strides[] = { 8u, 8u, 4u };
+    Vector<uint8_t> bytes[3];
+    const int buffer_count = inputs.hlod_relative ? 3 : 2;
+    for (int b = 0; b < buffer_count; b++) {
+        bytes[b] = gs_device_utils::safe_buffer_get_data(p_device, buffers[b], 0, n * strides[b]);
+        if (uint64_t(bytes[b].size()) != uint64_t(n) * strides[b]) { return false; }
+    }
+    uint64_t changed_pairs = 0;
+    for (uint32_t i = 0; i < n / 2u; i++) {
+        if (std::memcmp(bytes[1].ptr() + i * 8u, bytes[1].ptr() + (n - 1u - i) * 8u, 8u) != 0) {
+            changed_pairs++;
+        }
+        for (int b = 0; b < buffer_count; b++) {
+            uint8_t *w = bytes[b].ptrw();
+            for (uint32_t byte = 0; byte < strides[b]; byte++) {
+                SWAP(w[i * strides[b] + byte], w[(n - 1u - i) * strides[b] + byte]);
+            }
+        }
+    }
+    for (int b = 0; b < buffer_count; b++) {
+        if (p_device->buffer_update(buffers[b], 0, bytes[b].size(), bytes[b].ptr()) != OK) { return false; }
+    }
+    GSSortOrderTestControl::permuted_splat_pairs.fetch_add(changed_pairs);
+    return true;
+}
+
 bool GPUSortingPipeline::test_read_depth_order_audit_stats(GaussianSplatting::DepthSortOrderStatsGPU &r_stats) const {
     if (!depth_order_audit_device || !depth_order_audit_stats_buffer.is_valid()) {
         return false;

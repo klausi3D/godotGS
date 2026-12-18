@@ -8,6 +8,11 @@
 // order and leave it in that order. Their blend order then follows the GPU's atomic scheduling and can
 // change from frame to frame under a static camera.
 //
+// #1180: the HLOD route with 64-bit tile keys has no depth pre-sort; there the tie is the splat's index in its object,
+// shifted per instance (gs_identity_tile_tie). Every case below runs on both orders, each with the
+// fixture whose co-located pair has equal keys on that order: Order::IDENTITY (production HLOD64) and
+// Order::PRESORTED (the pre-sort forced on, as chunk and 32-bit frames run it).
+//
 // INST-T style fixture (ADR instanced HLOD, P18): 2 x 65536 splats on one fronto-parallel plane, so
 // every view depth is bitwise equal. Splat i and splat i + 65536 sit at the same position with
 // different colours. Equal depth sorts the depth pre-sort by its identity tie, so the pair's
@@ -35,6 +40,8 @@
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_manager.h"
 #include "../renderer/gaussian_splat_renderer.h"
+#include "../renderer/sort_order_contract.h"
+#include "../renderer/splat_identity_test_control.h"
 #include "../renderer/tile_order_contract.h"
 #include "../renderer/tile_renderer.h"
 
@@ -50,6 +57,11 @@ static constexpr int GRID = 256; // 256 x 256 = PAIRS positions
 static constexpr int FRAMES = 8;
 static const Vector2i RESOLUTION(640, 360);
 static constexpr TestGaussianSplatting::GsRouteCase ROUTE_CASE = TestGaussianSplatting::GsRouteCase::C1_NODE;
+
+enum class Order { IDENTITY, PRESORTED };
+static const char *_order_name(Order p_order) {
+	return p_order == Order::IDENTITY ? "no pre-sort" : "pre-sort forced";
+}
 
 static Projection _projection() {
 	Projection projection;
@@ -77,7 +89,10 @@ struct RunResult {
 	uint64_t missing_pass_frames = 0;
 };
 
-static Ref<::GaussianData> _make_fixture() {
+// The second member of a pair sits PAIRS splats later. On the pre-sorted order its rank has the same low 16 bits as the
+// first member's. On the identity order an object of 2^17 splats drops two index bits from the tie, so the members sit
+// next to each other (2i, 2i + 1). A wrong premise fails the equal-key precondition.
+static Ref<::GaussianData> _make_fixture(Order p_order = Order::PRESORTED) {
 	Vector<Gaussian> gaussians;
 	if (gaussians.resize(2 * PAIRS) != OK) {
 		return Ref<::GaussianData>();
@@ -94,7 +109,7 @@ static Ref<::GaussianData> _make_fixture() {
 			g.rotation = Quaternion();
 			g.opacity = 0.6f;
 			g.sh_dc = member == 0 ? Color(1.2f, -1.2f, -1.2f) : Color(-1.2f, -1.2f, 1.2f);
-			w[i + member * PAIRS] = g;
+			w[p_order == Order::PRESORTED ? member * PAIRS + i : 2 * i + member] = g;
 		}
 	}
 	Ref<::GaussianData> data;
@@ -131,9 +146,13 @@ static FrameStats _delta(const GaussianSplatting::TileOrderStatsGPU &p_after, co
 
 // Renders FRAMES frames of the fixture under a static camera with the current GSTileOrderTestControl
 // settings and compares each frame's pixels with frame 0.
-static RunResult _run(RenderingDevice *p_rd, const String &p_label) {
+static RunResult _run(RenderingDevice *p_rd, const String &p_label, Order p_order) {
 	RunResult result;
-	Ref<::GaussianData> data = _make_fixture();
+	struct PresortGuard {
+		PresortGuard(bool p_force) { GSSortOrderTestControl::force_hlod_presort.store(p_force); }
+		~PresortGuard() { GSSortOrderTestControl::force_hlod_presort.store(false); }
+	} presort_guard(p_order == Order::PRESORTED);
+	Ref<::GaussianData> data = _make_fixture(p_order);
 	if (data.is_null()) {
 		result.why = "fixture allocation failed";
 		return result;
@@ -267,19 +286,22 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort: equal-key r
 	if (rd == nullptr) {
 		return;
 	}
-	GSTileOrderTestControl::reset();
-	GSTileOrderTestControl::permute_emit_order.store(true);
-	const RunResult run = _run(rd, "permuted emit order");
-	GSTileOrderTestControl::reset();
-	if (!_preconditions(run, "permuted emit order")) {
-		return;
+	for (const Order order : { Order::IDENTITY, Order::PRESORTED }) {
+		const String label = vformat("permuted emit order, %s", _order_name(order));
+		GSTileOrderTestControl::reset();
+		GSTileOrderTestControl::permute_emit_order.store(true);
+		const RunResult run = _run(rd, label, order);
+		GSTileOrderTestControl::reset();
+		if (!_preconditions(run, label)) {
+			continue;
+		}
+		// Applied-proof of the forced permutation: on the reversed frames the sort leaves runs out of
+		// order (runs_reordered is counted before the total-order pass reorders them).
+		CHECK_MESSAGE(run.frames_reordered > 0, label, ": the emit-order permutation never reached the sort output");
+		CHECK_MESSAGE(run.total.key_overflow == 0u, label, ": a run exceeded the total-order pass cap");
+		CHECK_MESSAGE(run.frames_differing == 0,
+				vformat("%s: %d of %d frames differ from frame 0 under a static camera", label, run.frames_differing, FRAMES - 1));
 	}
-	// Applied-proof of the forced permutation: on the reversed frames the sort leaves runs out of
-	// global_idx order (runs_reordered is counted before the total-order pass reorders them).
-	CHECK_MESSAGE(run.frames_reordered > 0, "the emit-order permutation never reached the sort output");
-	CHECK_MESSAGE(run.total.key_overflow == 0u, "a run exceeded the total-order pass cap");
-	CHECK_MESSAGE(run.frames_differing == 0,
-			vformat("%d of %d frames differ from frame 0 under a static camera", run.frames_differing, FRAMES - 1));
 }
 
 TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order: controls flip the static-frame predicate, overflow is counted (#1544)") {
@@ -301,14 +323,16 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order:
 		{ "control (c) tie truncated to 16 bits", GaussianSplatting::TILE_ORDER_TEST_MODE_TIE_TRUNCATED_16, 0u },
 		{ "control (o) run cap 1", GaussianSplatting::TILE_ORDER_TEST_MODE_PRODUCTION, 1u },
 	};
+	for (const Order order : { Order::IDENTITY, Order::PRESORTED }) {
 	for (const Control &control : controls) {
+		const String label = vformat("%s, %s", control.name, _order_name(order));
 		GSTileOrderTestControl::reset();
 		GSTileOrderTestControl::permute_emit_order.store(true);
 		GSTileOrderTestControl::order_test_mode.store(control.mode);
 		GSTileOrderTestControl::run_cap_override.store(control.run_cap);
-		const RunResult run = _run(rd, control.name);
+		const RunResult run = _run(rd, label, order);
 		GSTileOrderTestControl::reset();
-		if (!_preconditions(run, control.name)) {
+		if (!_preconditions(run, label)) {
 			continue;
 		}
 		bool applied = false;
@@ -320,16 +344,18 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Overlap sort total order:
 			applied = run.total.key_overflow > 0u && run.total.runs_resolved == 0u;
 		}
 		const char *outcome = !applied ? "MISSING_CONTROL" : (run.frames_differing > 0 ? "DEMONSTRATED_FAILURE" : "INEFFECTIVE_MUTATION");
-		MESSAGE(vformat("%s: %s (frames!=frame0 %d)", control.name, outcome, run.frames_differing));
-		CHECK_MESSAGE(applied, control.name, ": applied-proof missing");
-		CHECK_MESSAGE(run.frames_differing > 0, control.name, ": the mutation did not flip the static-frame predicate");
+		MESSAGE(vformat("%s: %s (frames!=frame0 %d)", label, outcome, run.frames_differing));
+		CHECK_MESSAGE(applied, label, ": applied-proof missing");
+		CHECK_MESSAGE(run.frames_differing > 0, label, ": the mutation did not flip the static-frame predicate");
 	}
 	// Legal route: production order, no forced permutation.
 	GSTileOrderTestControl::reset();
-	const RunResult plain = _run(rd, "production, emit order not permuted");
-	if (_preconditions(plain, "production, emit order not permuted")) {
+	const String label = vformat("production, emit order not permuted, %s", _order_name(order));
+	const RunResult plain = _run(rd, label, order);
+	if (_preconditions(plain, label)) {
 		CHECK(plain.total.key_overflow == 0u);
 		CHECK(plain.frames_differing == 0);
+	}
 	}
 }
 
