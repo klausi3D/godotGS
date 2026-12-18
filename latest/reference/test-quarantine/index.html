@@ -5132,7 +5132,7 @@ page explains how known-failing module tests are tracked in-repo instead of in
 memory, and how the CI harness treats them.</p>
 <blockquote>
 <p><strong>Not authoritative.</strong> This page is a human-readable mirror. The authoritative
-source is the JSON manifest <a href="https://github.com/klausi3D/godotGS/blob/f1f96044fb01db3228309cb15c46c21c330d8570/tests/ci/quarantine_manifest.json"><code>tests/ci/quarantine_manifest.json</code></a>
+source is the JSON manifest <a href="https://github.com/klausi3D/godotGS/blob/34660f11fc3bb069c6a2f0e72d8a30387c7a0db8/tests/ci/quarantine_manifest.json"><code>tests/ci/quarantine_manifest.json</code></a>
 and the harness logic in <code>tests/ci/run_module_tests.py</code>. When this page and the
 JSON/harness disagree, the JSON and harness win. The design rationale lives in
 the ADR <a href="../../architecture/adr-test-quarantine-manifest/"><code>docs/architecture/adr-test-quarantine-manifest.md</code></a>.</p>
@@ -5343,8 +5343,8 @@ granted in bulk:</p>
    assertion counts</strong>. A case that "passes" with 0 assertions, or takes a
    <code>Skipping</code> return, did not run. <strong>Compare each case's assertion count across
    the two modes</strong>: a lower count in one mode is a partial early return, not a
-   pass (for example <code>[GPU Memory Stream] Initialization</code> asserts 1 headless and
-   4 under <code>--gs-gpu-test</code>).</li>
+   pass (for example, the former <code>[GPU Memory Stream] Initialization</code> case
+   asserted 1 headless and 4 under <code>--gs-gpu-test</code>).</li>
 <li><strong>Classify each declaration.</strong> If the cause is fixed (a lane now selects the
    cases and they pass), shrink it with the re-pin procedure above, not a
    renewal. If the cause is live and the issue is OPEN, renew it with a fresh
@@ -5663,6 +5663,18 @@ permanent and now inert, as the guard expects.</p>
 </tr>
 </tbody>
 </table></div>
+<h4 id="1763-cases-removed-with-the-classes-they-tested">#1763: cases removed with the classes they tested<a class="headerlink" href="#1763-cases-removed-with-the-classes-they-tested" title="Permanent link">¶</a></h4>
+<p>The log entries above are kept as written. Since #1763 removed <code>GaussianMemoryStream</code>,
+<code>StreamingPipeline</code> and <code>GPUBufferManager</code> (no product code created them), the cases that
+tested those classes are deleted, not laned or excused: every <code>[GPU Memory Stream]</code> and
+<code>[MemoryStream]</code> case, <code>GPU Memory Streaming</code> and <code>GPU Memory Streaming Performance</code>
+(test_gpu_streaming.h), the three <code>[Streaming Pipeline]</code> cases that drove the script
+<code>StreamingPipeline</code> class, both <code>GPUBufferManager</code> cases, <code>Memory stream buffer cycling</code>
+and <code>Phase 1 Integration - Basic Components</code>. With them went the strict
+<code>GPU Memory Stream [pool allocation]</code> lane, the advisory <code>GPU Memory Stream</code> lane
+(<code>*Triple Buffering*</code>, #1337), the <code>MemoryStream</code> GPU batch, the <code>Streaming</code> batch's
+exclude and its <code>deferred_requires_gpu_waivers</code> entry (#917). The quarantine manifest
+declared none of them, so its counts do not move.</p>
 <h3 id="tracking-issue-liveness-checked-offline">Tracking-issue liveness, checked offline<a class="headerlink" href="#tracking-issue-liveness-checked-offline" title="Permanent link">¶</a></h3>
 <p>Every <code>issue_url</code> in either array must reference an issue that a human has
 verified <strong>OPEN</strong>, listed in <code>ISSUES_VERIFIED_OPEN</code> in the guard. A declaration
@@ -5980,7 +5992,7 @@ stale-pass check will fail the build if a fixed lane is left quarantined.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-08
+    Source updated: 2026-12-18
   </span>
 
     

@@ -3753,21 +3753,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#gpubuffermanager" class="md-nav__link">
+  <a href="#deferreddeletionqueue" class="md-nav__link">
     <span class="md-ellipsis">
       
-        GPUBufferManager
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#gaussianmemorystream" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        GaussianMemoryStream
+        DeferredDeletionQueue
       
     </span>
   </a>
@@ -5227,21 +5216,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#gpubuffermanager" class="md-nav__link">
+  <a href="#deferreddeletionqueue" class="md-nav__link">
     <span class="md-ellipsis">
       
-        GPUBufferManager
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#gaussianmemorystream" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        GaussianMemoryStream
+        DeferredDeletionQueue
       
     </span>
   </a>
@@ -5447,9 +5425,9 @@ which mutexes or threading rules guard the owner. It exists because leaks such a
 leak and failed-init cascades can only be reasoned about against one ownership map.</p>
 <p>The doc complements:</p>
 <ul>
-<li><a href="https://github.com/klausi3D/godotGS/blob/f1f96044fb01db3228309cb15c46c21c330d8570/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/34660f11fc3bb069c6a2f0e72d8a30387c7a0db8/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
   — subsystem composition and data flow.</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/f1f96044fb01db3228309cb15c46c21c330d8570/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/34660f11fc3bb069c6a2f0e72d8a30387c7a0db8/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
   — VRAM-budget policy and persistent-buffer sizing.</li>
 <li><a href="../stage-first-ownership-inventory/"><code>docs/architecture/stage-first-ownership-inventory.md</code></a>
   — stage-level write ownership for the decomposition work package (#356). That page is a
@@ -5501,7 +5479,6 @@ GaussianSplatRenderer                               renderer/gaussian_splat_rend
 │   └── pipeline_state (GaussianSplatRenderer::PipelineState) ── gaussian_shader(_version/_source)
 ├── data orchestrator (RenderDataOrchestrator)
 │   └── streaming_state (StreamingState)            renderer/render_types/render_state_types.h
-│       ├── Ref&lt;GaussianMemoryStream&gt; memory_stream
 │       ├── Ref&lt;GaussianStreamingSystem&gt; current_streaming_system
 │       └── registered_gaussian_buffer (handed back to the manager on teardown)
 └── sorting orchestrator (RenderSortingOrchestrator)
@@ -5903,67 +5880,25 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <li><strong>Known leak vectors / open gaps:</strong> the parent's null-device case. Handles are dropped with a
    warning per buffer, not silently.</li>
 </ol>
-<h3 id="gpubuffermanager">GPUBufferManager<a class="headerlink" href="#gpubuffermanager" title="Permanent link">¶</a></h3>
+<h3 id="deferreddeletionqueue">DeferredDeletionQueue<a class="headerlink" href="#deferreddeletionqueue" title="Permanent link">¶</a></h3>
 <ol>
-<li><strong>Owner identity:</strong> <code>GPUBufferManager</code> (<code>renderer/gpu_buffer_manager.h</code>), a <code>RefCounted</code>.</li>
-<li><strong>What it owns:</strong></li>
-<li><code>buffer_sets[BUFFER_COUNT]</code> (double-buffered, <code>BUFFER_COUNT</code> = 2). Each <code>BufferSet</code> holds
-     the <code>gaussian_buffer</code>, <code>sort_key_buffer</code>, <code>sorted_indices_buffer</code> and <code>fence</code> RIDs.</li>
-<li><code>uniform_buffer</code>, plus <code>uniform_buffer_device</code>.</li>
-<li><code>GPUBufferManager::DeferredDeletionQueue</code> is only a nested type. The manager owns no
-     instance of it. The only instance is the renderer's <code>ResourceState::deletion_queue</code>.</li>
-<li><strong>Created where:</strong></li>
-<li>Not by the renderer (#1697): its sort buffers are <code>GPUSortingPipeline</code>'s. Only scripts (ClassDB)
-     and the module's tests instantiate the class.</li>
-<li><code>GPUBufferManager::initialize()</code> first cleans up any existing buffers, then calls
-     <code>create_buffers()</code>, which rolls back with <code>cleanup_buffers()</code> on a partial failure.</li>
+<li><strong>Owner identity:</strong> <code>DeferredDeletionQueue</code> (<code>renderer/deferred_deletion_queue.h</code>), a plain
+   value type. Its only instance is the renderer's <code>ResourceState::deletion_queue</code>. (It was a
+   nested type of the script-only <code>GPUBufferManager</code>, removed with that class in #1763.)</li>
+<li><strong>What it owns:</strong> the RIDs queued with <code>queue_free(device, rid, delay)</code>, each with its device
+   and the frame at which it may be freed. An RID that is an auto-free type (uniform set,
+   pipeline, framebuffer) is freed only if it is still valid at that point.</li>
+<li><strong>Created where:</strong> as a member of <code>ResourceState</code>. Its only producer is
+   <code>RenderSortingOrchestrator</code>, which queues the sort-benchmark buffers it releases.</li>
 <li><strong>Destroyed where:</strong></li>
-<li>
-<p><code>~GPUBufferManager()</code> calls <code>cleanup_buffers()</code>, which runs:</p>
-<ol>
-<li>If nothing is allocated (<code>_has_allocated_resources()</code>), reset state and return.</li>
-<li>If there is a device, flush the pending submission and <code>safe_submit_and_sync</code>.</li>
-<li><code>_destroy_buffer_set()</code> for each set.</li>
-<li>Free <code>uniform_buffer</code>.</li>
-<li><code>_reset_state(true)</code>.</li>
-</ol>
-<p>Steps 3 and 4 run under <code>ScopedSubmissionLock</code>.
-   - <strong>Idempotent:</strong> yes (the <code>_has_allocated_resources()</code> early return).
-5. <strong>Threading / locking:</strong> allocation and free take <code>GaussianSplatManager::ScopedSubmissionLock</code>
-   (manager L1).
-6. <strong>Known leak vectors / open gaps:</strong> the renderer calls <code>deletion_queue.flush_all()</code> near the
+<li><code>process_frame()</code>, called once per renderer frame, frees every entry whose frame has come.</li>
+<li><code>flush_all()</code> frees every remaining entry; <code>_teardown_resources()</code> calls it.</li>
+<li><strong>Idempotent:</strong> yes (<code>flush_all()</code> clears the list).</li>
+<li><strong>Threading / locking:</strong> none of its own; it is reached only through the renderer's
+   resource state, under the renderer's frame mutation access.</li>
+<li><strong>Known leak vectors / open gaps:</strong> the renderer calls <code>deletion_queue.flush_all()</code> near the
    start of <code>_teardown_resources()</code>. An RID queued for deferred deletion after that point is not
-   freed by the queue. This is the contract the lifetime fixture is meant to protect.</p>
-</li>
-</ol>
-<h3 id="gaussianmemorystream">GaussianMemoryStream<a class="headerlink" href="#gaussianmemorystream" title="Permanent link">¶</a></h3>
-<ol>
-<li><strong>Owner identity:</strong> <code>GaussianMemoryStream</code> (<code>renderer/gpu_memory_stream.h</code>), a <code>RefCounted</code>.</li>
-<li><strong>What it owns:</strong></li>
-<li><code>buffers[BUFFER_COUNT]</code> (<code>BUFFER_COUNT</code> = 3). Each <code>StreamBuffer</code> holds one <code>gpu_buffer</code>
-     and its allocation device (<code>gpu_allocation_device</code>, <code>gpu_allocation_device_id</code>).</li>
-<li><code>gpu_memory_pool</code> (CPU-side <code>MemoryPool</code> sub-allocation over the buffers).</li>
-<li>A <code>Ref&lt;RenderDeviceManager&gt; device_manager</code>.</li>
-<li><strong>Created where:</strong> instantiated in the <code>RenderDataOrchestrator</code> constructor.
-   <code>GaussianMemoryStream::initialize()</code> creates the three buffers through <code>_create_buffer()</code>. It
-   is called from <code>RenderDataOrchestrator::update_gpu_buffers_with_real_data()</code> and from the
-   streaming orchestrator.</li>
-<li><strong>Destroyed where:</strong></li>
-<li><code>~GaussianMemoryStream()</code> calls <code>shutdown()</code>. The renderer calls <code>shutdown()</code> then
-     <code>unref()</code> in <code>_teardown_resources()</code>.</li>
-<li><code>GaussianMemoryStream::shutdown()</code> runs:<ol>
-<li>Return if <code>rd</code> is null.</li>
-<li><code>wait_for_all_uploads()</code>.</li>
-<li><code>_destroy_buffer()</code> for each slot, freeing through <code>device_manager</code> when set.</li>
-<li>Clear the pool.</li>
-<li><code>rd = nullptr</code>.</li>
-</ol>
-</li>
-<li><strong>Idempotent:</strong> yes (the null-<code>rd</code> early return).</li>
-<li><strong>Threading / locking:</strong> <code>buffer_mutex</code> and <code>pool_mutex</code> guard the buffers and the pool.
-   <code>StreamBuffer::state</code> and the ring indices are atomics.</li>
-<li><strong>Known leak vectors / open gaps:</strong> none known beyond the device-ordering note under
-   <code>GaussianStreamingSystem</code>.</li>
+   freed by the queue. This is the contract the lifetime fixture is meant to protect.</li>
 </ol>
 <h3 id="gpuculler">GPUCuller<a class="headerlink" href="#gpuculler" title="Permanent link">¶</a></h3>
 <ol>
@@ -6284,17 +6219,16 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
   - Once submitted with <code>allow_timeout = false</code>, the call waits indefinitely (logging stalls
     every 5 s) and returns true. So the synchronous fallback never runs after a submission.
 - <strong>Per-sub-owner locking</strong> is documented per owner above. Sub-owners do not introduce
-  process-global locks. The exceptions to "no mutex" are <code>GaussianMemoryStream</code> (<code>buffer_mutex</code>,
-  <code>pool_mutex</code>) and the submission lock taken by <code>GPUBufferManager</code>.</p>
+  process-global locks.</p>
 <h2 id="cross-references">Cross-references<a class="headerlink" href="#cross-references" title="Permanent link">¶</a></h2>
 <ul>
 <li><a href="../stage-first-ownership-inventory/"><code>docs/architecture/stage-first-ownership-inventory.md</code></a>
   — stage-level write ownership for #356 (a 2026-05-20 snapshot).</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/f1f96044fb01db3228309cb15c46c21c330d8570/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/34660f11fc3bb069c6a2f0e72d8a30387c7a0db8/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
   — subsystem map and data flow.</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/f1f96044fb01db3228309cb15c46c21c330d8570/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/34660f11fc3bb069c6a2f0e72d8a30387c7a0db8/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
   — VRAM budget policy and persistent-buffer right-sizing (PR #344).</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/f1f96044fb01db3228309cb15c46c21c330d8570/modules/gaussian_splatting/READING_ORDER.md"><code>modules/gaussian_splatting/READING_ORDER.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/34660f11fc3bb069c6a2f0e72d8a30387c7a0db8/modules/gaussian_splatting/READING_ORDER.md"><code>modules/gaussian_splatting/READING_ORDER.md</code></a>
   — recommended reading sequence for new contributors.</li>
 <li>Related work-package issues and PRs:</li>
 <li><strong>#352</strong>: Renderer Lifetime Proof (this work package). Follow-ups #383, #386, #387, #388

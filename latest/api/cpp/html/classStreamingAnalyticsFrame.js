@@ -22,6 +22,5 @@ var classStreamingAnalyticsFrame =
     [ "overlay", "classStreamingAnalyticsFrame.html#a0a155652576c2789bba26617cb9e9a09", null ],
     [ "pack_latency", "classStreamingAnalyticsFrame.html#a118826f593c75e4ca104d017b648696e", null ],
     [ "read_latency", "classStreamingAnalyticsFrame.html#a2e192907873a064c8d37af3a13dd830f", null ],
-    [ "task_debug_state", "classStreamingAnalyticsFrame.html#a76eb9bff82185e0d64c10758883b4e9c", null ],
     [ "upload_latency", "classStreamingAnalyticsFrame.html#aeb72d48d0eb03904b4c6965aad916c83", null ]
 ];

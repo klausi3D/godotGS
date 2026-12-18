@@ -112,7 +112,7 @@ digraph "GaussianSplatRenderer::RenderFrameContext::FrameDeps"
   Node37 [id="Node000037",label="GaussianRenderFacadeState\l::ResourceState::ShadowLastPass",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html",tooltip=" "];
   Node38 -> Node3 [id="edge35_Node000003_Node000038",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">deletion_queue</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
-  Node38 [id="Node000038",label="GPUBufferManager::Deferred\lDeletionQueue",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$classGPUBufferManager_1_1DeferredDeletionQueue.html",tooltip=" "];
+  Node38 [id="Node000038",label="DeferredDeletionQueue",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$classDeferredDeletionQueue.html",tooltip=" "];
   Node39 -> Node3 [id="edge36_Node000003_Node000039",dir="back",color="darkorchid3",style="dashed",tooltip=" ",label=<<TABLE CELLBORDER="0" BORDER="0"><TR><TD VALIGN="top" ALIGN="LEFT" CELLPADDING="1" CELLSPACING="0">region_override_buffer</TD></TR>
 </TABLE>> ,fontcolor="grey" ];
   Node39 [id="Node000039",label="GSRegionOverrideBuffer",height=0.2,width=0.4,color="gray40", fillcolor="white", style="filled",URL="$classGSRegionOverrideBuffer.html",tooltip=" "];

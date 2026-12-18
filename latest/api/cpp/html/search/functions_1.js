@@ -74,7 +74,7 @@ var searchData=
   ['all_5frender_5ffields_5ffinite_71',['all_render_fields_finite',['../classGaussianData.html#a69b1c0bb4dfec56fb8c7bc9ee6163689',1,'GaussianData']]],
   ['all_5froute_5fpasses_5fcoherent_72',['all_route_passes_coherent',['../structGaussianSplatting_1_1GpuPassTiming_1_1PassTimingSnapshot.html#af7fa79b5f9c753dfa654fc81f75e1386',1,'GaussianSplatting::GpuPassTiming::PassTimingSnapshot']]],
   ['all_5fvalid_73',['all_valid',['../classGaussianSplatting_1_1ComputeInfrastructure_1_1StageValidationHarness.html#a99dc1f5de8474d7e8aec422090bd704f',1,'GaussianSplatting::ComputeInfrastructure::StageValidationHarness']]],
-  ['allocate_74',['allocate',['../classgs__hlod__runtime_1_1HlodPagePool.html#a8a461fbc1ede499a99227d1b2877639d',1,'gs_hlod_runtime::HlodPagePool::allocate()'],['../structGaussianMemoryStream_1_1MemoryPool.html#a4477eacacc4174026e282736aa82ea99',1,'GaussianMemoryStream::MemoryPool::allocate()']]],
+  ['allocate_74',['allocate',['../classgs__hlod__runtime_1_1HlodPagePool.html#a8a461fbc1ede499a99227d1b2877639d',1,'gs_hlod_runtime::HlodPagePool']]],
   ['allocate_5fframe_5fserial_75',['allocate_frame_serial',['../namespaceGaussianSplatting_1_1GpuPassTiming.html#aaf389a21cd9dfe12940f8a7f5fb63fc6',1,'GaussianSplatting::GpuPassTiming']]],
   ['allocate_5fslot_76',['allocate_slot',['../classGaussianAtlasAllocator.html#adf2bb7344739ffd3b1494dd8466e7759',1,'GaussianAtlasAllocator']]],
   ['allocated_5fbytes_77',['allocated_bytes',['../classgs__hlod__runtime_1_1CutHistory.html#a329f364c2559dd5ec9f747251a397cf2',1,'gs_hlod_runtime::CutHistory::allocated_bytes()'],['../classgs__hlod__runtime_1_1ViewSet.html#a0ce71f3bd35dcc86316530579ac2f96e',1,'gs_hlod_runtime::ViewSet::allocated_bytes()']]],
@@ -141,8 +141,7 @@ var searchData=
   ['atlas_5flimit_138',['atlas_limit',['../classDeviceVramLedger.html#a43acb8799e64462db0235f2058fd2e63',1,'DeviceVramLedger']]],
   ['atlas_5flimit_5ffor_5fdevice_139',['atlas_limit_for_device',['../classDeviceVramLedger.html#a161163895e76e59abc69725ec0b38ec9',1,'DeviceVramLedger']]],
   ['atlas_5fpages_5ffor_5fsplats_140',['atlas_pages_for_splats',['../classGaussianStreamingSystem.html#a00df32a7246a4f55331bba4bdda4e62a',1,'GaussianStreamingSystem']]],
-  ['attach_5fmemory_5fstream_141',['attach_memory_stream',['../classGaussianStreamingSystem.html#a50a59346b782aa51be36598e7a3cc40d',1,'GaussianStreamingSystem']]],
-  ['attempts_142',['attempts',['../classgs__hlod__route__clock_1_1RouteClock.html#ad554795ad8657351ad505a000a2cb61e',1,'gs_hlod_route_clock::RouteClock']]],
-  ['axesmatch_143',['axesMatch',['../namespacespz.html#a2a6f13ac582a6b956713dd8462d3b8fc',1,'spz']]],
-  ['axisanglequat_144',['axisAngleQuat',['../namespacespz.html#a865ea7a2c7188f81f6694eec96c7f322',1,'spz']]]
+  ['attempts_141',['attempts',['../classgs__hlod__route__clock_1_1RouteClock.html#ad554795ad8657351ad505a000a2cb61e',1,'gs_hlod_route_clock::RouteClock']]],
+  ['axesmatch_142',['axesMatch',['../namespacespz.html#a2a6f13ac582a6b956713dd8462d3b8fc',1,'spz']]],
+  ['axisanglequat_143',['axisAngleQuat',['../namespacespz.html#a865ea7a2c7188f81f6694eec96c7f322',1,'spz']]]
 ];

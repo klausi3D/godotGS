@@ -5,7 +5,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=11"/>
 <meta name="generator" content="Doxygen 1.15.0"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Godot Gaussian Splatting: GPUBufferManager::BufferHandle Struct Reference</title>
+<title>Godot Gaussian Splatting: DeferredDeletionQueue Class Reference</title>
 <link href="tabs.css" rel="stylesheet" type="text/css"/>
 <script type="text/javascript" src="jquery.js"></script>
 <script type="text/javascript" src="dynsections.js"></script>
@@ -62,7 +62,7 @@ $(function() {
   </div>
 </div>
 <script type="text/javascript">
-$(function(){initNavTree('structGPUBufferManager_1_1BufferHandle.html','','structGPUBufferManager_1_1BufferHandle-members'); });
+$(function(){initNavTree('classDeferredDeletionQueue.html','','classDeferredDeletionQueue-members'); });
 </script>
 <div id="container">
 <div id="doc-content">
@@ -88,24 +88,21 @@ $(function(){initNavTree('structGPUBufferManager_1_1BufferHandle.html','','struc
 </div>
 
 <div class="header">
-  <div class="headertitle"><div class="title">GPUBufferManager::BufferHandle Struct Reference</div></div>
+  <div class="headertitle"><div class="title">DeferredDeletionQueue Class Reference</div></div>
 </div><!--header-->
 <div class="contents">
 
-<p><code>#include &lt;<a class="el" href="gpu__buffer__manager_8h_source.html">gpu_buffer_manager.h</a>&gt;</code></p>
+<p><code>#include &lt;<a class="el" href="deferred__deletion__queue_8h_source.html">deferred_deletion_queue.h</a>&gt;</code></p>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
-<tr class="memitem:ad2bc351ff6b054d4c1465af642fada87" id="r_ad2bc351ff6b054d4c1465af642fada87"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad2bc351ff6b054d4c1465af642fada87">is_valid</a> () const</td></tr>
-</table><table class="memberdecls">
-<tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
-Public Attributes</h2></td></tr>
-<tr class="memitem:a31014a0f55154cb02c0651319f63b688" id="r_a31014a0f55154cb02c0651319f63b688"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a31014a0f55154cb02c0651319f63b688">buffer</a></td></tr>
-<tr class="memitem:ab2fa82c5c026517c5dfc6d9d1a67c284" id="r_ab2fa82c5c026517c5dfc6d9d1a67c284"><td class="memItemLeft" align="right" valign="top">RenderingDevice *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab2fa82c5c026517c5dfc6d9d1a67c284">device</a> = nullptr</td></tr>
+<tr class="memitem:aac72bec597883f03cc0a7c232b2d12f5" id="r_aac72bec597883f03cc0a7c232b2d12f5"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aac72bec597883f03cc0a7c232b2d12f5">queue_free</a> (RenderingDevice *p_device, const RID &amp;p_rid, uint32_t p_delay=2)</td></tr>
+<tr class="memitem:a031302b4d702abf9759744436d8df2cc" id="r_a031302b4d702abf9759744436d8df2cc"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a031302b4d702abf9759744436d8df2cc">process_frame</a> ()</td></tr>
+<tr class="memitem:af2c99fa89aa0718ad92a10d915259c30" id="r_af2c99fa89aa0718ad92a10d915259c30"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af2c99fa89aa0718ad92a10d915259c30">flush_all</a> ()</td></tr>
 </table>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
-<a id="ad2bc351ff6b054d4c1465af642fada87" name="ad2bc351ff6b054d4c1465af642fada87"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ad2bc351ff6b054d4c1465af642fada87">&#9670;&#160;</a></span>is_valid()</h2>
+<a id="af2c99fa89aa0718ad92a10d915259c30" name="af2c99fa89aa0718ad92a10d915259c30"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af2c99fa89aa0718ad92a10d915259c30">&#9670;&#160;</a></span>flush_all()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -114,10 +111,10 @@ Public Attributes</h2></td></tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">bool GPUBufferManager::BufferHandle::is_valid </td>
+          <td class="memname">void DeferredDeletionQueue::flush_all </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
+          <td></td>
         </tr>
       </table>
   </td>
@@ -129,37 +126,67 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
-<a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
-<a id="a31014a0f55154cb02c0651319f63b688" name="a31014a0f55154cb02c0651319f63b688"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a31014a0f55154cb02c0651319f63b688">&#9670;&#160;</a></span>buffer</h2>
+<a id="a031302b4d702abf9759744436d8df2cc" name="a031302b4d702abf9759744436d8df2cc"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a031302b4d702abf9759744436d8df2cc">&#9670;&#160;</a></span>process_frame()</h2>
 
 <div class="memitem">
 <div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">RID GPUBufferManager::BufferHandle::buffer</td>
+          <td class="memname">void DeferredDeletionQueue::process_frame </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
         </tr>
       </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>
 </div>
-<a id="ab2fa82c5c026517c5dfc6d9d1a67c284" name="ab2fa82c5c026517c5dfc6d9d1a67c284"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab2fa82c5c026517c5dfc6d9d1a67c284">&#9670;&#160;</a></span>device</h2>
+<a id="aac72bec597883f03cc0a7c232b2d12f5" name="aac72bec597883f03cc0a7c232b2d12f5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aac72bec597883f03cc0a7c232b2d12f5">&#9670;&#160;</a></span>queue_free()</h2>
 
 <div class="memitem">
 <div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">RenderingDevice* GPUBufferManager::BufferHandle::device = nullptr</td>
+          <td class="memname">void DeferredDeletionQueue::queue_free </td>
+          <td>(</td>
+          <td class="paramtype">RenderingDevice *</td>          <td class="paramname"><span class="paramname"><em>p_device</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const RID &amp;</td>          <td class="paramname"><span class="paramname"><em>p_rid</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_delay</em></span><span class="paramdefsep"> = </span><span class="paramdefval">2</span>&#160;)</td>
         </tr>
       </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>
 </div>
-<hr/>The documentation for this struct was generated from the following file:<ul>
-<li><a class="el" href="gpu__buffer__manager_8h_source.html">gpu_buffer_manager.h</a></li>
+<hr/>The documentation for this class was generated from the following file:<ul>
+<li><a class="el" href="deferred__deletion__queue_8h_source.html">deferred_deletion_queue.h</a></li>
 </ul>
 </div><!-- contents -->
 </div><!-- doc-content -->
@@ -174,7 +201,7 @@ Public Attributes</h2></td></tr>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="navelem"><a href="classGPUBufferManager.html">GPUBufferManager</a></li><li class="navelem"><a href="structGPUBufferManager_1_1BufferHandle.html">BufferHandle</a></li>
+    <li class="navelem"><a href="classDeferredDeletionQueue.html">DeferredDeletionQueue</a></li>
     <li class="footer">Generated by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.15.0 </li>
   </ul>
 </div>

@@ -84,7 +84,7 @@ var searchData=
   ['queue_5fchunk_5fload_81',['queue_chunk_load',['../classStreamingUploadPipeline.html#ac5b8a4f3e91ecfcf522adf2fee06c3ee',1,'StreamingUploadPipeline']]],
   ['queue_5fcompact_5fmin_5fprefix_82',['QUEUE_COMPACT_MIN_PREFIX',['../classStreamingUploadPipeline.html#abe91aecdf9d390b855c41439535c30eb',1,'StreamingUploadPipeline']]],
   ['queue_5fdepth_5fsubmission_83',['queue_depth_submission',['../classGPUSortingPipeline.html#a7c3dea3b3f949d21a420d8bb1230654a',1,'GPUSortingPipeline::queue_depth_submission()'],['../classIGPUSortingPipeline.html#a7dd3c05f6ef86ab5381f5ac818ef31ec',1,'IGPUSortingPipeline::queue_depth_submission()']]],
-  ['queue_5ffree_84',['queue_free',['../classGPUBufferManager_1_1DeferredDeletionQueue.html#a17855c3dfbd6a4ae9640ccac1e8e8f5f',1,'GPUBufferManager::DeferredDeletionQueue']]],
+  ['queue_5ffree_84',['queue_free',['../classDeferredDeletionQueue.html#aac72bec597883f03cc0a7c232b2d12f5',1,'DeferredDeletionQueue']]],
   ['queue_5finitialize_85',['queue_initialize',['../classGaussianSplatSceneDirector_1_1DeferredRendererWork.html#a2e87bfbac07eaa573d127f3647defcdc',1,'GaussianSplatSceneDirector::DeferredRendererWork::queue_initialize()'],['../classGaussianSplatSceneDirector_1_1RendererContractWorkQueue.html#afda795a38086ce27c831630fd680229b',1,'GaussianSplatSceneDirector::RendererContractWorkQueue::queue_initialize()']]],
   ['queue_5fnsec_86',['queue_nsec',['../structPayloadReadService_1_1Stats.html#a97c1b26c803e73bac2bf5528f4b92711',1,'PayloadReadService::Stats']]],
   ['queue_5fpressure_5factive_87',['queue_pressure_active',['../classStreamingUploadPipeline.html#a2f60a79e1acba3fe62cf9d0e06e6ae17',1,'StreamingUploadPipeline']]],

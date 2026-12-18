@@ -17,7 +17,7 @@ var searchData=
   ['decodedsupport_14',['DecodedSupport',['../structgs__shadow__face__cull_1_1DecodedSupport.html',1,'gs_shadow_face_cull']]],
   ['decoderlease_15',['DecoderLease',['../classPayloadPageStore_1_1DecoderLease.html',1,'PayloadPageStore']]],
   ['decodestats_16',['DecodeStats',['../structGsqPagedChunkPayloadSource_1_1DecodeStats.html',1,'GsqPagedChunkPayloadSource']]],
-  ['deferreddeletionqueue_17',['DeferredDeletionQueue',['../classGPUBufferManager_1_1DeferredDeletionQueue.html',1,'GPUBufferManager']]],
+  ['deferreddeletionqueue_17',['DeferredDeletionQueue',['../classDeferredDeletionQueue.html',1,'']]],
   ['deferredrendererwork_18',['DeferredRendererWork',['../classGaussianSplatSceneDirector_1_1DeferredRendererWork.html',1,'GaussianSplatSceneDirector']]],
   ['deformationuniform_19',['DeformationUniform',['../structGsSplatShadowCaster_1_1DeformationUniform.html',1,'GsSplatShadowCaster']]],
   ['deformationvisibilitycache_20',['DeformationVisibilityCache',['../structGaussianSplatSceneDirector_1_1SharedWorld_1_1DeformationVisibilityCache.html',1,'GaussianSplatSceneDirector::SharedWorld']]],

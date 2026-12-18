@@ -8,7 +8,7 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "ShadowLastPass", "structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1ShadowLastPass" ],
     [ "clear_hlod_level_drawn", "structGaussianRenderFacadeState_1_1ResourceState.html#a9c306c335686c89818584999c22f5b92", null ],
     [ "has_hlod_prepared_bundle", "structGaussianRenderFacadeState_1_1ResourceState.html#ae667862ce7e581b8165db43f660ff5e1", null ],
-    [ "deletion_queue", "structGaussianRenderFacadeState_1_1ResourceState.html#a143088aad02c0f1116ab6247a0cf5e25", null ],
+    [ "deletion_queue", "structGaussianRenderFacadeState_1_1ResourceState.html#a4bf05e0f44c518e60bb7edec1a9f39b5", null ],
     [ "device_vram_ledger", "structGaussianRenderFacadeState_1_1ResourceState.html#a0a187c54cead9572009889635cc77f94", null ],
     [ "gpu_initialization_pending", "structGaussianRenderFacadeState_1_1ResourceState.html#a9e50dbb44e89f2c68fcada08a720df1c", null ],
     [ "gpu_resources_initialized", "structGaussianRenderFacadeState_1_1ResourceState.html#a055836c6ad351e5de79e09d1476094d1", null ],

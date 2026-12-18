@@ -245,9 +245,9 @@ var NAVTREEINDEX0 =
 "classDebugOverlaySystem.html#afab21461ffad51e464697c1fc804d08a":[1,0,75,68],
 "classDebugOverlaySystem.html#afeb829edb3821d4e9f5d5dd22cacb9bd":[1,0,75,39],
 "classDebugOverlaySystem.html#aff7ba01767b3bdaf70b3c9ab8e7c33aa":[1,0,75,23],
-"classDeviceVramLedger.html":[1,0,78],
-"classDeviceVramLedger.html#a07df23c8820b08e12e41a32534360773":[1,0,78,9],
-"classDeviceVramLedger.html#a0958a8bd8f4c3ffe0f688c1f955c942e":[1,0,78,15],
-"classDeviceVramLedger.html#a17f1134af3d6b64cdad848b213797251":[1,0,78,10],
-"classDeviceVramLedger.html#a3db833cb0c09d9f8e236ba62c6d1e7fd":[1,0,78,13]
+"classDeferredDeletionQueue.html":[1,0,76],
+"classDeferredDeletionQueue.html#a031302b4d702abf9759744436d8df2cc":[1,0,76,1],
+"classDeferredDeletionQueue.html#aac72bec597883f03cc0a7c232b2d12f5":[1,0,76,2],
+"classDeferredDeletionQueue.html#af2c99fa89aa0718ad92a10d915259c30":[1,0,76,0],
+"classDeviceVramLedger.html":[1,0,79]
 };

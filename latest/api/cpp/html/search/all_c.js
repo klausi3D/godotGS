@@ -65,14 +65,13 @@ var searchData=
   ['krefinebandfactor_62',['kRefineBandFactor',['../namespacegs__hlod__runtime.html#a04b541eaeb616d5d5e5b9767c576cafc',1,'gs_hlod_runtime']]],
   ['krequiredplyelementnames_63',['kRequiredPlyElementNames',['../structspz_1_1SpzExtensionSafeOrbitCameraAdobe.html#ae052674bc11054ba1181e72ca7dc5e1f',1,'spz::SpzExtensionSafeOrbitCameraAdobe']]],
   ['kresidentstagingceilingbytes_64',['kResidentStagingCeilingBytes',['../classDeviceVramLedger.html#a0b9cba01849d434edcf2cc71ac21fd86',1,'DeviceVramLedger']]],
-  ['ksourcebuffermanager_65',['kSourceBufferManager',['../structGaussianRenderPipeline_1_1SplatDataSource.html#a90d6edd892dbf3a1166bc30e128e759c',1,'GaussianRenderPipeline::SplatDataSource']]],
-  ['ksourcecpudata_66',['kSourceCpuData',['../structGaussianRenderPipeline_1_1SplatDataSource.html#ae249c2a0e7011eaf34f0b7f76f8cf5c9',1,'GaussianRenderPipeline::SplatDataSource']]],
-  ['ksourcenone_67',['kSourceNone',['../structGaussianRenderPipeline_1_1SplatDataSource.html#ac71709b743e1a54aaa0fc2780ea6fba8',1,'GaussianRenderPipeline::SplatDataSource']]],
-  ['ksourceresidentinstance_68',['kSourceResidentInstance',['../structGaussianRenderPipeline_1_1SplatDataSource.html#abb923ad12aa0758882a26de601f7f792',1,'GaussianRenderPipeline::SplatDataSource']]],
-  ['ksourcestreaming_69',['kSourceStreaming',['../structGaussianRenderPipeline_1_1SplatDataSource.html#aaee41bdff0f4f11bb56850ca4a244cb9',1,'GaussianRenderPipeline::SplatDataSource']]],
-  ['ksourceunavailable_70',['kSourceUnavailable',['../structGaussianRenderPipeline_1_1SplatDataSource.html#ae00a8822868b12d9fdfec78ff0636e4e',1,'GaussianRenderPipeline::SplatDataSource']]],
-  ['kstreamingbootstrapretrycooldownframes_71',['kStreamingBootstrapRetryCooldownFrames',['../render__streaming__orchestrator_8cpp.html#a23fc24451c9b3bed29094c4d0a203dc3',1,'render_streaming_orchestrator.cpp']]],
-  ['ksubblocksplats_72',['kSubBlockSplats',['../namespacegs__gsq.html#a2f4ee698286efdf1aac3a0d608d474d4',1,'gs_gsq']]],
-  ['kunbounded_73',['kUnbounded',['../structgs__world__writer_1_1Limits.html#a153e79f0c1030dd4390cef7c77eb5d70',1,'gs_world_writer::Limits']]],
-  ['kwriterpagesplats_74',['kWriterPageSplats',['../namespacegs__gsq.html#a05b56c5258926352d5ec62a37ead0a23',1,'gs_gsq']]]
+  ['ksourcecpudata_65',['kSourceCpuData',['../structGaussianRenderPipeline_1_1SplatDataSource.html#ae249c2a0e7011eaf34f0b7f76f8cf5c9',1,'GaussianRenderPipeline::SplatDataSource']]],
+  ['ksourcenone_66',['kSourceNone',['../structGaussianRenderPipeline_1_1SplatDataSource.html#ac71709b743e1a54aaa0fc2780ea6fba8',1,'GaussianRenderPipeline::SplatDataSource']]],
+  ['ksourceresidentinstance_67',['kSourceResidentInstance',['../structGaussianRenderPipeline_1_1SplatDataSource.html#abb923ad12aa0758882a26de601f7f792',1,'GaussianRenderPipeline::SplatDataSource']]],
+  ['ksourcestreaming_68',['kSourceStreaming',['../structGaussianRenderPipeline_1_1SplatDataSource.html#aaee41bdff0f4f11bb56850ca4a244cb9',1,'GaussianRenderPipeline::SplatDataSource']]],
+  ['ksourceunavailable_69',['kSourceUnavailable',['../structGaussianRenderPipeline_1_1SplatDataSource.html#ae00a8822868b12d9fdfec78ff0636e4e',1,'GaussianRenderPipeline::SplatDataSource']]],
+  ['kstreamingbootstrapretrycooldownframes_70',['kStreamingBootstrapRetryCooldownFrames',['../render__streaming__orchestrator_8cpp.html#a23fc24451c9b3bed29094c4d0a203dc3',1,'render_streaming_orchestrator.cpp']]],
+  ['ksubblocksplats_71',['kSubBlockSplats',['../namespacegs__gsq.html#a2f4ee698286efdf1aac3a0d608d474d4',1,'gs_gsq']]],
+  ['kunbounded_72',['kUnbounded',['../structgs__world__writer_1_1Limits.html#a153e79f0c1030dd4390cef7c77eb5d70',1,'gs_world_writer::Limits']]],
+  ['kwriterpagesplats_73',['kWriterPageSplats',['../namespacegs__gsq.html#a05b56c5258926352d5ec62a37ead0a23',1,'gs_gsq']]]
 ];

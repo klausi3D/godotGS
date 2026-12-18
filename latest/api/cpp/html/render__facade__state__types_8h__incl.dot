@@ -184,16 +184,14 @@ digraph "render_facade_state_types.h"
   Node108 -> Node97 [id="edge130_Node000108_Node000097",color="steelblue1",style="solid",tooltip=" "];
   Node108 -> Node31 [id="edge131_Node000108_Node000031",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node137 [id="edge132_Node000001_Node000137",color="steelblue1",style="solid",tooltip=" "];
-  Node137 [id="Node000137",label="../gpu_buffer_manager.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gpu__buffer__manager_8h.html",tooltip=" "];
-  Node137 -> Node42 [id="edge133_Node000137_Node000042",color="steelblue1",style="solid",tooltip=" "];
-  Node137 -> Node18 [id="edge134_Node000137_Node000018",color="steelblue1",style="solid",tooltip=" "];
-  Node137 -> Node3 [id="edge135_Node000137_Node000003",color="steelblue1",style="solid",tooltip=" "];
-  Node137 -> Node65 [id="edge136_Node000137_Node000065",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node138 [id="edge137_Node000001_Node000138",color="steelblue1",style="solid",tooltip=" "];
+  Node137 [id="Node000137",label="../deferred_deletion\l_queue.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$deferred__deletion__queue_8h.html",tooltip=" "];
+  Node137 -> Node18 [id="edge133_Node000137_Node000018",color="steelblue1",style="solid",tooltip=" "];
+  Node137 -> Node97 [id="edge134_Node000137_Node000097",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node138 [id="edge135_Node000001_Node000138",color="steelblue1",style="solid",tooltip=" "];
   Node138 [id="Node000138",label="../gpu_performance\l_monitor.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gpu__performance__monitor_8h.html",tooltip=" "];
-  Node138 -> Node7 [id="edge138_Node000138_Node000007",color="steelblue1",style="solid",tooltip=" "];
-  Node138 -> Node22 [id="edge139_Node000138_Node000022",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node4 [id="edge140_Node000001_Node000004",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node31 [id="edge141_Node000001_Node000031",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node71 [id="edge142_Node000001_Node000071",color="steelblue1",style="solid",tooltip=" "];
+  Node138 -> Node7 [id="edge136_Node000138_Node000007",color="steelblue1",style="solid",tooltip=" "];
+  Node138 -> Node22 [id="edge137_Node000138_Node000022",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node4 [id="edge138_Node000001_Node000004",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node31 [id="edge139_Node000001_Node000031",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node71 [id="edge140_Node000001_Node000071",color="steelblue1",style="solid",tooltip=" "];
 }
