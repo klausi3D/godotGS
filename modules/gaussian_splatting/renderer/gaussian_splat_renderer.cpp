@@ -65,7 +65,6 @@ using GaussianSplatting::ScopedGpuMarker;
 #include "../interfaces/gpu_sorting_pipeline.h"
 #include "../interfaces/overflow_auto_tuner.h"
 #include "gpu_buffer_raii.h"
-#include "gpu_memory_stream.h"
 #include "gpu_sorter.h"
 #include "gaussian_gpu_layout.h"
 #include "rendering_diagnostics.h"

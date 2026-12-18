@@ -36,7 +36,7 @@
 #include "../gaussian_gpu_layout.h"
 #include "../gs_region_override_buffer.h"
 #include "render_pipeline_io_types.h"
-#include "../gpu_buffer_manager.h"
+#include "../deferred_deletion_queue.h"
 #include "../gpu_performance_monitor.h"
 #include <atomic>
 #include <cstdint>
@@ -789,7 +789,7 @@ struct ResourceState {
 #endif
 	bool gpu_resources_initialized = false;
 	bool gpu_initialization_pending = false;
-	GPUBufferManager::DeferredDeletionQueue deletion_queue;
+	DeferredDeletionQueue deletion_queue;
 	GSRegionOverrideBuffer region_override_buffer;
     HashMap<uint64_t, uint64_t> region_override_digests;
     uint64_t region_override_server_frame = UINT64_MAX;

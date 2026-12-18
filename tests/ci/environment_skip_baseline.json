@@ -161,13 +161,10 @@
       "owner": "gaussian-splatting-module",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/595",
       "conversion_slice": "GS-595-B",
-      "count": 5,
+      "count": 2,
       "sites": [
         "message|21c0ee7601|983e4e1494",
-        "message|2362b4067b|61722b2440",
-        "message|7a105eae14|ce4fe17ebc",
-        "message|9084aefcf9|983e4e1494",
-        "message|c2ba89f5ea|61722b2440"
+        "message|9084aefcf9|983e4e1494"
       ]
     },
     "modules/gaussian_splatting/tests/test_integration.cpp": {

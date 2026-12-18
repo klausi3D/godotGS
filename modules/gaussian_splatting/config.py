@@ -93,11 +93,9 @@ def get_doc_classes():
         "ChunkPayloadSource",
         "ColorGradingResource",
         "GaussianSplatRegionOverride",
-        "GPUBufferManager",
         "GaussianAnimationStateMachine",
         "GaussianData",
         "GaussianIncrementalSaver",
-        "GaussianMemoryStream",
         "GaussianSceneSerializer",
         "GaussianSplatAsset",
         "GaussianSplatContainer",
@@ -130,7 +128,6 @@ def get_doc_classes():
         "SPZLoader",
         "SphereEffector3D",
         "StagedFileChunkPayloadSource",
-        "StreamingPipeline",
         "VRAMBudgetRegulator",
     ]
 
