@@ -13,7 +13,6 @@
 #include "core/templates/vector.h"
 #include "servers/rendering/rendering_device.h"
 #include "../lod/hierarchical_splat_structure.h"
-#include "../renderer/batched_async_readback.h"
 #include <cstdint>
 #include <memory>
 
@@ -195,13 +194,10 @@ public:
     Error initialize(RenderingDevice *p_device) override;
     void shutdown() override;
     bool is_ready() const override;
-    CullResult cull(const CullParams &p_params, const CullInputBuffers &p_input) override;
     String get_name() const override { return "GPUCuller"; }
     bool is_gpu_based() const override { return true; }
 
     // GPU-specific configuration
-    void set_readback_enabled(bool p_enabled) { readback_enabled = p_enabled; }
-    bool is_readback_enabled() const { return readback_enabled; }
     CullingConfig &get_config() { return culling_config; }
     const CullingConfig &get_config() const { return culling_config; }
     CullingState &get_state() { return culling_state; }
@@ -233,42 +229,6 @@ protected:
     static void _bind_methods();
 
 private:
-    enum AsyncReadbackType {
-        ASYNC_READBACK_COUNTERS = 0,
-        ASYNC_READBACK_INDICES = 1,
-        ASYNC_READBACK_DISTANCES = 2,
-        ASYNC_READBACK_IMPORTANCE = 3,
-    };
-
-    struct AsyncReadbackRequest {
-        uint64_t request_id = 0;
-        uint64_t generation = 0;
-        uint32_t max_visible = 0;
-        uint32_t total_splats = 0;
-        float dispatch_time_ms = 0.0f;
-        bool readback_indices = true;
-        bool readback_distances = true;
-        bool readback_importance = true;
-        bool counters_ready = false;
-        bool indices_ready = false;
-        bool distances_ready = false;
-        bool importance_ready = false;
-        CullCounters counters;
-        Vector<uint8_t> indices_bytes;
-        Vector<uint8_t> distance_bytes;
-        Vector<uint8_t> importance_bytes;
-    };
-
-    struct AsyncReadbackState {
-        Vector<AsyncReadbackRequest> pending;
-        CullResult last_result;
-        uint64_t last_result_id = 0;
-        bool last_result_valid = false;
-        uint64_t next_request_id = 1;
-        uint64_t generation = 1;
-        uint64_t last_submitted_id = 0;
-    };
-
     struct InstanceReadbackState {
         bool pending = false;
         uint64_t generation = 1;
@@ -300,30 +260,19 @@ private:
     // Subgroup support tracking
     bool subgroups_available = false;
     int active_shader_group = SHADER_GROUP_STANDARD;
-    RID param_buffer;
-    RID counter_buffer;
-    RID visible_buffer;
-    RID distance_buffer;
-    RID importance_buffer;
-    RID consolidated_buffer; // Binding 6 - packed readback buffer (shader requires it even if unused)
     RID instance_param_buffer;
     RenderingDevice *instance_resource_device = nullptr;
 
-    // Buffer capacity tracking
-    uint32_t buffer_capacity = 0;
+    // The device the shader and pipeline were created on
     RenderingDevice *resource_device = nullptr;
 
     // Staging data
-    Vector<uint8_t> param_bytes;
-    Vector<uint8_t> counter_bytes;
     Vector<uint8_t> instance_param_bytes;
 
     // Configuration
     bool initialized = false;
-    bool readback_enabled = true;
     CullingConfig culling_config;
     CullingState culling_state;
-    AsyncReadbackState async_readback_state;
     InstanceReadbackState instance_readback_state;
     InstanceUniformSetCache instance_uniform_set_cache;
     InstancePipelineInputs instance_inputs;
@@ -334,22 +283,15 @@ private:
     // counted splats) — surfaced as culled_frustum_count on the instance render path.
     uint32_t last_instance_frustum_culled_count = 0;
 
-    // PERF (#634): Batched async readback to reduce CPU/GPU sync points
-    Ref<BatchedAsyncReadback> batched_readback;
-    void _on_batched_cull_readback(const Vector<uint8_t> &p_data, int64_t p_user_data);
-
     // Internal helpers
     void _ensure_shader(RenderingDevice *p_device);
-    void _ensure_buffers(RenderingDevice *p_device, uint32_t p_required_capacity);
     void _ensure_instance_param_buffer(RenderingDevice *p_device);
     RID _get_instance_cull_uniform_set(RenderingDevice *p_device, const InstancePipelineInputs &p_inputs);
     void _invalidate_instance_uniform_set_cache();
     void _release_resources();
     RenderingDevice *_acquire_submission_device(RenderingDevice *p_device);
-    void _on_cull_readback(const Vector<uint8_t> &p_data, int p_type, int64_t p_request_id, int64_t p_generation);
     void _on_instance_counter_readback(const Vector<uint8_t> &p_data, int64_t p_generation,
             int64_t p_max_visible_chunks, int64_t p_request_id);
-    void _reset_async_readback_state();
     bool _gpu_frustum_cull_instance(const CullParams &p_params, const InstancePipelineInputs &p_inputs,
             uint64_t p_start_time_usec, CullingSummary &r_summary);
 };

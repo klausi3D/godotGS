@@ -535,37 +535,35 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 2. **What it owns:**
    - `shader`, `frustum_shader_version` and `pipeline`. `shader` comes from the shader version
      and is released by `version_free`, not freed directly.
-   - Buffers `param_buffer`, `counter_buffer`, `visible_buffer`, `distance_buffer`,
-     `importance_buffer`, `consolidated_buffer` and `instance_param_buffer`, with their owner
-     devices `resource_device` and `instance_resource_device`.
-   - `instance_uniform_set_cache`, `batched_readback` (`Ref<BatchedAsyncReadback>`) and the CPU
-     staging vectors.
+   - The buffer `instance_param_buffer` on `instance_resource_device`. `resource_device` is the
+     device of the shader and pipeline.
+   - `instance_uniform_set_cache` and the CPU staging vector `instance_param_bytes`.
+   - It has no readback staging buffer. The batched per-splat cull `cull()` that used one, with
+     its 64 MiB `BatchedAsyncReadback` staging and per-splat buffers, had no caller and was removed
+     (#1707).
    - `culling_state.gpu_visible_indices_buffer` is a borrowed alias of the instance
      `visible_chunk_buffer`, not owned.
 3. **Created where:**
    - Instantiated in the renderer constructor.
    - `GPUCuller::initialize()` returns early if already initialized. It calls `_ensure_shader()`
-     and creates and initializes `batched_readback`.
-   - Buffers come from `_ensure_buffers()` and `_ensure_instance_param_buffer()`.
+     and nothing else.
+   - `instance_param_buffer` comes from `_ensure_instance_param_buffer()`.
 4. **Destroyed where:**
    - `~GPUCuller()` calls `shutdown()`. The renderer calls `shutdown()` then `unref()`.
    - `GPUCuller::shutdown()` runs:
-     1. `batched_readback->shutdown()`, then `unref()`, if valid.
-     2. `_release_resources()`.
-     3. `rd = nullptr`.
-     4. `initialized = false`.
+     1. `_release_resources()`.
+     2. `rd = nullptr`.
+     3. `initialized = false`.
    - `_release_resources()` runs:
-     1. Reset the async-readback state.
+     1. Reset the instance readback state.
      2. `_invalidate_instance_uniform_set_cache()`.
      3. `version_free` the shader.
-     4. Only if `resource_device` is set: free the pipeline and the seven buffers
-        (`instance_param_buffer` on its own device).
+     4. Only if `resource_device` is set: free the pipeline and `instance_param_buffer` (on its
+        own device).
      5. Zero all handles and both device pointers.
    - **Idempotent:** yes, but not through `initialized`, which gates only `initialize()`. A
      second call finds no valid handles and a null `resource_device`.
-5. **Threading / locking:** per-frame state is used on the render thread. `BatchedAsyncReadback`
-   has **no** internal synchronization (no mutex or atomics in
-   `renderer/batched_async_readback.*`). The first version claimed it did; that was wrong.
+5. **Threading / locking:** per-frame state is used on the render thread.
 6. **Known leak vectors / open gaps:**
    - If `resource_device` is null, `_release_resources()` zeroes the buffer and pipeline handles
      without freeing them and without a warning.
