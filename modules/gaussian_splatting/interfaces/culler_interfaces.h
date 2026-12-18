@@ -44,37 +44,6 @@ struct CullParams {
     bool readback_importance = true;
 };
 
-// Culling statistics/counters
-struct CullCounters {
-    uint32_t visible_count = 0;
-    uint32_t frustum_culled = 0;
-    uint32_t distance_culled = 0;
-    uint32_t screen_culled = 0;
-    uint32_t importance_culled = 0;
-    uint32_t clipped_count = 0;
-    uint32_t near_clamped = 0;
-    uint32_t behind_culled = 0;
-    uint32_t total_input = 0;
-    float culling_time_ms = 0.0f;
-    bool used_hierarchical = false;
-};
-
-// Result of a culling operation
-struct CullResult {
-    LocalVector<uint32_t> visible_indices;
-    LocalVector<float> distances_sq;
-    LocalVector<float> importance_weights;
-    CullCounters counters;
-    bool success = false;
-};
-
-// Input buffer description for GPU culling
-struct CullInputBuffers {
-    RID gaussian_buffer;              // Source gaussian data buffer
-    RenderingDevice *buffer_device = nullptr;
-    uint32_t total_splat_count = 0;
-};
-
 // Pure abstract interface for culling implementations
 class ICuller {
 public:
@@ -88,11 +57,6 @@ public:
 
     // Check if the culler is ready to use
     virtual bool is_ready() const = 0;
-
-    // Perform culling operation
-    // For GPU cullers: dispatches compute shader and reads back results
-    // For CPU cullers: performs culling on CPU
-    virtual CullResult cull(const CullParams &p_params, const CullInputBuffers &p_input) = 0;
 
     // Get the name of this culler implementation
     virtual String get_name() const = 0;
