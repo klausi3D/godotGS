@@ -25,6 +25,7 @@ var structGPUSortingPipeline_1_1InstancePipelineInputs =
     [ "sort_key_buffer", "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a35fe5341eb8c499979ebef840063f963", null ],
     [ "sort_value_buffer", "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a3ed430bc7e79576259855531b9b83724", null ],
     [ "splat_ref_buffer", "structGPUSortingPipeline_1_1InstancePipelineInputs.html#aef856798318d52906479e9557fa37869", null ],
+    [ "tile_sort_key_bits", "structGPUSortingPipeline_1_1InstancePipelineInputs.html#ab0e913f2e74c7acb3d388cfe03627545", null ],
     [ "visible_chunk_buffer", "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a0bb61b7c9124e62cb616e9f53b5cb257", null ],
     [ "visible_chunk_count", "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a9dbbe4edb5fa7d5de69709931c37d373", null ],
     [ "world_submission_active", "structGPUSortingPipeline_1_1InstancePipelineInputs.html#a530ac130e21703b366e4146362d2f15c", null ]

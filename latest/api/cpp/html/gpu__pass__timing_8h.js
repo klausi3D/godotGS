@@ -46,6 +46,7 @@ var gpu__pass__timing_8h =
     [ "GaussianSplatting::GpuPassTiming::parse_label", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a22d53e8de109bffd29e1141ce410b990", null ],
     [ "GaussianSplatting::GpuPassTiming::pass_name", "namespaceGaussianSplatting_1_1GpuPassTiming.html#ac9f2c50fe105080e36694a17c644f7a9", null ],
     [ "GaussianSplatting::GpuPassTiming::record_dispatch", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a9fb80f80f0daf7662e776953b51c268b", null ],
+    [ "GaussianSplatting::GpuPassTiming::record_omission", "namespaceGaussianSplatting_1_1GpuPassTiming.html#addcb72ddd2af2ab08b487675e64d5b2c", null ],
     [ "GaussianSplatting::GpuPassTiming::required_pass_mask", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a9695f8fc2b6cccf73aefbbec733580dd", null ],
     [ "GaussianSplatting::GpuPassTiming::submission_records", "namespaceGaussianSplatting_1_1GpuPassTiming.html#a0cfe181a3b715bcf64388c19f655d58b", null ]
 ];

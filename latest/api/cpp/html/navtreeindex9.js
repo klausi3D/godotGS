@@ -239,6 +239,8 @@ var NAVTREEINDEX9 =
 "classGaussianSplatting_1_1GaussianSceneSerializer.html#af6affd681ff6bc26a581081ea7059f72":[1,0,9,22,21],
 "classGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecords.html":[0,0,12,2,1],
 "classGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecords.html":[1,0,9,1,1],
+"classGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecords.html#a014809ca8ab0b192a8b94ebaa6d5d22f":[0,0,12,2,1,3],
+"classGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecords.html#a014809ca8ab0b192a8b94ebaa6d5d22f":[1,0,9,1,1,3],
 "classGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecords.html#ac9f66fdf8be0f64c0b048f09830e52e4":[0,0,12,2,1,1],
 "classGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecords.html#ac9f66fdf8be0f64c0b048f09830e52e4":[1,0,9,1,1,1],
 "classGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecords.html#acfa8b69f86ab79e40badb259047ea359":[0,0,12,2,1,0],
@@ -247,7 +249,5 @@ var NAVTREEINDEX9 =
 "classGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecords.html#af5799e9662887b147ac147e753fdd85b":[1,0,9,1,1,2],
 "classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html":[0,0,12,2,8],
 "classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html":[1,0,9,1,8],
-"classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#a1a00e132a4934d37871c4c16a7149451":[0,0,12,2,8,2],
-"classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#a1a00e132a4934d37871c4c16a7149451":[1,0,9,1,8,2],
-"classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#a21c2e2c7ee48094b3a9893c29b23a2ff":[0,0,12,2,8,1]
+"classGaussianSplatting_1_1GpuPassTiming_1_1PassTimingAccumulator.html#a1a00e132a4934d37871c4c16a7149451":[0,0,12,2,8,2]
 };

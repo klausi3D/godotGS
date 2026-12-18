@@ -99,6 +99,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:acfa8b69f86ab79e40badb259047ea359" id="r_acfa8b69f86ab79e40badb259047ea359"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acfa8b69f86ab79e40badb259047ea359">begin_frame</a> (uint64_t p_serial, <a class="el" href="namespaceGaussianSplatting_1_1GpuPassTiming.html#a54219e6e5ffd66ae2a18c7e59849662e">FrameRoute</a> p_route, uint64_t p_device_id=0)</td></tr>
 <tr class="memitem:af5799e9662887b147ac147e753fdd85b" id="r_af5799e9662887b147ac147e753fdd85b"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af5799e9662887b147ac147e753fdd85b">record_dispatch</a> (uint64_t p_serial, <a class="el" href="namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16cab">Pass</a> p_pass, uint64_t p_device_id=0)</td></tr>
 <tr class="memitem:ac9f66fdf8be0f64c0b048f09830e52e4" id="r_ac9f66fdf8be0f64c0b048f09830e52e4"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecord.html">FrameDispatchRecord</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac9f66fdf8be0f64c0b048f09830e52e4">get</a> (uint64_t p_serial, uint64_t p_device_id=0) const</td></tr>
+<tr class="memitem:a014809ca8ab0b192a8b94ebaa6d5d22f" id="r_a014809ca8ab0b192a8b94ebaa6d5d22f"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a014809ca8ab0b192a8b94ebaa6d5d22f">record_omission</a> (uint64_t p_serial, <a class="el" href="namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16cab">Pass</a> p_pass, uint64_t p_device_id=0)</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-attribs" class="groupheader"><a id="pub-static-attribs" name="pub-static-attribs"></a>
 Static Public Attributes</h2></td></tr>
@@ -179,6 +180,40 @@ Static Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">void GaussianSplatting::GpuPassTiming::FrameDispatchRecords::record_dispatch </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_serial</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespaceGaussianSplatting_1_1GpuPassTiming.html#a2597f395226531e343c4644eb9e16cab">Pass</a></td>          <td class="paramname"><span class="paramname"><em>p_pass</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_device_id</em></span><span class="paramdefsep"> = </span><span class="paramdefval">0</span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a014809ca8ab0b192a8b94ebaa6d5d22f" name="a014809ca8ab0b192a8b94ebaa6d5d22f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a014809ca8ab0b192a8b94ebaa6d5d22f">&#9670;&#160;</a></span>record_omission()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatting::GpuPassTiming::FrameDispatchRecords::record_omission </td>
           <td>(</td>
           <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_serial</em></span>, </td>
         </tr>

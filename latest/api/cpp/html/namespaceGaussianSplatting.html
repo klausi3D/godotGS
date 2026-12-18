@@ -283,6 +283,7 @@ Enumerations</h2></td></tr>
 <tr class="memitem:a5e06ac1c33ba66f2f6997b34e49d7e70" id="r_a5e06ac1c33ba66f2f6997b34e49d7e70"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5e06ac1c33ba66f2f6997b34e49d7e70">SortStabilityState</a> : uint8_t { <a class="el" href="#a5e06ac1c33ba66f2f6997b34e49d7e70a0a6a8c51a8ae0abe1da462931773da1e">NOT_MEASURED</a> = 0
 , <a class="el" href="#a5e06ac1c33ba66f2f6997b34e49d7e70a32987cdf8a725702042ab18f5c700905">STABLE</a> = 1
 , <a class="el" href="#a5e06ac1c33ba66f2f6997b34e49d7e70a2cfceca2d417a94ce081b5661e80dc5a">NOT_STABLE</a> = 2
+, <a class="el" href="#a5e06ac1c33ba66f2f6997b34e49d7e70a3b1c7263d9d59d86114f90b1f57c91c4">OMITTED</a> = 3
  }</td></tr>
 <tr class="memitem:a80e1ae16a2f015f99f88a4bdafc9023e" id="r_a80e1ae16a2f015f99f88a4bdafc9023e"><td class="memItemLeft" align="right" valign="top">enum &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a80e1ae16a2f015f99f88a4bdafc9023e">TileOrderTestMode</a> : uint32_t { <a class="el" href="#a80e1ae16a2f015f99f88a4bdafc9023ea6583e56f7ab9580f890db0b9611b2610">TILE_ORDER_TEST_MODE_PRODUCTION</a> = 0u
 , <a class="el" href="#a80e1ae16a2f015f99f88a4bdafc9023ea22fd71facd2c17806aee483e3f5ec1e4">TILE_ORDER_TEST_MODE_PASS_DISABLED</a> = 1u
@@ -329,6 +330,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a3748e229c2c96023b50286c0c622eaea" id="r_a3748e229c2c96023b50286c0c622eaea"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatting_1_1OverlapFrameSizingPlan.html">OverlapFrameSizingPlan</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3748e229c2c96023b50286c0c622eaea">overlap_frame_sizing_plan</a> (const <a class="el" href="structGaussianSplatting_1_1OverlapFrameSizingInput.html">OverlapFrameSizingInput</a> &amp;p_input)</td></tr>
 <tr class="memitem:a0f76538ec79b7081126e86da672e5dca" id="r_a0f76538ec79b7081126e86da672e5dca"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0f76538ec79b7081126e86da672e5dca">overlap_grow_target</a> (uint32_t p_requested_records, uint32_t p_capacity, uint32_t p_hard_cap)</td></tr>
 <tr class="memitem:abd0ef330a2a4296acc9406ce89e50852" id="r_abd0ef330a2a4296acc9406ce89e50852"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a00c95599047b9feec787475781225887">OverlapResizePreflight</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abd0ef330a2a4296acc9406ce89e50852">overlap_resize_preflight</a> (uint64_t p_device_used_bytes, uint64_t p_new_bytes, uint64_t p_device_capacity_bytes)</td></tr>
+<tr class="memitem:aaa3a0ac7802881d5345173f7e8df418c" id="r_aaa3a0ac7802881d5345173f7e8df418c"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaa3a0ac7802881d5345173f7e8df418c">depth_presort_required</a> (bool p_hlod, uint32_t p_tile_key_bits)</td></tr>
 <tr class="memitem:ae1f993cb52c66eba3ba055141e875862" id="r_ae1f993cb52c66eba3ba055141e875862"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae1f993cb52c66eba3ba055141e875862">sort_stability_state_name</a> (<a class="el" href="#a5e06ac1c33ba66f2f6997b34e49d7e70">SortStabilityState</a> p_state)</td></tr>
 <tr class="memitem:a5af6e3df8046a1daea6e50af6010f805" id="r_a5af6e3df8046a1daea6e50af6010f805"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatting_1_1SortOrderContractVerdict.html">SortOrderContractVerdict</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5af6e3df8046a1daea6e50af6010f805">evaluate_sort_order_contract</a> (const <a class="el" href="structGaussianSplatting_1_1SortStageReport.html">SortStageReport</a> &amp;p_depth, const <a class="el" href="structGaussianSplatting_1_1SortStageReport.html">SortStageReport</a> &amp;p_overlap, uint32_t p_placements_in_cut)</td></tr>
 <tr class="memitem:a497c995445725defeefea081d53a49ef" id="r_a497c995445725defeefea081d53a49ef"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a497c995445725defeefea081d53a49ef">align_up</a> (uint32_t value, uint32_t alignment)</td></tr>
@@ -741,6 +743,7 @@ Variables</h2></td></tr>
 <tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a5e06ac1c33ba66f2f6997b34e49d7e70a0a6a8c51a8ae0abe1da462931773da1e" name="a5e06ac1c33ba66f2f6997b34e49d7e70a0a6a8c51a8ae0abe1da462931773da1e"></a>NOT_MEASURED&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="a5e06ac1c33ba66f2f6997b34e49d7e70a32987cdf8a725702042ab18f5c700905" name="a5e06ac1c33ba66f2f6997b34e49d7e70a32987cdf8a725702042ab18f5c700905"></a>STABLE&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="a5e06ac1c33ba66f2f6997b34e49d7e70a2cfceca2d417a94ce081b5661e80dc5a" name="a5e06ac1c33ba66f2f6997b34e49d7e70a2cfceca2d417a94ce081b5661e80dc5a"></a>NOT_STABLE&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a5e06ac1c33ba66f2f6997b34e49d7e70a3b1c7263d9d59d86114f90b1f57c91c4" name="a5e06ac1c33ba66f2f6997b34e49d7e70a3b1c7263d9d59d86114f90b1f57c91c4"></a>OMITTED&#160;</td><td class="fielddoc"></td></tr>
 </table>
 
 </div>
@@ -1334,6 +1337,35 @@ Variables</h2></td></tr>
           <td class="paramtype">float</td>          <td class="paramname"><span class="paramname"><em>p_opacity</em></span>&#160;)</td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aaa3a0ac7802881d5345173f7e8df418c" name="aaa3a0ac7802881d5345173f7e8df418c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aaa3a0ac7802881d5345173f7e8df418c">&#9670;&#160;</a></span>depth_presort_required()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatting::depth_presort_required </td>
+          <td>(</td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_hlod</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_tile_key_bits</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>

@@ -8030,7 +8030,7 @@
 
 
 <h1 id="shader-reference">Shader Reference<a class="headerlink" href="#shader-reference" title="Permanent link">¶</a></h1>
-<p>Coverage summary: <code>194</code> documented functions, <code>42</code> undocumented functions, <code>86</code> documented uniform fields, <code>104</code> undocumented uniform fields.</p>
+<p>Coverage summary: <code>195</code> documented functions, <code>43</code> undocumented functions, <code>86</code> documented uniform fields, <code>104</code> undocumented uniform fields.</p>
 <p>Undocumented entries are omitted by default. Use <code>--include-undocumented</code> to list them.</p>
 <h2 id="gaussian_splatfragglsl">gaussian_splat.frag.glsl<a class="headerlink" href="#gaussian_splatfragglsl" title="Permanent link">¶</a></h2>
 <p><code>modules/gaussian_splatting/shaders/gaussian_splat.frag.glsl</code></p>
@@ -9106,6 +9106,10 @@
       <td><pre><code>gs_splat_identity_hash(uint node, uint local, uvec2 placement)</code></pre></td>
       <td>History tag only: node is the baked node / asset-local chunk; placement is the full ObjectID.</td>
     </tr>
+    <tr>
+      <td><pre><code>gs_identity_tile_tie(uint tie_break, uvec2 placement, uint asset_bits, uint index_bits, uint tie_bits)</code></pre></td>
+      <td>The tie_bits (&lt;= 16) the overlap sort key carries for a splat. Pass 4 orders equal keys by the full tie_break. World keys (bit 31 clear) keep their low bits (the caller masks): local index, then node. Instances: tie_break is rank above asset_bits bits of asset-local splat index. Two rules: - Within one instance the tie never falls while the index rises (#792: at equal depth the lower index is in front). The index fills at most the lower half of the tie; an asset beyond 2^15 splats drops low bits, and pass 4 orders the neighbours that then share a key. - Instances of one asset must not pile up on one key: at one depth (a field seen straight from above) the run would grow with their number past the total-order cap. Each instance is shifted by a hash of its placement (the node's ObjectID) into the other half, so the sum cannot wrap. - The order of two instances must not change when another one comes or goes. The shift depends on the instance alone, never on its rank: ranks are renumbered whenever an instance with a lower ObjectID leaves. Equal ties fall to pass 4, which compares the full identity, and renumbering keeps the order of ranks. index_bits covers the asset's own splat count, so another asset in the scene changes no tie.</td>
+    </tr>
   </tbody>
 </table></div>
 
@@ -10057,7 +10061,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-17
+    Source updated: 2026-12-18
   </span>
 
     

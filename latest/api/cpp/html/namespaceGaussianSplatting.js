@@ -175,7 +175,8 @@ var namespaceGaussianSplatting =
     [ "SortStabilityState", "namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70", [
       [ "NOT_MEASURED", "namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a0a6a8c51a8ae0abe1da462931773da1e", null ],
       [ "STABLE", "namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a32987cdf8a725702042ab18f5c700905", null ],
-      [ "NOT_STABLE", "namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a2cfceca2d417a94ce081b5661e80dc5a", null ]
+      [ "NOT_STABLE", "namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a2cfceca2d417a94ce081b5661e80dc5a", null ],
+      [ "OMITTED", "namespaceGaussianSplatting.html#a5e06ac1c33ba66f2f6997b34e49d7e70a3b1c7263d9d59d86114f90b1f57c91c4", null ]
     ] ],
     [ "TileOrderTestMode", "namespaceGaussianSplatting.html#a80e1ae16a2f015f99f88a4bdafc9023e", [
       [ "TILE_ORDER_TEST_MODE_PRODUCTION", "namespaceGaussianSplatting.html#a80e1ae16a2f015f99f88a4bdafc9023ea6583e56f7ab9580f890db0b9611b2610", null ],
@@ -220,6 +221,7 @@ var namespaceGaussianSplatting =
     [ "debug_trace_record_instance_flags", "namespaceGaussianSplatting.html#a1b14825de218568e7550559505c9fbdc", null ],
     [ "debug_trace_record_pack_range", "namespaceGaussianSplatting.html#a8a95358a5d5ba131ed434628f0d19a7b", null ],
     [ "debug_trace_record_pack_sh", "namespaceGaussianSplatting.html#afc01a00c5315206a7e1dab7ce59941b3", null ],
+    [ "depth_presort_required", "namespaceGaussianSplatting.html#aaa3a0ac7802881d5345173f7e8df418c", null ],
     [ "evaluate_sort_order_contract", "namespaceGaussianSplatting.html#a5af6e3df8046a1daea6e50af6010f805", null ],
     [ "fill_sort_padding", "namespaceGaussianSplatting.html#abcb1a8c67d061f28743591cb2ee38286", null ],
     [ "float_to_sortable_uint", "namespaceGaussianSplatting.html#a7aac5145d63d542d11705abda70f261b", null ],

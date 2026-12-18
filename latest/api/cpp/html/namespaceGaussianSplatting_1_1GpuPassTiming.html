@@ -142,6 +142,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a0cfe181a3b715bcf64388c19f655d58b" id="r_a0cfe181a3b715bcf64388c19f655d58b"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatting_1_1GpuPassTiming_1_1SubmissionRecords.html">SubmissionRecords</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0cfe181a3b715bcf64388c19f655d58b">submission_records</a> ()</td></tr>
 <tr class="memitem:a9f5598b737fda03093d2258ab92f2981" id="r_a9f5598b737fda03093d2258ab92f2981"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9f5598b737fda03093d2258ab92f2981">begin_frame_dispatch_record</a> (RenderingDevice *p_device, <a class="el" href="#a54219e6e5ffd66ae2a18c7e59849662e">FrameRoute</a> p_route, uint64_t p_serial=<a class="el" href="#a96bc3c5c7493d40ca6211046e6dc4170">current_frame_serial</a>())</td></tr>
 <tr class="memitem:a9fb80f80f0daf7662e776953b51c268b" id="r_a9fb80f80f0daf7662e776953b51c268b"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9fb80f80f0daf7662e776953b51c268b">record_dispatch</a> (RenderingDevice *p_device, <a class="el" href="#a2597f395226531e343c4644eb9e16cab">Pass</a> p_pass, uint64_t p_serial=<a class="el" href="#a96bc3c5c7493d40ca6211046e6dc4170">current_frame_serial</a>())</td></tr>
+<tr class="memitem:addcb72ddd2af2ab08b487675e64d5b2c" id="r_addcb72ddd2af2ab08b487675e64d5b2c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#addcb72ddd2af2ab08b487675e64d5b2c">record_omission</a> (RenderingDevice *p_device, <a class="el" href="#a2597f395226531e343c4644eb9e16cab">Pass</a> p_pass, uint64_t p_serial=<a class="el" href="#a96bc3c5c7493d40ca6211046e6dc4170">current_frame_serial</a>())</td></tr>
 <tr class="memitem:a5ec7dd1b3d43273e9a76e8df29509e33" id="r_a5ec7dd1b3d43273e9a76e8df29509e33"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecord.html">FrameDispatchRecord</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5ec7dd1b3d43273e9a76e8df29509e33">frame_dispatch_record</a> (RenderingDevice *p_device, uint64_t p_serial)</td></tr>
 <tr class="memitem:a5fe4f5eb457ddca8e38be031f32099d0" id="r_a5fe4f5eb457ddca8e38be031f32099d0"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5fe4f5eb457ddca8e38be031f32099d0">make_label</a> (<a class="el" href="#a2597f395226531e343c4644eb9e16cab">Pass</a> p_pass, uint64_t p_serial)</td></tr>
 <tr class="memitem:a22d53e8de109bffd29e1141ce410b990" id="r_a22d53e8de109bffd29e1141ce410b990"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a22d53e8de109bffd29e1141ce410b990">parse_label</a> (const String &amp;p_name, <a class="el" href="#a2597f395226531e343c4644eb9e16cab">Pass</a> &amp;r_pass, bool &amp;r_is_begin, uint64_t &amp;r_serial)</td></tr>
@@ -642,6 +643,40 @@ Functions</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">void GaussianSplatting::GpuPassTiming::record_dispatch </td>
+          <td>(</td>
+          <td class="paramtype">RenderingDevice *</td>          <td class="paramname"><span class="paramname"><em>p_device</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#a2597f395226531e343c4644eb9e16cab">Pass</a></td>          <td class="paramname"><span class="paramname"><em>p_pass</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_serial</em></span><span class="paramdefsep"> = </span><span class="paramdefval"><a class="el" href="#a96bc3c5c7493d40ca6211046e6dc4170">current_frame_serial</a>()</span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="addcb72ddd2af2ab08b487675e64d5b2c" name="addcb72ddd2af2ab08b487675e64d5b2c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#addcb72ddd2af2ab08b487675e64d5b2c">&#9670;&#160;</a></span>record_omission()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatting::GpuPassTiming::record_omission </td>
           <td>(</td>
           <td class="paramtype">RenderingDevice *</td>          <td class="paramname"><span class="paramname"><em>p_device</em></span>, </td>
         </tr>
