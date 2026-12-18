@@ -1649,20 +1649,8 @@ ABI_CONTRACTS: tuple[ValidationContract, ...] = (
 )
 
 COUNTER_INIT_CONTRACTS: tuple[ValidationContract, ...] = (
-    ValidationContract(
-        key="gpu_culler_primary_counter_reset",
-        issue_id=ISSUE_COUNTER_INIT,
-        description="Primary frustum cull path performs explicit counter reset before dispatch.",
-        files=(
-            FilePatternSet(
-                path=MODULE_DIR / "interfaces" / "gpu_culler.cpp",
-                patterns=(
-                    r"Reset counters with an explicit host write so zero-visibility frames are",
-                    r"buffer_update\(counter_buffer, 0, sizeof\(zero_counters\), &zero_counters\);",
-                ),
-            ),
-        ),
-    ),
+    # The primary per-splat cull path and its counter reset were removed with GPUCuller::cull() (#1707); the instance
+    # path below is the only GPU frustum cull.
     ValidationContract(
         key="gpu_culler_instance_counter_reset",
         issue_id=ISSUE_COUNTER_INIT,
