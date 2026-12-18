@@ -4218,6 +4218,22 @@ bool TileRenderer::grow_hlod_overlap_storage(uint64_t p_headroom) {
     return true;
 }
 
+uint32_t TileRenderer::get_hlod_overlap_overflow_request() const {
+    const auto &overflow = async_readback.overflow_state;
+    if (!overflow.first_frame_complete || !overflow.overflow_detected) { return 0u; }
+    // As grow_hlod_overlap_storage(): 3/2 of the measured demand, clamped like the allocation.
+    const uint32_t needed = clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(uint64_t(overflow.last_unclamped_total) * 3u / 2u, UINT32_MAX)));
+    return needed > global_sort_resources.capacity ? needed : 0u;
+}
+
+void TileRenderer::settle_hlod_overlap_overflow() {
+    auto &overflow = async_readback.overflow_state;
+    if (!overflow.first_frame_complete || !overflow.overflow_detected) { return; }
+    const uint32_t needed = clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(uint64_t(overflow.last_unclamped_total) * 3u / 2u, UINT32_MAX)));
+    // Settled only by a storage that holds the demand (Codex F3); a refused growth keeps it pending for the next frame.
+    if (needed <= global_sort_resources.capacity && (needed == 0 || _hlod_overlap_capacity_usable(needed))) { overflow.overflow_detected = false; }
+}
+
 bool TileRenderer::_hlod_overlap_capacity_usable(uint32_t p_records) const {
     const TileGlobalSortResources &sort = global_sort_resources;
     return sort.sorter_available && sort.sorter.is_valid() && sort.keys_buffer.is_valid() && sort.values_buffer.is_valid() &&

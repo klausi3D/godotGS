@@ -391,11 +391,14 @@ public:
 		s.freed_total = p_freed_total;
 		s.observed = true;
 		if (p_live > s.peak_live) { s.peak_live = p_live; }
-		if (freed != 0) { _retire(freed, p_frame_index); }
+		if (freed != 0) {
+			s.freed_bytes = _sat_add(s.freed_bytes, freed);
+			_retire(p_source, freed, p_frame_index);
+		}
 	}
-	// Retires bytes no source reports any more (a whole owner released at once, e.g. at a device change).
+	// Retires bytes no source reports any more (a whole owner released at once, e.g. at a device change): no source names them.
 	void retire_bytes(uint64_t p_bytes, DeviceFrame p_frame_index) {
-		if (p_bytes != 0) { _retire(p_bytes, p_frame_index); }
+		if (p_bytes != 0) { _retire(SOURCE_COUNT, p_bytes, p_frame_index); }
 	}
 	void expire(DeviceFrame p_frame_index, uint32_t p_frame_delay) {
 		uint32_t kept = 0;
@@ -414,9 +417,20 @@ public:
 	uint64_t peak_live_bytes(Source p_source) const { return p_source < SOURCE_COUNT ? sources[p_source].peak_live : 0u; }
 	uint64_t retiring_bytes() const {
 		uint64_t sum = 0;
-		for (uint32_t i = 0; i < retire_count; ++i) { sum = _sat_add(sum, retire[i].bytes); }
+		for (uint32_t i = 0; i <= SOURCE_COUNT; ++i) { sum = _sat_add(sum, retiring_bytes(Source(i))); }
 		return sum;
 	}
+	// The share of retiring_bytes() one source freed (#1709); SOURCE_COUNT: the bytes retire_bytes() took, which no source names.
+	uint64_t retiring_bytes(Source p_source) const {
+		uint64_t sum = 0;
+		if (p_source <= SOURCE_COUNT) {
+			for (uint32_t i = 0; i < retire_count; ++i) { sum = _sat_add(sum, retire[i].bytes[p_source]); }
+		}
+		return sum;
+	}
+	// Every byte one source freed since the device was set (monotonic, never expires). A reader that samples less often than
+	// the retire window still sees the free: it compares two samples of this.
+	uint64_t freed_bytes(Source p_source) const { return p_source < SOURCE_COUNT ? sources[p_source].freed_bytes : 0u; }
 	uint64_t total() const { return _sat_add(live_bytes(), retiring_bytes()); }
 
 	// Samples the peak after an observation. p_device_bytes is the device-wide measurement of the same moment (0 when not
@@ -448,28 +462,32 @@ private:
 		uint64_t live = 0;
 		uint64_t freed_total = 0;
 		uint64_t peak_live = 0;
+		uint64_t freed_bytes = 0;
 		bool observed = false;
 	};
 	struct RetireEntry {
-		uint64_t bytes = 0;
+		uint64_t bytes[SOURCE_COUNT + 1] = {}; // Per source; the last one holds the bytes no source names.
 		DeviceFrame stamp;
 	};
 	static uint64_t _sat_add(uint64_t p_a, uint64_t p_b) { return p_b > UINT64_MAX - p_a ? UINT64_MAX : p_a + p_b; }
-	void _retire(uint64_t p_bytes, DeviceFrame p_stamp) {
+	void _retire(Source p_source, uint64_t p_bytes, DeviceFrame p_stamp) {
 		for (uint32_t i = 0; i < retire_count; ++i) {
 			if (retire[i].stamp == p_stamp) {
-				retire[i].bytes = _sat_add(retire[i].bytes, p_bytes);
+				retire[i].bytes[p_source] = _sat_add(retire[i].bytes[p_source], p_bytes);
 				return;
 			}
 		}
+		RetireEntry entry;
+		entry.bytes[p_source] = p_bytes;
+		entry.stamp = p_stamp;
 		if (retire_count < kMaxRetireEntries) {
-			retire[retire_count++] = RetireEntry{ p_bytes, p_stamp };
+			retire[retire_count++] = entry;
 			return;
 		}
 		// Full: fold the oldest entry into the next one, stamped with the later index (expires later, never earlier).
-		retire[1].bytes = _sat_add(retire[1].bytes, retire[0].bytes);
+		for (uint32_t i = 0; i <= SOURCE_COUNT; ++i) { retire[1].bytes[i] = _sat_add(retire[1].bytes[i], retire[0].bytes[i]); }
 		for (uint32_t i = 1; i < retire_count; ++i) { retire[i - 1] = retire[i]; }
-		retire[retire_count - 1] = RetireEntry{ p_bytes, p_stamp };
+		retire[retire_count - 1] = entry;
 	}
 
 	SourceState sources[SOURCE_COUNT];
