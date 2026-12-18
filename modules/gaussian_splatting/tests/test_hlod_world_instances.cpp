@@ -968,6 +968,53 @@ TEST_CASE("[GaussianSplatting][HLOD] a world overlap growth the headroom refuses
 	CHECK(world_overlap_storage_after_growth(capacity, 200000u, world_exact, world_padded, refused) == capacity);
 }
 
+// Codex P2 on #1766 (third): the one request of a frame and the storage the publisher reads as the world's share come from
+// the same plan. A world demand the measured overflow already covers adds no slack to the request, as the step-by-step
+// growth did not grow the world after the measured step; a world demand above it keeps its slack.
+TEST_CASE("[GaussianSplatting][HLOD] the single overlap request asks for what the world's share assumes, and no world slack the measured overflow covers") {
+	// ensure_hlod_overlap_capacity() on a storage of p_capacity: the exact size if it fits, with the slack if that fits too.
+	const auto grow = [](uint64_t p_capacity, const WorldOverlapGrowthPlan &p_plan, const auto &p_fits) -> uint64_t {
+		if (p_plan.exact <= p_capacity || !p_fits(p_plan.exact)) { return p_capacity; }
+		return p_fits(p_plan.padded) ? MAX(p_plan.padded, p_plan.exact) : p_plan.exact;
+	};
+	const auto unlimited = [](uint32_t) { return true; };
+	const uint64_t capacity = 100000u;
+	// Codex' numbers: measured 160k covers the world's 140k (slack 210k): the storage grows to 160k, not 210k.
+	{
+		const WorldOverlapGrowthPlan plan = world_overlap_growth_plan(capacity, 160000u, 140000u, 210000u, unlimited);
+		CHECK(plan.exact == 160000u);
+		CHECK(plan.padded == 160000u);
+		CHECK(plan.storage == 160000u);
+		CHECK(grow(capacity, plan, unlimited) == plan.storage);
+	}
+	// The world above the measured overflow keeps its slack, with and without a measurement.
+	for (const uint32_t measured : { 0u, 120000u, 139999u }) {
+		const WorldOverlapGrowthPlan plan = world_overlap_growth_plan(capacity, measured, 140000u, 210000u, unlimited);
+		CHECK(plan.exact == 140000u);
+		CHECK(plan.padded == 210000u);
+		CHECK(plan.storage == 210000u);
+		CHECK(grow(capacity, plan, unlimited) == plan.storage);
+	}
+	// Only the exact world size fits: request and share agree on it.
+	{
+		const auto exact_only = [](uint32_t p_records) { return p_records <= 140000u; };
+		const WorldOverlapGrowthPlan plan = world_overlap_growth_plan(capacity, 120000u, 140000u, 210000u, exact_only);
+		CHECK(plan.storage == 140000u);
+		CHECK(grow(capacity, plan, exact_only) == plan.storage);
+	}
+	// Nothing fits: nothing grows, and the share reads the storage that exists.
+	{
+		const auto refused = [](uint32_t) { return false; };
+		const WorldOverlapGrowthPlan plan = world_overlap_growth_plan(capacity, 160000u, 140000u, 210000u, refused);
+		CHECK(plan.storage == capacity);
+		CHECK(grow(capacity, plan, refused) == plan.storage);
+	}
+	// A storage that already holds both asks for nothing.
+	const WorldOverlapGrowthPlan held = world_overlap_growth_plan(300000u, 0u, 140000u, 210000u, unlimited);
+	CHECK(held.exact == 0u);
+	CHECK(held.storage == 300000u);
+}
+
 // #1472: the overlap storage of a streamed or paged world was seeded with 50 records for EVERY leaf, capped only by
 // max_overlap_records. On shared-layers T0 (run 43742475749) that is the cap, 100M records = 2.9 GB of the device ledger,
 // for a cut whose estimate is 2.7M; the atlas pool can only grow into what the seed leaves.

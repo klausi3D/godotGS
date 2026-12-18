@@ -5978,8 +5978,10 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     bool rf_bound_counted = false;
     // The demand-driven requests (the world's cut, the objects' estimate): R_F bounds them, never the measured overflow.
     uint32_t demand_exact = 0, demand_padded = 0;
+    uint32_t request_exact = 0, request_padded = 0; // The last request_overlap() call's own sizes, after the R_F bound.
     uint32_t world_exact = 0, world_padded = 0; // The world's request alone: the fallback when the combined one does not fit.
     bool world_demand_grows = false, objects_grow = false;
+    uint32_t objects_exact = 0, objects_padded = 0; // The objects' own request, when they ask to grow.
     auto request_overlap = [&](uint32_t p_exact, uint32_t p_padded) {
         const uint64_t peak_world = state.hlod_snapshot.is_valid() ? uint64_t(state.hlod_snapshot->get_instance_id()) : 0u;
         if (state.hlod_overlap_demand_peak_snapshot != peak_world) {
@@ -5999,6 +6001,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         p_padded = MIN(MAX(p_padded, p_exact), MAX(rf_records, p_exact));
         demand_exact = MAX(demand_exact, p_exact);
         demand_padded = MAX(demand_padded, p_padded);
+        request_exact = p_exact;
+        request_padded = p_padded;
         return true;
     };
     if (state.hlod_world_overlap_demand_records != 0) {
@@ -6066,10 +6070,13 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // they would have grown it to, slack included (as the grown storage was read before): the world's share of this
         // frame's single growth, and the same final size as growing step by step. Only a growth that fits the headroom
         // counts; a refused one leaves the storage, and so the world's need, as they are (Codex P2 on #1766).
-        const uint64_t world_storage = gs_hlod_bundle::world_overlap_storage_after_growth(tile->get_allocated_overlap_capacity(),
-                tile->clamp_hlod_overlap_records(measured_overlap), tile->clamp_hlod_overlap_records(world_exact),
-                tile->clamp_hlod_overlap_records(world_padded),
+        // The same plan gives the world's part of the one request below, so the size asked for and the share read here
+        // cannot differ (a world slack the measured step already covers is not asked for, as it was not grown before).
+        const gs_hlod_bundle::WorldOverlapGrowthPlan world_plan = gs_hlod_bundle::world_overlap_growth_plan(
+                tile->get_allocated_overlap_capacity(), tile->clamp_hlod_overlap_records(measured_overlap),
+                tile->clamp_hlod_overlap_records(world_exact), tile->clamp_hlod_overlap_records(world_padded),
                 [&](uint32_t p_records) { return tile->get_hlod_overlap_storage_bytes(p_records) <= overlap_headroom; });
+        const uint64_t world_storage = world_plan.storage;
         const uint64_t world_need = gs_hlod_bundle::world_overlap_need(state.hlod_overlap_world_need, world_storage,
                 demands.is_empty() ? 0u : world_overlap_seed);
         world_record_need = double(world_need);
@@ -6078,6 +6085,10 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             // Grow with slack (moving objects must not reallocate it on every small rise), else exactly to the requirement.
             if (tile->clamp_hlod_overlap_records(wanted) > tile->get_allocated_overlap_capacity()) {
                 objects_grow = request_overlap(wanted, gs_hlod_bundle::world_plus_objects_overlap_growth(world_need, demand_records));
+                if (objects_grow) {
+                    objects_exact = request_exact;
+                    objects_padded = request_padded;
+                }
             }
         }
         // #1709: the one growth of this frame, to the largest request, with the largest slack. Optional: only what the
@@ -6086,9 +6097,11 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // When the combined request does not fit the headroom, a single one may, as each was tried on its own before: the
         // larger of the world's demand and the measured overflow first, then the smaller. A refusal for headroom allocates
         // nothing, so this is still at most one growth.
-        const uint32_t exact = MAX(measured_overlap, demand_exact);
+        // The request: the world's plan (measured overflow, then the world's demand) and the objects' own request.
+        const uint32_t exact = MAX(world_plan.exact, objects_exact);
+        const uint32_t padded = MAX(exact, MAX(world_plan.padded, objects_padded));
         if (exact != 0 && tile->clamp_hlod_overlap_records(exact) > tile->get_allocated_overlap_capacity()) {
-            TileRenderer::HlodOverlapGrowth growth = tile->ensure_hlod_overlap_capacity(exact, MAX(exact, demand_padded), overlap_headroom);
+            TileRenderer::HlodOverlapGrowth growth = tile->ensure_hlod_overlap_capacity(exact, padded, overlap_headroom);
             struct Single {
                 uint32_t exact, padded;
                 bool world;
