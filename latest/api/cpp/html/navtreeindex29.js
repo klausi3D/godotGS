@@ -1,9 +1,5 @@
 var NAVTREEINDEX29 =
 {
-"namespacemembers_func_r.html":[0,1,1,16],
-"namespacemembers_func_s.html":[0,1,1,17],
-"namespacemembers_func_t.html":[0,1,1,18],
-"namespacemembers_func_u.html":[0,1,1,19],
 "namespacemembers_func_v.html":[0,1,1,20],
 "namespacemembers_func_w.html":[0,1,1,21],
 "namespacemembers_func_z.html":[0,1,1,22],
@@ -249,5 +245,9 @@ var NAVTREEINDEX29 =
 "render__sorting__orchestrator_8h.html":[2,0,0,0,12,90],
 "render__sorting__orchestrator_8h_source.html":[2,0,0,0,12,90],
 "render__state__types_8h.html":[2,0,0,0,12,0,6],
-"render__state__types_8h_source.html":[2,0,0,0,12,0,6]
+"render__state__types_8h_source.html":[2,0,0,0,12,0,6],
+"render__streaming__orchestrator_8cpp.html":[2,0,0,0,12,91],
+"render__streaming__orchestrator_8cpp.html#a05bb82755e6f204f3767f2a50f5a9324":[2,0,0,0,12,91,7],
+"render__streaming__orchestrator_8cpp.html#a23fc24451c9b3bed29094c4d0a203dc3":[2,0,0,0,12,91,19],
+"render__streaming__orchestrator_8cpp.html#a4c2404175eb3c3e43d1d8767e42cab4c":[2,0,0,0,12,91,14]
 };

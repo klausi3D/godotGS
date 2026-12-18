@@ -173,11 +173,11 @@ digraph "performance_monitors.cpp"
   Node95 -> Node12 [id="edge118_Node000095_Node000012",color="steelblue1",style="solid",tooltip=" "];
   Node95 -> Node74 [id="edge119_Node000095_Node000074",color="steelblue1",style="solid",tooltip=" "];
   Node73 -> Node49 [id="edge120_Node000073_Node000049",color="steelblue1",style="solid",tooltip=" "];
-  Node73 -> Node119 [id="edge121_Node000073_Node000119",color="steelblue1",style="solid",tooltip=" "];
-  Node119 [id="Node000119",label="../painterly/painterly\l_material.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$painterly__material_8h.html",tooltip=" "];
-  Node119 -> Node11 [id="edge122_Node000119_Node000011",color="steelblue1",style="solid",tooltip=" "];
-  Node119 -> Node7 [id="edge123_Node000119_Node000007",color="steelblue1",style="solid",tooltip=" "];
-  Node119 -> Node82 [id="edge124_Node000119_Node000082",color="steelblue1",style="solid",tooltip=" "];
+  Node73 -> Node118 [id="edge121_Node000073_Node000118",color="steelblue1",style="solid",tooltip=" "];
+  Node118 [id="Node000118",label="../painterly/painterly\l_material.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$painterly__material_8h.html",tooltip=" "];
+  Node118 -> Node11 [id="edge122_Node000118_Node000011",color="steelblue1",style="solid",tooltip=" "];
+  Node118 -> Node7 [id="edge123_Node000118_Node000007",color="steelblue1",style="solid",tooltip=" "];
+  Node118 -> Node82 [id="edge124_Node000118_Node000082",color="steelblue1",style="solid",tooltip=" "];
   Node73 -> Node10 [id="edge125_Node000073_Node000010",color="steelblue1",style="solid",tooltip=" "];
   Node73 -> Node8 [id="edge126_Node000073_Node000008",color="steelblue1",style="solid",tooltip=" "];
   Node73 -> Node60 [id="edge127_Node000073_Node000060",color="steelblue1",style="solid",tooltip=" "];

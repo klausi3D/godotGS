@@ -1,9 +1,5 @@
 var NAVTREEINDEX30 =
 {
-"render__streaming__orchestrator_8cpp.html":[2,0,0,0,12,91],
-"render__streaming__orchestrator_8cpp.html#a05bb82755e6f204f3767f2a50f5a9324":[2,0,0,0,12,91,7],
-"render__streaming__orchestrator_8cpp.html#a23fc24451c9b3bed29094c4d0a203dc3":[2,0,0,0,12,91,19],
-"render__streaming__orchestrator_8cpp.html#a4c2404175eb3c3e43d1d8767e42cab4c":[2,0,0,0,12,91,14],
 "render__streaming__orchestrator_8cpp.html#a4c2404175eb3c3e43d1d8767e42cab4ca428429ba9ea83e4841036fb0508fd6dc":[2,0,0,0,12,91,14,1],
 "render__streaming__orchestrator_8cpp.html#a4c2404175eb3c3e43d1d8767e42cab4cacf3882f1c43ab22bff0bd9d82d83251b":[2,0,0,0,12,91,14,0],
 "render__streaming__orchestrator_8cpp.html#a52cbb0a7c6d45306dc309d41c3c989e4":[2,0,0,0,12,91,4],
@@ -249,5 +245,9 @@ var NAVTREEINDEX30 =
 "structAlgorithmProbe.html#af6349ef39d414306998281ddddde44af":[1,0,47,0],
 "structAssetChunkIndexGPU.html":[1,0,48],
 "structAssetChunkIndexGPU.html#af7480559786461889be184318cf5ddc7":[1,0,48,0],
-"structAssetDependencyManager_1_1DependencyStats.html":[1,0,49,0]
+"structAssetDependencyManager_1_1DependencyStats.html":[1,0,49,0],
+"structAssetDependencyManager_1_1DependencyStats.html#a303719292aebd4f1360bb4811cb02c9b":[1,0,49,0,2],
+"structAssetDependencyManager_1_1DependencyStats.html#a4a342f5181984b704d4ec9ee4621830a":[1,0,49,0,0],
+"structAssetDependencyManager_1_1DependencyStats.html#a5bb8b81f485dbd2b2e13ed1097928ac9":[1,0,49,0,1],
+"structAssetDependencyManager_1_1DependencyStats.html#aac8c21d1587c7433f83f7a9528ce1756":[1,0,49,0,5]
 };

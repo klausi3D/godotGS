@@ -141,11 +141,6 @@ digraph "gaussian_splat_container.h"
   Node46 -> Node49 [id="edge87_Node000046_Node000049",color="steelblue1",style="solid",tooltip=" "];
   Node49 [id="Node000049",label="array",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
   Node46 -> Node7 [id="edge88_Node000046_Node000007",color="steelblue1",style="solid",tooltip=" "];
-  Node39 -> Node50 [id="edge89_Node000039_Node000050",color="steelblue1",style="solid",tooltip=" "];
-  Node50 [id="Node000050",label="../renderer/batched\l_async_readback.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$batched__async__readback_8h.html",tooltip=" "];
-  Node50 -> Node45 [id="edge90_Node000050_Node000045",color="steelblue1",style="solid",tooltip=" "];
-  Node50 -> Node21 [id="edge91_Node000050_Node000021",color="steelblue1",style="solid",tooltip=" "];
-  Node50 -> Node42 [id="edge92_Node000050_Node000042",color="steelblue1",style="solid",tooltip=" "];
-  Node39 -> Node34 [id="edge93_Node000039_Node000034",color="steelblue1",style="solid",tooltip=" "];
-  Node39 -> Node48 [id="edge94_Node000039_Node000048",color="steelblue1",style="solid",tooltip=" "];
+  Node39 -> Node34 [id="edge89_Node000039_Node000034",color="steelblue1",style="solid",tooltip=" "];
+  Node39 -> Node48 [id="edge90_Node000039_Node000048",color="steelblue1",style="solid",tooltip=" "];
 }

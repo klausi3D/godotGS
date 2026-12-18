@@ -5447,9 +5447,9 @@ which mutexes or threading rules guard the owner. It exists because leaks such a
 leak and failed-init cascades can only be reasoned about against one ownership map.</p>
 <p>The doc complements:</p>
 <ul>
-<li><a href="https://github.com/klausi3D/godotGS/blob/4f187ba5a5469899703becbbf3ea6a646046d574/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/f1f96044fb01db3228309cb15c46c21c330d8570/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
   — subsystem composition and data flow.</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/4f187ba5a5469899703becbbf3ea6a646046d574/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/f1f96044fb01db3228309cb15c46c21c330d8570/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
   — VRAM-budget policy and persistent-buffer sizing.</li>
 <li><a href="../stage-first-ownership-inventory/"><code>docs/architecture/stage-first-ownership-inventory.md</code></a>
   — stage-level write ownership for the decomposition work package (#356). That page is a
@@ -5972,41 +5972,39 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <li><strong>What it owns:</strong></li>
 <li><code>shader</code>, <code>frustum_shader_version</code> and <code>pipeline</code>. <code>shader</code> comes from the shader version
      and is released by <code>version_free</code>, not freed directly.</li>
-<li>Buffers <code>param_buffer</code>, <code>counter_buffer</code>, <code>visible_buffer</code>, <code>distance_buffer</code>,
-     <code>importance_buffer</code>, <code>consolidated_buffer</code> and <code>instance_param_buffer</code>, with their owner
-     devices <code>resource_device</code> and <code>instance_resource_device</code>.</li>
-<li><code>instance_uniform_set_cache</code>, <code>batched_readback</code> (<code>Ref&lt;BatchedAsyncReadback&gt;</code>) and the CPU
-     staging vectors.</li>
+<li>The buffer <code>instance_param_buffer</code> on <code>instance_resource_device</code>. <code>resource_device</code> is the
+     device of the shader and pipeline.</li>
+<li><code>instance_uniform_set_cache</code> and the CPU staging vector <code>instance_param_bytes</code>.</li>
+<li>It has no readback staging buffer. The batched per-splat cull <code>cull()</code> that used one, with
+     its 64 MiB <code>BatchedAsyncReadback</code> staging and per-splat buffers, had no caller and was removed
+     (#1707).</li>
 <li><code>culling_state.gpu_visible_indices_buffer</code> is a borrowed alias of the instance
      <code>visible_chunk_buffer</code>, not owned.</li>
 <li><strong>Created where:</strong></li>
 <li>Instantiated in the renderer constructor.</li>
 <li><code>GPUCuller::initialize()</code> returns early if already initialized. It calls <code>_ensure_shader()</code>
-     and creates and initializes <code>batched_readback</code>.</li>
-<li>Buffers come from <code>_ensure_buffers()</code> and <code>_ensure_instance_param_buffer()</code>.</li>
+     and nothing else.</li>
+<li><code>instance_param_buffer</code> comes from <code>_ensure_instance_param_buffer()</code>.</li>
 <li><strong>Destroyed where:</strong></li>
 <li><code>~GPUCuller()</code> calls <code>shutdown()</code>. The renderer calls <code>shutdown()</code> then <code>unref()</code>.</li>
 <li><code>GPUCuller::shutdown()</code> runs:<ol>
-<li><code>batched_readback-&gt;shutdown()</code>, then <code>unref()</code>, if valid.</li>
 <li><code>_release_resources()</code>.</li>
 <li><code>rd = nullptr</code>.</li>
 <li><code>initialized = false</code>.</li>
 </ol>
 </li>
 <li><code>_release_resources()</code> runs:<ol>
-<li>Reset the async-readback state.</li>
+<li>Reset the instance readback state.</li>
 <li><code>_invalidate_instance_uniform_set_cache()</code>.</li>
 <li><code>version_free</code> the shader.</li>
-<li>Only if <code>resource_device</code> is set: free the pipeline and the seven buffers
-    (<code>instance_param_buffer</code> on its own device).</li>
+<li>Only if <code>resource_device</code> is set: free the pipeline and <code>instance_param_buffer</code> (on its
+    own device).</li>
 <li>Zero all handles and both device pointers.</li>
 </ol>
 </li>
 <li><strong>Idempotent:</strong> yes, but not through <code>initialized</code>, which gates only <code>initialize()</code>. A
      second call finds no valid handles and a null <code>resource_device</code>.</li>
-<li><strong>Threading / locking:</strong> per-frame state is used on the render thread. <code>BatchedAsyncReadback</code>
-   has <strong>no</strong> internal synchronization (no mutex or atomics in
-   <code>renderer/batched_async_readback.*</code>). The first version claimed it did; that was wrong.</li>
+<li><strong>Threading / locking:</strong> per-frame state is used on the render thread.</li>
 <li><strong>Known leak vectors / open gaps:</strong></li>
 <li>If <code>resource_device</code> is null, <code>_release_resources()</code> zeroes the buffer and pipeline handles
      without freeing them and without a warning.</li>
@@ -6292,11 +6290,11 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 <ul>
 <li><a href="../stage-first-ownership-inventory/"><code>docs/architecture/stage-first-ownership-inventory.md</code></a>
   — stage-level write ownership for #356 (a 2026-05-20 snapshot).</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/4f187ba5a5469899703becbbf3ea6a646046d574/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/f1f96044fb01db3228309cb15c46c21c330d8570/modules/gaussian_splatting/ARCHITECTURE.md"><code>modules/gaussian_splatting/ARCHITECTURE.md</code></a>
   — subsystem map and data flow.</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/4f187ba5a5469899703becbbf3ea6a646046d574/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/f1f96044fb01db3228309cb15c46c21c330d8570/modules/gaussian_splatting/MEMORY_SUBSYSTEM.md"><code>modules/gaussian_splatting/MEMORY_SUBSYSTEM.md</code></a>
   — VRAM budget policy and persistent-buffer right-sizing (PR #344).</li>
-<li><a href="https://github.com/klausi3D/godotGS/blob/4f187ba5a5469899703becbbf3ea6a646046d574/modules/gaussian_splatting/READING_ORDER.md"><code>modules/gaussian_splatting/READING_ORDER.md</code></a>
+<li><a href="https://github.com/klausi3D/godotGS/blob/f1f96044fb01db3228309cb15c46c21c330d8570/modules/gaussian_splatting/READING_ORDER.md"><code>modules/gaussian_splatting/READING_ORDER.md</code></a>
   — recommended reading sequence for new contributors.</li>
 <li>Related work-package issues and PRs:</li>
 <li><strong>#352</strong>: Renderer Lifetime Proof (this work package). Follow-ups #383, #386, #387, #388
@@ -6326,7 +6324,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-15
+    Source updated: 2026-12-18
   </span>
 
     
