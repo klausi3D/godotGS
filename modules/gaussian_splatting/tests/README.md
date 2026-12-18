@@ -16,10 +16,9 @@ The tests are organized using Godot's built-in **doctest** framework:
 - `test_gaussian_splatting.h` - Main test header that includes all test suites
 - Registration rule: doctest suites that should survive module static-library linking must be included from `test_gaussian_splatting.h`; standalone `.cpp` compilation alone is not a reliable registration path.
 - `test_gaussian_data.h` - Tests for core Gaussian data structures
-- `test_gpu_streaming.h` - Tests for GPU memory streaming functionality
+- `test_gpu_streaming.h` - Streaming-system tests (dense-id remap, atlas stride, Stage-B culling)
 - `test_gpu_sorting.h` - Tests for GPU-based sorting algorithms
-- `test_phase1_integration.h` - Integration tests for the complete rendering pipeline
-- `test_gpu_streaming.cpp` - Extended streaming scenarios, memory pool coverage, and pipeline orchestration
+- `test_gpu_streaming.cpp` - `[Streaming Pipeline]` scenarios for `GaussianStreamingSystem` (chunk snapshots, residency, eviction, atlas publication)
 - `test_gpu_sorting.cpp` - Detailed GPU sorter correctness, performance, and stress coverage
 - `test_phase1_integration.cpp` - Additional `[GaussianSplatting][Phase1]` coverage for renderer setup and editor workflows
 - `test_integration.cpp` - Component wiring smoke test under `[Gaussian Splatting Integration]`
@@ -115,8 +114,7 @@ The Python supervisor drives `--gs-gpu-test` in **per-batch subprocesses** so a 
 | `OutputCompositor` | `*OutputCompositor*][RequiresGPU]*` | Active, **required** (promoted #724) |
 | `TileRenderer` | `*TileRenderer*][RequiresGPU]*` | Active (3 cases, #641) |
 | `GpuSorting` | `*Sort*][RequiresGPU]*` | Active, **required** (promoted #744) — gates the #508 `[GPUSortPipeline]` overflow-sticky case AND the three `[GpuSort]` sort-order oracles retagged in #622 (Bitonic + 32-bit/8-bit Radix); `check_gpu_sorting_order_coverage.py` pins that coverage. The `.cpp` order tests remain linker-dropped (#622/#631); the former `GPU Sorting Performance` timing benchmark is deleted (PR-Q5, #906) |
-| `MemoryStream` | `*MemoryStream*][RequiresGPU]*` | Active (2 cases, #798) |
-| `Streaming` | `*Streaming*][RequiresGPU]*` | Active, advisory — filter matches the 3 cases retagged `[Streaming]` in #908, but **executes 2**: `GPU Memory Streaming Performance` is excluded via `BatchSpec.excludes` under a `deferred_requires_gpu_waivers` entry (#917, budgets proven failing), so its timing budgets are waived, not exercised |
+| `Streaming` | `*[Streaming][RequiresGPU]*` | Active, advisory — selects `Stage-B instance depth culling toggles`, the one case left of the three retagged `[Streaming]` in #908; the other two, the `MemoryStream` batch and the #917 waiver went with `GaussianMemoryStream` (#1763) |
 | `Integration` | `*Integration*][RequiresGPU]*` | Active (1 of 2 cases, #641) |
 | `RendererPipeline` | *(named cases)* | Active, **required** |
 | `Lifetime` | *(named cases)* | Active, **required** |
@@ -157,7 +155,7 @@ See also the contributor docs in `docs/testing/setup-guide.md` for how this lane
 **To run specific tests:**
 - For all Gaussian Splatting tests: `--test-case="*GaussianSplatting*"`
 - For a specific test suite only: `--test-suite="[GaussianSplatting]"`
-- For a specific test case: `--test-case="[GaussianSplatting][Streaming][RequiresGPU] GPU Memory Streaming"`
+- For a specific test case: `--test-case="[GaussianSplatting][Streaming][RequiresGPU] Stage-B instance depth culling toggles"`
 
 **Note:** The `[Gaussian Splatting Integration]` suite tests don't have the `[GaussianSplatting]` tag, so run them separately with `--test-suite="[Gaussian Splatting Integration]"` or use the `run_tests.bat` script which runs both.
 
@@ -197,12 +195,12 @@ The script builds the Windows editor with tests enabled and then runs `--test-ca
 
 ### Unit Tests
 - **GaussianData basics and layout** – `[GaussianSplatting] GaussianData basic operations` exercises creation, resizing, AABB computation, and empty/single-splat cases, while `[GaussianSplatting] Gaussian structure memory layout` checks GPU-friendly alignment.【F:modules/gaussian_splatting/tests/test_gaussian_data.h†L17-L134】
-- **GPU Memory Streaming** – `[GaussianSplatting][Streaming][RequiresGPU] GPU Memory Streaming` validates initialization, uploads, triple buffering, overflow handling, and invalid parameters; `[GaussianSplatting][Streaming][RequiresGPU] GPU Memory Streaming Performance` asserts timing budgets across dataset sizes — but note it does **not** run in the `Streaming` batch: the batch filter matches it and then subtracts it via `BatchSpec.excludes`, under a `deferred_requires_gpu_waivers` entry (#917) recording that its hard-coded budgets failed on first-ever execution. Both cases were retagged `[Streaming]` in #908; only `GPU Memory Streaming` executes.【F:modules/gaussian_splatting/tests/test_gpu_streaming.h†L20-L233】
+- **Streaming system** – `test_gpu_streaming.h` covers the `GaussianStreamingSystem` dense-id remap, atlas stride and stride-flip cases and the Stage-B depth-culling toggles. (The `GaussianMemoryStream` cases were deleted with that class, #1763.)
 - **GPU Sorting** – `[GaussianSplatting] GPU Bitonic Sorting` covers initialization, correctness for different sizes, and non-power-of-two inputs. (The former `GPU Sorting Performance` CPU-clock benchmark is deleted, PR-Q5, #906.)【F:modules/gaussian_splatting/tests/test_gpu_sorting.h†L109-L242】【F:modules/gaussian_splatting/tests/test_gpu_sorting.h†L243-L473】
 
 ### Integration Tests
-- **Phase 1 pipeline** – `[GaussianSplatting] Phase 1 Integration - Full Pipeline` drives uploads, async sorting, and frame timing for 100K splats, with additional subcases for concurrent streaming, editor usage, and performance scaling.【F:modules/gaussian_splatting/tests/test_phase1_integration.h†L132-L379】
-- **Component wiring** – `[Gaussian Splatting Integration] Component instantiation and linkage` ensures Gaussian data, streaming, and renderer classes can be constructed and connected together.【F:modules/gaussian_splatting/tests/test_integration.cpp†L1-L40】
+- **Phase 1 pipeline** – `test_phase1_integration.cpp` (`[GaussianSplatting][Phase1]`) covers renderer setup, 100K-splat memory and editor workflows.
+- **Component wiring** – `[Integration] Component instantiation and basic linkage` ensures Gaussian data, the manager and the renderer can be constructed and connected together.【F:modules/gaussian_splatting/tests/test_integration.cpp†L1-L40】
 
 ### Performance Baselines
 
@@ -210,9 +208,7 @@ The tests enforce these performance targets:
 
 | Metric | Target | Test Case |
 |--------|--------|-----------|
-| 100K splats frame time | < 16.67ms (60 FPS) | Phase 1 Integration |
-| GPU memory upload | < 1.0ms | Memory Streaming Performance |
-| Total GPU memory | < 500MB | Phase 1 Integration |
+| Total GPU memory | < 500MB | Phase 1 (`test_phase1_integration.cpp`) |
 
 ## Test Requirements
 
@@ -238,7 +234,7 @@ When diagnosing regressions, compare `submission_cpu_ms` against `*_gpu_ms` rath
 ## Troubleshooting
 
 ### Tests skip with "Skipping ... - no RenderingDevice available"
-- GPU-heavy suites emit warnings such as `Skipping GPU streaming tests - no RenderingDevice available` or `Skipping GPU sorting tests - no RenderingDevice available` when they cannot obtain a `RenderingDevice`. Ensure Vulkan/D3D drivers are installed and Godot is built with GPU backends enabled.【F:modules/gaussian_splatting/tests/test_gpu_streaming.h†L20-L33】【F:modules/gaussian_splatting/tests/test_gpu_sorting.h†L110-L121】【F:modules/gaussian_splatting/tests/test_phase1_integration.h†L132-L145】
+- GPU-heavy suites emit warnings such as `Skipping GPU streaming tests - no RenderingDevice available` or `Skipping GPU sorting tests - no RenderingDevice available` when they cannot obtain a `RenderingDevice`. Ensure Vulkan/D3D drivers are installed and Godot is built with GPU backends enabled.【F:modules/gaussian_splatting/tests/test_gpu_sorting.h†L110-L121】
 - If the device exists but initialization still fails, try launching the editor with `--rendering-driver vulkan` to force the expected backend.
 
 ### Build Errors

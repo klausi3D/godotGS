@@ -3900,8 +3900,8 @@ TEST_CASE("[GaussianSplatting][TileRenderer][RequiresGPU] Overflow-record drop r
 
     // Release the regression test (its ~TileRenderer runs cleanup() on the device) BEFORE the
     // ScopedLocalRD guard frees local_device at scope exit -- the guard is declared first by the
-    // macro, so it destructs last. Matches the other [RequiresGPU] teardown idiom (e.g. bm.unref()
-    // in test_gpu_buffer_manager_lifetime.h); running ~TileRenderer after the device is freed
+    // macro, so it destructs last. Matches the other [RequiresGPU] teardown idiom (unref the
+    // device user before its device); running ~TileRenderer after the device is freed
     // would dereference a freed device (use-after-free at teardown).
     regression_test.unref();
 
