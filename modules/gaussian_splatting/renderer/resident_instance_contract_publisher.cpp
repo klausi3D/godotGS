@@ -6064,9 +6064,12 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // (world need + this view's estimate, once). Unchanged content never grows it again.
         // #1709: the world's steps above no longer grow the storage first, so a storage they will grow is read as the size
         // they would have grown it to, slack included (as the grown storage was read before): the world's share of this
-        // frame's single growth, and the same final size as growing step by step.
-        const uint32_t world_storage = MAX(tile->get_allocated_overlap_capacity(),
-                tile->clamp_hlod_overlap_records(MAX(measured_overlap, demand_padded)));
+        // frame's single growth, and the same final size as growing step by step. Only a growth that fits the headroom
+        // counts; a refused one leaves the storage, and so the world's need, as they are (Codex P2 on #1766).
+        const uint64_t world_storage = gs_hlod_bundle::world_overlap_storage_after_growth(tile->get_allocated_overlap_capacity(),
+                tile->clamp_hlod_overlap_records(measured_overlap), tile->clamp_hlod_overlap_records(world_exact),
+                tile->clamp_hlod_overlap_records(world_padded),
+                [&](uint32_t p_records) { return tile->get_hlod_overlap_storage_bytes(p_records) <= overlap_headroom; });
         const uint64_t world_need = gs_hlod_bundle::world_overlap_need(state.hlod_overlap_world_need, world_storage,
                 demands.is_empty() ? 0u : world_overlap_seed);
         world_record_need = double(world_need);
@@ -6115,7 +6118,13 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             }
         }
         tile->settle_hlod_overlap_overflow();
-        state.hlod_overlap_world_need.world_records = world_need;
+        // The tracked need follows the storage that exists: if this frame's growth left less than the world's share above
+        // assumed (an allocation failure, or the single growth served another request), the need is read from it again.
+        const uint64_t tracked_need = world_storage > tile->get_allocated_overlap_capacity() ?
+                gs_hlod_bundle::world_overlap_need(state.hlod_overlap_world_need, tile->get_allocated_overlap_capacity(),
+                        demands.is_empty() ? 0u : world_overlap_seed) :
+                world_need;
+        state.hlod_overlap_world_need.world_records = tracked_need;
         state.hlod_overlap_world_need.storage_records = tile->get_allocated_overlap_capacity();
     }
     {

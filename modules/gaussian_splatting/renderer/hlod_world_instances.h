@@ -213,6 +213,23 @@ inline uint64_t world_overlap_need(const OverlapWorldNeed &p_tracked, uint64_t p
 	const bool same_storage = p_tracked.storage_records != 0 && p_storage == p_tracked.storage_records;
 	return MAX(same_storage ? p_tracked.world_records : p_storage, p_seed);
 }
+// #1709: the storage the world's own growth of this frame leaves, decided BEFORE the frame's single growth allocates:
+// the measured overflow first (exactly), then the world's demand (with its slack, or exactly when only that fits), each
+// only if `p_fits(records)` says its storage fits the headroom. A request that does not fit leaves the storage as it is,
+// as the step-by-step growth did: a refused growth must not count as world need (Codex P2 on #1766), or the objects'
+// share shrinks by a storage that was never allocated, and the tracked need keeps it in later frames. Records are clamped
+// by the caller.
+template <typename Fits>
+inline uint64_t world_overlap_storage_after_growth(uint64_t p_capacity, uint32_t p_measured, uint32_t p_world_exact, uint32_t p_world_padded,
+		const Fits &p_fits) {
+	uint64_t storage = p_capacity;
+	if (p_measured > storage && p_fits(p_measured)) { storage = p_measured; }
+	if (p_world_exact > storage && p_fits(p_world_exact)) {
+		const uint32_t padded = MAX(p_world_padded, p_world_exact);
+		storage = MAX<uint64_t>(storage, p_fits(padded) ? padded : p_world_exact);
+	}
+	return storage;
+}
 // The absolute storage requirement of a view: the world's need plus the objects' estimate, counted once (32-bit clamp).
 // Unchanged content gives an unchanged requirement, so a storage that already holds it is never grown again.
 inline uint32_t world_plus_objects_overlap_records(uint64_t p_world_need, double p_object_records) {

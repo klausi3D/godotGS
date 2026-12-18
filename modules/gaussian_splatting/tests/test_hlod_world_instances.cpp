@@ -926,6 +926,48 @@ TEST_CASE("[GaussianSplatting][HLOD] a stationary view with objects grows the ov
 	CHECK(world_overlap_need(OverlapWorldNeed(), 0u, 7u) == 7u);
 }
 
+// Codex P2 on #1766: the publisher reads the world's share of this frame's single overlap growth BEFORE that growth runs.
+// A world growth the headroom refuses must not count: read as the size it would have reached, the world's need jumps by a
+// storage that was never allocated, the objects' share shrinks, and an object the step-by-step growth admitted is refused;
+// the tracked need then keeps the jump in later frames. This drives the publisher's sequence (storage after the world's
+// growth -> world_overlap_need -> object share -> growth -> track) with Codex' numbers.
+TEST_CASE("[GaussianSplatting][HLOD] a world overlap growth the headroom refuses changes neither the world's need nor the objects' share") {
+	const uint64_t capacity = 100000u; // Allocated storage.
+	const uint64_t seed = 10000u; // The world's seed rule, below its need.
+	const double object = 60000.0; // One object's record estimate.
+	const uint32_t world_exact = 110000u; // The world's demand this frame, above the storage.
+	const uint32_t world_padded = world_demand_overlap_growth(world_exact);
+	const auto refused = [](uint32_t) { return false; }; // Headroom too tight for any growth.
+	const auto unlimited = [](uint32_t) { return true; };
+	OverlapWorldNeed tracked;
+	tracked.world_records = 40000u; // The world's need the route last sized the storage for.
+	tracked.storage_records = capacity;
+	for (int frame = 0; frame < 3; ++frame) {
+		const uint64_t storage = world_overlap_storage_after_growth(capacity, 0u, world_exact, world_padded, refused);
+		CHECK(storage == capacity);
+		const uint64_t world = world_overlap_need(tracked, storage, seed);
+		CHECK_MESSAGE(world == 40000u, "frame ", frame, ": the refused growth became world need ", world);
+		const double share = object_share_records(double(UINT32_MAX), double(capacity), double(world));
+		CHECK_MESSAGE(share >= object, "frame ", frame, ": the object (", object, " records) does not fit its share ", share);
+		// The growth for world + objects is refused as well, so the storage stays; the publisher tracks what exists.
+		tracked.world_records = world;
+		tracked.storage_records = capacity;
+	}
+	// Control: the share the read-ahead rule without the headroom test gave (the size the refused growth would reach).
+	const uint64_t unchecked = world_overlap_need(tracked, MAX<uint64_t>(capacity, world_padded), seed);
+	CHECK(object_share_records(double(UINT32_MAX), double(capacity), double(unchecked)) < object);
+	// Without a refusal nothing changes: the world's demand is read with its slack, as the grown storage was before.
+	CHECK(world_overlap_storage_after_growth(capacity, 0u, world_exact, world_padded, unlimited) == world_padded);
+	// Only the exact size fits: the world grows exactly, as ensure_hlod_overlap_capacity drops the slack first.
+	CHECK(world_overlap_storage_after_growth(capacity, 0u, world_exact, world_padded,
+				  [&](uint32_t p_records) { return p_records <= world_exact; }) == world_exact);
+	// A measured overflow grows first and exactly; a world demand it already holds adds nothing (110k <= 120k), as the
+	// step-by-step growth did: the world grew only when its demand exceeded the storage the overflow left.
+	CHECK(world_overlap_storage_after_growth(capacity, 120000u, world_exact, world_padded, unlimited) == 120000u);
+	CHECK(world_overlap_storage_after_growth(capacity, 200000u, world_exact, world_padded, unlimited) == 200000u);
+	CHECK(world_overlap_storage_after_growth(capacity, 200000u, world_exact, world_padded, refused) == capacity);
+}
+
 // #1472: the overlap storage of a streamed or paged world was seeded with 50 records for EVERY leaf, capped only by
 // max_overlap_records. On shared-layers T0 (run 43742475749) that is the cap, 100M records = 2.9 GB of the device ledger,
 // for a cut whose estimate is 2.7M; the atlas pool can only grow into what the seed leaves.
