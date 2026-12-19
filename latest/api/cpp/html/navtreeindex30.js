@@ -1,5 +1,7 @@
 var NAVTREEINDEX30 =
 {
+"scene__director__sphere__effector__store_8h.html":[2,0,0,0,3,83],
+"scene__director__sphere__effector__store_8h_source.html":[2,0,0,0,3,83],
 "scene__director__sphere__effectors_8cpp.html":[2,0,0,0,3,84],
 "scene__director__submission__store_8h.html":[2,0,0,0,3,85],
 "scene__director__submission__store_8h_source.html":[2,0,0,0,3,85],
@@ -247,7 +249,5 @@ var NAVTREEINDEX30 =
 "structChunkQuantizationGPU.html#a1aa139de3a82006ee48bd6ac9250bb1b":[1,0,63,7],
 "structChunkQuantizationGPU.html#a4ff376c3841550a2da7dd6109be1b829":[1,0,63,0],
 "structChunkQuantizationGPU.html#a5b2b1d80188435642857099eceb54293":[1,0,63,3],
-"structChunkQuantizationGPU.html#aac97d7fdc50120a6c1efc38c6919fb07":[1,0,63,1],
-"structChunkQuantizationGPU.html#acea237c60ef01f9d494567424999bec6":[1,0,63,5],
-"structChunkQuantizationGPU.html#af486d387b23369c4dc1941823761c540":[1,0,63,2]
+"structChunkQuantizationGPU.html#aac97d7fdc50120a6c1efc38c6919fb07":[1,0,63,1]
 };

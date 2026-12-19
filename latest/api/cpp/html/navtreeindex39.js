@@ -1,5 +1,11 @@
 var NAVTREEINDEX39 =
 {
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a879ed01e25d891433fb1045eeb878c46":[1,0,5,2,79],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a8b17ec7b3194482c88aa25bf4a6b577f":[0,0,6,2,83],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a8b17ec7b3194482c88aa25bf4a6b577f":[1,0,5,2,83],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a8bf45ce00c506ec3ee4f9b088b752abf":[0,0,6,2,96],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a8bf45ce00c506ec3ee4f9b088b752abf":[1,0,5,2,96],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#a8c69bf55b4797f7ee7fc94bf0095ad36":[0,0,6,2,1],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a8c69bf55b4797f7ee7fc94bf0095ad36":[1,0,5,2,1],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a8cd9715bf433385a1b2f9a953e9f850a":[0,0,6,2,20],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#a8cd9715bf433385a1b2f9a953e9f850a":[1,0,5,2,20],
@@ -243,11 +249,5 @@ var NAVTREEINDEX39 =
 "structGaussianRenderPipeline_1_1PipelineEvent.html#a6f869d7c62c22f2410ff9ea8d947c5b1":[1,0,6,11,0],
 "structGaussianRenderPipeline_1_1PipelineEvent.html#a8b3d6b697752c9c948efe7adc9561539":[0,0,7,11,4],
 "structGaussianRenderPipeline_1_1PipelineEvent.html#a8b3d6b697752c9c948efe7adc9561539":[1,0,6,11,4],
-"structGaussianRenderPipeline_1_1PipelineEvent.html#a9b392d8d367268a2ced6c5f3f2be7b6f":[0,0,7,11,1],
-"structGaussianRenderPipeline_1_1PipelineEvent.html#a9b392d8d367268a2ced6c5f3f2be7b6f":[1,0,6,11,1],
-"structGaussianRenderPipeline_1_1PipelineEvent.html#abb8427642d331967900aac693ea37d14":[0,0,7,11,6],
-"structGaussianRenderPipeline_1_1PipelineEvent.html#abb8427642d331967900aac693ea37d14":[1,0,6,11,6],
-"structGaussianRenderPipeline_1_1PipelineEvent.html#ac614886f3f7b1afb027fedf1fd4bea4c":[0,0,7,11,5],
-"structGaussianRenderPipeline_1_1PipelineEvent.html#ac614886f3f7b1afb027fedf1fd4bea4c":[1,0,6,11,5],
-"structGaussianRenderPipeline_1_1PipelineEvent.html#acc8977fee57285dc26a56f0429231bfb":[0,0,7,11,3]
+"structGaussianRenderPipeline_1_1PipelineEvent.html#a9b392d8d367268a2ced6c5f3f2be7b6f":[0,0,7,11,1]
 };

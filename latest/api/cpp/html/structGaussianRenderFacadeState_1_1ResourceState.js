@@ -291,6 +291,8 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "hlod_world_admission_usec_max", "structGaussianRenderFacadeState_1_1ResourceState.html#a9198a10e1716d943c99c2fcd2e149436", null ],
     [ "hlod_world_admissions", "structGaussianRenderFacadeState_1_1ResourceState.html#acaf367907d42add016beaa32ca36fdc4", null ],
     [ "hlod_world_draw_records", "structGaussianRenderFacadeState_1_1ResourceState.html#a9976d232c288cb5552cfed9ff02277c9", null ],
+    [ "hlod_world_hidden", "structGaussianRenderFacadeState_1_1ResourceState.html#aa7e09c127283ef41abb7e23eaee5c1d9", null ],
+    [ "hlod_world_hidden_frames", "structGaussianRenderFacadeState_1_1ResourceState.html#ae1d9a9ac37cafba359a726296231c3c8", null ],
     [ "hlod_world_key", "structGaussianRenderFacadeState_1_1ResourceState.html#a47910ac811ceb99054a622bf1636c9a1", null ],
     [ "hlod_world_min", "structGaussianRenderFacadeState_1_1ResourceState.html#a58230efaa5239f3961551a03fdd7c40f", null ],
     [ "hlod_world_min_frame", "structGaussianRenderFacadeState_1_1ResourceState.html#accb0d62faf6c102e83d4221044094b42", null ],

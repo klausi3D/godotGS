@@ -1,5 +1,13 @@
 var NAVTREEINDEX69 =
 {
+"structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html#af2872ec81d25cdeaa1e2f83ab7eb028a":[1,0,24,1,3,20],
+"structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html#af510dc64c7846a85c66feee46d7b428b":[0,0,33,1,3,14],
+"structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html#af510dc64c7846a85c66feee46d7b428b":[1,0,24,1,3,14],
+"structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html#af785604ccbb434197aefff2384cb9221":[0,0,33,1,3,52],
+"structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html#af785604ccbb434197aefff2384cb9221":[1,0,24,1,3,52],
+"structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html#af974d7d5a80561e5d9e37a436d3bea0b":[0,0,33,1,3,43],
+"structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html#af974d7d5a80561e5d9e37a436d3bea0b":[1,0,24,1,3,43],
+"structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html":[0,0,33,1,2],
 "structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html":[1,0,24,1,2],
 "structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html#a221e694e1abaffc7394d6da67023af79":[0,0,33,1,2,4],
 "structgs__hlod__runtime_1_1NodeResidency_1_1Ticket.html#a221e694e1abaffc7394d6da67023af79":[1,0,24,1,2,4],
@@ -241,13 +249,5 @@ var NAVTREEINDEX69 =
 "structgs__layout__hint_1_1LayoutHintFailureState.html":[1,0,26,2],
 "structgs__layout__hint_1_1LayoutHintFailureState.html#a4f207a9922600671bc736735b90404b0":[0,0,36,2,3],
 "structgs__layout__hint_1_1LayoutHintFailureState.html#a4f207a9922600671bc736735b90404b0":[1,0,26,2,3],
-"structgs__layout__hint_1_1LayoutHintFailureState.html#aa5b2ca2eccb249739d68fb785257bd3c":[0,0,36,2,4],
-"structgs__layout__hint_1_1LayoutHintFailureState.html#aa5b2ca2eccb249739d68fb785257bd3c":[1,0,26,2,4],
-"structgs__layout__hint_1_1LayoutHintFailureState.html#ab8c5758be1052308c04c33f6bb758623":[0,0,36,2,1],
-"structgs__layout__hint_1_1LayoutHintFailureState.html#ab8c5758be1052308c04c33f6bb758623":[1,0,26,2,1],
-"structgs__layout__hint_1_1LayoutHintFailureState.html#afc98af609407b9941bb3915ccc969fc2":[0,0,36,2,0],
-"structgs__layout__hint_1_1LayoutHintFailureState.html#afc98af609407b9941bb3915ccc969fc2":[1,0,26,2,0],
-"structgs__layout__hint_1_1LayoutHintFailureState.html#aff7654e2af1934b1aa77b3bcf7e32194":[0,0,36,2,2],
-"structgs__layout__hint_1_1LayoutHintFailureState.html#aff7654e2af1934b1aa77b3bcf7e32194":[1,0,26,2,2],
-"structgs__layout__hint_1_1LayoutHintIndexRange.html":[0,0,36,3]
+"structgs__layout__hint_1_1LayoutHintFailureState.html#aa5b2ca2eccb249739d68fb785257bd3c":[0,0,36,2,4]
 };

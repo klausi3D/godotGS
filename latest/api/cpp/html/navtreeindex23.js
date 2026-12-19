@@ -1,5 +1,7 @@
 var NAVTREEINDEX23 =
 {
+"gs__auto__tree__source_8h.html":[2,0,0,0,6,17],
+"gs__auto__tree__source_8h_source.html":[2,0,0,0,6,17],
 "gs__debug__trace_8cpp.html":[2,0,0,0,8,0],
 "gs__debug__trace_8h.html":[2,0,0,0,8,1],
 "gs__debug__trace_8h_source.html":[2,0,0,0,8,1],
@@ -247,7 +249,5 @@ var NAVTREEINDEX23 =
 "namespaceFloat16Utils.html#ad74af289a4b62d599a589458b924fa54":[0,0,0,2],
 "namespaceFloat16Utils.html#ae5d01234485d894f18b0a592646136d7":[0,0,0,16],
 "namespaceFloat16Utils.html#ae94e3aaedc72714f65e0ddef18b30f08":[0,0,0,7],
-"namespaceFloat16Utils.html#afbd8cadebbee8d40ded6edf3a4196859":[0,0,0,8],
-"namespaceGPUSortingConstants.html":[0,0,15],
-"namespaceGPUSortingConstants.html#a275b1787bebeb947be42da11d9fcf2b6":[0,0,15,1]
+"namespaceFloat16Utils.html#afbd8cadebbee8d40ded6edf3a4196859":[0,0,0,8]
 };

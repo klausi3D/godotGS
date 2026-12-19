@@ -1,5 +1,13 @@
 var NAVTREEINDEX63 =
 {
+"structgs_1_1settings_1_1GSLightingSettings.html#a51b9d5139bc8b0315a029261a74cbbfc":[1,0,11,0,2,0],
+"structgs_1_1settings_1_1GSLightingSettings.html#a7c6237a029f9882c4a4b6ea8909b8adb":[0,0,16,0,2,5],
+"structgs_1_1settings_1_1GSLightingSettings.html#a7c6237a029f9882c4a4b6ea8909b8adb":[1,0,11,0,2,5],
+"structgs_1_1settings_1_1GSLightingSettings.html#a9bbe17752af8d9a3285edb9885ecd0de":[0,0,16,0,2,1],
+"structgs_1_1settings_1_1GSLightingSettings.html#a9bbe17752af8d9a3285edb9885ecd0de":[1,0,11,0,2,1],
+"structgs_1_1settings_1_1GSLightingSettings.html#ada4fcf964e937b5da4b1c80030ef1d92":[0,0,16,0,2,2],
+"structgs_1_1settings_1_1GSLightingSettings.html#ada4fcf964e937b5da4b1c80030ef1d92":[1,0,11,0,2,2],
+"structgs_1_1settings_1_1GSLightingSettings.html#afd45c1b3ae8f692ac7b20812ab2a9c17":[0,0,16,0,2,3],
 "structgs_1_1settings_1_1GSLightingSettings.html#afd45c1b3ae8f692ac7b20812ab2a9c17":[1,0,11,0,2,3],
 "structgs_1_1settings_1_1GSSphereEffectorSettings.html":[0,0,16,0,0],
 "structgs_1_1settings_1_1GSSphereEffectorSettings.html":[1,0,11,0,0],
@@ -241,13 +249,5 @@ var NAVTREEINDEX63 =
 "structgs__hlod_1_1InteriorBakeResult.html#a0b7ea1e942431144e9aba4dbaa6d8dda":[1,0,14,16,4],
 "structgs__hlod_1_1InteriorBakeResult.html#a166b1c64c0e3bf2c05320b414703f37a":[0,0,21,16,3],
 "structgs__hlod_1_1InteriorBakeResult.html#a166b1c64c0e3bf2c05320b414703f37a":[1,0,14,16,3],
-"structgs__hlod_1_1InteriorBakeResult.html#a23c7ab34461adc8016fbd015c3ca9308":[0,0,21,16,6],
-"structgs__hlod_1_1InteriorBakeResult.html#a23c7ab34461adc8016fbd015c3ca9308":[1,0,14,16,6],
-"structgs__hlod_1_1InteriorBakeResult.html#a6a5578b24701f01c52fb051ae2f1ce60":[0,0,21,16,5],
-"structgs__hlod_1_1InteriorBakeResult.html#a6a5578b24701f01c52fb051ae2f1ce60":[1,0,14,16,5],
-"structgs__hlod_1_1InteriorBakeResult.html#aecfa7404bf92078f7a239d6d5f4e2293":[0,0,21,16,2],
-"structgs__hlod_1_1InteriorBakeResult.html#aecfa7404bf92078f7a239d6d5f4e2293":[1,0,14,16,2],
-"structgs__hlod_1_1InteriorBakeResult.html#afb09d79d83541e1d97ae7778e0b90ac1":[0,0,21,16,0],
-"structgs__hlod_1_1InteriorBakeResult.html#afb09d79d83541e1d97ae7778e0b90ac1":[1,0,14,16,0],
-"structgs__hlod_1_1InteriorBakeScratch.html":[0,0,21,15]
+"structgs__hlod_1_1InteriorBakeResult.html#a23c7ab34461adc8016fbd015c3ca9308":[0,0,21,16,6]
 };

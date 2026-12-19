@@ -1,5 +1,13 @@
 var NAVTREEINDEX62 =
 {
+"structTileRenderParamsGPU.html#a351ca2d684083eaa95dc263a0ac9616b":[1,0,302,21],
+"structTileRenderParamsGPU.html#a35a584105910bb8cd4e0e4dafac45098":[1,0,302,48],
+"structTileRenderParamsGPU.html#a477b39cad8c71d4d08797599561e2956":[1,0,302,22],
+"structTileRenderParamsGPU.html#a4893ef4ca0c63d5d3f613775c90b539d":[1,0,302,35],
+"structTileRenderParamsGPU.html#a5000af413021163fb996dccd6d91f514":[1,0,302,49],
+"structTileRenderParamsGPU.html#a51421f5a405b6ddbfa94e3054927bc3e":[1,0,302,7],
+"structTileRenderParamsGPU.html#a5471f4f19371f0c8af18007e1fc950fd":[1,0,302,8],
+"structTileRenderParamsGPU.html#a574b12ac73fa30cf96319b6ee1e74fee":[1,0,302,4],
 "structTileRenderParamsGPU.html#a5c93aea28a2e7826dcaa27e28f8d7517":[1,0,302,40],
 "structTileRenderParamsGPU.html#a5f8dfe5ce5db6fd17166099a5aa6c558":[1,0,302,42],
 "structTileRenderParamsGPU.html#a61244357466e34d5271a228d95023a30":[1,0,302,32],
@@ -241,13 +249,5 @@ var NAVTREEINDEX62 =
 "structgs_1_1settings_1_1GSLightingSettings.html":[1,0,11,0,2],
 "structgs_1_1settings_1_1GSLightingSettings.html#a259178712cb20c67e52bee2d0e021a0b":[0,0,16,0,2,4],
 "structgs_1_1settings_1_1GSLightingSettings.html#a259178712cb20c67e52bee2d0e021a0b":[1,0,11,0,2,4],
-"structgs_1_1settings_1_1GSLightingSettings.html#a51b9d5139bc8b0315a029261a74cbbfc":[0,0,16,0,2,0],
-"structgs_1_1settings_1_1GSLightingSettings.html#a51b9d5139bc8b0315a029261a74cbbfc":[1,0,11,0,2,0],
-"structgs_1_1settings_1_1GSLightingSettings.html#a7c6237a029f9882c4a4b6ea8909b8adb":[0,0,16,0,2,5],
-"structgs_1_1settings_1_1GSLightingSettings.html#a7c6237a029f9882c4a4b6ea8909b8adb":[1,0,11,0,2,5],
-"structgs_1_1settings_1_1GSLightingSettings.html#a9bbe17752af8d9a3285edb9885ecd0de":[0,0,16,0,2,1],
-"structgs_1_1settings_1_1GSLightingSettings.html#a9bbe17752af8d9a3285edb9885ecd0de":[1,0,11,0,2,1],
-"structgs_1_1settings_1_1GSLightingSettings.html#ada4fcf964e937b5da4b1c80030ef1d92":[0,0,16,0,2,2],
-"structgs_1_1settings_1_1GSLightingSettings.html#ada4fcf964e937b5da4b1c80030ef1d92":[1,0,11,0,2,2],
-"structgs_1_1settings_1_1GSLightingSettings.html#afd45c1b3ae8f692ac7b20812ab2a9c17":[0,0,16,0,2,3]
+"structgs_1_1settings_1_1GSLightingSettings.html#a51b9d5139bc8b0315a029261a74cbbfc":[0,0,16,0,2,0]
 };

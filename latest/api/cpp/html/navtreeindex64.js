@@ -1,5 +1,13 @@
 var NAVTREEINDEX64 =
 {
+"structgs__hlod_1_1InteriorBakeResult.html#a23c7ab34461adc8016fbd015c3ca9308":[1,0,14,16,6],
+"structgs__hlod_1_1InteriorBakeResult.html#a6a5578b24701f01c52fb051ae2f1ce60":[0,0,21,16,5],
+"structgs__hlod_1_1InteriorBakeResult.html#a6a5578b24701f01c52fb051ae2f1ce60":[1,0,14,16,5],
+"structgs__hlod_1_1InteriorBakeResult.html#aecfa7404bf92078f7a239d6d5f4e2293":[0,0,21,16,2],
+"structgs__hlod_1_1InteriorBakeResult.html#aecfa7404bf92078f7a239d6d5f4e2293":[1,0,14,16,2],
+"structgs__hlod_1_1InteriorBakeResult.html#afb09d79d83541e1d97ae7778e0b90ac1":[0,0,21,16,0],
+"structgs__hlod_1_1InteriorBakeResult.html#afb09d79d83541e1d97ae7778e0b90ac1":[1,0,14,16,0],
+"structgs__hlod_1_1InteriorBakeScratch.html":[0,0,21,15],
 "structgs__hlod_1_1InteriorBakeScratch.html":[1,0,14,15],
 "structgs__hlod_1_1InteriorBakeScratch.html#a5d0d2e42a1371abfbc74b4c05141d852":[0,0,21,15,3],
 "structgs__hlod_1_1InteriorBakeScratch.html#a5d0d2e42a1371abfbc74b4c05141d852":[1,0,14,15,3],
@@ -241,13 +249,5 @@ var NAVTREEINDEX64 =
 "structgs__hlod_1_1SemanticBakeSource_1_1State.html#a82772697c3e3ce964b62efb0297bbbbd":[1,0,14,3,0,7],
 "structgs__hlod_1_1SemanticBakeSource_1_1State.html#a96e2fa2554d695bbd5c058b298f6c346":[0,0,21,3,0,10],
 "structgs__hlod_1_1SemanticBakeSource_1_1State.html#a96e2fa2554d695bbd5c058b298f6c346":[1,0,14,3,0,10],
-"structgs__hlod_1_1SemanticBakeSource_1_1State.html#a98d8869ea16d0d0404d7f5d83ee2e77f":[0,0,21,3,0,20],
-"structgs__hlod_1_1SemanticBakeSource_1_1State.html#a98d8869ea16d0d0404d7f5d83ee2e77f":[1,0,14,3,0,20],
-"structgs__hlod_1_1SemanticBakeSource_1_1State.html#a9c71a718e187004ce7bd586c97b16eca":[0,0,21,3,0,5],
-"structgs__hlod_1_1SemanticBakeSource_1_1State.html#a9c71a718e187004ce7bd586c97b16eca":[1,0,14,3,0,5],
-"structgs__hlod_1_1SemanticBakeSource_1_1State.html#aa781a798d8063765e2c1e79bddfbd3c6":[0,0,21,3,0,11],
-"structgs__hlod_1_1SemanticBakeSource_1_1State.html#aa781a798d8063765e2c1e79bddfbd3c6":[1,0,14,3,0,11],
-"structgs__hlod_1_1SemanticBakeSource_1_1State.html#ad4f498d75542a6bc62202ce16d172218":[0,0,21,3,0,2],
-"structgs__hlod_1_1SemanticBakeSource_1_1State.html#ad4f498d75542a6bc62202ce16d172218":[1,0,14,3,0,2],
-"structgs__hlod_1_1SemanticBakeSource_1_1State.html#af882cf94fb9cd7bf8f50b9f4b100ccf0":[0,0,21,3,0,22]
+"structgs__hlod_1_1SemanticBakeSource_1_1State.html#a98d8869ea16d0d0404d7f5d83ee2e77f":[0,0,21,3,0,20]
 };

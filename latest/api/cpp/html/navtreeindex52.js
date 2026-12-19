@@ -1,5 +1,13 @@
 var NAVTREEINDEX52 =
 {
+"structGaussianSplatting_1_1TileShaderResources.html#aceb7256053222b357d137436a7b71069":[1,0,9,60,36],
+"structGaussianSplatting_1_1TileShaderResources.html#ad04aaf88160da530fa4c1644475d8ebd":[0,0,12,61,15],
+"structGaussianSplatting_1_1TileShaderResources.html#ad04aaf88160da530fa4c1644475d8ebd":[1,0,9,60,15],
+"structGaussianSplatting_1_1TileShaderResources.html#ad5a13034f5708f5062afed77d3a65cd1":[0,0,12,61,21],
+"structGaussianSplatting_1_1TileShaderResources.html#ad5a13034f5708f5062afed77d3a65cd1":[1,0,9,60,21],
+"structGaussianSplatting_1_1TileShaderResources.html#ad7571668b200065585e97c19ff17c317":[0,0,12,61,30],
+"structGaussianSplatting_1_1TileShaderResources.html#ad7571668b200065585e97c19ff17c317":[1,0,9,60,30],
+"structGaussianSplatting_1_1TileShaderResources.html#aec19bd0fd315bb363e7828d54b505cbe":[0,0,12,61,1],
 "structGaussianSplatting_1_1TileShaderResources.html#aec19bd0fd315bb363e7828d54b505cbe":[1,0,9,60,1],
 "structGaussianSplatting_1_1TileShaderResources.html#af2798a0d43dbea93ef8071f7f3e22424":[0,0,12,61,39],
 "structGaussianSplatting_1_1TileShaderResources.html#af2798a0d43dbea93ef8071f7f3e22424":[1,0,9,60,39],
@@ -241,13 +249,5 @@ var NAVTREEINDEX52 =
 "structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html":[1,0,10,10],
 "structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a028f1f6c0ea505aebe03341019f6cf1f":[0,0,14,10,4],
 "structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a028f1f6c0ea505aebe03341019f6cf1f":[1,0,10,10,4],
-"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a0d1a579740cc1b03411a54081a7297b5":[0,0,14,10,2],
-"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a0d1a579740cc1b03411a54081a7297b5":[1,0,10,10,2],
-"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a1ce855909e8eb7d03658ec59d7901eda":[0,0,14,10,5],
-"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a1ce855909e8eb7d03658ec59d7901eda":[1,0,10,10,5],
-"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a54c7c698e9c8295d2123c7e44cf5d374":[0,0,14,10,1],
-"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a54c7c698e9c8295d2123c7e44cf5d374":[1,0,10,10,1],
-"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#ac04ccf26b905ec79b5eb33243632cf94":[0,0,14,10,6],
-"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#ac04ccf26b905ec79b5eb33243632cf94":[1,0,10,10,6],
-"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#ade63a0eb770a64a06ce19a7e0594f2f0":[0,0,14,10,0]
+"structGaussianStreamingTypes_1_1AsyncStallFallbackInputs.html#a0d1a579740cc1b03411a54081a7297b5":[0,0,14,10,2]
 };
