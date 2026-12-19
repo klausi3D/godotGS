@@ -1756,6 +1756,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	GaussianSplatWorld3D *world_node = memnew(GaussianSplatWorld3D);
 	world_node->set_auto_apply_on_ready(false);
 	world_node->set_world(world);
+	world_node->set_cast_shadow(true); // Off by default: the world must cast while visible for the caster checks to mean anything.
 	level->add_child(world_node);
 	GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
 	object->set_splat_asset(object_asset());
@@ -1809,14 +1810,15 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		return;
 	}
 	CHECK_FALSE(state.hlod_world_hidden);
-	CHECK_MESSAGE(state.hlod_shadow_caster_record.valid && state.hlod_shadow_caster_record.world_records > 0,
-			"control: the shadow caster list holds no world record while the world is visible");
-	CHECK_MESSAGE(!state.hlod_shadow_caster_record.row_casts.is_empty() && state.hlod_shadow_caster_record.row_casts[0] == 1u,
+	const bool visible_world_listed = state.hlod_shadow_caster_record.valid && state.hlod_shadow_caster_record.world_records > 0;
+	CHECK_MESSAGE(visible_world_listed, "control: the shadow caster list holds no world record while the world is visible");
+	const bool visible_world_casts = !state.hlod_shadow_caster_record.row_casts.is_empty() && state.hlod_shadow_caster_record.row_casts[0] == 1u;
+	CHECK_MESSAGE(visible_world_casts,
 			"control: row 0 (the world) does not cast while the world is visible");
 	const uint64_t builds = state.hlod_bundle_builds;
 	const uint64_t absent_before = state.hlod_world_absent_frames;
 	// Hidden for 12 frames, then shown; the frames and wall time until the world's band is lit again are reported.
-	auto check_hidden_then_shown = [&](const char *p_how, Node3D *p_hidden) {
+	auto check_hidden_then_shown = [&](const String &p_how, Node3D *p_hidden) {
 		const uint64_t hidden_before = state.hlod_world_hidden_frames;
 		p_hidden->set_visible(false);
 		CHECK_MESSAGE(!world_node->is_visible_in_tree(), p_how, ": forcing premise: the world is still visible in the tree");
@@ -1853,6 +1855,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		MESSAGE(p_how, ": the world drew again ", back_frames, " frame(s), ", back_usec, " us after it was shown");
 		CHECK_FALSE(state.hlod_world_hidden);
 		CHECK_MESSAGE(state.hlod_shadow_caster_record.world_records > 0, p_how, ": the shown world is not in the shadow caster list");
+		const bool shown_world_casts = !state.hlod_shadow_caster_record.row_casts.is_empty() && state.hlod_shadow_caster_record.row_casts[0] == 1u;
+		CHECK_MESSAGE(shown_world_casts, p_how, ": row 0 (the shown world) does not cast again");
 		CHECK_MESSAGE(state.hlod_bundle_builds == builds, p_how, ": hiding and showing the world rebuilt the bundle (",
 				state.hlod_bundle_builds - builds, " builds)");
 	};
