@@ -2457,6 +2457,9 @@ void TileRenderer::_create_output_texture(const Vector2i &p_size, RD::DataFormat
 
 Vector<String> TileRenderer::_build_common_shader_defines(bool p_include_dispatch_group) const {
     Vector<String> defines;
+    if (instance_pipeline_buffers.presort_omitted) {
+        defines.push_back("#define GS_TILE_IDENTITY_ORDER 1\n");
+    }
     defines.push_back(vformat("#define GS_TILE_SIZE %d\n", config_state.tile_size));
     defines.push_back(vformat("#define GS_TILE_LOCAL_SIZE_X %d\n", config_state.tile_size));
     defines.push_back(vformat("#define GS_TILE_LOCAL_SIZE_Y %d\n", config_state.tile_size));
@@ -3543,7 +3546,8 @@ bool TileRenderer::_update_instance_pipeline_bindings(const RenderParams &p_para
         _assign_instance_pipeline_bindings(instance_pipeline_buffers, p_params);
         return true;
     }
-    if (instance_pipeline_buffers.hlod_relative != p_params.hlod_relative) {
+    if (instance_pipeline_buffers.hlod_relative != p_params.hlod_relative ||
+            instance_pipeline_buffers.presort_omitted != p_params.presort_omitted) {
         _release_compiled_shaders();
     }
 	return _apply_instance_pipeline_bindings(instance_pipeline_buffers, p_params, [this, &p_params]() {
@@ -3568,6 +3572,8 @@ bool TileRenderer::_instance_pipeline_bindings_changed(const InstancePipelineBin
 		const RenderParams &p_params) {
 	const bool new_quantization_required = p_params.quantization_buffer.is_valid();
     return p_bindings.hlod_relative != p_params.hlod_relative ||
+            p_bindings.presort_omitted != p_params.presort_omitted ||
+            p_bindings.depth_sort_keys != p_params.depth_sort_keys ||
             p_bindings.hlod_draw_entry_buffer != p_params.hlod_draw_entry_buffer ||
             p_bindings.hlod_page_owner_buffer != p_params.hlod_page_owner_buffer ||
             p_bindings.hlod_draw_list_buffer != p_params.hlod_draw_list_buffer ||
@@ -3588,6 +3594,8 @@ bool TileRenderer::_instance_pipeline_bindings_changed(const InstancePipelineBin
 void TileRenderer::_assign_instance_pipeline_bindings(InstancePipelineBindings &r_bindings,
 		const RenderParams &p_params) {
     r_bindings.hlod_relative = p_params.hlod_relative;
+    r_bindings.presort_omitted = p_params.presort_omitted;
+    r_bindings.depth_sort_keys = p_params.depth_sort_keys;
     r_bindings.hlod_draw_entry_buffer = p_params.hlod_draw_entry_buffer;
     r_bindings.hlod_page_owner_buffer = p_params.hlod_page_owner_buffer;
     r_bindings.hlod_draw_list_buffer = p_params.hlod_draw_list_buffer;
@@ -4208,6 +4216,22 @@ bool TileRenderer::grow_hlod_overlap_storage(uint64_t p_headroom) {
     if (!_hlod_overlap_capacity_usable(needed)) { return false; }
     overflow.overflow_detected = false;
     return true;
+}
+
+uint32_t TileRenderer::get_hlod_overlap_overflow_request() const {
+    const auto &overflow = async_readback.overflow_state;
+    if (!overflow.first_frame_complete || !overflow.overflow_detected) { return 0u; }
+    // As grow_hlod_overlap_storage(): 3/2 of the measured demand, clamped like the allocation.
+    const uint32_t needed = clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(uint64_t(overflow.last_unclamped_total) * 3u / 2u, UINT32_MAX)));
+    return needed > global_sort_resources.capacity ? needed : 0u;
+}
+
+void TileRenderer::settle_hlod_overlap_overflow() {
+    auto &overflow = async_readback.overflow_state;
+    if (!overflow.first_frame_complete || !overflow.overflow_detected) { return; }
+    const uint32_t needed = clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(uint64_t(overflow.last_unclamped_total) * 3u / 2u, UINT32_MAX)));
+    // Settled only by a storage that holds the demand (Codex F3); a refused growth keeps it pending for the next frame.
+    if (needed <= global_sort_resources.capacity && (needed == 0 || _hlod_overlap_capacity_usable(needed))) { overflow.overflow_detected = false; }
 }
 
 bool TileRenderer::_hlod_overlap_capacity_usable(uint32_t p_records) const {

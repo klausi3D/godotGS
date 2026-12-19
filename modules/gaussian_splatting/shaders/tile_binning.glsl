@@ -106,6 +106,13 @@ layout(set = 0, binding = 1, std430) readonly buffer SortedIndices {
     uint indices[];
 } sorted_indices;
 
+#if defined(GS_TILE_IDENTITY_ORDER) && !defined(GS_TILE_GLOBAL_SORT_COUNT_PASS)
+// Unsorted depth keys: low word is the logical identity written with each compacted splat.
+layout(set = 0, binding = 28, std430) readonly buffer DepthIdentityKeys {
+    uvec2 keys[];
+} depth_identity;
+#endif
+
 layout(set = 0, binding = 12, std430) readonly buffer SplatRefBuffer {
     SplatRefGPU splat_refs[];
 } splat_ref_buffer;
@@ -741,8 +748,9 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
             GS_DEBUG_INCREMENT(focal_length_reject);
             return vec3(0.0); // Invalid focal length
         }
-    } else if (focal_x_abs < 1.0 || focal_y_abs < 1.0 || focal_x_abs > params.viewport_size.x * 2.0 || focal_y_abs > params.viewport_size.y * 2.0) {
-        // Validate focal lengths are reasonable (use absolute values)
+    } else if (focal_x_abs < 1.0 || focal_y_abs < 1.0 || isnan(focal_x_abs) || isnan(focal_y_abs) || isinf(focal_x_abs) || isinf(focal_y_abs)) {
+        // Perspective focal = viewport / (2*tan(fov/2)): no upper ratio (#1745).
+        // Covariance finiteness, radius and tile-range checks below bound the work.
         GS_DEBUG_INCREMENT(focal_length_reject);
         return vec3(0.0); // Invalid focal length
     }
@@ -1834,7 +1842,14 @@ void main() {
                 atomicOr(overflow_stats.overflow_drop_signal, GS_OVERFLOW_DROP_BINNING | GS_OVERFLOW_DROP_BINNING_BUDGET); // C4b: resident drop flag (global overlap budget)
                 continue;
             }
+#ifdef GS_TILE_IDENTITY_ORDER
+            global_sort_keys.keys[record_idx] = gs_pack_sort_key(tile_idx, linear_depth,
+                    gs_identity_tile_tie(depth_identity.keys[splat_ref_idx].x, instance.placement_key,
+                            (instance.ids.y & GS_INSTANCE_SORT_ASSET_BITS_MASK) >> GS_INSTANCE_SORT_ASSET_BITS_SHIFT,
+                            selected_node.reserved_node_z >> GS_CHUNK_INDEX_BITS_SHIFT, uint(GS_SORT_TIE_BITS)));
+#else
             global_sort_keys.keys[record_idx] = gs_pack_sort_key(tile_idx, linear_depth, global_idx);
+#endif
             global_sort_values.values[record_idx] = global_idx;
         }
     }

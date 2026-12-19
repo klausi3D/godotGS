@@ -141,8 +141,9 @@ static constexpr uint32_t GS_INSTANCE_FLAG_ANTIALIASED = 1u << 4;
 static constexpr uint32_t GS_INSTANCE_FLAG_SHADOW_PASS = 1u << 5;
 // A2 sort metadata in previously unused flag bits; InstanceDataGPU stays 128 B.
 static constexpr uint32_t GS_INSTANCE_FLAGS_MASK = 0x3fu;
-static constexpr uint32_t GS_INSTANCE_SORT_LOCAL_SHIFT = 6u;
-static constexpr uint32_t GS_INSTANCE_SORT_LOCAL_MASK = 0x7c0u;
+static constexpr uint32_t GS_INSTANCE_SORT_ASSET_BITS_SHIFT = 6u;
+static constexpr uint32_t GS_INSTANCE_SORT_ASSET_BITS_MASK = 0x7c0u;
+static constexpr uint32_t GS_INSTANCE_SORT_MAX_LOCAL_BITS = 16u;
 static constexpr uint32_t GS_INSTANCE_SORT_SINGLE_CHUNK = 0x800u;
 static constexpr uint32_t GS_INSTANCE_SORT_PREFIX_MASK = 0xffffc000u;
 static constexpr uint32_t GS_INSTANCE_TEST_OVERRIDE_BY_ADDRESS = 1u << 12u;
@@ -265,7 +266,8 @@ struct alignas(16) ChunkMetaGPU {
     uint32_t sh_limit;           // per-chunk SH band limit (optional)
     uint32_t page_table_ref;     // 0: contiguous; otherwise forward-table base + 1.
     uint32_t reserved_node_y; // Baked node id (world) / asset-local chunk id (instances).
-    uint32_t reserved_node_z; // World local-index bit width; bit 8 = canonical singleton.
+    uint32_t reserved_node_z; // World local-index bit width; bit 8 = canonical singleton;
+                              // from GS_CHUNK_INDEX_BITS_SHIFT: bits of the asset's splat index (HLOD instances).
 };
 
 static_assert(alignof(ChunkMetaGPU) == 16, "ChunkMetaGPU must be 16-byte aligned");
@@ -275,6 +277,7 @@ static_assert(offsetof(ChunkMetaGPU, bounds_center_local) == 16, "ChunkMetaGPU.b
 static_assert(offsetof(ChunkMetaGPU, bounds_radius_local) == 28, "ChunkMetaGPU.bounds_radius_local offset mismatch");
 static_assert(offsetof(ChunkMetaGPU, asset_id) == 32, "ChunkMetaGPU.asset_id offset mismatch");
 static_assert(offsetof(ChunkMetaGPU, page_table_ref) == 48, "ChunkMetaGPU.page_table_ref offset mismatch");
+static constexpr uint32_t GS_CHUNK_INDEX_BITS_SHIFT = 16u;
 static_assert(offsetof(ChunkMetaGPU, reserved_node_y) == 52, "ChunkMetaGPU.reserved_node_y offset mismatch");
 static_assert(offsetof(ChunkMetaGPU, reserved_node_z) == 56, "ChunkMetaGPU.reserved_node_z offset mismatch");
 

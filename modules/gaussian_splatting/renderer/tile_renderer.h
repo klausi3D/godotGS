@@ -225,6 +225,11 @@ public:
     // HLOD frames never grow it themselves. Returns true only when the storage now holds the demand; a refused or failed
     // growth keeps the overflow pending (Codex F3).
     bool grow_hlod_overlap_storage(uint64_t p_headroom);
+    // #1709: the same measured-overflow request without growing (0: none pending, or the storage already holds it), and its
+    // settlement once the route's single growth of the frame ran. The route grows the storage once per frame, to the largest
+    // of this request and its own demands.
+    uint32_t get_hlod_overlap_overflow_request() const;
+    void settle_hlod_overlap_overflow();
     // What ensure_hlod_overlap_capacity did. Only GREW changed the storage to hold the request.
     enum class HlodOverlapGrowth : uint8_t {
         HELD, // A usable storage already holds the request: nothing was allocated.
@@ -445,6 +450,10 @@ public:
     // names are private nested types of TileRenderer; callers use `auto &` to
     // bind without naming the inaccessible identifier.
     auto &_test_async_readback() { return async_readback; }
+    RID _test_projection_buffer(uint32_t &r_stride) const {
+        r_stride = _get_projection_stride();
+        return projection_buffers.projection_buffer;
+    }
     // C4b (G4), Channel A (PR #508 review): reach the always-on overflow_drop_signal state
     // machine (poll_overflow_drop_signal / on_overflow_signal_readback / clear_counters and the
     // overflow_signal_readback.pending flag) so the read-and-reset
@@ -700,6 +709,8 @@ private:
         RID instance_grading_buffer;
         RID region_override_buffer;
         RID splat_ref_buffer;
+        RID depth_sort_keys;
+        bool presort_omitted = false;
         RID hlod_draw_entry_buffer;
         RID hlod_page_owner_buffer;
         RID hlod_draw_list_buffer;

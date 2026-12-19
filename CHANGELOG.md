@@ -30,6 +30,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Removed: `GaussianMemoryStream`, `StreamingPipeline` and `GPUBufferManager`** (#1763). No product code created these
+  script classes; chunk uploads go through the streaming system's upload pipeline and the persistent atlas, and sort
+  buffers belong to the sorting pipeline. Also removed: `GaussianStreamingSystem.attach_memory_stream()` and
+  `GaussianStreamingSystem.get_task_debug_state()`. Alpha API, removed without deprecation
+  (docs/development/api-stability.md). The `gaussian_splatting/memory_stream_*` performance monitors stay registered: `memory_stream_total_bytes_uploaded_mb` reports
+  the real upload figure and the other eight return `-1` (unavailable). The renderer's deferred RID-free queue moved
+  unchanged to `renderer/deferred_deletion_queue.h`.
 - **Distant scans are no longer too bright and coarse** (#1737). New default: the opacity compensation for the 0.3 px²
   screen-space widening now applies to every scan, not only to assets recorded as trained with antialiasing. Worlds with
   merged HLOD levels are left out (#1741), and shadows do not change. `rendering/gaussian_splatting/rasterization/antialiasing_compensation`
@@ -165,6 +172,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Splats vanished when the camera's view angle was below 28 degrees on either axis (zoom, scopes, narrow portrait windows). They are drawn now, and a perspective view that is refused for its focal length says so once (#1745).
 - Duplicated mike version/alias in docs deploy workflow
 - GDScript const compatibility in benchmark scripts
 - Missing `ColorGradingResource` include and `batches_completed` getter
