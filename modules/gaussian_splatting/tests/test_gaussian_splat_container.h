@@ -4,6 +4,11 @@
 #include "../nodes/gaussian_splat_container.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "../core/gaussian_splat_asset.h"
+#include "../core/gaussian_splat_world.h"
+#include "../io/gaussian_splat_world_io.h"
+#include "core/crypto/crypto_core.h"
+#include "core/io/dir_access.h"
+#include "core/os/os.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 
@@ -71,6 +76,125 @@ Ref<GaussianSplatAsset> create_single_splat_asset(const Vector3 &p_position, con
     }
 
     return asset;
+}
+
+// #1692: a degree-2 SH grid, so the exported world carries first- and high-order SH and several chunks.
+Ref<GaussianSplatAsset> create_sh_grid_asset(int p_side, const Vector3 &p_origin) {
+    const int count = p_side * p_side * p_side;
+    const int first_terms = 3;
+    const int high_terms = 5;
+    Ref<GaussianSplatAsset> asset;
+    asset.instantiate();
+    asset->set_splat_count(count);
+
+    PackedFloat32Array positions, scales, rotations, sh_dc, sh_first, sh_high, opacity_logits;
+    positions.resize(count * 3);
+    scales.resize(count * 3);
+    rotations.resize(count * 4);
+    sh_dc.resize(count * 3);
+    sh_first.resize(count * first_terms * 3);
+    sh_high.resize(count * high_terms * 3);
+    opacity_logits.resize(count);
+    for (int i = 0; i < count; i++) {
+        const int x = i % p_side, y = (i / p_side) % p_side, z = i / (p_side * p_side);
+        positions.set(i * 3 + 0, p_origin.x + x * 1.5f);
+        positions.set(i * 3 + 1, p_origin.y + y * 1.5f);
+        positions.set(i * 3 + 2, p_origin.z + z * 1.5f);
+        for (int k = 0; k < 3; k++) {
+            scales.set(i * 3 + k, 0.1f + 0.01f * k);
+            sh_dc.set(i * 3 + k, 0.1f + 0.001f * i + 0.1f * k);
+        }
+        rotations.set(i * 4 + 0, 1.0f);
+        rotations.set(i * 4 + 1, 0.0f);
+        rotations.set(i * 4 + 2, 0.0f);
+        rotations.set(i * 4 + 3, 0.0f);
+        for (int k = 0; k < first_terms * 3; k++) {
+            sh_first.set(i * first_terms * 3 + k, 0.01f * (k + 1) - 0.0001f * i);
+        }
+        for (int k = 0; k < high_terms * 3; k++) {
+            sh_high.set(i * high_terms * 3 + k, -0.005f * (k + 1) + 0.0002f * i);
+        }
+        opacity_logits.set(i, 2.0f + 0.01f * i);
+    }
+    asset->set_positions(positions);
+    asset->set_scales(scales);
+    asset->set_rotations(rotations);
+    asset->set_sh_dc_coefficients(sh_dc);
+    asset->set_sh_first_order_coefficients(sh_first);
+    asset->set_sh_high_order_coefficients(sh_high);
+    asset->set_opacity_logits(opacity_logits);
+    return asset;
+}
+
+String container_payload_digest(const Ref<GaussianData> &p_data) {
+    if (p_data.is_null()) {
+        return String("<null>");
+    }
+    CryptoCore::SHA256Context hash;
+    hash.start();
+    const LocalVector<Gaussian> &gaussians = p_data->get_gaussian_storage();
+    if (gaussians.size() > 0) {
+        hash.update(reinterpret_cast<const uint8_t *>(gaussians.ptr()), size_t(gaussians.size()) * sizeof(Gaussian));
+    }
+    const Vector3 *high = p_data->get_sh_high_order_coefficients_ptr();
+    const size_t high_count = size_t(p_data->get_count()) * size_t(p_data->get_sh_high_order_count());
+    if (high != nullptr && high_count > 0) {
+        hash.update(reinterpret_cast<const uint8_t *>(high), high_count * sizeof(Vector3));
+    }
+    uint8_t digest[32];
+    hash.finish(digest);
+    return String::hex_encode_buffer(digest, 32);
+}
+
+String container_fixture_path(const String &p_name) {
+    const String dir = OS::get_singleton()->get_temp_path().path_join("godotgs_container_export_fixtures");
+    DirAccess::make_dir_recursive_absolute(dir);
+    return dir.path_join(p_name + "_" + itos(OS::get_singleton()->get_ticks_usec()) + ".gsplatworld");
+}
+
+// What a world must still carry once its exporting container has moved on.
+struct ExportedWorldSnapshot {
+    uint32_t count = 0;
+    String digest;
+    uint32_t sh_degree = 0;
+    uint32_t sh_first = 0;
+    uint32_t sh_high = 0;
+    AABB bounds;
+    Vector<StaticChunk> chunks;
+
+    static ExportedWorldSnapshot of(const Ref<GaussianSplatWorld> &p_world) {
+        ExportedWorldSnapshot s;
+        s.count = p_world->get_splat_count();
+        s.digest = container_payload_digest(p_world->get_gaussian_data());
+        s.sh_degree = p_world->get_sh_degree();
+        s.sh_first = p_world->get_sh_first_order_count();
+        s.sh_high = p_world->get_sh_high_order_count();
+        s.bounds = p_world->get_bounds();
+        s.chunks = p_world->get_static_chunks();
+        return s;
+    }
+};
+
+void check_exported_world_matches(const Ref<GaussianSplatWorld> &p_world, const ExportedWorldSnapshot &p_expected, const String &p_step) {
+    if (p_world.is_null()) {
+        FAIL("world is null after ", p_step);
+        return;
+    }
+    const ExportedWorldSnapshot got = ExportedWorldSnapshot::of(p_world);
+    CHECK_MESSAGE(got.count == p_expected.count, p_step, ": splat count ", got.count, " != ", p_expected.count);
+    CHECK_MESSAGE(got.digest == p_expected.digest, p_step, ": payload digest changed");
+    CHECK_MESSAGE(got.sh_degree == p_expected.sh_degree, p_step, ": SH degree changed");
+    CHECK_MESSAGE(got.sh_first == p_expected.sh_first, p_step, ": first-order SH count changed");
+    CHECK_MESSAGE(got.sh_high == p_expected.sh_high, p_step, ": high-order SH count changed");
+    CHECK_MESSAGE(got.bounds.is_equal_approx(p_expected.bounds), p_step, ": bounds changed");
+    if (got.chunks.size() != p_expected.chunks.size()) {
+        FAIL(p_step, ": chunk count ", got.chunks.size(), " != ", p_expected.chunks.size());
+        return;
+    }
+    for (int i = 0; i < got.chunks.size(); i++) {
+        CHECK_MESSAGE(got.chunks[i].indices == p_expected.chunks[i].indices, p_step, ": chunk ", i, " indices changed");
+        CHECK_MESSAGE(got.chunks[i].bounds.is_equal_approx(p_expected.chunks[i].bounds), p_step, ": chunk ", i, " bounds changed");
+    }
 }
 } // namespace
 
@@ -211,6 +335,84 @@ TEST_CASE("[GaussianSplatting][Container][SceneTree] apply_to_node pushes merged
     memdelete(target);
     root->remove_child(container);
     memdelete(container);
+}
+
+TEST_CASE("[GaussianSplatting][Container][SceneTree] An exported world keeps its splats through the container's clear, re-merge, empty merge and disposal (#1692)") {
+    // Drives the bound API, as the #1692 reproduction does: before the fix, clear_merged_data() resized the
+    // object the exported world still held, so the world dropped to zero splats under its own chunks and a
+    // later save_to_file() published an empty world with OK.
+    GaussianSplatContainer *container = memnew(GaussianSplatContainer);
+    container->set_chunk_size(2.0f);
+    GaussianSplatNode3D *node = memnew(GaussianSplatNode3D);
+    node->set_splat_asset(create_sh_grid_asset(4, Vector3()));
+    container->add_child(node);
+
+    container->call(SNAME("merge_children"));
+    Ref<GaussianSplatWorld> world = container->call(SNAME("export_world_resource"));
+    if (world.is_null()) {
+        FAIL("export_world_resource() returned null after a successful merge");
+        memdelete(container);
+        return;
+    }
+    const ExportedWorldSnapshot expected = ExportedWorldSnapshot::of(world);
+    // Preconditions that give each later comparison something to lose.
+    CHECK(expected.count == 64u);
+    CHECK(expected.sh_first == 3u);
+    CHECK(expected.sh_high == 5u);
+    CHECK(expected.chunks.size() > 1);
+
+    const String last_good = container_fixture_path("last_good");
+    CHECK(int(world->call(SNAME("save_to_file"), last_good)) == OK);
+
+    container->call(SNAME("clear_merged_data"));
+    Ref<GaussianData> after_clear = container->call(SNAME("get_merged_data"));
+    CHECK_MESSAGE((after_clear.is_valid() && after_clear->get_count() == 0), "the container itself must read as cleared");
+    check_exported_world_matches(world, expected, "after clear_merged_data");
+
+    node->set_splat_asset(create_sh_grid_asset(2, Vector3(10.0f, 0.0f, 0.0f)));
+    container->call(SNAME("merge_children"));
+    Ref<GaussianData> second = container->call(SNAME("get_merged_data"));
+    CHECK_MESSAGE((second.is_valid() && second->get_count() == 8), "the second merge must have produced its own 8 splats");
+    check_exported_world_matches(world, expected, "after a second merge");
+
+    container->remove_child(node);
+    memdelete(node);
+    container->call(SNAME("merge_children")); // No sources: the empty-merge branch clears the container.
+    Ref<GaussianData> empty = container->call(SNAME("get_merged_data"));
+    CHECK_MESSAGE((empty.is_valid() && empty->get_count() == 0), "the empty merge must have cleared the container");
+    CHECK(int(container->call(SNAME("get_chunk_count"))) == 0);
+    check_exported_world_matches(world, expected, "after an empty merge");
+
+    memdelete(container);
+    container = nullptr;
+    check_exported_world_matches(world, expected, "after the container was freed");
+
+    // A fresh load of what the surviving world saves now.
+    const String later = container_fixture_path("later");
+    CHECK(int(world->call(SNAME("save_to_file"), later)) == OK);
+    ResourceFormatLoaderGaussianSplatWorld loader;
+    Error load_error = FAILED;
+    Ref<GaussianSplatWorld> reloaded = loader.load_resident(later, &load_error);
+    CHECK(load_error == OK);
+    check_exported_world_matches(reloaded, expected, "fresh load of the later save");
+
+    // A payload that no longer matches its chunks must not be saved over the last good file.
+    Ref<GaussianData> live = world->get_gaussian_data();
+    if (live.is_valid()) {
+        live->call(SNAME("resize"), int(expected.count / 2));
+        CHECK(world->get_splat_count() == expected.count / 2);
+        const int mismatched_save = int(world->call(SNAME("save_to_file"), last_good));
+        CHECK_MESSAGE(mismatched_save != OK, "a save whose chunks index past the payload must be refused");
+    } else {
+        FAIL("the surviving world has no GaussianData to truncate");
+    }
+    Error last_good_error = FAILED;
+    Ref<GaussianSplatWorld> last_good_reloaded = loader.load_resident(last_good, &last_good_error);
+    CHECK(last_good_error == OK);
+    check_exported_world_matches(last_good_reloaded, expected, "fresh load of the last good file after the refused save");
+
+    DirAccess::remove_absolute(later);
+    DirAccess::remove_absolute(last_good);
 }
 
 #endif // TESTS_ENABLED || TOOLS_ENABLED
