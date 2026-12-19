@@ -2439,8 +2439,13 @@ TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_raster_t
             bind_instance_pipeline_inputs(params, instance_inputs, p_splat_count);
 
             const uint32_t cap_events_before = tile_renderer->get_raster_tile_cap_drop_events();
+            const uint64_t drop_frames_before = tile_renderer->get_drop_frame_samples();
             uint32_t peak_tile_records = 0;
             uint32_t max_sampled_dropped = 0;
+            // #1461: the exported per-tile record maximum of each sampled frame, read through the
+            // render-stats export the probe reads (the rasterizer's atomicMax, before the cap clamp).
+            uint32_t peak_exported_tile_records = 0;
+            int exported_max_samples = 0;
             int sampled_frames = 0;
             uint64_t last_sample_serial = tile_renderer->get_sampled_drop_frame_serial();
             ScopedTileWarningCapture capture;
@@ -2456,6 +2461,13 @@ TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_raster_t
                     last_sample_serial = tile_renderer->get_sampled_drop_frame_serial();
                     sampled_frames++;
                     max_sampled_dropped = MAX<uint32_t>(max_sampled_dropped, tile_renderer->get_sampled_dropped_records());
+                    Dictionary exported;
+                    tile_renderer->append_drop_frame_telemetry(exported);
+                    const Variant sampled_max = exported.get("sampled_max_tile_records", Variant());
+                    if (sampled_max.get_type() == Variant::INT) {
+                        exported_max_samples++;
+                        peak_exported_tile_records = MAX<uint32_t>(peak_exported_tile_records, uint32_t(int64_t(sampled_max)));
+                    }
                 }
             }
             free_scene();
@@ -2490,6 +2502,66 @@ TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_raster_t
             } else if (cap_events != 0 || max_sampled_dropped != 0) {
                 r.error_message = "The raster-cap telemetry fired for a tile below the cap; " + state;
                 return r;
+            }
+
+            // #1461: the exported per-tile record maximum must see the dense tile in both phases:
+            // above p_min_tile_records always, above the cap exactly when the cap truncates it. A
+            // maximum taken after the cap clamp, or not exported, cannot pass the drop phase.
+            const String max_state = state + vformat(" exported_max_samples=%d peak_exported_tile_records=%d",
+                                                     exported_max_samples, peak_exported_tile_records);
+            if (exported_max_samples < 2) {
+                r.error_message = "The render stats exported no measured per-tile record maximum in 2 sampled frames; " + max_state;
+                return r;
+            }
+            if (peak_exported_tile_records <= p_min_tile_records) {
+                r.error_message = vformat("The exported per-tile record maximum did not see the tile of more than %d records; ",
+                                          p_min_tile_records) + max_state;
+                return r;
+            }
+            if (!p_expect_drop) {
+                if (peak_exported_tile_records > cap) {
+                    r.error_message = "The exported per-tile record maximum exceeds a cap that dropped nothing; " + max_state;
+                    return r;
+                }
+            } else {
+                if (peak_exported_tile_records <= cap) {
+                    r.error_message = "The cap truncated the tile but the exported per-tile record maximum is not above the cap; " + max_state;
+                    return r;
+                }
+                if (tile_renderer->get_drop_frame_samples() <= drop_frames_before) {
+                    r.error_message = "The raster cap dropped records but no sampled dropping frame was recorded; " + max_state;
+                    return r;
+                }
+                // The splats sit 8 px right of and 8 px above the viewport centre, a tile corner:
+                // tile column W/2/T exactly; the row is H/2/T - 1 or H/2/T depending on the y flip.
+                const GaussianSplatting::TileDropFrameSample drop_frame = tile_renderer->get_last_drop_frame();
+                const uint32_t dense_x = uint32_t(TEST_VIEWPORT_WIDTH / (2 * TEST_TILE_SIZE));
+                const uint32_t dense_row = uint32_t(TEST_VIEWPORT_HEIGHT / (2 * TEST_TILE_SIZE));
+                const String frame_state = max_state + vformat(" drop_frame{max_tile_records=%d identified=%s tile=(%d,%d) cap=%d raster_cap_dropped=%d truncated_tiles=%d}",
+                                                               int(drop_frame.max_tile_records), drop_frame.max_tile_identified ? "true" : "false",
+                                                               int(drop_frame.max_tile_x), int(drop_frame.max_tile_y), int(drop_frame.raster_tile_cap),
+                                                               int(drop_frame.raster_cap_dropped_records), int(drop_frame.raster_truncated_tiles));
+                if (drop_frame.raster_tile_cap != cap || drop_frame.max_tile_records <= cap) {
+                    r.error_message = "The sampled dropping frame does not report a per-tile maximum above its cap; " + frame_state;
+                    return r;
+                }
+                if (!drop_frame.max_tile_identified || drop_frame.max_tile_x != dense_x ||
+                        (drop_frame.max_tile_y != dense_row - 1u && drop_frame.max_tile_y != dense_row)) {
+                    r.error_message = "The sampled dropping frame does not name the dense tile as its maximum; " + frame_state;
+                    return r;
+                }
+                // One tile is over the cap, so the raster cap lost exactly its records past the cap.
+                if (drop_frame.raster_truncated_tiles != 1u || drop_frame.raster_cap_dropped_records != drop_frame.max_tile_records - cap) {
+                    r.error_message = "The raster-cap loss of the single overfull tile is not its maximum minus the cap; " + frame_state;
+                    return r;
+                }
+                Dictionary exported;
+                tile_renderer->append_drop_frame_telemetry(exported);
+                const Variant peak = exported.get("drop_frame_max_tile_records_peak", Variant());
+                if (peak.get_type() != Variant::INT || int64_t(peak) <= int64_t(cap)) {
+                    r.error_message = "The render stats do not export a dropping-frame per-tile peak above the cap; " + frame_state;
+                    return r;
+                }
             }
             r.passed = true;
             return r;
@@ -3992,7 +4064,8 @@ TEST_CASE("[GaussianSplatting][TileRenderer][RequiresGPU] HLOD content generatio
 // nothing is truncated and the telemetry must stay silent. Then under an explicit 4096 cap the
 // rasterizer truncates the tile, and the production telemetry (sampled drop counters,
 // raster-cap events, the warning) must say so. Before #1137 the rasterizers never raised the
-// resident drop signal, and a named preset ignored the explicit cap.
+// resident drop signal, and a named preset ignored the explicit cap. #1461: in both phases the
+// exported per-tile record maximum must see the 6000-record tile, above the cap in the second.
 TEST_CASE("[GaussianSplatting][TileRenderer][RequiresGPU] A tile past the per-tile raster cap raises the production drop telemetry (#1137)") {
     REQUIRE_RENDERING_DEVICE_SINGLETON();
     // Fail-closed device idiom of the #586 cases below (an environment skip may not be added).
