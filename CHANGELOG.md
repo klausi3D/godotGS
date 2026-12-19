@@ -172,6 +172,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A hidden `GaussianSplatWorld3D` (its own `visible`, or a hidden parent) was still drawn when visible splat nodes shared its renderer. On the HLOD route it now draws and casts nothing while hidden, and shows again without rebuilding its bundle. Render stats `hlod_world_hidden` and `hlod_world_hidden_frames` report it (#1719).
 - Splats vanished when the camera's view angle was below 28 degrees on either axis (zoom, scopes, narrow portrait windows). They are drawn now, and a perspective view that is refused for its focal length says so once (#1745).
 - Duplicated mike version/alias in docs deploy workflow
 - GDScript const compatibility in benchmark scripts

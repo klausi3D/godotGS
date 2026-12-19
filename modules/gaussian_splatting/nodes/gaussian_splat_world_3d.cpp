@@ -485,6 +485,13 @@ void GaussianSplatWorld3D::_notification(int p_what) {
         } break;
         case NOTIFICATION_VISIBILITY_CHANGED: {
             _update_render_instance();
+            // #1719: the render instance alone does not hide the world: the renderer it shares with visible node instances
+            // still draws. The HLOD route reads the world's own flag from its submission. Updated in place, like
+            // cast_shadow: no resubmission, no bundle rebuild. Reached for the node's own `visible` and, through
+            // Node3D::_propagate_visibility_changed, for a hidden or shown Node3D ancestor.
+            if (GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
+                director->set_world_submission_visible(get_instance_id(), is_visible_in_tree());
+            }
         } break;
         case NOTIFICATION_PROCESS: {
             _notification_process();
@@ -1091,6 +1098,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     submission.region_overrides = region_overrides;
     submission.owner_id = get_instance_id();
     submission.casts_shadow = cast_shadow; // Row 0 of the HLOD shadow casters (#1095); see set_cast_shadow().
+    submission.visible = is_visible_in_tree(); // #1719: row 0 is drawn only while the node is; see NOTIFICATION_VISIBILITY_CHANGED.
     submission.wind_intensity = wind_intensity;
     submission.wind_mode = _world_row_wind_mode(wind_mode);
     submission.scene_effectors_enabled = effectors_enabled;
