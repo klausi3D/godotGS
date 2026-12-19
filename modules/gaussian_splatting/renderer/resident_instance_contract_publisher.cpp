@@ -4190,7 +4190,12 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // A grid already released (0, 0) is not released, nor counted, again.
         const Vector2i grid = tile_renderer_state.renderer.is_valid() ? tile_renderer_state.renderer->get_provisioned_viewport() : Vector2i();
         if (state.hlod_frame_over_budget_repricing && grid != Vector2i() && (empty_brake || grid != state.hlod_requested_view_size)) {
-            tile_renderer_state.renderer->release_hlod_route_grid(grid != state.hlod_requested_view_size &&
+            // Only a matching admission can refine a provisional pool after the old grid retires.
+            // Otherwise release the projection too, so the first pool gets the full grid budget.
+            const bool admitted = state.hlod_budget_classes.g == g &&
+                    (state.hlod_world_admission == gs_hlod_budget::WorldAdmission::WHOLE ||
+                            state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM);
+            tile_renderer_state.renderer->release_hlod_route_grid(admitted && grid != state.hlod_requested_view_size &&
                     !pipeline_features_effective.enable_packed_stage_data);
             ++state.hlod_repriced_grid_releases;
         }
