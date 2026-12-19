@@ -427,6 +427,9 @@ struct ResourceState {
     // retired when it was built: bytes the pool did without, free a few frames later.
     bool hlod_repriced_refine_open = false;
     uint64_t hlod_repriced_refine_retiring_bytes = 0;
+    // #1752: a refinement replaces the drawing pool: released at this RenderingDevice frame, the new pool is priced once it
+    // has retired. Unset: no replacement pending.
+    gs_hlod_route_clock::DeviceFrame hlod_repriced_replace_frame;
     uint64_t hlod_repriced_refines = 0; // Refinement rebuilds started (render stats hlod_repriced_refines).
     // A refinement whose price gives no larger pool builds nothing and waits this many device frames (0: not postponed yet).
     uint32_t hlod_repriced_refine_wait = 0;

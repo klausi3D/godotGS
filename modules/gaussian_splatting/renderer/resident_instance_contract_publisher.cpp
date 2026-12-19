@@ -3320,6 +3320,7 @@ void GaussianSplatRenderer::apply_hlod_world_admission(const Ref<GaussianSplatHl
     state.hlod_world_admission = p_snapshot.is_valid() ? p_decision.kind : WorldAdmission::UNKNOWN;
     state.hlod_repriced_reserve_g = 0; // A re-priced reserve belongs to the world it was measured for.
     state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame();
+    state.hlod_repriced_replace_frame = gs_hlod_route_clock::DeviceFrame();
     state.hlod_repriced_refine_open = false;
     state.hlod_budget_classes = p_decision.classes;
     state.hlod_budget_pool_stride_bytes = p_decision.pool_stride_bytes;
@@ -4443,6 +4444,12 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             if (!rebuild_beside) { release_hlod_resources(); }
         } else if (refinement_due && rows_latched) {
             request_unlatched_rows(); // The pool draws this frame; the next one can replace it.
+        } else if (refinement_due && OS::get_singleton()->has_environment("GS_1752_REPLACE")) { // #1752 WIP experiment: replace instead of beside
+            release_hlod_resources();
+            state.hlod_repriced_replace_frame = gs_hlod_route_clock::DeviceFrame(get_device_state().rd->get_captured_timestamps_frame());
+            state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame();
+            ++state.hlod_repriced_refines;
+            print_line(vformat("GS1752DIAG replace-release frame=%d", int64_t(Engine::get_singleton()->get_frames_drawn())));
         } else if (refinement_due) {
             refining = rebuild_beside = true;
             rebuild_reason = gs_hlod_bundle::ContractChangeReason::RESOURCES_CHANGED;
@@ -4805,6 +4812,16 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             return beside_brake(BrakeCause::RESOURCE_LEDGER_UNAVAILABLE);
         }
         repriced_measurement(device_bytes);
+        if (state.hlod_repriced_replace_frame.is_set()) { // #1752 WIP experiment: replace instead of beside
+            if (!RouteOwnedLedger::retire_expired(state.hlod_repriced_replace_frame, gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame()),
+                        rd->get_frame_delay() + 1u)) {
+                print_line(vformat("GS1752DIAG replace-wait frame=%d retiring=%d", int64_t(Engine::get_singleton()->get_frames_drawn()), int64_t(state.hlod_route_ledger.retiring_bytes())));
+                state.hlod_reason = "hlod_repriced_refine_replace_wait";
+                r_reason = state.hlod_reason;
+                return Outcome::ROUTE_REFUSED;
+            }
+            state.hlod_repriced_replace_frame = gs_hlod_route_clock::DeviceFrame();
+        }
         uint32_t stream_records = 0;
         HlodNodeStreamer::Config stream_config;
         ProjectSettings *stream_settings = ProjectSettings::get_singleton();
@@ -4972,6 +4989,20 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                     stream_atlas = root_atlas;
                     state.hlod_repriced_reserve_bytes = device_bytes; // The reserve this pool was priced with stays current.
                 }
+            }
+            if (OS::get_singleton()->has_environment("GS_1752_DIAG")) { // #1752 diagnosis print (WIP, remove before review)
+                print_line(vformat("GS1752DIAG f=%d refining=%d beside=%d repriced=%d over=%d dev=%d class=%d frame=%d atlas=%d outF=%d need=%d ledgerlim=%d fixed=%d sfixed=%d sper=%d pages=%d rel=%d live=%d retiring=%d cur_rec=%d region=%d",
+                        int64_t(Engine::get_singleton()->get_frames_drawn()), int(refining), int(rebuild_beside), int(state.hlod_repriced_reserve_g == route_limit), int(state.hlod_frame_over_budget_repricing),
+                        int64_t(device_bytes), int64_t(class_reserve == UINT64_MAX ? 0 : class_reserve), int64_t(frame_reserve == UINT64_MAX ? 0 : frame_reserve),
+                        int64_t(stream_atlas.bytes), int64_t(outstanding_f_all), int64_t(state.hlod_attempt_view_need_bytes), int64_t(page_ledger_limit),
+                        int64_t(fixed_bytes), int64_t(scratch_fixed), int64_t(scratch_per_record), int64_t(pages), int64_t(state.hlod_relative.bytes),
+                        int64_t(state.hlod_route_ledger.live_bytes()), int64_t(state.hlod_route_ledger.retiring_bytes()), int64_t(state.hlod_stream_atlas_records), int64_t(region.records)));
+                String src;
+                for (int s = 0; s < RouteOwnedLedger::SOURCE_COUNT; ++s) {
+                    src += vformat(" %s=%d/%d", RouteOwnedLedger::source_name(RouteOwnedLedger::Source(s)), int64_t(state.hlod_route_ledger.live_bytes(RouteOwnedLedger::Source(s))),
+                            int64_t(state.hlod_route_ledger.retiring_bytes(RouteOwnedLedger::Source(s))));
+                }
+                print_line("GS1752DIAG src" + src + vformat(" classF=%d classW=%d G=%d", int64_t(state.hlod_budget_classes.f), int64_t(state.hlod_budget_classes.w), int64_t(route_limit)));
             }
             if (refining) {
                 if (pages * stream_config.page_splats <= state.hlod_stream_atlas_records) { return postpone_refinement(); }
