@@ -3,6 +3,7 @@
 
 #include "output_compositor_interfaces.h"
 #include "render_device_manager.h"
+#include "../renderer/hlod_route_clock.h"
 #include "core/object/ref_counted.h"
 #include "core/math/projection.h"
 #include "core/math/transform_3d.h"
@@ -27,7 +28,15 @@ public:
     // Package E1 (paged worlds): creates the composite's destination-copy scratch (and thereby the scratch ledger the HLOD
     // route waits for) for a destination of `p_destination_format` and `p_extent`, without drawing. A composite whose real
     // destination differs allocates its own scratch, which the ledger counts too.
-    bool ensure_hlod_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_destination_format, const Size2i &p_extent);
+    // `p_server_frame` stamps what is used from here on (release_unused_hlod_scratch); unset, nothing is ever released for age.
+    bool ensure_hlod_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_destination_format, const Size2i &p_extent,
+            gs_hlod_route_clock::ServerFrame p_server_frame = gs_hlod_route_clock::ServerFrame());
+    // #1716: releases the scratch of every size no view used in this server frame or the one before. The device frees it after its
+    // frame delay; until then the route's ledger counts it as retiring. The newest one stays when nothing else would: without any
+    // scratch the route has no byte ledger and nothing would be priced. Returns the textures released.
+    uint32_t release_unused_hlod_scratch(RenderingDevice *p_device, gs_hlod_route_clock::ServerFrame p_now);
+    // Live scratch bytes of one size, in every format.
+    uint64_t get_hlod_scratch_bytes_for_extent(RenderingDevice *p_device, const Size2i &p_extent) const;
     // PR-11a-3c3 review K-M3: bytes of HLOD scratch textures released so far (after the reconcile of get_hlod_scratch_byte_upper_bound).
     uint64_t get_hlod_scratch_freed_bytes() const { return hlod_scratch_freed_bytes; }
     // Live bytes as of the last reconcile (get_hlod_scratch_byte_upper_bound), without reconciling again (review P-m2).
@@ -258,6 +267,7 @@ private:
         RD::DataFormat format = RD::DATA_FORMAT_MAX;
         RenderingDevice *owner_device = nullptr;
         uint64_t last_used_id = 0;
+        gs_hlod_route_clock::ServerFrame last_used_frame; // Unset: used without a known frame, never released for age.
     };
     // Per-(device, canonical-format) entry cap. Viewport resizes in the editor
     // create one scratch entry per intermediate extent; without an LRU the pool
@@ -265,6 +275,7 @@ private:
     // memory (~32 MiB at 1080p RGBA8) and absorbing dock-resize trajectories.
     static constexpr uint32_t VIEWPORT_BLIT_SCRATCH_MAX_PER_KIND = 4;
     uint64_t viewport_blit_scratch_next_id = 0;
+    gs_hlod_route_clock::ServerFrame viewport_blit_scratch_frame; // The frame of the view being drawn (ensure_hlod_scratch).
 
     // Per-cache entry cap shared by `cached_framebuffers` and
     // `framebuffer_validation_cache`. Both are keyed by

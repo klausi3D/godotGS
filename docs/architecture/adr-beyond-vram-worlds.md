@@ -1157,6 +1157,9 @@ of:
 - `min_vram_ratio` lowered;
 - `path_sha256` or `generator_params_sha` changed without an accompanying world re-prime
   **and** gate re-calibration record;
+- a generator source (`world_cache.GENERATOR_SOURCES`) or the persisted Gaussian layout version that
+  is not the one the committed world digests were made with: the PR that changes it primes the worlds
+  and renews the digests;
 - non-finite values;
 - an unresolvable base;
 - **any `settings` edit outside the allowlist.**

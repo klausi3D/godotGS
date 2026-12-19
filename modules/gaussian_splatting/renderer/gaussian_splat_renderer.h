@@ -44,14 +44,16 @@
 // TileRasterizer used to arrive through ../interfaces/painterly_renderer.h (deleted in PR-11b-2);
 // the renderer facade and its orchestrators call into it, so it is included here directly.
 #include "../interfaces/tile_rasterizer.h"
-#include "gpu_memory_stream.h"
+// Formerly reached through the removed memory-stream header (#1763); kept direct.
+#include "core/object/object_id.h"
+#include "core/os/thread.h"
+#include "core/variant/dictionary.h"
 #include "gaussian_gpu_layout.h"
 #include "hlod_contract_lifecycle.h"
 #include "hlod_shadow_refresh.h"
 #include "hlod_route_exit.h"
 #include "../core/gaussian_streaming.h"
 #include "tile_renderer.h"
-#include "gpu_buffer_manager.h"
 #include "gpu_performance_monitor.h"
 #include "render_frame_context_manager.h"
 #include "pipeline_feature_set.h"
@@ -1039,6 +1041,8 @@ public:
     // #1313: the end of a main view, on every exit: a list that was not composited is reported as lost. Render thread.
     void settle_hlod_view_sources(RenderPassKind p_pass_kind);
     bool hlod_shadow_rows_latched() const;
+    bool hlod_repriced_refinement_due() const;
+    bool hlod_root_fits_beside(uint64_t p_view_bytes) const;
     // The live compositor's frame number (RendererCompositor::begin_frame advances it once per server frame), or 0 where no
     // RenderingServer runs. #1313 (A2): the frame identity of the splat composites the render stats count.
     static uint64_t live_server_frame();
@@ -2011,8 +2015,6 @@ public:
         float lod_hysteresis_zone = 0.0f;
         float lod_blend_distance = 0.0f;
         float lod_distance_multiplier = 1.0f;
-        bool memory_stream_valid = false;
-        StreamingStats memory_stream_stats;
         bool sh_compression_metrics_valid = false;
         SHCompressionMetrics sh_compression_metrics;
     };

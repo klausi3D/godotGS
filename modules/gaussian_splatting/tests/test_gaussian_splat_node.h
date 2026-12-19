@@ -12,6 +12,7 @@
 #include "../core/gaussian_splat_world.h"
 #include "../core/gaussian_splat_scene_director.h"
 #include "../core/gaussian_splat_source_path.h"
+#include "../core/gs_low_pass_compensation.h"
 #include "../core/gs_project_settings.h"
 // #798 round 3: the TESTS_ENABLED failure-injection seam used by the failed-set_splat_data
 // case below (gs_vector_alloc_force_failure_at / _is_armed / _clear).
@@ -38,6 +39,7 @@
 #include "core/templates/local_vector.h"
 #include "core/templates/list.h"
 #include "core/variant/variant.h"
+#include "core/variant/variant_parser.h"
 #include "core/doc_data.h"
 #include "core/io/file_access.h"
 #include "core/object/class_db.h"
@@ -3346,16 +3348,57 @@ TEST_CASE("[GaussianSplatting][Node] Antialiasing compensation mode defaults to 
     }
     const StringName key("rendering/gaussian_splatting/rasterization/antialiasing_compensation");
     CHECK_MESSAGE(ps->has_setting(key), "the project default must be registered");
-    // #1173: classic 3DGS (Inria, gsplat default) is the default training mode.
-    CHECK_FALSE((bool)ps->get_setting(key));
-    CHECK_FALSE(gs::settings::get_antialiasing_compensation_default(ps));
-    CHECK_FALSE(gs::settings::get_antialiasing_compensation_default(nullptr));
+    // #1737: automatic is the default; the old bool values keep a meaning, an unknown value reads as the default.
+    const Variant saved = ps->get_setting(key);
+    CHECK_EQ(gs::settings::get_antialiasing_compensation_mode(ps), gs_low_pass::MODE_AUTOMATIC);
+    CHECK_EQ(gs::settings::get_antialiasing_compensation_mode(nullptr), gs_low_pass::MODE_AUTOMATIC);
+    const struct {
+        Variant stored;
+        gs_low_pass::Mode mode;
+    } stored_values[] = {
+        { false, gs_low_pass::MODE_AUTOMATIC },
+        { true, gs_low_pass::MODE_ALWAYS },
+        { 0, gs_low_pass::MODE_AUTOMATIC },
+        { 1, gs_low_pass::MODE_ALWAYS },
+        { 2, gs_low_pass::MODE_OFF },
+        { 3, gs_low_pass::MODE_AUTOMATIC },
+        { -1, gs_low_pass::MODE_AUTOMATIC },
+    };
+    for (const auto &c : stored_values) {
+        // Through the text a project file holds, not only through the Variant.
+        String text;
+        REQUIRE(VariantWriter::write_to_string(c.stored, text) == OK);
+        VariantParser::StreamString stream;
+        stream.s = text;
+        Variant parsed;
+        String error;
+        int line = 0;
+        REQUIRE(VariantParser::parse(&stream, parsed, error, line) == OK);
+        ps->set_setting(key, parsed);
+        CHECK_MESSAGE(gs::settings::get_antialiasing_compensation_mode(ps) == c.mode, text);
+    }
+    ps->set_setting(key, saved);
+
+    // The editor shows names: an enum property with one name per mode.
+    List<PropertyInfo> properties;
+    ps->get_property_list(&properties);
+    bool found = false;
+    for (const PropertyInfo &property : properties) {
+        if (property.name == String(key)) {
+            found = true;
+            CHECK_EQ(property.type, Variant::INT);
+            CHECK_EQ(property.hint, PROPERTY_HINT_ENUM);
+            CHECK_EQ(property.hint_string.get_slice_count(","), 3);
+            CHECK(property.hint_string.get_slice(",", gs_low_pass::MODE_AUTOMATIC) == "Automatic");
+            CHECK(property.hint_string.get_slice(",", gs_low_pass::MODE_OFF) == "Off");
+        }
+    }
+    CHECK(found);
 }
 
-// PR #1200 review: Auto mode must honour the canonical gaussian_antialiased key that
-// populate_from_gaussian_data() writes (e.g. after a GSF v3 load), not only the legacy
-// spz_antialiased import key, before falling back to the project default.
-TEST_CASE("[GaussianSplatting][Node] Auto antialiasing compensation honours the canonical asset key before the legacy key and project default") {
+// #1173, #1737: every cell of the precedence table (docs/features/large-worlds.md): node mode, then antialiased training
+// recorded by the asset (canonical gaussian_antialiased before legacy spz_antialiased, PR #1200 review), then the project.
+TEST_CASE("[GaussianSplatting][Node] Low-pass compensation follows node, recorded training and project mode in every combination") {
     ProjectSettings *ps = ProjectSettings::get_singleton();
     if (ps == nullptr) {
         FAIL("ProjectSettings singleton required");
@@ -3363,22 +3406,21 @@ TEST_CASE("[GaussianSplatting][Node] Auto antialiasing compensation honours the 
     }
     const StringName key("rendering/gaussian_splatting/rasterization/antialiasing_compensation");
     const Variant saved_setting = ps->get_setting(key);
-    struct Case {
+    struct Recorded {
         Variant canonical;
         Variant legacy;
-        bool project_default;
-        bool expected;
+        bool automatic, always, off; // Expected with the node on Auto, per project mode.
     };
-    const Case cases[] = {
-        { true, Variant(), false, true }, // canonical only (GSF v3 route)
-        { false, Variant(), true, false }, // canonical classic beats the project default
-        { false, true, false, false }, // canonical wins over the legacy key
-        { Variant(), true, false, true }, // legacy only (old SPZ imports)
-        { Variant(), Variant(), true, true }, // nothing recorded: project default
-        { Variant(), Variant(), false, false },
+    const Recorded recorded[] = {
+        { Variant(), Variant(), true, true, false }, // Nothing recorded (PLY).
+        { false, Variant(), true, false, false }, // Recorded classic: `always` leaves it out, as the old `true` did.
+        { Variant(), false, true, false, false },
+        { false, true, true, false, false }, // Canonical wins over the legacy key.
+        { true, Variant(), true, true, true }, // Recorded antialiased wins over every project mode.
+        { Variant(), true, true, true, true },
+        { true, false, true, true, true },
     };
-    for (const Case &c : cases) {
-        ps->set_setting(key, c.project_default);
+    for (const Recorded &c : recorded) {
         Ref<GaussianSplatAsset> asset = make_single_splat_asset(0.0f);
         Dictionary metadata = asset->get_import_metadata();
         metadata.erase(StringName("gaussian_antialiased"));
@@ -3392,15 +3434,32 @@ TEST_CASE("[GaussianSplatting][Node] Auto antialiasing compensation honours the 
         asset->set_import_metadata(metadata);
         GaussianSplatNode3D *node = memnew(GaussianSplatNode3D);
         node->set_splat_asset(asset);
-        CHECK_EQ(node->test_resolve_antialiasing_compensation(), c.expected);
+        const bool expected[] = { c.automatic, c.always, c.off };
+        for (int mode = 0; mode < 3; ++mode) {
+            CAPTURE(mode);
+            ps->set_setting(key, mode);
+            node->set_antialiasing_compensation(GaussianSplatNode3D::ANTIALIASING_COMPENSATION_AUTO);
+            CHECK_EQ(node->test_resolve_antialiasing_compensation(), expected[mode]);
+            node->set_antialiasing_compensation(GaussianSplatNode3D::ANTIALIASING_COMPENSATION_OFF);
+            CHECK_FALSE(node->test_resolve_antialiasing_compensation());
+            node->set_antialiasing_compensation(GaussianSplatNode3D::ANTIALIASING_COMPENSATION_ON);
+            CHECK(node->test_resolve_antialiasing_compensation());
+        }
         memdelete(node);
     }
     ps->set_setting(key, saved_setting);
+
+    // World rows record no training; only the automatic mode looks at merged levels.
+    using namespace gs_low_pass;
+    CHECK(compensates(MODE_AUTOMATIC, TRAINING_UNRECORDED, false));
+    CHECK_FALSE(compensates(MODE_AUTOMATIC, TRAINING_UNRECORDED, true));
+    CHECK(compensates(MODE_ALWAYS, TRAINING_UNRECORDED, true));
+    CHECK_FALSE(compensates(MODE_OFF, TRAINING_UNRECORDED, false));
 }
 
 // #1173: the instance flag that turns on the Mip-Splatting opacity compensation in
 // tile_binning.glsl. Precedence: node mode, then the asset's spz_antialiased import
-// metadata, then the project setting.
+// metadata, then the project mode.
 TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] Instance buffer carries the antialiasing-compensation flag by node, asset and project precedence") {
     SceneTree *tree = SceneTree::get_singleton();
     Window *root = tree != nullptr ? tree->get_root() : nullptr;
@@ -3411,7 +3470,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] Instance buffer car
     }
     const StringName key("rendering/gaussian_splatting/rasterization/antialiasing_compensation");
     const Variant saved_setting = ps->get_setting(key);
-    ps->set_setting(key, false);
+    ps->set_setting(key, int(gs_low_pass::MODE_OFF));
 
     const float node_a_x = 3331.0f;
     const float node_b_x = 3332.0f;
@@ -3458,7 +3517,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] Instance buffer car
 
     int flag_a = -1;
     int flag_b = -1;
-    // Auto: node_a has no recorded training mode -> project default (classic);
+    // Auto: node_a has no recorded training mode -> project mode (off);
     // node_b's asset records spz_antialiased = true.
     read_flags(flag_a, flag_b);
     CHECK_EQ(flag_a, 0);
@@ -3472,9 +3531,8 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] Instance buffer car
     CHECK_EQ(flag_a, 1);
     CHECK_EQ(flag_b, 0);
 
-    // Back to Auto with the project default on: node_a follows the project; node_b
-    // keeps its asset's recorded flag (true either way). Flip node_b's asset
-    // metadata to false to show the asset wins over the project.
+    // Back to Auto with the old project value `true`: node_a follows the project, node_b's
+    // asset now records classic training and stays out.
     ps->set_setting(key, true);
     Dictionary metadata_b_classic = asset_b->get_import_metadata();
     metadata_b_classic[StringName("spz_antialiased")] = false;
@@ -3485,6 +3543,15 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree][RequiresGPU] Instance buffer car
     read_flags(flag_a, flag_b);
     CHECK_EQ(flag_a, 1);
     CHECK_EQ(flag_b, 0);
+
+    // #1737: the default, stored as the old `false`, compensates both classic scans.
+    ps->set_setting(key, false);
+    node_a->set_opacity(0.5f);
+    node_b->set_opacity(0.5f);
+    tree->process(0.0);
+    read_flags(flag_a, flag_b);
+    CHECK_EQ(flag_a, 1);
+    CHECK_EQ(flag_b, 1);
 
     cleanup();
 }

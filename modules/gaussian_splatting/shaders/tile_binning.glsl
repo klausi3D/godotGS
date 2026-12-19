@@ -106,6 +106,13 @@ layout(set = 0, binding = 1, std430) readonly buffer SortedIndices {
     uint indices[];
 } sorted_indices;
 
+#if defined(GS_TILE_IDENTITY_ORDER) && !defined(GS_TILE_GLOBAL_SORT_COUNT_PASS)
+// Unsorted depth keys: low word is the logical identity written with each compacted splat.
+layout(set = 0, binding = 28, std430) readonly buffer DepthIdentityKeys {
+    uvec2 keys[];
+} depth_identity;
+#endif
+
 layout(set = 0, binding = 12, std430) readonly buffer SplatRefBuffer {
     SplatRefGPU splat_refs[];
 } splat_ref_buffer;
@@ -597,14 +604,14 @@ const float GS_ORTHO_MIN_FOCAL_PX_PER_UNIT = 1e-6;
 // Project a Gaussian into screen space and derive its 2D covariance.
 //
 // `alpha_rescale` is the Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3),
-// sqrt(det(Σ_raw) / det(Σ_filtered)). It is correct only for assets trained with
-// antialiasing (`antialiased` = GS_INSTANCE_FLAG_ANTIALIASED; gsplat
-// `rasterize_mode="antialiased"`). Classic 3DGS (Inria forward.cu, gsplat
-// `classic`, aras-p) adds the low-pass with NO compensation, and its optimizer
-// trained the opacities against that dilated footprint; rescaling them removes
-// coverage the model relies on (#1173). Classic is therefore alpha_rescale = 1.
+// sqrt(det(Σ_raw) / det(Σ_filtered)). The host decides per instance row
+// (`compensate` = GS_INSTANCE_FLAG_ANTIALIASED, core/gs_low_pass_compensation.h):
+// assets trained with antialiasing (#1173; gsplat `rasterize_mode="antialiased"`)
+// and classic scans without merged HLOD levels (#1737). Classic training expects
+// the uncompensated dilation at its own resolution, where the two differ little;
+// seen from farther away the fixed 0.3 px² covers too much of the scene.
 // Defaults to 1.0 on early-return paths so non-rendering splats are unaffected.
-vec3 project_gaussian_2d(Gaussian g, bool antialiased, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale) {
+vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale) {
     raw_min_radius = 0.0;  // Default: will be set after valid cov2d computation
     alpha_rescale = 1.0;   // Default: passes through unchanged on rejection paths
     linear_depth = 1.0;
@@ -741,8 +748,9 @@ vec3 project_gaussian_2d(Gaussian g, bool antialiased, out vec2 screen_pos, out 
             GS_DEBUG_INCREMENT(focal_length_reject);
             return vec3(0.0); // Invalid focal length
         }
-    } else if (focal_x_abs < 1.0 || focal_y_abs < 1.0 || focal_x_abs > params.viewport_size.x * 2.0 || focal_y_abs > params.viewport_size.y * 2.0) {
-        // Validate focal lengths are reasonable (use absolute values)
+    } else if (focal_x_abs < 1.0 || focal_y_abs < 1.0 || isnan(focal_x_abs) || isnan(focal_y_abs) || isinf(focal_x_abs) || isinf(focal_y_abs)) {
+        // Perspective focal = viewport / (2*tan(fov/2)): no upper ratio (#1745).
+        // Covariance finiteness, radius and tile-range checks below bound the work.
         GS_DEBUG_INCREMENT(focal_length_reject);
         return vec3(0.0); // Invalid focal length
     }
@@ -859,7 +867,7 @@ vec3 project_gaussian_2d(Gaussian g, bool antialiased, out vec2 screen_pos, out 
 
     // Low-pass filter (added to cov2d diagonal): the screen-space dilation every
     // reference adds (Inria/gsplat/aras-p: 0.3 px²). The α-rescale companion below
-    // applies only to antialiased-trained assets.
+    // applies only to the rows the host flagged.
     float low_pass_filter = clamp(params.low_pass_filter, 0.05, 2.0);
     cov2d[0][0] += low_pass_filter;
     cov2d[1][1] += low_pass_filter;
@@ -869,9 +877,8 @@ vec3 project_gaussian_2d(Gaussian g, bool antialiased, out vec2 screen_pos, out 
 
     // Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3; gsplat
     // `antialiased` compensation). It shrinks per-splat alpha by the
-    // screen-space-area ratio so the dilation preserves energy -- which is what an
-    // antialiased-trained model expects, and NOT what a classic-trained one does.
-    alpha_rescale = antialiased ? sqrt(clamp(det_raw / det, 0.0, 1.0)) : 1.0;
+    // screen-space-area ratio so the dilation preserves energy.
+    alpha_rescale = compensate ? sqrt(clamp(det_raw / det, 0.0, 1.0)) : 1.0;
 
     float inv_det = 1.0 / det;
     return vec3(cov2d[1][1] * inv_det, -cov2d[0][1] * inv_det, cov2d[0][0] * inv_det);
@@ -1088,8 +1095,8 @@ void main() {
     float linear_depth;
     float raw_min_radius_proj;  // Pre-low-pass-filter minor radius for subpixel culling (#797)
     float alpha_rescale_proj;   // Mip-Splatting α-rescale companion to the cov2d low-pass.
-    bool antialiased_asset = (instance_flags & GS_INSTANCE_FLAG_ANTIALIASED) != 0u;
-    vec3 conic = project_gaussian_2d(g, antialiased_asset, screen_pos, cov2d, linear_depth, raw_min_radius_proj, alpha_rescale_proj);
+    bool compensate_low_pass = (instance_flags & GS_INSTANCE_FLAG_ANTIALIASED) != 0u;
+    vec3 conic = project_gaussian_2d(g, compensate_low_pass, screen_pos, cov2d, linear_depth, raw_min_radius_proj, alpha_rescale_proj);
     if (conic == vec3(0.0)) {
         // Counter already incremented in project_gaussian_2d
         return;
@@ -1512,8 +1519,8 @@ void main() {
 
     // Use the fade computed earlier for opacity; we already skipped if nearly invisible.
     // alpha_rescale_proj is the Mip-Splatting companion to the low-pass cov2d dilation
-    // applied inside project_gaussian_2d. It is 1.0 for classic-trained assets, which
-    // the references render with the dilated footprint at full opacity (#1173).
+    // applied inside project_gaussian_2d. It is 1.0 for rows without
+    // GS_INSTANCE_FLAG_ANTIALIASED (#1173, #1737).
     float base_opacity = clamp(deformation.opacity * region_emissive_opacity.w * instance.params.x * params.opacity_multiplier *
             size_fade * aspect_fade * lens_fade * alpha_rescale_proj, 0.0, 0.99);
 
@@ -1835,7 +1842,14 @@ void main() {
                 atomicOr(overflow_stats.overflow_drop_signal, GS_OVERFLOW_DROP_BINNING | GS_OVERFLOW_DROP_BINNING_BUDGET); // C4b: resident drop flag (global overlap budget)
                 continue;
             }
+#ifdef GS_TILE_IDENTITY_ORDER
+            global_sort_keys.keys[record_idx] = gs_pack_sort_key(tile_idx, linear_depth,
+                    gs_identity_tile_tie(depth_identity.keys[splat_ref_idx].x, instance.placement_key,
+                            (instance.ids.y & GS_INSTANCE_SORT_ASSET_BITS_MASK) >> GS_INSTANCE_SORT_ASSET_BITS_SHIFT,
+                            selected_node.reserved_node_z >> GS_CHUNK_INDEX_BITS_SHIFT, uint(GS_SORT_TIE_BITS)));
+#else
             global_sort_keys.keys[record_idx] = gs_pack_sort_key(tile_idx, linear_depth, global_idx);
+#endif
             global_sort_values.values[record_idx] = global_idx;
         }
     }

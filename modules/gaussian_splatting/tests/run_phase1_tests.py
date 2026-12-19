@@ -195,8 +195,8 @@ func _ready():
         """Run performance benchmarks.
 
         The legacy C++ ``PerformanceBenchmark`` harness was removed (issue #289)
-        because it never linked: ``GaussianMemoryStream::get_sort_keys_buffer``
-        was declared but never defined, and the previous loader tried to
+        because it never linked: a sort-keys accessor of the since-removed
+        memory-stream class (#1763) was declared but never defined, and the previous loader tried to
         ``preload`` a header file as if it were a script. Delegate to the live
         integration benchmark runner so this phase still executes real workload.
         """

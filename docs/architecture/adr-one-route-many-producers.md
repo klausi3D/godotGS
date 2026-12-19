@@ -403,7 +403,7 @@ executes nothing fails.
 | A2 | One sort | World and object splats enter one overlap sort: one sort dispatch per view, `sort_input_sources ⊇ {world, objects}`, no second splat composite pass |
 | A3 | Route | `route_skip_reason == "none"`; `hlod_reason == "active"` on B; `dropped_sources == 0`; no log line matching `frame skipped`, `not_exclusive` or `identity_shim` |
 | A4 | Interpenetration | 8 pixel probes where world and object splats alternate in depth match a CPU-sorted reference within 3/255 |
-| A5 | Transforms | Tracer centres within 0.5 px of the CPU projection |
+| A5 | Transforms | Tracer centres within 0.5 px of the CPU projection; each of the 512 tracers is measured or excluded for a named reason, a frame that does not add up fails (#1694) |
 | A6 | Picking | `pick` returns the target whenever it is under the cursor; `partial` only for non-resident regions |
 | C1–C3 | Compositing | Character mask in front, inside and behind foliage against a depth-prepass reference |
 | L1–L3 | Lights | Each light's ROI luminance follows its intensity ramp (Pearson r ≥ 0.95); `lights_dropped == 0` |
@@ -1294,7 +1294,10 @@ no owner decision.
   (`hlod_objects_only_margin_refusals`, `hlod_objects_dark_frames`). Separate object and world
   bundles, which remove the trade-off, are a follow-up. A streamed view whose larger grid does not fit next to the pool is re-priced the
   same way with the grid's bytes counted (`hlod_view_growth_repriced_frames`): the pool shrinks
-  first, then the grid is allocated, never next to the old pool over `G`. A repeated hold during
+  first, then the grid is allocated, never next to the old pool over `G`. While two view sizes share
+  the route, a view whose grid has no room even next to the bare root is refused alone
+  (`hlod_view_growth_refused_frames`): the pool the other view draws from is neither released nor
+  priced for it. A repeated hold during
   the backoff draws like the first one.
 - **Backoff and latch.** Per brake cause, the next candidate attempt waits 1, 2, 4 ... 64 frames
   (`hlod_brake_retry_skipped_frames`). A change of snapshot, `G`, view size or object set, or a
@@ -1396,10 +1399,10 @@ validation with four or more views is open (#1710).
 
 | Part of PR 1.1 | State at `d8bdf308780` |
 |---|---|
-| Brake latch waits in publication attempts (`hlod_brake_latch_attempts`) | done |
+| Brake latch waits in publication attempts (`hlod_route_clock`; `hlod_brake_latch_attempts` before PR 1.1) | done |
 | Light view reads the hold of the last attempt (`hlod_frame_over_budget_held`) | done |
-| Admission retry deadline (`hlod_admission_retry_frame`) | **open**, runs on `frame_counter` |
-| Polling and age of the pending candidate (`polled_frame`, `frames`) | **open**, runs on `frame_counter` |
+| Admission retry deadline (`hlod_admission_retry_at`) | done in PR 1.1, waits in publication attempts |
+| Polling and age of the pending candidate (`polled_at`, `frames`) | done in PR 1.1, one poll per publication attempt |
 
 With PR 1.1 the admission wait also ages in attempts that draw nothing. For a world that is not paged, a due retry runs only
 in an attempt with a render target: without one it would release the kept bundle for a candidate that is never built.

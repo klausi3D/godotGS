@@ -367,8 +367,11 @@ static void _append_production_gpu_metrics(Dictionary &r_metrics,
 		r_metrics["gpu_cull_valid"] = pt.valid[PASS_CULL];
 		r_metrics["gpu_projection_ms"] = pt.ms[PASS_PROJECTION];
 		r_metrics["gpu_projection_valid"] = pt.valid[PASS_PROJECTION];
-		r_metrics["gpu_presort_ms"] = pt.ms[PASS_PRESORT];
-		r_metrics["gpu_presort_valid"] = pt.valid[PASS_PRESORT];
+		// #1180: an omitted pre-sort has no time; the last measured one would be stale.
+		const bool presort_omitted = (pt.coherent_dispatch.omitted_pass_mask & (1u << PASS_PRESORT)) != 0u;
+		r_metrics["gpu_presort_ms"] = presort_omitted ? 0.0f : pt.ms[PASS_PRESORT];
+		r_metrics["gpu_presort_valid"] = !presort_omitted && pt.valid[PASS_PRESORT];
+		r_metrics["gpu_presort_omitted"] = presort_omitted;
 		r_metrics["gpu_composite_ms"] = pt.ms[PASS_COMPOSITE];
 		r_metrics["gpu_composite_valid"] = pt.valid[PASS_COMPOSITE];
 		r_metrics["gpu_coherent_frame_serial"] = static_cast<int64_t>(pt.coherent_frame_serial);
@@ -417,6 +420,7 @@ static void _append_production_stage_contract_metrics(Dictionary &r_metrics,
 	r_metrics["stage_metrics_valid"] = p_stage_valid;
 	r_metrics["stage_cull_status"] = _stage_status_snapshot(p_stage_valid, p_stage_metrics.cull_result.status);
 	r_metrics["stage_sort_status"] = _stage_status_snapshot(p_stage_valid, p_stage_metrics.sort_result.status);
+	r_metrics["stage_sort_presort_omitted"] = p_stage_valid && p_stage_metrics.sort.presort_omitted; // #1180
 	r_metrics["stage_raster_status"] = _stage_status_snapshot(p_stage_valid, p_stage_metrics.raster_result.status);
 	r_metrics["stage_composite_status"] = _stage_status_snapshot(p_stage_valid, p_stage_metrics.composite_result.status);
 	r_metrics["stage_first_failure"] = p_stage_valid ? p_stage_metrics.first_failure_stage : String();
@@ -951,7 +955,12 @@ static Dictionary _validate_production_metrics(const Dictionary &p_metrics) {
 	if (stage_valid && has_meaningful_workload && total_splats > 0 && stage_cull_status == "success" && cull_ms <= 0.0f) {
 		issues.push_back("cull_ms_placeholder");
 	}
-	if (stage_valid && has_meaningful_workload && visible_splats > 0 && stage_sort_status == "success" && sort_ms <= 0.0f) {
+	// #1180: a frame whose sort stage reports the omitted depth pre-sort has no sort time, and may not carry one.
+	const bool presort_omitted = p_metrics.get("stage_sort_presort_omitted", false);
+	if (stage_valid && presort_omitted && sort_ms > 0.0f) {
+		issues.push_back("sort_ms_on_omitted_presort");
+	}
+	if (stage_valid && has_meaningful_workload && visible_splats > 0 && stage_sort_status == "success" && !presort_omitted && sort_ms <= 0.0f) {
 		issues.push_back("sort_ms_placeholder");
 	}
 	if (stage_valid && has_meaningful_workload && visible_splats > 0 && stage_raster_status == "success" && raster_ms <= 0.0f) {
@@ -1867,6 +1876,18 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             source_peaks[RouteOwnedLedger::source_name(RouteOwnedLedger::Source(i))] = int64_t(route.peak_live_bytes(RouteOwnedLedger::Source(i)));
         }
         stats["hlod_route_peak_bytes_by_source"] = source_peaks;
+        // #1709: who freed the retiring bytes. The values add up to hlod_route_retiring_bytes; "unnamed" is what no source claims.
+        // The freed totals never expire, so two samples further apart than the retire window still show a free between them.
+        Dictionary source_retiring;
+        Dictionary source_freed;
+        for (uint32_t i = 0; i < RouteOwnedLedger::SOURCE_COUNT; ++i) {
+            const RouteOwnedLedger::Source source = RouteOwnedLedger::Source(i);
+            source_retiring[RouteOwnedLedger::source_name(source)] = int64_t(route.retiring_bytes(source));
+            source_freed[RouteOwnedLedger::source_name(source)] = int64_t(route.freed_bytes(source));
+        }
+        source_retiring["unnamed"] = int64_t(route.retiring_bytes(RouteOwnedLedger::SOURCE_COUNT));
+        stats["hlod_route_retiring_bytes_by_source"] = source_retiring;
+        stats["hlod_route_freed_bytes_by_source"] = source_freed;
         // The terms F was summed from (PR-11a-3c3), each set against the measured peak of the sources it bounds.
         Dictionary f_terms;
         f_terms["view"] = int64_t(classes.inputs.view_bytes);
@@ -1898,11 +1919,17 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_repriced_refines"] = int64_t(resource_state.hlod_repriced_refines);
         stats["hlod_repriced_root_prime_usec_last"] = int64_t(resource_state.hlod_repriced_root_prime_usec_last);
         stats["hlod_repriced_root_prime_usec_max"] = int64_t(resource_state.hlod_repriced_root_prime_usec_max);
+        stats["hlod_view_need_refusals"] = int64_t(resource_state.hlod_view_need_refusals);
+        stats["hlod_view_need_refusal_usec_last"] = int64_t(resource_state.hlod_view_need_refusal_usec_last);
+        stats["hlod_view_need_refusal_usec_max"] = int64_t(resource_state.hlod_view_need_refusal_usec_max);
+        stats["hlod_view_need_refusal_usec_total"] = int64_t(resource_state.hlod_view_need_refusal_usec_total);
+        stats["hlod_scratch_sizes_released"] = int64_t(resource_state.hlod_scratch_sizes_released);
         stats["hlod_view_growth_repriced_frames"] = int64_t(resource_state.hlod_view_growth_repriced_frames);
+        stats["hlod_view_growth_refused_frames"] = int64_t(resource_state.hlod_view_growth_refused_frames);
         stats["hlod_brake_retry_skipped_frames"] = int64_t(resource_state.hlod_brake_retry_skipped_frames);
         stats["hlod_brake_retry_attempts"] = int64_t(resource_state.hlod_brake_retry_attempts);
         stats["hlod_brake_candidate_attempts"] = int64_t(resource_state.hlod_brake_candidate_attempts);
-        stats["hlod_brake_latch_streak"] = int64_t(resource_state.hlod_brake_latch_streak);
+        stats["hlod_brake_latch_streak"] = int64_t(resource_state.hlod_brake_retry.streak());
         stats["hlod_pool_reserve_bytes"] = resource_state.hlod_pool_reserve_bytes == UINT64_MAX ? int64_t(-1) : int64_t(resource_state.hlod_pool_reserve_bytes);
     }
     stats["hlod_object_admission_refusals"] = int64_t(resource_state.hlod_object_admission_refusals);
@@ -1938,7 +1965,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_instance_reserve_refusal_frames"] = int64_t(resource_state.hlod_instance_reserve_refusal_frames);
     stats["hlod_instance_reserve_splats"] = int64_t(resource_state.hlod_instance_reserve_splats);
     stats["hlod_instance_reserve_records"] = resource_state.hlod_instance_reserve_records;
-    stats["hlod_instance_view_frame"] = int64_t(resource_state.hlod_instance_view_frame);
+    stats["hlod_instance_view_frame"] = int64_t(resource_state.hlod_instance_view_frame.value());
     stats["hlod_overlap_capacity_records"] = int64_t(resource_state.hlod_overlap_capacity_records);
     stats["hlod_instance_overlap_growths"] = int64_t(resource_state.hlod_instance_overlap_growths);
     {
@@ -2012,7 +2039,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // Why the last bundle build happened ("<ContractChangeReason>:<branch>" of the stale-contract check that released the
     // previous bundle, or "no_prepared_bundle") and its renderer frame.
     stats["hlod_last_rebuild_reason"] = resource_state.hlod_last_rebuild_reason;
-    stats["hlod_last_rebuild_frame"] = int64_t(resource_state.hlod_last_rebuild_frame);
+    stats["hlod_last_rebuild_frame"] = int64_t(resource_state.hlod_last_rebuild_frame.value());
     stats["hlod_instance_row_reuploads"] = int64_t(resource_state.hlod_instance_row_reuploads);
     // Splat shadow casters (#1095, #1163; renderer/hlod_shadow_caster_plan.h), per renderer frame shadow_caster_frame (the
     // shadow passes of a frame run before its main view, so a fresh value is frame_count - 1). shadow_casters_rastered:
@@ -2084,7 +2111,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             // The frame-boundary commits of the light-view cuts (prepare_hlod_light_views): the last RS frame's views and
             // their outcomes, per cascade in cull order, and lifetime counts.
             const auto &lv = resource_state.hlod_light_view_stats;
-            stats["hlod_light_view_frame"] = lv.server_frame == UINT64_MAX ? int64_t(-1) : int64_t(lv.server_frame);
+            stats["hlod_light_view_frame"] = lv.server_frame.is_set() ? int64_t(lv.server_frame.value()) : int64_t(-1);
             stats["hlod_light_views"] = int64_t(lv.views);
             stats["hlod_light_views_ready"] = int64_t(lv.ready);
             stats["hlod_light_views_loading"] = int64_t(lv.loading);
@@ -2142,6 +2169,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         // latched-contract refusal of a publication with its site and the pending change (lifetime counts).
         stats["hlod_shadow_rows_commit_pending_refusals"] = int64_t(resource_state.hlod_shadow_rows_commit_pending_refusals);
         stats["hlod_shadow_rows_contract_refusals"] = int64_t(resource_state.hlod_shadow_rows_contract_refusals);
+        stats["hlod_shadow_rows_gave_way_frames"] = int64_t(resource_state.hlod_shadow_rows_gave_way_frames);
         stats["hlod_shadow_rows_contract_refusal_site"] = resource_state.hlod_shadow_rows_contract_refusal_site;
         stats["shadow_caster_rows_observed_server_frame"] = rows.observed_server_frame == UINT64_MAX ? int64_t(-1) : int64_t(rows.observed_server_frame);
         stats["shadow_caster_rows_server_frame"] = rows.synced_server_frame == UINT64_MAX ? int64_t(-1) : int64_t(rows.synced_server_frame);
@@ -2401,6 +2429,7 @@ Dictionary RenderDiagnosticsOrchestrator::get_last_sort_metrics_internal() const
 		metrics["cpu_selection_ms"] = sample.cpu_selection_ms;
 		metrics["algorithm"] = String(sample.algorithm);
 		metrics["used_gpu"] = sample.used_gpu;
+		metrics["presort_omitted"] = sample.presort_omitted;
 		metrics["cpu_fallback"] = sample.used_cpu_fallback;
 		metrics["hybrid"] = sample.used_hybrid;
 	}
@@ -2447,6 +2476,7 @@ Array RenderDiagnosticsOrchestrator::get_sort_metrics_history_internal() const {
 		entry["cpu_selection_ms"] = sample.cpu_selection_ms;
 		entry["algorithm"] = String(sample.algorithm);
 		entry["used_gpu"] = sample.used_gpu;
+		entry["presort_omitted"] = sample.presort_omitted;
 		entry["cpu_fallback"] = sample.used_cpu_fallback;
 		entry["hybrid"] = sample.used_hybrid;
 		history.push_back(entry);
@@ -2782,11 +2812,6 @@ GaussianSplatRenderer::MonitorStreamingSnapshot GaussianSplatRenderer::get_monit
 	Ref<VRAMBudgetRegulator> regulator = streaming_system->get_vram_regulator();
 	if (regulator.is_valid()) {
 		snapshot.lod_distance_multiplier = regulator->get_lod_distance_multiplier();
-	}
-
-	if (streaming_state.memory_stream.is_valid()) {
-		snapshot.memory_stream_valid = true;
-		snapshot.memory_stream_stats = streaming_state.memory_stream->get_stats();
 	}
 
 	return snapshot;
