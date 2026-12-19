@@ -136,7 +136,7 @@ func _route_matches(route_uid: String, expected_prefix: String) -> bool:
 func _data_source_matches(data_source: String, expected_policy: String) -> bool:
 	if expected_policy == "resident":
 		return data_source == "ResidentInstanceAtlas" or data_source.findn("resident") != -1
-	return data_source == "StreamingGPU" or data_source == "GPUBufferManager" or data_source.findn("stream") != -1
+	return data_source == "StreamingGPU" or data_source.findn("stream") != -1
 
 func _on_test_complete():
 	for key in _counts.keys():

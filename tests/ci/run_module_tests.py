@@ -358,7 +358,8 @@ MODULE_TEST_FILTERS: tuple[tuple[str, tuple[str, ...], tuple[str, ...], bool], .
         (),
         True,
     ),
-    ("GPU Memory Stream [pool allocation]", ("[GPU Memory Stream] Memory Pool Allocation",), (), True),
+    # #1763: the strict "GPU Memory Stream [pool allocation]" lane went with the GaussianMemoryStream
+    # class; the one case it selected ("[GPU Memory Stream] Memory Pool Allocation") was deleted with it.
     # PR-Q3 (#906): the five render-thread dispatch cases (test_renderer_pipeline.h). Each builds a RenderingServer with
     # its own render thread and an enabled render loop (gs_test_threaded_rendering_server.h); no runner provides one, so
     # they skipped in every lane with 0 assertions. They need no GPU, so the lane is strict and headless.
@@ -390,12 +391,13 @@ MODULE_TEST_FILTERS: tuple[tuple[str, tuple[str, ...], tuple[str, ...], bool], .
     # ABI/dispatch/CPU-fallback, shared-memory contract, range regression):
     # measured 11 cases / 2,097,742 assertions, all passing.
     ("TileRenderer", ("*[TileRenderer]*",), ("*][RequiresGPU]*",), False),
-    ("GPU Memory Stream", ("*Triple Buffering*",), (), False),
+    # #1337/#1763: the advisory "GPU Memory Stream" lane ("*Triple Buffering*") selected one
+    # zero-assertion case; that case was deleted with the GaussianMemoryStream class.
     # #1166: PROMOTED to strict. This lane holds every #1087 (distance bound) and
     # #1088 (atlas pages, byte budget, evict-until-fit) host test; as an advisory
     # lane a failure printed "advisory lane, continuing" and CI stayed green.
     # Only this lane is promoted here; [Synthetic], [untagged], [Renderer],
-    # TileRenderer and GPU Memory Stream (and the opt-in [requires-RD]
+    # and TileRenderer (and the opt-in [requires-RD]
     # catalogue) stay advisory
     # until their known failures / zero coverage are laned or quarantined
     # (docs/architecture/adr-advisory-lane-ledger.md). Held in place by
