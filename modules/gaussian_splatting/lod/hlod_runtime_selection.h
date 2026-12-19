@@ -81,6 +81,9 @@ struct CutRequest {
 	// (fade_snapped), so fades never feed back into the cut. Depends on the selection sequence, not on wall clock
 	// or atlas placement; a parked camera draws identical frames once fade_frames selections have passed.
 	uint32_t fade_frames = 0;
+	// The same streamed view in successive selections uses its cold priority order.
+	// Keep the fade history, including any movement already in progress.
+	bool stationary_stream = false;
 };
 
 // One complete view history. All storage is admitted before rendering; select() never

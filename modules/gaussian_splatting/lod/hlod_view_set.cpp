@@ -78,6 +78,20 @@ uint64_t cap_policy_hash(const Caps &p_instance_caps) {
 	h = mix(h, bits_of(p_instance_caps.record_budget));
 	return h;
 }
+// Read the view in the instance frame, so placement, rotation and a
+// zoom without camera translation all keep the moving-view policy.
+uint64_t stream_pose(const CutRequest &p_request) {
+	uint64_t h = mix(0x484c4f44u, bits_of(p_request.focal_pixels));
+	h = mix(h, p_request.orthographic);
+	for (int axis = 0; axis < 3; ++axis) { h = mix(h, bits_of(p_request.camera[axis])); }
+	if (p_request.frustum_enabled) {
+		for (const Plane &plane : p_request.frustum) {
+			for (int axis = 0; axis < 3; ++axis) { h = mix(h, bits_of(plane.normal[axis])); }
+			h = mix(h, bits_of(plane.d));
+		}
+	}
+	return h ? h : 1u;
+}
 // Rank of every node's NodeKey (ties by index only when keys are identical, i.e. corrupt input).
 bool compute_tie_rank(const GaussianSplatHlodRuntimeData &p_data, uint64_t p_asset_key, Vector<uint32_t> &r_rank) {
 	const uint32_t n = p_data.nodes.size();
@@ -379,6 +393,7 @@ bool ViewSet::prepare_slots(View &r_view, const SelectionSnapshot &p_snapshot) c
 					slot.content_revision = old.content_revision;
 					slot.policy = old.policy;
 					slot.cap_policy = old.cap_policy;
+					slot.last_stream_pose = old.last_stream_pose;
 					slot.displacement_source = old.displacement_source;
 					slot.displacement_data = old.displacement_data;
 					slot.displacement_source_revision = old.displacement_source_revision;
@@ -786,6 +801,9 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 				if (!p_snapshot.origin.translated(camera_delta, camera_precise)) { any_failed = true; continue; }
 			}
 			const GaussianSplatHlodRuntimeData &selection_data = slot.displacement_data.is_valid() ? *slot.displacement_data.ptr() : *asset.data.ptr();
+			const uint64_t pose = request.page_splats && request.resident ? stream_pose(request) : 0u;
+			request.stationary_stream = pose && pose == slot.last_stream_pose;
+			slot.last_stream_pose = pose;
 			const CutHistory::Result cut = slot.history.select(selection_data, request);
 			slot.last_cut = cut;
 			result.selected_splats += cut.selected_splats;

@@ -164,7 +164,8 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		if (!(diagnostics[p_node] & RESIDENCY_MISSED)) { ++out.residency_missed_count; }
 		diagnostics.write[p_node] |= RESIDENCY_MISSED | (p_demanded ? MISS_DEMANDED : 0);
 	};
-	const uint64_t previous = epoch++;
+	const uint64_t previous = p_request.stationary_stream ? 0u : epoch;
+	++epoch;
 	uint32_t heap_count = 0;
 	auto available = [&](uint32_t p_node) { return !p_request.resident || p_request.resident[p_node] != 0; };
 	// Package F1 (ADR 14.5): an ancestor of an edited leaf is STALE. It is never selected, never a fallback and never
@@ -442,6 +443,121 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		for (uint32_t i = 0; i < out.selected_count; ++i) { enqueue(selected[i]); }
 	} else {
 		enqueue(0);
+	}
+	// ADR 6.4: a stationary stream walks the same priority order regardless
+	// of residency. The first complete bootstrap frontier remains authoritative.
+	// Finish any bootstrap requests before planning beyond that frontier.
+	if (p_request.stationary_stream && demand_size == 0) {
+		uint64_t splats = out.selected_splats;
+		uint32_t nodes = out.selected_count;
+		double records = out.estimated_records;
+		const int32_t bootstrap_refusal = out.first_cap_refused_node;
+		uint32_t steps = 0, target = 0, ready = 0;
+		bool resident_prefix = true;
+		double blocked_cost = 0.0;
+		// Each node enters the heap at most once. Store popped ordinary
+		// transitions behind the heap, using tie for the visible child mask
+		// and priority for the resulting cost. This leaves demand and the
+		// entire fade workspace intact. The band stays in the heap for §6.7.
+		auto step = [&](uint32_t p_index) -> Candidate & { return heap.write[count - 1u - p_index]; };
+		while (heap_count && !(p_request.crossfade && heap[0].priority < kRefineBandFactor * p_request.tau_pixels)) {
+			std::pop_heap(heap.ptrw(), heap.ptrw() + heap_count, lower_priority);
+			const uint32_t parent = heap[--heap_count].node;
+			const auto &n = p_data.nodes[parent].topology;
+			if (n.child_count > gs_hlod::kMaxChildren || n.first_child > count || n.child_count > count - n.first_child ||
+					n.child_count > count - heap_count - steps - 1u) {
+				out.status = INVALID;
+				return out;
+			}
+			uint64_t child_pages = 0, child_splats = 0;
+			uint32_t children = 0, mask = 0;
+			double child_cost = 0.0;
+			for (uint32_t j = 0; j < n.child_count; ++j) {
+				const uint32_t child = n.first_child + j;
+				++out.visited_nodes;
+				if (!visible(child)) { continue; }
+				mask |= 1u << j;
+				++children;
+				child_pages += pages_of(child);
+				child_splats += p_data.nodes[child].topology.payload_count;
+				child_cost += cost(child);
+				resident_prefix &= available(child);
+			}
+			splats = splats - n.payload_count + child_splats;
+			nodes = nodes - 1u + children;
+			records = MAX(0.0, records - cost(parent)) + child_cost;
+			if (!std::isfinite(records)) { out.status = INVALID; return out; }
+			const bool hard_cap = splats > p_request.splat_budget || nodes > p_request.node_budget;
+			if (!transition_fits(parent, child_pages) || hard_cap) {
+				out.budget_bound |= hard_cap;
+				refused(parent);
+				heap_count = 0;
+				break;
+			}
+			plan_pages += child_pages;
+			step(steps++) = { parent, mask, records };
+			if (records <= record_cap) {
+				target = steps;
+				if (resident_prefix) { ready = steps; }
+				blocked_cost = 0.0;
+			} else if (!blocked_cost) {
+				blocked_cost = records;
+			}
+			for (uint32_t j = 0; j < n.child_count; ++j) {
+				if (mask & (1u << j)) { enqueue(n.first_child + j); }
+			}
+		}
+		// A temporary excess never changes the drawn set or triggers load.
+		// Only the suffix beyond the last affordable prefix remains refused.
+		if (target < steps) {
+			out.budget_bound = true;
+			out.record_demand = MAX(out.record_demand, blocked_cost);
+			// A later hard refusal may have been observed first. Report the
+			// earliest discarded step unless the bootstrap already refused one.
+			out.first_cap_refused_node = bootstrap_refusal;
+			refused(step(target).node);
+		}
+		if (ready != steps) { heap_count = 0; }
+		plan_pages = 0;
+		for (uint32_t i = 0; i < target; ++i) {
+			const Candidate &entry = step(i);
+			const uint32_t parent = entry.node;
+			const auto &n = p_data.nodes[parent].topology;
+			const bool draw = i < ready;
+			if (draw) {
+				const uint32_t removed = selected_position[parent];
+				const uint32_t last = selected[--out.selected_count];
+				selected.write[removed] = last;
+				selected_position.write[last] = removed;
+				out.selected_splats -= n.payload_count;
+				out.estimated_records = entry.priority;
+				refined.write[parent] = epoch;
+			}
+			uint32_t missing[gs_hlod::kMaxChildren];
+			uint32_t absent = 0, representative = UINT32_MAX;
+			for (uint32_t j = 0; j < n.child_count; ++j) {
+				if (!(entry.tie & (1u << j))) { continue; }
+				const uint32_t child = n.first_child + j;
+				representative = child;
+				report_pages(child, draw ? RESIDENT_PAGE_ACCOUNTED : 0);
+				if (draw) {
+					closure_pages += pages_of(child);
+					selected.write[out.selected_count] = child;
+					selected_position.write[child] = out.selected_count++;
+					out.selected_splats += p_data.nodes[child].topology.payload_count;
+				} else if (!available(child)) {
+					missing[absent++] = child;
+				}
+			}
+			if (!draw && representative != UINT32_MAX) {
+				// The descriptor leases the entire visible group. Keep even a
+				// ready group behind a gap until it can be drawn as a unit.
+				const bool demanded = push_group(absent ? missing : &representative, MAX(absent, 1u),
+						{ parent, n.first_child, 0, uint16_t(entry.tie), TRANSITION_REFINEMENT });
+				if (absent) { missed(parent, demanded); }
+			}
+		}
+		out.resident_refinement_bypass_over_budget |= out.closure_measured && out.demanded_closure_pages > out.page_budget;
 	}
 	// Plan = the actual selection plus the transitions demanded so far (as if their children were resident).
 	// The cut itself never includes a virtual transition; the plan only decides what is worth asking for, so a

@@ -848,6 +848,35 @@ TEST_CASE("[GaussianSplatting][HLOD] equal-priority ties break on the stable key
 	CHECK(b->nodes[history.selected_node(1)].bounds_center.x == 3.0f);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] a stationary stream retains motion hysteresis only while the camera moves") {
+	auto tree = make_tree(IDENT);
+	auto snap = snapshot(tree);
+	if (snap.assets.size() != 1) { FAIL("test asset missing"); return; }
+	Vector<uint8_t> resident;
+	if (resident.resize(7) != OK) { FAIL("residency allocation failed"); return; }
+	resident.fill(1);
+	snap.assets.write[0].resident = resident;
+	ViewSpec v = perspective(1);
+	v.tau_pixels = 22;
+	v.page_splats = 4;
+	v.page_budget = 20;
+	v.camera.z = 8;
+	ViewSet set;
+	if (set.admit_view(snap, v).status != ViewSet::ADMITTED) { FAIL("view admission failed"); return; }
+	Vector<ViewSet::ViewResult> results;
+	snap.views.push_back(v);
+	if (snap.views.size() != 1) { FAIL("test view missing"); return; }
+	for (int repeat = 0; repeat < 2; ++repeat) {
+		snap.views.write[0].camera.z = 8; // Above the refinement band.
+		run(set, snap, results);
+		CHECK(same(nodes_of(set, 1), { 3, 4, 5, 6 }));
+		snap.views.write[0].camera.z = 10; // Moving into the band preserves the leaves.
+		run(set, snap, results);
+		CHECK(same(nodes_of(set, 1), { 3, 4, 5, 6 }));
+		run(set, snap, results); // Same pose again uses the cold threshold.
+		CHECK(same(nodes_of(set, 1), { 1, 2 }));
+	}
+}
 TEST_CASE("[GaussianSplatting][HLOD] a changed tau invalidates the refinement history") {
 	auto tree = make_tree(IDENT);
 	ViewSpec v = perspective(1);

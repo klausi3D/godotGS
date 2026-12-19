@@ -562,23 +562,41 @@ refinement loop; a root that does not fit must not short-circuit that search.
   its projected error and `b = h` (1.25) if the node was refined in the previous frame, else 1
   (this damps flapping at the budget frontier). Ties are broken by `(instance key, node id)`
   (§6.9), never by RID or scene order.
-- **A node is refined only if** (1) **`e > h x tau`, or it was refined in the previous frame
+- **For moving and non-streamed views a node is refined only if** (1) **`e > h x tau`, or it was refined in the previous frame
   and `e > tau`** (threshold hysteresis, h = 1.25; with S6 the band `tau < e ≤ h x tau` is a
   fade instead, §6.7); (2) **all its frustum-visible children are resident and complete** (§6.6); and
   (3) the drawn set after the refinement still fits **every cap** in §6.5.
-- **A node that fails (2) is drawn itself and the loop continues.** No ancestor is ever drawn
-  for a missing descendant, so a region is never drawn twice: **the invariant is that no drawn
-  node has a drawn ancestor**, except the two levels of a fade pair (§6.7). Residency requests
-  for the children are still issued (§6.6).
-- **The loop stops at the first cap refusal (3).** The drawn set is then a prefix of a fixed
-  refinement order, so for a fixed residency state **raising a budget never makes any node
-  coarser**. (The first version allowed later, smaller refinements to proceed after a refusal;
-  the review's counterexample showed that is not monotonic per node, so it is withdrawn. The
-  cost is some unused budget, measured in S2a.)
-- **History.** Because of `b`, the drawn set depends on the previous frame's drawn set as well
-  as on camera, tree, residency and budgets. It is deterministic, and for a static camera it
-  reaches a fixed point within two frames from any prior drawn set (test 2); the same pose
-  reached along different paths may show different drawn sets, which is accepted.
+- **Stationary streamed views (#1758, approved 2026-12-19).** After §14.2 has established
+  a complete frontier, two consecutive selections with the same instance-relative camera,
+  frustum and projection use a fixed refinement order. Set `b = 1` for every candidate.
+  Without S6, use the cold threshold `e > h x tau`. With S6, retain the band in §6.7.
+  Rank ordinary refinements by projected error and the same stable tie breaker. Residency
+  determines when a complete step can be shown and has no influence on this order.
+- **Take the longest affordable prefix.** In this stationary order compute each step on
+  the CPU using the visible child group in place of its parent. Stop at the first page,
+  splat or node limit. A temporary excess of estimated overlap records may disappear
+  further down the tree. Continue the calculation across such a step, remembering the
+  last prefix that fits **all** caps, including the 80% record admission factor. The
+  logical world allowance comes from the current pool price, within the admitted storage
+  remaining after the objects' reserve. Storage retained from another view cannot increase
+  that allowance. For the same complete starting frontier and order a higher cap preserves
+  every previously feasible prefix. No ordinary group is skipped to admit a cheaper one.
+- **Publication and loading.** Draw only the longest affordable prefix whose visible
+  children are all complete and resident. Until the rest of the target is available,
+  retain this complete representation. Request missing children as groups in prefix
+  order and protect resident siblings and complete groups still waiting for a preceding
+  step. Never draw an intermediate over-budget set, even for one frame. Charge every
+  group in the target together with its ancestors and placement reserve (§6.6).
+  Band pairs and temporal transitions remain subject to §§6.7 and 6.7.1. The reference
+  in §14.2 to the refinement stop rule applies to this revised rule. The initial search
+  itself is unchanged.
+- **Moving and non-streamed views.** Keep the priority bonus and threshold hysteresis
+  above. Draw a node itself when visible children are missing, issue the corresponding
+  residency request if admitted and continue. Stop at the first cap refusal of a ready
+  refinement. These views retain their history. In a stationary stream, once the target
+  has loaded and fades have finished, the same view, tree and budgets must give the same
+  drawn set regardless of the path or load order. In every case no drawn node has a
+  drawn ancestor outside the transitions defined by §6.7.
 - The cut replaces `update_chunk_lod_parameters` and the frustum chunk scan for HLOD content;
   cost is O(visited nodes), not O(total chunks) (#320).
 - **`tau` is a setting (decision 3):** `rendering/gaussian_splatting/lod/hlod_tau_px` in the

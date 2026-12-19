@@ -188,6 +188,128 @@ TEST_CASE("[GaussianSplatting][HLOD] identical final pose and residency admit di
 	}
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] a stationary stream converges after opposite load orders and a rejected first group") {
+	using namespace gs_hlod_runtime;
+	GaussianSplatHlodRuntimeData data;
+	tree(data);
+	CutHistory left, right;
+	if (!left.reserve(7)) { FAIL("Expected left.reserve(7)"); return; }
+	if (!right.reserve(7)) { FAIL("Expected right.reserve(7)"); return; }
+	auto r = request();
+	uint8_t resident[7] = { 1, 1, 1, 0, 1, 1, 1 };
+	r.page_splats = 4;
+	r.page_budget = 20;
+	r.splat_budget = 10;
+	r.resident = resident;
+	r.resident_count = 7;
+
+	// Each first group fits alone. Only the right history starts with group 1 missing.
+	resident[3] = 1;
+	if (left.select(data, r).selected_count != 3) { FAIL("Expected left.select(data, r).selected_count == 3"); return; }
+	resident[3] = 0;
+	if (right.select(data, r).selected_count != 3) { FAIL("Expected right.select(data, r).selected_count == 3"); return; }
+	CHECK(left.selected_node(0) == 2);
+	CHECK(right.selected_node(0) == 1);
+	resident[3] = 1;
+	for (int step = 0; step < 3; ++step) {
+		r.stationary_stream = true;
+		if (left.select(data, r).selected_count != 3) { FAIL("Expected left.select(data, r).selected_count == 3"); return; }
+		if (right.select(data, r).selected_count != 3) { FAIL("Expected right.select(data, r).selected_count == 3"); return; }
+		for (uint32_t j = 0; j < 3; ++j) {
+			CHECK(left.selected_node(j) == j + 2);
+			CHECK(right.selected_node(j) == left.selected_node(j));
+		}
+		CHECK(left.demand_count() == 0);
+		CHECK(right.demand_count() == 0);
+	}
+
+	// At rest the non-blended threshold band also has a single outcome.
+	r.focal_pixels = 5.5;
+	if (left.select(data, r).selected_count != 2) { FAIL("Expected left.select(data, r).selected_count == 2"); return; }
+	if (right.select(data, r).selected_count != 2) { FAIL("Expected right.select(data, r).selected_count == 2"); return; }
+	CHECK(left.selected_node(0) == 1);
+	CHECK(right.selected_node(1) == 2);
+
+	// Price the first group above the cap. A miss there cannot promote its
+	// cheaper sibling, even if that whole sibling group is ready.
+	r.focal_pixels = 100;
+	r.splat_budget = 100;
+	r.record_budget = 20;
+	data.nodes.write[3].footprint = 50;
+	auto hot = left.select(data, r);
+	resident[3] = 0;
+	auto cold = right.select(data, r);
+	if (hot.selected_count != 2) { FAIL("Expected hot.selected_count == 2"); return; }
+	CHECK(cold.selected_count == hot.selected_count);
+	CHECK(hot.first_cap_refused_node == 1);
+	CHECK(cold.first_cap_refused_node == hot.first_cap_refused_node);
+	CHECK(cold.record_demand == hot.record_demand);
+	CHECK(cold.record_demand > r.record_budget * kRecordAdmissionFactor);
+	CHECK(right.demand_count() == 0);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a stationary prefix never publishes a temporary record excess") {
+	using namespace gs_hlod_runtime;
+	GaussianSplatHlodRuntimeData data;
+	tree(data);
+	// The root costs 2. Its two children together cost >23, their four
+	// leaves 16. The first replacement alone still exceeds 16.
+	data.nodes.write[1].footprint = 25.0;
+	data.nodes.write[2].footprint = 25.0;
+	CutHistory history;
+	if (!history.reserve(7)) { FAIL("Expected history.reserve(7)"); return; }
+	auto r = request();
+	uint8_t resident[7] = { 1, 1, 1, 0, 1, 1, 1 };
+	r.stationary_stream = true;
+	r.page_splats = 4;
+	r.page_budget = 20;
+	r.record_budget = 20;
+	r.resident = resident;
+	r.resident_count = 7;
+	auto waiting = history.select(data, r);
+	if (waiting.status != CutHistory::COMPLETE) { FAIL("Expected waiting.status == CutHistory::COMPLETE"); return; }
+	if (waiting.selected_count != 1) { FAIL("Expected waiting.selected_count == 1"); return; }
+	CHECK(history.selected_node(0) == 0);
+	CHECK(waiting.estimated_records <= r.record_budget * kRecordAdmissionFactor);
+	CHECK(waiting.demanded_closure_pages == 7);
+	if (history.demand_count() != 3) { FAIL("Expected history.demand_count() == 3"); return; }
+	CHECK(history.demand_transition(0).parent == 0);
+	CHECK(history.demand_node(1) == 3);
+	CHECK(history.demand_transition(2).parent == 2);
+	resident[3] = 1;
+	auto fine = history.select(data, r);
+	if (fine.status != CutHistory::COMPLETE) { FAIL("Expected fine.status == CutHistory::COMPLETE"); return; }
+	if (fine.selected_count != 4) { FAIL("Expected fine.selected_count == 4"); return; }
+	CHECK(fine.estimated_records == 16);
+	CHECK(history.demand_count() == 0);
+	for (uint32_t j = 0; j < 4; ++j) { CHECK(history.selected_node(j) == j + 3); }
+	// Monotonicity across both the cheap final step and the expensive
+	// intermediate one. Below 16 the root is the only affordable prefix.
+	for (int cap = 12; cap <= 35; ++cap) {
+		r.record_budget = cap;
+		auto cut = history.select(data, r);
+		if (cut.selected_count != (cap < 20 ? 1u : 4u)) { FAIL("Expected cut.selected_count == (cap < 20 ? 1u : 4u)"); return; }
+		CHECK(cut.estimated_records <= cap * kRecordAdmissionFactor);
+		CHECK(history.selected_node(0) == (cap < 20 ? 0u : 3u));
+	}
+	r.record_budget = 20;
+	// Without room to reach the last step, the excess has no successor.
+	auto check_refusal = [&]() {
+		auto limited = history.select(data, r);
+		CHECK(limited.selected_count == 1);
+		CHECK(limited.first_cap_refused_node == 0);
+		CHECK(history.demand_count() == 0);
+	};
+	r.node_budget = 3;
+	check_refusal();
+	r.node_budget = 7;
+	r.splat_budget = 15;
+	check_refusal();
+	r.splat_budget = 16;
+	r.page_budget = 6;
+	check_refusal();
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] cut telemetry hashes sorted IDs and replaces diagnostics between frames") {
 	GaussianSplatHlodRuntimeData data;
 	tree(data);

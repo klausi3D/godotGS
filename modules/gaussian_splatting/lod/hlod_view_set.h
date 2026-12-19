@@ -307,6 +307,7 @@ private:
 		uint64_t content_revision = 0;
 		uint64_t policy = 0; // refinement_policy_hash: a change drops the whole history.
 		uint64_t cap_policy = 0; // cap_policy_hash: a change drops the refinement stamps only (S6b fades continue).
+		uint64_t last_stream_pose = 0;
 		CutHistory history;
 		CutHistory::Result last_cut;
 		Vector<uint32_t> tie_rank; // Rank of each node's NodeKey: array-order independent tie-break.
