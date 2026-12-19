@@ -135,7 +135,9 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 	const gs_shadow_caster::FrameRecord &record = state.hlod_shadow_caster_record;
 	const Ref<GaussianSplatHlodRuntimeData> served = state.hlod_streaming && state.hlod_streamer.is_valid()
 			? state.hlod_streamer->get_data() : state.hlod_prepared_snapshot;
-	const bool world_present = !state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid() && served.is_valid();
+	// #1719: a world hidden in the tree (latched by the last main view, as the caster record is) has nothing to cast either.
+	const bool world_present = !state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid() && served.is_valid() &&
+			!state.hlod_world_hidden;
 	if (!world_present) { return; } // An objects-only bundle has no world to cut; its objects need no admission.
 	WorldRefusal common = WorldRefusal::NONE;
 	const char *common_reason = "";
