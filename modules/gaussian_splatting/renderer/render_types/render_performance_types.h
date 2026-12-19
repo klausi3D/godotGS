@@ -42,6 +42,7 @@ struct SortFrameMetrics {
 	float cpu_selection_ms = 0.0f;  ///< Time spent preparing sort input buffers (ms).
 	StringName algorithm;           ///< Name of the sorting algorithm used.
 	bool used_gpu = false;          ///< True if GPU sorting was used.
+	bool presort_omitted = false;   ///< #1180: only the overlap sort ordered the frame; total_ms/gpu_ms are no measurement.
 	bool used_cpu_fallback = false; ///< True if CPU fallback was triggered.
 	bool used_hybrid = false;       ///< Reserved for future hybrid GPU/CPU sorting.
 };

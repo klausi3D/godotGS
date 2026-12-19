@@ -949,6 +949,7 @@ void RenderDebugStateOrchestrator::append_sort_order_telemetry(Dictionary &r_sta
 		const bool sampled = sample_frame != 0u;
 		r_stats["tile_order_stats_sample_frame"] = static_cast<int64_t>(sample_frame);
 		r_stats["tile_order_key_overflow"] = sampled ? Variant(static_cast<int64_t>(order.key_overflow)) : Variant(not_measured);
+		r_stats["tile_order_longest_run"] = sampled ? Variant(static_cast<int64_t>(order.longest_run)) : Variant(not_measured);
 		r_stats["tile_order_runs_resolved"] = sampled ? Variant(static_cast<int64_t>(order.runs_resolved)) : Variant(not_measured);
 		r_stats["tile_order_runs_reordered"] = sampled ? Variant(static_cast<int64_t>(order.runs_reordered)) : Variant(not_measured);
 		r_stats["tile_order_sort_equal_key_adjacent_pairs"] = sampled ? Variant(static_cast<int64_t>(order.equal_key_pairs)) : Variant(not_measured);
@@ -966,13 +967,16 @@ void RenderDebugStateOrchestrator::append_sort_order_telemetry(Dictionary &r_sta
 		uint64_t samples = 0;
 		const GaussianSplatting::DepthSortOrderStatsGPU audit = p_pipeline->get_depth_order_audit_sample(&samples);
 		const bool sampled = samples != 0u;
+		const bool omitted = depth_report.state == GaussianSplatting::SortStabilityState::OMITTED;
+		const String audit_absent = omitted ? "omitted" : not_measured;
 		r_stats["depth_sort_stability"] = String(GaussianSplatting::sort_stability_state_name(depth_report.state));
 		r_stats["depth_sort_algorithm_ran"] = depth_report.algorithm;
 		r_stats["depth_sort_runs"] = static_cast<int64_t>(depth_report.sorts);
+		r_stats["depth_sort_omitted_frames"] = static_cast<int64_t>(depth_report.omissions);
 		r_stats["depth_sort_not_stable_runs"] = static_cast<int64_t>(depth_report.not_stable_sorts);
 		r_stats["depth_sort_order_audit_samples"] = static_cast<int64_t>(samples);
-		r_stats["depth_sort_equal_key_pairs"] = sampled ? Variant(static_cast<int64_t>(audit.equal_key_pairs)) : Variant(not_measured);
-		r_stats["depth_sort_order_audit_passes"] = sampled ? Variant(static_cast<int64_t>(audit.passes)) : Variant(not_measured);
+		r_stats["depth_sort_equal_key_pairs"] = sampled && !omitted ? Variant(static_cast<int64_t>(audit.equal_key_pairs)) : Variant(audit_absent);
+		r_stats["depth_sort_order_audit_passes"] = sampled && !omitted ? Variant(static_cast<int64_t>(audit.passes)) : Variant(audit_absent);
 		r_stats["depth_sort_order_audit_missing_sorts"] = static_cast<int64_t>(p_pipeline->get_depth_order_audit_missing_sorts());
 	}
 	// The refusing contract (ADR §9.3): placements do not exist yet, so nothing is withheld and the base
