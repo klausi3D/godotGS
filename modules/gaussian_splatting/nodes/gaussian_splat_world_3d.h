@@ -87,6 +87,16 @@ private:
     gs_hlod_resident_auto_tree::SourceKey hlod_auto_tree_key;
     gs_hlod_resident_auto_tree::Refusal hlod_auto_tree_refusal = gs_hlod_resident_auto_tree::Refusal::NONE;
     String hlod_auto_tree_warned;
+    // P0 runtime edits (lod/hlod_runtime_edit_state.h). hlod_auto_tree_rebake_refused_key: the edited source whose rebake
+    // was refused; the old candidate stays in use for it (hlod_auto_tree_stale), with no second bake until apply_world() or
+    // another edit. hlod_retained_snapshot: the snapshot of the last submission, submitted again while the baked tree of a
+    // world is stale after an in-place edit (the old world, never an empty one). hlod_overlay_pending_counted and
+    // hlod_tree_stale_counted: this node's share of the process-wide gauges. Main thread.
+    gs_hlod_resident_auto_tree::SourceKey hlod_auto_tree_rebake_refused_key;
+    bool hlod_auto_tree_stale = false;
+    Ref<GaussianSplatHlodRuntimeData> hlod_retained_snapshot;
+    bool hlod_overlay_pending_counted = false;
+    bool hlod_tree_stale_counted = false;
     gs_low_pass::WorldAnswer low_pass_world_answer; // Main thread.
 
     // #862 coalescing latch. True from the moment a `changed` emission from the
@@ -175,6 +185,7 @@ private:
     Ref<GaussianSplatWorld> _resolve_hlod_auto_tree(gs_hlod_resident_auto_tree::Refusal &r_refusal);
     void _refuse_hlod_auto_tree(gs_hlod_resident_auto_tree::Refusal p_refusal, const String &p_detail);
     void _check_hlod_auto_tree_source();
+    void _update_hlod_edit_state();
     void _on_frame_pre_draw();
     Ref<GaussianSplatWorld> _route_world() const { return hlod_auto_tree_world.is_valid() ? hlod_auto_tree_world : world; }
     void _unregister_shared_renderer();
@@ -274,6 +285,10 @@ public:
     Ref<GaussianSplatWorld> get_hlod_auto_tree_world_for_testing() const { return hlod_auto_tree_world; }
     // The per-frame source check (frame_pre_draw), callable without a RenderingServer draw. Test-only.
     void check_hlod_auto_tree_source_for_testing() { _check_hlod_auto_tree_source(); }
+    // P0 runtime edits: the per-frame edit-state update (frame_pre_draw) and this node's edit state. Test-only.
+    void update_hlod_edit_state_for_testing() { _update_hlod_edit_state(); }
+    bool is_hlod_overlay_pending_for_testing() const { return hlod_overlay_pending_counted; }
+    bool is_hlod_tree_stale_for_testing() const { return hlod_tree_stale_counted; }
     // Whether a submitted payload publishes p_source: p_source itself, or the payload of this node's auto-tree candidate
     // baked from p_source at its current content revision (one-route PR-6). Exact source identity either way. Test-only.
     bool submitted_payload_is_for_testing(const Ref<GaussianData> &p_submitted, const Ref<GaussianData> &p_source) const {

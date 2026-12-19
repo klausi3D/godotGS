@@ -30,6 +30,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Runtime edits no longer push a world off the HLOD route** (P0, owner decisions 2026-12-19). An uncommitted
+  runtime overlay (`set_runtime_*`, brush strokes) is drawn on no route; the HLOD route now draws the base payload, as
+  the chunk route does, instead of refusing the world, and reports it (render stats `hlod_runtime_overlay_pending` and
+  `hlod_runtime_overlay_pending_total`, one warning per episode). `commit_runtime_changes()` (or any in-place edit) on a
+  resident world without a tree bakes its automatic tree again; the old tree is drawn until the new one replaces it, and
+  a refused rebake keeps the old tree, counted in `hlod_auto_tree_refusals_total`. The refusal key
+  `hlod_auto_tree_source_edited` is gone. On a world with a baked tree an in-place edit makes the tree stale: the world
+  keeps drawing the tree as it was before the edit until `bake_hlod()` runs, never an empty world (render stats
+  `hlod_tree_stale_after_commit` and `hlod_tree_stale_after_commit_total`, one warning per episode). Drawing the overlay
+  itself and rebuilding a stale tree in place are follow-ups.
+
 - **Removed: `GaussianMemoryStream`, `StreamingPipeline` and `GPUBufferManager`** (#1763). No product code created these
   script classes; chunk uploads go through the streaming system's upload pipeline and the persistent atlas, and sort
   buffers belong to the sorting pipeline. Also removed: `GaussianStreamingSystem.attach_memory_stream()` and
@@ -93,8 +104,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a 1 GiB bake reservation and a 5 s deadline. Larger worlds are baked offline (`bake_hlod()` or the D2 auto tree).
   Over the budget, or when the bake or its snapshot fails, the world keeps its route and says why: `hlod_reason` is one of the `hlod_auto_tree_*` keys
   (docs/reference/hlod_refusal_owners.json), counted in the render stat `hlod_auto_tree_refusals_total`, and the node warns
-  once. An in-place edit of the payload after the bake leaves the tree (`hlod_auto_tree_source_edited`) until
-  `apply_world()`. Render stats `hlod_auto_tree_builds_total` and `hlod_auto_tree_last_build_usec` report the bakes.
+  once. An in-place edit of the payload after the bake left the tree until `apply_world()` (since P0 it bakes the tree
+  again, see above). Render stats `hlod_auto_tree_builds_total` and `hlod_auto_tree_last_build_usec` report the bakes.
   The opt-out `lod/hlod_runtime_cut_enabled = false` keeps the old routing; streamed worlds without a tree (C2a) are
   unchanged.
 - **A `GaussianSplatWorld3D` with a rigid transform takes the HLOD route, placed by it** (one-route ADR §12.7, PR-8,

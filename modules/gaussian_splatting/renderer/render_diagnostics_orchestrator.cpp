@@ -13,6 +13,7 @@
 #include "tile_renderer.h"
 #include "../lod/hlod_auto_route.h"
 #include "../lod/hlod_resident_auto_tree.h"
+#include "../lod/hlod_runtime_edit_state.h"
 
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
@@ -1955,6 +1956,13 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_auto_tree_builds_total"] = int64_t(gs_hlod_resident_auto_tree::builds().load(std::memory_order_relaxed));
     stats["hlod_auto_tree_refusals_total"] = int64_t(gs_hlod_resident_auto_tree::refusals().load(std::memory_order_relaxed));
     stats["hlod_auto_tree_last_build_usec"] = int64_t(gs_hlod_resident_auto_tree::last_build_usec().load(std::memory_order_relaxed));
+    // P0 runtime edits (lod/hlod_runtime_edit_state.h): worlds on the HLOD route that draw their base payload under an
+    // uncommitted runtime overlay, and worlds whose drawn tree is stale after an in-place edit (the old world, never an
+    // empty one); each with its episode count. Process-wide, all worlds.
+    stats["hlod_runtime_overlay_pending"] = int64_t(gs_hlod_runtime_edit_state::overlay_pending_worlds().load(std::memory_order_relaxed));
+    stats["hlod_runtime_overlay_pending_total"] = int64_t(gs_hlod_runtime_edit_state::overlay_pending_total().load(std::memory_order_relaxed));
+    stats["hlod_tree_stale_after_commit"] = int64_t(gs_hlod_runtime_edit_state::tree_stale_after_commit_worlds().load(std::memory_order_relaxed));
+    stats["hlod_tree_stale_after_commit_total"] = int64_t(gs_hlod_runtime_edit_state::tree_stale_after_commit_total().load(std::memory_order_relaxed));
     // N1 (#1549): world submissions whose HLOD tree is over a file-backed payload (hlod_file_backed_tree_needs_paged_bake;
     // they draw on route_policy's route until saved as a V4 paged package). Process-wide, all worlds.
     stats["hlod_file_backed_tree_refusals_total"] = int64_t(gs_hlod_auto_route::file_backed_tree_refusals().load(std::memory_order_relaxed));

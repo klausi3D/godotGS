@@ -4804,7 +4804,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLODCut] invalid stale unsupported and b
 		CHECK(data->has_modifications());
 		CHECK(data->get_content_revision() == good.source_revision);
 		CHECK(source->is_hlod_payload_current());
-		rejected(good, Status::UNSUPPORTED);
+		// P0: an uncommitted overlay is no refusal. The cut reads the base payload, which is what the route draws for it,
+		// so it equals the oracle's cut of the unedited source.
+		CHECK(hlod_cut_oracle(source, build_cut(source, good)));
 		data->revert_runtime_changes();
 		CHECK_FALSE(data->has_modifications());
 		CHECK(hlod_cut_oracle(source, build_cut(source, good)));

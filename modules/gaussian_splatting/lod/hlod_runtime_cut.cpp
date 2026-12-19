@@ -148,10 +148,12 @@ Result build_cut(const Ref<GaussianSplatWorld> &p_source, const Request &p_reque
 	if (data.is_null()) {
 		return fail(Status::UNAVAILABLE, "Resident leaf payload required");
 	}
-	// These view states do not bump the base payload revision. Inspect the
-	// actual source under the documented quiescent main-thread precondition.
-	if (data->has_animation() || data->has_modifications()) {
-		return fail(Status::UNSUPPORTED, "Source animation and runtime overlays are unsupported");
+	// Animation does not bump the base payload revision. Inspect the actual
+	// source under the documented quiescent main-thread precondition. An
+	// uncommitted runtime overlay is no refusal (lane P0): the cut reads the
+	// base payload, which is what the route draws for it.
+	if (data->has_animation()) {
+		return fail(Status::UNSUPPORTED, "Source animation is unsupported");
 	}
 	uint32_t leaf_count = 0, high = 0;
 	if (data->capture_save_layout(leaf_count, high) != OK) {

@@ -11,6 +11,7 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include "../io/gaussian_splat_world_io.h"
 #include "../lod/hlod_auto_route.h"
 #include "../lod/hlod_resident_auto_tree.h"
+#include "../lod/hlod_runtime_edit_state.h"
 #include "../lod/lod_config.h"
 #include "../nodes/gaussian_splat_world_3d.h"
 #include "../renderer/quantization_config.h"
@@ -1228,7 +1229,8 @@ struct C2bScene {
 	GaussianSplatWorld3D *node = nullptr;
 	String failure;
 
-	explicit C2bScene(const art::Budget *p_budget, uint32_t p_splats = 4) {
+	// p_baked (P0): the world gets a baked tree (bake_hlod()) before the node shows it - a baked v3 world, not case C2b.
+	explicit C2bScene(const art::Budget *p_budget, uint32_t p_splats = 4, bool p_baked = false) {
 		tree = SceneTree::get_singleton();
 		root = tree ? tree->get_root() : nullptr;
 		ps = ProjectSettings::get_singleton();
@@ -1245,6 +1247,7 @@ struct C2bScene {
 		art::set_budget_override_for_test(p_budget);
 		world.instantiate();
 		world->set_gaussian_data(wall_data(p_splats));
+		if (p_baked && world->bake_hlod() != OK) { failure = "bake_hlod() failed"; return; }
 		node = memnew(GaussianSplatWorld3D);
 		node->set_auto_apply_on_ready(false);
 		node->set_world(world);
@@ -1387,58 +1390,214 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tre
 	}
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] resident auto tree (one-route PR-6): an in-place edit leaves the tree loudly; a replaced payload bakes again") {
+// P0 runtime edits (lod/hlod_runtime_edit_state.h): the leaf colours and opacities a snapshot draws, as a sorted multiset
+// (the auto tree reorders the leaves), and the same of a payload's base splats.
+static Vector<String> snapshot_leaf_digest(const Ref<GaussianSplatHlodRuntimeData> &p_snapshot) {
+	Vector<String> out;
+	if (p_snapshot.is_null()) { return out; }
+	for (uint32_t i = 0; i < p_snapshot->leaf_count; ++i) {
+		const Gaussian &g = p_snapshot->gaussian(i);
+		out.push_back(vformat("%f %f %f %f", g.sh_dc.r, g.sh_dc.g, g.sh_dc.b, g.opacity));
+	}
+	out.sort();
+	return out;
+}
+
+static Vector<String> payload_digest(const Ref<GaussianData> &p_data) {
+	Vector<String> out;
+	if (p_data.is_null()) { return out; }
+	for (int64_t i = 0; i < int64_t(p_data->get_count()); ++i) {
+		const Gaussian g = p_data->get_gaussian(i);
+		out.push_back(vformat("%f %f %f %f", g.sh_dc.r, g.sh_dc.g, g.sh_dc.b, g.opacity));
+	}
+	out.sort();
+	return out;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] runtime edits (P0 a): an uncommitted overlay keeps the HLOD route, draws the base payload and is reported loudly") {
+	namespace es = gs_hlod_runtime_edit_state;
+	for (const bool baked : { false, true }) {
+		const String what = baked ? "baked world" : "auto-tree world";
+		C2bScene scene(nullptr, 4, baked);
+		if (!scene.failure.is_empty()) { FAIL(what, ": ", scene.failure); return; }
+		GaussianSplatSceneDirector::WorldSubmission s;
+		if (!scene.submission(s) || s.hlod_snapshot.is_null()) { FAIL(what, ": not on the HLOD route: ", s.hlod_reason); return; }
+		const Ref<GaussianData> data = scene.world->get_gaussian_data();
+		const Vector<String> base = payload_digest(data);
+		CHECK_MESSAGE(snapshot_leaf_digest(s.hlod_snapshot) == base, what);
+		const Ref<GaussianSplatWorld> candidate = scene.node->get_hlod_auto_tree_world_for_testing();
+		CHECK_MESSAGE(candidate.is_valid() != baked, what);
+		const uint64_t builds_before = art::builds().load();
+		const uint64_t refusals_before = art::refusals().load();
+		const int64_t pending_before = es::overlay_pending_worlds().load();
+		const uint64_t total_before = es::overlay_pending_total().load();
+		const uint64_t revision = data->get_content_revision();
+		data->set_runtime_color(0, Color(1.0f, 0.0f, 0.0f, 1.0f));
+		data->set_runtime_opacity(1, 0.125f);
+		CHECK_MESSAGE(data->has_modifications(), what);
+		CHECK_MESSAGE(data->get_content_revision() == revision, what); // the overlay bumps no revision
+		// One frame: the source check and the edit-state poll (frame_pre_draw).
+		scene.node->check_hlod_auto_tree_source_for_testing();
+		scene.flush();
+		scene.node->update_hlod_edit_state_for_testing();
+		if (!scene.submission(s)) { FAIL(what, ": no submission after the overlay"); return; }
+		// The route stays: the same candidate, no bake, no refusal, no reason; the snapshot is current and draws the base.
+		CHECK_MESSAGE(s.hlod_snapshot.is_valid(), what, " reason ", s.hlod_reason);
+		CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
+		CHECK_MESSAGE((s.hlod_snapshot.is_valid() && s.hlod_snapshot->is_current()), what);
+		CHECK_MESSAGE(snapshot_leaf_digest(s.hlod_snapshot) == base, what);
+		CHECK_MESSAGE(scene.node->get_hlod_auto_tree_world_for_testing() == candidate, what);
+		CHECK_MESSAGE(art::builds().load() == builds_before, what);
+		CHECK_MESSAGE(art::refusals().load() == refusals_before, what);
+		// Loud: the node's state, the gauge and the episode count.
+		CHECK_MESSAGE(scene.node->is_hlod_overlay_pending_for_testing(), what);
+		CHECK_MESSAGE(es::overlay_pending_worlds().load() == pending_before + 1, what);
+		CHECK_MESSAGE(es::overlay_pending_total().load() == total_before + 1, what);
+		// A resubmission captures the snapshot again with the overlay pending (the capture no longer refuses it): still
+		// the route, still the base, and the episode is not counted twice.
+		scene.node->set_opacity(0.5f);
+		if (!scene.submission(s)) { FAIL(what, ": no submission after the resubmit"); return; }
+		CHECK_MESSAGE(s.hlod_snapshot.is_valid(), what, " reason ", s.hlod_reason);
+		CHECK_MESSAGE(snapshot_leaf_digest(s.hlod_snapshot) == base, what);
+		CHECK_MESSAGE(es::overlay_pending_total().load() == total_before + 1, what);
+		// Reverted: the episode ends.
+		data->revert_runtime_changes();
+		scene.node->update_hlod_edit_state_for_testing();
+		CHECK_FALSE_MESSAGE(scene.node->is_hlod_overlay_pending_for_testing(), what);
+		CHECK_MESSAGE(es::overlay_pending_worlds().load() == pending_before, what);
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] runtime edits (P0 b): a commit on an auto-tree world bakes it again; the old candidate draws until then; a refused rebake keeps it, loudly") {
+	namespace es = gs_hlod_runtime_edit_state;
 	C2bScene scene(nullptr);
 	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
 	GaussianSplatSceneDirector::WorldSubmission s;
 	if (!scene.submission(s) || s.hlod_snapshot.is_null()) { FAIL("the resident world did not take the HLOD route: ", s.hlod_reason); return; }
+	const Ref<GaussianSplatHlodRuntimeData> first = s.hlod_snapshot;
 	const Ref<GaussianSplatWorld> candidate = scene.node->get_hlod_auto_tree_world_for_testing();
-	CHECK(candidate.is_valid());
-	// Unchanged source: the frame check resubmits nothing and the candidate stays.
+	if (candidate.is_null()) { FAIL("no auto-tree candidate"); return; }
+	const Ref<GaussianData> data = scene.world->get_gaussian_data();
+	const Vector<String> before_edit = payload_digest(data);
 	const uint64_t builds_before = art::builds().load();
 	const uint64_t refusals_before = art::refusals().load();
+	const uint64_t stale_total_before = es::tree_stale_after_commit_total().load();
+	// Commit a colour edit. Until the node resubmits, the director still holds the old candidate's snapshot, current.
+	data->set_runtime_color(0, Color(1.0f, 0.0f, 0.0f, 1.0f));
+	data->commit_runtime_changes();
+	const Vector<String> committed = payload_digest(data);
+	CHECK(committed != before_edit);
+	if (!scene.submission(s)) { FAIL("no submission after the commit"); return; }
+	CHECK(s.hlod_snapshot == first);
+	CHECK(first->is_current());
+	// The frame check resubmits; the submission bakes the edited payload again and switches to the new candidate.
 	scene.node->check_hlod_auto_tree_source_for_testing();
 	scene.flush();
-	CHECK(scene.node->get_hlod_auto_tree_world_for_testing() == candidate);
-	// A reparent-style re-apply of the same source reuses the candidate (no second bake).
-	scene.node->apply_world();
-	CHECK(scene.node->get_hlod_auto_tree_world_for_testing() == candidate);
-	CHECK(art::builds().load() == builds_before);
-	// Edit the source payload in place: the candidate no longer shows it, so the node leaves it, counted, on its own route.
-	const Ref<GaussianData> data = scene.world->get_gaussian_data();
-	Gaussian g = data->get_gaussian(0);
-	g.opacity = 0.25f;
-	data->set_gaussian(0, g);
+	scene.node->update_hlod_edit_state_for_testing();
+	if (!scene.submission(s)) { FAIL("no submission after the rebake"); return; }
+	CHECK_MESSAGE(s.hlod_snapshot.is_valid(), s.hlod_reason);
+	CHECK(s.hlod_reason.is_empty());
+	const Ref<GaussianSplatWorld> rebaked = scene.node->get_hlod_auto_tree_world_for_testing();
+	CHECK((rebaked.is_valid() && rebaked != candidate));
+	CHECK(art::builds().load() == builds_before + 1);
+	CHECK(art::refusals().load() == refusals_before);
+	CHECK(snapshot_leaf_digest(s.hlod_snapshot) == committed); // the new candidate shows the edit
+	CHECK(scene.node->submitted_payload_is_for_testing(s.gaussian_data, data));
+	CHECK_FALSE(scene.node->is_hlod_tree_stale_for_testing());
+	CHECK(es::tree_stale_after_commit_total().load() == stale_total_before);
+	const Ref<GaussianSplatHlodRuntimeData> second = s.hlod_snapshot;
+
+	// Control: the rebake is refused (the splat budget). The old candidate stays drawn - never an empty world, never the
+	// route without a tree - counted, and reported stale; no second bake for the same edit, and no resubmit every frame.
+	art::Budget tiny;
+	tiny.max_splats = 3u; // the world has 4
+	art::set_budget_override_for_test(&tiny);
+	data->set_runtime_color(1, Color(0.0f, 1.0f, 0.0f, 1.0f));
+	data->commit_runtime_changes();
+	const Vector<String> refused_edit = payload_digest(data);
 	scene.node->check_hlod_auto_tree_source_for_testing();
 	scene.flush();
-	if (!scene.submission(s)) { FAIL("no submission after the edit"); return; }
-	CHECK(s.hlod_reason == String("hlod_auto_tree_source_edited"));
-	CHECK(s.hlod_snapshot.is_null());
-	CHECK(s.gaussian_data == data); // the edited payload itself
-	CHECK(scene.node->get_hlod_auto_tree_world_for_testing().is_null());
+	scene.node->update_hlod_edit_state_for_testing();
+	if (!scene.submission(s)) { FAIL("no submission after the refused rebake"); return; }
+	CHECK_MESSAGE(s.hlod_snapshot.is_valid(), s.hlod_reason);
+	CHECK((s.hlod_snapshot == second || snapshot_leaf_digest(s.hlod_snapshot) == committed));
+	CHECK(snapshot_leaf_digest(s.hlod_snapshot) != refused_edit);
+	CHECK(scene.node->get_hlod_auto_tree_world_for_testing() == rebaked);
+	CHECK(art::builds().load() == builds_before + 1);
 	CHECK(art::refusals().load() == refusals_before + 1);
-	// Further edits stay refused without a second count.
-	g.opacity = 0.5f;
-	data->set_gaussian(0, g);
-	scene.node->set_opacity(0.75f);
-	if (!scene.submission(s)) { FAIL("no submission after the second edit"); return; }
-	CHECK(s.hlod_reason == String("hlod_auto_tree_source_edited"));
+	CHECK(scene.node->is_hlod_tree_stale_for_testing());
+	CHECK(es::tree_stale_after_commit_total().load() == stale_total_before + 1);
+	const uint64_t resubmits = scene.node->get_world_resource_resubmit_run_count_for_testing();
+	scene.node->check_hlod_auto_tree_source_for_testing();
+	scene.flush();
+	CHECK(scene.node->get_world_resource_resubmit_run_count_for_testing() == resubmits);
+	scene.node->set_opacity(0.5f);
+	if (!scene.submission(s)) { FAIL("no submission after the resubmit"); return; }
+	CHECK(s.hlod_snapshot.is_valid());
+	CHECK(art::builds().load() == builds_before + 1);
 	CHECK(art::refusals().load() == refusals_before + 1);
-	CHECK(art::builds().load() == builds_before);
-	// apply_world() bakes the edited payload again.
+	// Within the budget again, apply_world() bakes the edit and the stale report ends.
+	art::set_budget_override_for_test(nullptr);
 	scene.node->apply_world();
+	scene.node->update_hlod_edit_state_for_testing();
 	if (!scene.submission(s)) { FAIL("no submission after apply_world()"); return; }
 	CHECK_MESSAGE(s.hlod_snapshot.is_valid(), s.hlod_reason);
-	CHECK(art::builds().load() == builds_before + 1);
+	CHECK(snapshot_leaf_digest(s.hlod_snapshot) == refused_edit);
+	CHECK(art::builds().load() == builds_before + 2);
+	CHECK_FALSE(scene.node->is_hlod_tree_stale_for_testing());
 	// A replaced payload (set_gaussian_data, a `changed` emission) is a new source: baked again, not refused.
 	scene.world->set_gaussian_data(wall_data(6));
 	scene.flush();
 	if (!scene.submission(s)) { FAIL("no submission after the replacement"); return; }
 	CHECK_MESSAGE(s.hlod_snapshot.is_valid(), s.hlod_reason);
 	CHECK((s.gaussian_data.is_valid() && s.gaussian_data->get_count() == 6));
-	CHECK(art::builds().load() == builds_before + 2);
-	CHECK(art::refusals().load() == refusals_before + 1);
+	CHECK(art::builds().load() == builds_before + 3);
 	CHECK_FALSE(scene.world->has_hlod_tree());
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] runtime edits (P0 c): a commit on a baked world keeps the old tree drawn, reported stale, until bake_hlod()") {
+	namespace es = gs_hlod_runtime_edit_state;
+	C2bScene scene(nullptr, 4, true);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	GaussianSplatSceneDirector::WorldSubmission s;
+	if (!scene.submission(s) || s.hlod_snapshot.is_null()) { FAIL("the baked world did not take the HLOD route: ", s.hlod_reason); return; }
+	const Ref<GaussianSplatHlodRuntimeData> old_tree = s.hlod_snapshot;
+	const Ref<GaussianData> data = scene.world->get_gaussian_data();
+	const Vector<String> before_edit = payload_digest(data);
+	const uint64_t stale_total_before = es::tree_stale_after_commit_total().load();
+	const int64_t stale_worlds_before = es::tree_stale_after_commit_worlds().load();
+	data->set_runtime_color(0, Color(1.0f, 0.0f, 0.0f, 1.0f));
+	data->commit_runtime_changes();
+	CHECK_FALSE(scene.world->is_hlod_payload_current());
+	scene.node->update_hlod_edit_state_for_testing();
+	// The snapshot of the tree before the edit stays current for that tree, so the route keeps drawing it.
+	if (!scene.submission(s)) { FAIL("no submission after the commit"); return; }
+	CHECK(s.hlod_snapshot == old_tree);
+	CHECK(old_tree->is_current());
+	CHECK(snapshot_leaf_digest(old_tree) == before_edit);
+	// Loud.
+	CHECK(scene.node->is_hlod_tree_stale_for_testing());
+	CHECK(es::tree_stale_after_commit_worlds().load() == stale_worlds_before + 1);
+	CHECK(es::tree_stale_after_commit_total().load() == stale_total_before + 1);
+	// A resubmission (the capture refuses the stale tree) submits the old world again: the route, never an empty world.
+	scene.node->set_opacity(0.5f);
+	scene.node->update_hlod_edit_state_for_testing();
+	if (!scene.submission(s)) { FAIL("no submission after the resubmit"); return; }
+	CHECK_MESSAGE(s.hlod_snapshot == old_tree, s.hlod_reason);
+	CHECK(s.hlod_reason.is_empty());
+	CHECK(s.desired_residency_hint == GaussianSplatSceneDirector::SUBMISSION_RESIDENCY_HINT_RESIDENT);
+	CHECK(es::tree_stale_after_commit_total().load() == stale_total_before + 1); // one episode
+	// bake_hlod() bakes the edit into a new tree: the new snapshot shows it and the stale report ends.
+	if (scene.world->bake_hlod() != OK) { FAIL("bake_hlod() after the commit failed"); return; }
+	scene.flush();
+	scene.node->update_hlod_edit_state_for_testing();
+	if (!scene.submission(s)) { FAIL("no submission after bake_hlod()"); return; }
+	CHECK_MESSAGE((s.hlod_snapshot.is_valid() && s.hlod_snapshot != old_tree), s.hlod_reason);
+	CHECK(snapshot_leaf_digest(s.hlod_snapshot) == payload_digest(data));
+	CHECK(snapshot_leaf_digest(s.hlod_snapshot) != before_edit);
+	CHECK_FALSE(scene.node->is_hlod_tree_stale_for_testing());
+	CHECK(es::tree_stale_after_commit_worlds().load() == stale_worlds_before);
+	CHECK_FALSE(old_tree->is_current()); // a snapshot of the replaced tree is no longer current
 }
 
 } // namespace TestHlodResidentAutoTree
@@ -1529,7 +1688,8 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 	CHECK(world_flag == 0);
 	ps->set_setting(key, false);
 
-	// The shown world loses its automatic tree by an edit: no brightness jump until apply_world().
+	// An edit of the shown world bakes its automatic tree again (P0); the rebaked tree has the same levels, so the row
+	// keeps its flag (no brightness jump).
 	auto edit = [&](float p_opacity) {
 		const Ref<GaussianData> data = scene.world->get_gaussian_data();
 		Gaussian g = data->get_gaussian(0);
@@ -1539,7 +1699,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 		scene.flush();
 	};
 	edit(0.25f);
-	expect("merged world, edited", false, true);
+	expect("merged world, edited", true, true);
 	scene.node->apply_world();
 	expect("merged world, applied again", true, true);
 	// A demotion keeps it as well.
@@ -1593,7 +1753,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensa
 	scene.flush();
 	expect("single-leaf world", true, false);
 	edit(0.25f);
-	expect("single-leaf world, edited", false, false);
+	expect("single-leaf world, edited", true, false);
 	scene.node->apply_world();
 	scene.world->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
 	scene.flush();
