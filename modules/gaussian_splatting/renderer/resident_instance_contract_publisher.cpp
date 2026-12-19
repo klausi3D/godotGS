@@ -4233,6 +4233,31 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             }
         }
         state.hlod_attempt_view_need_bytes = any_fits ? fitting : all;
+        // A smaller grid can fit without a brake. Once it is the only requested
+        // size and the previous grid has retired, give its pool the same chance
+        // to grow as one built after a brake. No repeated attempts while dragging.
+        if (state.hlod_streaming && !state.hlod_frame_over_budget_repricing && !two_view_sizes &&
+                !state.hlod_repriced_refine_frame.is_set() && state.hlod_attempt_view_need_bytes == 0 &&
+                state.hlod_route_ledger.retiring_bytes() == 0 && state.hlod_pool_reserve_g == g &&
+                state.hlod_budget_classes.g == g && state.hlod_pool_reserve_bytes != UINT64_MAX &&
+                requested_view.x > 0 && requested_view.y > 0 &&
+                uint64_t(requested_view.x) * uint64_t(requested_view.y) < state.hlod_pool_reserve_view_pixels) {
+            // The size-change frame still protected the previous compositor
+            // texture. Once unused, retire it before the new price is taken.
+            // Reconcile immediately, and use the same device-delay check below
+            // as for the grid. A failed measurement never authorizes a rebuild.
+            OutputCompositor *compositor = subsystem_state.output_compositor.ptr();
+            const uint32_t released = compositor ? compositor->release_unused_hlod_scratch(rd, state.hlod_requested_view_server_frame) : 0u;
+            state.hlod_scratch_sizes_released += released;
+            if (released == 0 || get_hlod_owned_byte_upper_bound(owned)) {
+                if (state.hlod_repriced_reserve_g != g) {
+                    state.hlod_repriced_reserve_g = g;
+                    state.hlod_repriced_reserve_bytes = state.hlod_pool_reserve_bytes;
+                }
+                state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame());
+                state.hlod_repriced_refine_wait = 0;
+            }
+        }
     }
     struct RepriceEnd {
         bool &flag;
@@ -4834,6 +4859,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
         // defaults give 128 MiB / 2 = 64 MiB staging, above 32 MiB, and a
         // 32-thread runner keeps 16 job slots; no chunk tuning is adopted.
         HlodDrawHandoff handoff;
+        bool bridge_root = false;
         uint64_t candidate_bytes = whole_candidate_bytes;
         uint64_t pool_reserve = UINT64_MAX;
         uint64_t pool_pixels = 0;
@@ -4877,6 +4903,12 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                         state.hlod_reason = "resource_ledger_warmup_or_unavailable";
                         return beside_brake(BrakeCause::RESOURCE_LEDGER_UNAVAILABLE);
                     }
+                    // The initial admission can predate the final splat cap. A
+                    // power-of-two change in the projection capacity otherwise
+                    // leaves a different reserve after the first re-admission.
+                    pool_classes.inputs.splat_reserve = relative_capacity;
+                    TileRenderer::get_hlod_scratch_reservation(relative_capacity, pool_classes.inputs.fixed_scratch_bytes,
+                            pool_classes.inputs.scratch_bytes_per_record);
                     pool_classes.inputs.cpu_view_bytes = hlod_view_reservation_bytes(uint32_t(input->nodes.size()), 1u, false);
                     pool_classes.inputs.overlap_sort.workgroup_size = tile->get_hlod_overlap_sort_workgroup_size();
                     pool_classes.inputs.overlap_sort.key_bits = tile->get_hlod_overlap_sort_key_bits();
@@ -4991,36 +5023,57 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 note_hlod_view_refusal(state.hlod_reason, state.hlod_route_ledger.retiring_bytes() == 0);
                 return Outcome::ROUTE_REFUSED;
             };
+            const bool returning = refining && admitted && pool_pixels != 0 && pool_pixels < state.hlod_pool_reserve_view_pixels;
+            const auto no_larger_pool = [&]() {
+                const Outcome outcome = postpone_refinement();
+                // No retiree, no outstanding grid and no larger pool: keep the
+                // physical cap, record this view's target and stop asking the
+                // light views to give way until the price changes.
+                if (admitted && state.hlod_route_ledger.retiring_bytes() == 0) {
+                    if (returning) {
+                        state.hlod_pool_reserve_view_pixels = pool_pixels;
+                        if (pool_reserve <= state.hlod_pool_reserve_bytes) { state.hlod_pool_reserve_bytes = pool_reserve; }
+                    }
+                    state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame();
+                }
+                return outcome;
+            };
             if (stream_atlas.bound == DeviceVramLedger::StreamedAtlasBound::NO_LEDGER_SHARE) {
-                if (refining) { return postpone_refinement(); }
+                if (refining) { return no_larger_pool(); }
                 state.hlod_stream_atlas_limit_bytes = 0;
                 state.hlod_stream_atlas_limit_bound = uint8_t(stream_atlas.bound);
                 if (only_the_view_does_not_fit()) { return refuse_view(); }
                 state.hlod_reason = "hlod_stream_atlas_no_ledger_share";
                 return beside_brake(BrakeCause::STREAM_ATLAS_NO_LEDGER_SHARE);
             }
-            // PR1b: the instance region's records get their frame scratch too (prepare_hlod_scratch sizes it from world + region).
-            uint64_t pages = ResidentAtlasBudget::hlod_stream_page_budget_with_instances(stream_atlas.bytes, region.records,
-                    record_stride, stream_config.page_splats,
-                    node_pages, fixed_bytes, hlod_owned_cap_for(true, route_limit), page_ledger_limit, price_bytes,
-                    scratch_fixed, scratch_per_record, page_bookkeeping_bytes);
-            // Remove ONLY the tree cap to expose unused pages inside the existing
-            // atlas/owned/ledger/scratch envelope. Tail placement never raises it.
-            const uint64_t page_budget = ResidentAtlasBudget::hlod_stream_page_budget(stream_atlas.bytes, record_stride, stream_config.page_splats,
-                    UINT64_MAX, fixed_bytes - region.records * record_stride, hlod_owned_cap_for(true, route_limit), page_ledger_limit,
-                    price_bytes, scratch_fixed, scratch_per_record, page_bookkeeping_bytes);
-            const auto placement = gs_hlod_bundle::place_object_tail(node_pages, page_budget, gs::settings::get_uint(stream_settings,
-                    "rendering/gaussian_splatting/hlod/object_tail_reservation_percent", 10u));
-            const uint64_t tail_records = placement.tail_pages * stream_config.page_splats;
-            const uint64_t root_pages = (uint64_t(served->nodes[0].topology.payload_count) + stream_config.page_splats - 1) / stream_config.page_splats;
-            if (placement.tail_pages && region.records <= tail_records && placement.world_pages >= root_pages) {
-                instance_payload.region.reserved_records = tail_records;
-                pages = placement.world_pages;
-            } else if (region.records > tail_records) {
-                hlod_warn_tail_overflow(state, instance_asset_generation);
-            } else if (placement.tail_pages && placement.world_pages < root_pages) {
-                WARN_PRINT_ONCE("HLOD tail reservation cannot leave a complete root run; using the legacy full rebuild layout.");
-            }
+            const uint64_t root_pages = root_pages_min;
+            const uint32_t tail_percent = gs::settings::get_uint(stream_settings,
+                    "rendering/gaussian_splatting/hlod/object_tail_reservation_percent", 10u);
+            // Use one price for an immediate replacement and for the feasibility
+            // check after a temporary root. The latter never authorizes allocation.
+            const auto page_plan = [&](uint64_t p_atlas, uint64_t p_live, uint64_t &r_tail, bool p_report) {
+                // PR1b: the instance region's records get their frame scratch too.
+                const uint64_t with_objects = ResidentAtlasBudget::hlod_stream_page_budget_with_instances(p_atlas, region.records,
+                        record_stride, stream_config.page_splats, node_pages, fixed_bytes, hlod_owned_cap_for(true, route_limit),
+                        page_ledger_limit, p_live, scratch_fixed, scratch_per_record, page_bookkeeping_bytes);
+                // Only unused pages inside the same atlas/owned/ledger/scratch envelope are eligible for the tail.
+                const uint64_t page_budget = ResidentAtlasBudget::hlod_stream_page_budget(p_atlas, record_stride, stream_config.page_splats,
+                        UINT64_MAX, fixed_bytes - region.records * record_stride, hlod_owned_cap_for(true, route_limit), page_ledger_limit,
+                        p_live, scratch_fixed, scratch_per_record, page_bookkeeping_bytes);
+                const auto placement = gs_hlod_bundle::place_object_tail(node_pages, page_budget, tail_percent);
+                const uint64_t tail_records = placement.tail_pages * stream_config.page_splats;
+                if (placement.tail_pages && region.records <= tail_records && placement.world_pages >= root_pages) {
+                    r_tail = tail_records;
+                    return placement.world_pages;
+                }
+                if (p_report && region.records > tail_records) {
+                    hlod_warn_tail_overflow(state, instance_asset_generation);
+                } else if (p_report && placement.tail_pages && placement.world_pages < root_pages) {
+                    WARN_PRINT_ONCE("HLOD tail reservation cannot leave a complete root run; using the legacy full rebuild layout.");
+                }
+                return with_objects;
+            };
+            uint64_t pages = page_plan(stream_atlas.bytes, price_bytes, instance_payload.region.reserved_records, true);
             // PR-11a-3c4 (C-B3, way (b)): the root is the minimal mandatory set of a streamed world (the complete coarse
             // fallback; HlodNodeStreamer::init() refuses a pool smaller than its run). A route re-priced for its own bytes over
             // G prices its pool from W, so the margin can leave less than the root; the root alone is then priced against G
@@ -5040,15 +5093,25 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                     state.hlod_repriced_reserve_bytes = price_bytes; // The reserve this pool was priced with stays current.
                 }
             }
-            if (refining && pages * stream_config.page_splats <= state.hlod_stream_atlas_records) {
-                const Outcome outcome = postpone_refinement();
-                // No retiree, no outstanding grid, and the full ledger price still gives no
-                // larger pool: do not keep asking the light views to give way forever.
-                if (admitted && state.hlod_route_ledger.retiring_bytes() == 0) {
-                    state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame();
+            if (returning && root_mandatory && pages >= root_pages && state.hlod_relative.bytes <= device_bytes) {
+                // The old atlas cannot grow. Only replace it by a primed root if
+                // a full price, including the root and every existing object,
+                // proves a larger final pool will fit after it has retired.
+                const uint64_t root_bytes = fixed_bytes + root_pages * (record_stride * stream_config.page_splats + page_bookkeeping_bytes);
+                if (root_bytes < state.hlod_relative.bytes) {
+                    const uint64_t after = price_bytes - (state.hlod_relative.bytes - root_bytes);
+                    const auto target = hlod_streamed_atlas_limit(rd->get_device_memory_budget(), route_limit, atlas_override,
+                            tile_renderer_state.renderer, relative_capacity, ledger.max_buffer_bytes(), MAX(pool_reserve, after));
+                    uint64_t target_tail = 0;
+                    const uint64_t target_pages = page_plan(target.bytes, after, target_tail, false);
+                    if (target_pages > pages && target_pages * stream_config.page_splats > state.hlod_stream_atlas_records) {
+                        bridge_root = true;
+                        pages = root_pages;
+                        instance_payload.region.reserved_records = 0;
+                    }
                 }
-                return outcome;
             }
+            if (refining && !bridge_root && pages * stream_config.page_splats <= state.hlod_stream_atlas_records) { return no_larger_pool(); }
             // Keep drawing the mandatory root while room for the final atlas is still held by
             // the previous grid. A second full-sized atlas may never fit alongside the first one.
             if (admitted && !rebuild_beside && root_mandatory && pages > root_pages &&
@@ -5315,8 +5378,15 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 return postpone_refinement();
             }
             handoff.commit(state.hlod_relative, candidate.relative);
-            state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame();
-            ++state.hlod_repriced_refines;
+            if (bridge_root) {
+                // The next refinement uses the real ledger again. The new
+                // view's reserve is committed now, so it cannot bridge twice.
+                state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame());
+                state.hlod_repriced_refine_wait = 0;
+            } else {
+                state.hlod_repriced_refine_frame = gs_hlod_route_clock::DeviceFrame();
+                ++state.hlod_repriced_refines;
+            }
         }
         // Review H1, #1716: refine once after a pool was priced beside retiring bytes,
         // including one built on a later retry. A failed refinement keeps drawing the old pool.
