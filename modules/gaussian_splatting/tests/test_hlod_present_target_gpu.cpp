@@ -1738,7 +1738,11 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 // dark while the object's stays lit. The route's own counts (world draw records, the shadow caster list the shadow passes
 // draw, render stat hlod_world_hidden_frames) must agree with it.
 // Red before the fix (mutation: the node never passes its visibility to the director, i.e. master): the world's band is lit.
-TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a hidden world draws and casts no splat next to visible objects and shows again without a rebuild (#1719)") {
+// p_streamed (review of #1775): a paged world that streams. While it is hidden its views must register no known view with the
+// streamer: the view's HLOD identity is acquired only for a world that draws, and a registration with the default identity
+// was a phantom owner slot (a constant key) that charged admission, edit feasibility and the view limit.
+static void check_hidden_world_case(const Ref<GaussianSplatWorld> &p_world, bool p_streamed) {
+	if (p_world.is_null()) { FAIL("forcing premise: no world to submit"); return; }
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	SceneTree *tree = SceneTree::get_singleton();
 	if (!rd || !tree || !tree->get_root() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
@@ -1750,12 +1754,9 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	// The world sits under a Node3D "level", so hiding the level is a hidden parent.
 	Node3D *level = memnew(Node3D);
 	tree->get_root()->add_child(level);
-	Ref<GaussianSplatWorld> world;
-	world.instantiate();
-	world->set_gaussian_data(wall_data());
 	GaussianSplatWorld3D *world_node = memnew(GaussianSplatWorld3D);
 	world_node->set_auto_apply_on_ready(false);
-	world_node->set_world(world);
+	world_node->set_world(p_world);
 	world_node->set_cast_shadow(true); // Off by default: the world must cast while visible for the caster checks to mean anything.
 	level->add_child(world_node);
 	GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
@@ -1785,6 +1786,16 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	const String failure = pump_until_active(tree, renderer, view);
 	if (!failure.is_empty()) { FAIL(failure); return; }
 	const auto &state = renderer->get_resource_state();
+	if (state.hlod_streaming != p_streamed) { FAIL("forcing premise: the world streams: ", state.hlod_streaming, ", expected ", p_streamed); return; }
+	// The key a registration with the default (never acquired) identity is filed under.
+	const uint64_t phantom_key = RenderFrameContextManager::hlod_view_key(HlodViewIdentity());
+	auto phantom_registered = [&]() {
+		if (!state.hlod_streamer.is_valid()) { return false; }
+		for (uint32_t i = 0; i < state.hlod_streamer->registered_view_count(); ++i) {
+			if (state.hlod_streamer->registered_view_key(i) == phantom_key) { return true; }
+		}
+		return false;
+	};
 	struct Light {
 		int64_t world = -1;
 		int64_t object = -1;
@@ -1817,14 +1828,21 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 			"control: row 0 (the world) does not cast while the world is visible");
 	const uint64_t builds = state.hlod_bundle_builds;
 	const uint64_t absent_before = state.hlod_world_absent_frames;
+	if (p_streamed) {
+		// Control: the visible streamed world's view is a known view of the streamer, under its real key.
+		const bool real_view_known = state.hlod_streamer.is_valid() && state.hlod_streamer->registered_view_count() > 0;
+		CHECK_MESSAGE(real_view_known, "control: the visible streamed world registered no known view");
+		CHECK_FALSE_MESSAGE(phantom_registered(), "control: a known view with the default identity while the world is visible");
+	}
 	// Hidden for 12 frames, then shown; the frames and wall time until the world's band is lit again are reported.
 	auto check_hidden_then_shown = [&](const String &p_how, Node3D *p_hidden) {
 		const uint64_t hidden_before = state.hlod_world_hidden_frames;
 		p_hidden->set_visible(false);
 		CHECK_MESSAGE(!world_node->is_visible_in_tree(), p_how, ": forcing premise: the world is still visible in the tree");
-		int frames = 0, world_lit = 0, object_dark = 0, world_records = 0, world_casts = 0;
+		int frames = 0, world_lit = 0, object_dark = 0, world_records = 0, world_casts = 0, phantom_frames = 0;
 		const auto hidden = TestGaussianSplatting::gs_pump_until([&]() {
 			const Light light = render();
+			phantom_frames += phantom_registered() ? 1 : 0;
 			world_lit += light.world != 0 ? 1 : 0;
 			object_dark += light.object <= 0 ? 1 : 0;
 			world_records += state.hlod_world_draw_records != 0 ? 1 : 0;
@@ -1838,6 +1856,8 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 		CHECK_MESSAGE(object_dark == 0, p_how, ": the visible object did not draw in ", object_dark, " of ", frames, " frames (reason ", state.hlod_reason, ")");
 		CHECK_MESSAGE(world_records == 0, p_how, ": world draw records in ", world_records, " of ", frames, " frames");
 		CHECK_MESSAGE(world_casts == 0, p_how, ": the shadow caster list held the world in ", world_casts, " of ", frames, " frames");
+		CHECK_MESSAGE(phantom_frames == 0, p_how, ": the streamer held a known view with the default identity in ", phantom_frames, " of ",
+				frames, " hidden frames");
 		CHECK_MESSAGE(state.hlod_world_hidden, p_how);
 		CHECK_MESSAGE(state.hlod_world_hidden_frames - hidden_before == uint64_t(frames), p_how, ": hlod_world_hidden_frames rose by ",
 				state.hlod_world_hidden_frames - hidden_before, " in ", frames, " hidden frames");
@@ -1876,6 +1896,27 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	CHECK_MESSAGE(nothing.ready(), nothing.describe());
 	CHECK_MESSAGE(lit_frames == 0, "with the world and the object hidden, ", lit_frames, " of ", dark_frames, " frames drew (lit rows ",
 			lit_row_list(target), ")");
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a hidden world draws and casts no splat next to visible objects and shows again without a rebuild (#1719)") {
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(wall_data());
+	check_hidden_world_case(world, false);
+}
+
+// Review of #1775: the same for a streamed (paged V4) world, which also must register no phantom known view while hidden.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a hidden streamed world draws and casts no splat, registers no known view, and shows again without a rebuild (#1719)") {
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_hidden_streamed_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	{
+		Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+		if (paged.is_null()) {
+			FAIL("the V4 package could not be written or loaded as a paged world");
+		} else {
+			check_hidden_world_case(paged, true);
+		}
+	}
+	DirAccess::remove_absolute(path);
 }
 
 // N-c1-2 (PR-11a-3c1, plan section 2.1; ADR section 13.1): an object whose region, sort growth and frame scratch do not fit next

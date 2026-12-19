@@ -6309,7 +6309,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 !gs_hlod_world_placement::transform_supported(world_frame_transform))) {
         return fallback("unsupported_instance_transform_domain");
     }
-    if (state.hlod_streaming && state.hlod_streamer.is_valid()) {
+    // #1719 (review of #1775): only a view that cuts the world is a known view. A hidden world acquires no identity (above), and
+    // a registration with the default one was a phantom owner slot under a constant key.
+    if (world_present && state.hlod_streaming && state.hlod_streamer.is_valid()) {
         // Package F1: the streamer checks a staged edit's replacement cut against the caps of the views it knows, in the
         // world's frame (the frame the ViewSet selects in).
         gs_hlod_runtime::CutRequest known_view;
