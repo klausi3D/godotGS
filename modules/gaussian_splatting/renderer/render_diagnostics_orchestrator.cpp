@@ -2240,6 +2240,8 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         const bool drawn_valid = cut.valid && resource_state.hlod_frame_active &&
                 uint32_t(cut.drawn_ids.size()) == resource_state.hlod_selected_nodes;
         cut.append_stats(stats, drawn_valid);
+        stats["hlod_world_overlap_target_records"] = drawn_valid ? resource_state.hlod_world_overlap_target_records : int64_t(-1);
+        stats["hlod_world_overlap_budget_records"] = drawn_valid ? resource_state.hlod_world_overlap_budget_records : -1.0;
     }
     stats["hlod_selected_parents"] = resource_state.hlod_selected_parents;
     stats["hlod_selected_splats"] = int64_t(resource_state.hlod_selected_splats);

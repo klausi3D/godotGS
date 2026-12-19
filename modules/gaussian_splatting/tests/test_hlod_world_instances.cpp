@@ -104,6 +104,37 @@ TEST_CASE("[GaussianSplatting][HLOD] a streamed pool prices the requested view i
 	}
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] a streamed overlap step protects K and charges the bound grid once") {
+	using namespace gs_hlod_budget;
+	ClassInputs in;
+	in.g = 2048u * MIB;
+	in.splat_reserve = 4000000;
+	in.scratch_bytes_per_record = 9u;
+	in.fixed_scratch_bytes = 200u * MIB;
+	in.sort_bytes = 112u * MIB;
+	const uint64_t pixels = 3840u * 2160u;
+	in.view_bytes = pixels * VIEW_BYTES_PER_PIXEL_ESTIMATE;
+	const uint32_t first = world_demand_overlap_growth(world_overlap_seed_records(8000000, 4000000) + 1u);
+	in.overlap_records = world_demand_overlap_growth(world_demand_overlap_records(first, 0.0));
+	const auto grown = budget_classes(in);
+	GS_NEED(grown.overlap_records == in.overlap_records);
+	const uint64_t extra = grown.overlap - overlap_storage_bytes(first, in.overlap_sort);
+	CHECK(pool_holds_splat_reserve(grown, 176u, 1024u, 68u, 16u, 10u));
+	CHECK_FALSE(pool_holds_splat_reserve(grown, 176u, 1024u, 68u, 16u, 25u));
+	auto boundary = grown;
+	boundary.w = (3907u + 16u) * (185u * 1024u + 68u);
+	CHECK(pool_holds_splat_reserve(boundary, 176u, 1024u, 68u, 16u, 0u));
+	--boundary.w;
+	CHECK_FALSE(pool_holds_splat_reserve(boundary, 176u, 1024u, 68u, 16u, 0u));
+	const uint64_t textures = pixels * 24u;
+	const uint64_t scratch = pixels * 8u;
+	CHECK(pool_growth_credit(pixels, 0u, scratch, extra) == 0u);
+	CHECK(pool_growth_credit(pixels, textures, 0u, extra) == 0u);
+	CHECK(pool_growth_credit(pixels, UINT64_MAX, scratch, extra) == 0u);
+	CHECK(pool_growth_credit(pixels, textures, scratch, 100u) == 100u);
+	CHECK(pool_growth_credit(pixels, textures, scratch, extra) == pixels * 16u - 2u * TEXTURE_ALIGNMENT_SLACK_BYTES);
+}
+
 static Ref<GaussianSplatAsset> blob_asset(uint32_t p_splats) {
 	Ref<GaussianSplatAsset> asset;
 	asset.instantiate();

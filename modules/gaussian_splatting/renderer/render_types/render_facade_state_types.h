@@ -601,6 +601,10 @@ struct ResourceState {
     // estimate grew it (cumulative). A stationary view with unchanged content grows it at most once.
     gs_hlod_bundle::OverlapWorldNeed hlod_overlap_world_need;
     uint32_t hlod_overlap_capacity_records = 0;
+    // Last streamed view, before the 80% selection factor. -1 without
+    // both a world and an admission under this frame's route limit.
+    int64_t hlod_world_overlap_target_records = -1;
+    double hlod_world_overlap_budget_records = -1.0;
     uint64_t hlod_instance_overlap_growths = 0;
     // #1472: the storage the last world cut asked for because the record cap alone refused a step
     // (gs_hlod_bundle::world_demand_overlap_records; 0: none), the bundle build it belongs to, and how often the route
