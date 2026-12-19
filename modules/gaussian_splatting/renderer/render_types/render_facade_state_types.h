@@ -137,6 +137,12 @@ struct ResourceState {
     uint64_t hlod_world_absent_frames = 0;
     uint64_t hlod_world_absent_frame = UINT64_MAX;
     uint64_t hlod_main_view_sequence = 0;
+    // #1719: the world node is hidden in the tree (GaussianSplatSceneDirector::is_hlod_world_visible_for_renderer), latched by
+    // the last main view that reached prepare_hlod_frame. Such a view draws and casts no world record and keeps the
+    // prepared bundle; its light views cut no world. Main views of a hidden world are counted (render stat
+    // hlod_world_hidden_frames), never as hlod_world_absent_frames. Render thread.
+    bool hlod_world_hidden = false;
+    uint64_t hlod_world_hidden_frames = 0;
     // #1313 (GS-COMBINED-1 A1-A3): the per-source counters of the last main view that reached the HLOD route, read from the
     // draw list it uploaded (renderer/hlod_source_counters.h). Published only while their sequence is the latest main view's.
     gs_hlod_sources::ViewCounters hlod_view_counters;

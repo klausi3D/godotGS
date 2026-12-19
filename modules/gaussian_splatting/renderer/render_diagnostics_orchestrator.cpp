@@ -1828,6 +1828,9 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // at registration (refusals, the last key, its CPU time); the streamed candidates prepared next to the kept bundle until
     // their root was resident (committed primes, their wait in wall time and frames, cancelled ones, and whether one is pending).
     stats["hlod_world_absent_frames"] = int64_t(resource_state.hlod_world_absent_frames);
+    // #1719: the world node is hidden in the tree (latched by the last main view) and the main views that drew no world for it.
+    stats["hlod_world_hidden"] = resource_state.hlod_world_hidden;
+    stats["hlod_world_hidden_frames"] = int64_t(resource_state.hlod_world_hidden_frames);
     // Owner decision 16: objects-only bundles built beside the retiring bytes of a re-pricing (within the 5 % margin of G), the
     // strict refusals over it, the largest such bundle, and the brakes that left a scene's objects dark.
     stats["hlod_objects_only_margin_builds"] = int64_t(resource_state.hlod_objects_only_margin_builds);

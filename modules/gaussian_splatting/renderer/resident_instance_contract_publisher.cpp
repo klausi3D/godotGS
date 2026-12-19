@@ -5707,8 +5707,17 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         }
         state.hlod_shadow_content.publish(caster, draws, geometry);
     };
+    // #1719: the world node is hidden in the tree. The renderer it shares with visible node instances is still called, so the
+    // route itself leaves the world out: this view draws and casts no world record, and the prepared bundle, its snapshot and
+    // its residency stay as they are, so showing the world again needs no rebuild. Its objects draw as in any frame.
+    GaussianSplatSceneDirector *visibility_director = GaussianSplatSceneDirector::get_singleton();
+    const bool world_hidden = visibility_director && !visibility_director->is_hlod_world_visible_for_renderer(this);
+    if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
+        state.hlod_world_hidden = world_hidden;
+        state.hlod_world_hidden_frames += world_hidden ? 1u : 0u;
+    }
     // PR-11a-3c1 (ADR section 13.1): a main view of a world with a snapshot that ends, on any return below, without a world
-    // record is counted once per frame (render stat hlod_world_absent_frames).
+    // record is counted once per frame (render stat hlod_world_absent_frames). A hidden world is not absent (#1719).
     struct WorldAbsentCount {
         GaussianRenderFacadeState::ResourceState &state;
         bool main_view;
@@ -5716,7 +5725,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         ~WorldAbsentCount() {
             if (main_view) { hlod_count_world_absent_frame(state, frame, state.hlod_world_draw_records != 0); }
         }
-    } world_absent_count{ state, p_context.pass_kind == RenderPassKind::MAIN_VIEW, state.hlod_main_view_sequence };
+    } world_absent_count{ state, p_context.pass_kind == RenderPassKind::MAIN_VIEW && !world_hidden, state.hlod_main_view_sequence };
     if (p_context.pass_kind == RenderPassKind::MAIN_VIEW) {
         // The per-view budget outcome describes THIS main view only: a view that never reaches the budget rule refuses
         // nothing and draws no object, so no earlier view's refusal survives into it.
@@ -5732,11 +5741,11 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         MutexLock refusal_lock(state.hlod_instance_refusal_mutex);
         state.hlod_instance_refused_keys.clear();
         // A submitted world the objects-only bundle cannot draw (renderer/hlod_objects_only.h): counted per main view.
-        if (state.hlod_objects_only && !state.hlod_world_producer_reason.is_empty()) { ++state.hlod_world_producer_dropped_frames; }
+        if (!world_hidden && state.hlod_objects_only && !state.hlod_world_producer_reason.is_empty()) { ++state.hlod_world_producer_dropped_frames; }
         // #1313: this view's per-source counters start empty; a return below that neither draws nor refuses leaves the
-        // view reported as incomplete, never as drawn.
-        const uint32_t world_sources = (HlodWorld::prepared(state).present() ||
-                (state.hlod_objects_only && !state.hlod_world_producer_reason.is_empty())) ? 1u : 0u;
+        // view reported as incomplete, never as drawn. A hidden world is no source of this view (#1719).
+        const uint32_t world_sources = (!world_hidden && (HlodWorld::prepared(state).present() ||
+                (state.hlod_objects_only && !state.hlod_world_producer_reason.is_empty()))) ? 1u : 0u;
         const uint32_t rows = state.hlod_instance_row_keys.size();
         state.hlod_view_counters.begin(state.hlod_main_view_sequence, world_sources + (rows > 0 ? rows - 1u : 0u),
                 hlod_unprepared_objects_in_view(p_context.world_to_camera_transform, p_context.cull_projection));
@@ -5754,13 +5763,16 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // The world part of the prepared bundle. P0 absent (objects-only bundle, ADR one-route section 12.7): no snapshot, no
     // world node, no ViewSet, no world floor; the node instances are admitted from the whole view caps and drawn whole.
     const HlodWorld world = HlodWorld::prepared(state);
-    const bool world_present = world.present();
+    // #1719: a hidden world takes the P0-absent path of this view (no ViewSet view, no world floor, no world cut, no world
+    // caster) while `world` still describes the bundle's layout (its nodes come first in the chunk table).
+    const bool world_present = world.present() && !world_hidden;
     // #1313 (GS-COMBINED-1 A1-A3): the per-source counters of this main view, read from the list it uploads: p_draws holds
     // p_world_records world records, then p_object_records object records (renderer/hlod_source_counters.h).
     bool objects_visibility_known = false; // This view's frustum test of the objects ran.
     uint32_t visible_objects = 0;
     // A submitted world the objects-only bundle cannot draw (hlod_world_producer_reason) is a dropped source of this view.
-    const uint32_t world_producer_dropped = (state.hlod_objects_only && !world_present && !state.hlod_world_producer_reason.is_empty()) ? 1u : 0u;
+    const uint32_t world_producer_dropped = (!world_hidden && state.hlod_objects_only && !world_present &&
+            !state.hlod_world_producer_reason.is_empty()) ? 1u : 0u;
     auto count_view_sources = [&](const DrawnNodeGPU *p_draws, uint32_t p_world_records, uint64_t p_world_splats,
                                       uint32_t p_object_records) {
         gs_hlod_sources::ViewCounters &counters = state.hlod_view_counters;
@@ -6328,7 +6340,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 !gs_hlod_world_placement::transform_supported(world_frame_transform))) {
         return fallback("unsupported_instance_transform_domain");
     }
-    if (state.hlod_streaming && state.hlod_streamer.is_valid()) {
+    // #1719 (review of #1775): only a view that cuts the world is a known view. A hidden world acquires no identity (above), and
+    // a registration with the default one was a phantom owner slot under a constant key.
+    if (world_present && state.hlod_streaming && state.hlod_streamer.is_valid()) {
         // Package F1: the streamer checks a staged edit's replacement cut against the caps of the views it knows, in the
         // world's frame (the frame the ViewSet selects in).
         gs_hlod_runtime::CutRequest known_view;
