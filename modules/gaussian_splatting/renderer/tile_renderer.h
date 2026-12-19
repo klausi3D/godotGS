@@ -141,6 +141,8 @@ public:
 
     // Physical texture-allocation deltas, retained conservatively through deferred release.
     bool get_hlod_texture_byte_upper_bound(uint64_t &r_bytes) const;
+    RD::DataFormat get_hlod_grid_format() const { return config_state.desired_output_format; }
+    uint64_t get_hlod_grid_texture_bytes(RenderingDevice *p_device, const Vector2i &p_size) const;
     // PR-11a-3c3 (plan section 4): what the HLOD route's own ledger (RouteOwnedLedger) reads from the tile renderer. The
     // grid and overlap buffers live now and freed so far; the texture ledger's bytes of textures found freed; the frame
     // scratch freed so far by prepare_hlod_scratch() (cumulative counters, RouteRetireScope).

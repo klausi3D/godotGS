@@ -548,14 +548,17 @@ uint32_t OutputCompositor::release_unused_hlod_scratch(RenderingDevice *p_device
     return unused.size();
 }
 
-uint64_t OutputCompositor::get_hlod_scratch_bytes_for_extent(RenderingDevice *p_device, const Size2i &p_extent) const {
-    uint64_t bytes = 0;
-    for (const KeyValue<uint64_t, ViewportBlitScratch> &kv : viewport_blit_scratch) {
-        if (kv.value.owner_device != p_device || kv.value.extent != p_extent || !p_device->texture_is_valid(kv.value.texture)) { continue; }
-        const HlodScratchEntry *entry = hlod_scratch_live.getptr(kv.value.texture);
-        bytes += entry ? entry->bytes : 0u;
-    }
-    return bytes;
+uint64_t OutputCompositor::get_hlod_scratch_bytes_for_extent(RenderingDevice *p_device, const Size2i &p_extent,
+        RD::DataFormat p_destination, bool p_resolve, bool p_discardable) const {
+    if (!p_device || !hlod_scratch_ledger_valid || p_device->get_device_instance_id() != hlod_scratch_device) { return 0; }
+    const RD::DataFormat format = _canonical_storage_format(p_destination);
+    const ViewportBlitScratch *scratch = viewport_blit_scratch.getptr(_viewport_blit_scratch_key(p_device, format, p_extent));
+    if (!scratch || scratch->extent != p_extent || scratch->format != format || scratch->owner_device != p_device ||
+            !p_device->texture_is_valid(scratch->texture)) { return 0; }
+    const HlodScratchEntry *entry = hlod_scratch_live.getptr(scratch->texture);
+    if (!entry || entry->device != p_device || entry->device_id != hlod_scratch_device) { return 0; }
+    const RD::TextureFormat actual = p_device->texture_get_format(scratch->texture);
+    return actual.is_resolve_buffer == p_resolve && actual.is_discardable == p_discardable ? entry->bytes : 0u;
 }
 
 bool OutputCompositor::ensure_hlod_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_destination_format, const Size2i &p_extent,

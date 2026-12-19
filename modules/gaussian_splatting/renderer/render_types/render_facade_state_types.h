@@ -10,6 +10,7 @@
 #include "../../io/gs_payload_page_store.h"
 #include "../device_vram_ledger.h"
 #include "../hlod_budget_classes.h"
+#include "../hlod_view_texture_costs.h"
 #include "../hlod_route_clock.h"
 #include "../hlod_route_exit.h"
 #include "../hlod_route_policy.h"
@@ -441,6 +442,10 @@ struct ResourceState {
     uint32_t hlod_repriced_refine_wait = 0;
     uint64_t hlod_repriced_refines_postponed = 0;
     uint64_t hlod_repriced_root_prime_usec_last = 0, hlod_repriced_root_prime_usec_max = 0; // Review P-M1: the synchronous root's cost.
+    gs_hlod_budget::ViewTextureLayout hlod_requested_layout;
+    gs_hlod_budget::ViewTextureLayout hlod_previous_single_view_layout;
+    bool hlod_single_view_this_frame = false;
+    gs_hlod_budget::ViewTextureCosts hlod_view_texture_costs;
     Vector2i hlod_requested_view_size; // Review P-H2: the size the last provisioned frame asked for (a backoff latch key).
     // Review H2 (PR #1677 round 1, scope): F prices one route view. A second view of another size provisioned in the same
     // RenderingServer frame (the compositor's frame number) is counted (render stats hlod_route_multi_view_frames) and warned once

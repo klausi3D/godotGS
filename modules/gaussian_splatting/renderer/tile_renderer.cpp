@@ -4145,6 +4145,23 @@ bool TileRenderer::get_hlod_texture_byte_upper_bound(uint64_t &r_bytes) const {
             hlod_texture_device == get_active_device()->get_device_instance_id();
 }
 
+// Only the five full-size textures that a grid replacement recreates. Do not
+// learn from a partial build, shared image, stale generation or another size.
+uint64_t TileRenderer::get_hlod_grid_texture_bytes(RenderingDevice *p_device, const Vector2i &p_size) const {
+    if (!p_device || p_device != get_active_device() || p_device != RenderingDevice::get_singleton() ||
+            config_state.output_format != config_state.desired_output_format || !hlod_texture_ledger_valid ||
+            hlod_texture_device != p_device->get_device_instance_id() || grid_state.viewport_size != p_size) { return 0; }
+    uint64_t bytes = 0;
+    for (RID rid : { render_targets.output_texture, render_targets.depth_texture, render_targets.normal_texture,
+                 render_targets.resolved_texture, render_targets.resolved_depth_texture }) {
+        const HlodTextureEntry *entry = hlod_texture_live.getptr(rid);
+        if (!entry || !entry->bytes || entry->device != p_device || entry->device_id != hlod_texture_device ||
+                !p_device->texture_is_valid(rid) || p_device->texture_size(rid) != p_size || entry->bytes > UINT64_MAX - bytes) { return 0; }
+        bytes += entry->bytes;
+    }
+    return bytes;
+}
+
 Error TileRenderer::provision_hlod_route(const Vector2i &p_viewport, RD::DataFormat p_format, uint32_t p_overlap_records) {
     if (!_get_resource_device()) { return ERR_UNCONFIGURED; }
     render_settings.global_sort_enabled = true; // Every render() sets this; the HLOD route requires it before its first one.

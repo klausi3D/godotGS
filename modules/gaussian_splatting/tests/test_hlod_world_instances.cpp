@@ -36,6 +36,35 @@ using namespace gs_hlod_bundle;
 		} \
 	} while (0)
 
+TEST_CASE("[GaussianSplatting][HLOD] streamed resize requires a complete texture measurement of this target") {
+	using namespace gs_hlod_budget;
+	ViewTextureCosts costs;
+	const ViewTextureLayout key{ 11, Vector2i(640, 360), RD::DATA_FORMAT_R8G8B8A8_UNORM, RD::DATA_FORMAT_R16G16B16A16_SFLOAT };
+	const uint64_t grid = 5898240u, scratch = 1966080u;
+	costs.record(key, grid, 0);
+	costs.record(key, 0, scratch);
+	CHECK(costs.outstanding(key, false) == 0u);
+	costs.record(key, grid, scratch);
+	CHECK(costs.outstanding(key, false) == grid + scratch);
+	CHECK(costs.outstanding(key, true) == grid);
+	for (int changed = 0; changed < 6; ++changed) {
+		ViewTextureLayout other = key;
+		switch (changed) {
+			case 0: other.device++; break;
+			case 1: other.extent = Vector2i(360, 640); break; // Same pixel count.
+			case 2: other.output = RD::DATA_FORMAT_R16G16B16A16_SFLOAT; break;
+			case 3: other.destination = RD::DATA_FORMAT_R8G8B8A8_UNORM; break;
+			case 4: other.resolve = true; break;
+			case 5: other.discardable = true; break;
+		}
+		CHECK(costs.outstanding(other, false) == 0u);
+	}
+	costs.record(key, grid + 65536u, scratch / 2);
+	CHECK(costs.outstanding(key, false) == grid + 65536u + scratch);
+	costs.record(key, UINT64_MAX, scratch);
+	CHECK(costs.outstanding(key, false) == UINT64_MAX);
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] a streamed pool prices the requested view independently of past grids and peaks") {
 	using namespace gs_hlod_budget;
 	ClassInputs in;
