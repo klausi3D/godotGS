@@ -2076,6 +2076,26 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		if (!reached.ready()) { FAIL(arm.name, ": forcing premise: the re-priced pool never came due for its refinement (reason ", state.hlod_reason, ") ", reached.describe()); return; }
 		const uint64_t small_pool = state.hlod_stream_atlas_records, repriced = state.hlod_view_growth_repriced_frames, gave_way_before = state.hlod_shadow_rows_gave_way_frames;
 		CHECK_MESSAGE(state.hlod_repriced_refines == refines, arm.name, ": forcing premise: the pool was refined before the resize");
+		// #1752: the old pool owns both draw outputs until the new atlas is ready.
+		// Record the actual resources, since both the old and new implementations can refine once.
+		const auto &bundle = state.hlod_relative;
+		const auto owners = [&](RID p_buffer) {
+			uint32_t count = 0;
+			for (uint32_t j = 0; j < bundle.owned_count; ++j) {
+				count += bundle.owned[j] == p_buffer;
+			}
+			return count;
+		};
+		const RID refs = bundle.buffers.splat_ref_buffer;
+		const RID entries = bundle.buffers.hlod_draw_entry_buffer;
+		const RID atlas = bundle.buffers.atlas_gaussian_buffer;
+		const uint64_t before_bytes = bundle.bytes;
+		const uint64_t before_freed = state.hlod_route_ledger.freed_bytes(RouteOwnedLedger::BUNDLE);
+		REQUIRE(refs != entries);
+		for (RID rid : { refs, entries, atlas }) {
+			REQUIRE(device->buffer_is_valid(rid));
+			REQUIRE(owners(rid) == 1u);
+		}
 		renderer->test_reset_hlod_route_peak();
 		uint64_t smallest = small_pool;
 		int dark = 0, shadowless = 0, shadowless_run = 0, longest_shadowless = 0;
@@ -2112,6 +2132,23 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		CHECK_MESSAGE((!arm.light || gave_way > 0), arm.name, ": forcing premise: no frame gave way for the refinement");
 		CHECK_MESSAGE(shadowless <= int(waits) + 2, arm.name, ": ", shadowless, " frames without the light view");
 		CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= g, arm.name, ": route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", g);
+		// Only the atlas and tables retire. A second owner, a fresh pair or a
+		// second ledger charge for the transferred outputs must all fail here.
+		CHECK_MESSAGE(bundle.buffers.splat_ref_buffer == refs, arm.name, ": the splat refs were replaced");
+		CHECK_MESSAGE(bundle.buffers.hlod_draw_entry_buffer == entries, arm.name, ": the draw entries were replaced");
+		CHECK(bundle.buffers.atlas_gaussian_buffer != atlas);
+		CHECK(owners(atlas) == 0u);
+		for (RID rid : { refs, entries, bundle.buffers.atlas_gaussian_buffer }) {
+			REQUIRE(device->buffer_is_valid(rid));
+			CHECK(owners(rid) == 1u);
+		}
+		const uint64_t ref_bytes = device_buffer_size(device, refs);
+		const uint64_t entry_bytes = device_buffer_size(device, entries);
+		REQUIRE(ref_bytes > 0u);
+		REQUIRE(entry_bytes > 0u);
+		REQUIRE(before_bytes > ref_bytes + entry_bytes);
+		CHECK(state.hlod_route_ledger.freed_bytes(RouteOwnedLedger::BUNDLE) - before_freed == before_bytes - ref_bytes - entry_bytes);
+		CHECK(state.hlod_route_ledger.live_bytes(RouteOwnedLedger::BUNDLE) == bundle.bytes);
 	}
 }
 

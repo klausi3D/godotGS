@@ -191,6 +191,9 @@ struct ResourceState {
         bool streaming = false;
         uint32_t stream_records = 0;
         uint64_t stream_atlas_bytes = 0;
+        uint64_t pool_reserve = UINT64_MAX;
+        uint64_t pool_reserve_g = 0;
+        uint64_t pool_pixels = 0;
         uint8_t stream_atlas_bound = 0;
         std::unique_ptr<PayloadPageStore> page_store;
         Ref<HlodNodeStreamer> streamer;
@@ -427,15 +430,12 @@ struct ResourceState {
     uint64_t hlod_repriced_reserve_g = 0;
     // Review H1 (PR #1677 round 1): a re-priced pool is priced against G minus all the route's bytes, the bundle it released
     // (retiring) included, so it is small. Once that retire window has passed (the RenderingDevice frame index of the re-pricing
-    // plus its frame delay), one rebuild beside it refines the pool when that frees more than 5 % of G. Unset: none pending.
+    // plus its frame delay), one rebuild can refine the provisional pool. Unset: none pending.
     gs_hlod_route_clock::DeviceFrame hlod_repriced_refine_frame;
     // #1716: the first pool built after a re-pricing may be refined once (open from the re-pricing to that pool), and what still
     // retired when it was built: bytes the pool did without, free a few frames later.
     bool hlod_repriced_refine_open = false;
     uint64_t hlod_repriced_refine_retiring_bytes = 0;
-    // #1752: a refinement replaces the drawing pool: released at this RenderingDevice frame, the new pool is priced once it
-    // has retired. Unset: no replacement pending.
-    gs_hlod_route_clock::DeviceFrame hlod_repriced_replace_frame;
     uint64_t hlod_repriced_refines = 0; // Refinement rebuilds started (render stats hlod_repriced_refines).
     // A refinement whose price gives no larger pool builds nothing and waits this many device frames (0: not postponed yet).
     uint32_t hlod_repriced_refine_wait = 0;
@@ -466,7 +466,7 @@ struct ResourceState {
     // (prepare_hlod_frame) and the light views (hlod_light_view_physical_budget) of the frame that publication drew; reset by
     // the next attempt. A flag of the attempt, not a stored clock value: the light views compared one with another clock.
     bool hlod_frame_over_budget_held = false;
-    // The streamed pool's reserve G - W as last applied, and the G it was applied under (two-sided hysteresis, P-M8).
+    // The streamed pool's reserve G - W as last applied, and the G it was applied under.
     uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
     uint64_t hlod_pool_reserve_g = 0;
     uint64_t hlod_pool_reserve_view_pixels = 0; // Review P-L3: the view pixels of the classes the reserve was applied with.

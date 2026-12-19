@@ -10,6 +10,7 @@ extern "C" int test_hlod_world_instances_cpp_force_link() { return 0; }
 #include "../renderer/hlod_route_exit.h"
 #include "../renderer/gs_wind_bounds.h"
 #include "../renderer/hlod_budget_classes.h"
+#include "../renderer/hlod_pool_resize.h"
 #include "core/math/random_pcg.h"
 #include "core/templates/hash_set.h"
 #include "scene/3d/node_3d.h"
@@ -34,6 +35,45 @@ using namespace gs_hlod_bundle;
 			return; \
 		} \
 	} while (0)
+
+TEST_CASE("[GaussianSplatting][HLOD] a streamed pool prices the requested view independently of past grids and peaks") {
+	using namespace gs_hlod_budget;
+	ClassInputs in;
+	in.g = 128u * MIB;
+	in.fixed_scratch_bytes = 24u * MIB;
+	in.sort_bytes = 14u * MIB;
+	in.scratch_bytes_per_record = 9u;
+	in.object_region_bytes = 4u * MIB;
+	const uint64_t pixels = 960u * 540u;
+	const uint64_t grid = pixels * VIEW_BYTES_PER_PIXEL_ESTIMATE;
+	const uint32_t seed = world_overlap_seed_records(6000, 524288);
+	const uint64_t margin = in.g * MARGIN_PERCENT / 100u;
+	const uint64_t w = in.g - margin - in.object_region_bytes - in.sort_bytes - in.fixed_scratch_bytes -
+			grid - overlap_storage_bytes(seed, in.overlap_sort);
+	const uint32_t grown = world_demand_overlap_growth(seed + 1u);
+	const uint64_t first_growth = overlap_storage_bytes(grown, in.overlap_sort) - overlap_storage_bytes(seed, in.overlap_sort);
+	const uint64_t pages = (w - first_growth) / (1024u * (176u + 9u) + 68u);
+	const uint64_t expected = in.g - pages * 1024u * 176u - in.object_region_bytes;
+	for (uint64_t previous : { 640u * 360u, 1920u * 1080u }) {
+		in.view_pixels = previous;
+		in.view_bytes = previous * VIEW_BYTES_PER_PIXEL_ESTIMATE;
+		in.overlap_records = previous * 2u;
+		CHECK(budget_classes(in).w != w);
+		const auto priced = pool_classes_for_view(in, grid, pixels, seed);
+		CHECK(priced.w == w);
+		CHECK(pool_growth_target(priced, seed) == 0u);
+		const uint64_t growth = pool_growth_target(priced, grown);
+		CHECK(growth == first_growth);
+		const uint64_t cap = in.g / 100u * OVERLAP_MAX_PERCENT;
+		const uint64_t capped = pool_growth_target(priced, UINT32_MAX);
+		CHECK(capped > growth);
+		CHECK(capped + priced.overlap <= cap);
+		CHECK(frame_class_reserve(priced, in.object_region_bytes, 176u, 1024u, 68u, growth, 1u) == expected);
+		CHECK(frame_class_reserve(priced, in.object_region_bytes, 176u, 1024u, 68u, UINT64_MAX, 3u) ==
+				in.g - in.object_region_bytes - 3u * 1024u * 176u);
+		CHECK(pool_classes_for_view(in, grid * 2u, pixels * 2u, seed).w < w);
+	}
+}
 
 static Ref<GaussianSplatAsset> blob_asset(uint32_t p_splats) {
 	Ref<GaussianSplatAsset> asset;
