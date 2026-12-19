@@ -84,6 +84,12 @@ struct CutRequest {
 	// The same streamed view in successive selections uses its cold priority order.
 	// Keep the fade history, including any movement already in progress.
 	bool stationary_stream = false;
+	// Optional limit on regular refinements and fades. The mandatory
+	// bootstrap still sees the entire admitted record budget. Zero disables.
+	uint32_t refinement_record_limit = 0;
+	double refinement_record_budget() const {
+		return refinement_record_limit ? MIN(record_budget, double(refinement_record_limit)) : record_budget;
+	}
 };
 
 // One complete view history. All storage is admitted before rendering; select() never

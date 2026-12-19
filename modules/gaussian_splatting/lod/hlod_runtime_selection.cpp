@@ -302,18 +302,18 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 	if (!root_stale && !available(0)) { push_demand(0); out.status = UNAVAILABLE; return out; }
 	const double root_cost = cost(0);
 	if (!std::isfinite(root_cost)) { return out; }
-	const double record_cap = kRecordAdmissionFactor * p_request.record_budget; // The 80 percent admission factor.
+	const double bootstrap_cap = kRecordAdmissionFactor * p_request.record_budget; // The 80 percent admission factor.
 	selected.write[0] = 0;
 	selected_position.write[0] = 0;
 	out.selected_count = 1;
 	out.selected_splats = p_data.nodes[0].topology.payload_count;
 	out.estimated_records = root_cost;
-	if (out.selected_splats > p_request.splat_budget || root_cost > record_cap || root_stale) {
+	if (out.selected_splats > p_request.splat_budget || root_cost > bootstrap_cap || root_stale) {
 		// Bootstrap (ADR 14.2): expand the costliest expandable frontier node until the frontier fits
 		// every cap. Candidate priority depends only on tree, camera and residency. Node/page caps may
 		// refuse one expansion while another reaches a complete affordable frontier; no partial group is taken.
 		// Work is bounded by a visit limit and uses the preallocated heap/selection storage.
-		const bool caps_exceeded = out.selected_splats > p_request.splat_budget || root_cost > record_cap;
+		const bool caps_exceeded = out.selected_splats > p_request.splat_budget || root_cost > bootstrap_cap;
 		out.budget_bound = caps_exceeded;
 		out.bootstrapped = caps_exceeded;
 		out.edit_forced = root_stale;
@@ -338,7 +338,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		};
 		auto fits = [&]() {
 			return stale_selected == 0 && out.selected_splats <= p_request.splat_budget && out.selected_count <= p_request.node_budget &&
-					out.estimated_records <= record_cap;
+					out.estimated_records <= bootstrap_cap;
 		};
 		auto push_expandable = [&](uint32_t p_node, double p_cost) {
 			if (p_data.nodes[p_node].topology.child_count == 0) { return; }
@@ -357,7 +357,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 				return fail(missing_residency ? BOOTSTRAP_MISSING_RESIDENCY : BOOTSTRAP_INFEASIBLE);
 			}
 			const bool caps_ok = out.selected_splats <= p_request.splat_budget && out.selected_count <= p_request.node_budget &&
-					out.estimated_records <= record_cap;
+					out.estimated_records <= bootstrap_cap;
 			if (!caps_ok) {
 				out.budget_bound = out.bootstrapped = true; // A forced stale expansion (F1) pushed the frontier over a cap.
 			} else if (stale_selected != 0 && !stale(heap[0].node)) {
@@ -444,6 +444,8 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 	} else {
 		enqueue(0);
 	}
+	// Only the mandatory frontier may need more than the refinement target.
+	const double record_cap = kRecordAdmissionFactor * p_request.refinement_record_budget();
 	// ADR 6.4: a stationary stream walks the same priority order regardless
 	// of residency. The first complete bootstrap frontier remains authoritative.
 	// Finish any bootstrap requests before planning beyond that frontier.
@@ -929,7 +931,7 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		const bool available = !p_request.resident || p_request.resident[p_member.node] != 0;
 		return available && !p_data.is_stale(p_member.node) && fade_cover(1.0 - p_t) * p_member.weight >= kFadeMinWeight;
 	};
-	const double record_cap = kRecordAdmissionFactor * p_request.record_budget;
+	const double record_cap = kRecordAdmissionFactor * p_request.refinement_record_budget();
 	uint64_t splats = r_out.selected_splats;
 	uint32_t nodes = live_count;
 	double records = r_out.estimated_records;

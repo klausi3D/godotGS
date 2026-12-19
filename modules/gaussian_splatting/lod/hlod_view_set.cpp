@@ -71,11 +71,12 @@ uint64_t refinement_policy_hash(const ViewSpec &p_spec, double p_local_margin) {
 // (prepare_hlod_frame re-divides the reserve), which changes what the cut can afford, not how it is measured: the
 // refinement stamps are dropped as before, the temporal fade history is kept, so the cut change blends when the new
 // caps leave headroom for it (thread 4676033881 on #1542).
-uint64_t cap_policy_hash(const Caps &p_instance_caps) {
+uint64_t cap_policy_hash(const Caps &p_instance_caps, uint32_t p_refinement_record_limit) {
 	uint64_t h = 0x43415053u;
 	h = mix(h, p_instance_caps.splat_budget);
 	h = mix(h, p_instance_caps.node_budget);
 	h = mix(h, bits_of(p_instance_caps.record_budget));
+	if (p_refinement_record_limit) { h = mix(h, p_refinement_record_limit); }
 	return h;
 }
 // Read the view in the instance frame, so placement, rotation and a
@@ -751,7 +752,7 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 			const SnapshotAsset &asset = p_snapshot.assets[inst.asset_index];
 			InstanceSlot &slot = view.slots.write[i];
 			const uint64_t policy = refinement_policy_hash(*spec, inst.displacement_margin > 0.0 ? slot.displacement_local_margin : 0.0);
-			const uint64_t cap_policy = cap_policy_hash(inst.caps);
+			const uint64_t cap_policy = cap_policy_hash(inst.caps, spec->refinement_record_limit);
 			if (slot.policy != policy) {
 				slot.history.invalidate(); // tau, tile area, margin or fade semantics changed: no old stamp or blend applies.
 			} else if (slot.cap_policy != cap_policy) {
@@ -781,6 +782,7 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 			request.tau_pixels = spec->tau_pixels;
 			request.tile_area = spec->tile_area;
 			request.record_budget = inst.caps.record_budget;
+			request.refinement_record_limit = spec->refinement_record_limit;
 			request.splat_budget = inst.caps.splat_budget;
 			request.node_budget = std::min<uint32_t>(inst.caps.node_budget, slot.node_count);
 			request.page_splats = spec->page_splats;

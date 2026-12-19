@@ -127,6 +127,7 @@ struct ViewSpec {
 	uint64_t page_budget = 0;
 	bool crossfade = false; // CutRequest::crossfade (ADR 6.7) for every instance of this view.
 	uint32_t fade_frames = 0; // CutRequest::fade_frames (S6b) for every instance of this view.
+	uint32_t refinement_record_limit = 0; // CutRequest::refinement_record_limit per instance. Zero disables.
 };
 
 struct ResidencyBudget {

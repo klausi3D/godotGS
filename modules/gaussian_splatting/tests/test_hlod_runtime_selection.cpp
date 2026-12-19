@@ -1938,6 +1938,54 @@ static bool fade_step(gs_hlod_runtime::CutHistory &p_history, const GaussianSpla
 	}
 	return true;
 }
+TEST_CASE("[GaussianSplatting][HLOD] a refinement target preserves mandatory bootstrap but cannot fund extra fades") {
+	GaussianSplatHlodRuntimeData data;
+	parented_tree(data); // The root costs 2, the first split 4, the leaves 16.
+	gs_hlod_runtime::CutHistory history;
+	if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+	auto r = request();
+	r.stationary_stream = true;
+	r.refinement_record_limit = 2;
+	r.record_budget = 2; // The admitted 80% cannot fund even the root.
+	auto cut = history.select(data, r);
+	CHECK(cut.status == gs_hlod_runtime::CutHistory::BOOTSTRAP_INFEASIBLE);
+	CHECK(cut.selected_count == 0);
+	CHECK(cut.record_demand == doctest::Approx(2.0));
+	r.record_budget = 2.5;
+	cut = history.select(data, r);
+	CHECK(cut.status == gs_hlod_runtime::CutHistory::COMPLETE);
+	CHECK(cut.selected_splats == 2);
+	CHECK(cut.estimated_records == doctest::Approx(2.0));
+	// Even a full admission cannot use the extra space for ordinary
+	// refinement or a temporal blend back from a more detailed cut.
+	history.invalidate();
+	r.record_budget = 100;
+	r.refinement_record_limit = 0;
+	r.fade_frames = 4;
+	cut = history.select(data, r);
+	CHECK(cut.selected_splats == 16);
+	r.refinement_record_limit = 2;
+	cut = history.select(data, r);
+	CHECK(cut.status == gs_hlod_runtime::CutHistory::COMPLETE);
+	CHECK(cut.selected_splats == 2);
+	CHECK(cut.first_cap_refused_node == 0);
+	CHECK(cut.fade_extra_splats == 0);
+	CHECK(cut.fade_snapped == 1);
+	// A root over the splat cap needs its cheapest complete child frontier.
+	history.invalidate();
+	data.nodes.write[0].topology.payload_count = 100;
+	r.splat_budget = 16;
+	r.record_budget = 4;
+	cut = history.select(data, r);
+	CHECK(cut.status == gs_hlod_runtime::CutHistory::BOOTSTRAP_INFEASIBLE);
+	CHECK(cut.record_demand == doctest::Approx(4.0));
+	r.record_budget = 5;
+	cut = history.select(data, r);
+	CHECK(cut.status == gs_hlod_runtime::CutHistory::COMPLETE);
+	CHECK(cut.selected_splats == 4);
+	CHECK(cut.selected_count == 2);
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] temporal fade blends a budget-driven switch over fade_frames selections (S6b)") {
 	GaussianSplatHlodRuntimeData data;
 	parented_tree(data);
