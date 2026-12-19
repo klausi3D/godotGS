@@ -179,11 +179,12 @@ BACKLOG_FINGERPRINT = "5d3e7153983f9a8acf4ce93d195660fad6878c9e58c9ac00412c81c1a
 #   #910 -- names the [Importer][RequiresGPU] legacy-thumbnail case explicitly
 #           ("6 unbatched [RequiresGPU] singletons ... and importer"); the
 #           Importer waiver was re-pointed here from #329 by #1165.
-#   #917 -- the GPU Memory Streaming Performance budget waiver.
+# #917 (the GPU Memory Streaming Performance budget waiver) was dropped from the
+# allowlist when that waiver was retired with its test (#1763): nothing cites it.
 # Verified CLOSED at the same time, and therefore deliberately NOT listed:
 #   #329 (closed 2026-07-22, still cited by the Importer waiver until #1165),
 #   #643 (closed 2026-07-25 by PR #776; its waiver is retired by #1165).
-WAIVER_ISSUES_VERIFIED_OPEN = frozenset({910, 917})
+WAIVER_ISSUES_VERIFIED_OPEN = frozenset({910})
 WAIVER_ISSUES_VERIFIED_OPEN_UTC = "2026-11-01T00:00:00Z"
 # The allowlist only answers "was this open when a human last looked". Bound how
 # stale that answer may get; same horizon as the quarantine manifest's guard.
@@ -532,6 +533,29 @@ def _batch_membership(tests, batches):
     return runs, excluded
 
 
+ROUTE_BUDGET_BATCH = "RouteBudgetSceneTree"
+ROUTE_BUDGET_SUBJECT = "] route budget:"
+
+
+def route_budget_partition_failures(names, batches, required) -> list[str]:
+    """#1716: every "route budget:" case runs in RouteBudgetSceneTree and nowhere else, and nothing else runs there.
+
+    The batch was split from WorldSceneTree, whose filter still matches a new case written without the [RouteBudget] tag.
+    """
+    runs, _ = _batch_membership([{"name": n} for n in names], batches)
+    subject = [n for n in names if ROUTE_BUDGET_SUBJECT in n]
+    failures = [] if subject else ['no "route budget:" case found: nothing was checked']
+    if ROUTE_BUDGET_BATCH not in required:
+        failures.append(f"{ROUTE_BUDGET_BATCH} is not a required batch")
+    for name in subject:
+        if runs.get(name, []) != [ROUTE_BUDGET_BATCH]:
+            failures.append(f"runs in {runs.get(name, [])}, not only in {ROUTE_BUDGET_BATCH}: {name}")
+    for name in names:
+        if ROUTE_BUDGET_BATCH in runs.get(name, []) and ROUTE_BUDGET_SUBJECT not in name:
+            failures.append(f'runs in {ROUTE_BUDGET_BATCH} without "route budget:": {name}')
+    return failures
+
+
 class GpuHarnessDeferredContractTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tests = _corpus()
@@ -601,6 +625,35 @@ class GpuHarnessDeferredContractTests(unittest.TestCase):
             "and lower BACKLOG_MAX_ENTRIES to match. If you ADDED entries, stop: put the test\n"
             "in a batch instead.",
         )
+
+    def test_route_budget_cases_run_in_their_own_batch_only(self):
+        names = [t["name"] for t in self.tests]
+        required = _load("gs_harness_contract_required", HARNESS_PATH).REQUIRED_BATCHES
+        self.assertEqual(route_budget_partition_failures(names, self.batches, required), [])
+        # Red for a case without the tag, for one that two filters match, for a foreign case, and for an empty check.
+        case = next(n for n in names if ROUTE_BUDGET_SUBJECT in n)
+        rest = [n for n in names if n != case]
+        for label, broken, said in (
+            ("tag missing", rest + [case.replace("[RouteBudget]", "")], "runs in ['WorldSceneTree']"),
+            ("matched twice", rest + [case.replace("[HLOD]", "[HLOD][World][SceneTree][RequiresGPU]")],
+             "runs in ['WorldSceneTree', 'RouteBudgetSceneTree']"),
+            ("foreign case", names + [case.replace("route budget:", "other:")], "without \"route budget:\""),
+            ("nothing to check", [n for n in names if ROUTE_BUDGET_SUBJECT not in n], "nothing was checked"),
+        ):
+            with self.subTest(label):
+                failures = route_budget_partition_failures(broken, self.batches, required)
+                self.assertEqual(len(failures), 1, failures)
+                self.assertIn(said, failures[0])
+        not_required = route_budget_partition_failures(names, self.batches, required - {ROUTE_BUDGET_BATCH})
+        self.assertEqual(not_required, [f"{ROUTE_BUDGET_BATCH} is not a required batch"])
+
+    def test_split_world_batches_cannot_shrink_unnoticed(self):
+        """#1716: the manifest's minimum is the batch's real size, so a lost case fails either of the two batches."""
+        minimum = {b["name"]: b["minimum_test_cases"]
+                   for b in self.manifest["gpu_harness_policy"]["required_batches"]}
+        for batch in ("WorldSceneTree", ROUTE_BUDGET_BATCH):
+            with self.subTest(batch):
+                self.assertEqual(minimum.get(batch), sum(batch in ran for ran in self.runs.values()))
 
     def test_unbatched_backlog_is_a_ratchet(self):
         """The backlog may only shrink: entries that now run must be removed."""
@@ -804,7 +857,7 @@ class GpuHarnessWaiverLivenessTests(unittest.TestCase):
     def _waiver(self, **overrides: Any) -> dict[str, Any]:
         waiver = {
             "test_name": "[TileRenderer][RequiresGPU] Example",
-            "issue_url": "https://github.com/klausi3D/godotGS/issues/917",
+            "issue_url": "https://github.com/klausi3D/godotGS/issues/910",
             "expires_utc": "2026-10-31T00:00:00Z",
         }
         waiver.update(overrides)
@@ -813,8 +866,10 @@ class GpuHarnessWaiverLivenessTests(unittest.TestCase):
     def test_every_shipped_waiver_is_live(self):
         """The real manifest at the real current time -- this is the guard."""
         now = datetime.now(timezone.utc)
+        # #1763 retired the last waiver (#917, with its test). An empty list is the real state
+        # now, and the liveness rule still applies to any waiver added later; the excludes and
+        # waivers bijection test keeps an exclude from existing without one.
         waivers = _manifest().get("deferred_requires_gpu_waivers", [])
-        self.assertTrue(waivers, "no waivers to check; if all were retired, drop this assertion")
         problems = [p for w in waivers for p in waiver_liveness_problems(w, now)]
         self.assertEqual(problems, [], "\n".join(problems))
 

@@ -20,7 +20,6 @@
 #include "gaussian_splat_manager.h"
 #include "../renderer/gaussian_gpu_layout.h"
 #include "../logger/gs_debug_trace.h"
-#include "../renderer/gpu_memory_stream.h"
 #include "../renderer/gpu_debug_utils.h"
 #include "../renderer/quantization_config.h"
 #include "../logger/gs_logger.h"
@@ -603,7 +602,6 @@ bool GaussianStreamingSystem::_try_grow_persistent_buffer_for_atlas_pressure(uin
 
 void GaussianStreamingSystem::_bind_methods() {
     ClassDB::bind_method(D_METHOD("initialize", "data"), &GaussianStreamingSystem::initialize);
-    ClassDB::bind_method(D_METHOD("attach_memory_stream", "stream"), &GaussianStreamingSystem::attach_memory_stream);
     ClassDB::bind_method(D_METHOD("update_streaming", "camera_pos", "projection", "frame_delta_seconds"),
             &GaussianStreamingSystem::update_streaming, DEFVAL(-1.0f));
     ClassDB::bind_method(D_METHOD("begin_residency_requests"), &GaussianStreamingSystem::begin_residency_requests);
@@ -621,7 +619,6 @@ void GaussianStreamingSystem::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_loaded_chunks"), &GaussianStreamingSystem::get_loaded_chunks);
     // LocalVector is an internal container and not exposed to the scripting API,
     // so we intentionally avoid binding get_visible_indices() here.
-    ClassDB::bind_method(D_METHOD("get_task_debug_state"), &GaussianStreamingSystem::get_task_debug_state);
     ClassDB::bind_method(D_METHOD("get_streaming_analytics"), &GaussianStreamingSystem::get_streaming_analytics);
 
     // Chunk frustum culling configuration
@@ -1103,13 +1100,6 @@ void GaussianStreamingSystem::update_primary_asset_data(Ref<::GaussianData> p_da
     global_atlas_registry.mark_asset_registry_dirty();
 }
 
-void GaussianStreamingSystem::attach_memory_stream(const Ref<GaussianMemoryStream> &p_stream) {
-    memory_stream_proxy = p_stream;
-    {
-        MutexLock analytics_lock(analytics_frame_mutex);
-        analytics_frame.reset();
-    }
-}
 
 void GaussianStreamingSystem::set_config_overrides(const ConfigOverrides &p_overrides) {
     config_overrides = p_overrides;
@@ -4543,9 +4533,6 @@ void GaussianStreamingSystem::begin_frame() {
     _reset_per_frame_counters();
     per_frame_counters_reset_for_streaming_update = true;
     _process_upload_retirements();
-    if (memory_stream_proxy.is_valid()) {
-        memory_stream_proxy->begin_frame(frame.frame_number);
-    }
 }
 
 RID GaussianStreamingSystem::get_frame_buffer() const {

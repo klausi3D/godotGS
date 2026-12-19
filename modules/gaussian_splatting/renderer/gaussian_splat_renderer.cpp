@@ -65,7 +65,6 @@ using GaussianSplatting::ScopedGpuMarker;
 #include "../interfaces/gpu_sorting_pipeline.h"
 #include "../interfaces/overflow_auto_tuner.h"
 #include "gpu_buffer_raii.h"
-#include "gpu_memory_stream.h"
 #include "gpu_sorter.h"
 #include "gaussian_gpu_layout.h"
 #include "rendering_diagnostics.h"
@@ -1984,7 +1983,7 @@ void GaussianSplatRenderer::publish_hlod_shadow_rows_snapshot() {
     snapshot.observed_server_frame = gs_live_rasterizer() ? gs_live_rasterizer()->get_frame_number() : 0;
     snapshot.synced_server_frame = state.hlod_shadow_rows_server_frame;
     snapshot.generation = state.hlod_shadow_rows_generation;
-    snapshot.entry_renderer_frame = state.hlod_instance_view_frame;
+    snapshot.entry_renderer_frame = state.hlod_instance_view_frame.value();
     snapshot.entered = state.hlod_shadow_rows_entered_this_frame_not_cast;
     snapshot.current = hlod_shadow_rows_latched() && state.hlod_shadow_rows_refusal == gs_shadow_caster::Refusal::NONE;
     snapshot.refusal = snapshot.current ? gs_shadow_caster::Refusal::NONE :
@@ -2004,6 +2003,11 @@ void GaussianSplatRenderer::note_hlod_shadow_rows_contract_refusal(const String 
     // Once per RS frame: the first refusal stamps the frame, and the nested and outer publishers repeat it after that.
     if (hlod_shadow_colour_refused()) { return; }
     ++state.hlod_shadow_rows_contract_refusals;
+    // #1714: what made the publication change the contract can be known to the publication alone (the grid a larger view
+    // needs). The next latch would pass over it again and the world stayed dark for good.
+    state.hlod_shadow_rows_give_way = true;
+    state.hlod_shadow_rows_give_way_view = state.hlod_requested_view_size;
+    state.hlod_shadow_rows_give_way_frame = UINT64_MAX;
     String detail = p_site;
     if (!state.has_hlod_prepared_bundle()) {
         detail += ":no_prepared_bundle";
@@ -2052,6 +2056,20 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     // #1545 forcing control, a runtime switch: latch over a pending rebuild, as before the fix.
     commit_before_latch = !(OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_SHADOW_LATCH_BEFORE_COMMIT") == "1");
 #endif
+    // A publication could not change the contract over latched rows (hlod_shadow_rows_give_way): this frame's can. The request
+    // ends with that frame, whether or not the view that asked was drawn in it.
+    if (state.hlod_shadow_rows_give_way_frame != UINT64_MAX && state.hlod_shadow_rows_give_way_frame != live_server_frame()) {
+        state.hlod_shadow_rows_give_way = false;
+    }
+    if (commit_before_latch && state.has_hlod_prepared_bundle() && state.hlod_shadow_rows_give_way) {
+        ++state.hlod_shadow_rows_commit_pending_refusals;
+        state.hlod_shadow_rows_give_way_frame = live_server_frame();
+        if (state.hlod_shadow_rows_gave_way_frame != live_server_frame()) {
+            state.hlod_shadow_rows_gave_way_frame = live_server_frame();
+            ++state.hlod_shadow_rows_gave_way_frames;
+        }
+        return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
+    }
     if (commit_before_latch && state.has_hlod_prepared_bundle() &&
             hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY) {
         ++state.hlod_shadow_rows_commit_pending_refusals;

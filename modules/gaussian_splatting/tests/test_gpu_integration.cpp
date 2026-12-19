@@ -1,9 +1,7 @@
 #include "test_gpu_integration.h"
 #include "../renderer/gpu_sorter.h"
-#include "../renderer/gpu_memory_stream.h"
 #include "../renderer/tile_renderer.h"
 #include "../renderer/gaussian_splat_renderer.h"
-#include "../renderer/gpu_buffer_manager.h"
 #include "../interfaces/output_compositor.h"
 #include "../interfaces/render_device_manager.h"
 #include "../core/gaussian_data.h"
@@ -35,7 +33,6 @@ void TestGPUIntegration::_bind_methods() {
     ClassDB::bind_method(D_METHOD("cleanup"), &TestGPUIntegration::cleanup);
     ClassDB::bind_method(D_METHOD("run_all_tests"), &TestGPUIntegration::run_all_tests);
     ClassDB::bind_method(D_METHOD("test_radix_sort"), &TestGPUIntegration::test_radix_sort);
-    ClassDB::bind_method(D_METHOD("test_memory_stream"), &TestGPUIntegration::test_memory_stream);
     ClassDB::bind_method(D_METHOD("test_tile_renderer_smoke"), &TestGPUIntegration::test_tile_renderer_smoke);
     ClassDB::bind_method(D_METHOD("test_resolve_debug_toggles"), &TestGPUIntegration::test_resolve_debug_toggles);
 }
@@ -89,12 +86,10 @@ void TestGPUIntegration::run_all_tests() {
 
     // Run individual tests
     test_radix_sort();
-    test_memory_stream();
     test_tile_renderer_smoke();
     test_resolve_debug_toggles();
     test_buffer_ownership();
     test_performance_metrics();
-    test_buffer_manager_integration();
 
     print_line("\n=== GPU Integration Tests Complete ===\n");
     print_summary();
@@ -178,81 +173,6 @@ void TestGPUIntegration::test_radix_sort() {
 
     sorter->shutdown();
 }
-
-void TestGPUIntegration::test_memory_stream() {
-    print_line("\n--- Testing Memory Stream (Triple buffering) ---");
-
-    GaussianMemoryStream stream;
-    Error err = stream.initialize(rd, 100000, 64);
-
-    if (err != OK) {
-        print_line("[ERROR] Failed to initialize memory stream");
-        return;
-    }
-
-    // Test triple buffer cycling
-    print_line("[INFO] Testing triple buffer rotation...");
-
-    LocalVector<Gaussian> test_data;
-    test_data.resize(1000);
-
-    // Fill with test pattern
-    for (int i = 0; i < 1000; i++) {
-        test_data[i].position = Vector3(i, i, i);
-        test_data[i].scale = Vector3(1, 1, 1);
-    }
-
-    // Simulate multiple frames
-    for (int frame = 0; frame < 10; frame++) {
-        stream.begin_frame(frame);
-
-        // Stream data
-        err = stream.stream_gaussians_async(test_data, 0, 1000);
-        if (err != OK) {
-            print_line(vformat("  Frame %d: Streaming failed (buffers busy?)", frame));
-        }
-
-        // Get current buffer
-        RID buffer = stream.get_current_gpu_buffer();
-        if (buffer.is_valid()) {
-            print_line(vformat("  Frame %d: Using buffer (valid)", frame));
-        } else {
-            print_line(vformat("  Frame %d: No buffer available", frame));
-        }
-
-        // Swap for next frame
-        stream.swap_buffers();
-        stream.end_frame();
-    }
-
-    // Get statistics from StreamingStats
-    StreamingStats stats = stream.get_stats();
-
-    // Compute stall rate from statistics
-    float stall_rate = (stats.total_frames > 0) ?
-        (float)stats.stalls / (float)stats.total_frames * 100.0f : 0.0f;
-    print_line(vformat("[METRICS] Stall rate: %.1f%% (target <5%%)", stall_rate));
-
-    // Test memory pool effectiveness
-    print_line("\n[INFO] Testing hybrid memory pool...");
-    print_line(vformat("  Pool hits: %d, misses: %d", stats.pool_hits, stats.pool_misses));
-
-    float hit_rate = (stats.pool_hits + stats.pool_misses > 0) ?
-        (float)stats.pool_hits / (float)(stats.pool_hits + stats.pool_misses) * 100.0f : 0.0f;
-    print_line(vformat("  Hit rate: %.1f%%", hit_rate));
-
-    // Report additional metrics from StreamingStats
-    print_line(vformat("  Peak memory: %.1f MB", stats.peak_memory_mb));
-    print_line(vformat("  Avg upload time: %.2f ms", stats.avg_upload_time_ms));
-
-    if (stall_rate > 5.0f) {
-        print_line("[WARNING] Stall rate exceeds 5% target - triple buffering may not be optimal");
-    }
-
-    print_line("[FACT] Triple buffering implemented to minimize GPU stalls");
-    print_line("[FACT] Hybrid pool tracks fragmentation for diagnostics");
-}
-
 
 void TestGPUIntegration::test_tile_renderer_smoke() {
     print_line("\n--- Testing Tile Renderer (SMOKE TEST) ---");
@@ -425,17 +345,6 @@ void TestGPUIntegration::test_buffer_ownership() {
     rd->set_resource_name(direct.buffer, "GS_Test_BufferOwnership_Direct");
     trackers.push_back(direct);
 
-    // Buffer through memory stream
-    GaussianMemoryStream stream;
-    stream.initialize(rd, 1000, 4);
-    RID stream_buffer = stream.get_current_gpu_buffer();
-    if (stream_buffer.is_valid()) {
-        BufferTracker stream_tracker;
-        stream_tracker.name = "Stream Buffer";
-        stream_tracker.buffer = stream_buffer;
-        trackers.push_back(stream_tracker);
-    }
-
     // Buffer through sorter
     SortKeyConfig key_cfg = SortKeyConfig::from_settings();
     Ref<IGPUSorter> sorter = GPUSorterFactory::create_sorter(
@@ -465,9 +374,6 @@ void TestGPUIntegration::test_buffer_ownership() {
         sorter->shutdown();
         sorter.unref();
     }
-
-    // Clean up stream
-    stream.shutdown();
 
     // Free remaining buffers
     for (BufferTracker &tracker : trackers) {
@@ -666,180 +572,15 @@ void TestGPUIntegration::test_performance_metrics() {
     rd->free(keys_buffer);
     rd->free(values_buffer);
 
-    // Memory stream metrics
-    GaussianMemoryStream stream;
-    stream.initialize(rd, 10000, 32);
-
-    for (int i = 0; i < 5; i++) {
-        stream.begin_frame(i);
-        stream.end_frame();
-    }
-
-    const StreamingStats stream_stats = stream.get_stats();
-    ERR_FAIL_COND_MSG(stream_stats.total_frames < 5, "Expected at least 5 streamed frames in performance metrics test");
-    ERR_FAIL_COND_MSG(stream_stats.stalls > stream_stats.total_frames, "Streaming stalls exceeded total frame count");
-    const float stall_percentage = stream_stats.total_frames > 0
-            ? (float(stream_stats.stalls) * 100.0f) / float(stream_stats.total_frames)
-            : 0.0f;
-    print_line(vformat("  Memory: %.1f%% efficiency",
-                      stream.get_memory_efficiency() * 100));
-    print_line(vformat("  Streaming stalls: %d / %d (%.1f%%)",
-                      stream_stats.stalls, stream_stats.total_frames, stall_percentage));
-
     print_line("\n[FACT] Metrics collection integrated into all components");
     print_line("[FACT] GPU timestamps used when available");
-}
-
-void TestGPUIntegration::test_buffer_manager_integration() {
-    print_line("\n--- Testing GPUBufferManager Integration (Issue #123) ---");
-
-    if (!rd) {
-        print_line("[ERROR] RenderingDevice not available");
-        return;
-    }
-
-    // Test GPUBufferManager initialization and upload
-    Ref<GPUBufferManager> buffer_manager;
-    buffer_manager.instantiate();
-
-    const uint32_t test_capacity = 1000;
-    Error init_err = buffer_manager->initialize(rd, test_capacity);
-    if (init_err != OK) {
-        print_line(vformat("[ERROR] Failed to initialize GPUBufferManager: %d", init_err));
-        return;
-    }
-
-    print_line(vformat("[PASS] GPUBufferManager initialized for %d gaussians", test_capacity));
-    print_line(vformat("  Memory allocated: %.2f MB", buffer_manager->get_memory_usage_mb()));
-
-    // Create test gaussian data using the actual GaussianData API
-    // GaussianData uses get_gaussians()/set_gaussians() with LocalVector<Gaussian>,
-    // not separate arrays for positions, colors, etc.
-    Ref<::GaussianData> test_data;
-    test_data.instantiate();
-
-    const uint32_t splat_count = 500;
-
-    // Fill with test data using the correct API
-    std::random_device rd_device;
-    std::mt19937 gen(rd_device());
-    std::uniform_real_distribution<float> pos_dist(-5.0f, 5.0f);
-    std::uniform_real_distribution<float> color_dist(0.0f, 1.0f);
-    std::uniform_real_distribution<float> scale_dist(0.1f, 1.0f);
-
-    Vector<Gaussian> test_gaussians;
-    test_gaussians.resize(splat_count);
-    for (uint32_t i = 0; i < splat_count; i++) {
-        Gaussian &g = test_gaussians.write[i];
-        g.position = Vector3(pos_dist(gen), pos_dist(gen), pos_dist(gen));
-        g.sh_dc = Color(color_dist(gen), color_dist(gen), color_dist(gen), 1.0f);
-        g.scale = Vector3(scale_dist(gen), scale_dist(gen), scale_dist(gen));
-        g.rotation = Quaternion(); // Identity for simplicity
-        g.opacity = color_dist(gen);
-        g.normal = Vector3(0, 0, 1);
-        g.area = g.scale.x * g.scale.y;
-        g.sh_1[0] = Vector3();
-        g.sh_1[1] = Vector3();
-        g.sh_1[2] = Vector3();
-        g.brush_axes = Vector2(1.0f, 1.0f);
-        g.stroke_age = 0.0f;
-        g.painterly_meta = gaussian_pack_painterly_meta(0);
-    }
-    test_data->set_gaussians(test_gaussians);
-
-    // Test data upload
-    uint64_t upload_start = OS::get_singleton()->get_ticks_usec();
-    Error upload_err = buffer_manager->upload_gaussian_data(test_data);
-    uint64_t upload_end = OS::get_singleton()->get_ticks_usec();
-
-    if (upload_err != OK) {
-        print_line(vformat("[ERROR] Failed to upload gaussian data: %d", upload_err));
-        return;
-    }
-
-    float upload_time_ms = (upload_end - upload_start) / 1000.0f;
-    print_line(vformat("[PASS] Uploaded %d gaussians in %.2f ms", splat_count, upload_time_ms));
-    print_line(vformat("  Buffer count: %d/%d", buffer_manager->get_gaussian_count(), buffer_manager->get_buffer_capacity()));
-
-    // Test buffer access
-    RID gaussian_buffer = buffer_manager->get_gaussian_buffer();
-    RID sort_key_buffer = buffer_manager->get_sort_key_buffer();
-    RID indices_buffer = buffer_manager->get_sorted_indices_buffer();
-
-    if (!gaussian_buffer.is_valid() || !sort_key_buffer.is_valid() || !indices_buffer.is_valid()) {
-        print_line("[ERROR] Invalid buffer RIDs returned");
-        return;
-    }
-
-    print_line("[PASS] All buffer RIDs valid and accessible");
-
-    // Test integration with RadixSort
-    SortKeyConfig key_cfg = SortKeyConfig::from_settings();
-    Ref<IGPUSorter> sorter = GPUSorterFactory::create_sorter(
-        GPUSorterFactory::ALGORITHM_RADIX, rd, test_capacity, key_cfg);
-
-    if (sorter.is_valid()) {
-        // Create depth keys for sorting test
-        Vector<uint8_t> keys_data;
-        Vector<uint8_t> indices_data;
-        keys_data.resize(splat_count * sizeof(float));
-        indices_data.resize(splat_count * sizeof(uint32_t));
-
-        float *keys = reinterpret_cast<float *>(keys_data.ptrw());
-        uint32_t *indices = reinterpret_cast<uint32_t *>(indices_data.ptrw());
-
-        // Generate random depth values
-        std::uniform_real_distribution<float> depth_dist(0.0f, 100.0f);
-        for (uint32_t i = 0; i < splat_count; i++) {
-            keys[i] = depth_dist(gen);
-            indices[i] = i;
-        }
-
-        rd->buffer_update(sort_key_buffer, 0, keys_data.size(), keys_data.ptr());
-        rd->buffer_update(indices_buffer, 0, indices_data.size(), indices_data.ptr());
-        rd->submit();
-        rd->sync();
-
-        uint64_t sort_start = OS::get_singleton()->get_ticks_usec();
-        Error sort_err = sorter->sort(sort_key_buffer, indices_buffer, splat_count);
-        uint64_t sort_end = OS::get_singleton()->get_ticks_usec();
-
-        if (sort_err == OK) {
-            float sort_time_ms = (sort_end - sort_start) / 1000.0f;
-            print_line(vformat("[PASS] RadixSort integration successful (%.2f ms)", sort_time_ms));
-        } else {
-            print_line(vformat("[WARN] RadixSort failed: %d", sort_err));
-        }
-    } else {
-        print_line("[WARN] GPU sorter not available for integration test");
-    }
-
-    // Test double buffering
-    buffer_manager->begin_frame();
-    buffer_manager->swap_buffers();
-    buffer_manager->end_frame();
-
-    RID gaussian_buffer_swapped = buffer_manager->get_gaussian_buffer();
-
-    if (gaussian_buffer_swapped != gaussian_buffer) {
-        print_line("[PASS] Double buffering works - buffers swapped");
-    } else {
-        print_line("[WARN] Double buffering may not be working correctly");
-    }
-
-    print_line("\n[FACT] GPUBufferManager provides double-buffered storage");
-    print_line("[FACT] Integration with RadixSort validated");
-    print_line("[FACT] Upload performance metrics collected");
-    print_line("[FACT] Ready for TileRenderer integration");
 }
 
 void TestGPUIntegration::print_summary() {
     print_line("\n=== VALIDATION SUMMARY ===");
     print_line("\nWORKING:");
     print_line("  ✓ Radix sort GPU implementation");
-    print_line("  ✓ Triple-buffered memory streaming");
     print_line("  ✓ GPU timestamp metrics (device-dependent)");
-    print_line("  ✓ Memory pool with fragmentation tracking");
     print_line("  ✓ Buffer lifecycle management");
 
     print_line("\nLIMITATIONS:");
@@ -848,7 +589,6 @@ void TestGPUIntegration::print_summary() {
 
     print_line("\nPERFORMANCE:");
     print_line("  • Radix sort: O(n) complexity");
-    print_line("  • Memory stalls: Target <5% with triple buffering");
 
     print_line("\nRECOMMENDATIONS:");
     print_line("  1. Profile radix kernels for bandwidth/occupancy");

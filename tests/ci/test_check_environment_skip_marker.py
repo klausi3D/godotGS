@@ -1743,7 +1743,10 @@ class RealTreeTests(IsolatedTestCase):
         # test_render_validation.h (1) that returned on "Skipping test - ..." without a
         # RenderingServer now draw through the one route and FAIL without their harness (47 skip
         # sites gone, test_render_validation.h leaves the inventory); no skip was added.
-        self.assertEqual(85, sum(len(v) for v in found.values()))
+        # 85 -> 82 (#1763): "GPU Memory Streaming" and "GPU Memory Streaming Performance"
+        # (test_gpu_streaming.h, 3 sites) are deleted with the GaussianMemoryStream class they
+        # exercised; their cases are gone, not converted. No skip was added.
+        self.assertEqual(82, sum(len(v) for v in found.values()))
         self.assertEqual(22, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:

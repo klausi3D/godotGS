@@ -1,11 +1,11 @@
 /**
  * tile_render_order.cpp — #1544: total order of the overlap (tile) sort.
  *
- * The overlap sort key is (tile, depth, tie) with a tie of at most 16 low bits of global_idx, and EMIT
+ * The overlap sort key is (tile, depth, tie) with a tie of at most 16 low bits of rank or identity, and EMIT
  * takes each record's slot from atomicAdd, so records of one tile whose full keys are equal leave the
  * sort in emit order, which varies from frame to frame. Pass 4 of tile_prefix_scan.glsl is recorded
  * into the overlap sort's own compute list (IGPUSorter post-sort recorder) and orders every run of
- * equal keys by global_idx. See tile_order_contract.h.
+ * equal keys by full identity on omitted-presort frames, or by rank otherwise. See tile_order_contract.h.
  */
 
 #include "tile_renderer.h"
@@ -22,6 +22,11 @@
 
 bool TileRenderer::_record_tile_order_pass(RenderingDevice *p_device, RD::ComputeListID p_compute_list) {
 	debug_stats.tile_order_pass_recorded = false;
+#ifdef TESTS_ENABLED
+	if (GSTileOrderTestControl::refuse_order_pass.load()) {
+		return false;
+	}
+#endif
 	if (!p_device || p_compute_list == RD::INVALID_ID) {
 		return false;
 	}
@@ -54,6 +59,13 @@ bool TileRenderer::_record_tile_order_pass(RenderingDevice *p_device, RD::Comput
 		uniforms.push_back(count_uniform);
 	}
 	bind(3, debug_stats.tile_order_stats_buffer);
+	if (instance_pipeline_buffers.presort_omitted) {
+		if (!instance_pipeline_buffers.depth_sort_keys.is_valid() || !instance_pipeline_buffers.splat_ref_buffer.is_valid()) {
+			return false;
+		}
+		bind(4, instance_pipeline_buffers.depth_sort_keys);
+		bind(5, instance_pipeline_buffers.splat_ref_buffer);
+	}
 	const RID uniform_set = p_device->uniform_set_create(uniforms, shader, 0);
 	if (!uniform_set.is_valid()) {
 		ERR_PRINT_ONCE("[TileRenderer] #1544: failed to create the total-order pass uniform set");

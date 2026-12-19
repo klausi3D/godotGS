@@ -1802,6 +1802,8 @@ struct RenderPipelineStages::SortStage {
 			if (sorting_pipeline) {
 				if (input_domain_chunk) {
 					GPUSortingPipeline::InstancePipelineInputs instance_inputs;
+					const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+					instance_inputs.tile_sort_key_bits = tile.is_valid() ? tile->get_hlod_overlap_sort_key_bits() : 32u;
 					instance_inputs.atlas_gaussian_buffer = buffers.atlas_gaussian_buffer;
 					instance_inputs.atlas_record_count = buffers.atlas_gaussian_count;
 					instance_inputs.quantization_buffer = buffers.quantization_required ? buffers.quantization_buffer : RID();
@@ -1858,6 +1860,7 @@ struct RenderPipelineStages::SortStage {
 			r_output.did_sort = true;
 			r_output.sorted_count = summary.sorted_count;
 			r_output.sort_time_ms = summary.sort_time_ms;
+			r_output.presort_omitted = summary.presort_omitted;
 			r_output.input_domain = summary.input_domain;
 			r_output.output_domain = summary.output_domain;
 			const GaussianSplatRenderer::IndexDomain expected_output_domain = input_domain_chunk
@@ -2461,6 +2464,9 @@ Error RenderPipelineStages::RasterStage::render_tile_fallback(const Size2i &p_vi
         render_params.hlod_content_generation = instance_buffers.hlod_content_generation;
         render_params.hlod_origin_revision = instance_buffers.hlod_origin_revision;
 		render_params.splat_ref_buffer = instance_buffers.splat_ref_buffer;
+		render_params.depth_sort_keys = instance_buffers.sort_key_buffer;
+		const GPUSortingPipeline *sorting = subsystem_state.sorting_pipeline.ptr();
+		render_params.presort_omitted = sorting && sorting->get_depth_sort_report().state == GaussianSplatting::SortStabilityState::OMITTED;
 		render_params.chunk_meta_buffer = instance_buffers.chunk_meta_buffer;
 		render_params.quantization_buffer = instance_buffers.quantization_required ? instance_buffers.quantization_buffer : RID();
 		render_params.instance_indirect_count_buffer = instance_buffers.instance_count_buffer;

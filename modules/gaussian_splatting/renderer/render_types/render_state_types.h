@@ -68,6 +68,7 @@ struct CullStageOutput {
 struct SortStageSummary {
 	uint32_t sorted_count = 0;
 	float sort_time_ms = 0.0f;
+	bool presort_omitted = false; // #1180: the stage ran without its depth pre-sort; sort_time_ms is 0 by design
 	bool did_execute = false;
 	IndexDomain input_domain = IndexDomain::UNKNOWN;
 	IndexDomain output_domain = IndexDomain::UNKNOWN;

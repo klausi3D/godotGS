@@ -1350,8 +1350,10 @@ int GaussianSplattingPerformanceMonitors::_get_lod_quality_degradation_active() 
 // ============================================================================
 // GPU Memory Stream Monitor Getters (Phase 2)
 // ============================================================================
-// The renderer owns no GaussianMemoryStream (#1637). The monitor names stay registered for tools that read them; what only
-// that ring could measure is -1 (not available), never 0.
+// The standalone memory-stream class these monitors were named after was never created by the renderer (#1637) and
+// has been removed (#1763). The monitor names stay registered for the overlay and tools that read them.
+// memory_stream_total_bytes_uploaded_mb reports the real persistent-atlas upload figure; the other eight measured
+// only that removed ring buffer and are permanently unavailable: they return -1 (not available), never 0.
 
 float GaussianSplattingPerformanceMonitors::_get_memory_stream_total_bytes_uploaded_mb() const {
     // Retained monitor name: production uploads belong to the persistent atlas.
@@ -1359,8 +1361,8 @@ float GaussianSplattingPerformanceMonitors::_get_memory_stream_total_bytes_uploa
 }
 
 float GaussianSplattingPerformanceMonitors::_get_memory_stream_total_bytes_downloaded_mb() const {
-    // Eviction releases residency; it is not a GPU-to-CPU download. The renderer
-    // does not own a standalone memory stream and has no download measurement.
+    // Eviction releases residency; it is not a GPU-to-CPU download. There is no
+    // download measurement (#1763).
     return -1.0f;
 }
 

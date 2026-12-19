@@ -14,8 +14,8 @@ ownership rules below are mandatory and recur in CI guards.
 - Every RID/buffer/uniform-set freed on teardown must also be freed on **every
   early-return and failure path**. The repo's lifetime-accounting guards exist
   because partial init used to leak — see `docs/architecture/renderer-lifetime-ownership.md`.
-- Prefer the existing managers (e.g. the GPU buffer manager) over ad-hoc resource
-  handles. New long-lived GPU state must have a documented free path.
+- Prefer the existing owners (e.g. the renderer's resource state and its deferred
+  deletion queue) over ad-hoc resource handles. New long-lived GPU state must have a documented free path.
 
 ## Threading and locking
 

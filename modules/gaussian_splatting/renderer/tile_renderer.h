@@ -155,6 +155,10 @@ public:
         return uint64_t(projection_buffers.projection_buffer_size) + subpixel_history_buffers.subpixel_history_size +
                 subpixel_visibility_buffers.subpixel_visibility_size + sh_cache_buffers.sh_color_cache_size;
     }
+    // The projection buffer's part of it. A grid resize keeps it (_ensure_resources).
+    uint64_t get_hlod_projection_live_bytes() const {
+        return projection_buffers.projection_buffer.is_valid() ? uint64_t(projection_buffers.projection_buffer_size) : 0u;
+    }
     uint64_t get_region_override_neutral_bytes() const { return neutral_region_overrides.bytes(); }
     uint32_t get_allocated_overlap_capacity() const { return _get_effective_overlap_capacity(); }
     bool prepare_hlod_scratch(const RenderParams &p_params, uint64_t p_headroom);
@@ -169,9 +173,12 @@ public:
     // Review P-H1 (PR #1677 round 1): the part of get_hlod_scratch_reservation()'s r_fixed_bytes this renderer would newly
     // allocate. A fixed buffer already held live at the size it needs is in the route's measurement (HLOD_SCRATCH) and is not
     // allocated again, so a page budget that also reserved it counted it twice. A buffer that grows is a full new allocation
-    // next to the old one (which retires and stays measured): it keeps its full size here. `p_unpacked` says the next frame
-    // keeps the unpacked projection layout (more than 65535 atlas records); otherwise a layout change reallocates it.
-    uint64_t get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_unpacked) const;
+    // next to the old one (which retires and stays measured): it keeps its full size here. `p_may_pack` says the next frame may
+    // ask for the packed projection layout (hlod_scratch_packs at the smallest pool); that change reallocates the buffer (#1716).
+    uint64_t get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_may_pack) const;
+    // Whether a frame of `p_records` atlas records draws with the packed projection layout (16-bit indices). The one rule: the
+    // frame's scratch is planned with it (_plan_hlod_scratch) and a page budget reserves for it.
+    static bool hlod_scratch_packs(bool p_requested, uint64_t p_records) { return p_requested && p_records <= UINT16_MAX; }
     // Why the last render() refused an HLOD-relative frame (empty when it did not refuse one).
     const String &get_last_hlod_refusal() const { return last_hlod_refusal; }
     // Streamed and V4 paged HLOD worlds never run a canonical frame after startup, so nothing else resizes the tile grid for them.
@@ -218,6 +225,11 @@ public:
     // HLOD frames never grow it themselves. Returns true only when the storage now holds the demand; a refused or failed
     // growth keeps the overflow pending (Codex F3).
     bool grow_hlod_overlap_storage(uint64_t p_headroom);
+    // #1709: the same measured-overflow request without growing (0: none pending, or the storage already holds it), and its
+    // settlement once the route's single growth of the frame ran. The route grows the storage once per frame, to the largest
+    // of this request and its own demands.
+    uint32_t get_hlod_overlap_overflow_request() const;
+    void settle_hlod_overlap_overflow();
     // What ensure_hlod_overlap_capacity did. Only GREW changed the storage to hold the request.
     enum class HlodOverlapGrowth : uint8_t {
         HELD, // A usable storage already holds the request: nothing was allocated.
@@ -407,6 +419,7 @@ public:
     // GS-GAME-1 C1 (ADR §7 C1): the amortized SH colour cache the EMIT pass reads and writes, one R11G11B10 word
     // per atlas record, and what the last uploaded binning parameters told that pass (sh_config).
     RID _test_sh_color_cache() const { return sh_cache_buffers.sh_color_cache; }
+    RID _test_projection_buffer() const { return projection_buffers.projection_buffer; }
     uint32_t _test_sh_color_cache_size() const { return sh_cache_buffers.sh_color_cache_size; }
     struct TestSHFrame {
         bool valid = false;
@@ -437,6 +450,10 @@ public:
     // names are private nested types of TileRenderer; callers use `auto &` to
     // bind without naming the inaccessible identifier.
     auto &_test_async_readback() { return async_readback; }
+    RID _test_projection_buffer(uint32_t &r_stride) const {
+        r_stride = _get_projection_stride();
+        return projection_buffers.projection_buffer;
+    }
     // C4b (G4), Channel A (PR #508 review): reach the always-on overflow_drop_signal state
     // machine (poll_overflow_drop_signal / on_overflow_signal_readback / clear_counters and the
     // overflow_signal_readback.pending flag) so the read-and-reset
@@ -692,6 +709,8 @@ private:
         RID instance_grading_buffer;
         RID region_override_buffer;
         RID splat_ref_buffer;
+        RID depth_sort_keys;
+        bool presort_omitted = false;
         RID hlod_draw_entry_buffer;
         RID hlod_page_owner_buffer;
         RID hlod_draw_list_buffer;

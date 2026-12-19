@@ -1294,7 +1294,10 @@ no owner decision.
   (`hlod_objects_only_margin_refusals`, `hlod_objects_dark_frames`). Separate object and world
   bundles, which remove the trade-off, are a follow-up. A streamed view whose larger grid does not fit next to the pool is re-priced the
   same way with the grid's bytes counted (`hlod_view_growth_repriced_frames`): the pool shrinks
-  first, then the grid is allocated, never next to the old pool over `G`. A repeated hold during
+  first, then the grid is allocated, never next to the old pool over `G`. While two view sizes share
+  the route, a view whose grid has no room even next to the bare root is refused alone
+  (`hlod_view_growth_refused_frames`): the pool the other view draws from is neither released nor
+  priced for it. A repeated hold during
   the backoff draws like the first one.
 - **Backoff and latch.** Per brake cause, the next candidate attempt waits 1, 2, 4 ... 64 frames
   (`hlod_brake_retry_skipped_frames`). A change of snapshot, `G`, view size or object set, or a
@@ -1396,10 +1399,10 @@ validation with four or more views is open (#1710).
 
 | Part of PR 1.1 | State at `d8bdf308780` |
 |---|---|
-| Brake latch waits in publication attempts (`hlod_brake_latch_attempts`) | done |
+| Brake latch waits in publication attempts (`hlod_route_clock`; `hlod_brake_latch_attempts` before PR 1.1) | done |
 | Light view reads the hold of the last attempt (`hlod_frame_over_budget_held`) | done |
-| Admission retry deadline (`hlod_admission_retry_frame`) | **open**, runs on `frame_counter` |
-| Polling and age of the pending candidate (`polled_frame`, `frames`) | **open**, runs on `frame_counter` |
+| Admission retry deadline (`hlod_admission_retry_at`) | done in PR 1.1, waits in publication attempts |
+| Polling and age of the pending candidate (`polled_at`, `frames`) | done in PR 1.1, one poll per publication attempt |
 
 With PR 1.1 the admission wait also ages in attempts that draw nothing. For a world that is not paged, a due retry runs only
 in an attempt with a render target: without one it would release the kept bundle for a candidate that is never built.

@@ -42,11 +42,11 @@ PASS_NAMES = (
 #: renderer/gpu_pass_timing.h BV04B_PASSES_MASK: cull | projection | presort | composite.
 BV04B_PASSES_MASK = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 9)
 DISPATCH_RECORD_COLUMNS = ("coherent_route", "coherent_dispatch_frame_serial", "coherent_dispatched_pass_mask")
-#: renderer/gpu_pass_timing.h HLOD_REQUIRED_PASSES_MASK: projection | presort |
-#: overlap_count | binning | overlap_sort | raster | composite (0x2ee). Prefix's
+#: renderer/gpu_pass_timing.h HLOD_REQUIRED_PASSES_MASK: projection |
+#: overlap_count | binning | overlap_sort | raster | composite (0x2ea). Prefix's
 #: CPU fallback and resolve's raw-input debug bypass are legitimate; dispatched
 #: prefix/resolve still need measurements in addition to this fixed minimum.
-HLOD_REQUIRED_PASSES_MASK = (1 << 1) | (1 << 2) | (1 << 3) | (1 << 5) | (1 << 6) | (1 << 7) | (1 << 9)
+HLOD_REQUIRED_PASSES_MASK = (1 << 1) | (1 << 3) | (1 << 5) | (1 << 6) | (1 << 7) | (1 << 9)
 ROUTE_REQUIRED_PASSES = {1: BV04B_PASSES_MASK, 2: HLOD_REQUIRED_PASSES_MASK}
 
 STATE_MOVING = 0
@@ -404,7 +404,14 @@ def _gpu_frame_coherent(trace: Trace, row: tuple) -> bool:
     route, serial, dispatched = (trace.get(row, name) for name in DISPATCH_RECORD_COLUMNS)
     if not all(isinstance(value, int) for value in (route, serial, dispatched, mask)):
         return False
+    omitted = trace.get(row, "coherent_omitted_pass_mask") if "coherent_omitted_pass_mask" in trace.index else 0
+    if not isinstance(omitted, int) or omitted not in (0, 1 << 2):
+        return False
+    if omitted and (route != 2 or dispatched & omitted):
+        return False
     required = ROUTE_REQUIRED_PASSES.get(route)
+    if route == 2 and omitted == 0:
+        required |= 1 << 2  # 32-bit HLOD and the old/new control still require pre-sort.
     return (required is not None and serial > 0 and serial == trace.get(row, "coherent_frame_serial")
             and dispatched > 0 and dispatched & ~((1 << len(PASS_NAMES)) - 1) == 0
             and (route != 2 or dispatched & 1 == 0)
@@ -450,6 +457,11 @@ def gpu_breakdown(trace: Trace, rows: Sequence[int]) -> Dict[str, object]:
     }
     passes = {}
     for bit, name in enumerate(PASS_NAMES):
+        if name == "presort" and "coherent_omitted_pass_mask" in trace.index and all(
+                trace.get(trace.rows[i], "coherent_omitted_pass_mask") & (1 << bit) for i in fresh):
+            passes[name] = {"status": NOT_APPLICABLE, "value": None, "unit": "ms",
+                            "reason": "pre-sort explicitly omitted on HLOD with 64-bit tile keys"}
+            continue
         if name == "cull" and trace.requires_dispatch_record() and all(trace.get(trace.rows[i], "coherent_route") == 2 for i in fresh):
             passes[name] = {"status": NOT_APPLICABLE, "value": None, "unit": "ms",
                             "reason": "no standalone GPU cull on HLOD; fine rejection is included in projection"}

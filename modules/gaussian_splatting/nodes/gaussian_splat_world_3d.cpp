@@ -736,6 +736,7 @@ void GaussianSplatWorld3D::apply_world() {
     // Applying the world again is what re-promotes a demoted world to the automatic HLOD route, and what bakes the
     // automatic in-core tree again after a refusal (one-route PR-6).
     hlod_auto_route_demoted_cause = String();
+    low_pass_world_answer = gs_low_pass::WorldAnswer(); // Decided again as well (#1737).
     // A candidate still current for its source is kept (a reparent re-applies without a second bake).
     if (hlod_auto_tree_refusal != gs_hlod_resident_auto_tree::Refusal::NONE) {
         hlod_auto_tree_key = gs_hlod_resident_auto_tree::SourceKey();
@@ -1248,6 +1249,9 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
                     String(get_path()), submission.hlod_reason, route_policy_streaming ? "chunk-streaming" : "resident"));
         }
     }
+    const Ref<GaussianData> low_pass_payload = world->get_gaussian_data();
+    submission.has_merged_levels = low_pass_world_answer.resolve(world->get_instance_id(),
+            low_pass_payload.is_valid() ? low_pass_payload->get_instance_id() : ObjectID(), route_world->get_hlod_tree());
     const String world_path = world->get_path();
     if (!world_path.is_empty()) {
         submission.metadata[StringName("world_path")] = world_path;
