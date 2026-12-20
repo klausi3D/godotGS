@@ -418,6 +418,7 @@ bool ViewSet::prepare_slots(View &r_view, const SelectionSnapshot &p_snapshot) c
 		if (slot.content_revision != snapshot_content_key(*asset.data.ptr())) {
 			if (!cached_tie_rank(asset, slot.tie_rank)) { return false; }
 			slot.history.invalidate();
+			slot.last_stream_pose = 0;
 			slot.content_revision = snapshot_content_key(*asset.data.ptr());
 		}
 		if (!prepare_displacement_bounds(slot, p_snapshot.instances[order[i]], asset)) { return false; }
@@ -579,7 +580,8 @@ ViewSet::AdmitResult ViewSet::admit_view(const SelectionSnapshot &p_snapshot, co
 	}
 	if (uint32_t(views.size()) >= p_snapshot.budget.max_views) { out.status = REFUSED_VIEW_LIMIT; return out; }
 	Caps instance_sum;
-	if (!sum_instance_caps(p_snapshot, instance_sum) || !caps_fit(instance_sum, p_spec.caps)) {
+	if (!sum_instance_caps(p_snapshot, instance_sum) || !caps_fit(instance_sum, p_spec.caps) ||
+			(p_spec.stream_records && p_spec.caps.record_budget > p_spec.stream_records)) {
 		out.status = REFUSED_CAPS;
 		return out;
 	}
@@ -604,6 +606,12 @@ ViewSet::AdmitResult ViewSet::admit_view(const SelectionSnapshot &p_snapshot, co
 	View view;
 	view.view_key = p_spec.view_key;
 	view.reserved = p_spec.caps;
+	// CPU-only ledger: the renderer already owns and charged the shared
+	// sorter. Falling object demand can increase the world's fraction of
+	// that same storage without discarding the camera's pose and history.
+	if (p_spec.page_generation && p_spec.stream_records && !p_snapshot.budget.record_bytes_per_record) {
+		view.reserved.record_budget = p_spec.stream_records;
+	}
 	view.reserved_bytes = view_bytes;
 	view.reserved_history_bytes = history_bytes;
 	view.reserved_draw_capacity = draw_capacity;
@@ -792,7 +800,10 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 		if (view.origin_revision != p_snapshot.origin_revision) {
 			// The frame moved: every history and the published draw set belong to the old offsets. Drop them
 			// before anything is selected; the published set is replaced only by a complete selection below.
-			for (int s = 0; s < view.slots.size(); ++s) { view.slots.write[s].history.invalidate(); }
+			for (int s = 0; s < view.slots.size(); ++s) {
+				view.slots.write[s].history.invalidate();
+				view.slots.write[s].last_stream_pose = 0;
+			}
 			view.drawn_count = 0;
 			view.drawn_origin_revision = 0;
 			view.origin_revision = p_snapshot.origin_revision;
@@ -806,6 +817,7 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 		if (unaffordable || !instance_caps_ok || !storage_ok || !caps_valid(spec->caps) || !caps_fit(spec->caps, view.reserved) ||
 				(spec->page_generation && (p_snapshot.instances.size() != 1 || !spec->page_splats ||
 						claim_capacity(*spec, needed_nodes) > uint32_t(view.claims.nodes.size()))) ||
+				(spec->stream_records && (spec->caps.record_budget > spec->stream_records || !caps_fit(instance_sum, spec->caps))) ||
 				!caps_fit(instance_sum, view.reserved) || needed_history > view.reserved_history_bytes ||
 				std::min<uint64_t>(view.reserved.node_budget, needed_nodes) > view.reserved_draw_capacity) {
 			// The snapshot needs more than was reserved (caps, a new instance or larger asset, history or draw
@@ -825,9 +837,12 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 			const SnapshotAsset &asset = p_snapshot.assets[inst.asset_index];
 			InstanceSlot &slot = view.slots.write[i];
 			const uint64_t policy = refinement_policy_hash(*spec, inst.displacement_margin > 0.0 ? slot.displacement_local_margin : 0.0);
-			const uint64_t cap_policy = cap_policy_hash(inst.caps, spec->refinement_record_limit);
+			// A tracked share advances as each step is paid. It is not a
+			// policy change, nor is the switch between motion and rest.
+			const uint64_t cap_policy = cap_policy_hash(inst.caps, spec->stream_records ? spec->stream_target : spec->refinement_record_limit);
 			if (slot.policy != policy) {
 				slot.history.invalidate(); // tau, tile area, margin or fade semantics changed: no old stamp or blend applies.
+				slot.last_stream_pose = 0;
 			} else if (slot.cap_policy != cap_policy) {
 				slot.history.invalidate_refinement(); // Caps only: old stamps do not apply, the fade history does.
 			}
@@ -878,6 +893,19 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 			const GaussianSplatHlodRuntimeData &selection_data = slot.displacement_data.is_valid() ? *slot.displacement_data.ptr() : *asset.data.ptr();
 			const uint64_t pose = request.page_splats && request.resident ? stream_pose(request) : 0u;
 			request.stationary_stream = pose && pose == slot.last_stream_pose;
+			if (pose && spec->stream_records && spec->page_generation) {
+				const bool moving = slot.last_stream_pose && !request.stationary_stream;
+				// The tracked share counts whole records. If it already
+				// covers every whole record, retain the exact fractional
+				// remainder after object admission, also at the first stop.
+				const bool fractional = request.refinement_record_limit &&
+						std::floor(request.record_budget) == request.refinement_record_limit &&
+						request.record_budget > request.refinement_record_limit;
+				if (moving || fractional) {
+					request.ordinary_record_limit = spec->stream_target ? spec->stream_target : UINT32_MAX;
+					result.used_funded_limit = true;
+				}
+			}
 			slot.last_stream_pose = pose;
 			CutHistory::Result cut;
 			if (spec->page_generation) {
@@ -894,6 +922,7 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 			result.estimated_records += cut.estimated_records;
 			result.budget_bound = result.budget_bound || cut.budget_bound;
 			result.record_demand += cut.record_demand;
+			result.funded_records += cut.funded_records;
 			result.edit_forced = result.edit_forced || cut.edit_forced;
 			result.fade_pairs += cut.fade_pairs;
 			result.fade_refused += cut.fade_refused;

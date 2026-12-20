@@ -324,7 +324,7 @@ void hlod_reconcile_streamed_reserve(GaussianSplatRenderer *p_renderer, const Re
             p_input != state.hlod_snapshot || p_input.is_null()) { return; }
     const auto &terms = state.hlod_budget_classes.inputs;
     const auto &view = state.hlod_requested_view_size;
-    const uint32_t seed = gs_hlod_bundle::world_overlap_seed_records(p_input->leaf_count, int(MIN<uint32_t>(p_capacity, INT32_MAX)));
+    const uint32_t seed = gs_hlod_bundle::world_overlap_seed_records(p_input->leaf_count, int(MIN(p_capacity, uint32_t(INT32_MAX))));
     const bool new_extent = hlod_pregrow_overlap(seed) && view.x > 0 && view.y > 0 &&
             (terms.view_pixels != uint64_t(view.x) * uint64_t(view.y) || state.hlod_budget_classes.streamed_world_target == 0u);
     if (!new_extent && terms.splat_reserve == p_capacity) { return; }
@@ -7066,6 +7066,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     const bool streamed_admission = state.hlod_streaming && rf_applies && state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM;
     if (streamed_admission) {
         spec.caps.record_budget = MIN(spec.caps.record_budget, MAX(0.0, double(rf_records) - admission.records));
+        spec.set_streamed_overlap(records, rf_records, target_records);
         spec.refinement_record_limit = target_records;
         // Share only the funded common window outside the visible
         // objects' growth allowance. If they leave, their space is
@@ -7105,6 +7106,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         known_view.crossfade = spec.crossfade;
         known_view.fade_frames = spec.fade_frames;
         known_view.record_budget = spec.caps.record_budget;
+        // Edit feasibility uses a cold cut, without a moving camera's allowance.
         known_view.refinement_record_limit = spec.refinement_record_limit;
         known_view.tile_area = spec.tile_area;
         known_view.splat_budget = spec.caps.splat_budget;
@@ -7253,14 +7255,21 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             outcome = frame_context_manager.select_hlod_view(identity, input->get_instance_id(), snapshot, spec);
         }
         state.hlod_cpu_cut_usec = OS::get_singleton()->get_ticks_usec() - start;
+        if (streamed_admission && outcome.view.used_funded_limit) {
+            const double paid = target_records ? MIN(spec.caps.record_budget, double(target_records)) : spec.caps.record_budget;
+            state.hlod_world_overlap_refinement_limit = target_records;
+            state.hlod_world_overlap_budget_records = paid;
+            // Do not request another allocation or readmission for a
+            // refinement already paid for by this view.
+            gs_hlod_bundle::recognize_used_world_records(state.hlod_overlap_world_need, outcome.view.funded_records, records, paid);
+        }
         // #1472: what the record cap alone refused this cut (a refinement, a residency demand or the root), as the storage
         // that would admit it next to the objects' reserve. The next frame's safe point grows the storage to it (above).
         if (outcome.view.record_demand > 0.0) {
-            if (streamed_admission && spec.refinement_record_limit) {
-                gs_hlod_bundle::recognize_funded_world_demand(state.hlod_overlap_world_need, outcome.view.record_demand,
-                        admission.records, records, rf_records, target_records);
-            }
-            uint32_t need = gs_hlod_bundle::world_demand_overlap_records(outcome.view.record_demand, admission.records);
+            uint32_t need = streamed_admission && spec.refinement_record_limit
+                    ? gs_hlod_bundle::streamed_world_record_request(state.hlod_overlap_world_need, outcome.view.record_demand,
+                            admission.records, records, rf_records, target_records)
+                    : gs_hlod_bundle::world_demand_overlap_records(outcome.view.record_demand, admission.records);
             // A complete cut can only ask for refinements up to the target.
             // A missing bootstrap can ask for its cheapest admissible frontier.
             if (target_records > 0 && outcome.view.worst_status == gs_hlod_runtime::CutHistory::COMPLETE) {

@@ -134,6 +134,15 @@ struct ViewSpec {
 	bool crossfade = false; // CutRequest::crossfade (ADR 6.7) for every instance of this view.
 	uint32_t fade_frames = 0; // CutRequest::fade_frames (S6b) for every instance of this view.
 	uint32_t refinement_record_limit = 0; // CutRequest::refinement_record_limit per instance. Zero disables.
+	// Only the renderer with a matching STREAM admission supplies these.
+	// A view can share the held allocation across changes in object load,
+	// but every actual selection still uses the caps after that load.
+	uint32_t stream_records = 0;
+	uint32_t stream_target = 0; // Hard world target, zero for demand-driven growth.
+	void set_streamed_overlap(uint32_t p_capacity, uint32_t p_admitted, uint32_t p_target) {
+		stream_records = MIN(p_capacity, p_admitted);
+		stream_target = p_target;
+	}
 };
 
 struct ResidencyBudget {
@@ -218,6 +227,8 @@ public:
 		int64_t shared_target_pages = -1; // Union through this view, before the one placement reserve.
 		int64_t shared_reserve_pages = -1;
 		double estimated_records = 0.0;
+		double funded_records = 0.0; // Ordinary steps funded above the tracked world share.
+		bool used_funded_limit = false;
 		bool budget_bound = false;
 		double record_demand = 0.0; // Summed CutHistory::Result::record_demand (#1472); 0: the record cap refused nothing.
 		bool edit_forced = false; // Package F1: a stale ancestor of an edited leaf was replaced by its children in this cut.

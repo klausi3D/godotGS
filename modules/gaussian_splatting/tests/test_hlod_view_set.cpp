@@ -3,6 +3,7 @@ extern "C" int test_hlod_view_set_cpp_force_link() { return 0; }
 #include "../lod/hlod_view_set.h"
 #include "../core/gaussian_splat_world.h"
 #include "../renderer/render_frame_context_manager.h"
+#include "../renderer/hlod_world_instances.h"
 #include "../io/gaussian_splat_world_io.h"
 #include "core/io/dir_access.h"
 #include "core/os/os.h"
@@ -1240,6 +1241,242 @@ static HlodViewIdentity identity_of(uint64_t p_buffers, uint64_t p_target, uint6
 	id.target = RID::from_uint64(p_target);
 	id.epoch = p_epoch;
 	return id;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a falling object share keeps the streamed view reservation") {
+	auto snap = snapshot(make_tree(IDENT));
+	if (snap.assets.size() != 1 || snap.instances.size() != 1) { FAIL("missing test snapshot"); return; }
+	snap.budget = ResidencyBudget(); // Same CPU-only reservation as prepare_hlod_frame().
+	snap.budget.physical_bytes = 100000;
+	auto &resident = snap.assets.write[0].resident;
+	if (resident.resize(7) != OK) { FAIL("missing residency mask"); return; }
+	resident.fill(1);
+	RenderFrameContextManager mgr;
+	mgr.set_hlod_liveness_check(&all_live);
+	const HlodViewIdentity id = identity_of(101, 7, 5);
+	ViewSpec spec = perspective(0);
+	spec.page_splats = 4;
+	spec.page_budget = 20;
+	spec.page_generation = 1;
+	spec.set_streamed_overlap(1201283, 1265419, 0);
+	uint64_t bytes = 0;
+	for (int i = 0; i < 5; ++i) {
+		const double objects = 101700.25 - 10.0 * (i <= 2 ? i : 4 - i);
+		spec.camera.z = 10.0f + float(i) * 0.1f;
+		spec.caps.record_budget = 1201283.0 - objects;
+		snap.instances.write[0].caps = spec.caps;
+		const HlodViewOutcome out = mgr.select_hlod_view(id, 1, snap, spec);
+		CHECK(out.active());
+		CHECK(out.admitted_now == (i == 0));
+		const uint64_t allocated = mgr.get_hlod_view_set().allocated_bytes();
+		if (!i) { bytes = allocated; }
+		CHECK(allocated == bytes);
+	}
+}
+
+// The root has one ordinary transition to a pair of visible children.
+static bool motion_snapshot(SelectionSnapshot &r_snap, ViewSpec &r_spec) {
+	auto data = make_tree(IDENT);
+	if (data->nodes.size() != 7) { return false; }
+	for (int i = 1; i < 3; ++i) {
+		data->nodes.write[i].topology.geometric_error = 0;
+		data->nodes.write[i].footprint = 128;
+	}
+	r_snap = snapshot(data);
+	if (r_snap.assets.size() != 1 || r_snap.instances.size() != 1) { return false; }
+	r_snap.budget = ResidencyBudget();
+	r_snap.budget.physical_bytes = 100000;
+	auto &resident = r_snap.assets.write[0].resident;
+	if (resident.resize(7) != OK) { return false; }
+	resident.fill(1);
+	r_spec = perspective(0);
+	r_spec.orthographic = true;
+	r_spec.page_splats = 4;
+	r_spec.page_budget = 20;
+	r_spec.page_generation = 1;
+	return true;
+}
+
+// The unbounded control measures this selector's projected costs. Keep
+// its topology fixed, even when the footprint estimator changes.
+static bool ordinary_cost(const SelectionSnapshot &p_snap, double p_focal, double &r_cost) {
+	CutHistory history;
+	if (!history.reserve(7)) { return false; }
+	CutRequest r;
+	r.frustum_enabled = false;
+	r.orthographic = true;
+	r.focal_pixels = p_focal;
+	r.tile_area = 256;
+	r.tau_pixels = 1;
+	r.record_budget = 2000000;
+	r.splat_budget = 100;
+	r.node_budget = 7;
+	const auto cut = history.select(*p_snap.assets[0].data.ptr(), r);
+	r_cost = cut.estimated_records;
+	return cut.status == CutHistory::COMPLETE && !cut.budget_bound && cut.selected_count == 2 &&
+			history.selected_node(0) == 1 && history.selected_node(1) == 2 && cut.selected_splats == 4 &&
+			std::isfinite(r_cost) && r_cost > 0;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a moving stream uses funded ordinary groups in the current selection") {
+	SelectionSnapshot snap;
+	ViewSpec spec;
+	if (!motion_snapshot(snap, spec)) { FAIL("missing test snapshot"); return; }
+	RenderFrameContextManager mgr;
+	mgr.set_hlod_liveness_check(&all_live);
+	const HlodViewIdentity id = identity_of(101, 7, 5);
+	constexpr uint32_t capacity = 1201283;
+	constexpr uint32_t admitted = 1265419;
+	gs_hlod_bundle::OverlapWorldNeed tracked{ 1080000, capacity };
+	spec.set_streamed_overlap(capacity, admitted, 0);
+	double previous = 0.0;
+	for (int i = 0; i <= 70; ++i) {
+		const double objects = 101700.25 - i * 1.25;
+		spec.caps.record_budget = double(capacity) - objects;
+		snap.instances.write[0].caps = spec.caps;
+		spec.refinement_record_limit = uint32_t(tracked.world_records);
+		spec.focal_pixels = 932.0 + 0.055 * i;
+		double cost = 0.0;
+		if (!ordinary_cost(snap, spec.focal_pixels, cost)) { FAIL("invalid reference cut"); return; }
+		const HlodViewOutcome out = mgr.select_hlod_view(id, 1, snap, spec);
+		CHECK(out.active());
+		CHECK(out.admitted_now == (i == 0));
+		CHECK(cost > kRecordAdmissionFactor * spec.refinement_record_limit);
+		CHECK(cost <= kRecordAdmissionFactor * spec.caps.record_budget);
+		if (i == 0) {
+			CHECK_FALSE(out.view.used_funded_limit);
+			CHECK(out.record_count == 1);
+			CHECK(out.view.record_demand == doctest::Approx(cost));
+		} else {
+			CHECK(cost - previous >= 98.0);
+			CHECK(cost - previous <= 106.0);
+			CHECK(out.record_count == 2);
+			CHECK(out.view.estimated_records == doctest::Approx(cost));
+			CHECK(out.view.funded_records == doctest::Approx(cost));
+			CHECK(out.view.record_demand == 0.0);
+			CHECK_FALSE(out.view.budget_bound);
+			gs_hlod_bundle::recognize_used_world_records(tracked, out.view.funded_records, capacity, spec.caps.record_budget);
+			CHECK(gs_hlod_bundle::world_plus_objects_overlap_records(tracked.world_records, objects) <= capacity);
+		}
+		previous = cost;
+	}
+	spec.refinement_record_limit = uint32_t(tracked.world_records);
+	for (int i = 0; i < 3; ++i) {
+		const HlodViewOutcome stop = mgr.select_hlod_view(id, 1, snap, spec);
+		CHECK_FALSE(stop.view.used_funded_limit);
+		CHECK(stop.record_count == 2);
+		CHECK(stop.view.record_demand == 0.0);
+	}
+	RenderFrameContextManager cold;
+	cold.set_hlod_liveness_check(&all_live);
+	spec.refinement_record_limit = 1080000;
+	const HlodViewOutcome start = cold.select_hlod_view(id, 1, snap, spec);
+	CHECK(start.record_count == 1);
+	gs_hlod_bundle::OverlapWorldNeed fresh{ 1080000, capacity };
+	gs_hlod_bundle::recognize_funded_world_demand(fresh, start.view.record_demand, double(capacity) - spec.caps.record_budget,
+			capacity, admitted, 0u);
+	spec.refinement_record_limit = uint32_t(fresh.world_records);
+	const HlodViewOutcome rest = cold.select_hlod_view(id, 1, snap, spec);
+	CHECK(rest.record_count == 2);
+	CHECK(rest.view.estimated_records == doctest::Approx(previous));
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a moving stream respects physical admission target and fractional object costs") {
+	for (bool missing : { false, true }) {
+		for (int constraint = 0; constraint < 6; ++constraint) {
+			SelectionSnapshot snap;
+			ViewSpec spec;
+			if (!motion_snapshot(snap, spec)) { FAIL("missing test snapshot"); return; }
+			RenderFrameContextManager mgr;
+			mgr.set_hlod_liveness_check(&all_live);
+			const HlodViewIdentity id = identity_of(101, 7, 5);
+			double cost = 0.0;
+			if (!ordinary_cost(snap, 100.25, cost)) { FAIL("invalid reference cut"); return; }
+			const double exact = cost / kRecordAdmissionFactor;
+			CHECK(exact > 12000.0);
+			CHECK(exact < 14000.0);
+			CHECK(exact != std::floor(exact));
+			const uint32_t capacity = 14000 - (constraint == 1);
+			const uint32_t rf = 14000 - (constraint == 2);
+			const uint32_t target = uint32_t(exact) + (constraint == 3 ? 0u : 1u);
+			const double objects = 14000.0 - exact + (constraint == 4 ? 0.125 : (constraint == 5 ? -0.125 : 0.0));
+			spec.set_streamed_overlap(capacity, rf, target);
+			spec.caps.record_budget = double(spec.stream_records) - objects;
+			snap.instances.write[0].caps = spec.caps;
+			spec.refinement_record_limit = 11000;
+			spec.fade_frames = 4;
+			if (missing) { snap.assets.write[0].resident.write[2] = 0; }
+			CHECK(mgr.select_hlod_view(id, 1, snap, spec).record_count == 1);
+			spec.focal_pixels = 100.25;
+			const HlodViewOutcome moving = mgr.select_hlod_view(id, 1, snap, spec);
+			const bool fits = constraint == 0 || constraint == 5;
+			CHECK(moving.active());
+			CHECK(moving.record_count == (fits && !missing ? 2 : 1));
+			CHECK(moving.view.desired_count == (fits && missing ? 1 : 0));
+			CHECK(moving.view.fade_groups == 0);
+			CHECK(moving.view.record_demand == doctest::Approx(fits ? 0.0 : cost));
+			CHECK(moving.view.funded_records == doctest::Approx(fits ? cost : 0.0));
+			gs_hlod_bundle::OverlapWorldNeed tracked{ 11000, capacity };
+			gs_hlod_bundle::recognize_used_world_records(tracked, moving.view.funded_records, capacity,
+					MIN(double(target), spec.caps.record_budget));
+			CHECK(gs_hlod_bundle::world_plus_objects_overlap_records(tracked.world_records, objects) <= spec.stream_records);
+			spec.refinement_record_limit = uint32_t(tracked.world_records);
+			if (missing) { snap.assets.write[0].resident.write[2] = 1; }
+			const HlodViewOutcome stop = mgr.select_hlod_view(id, 1, snap, spec);
+			CHECK(stop.record_count == (fits ? 2 : 1));
+			CHECK(stop.view.fade_groups == 0);
+
+			// Cold stationary comparison at the same fractional boundary.
+			// No movement exception, readmission or growth is available.
+			RenderFrameContextManager cold;
+			cold.set_hlod_liveness_check(&all_live);
+			spec.refinement_record_limit = 11000;
+			const HlodViewOutcome first = cold.select_hlod_view(id, 1, snap, spec);
+			CHECK(first.record_count == 1);
+			CHECK_FALSE(first.view.used_funded_limit);
+			CHECK(first.view.record_demand == doctest::Approx(cost));
+			gs_hlod_bundle::OverlapWorldNeed fresh{ 11000, capacity };
+			const uint32_t requested = gs_hlod_bundle::streamed_world_record_request(fresh,
+					first.view.record_demand, objects, capacity, rf, target);
+			CHECK((requested <= spec.stream_records) == fits);
+			CHECK(fresh.world_records == tracked.world_records);
+			spec.refinement_record_limit = uint32_t(fresh.world_records);
+			const HlodViewOutcome rest = cold.select_hlod_view(id, 1, snap, spec);
+			CHECK_FALSE(rest.admitted_now);
+			CHECK(rest.record_count == (fits ? 2 : 1));
+			CHECK(rest.view.estimated_records == doctest::Approx(stop.view.estimated_records));
+		}
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a moving stream forgets old poses on origin or content change and keeps band caps") {
+	SelectionSnapshot snap;
+	ViewSpec spec;
+	if (!motion_snapshot(snap, spec)) { FAIL("missing test snapshot"); return; }
+	RenderFrameContextManager mgr;
+	mgr.set_hlod_liveness_check(&all_live);
+	const HlodViewIdentity id = identity_of(101, 7, 5);
+	spec.set_streamed_overlap(20000, 20000, 0);
+	spec.caps.record_budget = 20000;
+	snap.instances.write[0].caps = spec.caps;
+	spec.refinement_record_limit = 11000;
+	CHECK(mgr.select_hlod_view(id, 1, snap, spec).record_count == 1);
+	++snap.origin_revision;
+	spec.focal_pixels += 0.1;
+	CHECK_FALSE(mgr.select_hlod_view(id, 1, snap, spec).view.used_funded_limit);
+	++snap.assets.write[0].data->source_revision;
+	spec.focal_pixels += 0.1;
+	CHECK_FALSE(mgr.select_hlod_view(id, 1, snap, spec).view.used_funded_limit);
+	spec.crossfade = true;
+	spec.tau_pixels = 350;
+	spec.focal_pixels += 0.1;
+	CHECK_FALSE(mgr.select_hlod_view(id, 1, snap, spec).view.used_funded_limit);
+	spec.focal_pixels += 0.1;
+	const HlodViewOutcome moving = mgr.select_hlod_view(id, 1, snap, spec);
+	CHECK(moving.view.used_funded_limit);
+	CHECK(moving.record_count == 1);
+	CHECK(moving.view.fade_refused == 1);
+	CHECK(moving.view.funded_records == 0.0);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] renderer view is admitted, reused, refused and re-admitted across buffer lifetime and epoch") {

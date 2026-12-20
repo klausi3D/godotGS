@@ -525,6 +525,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 	if (invalid_plan) { return Result(); }
 	// Only the mandatory frontier may need more than the refinement target.
 	const double record_cap = kRecordAdmissionFactor * p_request.refinement_record_budget();
+	const double ordinary_cap = kRecordAdmissionFactor * p_request.ordinary_record_budget();
 	// ADR 6.4: a stationary stream walks the same priority order regardless
 	// of residency. The first complete bootstrap frontier remains authoritative.
 	// Finish any bootstrap requests before planning beyond that frontier.
@@ -577,7 +578,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 			}
 			plan_pages += child_pages;
 			step(steps++) = { parent, mask, records };
-			if (records <= record_cap) {
+			if (records <= ordinary_cap) {
 				target = steps;
 				if (resident_prefix) { ready = steps; }
 				blocked_cost = 0.0;
@@ -776,13 +777,14 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 					int64_t(out.selected_count) + plan_count + d_count <= int64_t(p_request.node_budget) &&
 					pages_fit;
 			const double planned_cost = MAX(0.0, out.estimated_records + plan_cost + d_cost);
-			if (other_caps_fit && planned_cost <= record_cap) {
+			if (other_caps_fit && planned_cost <= ordinary_cap) {
 				demanded = push_group(missing_children, missing_count,
 						{ parent, n.first_child, 0, visible_mask, TRANSITION_REFINEMENT });
 				if (demanded) {
 					reserve_transition(parent, child_pages);
 					for (uint32_t j = 0; j < visible_children; ++j) { claim_pages(children[j], 0); }
 				}
+				if (demanded && planned_cost > record_cap) { out.funded_records = MAX(out.funded_records, planned_cost); }
 				plan_splats += d_splats;
 				plan_count += d_count;
 				plan_cost += d_cost;
@@ -798,7 +800,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 			missed(parent, demanded);
 			continue;
 		}
-		const bool selection_cap_refused = next_splats > p_request.splat_budget || next_count > p_request.node_budget || next_cost > record_cap;
+		const bool selection_cap_refused = next_splats > p_request.splat_budget || next_count > p_request.node_budget || next_cost > ordinary_cap;
 		if (!pages_fit || selection_cap_refused) {
 			// #1472: refused by the record cap alone (the splats and nodes fit).
 			if (pages_fit && next_splats <= p_request.splat_budget && next_count <= p_request.node_budget) {
@@ -830,6 +832,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		refined.write[parent] = epoch;
 		out.selected_splats = next_splats;
 		out.estimated_records = next_cost;
+		if (next_cost > record_cap) { out.funded_records = MAX(out.funded_records, next_cost); }
 	}
 	if (invalid_plan) { return Result(); }
 	// Stable publication order, independent of heap storage and swap-removal order.

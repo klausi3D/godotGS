@@ -87,6 +87,12 @@ struct CutRequest {
 	// Optional limit on regular refinements and fades. The mandatory
 	// bootstrap still sees the entire admitted record budget. Zero disables.
 	uint32_t refinement_record_limit = 0;
+	// Only ordinary groups may use paid headroom while moving. Band
+	// pairs and temporal fades keep refinement_record_budget().
+	uint32_t ordinary_record_limit = 0;
+	double ordinary_record_budget() const {
+		return ordinary_record_limit ? MIN(record_budget, double(ordinary_record_limit)) : refinement_record_budget();
+	}
 	double refinement_record_budget() const {
 		return refinement_record_limit ? MIN(record_budget, double(refinement_record_limit)) : record_budget;
 	}
@@ -151,6 +157,7 @@ public:
 		// costs the cut; the route grows the storage from it instead of leaving the cut coarse. A refusal by another
 		// cap reports nothing: more records would not admit it.
 		double record_demand = 0.0;
+		double funded_records = 0.0; // A paid ordinary refinement, never an allocation request.
 		bool bootstrapped = false; // Root failed admission and a child frontier was selected instead.
 		bool edit_forced = false; // Package F1: stale ancestors of edited leaves were replaced by their children (ADR 14.5).
 		// Report-only diagnostics of this invocation. A refusal includes a demand-plan/page cap or

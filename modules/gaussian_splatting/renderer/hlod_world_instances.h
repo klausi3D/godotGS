@@ -342,6 +342,17 @@ inline uint32_t world_demand_overlap_records(double p_world_demand, double p_obj
 	const double wanted = std::ceil(p_world_demand / gs_hlod_runtime::kRecordAdmissionFactor) + 1.0 + objects;
 	return wanted >= double(UINT32_MAX) ? UINT32_MAX : uint32_t(wanted);
 }
+// A paid step needs no allocation margin. Preserve its world share for
+// the first stationary cut, never the objects or the storage high-water
+// mark. The current view retains its exact fractional cap separately.
+inline bool recognize_used_world_records(OverlapWorldNeed &r_tracked, double p_used, uint32_t p_capacity, double p_paid) {
+	if (r_tracked.storage_records != p_capacity || !std::isfinite(p_used) || !std::isfinite(p_paid) ||
+			p_used <= 0.0 || p_paid > p_capacity || p_used > gs_hlod_runtime::kRecordAdmissionFactor * p_paid) { return false; }
+	const double world = std::ceil(p_used / gs_hlod_runtime::kRecordAdmissionFactor);
+	r_tracked.world_records = MAX(r_tracked.world_records, uint64_t(MIN(p_paid, world)));
+	return true;
+}
+
 // The selector can refuse a refinement even though the shared storage
 // already covers its exact cost. No allocation will then advance the
 // tracked world share. Remember only the world part, so a moving object's
@@ -355,6 +366,26 @@ inline void recognize_funded_world_demand(OverlapWorldNeed &r_tracked, double p_
 	if (double(world) + std::ceil(p_objects) <= double(MIN(p_physical, p_admitted))) {
 		r_tracked.world_records = MAX<uint64_t>(r_tracked.world_records, world);
 	}
+}
+
+// Keep the conservative request for growth. At an already paid boundary
+// there is no allocation to pad: rounding up the objects and world
+// separately plus a spare record could otherwise strand a cold view.
+inline uint32_t streamed_world_record_request(OverlapWorldNeed &r_tracked, double p_demand, double p_objects,
+		uint32_t p_physical, uint32_t p_admitted, uint32_t p_target) {
+	const uint32_t need = world_demand_overlap_records(p_demand, p_objects);
+	const uint32_t held = MIN(p_physical, p_admitted);
+	if (need <= held && (!p_target || world_demand_overlap_records(p_demand, 0.0) <= p_target)) {
+		recognize_funded_world_demand(r_tracked, p_demand, p_objects, p_physical, p_admitted, p_target);
+		return need;
+	}
+	if (!std::isfinite(p_objects) || p_objects < 0.0) { return need; }
+	const double room = double(held) - p_objects;
+	const double paid = p_target ? MIN(room, double(p_target)) : room;
+	if (!recognize_used_world_records(r_tracked, p_demand, p_physical, paid)) { return need; }
+	// The same 80% test proved this fits. Round the sum once and guard
+	// against the inverse floating-point division adding a record.
+	return uint32_t(MIN(double(held), std::ceil(p_demand / gs_hlod_runtime::kRecordAdmissionFactor + p_objects)));
 }
 
 // What the route grows the storage to for that requirement: 3/2 of it (the slack grow_hlod_overlap_storage gives a
