@@ -3142,7 +3142,7 @@ static const char *hlod_paged_reason_key(const char *p_base) {
 // each holds one world instance's history (ViewSet::slot_bytes) and its draw records for node_budget = the world's nodes
 // (ViewSet::view_cost; the route's ResidencyBudget prices nothing per splat, record or node). UINT64_MAX when unprovable.
 static uint64_t hlod_view_reservation_bytes(uint32_t p_world_nodes, uint32_t p_views, bool p_displaced,
-        uint32_t p_claim_pages = UINT32_MAX) {
+        uint32_t p_claim_pages) {
     using gs_hlod_runtime::ViewSet;
     gs_hlod_runtime::Caps caps;
     caps.splat_budget = 1;
@@ -3354,7 +3354,7 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
             GsSplatShadowCaster::owned_buffer_bytes_upper_bound(MAX<uint64_t>(state.hlod_instance_rows, 1u),
                     gs_hlod_bundle::visible_chunk_capacity(uint64_t(data.nodes.size()), true, region)));
     const uint32_t views = MAX<uint32_t>(frame_context_manager.get_hlod_view_set().view_count(), 1u);
-    const uint64_t histories = hlod_view_reservation_bytes(uint32_t(MIN<int64_t>(data.nodes.size(), UINT32_MAX)), views, false);
+    const uint64_t histories = hlod_view_reservation_bytes(uint32_t(MIN<int64_t>(data.nodes.size(), UINT32_MAX)), views, false, 0u);
     in.cpu_view_bytes = histories == UINT64_MAX ? UINT64_MAX : hlod_mandatory_cpu_reservation_bytes(histories, 0u);
     in.view_bytes = hlod_admission_view_bytes(priced_tile, subsystem_state.output_compositor.ptr(), rd, in.view_pixels);
     in.splat_reserve = k;
@@ -3385,13 +3385,15 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
             sat_mul(root_records, scratch_per_record));
     const bool same_world = state.hlod_snapshot == p_snapshot;
     const WorldAdmission installed = same_world ? state.hlod_world_admission : WorldAdmission::UNKNOWN;
-    out = admit_world(classes, world, installed);
+    const uint32_t claim_pages = MAX(stream_claim_bound(in.g, stride, page_splats), state.hlod_stream_atlas_records / page_splats);
+    const uint64_t claim_bytes = sat_mul(gs_hlod_runtime::ViewSet::page_claim_bytes(uint32_t(MIN<uint64_t>(data.nodes.size(), claim_pages))), views);
+    out = admit_with_page_claims(classes, world, installed, claim_bytes);
     if (out.kind == WorldAdmission::REFUSED && bare_overlap_records < in.overlap_records) {
         // Review S2 (PR #1677, final round; game renderer first): the +10 % window is a headroom, not a requirement. A world
         // whose bare measured peak fits G draws, with R_F at that peak (bounded at it, as before P-L2's window), and is counted
         // (hlod_overlap_window_fallbacks); refused only when even the bare peak does not fit.
         in.overlap_records = bare_overlap_records;
-        const WorldDecision bare = admit_world(budget_classes(in), world, installed);
+        const WorldDecision bare = admit_with_page_claims(budget_classes(in), world, installed, claim_bytes);
         if (bare.kind != WorldAdmission::REFUSED) {
             out = bare;
             ++state.hlod_overlap_window_fallbacks;
@@ -4076,6 +4078,21 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
         RendererCompositor *frame_compositor = RenderingServer::get_singleton() ? RSG::rasterizer : nullptr;
         const gs_hlod_route_clock::ServerFrame server_frame = frame_compositor
                 ? gs_hlod_route_clock::ServerFrame(frame_compositor->get_frame_number()) : gs_hlod_route_clock::ServerFrame();
+        if (server_frame.is_set() && server_frame != state.hlod_requested_view_server_frame) {
+            // With the last light disabled, prepare_hlod_light_views no longer
+            // runs. Retire only bindings idle across the full grace period.
+            // Residency drops their leases on its ordinary owner transition.
+            auto &lights = state.hlod_light_view_stats;
+            if (lights.server_frame.is_set() && lights.server_frame != server_frame) {
+                lights.clear_frame();
+                state.hlod_light_view_cuts.clear();
+            }
+            LocalVector<uint64_t> retired;
+            lights.total_retired += frame_context_manager.retire_idle_light_views(server_frame, retired);
+            if (state.hlod_streamer.is_valid()) {
+                for (uint64_t key : retired) { state.hlod_streamer->unregister_view(key); }
+            }
+        }
         if (server_frame.is_set() && server_frame == state.hlod_requested_view_server_frame && requested != state.hlod_requested_view_size) {
             ++state.hlod_route_multi_view_frames;
             state.hlod_two_view_sizes_frame = server_frame;
@@ -5046,6 +5063,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             const auto &tile = tile_renderer_state.renderer;
             const bool admitted = hlod_matching_admission(state, route_limit);
             hlod_reconcile_streamed_reserve(this, input, route_limit, relative_capacity);
+            const uint32_t claim_pages = gs_hlod_budget::stream_claim_bound(route_limit, record_stride, stream_config.page_splats);
             auto pool_classes = state.hlod_budget_classes;
             uint64_t growth_target = 0;
             const uint64_t root_pages_min = (uint64_t(served->nodes[0].topology.payload_count) + stream_config.page_splats - 1) / stream_config.page_splats;
@@ -5070,7 +5088,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                     pool_classes.inputs.splat_reserve = relative_capacity;
                     TileRenderer::get_hlod_scratch_reservation(relative_capacity, pool_classes.inputs.fixed_scratch_bytes,
                             pool_classes.inputs.scratch_bytes_per_record);
-                    pool_classes.inputs.cpu_view_bytes = hlod_view_reservation_bytes(uint32_t(input->nodes.size()), 1u, false);
+                    pool_classes.inputs.cpu_view_bytes = hlod_view_reservation_bytes(uint32_t(input->nodes.size()), 1u, false, claim_pages);
                     pool_classes.inputs.overlap_sort.workgroup_size = tile->get_hlod_overlap_sort_workgroup_size();
                     pool_classes.inputs.overlap_sort.key_bits = tile->get_hlod_overlap_sort_key_bits();
                     const uint32_t seed = tile->clamp_hlod_overlap_records(gs_hlod_bundle::world_overlap_seed_records(
@@ -5142,13 +5160,20 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             // has the actual live overlap storage in the ledger already, and reserves for
             // the new grid and current CPU views, not an earlier grid or hypothetical peak.
             const bool repricing = admitted && state.hlod_repriced_reserve_g == route_limit;
-            if (repricing) {
-                const uint32_t views = MAX<uint32_t>(frame_context_manager.get_hlod_view_set().view_count(), 1u);
-                const uint64_t histories = hlod_view_reservation_bytes(uint32_t(input->nodes.size()), views, false);
-                pool_classes.inputs.cpu_view_bytes = hlod_mandatory_cpu_reservation_bytes(histories, 0u);
-                pool_classes = gs_hlod_budget::budget_classes(pool_classes.inputs);
-            }
             auto physical_classes = repricing ? pool_classes : state.hlod_budget_classes;
+            if (admitted) {
+                // A whole-tree admission may still stream at publication. Count
+                // its actual views and protect a larger old allocation until
+                // commit_candidate clears the ViewSet with the old bundle.
+                const uint32_t views = MAX<uint32_t>(frame_context_manager.get_hlod_view_set().view_count(), 1u);
+                const uint32_t held_pages = state.hlod_stream_atlas_records / stream_config.page_splats;
+                const uint64_t histories = hlod_view_reservation_bytes(uint32_t(input->nodes.size()), views, false, MAX(claim_pages, held_pages));
+                const uint64_t cpu = hlod_mandatory_cpu_reservation_bytes(histories, 0u);
+                if (repricing || cpu > physical_classes.inputs.cpu_view_bytes) {
+                    physical_classes.inputs.cpu_view_bytes = cpu;
+                    physical_classes = gs_hlod_budget::budget_classes(physical_classes.inputs);
+                }
+            }
             if (!repricing && grid_credit) {
                 // Keep the first admission's peak and CPU reservations,
                 // using the same proven grid cost as the page price.
@@ -5969,6 +5994,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     state.hlod_cpu_prepare_usec = 0;
     state.hlod_estimated_records = 0.0;
     state.hlod_world_overlap_target_records = -1;
+    state.hlod_world_overlap_refinement_limit = -1;
+    state.hlod_world_overlap_seed_records = -1;
+    state.hlod_world_overlap_admitted_records = -1;
     state.hlod_world_overlap_budget_records = -1.0;
     if (!state.has_hlod_prepared_bundle()) { return false; }
     // PR1b: this view's instance records exist only once the budget rule ran for it (below); until then a fallback idles
@@ -6843,6 +6871,9 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
 #endif
         if (streamed_admission && world_overlap_seed != UINT32_MAX) {
             state.hlod_world_overlap_target_records = target_records ? target_records : rf_records;
+            state.hlod_world_overlap_refinement_limit = target_records;
+            state.hlod_world_overlap_seed_records = world_overlap_seed;
+            state.hlod_world_overlap_admitted_records = rf_records;
             state.hlod_world_overlap_budget_records = target_records ? MIN(spec.caps.record_budget, double(target_records)) : spec.caps.record_budget;
         }
         const uint64_t start = OS::get_singleton()->get_ticks_usec();

@@ -110,12 +110,8 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 		}
 	}
 	if (stats.server_frame != server_frame) {
+		stats.clear_frame();
 		stats.server_frame = server_frame;
-		stats.views = stats.ready = stats.loading = stats.refused = stats.budget_bound = 0;
-		stats.records = stats.record_splats = 0;
-		stats.cascade_selected_splats.clear();
-		stats.cascade_records.clear();
-		stats.cascade_plans.clear();
 	}
 	LocalVector<uint64_t> keep;
 	for (const gs_light_view_cut::Cascade &cascade : p_frame.cascades) {

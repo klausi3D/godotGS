@@ -603,7 +603,10 @@ struct ResourceState {
     uint32_t hlod_overlap_capacity_records = 0;
     // Last streamed view, before the 80% selection factor. -1 without
     // both a world and an admission under this frame's route limit.
-    int64_t hlod_world_overlap_target_records = -1;
+    int64_t hlod_world_overlap_target_records = -1; // Legacy comparison: refinement limit or admitted R_F.
+    int64_t hlod_world_overlap_refinement_limit = -1; // Zero means demand-driven, with no optional limit.
+    int64_t hlod_world_overlap_seed_records = -1;
+    int64_t hlod_world_overlap_admitted_records = -1;
     double hlod_world_overlap_budget_records = -1.0;
     uint64_t hlod_instance_overlap_growths = 0;
     // #1472: the storage the last world cut asked for because the record cap alone refused a step
@@ -699,6 +702,15 @@ struct ResourceState {
             bool ready = false;
         };
         LocalVector<CascadePlan> cascade_plans;
+
+        void clear_frame() {
+            server_frame = {};
+            views = ready = loading = refused = budget_bound = 0;
+            records = record_splats = 0;
+            cascade_selected_splats.clear();
+            cascade_records.clear();
+            cascade_plans.clear();
+        }
     } hlod_light_view_stats;
     uint64_t hlod_draw_list_uploads = 0;
     gs_shadow_caster::FrameStats hlod_shadow_caster_stats;

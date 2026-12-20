@@ -65,6 +65,40 @@ TEST_CASE("[GaussianSplatting][HLOD] streamed resize requires a complete texture
 	CHECK(costs.outstanding(key, false) == UINT64_MAX);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] stream claims charge only the shared atlas and preserve an exact whole fit") {
+	using namespace gs_hlod_budget;
+	ClassInputs in;
+	in.g = 128u * MIB;
+	in.cpu_view_bytes = 4096u;
+	const auto classes = budget_classes(in);
+	const uint64_t claims = 8192u;
+	REQUIRE(classes.w > claims);
+	if (classes.w <= claims) { return; }
+	WorldInputs world;
+	world.stream_min_world_bytes = classes.w - claims;
+	world.whole_world_bytes = claims;
+	const auto admit = [&]() { return admit_with_page_claims(classes, world, WorldAdmission::UNKNOWN, claims); };
+	CHECK(admit().kind == WorldAdmission::WHOLE);
+	CHECK(admit().classes.inputs.cpu_view_bytes == in.cpu_view_bytes);
+	++world.whole_world_bytes;
+	const auto streamed = admit();
+	CHECK(streamed.kind == WorldAdmission::STREAM);
+	CHECK(streamed.classes.inputs.cpu_view_bytes == in.cpu_view_bytes + claims);
+	CHECK(streamed.classes.w == world.stream_min_world_bytes);
+	CHECK(streamed.classes.f == classes.f + claims);
+	++world.stream_min_world_bytes;
+	CHECK(admit().kind == WorldAdmission::REFUSED);
+	CHECK(admit().refusal == WorldRefusal::COARSEST_CUT_EXCEEDS_WORLD_CLASS);
+	const auto over = admit_with_page_claims(classes, world, WorldAdmission::UNKNOWN, classes.w + 1u);
+	CHECK(over.kind == WorldAdmission::REFUSED);
+	CHECK(over.refusal == WorldRefusal::FRAME_EXCEEDS_BUDGET);
+	CHECK(stream_claim_bound(1024u * 176u * 6u - 1u, 176u, 1024u) == 5u);
+	CHECK(stream_claim_bound(1024u * 88u * 6u, 88u, 1024u) == 6u);
+	CHECK(stream_claim_bound(UINT64_MAX, 1u, 1u) == UINT32_MAX);
+	CHECK(stream_claim_bound(in.g, 0u, 1024u) == UINT32_MAX);
+	CHECK(stream_claim_bound(in.g, 88u, 0u) == UINT32_MAX);
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] a streamed pool prices the requested view independently of past grids and peaks") {
 	using namespace gs_hlod_budget;
 	ClassInputs in;

@@ -1684,6 +1684,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_stream_frames"] = int64_t(resource_state.hlod_stream_frames);
         // Service order (ADR adr-hlod-streaming.md 6.6), report-only. Null until the first update: absent is not zero.
         stats["hlod_stream_frame"] = int64_t(resource_state.hlod_streamer->get_frame());
+        stats["hlod_stream_registered_views"] = int64_t(resource_state.hlod_streamer->registered_view_count());
         stats["hlod_stream_priority_measured"] = t.priority_measured;
         stats["hlod_stream_priority_service_order"] = t.priority_measured ? Variant(t.priority_fifo_forced ? "fifo_forced" : "priority") : Variant();
         stats["hlod_stream_priority_uploads_total"] = t.priority_measured ? Variant(int64_t(t.priority_uploads_total)) : Variant();
@@ -2133,14 +2134,18 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             for (uint32_t value : lv.cascade_records) { cascade_records.push_back(int64_t(value)); }
             stats["hlod_light_view_cascade_selected_splats"] = cascade_splats;
             stats["hlod_light_view_cascade_records"] = cascade_records;
-            Array digests, targets, reserves, desired;
+            Array digests, needs, targets, reserves, desired;
             for (const auto &plan : lv.cascade_plans) {
                 digests.push_back(plan.ready ? Variant(String::num_uint64(plan.digest, 16).lpad(16, "0")) : Variant());
-                targets.push_back(plan.target_pages >= 0 ? Variant(plan.target_pages) : Variant());
+                // A joining cascade can need pages still held by a submitted
+                // view. Publish the claim separately until the cut is ready.
+                needs.push_back(plan.target_pages >= 0 ? Variant(plan.target_pages) : Variant());
+                targets.push_back(plan.ready && plan.target_pages >= 0 ? Variant(plan.target_pages) : Variant());
                 reserves.push_back(plan.reserve_pages >= 0 ? Variant(plan.reserve_pages) : Variant());
                 desired.push_back(plan.desired >= 0 ? Variant(plan.desired) : Variant());
             }
             stats["hlod_light_view_cascade_drawn_digest"] = digests;
+            stats["hlod_light_view_cascade_needed_pages"] = needs;
             stats["hlod_light_view_cascade_target_pages"] = targets;
             stats["hlod_light_view_cascade_reserve_pages"] = reserves;
             stats["hlod_light_view_cascade_desired"] = desired;
@@ -2253,6 +2258,11 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         cut.append_stats(stats, drawn_valid);
         stats["hlod_world_overlap_target_records"] = drawn_valid ? resource_state.hlod_world_overlap_target_records : int64_t(-1);
         stats["hlod_world_overlap_budget_records"] = drawn_valid ? resource_state.hlod_world_overlap_budget_records : -1.0;
+        stats["hlod_world_overlap_refinement_limit"] = drawn_valid ? resource_state.hlod_world_overlap_refinement_limit : int64_t(-1);
+        stats["hlod_world_overlap_seed_records"] = drawn_valid ? resource_state.hlod_world_overlap_seed_records : int64_t(-1);
+        stats["hlod_world_overlap_admitted_records"] = drawn_valid ? resource_state.hlod_world_overlap_admitted_records : int64_t(-1);
+        stats["hlod_world_overlap_demand_records"] = drawn_valid && resource_state.hlod_world_overlap_admitted_records >= 0
+                ? int64_t(resource_state.hlod_world_overlap_demand_records) : int64_t(-1);
     }
     stats["hlod_selected_parents"] = resource_state.hlod_selected_parents;
     stats["hlod_selected_splats"] = int64_t(resource_state.hlod_selected_splats);

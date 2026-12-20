@@ -6,6 +6,30 @@
 
 namespace gs_hlod_budget {
 
+// A streamed claim contains at most one id per nonempty page run. Even
+// before pricing the bundle, G cannot buy more than this many atlas
+// pages at the selected format. Count only the atlas stride here.
+inline uint32_t stream_claim_bound(uint64_t p_g, uint64_t p_stride, uint32_t p_page_splats) {
+	if (!p_stride || !p_page_splats) { return UINT32_MAX; }
+	return uint32_t(MIN<uint64_t>(UINT32_MAX, p_g / p_stride / p_page_splats));
+}
+
+// A whole tree needs no streamed claims. Recheck just the class arithmetic
+// on a stream decision, including when a previously fitting root is lost.
+inline WorldDecision admit_with_page_claims(const Classes &p_base, const WorldInputs &p_world,
+		WorldAdmission p_current, uint64_t p_claim_bytes) {
+	const WorldDecision base = admit_world(p_base, p_world, p_current);
+	if (base.kind != WorldAdmission::STREAM || !p_claim_bytes) { return base; }
+	// STREAM proves O, F and the margin fit. Only CPU bytes change, so
+	// consume that amount of W directly, without repricing the sorter.
+	Classes streamed = p_base;
+	streamed.inputs.cpu_view_bytes = sat_add(streamed.inputs.cpu_view_bytes, p_claim_bytes);
+	streamed.f = sat_add(streamed.f, p_claim_bytes);
+	streamed.frame_fits = p_claim_bytes <= streamed.w;
+	streamed.w = streamed.frame_fits ? streamed.w - p_claim_bytes : 0u;
+	return admit_world(streamed, p_world, p_current);
+}
+
 inline Classes pool_classes_for_view(ClassInputs p_inputs, uint64_t p_grid, uint64_t p_pixels, uint32_t p_seed) {
 	p_inputs.view_bytes = p_grid;
 	p_inputs.view_pixels = p_pixels;
