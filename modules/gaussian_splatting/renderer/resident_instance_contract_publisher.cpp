@@ -7256,6 +7256,10 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // #1472: what the record cap alone refused this cut (a refinement, a residency demand or the root), as the storage
         // that would admit it next to the objects' reserve. The next frame's safe point grows the storage to it (above).
         if (outcome.view.record_demand > 0.0) {
+            if (streamed_admission && spec.refinement_record_limit) {
+                gs_hlod_bundle::recognize_funded_world_demand(state.hlod_overlap_world_need, outcome.view.record_demand,
+                        admission.records, records, rf_records, target_records);
+            }
             uint32_t need = gs_hlod_bundle::world_demand_overlap_records(outcome.view.record_demand, admission.records);
             // A complete cut can only ask for refinements up to the target.
             // A missing bootstrap can ask for its cheapest admissible frontier.

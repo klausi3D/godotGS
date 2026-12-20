@@ -99,6 +99,47 @@ TEST_CASE("[GaussianSplatting][HLOD] stream claims charge only the shared atlas 
 	CHECK(stream_claim_bound(in.g, 88u, 0u) == UINT32_MAX);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] a funded world refinement advances without growing shared storage") {
+	// A world step rejected by the logical limit fits next to the 32 visible
+	// objects. Neither the physical allocation nor R_F needs to grow.
+	constexpr uint32_t seed = 1u << 20;
+	constexpr uint32_t prior = 2378468u;
+	constexpr double demand = 1908788.5;
+	constexpr double objects = 59841.5;
+	const uint32_t world = world_demand_overlap_records(demand, 0.0);
+	const uint32_t total = world_demand_overlap_records(demand, objects);
+	CHECK(world == 2385987u);
+	CHECK(total == 2445829u);
+	CHECK(double(prior) * gs_hlod_runtime::kRecordAdmissionFactor < demand);
+	auto share = [&](uint32_t physical, uint32_t admitted, uint32_t target) {
+		OverlapWorldNeed need{ prior, physical };
+		recognize_funded_world_demand(need, demand, objects, physical, admitted, target);
+		CHECK(need.storage_records == physical);
+		return need.world_records;
+	};
+	CHECK(share(total, total, 0u) == world);
+	CHECK(share(total - 1u, total, 0u) == prior);
+	CHECK(share(total, total - 1u, 0u) == prior);
+	CHECK(share(total, total, world - 1u) == prior);
+	CHECK(share(total, total, world) == world);
+	CHECK(share(total, total, world + 1u) == world);
+	OverlapWorldNeed need{ prior, total };
+	recognize_funded_world_demand(need, demand, objects, total + 1u, total, 0u);
+	CHECK(need.world_records == prior); // Stale tracked capacity.
+	for (double current : { objects, objects, objects, 0.0, 1000.25, 0.0, objects }) {
+		recognize_funded_world_demand(need, demand, current, total, total, 0u);
+		CHECK(world_overlap_need(need, total, seed) == world);
+		const uint32_t limit = gs_hlod_budget::current_world_share(seed, total, total, need.world_records,
+				world_plus_objects_overlap_growth(0u, current));
+		CHECK(double(limit) * gs_hlod_runtime::kRecordAdmissionFactor >= demand);
+		CHECK(world_plus_objects_overlap_records(need.world_records, current) <= total);
+	}
+	OverlapWorldNeed huge{ prior, UINT32_MAX };
+	recognize_funded_world_demand(huge, double(UINT32_MAX), 0.0, UINT32_MAX, UINT32_MAX, 0u);
+	recognize_funded_world_demand(huge, demand, double(UINT32_MAX), UINT32_MAX, UINT32_MAX, 0u);
+	CHECK(huge.world_records == prior);
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] a streamed pool prices current objects once across cold admission and resize") {
 	using namespace gs_hlod_budget;
 	ClassInputs in;

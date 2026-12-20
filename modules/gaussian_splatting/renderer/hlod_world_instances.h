@@ -342,6 +342,21 @@ inline uint32_t world_demand_overlap_records(double p_world_demand, double p_obj
 	const double wanted = std::ceil(p_world_demand / gs_hlod_runtime::kRecordAdmissionFactor) + 1.0 + objects;
 	return wanted >= double(UINT32_MAX) ? UINT32_MAX : uint32_t(wanted);
 }
+// The selector can refuse a refinement even though the shared storage
+// already covers its exact cost. No allocation will then advance the
+// tracked world share. Remember only the world part, so a moving object's
+// reserve is neither lost nor added again on the next frame.
+inline void recognize_funded_world_demand(OverlapWorldNeed &r_tracked, double p_demand, double p_objects,
+		uint32_t p_physical, uint32_t p_admitted, uint32_t p_target) {
+	if (r_tracked.storage_records != p_physical || !std::isfinite(p_objects) || p_objects < 0.0) { return; }
+	const uint32_t world = world_demand_overlap_records(p_demand, 0.0);
+	// A saturated request cannot prove that the entire demand fits.
+	if (world == UINT32_MAX || (p_target && world > p_target)) { return; }
+	if (double(world) + std::ceil(p_objects) <= double(MIN(p_physical, p_admitted))) {
+		r_tracked.world_records = MAX<uint64_t>(r_tracked.world_records, world);
+	}
+}
+
 // What the route grows the storage to for that requirement: 3/2 of it (the slack grow_hlod_overlap_storage gives a
 // measured overflow), so a camera whose demand rises a little each frame does not reallocate the storage on every rise.
 // The route falls back to the exact requirement when the slack does not fit the headroom.
