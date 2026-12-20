@@ -2994,14 +2994,10 @@ void GaussianSplatRenderer::hlod_collect_admitted_assets(const GaussianSplatScen
     r_assets.resize(kept);
 }
 
-static bool hlod_upload_instance_rows(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd, const HlodBundle &p_bundle,
-        const gs_hlod_bundle::InstanceRegion &p_region, const gs_hlod_bundle::Rows &p_rows) {
-    const auto &b = p_bundle.buffers;
-    LocalVector<InstanceDataGPU> packed;
-    gs_hlod_bundle::pack_instance_rows(p_rows, p_region, packed);
-    return p_renderer->prepare_region_override_rows(packed) && b.instance_count == p_rows.count() &&
-            p_rd->buffer_update(b.instance_buffer, 0, p_rows.count() * sizeof(InstanceDataGPU), packed.ptr()) == OK &&
-            p_rd->buffer_update(b.instance_grading_buffer, 0, p_rows.count() * sizeof(InstanceGradingGPU), p_rows.grading.ptr()) == OK;
+static bool hlod_prepare_instance_rows(GaussianSplatRenderer *p_renderer, const HlodBundle &p_bundle,
+        const gs_hlod_bundle::InstanceRegion &p_region, const gs_hlod_bundle::Rows &p_rows, LocalVector<InstanceDataGPU> &r_packed) {
+    gs_hlod_bundle::pack_instance_rows(p_rows, p_region, r_packed);
+    return p_renderer->prepare_region_override_rows(r_packed) && p_bundle.buffers.instance_count == p_rows.count();
 }
 
 bool GaussianSplatRenderer::refresh_hlod_instance_rows(gs_shadow_caster::Refusal *r_shadow_refusal) {
@@ -3047,7 +3043,11 @@ bool GaussianSplatRenderer::refresh_hlod_instance_rows(gs_shadow_caster::Refusal
             gs_hlod_bundle::rows_refusal(rows, uint64_t(HlodWorld::prepared(state).nodes()), state.hlod_instance_region) != nullptr) {
         return refuse(gs_shadow_caster::Refusal::ROWS_MISMATCH);
     }
-    if (!hlod_upload_instance_rows(this, rd, state.hlod_relative, state.hlod_instance_region, rows)) {
+    const auto &b = state.hlod_relative.buffers;
+    LocalVector<InstanceDataGPU> packed;
+    if (!hlod_prepare_instance_rows(this, state.hlod_relative, state.hlod_instance_region, rows, packed) ||
+            rd->buffer_update(b.instance_buffer, 0, rows.count() * sizeof(InstanceDataGPU), packed.ptr()) != OK ||
+            rd->buffer_update(b.instance_grading_buffer, 0, rows.count() * sizeof(InstanceGradingGPU), rows.grading.ptr()) != OK) {
         return refuse(gs_shadow_caster::Refusal::ROWS_NOT_CURRENT);
     }
     // The generation read BEFORE the rows were built: a bump in between is re-uploaded next time, never skipped.
@@ -4654,9 +4654,14 @@ void GaussianSplatRenderer::finish_hlod_resize(gs_hlod_route_clock::ServerFrame 
         if (generation != pending.instance_generation) {
             auto &rows = pending.row_data;
             hlod_build_admitted_rows(director, rows.instances, rows.grading, rows.asset_ids, pending.row_keys);
+            LocalVector<InstanceDataGPU> packed;
             if (gs_shadow_caster::current_rows_refusal(record, rows, pending.row_keys) != gs_shadow_caster::Refusal::NONE ||
                     gs_hlod_bundle::rows_refusal(rows, uint64_t(pending.snapshot->nodes.size()), pending.region) != nullptr ||
-                    !hlod_upload_instance_rows(this, rd, output, pending.region, rows)) { return false; }
+                    !hlod_prepare_instance_rows(this, output, pending.region, rows, packed) ||
+                    rd->buffer_update(output.buffers.instance_buffer, 0, rows.count() * sizeof(InstanceDataGPU), packed.ptr()) != OK ||
+                    rd->buffer_update(output.buffers.instance_grading_buffer, 0, rows.count() * sizeof(InstanceGradingGPU), rows.grading.ptr()) != OK) {
+                return false;
+            }
             pending.instance_generation = generation;
             rows_uploaded = true;
         }
