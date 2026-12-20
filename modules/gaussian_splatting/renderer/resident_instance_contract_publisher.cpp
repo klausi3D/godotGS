@@ -6857,7 +6857,17 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                     ? optional_headroom(mandatory_bytes - MIN(mandatory_bytes, pending_seed_bytes)) : overlap_headroom;
             // Cold padding is explicit only for a priced, streamed
             // object request. Preserve the exact first seed otherwise.
-            const uint32_t offered = cold && !initial_objects ? exact : padded;
+            uint32_t offered = cold && !initial_objects ? exact : padded;
+            if (state.hlod_streaming && rf_applies && world_present && world_need == world_overlap_seed &&
+                    objects_exact == exact && state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM) {
+                // A paged view can already hold its seed. Its first joint
+                // allocation must fit beside it, with no pending-seed credit.
+                offered = gs_hlod_budget::first_combined_offer(world_overlap_seed, tile->get_allocated_overlap_capacity(),
+                        rf_records, exact, offered, [&](uint32_t p_records) {
+                            return tile->clamp_hlod_overlap_records(p_records) == p_records &&
+                                    tile->get_hlod_overlap_storage_bytes(p_records) <= room;
+                        });
+            }
             TileRenderer::HlodOverlapGrowth growth = tile->ensure_hlod_overlap_capacity(exact, offered, room);
             struct Single {
                 uint32_t exact, padded;

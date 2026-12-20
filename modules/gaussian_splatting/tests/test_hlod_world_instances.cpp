@@ -140,6 +140,37 @@ TEST_CASE("[GaussianSplatting][HLOD] a funded world refinement advances without 
 	CHECK(huge.world_records == prior);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] a first joint overlap request can use its own fully funded window") {
+	using namespace gs_hlod_budget;
+	constexpr uint32_t seed = 1u << 20;
+	constexpr uint32_t exact = 1150381u;
+	constexpr uint32_t padded = 1201283u;
+	constexpr uint32_t window = exact + exact / 10u;
+	const auto offer = [](uint32_t p_seed, uint32_t p_held, uint32_t p_rf, uint32_t p_exact, uint32_t p_padded, uint32_t p_room) {
+		return first_combined_offer(p_seed, p_held, p_rf, p_exact, p_padded, [&](uint32_t p_records) {
+			return p_records <= p_room;
+		});
+	};
+	CHECK(window == 1265419u);
+	for (uint32_t held : { 0u, seed }) {
+		CHECK(offer(seed, held, window, exact, padded, window) == window);
+		CHECK(offer(seed, held, UINT32_MAX, exact, padded, UINT32_MAX) == window);
+		CHECK(offer(seed, held, window - 1u, exact, padded, window) == padded);
+		CHECK(offer(seed, held, window, exact, padded, window - 1u) == padded);
+		// The existing smaller first window does not change.
+		const uint32_t small = seed + seed / 10u;
+		CHECK(offer(seed, held, window, seed + 3100u, small, window) == small);
+		// A larger existing allowance is never reduced.
+		CHECK(offer(seed, held, UINT32_MAX, exact, window + 1u, UINT32_MAX) == window + 1u);
+	}
+	for (uint32_t held : { seed - 1u, seed + 1u, padded, window }) {
+		CHECK(offer(seed, held, UINT32_MAX, exact, padded, UINT32_MAX) == padded);
+	}
+	CHECK(offer(0u, 0u, window, exact, padded, window) == padded);
+	CHECK(offer(seed, 0u, window, seed, padded, window) == padded);
+	CHECK(offer(seed, seed, UINT32_MAX, UINT32_MAX - 2u, UINT32_MAX - 1u, UINT32_MAX) == UINT32_MAX - 1u);
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] a streamed pool prices current objects once across cold admission and resize") {
 	using namespace gs_hlod_budget;
 	ClassInputs in;

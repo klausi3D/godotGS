@@ -51,6 +51,21 @@ inline uint32_t first_object_window(uint32_t p_seed, uint32_t p_admitted, uint32
 	return uint32_t(window);
 }
 
+// The first joint request can already exceed the seed's entire
+// ten-percent window with normal object slack. In that case the
+// admission priced ten percent on the actual sum. Offer it only
+// when fully funded, otherwise retain the old padded/exact choice.
+template <typename Fits>
+inline uint32_t first_combined_offer(uint32_t p_seed, uint32_t p_held, uint32_t p_admitted,
+		uint32_t p_exact, uint32_t p_padded, const Fits &p_fits) {
+	const uint64_t window = uint64_t(p_exact) + p_exact / 10u;
+	if ((p_held && p_held != p_seed) || !first_common_storage(p_seed, p_exact) ||
+			p_padded <= uint64_t(p_seed) + p_seed / 10u || window <= p_padded || window > p_admitted) {
+		return p_padded;
+	}
+	return p_fits(uint32_t(window)) ? uint32_t(window) : p_padded;
+}
+
 // The world may use the funded part of the shared first window
 // outside the visible objects' growth allowance. Its own measured
 // share is separate: borrowed room is never carried into the next
