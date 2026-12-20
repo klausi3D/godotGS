@@ -277,6 +277,204 @@ TEST_CASE("[GaussianSplatting][HLOD] perspective and box-frustum views get indep
 	CHECK(tight_set.view_count() == 1);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] a streamed atlas admits the shared camera and cascade prefix once") {
+	using Frame = gs_hlod_route_clock::ServerFrame;
+	for (bool second_camera : { false, true }) {
+		for (bool reverse : { false, true }) {
+			auto data = make_tree(IDENT);
+			data->prepare_placement_reserve(4);
+			SelectionSnapshot snap = snapshot(data);
+			auto &resident = snap.assets.write[0].resident;
+			resident.resize(7);
+			resident.fill(1);
+			// Five usable pages. Each frustum needs the same root and two
+			// interior nodes. Each separate pair of visible leaves fits.
+			// Together they would need seven pages plus one placement run.
+			auto camera = box_view(reverse ? 9 : 1);
+			camera.page_splats = 4;
+			camera.page_budget = 6;
+			camera.page_generation = 1;
+			auto right = camera;
+			right.view_key = reverse ? 1 : 9;
+			right.frustum[0] = Plane(Vector3(1, 0, 0), 4);
+			right.frustum[1] = Plane(Vector3(-1, 0, 0), 0);
+			right.cascade_depth = second_camera ? 0u : 1u;
+			right.focal_pixels = second_camera ? 90 : 120;
+			right.orthographic = !second_camera;
+			ViewSet set;
+			auto admit = [&](const ViewSpec &p_spec) {
+				const auto a = set.admit_view(snap, p_spec);
+				CHECK(a.status == ViewSet::ADMITTED);
+				uint64_t bytes = 0;
+				CHECK(allocation_bytes(6, sizeof(uint32_t), bytes));
+				CHECK(a.view_bytes == vb() + bytes);
+				return a.status == ViewSet::ADMITTED;
+			};
+			if (!admit(reverse ? right : camera) || !admit(reverse ? camera : right)) { return; }
+			auto step = [&](ViewSpec p_spec, uint64_t p_frame) {
+				p_spec.page_frame = Frame(p_frame);
+				snap.views.clear();
+				snap.views.push_back(p_spec);
+				CHECK(set.select(snap) == ViewSet::SNAPSHOT_OK);
+				uint32_t n = 0;
+				const auto *results = set.results(n);
+				if (!results || n != 1) { FAIL("missing shared view result"); return ViewSet::ViewResult(); }
+				CHECK(results[0].readiness == ViewSet::READY);
+				CHECK(results[0].shared_reserve_pages == 1);
+				return results[0];
+			};
+			// An already detailed lower-priority cut must release its
+			// exclusive claim even while the camera's children are missing.
+			CHECK(step(right, 1).selected_splats == 8);
+			resident.write[3] = resident.write[4] = 0;
+			const uint64_t allocated = set.allocated_bytes();
+			for (uint64_t frame = 2; frame <= 6; ++frame) {
+				const auto first = step(reverse ? right : camera, frame);
+				const auto last = step(reverse ? camera : right, frame);
+				const auto &main = reverse ? last : first;
+				const auto &peer = reverse ? first : last;
+				CHECK(main.shared_target_pages == 5);
+				CHECK(main.desired_count == (frame < 5 ? 2 : 0));
+				if (frame >= 3) {
+					CHECK(peer.shared_target_pages == 5);
+					CHECK(peer.selected_splats < 8);
+					CHECK(peer.selected_splats > 0);
+					CHECK(peer.desired_count == 0);
+				}
+				if (frame == 4) { resident.write[3] = resident.write[4] = 1; }
+				if (frame >= 5) { CHECK(main.selected_splats == 8); }
+			}
+			CHECK(set.allocated_bytes() == allocated);
+			// A second view of precisely the camera's nodes pays zero
+			// additional pages. The placement run remains free.
+			auto shared = camera;
+			shared.view_key = right.view_key;
+			shared.cascade_depth = 2;
+			const auto same = step(shared, 6);
+			CHECK(same.selected_splats == 8);
+			CHECK(same.shared_target_pages == 5);
+			CHECK(set.remove_view(right.view_key));
+			CHECK(step(camera, 7).selected_splats == 8);
+			if (!admit(right)) { return; }
+			CHECK(step(right, 7).selected_splats < 8);
+			// No camera renewal. Its idle slot no longer withholds pages.
+			CHECK(step(right, 9).selected_splats == 8);
+			CHECK(step(camera, 9).selected_splats == 8);
+			CHECK(step(right, 10).selected_splats < 8);
+			// A replacement atlas must not inherit the previous targets.
+			++right.page_generation;
+			CHECK(step(right, 10).selected_splats == 8);
+		}
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a later mandatory cascade frontier preempts an optional camera group") {
+	for (bool reverse : { false, true }) {
+		auto data = make_tree(IDENT);
+		data->nodes.write[0].topology.payload_count = 6;
+		for (int i = 1; i < 3; ++i) { data->nodes.write[i].topology.radius = 1.75f; }
+		data->prepare_placement_reserve(8);
+		auto snap = snapshot(data);
+		snap.assets.write[0].resident.resize(7);
+		snap.assets.write[0].resident.fill(1);
+		ViewSpec camera = box_view(5);
+		camera.page_generation = 1;
+		camera.page_splats = 8;
+		camera.page_budget = 5; // Four usable pages.
+		ViewSpec cascade = camera;
+		cascade.view_key = 2;
+		cascade.frustum[0] = Plane(Vector3(1, 0, 0), 4);
+		cascade.frustum[1] = Plane(Vector3(-1, 0, 0), 0);
+		cascade.cascade_depth = 1;
+		cascade.orthographic = true;
+		ViewSet set;
+		if (set.admit_view(snap, camera).status != ViewSet::ADMITTED ||
+				set.admit_view(snap, cascade).status != ViewSet::ADMITTED) { FAIL("views did not fit"); return; }
+		auto step = [&](ViewSpec p_spec, uint64_t p_frame) {
+			p_spec.page_frame = gs_hlod_route_clock::ServerFrame(p_frame);
+			// The root alone cannot cover the cascade at its cap. The
+			// right interior is the cheapest complete representation.
+			snap.instances.write[0].caps.splat_budget = p_spec.cascade_depth ? 4 : 100;
+			snap.views.clear();
+			snap.views.push_back(p_spec);
+			CHECK(set.select(snap) == ViewSet::SNAPSHOT_OK);
+			uint32_t n = 0;
+			const auto *results = set.results(n);
+			if (!results || n != 1) { FAIL("missing mandatory view result"); return ViewSet::ViewResult(); }
+			return results[0];
+		};
+		CHECK(step(camera, 1).selected_splats == 8); // root, left interior, two leaves.
+		snap.assets.write[0].resident.write[2] = 0;
+		const auto loading = step(cascade, 1);
+		CHECK(loading.readiness == ViewSet::LOADING);
+		// Pending need is five pages against four usable, never READY.
+		CHECK(loading.shared_target_pages == 5);
+		CHECK(loading.shared_reserve_pages == 1);
+		uint32_t n = 0;
+		const auto *desired = set.desired(cascade.view_key, n);
+		if (!desired || n != 2 || loading.desired_count != 2) { FAIL("expected one bootstrap child and one keep"); return; }
+		CHECK(desired[0].node == 2);
+		CHECK_FALSE(desired[0].keep);
+		CHECK(desired[0].transition.kind == TRANSITION_BOOTSTRAP);
+		CHECK(desired[1].node == 0);
+		CHECK(desired[1].keep);
+		CHECK(step(camera, 2).selected_splats == 2);
+		snap.assets.write[0].resident.write[2] = 1;
+		CHECK(step(cascade, 2).readiness == ViewSet::READY);
+		for (uint64_t frame = 3; frame < 7; ++frame) {
+			const auto first = step(reverse ? cascade : camera, frame);
+			const auto last = step(reverse ? camera : cascade, frame);
+			for (const auto &result : { first, last }) {
+				CHECK(result.readiness == ViewSet::READY);
+				CHECK(result.shared_target_pages == 3);
+				CHECK(result.shared_reserve_pages == 1);
+				CHECK(result.selected_splats == 2);
+				CHECK(result.desired_count == 0);
+			}
+		}
+		CHECK(set.remove_view(cascade.view_key));
+		CHECK(step(camera, 7).selected_splats == 8);
+		// Rejoin after the camera has already committed. The child's
+		// presence alone cannot finance the new frontier in that frame.
+		if (set.admit_view(snap, cascade).status != ViewSet::ADMITTED) { FAIL("rejoin refused"); return; }
+		const auto joining = step(cascade, 7);
+		CHECK(joining.readiness == ViewSet::LOADING);
+		CHECK(joining.shared_target_pages == 5);
+		CHECK(joining.drawn_count == 0);
+		CHECK(nodes_of(set, camera.view_key).size() == 2);
+		CHECK(step(camera, 8).selected_splats == 2);
+		CHECK(step(cascade, 8).readiness == ViewSet::READY);
+		// Two mandatory children plus the root cannot fit in two
+		// usable pages. The later one must refuse instead of loading.
+		auto mandatory_camera = camera;
+		mandatory_camera.page_budget = 3;
+		mandatory_camera.cascade_depth = 1;
+		auto mandatory_light = cascade;
+		mandatory_light.page_budget = 3;
+		mandatory_light.cascade_depth = 2;
+		for (int rep = 0; rep < 2; ++rep) {
+			CHECK(step(mandatory_camera, 9).readiness == ViewSet::READY);
+			const auto refused = step(mandatory_light, 9);
+			CHECK(refused.readiness == ViewSet::NOT_ADMITTED);
+			CHECK(refused.worst_status == CutHistory::BOOTSTRAP_INFEASIBLE);
+			CHECK(refused.desired_count == 0);
+		}
+		CHECK(set.remove_view(cascade.view_key));
+		CHECK(step(camera, 10).selected_splats == 8);
+		// An unrelated topology under the same object cannot reuse page
+		// IDs from the previously admitted, larger world.
+		data->nodes.resize(3);
+		for (int i = 1; i < 3; ++i) { data->nodes.write[i].topology.child_count = 0; }
+		data->prepare_placement_reserve(8);
+		snap.assets.write[0].resident.resize(3);
+		if (set.admit_view(snap, cascade).status != ViewSet::ADMITTED) { FAIL("replacement view refused"); return; }
+		const auto replacement = step(cascade, 10);
+		CHECK(replacement.readiness == ViewSet::READY);
+		CHECK(replacement.shared_target_pages == 2);
+		CHECK(replacement.shared_reserve_pages == 0);
+	}
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] cut diagnostics require a current selection and preserve admission boundaries") {
 	auto tree = make_tree(IDENT);
 	auto snap = snapshot(tree, 1000, 1000 + vb(1));

@@ -693,6 +693,12 @@ struct ResourceState {
         String last_refusal; // `world refusal:reason` of the last refused cascade.
         LocalVector<uint64_t> cascade_selected_splats; // Last commit, per cascade in cull order.
         LocalVector<uint32_t> cascade_records;
+        struct CascadePlan {
+            uint64_t digest = UINT64_C(14695981039346656037);
+            int64_t target_pages = -1, reserve_pages = -1, desired = -1;
+            bool ready = false;
+        };
+        LocalVector<CascadePlan> cascade_plans;
     } hlod_light_view_stats;
     uint64_t hlod_draw_list_uploads = 0;
     gs_shadow_caster::FrameStats hlod_shadow_caster_stats;

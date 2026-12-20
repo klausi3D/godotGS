@@ -3141,12 +3141,17 @@ static const char *hlod_paged_reason_key(const char *p_base) {
 // What `p_views` ViewSet views of the HLOD route charge against the route's headroom (snapshot budget physical_bytes):
 // each holds one world instance's history (ViewSet::slot_bytes) and its draw records for node_budget = the world's nodes
 // (ViewSet::view_cost; the route's ResidencyBudget prices nothing per splat, record or node). UINT64_MAX when unprovable.
-static uint64_t hlod_view_reservation_bytes(uint32_t p_world_nodes, uint32_t p_views, bool p_displaced) {
+static uint64_t hlod_view_reservation_bytes(uint32_t p_world_nodes, uint32_t p_views, bool p_displaced,
+        uint32_t p_claim_pages = UINT32_MAX) {
     using gs_hlod_runtime::ViewSet;
     gs_hlod_runtime::Caps caps;
     caps.splat_budget = 1;
     caps.node_budget = MAX<uint32_t>(p_world_nodes, 1u);
-    const uint64_t history = ViewSet::slot_bytes(caps.node_budget, p_displaced);
+    // The final page count is not known at pool pricing. Bound sparse
+    // ownership by the hierarchy, tightened to live pages once installed.
+    const uint64_t slot = ViewSet::slot_bytes(caps.node_budget, p_displaced);
+    if (!slot) { return UINT64_MAX; }
+    const uint64_t history = gs_hlod_budget::sat_add(slot, ViewSet::page_claim_bytes(MIN(p_world_nodes, p_claim_pages)));
     uint64_t one = 0;
     if (history == 0 || !ViewSet::view_cost(gs_hlod_runtime::ResidencyBudget(), caps, history, caps.node_budget, one)) { return UINT64_MAX; }
     return one != 0 && p_views > UINT64_MAX / one ? UINT64_MAX : one * p_views;
@@ -6312,7 +6317,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         const uint32_t views = MIN<uint32_t>(frame_context_manager.get_hlod_view_set().view_count() + 1u, RenderFrameContextManager::HLOD_MAX_ALL_VIEWS);
         const bool displaced_world = wind_rows.count() > 0 && row_displaced(wind_rows.instances[0]) && wind_d_max > 0.0;
         // P0 absent: no ViewSet view, so nothing is reserved for its history.
-        const uint64_t histories = world_present ? hlod_view_reservation_bytes(world.nodes(), views, displaced_world) : 0u;
+        const uint32_t claim_pages = state.hlod_streaming ? state.hlod_stream_atlas_records / HlodNodeStreamer::Config::DEFAULT_PAGE_SPLATS : 0u;
+        const uint64_t histories = world_present ? hlod_view_reservation_bytes(world.nodes(), views, displaced_world, claim_pages) : 0u;
         // #1598: with the owner slots the registered views will hold (equal to transition_workspace_bytes() for one view).
         // #1601: and the slot of THIS view when it is new: it registers only after the optional growth below
         // (register_hlod_known_view), so the growth must not spend the bytes its admission needs.
@@ -6626,6 +6632,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // Plan the streamer's demand in atlas pages (ancestors of the cut included), not in splats.
         spec.page_splats = HlodNodeStreamer::Config::DEFAULT_PAGE_SPLATS;
         spec.page_budget = state.hlod_stream_atlas_records / spec.page_splats;
+        spec.page_generation = state.hlod_bundle_builds;
+        spec.page_frame = state.hlod_requested_view_server_frame;
     }
     spec.tile_area = double(tile->get_tile_size()) * tile->get_tile_size();
     // The drawn set can never exceed what the atlas holds (ADR 6.5: the effective budget is the minimum of the

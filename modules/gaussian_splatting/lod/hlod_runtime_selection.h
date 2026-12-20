@@ -92,6 +92,32 @@ struct CutRequest {
 	}
 };
 
+// One invocation of the shared world page planner. Entries are node IDs,
+// never atlas addresses. Positive-size claims fit in min(pages,nodes)
+// slots. Other views supply only their accepted targets, in two ranges:
+// a mandatory frontier and the optional prefix after it.
+class SharedPagePlan {
+	friend class CutHistory;
+	friend class ViewSet;
+
+public:
+	static constexpr uint32_t MAX_VIEWS = 20;
+private:
+	struct Peer {
+		const uint32_t *nodes = nullptr;
+		uint32_t mandatory = 0;
+		uint32_t count = 0;
+		bool earlier = false;
+	};
+	Peer peers[MAX_VIEWS];
+	uint32_t peer_count = 0;
+	uint32_t *nodes = nullptr;
+	uint32_t capacity = 0;
+	uint32_t mandatory = 0;
+	uint32_t count = 0;
+	uint64_t total_pages = 0;
+};
+
 // One complete view history. All storage is admitted before rendering; select() never
 // allocates, grows, reads GPU data or scans the complete payload/node table.
 class CutHistory {
@@ -182,7 +208,7 @@ public:
 	uint32_t partial_frontier_node(uint32_t p_index) const { return selected[p_index]; }
 	// With fade_frames != 0 the published set is the cut plus the old configuration of fading regions; the
 	// selected_*() accessors and selected_count/selected_splats/estimated_records describe that drawn set.
-	Result select(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request);
+	Result select(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, SharedPagePlan *p_plan = nullptr);
 	uint32_t selected_node(uint32_t p_index) const { return selected[p_index]; }
 	// Draw fade of a selected node (ADR 6.7): 1 unless it belongs to a fade pair of this selection.
 	float selected_fade(uint32_t p_index) const {
@@ -195,7 +221,7 @@ public:
 	static uint64_t workspace_bytes(uint32_t p_nodes);
 
 private:
-	Result select_cut(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request);
+	Result select_cut(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, SharedPagePlan *p_plan);
 	void apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, uint64_t p_previous, Result &r_out);
 	struct FadeGroup { uint32_t root = 0; uint32_t start = 0; uint32_t first_member = 0; uint32_t member_count = 0; };
 	struct FadeMember { uint32_t node = 0; float weight = 0.0f; };

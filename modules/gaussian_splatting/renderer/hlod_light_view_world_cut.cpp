@@ -115,6 +115,7 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 		stats.records = stats.record_splats = 0;
 		stats.cascade_selected_splats.clear();
 		stats.cascade_records.clear();
+		stats.cascade_plans.clear();
 	}
 	LocalVector<uint64_t> keep;
 	for (const gs_light_view_cut::Cascade &cascade : p_frame.cascades) {
@@ -221,6 +222,7 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 	uint64_t used_splats[gs_light_view_cut::kMaxCascades] = {};
 	for (const gs_light_view_cut::Cascade &cascade : p_frame.cascades) {
 		Cut cut;
+		GaussianRenderFacadeState::ResourceState::HlodLightViewStats::CascadePlan plan;
 		cut.viewport = p_frame.viewport_id;
 		cut.light = cascade.light_id;
 		cut.cascade = cascade.cascade;
@@ -276,6 +278,9 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 			if (state.hlod_streaming) {
 				spec.page_splats = HlodNodeStreamer::Config::DEFAULT_PAGE_SPLATS;
 				spec.page_budget = state.hlod_stream_atlas_records / spec.page_splats;
+				spec.page_generation = state.hlod_bundle_builds;
+				spec.page_frame = server_frame;
+				spec.cascade_depth = index + 1u;
 			}
 			const double camera_delta[3] = { double(spec.camera.x), double(spec.camera.y), double(spec.camera.z) };
 			spec.camera_precise_valid = snapshot.origin.translated(camera_delta, spec.camera_precise);
@@ -325,6 +330,9 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 			cut.budget_bound = outcome.view.budget_bound;
 			cut.visited_nodes = outcome.view.visited_nodes;
 			cut.desired = outcome.view.desired_count;
+			plan.target_pages = outcome.view.shared_target_pages;
+			plan.reserve_pages = outcome.view.shared_reserve_pages;
+			if (plan.target_pages >= 0) { plan.desired = cut.desired; }
 			cut.draw_generation = outcome.view.draw_generation;
 			if (state.hlod_streaming && state.hlod_streamer.is_valid() && outcome.admit == gs_hlod_runtime::ViewSet::ADMITTED) {
 				// The light view is its own owner of the world's residency (ADR A7a), never request_legacy.
@@ -369,6 +377,12 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 					cut.known.push_back(known ? 1u : 0u);
 					cut.splats.push_back(geometry.splats);
 					cut.record_splats += geometry.splats;
+					// FNV-1a over the resident world nodes of this committed
+					// caster cut, in ViewSet's stable NodeKey order.
+					for (uint32_t shift = 0; shift < 32; shift += 8) {
+						plan.digest ^= (node >> shift) & 0xffu;
+						plan.digest *= UINT64_C(1099511628211);
+					}
 				}
 				if (cut.refusal != WorldRefusal::NONE) {
 					cut.draws.clear();
@@ -398,6 +412,8 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 		}
 		stats.cascade_selected_splats.push_back(cut.refusal == WorldRefusal::NONE ? cut.selected_splats : 0u);
 		stats.cascade_records.push_back(cut.draws.size());
+		plan.ready = cut.refusal == WorldRefusal::NONE;
+		stats.cascade_plans.push_back(plan);
 		state.hlod_light_view_cuts.push_back(cut);
 	}
 #ifdef TESTS_ENABLED

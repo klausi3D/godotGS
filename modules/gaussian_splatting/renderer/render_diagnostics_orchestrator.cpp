@@ -2133,6 +2133,17 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             for (uint32_t value : lv.cascade_records) { cascade_records.push_back(int64_t(value)); }
             stats["hlod_light_view_cascade_selected_splats"] = cascade_splats;
             stats["hlod_light_view_cascade_records"] = cascade_records;
+            Array digests, targets, reserves, desired;
+            for (const auto &plan : lv.cascade_plans) {
+                digests.push_back(plan.ready ? Variant(String::num_uint64(plan.digest, 16).lpad(16, "0")) : Variant());
+                targets.push_back(plan.target_pages >= 0 ? Variant(plan.target_pages) : Variant());
+                reserves.push_back(plan.reserve_pages >= 0 ? Variant(plan.reserve_pages) : Variant());
+                desired.push_back(plan.desired >= 0 ? Variant(plan.desired) : Variant());
+            }
+            stats["hlod_light_view_cascade_drawn_digest"] = digests;
+            stats["hlod_light_view_cascade_target_pages"] = targets;
+            stats["hlod_light_view_cascade_reserve_pages"] = reserves;
+            stats["hlod_light_view_cascade_desired"] = desired;
         }
         // Off-screen route (owner decision 34): passes handed to this renderer while none of its on-screen instances casts,
         // grouped by RenderingServer frame (shadow_offscreen_frame, -1 before the first): cast, and skipped because no
