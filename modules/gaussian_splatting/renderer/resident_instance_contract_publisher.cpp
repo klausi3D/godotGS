@@ -2994,6 +2994,16 @@ void GaussianSplatRenderer::hlod_collect_admitted_assets(const GaussianSplatScen
     r_assets.resize(kept);
 }
 
+static bool hlod_upload_instance_rows(GaussianSplatRenderer *p_renderer, RenderingDevice *p_rd, const HlodBundle &p_bundle,
+        const gs_hlod_bundle::InstanceRegion &p_region, const gs_hlod_bundle::Rows &p_rows) {
+    const auto &b = p_bundle.buffers;
+    LocalVector<InstanceDataGPU> packed;
+    gs_hlod_bundle::pack_instance_rows(p_rows, p_region, packed);
+    return p_renderer->prepare_region_override_rows(packed) && b.instance_count == p_rows.count() &&
+            p_rd->buffer_update(b.instance_buffer, 0, p_rows.count() * sizeof(InstanceDataGPU), packed.ptr()) == OK &&
+            p_rd->buffer_update(b.instance_grading_buffer, 0, p_rows.count() * sizeof(InstanceGradingGPU), p_rows.grading.ptr()) == OK;
+}
+
 bool GaussianSplatRenderer::refresh_hlod_instance_rows(gs_shadow_caster::Refusal *r_shadow_refusal) {
     auto &state = get_resource_state();
 #ifdef TESTS_ENABLED
@@ -3037,16 +3047,8 @@ bool GaussianSplatRenderer::refresh_hlod_instance_rows(gs_shadow_caster::Refusal
             gs_hlod_bundle::rows_refusal(rows, uint64_t(HlodWorld::prepared(state).nodes()), state.hlod_instance_region) != nullptr) {
         return refuse(gs_shadow_caster::Refusal::ROWS_MISMATCH);
     }
-    LocalVector<InstanceDataGPU> packed;
-    gs_hlod_bundle::pack_instance_rows(rows, state.hlod_instance_region, packed);
-    if (!prepare_region_override_rows(packed)) { return refuse(gs_shadow_caster::Refusal::ROWS_NOT_CURRENT); }
-    {
-        const auto &b = state.hlod_relative.buffers; // The route's one bundle (PR-11a-1).
-        if (b.instance_count != rows.count() ||
-                rd->buffer_update(b.instance_buffer, 0, rows.count() * sizeof(InstanceDataGPU), packed.ptr()) != OK ||
-                rd->buffer_update(b.instance_grading_buffer, 0, rows.count() * sizeof(InstanceGradingGPU), rows.grading.ptr()) != OK) {
-            return refuse(gs_shadow_caster::Refusal::ROWS_NOT_CURRENT);
-        }
+    if (!hlod_upload_instance_rows(this, rd, state.hlod_relative, state.hlod_instance_region, rows)) {
+        return refuse(gs_shadow_caster::Refusal::ROWS_NOT_CURRENT);
     }
     // The generation read BEFORE the rows were built: a bump in between is re-uploaded next time, never skipped.
     state.hlod_instance_generation = row_generation;
@@ -4182,7 +4184,7 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
             gs::settings::get_bool(ProjectSettings::get_singleton(), "rendering/gaussian_splatting/composite/depth_test", true) && state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM &&
             hlod_matching_admission(state, resize_limit) && state.hlod_snapshot.is_valid() && state.hlod_snapshot == state.hlod_prepared_snapshot &&
             !state.hlod_world_hidden && !state.hlod_snapshot->has_edits() && !state.hlod_snapshot->is_stale(0) &&
-            state.hlod_instance_region.records == 0 && !state.hlod_pending_candidate.active &&
+            state.hlod_admission_refused_assets.is_empty() && !state.hlod_pending_candidate.active &&
             state.hlod_streamer.is_valid() && state.hlod_streamer->is_root_resident() && state.hlod_streamer->get_data() == state.hlod_snapshot;
     // #1716: the scratch of sizes no view uses any more (up to VIEWPORT_BLIT_SCRATCH_MAX_PER_KIND per format after a drag) is
     // released when the size changes. Its bytes stay in the route's total until the device has freed them.
@@ -4233,6 +4235,16 @@ bool GaussianSplatRenderer::provision_hlod_route_frame(RenderSceneBuffersRD *p_r
         const bool waiting = resize.retry.is_set() && state.hlod_route_ledger.retiring_bytes() != 0 &&
                 !RouteOwnedLedger::retire_expired(resize.retry, gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame()), rd->get_frame_delay() + 1u);
         resize.shrink_pool = !waiting && remaining > resize_limit - MIN(live, resize_limit);
+        // Retirement alone should clear the remaining deficit in one
+        // device window. Do not stay on the held grid indefinitely if
+        // recurring allocations consume that space again.
+        if (!waiting && !resize.shrink_pool) {
+            if (resize.retry.is_set() || !state.hlod_route_ledger.retiring_bytes()) {
+                resize.release_first = size;
+            } else {
+                resize.retry = gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame());
+            }
+        }
     }
     if (!paged) {
         // Whole-tree worlds and objects-only bundles: the tile ledger is valid without textures, and prepare_hlod_frame's
@@ -4581,6 +4593,8 @@ void GaussianSplatRenderer::finish_hlod_resize(gs_hlod_route_clock::ServerFrame 
     const auto &record = state.hlod_shadow_caster_record;
     const auto &content = state.hlod_shadow_content;
     auto &output = pending.relative;
+    auto *director = GaussianSplatSceneDirector::get_singleton();
+    bool rows_uploaded = false;
     HlodDrawHandoff handoff;
     const auto prepare = [&]() {
         uint64_t owned = 0;
@@ -4597,20 +4611,63 @@ void GaussianSplatRenderer::finish_hlod_resize(gs_hlod_route_clock::ServerFrame 
                 pending.snapshot != state.hlod_snapshot || pending.snapshot != state.hlod_prepared_snapshot ||
                 pending.streamer->get_data() != state.hlod_streamer->get_data() ||
                 pending.owner_key != state.hlod_prepared_owner_key || pending.grading_generation != state.hlod_grading_generation ||
+                !director || pending.raw_asset_generation != director->get_instance_asset_generation_for_renderer(this) ||
                 pending.instance_asset_generation != state.hlod_instance_asset_generation ||
+                pending.rows != state.hlod_instance_rows || pending.rows != pending.row_data.count() ||
+                pending.relative_capacity != state.hlod_relative_capacity || output.generation != state.hlod_relative.generation ||
+                pending.quantized != state.hlod_relative.quantized || pending.position_bits != state.hlod_position_bits ||
+                pending.scale_bits != state.hlod_scale_bits || pending.quantize_scales != state.hlod_quantize_scales ||
                 hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY ||
                 !record.valid || record.bundle_builds != state.hlod_bundle_builds || record.draw_list_upload != state.hlod_draw_list_uploads ||
-                !state.hlod_shadow_record_world_drawn || record.draw_count != 1 || content.gpu_draws.size() != 1 ||
-                content.gpu_draws[0].chunk_id != 0 || content.gpu_draws[0].instance_id != 0 ||
+                !state.hlod_shadow_record_world_drawn || record.origin_revision != state.hlod_origin_revision ||
+                record.max_chunk_splats != output.buffers.max_chunk_splats || record.quantized != output.quantized ||
+                gs_shadow_caster::current_rows_refusal(record, state.hlod_instance_row_data, state.hlod_instance_row_keys) != gs_shadow_caster::Refusal::NONE ||
                 gs_shadow_caster::current_rows_refusal(record, pending.row_data, pending.row_keys) != gs_shadow_caster::Refusal::NONE ||
                 !handoff.prepare(state.hlod_relative, rd, pending.relative_capacity) ||
                 output.buffers.splat_ref_buffer != handoff.refs || output.buffers.hlod_draw_entry_buffer != handoff.entries ||
-                output.draw_entries.is_empty() || !rd->buffer_is_valid(output.buffers.visible_chunk_buffer) ||
-                !rd->buffer_is_valid(output.buffers.counter_buffer)) { return false; }
+                output.buffers.max_visible_splats != pending.relative_capacity || output.buffers.instance_count != pending.rows ||
+                output.owned_count != uint32_t(13 + int(pending.quantized)) || record.draw_count > output.buffers.max_visible_chunks ||
+                uint64_t(record.draw_count) * sizeof(DrawnNodeGPU) > INT32_MAX || pending.snapshot->nodes.is_empty()) { return false; }
+        for (uint32_t i = 0; i < output.owned_count; ++i) {
+            if (get_resource_owner(output.owned[i], nullptr) != rd || !rd->buffer_is_valid(output.owned[i])) { return false; }
+        }
+        // Include off-camera casters too: light views can independently
+        // admit any row. Packed asset identities and addresses must match,
+        // although the atlas base and the unused tail can change.
+        const auto &old_region = state.hlod_instance_region;
+        if (pending.region.records != old_region.records || pending.region.chunk_count != old_region.chunk_count ||
+                pending.region.assets.size() != old_region.assets.size() ||
+                uint64_t(pending.stream_records) + MAX(pending.region.records, pending.region.reserved_records) != output.buffers.atlas_gaussian_count) { return false; }
+        for (uint32_t i = 0; i < old_region.assets.size(); ++i) {
+            const auto &a = old_region.assets[i];
+            const auto &b = pending.region.assets[i];
+            if (a.asset_id != b.asset_id || a.first_chunk != b.first_chunk || a.chunk_count != b.chunk_count ||
+                    a.first_record != b.first_record || a.splat_count != b.splat_count) { return false; }
+        }
+        // #1674: count every listed splat, even if its row does not cast.
+        const SortBufferHandles sort = subsystem_state.sorting_pipeline->get_buffer_handles();
+        if (!sort.valid || !gs_shadow_refresh::stage_resize_draws(record, content, pending.region, output.shadow_instance_geometry,
+                    uint32_t(pending.snapshot->nodes.size()), pending.snapshot->nodes[0].topology.payload_count,
+                    MIN(pending.relative_capacity, sort.capacity), output.draw_entries)) { return false; }
+        // An animated row may already have moved. Refresh only the
+        // candidate before transferring ownership. A same-size row swap,
+        // stale asset or failed upload leaves the old publication intact.
+        const uint64_t generation = hlod_row_generation(director);
+        if (generation != pending.instance_generation) {
+            auto &rows = pending.row_data;
+            hlod_build_admitted_rows(director, rows.instances, rows.grading, rows.asset_ids, pending.row_keys);
+            if (gs_shadow_caster::current_rows_refusal(record, rows, pending.row_keys) != gs_shadow_caster::Refusal::NONE ||
+                    gs_hlod_bundle::rows_refusal(rows, uint64_t(pending.snapshot->nodes.size()), pending.region) != nullptr ||
+                    !hlod_upload_instance_rows(this, rd, output, pending.region, rows)) { return false; }
+            pending.instance_generation = generation;
+            rows_uploaded = true;
+        }
         const uint32_t counters[3] = { record.draw_count, 0u, 0u };
-        if (rd->buffer_update(output.buffers.visible_chunk_buffer, 0, sizeof(DrawnNodeGPU), content.gpu_draws.ptr()) != OK ||
-                rd->buffer_update(output.buffers.counter_buffer, 0, sizeof(counters), counters) != OK) { return false; }
-        output.draw_entries.write[0] = content.gpu_draws[0];
+        if (rd->buffer_update(output.buffers.visible_chunk_buffer, 0, record.draw_count * sizeof(DrawnNodeGPU), output.draw_entries.ptr()) != OK ||
+                rd->buffer_update(output.buffers.counter_buffer, 0, sizeof(counters), counters) != OK ||
+                pending.instance_generation != hlod_row_generation(director) ||
+                pending.instance_asset_generation != hlod_admitted_asset_generation(director) ||
+                !get_hlod_owned_byte_upper_bound(owned) || owned > pending.pool_reserve_g) { return false; }
         output.draw_list_signature = hlod_draw_list_signature(output.draw_entries.ptr(), record.draw_count);
         output.buffers.hlod_draw_count = record.draw_count;
         output.buffers.hlod_origin_revision = state.hlod_origin_revision;
@@ -4634,6 +4691,8 @@ void GaussianSplatRenderer::finish_hlod_resize(gs_hlod_route_clock::ServerFrame 
     state.hlod_shadow_content = std::move(geometry);
     state.hlod_shadow_record_world_drawn = true;
     state.hlod_world_draw_records = 1;
+    state.hlod_instance_draw_records = state.hlod_shadow_caster_record.instance_records;
+    if (rows_uploaded) { ++state.hlod_instance_row_reuploads; }
     ++state.hlod_resize.shadow_transfers;
     state.hlod_repriced_reserve_g = candidate.pool_reserve_g;
     state.hlod_repriced_reserve_bytes = candidate.resize_reserve;
@@ -5675,6 +5734,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             discard_streamer();
             release_hlod_bundle(relative);
             state.hlod_reason = "hlod_candidate_identity_changed";
+            if (refining) { return postpone_refinement(); }
             r_retry = true;
             return Outcome::ROUTE_REFUSED;
         }
