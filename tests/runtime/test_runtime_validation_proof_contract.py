@@ -2510,6 +2510,51 @@ class HlodPageStoreNativeScenarioTests(unittest.TestCase):
                       _hlod_page_store_native_contract_errors(changed))
 
 
+class HlodLiveOutputContractTests(unittest.TestCase):
+    scenario = "Streamed HLOD Live Output"
+
+    def test_streaming_profile_must_select_real_native_script_once(self) -> None:
+        config = runtime_validation._load_scenario_config(runtime_validation.DEFAULT_SCENARIO_CONFIG)
+        script = ROOT / "tests/runtime/test_hlod_resize_live_output.gd"
+        self.assertEqual(runtime_validation.GDS_TESTS[self.scenario], script)
+        run = runtime_validation.GodotRunConfig("never-launched", "windows-vulkan", 30, (), True, (), None)
+        command = runtime_validation._build_godot_command(run, script)
+        self.assertEqual(Path(command[command.index("--path") + 1]), ROOT / "tests/runtime/hlod_main_view_project")
+        self.assertEqual(Path(command[command.index("--script") + 1]), script)
+        selected = config["profiles"]["streaming-gpu-ci"]["gd_tests"]
+        self.assertEqual(selected.count(self.scenario), 1)
+        selected.remove(self.scenario)
+        with self.assertRaisesRegex(ValueError, "must select " + self.scenario):
+            runtime_validation._validate_hlod_profile_wiring(config)
+
+    def test_missing_or_unproven_live_output_cannot_pass(self) -> None:
+        marker = _marker(self.scenario, 1)
+        empty = '[RUNTIME_METRICS] {"live_output":"passed","samples":{}}'
+        for output in ("", marker, marker + "\n" + empty, marker + "\n" + empty + "\n" + empty,
+                       "[RUNTIME_SKIP] GPU unavailable"):
+            with self.subTest(output=output):
+                result = runtime_validation._classify_result(
+                    _raw_result(self.scenario, stdout=output), fail_on_skip=False, allow_skip_tests={self.scenario})
+                self.assertEqual(result.status, "failed")
+                self.assertIn("live output", " ".join(result.reasons))
+
+    def test_native_error_overrides_even_a_positive_proof_verdict(self) -> None:
+        claim = _marker(self.scenario, 1) + "\n[RUNTIME_METRICS] {}"
+        for error in ("SCRIPT ERROR: broken observation", "ERROR: draw failed"):
+            with self.subTest(error=error), mock.patch.object(runtime_validation, "_hlod_live_output_failures", return_value=[]):
+                result = _classify(_raw_result(self.scenario, stdout=claim, stderr=error))
+                self.assertEqual(result.status, "failed")
+                self.assertIn(error, " ".join(result.reasons))
+
+    def test_live_output_proof_is_called_and_its_failure_binds(self) -> None:
+        invalid = _marker(self.scenario, 1) + "\n[RUNTIME_METRICS] {}"
+        with mock.patch.object(runtime_validation, "_hlod_live_output_failures", return_value=["broken sample"]) as check:
+            result = _classify(_raw_result(self.scenario, stdout=invalid))
+        check.assert_called_once()
+        self.assertEqual(result.status, "failed")
+        self.assertIn("broken sample", result.reasons)
+
+
 class HlodMainViewRequiredWiringTests(unittest.TestCase):
     """Required migration policy, including removal of invocation/registration.
 
@@ -2574,6 +2619,7 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
                 self.assertEqual(runtime_validation.main(), 1)
             result = json.loads(report.read_text(encoding="utf-8"))
             self.assertTrue(any(row["name"] == "Required HLOD Main View Execution" and row["status"] == "failed" for row in result["tests"]))
+            self.assertTrue(any(row["name"] == "Required HLOD Live Output Execution" and row["status"] == "failed" for row in result["tests"]))
 
 
 class HlodMainViewProjectWiringTests(unittest.TestCase):

@@ -84,6 +84,7 @@ import argparse
 import json
 import math
 import os
+import re
 import shlex
 import subprocess
 import struct
@@ -220,6 +221,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Monitor Lifecycle Hardening": RUNTIME_DIR / "test_monitor_lifecycle_hardening.gd",
     "Resident HLOD Main View": RUNTIME_DIR / "test_hlod_resident_main_view.gd",
     "Streamed HLOD Resize Views": RUNTIME_DIR / "test_hlod_streamed_resize_views.gd",
+    "Streamed HLOD Live Output": RUNTIME_DIR / "test_hlod_resize_live_output.gd",
     "Moving Nodes On HLOD Route": RUNTIME_DIR / "test_hlod_moving_nodes.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
@@ -230,6 +232,7 @@ GDS_TESTS: Dict[str, Path] = {
 # these existing GPU lanes. This does not flip the legacy completion ladder.
 HLOD_MAIN_VIEW_SCENARIO = "Resident HLOD Main View"
 HLOD_RESIZE_VIEWS_SCENARIO = "Streamed HLOD Resize Views"
+HLOD_LIVE_OUTPUT_SCENARIO = "Streamed HLOD Live Output"
 HLOD_MOVING_NODES_SCENARIO = "Moving Nodes On HLOD Route"
 HLOD_REQUIRED_PROFILES = ("streaming-gpu-ci", "release-ci")
 HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
@@ -301,6 +304,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Streamed HLOD Resize Views": ScenarioFixtureContract(
         GDS_TESTS["Streamed HLOD Resize Views"], ()
+    ),
+    "GDScript: Streamed HLOD Live Output": ScenarioFixtureContract(
+        GDS_TESTS["Streamed HLOD Live Output"], ()
     ),
     "GDScript: GS Combined Occluder Geometry": ScenarioFixtureContract(
         GDS_TESTS["GS Combined Occluder Geometry"], ()
@@ -1322,6 +1328,41 @@ def _hlod_main_view_proof_failures(metrics: Dict[str, object]) -> List[str]:
     return failures
 
 
+def _hlod_live_output_failures(metrics: Dict[str, object]) -> List[str]:
+    """Cross-check both shadow arms and both independent starts of the resize producer."""
+    samples = metrics.get("samples")
+    if metrics.get("live_output") != "passed" or not isinstance(samples, dict):
+        return ["Required HLOD live output proof is missing."]
+    for casting, suffix in ((False, "_off"), (True, "_on")):
+        cuts = {}
+        for step in ("small", "large", "grow", "return", "shrink"):
+            key = step + suffix
+            sample = samples.get(key)
+            if not isinstance(sample, dict) or not isinstance(sample.get("cut"), dict):
+                return [f"Missing HLOD live output sample {key}."]
+            cut = sample["cut"]
+            if any(type(sample.get(k)) is not int for k in ("peak", "scaled", "shadow_transfers", "native_idle", "frames")):
+                return [f"Missing HLOD live output counts for {key}."]
+            startup = step in ("small", "large")
+            if not (0 < sample["peak"] <= 128 * 1024**2 and 0 <= sample["scaled"] <= sample["frames"] - sample["native_idle"]
+                    and 10 <= sample["native_idle"] and 0 <= sample["shadow_transfers"] <= sample["frames"]
+                    and (sample["shadow_transfers"] > 0) == (casting and not startup)
+                    and (step != "grow" or sample["scaled"] > 0) and (not startup or sample["scaled"] == 0)):
+                return [f"Invalid HLOD live output transition or memory budget for {key}."]
+            cascades = cut.get("cascades")
+            if (not isinstance(cascades, list) or len(cascades) != (4 if casting else 0)
+                    or any(type(cut.get(k)) is not int or cut[k] <= 0 for k in ("pages", "reserve", "capacity", "records", "splats"))
+                    or cut["reserve"] >= cut["pages"] or cut["records"] > cut["capacity"]
+                    or any(not isinstance(d, str) or re.fullmatch(r"[a-f0-9]{16}", d) is None
+                           for d in [cut.get("digest"), *cascades])):
+                return [f"Invalid HLOD live output cut for {key}."]
+            cuts[step] = cut
+        if not (cuts["small"] == cuts["return"] == cuts["shrink"] and cuts["large"] == cuts["grow"]
+                and cuts["small"]["pages"] > cuts["large"]["pages"]):
+            return [f"Inconsistent HLOD live output pool or cut for {suffix}."]
+    return []
+
+
 def _classify_result(
         result: TestResult,
         *,
@@ -1333,6 +1374,21 @@ def _classify_result(
         allow_skip_tests=allow_skip_tests, zero_assertion_allowlist=zero_assertion_allowlist)
     if result.name in GS_COMBINED_1_SCENARIOS:
         return _classify_gs_combined_1(result)
+    if result.name == HLOD_LIVE_OUTPUT_SCENARIO:
+        lines = (result.stdout + "\n" + result.stderr).splitlines()
+        errors = [line for line in lines if line.lstrip().startswith(("SCRIPT ERROR:", "ERROR:"))]
+        if errors:
+            result.status = "failed"
+            result.reasons.append(f"Native HLOD live output error: {errors[0]}")
+        elif result.status != "passed" or sum(line.lstrip().startswith(METRICS_MARKER) for line in lines) != 1:
+            result.status = "failed"
+            result.reasons.append("Required HLOD live output needs native completion and exactly one metrics record.")
+        else:
+            failures = _hlod_live_output_failures(result.metrics)
+            if failures:
+                result.status = "failed"
+                result.reasons.extend(failures)
+        return result
     if result.name != HLOD_MAIN_VIEW_SCENARIO:
         return result
     if result.status != "passed":
@@ -1691,7 +1747,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     command = [config.binary, *_resolve_mode_args(config.mode)]
     project_path = config.project_path
     if script in {GDS_TESTS[name] for name in (
-            HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_MOVING_NODES_SCENARIO)}:
+            HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_MOVING_NODES_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
@@ -1708,6 +1764,9 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     if project_path is not None:
         command.extend(["--path", str(project_path)])
     command.extend(config.extra_args)
+    if script == GDS_TESTS[HLOD_LIVE_OUTPUT_SCENARIO] and "--accessibility" not in command:
+        # This proof rejects native errors. No platform reader is needed for an offscreen camera.
+        command.extend(["--accessibility", "disabled"])
     if script == GDS_TESTS[HLOD_MOVING_NODES_SCENARIO]:
         # One frame is one animation step; the scenario refuses any other step.
         command.extend(["--fixed-fps", "60"])
@@ -1951,6 +2010,7 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
     for scenario, source_name in (
             (HLOD_MAIN_VIEW_SCENARIO, "test_hlod_resident_main_view.gd"),
             (HLOD_RESIZE_VIEWS_SCENARIO, "test_hlod_streamed_resize_views.gd"),
+            (HLOD_LIVE_OUTPUT_SCENARIO, "test_hlod_resize_live_output.gd"),
             (HLOD_MOVING_NODES_SCENARIO, "test_hlod_moving_nodes.gd")):
         source = RUNTIME_DIR / source_name
         if GDS_TESTS.get(scenario) != source or not source.is_file():
@@ -1961,7 +2021,8 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
         if contract is None or contract.source != source or contract.fixtures != ():
             raise ValueError(f"Required HLOD scenario {scenario} must declare its in-memory fixture producer.")
         profiles = config.get("profiles", {})
-        for name in HLOD_REQUIRED_PROFILES:
+        required = ("streaming-gpu-ci",) if scenario == HLOD_LIVE_OUTPUT_SCENARIO else HLOD_REQUIRED_PROFILES
+        for name in required:
             profile = profiles.get(name, {}) if isinstance(profiles, dict) else {}
             if profile.get("gd_tests", []).count(scenario) != 1:
                 raise ValueError(f"Required {name} must select {scenario} exactly once.")
@@ -2659,6 +2720,12 @@ def main() -> int:
         if len(matches) != 1:
             reason = "Required HLOD main-view result missing or duplicated in full profile."
             all_results.append(TestResult(name="Required HLOD Main View Execution", command=[],
+                duration=0.0, exit_code=1, stdout="", stderr=reason, reasons=[reason]))
+
+    if profile_name == "streaming-gpu-ci" and not args.gd_test and not args.gd_script:
+        if sum(result.name == HLOD_LIVE_OUTPUT_SCENARIO for result in all_results) != 1:
+            reason = "Required streamed HLOD live output result missing or duplicated in full profile."
+            all_results.append(TestResult(name="Required HLOD Live Output Execution", command=[],
                 duration=0.0, exit_code=1, stdout="", stderr=reason, reasons=[reason]))
 
     if profile_name == GS_COMBINED_1_PROFILE and not args.gd_test and not args.gd_script:
