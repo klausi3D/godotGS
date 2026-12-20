@@ -2538,6 +2538,42 @@ class HlodLiveOutputContractTests(unittest.TestCase):
                 self.assertEqual(result.status, "failed")
                 self.assertIn("live output", " ".join(result.reasons))
 
+    def test_live_output_charges_placement_space_against_ordered_required_union(self) -> None:
+        samples = {}
+        for casting, suffix in ((False, "_off"), (True, "_on")):
+            for step in ("small", "large", "grow", "return", "shrink"):
+                small = step in ("small", "return", "shrink")
+                pages, closure = (209, 119) if small else (144, 21)
+                targets = ([120, 150, 193, 193] if small else [119] * 4) if casting else []
+                cache = 205 if step == "return" else 193 if small else 119
+                samples[step + suffix] = {
+                    "frames": 36, "native_idle": 10, "scaled": 3 if step == "grow" else 0,
+                    "shadow_transfers": 2 if casting and step not in ("small", "large") else 0,
+                    "peak": 131748376, "atlas": {"resident": cache, "free": pages - cache},
+                    "cut": {"pages": pages, "reserve": 16, "capacity": 1048576, "records": 1048576,
+                            "digest": "7901b327de329789", "splats": 153411, "closure": closure,
+                            "cascades": ["ab459ee243c11269"] * len(targets), "targets": targets},
+                }
+        metrics = {"live_output": "passed", "samples": samples}
+        check = runtime_validation._hlod_live_output_failures
+        self.assertEqual(check(metrics), [])
+        for group, key, value in (
+                ("atlas", "free", None), ("atlas", "free", 5), ("atlas", "resident", 204),
+                ("cut", "closure", None), ("cut", "closure", 0), ("cut", "closure", 121),
+                ("cut", "targets", []), ("cut", "targets", [120, 119, 193, 193]),
+                ("cut", "targets", [120, 150, 193, 194]), ("cut", "targets", [120, 150, 193, True])):
+            with self.subTest(group=group, key=key, value=value):
+                bad = copy.deepcopy(metrics)
+                bad["samples"]["return_on"][group][key] = value
+                self.assertRegex(check(bad)[0], r"(atlas|required union) for return_on")
+        for arm, page in (("return_on", 192), ("return_off", 118)):
+            bad = copy.deepcopy(metrics)
+            bad["samples"][arm]["atlas"] = {"resident": page, "free": 209 - page}
+            self.assertIn("required union", check(bad)[0])
+        bad = copy.deepcopy(metrics)
+        bad["samples"]["return_off"]["cut"]["closure"] = 194
+        self.assertIn("required union", check(bad)[0])
+
     def test_native_error_overrides_even_a_positive_proof_verdict(self) -> None:
         claim = _marker(self.scenario, 1) + "\n[RUNTIME_METRICS] {}"
         for error in ("SCRIPT ERROR: broken observation", "ERROR: draw failed"):

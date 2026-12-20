@@ -11,7 +11,10 @@ const LIMIT := BUDGET_MB * 1024 * 1024
 const BUSY_KEYS := [
 	"hlod_stream_loading_nodes", "hlod_stream_desired_nodes", "hlod_stream_pages_in_flight",
 	"hlod_stream_pages_retiring", "hlod_stream_requested_this_frame", "hlod_stream_uploaded_this_frame",
-	"hlod_route_retiring_bytes",
+	"hlod_route_retiring_bytes", "hlod_stream_pending_count", "hlod_stream_ready_count",
+	"hlod_stream_payload_reads_in_flight", "hlod_stream_loading_count", "hlod_stream_live_reservations",
+	"hlod_stream_blocked_groups", "hlod_stream_fragmented_groups", "hlod_stream_retry_later_waiting_nodes",
+	"hlod_stream_failed_nodes", "hlod_stream_uploaded_bytes_this_frame",
 ]
 
 
@@ -24,7 +27,7 @@ func _timeout_details(stats: Dictionary, idle: int) -> String:
 		"hlod_stream_placement_reserve_pages", "hlod_stream_demanded_closure_pages",
 		"hlod_stream_registered_views", "hlod_stream_owners", "hlod_light_view_cascade_target_pages",
 		"hlod_light_view_cascade_reserve_pages", "hlod_light_view_cascade_desired",
-		"hlod_stream_pending_count", "hlod_stream_ready_count", "hlod_stream_payload_reads_in_flight",
+		"hlod_light_view_cascade_needed_pages",
 		"hlod_resize_target", "hlod_resize_raster", "hlod_resize_scaled", "hlod_drawn_node_digest",
 		"hlod_light_view_cascade_drawn_digest", "hlod_selected_splats", "hlod_world_overlap_budget_records",
 		"hlod_overlap_capacity_records",
@@ -66,36 +69,48 @@ func _cut(stats: Dictionary, row: Dictionary, casting: bool) -> Dictionary:
 	var reserve := int(stats.get("hlod_stream_placement_reserve_pages", -1))
 	var pages := int(row["pages"])
 	var resident := int(stats.get("hlod_stream_pages_resident", -1))
+	var free_pages := int(stats.get("hlod_stream_pages_free", -1))
 	var closure := int(stats.get("hlod_stream_demanded_closure_pages", -1))
 	var capacity := int(stats.get("hlod_overlap_capacity_records", -1))
 	var records := int(stats.get("hlod_world_overlap_budget_records", -1))
-	if not (reserve > 0 and closure > 0 and closure <= resident and resident + reserve <= pages
+	# ADR 6.6 charges placement room once against the required union.
+	# Evictable pages count in the physical ledger, not in that union.
+	if free_pages < 0 or resident + free_pages != pages:
+		_waiting_for = "physical atlas accounting"
+		return {}
+	if not (reserve > 0 and closure > 0 and closure <= resident and closure + reserve <= pages
 			and 0 < records and records <= capacity and stats.get("hlod_stream_registered_views") == (5 if casting else 1)):
 		_waiting_for = "camera closure, placement reserve, overlap budget or view registration"
 		return {}
 	var cascades: Array = []
+	var targets: Array = []
 	if casting:
 		var hashes: Variant = stats.get("hlod_light_view_cascade_drawn_digest")
 		var desired: Variant = stats.get("hlod_light_view_cascade_desired")
 		if not (hashes is Array) or hashes.size() != 4 or desired != [0, 0, 0, 0]:
 			_waiting_for = "cascade digests or requests"
 			return {}
-		var targets: Array = stats.get("hlod_light_view_cascade_target_pages", [])
+		targets = stats.get("hlod_light_view_cascade_target_pages", [])
 		var reserves: Array = stats.get("hlod_light_view_cascade_reserve_pages", [])
-		if targets.size() != 4 or reserves.size() != 4 or stats.get("hlod_stream_owners") != 5:
+		if (targets.size() != 4 or reserves.size() != 4 or stats.get("hlod_stream_owners") != 5
+				or stats.get("hlod_light_view_cascade_needed_pages") != targets):
 			_waiting_for = "four measured cascade targets and five owners"
 			return {}
+		# Camera, then each near-to-far cascade adds its distinct pages.
+		var required := closure
 		for i in 4:
 			if not (hashes[i] is String) or hashes[i].length() != 16:
 				_waiting_for = "digest of cascade %d" % i
 				return {}
-			if reserves[i] != reserve or not (targets[i] is int) or targets[i] <= 0 or targets[i] > resident:
+			if (reserves[i] != reserve or not (targets[i] is int) or targets[i] < required
+					or targets[i] > resident or targets[i] + reserve > pages):
 				_waiting_for = "target or reserve of cascade %d" % i
 				return {}
+			required = targets[i]
 			cascades.append(hashes[i])
 	# R_F is intentionally a high water mark. Compare the active record
 	# budget and physical capacity, which directly constrain this cut.
-	return {"pages": pages, "reserve": reserve, "capacity": capacity, "records": records,
+	return {"pages": pages, "reserve": reserve, "closure": closure, "targets": targets, "capacity": capacity, "records": records,
 			"splats": row["splats"], "digest": digest, "cascades": cascades}
 
 
@@ -121,6 +136,7 @@ func _observe(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, cas
 	var scaled := 0
 	var peak := 0
 	var transferred := 0
+	var atlas := {}
 	while idle < 10:
 		var row := await _shadow_frame(view, node)
 		var stats := renderer.get_render_stats()
@@ -166,6 +182,7 @@ func _observe(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, cas
 		var cut := {} if held else _cut(stats, row, casting)
 		idle = idle + 1 if not cut.is_empty() and cut == last_cut else 0
 		last_cut = cut
+		atlas = {"resident": stats.get("hlod_stream_pages_resident"), "free": stats.get("hlod_stream_pages_free")}
 	if not startup:
 		if not _check((transferred > 0) == casting, "%s: unexpected shadow handoff count %d" % [label, transferred]):
 			return false
@@ -173,7 +190,7 @@ func _observe(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, cas
 			return false
 		if previous == WIDE and not _check(int(before.get("hlod_stream_pages_capacity", -1)) > 0 and int(last_cut["pages"]) > int(before["hlod_stream_pages_capacity"]), "%s: pool never grew back" % label):
 			return false
-	_metrics["samples"][label] = {"cut": last_cut, "frames": frame - first, "native_idle": idle,
+	_metrics["samples"][label] = {"cut": last_cut, "atlas": atlas, "frames": frame - first, "native_idle": idle,
 			"scaled": scaled, "shadow_transfers": transferred, "peak": peak}
 	return true
 

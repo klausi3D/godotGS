@@ -1356,6 +1356,18 @@ def _hlod_live_output_failures(metrics: Dict[str, object]) -> List[str]:
                     or any(not isinstance(d, str) or re.fullmatch(r"[a-f0-9]{16}", d) is None
                            for d in [cut.get("digest"), *cascades])):
                 return [f"Invalid HLOD live output cut for {key}."]
+            atlas, targets = sample.get("atlas"), cut.get("targets")
+            if (not isinstance(atlas, dict) or type(atlas.get("resident")) is not int
+                    or type(atlas.get("free")) is not int or atlas["free"] < 0
+                    or atlas["resident"] + atlas["free"] != cut["pages"]
+                    or type(cut.get("closure")) is not int or cut["closure"] <= 0
+                    or not isinstance(targets, list) or len(targets) != len(cascades)
+                    or any(type(n) is not int for n in targets)):
+                return [f"Invalid HLOD live output atlas for {key}."]
+            required = [cut["closure"], *targets]
+            if (required != sorted(required) or required[-1] > atlas["resident"]
+                    or required[-1] + cut["reserve"] > cut["pages"]):
+                return [f"Invalid HLOD live output required union for {key}."]
             cuts[step] = cut
         if not (cuts["small"] == cuts["return"] == cuts["shrink"] and cuts["large"] == cuts["grow"]
                 and cuts["small"]["pages"] > cuts["large"]["pages"]):
