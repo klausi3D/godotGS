@@ -882,10 +882,40 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		return pos < live_count && selected[pos] == p_node;
 	};
 	auto live_weight = [&](uint32_t p_node) { return diagnostics[p_node] & FADING ? fade[p_node] : 1.0f; };
-	auto age_t = [&](const FadeGroup &p_group) { return float(MIN(1.0, double(now - p_group.start + 1u) / double(frames))); };
+	const double max_rate = MAX(1.0, double(frames) / 4.0);
+	auto age_t = [&](const FadeGroup &p_group) {
+		// Delay both sides by up to half a selection at the highest rate. One
+		// representation is always fully weighted, including at the midpoint.
+		const double rate = MIN(max_rate, double(p_group.rate));
+		const double delay = rate > 1.0 ? 0.5 * (rate - 1.0) / (max_rate - 1.0) : 0.0;
+		return float(MIN(1.0, (double(now - p_group.start + 1u) - delay) * rate / double(frames)));
+	};
+	// A fully drawn proxy waiting specifically for a residency request can outlive
+	// the entire scale range used to evaluate the bake (ADR 6.3, 6.7.1). The far
+	// edge gives a lower bound even when the camera is inside a large sphere.
+	auto detail_rate = [&](uint32_t p_node) -> float {
+		const auto &n = p_data.nodes[p_node];
+		const auto kind = n.topology.get_kind();
+		if (max_rate <= 1.0 || (kind != gs_hlod::NODE_KIND_MERGED && kind != gs_hlod::NODE_KIND_SELECTED)) { return 1.0f; }
+		double error = double(n.topology.geometric_error) * p_request.focal_pixels;
+		if (!p_request.orthographic) {
+			const double dx = double(n.bounds_center.x) - p_request.camera.x;
+			const double dy = double(n.bounds_center.y) - p_request.camera.y;
+			const double dz = double(n.bounds_center.z) - p_request.camera.z;
+			const double far_edge = std::sqrt(dx * dx + dy * dy + dz * dz) + n.topology.radius;
+			if (!(far_edge > 0.0)) { return 1.0f; }
+			error /= far_edge;
+		}
+		const double extent = MAX(4.0, kRefineBandFactor * p_request.tau_pixels);
+		if (!std::isfinite(error) || error <= extent) { return 1.0f; }
+		const double ratio = error / extent;
+		return float(MIN(max_rate, ratio * ratio));
+	};
 	// group_mark: low bits = 1 + group index of the groups of the previous selection; CANDIDATE and FINAL are scratch
 	// for this pass and are cleared before it returns.
-	constexpr uint32_t CANDIDATE = 0x80000000u, FINAL = 0x40000000u, SUBSUMED = 0x20000000u, INDEX = 0x1fffffffu;
+	constexpr uint32_t CANDIDATE = 0x80000000u, FINAL = 0x40000000u, SUBSUMED = 0x20000000u;
+	constexpr uint32_t WAITING = 0x10000000u, INDEX = WAITING - 1u;
+	static_assert(kMaxFadeGroups <= INDEX);
 	// 1. Changed nodes -> candidate roots. Arrival: live now, not live before; its root is the nearest ancestor drawn
 	// before (a refinement, or a band fade starting). Departure: live before, not live now; its root is the nearest
 	// live ancestor (a merge). A change with neither (frustum entry or exit) starts nothing. Candidates use the heap
@@ -900,7 +930,20 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		const uint32_t node = selected[i];
 		if (live_last(node)) { continue; }
 		for (uint32_t a = parent_of(node); a != UINT32_MAX; a = parent_of(a)) {
-			if (shown_last(a)) { add_candidate(a); break; }
+			if (!shown_last(a)) { continue; }
+			// A waiting node was the only representation of its region. Every
+			// replacement is therefore an arrival here. The complete cut already
+			// proves residency and visible coverage. One proxy or band rejects
+			// acceleration for the whole region, irrespective of arrival order.
+			if (group_mark[a] & WAITING) {
+				const auto &n = p_data.nodes[node].topology;
+				if (n.child_count || n.get_kind() != gs_hlod::NODE_KIND_LEAF || n.geometric_error != 0.0f ||
+						(diagnostics[node] & FADING)) {
+					group_mark.write[a] &= ~WAITING;
+				}
+			}
+			add_candidate(a);
+			break;
 		}
 	}
 	for (uint32_t i = 0; i < prev_drawn_count; ++i) {
@@ -960,7 +1003,7 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		if (final_root_of(group.root) != UINT32_MAX) { continue; } // Subsumed: its members move to the new group below.
 		if (age_t(group) >= 1.0f) { continue; } // Finished: the region draws its live configuration.
 		FadeGroup kept = group;
-		kept.first_member = next_member_count;
+		kept.first_member = uint16_t(next_member_count);
 		for (uint32_t m = 0; m < group.member_count; ++m) { next_members.write[next_member_count++] = members[group.first_member + m]; }
 		next_groups.write[next_group_count++] = kept;
 	}
@@ -970,7 +1013,7 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		FadeGroup group;
 		group.root = root;
 		group.start = now;
-		group.first_member = next_member_count;
+		group.first_member = uint16_t(next_member_count);
 		bool fits = true;
 		for (uint32_t i = 0; i < prev_drawn_count && fits; ++i) {
 			const uint32_t node = prev_drawn[i];
@@ -986,11 +1029,16 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 				next_members.write[next_member_count++] = members[old.first_member + m];
 			}
 		}
-		group.member_count = next_member_count - group.first_member;
+		group.member_count = uint16_t(next_member_count - group.first_member);
 		if (!fits) { next_member_count = group.first_member; ++r_out.fade_snapped; continue; }
 		if (group.member_count == 0) { continue; } // Nothing was shown there: nothing to fade from.
+		if ((group_mark[root] & WAITING) && group.member_count == 1 && !in_live(root) &&
+				next_members[group.first_member].node == root && next_members[group.first_member].weight == 1.0f) {
+			group.rate = detail_rate(root);
+		}
 		next_groups.write[next_group_count++] = group;
 	}
+	for (uint32_t i = 0; i < prev_drawn_count; ++i) { group_mark.write[prev_drawn[i]] &= ~WAITING; }
 	// Scratch marks off, and the index marks of the previous groups (rebuilt below for the admitted ones).
 	for (uint32_t c = 0; c < candidate_count; ++c) { group_mark.write[heap[c].node] = 0; }
 	for (uint32_t f = 0; f < final_count; ++f) { group_mark.write[heap[count - 1 - f].tie] = 0; }
@@ -1044,7 +1092,7 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		r_out.fade_extra_splats += extra_splats;
 		const uint32_t first = member_count;
 		for (uint32_t m = 0; m < group.member_count; ++m) { members.write[member_count++] = next_members[group.first_member + m]; }
-		group.first_member = first;
+		group.first_member = uint16_t(first);
 		groups.write[group_count++] = group;
 		group_mark.write[group.root] = group_count; // 1 + index.
 	}
@@ -1118,6 +1166,9 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		const uint32_t g = group_of(node);
 		const float t = g == UINT32_MAX ? 1.0f : age_t(groups[g]);
 		const bool blend = t < 1.0f && covered(node, groups[g].root);
+		if (g == UINT32_MAX && (diagnostics[node] & MISS_DEMANDED) && !(diagnostics[node] & FADING)) {
+			group_mark.write[node] |= WAITING;
+		}
 		fade.write[node] = (blend ? fade_cover(t) : 1.0f) * live_weight(node);
 		diagnostics.write[node] |= FADING;
 	}

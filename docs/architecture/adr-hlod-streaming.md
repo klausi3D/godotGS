@@ -708,6 +708,33 @@ them. S6b adds a blend in time for every change of the drawn set:
   fade of 6.7 uses the same `c`.
 - **Nesting.** A further change inside a fading region joins its live side; a new region over
   fading ones subsumes them and fades from their old configurations, so coverage never compounds.
+- **Late full detail (approved 2026-12-20).** A streamed proxy can remain visible far beyond
+  the scales evaluated by the bake while a requested child is missing. Merged splats can then
+  lie in front of an object that the source surface is behind, or light a shadow receiver
+  from centres well outside the shadow. Keep both representations during the transition,
+  but shorten this particular exposure. At the start of a new region the preceding selection
+  must have drawn that region as one full-weight proxy (merged or selected), outside a running
+  fade, with a missing group actually requested. Its entire visible replacement in the
+  complete cut must consist of resident, zero-error detail leaves, with no band pairs.
+  A partial load, an intermediate proxy, a pure budget change, a merge or a band transition
+  does not qualify. Nested changes follow the nesting rule above.
+  - Use the **lower bound** on the projected error of the outgoing proxy. In perspective
+    this is `E = eps × focal_pixels / (distance_to_centre + radius)`, even for a camera
+    inside the sphere. In orthographic projection it is `eps × pixels_per_metre`.
+    Only accelerate if `E > L = max(4 px, h × tau)`, beyond both the 1, 2 and 4 px bake
+    comparisons (§6.3) and the upper band limit. Use the projected area ratio
+    `s = min((E / L)², N / 4)` for a nominal `N = fade_frames > 4`. For four or fewer
+    selections use rate 1. Freeze the rate when the group starts. Later camera motion
+    cannot bring the old proxy back.
+  - For rate `s > 1` delay **both** samples by `d = 0.5 × (s - 1) / (N / 4 - 1)`
+    selections. Use `t = min(1, (age - d) × s / N)` for the whole region, including
+    accounting for the old members. This gives the same overlapping cover function
+    as ordinary fades, with at least one representation always at full weight. At the
+    fastest rate (N ≥ 5) the incoming weights are 1/4, 3/4, 1, 1, 1 and the outgoing
+    weights are 1, 1, 3/4, 1/4, 0. A single weight changes by at most 1/2 per selection.
+    Rate 1 keeps the original sample times. The weight bound does not replace the image
+    checks in test 9. Every old node drawn still pays its full cost under the budget
+    rule below.
 - **Budget.** The cut is selected exactly as without the fade, against the full caps. The old
   configuration is drawn only from the headroom the cut leaves (splats, nodes, overlap records); a
   region that does not fit switches at once and is counted (`hlod_fade_snapped`). A fixed reserve

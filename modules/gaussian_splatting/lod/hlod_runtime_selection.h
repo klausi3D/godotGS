@@ -72,9 +72,10 @@ struct CutRequest {
 	// false keeps the threshold hysteresis of ADR 6.4 (1) and draws every node at fade 1.
 	bool crossfade = false;
 	// S6b temporal fade. 0: off. Otherwise every change of the drawn configuration (a refinement, a merge, a budget or
-	// residency driven switch, the start or end of a band fade) is blended over this many selections: the changed region
+	// residency driven switch, the start or end of a band fade) is blended over this many selections by default.
+	// An out-of-range proxy giving way to delayed full detail can advance faster (ADR 6.7.1). The changed region
 	// (the highest node whose subtree changed) is drawn as fade_cover(t) x (live configuration) + fade_cover(1 - t) x (the
-	// configuration drawn before the change), t = age / fade_frames. A region over fading ones subsumes them; further
+	// configuration drawn before the change), normally t = age / fade_frames. A region over fading ones subsumes them; further
 	// changes inside a fading region join its live configuration. Per leaf the weights cover between once and twice.
 	// The cut is selected exactly as without the fade (full caps); the old configuration is drawn only from the cap
 	// headroom the cut leaves (splats, nodes, records). A region that does not fit is switched at once and counted
@@ -230,11 +231,19 @@ public:
 private:
 	Result select_cut(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, SharedPagePlan *p_plan);
 	void apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, uint64_t p_previous, Result &r_out);
-	struct FadeGroup { uint32_t root = 0; uint32_t start = 0; uint32_t first_member = 0; uint32_t member_count = 0; };
+	static_assert(kMaxFadeMembers <= UINT16_MAX);
+	struct FadeGroup {
+		uint32_t root = 0;
+		uint32_t start = 0;
+		uint16_t first_member = 0;
+		uint16_t member_count = 0;
+		float rate = 1.0f; // Frozen when the group starts, including through later camera motion.
+	};
+	static_assert(sizeof(FadeGroup) == 16);
 	struct FadeMember { uint32_t node = 0; float weight = 0.0f; };
 	Vector<uint32_t> drawn_stamp; // Per node: low 32 bits of the epoch of the last selection that drew it.
 	Vector<float> shown; // Per node: weight drawn by that selection.
-	Vector<uint32_t> group_mark; // Per node: 1 + index of the fade group rooted here, else 0. Clean between selections.
+	Vector<uint32_t> group_mark; // Low bits: 1 + group index, else 0. WAITING marks a fully shown proxy awaiting children.
 	Vector<uint32_t> prev_drawn; // The previous selection's drawn nodes.
 	uint32_t prev_drawn_count = 0;
 	Vector<FadeGroup> groups, next_groups;
