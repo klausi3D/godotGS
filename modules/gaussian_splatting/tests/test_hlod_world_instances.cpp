@@ -99,6 +99,69 @@ TEST_CASE("[GaussianSplatting][HLOD] stream claims charge only the shared atlas 
 	CHECK(stream_claim_bound(in.g, 88u, 0u) == UINT32_MAX);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] a streamed pool prices current objects once across cold admission and resize") {
+	using namespace gs_hlod_budget;
+	ClassInputs in;
+	in.g = 128u * MIB;
+	in.sort_bytes = 12u * MIB;
+	in.scratch_bytes_per_record = 9u;
+	const uint64_t stride = sizeof(PackedGaussian);
+	constexpr uint32_t count = 1024u;
+	constexpr uint32_t seed = 1u << 20;
+	const uint64_t object_bytes = count * (stride + 9u) + 2u * sizeof(InstanceDataGPU);
+	const uint64_t grid = 640u * 360u * VIEW_BYTES_PER_PIXEL_ESTIMATE;
+	uint64_t cold = 0;
+	for (uint32_t previous : { 0u, count }) {
+		price_packed_objects(in, previous, stride, previous ? 2u : 0u, sizeof(InstanceDataGPU));
+		const auto before = budget_classes(in);
+		price_packed_objects(in, count, stride, 2u, sizeof(InstanceDataGPU));
+		const auto priced = pool_classes_for_view(in, grid, 640u * 360u, seed);
+		CHECK(priced.o == object_bytes);
+		CHECK(priced.objects_fit);
+		CHECK(priced.frame_fits);
+		CHECK(priced.w + priced.o + priced.f + priced.margin == in.g);
+		CHECK((priced.o > before.o) == (previous == 0));
+		const uint64_t reserve = frame_class_reserve(priced, count * stride, stride, 1024u, 68u, 0u, 1u);
+		if (!previous) { cold = reserve; }
+		CHECK(reserve == cold);
+	}
+	const uint32_t window = seed + seed / 10u;
+	CHECK(first_object_window(seed, window, seed + 1100, seed + 1650) == window);
+	CHECK(first_object_window(seed, window, seed + 3100, seed + 4650) == window);
+	CHECK(first_object_window(seed, window - 1, seed + 3100, seed + 4650) == seed + 4650);
+	CHECK(first_object_window(seed, window, seed, seed) == seed);
+	CHECK(first_common_storage(seed, seed + 1));
+	CHECK_FALSE(first_common_storage(seed, seed));
+	CHECK_FALSE(first_common_storage(0, 1000));
+	// A genuine world refinement fits the current window without
+	// charging the same visible object's demand on the next frame.
+	const uint32_t world_step = gs_hlod_bundle::world_demand_overlap_records(870000.0, 0.0);
+	CHECK(world_step > seed);
+	gs_hlod_bundle::OverlapWorldNeed tracked{ seed, window };
+	for (double demand : { 0.0, 3000.0, 5000.0, 3000.0, 0.0 }) {
+		const uint32_t object_growth = gs_hlod_bundle::world_plus_objects_overlap_growth(0, demand);
+		const uint32_t share = current_world_share(seed, window, window, tracked.world_records, object_growth);
+		CHECK(share == window - object_growth);
+		CHECK(share >= world_step);
+		CHECK(gs_hlod_bundle::world_overlap_need(tracked, window, seed) == seed);
+		CHECK(share + object_growth <= window);
+	}
+	CHECK(current_world_share(seed, seed, seed, seed, 0) == seed);
+	CHECK(current_world_share(seed, window, window, seed, 0) > current_world_share(seed, window, window, seed, 3000));
+	CHECK(current_world_share(seed, window - 1, window, seed, 3000) == seed);
+	CHECK(current_world_share(seed, window, window - 1, seed, 3000) == seed);
+	CHECK(current_world_share(seed, window, window, seed, window) == seed);
+	CHECK(current_world_share(seed, window, window, world_step, window) == world_step);
+	in.view_bytes = in.g;
+	CHECK(budget_classes(in).objects_fit);
+	CHECK_FALSE(budget_classes(in).frame_fits);
+	CHECK(budget_classes(in).w == 0);
+	price_packed_objects(in, in.g / stride + 1, stride, 2u, sizeof(InstanceDataGPU));
+	CHECK_FALSE(budget_classes(in).objects_fit);
+	CHECK_FALSE(budget_classes(in).frame_fits);
+	CHECK(budget_classes(in).w == 0);
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] a streamed pool prices the requested view independently of past grids and peaks") {
 	using namespace gs_hlod_budget;
 	ClassInputs in;

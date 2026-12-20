@@ -1372,6 +1372,32 @@ def _hlod_live_output_failures(metrics: Dict[str, object]) -> List[str]:
         if not (cuts["small"] == cuts["return"] == cuts["shrink"] and cuts["large"] == cuts["grow"]
                 and cuts["small"]["pages"] > cuts["large"]["pages"]):
             return [f"Inconsistent HLOD live output pool or cut for {suffix}."]
+    moving = metrics.get("object")
+    if (not isinstance(moving, dict) or type(moving.get("uncovered")) is not int
+            or not 0 < moving["uncovered"] <= 25 or not isinstance(moving.get("samples"), dict)):
+        return ["Missing live resize moving-object depth control."]
+    motion = moving["samples"]
+    for step in ("grow", "return"):
+        sample = motion.get(step)
+        fields = ("frames", "peak", "scaled", "transfers", "moving_transfers", "marker_pixels_min", "caster_splats_min", "pages")
+        if (not isinstance(sample, dict) or any(type(sample.get(k)) is not int for k in fields)
+                or not (sample["frames"] >= 23 and 0 < sample["peak"] <= 128 * 1024**2
+                        and 0 <= sample["scaled"] <= sample["frames"] - 10
+                        and (step != "grow" or sample["scaled"] > 0) and 0 < sample["moving_transfers"] <= 12
+                        and sample["moving_transfers"] <= sample["transfers"] <= sample["frames"]
+                        and 0 < sample["marker_pixels_min"] <= 25 and sample["caster_splats_min"] in (1024, 2048, 3072, 4096)
+                        and sample["pages"] > 0)):
+            return [f"Invalid live resize moving-object evidence for {step}."]
+        price = sample.get("price")
+        if (not isinstance(price, dict) or any(type(price.get(k)) is not int or price[k] <= 0
+                                              for k in ("reserve", "object", "capacity"))
+                or any(type(price.get(k)) not in (int, float) or not 0 < price[k] <= price["capacity"]
+                       for k in ("records", "demand"))):
+            return [f"Invalid live resize moving-object price for {step}."]
+    if motion["return"]["price"] != moving.get("initial_price"):
+        return ["Path-dependent live resize moving-object price."]
+    if motion["grow"]["pages"] >= motion["return"]["pages"]:
+        return ["Missing live resize moving-object pool change."]
     return []
 
 

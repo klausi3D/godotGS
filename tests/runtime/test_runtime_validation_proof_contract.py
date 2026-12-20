@@ -2554,9 +2554,23 @@ class HlodLiveOutputContractTests(unittest.TestCase):
                             "digest": "7901b327de329789", "splats": 153411, "closure": closure,
                             "cascades": ["ab459ee243c11269"] * len(targets), "targets": targets},
                 }
-        metrics = {"live_output": "passed", "samples": samples}
+        grow = {"frames": 36, "peak": 131748376, "scaled": 4, "transfers": 2, "moving_transfers": 1,
+                "marker_pixels_min": 22, "caster_splats_min": 2048, "pages": 144,
+                "price": {"object": 189696, "reserve": 105562112, "capacity": 1053187, "records": 1048576, "demand": 3034.5}}
+        initial = dict(grow["price"], reserve=92405760, demand=1934.98)
+        moving = {"uncovered": 25, "initial_price": initial,
+                  "samples": {"grow": grow, "return": dict(grow, scaled=0, pages=209, price=initial.copy())}}
+        metrics = {"live_output": "passed", "samples": samples, "object": moving}
         check = runtime_validation._hlod_live_output_failures
         self.assertEqual(check(metrics), [])
+        for invalid in (None, {}, dict(moving, uncovered=0), dict(moving, initial_price=grow["price"])):
+            self.assertIn("moving-object", check(dict(metrics, object=invalid))[0])
+        for key, value in (("transfers", 0), ("moving_transfers", 0), ("scaled", 0), ("pages", 209), ("marker_pixels_min", 0),
+                           ("caster_splats_min", 0), ("caster_splats_min", 1023), ("frames", 10), ("peak", 128 * 1024**2 + 1)):
+            with self.subTest(key=key, value=value):
+                bad = copy.deepcopy(metrics)
+                bad["object"]["samples"]["grow"][key] = value
+                self.assertIn("moving-object", check(bad)[0])
         for group, key, value in (
                 ("atlas", "free", None), ("atlas", "free", 5), ("atlas", "resident", 204),
                 ("cut", "closure", None), ("cut", "closure", 0), ("cut", "closure", 121),

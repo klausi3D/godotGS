@@ -30,6 +30,40 @@ inline WorldDecision admit_with_page_claims(const Classes &p_base, const WorldIn
 	return admit_world(streamed, p_world, p_current);
 }
 
+// The first admission may predate the packed instance region. Reprice O
+// from the rows in this bundle, just as on a later world admission.
+inline void price_packed_objects(ClassInputs &r_inputs, uint64_t p_records, uint64_t p_stride, uint64_t p_rows, uint64_t p_row_bytes) {
+	r_inputs.object_records = p_records;
+	r_inputs.object_region_bytes = sat_mul(p_records, p_stride);
+	r_inputs.object_rows_bytes = sat_mul(MAX<uint64_t>(1u, p_rows), p_row_bytes);
+}
+
+// An objects-only frame has no outstanding world seed to pay.
+inline bool first_common_storage(uint32_t p_seed, uint32_t p_combined) {
+	return p_seed != 0 && p_combined > p_seed;
+}
+
+// Reuse the admission's ten-percent window as optional object slack.
+// Never ask for that padding as measured demand or as a world cap.
+inline uint32_t first_object_window(uint32_t p_seed, uint32_t p_admitted, uint32_t p_exact, uint32_t p_padded) {
+	const uint64_t window = uint64_t(p_seed) + p_seed / 10u;
+	if (!first_common_storage(p_seed, p_exact) || p_exact > p_admitted || window > p_admitted || window < p_padded) { return p_padded; }
+	return uint32_t(window);
+}
+
+// The world may use the funded part of the shared first window
+// outside the visible objects' growth allowance. Its own measured
+// share is separate: borrowed room is never carried into the next
+// frame or added to the next object request.
+inline uint32_t current_world_share(uint32_t p_seed, uint32_t p_admitted, uint32_t p_physical,
+		uint32_t p_world, uint32_t p_object_growth) {
+	const uint32_t held = MIN(p_admitted, p_physical);
+	const uint64_t window = uint64_t(p_seed) + p_seed / 10u;
+	const uint32_t funded = window <= held && window > p_object_growth ?
+			uint32_t(window) - p_object_growth : 0u;
+	return MIN(held, MAX(p_world, funded));
+}
+
 inline Classes pool_classes_for_view(ClassInputs p_inputs, uint64_t p_grid, uint64_t p_pixels, uint32_t p_seed) {
 	p_inputs.view_bytes = p_grid;
 	p_inputs.view_pixels = p_pixels;
