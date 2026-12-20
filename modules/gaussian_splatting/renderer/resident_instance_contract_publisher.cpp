@@ -5500,6 +5500,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                     "rendering/gaussian_splatting/hlod/object_tail_reservation_percent", 10u);
             // Use one price for an immediate replacement and for the feasibility
             // check after a temporary root. The latter never authorizes allocation.
+            bool tail_overflow = false, tail_crowds_root = false;
             const auto page_plan = [&](uint64_t p_atlas, uint64_t p_live, uint64_t &r_tail, bool p_report) {
                 // PR1b: the instance region's records get their frame scratch too.
                 const uint64_t with_objects = ResidentAtlasBudget::hlod_stream_page_budget_with_instances(p_atlas, region.records,
@@ -5515,10 +5516,9 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                     r_tail = tail_records;
                     return placement.world_pages;
                 }
-                if (p_report && region.records > tail_records) {
-                    hlod_warn_tail_overflow(state, instance_asset_generation);
-                } else if (p_report && placement.tail_pages && placement.world_pages < root_pages) {
-                    WARN_PRINT_ONCE("HLOD tail reservation cannot leave a complete root run; using the legacy full rebuild layout.");
+                if (p_report) {
+                    tail_overflow = region.records > tail_records;
+                    tail_crowds_root = placement.tail_pages && placement.world_pages < root_pages;
                 }
                 return with_objects;
             };
@@ -5571,7 +5571,9 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             // The first grid and its exact cost may only become available
             // in prepare_hlod_frame. Let the usual single refinement price
             // the final atlas after the grid is bound even without a brake.
+            bool provisional = bridge_root;
             if (awaiting_grid && !rebuild_beside && root_mandatory && pages > root_pages) {
+                provisional = true;
                 state.hlod_repriced_reserve_g = route_limit;
                 state.hlod_repriced_reserve_bytes = frame_reserve;
                 state.hlod_repriced_refine_open = true;
@@ -5583,6 +5585,7 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
             if (admitted && !rebuild_beside && root_mandatory && pages > root_pages &&
                     state.hlod_repriced_reserve_g == route_limit && state.hlod_repriced_refine_open &&
                     (state.hlod_attempt_view_need_bytes != 0 || state.hlod_route_ledger.retiring_bytes() != 0)) {
+                provisional = true;
                 pages = root_pages;
                 instance_payload.region.reserved_records = 0;
             }
@@ -5597,6 +5600,13 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                 const bool atlas_bound = whole_atlas_bytes > atlas_limit;
                 state.hlod_reason = atlas_bound ? "hlod_existing_atlas_limit" : "hlod_candidate_memory_limit";
                 return beside_brake(atlas_bound ? BrakeCause::EXISTING_ATLAS_LIMIT : BrakeCause::CANDIDATE_MEMORY_LIMIT);
+            }
+            // An intermediate root intentionally stores the exact object
+            // region. Only a final layout can fall back from a fixed tail.
+            if (!provisional && tail_overflow) {
+                hlod_warn_tail_overflow(state, instance_asset_generation);
+            } else if (!provisional && tail_crowds_root) {
+                WARN_PRINT_ONCE("HLOD tail reservation cannot leave a complete root run; using the legacy full rebuild layout.");
             }
             stream_config.atlas_pages = uint32_t(pages);
             stream_config.quantized = quantized;
@@ -6597,6 +6607,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // growths (measured overflow, objects' estimate) may only spend the rest, so they can never leave the scratch, the grid
     // or a view refused on every frame; refused, they only leave the storage as it is.
     uint64_t mandatory_bytes = 0, pending_seed_bytes = 0;
+    uint64_t prepared_grid_buffers = 0;
     {
         uint64_t grid_bytes = 0;
         // Every world kind since PR-11a-1: a whole-tree world used to size its tile grid in a canonical frame (path (c)).
@@ -6627,8 +6638,42 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // #1601: and the slot of THIS view when it is new: it registers only after the optional growth below
         // (register_hlod_known_view), so the growth must not spend the bytes its admission needs.
         const uint64_t cpu_reservation = hlod_mandatory_cpu_reservation_bytes(histories, hlod_incoming_owner_views(p_context.render_buffers));
-        mandatory_bytes = ResidentAtlasBudget::hlod_mandatory_outstanding_bytes(grid_bytes, tile->get_hlod_scratch_outstanding_bytes(scratch_params),
-                cpu_reservation);
+        const uint64_t scratch = tile->get_hlod_scratch_outstanding_bytes(scratch_params);
+        mandatory_bytes = ResidentAtlasBudget::hlod_mandatory_outstanding_bytes(grid_bytes, scratch, cpu_reservation);
+        // A streamed world's first common sorter must fit beside the
+        // actual grid. Its conservative forecast may leave room only for
+        // the exact request, permanently losing the shared growth window.
+        // Prepare the fully priced grid first in that case, before even
+        // measuring object demand (adaptive tiles may change its area).
+        const auto &layout = state.hlod_requested_layout;
+        RenderingDevice *rd = get_device_state().rd;
+        if (pending_seed_bytes && state.hlod_streaming && world_present && state.hlod_instance_region.records &&
+                hlod_matching_admission(state, route_limit) && layout.valid() && layout.extent == raster_size && rd &&
+                layout.device == rd->get_device_instance_id() && layout.output == tile->get_hlod_grid_format() &&
+                tile->get_active_device() == rd && hlod_held_scratch(subsystem_state.output_compositor.ptr(), rd, layout) &&
+                grid_bytes <= state.device_vram_ledger.headroom() && optional_headroom(mandatory_bytes)) {
+            const uint64_t window = uint64_t(world_overlap_seed) + world_overlap_seed / 10u;
+            if (window <= UINT32_MAX && tile->get_hlod_overlap_storage_bytes(uint32_t(window)) >
+                            optional_headroom(mandatory_bytes - pending_seed_bytes)) {
+                if (tile->resize(raster_size) != OK || tile->get_provisioned_viewport() != raster_size) {
+                    return fallback("hlod_view_provisioning_failed");
+                }
+                if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return fallback("resource_ledger_unavailable"); }
+                state.device_vram_ledger.admit_device_bytes(route_bytes);
+                if (route_bytes > route_limit) { return fallback("hlod_view_size_memory_limit"); }
+                // The live ledger includes all textures and retirements.
+                // Keep the remaining grid buffers, alignment, frame scratch,
+                // CPU views and the seed itself outstanding. No credit for
+                // a partial layout or a change of device.
+                const bool complete = tile->get_hlod_grid_texture_bytes(rd, raster_size) && layout.output == tile->get_hlod_grid_format() &&
+                        hlod_held_scratch(subsystem_state.output_compositor.ptr(), rd, layout);
+                prepared_grid_buffers = complete ? gs_hlod_budget::sat_add(hlod_grid_buffer_bytes(raster_size, MAX(1, tile->get_tile_size())),
+                        gs_hlod_budget::TEXTURE_ALIGNMENT_SLACK_BYTES) : grid_bytes - pending_seed_bytes;
+                mandatory_bytes = ResidentAtlasBudget::hlod_mandatory_outstanding_bytes(
+                        gs_hlod_budget::sat_add(pending_seed_bytes, prepared_grid_buffers),
+                        tile->get_hlod_scratch_outstanding_bytes(scratch_params), cpu_reservation);
+            }
+        }
     }
     // Safe point for the overlap storage: the previous frames' measured overlap demand, before this frame's passes. It runs
     // before the per-view grid decision below, so that decision (and the seed) reads the grown capacity. Optional: only
@@ -6873,7 +6918,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // the frame delay, so it is priced in full (not as the difference to the live textures), with the grid buffers and the
         // compositor scratch of the new size. Streamed worlds use the same price as the preflight above.
         uint64_t view_pixels = 0;
-        const uint64_t wanted_bytes = gs_hlod_budget::sat_add(hlod_route_streams(state, route_limit)
+        const uint64_t wanted_bytes = gs_hlod_budget::sat_add(prepared_grid_buffers ? prepared_grid_buffers : hlod_route_streams(state, route_limit)
                                                    ? hlod_view_need(state, tile, subsystem_state.output_compositor.ptr(), get_device_state().rd, view_size)
                                                    : MAX(tile->estimate_hlod_texture_bytes_for_viewport(view_size),
                                                              hlod_view_bytes_for_size(tile, subsystem_state.output_compositor.ptr(), get_device_state().rd, view_size, view_pixels)),
@@ -6895,11 +6940,23 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         // The guard holds the optional growths (pool pages, overlap) instead.
         if (action == ResidentAtlasBudget::HlodViewGridAction::RESIZE && device_guard) { ++state.hlod_device_guard_grid_resizes; }
         if (action == ResidentAtlasBudget::HlodViewGridAction::RESIZE) {
-            if (tile->provision_hlod_route(view_size, RD::DATA_FORMAT_MAX, seed) != OK) { return fallback("hlod_view_provisioning_failed"); }
+            if (prepared_grid_buffers) {
+                // Optional growth refused. Finish the mandatory seed
+                // against the same grid, never resize it a second time.
+                if (tile->ensure_hlod_overlap_capacity(seed, seed, seed_bytes) != TileRenderer::HlodOverlapGrowth::GREW) {
+                    return fallback("hlod_view_provisioning_failed");
+                }
+            } else if (tile->provision_hlod_route(view_size, RD::DATA_FORMAT_MAX, seed) != OK) {
+                return fallback("hlod_view_provisioning_failed");
+            }
             if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return fallback("resource_ledger_unavailable"); }
             state.device_vram_ledger.admit_device_bytes(route_bytes);
             // Over the limit after the resize: refuse this view. The targets stay, but the next smaller view shrinks them above.
             if (route_bytes > route_limit) { return fallback("hlod_view_size_memory_limit"); }
+        }
+        if (prepared_grid_buffers || action == ResidentAtlasBudget::HlodViewGridAction::RESIZE) {
+            // In the early-grid case ensure_hlod_overlap_capacity already
+            // created the global sorter's tile buffers at this exact size.
             hlod_note_view_cost(state, tile, subsystem_state.output_compositor.ptr(), get_device_state().rd);
         }
     }

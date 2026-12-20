@@ -2558,11 +2558,24 @@ class HlodLiveOutputContractTests(unittest.TestCase):
                 "marker_pixels_min": 22, "caster_splats_min": 2048, "pages": 144,
                 "price": {"object": 189696, "reserve": 105562112, "capacity": 1053187, "records": 1048576, "demand": 3034.5}}
         initial = dict(grow["price"], reserve=92405760, demand=1934.98)
-        moving = {"uncovered": 25, "initial_price": initial,
-                  "samples": {"grow": grow, "return": dict(grow, scaled=0, pages=209, price=initial.copy())}}
-        metrics = {"live_output": "passed", "samples": samples, "object": moving}
+        grow["cut"] = dict(samples["grow_on"]["cut"], pages=144, capacity=1053187, records=1048576)
+        small = dict(grow, scaled=0, pages=209, price=initial.copy(), cut=dict(grow["cut"], pages=209))
+        moving = {"uncovered": 25, "initial_price": initial, "initial_cut": copy.deepcopy(small["cut"]),
+                  "samples": {"grow": grow, "return": small}}
+        reverse = {"uncovered": 25, "initial_price": grow["price"].copy(), "initial_cut": copy.deepcopy(grow["cut"]),
+                   "samples": {"shrink": copy.deepcopy(small), "regrow": copy.deepcopy(grow)}}
+        metrics = {"live_output": "passed", "samples": samples, "object": moving, "object_reverse": reverse}
         check = runtime_validation._hlod_live_output_failures
         self.assertEqual(check(metrics), [])
+        self.assertIn("moving-object", check(dict(metrics, object_reverse=None))[0])
+        for key in ("initial_price", "initial_cut"):
+            bad = copy.deepcopy(metrics)
+            bad["object_reverse"][key]["capacity"] += 1
+            self.assertIn("moving-object", check(bad)[0])
+        for step in ("shrink", "regrow"):
+            bad = copy.deepcopy(metrics)
+            bad["object_reverse"]["samples"][step]["price"]["reserve"] += 1
+            self.assertIn("moving-object", check(bad)[0])
         for invalid in (None, {}, dict(moving, uncovered=0), dict(moving, initial_price=grow["price"])):
             self.assertIn("moving-object", check(dict(metrics, object=invalid))[0])
         for key, value in (("transfers", 0), ("moving_transfers", 0), ("scaled", 0), ("pages", 209), ("marker_pixels_min", 0),

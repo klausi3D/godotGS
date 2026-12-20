@@ -260,19 +260,19 @@ func _object_price(stats: Dictionary) -> Dictionary:
 			"demand": stats.get("hlod_instance_reserve_records")}
 
 
-func _object_resize(world: GaussianSplatWorld) -> bool:
+func _object_resize(world: GaussianSplatWorld, start: Vector2i) -> bool:
 	var view := SubViewport.new()
 	view.own_world_3d = true
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	view.msaa_3d = Viewport.MSAA_DISABLED
-	view.size = SIDE
+	view.size = start
 	get_root().add_child(view)
 	var node := _growth_scene(view, world, true)
 	var plate := MeshInstance3D.new()
 	plate.visible = false
 	view.get_camera_3d().position.x = -0.16
 	var marker := _moving_markers(view, plate)
-	if (await _settle_shadow(view, node, SIDE, "object startup")).is_empty():
+	if (await _settle_shadow(view, node, start, "object startup")).is_empty():
 		return false
 	var renderer := node.get_renderer()
 	var startup_cut := {}
@@ -294,7 +294,8 @@ func _object_resize(world: GaussianSplatWorld) -> bool:
 		return false
 	plate.visible = true
 	var samples := {}
-	for target in [WIDE, SIDE]:
+	var targets := [WIDE, SIDE] if start == SIDE else [SIDE, WIDE]
+	for target in targets:
 		var before := renderer.get_render_stats()
 		var frame := int(before.get("frame_count", -1))
 		var initial := frame
@@ -381,16 +382,20 @@ func _object_resize(world: GaussianSplatWorld) -> bool:
 			stable = stable + 1 if not cut.is_empty() and cut == last_cut else 0
 			last_cut = cut
 		if not _check(int(before.get("hlod_resize_shadow_transfers", -1)) >= 0 and moving_transfers > 0
-				and transfers >= moving_transfers and (target != WIDE or scaled > 0), "No loaded resize transfer with object at %s" % target):
+				and transfers >= moving_transfers and (start != SIDE or target != WIDE or scaled > 0), "No loaded resize transfer with object at %s" % target):
 			return false
 		var price := _object_price(renderer.get_render_stats())
-		if target == SIDE and not _check(price == initial_price and startup_cut == last_cut,
+		if target == start and not _check(price == initial_price and startup_cut == last_cut,
 				"Object pose changed price or cut after resize: %s vs %s" % [[initial_price, startup_cut], [price, last_cut]]):
 			return false
-		samples["grow" if target == WIDE else "return"] = {"frames": frame - initial, "peak": peak, "scaled": scaled,
+		var key := "grow" if target == WIDE else "return"
+		if start == WIDE:
+			key = "regrow" if target == WIDE else "shrink"
+		samples[key] = {"frames": frame - initial, "peak": peak, "scaled": scaled,
 				"transfers": transfers, "moving_transfers": moving_transfers, "marker_pixels_min": low, "caster_splats_min": object_splats,
-				"pages": last_cut["pages"], "price": price}
-	_metrics["object"] = {"uncovered": control, "initial_price": initial_price, "samples": samples}
+				"pages": last_cut["pages"], "price": price, "cut": last_cut}
+	_metrics["object" if start == SIDE else "object_reverse"] = {"uncovered": control, "initial_price": initial_price,
+			"initial_cut": startup_cut, "samples": samples}
 	view.queue_free()
 	await process_frame
 	return true
@@ -437,8 +442,15 @@ func _run() -> void:
 		for pair in [["small", "shrink"], ["small", "return"], ["large", "grow"]]:
 			if not _check(samples[pair[0] + suffix]["cut"] == samples[pair[1] + suffix]["cut"], "%s: path-dependent cut %s" % [suffix, pair]):
 				return
-	if not await _object_resize(world):
-		return
+	for start in [SIDE, WIDE]:
+		if not await _object_resize(world, start):
+			return
+	var small: Dictionary = _metrics["object"]
+	var large: Dictionary = _metrics["object_reverse"]
+	for pair in [[small, large["samples"]["shrink"]], [large, small["samples"]["grow"]]]:
+		if not _check(pair[0]["initial_price"] == pair[1]["price"] and pair[0]["initial_cut"] == pair[1]["cut"],
+				"Object pose differs across cold starts: %s vs %s" % [pair[0]["initial_price"], pair[1]["price"]]):
+			return
 	if not _check(Time.get_ticks_msec() < _deadline, "Proof completed after deadline"):
 		return
 	_metrics["live_output"] = "passed"
