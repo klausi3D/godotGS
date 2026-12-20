@@ -5327,10 +5327,11 @@ GaussianSplatRenderer::HlodPublishOutcome GaussianSplatRenderer::try_publish_hlo
                     if (seed != UINT32_MAX) {
                         const uint32_t first_growth = tile->clamp_hlod_overlap_records(gs_hlod_bundle::world_demand_overlap_growth(seed + 1u));
                         growth_target = gs_hlod_budget::pool_growth_target(pool_classes, first_growth);
-                        // The first complete bundle can precede the camera's
-                        // object estimate. Leave space for the common sorter
-                        // while the first frame establishes its actual price.
-                        awaiting_grid = region.records && tile->get_allocated_overlap_capacity() <= seed;
+                        // The first common allocation may still need the
+                        // camera's object estimate. A paged publication
+                        // already owns its grid and sorter, even at the
+                        // seed capacity. Never defer its atlas for them.
+                        awaiting_grid = region.records && !tile->get_allocated_overlap_capacity();
                         const uint32_t target = hlod_overlap_target(state, tile, route_limit, seed);
                         if (target > first_growth) {
                             const uint64_t full = gs_hlod_budget::pool_growth_target(pool_classes, target);
