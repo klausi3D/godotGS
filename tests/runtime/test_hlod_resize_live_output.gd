@@ -15,6 +15,26 @@ const BUSY_KEYS := [
 ]
 
 
+var _waiting_for := "first observation"
+
+
+func _timeout_details(stats: Dictionary, idle: int) -> String:
+	var keys := [
+		"hlod_stream_pages_capacity", "hlod_stream_pages_resident", "hlod_stream_pages_free",
+		"hlod_stream_placement_reserve_pages", "hlod_stream_demanded_closure_pages",
+		"hlod_stream_registered_views", "hlod_stream_owners", "hlod_light_view_cascade_target_pages",
+		"hlod_light_view_cascade_reserve_pages", "hlod_light_view_cascade_desired",
+		"hlod_stream_pending_count", "hlod_stream_ready_count", "hlod_stream_payload_reads_in_flight",
+		"hlod_resize_target", "hlod_resize_raster", "hlod_resize_scaled", "hlod_drawn_node_digest",
+		"hlod_light_view_cascade_drawn_digest", "hlod_selected_splats", "hlod_world_overlap_budget_records",
+		"hlod_overlap_capacity_records",
+	]
+	var observed := {}
+	for key in keys + BUSY_KEYS:
+		observed[key] = stats.get(key, "missing")
+	return "last wait: %s, stable frames: %d, current: %s" % [_waiting_for, idle, observed]
+
+
 func _current_shadow(stats: Dictionary, frame: int, casting: bool, light_id: int) -> bool:
 	if not casting:
 		return (stats.get("hlod_light_view_records") == 0 and stats.get("hlod_light_views_ready") == 0
@@ -37,9 +57,11 @@ func _current_shadow(stats: Dictionary, frame: int, casting: bool, light_id: int
 func _cut(stats: Dictionary, row: Dictionary, casting: bool) -> Dictionary:
 	for key in BUSY_KEYS:
 		if stats.get(key) != 0:
+			_waiting_for = key
 			return {}
 	var digest := str(stats.get("hlod_drawn_node_digest", ""))
 	if digest.length() != 16 or int(row["splats"]) <= 0 or int(row["pages"]) <= 0:
+		_waiting_for = "nonempty measured main cut"
 		return {}
 	var reserve := int(stats.get("hlod_stream_placement_reserve_pages", -1))
 	var pages := int(row["pages"])
@@ -49,21 +71,26 @@ func _cut(stats: Dictionary, row: Dictionary, casting: bool) -> Dictionary:
 	var records := int(stats.get("hlod_world_overlap_budget_records", -1))
 	if not (reserve > 0 and closure > 0 and closure <= resident and resident + reserve <= pages
 			and 0 < records and records <= capacity and stats.get("hlod_stream_registered_views") == (5 if casting else 1)):
+		_waiting_for = "camera closure, placement reserve, overlap budget or view registration"
 		return {}
 	var cascades: Array = []
 	if casting:
 		var hashes: Variant = stats.get("hlod_light_view_cascade_drawn_digest")
 		var desired: Variant = stats.get("hlod_light_view_cascade_desired")
 		if not (hashes is Array) or hashes.size() != 4 or desired != [0, 0, 0, 0]:
+			_waiting_for = "cascade digests or requests"
 			return {}
 		var targets: Array = stats.get("hlod_light_view_cascade_target_pages", [])
 		var reserves: Array = stats.get("hlod_light_view_cascade_reserve_pages", [])
 		if targets.size() != 4 or reserves.size() != 4 or stats.get("hlod_stream_owners") != 5:
+			_waiting_for = "four measured cascade targets and five owners"
 			return {}
 		for i in 4:
 			if not (hashes[i] is String) or hashes[i].length() != 16:
+				_waiting_for = "digest of cascade %d" % i
 				return {}
 			if reserves[i] != reserve or not (targets[i] is int) or targets[i] <= 0 or targets[i] > resident:
+				_waiting_for = "target or reserve of cascade %d" % i
 				return {}
 			cascades.append(hashes[i])
 	# R_F is intentionally a high water mark. Compare the active record
@@ -98,7 +125,8 @@ func _observe(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, cas
 		var row := await _shadow_frame(view, node)
 		var stats := renderer.get_render_stats()
 		var at := "%s, frame %d" % [label, frame + 1]
-		if not _check(Time.get_ticks_msec() < _deadline, "%s: no stable native output before deadline (%s)" % [at, row["reason"]]):
+		var in_time := Time.get_ticks_msec() < _deadline
+		if not _check(in_time, "" if in_time else "%s: no stable native output before deadline (%s), %s" % [at, row["reason"], _timeout_details(stats, idle)]):
 			return false
 		if not _check(frame > 0 and stats.get("frame_count") == frame + 1, "%s: missing or stale frame" % at):
 			return false
@@ -134,6 +162,7 @@ func _observe(view: SubViewport, node: GaussianSplatWorld3D, size: Vector2i, cas
 		transferred = int(stats.get("hlod_resize_shadow_transfers", -1)) - prior_transfers
 		if not _check(prior_transfers >= 0 and transferred >= 0, "%s: missing shadow transfer count" % at):
 			return false
+		_waiting_for = "native raster" if held else "unchanged camera and cascade cuts"
 		var cut := {} if held else _cut(stats, row, casting)
 		idle = idle + 1 if not cut.is_empty() and cut == last_cut else 0
 		last_cut = cut
