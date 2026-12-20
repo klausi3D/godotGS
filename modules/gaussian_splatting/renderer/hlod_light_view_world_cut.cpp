@@ -103,6 +103,7 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 	auto &state = get_resource_state();
 	auto &stats = state.hlod_light_view_stats;
 	const gs_hlod_route_clock::ServerFrame server_frame = light_view_server_frame();
+	finish_hlod_resize(server_frame);
 	// This scene render's cuts replace the previous render's (another viewport keeps its own cuts until its next render).
 	for (uint32_t i = state.hlod_light_view_cuts.size(); i-- > 0;) {
 		if (state.hlod_light_view_cuts[i].viewport == p_frame.viewport_id || state.hlod_light_view_cuts[i].server_frame != server_frame) {

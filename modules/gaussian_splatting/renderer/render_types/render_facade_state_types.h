@@ -188,6 +188,12 @@ struct ResourceState {
     // Declared order: the page store before the streamer, so destruction drains workers before the store.
     struct HlodPendingCandidate {
         bool active = false;
+        gs_hlod_route_clock::ServerFrame resize_frame;
+        uint64_t resize_build = 0;
+        bool resize_root = false;
+        bool resize_shrink = false;
+        bool resize_drawn = false;
+        uint64_t resize_reserve = UINT64_MAX;
         HlodBundle relative;
         bool streaming = false;
         uint32_t stream_records = 0;
@@ -224,6 +230,24 @@ struct ResourceState {
         bool test_held = false; // TESTS_ENABLED: its streamer's workers are held (hlod_test_hold_candidate_workers).
     };
     HlodPendingCandidate hlod_pending_candidate;
+    // During a streamed resize a camera can render into the existing grid
+    // while the requested grid and the old atlas cannot coexist. The full
+    // destination is always composited anew, never taken from frame history.
+    struct HlodResize {
+        uint64_t viewport = 0;
+        Vector2i raster;
+        // A failed attempt beside this pool gets one retry for retiring
+        // bytes. A repeated failure uses ordinary admission on this view.
+        gs_hlod_route_clock::DeviceFrame retry;
+        Vector2i release_first;
+        bool eligible = false;
+        bool shrink_pool = false;
+        bool composite = false;
+        uint64_t scaled_frames = 0;
+        uint64_t roots = 0;
+        uint64_t shadow_transfers = 0;
+        uint64_t cancelled = 0;
+    } hlod_resize;
     // Pending candidates committed after their root became resident (hlod_candidate_root_primes), cancelled before
     // (hlod_candidate_root_prime_failures), and how long the last / longest one waited (frames and wall time).
     uint64_t hlod_candidate_root_primes = 0;

@@ -287,8 +287,11 @@ TEST_CASE("[GaussianSplatting][HLOD][LightView] camera frames retire only idle s
 	const uint64_t cap = uint64_t(1) << 40;
 	const auto first = select_cascade(run, c, cap, cap);
 	REQUIRE(first.admit == ViewSet::ADMITTED);
-	REQUIRE(run.snapshot.views.size() == 1);
-	if (first.admit != ViewSet::ADMITTED || run.snapshot.views.size() != 1) { return; }
+	if (first.admit != ViewSet::ADMITTED) { return; }
+	if (run.snapshot.views.size() != 1) {
+		FAIL("Expected one cascade view, got ", run.snapshot.views.size());
+		return;
+	}
 	const auto spec = run.snapshot.views[0];
 	RenderFrameContextManager::HlodLightViewIdentity second;
 	second.viewport = 0; // A legitimate viewport, not a signal that all its lights are gone.

@@ -2250,6 +2250,15 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_auto_route_demotion_cause"] = resource_state.hlod_auto_route_demotion.cause;
     stats["hlod_owned_byte_upper_bound"] = int64_t(ledger_snapshot.admitted_device_bytes);
     stats["hlod_selected_nodes"] = resource_state.hlod_selected_nodes;
+    const auto &resize = resource_state.hlod_resize;
+    stats["hlod_resize_target"] = resource_state.hlod_requested_view_size;
+    stats["hlod_resize_raster"] = resize.raster == Vector2i() ? resource_state.hlod_requested_view_size : resize.raster;
+    stats["hlod_resize_scaled"] = resize.raster != Vector2i();
+    stats["hlod_resize_composited"] = resize.composite;
+    stats["hlod_resize_scaled_frames"] = int64_t(resize.scaled_frames);
+    stats["hlod_resize_root_transfers"] = int64_t(resize.roots);
+    stats["hlod_resize_shadow_transfers"] = int64_t(resize.shadow_transfers);
+    stats["hlod_resize_cancelled"] = int64_t(resize.cancelled);
     {
         const HlodCutTelemetry &cut = resource_state.hlod_cut_telemetry;
         // A failed publication/tile refusal must not label an undrawn selection as drawn.

@@ -970,7 +970,9 @@ public:
     // route's byte ledger exist, and for a paged world the first overlap seed. False with a reason (hlod_paged_* for paged,
     // hlod_provisioning_needs_render_target, hlod_provisioning_needs_tile_renderer or hlod_compositor_scratch_failed
     // otherwise) when no render target or no tile renderer exists.
-    bool provision_hlod_route_frame(RenderSceneBuffersRD *p_render_buffers, String &r_reason);
+    bool provision_hlod_route_frame(RenderSceneBuffersRD *p_render_buffers, String &r_reason, bool p_internal_composite = false);
+    void commit_hlod_candidate(ResourceState::HlodPendingCandidate &p_candidate);
+    void finish_hlod_resize(gs_hlod_route_clock::ServerFrame p_frame);
     bool prepare_hlod_frame(const RenderFrameContext &p_context);
     // PR-11a-3c3 (plan section 4, K2): the bytes the HLOD route owns, live and retiring (RouteOwnedLedger), the basis of G.
     // Observes every route source, expires the retire window with the RenderingDevice's frame index and samples the peak
