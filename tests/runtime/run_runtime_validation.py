@@ -881,8 +881,16 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
         failures.append(f"HLOD transition {label}: {message}.")
 
     def exact(obj: dict, key: str, value: object, label: str) -> None:
-        if type(obj.get(key)) is not type(value) or obj[key] != value:
+        if key not in obj or type(obj[key]) is not type(value) or obj[key] != value:
             fail(label, f"{key} must equal {value!r}")
+
+    def retained_limit(row: dict, required_splats: int, label: str, current_key: str = "max_splats_after") -> None:
+        # set_max_splats accepts a positive signed int. A refusal must preserve the previous
+        # limit, which still has to accommodate the complete cut.
+        before, after = row.get("max_splats_before"), row.get(current_key)
+        if (type(before) is not int or type(after) is not int
+                or not required_splats <= before <= 2**31 - 1 or after != before):
+            fail(label, f"max_splats_before and {current_key} must retain a valid limit for {required_splats} splats")
 
     def sample(value: object, label: str, count: int, mode: int = 0) -> dict:
         if not isinstance(value, dict) or not isinstance(value.get("stats"), dict):
@@ -1134,9 +1142,7 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
                     fail(label, "the capacity object must exceed a positive splat reserve")
                 # Review D2: both values are required (a missing field fails), and the bundle grew past the reserve through
                 # the capacity branch of the contract check while the object was there.
-                ms_now, ms_before = refused.get("max_splats"), refused.get("max_splats_before")
-                if type(ms_now) is not int or type(ms_before) is not int or ms_now != ms_before:
-                    fail(label, "max_splats changed during the capacity transition (or was not recorded)")
+                retained_limit(refused, 2, label, "max_splats")
                 grown = refused.get("capacity_grown")
                 if not isinstance(grown, dict):
                     fail(label, "the grown capacity sample is missing")
@@ -1155,8 +1161,7 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
         fail("max_splats_refusal", "actual below-coarsest-cut refusal row required")
     else:
         exact(refusal_row, "last_refusal", "max_splats_below_coarsest_cut", "max_splats_refusal")
-        if refusal_row.get("max_splats_after") != refusal_row.get("max_splats_before"):
-            fail("max_splats_refusal", "the refused value was set")
+        retained_limit(refusal_row, 2, "max_splats_refusal")
         if (type(refusal_row.get("refusals_after")) is not int or type(refusal_row.get("refusals_before")) is not int
                 or refusal_row["refusals_after"] != refusal_row["refusals_before"] + 1):
             fail("max_splats_refusal", "the refusal was not counted once")
@@ -1206,8 +1211,7 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
             exact(over, "hlod_active", True, "LOD.off_over_cap")
             exact(over, "hlod_selected_splats", 8, "LOD.off_over_cap")
             exact(over, "hlod_selected_parents", 0, "LOD.off_over_cap")
-            if over.get("max_splats_after") != over.get("max_splats_before"):
-                fail("LOD.off_over_cap", "the refused max_splats was set")
+            retained_limit(over, 8, "LOD.off_over_cap")
             if type(over.get("hlod_world_draw_records")) is not int or over["hlod_world_draw_records"] <= 0:
                 fail("LOD.off_over_cap", "the world drew no record after the refusal")
             if (type(over.get("max_splats_refusals")) is not int or type(over.get("refusals_before")) is not int

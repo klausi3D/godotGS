@@ -3050,6 +3050,45 @@ class HlodMainViewPreTransitionCaptureTests(unittest.TestCase):
         self.assertTrue(all(reason.startswith("HLOD transition ") for reason in result.reasons), result.reasons)
 
 
+class HlodRefusedSplatLimitTests(unittest.TestCase):
+    def test_missing_generation_and_its_reference_are_a_failure(self) -> None:
+        errors = runtime_validation._hlod_transition_proof_failures({"lod_policy_transition": {"off": {"stats": {}}}})
+        self.assertIn("HLOD transition LOD.off: prepared_source_generation", "\n".join(errors))
+
+    def test_refused_limit_must_still_cover_the_complete_cut(self) -> None:
+        # Refusal fields and adjacent frame counts captured on Windows/Vulkan with the 374fdc7e785
+        # binary and 1eeef660fa6 tests (SHA-256 807e3d2c36c23c134a5cfa15704d7cda30fdafdf521c2e12bc782c666a9f1e4e).
+        # Exercise both real call sites. The omitted phases must still fail independently.
+        refusal = {"last_refusal": "max_splats_below_coarsest_cut", "refusals_before": 0, "refusals_after": 1}
+        over = {"frame_count": 201, "hlod_active": True, "hlod_reason": "active", "hlod_selected_splats": 8,
+                "hlod_selected_parents": 0, "hlod_world_draw_records": 5, "max_splats_refusals": 2,
+                "refusals_before": 1, "refusal_key": "max_splats_below_coarsest_cut"}
+        metrics = {"max_splats_refusal": refusal, "lod_policy_transition": {
+            "off": {"stats": {"frame_count": 198}}, "off_over_cap": over,
+            "reenabled": {"stats": {"frame_count": 202}}}}
+        for label, row, count in (("max_splats_refusal", refusal, 2), ("LOD.off_over_cap", over, 8)):
+            def rejects(**limits):
+                row.pop("max_splats_before", None)
+                row.pop("max_splats_after", None)
+                row.update(limits)
+                errors = runtime_validation._hlod_transition_proof_failures(metrics)
+                self.assertTrue(errors)
+                return any(error.startswith(f"HLOD transition {label}:") for error in errors)
+
+            with self.subTest(label=label):
+                self.assertFalse(rejects(max_splats_before=count, max_splats_after=count))
+                self.assertFalse(rejects(max_splats_before=count + 1, max_splats_after=count + 1))
+                self.assertTrue(rejects())
+                self.assertTrue(rejects(max_splats_before=count))
+                self.assertTrue(rejects(max_splats_after=count))
+                self.assertTrue(rejects(max_splats_before=count + 1, max_splats_after=count))
+                self.assertTrue(rejects(max_splats_before=float(count), max_splats_after=count))
+                self.assertTrue(rejects(max_splats_before=count, max_splats_after=float(count)))
+            for value in (None, True, 0, -1, count - 1, str(count), float(count), 2**31):
+                with self.subTest(label=label, value=value):
+                    self.assertTrue(rejects(max_splats_before=value, max_splats_after=value))
+
+
 class HlodMainViewCapturedProducerTests(unittest.TestCase):
     """Replay original producer bytes, then corrupt those bytes for controls.
 
@@ -3285,13 +3324,29 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
             with self.subTest(change=index, key=key):
                 changed = self._mutate_metrics(lambda m, i=index, k=key: set_recovered(m, i, k, m["identity_transitions"][i]["before"][k]))
                 self.assertEqual(self._replay(changed).status, "failed")
-        changed = self._mutate_metrics(lambda m: m["identity_transitions"][2]["refused"].__setitem__("max_splats", 2))
-        self.assertEqual(self._replay(changed).status, "failed")
+
+        for invalid in (None, 0, 1, 2**31):
+            with self.subTest(capacity_limit=invalid):
+                def change_capacity_limit(metrics):
+                    refused = metrics["identity_transitions"][2]["refused"]
+                    self.assertEqual(refused["max_splats"], refused["max_splats_before"])
+                    if invalid is None:
+                        refused["max_splats"] += 1
+                    else:
+                        self.assertNotEqual(refused["max_splats"], invalid)
+                        refused["max_splats_before"] = refused["max_splats"] = invalid
+                result = self._replay(self._mutate_metrics(change_capacity_limit))
+                self.assertEqual(result.status, "failed")
+                self.assertIn("identity.capacity:", " ".join(result.reasons))
+
         # A retained contract that survived the identity change would be held by the brake.
         for index in range(3):
             changed = self._mutate_metrics(lambda m, i=index:
                 m["identity_transitions"][i]["refused"]["stats"].__setitem__("hlod_emergency_brake_action", "held"))
-            self.assertEqual(self._replay(changed).status, "failed")
+            result = self._replay(changed)
+            self.assertEqual(result.status, "failed")
+            if index == 2:
+                self.assertIn("identity.capacity.refused:", " ".join(result.reasons))
         for key, value in (("publication_succeeded", True), ("prepared_retained", True), ("foreign_device", 0)):
             changed = self._mutate_metrics(lambda m, k=key, v=value: m["device_transition"]["foreign"].__setitem__(k, v))
             self.assertEqual(self._replay(changed).status, "failed")
@@ -3307,12 +3362,28 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
                            ("hlod_reason", "lod_disabled_canonical_leaves")):
             changed = self._mutate_metrics(lambda m, k=key, v=value: m["lod_policy_transition"]["off"]["stats"].__setitem__(k, v))
             self.assertEqual(self._replay(changed).status, "failed")
-        # Over the cap: NOT_ADMITTED with its key and counter, no world record; anything else is rejected.
-        for key, value in (("hlod_reason", "active"), ("hlod_last_refusal_reason", ""), ("hlod_active", False),
-                           ("hlod_world_draw_records", 1), ("hlod_selected_splats", 4), ("hlod_selected_parents", 1),
-                           ("hlod_lod_off_not_admitted_frames", 0)):
-            changed = self._mutate_metrics(lambda m, k=key, v=value: m["lod_policy_transition"]["off_over_cap"].__setitem__(k, v))
-            self.assertEqual(self._replay(changed).status, "failed")
+        # The setter refuses the lower limit once. The existing limit and full leaves cut stay active.
+        for key, value in (("hlod_reason", "inactive"), ("refusal_key", ""), ("hlod_active", False),
+                           ("hlod_world_draw_records", 0), ("hlod_selected_splats", 4), ("hlod_selected_parents", 1),
+                           ("max_splats_after", 4), ("max_splats_refusals", 0)):
+            with self.subTest(control=key):
+                def corrupt_over_cap(metrics):
+                    over = metrics["lod_policy_transition"]["off_over_cap"]
+                    self.assertNotEqual(over[key], value)
+                    over[key] = value
+                changed = self._mutate_metrics(corrupt_over_cap)
+                result = self._replay(changed)
+                self.assertEqual(result.status, "failed")
+                self.assertIn("LOD.off_over_cap:", " ".join(result.reasons))
+
+        def remove_limits(metrics):
+            over = metrics["lod_policy_transition"]["off_over_cap"]
+            over.pop("max_splats_before")
+            over.pop("max_splats_after")
+
+        result = self._replay(self._mutate_metrics(remove_limits))
+        self.assertEqual(result.status, "failed")
+        self.assertIn("LOD.off_over_cap:", " ".join(result.reasons))
         changed = self._mutate_metrics(lambda m: m["lod_policy_transition"].pop("off_over_cap"))
         self.assertEqual(self._replay(changed).status, "failed")
 
