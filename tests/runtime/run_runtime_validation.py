@@ -1822,9 +1822,12 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     if project_path is not None:
         command.extend(["--path", str(project_path)])
     command.extend(config.extra_args)
-    if script == GDS_TESTS[HLOD_LIVE_OUTPUT_SCENARIO] and "--accessibility" not in command:
-        # This proof rejects native errors. No platform reader is needed for an offscreen camera.
-        command.extend(["--accessibility", "disabled"])
+    if script == GDS_TESTS[HLOD_LIVE_OUTPUT_SCENARIO]:
+        # This offscreen image proof needs neither a screen reader nor an audio device.
+        if "--accessibility" not in command:
+            command.extend(["--accessibility", "disabled"])
+        if "--audio-driver" not in command:
+            command.extend(["--audio-driver", "Dummy"])
     if script == GDS_TESTS[HLOD_MOVING_NODES_SCENARIO]:
         # One frame is one animation step; the scenario refuses any other step.
         command.extend(["--fixed-fps", "60"])

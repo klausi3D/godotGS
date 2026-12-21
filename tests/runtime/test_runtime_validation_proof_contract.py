@@ -2527,6 +2527,32 @@ class HlodLiveOutputContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must select " + self.scenario):
             runtime_validation._validate_hlod_profile_wiring(config)
 
+    def test_live_output_defaults_to_dummy_audio_only_when_unspecified(self) -> None:
+        for args, audio, reader in (
+                ((), "Dummy", "disabled"),
+                (("--accessibility", "auto"), "Dummy", "auto"),
+                (("--audio-driver", "ALSA"), "ALSA", "disabled"),
+                (("--audio-driver", "Dummy", "--accessibility", "always"), "Dummy", "always")):
+            config = runtime_validation.GodotRunConfig("never-launched", "gpu-vulkan", 30, args, True, (), None)
+            with self.subTest(args=args), mock.patch("platform.system", return_value="Linux"), \
+                    mock.patch.object(runtime_validation, "_godot_binary_is_available", return_value=None), \
+                    mock.patch.object(runtime_validation, "run_command", return_value=_raw_result(self.scenario)) as launch:
+                runtime_validation.run_gd_tests(config, [], [self.scenario])
+                launch.assert_called_once()
+                command = launch.call_args.args[1]
+                self.assertEqual(Path(command[command.index("--script") + 1]), runtime_validation.GDS_TESTS[self.scenario])
+                for flag, value in (("--audio-driver", audio), ("--accessibility", reader)):
+                    self.assertEqual(command.count(flag), 1)
+                    self.assertEqual(command[command.index(flag) + 1], value)
+                    self.assertLess(command.index(flag), command.index("--script"))
+
+    def test_other_scenarios_do_not_default_to_dummy_audio(self) -> None:
+        config = runtime_validation.GodotRunConfig("never-launched", "windows-vulkan", 30, (), True, (), None)
+        for name, script in runtime_validation.GDS_TESTS.items():
+            if name != self.scenario:
+                with self.subTest(scenario=name):
+                    self.assertNotIn("--audio-driver", runtime_validation._build_godot_command(config, script))
+
     def test_missing_or_unproven_live_output_cannot_pass(self) -> None:
         marker = _marker(self.scenario, 1)
         empty = '[RUNTIME_METRICS] {"live_output":"passed","samples":{}}'
@@ -2538,7 +2564,8 @@ class HlodLiveOutputContractTests(unittest.TestCase):
                 self.assertEqual(result.status, "failed")
                 self.assertIn("live output", " ".join(result.reasons))
 
-    def test_live_output_charges_placement_space_against_ordered_required_union(self) -> None:
+    @staticmethod
+    def _live_output_metrics() -> dict:
         samples = {}
         for casting, suffix in ((False, "_off"), (True, "_on")):
             for step in ("small", "large", "grow", "return", "shrink"):
@@ -2564,7 +2591,25 @@ class HlodLiveOutputContractTests(unittest.TestCase):
                   "samples": {"grow": grow, "return": small}}
         reverse = {"uncovered": 25, "initial_price": grow["price"].copy(), "initial_cut": copy.deepcopy(grow["cut"]),
                    "samples": {"shrink": copy.deepcopy(small), "regrow": copy.deepcopy(grow)}}
-        metrics = {"live_output": "passed", "samples": samples, "object": moving, "object_reverse": reverse}
+        return {"live_output": "passed", "samples": samples, "object": moving, "object_reverse": reverse}
+
+    def test_live_output_rejects_native_alsa_error_even_after_dummy_fallback(self) -> None:
+        # Linux run 50749398352, artifact 17478475694, streaming GPU report output_tail.
+        stderr = """ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+ERROR: Condition "status < 0" is true. Returning: ERR_CANT_OPEN
+   at: init_output_device (drivers/alsa/audio_driver_alsa.cpp:90)
+WARNING: All audio drivers failed, falling back to the dummy driver.
+     at: initialize (servers/audio_server.cpp:244)"""
+        claim = _marker(self.scenario, 3870) + "\n[RUNTIME_METRICS] " + json.dumps(self._live_output_metrics())
+        self.assertEqual(_classify(_raw_result(self.scenario, stdout=claim)).status, "passed")
+        result = _classify(_raw_result(self.scenario, stdout=claim, stderr=stderr))
+        self.assertEqual(result.status, "failed")
+        self.assertIn("ERR_CANT_OPEN", " ".join(result.reasons))
+
+    def test_live_output_charges_placement_space_against_ordered_required_union(self) -> None:
+        metrics = self._live_output_metrics()
+        moving = metrics["object"]
+        grow = moving["samples"]["grow"]
         check = runtime_validation._hlod_live_output_failures
         self.assertEqual(check(metrics), [])
         self.assertIn("moving-object", check(dict(metrics, object_reverse=None))[0])
