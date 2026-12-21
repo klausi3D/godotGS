@@ -531,6 +531,39 @@ class HlodReceiverGrid(unittest.TestCase):
                 self.assertEqual(after[6].c, before[6].c)
                 self.assertEqual(int(after[7]), 4321)
 
+    def test_one_receiver_approaches_both_edges_of_each_capacity_band_smoothly(self):
+        for label, defines, _ in PAYLOAD_LAYOUTS:
+            program = self._program(defines)
+            weight = program.fn("gs_shadow_grid_weight")
+            slots = program.fn("gs_shadow_grid_capacity")
+            u = glsl.U32
+            for exponent in (15, 16, 20, 27):
+                top = 1 << exponent
+                with self.subTest(layout=label, limit=top):
+                    for delta in (-1026, -514, -3, -2, -1, 0, 1, 2, 3, 512, 1024):
+                        visible = u(top + delta)
+                        capacity = slots(visible, u(0xFFFFFFFF))
+                        x = max(0.0, delta if delta >= 0 else -delta - 2) / 1024.0
+                        expected = x * x * (3.0 - 2.0 * x)
+                        self.assertAlmostEqual(weight(visible, capacity, u(1)), expected, places=8)
+
+    def test_endpoint_clamping_cannot_change_signed_or_overrange_shading(self):
+        for label, defines, _ in PAYLOAD_LAYOUTS:
+            program = self._program(defines)
+            eligible = program.fn("gs_shadow_grid_endpoints")
+            vec3 = program.namespace["vec3"]
+            limits = (65024.0, 65024.0, 64512.0)
+            ordinary = vec3(0.5, 1.0, 4.0)
+            with self.subTest(layout=label):
+                self.assertTrue(eligible(vec3(0.0), vec3(*limits)))
+                self.assertTrue(eligible(ordinary, ordinary))
+                for channel in range(3):
+                    for bad in (-0.5, limits[channel] + 1.0, float("inf"), float("nan")):
+                        values = [0.5, 1.0, 4.0]
+                        values[channel] = bad
+                        self.assertFalse(eligible(ordinary, vec3(*values)))
+                        self.assertFalse(eligible(vec3(*values), ordinary))
+
 
 COMPUTE_DIR = ROOT / "modules" / "gaussian_splatting" / "compute"
 CAMERA_RELATIVE = INCLUDES_DIR / "gs_camera_relative.glsl"

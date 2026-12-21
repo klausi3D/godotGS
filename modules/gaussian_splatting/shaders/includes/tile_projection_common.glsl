@@ -69,10 +69,14 @@ bool gs_shadow_grid_match(uint owner, uint slot, uint capacity, uint demand, uin
 // Bound the contribution near exhaustion on either side of a power of two. At
 // saturation even entries that received a slot use the original centre colour.
 float gs_shadow_grid_weight(uint visible, uint capacity, uint demand) {
-    if (capacity == 0u || demand >= capacity) { return 0.0; }
+    if (capacity <= 1u || demand >= capacity) { return 0.0; }
+    uint limit = gs_shadow_grid_limit(visible);
+    if (limit <= visible + 2u) { return 0.0; }
     float fill = float(demand) / float(capacity);
-    uint previous = gs_shadow_grid_limit(visible) >> 1u;
-    return (1.0 - smoothstep(0.75, 1.0, fill)) * smoothstep(0.0, 1024.0, float(visible - previous));
+    // At limit - 2 there is room for a single record, already saturated by
+    // one receiver. Fade towards that boundary even for a sparse scene.
+    uint distance_to_edge = min(visible - (limit >> 1u), limit - visible - 2u);
+    return (1.0 - smoothstep(0.75, 1.0, fill)) * smoothstep(0.0, 1024.0, float(distance_to_edge));
 }
 #endif
 
@@ -103,6 +107,20 @@ uint gs_round_f16_for_shift(uint h, uint drop_bits) {
 bool gs_color_is_finite(vec3 color) {
     return !(any(isnan(color)) || any(isinf(color)));
 }
+
+#ifdef GS_HLOD_RELATIVE_PAYLOAD
+// Clamping either endpoint before interpolation changes the colour of
+// partially shadowed receivers (e.g. negative lights). R/G store six
+// mantissa bits and B five, all with the maximum unbiased exponent 15.
+bool gs_shadow_grid_encodable(vec3 color) {
+    return gs_color_is_finite(color) && color.x >= 0.0 && color.x <= 65024.0 &&
+            color.y >= 0.0 && color.y <= 65024.0 && color.z >= 0.0 && color.z <= 64512.0;
+}
+
+bool gs_shadow_grid_endpoints(vec3 dark, vec3 lit) {
+    return gs_shadow_grid_encodable(dark) && gs_shadow_grid_encodable(lit);
+}
+#endif
 
 // Pack linear RGB into the tile color payload format. Callers must pass a finite colour
 // (see gs_color_is_finite).

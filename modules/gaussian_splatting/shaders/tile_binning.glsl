@@ -1811,7 +1811,7 @@ void main() {
                 vec3 base = other + region_emissive_opacity.rgb;
                 grid_dark = base + final_color * (1.0 - shadow_strength) + ambient * ((1.0 - indirect) + indirect * shadow_strength);
                 grid_lit = base + final_color + direct_open + ambient * (1.0 - indirect);
-                grid_ready = gs_color_is_finite(grid_dark) && gs_color_is_finite(grid_lit);
+                grid_ready = gs_shadow_grid_endpoints(grid_dark, grid_lit);
             }
             sh_occlusion = max(sh_occlusion, directional_occ);
 #endif
