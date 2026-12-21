@@ -40,6 +40,42 @@ struct ProjectedGaussian {
 };
 #endif
 
+#ifdef GS_HLOD_RELATIVE_PAYLOAD
+// Use only the logical slack above the visible prefix. A larger allocation retained by a
+// previous view must not change the shading. V is the header and V+1 starts a sequence of
+// seven-word records. Both payload strides offer at least nine words per spare element.
+const uint GS_GRID_WORDS = 7u;
+const uint GS_GRID_MAX_SLOTS = 8192u;
+const uint GS_GRID_FLAG = 1u << 24u;
+const uint GS_GRID_FLAG_WORD = uint(GS_PG_SCREEN_Y_WORD) - 1u;
+const float GS_GRID_STEP = 0.7;
+
+uint gs_shadow_grid_limit(uint visible) {
+    // Called with 1 < visible < 2^28. The high 28 bits of the last word hold the owner.
+    return 1u << uint(findMSB(visible - 1u) + 1);
+}
+
+uint gs_shadow_grid_capacity(uint visible, uint physical) {
+    if (visible <= 1u || visible >= (1u << 28u)) { return 0u; }
+    uint limit = gs_shadow_grid_limit(visible);
+    if (limit > physical || limit <= visible + 1u) { return 0u; }
+    return min(GS_GRID_MAX_SLOTS, (limit - visible - 1u) * 9u / GS_GRID_WORDS);
+}
+
+bool gs_shadow_grid_match(uint owner, uint slot, uint capacity, uint demand, uint tag) {
+    return slot < capacity && slot < demand && (tag >> 4u) == owner;
+}
+
+// Bound the contribution near exhaustion on either side of a power of two. At
+// saturation even entries that received a slot use the original centre colour.
+float gs_shadow_grid_weight(uint visible, uint capacity, uint demand) {
+    if (capacity == 0u || demand >= capacity) { return 0.0; }
+    float fill = float(demand) / float(capacity);
+    uint previous = gs_shadow_grid_limit(visible) >> 1u;
+    return (1.0 - smoothstep(0.75, 1.0, fill)) * smoothstep(0.0, 1024.0, float(visible - previous));
+}
+#endif
+
 // Pack the Z normal component (low 16 bits, half) plus opacity (unorm8) and 8 bits of
 // flags (high 16 bits) into one 32-bit word. Replaces the separate gs_pack_normal_zw +
 // depth-word opacity: the high half of the normal-z word was unused, and reclaiming it

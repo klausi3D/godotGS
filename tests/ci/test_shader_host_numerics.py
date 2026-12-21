@@ -455,6 +455,83 @@ class PayloadScreenCentreIsExact(unittest.TestCase):
                     self.assertAlmostEqual(got, want, delta=want / 32.0)
 
 
+class HlodReceiverGrid(unittest.TestCase):
+    """Run the shader's bounds and fallback decisions in both physical layouts."""
+
+    @staticmethod
+    def _program(defines):
+        program = glsl.load(TILE_PROJECTION_COMMON, {**defines, "GS_HLOD_RELATIVE_PAYLOAD": "1"})
+
+        # Supply only the two GLSL builtins missing from the host evaluator.
+        def smoothstep(a, b, x):
+            u = min(max((x - a) / (b - a), 0.0), 1.0)
+            return u * u * (3.0 - 2.0 * u)
+
+        program.namespace["findMSB"] = lambda x: int(x).bit_length() - 1
+        program.namespace["smoothstep"] = smoothstep
+        return program
+
+    def test_limit_is_independent_of_physical_high_water(self):
+        for label, defines, host in PAYLOAD_LAYOUTS:
+            program = self._program(defines)
+            slots = program.fn("gs_shadow_grid_capacity")
+            for v in (0, 1, 2, 3, 5, 15, 16, 17, 32767, 32768, 32769, 65535, 65536, 65537,
+                      127276, 131071, 131072, 131073, 5000000, (1 << 28) - 1, 1 << 28, (1 << 32) - 1):
+                logical = 1 << max(0, v - 1).bit_length()
+                expected = min(8192, max(0, (logical - v - 1) * 9 // 7)) if 1 < v < (1 << 28) else 0
+                with self.subTest(layout=label, visible=v):
+                    for physical in (min(logical, 0xFFFFFFFF), 0xFFFFFFFF):
+                        count = int(slots(glsl.U32(v), glsl.U32(physical)))
+                        self.assertEqual(count, expected)
+                        if count:
+                            self.assertLessEqual(7 * count, (logical - v - 1) * _host_payload_words(host))
+                    self.assertEqual(int(slots(glsl.U32(v), glsl.U32(v))), 0)
+
+    def test_rollover_exhaustion_and_wrong_owner(self):
+        for label, defines, _ in PAYLOAD_LAYOUTS:
+            program = self._program(defines)
+            weight = program.fn("gs_shadow_grid_weight")
+            valid = program.fn("gs_shadow_grid_match")
+            u = glsl.U32
+            with self.subTest(layout=label):
+                self.assertEqual(weight(u(65536), u(0), u(0)), 0.0)
+                self.assertLess(weight(u(65537), u(8192), u(1)), 0.001)
+                self.assertAlmostEqual(weight(u(65536 + 512), u(8192), u(1)), 0.5)
+                self.assertEqual(weight(u(90000), u(8192), u(6144)), 1.0)
+                self.assertAlmostEqual(weight(u(90000), u(8192), u(7168)), 0.5)
+                for demand in (8192, 8193, 0xFFFFFFFF):
+                    self.assertEqual(weight(u(90000), u(8192), u(demand)), 0.0)
+                tag = u((41000 << 4) | 15)
+                self.assertTrue(valid(u(41000), u(10), u(12), u(11), tag))
+                self.assertFalse(valid(u(40999), u(10), u(12), u(11), tag))
+                self.assertFalse(valid(u(41000), u(11), u(12), u(11), tag))
+                self.assertFalse(valid(u(41000), u(12), u(12), u(13), tag))
+
+    def test_grid_flag_cannot_change_normal_opacity_index_or_conic(self):
+        for label, defines, _ in PAYLOAD_LAYOUTS:
+            program = self._program(defines)
+            payload = program.struct("ProjectedGaussian")()
+            vec2, vec3, u = program.namespace["vec2"], program.namespace["vec3"], glsl.U32
+            program.fn("gs_pack_projected_gaussian")(
+                payload, vec2(0.5, 0.125), 12.5, 0.75, vec3(3.0, 0.5, 1.0), vec3(0.0, 0.6, 0.8),
+                vec3(0.125, -0.06247, 0.5), u(4321))
+            unpack = program.fn("gs_unpack_projected_gaussian")
+            before = unpack(payload, None, None, None, None, None, None, None)
+            flag = int(program.namespace["GS_GRID_FLAG_WORD"])
+            with self.subTest(layout=label):
+                self.assertEqual(flag, len(payload.data) - 2)
+                self.assertEqual(int(payload.data[flag]) >> 24, 0)
+                payload.data[flag] |= program.namespace["GS_GRID_FLAG"]
+                payload.data[2] = u(8191)
+                after = unpack(payload, None, None, None, None, None, None, None)
+                self.assertEqual(int(payload.data[flag]) >> 24, 1)
+                self.assertEqual(after[1].c, before[1].c)
+                self.assertEqual(after[2:4], before[2:4])
+                self.assertEqual(after[5].c, before[5].c)
+                self.assertEqual(after[6].c, before[6].c)
+                self.assertEqual(int(after[7]), 4321)
+
+
 COMPUTE_DIR = ROOT / "modules" / "gaussian_splatting" / "compute"
 CAMERA_RELATIVE = INCLUDES_DIR / "gs_camera_relative.glsl"
 INSTANCE_LAYOUT = INCLUDES_DIR / "gs_instance_layout.glsl"
