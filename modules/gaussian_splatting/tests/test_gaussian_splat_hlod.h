@@ -534,6 +534,249 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] merge never mixes DC encodings in 
 	CHECK(gaussian_get_dc_encoding(merged.gaussians[0].render_meta) != gaussian_get_dc_encoding(merged.gaussians[1].render_meta));
 }
 
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers keep oblique opaque sheets apart and bound repeated optical mass") {
+	using namespace TestGaussianSplatHlod;
+	using namespace gs_hlod;
+	LocalVector<Gaussian> input;
+	const Quaternion q(Vector3(1, 2, 3).normalized(), 0.79f);
+	const Vector3 origin(45, 37, 91);
+	const Vector3 center = origin + Vector3(0.25f, 0.375f, 0.625f);
+	const Vector3 n = q.xform(Vector3(0, 0, 1));
+	for (int group = 0; group < 4; ++group) {
+		for (int i = 0; i < 8; ++i) {
+			Gaussian g;
+			g.position = center + (group == 1 ? 0.025f * n : Vector3());
+			g.scale = Vector3(0.09f, 0.075f, 0.008f);
+			// Equivalent planes with opposite normal signs must share a frame.
+			g.rotation = q * (group == 2 ? Quaternion(Vector3(0, 1, 0), 1.57f) : Quaternion());
+			if (i & 1) {
+				g.rotation = g.rotation * Quaternion(1, 0, 0, 0);
+			}
+			g.opacity = 0.95f;
+			g.sh_dc = Color(group, 0, 0);
+			g.sh_1[0] = Vector3(group, 1, 2);
+			if (group == 3) {
+				g.semantic = gaussian_pack_semantic(7, 0, true);
+			}
+			input.push_back(g);
+		}
+	}
+	const SplatSpan span = hlod_span(input);
+	InteriorBakeParams params;
+	params.preserve_layers = true;
+	InteriorBakeScratch scratch;
+	InteriorBakeResult result;
+	for (int pass = 0; pass < 2; ++pass) {
+		params.interior_children = uint8_t(pass);
+		if (!bake_interior_node(&span, 1, origin, 64.0, 0.0, params, scratch, result, nullptr) || result.payload.size() != 4) {
+			FAIL("Expected four tilted layers");
+			return;
+		}
+		CHECK(result.used_layer_merge);
+		CHECK(result.geometric_error == 1.0);
+		uint32_t seen = 0;
+		for (const Gaussian &g : result.payload.gaussians) {
+			const int group = int(g.sh_dc.r);
+			if (group < 0 || group > 3) {
+				FAIL("Unknown proxy provenance");
+				return;
+			}
+			seen |= 1u << group;
+			CHECK(g.sh_dc == Color(group, 0, 0));
+			CHECK(g.sh_1[0] == Vector3(group, 1, 2));
+			CHECK(gaussian_semantic_region(g.semantic) == (group == 3 ? 7 : 0));
+			CHECK(g.position.is_equal_approx(input[8 * group].position));
+			CHECK(hlod_close(g.scale.x, 0.008, 1e-6));
+			CHECK(hlod_close(g.scale.y, 0.075 * (pass ? 1.05 : 1.10), 1e-6));
+			CHECK(hlod_close(g.scale.z, 0.09 * (pass ? 1.70 : 1.10), 1e-6));
+			CHECK(hlod_close(g.opacity, 0.99, 1e-6));
+		}
+		CHECK(seen == 15u);
+	}
+
+	// No saturation for a pair at 0.5. Check the output integral directly by
+	// summing the unreflected series against 2 Li2(1/2) = pi^2/6 - log(2)^2.
+	LocalVector<Gaussian> pair;
+	for (int i = 0; i < 8; ++i) {
+		Gaussian g = input[i];
+		if (i >= 2) {
+			g.position.x += 1.0f;
+		}
+		g.opacity = 0.5f;
+		pair.push_back(g);
+	}
+	const SplatSpan medium = hlod_span(pair);
+	if (!bake_interior_node(&medium, 1, origin, 64.0, 0.0, params, scratch, result, nullptr) || result.payload.size() != 2) {
+		FAIL("Expected one pair and one denser sibling");
+		return;
+	}
+	CHECK(result.used_layer_merge);
+	const Gaussian &unsaturated = result.payload.gaussians[1];
+	CHECK(unsaturated.position.is_equal_approx(center));
+	CHECK(unsaturated.scale.is_equal_approx(Vector3(0.008f, 0.075f, 0.09f)));
+	double integral = 0;
+	double power = 1;
+	for (int i = 1; i <= 256; ++i) {
+		power *= unsaturated.opacity;
+		integral += power / (i * i);
+	}
+	const double pi = std::acos(-1.0);
+	CHECK(hlod_close(integral, pi * pi / 6.0 - std::log(2.0) * std::log(2.0), 1e-6));
+
+	// Two sheets, only one slot. No amount of in-plane subdivision can help.
+	LocalVector<Gaussian> few;
+	for (int i : { 0, 1, 8, 9 }) {
+		few.push_back(input[i]);
+	}
+	const SplatSpan tight = hlod_span(few);
+	if (!bake_interior_node(&tight, 1, origin, 64.0, 0.0, params, scratch, result, nullptr) || result.payload.size() != 1) {
+		FAIL("Expected the original quarter-size merge");
+		return;
+	}
+	CHECK_FALSE(result.used_layer_merge);
+	const uint32_t ids[] = { 0, 1, 2, 3 };
+	Gaussian legacy;
+	merge_cell_sat(tight, ids, 4, legacy, nullptr);
+	CHECK(memcmp(&legacy, &result.payload.gaussians[0], sizeof(Gaussian)) == 0);
+}
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers include overlaps across thinner neighbours in either direction") {
+	using namespace TestGaussianSplatHlod;
+	using namespace gs_hlod;
+	for (int direction : { -1, 1 }) {
+		LocalVector<Gaussian> input;
+		for (int i = 0; i < 16; ++i) {
+			Gaussian g;
+			g.position = Vector3(0.5f, 0.5f, 0.5f + 0.02f * direction * (i < 3 ? i : 0));
+			g.scale = i < 3 ? Vector3(0.22f, 0.21f, i == 0 ? 0.05f : 0.002f) : Vector3(0.03f, 0.03f, 0.03f);
+			g.opacity = 0.9f;
+			input.push_back(g);
+		}
+		const SplatSpan span = hlod_span(input);
+		InteriorBakeParams params;
+		params.preserve_layers = true;
+		InteriorBakeScratch scratch;
+		InteriorBakeResult result;
+		if (!bake_interior_node(&span, 1, Vector3(), 64, 0, params, scratch, result, nullptr)) {
+			FAIL("Expected three separated sheets and one ordinary merge");
+			return;
+		}
+		CHECK(result.used_layer_merge);
+		CHECK(result.payload.size() == 4u);
+		int unchanged = 0;
+		for (const Gaussian &g : result.payload.gaussians) {
+			for (int i = 0; i < 3; ++i) {
+				unchanged += memcmp(&input[i], &g, sizeof(Gaussian)) == 0;
+			}
+		}
+		CHECK(unchanged == 3);
+	}
+}
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers detect contact across an eps boundary without crossing it in the fit") {
+	using namespace TestGaussianSplatHlod;
+	using namespace gs_hlod;
+	for (int separation = 0; separation < 3; ++separation) {
+		LocalVector<Gaussian> input;
+		for (int i = 0; i < 32; ++i) {
+			const bool upper = (i & 1) != 0;
+			Gaussian g;
+			g.position = Vector3(0.01f + 0.05f * (i / 2), 0.5f, 1.0f + (upper ? 0.002f : -0.002f));
+			g.scale = Vector3(0.07f, 0.07f, 0.01f);
+			g.opacity = 0.9f;
+			g.semantic = gaussian_pack_semantic(separation == 1 && upper ? 7 : 0, 0, true);
+			g.render_meta = gaussian_set_dc_encoding(0u, separation == 2 && upper ? GAUSSIAN_DC_ENCODING_LINEAR_RGB : GAUSSIAN_DC_ENCODING_LEGACY_BIAS);
+			input.push_back(g);
+		}
+		const SplatSpan span = hlod_span(input);
+		InteriorBakeParams params;
+		params.preserve_layers = true;
+		InteriorBakeScratch scratch;
+		InteriorBakeResult result;
+		if (!bake_interior_node(&span, 1, Vector3(), 64, 0, params, scratch, result, nullptr)) {
+			FAIL("Expected an interior merge");
+			return;
+		}
+		CHECK(result.used_layer_merge == (separation == 0));
+		CHECK(result.geometric_error == 1.0);
+		// Seven tangent bins per side at fine pitch exceed the quarter cap.
+		// The second subdivision yields four per side within the original cells.
+		CHECK(result.payload.size() == (separation == 0 ? 8u : 2u));
+		int lower = 0;
+		for (const Gaussian &g : result.payload.gaussians) {
+			CHECK(g.position.z == input[g.position.z > 1 ? 1 : 0].position.z);
+			lower += g.position.z < 1;
+		}
+		CHECK(lower == (separation == 0 ? 4 : 1));
+	}
+}
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers respect the tangent aspect limit after rotation") {
+	using namespace TestGaussianSplatHlod;
+	using namespace gs_hlod;
+	for (float wide : { 0.125f, 0.126f }) {
+		LocalVector<Gaussian> input;
+		Gaussian g;
+		g.position = Vector3(0.25f, 0.5f, 0.125f);
+		g.scale = Vector3(0.0625f, 0.006f, wide);
+		g.rotation = Quaternion(Vector3(1, -3, 5).normalized(), 1.24f);
+		g.opacity = 0.95f;
+		for (int i = 0; i < 8; ++i) {
+			input.push_back(g);
+		}
+		const SplatSpan span = hlod_span(input);
+		InteriorBakeParams params;
+		params.preserve_layers = true;
+		InteriorBakeScratch scratch;
+		InteriorBakeResult result;
+		if (!bake_interior_node(&span, 1, Vector3(), 64, 0, params, scratch, result, nullptr) || result.payload.size() != 1) {
+			FAIL("Expected one tilted proxy");
+			return;
+		}
+		const bool compact = wide == 0.125f;
+		CHECK(result.used_layer_merge == compact);
+		CHECK(hlod_close(result.payload.gaussians[0].scale.z, wide * (compact ? 1.10 : 1.25), 1e-6));
+	}
+}
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers keep gaps when centre spread dominates the proxy fit") {
+	using namespace TestGaussianSplatHlod;
+	using namespace gs_hlod;
+	// Four isolated contacts but only two available slots. Neither 1/16 m
+	// nor 1/4 m tangent bins fit. The 1/2 m bins each span an opening.
+	LocalVector<Gaussian> input;
+	for (float x : { 0.01f, 0.18f, 0.65f, 0.88f }) {
+		Gaussian g;
+		g.position = Vector3(x, 0.5f, 0.5f);
+		g.scale = Vector3(0.05f, 0.04f, 0.005f);
+		g.opacity = 0.9f;
+		input.push_back(g);
+		input.push_back(g);
+	}
+	const SplatSpan span = hlod_span(input);
+	InteriorBakeParams params;
+	params.preserve_layers = true;
+	params.interior_children = 1;
+	InteriorBakeScratch scratch;
+	InteriorBakeResult result;
+	if (!bake_interior_node(&span, 1, Vector3(), 64, 0, params, scratch, result, nullptr) || result.payload.size() != 2) {
+		FAIL("Expected two interior merges");
+		return;
+	}
+	CHECK(result.used_layer_merge);
+	CHECK(result.geometric_error == 1.0);
+	int left = 0;
+	for (const Gaussian &g : result.payload.gaussians) {
+		left += g.position.x < 0.5f;
+		const double half_gap = g.position.x < 0.5f ? 0.085 : 0.115;
+		const double wide = std::sqrt(0.05 * 0.05 + half_gap * half_gap);
+		CHECK(hlod_close(g.scale.z, wide, 1e-6));
+		CHECK(hlod_close(g.scale.y, 0.04, 1e-6));
+		CHECK(hlod_close(g.opacity, 1.0 - std::exp(-4 * 0.9 * 0.05 / wide), 1e-6));
+	}
+	CHECK(left == 1);
+}
+
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD] importance order is opacity x area, ties by index") {
 	LocalVector<Gaussian> g;
 	g.resize(4);
@@ -4380,6 +4623,45 @@ inline bool hlod_cut_oracle(const Ref<GaussianSplatWorld> &p_source, const gs_hl
 }
 
 } // namespace TestGaussianSplatHlod
+
+TEST_CASE("[GaussianSplatting][WorldIO][HLODCut] Dense layers admit a merge-only cut but refuse unknown bake rules") {
+	using namespace TestGaussianSplatHlod;
+	using namespace gs_hlod::runtime_cut;
+	LocalVector<Gaussian> input;
+	for (int i = 0; i < 128; ++i) {
+		Gaussian g;
+		g.position = Vector3(80 + 64 * (i % 4), 16, -64);
+		g.scale = Vector3(0.125f, 0.1f, 0.01f);
+		g.opacity = 0.8f;
+		input.push_back(g);
+	}
+	gs_hlod::BakeParams params;
+	params.leaf_max_splats = 32;
+	gs_hlod::BakeResult baked;
+	String reason;
+	if (!gs_hlod::bake_world({ input.ptr(), nullptr, input.size(), 0, 0 }, params, baked, &reason) || baked.tree.nodes.size() <= 1) {
+		FAIL("Expected an interior merge from four dense groups");
+		return;
+	}
+	CHECK(baked.tree.bake_rule_version == 4u);
+	Ref<GaussianData> data;
+	data.instantiate();
+	data->set_gaussian_payload(baked.leaf_gaussians, baked.leaf_sh_high_order, 0, 0, false, false);
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(data);
+	world->set_bounds(baked.tree.node_world_aabb(baked.tree.nodes[0]));
+	world->set_hlod_tree(std::move(baked.tree));
+	const Request request = hlod_cut_request(world);
+	const Result result = build_cut(world, request);
+	CHECK(result.status == Status::COMPLETE);
+	CHECK(result.coverage_complete);
+	CHECK(result.world.is_valid());
+	GaussianSplatHlodTree invalid = world->get_hlod_tree();
+	invalid.bake_rule_version = UINT32_MAX;
+	world->set_hlod_tree(std::move(invalid));
+	CHECK(build_cut(world, request).status == Status::UNSUPPORTED);
+}
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLODCut] actual bake SH0-4 materializes exact leaves and interior blocks")
 {

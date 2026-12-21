@@ -492,7 +492,8 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   merged from several assets carry both, so the encoding is part of the cell key: splats with
   different encodings are never averaged together.
 - **Candidate `merged` (`sat`).** Splats with `2 sigma_max >= eps` pass through unchanged.
-  Every other cell becomes one splat by **moment matching** (H3DGS): weights
+  Every other cell (or its rule-4 subdivisions below) yields one splat per group by
+  **moment matching** (H3DGS) with weights
   `w = alpha x sigma_a x sigma_b`; mean, covariance (`Sigma_i + (mu_i - mu)(mu_i - mu)^T`), DC
   and SH as `w`-weighted means. Opacity: alpha mass `M = sum alpha_i 2 pi sigma_a sigma_b`
   against the merged capacity `C = 2 pi Sigma_a Sigma_b`; if `M > C` the two largest axes are
@@ -501,6 +502,40 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   first version of §5.2 applied the formula to single-child cells too, which maps a lone
   splat's 0.9 to 0.59; that was a bug, and §5.2 was re-measured with it fixed (S1 implementer
   question (d)).
+- **Rule 4 for dense opaque sheets in merge-only bakes.** Repeated aggregation can make
+  a thin solid sheet transparent while widening it across nearby openings. First find the
+  usual `eps` and count limit. Only subdivide within a single original grid cell, semantic
+  region and DC encoding. Preserve pass-throughs and singletons exactly. For opacity at least
+  0.5 and middle sigma at least four times the positive smallest sigma, require the
+  largest sigma to be at most twice the middle one. A longer axis would span too many
+  tangent bins for their pitch to describe compact patches. Derive the unsigned normal
+  from the rotated thinnest axis. Group normals by dominant component and by the
+  other two slopes rounded to multiples of 1/32. Project the next cyclic axis onto that
+  plane for a shared tangent frame relative to the cell-grid origin. Let `P(s)` be the
+  largest power of two no greater than `s`. A sample qualifies only with a neighbour in
+  the same normal class and tangent bin of pitch `P(middle) / 2` whose plane distance is
+  at most their combined thin sigmas. Detect such neighbours across original cell
+  boundaries within one region and DC encoding. Reimpose the complete original cell
+  key before merging. Sparse samples retain the usual SAT fit.
+  - Keep qualifying samples separated in depth at pitch `P(thin) / 2`. Start with tangent
+    pitch `2 P(middle)`. Include pitch in each grid key. If the node would exceed the
+    original count limit, try tangent pitches `eps / (4,2)`, `eps / (2,2)`, `eps / (2,1)`
+    and `eps / (1,1)` in order. If none fits, use the original SAT merge at the same
+    `eps`. Do not enlarge unrelated cells to accommodate sheets.
+  - For a dense group including leaf data, limit SAT inflation to 1.10. For a group made
+    entirely from child proxies, start with the moment covariance without inflation.
+    If `sum w_i |mu_i - mu|² > sum w_i trace(Sigma_i)`, retain that fit. The spread
+    comes mostly from the separation of the centres, so redistributing optical depth
+    would fill gaps. Otherwise, the integrated optical depth of a Gaussian divided by
+    `2 pi` is
+    `sigma_a sigma_b Li2(alpha)`. When the summed input value exceeds the fit, first
+    increase opacity up to 0.99, then widen the larger in-plane sigma by at most 1.70 and
+    the other by at most 1.05. Stop at the input integral or the caps, whichever comes
+    first. Preserve the thin sigma and the ordinary colour, SH and semantic fit.
+  - Record rule 4 if any node used the subdivision, including nodes baked in streamed
+    tiles before stitching. Other merge-only trees retain rule 1. Both use the same
+    payload format and remain readable. Rule 3 retains its original SAT candidate and
+    quality comparison.
 - **Candidate `selected`.** Importance selection **from the full-detail leaves**, which is
   exactly the A-area method §5.2 measured (S1 implementer question (a)): the node keeps as many
   splats as the merged candidate; each descendant leaf contributes a share proportional to its
@@ -546,8 +581,9 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   enforcement must be implemented and validated before route-specific S1b acceptance.
 - **Storage.** Each node record carries a 2-bit representation kind (`leaf`, `merged`,
   `selected`, reserved), the chosen and the rejected candidate's `E` (float32 each), and the
-  file carries `bake_rule_version`. The renderer ignores all of it; it exists for diagnostics,
-  the visual gate, and re-deciding only the nodes whose margin was small.
+  file carries `bake_rule_version`. The runtime cut API checks the supported rules.
+  Representation and error fields support diagnostics, the visual gate and re-deciding
+  only the nodes whose margin was small.
 
 ### 6.4 The cut and the drawn set (findings 2, 4, 10)
 

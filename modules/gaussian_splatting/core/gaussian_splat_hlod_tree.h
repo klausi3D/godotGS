@@ -62,6 +62,8 @@ static constexpr uint32_t kBakeRuleVersion = 1u;
 // floored geometric means, so rule-2 worlds (single tau = 1 errors) are not comparable and stay
 // 'old rule' for the matched-arm exporter and the offline job receipt.
 static constexpr uint32_t kQualityBakeRuleVersion = 3u;
+// Rule 4: merge-only, with at least one adaptively subdivided opaque layer (§6.3).
+static constexpr uint32_t kLayerBakeRuleVersion = 4u;
 
 // Representation kind, low two bits of GaussianSplatHlodNode::flags (§6.3, §7).
 enum NodeKind : uint32_t {

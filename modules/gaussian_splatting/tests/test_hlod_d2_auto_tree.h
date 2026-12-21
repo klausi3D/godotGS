@@ -301,6 +301,66 @@ inline void success_report(const Dictionary &p_report) {
 	CHECK(int64_t(p_report.get("node_count", 0)) > 0);
 }
 
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Dense layers propagate the actual bake rule from streamed tiles through reopen") {
+	Fixture fixture;
+	D2_AUTO_NEED(fixture.create());
+	const String input = fixture.dir.path_join("sheets.gsplatworld");
+	gs_world_writer::PlainSpec spec;
+	spec.chunk_count = 20;
+	spec.splat_count = spec.chunk_count * 4096;
+	spec.write_chunk_table = true;
+	spec.bounds = AABB(Vector3(64, 64, 64), Vector3(192, 32, 64));
+	gs_world_writer::Writer writer;
+	D2_AUTO_NEED(writer.begin_plain(input, spec, gs_world_writer::gsq_v2_codec_params(),
+			gs_world_writer::SourceMode::REITERABLE, gs_world_writer::Limits::unbounded()) == OK);
+	// Eight clusters inside four tiles. Each cluster contributes dense tilted
+	// sheets to a local merge, while the parent merely stitches tile payloads.
+	LocalVector<Gaussian> chunk;
+	chunk.resize(4096);
+	for (uint32_t i = 0; i < chunk.size(); ++i) {
+		Gaussian &g = chunk[i];
+		g.position = Vector3(72 + 128 * (i & 1) + 32 * ((i >> 1) & 1), 72, 72 + 32 * ((i >> 2) & 1));
+		g.position.x += float((i >> 3) & 15) / 4.0f;
+		g.scale = Vector3(0.1f, 0.08f, 0.006f);
+		g.rotation = Quaternion(Vector3(1, 2, 3).normalized(), 0.79f);
+		g.opacity = 0.9f;
+		g.sh_dc = Color(0.5f, 0.5f, 0.5f);
+	}
+	gs_world_writer::ChunkDesc desc;
+	desc.bounds = spec.bounds;
+	desc.center = spec.bounds.get_center();
+	desc.radius = spec.bounds.size.length() * 0.5f;
+	while (writer.current_pass() != gs_world_writer::Writer::kNoPass) {
+		for (uint32_t i = 0; i < spec.chunk_count; ++i) {
+			D2_AUTO_NEED(writer.append_chunk(desc, chunk.ptr(), nullptr, chunk.size()) == OK);
+		}
+	}
+	D2_AUTO_NEED(writer.finalize() == OK);
+	const String output = fixture.dir.path_join("layered.gsplatworld");
+	const Dictionary report = GaussianSplatHlodAutoTree::build(input, output, fixture.options(2));
+	D2_AUTO_NEED(int(report.get("error", FAILED)) == OK);
+	CHECK(int64_t(report.get("tiles_baked", 0)) > 1);
+	CHECK(int64_t(report.get("stitch_levels", 0)) > 0);
+	Ref<FileAccess> header = FileAccess::open(output, FileAccess::READ);
+	D2_AUTO_NEED(header.is_valid());
+	header->seek(14 * sizeof(uint32_t));
+	CHECK(header->get_32() == 4u);
+	header.unref();
+	GaussianSplatHlodTree tree;
+	Dictionary metadata;
+	String reason;
+	GaussianSplatHlodPagedSource paged;
+	D2_AUTO_NEED(paged.open(output, tree, metadata, reason) == OK);
+	D2_AUTO_NEED(tree.nodes.size() > 1);
+	CHECK(paged.get_info().bake_rule_version == 4u);
+	CHECK(tree.bake_rule_version == 4u);
+	Vector<Gaussian> actual;
+	Vector<Vector3> sh;
+	D2_AUTO_NEED(paged.read_node_payload(0, actual, sh, reason) == OK);
+	CHECK(uint32_t(actual.size()) == tree.nodes[0].payload_count);
+	CHECK_FALSE(actual.is_empty());
+}
+
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] GSQ adapter preserves resident bytes and checks every page") {
 	Fixture fixture;
 	D2_AUTO_NEED(fixture.create());

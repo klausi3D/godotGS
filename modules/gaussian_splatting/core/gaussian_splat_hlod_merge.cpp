@@ -250,6 +250,7 @@ Error bucket_cells(const SplatSpan &p_rep, const Vector3 &p_origin, double p_eps
 		const uint64_t encoding = gaussian_get_dc_encoding(p_rep.gaussians[i].render_meta) == GAUSSIAN_DC_ENCODING_LINEAR_RGB ? 1u : 0u;
 		r_entries[w].key = (encoding << 63u) | (cx << (2u * kCellCoordBits)) | (cy << kCellCoordBits) | cz;
 		r_entries[w].index = i;
+		r_entries[w].layer = 0;
 		r_entries[w].region_id = gaussian_semantic_region(p_rep.gaussians[i].semantic);
 		w++;
 	}
@@ -257,6 +258,269 @@ Error bucket_cells(const SplatSpan &p_rep, const Vector3 &p_origin, double p_eps
 	return OK;
 }
 
+// Rule 4 works only inside an already accepted rule-1 cell. The three old cell
+// coordinates are dead once the DC/region/grid keys have been made. Reuse those
+// 24 bytes per input, including in the bounded-memory tiled stitch.
+struct LayerGrid {
+	const SplatSpan &span;
+	const Vector3 &origin;
+	LocalVector<int64_t> &cells;
+
+	// Use a common orthonormal frame for a small cone of unoriented thin axes.
+	// Quantizing the two slopes relative to the dominant component identifies n
+	// and -n. Project the next cyclic axis onto the plane to fix the tangent.
+	static constexpr int kSlope = 32;
+	static constexpr int kBins = 2 * kSlope + 1;
+	static_assert(3 * kBins * kBins <= UINT16_MAX);
+
+	// Pitch belongs to the key: equal integer coordinates at different scales do
+	// not denote neighbours. Bounds leave room for every float scale exponent.
+	static bool coordinate(double p_distance, double p_pitch, int p_exponent, int64_t &r_key) {
+		const double cell = std::floor(p_distance / p_pitch);
+		if (!(std::abs(cell) < 9e15) || p_exponent < -256 || p_exponent >= 256) {
+			return false;
+		}
+		r_key = int64_t(cell) * 512 + (p_exponent + 256);
+		return true;
+	}
+
+	// Zero pitch selects the local power-of-two grid. A fixed pitch is used only
+	// when the fine subdivision does not fit the original reduction target.
+	uint16_t key(uint32_t p_index, bool p_probe, double p_u, double p_v) {
+		const Gaussian &g = span.gaussians[p_index];
+		const int thin = g.scale.abs().min_axis_index();
+		const double thickness = std::abs(double(g.scale[thin]));
+		float wide, mid;
+		sorted_sigmas(g, wide, mid);
+		if (!(g.opacity >= 0.5f && thickness > 0.0 && mid >= 4.0 * thickness && wide <= 2.0 * mid && std::isfinite(mid))) {
+			return 0;
+		}
+		double rotation[3][3];
+		quat_to_matrix(g.rotation, rotation);
+		int d = 0;
+		for (int axis = 1; axis < 3; ++axis) {
+			if (std::abs(rotation[axis][thin]) > std::abs(rotation[d][thin])) {
+				d = axis;
+			}
+		}
+		const int u = (d + 1) % 3;
+		const int v = (d + 2) % 3;
+		const double su = std::round(kSlope * rotation[u][thin] / rotation[d][thin]);
+		const double sv = std::round(kSlope * rotation[v][thin] / rotation[d][thin]);
+		if (!(std::abs(su) <= kSlope && std::abs(sv) <= kSlope)) {
+			return 0;
+		}
+		const double length = std::sqrt(kSlope * kSlope + su * su + sv * sv);
+		const double x = double(g.position[d]) - origin[d];
+		const double y = double(g.position[u]) - origin[u];
+		const double z = double(g.position[v]) - origin[v];
+		const double depth = (x * kSlope + y * su + z * sv) / length;
+		const double tangent = std::sqrt(kSlope * kSlope + sv * sv);
+		const double a = (y * length - depth * su) / tangent;
+		const double b = (z * kSlope - x * sv) / tangent;
+		const int e = std::ilogb(double(mid)) + (p_probe ? -1 : 1);
+		const int normal_e = std::ilogb(thickness) - 1;
+		const double pitch = std::ldexp(1.0, e);
+		int64_t *cell = cells.ptr() + uint64_t(p_index) * 3u;
+		if (!coordinate(a, p_u > 0 ? p_u : pitch, p_u > 0 ? 0 : e, cell[0]) ||
+				!coordinate(b, p_v > 0 ? p_v : pitch, p_v > 0 ? 0 : e, cell[1]) ||
+				!coordinate(depth, std::ldexp(1.0, normal_e), normal_e, cell[2])) {
+			return 0;
+		}
+		if (p_probe) {
+			// Compare actual plane distances for the overlap test. The finer normal
+			// bins apply only at merge time, to avoid averaging separate sheets.
+			static_assert(sizeof(depth) == sizeof(cell[2]));
+			memcpy(cell + 2, &depth, sizeof(depth));
+		}
+		return uint16_t(1 + (d * kBins + int(su) + kSlope) * kBins + int(sv) + kSlope);
+	}
+
+	double depth(const MergeCellEntry &p_entry) const {
+		double value;
+		memcpy(&value, cells.ptr() + uint64_t(p_entry.index) * 3u + 2u, sizeof(value));
+		return value;
+	}
+
+	int compare(const MergeCellEntry &p_a, const MergeCellEntry &p_b, bool p_probe = false) const {
+		if (p_probe) {
+			// A dense sheet can straddle the original eps boundary. Detect contact
+			// across it, still within one region and DC encoding. The subsequent
+			// merge always reimposes the complete original cell key.
+			if (p_a.region_id != p_b.region_id) {
+				return int(p_a.region_id) - int(p_b.region_id);
+			}
+			if ((p_a.key >> 63) != (p_b.key >> 63)) {
+				return p_a.key < p_b.key ? -1 : 1;
+			}
+		} else if (!p_a.same_cell(p_b)) {
+			return p_a < p_b ? -1 : 1;
+		}
+		if (p_a.layer != p_b.layer) {
+			return int(p_a.layer) - int(p_b.layer);
+		}
+		if (p_a.layer) {
+			for (unsigned i = 0; i < (p_probe ? 2u : 3u); ++i) {
+				const int64_t a = cells[uint64_t(p_a.index) * 3u + i];
+				const int64_t b = cells[uint64_t(p_b.index) * 3u + i];
+				if (a != b) {
+					return a < b ? -1 : 1;
+				}
+			}
+		}
+		return 0;
+	}
+
+	void sort(LocalVector<MergeCellEntry> &r_entries, bool p_probe = false) const {
+		std::sort(r_entries.ptr(), r_entries.ptr() + r_entries.size(), [&](const MergeCellEntry &a, const MergeCellEntry &b) {
+			const int order = compare(a, b, p_probe);
+			if (order == 0 && p_probe && a.layer && depth(a) != depth(b)) {
+				return depth(a) < depth(b);
+			}
+			return order < 0 || (order == 0 && a.index < b.index);
+		});
+	}
+
+	bool split(LocalVector<MergeCellEntry> &r_entries, double p_eps, uint32_t p_target, const SplatSpan *p_children, uint32_t p_child_count, uint8_t p_interior_children) {
+		if (r_entries.size() < 2 || p_child_count > kMaxChildren) {
+			return false;
+		}
+		uint32_t candidates = 0;
+		for (MergeCellEntry &entry : r_entries) {
+			entry.layer = key(entry.index, true, 0, 0);
+			candidates += entry.layer != 0;
+		}
+		if (candidates >= 2) {
+			sort(r_entries, true);
+			// Only overlapping thin samples qualify. Keep sparse sheets, including
+			// ordinary ground, in the unmodified SAT population.
+			uint32_t dense = 0;
+			for (uint32_t begin = 0; begin < r_entries.size();) {
+				uint32_t end = begin + 1;
+				while (end < r_entries.size() && compare(r_entries[begin], r_entries[end], true) == 0) {
+					++end;
+				}
+				if (r_entries[begin].layer) {
+					// A broad interval can reach beyond a closer, thinner neighbour.
+					// After fixing the bin boundaries the first coordinate is free.
+					double right = -DBL_MAX;
+					for (uint32_t i = begin; i < end; ++i) {
+						const MergeCellEntry &entry = r_entries[i];
+						const Vector3 s = span.gaussians[entry.index].scale.abs();
+						const double radius = s[s.min_axis_index()];
+						cells[uint64_t(entry.index) * 3u] = depth(entry) - radius <= right;
+						right = MAX(right, depth(entry) + radius);
+					}
+					double left = DBL_MAX;
+					for (uint32_t i = end; i > begin; --i) {
+						MergeCellEntry &entry = r_entries[i - 1];
+						const Vector3 s = span.gaussians[entry.index].scale.abs();
+						const double radius = s[s.min_axis_index()];
+						if (cells[uint64_t(entry.index) * 3u] || depth(entry) + radius >= left) {
+							++dense;
+						} else {
+							entry.layer = 0;
+						}
+						left = MIN(left, depth(entry) - radius);
+					}
+				}
+				begin = end;
+			}
+			// Do not increase eps to fund a layer: that would coarsen unrelated cells.
+			static constexpr int bins[][2] = { { 0, 0 }, { 4, 2 }, { 2, 2 }, { 2, 1 }, { 1, 1 } };
+			for (const auto &bin : bins) {
+				if (!dense) {
+					break;
+				}
+				for (MergeCellEntry &entry : r_entries) {
+					if (entry.layer) {
+						entry.layer = key(entry.index, false, bin[0] ? p_eps / bin[0] : 0, bin[1] ? p_eps / bin[1] : 0);
+					}
+				}
+				sort(r_entries);
+				uint32_t count = span.count - r_entries.size() + 1u;
+				for (uint32_t i = 1; i < r_entries.size(); ++i) {
+					count += compare(r_entries[i - 1], r_entries[i]) != 0;
+				}
+				if (count <= p_target) {
+					// The merge consumes a contiguous run per key. Number the runs
+					// only after checking the entire candidate fits.
+					MergeCellEntry previous = r_entries[0];
+					uint64_t run = 0;
+					for (MergeCellEntry &entry : r_entries) {
+						run += compare(previous, entry) != 0;
+						previous = entry;
+						entry.key = run;
+						if (entry.layer) {
+							uint32_t end = 0;
+							for (uint32_t c = 0; c < p_child_count; ++c) {
+								end += p_children[c].count;
+								if (entry.index < end) {
+									entry.layer = (p_interior_children & (1u << c)) ? 2 : 1;
+									break;
+								}
+							}
+						}
+					}
+					return true;
+				}
+			}
+		}
+		for (MergeCellEntry &entry : r_entries) {
+			entry.layer = 0;
+		}
+		if (candidates >= 2) {
+			std::sort(r_entries.ptr(), r_entries.ptr() + r_entries.size());
+		}
+		return false;
+	}
+};
+
+// The integral of -log(1 - alpha exp(-q/2)) over an elliptical Gaussian
+// is 2 pi sigma_a sigma_b Li2(alpha). Reflect at 1/2 for bounded series work.
+double optical_integral(double p_alpha) {
+	constexpr double limit = 1.6449340668482264;
+	if (p_alpha >= 1.0) {
+		return limit;
+	}
+	const double x = p_alpha > 0.5 ? 1.0 - p_alpha : p_alpha;
+	double sum = 0.0;
+	double power = x;
+	for (int i = 1; i <= 32; ++i) {
+		sum += power / (i * i);
+		power *= x;
+	}
+	return p_alpha > 0.5 ? limit - std::log(p_alpha) * std::log1p(-p_alpha) - sum : sum;
+}
+
+// Repeated merging can erase a previously dense sheet. Fit the integral from
+// the actual child proxies, saturating opacity before widening in the plane.
+void preserve_optical_mass(double p_mass, double r_variance[3], double &r_alpha) {
+	const double ratio = p_mass / std::sqrt(r_variance[1] * r_variance[2]);
+	if (!(ratio > optical_integral(r_alpha)) || !std::isfinite(ratio)) {
+		return;
+	}
+	const double at_limit = optical_integral(kMaxMergedAlpha);
+	if (ratio < at_limit) {
+		double high = kMaxMergedAlpha;
+		for (int i = 0; i < 24; ++i) {
+			const double mid = 0.5 * (r_alpha + high);
+			if (optical_integral(mid) <= ratio) {
+				r_alpha = mid;
+			} else {
+				high = mid;
+			}
+		}
+		return;
+	}
+	r_alpha = kMaxMergedAlpha;
+	const double wide = MIN(1.7, ratio / at_limit);
+	const double narrow = MIN(1.05, ratio / (at_limit * wide));
+	r_variance[2] *= wide * wide;
+	r_variance[1] *= narrow * narrow;
+}
+
+enum class LayerMerge { NONE, FIRST, REPEATED };
 } // namespace
 
 void splat_covariance(const Gaussian &p_g, double r_cov[6]) {
@@ -338,7 +602,7 @@ bool importance_order(const SplatSpan &p_span, LocalVector<uint32_t> &r_order) {
 	return true;
 }
 
-void merge_cell_sat(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t p_member_count,
+static void merge_cell(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t p_member_count, LayerMerge p_layer,
 		Gaussian &r_out, Vector3 *p_out_sh, CellMergeMoments *r_moments) {
 	ERR_FAIL_COND(p_member_count == 0u);
 	const uint32_t sh_count = p_rep.sh_high_order_count;
@@ -403,6 +667,9 @@ void merge_cell_sat(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t 
 	double dc[4] = { 0.0, 0.0, 0.0, 0.0 };
 	double sh1[3][3] = { { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 } };
 	double alpha_mass = 0.0;
+	double optical_mass = 0.0;
+	double center_scatter = 0.0;
+	double intrinsic_trace = 0.0;
 	if (p_out_sh && sh_count > 0u) {
 		for (uint32_t c = 0; c < sh_count; c++) {
 			p_out_sh[c] = Vector3();
@@ -454,6 +721,11 @@ void merge_cell_sat(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t 
 			}
 		}
 		alpha_mass += a * kTwoPi * sa;
+		if (p_layer == LayerMerge::REPEATED) {
+			optical_mass += sa * optical_integral(a);
+			center_scatter += w * (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+			intrinsic_trace += w * (ci[0] + ci[3] + ci[5]);
+		}
 	}
 	for (int k = 0; k < 6; k++) {
 		cov[k] /= weight_sum;
@@ -467,11 +739,17 @@ void merge_cell_sat(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t 
 		lam[k] = MAX(lam[k], kMinEigen);
 	}
 	double capacity = kTwoPi * std::sqrt(lam[2] * lam[1]);
-	const double k_inflate = CLAMP(std::sqrt(alpha_mass / capacity), 1.0, kSatMaxInflation);
+	const double maximum = p_layer == LayerMerge::NONE ? kSatMaxInflation : (p_layer == LayerMerge::FIRST ? 1.10 : 1.0);
+	const double k_inflate = CLAMP(std::sqrt(alpha_mass / capacity), 1.0, maximum);
 	lam[1] *= k_inflate * k_inflate;
 	lam[2] *= k_inflate * k_inflate;
 	capacity *= k_inflate * k_inflate;
-	const double alpha = MIN(1.0 - std::exp(-alpha_mass / capacity), kMaxMergedAlpha);
+	double alpha = MIN(1.0 - std::exp(-alpha_mass / capacity), kMaxMergedAlpha);
+	// If the centres account for more of the extent than the input ellipsoids,
+	// redistributing optical depth over the fit would fill intervening gaps.
+	if (p_layer == LayerMerge::REPEATED && center_scatter <= intrinsic_trace) {
+		preserve_optical_mass(optical_mass, lam, alpha);
+	}
 
 	// Proper rotation: flip eigenvector 0 when the basis is left-handed (as the prototype).
 	const double det = vec[0][0] * (vec[1][1] * vec[2][2] - vec[1][2] * vec[2][1]) -
@@ -523,6 +801,11 @@ void merge_cell_sat(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t 
 	}
 }
 
+void merge_cell_sat(const SplatSpan &p_rep, const uint32_t *p_members, uint32_t p_member_count,
+		Gaussian &r_out, Vector3 *p_out_sh, CellMergeMoments *r_moments) {
+	merge_cell(p_rep, p_members, p_member_count, LayerMerge::NONE, r_out, p_out_sh, r_moments);
+}
+
 uint32_t merged_count_at_eps(const SplatSpan &p_rep, const Vector3 &p_origin, double p_eps, MergeScratch &r_scratch,
 		Error *r_code) {
 	if (r_code) {
@@ -549,15 +832,9 @@ uint32_t merged_count_at_eps(const SplatSpan &p_rep, const Vector3 &p_origin, do
 	return count;
 }
 
-Error merge_at_eps(const SplatSpan &p_rep, const Vector3 &p_origin, double p_eps, MergeScratch &r_scratch, SplatList &r_out) {
+static Error merge_bucketed(const SplatSpan &p_rep, MergeScratch &r_scratch, SplatList &r_out) {
 	r_out.clear();
 	r_out.sh_high_order_count = p_rep.sh_high_order_count;
-	ERR_FAIL_COND_V(!(p_eps > 0.0), ERR_INVALID_PARAMETER);
-	const Error bucketed = bucket_cells(p_rep, p_origin, p_eps, r_scratch);
-	if (bucketed == ERR_OUT_OF_MEMORY) {
-		return ERR_OUT_OF_MEMORY;
-	}
-	ERR_FAIL_COND_V_MSG(bucketed != OK, bucketed, "HLOD merge cell size is too small for the content extent.");
 	const LocalVector<MergeCellEntry> &entries = r_scratch.entries;
 	const uint32_t sh_count = p_rep.sh_high_order_count;
 
@@ -603,15 +880,31 @@ Error merge_at_eps(const SplatSpan &p_rep, const Vector3 &p_origin, double p_eps
 			r_out.clear();
 			return ERR_OUT_OF_MEMORY;
 		}
+		LayerMerge layer = entries[run_start].layer ? LayerMerge::REPEATED : LayerMerge::NONE;
 		for (uint32_t m = run_start; m < i; m++) {
 			members[m - run_start] = entries[m].index;
+			if (entries[m].layer == 1) {
+				layer = LayerMerge::FIRST;
+			}
 		}
-		merge_cell_sat(p_rep, members.ptr(), members.size(), r_out.gaussians[w],
-				sh_count > 0u ? r_out.sh_high_order.ptr() + uint64_t(w) * sh_count : nullptr);
+		merge_cell(p_rep, members.ptr(), members.size(), layer, r_out.gaussians[w],
+				sh_count > 0u ? r_out.sh_high_order.ptr() + uint64_t(w) * sh_count : nullptr, nullptr);
 		w++;
 		run_start = i;
 	}
 	return OK;
+}
+
+Error merge_at_eps(const SplatSpan &p_rep, const Vector3 &p_origin, double p_eps, MergeScratch &r_scratch, SplatList &r_out) {
+	r_out.clear();
+	r_out.sh_high_order_count = p_rep.sh_high_order_count;
+	ERR_FAIL_COND_V(!(p_eps > 0.0), ERR_INVALID_PARAMETER);
+	const Error bucketed = bucket_cells(p_rep, p_origin, p_eps, r_scratch);
+	if (bucketed == ERR_OUT_OF_MEMORY) {
+		return ERR_OUT_OF_MEMORY;
+	}
+	ERR_FAIL_COND_V_MSG(bucketed != OK, bucketed, "HLOD merge cell size is too small for the content extent.");
+	return merge_bucketed(p_rep, r_scratch, r_out);
 }
 
 bool bake_interior_node(const SplatSpan *p_children, uint32_t p_child_count,
@@ -694,7 +987,11 @@ bool bake_interior_node(const SplatSpan *p_children, uint32_t p_child_count,
 		}
 		eps *= p_params.eps_growth;
 	}
-	const Error merged = merge_at_eps(rep_span, p_grid_origin, eps, r_scratch.merge, r_scratch.merged);
+	// The successful count already built the exact buckets at this eps.
+	LayerGrid grid{ rep_span, p_grid_origin, r_scratch.merge.cells };
+	r_result.used_layer_merge = p_params.preserve_layers &&
+			grid.split(r_scratch.merge.entries, eps, target, p_children, p_child_count, p_params.interior_children);
+	const Error merged = merge_bucketed(rep_span, r_scratch.merge, r_scratch.merged);
 	if (merged == ERR_OUT_OF_MEMORY) {
 		return out_of_memory("the merged candidate");
 	}
@@ -738,8 +1035,19 @@ bool bake_interior_node(const SplatSpan *p_children, uint32_t p_child_count,
 		reference_params.measure_region_compression = false;
 		InteriorBakeScratch reference_scratch;
 		InteriorBakeResult reference_result;
-		const SplatSpan reference_span = rep.span();
-		if (!bake_interior_node(&reference_span, 1, p_grid_origin, p_cell_edge, p_max_child_error,
+		SplatSpan children[kMaxChildren];
+		const uint32_t count = p_child_count <= kMaxChildren ? p_child_count : 1;
+		uint32_t offset = 0;
+		for (uint32_t c = 0; c < count; ++c) {
+			children[c] = rep.span();
+			children[c].gaussians += offset;
+			if (sh_count > 0) {
+				children[c].sh_high_order += uint64_t(offset) * sh_count;
+			}
+			children[c].count = count == 1 ? rep.size() : p_children[c].count;
+			offset += children[c].count;
+		}
+		if (!bake_interior_node(children, count, p_grid_origin, p_cell_edge, p_max_child_error,
 				reference_params, reference_scratch, reference_result, r_error, r_code)) {
 			return false;
 		}
