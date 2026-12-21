@@ -884,11 +884,10 @@ vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out m
     return vec3(cov2d[1][1] * inv_det, -cov2d[0][1] * inv_det, cov2d[0][0] * inv_det);
 }
 
-// Compute entry point for the active tile binning pass.
 #if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
-// Project a 5x5 grid in the whitened ellipse onto the actual receiver plane.
-// Reject the entire fit at grazing, clipped or out-of-support samples. The
-// native centre shadow is already available from the directional light loop.
+// Project a 5x5 grid in the whitened ellipse onto the receiver plane and pack
+// filtered directional visibility into four bits per sample. Keep the centre
+// shadow from the light loop if any sample is invalid or visibility is uniform.
 bool gs_receiver_grid(vec3 scale, vec4 rotation, vec3 point, vec3 normal, float bias,
         vec3 conic, float sigma2, bool leaf, float centre, out uvec4 samples) {
     vec3 s = abs(scale);
@@ -952,6 +951,7 @@ bool gs_receiver_grid(vec3 scale, vec4 rotation, vec3 point, vec3 normal, float 
 }
 #endif
 
+// Compute entry point for the active tile binning pass.
 void main() {
     uint global_idx = gl_GlobalInvocationID.x;
 #if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_COUNT_PASS)

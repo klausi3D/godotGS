@@ -50,11 +50,14 @@ const uint GS_GRID_FLAG = 1u << 24u;
 const uint GS_GRID_FLAG_WORD = uint(GS_PG_SCREEN_Y_WORD) - 1u;
 const float GS_GRID_STEP = 0.7;
 
+// Round the visible count up to a power of two to bound the shadow grid table.
 uint gs_shadow_grid_limit(uint visible) {
     // Called with 1 < visible < 2^28. The high 28 bits of the last word hold the owner.
     return 1u << uint(findMSB(visible - 1u) + 1);
 }
 
+// Count seven-word records that fit after the visible projections and the demand
+// counter. Both layouts use nine words per spare projection within the logical limit.
 uint gs_shadow_grid_capacity(uint visible, uint physical) {
     if (visible <= 1u || visible >= (1u << 28u)) { return 0u; }
     uint limit = gs_shadow_grid_limit(visible);
@@ -62,6 +65,7 @@ uint gs_shadow_grid_capacity(uint visible, uint physical) {
     return min(GS_GRID_MAX_SLOTS, (limit - visible - 1u) * 9u / GS_GRID_WORDS);
 }
 
+// Verify that the current dispatch issued this slot to the expected projection.
 bool gs_shadow_grid_match(uint owner, uint slot, uint capacity, uint demand, uint tag) {
     return slot < capacity && slot < demand && (tag >> 4u) == owner;
 }
@@ -117,6 +121,7 @@ bool gs_shadow_grid_encodable(vec3 color) {
             color.y >= 0.0 && color.y <= 65024.0 && color.z >= 0.0 && color.z <= 64512.0;
 }
 
+// Require both the shadowed and fully lit colours to fit the unsigned HDR format.
 bool gs_shadow_grid_endpoints(vec3 dark, vec3 lit) {
     return gs_shadow_grid_encodable(dark) && gs_shadow_grid_encodable(lit);
 }

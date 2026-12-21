@@ -187,12 +187,13 @@ ProjectedGaussian gs_read_projected_gaussian(uint local_index, uint sorted_idx) 
 }
 
 #ifdef GS_HLOD_RELATIVE_PAYLOAD
+// Decode one four-bit visibility sample from the packed 5x5 receiver grid.
 float gs_grid_sample(uvec4 group, uint index) {
     return float((group[index / 8u] >> ((index % 8u) * 4u)) & 15u) / 15.0;
 }
 
-// Called only for contributing, depth-tested pixels. Check the owner before
-// using the table. The first word always retains the native HDR centre colour.
+// Check the slot owner and bilinearly interpolate visibility for a depth-tested
+// pixel. Blend the result with the original HDR centre colour as capacity runs low.
 bool gs_grid_colour(uint owner, uint slot, vec2 delta, vec3 conic, out vec3 colour) {
     uint visible = instance_indirect.element_count;
     uint capacity = gs_shadow_grid_capacity(visible, uint(projection_buffer.projected_gaussians.length()));
