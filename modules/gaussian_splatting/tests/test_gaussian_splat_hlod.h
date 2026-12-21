@@ -538,6 +538,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers keep oblique opaque s
 	using namespace TestGaussianSplatHlod;
 	using namespace gs_hlod;
 	LocalVector<Gaussian> input;
+	LocalVector<Vector3> high;
 	const Quaternion q(Vector3(1, 2, 3).normalized(), 0.79f);
 	const Vector3 origin(45, 37, 91);
 	const Vector3 center = origin + Vector3(0.25f, 0.375f, 0.625f);
@@ -555,13 +556,19 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers keep oblique opaque s
 			g.opacity = 0.95f;
 			g.sh_dc = Color(group, 0, 0);
 			g.sh_1[0] = Vector3(group, 1, 2);
+			g.normal = Vector3(group + 1, 2, 3).normalized();
+			for (int c = 0; c < 5; ++c) {
+				high.push_back(Vector3(group, c, group - c));
+			}
 			if (group == 3) {
 				g.semantic = gaussian_pack_semantic(7, 0, true);
 			}
 			input.push_back(g);
 		}
 	}
-	const SplatSpan span = hlod_span(input);
+	SplatSpan span = hlod_span(input);
+	span.sh_high_order_count = 5u;
+	span.sh_high_order = high.ptr();
 	InteriorBakeParams params;
 	params.preserve_layers = true;
 	InteriorBakeScratch scratch;
@@ -574,8 +581,13 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers keep oblique opaque s
 		}
 		CHECK(result.used_layer_merge);
 		CHECK(result.geometric_error == 1.0);
+		if (result.payload.sh_high_order_count != 5 || result.payload.sh_high_order.size() != 20) {
+			FAIL("Missing layer SH2 coefficients");
+			return;
+		}
 		uint32_t seen = 0;
-		for (const Gaussian &g : result.payload.gaussians) {
+		for (uint32_t j = 0; j < result.payload.size(); ++j) {
+			const Gaussian &g = result.payload.gaussians[j];
 			const int group = int(g.sh_dc.r);
 			if (group < 0 || group > 3) {
 				FAIL("Unknown proxy provenance");
@@ -584,11 +596,17 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] Dense layers keep oblique opaque s
 			seen |= 1u << group;
 			CHECK(g.sh_dc == Color(group, 0, 0));
 			CHECK(g.sh_1[0] == Vector3(group, 1, 2));
+			CHECK(g.normal == input[8 * group].normal);
+			for (uint32_t c = 0; c < 5; ++c) {
+				CHECK(result.payload.sh_high_order[5 * j + c] == high[40 * group + c]);
+			}
 			CHECK(gaussian_semantic_region(g.semantic) == (group == 3 ? 7 : 0));
 			CHECK(g.position.is_equal_approx(input[8 * group].position));
 			CHECK(hlod_close(g.scale.x, 0.008, 1e-6));
 			CHECK(hlod_close(g.scale.y, 0.075 * (pass ? 1.05 : 1.10), 1e-6));
-			CHECK(hlod_close(g.scale.z, 0.09 * (pass ? 1.70 : 1.10), 1e-6));
+			CHECK(hlod_close(g.scale.z, 0.09 * (pass ? 1.25 : 1.10), 1e-6));
+			CHECK(g.scale.z <= 0.09f * float(kSatMaxInflation));
+			CHECK(g.scale.y <= 0.075f * float(kSatMaxInflation));
 			CHECK(hlod_close(g.opacity, 0.99, 1e-6));
 		}
 		CHECK(seen == 15u);

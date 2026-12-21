@@ -529,7 +529,7 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
     would fill gaps. Otherwise, the integrated optical depth of a Gaussian divided by
     `2 pi` is
     `sigma_a sigma_b Li2(alpha)`. When the summed input value exceeds the fit, first
-    increase opacity up to 0.99, then widen the larger in-plane sigma by at most 1.70 and
+    increase opacity up to 0.99, then widen the larger in-plane sigma by at most 1.25 and
     the other by at most 1.05. Stop at the input integral or the caps, whichever comes
     first. Preserve the thin sigma and the ordinary colour, SH and semantic fit.
   - Record rule 4 if any node used the subdivision, including nodes baked in streamed

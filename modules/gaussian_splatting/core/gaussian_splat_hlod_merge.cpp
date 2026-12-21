@@ -514,8 +514,8 @@ void preserve_optical_mass(double p_mass, double r_variance[3], double &r_alpha)
 		return;
 	}
 	r_alpha = kMaxMergedAlpha;
-	const double wide = MIN(1.7, ratio / at_limit);
-	const double narrow = MIN(1.05, ratio / (at_limit * wide));
+	const double wide = MIN(kSatMaxInflation, ratio / at_limit);
+	const double narrow = MIN(MIN(kSatMaxInflation, 1.05), ratio / (at_limit * wide));
 	r_variance[2] *= wide * wide;
 	r_variance[1] *= narrow * narrow;
 }

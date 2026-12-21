@@ -309,6 +309,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Dense layers propagate the act
 	spec.chunk_count = 20;
 	spec.splat_count = spec.chunk_count * 4096;
 	spec.write_chunk_table = true;
+	spec.sh_degree = 2;
+	spec.sh_first_order = 3;
+	spec.sh_high_order = 5;
 	spec.bounds = AABB(Vector3(64, 64, 64), Vector3(192, 32, 64));
 	gs_world_writer::Writer writer;
 	D2_AUTO_NEED(writer.begin_plain(input, spec, gs_world_writer::gsq_v2_codec_params(),
@@ -316,6 +319,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Dense layers propagate the act
 	// Eight clusters inside four tiles. Each cluster contributes dense tilted
 	// sheets to a local merge, while the parent merely stitches tile payloads.
 	LocalVector<Gaussian> chunk;
+	LocalVector<Vector3> high;
 	chunk.resize(4096);
 	for (uint32_t i = 0; i < chunk.size(); ++i) {
 		Gaussian &g = chunk[i];
@@ -325,6 +329,12 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Dense layers propagate the act
 		g.rotation = Quaternion(Vector3(1, 2, 3).normalized(), 0.79f);
 		g.opacity = 0.9f;
 		g.sh_dc = Color(0.5f, 0.5f, 0.5f);
+		const float marker = float(i & 127u) / 128.0f;
+		g.normal = Vector3(1, marker, 1).normalized();
+		g.sh_1[0] = Vector3(marker, 0, 0);
+		for (uint32_t c = 0; c < spec.sh_high_order; ++c) {
+			high.push_back(Vector3(marker, float(c) / 8, -marker));
+		}
 	}
 	gs_world_writer::ChunkDesc desc;
 	desc.bounds = spec.bounds;
@@ -332,7 +342,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Dense layers propagate the act
 	desc.radius = spec.bounds.size.length() * 0.5f;
 	while (writer.current_pass() != gs_world_writer::Writer::kNoPass) {
 		for (uint32_t i = 0; i < spec.chunk_count; ++i) {
-			D2_AUTO_NEED(writer.append_chunk(desc, chunk.ptr(), nullptr, chunk.size()) == OK);
+			D2_AUTO_NEED(writer.append_chunk(desc, chunk.ptr(), high.ptr(), chunk.size()) == OK);
 		}
 	}
 	D2_AUTO_NEED(writer.finalize() == OK);
@@ -359,6 +369,33 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Dense layers propagate the act
 	D2_AUTO_NEED(paged.read_node_payload(0, actual, sh, reason) == OK);
 	CHECK(uint32_t(actual.size()) == tree.nodes[0].payload_count);
 	CHECK_FALSE(actual.is_empty());
+
+	// Compare every reopened payload, including the complete high-order SH stream,
+	// against the in-core bake of the same decoded inputs.
+	ResourceFormatLoaderGaussianSplatWorld loader;
+	Error error = FAILED;
+	Ref<GaussianSplatWorld> world = loader.load_resident(input, &error);
+	D2_AUTO_NEED(error == OK && world.is_valid() && world->get_gaussian_data().is_valid());
+	Resident resident;
+	D2_AUTO_NEED(world->get_gaussian_data()->capture_chunk_snapshot(0, spec.splat_count,
+			resident.payload.gaussians, resident.payload.sh_high_order, resident.first, resident.high));
+	D2_AUTO_NEED(resident.high == spec.sh_high_order);
+	gs_hlod::BakeResult oracle;
+	D2_AUTO_NEED(gs_hlod::bake_world(resident.view(), gs_hlod::BakeParams(), oracle, &reason, &error));
+	D2_AUTO_NEED(error == OK && oracle.tree.bake_rule_version == 4u);
+	D2_AUTO_NEED(tree.nodes.size() == oracle.tree.nodes.size());
+	for (uint32_t i = 0; i < tree.nodes.size(); ++i) {
+		const auto &expected = oracle.tree.nodes[i];
+		same_node(tree.nodes[i], expected);
+		const uint64_t start = expected.is_leaf() ? expected.payload_first : expected.payload_first - oracle.tree.leaf_splat_count;
+		const Gaussian *g = expected.is_leaf() ? oracle.leaf_gaussians.ptr() + start : oracle.tree.interior_gaussians.ptr() + start;
+		const Vector3 *coeff = expected.is_leaf() ? oracle.leaf_sh_high_order.ptr() + start * resident.high : oracle.tree.interior_sh_high_order.ptr() + start * resident.high;
+		D2_AUTO_NEED(paged.read_node_payload(i, actual, sh, reason) == OK);
+		D2_AUTO_NEED(actual.size() == int(expected.payload_count));
+		D2_AUTO_NEED(sh.size() == int(expected.payload_count * resident.high));
+		CHECK(std::memcmp(actual.ptr(), g, expected.payload_count * sizeof(Gaussian)) == 0);
+		CHECK(std::memcmp(sh.ptr(), coeff, sh.size() * sizeof(Vector3)) == 0);
+	}
 }
 
 TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] GSQ adapter preserves resident bytes and checks every page") {
