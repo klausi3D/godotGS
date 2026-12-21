@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import hashlib
 import importlib.util
 import io
 import json
@@ -2510,6 +2511,81 @@ class HlodPageStoreNativeScenarioTests(unittest.TestCase):
                       _hlod_page_store_native_contract_errors(changed))
 
 
+# Both lines emitted by test_hlod_resize_live_output.gd on 374fdc7e785
+# (Windows/Vulkan, --audio-driver Dummy, exit 0). Preserve the original order,
+# JSON spelling and trailing LF of each line when joining these fragments.
+_LIVE_OUTPUT_CAPTURE = (
+    '[RUNTIME_METRICS] {"samples":{"small_off":{"cut":{"pages":209,"reserve":16,"closure":119,"targets":[],'
+    '"capacity":1048576,"records":1048576,"splats":88081,"digest":"3ef046dbb55b740d","cascades":[]},'
+    '"atlas":{"resident":119,"free":90},"frames":18,"native_idle":10,"scaled":0,"shadow_transfers":0,'
+    '"peak":125213436},"grow_off":{"cut":{"pages":144,"reserve":16,"closure":21,"targets":[],'
+    '"capacity":1048576,"records":1048576,"splats":12479,"digest":"810faff844fd6bad","cascades":[]},'
+    '"atlas":{"resident":21,"free":123},"frames":34,"native_idle":10,"scaled":3,"shadow_transfers":0,'
+    '"peak":130314972},"return_off":{"cut":{"pages":209,"reserve":16,"closure":119,"targets":[],'
+    '"capacity":1048576,"records":1048576,"splats":88081,"digest":"3ef046dbb55b740d","cascades":[]},'
+    '"atlas":{"resident":119,"free":90},"frames":37,"native_idle":10,"scaled":0,"shadow_transfers":0,'
+    '"peak":131746196},"large_off":{"cut":{"pages":144,"reserve":16,"closure":21,"targets":[],'
+    '"capacity":1048576,"records":1048576,"splats":12479,"digest":"810faff844fd6bad","cascades":[]},'
+    '"atlas":{"resident":21,"free":123},"frames":18,"native_idle":10,"scaled":0,"shadow_transfers":0,'
+    '"peak":123867096},"shrink_off":{"cut":{"pages":209,"reserve":16,"closure":119,"targets":[],'
+    '"capacity":1048576,"records":1048576,"splats":88081,"digest":"3ef046dbb55b740d","cascades":[]},'
+    '"atlas":{"resident":119,"free":90},"frames":34,"native_idle":10,"scaled":3,"shadow_transfers":0,'
+    '"peak":126019512},"small_on":{"cut":{"pages":209,"reserve":16,"closure":119,"targets":[193,193,193,'
+    '193],"capacity":1048576,"records":1048576,"splats":88081,"digest":"3ef046dbb55b740d",'
+    '"cascades":["ab459ee243c11269","ab459ee243c11269","85e3aa4404c4de49","b3b5cbac1168ee9e"]},'
+    '"atlas":{"resident":193,"free":16},"frames":17,"native_idle":10,"scaled":0,"shadow_transfers":0,'
+    '"peak":125218272},"grow_on":{"cut":{"pages":144,"reserve":16,"closure":21,"targets":[119,119,119,119],'
+    '"capacity":1048576,"records":1048576,"splats":12479,"digest":"810faff844fd6bad",'
+    '"cascades":["c42454d923f377b2","c42454d923f377b2","85e3aa4404c4de49","b3b5cbac1168ee9e"]},'
+    '"atlas":{"resident":119,"free":25},"frames":35,"native_idle":10,"scaled":4,"shadow_transfers":2,'
+    '"peak":130317024},"return_on":{"cut":{"pages":209,"reserve":16,"closure":119,"targets":[193,193,193,'
+    '193],"capacity":1048576,"records":1048576,"splats":88081,"digest":"3ef046dbb55b740d",'
+    '"cascades":["ab459ee243c11269","ab459ee243c11269","85e3aa4404c4de49","b3b5cbac1168ee9e"]},'
+    '"atlas":{"resident":193,"free":16},"frames":38,"native_idle":10,"scaled":0,"shadow_transfers":2,'
+    '"peak":131748248},"large_on":{"cut":{"pages":144,"reserve":16,"closure":21,"targets":[119,119,119,'
+    '119],"capacity":1048576,"records":1048576,"splats":12479,"digest":"810faff844fd6bad",'
+    '"cascades":["c42454d923f377b2","c42454d923f377b2","85e3aa4404c4de49","b3b5cbac1168ee9e"]},'
+    '"atlas":{"resident":119,"free":25},"frames":17,"native_idle":10,"scaled":0,"shadow_transfers":0,'
+    '"peak":123872188},"shrink_on":{"cut":{"pages":209,"reserve":16,"closure":119,"targets":[193,193,193,'
+    '193],"capacity":1048576,"records":1048576,"splats":88081,"digest":"3ef046dbb55b740d",'
+    '"cascades":["ab459ee243c11269","ab459ee243c11269","85e3aa4404c4de49","b3b5cbac1168ee9e"]},'
+    '"atlas":{"resident":193,"free":16},"frames":35,"native_idle":10,"scaled":4,"shadow_transfers":2,'
+    '"peak":126021468}},"object":{"uncovered":25,"initial_price":{"reserve":92405760,"object":189696,'
+    '"records":1150530.0,"capacity":1153433,"demand":1934.98088928698871},"initial_cut":{"pages":209,'
+    '"reserve":16,"closure":143,"targets":[193,193,193,193],"capacity":1153433,"records":1150530,'
+    '"splats":109383,"digest":"677f2901e2837ef0","cascades":["ab459ee243c11269","ab459ee243c11269",'
+    '"85e3aa4404c4de49","b3b5cbac1168ee9e"]},"samples":{"grow":{"frames":35,"peak":133434308,"scaled":4,'
+    '"transfers":2,"moving_transfers":2,"marker_pixels_min":25,"caster_splats_min":4096,"pages":144,'
+    '"price":{"reserve":105562112,"object":189696,"records":1148822.0,"capacity":1153433,'
+    '"demand":3073.70700089572438},"cut":{"pages":144,"reserve":16,"closure":21,"targets":[119,119,119,'
+    '119],"capacity":1153433,"records":1148822,"splats":12479,"digest":"810faff844fd6bad",'
+    '"cascades":["c42454d923f377b2","c42454d923f377b2","85e3aa4404c4de49","b3b5cbac1168ee9e"]}},'
+    '"return":{"frames":35,"peak":133434308,"scaled":4,"transfers":2,"moving_transfers":2,'
+    '"marker_pixels_min":25,"caster_splats_min":4096,"pages":209,"price":{"reserve":92405760,'
+    '"object":189696,"records":1150530.0,"capacity":1153433,"demand":1934.98088928698871},'
+    '"cut":{"pages":209,"reserve":16,"closure":143,"targets":[193,193,193,193],"capacity":1153433,'
+    '"records":1150530,"splats":109383,"digest":"677f2901e2837ef0","cascades":["ab459ee243c11269",'
+    '"ab459ee243c11269","85e3aa4404c4de49","b3b5cbac1168ee9e"]}}}},"object_reverse":{"uncovered":25,'
+    '"initial_price":{"reserve":105562112,"object":189696,"records":1148822.0,"capacity":1153433,'
+    '"demand":3073.70700089572438},"initial_cut":{"pages":144,"reserve":16,"closure":21,"targets":[119,119,'
+    '119,119],"capacity":1153433,"records":1148822,"splats":12479,"digest":"810faff844fd6bad",'
+    '"cascades":["c42454d923f377b2","c42454d923f377b2","85e3aa4404c4de49","b3b5cbac1168ee9e"]},'
+    '"samples":{"shrink":{"frames":35,"peak":129138752,"scaled":4,"transfers":2,"moving_transfers":2,'
+    '"marker_pixels_min":25,"caster_splats_min":4096,"pages":209,"price":{"reserve":92405760,'
+    '"object":189696,"records":1150530.0,"capacity":1153433,"demand":1934.98088928698871},'
+    '"cut":{"pages":209,"reserve":16,"closure":143,"targets":[193,193,193,193],"capacity":1153433,'
+    '"records":1150530,"splats":109383,"digest":"677f2901e2837ef0","cascades":["ab459ee243c11269",'
+    '"ab459ee243c11269","85e3aa4404c4de49","b3b5cbac1168ee9e"]}},"regrow":{"frames":35,"peak":133434308,'
+    '"scaled":4,"transfers":2,"moving_transfers":2,"marker_pixels_min":25,"caster_splats_min":4096,'
+    '"pages":144,"price":{"reserve":105562112,"object":189696,"records":1148822.0,"capacity":1153433,'
+    '"demand":3073.70700089572438},"cut":{"pages":144,"reserve":16,"closure":21,"targets":[119,119,119,'
+    '119],"capacity":1153433,"records":1148822,"splats":12479,"digest":"810faff844fd6bad",'
+    '"cascades":["c42454d923f377b2","c42454d923f377b2","85e3aa4404c4de49","b3b5cbac1168ee9e"]}}}},'
+    '"live_output":"passed"}\n'
+    '[RUNTIME_PASS] {"assertions":3848,"scenario":"Streamed HLOD Live Output"}\n'
+)
+
+
 class HlodLiveOutputContractTests(unittest.TestCase):
     scenario = "Streamed HLOD Live Output"
 
@@ -2554,44 +2630,15 @@ class HlodLiveOutputContractTests(unittest.TestCase):
                     self.assertNotIn("--audio-driver", runtime_validation._build_godot_command(config, script))
 
     def test_missing_or_unproven_live_output_cannot_pass(self) -> None:
-        marker = _marker(self.scenario, 1)
+        metrics, marker = _LIVE_OUTPUT_CAPTURE.splitlines()
         empty = '[RUNTIME_METRICS] {"live_output":"passed","samples":{}}'
-        for output in ("", marker, marker + "\n" + empty, marker + "\n" + empty + "\n" + empty,
-                       "[RUNTIME_SKIP] GPU unavailable"):
+        for output in ("", marker, metrics, marker + "\n" + empty, marker + "\n" + empty + "\n" + empty,
+                       _LIVE_OUTPUT_CAPTURE + metrics, "[RUNTIME_SKIP] GPU unavailable"):
             with self.subTest(output=output):
                 result = runtime_validation._classify_result(
                     _raw_result(self.scenario, stdout=output), fail_on_skip=False, allow_skip_tests={self.scenario})
                 self.assertEqual(result.status, "failed")
                 self.assertIn("live output", " ".join(result.reasons))
-
-    @staticmethod
-    def _live_output_metrics() -> dict:
-        samples = {}
-        for casting, suffix in ((False, "_off"), (True, "_on")):
-            for step in ("small", "large", "grow", "return", "shrink"):
-                small = step in ("small", "return", "shrink")
-                pages, closure = (209, 119) if small else (144, 21)
-                targets = ([120, 150, 193, 193] if small else [119] * 4) if casting else []
-                cache = 205 if step == "return" else 193 if small else 119
-                samples[step + suffix] = {
-                    "frames": 36, "native_idle": 10, "scaled": 3 if step == "grow" else 0,
-                    "shadow_transfers": 2 if casting and step not in ("small", "large") else 0,
-                    "peak": 131748376, "atlas": {"resident": cache, "free": pages - cache},
-                    "cut": {"pages": pages, "reserve": 16, "capacity": 1048576, "records": 1048576,
-                            "digest": "7901b327de329789", "splats": 153411, "closure": closure,
-                            "cascades": ["ab459ee243c11269"] * len(targets), "targets": targets},
-                }
-        grow = {"frames": 36, "peak": 131748376, "scaled": 4, "transfers": 2, "moving_transfers": 1,
-                "marker_pixels_min": 22, "caster_splats_min": 2048, "pages": 144,
-                "price": {"object": 189696, "reserve": 105562112, "capacity": 1053187, "records": 1048576, "demand": 3034.5}}
-        initial = dict(grow["price"], reserve=92405760, demand=1934.98)
-        grow["cut"] = dict(samples["grow_on"]["cut"], pages=144, capacity=1053187, records=1048576)
-        small = dict(grow, scaled=0, pages=209, price=initial.copy(), cut=dict(grow["cut"], pages=209))
-        moving = {"uncovered": 25, "initial_price": initial, "initial_cut": copy.deepcopy(small["cut"]),
-                  "samples": {"grow": grow, "return": small}}
-        reverse = {"uncovered": 25, "initial_price": grow["price"].copy(), "initial_cut": copy.deepcopy(grow["cut"]),
-                   "samples": {"shrink": copy.deepcopy(small), "regrow": copy.deepcopy(grow)}}
-        return {"live_output": "passed", "samples": samples, "object": moving, "object_reverse": reverse}
 
     def test_live_output_rejects_native_alsa_error_even_after_dummy_fallback(self) -> None:
         # Linux run 50749398352, artifact 17478475694, streaming GPU report output_tail.
@@ -2600,14 +2647,17 @@ ERROR: Condition "status < 0" is true. Returning: ERR_CANT_OPEN
    at: init_output_device (drivers/alsa/audio_driver_alsa.cpp:90)
 WARNING: All audio drivers failed, falling back to the dummy driver.
      at: initialize (servers/audio_server.cpp:244)"""
-        claim = _marker(self.scenario, 3870) + "\n[RUNTIME_METRICS] " + json.dumps(self._live_output_metrics())
-        self.assertEqual(_classify(_raw_result(self.scenario, stdout=claim)).status, "passed")
-        result = _classify(_raw_result(self.scenario, stdout=claim, stderr=stderr))
+        self.assertEqual(hashlib.sha256(_LIVE_OUTPUT_CAPTURE.encode("ascii")).hexdigest(),
+                         "afed00c111469480d64154a706c1c4edb14a537931fb7e2a7ec4ba1f52004b43")
+        self.assertEqual(_classify(_raw_result(self.scenario, stdout=_LIVE_OUTPUT_CAPTURE)).status, "passed")
+        result = _classify(_raw_result(self.scenario, stdout=_LIVE_OUTPUT_CAPTURE, stderr=stderr))
         self.assertEqual(result.status, "failed")
         self.assertIn("ERR_CANT_OPEN", " ".join(result.reasons))
 
     def test_live_output_charges_placement_space_against_ordered_required_union(self) -> None:
-        metrics = self._live_output_metrics()
+        result = _classify(_raw_result(self.scenario, stdout=_LIVE_OUTPUT_CAPTURE))
+        self.assertEqual(result.status, "passed")
+        metrics = result.metrics
         moving = metrics["object"]
         grow = moving["samples"]["grow"]
         check = runtime_validation._hlod_live_output_failures
@@ -2629,6 +2679,16 @@ WARNING: All audio drivers failed, falling back to the dummy driver.
                 bad = copy.deepcopy(metrics)
                 bad["object"]["samples"]["grow"][key] = value
                 self.assertIn("moving-object", check(bad)[0])
+        # Construct a boundary case from the capture. Twelve extra cached pages
+        # are evictable. The ordered union still fits exactly with the reserve.
+        # Keep identical cuts at each visit to the small view. A closure of
+        # 121 would now exceed the first cascade target of 120.
+        metrics = copy.deepcopy(metrics)
+        for step in ("small_on", "return_on", "shrink_on"):
+            metrics["samples"][step]["cut"]["targets"] = [120, 150, 193, 193]
+        for arm in ("return_on", "return_off"):
+            metrics["samples"][arm]["atlas"] = {"resident": 205, "free": 4}
+        self.assertEqual(check(metrics), [])
         for group, key, value in (
                 ("atlas", "free", None), ("atlas", "free", 5), ("atlas", "resident", 204),
                 ("cut", "closure", None), ("cut", "closure", 0), ("cut", "closure", 121),
@@ -2647,17 +2707,16 @@ WARNING: All audio drivers failed, falling back to the dummy driver.
         self.assertIn("required union", check(bad)[0])
 
     def test_native_error_overrides_even_a_positive_proof_verdict(self) -> None:
-        claim = _marker(self.scenario, 1) + "\n[RUNTIME_METRICS] {}"
+        self.assertEqual(_classify(_raw_result(self.scenario, stdout=_LIVE_OUTPUT_CAPTURE)).status, "passed")
         for error in ("SCRIPT ERROR: broken observation", "ERROR: draw failed"):
-            with self.subTest(error=error), mock.patch.object(runtime_validation, "_hlod_live_output_failures", return_value=[]):
-                result = _classify(_raw_result(self.scenario, stdout=claim, stderr=error))
+            with self.subTest(error=error):
+                result = _classify(_raw_result(self.scenario, stdout=_LIVE_OUTPUT_CAPTURE, stderr=error))
                 self.assertEqual(result.status, "failed")
                 self.assertIn(error, " ".join(result.reasons))
 
     def test_live_output_proof_is_called_and_its_failure_binds(self) -> None:
-        invalid = _marker(self.scenario, 1) + "\n[RUNTIME_METRICS] {}"
         with mock.patch.object(runtime_validation, "_hlod_live_output_failures", return_value=["broken sample"]) as check:
-            result = _classify(_raw_result(self.scenario, stdout=invalid))
+            result = _classify(_raw_result(self.scenario, stdout=_LIVE_OUTPUT_CAPTURE))
         check.assert_called_once()
         self.assertEqual(result.status, "failed")
         self.assertIn("broken sample", result.reasons)
