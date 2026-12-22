@@ -644,16 +644,22 @@ bool ViewSet::raise_record_reservation(const SelectionSnapshot &p_snapshot, cons
 		// Exactly admit_view()'s conditions, for a view whose own storage already suffices: the record budget sizes nothing
 		// the view allocates, it is only charged.
 		Caps raised = view.reserved;
-		if (!validate_snapshot(p_snapshot) || !caps_valid(p_spec.caps) || !(p_spec.caps.record_budget > raised.record_budget)) { return false; }
+		if (!validate_snapshot(p_snapshot) || !caps_valid(p_spec.caps) || !(p_spec.caps.record_budget > raised.record_budget) ||
+				(p_spec.stream_records && p_spec.caps.record_budget > p_spec.stream_records)) { return false; }
 		raised.record_budget = p_spec.caps.record_budget;
 		Caps instance_sum;
 		uint64_t history_bytes = 0, node_total = 0, view_bytes = 0, others = 0, total = 0;
 		Ledger current;
 		if (!caps_fit(p_spec.caps, raised) || !sum_instance_caps(p_snapshot, instance_sum) || !caps_fit(instance_sum, p_spec.caps) ||
 				!required_storage(p_snapshot, history_bytes, node_total) || history_bytes > view.reserved_history_bytes ||
-				std::min<uint64_t>(raised.node_budget, node_total) > view.reserved_draw_capacity || !ledger_impl(p_snapshot, current) ||
+				std::min<uint64_t>(raised.node_budget, node_total) > view.reserved_draw_capacity ||
+				(p_spec.page_generation && (!p_spec.page_splats || p_snapshot.instances.size() != 1 ||
+						p_snapshot.budget.max_views > SharedPagePlan::MAX_VIEWS)) ||
+				claim_capacity(p_spec, node_total) > uint32_t(view.claims.nodes.size()) || !ledger_impl(p_snapshot, current) ||
 				current.view_bytes < view.reserved_bytes ||
 				!view_cost(p_snapshot.budget, raised, view.reserved_history_bytes, view.reserved_draw_capacity, view_bytes) ||
+				// The view keeps its shared page claims; admit_view() charges them in reserved_bytes too.
+				!add_u64(view_bytes, page_claim_bytes(uint32_t(view.claims.nodes.size())), view_bytes) ||
 				!add_u64(current.shared_payload_bytes, current.view_bytes - view.reserved_bytes, others) || !add_u64(others, view_bytes, total) ||
 				total > p_snapshot.budget.physical_bytes) {
 			return false;

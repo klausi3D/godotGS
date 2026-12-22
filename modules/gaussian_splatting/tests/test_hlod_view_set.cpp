@@ -1224,6 +1224,35 @@ TEST_CASE("[GaussianSplatting][HLOD] a smaller record budget binds in the same s
 		}
 	}
 }
+TEST_CASE("[GaussianSplatting][HLOD] a smaller refinement record limit binds in the same selection, fades included, with the history kept (#1734)") {
+	// The limit is not part of the cap policy (cap_policy_hash): like the record budget it must bind at once, not through
+	// an invalidated history.
+	for (const uint32_t fade_frames : { 0u, 12u }) {
+		auto snap = snapshot(make_tree(IDENT));
+		snap.instances.write[0].caps = caps(100, 8, 1000);
+		ViewSpec v = perspective(1);
+		v.fade_frames = fade_frames;
+		v.caps = caps(100, 8, 1000);
+		ViewSet set;
+		CHECK(set.admit_view(snap, v).status == ViewSet::ADMITTED);
+		snap.views.push_back(v);
+		Vector<ViewSet::ViewResult> results;
+		for (int k = 0; k < 3; ++k) { run(set, snap, results); }
+		CHECK(same(sorted_nodes_of(set, 1), { 3, 4, 5, 6 }));
+		for (const uint32_t limit : { 19u, 13u, 12u, 5u, 2u, 13u, 0u, 12u }) {
+			INFO("fade frames ", fade_frames, " refinement record limit ", limit);
+			snap.views.write[0].refinement_record_limit = limit;
+			run(set, snap, results);
+			const ViewSet::ViewResult *result = result_of(results, 1);
+			if (!result) { FAIL("view result missing"); return; }
+			CHECK(result->readiness == ViewSet::READY);
+			if (!limit) { continue; } // No limit: the record budget (1000) alone, so refinement may resume.
+			uint64_t drawn = 0;
+			for (const uint32_t node : sorted_nodes_of(set, 1)) { drawn += node == 0 ? 2 : (node < 3 ? 2 : 4); }
+			CHECK(double(drawn) <= MAX(0.8 * limit, 2.0)); // The root (2 records) is the floor of a cut.
+		}
+	}
+}
 TEST_CASE("[GaussianSplatting][HLOD] the drawn set of a running fade is priced with the view angle, with culling on or off (#1734)") {
 	for (const bool culling : { true, false }) {
 		INFO("culling ", culling);
@@ -1326,6 +1355,41 @@ TEST_CASE("[GaussianSplatting][HLOD] a record reservation is raised in place: th
 	snap.instances.push_back(second);
 	other.caps = caps(100, 8, 3000);
 	CHECK_FALSE(set.raise_record_reservation(snap, other));
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a raised record reservation keeps charging the view's shared page claims, under admission's limits (#1734)") {
+	auto snap = snapshot(make_tree(IDENT));
+	snap.instances.write[0].caps = caps(100, 8, 1000);
+	ViewSpec v = perspective(1);
+	v.page_splats = 4;
+	v.page_budget = 20;
+	v.page_generation = 1; // Shared page claims: admit_view() charges them in the view's reservation.
+	v.caps = caps(100, 8, 1000);
+	ViewSet set;
+	CHECK(set.admit_view(snap, v).status == ViewSet::ADMITTED);
+	v.caps = caps(100, 8, 1001);
+	snap.instances.write[0].caps = v.caps;
+	CHECK(set.raise_record_reservation(snap, v));
+	// The ledger charges what a fresh admission of the same caps charges, page claims included.
+	ViewSet fresh;
+	CHECK(fresh.admit_view(snap, v).status == ViewSet::ADMITTED);
+	ViewSet::Ledger raised, admitted;
+	CHECK(set.ledger(snap, raised));
+	CHECK(fresh.ledger(snap, admitted));
+	CHECK(raised.total() == admitted.total());
+	// A record budget above the streamed ceiling: admission refuses it, so the raise refuses it too, with nothing changed.
+	ViewSpec streamed = v;
+	streamed.set_streamed_overlap(1001, 1001, 0);
+	streamed.caps = caps(100, 8, 1002);
+	snap.instances.write[0].caps = streamed.caps;
+	ViewSet probe;
+	CHECK(probe.admit_view(snap, streamed).status == ViewSet::REFUSED_CAPS);
+	CHECK_FALSE(set.raise_record_reservation(snap, streamed));
+	streamed.set_streamed_overlap(1002, 1002, 0); // Within the ceiling it is raised.
+	ViewSet::Ledger before_raise;
+	CHECK(set.ledger(snap, before_raise));
+	CHECK(before_raise.total() == raised.total());
+	CHECK(set.raise_record_reservation(snap, streamed));
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] a snapshot that outgrows a view's reservation is reported, not failed, until re-admitted") {
