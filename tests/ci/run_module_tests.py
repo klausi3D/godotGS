@@ -155,8 +155,10 @@ HEADLESS_GAUSSIAN_SCOPED_TAGS: tuple[str, ...] = (
     "Importer",
     "MalformedCorpus",  # G2: the aggregate malformed-input gate (WorldIO/PLY/SPZ/Persistence).
     "Node",
+    "OrderPass",  # split out of [WorldIO] for run time; strict lane below.
     "PLY",
     "Persistence",
+    "PlanReads",  # split out of [WorldIO] for run time; strict lane below.
     "RenderThread",  # PR-Q3 (#906): render-thread dispatch on a threaded RenderingServer; strict lane below.
     "SHEncoding",  # #1054: signed SH storage; strict lane below, so the advisory net must not re-run it.
     "SPZ",  # G2: promoted from the advisory [untagged] lane to a strict blocking lane.
@@ -216,7 +218,20 @@ MODULE_TEST_FILTERS: tuple[tuple[str, tuple[str, ...], tuple[str, ...], bool], .
     ("GaussianSplatting [TestPump]", ("*GaussianSplatting*][TestPump]*",), ("*][RequiresGPU]*",), True),
     ("GaussianSplatting [VRAMBudgetRegulator]", ("*GaussianSplatting*][VRAMBudgetRegulator]*",), ("*][RequiresGPU]*",), True),
     ("GaussianSplatting [ViewTransform]", ("*GaussianSplatting*][ViewTransform]*",), ("*][RequiresGPU]*",), True),
-    ("GaussianSplatting [WorldIO]", ("*GaussianSplatting*][WorldIO]*",), ("*][RequiresGPU]*",), True),
+    # The out-of-core bake cases of the order pass and of the plan reads take most of the
+    # time of all [WorldIO] cases together (847 of 1233 s in one local optimised build, 2026-12-22),
+    # and in one lane they ran past the 1800 s lane timeout on the GPU runner. Each group has
+    # its own strict lane, so each keeps the full timeout. The excludes are de-duplication, not
+    # carve-outs: WorldIoSplitLaneTests in test_check_test_lane_coverage.py asserts that every
+    # [WorldIO] host case still reaches a strict lane and that no split-out case runs twice.
+    (
+        "GaussianSplatting [WorldIO]",
+        ("*GaussianSplatting*][WorldIO]*",),
+        ("*][RequiresGPU]*", "*][OrderPass]*", "*][PlanReads]*"),
+        True,
+    ),
+    ("GaussianSplatting [OrderPass]", ("*GaussianSplatting*][OrderPass]*",), ("*][RequiresGPU]*",), True),
+    ("GaussianSplatting [PlanReads]", ("*GaussianSplatting*][PlanReads]*",), ("*][RequiresGPU]*",), True),
     # G2 (exit criterion; ledger #458): the malformed-input corpus gate plus the
     # SPZ and atomic-write lanes, promoted from the advisory [untagged] safety net
     # to strict blocking lanes so a hostile-input or crash-atomicity regression
