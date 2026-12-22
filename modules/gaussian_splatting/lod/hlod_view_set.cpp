@@ -60,6 +60,7 @@ uint64_t bits_of(double p_value) {
 uint64_t refinement_policy_hash(const ViewSpec &p_spec, double p_local_margin) {
 	uint64_t h = 0x484c4f44u;
 	h = mix(h, bits_of(p_spec.tau_pixels));
+	h = mix(h, bits_of(p_spec.resolvable_pixels));
 	h = mix(h, bits_of(p_spec.tile_area));
 	h = mix(h, bits_of(p_local_margin));
 	if (p_spec.crossfade) { h = mix(h, 0x58464144u); } // Band semantics differ (ADR 6.7); unchanged hash when off.
@@ -218,20 +219,12 @@ bool ViewSet::view_cost(const ResidencyBudget &p_budget, const Caps &p_caps, uin
 
 // Service priority of one demanded transition (ADR adr-hlod-streaming.md 6.6: missing children are requested in
 // refinement-priority order). A refinement is worth its parent's projected screen-space error this frame,
-// e = geometric_error x f_px / max(dist - radius, eps), the selector's own metric (hlod_runtime_selection.cpp) in the
-// same instance frame. The root and the bootstrap frontier gate readiness: nothing of the view draws until they are
+// the selector's own metric (refinement_error_pixels()) in the same instance frame. The root and the bootstrap frontier gate readiness: nothing of the view draws until they are
 // resident, so they outrank every refinement. Errors of different instances are in the same pixels and compare.
 static float demand_priority(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, const TransitionGroup &p_group) {
 	if (p_group.kind == TRANSITION_ROOT || p_group.kind == TRANSITION_BOOTSTRAP) { return std::numeric_limits<float>::infinity(); }
 	if (p_group.kind != TRANSITION_REFINEMENT || p_group.parent >= uint32_t(p_data.nodes.size())) { return 0.0f; }
-	const auto &n = p_data.nodes[p_group.parent];
-	const double dx = double(n.bounds_center.x) - p_request.camera.x;
-	const double dy = double(n.bounds_center.y) - p_request.camera.y;
-	const double dz = double(n.bounds_center.z) - p_request.camera.z;
-	const double distance = MAX(std::sqrt(dx * dx + dy * dy + dz * dz) - double(n.topology.radius), 1.0e-6);
-	// PR-9: an orthographic view's error does not depend on the distance (CutRequest::orthographic).
-	const double e = p_request.orthographic ? double(n.topology.geometric_error) * p_request.focal_pixels
-											: double(n.topology.geometric_error) * p_request.focal_pixels / distance;
+	const double e = refinement_error_pixels(p_data, p_request, p_group.parent);
 	return std::isfinite(e) ? float(e) : 0.0f;
 }
 
@@ -553,7 +546,9 @@ bool ViewSet::prepare_displacement_bounds(InstanceSlot &r_slot, const SnapshotIn
 		auto &node = nodes[i];
 		// A larger ball spreads the node's splats out, which lowers the record estimate near and inside it. Compensate, so
 		// the estimate cannot DECREASE for a displaced node (a node of radius 0 included).
-		node.footprint = original.footprint * inflated_radius_footprint_scale(double(original.topology.radius), double(node.topology.radius));
+		const double inflation = inflated_radius_footprint_scale(double(original.topology.radius), double(node.topology.radius));
+		node.footprint = original.footprint * inflation;
+		node.footprint_inflation = original.footprint_inflation * inflation; // The same factor: not a larger splat (#1450).
 		if (!(node.footprint >= 0.0) || !std::isfinite(node.footprint)) { return false; }
 	}
 	r_slot.displacement_source = p_asset.data;
@@ -907,6 +902,7 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 				if (!std::isfinite(request.focal_pixels) || request.focal_pixels <= 0.0) { any_failed = true; continue; }
 			}
 			request.tau_pixels = spec->tau_pixels;
+			request.resolvable_pixels = spec->resolvable_pixels;
 			request.tile_area = spec->tile_area;
 			request.record_budget = inst.caps.record_budget;
 			request.refinement_record_limit = spec->refinement_record_limit;

@@ -121,6 +121,7 @@ struct ViewSpec {
 	double focal_pixels = 0.0; // Perspective: focal length in pixels. Orthographic: pixels per frame metre.
 	bool orthographic = false; // CutRequest::orthographic (one-route PR-9) for every instance of this view.
 	double tau_pixels = 1.0;
+	double resolvable_pixels = 0.0; // CutRequest::resolvable_pixels (#1450) for every instance of this view.
 	double tile_area = 256.0;
 	Caps caps; // Whole-view caps; also what admission reserves.
 	// Residency page plan (see CutRequest::page_splats); 0 disables it.

@@ -2233,6 +2233,23 @@ TEST_CASE("[GaussianSplatting][HLOD][StreamPriority] Desired(view) carries each 
 		CHECK(g.priority > 0.0f);
 		CHECK(double(g.priority) == doctest::Approx(e).epsilon(1e-5));
 	}
+	// #1450: the same transitions under a resolution limit are worth what the selector thinks of them, the bounded error:
+	// tau x the child splats' pixels / the limit, here 1.5 (splats 1.5 limits wide) and not the geometric error above.
+	for (int i = 0; i < 7; ++i) {
+		auto &n = tree->nodes.write[i];
+		const uint32_t parent = i == 0 ? 0 : n.topology.parent;
+		const auto &p = tree->nodes[parent];
+		const double d = MAX(double((p.bounds_center - view.camera).length()) - double(p.topology.radius), 1.0e-6);
+		const double diameter = 1.5 * kResolvableSplatPixels * d / view.focal_pixels;
+		n.footprint = diameter * diameter * double(n.topology.payload_count);
+	}
+	ViewSpec limited = view;
+	limited.resolvable_pixels = kResolvableSplatPixels;
+	snap.views.write[0] = limited;
+	run(set, snap, results);
+	want = set.desired(1, count);
+	if (!want || count == 0) { FAIL("expected refinement demand under the limit"); return; }
+	for (uint32_t i = 0; i < count; ++i) { CHECK(double(want[i].transition.priority) == doctest::Approx(1.5).epsilon(1e-5)); }
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] Desired(view) separates the nodes to request from the resident frontier to keep") {
@@ -2501,6 +2518,39 @@ TEST_CASE("[GaussianSplatting][HLOD] wind inflation participates in screen error
 	CHECK(same(nodes_of(set, 1), { 1, 2 }));
 	CHECK(set.allocated_bytes() == allocated); // A changed bound reuses its reserved node table.
 	CHECK(tree->nodes[0].topology.radius == 1.0f);
+}
+
+// #1450: wind moves splats, it does not resize them. The displaced copy inflates the footprint for the record estimate; read
+// as a splat size that would lift the resolution limit off every swaying node. Nor may wind hide a level the view resolves.
+TEST_CASE("[GaussianSplatting][HLOD] wind neither lifts the resolution limit nor coarsens a node the view resolves (#1450)") {
+	const double limit = kResolvableSplatPixels;
+	for (const double pixels : { 0.9 * limit, 1.3 * limit }) { // Of the children's splats at rest; refined above 1.25 limits.
+		auto tree = make_tree(IDENT);
+		tree->nodes.resize(3);
+		const double diameter = pixels * 9.0 / 100.0; // Camera 10 m away, root radius 1 m, focal length 100 px.
+		for (uint32_t i = 0; i < 3; ++i) {
+			auto &node = tree->nodes.write[i];
+			node.bounds_center = Vector3();
+			node.topology.radius = i == 0 ? 1.0f : 0.1f; // The margin doubles it, so an inflated footprint reads as 2x the size.
+			node.topology.geometric_error = i == 0 ? 1.0f : 0.0f;
+			node.topology.payload_count = 2;
+			node.topology.child_count = i == 0 ? 2 : 0;
+			node.footprint = 2.0 * diameter * diameter;
+		}
+		for (const double margin : { 0.0, 0.1 }) {
+			auto snap = snapshot(tree);
+			snap.instances.write[0].displacement_margin = margin;
+			ViewSpec spec = perspective(1);
+			spec.resolvable_pixels = kResolvableSplatPixels;
+			snap.views.push_back(spec);
+			ViewSet set;
+			if (set.admit_view(snap, spec).status != ViewSet::ADMITTED) { FAIL("wind view was not admitted"); return; }
+			Vector<ViewSet::ViewResult> results;
+			CHECK(run(set, snap, results) == ViewSet::SNAPSHOT_OK);
+			const Vector<uint32_t> drawn = nodes_of(set, 1);
+			CHECK_MESSAGE((pixels < limit ? same(drawn, { 0 }) : same(drawn, { 1, 2 })), pixels, " px, margin ", margin, ": ", drawn.size(), " nodes drawn");
+		}
+	}
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] wind inflation never decreases record estimates including inside and zero-radius nodes") {
