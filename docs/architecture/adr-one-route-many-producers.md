@@ -20,6 +20,10 @@
   classes, the splat reserve, admission before install and at object registration, a world in
   every frame across a bundle change) and the owner decisions 10 to 12. See
   [Owner decisions 10 to 12](#owner-decisions-10-to-12).
+- **Status update (2026-12-13):** §14 records the approved target form (world floor, degradation
+  ladder, clocks and policy) and the owner decisions N1 to N15. It says which of the decisions 1 to
+  17 stay and which are superseded: §13 describes what is built, §14 what replaces it. See
+  [Earlier decisions](#144-earlier-decisions).
 - **Date:** 2026-11-04.
 - **Risk:** this document is R0 (`docs/**`). The implementation PRs it schedules are **R2**
   (`modules/gaussian_splatting/renderer/**`, and the director changes that alter what the
@@ -399,7 +403,7 @@ executes nothing fails.
 | A2 | One sort | World and object splats enter one overlap sort: one sort dispatch per view, `sort_input_sources ⊇ {world, objects}`, no second splat composite pass |
 | A3 | Route | `route_skip_reason == "none"`; `hlod_reason == "active"` on B; `dropped_sources == 0`; no log line matching `frame skipped`, `not_exclusive` or `identity_shim` |
 | A4 | Interpenetration | 8 pixel probes where world and object splats alternate in depth match a CPU-sorted reference within 3/255 |
-| A5 | Transforms | Tracer centres within 0.5 px of the CPU projection |
+| A5 | Transforms | Tracer centres within 0.5 px of the CPU projection; each of the 512 tracers is measured or excluded for a named reason, a frame that does not add up fails (#1694) |
 | A6 | Picking | `pick` returns the target whenever it is under the cursor; `partial` only for non-resident regions |
 | C1–C3 | Compositing | Character mask in front, inside and behind foliage against a depth-prepass reference |
 | L1–L3 | Lights | Each light's ROI luminance follows its intensity ramp (Pearson r ≥ 0.95); `lights_dropped == 0` |
@@ -1290,7 +1294,10 @@ no owner decision.
   (`hlod_objects_only_margin_refusals`, `hlod_objects_dark_frames`). Separate object and world
   bundles, which remove the trade-off, are a follow-up. A streamed view whose larger grid does not fit next to the pool is re-priced the
   same way with the grid's bytes counted (`hlod_view_growth_repriced_frames`): the pool shrinks
-  first, then the grid is allocated, never next to the old pool over `G`. A repeated hold during
+  first, then the grid is allocated, never next to the old pool over `G`. While two view sizes share
+  the route, a view whose grid has no room even next to the bare root is refused alone
+  (`hlod_view_growth_refused_frames`): the pool the other view draws from is neither released nor
+  priced for it. A repeated hold during
   the backoff draws like the first one.
 - **Backoff and latch.** Per brake cause, the next candidate attempt waits 1, 2, 4 ... 64 frames
   (`hlod_brake_retry_skipped_frames`). A change of snapshot, `G`, view size or object set, or a
@@ -1309,3 +1316,174 @@ no owner decision.
   128-px steps (`gs_hlod_budget::quantize_view_extent`). A resize drag reallocates the grid in each
   frame whose size changed, and the frame-delay retire keeps those bytes inside `G` (GPU test "a
   resize drag draws the world in every frame under G"). Owner #1613.
+
+---
+
+## 14. Target form of the route (phase 0 of the deletion plan)
+
+**Status:** owner decision 2026-12-13 (plan v2 approved with all its recommendations). Nothing in this section is built
+unless it says so. Code facts were read at master `d8bdf308780` (2026-12-15); names, not line numbers, are the reference.
+
+The yardstick is a game-ready renderer: animated nodes, picking, effects (wind, recolour, effectors), lighting, shadows, and
+world and objects in one frame. A deletion or a refusal of something drawn today is a regression unless its replacement is
+merged first. Each change below states what it keeps.
+
+Words used here: `G` is the route's byte limit (decision 1). `K` is the splat capacity of the sort and projection buffers.
+*Floor* is the coarsest world that can be drawn (the root run) together with the admitted objects.
+
+### 14.1 Byte states and the floor
+
+| Symbol | Meaning |
+|---|---|
+| `F(K, V)` | Frame storage for the set `V` of all views of the frame: grids, scratch, sort buffers, overlap |
+| `O`, `Of` | Object bytes in the main bundle, and their copy in the floor bundle |
+| `M` | Margin, 5 % of `G` |
+| `Wf` | World bytes of the floor (`stream_min_world_bytes`) |
+| `W` | World pool of the main bundle |
+
+| State | Live at the same time | Rule |
+|---|---|---|
+| STEADY | `F + O + M + Wf + Of + W` | `<= G` |
+| REPLACING: a candidate is built next to the old bundle | `F + O + M + Wf + Of + W_old + W_new + Sort_new` | `<= G`, otherwise **the candidate is dropped**; old bundle and floor stay |
+| CANDIDATE_READY: committed, the old bundle retires | as REPLACING, with `W_old` retiring | no new peak |
+| FLOOR_ONLY: no main bundle | `F + O + M + Wf + Of` | `<= G`; admission requires it |
+
+- `K` follows from the budget: the largest `k` with `F(k, V) + O + M + Wf + Of <= G - W_min_pool`. Today admission computes
+  `k` from the cap, the view cap and the world's need, with a 25 % reserve, and does not go back to `k` when `G` is short.
+- The release-first retry (`hlod_candidate_release_first`) stays only for worlds without a floor.
+- A re-pricing never releases the floor. A test that releases it must be red.
+- **Changed since the plan was written:** there is one sort buffer pair per renderer, and it is priced (#1708). `Sort_new`
+  is therefore the only second pair that can exist, and only while it grows.
+
+- **The table must hold for the measured device bytes, not only for the ledger.** It does not yet: in GS-COMBINED-1
+  variant B the device holds about 190 MB more than the ledger for up to two frames near the start. The cause is unknown
+  (#1709). Until it is named, a state that fits `G` in the ledger is not proven to fit on the device.
+
+**Open (measurement, not a decision):** the size of `Wf` for the 200M reef and the floor total at `G` = 1 and 4 GiB, each at
+1080p and 4K. It is needed before the floor is built (PR 1.6a), not before 14.3.
+
+### 14.2 Degradation ladder
+
+One step at a time. Each step is a state of the policy in 14.3, has a counter and has a test that is red without it.
+
+1. **Lower `K`** down to the world's minimum. The cut gets coarser.
+2. **Coarser cut** per view through `world_view_caps`, down to the root run.
+3. **Lower internal resolution** automatically, with a lower bound (N3). The 50 % in the plan is an example; the bound itself
+   is **open** and needs an owner decision before PR 1.5.
+4. **Loud refusal at load:** editor warning, refusal key, counter, `WARN_PRINT`. The last accepted binding (world, objects,
+   grid) stays. No frame becomes silently empty.
+
+A change of step prices again. The ladder needs a render target; without one, decision 9 holds.
+
+### 14.3 Clock, policy, ready commit, device guard
+
+This is the contract for PR 1.1 and PR 1.2a.
+
+**Clocks.** Each time domain is a type of its own (`renderer/hlod_route_clock.h`, PR 1.1). Ticks of two domains neither
+convert nor compare.
+
+| Domain | Advances | Used for |
+|---|---|---|
+| `RouteAttempt` | once per publication attempt, whatever comes of it: drawn, braked to nothing, refused. Two views in one engine frame are two attempts | every wait, retry, backoff and poll of the route |
+| `RendererFrame` (`frame_counter`) | per completed render pass; stands still while a publication draws nothing | diagnostics only, never a wait |
+| `ServerFrame` | per compositor frame | which views share a frame. **Exception, stays:** a light view is retired after 8 server frames without use (`HLOD_LIGHT_VIEW_IDLE_FRAMES`) |
+| `DeviceFrame` | per device frame | when a freed resource is really gone. **Exception, stays:** a re-priced pool is refined once after the old bundle has been freed (`hlod_repriced_refine_frame`), because it waits for exactly that |
+| `WallTime` | always | measured durations. **Exception:** after a re-pricing the root is loaded synchronously for at most about 50 ms (`HLOD_REPRICED_ROOT_MAX_USEC`). PR 1.7 decides whether the floor makes it unnecessary |
+
+The streamer keeps a sixth counter of its own, the *streamer tick*. It advances once per `HlodNodeStreamer::begin_frame()`:
+per prepared main view, or per root poll. It drives page retirement, read retries and owner expiry, and keeps that meaning.
+It is **not** a device frame: with two views it runs twice as fast, and in frames that prepare nothing it stands still. Its
+retire delay alone therefore does not make page reuse safe. The order on the device does: pages and tables are written only
+with `buffer_update`, a copy that the rendering graph places after earlier readers. The check under synchronization
+validation with four or more views is open (#1710).
+
+| Part of PR 1.1 | State at `d8bdf308780` |
+|---|---|
+| Brake latch waits in publication attempts (`hlod_route_clock`; `hlod_brake_latch_attempts` before PR 1.1) | done |
+| Light view reads the hold of the last attempt (`hlod_frame_over_budget_held`) | done |
+| Admission retry deadline (`hlod_admission_retry_at`) | done in PR 1.1, waits in publication attempts |
+| Polling and age of the pending candidate (`polled_at`, `frames`) | done in PR 1.1, one poll per publication attempt |
+
+With PR 1.1 the admission wait also ages in attempts that draw nothing. For a world that is not paged, a due retry runs only
+in an attempt with a render target: without one it would release the kept bundle for a candidate that is never built.
+
+**Policy.** The target is one pure header (`renderer/hlod_route_policy.h`) with a CPU test over the whole state table.
+
+- States: `UNPRICED`, `ADMITTED(kind, capacity)`, `REFUSED(reason)`, `REPLACING(candidate)`, plus the ladder step.
+- One price fingerprint: snapshot, object set, view set, splat cap, device, `G`. The object set is the **asset** generation,
+  never the row generation: a node that moves must not cause a new price. The brake latch already does this.
+- A new fingerprint gives exactly one new attempt. The same fingerprint backs off.
+- **The bound on attempts, as the code has it:** at most `log2(N) + 1` attempts in `N` publication attempts until the wait
+  reaches its cap (64 for the brake, 240 for the admission), then one attempt per cap length. Decision 17 states the bound
+  without the cap. That is stricter than what is built; the cap stays, so a standing refusal is still looked at again.
+- Hysteresis uses the capacity that was really admitted.
+
+| PR | Builds |
+|---|---|
+| 1.2a | The retry rule, shared by the brake latch and the admission retry. Each keeps its present key fields |
+| 1.2b | `ADMITTED`; splat cap and device in the fingerprint; the re-admissions for `G` and overlap, the bare-peak hysteresis and the splat-cap latch |
+| 1.3 | The view set in the fingerprint |
+| 1.7 | `REPLACING` |
+
+**Known gap until PR 1.3:** with two views of different size, the size in the brake latch's key alternates. Each change looks
+like a new situation, so the backoff does not take hold.
+
+**Ready commit (PR 1.7).** A candidate commits only with a resident root. A timeout drops the candidate, counts it and backs
+off. Today a candidate also commits after 600 polled frames without a root (`HLOD_PENDING_CANDIDATE_MAX_FRAMES`); that stays
+until PR 1.7, because dropping it without a floor would leave no world.
+
+**Device guard (PR 1.3).** Checked before **every** allocation, mandatory grid and scratch included, against a value read in
+the same frame: `RD(MEMORY_BUFFERS + MEMORY_TEXTURES) + wanted <= 0.60 x heap`. A refused mandatory allocation is a ladder
+step, never an attempt to allocate. Today the guard compares the value of an earlier frame and holds optional growth only; the
+view grid is resized although the guard is active (counted in `hlod_device_guard_grid_resizes`).
+
+### 14.4 Earlier decisions
+
+| Decision | Subject | Now |
+|---|---|---|
+| 1 | `G` = min(user, device); the atlas override is an extra pool limit | **stays**, the override included |
+| 3 | `force_cpu_sort` is refused loudly and testably | **stays**, also after the CPU sort code is deleted |
+| 8 | Stale bundle and failed rebuild: objects only | **superseded by the floor**: coarse world and objects draw. Objects-only stays for a route without a world snapshot |
+| 9 | No render target: refused, nothing drawn | **stays** |
+| 10, 11 | Splat cap above the reserve; world source changes | **stay**, as ladder steps 1 and 2 with the same behaviour (proof in PR 1.4a) |
+| 13 | Buffers exactly at `K` instead of a power of two | **stays**, its own measured PR (1.4b) |
+| 16 | Objects-only in the retire window against `G - live` | **superseded by the floor**, which carries the objects through the window |
+| 17 | An empty brake releases its own grid; bounded attempts | **partly superseded**: an empty brake exists only without a snapshot and without objects, and releases its grid there. The bound on attempts stays, with the cap named in 14.3 |
+
+A superseded rule stays in force in the code until the PR that builds its replacement is merged.
+
+### 14.5 Decisions N1 to N15 (approved 2026-12-13)
+
+| # | Decision |
+|---|---|
+| N1 | The importer writes V4 by default, only together with the out-of-core source; importer version 7 to 8; the import matrix is the acceptance |
+| N2 | Migration: re-import by the version step, editor warning, export preflight, loud refusal at run time. No run-time converter |
+| N3 | Ladder step 3 is allowed, with a lower bound and a counter (the bound is open, 14.2) |
+| N4 | Non-rigid world transforms are baked in, not refused. Mirrored worlds are baked in (this needs mirrored SH) or refused loudly; **which of the two is open** |
+| N5 | Worlds with mixed DC encodings are served quantized |
+| N6 | Named product limits: no CPU sort fallback, V4 in an encrypted PCK (preflight), XR (#1160), orthographic views, spot and omni shadow limits |
+| N7 | A world whose payload carries a `GaussianAnimationStateMachine` warns and is drawn without it. This holds only while animated **nodes** are proven on the route (14.6) |
+| N8 | `set_gaussian_data` is deprecated first and removed one release later at the earliest |
+| N9 | GC1 variant A moves to V4 before the opt-out goes, after A4 and A5 are triaged |
+| N10 | Each report-only flythrough threshold is enforced, kept as a report, or removed before the chunk route is unwired. **The choice per threshold is open** |
+| N11 | A read throughput target in MB/s for reef and teleport. **The value is open** |
+| N12 | HLOD node load and evict telemetry replaces `open_world_proof` in the release gate |
+| N13 | `streaming_chunk_bake` stays as asset chunking and is renamed; no format change |
+| N14 | The floor is a bundle of its own (variant F), measured at a 1 GiB budget |
+| N15 | A frozen reference of the chunk route: at least three runs with spread, the shared-layers T0 arm included |
+
+### 14.6 Animation
+
+`GaussianAnimationStateMachine` (keyframes per splat) is drawn on **no** route, before and after this plan
+([features/animation.md](../features/animation.md)). That is a known gap, not a regression, and it is not closed here.
+
+Animated nodes are a different thing: an `AnimationPlayer` that moves, turns and scales `GaussianSplatNode3D`. The owner's
+condition on N7 is an image proof of this on the route, with a streamed world, wind, recolour and shadows, and one failing
+control per defect. The runtime scenario "Moving Nodes On HLOD Route" is written for it and lands in a PR of its own. **Until
+that PR is merged with a passing GPU run, the condition is open**, and N7 must not be built.
+
+### 14.7 Order
+
+Clock, policy, view-set price and device guard, `K` from the budget, ladder, floor, ready commit. `K` and the view set come
+before the floor because `F` depends mostly on `K`. The ladder comes before the floor so that every overrun has a named
+result. `route_policy` goes only together with the chunk route. Changes that touch the world-cache key share one rebake.

@@ -2,6 +2,7 @@
 #define GS_HLOD_BUDGET_CLASSES_H
 
 #include "gpu_sorting_constants.h"
+#include "hlod_route_policy.h"
 
 #include <cstdint>
 
@@ -220,6 +221,7 @@ struct Classes {
 	bool objects_fit = false; // O + margin <= G
 	bool frame_fits = false; // O + F + margin <= G
 	ClassInputs inputs; // The terms O and F were summed from (render stat hlod_budget_f_terms).
+	uint32_t streamed_world_target = 0; // A complete growth priced for the world alone, independent of a measured peak.
 };
 
 inline Classes budget_classes(const ClassInputs &p_in) {
@@ -410,14 +412,12 @@ inline uint64_t view_bytes_per_pixel(bool p_textures_measured, uint64_t p_textur
 	return measured < 1u ? 1u : (measured < VIEW_BYTES_PER_PIXEL_ESTIMATE ? measured : VIEW_BYTES_PER_PIXEL_ESTIMATE);
 }
 
-// Backoff of the emergency brake's retries (P-M6): after the n-th consecutive brake of one cause the next candidate attempt
-// waits 1, 2, 4 ... 64 frames.
-static constexpr uint32_t BRAKE_BACKOFF_MAX_FRAMES = 64;
+#ifdef TESTS_ENABLED
+// The brake's wait after its n-th refusal in a row (P-M6), by the name the route's tests use (hlod_route_policy.h).
 inline uint32_t brake_backoff_frames(uint32_t p_consecutive_brakes) {
-	if (p_consecutive_brakes == 0) { return 0; }
-	const uint32_t shift = p_consecutive_brakes - 1u;
-	return shift >= 6u ? BRAKE_BACKOFF_MAX_FRAMES : (1u << shift);
+	return p_consecutive_brakes == 0 ? 0u : gs_hlod_route_policy::BRAKE_BACKOFF.wait(p_consecutive_brakes);
 }
+#endif
 
 // Pool hysteresis (P-M8): the streamed pool follows the world class only when that moved by more than 5 % of G, or when G
 // or the view size changed. A spawn at the boundary therefore leaves the page budget as it is.

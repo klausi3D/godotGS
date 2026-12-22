@@ -226,45 +226,82 @@ TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][HlodBudgetClasses] whole and
 // The retire predicate (plan B11) and the route-owned ledger's accounting; N-c3-3 checks the predicate against the device.
 TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][RouteOwnedLedger] freed bytes retire for the frame delay, and the peak holds them") {
     using R = RouteOwnedLedger;
-    CHECK_FALSE(R::retire_expired(10, 10, 3));
-    CHECK_FALSE(R::retire_expired(10, 12, 3));
-    CHECK(R::retire_expired(10, 13, 3));
-    CHECK_FALSE(R::retire_expired(10, 9, 3)); // An index behind the stamp never expires.
+    using F = gs_hlod_route_clock::DeviceFrame;
+    CHECK_FALSE(R::retire_expired(F(10), F(10), 3));
+    CHECK_FALSE(R::retire_expired(F(10), F(12), 3));
+    CHECK(R::retire_expired(F(10), F(13), 3));
+    CHECK_FALSE(R::retire_expired(F(10), F(9), 3)); // An index behind the stamp never expires.
     R ledger;
-    ledger.observe(R::BUNDLE, 1000, 0, 10);
-    ledger.observe(R::SORT, 200, 0, 10);
+    ledger.observe(R::BUNDLE, 1000, 0, F(10));
+    ledger.observe(R::SORT, 200, 0, F(10));
     ledger.sample(1500);
     CHECK(ledger.total() == 1200);
     CHECK(ledger.peak_bytes() == 1200);
     CHECK(ledger.peak_foreign_bytes() == 300);
     // A reallocation of equal size: the live bytes do not move, the owner's freed counter does.
-    ledger.observe(R::SORT, 200, 200, 11);
+    ledger.observe(R::SORT, 200, 200, F(11));
     CHECK(ledger.live_bytes() == 1200);
     CHECK(ledger.retiring_bytes() == 200);
     // A release seen only as a drop of the live bytes.
-    ledger.observe(R::BUNDLE, 400, 0, 11);
+    ledger.observe(R::BUNDLE, 400, 0, F(11));
     CHECK(ledger.retiring_bytes() == 800);
     ledger.sample(0);
     CHECK(ledger.peak_bytes() == 1400);
     // The larger of the two, never both: a shrink of 600 reported as freed 1000 retires 1000.
-    ledger.observe(R::BUNDLE, 0, 1000, 11);
+    ledger.observe(R::BUNDLE, 0, 1000, F(11));
     CHECK(ledger.retiring_bytes() == 800 + 1000);
     // Expiry with the device's frame delay (3): index 13 is not enough for stamp 11, 14 is.
-    ledger.expire(13, 3);
+    ledger.expire(F(13), 3);
     CHECK(ledger.retiring_bytes() == 1800);
-    ledger.expire(14, 3);
+    ledger.expire(F(14), 3);
     CHECK(ledger.retiring_bytes() == 0);
     CHECK(ledger.total() == 200);
     // A counter below its last value is a reset, never a negative free.
-    ledger.observe(R::SORT, 200, 0, 15);
+    ledger.observe(R::SORT, 200, 0, F(15));
     CHECK(ledger.retiring_bytes() == 0);
     // More distinct stamps than entries fold the oldest into a later stamp (expires later, never earlier).
-    for (uint32_t i = 0; i < R::kMaxRetireEntries + 4; ++i) { ledger.retire_bytes(1, 100 + i); }
+    for (uint32_t i = 0; i < R::kMaxRetireEntries + 4; ++i) { ledger.retire_bytes(1, F(100 + i)); }
     CHECK(ledger.retiring_bytes() == R::kMaxRetireEntries + 4);
-    ledger.expire(100 + R::kMaxRetireEntries + 3, 1);
+    ledger.expire(F(100 + R::kMaxRetireEntries + 3), 1);
     CHECK(ledger.retiring_bytes() == 1);
     ledger.reset_peak();
     CHECK(ledger.peak_samples() == 0);
+}
+
+// #1709: the retiring bytes name the source that freed them, through merge, fold and expiry.
+TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][RouteOwnedLedger] retiring bytes are split by the source that freed them") {
+    using R = RouteOwnedLedger;
+    using F = gs_hlod_route_clock::DeviceFrame;
+    R ledger;
+    ledger.observe(R::BUNDLE, 1000, 0, F(10));
+    ledger.observe(R::TILE_BUFFERS, 90, 0, F(10));
+    CHECK(ledger.retiring_bytes(R::TILE_BUFFERS) == 0);
+    // Two reallocations of one source in one frame, the second while the first still retires, and a drop of another source.
+    ledger.observe(R::TILE_BUFFERS, 95, 90, F(11));
+    ledger.observe(R::TILE_BUFFERS, 100, 185, F(11));
+    ledger.observe(R::BUNDLE, 700, 0, F(11));
+    ledger.retire_bytes(7, F(12));
+    CHECK(ledger.retiring_bytes(R::TILE_BUFFERS) == 185);
+    CHECK(ledger.retiring_bytes(R::BUNDLE) == 300);
+    CHECK(ledger.retiring_bytes(R::SORT) == 0);
+    CHECK(ledger.retiring_bytes(R::SOURCE_COUNT) == 7); // No source names these.
+    CHECK(ledger.retiring_bytes() == 185 + 300 + 7);
+    // Expiry takes the frame's bytes from every source; the freed totals stay.
+    ledger.expire(F(14), 3);
+    CHECK(ledger.retiring_bytes(R::TILE_BUFFERS) == 0);
+    CHECK(ledger.retiring_bytes(R::BUNDLE) == 0);
+    CHECK(ledger.retiring_bytes() == 7);
+    CHECK(ledger.freed_bytes(R::TILE_BUFFERS) == 185);
+    CHECK(ledger.freed_bytes(R::BUNDLE) == 300);
+    // Folding a full table keeps each source's bytes apart.
+    R folded;
+    folded.observe(R::SORT, 100, 0, F(1));
+    for (uint32_t i = 0; i < R::kMaxRetireEntries + 4; ++i) {
+        folded.observe(R::SORT, 100, (i + 1) * 3, F(100 + i));
+        folded.retire_bytes(1, F(100 + i));
+    }
+    CHECK(folded.retiring_bytes(R::SORT) == (R::kMaxRetireEntries + 4) * 3);
+    CHECK(folded.retiring_bytes(R::SOURCE_COUNT) == R::kMaxRetireEntries + 4);
 }
 
 // PR-11a-3c4 (plan section 2.4): resize quantization and debounce, brake backoff, pool hysteresis.

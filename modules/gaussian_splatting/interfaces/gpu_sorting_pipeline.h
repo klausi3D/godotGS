@@ -35,6 +35,7 @@ public:
     RID hlod_page_table_buffer;
     RID hlod_page_owner_buffer;
         bool hlod_relative = false;
+        uint32_t tile_sort_key_bits = 32; // fail closed until the tile renderer supplies its effective width
         uint64_t hlod_source_generation = 0;
         uint64_t hlod_content_generation = 0;
         RID sort_key_buffer;
@@ -142,6 +143,7 @@ public:
 #ifdef TESTS_ENABLED
     // Synchronous read of the cumulative audit counters (tests only).
     bool test_read_depth_order_audit_stats(GaussianSplatting::DepthSortOrderStatsGPU &r_stats) const;
+    bool test_permute_splat_slots(RenderingDevice *p_device);
 #endif
 
     // IGPUSortingPipeline interface - Depth compute resources

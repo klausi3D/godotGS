@@ -696,7 +696,11 @@ TEST_CASE("[Gaussian Diagnostics] HLOD dispatch records require every submitted 
 }
 
 TEST_CASE("[Gaussian Diagnostics] HLOD fixed required passes reject underreported dispatches and undeclared cull") {
-    CHECK(HLOD_REQUIRED_PASSES_MASK == 0x2eeu);
+    // #1180: the pre-sort left the fixed mask, because a 64-bit HLOD frame omits it. A frame without the explicit
+    // omission receipt (record.omitted_pass_mask) still requires it, so every frame below keeps the old 0x2ee.
+    CHECK(HLOD_REQUIRED_PASSES_MASK == 0x2eau);
+    const uint32_t required_without_omission = HLOD_REQUIRED_PASSES_MASK | (1u << PASS_PRESORT);
+    CHECK(required_without_omission == 0x2eeu);
     FrameDurations frame;
     frame.has_data = true;
     frame.serial = 45;
@@ -721,7 +725,7 @@ TEST_CASE("[Gaussian Diagnostics] HLOD fixed required passes reject underreporte
     frame.valid[PASS_CULL] = false;
 
     for (uint32_t i = PASS_PROJECTION; i < PIPELINE_PASS_COUNT; i++) {
-        if ((HLOD_REQUIRED_PASSES_MASK & (1u << i)) == 0) {
+        if ((required_without_omission & (1u << i)) == 0) {
             continue;
         }
         frame.serial++;
@@ -740,9 +744,9 @@ TEST_CASE("[Gaussian Diagnostics] HLOD fixed required passes reject underreporte
 
     frame.serial++;
     record.serial = frame.serial;
-    record.dispatched_pass_mask = HLOD_REQUIRED_PASSES_MASK;
+    record.dispatched_pass_mask = required_without_omission;
     for (uint32_t i = PASS_PROJECTION; i < PIPELINE_PASS_COUNT; i++) {
-        frame.valid[i] = (HLOD_REQUIRED_PASSES_MASK & (1u << i)) != 0;
+        frame.valid[i] = (required_without_omission & (1u << i)) != 0;
     }
     acc.ingest(frame, 104, record); // Legitimate CPU prefix / raw-input resolve alternatives.
     CHECK(acc.get_snapshot().all_route_passes_coherent());

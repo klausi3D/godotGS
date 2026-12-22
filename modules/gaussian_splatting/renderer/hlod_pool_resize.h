@@ -1,0 +1,139 @@
+#ifndef GS_HLOD_POOL_RESIZE_H
+#define GS_HLOD_POOL_RESIZE_H
+
+#include "hlod_budget_classes.h"
+#include "hlod_contract_lifecycle.h"
+
+namespace gs_hlod_budget {
+
+// A streamed claim contains at most one id per nonempty page run. Even
+// before pricing the bundle, G cannot buy more than this many atlas
+// pages at the selected format. Count only the atlas stride here.
+inline uint32_t stream_claim_bound(uint64_t p_g, uint64_t p_stride, uint32_t p_page_splats) {
+	if (!p_stride || !p_page_splats) { return UINT32_MAX; }
+	return uint32_t(MIN<uint64_t>(UINT32_MAX, p_g / p_stride / p_page_splats));
+}
+
+// A whole tree needs no streamed claims. Recheck just the class arithmetic
+// on a stream decision, including when a previously fitting root is lost.
+inline WorldDecision admit_with_page_claims(const Classes &p_base, const WorldInputs &p_world,
+		WorldAdmission p_current, uint64_t p_claim_bytes) {
+	const WorldDecision base = admit_world(p_base, p_world, p_current);
+	if (base.kind != WorldAdmission::STREAM || !p_claim_bytes) { return base; }
+	// STREAM proves O, F and the margin fit. Only CPU bytes change, so
+	// consume that amount of W directly, without repricing the sorter.
+	Classes streamed = p_base;
+	streamed.inputs.cpu_view_bytes = sat_add(streamed.inputs.cpu_view_bytes, p_claim_bytes);
+	streamed.f = sat_add(streamed.f, p_claim_bytes);
+	streamed.frame_fits = p_claim_bytes <= streamed.w;
+	streamed.w = streamed.frame_fits ? streamed.w - p_claim_bytes : 0u;
+	return admit_world(streamed, p_world, p_current);
+}
+
+// The first admission may predate the packed instance region. Reprice O
+// from the rows in this bundle, just as on a later world admission.
+inline void price_packed_objects(ClassInputs &r_inputs, uint64_t p_records, uint64_t p_stride, uint64_t p_rows, uint64_t p_row_bytes) {
+	r_inputs.object_records = p_records;
+	r_inputs.object_region_bytes = sat_mul(p_records, p_stride);
+	r_inputs.object_rows_bytes = sat_mul(MAX<uint64_t>(1u, p_rows), p_row_bytes);
+}
+
+// An objects-only frame has no outstanding world seed to pay.
+inline bool first_common_storage(uint32_t p_seed, uint32_t p_combined) {
+	return p_seed != 0 && p_combined > p_seed;
+}
+
+// Reuse the admission's ten-percent window as optional object slack.
+// Never ask for that padding as measured demand or as a world cap.
+inline uint32_t first_object_window(uint32_t p_seed, uint32_t p_admitted, uint32_t p_exact, uint32_t p_padded) {
+	const uint64_t window = uint64_t(p_seed) + p_seed / 10u;
+	if (!first_common_storage(p_seed, p_exact) || p_exact > p_admitted || window > p_admitted || window < p_padded) { return p_padded; }
+	return uint32_t(window);
+}
+
+// The first joint request can already exceed the seed's entire
+// ten-percent window with normal object slack. In that case the
+// admission priced ten percent on the actual sum. Offer it only
+// when fully funded, otherwise retain the old padded/exact choice.
+template <typename Fits>
+inline uint32_t first_combined_offer(uint32_t p_seed, uint32_t p_held, uint32_t p_admitted,
+		uint32_t p_exact, uint32_t p_padded, const Fits &p_fits) {
+	const uint64_t window = uint64_t(p_exact) + p_exact / 10u;
+	if ((p_held && p_held != p_seed) || !first_common_storage(p_seed, p_exact) ||
+			p_padded <= uint64_t(p_seed) + p_seed / 10u || window <= p_padded || window > p_admitted) {
+		return p_padded;
+	}
+	return p_fits(uint32_t(window)) ? uint32_t(window) : p_padded;
+}
+
+// The world may use the funded part of the shared first window
+// outside the visible objects' growth allowance. Its own measured
+// share is separate: borrowed room is never carried into the next
+// frame or added to the next object request.
+inline uint32_t current_world_share(uint32_t p_seed, uint32_t p_admitted, uint32_t p_physical,
+		uint32_t p_world, uint32_t p_object_growth) {
+	const uint32_t held = MIN(p_admitted, p_physical);
+	const uint64_t window = uint64_t(p_seed) + p_seed / 10u;
+	const uint32_t funded = window <= held && window > p_object_growth ?
+			uint32_t(window) - p_object_growth : 0u;
+	return MIN(held, MAX(p_world, funded));
+}
+
+inline Classes pool_classes_for_view(ClassInputs p_inputs, uint64_t p_grid, uint64_t p_pixels, uint32_t p_seed) {
+	p_inputs.view_bytes = p_grid;
+	p_inputs.view_pixels = p_pixels;
+	p_inputs.overlap_records = p_seed;
+	return budget_classes(p_inputs);
+}
+
+// The first possible overlap growth is a request for seed + 1 records. Price
+// its padded capacity once, bounded by the same R_F ceiling as the admission.
+// This sets a target for the settled pool. Whether a replacement fits alongside
+// retiring storage is decided by the live ledger at the actual growth.
+inline uint64_t pool_growth_target(const Classes &p_classes, uint32_t p_padded) {
+	if (p_padded <= p_classes.inputs.overlap_records) { return 0u; }
+	ClassInputs grown = p_classes.inputs;
+	grown.overlap_records = p_padded;
+	const uint64_t target = budget_classes(grown).overlap;
+	return target - MIN(target, p_classes.overlap);
+}
+
+// Only price an extra overlap step if the class can still hold K, a
+// complete root and the configured object tail. The physical atlas, CPU
+// views, scratch and any retiring allocations remain separate hard limits.
+inline bool pool_holds_splat_reserve(const Classes &p_classes, uint64_t p_stride, uint32_t p_page_splats,
+		uint64_t p_page_bookkeeping_bytes, uint64_t p_root_pages, uint32_t p_tail_percent) {
+	if (!p_page_splats || !p_classes.frame_fits) { return false; }
+	const uint64_t cost = sat_add(sat_mul(p_page_splats, sat_add(p_stride, p_classes.inputs.scratch_bytes_per_record)), p_page_bookkeeping_bytes);
+	const uint64_t pages = p_classes.w / MAX<uint64_t>(1u, cost);
+	const uint64_t k = p_classes.inputs.splat_reserve;
+	const uint64_t need = k / p_page_splats + uint64_t(k % p_page_splats != 0u);
+	return gs_hlod_bundle::place_object_tail(UINT64_MAX, pages, p_tail_percent).world_pages >= sat_add(need, p_root_pages);
+}
+
+static constexpr uint64_t TEXTURE_ALIGNMENT_SLACK_BYTES = 8u * 65536u;
+
+// Grid buffers remain priced separately. A measured saving can fund only
+// the extra growth, never extra pages beyond the original pool. Protect
+// alignment on both sides of a resize and keep the full class margin.
+inline uint64_t pool_growth_credit(uint64_t p_pixels, uint64_t p_grid_textures, uint64_t p_scratch, uint64_t p_extra) {
+	if (!p_grid_textures || !p_scratch) { return 0u; }
+	const uint64_t estimate = sat_mul(p_pixels, VIEW_BYTES_PER_PIXEL_ESTIMATE);
+	const uint64_t actual = sat_add(sat_add(p_grid_textures, p_scratch), 2u * TEXTURE_ALIGNMENT_SLACK_BYTES);
+	return estimate > actual && estimate != UINT64_MAX ? MIN(p_extra, estimate - actual) : 0u;
+}
+
+inline uint64_t frame_class_reserve(const Classes &p_classes, uint64_t p_region_atlas_bytes,
+		uint64_t p_stride, uint32_t p_page_splats, uint64_t p_page_bookkeeping_bytes,
+		uint64_t p_growth_target, uint64_t p_root_pages) {
+	const uint64_t page_cost = sat_add(sat_mul(p_page_splats, p_stride + p_classes.inputs.scratch_bytes_per_record), p_page_bookkeeping_bytes);
+	const uint64_t mandatory = sat_mul(p_root_pages, page_cost);
+	const uint64_t optional = p_classes.w - MIN(p_classes.w, mandatory);
+	const uint64_t world = p_classes.w - MIN(p_growth_target, optional);
+	const uint64_t pool_atlas = sat_mul(sat_mul(world / MAX<uint64_t>(1u, page_cost), p_page_splats), p_stride);
+	return p_classes.g - MIN(sat_add(pool_atlas, p_region_atlas_bytes), p_classes.g);
+}
+
+} // namespace gs_hlod_budget
+
+#endif // GS_HLOD_POOL_RESIZE_H

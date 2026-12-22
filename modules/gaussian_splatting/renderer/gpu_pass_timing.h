@@ -62,8 +62,9 @@ static constexpr uint32_t BV04B_PASSES_MASK = (1u << PASS_CULL) | (1u << PASS_PR
 		(1u << PASS_COMPOSITE);
 // Fixed minimum for a drawn HLOD frame (TileRenderer's global count/emit/sort/raster
 // route). Prefix may use the CPU emergency fallback; resolve may use raw-input debug
-// output. Those two still require timestamps whenever dispatched. Mirrored by the probe.
-static constexpr uint32_t HLOD_REQUIRED_PASSES_MASK = (1u << PASS_PROJECTION) | (1u << PASS_PRESORT) |
+// output. Those two still require timestamps whenever dispatched. Pre-sort is also required unless
+// this frame explicitly records its HLOD64 omission. Mirrored by the probe.
+static constexpr uint32_t HLOD_REQUIRED_PASSES_MASK = (1u << PASS_PROJECTION) |
 		(1u << PASS_OVERLAP_COUNT) | (1u << PASS_BINNING) | (1u << PASS_OVERLAP_SORT) | (1u << PASS_RASTER) | (1u << PASS_COMPOSITE);
 
 inline const char *label_prefix(Pass p_pass) {
@@ -180,10 +181,14 @@ struct FrameDispatchRecord {
 	uint64_t serial = 0;
 	FrameRoute route = ROUTE_UNKNOWN;
 	uint32_t dispatched_pass_mask = 0;
+	uint32_t omitted_pass_mask = 0; // explicit applicability receipt, independent of timestamps
 
 	bool is_coherent(uint64_t p_serial, uint32_t p_measured_mask) const {
-		const uint32_t required = required_pass_mask(route);
+		const uint32_t required = required_pass_mask(route) |
+				(route == ROUTE_HLOD_FUSED && omitted_pass_mask == 0 ? (1u << PASS_PRESORT) : 0u);
 		return p_serial != 0 && serial == p_serial && required != 0 &&
+				(omitted_pass_mask == 0 || (route == ROUTE_HLOD_FUSED && omitted_pass_mask == (1u << PASS_PRESORT))) &&
+				(dispatched_pass_mask & omitted_pass_mask) == 0 &&
 				(dispatched_pass_mask & ~ALL_PIPELINE_PASSES_MASK) == 0 &&
 				(route != ROUTE_HLOD_FUSED || (dispatched_pass_mask & (1u << PASS_CULL)) == 0) &&
 				(dispatched_pass_mask & required) == required && p_measured_mask == dispatched_pass_mask;
@@ -234,6 +239,12 @@ public:
 		return p_serial != 0 && entry.record.serial == p_serial && entry.device_id == p_device_id
 				? entry.record : FrameDispatchRecord();
 	}
+	void record_omission(uint64_t p_serial, Pass p_pass, uint64_t p_device_id = 0) {
+		Entry &entry = entries[p_serial % CAPACITY];
+		if (p_serial != 0 && p_pass < PASS_TOTAL && entry.record.serial == p_serial && entry.device_id == p_device_id) {
+			entry.record.omitted_pass_mask |= 1u << p_pass;
+		}
+	}
 };
 
 // One lock protects only this new shared receipt store; no GPU resource is retained.
@@ -257,6 +268,13 @@ inline void record_dispatch(RenderingDevice *p_device, Pass p_pass, uint64_t p_s
 		SubmissionRecords &records = submission_records();
 		MutexLock lock(records.mutex);
 		records.frames.record_dispatch(p_serial, p_pass, p_device->get_device_instance_id());
+	}
+}
+inline void record_omission(RenderingDevice *p_device, Pass p_pass, uint64_t p_serial = current_frame_serial()) {
+	if (p_device) {
+		SubmissionRecords &records = submission_records();
+		MutexLock lock(records.mutex);
+		records.frames.record_omission(p_serial, p_pass, p_device->get_device_instance_id());
 	}
 }
 inline FrameDispatchRecord frame_dispatch_record(RenderingDevice *p_device, uint64_t p_serial) {
@@ -567,18 +585,22 @@ inline void append_to_dictionary(Dictionary &r_metrics, const PassTimingSnapshot
 	static const Pass flat_passes[] = { PASS_CULL, PASS_PROJECTION, PASS_PRESORT, PASS_COMPOSITE };
 	for (const Pass pass : flat_passes) {
 		const String base = String("gpu_") + pass_name(pass);
-		r_metrics[base + "_time_ms"] = p_snapshot.ms[pass];
-		r_metrics[base + "_time_valid"] = p_snapshot.valid[pass];
-		r_metrics[base + "_frame_serial"] = static_cast<int64_t>(p_snapshot.frame_serial[pass]);
+		const bool omitted = (p_snapshot.coherent_dispatch.omitted_pass_mask & (1u << pass)) != 0;
+		r_metrics[base + "_time_ms"] = omitted ? 0.0f : p_snapshot.ms[pass];
+		r_metrics[base + "_time_valid"] = !omitted && p_snapshot.valid[pass];
+		r_metrics[base + "_omitted"] = omitted;
+		r_metrics[base + "_frame_serial"] = static_cast<int64_t>(omitted ? p_snapshot.coherent_frame_serial : p_snapshot.frame_serial[pass]);
 	}
 	Dictionary timing;
 	Dictionary passes;
 	Array coherent_passes;
 	for (uint32_t i = 0; i < PIPELINE_PASS_COUNT; i++) {
 		Dictionary entry;
-		entry["time_ms"] = p_snapshot.ms[i];
-		entry["valid"] = p_snapshot.valid[i];
-		entry["frame_serial"] = static_cast<int64_t>(p_snapshot.frame_serial[i]);
+		const bool omitted = (p_snapshot.coherent_dispatch.omitted_pass_mask & (1u << i)) != 0;
+		entry["time_ms"] = omitted ? 0.0f : p_snapshot.ms[i];
+		entry["valid"] = !omitted && p_snapshot.valid[i];
+		entry["state"] = omitted ? "omitted" : (p_snapshot.valid[i] ? "measured" : "not_measured");
+		entry["frame_serial"] = static_cast<int64_t>(omitted ? p_snapshot.coherent_frame_serial : p_snapshot.frame_serial[i]);
 		passes[pass_name(Pass(i))] = entry;
 		if ((p_snapshot.coherent_pass_mask >> i) & 1u) {
 			coherent_passes.push_back(pass_name(Pass(i)));
@@ -591,6 +613,7 @@ inline void append_to_dictionary(Dictionary &r_metrics, const PassTimingSnapshot
 	timing["coherent_route"] = static_cast<int64_t>(p_snapshot.coherent_dispatch.route);
 	timing["coherent_dispatch_frame_serial"] = static_cast<int64_t>(p_snapshot.coherent_dispatch.serial);
 	timing["coherent_dispatched_pass_mask"] = static_cast<int64_t>(p_snapshot.coherent_dispatch.dispatched_pass_mask);
+	timing["coherent_omitted_pass_mask"] = static_cast<int64_t>(p_snapshot.coherent_dispatch.omitted_pass_mask);
 	timing["coherent_has_all_route_passes"] = p_snapshot.all_route_passes_coherent();
 	timing["coherent_total_ms"] = p_snapshot.coherent_total_ms;
 	timing["coherent_age_resolves"] = static_cast<int64_t>(p_snapshot.coherent_age_resolves);

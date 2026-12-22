@@ -21,20 +21,29 @@
 #include <cstdint>
 
 #ifdef TESTS_ENABLED
+#include "core/os/os.h"
+
 #include <atomic>
 #endif
 
 namespace GaussianSplatting {
 
-// Per-stage stability report of the last sort that ran.
+inline bool depth_presort_required(bool p_hlod, uint32_t p_tile_key_bits) {
+	return !p_hlod || p_tile_key_bits != 64u;
+}
+
+// Per-stage report: an omitted pre-sort is neither a stable sort nor a missing measurement.
 enum class SortStabilityState : uint8_t {
 	NOT_MEASURED = 0, // no sort of this stage has run yet
 	STABLE = 1,
 	NOT_STABLE = 2,
+	OMITTED = 3, // HLOD with exact tile depth keys; the tile order replaces the pre-sort
 };
 
 inline const char *sort_stability_state_name(SortStabilityState p_state) {
 	switch (p_state) {
+		case SortStabilityState::OMITTED:
+			return "omitted";
 		case SortStabilityState::STABLE:
 			return "stable";
 		case SortStabilityState::NOT_STABLE:
@@ -50,6 +59,13 @@ struct SortStageReport {
 	uint64_t sorts = 0; // sorts of this stage that ran
 	uint64_t not_stable_sorts = 0; // of those, sorts whose sorter reported itself unstable
 	String algorithm; // IGPUSorter::get_algorithm_name() of the sorter that ran last
+	uint64_t omissions = 0;
+
+	void record_omitted() {
+		state = SortStabilityState::OMITTED;
+		algorithm = String();
+		omissions++;
+	}
 
 	void record(bool p_sorter_stable, const String &p_algorithm) {
 		sorts++;
@@ -73,15 +89,14 @@ struct SortOrderContractVerdict {
 // Placements in a view's cut. None exist before A5; the contract counts withholding against this.
 static constexpr uint32_t kPlacementsInCutBeforeInstancing = 0u;
 
-// The refusing contract. A stage that never ran cannot make the frame unstable, but it also cannot make
-// it stable: the verdict is "not_measured" until at least one stage reported, and "stable" only when
-// every stage that reported is stable.
+// An omitted stage supplies no stability claim. The overlap sort must report before an omitted
+// pre-sort can accompany a stable frame; any unstable stage still refuses placements.
 inline SortOrderContractVerdict evaluate_sort_order_contract(const SortStageReport &p_depth, const SortStageReport &p_overlap,
 		uint32_t p_placements_in_cut) {
 	SortOrderContractVerdict verdict;
-	const bool any_reported = p_depth.state != SortStabilityState::NOT_MEASURED || p_overlap.state != SortStabilityState::NOT_MEASURED;
+	const bool any_reported = p_depth.state == SortStabilityState::STABLE || p_overlap.state == SortStabilityState::STABLE;
 	const bool any_unstable = p_depth.state == SortStabilityState::NOT_STABLE || p_overlap.state == SortStabilityState::NOT_STABLE;
-	if (!any_reported) {
+	if (!any_reported && !any_unstable) {
 		return verdict;
 	}
 	verdict.state = any_unstable ? SortStabilityState::NOT_STABLE : SortStabilityState::STABLE;
@@ -125,6 +140,17 @@ inline std::atomic<bool> disable_depth_order_audit{ false };
 // depth_compute.glsl writes tie word 0 for every splat, so splats at bitwise-equal depth have equal
 // 64-bit depth keys (forces the slot-ordered ties the audit must see).
 inline std::atomic<bool> force_depth_tie_zero{ false };
+// Old/new comparison in one binary; changes only between frames. The environment variable does the same for a
+// whole process (image and timing runs outside the GPU harness).
+inline std::atomic<bool> force_hlod_presort{ false };
+inline bool hlod_presort_forced() {
+	static const bool from_environment = OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_FORCE_HLOD_PRESORT") == "1";
+	return from_environment || force_hlod_presort.load();
+}
+// Reverse the compacted splat slots (keys, refs and HLOD sidecar together) on alternate frames.
+// This deliberately synchronous test hook runs before the optional pre-sort, never in production.
+inline std::atomic<bool> permute_splat_slots{ false };
+inline std::atomic<uint64_t> permuted_splat_pairs{ 0 };
 
 inline uint32_t depth_shader_variant() { return uint32_t(force_depth_tie_zero.load()); }
 inline String depth_shader_defines() {
@@ -134,6 +160,9 @@ inline void reset() {
 	force_radix_reports_unstable.store(false);
 	disable_depth_order_audit.store(false);
 	force_depth_tie_zero.store(false);
+	force_hlod_presort.store(false);
+	permute_splat_slots.store(false);
+	permuted_splat_pairs.store(0);
 }
 } // namespace GSSortOrderTestControl
 #endif

@@ -29,7 +29,7 @@ def next_power_of_two(value: int) -> int:
 
 
 class DoubleBuffer:
-    """Minimal double-buffer helper mirroring GPUBufferManager semantics."""
+    """Minimal front/back double-buffer helper for the simulation."""
 
     def __init__(self) -> None:
         self._front: list[int] = []

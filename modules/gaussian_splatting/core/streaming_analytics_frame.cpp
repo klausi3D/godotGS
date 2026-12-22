@@ -75,7 +75,7 @@ Dictionary StreamingAnalyticsFrame::resolve() {
     analytics[AK::diagnostics_fingerprint] = streaming_diagnostics.get("fingerprint", "ok");
     analytics[AK::diagnostics_has_failure] = streaming_diagnostics.get("has_failure", false);
 
-    Dictionary out = task_debug_state;
+    Dictionary out;
     analytics.append_range(out, ANALYTICS_KEY_NAMES, static_cast<AK>(0), AK::cap_sources);
     StreamingTelemetryAdapter::apply_queue_pressure_analytics(out, analytics_queue_pressure);
     analytics.append_range(out, ANALYTICS_KEY_NAMES, AK::cap_sources, AK::COUNT);

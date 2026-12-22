@@ -1,7 +1,6 @@
 #include "test_macros.h"
 #include "gs_test_pump.h"
 #include "../core/gaussian_streaming.h"
-#include "../renderer/gpu_memory_stream.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/render_debug_state_orchestrator.h"
 #include "../renderer/resource_owner_mismatch_contract.h"
@@ -160,7 +159,7 @@ struct WorldBackedRendererHarness {
 
     bool setup(const Ref<GaussianData> &data, bool include_static_chunk = false,
             const Vector<GaussianSplatRenderer::StaticChunk> &static_chunks = Vector<GaussianSplatRenderer::StaticChunk>(),
-            bool p_streamed = false) {
+            bool p_streamed = false, int p_max_splats = 0) {
         tree = SceneTree::get_singleton();
         if (tree == nullptr) {
             return false;
@@ -190,6 +189,9 @@ struct WorldBackedRendererHarness {
                 return false;
             }
             world = streamed->world;
+        }
+        if (p_max_splats > 0) {
+            world_node->set_max_splat_count(p_max_splats);
         }
         world_node->set_world(world);
         world_node->apply_world();
@@ -391,16 +393,6 @@ struct SnapshotPositionStressContext {
     Semaphore reader_done;
 };
 
-struct StreamingPipelineWrongOwnerContext {
-    Ref<StreamingPipeline> pipeline;
-    Error result = OK;
-};
-
-void _streaming_pipeline_wrong_owner_upload(void *p_userdata) {
-    auto *context = static_cast<StreamingPipelineWrongOwnerContext *>(p_userdata);
-    context->result = context->pipeline->process_uploads();
-}
-
 bool _snapshot_matches_position_pattern(const LocalVector<Gaussian> &p_snapshot, const PackedVector3Array &p_pattern) {
     if ((int)p_snapshot.size() != p_pattern.size()) {
         return false;
@@ -410,41 +402,6 @@ bool _snapshot_matches_position_pattern(const LocalVector<Gaussian> &p_snapshot,
             return false;
         }
     }
-    return true;
-}
-
-bool _packed_buffer_matches_position_pattern(RenderingDevice *p_rd, RID p_buffer, const PackedVector3Array &p_pattern) {
-    if (p_rd == nullptr || !p_buffer.is_valid()) {
-        return false;
-    }
-
-    const uint32_t splat_count = p_pattern.size();
-    const uint64_t byte_count = uint64_t(splat_count) * sizeof(PackedGaussian);
-    if (byte_count > UINT32_MAX) {
-        return false;
-    }
-
-    Vector<uint8_t> bytes = p_rd->buffer_get_data(p_buffer, 0, static_cast<uint32_t>(byte_count));
-    if (bytes.size() != static_cast<int>(byte_count)) {
-        return false;
-    }
-
-    Vector<PackedGaussian> packed;
-    packed.resize(splat_count);
-    memcpy(packed.ptrw(), bytes.ptr(), static_cast<size_t>(byte_count));
-
-    const PackedGaussian *packed_read = packed.ptr();
-    for (uint32_t i = 0; i < splat_count; i++) {
-        const PackedGaussian &packed_gaussian = packed_read[i];
-        const Vector3 packed_position(
-                packed_gaussian.position[0],
-                packed_gaussian.position[1],
-                packed_gaussian.position[2]);
-        if (!_is_equal_approx_vec3(packed_position, p_pattern[i])) {
-            return false;
-        }
-    }
-
     return true;
 }
 
@@ -524,19 +481,6 @@ struct SnapshotSHStressContext {
     Semaphore reader_done;
 };
 
-struct StreamingPipelineHammerContext {
-    Ref<StreamingPipeline> pipeline;
-    uint32_t total_splats = 0;
-
-    std::atomic<bool> stop{false};
-    std::atomic<uint32_t> iteration{0};
-
-    Semaphore lod_begin;
-    Semaphore lod_done;
-    Semaphore range_begin;
-    Semaphore range_done;
-};
-
 Vector<GaussianStreamingSystem::ChunkLayoutHint> _build_partitioned_hints(uint32_t p_total_splats, uint32_t p_chunk_cap, std::mt19937 &p_rng) {
     Vector<GaussianStreamingSystem::ChunkLayoutHint> hints;
     uint32_t remaining = p_total_splats;
@@ -573,98 +517,6 @@ int64_t _layout_hint_reason_count(const Ref<GaussianStreamingSystem> &p_system, 
     Dictionary validation = stats.get("layout_hint_validation", Dictionary());
     Dictionary reason_counts = validation.get("reason_counts", Dictionary());
     return reason_counts.get(p_reason, int64_t(0));
-}
-
-struct ConcurrentStreamingContext {
-    Ref<GaussianMemoryStream> stream;
-    uint32_t uploads_per_thread = 0;
-    uint32_t gaussians_per_upload = 0;
-    std::atomic<int> successful_uploads{0};
-    std::atomic<int> failed_uploads{0};
-    Semaphore begin;
-    Semaphore done;
-};
-
-void _concurrent_streaming_worker(void *p_userdata) {
-    ConcurrentStreamingContext *ctx = static_cast<ConcurrentStreamingContext *>(p_userdata);
-    if (!ctx || !ctx->stream.is_valid()) {
-        return;
-    }
-
-    ctx->begin.wait();
-    for (uint32_t i = 0; i < ctx->uploads_per_thread; i++) {
-        LocalVector<Gaussian> gaussians = create_test_gaussians(ctx->gaussians_per_upload);
-        Error upload_err = ctx->stream->stream_gaussians_async(gaussians);
-        if (upload_err == OK) {
-            ctx->successful_uploads.fetch_add(1, std::memory_order_relaxed);
-        } else {
-            ctx->failed_uploads.fetch_add(1, std::memory_order_relaxed);
-        }
-    }
-    ctx->done.post();
-}
-
-void _compute_streaming_pipeline_hammer_values(uint32_t p_iteration, uint32_t p_total_splats,
-        uint32_t &r_lod, uint32_t &r_start, uint32_t &r_count) {
-    r_lod = p_iteration % 6;
-
-    r_count = 128 + ((p_iteration % 5) * 64);
-    if (r_count > p_total_splats) {
-        r_count = p_total_splats;
-    }
-
-    if (p_total_splats > r_count) {
-        const uint32_t max_start = p_total_splats - r_count;
-        r_start = (p_iteration * 131u + 17u) % (max_start + 1);
-    } else {
-        r_start = 0;
-    }
-}
-
-void _streaming_pipeline_lod_hammer_thread(void *p_userdata) {
-    StreamingPipelineHammerContext *ctx = static_cast<StreamingPipelineHammerContext *>(p_userdata);
-    if (!ctx || !ctx->pipeline.is_valid()) {
-        return;
-    }
-
-    while (true) {
-        ctx->lod_begin.wait();
-        if (ctx->stop.load(std::memory_order_acquire)) {
-            break;
-        }
-
-        const uint32_t iteration = ctx->iteration.load(std::memory_order_acquire);
-        ctx->pipeline->set_lod_level(iteration % 6);
-        ctx->lod_done.post();
-    }
-}
-
-void _streaming_pipeline_visible_range_hammer_thread(void *p_userdata) {
-    StreamingPipelineHammerContext *ctx = static_cast<StreamingPipelineHammerContext *>(p_userdata);
-    if (!ctx || !ctx->pipeline.is_valid()) {
-        return;
-    }
-
-    while (true) {
-        ctx->range_begin.wait();
-        if (ctx->stop.load(std::memory_order_acquire)) {
-            break;
-        }
-
-        uint32_t start = 0;
-        uint32_t count = 0;
-        const uint32_t iteration = ctx->iteration.load(std::memory_order_acquire);
-        count = 128 + ((iteration % 5) * 64);
-        if (count > ctx->total_splats) {
-            count = ctx->total_splats;
-        }
-        if (ctx->total_splats > count) {
-            const uint32_t max_start = ctx->total_splats - count;
-            start = (iteration * 131u + 17u) % (max_start + 1);
-        }
-        ctx->pipeline->update_visible_range(start, count);
-        ctx->range_done.post();
-    }
 }
 
 Color _dc_only_color_for_index(uint32_t p_index) {
@@ -787,422 +639,6 @@ void _snapshot_sh_reader_thread(void *p_userdata) {
 
 } // namespace
 
-// #819 (quarantine expiry 2026-12-30, PR-Q1): the four [GPU Memory Stream] cases below wrapped
-// their device work in `if (rd) { ... }`, so without a device they passed on whatever ran outside
-// the block (1 or 0 assertions headless, 4-6 under --gs-gpu-test), and their RenderingServer
-// fallback created a local device that was never freed. They now take the GPU harness's
-// RenderingDevice singleton, FAIL without it, and carry [MemoryStream][RequiresGPU] so the GPU
-// harness MemoryStream batch ("*MemoryStream*][RequiresGPU]*") selects them and the headless
-// lanes, which exclude [RequiresGPU], do not.
-TEST_CASE("[GaussianSplatting][MemoryStream][RequiresGPU] GPU Memory Stream Initialization") {
-    Ref<GaussianMemoryStream> stream;
-    stream.instantiate();
-
-    // Test initialization without RenderingDevice (should fail)
-    Error err = stream->initialize(nullptr, 100000, 256);
-    CHECK(err == ERR_INVALID_PARAMETER);
-
-    RenderingDevice *rd = RenderingDevice::get_singleton();
-    if (!rd) {
-        FAIL("RenderingDevice::get_singleton() is null: this [RequiresGPU] case runs in the GPU harness MemoryStream batch, which provides it.");
-        return;
-    }
-
-    {
-        // Test valid initialization
-        err = stream->initialize(rd, 100000, 256);
-        CHECK(err == OK);
-
-        // Verify initialization
-        CHECK(stream->get_max_gaussians() == 100000);
-        CHECK(stream->get_allocated_memory_mb() > 0);
-
-        stream->shutdown();
-    }
-}
-
-TEST_CASE("[GPU Memory Stream] Triple Buffering") {
-    Ref<GaussianMemoryStream> stream;
-    stream.instantiate();
-
-    RenderingDevice *rd = RenderingDevice::get_singleton();
-    if (!rd) {
-        RenderingServer *rs = RenderingServer::get_singleton();
-        if (rs) {
-            rd = rs->create_local_rendering_device();
-        }
-    }
-
-    if (rd) {
-        Error err = stream->initialize(rd, 10000, 64);
-        CHECK(err == OK);
-        if (err != OK) {
-            return;
-        }
-
-        // Create test data
-        LocalVector<Gaussian> gaussians = create_test_gaussians(1000);
-
-        // Test triple buffer rotation
-        for (int i = 0; i < 5; i++) {
-            err = stream->stream_gaussians_async(gaussians);
-            CHECK(err == OK);
-
-            // Simulate frame
-            stream->begin_frame(i);
-            stream->swap_buffers();
-            stream->end_frame();
-        }
-
-        // Check no stalls occurred
-        StreamingStats stats = stream->get_stats();
-        CHECK(stats.stalls == 0);
-        CHECK(stats.buffer_switches >= 5);
-
-        stream->shutdown();
-    }
-}
-
-TEST_CASE("[GPU Memory Stream] Memory Pool Allocation") {
-    // Test memory pool functionality
-    GaussianMemoryStream::MemoryPool pool;
-    pool.total_size = 1024 * 1024; // 1MB
-    pool.blocks.push_back({0, pool.total_size, true, 0});
-
-    // Test allocations
-    uint32_t offset1 = pool.allocate(1024, 16);
-    CHECK(offset1 != UINT32_MAX);
-    CHECK(offset1 == 0);
-
-    uint32_t offset2 = pool.allocate(2048, 16);
-    CHECK(offset2 != UINT32_MAX);
-    CHECK(offset2 >= 1024);
-
-    // Test deallocation
-    pool.deallocate(offset1);
-
-    // Allocate in freed space
-    uint32_t offset3 = pool.allocate(512, 16);
-    CHECK(offset3 == 0); // Should reuse freed space
-
-    // Test fragmentation calculation
-    float frag = pool.get_fragmentation_ratio();
-    CHECK(frag >= 0.0f);
-    CHECK(frag <= 1.0f);
-}
-
-// Formerly "[GPU Memory Stream] Streaming Performance". Its `ms < 100` wall-clock assertion is
-// reported, not asserted: on the shared GPU runner a wall-clock bound measures the machine, not a
-// regression (#615/#630), and run_gpu_harness.py already refuses such budgets in its batches (see
-// the excluded "GPU Memory Streaming Performance" case there). What it asserts is that a 100K-splat
-// upload is accepted, completes, and reports a non-zero memory efficiency.
-TEST_CASE("[GaussianSplatting][MemoryStream][RequiresGPU] GPU Memory Stream uploads 100K gaussians") {
-    Ref<GaussianMemoryStream> stream;
-    stream.instantiate();
-
-    RenderingDevice *rd = RenderingDevice::get_singleton();
-    if (!rd) {
-        FAIL("RenderingDevice::get_singleton() is null: this [RequiresGPU] case runs in the GPU harness MemoryStream batch, which provides it.");
-        return;
-    }
-
-    {
-        // Initialize for 100K gaussians
-        Error err = stream->initialize(rd, 100000, 256);
-        CHECK(err == OK);
-        if (err != OK) {
-            return;
-        }
-
-        // Create 100K test gaussians
-        LocalVector<Gaussian> gaussians = create_test_gaussians(100000);
-
-        uint64_t start = OS::get_singleton()->get_ticks_usec();
-
-        err = stream->stream_gaussians_async(gaussians);
-        CHECK(err == OK);
-
-        stream->wait_for_all_uploads();
-
-        uint64_t elapsed = OS::get_singleton()->get_ticks_usec() - start;
-        MESSAGE(vformat("Streaming 100K gaussians took %.2f ms (reported, not asserted: #615/#630)", elapsed / 1000.0f));
-
-        // Check memory efficiency
-        float efficiency = stream->get_memory_efficiency();
-        CHECK(efficiency > 0.0f);
-
-        stream->shutdown();
-    }
-}
-
-// PR-Q5 (#906): "[GPU Memory Stream] Memory Defragmentation" is DELETED, not laned. It asserted that
-// MemoryPool::defragment() compacts the pool, but defragment() deliberately moves nothing
-// (renderer/gpu_memory_stream.cpp:1157: compaction is unsafe without an owner remap and GPU relocation, #73), so the
-// case could only fail. Owner decision of 2026-12-06.
-
-TEST_CASE("[GaussianSplatting][MemoryStream][RequiresGPU] GPU Memory Stream Concurrent Streaming") {
-    Ref<GaussianMemoryStream> stream;
-    stream.instantiate();
-
-    RenderingDevice *rd = RenderingDevice::get_singleton();
-    if (!rd) {
-        FAIL("RenderingDevice::get_singleton() is null: this [RequiresGPU] case runs in the GPU harness MemoryStream batch, which provides it.");
-        return;
-    }
-
-    {
-        Error err = stream->initialize(rd, 50000, 128);
-        CHECK(err == OK);
-        if (err != OK) {
-            return;
-        }
-
-        ConcurrentStreamingContext ctx;
-        ctx.stream = stream;
-        ctx.uploads_per_thread = 10;
-        ctx.gaussians_per_upload = 1000;
-
-        Thread worker_a;
-        Thread worker_b;
-        const Thread::ID worker_a_id = worker_a.start(_concurrent_streaming_worker, &ctx);
-        const Thread::ID worker_b_id = worker_b.start(_concurrent_streaming_worker, &ctx);
-        const bool worker_a_started = worker_a_id != Thread::UNASSIGNED_ID;
-        const bool worker_b_started = worker_b_id != Thread::UNASSIGNED_ID;
-        CHECK(worker_a_started);
-        CHECK(worker_b_started);
-        if (!worker_a_started || !worker_b_started) {
-            if (worker_a_started) {
-                ctx.begin.post();
-                worker_a.wait_to_finish();
-            }
-            if (worker_b_started) {
-                ctx.begin.post();
-                worker_b.wait_to_finish();
-            }
-            stream->shutdown();
-            return;
-        }
-
-        ctx.begin.post(2);
-        ctx.done.wait();
-        ctx.done.wait();
-        worker_a.wait_to_finish();
-        worker_b.wait_to_finish();
-
-        const int successful_uploads = ctx.successful_uploads.load(std::memory_order_relaxed);
-        const int failed_uploads = ctx.failed_uploads.load(std::memory_order_relaxed);
-        const int total_uploads = int(ctx.uploads_per_thread * 2);
-        CHECK(successful_uploads > 0);
-        CHECK_MESSAGE(failed_uploads < total_uploads / 2,
-                "Too many failed uploads in concurrent streaming test");
-
-        stream->shutdown();
-    }
-}
-
-TEST_CASE("[Streaming Pipeline][RequiresGPU] Basic Operations") {
-    ScopedFallbackRD rd_scope;
-    RenderingDevice *rd = rd_scope.rd;
-    if (!rd) {
-        FAIL("RenderingDevice required by the StreamingPipeline GPU batch");
-        return;
-    }
-
-    Ref<StreamingPipeline> pipeline;
-    pipeline.instantiate();
-
-    Ref<GaussianMemoryStream> stream;
-    stream.instantiate();
-
-    Ref<::GaussianData> data;
-    data.instantiate();
-    data->resize(10000);
-
-    if (rd) {
-        // Initialize stream
-        Error err = stream->initialize(rd, 10000, 64);
-        CHECK(err == OK);
-        if (err != OK) {
-            return;
-        }
-
-        // Initialize pipeline
-        err = pipeline->initialize(stream, data);
-        CHECK(err == OK);
-
-        // Start streaming
-        pipeline->start_streaming();
-
-        // Update visible range
-        pipeline->update_visible_range(0, 1000);
-
-        // Wait a bit for streaming
-        OS::get_singleton()->delay_usec(10 * 1000);
-
-        // Get stats
-        Dictionary stats = pipeline->get_streaming_stats();
-        CHECK(stats.has("visible_count"));
-        CHECK(int(stats["visible_count"]) == 1000);
-
-        // Stop streaming
-        pipeline->stop_streaming();
-
-        pipeline->shutdown();
-    }
-}
-
-TEST_CASE("[Streaming Pipeline][RequiresGPU] Concurrent LOD and visibility updates remain coherent while worker is active") {
-#ifndef THREADS_ENABLED
-    FAIL("THREADS_ENABLED is not enabled in this build");
-    return;
-#endif
-
-    ScopedLocalRD rd_scope;
-    RenderingDevice *rd = rd_scope.rd;
-
-    if (!rd) {
-        FAIL("Rendering device unavailable");
-        return;
-    }
-
-    const uint32_t total_splats = 32768;
-
-    Ref<GaussianMemoryStream> stream;
-    stream.instantiate();
-    Error err = stream->initialize(rd, total_splats, 64);
-    CHECK(err == OK);
-    if (err != OK) {
-        return;
-    }
-
-    Ref<StreamingPipeline> pipeline;
-    pipeline.instantiate();
-    Ref<::GaussianData> data = create_test_gaussian_data(total_splats);
-    err = pipeline->initialize(stream, data);
-    CHECK(err == OK);
-    if (err != OK) {
-        stream->shutdown();
-        return;
-    }
-
-    pipeline->start_streaming();
-
-    StreamingPipelineHammerContext ctx;
-    ctx.pipeline = pipeline;
-    ctx.total_splats = total_splats;
-
-    Thread lod_thread;
-    Thread range_thread;
-    const Thread::ID lod_thread_id = lod_thread.start(_streaming_pipeline_lod_hammer_thread, &ctx);
-    const Thread::ID range_thread_id = range_thread.start(_streaming_pipeline_visible_range_hammer_thread, &ctx);
-    const bool lod_thread_started = lod_thread_id != Thread::UNASSIGNED_ID;
-    const bool range_thread_started = range_thread_id != Thread::UNASSIGNED_ID;
-    CHECK(lod_thread_started);
-    CHECK(range_thread_started);
-    if (!lod_thread_started || !range_thread_started) {
-        ctx.stop.store(true, std::memory_order_release);
-        if (lod_thread_started) {
-            ctx.lod_begin.post();
-            lod_thread.wait_to_finish();
-        }
-        if (range_thread_started) {
-            ctx.range_begin.post();
-            range_thread.wait_to_finish();
-        }
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-
-    constexpr uint32_t iterations = 192;
-    for (uint32_t i = 0; i < iterations; i++) {
-        ctx.iteration.store(i, std::memory_order_release);
-        ctx.lod_begin.post();
-        ctx.range_begin.post();
-        Thread::yield();
-        ctx.lod_done.wait();
-        ctx.range_done.wait();
-    }
-
-    ctx.stop.store(true, std::memory_order_release);
-    ctx.lod_begin.post();
-    ctx.range_begin.post();
-    lod_thread.wait_to_finish();
-    range_thread.wait_to_finish();
-
-    uint32_t expected_lod = 0;
-    uint32_t expected_start = 0;
-    uint32_t expected_count = 0;
-    _compute_streaming_pipeline_hammer_values(iterations - 1, total_splats, expected_lod, expected_start, expected_count);
-
-    const auto worker_drain = TestGaussianSplatting::gs_pump_until([&]() {
-        Thread::yield();
-        CHECK(pipeline->process_uploads() == OK);
-        Dictionary stats = pipeline->get_streaming_stats();
-        return !bool(stats["is_streaming"]);
-    });
-    const bool drained = worker_drain.ready();
-    CHECK(drained);
-    if (!drained) {
-        FAIL("Concurrent LOD worker did not drain ", worker_drain.describe());
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-
-    stream->wait_for_all_uploads();
-
-    Dictionary stats = pipeline->get_streaming_stats();
-    CHECK(uint32_t(int(stats["current_lod"])) == expected_lod);
-    CHECK(uint32_t(int(stats["visible_start"])) == expected_start);
-    CHECK(uint32_t(int(stats["visible_count"])) == expected_count);
-    CHECK(stream->get_stats().buffer_switches > 0);
-
-    pipeline->stop_streaming();
-    pipeline->shutdown();
-}
-
-TEST_CASE("[GaussianSplatting][MemoryStream][RequiresGPU] GPU Memory Stream Memory Leak Detection") {
-    RenderingDevice *rd = RenderingDevice::get_singleton();
-    if (!rd) {
-        FAIL("RenderingDevice::get_singleton() is null: this [RequiresGPU] case runs in the GPU harness MemoryStream batch, which provides it.");
-        return;
-    }
-
-    // Track initial memory usage
-    uint64_t initial_static_memory = OS::get_singleton()->get_static_memory_usage();
-
-    {
-        Ref<GaussianMemoryStream> stream;
-        stream.instantiate();
-
-        {
-            // Perform multiple init/shutdown cycles
-            for (int i = 0; i < 5; i++) {
-                Error err = stream->initialize(rd, 10000, 32);
-                CHECK(err == OK);
-
-                // Stream some data
-                LocalVector<Gaussian> gaussians = create_test_gaussians(1000);
-                stream->stream_gaussians_async(gaussians);
-                stream->wait_for_all_uploads();
-
-                stream->shutdown();
-            }
-        }
-
-        // Stream goes out of scope
-    }
-
-    // Check memory wasn't leaked
-    uint64_t final_static_memory = OS::get_singleton()->get_static_memory_usage();
-    int64_t memory_diff = final_static_memory - initial_static_memory;
-
-    // Allow small variation (< 1MB)
-    CHECK_MESSAGE(Math::abs(memory_diff) < 1024 * 1024,
-                 vformat("Memory leak detected: %d bytes difference", memory_diff));
-}
-
 TEST_CASE("[Streaming Pipeline] Chunk snapshot stays coherent under concurrent position mutations") {
 #ifndef THREADS_ENABLED
     FAIL("THREADS_ENABLED is not enabled in this build");
@@ -1258,286 +694,6 @@ TEST_CASE("[Streaming Pipeline] Chunk snapshot stays coherent under concurrent p
 
     CHECK_FALSE(ctx.writer_failed.load(std::memory_order_acquire));
     CHECK_FALSE(ctx.reader_failed.load(std::memory_order_acquire));
-}
-
-TEST_CASE("[Streaming Pipeline][RequiresGPU] Worker uploads remain coherent under concurrent position mutations") {
-#ifndef THREADS_ENABLED
-    FAIL("THREADS_ENABLED is not enabled in this build");
-    return;
-#endif
-
-    ScopedLocalRD rd_scope;
-    RenderingDevice *rd = rd_scope.rd;
-
-    if (!rd) {
-        FAIL("Rendering device unavailable");
-        return;
-    }
-
-    const uint32_t splat_count = 32768;
-
-    Ref<GaussianMemoryStream> stream;
-    stream.instantiate();
-    Error err = stream->initialize(rd, splat_count, 64);
-    CHECK(err == OK);
-    if (err != OK) {
-        return;
-    }
-    stream->set_async_upload(false);
-
-    Ref<StreamingPipeline> pipeline;
-    pipeline.instantiate();
-    Ref<::GaussianData> data = create_test_gaussian_data(splat_count);
-
-    PackedVector3Array pattern_a;
-    PackedVector3Array pattern_b;
-    pattern_a.resize(splat_count);
-    pattern_b.resize(splat_count);
-    Vector3 *pattern_a_write = pattern_a.ptrw();
-    Vector3 *pattern_b_write = pattern_b.ptrw();
-    for (uint32_t i = 0; i < splat_count; i++) {
-        pattern_a_write[i] = Vector3(25.0f, float(i) * 0.5f, -9.0f);
-        pattern_b_write[i] = Vector3(-13.0f, float(i) * 0.5f + 0.125f, 17.0f);
-    }
-    data->set_positions(pattern_a);
-
-    err = pipeline->initialize(stream, data);
-    CHECK(err == OK);
-    if (err != OK) {
-        stream->shutdown();
-        return;
-    }
-
-    pipeline->start_streaming();
-    pipeline->update_visible_range(0, splat_count);
-
-    auto prepare_snapshot = [&](uint32_t expected_count) {
-        return TestGaussianSplatting::gs_pump_until([&]() {
-            Thread::yield();
-            const Dictionary stats = pipeline->get_streaming_stats();
-            return bool(stats.get("upload_pending", false)) &&
-                    int64_t(stats.get("pending_splat_count", -1)) == int64_t(expected_count);
-        });
-    };
-    const auto upload_prepared = prepare_snapshot(splat_count);
-    if (!upload_prepared.ready()) {
-        FAIL("Owner-thread fixture did not prepare its pending upload ", upload_prepared.describe());
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-
-    uint64_t stream_frame = 1;
-    stream->begin_frame(stream_frame);
-    auto retire_consumed_frame = [&]() {
-        stream->end_frame();
-        stream->swap_buffers();
-        stream->begin_frame(++stream_frame);
-    };
-
-    const uint32_t switches_before_wrong_owner = stream->get_stats().buffer_switches;
-    StreamingPipelineWrongOwnerContext wrong_owner;
-    wrong_owner.pipeline = pipeline;
-    Thread wrong_owner_thread;
-    const bool print_errors_before_wrong_owner = CoreGlobals::print_error_enabled;
-    ERR_PRINT_OFF;
-    const Thread::ID wrong_owner_id = wrong_owner_thread.start(_streaming_pipeline_wrong_owner_upload, &wrong_owner);
-    if (wrong_owner_id != Thread::UNASSIGNED_ID) {
-        wrong_owner_thread.wait_to_finish();
-    }
-    CoreGlobals::print_error_enabled = print_errors_before_wrong_owner;
-    CHECK(wrong_owner_id != Thread::UNASSIGNED_ID);
-    if (wrong_owner_id == Thread::UNASSIGNED_ID) {
-        FAIL("Owner-thread fixture could not start the wrong-owner thread");
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-    CHECK(wrong_owner.result == ERR_UNAVAILABLE);
-    CHECK(bool(pipeline->get_streaming_stats().get("upload_pending", false)));
-    CHECK(bool(pipeline->get_streaming_stats().get("is_streaming", false)));
-    CHECK(stream->get_stats().buffer_switches == switches_before_wrong_owner);
-
-    const auto initial_drain = TestGaussianSplatting::gs_pump_until([&]() {
-        Thread::yield();
-        CHECK(pipeline->process_uploads() == OK);
-        Dictionary stats = pipeline->get_streaming_stats();
-        return !bool(stats["is_streaming"]);
-    });
-    const bool drained = initial_drain.ready();
-    CHECK(drained);
-    if (!drained) {
-        FAIL("Position-mutation worker did not finish its initial upload ", initial_drain.describe());
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-    stream->wait_for_all_uploads();
-    CHECK_FALSE(bool(pipeline->get_streaming_stats().get("upload_pending", true)));
-    CHECK(_packed_buffer_matches_position_pattern(rd, stream->get_current_gpu_buffer(), pattern_a));
-
-    retire_consumed_frame();
-    data->set_positions(pattern_b);
-    pipeline->set_lod_level(1);
-    const auto failed_upload_prepared = prepare_snapshot(splat_count);
-    if (!failed_upload_prepared.ready()) {
-        FAIL("GPU-failure fixture did not prepare its upload ", failed_upload_prepared.describe());
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-    // The real RD forbids buffer_update during an active compute list. The
-    // synchronous stream must propagate that error rather than publish READY.
-    const RenderingDevice::ComputeListID compute_list = rd->compute_list_begin();
-    if (compute_list == RenderingDevice::INVALID_ID) {
-        FAIL("GPU-failure fixture could not begin its compute list");
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-    const bool print_errors_before_upload_failure = CoreGlobals::print_error_enabled;
-    ERR_PRINT_OFF;
-    const Error failed_upload = pipeline->process_uploads();
-    CoreGlobals::print_error_enabled = print_errors_before_upload_failure;
-    rd->compute_list_end();
-    CHECK(failed_upload == ERR_INVALID_PARAMETER);
-    CHECK_FALSE(bool(pipeline->get_streaming_stats().get("upload_pending", true)));
-    CHECK(int(pipeline->get_streaming_stats().get("last_upload_error", int(OK))) == int(ERR_INVALID_PARAMETER));
-    CHECK(pipeline->process_uploads() == ERR_INVALID_PARAMETER);
-    CHECK_FALSE(pipeline->get_current_buffer().is_valid());
-    CHECK_FALSE(pipeline->get_current_buffer().is_valid());
-
-    auto drain_owner = [&]() {
-        return TestGaussianSplatting::gs_pump_until([&]() {
-            Thread::yield();
-            CHECK(pipeline->process_uploads() == OK);
-            return !bool(pipeline->get_streaming_stats().get("is_streaming", true));
-        });
-    };
-    pipeline->set_lod_level(2);
-    const auto recovery_prepared = prepare_snapshot(splat_count);
-    if (!recovery_prepared.ready()) {
-        FAIL("GPU recovery did not prepare a fresh upload ", recovery_prepared.describe());
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-    const auto recovery_drained = drain_owner();
-    if (!recovery_drained.ready()) {
-        FAIL("GPU recovery did not finish its upload ", recovery_drained.describe());
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-    stream->wait_for_all_uploads();
-    CHECK(int(pipeline->get_streaming_stats().get("last_upload_error", int(ERR_UNCONFIGURED))) == int(OK));
-    CHECK(_packed_buffer_matches_position_pattern(rd, pipeline->get_current_buffer(), pattern_b));
-
-    retire_consumed_frame();
-    data->set_positions(pattern_a);
-    pipeline->set_lod_level(3);
-    const auto older_positive = prepare_snapshot(splat_count);
-    if (!older_positive.ready()) {
-        FAIL("Zero-range fixture did not prepare its older positive upload ", older_positive.describe());
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-    pipeline->update_visible_range(0, 0);
-    const auto empty_prepared = prepare_snapshot(0);
-    if (!empty_prepared.ready()) {
-        FAIL("Zero range did not replace the older pending snapshot ", empty_prepared.describe());
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-    const auto empty_drained = drain_owner();
-    if (!empty_drained.ready()) {
-        FAIL("Zero range did not retire its pending upload ", empty_drained.describe());
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-    CHECK_FALSE(bool(pipeline->get_streaming_stats().get("upload_pending", true)));
-    CHECK_FALSE(bool(pipeline->get_streaming_stats().get("upload_in_progress", true)));
-    CHECK_FALSE(pipeline->get_current_buffer().is_valid());
-
-    pipeline->update_visible_range(0, splat_count);
-    const auto restored_prepared = prepare_snapshot(splat_count);
-    if (!restored_prepared.ready()) {
-        FAIL("Positive range did not prepare after zero range ", restored_prepared.describe());
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-    const auto restored_drained = drain_owner();
-    if (!restored_drained.ready()) {
-        FAIL("Positive range did not upload after zero range ", restored_drained.describe());
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-    stream->wait_for_all_uploads();
-    CHECK(_packed_buffer_matches_position_pattern(rd, pipeline->get_current_buffer(), pattern_a));
-    retire_consumed_frame();
-
-    SnapshotPositionStressContext ctx;
-    ctx.data = data;
-    ctx.pattern_a = &pattern_a;
-    ctx.pattern_b = &pattern_b;
-    ctx.splat_count = splat_count;
-
-    Thread writer_thread;
-    const Thread::ID writer_thread_id = writer_thread.start(_snapshot_position_writer_thread, &ctx);
-    CHECK(writer_thread_id != Thread::UNASSIGNED_ID);
-    if (writer_thread_id == Thread::UNASSIGNED_ID) {
-        pipeline->stop_streaming();
-        pipeline->shutdown();
-        return;
-    }
-
-    constexpr uint32_t iterations = 16;
-    for (uint32_t i = 0; i < iterations; i++) {
-        ctx.writer_begin.post();
-        pipeline->set_lod_level((i % 5) + 1);
-        Thread::yield();
-        ctx.writer_done.wait();
-
-        const auto mutation_drain = TestGaussianSplatting::gs_pump_until([&]() {
-            Thread::yield();
-            CHECK(pipeline->process_uploads() == OK);
-            Dictionary stats = pipeline->get_streaming_stats();
-            return !bool(stats["is_streaming"]);
-        });
-        const bool iteration_drained = mutation_drain.ready();
-        CHECK(iteration_drained);
-        if (!iteration_drained) {
-            FAIL("Position-mutation worker did not drain ", mutation_drain.describe());
-            break;
-        }
-
-        stream->wait_for_all_uploads();
-        RID buffer = stream->get_current_gpu_buffer();
-        CHECK(buffer.is_valid());
-        if (!buffer.is_valid()) {
-            break;
-        }
-
-        const bool matches_a = _packed_buffer_matches_position_pattern(rd, buffer, pattern_a);
-        const bool matches_b = _packed_buffer_matches_position_pattern(rd, buffer, pattern_b);
-        const bool either_matches = matches_a || matches_b;
-        CHECK(either_matches);
-        retire_consumed_frame();
-    }
-
-    ctx.stop.store(true, std::memory_order_release);
-    ctx.writer_begin.post();
-    writer_thread.wait_to_finish();
-
-    CHECK_FALSE(ctx.writer_failed.load(std::memory_order_acquire));
-
-    pipeline->stop_streaming();
-    pipeline->shutdown();
 }
 
 TEST_CASE("[Streaming Pipeline] Chunk snapshot stays coherent under concurrent SH mutations") {
@@ -3857,7 +3013,7 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streame
     CHECK(static_chunks[1].indices[0] == chunk_size);
     CHECK(static_chunks[0].bounds.get_end().x < static_chunks[1].bounds.position.x);
     WorldBackedRendererHarness harness;
-    if (!harness.setup(data, false, static_chunks, true)) {
+    if (!harness.setup(data, false, static_chunks, true, chunk_size)) {
         FAIL("World-backed renderer unavailable: ", harness.failure);
         return;
     }
@@ -3867,6 +3023,11 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streame
         harness.teardown();
         return;
     }
+
+    const auto initial_plan = renderer->build_frame_backend_plan(true);
+    CHECK_FALSE(initial_plan.prefer_resident_backend);
+    CHECK_FALSE(initial_plan.runtime_policy.preserve_source_fidelity);
+    CHECK(initial_plan.runtime_policy.runtime_budget_splats == chunk_size);
 
     // Keep this regression deterministic by disabling Stage-B filters for the baseline.
     renderer->set_frustum_culling(false);
@@ -3893,7 +3054,8 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streame
     render_data.render_buffers = Ref<RenderSceneBuffersRD>();
     const auto streamed_content = TestGaussianSplatting::gs_pump_until([&]() {
         renderer->render_scene_instance(&render_data);
-        return renderer->has_rendered_content() && renderer->get_visible_splat_count() == chunk_size;
+        const bool rendered = renderer->has_rendered_content() && renderer->get_visible_splat_count() == chunk_size;
+        return TestGaussianSplatting::gs_end_real_frame(primary_device) && rendered;
     });
     if (!streamed_content.ready()) {
         FAIL("The non-zero streaming chunk did not become visible ", streamed_content.describe(),
@@ -3902,6 +3064,34 @@ TEST_CASE("[Streaming Pipeline][SceneTree][RequiresGPU] Renderer renders streame
     }
 
     CHECK(renderer->has_rendered_content());
+    CHECK(renderer->get_visible_splat_count() == chunk_size);
+
+    // Raising the draw budget must not discard the real streaming runtime or
+    // its resident atlas merely because a diagnostics proxy had a smaller cap.
+    const Ref<GaussianStreamingSystem> retained_system = renderer->get_streaming_state().current_streaming_system;
+    if (retained_system.is_null()) {
+        FAIL("Rendered chunk has no owning streaming system");
+        return;
+    }
+    const RID retained_atlas = renderer->get_instance_pipeline_buffers().atlas_gaussian_buffer;
+    CHECK(retained_atlas.is_valid());
+    const auto before_growth = renderer->get_monitor_streaming_snapshot();
+    CHECK(int64_t(before_growth.streaming_analytics.get("upload_bytes_total", int64_t(-1))) > 0);
+    renderer->set_max_splats(total_gaussians);
+    const auto grown_plan = renderer->build_frame_backend_plan(true);
+    CHECK(grown_plan.runtime_policy.runtime_budget_splats == total_gaussians);
+    const auto grown = TestGaussianSplatting::gs_pump_until([&]() {
+        renderer->render_scene_instance(&render_data);
+        const bool ready = renderer->has_rendered_content() &&
+                renderer->get_instance_pipeline_buffers().max_visible_splats == total_gaussians;
+        return TestGaussianSplatting::gs_end_real_frame(primary_device) && ready;
+    });
+    if (!grown.ready()) {
+        FAIL("Streaming draw budget did not grow ", grown.describe());
+        return;
+    }
+    CHECK(renderer->get_streaming_state().current_streaming_system == retained_system);
+    CHECK(renderer->get_instance_pipeline_buffers().atlas_gaussian_buffer == retained_atlas);
     CHECK(renderer->get_visible_splat_count() == chunk_size);
 
     harness.teardown();
@@ -4180,24 +3370,59 @@ TEST_CASE("[Streaming Pipeline][RequiresGPU] Reported streaming VRAM total folds
         return;
     }
 
-    Ref<GaussianStreamingSystem> system;
-    system.instantiate();
-    system->initialize_with_device(create_test_gaussian_data(GaussianStreamingSystem::CHUNK_SIZE), rd);
-    if (!system->is_runtime_ready()) {
-        FAIL("Streaming runtime did not become ready on the harness RenderingDevice.");
-        return;
+    SUBCASE("Persistent atlas allocation is included before any upload") {
+        Ref<GaussianStreamingSystem> system;
+        system.instantiate();
+        system->initialize_with_device(create_test_gaussian_data(GaussianStreamingSystem::CHUNK_SIZE), rd);
+        if (!system->is_runtime_ready()) {
+            FAIL("Streaming runtime did not become ready on the harness RenderingDevice.");
+            return;
+        }
+
+        // The persistent storage buffer is allocated at init even before any chunk
+        // payload is uploaded. It is the single largest streaming VRAM allocation,
+        // so the reported total must account for the whole allocation, not just the
+        // (currently zero) loaded payload. Regression guard for the under-count:
+        // pre-fix get_vram_usage() returned only the auxiliary overhead here.
+        const uint32_t persistent_bytes = system->_test_get_persistent_buffer_size();
+        REQUIRE(persistent_bytes > 0u);
+        const uint64_t reported = system->get_vram_usage();
+        CHECK(reported >= uint64_t(persistent_bytes));
+        CHECK(reported > 0u);
     }
 
-    // The persistent storage buffer is allocated at init even before any chunk
-    // payload is uploaded. It is the single largest streaming VRAM allocation,
-    // so the reported total must account for the whole allocation, not just the
-    // (currently zero) loaded payload. Regression guard for the under-count:
-    // pre-fix get_vram_usage() returned only the auxiliary overhead here.
-    const uint32_t persistent_bytes = system->_test_get_persistent_buffer_size();
-    REQUIRE(persistent_bytes > 0u);
-    const uint64_t reported = system->get_vram_usage();
-    CHECK(reported >= uint64_t(persistent_bytes));
-    CHECK(reported > 0u);
+    SUBCASE("Renderer data initialization allocates no diagnostics triple buffer") {
+        const Ref<GaussianData> data = create_test_gaussian_data(GaussianStreamingSystem::CHUNK_SIZE);
+        const Ref<GaussianSplatWorld> world = make_world_resource(data, true);
+        GsTestStreamedWorld streamed(world);
+        if (!streamed.failure.is_empty()) {
+            FAIL("File-backed world fixture failed: ", streamed.failure);
+            return;
+        }
+        Ref<GaussianSplatRenderer> renderer;
+        renderer.instantiate(rd);
+        renderer->initialize();
+        const Ref<RenderDeviceManager> owner = renderer->get_subsystem_state().device_manager;
+        if (!renderer->get_resource_state().gpu_resources_initialized || owner.is_null()) {
+            FAIL("Renderer resources and their owner must initialize on the harness device");
+            return;
+        }
+        const uint32_t owned_before = owner->get_tracked_owned_resource_count();
+        const Error accepted = renderer->set_file_backed_payload_source(streamed.world->get_chunk_payload_source());
+        CHECK(accepted == OK);
+        const auto snapshot = renderer->get_monitor_streaming_snapshot();
+        CHECK(snapshot.has_streaming_system);
+        CHECK(snapshot.runtime_ready);
+        CHECK(snapshot.buffer_capacity_splats > 0);
+        // The actual atlas belongs to GaussianStreamingSystem. The old renderer
+        // path added three GMS-owned buffers to this manager at set-data time.
+        CHECK(owner->get_tracked_owned_resource_count() == owned_before);
+        renderer->set_async_upload_enabled(false);
+        CHECK_FALSE(renderer->get_async_upload_enabled());
+        renderer->set_async_upload_enabled(true);
+        CHECK(renderer->get_async_upload_enabled());
+        renderer.unref();
+    }
 }
 
 // ---------------------------------------------------------------------------

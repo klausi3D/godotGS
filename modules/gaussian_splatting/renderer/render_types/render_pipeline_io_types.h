@@ -125,6 +125,7 @@ struct SortStageOutput {
 	uint32_t sorted_count = 0;
 	uint32_t input_count = 0;
 	float sort_time_ms = 0.0f;
+	bool presort_omitted = false; // #1180, SortStageSummary
 	IndexDomain input_domain = IndexDomain::UNKNOWN;
 	IndexDomain output_domain = IndexDomain::UNKNOWN;
 };
@@ -132,7 +133,6 @@ struct SortStageOutput {
 struct SplatDataSource {
 	static constexpr const char *kSourceNone = "none";
 	static constexpr const char *kSourceUnavailable = "Unavailable";
-	static constexpr const char *kSourceBufferManager = "GPUBufferManager";
 	static constexpr const char *kSourceStreaming = "StreamingGPU";
 	static constexpr const char *kSourceResidentInstance = "ResidentInstanceAtlas";
 	static constexpr const char *kSourceCpuData = "gaussian_data";

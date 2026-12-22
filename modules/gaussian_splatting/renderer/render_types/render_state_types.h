@@ -22,7 +22,6 @@
 #include "../../core/gaussian_splat_manager.h"
 #include "../../core/gaussian_streaming.h"
 #include "../gaussian_gpu_layout.h"
-#include "../gpu_memory_stream.h"
 #include <cstdint>
 
 class IGPUSorter;
@@ -69,13 +68,15 @@ struct CullStageOutput {
 struct SortStageSummary {
 	uint32_t sorted_count = 0;
 	float sort_time_ms = 0.0f;
+	bool presort_omitted = false; // #1180: the stage ran without its depth pre-sort; sort_time_ms is 0 by design
 	bool did_execute = false;
 	IndexDomain input_domain = IndexDomain::UNKNOWN;
 	IndexDomain output_domain = IndexDomain::UNKNOWN;
 };
 
 struct StreamingState {
-	Ref<GaussianMemoryStream> memory_stream;
+	// Compatibility setting: the production upload pipeline does not use this flag.
+	bool async_upload_enabled = true;
 	Ref<GaussianStreamingSystem> current_streaming_system;
 	uint32_t streaming_gpu_splat_count = 0;
 	ObjectID registered_gaussian_data_id = ObjectID();

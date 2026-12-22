@@ -24,16 +24,21 @@ const K_DC := 0.28209479177387814
 
 const CAMERA_BASE := Vector3(0.0, 1.8, 2.0)
 const CAMERA_TARGET := Vector3(0.0, 1.4, -10.0)
+# How far the camera sways from CAMERA_BASE, in x and y.
+const CAMERA_SWAY := Vector2(0.6, 0.15)
 
 const FENCE_Z := -12.0
 const FENCE_X := Vector2(-5.6, 5.8)
 const FENCE_Y := Vector2(0.4, 3.2)
 const FENCE_COLOR := Color(0.9, 0.1, 0.1)
+const FENCE_SIGMA := 0.07
 const CARD_HALF := 0.4
 const CARD_Y := 1.8
 const SLOT_WIDTH := 0.6
 # Probe rays aim this far either side of a slot edge (ADR 9.3 A4 geometry).
 const PROBE_OFFSET := 0.2
+# The world-only reference looks at the fence this far above its card.
+const WORLD_REF_RISE := 0.5
 const CARD_Z_AMPLITUDE := 0.4
 const CARD_COLOR := Color(0.1, 0.35, 1.0)
 
@@ -84,6 +89,11 @@ const TRACER_COLOR := Color(1.0, 1.0, 1.0)
 const TRACERS := 16
 const TRACER_RING_RADIUS := 0.55
 const TRACER_SCALE := 0.022
+# A ray this close to a tracer's centre meets its visible footprint (3 sigma plus the raster's dilation).
+const TRACER_FOOTPRINT := 0.1
+# Ball 0 has an asset of its own: the balls' body with a higher tracer ring (pick_ring_height).
+const PICK_ASSET := 4
+const ASSET_COUNT := 5
 
 
 static func dc(c: Color) -> PackedFloat32Array:
@@ -97,6 +107,23 @@ static func card_centers() -> Array:
 	for k in range(8):
 		out.append(-4.2 + 1.2 * k)
 	return out
+
+
+# How far right of the slot edge A4's object reference of card k aims.
+#
+# Behind the fence the card is seen past the slot edge, and the parallax pulls the ray towards that edge by up to
+# (distance of the card from the camera's far side) * 0.4 / 14.4: nothing for the left cards, 13.9 cm for card 7.
+# With PROBE_OFFSET its ray passed 6.1 cm from the edge, inside the fence's splats (sigma 7 cm), and read the fence's
+# red: both references had one colour and the probe tested nothing in 46 of 600 frames. Card 7 therefore aims so that
+# its ray always keeps two fence sigmas from the edge (14 cm, within the 9 to 29 cm the other cards have). 12 cm remain
+# to the card's own edge, over three of its sigmas. The pixel under test stays where it was.
+static func object_ref_offset(k: int) -> float:
+	if k != 7:
+		return PROBE_OFFSET
+	var eye_x := CAMERA_BASE.x - CAMERA_SWAY.x
+	var to_fence := CAMERA_BASE.z - FENCE_Z
+	var at_fence: float = card_centers()[k] + 2.0 * FENCE_SIGMA - eye_x
+	return eye_x + at_fence * (to_fence + CARD_Z_AMPLITUDE) / to_fence - card_centers()[k]
 
 
 static func _in_slot(x: float) -> bool:
@@ -183,7 +210,7 @@ static func build_world() -> Dictionary:
 				var x := FENCE_X.x + step * (ix + 0.5)
 				if _in_slot(x):
 					continue
-				b.add(Vector3(x, FENCE_Y.x + step * (iy + 0.5), FENCE_Z + layer), Vector3(0.07, 0.07, 0.01), FENCE_COLOR, 0.97, zero)
+				b.add(Vector3(x, FENCE_Y.x + step * (iy + 0.5), FENCE_Z + layer), Vector3(FENCE_SIGMA, FENCE_SIGMA, 0.01), FENCE_COLOR, 0.97, zero)
 				n += 1
 	counts["fence"] = n
 	# 4. Foliage slab (C1-C3 occluder), three layers deep.
@@ -220,15 +247,38 @@ static func build_world() -> Dictionary:
 # Objects
 
 
-static func _tracer_locals(top: float) -> Array:
+# The height of the tracer ring's centre over an asset whose highest splat is at `top`. The harness's occlusion test uses the same.
+static func tracer_ring_height(top: float) -> float:
+	return top + 0.6
+
+
+# The ring of ball 0, which crosses in front of the fence: high enough that no ray of A4 ever meets a tracer.
+#
+# The highest of those rays goes from the camera's highest point to the world reference above the cards. It crosses
+# ball 0's path at y = 2.59; the rays to the cards themselves stay below 1.83. The ring's lowest tracer keeps its
+# footprint and 5 cm more above that. At the other assets' height the ring hid probes behind it.
+static func pick_ring_height() -> float:
+	var eye_y := CAMERA_BASE.y + CAMERA_SWAY.y
+	var world_ref_y := CARD_Y + CARD_HALF + WORLD_REF_RISE
+	var along := (CAMERA_BASE.z - PICK_PATH_CENTER.z) / (CAMERA_BASE.z - FENCE_Z)
+	return lerpf(eye_y, world_ref_y, along) + TRACER_FOOTPRINT + 0.05 + TRACER_RING_RADIUS - PICK_PATH_CENTER.y
+
+
+# The asset of instance i (see object_transform).
+static func asset_index(i: int) -> int:
+	return PICK_ASSET if i == PICK_TARGET_INDEX else i / 8
+
+
+static func _tracer_locals(ring_height: float) -> Array:
 	var out := []
 	for i in range(TRACERS):
 		var a := TAU * float(i) / TRACERS
-		out.append(Vector3(TRACER_RING_RADIUS * cos(a), top + 0.6 + TRACER_RING_RADIUS * sin(a), 0.0))
+		out.append(Vector3(TRACER_RING_RADIUS * cos(a), ring_height + TRACER_RING_RADIUS * sin(a), 0.0))
 	return out
 
 
-static func build_asset(kind: int) -> Dictionary:
+static func build_asset(index: int) -> Dictionary:
+	var kind := 1 if index == PICK_ASSET else index
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED * 31 + kind
 	var p := PackedFloat32Array()
@@ -277,7 +327,8 @@ static func build_asset(kind: int) -> Dictionary:
 		r.append_array(PackedFloat32Array([0.0, 0.0, 0.0, 1.0]))
 		d.append_array(body)
 		o.append(6.0)
-	var tracers := _tracer_locals(hi.y)
+	var ring_height := pick_ring_height() if index == PICK_ASSET else tracer_ring_height(hi.y)
+	var tracers := _tracer_locals(ring_height)
 	var white := dc(TRACER_COLOR)
 	for t in tracers:
 		var tv: Vector3 = t
@@ -294,8 +345,8 @@ static func build_asset(kind: int) -> Dictionary:
 	asset.set_sh_dc_coefficients(d)
 	asset.set_opacity_logits(o)
 	var margin := 0.1
-	return {"asset": asset, "name": ASSET_NAMES[kind], "body_aabb": AABB(lo - Vector3.ONE * margin, hi - lo + Vector3.ONE * 2.0 * margin),
-			"body_radius": (hi - lo).length() * 0.5 + margin, "body_center": (lo + hi) * 0.5, "tracers": tracers,
+	return {"asset": asset, "name": "pick_ball" if index == PICK_ASSET else ASSET_NAMES[kind], "body_aabb": AABB(lo - Vector3.ONE * margin, hi - lo + Vector3.ONE * 2.0 * margin),
+			"body_radius": (hi - lo).length() * 0.5 + margin, "body_center": (lo + hi) * 0.5, "tracers": tracers, "ring_center": Vector3(0.0, ring_height, 0.0),
 			"splats": pts.size() + tracers.size(),
 			# The generated splats themselves, for CPU references (every rotation is the identity).
 			"positions": p, "scales": s, "opacity_logits": o,
@@ -339,7 +390,7 @@ static func object_transform(i: int, t: float) -> Transform3D:
 
 
 static func camera_transform(t: float) -> Transform3D:
-	var p := CAMERA_BASE + Vector3(0.6 * sin(TAU * t / 10.0), 0.15 * sin(TAU * t / 7.0), 0.0)
+	var p := CAMERA_BASE + Vector3(CAMERA_SWAY.x * sin(TAU * t / 10.0), CAMERA_SWAY.y * sin(TAU * t / 7.0), 0.0)
 	return Transform3D(Basis(), p).looking_at(CAMERA_TARGET, Vector3.UP)
 
 

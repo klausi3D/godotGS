@@ -27,6 +27,76 @@ static FrameRecord active_record() {
 	return r;
 }
 
+TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] resize retains complete object rows including non-casting splats") {
+	gs_hlod_bundle::InstanceRegion region;
+	gs_hlod_bundle::InstanceAsset asset;
+	asset.asset_id = 42;
+	asset.chunk_count = region.chunk_count = 2;
+	asset.splat_count = region.records = 5;
+	region.assets.push_back(asset);
+	FrameRecord record;
+	record.object_chunk_base = 31;
+	for (uint32_t row = 0; row < 3; ++row) {
+		record.row_asset_ids.push_back(row ? 42u : gs_hlod_bundle::WORLD_ASSET_ID);
+		record.row_in_list.push_back(1);
+		record.row_casts.push_back(row == 2 ? 0u : 1u);
+	}
+	record.instance_records = 4;
+	record.instance_splats = 5;
+	complete_record(record, 1, 7);
+	CHECK(record.casters() == 12);
+	LocalVector<gs_shadow_refresh::Geometry> chunks;
+	for (uint32_t i = 0; i < 2; ++i) {
+		gs_shadow_refresh::Geometry g;
+		g.splats = 2 + i;
+		g.chunk_key = i;
+		g.payload = 23 + i;
+		chunks.push_back(g);
+	}
+	LocalVector<gs_shadow_refresh::Geometry> geometry;
+	gs_shadow_refresh::Geometry root;
+	root.splats = 7;
+	geometry.push_back(root);
+	LocalVector<DrawnNodeGPU> draws;
+	draws.push_back(gs_hlod_gpu::make_drawn_node(0, 0, Vector3()));
+	// One asset shared by two rows. Admission order need not be row order.
+	for (uint32_t row : { 2u, 1u }) {
+		gs_hlod_bundle::append_instance_draws(region, 31, row, 0, Vector3(row, 2, 3), draws);
+		for (const auto &chunk : chunks) { geometry.push_back(chunk); }
+	}
+	gs_shadow_refresh::PublishedContent content;
+	content.publish(record, draws.ptr(), geometry);
+	Vector<DrawnNodeGPU> entries;
+	entries.resize(5);
+	const auto stage = [&](uint32_t p_capacity) {
+		return gs_shadow_refresh::stage_resize_draws(record, content, region, chunks, 31, 7, p_capacity, entries);
+	};
+	CHECK(stage(17));
+	CHECK(memcmp(entries.ptr(), draws.ptr(), 5 * sizeof(DrawnNodeGPU)) == 0);
+	CHECK_FALSE(stage(16)); // Caster count alone would admit 12.
+	chunks[1].payload++;
+	CHECK_FALSE(stage(17));
+	chunks[1].payload--;
+	record.row_asset_ids[1] = 43;
+	CHECK_FALSE(stage(17));
+	record.row_asset_ids[1] = 42;
+	content.gpu_draws[2].chunk_id--;
+	CHECK_FALSE(stage(17));
+	content.gpu_draws[2].chunk_id++;
+	content.gpu_draws[2].instance_id = 1;
+	CHECK_FALSE(stage(17)); // Wrong row in a full-length range.
+	content.gpu_draws[1].instance_id = 1;
+	CHECK_FALSE(stage(17)); // Row 1 twice, row 2 missing.
+	content.gpu_draws[1].instance_id = content.gpu_draws[2].instance_id = 2;
+	CHECK(stage(17));
+	record.instance_records--;
+	record.draw_count--;
+	content.gpu_draws.resize(4);
+	content.draws.resize(4);
+	content.geometry.resize(4);
+	CHECK_FALSE(stage(17)); // Incomplete last asset.
+}
+
 TEST_CASE("[GaussianSplatting][HLOD][ShadowCasters] current rows keep previous list identity and refuse count key or asset changes") {
 	// P3: compile-error RED before current_rows_refusal/FrameRecord identity fields exist.
 	gs_hlod_bundle::Rows rows;

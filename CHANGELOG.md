@@ -37,6 +37,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   GSQ input; GSQ input gives the same bytes as before. Inputs that stay refused have their own keys. A file whose
   splats are not in spatial order, which is usual for trained captures, is first written once as a sorted copy into
   the scratch directory instead of being read once per tile; docs/features/large-worlds.md has the disk it needs.
+- **Removed: `GaussianMemoryStream`, `StreamingPipeline` and `GPUBufferManager`** (#1763). No product code created these
+  script classes; chunk uploads go through the streaming system's upload pipeline and the persistent atlas, and sort
+  buffers belong to the sorting pipeline. Also removed: `GaussianStreamingSystem.attach_memory_stream()` and
+  `GaussianStreamingSystem.get_task_debug_state()`. Alpha API, removed without deprecation
+  (docs/development/api-stability.md). The `gaussian_splatting/memory_stream_*` performance monitors stay registered: `memory_stream_total_bytes_uploaded_mb` reports
+  the real upload figure and the other eight return `-1` (unavailable). The renderer's deferred RID-free queue moved
+  unchanged to `renderer/deferred_deletion_queue.h`.
+- **Distant scans are no longer too bright and coarse** (#1737). New default: the opacity compensation for the 0.3 px²
+  screen-space widening now applies to every scan, not only to assets recorded as trained with antialiasing. Worlds with
+  merged HLOD levels are left out (#1741), and shadows do not change. `rendering/gaussian_splatting/rasterization/antialiasing_compensation`
+  is now an enum: Automatic (`0`, default), Always (`1`), Off (`2`). Older project files stay readable: `true` means Always,
+  which draws as before; `false` and a missing value mean Automatic, **which changes the image of scans seen from far away**.
+  Off restores the earlier image. `GaussianSplatNode3D.rendering/antialiasing_compensation` still overrides it per node.
+  See docs/features/large-worlds.md.
 - **The world importer can write a paged V4 package** (N1b, #1549). New import option `hlod/output_format`. Its default,
   Streamable Copy, keeps the import of format version 7 unchanged, so no format-version bump. Paged V4 Package loads the
   source, bakes its tree and writes a paged package, which takes the HLOD route; the import metadata reads `output_format`
@@ -165,6 +179,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A hidden `GaussianSplatWorld3D` (its own `visible`, or a hidden parent) was still drawn when visible splat nodes shared its renderer. On the HLOD route it now draws and casts nothing while hidden, and shows again without rebuilding its bundle. Render stats `hlod_world_hidden` and `hlod_world_hidden_frames` report it. While hidden, the world keeps its bundle, its atlas pages and its splat reserve in VRAM. A streamed world stops streaming, and staged edits wait until the world is shown again (#1719).
+- Splats vanished when the camera's view angle was below 28 degrees on either axis (zoom, scopes, narrow portrait windows). They are drawn now, and a perspective view that is refused for its focal length says so once (#1745).
 - Duplicated mike version/alias in docs deploy workflow
 - GDScript const compatibility in benchmark scripts
 - Missing `ColorGradingResource` include and `batches_completed` getter
