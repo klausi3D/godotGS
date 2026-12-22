@@ -10,7 +10,10 @@
 #include "../../io/gs_payload_page_store.h"
 #include "../device_vram_ledger.h"
 #include "../hlod_budget_classes.h"
+#include "../hlod_view_texture_costs.h"
+#include "../hlod_route_clock.h"
 #include "../hlod_route_exit.h"
+#include "../hlod_route_policy.h"
 #include "../hlod_node_streamer.h"
 #include "../hlod_cut_telemetry.h"
 #include "../hlod_world_instances.h"
@@ -34,7 +37,7 @@
 #include "../gaussian_gpu_layout.h"
 #include "../gs_region_override_buffer.h"
 #include "render_pipeline_io_types.h"
-#include "../gpu_buffer_manager.h"
+#include "../deferred_deletion_queue.h"
 #include "../gpu_performance_monitor.h"
 #include <atomic>
 #include <cstdint>
@@ -135,6 +138,12 @@ struct ResourceState {
     uint64_t hlod_world_absent_frames = 0;
     uint64_t hlod_world_absent_frame = UINT64_MAX;
     uint64_t hlod_main_view_sequence = 0;
+    // #1719: the world node is hidden in the tree (GaussianSplatSceneDirector::is_hlod_world_visible_for_renderer), latched by
+    // the last main view that reached prepare_hlod_frame. Such a view draws and casts no world record and keeps the
+    // prepared bundle; its light views cut no world. Main views of a hidden world are counted (render stat
+    // hlod_world_hidden_frames), never as hlod_world_absent_frames. Render thread.
+    bool hlod_world_hidden = false;
+    uint64_t hlod_world_hidden_frames = 0;
     // #1313 (GS-COMBINED-1 A1-A3): the per-source counters of the last main view that reached the HLOD route, read from the
     // draw list it uploaded (renderer/hlod_source_counters.h). Published only while their sequence is the latest main view's.
     gs_hlod_sources::ViewCounters hlod_view_counters;
@@ -151,18 +160,23 @@ struct ResourceState {
     // view. Published only once a drop-signal readback has completed (a zero without one is not evidence). Render thread.
     uint64_t silent_truncation_frames = 0;
     uint64_t truncation_signal_total = 0;
-    // PR-11a-3c1: the object admission at registration (renderer/hlod_budget_classes.h). The refused director asset ids, the
-    // director asset generation they were refused at, and the frame from which they are tried again (review M2: a refusal is
-    // not held for the whole generation; it waits out the device's deferred frees, then backs off: hlod_admission_backoff_frames
-    // doubles on each refusal of a retry, up to HLOD_ADMISSION_BACKOFF_MAX_FRAMES, and resets when an admission succeeds).
+    // PR-11a-3c1: the object admission at registration (renderer/hlod_budget_classes.h). The refused director asset ids and
+    // their retry series (hlod_route_policy.h), whose fingerprint is the director asset generation alone. Review M2: a refusal
+    // is not held for the whole generation; it waits out the device's deferred frees, then backs off.
     // Admissions refused (cumulative), the last one's key and the admission's CPU time (last, max). Render thread, except the
     // refused instance keys (hlod_instance_admission_refused_keys), which get_hlod_instance_refusal() reads under
     // hlod_instance_refusal_mutex.
     LocalVector<uint64_t> hlod_admission_refused_assets;
-    uint64_t hlod_admission_refused_generation = 0;
-    uint64_t hlod_admission_retry_frame = 0;
-    uint32_t hlod_admission_backoff_frames = 0;
-    bool hlod_admission_refusal_holding = false; // Cleared at a publication once hlod_admission_retry_frame is reached.
+    gs_hlod_route_policy::RetrySeries hlod_admission_retry;
+#ifdef TESTS_ENABLED
+    // The names the route's tests read: references into the series, no state of their own.
+    const gs_hlod_route_clock::RouteAttempt &hlod_admission_retry_at = hlod_admission_retry.due();
+    const uint32_t &hlod_admission_backoff_frames = hlod_admission_retry.wait_length();
+    struct HlodSeriesWaiting {
+        const gs_hlod_route_policy::RetrySeries &series;
+        operator bool() const { return series.waiting(); }
+    } hlod_admission_refusal_holding{ hlod_admission_retry };
+#endif
     uint64_t hlod_object_admission_refusals = 0;
     String hlod_last_object_admission_refusal;
     uint64_t hlod_object_admission_usec_last = 0;
@@ -174,10 +188,19 @@ struct ResourceState {
     // Declared order: the page store before the streamer, so destruction drains workers before the store.
     struct HlodPendingCandidate {
         bool active = false;
+        gs_hlod_route_clock::ServerFrame resize_frame;
+        uint64_t resize_build = 0;
+        bool resize_root = false;
+        bool resize_shrink = false;
+        bool resize_drawn = false;
+        uint64_t resize_reserve = UINT64_MAX;
         HlodBundle relative;
         bool streaming = false;
         uint32_t stream_records = 0;
         uint64_t stream_atlas_bytes = 0;
+        uint64_t pool_reserve = UINT64_MAX;
+        uint64_t pool_reserve_g = 0;
+        uint64_t pool_pixels = 0;
         uint8_t stream_atlas_bound = 0;
         std::unique_ptr<PayloadPageStore> page_store;
         Ref<HlodNodeStreamer> streamer;
@@ -200,13 +223,31 @@ struct ResourceState {
         uint32_t scale_bits = 0;
         bool quantize_scales = false;
         LocalVector<uint64_t> assets;
-        uint64_t start_usec = 0;
-        uint32_t frames = 0;
+        gs_hlod_route_clock::WallTime start_usec;
+        uint32_t frames = 0; // Polls so far, at most one per publication attempt.
         String rebuild_reason; // hlod_pending_rebuild_reason of the frame that built it (hlod_last_rebuild_reason at its commit).
-        uint64_t polled_frame = UINT64_MAX;
+        gs_hlod_route_clock::RouteAttempt polled_at;
         bool test_held = false; // TESTS_ENABLED: its streamer's workers are held (hlod_test_hold_candidate_workers).
     };
     HlodPendingCandidate hlod_pending_candidate;
+    // During a streamed resize a camera can render into the existing grid
+    // while the requested grid and the old atlas cannot coexist. The full
+    // destination is always composited anew, never taken from frame history.
+    struct HlodResize {
+        uint64_t viewport = 0;
+        Vector2i raster;
+        // A failed attempt beside this pool gets one retry for retiring
+        // bytes. A repeated failure uses ordinary admission on this view.
+        gs_hlod_route_clock::DeviceFrame retry;
+        Vector2i release_first;
+        bool eligible = false;
+        bool shrink_pool = false;
+        bool composite = false;
+        uint64_t scaled_frames = 0;
+        uint64_t roots = 0;
+        uint64_t shadow_transfers = 0;
+        uint64_t cancelled = 0;
+    } hlod_resize;
     // Pending candidates committed after their root became resident (hlod_candidate_root_primes), cancelled before
     // (hlod_candidate_root_prime_failures), and how long the last / longest one waited (frames and wall time).
     uint64_t hlod_candidate_root_primes = 0;
@@ -293,7 +334,7 @@ struct ResourceState {
     // frame of that build (render stats hlod_last_rebuild_reason / hlod_last_rebuild_frame). Render thread.
     String hlod_pending_rebuild_reason;
     String hlod_last_rebuild_reason;
-    uint64_t hlod_last_rebuild_frame = 0;
+    gs_hlod_route_clock::RendererFrame hlod_last_rebuild_frame{ 0 };
     uint64_t hlod_tail_warned_snapshot = 0, hlod_tail_warned_asset_generation = 0;
     uint64_t hlod_root_dropped_frames = 0;
     uint64_t hlod_cpu_cut_usec = 0;
@@ -326,7 +367,7 @@ struct ResourceState {
     mutable uint64_t hlod_route_measure_usec_max = 0;
     // Review P-m2: the measurement's cost per frame (sum and calls of the frame in progress; the last completed frame's
     // published), and review K-m4: the device the ledger counts for (a device change clears it).
-    mutable uint64_t hlod_route_measure_frame = UINT64_MAX;
+    mutable gs_hlod_route_clock::DeviceFrame hlod_route_measure_frame;
     mutable uint64_t hlod_route_measure_frame_usec = 0;
     mutable uint64_t hlod_route_measure_frame_calls = 0;
     mutable uint64_t hlod_route_measure_prev_frame_usec = 0;
@@ -363,17 +404,17 @@ struct ResourceState {
     String hlod_budget_change_last_refusal;
     uint64_t hlod_budget_change_refusals = 0;
     uint64_t hlod_budget_readmissions = 0;
-    // The emergency brake's backoff and latch (P-M6): the cause and switches of the last brake, its streak, the publication
-    // attempt of the next candidate attempt (hlod_brake_latch_attempts counts the publications that reach the latch: a skipped
-    // renderer frame does not advance frame_counter), and what releases the latch early (snapshot, G, view, objects).
+    // The emergency brake's backoff (P-M6): the cause and switches of the last brake, and its retry series
+    // (hlod_route_policy.h), whose fingerprint is the snapshot, G, the requested view and the objects.
     gs_hlod_route_exit::BrakeCause hlod_last_brake_cause = gs_hlod_route_exit::BrakeCause::COUNT;
     bool hlod_last_brake_allow_hold = true;
     bool hlod_last_brake_allow_objects_only = true;
-    gs_hlod_route_exit::BrakeCause hlod_brake_latch_cause = gs_hlod_route_exit::BrakeCause::COUNT;
-    uint32_t hlod_brake_latch_streak = 0;
-    uint64_t hlod_brake_latch_next_frame = 0;
-    uint64_t hlod_brake_latch_key = 0;
-    uint64_t hlod_brake_latch_attempts = 0;
+    gs_hlod_route_policy::RetrySeries hlod_brake_retry;
+#ifdef TESTS_ENABLED
+    const uint32_t &hlod_brake_latch_streak = hlod_brake_retry.streak(); // The name the route's tests read.
+#endif
+    // The publication attempts of this route: the clock of every wait above and of the pending candidate's poll.
+    gs_hlod_route_clock::RouteClock hlod_route_clock;
     uint64_t hlod_brake_retry_skipped_frames = 0;
     uint64_t hlod_brake_retry_attempts = 0;
     // Review S1 (PR #1677): publication attempts that ran a candidate attempt (past the hold and the backoff wait), latch key
@@ -405,27 +446,56 @@ struct ResourceState {
     // hlod_frame_over_budget_growth_bytes.
     uint64_t hlod_view_growth_bytes = 0;
     uint64_t hlod_frame_over_budget_growth_bytes = 0;
+    // #1716: what the requested view still allocates after this attempt's pool is built (hlod_view_need), computed at every
+    // attempt from what is allocated then, so it outlives neither the view nor a release. Nonzero during the attempt only.
+    uint64_t hlod_attempt_view_need_bytes = 0;
     uint64_t hlod_view_growth_repriced_frames = 0; // Re-pricings for a view's grid growth (of hlod_frame_over_budget_repriced_frames).
     // The streamed pool's reserve a re-pricing measured (G minus it is the pool's share), and the G it applies under.
     uint64_t hlod_repriced_reserve_bytes = UINT64_MAX;
     uint64_t hlod_repriced_reserve_g = 0;
     // Review H1 (PR #1677 round 1): a re-priced pool is priced against G minus all the route's bytes, the bundle it released
     // (retiring) included, so it is small. Once that retire window has passed (the RenderingDevice frame index of the re-pricing
-    // plus its frame delay), one rebuild beside it refines the pool when that frees more than 5 % of G. UINT64_MAX: none pending.
-    uint64_t hlod_repriced_refine_frame = UINT64_MAX;
+    // plus its frame delay), one rebuild can refine the provisional pool. Unset: none pending.
+    gs_hlod_route_clock::DeviceFrame hlod_repriced_refine_frame;
+    // #1716: the first pool built after a re-pricing may be refined once (open from the re-pricing to that pool), and what still
+    // retired when it was built: bytes the pool did without, free a few frames later.
+    bool hlod_repriced_refine_open = false;
+    uint64_t hlod_repriced_refine_retiring_bytes = 0;
     uint64_t hlod_repriced_refines = 0; // Refinement rebuilds started (render stats hlod_repriced_refines).
+    // A refinement whose price gives no larger pool builds nothing and waits this many device frames (0: not postponed yet).
+    uint32_t hlod_repriced_refine_wait = 0;
+    uint64_t hlod_repriced_refines_postponed = 0;
     uint64_t hlod_repriced_root_prime_usec_last = 0, hlod_repriced_root_prime_usec_max = 0; // Review P-M1: the synchronous root's cost.
+    gs_hlod_budget::ViewTextureLayout hlod_requested_layout;
+    gs_hlod_budget::ViewTextureLayout hlod_previous_single_view_layout;
+    bool hlod_single_view_this_frame = false;
+    gs_hlod_budget::ViewTextureCosts hlod_view_texture_costs;
     Vector2i hlod_requested_view_size; // Review P-H2: the size the last provisioned frame asked for (a backoff latch key).
     // Review H2 (PR #1677 round 1, scope): F prices one route view. A second view of another size provisioned in the same
     // RenderingServer frame (the compositor's frame number) is counted (render stats hlod_route_multi_view_frames) and warned once
     // by name; multi-view pricing is a follow-up.
-    uint64_t hlod_requested_view_server_frame = UINT64_MAX;
+    gs_hlod_route_clock::ServerFrame hlod_requested_view_server_frame;
     uint64_t hlod_route_multi_view_frames = 0;
+    gs_hlod_route_clock::ServerFrame hlod_two_view_sizes_frame; // The last server frame that asked for two sizes.
+    // The smallest pool of this world (the root's pages) with the objects it holds now, without the fixed scratch, and the
+    // splat capacity it was priced for (hlod_note_root_pool): whether a view fits next to it is then known before a pool is given up for the view.
+    uint64_t hlod_root_pool_world = 0, hlod_root_pool_bytes = 0, hlod_root_pool_atlas_bytes = 0;
+    uint32_t hlod_root_pool_capacity = 0;
+    uint64_t hlod_view_growth_refused_frames = 0; // Growths not re-priced for: the root does not fit next to that view.
+    // #1716: the largest view asked for in that server frame and in the one before it (zero: none). A pool is priced for it too,
+    // so that a second, smaller view of the same frame does not spend the larger one's room.
+    Vector2i hlod_largest_view_size, hlod_largest_view_size_before;
+    // #1716: attempts that refused the view by calculation alone (hlod_view_size_memory_limit): the root fits G, the root next to
+    // what this view still allocates does not, and no object would draw. No brake, so no backoff: the next attempt calculates
+    // again. With the CPU time of the whole attempt.
+    uint64_t hlod_view_need_refusals = 0;
+    uint64_t hlod_view_need_refusal_usec_last = 0, hlod_view_need_refusal_usec_max = 0, hlod_view_need_refusal_usec_total = 0;
+    uint64_t hlod_scratch_sizes_released = 0; // Compositor scratch textures released because no view uses their size any more.
     // Lane G (audit A2-3): the last publication attempt held the frame for FRAME_OVER_BUDGET. Read by the main view
     // (prepare_hlod_frame) and the light views (hlod_light_view_physical_budget) of the frame that publication drew; reset by
     // the next attempt. A flag of the attempt, not a stored clock value: the light views compared one with another clock.
     bool hlod_frame_over_budget_held = false;
-    // The streamed pool's reserve G - W as last applied, and the G it was applied under (two-sided hysteresis, P-M8).
+    // The streamed pool's reserve G - W as last applied, and the G it was applied under.
     uint64_t hlod_pool_reserve_bytes = UINT64_MAX;
     uint64_t hlod_pool_reserve_g = 0;
     uint64_t hlod_pool_reserve_view_pixels = 0; // Review P-L3: the view pixels of the classes the reserve was applied with.
@@ -555,6 +625,13 @@ struct ResourceState {
     // estimate grew it (cumulative). A stationary view with unchanged content grows it at most once.
     gs_hlod_bundle::OverlapWorldNeed hlod_overlap_world_need;
     uint32_t hlod_overlap_capacity_records = 0;
+    // Last streamed view, before the 80% selection factor. -1 without
+    // both a world and an admission under this frame's route limit.
+    int64_t hlod_world_overlap_target_records = -1; // Legacy comparison: refinement limit or admitted R_F.
+    int64_t hlod_world_overlap_refinement_limit = -1; // Zero means demand-driven, with no optional limit.
+    int64_t hlod_world_overlap_seed_records = -1;
+    int64_t hlod_world_overlap_admitted_records = -1;
+    double hlod_world_overlap_budget_records = -1.0;
     uint64_t hlod_instance_overlap_growths = 0;
     // #1472: the storage the last world cut asked for because the record cap alone refused a step
     // (gs_hlod_bundle::world_demand_overlap_records; 0: none), the bundle build it belongs to, and how often the route
@@ -565,7 +642,7 @@ struct ResourceState {
     // Codex F3: overlap growths (world demand or objects' estimate) that were attempted and refused by the allocator
     // (pre-flight, sorter build, buffers, grow backoff); the storage stayed as it was. Cumulative. Render thread only.
     uint64_t hlod_overlap_growth_failures = 0;
-    uint64_t hlod_instance_view_frame = 0; // Renderer frame counter of the view these counters describe.
+    gs_hlod_route_clock::RendererFrame hlod_instance_view_frame{ 0 }; // Renderer frame counter of the view these counters describe.
     LocalVector<DrawnNodeGPU> hlod_instance_draws; // Scratch: this view's instance records (also drawn by an idle bundle).
     // Splat shadow casters (#1095, #1163; renderer/hlod_shadow_caster_plan.h). The record names the draw list the last
     // main view uploaded: the world cut plus the admitted objects, or (an idle streamed world) the objects alone. It is
@@ -600,7 +677,7 @@ struct ResourceState {
         uint64_t viewport = 0;
         uint64_t light = 0;
         uint32_t cascade = 0;
-        uint64_t server_frame = UINT64_MAX;
+        gs_hlod_route_clock::ServerFrame server_frame;
         uint64_t bundle_builds = 0;
         uint64_t origin_revision = 0;
         uint64_t draw_generation = 0; // ViewResult::draw_generation: the cut's own generation.
@@ -634,7 +711,7 @@ struct ResourceState {
 #endif
     // Lifetime and last-frame counters of the light views (render stats hlod_light_view_*). Render thread only.
     struct HlodLightViewStats {
-        uint64_t server_frame = UINT64_MAX; // RS frame of the last commit.
+        gs_hlod_route_clock::ServerFrame server_frame; // RS frame of the last commit.
         uint32_t views = 0, ready = 0, loading = 0, refused = 0; // Last commit.
         uint32_t budget_bound = 0; // Last commit: cascades the light's shared caps held coarse.
         uint64_t records = 0, record_splats = 0; // Last commit, summed over its cascades.
@@ -643,6 +720,21 @@ struct ResourceState {
         String last_refusal; // `world refusal:reason` of the last refused cascade.
         LocalVector<uint64_t> cascade_selected_splats; // Last commit, per cascade in cull order.
         LocalVector<uint32_t> cascade_records;
+        struct CascadePlan {
+            uint64_t digest = UINT64_C(14695981039346656037);
+            int64_t target_pages = -1, reserve_pages = -1, desired = -1;
+            bool ready = false;
+        };
+        LocalVector<CascadePlan> cascade_plans;
+
+        void clear_frame() {
+            server_frame = {};
+            views = ready = loading = refused = budget_bound = 0;
+            records = record_splats = 0;
+            cascade_selected_splats.clear();
+            cascade_records.clear();
+            cascade_plans.clear();
+        }
     } hlod_light_view_stats;
     uint64_t hlod_draw_list_uploads = 0;
     gs_shadow_caster::FrameStats hlod_shadow_caster_stats;
@@ -656,6 +748,17 @@ struct ResourceState {
     // latched-contract refusal of a publication with the site and the pending change that caused it (lifetime counts).
     uint64_t hlod_shadow_rows_commit_pending_refusals = 0;
     uint64_t hlod_shadow_rows_contract_refusals = 0;
+    // The next frame leaves its shadow rows unlatched, so that its publication can change the contract. Asked for by a
+    // publication that could not: refused over latched rows (#1714), or holding back a due admission retry. It ends with the
+    // unlatched publication of the view that asked: another view's, earlier in the same frame, can find nothing to change. An
+    // admission retry is any publication's (view 0 x 0). It ends at the latest with the server frame that gave way
+    // (hlod_shadow_rows_give_way_frame, UINT64_MAX before), so no two frames in a row give way for one request.
+    bool hlod_shadow_rows_give_way = false;
+    Vector2i hlod_shadow_rows_give_way_view;
+    uint64_t hlod_shadow_rows_give_way_frame = UINT64_MAX;
+    // Frames that gave way, counted once per server frame.
+    uint64_t hlod_shadow_rows_gave_way_frame = UINT64_MAX;
+    uint64_t hlod_shadow_rows_gave_way_frames = 0;
     String hlod_shadow_rows_contract_refusal_site;
     uint64_t hlod_shadow_rows_generation = 0;
     gs_shadow_caster::Refusal hlod_shadow_rows_refusal = gs_shadow_caster::Refusal::ROWS_NOT_CURRENT;
@@ -746,7 +849,7 @@ struct ResourceState {
 #endif
 	bool gpu_resources_initialized = false;
 	bool gpu_initialization_pending = false;
-	GPUBufferManager::DeferredDeletionQueue deletion_queue;
+	DeferredDeletionQueue deletion_queue;
 	GSRegionOverrideBuffer region_override_buffer;
     HashMap<uint64_t, uint64_t> region_override_digests;
     uint64_t region_override_server_frame = UINT64_MAX;

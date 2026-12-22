@@ -5,7 +5,7 @@
 	</brief_description>
 	<description>
 		GaussianStreamingSystem is the primary orchestrator for streaming Gaussian splat data between disk, CPU memory, and GPU VRAM. It divides a [GaussianData] resource into fixed-size chunks (64K splats each by default), manages a ring-buffered upload pipeline, and selects which chunks to keep resident based on camera proximity, frustum culling, VRAM budget, and distance-based LOD.
-		Attach a [GaussianMemoryStream] via [method attach_memory_stream] to enable GPU-side triple-buffered uploads. The streaming system supports chunk frustum culling, predictive prefetching, VRAM budget regulation, and Octree-GS style distance-based LOD transitions.
+		The streaming system supports chunk frustum culling, predictive prefetching, VRAM budget regulation, and Octree-GS style distance-based LOD transitions.
 		Call [method update_streaming] each frame with the current camera transform and projection to drive the visibility and loading decisions.
 	</description>
 	<tutorials>
@@ -16,13 +16,6 @@
 			<param index="0" name="data" type="GaussianData" />
 			<description>
 				Initializes the streaming system with the given [GaussianData] resource. Builds the internal chunk layout and resets all streaming state.
-			</description>
-		</method>
-		<method name="attach_memory_stream">
-			<return type="void" />
-			<param index="0" name="stream" type="GaussianMemoryStream" />
-			<description>
-				Attaches a [GaussianMemoryStream] for GPU-side buffer management. This enables triple-buffered asynchronous uploads.
 			</description>
 		</method>
 		<method name="update_streaming">
@@ -99,12 +92,6 @@
 			<return type="int" />
 			<description>
 				Returns the number of chunks currently loaded in GPU memory.
-			</description>
-		</method>
-		<method name="get_task_debug_state">
-			<return type="Dictionary" />
-			<description>
-				Returns a dictionary containing internal task queue debug information, including pending uploads and eviction state.
 			</description>
 		</method>
 		<method name="get_streaming_analytics">

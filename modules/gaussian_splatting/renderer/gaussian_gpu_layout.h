@@ -131,18 +131,19 @@ static constexpr uint32_t GS_INSTANCE_FLAG_IS_2D = 1u << 0;
 static constexpr uint32_t GS_INSTANCE_FLAG_ROTATION_IDENTITY = 1u << 1;
 static constexpr uint32_t GS_INSTANCE_FLAG_SCALE_IDENTITY = 1u << 2;
 static constexpr uint32_t GS_INSTANCE_FLAG_TRANSLATION_ZERO = 1u << 3;
-// Set when the instance's asset was trained with antialiasing (Mip-Splatting,
-// gsplat `antialiased`): binning then rescales opacity by sqrt(det(cov2d_raw) /
-// det(cov2d_filtered)). Clear = classic 3DGS (Inria, gsplat `classic`), which
-// adds the low-pass with no compensation (#1173). Resolved on the host:
-// GaussianSplatNode3D::_get_instance_flags() and the nodeless instances use
-// gs::settings::get_antialiased_compensation_default().
+// Set when the host decided to compensate the low-pass: the asset was trained with
+// antialiasing (#1173), or it is a classic scan without merged HLOD levels (#1737).
+// It does not say how the asset was trained. Binning then rescales opacity by
+// sqrt(det(cov2d_raw) / det(cov2d_filtered)); clear adds the low-pass with no
+// compensation. Shadow casters do not read it. Resolved on the host:
+// core/gs_low_pass_compensation.h, for node, world and bootstrap rows.
 static constexpr uint32_t GS_INSTANCE_FLAG_ANTIALIASED = 1u << 4;
 static constexpr uint32_t GS_INSTANCE_FLAG_SHADOW_PASS = 1u << 5;
 // A2 sort metadata in previously unused flag bits; InstanceDataGPU stays 128 B.
 static constexpr uint32_t GS_INSTANCE_FLAGS_MASK = 0x3fu;
-static constexpr uint32_t GS_INSTANCE_SORT_LOCAL_SHIFT = 6u;
-static constexpr uint32_t GS_INSTANCE_SORT_LOCAL_MASK = 0x7c0u;
+static constexpr uint32_t GS_INSTANCE_SORT_ASSET_BITS_SHIFT = 6u;
+static constexpr uint32_t GS_INSTANCE_SORT_ASSET_BITS_MASK = 0x7c0u;
+static constexpr uint32_t GS_INSTANCE_SORT_MAX_LOCAL_BITS = 16u;
 static constexpr uint32_t GS_INSTANCE_SORT_SINGLE_CHUNK = 0x800u;
 static constexpr uint32_t GS_INSTANCE_SORT_PREFIX_MASK = 0xffffc000u;
 static constexpr uint32_t GS_INSTANCE_TEST_OVERRIDE_BY_ADDRESS = 1u << 12u;
@@ -265,7 +266,8 @@ struct alignas(16) ChunkMetaGPU {
     uint32_t sh_limit;           // per-chunk SH band limit (optional)
     uint32_t page_table_ref;     // 0: contiguous; otherwise forward-table base + 1.
     uint32_t reserved_node_y; // Baked node id (world) / asset-local chunk id (instances).
-    uint32_t reserved_node_z; // World local-index bit width; bit 8 = canonical singleton.
+    uint32_t reserved_node_z; // World local-index bit width; bit 8 = canonical singleton;
+                              // from GS_CHUNK_INDEX_BITS_SHIFT: bits of the asset's splat index (HLOD instances).
 };
 
 static_assert(alignof(ChunkMetaGPU) == 16, "ChunkMetaGPU must be 16-byte aligned");
@@ -275,6 +277,7 @@ static_assert(offsetof(ChunkMetaGPU, bounds_center_local) == 16, "ChunkMetaGPU.b
 static_assert(offsetof(ChunkMetaGPU, bounds_radius_local) == 28, "ChunkMetaGPU.bounds_radius_local offset mismatch");
 static_assert(offsetof(ChunkMetaGPU, asset_id) == 32, "ChunkMetaGPU.asset_id offset mismatch");
 static_assert(offsetof(ChunkMetaGPU, page_table_ref) == 48, "ChunkMetaGPU.page_table_ref offset mismatch");
+static constexpr uint32_t GS_CHUNK_INDEX_BITS_SHIFT = 16u;
 static_assert(offsetof(ChunkMetaGPU, reserved_node_y) == 52, "ChunkMetaGPU.reserved_node_y offset mismatch");
 static_assert(offsetof(ChunkMetaGPU, reserved_node_z) == 56, "ChunkMetaGPU.reserved_node_z offset mismatch");
 

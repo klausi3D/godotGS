@@ -25,7 +25,7 @@ For new contributors to understand the Gaussian Splatting module.
 10. `core/gaussian_streaming.h` - Streaming state structs (T8)
 11. `core/gaussian_streaming.cpp` - Chunk management, VRAM budget, right-sized persistent buffer (PR #344)
 12. `core/streaming_atlas.cpp` - Atlas allocator + `resize_preserve` path used by the persistent buffer
-13. `renderer/gpu_memory_stream.cpp` - GPU upload mechanics
+13. `core/streaming_upload_pipeline.cpp` - GPU upload mechanics (pack workers and upload queue)
 14. `MEMORY_SUBSYSTEM.md` - Resident vs streaming memory paths and budget flow
 
 ## Level 4: GPU Sorting

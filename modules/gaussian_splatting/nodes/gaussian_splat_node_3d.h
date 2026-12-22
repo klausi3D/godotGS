@@ -124,9 +124,9 @@ public:
      * compensation in binning (#1173).
      */
     enum AntialiasingCompensation {
-        ANTIALIASING_COMPENSATION_AUTO = 0, ///< Asset's recorded training mode (SPZ flag), else the project setting.
-        ANTIALIASING_COMPENSATION_OFF,      ///< Classic 3DGS (Inria, gsplat `classic`): no compensation.
-        ANTIALIASING_COMPENSATION_ON        ///< Trained with antialiasing (Mip-Splatting, gsplat `antialiased`).
+        ANTIALIASING_COMPENSATION_AUTO = 0, ///< On for recorded antialiased training (SPZ flag), else the project mode.
+        ANTIALIASING_COMPENSATION_OFF,      ///< Never compensated.
+        ANTIALIASING_COMPENSATION_ON        ///< Always compensated.
     };
 
 private:
@@ -701,8 +701,9 @@ public:
     bool get_cast_shadow() const { return cast_shadow; }
 
     /**
-     * @brief Sets how the asset was trained (#1173). Auto uses the asset's
-     * recorded flag (SPZ), else
+     * @brief Sets whether this scan's opacity is compensated for the low-pass
+     * (#1173, #1737). Auto compensates an asset recorded as trained with
+     * antialiasing, else it follows
      * `rendering/gaussian_splatting/rasterization/antialiasing_compensation`.
      */
     void set_antialiasing_compensation(AntialiasingCompensation p_mode);

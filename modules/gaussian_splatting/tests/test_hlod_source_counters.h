@@ -174,7 +174,7 @@ static PassTimingSnapshot coherent_frame(uint64_t p_serial, uint32_t p_dispatche
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] a frame total is valid only for a fresh, complete, new frame (#530)") {
-	const uint32_t all = HLOD_REQUIRED_PASSES_MASK;
+	const uint32_t all = HLOD_REQUIRED_PASSES_MASK | (1u << PASS_PRESORT); // No omission receipt (#1180).
 	CHECK(frame_total_reportable(coherent_frame(40, all, all, 0), 40, 39));
 	CHECK_MESSAGE(!frame_total_reportable(coherent_frame(40, all, all, 0), 40, 40), "the same frame twice is stale");
 	CHECK_MESSAGE(!frame_total_reportable(coherent_frame(40, all, all, 1), 40, 39), "a held frame is stale");
@@ -186,7 +186,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] a frame total is valid only
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][SourceCounters] a reported frame total holds for every refresh of its engine frame and no later one (#530)") {
-	const uint32_t all = HLOD_REQUIRED_PASSES_MASK;
+	const uint32_t all = HLOD_REQUIRED_PASSES_MASK | (1u << PASS_PRESORT); // No omission receipt (#1180).
 	FrameTotalGate gate;
 	CHECK(gate.update(coherent_frame(40, all, all, 0), 40, 7));
 	CHECK_MESSAGE(gate.update(coherent_frame(40, all, all, 0), 40, 7), "the second refresh of the view lost the sample");

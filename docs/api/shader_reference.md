@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `194` documented functions, `42` undocumented functions, `86` documented uniform fields, `104` undocumented uniform fields.
+Coverage summary: `203` documented functions, `43` undocumented functions, `86` documented uniform fields, `104` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -1183,6 +1183,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td><pre><code>gs_splat_identity_hash(uint node, uint local, uvec2 placement)</code></pre></td>
       <td>History tag only: node is the baked node / asset-local chunk; placement is the full ObjectID.</td>
     </tr>
+    <tr>
+      <td><pre><code>gs_identity_tile_tie(uint tie_break, uvec2 placement, uint asset_bits, uint index_bits, uint tie_bits)</code></pre></td>
+      <td>The tie_bits (<= 16) the overlap sort key carries for a splat. Pass 4 orders equal keys by the full tie_break. World keys (bit 31 clear) keep their low bits (the caller masks): local index, then node. Instances: tie_break is rank above asset_bits bits of asset-local splat index. Two rules: - Within one instance the tie never falls while the index rises (#792: at equal depth the lower index is in front). The index fills at most the lower half of the tie; an asset beyond 2^15 splats drops low bits, and pass 4 orders the neighbours that then share a key. - Instances of one asset must not pile up on one key: at one depth (a field seen straight from above) the run would grow with their number past the total-order cap. Each instance is shifted by a hash of its placement (the node's ObjectID) into the other half, so the sum cannot wrap. - The order of two instances must not change when another one comes or goes. The shift depends on the instance alone, never on its rank: ranks are renumbered whenever an instance with a lower ObjectID leaves. Equal ties fall to pass 4, which compares the full identity, and renumbering keeps the order of ranks. index_bits covers the asset's own splat count, so another asset in the scene changes no tie.</td>
+    </tr>
   </tbody>
 </table>
 
@@ -1577,6 +1581,22 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
   </thead>
   <tbody>
     <tr>
+      <td><pre><code>gs_shadow_grid_limit(uint visible)</code></pre></td>
+      <td>Round the visible count up to a power of two to bound the shadow grid table.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_shadow_grid_capacity(uint visible, uint physical)</code></pre></td>
+      <td>Count seven-word records that fit after the visible projections and the demand counter. Both layouts use nine words per spare projection within the logical limit.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_shadow_grid_match(uint owner, uint slot, uint capacity, uint demand, uint tag)</code></pre></td>
+      <td>Verify that the current dispatch issued this slot to the expected projection.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_shadow_grid_weight(uint visible, uint capacity, uint demand)</code></pre></td>
+      <td>Bound the contribution near exhaustion on either side of a power of two. At saturation even entries that received a slot use the original centre colour.</td>
+    </tr>
+    <tr>
       <td><pre><code>gs_pack_normal_z_opacity_flags(vec3 normal, float opacity, uint flags)</code></pre></td>
       <td>Pack the Z normal component (low 16 bits, half) plus opacity (unorm8) and 8 bits of flags (high 16 bits) into one 32-bit word. Replaces the separate gs_pack_normal_zw + depth-word opacity: the high half of the normal-z word was unused, and reclaiming it frees data[1] to carry raw fp32 depth (see header comment).</td>
     </tr>
@@ -1587,6 +1607,14 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_color_is_finite(vec3 color)</code></pre></td>
       <td>True when every channel is a finite number. A NaN/Inf colour must not reach gs_pack_color_r11g11b10: clamp() on NaN is undefined and the R11G11B10 pack keeps the fp16 NaN/Inf exponent, which the raster then accumulates over the whole footprint.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_shadow_grid_encodable(vec3 color)</code></pre></td>
+      <td>Clamping either endpoint before interpolation changes the colour of partially shadowed receivers (e.g. negative lights). R/G store six mantissa bits and B five, all with the maximum unbiased exponent 15.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_shadow_grid_endpoints(vec3 dark, vec3 lit)</code></pre></td>
+      <td>Require both the shadowed and fully lit colours to fit the unsigned HDR format.</td>
     </tr>
     <tr>
       <td><pre><code>gs_pack_color_r11g11b10(vec3 color)</code></pre></td>
@@ -1667,6 +1695,14 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>Read a projected Gaussian payload from shared memory or the backing buffer.</td>
     </tr>
     <tr>
+      <td><pre><code>gs_grid_sample(uvec4 group, uint index)</code></pre></td>
+      <td>Decode one four-bit visibility sample from the packed 5x5 receiver grid.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_grid_colour(uint owner, uint slot, vec2 delta, vec3 conic, out vec3 colour)</code></pre></td>
+      <td>Check the slot owner and bilinearly interpolate visibility for a depth-tested pixel. Blend the result with the original HDR centre colour as capacity runs low.</td>
+    </tr>
+    <tr>
       <td><pre><code>gs_get_visible_gaussian_count()</code></pre></td>
       <td>Return the number of visible Gaussians in the current dispatch.</td>
     </tr>
@@ -1713,8 +1749,8 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
       <td>Pack quantized spherical-harmonic metadata for the renderer.</td>
     </tr>
     <tr>
-      <td><pre><code>project_gaussian_2d(Gaussian g, bool antialiased, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale)</code></pre></td>
-      <td>Project a Gaussian into screen space and derive its 2D covariance. `alpha_rescale` is the Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3), sqrt(det(Σ_raw) / det(Σ_filtered)). It is correct only for assets trained with antialiasing (`antialiased` = GS_INSTANCE_FLAG_ANTIALIASED; gsplat `rasterize_mode="antialiased"`). Classic 3DGS (Inria forward.cu, gsplat `classic`, aras-p) adds the low-pass with NO compensation, and its optimizer trained the opacities against that dilated footprint; rescaling them removes coverage the model relies on (#1173). Classic is therefore alpha_rescale = 1. Defaults to 1.0 on early-return paths so non-rendering splats are unaffected.</td>
+      <td><pre><code>project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale)</code></pre></td>
+      <td>Project a Gaussian into screen space and derive its 2D covariance. `alpha_rescale` is the Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3), sqrt(det(Σ_raw) / det(Σ_filtered)). The host decides per instance row (`compensate` = GS_INSTANCE_FLAG_ANTIALIASED, core/gs_low_pass_compensation.h): assets trained with antialiasing (#1173; gsplat `rasterize_mode="antialiased"`) and classic scans without merged HLOD levels (#1737). Classic training expects the uncompensated dilation at its own resolution, where the two differ little; seen from farther away the fixed 0.3 px² covers too much of the scene. Defaults to 1.0 on early-return paths so non-rendering splats are unaffected.</td>
     </tr>
     <tr>
       <td><pre><code>main()</code></pre></td>
