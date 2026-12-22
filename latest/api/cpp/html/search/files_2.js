@@ -1,12 +1,10 @@
 var searchData=
 [
-  ['camera_5fcut_5fpolicy_2eh_0',['camera_cut_policy.h',['../camera__cut__policy_8h.html',1,'']]],
-  ['chunk_5flod_5fselection_2ecpp_1',['chunk_lod_selection.cpp',['../chunk__lod__selection_8cpp.html',1,'']]],
-  ['chunk_5flod_5fselection_2eh_2',['chunk_lod_selection.h',['../chunk__lod__selection_8h.html',1,'']]],
-  ['color_5fgrading_5fresource_2ecpp_3',['color_grading_resource.cpp',['../color__grading__resource_8cpp.html',1,'']]],
-  ['color_5fgrading_5fresource_2eh_4',['color_grading_resource.h',['../color__grading__resource_8h.html',1,'']]],
-  ['compute_5finfrastructure_2ecpp_5',['compute_infrastructure.cpp',['../compute__infrastructure_8cpp.html',1,'']]],
-  ['compute_5finfrastructure_2eh_6',['compute_infrastructure.h',['../compute__infrastructure_8h.html',1,'']]],
-  ['coordinate_2dsystem_2dadobe_2eh_7',['coordinate-system-adobe.h',['../coordinate-system-adobe_8h.html',1,'']]],
-  ['culler_5finterfaces_2eh_8',['culler_interfaces.h',['../culler__interfaces_8h.html',1,'']]]
+  ['debug_5foverlay_5finterfaces_2eh_0',['debug_overlay_interfaces.h',['../debug__overlay__interfaces_8h.html',1,'']]],
+  ['debug_5foverlay_5fmacros_2eh_1',['debug_overlay_macros.h',['../debug__overlay__macros_8h.html',1,'']]],
+  ['debug_5foverlay_5fmethods_2ecpp_2',['debug_overlay_methods.cpp',['../debug__overlay__methods_8cpp.html',1,'']]],
+  ['debug_5foverlay_5fsystem_2ecpp_3',['debug_overlay_system.cpp',['../debug__overlay__system_8cpp.html',1,'']]],
+  ['debug_5foverlay_5fsystem_2eh_4',['debug_overlay_system.h',['../debug__overlay__system_8h.html',1,'']]],
+  ['deferred_5fdeletion_5fqueue_2eh_5',['deferred_deletion_queue.h',['../deferred__deletion__queue_8h.html',1,'']]],
+  ['device_5fvram_5fledger_2eh_6',['device_vram_ledger.h',['../device__vram__ledger_8h.html',1,'']]]
 ];

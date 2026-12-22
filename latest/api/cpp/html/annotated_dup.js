@@ -478,7 +478,6 @@ var annotated_dup =
     [ "AssetMetaGPU", "structAssetMetaGPU.html", "structAssetMetaGPU" ],
     [ "AttachmentValidationInfo", "structAttachmentValidationInfo.html", "structAttachmentValidationInfo" ],
     [ "AutoTuneResult", "structAutoTuneResult.html", "structAutoTuneResult" ],
-    [ "BatchedAsyncReadback", "classBatchedAsyncReadback.html", "classBatchedAsyncReadback" ],
     [ "BitonicSort", "classBitonicSort.html", "classBitonicSort" ],
     [ "ChunkBounds", "structChunkBounds.html", "structChunkBounds" ],
     [ "ChunkLODMetadata", "structChunkLODMetadata.html", "structChunkLODMetadata" ],

@@ -83,10 +83,9 @@ var searchData=
   ['used_5flayer_5fmerge_80',['used_layer_merge',['../structgs__hlod_1_1InteriorBakeResult.html#a4a3af0a7a28afa64289ef00b26594d20',1,'gs_hlod::InteriorBakeResult::used_layer_merge'],['../structgs__hlod_1_1tiled__bake_1_1Context.html#a840ef1c320bb28bc66b8ac583f2463c3',1,'gs_hlod::tiled_bake::Context::used_layer_merge']]],
   ['used_5fply_81',['used_ply',['../structGaussianDataLoadResult.html#ac3b8f0c5065f136f6367fa2af426a987',1,'GaussianDataLoadResult']]],
   ['used_5fspz_82',['used_spz',['../structGaussianDataLoadResult.html#a11651638c025f6c412678f166c30fe72',1,'GaussianDataLoadResult']]],
-  ['user_5fdata_83',['user_data',['../structBatchedAsyncReadback_1_1ReadbackRequest.html#ae33c93d77a85935af6bd2a7c6d9ef725',1,'BatchedAsyncReadback::ReadbackRequest']]],
-  ['uses_5fexplicit_5fsource_5findices_84',['uses_explicit_source_indices',['../structStreamingUploadPipeline_1_1PackJob.html#a97b1e5102e427be9dcfd9bba4410b70c',1,'StreamingUploadPipeline::PackJob']]],
-  ['uses_5fprimary_5fchunks_85',['uses_primary_chunks',['../structGaussianStreamingTypes_1_1AtlasAssetState.html#a37d59e9f267cd73c6fc2772d716ed4d9',1,'GaussianStreamingTypes::AtlasAssetState']]],
-  ['usesquaternionsmallestthree_86',['usesQuaternionSmallestThree',['../structspz_1_1PackedGaussians.html#abfdd10f52eb226ec82876de7fa149565',1,'spz::PackedGaussians']]],
-  ['using_5freal_5fdata_87',['using_real_data',['../structGaussianRenderPerformance_1_1PerformanceMetrics.html#a6a2c7c6040e674b1d796ff9d387c63cf',1,'GaussianRenderPerformance::PerformanceMetrics::using_real_data'],['../structGaussianRenderPipeline_1_1DataSourcePlan.html#a86e3d2a80e5d9fa785ffab914c2f49ca',1,'GaussianRenderPipeline::DataSourcePlan::using_real_data']]],
-  ['using_5fscene_5fdata_88',['using_scene_data',['../structRenderFrameContextManager_1_1ViewState.html#afaf10d291b5390817af43d9152ad734c',1,'RenderFrameContextManager::ViewState']]]
+  ['uses_5fexplicit_5fsource_5findices_83',['uses_explicit_source_indices',['../structStreamingUploadPipeline_1_1PackJob.html#a97b1e5102e427be9dcfd9bba4410b70c',1,'StreamingUploadPipeline::PackJob']]],
+  ['uses_5fprimary_5fchunks_84',['uses_primary_chunks',['../structGaussianStreamingTypes_1_1AtlasAssetState.html#a37d59e9f267cd73c6fc2772d716ed4d9',1,'GaussianStreamingTypes::AtlasAssetState']]],
+  ['usesquaternionsmallestthree_85',['usesQuaternionSmallestThree',['../structspz_1_1PackedGaussians.html#abfdd10f52eb226ec82876de7fa149565',1,'spz::PackedGaussians']]],
+  ['using_5freal_5fdata_86',['using_real_data',['../structGaussianRenderPerformance_1_1PerformanceMetrics.html#a6a2c7c6040e674b1d796ff9d387c63cf',1,'GaussianRenderPerformance::PerformanceMetrics::using_real_data'],['../structGaussianRenderPipeline_1_1DataSourcePlan.html#a86e3d2a80e5d9fa785ffab914c2f49ca',1,'GaussianRenderPipeline::DataSourcePlan::using_real_data']]],
+  ['using_5fscene_5fdata_87',['using_scene_data',['../structRenderFrameContextManager_1_1ViewState.html#afaf10d291b5390817af43d9152ad734c',1,'RenderFrameContextManager::ViewState']]]
 ];
