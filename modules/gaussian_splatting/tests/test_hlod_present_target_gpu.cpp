@@ -803,6 +803,87 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	cleanup();
 }
 
+// 2.2a: the same out-of-core builder from an uncompressed plain v3 world, the format the importer, the exports and
+// GaussianSplatWorld.save() write, with arbitrary float positions (no GSQ lattice). Its V4 package must draw like any other.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: an uncompressed v3 world baked out of core draws through the active HLOD route") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String dir = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_raw_v3_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	const String scratch = dir.path_join("scratch");
+	if (DirAccess::make_dir_recursive_absolute(scratch) != OK) { FAIL("cannot create ", dir); return; }
+	const String tile = dir.path_join("tile.gsplatworld"), raw = dir.path_join("raw.gsplatworld"), v4 = dir.path_join("raw_v4.gsplatworld");
+	auto cleanup = [&]() {
+		for (const String &p : { tile, raw, v4, v4.get_basename() + ".manifest.json" }) {
+			DirAccess::remove_absolute(p);
+		}
+		DirAccess::remove_absolute(scratch);
+		DirAccess::remove_absolute(dir);
+	};
+	// A wall 4 m in front of the camera, above one leaf so the package has interior nodes.
+	constexpr int64_t SPLATS = 20000;
+	String reason;
+	if (!gs_realscan_merge::write_synthetic_tile(tile, 31, Vector3(0.0f, 0.0f, -4.0f), 0.6f, SPLATS, reason, 2)) {
+		FAIL("synthetic tile: ", reason);
+		cleanup();
+		return;
+	}
+	{
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		Error err = ERR_BUG;
+		Ref<GaussianSplatWorld> world = loader.load_resident(tile, &err);
+		const Ref<GaussianData> data = world.is_valid() ? world->get_gaussian_data() : Ref<GaussianData>();
+		LocalVector<Gaussian> gaussians;
+		LocalVector<Vector3> sh;
+		uint32_t first = 0, high = 0;
+		if (data.is_null() || !data->capture_chunk_snapshot(0, SPLATS, gaussians, sh, first, high)) {
+			FAIL("the synthetic tile did not load resident");
+			cleanup();
+			return;
+		}
+		for (uint32_t i = 0; i < gaussians.size(); ++i) {
+			gaussians[i].position += Vector3(1.0f, 1.0f, 1.0f) * (float(i % 97u) * 1.0e-5f);
+		}
+		Ref<GaussianData> moved;
+		moved.instantiate();
+		moved->set_gaussian_payload(gaussians, sh, first, high, false, false);
+		Ref<GaussianSplatWorld> source;
+		source.instantiate();
+		source->set_gaussian_data(moved);
+		source->set_bounds(moved->get_aabb());
+		if (source->save_to_file(raw) != OK) {
+			FAIL("the uncompressed v3 world could not be written");
+			cleanup();
+			return;
+		}
+	}
+	const Dictionary bake = gs_realscan_merge::bake_paged(raw, v4, scratch);
+	if (int(bake.get("error", FAILED)) != OK) {
+		FAIL("auto-tree build: ", String(bake.get("reason", "")));
+		cleanup();
+		return;
+	}
+	CHECK(String(bake.get("source_format", "")) == "plain_v3_uncompressed");
+	CHECK(int64_t(bake.get("node_count", 0)) > 1);
+	Ref<GaussianSplatWorld> paged;
+	{
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		paged = loader.load(v4, "", &err);
+		if (err != OK || paged.is_null() || !paged->has_hlod_paged_source()) {
+			FAIL("the V4 package did not load as a paged world");
+			cleanup();
+			return;
+		}
+	}
+	check_paged_world_draws(target, paged, 1, SPLATS);
+	paged.unref();
+	cleanup();
+}
+
 // Moved here from #1610/#1616: the shifted-origin frame is not verified on a GPU, so the route refuses it
 // (resident_instance_contract_publisher.cpp, prepare_hlod_frame). Like every refusal since #1610 it is loud (key, counter,
 // one warning per world and key), draws no world splat, and, refused before the objects are admitted, no object either.
