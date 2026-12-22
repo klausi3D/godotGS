@@ -1216,6 +1216,60 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	CHECK_MESSAGE(active.ready(), "the route did not return after the bytes retired (reason ", state.hlod_reason, ") ", active.describe());
 }
 
+// A retiring allocation can put the ledger over G without changing the streamed world's admission.
+// Retain a real sorter larger than R_F and compare the same view before and during the hold.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a held streamed frame keeps its admitted overlap limit") {
+	GS_ROUTE_BUDGET_PREAMBLE();
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_route_budget_hold_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	struct RemovePackage {
+		String path;
+		~RemovePackage() { DirAccess::remove_absolute(path); }
+	} remove_package{ path };
+	Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+	if (paged.is_null()) { FAIL("the paged wall could not be loaded"); return; }
+	Scene scene(false, true);
+	scene.add_world(paged);
+	Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(scene.tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	auto &state = renderer->get_resource_state();
+	const Ref<TileRenderer> tile = renderer->get_tile_renderer();
+	if (tile.is_null()) { FAIL("the renderer has no tile renderer"); return; }
+	const uint64_t admitted = state.hlod_budget_classes.overlap_records;
+	const uint64_t g = state.hlod_budget_classes.g;
+	REQUIRE(state.hlod_streaming);
+	REQUIRE(state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM);
+	REQUIRE(g == state.hlod_budget_g_bytes);
+	REQUIRE(admitted > 0);
+	const uint64_t request = MAX<uint64_t>(admitted, tile->get_allocated_overlap_capacity()) + 4096u;
+	if (request > UINT32_MAX) { FAIL("no room for a larger sorter"); return; }
+	const uint32_t capacity = tile->clamp_hlod_overlap_records(uint32_t(request));
+	REQUIRE(tile->ensure_hlod_overlap_capacity(capacity, capacity, state.device_vram_ledger.headroom()) == TileRenderer::HlodOverlapGrowth::GREW);
+	const FrameLight before = render_frame(scene.tree, renderer, target, view);
+	REQUIRE(before.world > 0);
+	REQUIRE_FALSE(state.hlod_frame_over_budget_held);
+	REQUIRE(tile->get_allocated_overlap_capacity() == capacity);
+	REQUIRE(capacity > admitted);
+	REQUIRE(state.hlod_world_overlap_budget_records == double(admitted));
+	const uint64_t held = state.hlod_frame_over_budget_held_frames;
+	state.hlod_route_ledger.retire_bytes(g, gs_hlod_route_clock::DeviceFrame(rd->get_captured_timestamps_frame()));
+	const FrameLight during = render_frame(scene.tree, renderer, target, view);
+	REQUIRE(state.hlod_frame_over_budget_held_frames == held + 1);
+	REQUIRE(state.hlod_route_ledger.live_bytes() <= g);
+	REQUIRE(state.hlod_route_ledger.total() > g);
+	CHECK(during.world > 0);
+	CHECK(state.hlod_frame_active);
+	CHECK(state.hlod_budget_classes.g == g);
+	CHECK(state.hlod_budget_classes.overlap_records == admitted);
+	CHECK(tile->get_allocated_overlap_capacity() == capacity);
+	CHECK(state.hlod_world_overlap_admitted_records == int64_t(admitted));
+	CHECK(state.hlod_world_overlap_target_records == int64_t(admitted));
+	CHECK_MESSAGE(state.hlod_world_overlap_budget_records == double(admitted), "held budget ", state.hlod_world_overlap_budget_records,
+			" records, admitted ", admitted, ", retained ", capacity);
+}
+
 // N-c4-4 (C-B3, plan section 2.4, way (b); review H1 of PR #1677): the route's own live bytes over G (G lowered one byte under
 // them by the test override). The publication neither holds nor brakes before the attempt: p_allow_hold is false, the attempt
 // releases the bundle and re-prices the streamed pool against G minus ALL the route's bytes, the released bundle still retiring
@@ -2076,6 +2130,26 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		if (!reached.ready()) { FAIL(arm.name, ": forcing premise: the re-priced pool never came due for its refinement (reason ", state.hlod_reason, ") ", reached.describe()); return; }
 		const uint64_t small_pool = state.hlod_stream_atlas_records, repriced = state.hlod_view_growth_repriced_frames, gave_way_before = state.hlod_shadow_rows_gave_way_frames;
 		CHECK_MESSAGE(state.hlod_repriced_refines == refines, arm.name, ": forcing premise: the pool was refined before the resize");
+		// #1752: the old pool owns both draw outputs until the new atlas is ready.
+		// Record the actual resources, since both the old and new implementations can refine once.
+		const auto &bundle = state.hlod_relative;
+		const auto owners = [&](RID p_buffer) {
+			uint32_t count = 0;
+			for (uint32_t j = 0; j < bundle.owned_count; ++j) {
+				count += bundle.owned[j] == p_buffer;
+			}
+			return count;
+		};
+		const RID refs = bundle.buffers.splat_ref_buffer;
+		const RID entries = bundle.buffers.hlod_draw_entry_buffer;
+		const RID atlas = bundle.buffers.atlas_gaussian_buffer;
+		const uint64_t before_bytes = bundle.bytes;
+		const uint64_t before_freed = state.hlod_route_ledger.freed_bytes(RouteOwnedLedger::BUNDLE);
+		REQUIRE(refs != entries);
+		for (RID rid : { refs, entries, atlas }) {
+			REQUIRE(device->buffer_is_valid(rid));
+			REQUIRE(owners(rid) == 1u);
+		}
 		renderer->test_reset_hlod_route_peak();
 		uint64_t smallest = small_pool;
 		int dark = 0, shadowless = 0, shadowless_run = 0, longest_shadowless = 0;
@@ -2112,6 +2186,23 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 		CHECK_MESSAGE((!arm.light || gave_way > 0), arm.name, ": forcing premise: no frame gave way for the refinement");
 		CHECK_MESSAGE(shadowless <= int(waits) + 2, arm.name, ": ", shadowless, " frames without the light view");
 		CHECK_MESSAGE(state.hlod_route_ledger.peak_bytes() <= g, arm.name, ": route peak ", state.hlod_route_ledger.peak_bytes(), " over G ", g);
+		// Only the atlas and tables retire. A second owner, a fresh pair or a
+		// second ledger charge for the transferred outputs must all fail here.
+		CHECK_MESSAGE(bundle.buffers.splat_ref_buffer == refs, arm.name, ": the splat refs were replaced");
+		CHECK_MESSAGE(bundle.buffers.hlod_draw_entry_buffer == entries, arm.name, ": the draw entries were replaced");
+		CHECK(bundle.buffers.atlas_gaussian_buffer != atlas);
+		CHECK(owners(atlas) == 0u);
+		for (RID rid : { refs, entries, bundle.buffers.atlas_gaussian_buffer }) {
+			REQUIRE(device->buffer_is_valid(rid));
+			CHECK(owners(rid) == 1u);
+		}
+		const uint64_t ref_bytes = device_buffer_size(device, refs);
+		const uint64_t entry_bytes = device_buffer_size(device, entries);
+		REQUIRE(ref_bytes > 0u);
+		REQUIRE(entry_bytes > 0u);
+		REQUIRE(before_bytes > ref_bytes + entry_bytes);
+		CHECK(state.hlod_route_ledger.freed_bytes(RouteOwnedLedger::BUNDLE) - before_freed == before_bytes - ref_bytes - entry_bytes);
+		CHECK(state.hlod_route_ledger.live_bytes(RouteOwnedLedger::BUNDLE) == bundle.bytes);
 	}
 }
 

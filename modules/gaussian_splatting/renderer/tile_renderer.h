@@ -141,6 +141,8 @@ public:
 
     // Physical texture-allocation deltas, retained conservatively through deferred release.
     bool get_hlod_texture_byte_upper_bound(uint64_t &r_bytes) const;
+    RD::DataFormat get_hlod_grid_format() const { return config_state.desired_output_format; }
+    uint64_t get_hlod_grid_texture_bytes(RenderingDevice *p_device, const Vector2i &p_size) const;
     // PR-11a-3c3 (plan section 4): what the HLOD route's own ledger (RouteOwnedLedger) reads from the tile renderer. The
     // grid and overlap buffers live now and freed so far; the texture ledger's bytes of textures found freed; the frame
     // scratch freed so far by prepare_hlod_scratch() (cumulative counters, RouteRetireScope).
@@ -175,7 +177,8 @@ public:
     // allocated again, so a page budget that also reserved it counted it twice. A buffer that grows is a full new allocation
     // next to the old one (which retires and stays measured): it keeps its full size here. `p_may_pack` says the next frame may
     // ask for the packed projection layout (hlod_scratch_packs at the smallest pool); that change reallocates the buffer (#1716).
-    uint64_t get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_may_pack) const;
+    // A refinement hands the existing history on to its successor, reserving any further growth per record.
+    uint64_t get_hlod_scratch_fixed_growth_bytes(uint32_t p_visible, bool p_may_pack, bool p_reuse_history = false) const;
     // Whether a frame of `p_records` atlas records draws with the packed projection layout (16-bit indices). The one rule: the
     // frame's scratch is planned with it (_plan_hlod_scratch) and a page budget reserves for it.
     static bool hlod_scratch_packs(bool p_requested, uint64_t p_records) { return p_requested && p_records <= UINT16_MAX; }
@@ -200,7 +203,7 @@ public:
     // PR-11a-3c4 (C-B3): releases the grid's targets and buffers as a refused allocation does (#1619), so the provisioner
     // sees (0,0) and the next view resizes the grid to its own size. The HLOD route calls it when a re-pricing of its own
     // bytes over G fails: a grid a refused larger view left standing must not keep every later view over G.
-    void release_hlod_route_grid();
+    void release_hlod_route_grid(bool p_keep_projection);
     // What provision_hlod_route(.., p_overlap_records) really allocates for the overlap storage: the records are capped at
     // the configured max_overlap_records (ensure_resources does the same), and each costs the sort keys (1 or 2 words,
     // 2 with 64-bit keys) plus the values word, twice (the sorter's alternate buffers): 24 B with 64-bit keys.

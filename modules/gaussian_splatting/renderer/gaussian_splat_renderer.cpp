@@ -2025,6 +2025,7 @@ void GaussianSplatRenderer::note_hlod_shadow_rows_contract_refusal(const String 
 }
 
 gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
+    finish_hlod_resize(gs_hlod_route_clock::ServerFrame(live_server_frame()));
     auto &state = get_resource_state();
     auto &record = state.hlod_shadow_caster_record;
     auto refuse = [&](gs_shadow_caster::Refusal p_reason) {
@@ -2864,7 +2865,8 @@ bool GaussianSplatRenderer::_try_render_resident_frame(RenderDataRD *p_render_da
     // it in hlod_provision_reason, which the publication's ledger refusal names.
     if (has_paged_hlod || hlod_world_route_available() || has_director_instances) {
         String provision_reason;
-        if (!provision_hlod_route_frame(p_render_buffers, provision_reason) && has_paged_hlod) {
+        if (!provision_hlod_route_frame(p_render_buffers, provision_reason,
+                    p_render_data && p_render_data->gaussian_composite_pre_upscale) && has_paged_hlod) {
             get_resource_state().hlod_reason = provision_reason;
         }
     }

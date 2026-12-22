@@ -71,12 +71,27 @@ uint64_t refinement_policy_hash(const ViewSpec &p_spec, double p_local_margin) {
 // (prepare_hlod_frame re-divides the reserve), which changes what the cut can afford, not how it is measured: the
 // refinement stamps are dropped as before, the temporal fade history is kept, so the cut change blends when the new
 // caps leave headroom for it (thread 4676033881 on #1542).
-uint64_t cap_policy_hash(const Caps &p_instance_caps) {
+uint64_t cap_policy_hash(const Caps &p_instance_caps, uint32_t p_refinement_record_limit) {
 	uint64_t h = 0x43415053u;
 	h = mix(h, p_instance_caps.splat_budget);
 	h = mix(h, p_instance_caps.node_budget);
 	h = mix(h, bits_of(p_instance_caps.record_budget));
+	if (p_refinement_record_limit) { h = mix(h, p_refinement_record_limit); }
 	return h;
+}
+// Read the view in the instance frame, so placement, rotation and a
+// zoom without camera translation all keep the moving-view policy.
+uint64_t stream_pose(const CutRequest &p_request) {
+	uint64_t h = mix(0x484c4f44u, bits_of(p_request.focal_pixels));
+	h = mix(h, p_request.orthographic);
+	for (int axis = 0; axis < 3; ++axis) { h = mix(h, bits_of(p_request.camera[axis])); }
+	if (p_request.frustum_enabled) {
+		for (const Plane &plane : p_request.frustum) {
+			for (int axis = 0; axis < 3; ++axis) { h = mix(h, bits_of(plane.normal[axis])); }
+			h = mix(h, bits_of(plane.d));
+		}
+	}
+	return h ? h : 1u;
 }
 // Rank of every node's NodeKey (ties by index only when keys are identical, i.e. corrupt input).
 bool compute_tie_rank(const GaussianSplatHlodRuntimeData &p_data, uint64_t p_asset_key, Vector<uint32_t> &r_rank) {
@@ -379,6 +394,7 @@ bool ViewSet::prepare_slots(View &r_view, const SelectionSnapshot &p_snapshot) c
 					slot.content_revision = old.content_revision;
 					slot.policy = old.policy;
 					slot.cap_policy = old.cap_policy;
+					slot.last_stream_pose = old.last_stream_pose;
 					slot.displacement_source = old.displacement_source;
 					slot.displacement_data = old.displacement_data;
 					slot.displacement_source_revision = old.displacement_source_revision;
@@ -402,6 +418,7 @@ bool ViewSet::prepare_slots(View &r_view, const SelectionSnapshot &p_snapshot) c
 		if (slot.content_revision != snapshot_content_key(*asset.data.ptr())) {
 			if (!cached_tie_rank(asset, slot.tie_rank)) { return false; }
 			slot.history.invalidate();
+			slot.last_stream_pose = 0;
 			slot.content_revision = snapshot_content_key(*asset.data.ptr());
 		}
 		if (!prepare_displacement_bounds(slot, p_snapshot.instances[order[i]], asset)) { return false; }
@@ -545,6 +562,15 @@ bool ViewSet::prepare_displacement_bounds(InstanceSlot &r_slot, const SnapshotIn
 	return true;
 }
 
+uint64_t ViewSet::page_claim_bytes(uint32_t p_capacity) {
+	uint64_t bytes = 0;
+	return !p_capacity || allocation_bytes(p_capacity, sizeof(uint32_t), bytes) ? bytes : UINT64_MAX;
+}
+
+static uint32_t claim_capacity(const ViewSpec &p_spec, uint64_t p_nodes) {
+	return p_spec.page_generation ? uint32_t(MIN(p_nodes, p_spec.page_budget)) : 0u;
+}
+
 ViewSet::AdmitResult ViewSet::admit_view(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec) {
 	AdmitResult out;
 	out.budget_bytes = p_snapshot.budget.physical_bytes;
@@ -554,16 +580,21 @@ ViewSet::AdmitResult ViewSet::admit_view(const SelectionSnapshot &p_snapshot, co
 	}
 	if (uint32_t(views.size()) >= p_snapshot.budget.max_views) { out.status = REFUSED_VIEW_LIMIT; return out; }
 	Caps instance_sum;
-	if (!sum_instance_caps(p_snapshot, instance_sum) || !caps_fit(instance_sum, p_spec.caps)) {
+	if (!sum_instance_caps(p_snapshot, instance_sum) || !caps_fit(instance_sum, p_spec.caps) ||
+			(p_spec.stream_records && p_spec.caps.record_budget > p_spec.stream_records)) {
 		out.status = REFUSED_CAPS;
 		return out;
 	}
 	uint64_t history_bytes = 0, node_total = 0;
 	if (!required_storage(p_snapshot, history_bytes, node_total)) { out.status = REFUSED_BUDGET; return out; }
+	if (p_spec.page_generation && (!p_spec.page_splats || p_snapshot.instances.size() != 1 ||
+				p_snapshot.budget.max_views > SharedPagePlan::MAX_VIEWS)) { return out; }
+	const uint32_t claims = claim_capacity(p_spec, node_total);
 	const uint32_t draw_capacity = uint32_t(std::min<uint64_t>(p_spec.caps.node_budget, node_total));
 	Ledger current;
 	uint64_t view_bytes = 0, total = 0;
 	if (!ledger_impl(p_snapshot, current) || !view_cost(p_snapshot.budget, p_spec.caps, history_bytes, draw_capacity, view_bytes) ||
+			!add_u64(view_bytes, page_claim_bytes(claims), view_bytes) ||
 			!add_u64(current.total(), view_bytes, total)) {
 		out.status = REFUSED_BUDGET; // Arithmetic that cannot be proven to fit is a refusal, never a wrap.
 		return out;
@@ -575,12 +606,19 @@ ViewSet::AdmitResult ViewSet::admit_view(const SelectionSnapshot &p_snapshot, co
 	View view;
 	view.view_key = p_spec.view_key;
 	view.reserved = p_spec.caps;
+	// CPU-only ledger: the renderer already owns and charged the shared
+	// sorter. Falling object demand can increase the world's fraction of
+	// that same storage without discarding the camera's pose and history.
+	if (p_spec.page_generation && p_spec.stream_records && !p_snapshot.budget.record_bytes_per_record) {
+		view.reserved.record_budget = p_spec.stream_records;
+	}
 	view.reserved_bytes = view_bytes;
 	view.reserved_history_bytes = history_bytes;
 	view.reserved_draw_capacity = draw_capacity;
 	view.origin_revision = p_snapshot.origin_revision;
 	build_order(p_snapshot);
-	if (!prepare_slots(view, p_snapshot) || !gs_resize_or_fail(view.drawn, draw_capacity, "HLOD view draw records") ||
+	if ((claims && !gs_resize_or_fail(view.claims.nodes, claims, "HLOD shared page claims")) ||
+			!prepare_slots(view, p_snapshot) || !gs_resize_or_fail(view.drawn, draw_capacity, "HLOD view draw records") ||
 			!gs_resize_or_fail(view.staging, draw_capacity, "HLOD view draw staging") ||
 			!gs_resize_or_fail(view.desired, draw_capacity, "HLOD view desired records") ||
 			(uint32_t(result_store.size()) < uint32_t(views.size()) + 1 &&
@@ -663,6 +701,7 @@ uint64_t ViewSet::allocated_bytes() const {
 	for (int c = 0; c < rank_cache.size(); ++c) { bytes += uint64_t(rank_cache[c].rank.size()) * sizeof(uint32_t); }
 	for (int v = 0; v < views.size(); ++v) {
 		const View &view = views[v];
+		bytes += page_claim_bytes(view.claims.nodes.size());
 		bytes += uint64_t(view.drawn.size() + view.staging.size()) * sizeof(DrawRecord) +
 				uint64_t(view.desired.size()) * sizeof(DesiredRecord);
 		for (int s = 0; s < view.slots.size(); ++s) {
@@ -673,6 +712,61 @@ uint64_t ViewSet::allocated_bytes() const {
 		}
 	}
 	return bytes;
+}
+
+bool ViewSet::PageClaims::precedes(const PageClaims &p_other) const {
+	// Stable across buffer recreation, submission order and residency.
+	// Equal inputs make equivalent requests, including their cap policy.
+	if (depth != p_other.depth) { return depth < p_other.depth; }
+	if (focal != p_other.focal) { return focal > p_other.focal; }
+	return std::tie(pose, policy) < std::tie(p_other.pose, p_other.policy);
+}
+
+bool ViewSet::select_world(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec, View &p_view, InstanceSlot &p_slot,
+		const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, CutHistory::Result &r_cut, ViewResult &r_view) {
+	const auto &asset = p_snapshot.assets[p_snapshot.instances[0].asset_index];
+	PageClaims &own = p_view.claims;
+	own.source = uint64_t(asset.data->get_instance_id());
+	own.asset = asset.asset_key;
+	own.revision = snapshot_content_key(*asset.data.ptr());
+	own.generation = p_spec.page_generation;
+	own.page_budget = p_request.page_budget;
+	own.page_splats = p_request.page_splats;
+	own.depth = p_spec.cascade_depth;
+	own.focal = p_request.focal_pixels;
+	own.pose = stream_pose(p_request);
+	own.policy = mix(p_slot.policy, p_slot.cap_policy);
+	SharedPagePlan plan;
+	plan.nodes = own.nodes.ptrw();
+	plan.capacity = own.nodes.size();
+	// Render and light callbacks arrive separately. Renewed owners use
+	// this frame's claims, others at most the previous server frame's.
+	// No unselected viewport can pin its old plan indefinitely.
+	for (const View &view : views) {
+		const PageClaims &peer = view.claims;
+		if (&view == &p_view || !peer.frame.is_set() || !p_spec.page_frame.is_set() ||
+				view.slots.size() != 1 || view.slots[0].node_count != p_slot.node_count ||
+				peer.mandatory > peer.count || peer.count > uint32_t(peer.nodes.size()) ||
+				p_spec.page_frame < peer.frame || p_spec.page_frame.since(peer.frame) > 1 ||
+				view.origin_revision != p_view.origin_revision || peer.source != own.source || peer.asset != own.asset ||
+				peer.revision != own.revision || peer.generation != own.generation ||
+				peer.page_budget != own.page_budget || peer.page_splats != own.page_splats) { continue; }
+		if (plan.peer_count == SharedPagePlan::MAX_VIEWS) { return false; }
+		// Only equivalent semantics can tie. Give even these a total
+		// order during a moving transition with different fade histories.
+		const bool earlier = peer.precedes(own) || (!own.precedes(peer) && view.view_key < p_view.view_key);
+		plan.peers[plan.peer_count++] = { peer.nodes.ptr(), peer.mandatory, peer.count, earlier };
+	}
+	r_cut = p_slot.history.select(p_data, p_request, &plan);
+	if (r_cut.status == CutHistory::COMPLETE || r_cut.status == CutHistory::EMPTY ||
+			r_cut.status == CutHistory::UNAVAILABLE || r_cut.status == CutHistory::BOOTSTRAP_MISSING_RESIDENCY) {
+		own.count = plan.count;
+		own.mandatory = plan.mandatory;
+		own.frame = p_spec.page_frame;
+		r_view.shared_target_pages = int64_t(plan.total_pages);
+		if (r_cut.placement_reserve_measured) { r_view.shared_reserve_pages = int64_t(r_cut.placement_reserve_pages); }
+	}
+	return true;
 }
 
 ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
@@ -700,12 +794,16 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 		result.view_key = view.view_key;
 		result.draw_generation = view.draw_generation;
 		view.ready = false; // Re-established only by a READY outcome below.
+		view.claims.frame = {};
 		view.desired_count = 0; // Demand is per selection; a view that is not selected has none.
 		for (int s = 0; s < view.slots.size(); ++s) { view.slots.write[s].last_cut = CutHistory::Result(); }
 		if (view.origin_revision != p_snapshot.origin_revision) {
 			// The frame moved: every history and the published draw set belong to the old offsets. Drop them
 			// before anything is selected; the published set is replaced only by a complete selection below.
-			for (int s = 0; s < view.slots.size(); ++s) { view.slots.write[s].history.invalidate(); }
+			for (int s = 0; s < view.slots.size(); ++s) {
+				view.slots.write[s].history.invalidate();
+				view.slots.write[s].last_stream_pose = 0;
+			}
 			view.drawn_count = 0;
 			view.drawn_origin_revision = 0;
 			view.origin_revision = p_snapshot.origin_revision;
@@ -717,6 +815,9 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 				own_cost > p_snapshot.budget.physical_bytes;
 		any_unaffordable = any_unaffordable || unaffordable;
 		if (unaffordable || !instance_caps_ok || !storage_ok || !caps_valid(spec->caps) || !caps_fit(spec->caps, view.reserved) ||
+				(spec->page_generation && (p_snapshot.instances.size() != 1 || !spec->page_splats ||
+						claim_capacity(*spec, needed_nodes) > uint32_t(view.claims.nodes.size()))) ||
+				(spec->stream_records && (spec->caps.record_budget > spec->stream_records || !caps_fit(instance_sum, spec->caps))) ||
 				!caps_fit(instance_sum, view.reserved) || needed_history > view.reserved_history_bytes ||
 				std::min<uint64_t>(view.reserved.node_budget, needed_nodes) > view.reserved_draw_capacity) {
 			// The snapshot needs more than was reserved (caps, a new instance or larger asset, history or draw
@@ -736,9 +837,12 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 			const SnapshotAsset &asset = p_snapshot.assets[inst.asset_index];
 			InstanceSlot &slot = view.slots.write[i];
 			const uint64_t policy = refinement_policy_hash(*spec, inst.displacement_margin > 0.0 ? slot.displacement_local_margin : 0.0);
-			const uint64_t cap_policy = cap_policy_hash(inst.caps);
+			// A tracked share advances as each step is paid. It is not a
+			// policy change, nor is the switch between motion and rest.
+			const uint64_t cap_policy = cap_policy_hash(inst.caps, spec->stream_records ? spec->stream_target : spec->refinement_record_limit);
 			if (slot.policy != policy) {
 				slot.history.invalidate(); // tau, tile area, margin or fade semantics changed: no old stamp or blend applies.
+				slot.last_stream_pose = 0;
 			} else if (slot.cap_policy != cap_policy) {
 				slot.history.invalidate_refinement(); // Caps only: old stamps do not apply, the fade history does.
 			}
@@ -766,6 +870,7 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 			request.tau_pixels = spec->tau_pixels;
 			request.tile_area = spec->tile_area;
 			request.record_budget = inst.caps.record_budget;
+			request.refinement_record_limit = spec->refinement_record_limit;
 			request.splat_budget = inst.caps.splat_budget;
 			request.node_budget = std::min<uint32_t>(inst.caps.node_budget, slot.node_count);
 			request.page_splats = spec->page_splats;
@@ -786,13 +891,38 @@ ViewSet::SnapshotStatus ViewSet::select(const SelectionSnapshot &p_snapshot) {
 				if (!p_snapshot.origin.translated(camera_delta, camera_precise)) { any_failed = true; continue; }
 			}
 			const GaussianSplatHlodRuntimeData &selection_data = slot.displacement_data.is_valid() ? *slot.displacement_data.ptr() : *asset.data.ptr();
-			const CutHistory::Result cut = slot.history.select(selection_data, request);
+			const uint64_t pose = request.page_splats && request.resident ? stream_pose(request) : 0u;
+			request.stationary_stream = pose && pose == slot.last_stream_pose;
+			if (pose && spec->stream_records && spec->page_generation) {
+				const bool moving = slot.last_stream_pose && !request.stationary_stream;
+				// The tracked share counts whole records. If it already
+				// covers every whole record, retain the exact fractional
+				// remainder after object admission, also at the first stop.
+				const bool fractional = request.refinement_record_limit &&
+						std::floor(request.record_budget) == request.refinement_record_limit &&
+						request.record_budget > request.refinement_record_limit;
+				if (moving || fractional) {
+					request.ordinary_record_limit = spec->stream_target ? spec->stream_target : UINT32_MAX;
+					result.used_funded_limit = true;
+				}
+			}
+			slot.last_stream_pose = pose;
+			CutHistory::Result cut;
+			if (spec->page_generation) {
+				if (!select_world(p_snapshot, *spec, view, slot, selection_data, request, cut, result)) {
+					any_failed = true;
+					continue;
+				}
+			} else {
+				cut = slot.history.select(selection_data, request);
+			}
 			slot.last_cut = cut;
 			result.selected_splats += cut.selected_splats;
 			result.visited_nodes += cut.visited_nodes;
 			result.estimated_records += cut.estimated_records;
 			result.budget_bound = result.budget_bound || cut.budget_bound;
 			result.record_demand += cut.record_demand;
+			result.funded_records += cut.funded_records;
 			result.edit_forced = result.edit_forced || cut.edit_forced;
 			result.fade_pairs += cut.fade_pairs;
 			result.fade_refused += cut.fade_refused;

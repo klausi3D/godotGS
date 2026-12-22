@@ -40,6 +40,50 @@ struct ProjectedGaussian {
 };
 #endif
 
+#ifdef GS_HLOD_RELATIVE_PAYLOAD
+// Use only the logical slack above the visible prefix. A larger allocation retained by a
+// previous view must not change the shading. V is the header and V+1 starts a sequence of
+// seven-word records. Both payload strides offer at least nine words per spare element.
+const uint GS_GRID_WORDS = 7u;
+const uint GS_GRID_MAX_SLOTS = 8192u;
+const uint GS_GRID_FLAG = 1u << 24u;
+const uint GS_GRID_FLAG_WORD = uint(GS_PG_SCREEN_Y_WORD) - 1u;
+const float GS_GRID_STEP = 0.7;
+
+// Round the visible count up to a power of two to bound the shadow grid table.
+uint gs_shadow_grid_limit(uint visible) {
+    // Called with 1 < visible < 2^28. The high 28 bits of the last word hold the owner.
+    return 1u << uint(findMSB(visible - 1u) + 1);
+}
+
+// Count seven-word records that fit after the visible projections and the demand
+// counter. Both layouts use nine words per spare projection within the logical limit.
+uint gs_shadow_grid_capacity(uint visible, uint physical) {
+    if (visible <= 1u || visible >= (1u << 28u)) { return 0u; }
+    uint limit = gs_shadow_grid_limit(visible);
+    if (limit > physical || limit <= visible + 1u) { return 0u; }
+    return min(GS_GRID_MAX_SLOTS, (limit - visible - 1u) * 9u / GS_GRID_WORDS);
+}
+
+// Verify that the current dispatch issued this slot to the expected projection.
+bool gs_shadow_grid_match(uint owner, uint slot, uint capacity, uint demand, uint tag) {
+    return slot < capacity && slot < demand && (tag >> 4u) == owner;
+}
+
+// Bound the contribution near exhaustion on either side of a power of two. At
+// saturation even entries that received a slot use the original centre colour.
+float gs_shadow_grid_weight(uint visible, uint capacity, uint demand) {
+    if (capacity <= 1u || demand >= capacity) { return 0.0; }
+    uint limit = gs_shadow_grid_limit(visible);
+    if (limit <= visible + 2u) { return 0.0; }
+    float fill = float(demand) / float(capacity);
+    // At limit - 2 there is room for a single record, already saturated by
+    // one receiver. Fade towards that boundary even for a sparse scene.
+    uint distance_to_edge = min(visible - (limit >> 1u), limit - visible - 2u);
+    return (1.0 - smoothstep(0.75, 1.0, fill)) * smoothstep(0.0, 1024.0, float(distance_to_edge));
+}
+#endif
+
 // Pack the Z normal component (low 16 bits, half) plus opacity (unorm8) and 8 bits of
 // flags (high 16 bits) into one 32-bit word. Replaces the separate gs_pack_normal_zw +
 // depth-word opacity: the high half of the normal-z word was unused, and reclaiming it
@@ -67,6 +111,21 @@ uint gs_round_f16_for_shift(uint h, uint drop_bits) {
 bool gs_color_is_finite(vec3 color) {
     return !(any(isnan(color)) || any(isinf(color)));
 }
+
+#ifdef GS_HLOD_RELATIVE_PAYLOAD
+// Clamping either endpoint before interpolation changes the colour of
+// partially shadowed receivers (e.g. negative lights). R/G store six
+// mantissa bits and B five, all with the maximum unbiased exponent 15.
+bool gs_shadow_grid_encodable(vec3 color) {
+    return gs_color_is_finite(color) && color.x >= 0.0 && color.x <= 65024.0 &&
+            color.y >= 0.0 && color.y <= 65024.0 && color.z >= 0.0 && color.z <= 64512.0;
+}
+
+// Require both the shadowed and fully lit colours to fit the unsigned HDR format.
+bool gs_shadow_grid_endpoints(vec3 dark, vec3 lit) {
+    return gs_shadow_grid_encodable(dark) && gs_shadow_grid_encodable(lit);
+}
+#endif
 
 // Pack linear RGB into the tile color payload format. Callers must pass a finite colour
 // (see gs_color_is_finite).

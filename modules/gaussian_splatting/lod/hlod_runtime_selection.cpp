@@ -112,19 +112,37 @@ uint64_t CutHistory::allocated_bytes() const {
 	return workspace_bytes(capacity) + diagnostic_bytes;
 }
 
-CutHistory::Result CutHistory::select(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request) {
-	if (p_request.fade_frames == 0) { return select_cut(p_data, p_request); }
-	if (epoch >= 0x7fffffffu) { invalidate(); } // Drawn stamps keep 31 epoch bits.
+// The fade pass uses these high bits only after selection. Borrow them
+// during the walk, then clear the touched nodes on every exit. The low
+// bits always retain the previous fade group's index.
+static constexpr uint32_t OWN_PAGE = 0x80000000u, SHARED_PAGE = 0x40000000u;
+static_assert(kMaxFadeGroups < SHARED_PAGE);
+
+CutHistory::Result CutHistory::select(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, SharedPagePlan *p_plan) {
+	if (p_plan && (p_plan->peer_count > SharedPagePlan::MAX_VIEWS || !p_request.page_splats ||
+			p_plan->capacity < MIN<uint64_t>(p_data.nodes.size(), p_request.page_budget) ||
+			(p_plan->capacity && !p_plan->nodes))) { return Result(); }
+	if (p_request.fade_frames && epoch >= 0x7fffffffu) { invalidate(); } // Drawn stamps keep 31 epoch bits.
 	const uint64_t previous = epoch;
 	// The cut and its band fades are selected against the full caps, exactly as without the temporal fade: a fade never
 	// coarsens the cut (a fixed reserve did, and a budget-bound wall then let an object behind it show through). The old
 	// configurations of fading regions are drawn only from the headroom the cut leaves.
-	Result out = select_cut(p_data, p_request);
-	if (out.status == COMPLETE || out.status == EMPTY) { apply_temporal_fade(p_data, p_request, previous, out); }
+	Result out = select_cut(p_data, p_request, p_plan);
+	if (p_plan) {
+		for (uint32_t i = 0; i < p_plan->count; ++i) { group_mark.write[p_plan->nodes[i]] &= ~OWN_PAGE; }
+		for (uint32_t p = 0; p < p_plan->peer_count; ++p) {
+			const auto &peer = p_plan->peers[p];
+			const uint32_t n = peer.earlier ? peer.count : peer.mandatory;
+			for (uint32_t i = 0; i < n; ++i) {
+				if (peer.nodes[i] < capacity) { group_mark.write[peer.nodes[i]] &= ~SHARED_PAGE; }
+			}
+		}
+	}
+	if (p_request.fade_frames && (out.status == COMPLETE || out.status == EMPTY)) { apply_temporal_fade(p_data, p_request, previous, out); }
 	return out;
 }
 
-CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request) {
+CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, SharedPagePlan *p_plan) {
 	Result out;
 	diagnostics.fill(0);
 	const uint32_t count = p_data.nodes.size();
@@ -164,7 +182,8 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		if (!(diagnostics[p_node] & RESIDENCY_MISSED)) { ++out.residency_missed_count; }
 		diagnostics.write[p_node] |= RESIDENCY_MISSED | (p_demanded ? MISS_DEMANDED : 0);
 	};
-	const uint64_t previous = epoch++;
+	const uint64_t previous = p_request.stationary_stream ? 0u : epoch;
+	++epoch;
 	uint32_t heap_count = 0;
 	auto available = [&](uint32_t p_node) { return !p_request.resident || p_request.resident[p_node] != 0; };
 	// Package F1 (ADR 14.5): an ancestor of an edited leaf is STALE. It is never selected, never a fallback and never
@@ -230,9 +249,35 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		heap.write[heap_count++] = { p_node, tie_of(p_node), e * (was_refined && !band ? kRefineBandFactor : 1.0) };
 		std::push_heap(heap.ptrw(), heap.ptrw() + heap_count, lower_priority);
 	};
-	auto pages_of = [&](uint32_t p_node) -> uint64_t {
+	auto physical_pages = [&](uint32_t p_node) -> uint64_t {
 		if (p_request.page_splats == 0 || stale(p_node)) { return 0; } // A stale node holds no pages once the edit is committed.
 		return (uint64_t(p_data.nodes[p_node].topology.payload_count) + p_request.page_splats - 1u) / p_request.page_splats;
+	};
+	// A mandatory expansion competes only with preceding mandatory
+	// frontiers. Ordinary refinement must also leave every later view its
+	// complete start, and pay for all preceding views' complete targets.
+	bool invalid_plan = false;
+	enum Phase { EARLIER_STARTS, EARLIER_TARGETS, LATER_STARTS };
+	auto include_peers = [&](Phase p_phase) -> uint64_t {
+		if (!p_plan) { return 0; }
+		uint64_t added = 0;
+		for (uint32_t p = 0; p < p_plan->peer_count; ++p) {
+			const auto &peer = p_plan->peers[p];
+			if (peer.earlier != (p_phase != LATER_STARTS)) { continue; }
+			const uint32_t begin = p_phase == EARLIER_TARGETS ? peer.mandatory : 0u;
+			const uint32_t end = p_phase == EARLIER_TARGETS ? peer.count : peer.mandatory;
+			for (uint32_t i = begin; i < end; ++i) {
+				const uint32_t node = peer.nodes[i];
+				if (node >= count) { invalid_plan = true; continue; }
+				if (!(group_mark[node] & (OWN_PAGE | SHARED_PAGE))) { added += physical_pages(node); }
+				group_mark.write[node] |= SHARED_PAGE;
+			}
+		}
+		p_plan->total_pages += added;
+		return added;
+	};
+	auto pages_of = [&](uint32_t p_node) -> uint64_t {
+		return p_plan && (group_mark[p_node] & SHARED_PAGE) ? 0u : physical_pages(p_node);
 	};
 	out.closure_measured = p_request.page_splats != 0;
 	if (out.closure_measured) {
@@ -251,11 +296,20 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 	out.page_budget = p_request.page_budget;
 	const uint64_t admission_pages = p_request.page_budget > out.placement_reserve_pages ?
 			p_request.page_budget - out.placement_reserve_pages : 0;
-	// Observational union, independent of closure_pages/plan_pages used by admission.
-	// Every visited refinement already has its parent in this union. Unique marks also cover
-	// bootstrap demand encountered again by the ordinary walk without double charging it.
-	auto report_pages = [&](uint32_t p_node, uint8_t p_bypass) {
-		const uint64_t pages = pages_of(p_node);
+	// Record each accepted node, including missing members of planned groups.
+	// A node paid for by a peer remains part of this view's own target.
+	auto claim_pages = [&](uint32_t p_node, uint8_t p_bypass) {
+		const uint64_t pages = physical_pages(p_node);
+		if (p_plan && pages && pages <= p_request.page_budget && !(group_mark[p_node] & OWN_PAGE)) {
+			// Every recorded node consumes at least one physical page and
+			// is inserted once. Never publish a partial claim on violation.
+			if (p_plan->count >= p_plan->capacity) { invalid_plan = true; return; }
+			group_mark.write[p_node] |= OWN_PAGE;
+			p_plan->nodes[p_plan->count++] = p_node;
+			if (p_node == 0 || p_bypass == BOOTSTRAP_PAGE_ACCOUNTED) { ++p_plan->mandatory; }
+			if (!(group_mark[p_node] & SHARED_PAGE)) { p_plan->total_pages += pages; }
+		}
+		// Independent per-view telemetry, including the full cost of shared nodes.
 		uint8_t &flags = diagnostics.write[p_node];
 		if (!(flags & PAGE_ACCOUNTED)) { out.demanded_closure_pages += pages; flags |= PAGE_ACCOUNTED; }
 		if (p_bypass == BOOTSTRAP_PAGE_ACCOUNTED && !(flags & BOOTSTRAP_PAGE_ACCOUNTED)) {
@@ -267,7 +321,9 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 	};
 	// Pages that stay resident: the cut and all of its ancestors. Refining a node keeps it (as an ancestor) and
 	// adds its children, so the closure only grows by the children's pages.
-	uint64_t closure_pages = pages_of(0);
+	uint64_t closure_pages = include_peers(EARLIER_STARTS);
+	if (invalid_plan) { return Result(); }
+	closure_pages += pages_of(0);
 	uint64_t plan_pages = 0;
 	bool reserve_blocked = out.placement_reserve_measured && closure_pages > admission_pages;
 	auto unplanned_pages = [&](uint32_t p_parent, uint64_t p_child_pages) -> uint64_t {
@@ -291,8 +347,14 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		diagnostics.write[p_parent] |= TRANSITION_PLANNED;
 	};
 	out.visited_nodes = 1;
-	if (!visible(0)) { out.status = EMPTY; return out; }
-	report_pages(0, 0);
+	if (!visible(0)) {
+		include_peers(EARLIER_TARGETS);
+		include_peers(LATER_STARTS);
+		if (invalid_plan) { return Result(); }
+		out.status = EMPTY;
+		return out;
+	}
+	claim_pages(0, 0);
 	// Every possible closure contains the root. Neither loading it nor refining it can fix this cap.
 	if (p_request.page_splats != 0 && closure_pages > p_request.page_budget) {
 		++out.page_refused_groups; refused(0); out.status = BOOTSTRAP_INFEASIBLE; return out;
@@ -301,18 +363,18 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 	if (!root_stale && !available(0)) { push_demand(0); out.status = UNAVAILABLE; return out; }
 	const double root_cost = cost(0);
 	if (!std::isfinite(root_cost)) { return out; }
-	const double record_cap = kRecordAdmissionFactor * p_request.record_budget; // The 80 percent admission factor.
+	const double bootstrap_cap = kRecordAdmissionFactor * p_request.record_budget; // The 80 percent admission factor.
 	selected.write[0] = 0;
 	selected_position.write[0] = 0;
 	out.selected_count = 1;
 	out.selected_splats = p_data.nodes[0].topology.payload_count;
 	out.estimated_records = root_cost;
-	if (out.selected_splats > p_request.splat_budget || root_cost > record_cap || root_stale) {
+	if (out.selected_splats > p_request.splat_budget || root_cost > bootstrap_cap || root_stale) {
 		// Bootstrap (ADR 14.2): expand the costliest expandable frontier node until the frontier fits
 		// every cap. Candidate priority depends only on tree, camera and residency. Node/page caps may
 		// refuse one expansion while another reaches a complete affordable frontier; no partial group is taken.
 		// Work is bounded by a visit limit and uses the preallocated heap/selection storage.
-		const bool caps_exceeded = out.selected_splats > p_request.splat_budget || root_cost > record_cap;
+		const bool caps_exceeded = out.selected_splats > p_request.splat_budget || root_cost > bootstrap_cap;
 		out.budget_bound = caps_exceeded;
 		out.bootstrapped = caps_exceeded;
 		out.edit_forced = root_stale;
@@ -323,7 +385,12 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 			// Only resident non-stale frontier nodes may receive keep ownership. A stale ancestor can
 			// still be in this working frontier when its mandatory expansion is blocked on residency.
 			partial_size = 0;
+			if (invalid_plan) { return Result(); }
 			if (p_status == BOOTSTRAP_MISSING_RESIDENCY) {
+				// Report the complete need, even during the handoff. A
+				// repeated inclusion costs zero by node identity.
+				include_peers(EARLIER_TARGETS);
+				if (invalid_plan) { return Result(); }
 				for (uint32_t i = 0; i < out.selected_count; ++i) {
 					const uint32_t node = selected[i];
 					if (!stale(node) && available(node)) { selected.write[partial_size++] = node; }
@@ -337,7 +404,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		};
 		auto fits = [&]() {
 			return stale_selected == 0 && out.selected_splats <= p_request.splat_budget && out.selected_count <= p_request.node_budget &&
-					out.estimated_records <= record_cap;
+					out.estimated_records <= bootstrap_cap;
 		};
 		auto push_expandable = [&](uint32_t p_node, double p_cost) {
 			if (p_data.nodes[p_node].topology.child_count == 0) { return; }
@@ -356,7 +423,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 				return fail(missing_residency ? BOOTSTRAP_MISSING_RESIDENCY : BOOTSTRAP_INFEASIBLE);
 			}
 			const bool caps_ok = out.selected_splats <= p_request.splat_budget && out.selected_count <= p_request.node_budget &&
-					out.estimated_records <= record_cap;
+					out.estimated_records <= bootstrap_cap;
 			if (!caps_ok) {
 				out.budget_bound = out.bootstrapped = true; // A forced stale expansion (F1) pushed the frontier over a cap.
 			} else if (stale_selected != 0 && !stale(heap[0].node)) {
@@ -409,7 +476,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 					reserve_transition(parent, child_pages);
 					for (uint32_t j = 0; j < n.child_count; ++j) {
 						const uint32_t child = n.first_child + j;
-						if (visible(child)) { report_pages(child, BOOTSTRAP_PAGE_ACCOUNTED); }
+						if (visible(child)) { claim_pages(child, BOOTSTRAP_PAGE_ACCOUNTED); }
 					}
 					out.bootstrap_bypass_over_budget |= out.closure_measured && out.demanded_closure_pages > out.page_budget;
 				}
@@ -425,7 +492,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 			selected_position.write[last] = removed;
 			if (stale(parent)) { --stale_selected; }
 			for (uint32_t j = 0; j < visible_children; ++j) {
-				report_pages(children[j], BOOTSTRAP_PAGE_ACCOUNTED);
+				claim_pages(children[j], BOOTSTRAP_PAGE_ACCOUNTED);
 				selected.write[out.selected_count] = children[j];
 				selected_position.write[children[j]] = out.selected_count++;
 				if (stale(children[j])) { ++stale_selected; }
@@ -437,11 +504,142 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 			out.bootstrap_bypass_over_budget |= out.closure_measured && out.demanded_closure_pages > out.page_budget;
 			refined.write[parent] = epoch; // Same hysteresis stamp as ordinary refinement.
 		}
+		// A mandatory frontier added after an earlier view's submission
+		// cannot borrow pages from that view's still active optional cut.
+		// Retain the complete frontier as loading until its pages are
+		// jointly funded. A conflict with another mandatory start has
+		// already failed transition_fits, so it cannot wait here forever.
+		closure_pages += include_peers(EARLIER_TARGETS);
+		if (invalid_plan) { return Result(); }
+		if (p_plan && p_plan->total_pages > admission_pages && p_plan->mandatory > 0) {
+			return fail(BOOTSTRAP_MISSING_RESIDENCY);
+		}
 		// Refinement below starts from the complete frontier, not from the bootstrap heap.
 		heap_count = 0;
 		for (uint32_t i = 0; i < out.selected_count; ++i) { enqueue(selected[i]); }
 	} else {
 		enqueue(0);
+		closure_pages += include_peers(EARLIER_TARGETS);
+	}
+	closure_pages += include_peers(LATER_STARTS);
+	if (invalid_plan) { return Result(); }
+	// Only the mandatory frontier may need more than the refinement target.
+	const double record_cap = kRecordAdmissionFactor * p_request.refinement_record_budget();
+	const double ordinary_cap = kRecordAdmissionFactor * p_request.ordinary_record_budget();
+	// ADR 6.4: a stationary stream walks the same priority order regardless
+	// of residency. The first complete bootstrap frontier remains authoritative.
+	// Finish any bootstrap requests before planning beyond that frontier.
+	if (p_request.stationary_stream && demand_size == 0) {
+		uint64_t splats = out.selected_splats;
+		uint32_t nodes = out.selected_count;
+		double records = out.estimated_records;
+		const int32_t bootstrap_refusal = out.first_cap_refused_node;
+		uint32_t steps = 0, target = 0, ready = 0;
+		bool resident_prefix = true;
+		double blocked_cost = 0.0;
+		// Each node enters the heap at most once. Store popped ordinary
+		// transitions behind the heap, using tie for the visible child mask
+		// and priority for the resulting cost. This leaves demand and the
+		// entire fade workspace intact. The band stays in the heap for §6.7.
+		auto step = [&](uint32_t p_index) -> Candidate & { return heap.write[count - 1u - p_index]; };
+		while (heap_count && !(p_request.crossfade && heap[0].priority < kRefineBandFactor * p_request.tau_pixels)) {
+			std::pop_heap(heap.ptrw(), heap.ptrw() + heap_count, lower_priority);
+			const uint32_t parent = heap[--heap_count].node;
+			const auto &n = p_data.nodes[parent].topology;
+			if (n.child_count > gs_hlod::kMaxChildren || n.first_child > count || n.child_count > count - n.first_child ||
+					n.child_count > count - heap_count - steps - 1u) {
+				out.status = INVALID;
+				return out;
+			}
+			uint64_t child_pages = 0, child_splats = 0;
+			uint32_t children = 0, mask = 0;
+			double child_cost = 0.0;
+			for (uint32_t j = 0; j < n.child_count; ++j) {
+				const uint32_t child = n.first_child + j;
+				++out.visited_nodes;
+				if (!visible(child)) { continue; }
+				mask |= 1u << j;
+				++children;
+				child_pages += pages_of(child);
+				child_splats += p_data.nodes[child].topology.payload_count;
+				child_cost += cost(child);
+				resident_prefix &= available(child);
+			}
+			splats = splats - n.payload_count + child_splats;
+			nodes = nodes - 1u + children;
+			records = MAX(0.0, records - cost(parent)) + child_cost;
+			if (!std::isfinite(records)) { out.status = INVALID; return out; }
+			const bool hard_cap = splats > p_request.splat_budget || nodes > p_request.node_budget;
+			if (!transition_fits(parent, child_pages) || hard_cap) {
+				out.budget_bound |= hard_cap;
+				refused(parent);
+				heap_count = 0;
+				break;
+			}
+			plan_pages += child_pages;
+			step(steps++) = { parent, mask, records };
+			if (records <= ordinary_cap) {
+				target = steps;
+				if (resident_prefix) { ready = steps; }
+				blocked_cost = 0.0;
+			} else if (!blocked_cost) {
+				blocked_cost = records;
+			}
+			for (uint32_t j = 0; j < n.child_count; ++j) {
+				if (mask & (1u << j)) { enqueue(n.first_child + j); }
+			}
+		}
+		// A temporary excess never changes the drawn set or triggers load.
+		// Only the suffix beyond the last affordable prefix remains refused.
+		if (target < steps) {
+			out.budget_bound = true;
+			out.record_demand = MAX(out.record_demand, blocked_cost);
+			// A later hard refusal may have been observed first. Report the
+			// earliest discarded step unless the bootstrap already refused one.
+			out.first_cap_refused_node = bootstrap_refusal;
+			refused(step(target).node);
+		}
+		if (ready != steps) { heap_count = 0; }
+		plan_pages = 0;
+		for (uint32_t i = 0; i < target; ++i) {
+			const Candidate &entry = step(i);
+			const uint32_t parent = entry.node;
+			const auto &n = p_data.nodes[parent].topology;
+			const bool draw = i < ready;
+			if (draw) {
+				const uint32_t removed = selected_position[parent];
+				const uint32_t last = selected[--out.selected_count];
+				selected.write[removed] = last;
+				selected_position.write[last] = removed;
+				out.selected_splats -= n.payload_count;
+				out.estimated_records = entry.priority;
+				refined.write[parent] = epoch;
+			}
+			uint32_t missing[gs_hlod::kMaxChildren];
+			uint32_t absent = 0, representative = UINT32_MAX;
+			for (uint32_t j = 0; j < n.child_count; ++j) {
+				if (!(entry.tie & (1u << j))) { continue; }
+				const uint32_t child = n.first_child + j;
+				representative = child;
+				claim_pages(child, draw ? RESIDENT_PAGE_ACCOUNTED : 0);
+				if (draw) {
+					closure_pages += pages_of(child);
+					selected.write[out.selected_count] = child;
+					selected_position.write[child] = out.selected_count++;
+					out.selected_splats += p_data.nodes[child].topology.payload_count;
+				} else if (!available(child)) {
+					missing[absent++] = child;
+				}
+			}
+			if (!draw && representative != UINT32_MAX) {
+				// The descriptor leases the entire visible group. Keep even a
+				// ready group behind a gap until it can be drawn as a unit.
+				const bool demanded = push_group(absent ? missing : &representative, MAX(absent, 1u),
+						{ parent, n.first_child, 0, uint16_t(entry.tie), TRANSITION_REFINEMENT });
+				if (absent) { missed(parent, demanded); }
+			}
+		}
+		out.resident_refinement_bypass_over_budget |= out.closure_measured && out.demanded_closure_pages > out.page_budget;
 	}
 	// Plan = the actual selection plus the transitions demanded so far (as if their children were resident).
 	// The cut itself never includes a virtual transition; the plan only decides what is worth asking for, so a
@@ -533,7 +731,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 						{ parent, n.first_child, 0, visible_mask, TRANSITION_REFINEMENT });
 				if (demanded) {
 					reserve_transition(parent, child_pages);
-					for (uint32_t j = 0; j < visible_children; ++j) { report_pages(children[j], 0); }
+					for (uint32_t j = 0; j < visible_children; ++j) { claim_pages(children[j], 0); }
 				}
 				plan_splats += int64_t(child_splats);
 				plan_count += int64_t(visible_children);
@@ -552,7 +750,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 			fade.write[parent] = fade_cover(1.0 - t);
 			diagnostics.write[parent] |= FADING;
 			for (uint32_t j = 0; j < visible_children; ++j) {
-				report_pages(children[j], RESIDENT_PAGE_ACCOUNTED);
+				claim_pages(children[j], RESIDENT_PAGE_ACCOUNTED);
 				selected.write[out.selected_count] = children[j];
 				selected_position.write[children[j]] = out.selected_count++;
 				fade.write[children[j]] = child_fade;
@@ -579,13 +777,14 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 					int64_t(out.selected_count) + plan_count + d_count <= int64_t(p_request.node_budget) &&
 					pages_fit;
 			const double planned_cost = MAX(0.0, out.estimated_records + plan_cost + d_cost);
-			if (other_caps_fit && planned_cost <= record_cap) {
+			if (other_caps_fit && planned_cost <= ordinary_cap) {
 				demanded = push_group(missing_children, missing_count,
 						{ parent, n.first_child, 0, visible_mask, TRANSITION_REFINEMENT });
 				if (demanded) {
 					reserve_transition(parent, child_pages);
-					for (uint32_t j = 0; j < visible_children; ++j) { report_pages(children[j], 0); }
+					for (uint32_t j = 0; j < visible_children; ++j) { claim_pages(children[j], 0); }
 				}
+				if (demanded && planned_cost > record_cap) { out.funded_records = MAX(out.funded_records, planned_cost); }
 				plan_splats += d_splats;
 				plan_count += d_count;
 				plan_cost += d_cost;
@@ -601,7 +800,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 			missed(parent, demanded);
 			continue;
 		}
-		const bool selection_cap_refused = next_splats > p_request.splat_budget || next_count > p_request.node_budget || next_cost > record_cap;
+		const bool selection_cap_refused = next_splats > p_request.splat_budget || next_count > p_request.node_budget || next_cost > ordinary_cap;
 		if (!pages_fit || selection_cap_refused) {
 			// #1472: refused by the record cap alone (the splats and nodes fit).
 			if (pages_fit && next_splats <= p_request.splat_budget && next_count <= p_request.node_budget) {
@@ -617,7 +816,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		selected.write[removed] = last;
 		selected_position.write[last] = removed;
 		for (uint32_t j = 0; j < visible_children; ++j) {
-			report_pages(children[j], RESIDENT_PAGE_ACCOUNTED);
+			claim_pages(children[j], RESIDENT_PAGE_ACCOUNTED);
 			selected.write[out.selected_count] = children[j];
 			selected_position.write[children[j]] = out.selected_count++;
 			enqueue(children[j]);
@@ -633,7 +832,9 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		refined.write[parent] = epoch;
 		out.selected_splats = next_splats;
 		out.estimated_records = next_cost;
+		if (next_cost > record_cap) { out.funded_records = MAX(out.funded_records, next_cost); }
 	}
+	if (invalid_plan) { return Result(); }
 	// Stable publication order, independent of heap storage and swap-removal order.
 	std::sort(selected.ptrw(), selected.ptrw() + out.selected_count);
 	if (p_data.has_edits()) {
@@ -681,10 +882,40 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		return pos < live_count && selected[pos] == p_node;
 	};
 	auto live_weight = [&](uint32_t p_node) { return diagnostics[p_node] & FADING ? fade[p_node] : 1.0f; };
-	auto age_t = [&](const FadeGroup &p_group) { return float(MIN(1.0, double(now - p_group.start + 1u) / double(frames))); };
+	const double max_rate = MAX(1.0, double(frames) / 4.0);
+	auto age_t = [&](const FadeGroup &p_group) {
+		// Delay both sides by up to half a selection at the highest rate. One
+		// representation is always fully weighted, including at the midpoint.
+		const double rate = MIN(max_rate, double(p_group.rate));
+		const double delay = rate > 1.0 ? 0.5 * (rate - 1.0) / (max_rate - 1.0) : 0.0;
+		return float(MIN(1.0, (double(now - p_group.start + 1u) - delay) * rate / double(frames)));
+	};
+	// A fully drawn proxy waiting specifically for a residency request can outlive
+	// the entire scale range used to evaluate the bake (ADR 6.3, 6.7.1). The far
+	// edge gives a lower bound even when the camera is inside a large sphere.
+	auto detail_rate = [&](uint32_t p_node) -> float {
+		const auto &n = p_data.nodes[p_node];
+		const auto kind = n.topology.get_kind();
+		if (max_rate <= 1.0 || (kind != gs_hlod::NODE_KIND_MERGED && kind != gs_hlod::NODE_KIND_SELECTED)) { return 1.0f; }
+		double error = double(n.topology.geometric_error) * p_request.focal_pixels;
+		if (!p_request.orthographic) {
+			const double dx = double(n.bounds_center.x) - p_request.camera.x;
+			const double dy = double(n.bounds_center.y) - p_request.camera.y;
+			const double dz = double(n.bounds_center.z) - p_request.camera.z;
+			const double far_edge = std::sqrt(dx * dx + dy * dy + dz * dz) + n.topology.radius;
+			if (!(far_edge > 0.0)) { return 1.0f; }
+			error /= far_edge;
+		}
+		const double extent = MAX(4.0, kRefineBandFactor * p_request.tau_pixels);
+		if (!std::isfinite(error) || error <= extent) { return 1.0f; }
+		const double ratio = error / extent;
+		return float(MIN(max_rate, ratio * ratio));
+	};
 	// group_mark: low bits = 1 + group index of the groups of the previous selection; CANDIDATE and FINAL are scratch
 	// for this pass and are cleared before it returns.
-	constexpr uint32_t CANDIDATE = 0x80000000u, FINAL = 0x40000000u, SUBSUMED = 0x20000000u, INDEX = 0x1fffffffu;
+	constexpr uint32_t CANDIDATE = 0x80000000u, FINAL = 0x40000000u, SUBSUMED = 0x20000000u;
+	constexpr uint32_t WAITING = 0x10000000u, INDEX = WAITING - 1u;
+	static_assert(kMaxFadeGroups <= INDEX);
 	// 1. Changed nodes -> candidate roots. Arrival: live now, not live before; its root is the nearest ancestor drawn
 	// before (a refinement, or a band fade starting). Departure: live before, not live now; its root is the nearest
 	// live ancestor (a merge). A change with neither (frustum entry or exit) starts nothing. Candidates use the heap
@@ -699,7 +930,20 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		const uint32_t node = selected[i];
 		if (live_last(node)) { continue; }
 		for (uint32_t a = parent_of(node); a != UINT32_MAX; a = parent_of(a)) {
-			if (shown_last(a)) { add_candidate(a); break; }
+			if (!shown_last(a)) { continue; }
+			// A waiting node was the only representation of its region. Every
+			// replacement is therefore an arrival here. The complete cut already
+			// proves residency and visible coverage. One proxy or band rejects
+			// acceleration for the whole region, irrespective of arrival order.
+			if (group_mark[a] & WAITING) {
+				const auto &n = p_data.nodes[node].topology;
+				if (n.child_count || n.get_kind() != gs_hlod::NODE_KIND_LEAF || n.geometric_error != 0.0f ||
+						(diagnostics[node] & FADING)) {
+					group_mark.write[a] &= ~WAITING;
+				}
+			}
+			add_candidate(a);
+			break;
 		}
 	}
 	for (uint32_t i = 0; i < prev_drawn_count; ++i) {
@@ -759,7 +1003,7 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		if (final_root_of(group.root) != UINT32_MAX) { continue; } // Subsumed: its members move to the new group below.
 		if (age_t(group) >= 1.0f) { continue; } // Finished: the region draws its live configuration.
 		FadeGroup kept = group;
-		kept.first_member = next_member_count;
+		kept.first_member = uint16_t(next_member_count);
 		for (uint32_t m = 0; m < group.member_count; ++m) { next_members.write[next_member_count++] = members[group.first_member + m]; }
 		next_groups.write[next_group_count++] = kept;
 	}
@@ -769,7 +1013,7 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		FadeGroup group;
 		group.root = root;
 		group.start = now;
-		group.first_member = next_member_count;
+		group.first_member = uint16_t(next_member_count);
 		bool fits = true;
 		for (uint32_t i = 0; i < prev_drawn_count && fits; ++i) {
 			const uint32_t node = prev_drawn[i];
@@ -785,11 +1029,16 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 				next_members.write[next_member_count++] = members[old.first_member + m];
 			}
 		}
-		group.member_count = next_member_count - group.first_member;
+		group.member_count = uint16_t(next_member_count - group.first_member);
 		if (!fits) { next_member_count = group.first_member; ++r_out.fade_snapped; continue; }
 		if (group.member_count == 0) { continue; } // Nothing was shown there: nothing to fade from.
+		if ((group_mark[root] & WAITING) && group.member_count == 1 && !in_live(root) &&
+				next_members[group.first_member].node == root && next_members[group.first_member].weight == 1.0f) {
+			group.rate = detail_rate(root);
+		}
 		next_groups.write[next_group_count++] = group;
 	}
+	for (uint32_t i = 0; i < prev_drawn_count; ++i) { group_mark.write[prev_drawn[i]] &= ~WAITING; }
 	// Scratch marks off, and the index marks of the previous groups (rebuilt below for the admitted ones).
 	for (uint32_t c = 0; c < candidate_count; ++c) { group_mark.write[heap[c].node] = 0; }
 	for (uint32_t f = 0; f < final_count; ++f) { group_mark.write[heap[count - 1 - f].tie] = 0; }
@@ -813,7 +1062,7 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		const bool available = !p_request.resident || p_request.resident[p_member.node] != 0;
 		return available && !p_data.is_stale(p_member.node) && fade_cover(1.0 - p_t) * p_member.weight >= kFadeMinWeight;
 	};
-	const double record_cap = kRecordAdmissionFactor * p_request.record_budget;
+	const double record_cap = kRecordAdmissionFactor * p_request.refinement_record_budget();
 	uint64_t splats = r_out.selected_splats;
 	uint32_t nodes = live_count;
 	double records = r_out.estimated_records;
@@ -843,7 +1092,7 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		r_out.fade_extra_splats += extra_splats;
 		const uint32_t first = member_count;
 		for (uint32_t m = 0; m < group.member_count; ++m) { members.write[member_count++] = next_members[group.first_member + m]; }
-		group.first_member = first;
+		group.first_member = uint16_t(first);
 		groups.write[group_count++] = group;
 		group_mark.write[group.root] = group_count; // 1 + index.
 	}
@@ -917,6 +1166,9 @@ void CutHistory::apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data,
 		const uint32_t g = group_of(node);
 		const float t = g == UINT32_MAX ? 1.0f : age_t(groups[g]);
 		const bool blend = t < 1.0f && covered(node, groups[g].root);
+		if (g == UINT32_MAX && (diagnostics[node] & MISS_DEMANDED) && !(diagnostics[node] & FADING)) {
+			group_mark.write[node] |= WAITING;
+		}
 		fade.write[node] = (blend ? fade_cover(t) : 1.0f) * live_weight(node);
 		diagnostics.write[node] |= FADING;
 	}

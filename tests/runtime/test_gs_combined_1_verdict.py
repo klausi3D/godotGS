@@ -1080,6 +1080,55 @@ class ExpectationsLoaderTests(unittest.TestCase):
         self.assertEqual(states["S2"], "stale-block")
         self.assertIn("S2", v["stale_blocks"])
 
+    def test_s4_is_live_in_variant_b(self):
+        loaded = V.load_expectations(json.loads(EXPECTATIONS_PATH.read_text(encoding="utf-8")))
+        self.assertEqual(loaded["A"]["S4"]["issue"], "#788")
+        record = passing_record("B")
+        setup = V.SHADOW_SETUPS["S4"]
+        roi = record["frames"][5]["shadow_rois"][setup]
+        # A power-of-two denominator preserves the exact boundary and its next float.
+        roi.update(shadow_luma=0.3, control_luma=0.5)
+        states, v = _states(record, loaded)
+        self.assertEqual(states["S4"], "live-pass")
+        self.assertNotIn("S4", v["stale_blocks"])
+        self.assertNotIn("S4", loaded["B"])
+
+        readded = copy.deepcopy(loaded)
+        readded["B"]["S4"] = {"issue": "#1095", "reason": "splat object casts no shadow onto the splat world",
+                              "expected_failures": ["value:shadow_ratio>0.6"]}
+        states, v = _states(record, readded)
+        self.assertEqual(states["S4"], "stale-block")
+        self.assertIn("S4", v["stale_blocks"])
+
+        for value, code in ((math.nextafter(0.3, 1.0), "value:shadow_ratio>0.6"),
+                            (None, f"missing:shadow_roi:{setup}")):
+            with self.subTest(code=code):
+                if value is None:
+                    del roi["shadow_luma"]
+                else:
+                    roi["shadow_luma"] = value
+                states, v = _states(record, loaded)
+                self.assertEqual(states["S4"], "live-fail")
+                self.assertIn("S4", v["regressions"])
+                self.assertEqual(v["assertions"]["S4"]["codes"], [code])
+                self.assertEqual(v["assertions"]["S4"]["failing_frames"], 1)
+
+    def test_a4_card_showing_through_world_is_a_live_regression_in_variant_b(self):
+        data = json.loads(EXPECTATIONS_PATH.read_text(encoding="utf-8"))
+        loaded = V.load_expectations(data)
+        notes = V.load_notes(data)
+        record = passing_record("B")
+        self.assertEqual(V.verdict(record, loaded, CLEAN_LOG, notes)["assertions"]["A4"]["state"], "live-pass")
+        # One early probe sees the card where its CPU reference puts the fence in front.
+        probe = record["frames"][0]["a4_probes"][0]
+        self.assertEqual(probe["cpu_front"], "world")
+        probe["pixel"] = list(probe["object_ref"])
+        v = V.verdict(record, loaded, CLEAN_LOG, notes)
+        self.assertEqual(v["assertions"]["A4"]["state"], "live-fail")
+        self.assertIn("A4", v["regressions"])
+        self.assertEqual(v["assertions"]["A4"]["codes"], ["value:a4_world_front_mismatch"])
+        self.assertEqual(v["assertions"]["A4"]["failing_frames"], 1)
+
 
 class ControlTests(unittest.TestCase):
     def test_every_control_is_proven_on_a_passing_record(self):

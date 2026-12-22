@@ -65,6 +65,7 @@
         "Streaming Residency API",
         "Resident HLOD Main View",
         "Streamed HLOD Resize Views",
+        "Streamed HLOD Live Output",
         "Moving Nodes On HLOD Route"
       ],
       "godot_args": [],
