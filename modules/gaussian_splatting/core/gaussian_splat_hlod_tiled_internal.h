@@ -62,6 +62,7 @@ struct Context : public TiledBakeBudget {
 	uint32_t order_block_records = 0;
 	uint64_t order_table_reserved = 0;
 	std::atomic<bool> order_corrupt{ false };
+	bool used_layer_merge = false; // Coordinator only, includes emitted subtrees and stitched ancestors.
 	std::atomic<int> failure{ OK }; // first failure, shared with every worker
 
 	Context(const TiledBakeSource &p_source, const TiledBakeParams &p_params, TiledBakeReport &r_report, TiledBakeSink &p_sink) :

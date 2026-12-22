@@ -65,7 +65,6 @@ using GaussianSplatting::ScopedGpuMarker;
 #include "../interfaces/gpu_sorting_pipeline.h"
 #include "../interfaces/overflow_auto_tuner.h"
 #include "gpu_buffer_raii.h"
-#include "gpu_memory_stream.h"
 #include "gpu_sorter.h"
 #include "gaussian_gpu_layout.h"
 #include "rendering_diagnostics.h"
@@ -1360,10 +1359,6 @@ void GaussianSplatRenderer::_teardown_resources() {
     if (streaming_state_ref.current_streaming_system.is_valid()) {
         streaming_state_ref.current_streaming_system.unref();
     }
-    if (streaming_state_ref.memory_stream.is_valid()) {
-        streaming_state_ref.memory_stream->shutdown();
-        streaming_state_ref.memory_stream.unref();
-    }
 
     _invalidate_static_chunk_caches(true);
 
@@ -1988,7 +1983,7 @@ void GaussianSplatRenderer::publish_hlod_shadow_rows_snapshot() {
     snapshot.observed_server_frame = gs_live_rasterizer() ? gs_live_rasterizer()->get_frame_number() : 0;
     snapshot.synced_server_frame = state.hlod_shadow_rows_server_frame;
     snapshot.generation = state.hlod_shadow_rows_generation;
-    snapshot.entry_renderer_frame = state.hlod_instance_view_frame;
+    snapshot.entry_renderer_frame = state.hlod_instance_view_frame.value();
     snapshot.entered = state.hlod_shadow_rows_entered_this_frame_not_cast;
     snapshot.current = hlod_shadow_rows_latched() && state.hlod_shadow_rows_refusal == gs_shadow_caster::Refusal::NONE;
     snapshot.refusal = snapshot.current ? gs_shadow_caster::Refusal::NONE :
@@ -2008,6 +2003,11 @@ void GaussianSplatRenderer::note_hlod_shadow_rows_contract_refusal(const String 
     // Once per RS frame: the first refusal stamps the frame, and the nested and outer publishers repeat it after that.
     if (hlod_shadow_colour_refused()) { return; }
     ++state.hlod_shadow_rows_contract_refusals;
+    // #1714: what made the publication change the contract can be known to the publication alone (the grid a larger view
+    // needs). The next latch would pass over it again and the world stayed dark for good.
+    state.hlod_shadow_rows_give_way = true;
+    state.hlod_shadow_rows_give_way_view = state.hlod_requested_view_size;
+    state.hlod_shadow_rows_give_way_frame = UINT64_MAX;
     String detail = p_site;
     if (!state.has_hlod_prepared_bundle()) {
         detail += ":no_prepared_bundle";
@@ -2025,6 +2025,7 @@ void GaussianSplatRenderer::note_hlod_shadow_rows_contract_refusal(const String 
 }
 
 gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
+    finish_hlod_resize(gs_hlod_route_clock::ServerFrame(live_server_frame()));
     auto &state = get_resource_state();
     auto &record = state.hlod_shadow_caster_record;
     auto refuse = [&](gs_shadow_caster::Refusal p_reason) {
@@ -2056,6 +2057,20 @@ gs_shadow_caster::Refusal GaussianSplatRenderer::refresh_hlod_shadow_rows() {
     // #1545 forcing control, a runtime switch: latch over a pending rebuild, as before the fix.
     commit_before_latch = !(OS::get_singleton() && OS::get_singleton()->get_environment("GODOTGS_TEST_SHADOW_LATCH_BEFORE_COMMIT") == "1");
 #endif
+    // A publication could not change the contract over latched rows (hlod_shadow_rows_give_way): this frame's can. The request
+    // ends with that frame, whether or not the view that asked was drawn in it.
+    if (state.hlod_shadow_rows_give_way_frame != UINT64_MAX && state.hlod_shadow_rows_give_way_frame != live_server_frame()) {
+        state.hlod_shadow_rows_give_way = false;
+    }
+    if (commit_before_latch && state.has_hlod_prepared_bundle() && state.hlod_shadow_rows_give_way) {
+        ++state.hlod_shadow_rows_commit_pending_refusals;
+        state.hlod_shadow_rows_give_way_frame = live_server_frame();
+        if (state.hlod_shadow_rows_gave_way_frame != live_server_frame()) {
+            state.hlod_shadow_rows_gave_way_frame = live_server_frame();
+            ++state.hlod_shadow_rows_gave_way_frames;
+        }
+        return refuse(gs_shadow_caster::Refusal::BUNDLE_CHANGED);
+    }
     if (commit_before_latch && state.has_hlod_prepared_bundle() &&
             hlod_prepared_contract_change().action != gs_hlod_bundle::ContractChangeAction::ROWS_ONLY) {
         ++state.hlod_shadow_rows_commit_pending_refusals;
@@ -2850,7 +2865,8 @@ bool GaussianSplatRenderer::_try_render_resident_frame(RenderDataRD *p_render_da
     // it in hlod_provision_reason, which the publication's ledger refusal names.
     if (has_paged_hlod || hlod_world_route_available() || has_director_instances) {
         String provision_reason;
-        if (!provision_hlod_route_frame(p_render_buffers, provision_reason) && has_paged_hlod) {
+        if (!provision_hlod_route_frame(p_render_buffers, provision_reason,
+                    p_render_data && p_render_data->gaussian_composite_pre_upscale) && has_paged_hlod) {
             get_resource_state().hlod_reason = provision_reason;
         }
     }
@@ -2953,9 +2969,6 @@ void GaussianSplatRenderer::_finish_skipped_scene_instance_frame(const StageMetr
     pipeline_stages->reset_render_state_for_frame();
     if (debug_state_orchestrator) {
         debug_state_orchestrator->store_stage_metrics(p_stage_metrics);
-    }
-    if (get_streaming_state().memory_stream.is_valid()) {
-        get_streaming_state().memory_stream->end_frame();
     }
     if (get_streaming_state().current_streaming_system.is_valid()) {
         get_streaming_state().current_streaming_system->end_frame();
@@ -3887,9 +3900,6 @@ void GaussianSplatRenderer::test_force_disable_streaming() {
     streaming_state.cached_streamed_sh_limits.clear();
     streaming_state.cached_streamed_index_lookup.clear();
     streaming_state.current_stream_gpu_buffer = RID();
-    if (streaming_state.memory_stream.is_valid()) {
-        streaming_state.memory_stream->shutdown();
-    }
 }
 
 void GaussianSplatRenderer::test_release_current_streaming_system() {

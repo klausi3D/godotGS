@@ -11,7 +11,6 @@ Tests runtime wiring between components:
 - **Component Instantiation**: Validates all components can be created
 - **Reference Counting**: Verifies proper buffer ownership and cleanup
 - **Pipeline Execution**: Tests full rendering pipeline with 100K splats
-- **Buffer Cycling**: Validates triple buffering with stall detection
 - **API Consistency**: Ensures all APIs follow Godot patterns
 - **Error Recovery**: Tests graceful handling of error conditions
 
@@ -85,7 +84,6 @@ run_integration_tests.bat --headless
 |-----------|----------|--------|-----------|
 | BitonicSort | 100K splats | < 10ms | < 20ms |
 | BitonicSort | 1M splats | < 50ms | < 100ms |
-| Memory Stream | Buffer switch | 0 stalls | < 5% frames |
 | LOD System | Frustum cull 100K | < 1ms | < 2ms |
 | LOD System | Transition blend | > 95% smooth | > 90% |
 | Full Pipeline | 100K @ 1080p | > 200 FPS | > 120 FPS |
@@ -126,27 +124,15 @@ struct SortingMetrics {
 };
 ```
 
-### Memory Stream Statistics
-```cpp
-// From GaussianMemoryStream::get_stats()
-struct StreamingStats {
-    uint32_t stalls;           // Pipeline stalls
-    uint32_t buffer_switches;  // Triple buffer cycles
-    uint32_t pool_hits;        // Memory pool efficiency
-    float stall_percentage;    // Stall rate
-};
-```
-
 ##  Test Implementation Details
 
 ### Integration Test Flow
 1. **Initialize RenderingDevice** - Create GPU context
 2. **Generate Test Data** - Create procedural Gaussians
-3. **Setup Memory Stream** - Initialize triple buffering
-4. **Initialize Sorter** - Setup BitonicSort with async fallback
-5. **Execute Pipeline** - Upload → Sort → Render
-6. **Collect Metrics** - Frame times, stalls, memory
-7. **Validate Results** - Check against thresholds
+3. **Initialize Sorter** - Setup BitonicSort with async fallback
+4. **Execute Pipeline** - Upload → Sort → Render
+5. **Collect Metrics** - Frame times, memory
+6. **Validate Results** - Check against thresholds
 
 ### LOD Test Scenarios
 1. **Static Camera** - Validate stable LOD selection
@@ -180,11 +166,6 @@ if (async_available) {
 | 5M | 150ms | 60ms | 220ms | 4.5 |
 | 10M | 280ms | 110ms | 400ms | 2.5 |
 
-### Memory Pool Efficiency
-- **Target**: > 80% pool hit rate
-- **Acceptable**: > 60% pool hit rate
-- **Defrag Trigger**: < 40% efficiency
-
 ## 🐛 Debugging Failed Tests
 
 ### Common Issues and Solutions
@@ -194,17 +175,12 @@ if (async_available) {
    - Verify GPU supports Vulkan 1.1+
    - Try `--rendering-driver opengl3` fallback
 
-2. **Memory Stream Stalls**
-   - Increase buffer count (triple → quad)
-   - Reduce upload size per frame
-   - Check GPU transfer queue availability
-
-3. **Sort Performance Issues**
+2. **Sort Performance Issues**
    - Verify power-of-two padding
    - Check async compute availability
    - Profile with RenderDoc/NSight
 
-4. **LOD Transition Artifacts**
+3. **LOD Transition Artifacts**
    - Increase hysteresis threshold
    - Smooth blend weights over more frames
    - Validate seed consistency

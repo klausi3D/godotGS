@@ -106,6 +106,13 @@ layout(set = 0, binding = 1, std430) readonly buffer SortedIndices {
     uint indices[];
 } sorted_indices;
 
+#if defined(GS_TILE_IDENTITY_ORDER) && !defined(GS_TILE_GLOBAL_SORT_COUNT_PASS)
+// Unsorted depth keys: low word is the logical identity written with each compacted splat.
+layout(set = 0, binding = 28, std430) readonly buffer DepthIdentityKeys {
+    uvec2 keys[];
+} depth_identity;
+#endif
+
 layout(set = 0, binding = 12, std430) readonly buffer SplatRefBuffer {
     SplatRefGPU splat_refs[];
 } splat_ref_buffer;
@@ -597,14 +604,14 @@ const float GS_ORTHO_MIN_FOCAL_PX_PER_UNIT = 1e-6;
 // Project a Gaussian into screen space and derive its 2D covariance.
 //
 // `alpha_rescale` is the Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3),
-// sqrt(det(Σ_raw) / det(Σ_filtered)). It is correct only for assets trained with
-// antialiasing (`antialiased` = GS_INSTANCE_FLAG_ANTIALIASED; gsplat
-// `rasterize_mode="antialiased"`). Classic 3DGS (Inria forward.cu, gsplat
-// `classic`, aras-p) adds the low-pass with NO compensation, and its optimizer
-// trained the opacities against that dilated footprint; rescaling them removes
-// coverage the model relies on (#1173). Classic is therefore alpha_rescale = 1.
+// sqrt(det(Σ_raw) / det(Σ_filtered)). The host decides per instance row
+// (`compensate` = GS_INSTANCE_FLAG_ANTIALIASED, core/gs_low_pass_compensation.h):
+// assets trained with antialiasing (#1173; gsplat `rasterize_mode="antialiased"`)
+// and classic scans without merged HLOD levels (#1737). Classic training expects
+// the uncompensated dilation at its own resolution, where the two differ little;
+// seen from farther away the fixed 0.3 px² covers too much of the scene.
 // Defaults to 1.0 on early-return paths so non-rendering splats are unaffected.
-vec3 project_gaussian_2d(Gaussian g, bool antialiased, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale) {
+vec3 project_gaussian_2d(Gaussian g, bool compensate, out vec2 screen_pos, out mat2 cov2d, out float linear_depth, out float raw_min_radius, out float alpha_rescale) {
     raw_min_radius = 0.0;  // Default: will be set after valid cov2d computation
     alpha_rescale = 1.0;   // Default: passes through unchanged on rejection paths
     linear_depth = 1.0;
@@ -741,8 +748,9 @@ vec3 project_gaussian_2d(Gaussian g, bool antialiased, out vec2 screen_pos, out 
             GS_DEBUG_INCREMENT(focal_length_reject);
             return vec3(0.0); // Invalid focal length
         }
-    } else if (focal_x_abs < 1.0 || focal_y_abs < 1.0 || focal_x_abs > params.viewport_size.x * 2.0 || focal_y_abs > params.viewport_size.y * 2.0) {
-        // Validate focal lengths are reasonable (use absolute values)
+    } else if (focal_x_abs < 1.0 || focal_y_abs < 1.0 || isnan(focal_x_abs) || isnan(focal_y_abs) || isinf(focal_x_abs) || isinf(focal_y_abs)) {
+        // Perspective focal = viewport / (2*tan(fov/2)): no upper ratio (#1745).
+        // Covariance finiteness, radius and tile-range checks below bound the work.
         GS_DEBUG_INCREMENT(focal_length_reject);
         return vec3(0.0); // Invalid focal length
     }
@@ -859,7 +867,7 @@ vec3 project_gaussian_2d(Gaussian g, bool antialiased, out vec2 screen_pos, out 
 
     // Low-pass filter (added to cov2d diagonal): the screen-space dilation every
     // reference adds (Inria/gsplat/aras-p: 0.3 px²). The α-rescale companion below
-    // applies only to antialiased-trained assets.
+    // applies only to the rows the host flagged.
     float low_pass_filter = clamp(params.low_pass_filter, 0.05, 2.0);
     cov2d[0][0] += low_pass_filter;
     cov2d[1][1] += low_pass_filter;
@@ -869,17 +877,90 @@ vec3 project_gaussian_2d(Gaussian g, bool antialiased, out vec2 screen_pos, out 
 
     // Mip-Splatting α-rescale companion (Yu et al. 2024 §3.3; gsplat
     // `antialiased` compensation). It shrinks per-splat alpha by the
-    // screen-space-area ratio so the dilation preserves energy -- which is what an
-    // antialiased-trained model expects, and NOT what a classic-trained one does.
-    alpha_rescale = antialiased ? sqrt(clamp(det_raw / det, 0.0, 1.0)) : 1.0;
+    // screen-space-area ratio so the dilation preserves energy.
+    alpha_rescale = compensate ? sqrt(clamp(det_raw / det, 0.0, 1.0)) : 1.0;
 
     float inv_det = 1.0 / det;
     return vec3(cov2d[1][1] * inv_det, -cov2d[0][1] * inv_det, cov2d[0][0] * inv_det);
 }
 
+#if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
+// Project a 5x5 grid in the whitened ellipse onto the receiver plane and pack
+// filtered directional visibility into four bits per sample. Keep the centre
+// shadow from the light loop if any sample is invalid or visibility is uniform.
+bool gs_receiver_grid(vec3 scale, vec4 rotation, vec3 point, vec3 normal, float bias,
+        vec3 conic, float sigma2, bool leaf, float centre, out uvec4 samples) {
+    vec3 s = abs(scale);
+    bool thin_x = s.x <= s.y && s.x <= s.z;
+    bool thin_z = !thin_x && s.z < s.y;
+    float thickness = thin_x ? s.x : thin_z ? s.z : s.y;
+    vec2 width = vec2(thin_x ? s.y : s.x, thin_z ? s.y : s.z);
+    if (!(thickness > 0.0 && 8.0 * thickness <= min(width.x, width.y) && conic.x > 0.0)) { return false; }
+    float yy = conic.z - conic.y * conic.y / conic.x;
+    vec2 focal = vec2(params.projection_matrix[0].x, params.projection_matrix[1].y) * params.viewport_size * 0.5;
+    if (!(yy > 0.0 && all(greaterThan(abs(focal), vec2(1e-6))) &&
+            -point.z > params.near_plane && -point.z < params.far_plane)) { return false; }
+    mat3 basis = mat3(scene_data_block.data.view_matrix);
+    vec3 a = thin_x ? vec3(0, 1, 0) : vec3(1, 0, 0);
+    vec3 b = thin_z ? vec3(0, 1, 0) : vec3(0, 0, 1);
+    vec3 tangent = normalize(basis * gs_quat_rotate(rotation, a));
+    vec3 bitangent = normalize(basis * gs_quat_rotate(rotation, b));
+    vec3 plane = cross(tangent, bitangent);
+    vec3 n = dot(normal, directional_lights.data[0].direction) < 0.0 ? -normal : normal;
+    float xx = sqrt(conic.x);
+    float grid[25];
+    bool varying_light = false;
+    for (uint j = 0u; j < 25u; ++j) {
+        vec2 unit = (vec2(j % 5u, j / 5u) - 2.0) * GS_GRID_STEP;
+        float dv = unit.y / sqrt(yy);
+        float du = (unit.x - dv * conic.y / xx) / xx;
+        vec3 ray = point / -point.z + vec3(vec2(du, dv) / focal, 0.0);
+        float denom = dot(plane, ray);
+        if (!(abs(denom) > 1e-6)) { return false; }
+        vec3 sample_pos = ray * (dot(plane, point) / denom);
+        vec3 delta = sample_pos - point;
+        vec2 local = vec2(dot(delta, tangent), dot(delta, bitangent)) / width;
+        if (!(-sample_pos.z > params.near_plane && -sample_pos.z < params.far_plane &&
+                dot(local, local) <= sigma2)) { return false; }
+        float v = j == 12u ? centre : gs_directional_shadow(0u, sample_pos, n, scene_data_block.data.taa_frame_count, bias);
+        if (!(v >= 0.0 && v <= 1.0)) { return false; }
+        grid[j] = v;
+        varying_light = varying_light || v != centre;
+    }
+    if (!varying_light) { return false; }
+
+    // One finer cell has half the projected tangent sigma. Leaves instead
+    // filter at the pixel box variance transported by the same ellipse map.
+    vec2 variance = leaf ? vec2(conic.x + conic.y * conic.y / conic.x, yy) / 12.0 : vec2(0.25);
+    vec2 blur = exp(vec2(-0.5 * GS_GRID_STEP * GS_GRID_STEP) / max(variance, vec2(1e-10)));
+    float horiz[25];
+    for (int i = 0; i < 25; ++i) {
+        float accum = grid[i], total = 1.0;
+        if (i % 5 > 0) { accum += blur.x * grid[i - 1]; total += blur.x; }
+        if (i % 5 < 4) { accum += blur.x * grid[i + 1]; total += blur.x; }
+        horiz[i] = accum / total;
+    }
+    samples = uvec4(0);
+    for (int i = 0; i < 25; ++i) {
+        float accum = horiz[i], total = 1.0;
+        if (i >= 5) { accum += blur.y * horiz[i - 5]; total += blur.y; }
+        if (i < 20) { accum += blur.y * horiz[i + 5]; total += blur.y; }
+        samples[i / 8] |= uint(round(15.0 * clamp(accum / total, 0.0, 1.0))) << uint((i % 8) * 4);
+    }
+    return true;
+}
+#endif
+
 // Compute entry point for the active tile binning pass.
 void main() {
     uint global_idx = gl_GlobalInvocationID.x;
+#if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_COUNT_PASS)
+    // COUNT precedes EMIT, including on retries. Clear before any early return.
+    uint visible = instance_indirect.element_count;
+    if (global_idx == 0u && gs_shadow_grid_capacity(visible, uint(projection_buffer.projected_gaussians.length())) > 0u) {
+        projection_buffer.projected_gaussians[visible].data[0] = 0u;
+    }
+#endif
 
 #if defined(GS_RECORD_LOSS_CAPTURE) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
     if (global_idx == 0u && membership_control.selection.x == 3u) {
@@ -1088,8 +1169,8 @@ void main() {
     float linear_depth;
     float raw_min_radius_proj;  // Pre-low-pass-filter minor radius for subpixel culling (#797)
     float alpha_rescale_proj;   // Mip-Splatting α-rescale companion to the cov2d low-pass.
-    bool antialiased_asset = (instance_flags & GS_INSTANCE_FLAG_ANTIALIASED) != 0u;
-    vec3 conic = project_gaussian_2d(g, antialiased_asset, screen_pos, cov2d, linear_depth, raw_min_radius_proj, alpha_rescale_proj);
+    bool compensate_low_pass = (instance_flags & GS_INSTANCE_FLAG_ANTIALIASED) != 0u;
+    vec3 conic = project_gaussian_2d(g, compensate_low_pass, screen_pos, cov2d, linear_depth, raw_min_radius_proj, alpha_rescale_proj);
     if (conic == vec3(0.0)) {
         // Counter already incremented in project_gaussian_2d
         return;
@@ -1512,8 +1593,8 @@ void main() {
 
     // Use the fade computed earlier for opacity; we already skipped if nearly invisible.
     // alpha_rescale_proj is the Mip-Splatting companion to the low-pass cov2d dilation
-    // applied inside project_gaussian_2d. It is 1.0 for classic-trained assets, which
-    // the references render with the dilated footprint at full opacity (#1173).
+    // applied inside project_gaussian_2d. It is 1.0 for rows without
+    // GS_INSTANCE_FLAG_ANTIALIASED (#1173, #1737).
     float base_opacity = clamp(deformation.opacity * region_emissive_opacity.w * instance.params.x * params.opacity_multiplier *
             size_fade * aspect_fade * lens_fade * alpha_rescale_proj, 0.0, 0.99);
 
@@ -1625,6 +1706,13 @@ void main() {
     float shadow_strength = clamp(params.shadow_strength.x, 0.0, 1.0);
     bool shadow_sampling_enabled = shadow_strength > 0.0;
     float sh_occlusion = 0.0;
+#if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
+    bool grid_ready = false;
+    uvec4 grid_samples;
+    vec3 grid_dark;
+    vec3 grid_lit;
+    uint grid_capacity = gs_shadow_grid_capacity(instance_indirect.element_count, uint(projection_buffer.projected_gaussians.length()));
+#endif
     // Direct-lighting ownership contract (must stay disjoint from tile_resolve.glsl):
     //   lighting_mode == 0u  -> resolve adds direct (this pass bakes NOTHING)
     //   lighting_mode == 1u  -> this pass (binning) bakes direct (resolve adds NOTHING)
@@ -1654,6 +1742,21 @@ void main() {
             gs_accumulate_directional_lights(view_pos_scene, normal_view, receiver_bias, shadow_sampling_enabled,
                     light_mask, h_normal_base, h_view, h_albedo, roughness, metallic, f0, alpha, uv,
                     energy_compensation, diffuse_light, specular_light, sh_occlusion);
+#if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
+            // Separate directional and local occlusion only for plausible receivers.
+            // Their ordinary combined occlusion is still the maximum.
+            float directional_occ = sh_occlusion;
+            bool sample_grid = grid_capacity > 0u && shadow_sampling_enabled && splat_ref.instance_id == 0u &&
+                    selected.level != GS_DRAWN_NODE_LEVEL_NONE && normal_mode != 1u && params.debug_hlod_level_tint == 0u &&
+                    scene_data_block.data.directional_light_count == 1u && (directional_lights.data[0].mask & light_mask) != 0u &&
+                    directional_lights.data[0].shadow_opacity > 0.001 && abs(params.projection_matrix[2][3]) > 0.5 &&
+                    ellipse_sigma2 >= 8.0 * GS_GRID_STEP * GS_GRID_STEP &&
+                    max(cov2d[0].x, cov2d[1].y) >= float(TILE_SIZE * TILE_SIZE) / 16.0 &&
+                    subpixel_visibility.visible[global_idx] == GS_BINNING_FOOTPRINT_STORED;
+            hvec3 directional_diffuse = diffuse_light;
+            hvec3 directional_specular = specular_light;
+            if (sample_grid) { sh_occlusion = 0.0; }
+#endif
 
             bool use_clustered = gs_use_clustered_lights();
             bool shadow_modulate_sh = shadow_strength > 0.0;
@@ -1683,6 +1786,35 @@ void main() {
                         diffuse_light, specular_light);
             }
 
+#if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
+            vec3 grid_conic = conic;
+#ifdef GS_PACKED_STAGE_DATA
+            // Use the very same rounded cross term the raster will invert.
+            grid_conic.y = unpackHalf2x16(gs_pack_conic_y_and_index(conic.y, 0u)).x;
+#endif
+            if (sample_grid && sh_occlusion == 0.0 &&
+                    gs_receiver_grid(g.scale, world_rotation, view_pos, normal_view, receiver_bias, grid_conic, ellipse_sigma2,
+                            selected.level == 0u, 1.0 - directional_occ, grid_samples)) {
+                // Exactly one directional source, no local SH occlusion. Form two
+                // radiance endpoints with identical local lights and emissive colour.
+                hvec3 full_diffuse = hvec3(0.0), full_specular = hvec3(0.0);
+                float unused = 0.0;
+                gs_accumulate_directional_lights(view_pos, normal_view, receiver_bias, false,
+                        light_mask, h_normal_base, h_view, h_albedo, roughness, metallic, f0, alpha, uv,
+                        energy_compensation, full_diffuse, full_specular, unused);
+                vec3 other = vec3((diffuse_light - directional_diffuse) * h_albedo +
+                        (specular_light - directional_specular)) * params.lighting_config.x;
+                vec3 direct_open = vec3(full_diffuse * h_albedo + full_specular) * params.lighting_config.x;
+                vec3 ambient = bool(scene_data_block.data.flags & SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT)
+                        ? scene_data_block.data.ambient_light_color_energy.rgb * vec3(h_albedo) : vec3(0.0);
+                float indirect = clamp(params.lighting_config.y, 0.0, 1.0);
+                vec3 base = other + region_emissive_opacity.rgb;
+                grid_dark = base + final_color * (1.0 - shadow_strength) + ambient * ((1.0 - indirect) + indirect * shadow_strength);
+                grid_lit = base + final_color + direct_open + ambient * (1.0 - indirect);
+                grid_ready = gs_shadow_grid_endpoints(grid_dark, grid_lit);
+            }
+            sh_occlusion = max(sh_occlusion, directional_occ);
+#endif
             // Fraction of the baked SH radiance that engine shadows remove from this splat.
             float shadow_weight = 0.0;
             if (shadow_strength > 0.0 && sh_occlusion > 0.0) {
@@ -1722,6 +1854,9 @@ void main() {
     }
 
     final_color += region_emissive_opacity.rgb; // Emission is independent of direct and ambient lighting.
+#if defined(GS_HLOD_RELATIVE_PAYLOAD) && defined(GS_TILE_GLOBAL_SORT_EMIT_PASS)
+    grid_ready = grid_ready && gs_color_is_finite(final_color);
+#endif
 
     // #1168: a NaN/Inf colour (degenerate light direction, extreme grade) would survive the
     // R11G11B10 pack and the raster would accumulate it over the splat's whole footprint;
@@ -1779,6 +1914,23 @@ void main() {
     if (counted) {
         gs_load_binning_footprint(global_idx, fp_center, fp_conic, fp_sigma2, fp_raw_min_radius, fp_tile_min, fp_tile_max);
     }
+#ifdef GS_HLOD_RELATIVE_PAYLOAD
+    if (grid_ready && counted) {
+        uint visible = instance_indirect.element_count;
+        uint slot = atomicAdd(projection_buffer.projected_gaussians[visible].data[0], 1u);
+        if (slot < grid_capacity) {
+            uint words[7] = uint[7](payload.data[2], gs_pack_color_r11g11b10(grid_dark),
+                    gs_pack_color_r11g11b10(grid_lit), grid_samples.x, grid_samples.y, grid_samples.z,
+                    grid_samples.w | (global_idx << 4u));
+            for (uint j = 0u; j < GS_GRID_WORDS; ++j) {
+                uint at = slot * GS_GRID_WORDS + j;
+                projection_buffer.projected_gaussians[visible + 1u + at / 9u].data[at % 9u] = words[j];
+            }
+            payload.data[2] = slot;
+            payload.data[GS_GRID_FLAG_WORD] |= GS_GRID_FLAG;
+        }
+    }
+#endif
     projection_buffer.projected_gaussians[global_idx] = payload;
     uint emitted_overlap_count = 0u;
     uint hotspot_pressure_threshold = gs_get_hotspot_pressure_threshold();
@@ -1835,7 +1987,14 @@ void main() {
                 atomicOr(overflow_stats.overflow_drop_signal, GS_OVERFLOW_DROP_BINNING | GS_OVERFLOW_DROP_BINNING_BUDGET); // C4b: resident drop flag (global overlap budget)
                 continue;
             }
+#ifdef GS_TILE_IDENTITY_ORDER
+            global_sort_keys.keys[record_idx] = gs_pack_sort_key(tile_idx, linear_depth,
+                    gs_identity_tile_tie(depth_identity.keys[splat_ref_idx].x, instance.placement_key,
+                            (instance.ids.y & GS_INSTANCE_SORT_ASSET_BITS_MASK) >> GS_INSTANCE_SORT_ASSET_BITS_SHIFT,
+                            selected_node.reserved_node_z >> GS_CHUNK_INDEX_BITS_SHIFT, uint(GS_SORT_TIE_BITS)));
+#else
             global_sort_keys.keys[record_idx] = gs_pack_sort_key(tile_idx, linear_depth, global_idx);
+#endif
             global_sort_values.values[record_idx] = global_idx;
         }
     }

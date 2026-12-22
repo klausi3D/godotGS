@@ -61,14 +61,17 @@ const uint GS_INSTANCE_FLAG_IS_2D = 1u << 0u;
 const uint GS_INSTANCE_FLAG_ROTATION_IDENTITY = 1u << 1u;
 const uint GS_INSTANCE_FLAG_SCALE_IDENTITY = 1u << 2u;
 const uint GS_INSTANCE_FLAG_TRANSLATION_ZERO = 1u << 3u;
-// Mip-Splatting opacity compensation for assets trained with antialiasing (#1173).
+// Opacity compensation for the low-pass, decided on the host (#1173, #1737). Not a record of the asset's training.
 // Mirrors GS_INSTANCE_FLAG_ANTIALIASED in renderer/gaussian_gpu_layout.h.
 const uint GS_INSTANCE_FLAG_ANTIALIASED = 1u << 4u;
 const uint GS_INSTANCE_FLAG_SHADOW_PASS = 1u << 5u;
 // Mirrors gaussian_gpu_layout.h; these fields do not change the 128 B stride.
 const uint GS_INSTANCE_FLAGS_MASK = 0x3fu;
-const uint GS_INSTANCE_SORT_LOCAL_SHIFT = 6u;
-const uint GS_INSTANCE_SORT_LOCAL_MASK = 0x7c0u;
+// Width of the asset part of the sort identity: chunk id above local index. The local index takes up to
+// GS_INSTANCE_SORT_MAX_LOCAL_BITS of it, and all of them as soon as any registered asset has a second chunk.
+const uint GS_INSTANCE_SORT_ASSET_BITS_SHIFT = 6u;
+const uint GS_INSTANCE_SORT_ASSET_BITS_MASK = 0x7c0u;
+const uint GS_INSTANCE_SORT_MAX_LOCAL_BITS = 16u;
 const uint GS_INSTANCE_SORT_SINGLE_CHUNK = 0x800u;
 const uint GS_INSTANCE_SORT_PREFIX_MASK = 0xffffc000u;
 const uint GS_INSTANCE_TEST_OVERRIDE_BY_ADDRESS = 1u << 12u;
@@ -126,8 +129,10 @@ struct ChunkMetaGPU {
     uint sh_limit;           // per-chunk SH band limit (optional)
     uint page_table_ref;     // 0: contiguous; otherwise forward-table base + 1.
     uint reserved_node_y; // Baked node id / asset-local chunk id, independent of atlas placement.
-    uint reserved_node_z; // World local-index bit width; bit 8 = canonical singleton.
+    uint reserved_node_z; // World local-index bit width; bit 8 = canonical singleton;
+                          // from GS_CHUNK_INDEX_BITS_SHIFT: bits of the asset's splat index (HLOD instances).
 };
+const uint GS_CHUNK_INDEX_BITS_SHIFT = 16u;
 
 // Global chunk index indirection (dense).
 struct AssetChunkIndexGPU {

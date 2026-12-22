@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import hashlib
 import importlib.util
 import io
 import json
@@ -2510,6 +2511,217 @@ class HlodPageStoreNativeScenarioTests(unittest.TestCase):
                       _hlod_page_store_native_contract_errors(changed))
 
 
+# Both lines emitted by test_hlod_resize_live_output.gd on 374fdc7e785
+# (Windows/Vulkan, --audio-driver Dummy, exit 0). Preserve the original order,
+# JSON spelling and trailing LF of each line when joining these fragments.
+_LIVE_OUTPUT_CAPTURE = (
+    '[RUNTIME_METRICS] {"samples":{"small_off":{"cut":{"pages":209,"reserve":16,"closure":119,"targets":[],'
+    '"capacity":1048576,"records":1048576,"splats":88081,"digest":"3ef046dbb55b740d","cascades":[]},'
+    '"atlas":{"resident":119,"free":90},"frames":18,"native_idle":10,"scaled":0,"shadow_transfers":0,'
+    '"peak":125213436},"grow_off":{"cut":{"pages":144,"reserve":16,"closure":21,"targets":[],'
+    '"capacity":1048576,"records":1048576,"splats":12479,"digest":"810faff844fd6bad","cascades":[]},'
+    '"atlas":{"resident":21,"free":123},"frames":34,"native_idle":10,"scaled":3,"shadow_transfers":0,'
+    '"peak":130314972},"return_off":{"cut":{"pages":209,"reserve":16,"closure":119,"targets":[],'
+    '"capacity":1048576,"records":1048576,"splats":88081,"digest":"3ef046dbb55b740d","cascades":[]},'
+    '"atlas":{"resident":119,"free":90},"frames":37,"native_idle":10,"scaled":0,"shadow_transfers":0,'
+    '"peak":131746196},"large_off":{"cut":{"pages":144,"reserve":16,"closure":21,"targets":[],'
+    '"capacity":1048576,"records":1048576,"splats":12479,"digest":"810faff844fd6bad","cascades":[]},'
+    '"atlas":{"resident":21,"free":123},"frames":18,"native_idle":10,"scaled":0,"shadow_transfers":0,'
+    '"peak":123867096},"shrink_off":{"cut":{"pages":209,"reserve":16,"closure":119,"targets":[],'
+    '"capacity":1048576,"records":1048576,"splats":88081,"digest":"3ef046dbb55b740d","cascades":[]},'
+    '"atlas":{"resident":119,"free":90},"frames":34,"native_idle":10,"scaled":3,"shadow_transfers":0,'
+    '"peak":126019512},"small_on":{"cut":{"pages":209,"reserve":16,"closure":119,"targets":[193,193,193,'
+    '193],"capacity":1048576,"records":1048576,"splats":88081,"digest":"3ef046dbb55b740d",'
+    '"cascades":["ab459ee243c11269","ab459ee243c11269","85e3aa4404c4de49","b3b5cbac1168ee9e"]},'
+    '"atlas":{"resident":193,"free":16},"frames":17,"native_idle":10,"scaled":0,"shadow_transfers":0,'
+    '"peak":125218272},"grow_on":{"cut":{"pages":144,"reserve":16,"closure":21,"targets":[119,119,119,119],'
+    '"capacity":1048576,"records":1048576,"splats":12479,"digest":"810faff844fd6bad",'
+    '"cascades":["c42454d923f377b2","c42454d923f377b2","85e3aa4404c4de49","b3b5cbac1168ee9e"]},'
+    '"atlas":{"resident":119,"free":25},"frames":35,"native_idle":10,"scaled":4,"shadow_transfers":2,'
+    '"peak":130317024},"return_on":{"cut":{"pages":209,"reserve":16,"closure":119,"targets":[193,193,193,'
+    '193],"capacity":1048576,"records":1048576,"splats":88081,"digest":"3ef046dbb55b740d",'
+    '"cascades":["ab459ee243c11269","ab459ee243c11269","85e3aa4404c4de49","b3b5cbac1168ee9e"]},'
+    '"atlas":{"resident":193,"free":16},"frames":38,"native_idle":10,"scaled":0,"shadow_transfers":2,'
+    '"peak":131748248},"large_on":{"cut":{"pages":144,"reserve":16,"closure":21,"targets":[119,119,119,'
+    '119],"capacity":1048576,"records":1048576,"splats":12479,"digest":"810faff844fd6bad",'
+    '"cascades":["c42454d923f377b2","c42454d923f377b2","85e3aa4404c4de49","b3b5cbac1168ee9e"]},'
+    '"atlas":{"resident":119,"free":25},"frames":17,"native_idle":10,"scaled":0,"shadow_transfers":0,'
+    '"peak":123872188},"shrink_on":{"cut":{"pages":209,"reserve":16,"closure":119,"targets":[193,193,193,'
+    '193],"capacity":1048576,"records":1048576,"splats":88081,"digest":"3ef046dbb55b740d",'
+    '"cascades":["ab459ee243c11269","ab459ee243c11269","85e3aa4404c4de49","b3b5cbac1168ee9e"]},'
+    '"atlas":{"resident":193,"free":16},"frames":35,"native_idle":10,"scaled":4,"shadow_transfers":2,'
+    '"peak":126021468}},"object":{"uncovered":25,"initial_price":{"reserve":92405760,"object":189696,'
+    '"records":1150530.0,"capacity":1153433,"demand":1934.98088928698871},"initial_cut":{"pages":209,'
+    '"reserve":16,"closure":143,"targets":[193,193,193,193],"capacity":1153433,"records":1150530,'
+    '"splats":109383,"digest":"677f2901e2837ef0","cascades":["ab459ee243c11269","ab459ee243c11269",'
+    '"85e3aa4404c4de49","b3b5cbac1168ee9e"]},"samples":{"grow":{"frames":35,"peak":133434308,"scaled":4,'
+    '"transfers":2,"moving_transfers":2,"marker_pixels_min":25,"caster_splats_min":4096,"pages":144,'
+    '"price":{"reserve":105562112,"object":189696,"records":1148822.0,"capacity":1153433,'
+    '"demand":3073.70700089572438},"cut":{"pages":144,"reserve":16,"closure":21,"targets":[119,119,119,'
+    '119],"capacity":1153433,"records":1148822,"splats":12479,"digest":"810faff844fd6bad",'
+    '"cascades":["c42454d923f377b2","c42454d923f377b2","85e3aa4404c4de49","b3b5cbac1168ee9e"]}},'
+    '"return":{"frames":35,"peak":133434308,"scaled":4,"transfers":2,"moving_transfers":2,'
+    '"marker_pixels_min":25,"caster_splats_min":4096,"pages":209,"price":{"reserve":92405760,'
+    '"object":189696,"records":1150530.0,"capacity":1153433,"demand":1934.98088928698871},'
+    '"cut":{"pages":209,"reserve":16,"closure":143,"targets":[193,193,193,193],"capacity":1153433,'
+    '"records":1150530,"splats":109383,"digest":"677f2901e2837ef0","cascades":["ab459ee243c11269",'
+    '"ab459ee243c11269","85e3aa4404c4de49","b3b5cbac1168ee9e"]}}}},"object_reverse":{"uncovered":25,'
+    '"initial_price":{"reserve":105562112,"object":189696,"records":1148822.0,"capacity":1153433,'
+    '"demand":3073.70700089572438},"initial_cut":{"pages":144,"reserve":16,"closure":21,"targets":[119,119,'
+    '119,119],"capacity":1153433,"records":1148822,"splats":12479,"digest":"810faff844fd6bad",'
+    '"cascades":["c42454d923f377b2","c42454d923f377b2","85e3aa4404c4de49","b3b5cbac1168ee9e"]},'
+    '"samples":{"shrink":{"frames":35,"peak":129138752,"scaled":4,"transfers":2,"moving_transfers":2,'
+    '"marker_pixels_min":25,"caster_splats_min":4096,"pages":209,"price":{"reserve":92405760,'
+    '"object":189696,"records":1150530.0,"capacity":1153433,"demand":1934.98088928698871},'
+    '"cut":{"pages":209,"reserve":16,"closure":143,"targets":[193,193,193,193],"capacity":1153433,'
+    '"records":1150530,"splats":109383,"digest":"677f2901e2837ef0","cascades":["ab459ee243c11269",'
+    '"ab459ee243c11269","85e3aa4404c4de49","b3b5cbac1168ee9e"]}},"regrow":{"frames":35,"peak":133434308,'
+    '"scaled":4,"transfers":2,"moving_transfers":2,"marker_pixels_min":25,"caster_splats_min":4096,'
+    '"pages":144,"price":{"reserve":105562112,"object":189696,"records":1148822.0,"capacity":1153433,'
+    '"demand":3073.70700089572438},"cut":{"pages":144,"reserve":16,"closure":21,"targets":[119,119,119,'
+    '119],"capacity":1153433,"records":1148822,"splats":12479,"digest":"810faff844fd6bad",'
+    '"cascades":["c42454d923f377b2","c42454d923f377b2","85e3aa4404c4de49","b3b5cbac1168ee9e"]}}}},'
+    '"live_output":"passed"}\n'
+    '[RUNTIME_PASS] {"assertions":3848,"scenario":"Streamed HLOD Live Output"}\n'
+)
+
+
+class HlodLiveOutputContractTests(unittest.TestCase):
+    scenario = "Streamed HLOD Live Output"
+
+    def test_streaming_profile_must_select_real_native_script_once(self) -> None:
+        config = runtime_validation._load_scenario_config(runtime_validation.DEFAULT_SCENARIO_CONFIG)
+        script = ROOT / "tests/runtime/test_hlod_resize_live_output.gd"
+        self.assertEqual(runtime_validation.GDS_TESTS[self.scenario], script)
+        run = runtime_validation.GodotRunConfig("never-launched", "windows-vulkan", 30, (), True, (), None)
+        command = runtime_validation._build_godot_command(run, script)
+        self.assertEqual(Path(command[command.index("--path") + 1]), ROOT / "tests/runtime/hlod_main_view_project")
+        self.assertEqual(Path(command[command.index("--script") + 1]), script)
+        selected = config["profiles"]["streaming-gpu-ci"]["gd_tests"]
+        self.assertEqual(selected.count(self.scenario), 1)
+        selected.remove(self.scenario)
+        with self.assertRaisesRegex(ValueError, "must select " + self.scenario):
+            runtime_validation._validate_hlod_profile_wiring(config)
+
+    def test_live_output_defaults_to_dummy_audio_only_when_unspecified(self) -> None:
+        for args, audio, reader in (
+                ((), "Dummy", "disabled"),
+                (("--accessibility", "auto"), "Dummy", "auto"),
+                (("--audio-driver", "ALSA"), "ALSA", "disabled"),
+                (("--audio-driver", "Dummy", "--accessibility", "always"), "Dummy", "always")):
+            config = runtime_validation.GodotRunConfig("never-launched", "gpu-vulkan", 30, args, True, (), None)
+            with self.subTest(args=args), mock.patch("platform.system", return_value="Linux"), \
+                    mock.patch.object(runtime_validation, "_godot_binary_is_available", return_value=None), \
+                    mock.patch.object(runtime_validation, "run_command", return_value=_raw_result(self.scenario)) as launch:
+                runtime_validation.run_gd_tests(config, [], [self.scenario])
+                launch.assert_called_once()
+                command = launch.call_args.args[1]
+                self.assertEqual(Path(command[command.index("--script") + 1]), runtime_validation.GDS_TESTS[self.scenario])
+                for flag, value in (("--audio-driver", audio), ("--accessibility", reader)):
+                    self.assertEqual(command.count(flag), 1)
+                    self.assertEqual(command[command.index(flag) + 1], value)
+                    self.assertLess(command.index(flag), command.index("--script"))
+
+    def test_other_scenarios_do_not_default_to_dummy_audio(self) -> None:
+        config = runtime_validation.GodotRunConfig("never-launched", "windows-vulkan", 30, (), True, (), None)
+        for name, script in runtime_validation.GDS_TESTS.items():
+            if name != self.scenario:
+                with self.subTest(scenario=name):
+                    self.assertNotIn("--audio-driver", runtime_validation._build_godot_command(config, script))
+
+    def test_missing_or_unproven_live_output_cannot_pass(self) -> None:
+        metrics, marker = _LIVE_OUTPUT_CAPTURE.splitlines()
+        empty = '[RUNTIME_METRICS] {"live_output":"passed","samples":{}}'
+        for output in ("", marker, metrics, marker + "\n" + empty, marker + "\n" + empty + "\n" + empty,
+                       _LIVE_OUTPUT_CAPTURE + metrics, "[RUNTIME_SKIP] GPU unavailable"):
+            with self.subTest(output=output):
+                result = runtime_validation._classify_result(
+                    _raw_result(self.scenario, stdout=output), fail_on_skip=False, allow_skip_tests={self.scenario})
+                self.assertEqual(result.status, "failed")
+                self.assertIn("live output", " ".join(result.reasons))
+
+    def test_live_output_rejects_native_alsa_error_even_after_dummy_fallback(self) -> None:
+        # Linux run 50749398352, artifact 17478475694, streaming GPU report output_tail.
+        stderr = """ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+ERROR: Condition "status < 0" is true. Returning: ERR_CANT_OPEN
+   at: init_output_device (drivers/alsa/audio_driver_alsa.cpp:90)
+WARNING: All audio drivers failed, falling back to the dummy driver.
+     at: initialize (servers/audio_server.cpp:244)"""
+        self.assertEqual(hashlib.sha256(_LIVE_OUTPUT_CAPTURE.encode("ascii")).hexdigest(),
+                         "afed00c111469480d64154a706c1c4edb14a537931fb7e2a7ec4ba1f52004b43")
+        self.assertEqual(_classify(_raw_result(self.scenario, stdout=_LIVE_OUTPUT_CAPTURE)).status, "passed")
+        result = _classify(_raw_result(self.scenario, stdout=_LIVE_OUTPUT_CAPTURE, stderr=stderr))
+        self.assertEqual(result.status, "failed")
+        self.assertIn("ERR_CANT_OPEN", " ".join(result.reasons))
+
+    def test_live_output_charges_placement_space_against_ordered_required_union(self) -> None:
+        result = _classify(_raw_result(self.scenario, stdout=_LIVE_OUTPUT_CAPTURE))
+        self.assertEqual(result.status, "passed")
+        metrics = result.metrics
+        moving = metrics["object"]
+        grow = moving["samples"]["grow"]
+        check = runtime_validation._hlod_live_output_failures
+        self.assertEqual(check(metrics), [])
+        self.assertIn("moving-object", check(dict(metrics, object_reverse=None))[0])
+        for key in ("initial_price", "initial_cut"):
+            bad = copy.deepcopy(metrics)
+            bad["object_reverse"][key]["capacity"] += 1
+            self.assertIn("moving-object", check(bad)[0])
+        for step in ("shrink", "regrow"):
+            bad = copy.deepcopy(metrics)
+            bad["object_reverse"]["samples"][step]["price"]["reserve"] += 1
+            self.assertIn("moving-object", check(bad)[0])
+        for invalid in (None, {}, dict(moving, uncovered=0), dict(moving, initial_price=grow["price"])):
+            self.assertIn("moving-object", check(dict(metrics, object=invalid))[0])
+        for key, value in (("transfers", 0), ("moving_transfers", 0), ("scaled", 0), ("pages", 209), ("marker_pixels_min", 0),
+                           ("caster_splats_min", 0), ("caster_splats_min", 1023), ("frames", 10), ("peak", 128 * 1024**2 + 1)):
+            with self.subTest(key=key, value=value):
+                bad = copy.deepcopy(metrics)
+                bad["object"]["samples"]["grow"][key] = value
+                self.assertIn("moving-object", check(bad)[0])
+        # Construct a boundary case from the capture. Twelve extra cached pages
+        # are evictable. The ordered union still fits exactly with the reserve.
+        # Keep identical cuts at each visit to the small view. A closure of
+        # 121 would now exceed the first cascade target of 120.
+        metrics = copy.deepcopy(metrics)
+        for step in ("small_on", "return_on", "shrink_on"):
+            metrics["samples"][step]["cut"]["targets"] = [120, 150, 193, 193]
+        for arm in ("return_on", "return_off"):
+            metrics["samples"][arm]["atlas"] = {"resident": 205, "free": 4}
+        self.assertEqual(check(metrics), [])
+        for group, key, value in (
+                ("atlas", "free", None), ("atlas", "free", 5), ("atlas", "resident", 204),
+                ("cut", "closure", None), ("cut", "closure", 0), ("cut", "closure", 121),
+                ("cut", "targets", []), ("cut", "targets", [120, 119, 193, 193]),
+                ("cut", "targets", [120, 150, 193, 194]), ("cut", "targets", [120, 150, 193, True])):
+            with self.subTest(group=group, key=key, value=value):
+                bad = copy.deepcopy(metrics)
+                bad["samples"]["return_on"][group][key] = value
+                self.assertRegex(check(bad)[0], r"(atlas|required union) for return_on")
+        for arm, page in (("return_on", 192), ("return_off", 118)):
+            bad = copy.deepcopy(metrics)
+            bad["samples"][arm]["atlas"] = {"resident": page, "free": 209 - page}
+            self.assertIn("required union", check(bad)[0])
+        bad = copy.deepcopy(metrics)
+        bad["samples"]["return_off"]["cut"]["closure"] = 194
+        self.assertIn("required union", check(bad)[0])
+
+    def test_native_error_overrides_even_a_positive_proof_verdict(self) -> None:
+        self.assertEqual(_classify(_raw_result(self.scenario, stdout=_LIVE_OUTPUT_CAPTURE)).status, "passed")
+        for error in ("SCRIPT ERROR: broken observation", "ERROR: draw failed"):
+            with self.subTest(error=error):
+                result = _classify(_raw_result(self.scenario, stdout=_LIVE_OUTPUT_CAPTURE, stderr=error))
+                self.assertEqual(result.status, "failed")
+                self.assertIn(error, " ".join(result.reasons))
+
+    def test_live_output_proof_is_called_and_its_failure_binds(self) -> None:
+        with mock.patch.object(runtime_validation, "_hlod_live_output_failures", return_value=["broken sample"]) as check:
+            result = _classify(_raw_result(self.scenario, stdout=_LIVE_OUTPUT_CAPTURE))
+        check.assert_called_once()
+        self.assertEqual(result.status, "failed")
+        self.assertIn("broken sample", result.reasons)
+
+
 class HlodMainViewRequiredWiringTests(unittest.TestCase):
     """Required migration policy, including removal of invocation/registration.
 
@@ -2525,10 +2737,11 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
         for profile in ("streaming-gpu-ci", "release-ci"):
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Resident HLOD Main View"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Streamed HLOD Resize Views"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Moving Nodes On HLOD Route"), 1)
 
     def test_profile_wiring_deletions_fail_through_config_loader(self) -> None:
         original = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
-        for scenario in ("Resident HLOD Main View", "Streamed HLOD Resize Views"):
+        for scenario in ("Resident HLOD Main View", "Streamed HLOD Resize Views", "Moving Nodes On HLOD Route"):
             for profile in ("streaming-gpu-ci", "release-ci"):
                 with self.subTest(profile=profile, scenario=scenario), tempfile.TemporaryDirectory() as tmp:
                     mutated = copy.deepcopy(original)
@@ -2573,6 +2786,7 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
                 self.assertEqual(runtime_validation.main(), 1)
             result = json.loads(report.read_text(encoding="utf-8"))
             self.assertTrue(any(row["name"] == "Required HLOD Main View Execution" and row["status"] == "failed" for row in result["tests"]))
+            self.assertTrue(any(row["name"] == "Required HLOD Live Output Execution" and row["status"] == "failed" for row in result["tests"]))
 
 
 class HlodMainViewProjectWiringTests(unittest.TestCase):
@@ -2618,12 +2832,69 @@ class HlodMainViewProjectWiringTests(unittest.TestCase):
         launch.assert_not_called()
         self.assertEqual(results[0].status, "failed")
 
+    def test_moving_nodes_runs_one_animation_step_per_frame(self) -> None:
+        # The late-pose control is as strong as the motion per frame, so the step is fixed by the runner.
+        _, launch = self._run(scenario="Moving Nodes On HLOD Route")
+        command = launch.call_args.args[1]
+        self.assertEqual(Path(command[command.index("--path") + 1]), ROOT / "tests/runtime/hlod_main_view_project")
+        self.assertEqual(command[command.index("--fixed-fps") + 1], "60")
+        self.assertLess(command.index("--fixed-fps"), command.index("--script"))
+        _, launch = self._run()
+        self.assertNotIn("--fixed-fps", launch.call_args.args[1])
+
     def test_other_scenarios_keep_their_existing_no_project_command(self) -> None:
         _, launch = self._run(scenario="Engine Capability Sanity")
         command = launch.call_args.args[1]
         self.assertNotIn("--path", command)
         self.assertEqual(Path(command[command.index("--script") + 1]),
                          runtime_validation.GDS_TESTS["Engine Capability Sanity"].relative_to(ROOT))
+
+
+class MovingNodesScenarioTests(unittest.TestCase):
+    """Source guard for the owner condition N7; only a GPU run proves the image."""
+
+    CONTROLS = {
+        "pose_one_frame_late": "body_off:0", "shadow_one_frame_late": "shadow_off:0", "node_missing": "body_missing:0",
+        "no_shadow": "shadow_missing:0", "world_missing": "world_black", "recolour_missing": "body_missing:%d"}
+
+    def setUp(self) -> None:
+        self.script = (ROOT / "tests/runtime/test_hlod_moving_nodes.gd").read_text(encoding="utf-8")
+
+    def test_every_control_runs_and_must_be_red_in_every_frame(self) -> None:
+        run = self.script.split("func _run() -> void:", 1)[1]
+        for name, code in self.CONTROLS.items():
+            with self.subTest(control=name):
+                self.assertRegex(run, r'if not await _run_control\("%s", \["%s"' % (name, re.escape(code)))
+        self.assertIn("if not await _run_wind_control():", run)
+        self.assertIn("_check(missed.is_empty(),", self.script)
+
+    def test_an_animation_player_moves_the_nodes(self) -> None:
+        # Only the late-pose control may drive the player by hand; nothing else writes a node's transform.
+        self.assertNotRegex(self.script, r"_nodes\[[^\]]+\]\.(transform|position|rotation|scale|global_\w+)\s*=[^=]")
+        self.assertEqual(self.script.count("_player.play("), 2)
+        for track in ("TYPE_POSITION_3D", "TYPE_ROTATION_3D", "TYPE_SCALE_3D"):
+            self.assertIn(track, self.script)
+
+    def test_limits(self) -> None:
+        self.assertIn("const BODY_LIMIT_PX := 0.5\n", self.script)  # ADR dynamics-on-hlod section 7, row O2
+        self.assertIn("const SHADOW_LIMIT_PX := 5.0\n", self.script)
+        self.assertIn("_check(_shadow_off_frames == 0,", self.script)
+        self.assertNotRegex(self.script, r"shadow_(normal_)?bias\s*=")  # The proof runs with the light's default bias.
+
+    def test_the_coarse_ground_is_reported_and_never_judged(self) -> None:
+        run = self.script.split("func _run() -> void:", 1)[1]
+        self.assertIn("_build_paged_world(GROUND_SIGMA)", run)
+        self.assertNotIn("COARSE_GROUND_SIGMA", run)
+        self.assertLess(run.index("_measure_coarse_ground()"), run.index("_check(_shadow_off_frames == 0,"))
+        measure = self.script.split("func _measure_coarse_ground() -> bool:", 1)[1].split("\nfunc ", 1)[0]
+        self.assertIn('_metrics["coarse_ground"]', measure)
+        self.assertNotIn("_shadow_off_frames", measure)
+
+    def test_late_is_judged_apart_from_a_constant_offset(self) -> None:
+        self.assertIn('_check(found["lag"] == 0, "the %s is not from the same frame', self.script)
+        self.assertIn('_check(found["lag"] == 1, "control %s: the %s was not found one frame late', self.script)
+        self.assertIn('nothing, nothing, true, "body")', self.script)
+        self.assertIn('_shadow_rows_late.bind(false), false, "shadow")', self.script)
 
 
 def _hlod_async_observation_contract_errors(script: str, native: str) -> list[str]:
@@ -2836,6 +3107,45 @@ class HlodMainViewPreTransitionCaptureTests(unittest.TestCase):
         self.assertEqual(result.status, "failed")
         self.assertEqual(len(result.reasons), 4, result.reasons)
         self.assertTrue(all(reason.startswith("HLOD transition ") for reason in result.reasons), result.reasons)
+
+
+class HlodRefusedSplatLimitTests(unittest.TestCase):
+    def test_missing_generation_and_its_reference_are_a_failure(self) -> None:
+        errors = runtime_validation._hlod_transition_proof_failures({"lod_policy_transition": {"off": {"stats": {}}}})
+        self.assertIn("HLOD transition LOD.off: prepared_source_generation", "\n".join(errors))
+
+    def test_refused_limit_must_still_cover_the_complete_cut(self) -> None:
+        # Refusal fields and adjacent frame counts captured on Windows/Vulkan with the 374fdc7e785
+        # binary and 1eeef660fa6 tests (SHA-256 807e3d2c36c23c134a5cfa15704d7cda30fdafdf521c2e12bc782c666a9f1e4e).
+        # Exercise both real call sites. The omitted phases must still fail independently.
+        refusal = {"last_refusal": "max_splats_below_coarsest_cut", "refusals_before": 0, "refusals_after": 1}
+        over = {"frame_count": 201, "hlod_active": True, "hlod_reason": "active", "hlod_selected_splats": 8,
+                "hlod_selected_parents": 0, "hlod_world_draw_records": 5, "max_splats_refusals": 2,
+                "refusals_before": 1, "refusal_key": "max_splats_below_coarsest_cut"}
+        metrics = {"max_splats_refusal": refusal, "lod_policy_transition": {
+            "off": {"stats": {"frame_count": 198}}, "off_over_cap": over,
+            "reenabled": {"stats": {"frame_count": 202}}}}
+        for label, row, count in (("max_splats_refusal", refusal, 2), ("LOD.off_over_cap", over, 8)):
+            def rejects(**limits):
+                row.pop("max_splats_before", None)
+                row.pop("max_splats_after", None)
+                row.update(limits)
+                errors = runtime_validation._hlod_transition_proof_failures(metrics)
+                self.assertTrue(errors)
+                return any(error.startswith(f"HLOD transition {label}:") for error in errors)
+
+            with self.subTest(label=label):
+                self.assertFalse(rejects(max_splats_before=count, max_splats_after=count))
+                self.assertFalse(rejects(max_splats_before=count + 1, max_splats_after=count + 1))
+                self.assertTrue(rejects())
+                self.assertTrue(rejects(max_splats_before=count))
+                self.assertTrue(rejects(max_splats_after=count))
+                self.assertTrue(rejects(max_splats_before=count + 1, max_splats_after=count))
+                self.assertTrue(rejects(max_splats_before=float(count), max_splats_after=count))
+                self.assertTrue(rejects(max_splats_before=count, max_splats_after=float(count)))
+            for value in (None, True, 0, -1, count - 1, str(count), float(count), 2**31):
+                with self.subTest(label=label, value=value):
+                    self.assertTrue(rejects(max_splats_before=value, max_splats_after=value))
 
 
 class HlodMainViewCapturedProducerTests(unittest.TestCase):
@@ -3073,13 +3383,29 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
             with self.subTest(change=index, key=key):
                 changed = self._mutate_metrics(lambda m, i=index, k=key: set_recovered(m, i, k, m["identity_transitions"][i]["before"][k]))
                 self.assertEqual(self._replay(changed).status, "failed")
-        changed = self._mutate_metrics(lambda m: m["identity_transitions"][2]["refused"].__setitem__("max_splats", 2))
-        self.assertEqual(self._replay(changed).status, "failed")
+
+        for invalid in (None, 0, 1, 2**31):
+            with self.subTest(capacity_limit=invalid):
+                def change_capacity_limit(metrics):
+                    refused = metrics["identity_transitions"][2]["refused"]
+                    self.assertEqual(refused["max_splats"], refused["max_splats_before"])
+                    if invalid is None:
+                        refused["max_splats"] += 1
+                    else:
+                        self.assertNotEqual(refused["max_splats"], invalid)
+                        refused["max_splats_before"] = refused["max_splats"] = invalid
+                result = self._replay(self._mutate_metrics(change_capacity_limit))
+                self.assertEqual(result.status, "failed")
+                self.assertIn("identity.capacity:", " ".join(result.reasons))
+
         # A retained contract that survived the identity change would be held by the brake.
         for index in range(3):
             changed = self._mutate_metrics(lambda m, i=index:
                 m["identity_transitions"][i]["refused"]["stats"].__setitem__("hlod_emergency_brake_action", "held"))
-            self.assertEqual(self._replay(changed).status, "failed")
+            result = self._replay(changed)
+            self.assertEqual(result.status, "failed")
+            if index == 2:
+                self.assertIn("identity.capacity.refused:", " ".join(result.reasons))
         for key, value in (("publication_succeeded", True), ("prepared_retained", True), ("foreign_device", 0)):
             changed = self._mutate_metrics(lambda m, k=key, v=value: m["device_transition"]["foreign"].__setitem__(k, v))
             self.assertEqual(self._replay(changed).status, "failed")
@@ -3095,12 +3421,28 @@ class HlodMainViewCapturedProducerTests(unittest.TestCase):
                            ("hlod_reason", "lod_disabled_canonical_leaves")):
             changed = self._mutate_metrics(lambda m, k=key, v=value: m["lod_policy_transition"]["off"]["stats"].__setitem__(k, v))
             self.assertEqual(self._replay(changed).status, "failed")
-        # Over the cap: NOT_ADMITTED with its key and counter, no world record; anything else is rejected.
-        for key, value in (("hlod_reason", "active"), ("hlod_last_refusal_reason", ""), ("hlod_active", False),
-                           ("hlod_world_draw_records", 1), ("hlod_selected_splats", 4), ("hlod_selected_parents", 1),
-                           ("hlod_lod_off_not_admitted_frames", 0)):
-            changed = self._mutate_metrics(lambda m, k=key, v=value: m["lod_policy_transition"]["off_over_cap"].__setitem__(k, v))
-            self.assertEqual(self._replay(changed).status, "failed")
+        # The setter refuses the lower limit once. The existing limit and full leaves cut stay active.
+        for key, value in (("hlod_reason", "inactive"), ("refusal_key", ""), ("hlod_active", False),
+                           ("hlod_world_draw_records", 0), ("hlod_selected_splats", 4), ("hlod_selected_parents", 1),
+                           ("max_splats_after", 4), ("max_splats_refusals", 0)):
+            with self.subTest(control=key):
+                def corrupt_over_cap(metrics):
+                    over = metrics["lod_policy_transition"]["off_over_cap"]
+                    self.assertNotEqual(over[key], value)
+                    over[key] = value
+                changed = self._mutate_metrics(corrupt_over_cap)
+                result = self._replay(changed)
+                self.assertEqual(result.status, "failed")
+                self.assertIn("LOD.off_over_cap:", " ".join(result.reasons))
+
+        def remove_limits(metrics):
+            over = metrics["lod_policy_transition"]["off_over_cap"]
+            over.pop("max_splats_before")
+            over.pop("max_splats_after")
+
+        result = self._replay(self._mutate_metrics(remove_limits))
+        self.assertEqual(result.status, "failed")
+        self.assertIn("LOD.off_over_cap:", " ".join(result.reasons))
         changed = self._mutate_metrics(lambda m: m["lod_policy_transition"].pop("off_over_cap"))
         self.assertEqual(self._replay(changed).status, "failed")
 

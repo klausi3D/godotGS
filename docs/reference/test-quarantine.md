@@ -183,8 +183,8 @@ granted in bulk:
    assertion counts**. A case that "passes" with 0 assertions, or takes a
    `Skipping` return, did not run. **Compare each case's assertion count across
    the two modes**: a lower count in one mode is a partial early return, not a
-   pass (for example `[GPU Memory Stream] Initialization` asserts 1 headless and
-   4 under `--gs-gpu-test`).
+   pass (for example, the former `[GPU Memory Stream] Initialization` case
+   asserted 1 headless and 4 under `--gs-gpu-test`).
 2. **Classify each declaration.** If the cause is fixed (a lane now selects the
    cases and they pass), shrink it with the re-pin procedure above, not a
    renewal. If the cause is live and the issue is OPEN, renew it with a fresh
@@ -386,6 +386,20 @@ permanent and now inert, as the guard expects.
 | Scene composite depth-test targets the presented viewport texture when scaling is disabled | same name | Unchanged predicates. |
 | Scene composite depth-test preserves the pipeline target when viewport scaling is active | same name | The routing is checked in full (the internal target, internal size different from the target size). The completed copy is not: it needs `CopyEffects` for the scratch fill of the internal texture, which the harness lacks (#1650); the case checks the attempted copy at the internal size. |
 | Debug projection output matches golden gradient | same name | Unchanged gradient and tolerance, read back from the presented target. The painterly setter is gone (painterly is refused renderer-wide). |
+
+#### #1763: cases removed with the classes they tested
+
+The log entries above are kept as written. Since #1763 removed `GaussianMemoryStream`,
+`StreamingPipeline` and `GPUBufferManager` (no product code created them), the cases that
+tested those classes are deleted, not laned or excused: every `[GPU Memory Stream]` and
+`[MemoryStream]` case, `GPU Memory Streaming` and `GPU Memory Streaming Performance`
+(test_gpu_streaming.h), the three `[Streaming Pipeline]` cases that drove the script
+`StreamingPipeline` class, both `GPUBufferManager` cases, `Memory stream buffer cycling`
+and `Phase 1 Integration - Basic Components`. With them went the strict
+`GPU Memory Stream [pool allocation]` lane, the advisory `GPU Memory Stream` lane
+(`*Triple Buffering*`, #1337), the `MemoryStream` GPU batch, the `Streaming` batch's
+exclude and its `deferred_requires_gpu_waivers` entry (#917). The quarantine manifest
+declared none of them, so its counts do not move.
 
 ### Tracking-issue liveness, checked offline
 

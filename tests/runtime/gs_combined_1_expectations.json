@@ -104,14 +104,6 @@
           "missing:shadow_no_caster_rastered"
         ]
       },
-      "S4": {
-        "issue": "#1095",
-        "followup": "#1163",
-        "reason": "A splat object casts no shadow onto the splat world: receiver/control luminance ratio about 1.0 on every frame.",
-        "expected_failures": [
-          "value:shadow_ratio>0.6"
-        ]
-      },
       "V1": {
         "issue": "#788",
         "followup": "GR-16 (HLOD refuses view_count != 1); no dedicated issue yet; V1 deferred by the maintainer 2026-11-05",
@@ -142,10 +134,10 @@
   "notes": {
     "A": {
       "A4": {
-        "reason": "needs triage (renderer vs reference): object-front probes show 4-20/255 desaturated tints and a few full tracer-white pixels the CPU occluder model did not predict."
+        "reason": "as A1: the world is not drawn, so every probe with the world in front shows the card (#788). No probe with the card in front is wrong (local RTX 3090, 3 runs, 2026-12-15)."
       },
       "A5": {
-        "reason": "needs triage (renderer vs reference): 0.5-1.2 px tracer errors, mostly on the fastest mover (pick ball)."
+        "reason": "needs triage (renderer vs reference): 37 of 19693 measured tracers are over 0.5 px, in 37 frames, all of objects 16 and 17 (local RTX 3090, 3 runs, 2026-12-15)."
       },
       "A1": {
         "reason": "variant A's world has no HLOD runtime snapshot; the objects-only bundle draws the objects alone, so world_drawn_splats is 0 on every frame (#788)."
@@ -157,15 +149,15 @@
         "reason": "as A1: the submitted world is a dropped source of every view (dropped_sources = 1) (#788)."
       },
       "B1": {
-        "reason": "96.1 MB of the splat share are in no ledger. Device 186.5 MB less Godot's measured baseline 18.5 MB is 168.0 MB, the ledger holds 71.9 MB (local RTX 3090, 2026-12-15). The rest is the idle chunk-streaming buffers of the snapshot-less world (#788). silent_truncation_frames is 1 from frame 0 on: the first warm-up view dropped 56768 of 116352 overlap records (objects-only overlap storage, 59584 records), visibly; no later view drops any (#1698)."
+        "reason": "46.1 MB of the splat share are in no ledger: device bytes less Godot's measured baseline (18.5 MB) and less the ledger (local RTX 3090, 2 pairs of runs, 2026-12-15). It was 96.1 MB until #1695 removed 49.96 MB. The rest is the idle chunk-streaming buffers of the snapshot-less world (#788). silent_truncation_frames is 1 from frame 0 on: the first warm-up view dropped 56768 of 116352 overlap records (objects-only overlap storage, 59584 records), visibly; no later view drops any (#1698)."
       }
     },
     "B": {
       "A4": {
-        "reason": "needs triage (renderer vs reference): as variant A."
+        "reason": "intermittent: while the world still streams, a coarser node of it is drawn and the card behind the fence shows through. Red are only frames 0 and 1, and only in runs where the finer node arrives after frame 0 (2 of 3 runs, local RTX 3090, 2026-12-15)."
       },
       "A5": {
-        "reason": "needs triage (renderer vs reference): as variant A."
+        "reason": "needs triage (renderer vs reference): 14 of 14333 measured tracers are over 0.5 px, in 14 frames, all of object 16 (local RTX 3090, 3 runs, 2026-12-15)."
       },
       "S3": {
         "reason": "needs triage (renderer vs reference): 1 of 600 frames at ratio 0.601 (limit 0.6); median 0.29."

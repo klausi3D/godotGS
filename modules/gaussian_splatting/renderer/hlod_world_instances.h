@@ -213,6 +213,46 @@ inline uint64_t world_overlap_need(const OverlapWorldNeed &p_tracked, uint64_t p
 	const bool same_storage = p_tracked.storage_records != 0 && p_storage == p_tracked.storage_records;
 	return MAX(same_storage ? p_tracked.world_records : p_storage, p_seed);
 }
+// #1709: the world's part of this frame's single overlap growth, from the step-by-step rule it replaces: the measured
+// overflow first (exactly), then the world's demand with its slack (or exactly when only that fits), the world only if its
+// demand exceeds what the storage holds after the measured step. `exact`/`padded` are the request (headroom-independent;
+// the growth charges it against the headroom); `storage` is what that request leaves, each step counted only if
+// `p_fits(records)` says its storage fits the headroom, so a refused growth leaves the storage as it is (Codex P2 on
+// #1766: a refused growth must not count as world need). Request and storage come from the same steps, so the size the
+// route asks for and the size it reads as the world's share cannot differ (Codex P2 on #1766: a world slack the measured
+// step already covers must not be asked for). Records are clamped by the caller.
+struct WorldOverlapGrowthPlan {
+	uint32_t exact = 0; // 0: neither step grows.
+	uint32_t padded = 0;
+	uint64_t storage = 0;
+};
+template <typename Fits>
+inline WorldOverlapGrowthPlan world_overlap_growth_plan(uint64_t p_capacity, uint32_t p_measured, uint32_t p_world_exact,
+		uint32_t p_world_padded, const Fits &p_fits) {
+	WorldOverlapGrowthPlan plan;
+	plan.storage = p_capacity;
+	uint64_t requested = p_capacity; // What the request reaches when every step fits.
+	if (p_measured > requested) {
+		plan.exact = plan.padded = p_measured;
+		requested = p_measured;
+		if (p_fits(p_measured)) { plan.storage = p_measured; }
+	}
+	if (p_world_exact > requested) {
+		const uint32_t padded = MAX(p_world_padded, p_world_exact);
+		plan.exact = MAX(plan.exact, p_world_exact);
+		plan.padded = MAX(plan.padded, padded);
+	}
+	if (p_world_exact > plan.storage && p_fits(p_world_exact)) {
+		const uint32_t padded = MAX(p_world_padded, p_world_exact);
+		plan.storage = MAX<uint64_t>(plan.storage, p_fits(padded) ? padded : p_world_exact);
+	}
+	return plan;
+}
+template <typename Fits>
+inline uint64_t world_overlap_storage_after_growth(uint64_t p_capacity, uint32_t p_measured, uint32_t p_world_exact, uint32_t p_world_padded,
+		const Fits &p_fits) {
+	return world_overlap_growth_plan(p_capacity, p_measured, p_world_exact, p_world_padded, p_fits).storage;
+}
 // The absolute storage requirement of a view: the world's need plus the objects' estimate, counted once (32-bit clamp).
 // Unchanged content gives an unchanged requirement, so a storage that already holds it is never grown again.
 inline uint32_t world_plus_objects_overlap_records(uint64_t p_world_need, double p_object_records) {
@@ -302,6 +342,52 @@ inline uint32_t world_demand_overlap_records(double p_world_demand, double p_obj
 	const double wanted = std::ceil(p_world_demand / gs_hlod_runtime::kRecordAdmissionFactor) + 1.0 + objects;
 	return wanted >= double(UINT32_MAX) ? UINT32_MAX : uint32_t(wanted);
 }
+// A paid step needs no allocation margin. Preserve its world share for
+// the first stationary cut, never the objects or the storage high-water
+// mark. The current view retains its exact fractional cap separately.
+inline bool recognize_used_world_records(OverlapWorldNeed &r_tracked, double p_used, uint32_t p_capacity, double p_paid) {
+	if (r_tracked.storage_records != p_capacity || !std::isfinite(p_used) || !std::isfinite(p_paid) ||
+			p_used <= 0.0 || p_paid > p_capacity || p_used > gs_hlod_runtime::kRecordAdmissionFactor * p_paid) { return false; }
+	const double world = std::ceil(p_used / gs_hlod_runtime::kRecordAdmissionFactor);
+	r_tracked.world_records = MAX(r_tracked.world_records, uint64_t(MIN(p_paid, world)));
+	return true;
+}
+
+// The selector can refuse a refinement even though the shared storage
+// already covers its exact cost. No allocation will then advance the
+// tracked world share. Remember only the world part, so a moving object's
+// reserve is neither lost nor added again on the next frame.
+inline void recognize_funded_world_demand(OverlapWorldNeed &r_tracked, double p_demand, double p_objects,
+		uint32_t p_physical, uint32_t p_admitted, uint32_t p_target) {
+	if (r_tracked.storage_records != p_physical || !std::isfinite(p_objects) || p_objects < 0.0) { return; }
+	const uint32_t world = world_demand_overlap_records(p_demand, 0.0);
+	// A saturated request cannot prove that the entire demand fits.
+	if (world == UINT32_MAX || (p_target && world > p_target)) { return; }
+	if (double(world) + std::ceil(p_objects) <= double(MIN(p_physical, p_admitted))) {
+		r_tracked.world_records = MAX<uint64_t>(r_tracked.world_records, world);
+	}
+}
+
+// Keep the conservative request for growth. At an already paid boundary
+// there is no allocation to pad: rounding up the objects and world
+// separately plus a spare record could otherwise strand a cold view.
+inline uint32_t streamed_world_record_request(OverlapWorldNeed &r_tracked, double p_demand, double p_objects,
+		uint32_t p_physical, uint32_t p_admitted, uint32_t p_target) {
+	const uint32_t need = world_demand_overlap_records(p_demand, p_objects);
+	const uint32_t held = MIN(p_physical, p_admitted);
+	if (need <= held && (!p_target || world_demand_overlap_records(p_demand, 0.0) <= p_target)) {
+		recognize_funded_world_demand(r_tracked, p_demand, p_objects, p_physical, p_admitted, p_target);
+		return need;
+	}
+	if (!std::isfinite(p_objects) || p_objects < 0.0) { return need; }
+	const double room = double(held) - p_objects;
+	const double paid = p_target ? MIN(room, double(p_target)) : room;
+	if (!recognize_used_world_records(r_tracked, p_demand, p_physical, paid)) { return need; }
+	// The same 80% test proved this fits. Round the sum once and guard
+	// against the inverse floating-point division adding a record.
+	return uint32_t(MIN(double(held), std::ceil(p_demand / gs_hlod_runtime::kRecordAdmissionFactor + p_objects)));
+}
+
 // What the route grows the storage to for that requirement: 3/2 of it (the slack grow_hlod_overlap_storage gives a
 // measured overflow), so a camera whose demand rises a little each frame does not reallocate the storage on every rise.
 // The route falls back to the exact requirement when the slack does not fit the headroom.

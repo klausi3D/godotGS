@@ -77,6 +77,7 @@ class GaussianImportSettingsDialog : public ConfirmationDialog {
 
 	void _reload_import_options_from_sidecar();
 	void _build_ui();
+	void _ensure_preview_environment();
 	void _build_viewport_scene();
 	void _clear_viewport_scene();
 	void _update_camera();
@@ -100,6 +101,10 @@ protected:
 	virtual Ref<GaussianSplatAsset> _load_asset_for_path(const String &p_path, bool p_force_reload) const;
 	virtual Error _perform_reimport_request(const String &p_source_path, const String &p_importer_name,
 			const HashMap<StringName, Variant> &p_params);
+	// Hands the settings object to the EditorInspector. EditorInspector::update_tree()
+	// reads EditorNode's EditorData for every class category, so it cannot run
+	// without an EditorNode; tests override this to observe what would be shown.
+	virtual void _show_settings_in_inspector(Object *p_settings);
 
 public:
 	void open_settings(const String &p_path);
@@ -111,6 +116,7 @@ public:
 	String _test_get_stats_text() const;
 	bool _test_has_preview_splat_node() const { return splat_node != nullptr; }
 	Ref<GaussianSplatAsset> _test_get_loaded_asset() const { return loaded_asset; }
+	Object *_test_get_settings_object() const;
 
 	GaussianImportSettingsDialog();
 	~GaussianImportSettingsDialog();

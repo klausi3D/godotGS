@@ -34,6 +34,9 @@ guard = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(guard)
 
+sys.path.insert(0, str(ROOT / "tests" / "runtime" / "flythrough"))
+import world_cache  # noqa: E402
+
 COMMITTED = json.loads((ROOT / guard.THRESHOLDS_REL).read_text(encoding="utf-8"))
 
 
@@ -246,7 +249,10 @@ class GitBase(unittest.TestCase):
         self.path = self.repo / guard.THRESHOLDS_REL
         self.path.parent.mkdir(parents=True)
         self.write(COMMITTED)
-        _git(self.repo, "add", guard.THRESHOLDS_REL)
+        for relative in (*world_cache.GENERATOR_SOURCES, guard.LAYOUT_HEADER_REL):
+            (self.repo / relative).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / relative).write_bytes((ROOT / relative).read_bytes())
+        _git(self.repo, "add", ".")
         _git(self.repo, "commit", "-q", "-m", "thresholds")
         self.base = _git(self.repo, "rev-parse", "HEAD")
 
@@ -273,6 +279,43 @@ class GitBase(unittest.TestCase):
         code, lines = self.run_guard("HEAD")
         self.assertEqual(code, guard.EXIT_CLEAN, lines)
         self.assertTrue(any("informational" in line for line in lines), lines)
+
+    def test_a_generator_change_needs_new_digests(self) -> None:
+        source = self.repo / world_cache.GENERATOR_SOURCES[0]
+        source.write_bytes(source.read_bytes() + b"// changed\n")
+        code, lines = self.run_guard(self.base)
+        self.assertEqual(code, guard.EXIT_FIRED, lines)
+        for name in ("A", "T0"):
+            self.assertTrue(any(f"globals.worlds.{name}.generator_sources_sha256" in line for line in lines), lines)
+        # The new fingerprint alone does not pass: each world needs a record that names its run.
+        doc = copy.deepcopy(COMMITTED)
+        now = world_cache.source_fingerprint(self.repo)
+        for world in doc["globals"]["worlds"].values():
+            world["generator_sources_sha256"] = now
+        self.write(doc)
+        code, lines = self.run_guard(self.base)
+        self.assertEqual(code, guard.EXIT_FIRED, lines)
+        self.assertTrue(any("without a new reprime_records entry for T0" in line for line in lines), lines)
+        for name in ("A", "T0"):
+            doc["reprime_records"].append({"world": name, "run_id": "1", "date": "2026-12-15", "calibration_record": "none",
+                                           "generator_sources_sha256": now})
+        self.write(doc)
+        self.assertEqual(self.run_guard(self.base)[0], guard.EXIT_CLEAN)
+
+    def test_a_layout_bump_needs_new_digests(self) -> None:
+        header = self.repo / guard.LAYOUT_HEADER_REL
+        text = header.read_text(encoding="utf-8")
+        header.write_text(guard.LAYOUT_VERSION.sub("static constexpr uint32_t GAUSSIAN_STRUCT_LAYOUT_VERSION = 99u;", text),
+                          encoding="utf-8")
+        code, lines = self.run_guard(self.base)
+        self.assertEqual(code, guard.EXIT_FIRED, lines)
+        self.assertTrue(any("gaussian_layout_version" in line and "99" in line for line in lines), lines)
+        header.write_text("// the constant is gone\n", encoding="utf-8")
+        self.assertEqual(self.run_guard(self.base)[0], guard.EXIT_CANNOT_RUN)
+
+    def test_a_missing_generator_source_cannot_pass(self) -> None:
+        (self.repo / world_cache.GENERATOR_SOURCES[-1]).unlink()
+        self.assertEqual(self.run_guard(self.base)[0], guard.EXIT_CANNOT_RUN)
 
     def test_a_bogus_base_cannot_run(self) -> None:
         self.assertEqual(guard.main(["--repo", str(self.repo), "--base-ref", "0" * 40]), guard.EXIT_CANNOT_RUN)

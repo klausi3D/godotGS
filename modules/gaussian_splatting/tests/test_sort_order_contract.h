@@ -23,6 +23,10 @@
 // objects-only bundle) on a present target (gs_test_route_render.h), not by a bare renderer's path (b). Every
 // measured frame is drawn by the active route, and path (b) is not entered after the warm-up.
 
+// #1180: the 64-bit HLOD frame has no depth pre-sort, so this fixture's production frame reports the stage as
+// "omitted". The pre-sort still runs on chunk and 32-bit frames; its contract and the controls are tested on the same
+// fixture with the pre-sort forced on (GSSortOrderTestControl::force_hlod_presort).
+
 #include "gs_test_pump.h"
 #include "test_macros.h"
 #include "test_tile_overlap_total_order.h"
@@ -47,6 +51,7 @@ struct RunResult {
 	uint32_t depth_equal_key_pairs = 0; // depth_sort_equal_key_pairs over the run
 	uint64_t audit_missing_sorts = 0;
 	uint64_t depth_sorts = 0;
+	uint64_t depth_omissions = 0;
 	uint64_t depth_not_stable_sorts = 0;
 	uint64_t overlap_sorts = 0;
 	uint64_t overlap_not_stable_sorts = 0;
@@ -57,10 +62,11 @@ struct RunResult {
 
 // Renders FRAMES static-camera frames of the #1570 fixture under the current GSSortOrderTestControl
 // settings and returns the counter deltas over those frames.
-static RunResult _run(RenderingDevice *p_rd, const String &p_label) {
+static RunResult _run(RenderingDevice *p_rd, const String &p_label, bool p_presort = true) {
 	using namespace TestTileOverlapTotalOrder;
 	RunResult result;
-	Ref<::GaussianData> data = _make_fixture();
+	GSSortOrderTestControl::force_hlod_presort.store(p_presort); // The callers reset() the controls after every run.
+	Ref<::GaussianData> data = _make_fixture(p_presort ? Order::PRESORTED : Order::IDENTITY);
 	if (data.is_null()) {
 		result.why = "fixture allocation failed";
 		return result;
@@ -126,6 +132,7 @@ static RunResult _run(RenderingDevice *p_rd, const String &p_label) {
 		const SortStageReport &depth_after = pipeline->get_depth_sort_report();
 		const SortStageReport &overlap_after = tile->get_overlap_sort_report();
 		result.depth_sorts = depth_after.sorts - depth_before.sorts;
+		result.depth_omissions = depth_after.omissions - depth_before.omissions;
 		result.depth_not_stable_sorts = depth_after.not_stable_sorts - depth_before.not_stable_sorts;
 		result.overlap_sorts = overlap_after.sorts - overlap_before.sorts;
 		result.overlap_not_stable_sorts = overlap_after.not_stable_sorts - overlap_before.not_stable_sorts;
@@ -249,10 +256,32 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] Sort order contract: prod
 	if (rd == nullptr) {
 		return;
 	}
+	// Production: the pre-sort is omitted in every frame, says so, and the overlap sort alone carries the contract.
 	GSSortOrderTestControl::reset();
-	const RunResult run = _run(rd, "production");
+	const RunResult omitted = _run(rd, "production, pre-sort omitted", false);
+	GSSortOrderTestControl::reset();
+	if (!omitted.ok) {
+		FAIL("production, pre-sort omitted: ", omitted.why);
+		return;
+	}
+	CHECK(omitted.depth_sorts == 0u);
+	CHECK(omitted.depth_omissions == uint64_t(FRAMES));
+	CHECK(omitted.overlap_sorts >= uint64_t(FRAMES));
+	CHECK(omitted.overlap_not_stable_sorts == 0u);
+	CHECK(omitted.audit_missing_sorts == 0u);
+	CHECK(omitted.frames_differing == 0);
+	CHECK(String(omitted.stats.get("sort_order_contract", "")) == "stable");
+	CHECK(String(omitted.stats.get("depth_sort_stability", "")) == "omitted");
+	CHECK(String(omitted.stats.get("overlap_sort_stability", "")) == "stable");
+	CHECK_FALSE(bool(omitted.stats.get("instanced_sort_not_stable", true)));
+	CHECK(int64_t(omitted.stats.get("withheld_order_contract", -1)) == 0);
+	CHECK(int64_t(omitted.stats.get("tile_order_pass_missing_frames", -1)) == 0);
+
+	// The stage itself, forced on.
+	const RunResult run = _run(rd, "pre-sort forced on");
+	GSSortOrderTestControl::reset();
 	if (!run.ok) {
-		FAIL("production: ", run.why);
+		FAIL("pre-sort forced on: ", run.why);
 		return;
 	}
 	const Verdict v = _production_verdict(run);

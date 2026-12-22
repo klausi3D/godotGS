@@ -24,6 +24,7 @@
 #include "../renderer/pipeline_io_contracts.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_manager.h"
+#include "../core/gs_low_pass_compensation.h"
 #include "gs_test_setting_guard.h"
 
 namespace {
@@ -2438,8 +2439,13 @@ TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_raster_t
             bind_instance_pipeline_inputs(params, instance_inputs, p_splat_count);
 
             const uint32_t cap_events_before = tile_renderer->get_raster_tile_cap_drop_events();
+            const uint64_t drop_frames_before = tile_renderer->get_drop_frame_samples();
             uint32_t peak_tile_records = 0;
             uint32_t max_sampled_dropped = 0;
+            // #1461: the exported per-tile record maximum of each sampled frame, read through the
+            // render-stats export the probe reads (the rasterizer's atomicMax, before the cap clamp).
+            uint32_t peak_exported_tile_records = 0;
+            int exported_max_samples = 0;
             int sampled_frames = 0;
             uint64_t last_sample_serial = tile_renderer->get_sampled_drop_frame_serial();
             ScopedTileWarningCapture capture;
@@ -2455,6 +2461,13 @@ TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_raster_t
                     last_sample_serial = tile_renderer->get_sampled_drop_frame_serial();
                     sampled_frames++;
                     max_sampled_dropped = MAX<uint32_t>(max_sampled_dropped, tile_renderer->get_sampled_dropped_records());
+                    Dictionary exported;
+                    tile_renderer->append_drop_frame_telemetry(exported);
+                    const Variant sampled_max = exported.get("sampled_max_tile_records", Variant());
+                    if (sampled_max.get_type() == Variant::INT) {
+                        exported_max_samples++;
+                        peak_exported_tile_records = MAX<uint32_t>(peak_exported_tile_records, uint32_t(int64_t(sampled_max)));
+                    }
                 }
             }
             free_scene();
@@ -2489,6 +2502,66 @@ TileRendererRegressionTest::TestResult TileRendererRegressionTest::test_raster_t
             } else if (cap_events != 0 || max_sampled_dropped != 0) {
                 r.error_message = "The raster-cap telemetry fired for a tile below the cap; " + state;
                 return r;
+            }
+
+            // #1461: the exported per-tile record maximum must see the dense tile in both phases:
+            // above p_min_tile_records always, above the cap exactly when the cap truncates it. A
+            // maximum taken after the cap clamp, or not exported, cannot pass the drop phase.
+            const String max_state = state + vformat(" exported_max_samples=%d peak_exported_tile_records=%d",
+                                                     exported_max_samples, peak_exported_tile_records);
+            if (exported_max_samples < 2) {
+                r.error_message = "The render stats exported no measured per-tile record maximum in 2 sampled frames; " + max_state;
+                return r;
+            }
+            if (peak_exported_tile_records <= p_min_tile_records) {
+                r.error_message = vformat("The exported per-tile record maximum did not see the tile of more than %d records; ",
+                                          p_min_tile_records) + max_state;
+                return r;
+            }
+            if (!p_expect_drop) {
+                if (peak_exported_tile_records > cap) {
+                    r.error_message = "The exported per-tile record maximum exceeds a cap that dropped nothing; " + max_state;
+                    return r;
+                }
+            } else {
+                if (peak_exported_tile_records <= cap) {
+                    r.error_message = "The cap truncated the tile but the exported per-tile record maximum is not above the cap; " + max_state;
+                    return r;
+                }
+                if (tile_renderer->get_drop_frame_samples() <= drop_frames_before) {
+                    r.error_message = "The raster cap dropped records but no sampled dropping frame was recorded; " + max_state;
+                    return r;
+                }
+                // The splats sit 8 px right of and 8 px above the viewport centre, a tile corner:
+                // tile column W/2/T exactly; the row is H/2/T - 1 or H/2/T depending on the y flip.
+                const GaussianSplatting::TileDropFrameSample drop_frame = tile_renderer->get_last_drop_frame();
+                const uint32_t dense_x = uint32_t(TEST_VIEWPORT_WIDTH / (2 * TEST_TILE_SIZE));
+                const uint32_t dense_row = uint32_t(TEST_VIEWPORT_HEIGHT / (2 * TEST_TILE_SIZE));
+                const String frame_state = max_state + vformat(" drop_frame{max_tile_records=%d identified=%s tile=(%d,%d) cap=%d raster_cap_dropped=%d truncated_tiles=%d}",
+                                                               int(drop_frame.max_tile_records), drop_frame.max_tile_identified ? "true" : "false",
+                                                               int(drop_frame.max_tile_x), int(drop_frame.max_tile_y), int(drop_frame.raster_tile_cap),
+                                                               int(drop_frame.raster_cap_dropped_records), int(drop_frame.raster_truncated_tiles));
+                if (drop_frame.raster_tile_cap != cap || drop_frame.max_tile_records <= cap) {
+                    r.error_message = "The sampled dropping frame does not report a per-tile maximum above its cap; " + frame_state;
+                    return r;
+                }
+                if (!drop_frame.max_tile_identified || drop_frame.max_tile_x != dense_x ||
+                        (drop_frame.max_tile_y != dense_row - 1u && drop_frame.max_tile_y != dense_row)) {
+                    r.error_message = "The sampled dropping frame does not name the dense tile as its maximum; " + frame_state;
+                    return r;
+                }
+                // One tile is over the cap, so the raster cap lost exactly its records past the cap.
+                if (drop_frame.raster_truncated_tiles != 1u || drop_frame.raster_cap_dropped_records != drop_frame.max_tile_records - cap) {
+                    r.error_message = "The raster-cap loss of the single overfull tile is not its maximum minus the cap; " + frame_state;
+                    return r;
+                }
+                Dictionary exported;
+                tile_renderer->append_drop_frame_telemetry(exported);
+                const Variant peak = exported.get("drop_frame_max_tile_records_peak", Variant());
+                if (peak.get_type() != Variant::INT || int64_t(peak) <= int64_t(cap)) {
+                    r.error_message = "The render stats do not export a dropping-frame per-tile peak above the cap; " + frame_state;
+                    return r;
+                }
             }
             r.passed = true;
             return r;
@@ -3899,8 +3972,8 @@ TEST_CASE("[GaussianSplatting][TileRenderer][RequiresGPU] Overflow-record drop r
 
     // Release the regression test (its ~TileRenderer runs cleanup() on the device) BEFORE the
     // ScopedLocalRD guard frees local_device at scope exit -- the guard is declared first by the
-    // macro, so it destructs last. Matches the other [RequiresGPU] teardown idiom (e.g. bm.unref()
-    // in test_gpu_buffer_manager_lifetime.h); running ~TileRenderer after the device is freed
+    // macro, so it destructs last. Matches the other [RequiresGPU] teardown idiom (unref the
+    // device user before its device); running ~TileRenderer after the device is freed
     // would dereference a freed device (use-after-free at teardown).
     regression_test.unref();
 
@@ -3991,7 +4064,8 @@ TEST_CASE("[GaussianSplatting][TileRenderer][RequiresGPU] HLOD content generatio
 // nothing is truncated and the telemetry must stay silent. Then under an explicit 4096 cap the
 // rasterizer truncates the tile, and the production telemetry (sampled drop counters,
 // raster-cap events, the warning) must say so. Before #1137 the rasterizers never raised the
-// resident drop signal, and a named preset ignored the explicit cap.
+// resident drop signal, and a named preset ignored the explicit cap. #1461: in both phases the
+// exported per-tile record maximum must see the 6000-record tile, above the cap in the second.
 TEST_CASE("[GaussianSplatting][TileRenderer][RequiresGPU] A tile past the per-tile raster cap raises the production drop telemetry (#1137)") {
     REQUIRE_RENDERING_DEVICE_SINGLETON();
     // Fail-closed device idiom of the #586 cases below (an environment skip may not be added).
@@ -4659,6 +4733,87 @@ TEST_CASE("[GaussianSplatting][Sort][SHCache][RequiresGPU] Amortized SH cache hi
     }
     for (uint32_t phase = 0; phase < 4; ++phase) { CHECK_MESSAGE(phases[phase], "phase ", phase, " never ran"); }
     CHECK_MESSAGE(differing == 0u, differing, " of 8 static frames differ from the forced first frame");
+}
+
+// #1737: a splat below one pixel must not cover more than its own footprint. The integral of alpha * exp(-r^2 / 2v) over
+// the image is 2 pi alpha v. The raster draws v + l (l = 0.3 px^2) and cuts at tau = GS_RASTER_ALPHA_THRESHOLD, so a splat
+// with peak alpha' leaves 2 pi (alpha' - tau) (v + l). For sigma = 0.5 px, alpha = 0.9, tau = 1/255:
+//   the splat itself                      2 pi 0.9 0.25            = 1.4137 px
+//   compensated, alpha' = 0.9 v / (v + l)  2 pi (0.4091 - tau) 0.55 = 1.4002 px
+//   not compensated, alpha' = 0.9         2 pi (0.9 - tau) 0.55    = 3.0966 px
+// The row's flag comes from the host rule and the project mode, as for a scan without recorded training.
+TEST_CASE("[GaussianSplatting][Sort][LowPass][RequiresGPU] A scan's sub-pixel splats keep their energy by default, and the off mode draws them as before") {
+    RenderingDevice *rd = RenderingDevice::get_singleton();
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    if (!rd || !ps) { FAIL("low-pass energy test requires a rendering device and project settings"); return; }
+    ScopedTileCaptureManagerDevice manager_device(rd);
+    const StringName key("rendering/gaussian_splatting/rasterization/antialiasing_compensation");
+    struct RestoreSetting {
+        ProjectSettings *ps; StringName key; Variant saved;
+        ~RestoreSetting() { ps->set_setting(key, saved); }
+    } restore{ps, key, ps->get_setting(key)};
+    struct Owned {
+        RenderingDevice *rd; LocalVector<RID> rids;
+        ~Owned() { for (uint32_t i = rids.size(); i-- > 0;) { rd->free(rids[i]); } }
+        RID upload(const void *data, uint32_t size) {
+            Vector<uint8_t> bytes; if (bytes.resize(size) != OK) { return RID(); }
+            memcpy(bytes.ptrw(), data, size); RID value = rd->storage_buffer_create(size, bytes);
+            if (value.is_valid()) { rids.push_back(value); } return value;
+        }
+    } owned{rd, {}};
+    // Large, so that the splats stay within 8 degrees of the axis: farther out a sphere projects to a larger ellipse, and
+    // the sums above hold for a circle.
+    constexpr int width = 512, height = 512;
+    constexpr uint32_t count = 9; // 16 px apart, each at another sub-pixel phase.
+    Ref<TileRenderer> tile; tile.instantiate();
+    if (tile->initialize(rd, Vector2i(width, height), 16) != OK) { FAIL("low-pass energy tile init"); return; }
+    struct InstanceOwner {
+        RenderingDevice *rd; InstancePipelineTestInputs data;
+        ~InstanceOwner() { data.free(rd); }
+    } instances{rd, create_instance_pipeline_test_inputs(rd, count)};
+    if (!instances.data.is_valid()) { FAIL("low-pass energy instance buffers"); return; }
+    const float depth = 5.0f;
+    const float unit = depth * std::tan(Math::deg_to_rad(30.0f)) / (0.5f * height); // World size of one pixel (60 degrees).
+    PackedGaussian gaussians[count] = {};
+    uint32_t order[count] = {};
+    const Vector3 no_sh[21] = {};
+    for (uint32_t i = 0; i < count; ++i) {
+        order[i] = i;
+        Gaussian g = {};
+        g.position = Vector3((-64.0f + 16.0f * i + (i % 3) / 3.0f) * unit, ((i / 3) / 3.0f) * unit, -depth);
+        g.scale = Vector3(0.5f, 0.5f, 0.5f) * unit; g.rotation = Quaternion(); g.opacity = 0.9f;
+        g.sh_dc = Color(.5, .5, .5); g.normal = Vector3(0, 0, 1); g.brush_axes = Vector2(1, 1);
+        SHCompressionMetrics metrics;
+        pack_gaussian(g, gaussians[i], metrics, no_sh, 0u, 0u, 0u);
+    }
+    const RID atlas = owned.upload(gaussians, sizeof(gaussians));
+    const RID indices = owned.upload(order, sizeof(order));
+    if (!atlas.is_valid() || !indices.is_valid()) { FAIL("low-pass energy fixture buffers"); return; }
+    auto params = make_render_params(atlas, indices, count, width, height, 16);
+    bind_instance_pipeline_inputs(params, instances.data, count);
+    params.debug_show_performance_hud = false; params.enable_direct_lighting = false;
+    params.distance_cull_enabled = false; params.wind_enabled = false;
+    params.compute_raster_policy = GaussianSplatting::ComputeRasterPolicy::ForceOff;
+    auto energy = [&](const Variant &p_mode) {
+        ps->set_setting(key, p_mode);
+        InstanceDataGPU row = {};
+        row.rotation[3] = row.inv_rotation[3] = row.translation_scale[3] = 1;
+        row.params[0] = 1;
+        row.ids[1] = gs_low_pass::compensates(gs::settings::get_antialiasing_compensation_mode(ps), gs_low_pass::TRAINING_UNRECORDED, false)
+                ? GS_INSTANCE_FLAG_ANTIALIASED : 0u;
+        if (rd->buffer_update(instances.data.instance_buffer, 0, sizeof(row), &row) != OK) { return -1.0; }
+        ++params.frame_serial;
+        Vector<uint8_t> pixels;
+        if (!read_texture_pixels(rd, tile->render(rd, params), pixels) || pixels.size() != width * height * 4) { return -1.0; }
+        double sum = 0.0;
+        for (int i = 3; i < pixels.size(); i += 4) { sum += pixels[i] / 255.0; }
+        return sum / count;
+    };
+    const double compensated = energy(false); // The default, as an old project file stores it.
+    const double off = energy(2);
+    MESSAGE("energy per splat, px: compensated ", compensated, ", off ", off);
+    CHECK(std::abs(compensated - 1.4002) < 0.07);
+    CHECK(std::abs(off - 3.0966) < 0.16);
 }
 #endif
 

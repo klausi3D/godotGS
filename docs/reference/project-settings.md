@@ -1115,7 +1115,7 @@ Registered through `GLOBAL_DEF(...)`, `GLOBAL_DEF_RST(...)` or `ProjectSettings:
   <tbody>
     <tr>
       <td><pre><code>rendering/gaussian_splatting/rasterization/antialiasing_compensation</code></pre></td>
-      <td><pre><code>false</code></pre></td>
+      <td><pre><code>0</code></pre></td>
       <td><pre><code>modules/gaussian_splatting/core/gaussian_splat_manager.cpp</code></pre></td>
     </tr>
     <tr>

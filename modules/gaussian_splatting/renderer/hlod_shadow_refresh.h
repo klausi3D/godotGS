@@ -81,6 +81,57 @@ struct PublishedContent {
 	}
 };
 
+// The primed atlas contains the root plus its resident instance region.
+// Preserve the uploaded list exactly, including visible rows which do not
+// cast. Only the candidate's not-yet-published entries serve as row marks.
+// The next light still forms its own object demand from current rows.
+inline bool stage_resize_draws(const gs_shadow_caster::FrameRecord &p_record, const PublishedContent &p_content,
+		const gs_hlod_bundle::InstanceRegion &p_region, const LocalVector<Geometry> &p_geometry,
+		uint32_t p_world_nodes, uint32_t p_root_splats, uint32_t p_capacity, Vector<DrawnNodeGPU> &r_entries) {
+	const uint32_t count = p_record.draw_count;
+	const uint32_t rows = p_record.row_asset_ids.size();
+	const auto &list = p_content.gpu_draws;
+	if (!p_record.valid || p_record.world_records != 1 || !count || p_record.instance_records != count - 1 ||
+			p_record.object_chunk_base != p_world_nodes || !p_world_nodes || !rows || p_record.row_in_list.size() != rows ||
+			p_record.row_in_list[0] != 1 || p_record.row_asset_ids[0] != gs_hlod_bundle::WORLD_ASSET_ID ||
+			count > uint64_t(r_entries.size()) || rows > uint64_t(r_entries.size()) || p_geometry.size() != p_region.chunk_count ||
+			list.size() != count || p_content.geometry.size() != count || p_content.draws.size() != count ||
+			list[0].instance_id != 0 || list[0].chunk_id != 0 || !p_root_splats || p_record.world_list_splats != p_root_splats ||
+			p_content.geometry[0].splats != p_root_splats || p_root_splats > p_capacity) { return false; }
+	DrawnNodeGPU *entries = r_entries.ptrw();
+	for (uint32_t row = 1; row < rows; ++row) { entries[row].instance_id = p_record.row_in_list[row]; }
+	uint32_t remaining = p_capacity - p_root_splats;
+	for (uint32_t i = 1; i < count;) {
+		const uint32_t row = list[i].instance_id;
+		if (row == 0 || row >= rows || entries[row].instance_id != 1) { return false; }
+		entries[row].instance_id = 0;
+		const int index = p_region.find(p_record.row_asset_ids[row]);
+		if (index < 0) { return false; }
+		const auto &asset = p_region.assets[index];
+		if (!asset.chunk_count || asset.chunk_count > count - i ||
+				uint64_t(asset.first_chunk) + asset.chunk_count > p_geometry.size() ||
+				asset.splat_count > remaining) { return false; }
+		uint64_t splats = 0;
+		for (uint32_t c = 0; c < asset.chunk_count; ++c, ++i) {
+			const uint32_t chunk = asset.first_chunk + c;
+			const auto &source = p_content.geometry[i];
+			const auto &target = p_geometry[chunk];
+			if (list[i].instance_id != row || list[i].chunk_id != uint64_t(p_world_nodes) + chunk ||
+					source.chunk_key != c || target.chunk_key != c || !source.splats || source.splats != target.splats ||
+					source.payload != target.payload || source.bounds != target.bounds ||
+					source.support_radius != target.support_radius || source.support_kind != target.support_kind) { return false; }
+			splats += source.splats;
+		}
+		if (splats != asset.splat_count) { return false; }
+		remaining -= uint32_t(splats);
+	}
+	for (uint32_t row = 1; row < rows; ++row) {
+		if (entries[row].instance_id != 0) { return false; }
+	}
+	for (uint32_t i = 0; i < count; ++i) { entries[i] = list[i]; }
+	return true;
+}
+
 inline AABB record_bounds(const Geometry &p_geometry, uint32_t p_row, const InstanceDataGPU &p_data, real_t p_margin) {
 	AABB bounds = p_geometry.bounds;
 	// Row 0 (the world) is placed by its node since one-route PR-8; its identity row leaves the world's frame as it is.

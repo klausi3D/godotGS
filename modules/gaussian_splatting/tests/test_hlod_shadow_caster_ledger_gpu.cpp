@@ -127,7 +127,7 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][SceneTree][RequiresGPU] shadow caster
 	const auto device_bytes = [&]() { return rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS); };
 	// As GaussianSplatRenderer::get_hlod_owned_byte_upper_bound, for the one source under test.
 	const auto observe = [&]() {
-		const uint64_t frame = rd->get_captured_timestamps_frame();
+		const gs_hlod_route_clock::DeviceFrame frame(rd->get_captured_timestamps_frame());
 		ledger.observe(RouteOwnedLedger::SHADOW_CASTER, caster->get_owned_buffer_bytes(), caster->get_freed_buffer_bytes(), frame);
 		ledger.expire(frame, delay + 1u);
 	};

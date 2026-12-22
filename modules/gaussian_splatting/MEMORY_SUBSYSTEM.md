@@ -2,7 +2,7 @@
 
 Related docs: [ARCHITECTURE](ARCHITECTURE.md), [READING_ORDER](READING_ORDER.md), [ABBREVIATIONS](ABBREVIATIONS.md), [README](README.md)
 
-This module has two distinct GPU memory paths that share data but serve different runtime modes. The goal is to keep budget logic centralized while allowing each path to manage its own buffers.
+The renderer has two distinct GPU memory paths that share data but serve different runtime modes. The goal is to keep budget logic centralized while allowing each path to manage its own buffers.
 
 ## High-Level Layout
 
@@ -16,8 +16,10 @@ Streaming path
   GaussianSplatRenderer
     -> GaussianStreamingSystem (visibility + budget)
         -> StreamingUploadPipeline (pack threads + upload queue -> persistent_buffer)
-        -> GaussianMemoryStream (optional, diagnostics-only proxy; not an upload path)
 ```
+
+The standalone script-side uploader and double-buffered store that used to exist
+next to these paths were never created by the renderer and were removed (#1763).
 
 ## Components and Responsibilities
 
@@ -37,12 +39,6 @@ Streaming path
 - **Memory tracking**: `get_allocated_buffer_bytes()` is the `SORT` source of the route-owned ledger;
   `estimate_buffer_bytes()` prices the same buffers in the admission.
 
-### GPUBufferManager (not used by the renderer)
-- **Files**: `renderer/gpu_buffer_manager.h`, `renderer/gpu_buffer_manager.cpp`
-- **Role**: A double-buffered Gaussian, sort-key and index store for scripts that drive it themselves
-  (ClassDB). The renderer does not create one: until #1697 every renderer allocated its two sort
-  buffer sets (24 B per `max_splats`), of which at most one was ever read and neither was needed.
-
 ### StreamingUploadPipeline (streamed uploads)
 - **Files**: `core/streaming_upload_pipeline.h`, `core/streaming_upload_pipeline.cpp`
 - **Role**: Owned by `GaussianStreamingSystem` (its `upload_pipeline` member).
@@ -52,14 +48,16 @@ Streaming path
   This is the real streaming upload path.
 - **Memory tracking**: Exposes pack/upload telemetry (bytes, queue depth, latency) via `PackTelemetry`; does **not** decide budgets.
 
-### GaussianMemoryStream (optional diagnostics proxy)
-- **Files**: `renderer/gpu_memory_stream.h`, `renderer/gpu_memory_stream.cpp`
-- **Role**: Not part of the production upload path. `GaussianStreamingSystem::attach_memory_stream()`
-  stores it as `memory_stream_proxy`, which only receives `begin_frame()`/`end_frame()`
-  calls and reports `get_task_debug_state()` for diagnostics — it does not pack
-  or upload chunk data itself. Actual streamed uploads flow through
-  `StreamingUploadPipeline` above.
-- **Memory tracking**: Reports allocated/used MB and efficiency for its own (diagnostics-only) buffers; does **not** decide budgets.
+Production monitor `streaming_bytes_uploaded_mb` and its retained
+`memory_stream_total_bytes_uploaded_mb` alias read the real upload pipeline's
+`upload_bytes_total`. The other eight `memory_stream_*` monitors (downloaded MB,
+buffer switches, stalls, stall percent, pool hits, pool misses, pool hit rate,
+peak memory) are unavailable: they measured a standalone ring-buffer uploader the
+renderer never created, which was removed together with its script API (#1763).
+They stay registered and always return `-1` (unavailable, never `0`); the overlay
+shows `n/a`. Product code has no GPU memory pool and no defragmentation step
+(#73). Evicted bytes are not downloads. The renderer's async-upload setter/getter
+retain their compatibility setting; this flag does not control the production pipeline.
 
 ### GaussianStreamingSystem + VRAMBudgetRegulator (budgeting)
 - **Files**: `core/gaussian_streaming.h`, `core/gaussian_streaming.cpp`
@@ -157,7 +155,7 @@ For the per-owner lifetime contract of each buffer in this subsystem (who create
 
 ## Notes for Future Refactors
 
-- Avoid moving budget logic into `GPUBufferManager` or `GaussianMemoryStream`; the regulator in `core/gaussian_streaming.*` is the single source of truth.
+- Avoid moving budget logic into buffer owners such as `StreamingUploadPipeline` or `GPUSortingPipeline`; the regulator in `core/gaussian_streaming.*` is the single source of truth.
 - If a unified memory subsystem is introduced later, preserve the separation between **budget policy** and **buffer allocation**.
 - The persistent buffer is **right-sized from the loaded asset**, not from the regulated maximum. Do not regress this to a fixed-cap allocation: large regulated ceilings are common (gigabytes), but most scenes load a fraction of that, and an oversized persistent buffer is pure waste. Growth is wired into the eviction pressure path; trust it.
 - Keep `streaming_initial_capacity`, `streaming_current_capacity`, and `streaming_grow_count` flowing through `RenderDiagnosticsOrchestrator`. They are the only signal a user has that the right-sizing heuristic chose well.

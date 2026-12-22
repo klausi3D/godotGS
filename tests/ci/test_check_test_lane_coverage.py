@@ -566,10 +566,11 @@ class StreamingPipelineStrictPromotionTests(unittest.TestCase):
 
     The lane holds every #1087/#1088 host test. It cannot be expressed as a
     STRICT_COVERAGE_CONTRACTS entry: a contract protects the UNION of its source
-    files and its tag, both keys must be non-empty, and both source files carry
-    cases that legitimately live elsewhere (7 [GPU Memory Stream], 1 [Streaming
-    VRAM] in test_gpu_streaming.cpp; 1 [GaussianSplatting][Streaming] in
-    test_gaussian_streaming_lifecycle.cpp). So the tag half of the property is
+    files and its tag, both keys must be non-empty, and a source file carries
+    a case that legitimately lives elsewhere (1 [GaussianSplatting][Streaming] in
+    test_gaussian_streaming_lifecycle.cpp; the [GPU Memory Stream] cases that
+    test_gpu_streaming.cpp also carried were deleted with GaussianMemoryStream,
+    #1763). So the tag half of the property is
     asserted here directly, with derived inputs and doctest's actual include /
     exclude semantics. Advisory GPU batches cannot replace either promise.
     """
