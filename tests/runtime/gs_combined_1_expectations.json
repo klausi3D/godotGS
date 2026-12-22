@@ -104,14 +104,6 @@
           "missing:shadow_no_caster_rastered"
         ]
       },
-      "S4": {
-        "issue": "#1095",
-        "followup": "#1163",
-        "reason": "A splat object casts no shadow onto the splat world: receiver/control luminance ratio about 1.0 on every frame.",
-        "expected_failures": [
-          "value:shadow_ratio>0.6"
-        ]
-      },
       "V1": {
         "issue": "#788",
         "followup": "GR-16 (HLOD refuses view_count != 1); no dedicated issue yet; V1 deferred by the maintainer 2026-11-05",
