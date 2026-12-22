@@ -103,6 +103,8 @@ Classes</h2></td></tr>
 <tr class="memitem:WorldInputs" id="r_WorldInputs"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__budget_1_1WorldInputs.html">WorldInputs</a></td></tr>
 <tr class="memitem:WorldDecision" id="r_WorldDecision"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__budget_1_1WorldDecision.html">WorldDecision</a></td></tr>
 <tr class="memitem:ViewExtentState" id="r_ViewExtentState"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__budget_1_1ViewExtentState.html">ViewExtentState</a></td></tr>
+<tr class="memitem:ViewTextureLayout" id="r_ViewTextureLayout"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__budget_1_1ViewTextureLayout.html">ViewTextureLayout</a></td></tr>
+<tr class="memitem:ViewTextureCosts" id="r_ViewTextureCosts"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classgs__hlod__budget_1_1ViewTextureCosts.html">ViewTextureCosts</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
 Enumerations</h2></td></tr>
@@ -150,6 +152,19 @@ Functions</h2></td></tr>
 <tr class="memitem:ad5d10a6fe4a7cdacf95614ba40c3af09" id="r_ad5d10a6fe4a7cdacf95614ba40c3af09"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad5d10a6fe4a7cdacf95614ba40c3af09">view_bytes_per_pixel</a> (bool p_textures_measured, uint64_t p_texture_bytes, bool p_scratch_measured, uint64_t p_scratch_bytes, uint64_t p_grid_pixels, uint64_t p_priced_pixels)</td></tr>
 <tr class="memitem:a2c5e917b15557481b8f68f0e4e6909d4" id="r_a2c5e917b15557481b8f68f0e4e6909d4"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2c5e917b15557481b8f68f0e4e6909d4">pool_bound_moves</a> (uint64_t p_current_w, uint64_t p_new_w, uint64_t p_g, bool p_g_or_view_changed)</td></tr>
 <tr class="memitem:ad931228e65b6a7c146b8eb451100ab9d" id="r_ad931228e65b6a7c146b8eb451100ab9d"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad931228e65b6a7c146b8eb451100ab9d">budget_change_refusal_reason</a> (<a class="el" href="#a488f09844a71a4eb4074de088e0b3132">WorldRefusal</a> p_refusal)</td></tr>
+<tr class="memitem:a612516e06f470b57beb45170e614b460" id="r_a612516e06f470b57beb45170e614b460"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a612516e06f470b57beb45170e614b460">stream_claim_bound</a> (uint64_t p_g, uint64_t p_stride, uint32_t p_page_splats)</td></tr>
+<tr class="memitem:a0c3779a7525d537bcc952d9185566df0" id="r_a0c3779a7525d537bcc952d9185566df0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__budget_1_1WorldDecision.html">WorldDecision</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0c3779a7525d537bcc952d9185566df0">admit_with_page_claims</a> (const <a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a> &amp;p_base, const <a class="el" href="structgs__hlod__budget_1_1WorldInputs.html">WorldInputs</a> &amp;p_world, <a class="el" href="#ac1d436822b5fd1784d5e1edd5a23ba78">WorldAdmission</a> p_current, uint64_t p_claim_bytes)</td></tr>
+<tr class="memitem:af611b3b47090b3b0506448078823c26a" id="r_af611b3b47090b3b0506448078823c26a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af611b3b47090b3b0506448078823c26a">price_packed_objects</a> (<a class="el" href="structgs__hlod__budget_1_1ClassInputs.html">ClassInputs</a> &amp;r_inputs, uint64_t p_records, uint64_t p_stride, uint64_t p_rows, uint64_t p_row_bytes)</td></tr>
+<tr class="memitem:a120afc2be32b686742ca71890ac28aa1" id="r_a120afc2be32b686742ca71890ac28aa1"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a120afc2be32b686742ca71890ac28aa1">first_common_storage</a> (uint32_t p_seed, uint32_t p_combined)</td></tr>
+<tr class="memitem:a08fea8d95393088a38a4149a1ba0be96" id="r_a08fea8d95393088a38a4149a1ba0be96"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a08fea8d95393088a38a4149a1ba0be96">first_object_window</a> (uint32_t p_seed, uint32_t p_admitted, uint32_t p_exact, uint32_t p_padded)</td></tr>
+<tr class="memitem:aba184d9d793ee3aed4e214c5d3f0758a" id="r_aba184d9d793ee3aed4e214c5d3f0758a"><td class="memTemplParams" colspan="2">template&lt;typename Fits&gt; </td></tr>
+<tr class="memitem:aba184d9d793ee3aed4e214c5d3f0758a template"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aba184d9d793ee3aed4e214c5d3f0758a">first_combined_offer</a> (uint32_t p_seed, uint32_t p_held, uint32_t p_admitted, uint32_t p_exact, uint32_t p_padded, const Fits &amp;p_fits)</td></tr>
+<tr class="memitem:aa34f20c260933e27af23731c00e7d54b" id="r_aa34f20c260933e27af23731c00e7d54b"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa34f20c260933e27af23731c00e7d54b">current_world_share</a> (uint32_t p_seed, uint32_t p_admitted, uint32_t p_physical, uint32_t p_world, uint32_t p_object_growth)</td></tr>
+<tr class="memitem:ab30de8116899fc1b0da6c64159a11bf3" id="r_ab30de8116899fc1b0da6c64159a11bf3"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab30de8116899fc1b0da6c64159a11bf3">pool_classes_for_view</a> (<a class="el" href="structgs__hlod__budget_1_1ClassInputs.html">ClassInputs</a> p_inputs, uint64_t p_grid, uint64_t p_pixels, uint32_t p_seed)</td></tr>
+<tr class="memitem:a09ef8e5400cc9bef831ec3477ed8211e" id="r_a09ef8e5400cc9bef831ec3477ed8211e"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a09ef8e5400cc9bef831ec3477ed8211e">pool_growth_target</a> (const <a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a> &amp;p_classes, uint32_t p_padded)</td></tr>
+<tr class="memitem:ab1900e7273971b7d6d33fd629f93cfe8" id="r_ab1900e7273971b7d6d33fd629f93cfe8"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab1900e7273971b7d6d33fd629f93cfe8">pool_holds_splat_reserve</a> (const <a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a> &amp;p_classes, uint64_t p_stride, uint32_t p_page_splats, uint64_t p_page_bookkeeping_bytes, uint64_t p_root_pages, uint32_t p_tail_percent)</td></tr>
+<tr class="memitem:a11ca55fef3d3f916ad7cd5000fc1cfa8" id="r_a11ca55fef3d3f916ad7cd5000fc1cfa8"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a11ca55fef3d3f916ad7cd5000fc1cfa8">pool_growth_credit</a> (uint64_t p_pixels, uint64_t p_grid_textures, uint64_t p_scratch, uint64_t p_extra)</td></tr>
+<tr class="memitem:aa838f760eb1b7a48efdb977719a0ca0d" id="r_aa838f760eb1b7a48efdb977719a0ca0d"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa838f760eb1b7a48efdb977719a0ca0d">frame_class_reserve</a> (const <a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a> &amp;p_classes, uint64_t p_region_atlas_bytes, uint64_t p_stride, uint32_t p_page_splats, uint64_t p_page_bookkeeping_bytes, uint64_t p_growth_target, uint64_t p_root_pages)</td></tr>
 </table>
 <a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
 <a id="a9effa6aa770fcb4a23fc1ebb41432211" name="a9effa6aa770fcb4a23fc1ebb41432211"></a>
@@ -289,6 +304,45 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="a0c3779a7525d537bcc952d9185566df0" name="a0c3779a7525d537bcc952d9185566df0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0c3779a7525d537bcc952d9185566df0">&#9670;&#160;</a></span>admit_with_page_claims()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structgs__hlod__budget_1_1WorldDecision.html">WorldDecision</a> gs_hlod_budget::admit_with_page_claims </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_base</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__budget_1_1WorldInputs.html">WorldInputs</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_world</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#ac1d436822b5fd1784d5e1edd5a23ba78">WorldAdmission</a></td>          <td class="paramname"><span class="paramname"><em>p_current</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_claim_bytes</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a8c9ccac40367ac6405075e13040b7af3" name="a8c9ccac40367ac6405075e13040b7af3"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a8c9ccac40367ac6405075e13040b7af3">&#9670;&#160;</a></span>admit_world()</h2>
 
@@ -387,6 +441,223 @@ Functions</h2></td></tr>
           <td>(</td>
           <td class="paramtype"><a class="el" href="#a9effa6aa770fcb4a23fc1ebb41432211">BudgetSource</a></td>          <td class="paramname"><span class="paramname"><em>p_source</em></span></td><td>)</td>
           <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa34f20c260933e27af23731c00e7d54b" name="aa34f20c260933e27af23731c00e7d54b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa34f20c260933e27af23731c00e7d54b">&#9670;&#160;</a></span>current_world_share()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_budget::current_world_share </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_seed</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_admitted</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_physical</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_world</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_object_growth</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aba184d9d793ee3aed4e214c5d3f0758a" name="aba184d9d793ee3aed4e214c5d3f0758a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aba184d9d793ee3aed4e214c5d3f0758a">&#9670;&#160;</a></span>first_combined_offer()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename Fits&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_budget::first_combined_offer </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_seed</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_held</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_admitted</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_exact</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_padded</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const Fits &amp;</td>          <td class="paramname"><span class="paramname"><em>p_fits</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a120afc2be32b686742ca71890ac28aa1" name="a120afc2be32b686742ca71890ac28aa1"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a120afc2be32b686742ca71890ac28aa1">&#9670;&#160;</a></span>first_common_storage()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_budget::first_common_storage </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_seed</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_combined</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a08fea8d95393088a38a4149a1ba0be96" name="a08fea8d95393088a38a4149a1ba0be96"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a08fea8d95393088a38a4149a1ba0be96">&#9670;&#160;</a></span>first_object_window()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_budget::first_object_window </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_seed</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_admitted</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_exact</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_padded</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa838f760eb1b7a48efdb977719a0ca0d" name="aa838f760eb1b7a48efdb977719a0ca0d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa838f760eb1b7a48efdb977719a0ca0d">&#9670;&#160;</a></span>frame_class_reserve()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_budget::frame_class_reserve </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_classes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_region_atlas_bytes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_stride</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_page_splats</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_page_bookkeeping_bytes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_growth_target</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_root_pages</em></span>&#160;)</td>
         </tr>
       </table>
   </td>
@@ -575,6 +846,206 @@ Functions</h2></td></tr>
 
 </div>
 </div>
+<a id="ab30de8116899fc1b0da6c64159a11bf3" name="ab30de8116899fc1b0da6c64159a11bf3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab30de8116899fc1b0da6c64159a11bf3">&#9670;&#160;</a></span>pool_classes_for_view()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a> gs_hlod_budget::pool_classes_for_view </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structgs__hlod__budget_1_1ClassInputs.html">ClassInputs</a></td>          <td class="paramname"><span class="paramname"><em>p_inputs</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_grid</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_pixels</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_seed</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a11ca55fef3d3f916ad7cd5000fc1cfa8" name="a11ca55fef3d3f916ad7cd5000fc1cfa8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a11ca55fef3d3f916ad7cd5000fc1cfa8">&#9670;&#160;</a></span>pool_growth_credit()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_budget::pool_growth_credit </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_pixels</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_grid_textures</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_scratch</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_extra</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a09ef8e5400cc9bef831ec3477ed8211e" name="a09ef8e5400cc9bef831ec3477ed8211e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a09ef8e5400cc9bef831ec3477ed8211e">&#9670;&#160;</a></span>pool_growth_target()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_budget::pool_growth_target </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_classes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_padded</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ab1900e7273971b7d6d33fd629f93cfe8" name="ab1900e7273971b7d6d33fd629f93cfe8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab1900e7273971b7d6d33fd629f93cfe8">&#9670;&#160;</a></span>pool_holds_splat_reserve()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_budget::pool_holds_splat_reserve </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_classes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_stride</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_page_splats</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_page_bookkeeping_bytes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_root_pages</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_tail_percent</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="af611b3b47090b3b0506448078823c26a" name="af611b3b47090b3b0506448078823c26a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af611b3b47090b3b0506448078823c26a">&#9670;&#160;</a></span>price_packed_objects()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void gs_hlod_budget::price_packed_objects </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structgs__hlod__budget_1_1ClassInputs.html">ClassInputs</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_inputs</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_records</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_stride</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_rows</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_row_bytes</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a35b0bebd033523efb9c8792d99044aa4" name="a35b0bebd033523efb9c8792d99044aa4"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a35b0bebd033523efb9c8792d99044aa4">&#9670;&#160;</a></span>quantize_view_extent()</h2>
 
@@ -710,6 +1181,40 @@ Functions</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_needed</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a612516e06f470b57beb45170e614b460" name="a612516e06f470b57beb45170e614b460"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a612516e06f470b57beb45170e614b460">&#9670;&#160;</a></span>stream_claim_bound()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_budget::stream_claim_bound </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_g</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_stride</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_page_splats</em></span>&#160;)</td>
         </tr>
       </table>
   </td>

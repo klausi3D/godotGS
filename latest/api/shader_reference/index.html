@@ -8030,7 +8030,7 @@
 
 
 <h1 id="shader-reference">Shader Reference<a class="headerlink" href="#shader-reference" title="Permanent link">¶</a></h1>
-<p>Coverage summary: <code>195</code> documented functions, <code>43</code> undocumented functions, <code>86</code> documented uniform fields, <code>104</code> undocumented uniform fields.</p>
+<p>Coverage summary: <code>203</code> documented functions, <code>43</code> undocumented functions, <code>86</code> documented uniform fields, <code>104</code> undocumented uniform fields.</p>
 <p>Undocumented entries are omitted by default. Use <code>--include-undocumented</code> to list them.</p>
 <h2 id="gaussian_splatfragglsl">gaussian_splat.frag.glsl<a class="headerlink" href="#gaussian_splatfragglsl" title="Permanent link">¶</a></h2>
 <p><code>modules/gaussian_splatting/shaders/gaussian_splat.frag.glsl</code></p>
@@ -9472,6 +9472,22 @@
   </thead>
   <tbody>
     <tr>
+      <td><pre><code>gs_shadow_grid_limit(uint visible)</code></pre></td>
+      <td>Round the visible count up to a power of two to bound the shadow grid table.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_shadow_grid_capacity(uint visible, uint physical)</code></pre></td>
+      <td>Count seven-word records that fit after the visible projections and the demand counter. Both layouts use nine words per spare projection within the logical limit.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_shadow_grid_match(uint owner, uint slot, uint capacity, uint demand, uint tag)</code></pre></td>
+      <td>Verify that the current dispatch issued this slot to the expected projection.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_shadow_grid_weight(uint visible, uint capacity, uint demand)</code></pre></td>
+      <td>Bound the contribution near exhaustion on either side of a power of two. At saturation even entries that received a slot use the original centre colour.</td>
+    </tr>
+    <tr>
       <td><pre><code>gs_pack_normal_z_opacity_flags(vec3 normal, float opacity, uint flags)</code></pre></td>
       <td>Pack the Z normal component (low 16 bits, half) plus opacity (unorm8) and 8 bits of flags (high 16 bits) into one 32-bit word. Replaces the separate gs_pack_normal_zw + depth-word opacity: the high half of the normal-z word was unused, and reclaiming it frees data[1] to carry raw fp32 depth (see header comment).</td>
     </tr>
@@ -9482,6 +9498,14 @@
     <tr>
       <td><pre><code>gs_color_is_finite(vec3 color)</code></pre></td>
       <td>True when every channel is a finite number. A NaN/Inf colour must not reach gs_pack_color_r11g11b10: clamp() on NaN is undefined and the R11G11B10 pack keeps the fp16 NaN/Inf exponent, which the raster then accumulates over the whole footprint.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_shadow_grid_encodable(vec3 color)</code></pre></td>
+      <td>Clamping either endpoint before interpolation changes the colour of partially shadowed receivers (e.g. negative lights). R/G store six mantissa bits and B five, all with the maximum unbiased exponent 15.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_shadow_grid_endpoints(vec3 dark, vec3 lit)</code></pre></td>
+      <td>Require both the shadowed and fully lit colours to fit the unsigned HDR format.</td>
     </tr>
     <tr>
       <td><pre><code>gs_pack_color_r11g11b10(vec3 color)</code></pre></td>
@@ -9556,6 +9580,14 @@
     <tr>
       <td><pre><code>gs_read_projected_gaussian(uint local_index, uint sorted_idx)</code></pre></td>
       <td>Read a projected Gaussian payload from shared memory or the backing buffer.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_grid_sample(uvec4 group, uint index)</code></pre></td>
+      <td>Decode one four-bit visibility sample from the packed 5x5 receiver grid.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_grid_colour(uint owner, uint slot, vec2 delta, vec3 conic, out vec3 colour)</code></pre></td>
+      <td>Check the slot owner and bilinearly interpolate visibility for a depth-tested pixel. Blend the result with the original HDR centre colour as capacity runs low.</td>
     </tr>
     <tr>
       <td><pre><code>gs_get_visible_gaussian_count()</code></pre></td>
@@ -10061,7 +10093,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-18
+    Source updated: 2026-12-22
   </span>
 
     

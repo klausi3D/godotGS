@@ -1,23 +1,4 @@
 var searchData=
 [
-  ['gaussiandata_0',['GaussianData',['../classGaussianData_1_1SaveSnapshot.html#ae5027a75be5c79230164939bdc6ebe16',1,'GaussianData::SaveSnapshot']]],
-  ['gaussiansplatmanager_1',['GaussianSplatManager',['../classGaussianSplatManager_1_1ScopedSubmissionLock.html#a8578269e6c5ce242c232b4d2c128813d',1,'GaussianSplatManager::ScopedSubmissionLock']]],
-  ['gaussiansplatnodeassethelper_2',['GaussianSplatNodeAssetHelper',['../classGaussianSplatNode3D.html#abddf8a468767ba2e6b48ed3adbf279fb',1,'GaussianSplatNode3D']]],
-  ['gaussiansplatnodedebughelper_3',['GaussianSplatNodeDebugHelper',['../classGaussianSplatNode3D.html#a34dcdea154250ef4920be48734a3b0a7',1,'GaussianSplatNode3D']]],
-  ['gaussiansplatnodequalityhelper_4',['GaussianSplatNodeQualityHelper',['../classGaussianSplatNode3D.html#ac3bbe18a568c76b1dfafb7096c2d9093',1,'GaussianSplatNode3D']]],
-  ['gaussiansplatnoderendererhelper_5',['GaussianSplatNodeRendererHelper',['../classGaussianSplatNode3D.html#a967981dc09bd9a12a699cc67e39a8e5a',1,'GaussianSplatNode3D']]],
-  ['gaussiansplatnodeviewporthelper_6',['GaussianSplatNodeViewportHelper',['../classGaussianSplatNode3D.html#a983f5c9b8e03b0ee0b93e7294b13554b',1,'GaussianSplatNode3D']]],
-  ['gaussiansplatnodevisibilityhelper_7',['GaussianSplatNodeVisibilityHelper',['../classGaussianSplatNode3D.html#a2655f10df8bfd95224c4f7ac812866a3',1,'GaussianSplatNode3D']]],
-  ['gaussiansplatrenderer_8',['GaussianSplatRenderer',['../classOutputCompositor.html#a980e260398de25c6fa3693dd78f1b12f',1,'OutputCompositor']]],
-  ['gaussiansplatscenedirector_9',['GaussianSplatSceneDirector',['../classGaussianSplatRayQueryResult3D.html#a974b8d2515d5d05686bc2e899a048e8f',1,'GaussianSplatRayQueryResult3D']]],
-  ['gaussiansplatting_3a_3atileglobalsortresources_10',['TileGlobalSortResources',['../classTileRenderer.html#ab06a2ce3c6d293b419188295b07a07c7',1,'TileRenderer']]],
-  ['gaussiansplatting_3a_3atileprojectionbuffers_11',['TileProjectionBuffers',['../classTileRenderer.html#aff457304904abeb382abb1ff1456c42b',1,'TileRenderer']]],
-  ['gaussiansplatting_3a_3atilerendertargets_12',['TileRenderTargets',['../classTileRenderer.html#a95fb2acbdcedc3811ac6039f7be2fade',1,'TileRenderer']]],
-  ['gaussiansplatting_3a_3atileshaderresources_13',['TileShaderResources',['../classTileRenderer.html#abba31943caa43256fd53c29a926c1b15',1,'TileRenderer']]],
-  ['gaussiansplatting_3a_3atileshcachebuffers_14',['TileSHCacheBuffers',['../classTileRenderer.html#a1544a1aeac7f8ba223125372cbb07680',1,'TileRenderer']]],
-  ['gaussiansplatting_3a_3atilesubpixelhistorybuffers_15',['TileSubpixelHistoryBuffers',['../classTileRenderer.html#a684256f9294c506130cf174875a42a0a',1,'TileRenderer']]],
-  ['gaussiansplatting_3a_3atilesubpixelvisibilitybuffers_16',['TileSubpixelVisibilityBuffers',['../classTileRenderer.html#aad40527c851552ab6de2519fc22b77d5',1,'TileRenderer']]],
-  ['gaussiansplatting_3a_3atileuniformbuffers_17',['TileUniformBuffers',['../classTileRenderer.html#a3b7e5e1e19674110498cc09dc4d3a71f',1,'TileRenderer']]],
-  ['gaussiansplatworld_18',['GaussianSplatWorld',['../classGaussianData.html#ac3eace805130e4ae95e48246e1c902d7',1,'GaussianData']]],
-  ['gaussianstreamingsystem_19',['GaussianStreamingSystem',['../classStreamingGlobalAtlasRegistry.html#ab8502788321cd608deaf44e722b1ff02',1,'StreamingGlobalAtlasRegistry::GaussianStreamingSystem()'],['../classStreamingVisibilityController.html#ab8502788321cd608deaf44e722b1ff02',1,'StreamingVisibilityController::GaussianStreamingSystem()']]]
+  ['framesyncguard_0',['FrameSyncGuard',['../classGaussianSplatRenderer.html#a28b50ff7759c4a6bfe37a83ec3ab1345',1,'GaussianSplatRenderer']]]
 ];

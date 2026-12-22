@@ -23,7 +23,7 @@ var classOutputCompositor =
     [ "get_framebuffer_validation_cache_count", "classOutputCompositor.html#a8a9a4e9b1bc5063ca71e4fac1781f151", null ],
     [ "get_has_valid_render", "classOutputCompositor.html#aba0c6b0ae053977a9a59f573e68d4125", null ],
     [ "get_hlod_scratch_byte_upper_bound", "classOutputCompositor.html#a810eb718cafd2502505861df16ec638c", null ],
-    [ "get_hlod_scratch_bytes_for_extent", "classOutputCompositor.html#acf7b78ab3ec5e865b73f55dcaa06bbc0", null ],
+    [ "get_hlod_scratch_bytes_for_extent", "classOutputCompositor.html#a7920c951d98cd558bcd8b9cb6b69671c", null ],
     [ "get_hlod_scratch_freed_bytes", "classOutputCompositor.html#a9b6b958eeb8159b6a81ed75ae25c5b24", null ],
     [ "get_hlod_scratch_live_bytes_unreconciled", "classOutputCompositor.html#a6fc70e8d90781ccaa0d835cf987118a7", null ],
     [ "get_last_composite_stats", "classOutputCompositor.html#a8ab5036cc23fbfb1b25b6d7c4f87fc2b", null ],

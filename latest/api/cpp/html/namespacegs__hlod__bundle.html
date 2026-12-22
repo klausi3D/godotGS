@@ -168,6 +168,9 @@ Functions</h2></td></tr>
 <tr class="memitem:adb1f3d619b558adf375eeb8502945891" id="r_adb1f3d619b558adf375eeb8502945891"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adb1f3d619b558adf375eeb8502945891">reserve_need</a> (uint32_t p_leaf_count, int p_max_splats, uint64_t p_view_cap, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">InstanceRegion</a> &amp;p_region, bool p_world_present, uint64_t p_world_min)</td></tr>
 <tr class="memitem:a9e5a0a493a544b5e073c4489d0ff3d20" id="r_a9e5a0a493a544b5e073c4489d0ff3d20"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9e5a0a493a544b5e073c4489d0ff3d20">world_overlap_seed_records</a> (uint32_t p_leaf_count, int p_max_splats)</td></tr>
 <tr class="memitem:ae8daadd939292344b2453dfd79793ecb" id="r_ae8daadd939292344b2453dfd79793ecb"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae8daadd939292344b2453dfd79793ecb">world_demand_overlap_records</a> (double p_world_demand, double p_object_records)</td></tr>
+<tr class="memitem:af5e3c9c42552b6e8ebdacf03aa718259" id="r_af5e3c9c42552b6e8ebdacf03aa718259"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af5e3c9c42552b6e8ebdacf03aa718259">recognize_used_world_records</a> (<a class="el" href="structgs__hlod__bundle_1_1OverlapWorldNeed.html">OverlapWorldNeed</a> &amp;r_tracked, double p_used, uint32_t p_capacity, double p_paid)</td></tr>
+<tr class="memitem:a6b9116ec1f2f1e04608a34431089d53e" id="r_a6b9116ec1f2f1e04608a34431089d53e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6b9116ec1f2f1e04608a34431089d53e">recognize_funded_world_demand</a> (<a class="el" href="structgs__hlod__bundle_1_1OverlapWorldNeed.html">OverlapWorldNeed</a> &amp;r_tracked, double p_demand, double p_objects, uint32_t p_physical, uint32_t p_admitted, uint32_t p_target)</td></tr>
+<tr class="memitem:a7d68317dfb04ed48f83abfde4442dfb4" id="r_a7d68317dfb04ed48f83abfde4442dfb4"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7d68317dfb04ed48f83abfde4442dfb4">streamed_world_record_request</a> (<a class="el" href="structgs__hlod__bundle_1_1OverlapWorldNeed.html">OverlapWorldNeed</a> &amp;r_tracked, double p_demand, double p_objects, uint32_t p_physical, uint32_t p_admitted, uint32_t p_target)</td></tr>
 <tr class="memitem:a15a6c4c205b320df8da4a170a2dc8eee" id="r_a15a6c4c205b320df8da4a170a2dc8eee"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a15a6c4c205b320df8da4a170a2dc8eee">world_demand_overlap_growth</a> (uint32_t p_records)</td></tr>
 <tr class="memitem:ad92628d7c9d827f39f255edf27f3328b" id="r_ad92628d7c9d827f39f255edf27f3328b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad92628d7c9d827f39f255edf27f3328b">admits_before</a> (const <a class="el" href="structgs__hlod__bundle_1_1ObjectDemand.html">ObjectDemand</a> &amp;p_a, const <a class="el" href="structgs__hlod__bundle_1_1ObjectDemand.html">ObjectDemand</a> &amp;p_b)</td></tr>
 <tr class="memitem:a050885f762c72dc642f28e6d3e032984" id="r_a050885f762c72dc642f28e6d3e032984"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a050885f762c72dc642f28e6d3e032984">admit_objects</a> (const <a class="el" href="structgs__hlod__bundle_1_1ObjectDemand.html">ObjectDemand</a> *p_demands, uint32_t p_count, const <a class="el" href="structgs__hlod__bundle_1_1ObjectShare.html">ObjectShare</a> &amp;p_share, <a class="el" href="structgs__hlod__bundle_1_1Admission.html">Admission</a> &amp;r_admission)</td></tr>
@@ -1054,6 +1057,94 @@ template&lt;typename Upload, typename Commit, typename Discard, typename Teardow
 
 </div>
 </div>
+<a id="a6b9116ec1f2f1e04608a34431089d53e" name="a6b9116ec1f2f1e04608a34431089d53e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6b9116ec1f2f1e04608a34431089d53e">&#9670;&#160;</a></span>recognize_funded_world_demand()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void gs_hlod_bundle::recognize_funded_world_demand </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structgs__hlod__bundle_1_1OverlapWorldNeed.html">OverlapWorldNeed</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_tracked</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_demand</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_objects</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_physical</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_admitted</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_target</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="af5e3c9c42552b6e8ebdacf03aa718259" name="af5e3c9c42552b6e8ebdacf03aa718259"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af5e3c9c42552b6e8ebdacf03aa718259">&#9670;&#160;</a></span>recognize_used_world_records()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_bundle::recognize_used_world_records </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structgs__hlod__bundle_1_1OverlapWorldNeed.html">OverlapWorldNeed</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_tracked</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_used</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_capacity</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_paid</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ab1f9ce99200efa51902112a2346a1ffa" name="ab1f9ce99200efa51902112a2346a1ffa"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ab1f9ce99200efa51902112a2346a1ffa">&#9670;&#160;</a></span>relative_capacity()</h2>
 
@@ -1233,6 +1324,55 @@ template&lt;typename Upload, typename Commit, typename Discard, typename Teardow
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_view_cap</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a7d68317dfb04ed48f83abfde4442dfb4" name="a7d68317dfb04ed48f83abfde4442dfb4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7d68317dfb04ed48f83abfde4442dfb4">&#9670;&#160;</a></span>streamed_world_record_request()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_bundle::streamed_world_record_request </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structgs__hlod__bundle_1_1OverlapWorldNeed.html">OverlapWorldNeed</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>r_tracked</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_demand</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_objects</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_physical</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_admitted</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_target</em></span>&#160;)</td>
         </tr>
       </table>
   </td>

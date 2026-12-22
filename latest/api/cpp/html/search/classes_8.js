@@ -16,8 +16,9 @@ var searchData=
   ['hlodobjectsonlyrequest_13',['HlodObjectsOnlyRequest',['../structGaussianSplatRenderer_1_1HlodObjectsOnlyRequest.html',1,'GaussianSplatRenderer']]],
   ['hlodpagepool_14',['HlodPagePool',['../classgs__hlod__runtime_1_1HlodPagePool.html',1,'gs_hlod_runtime']]],
   ['hlodpendingcandidate_15',['HlodPendingCandidate',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html',1,'GaussianRenderFacadeState::ResourceState']]],
-  ['hlodsplatvalidation_16',['HlodSplatValidation',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html',1,'GaussianRenderFacadeState::ResourceState']]],
-  ['hlodviewidentity_17',['HlodViewIdentity',['../structHlodViewIdentity.html',1,'']]],
-  ['hlodviewoutcome_18',['HlodViewOutcome',['../structHlodViewOutcome.html',1,'']]],
-  ['hlodworldminslot_19',['HlodWorldMinSlot',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html',1,'GaussianRenderFacadeState::ResourceState']]]
+  ['hlodresize_16',['HlodResize',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html',1,'GaussianRenderFacadeState::ResourceState']]],
+  ['hlodsplatvalidation_17',['HlodSplatValidation',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html',1,'GaussianRenderFacadeState::ResourceState']]],
+  ['hlodviewidentity_18',['HlodViewIdentity',['../structHlodViewIdentity.html',1,'']]],
+  ['hlodviewoutcome_19',['HlodViewOutcome',['../structHlodViewOutcome.html',1,'']]],
+  ['hlodworldminslot_20',['HlodWorldMinSlot',['../structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html',1,'GaussianRenderFacadeState::ResourceState']]]
 ];

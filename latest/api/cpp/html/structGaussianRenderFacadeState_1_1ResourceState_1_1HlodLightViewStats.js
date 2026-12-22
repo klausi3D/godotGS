@@ -1,6 +1,9 @@
 var structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats =
 [
+    [ "CascadePlan", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats_1_1CascadePlan.html", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats_1_1CascadePlan" ],
+    [ "clear_frame", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a7aa36b49d8d5e113c9c48410b5e8b65d", null ],
     [ "budget_bound", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#ac724d5e57cce81ea1a21e8bd6896f613", null ],
+    [ "cascade_plans", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a81c7ac0738ab5108bd1a6421914d4c6a", null ],
     [ "cascade_records", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a74da6fa4222cec0b8aed5ed54cd77959", null ],
     [ "cascade_selected_splats", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a9a237afd80e63e0ef9b006b8be8282ff", null ],
     [ "last_refusal", "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewStats.html#a6a779b79302e2ca485196cf90ce9116b", null ],

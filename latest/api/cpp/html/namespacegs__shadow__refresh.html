@@ -109,6 +109,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a8a7f8f781a598589e8a7302e2a19dc68 template"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8a7f8f781a598589e8a7302e2a19dc68">hash_value</a> (uint64_t p_hash, const T &amp;p_value)</td></tr>
 <tr class="memitem:a13531ac4f562e668bdd43fd0d0cacb87" id="r_a13531ac4f562e668bdd43fd0d0cacb87"><td class="memItemLeft" align="right" valign="top">AABB&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a13531ac4f562e668bdd43fd0d0cacb87">enclosing_bounds</a> (const Vector3 &amp;p_lower, const Vector3 &amp;p_upper)</td></tr>
 <tr class="memitem:aa6beb24e5e7f77c65d57e8b90fe2332a" id="r_aa6beb24e5e7f77c65d57e8b90fe2332a"><td class="memItemLeft" align="right" valign="top">AABB&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa6beb24e5e7f77c65d57e8b90fe2332a">enclosing_merge</a> (const AABB &amp;p_a, const AABB &amp;p_b)</td></tr>
+<tr class="memitem:af564fc22475b5ca351843f9ded8bf9b3" id="r_af564fc22475b5ca351843f9ded8bf9b3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af564fc22475b5ca351843f9ded8bf9b3">stage_resize_draws</a> (const <a class="el" href="structgs__shadow__caster_1_1FrameRecord.html">gs_shadow_caster::FrameRecord</a> &amp;p_record, const <a class="el" href="structgs__shadow__refresh_1_1PublishedContent.html">PublishedContent</a> &amp;p_content, const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">gs_hlod_bundle::InstanceRegion</a> &amp;p_region, const LocalVector&lt; <a class="el" href="structgs__shadow__refresh_1_1Geometry.html">Geometry</a> &gt; &amp;p_geometry, uint32_t p_world_nodes, uint32_t p_root_splats, uint32_t p_capacity, Vector&lt; <a class="el" href="structDrawnNodeGPU.html">DrawnNodeGPU</a> &gt; &amp;r_entries)</td></tr>
 <tr class="memitem:a1c6bd4d90e45bd9941e4263e599a6079" id="r_a1c6bd4d90e45bd9941e4263e599a6079"><td class="memItemLeft" align="right" valign="top">AABB&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1c6bd4d90e45bd9941e4263e599a6079">record_bounds</a> (const <a class="el" href="structgs__shadow__refresh_1_1Geometry.html">Geometry</a> &amp;p_geometry, uint32_t p_row, const <a class="el" href="structInstanceDataGPU.html">InstanceDataGPU</a> &amp;p_data, real_t p_margin)</td></tr>
 <tr class="memitem:a17bf96ef93ac99cc5f5be90cd9e4d72d" id="r_a17bf96ef93ac99cc5f5be90cd9e4d72d"><td class="memItemLeft" align="right" valign="top">real_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a17bf96ef93ac99cc5f5be90cd9e4d72d">positional_sphere_radius</a> (real_t p_range, real_t p_spot_angle)</td></tr>
 <tr class="memitem:a9fa1740c730796b7bc698489b80c1754" id="r_a9fa1740c730796b7bc698489b80c1754"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9fa1740c730796b7bc698489b80c1754">sphere_intersects_bounds</a> (const Vector3 &amp;p_center, real_t p_radius, const AABB &amp;p_bounds)</td></tr>
@@ -563,6 +564,65 @@ template&lt;typename T&gt; </div>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">const AABB &amp;</td>          <td class="paramname"><span class="paramname"><em>p_bounds</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="af564fc22475b5ca351843f9ded8bf9b3" name="af564fc22475b5ca351843f9ded8bf9b3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af564fc22475b5ca351843f9ded8bf9b3">&#9670;&#160;</a></span>stage_resize_draws()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_shadow_refresh::stage_resize_draws </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structgs__shadow__caster_1_1FrameRecord.html">gs_shadow_caster::FrameRecord</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_record</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__shadow__refresh_1_1PublishedContent.html">PublishedContent</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_content</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__bundle_1_1InstanceRegion.html">gs_hlod_bundle::InstanceRegion</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_region</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const LocalVector&lt; <a class="el" href="structgs__shadow__refresh_1_1Geometry.html">Geometry</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_geometry</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_world_nodes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_root_splats</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_capacity</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">Vector&lt; <a class="el" href="structDrawnNodeGPU.html">DrawnNodeGPU</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>r_entries</em></span>&#160;)</td>
         </tr>
       </table>
   </td>

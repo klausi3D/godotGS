@@ -99,6 +99,10 @@ Collaboration diagram for gs_hlod_runtime::ViewSpec:</div>
 <div class="center"><img src="structgs__hlod__runtime_1_1ViewSpec__coll__graph.png" border="0" usemap="#ags__hlod__runtime_1_1ViewSpec_coll__map" loading="lazy" alt="Collaboration graph"/></div>
 <center><span class="legend">[<a target="top" href="graph_legend.html">legend</a>]</span></center></div>
 <table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
+Public Member Functions</h2></td></tr>
+<tr class="memitem:af07fc00db217605b72e43b2e4b3aea69" id="r_af07fc00db217605b72e43b2e4b3aea69"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af07fc00db217605b72e43b2e4b3aea69">set_streamed_overlap</a> (uint32_t p_capacity, uint32_t p_admitted, uint32_t p_target)</td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
 <tr class="memitem:a125750de697e42e1a8e01316c6e1ece3" id="r_a125750de697e42e1a8e01316c6e1ece3"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a125750de697e42e1a8e01316c6e1ece3">view_key</a> = 0</td></tr>
@@ -114,9 +118,50 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a11873f50dfadf8c65c0a932d107ef188" id="r_a11873f50dfadf8c65c0a932d107ef188"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__runtime_1_1Caps.html">Caps</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a11873f50dfadf8c65c0a932d107ef188">caps</a></td></tr>
 <tr class="memitem:aaf8603642d33848937508bb846210952" id="r_aaf8603642d33848937508bb846210952"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaf8603642d33848937508bb846210952">page_splats</a> = 0</td></tr>
 <tr class="memitem:a8dac42e9c8760e7630195a045237f18e" id="r_a8dac42e9c8760e7630195a045237f18e"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8dac42e9c8760e7630195a045237f18e">page_budget</a> = 0</td></tr>
+<tr class="memitem:ae9bcc178b110b886dda97c6659eac609" id="r_ae9bcc178b110b886dda97c6659eac609"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae9bcc178b110b886dda97c6659eac609">page_generation</a> = 0</td></tr>
+<tr class="memitem:a157abb2ab6466449ea528032605fcd5d" id="r_a157abb2ab6466449ea528032605fcd5d"><td class="memItemLeft" align="right" valign="top"><a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a157abb2ab6466449ea528032605fcd5d">page_frame</a></td></tr>
+<tr class="memitem:add9205520052f3981206dea6ce786b9e" id="r_add9205520052f3981206dea6ce786b9e"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#add9205520052f3981206dea6ce786b9e">cascade_depth</a> = 0</td></tr>
 <tr class="memitem:abf392a26063934a11deba9b338bf52c5" id="r_abf392a26063934a11deba9b338bf52c5"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abf392a26063934a11deba9b338bf52c5">crossfade</a> = false</td></tr>
 <tr class="memitem:aac5815107d9ca83e450439fa06cc015d" id="r_aac5815107d9ca83e450439fa06cc015d"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aac5815107d9ca83e450439fa06cc015d">fade_frames</a> = 0</td></tr>
+<tr class="memitem:a7986ab719d03a0e38736250a41d0b246" id="r_a7986ab719d03a0e38736250a41d0b246"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7986ab719d03a0e38736250a41d0b246">refinement_record_limit</a> = 0</td></tr>
+<tr class="memitem:a22e426f1928e4c163114c3e914117512" id="r_a22e426f1928e4c163114c3e914117512"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a22e426f1928e4c163114c3e914117512">stream_records</a> = 0</td></tr>
+<tr class="memitem:a5802dcaad2536a3ac3bc9afca07b084b" id="r_a5802dcaad2536a3ac3bc9afca07b084b"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5802dcaad2536a3ac3bc9afca07b084b">stream_target</a> = 0</td></tr>
 </table>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
+<a id="af07fc00db217605b72e43b2e4b3aea69" name="af07fc00db217605b72e43b2e4b3aea69"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af07fc00db217605b72e43b2e4b3aea69">&#9670;&#160;</a></span>set_streamed_overlap()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void gs_hlod_runtime::ViewSpec::set_streamed_overlap </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_capacity</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_admitted</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_target</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
 <a id="a998ab47aa7b76cd4c15d9ad446648560" name="a998ab47aa7b76cd4c15d9ad446648560"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a998ab47aa7b76cd4c15d9ad446648560">&#9670;&#160;</a></span>camera</h2>
@@ -168,6 +213,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname"><a class="el" href="structgs__hlod__runtime_1_1Caps.html">Caps</a> gs_hlod_runtime::ViewSpec::caps</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="add9205520052f3981206dea6ce786b9e" name="add9205520052f3981206dea6ce786b9e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#add9205520052f3981206dea6ce786b9e">&#9670;&#160;</a></span>cascade_depth</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_runtime::ViewSpec::cascade_depth = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -272,6 +331,34 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a157abb2ab6466449ea528032605fcd5d" name="a157abb2ab6466449ea528032605fcd5d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a157abb2ab6466449ea528032605fcd5d">&#9670;&#160;</a></span>page_frame</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a> gs_hlod_runtime::ViewSpec::page_frame</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ae9bcc178b110b886dda97c6659eac609" name="ae9bcc178b110b886dda97c6659eac609"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae9bcc178b110b886dda97c6659eac609">&#9670;&#160;</a></span>page_generation</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_runtime::ViewSpec::page_generation = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="aaf8603642d33848937508bb846210952" name="aaf8603642d33848937508bb846210952"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aaf8603642d33848937508bb846210952">&#9670;&#160;</a></span>page_splats</h2>
 
@@ -280,6 +367,48 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint32_t gs_hlod_runtime::ViewSpec::page_splats = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a7986ab719d03a0e38736250a41d0b246" name="a7986ab719d03a0e38736250a41d0b246"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7986ab719d03a0e38736250a41d0b246">&#9670;&#160;</a></span>refinement_record_limit</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_runtime::ViewSpec::refinement_record_limit = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a22e426f1928e4c163114c3e914117512" name="a22e426f1928e4c163114c3e914117512"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a22e426f1928e4c163114c3e914117512">&#9670;&#160;</a></span>stream_records</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_runtime::ViewSpec::stream_records = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a5802dcaad2536a3ac3bc9afca07b084b" name="a5802dcaad2536a3ac3bc9afca07b084b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5802dcaad2536a3ac3bc9afca07b084b">&#9670;&#160;</a></span>stream_target</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_runtime::ViewSpec::stream_target = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">

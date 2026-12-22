@@ -118,6 +118,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a14f4e135b964ff19a1c61485a382dad8" id="r_a14f4e135b964ff19a1c61485a382dad8"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a14f4e135b964ff19a1c61485a382dad8">hlod_bound_view_count</a> () const</td></tr>
 <tr class="memitem:a639b0876be15887faee7b009c55c51f0" id="r_a639b0876be15887faee7b009c55c51f0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structHlodViewOutcome.html">HlodViewOutcome</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a639b0876be15887faee7b009c55c51f0">select_hlod_light_view</a> (const <a class="el" href="structRenderFrameContextManager_1_1HlodLightViewIdentity.html">HlodLightViewIdentity</a> &amp;p_identity, uint64_t p_source, <a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a> p_server_frame, <a class="el" href="structgs__hlod__runtime_1_1SelectionSnapshot.html">gs_hlod_runtime::SelectionSnapshot</a> &amp;p_snapshot, <a class="el" href="structgs__hlod__runtime_1_1ViewSpec.html">gs_hlod_runtime::ViewSpec</a> p_spec)</td></tr>
 <tr class="memitem:ace45fa50af09ab3bae798a9336b38b8d" id="r_ace45fa50af09ab3bae798a9336b38b8d"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ace45fa50af09ab3bae798a9336b38b8d">retire_light_views</a> (uint64_t p_viewport, const LocalVector&lt; uint64_t &gt; &amp;p_keep, <a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a> p_server_frame, LocalVector&lt; uint64_t &gt; *r_retired=nullptr)</td></tr>
+<tr class="memitem:a4b855e04c64dfca4d1f72ae85ac070bd" id="r_a4b855e04c64dfca4d1f72ae85ac070bd"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4b855e04c64dfca4d1f72ae85ac070bd">retire_idle_light_views</a> (<a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a> p_server_frame, LocalVector&lt; uint64_t &gt; &amp;r_retired)</td></tr>
 <tr class="memitem:ae25de9ccbe005d4e725bb973fde2119c" id="r_ae25de9ccbe005d4e725bb973fde2119c"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae25de9ccbe005d4e725bb973fde2119c">hlod_bound_light_view_count</a> () const</td></tr>
 <tr class="memitem:a666c2d4e9b436df430ad4825590b5c89" id="r_a666c2d4e9b436df430ad4825590b5c89"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a666c2d4e9b436df430ad4825590b5c89">is_hlod_view_live</a> (uint64_t p_view_key) const</td></tr>
 <tr class="memitem:a245974f4f12ce8b537dc3463785b1b78" id="r_a245974f4f12ce8b537dc3463785b1b78"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="classgs__hlod__runtime_1_1ViewSet.html">gs_hlod_runtime::ViewSet</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a245974f4f12ce8b537dc3463785b1b78">get_hlod_view_set</a> () const</td></tr>
@@ -669,6 +670,27 @@ Static Public Attributes</h2></td></tr>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a4b855e04c64dfca4d1f72ae85ac070bd" name="a4b855e04c64dfca4d1f72ae85ac070bd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4b855e04c64dfca4d1f72ae85ac070bd">&#9670;&#160;</a></span>retire_idle_light_views()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t RenderFrameContextManager::retire_idle_light_views </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a></td>          <td class="paramname"><span class="paramname"><em>p_server_frame</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">LocalVector&lt; uint64_t &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>r_retired</em></span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

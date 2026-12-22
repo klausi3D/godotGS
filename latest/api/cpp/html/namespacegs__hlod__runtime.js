@@ -4,6 +4,7 @@ var namespacegs__hlod__runtime =
     [ "NodeResidency", "classgs__hlod__runtime_1_1NodeResidency.html", "classgs__hlod__runtime_1_1NodeResidency" ],
     [ "HlodPagePool", "classgs__hlod__runtime_1_1HlodPagePool.html", "classgs__hlod__runtime_1_1HlodPagePool" ],
     [ "CutRequest", "structgs__hlod__runtime_1_1CutRequest.html", "structgs__hlod__runtime_1_1CutRequest" ],
+    [ "SharedPagePlan", "classgs__hlod__runtime_1_1SharedPagePlan.html", "classgs__hlod__runtime_1_1SharedPagePlan" ],
     [ "CutHistory", "classgs__hlod__runtime_1_1CutHistory.html", "classgs__hlod__runtime_1_1CutHistory" ],
     [ "TransitionGroup", "structgs__hlod__runtime_1_1TransitionGroup.html", "structgs__hlod__runtime_1_1TransitionGroup" ],
     [ "NodeKey", "structgs__hlod__runtime_1_1NodeKey.html", "structgs__hlod__runtime_1_1NodeKey" ],

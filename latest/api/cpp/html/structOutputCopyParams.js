@@ -9,6 +9,7 @@ var structOutputCopyParams =
     [ "destination_depth", "structOutputCopyParams.html#ad4159ae11da50701efaf2a5fa8316000", null ],
     [ "destination_has_alpha", "structOutputCopyParams.html#a6e8902005f9b55261ac212ccbb337fd2", null ],
     [ "destination_texture", "structOutputCopyParams.html#a412fdb83a5898355a9433bc488d7ed0b", null ],
+    [ "scale_to_destination", "structOutputCopyParams.html#ab4a8cb8e1c496907ab9c9f093afbfa7a", null ],
     [ "source_decode_srgb", "structOutputCopyParams.html#a2a7fe12ee3b4d16a1956f8c28ef87e65", null ],
     [ "source_depth", "structOutputCopyParams.html#ae1b05647172f71dad475ab98e69026b6", null ],
     [ "source_is_premultiplied", "structOutputCopyParams.html#a489af8f53ef75e2e6abbc196be294e72", null ],

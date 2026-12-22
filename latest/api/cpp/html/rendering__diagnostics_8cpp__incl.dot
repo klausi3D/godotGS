@@ -146,17 +146,17 @@ digraph "rendering_diagnostics.cpp"
   Node130 [id="Node000130",label="hlod_shadow_refresh.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$hlod__shadow__refresh_8h.html",tooltip=" "];
   Node130 -> Node31 [id="edge98_Node000130_Node000031",color="steelblue1",style="solid",tooltip=" "];
   Node130 -> Node54 [id="edge99_Node000130_Node000054",color="steelblue1",style="solid",tooltip=" "];
-  Node16 -> Node145 [id="edge100_Node000016_Node000145",color="steelblue1",style="solid",tooltip=" "];
-  Node145 [id="Node000145",label="hlod_route_exit.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$hlod__route__exit_8h.html",tooltip=" "];
+  Node16 -> Node146 [id="edge100_Node000016_Node000146",color="steelblue1",style="solid",tooltip=" "];
+  Node146 [id="Node000146",label="hlod_route_exit.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$hlod__route__exit_8h.html",tooltip=" "];
   Node16 -> Node70 [id="edge101_Node000016_Node000070",color="steelblue1",style="solid",tooltip=" "];
   Node16 -> Node114 [id="edge102_Node000016_Node000114",color="steelblue1",style="solid",tooltip=" "];
-  Node16 -> Node146 [id="edge103_Node000016_Node000146",color="steelblue1",style="solid",tooltip=" "];
-  Node146 [id="Node000146",label="gpu_performance_monitor.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gpu__performance__monitor_8h.html",tooltip=" "];
-  Node146 -> Node22 [id="edge104_Node000146_Node000022",color="steelblue1",style="solid",tooltip=" "];
-  Node146 -> Node6 [id="edge105_Node000146_Node000006",color="steelblue1",style="solid",tooltip=" "];
-  Node16 -> Node147 [id="edge106_Node000016_Node000147",color="steelblue1",style="solid",tooltip=" "];
-  Node147 [id="Node000147",label="render_frame_context\l_manager.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$render__frame__context__manager_8h.html",tooltip=" "];
-  Node147 -> Node59 [id="edge107_Node000147_Node000059",color="steelblue1",style="solid",tooltip=" "];
+  Node16 -> Node147 [id="edge103_Node000016_Node000147",color="steelblue1",style="solid",tooltip=" "];
+  Node147 [id="Node000147",label="gpu_performance_monitor.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$gpu__performance__monitor_8h.html",tooltip=" "];
+  Node147 -> Node22 [id="edge104_Node000147_Node000022",color="steelblue1",style="solid",tooltip=" "];
+  Node147 -> Node6 [id="edge105_Node000147_Node000006",color="steelblue1",style="solid",tooltip=" "];
+  Node16 -> Node148 [id="edge106_Node000016_Node000148",color="steelblue1",style="solid",tooltip=" "];
+  Node148 [id="Node000148",label="render_frame_context\l_manager.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$render__frame__context__manager_8h.html",tooltip=" "];
+  Node148 -> Node59 [id="edge107_Node000148_Node000059",color="steelblue1",style="solid",tooltip=" "];
   Node16 -> Node149 [id="edge108_Node000016_Node000149",color="steelblue1",style="solid",tooltip=" "];
   Node149 [id="Node000149",label="pipeline_feature_set.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$pipeline__feature__set_8h.html",tooltip=" "];
   Node149 -> Node8 [id="edge109_Node000149_Node000008",color="steelblue1",style="solid",tooltip=" "];
@@ -170,7 +170,7 @@ digraph "rendering_diagnostics.cpp"
   Node16 -> Node150 [id="edge116_Node000016_Node000150",color="steelblue1",style="solid",tooltip=" "];
   Node150 [id="Node000150",label="../interfaces/debug\l_overlay_interfaces.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$debug__overlay__interfaces_8h.html",tooltip=" "];
   Node150 -> Node8 [id="edge117_Node000150_Node000008",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node187 [id="edge118_Node000001_Node000187",color="steelblue1",style="solid",tooltip=" "];
-  Node187 [id="Node000187",label="../logger/gs_logger.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gs__logger_8h.html",tooltip=" "];
-  Node187 -> Node54 [id="edge119_Node000187_Node000054",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node188 [id="edge118_Node000001_Node000188",color="steelblue1",style="solid",tooltip=" "];
+  Node188 [id="Node000188",label="../logger/gs_logger.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$gs__logger_8h.html",tooltip=" "];
+  Node188 -> Node54 [id="edge119_Node000188_Node000054",color="steelblue1",style="solid",tooltip=" "];
 }

@@ -135,7 +135,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a2cd7349a37d4d0d1ba69730711352b9a" id="r_a2cd7349a37d4d0d1ba69730711352b9a"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structgs__hlod__runtime_1_1TransitionGroup.html">TransitionGroup</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2cd7349a37d4d0d1ba69730711352b9a">demand_transition</a> (uint32_t p_index) const</td></tr>
 <tr class="memitem:a85030f5726849fb0eb90181d149960c3" id="r_a85030f5726849fb0eb90181d149960c3"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a85030f5726849fb0eb90181d149960c3">partial_frontier_count</a> () const</td></tr>
 <tr class="memitem:a53e6e8f7d8eef22a15c0958cde191bd1" id="r_a53e6e8f7d8eef22a15c0958cde191bd1"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a53e6e8f7d8eef22a15c0958cde191bd1">partial_frontier_node</a> (uint32_t p_index) const</td></tr>
-<tr class="memitem:aa789e484e74edf3e17bcee6aa6077adc" id="r_aa789e484e74edf3e17bcee6aa6077adc"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__runtime_1_1CutHistory_1_1Result.html">Result</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa789e484e74edf3e17bcee6aa6077adc">select</a> (const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;p_data, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">CutRequest</a> &amp;p_request)</td></tr>
+<tr class="memitem:adfa14203c9acb0ded29c6f77b103ac30" id="r_adfa14203c9acb0ded29c6f77b103ac30"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__runtime_1_1CutHistory_1_1Result.html">Result</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adfa14203c9acb0ded29c6f77b103ac30">select</a> (const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;p_data, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">CutRequest</a> &amp;p_request, <a class="el" href="classgs__hlod__runtime_1_1SharedPagePlan.html">SharedPagePlan</a> *p_plan=nullptr)</td></tr>
 <tr class="memitem:ae0eacb84d18fce6b73f836eae287ced3" id="r_ae0eacb84d18fce6b73f836eae287ced3"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae0eacb84d18fce6b73f836eae287ced3">selected_node</a> (uint32_t p_index) const</td></tr>
 <tr class="memitem:afc8ef8521db11457ec43cb71452018c2" id="r_afc8ef8521db11457ec43cb71452018c2"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afc8ef8521db11457ec43cb71452018c2">selected_fade</a> (uint32_t p_index) const</td></tr>
 <tr class="memitem:a329f364c2559dd5ec9f747251a397cf2" id="r_a329f364c2559dd5ec9f747251a397cf2"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a329f364c2559dd5ec9f747251a397cf2">allocated_bytes</a> () const</td></tr>
@@ -444,8 +444,8 @@ Static Public Member Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="aa789e484e74edf3e17bcee6aa6077adc" name="aa789e484e74edf3e17bcee6aa6077adc"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa789e484e74edf3e17bcee6aa6077adc">&#9670;&#160;</a></span>select()</h2>
+<a id="adfa14203c9acb0ded29c6f77b103ac30" name="adfa14203c9acb0ded29c6f77b103ac30"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adfa14203c9acb0ded29c6f77b103ac30">&#9670;&#160;</a></span>select()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -458,7 +458,12 @@ Static Public Member Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">CutRequest</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_request</em></span>&#160;)</td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">CutRequest</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_request</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="classgs__hlod__runtime_1_1SharedPagePlan.html">SharedPagePlan</a> *</td>          <td class="paramname"><span class="paramname"><em>p_plan</em></span><span class="paramdefsep"> = </span><span class="paramdefval">nullptr</span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

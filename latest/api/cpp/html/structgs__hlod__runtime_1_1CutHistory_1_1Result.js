@@ -14,6 +14,7 @@ var structgs__hlod__runtime_1_1CutHistory_1_1Result =
     [ "fade_refused", "structgs__hlod__runtime_1_1CutHistory_1_1Result.html#aa0eeabe1542d6da255ab5e0f31844ee8", null ],
     [ "fade_snapped", "structgs__hlod__runtime_1_1CutHistory_1_1Result.html#a919ef5536958119f81156457a3ea34f0", null ],
     [ "first_cap_refused_node", "structgs__hlod__runtime_1_1CutHistory_1_1Result.html#acd0e584f21527b475d089d081cf4061a", null ],
+    [ "funded_records", "structgs__hlod__runtime_1_1CutHistory_1_1Result.html#afad5baa62ad79d59e5691d2332429fd0", null ],
     [ "hysteresis_held_count", "structgs__hlod__runtime_1_1CutHistory_1_1Result.html#a1e4a359fc93ef5132997db32c081f970", null ],
     [ "page_budget", "structgs__hlod__runtime_1_1CutHistory_1_1Result.html#a00f62ebe3d5f27425e4abf6a5a2076ec", null ],
     [ "page_refused_groups", "structgs__hlod__runtime_1_1CutHistory_1_1Result.html#a67ef37397ea111c6d36136449594443b", null ],

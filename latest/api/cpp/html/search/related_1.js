@@ -1,4 +1,4 @@
 var searchData=
 [
-  ['debugoverlaysystem_0',['DebugOverlaySystem',['../classDebugOverlayQueryView.html#a1937382a16f3cd82e4882ce6dad654b6',1,'DebugOverlayQueryView::DebugOverlaySystem()'],['../classDebugOverlayCommandSink.html#a1937382a16f3cd82e4882ce6dad654b6',1,'DebugOverlayCommandSink::DebugOverlaySystem()']]]
+  ['cuthistory_0',['CutHistory',['../classgs__hlod__runtime_1_1SharedPagePlan.html#aed35334fb6bf1a59f2fdbf1d20ff4404',1,'gs_hlod_runtime::SharedPagePlan']]]
 ];

@@ -1,6 +1,7 @@
 var hlod__runtime__selection_8h =
 [
     [ "gs_hlod_runtime::CutRequest", "structgs__hlod__runtime_1_1CutRequest.html", "structgs__hlod__runtime_1_1CutRequest" ],
+    [ "gs_hlod_runtime::SharedPagePlan", "classgs__hlod__runtime_1_1SharedPagePlan.html", "classgs__hlod__runtime_1_1SharedPagePlan" ],
     [ "gs_hlod_runtime::CutHistory", "classgs__hlod__runtime_1_1CutHistory.html", "classgs__hlod__runtime_1_1CutHistory" ],
     [ "gs_hlod_runtime::CutHistory::Result", "structgs__hlod__runtime_1_1CutHistory_1_1Result.html", "structgs__hlod__runtime_1_1CutHistory_1_1Result" ],
     [ "gs_hlod_runtime::fade_cover", "namespacegs__hlod__runtime.html#ae69119f437dcdbcf45faf16c2d326f58", null ],

@@ -6,5 +6,6 @@ var structgs__hlod_1_1InteriorBakeResult =
     [ "order_usec", "structgs__hlod_1_1InteriorBakeResult.html#a166b1c64c0e3bf2c05320b414703f37a", null ],
     [ "payload", "structgs__hlod_1_1InteriorBakeResult.html#a0b7ea1e942431144e9aba4dbaa6d8dda", null ],
     [ "region_keyed_interior_bytes", "structgs__hlod_1_1InteriorBakeResult.html#a6a5578b24701f01c52fb051ae2f1ce60", null ],
-    [ "single_region_interior_bytes", "structgs__hlod_1_1InteriorBakeResult.html#a23c7ab34461adc8016fbd015c3ca9308", null ]
+    [ "single_region_interior_bytes", "structgs__hlod_1_1InteriorBakeResult.html#a23c7ab34461adc8016fbd015c3ca9308", null ],
+    [ "used_layer_merge", "structgs__hlod_1_1InteriorBakeResult.html#a4a3af0a7a28afa64289ef00b26594d20", null ]
 ];

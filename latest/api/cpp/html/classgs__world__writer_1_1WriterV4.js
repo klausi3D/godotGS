@@ -7,7 +7,7 @@ var classgs__world__writer_1_1WriterV4 =
     [ "abort", "classgs__world__writer_1_1WriterV4.html#a0cc0ed43dcf3299f1de12599b9b8a61c", null ],
     [ "append_node", "classgs__world__writer_1_1WriterV4.html#abe53ac115880e30d927653df6a438d5d", null ],
     [ "begin_paged", "classgs__world__writer_1_1WriterV4.html#a179fcbba4fcf576aff137399ff9399df", null ],
-    [ "finalize", "classgs__world__writer_1_1WriterV4.html#af65ff3257dc5a15c472d9a392905d2e4", null ],
+    [ "finalize", "classgs__world__writer_1_1WriterV4.html#a3ecd0001fda738be8a788cb818c7bdf2", null ],
     [ "get_progress", "classgs__world__writer_1_1WriterV4.html#ae1619c48e03db5237bc0bbf1b9cde215", null ],
     [ "get_report", "classgs__world__writer_1_1WriterV4.html#ae92678e34a7bef14350002f7a7f1aac8", null ],
     [ "get_spill_record", "classgs__world__writer_1_1WriterV4.html#a1dc493fc58314f8a1a5334ec664c1fd7", null ],

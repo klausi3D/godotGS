@@ -22,5 +22,6 @@ var structgs__hlod_1_1tiled__bake_1_1Context =
     [ "report", "structgs__hlod_1_1tiled__bake_1_1Context.html#aa30bd02e302bb732c924e2dbf34f9cbf", null ],
     [ "sink", "structgs__hlod_1_1tiled__bake_1_1Context.html#aa23a16de2f31284dce468904456b89ca", null ],
     [ "source", "structgs__hlod_1_1tiled__bake_1_1Context.html#adfa81aa8bd10dbb6dac4d11a49a23bf3", null ],
-    [ "total_nodes", "structgs__hlod_1_1tiled__bake_1_1Context.html#a2ab79a138e676e085dfa03288c3b4371", null ]
+    [ "total_nodes", "structgs__hlod_1_1tiled__bake_1_1Context.html#a2ab79a138e676e085dfa03288c3b4371", null ],
+    [ "used_layer_merge", "structgs__hlod_1_1tiled__bake_1_1Context.html#a840ef1c320bb28bc66b8ac583f2463c3", null ]
 ];

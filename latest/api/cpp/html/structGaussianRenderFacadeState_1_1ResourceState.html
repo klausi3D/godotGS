@@ -102,6 +102,7 @@ Collaboration diagram for GaussianRenderFacadeState::ResourceState:</div>
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
 <tr class="memitem:HlodPendingCandidate" id="r_HlodPendingCandidate"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html">HlodPendingCandidate</a></td></tr>
+<tr class="memitem:HlodResize" id="r_HlodResize"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html">HlodResize</a></td></tr>
 <tr class="memitem:HlodSplatValidation" id="r_HlodSplatValidation"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodSplatValidation.html">HlodSplatValidation</a></td></tr>
 <tr class="memitem:HlodWorldMinSlot" id="r_HlodWorldMinSlot"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodWorldMinSlot.html">HlodWorldMinSlot</a></td></tr>
 <tr class="memitem:HlodLightViewCut" id="r_HlodLightViewCut"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodLightViewCut.html">HlodLightViewCut</a></td></tr>
@@ -154,6 +155,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ae38caad543fe81e22d9ffbb01244cdc8" id="r_ae38caad543fe81e22d9ffbb01244cdc8"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae38caad543fe81e22d9ffbb01244cdc8">hlod_object_admission_usec_last</a> = 0</td></tr>
 <tr class="memitem:aa36197141cb7397b54dd665b0c74439a" id="r_aa36197141cb7397b54dd665b0c74439a"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa36197141cb7397b54dd665b0c74439a">hlod_object_admission_usec_max</a> = 0</td></tr>
 <tr class="memitem:af50cbe3f82146cd0be05a69deece6d84" id="r_af50cbe3f82146cd0be05a69deece6d84"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html">HlodPendingCandidate</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af50cbe3f82146cd0be05a69deece6d84">hlod_pending_candidate</a></td></tr>
+<tr class="memitem:a1d65629b18c4f89ee417a5312cd12773" id="r_a1d65629b18c4f89ee417a5312cd12773"><td class="memItemLeft" align="right" valign="top">struct <a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html">GaussianRenderFacadeState::ResourceState::HlodResize</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1d65629b18c4f89ee417a5312cd12773">hlod_resize</a></td></tr>
 <tr class="memitem:a505aee221d1bd09aad8662ba84812099" id="r_a505aee221d1bd09aad8662ba84812099"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a505aee221d1bd09aad8662ba84812099">hlod_candidate_root_primes</a> = 0</td></tr>
 <tr class="memitem:a9fbbfd0afc6a6591a8377e99fa8ad5b0" id="r_a9fbbfd0afc6a6591a8377e99fa8ad5b0"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9fbbfd0afc6a6591a8377e99fa8ad5b0">hlod_candidate_root_prime_failures</a> = 0</td></tr>
 <tr class="memitem:ab391e3f4b57c754aaf951aa28cedd3e8" id="r_ab391e3f4b57c754aaf951aa28cedd3e8"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab391e3f4b57c754aaf951aa28cedd3e8">hlod_candidate_root_prime_usec_last</a> = 0</td></tr>
@@ -289,6 +291,10 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:afd0e14209f700348b5cf0f5e61a802bf" id="r_afd0e14209f700348b5cf0f5e61a802bf"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afd0e14209f700348b5cf0f5e61a802bf">hlod_repriced_refines_postponed</a> = 0</td></tr>
 <tr class="memitem:a7ce8b1f1198cd30bf1f7fa958992b578" id="r_a7ce8b1f1198cd30bf1f7fa958992b578"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7ce8b1f1198cd30bf1f7fa958992b578">hlod_repriced_root_prime_usec_last</a> = 0</td></tr>
 <tr class="memitem:a525d900ca05300f967598492856d3dea" id="r_a525d900ca05300f967598492856d3dea"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a525d900ca05300f967598492856d3dea">hlod_repriced_root_prime_usec_max</a> = 0</td></tr>
+<tr class="memitem:a412b4d038531e8d01dc7cc8fc11e0a66" id="r_a412b4d038531e8d01dc7cc8fc11e0a66"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__budget_1_1ViewTextureLayout.html">gs_hlod_budget::ViewTextureLayout</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a412b4d038531e8d01dc7cc8fc11e0a66">hlod_requested_layout</a></td></tr>
+<tr class="memitem:aba21b4ae729410f69196a60ea5269c10" id="r_aba21b4ae729410f69196a60ea5269c10"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__budget_1_1ViewTextureLayout.html">gs_hlod_budget::ViewTextureLayout</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aba21b4ae729410f69196a60ea5269c10">hlod_previous_single_view_layout</a></td></tr>
+<tr class="memitem:a4a7da5f6f39a1803c240f42b52ef963e" id="r_a4a7da5f6f39a1803c240f42b52ef963e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4a7da5f6f39a1803c240f42b52ef963e">hlod_single_view_this_frame</a> = false</td></tr>
+<tr class="memitem:adbc91b7e4e902bf893182021da3cc2c6" id="r_adbc91b7e4e902bf893182021da3cc2c6"><td class="memItemLeft" align="right" valign="top"><a class="el" href="classgs__hlod__budget_1_1ViewTextureCosts.html">gs_hlod_budget::ViewTextureCosts</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adbc91b7e4e902bf893182021da3cc2c6">hlod_view_texture_costs</a></td></tr>
 <tr class="memitem:a42ba878c66375c68c79d66eca215b232" id="r_a42ba878c66375c68c79d66eca215b232"><td class="memItemLeft" align="right" valign="top">Vector2i&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a42ba878c66375c68c79d66eca215b232">hlod_requested_view_size</a></td></tr>
 <tr class="memitem:a57b7e55ae3f05c57548b6de5cbb9a837" id="r_a57b7e55ae3f05c57548b6de5cbb9a837"><td class="memItemLeft" align="right" valign="top"><a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a57b7e55ae3f05c57548b6de5cbb9a837">hlod_requested_view_server_frame</a></td></tr>
 <tr class="memitem:ae076b4ac1b4286f85c66b7b7c3af61b1" id="r_ae076b4ac1b4286f85c66b7b7c3af61b1"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae076b4ac1b4286f85c66b7b7c3af61b1">hlod_route_multi_view_frames</a> = 0</td></tr>
@@ -370,6 +376,11 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a58488608789eb59381c93a3c2a23f8ab" id="r_a58488608789eb59381c93a3c2a23f8ab"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a58488608789eb59381c93a3c2a23f8ab">hlod_instance_reserve_records</a> = 0.0</td></tr>
 <tr class="memitem:a2258e7ded8fa045d9ddae9012bfb2815" id="r_a2258e7ded8fa045d9ddae9012bfb2815"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__bundle_1_1OverlapWorldNeed.html">gs_hlod_bundle::OverlapWorldNeed</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2258e7ded8fa045d9ddae9012bfb2815">hlod_overlap_world_need</a></td></tr>
 <tr class="memitem:a6c3fc9af0764882143d434b399c7cca0" id="r_a6c3fc9af0764882143d434b399c7cca0"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6c3fc9af0764882143d434b399c7cca0">hlod_overlap_capacity_records</a> = 0</td></tr>
+<tr class="memitem:a6d0047c23373397d33099c6c326a4b0c" id="r_a6d0047c23373397d33099c6c326a4b0c"><td class="memItemLeft" align="right" valign="top">int64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6d0047c23373397d33099c6c326a4b0c">hlod_world_overlap_target_records</a> = -1</td></tr>
+<tr class="memitem:a028b765718505b57cfcf6517e7559906" id="r_a028b765718505b57cfcf6517e7559906"><td class="memItemLeft" align="right" valign="top">int64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a028b765718505b57cfcf6517e7559906">hlod_world_overlap_refinement_limit</a> = -1</td></tr>
+<tr class="memitem:a7eabe86548f46df779e555f8a8ebbe0a" id="r_a7eabe86548f46df779e555f8a8ebbe0a"><td class="memItemLeft" align="right" valign="top">int64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7eabe86548f46df779e555f8a8ebbe0a">hlod_world_overlap_seed_records</a> = -1</td></tr>
+<tr class="memitem:a90074f253b2021528c74047b3ac075ef" id="r_a90074f253b2021528c74047b3ac075ef"><td class="memItemLeft" align="right" valign="top">int64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a90074f253b2021528c74047b3ac075ef">hlod_world_overlap_admitted_records</a> = -1</td></tr>
+<tr class="memitem:a5202fa5e9d55196c27ef5b6ed03ccb40" id="r_a5202fa5e9d55196c27ef5b6ed03ccb40"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5202fa5e9d55196c27ef5b6ed03ccb40">hlod_world_overlap_budget_records</a> = -1.0</td></tr>
 <tr class="memitem:aec4fbaca694b42f3184c81980df8a36e" id="r_aec4fbaca694b42f3184c81980df8a36e"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aec4fbaca694b42f3184c81980df8a36e">hlod_instance_overlap_growths</a> = 0</td></tr>
 <tr class="memitem:af9a24ef6e1cefbbbcb306e897b2306f8" id="r_af9a24ef6e1cefbbbcb306e897b2306f8"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af9a24ef6e1cefbbbcb306e897b2306f8">hlod_world_overlap_demand_records</a> = 0</td></tr>
 <tr class="memitem:a86ca19d8950d64cac2ae9ac0d87bdd7b" id="r_a86ca19d8950d64cac2ae9ac0d87bdd7b"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a86ca19d8950d64cac2ae9ac0d87bdd7b">hlod_world_overlap_demand_build</a> = 0</td></tr>
@@ -2729,6 +2740,20 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="aba21b4ae729410f69196a60ea5269c10" name="aba21b4ae729410f69196a60ea5269c10"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aba21b4ae729410f69196a60ea5269c10">&#9670;&#160;</a></span>hlod_previous_single_view_layout</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structgs__hlod__budget_1_1ViewTextureLayout.html">gs_hlod_budget::ViewTextureLayout</a> GaussianRenderFacadeState::ResourceState::hlod_previous_single_view_layout</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ad3e3862508c16bea7c2581240ecc8292" name="ad3e3862508c16bea7c2581240ecc8292"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ad3e3862508c16bea7c2581240ecc8292">&#9670;&#160;</a></span>hlod_provision_reason</h2>
 
@@ -3009,6 +3034,20 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a412b4d038531e8d01dc7cc8fc11e0a66" name="a412b4d038531e8d01dc7cc8fc11e0a66"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a412b4d038531e8d01dc7cc8fc11e0a66">&#9670;&#160;</a></span>hlod_requested_layout</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structgs__hlod__budget_1_1ViewTextureLayout.html">gs_hlod_budget::ViewTextureLayout</a> GaussianRenderFacadeState::ResourceState::hlod_requested_layout</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a57b7e55ae3f05c57548b6de5cbb9a837" name="a57b7e55ae3f05c57548b6de5cbb9a837"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a57b7e55ae3f05c57548b6de5cbb9a837">&#9670;&#160;</a></span>hlod_requested_view_server_frame</h2>
 
@@ -3031,6 +3070,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">Vector2i GaussianRenderFacadeState::ResourceState::hlod_requested_view_size</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a1d65629b18c4f89ee417a5312cd12773" name="a1d65629b18c4f89ee417a5312cd12773"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1d65629b18c4f89ee417a5312cd12773">&#9670;&#160;</a></span>hlod_resize</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">struct <a class="el" href="structGaussianRenderFacadeState_1_1ResourceState_1_1HlodResize.html">GaussianRenderFacadeState::ResourceState::HlodResize</a> GaussianRenderFacadeState::ResourceState::hlod_resize</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -3943,6 +3996,20 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a4a7da5f6f39a1803c240f42b52ef963e" name="a4a7da5f6f39a1803c240f42b52ef963e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4a7da5f6f39a1803c240f42b52ef963e">&#9670;&#160;</a></span>hlod_single_view_this_frame</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianRenderFacadeState::ResourceState::hlod_single_view_this_frame = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ab1acbcd2768548e2e2a30f1127df2527" name="ab1acbcd2768548e2e2a30f1127df2527"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ab1acbcd2768548e2e2a30f1127df2527">&#9670;&#160;</a></span>hlod_snapshot</h2>
 
@@ -4405,6 +4472,20 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="adbc91b7e4e902bf893182021da3cc2c6" name="adbc91b7e4e902bf893182021da3cc2c6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#adbc91b7e4e902bf893182021da3cc2c6">&#9670;&#160;</a></span>hlod_view_texture_costs</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classgs__hlod__budget_1_1ViewTextureCosts.html">gs_hlod_budget::ViewTextureCosts</a> GaussianRenderFacadeState::ResourceState::hlod_view_texture_costs</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ae32b5d12b244635b3a1c0a9631edceae" name="ae32b5d12b244635b3a1c0a9631edceae"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ae32b5d12b244635b3a1c0a9631edceae">&#9670;&#160;</a></span>hlod_visited_nodes</h2>
 
@@ -4657,6 +4738,34 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a90074f253b2021528c74047b3ac075ef" name="a90074f253b2021528c74047b3ac075ef"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a90074f253b2021528c74047b3ac075ef">&#9670;&#160;</a></span>hlod_world_overlap_admitted_records</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int64_t GaussianRenderFacadeState::ResourceState::hlod_world_overlap_admitted_records = -1</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a5202fa5e9d55196c27ef5b6ed03ccb40" name="a5202fa5e9d55196c27ef5b6ed03ccb40"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5202fa5e9d55196c27ef5b6ed03ccb40">&#9670;&#160;</a></span>hlod_world_overlap_budget_records</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">double GaussianRenderFacadeState::ResourceState::hlod_world_overlap_budget_records = -1.0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a86ca19d8950d64cac2ae9ac0d87bdd7b" name="a86ca19d8950d64cac2ae9ac0d87bdd7b"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a86ca19d8950d64cac2ae9ac0d87bdd7b">&#9670;&#160;</a></span>hlod_world_overlap_demand_build</h2>
 
@@ -4693,6 +4802,48 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t GaussianRenderFacadeState::ResourceState::hlod_world_overlap_growths = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a028b765718505b57cfcf6517e7559906" name="a028b765718505b57cfcf6517e7559906"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a028b765718505b57cfcf6517e7559906">&#9670;&#160;</a></span>hlod_world_overlap_refinement_limit</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int64_t GaussianRenderFacadeState::ResourceState::hlod_world_overlap_refinement_limit = -1</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a7eabe86548f46df779e555f8a8ebbe0a" name="a7eabe86548f46df779e555f8a8ebbe0a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7eabe86548f46df779e555f8a8ebbe0a">&#9670;&#160;</a></span>hlod_world_overlap_seed_records</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int64_t GaussianRenderFacadeState::ResourceState::hlod_world_overlap_seed_records = -1</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a6d0047c23373397d33099c6c326a4b0c" name="a6d0047c23373397d33099c6c326a4b0c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6d0047c23373397d33099c6c326a4b0c">&#9670;&#160;</a></span>hlod_world_overlap_target_records</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int64_t GaussianRenderFacadeState::ResourceState::hlod_world_overlap_target_records = -1</td>
         </tr>
       </table>
 </div><div class="memdoc">

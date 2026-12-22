@@ -274,7 +274,9 @@ var annotated_dup =
       [ "Classes", "structgs__hlod__budget_1_1Classes.html", "structgs__hlod__budget_1_1Classes" ],
       [ "WorldInputs", "structgs__hlod__budget_1_1WorldInputs.html", "structgs__hlod__budget_1_1WorldInputs" ],
       [ "WorldDecision", "structgs__hlod__budget_1_1WorldDecision.html", "structgs__hlod__budget_1_1WorldDecision" ],
-      [ "ViewExtentState", "structgs__hlod__budget_1_1ViewExtentState.html", "structgs__hlod__budget_1_1ViewExtentState" ]
+      [ "ViewExtentState", "structgs__hlod__budget_1_1ViewExtentState.html", "structgs__hlod__budget_1_1ViewExtentState" ],
+      [ "ViewTextureLayout", "structgs__hlod__budget_1_1ViewTextureLayout.html", "structgs__hlod__budget_1_1ViewTextureLayout" ],
+      [ "ViewTextureCosts", "classgs__hlod__budget_1_1ViewTextureCosts.html", "classgs__hlod__budget_1_1ViewTextureCosts" ]
     ] ],
     [ "gs_hlod_bundle", "namespacegs__hlod__bundle.html", [
       [ "Rows", "structgs__hlod__bundle_1_1Rows.html", "structgs__hlod__bundle_1_1Rows" ],
@@ -321,6 +323,7 @@ var annotated_dup =
       [ "NodeResidency", "classgs__hlod__runtime_1_1NodeResidency.html", "classgs__hlod__runtime_1_1NodeResidency" ],
       [ "HlodPagePool", "classgs__hlod__runtime_1_1HlodPagePool.html", "classgs__hlod__runtime_1_1HlodPagePool" ],
       [ "CutRequest", "structgs__hlod__runtime_1_1CutRequest.html", "structgs__hlod__runtime_1_1CutRequest" ],
+      [ "SharedPagePlan", "classgs__hlod__runtime_1_1SharedPagePlan.html", "classgs__hlod__runtime_1_1SharedPagePlan" ],
       [ "CutHistory", "classgs__hlod__runtime_1_1CutHistory.html", "classgs__hlod__runtime_1_1CutHistory" ],
       [ "TransitionGroup", "structgs__hlod__runtime_1_1TransitionGroup.html", "structgs__hlod__runtime_1_1TransitionGroup" ],
       [ "NodeKey", "structgs__hlod__runtime_1_1NodeKey.html", "structgs__hlod__runtime_1_1NodeKey" ],

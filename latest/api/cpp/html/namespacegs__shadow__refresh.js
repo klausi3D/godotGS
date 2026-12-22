@@ -19,5 +19,6 @@ var namespacegs__shadow__refresh =
     [ "record_digest", "namespacegs__shadow__refresh.html#a4762a0deffe259037489e0e76091e520", null ],
     [ "row_digest", "namespacegs__shadow__refresh.html#a5faa72cd1568d8f91aee04594c5dbc24", null ],
     [ "sphere_contains_bounds", "namespacegs__shadow__refresh.html#aca4212abbb4f59d472282e0057340bb0", null ],
-    [ "sphere_intersects_bounds", "namespacegs__shadow__refresh.html#a9fa1740c730796b7bc698489b80c1754", null ]
+    [ "sphere_intersects_bounds", "namespacegs__shadow__refresh.html#a9fa1740c730796b7bc698489b80c1754", null ],
+    [ "stage_resize_draws", "namespacegs__shadow__refresh.html#af564fc22475b5ca351843f9ded8bf9b3", null ]
 ];

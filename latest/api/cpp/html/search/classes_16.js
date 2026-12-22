@@ -14,11 +14,13 @@ var searchData=
   ['viewset_11',['ViewSet',['../classgs__hlod__runtime_1_1ViewSet.html',1,'gs_hlod_runtime']]],
   ['viewspec_12',['ViewSpec',['../structgs__hlod__runtime_1_1ViewSpec.html',1,'gs_hlod_runtime']]],
   ['viewstate_13',['ViewState',['../structRenderFrameContextManager_1_1ViewState.html',1,'RenderFrameContextManager']]],
-  ['visiblechunkrefgpu_14',['VisibleChunkRefGPU',['../structVisibleChunkRefGPU.html',1,'']]],
-  ['visiblelodselection_15',['VisibleLODSelection',['../structRenderStreamingOrchestrator_1_1VisibleLODSelection.html',1,'RenderStreamingOrchestrator']]],
-  ['visiblescanstarvationinput_16',['VisibleScanStarvationInput',['../structStreamingQueuePressureController_1_1VisibleScanStarvationInput.html',1,'StreamingQueuePressureController']]],
-  ['volume_17',['Volume',['../structgs__light__view__cut_1_1Volume.html',1,'gs_light_view_cut']]],
-  ['vrambudgetconfig_18',['VRAMBudgetConfig',['../structVRAMBudgetConfig.html',1,'']]],
-  ['vrambudgetregulator_19',['VRAMBudgetRegulator',['../classVRAMBudgetRegulator.html',1,'']]],
-  ['vramdebugstats_20',['VRAMDebugStats',['../structVRAMDebugStats.html',1,'']]]
+  ['viewtexturecosts_14',['ViewTextureCosts',['../classgs__hlod__budget_1_1ViewTextureCosts.html',1,'gs_hlod_budget']]],
+  ['viewtexturelayout_15',['ViewTextureLayout',['../structgs__hlod__budget_1_1ViewTextureLayout.html',1,'gs_hlod_budget']]],
+  ['visiblechunkrefgpu_16',['VisibleChunkRefGPU',['../structVisibleChunkRefGPU.html',1,'']]],
+  ['visiblelodselection_17',['VisibleLODSelection',['../structRenderStreamingOrchestrator_1_1VisibleLODSelection.html',1,'RenderStreamingOrchestrator']]],
+  ['visiblescanstarvationinput_18',['VisibleScanStarvationInput',['../structStreamingQueuePressureController_1_1VisibleScanStarvationInput.html',1,'StreamingQueuePressureController']]],
+  ['volume_19',['Volume',['../structgs__light__view__cut_1_1Volume.html',1,'gs_light_view_cut']]],
+  ['vrambudgetconfig_20',['VRAMBudgetConfig',['../structVRAMBudgetConfig.html',1,'']]],
+  ['vrambudgetregulator_21',['VRAMBudgetRegulator',['../classVRAMBudgetRegulator.html',1,'']]],
+  ['vramdebugstats_22',['VRAMDebugStats',['../structVRAMDebugStats.html',1,'']]]
 ];

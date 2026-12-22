@@ -102,7 +102,11 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:ac3547d75d3a3c7cfe7d46a79a6881298" id="r_ac3547d75d3a3c7cfe7d46a79a6881298"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac3547d75d3a3c7cfe7d46a79a6881298">drawn_count</a> = 0</td></tr>
 <tr class="memitem:aa19e5b7565d7a0faf81245d49e7d8893" id="r_aa19e5b7565d7a0faf81245d49e7d8893"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa19e5b7565d7a0faf81245d49e7d8893">selected_splats</a> = 0</td></tr>
 <tr class="memitem:afe5625a26a8acc6a76e3179d7c9186dd" id="r_afe5625a26a8acc6a76e3179d7c9186dd"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afe5625a26a8acc6a76e3179d7c9186dd">visited_nodes</a> = 0</td></tr>
+<tr class="memitem:aa357b14d1bddc758f5087bcb9885223d" id="r_aa357b14d1bddc758f5087bcb9885223d"><td class="memItemLeft" align="right" valign="top">int64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa357b14d1bddc758f5087bcb9885223d">shared_target_pages</a> = -1</td></tr>
+<tr class="memitem:ac1007216d8e08ee800a16eca32e6cf1c" id="r_ac1007216d8e08ee800a16eca32e6cf1c"><td class="memItemLeft" align="right" valign="top">int64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac1007216d8e08ee800a16eca32e6cf1c">shared_reserve_pages</a> = -1</td></tr>
 <tr class="memitem:a921034ad5a0e05fc7bdf6fce999fb322" id="r_a921034ad5a0e05fc7bdf6fce999fb322"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a921034ad5a0e05fc7bdf6fce999fb322">estimated_records</a> = 0.0</td></tr>
+<tr class="memitem:a8c0c816bec72babae5ff2afe61fa44da" id="r_a8c0c816bec72babae5ff2afe61fa44da"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8c0c816bec72babae5ff2afe61fa44da">funded_records</a> = 0.0</td></tr>
+<tr class="memitem:a699ff10821bfe759d9a1e5f06e9bf9a8" id="r_a699ff10821bfe759d9a1e5f06e9bf9a8"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a699ff10821bfe759d9a1e5f06e9bf9a8">used_funded_limit</a> = false</td></tr>
 <tr class="memitem:ad49a8fadd8f5a2826b1b542ecf3fd456" id="r_ad49a8fadd8f5a2826b1b542ecf3fd456"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad49a8fadd8f5a2826b1b542ecf3fd456">budget_bound</a> = false</td></tr>
 <tr class="memitem:a3abb954c3169eb3158f687e1ea54376d" id="r_a3abb954c3169eb3158f687e1ea54376d"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3abb954c3169eb3158f687e1ea54376d">record_demand</a> = 0.0</td></tr>
 <tr class="memitem:ae20dc34007c18635587c32308fb88a56" id="r_ae20dc34007c18635587c32308fb88a56"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae20dc34007c18635587c32308fb88a56">edit_forced</a> = false</td></tr>
@@ -287,6 +291,20 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a8c0c816bec72babae5ff2afe61fa44da" name="a8c0c816bec72babae5ff2afe61fa44da"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8c0c816bec72babae5ff2afe61fa44da">&#9670;&#160;</a></span>funded_records</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">double gs_hlod_runtime::ViewSet::ViewResult::funded_records = 0.0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a6231b254c3b2c2bb40099171ec2cf215" name="a6231b254c3b2c2bb40099171ec2cf215"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a6231b254c3b2c2bb40099171ec2cf215">&#9670;&#160;</a></span>origin_changed</h2>
 
@@ -365,6 +383,48 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint64_t gs_hlod_runtime::ViewSet::ViewResult::selected_splats = 0</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ac1007216d8e08ee800a16eca32e6cf1c" name="ac1007216d8e08ee800a16eca32e6cf1c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac1007216d8e08ee800a16eca32e6cf1c">&#9670;&#160;</a></span>shared_reserve_pages</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int64_t gs_hlod_runtime::ViewSet::ViewResult::shared_reserve_pages = -1</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aa357b14d1bddc758f5087bcb9885223d" name="aa357b14d1bddc758f5087bcb9885223d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa357b14d1bddc758f5087bcb9885223d">&#9670;&#160;</a></span>shared_target_pages</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">int64_t gs_hlod_runtime::ViewSet::ViewResult::shared_target_pages = -1</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a699ff10821bfe759d9a1e5f06e9bf9a8" name="a699ff10821bfe759d9a1e5f06e9bf9a8"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a699ff10821bfe759d9a1e5f06e9bf9a8">&#9670;&#160;</a></span>used_funded_limit</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_runtime::ViewSet::ViewResult::used_funded_limit = false</td>
         </tr>
       </table>
 </div><div class="memdoc">

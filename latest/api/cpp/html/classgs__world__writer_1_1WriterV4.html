@@ -109,7 +109,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a8765b4b36b6ef2ad67868eb22ce3257e" id="r_a8765b4b36b6ef2ad67868eb22ce3257e"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8765b4b36b6ef2ad67868eb22ce3257e">set_external_scratch_bytes</a> (uint64_t p_bytes, bool p_measured=true)</td></tr>
 <tr class="memitem:aac13db23b77f5bd89e3a20cb1d305162" id="r_aac13db23b77f5bd89e3a20cb1d305162"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aac13db23b77f5bd89e3a20cb1d305162">record_external_scratch_bytes</a> (uint64_t p_bytes)</td></tr>
 <tr class="memitem:a1dc493fc58314f8a1a5334ec664c1fd7" id="r_a1dc493fc58314f8a1a5334ec664c1fd7"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1dc493fc58314f8a1a5334ec664c1fd7">get_spill_record</a> (<a class="el" href="structgs__world__writer_1_1V4BodyHandle.html">V4BodyHandle</a> p_handle, <a class="el" href="structgs__world__writer_1_1V4SpillRecord.html">V4SpillRecord</a> &amp;r_record) const</td></tr>
-<tr class="memitem:af65ff3257dc5a15c472d9a392905d2e4" id="r_af65ff3257dc5a15c472d9a392905d2e4"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af65ff3257dc5a15c472d9a392905d2e4">finalize</a> (const LocalVector&lt; <a class="el" href="structgs__world__writer_1_1V4Node.html">V4Node</a> &gt; &amp;p_nodes)</td></tr>
+<tr class="memitem:a3ecd0001fda738be8a788cb818c7bdf2" id="r_a3ecd0001fda738be8a788cb818c7bdf2"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3ecd0001fda738be8a788cb818c7bdf2">finalize</a> (const LocalVector&lt; <a class="el" href="structgs__world__writer_1_1V4Node.html">V4Node</a> &gt; &amp;p_nodes, bool p_used_deferred_layer_merge=false)</td></tr>
 <tr class="memitem:a0cc0ed43dcf3299f1de12599b9b8a61c" id="r_a0cc0ed43dcf3299f1de12599b9b8a61c"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0cc0ed43dcf3299f1de12599b9b8a61c">abort</a> ()</td></tr>
 <tr class="memitem:a4c646087d922ee329784382eacaa1707" id="r_a4c646087d922ee329784382eacaa1707"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4c646087d922ee329784382eacaa1707">request_cancel</a> ()</td></tr>
 <tr class="memitem:ae1619c48e03db5237bc0bbf1b9cde215" id="r_ae1619c48e03db5237bc0bbf1b9cde215"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__world__writer_1_1Progress.html">Progress</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae1619c48e03db5237bc0bbf1b9cde215">get_progress</a> () const</td></tr>
@@ -265,8 +265,8 @@ Public Member Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="af65ff3257dc5a15c472d9a392905d2e4" name="af65ff3257dc5a15c472d9a392905d2e4"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#af65ff3257dc5a15c472d9a392905d2e4">&#9670;&#160;</a></span>finalize()</h2>
+<a id="a3ecd0001fda738be8a788cb818c7bdf2" name="a3ecd0001fda738be8a788cb818c7bdf2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3ecd0001fda738be8a788cb818c7bdf2">&#9670;&#160;</a></span>finalize()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -274,8 +274,12 @@ Public Member Functions</h2></td></tr>
         <tr>
           <td class="memname">Error gs_world_writer::WriterV4::finalize </td>
           <td>(</td>
-          <td class="paramtype">const LocalVector&lt; <a class="el" href="structgs__world__writer_1_1V4Node.html">V4Node</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_nodes</em></span></td><td>)</td>
+          <td class="paramtype">const LocalVector&lt; <a class="el" href="structgs__world__writer_1_1V4Node.html">V4Node</a> &gt; &amp;</td>          <td class="paramname"><span class="paramname"><em>p_nodes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_used_deferred_layer_merge</em></span><span class="paramdefsep"> = </span><span class="paramdefval">false</span>&#160;)</td>
         </tr>
       </table>
 </div><div class="memdoc">

@@ -119,7 +119,7 @@ Public Types</h2></td></tr>
 Public Member Functions</h2></td></tr>
 <tr class="memitem:aa4181c5a8296e6529389ffa8049dc9f3" id="r_aa4181c5a8296e6529389ffa8049dc9f3"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa4181c5a8296e6529389ffa8049dc9f3">ensure_hlod_scratch</a> (RenderingDevice *p_device, const RD::TextureFormat &amp;p_destination_format, const Size2i &amp;p_extent, <a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a> p_server_frame=<a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a>())</td></tr>
 <tr class="memitem:afca3d2d3a933e8cc32fe0d3b179cc5f7" id="r_afca3d2d3a933e8cc32fe0d3b179cc5f7"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afca3d2d3a933e8cc32fe0d3b179cc5f7">release_unused_hlod_scratch</a> (RenderingDevice *p_device, <a class="el" href="namespacegs__hlod__route__clock.html#ae4731040ecbc9d7ad97818cd78686a3d">gs_hlod_route_clock::ServerFrame</a> p_now)</td></tr>
-<tr class="memitem:acf7b78ab3ec5e865b73f55dcaa06bbc0" id="r_acf7b78ab3ec5e865b73f55dcaa06bbc0"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acf7b78ab3ec5e865b73f55dcaa06bbc0">get_hlod_scratch_bytes_for_extent</a> (RenderingDevice *p_device, const Size2i &amp;p_extent) const</td></tr>
+<tr class="memitem:a7920c951d98cd558bcd8b9cb6b69671c" id="r_a7920c951d98cd558bcd8b9cb6b69671c"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7920c951d98cd558bcd8b9cb6b69671c">get_hlod_scratch_bytes_for_extent</a> (RenderingDevice *p_device, const Size2i &amp;p_extent, RD::DataFormat p_destination, bool p_resolve, bool p_discardable) const</td></tr>
 <tr class="memitem:a9b6b958eeb8159b6a81ed75ae25c5b24" id="r_a9b6b958eeb8159b6a81ed75ae25c5b24"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9b6b958eeb8159b6a81ed75ae25c5b24">get_hlod_scratch_freed_bytes</a> () const</td></tr>
 <tr class="memitem:a6fc70e8d90781ccaa0d835cf987118a7" id="r_a6fc70e8d90781ccaa0d835cf987118a7"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6fc70e8d90781ccaa0d835cf987118a7">get_hlod_scratch_live_bytes_unreconciled</a> () const</td></tr>
 <tr class="memitem:a810eb718cafd2502505861df16ec638c" id="r_a810eb718cafd2502505861df16ec638c"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a810eb718cafd2502505861df16ec638c">get_hlod_scratch_byte_upper_bound</a> (RenderingDevice *p_device, uint64_t &amp;r_bytes) const</td></tr>
@@ -713,8 +713,8 @@ Friends</h2></td></tr>
 
 </div>
 </div>
-<a id="acf7b78ab3ec5e865b73f55dcaa06bbc0" name="acf7b78ab3ec5e865b73f55dcaa06bbc0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#acf7b78ab3ec5e865b73f55dcaa06bbc0">&#9670;&#160;</a></span>get_hlod_scratch_bytes_for_extent()</h2>
+<a id="a7920c951d98cd558bcd8b9cb6b69671c" name="a7920c951d98cd558bcd8b9cb6b69671c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7920c951d98cd558bcd8b9cb6b69671c">&#9670;&#160;</a></span>get_hlod_scratch_bytes_for_extent()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -727,7 +727,22 @@ Friends</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype">const Size2i &amp;</td>          <td class="paramname"><span class="paramname"><em>p_extent</em></span>&#160;) const</td>
+          <td class="paramtype">const Size2i &amp;</td>          <td class="paramname"><span class="paramname"><em>p_extent</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">RD::DataFormat</td>          <td class="paramname"><span class="paramname"><em>p_destination</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_resolve</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_discardable</em></span>&#160;) const</td>
         </tr>
       </table>
 </div><div class="memdoc">

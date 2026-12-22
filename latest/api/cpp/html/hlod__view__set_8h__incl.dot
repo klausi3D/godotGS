@@ -137,4 +137,7 @@ digraph "hlod_view_set.h"
   Node44 [id="Node000044",label="hlod_transition.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__transition_8h.html",tooltip=" "];
   Node44 -> Node35 [id="edge88_Node000044_Node000035",color="steelblue1",style="solid",tooltip=" "];
   Node8 -> Node17 [id="edge89_Node000008_Node000017",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node45 [id="edge90_Node000001_Node000045",color="steelblue1",style="solid",tooltip=" "];
+  Node45 [id="Node000045",label="../renderer/hlod_route\l_clock.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__route__clock_8h.html",tooltip="The time domains of the HLOD route, one type each (one-route plan v2, PR 1.1)."];
+  Node45 -> Node35 [id="edge91_Node000045_Node000035",color="steelblue1",style="solid",tooltip=" "];
 }

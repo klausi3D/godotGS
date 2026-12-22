@@ -20,6 +20,7 @@ var classRenderFrameContextManager =
     [ "reset", "classRenderFrameContextManager.html#abee5a4a40471a1e5916919c1ff45264e", null ],
     [ "reset_frame_state", "classRenderFrameContextManager.html#ae4011e0a6dc69bfb8ce62caec9acf119", null ],
     [ "reset_view_state_defaults", "classRenderFrameContextManager.html#ae7f9ae257e3c4423c44edd10b3f0a2c4", null ],
+    [ "retire_idle_light_views", "classRenderFrameContextManager.html#a4b855e04c64dfca4d1f72ae85ac070bd", null ],
     [ "retire_light_views", "classRenderFrameContextManager.html#ace45fa50af09ab3bae798a9336b38b8d", null ],
     [ "select_hlod_light_view", "classRenderFrameContextManager.html#a639b0876be15887faee7b009c55c51f0", null ],
     [ "select_hlod_view", "classRenderFrameContextManager.html#aee8cbde2671a26d870c85003d011c66b", null ],
