@@ -810,6 +810,7 @@ void GaussianSplatSceneDirector::InstanceStore::rebuild_sort_identity() {
     if (order.size() > 1) {
         std::sort(order.ptr(), order.ptr() + order.size(), [&](uint32_t a, uint32_t b) { return instances[a].node_id < instances[b].node_id; });
     }
+    static_assert(GaussianStreamingSystem::CHUNK_SIZE == (1u << GS_INSTANCE_SORT_MAX_LOCAL_BITS), "Instance local tie width mismatch");
     const auto layout = gs_splat_identity::instance_layout(instances.size(), chunks, local_splats);
     const String reason = layout.refusal();
     for (uint32_t i = 0; i < order.size(); ++i) {
@@ -984,6 +985,7 @@ void GaussianSplatSceneDirector::SubmissionStore::store_submission(WorldSubmissi
 	r_record.desired_residency_hint = p_submission.desired_residency_hint;
 	r_record.desired_renderer_overrides = p_submission.desired_renderer_overrides;
 	r_record.casts_shadow = p_submission.casts_shadow;
+	r_record.visible = p_submission.visible;
 	r_record.transform = p_submission.transform;
 	r_record.wind_intensity = MAX(0.0f, p_submission.wind_intensity);
 	r_record.wind_mode = MIN(p_submission.wind_mode, uint32_t(INSTANCE_WIND_SEMANTIC_INHERIT));
@@ -1026,6 +1028,7 @@ void GaussianSplatSceneDirector::_copy_world_submission_record(const SharedWorld
 	r_submission->desired_residency_hint = p_record.desired_residency_hint;
 	r_submission->desired_renderer_overrides = p_record.desired_renderer_overrides;
 	r_submission->casts_shadow = p_record.casts_shadow;
+	r_submission->visible = p_record.visible;
 	r_submission->transform = p_record.transform;
 	r_submission->wind_intensity = p_record.wind_intensity;
 	r_submission->wind_mode = p_record.wind_mode;
@@ -2065,7 +2068,9 @@ bool GaussianSplatSceneDirector::collect_hlod_shadow_caster_keys_for_renderer(co
 			r_keys.push_back(uint64_t(record.node_id));
 		}
 	}
-	return world->submission_store.is_active() && world->submission_store.get_record().casts_shadow;
+	// #1719: a hidden world casts no shadow, as it draws no splat.
+	return world->submission_store.is_active() && world->submission_store.get_record().casts_shadow &&
+			world->submission_store.get_record().visible;
 }
 
 void GaussianSplatSceneDirector::collect_unprepared_instances_for_renderer(const GaussianSplatRenderer *p_renderer,
@@ -2106,6 +2111,23 @@ void GaussianSplatSceneDirector::set_world_submission_casts_shadow(ObjectID p_ow
 	if (world && world->submission_store.is_active()) {
 		world->submission_store.mutable_record().casts_shadow = p_casts_shadow;
 	}
+}
+
+void GaussianSplatSceneDirector::set_world_submission_visible(ObjectID p_owner_id, bool p_visible) {
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	SharedWorld *world = _find_world_for_world_submission(p_owner_id);
+	if (world && world->submission_store.is_active()) {
+		world->submission_store.mutable_record().visible = p_visible;
+	}
+}
+
+bool GaussianSplatSceneDirector::is_hlod_world_visible_for_renderer(const GaussianSplatRenderer *p_renderer) const {
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	const SharedWorld *world = _find_world_for_renderer(p_renderer);
+	if (!world || !world->submission_store.is_active()) {
+		return true;
+	}
+	return world->submission_store.get_record().visible;
 }
 
 bool GaussianSplatSceneDirector::update_world_submission_transform(ObjectID p_owner_id, const Transform3D &p_transform) {

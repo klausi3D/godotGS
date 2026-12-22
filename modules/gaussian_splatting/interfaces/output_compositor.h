@@ -35,8 +35,9 @@ public:
     // frame delay; until then the route's ledger counts it as retiring. The newest one stays when nothing else would: without any
     // scratch the route has no byte ledger and nothing would be priced. Returns the textures released.
     uint32_t release_unused_hlod_scratch(RenderingDevice *p_device, gs_hlod_route_clock::ServerFrame p_now);
-    // Live scratch bytes of one size, in every format.
-    uint64_t get_hlod_scratch_bytes_for_extent(RenderingDevice *p_device, const Size2i &p_extent) const;
+    // Only the entry that a request for this destination would actually reuse.
+    uint64_t get_hlod_scratch_bytes_for_extent(RenderingDevice *p_device, const Size2i &p_extent, RD::DataFormat p_destination,
+            bool p_resolve, bool p_discardable) const;
     // PR-11a-3c3 review K-M3: bytes of HLOD scratch textures released so far (after the reconcile of get_hlod_scratch_byte_upper_bound).
     uint64_t get_hlod_scratch_freed_bytes() const { return hlod_scratch_freed_bytes; }
     // Live bytes as of the last reconcile (get_hlod_scratch_byte_upper_bound), without reconciling again (review P-m2).

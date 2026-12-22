@@ -25,6 +25,7 @@
 
 #include "../core/gaussian_splat_world_frame.h"
 #include "hlod_runtime_selection.h"
+#include "../renderer/hlod_route_clock.h"
 
 namespace gs_hlod_runtime {
 
@@ -125,8 +126,23 @@ struct ViewSpec {
 	// Residency page plan (see CutRequest::page_splats); 0 disables it.
 	uint32_t page_splats = 0;
 	uint64_t page_budget = 0;
+	// Shared world atlas, after placement of the object tail. Each owner
+	// selects one world instance. A new bundle invalidates old claims.
+	uint64_t page_generation = 0; // 0 for an independent view.
+	gs_hlod_route_clock::ServerFrame page_frame;
+	uint32_t cascade_depth = 0; // Camera 0, light cascades 1 (nearest) and up.
 	bool crossfade = false; // CutRequest::crossfade (ADR 6.7) for every instance of this view.
 	uint32_t fade_frames = 0; // CutRequest::fade_frames (S6b) for every instance of this view.
+	uint32_t refinement_record_limit = 0; // CutRequest::refinement_record_limit per instance. Zero disables.
+	// Only the renderer with a matching STREAM admission supplies these.
+	// A view can share the held allocation across changes in object load,
+	// but every actual selection still uses the caps after that load.
+	uint32_t stream_records = 0;
+	uint32_t stream_target = 0; // Hard world target, zero for demand-driven growth.
+	void set_streamed_overlap(uint32_t p_capacity, uint32_t p_admitted, uint32_t p_target) {
+		stream_records = MIN(p_capacity, p_admitted);
+		stream_target = p_target;
+	}
 };
 
 struct ResidencyBudget {
@@ -211,7 +227,11 @@ public:
 		uint32_t drawn_count = 0;
 		uint64_t selected_splats = 0;
 		uint64_t visited_nodes = 0; // Summed over the view's instances.
+		int64_t shared_target_pages = -1; // Union through this view, before the one placement reserve.
+		int64_t shared_reserve_pages = -1;
 		double estimated_records = 0.0;
+		double funded_records = 0.0; // Ordinary steps funded above the tracked world share.
+		bool used_funded_limit = false;
 		bool budget_bound = false;
 		double record_demand = 0.0; // Summed CutHistory::Result::record_demand (#1472); 0: the record cap refused nothing.
 		bool edit_forced = false; // Package F1: a stale ancestor of an edited leaf was replaced by its children in this cut.
@@ -292,6 +312,7 @@ public:
 	// Bytes one instance slot allocates for an asset with `p_nodes` nodes. A displaced slot also owns
 	// one selection-only runtime object and node table; no Gaussian payload is copied or materialised.
 	static uint64_t slot_bytes(uint32_t p_nodes, bool p_displaced = false);
+	static uint64_t page_claim_bytes(uint32_t p_capacity);
 	// Capacity (bytes) of everything this set owns: slots, draw storage, results and scratch.
 	uint64_t allocated_bytes() const;
 	// Number of node-key rank tables computed so far (O(n log n) each); admissions of unchanged content reuse one.
@@ -317,6 +338,7 @@ private:
 		uint64_t content_revision = 0;
 		uint64_t policy = 0; // refinement_policy_hash: a change drops the whole history.
 		uint64_t cap_policy = 0; // cap_policy_hash (splats, nodes): a change drops the refinement stamps only (S6b fades continue).
+		uint64_t last_stream_pose = 0;
 		CutHistory history;
 		CutHistory::Result last_cut;
 		Vector<uint32_t> tie_rank; // Rank of each node's NodeKey: array-order independent tie-break.
@@ -328,7 +350,22 @@ private:
 		uint64_t displacement_edit_revision = 0;
 		double displacement_local_margin = -1.0;
 	};
+	// Latest accepted target per active view. A positive-size member needs
+	// at least one atlas page, irrespective of how large the hierarchy is.
+	struct PageClaims {
+		Vector<uint32_t> nodes;
+		uint32_t count = 0, mandatory = 0;
+		uint64_t source = 0, asset = 0, revision = 0, generation = 0;
+		uint64_t page_budget = 0;
+		uint32_t page_splats = 0;
+		gs_hlod_route_clock::ServerFrame frame;
+		uint32_t depth = 0;
+		double focal = 0.0;
+		uint64_t pose = 0, policy = 0;
+		bool precedes(const PageClaims &p_other) const;
+	};
 	struct View {
+		PageClaims claims;
 		uint64_t view_key = 0;
 		Caps reserved;
 		uint64_t reserved_bytes = 0;
@@ -364,6 +401,8 @@ private:
 	mutable Vector<uint32_t> index_scratch;
 	mutable Vector<uint64_t> key_scratch;
 
+	bool select_world(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec, View &p_view, InstanceSlot &p_slot,
+			const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, CutHistory::Result &r_cut, ViewResult &r_view);
 	bool cached_tie_rank(const SnapshotAsset &p_asset, Vector<uint32_t> &r_rank) const;
 	void prune_rank_cache();
 	bool prepare_scratch(const SelectionSnapshot &p_snapshot) const;

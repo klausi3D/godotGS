@@ -382,12 +382,21 @@ uint32_t RenderFrameContextManager::hlod_bound_light_view_count() const {
 
 uint32_t RenderFrameContextManager::retire_light_views(uint64_t p_viewport, const LocalVector<uint64_t> &p_keep,
 		gs_hlod_route_clock::ServerFrame p_server_frame, LocalVector<uint64_t> *r_retired) {
+	return retire_light_bindings(p_viewport, &p_keep, p_server_frame, r_retired);
+}
+
+uint32_t RenderFrameContextManager::retire_idle_light_views(gs_hlod_route_clock::ServerFrame p_server_frame, LocalVector<uint64_t> &r_retired) {
+	return retire_light_bindings(0, nullptr, p_server_frame, &r_retired);
+}
+
+uint32_t RenderFrameContextManager::retire_light_bindings(uint64_t p_viewport, const LocalVector<uint64_t> *p_keep,
+		gs_hlod_route_clock::ServerFrame p_server_frame, LocalVector<uint64_t> *r_retired) {
 	uint32_t retired = 0;
 	for (HlodLightBinding &binding : hlod_light_bindings) {
 		if (!binding.used) { continue; }
 		const uint64_t key = binding.identity.key();
-		const bool gone = binding.identity.viewport == p_viewport && !p_keep.has(key);
-		const bool idle = p_server_frame.since(binding.last_server_frame) >= HLOD_LIGHT_VIEW_IDLE_FRAMES;
+		const bool gone = p_keep && binding.identity.viewport == p_viewport && !p_keep->has(key);
+		const bool idle = p_server_frame.is_set() && p_server_frame.since(binding.last_server_frame) >= HLOD_LIGHT_VIEW_IDLE_FRAMES;
 		if (!gone && !idle) { continue; }
 		if (r_retired) { r_retired->push_back(key); }
 		drop_hlod_light_binding(binding);

@@ -154,7 +154,7 @@ func _phase_ready(snapshot: Dictionary, expected_policy: String) -> bool:
 		)
 
 	return route_uid.begins_with("INSTANCE.STREAMING") and (
-		data_source == "StreamingGPU" or data_source == "GPUBufferManager" or data_source.findn("stream") != -1
+		data_source == "StreamingGPU" or data_source.findn("stream") != -1
 	)
 
 func _wait_for_phase(world: GaussianSplatWorld3D, phase_name: String, expected_policy: String) -> Dictionary:

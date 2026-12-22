@@ -96,6 +96,11 @@ public:
         // The world's own cast_shadow (GaussianSplatWorld3D). Godot gives the shared renderer a shadow pass when ANY of its
         // Gaussian instances casts, so the HLOD shadow casters read the world's flag here (row 0) instead of assuming it.
         bool casts_shadow = true;
+        // #1719: the world node is visible in the tree (Node3D::is_visible_in_tree). The world's render instance alone cannot
+        // hide it: the shared renderer still draws when any of its node instances is visible, so the HLOD route reads the
+        // world's own flag here (row 0) and draws, and casts, no world record while it is false. Updated in place by
+        // set_world_submission_visible(): no resubmission, no bundle rebuild.
+        bool visible = true;
         // The world node's global transform. The HLOD route places the world by it (row 0 of the bundle) when it is rigid
         // with a positive uniform scale (renderer/hlod_world_placement.h, one-route PR-8); the other routes ignore it.
         Transform3D transform;
@@ -487,7 +492,7 @@ public:
     // a node never removes the world row.
     // Splat shadow casters (#1095): the stable keys (node ObjectIDs) of this renderer's world's node instances that are
     // visible and cast shadows. The HLOD shadow pass casts exactly the drawn rows among them. Returns whether the world
-    // itself (row 0) casts: its submission's casts_shadow; false without an active world submission.
+    // itself (row 0) casts: its submission's casts_shadow and visible (#1719); false without an active world submission.
     bool collect_hlod_shadow_caster_keys_for_renderer(const GaussianSplatRenderer *p_renderer, LocalVector<uint64_t> &r_keys) const;
     // #1313: the visible node instances with splats that p_prepared_keys (the rows a renderer prepared) does not hold, as
     // world spheres (normal = centre, d = radius), whatever kept them out: also the ones the row builder itself skips
@@ -496,6 +501,12 @@ public:
             const LocalVector<uint64_t> &p_prepared_keys, LocalVector<Plane> &r_spheres) const;
     // The world node's cast_shadow changed: update the active submission in place (no resubmission, no bundle rebuild).
     void set_world_submission_casts_shadow(ObjectID p_owner_id, bool p_casts_shadow);
+    // #1719: the world node's visibility in the tree changed: update the active submission in place (no resubmission, no
+    // bundle rebuild). The HLOD route then draws and casts no world record until it is visible again.
+    void set_world_submission_visible(ObjectID p_owner_id, bool p_visible);
+    // #1719: whether the world of p_renderer is visible in the tree: its active submission's `visible`. True without an
+    // active world submission (there is no world node to hide; the P0-absent mode has no world record anyway).
+    bool is_hlod_world_visible_for_renderer(const GaussianSplatRenderer *p_renderer) const;
     // The world node moved (one-route PR-8): row 0 of the HLOD bundle follows the new placement. Only the rows change
     // (row generation): the bundle, its snapshot and the cut history stay. False, with nothing changed, when no
     // submission of p_owner_id is active or the transform is not one the route can place (the node resubmits then).

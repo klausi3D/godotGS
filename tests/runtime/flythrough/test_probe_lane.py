@@ -740,7 +740,9 @@ class CapturedTrace(unittest.TestCase):
                 for symbol in re.findall(r"1u << (PASS_[A-Z_]+)", expression):
                     cpp_mask |= 1 << indices[symbol]
                 self.assertEqual(getattr(ps, name), cpp_mask)
-        self.assertEqual(ps.HLOD_REQUIRED_PASSES_MASK, 0x2ee)
+        # #1180: without an explicit omission receipt the pre-sort (bit 2) is still required on top of this mask
+        # (test_hlod_required_pass_cannot_disappear_from_both_masks, test_no_presort.py).
+        self.assertEqual(ps.HLOD_REQUIRED_PASSES_MASK, 0x2ea)
         self.assertEqual(ps.ROUTE_REQUIRED_PASSES[2], ps.HLOD_REQUIRED_PASSES_MASK)
         self.assertRegex(header, r"case ROUTE_HLOD_FUSED:\s*return HLOD_REQUIRED_PASSES_MASK;")
 
@@ -2903,13 +2905,16 @@ class HlodProbe(unittest.TestCase):
         additions = (
             ('const TRACE_SCHEMA := "godotgs-bv07-probe-trace/2"\n',
              'const TRACE_SCHEMA := "godotgs-bv07-probe-trace/3"\n'),
+            # #1180: coherent_omitted_pass_mask (also in the row below) is the frame's receipt that the HLOD64 route
+            # left the pre-sort out on purpose; test_no_presort.py pins its meaning.
             ('\t["coherent_resolve_usec", "q"], ["coherent_all_bv04b", "q"], ["last_resolve_usec", "q"],\n',
              '\t["coherent_resolve_usec", "q"], ["coherent_all_bv04b", "q"], ["last_resolve_usec", "q"],\n'
-             '\t["coherent_route", "q"], ["coherent_dispatch_frame_serial", "q"], ["coherent_dispatched_pass_mask", "q"],\n'),
+             '\t["coherent_route", "q"], ["coherent_dispatch_frame_serial", "q"], ["coherent_dispatched_pass_mask", "q"], ["coherent_omitted_pass_mask", "q"],\n'),
             ('\t\tint(_g(gpt, "last_resolve_usec", 0)),\n',
              '\t\tint(_g(gpt, "last_resolve_usec", 0)),\n'
              '\t\tint(_g(gpt, "coherent_route", 0)), int(_g(gpt, "coherent_dispatch_frame_serial", 0)),\n'
-             '\t\tint(_g(gpt, "coherent_dispatched_pass_mask", 0)),\n'),
+             '\t\tint(_g(gpt, "coherent_dispatched_pass_mask", 0)),\n'
+             '\t\tint(_g(gpt, "coherent_omitted_pass_mask", 0)),\n'),
             ('\t["hlod_stream_allocation_refused_total", "q"], ["hlod_stream_allocation_no_contiguous_run_total", "q"],\n',
              '\t["hlod_stream_allocation_refused_total", "q"], ["hlod_stream_allocation_no_contiguous_run_total", "q"],\n'
              '\t["hlod_drawn_nodes_paged", "q"], ["hlod_drawn_nodes_contiguous", "q"],\n'

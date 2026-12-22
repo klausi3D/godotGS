@@ -188,6 +188,128 @@ TEST_CASE("[GaussianSplatting][HLOD] identical final pose and residency admit di
 	}
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] a stationary stream converges after opposite load orders and a rejected first group") {
+	using namespace gs_hlod_runtime;
+	GaussianSplatHlodRuntimeData data;
+	tree(data);
+	CutHistory left, right;
+	if (!left.reserve(7)) { FAIL("Expected left.reserve(7)"); return; }
+	if (!right.reserve(7)) { FAIL("Expected right.reserve(7)"); return; }
+	auto r = request();
+	uint8_t resident[7] = { 1, 1, 1, 0, 1, 1, 1 };
+	r.page_splats = 4;
+	r.page_budget = 20;
+	r.splat_budget = 10;
+	r.resident = resident;
+	r.resident_count = 7;
+
+	// Each first group fits alone. Only the right history starts with group 1 missing.
+	resident[3] = 1;
+	if (left.select(data, r).selected_count != 3) { FAIL("Expected left.select(data, r).selected_count == 3"); return; }
+	resident[3] = 0;
+	if (right.select(data, r).selected_count != 3) { FAIL("Expected right.select(data, r).selected_count == 3"); return; }
+	CHECK(left.selected_node(0) == 2);
+	CHECK(right.selected_node(0) == 1);
+	resident[3] = 1;
+	for (int step = 0; step < 3; ++step) {
+		r.stationary_stream = true;
+		if (left.select(data, r).selected_count != 3) { FAIL("Expected left.select(data, r).selected_count == 3"); return; }
+		if (right.select(data, r).selected_count != 3) { FAIL("Expected right.select(data, r).selected_count == 3"); return; }
+		for (uint32_t j = 0; j < 3; ++j) {
+			CHECK(left.selected_node(j) == j + 2);
+			CHECK(right.selected_node(j) == left.selected_node(j));
+		}
+		CHECK(left.demand_count() == 0);
+		CHECK(right.demand_count() == 0);
+	}
+
+	// At rest the non-blended threshold band also has a single outcome.
+	r.focal_pixels = 5.5;
+	if (left.select(data, r).selected_count != 2) { FAIL("Expected left.select(data, r).selected_count == 2"); return; }
+	if (right.select(data, r).selected_count != 2) { FAIL("Expected right.select(data, r).selected_count == 2"); return; }
+	CHECK(left.selected_node(0) == 1);
+	CHECK(right.selected_node(1) == 2);
+
+	// Price the first group above the cap. A miss there cannot promote its
+	// cheaper sibling, even if that whole sibling group is ready.
+	r.focal_pixels = 100;
+	r.splat_budget = 100;
+	r.record_budget = 20;
+	data.nodes.write[3].footprint = 50;
+	auto hot = left.select(data, r);
+	resident[3] = 0;
+	auto cold = right.select(data, r);
+	if (hot.selected_count != 2) { FAIL("Expected hot.selected_count == 2"); return; }
+	CHECK(cold.selected_count == hot.selected_count);
+	CHECK(hot.first_cap_refused_node == 1);
+	CHECK(cold.first_cap_refused_node == hot.first_cap_refused_node);
+	CHECK(cold.record_demand == hot.record_demand);
+	CHECK(cold.record_demand > r.record_budget * kRecordAdmissionFactor);
+	CHECK(right.demand_count() == 0);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a stationary prefix never publishes a temporary record excess") {
+	using namespace gs_hlod_runtime;
+	GaussianSplatHlodRuntimeData data;
+	tree(data);
+	// The root costs 2. Its two children together cost >23, their four
+	// leaves 16. The first replacement alone still exceeds 16.
+	data.nodes.write[1].footprint = 25.0;
+	data.nodes.write[2].footprint = 25.0;
+	CutHistory history;
+	if (!history.reserve(7)) { FAIL("Expected history.reserve(7)"); return; }
+	auto r = request();
+	uint8_t resident[7] = { 1, 1, 1, 0, 1, 1, 1 };
+	r.stationary_stream = true;
+	r.page_splats = 4;
+	r.page_budget = 20;
+	r.record_budget = 20;
+	r.resident = resident;
+	r.resident_count = 7;
+	auto waiting = history.select(data, r);
+	if (waiting.status != CutHistory::COMPLETE) { FAIL("Expected waiting.status == CutHistory::COMPLETE"); return; }
+	if (waiting.selected_count != 1) { FAIL("Expected waiting.selected_count == 1"); return; }
+	CHECK(history.selected_node(0) == 0);
+	CHECK(waiting.estimated_records <= r.record_budget * kRecordAdmissionFactor);
+	CHECK(waiting.demanded_closure_pages == 7);
+	if (history.demand_count() != 3) { FAIL("Expected history.demand_count() == 3"); return; }
+	CHECK(history.demand_transition(0).parent == 0);
+	CHECK(history.demand_node(1) == 3);
+	CHECK(history.demand_transition(2).parent == 2);
+	resident[3] = 1;
+	auto fine = history.select(data, r);
+	if (fine.status != CutHistory::COMPLETE) { FAIL("Expected fine.status == CutHistory::COMPLETE"); return; }
+	if (fine.selected_count != 4) { FAIL("Expected fine.selected_count == 4"); return; }
+	CHECK(fine.estimated_records == 16);
+	CHECK(history.demand_count() == 0);
+	for (uint32_t j = 0; j < 4; ++j) { CHECK(history.selected_node(j) == j + 3); }
+	// Monotonicity across both the cheap final step and the expensive
+	// intermediate one. Below 16 the root is the only affordable prefix.
+	for (int cap = 12; cap <= 35; ++cap) {
+		r.record_budget = cap;
+		auto cut = history.select(data, r);
+		if (cut.selected_count != (cap < 20 ? 1u : 4u)) { FAIL("Expected cut.selected_count == (cap < 20 ? 1u : 4u)"); return; }
+		CHECK(cut.estimated_records <= cap * kRecordAdmissionFactor);
+		CHECK(history.selected_node(0) == (cap < 20 ? 0u : 3u));
+	}
+	r.record_budget = 20;
+	// Without room to reach the last step, the excess has no successor.
+	auto check_refusal = [&]() {
+		auto limited = history.select(data, r);
+		CHECK(limited.selected_count == 1);
+		CHECK(limited.first_cap_refused_node == 0);
+		CHECK(history.demand_count() == 0);
+	};
+	r.node_budget = 3;
+	check_refusal();
+	r.node_budget = 7;
+	r.splat_budget = 15;
+	check_refusal();
+	r.splat_budget = 16;
+	r.page_budget = 6;
+	check_refusal();
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] cut telemetry hashes sorted IDs and replaces diagnostics between frames") {
 	GaussianSplatHlodRuntimeData data;
 	tree(data);
@@ -2016,6 +2138,250 @@ static bool fade_step(gs_hlod_runtime::CutHistory &p_history, const GaussianSpla
 	}
 	return true;
 }
+TEST_CASE("[GaussianSplatting][HLOD] a refinement target preserves mandatory bootstrap but cannot fund extra fades") {
+	GaussianSplatHlodRuntimeData data;
+	parented_tree(data); // The root costs 2, the first split 4, the leaves 16.
+	gs_hlod_runtime::CutHistory history;
+	if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+	auto r = request();
+	r.stationary_stream = true;
+	r.refinement_record_limit = 2;
+	r.record_budget = 2; // The admitted 80% cannot fund even the root.
+	auto cut = history.select(data, r);
+	CHECK(cut.status == gs_hlod_runtime::CutHistory::BOOTSTRAP_INFEASIBLE);
+	CHECK(cut.selected_count == 0);
+	CHECK(cut.record_demand == doctest::Approx(2.0));
+	r.record_budget = 2.5;
+	cut = history.select(data, r);
+	CHECK(cut.status == gs_hlod_runtime::CutHistory::COMPLETE);
+	CHECK(cut.selected_splats == 2);
+	CHECK(cut.estimated_records == doctest::Approx(2.0));
+	// Even a full admission cannot use the extra space for ordinary
+	// refinement or a temporal blend back from a more detailed cut.
+	history.invalidate();
+	r.record_budget = 100;
+	r.refinement_record_limit = 0;
+	r.fade_frames = 4;
+	cut = history.select(data, r);
+	CHECK(cut.selected_splats == 16);
+	r.refinement_record_limit = 2;
+	cut = history.select(data, r);
+	CHECK(cut.status == gs_hlod_runtime::CutHistory::COMPLETE);
+	CHECK(cut.selected_splats == 2);
+	CHECK(cut.first_cap_refused_node == 0);
+	CHECK(cut.fade_extra_splats == 0);
+	CHECK(cut.fade_snapped == 1);
+	// A root over the splat cap needs its cheapest complete child frontier.
+	history.invalidate();
+	data.nodes.write[0].topology.payload_count = 100;
+	r.splat_budget = 16;
+	r.record_budget = 4;
+	cut = history.select(data, r);
+	CHECK(cut.status == gs_hlod_runtime::CutHistory::BOOTSTRAP_INFEASIBLE);
+	CHECK(cut.record_demand == doctest::Approx(4.0));
+	r.record_budget = 5;
+	cut = history.select(data, r);
+	CHECK(cut.status == gs_hlod_runtime::CutHistory::COMPLETE);
+	CHECK(cut.selected_splats == 4);
+	CHECK(cut.selected_count == 2);
+}
+
+// The last missing leaf arrives after the parent has been shown on its own. The
+// other branch is already complete. No change in camera or budget triggers it.
+TEST_CASE("[GaussianSplatting][HLOD] delayed detail replaces an out-of-range proxy with bounded temporal steps") {
+	using namespace gs_hlod_runtime;
+	GaussianSplatHlodRuntimeData data;
+	parented_tree(data);
+	auto &proxy = data.nodes.write[1].topology;
+	proxy.flags = gs_hlod::NODE_KIND_MERGED;
+	proxy.radius = 2.0f;
+	data.nodes.write[2].topology.radius = 3.0f; // Already refined before the stationary prefix reaches the miss.
+	auto r = request();
+	r.focal_pixels = 48.0; // 2 * 48 / (10 + 2) = 8 px even at the farthest point.
+	r.crossfade = true;
+	r.fade_frames = 16;
+	r.stationary_stream = true;
+	r.page_splats = 4;
+	r.page_budget = 8; // Seven one-page nodes and the placement reserve.
+	uint8_t resident[7] = { 1, 1, 1, 1, 0, 1, 1 };
+	r.resident = resident;
+	r.resident_count = 7;
+	CutHistory history;
+	if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+	float previous[7];
+	for (int k = 0; k < 18; ++k) {
+		auto cut = history.select(data, r);
+		CHECK(cut.status == CutHistory::COMPLETE);
+		CHECK(cut.selected_splats == 10);
+		CHECK(cut.fade_groups == 0);
+		CHECK((history.diagnostic_flags(1) & CutHistory::MISS_DEMANDED) != 0);
+		cut_weights(history, cut, previous);
+		CHECK(previous[1] == 1.0f);
+		CHECK(previous[3] == 0.0f);
+		CHECK(previous[4] == 0.0f);
+		CHECK(previous[5] == 1.0f);
+		CHECK(previous[6] == 1.0f);
+	}
+	resident[4] = 1;
+	const float live[] = { 0.25f, 0.75f, 1.0f, 1.0f, 1.0f };
+	const float old[] = { 1.0f, 1.0f, 0.75f, 0.25f, 0.0f };
+	for (int step = 0; step < 18; ++step) {
+		// Moving back inside the calibrated range cannot revive the old side.
+		if (step == 1) { r.camera.z = 14; }
+		if (step == 2) { r.camera.z = 0; }
+		const auto cut = history.select(data, r);
+		CHECK(cut.status == CutHistory::COMPLETE);
+		CHECK(cut.fade_groups == (step < 4 ? 1u : 0u));
+		CHECK(cut.fade_snapped == 0);
+		CHECK(cut.fade_extra_splats == (step < 4 ? 2u : 0u));
+		CHECK(cut.selected_splats == 16 + cut.fade_extra_splats);
+		CHECK(cut.estimated_records == doctest::Approx(double(cut.selected_splats)));
+		float w[7];
+		cut_weights(history, cut, w);
+		CHECK(covered_once_to_twice(w));
+		CHECK(w[1] == old[MIN(step, 4)]);
+		CHECK(w[3] == live[MIN(step, 4)]);
+		CHECK(w[4] == w[3]);
+		CHECK(MAX(w[1], w[3]) == 1.0f);
+		CHECK(w[5] == 1.0f);
+		CHECK(w[6] == 1.0f);
+		CHECK(w[1] <= previous[1]);
+		CHECK(w[3] >= previous[3]);
+		for (int i = 0; i < 7; ++i) {
+			CHECK(std::abs(w[i] - previous[i]) <= 0.5f);
+			previous[i] = w[i];
+		}
+	}
+	CutHistory cold;
+	if (!cold.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+	float final[7];
+	cut_weights(cold, cold.select(data, r), final);
+	for (int i = 0; i < 7; ++i) { CHECK(previous[i] == final[i]); }
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] delayed detail uses the far edge and preserves normal transitions") {
+	using namespace gs_hlod_runtime;
+	GaussianSplatHlodRuntimeData data;
+	parented_tree(data);
+	data.nodes.write[0].topology.flags = gs_hlod::NODE_KIND_MERGED;
+	data.nodes.write[1].topology.flags = gs_hlod::NODE_KIND_SELECTED;
+	data.nodes.write[1].topology.radius = 2.0f;
+	data.nodes.write[2].topology.radius = 3.0f; // Higher priority on the budget-only arm.
+	CutHistory history;
+	if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+	auto first = [&](double p_focal, double p_tau, uint32_t p_frames, bool p_budget, bool p_intermediate, bool p_tight) {
+		history.invalidate();
+		auto r = request();
+		r.crossfade = true;
+		r.fade_frames = p_frames;
+		r.focal_pixels = p_focal;
+		r.tau_pixels = p_tau;
+		uint8_t resident[7] = { 1, 1, 1, 1, 1, 1, 1 };
+		r.resident = resident;
+		r.resident_count = 7;
+		if (p_budget) { r.splat_budget = 10; }
+		else { resident[p_intermediate ? 1 : 4] = 0; }
+		if (p_intermediate) { resident[4] = 0; }
+		auto cut = history.select(data, r);
+		CHECK(cut.status == CutHistory::COMPLETE);
+		CHECK(cut.fade_groups == 0);
+		CHECK(cut.selected_splats == (p_intermediate ? 2u : 10u));
+		float start[7];
+		cut_weights(history, cut, start);
+		CHECK(start[p_intermediate ? 0 : 1] == 1.0f);
+		CHECK(start[3] == 0.0f);
+		CHECK(start[4] == 0.0f);
+		CHECK(start[5] == (p_intermediate ? 0.0f : 1.0f));
+		CHECK(start[6] == (p_intermediate ? 0.0f : 1.0f));
+		if (p_budget) { r.splat_budget = 100; }
+		else { resident[p_intermediate ? 1 : 4] = 1; }
+		if (p_tight) { r.splat_budget = 16; }
+		cut = history.select(data, r);
+		CHECK(cut.status == CutHistory::COMPLETE);
+		CHECK(cut.fade_snapped == (p_tight ? 1u : 0u));
+		CHECK(cut.fade_groups == (p_tight ? 0u : 1u));
+		float w[7];
+		cut_weights(history, cut, w);
+		CHECK(covered_once_to_twice(w));
+		if (p_intermediate) {
+			CHECK(w[0] == 1.0f);
+			CHECK(w[1] == 0.125f);
+			resident[4] = 1;
+			cut = history.select(data, r);
+			cut_weights(history, cut, w);
+			CHECK(cut.fade_groups == 1);
+			CHECK(w[0] == 1.0f);
+			CHECK(w[1] == 0.0f);
+		}
+		return w[3];
+	};
+	CHECK(first(23.99, 1, 16, false, false, false) == 0.125f);
+	CHECK(first(24, 1, 16, false, false, false) == 0.125f); // Far edge exactly 4 px.
+	CHECK(first(24.01, 1, 16, false, false, false) > 0.125f);
+	CHECK(first(30, 4, 16, false, false, false) == 0.125f); // Far edge at the upper band limit.
+	CHECK(first(48, 1, 16, false, false, false) == 0.25f);
+	CHECK(first(48, 1, 16, true, false, false) == 0.125f); // Only the budget changed.
+	CHECK(first(48, 1, 16, false, true, false) == 0.25f); // Still part of the ordinary root fade.
+	CHECK(first(48, 1, 16, false, false, true) == 1.0f); // No headroom, real snap.
+	CHECK(first(48, 1, 3, false, false, false) == doctest::Approx(2.0 / 3.0));
+	data.nodes.write[1].topology.radius = 20.0f; // Camera inside the bounding sphere.
+	CHECK(first(48, 1, 16, false, false, false) == 0.125f);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] delayed detail keeps cover through the last step near the maximum rate") {
+	using namespace gs_hlod_runtime;
+	GaussianSplatHlodRuntimeData data;
+	parented_tree(data);
+	data.nodes.write[1].topology.flags = gs_hlod::NODE_KIND_MERGED;
+	data.nodes.write[1].topology.radius = 2.0f;
+	CutHistory history;
+	if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+	for (bool change_length : { false, true }) {
+		history.invalidate();
+		auto r = request();
+		r.fade_frames = 16;
+		// Rate ~3.99 would drop the fourth old weight without the sample delay. At 1.265625
+		// a direct caller shortening the duration still has a live group at age two.
+		r.focal_pixels = change_length ? 27.0 : 47.94;
+		uint8_t resident[7] = { 1, 1, 1, 1, 0, 1, 1 };
+		r.resident = resident;
+		r.resident_count = 7;
+		auto cut = history.select(data, r);
+		float w[7];
+		cut_weights(history, cut, w);
+		CHECK(w[1] == 1.0f);
+		CHECK(w[3] == 0.0f);
+		resident[4] = 1;
+		for (int step = 1; step <= 5; ++step) {
+			if (change_length && step == 2) { r.fade_frames = 4; }
+			const float old = w[1], fine = w[3];
+			cut = history.select(data, r);
+			cut_weights(history, cut, w);
+			CHECK(covered_once_to_twice(w));
+			CHECK(w[1] <= old);
+			CHECK(w[3] >= fine);
+			CHECK(w[4] == w[3]);
+			CHECK(MAX(w[1], w[3]) == 1.0f);
+			if (change_length && step == 2) {
+				CHECK(cut.fade_groups == 1);
+				CHECK(w[1] == 1.0f); // Four selections clamp the rate to one, with no delay.
+				CHECK(w[3] == 1.0f);
+			}
+			if (!change_length) {
+				if (step == 4) {
+					CHECK(w[1] > 0.25f);
+					CHECK(w[1] < 0.26f);
+					CHECK(cut.fade_extra_splats == 2);
+				}
+				CHECK(old - w[1] <= 0.5f);
+				CHECK(w[3] - fine <= 0.5f);
+			}
+		}
+		CHECK(w[1] == 0.0f);
+		CHECK(w[3] == 1.0f);
+	}
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] temporal fade blends a budget-driven switch over fade_frames selections (S6b)") {
 	GaussianSplatHlodRuntimeData data;
 	parented_tree(data);

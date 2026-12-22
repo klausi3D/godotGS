@@ -172,6 +172,12 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
         stages=("compute",),
         issue_ids=("#1267", "#1318", "#1324"),
         variants=(
+            *(Variant(f"hlod_{mode}_{storage}_identity_order", _merge_defines(
+                TILE_COMMON_DEFINES, TILE_SORT_TIE_DEFINES, TILE_DIAGNOSTICS_OFF,
+                ("GS_DISPATCH_LOCAL_SIZE_X=256", "GS_HLOD_RELATIVE_PAYLOAD=1", "GS_TILE_IDENTITY_ORDER=1",
+                 f"GS_TILE_GLOBAL_SORT_{mode.upper()}_PASS=1"),
+                ("USE_QUANTIZED_GAUSSIANS=1",) if storage == "quantized" else ()), ("#1180",))
+                for mode in ("count", "emit") for storage in ("raw", "quantized")),
             *(Variant(f"game_{mode}_{storage}_{name}", _merge_defines(
                 TILE_COMMON_DEFINES, TILE_SORT_TIE_DEFINES, TILE_DIAGNOSTICS_OFF, GAME_TEST_COMMON, fault,
                 ("GS_DISPATCH_LOCAL_SIZE_X=256", "GS_HLOD_RELATIVE_PAYLOAD=1", f"GS_TILE_GLOBAL_SORT_{mode.upper()}_PASS=1"),
@@ -183,6 +189,12 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
                 ("USE_QUANTIZED_GAUSSIANS=1",) if storage == "quantized" else (),
                 ("GS_RECORD_LOSS_CAPTURE=1",) if capture else ()), ("#1131",))
                 for mode in ("count", "emit") for storage in ("raw", "quantized") for capture in ("", "_capture")),
+            *(Variant(f"hlod_{mode}_{storage}_packed", _merge_defines(
+                TILE_COMMON_DEFINES, TILE_SORT_TIE_DEFINES, TILE_DIAGNOSTICS_OFF,
+                ("GS_DISPATCH_LOCAL_SIZE_X=256", "GS_HLOD_RELATIVE_PAYLOAD=1", "GS_PACKED_STAGE_DATA=1",
+                 f"GS_TILE_GLOBAL_SORT_{mode.upper()}_PASS=1"),
+                ("USE_QUANTIZED_GAUSSIANS=1",) if storage == "quantized" else ()), ("#1752",))
+                for mode in ("count", "emit") for storage in ("raw", "quantized")),
             *(Variant(f"hlod_{mode}_{storage}_address_control", _merge_defines(
                 TILE_COMMON_DEFINES, TILE_SORT_TIE_DEFINES, TILE_DIAGNOSTICS_OFF,
                 ("GS_DISPATCH_LOCAL_SIZE_X=256", "GS_HLOD_RELATIVE_PAYLOAD=1", f"GS_TILE_GLOBAL_SORT_{mode.upper()}_PASS=1",
@@ -433,6 +445,10 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
         stages=("compute",),
         issue_ids=("#1267", "#1318"),
         variants=(
+            Variant("pass4_identity_order", _merge_defines(TILE_GLOBAL_SORT_DEFINES,
+                    ("GS_TILE_PREFIX_PASS_4=1", "GS_PREFIX_LOCAL_SIZE=256", "GS_TILE_IDENTITY_ORDER=1")), ("#1180",)),
+            Variant("pass4_identity_order_controls", _merge_defines(TILE_GLOBAL_SORT_DEFINES,
+                    ("GS_TILE_PREFIX_PASS_4=1", "GS_PREFIX_LOCAL_SIZE=256", "GS_TILE_IDENTITY_ORDER=1", "GS_TESTS_ENABLED=1")), ("#1180",)),
             # The runtime compiles every prefix pass at GS_PREFIX_LOCAL_SIZE=256
             # (GaussianSplatting::kTilePrefixPassLocalSize, renderer/tile_prefix_scan_utils.h:14;
             # ShaderCompilationManager::compile_prefix_shaders() passes that constant for
@@ -483,6 +499,12 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
         stages=("vertex", "fragment"),
         issue_ids=("#1267", "#1318", "#1324"),
         variants=(
+            *(Variant(f"hlod_{layout}", _merge_defines(
+                TILE_COMMON_DEFINES, TILE_DIAGNOSTICS_OFF,
+                ("GS_TILE_GLOBAL_SORT=1", "GS_MAX_RASTER_SPLATS_PER_TILE=4096", "GS_SORT_KEY_BITS=64",
+                 "GS_HLOD_RELATIVE_PAYLOAD=1"),
+                ("GS_PACKED_STAGE_DATA=1",) if layout == "packed" else ()), ("#1752",))
+                for layout in ("full", "packed")),
             Variant(
                 "prod",
                 _merge_defines(
@@ -530,6 +552,12 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
         stages=("compute",),
         issue_ids=("#1267", "#1318", "#1324"),
         variants=(
+            *(Variant(f"hlod_{layout}", _merge_defines(
+                TILE_COMMON_DEFINES, TILE_DIAGNOSTICS_OFF,
+                ("GS_TILE_GLOBAL_SORT=1", "GS_MAX_RASTER_SPLATS_PER_TILE=4096", "GS_TILE_RASTER_COMPUTE=1",
+                 "GS_SORT_KEY_BITS=64", "GS_HLOD_RELATIVE_PAYLOAD=1"),
+                ("GS_PACKED_STAGE_DATA=1",) if layout == "packed" else ()), ("#1752",))
+                for layout in ("full", "packed")),
             Variant(
                 "prod",
                 _merge_defines(
@@ -764,6 +792,7 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
 # ASCII-only. Do not weaken this map to make a build pass.
 REQUIRED_VARIANT_DEFINES: dict[str, tuple[str, ...]] = {
     "modules/gaussian_splatting/shaders/tile_binning.glsl": (
+        "GS_TILE_IDENTITY_ORDER=1",
         "GS_SORT_KEY_BITS=32",        # 32-bit sort-key pack path (tile_binning.glsl:293)
         "GS_SORT_TIE_BITS=16",        # default 64-bit tie-break suffix (tile_binning.glsl:342)
         "USE_QUANTIZED_GAUSSIANS=1",  # quantized atlas buffer layout (tile_binning.glsl:89)
@@ -775,6 +804,7 @@ REQUIRED_VARIANT_DEFINES: dict[str, tuple[str, ...]] = {
         "USE_QUANTIZED_GAUSSIANS=1",  # quantized payload variant (GsSplatShadowCaster::payload_defines, #1593)
     ),
     "modules/gaussian_splatting/shaders/tile_prefix_scan.glsl": (
+        "GS_TILE_IDENTITY_ORDER=1",
         "GS_ENABLE_SUBGROUPS=1",      # subgroup extensions via _build_prefix_defines (platform_compat.glsl:18)
     ),
     "modules/gaussian_splatting/shaders/tile_rasterizer.glsl": (
@@ -1649,20 +1679,8 @@ ABI_CONTRACTS: tuple[ValidationContract, ...] = (
 )
 
 COUNTER_INIT_CONTRACTS: tuple[ValidationContract, ...] = (
-    ValidationContract(
-        key="gpu_culler_primary_counter_reset",
-        issue_id=ISSUE_COUNTER_INIT,
-        description="Primary frustum cull path performs explicit counter reset before dispatch.",
-        files=(
-            FilePatternSet(
-                path=MODULE_DIR / "interfaces" / "gpu_culler.cpp",
-                patterns=(
-                    r"Reset counters with an explicit host write so zero-visibility frames are",
-                    r"buffer_update\(counter_buffer, 0, sizeof\(zero_counters\), &zero_counters\);",
-                ),
-            ),
-        ),
-    ),
+    # The primary per-splat cull path and its counter reset were removed with GPUCuller::cull() (#1707); the instance
+    # path below is the only GPU frustum cull.
     ValidationContract(
         key="gpu_culler_instance_counter_reset",
         issue_id=ISSUE_COUNTER_INIT,

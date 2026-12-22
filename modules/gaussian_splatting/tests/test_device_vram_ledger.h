@@ -268,6 +268,42 @@ TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][RouteOwnedLedger] freed byte
     CHECK(ledger.peak_samples() == 0);
 }
 
+// #1709: the retiring bytes name the source that freed them, through merge, fold and expiry.
+TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][RouteOwnedLedger] retiring bytes are split by the source that freed them") {
+    using R = RouteOwnedLedger;
+    using F = gs_hlod_route_clock::DeviceFrame;
+    R ledger;
+    ledger.observe(R::BUNDLE, 1000, 0, F(10));
+    ledger.observe(R::TILE_BUFFERS, 90, 0, F(10));
+    CHECK(ledger.retiring_bytes(R::TILE_BUFFERS) == 0);
+    // Two reallocations of one source in one frame, the second while the first still retires, and a drop of another source.
+    ledger.observe(R::TILE_BUFFERS, 95, 90, F(11));
+    ledger.observe(R::TILE_BUFFERS, 100, 185, F(11));
+    ledger.observe(R::BUNDLE, 700, 0, F(11));
+    ledger.retire_bytes(7, F(12));
+    CHECK(ledger.retiring_bytes(R::TILE_BUFFERS) == 185);
+    CHECK(ledger.retiring_bytes(R::BUNDLE) == 300);
+    CHECK(ledger.retiring_bytes(R::SORT) == 0);
+    CHECK(ledger.retiring_bytes(R::SOURCE_COUNT) == 7); // No source names these.
+    CHECK(ledger.retiring_bytes() == 185 + 300 + 7);
+    // Expiry takes the frame's bytes from every source; the freed totals stay.
+    ledger.expire(F(14), 3);
+    CHECK(ledger.retiring_bytes(R::TILE_BUFFERS) == 0);
+    CHECK(ledger.retiring_bytes(R::BUNDLE) == 0);
+    CHECK(ledger.retiring_bytes() == 7);
+    CHECK(ledger.freed_bytes(R::TILE_BUFFERS) == 185);
+    CHECK(ledger.freed_bytes(R::BUNDLE) == 300);
+    // Folding a full table keeps each source's bytes apart.
+    R folded;
+    folded.observe(R::SORT, 100, 0, F(1));
+    for (uint32_t i = 0; i < R::kMaxRetireEntries + 4; ++i) {
+        folded.observe(R::SORT, 100, (i + 1) * 3, F(100 + i));
+        folded.retire_bytes(1, F(100 + i));
+    }
+    CHECK(folded.retiring_bytes(R::SORT) == (R::kMaxRetireEntries + 4) * 3);
+    CHECK(folded.retiring_bytes(R::SOURCE_COUNT) == R::kMaxRetireEntries + 4);
+}
+
 // PR-11a-3c4 (plan section 2.4): resize quantization and debounce, brake backoff, pool hysteresis.
 TEST_CASE("[GaussianSplatting][VRAMBudgetRegulator][HlodBudgetClasses] resize is quantized and debounced, brakes back off, the pool moves only past its band") {
     using namespace gs_hlod_budget;

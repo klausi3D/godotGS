@@ -17,7 +17,7 @@ inline uint32_t bits_for_count(uint64_t p_count) {
 }
 struct Layout {
 	uint32_t r = 0, c = 0, l = MIN_LOCAL_BITS;
-	bool fits() const { return 1u + r + c + l <= 32u; }
+	bool fits() const { return 1u + r + c + l <= 32u && l <= GS_INSTANCE_SORT_MAX_LOCAL_BITS; }
 	String refusal() const {
 		return fits() ? String() : vformat("splat_identity_instance_tie_overflow:R=%d,C=%d,L=%d", r, c, l);
 	}
@@ -27,6 +27,8 @@ inline Layout instance_layout(uint32_t p_registered_rows, uint32_t p_max_chunks,
 	layout.r = bits_for_count(uint64_t(p_registered_rows) + 1u); // ranks 1..rows; 0 is reserved.
 	layout.c = bits_for_count(p_max_chunks);
 	layout.l = MAX(MIN_LOCAL_BITS, bits_for_count(p_max_chunk_splats));
+	// A second chunk exists only behind a full first one, so C + L alone tells the shader L (min(C + L, 16)).
+	if (layout.c > 0) { layout.l = MAX(layout.l, GS_INSTANCE_SORT_MAX_LOCAL_BITS); }
 	return layout;
 }
 inline uint32_t world_local_bits(uint32_t p_max_node_splats) {
@@ -61,15 +63,15 @@ inline String world_refusal(uint32_t p_nodes, uint32_t p_max_node_splats) {
 	const uint32_t n = bits_for_count(p_nodes), l = world_local_bits(p_max_node_splats);
 	return 1u + n + l <= 32u ? String() : vformat("splat_identity_world_tie_overflow:N=%d,L=%d", n, l);
 }
-// Low six bits retain the instance flags. The local-width/singleton fields fit
+// Low six bits retain the instance flags. The asset-width (C+L)/singleton fields fit
 // below bit 14; the ordered prefix starts at C+L >= 14. No ABI stride change.
 inline uint32_t instance_sort_flags(uint32_t p_rank, const Layout &p_layout, bool p_single_chunk) {
 	if (!p_layout.fits()) { return 0; } // Refused rows are omitted before publication.
 	return 0x80000000u | (p_rank << (p_layout.c + p_layout.l)) |
-			(p_layout.l << GS_INSTANCE_SORT_LOCAL_SHIFT) | (p_single_chunk ? GS_INSTANCE_SORT_SINGLE_CHUNK : 0u);
+			((p_layout.c + p_layout.l) << GS_INSTANCE_SORT_ASSET_BITS_SHIFT) | (p_single_chunk ? GS_INSTANCE_SORT_SINGLE_CHUNK : 0u);
 }
 static_assert((GS_INSTANCE_SORT_PREFIX_MASK & (GS_INSTANCE_FLAG_SHADOW_PASS | GS_INSTANCE_TEST_OVERRIDE_BY_ADDRESS | GS_INSTANCE_TEST_HIDE_ONLY_IN_RASTER)) == 0, "Sort prefix overlaps instance flags");
-static_assert((31u << GS_INSTANCE_SORT_LOCAL_SHIFT) < (1u << MIN_LOCAL_BITS), "Local width overlaps sort prefix");
+static_assert((31u << GS_INSTANCE_SORT_ASSET_BITS_SHIFT) < (1u << MIN_LOCAL_BITS), "Asset width overlaps sort prefix");
 } // namespace gs_splat_identity
 
 #endif

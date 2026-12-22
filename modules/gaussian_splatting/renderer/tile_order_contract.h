@@ -9,6 +9,9 @@
 // from frame to frame. Pass 4 of tile_prefix_scan.glsl runs on the sorted arrays inside the overlap
 // sort's command list and orders every run of equal keys by global_idx. The raster order is then
 // (key, global_idx): total, and independent of the emit slots and of the sort's stability.
+// #1180: HLOD with 64-bit tile keys omits pre-sort. Its tie uses the logical depth-key identity,
+// and pass 4 compares the full identity, then atlas index and instance. World node IDs fold, so
+// the latter two fields are necessary; the compacted splat slot is never the last tie-breaker.
 
 #include <cstddef>
 #include <cstdint>
@@ -21,7 +24,8 @@
 namespace GaussianSplatting {
 
 // Longest run of equal keys pass 4 orders. With 64-bit keys and 16 tie bits a run needs 2^16
-// equal-depth splats per extra member, so 256 covers 2^24 visible splats. Longer runs are left as
+// equal-depth splats per extra member on the rank route; on the identity route gs_identity_tile_tie() spreads
+// the instances of one asset over the tie, and one instance adds at most 2^(index bits - 15) members. Longer runs are left as
 // the sort produced them and counted in key_overflow (tile_order_key_overflow), never truncated.
 static constexpr uint32_t kTileOrderRunCap = 256u;
 
@@ -35,7 +39,7 @@ struct TileOrderStatsGPU {
 	uint32_t equal_depth_pairs = 0; // tile_equal_depth_adjacent_pairs: adjacent records with equal (tile, depth)
 	uint32_t truncated_tie_equal = 0; // test mode TIE_TRUNCATED_16 only
 	uint32_t passes = 0; // dispatches of pass 4
-	uint32_t reserved = 0;
+	uint32_t longest_run = 0; // cumulative maximum run length, counted up to run cap + 1 (0: no run)
 };
 static_assert(sizeof(TileOrderStatsGPU) == 32, "TileOrderStatsGPU must match the 32-byte OrderStats SSBO");
 static_assert(offsetof(TileOrderStatsGPU, key_overflow) == 8, "key_overflow is the third OrderStats word");
@@ -86,6 +90,8 @@ inline std::atomic<uint32_t> run_cap_override{ 0u };
 // is counted in refused_stats_allocations (the applied-proof).
 inline std::atomic<bool> refuse_stats_allocation{ false };
 inline std::atomic<uint32_t> refused_stats_allocations{ 0u };
+// Failure injection: the overlap sort runs without its total-order pass.
+inline std::atomic<bool> refuse_order_pass{ false };
 
 inline uint32_t shader_variant() { return uint32_t(permute_emit_order.load()); }
 inline String binning_shader_defines() {
@@ -96,6 +102,7 @@ inline void reset() {
 	order_test_mode.store(GaussianSplatting::TILE_ORDER_TEST_MODE_PRODUCTION);
 	run_cap_override.store(0u);
 	refuse_stats_allocation.store(false);
+	refuse_order_pass.store(false);
 }
 } // namespace GSTileOrderTestControl
 #endif

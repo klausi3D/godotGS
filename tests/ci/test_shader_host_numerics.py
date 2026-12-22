@@ -455,6 +455,116 @@ class PayloadScreenCentreIsExact(unittest.TestCase):
                     self.assertAlmostEqual(got, want, delta=want / 32.0)
 
 
+class HlodReceiverGrid(unittest.TestCase):
+    """Run the shader's bounds and fallback decisions in both physical layouts."""
+
+    @staticmethod
+    def _program(defines):
+        program = glsl.load(TILE_PROJECTION_COMMON, {**defines, "GS_HLOD_RELATIVE_PAYLOAD": "1"})
+
+        # Supply only the two GLSL builtins missing from the host evaluator.
+        def smoothstep(a, b, x):
+            u = min(max((x - a) / (b - a), 0.0), 1.0)
+            return u * u * (3.0 - 2.0 * u)
+
+        program.namespace["findMSB"] = lambda x: int(x).bit_length() - 1
+        program.namespace["smoothstep"] = smoothstep
+        return program
+
+    def test_limit_is_independent_of_physical_high_water(self):
+        for label, defines, host in PAYLOAD_LAYOUTS:
+            program = self._program(defines)
+            slots = program.fn("gs_shadow_grid_capacity")
+            for v in (0, 1, 2, 3, 5, 15, 16, 17, 32767, 32768, 32769, 65535, 65536, 65537,
+                      127276, 131071, 131072, 131073, 5000000, (1 << 28) - 1, 1 << 28, (1 << 32) - 1):
+                logical = 1 << max(0, v - 1).bit_length()
+                expected = min(8192, max(0, (logical - v - 1) * 9 // 7)) if 1 < v < (1 << 28) else 0
+                with self.subTest(layout=label, visible=v):
+                    for physical in (min(logical, 0xFFFFFFFF), 0xFFFFFFFF):
+                        count = int(slots(glsl.U32(v), glsl.U32(physical)))
+                        self.assertEqual(count, expected)
+                        if count:
+                            self.assertLessEqual(7 * count, (logical - v - 1) * _host_payload_words(host))
+                    self.assertEqual(int(slots(glsl.U32(v), glsl.U32(v))), 0)
+
+    def test_rollover_exhaustion_and_wrong_owner(self):
+        for label, defines, _ in PAYLOAD_LAYOUTS:
+            program = self._program(defines)
+            weight = program.fn("gs_shadow_grid_weight")
+            valid = program.fn("gs_shadow_grid_match")
+            u = glsl.U32
+            with self.subTest(layout=label):
+                self.assertEqual(weight(u(65536), u(0), u(0)), 0.0)
+                self.assertLess(weight(u(65537), u(8192), u(1)), 0.001)
+                self.assertAlmostEqual(weight(u(65536 + 512), u(8192), u(1)), 0.5)
+                self.assertEqual(weight(u(90000), u(8192), u(6144)), 1.0)
+                self.assertAlmostEqual(weight(u(90000), u(8192), u(7168)), 0.5)
+                for demand in (8192, 8193, 0xFFFFFFFF):
+                    self.assertEqual(weight(u(90000), u(8192), u(demand)), 0.0)
+                tag = u((41000 << 4) | 15)
+                self.assertTrue(valid(u(41000), u(10), u(12), u(11), tag))
+                self.assertFalse(valid(u(40999), u(10), u(12), u(11), tag))
+                self.assertFalse(valid(u(41000), u(11), u(12), u(11), tag))
+                self.assertFalse(valid(u(41000), u(12), u(12), u(13), tag))
+
+    def test_grid_flag_cannot_change_normal_opacity_index_or_conic(self):
+        for label, defines, _ in PAYLOAD_LAYOUTS:
+            program = self._program(defines)
+            payload = program.struct("ProjectedGaussian")()
+            vec2, vec3, u = program.namespace["vec2"], program.namespace["vec3"], glsl.U32
+            program.fn("gs_pack_projected_gaussian")(
+                payload, vec2(0.5, 0.125), 12.5, 0.75, vec3(3.0, 0.5, 1.0), vec3(0.0, 0.6, 0.8),
+                vec3(0.125, -0.06247, 0.5), u(4321))
+            unpack = program.fn("gs_unpack_projected_gaussian")
+            before = unpack(payload, None, None, None, None, None, None, None)
+            flag = int(program.namespace["GS_GRID_FLAG_WORD"])
+            with self.subTest(layout=label):
+                self.assertEqual(flag, len(payload.data) - 2)
+                self.assertEqual(int(payload.data[flag]) >> 24, 0)
+                payload.data[flag] |= program.namespace["GS_GRID_FLAG"]
+                payload.data[2] = u(8191)
+                after = unpack(payload, None, None, None, None, None, None, None)
+                self.assertEqual(int(payload.data[flag]) >> 24, 1)
+                self.assertEqual(after[1].c, before[1].c)
+                self.assertEqual(after[2:4], before[2:4])
+                self.assertEqual(after[5].c, before[5].c)
+                self.assertEqual(after[6].c, before[6].c)
+                self.assertEqual(int(after[7]), 4321)
+
+    def test_one_receiver_approaches_both_edges_of_each_capacity_band_smoothly(self):
+        for label, defines, _ in PAYLOAD_LAYOUTS:
+            program = self._program(defines)
+            weight = program.fn("gs_shadow_grid_weight")
+            slots = program.fn("gs_shadow_grid_capacity")
+            u = glsl.U32
+            for exponent in (15, 16, 20, 27):
+                top = 1 << exponent
+                with self.subTest(layout=label, limit=top):
+                    for delta in (-1026, -514, -3, -2, -1, 0, 1, 2, 3, 512, 1024):
+                        visible = u(top + delta)
+                        capacity = slots(visible, u(0xFFFFFFFF))
+                        x = max(0.0, delta if delta >= 0 else -delta - 2) / 1024.0
+                        expected = x * x * (3.0 - 2.0 * x)
+                        self.assertAlmostEqual(weight(visible, capacity, u(1)), expected, places=8)
+
+    def test_endpoint_clamping_cannot_change_signed_or_overrange_shading(self):
+        for label, defines, _ in PAYLOAD_LAYOUTS:
+            program = self._program(defines)
+            eligible = program.fn("gs_shadow_grid_endpoints")
+            vec3 = program.namespace["vec3"]
+            limits = (65024.0, 65024.0, 64512.0)
+            ordinary = vec3(0.5, 1.0, 4.0)
+            with self.subTest(layout=label):
+                self.assertTrue(eligible(vec3(0.0), vec3(*limits)))
+                self.assertTrue(eligible(ordinary, ordinary))
+                for channel in range(3):
+                    for bad in (-0.5, limits[channel] + 1.0, float("inf"), float("nan")):
+                        values = [0.5, 1.0, 4.0]
+                        values[channel] = bad
+                        self.assertFalse(eligible(ordinary, vec3(*values)))
+                        self.assertFalse(eligible(vec3(*values), ordinary))
+
+
 COMPUTE_DIR = ROOT / "modules" / "gaussian_splatting" / "compute"
 CAMERA_RELATIVE = INCLUDES_DIR / "gs_camera_relative.glsl"
 INSTANCE_LAYOUT = INCLUDES_DIR / "gs_instance_layout.glsl"
@@ -1570,6 +1680,73 @@ class StableSplatIdentityTests(unittest.TestCase):
         other = self.evaluate(forced=True, tests_enabled=False, atlas=19461)
         self.assertEqual((first[0], first[2]), (other[0], other[2]))
 
+    def tile_tie(self):
+        shared = (INCLUDES_DIR / "gs_splat_identity.glsl").read_text(encoding="utf-8")
+        tie = glsl.GlslProgram(shared, defines={"GS_HLOD_RELATIVE_PAYLOAD": "1"}).fn("gs_identity_tile_tie")
+
+        uvec2 = glsl.GlslProgram("").namespace["uvec2"]
+
+        def call(rank, index, asset_bits, index_bits, tie_bits=16, placement=None):
+            # Placements as ObjectDB hands them out: a running validator above a 24-bit slot.
+            placement = ((rank + 4000) << 24 | (rank * 7 % 977)) if placement is None else placement
+            identity = 0x80000000 | (rank << asset_bits) | index
+            return int(tie(glsl.U32(identity), uvec2(placement & 0xffffffff, placement >> 32),
+                           *(glsl.U32(v) for v in (asset_bits, index_bits, tie_bits))))
+        return tie, call
+
+    def test_tile_tie_never_falls_within_one_instance(self):
+        # #792: at equal depth the lower index of one object is in front, for every rank, asset size and tie width.
+        _, tie = self.tile_tie()
+        for index_bits, asset_bits in ((1, 14), (8, 14), (14, 14), (15, 22), (16, 16), (17, 17), (20, 20), (22, 22)):
+            last = (1 << index_bits) - 1
+            edges = {0, last}
+            for bit in range(index_bits):
+                edges.update(v for v in ((1 << bit) - 1, 1 << bit, last - (1 << bit)) if 0 <= v <= last)
+            for rank in (1, 2, 3, 127, 128, 129, (1 << min(31 - asset_bits, 16)) - 1):
+                for tie_bits in (16, 15, 12):
+                    ties = [tie(rank, index, asset_bits, index_bits, tie_bits) for index in sorted(edges)]
+                    self.assertEqual(ties, sorted(ties), (index_bits, asset_bits, rank, tie_bits))
+                    self.assertLess(ties[-1], 1 << tie_bits)
+        # Up to 2^15 splats the tie alone separates them; above, at most 2^(index_bits - 15) neighbours share one.
+        self.assertEqual(len({tie(9, index, 14, 10) for index in range(1024)}), 1024)
+        shared = [tie(9, index, 18, 18) for index in range(4096)]
+        self.assertEqual(max(shared.count(value) for value in set(shared)), 8)
+
+    def test_tile_tie_keeps_many_instances_under_the_run_cap(self):
+        _, tie = self.tile_tie()
+        # One splat of every instance at one depth. The asset width of another, larger asset must not matter.
+        for index_bits, asset_bits, instances, longest in ((2, 14, 1100, 3), (12, 14, 1100, 3), (12, 18, 4096, 4),
+                                                           (14, 14, 30000, 8)):
+            counts = {}
+            for rank in range(1, instances + 1):
+                value = tie(rank, 3, asset_bits, index_bits)
+                counts[value] = counts.get(value, 0) + 1
+            self.assertLessEqual(max(counts.values()), longest, (index_bits, instances))
+            self.assertLessEqual(longest, 256)
+            self.assertEqual(tie(5, 3, asset_bits, index_bits), tie(5, 3, 20, index_bits))
+
+    def test_tile_tie_of_an_instance_ignores_its_rank(self):
+        # Codex on #1751: ranks are renumbered when another instance leaves. Two instances keep their order, because
+        # each tie comes from the instance's own placement.
+        _, tie = self.tile_tie()
+        a, b = (5001 << 24) | 17, (5002 << 24) | 18
+        for index_bits in (8, 14, 17):
+            for ranks in ((127, 128), (126, 127), (1, 2), (300, 301)):
+                pair = (tie(ranks[0], 7, 17, index_bits, placement=a), tie(ranks[1], 9, 17, index_bits, placement=b))
+                self.assertEqual(pair, (tie(1, 7, 17, index_bits, placement=a), tie(2, 9, 17, index_bits, placement=b)))
+
+    def test_tile_tie_leaves_world_keys_alone_and_is_wired(self):
+        tie, _ = self.tile_tie()
+        uvec2 = glsl.GlslProgram("").namespace["uvec2"]
+        for key in (0, 1029, (7 << 14) | 1029, 0x7fffffff):
+            self.assertEqual(int(tie(glsl.U32(key), uvec2(0, 0), *(glsl.U32(v) for v in (0, 0, 16)))), key)
+        binning = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        self.assertIn("gs_identity_tile_tie(depth_identity.keys[splat_ref_idx].x, instance.placement_key,", binning)
+        self.assertIn("(instance.ids.y & GS_INSTANCE_SORT_ASSET_BITS_MASK) >> GS_INSTANCE_SORT_ASSET_BITS_SHIFT,", binning)
+        self.assertIn("selected_node.reserved_node_z >> GS_CHUNK_INDEX_BITS_SHIFT, uint(GS_SORT_TIE_BITS)", binning)
+        publisher = (ROOT / "modules/gaussian_splatting/renderer/resident_instance_contract_publisher.cpp").read_text(encoding="utf-8")
+        self.assertIn("(index_bits << GS_CHUNK_INDEX_BITS_SHIFT)", publisher)
+
     def test_identity_is_wired_to_baked_node_local_index_and_registration_layout(self):
         depth = (ROOT / "modules/gaussian_splatting/compute/depth_compute.glsl").read_text()
         binning = (SHADERS_DIR / "tile_binning.glsl").read_text()
@@ -1656,6 +1833,76 @@ class StableSplatIdentityTests(unittest.TestCase):
         self.assertIn("test_address_identity_enabled != force_address", tile)
         self.assertIn("#ifdef TESTS_ENABLED", control)
         self.assertIn("force_address_keying{ false }", control)
+
+
+class PerspectiveFocalNumerics(unittest.TestCase):
+    """#1745: a perspective view is refused for a focal length below one pixel, never for a narrow angle."""
+
+    TILE_SIZE = 16.0
+
+    @staticmethod
+    def condition_before(source, start, marker):
+        """The `if` condition whose block reaches `marker` first after `start`; comments and layout do not matter."""
+        code = re.sub(r"//[^\n]*|/\*.*?\*/", " ", source, flags=re.DOTALL)
+        code = code[code.index(start):]
+        opening = code.rindex("if (", 0, code.index(marker)) + len("if ")
+        depth = 0
+        for end in range(opening, len(code)):
+            depth += {"(": 1, ")": -1}.get(code[end], 0)
+            if depth == 0:
+                return " ".join(code[opening + 1:end].split())
+        raise AssertionError("unbalanced condition before " + marker)
+
+    @classmethod
+    def setUpClass(cls):
+        # Run the two production conditions themselves, so that any new limit in them is executed here.
+        shader = (SHADERS_DIR / "tile_binning.glsl").read_text(encoding="utf-8")
+        refusal = cls.condition_before(shader[shader.index("vec3 project_gaussian_2d("):],
+                                       "} else if", "GS_DEBUG_INCREMENT(focal_length_reject)")
+        cls.rejects = staticmethod(glsl.GlslProgram(
+            "bool rejects(float focal_x_abs, float focal_y_abs, vec2 viewport) { return "
+            + refusal.replace("params.viewport_size", "viewport") + "; }").fn("rejects"))
+        host = (SHADERS_DIR.parent / "renderer" / "tile_render_stages.cpp").read_text(encoding="utf-8")
+        warning = cls.condition_before(host, "const float focal_x_abs", "WARN_PRINT_ONCE(")
+        for cpp, shader_name in (("projection_gpu.columns[2][3]", "w_row"), ("params.viewport_size[0]", "viewport.x"),
+                                 ("params.viewport_size[1]", "viewport.y"), ("owner.get_tile_size()", "tile_size"),
+                                 ("Math::is_nan", "isnan"), ("Math::is_inf", "isinf"), ("Math::abs", "abs"),
+                                 ("MIN(", "min(")):
+            warning = warning.replace(cpp, shader_name)
+        warning = re.sub(r"(\d\.\d+)f", r"\1", warning)
+        cls.warns = staticmethod(glsl.GlslProgram(
+            "bool warns(float focal_x_abs, float focal_y_abs, vec2 viewport, float w_row, float tile_size) { return "
+            + warning + "; }").fn("warns"))
+
+    def check(self, x, y, width, height, refused):
+        viewport = glsl.Vec((float(width), float(height)))
+        self.assertEqual(bool(self.rejects(x, y, viewport)), refused)
+        # Every refused view is reported, except one smaller than a tile; a light view (w row 0) never is.
+        self.assertEqual(bool(self.warns(x, y, viewport, -1.0, self.TILE_SIZE)),
+                         refused and min(width, height) >= self.TILE_SIZE)
+        self.assertFalse(self.warns(x, y, viewport, 0.0, self.TILE_SIZE))
+
+    def test_only_a_focal_length_below_one_pixel_is_refused(self):
+        refused = []
+        for width, height in ((1, 1), (2, 2), (128, 128), (360, 640), (640, 360), (1920, 1080)):
+            for fov in (179, 178, 120, 75, 60, 28.5, 27.5, 20, 10, 5, 2, 1):
+                # KEEP_HEIGHT: fx = fy = height / (2*tan(fov/2)). Below 1 px the picture is
+                # refused: 128 px high from 178.21 degrees, 1080 px high from 179.89 degrees.
+                focal = height / (2 * math.tan(math.radians(fov) / 2))
+                with self.subTest(viewport=(width, height), fov=fov):
+                    self.check(focal, focal, width, height, focal < 1.0)
+                    self.check(focal, focal, height, width, focal < 1.0)  # KEEP_WIDTH
+                if focal < 1.0:
+                    refused.append((height, fov))
+        # The formula must put cases on both sides of the limit, or the sweep proves nothing about it.
+        self.assertIn((128, 179), refused)
+        self.assertNotIn((128, 178), refused)
+
+    def test_invalid_focals_are_refused_on_either_axis(self):
+        for invalid in (0.0, math.nan, math.inf):
+            with self.subTest(focal=invalid):
+                self.check(invalid, 100.0, 128, 128, True)
+                self.check(100.0, invalid, 128, 128, True)
 
 
 if __name__ == "__main__":

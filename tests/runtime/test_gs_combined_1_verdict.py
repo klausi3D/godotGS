@@ -72,6 +72,7 @@ def _frame(i: int, variant: str) -> dict:
         "ledger_bytes": 1_000_000,
         "device_allocated_bytes": 1_510_000,  # 500,000 of it is Godot's own (device_baseline)
         "ledger_budget_bytes": 2_000_000,
+        "hlod_route_retiring_bytes": 0,
         "silent_truncation_frames": 0,
         "sort_dispatches_frame": 1,
         "sort_dispatch_frame": 1000 + i - 1,
@@ -444,7 +445,8 @@ class PerAssertionTests(unittest.TestCase):
                ("value", lambda f: f["stats"].__setitem__("ledger_budget_bytes", 10)),
                ("value", lambda f: f["stats"].__setitem__("silent_truncation_frames", 1)),
                ("missing", lambda f: f["stats"].pop("ledger_bytes")),
-               ("missing", lambda f: f["stats"].pop("silent_truncation_frames"))],
+               ("missing", lambda f: f["stats"].pop("silent_truncation_frames")),
+               ("missing", lambda f: f["stats"].pop("hlod_route_retiring_bytes"))],
     }
 
     def test_each_case_turns_the_assertion_red(self):
@@ -539,7 +541,7 @@ class PerAssertionTests(unittest.TestCase):
 class DeviceBaselineTests(unittest.TestCase):
     """B1 (owner decision 2026-12-14): the ledger against the device bytes less Godot's own, measured without splats."""
 
-    def _b1(self, baseline=None, device=None, ledger=None, drop=()):
+    def _b1(self, baseline=None, device=None, ledger=None, drop=(), retiring=None):
         record = passing_record()
         record["device_baseline"].update(baseline or {})
         for key in drop:
@@ -547,6 +549,8 @@ class DeviceBaselineTests(unittest.TestCase):
         for frame in record["frames"]:
             if device is not None:
                 frame["stats"]["device_allocated_bytes"] = device
+            if retiring is not None:
+                frame["stats"]["hlod_route_retiring_bytes"] = retiring
             if ledger is not None:
                 frame["stats"]["ledger_bytes"] = ledger
                 frame["stats"]["ledger_budget_bytes"] = 2 * ledger
@@ -631,6 +635,37 @@ class DeviceBaselineTests(unittest.TestCase):
         # so an inflation as large as the unexplained bytes (#1697: 12,000,000 B) would hide them.
         state, _row = self._b1({"buffer_bytes": 18_468_000 + 12_000_000}, device=230_717_424, ledger=200_246_640)
         self.assertEqual(state, "live-pass")
+
+    # #1709: retiring bytes are freed and not yet destroyed; the device may hold none to all of them.
+    def test_retiring_bytes_the_device_still_holds_are_explained(self):
+        # GS-COMBINED-1 B, master 85c49517de2, frame 0: two overlap growths in one frame retired 191,793,688 B.
+        numbers = {"baseline": {"buffer_bytes": 18_468_000}, "device": 410_538_724, "ledger": 200_274_508}
+        self.assertEqual(self._b1(**numbers)[1]["codes"], ["value:ledger_vs_device"])
+        self.assertEqual(self._b1(retiring=191_793_688, **numbers)[1]["codes"], [])
+
+    def test_retiring_bytes_the_device_already_destroyed_are_explained(self):
+        # Frame 2 of the same run: the device has destroyed them, the route still counts them for one frame.
+        numbers = {"baseline": {"buffer_bytes": 18_468_000}, "device": 218_745_036, "ledger": 200_274_508}
+        self.assertEqual(self._b1(retiring=191_793_688, **numbers)[1]["codes"], [])
+
+    def test_bytes_beyond_the_retiring_ones_stay_unexplained(self):
+        # The counter-test: one byte past the band at either end is red, with the tolerance unchanged.
+        numbers = {"baseline": {"buffer_bytes": 18_468_000}, "ledger": 200_274_508, "retiring": 191_793_688}
+        # The tolerance is 2 % of the measured share: the band ends where share (1 - t) = ledger + retiring and share (1 + t) = ledger.
+        high = 18_468_000 + int((200_274_508 + 191_793_688) / (1 - V.B1_LEDGER_TOLERANCE))
+        low = 18_468_000 + int(200_274_508 / (1 + V.B1_LEDGER_TOLERANCE))
+        self.assertEqual(self._b1(device=high - 1000, **numbers)[1]["codes"], [])
+        self.assertEqual(self._b1(device=high + 1000, **numbers)[1]["codes"], ["value:ledger_vs_device"])
+        self.assertEqual(self._b1(device=low + 1000, **numbers)[1]["codes"], [])
+        self.assertEqual(self._b1(device=low - 1000, **numbers)[1]["codes"], ["value:ledger_vs_device"])
+
+    def test_a_missing_retiring_count_is_never_read_as_zero(self):
+        record = passing_record()
+        for frame in record["frames"]:
+            frame["stats"].pop("hlod_route_retiring_bytes")
+        states, v = _states(record)
+        self.assertEqual(states["B1"], "live-fail")
+        self.assertIn("missing:hlod_route_retiring_bytes", v["assertions"]["B1"]["codes"])
 
 
 class CoverageTests(unittest.TestCase):
@@ -1044,6 +1079,55 @@ class ExpectationsLoaderTests(unittest.TestCase):
         states, v = _states(passing_record("B"), readded)
         self.assertEqual(states["S2"], "stale-block")
         self.assertIn("S2", v["stale_blocks"])
+
+    def test_s4_is_live_in_variant_b(self):
+        loaded = V.load_expectations(json.loads(EXPECTATIONS_PATH.read_text(encoding="utf-8")))
+        self.assertEqual(loaded["A"]["S4"]["issue"], "#788")
+        record = passing_record("B")
+        setup = V.SHADOW_SETUPS["S4"]
+        roi = record["frames"][5]["shadow_rois"][setup]
+        # A power-of-two denominator preserves the exact boundary and its next float.
+        roi.update(shadow_luma=0.3, control_luma=0.5)
+        states, v = _states(record, loaded)
+        self.assertEqual(states["S4"], "live-pass")
+        self.assertNotIn("S4", v["stale_blocks"])
+        self.assertNotIn("S4", loaded["B"])
+
+        readded = copy.deepcopy(loaded)
+        readded["B"]["S4"] = {"issue": "#1095", "reason": "splat object casts no shadow onto the splat world",
+                              "expected_failures": ["value:shadow_ratio>0.6"]}
+        states, v = _states(record, readded)
+        self.assertEqual(states["S4"], "stale-block")
+        self.assertIn("S4", v["stale_blocks"])
+
+        for value, code in ((math.nextafter(0.3, 1.0), "value:shadow_ratio>0.6"),
+                            (None, f"missing:shadow_roi:{setup}")):
+            with self.subTest(code=code):
+                if value is None:
+                    del roi["shadow_luma"]
+                else:
+                    roi["shadow_luma"] = value
+                states, v = _states(record, loaded)
+                self.assertEqual(states["S4"], "live-fail")
+                self.assertIn("S4", v["regressions"])
+                self.assertEqual(v["assertions"]["S4"]["codes"], [code])
+                self.assertEqual(v["assertions"]["S4"]["failing_frames"], 1)
+
+    def test_a4_card_showing_through_world_is_a_live_regression_in_variant_b(self):
+        data = json.loads(EXPECTATIONS_PATH.read_text(encoding="utf-8"))
+        loaded = V.load_expectations(data)
+        notes = V.load_notes(data)
+        record = passing_record("B")
+        self.assertEqual(V.verdict(record, loaded, CLEAN_LOG, notes)["assertions"]["A4"]["state"], "live-pass")
+        # One early probe sees the card where its CPU reference puts the fence in front.
+        probe = record["frames"][0]["a4_probes"][0]
+        self.assertEqual(probe["cpu_front"], "world")
+        probe["pixel"] = list(probe["object_ref"])
+        v = V.verdict(record, loaded, CLEAN_LOG, notes)
+        self.assertEqual(v["assertions"]["A4"]["state"], "live-fail")
+        self.assertIn("A4", v["regressions"])
+        self.assertEqual(v["assertions"]["A4"]["codes"], ["value:a4_world_front_mismatch"])
+        self.assertEqual(v["assertions"]["A4"]["failing_frames"], 1)
 
 
 class ControlTests(unittest.TestCase):

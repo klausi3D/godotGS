@@ -4,7 +4,6 @@
 #include "gs_test_route_render.h"
 #include "../renderer/gaussian_splat_renderer.h"
 #include "../renderer/render_debug_state_orchestrator.h"
-#include "../renderer/gpu_memory_stream.h"
 #include "../renderer/gpu_sorter.h"
 #include "../renderer/tile_renderer.h"
 #include "../core/gaussian_data.h"
@@ -26,15 +25,12 @@
 
 // Compile-time validation of structure sizes and alignments
 static_assert(sizeof(Gaussian) == 144, "Gaussian struct size should be 144 bytes for GPU alignment");
-static_assert(sizeof(GaussianMemoryStream::StreamBuffer) > 0, "StreamBuffer should be defined");
 // Note: Gaussian struct size is 16-byte aligned (144 bytes) but alignof may differ
 // depending on largest member alignment. GPU layout uses PackedGaussian with explicit alignas(16).
 static_assert(sizeof(Gaussian) % 16 == 0, "Gaussian struct size should be 16-byte aligned for GPU");
 
 // Verify class hierarchy
 static_assert(std::is_base_of<RefCounted, GaussianSplatRenderer>::value, "GaussianSplatRenderer should inherit from RefCounted");
-static_assert(std::is_base_of<RefCounted, GaussianMemoryStream>::value, "GaussianMemoryStream should inherit from RefCounted");
-static_assert(std::is_base_of<RefCounted, StreamingPipeline>::value, "StreamingPipeline should inherit from RefCounted");
 static_assert(std::is_base_of<RefCounted, IGPUSorter>::value, "IGPUSorter should inherit from RefCounted");
 
 TEST_SUITE("[Gaussian Splatting Integration]") {
@@ -233,14 +229,6 @@ TEST_SUITE("[Gaussian Splatting Integration]") {
         Ref<::GaussianData> data;
         data.instantiate();
         CHECK(data.is_valid());
-
-        Ref<GaussianMemoryStream> stream;
-        stream.instantiate();
-        CHECK(stream.is_valid());
-
-        Ref<StreamingPipeline> pipeline;
-        pipeline.instantiate();
-        CHECK(pipeline.is_valid());
 
         GaussianSplatManager *manager = memnew(GaussianSplatManager);
         CHECK(manager != nullptr);
@@ -499,7 +487,7 @@ TEST_SUITE("[Gaussian Splatting Integration]") {
     // acquire_dynamic_asset/release_dynamic_asset for resource management instead.
 
     // #1122, PR-Q2: this case and the next drew a raw gaussian buffer straight through TileRenderer::render() on a
-    // local device, with a standalone GaussianMemoryStream and BitonicSort feeding it. Given a device (they only ever
+    // local device, with a standalone memory-stream uploader (removed, #1763) and BitonicSort feeding it. Given a device (they only ever
     // skipped, because --gs-gpu-test has no RenderingServer), both failed: TileRenderer::render() now hard-fails a
     // render without the instance pipeline ("impossible instance pipeline activation invariant violation ...
     // reason=tile_instance_buffer_missing", renderer/tile_renderer.cpp:471). That raw-buffer path is the old path;
@@ -574,58 +562,6 @@ TEST_SUITE("[Gaussian Splatting Integration]") {
                 String(", ").join(unexpected));
     }
 
-    // #1122 (quarantine expiry 2026-12-30, PR-Q1): this case asked only the RenderingServer for a
-    // local device (is_rendering_device_available()). --gs-gpu-test provides no RenderingServer, only
-    // its RenderingDevice singleton, so it skipped with 0 assertions in every mode.
-    // gs_test_create_local_rendering_device() (test_macros.h) spawns a local device from either
-    // bootstrap; [RequiresGPU] puts it in the GPU harness Integration batch
-    // ("*Integration*][RequiresGPU]*"), and a missing device now FAILS instead of skipping.
-    TEST_CASE("[Integration][RequiresGPU] Memory stream buffer cycling") {
-        RenderingDevice *rd = gs_test_create_local_rendering_device();
-        if (rd == nullptr) {
-            FAIL("No local RenderingDevice: this [RequiresGPU] case runs in the GPU harness Integration batch, which provides one (#1122).");
-            return;
-        }
-
-        Ref<GaussianMemoryStream> stream;
-        stream.instantiate();
-        stream->initialize(rd, 10000);
-
-        // Test triple buffering behavior
-        for (int frame = 0; frame < 10; frame++) {
-            stream->begin_frame(frame);
-
-            LocalVector<Gaussian> frame_gaussians;
-            Ref<::GaussianData> data = generate_test_gaussians(5000 + frame * 100, &frame_gaussians);
-            Error upload_err = stream->stream_gaussians_async(frame_gaussians, 0, frame_gaussians.size());
-            CHECK(upload_err == OK);
-            stream->wait_for_all_uploads();
-            RID buffer = stream->get_current_gpu_buffer();
-            CHECK(buffer.is_valid());
-
-            // Simulate rendering
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-
-            stream->end_frame();
-
-            // Check for stalls after frame 3 (when triple buffering should be active)
-            if (frame >= 3) {
-                StreamingStats stats = stream->get_stats();
-                float stall_percentage = (float)stats.stalls / (float)stats.total_frames * 100.0f;
-                CHECK(stall_percentage < 10.0f); // Less than 10% stalls
-            }
-        }
-
-        StreamingStats final_stats = stream->get_stats();
-        print_line(vformat("[Integration] Buffer cycling: %d switches, %d stalls (%.1f%%)",
-                          final_stats.buffer_switches,
-                          final_stats.stalls,
-                          (float)final_stats.stalls / (float)final_stats.total_frames * 100.0f));
-
-        stream->shutdown();
-        memdelete(rd);
-    }
-
     TEST_CASE("[Integration] API consistency validation") {
         // Test that all major APIs follow consistent patterns
 
@@ -646,11 +582,6 @@ TEST_SUITE("[Gaussian Splatting Integration]") {
             RenderingDevice *rd = rs->create_local_rendering_device();
 
             // All GPU components should follow initialize/shutdown pattern
-            Ref<GaussianMemoryStream> stream;
-            stream.instantiate();
-            CHECK(stream->initialize(rd, 1000) == OK);
-            stream->shutdown(); // Should not crash
-
             Ref<BitonicSort> sorter;
             sorter.instantiate();
             CHECK(sorter->initialize(rd, 1024) == OK);
@@ -687,12 +618,6 @@ TEST_SUITE("[Gaussian Splatting Integration]") {
         if (is_rendering_device_available()) {
             RenderingServer *rs = RenderingServer::get_singleton();
             RenderingDevice *rd = rs->create_local_rendering_device();
-
-            // Test initialization with invalid parameters
-            Ref<GaussianMemoryStream> stream;
-            stream.instantiate();
-            CHECK(stream->initialize(rd, 0) == ERR_INVALID_PARAMETER);
-            CHECK(stream->initialize(rd, UINT32_MAX) == ERR_INVALID_PARAMETER);
 
             // Test operations on uninitialized components
             Ref<BitonicSort> sorter;

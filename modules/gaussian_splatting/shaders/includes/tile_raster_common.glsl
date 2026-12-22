@@ -186,6 +186,51 @@ ProjectedGaussian gs_read_projected_gaussian(uint local_index, uint sorted_idx) 
     return projection_buffer.projected_gaussians[sorted_idx];
 }
 
+#ifdef GS_HLOD_RELATIVE_PAYLOAD
+// Decode one four-bit visibility sample from the packed 5x5 receiver grid.
+float gs_grid_sample(uvec4 group, uint index) {
+    return float((group[index / 8u] >> ((index % 8u) * 4u)) & 15u) / 15.0;
+}
+
+// Check the slot owner and bilinearly interpolate visibility for a depth-tested
+// pixel. Blend the result with the original HDR centre colour as capacity runs low.
+bool gs_grid_colour(uint owner, uint slot, vec2 delta, vec3 conic, out vec3 colour) {
+    uint visible = instance_indirect.element_count;
+    uint capacity = gs_shadow_grid_capacity(visible, uint(projection_buffer.projected_gaussians.length()));
+    if (slot >= capacity) { return false; }
+    uint used = projection_buffer.projected_gaussians[visible].data[0];
+    if (slot >= used) { return false; }
+    uint base = slot * GS_GRID_WORDS;
+    uint row = visible + 1u + base / 9u;
+    uint last = base + GS_GRID_WORDS - 1u;
+    uint tag = projection_buffer.projected_gaussians[visible + 1u + last / 9u].data[last % 9u];
+    if (!gs_shadow_grid_match(owner, slot, capacity, used, tag)) { return false; }
+    colour = gs_unpack_color_r11g11b10(projection_buffer.projected_gaussians[row].data[base % 9u]);
+    float influence = gs_shadow_grid_weight(visible, capacity, used);
+    if (influence == 0.0 || !(conic.x > 0.0)) { return true; }
+    float diagonal = conic.z - conic.y * conic.y / conic.x;
+    if (!(diagonal > 0.0)) { return true; }
+    float xx = sqrt(conic.x);
+    vec2 grid = vec2(xx * delta.x + conic.y / xx * delta.y, sqrt(diagonal) * delta.y) / GS_GRID_STEP + 2.0;
+    if (any(isnan(grid)) || any(isinf(grid))) { return true; }
+    grid = clamp(grid, vec2(0), vec2(4));
+    uvec2 cell = min(uvec2(grid), uvec2(3u));
+    vec2 fraction = grid - vec2(cell);
+    uint k = cell.y * 5u + cell.x;
+    uint words[5];
+    for (uint j = 0u; j < 5u; ++j) {
+        uint at = base + 1u + j;
+        words[j] = projection_buffer.projected_gaussians[visible + 1u + at / 9u].data[at % 9u];
+    }
+    uvec4 samples = uvec4(words[2], words[3], words[4], tag);
+    float a = mix(gs_grid_sample(samples, k), gs_grid_sample(samples, k + 1u), fraction.x);
+    float b = mix(gs_grid_sample(samples, k + 5u), gs_grid_sample(samples, k + 6u), fraction.x);
+    vec3 lit = mix(gs_unpack_color_r11g11b10(words[0]), gs_unpack_color_r11g11b10(words[1]), mix(a, b, fraction.y));
+    colour = mix(colour, lit, influence);
+    return true;
+}
+#endif
+
 // Return the number of visible Gaussians in the current dispatch.
 uint gs_get_visible_gaussian_count() {
     return instance_indirect.element_count;
@@ -430,6 +475,15 @@ bool gs_rasterize_splat_batch(
             continue;
         }
 
+#ifdef GS_HLOD_RELATIVE_PAYLOAD
+        if ((payload.data[GS_GRID_FLAG_WORD] & GS_GRID_FLAG) != 0u &&
+                !gs_grid_colour(sorted_idx, payload.data[2], diff, conic, unpacked_color)) {
+#ifdef GS_COLLECT_RASTER_STATS
+            if (sample_raster_stats) { stats.reject_index_mismatch++; }
+#endif
+            continue;
+        }
+#endif
         vec3 base_color = max(unpacked_color + pixel_dither, vec3(0.0));
         if (interactive_render_state == 3u) {
             alpha *= 0.5;
@@ -738,6 +792,15 @@ void gs_rasterize_pixel(vec2 frag_coord, uint range_start, uint splat_count, uin
 
         // Apply dithering to break up quantization banding from R11G11B10 color compression
         // Note: pixel_dither is hoisted outside loop since it only depends on pixel position
+#ifdef GS_HLOD_RELATIVE_PAYLOAD
+        if ((payload.data[GS_GRID_FLAG_WORD] & GS_GRID_FLAG) != 0u &&
+                !gs_grid_colour(sorted_idx, payload.data[2], diff, conic, unpacked_color)) {
+#ifdef GS_COLLECT_RASTER_STATS
+            if (sample_raster_stats) { atomicAdd(overflow_stats.raster_reject_index_mismatch, 1u); }
+#endif
+            continue;
+        }
+#endif
         vec3 base_color = unpacked_color + pixel_dither;
 
         // Clamp color to non-negative after dithering (safety check)
