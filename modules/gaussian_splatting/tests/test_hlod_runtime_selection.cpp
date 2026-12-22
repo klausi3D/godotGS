@@ -2554,4 +2554,44 @@ TEST_CASE("[GaussianSplatting][HLOD] an orthographic view applies the resolution
 		CHECK(history.select(data, r).status == CutHistory::INVALID);
 	}
 }
+// #1450 on the stationary walk (ADR 6.4, #1758): a parked streamed view walks its own fixed order, and it must not refine
+// into, or ask for, splats below the limit either. The same cuts as the first #1450 case; leaves 3 and 4 are missing, so a
+// walk that still wanted them would request them.
+TEST_CASE("[GaussianSplatting][HLOD] a stationary streamed view applies the resolution limit to its walk and to its demand (#1450)") {
+	using namespace gs_hlod_runtime;
+	GaussianSplatHlodRuntimeData data;
+	sized_tree(data);
+	const double limit = kResolvableSplatPixels;
+	for (const bool crossfade : { false, true }) {
+		for (const bool leaves_resident : { true, false }) {
+			uint8_t resident[7] = { 1, 1, 1, uint8_t(leaves_resident), uint8_t(leaves_resident), 1, 1 };
+			auto walk = [&](double p_leaf_pixels, double p_limit, uint32_t &r_demand) -> uint32_t {
+				CutHistory history;
+				if (!history.reserve(7)) { return 0; }
+				auto r = request();
+				r.stationary_stream = true;
+				r.page_splats = 4;
+				r.page_budget = 20;
+				r.resident = resident;
+				r.resident_count = 7;
+				r.crossfade = crossfade;
+				r.resolvable_pixels = p_limit;
+				r.focal_pixels = focal_for_leaf_pixels(p_leaf_pixels);
+				const auto cut = history.select(data, r);
+				r_demand = history.demand_count();
+				return cut.status == CutHistory::COMPLETE && cut.fade_pairs == 0 ? cut.selected_count : 0;
+			};
+			uint32_t demand = 0;
+			// Premise: without the limit the walk wants the leaves, and asks for those it lacks.
+			CHECK(walk(0.9 * limit, 0.0, demand) == (leaves_resident ? 4u : 2u));
+			CHECK((demand != 0) == !leaves_resident);
+			CHECK(walk(0.9 * limit, limit, demand) == 2); // Leaf splats below it: the interiors, and nothing is requested.
+			CHECK(demand == 0);
+			CHECK(walk(0.45 * limit, limit, demand) == 1); // Interior splats below it too: the root.
+			CHECK(demand == 0);
+			CHECK(walk(1.3 * limit, limit, demand) == (leaves_resident ? 4u : 2u)); // Above the band: the leaves again.
+			CHECK((demand != 0) == !leaves_resident);
+		}
+	}
+}
 }
