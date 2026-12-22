@@ -165,14 +165,18 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2][PlanReads] Plan reads stay ins
 	PLAN_NEED(save_world(dense_splats(false), dir.input));
 	Dictionary options = dir.options(1);
 	options["max_tile_splats"] = kTile;
+	Dictionary limits = options["limits"];
+	// One worker without the order pass is the slowest bake of this file.
+	limits["deadline_sec"] = 180;
+	options["limits"] = limits;
 	const String expected = dir.dir.path_join("off.gsplatworld"), output = dir.dir.path_join("on.gsplatworld");
 	gs_hlod::TiledBakeTestHooks hooks;
 	hooks.plan_count_bytes = 0;
 	hooks.order_pass_min = UINT32_MAX;
 	const Dictionary off = build(dir.input, expected, options, hooks);
+	CHECK_MESSAGE(int(off.get("error", FAILED)) == OK, text(off));
 	PLAN_NEED(int(off.get("error", FAILED)) == OK);
 	const int64_t limit = off.get("peak_reserved_bytes", 0);
-	Dictionary limits = options["limits"];
 	limits["max_ram_bytes"] = limit;
 	options["limits"] = limits;
 	hooks.plan_count_bytes = UINT64_MAX;
