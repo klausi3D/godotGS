@@ -546,9 +546,9 @@ bool ViewSet::prepare_displacement_bounds(InstanceSlot &r_slot, const SnapshotIn
 		auto &node = nodes[i];
 		// A larger ball spreads the node's splats out, which lowers the record estimate near and inside it. Compensate, so
 		// the estimate cannot DECREASE for a displaced node (a node of radius 0 included).
-		const double inflation = inflated_radius_footprint_scale(double(original.topology.radius), double(node.topology.radius));
-		node.footprint = original.footprint * inflation;
-		node.footprint_inflation = original.footprint_inflation * inflation; // The same factor: not a larger splat (#1450).
+		node.footprint = original.footprint * inflated_radius_footprint_scale(double(original.topology.radius), double(node.topology.radius));
+		// The same factor: the splats do not grow (#1450).
+		node.footprint_inflation = original.footprint_inflation * inflated_radius_footprint_scale(double(original.topology.radius), double(node.topology.radius));
 		if (!(node.footprint >= 0.0) || !std::isfinite(node.footprint)) { return false; }
 	}
 	r_slot.displacement_source = p_asset.data;
