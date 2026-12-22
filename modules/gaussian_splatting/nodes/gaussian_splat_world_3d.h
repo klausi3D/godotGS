@@ -6,6 +6,7 @@
 #include "core/math/aabb.h"
 
 #include "../core/gaussian_splat_world.h"
+#include "../core/gs_low_pass_compensation.h"
 #include "../lod/hlod_resident_auto_tree.h"
 
 // #862: the coalescing latch below is armed from whichever thread emitted
@@ -86,6 +87,7 @@ private:
     gs_hlod_resident_auto_tree::SourceKey hlod_auto_tree_key;
     gs_hlod_resident_auto_tree::Refusal hlod_auto_tree_refusal = gs_hlod_resident_auto_tree::Refusal::NONE;
     String hlod_auto_tree_warned;
+    gs_low_pass::WorldAnswer low_pass_world_answer; // Main thread.
 
     // #862 coalescing latch. True from the moment a `changed` emission from the
     // assigned GaussianSplatWorld has queued a deferred resubmit until that

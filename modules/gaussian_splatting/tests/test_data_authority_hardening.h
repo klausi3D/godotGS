@@ -807,8 +807,8 @@ TEST_CASE("[GaussianSplatting][DataAuthority] A NaN splat installed in a Gaussia
         CHECK(clean_metrics.non_finite_rejected == 0u);
     }
 
-    // Non-quantized packer: the route resident_instance_contract_publisher.cpp,
-    // gpu_buffer_manager.cpp, gpu_memory_stream.cpp and streaming_upload_pipeline.cpp take.
+    // Non-quantized packer: the route resident_instance_contract_publisher.cpp and
+    // streaming_upload_pipeline.cpp take.
     Vector<PackedGaussian> packed;
     SHCompressionMetrics metrics;
     {

@@ -1140,9 +1140,6 @@ bool RenderStreamingOrchestrator::ensure_instance_streaming_system(const Gaussia
 	if (streaming_state.pending_payload_source.is_valid() && streaming_state.pending_payload_source->is_valid()) {
 		streaming_system->set_chunk_payload_source(0 /* PRIMARY_ASSET_ID */, streaming_state.pending_payload_source);
 	}
-	if (streaming_state.memory_stream.is_valid()) {
-		streaming_system->attach_memory_stream(streaming_state.memory_stream);
-	}
 	String init_error;
 	if (!streaming_system->is_runtime_ready(&init_error)) {
 		ERR_PRINT(vformat("[GaussianSplatRenderer] Failed to initialize streaming bootstrap: %s", init_error));
@@ -1655,63 +1652,9 @@ bool RenderStreamingOrchestrator::render_streaming_frame(RenderDataRD *p_render_
 		return false;
 	}
 	const uint32_t desired_runtime_splats = p_backend_plan.runtime_policy.runtime_budget_splats;
-	if (desired_runtime_splats > 0 && streaming_state.memory_stream.is_valid()) {
-		const uint32_t current_memory_capacity = streaming_state.memory_stream->get_max_gaussians();
-		// Only compare against the memory stream capacity.  The streaming
-		// system's persistent buffer (get_buffer_capacity_splats()) is
-		// intentionally smaller than the total budget — the whole point of
-		// streaming is to page chunks in and out of a smaller resident
-		// window.  Comparing against that capacity caused an infinite
-		// rebuild loop for large datasets.
-		if (desired_runtime_splats > current_memory_capacity) {
-			RenderingDevice *rd = state_view.get_rendering_device();
-			if (!rd) {
-				const StreamingReadinessState readiness_state = StreamingReadinessState::RUNTIME_BOOTSTRAP_PENDING;
-				publish_not_ready_route(readiness_state);
-				Dictionary streaming_metrics = performance_state.resolve_streaming_state();
-				_apply_streaming_render_readiness_diagnostics(streaming_metrics, readiness_state,
-						"rendering_device unavailable for streaming capacity rebuild");
-				performance_state.set_streaming_state(streaming_metrics);
-				return false;
-			}
-
-			const bool async_upload_enabled = streaming_state.memory_stream->get_async_upload();
-			streaming_state.current_streaming_system.unref();
-			streaming_state.memory_stream->shutdown();
-			const Error resize_err = streaming_state.memory_stream->initialize(rd, desired_runtime_splats, 64);
-			if (resize_err != OK) {
-				const StreamingReadinessState readiness_state = StreamingReadinessState::RUNTIME_BOOTSTRAP_PENDING;
-				publish_not_ready_route(readiness_state);
-				Dictionary streaming_metrics = performance_state.resolve_streaming_state();
-				_apply_streaming_render_readiness_diagnostics(streaming_metrics, readiness_state,
-						vformat("streaming capacity rebuild failed: %d", resize_err));
-				performance_state.set_streaming_state(streaming_metrics);
-				return false;
-			}
-			streaming_state.memory_stream->set_async_upload(async_upload_enabled);
-			streaming_state.current_stream_gpu_buffer = RID();
-			streaming_state.streaming_gpu_splat_count = 0;
-			streaming_state.streaming_gpu_total_capacity = 0;
-			streaming_state.streamed_indices_generation = 0;
-			streaming_state.streamed_indices_are_local = false;
-			streaming_state.cached_streamed_indices_valid = false;
-			streaming_state.cached_streamed_gaussians.clear();
-			streaming_state.cached_streamed_indices.clear();
-			streaming_state.cached_streamed_source_indices.clear();
-			streaming_state.cached_streamed_sh_limits.clear();
-			streaming_state.cached_streamed_index_lookup.clear();
-			(renderer->*runtime_ports.clear_instance_pipeline_buffers)();
-			if (!ensure_instance_streaming_system(p_backend_plan)) {
-				const StreamingReadinessState readiness_state = StreamingReadinessState::RUNTIME_BOOTSTRAP_PENDING;
-				publish_not_ready_route(readiness_state);
-				Dictionary streaming_metrics = performance_state.resolve_streaming_state();
-				_apply_streaming_render_readiness_diagnostics(streaming_metrics, readiness_state,
-						"streaming system rebuild after capacity resize failed");
-				performance_state.set_streaming_state(streaming_metrics);
-				return false;
-			}
-		}
-	}
+	// The draw budget limits emission below; atlas residency is governed by the
+	// streaming system's chunk budget. Neither requires recreating that system
+	// or allocating a second, full-budget triple buffer (#1637).
 	auto log_streaming_reset = [&](const char *p_reason) {
 		const uint64_t system_id = streaming_state.current_streaming_system.is_valid()
 				? uint64_t(reinterpret_cast<uintptr_t>(streaming_state.current_streaming_system.ptr()))

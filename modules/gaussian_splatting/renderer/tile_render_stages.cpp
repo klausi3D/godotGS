@@ -269,6 +269,16 @@ TileRenderParamsGPU TileRenderer::TileRenderParamsBuilder::build_params(const Re
 	Vector2i param_view = _resolve_param_view(p_params, p_resource_device, viewport_texture);
 	params.viewport_size[0] = float(MAX(param_view.x, 1));
 	params.viewport_size[1] = float(MAX(param_view.y, 1));
+	// #1745: tile_binning.glsl draws nothing in a perspective view whose focal length is below one pixel
+	// or not finite. Say so once. A view smaller than one tile has no picture to lose, and 1x1 is below
+	// one pixel at any angle above 53 degrees: warning there would use up the one report at startup.
+	const float focal_x_abs = Math::abs(projection_gpu.columns[0][0] * params.viewport_size[0] * 0.5f);
+	const float focal_y_abs = Math::abs(projection_gpu.columns[1][1] * params.viewport_size[1] * 0.5f);
+	if (Math::abs(projection_gpu.columns[2][3]) >= 0.5f &&
+			MIN(params.viewport_size[0], params.viewport_size[1]) >= float(owner.get_tile_size()) &&
+			(focal_x_abs < 1.0f || focal_y_abs < 1.0f || Math::is_nan(focal_x_abs) || Math::is_nan(focal_y_abs) || Math::is_inf(focal_x_abs) || Math::is_inf(focal_y_abs))) {
+		WARN_PRINT_ONCE(vformat("[TileRenderer] Perspective view rejected: focal lengths (%f, %f) px must be finite and at least 1 px.", focal_x_abs, focal_y_abs));
+	}
 
 	params.tile_count[0] = float(owner.grid_state.tiles_x);
 	params.tile_count[1] = float(owner.grid_state.tiles_y);

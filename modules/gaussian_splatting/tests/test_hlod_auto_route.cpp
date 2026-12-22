@@ -6,6 +6,7 @@ extern "C" int test_hlod_auto_route_cpp_force_link() { return 0; }
 #include "../core/gaussian_splat_world.h"
 #include "../core/gaussian_splat_hlod_bake.h"
 #include "../core/gaussian_splat_hlod_job.h"
+#include "../core/gs_low_pass_compensation.h"
 #include "../core/gs_project_settings.h"
 #include "../io/gaussian_splat_world_io.h"
 #include "../lod/hlod_auto_route.h"
@@ -173,10 +174,10 @@ enum class Tree { NONE, RESIDENT, PAGED, FILE_BACKED, RESIDENT_NONE };
 // ResourceSaver::save() writes (without / with the baked tree), loaded as ResourceLoader does (file-backed payload).
 // RESIDENT: the same file with its baked tree loaded through load_resident(), the world importer's own path. PAGED: a
 // V4 package (save_hlod_paged). r_path is the file, removed by the caller.
-static Ref<GaussianSplatWorld> load_world(Tree p_tree, String &r_path, bool p_mixed_dc = false) {
+static Ref<GaussianSplatWorld> load_world(Tree p_tree, String &r_path, bool p_mixed_dc = false, uint32_t p_splats = 4) {
 	Ref<GaussianSplatWorld> source;
 	source.instantiate();
-	source->set_gaussian_data(wall_data(4, p_mixed_dc));
+	source->set_gaussian_data(wall_data(p_splats, p_mixed_dc));
 	if (p_tree == Tree::RESIDENT_NONE) {
 		return source;
 	}
@@ -1227,7 +1228,7 @@ struct C2bScene {
 	GaussianSplatWorld3D *node = nullptr;
 	String failure;
 
-	explicit C2bScene(const art::Budget *p_budget) {
+	explicit C2bScene(const art::Budget *p_budget, uint32_t p_splats = 4) {
 		tree = SceneTree::get_singleton();
 		root = tree ? tree->get_root() : nullptr;
 		ps = ProjectSettings::get_singleton();
@@ -1243,7 +1244,7 @@ struct C2bScene {
 		ps->set_setting(ROUTE_KEY, ps->property_get_revert(ROUTE_KEY));
 		art::set_budget_override_for_test(p_budget);
 		world.instantiate();
-		world->set_gaussian_data(wall_data(4));
+		world->set_gaussian_data(wall_data(p_splats));
 		node = memnew(GaussianSplatWorld3D);
 		node->set_auto_apply_on_ready(false);
 		node->set_world(world);
@@ -1475,6 +1476,188 @@ static Ref<GaussianData> float_scan_data(uint32_t p_count, uint32_t p_seed) {
 	LocalVector<Vector3> sh;
 	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
 	return data;
+}
+
+// #1737: the automatic low-pass compensation leaves out a world with merged levels, leaves included, and only it.
+TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] low-pass compensation: a world row follows its merged levels, the mode and a replaced payload; a scan beside it keeps its own flag") {
+	ProjectSettings *ps = ProjectSettings::get_singleton();
+	if (!ps) { FAIL("ProjectSettings required"); return; }
+	const StringName key("rendering/gaussian_splatting/rasterization/antialiasing_compensation");
+	struct RestoreSetting {
+		ProjectSettings *ps;
+		StringName key;
+		Variant saved;
+		~RestoreSetting() { ps->set_setting(key, saved); }
+	} restore{ ps, key, ps->get_setting(key) };
+	ps->set_setting(key, false); // As an old project file stores the default.
+	const uint32_t small = 4u, large = gs_hlod::kMaxNodeSplats + 1u; // One leaf; leaves under a merged parent.
+
+	TestHlodResidentAutoTree::C2bScene scene(nullptr, large);
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const RID scenario = scene.root->get_world_3d()->get_scenario();
+	Node3D *scan = memnew(Node3D);
+	scene.root->add_child(scan);
+	scene.director->register_instance(scan->get_instance_id(), TestHlodAutoRoute::node_asset(), Transform3D(Basis(), Vector3(0, 0, -6)), 1.0f, 0.0f,
+			GS_INSTANCE_FLAG_ANTIALIASED);
+	GaussianSplatSceneDirector::WorldSubmission s;
+	// The flag of the world's row and of the scan's, from the rows the HLOD route uploads. -1: not two rows.
+	auto flags = [&](int &r_world, int &r_scan) {
+		LocalVector<InstanceDataGPU> rows;
+		LocalVector<InstanceGradingGPU> grading;
+		LocalVector<uint64_t> asset_ids, keys;
+		scene.director->test_build_hlod_instance_rows_for_scenario(scenario, rows, grading, asset_ids, keys);
+		r_world = rows.size() == 2 ? int((rows[0].ids[1] & GS_INSTANCE_FLAG_ANTIALIASED) != 0u) : -1;
+		r_scan = rows.size() == 2 ? int((rows[1].ids[1] & GS_INSTANCE_FLAG_ANTIALIASED) != 0u) : -1;
+	};
+	auto expect = [&](const String &p_what, bool p_snapshot, bool p_merged) {
+		int world_flag = -1, scan_flag = -1;
+		if (!scene.submission(s)) { FAIL(p_what, ": no submission"); return; }
+		CHECK_MESSAGE(s.hlod_snapshot.is_valid() == p_snapshot, p_what);
+		CHECK_MESSAGE(s.has_merged_levels == p_merged, p_what);
+		flags(world_flag, scan_flag);
+		CHECK_MESSAGE(world_flag == int(!p_merged), p_what);
+		CHECK_MESSAGE(scan_flag == 1, p_what);
+	};
+	expect("merged world", true, true);
+	// The project modes reach the world row whatever its levels.
+	int world_flag = -1, scan_flag = -1;
+	ps->set_setting(key, true);
+	flags(world_flag, scan_flag);
+	CHECK(world_flag == 1);
+	ps->set_setting(key, 2);
+	flags(world_flag, scan_flag);
+	CHECK(world_flag == 0);
+	ps->set_setting(key, false);
+
+	// The shown world loses its automatic tree by an edit: no brightness jump until apply_world().
+	auto edit = [&](float p_opacity) {
+		const Ref<GaussianData> data = scene.world->get_gaussian_data();
+		Gaussian g = data->get_gaussian(0);
+		g.opacity = p_opacity;
+		data->set_gaussian(0, g);
+		scene.node->check_hlod_auto_tree_source_for_testing();
+		scene.flush();
+	};
+	edit(0.25f);
+	expect("merged world, edited", false, true);
+	scene.node->apply_world();
+	expect("merged world, applied again", true, true);
+	// A demotion keeps it as well.
+	s.hlod_demotion_callback.call("unsupported_view_or_material");
+	expect("merged world, demoted", false, true);
+	auto scale = [&](const Vector3 &p_scale) {
+		scene.node->set_scale(p_scale);
+		SceneTree::get_singleton()->flush_transform_notifications(); // As the next frame does.
+		scene.flush();
+	};
+	// So does a stretch the route cannot place, there and back; applied while stretched, the world is decided anew.
+	scene.node->apply_world();
+	scale(Vector3(1, 2, 1));
+	expect("merged world, stretched", false, true);
+	scale(Vector3(1, 1, 1));
+	expect("merged world, placed again", true, true);
+	scale(Vector3(1, 2, 1));
+	scene.node->apply_world();
+	expect("merged world, applied while stretched", false, false);
+	scale(Vector3(1, 1, 1));
+	expect("merged world, applied and placed again", true, true);
+	// A payload replaced while stretched is not the one the kept answer was about.
+	scale(Vector3(1, 2, 1));
+	scene.world->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
+	scene.flush();
+	expect("merged world, replaced while stretched", false, false);
+	scale(Vector3(1, 1, 1));
+	// Nor is one replaced while demoted, whether the new one has merged levels or not.
+	scene.node->apply_world();
+	expect("merged world, before the second demotion", true, true);
+	s.hlod_demotion_callback.call("unsupported_view_or_material");
+	expect("merged world, demoted again", false, true);
+	scene.world->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
+	scene.flush();
+	expect("demoted world, replaced by a scan without levels", false, false);
+	edit(0.25f);
+	expect("demoted world without levels, edited", false, false);
+	{
+		const Ref<GaussianSplatWorld> levels = memnew(GaussianSplatWorld);
+		levels->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
+		CHECK(levels->bake_hlod() == OK);
+		GaussianSplatHlodTree tree = levels->get_hlod_tree();
+		scene.world->set_gaussian_data(levels->get_gaussian_data());
+		scene.world->set_hlod_tree(std::move(tree));
+		scene.flush();
+		expect("demoted world, replaced by one with merged levels", false, true);
+	}
+	// A replaced payload is decided anew, in both directions.
+	scene.node->apply_world();
+	scene.world->set_gaussian_data(TestHlodAutoRoute::wall_data(small));
+	scene.flush();
+	expect("single-leaf world", true, false);
+	edit(0.25f);
+	expect("single-leaf world, edited", false, false);
+	scene.node->apply_world();
+	scene.world->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
+	scene.flush();
+	expect("merged world again", true, true);
+	// A streamed file can bring a tree along that the HLOD route does not take: its levels decide all the same.
+	// A paged world has no payload object until a demotion loads it: its own tree decides before and after.
+	{
+		String path;
+		Ref<GaussianSplatWorld> paged = TestHlodAutoRoute::load_world(TestHlodAutoRoute::Tree::PAGED, path, false, large);
+		if (paged.is_null()) { FAIL("no paged world"); return; }
+		scene.node->set_world(paged);
+		scene.node->apply_world();
+		expect("paged world", true, true);
+		CHECK(paged->get_gaussian_data().is_null());
+		s.hlod_demotion_callback.call("unsupported_view_or_material");
+		expect("paged world, demoted", false, true);
+		CHECK(paged->get_gaussian_data().is_valid());
+		paged->set_gaussian_data(TestHlodAutoRoute::wall_data(large));
+		scene.flush();
+		expect("paged world, demoted and replaced by a scan without levels", false, false);
+		s = GaussianSplatSceneDirector::WorldSubmission();
+		scene.node->set_world(scene.world);
+		paged.unref();
+		DirAccess::remove_absolute(path);
+	}
+	for (uint32_t splats : { small, large }) {
+		String path;
+		Ref<GaussianSplatWorld> streamed = TestHlodAutoRoute::load_world(TestHlodAutoRoute::Tree::FILE_BACKED, path, false, splats);
+		if (streamed.is_null()) { FAIL("no streamed world with a tree"); return; }
+		scene.node->set_world(streamed);
+		scene.node->apply_world();
+		expect(splats == small ? "streamed world, single-leaf tree" : "streamed world, merged tree", false, splats == large);
+		s = GaussianSplatSceneDirector::WorldSubmission();
+		scene.node->set_world(scene.world);
+		streamed.unref();
+		DirAccess::remove_absolute(path);
+	}
+
+	s = GaussianSplatSceneDirector::WorldSubmission();
+	scene.director->unregister_instance(scan->get_instance_id());
+	scene.root->remove_child(scan);
+	memdelete(scan);
+
+	// A leaf alone and no tree at all are not merged, any level above a leaf is; another world starts fresh.
+	GaussianSplatHlodTree none, leaf, merged, selected;
+	leaf.nodes.push_back(GaussianSplatHlodNode());
+	for (GaussianSplatHlodTree *tree : { &merged, &selected }) {
+		tree->nodes.push_back(GaussianSplatHlodNode());
+		tree->nodes.push_back(GaussianSplatHlodNode());
+		tree->nodes[1].flags = tree == &merged ? gs_hlod::NODE_KIND_MERGED : gs_hlod::NODE_KIND_SELECTED;
+	}
+	CHECK_FALSE(gs_low_pass::has_merged_levels(none));
+	CHECK_FALSE(gs_low_pass::has_merged_levels(leaf));
+	CHECK(gs_low_pass::has_merged_levels(selected));
+	gs_low_pass::WorldAnswer answer;
+	const ObjectID a = scene.world->get_instance_id(), b = scene.node->get_instance_id();
+	CHECK(answer.resolve(a, a, merged));
+	CHECK(answer.resolve(a, a, none)); // The same payload lost its tree: kept.
+	CHECK_FALSE(answer.resolve(a, b, none)); // Another payload.
+	CHECK(answer.resolve(a, b, merged)); // Merged levels always count.
+	CHECK_FALSE(answer.resolve(b, b, none)); // Another world.
+	CHECK(answer.resolve(b, ObjectID(), merged));
+	CHECK_FALSE(answer.resolve(b, ObjectID(), none)); // No payload object: nothing to recognise.
+	CHECK(GaussianSplatSceneDirector::WorldSubmission().has_merged_levels); // A submitter that does not say: left out.
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] resident auto tree (one-route PR-6, #1582): float centres are snapped to the route's form, under 1 ulp, deterministically") {

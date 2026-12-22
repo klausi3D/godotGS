@@ -20,6 +20,7 @@
 #include "../renderer/render_debug_state_orchestrator.h"
 #include "../interfaces/debug_overlay_interfaces.h"
 #include "../renderer/splat_identity_test_control.h"
+#include "../renderer/sort_order_contract.h"
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
 #include "../core/gaussian_splat_world.h"
@@ -316,12 +317,16 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] nonempty relative draw l
     // Same camera, relocated payload. Compare actual GPU key words, then repeat
     // with the observable address-keying variant as the negative control.
     struct RestoreIdentity { ~RestoreIdentity() { GSSplatIdentityTestControl::set_force_address_keying(false); } } restore_identity;
+    // Passes 0-3 sort by depth, so the pre-sort is forced on; pass 4 is the production route without it.
+    struct RestorePresort { ~RestorePresort() { GSSortOrderTestControl::force_hlod_presort.store(false); } } restore_presort;
     uint32_t first_ties[2] = {};
-    for (uint32_t pass = 0; pass < 4; ++pass) {
-        const bool forced = pass >= 2;
+    for (uint32_t pass = 0; pass < 5; ++pass) {
+        const bool presorted = pass < 4;
+        GSSortOrderTestControl::force_hlod_presort.store(presorted);
+        const bool forced = pass >= 2 && presorted;
         GSSplatIdentityTestControl::set_force_address_keying(forced);
         CHECK(GSSplatIdentityTestControl::get_force_address_keying() == forced);
-        const uint32_t placement = (pass & 1u) * 2u;
+        const uint32_t placement = presorted ? (pass & 1u) * 2u : 0u;
         for (uint32_t node = 0; node < 2; ++node) {
             splats[placement + node] = splats[node];
             chunks[node].atlas_base = placement + node;
@@ -372,6 +377,23 @@ TEST_CASE("[GaussianSplatting][HLOD][Sort][RequiresGPU] nonempty relative draw l
         const auto *entries = reinterpret_cast<const uint32_t *>(sidecar_bytes.ptr());
         uint32_t key_words[4] = {};
         std::memcpy(key_words, key_bytes.ptr(), sizeof(key_words));
+        if (!presorted) {
+            // Without the pre-sort (#1180, 64-bit tile keys) the tile overlap sort alone orders the frame, so these
+            // slots are in compaction order, which is not fixed; only completeness holds here.
+            CHECK(pipeline->get_depth_sort_report().state == GaussianSplatting::SortStabilityState::OMITTED);
+            uint32_t seen = 0;
+            for (uint32_t i = 0; i < 2; ++i) {
+                CHECK(sorted[i] < 2);
+                if (sorted[i] >= 2) { continue; }
+                const uint32_t node = entries[sorted[i]];
+                CHECK(node < 2);
+                if (node >= 2) { continue; }
+                CHECK(gs_splat_ref::gs_splat_ref_atlas_index(refs[sorted[i]].atlas_index) == placement + node);
+                seen |= 1u << node;
+            }
+            CHECK(seen == 3u); // Both nodes, each exactly once.
+            continue;
+        }
         // Depths are distinct, so sorted key order identifies node 0 then node 1.
         // Neither word's value is inferred from whether a dispatch was attempted.
         for (uint32_t i = 0; i < 2; ++i) {

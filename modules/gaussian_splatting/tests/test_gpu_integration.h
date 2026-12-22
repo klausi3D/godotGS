@@ -39,12 +39,10 @@ public:
 
     // Individual component tests
     void test_radix_sort();          // Validates radix sorter path on GPU
-    void test_memory_stream();       // Tests triple buffering and pool diagnostics
     void test_async_fallback();      // Verifies async always returns false
     void test_tile_renderer_smoke(); // Verifies tile rasterization outputs visible splats
     void test_buffer_ownership();    // Validates reference counting
     void test_performance_metrics(); // Tests GPU timestamp collection
-    void test_buffer_manager_integration(); // Tests GPUBufferManager upload and rendering integration
     void test_resolve_debug_toggles(); // Verifies resolve debug mode toggles exclusivity
 
     // Print validation summary

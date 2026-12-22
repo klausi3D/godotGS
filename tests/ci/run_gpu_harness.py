@@ -134,33 +134,26 @@ BATCHES: tuple[BatchSpec, ...] = (
     # HLOD D1 resize fix: the streamed HLOD route follows each view's size (TileRenderer::provision_hlod_route) and its
     # texture ledgers (tile and compositor) track live bytes. Own batch, so the cases are not hidden in an unrelated filter.
     BatchSpec("HlodResize", ("*[HLOD][Resize][RequiresGPU]*",)),
-    BatchSpec("MemoryStream", ("*MemoryStream*][RequiresGPU]*",)),
+    # The MemoryStream batch was removed with the GaussianMemoryStream class (#1763): every case it
+    # selected exercised that class and was deleted with it.
     # #908: this batch matched 0 cases from its introduction until T4 -- its filter
     # needs the token BEFORE `][RequiresGPU]`, and the three test_gpu_streaming.h
     # cases carried it only in the descriptive tail (Stage-B not at all). T4 retagged
     # them [GaussianSplatting][Streaming][RequiresGPU]; first-ever execution measured
     # on an RTX 3090 (Vulkan, dev binary at fa9e86c1bf8 + the retag): 3 cases selected,
     # 48 assertions, case_assert_audit_ok, zero_assertion_cases=[], 0.965 s wall vs the
-    # 60 s default (~62x headroom). "GPU Memory Streaming" passes outright. "Stage-B
-    # instance depth culling toggles" passes its pre-device assertions and then
-    # environment-skips at the primary-RenderingDevice check (test_gpu_streaming.h:391,
-    # a counted #595 inventory site) -- its culling substance does not yet execute
+    # 60 s default (~62x headroom). "Stage-B instance depth culling toggles" passes its
+    # pre-device assertions and then environment-skips at the primary-RenderingDevice
+    # check (a counted #595 inventory site) -- its culling substance does not yet execute
     # under this harness's local-device bootstrap; that limit is stated here rather
     # than papered over. NOT promoted: ADR §5.5 promotion evidence is recorded AT
     # promotion, separately.
     #
-    # "GPU Memory Streaming Performance" is EXCLUDED: reproduced failing its
-    # hard-coded upload budgets on first-ever execution (28.9-33.2 ms vs 10 ms at
-    # 10k splats; 143.7-144.3 ms vs 50 ms at 50k, two consecutive runs). Wall-clock
-    # budgets on this shared runner measure the machine, not regressions (#615/#630),
-    # and the budgets were written years before the case ever ran. Declared in
-    # deferred_requires_gpu_waivers (the documented flow); it rejoins automatically
-    # when the waiver is removed. Do NOT raise the budgets to re-include it.
-    BatchSpec(
-        "Streaming",
-        ("*[Streaming][RequiresGPU]*",),
-        excludes=("*GPU Memory Streaming Performance*",),
-    ),
+    # #1763: "GPU Memory Streaming" and the #917-waived "GPU Memory Streaming
+    # Performance" were deleted with the GaussianMemoryStream class they exercised, and
+    # the #917 waiver and this batch's exclude went with them. Stage-B is the batch's
+    # one remaining case.
+    BatchSpec("Streaming", ("*[Streaming][RequiresGPU]*",)),
     # #1195: REQUIRED, coupled with the strict headless lane's GPU exclusion.
     # 2026-10-05, source 2a6929071d7: 37/37 cases, 5313/5313 assertions,
     # complete per-case audit, no hollow cases or RID leaks; 13.528s / 60s.
@@ -321,11 +314,9 @@ BATCHES: tuple[BatchSpec, ...] = (
             "*RenderDeviceManager shutdown clears stale ownership state*",
             "*RenderDeviceManager diagnostics use stable device instance IDs*",
             "*RenderDeviceManager frees tracked auto-free resource via free_owned_resource*",
-            "*GPUBufferManager cleanup frees partial allocations before buffers_created*",
             "*GPU memory leak detection*",
-            # #906 (PR-Q5): both branches of GPUBufferManager::initialize(allocate_gaussian_buffer) on a real device
-            # (owner decision of 2026-12-06: kept, renamed, required). Bracket-free exact phrase.
-            "*GPUBufferManager allocate_gaussian_buffer allocates the gaussian buffers only when true and keeps the sort buffers*",
+            # #1763: the two GPUBufferManager cases (partial-allocation cleanup and the
+            # allocate_gaussian_buffer branches, #906 PR-Q5) were deleted with the class.
     )),
     # ------------------------------------------------------------------
     # #329: the [SceneTree]+[RequiresGPU] corpus, which until now executed in
@@ -438,6 +429,12 @@ BATCHES: tuple[BatchSpec, ...] = (
     # #745 un-excluded the resident case above, the batch runs one additional case (5 total);
     # 180 s remains conservative headroom.
     BatchSpec("WorldSceneTree", ("*[World][SceneTree][RequiresGPU]*",), timeout_seconds=180),
+    # #1716: the "route budget:" cases (test_hlod_route_budget_gpu.cpp) left WorldSceneTree: same tags plus [RouteBudget], so
+    # its filter no longer matches them. Together the 94 cases ran into the 180 s limit in CI run 49894846034, where 13 of them
+    # never started; the limit was not raised. Measured on an RTX 3090 (Vulkan) before the split, summed case times: these 41
+    # cases ~31 s, the 53 that stay ~28 s. Required (below), as the cases were in WorldSceneTree. The contract test
+    # (test_gpu_harness_deferred_contract.py) pins that each of them runs in this batch and in no other.
+    BatchSpec("RouteBudgetSceneTree", ("*[RouteBudget][SceneTree][RequiresGPU]*",), timeout_seconds=180),
     # Two filters, not one, because doctest treats "[" and "]" literally: a case
     # tagged [SceneDirector][WorldSubmission][SceneTree][RequiresGPU] does NOT match
     # "*[SceneDirector][SceneTree][RequiresGPU]*". The world-submission cases in
@@ -565,10 +562,9 @@ BATCHES: tuple[BatchSpec, ...] = (
 # (#630), and noisy required gates get waived — which is how coverage is lost permanently.
 # It stays advisory until its wall time is consistently well under budget across several
 # quiet green master runs, or #630 removes the contention variance. This is a deliberate
-# non-promotion, not an oversight. (MemoryStream and Streaming are also NOT promoted:
-# MemoryStream matches the two #798 [MemoryStream] cases and Streaming runs two of the
-# three #908-retagged [Streaming] cases (the timing benchmark is waiver-excluded, see
-# the BatchSpec), but none has the proven-green promotion evidence ADR §5.5 requires —
+# non-promotion, not an oversight. (Streaming is also NOT promoted: it runs the one
+# remaining #908-retagged [Streaming] case (Stage-B; the other two were deleted with
+# GaussianMemoryStream, #1763), but it has no proven-green promotion evidence ADR §5.5 requires —
 # >0 cases, >0 assertions, case_assert_audit_ok, zero hollow cases, recorded wall-time
 # headroom — recorded AT promotion on this runner.
 # GpuSorting is NOT empty — its `*Sort*][RequiresGPU]*`
@@ -589,6 +585,8 @@ REQUIRED_BATCHES: frozenset[str] = frozenset({
     "RoutePipelineSceneTree",
     "StreamingPipeline",  # #1195: every device-dependent Streaming Pipeline case must execute
     "WorldSceneTree",
+    # #1716: moved out of WorldSceneTree (required); the move keeps the empty-batch, hollow-case and RID-leak checks.
+    "RouteBudgetSceneTree",
     "SceneDirectorSceneTree",
     "GpuSorting",  # #744: gates the #508 [GPUSortPipeline] overflow-sticky case (see BatchSpec note)
     # HLOD D1 resize fix: the provisioning/ledger cases formerly rode in GpuSorting (required); moving them to their own batch
@@ -611,7 +609,7 @@ REQUIRED_BATCHES: frozenset[str] = frozenset({
 #   python tests/ci/test_gpu_harness_deferred_contract.py --print-summary
 DEFERRED_SCENETREE_NOTE = (
     "The [SceneTree]+[RequiresGPU] corpus runs in the NodeSceneTree / WorldSceneTree / "
-    "SceneDirectorSceneTree batches. Cases still deferred are exactly the BatchSpec.excludes "
+    "RouteBudgetSceneTree / SceneDirectorSceneTree batches. Cases still deferred are exactly the BatchSpec.excludes "
     "entries, each of which must carry a waiver in "
     "docs/reference/renderer_release_gate_manifest.json:deferred_requires_gpu_waivers."
 )

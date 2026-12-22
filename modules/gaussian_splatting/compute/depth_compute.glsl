@@ -333,7 +333,8 @@ void main() {
     uint sort_prefix = instance.ids.y & GS_INSTANCE_SORT_PREFIX_MASK;
     uint local_bits = chunk.reserved_node_z & 255u;
     if (sort_prefix != 0u) {
-        local_bits = (instance.ids.y & GS_INSTANCE_SORT_LOCAL_MASK) >> GS_INSTANCE_SORT_LOCAL_SHIFT;
+        local_bits = min((instance.ids.y & GS_INSTANCE_SORT_ASSET_BITS_MASK) >> GS_INSTANCE_SORT_ASSET_BITS_SHIFT,
+                GS_INSTANCE_SORT_MAX_LOCAL_BITS);
     }
     bool canonical_single = (instance.ids.y & GS_INSTANCE_SORT_SINGLE_CHUNK) != 0u ||
             (sort_prefix == 0u && (chunk.reserved_node_z & 256u) != 0u);

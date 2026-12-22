@@ -86,6 +86,12 @@ STALE_CODE = "stale:frame_serial"
 # ADR 9.3 thresholds. They are the spec; tests pin them so a change is a diff.
 A4_TOLERANCE = 3.0 / 255.0
 A5_TOLERANCE_PX = 0.5
+# The scene's whole tracer population (ADR 9.2, gs_combined_1_content.gd): 32 objects of 16 tracers. Every frame must
+# account for each of them, as measured or under one of the reasons the harness emits (#1694).
+A5_OBJECTS = 32
+A5_TRACERS_PER_OBJECT = 16
+A5_EXCLUSIONS = ("off_screen", "sub_pixel", "crowded", "occluded", "low_contrast")
+A5_FAILURE_DETAILS_MAX = 12  # The harness keeps details of at most this many failures per frame.
 A6_DISTANCE_TOLERANCE_M = 0.01  # Both sides name one splat's nearest point on the ray; this covers float32 at 40 m.
 A6_FENCE_SHARE = 0.9  # Below it other surfaces mix into the pixel and its chromaticity names no single one.
 A4_PROBES = 8
@@ -452,13 +458,48 @@ def _eval_a5(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
     if not isinstance(errors, list):
         return ["missing:a5_errors_px"]
     numbers = [_number(e) for e in errors]
-    if any(n is None for n in numbers):
+    if any(n is None or n < 0.0 for n in numbers):
         return ["nan_or_type:a5_errors_px"]
-    if not numbers:
-        return None  # no tracer was measurable this frame: not evaluated
-    if max(numbers) > A5_TOLERANCE_PX:
-        return ["value:a5_tracer_error>0.5px"]
-    return []
+    codes = _a5_population_codes(tracers, numbers)
+    if numbers and max(numbers) > A5_TOLERANCE_PX:
+        codes.append("value:a5_tracer_error>0.5px")
+    if not codes and not numbers:
+        return None  # every tracer is excluded by name: nothing was measurable, the frame is not evaluated
+    return codes
+
+
+def _a5_population_codes(tracers: Dict[str, Any], errors: List[float]) -> List[str]:
+    """Why the frame's record does not account for every tracer exactly once; empty when it does."""
+    measured = tracers.get("measured")
+    excluded = tracers.get("excluded")
+    if not isinstance(measured, list) or not isinstance(excluded, dict):
+        return ["missing:a5_population"]
+    codes: List[str] = []
+    if len(measured) != len(errors):
+        codes.append("missing:a5_error_per_measured_tracer")
+    ids = list(measured)
+    for reason, entries in excluded.items():
+        if reason not in A5_EXCLUSIONS:
+            codes.append(f"value:a5_unknown_exclusion:{reason}")
+        if not isinstance(entries, list):
+            return codes + ["nan_or_type:a5_excluded"]
+        ids.extend(entries)
+    population = A5_OBJECTS * A5_TRACERS_PER_OBJECT
+    if any(isinstance(i, bool) or _number(i) is None or i != int(i) or not 0 <= i < population for i in ids):
+        return codes + ["nan_or_type:a5_tracer_id"]
+    if len(set(ids)) != len(ids):
+        codes.append("value:a5_tracer_counted_twice")
+    if len(set(ids)) != population:
+        codes.append("missing:a5_tracers_unaccounted")
+    # The failure details are a second account of the same errors: they must name the same failures.
+    failures = tracers.get("failures")
+    over = [(int(i), e) for i, e in zip(measured, errors) if e > A5_TOLERANCE_PX]
+    if not isinstance(failures, list) or any(not isinstance(f, dict) for f in failures):
+        codes.append("missing:a5_failures")
+    elif [(f.get("object"), f.get("tracer"), f.get("error_px")) for f in failures] != [
+            (*divmod(i, A5_TRACERS_PER_OBJECT), e) for i, e in over[:A5_FAILURE_DETAILS_MAX]]:
+        codes.append("value:a5_failures_contradict_errors")
+    return codes
 
 
 def _eval_a6(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str]]:
@@ -716,7 +757,8 @@ def _b1_detail(record: Dict[str, Any], frames, fresh) -> Dict[str, Any]:
     usable, _codes = b1_baseline(record)
     base = record.get("device_baseline")
     raw = _number(base.get("buffer_bytes")) if isinstance(base, dict) else None
-    worst: Dict[str, Any] = {"device_bytes": None, "baseline_bytes": raw, "ledger_bytes": None, "unexplained_bytes": None}
+    worst: Dict[str, Any] = {"device_bytes": None, "baseline_bytes": raw, "ledger_bytes": None, "unexplained_bytes": None,
+                             "retiring_bytes": None}
     for frame, ok in zip(frames, fresh):
         if not ok:
             continue
@@ -726,7 +768,8 @@ def _b1_detail(record: Dict[str, Any], frames, fresh) -> Dict[str, Any]:
             continue
         rest = None if usable is None else device - usable - ledger
         if worst["device_bytes"] is None or (rest is not None and abs(rest) > abs(worst["unexplained_bytes"])):
-            worst.update(device_bytes=device, ledger_bytes=ledger, unexplained_bytes=rest)
+            retiring, _rcode = _stat_number(frame, "hlod_route_retiring_bytes")
+            worst.update(device_bytes=device, ledger_bytes=ledger, unexplained_bytes=rest, retiring_bytes=retiring)
     return worst
 
 
@@ -735,15 +778,21 @@ def _eval_b1(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
     ledger, lcode = _stat_number(frame, "ledger_bytes")
     device, dcode = _stat_number(frame, "device_allocated_bytes")
     budget, bcode = _stat_number(frame, "ledger_budget_bytes")
-    for c in (lcode, dcode, bcode):
+    retiring, rcode = _stat_number(frame, "hlod_route_retiring_bytes")
+    for c in (lcode, dcode, bcode, rcode):
         if c:
             codes.append(c)
     if not dcode and baseline is not None and baseline >= device:
         codes.append("value:device_baseline>=device")
-    elif not (lcode or dcode) and baseline is not None:
+    elif not (lcode or dcode or rcode) and baseline is not None:
         # 2 % of the splat share, so the tolerance does not grow with Godot's buffers.
+        # #1709: the route's retiring bytes are freed but not yet destroyed: RenderingDevice holds them until the slot that
+        # freed them comes round again, and the route keeps them one frame longer than that. So the device may hold
+        # anything from none to all of them: the share must lie between the ledger and the ledger plus the retiring bytes,
+        # with the same tolerance at both ends. Bytes beyond that are unexplained, as before.
         share = device - baseline
-        if abs(ledger - share) > B1_LEDGER_TOLERANCE * share:
+        tolerance = B1_LEDGER_TOLERANCE * share
+        if share < ledger - tolerance or share > ledger + retiring + tolerance:
             codes.append("value:ledger_vs_device")
     if not (lcode or bcode) and ledger > budget:
         codes.append("value:ledger_over_budget")
@@ -1298,9 +1347,10 @@ def markdown_table(verdicts: Sequence[Dict[str, Any]]) -> str:
                      f"(serial {fr.get('serial_key')}, stale {fr.get('stale_frames')})")
         b1 = v["assertions"]["B1"]["detail"]
         shown = {k: "missing" if b1.get(k) is None else f"{b1[k]:.0f}"
-                 for k in ("device_bytes", "baseline_bytes", "ledger_bytes", "unexplained_bytes")}
+                 for k in ("device_bytes", "baseline_bytes", "ledger_bytes", "unexplained_bytes", "retiring_bytes")}
         lines.append(f"Variant {v['variant']}: B1 device {shown['device_bytes']} B - Godot baseline {shown['baseline_bytes']} B "
-                     f"- ledger {shown['ledger_bytes']} B = unexplained {shown['unexplained_bytes']} B")
+                     f"- ledger {shown['ledger_bytes']} B = unexplained {shown['unexplained_bytes']} B"
+                     f" (retiring, may still be held: {shown['retiring_bytes']} B)")
     return "\n".join(lines)
 
 

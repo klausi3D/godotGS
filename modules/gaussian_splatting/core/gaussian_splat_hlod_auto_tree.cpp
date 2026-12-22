@@ -1373,7 +1373,7 @@ Error run_build(const String &p_input_path, const String &p_output_path, const O
 	auto &errors = prepared.errors;
 	const bool gsq = gs_world_writer::is_gsq_codec(p_options.codec.codec_id);
 	const String staged_world = stage.path.path_join("world");
-	error = writer.finalize(nodes);
+	error = writer.finalize(nodes, spec.deferred_counts && spec.bake_rule_version == gs_hlod::kLayerBakeRuleVersion);
 	if (error != OK) {
 		return writer_failure(writer.get_report(), error, r_reason);
 	}
