@@ -15,7 +15,8 @@ public:
 	// N1b (#1549): the import option that chooses what the import writes. OUTPUT_FORMAT_STREAMABLE (the default) is the
 	// behaviour of format version 7: a plain source is baked into a streamable v3 HLOD copy, whose tree the HLOD route cannot
 	// read (hlod_file_backed_tree_needs_paged_bake). OUTPUT_FORMAT_PAGED_V4 writes a paged V4 package instead, which takes the
-	// HLOD route; a world over the route's CPU snapshot limit fails the import loudly and keeps the previous import.
+	// HLOD route. Plain v3 sources, uncompressed or GSQ, are built out of core with bounded memory; the others are built in
+	// memory, up to the route's CPU snapshot limit. A failure is loud and keeps the previous import.
 	static constexpr const char *OPTION_OUTPUT_FORMAT = "hlod/output_format";
 	enum OutputFormat {
 		OUTPUT_FORMAT_STREAMABLE = 0,
@@ -54,6 +55,10 @@ public:
 	virtual Error import(ResourceUID::ID p_source_id, const String &p_source_file, const String &p_save_path,
 			const HashMap<StringName, Variant> &p_options, List<String> *r_platform_variants,
 			List<String> *r_gen_files = nullptr, Variant *r_metadata = nullptr) override;
+#ifdef TESTS_ENABLED
+	// The private directory the paged V4 output of p_dest_file is built in.
+	static String paged_staging_dir_for_test(const String &p_dest_file);
+#endif
 };
 
 #endif // TOOLS_ENABLED

@@ -30,6 +30,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The world importer builds paged V4 packages out of core** (2.2b). With `hlod/output_format` set to Paged V4 Package, plain
+  v3 sources, uncompressed or GSQ, go through `GaussianSplatHlodAutoTree` with bounded memory instead of being loaded whole.
+  The 1 GiB snapshot limit no longer applies to them, and GSQ sources, refused before
+  (`paged_v4_from_paged_gsq_source_unsupported`), import. The package bytes are the same as before; small worlds take
+  longer (300,000 splats of SH degree 3: 11 s instead of 2 s). Sources with a tree, compressed ones, version 1 and
+  uncompressed worlds with world metadata the builder does not forward are still built in memory. Refused instead of losing
+  data: GSQ worlds with such metadata (`paged_v4_metadata_not_carried`) and sources with islands
+  (`paged_v4_islands_unsupported`). The import metadata names the builder, its limits and the codec. The default output and
+  format version 7 are unchanged. See docs/features/large-worlds.md.
 - **The out-of-core HLOD builder reads uncompressed v3 worlds**. `GaussianSplatHlodAutoTree.build()` took only plain
   GSQ worlds; the format that `GaussianSplatWorld.save_to_file()` and the exports write was refused with
   `input_requires_plain_v3_gsq`. It now bakes to a V4 paged package without loading the world: the payload is read in runs of

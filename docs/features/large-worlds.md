@@ -1,6 +1,6 @@
 # Large Worlds (HLOD)
 
-_Last verified: 2026-12-06, against `d93883824d1` with the N1b import option (#1549)._
+_Last verified: 2026-12-22, against `c5baad248b1` with the out-of-core import option (2.2b)._
 
 !!! info "Scope"
     For users who want to render splat worlds that are too large to draw in full every frame,
@@ -53,24 +53,52 @@ is the opt-out.
 ### Import a world as a paged package
 
 Select the `.gsplatworld` in the FileSystem dock, and in the Import dock set **Hlod > Output
-Format** to **Paged V4 Package**, then click **Reimport**. The importer loads the world, bakes
-its HLOD tree and writes a paged package instead of the streamable copy, so the world takes the
-HLOD route. The default, **Streamable Copy**, is unchanged.
+Format** to **Paged V4 Package**, then click **Reimport**. The importer builds the HLOD tree and
+writes a paged package instead of the streamable copy, so the world takes the HLOD route. The
+default, **Streamable Copy**, is unchanged.
+
+| Source | How it is built |
+| --- | --- |
+| Format version 3 without a tree, uncompressed or GSQ | Out of core, with bounded memory at any size. |
+| Uncompressed version 3 with world metadata other than `regions`, `islands` and `gs_ply_semantics` | In memory, because the out-of-core builder would drop those keys. |
+| With an HLOD tree, compressed, or version 1 | In memory. |
+| GSQ with such other metadata keys | Refused with `paged_v4_metadata_not_carried` and the keys. |
+| Version 3 without a tree that marks splats as islands | Refused with `paged_v4_islands_unsupported`; islands become separate files, which an import cannot ship. |
+| Already a paged package | Copied unchanged. |
 
 - The import metadata reads `output_format` `paged_v4` and `payload_mode` `paged_hlod`.
-- If anything fails (the bake, the package write, or the size limit below), the import fails
-  with the cause in the error output. The previous import stays as it was. The importer never
-  falls back to the streamable copy.
-- **Size limit.** Writing a package in the editor holds the world in memory and needs its HLOD
-  snapshot to fit the route's CPU limit of 1 GiB. On a dev build, a synthetic world without
-  higher-order SH imported at 750,000 splats and was refused at 1,000,000
-  (`hlod_cpu_admission_limit`). Spherical harmonics lower the limit. Over the limit, build the
-  package out of core with `GaussianSplatHlodAutoTree.build()`, which reads a plain v3 world, GSQ or
-  uncompressed; see its class documentation, and, for a world made of many scans, the tool described under
-  [Build a world from many scans out of core](#build-a-world-from-many-scans-out-of-core).
-- **Cost.** At 750,000 splats the import took about 10 s. The Godot allocator peaked about
-  380 MB above its level before the import. The package was 121 MB. While the import runs, it
-  needs disk for two temporary copies of the package next to the imported file.
+  `paged_v4_builder` is `out_of_core` or `in_memory`, with `paged_v4_in_memory_reason`.
+- Every splat keeps all its values: opacity, colour, spherical harmonics, region and wind. The
+  package holds them uncompressed, for a GSQ source too: compressing them again would round them a
+  second time. A package from a GSQ world is therefore much larger than its source (1 million
+  splats of SH degree 3: 49 MB source, 335 MB package; 58 MB if it were GSQ).
+- If anything fails, the import fails with the cause and what to do in the error output. The
+  previous import stays as it was, also after a crash. The importer never falls back to the
+  streamable copy, and never writes the source.
+- **Limits out of core.** `paged_v4_limits` in the import metadata states them: 4 GiB of reserved
+  memory, a deadline of 30 minutes plus 400 microseconds per splat, and upper bounds for scratch
+  and output that follow from the splat count. The free disk space is what really limits an import;
+  the build stops while 64 MiB are still free. An import that runs into a limit names it; build
+  such a world with `GaussianSplatHlodAutoTree.build()` and your own limits.
+- **Duration.** The editor offers no way to cancel an import and shows no progress inside one file.
+  Several worlds in one batch are built one after another.
+- **Size limit in memory.** A source that is built in memory needs its HLOD snapshot to fit the
+  route's CPU limit of 1 GiB. On a dev build, a synthetic world without higher-order SH imported at
+  750,000 splats and was refused at 1,000,000 (`hlod_cpu_admission_limit`). Spherical harmonics
+  lower the limit. Over it, export the world as version 3, uncompressed or GSQ, without a tree.
+- **Cost**, measured on one workstation with SH degree 3 (heap is the Godot allocator's peak above
+  its level before the import; disk is the peak next to the imported file, package included):
+
+| Splats | Source | Built | Time | Heap | Disk |
+| --- | --- | --- | --- | --- | --- |
+| 300,000 | uncompressed | in memory | 1.9 s | 322 MB | not measured |
+| 300,000 | uncompressed | out of core | 10.9 s | 107 MB | 189 MB |
+| 300,000 | GSQ | out of core | 9.4 s | 106 MB | 194 MB |
+| 1,000,000 | uncompressed, spatial order | out of core | 30.3 s | 272 MB | 349 MB |
+| 1,000,000 | uncompressed, random order | out of core | 33.6 s | 312 MB | 618 MB |
+| 1,000,000 | GSQ, random order | out of core | 30.8 s | 307 MB | 627 MB |
+
+  Both builders write the same bytes for the same source, so the import uses one of them for all sizes.
 
 ### Example: turn an imported world into a paged world with a script
 
@@ -100,8 +128,8 @@ with the reader's reason in the error output, and the previous import stays in p
 the paged file to the `world` property of a `GaussianSplatWorld3D`;
 `get_render_stats()["hlod_reason"]` reads `active` once the route draws it.
 
-`save_hlod_paged()` holds the whole world in memory while it writes and has the same size limit
-as the import option. To build a paged package for a world that does not fit, use the
+`save_hlod_paged()` holds the whole world in memory while it writes and has the 1 GiB snapshot
+limit described above. To build a paged package for a world that does not fit, use the
 out-of-core builder for plain v3 worlds (GSQ or uncompressed), `GaussianSplatHlodAutoTree`. The offline bake script
 (`scripts/bake_gsplatworld_offline.py`) prepares a resident bake; it does not write a paged
 package. See their class documentation.
@@ -123,8 +151,7 @@ instead of 590.
 
 ### Build a world from many scans out of core
 
-For a world far beyond the import option's limit (hundreds of millions of splats from many
-scans), the repository has a local tool that never holds more than one scan in memory:
+For a world made of many scans (hundreds of millions of splats), the repository has a local tool that never holds more than one scan in memory:
 `tests/runtime/realscan/realscan_world.py` with a job that sets `"tiled": true`. It is a
 development tool, not an editor feature, and it needs an editor binary built with `tests=yes`.
 The job format is in `tests/runtime/realscan/README.md`.

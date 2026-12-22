@@ -1423,9 +1423,9 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] env-driven page
 	const int64_t package_bytes = pkg.is_valid() ? int64_t(pkg->get_length()) : -1;
 	pkg.unref();
 	print_line(vformat("N1B_MEASURE result=%d splats=%d source_bytes=%d package_bytes=%d alloc_before=%d alloc_peak=%d "
-					   "alloc_peak_above_before=%d peak_before_import=%d wall_ms=%d",
+					   "alloc_peak_above_before=%d peak_before_import=%d wall_ms=%d builder=%s",
 			int(err), int64_t(md.get("splat_count", int64_t(-1))), source_bytes, package_bytes, int64_t(before), int64_t(peak),
-			int64_t(peak - before), int64_t(peak_before), int64_t(wall / 1000)));
+			int64_t(peak - before), int64_t(peak_before), int64_t(wall / 1000), String(md.get("paged_v4_builder", "none"))));
 	CHECK(peak >= before);
 }
 #endif // TOOLS_ENABLED

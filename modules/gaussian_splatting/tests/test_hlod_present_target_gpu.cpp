@@ -733,6 +733,53 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	DirAccess::remove_absolute(source_path);
 	DirAccess::remove_absolute(save_base + ".gsplatworld");
 }
+
+// 2.2b: the same option on a plain GSQ world, which only the out-of-core builder reads. The import used to refuse it.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a GSQ world imported with the paged V4 option out of core draws through the active HLOD route") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String stem = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_import_gsq_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	const String source_path = stem + "_source.gsplatworld";
+	const String save_base = stem + "_imported";
+	auto cleanup = [&]() {
+		DirAccess::remove_absolute(source_path);
+		DirAccess::remove_absolute(save_base + ".gsplatworld");
+	};
+	// A wall 4 m in front of the camera, above one leaf so the package has interior nodes.
+	constexpr int64_t SPLATS = 20000;
+	String reason;
+	if (!gs_realscan_merge::write_synthetic_tile(source_path, 41, Vector3(0.0f, 0.0f, -4.0f), 0.6f, SPLATS, reason, 2)) {
+		FAIL("synthetic tile: ", reason);
+		cleanup();
+		return;
+	}
+	Ref<GaussianSplatWorld> paged;
+	{
+		Ref<ResourceImporterGSplatWorld> importer;
+		importer.instantiate();
+		HashMap<StringName, Variant> options;
+		options[StringName(ResourceImporterGSplatWorld::OPTION_OUTPUT_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4);
+		Variant metadata;
+		const Error import_err = importer->import(ResourceUID::INVALID_ID, source_path, save_base, options, nullptr, nullptr, &metadata);
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		if (import_err == OK) { paged = loader.load(save_base + ".gsplatworld", "", &err); }
+		if (import_err != OK || err != OK || paged.is_null() || !paged->has_hlod_paged_source() || metadata.get_type() != Variant::DICTIONARY) {
+			FAIL("the paged V4 import of a GSQ world did not produce a paged world (import error ", int(import_err), ")");
+			cleanup();
+			return;
+		}
+		CHECK(String(Dictionary(metadata).get("paged_v4_builder", "")) == "out_of_core");
+		CHECK(paged->get_hlod_tree().nodes.size() > 1);
+	}
+	check_paged_world_draws(target, paged, 1, SPLATS);
+	paged.unref();
+	cleanup();
+}
 #endif // TOOLS_ENABLED
 
 // #1549/#1471: the out-of-core route for worlds too large for the import option. Plain GSQ tiles -> the streaming merge the
