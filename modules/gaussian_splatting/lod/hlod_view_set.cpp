@@ -644,9 +644,14 @@ bool ViewSet::raise_record_reservation(const SelectionSnapshot &p_snapshot, cons
 		// Exactly admit_view()'s conditions, for a view whose own storage already suffices: the record budget sizes nothing
 		// the view allocates, it is only charged.
 		Caps raised = view.reserved;
-		if (!validate_snapshot(p_snapshot) || !caps_valid(p_spec.caps) || !(p_spec.caps.record_budget > raised.record_budget) ||
+		if (!validate_snapshot(p_snapshot) || !caps_valid(p_spec.caps) || p_snapshot.instances.is_empty() ||
+				!(p_spec.caps.record_budget > raised.record_budget) ||
 				(p_spec.stream_records && p_spec.caps.record_budget > p_spec.stream_records)) { return false; }
 		raised.record_budget = p_spec.caps.record_budget;
+		// As admit_view(): with no record bytes on this ledger a page-generation view reserves its whole streamed ceiling.
+		if (p_spec.page_generation && p_spec.stream_records && !p_snapshot.budget.record_bytes_per_record) {
+			raised.record_budget = p_spec.stream_records;
+		}
 		Caps instance_sum;
 		uint64_t history_bytes = 0, node_total = 0, view_bytes = 0, others = 0, total = 0;
 		Ledger current;

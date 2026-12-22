@@ -1390,6 +1390,32 @@ TEST_CASE("[GaussianSplatting][HLOD] a raised record reservation keeps charging 
 	CHECK(set.ledger(snap, before_raise));
 	CHECK(before_raise.total() == raised.total());
 	CHECK(set.raise_record_reservation(snap, streamed));
+	// An empty snapshot, which admission refuses, is refused too.
+	auto empty = snap;
+	empty.instances.clear();
+	streamed.caps = caps(100, 8, 1003);
+	streamed.set_streamed_overlap(1003, 1003, 0);
+	CHECK_FALSE(set.raise_record_reservation(empty, streamed));
+	// With no record bytes on the ledger, admission reserves the whole streamed ceiling; a raise does the same, so a budget
+	// that grows up to the new ceiling needs no further raise.
+	auto free_records = snap;
+	free_records.budget.record_bytes_per_record = 0;
+	ViewSpec ceiling = v;
+	ceiling.caps = caps(100, 8, 1000);
+	ceiling.set_streamed_overlap(1001, 1001, 0);
+	free_records.instances.write[0].caps = ceiling.caps;
+	ViewSet zero;
+	CHECK(zero.admit_view(free_records, ceiling).status == ViewSet::ADMITTED);
+	ceiling.caps = caps(100, 8, 1001);
+	free_records.instances.write[0].caps = ceiling.caps;
+	CHECK_FALSE(zero.raise_record_reservation(free_records, ceiling)); // Admission already reserved 1001.
+	ceiling.caps = caps(100, 8, 1002);
+	ceiling.set_streamed_overlap(1010, 1010, 0);
+	free_records.instances.write[0].caps = ceiling.caps;
+	CHECK(zero.raise_record_reservation(free_records, ceiling));
+	ceiling.caps = caps(100, 8, 1010);
+	free_records.instances.write[0].caps = ceiling.caps;
+	CHECK_FALSE(zero.raise_record_reservation(free_records, ceiling)); // The raise reserved the ceiling, 1010.
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] a snapshot that outgrows a view's reservation is reported, not failed, until re-admitted") {
