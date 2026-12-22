@@ -6557,10 +6557,13 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     const bool objects_beside = state.hlod_objects_only && state.hlod_objects_only_margin_beside > 0 && state.hlod_route_ledger.retiring_bytes() > 0;
     if (!objects_beside) { state.hlod_objects_only_margin_beside = 0; } // Once retired, later retiring bytes are not its window.
     const bool budget_hold = state.hlod_frame_over_budget_held || objects_beside;
-    const uint64_t route_limit = gs_hlod_budget::sat_add(hlod_route_limit_bytes(state, get_device_state().rd),
+    // The hold covers device-delayed frees only. Match the admission, stream policy and
+    // overlap target against G even when the retained sorter is larger than R_F.
+    const uint64_t route_limit = hlod_route_limit_bytes(state, get_device_state().rd);
+    const uint64_t physical_limit = gs_hlod_budget::sat_add(route_limit,
             objects_beside ? state.hlod_objects_only_margin_beside : budget_hold ? state.hlod_route_ledger.retiring_bytes() : 0u);
 #ifdef TESTS_ENABLED
-    state.hlod_test_priced_limit[GaussianRenderFacadeState::ResourceState::HLOD_PRICING_FRAME] = hlod_route_limit_bytes(state, get_device_state().rd);
+    state.hlod_test_priced_limit[GaussianRenderFacadeState::ResourceState::HLOD_PRICING_FRAME] = route_limit;
 #endif
     uint64_t route_bytes = 0;
     if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return fallback("resource_ledger_unavailable"); }
@@ -6666,7 +6669,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
                 }
                 if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return fallback("resource_ledger_unavailable"); }
                 state.device_vram_ledger.admit_device_bytes(route_bytes);
-                if (route_bytes > route_limit) { return fallback("hlod_view_size_memory_limit"); }
+                if (route_bytes > physical_limit) { return fallback("hlod_view_size_memory_limit"); }
                 // The live ledger includes all textures and retirements.
                 // Keep the remaining grid buffers, alignment, frame scratch,
                 // CPU views and the seed itself outstanding. No credit for
@@ -6968,7 +6971,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             if (!get_hlod_owned_byte_upper_bound(route_bytes)) { return fallback("resource_ledger_unavailable"); }
             state.device_vram_ledger.admit_device_bytes(route_bytes);
             // Over the limit after the resize: refuse this view. The targets stay, but the next smaller view shrinks them above.
-            if (route_bytes > route_limit) { return fallback("hlod_view_size_memory_limit"); }
+            if (route_bytes > physical_limit) { return fallback("hlod_view_size_memory_limit"); }
         }
         if (prepared_grid_buffers || action == ResidentAtlasBudget::HlodViewGridAction::RESIZE) {
             // In the early-grid case ensure_hlod_overlap_capacity already
@@ -6976,11 +6979,11 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
             hlod_note_view_cost(state, tile, subsystem_state.output_compositor.ptr(), get_device_state().rd);
         }
     }
-    if (route_bytes > route_limit) { return fallback("route_memory_limit"); }
+    if (route_bytes > physical_limit) { return fallback("route_memory_limit"); }
     // Mandatory: the frame scratch, from the headroom the optional growths above had to leave for it.
     if (!tile->prepare_hlod_scratch(scratch_params,
-                route_limit - route_bytes)) { return fallback("tile_capacity_warmup_or_memory_limit"); }
-    if (!get_hlod_owned_byte_upper_bound(route_bytes) || route_bytes > route_limit) { return fallback("prepared_route_memory_limit"); }
+                physical_limit - route_bytes)) { return fallback("tile_capacity_warmup_or_memory_limit"); }
+    if (!get_hlod_owned_byte_upper_bound(route_bytes) || route_bytes > physical_limit) { return fallback("prepared_route_memory_limit"); }
     state.device_vram_ledger.admit_device_bytes(route_bytes);
     report_hlod_ledger_categories(state, world.leaves(), world.parents(), *tile.ptr(), splat_shadow_caster ? splat_shadow_caster->get_owned_buffer_bytes() : 0u);
     const uint32_t records = tile->get_allocated_overlap_capacity();
