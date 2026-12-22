@@ -3,6 +3,7 @@
 // 2.2b: the world importer's paged V4 output, built out of core from plain v3 worlds, uncompressed and GSQ. Host only,
 // synthetic worlds. The option itself and the in-memory path are covered in test_hlod_paged_package.cpp, the builder in
 // test_hlod_d2_auto_tree.h and test_hlod_raw_v3_auto_tree.h, whose fixtures are used here.
+// [WorldIO] alone selects the CPU lane; [Importer] would run these cases, a minute and a half, in a second lane too.
 #ifdef TOOLS_ENABLED
 
 #include "test_hlod_raw_v3_auto_tree.h"
@@ -177,7 +178,7 @@ inline PackedStringArray names(const String &p_dir) {
 	return out;
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][Importer] paged V4 import out of core keeps every field of uncompressed and GSQ sources") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import out of core keeps every field of uncompressed and GSQ sources") {
 	bool gsq = false, mode_2d = false;
 	uint32_t high = 12;
 	SUBCASE("uncompressed") {}
@@ -237,7 +238,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][Importer] paged V4 import out of c
 }
 
 // One path for all sizes: the in-memory builder writes the same bytes, so nothing about a small world changed.
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][Importer] paged V4 import out of core writes the package the in-memory bake writes") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import out of core writes the package the in-memory bake writes") {
 	uint32_t count = 1;
 	SUBCASE("one splat") {}
 	SUBCASE("one leaf") { count = 5000; }
@@ -261,7 +262,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][Importer] paged V4 import out of c
 
 // A world the in-memory builder refuses imports. The control is the same splats with one metadata key that only the
 // in-memory builder can keep. The import holds no copy of the world: its heap peak is the builder's own.
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][Importer] paged V4 import takes a world over the in-memory limit with bounded memory") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import takes a world over the in-memory limit with bounded memory") {
 	if (OS::get_singleton()->get_static_memory_usage() == 0) {
 		FAIL("this build does not track heap use, so the case can prove nothing");
 		return;
@@ -313,7 +314,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][Importer] paged V4 import takes a 
 	CHECK(out_of_core_peak < in_memory_peak);
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][Importer] a failed out-of-core import keeps the old import, leaves nothing behind and names the cause") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a failed out-of-core import keeps the old import, leaves nothing behind and names the cause") {
 	Dir dir;
 	IMPORT_NEED(dir.make());
 	const String output = dir.dir.path_join("out.gsplatworld");
@@ -391,7 +392,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][Importer] a failed out-of-core imp
 #endif
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][Importer] paged V4 import names every source it does not build out of core and never writes the source") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] paged V4 import names every source it does not build out of core and never writes the source") {
 	Dir dir;
 	IMPORT_NEED(dir.make());
 	const String output = dir.dir.path_join("out.gsplatworld");
@@ -508,7 +509,7 @@ struct ParallelImport {
 	}
 };
 
-TEST_CASE("[GaussianSplatting][WorldIO][HLOD][Importer] two paged V4 imports in parallel do not disturb each other") {
+TEST_CASE("[GaussianSplatting][WorldIO][HLOD] two paged V4 imports in parallel do not disturb each other") {
 	Dir dir;
 	IMPORT_NEED(dir.make());
 	ParallelImport job;
