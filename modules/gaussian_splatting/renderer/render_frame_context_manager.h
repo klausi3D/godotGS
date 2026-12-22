@@ -8,6 +8,7 @@
 #include "servers/rendering/rendering_device.h"
 
 #include "../lod/hlod_view_set.h"
+#include "hlod_route_clock.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h"
 
 #include <atomic>
@@ -146,12 +147,15 @@ public:
 	// The light-view counterpart of select_hlod_view (one-route PR-5b): admits (or reuses) the light view's ViewSet view and
 	// runs one selection for it. A new light view beyond HLOD_MAX_LIGHT_VIEWS is refused (admit REFUSED_VIEW_LIMIT, reason
 	// "hlod_light_view_limit"); no live view is evicted for it. `p_server_frame` stamps the binding (retire_light_views).
-	HlodViewOutcome select_hlod_light_view(const HlodLightViewIdentity &p_identity, uint64_t p_source, uint64_t p_server_frame,
+	HlodViewOutcome select_hlod_light_view(const HlodLightViewIdentity &p_identity, uint64_t p_source, gs_hlod_route_clock::ServerFrame p_server_frame,
 			gs_hlod_runtime::SelectionSnapshot &p_snapshot, gs_hlod_runtime::ViewSpec p_spec);
 	// Retires the light views of `p_viewport` that `p_keep` (this scene render's light-view keys) no longer names, and every
 	// light view idle for HLOD_LIGHT_VIEW_IDLE_FRAMES RS frames. Returns how many; r_retired receives their keys.
-	uint32_t retire_light_views(uint64_t p_viewport, const LocalVector<uint64_t> &p_keep, uint64_t p_server_frame,
+	uint32_t retire_light_views(uint64_t p_viewport, const LocalVector<uint64_t> &p_keep, gs_hlod_route_clock::ServerFrame p_server_frame,
 			LocalVector<uint64_t> *r_retired = nullptr);
+	// The main view still advances even when no shadow pass is submitted.
+	// Only the idle timeout can retire another viewport's bindings here.
+	uint32_t retire_idle_light_views(gs_hlod_route_clock::ServerFrame p_server_frame, LocalVector<uint64_t> &r_retired);
 	uint32_t hlod_bound_light_view_count() const;
 	// Whether the view with this ViewSet key is still bound AND its buffers/epoch are still the live ones. False for an
 	// unknown key. Used to retire per-view registrations kept elsewhere (the node streamer's known views).
@@ -188,10 +192,12 @@ private:
 		bool used = false;
 		HlodLightViewIdentity identity;
 		uint64_t source = 0;
-		uint64_t last_server_frame = 0;
+		gs_hlod_route_clock::ServerFrame last_server_frame;
 	};
 	HlodLightBinding hlod_light_bindings[HLOD_MAX_LIGHT_VIEWS];
 	void drop_hlod_light_binding(HlodLightBinding &r_binding);
+	uint32_t retire_light_bindings(uint64_t p_viewport, const LocalVector<uint64_t> *p_keep,
+			gs_hlod_route_clock::ServerFrame p_server_frame, LocalVector<uint64_t> *r_retired);
 	HlodLivenessCheck hlod_liveness = &default_hlod_liveness;
 	gs_hlod_runtime::ViewSet hlod_view_set;
 	gs_hlod_runtime::SelectionSnapshot hlod_snapshot;

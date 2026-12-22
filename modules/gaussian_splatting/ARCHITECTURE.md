@@ -25,7 +25,6 @@ Related docs: [MEMORY_SUBSYSTEM](MEMORY_SUBSYSTEM.md), [READING_ORDER](READING_O
 - `render_pipeline_stages.*` - Cull -> Sort -> Raster -> Composite stage runner
 - `render_*_orchestrator.*` - Focused subsystems for culling, sorting, streaming, output, and diagnostics (T9 long-method cleanup)
 - `gpu_sorter.*` - GPU sorting (Bitonic, Radix, OneSweep)
-- `gpu_memory_stream.*` - Standalone triple-buffered uploader for explicit callers; the renderer does not create one
 - `tile_renderer.*` / `tile_render_resources.*` - Tile-based rasterization; the graphics raster pipeline is pre-created eagerly during `TileRenderer::initialize()` (#345) using the real framebuffer format when `_ensure_resources()` already built one, or a probable-format guess otherwise, rather than lazily on first frame — eliminating the first-frame stall in the common case. If the guess is wrong, the lazy reformat path in `dispatch_tile_rasterizer()` still frees and recreates the pipeline on first use (`renderer/tile_renderer.cpp:1514-1638`, `renderer/tile_render_rasterizer_stage.cpp:228-248`).
 - `spirv_disk_cache.*` - Persistent on-disk cache for compiled SPIR-V binaries. Keyed per-device (`compute_key()` accepts the `RenderingDevice` so the per-device subdir is resolved under the same mutex critical section as the file op). Integrated through `shader_compilation_helper.cpp`; wired up in `register_types.cpp` (#343).
 
@@ -44,8 +43,8 @@ Related docs: [MEMORY_SUBSYSTEM](MEMORY_SUBSYSTEM.md), [READING_ORDER](READING_O
 - `gs_logger.*`, `gs_debug_trace.*`, `logging_config.h` - Module logging plumbing.
 
 ### Memory Subsystem (shared)
-- `renderer/gpu_buffer_manager.*` - Script-driven double-buffered store; the renderer does not create one (#1697)
-- `renderer/gpu_memory_stream.*` - Triple-buffered uploads + pooling for streaming
+- `core/streaming_upload_pipeline.*` - Pack threads and the upload queue into the streaming persistent buffer
+- `renderer/deferred_deletion_queue.h` - Frame-delayed RID frees owned by the renderer's resource state
 - `core/gaussian_streaming.*` - VRAM budget regulation and eviction policy
 - See [MEMORY_SUBSYSTEM](MEMORY_SUBSYSTEM.md) for the full budget/config flow
 
@@ -53,7 +52,7 @@ Related docs: [MEMORY_SUBSYSTEM](MEMORY_SUBSYSTEM.md), [READING_ORDER](READING_O
 
 1. `GaussianSplatNode3D` registers data and instance transforms through `GaussianSplatSceneDirector` (`core/gaussian_splat_scene_director.*`).
 2. `GaussianData` and `GaussianSplatAsset` feed the `GaussianStreamingSystem` (`core/gaussian_streaming.*`) for visibility, eviction, and upload decisions.
-3. `GaussianSplatRenderer` coordinates GPU residency via `GPUMemoryStream` (`renderer/gpu_memory_stream.*`) and prepares sorting inputs.
+3. `GaussianSplatRenderer` coordinates GPU residency through the streaming system's upload pipeline (`core/streaming_upload_pipeline.*`) and the resident atlas, and prepares sorting inputs.
 4. `RenderPipelineStages` (`renderer/render_pipeline_stages.*`) executes cull -> sort -> raster -> composite, delegating to the orchestrators from T9.
 5. `TileRenderer` (`renderer/tile_renderer.*`) writes color/depth targets, and `RenderOutputOrchestrator` (`renderer/render_output_orchestrator.*`) composites into the active viewport or `RenderSceneBuffersRD` via `OutputCompositor`.
 

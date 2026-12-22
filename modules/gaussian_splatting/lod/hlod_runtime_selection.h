@@ -85,15 +85,57 @@ struct CutRequest {
 	// false keeps the threshold hysteresis of ADR 6.4 (1) and draws every node at fade 1.
 	bool crossfade = false;
 	// S6b temporal fade. 0: off. Otherwise every change of the drawn configuration (a refinement, a merge, a budget or
-	// residency driven switch, the start or end of a band fade) is blended over this many selections: the changed region
+	// residency driven switch, the start or end of a band fade) is blended over this many selections by default.
+	// An out-of-range proxy giving way to delayed full detail can advance faster (ADR 6.7.1). The changed region
 	// (the highest node whose subtree changed) is drawn as fade_cover(t) x (live configuration) + fade_cover(1 - t) x (the
-	// configuration drawn before the change), t = age / fade_frames. A region over fading ones subsumes them; further
+	// configuration drawn before the change), normally t = age / fade_frames. A region over fading ones subsumes them; further
 	// changes inside a fading region join its live configuration. Per leaf the weights cover between once and twice.
 	// The cut is selected exactly as without the fade (full caps); the old configuration is drawn only from the cap
 	// headroom the cut leaves (splats, nodes, records). A region that does not fit is switched at once and counted
 	// (fade_snapped), so fades never feed back into the cut. Depends on the selection sequence, not on wall clock
 	// or atlas placement; a parked camera draws identical frames once fade_frames selections have passed.
 	uint32_t fade_frames = 0;
+	// The same streamed view in successive selections uses its cold priority order.
+	// Keep the fade history, including any movement already in progress.
+	bool stationary_stream = false;
+	// Optional limit on regular refinements and fades. The mandatory
+	// bootstrap still sees the entire admitted record budget. Zero disables.
+	uint32_t refinement_record_limit = 0;
+	// Only ordinary groups may use paid headroom while moving. Band
+	// pairs and temporal fades keep refinement_record_budget().
+	uint32_t ordinary_record_limit = 0;
+	double ordinary_record_budget() const {
+		return ordinary_record_limit ? MIN(record_budget, double(ordinary_record_limit)) : refinement_record_budget();
+	}
+	double refinement_record_budget() const {
+		return refinement_record_limit ? MIN(record_budget, double(refinement_record_limit)) : record_budget;
+	}
+};
+
+// One invocation of the shared world page planner. Entries are node IDs,
+// never atlas addresses. Positive-size claims fit in min(pages,nodes)
+// slots. Other views supply only their accepted targets, in two ranges:
+// a mandatory frontier and the optional prefix after it.
+class SharedPagePlan {
+	friend class CutHistory;
+	friend class ViewSet;
+
+public:
+	static constexpr uint32_t MAX_VIEWS = 20;
+private:
+	struct Peer {
+		const uint32_t *nodes = nullptr;
+		uint32_t mandatory = 0;
+		uint32_t count = 0;
+		bool earlier = false;
+	};
+	Peer peers[MAX_VIEWS];
+	uint32_t peer_count = 0;
+	uint32_t *nodes = nullptr;
+	uint32_t capacity = 0;
+	uint32_t mandatory = 0;
+	uint32_t count = 0;
+	uint64_t total_pages = 0;
 };
 
 // The error in pixels the refinement of p_node would remove, compared with tau_pixels: the node's projected geometric error
@@ -134,6 +176,7 @@ public:
 		// costs the cut; the route grows the storage from it instead of leaving the cut coarse. A refusal by another
 		// cap reports nothing: more records would not admit it.
 		double record_demand = 0.0;
+		double funded_records = 0.0; // A paid ordinary refinement, never an allocation request.
 		bool bootstrapped = false; // Root failed admission and a child frontier was selected instead.
 		bool edit_forced = false; // Package F1: stale ancestors of edited leaves were replaced by their children (ADR 14.5).
 		// Report-only diagnostics of this invocation. A refusal includes a demand-plan/page cap or
@@ -200,7 +243,7 @@ public:
 	uint32_t booked_node(uint32_t p_index) const { return demand[capacity - 1u - p_index]; }
 	// With fade_frames != 0 the published set is the cut plus the old configuration of fading regions; the
 	// selected_*() accessors and selected_count/selected_splats/estimated_records describe that drawn set.
-	Result select(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request);
+	Result select(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, SharedPagePlan *p_plan = nullptr);
 	uint32_t selected_node(uint32_t p_index) const { return selected[p_index]; }
 	// Draw fade of a selected node (ADR 6.7): 1 unless it belongs to a fade pair of this selection.
 	float selected_fade(uint32_t p_index) const {
@@ -213,13 +256,21 @@ public:
 	static uint64_t workspace_bytes(uint32_t p_nodes);
 
 private:
-	Result select_cut(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request);
+	Result select_cut(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, SharedPagePlan *p_plan);
 	void apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, uint64_t p_previous, Result &r_out);
-	struct FadeGroup { uint32_t root = 0; uint32_t start = 0; uint32_t first_member = 0; uint32_t member_count = 0; };
+	static_assert(kMaxFadeMembers <= UINT16_MAX);
+	struct FadeGroup {
+		uint32_t root = 0;
+		uint32_t start = 0;
+		uint16_t first_member = 0;
+		uint16_t member_count = 0;
+		float rate = 1.0f; // Frozen when the group starts, including through later camera motion.
+	};
+	static_assert(sizeof(FadeGroup) == 16);
 	struct FadeMember { uint32_t node = 0; float weight = 0.0f; };
 	Vector<uint32_t> drawn_stamp; // Per node: low 32 bits of the epoch of the last selection that drew it.
 	Vector<float> shown; // Per node: weight drawn by that selection.
-	Vector<uint32_t> group_mark; // Per node: 1 + index of the fade group rooted here, else 0. Clean between selections.
+	Vector<uint32_t> group_mark; // Low bits: 1 + group index, else 0. WAITING marks a fully shown proxy awaiting children.
 	Vector<uint32_t> prev_drawn; // The previous selection's drawn nodes.
 	uint32_t prev_drawn_count = 0;
 	Vector<FadeGroup> groups, next_groups;

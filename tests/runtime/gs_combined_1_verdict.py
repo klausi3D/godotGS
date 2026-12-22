@@ -757,7 +757,8 @@ def _b1_detail(record: Dict[str, Any], frames, fresh) -> Dict[str, Any]:
     usable, _codes = b1_baseline(record)
     base = record.get("device_baseline")
     raw = _number(base.get("buffer_bytes")) if isinstance(base, dict) else None
-    worst: Dict[str, Any] = {"device_bytes": None, "baseline_bytes": raw, "ledger_bytes": None, "unexplained_bytes": None}
+    worst: Dict[str, Any] = {"device_bytes": None, "baseline_bytes": raw, "ledger_bytes": None, "unexplained_bytes": None,
+                             "retiring_bytes": None}
     for frame, ok in zip(frames, fresh):
         if not ok:
             continue
@@ -767,7 +768,8 @@ def _b1_detail(record: Dict[str, Any], frames, fresh) -> Dict[str, Any]:
             continue
         rest = None if usable is None else device - usable - ledger
         if worst["device_bytes"] is None or (rest is not None and abs(rest) > abs(worst["unexplained_bytes"])):
-            worst.update(device_bytes=device, ledger_bytes=ledger, unexplained_bytes=rest)
+            retiring, _rcode = _stat_number(frame, "hlod_route_retiring_bytes")
+            worst.update(device_bytes=device, ledger_bytes=ledger, unexplained_bytes=rest, retiring_bytes=retiring)
     return worst
 
 
@@ -776,15 +778,21 @@ def _eval_b1(frame: Dict[str, Any], record: Dict[str, Any]) -> Optional[List[str
     ledger, lcode = _stat_number(frame, "ledger_bytes")
     device, dcode = _stat_number(frame, "device_allocated_bytes")
     budget, bcode = _stat_number(frame, "ledger_budget_bytes")
-    for c in (lcode, dcode, bcode):
+    retiring, rcode = _stat_number(frame, "hlod_route_retiring_bytes")
+    for c in (lcode, dcode, bcode, rcode):
         if c:
             codes.append(c)
     if not dcode and baseline is not None and baseline >= device:
         codes.append("value:device_baseline>=device")
-    elif not (lcode or dcode) and baseline is not None:
+    elif not (lcode or dcode or rcode) and baseline is not None:
         # 2 % of the splat share, so the tolerance does not grow with Godot's buffers.
+        # #1709: the route's retiring bytes are freed but not yet destroyed: RenderingDevice holds them until the slot that
+        # freed them comes round again, and the route keeps them one frame longer than that. So the device may hold
+        # anything from none to all of them: the share must lie between the ledger and the ledger plus the retiring bytes,
+        # with the same tolerance at both ends. Bytes beyond that are unexplained, as before.
         share = device - baseline
-        if abs(ledger - share) > B1_LEDGER_TOLERANCE * share:
+        tolerance = B1_LEDGER_TOLERANCE * share
+        if share < ledger - tolerance or share > ledger + retiring + tolerance:
             codes.append("value:ledger_vs_device")
     if not (lcode or bcode) and ledger > budget:
         codes.append("value:ledger_over_budget")
@@ -1339,9 +1347,10 @@ def markdown_table(verdicts: Sequence[Dict[str, Any]]) -> str:
                      f"(serial {fr.get('serial_key')}, stale {fr.get('stale_frames')})")
         b1 = v["assertions"]["B1"]["detail"]
         shown = {k: "missing" if b1.get(k) is None else f"{b1[k]:.0f}"
-                 for k in ("device_bytes", "baseline_bytes", "ledger_bytes", "unexplained_bytes")}
+                 for k in ("device_bytes", "baseline_bytes", "ledger_bytes", "unexplained_bytes", "retiring_bytes")}
         lines.append(f"Variant {v['variant']}: B1 device {shown['device_bytes']} B - Godot baseline {shown['baseline_bytes']} B "
-                     f"- ledger {shown['ledger_bytes']} B = unexplained {shown['unexplained_bytes']} B")
+                     f"- ledger {shown['ledger_bytes']} B = unexplained {shown['unexplained_bytes']} B"
+                     f" (retiring, may still be held: {shown['retiring_bytes']} B)")
     return "\n".join(lines)
 
 

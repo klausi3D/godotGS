@@ -51,6 +51,15 @@ const STATS_KEYS := [
 	"vram_cap_hit_frames", "vram_chunk_cap_hit", "gpu_memory_usage_mb",
 	"stage_cull_status", "stage_sort_status", "stage_raster_status", "stage_composite_status",
 ]
+# #1709: the route's memory, copied from the first warm-up frame on (warmup.memory) and into every recorded frame. The reallocations
+# at the start of a run can fall before frame 0; the record must show them there too. Copied only if present.
+const MEMORY_KEYS := [
+	"device_allocated_bytes", "ledger_bytes", "hlod_route_owned_bytes", "hlod_route_live_bytes", "hlod_route_retiring_bytes",
+	"hlod_route_peak_bytes", "hlod_route_live_bytes_by_source", "hlod_route_peak_bytes_by_source",
+	"hlod_route_retiring_bytes_by_source", "hlod_route_freed_bytes_by_source", "raster_overlap_sort_capacity",
+	"raster_overlap_sort_resize_peak_bytes", "hlod_instance_overlap_growths", "hlod_world_overlap_growths",
+	"hlod_overlap_readmissions", "hlod_stream_resident_nodes",
+]
 # P family: frame time plus its serial and lag. Resolved top-level first, then in the
 # nested dictionaries the renderer also publishes; the source is written to the record.
 const TIMING_KEYS := {
@@ -345,6 +354,14 @@ func _splat_renderer_alive() -> Variant:
 	if not Performance.has_custom_monitor(RENDERER_ALIVE_MONITOR):
 		return null
 	return Performance.get_custom_monitor(RENDERER_ALIVE_MONITOR)
+
+
+func _copy_keys(p_stats: Dictionary, p_keys: Array) -> Dictionary:
+	var out := {}
+	for key in p_keys:
+		if p_stats.has(key):
+			out[key] = p_stats[key]
+	return out
 
 
 # B1 (owner decision 2026-12-14): the device buffers Godot holds for this scene, measured in every run before the first
@@ -1187,7 +1204,7 @@ func _run() -> void:
 	# deadline. The deadline binds the pass (tests/AGENTS.md): elapsed time is read after
 	# each awaited frame, and a frame that ended past the deadline never counts towards
 	# readiness. Expiry fails the run; the verdict re-checks msec <= timeout_msec.
-	var warm := {"ready": false, "frames": 0, "msec": 0, "timeout_msec": WARMUP_TIMEOUT_MSEC}
+	var warm := {"ready": false, "frames": 0, "msec": 0, "timeout_msec": WARMUP_TIMEOUT_MSEC, "memory": []}
 	var warm_start := Time.get_ticks_msec()
 	var stable := 0
 	# The last warm-up frame's serials: the verdict judges frame 0's freshness against them
@@ -1208,6 +1225,7 @@ func _run() -> void:
 		if r == null:
 			continue
 		var st := r.get_render_stats()
+		warm["memory"].append(_copy_keys(st, MEMORY_KEYS))
 		serial_before = {"engine_frame": Engine.get_frames_drawn()}
 		if st.has("main_view_frame_count"):
 			serial_before["main_view_frame_count"] = st["main_view_frame_count"]
@@ -1239,10 +1257,8 @@ func _run() -> void:
 		var stats: Dictionary = renderer.get_render_stats() if renderer != null else {}
 		if f == 0:
 			stats_keys_frame0 = stats.keys()
-		var copied := {}
-		for key in STATS_KEYS:
-			if stats.has(key):
-				copied[key] = stats[key]
+		var copied := _copy_keys(stats, STATS_KEYS)
+		copied.merge(_copy_keys(stats, MEMORY_KEYS))
 		# S1 uses fixture light names; the engine keys by scene instance RID (Light3D.get_instance()).
 		# Keep missing lights absent so the verdict diagnoses missing evidence instead of a fabricated zero.
 		if stats.has("shadow_casters_rastered_per_light") and stats["shadow_casters_rastered_per_light"] is Dictionary:

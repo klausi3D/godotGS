@@ -15,7 +15,6 @@
 #include "core/streaming_chunk_payload_source.h"
 #include "core/streaming_gsq_chunk_payload_source.h"
 #include "renderer/gaussian_splat_renderer.h"
-#include "renderer/gpu_buffer_manager.h"
 #include "renderer/pipeline_feature_set.h"
 #include "renderer/spirv_disk_cache.h"
 #include "core/gaussian_splat_manager.h"
@@ -31,7 +30,6 @@
 #include "resources/color_grading_resource.h"
 #include "resources/gaussian_splat_region_override.h"
 #include "renderer/gpu_sorter.h"
-#include "renderer/gpu_memory_stream.h"
 #include "renderer/rendering_diagnostics.h"
 #include "painterly/painterly_material.h"
 #include "nodes/gaussian_splat_node_3d.h"
@@ -136,10 +134,7 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
 
             // Rendering components
             GDREGISTER_CLASS(GaussianSplatRenderer);
-            GDREGISTER_CLASS(GaussianMemoryStream);
-            GDREGISTER_CLASS(StreamingPipeline);
             GDREGISTER_CLASS(PainterlyMaterial);
-            GDREGISTER_CLASS(GPUBufferManager);
             GDREGISTER_CLASS(GaussianSplatManager);
             GDREGISTER_CLASS(GaussianSplatSceneDirector);
             GDREGISTER_CLASS(GaussianSplatRayQueryParameters3D);

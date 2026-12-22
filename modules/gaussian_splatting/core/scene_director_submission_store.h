@@ -23,11 +23,13 @@ uint64_t hlod_world_key = 0;
     int32_t desired_residency_hint = SUBMISSION_RESIDENCY_HINT_RESIDENT;
     Dictionary desired_renderer_overrides;
     bool casts_shadow = true;
+    bool visible = true; // WorldSubmission::visible (#1719); updated in place by set_world_submission_visible().
     Transform3D transform; // WorldSubmission::transform; updated in place by update_world_submission_transform().
     // Protected by the director's world_mutex, like every other submission field.
     float wind_intensity = 1.0f;
     uint32_t wind_mode = INSTANCE_WIND_SEMANTIC_INHERIT;
     bool scene_effectors_enabled = false;
+    bool has_merged_levels = true; // WorldSubmission::has_merged_levels.
     Callable hlod_demotion_callback;
     GaussianSplatWorldSubmissionRuntimeStateSnapshot renderer_restore_state;
     bool active = false;

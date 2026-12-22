@@ -421,7 +421,6 @@ public:
 
     AnalyticsValues analytics;
     DiagnosticsValues diagnostics;
-    Dictionary task_debug_state;
     StreamingLatencyHistogram::Snapshot read_latency;
     StreamingLatencyHistogram::Snapshot decode_latency;
     StreamingLatencyHistogram::Snapshot pack_latency;

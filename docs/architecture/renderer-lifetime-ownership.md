@@ -86,7 +86,6 @@ GaussianSplatRenderer                               renderer/gaussian_splat_rend
 │   └── pipeline_state (GaussianSplatRenderer::PipelineState) ── gaussian_shader(_version/_source)
 ├── data orchestrator (RenderDataOrchestrator)
 │   └── streaming_state (StreamingState)            renderer/render_types/render_state_types.h
-│       ├── Ref<GaussianMemoryStream> memory_stream
 │       ├── Ref<GaussianStreamingSystem> current_streaming_system
 │       └── registered_gaussian_buffer (handed back to the manager on teardown)
 └── sorting orchestrator (RenderSortingOrchestrator)
@@ -471,62 +470,25 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 6. **Known leak vectors / open gaps:** the parent's null-device case. Handles are dropped with a
    warning per buffer, not silently.
 
-### GPUBufferManager
+### DeferredDeletionQueue
 
-1. **Owner identity:** `GPUBufferManager` (`renderer/gpu_buffer_manager.h`), a `RefCounted`.
-2. **What it owns:**
-   - `buffer_sets[BUFFER_COUNT]` (double-buffered, `BUFFER_COUNT` = 2). Each `BufferSet` holds
-     the `gaussian_buffer`, `sort_key_buffer`, `sorted_indices_buffer` and `fence` RIDs.
-   - `uniform_buffer`, plus `uniform_buffer_device`.
-   - `GPUBufferManager::DeferredDeletionQueue` is only a nested type. The manager owns no
-     instance of it. The only instance is the renderer's `ResourceState::deletion_queue`.
-3. **Created where:**
-   - Not by the renderer (#1697): its sort buffers are `GPUSortingPipeline`'s. Only scripts (ClassDB)
-     and the module's tests instantiate the class.
-   - `GPUBufferManager::initialize()` first cleans up any existing buffers, then calls
-     `create_buffers()`, which rolls back with `cleanup_buffers()` on a partial failure.
+1. **Owner identity:** `DeferredDeletionQueue` (`renderer/deferred_deletion_queue.h`), a plain
+   value type. Its only instance is the renderer's `ResourceState::deletion_queue`. (It was a
+   nested type of the script-only `GPUBufferManager`, removed with that class in #1763.)
+2. **What it owns:** the RIDs queued with `queue_free(device, rid, delay)`, each with its device
+   and the frame at which it may be freed. An RID that is an auto-free type (uniform set,
+   pipeline, framebuffer) is freed only if it is still valid at that point.
+3. **Created where:** as a member of `ResourceState`. Its only producer is
+   `RenderSortingOrchestrator`, which queues the sort-benchmark buffers it releases.
 4. **Destroyed where:**
-   - `~GPUBufferManager()` calls `cleanup_buffers()`, which runs:
-     1. If nothing is allocated (`_has_allocated_resources()`), reset state and return.
-     2. If there is a device, flush the pending submission and `safe_submit_and_sync`.
-     3. `_destroy_buffer_set()` for each set.
-     4. Free `uniform_buffer`.
-     5. `_reset_state(true)`.
-
-     Steps 3 and 4 run under `ScopedSubmissionLock`.
-   - **Idempotent:** yes (the `_has_allocated_resources()` early return).
-5. **Threading / locking:** allocation and free take `GaussianSplatManager::ScopedSubmissionLock`
-   (manager L1).
+   - `process_frame()`, called once per renderer frame, frees every entry whose frame has come.
+   - `flush_all()` frees every remaining entry; `_teardown_resources()` calls it.
+   - **Idempotent:** yes (`flush_all()` clears the list).
+5. **Threading / locking:** none of its own; it is reached only through the renderer's
+   resource state, under the renderer's frame mutation access.
 6. **Known leak vectors / open gaps:** the renderer calls `deletion_queue.flush_all()` near the
    start of `_teardown_resources()`. An RID queued for deferred deletion after that point is not
    freed by the queue. This is the contract the lifetime fixture is meant to protect.
-
-### GaussianMemoryStream
-
-1. **Owner identity:** `GaussianMemoryStream` (`renderer/gpu_memory_stream.h`), a `RefCounted`.
-2. **What it owns:**
-   - `buffers[BUFFER_COUNT]` (`BUFFER_COUNT` = 3). Each `StreamBuffer` holds one `gpu_buffer`
-     and its allocation device (`gpu_allocation_device`, `gpu_allocation_device_id`).
-   - `gpu_memory_pool` (CPU-side `MemoryPool` sub-allocation over the buffers).
-   - A `Ref<RenderDeviceManager> device_manager`.
-3. **Created where:** instantiated in the `RenderDataOrchestrator` constructor.
-   `GaussianMemoryStream::initialize()` creates the three buffers through `_create_buffer()`. It
-   is called from `RenderDataOrchestrator::update_gpu_buffers_with_real_data()` and from the
-   streaming orchestrator.
-4. **Destroyed where:**
-   - `~GaussianMemoryStream()` calls `shutdown()`. The renderer calls `shutdown()` then
-     `unref()` in `_teardown_resources()`.
-   - `GaussianMemoryStream::shutdown()` runs:
-     1. Return if `rd` is null.
-     2. `wait_for_all_uploads()`.
-     3. `_destroy_buffer()` for each slot, freeing through `device_manager` when set.
-     4. Clear the pool.
-     5. `rd = nullptr`.
-   - **Idempotent:** yes (the null-`rd` early return).
-5. **Threading / locking:** `buffer_mutex` and `pool_mutex` guard the buffers and the pool.
-   `StreamBuffer::state` and the ring indices are atomics.
-6. **Known leak vectors / open gaps:** none known beyond the device-ordering note under
-   `GaussianStreamingSystem`.
 
 ### GPUCuller
 
@@ -535,37 +497,35 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
 2. **What it owns:**
    - `shader`, `frustum_shader_version` and `pipeline`. `shader` comes from the shader version
      and is released by `version_free`, not freed directly.
-   - Buffers `param_buffer`, `counter_buffer`, `visible_buffer`, `distance_buffer`,
-     `importance_buffer`, `consolidated_buffer` and `instance_param_buffer`, with their owner
-     devices `resource_device` and `instance_resource_device`.
-   - `instance_uniform_set_cache`, `batched_readback` (`Ref<BatchedAsyncReadback>`) and the CPU
-     staging vectors.
+   - The buffer `instance_param_buffer` on `instance_resource_device`. `resource_device` is the
+     device of the shader and pipeline.
+   - `instance_uniform_set_cache` and the CPU staging vector `instance_param_bytes`.
+   - It has no readback staging buffer. The batched per-splat cull `cull()` that used one, with
+     its 64 MiB `BatchedAsyncReadback` staging and per-splat buffers, had no caller and was removed
+     (#1707).
    - `culling_state.gpu_visible_indices_buffer` is a borrowed alias of the instance
      `visible_chunk_buffer`, not owned.
 3. **Created where:**
    - Instantiated in the renderer constructor.
    - `GPUCuller::initialize()` returns early if already initialized. It calls `_ensure_shader()`
-     and creates and initializes `batched_readback`.
-   - Buffers come from `_ensure_buffers()` and `_ensure_instance_param_buffer()`.
+     and nothing else.
+   - `instance_param_buffer` comes from `_ensure_instance_param_buffer()`.
 4. **Destroyed where:**
    - `~GPUCuller()` calls `shutdown()`. The renderer calls `shutdown()` then `unref()`.
    - `GPUCuller::shutdown()` runs:
-     1. `batched_readback->shutdown()`, then `unref()`, if valid.
-     2. `_release_resources()`.
-     3. `rd = nullptr`.
-     4. `initialized = false`.
+     1. `_release_resources()`.
+     2. `rd = nullptr`.
+     3. `initialized = false`.
    - `_release_resources()` runs:
-     1. Reset the async-readback state.
+     1. Reset the instance readback state.
      2. `_invalidate_instance_uniform_set_cache()`.
      3. `version_free` the shader.
-     4. Only if `resource_device` is set: free the pipeline and the seven buffers
-        (`instance_param_buffer` on its own device).
+     4. Only if `resource_device` is set: free the pipeline and `instance_param_buffer` (on its
+        own device).
      5. Zero all handles and both device pointers.
    - **Idempotent:** yes, but not through `initialized`, which gates only `initialize()`. A
      second call finds no valid handles and a null `resource_device`.
-5. **Threading / locking:** per-frame state is used on the render thread. `BatchedAsyncReadback`
-   has **no** internal synchronization (no mutex or atomics in
-   `renderer/batched_async_readback.*`). The first version claimed it did; that was wrong.
+5. **Threading / locking:** per-frame state is used on the render thread.
 6. **Known leak vectors / open gaps:**
    - If `resource_device` is null, `_release_resources()` zeroes the buffer and pipeline handles
      without freeing them and without a warning.
@@ -802,8 +762,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
   - Once submitted with `allow_timeout = false`, the call waits indefinitely (logging stalls
     every 5 s) and returns true. So the synchronous fallback never runs after a submission.
 - **Per-sub-owner locking** is documented per owner above. Sub-owners do not introduce
-  process-global locks. The exceptions to "no mutex" are `GaussianMemoryStream` (`buffer_mutex`,
-  `pool_mutex`) and the submission lock taken by `GPUBufferManager`.
+  process-global locks.
 
 ## Cross-references
 

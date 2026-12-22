@@ -53,8 +53,8 @@ static std::atomic<uint32_t> g_pack_sh_trace_counter{ 0 };
 static std::atomic<uint32_t> g_pack_range_trace_counter{ 0 };
 
 // #1175: the GPU boundary's non-finite gate. Every upload route -- the resident
-// atlas publisher, GPUBufferManager, GPUMemoryStream, the streaming upload
-// pipeline and the streaming system's chunk loads -- packs through pack_gaussian()
+// atlas publisher, the streaming upload pipeline and the streaming system's
+// chunk loads -- packs through pack_gaussian()
 // or pack_gaussian_quantized(), so the check lives here once instead of at each
 // install site (set_gaussian_data, set_splat_data, the .gsplatworld loader, a
 // runtime GaussianData edit), none of which every route shares. A splat whose

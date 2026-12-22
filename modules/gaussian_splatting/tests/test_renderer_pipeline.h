@@ -2152,7 +2152,7 @@ TEST_CASE("[GaussianSplatting][SceneTree][RequiresGPU] World-backed RenderSceneI
                     raster_route_uid));
     CHECK(stats.get("using_real_data", false));
     const String data_source = stats.get("data_source", String());
-    bool valid_data_source = (data_source == String("StreamingGPU")) || (data_source == String("GPUBufferManager"));
+    const bool valid_data_source = data_source == String("StreamingGPU");
     CHECK_MESSAGE(valid_data_source, vformat("Unexpected render stats data_source: %s", data_source));
     CHECK(stats.get("gpu_sorter_ready", false));
     CHECK(bool(stats.get("instance_contract_ready", false)));

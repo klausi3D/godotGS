@@ -26,7 +26,6 @@ macro in `register_types.cpp` and gives a one-line purpose summary.
 
 | Class | Description | Registration |
 |-------|-------------|-------------|
-| **GPUBufferManager** | Manages allocation, resizing, and lifetime of RenderingDevice GPU buffers consumed by the splat renderer. | `GDREGISTER_CLASS(GPUBufferManager)` |
 | **ColorGradingResource** | Resource holding exposure, contrast, saturation, temperature, tint, and hue-shift parameters for splat color grading, applied during tile binning (see [Color Grading Reference](../reference/color-grading.md)). | `GDREGISTER_CLASS(ColorGradingResource)` |
 
 ## GPU Sorting Implementations
@@ -66,7 +65,6 @@ The following classes **do** have full API reference pages (XML doc_classes or
 dedicated documentation):
 
 - `GaussianData`
-- `GaussianMemoryStream`
 - `GaussianSplatContainer`
 - `GaussianSplatDebugHUD`
 - `GaussianSplatManager`

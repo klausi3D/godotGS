@@ -48,6 +48,7 @@ struct Context : public TiledBakeBudget {
 	uint64_t live_reserved = 0; // coordinator only; worker reservations are fixed
 	uint64_t metadata_reserved = 0; // coordinator only; includes sink's fixed/table owners
 	uint32_t total_nodes = 0; // coordinator only; plan IDs plus emitted tile records
+	bool used_layer_merge = false; // Coordinator only, includes emitted subtrees and stitched ancestors.
 	std::atomic<int> failure{ OK }; // first failure, shared with every worker
 
 	Context(const TiledBakeSource &p_source, const TiledBakeParams &p_params, TiledBakeReport &r_report, TiledBakeSink &p_sink) :

@@ -21,6 +21,18 @@
 #include "core/math/vector3.h"
 #include "core/variant/variant.h"
 
+namespace gs_low_pass {
+
+// rendering/gaussian_splatting/rasterization/antialiasing_compensation. The key was a bool before #1737: a stored false
+// reads as AUTOMATIC, a stored true as ALWAYS.
+enum Mode {
+	MODE_AUTOMATIC = 0, // Every source except a world with merged HLOD levels (#1741).
+	MODE_ALWAYS = 1, // Every source whose asset does not record classic training (the old `true`).
+	MODE_OFF = 2, // Only sources recorded as trained with antialiasing (the old `false`).
+};
+
+} // namespace gs_low_pass
+
 namespace gs {
 
 static constexpr int GS_MIN_MAX_SPLAT_COUNT = 1000;  // Minimum allowed quality/max_splat_count floor.
@@ -153,17 +165,16 @@ static inline bool is_all_debug_enabled(ProjectSettings *p_ps) {
 }
 
 /**
- * @brief Project default for the Mip-Splatting opacity compensation (#1173).
+ * @brief Project mode of the low-pass opacity compensation (#1173, #1737).
  *
- * `rendering/gaussian_splatting/rasterization/antialiasing_compensation`: true
- * when the project's splats were trained with antialiasing. Used where no node
- * or asset states the training mode. Null ProjectSettings reads as classic.
+ * `rendering/gaussian_splatting/rasterization/antialiasing_compensation`, see
+ * gs_low_pass::Mode. Project files from before #1737 store a bool: false reads as
+ * automatic, true as always. An unknown value or no ProjectSettings reads as the
+ * default, automatic.
  */
-static inline bool get_antialiasing_compensation_default(ProjectSettings *p_ps) {
-	if (p_ps == nullptr) {
-		return false;
-	}
-	return get_bool(p_ps, "rendering/gaussian_splatting/rasterization/antialiasing_compensation", false);
+static inline gs_low_pass::Mode get_antialiasing_compensation_mode(ProjectSettings *p_ps) {
+	const int mode = get_int(p_ps, "rendering/gaussian_splatting/rasterization/antialiasing_compensation", gs_low_pass::MODE_AUTOMATIC);
+	return mode == gs_low_pass::MODE_ALWAYS || mode == gs_low_pass::MODE_OFF ? gs_low_pass::Mode(mode) : gs_low_pass::MODE_AUTOMATIC;
 }
 
 /**
