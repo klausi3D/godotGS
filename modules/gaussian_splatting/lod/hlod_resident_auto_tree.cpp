@@ -32,8 +32,6 @@ const char *refusal_reason(Refusal p_refusal) {
 			return "hlod_auto_tree_bake_failed";
 		case Refusal::SNAPSHOT_REFUSED:
 			return "hlod_auto_tree_snapshot_refused";
-		case Refusal::SOURCE_EDITED:
-			return "hlod_auto_tree_source_edited";
 	}
 	return nullptr;
 }
@@ -139,13 +137,11 @@ Build build(const Ref<GaussianSplatWorld> &p_source, const Budget &p_budget, con
 	if (data.is_null()) {
 		return refuse(Refusal::PAYLOAD_UNSUPPORTED, "no resident payload");
 	}
-	// The HLOD route's snapshot refuses animated and runtime-edited payloads; a semantic payload takes the semantic bake,
-	// which writes island files and is outside this job's reservation. Refused before anything is allocated.
+	// The HLOD route's snapshot refuses animated payloads; a semantic payload takes the semantic bake, which writes island
+	// files and is outside this job's reservation. Refused before anything is allocated. An uncommitted runtime overlay is
+	// no refusal (lane P0): the bake reads the base payload, which is what every route draws for it.
 	if (data->get_animation_state_machine().is_valid()) {
 		return refuse(Refusal::PAYLOAD_UNSUPPORTED, "the payload has an animation state machine");
-	}
-	if (data->has_modifications()) {
-		return refuse(Refusal::PAYLOAD_UNSUPPORTED, "the payload has runtime modifications");
 	}
 	if (data->has_meta("gs_ply_semantics")) {
 		return refuse(Refusal::PAYLOAD_UNSUPPORTED, "the payload carries PLY semantics (bake it offline with bake_hlod())");

@@ -50,14 +50,16 @@ struct Budget {
 
 enum class Refusal {
 	NONE,
-	PAYLOAD_UNSUPPORTED, // animated, edited at runtime, or semantic (gs_ply_semantics) payload; the route refuses those
+	PAYLOAD_UNSUPPORTED, // animated or semantic (gs_ply_semantics) payload; the route refuses those
 	OVER_SPLAT_BUDGET,
 	OVER_MEMORY_BUDGET,
 	OVER_TIME_BUDGET,
 	BAKE_BUSY, // another offline HLOD job holds the process-wide job slot
 	BAKE_FAILED,
 	SNAPSHOT_REFUSED, // the baked candidate's runtime snapshot was refused
-	SOURCE_EDITED, // the source payload was edited in place after the bake; sticky until apply_world()
+	// Lane P0: there is no SOURCE_EDITED any more. An in-place edit of the source after the bake (commit_runtime_changes(),
+	// a GaussianData setter) bakes the candidate again; a refused rebake keeps the old candidate drawn, loudly (see
+	// GaussianSplatWorld3D::_resolve_hlod_auto_tree()).
 };
 
 // The hlod_reason key of a refusal (nullptr for NONE). Every key is a string literal, so
@@ -71,7 +73,8 @@ std::atomic<uint64_t> &refusals();
 std::atomic<uint64_t> &last_build_usec();
 
 // The source a tree was built from (or refused for). A different world or payload object is a new source and is
-// baked again; the same payload object with another content revision was edited in place (SOURCE_EDITED).
+// baked again; the same payload object with another content revision was edited in place and is baked again as well
+// (lane P0), the old candidate drawn until the new one replaces it.
 struct SourceKey {
 	ObjectID world;
 	ObjectID data;
