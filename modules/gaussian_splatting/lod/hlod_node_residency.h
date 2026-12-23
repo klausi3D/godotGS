@@ -426,6 +426,9 @@ public:
 	Stats stats() const;
 	// True when the root can never become resident (permanent failure): the view is FAILED, not LOADING.
 	bool root_permanently_failed() const;
+	bool permanently_failed(uint32_t p_node) const { return nodes[p_node].state == FAILED && nodes[p_node].failures >= cfg.max_failures; }
+	// The coarsest cut of the whole world: the root, or in an edited world, whose root is stale, the fresh nodes right below stale ones.
+	bool is_base(uint32_t p_node) const { return !nodes[p_node].stale && (p_node == 0 || nodes[nodes[p_node].parent].stale); }
 	uint32_t node_count() const { return nodes.size(); }
 	uint64_t world_generation() const { return world_gen; }
 	uint64_t device_generation() const { return device_gen; }
