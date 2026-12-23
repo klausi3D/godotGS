@@ -106,18 +106,19 @@ out-of-core builder for plain v3 worlds (GSQ or uncompressed), `GaussianSplatHlo
 (`scripts/bake_gsplatworld_offline.py`) prepares a resident bake; it does not write a paged
 package. See their class documentation.
 
-**The order of the splats decides how long that takes.** The builder works tile by tile and reads
-every part of the file that touches a tile. A file in spatial order is read a few times; a file in
-random order is read once per tile. Trained captures are usually not in spatial order, and neither
-the PLY import nor the world export reorders them. Three real captures of about 2, 3 and 8 million
-splats would be read 121, 157 and 406 times with tiles of 65,536 splats (computed from their
-positions). Baked with 4 workers on one workstation, a synthetic world of 8 million splats with
-SH degree 3 (2.3 GB) took 6.5 minutes in spatial order and 26 minutes in random order, with the
-file in the operating system's cache. The extra time grows with the square of the splat count:
-from those numbers, about two hours at 18 million splats and five to six hours at 32 million, more
-if the file does not fit into free memory. From 100 reads on, the builder prints a warning with the
-expected reading before it bakes the first tile. Larger tiles (`max_tile_splats`) reduce it, by a
-factor of two to three on the captures above for tiles of 262,144 splats, and need more memory.
+**Splats in any order.** The builder works tile by tile. A file in spatial order is read a few
+times. Trained captures are usually not in spatial order, and neither the PLY import nor the world
+export reorders them; such a file would be read once per tile. From 8 reads on, the builder first
+writes a sorted copy into the scratch directory and reads that instead. The result is the same. The
+copy needs the size of the splat data plus 4 bytes per splat (292 bytes per splat with SH degree 3)
+on top of the other scratch, so plan `max_scratch_bytes` for it. If it does not fit, an uncompressed
+world is refused before anything is written, with the number of bytes it needs. A GSQ world is then
+read once per tile, with a warning, and the extra time grows with the square of the splat count.
+
+The sorted copy does not cover the planning before it. Where more than `max_tile_splats` splats share
+a cell of 8 units, the planner reads the file once more for every further division of that cell. A
+real capture of 2 million splats was read 29 times instead of 158; for one of 8 million, 91 instead
+of 590 is computed from the positions. Larger tiles reduce these reads too.
 
 ### Build a world from many scans out of core
 

@@ -41,12 +41,33 @@ Error Context::check() {
 	return OK;
 }
 
+void Context::end_order() {
+	const bool had_file = !order_path.is_empty();
+	order_path = String();
+	order_blocks.reset();
+	release(order_table_reserved);
+	order_table_reserved = 0;
+	if (had_file && check() == OK) {
+		const Error ended = sink.end_order_file();
+		if (ended != OK) {
+			fail(ended);
+		}
+	}
+}
+
 bool Context::reserve(uint64_t p_bytes) {
 	if (live_reserved > params.limits.max_ram_bytes || p_bytes > params.limits.max_ram_bytes - live_reserved) {
 		const Error trimmed = sink.trim_memory();
 		if (trimmed != OK) {
 			fail(trimmed);
 			return false;
+		}
+		if (!order_path.is_empty() && (live_reserved > params.limits.max_ram_bytes || p_bytes > params.limits.max_ram_bytes - live_reserved)) {
+			// The order pass is optional too. A build that fits without it must not fail with
+			// it, so the remaining tiles read the source. Workers book the same either way.
+			report.order_skipped = true;
+			WARN_PRINT("HLOD bake: the input is not in spatial order, and there is not enough memory to keep its sorted copy; the remaining tiles read the source directly.");
+			end_order();
 		}
 		if (live_reserved > params.limits.max_ram_bytes || p_bytes > params.limits.max_ram_bytes - live_reserved) {
 			return false; // scheduler may drain the current batch and retry
