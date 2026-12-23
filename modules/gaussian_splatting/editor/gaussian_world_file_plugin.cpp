@@ -71,16 +71,16 @@ String GaussianWorldFileInspectorPlugin::not_stored(const Ref<GaussianSplatWorld
 bool GaussianWorldFileInspectorPlugin::save_as_file(ObjectID p_node_id) {
 	EditorFileSystem *file_system = EditorFileSystem::get_singleton();
 	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	EditorInterface *editor = EditorInterface::get_singleton();
 	Ref<GaussianSplatWorld> before;
 	String path;
 	{
 		const GaussianSplatWorld3D *node = _get_world_node(p_node_id);
-		const Node *scene = EditorInterface::get_singleton() ? EditorInterface::get_singleton()->get_edited_scene_root() : nullptr;
-		if (!node || !scene || !file_system || !undo_redo || !node->has_world_without_file()) {
+		if (!node || !editor || !editor->get_edited_scene_root() || !file_system || !undo_redo || !node->has_world_without_file()) {
 			return false;
 		}
 		before = node->get_world();
-		path = proposed_path(scene->get_scene_file_path(), node->get_name());
+		path = proposed_path(editor->get_edited_scene_root()->get_scene_file_path(), node->get_name());
 	}
 	const Error error = before->save_to_file(path);
 	if (error != OK) {
@@ -94,9 +94,9 @@ bool GaussianWorldFileInspectorPlugin::save_as_file(ObjectID p_node_id) {
 	const Ref<GaussianSplatWorld> after = ResourceLoader::load(path, "GaussianSplatWorld");
 	// Resolved again: the import can close or reload the scene.
 	GaussianSplatWorld3D *node = _get_world_node(p_node_id);
-	Node *scene = EditorInterface::get_singleton()->get_edited_scene_root();
+	Node *root = editor->get_edited_scene_root();
 	Vector<GaussianSplatWorld3D *> nodes;
-	if (node && scene) { _collect_nodes_with_world(scene, scene, before, nodes); }
+	if (node && root) { _collect_nodes_with_world(root, root, before, nodes); }
 	if (after.is_null() || after->get_splat_count() != before->get_splat_count() || nodes.is_empty()) {
 		ERR_PRINT_ED(vformat("The splat world was written to '%s', but %s. The scene is unchanged.", path,
 				nodes.is_empty() ? "its node is gone" : "it could not be imported"));

@@ -5726,6 +5726,7 @@ struct GsWorldTurns {
         Ref<GaussianSplatWorld> world;
         world.instantiate();
         world->set_gaussian_data(make_test_gaussian_data(p_splats, 0.0f));
+        world->set_path_cache(vformat("res://gs_world_turns_%d.gsplatworld", p_splats)); // The node warns about a world without a file.
         return world;
     }
     GaussianSplatWorld3D *add(int p_splats, Node *p_parent = nullptr) {
