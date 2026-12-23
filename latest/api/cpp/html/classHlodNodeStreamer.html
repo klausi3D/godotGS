@@ -164,7 +164,10 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a076889c376a6cbad967e644f4b99904b" id="r_a076889c376a6cbad967e644f4b99904b"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a076889c376a6cbad967e644f4b99904b">begin_frame</a> (RenderingDevice *p_device=nullptr, const <a class="el" href="structHlodNodeStreamer_1_1Buffers.html">Buffers</a> *p_buffers=nullptr)</td></tr>
 <tr class="memitem:a6659f41f5f04742f0b70367c971bbabc" id="r_a6659f41f5f04742f0b70367c971bbabc"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a634834966fe947971b548af84674de8f">EditCommitResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6659f41f5f04742f0b70367c971bbabc">get_last_commit_result</a> () const</td></tr>
 <tr class="memitem:aedf15fb78f333e149310841ae853d9bf" id="r_aedf15fb78f333e149310841ae853d9bf"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aedf15fb78f333e149310841ae853d9bf">poll_root</a> (RenderingDevice *p_device, const <a class="el" href="structHlodNodeStreamer_1_1Buffers.html">Buffers</a> &amp;p_buffers, bool p_new_frame=true)</td></tr>
-<tr class="memitem:a1db0a6ebfa003526290a0959eb916460" id="r_a1db0a6ebfa003526290a0959eb916460"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1db0a6ebfa003526290a0959eb916460">is_root_resident</a> () const</td></tr>
+<tr class="memitem:ab52419f46597f5b998b95e54306a0668" id="r_ab52419f46597f5b998b95e54306a0668"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab52419f46597f5b998b95e54306a0668">is_base_resident</a> () const</td></tr>
+<tr class="memitem:a61333f97b509f4ac95cbbf82768e0373" id="r_a61333f97b509f4ac95cbbf82768e0373"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a61333f97b509f4ac95cbbf82768e0373">base_failed</a> () const</td></tr>
+<tr class="memitem:a7ab84cab0dc6731f1972c99aa141db92" id="r_a7ab84cab0dc6731f1972c99aa141db92"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7ab84cab0dc6731f1972c99aa141db92">follow_views</a> (const <a class="el" href="classHlodNodeStreamer.html">HlodNodeStreamer</a> &amp;p_drawing)</td></tr>
+<tr class="memitem:a70939143831a13f8efbddd1a0411bc91" id="r_a70939143831a13f8efbddd1a0411bc91"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a70939143831a13f8efbddd1a0411bc91">get_base_pages</a> (uint64_t &amp;r_views, uint64_t &amp;r_world) const</td></tr>
 <tr class="memitem:ad13e38902286432c3bd2c188e8a69342" id="r_ad13e38902286432c3bd2c188e8a69342"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad13e38902286432c3bd2c188e8a69342">prime_root_now</a> (RenderingDevice *p_device, const <a class="el" href="structHlodNodeStreamer_1_1Buffers.html">Buffers</a> &amp;p_buffers, uint64_t p_max_usec)</td></tr>
 <tr class="memitem:a2b2f50723d2f1df30e0d9e8784b1f0a3" id="r_a2b2f50723d2f1df30e0d9e8784b1f0a3"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2b2f50723d2f1df30e0d9e8784b1f0a3">get_blocking_waits</a> () const</td></tr>
 <tr class="memitem:a8c589358f961a6192b6ff8d81dd87c13" id="r_a8c589358f961a6192b6ff8d81dd87c13"><td class="memItemLeft" align="right" valign="top">const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8c589358f961a6192b6ff8d81dd87c13">get_data</a> () const</td></tr>
@@ -330,6 +333,23 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a61333f97b509f4ac95cbbf82768e0373" name="a61333f97b509f4ac95cbbf82768e0373"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a61333f97b509f4ac95cbbf82768e0373">&#9670;&#160;</a></span>base_failed()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool HlodNodeStreamer::base_failed </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a076889c376a6cbad967e644f4b99904b" name="a076889c376a6cbad967e644f4b99904b"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a076889c376a6cbad967e644f4b99904b">&#9670;&#160;</a></span>begin_frame()</h2>
 
@@ -439,6 +459,44 @@ Static Public Attributes</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">const <a class="el" href="structHlodNodeStreamer_1_1Buffers.html">Buffers</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_buffers</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a7ab84cab0dc6731f1972c99aa141db92" name="a7ab84cab0dc6731f1972c99aa141db92"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7ab84cab0dc6731f1972c99aa141db92">&#9670;&#160;</a></span>follow_views()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool HlodNodeStreamer::follow_views </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classHlodNodeStreamer.html">HlodNodeStreamer</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_drawing</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a70939143831a13f8efbddd1a0411bc91" name="a70939143831a13f8efbddd1a0411bc91"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a70939143831a13f8efbddd1a0411bc91">&#9670;&#160;</a></span>get_base_pages()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void HlodNodeStreamer::get_base_pages </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t &amp;</td>          <td class="paramname"><span class="paramname"><em>r_views</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t &amp;</td>          <td class="paramname"><span class="paramname"><em>r_world</em></span>&#160;) const</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -838,6 +896,23 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="ab52419f46597f5b998b95e54306a0668" name="ab52419f46597f5b998b95e54306a0668"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab52419f46597f5b998b95e54306a0668">&#9670;&#160;</a></span>is_base_resident()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool HlodNodeStreamer::is_base_resident </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a12e021b3a4f37fbd87c4edfea23bfbe0" name="a12e021b3a4f37fbd87c4edfea23bfbe0"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a12e021b3a4f37fbd87c4edfea23bfbe0">&#9670;&#160;</a></span>is_edit_ready()</h2>
 
@@ -884,23 +959,6 @@ Static Public Attributes</h2></td></tr>
 <span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
   </tr>
 </table>
-</div><div class="memdoc">
-
-</div>
-</div>
-<a id="a1db0a6ebfa003526290a0959eb916460" name="a1db0a6ebfa003526290a0959eb916460"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1db0a6ebfa003526290a0959eb916460">&#9670;&#160;</a></span>is_root_resident()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool HlodNodeStreamer::is_root_resident </td>
-          <td>(</td>
-          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
-          <td> const</td>
-        </tr>
-      </table>
 </div><div class="memdoc">
 
 </div>

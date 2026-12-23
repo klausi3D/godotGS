@@ -18,5 +18,6 @@ var searchData=
   ['frame_5fover_5fbudget_15',['FRAME_OVER_BUDGET',['../namespacegs__hlod__route__exit.html#a0269ebc544884b71a170c6d594e63e0aad9bbbb40a93510fc1a43944284b0d339',1,'gs_hlod_route_exit']]],
   ['frame_5fpass_5fpre_5fdraw_16',['FRAME_PASS_PRE_DRAW',['../classGaussianSplatNode3D.html#aaff59285ef02464fe5e531cb32293e5fa8f48ed2990f9bb845b4a094d0cf34427',1,'GaussianSplatNode3D']]],
   ['frame_5fpass_5fupdate_17',['FRAME_PASS_UPDATE',['../classGaussianSplatNode3D.html#aaff59285ef02464fe5e531cb32293e5fac6647ba69f3cd0aa05893fa13e473dff',1,'GaussianSplatNode3D']]],
-  ['full_5frebuild_18',['FULL_REBUILD',['../namespacegs__hlod__bundle.html#aad55d73c0176cdecd261f962d09e0bd1aeb53875742efdfa97535090442db6799',1,'gs_hlod_bundle']]]
+  ['full_18',['FULL',['../namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2aba7de5bc6888294e5884b024a4c894f1',1,'gs_hlod_budget']]],
+  ['full_5frebuild_19',['FULL_REBUILD',['../namespacegs__hlod__bundle.html#aad55d73c0176cdecd261f962d09e0bd1aeb53875742efdfa97535090442db6799',1,'gs_hlod_bundle']]]
 ];

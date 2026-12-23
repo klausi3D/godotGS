@@ -9,6 +9,7 @@ var namespacegs__hlod__budget =
     [ "WorldInputs", "structgs__hlod__budget_1_1WorldInputs.html", "structgs__hlod__budget_1_1WorldInputs" ],
     [ "WorldDecision", "structgs__hlod__budget_1_1WorldDecision.html", "structgs__hlod__budget_1_1WorldDecision" ],
     [ "ViewExtentState", "structgs__hlod__budget_1_1ViewExtentState.html", "structgs__hlod__budget_1_1ViewExtentState" ],
+    [ "PoolChange", "structgs__hlod__budget_1_1PoolChange.html", "structgs__hlod__budget_1_1PoolChange" ],
     [ "ViewTextureLayout", "structgs__hlod__budget_1_1ViewTextureLayout.html", "structgs__hlod__budget_1_1ViewTextureLayout" ],
     [ "ViewTextureCosts", "classgs__hlod__budget_1_1ViewTextureCosts.html", "classgs__hlod__budget_1_1ViewTextureCosts" ],
     [ "BudgetSource", "namespacegs__hlod__budget.html#a9effa6aa770fcb4a23fc1ebb41432211", [
@@ -20,6 +21,12 @@ var namespacegs__hlod__budget =
       [ "BELOW_COARSEST_CUT", "namespacegs__hlod__budget.html#ace37f5f1e383f565ef446975cc9b783bae38b7fec9304db4f5bb2f6583202df1d", null ],
       [ "BELOW_COARSEST_CUT_MISSING_RESIDENCY", "namespacegs__hlod__budget.html#ace37f5f1e383f565ef446975cc9b783bae11e63b44af21e28f86a4f385676fdf4", null ],
       [ "ABOVE_ROUTE_RESERVE", "namespacegs__hlod__budget.html#ace37f5f1e383f565ef446975cc9b783ba7bdf3fbdc097759d75e1e03f5e2a047e", null ]
+    ] ],
+    [ "PoolChoice", "namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2", [
+      [ "FULL", "namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2aba7de5bc6888294e5884b024a4c894f1", null ],
+      [ "COARSEST", "namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2a33506644212a033ca9e6f3d841f89679", null ],
+      [ "WAIT", "namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2ad5cc6a0064b5c25ba37826aa3fda910c", null ],
+      [ "RELEASE_FIRST", "namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2a21a0e15e637abe7879e84a4ae5f8c61c", null ]
     ] ],
     [ "WorldAdmission", "namespacegs__hlod__budget.html#ac1d436822b5fd1784d5e1edd5a23ba78", [
       [ "UNKNOWN", "namespacegs__hlod__budget.html#ac1d436822b5fd1784d5e1edd5a23ba78a696b031073e74bf2cb98e5ef201d4aa3", null ],
@@ -40,6 +47,7 @@ var namespacegs__hlod__budget =
     [ "budget_change_refusal_reason", "namespacegs__hlod__budget.html#ad931228e65b6a7c146b8eb451100ab9d", null ],
     [ "budget_classes", "namespacegs__hlod__budget.html#a6522bbae3633f06716034c6b0cf6458e", null ],
     [ "budget_source_name", "namespacegs__hlod__budget.html#a0becb27f2b0b16298ff023c7ff326cba", null ],
+    [ "choose_pool", "namespacegs__hlod__budget.html#a5569a8e48e45cc8056c01c796aba3644", null ],
     [ "current_world_share", "namespacegs__hlod__budget.html#aa34f20c260933e27af23731c00e7d54b", null ],
     [ "first_combined_offer", "namespacegs__hlod__budget.html#aba184d9d793ee3aed4e214c5d3f0758a", null ],
     [ "first_common_storage", "namespacegs__hlod__budget.html#a120afc2be32b686742ca71890ac28aa1", null ],

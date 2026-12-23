@@ -53,6 +53,7 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "hlod_candidate_root_primes", "structGaussianRenderFacadeState_1_1ResourceState.html#a505aee221d1bd09aad8662ba84812099", null ],
     [ "hlod_capacity_mismatch_frames", "structGaussianRenderFacadeState_1_1ResourceState.html#ad3f7ba5cff7ff89e5b33e84d604b8240", null ],
     [ "hlod_committed_edit", "structGaussianRenderFacadeState_1_1ResourceState.html#a720bf329abc00fda721c64b1d9f971fb", null ],
+    [ "hlod_committed_world", "structGaussianRenderFacadeState_1_1ResourceState.html#a6c3ff7e231eede25b5571007536cf24b", null ],
     [ "hlod_content_serial", "structGaussianRenderFacadeState_1_1ResourceState.html#a484f5978be7d941ccf31db15d63f0e61", null ],
     [ "hlod_cpu_cut_usec", "structGaussianRenderFacadeState_1_1ResourceState.html#a65e8f8c7b3cca7694820adcc61b7cb45", null ],
     [ "hlod_cpu_prepare_usec", "structGaussianRenderFacadeState_1_1ResourceState.html#a916d022ca85a7c903bf3db0a506e70fc", null ],

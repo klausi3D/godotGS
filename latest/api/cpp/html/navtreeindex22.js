@@ -1,5 +1,14 @@
 var NAVTREEINDEX22 =
 {
+"gaussian__import__settings__dialog_8h_source.html":[2,0,0,0,4,11],
+"gaussian__import__source__guard_8cpp.html":[2,0,0,0,6,5],
+"gaussian__import__source__guard_8h.html":[2,0,0,0,6,6],
+"gaussian__import__source__guard_8h_source.html":[2,0,0,0,6,6],
+"gaussian__importance_8h.html":[2,0,0,0,3,11],
+"gaussian__importance_8h_source.html":[2,0,0,0,3,11],
+"gaussian__inspector__plugins_8cpp.html":[2,0,0,0,4,12],
+"gaussian__inspector__plugins_8h.html":[2,0,0,0,4,13],
+"gaussian__inspector__plugins_8h_source.html":[2,0,0,0,4,13],
 "gaussian__resource__preview__generator_8cpp.html":[2,0,0,0,4,14],
 "gaussian__resource__preview__generator_8h.html":[2,0,0,0,4,15],
 "gaussian__resource__preview__generator_8h_source.html":[2,0,0,0,4,15],
@@ -240,14 +249,5 @@ var NAVTREEINDEX22 =
 "gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1ab50339a10e1de285ac99d4c3990b8693":[2,0,0,0,12,19,14,0],
 "gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1ad37e92613a3b852e829476831beb2872":[2,0,0,0,12,19,14,2],
 "gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1aeb0b89b81dc9525c531e5cb6fc70d67a":[2,0,0,0,12,19,14,5],
-"gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1af083c7f17a7110a20b865f9e6c6316ca":[2,0,0,0,12,19,14,7],
-"gpu__sorter_8h.html#aa139fd6eaeeff072ac68ab138269f25c":[2,0,0,0,12,19,15],
-"gpu__sorter_8h_source.html":[2,0,0,0,12,19],
-"gpu__sorting__config_8cpp.html":[2,0,0,0,12,20],
-"gpu__sorting__config_8cpp.html#a405f86939da44cb7049e6a8d2dbd5e9a":[2,0,0,0,12,20,0],
-"gpu__sorting__config_8cpp.html#ab80e3b613837a1bc02b2125c66f43d58":[2,0,0,0,12,20,2],
-"gpu__sorting__config_8cpp.html#afc1909bf6398a99870722f1cdd4193ab":[2,0,0,0,12,20,1],
-"gpu__sorting__config_8h.html":[2,0,0,0,12,21],
-"gpu__sorting__config_8h.html#a405f86939da44cb7049e6a8d2dbd5e9a":[2,0,0,0,12,21,1],
-"gpu__sorting__config_8h.html#ab80e3b613837a1bc02b2125c66f43d58":[2,0,0,0,12,21,3]
+"gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1af083c7f17a7110a20b865f9e6c6316ca":[2,0,0,0,12,19,14,7]
 };

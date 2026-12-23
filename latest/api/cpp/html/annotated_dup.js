@@ -276,6 +276,7 @@ var annotated_dup =
       [ "WorldInputs", "structgs__hlod__budget_1_1WorldInputs.html", "structgs__hlod__budget_1_1WorldInputs" ],
       [ "WorldDecision", "structgs__hlod__budget_1_1WorldDecision.html", "structgs__hlod__budget_1_1WorldDecision" ],
       [ "ViewExtentState", "structgs__hlod__budget_1_1ViewExtentState.html", "structgs__hlod__budget_1_1ViewExtentState" ],
+      [ "PoolChange", "structgs__hlod__budget_1_1PoolChange.html", "structgs__hlod__budget_1_1PoolChange" ],
       [ "ViewTextureLayout", "structgs__hlod__budget_1_1ViewTextureLayout.html", "structgs__hlod__budget_1_1ViewTextureLayout" ],
       [ "ViewTextureCosts", "classgs__hlod__budget_1_1ViewTextureCosts.html", "classgs__hlod__budget_1_1ViewTextureCosts" ]
     ] ],

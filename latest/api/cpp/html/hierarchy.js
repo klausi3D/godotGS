@@ -502,6 +502,7 @@ var hierarchy =
     [ "PLYLoader::PLYProperty", "structPLYLoader_1_1PLYProperty.html", null ],
     [ "GPUSorterFactory::PolicyDecision", "structGPUSorterFactory_1_1PolicyDecision.html", null ],
     [ "GPUSorterFactory::PolicyProbe", "structGPUSorterFactory_1_1PolicyProbe.html", null ],
+    [ "gs_hlod_budget::PoolChange", "structgs__hlod__budget_1_1PoolChange.html", null ],
     [ "StagedFileChunkPayloadSource::PooledFile", "structStagedFileChunkPayloadSource_1_1PooledFile.html", null ],
     [ "StagedFileChunkPayloadSource::PooledFileLease", "classStagedFileChunkPayloadSource_1_1PooledFileLease.html", null ],
     [ "StagedFileChunkPayloadSource::PositionFrame", "structStagedFileChunkPayloadSource_1_1PositionFrame.html", null ],

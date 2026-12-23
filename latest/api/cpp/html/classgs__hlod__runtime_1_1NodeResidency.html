@@ -195,6 +195,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a5694cd095ab1808ab45e98ebbee7f06b" id="r_a5694cd095ab1808ab45e98ebbee7f06b"><td class="memItemLeft" align="right" valign="top">const Vector&lt; uint8_t &gt; &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5694cd095ab1808ab45e98ebbee7f06b">resident_mask</a> () const</td></tr>
 <tr class="memitem:a15ae338dd8e664713db2430abfa468c5" id="r_a15ae338dd8e664713db2430abfa468c5"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html">Stats</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a15ae338dd8e664713db2430abfa468c5">stats</a> () const</td></tr>
 <tr class="memitem:a6bd185ca4645e60a61fdc084d74dd7d5" id="r_a6bd185ca4645e60a61fdc084d74dd7d5"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6bd185ca4645e60a61fdc084d74dd7d5">root_permanently_failed</a> () const</td></tr>
+<tr class="memitem:a34f3c10ca2a73328e914cccf8d461285" id="r_a34f3c10ca2a73328e914cccf8d461285"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a34f3c10ca2a73328e914cccf8d461285">permanently_failed</a> (uint32_t p_node) const</td></tr>
+<tr class="memitem:a1c22b45b2e71db64329b34df571a821e" id="r_a1c22b45b2e71db64329b34df571a821e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1c22b45b2e71db64329b34df571a821e">is_base</a> (uint32_t p_node) const</td></tr>
 <tr class="memitem:a5ee487c479c36808ceb2847db64dcb81" id="r_a5ee487c479c36808ceb2847db64dcb81"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5ee487c479c36808ceb2847db64dcb81">node_count</a> () const</td></tr>
 <tr class="memitem:abc578d0d3a57bed527fd5ff6b9210007" id="r_abc578d0d3a57bed527fd5ff6b9210007"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abc578d0d3a57bed527fd5ff6b9210007">world_generation</a> () const</td></tr>
 <tr class="memitem:a09d6da5294a3a53e73c5174c2f2c0eb3" id="r_a09d6da5294a3a53e73c5174c2f2c0eb3"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a09d6da5294a3a53e73c5174c2f2c0eb3">device_generation</a> () const</td></tr>
@@ -791,6 +793,31 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a1c22b45b2e71db64329b34df571a821e" name="a1c22b45b2e71db64329b34df571a821e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1c22b45b2e71db64329b34df571a821e">&#9670;&#160;</a></span>is_base()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_runtime::NodeResidency::is_base </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_node</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a9d52941552845f997fa3400f77b4776e" name="a9d52941552845f997fa3400f77b4776e"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a9d52941552845f997fa3400f77b4776e">&#9670;&#160;</a></span>is_edit_staged()</h2>
 
@@ -1163,6 +1190,31 @@ Static Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">uint32_t gs_hlod_runtime::NodeResidency::pages_for </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_node</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a34f3c10ca2a73328e914cccf8d461285" name="a34f3c10ca2a73328e914cccf8d461285"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a34f3c10ca2a73328e914cccf8d461285">&#9670;&#160;</a></span>permanently_failed()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_hlod_runtime::NodeResidency::permanently_failed </td>
           <td>(</td>
           <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_node</em></span></td><td>)</td>
           <td> const</td>

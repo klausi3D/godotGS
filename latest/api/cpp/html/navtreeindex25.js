@@ -1,5 +1,14 @@
 var NAVTREEINDEX25 =
 {
+"namespaceGaussianSplatting.html#abfc4342ff143e07bfa7fce1240c5d04f":[0,0,12,91],
+"namespaceGaussianSplatting.html#abfc4342ff143e07bfa7fce1240c5d04fa03f37aae759e2b54741fd871307700a1":[0,0,12,91,2],
+"namespaceGaussianSplatting.html#abfc4342ff143e07bfa7fce1240c5d04fa722b75c2419c8f636e45db443d849d9d":[0,0,12,91,0],
+"namespaceGaussianSplatting.html#abfc4342ff143e07bfa7fce1240c5d04fa76d8bb31fd718a2b988b4c2b66f80a6a":[0,0,12,91,3],
+"namespaceGaussianSplatting.html#abfc4342ff143e07bfa7fce1240c5d04fa913b1988846132415c7c515aa9e95754":[0,0,12,91,1],
+"namespaceGaussianSplatting.html#ac0d0b957c46911563395b081b7835de3":[0,0,12,115],
+"namespaceGaussianSplatting.html#ac35d890c929f8b22b35f9fe7e5316fa6":[0,0,12,100],
+"namespaceGaussianSplatting.html#ac35d890c929f8b22b35f9fe7e5316fa6a98eb587fef5c837d73e05f396589c2d1":[0,0,12,100,1],
+"namespaceGaussianSplatting.html#ac35d890c929f8b22b35f9fe7e5316fa6ac15e89be2f9e70d4b4efcd997abfea34":[0,0,12,100,0],
 "namespaceGaussianSplatting.html#ac35d890c929f8b22b35f9fe7e5316fa6ac2759effffc94bb9acc71d69fe3e8a1f":[0,0,12,100,2],
 "namespaceGaussianSplatting.html#ac84d1e0eca48de434dff918bfdcbf3d8":[0,0,12,116],
 "namespaceGaussianSplatting.html#acce2bf2ee576888b8494f8c94cf1f26c":[0,0,12,149],
@@ -240,14 +249,5 @@ var NAVTREEINDEX25 =
 "namespacegs.html#a147c4abef635062ae7e33c4589146056":[0,0,16,6],
 "namespacegs.html#a4456ceaba1a43debe20b4039e126762b":[0,0,16,5],
 "namespacegs.html#a842388fdd8570c279fca283f7865851d":[0,0,16,4],
-"namespacegs.html#adad8a6dc9a05cb05215df4ae294f7742":[0,0,16,3],
-"namespacegs_1_1settings.html":[0,0,16,0],
-"namespacegs_1_1settings.html#a177f29687b378c7d3ec99f04b9b64710":[0,0,16,0,10],
-"namespacegs_1_1settings.html#a49537021caf262dac86e938e8421bb60":[0,0,16,0,4],
-"namespacegs_1_1settings.html#a4f906fcb1a752c90c5d062aa4a756215":[0,0,16,0,8],
-"namespacegs_1_1settings.html#a50461f851713d4c8fac1bb7def85a859":[0,0,16,0,11],
-"namespacegs_1_1settings.html#a993e26cd69fc9a0f65caa01a73895b0f":[0,0,16,0,5],
-"namespacegs_1_1settings.html#aa27837ccd5814217365e11a518ac303e":[0,0,16,0,3],
-"namespacegs_1_1settings.html#aa27837ccd5814217365e11a518ac303ea47f0b30e8efe0c1a29c1ece5abd0f07f":[0,0,16,0,3,1],
-"namespacegs_1_1settings.html#aa27837ccd5814217365e11a518ac303eabf314684d6b75e1f14d6de1328bbf999":[0,0,16,0,3,0]
+"namespacegs.html#adad8a6dc9a05cb05215df4ae294f7742":[0,0,16,3]
 };

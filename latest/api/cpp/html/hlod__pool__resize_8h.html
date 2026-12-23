@@ -106,13 +106,26 @@ This graph shows which files directly or indirectly include this file:</div>
 </div>
 <p><a href="hlod__pool__resize_8h_source.html">Go to the source code of this file.</a></p>
 <table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
+Classes</h2></td></tr>
+<tr class="memitem:gs_5Fhlod_5Fbudget_3A_3APoolChange" id="r_gs_5Fhlod_5Fbudget_3A_3APoolChange"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgs__hlod__budget_1_1PoolChange.html">gs_hlod_budget::PoolChange</a></td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-namespaces" class="groupheader"><a id="namespaces" name="namespaces"></a>
 Namespaces</h2></td></tr>
 <tr class="memitem:gs_5Fhlod_5Fbudget" id="r_gs_5Fhlod_5Fbudget"><td class="memItemLeft" align="right" valign="top">namespace &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__budget.html">gs_hlod_budget</a></td></tr>
 </table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
+Enumerations</h2></td></tr>
+<tr class="memitem:ab5715a44cdd5d1b34601f7bb4c6f1ea2" id="r_ab5715a44cdd5d1b34601f7bb4c6f1ea2"><td class="memItemLeft" align="right" valign="top">enum class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2">gs_hlod_budget::PoolChoice</a> : uint8_t { <a class="el" href="namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2aba7de5bc6888294e5884b024a4c894f1">gs_hlod_budget::FULL</a>
+, <a class="el" href="namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2a33506644212a033ca9e6f3d841f89679">gs_hlod_budget::COARSEST</a>
+, <a class="el" href="namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2ad5cc6a0064b5c25ba37826aa3fda910c">gs_hlod_budget::WAIT</a>
+, <a class="el" href="namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2a21a0e15e637abe7879e84a4ae5f8c61c">gs_hlod_budget::RELEASE_FIRST</a>
+ }</td></tr>
+</table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
 <tr class="memitem:a612516e06f470b57beb45170e614b460" id="r_a612516e06f470b57beb45170e614b460"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__budget.html#a612516e06f470b57beb45170e614b460">gs_hlod_budget::stream_claim_bound</a> (uint64_t p_g, uint64_t p_stride, uint32_t p_page_splats)</td></tr>
+<tr class="memitem:a5569a8e48e45cc8056c01c796aba3644" id="r_a5569a8e48e45cc8056c01c796aba3644"><td class="memItemLeft" align="right" valign="top"><a class="el" href="namespacegs__hlod__budget.html#ab5715a44cdd5d1b34601f7bb4c6f1ea2">PoolChoice</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__budget.html#a5569a8e48e45cc8056c01c796aba3644">gs_hlod_budget::choose_pool</a> (const <a class="el" href="structgs__hlod__budget_1_1PoolChange.html">PoolChange</a> &amp;p_in)</td></tr>
 <tr class="memitem:a0c3779a7525d537bcc952d9185566df0" id="r_a0c3779a7525d537bcc952d9185566df0"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__budget_1_1WorldDecision.html">WorldDecision</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__budget.html#a0c3779a7525d537bcc952d9185566df0">gs_hlod_budget::admit_with_page_claims</a> (const <a class="el" href="structgs__hlod__budget_1_1Classes.html">Classes</a> &amp;p_base, const <a class="el" href="structgs__hlod__budget_1_1WorldInputs.html">WorldInputs</a> &amp;p_world, <a class="el" href="namespacegs__hlod__budget.html#ac1d436822b5fd1784d5e1edd5a23ba78">WorldAdmission</a> p_current, uint64_t p_claim_bytes)</td></tr>
 <tr class="memitem:af611b3b47090b3b0506448078823c26a" id="r_af611b3b47090b3b0506448078823c26a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__budget.html#af611b3b47090b3b0506448078823c26a">gs_hlod_budget::price_packed_objects</a> (<a class="el" href="structgs__hlod__budget_1_1ClassInputs.html">ClassInputs</a> &amp;r_inputs, uint64_t p_records, uint64_t p_stride, uint64_t p_rows, uint64_t p_row_bytes)</td></tr>
 <tr class="memitem:a120afc2be32b686742ca71890ac28aa1" id="r_a120afc2be32b686742ca71890ac28aa1"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="namespacegs__hlod__budget.html#a120afc2be32b686742ca71890ac28aa1">gs_hlod_budget::first_common_storage</a> (uint32_t p_seed, uint32_t p_combined)</td></tr>

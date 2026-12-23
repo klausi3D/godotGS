@@ -1,5 +1,14 @@
 var NAVTREEINDEX21 =
 {
+"debug__overlay__macros_8h.html#ac8045973574f8a4c7271af9a5079bf4d":[2,0,0,0,5,2,3],
+"debug__overlay__macros_8h.html#ad90c8ba2ae9e3c48752f3e5f18dfcbf3":[2,0,0,0,5,2,7],
+"debug__overlay__macros_8h_source.html":[2,0,0,0,5,2],
+"debug__overlay__methods_8cpp.html":[2,0,0,0,12,2],
+"debug__overlay__system_8cpp.html":[2,0,0,0,5,3],
+"debug__overlay__system_8h.html":[2,0,0,0,5,4],
+"debug__overlay__system_8h_source.html":[2,0,0,0,5,4],
+"deferred__deletion__queue_8h.html":[2,0,0,0,12,3],
+"deferred__deletion__queue_8h_source.html":[2,0,0,0,12,3],
 "device__vram__ledger_8h.html":[2,0,0,0,12,4],
 "device__vram__ledger_8h_source.html":[2,0,0,0,12,4],
 "dir_096320cb15ce1e91fe87fbbf633d50fb.html":[2,0,0,0,11],
@@ -240,14 +249,5 @@ var NAVTREEINDEX21 =
 "gaussian__import__preset_8h.html#af831e09bb971d042b8c1a1c860f180c0":[2,0,0,0,6,4,1],
 "gaussian__import__preset_8h_source.html":[2,0,0,0,6,4],
 "gaussian__import__settings__dialog_8cpp.html":[2,0,0,0,4,10],
-"gaussian__import__settings__dialog_8h.html":[2,0,0,0,4,11],
-"gaussian__import__settings__dialog_8h_source.html":[2,0,0,0,4,11],
-"gaussian__import__source__guard_8cpp.html":[2,0,0,0,6,5],
-"gaussian__import__source__guard_8h.html":[2,0,0,0,6,6],
-"gaussian__import__source__guard_8h_source.html":[2,0,0,0,6,6],
-"gaussian__importance_8h.html":[2,0,0,0,3,11],
-"gaussian__importance_8h_source.html":[2,0,0,0,3,11],
-"gaussian__inspector__plugins_8cpp.html":[2,0,0,0,4,12],
-"gaussian__inspector__plugins_8h.html":[2,0,0,0,4,13],
-"gaussian__inspector__plugins_8h_source.html":[2,0,0,0,4,13]
+"gaussian__import__settings__dialog_8h.html":[2,0,0,0,4,11]
 };
