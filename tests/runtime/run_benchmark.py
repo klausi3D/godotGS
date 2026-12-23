@@ -257,13 +257,6 @@ LANES: list[LaneDefinition] = [
         durations={"steam-deck": 15.0},
         weights={"steam-deck": 15.0},
     ),
-    LaneDefinition(
-        lane_id="deck_streaming_baseline",
-        scene="res://scenes/deck_streaming_baseline.tscn",
-        description="Deck 800p streaming-path baseline (route_policy=1)",
-        durations={"steam-deck": 15.0},
-        weights={"steam-deck": 15.0},
-    ),
 ]
 
 LANE_INDEX_BY_ID = {lane.lane_id: idx for idx, lane in enumerate(LANES)}
@@ -342,7 +335,6 @@ PROFILE_DEFAULT_LANE_IDS: dict[str, tuple[str, ...]] = {
     ),
     "steam-deck": (
         "deck_static_baseline",
-        "deck_streaming_baseline",
     ),
 }
 LANE_TIMEOUT_MIN_SECONDS = 90

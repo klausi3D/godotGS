@@ -2912,7 +2912,7 @@ TEST_CASE("[GaussianSplatting][RendererPipeline][SceneTree][RequiresGPU] Global 
 // decision of 2026-12-06). It could not fail: its only assertion, raster_reject_gaussian_idx_oob == 0, reads a counter
 // no shader increments since #236 removed the raster index bound checks (tile_raster_common.glsl:244/:542 initialise it
 // to 0, :277/:836 only add it), and it read the key with a 0 default, so a missing key passed too. Its warm-up gate
-// read use_streamed_data, current_stream_gpu_buffer and streaming_gpu_total_capacity, which no production code sets.
+// read three StreamingState fields that no production code set (removed since).
 // Where the raster index bound is guaranteed today, and what becomes of the counter, is #1646.
 
 // PR-11a-3a (one-route ADR section 12.7): the RoutePipeline cases below drew a bare renderer through path (b), the resident
@@ -5942,71 +5942,6 @@ TEST_CASE("[GaussianSplatting][Pipeline] StreamingGlobalAtlasRegistry exposes at
 	CHECK(registry.get_atlas_published_chunks() == 0);
 }
 
-TEST_CASE("[GaussianSplatting][Pipeline] Working-set sizing produces smaller capacity than atlas upper bound") {
-	// Scenario: large dataset (100 chunks per asset, 65536 splats/chunk),
-	// but VRAM budget only allows 8 chunks resident.
-	const uint32_t dispatch_chunk_count = 100;
-	const uint32_t max_chunk_splats = 65536;
-	const uint32_t effective_max_chunks = 8;
-	const uint32_t instance_count = 1;
-	const uint32_t atlas_gaussian_count = dispatch_chunk_count * max_chunk_splats; // 6.5M
-
-	// Old atlas-capacity sizing:
-	const uint64_t atlas_max_visible_splats = uint64_t(atlas_gaussian_count);
-	const uint64_t atlas_max_visible_chunks = uint64_t(instance_count) * uint64_t(dispatch_chunk_count);
-
-	// New working-set sizing:
-	const uint32_t working_set_chunks = MIN(effective_max_chunks, dispatch_chunk_count);
-	const uint64_t ws_max_visible_splats = uint64_t(working_set_chunks) * uint64_t(max_chunk_splats);
-	const uint64_t ws_max_visible_chunks = uint64_t(instance_count) * uint64_t(working_set_chunks);
-
-	CHECK(ws_max_visible_splats < atlas_max_visible_splats);
-	CHECK(ws_max_visible_chunks < atlas_max_visible_chunks);
-	CHECK(working_set_chunks == effective_max_chunks);
-	CHECK(ws_max_visible_splats == uint64_t(8) * uint64_t(65536));
-	CHECK(ws_max_visible_chunks == 8);
-}
-
-TEST_CASE("[GaussianSplatting][Pipeline] Working-set sizing falls back to dispatch_chunk_count when effective_max is zero") {
-	const uint32_t dispatch_chunk_count = 32;
-	const uint32_t effective_max_chunks = 0; // cold start
-
-	const uint32_t working_set_chunks = (effective_max_chunks > 0)
-			? MIN(effective_max_chunks, dispatch_chunk_count)
-			: dispatch_chunk_count;
-
-	CHECK(working_set_chunks == dispatch_chunk_count);
-}
-
-TEST_CASE("[GaussianSplatting][Pipeline] Working-set sizing multi-instance scales by instance count") {
-	const uint32_t dispatch_chunk_count = 100;
-	const uint32_t max_chunk_splats = 65536;
-	const uint32_t effective_max_chunks = 10;
-	const uint32_t instance_count = 4;
-
-	const uint32_t working_set_chunks = MIN(effective_max_chunks, dispatch_chunk_count);
-	const uint64_t max_visible_splats = uint64_t(instance_count)
-			* uint64_t(working_set_chunks) * uint64_t(max_chunk_splats);
-	const uint64_t max_visible_chunks = uint64_t(instance_count) * uint64_t(working_set_chunks);
-
-	CHECK(working_set_chunks == 10);
-	CHECK(max_visible_chunks == 40);
-	CHECK(max_visible_splats == uint64_t(40) * uint64_t(65536));
-}
-
-TEST_CASE("[GaussianSplatting][Pipeline] Working-set sizing respects sort cap clamp") {
-	const uint32_t dispatch_chunk_count = 100;
-	const uint32_t max_chunk_splats = 65536;
-	const uint32_t effective_max_chunks = 100; // large budget
-	const uint32_t sort_cap = 1000000; // 1M
-
-	const uint32_t working_set_chunks = MIN(effective_max_chunks, dispatch_chunk_count);
-	uint64_t max_visible_splats = uint64_t(working_set_chunks) * uint64_t(max_chunk_splats);
-	max_visible_splats = MIN(max_visible_splats, uint64_t(sort_cap));
-
-	CHECK(max_visible_splats == uint64_t(sort_cap));
-}
-
 // ---------------------------------------------------------------------------
 // Spatial grid visibility discovery (Issue #4)
 // ---------------------------------------------------------------------------
@@ -6205,25 +6140,6 @@ TEST_CASE("[GaussianSplatting][Pipeline] Streaming system set_chunk_payload_sour
 	// but the payload source should still be valid for chunk reads.
 	CHECK(source->is_valid());
 	CHECK(source->get_count() == 256);
-}
-
-TEST_CASE("[GaussianSplatting][Pipeline] detach_source_data refuses without payload source") {
-	LocalVector<Gaussian> gaussians;
-	fill_gaussians(gaussians, 64);
-	Ref<::GaussianData> data;
-	data.instantiate();
-	data->set_gaussians(gaussians);
-
-	Ref<GaussianStreamingSystem> system;
-	system.instantiate();
-	system->initialize(data);
-
-	// detach without payload source should warn and refuse.
-	ERR_PRINT_OFF;
-	system->detach_source_data(0);
-	ERR_PRINT_ON;
-
-	// The system should still function (data not detached).
 }
 
 // ---------------------------------------------------------------------------

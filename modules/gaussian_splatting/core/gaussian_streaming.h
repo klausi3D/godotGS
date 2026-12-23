@@ -3,6 +3,7 @@
 
 #include "gaussian_data.h"
 #include "gaussian_splat_manager.h"
+#include "gs_chunk_constants.h"
 #include "core/error/error_list.h"
 #include "core/math/plane.h"
 #include "core/math/transform_3d.h"
@@ -38,16 +39,11 @@ class GaussianStreamingSystem : public RefCounted {
     friend class StreamingGlobalAtlasRegistry;
 
 public:
-    static constexpr uint32_t CHUNK_SIZE = 65536;  // 64K splats per chunk
+    static constexpr uint32_t CHUNK_SIZE = gs_chunk::CHUNK_SIZE; // 64K splats per chunk
     static constexpr uint32_t MAX_CHUNKS_IN_VRAM = 32;  // ~2GB @ 64K splats/chunk
     static constexpr uint32_t RING_BUFFER_FRAMES = 3;  // Triple buffering
-    // #1088: atlas allocation granularity. A chunk owns ceil(count / ATLAS_PAGE_SPLATS)
-    // contiguous pages instead of a fixed CHUNK_SIZE slot. 1,024 was chosen by measurement on
-    // the corridor layout (mean 12.8k splats/chunk): fill 0.96 vs 0.85 at 4,096 and 0.20 for
-    // the old fixed slot, with no worse fragmentation in an eviction simulation.
-    static constexpr uint32_t ATLAS_PAGE_SPLATS = 1024;
+    static constexpr uint32_t ATLAS_PAGE_SPLATS = gs_chunk::ATLAS_PAGE_SPLATS; // #1088, see gs_chunk_constants.h
     static constexpr uint32_t ATLAS_PAGES_PER_MAX_CHUNK = CHUNK_SIZE / ATLAS_PAGE_SPLATS;
-    static_assert(CHUNK_SIZE % ATLAS_PAGE_SPLATS == 0, "CHUNK_SIZE must be a whole number of atlas pages");
     static constexpr uint32_t atlas_pages_for_splats(uint32_t p_splat_count) {
         return (p_splat_count + ATLAS_PAGE_SPLATS - 1u) / ATLAS_PAGE_SPLATS;
     }
@@ -383,8 +379,6 @@ public:
     uint32_t get_buffer_capacity_splats() const;
     void build_visible_indices(LocalVector<uint32_t> &out_buffer_indices, LocalVector<uint32_t> &out_source_indices) const;
 
-    // Buffer index mapping for streaming
-    bool map_buffer_index_to_source(uint32_t buffer_index, uint32_t &out_source_index) const;
     bool is_asset_registered(uint32_t asset_id) const { return asset_registry.atlas_assets.has(asset_id); }
 
     // Per-chunk quantization (Unity technique for 4x compression)
