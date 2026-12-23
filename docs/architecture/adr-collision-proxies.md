@@ -1,0 +1,114 @@
+# ADR: Collision shapes baked from splats
+
+- **Status:** Proposed (2026-12-23). The owner has not decided yet.
+- **Task:** CLN-SH04-1. Implements decision D-6b of
+  [v1.0 scope for splat animation and collision](adr-v1-animation-collision-scope.md): "bake
+  collision proxies at import".
+- **Risk:** R3. New public API, and a new kind of file from K2 on. No engine, renderer or
+  shader change.
+- **Refs:** [#1399](https://github.com/klausi3D/godotGS/pull/1399),
+  [#1784](https://github.com/klausi3D/godotGS/pull/1784) (K1).
+- **Paths** are relative to `modules/gaussian_splatting/`.
+
+## 1. Problem
+
+Splats have no surface that physics could touch. `GaussianSplatSceneDirector.intersect_ray()`
+answers picks and shots, but a body needs a shape to stand on. Without one, every scanned
+scene needs hand-made collision.
+
+## 2. Proposal
+
+Bake ordinary Godot shapes from the splats, on the CPU, ahead of time. Physics never reads
+splats at run time. The work comes in three packages.
+
+### K1: one object, from script (#1784)
+
+`GaussianSplatCollisionBaker.bake_asset(asset, settings, kind)` returns a
+`ConcavePolygonShape3D` for static bodies or one `ConvexPolygonShape3D` hull for moving ones.
+
+1. Each splat adds its optical depth to a sparse voxel grid. It is first widened by half a
+   voxel. Real floors consist of very flat splats, which would otherwise slip between two
+   voxel centres and leave holes.
+2. Each voxel also records where the splats' surface runs through it. A voxel is solid when
+   its opacity reaches `alpha_threshold` and that surface point lies inside it, so the
+   widening does not thicken the surface.
+3. The corners of the solid voxels' outer faces move onto the surface points. A slope is
+   therefore flat, not a staircase.
+
+The same splats and settings give the same bytes. A bake that finds nothing solid returns an
+error with a message, never an empty shape.
+
+### K2: a streamed world, in tiles
+
+- **Source:** the finished paged world (V4 `.gsplatworld`), read through
+  `GaussianSplatHlodPagedSource`. No tree is rebuilt. Parts taken out of the world, such as
+  doors, are absent from its collision for the same reason they are absent from the world.
+- **Tiles:** a fixed grid of 8 m cells in the world's own space. A tile is computed with a
+  margin of neighbouring voxels, so two neighbours place their shared corners at identical
+  coordinates. Corners on a tile border are never moved by simplification. Borders are closed
+  without any stitching at run time.
+- **Simplification:** meshoptimizer, which the engine already ships, with an absolute error
+  limit in the settings.
+- **Loading:** a node keeps the tiles around a list of bodies loaded, not those around the
+  camera. An enemy behind the player needs a floor too. Files are read and decoded on a
+  worker thread.
+- **Failure:** a missing tile, or tiles baked from another version of the world, are reported
+  as an error and by signal. The node can say whether a region is ready, so a game can wait
+  before it spawns something there.
+
+### K3: editor and import
+
+An import option for objects, a bake button for worlds, and an export check. The import
+option is off by default until bake time and size have been measured on real captures.
+
+## 3. Storage and size budget
+
+| What | Where | Tied to its source by |
+| --- | --- | --- |
+| Object shape (K1, K3) | an ordinary `Shape3D` resource, saved by the user or, in K3, next to the import | the user, or the import system |
+| World tiles (K2) | one resource per non-empty tile in a folder beside the world, plus one directory resource | `content_generation` of the V4 package, in the directory and in every tile |
+
+Tiles are separate files, not pages of the world file. World pages follow the camera, and a
+change to the world format would force every world to be rebuilt.
+
+Unsimplified, K1 costs 36 bytes per triangle and keeps a layer of triangles on each side of a
+thin wall. Measured: 3.1 MB for an 8 x 8 x 3 m room at 10 cm voxels, 12.3 MB at 5 cm. That is
+too much for a world. The K2 budget:
+
+- at most **1 KB per square metre** of flat floor at 10 cm voxels, against 14 KB before;
+- simplification moves the surface by at most a quarter of a voxel;
+- no frame longer than 16.7 ms because a tile is attached.
+
+K2 has to report the measured values. Missing one of them reopens this section.
+
+**`PLY_CACHE_VERSION` (`io/ply_loader.cpp`) is not affected** and stays at 6. K1 and K2 neither
+read nor write the PLY import cache, and K3 saves the shape as its own file, so the content of
+a `.gsplatcache` does not change. If K3 stored shapes inside the cache instead, the version
+would have to be raised, because older caches would be served without them.
+
+## 4. Rejected options
+
+- **Height field.** Smallest and fastest, but one height per point: no rooms, ceilings or
+  overhangs. Scanned houses are the main case.
+- **Shapes inside the world pages.** See section 3.
+- **Physics directly on splats.** Would need a shape type of our own in both physics engines,
+  which is an engine change, and would cost CPU time per contact.
+- **Hand-made collision only.** Works today and stays documented as the fallback, but does
+  not scale to scanned worlds (rejected as C2 in the scope ADR).
+- **Blocks instead of a moved surface.** Simple, but every slope becomes stairs.
+
+## 5. Limits in v1.0
+
+Shapes do not follow wind, effectors, region overrides or run-time edits. There are no soft
+bodies and no automatic surface materials. Large gaps in a scan stay open and must be closed
+by hand. An object gets a single convex hull, so hollows are filled.
+
+## 6. Decision asked of the owner
+
+1. Accept this design, including tiles in files of their own next to the world.
+2. Accept the budget in section 3 as the bar for K2.
+3. Keep the K3 import option off by default until real captures have been measured.
+
+**Rollback:** nothing depends on the shapes. The classes can be removed and saved K1 shapes
+keep working, because they are plain Godot resources. World tiles would become unreadable and
+can be deleted.
