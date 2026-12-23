@@ -88,6 +88,10 @@ public:
     uint32_t instance_count() const { return instances.size(); }
     bool has_instance(ObjectID p_node_id) const { return instance_lookup.has(p_node_id); }
     uint64_t generation() const { return instance_generation; }
+    // The generation of what the deformation margin reads from the records (_deformation_visibility_margin_locked): wind
+    // intensity and mode, effect_position_scale, and the effector filter. It counts every bump except those of
+    // bump_generation_same_margin(), so a new kind of change invalidates the margin unless someone proves that it need not.
+    uint64_t margin_generation() const { return instance_generation - same_margin_bumps; }
     uint64_t asset_generation() const { return instance_asset_generation; }
     // The canonical consumers' asset generation: every asset_generation() bump plus a frustum flip, which those consumers
     // draw as a visibility change (`visible && !frustum_culled`). The HLOD route ignores frustum flips (owner decision 34).
@@ -144,6 +148,8 @@ public:
     // Saturating generation bumps (skip 0, the "unset" sentinel). Defined in
     // the .cpp so they can reuse the file-local saturating-increment helper.
     void bump_generation();
+    // For a change to records that leaves every input of margin_generation() as it was: a move, a visibility flip.
+    void bump_generation_same_margin();
     void bump_asset_generation(); // Also bumps canonical_asset_generation().
     void bump_canonical_asset_generation(); // A frustum flip: the canonical consumers only.
 
@@ -182,6 +188,7 @@ private:
     LocalVector<InstanceRecord> instances;
     HashMap<ObjectID, uint32_t> instance_lookup;
     uint64_t instance_generation = 1;
+    uint64_t same_margin_bumps = 0;
     uint64_t instance_asset_generation = 1;
     uint64_t instance_canonical_asset_generation = 1;
     HashMap<uint64_t, AssetRecord> asset_records;

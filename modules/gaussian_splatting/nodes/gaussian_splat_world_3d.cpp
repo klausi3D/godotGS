@@ -382,6 +382,11 @@ void GaussianSplatWorld3D::_notification(int p_what) {
                 if (rs->is_connected(SNAME("frame_pre_draw"), callback)) { rs->disconnect(SNAME("frame_pre_draw"), callback); }
             }
             _unregister_shared_renderer();
+            if (waiting_for_world_slot) {
+                // Back in the tree, perhaps in another World3D, it asks again like a world that was drawn.
+                waiting_for_world_slot = false;
+                was_world_submission_active = true;
+            }
             _release_gaussian_base();
             if (render_instance.is_valid()) {
                 RS::get_singleton()->free(render_instance);
@@ -493,6 +498,7 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             if (GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
                 director->set_world_submission_visible(get_instance_id(), is_visible_in_tree());
             }
+            if (waiting_for_world_slot && is_visible_in_tree()) { callable_mp(this, &GaussianSplatWorld3D::_warn_waiting_for_world_slot).call_deferred(); }
         } break;
         case NOTIFICATION_PROCESS: {
             _notification_process();
@@ -776,6 +782,10 @@ void GaussianSplatWorld3D::clear_world() {
     // deliberate "stop showing a world" call and must NOT be auto-resumed on
     // the next NOTIFICATION_ENTER_TREE.
     was_world_submission_active = false;
+    if (waiting_for_world_slot) {
+        waiting_for_world_slot = false;
+        update_configuration_warnings();
+    }
     // One-route PR-6: the auto-tree candidate (a whole baked copy of the payload) is not kept for a world no longer shown.
     hlod_auto_tree_world.unref();
     hlod_auto_tree_key = gs_hlod_resident_auto_tree::SourceKey();
@@ -787,6 +797,14 @@ void GaussianSplatWorld3D::clear_world() {
 }
 
 void GaussianSplatWorld3D::_ensure_renderer() {
+    if (renderer.is_valid() && is_inside_world() && get_world_3d()->get_scenario() != renderer_scenario) {
+        // Moved to another World3D, which has a renderer of its own. The old one would draw the old World3D's world here.
+        _release_gaussian_base(); // It holds the renderer, too.
+        renderer.unref();
+        if (GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
+            director->try_prune_world_if_unused(renderer_scenario);
+        }
+    }
     _ensure_gaussian_base();
 
     // Cache the scenario for PREDELETE. get_world_3d() typically returns null
@@ -802,6 +820,7 @@ void GaussianSplatWorld3D::_ensure_renderer() {
         GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
         if (director) {
             renderer = director->get_shared_renderer(resolved_world.ptr());
+            renderer_scenario = last_known_scenario;
         }
     }
 
@@ -879,7 +898,7 @@ bool GaussianSplatWorld3D::_resubmit_world_submission_if_registered() {
     // Keyed on THIS node's instance id, so a resource shared by several world
     // nodes fans `changed` out to all of them and each one re-registers only its
     // own submission. A peer that lost scenario arbitration holds no record and
-    // stops here; the owner's re-registration goes straight through
+    // stops here: it reads the resource again when it is its turn (_on_world_slot_free()). The owner's re-registration goes straight through
     // submit_world_submission() as a same-owner overwrite
     // (../core/gaussian_splat_scene_director.cpp:2391-2401) -- never a
     // release-then-resubmit, so the scenario slot is not surrendered for a peer
@@ -1097,6 +1116,39 @@ void GaussianSplatWorld3D::_on_frame_pre_draw() {
     _update_deformation_visibility_margin();
 }
 
+// Everything is read again now: the world resource, the visibility and the transform may have changed during the wait.
+void GaussianSplatWorld3D::_on_world_slot_free() {
+    const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    // Drawn already: the renderer was busy when it submitted something new.
+    if (is_inside_tree() && (waiting_for_world_slot || (director && director->get_world_submission(get_instance_id())))) { _apply_world_internal(); }
+}
+
+// It was hidden and made way for a visible world.
+void GaussianSplatWorld3D::_on_world_slot_lost() {
+    const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    if (!director || !director->is_world_waiting(get_instance_id())) { return; }
+    waiting_for_world_slot = true;
+    hlod_world_placed = false;
+    _refresh_render_instance_placement();
+    update_configuration_warnings();
+}
+
+// At the end of the frame's messages, so that the order in which a script shows one world and hides or frees another does not
+// matter. A hidden world waits in silence: that is how a level is loaded ahead.
+void GaussianSplatWorld3D::_warn_waiting_for_world_slot() {
+    const GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
+    if (!waiting_for_world_slot || warned_waiting_for_world_slot || !is_inside_tree() || !is_visible_in_tree() || !director) { return; }
+    GaussianSplatSceneDirector::WorldSubmission drawn;
+    const Node *other = director->get_world_submission_for_scenario(get_world_3d()->get_scenario(), &drawn) && drawn.visible ?
+            ObjectDB::get_instance<Node>(drawn.owner_id) : nullptr;
+    if (!other || other == this) { return; }
+    warned_waiting_for_world_slot = true;
+    WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' is not drawn yet: a World3D draws one splat world at a time, and '%s' came first. "
+                       "'%s' is drawn as soon as that one is hidden, freed, leaves the tree or calls clear_world(); several waiting worlds "
+                       "take turns in the order they came. To draw two worlds at once, put one into a SubViewport with its own World3D.",
+            String(get_path()), other->is_inside_tree() ? String(other->get_path()) : String("another world"), get_name()));
+}
+
 void GaussianSplatWorld3D::_register_shared_renderer() {
     if (!is_inside_tree()) {
         return;
@@ -1312,6 +1364,8 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
         submission.hlod_demotion_callback = callable_mp(this, &GaussianSplatWorld3D::_on_hlod_auto_route_demoted)
                 .bind(hlod_auto_route_submission_generation);
     }
+    submission.slot_free_callback = callable_mp(this, &GaussianSplatWorld3D::_on_world_slot_free);
+    submission.slot_lost_callback = callable_mp(this, &GaussianSplatWorld3D::_on_world_slot_lost);
     // What a later move needs to know (_on_global_transform_changed): whether this submission places the world, and
     // whether its transform could be placed at all.
     hlod_world_placed = submission.hlod_snapshot.is_valid();
@@ -1319,13 +1373,14 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     if (!director->submit_world_submission(submission)) {
         hlod_world_placed = false;
         _refresh_render_instance_placement();
-        if (_is_world_debug_enabled()) {
-            GS_LOG_RENDERER_DEBUG(vformat("[GSWORLD-DBG] Skipping apply_world: scenario %d ownership is held by another world",
-                    (uint64_t)submission.scenario.get_id()));
-        }
+        const bool waited = waiting_for_world_slot;
+        waiting_for_world_slot = director->is_world_waiting(get_instance_id());
+        if (waiting_for_world_slot && !waited) { callable_mp(this, &GaussianSplatWorld3D::_warn_waiting_for_world_slot).call_deferred(); }
+        if (waiting_for_world_slot != waited) { update_configuration_warnings(); }
         return;
     }
 
+    waiting_for_world_slot = warned_waiting_for_world_slot = false;
     was_world_submission_active = true;
     // A route switch (a rigidity flip, a demotion, the opt-out) moves the culling bounds between the node's placement
     // and the authored payload.
@@ -1337,6 +1392,10 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
 
 PackedStringArray GaussianSplatWorld3D::get_configuration_warnings() const {
     PackedStringArray warnings = Node3D::get_configuration_warnings();
+    if (waiting_for_world_slot) {
+        warnings.push_back(RTR("Another GaussianSplatWorld3D is drawn in this World3D, and a World3D draws one at a time. This one is drawn as "
+                               "soon as it is visible and the other is hidden, freed, leaves the tree or is cleared."));
+    }
     const Ref<GaussianSplatRenderer> renderer = get_renderer();
     const String reason = renderer.is_valid() ? renderer->get_hlod_world_admission_reason() : String();
     if (!reason.is_empty()) {
@@ -1355,6 +1414,12 @@ PackedStringArray GaussianSplatWorld3D::get_configuration_warnings() const {
                                            "and import it, or bake a tree with GaussianSplatWorld.bake_hlod()."),
                     gs_hlod_resident_auto_tree::refusal_reason(hlod_auto_tree_refusal)));
         }
+    }
+    if (has_world_without_file()) {
+        warnings.push_back(vformat(RTR("The world of this node has no file, and a scene cannot store its %d splats: it will be empty after loading the "
+                                       "scene. Use \"Save World as File\" in the inspector, or write it with GaussianSplatWorld.save_to_file() and "
+                                       "assign the loaded file."),
+                world->get_splat_count()));
     }
     return warnings;
 }

@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Loaded levels can be switched by visibility**. A hidden `GaussianSplatWorld3D` makes way for a visible one in the same
+  World3D and comes back when it is shown again. Its GPU memory goes to the visible one, so a level loaded ahead still uploads
+  its first splats when it is shown. Two levels shown in turns within half a second do not rebuild every time.
 - One startup warning lists the removed `rendering/gaussian_splatting/*` settings that a project still sets. They were ignored silently before.
 - Versioned GitHub Pages docs pipeline with media LFS support
 - Single-process benchmark orchestrator for unified scene benchmarking
@@ -28,6 +31,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Per-phase startup-time trace via `GS_STARTUP_SCOPE` RAII timer and `[StartupTrace]` log lines, gated by `rendering/gaussian_splatting/diagnostics/startup_trace` (default on) (#342)
 - Persistent SPIR-V disk cache (`modules/gaussian_splatting/renderer/spirv_disk_cache.{cpp,h}`) (#343)
 - Pre-created graphics raster pipeline at init to eliminate first-frame stall (#345)
+- **Splat objects follow Godot's physics interpolation**. With `physics/common/physics_interpolation` on, a
+  `GaussianSplatNode3D` on a physics body is drawn at the body's interpolated pose in every frame, like a mesh, with its
+  shadow and its wind. Before, it jumped from tick to tick beside smoothly moving meshes. `reset_physics_interpolation()`
+  works as for meshes. Ray queries keep using the pose of the last physics tick, as Godot's physics queries do. Nothing
+  changes with interpolation off. `GaussianSplatWorld3D` still ignores interpolation.
+- **Many splat objects cost far less CPU time**. Every `GaussianSplatNode3D` repeated its whole set-up in every frame: it read
+  36 project settings, built four camera frustums and registered itself with the RenderingServer again. Without physics
+  interpolation, every object that moved also made the scene director compute the wind margin again from all objects. Nodes
+  now send only what changed, and share the camera's frustum. A frame with 1000 objects took 19 to 29 ms at rest and 159 to
+  188 ms in motion, and takes about 4 and 6 ms now (RTX 3090 workstation).
+  `GaussianSplatManager.get_global_stats()` counts this work in `node_instance_values_sent` and `node_frustums_built`.
+- **Splats no longer darken half a room under an omni lamp**. A splat object or world in front of one face of an omni lamp's
+  shadow cube also cast large black areas onto what the neighbouring faces see. A splat now casts only into the views that
+  its extent reaches. Spot lights use the same test.
 
 ### Changed
 
@@ -202,6 +219,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A level change no longer loses the new splat world**. A `GaussianSplatWorld3D` added while another one still existed was
+  never drawn, not even after the other one was gone. That hit the usual `old.queue_free()` and `add_child(new)` in one
+  frame. The new world is drawn at once now if the old one is about to be freed, and otherwise as soon as it is freed, leaves
+  the tree or is cleared. That also holds if the memory budget has no room for both. Until then a warning names both nodes.
+  The drawn world keeps its place when it is reparented, or cleared and set again in one go. A world that moves to a
+  `SubViewport` with its own World3D is drawn there; before, it kept the renderer of the old one.
 - **Saving a scene no longer overwrites the source file of an imported world**. After a `.gsplatworld` was imported again
   while a scene showed it, the next scene save wrote the loaded world over the source file. A world imported as a paged V4
   package has no splats in memory, so an empty world of about 240 bytes replaced the source; a streamable import replaced it
@@ -211,7 +234,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`ResourceSaver.save()` no longer writes an empty world and reports success**. A `.tres` or `.res` of a
   `GaussianSplatWorld` never held its splats. The save now fails with a message that names what works. The same holds for a
   `.gsplatworld` of a paged world. Scenes and resources that refer to a world file are saved as before. A world that has no
-  file and is stored inside a scene still loses its splats; save it as a `.gsplatworld` file first.
+  file and is stored inside a scene is covered by the next entry.
+- **Saving a scene no longer loses splats without a word** (#1795). A `GaussianSplatWorld` or `GaussianData` that has no file
+  of its own was stored in the scene without its splats. A `GaussianSplatWorld3D` with such a world now shows a configuration
+  warning, and "Save World as File" in its inspector writes it to a `.gsplatworld` file next to the scene. Every save of a scene
+  or resource, by the editor, a script or a game, prints an error that names the nodes and what is lost. `GaussianSplatAsset`
+  was never affected.
 - Changing `rendering/gaussian_splatting/lod/max_distance` (or the quality tier behind it) while the game runs had no effect on renderers without a streaming system. The culler now takes the new value on its next frame. `GaussianSplatWorld3D` and splat nodes set their own draw distance and are not affected.
 - A hidden `GaussianSplatWorld3D` (its own `visible`, or a hidden parent) was still drawn when visible splat nodes shared its renderer. On the HLOD route it now draws and casts nothing while hidden, and shows again without rebuilding its bundle. Render stats `hlod_world_hidden` and `hlod_world_hidden_frames` report it. While hidden, the world keeps its bundle, its atlas pages and its splat reserve in VRAM. A streamed world stops streaming, and staged edits wait until the world is shown again (#1719).
 - Splats vanished when the camera's view angle was below 28 degrees on either axis (zoom, scopes, narrow portrait windows). They are drawn now, and a perspective view that is refused for its focal length says so once (#1745).

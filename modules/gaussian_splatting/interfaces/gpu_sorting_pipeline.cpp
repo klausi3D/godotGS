@@ -1451,7 +1451,8 @@ void GPUSortingPipeline::ensure_depth_resources(RenderingDevice *p_device) {
         return;
     }
 
-    const bool quantized_storage = g_quantization_config.per_chunk_quantization;
+    // The layout of the bound atlas, not of the setting: a pool of the old layout draws until its replacement is ready.
+    const bool quantized_storage = instance_inputs.quantization_buffer.is_valid();
     bool identity_variant_changed = false;
 #ifdef TESTS_ENABLED
     identity_variant_changed = depth_game_shader_variant != GSSplatIdentityTestControl::shader_variant() ||
@@ -1988,7 +1989,7 @@ bool GPUSortingPipeline::_sort_instance_pipeline(const Transform3D &p_cam_transf
                         inputs.visible_chunk_count, inputs.max_visible_chunks, inputs.max_chunk_splats, inputs.max_visible_splats),
                 false);
     }
-    const bool quantized_storage = g_quantization_config.per_chunk_quantization;
+    const bool quantized_storage = inputs.quantization_buffer.is_valid();
     RenderingDevice *compute_rd = inputs.device ? inputs.device : sort_ctx.render_device;
     if (!compute_rd) {
         return false;

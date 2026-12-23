@@ -442,6 +442,19 @@ inline FootprintEigen footprint_eigenvalues(float p_a, float p_b, float p_c, flo
 	return e;
 }
 
+// Whether a splat's support ellipsoid (the points within p_sigma_extent sigmas) lies wholly beyond one side plane of a
+// perspective light view, as gs_shadow_caster.glsl tests it before it linearises the footprint (gs_caster_beyond_side).
+// p_distance is bound * clip.w -/+ clip.xy at the splat's centre, p_plane the gradient of that affine form, p_cov the
+// covariance as xx, xy, xz, yy, yz, zz. An affine form's largest value on the ellipsoid is its value at the centre plus
+// p_sigma_extent * sqrt(plane^T cov plane): exact, and without a division by clip.w.
+inline bool support_beyond_side(float p_distance, const float p_plane[3], const float p_cov[6], float p_sigma_extent) {
+	const float x = p_cov[0] * p_plane[0] + p_cov[1] * p_plane[1] + p_cov[2] * p_plane[2];
+	const float y = p_cov[1] * p_plane[0] + p_cov[3] * p_plane[1] + p_cov[4] * p_plane[2];
+	const float z = p_cov[2] * p_plane[0] + p_cov[4] * p_plane[1] + p_cov[5] * p_plane[2];
+	const float variance = p_plane[0] * x + p_plane[1] * y + p_plane[2] * z;
+	return p_distance + p_sigma_extent * std::sqrt(std::fmax(variance, 0.0f)) < 0.0f;
+}
+
 // The caster's mean-depth slope g = S'^-1 c (texel offset -> light depth), as gs_shadow_caster.glsl computes it:
 // through the dilated footprint's eigenbasis (footprint_eigenvalues and the shader's axis0), never through the
 // adjugate / det, which cancels to det = 0 in float32 for a needle tilted across both axes and drops the plane. S' is
