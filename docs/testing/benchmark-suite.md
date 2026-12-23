@@ -95,8 +95,8 @@ It launches one Godot subprocess per benchmark lane, writes per-lane JSON and lo
 - `ab-only`: instance pipeline serial vs single-pass lanes
 - `sort32`: four 32-bit sort-key stress lanes (`sort32_coplanar_alpha`, `sort32_near_camera_large`,
   `sort32_depth_range`, `sort32_tile_bit_pressure`); they carry zero weight in every other profile
-- `steam-deck`: the two 800p handheld lanes (`deck_static_baseline`, `deck_streaming_baseline`), whose
-  scenes live in `tests/examples/godot/test_project_deck`; pass `--project-path` to point the runner
+- `steam-deck`: the 800p handheld lane (`deck_static_baseline`), whose
+  scene lives in `tests/examples/godot/test_project_deck`; pass `--project-path` to point the runner
   at that project
 
 ## Asset Policy
@@ -250,7 +250,6 @@ at the declared 20M total-splat scale.
 | `proof_support_corridor_churn_smoke` | `streaming_corridor` | Catch corridor-shaped churn regressions before the real chunked corridor lane is promoted. | `lightweight_smoke` |
 | `proof_support_boundary_crossing_smoke` | `city_flyover` | Catch large visibility-shift / boundary-crossing regressions on the existing smoke surface. | `lightweight_smoke` |
 | `proof_support_city_roam_soak_smoke` | `long_soak` | Catch revisit / soak regressions on the current smoke surface before the city-scale chunked lane is validated. | `lightweight_smoke` |
-| `runtime_budget_churn_probe` | `tests/runtime/test_gpu_streaming_eviction_churn_probe.gd` | Fail on budget-driven churn collapse, queue starvation, or stalled forward progress under tight VRAM. | Runtime probe |
 | `runtime_corridor_return_gate` | `tests/runtime/test_world_streaming_gate.gd` | Fail when forward and return phases never reach real streamed readiness under the streaming route. | Runtime gate |
 | `runtime_large_tier_stress` | `tests/runtime/test_gpu_streaming_stress.gd` | Fail when large-tier streaming loses first-visible, residency, or frame-budget stability. | Runtime stress |
 

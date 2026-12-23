@@ -187,6 +187,8 @@ void GPUCuller::update_culling_settings() {
         min_screen_setting = _get_float_setting(ps, "rendering/gaussian_splatting/lod/min_screen_size_pixels", min_screen_setting);
         // Read from g_lod_config which resolves sentinel defaults via tier config,
         // instead of ProjectSettings directly where the sentinel -1.0f would be clamped to 0.
+        // Without a streaming system nothing else reloads it after a runtime settings change.
+        lod_config_reload_if_settings_changed();
         max_distance_setting = g_lod_config.max_distance;
         project_bias_setting = _get_float_setting(ps, "rendering/gaussian_splatting/lod/bias", project_bias_setting);
         // -1 (sentinel) = "auto": leave importance_cull_threshold to the runtime

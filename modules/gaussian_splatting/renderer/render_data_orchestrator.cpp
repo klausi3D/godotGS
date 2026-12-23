@@ -32,13 +32,6 @@ RenderDataOrchestrator::RenderDataOrchestrator(const Dependencies &p_dependencie
 	ERR_FAIL_COND_MSG(!acquire_rendering_device, "RenderDataOrchestrator requires device acquisition callback.");
 	ERR_FAIL_COND_MSG(!invalidate_static_chunk_caches, "RenderDataOrchestrator requires cache invalidation callback.");
 	ERR_FAIL_COND_MSG(!runtime_ports.invalidate_cached_render, "RenderDataOrchestrator requires invalidate_cached_render runtime port.");
-
-	streaming_state.gpu_gaussian_cache.clear();
-	streaming_state.gpu_gaussian_cache_buffer = RID();
-	streaming_state.gpu_gaussian_cache_start = 0;
-	streaming_state.gpu_gaussian_cache_count = 0;
-	streaming_state.gpu_gaussian_cache_frame = 0;
-	streaming_state.gpu_gaussian_cache_valid = false;
 }
 
 void RenderDataOrchestrator::set_gaussian_asset(const Ref<GaussianSplatAsset> &p_asset) {
@@ -113,18 +106,6 @@ Error RenderDataOrchestrator::set_gaussian_data(const Ref<::GaussianData> &p_dat
 		scene_state.payload_source_sh_degree = 0;
 		scene_state.payload_source_bounds = AABB();
 		// Clearing data resets streaming state and metrics.
-		streaming_state.use_streamed_data = false;
-		streaming_state.cached_streamed_gaussians.clear();
-		streaming_state.cached_streamed_indices.clear();
-		streaming_state.cached_streamed_source_indices.clear();
-		streaming_state.cached_streamed_sh_limits.clear();
-		streaming_state.cached_streamed_index_lookup.clear();
-		streaming_state.current_stream_gpu_buffer = RID();
-		streaming_state.streaming_gpu_splat_count = 0;
-		streaming_state.streaming_gpu_total_capacity = 0;
-		streaming_state.streamed_indices_generation = 0;
-		streaming_state.streamed_indices_are_local = false;
-		streaming_state.cached_streamed_indices_valid = false;
 		streaming_state.pending_payload_source.unref();
 		streaming_state.current_streaming_system.unref();
 		sorting_state.sorted_splat_count = 0;
@@ -247,18 +228,6 @@ Error RenderDataOrchestrator::set_file_backed_payload_source(const Ref<ChunkPayl
 	performance_state.metrics.uploaded_splat_count = 0;
 	performance_state.metrics.raster_path = "unknown";
 
-	streaming_state.use_streamed_data = false;
-	streaming_state.cached_streamed_gaussians.clear();
-	streaming_state.cached_streamed_indices.clear();
-	streaming_state.cached_streamed_source_indices.clear();
-	streaming_state.cached_streamed_sh_limits.clear();
-	streaming_state.cached_streamed_index_lookup.clear();
-	streaming_state.current_stream_gpu_buffer = RID();
-	streaming_state.streaming_gpu_splat_count = 0;
-	streaming_state.streaming_gpu_total_capacity = 0;
-	streaming_state.streamed_indices_generation = 0;
-	streaming_state.streamed_indices_are_local = false;
-	streaming_state.cached_streamed_indices_valid = false;
 	sorting_state.sorted_splat_count = 0;
 	frame_state.visible_splat_count.store(0, std::memory_order_release);
 
@@ -301,18 +270,6 @@ Error RenderDataOrchestrator::update_gpu_buffers_with_real_data() {
 		}
 		frame_state.visible_splat_count.store(0, std::memory_order_release);
 		streaming_state.current_streaming_system.unref();
-		streaming_state.use_streamed_data = false;
-		streaming_state.cached_streamed_gaussians.clear();
-		streaming_state.cached_streamed_indices.clear();
-		streaming_state.cached_streamed_source_indices.clear();
-		streaming_state.cached_streamed_sh_limits.clear();
-		streaming_state.cached_streamed_index_lookup.clear();
-		streaming_state.current_stream_gpu_buffer = RID();
-		streaming_state.streaming_gpu_splat_count = 0;
-		streaming_state.streaming_gpu_total_capacity = 0;
-		streaming_state.streamed_indices_generation = 0;
-		streaming_state.streamed_indices_are_local = false;
-		streaming_state.cached_streamed_indices_valid = false;
 		sorting_state.sorted_splat_count = 0;
 		return OK;
 	}
@@ -324,18 +281,6 @@ Error RenderDataOrchestrator::update_gpu_buffers_with_real_data() {
 	}
 	if (runtime_policy.prefer_resident_backend && !has_file_backed_payload) {
 		streaming_state.current_streaming_system.unref();
-		streaming_state.use_streamed_data = false;
-		streaming_state.cached_streamed_gaussians.clear();
-		streaming_state.cached_streamed_indices.clear();
-		streaming_state.cached_streamed_source_indices.clear();
-		streaming_state.cached_streamed_sh_limits.clear();
-		streaming_state.cached_streamed_index_lookup.clear();
-		streaming_state.current_stream_gpu_buffer = RID();
-		streaming_state.streaming_gpu_splat_count = 0;
-		streaming_state.streaming_gpu_total_capacity = 0;
-		streaming_state.streamed_indices_generation = 0;
-		streaming_state.streamed_indices_are_local = false;
-		streaming_state.cached_streamed_indices_valid = false;
 		sorting_state.sorted_splat_count = 0;
 		renderer->clear_instance_pipeline_buffers();
 		frame_state.visible_splat_count.store(0, std::memory_order_release);
@@ -354,18 +299,6 @@ Error RenderDataOrchestrator::update_gpu_buffers_with_real_data() {
 
 	// Reset existing streaming resources before re-initializing.
 	streaming_state.current_streaming_system.unref();
-	streaming_state.cached_streamed_gaussians.clear();
-	streaming_state.cached_streamed_indices.clear();
-	streaming_state.cached_streamed_source_indices.clear();
-	streaming_state.cached_streamed_sh_limits.clear();
-	streaming_state.cached_streamed_index_lookup.clear();
-	streaming_state.use_streamed_data = false;
-	streaming_state.current_stream_gpu_buffer = RID();
-	streaming_state.streaming_gpu_splat_count = 0;
-	streaming_state.streaming_gpu_total_capacity = 0;
-	streaming_state.streamed_indices_generation = 0;
-	streaming_state.streamed_indices_are_local = false;
-	streaming_state.cached_streamed_indices_valid = false;
 	sorting_state.sorted_splat_count = 0;
 
 	const uint32_t max_streamed = runtime_policy.runtime_budget_splats;

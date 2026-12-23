@@ -17,7 +17,7 @@
 #include "../renderer/gs_wind_bounds.h"
 #include "../renderer/hlod_world_placement.h"
 #include "../renderer/splat_identity.h"
-#include "gaussian_streaming.h"
+#include "gs_chunk_constants.h"
 #include <algorithm>
 #include "../renderer/render_debug_state_orchestrator.h"
 #include "../resources/color_grading_resource.h"
@@ -804,13 +804,13 @@ void GaussianSplatSceneDirector::InstanceStore::rebuild_sort_identity() {
         const AssetRecord *asset = find_asset(instances[i].asset_id);
         if (!asset || asset->data.is_null()) { continue; }
         const uint64_t count = uint64_t(MAX(0, asset->data->get_count()));
-        chunks = MAX(chunks, uint32_t((count + GaussianStreamingSystem::CHUNK_SIZE - 1u) / GaussianStreamingSystem::CHUNK_SIZE));
-        local_splats = MAX(local_splats, uint32_t(MIN<uint64_t>(count, GaussianStreamingSystem::CHUNK_SIZE)));
+        chunks = MAX(chunks, uint32_t((count + gs_chunk::CHUNK_SIZE - 1u) / gs_chunk::CHUNK_SIZE));
+        local_splats = MAX(local_splats, uint32_t(MIN<uint64_t>(count, gs_chunk::CHUNK_SIZE)));
     }
     if (order.size() > 1) {
         std::sort(order.ptr(), order.ptr() + order.size(), [&](uint32_t a, uint32_t b) { return instances[a].node_id < instances[b].node_id; });
     }
-    static_assert(GaussianStreamingSystem::CHUNK_SIZE == (1u << GS_INSTANCE_SORT_MAX_LOCAL_BITS), "Instance local tie width mismatch");
+    static_assert(gs_chunk::CHUNK_SIZE == (1u << GS_INSTANCE_SORT_MAX_LOCAL_BITS), "Instance local tie width mismatch");
     const auto layout = gs_splat_identity::instance_layout(instances.size(), chunks, local_splats);
     const String reason = layout.refusal();
     for (uint32_t i = 0; i < order.size(); ++i) {

@@ -46,36 +46,6 @@ static bool _is_sort_camera_move_significant(const Transform3D &a, const Transfo
 }
 
 static bool _get_sort_position(const GaussianSplatRenderer &p_renderer, uint32_t p_index, Vector3 &r_position) {
-	const auto &streaming_state = p_renderer.get_streaming_state();
-	if (streaming_state.use_streamed_data && streaming_state.streamed_indices_are_local &&
-			streaming_state.current_streaming_system.is_valid()) {
-		uint32_t source_index = 0;
-		if (streaming_state.current_streaming_system->map_buffer_index_to_source(p_index, source_index)) {
-			const auto &streamed_scene_state = p_renderer.get_scene_state();
-			if (streamed_scene_state.gaussian_data.is_valid()) {
-				const LocalVector<Gaussian> &gaussians = streamed_scene_state.gaussian_data->get_gaussian_storage();
-				if (source_index < static_cast<uint32_t>(gaussians.size())) {
-					r_position = gaussians[source_index].position;
-					return true;
-				}
-			}
-		}
-	}
-	if (streaming_state.use_streamed_data && !streaming_state.cached_streamed_gaussians.is_empty()) {
-		const uint32_t streamed_count = static_cast<uint32_t>(streaming_state.cached_streamed_gaussians.size());
-		if (p_index < streamed_count) {
-			r_position = streaming_state.cached_streamed_gaussians[p_index].position;
-			return true;
-		}
-		if (const uint32_t *mapped = streaming_state.cached_streamed_index_lookup.getptr(p_index)) {
-			uint32_t mapped_index = *mapped;
-			if (mapped_index < streamed_count) {
-				r_position = streaming_state.cached_streamed_gaussians[mapped_index].position;
-				return true;
-			}
-		}
-	}
-
 	const auto &scene_state = p_renderer.get_scene_state();
 	if (scene_state.gaussian_data.is_valid()) {
 		const LocalVector<Gaussian> &gaussians = scene_state.gaussian_data->get_gaussian_storage();
