@@ -100,6 +100,10 @@ func _add_moving(shape: Shape3D, at: Vector3, bounce: float) -> RigidBody3D:
 
 
 func _run() -> void:
+	if not FileAccess.file_exists("res://project.godot"):
+		_check(false, "Started without a project: Godot then runs the project manager, which turns physics off. Use --path tests/runtime/splat_collision_project")
+		quit(1)
+		return
 	var positions := PackedVector3Array()
 	var normals := PackedVector3Array()
 	_add_sheet(positions, normals, Vector3.ZERO, Vector3(1, 0, 0), 1.0)

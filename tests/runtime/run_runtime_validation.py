@@ -238,6 +238,12 @@ HLOD_MOVING_NODES_SCENARIO = "Moving Nodes On HLOD Route"
 HLOD_REQUIRED_PROFILES = ("streaming-gpu-ci", "release-ci")
 HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
 
+# Physics needs a project: without one, "godot --script" runs inside the project manager, which turns physics off. These
+# scenarios always use their own, because its settings (the physics engine) are part of what they test.
+PHYSICS_SCENARIO_PROJECTS: Dict[str, Path] = {
+    "Splat Collision": RUNTIME_DIR / "splat_collision_project",
+}
+
 # GS-COMBINED-1 hard gate (docs/architecture/adr-one-route-many-producers.md section 9).
 # The scenario script only captures a record; gs_combined_1_verdict.py decides, and a
 # scenario passes only when the gate is met (every assertion live-pass, nothing blocked).
@@ -1827,6 +1833,11 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             project_path = GS_COMBINED_1_PROJECT
         if not (project_path / "project.godot").is_file():
             raise ValueError(f"Required GS-COMBINED-1 project.godot missing under {project_path}.")
+    for name, physics_project in PHYSICS_SCENARIO_PROJECTS.items():
+        if script == GDS_TESTS[name]:
+            project_path = physics_project
+            if not (project_path / "project.godot").is_file():
+                raise ValueError(f"Required physics project.godot missing under {project_path}.")
     if project_path is not None:
         command.extend(["--path", str(project_path)])
     command.extend(config.extra_args)
