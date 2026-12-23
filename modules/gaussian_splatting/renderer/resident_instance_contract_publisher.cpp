@@ -1552,6 +1552,14 @@ uint32_t hlod_max_pages_per_node(const GaussianSplatHlodRuntimeData &p_data) {
     return hlod_max_pages_per_node(world);
 }
 
+// Whether a pool priced with these classes still holds the splat reserve beside the coarsest cut and the object tail.
+bool hlod_pool_keeps_reserve(const GaussianRenderFacadeState::ResourceState &p_state, const GaussianSplatHlodRuntimeData &p_data,
+        const gs_hlod_budget::Classes &p_classes, uint64_t p_stride, uint32_t p_node_pages) {
+    return gs_hlod_budget::pool_holds_splat_reserve(p_classes, p_stride, HlodNodeStreamer::Config().page_splats,
+            (uint64_t(p_node_pages) + 1u) * sizeof(uint32_t), hlod_coarsest_pages(p_state, p_data),
+            gs::settings::get_uint(ProjectSettings::get_singleton(), "rendering/gaussian_splatting/hlod/object_tail_reservation_percent", 10u));
+}
+
 uint64_t hlod_page_table_bytes(const HlodWorld &p_world, uint32_t p_atlas_records) {
     return MAX(uint64_t(1), uint64_t(p_atlas_records) / GaussianSplatHlodRuntimeData::DEFAULT_PAGE_SPLATS *
                     hlod_max_pages_per_node(p_world)) * sizeof(uint32_t);
@@ -3446,11 +3454,9 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
                 const WorldDecision grown = admit_world(budget_classes(trial), world, installed);
                 if (grown.kind == WorldAdmission::STREAM && grown.classes.overlap_records >= growth) { out = grown; }
             }
-            // Treat the first growth as a world estimate. Convert it to
-            // storage at the normal admission factor and apply the normal
-            // growth padding. Never substitute a partial step at the cap.
-            const uint32_t target = overlap_records_for(gs_hlod_bundle::world_demand_overlap_growth(
-                    gs_hlod_bundle::world_demand_overlap_records(growth, 0.0)));
+            // Treat the first growth as a world estimate.
+            // Never substitute a partial step at the cap.
+            const uint32_t target = overlap_records_for(gs_hlod_bundle::world_overlap_target(growth));
             // Before the first render thread request neither a project
             // window nor the last provisioned grid can price the next
             // atlas. Reconcile against the request before allocation.
@@ -3461,10 +3467,8 @@ gs_hlod_budget::WorldDecision GaussianSplatRenderer::admit_hlod_world(const Ref<
                 trial.view_bytes = hlod_view_bytes_for_size(Ref<TileRenderer>(), nullptr, nullptr, view, trial.view_pixels);
                 trial.overlap_records = target;
                 const WorldDecision grown = admit_world(budget_classes(trial), world, installed);
-                const uint32_t tail = gs::settings::get_uint(ps, "rendering/gaussian_splatting/hlod/object_tail_reservation_percent", 10u);
-                const uint64_t bookkeeping = (uint64_t(hlod_max_pages_per_node(data)) + 1u) * sizeof(uint32_t);
                 if (grown.kind == WorldAdmission::STREAM && grown.classes.overlap_records >= target &&
-                        pool_holds_splat_reserve(grown.classes, stride, page_splats, bookkeeping, root_records / page_splats, tail)) {
+                        hlod_pool_keeps_reserve(state, data, grown.classes, stride, hlod_max_pages_per_node(data))) {
                     // Preserve a larger peak (including objects) under
                     // the very same view price. Never silently trim it.
                     trial.overlap_records = MAX<uint64_t>(target, out.classes.overlap_records);
@@ -6852,14 +6856,58 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     uint32_t world_exact = 0, world_padded = 0; // The world's request alone: the fallback when the combined one does not fit.
     bool world_demand_grows = false, objects_grow = false;
     uint32_t objects_exact = 0, objects_padded = 0; // The objects' own request, when they ask to grow.
-    auto request_overlap = [&](uint32_t p_exact, uint32_t p_padded) {
+    // The record limit of this view (gs_hlod_bundle::view_overlap_limit), from the max_splats of now: the storage's seed follows the
+    // splat reserve, which an earlier, higher max_splats leaves larger. 0: none, the demand alone counts (hlod_pregrow_overlap).
+    const bool streamed_admission = state.hlod_streaming && rf_applies && world_present &&
+            state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM && state.hlod_snapshot.is_valid();
+    // Never above what the bound bundle holds: a raised max_splats counts from its replacement on.
+    const int max_splats = int(MIN<uint64_t>(uint64_t(MAX(1, get_performance_settings().max_splats)), state.hlod_relative_capacity));
+    uint32_t view_limit = 0, overlap_cap = 0;
+    if (streamed_admission) {
+        uint64_t world_min = 0;
+        uint32_t reserve = 0;
+        hlod_reserve_need_for(max_splats, get_lod_enabled(), world_min, reserve);
+        const uint32_t seed = tile->clamp_hlod_overlap_records(
+                gs_hlod_bundle::world_overlap_seed_records(world.leaves(), int(MIN(reserve, uint32_t(INT32_MAX)))));
+        overlap_cap = tile->clamp_hlod_overlap_records(uint32_t(MIN<uint64_t>(UINT32_MAX,
+                gs_hlod_budget::overlap_cap_records(state.hlod_budget_classes.g, state.hlod_budget_classes.inputs.overlap_sort))));
+        if (hlod_pregrow_overlap(seed)) {
+            view_limit = gs_hlod_bundle::view_overlap_limit(gs_hlod_bundle::world_overlap_target(gs_hlod_bundle::world_demand_overlap_growth(seed + 1u)),
+                    uint64_t(raster_size.x) * uint64_t(raster_size.y), overlap_cap);
+        }
+    }
+    // Whether the storage may hold p_records for a complete cut. R_F follows it, but only while a pool priced with the rest of W
+    // still holds the splat reserve. Not a demand the next admission has to price: the view asks again.
+    const auto fund_view_records = [&](uint32_t p_records) {
+        if (p_records > tile->get_allocated_overlap_capacity() && tile->get_hlod_overlap_storage_bytes(p_records) > overlap_headroom) { return false; }
+        if (p_records <= rf_records) { return true; }
+        gs_hlod_budget::ClassInputs inputs = state.hlod_budget_classes.inputs;
+        inputs.overlap_records = p_records;
+        gs_hlod_budget::Classes grown = gs_hlod_budget::budget_classes(inputs);
+        if (grown.overlap_records < p_records ||
+                !hlod_pool_keeps_reserve(state, *state.hlod_snapshot.ptr(), grown, state.hlod_budget_pool_stride_bytes,
+                        hlod_max_pages_per_node(HlodWorld()))) { return false; } // The usual node size: no walk over the tree in a frame.
+        grown.streamed_world_target = state.hlod_budget_classes.streamed_world_target;
+        state.hlod_budget_classes = grown;
+        ++state.hlod_overlap_readmissions;
+        rf_records = rf_records_of();
+        return true;
+    };
+    // An admission may price less than the storage already holds: what is there stays usable without a step back in detail.
+    if (view_limit && tile->get_allocated_overlap_capacity() > rf_records) {
+        fund_view_records(MIN(tile->get_allocated_overlap_capacity(), overlap_cap));
+    }
+    // p_view: asked for by a complete cut within its limit, which fund_view_records() has already priced.
+    auto request_overlap = [&](uint32_t p_exact, uint32_t p_padded, bool p_view = false) {
         const uint64_t peak_world = state.hlod_snapshot.is_valid() ? uint64_t(state.hlod_snapshot->get_instance_id()) : 0u;
         if (state.hlod_overlap_demand_peak_snapshot != peak_world) {
             state.hlod_overlap_demand_peak_snapshot = peak_world;
             state.hlod_overlap_demand_peak_records = 0;
         }
-        state.hlod_overlap_demand_peak_records = MAX<uint64_t>(state.hlod_overlap_demand_peak_records, p_exact);
-        if (p_exact > rf_records && readmit_hlod_world_for_overlap_demand()) { rf_records = rf_records_of(); }
+        if (!p_view) {
+            state.hlod_overlap_demand_peak_records = MAX<uint64_t>(state.hlod_overlap_demand_peak_records, p_exact);
+            if (p_exact > rf_records && readmit_hlod_world_for_overlap_demand()) { rf_records = rf_records_of(); }
+        }
         if (p_exact > rf_records) {
             if (!rf_bound_counted) {
                 rf_bound_counted = true;
@@ -6883,13 +6931,31 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         world_exact = demand_exact;
         world_padded = demand_padded;
     }
-    if (state.hlod_world_overlap_demand_records != 0) {
-        const uint32_t wanted = state.hlod_world_overlap_demand_build == state.hlod_bundle_builds ? state.hlod_world_overlap_demand_records : 0u;
-        state.hlod_world_overlap_demand_records = 0;
+    if (state.hlod_world_overlap_demand_records != 0 || state.hlod_world_overlap_wish_records != 0) {
+        const bool same_build = state.hlod_world_overlap_demand_build == state.hlod_bundle_builds;
+        const uint32_t wanted = same_build ? state.hlod_world_overlap_demand_records : 0u;
+        const uint32_t wish = same_build && state.hlod_world_overlap_wish_records != UINT32_MAX ? state.hlod_world_overlap_wish_records : 0u;
+        state.hlod_world_overlap_demand_records = state.hlod_world_overlap_wish_records = 0;
+        uint32_t exact = wanted, padded = gs_hlod_bundle::world_demand_overlap_growth(wanted);
+        if (wish != 0) {
+            // The whole limit at once, so what the view draws does not depend on the storage. Where it does not fit, the need with
+            // the slack that does (every growth allocates anew, so not a refinement at a time), else the need alone. Refused pairs
+            // without a need beside them ask for nothing but the whole limit.
+            if (fund_view_records(wish)) {
+                padded = wish;
+                if (tile->clamp_hlod_overlap_records(wanted) <= tile->get_allocated_overlap_capacity()) { exact = wish; }
+            } else {
+                padded = MIN(padded, wish);
+                while (!fund_view_records(padded) && padded > wanted) {
+                    const uint32_t slack = (padded - wanted) / 2u;
+                    padded = slack > wanted / 32u ? wanted + slack : wanted;
+                }
+            }
+        }
         // The current admission and physical high-water mark can differ.
         // Renew a missing admission even if no buffer needs to grow.
-        if (wanted != 0 && (wanted > rf_records || tile->clamp_hlod_overlap_records(wanted) > tile->get_allocated_overlap_capacity())) {
-            world_demand_grows |= request_overlap(wanted, gs_hlod_bundle::world_demand_overlap_growth(wanted));
+        if (exact != 0 && (exact > rf_records || tile->clamp_hlod_overlap_records(exact) > tile->get_allocated_overlap_capacity())) {
+            world_demand_grows |= request_overlap(exact, padded, wish != 0);
             world_exact = demand_exact;
             world_padded = demand_padded;
         }
@@ -7174,8 +7240,6 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     // gets the caps minus the reserve, never less than F. The draw list holds the world's nodes plus every row's chunks,
     // so it never refuses an object. Without node instances the caps are exactly what they were.
     // C_view: the view's performance cap the objects reserve from (not the world's own data-count-clamped max_splats).
-    // Never above what the bound bundle holds: a raised max_splats counts from its replacement on.
-    const int max_splats = int(MIN<uint64_t>(uint64_t(MAX(1, get_performance_settings().max_splats)), state.hlod_relative_capacity));
     const uint64_t splat_cap = MIN<uint64_t>(state.hlod_relative_capacity, MAX<uint64_t>(get_hlod_view_splat_cap(), gs_hlod_bundle::world_need_splats(world.leaves(), max_splats)));
     const uint32_t world_nodes = world.nodes();
     gs_hlod_bundle::Admission admission;
@@ -7209,20 +7273,23 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     }
     gs_hlod_bundle::world_view_caps(world.leaves(), max_splats, splat_cap, state.hlod_streaming, state.hlod_stream_atlas_records, double(records),
             admission, spec.caps.splat_budget, spec.caps.record_budget);
+    // The view's whole limit beside the admitted objects, and what the storage holds of it.
+    const uint32_t full_records = MIN(overlap_cap, gs_hlod_bundle::world_plus_objects_overlap_records(view_limit, admission.records));
+    const uint32_t held_records = MIN(records, rf_records);
     // A previous view may have grown the physical storage. Limit the
     // world's share without touching the actual admission of objects.
-    const bool streamed_admission = state.hlod_streaming && rf_applies && state.hlod_world_admission == gs_hlod_budget::WorldAdmission::STREAM;
     if (streamed_admission) {
         spec.caps.record_budget = MIN(spec.caps.record_budget, MAX(0.0, double(rf_records) - admission.records));
-        spec.set_streamed_overlap(records, rf_records, target_records);
-        spec.refinement_record_limit = target_records;
+        spec.set_streamed_overlap(records, rf_records, view_limit);
+        spec.refinement_record_limit = view_limit;
         // Share only the funded common window outside the visible
         // objects' growth allowance. If they leave, their space is
         // available immediately. Bootstrap keeps its full admitted cap.
-        if (world_record_need > 0.0 && world_record_need < spec.caps.record_budget) {
+        // Nothing is to share once the storage holds the whole limit beside them.
+        if (world_record_need > 0.0 && world_record_need < spec.caps.record_budget && !(view_limit && full_records <= held_records)) {
             const uint32_t current = gs_hlod_budget::current_world_share(world_overlap_seed, rf_records, records,
                     uint32_t(world_record_need), gs_hlod_bundle::world_plus_objects_overlap_growth(0u, admission.records));
-            spec.refinement_record_limit = target_records ? MIN(target_records, current) : current;
+            spec.refinement_record_limit = view_limit ? MIN(view_limit, current) : current;
         }
     }
     spec.caps.node_budget = world_nodes;
@@ -7381,7 +7448,7 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         }
 #endif
         if (streamed_admission && world_overlap_seed != UINT32_MAX) {
-            state.hlod_world_overlap_target_records = target_records ? target_records : rf_records;
+            state.hlod_world_overlap_target_records = view_limit ? view_limit : rf_records;
             state.hlod_world_overlap_refinement_limit = spec.refinement_record_limit;
             state.hlod_world_overlap_seed_records = world_overlap_seed;
             state.hlod_world_overlap_admitted_records = rf_records;
@@ -7405,8 +7472,8 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         }
         state.hlod_cpu_cut_usec = OS::get_singleton()->get_ticks_usec() - start;
         if (streamed_admission && outcome.view.used_funded_limit) {
-            const double paid = target_records ? MIN(spec.caps.record_budget, double(target_records)) : spec.caps.record_budget;
-            state.hlod_world_overlap_refinement_limit = target_records;
+            const double paid = view_limit ? MIN(spec.caps.record_budget, double(view_limit)) : spec.caps.record_budget;
+            state.hlod_world_overlap_refinement_limit = view_limit;
             state.hlod_world_overlap_budget_records = paid;
             // Do not request another allocation or readmission for a
             // refinement already paid for by this view.
@@ -7414,16 +7481,32 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
         }
         // #1472: what the record cap alone refused this cut (a refinement, a residency demand or the root), as the storage
         // that would admit it next to the objects' reserve. The next frame's safe point grows the storage to it (above).
-        if (outcome.view.record_demand > 0.0) {
-            uint32_t need = streamed_admission && spec.refinement_record_limit
+        // A complete cut that refused a loaded pair of blended levels names no demand, and the count does not say which cap refused it:
+        // pages, splats, nodes or records. A guess: records, once the cut fills half of its record cap. Wrong above it, the storage
+        // grows once for nothing; wrong below it, a single pair that costs the other half stays out.
+        const bool complete = outcome.view.worst_status == gs_hlod_runtime::CutHistory::COMPLETE;
+        const double pair_budget = spec.refinement_record_limit ? MIN(spec.caps.record_budget, double(spec.refinement_record_limit)) : spec.caps.record_budget;
+        const bool pairs_refused = streamed_admission && complete && outcome.view.fade_refused > 0 &&
+                outcome.view.estimated_records > 0.5 * gs_hlod_runtime::kRecordAdmissionFactor * pair_budget;
+        if (outcome.view.record_demand > 0.0 || pairs_refused) {
+            uint32_t need = outcome.view.record_demand <= 0.0 ? 0u : streamed_admission && spec.refinement_record_limit
                     ? gs_hlod_bundle::streamed_world_record_request(state.hlod_overlap_world_need, outcome.view.record_demand,
-                            admission.records, records, rf_records, target_records)
+                            admission.records, records, rf_records, view_limit)
                     : gs_hlod_bundle::world_demand_overlap_records(outcome.view.record_demand, admission.records);
-            // A complete cut can only ask for refinements up to the target.
+            // A complete cut can only ask for refinements within its limit, and would like the storage to hold all of it.
             // A missing bootstrap can ask for its cheapest admissible frontier.
-            if (target_records > 0 && outcome.view.worst_status == gs_hlod_runtime::CutHistory::COMPLETE) {
-                need = MIN(need, gs_hlod_bundle::world_plus_objects_overlap_records(target_records, admission.records));
+            uint32_t wish = 0;
+            if (!complete) {
+                wish = UINT32_MAX; // Mandatory: no other view's wish turns this demand into an optional one.
+            } else if (view_limit) {
+                need = MIN(need, full_records);
+                if (full_records > held_records) {
+                    wish = MIN(overlap_cap, gs_hlod_bundle::world_plus_objects_overlap_growth(view_limit, admission.records));
+                }
+            } else if (need == 0) {
+                wish = MIN(overlap_cap, gs_hlod_bundle::world_demand_overlap_growth(held_records)); // No limit: a step at a time.
             }
+            state.hlod_world_overlap_wish_records = MAX(state.hlod_world_overlap_wish_records, wish);
             state.hlod_world_overlap_demand_records = MAX(state.hlod_world_overlap_demand_records, need);
             state.hlod_world_overlap_demand_build = state.hlod_bundle_builds;
         }

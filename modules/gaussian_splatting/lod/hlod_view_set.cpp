@@ -636,13 +636,14 @@ ViewSet::AdmitResult ViewSet::admit_view(const SelectionSnapshot &p_snapshot, co
 bool ViewSet::raise_record_reservation(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec) {
 	for (View &view : views) {
 		if (view.view_key != p_spec.view_key) { continue; }
-		// Exactly admit_view()'s conditions, for a view whose own storage already suffices: the record budget sizes nothing
-		// the view allocates, it is only charged.
+		// Exactly admit_view()'s conditions, for a view whose own storage already suffices: the record and splat budgets size
+		// nothing the view allocates, they are only charged.
 		Caps raised = view.reserved;
 		if (!validate_snapshot(p_snapshot) || !caps_valid(p_spec.caps) || p_snapshot.instances.is_empty() ||
-				!(p_spec.caps.record_budget > raised.record_budget) ||
+				!(p_spec.caps.record_budget > raised.record_budget || p_spec.caps.splat_budget > raised.splat_budget) ||
 				(p_spec.stream_records && p_spec.caps.record_budget > p_spec.stream_records)) { return false; }
-		raised.record_budget = p_spec.caps.record_budget;
+		raised.record_budget = std::max(raised.record_budget, p_spec.caps.record_budget);
+		raised.splat_budget = std::max(raised.splat_budget, p_spec.caps.splat_budget);
 		// As admit_view(): with no record bytes on this ledger a page-generation view reserves its whole streamed ceiling.
 		if (p_spec.page_generation && p_spec.stream_records && !p_snapshot.budget.record_bytes_per_record) {
 			raised.record_budget = p_spec.stream_records;
