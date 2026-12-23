@@ -301,8 +301,6 @@ func _run_case(label: String, caster: Node3D, at: Vector3) -> bool:
 	_metrics["cases"][label] = {"worst_change": worst, "seam_change": seam, "dark": dark, "shadow": [without, with_shadow]}
 	caster.queue_free()
 	await process_frame
-	if OS.get_environment("GODOTGS_OMNI_FACES_KEEP_GOING") == "1":
-		return true # To see every case of a defect at once.
 	return _check(with_shadow < 0.6 * without, "%s: the caster casts no shadow: %f with, %f without" % [label, with_shadow, without]) and \
 			_check(dark.is_empty(), "%s: walls get darker although the shadow is hidden behind the caster: %s" % [label, ", ".join(dark)])
 
