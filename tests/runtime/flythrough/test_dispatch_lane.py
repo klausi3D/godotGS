@@ -1109,7 +1109,7 @@ class BaselineQaGate(unittest.TestCase):
     """Constructed API scheduling scenarios; no network or wall-clock waits."""
 
     def run_gate(self, responses, *, event="workflow_dispatch", mode="flythrough",
-                 timeout_s=175 * 60, fetch_seconds=0):
+                 timeout_s=175 * 60, fetch_seconds=0, gpu="success", jobs=None):
         self.now = 0
         self.calls = []
         self.sleeps = []
@@ -1120,6 +1120,12 @@ class BaselineQaGate(unittest.TestCase):
             nonlocal last
             self.calls.append((self.now, path))
             self.now += fetch_seconds
+            if "/jobs" in path:
+                payload = {"jobs": [{"name": "Decide PR CI scope", "conclusion": "success"},
+                                    {"name": lane.BASELINE_QA_GPU_JOB, "conclusion": gpu}]} if jobs is None else jobs
+                if isinstance(payload, Exception):
+                    raise payload
+                return json.dumps(payload).encode()
             last = next(pending, last)
             if isinstance(last, Exception):
                 raise last
@@ -1151,12 +1157,35 @@ class BaselineQaGate(unittest.TestCase):
 
     def test_green_and_summary_and_output_are_bound_to_same_sha(self):
         self.assertEqual(self.run_gate([self.runs()]), 0)
-        self.assertEqual(self.calls, [(0, "repos/owner/repo/actions/workflows/baseline_qa.yml/runs?head_sha=abc123")])
+        self.assertEqual(self.calls, [(0, "repos/owner/repo/actions/workflows/baseline_qa.yml/runs?head_sha=abc123"),
+                                      (0, "repos/owner/repo/actions/runs/42/jobs?per_page=100")])
         self.assertIn("baseline_qa_gate=green run=42", self.message)
         self.assertIn("baseline_qa_gate=green run=42", self.summary)
         self.assertIn("abc123", self.summary)
         self.assertIn("outcome=green\n", self.output)
         self.assertIn("run_id=42\n", self.output)
+
+    def test_a_green_run_without_a_successful_gpu_job_is_not_green(self):
+        """A draft PR's run concludes success with its GPU job skipped."""
+        for gpu in ("skipped", "cancelled", "failure", "neutral", None):
+            with self.subTest(gpu=gpu):
+                self.assertEqual(self.run_gate([self.runs()], gpu=gpu), 1)
+                self.assertIn(f"::error::baseline_qa_gpu_not_run: Baseline QA run 42 on abc123 is green, but its GPU job ended {gpu}", self.message)
+                self.assertIn("outcome=gpu_not_run\n", self.output)
+                self.assertNotIn("outcome=green", self.output)
+
+    def test_an_unreadable_job_list_fails_closed(self):
+        gpu = {"name": lane.BASELINE_QA_GPU_JOB, "conclusion": "success"}
+        for jobs in ({"jobs": []}, {"jobs": [gpu, gpu]}, {"jobs": [{"name": "renamed", "conclusion": "success"}]},
+                     {}, {"jobs": None}, watchdog.WatchdogError("HTTP 403")):
+            with self.subTest(jobs=jobs):
+                self.assertEqual(self.run_gate([self.runs()], jobs=jobs), 1)
+                self.assertIn("::error::baseline_qa_gate=error", self.message)
+                self.assertNotIn("outcome=green", self.output)
+
+    def test_the_gpu_job_name_is_the_workflows(self):
+        text = (ROOT / ".github" / "workflows" / "baseline_qa.yml").read_text(encoding="utf-8")
+        self.assertIn(f"    name: {lane.BASELINE_QA_GPU_JOB}", _job_block(text, "gpu-tests"))
 
     def test_late_creation_then_queued_and_in_progress_wait_for_success(self):
         self.assertEqual(self.run_gate([{"workflow_runs": []}, self.runs("queued", None),
