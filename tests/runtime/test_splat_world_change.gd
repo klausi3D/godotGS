@@ -15,6 +15,9 @@ extends SceneTree
 # clear_world(), although another one waits. And a new level that does not fit the memory budget beside the old one comes
 # when the old one is gone.
 #
+# A level that is only hidden makes way for a visible one, and comes back when it is shown again. Two levels shown in turns in
+# every frame do not change places every time.
+#
 # Every case runs with a world in memory and with a paged one, which loads its first splats from a file while it is drawn.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
@@ -261,15 +264,126 @@ func _first_comes_back(label: String, old: GaussianSplatWorld3D) -> bool:
 			old.clear_world()
 			old.world = resource
 			old.set_meta("color", third)
-		for i in range(TOGETHER_FRAMES):
+		# A paged resource loads its first splats in its own time. The waiting world must not come between in any frame.
+		var limit := mini(_deadline, Time.get_ticks_msec() + WAIT_MSEC)
+		var frames := 0
+		var seen := -1
+		while frames < TOGETHER_FRAMES or seen != old.get_meta("color"):
 			await RenderingServer.frame_post_draw
-			var seen := _seen(get_root())
-			if not _check(seen != _next_color, "%s, %s: the waiting world took the place in frame %d" % [label, step, i]):
+			seen = _seen(get_root())
+			if not _check(seen != _next_color, "%s, %s: the waiting world took the place in frame %d" % [label, step, frames]):
 				return false
-			if not _check(i < 10 or seen == old.get_meta("color"), "%s, %s: the first world is not in the image in frame %d: %d" % [label, step, i, seen]):
+			if not _check(Time.get_ticks_msec() < limit, "%s, %s: the first world is not in the image after %d frames: %d" % [label, step, frames, seen]):
 				return false
+			frames += 1
 	old.queue_free()
 	return true
+
+
+# Levels that were never drawn do not flicker, however often they were hidden: they take over at once. First all levels are in
+# the scene and the start-up code hides them and shows one. Then the next one is added, hidden, and shown again.
+func _run_startup() -> bool:
+	var suffix := ", paged" if _paged else ""
+	var levels: Array[GaussianSplatWorld3D] = []
+	for i in range(2):
+		levels.append(_world())
+		if levels[i] == null:
+			return false
+		_stage.add_child(levels[i])
+	if not await _shown("", levels[0]):
+		return false
+	var builds := _bundle_builds(levels[0])
+	for level in levels:
+		level.hide()
+	levels[1].show()
+	if not await _takes_over("all levels hidden, then one shown" + suffix, levels[1], builds):
+		return false
+	var next := _world()
+	if next == null:
+		return false
+	builds = _bundle_builds(levels[1])
+	_stage.add_child(next)
+	next.hide()
+	next.show()
+	levels[1].hide()
+	if not await _takes_over("added, hidden and shown, then the old one hidden" + suffix, next, builds):
+		return false
+	for level in levels + [next]:
+		level.queue_free()
+	for i in range(4):
+		await RenderingServer.frame_post_draw
+	return _check(_seen(get_root()) == -1, "start%s: a freed world is still in the image" % suffix)
+
+
+func _bundle_builds(node: GaussianSplatWorld3D) -> int:
+	return int(node.get_renderer().get_render_stats().get("hlod_bundle_builds", -1))
+
+
+# It has the place at the end of this frame: the next frames build its GPU data. While a world is held for flickering, nothing
+# is built. How long its first splats take to load is another matter.
+func _takes_over(label: String, node: GaussianSplatWorld3D, builds: int) -> bool:
+	for i in range(3):
+		await RenderingServer.frame_post_draw
+	var after := _bundle_builds(node)
+	if not _check(builds > 0 and after > builds, "%s: it waits although no visible world is drawn, builds %d and %d" % [label, builds, after]):
+		return false
+	return await _shown(label, node)
+
+
+# The next level is loaded hidden. Then only the visibility changes: there, back, and in the end in every frame.
+func _run_switching() -> bool:
+	var suffix := ", paged" if _paged else ""
+	var first := await _first("")
+	if first == null:
+		return false
+	var second := _world()
+	if second == null:
+		return false
+	second.visible = false
+	_stage.add_child(second)
+	for i in range(TOGETHER_FRAMES):
+		await RenderingServer.frame_post_draw
+		if not _check(_seen(get_root()) == first.get_meta("color"), "switched%s: the hidden level disturbs the visible one in frame %d" % [suffix, i]):
+			return false
+	second.show()
+	first.hide()
+	if not await _shown("the hidden level shown, then the other hidden" + suffix, second):
+		return false
+	OS.delay_msec(550) # Longer than a flicker (WORLD_HOLD_MSEC of the scene director).
+	second.hide()
+	first.show()
+	if not await _shown("back: the drawn level hidden, then the other shown" + suffix, first):
+		return false
+
+	OS.delay_msec(550)
+	var renderer: GaussianSplatRenderer = first.get_renderer()
+	var builds := int(renderer.get_render_stats().get("hlod_bundle_builds", -1))
+	var start := Time.get_ticks_msec()
+	var levels := [first, second]
+	var drawn := [0, 0]
+	for i in range(60):
+		levels[i % 2].hide()
+		levels[1 - i % 2].show()
+		await RenderingServer.frame_post_draw
+		var seen := _seen(get_root())
+		if not _check(seen in [-1, levels[1 - i % 2].get_meta("color")], "flicker%s: a hidden level is in the image in frame %d" % [suffix, i]):
+			return false
+		drawn[1 - i % 2] += 1 if seen >= 0 else 0
+	var after := int(renderer.get_render_stats().get("hlod_bundle_builds", -1))
+	_metrics["flicker" + suffix] = {"builds": after - builds, "frames_with_a_level": drawn, "msec": Time.get_ticks_msec() - start}
+	if not _check(builds >= 0 and after - builds <= 3, "flicker%s: %d rebuilds in 60 frames" % [suffix, after - builds]):
+		return false
+	# The first one stays visible in the end. It has to wait until it no longer counts as flickering, and is drawn then.
+	if not _check(drawn[0] == 0 and drawn[1] > 0, "flicker%s: the premise is wrong, frames with a level: %s" % [suffix, drawn]):
+		return false
+	if not await _shown("after the flicker" + suffix, first):
+		return false
+	renderer = null
+	first.queue_free()
+	second.queue_free()
+	for i in range(4):
+		await RenderingServer.frame_post_draw
+	return _check(_seen(get_root()) == -1, "switched%s: a freed world is still in the image" % suffix)
 
 
 func _object() -> GaussianSplatNode3D:
@@ -301,15 +415,15 @@ func _set_budget(megabytes: int) -> void:
 
 
 # The old level's objects fill the memory budget. The new world fits alone, but not beside them, and they are still there when
-# it asks for the first time.
-func _run_full_level() -> bool:
-	var label := "a full level freed and a big world added in one frame"
+# it asks for the first time. The old level is freed, or only hidden while the new one was loaded ahead.
+func _run_full_level(hide: bool) -> bool:
+	var label := "a full level hidden and a big one shown" if hide else "a full level freed and a big world added in one frame"
 	_set_budget(BUDGET_MB)
 	var big := _world(BIG_WORLD)
 	if big == null:
 		return false
 	_stage.add_child(big)
-	if not await _shown("a big world alone", big):
+	if not await _shown("" if hide else "a big world alone", big):
 		return false
 	_stage.remove_child(big)
 	var level := Node3D.new()
@@ -336,13 +450,27 @@ func _run_full_level() -> bool:
 	_metrics["objects_of_the_full_level"] = objects
 	var before := int(small.get_renderer().get_render_stats().get("hlod_budget_admission_refusals", -1))
 	var renderer: GaussianSplatRenderer = small.get_renderer()
-	level.queue_free()
-	_stage.add_child(big)
-	if not _check(before >= 0 and int(renderer.get_render_stats().get("hlod_budget_admission_refusals", -1)) > before, "%s: the premise is wrong, the budget took the big world beside %d objects" % [label, objects]):
+	if hide:
+		big.hide()
+		_stage.add_child(big)
+		await RenderingServer.frame_post_draw
+		level.hide()
+		big.show()
+		await process_frame
+	else:
+		level.queue_free()
+		_stage.add_child(big)
+	if not hide and not _check(before >= 0 and int(renderer.get_render_stats().get("hlod_budget_admission_refusals", -1)) > before, "%s: the premise is wrong, the budget took the big world beside %d objects" % [label, objects]):
 		return false
+	var ok := await _shown(label, big)
+	if hide:
+		var stats: Dictionary = renderer.get_render_stats()
+		_metrics["full_level_hidden"] = {"admission": stats.get("hlod_budget_admission"), "reason": stats.get("hlod_budget_admission_reason"), "readmissions": stats.get("hlod_budget_readmissions"), "ok": ok}
 	renderer = null
-	if not await _shown(label, big):
+	if not ok:
 		return false
+	if is_instance_valid(level):
+		level.queue_free()
 	big.queue_free()
 	_set_budget(0)
 	await process_frame
@@ -416,7 +544,11 @@ func _run() -> void:
 		for label in cases:
 			if not await _run_case(label + (", paged" if paged else ""), cases[label]):
 				return
-		if paged and not await _run_full_level():
+		if not await _run_startup():
+			return
+		if not await _run_switching():
+			return
+		if paged and not (await _run_full_level(false) and await _run_full_level(true)):
 			return
 		if not await _run_scene_change():
 			return
