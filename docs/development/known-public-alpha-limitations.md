@@ -521,10 +521,14 @@ Only the starter template ships `rendering/driver/threads/thread_model=2`. The r
 test project uses `1`. One CI case runs with a separate render thread: the
 `Render-Thread Dispatch Characterization` case in `tests/ci/run_baseline_qa.py`
 (`render_thread: "separate"`, in the self-hosted `baseline_qa.yml` lane). It drives
-`GaussianSplatRenderer` test hooks directly and creates no `GaussianSplatNode3D`, so no CI
-lane renders a splat node or the starter template in this mode. That case is judged by its
+`GaussianSplatRenderer` test hooks directly and creates no `GaussianSplatNode3D`. A nightly,
+non-blocking step runs the scene `Splat World Change` in this mode, with splat worlds and splat
+objects. No CI lane runs the starter template. The characterization case is judged by its
 verdict markers, not its exit code, because its own comment records that shutdown in this
 mode is unstable.
+
+Moving splats can be drawn one frame ahead of the meshes beside them in this mode
+([#1811](https://github.com/klausi3D/godotGS/issues/1811)).
 
 The per-frame render-thread syncs that #1092 reported are fixed by #1094 (see
 [Recently resolved](#recently-resolved)).
