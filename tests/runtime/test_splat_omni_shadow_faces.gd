@@ -184,7 +184,7 @@ func _picture() -> Image:
 	var equal := 0
 	var limit := mini(_deadline, Time.get_ticks_msec() + STARTUP_MSEC)
 	while equal < 3:
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 		var img := get_root().get_texture().get_image()
 		equal = equal + 1 if previous != null and img.get_data() == previous.get_data() else 0
 		previous = img
@@ -351,7 +351,7 @@ func _run() -> void:
 	_scene.queue_free()
 	var limit := Time.get_ticks_msec() + 20_000
 	while not _paged_paths.is_empty() and Time.get_ticks_msec() < limit:
-		await RenderingServer.frame_post_draw
+		await GsRuntimeReport.frame_drawn()
 		if DirAccess.remove_absolute(ProjectSettings.globalize_path(_paged_paths[-1])) == OK:
 			_paged_paths.pop_back()
 	if not _check(_paged_paths.is_empty(), "a paged world file was not released"):
