@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- One startup warning lists the removed `rendering/gaussian_splatting/*` settings that a project still sets. They were ignored silently before.
 - Versioned GitHub Pages docs pipeline with media LFS support
 - Single-process benchmark orchestrator for unified scene benchmarking
 - Visual metrics to synthetic benchmark scenes
