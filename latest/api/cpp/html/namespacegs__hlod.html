@@ -179,6 +179,7 @@ Functions</h2></td></tr>
 <tr class="memitem:ad62c237276e9f2b9047f07e106daf44d" id="r_ad62c237276e9f2b9047f07e106daf44d"><td class="memItemLeft" align="right" valign="top">Error&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad62c237276e9f2b9047f07e106daf44d">quality_compare_band</a> (const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;reference, const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;merged, const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;selected, uint32_t first, double eps, <a class="el" href="structgs__hlod_1_1QualityScratch.html">QualityScratch</a> &amp;scratch, <a class="el" href="structgs__hlod_1_1QualityBandResult.html">QualityBandResult</a> &amp;result, uint64_t *bake_work_remaining)</td></tr>
 <tr class="memitem:a3626cee853726b9649306ca3be75f1c6" id="r_a3626cee853726b9649306ca3be75f1c6"><td class="memTemplParams" colspan="2">template&lt;typename T&gt; </td></tr>
 <tr class="memitem:a3626cee853726b9649306ca3be75f1c6 template"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3626cee853726b9649306ca3be75f1c6">quality_resize_or_fail</a> (Vector&lt; T &gt; &amp;p_vector, uint64_t p_count, const char *p_where)</td></tr>
+<tr class="memitem:ad52b97774cf1b7ad67b0a9879778d5da" id="r_ad52b97774cf1b7ad67b0a9879778d5da"><td class="memItemLeft" align="right" valign="top">String&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad52b97774cf1b7ad67b0a9879778d5da">slow_source_warning</a> (const <a class="el" href="structgs__hlod_1_1TiledBakeReport.html">TiledBakeReport</a> &amp;p_report, uint32_t p_splat_count, uint64_t p_splat_bytes, uint32_t p_workers, uint32_t p_max_tile_splats, uint32_t p_slow_passes=<a class="el" href="#a4b7d0ec8c3f94796a47864c101d5ac1f">kSlowSourcePasses</a>)</td></tr>
 <tr class="memitem:ab63febeec458b478ff0c8f6b1801165a" id="r_ab63febeec458b478ff0c8f6b1801165a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab63febeec458b478ff0c8f6b1801165a">add_payload_bounds</a> (const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;p_span, const double p_shift[3], <a class="el" href="structgs__hlod_1_1BoundsAccumulator.html">BoundsAccumulator</a> &amp;r_bounds)</td></tr>
 <tr class="memitem:a46965cd2f920f2abd745c394775b1e3a" id="r_a46965cd2f920f2abd745c394775b1e3a"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a46965cd2f920f2abd745c394775b1e3a">payload_radius</a> (const <a class="el" href="structgs__hlod_1_1SplatSpan.html">SplatSpan</a> &amp;p_span, const double p_shift[3], const double p_mid[3])</td></tr>
 <tr class="memitem:a2a3fbb9e9f9bb7e22ee362e8a9fc30f0" id="r_a2a3fbb9e9f9bb7e22ee362e8a9fc30f0"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2a3fbb9e9f9bb7e22ee362e8a9fc30f0">round_down_offset</a> (double p_center, double p_target)</td></tr>
@@ -190,6 +191,8 @@ Variables</h2></td></tr>
 <tr class="memitem:a249c506f5d8bac56253d9996c92c2651" id="r_a249c506f5d8bac56253d9996c92c2651"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a249c506f5d8bac56253d9996c92c2651">kIslandHoleCellSizeM</a> = 0.25</td></tr>
 <tr class="memitem:a458d6fab2c15c9901dc20d38daed9150" id="r_a458d6fab2c15c9901dc20d38daed9150"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod_1_1OfflineJob.html">OfflineJob</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a458d6fab2c15c9901dc20d38daed9150">active_offline_job</a> = nullptr</td></tr>
 <tr class="memitem:a3c7b99b9e0f03dad4b7735e88348fd6a" id="r_a3c7b99b9e0f03dad4b7735e88348fd6a"><td class="memItemLeft" align="right" valign="top">std::atomic&lt; bool &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3c7b99b9e0f03dad4b7735e88348fd6a">offline_job_busy</a> {false}</td></tr>
+<tr class="memitem:a4b7d0ec8c3f94796a47864c101d5ac1f" id="r_a4b7d0ec8c3f94796a47864c101d5ac1f"><td class="memItemLeft" align="right" valign="top">constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4b7d0ec8c3f94796a47864c101d5ac1f">kSlowSourcePasses</a> = 100</td></tr>
+<tr class="memitem:a4a00417b9a17a5d88b755242e86c7aad" id="r_a4a00417b9a17a5d88b755242e86c7aad"><td class="memItemLeft" align="right" valign="top">constexpr uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4a00417b9a17a5d88b755242e86c7aad">kSourceBytesPerWorkerSecond</a> = 146000000</td></tr>
 </table>
 <a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
 <a id="a61d31a5975aafd0c45fedcf727c40262" name="a61d31a5975aafd0c45fedcf727c40262"></a>
@@ -1246,6 +1249,47 @@ template&lt;typename T&gt; </div>
 
 </div>
 </div>
+<a id="ad52b97774cf1b7ad67b0a9879778d5da" name="ad52b97774cf1b7ad67b0a9879778d5da"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad52b97774cf1b7ad67b0a9879778d5da">&#9670;&#160;</a></span>slow_source_warning()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">String gs_hlod::slow_source_warning </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod_1_1TiledBakeReport.html">TiledBakeReport</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_report</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_splat_count</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_splat_bytes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_workers</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_max_tile_splats</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_slow_passes</em></span><span class="paramdefsep"> = </span><span class="paramdefval"><a class="el" href="#a4b7d0ec8c3f94796a47864c101d5ac1f">kSlowSourcePasses</a></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a3988be93240385e4ed2cec0d13802a78" name="a3988be93240385e4ed2cec0d13802a78"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a3988be93240385e4ed2cec0d13802a78">&#9670;&#160;</a></span>snap_leaf_axis()</h2>
 
@@ -1327,6 +1371,50 @@ template&lt;typename T&gt; </div>
       <table class="memname">
         <tr>
           <td class="memname">double gs_hlod::kIslandHoleCellSizeM = 0.25</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a4b7d0ec8c3f94796a47864c101d5ac1f" name="a4b7d0ec8c3f94796a47864c101d5ac1f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4b7d0ec8c3f94796a47864c101d5ac1f">&#9670;&#160;</a></span>kSlowSourcePasses</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod::kSlowSourcePasses = 100</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a4a00417b9a17a5d88b755242e86c7aad" name="a4a00417b9a17a5d88b755242e86c7aad"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4a00417b9a17a5d88b755242e86c7aad">&#9670;&#160;</a></span>kSourceBytesPerWorkerSecond</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod::kSourceBytesPerWorkerSecond = 146000000</td>
         </tr>
       </table>
   </td>

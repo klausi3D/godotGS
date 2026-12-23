@@ -96,7 +96,11 @@ $(function(){initNavTree('gs__auto__tree__source_8cpp.html','',''); });
 <code>#include &quot;<a class="el" href="streaming__gsq__chunk__payload__source_8h_source.html">../core/streaming_gsq_chunk_payload_source.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="gaussian__splat__world__format_8h_source.html">gaussian_splat_world_format.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="gaussian__splat__world__io_8h_source.html">gaussian_splat_world_io.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="gaussian__splat__world__paged_8h_source.html">gaussian_splat_world_paged.h</a>&quot;</code><br />
+<code>#include &quot;core/crypto/crypto_core.h&quot;</code><br />
 <code>#include &quot;core/io/file_access.h&quot;</code><br />
+<code>#include &quot;core/io/json.h&quot;</code><br />
+<code>#include &quot;core/os/os.h&quot;</code><br />
 <code>#include &lt;cmath&gt;</code><br />
 <code>#include &lt;cstring&gt;</code><br />
 <code>#include &lt;limits&gt;</code><br />
@@ -106,7 +110,49 @@ Include dependency graph for gs_auto_tree_source.cpp:</div>
 <div class="dyncontent">
 <div class="center"><img src="gs__auto__tree__source_8cpp__incl.png" border="0" usemap="#ags__auto__tree__source_8cpp" loading="lazy" alt=""/></div>
 </div>
-</div></div><!-- contents -->
+</div><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
+Functions</h2></td></tr>
+<tr class="memitem:a0534645dcf4f6164cfce527a3a2d0bfe" id="r_a0534645dcf4f6164cfce527a3a2d0bfe"><td class="memItemLeft" align="right" valign="top">std::unique_ptr&lt; <a class="el" href="classAutoTreeSource.html">AutoTreeSource</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0534645dcf4f6164cfce527a3a2d0bfe">open_auto_tree_source</a> (const String &amp;p_path, Error &amp;r_result, String *r_error, uint64_t p_max_ram_bytes, uint64_t p_deadline_usec)</td></tr>
+</table>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
+<a id="a0534645dcf4f6164cfce527a3a2d0bfe" name="a0534645dcf4f6164cfce527a3a2d0bfe"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0534645dcf4f6164cfce527a3a2d0bfe">&#9670;&#160;</a></span>open_auto_tree_source()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::unique_ptr&lt; <a class="el" href="classAutoTreeSource.html">AutoTreeSource</a> &gt; open_auto_tree_source </td>
+          <td>(</td>
+          <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_path</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">Error &amp;</td>          <td class="paramname"><span class="paramname"><em>r_result</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">String *</td>          <td class="paramname"><span class="paramname"><em>r_error</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_max_ram_bytes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_deadline_usec</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+</div><!-- contents -->
 </div><!-- doc-content -->
 <div id="page-nav" class="page-nav-panel">
 <div id="page-nav-resize-handle"></div>

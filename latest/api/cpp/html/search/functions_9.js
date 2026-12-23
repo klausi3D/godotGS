@@ -61,7 +61,7 @@ var searchData=
   ['invalidate_5fsh_5fcolor_5fcache_5frange_58',['invalidate_sh_color_cache_range',['../classTileRenderer.html#a520418c82286f55d46c747aaa66607f2',1,'TileRenderer']]],
   ['invalidate_5fstatic_5fchunk_5fcaches_59',['invalidate_static_chunk_caches',['../classRenderSortingOrchestrator.html#a245f1cfb9ecc9b3d82d2243c6f3f5a8f',1,'RenderSortingOrchestrator']]],
   ['invsigmoid_60',['invSigmoid',['../namespacespz.html#a40ae4a1d73775637ba4ec96546bfe995',1,'spz']]],
-  ['is_5f2d_61',['is_2d',['../classGsqAutoTreeSource.html#a2542d5da8b40d94f889d3b40630d89f3',1,'GsqAutoTreeSource']]],
+  ['is_5f2d_61',['is_2d',['../classAutoTreeSource.html#a8dab198d0983ce586fe9f2bea0ab0f3a',1,'AutoTreeSource']]],
   ['is_5factive_62',['is_active',['../classGaussianSplatSceneDirector_1_1SubmissionStore.html#ab90bac0b99eac5c7d6737e0d36d65c0e',1,'GaussianSplatSceneDirector::SubmissionStore::is_active()'],['../classHlodNodeStreamer.html#a11d98f3927ff1bd97473c707c0558fca',1,'HlodNodeStreamer::is_active()']]],
   ['is_5faffecting_5fopacity_63',['is_affecting_opacity',['../classSphereEffector3D.html#afca8653f9b873d1e60c03890e2ae9d64',1,'SphereEffector3D']]],
   ['is_5faffecting_5fposition_64',['is_affecting_position',['../classSphereEffector3D.html#ad6143a39eb22cf2bb9b41230b6ed2638',1,'SphereEffector3D']]],

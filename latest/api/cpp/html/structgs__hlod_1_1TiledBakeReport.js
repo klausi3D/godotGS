@@ -6,6 +6,7 @@ var structgs__hlod_1_1TiledBakeReport =
     [ "region_keyed_interior_bytes", "structgs__hlod_1_1TiledBakeReport.html#abd84830d9ea0f62814730b3fb48647fe", null ],
     [ "single_region_interior_bytes", "structgs__hlod_1_1TiledBakeReport.html#a651f5d13f70fd56164ed92de4220a2f4", null ],
     [ "stitch_levels", "structgs__hlod_1_1TiledBakeReport.html#a658db58853c7e6a5c805ca5ae7a27ceb", null ],
+    [ "tile_read_splats", "structgs__hlod_1_1TiledBakeReport.html#a907b1b0a5c252c48c19f81cfa1bcedad", null ],
     [ "tiles_baked", "structgs__hlod_1_1TiledBakeReport.html#a24d8654f72807451e772e157db56b645", null ],
     [ "tiles_planned", "structgs__hlod_1_1TiledBakeReport.html#add8b4300da43a15f349d496508ba2fe2", null ]
 ];

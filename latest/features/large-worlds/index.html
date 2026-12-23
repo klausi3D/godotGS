@@ -5245,8 +5245,8 @@ HLOD route. The default, <strong>Streamable Copy</strong>, is unchanged.</p>
   snapshot to fit the route's CPU limit of 1 GiB. On a dev build, a synthetic world without
   higher-order SH imported at 750,000 splats and was refused at 1,000,000
   (<code>hlod_cpu_admission_limit</code>). Spherical harmonics lower the limit. Over the limit, build the
-  package out of core with <code>GaussianSplatHlodAutoTree.build()</code>, which reads a plain v3 GSQ world;
-  see its class documentation, and, for a world made of many scans, the tool described under
+  package out of core with <code>GaussianSplatHlodAutoTree.build()</code>, which reads a plain v3 world, GSQ or
+  uncompressed; see its class documentation, and, for a world made of many scans, the tool described under
   <a href="#build-a-world-from-many-scans-out-of-core">Build a world from many scans out of core</a>.</li>
 <li><strong>Cost.</strong> At 750,000 splats the import took about 10 s. The Godot allocator peaked about
   380 MB above its level before the import. The package was 121 MB. While the import runs, it
@@ -5277,9 +5277,21 @@ the paged file to the <code>world</code> property of a <code>GaussianSplatWorld3
 <code>get_render_stats()["hlod_reason"]</code> reads <code>active</code> once the route draws it.</p>
 <p><code>save_hlod_paged()</code> holds the whole world in memory while it writes and has the same size limit
 as the import option. To build a paged package for a world that does not fit, use the
-out-of-core builder for plain GSQ worlds, <code>GaussianSplatHlodAutoTree</code>. The offline bake script
+out-of-core builder for plain v3 worlds (GSQ or uncompressed), <code>GaussianSplatHlodAutoTree</code>. The offline bake script
 (<code>scripts/bake_gsplatworld_offline.py</code>) prepares a resident bake; it does not write a paged
 package. See their class documentation.</p>
+<p><strong>The order of the splats decides how long that takes.</strong> The builder works tile by tile and reads
+every part of the file that touches a tile. A file in spatial order is read a few times; a file in
+random order is read once per tile. Trained captures are usually not in spatial order, and neither
+the PLY import nor the world export reorders them. Three real captures of about 2, 3 and 8 million
+splats would be read 121, 157 and 406 times with tiles of 65,536 splats (computed from their
+positions). Baked with 4 workers on one workstation, a synthetic world of 8 million splats with
+SH degree 3 (2.3 GB) took 6.5 minutes in spatial order and 26 minutes in random order, with the
+file in the operating system's cache. The extra time grows with the square of the splat count:
+from those numbers, about two hours at 18 million splats and five to six hours at 32 million, more
+if the file does not fit into free memory. From 100 reads on, the builder prints a warning with the
+expected reading before it bakes the first tile. Larger tiles (<code>max_tile_splats</code>) reduce it, by a
+factor of two to three on the captures above for tiles of 262,144 splats, and need more memory.</p>
 <h3 id="build-a-world-from-many-scans-out-of-core">Build a world from many scans out of core<a class="headerlink" href="#build-a-world-from-many-scans-out-of-core" title="Permanent link">¶</a></h3>
 <p>For a world far beyond the import option's limit (hundreds of millions of splats from many
 scans), the repository has a local tool that never holds more than one scan in memory:
@@ -5502,7 +5514,7 @@ splatted scans would get holes or vanish.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"></path></svg>
     </span>
-    Source updated: 2026-12-17
+    Source updated: 2026-12-23
   </span>
 
     

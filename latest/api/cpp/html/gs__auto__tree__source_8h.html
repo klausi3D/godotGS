@@ -92,8 +92,10 @@ $(function(){initNavTree('gs__auto__tree__source_8h.html','',''); });
 </div><!--header-->
 <div class="contents">
 <div class="textblock"><code>#include &quot;<a class="el" href="gaussian__splat__hlod__tiled__bake_8h_source.html">../core/gaussian_splat_hlod_tiled_bake.h</a>&quot;</code><br />
+<code>#include &quot;<a class="el" href="streaming__chunk__payload__source_8h_source.html">../core/streaming_chunk_payload_source.h</a>&quot;</code><br />
 <code>#include &quot;<a class="el" href="gsq__codec_8h_source.html">gsq/gsq_codec.h</a>&quot;</code><br />
 <code>#include &quot;core/os/mutex.h&quot;</code><br />
+<code>#include &lt;memory&gt;</code><br />
 </div><div class="textblock"><div class="dynheader">
 Include dependency graph for gs_auto_tree_source.h:</div>
 <div class="dyncontent">
@@ -109,9 +111,52 @@ This graph shows which files directly or indirectly include this file:</div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
+<tr class="memitem:AutoTreeSource" id="r_AutoTreeSource"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classAutoTreeSource.html">AutoTreeSource</a></td></tr>
+<tr class="memitem:AutoTreeSource_3A_3AStats" id="r_AutoTreeSource_3A_3AStats"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structAutoTreeSource_1_1Stats.html">AutoTreeSource::Stats</a></td></tr>
 <tr class="memitem:GsqAutoTreeSource" id="r_GsqAutoTreeSource"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classGsqAutoTreeSource.html">GsqAutoTreeSource</a></td></tr>
-<tr class="memitem:GsqAutoTreeSource_3A_3AStats" id="r_GsqAutoTreeSource_3A_3AStats"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structGsqAutoTreeSource_1_1Stats.html">GsqAutoTreeSource::Stats</a></td></tr>
+<tr class="memitem:RawV3AutoTreeSource" id="r_RawV3AutoTreeSource"><td class="memItemLeft" align="right" valign="top">class &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classRawV3AutoTreeSource.html">RawV3AutoTreeSource</a></td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
+Functions</h2></td></tr>
+<tr class="memitem:a0534645dcf4f6164cfce527a3a2d0bfe" id="r_a0534645dcf4f6164cfce527a3a2d0bfe"><td class="memItemLeft" align="right" valign="top">std::unique_ptr&lt; <a class="el" href="classAutoTreeSource.html">AutoTreeSource</a> &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0534645dcf4f6164cfce527a3a2d0bfe">open_auto_tree_source</a> (const String &amp;p_path, Error &amp;r_result, String *r_error, uint64_t p_max_ram_bytes, uint64_t p_deadline_usec)</td></tr>
 </table>
+<a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
+<a id="a0534645dcf4f6164cfce527a3a2d0bfe" name="a0534645dcf4f6164cfce527a3a2d0bfe"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0534645dcf4f6164cfce527a3a2d0bfe">&#9670;&#160;</a></span>open_auto_tree_source()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::unique_ptr&lt; <a class="el" href="classAutoTreeSource.html">AutoTreeSource</a> &gt; open_auto_tree_source </td>
+          <td>(</td>
+          <td class="paramtype">const String &amp;</td>          <td class="paramname"><span class="paramname"><em>p_path</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">Error &amp;</td>          <td class="paramname"><span class="paramname"><em>r_result</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">String *</td>          <td class="paramname"><span class="paramname"><em>r_error</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_max_ram_bytes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_deadline_usec</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 </div><!-- contents -->
 </div><!-- doc-content -->
 <div id="page-nav" class="page-nav-panel">

@@ -765,11 +765,11 @@ var hierarchy =
     [ "GaussianRenderConfig::StateUniformData", "structGaussianRenderConfig_1_1StateUniformData.html", null ],
     [ "StaticChunk", "structStaticChunk.html", null ],
     [ "StaticLayoutFallbackSnapshot", "structStaticLayoutFallbackSnapshot.html", null ],
+    [ "AutoTreeSource::Stats", "structAutoTreeSource_1_1Stats.html", null ],
     [ "GaussianSplatHlodPagedSource::Stats", "structGaussianSplatHlodPagedSource_1_1Stats.html", null ],
     [ "GaussianSplatRayWorldCache::Stats", "structGaussianSplatRayWorldCache_1_1Stats.html", null ],
     [ "GaussianSplatting::HierarchicalSplatStructure::OctreeNode::Stats", "structGaussianSplatting_1_1HierarchicalSplatStructure_1_1OctreeNode_1_1Stats.html", null ],
     [ "gs_hlod_runtime::NodeResidency::Stats", "structgs__hlod__runtime_1_1NodeResidency_1_1Stats.html", null ],
-    [ "GsqAutoTreeSource::Stats", "structGsqAutoTreeSource_1_1Stats.html", null ],
     [ "NodeResidency::Stats", "structNodeResidency_1_1Stats.html", null ],
     [ "PayloadPageStore::Stats", "structPayloadPageStore_1_1Stats.html", null ],
     [ "PayloadReadService::Stats", "structPayloadReadService_1_1Stats.html", null ],
@@ -821,7 +821,10 @@ var hierarchy =
     [ "gs_hlod::TiledBakeReport", "structgs__hlod_1_1TiledBakeReport.html", null ],
     [ "gs_hlod::TiledBakeSink", "classgs__hlod_1_1TiledBakeSink.html", null ],
     [ "gs_hlod::TiledBakeSource", "classgs__hlod_1_1TiledBakeSource.html", [
-      [ "GsqAutoTreeSource", "classGsqAutoTreeSource.html", null ],
+      [ "AutoTreeSource", "classAutoTreeSource.html", [
+        [ "GsqAutoTreeSource", "classGsqAutoTreeSource.html", null ],
+        [ "RawV3AutoTreeSource", "classRawV3AutoTreeSource.html", null ]
+      ] ],
       [ "gs_hlod::SemanticBakeSource", "classgs__hlod_1_1SemanticBakeSource.html", null ]
     ] ],
     [ "gs_hlod::TiledBakeSourceInfo", "structgs__hlod_1_1TiledBakeSourceInfo.html", null ],

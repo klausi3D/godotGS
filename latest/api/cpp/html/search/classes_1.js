@@ -29,5 +29,6 @@ var searchData=
   ['atlasassetstate_26',['AtlasAssetState',['../structGaussianStreamingTypes_1_1AtlasAssetState.html',1,'GaussianStreamingTypes']]],
   ['attachmentvalidationinfo_27',['AttachmentValidationInfo',['../structAttachmentValidationInfo.html',1,'']]],
   ['autothresholds_28',['AutoThresholds',['../structGPUSorterFactory_1_1AutoThresholds.html',1,'GPUSorterFactory']]],
-  ['autotuneresult_29',['AutoTuneResult',['../structAutoTuneResult.html',1,'']]]
+  ['autotreesource_29',['AutoTreeSource',['../classAutoTreeSource.html',1,'']]],
+  ['autotuneresult_30',['AutoTuneResult',['../structAutoTuneResult.html',1,'']]]
 ];

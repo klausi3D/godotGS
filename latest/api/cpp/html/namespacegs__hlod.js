@@ -78,9 +78,12 @@ var namespacegs__hlod =
     [ "round_up", "namespacegs__hlod.html#a75b7b7eb134ba437006840fceadf7e58", null ],
     [ "round_up_offset", "namespacegs__hlod.html#a79df4e876e377f0ee8777d1ef4707fde", null ],
     [ "set_node_payload_semantics", "namespacegs__hlod.html#a3a67ec2ebdfe3e2a24abf9f1c0dbd8f3", null ],
+    [ "slow_source_warning", "namespacegs__hlod.html#ad52b97774cf1b7ad67b0a9879778d5da", null ],
     [ "snap_leaf_axis", "namespacegs__hlod.html#a3988be93240385e4ed2cec0d13802a78", null ],
     [ "splat_covariance", "namespacegs__hlod.html#a6c4c941c850c5b77a1a807b2c051e39a", null ],
     [ "active_offline_job", "namespacegs__hlod.html#a458d6fab2c15c9901dc20d38daed9150", null ],
     [ "kIslandHoleCellSizeM", "namespacegs__hlod.html#a249c506f5d8bac56253d9996c92c2651", null ],
+    [ "kSlowSourcePasses", "namespacegs__hlod.html#a4b7d0ec8c3f94796a47864c101d5ac1f", null ],
+    [ "kSourceBytesPerWorkerSecond", "namespacegs__hlod.html#a4a00417b9a17a5d88b755242e86c7aad", null ],
     [ "offline_job_busy", "namespacegs__hlod.html#a3c7b99b9e0f03dad4b7735e88348fd6a", null ]
 ];
