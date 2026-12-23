@@ -5287,21 +5287,281 @@ uint32_t GaussianStreamingSystem::get_buffer_capacity_splats() const {
     return atlas_allocator.get_capacity() * ATLAS_PAGE_SPLATS;
 }
 
-bool GaussianStreamingSystem::map_buffer_index_to_source(uint32_t buffer_index, uint32_t &out_source_index) const {
-    // Walk loaded chunks to find which chunk owns this buffer position and
-    // map back to the original GaussianData index.
-    for (uint32_t i = 0; i < chunks.size(); i++) {
-        const StreamingChunk &chunk = chunks[i];
-        if (!chunk.is_loaded || chunk.buffer_slot == UINT32_MAX) {
-            continue;
-        }
-        uint32_t slot_start = chunk.buffer_slot * ATLAS_PAGE_SPLATS;
-        uint32_t slot_end = slot_start + chunk.count;
-        if (buffer_index >= slot_start && buffer_index < slot_end) {
-            uint32_t offset = buffer_index - slot_start;
-            out_source_index = chunk.start_idx + offset;
-            return true;
-        }
+// ==============================================================================
+// GaussianStreamingSystem Quantization Methods
+// ==============================================================================
+
+// The 80-byte quantized layout (renderer/gaussian_gpu_layout.h GS_QUANTIZED_BITS_MAX)
+// stores position/scale in uint16 slots. Mirror that cap here rather than depend on the
+// renderer header from this core translation unit; a static_assert-style mismatch would
+// surface as a truncated-position render, caught by the quantized render validation.
+static constexpr uint32_t kQuantizedBitsMax = 16u;
+
+void GaussianStreamingSystem::_load_quantization_config_from_project_settings() {
+    per_chunk_quantization_enabled = g_quantization_config.per_chunk_quantization;
+    quantization_position_bits = g_quantization_config.position_bits;
+    quantization_scale_bits = g_quantization_config.scale_bits;
+    quantization_scales_enabled = g_quantization_config.quantize_scales;
+}
+
+void GaussianStreamingSystem::_compute_chunk_quantization(uint32_t chunk_idx) {
+    _compute_chunk_quantization(PRIMARY_ASSET_ID, chunk_idx);
+}
+
+void GaussianStreamingSystem::_compute_chunk_quantization(uint32_t asset_id, uint32_t chunk_idx) {
+    AtlasAssetState *asset = _get_asset_state(asset_id);
+    if (!asset || !asset->data.is_valid()) {
+        return;
     }
-    return false;
+
+    LocalVector<StreamingChunk> &asset_chunks = _get_asset_chunks(*asset);
+    if (chunk_idx >= asset_chunks.size()) {
+        return;
+    }
+
+    StreamingChunk &chunk = asset_chunks[chunk_idx];
+    if (chunk.quantization_computed) {
+        return; // Already computed
+    }
+
+    if (chunk.source_index_remapped && asset_id == PRIMARY_ASSET_ID) {
+        LocalVector<Gaussian> remapped_chunk_gaussians;
+        remapped_chunk_gaussians.resize(chunk.count);
+        for (uint32_t i = 0; i < chunk.count; i++) {
+            uint32_t source_index = 0;
+            if (!_resolve_primary_chunk_source_index(chunk, i, source_index)) {
+                chunk.quantization.clear();
+                chunk.quantization_computed = true;
+                WARN_PRINT_ONCE("[Quantization] Spatial chunk source index resolve failed; using cleared bounds.");
+                return;
+            }
+            remapped_chunk_gaussians[i] = asset->data->get_gaussian(source_index);
+        }
+        chunk.quantization.compute_from_gaussians(
+                remapped_chunk_gaussians,
+                0,
+                chunk.count,
+                MIN(quantization_position_bits, kQuantizedBitsMax),
+                MIN(quantization_scale_bits, kQuantizedBitsMax),
+                /*quantize_scale=*/true);
+    } else {
+        const LocalVector<Gaussian> &gaussians = asset->data->get_gaussian_storage();
+        chunk.quantization.compute_from_gaussians(
+            gaussians,
+            chunk.start_idx,
+            chunk.count,
+            MIN(quantization_position_bits, kQuantizedBitsMax),
+            MIN(quantization_scale_bits, kQuantizedBitsMax),
+            /*quantize_scale=*/true
+        );
+    }
+    chunk.quantization_computed = true;
+
+    // Log quantization stats for first few chunks
+    static uint32_t logged_chunks = 0;
+    if (logged_chunks < 3) {
+        float max_pos_err = chunk.quantization.get_max_position_error();
+        GS_LOG_STREAMING_DEBUG(vformat("[Quantization] Asset %d Chunk %d: pos_range=(%.3f, %.3f, %.3f), max_err=%.6f",
+            asset_id,
+            chunk_idx,
+            chunk.quantization.position_range.x,
+            chunk.quantization.position_range.y,
+            chunk.quantization.position_range.z,
+            max_pos_err));
+        logged_chunks++;
+    }
+}
+
+bool GaussianStreamingSystem::_release_quantization_buffer(RenderingDevice *p_rd, const char *p_context, bool p_allow_deferred_release) {
+    if (!quantization_buffer.is_valid()) {
+        bool changed_state = false;
+        if (quantization_buffer_size != 0) {
+            WARN_PRINT(vformat("[Quantization] %s: quantization buffer size (%d) was non-zero with invalid RID; resetting state.",
+                    p_context ? p_context : "quantization_buffer_release",
+                    quantization_buffer_size));
+            changed_state = true;
+        }
+        quantization_buffer_size = 0;
+        quantization_release_deferred_logged = false;
+        return changed_state;
+    }
+
+    if (!p_rd) {
+        if (p_allow_deferred_release) {
+            if (!quantization_release_deferred_logged) {
+                WARN_PRINT(vformat("[Quantization] %s: deferred quantization buffer free because RenderingDevice is null (rid=%s size=%d).",
+                        p_context ? p_context : "quantization_buffer_release",
+                        String::num_uint64(static_cast<uint64_t>(quantization_buffer.get_id())),
+                        quantization_buffer_size));
+                quantization_release_deferred_logged = true;
+            }
+            return false;
+        }
+        WARN_PRINT(vformat("[Quantization] %s: RenderingDevice is null while releasing quantization buffer RID %s; dropping handle.",
+                p_context ? p_context : "quantization_buffer_release",
+                String::num_uint64(static_cast<uint64_t>(quantization_buffer.get_id()))));
+    } else {
+        p_rd->free(quantization_buffer);
+    }
+
+    quantization_buffer = RID();
+    quantization_buffer_size = 0;
+    quantization_release_deferred_logged = false;
+    return true;
+}
+
+bool GaussianStreamingSystem::_upload_quantization_buffer(RenderingDevice *p_rd) {
+    if (!per_chunk_quantization_enabled) {
+        return false;
+    }
+
+    const bool rebuild_cache = !quantization_cpu_cache_valid || quantization_dirty;
+    if (rebuild_cache) {
+        uint32_t total_chunks = 0;
+        for (uint32_t asset_id : asset_registry.atlas_asset_order) {
+            AtlasAssetState *asset = _get_asset_state(asset_id);
+            if (!asset) {
+                continue;
+            }
+            total_chunks += _get_asset_chunks(*asset).size();
+        }
+
+        quantization_gpu_data.clear();
+        quantization_gpu_data.reserve(total_chunks);
+
+        for (uint32_t asset_id : asset_registry.atlas_asset_order) {
+            AtlasAssetState *asset = _get_asset_state(asset_id);
+            if (!asset) {
+                continue;
+            }
+
+            LocalVector<StreamingChunk> &asset_chunks = _get_asset_chunks(*asset);
+            asset->quant_base = quantization_gpu_data.size();
+            asset->quant_count = asset_chunks.size();
+
+            for (uint32_t i = 0; i < asset_chunks.size(); i++) {
+                if (!asset_chunks[i].quantization_computed) {
+                    // Quantization is expected to be computed during chunk creation.
+                    // Avoid per-frame recompute; fallback to cleared bounds if missing.
+                    WARN_PRINT_ONCE("[Quantization] Missing precomputed chunk quantization; using cleared bounds. Reinitialize to avoid this.");
+                    asset_chunks[i].quantization.clear();
+                    asset_chunks[i].quantization_computed = true;
+                }
+                quantization_gpu_data.push_back(_create_gpu_quantization_data(
+                    asset_chunks[i].quantization,
+                    asset_chunks[i].start_idx,
+                    asset_chunks[i].count));
+            }
+        }
+
+        quantization_cpu_cache_valid = true;
+        quantization_dirty = false;
+    }
+
+    const uint32_t buffer_size = uint32_t(quantization_gpu_data.size()) * sizeof(ChunkQuantizationGPU);
+    bool quant_resource_changed = false;
+    if (buffer_size == 0) {
+        return _release_quantization_buffer(p_rd, "_upload_quantization_buffer(empty)", true);
+    }
+
+    if (!p_rd) {
+        return false;
+    }
+
+    Span<const ChunkQuantizationGPU> quant_span(quantization_gpu_data.ptr(), quantization_gpu_data.size());
+    const bool needs_recreate = !quantization_buffer.is_valid() || quantization_buffer_size != buffer_size;
+    if (needs_recreate) {
+        if (quantization_buffer.is_valid() || quantization_buffer_size != 0) {
+            const bool released = _release_quantization_buffer(p_rd, "_upload_quantization_buffer(recreate)", true);
+            const bool has_stale_quant_state = quantization_buffer.is_valid() || quantization_buffer_size != 0;
+            if (!released && has_stale_quant_state) {
+                return false;
+            }
+        }
+        quantization_buffer = p_rd->storage_buffer_create(buffer_size, quant_span.reinterpret<uint8_t>());
+        p_rd->set_resource_name(quantization_buffer, "GS_Streaming_QuantizationBuffer");
+        quantization_buffer_size = buffer_size;
+        quantization_release_deferred_logged = false;
+        quant_resource_changed = true;
+        GS_LOG_STREAMING_INFO(vformat("[Quantization] Created GPU buffer for %d chunks (%d bytes)",
+            quantization_gpu_data.size(), buffer_size));
+    } else {
+        p_rd->buffer_update(quantization_buffer, 0, buffer_size, quant_span.reinterpret<uint8_t>().ptr());
+    }
+    return quant_resource_changed;
+}
+
+ChunkQuantizationGPU GaussianStreamingSystem::_create_gpu_quantization_data(
+    const ChunkQuantizationInfo &info, uint32_t start_idx, uint32_t count) const {
+
+    ChunkQuantizationGPU gpu_data;
+
+    gpu_data.position_min[0] = info.position_min.x;
+    gpu_data.position_min[1] = info.position_min.y;
+    gpu_data.position_min[2] = info.position_min.z;
+    gpu_data.position_bits = info.position_bits;
+
+    gpu_data.position_range[0] = info.position_range.x;
+    gpu_data.position_range[1] = info.position_range.y;
+    gpu_data.position_range[2] = info.position_range.z;
+    gpu_data.scale_bits = info.scales_quantized ? info.scale_bits : 0;
+
+    gpu_data.scale_min[0] = info.scale_min.x;
+    gpu_data.scale_min[1] = info.scale_min.y;
+    gpu_data.scale_min[2] = info.scale_min.z;
+    gpu_data.start_index = start_idx;
+
+    gpu_data.scale_range[0] = info.scale_range.x;
+    gpu_data.scale_range[1] = info.scale_range.y;
+    gpu_data.scale_range[2] = info.scale_range.z;
+    gpu_data.count = count;
+
+    return gpu_data;
+}
+
+Dictionary GaussianStreamingSystem::get_quantization_stats() const {
+    Dictionary stats;
+    stats["enabled"] = is_per_chunk_quantization_enabled();
+    stats["configured_enabled"] = per_chunk_quantization_enabled;
+    stats["dc_compatible"] = per_chunk_quantization_dc_compatible;
+    stats["position_bits"] = quantization_position_bits;
+    stats["scale_bits"] = quantization_scale_bits;
+    stats["scales_quantized"] = quantization_scales_enabled;
+
+    if (is_per_chunk_quantization_enabled() && !asset_registry.atlas_asset_order.is_empty()) {
+        // Calculate average and max errors across all chunks
+        float total_pos_error = 0.0f;
+        float max_pos_error = 0.0f;
+        uint32_t computed_count = 0;
+
+        for (uint32_t asset_id : asset_registry.atlas_asset_order) {
+            const AtlasAssetState *asset = _get_asset_state(asset_id);
+            if (!asset) {
+                continue;
+            }
+            const LocalVector<StreamingChunk> &asset_chunks = _get_asset_chunks(*asset);
+            for (const StreamingChunk &chunk : asset_chunks) {
+                if (chunk.quantization_computed) {
+                    float err = chunk.quantization.get_max_position_error();
+                    total_pos_error += err;
+                    max_pos_error = MAX(max_pos_error, err);
+                    computed_count++;
+                }
+            }
+        }
+
+        if (computed_count > 0) {
+            stats["avg_position_error"] = total_pos_error / float(computed_count);
+            stats["max_position_error"] = max_pos_error;
+            stats["chunks_computed"] = computed_count;
+        }
+
+        // Calculate compression ratio
+        float pos_compression = g_quantization_config.get_position_compression_ratio();
+        float total_compression = g_quantization_config.get_total_compression_ratio();
+        stats["position_compression_ratio"] = pos_compression;
+        stats["total_compression_ratio"] = total_compression;
+    }
+
+    return stats;
 }

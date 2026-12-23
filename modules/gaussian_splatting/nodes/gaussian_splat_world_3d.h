@@ -170,6 +170,7 @@ private:
     // the queued entry to be honoured when the load completes at :894. See #1005.
     void _set_world_resource_changed_connection(const Ref<GaussianSplatWorld> &p_world, bool p_connect);
     void _on_world_resource_changed();
+    void _queue_world_resource_resubmit();
     void _flush_world_resource_resubmit();
     void _register_shared_renderer();
     // One-route PR-6: whether this submission is case C2b with nothing else keeping it off the HLOD route; and the world

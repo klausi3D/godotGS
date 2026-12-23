@@ -2704,22 +2704,6 @@ GaussianSplatRenderer::CullStageOutput GaussianSplatRenderer::_cull_for_view(con
     return quality_orchestrator->cull_for_view(p_world_to_camera_transform, p_projection, p_viewport_size);
 }
 
-const Gaussian *GaussianSplatRenderer::_get_streamed_gaussian(uint32_t p_index) const {
-    const StreamingState &streaming_state = get_streaming_state();
-    if (!streaming_state.use_streamed_data || streaming_state.cached_streamed_gaussians.is_empty()) {
-        return nullptr;
-    }
-
-    if (const uint32_t *offset = streaming_state.cached_streamed_index_lookup.getptr(p_index)) {
-        uint32_t position = *offset;
-        if (position < (uint32_t)streaming_state.cached_streamed_gaussians.size()) {
-            return &streaming_state.cached_streamed_gaussians[position];
-        }
-    }
-
-    return nullptr;
-}
-
 RID GaussianSplatRenderer::_get_viewport_color_target(RenderSceneBuffersRD *p_render_buffers) {
     if (!p_render_buffers) {
         return RID();
@@ -2813,28 +2797,10 @@ void GaussianSplatRenderer::_run_cull_sort_pipeline_frame(RenderDataRD *p_render
             p_cull_skip_reason_code, p_sort_skip_reason_code, p_set_skip_metrics, p_clear_cull_state_on_skip);
 }
 
-void GaussianSplatRenderer::_reset_legacy_streaming_data_path_state() {
-    StreamingState &streaming_state = get_streaming_state();
-    streaming_state.use_streamed_data = false;
-    streaming_state.cached_streamed_gaussians.clear();
-    streaming_state.cached_streamed_indices.clear();
-    streaming_state.cached_streamed_source_indices.clear();
-    streaming_state.cached_streamed_sh_limits.clear();
-    streaming_state.cached_streamed_index_lookup.clear();
-    streaming_state.current_stream_gpu_buffer = RID();
-    streaming_state.streaming_gpu_splat_count = 0;
-    streaming_state.streaming_gpu_total_capacity = 0;
-    streaming_state.streamed_indices_generation = 0;
-    streaming_state.streamed_indices_are_local = false;
-    streaming_state.cached_streamed_indices_valid = false;
-}
-
 bool GaussianSplatRenderer::_try_render_resident_frame(RenderDataRD *p_render_data,
         const Transform3D &p_world_to_camera_transform, const Projection &p_projection,
         const Projection &p_render_projection, RenderSceneBuffersRD *p_render_buffers,
         String *r_reason) {
-    _reset_legacy_streaming_data_path_state();
-
     if (r_reason) {
         *r_reason = String();
     }
@@ -3883,23 +3849,11 @@ void GaussianSplatRenderer::_test_dispatch_noop_callback(uint64_t p_request_id) 
 
 void GaussianSplatRenderer::test_force_disable_streaming() {
     StreamingState &streaming_state = get_streaming_state();
-    streaming_state.use_streamed_data = false;
-    streaming_state.streaming_gpu_splat_count = 0;
-    streaming_state.streaming_gpu_total_capacity = 0;
-    streaming_state.streamed_indices_generation = 0;
-    streaming_state.streamed_indices_are_local = false;
-    streaming_state.cached_streamed_indices_valid = false;
     get_sorting_state().sorted_splat_count = 0;
     if (streaming_state.current_streaming_system.is_valid()) {
         streaming_state.current_streaming_system->end_frame();
         streaming_state.current_streaming_system.unref();
     }
-    streaming_state.cached_streamed_gaussians.clear();
-    streaming_state.cached_streamed_indices.clear();
-    streaming_state.cached_streamed_source_indices.clear();
-    streaming_state.cached_streamed_sh_limits.clear();
-    streaming_state.cached_streamed_index_lookup.clear();
-    streaming_state.current_stream_gpu_buffer = RID();
 }
 
 void GaussianSplatRenderer::test_release_current_streaming_system() {

@@ -183,8 +183,8 @@ class CollectorQAImports(unittest.TestCase):
         self.assertEqual([p for p in self.phases(calls) if p != "other"], ["import", "verify", "qa"],
                          "QA requires actual import then verifier before its invocation")
         self.assertEqual(rc, 0)
-        self.assertEqual([r["name"] for r in summary["results"][:5]],
-                         ["module_tests", "runtime_interactive_state", "runtime_engine_capabilities",
+        self.assertEqual([r["name"] for r in summary["results"][:4]],
+                         ["runtime_interactive_state", "runtime_engine_capabilities",
                           "runtime_gpu_streaming_stress", "runtime_world_streaming_gate"])
         qa = next(r for r in summary["results"] if r["name"] == "qa_runner")
         self.assertIn("qa_" + GUID, qa["log_path"])
@@ -230,11 +230,27 @@ class CollectorQAImports(unittest.TestCase):
         self.assertFalse(summary["qa_runner_passed"])
 
     def test_skip_qa_preserves_other_calls(self):
-        rc, calls, summary, _, _ = self.run_collector(skip=True)
+        rc, calls, summary, _, markdown = self.run_collector(skip=True)
         self.assertEqual(rc, 0)
         self.assertFalse(any(p != "other" for p in self.phases(calls)))
-        self.assertEqual(len(summary["results"]), 5)
+        self.assertEqual(len(summary["results"]), 4)
         self.assertFalse(summary["qa_runner_passed"])
+        # Not run must not read as "zero failures" or as a checked acceptance box.
+        self.assertEqual(summary["qa_preparation_status"], "SKIPPED")
+        self.assertIsNone(summary["qa_failures_excluding_streaming_visual"])
+        self.assertFalse(summary["issues"]["871_ready"])
+        self.assertRegex(markdown, r"QA summary \(passed/failed\):\s+NOT_RUN")
+        self.assertRegex(markdown, r"QA non-streaming failed scene count:\s+NOT_RUN")
+        self.assertNotIn("[x]", markdown, "an acceptance box is ticked although no QA ran")
+
+    def test_module_tests_are_reported_as_not_run_here(self):
+        """The collector starts no module test and never claims a verdict for them."""
+        _, calls, summary, _, _ = self.run_collector(skip=True)
+        self.assertFalse([c for c in calls if "run_module_tests" in c], calls)
+        self.assertNotIn("module_tests", [r["name"] for r in summary["results"]])
+        self.assertNotIn("module_tests_passed", summary)
+        self.assertEqual(summary["module_tests_status"], "NOT_RUN_HERE")
+        self.assertIn("cpu-tests", summary["module_tests_covered_by"])
 
     def test_native_launch_failure_not_masked_by_previous_exit(self):
         rc, calls, summary, _, _ = self.run_collector("launch_fail", stale=True)

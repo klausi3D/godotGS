@@ -3,12 +3,37 @@
 #include "../core/quality_tier_config.h"
 #include "core/config/project_settings.h"
 #include "core/math/math_funcs.h"
+#include "core/object/callable_method_pointer.h"
 #include "core/os/os.h"
 #include "core/string/print_string.h"
 #include "../logger/gs_logger.h"
+#include <atomic>
 #include <cfloat>  // For FLT_MAX
 
 namespace {
+// Same latch as sh_config_reload_if_settings_changed().
+std::atomic<bool> lod_config_reload_pending{ false };
+std::atomic<bool> lod_config_listener_connected{ false };
+
+void _lod_config_on_project_settings_changed() {
+    lod_config_reload_pending.store(true, std::memory_order_release);
+}
+
+void _lod_config_connect_settings_listener() {
+    if (lod_config_listener_connected.load(std::memory_order_acquire)) {
+        return;
+    }
+    ProjectSettings *ps = ProjectSettings::get_singleton();
+    if (!ps) {
+        return;
+    }
+    Callable callback = callable_mp_static(&_lod_config_on_project_settings_changed);
+    if (!ps->is_connected("settings_changed", callback)) {
+        ps->connect("settings_changed", callback);
+    }
+    lod_config_listener_connected.store(true, std::memory_order_release);
+}
+
 static bool _is_data_log_enabled() { return gs::settings::is_data_log_enabled(); }
 
 // Resolve lod/diagnostic_logging (#167) honoring the deprecated
@@ -364,9 +389,20 @@ String LODDebugStats::to_string() const {
     return result;
 }
 
+bool lod_config_reload_if_settings_changed() {
+    _lod_config_connect_settings_listener();
+    if (!lod_config_reload_pending.exchange(false, std::memory_order_acq_rel)) {
+        return false;
+    }
+    g_lod_config.load_from_project_settings();
+    return true;
+}
+
 // Global initialization
 void initialize_lod_config() {
     register_lod_project_settings();
+    // Connect before the first load, so no change between here and the first reader is missed.
+    _lod_config_connect_settings_listener();
     g_lod_config.load_from_project_settings();
     GS_LOG_STREAMING_INFO("[LOD] Configuration loaded from project settings");
     if (g_lod_config.diagnostic_logging) {

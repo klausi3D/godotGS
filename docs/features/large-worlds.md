@@ -81,6 +81,10 @@ version 7 wrote. Use it only for a world that shows no splat objects, or while t
 | Without splats | Copied unchanged; there is nothing to draw. |
 | Already a paged package | Copied unchanged. |
 
+A script can change an imported world while the editor shows it, but the change cannot be saved into the imported file: the
+scene save says so and leaves the file alone. `save_to_file()` writes a world with its splats in memory, or a streamed one, to
+a new file. A paged world cannot be written again; copy its `.gsplatworld` file.
+
 - The import metadata reads `output_format` `paged_v4` and `payload_mode` `paged_hlod`.
   `paged_v4_builder` is `out_of_core` or `in_memory`, with `paged_v4_in_memory_reason`.
 - **Values.** An uncompressed source keeps every value of every splat: opacity, colour, spherical harmonics, region and wind.

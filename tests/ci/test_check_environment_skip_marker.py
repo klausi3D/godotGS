@@ -60,14 +60,6 @@ VALID_MACRO_HEADER = """\
         return;                                           \\
     }
 
-#define REQUIRE_STREAMING_CAPABLE()             \\
-    do {                                        \\
-        if (!streaming_ok()) {                  \\
-            GS_ENV_SKIP("streaming unavailable"); \\
-            return;                             \\
-        }                                       \\
-    } while (0)
-
 #define REQUIRE_WORKER_THREAD_POOL()                    \\
     do {                                                \\
         if (!pool_ok()) {                               \\
@@ -830,13 +822,13 @@ class MacroContractTests(GuardTestCase):
         self.regenerate()
         self.write_macro_header(
             VALID_MACRO_HEADER.replace(
-                'GS_ENV_SKIP("streaming unavailable");',
-                'MESSAGE("Skipping test - streaming unavailable");',
+                'GS_ENV_SKIP("worker thread pool unavailable");',
+                'MESSAGE("Skipping test - worker thread pool unavailable");',
             )
         )
         code, out = self.run_guard()
         self.assertEqual(1, code, out)
-        self.assertIn("REQUIRE_STREAMING_CAPABLE does not route its skip through GS_ENV_SKIP", out)
+        self.assertIn("REQUIRE_WORKER_THREAD_POOL does not route its skip through GS_ENV_SKIP", out)
 
 
 class TwoCommitRatchetTests(IsolatedTestCase):
@@ -1763,7 +1755,6 @@ class RealTreeTests(IsolatedTestCase):
                 "GS_ENV_SKIP",
                 "REQUIRE_GPU_DEVICE",
                 "REQUIRE_LOCAL_GPU_DEVICE",
-                "REQUIRE_STREAMING_CAPABLE",
                 "REQUIRE_WORKER_THREAD_POOL",
             ),
             real.skip_macro_names()[0],
