@@ -5,10 +5,11 @@
 #include "../core/gaussian_splat_asset.h"
 #include "../io/gs_embedded_splats.h"
 #ifdef TOOLS_ENABLED
-#include "../editor/gaussian_world_file_offer.h"
+#include "../editor/gaussian_world_file_plugin.h"
 #endif
 
 #include "scene/3d/node_3d.h"
+#include "scene/resources/animation.h"
 #include "scene/resources/atlas_texture.h"
 #include "scene/resources/material.h"
 #include "scene/resources/mesh.h"
@@ -175,6 +176,32 @@ TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: resources inside textur
 	}
 }
 
+TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: values that a getter builds for the call are all searched") {
+	// The arguments of each connection and the keys of each track are new arrays or dictionaries. Freed between two calls, the
+	// second one may get the address of the first, and an address alone does not tell them apart.
+	const Ref<GaussianSplatWorld> world = ImportedWorld::build(0.0f);
+	{
+		Node3D *root = root_named("Caller");
+		const char *signals[] = { "child_entered_tree", "child_exiting_tree", "ready", "renamed", "tree_entered", "tree_exited", "tree_exiting", "visibility_changed" };
+		for (const char *signal : signals) {
+			root->connect(signal, Callable(root, "set_meta").bind("argument", signal == signals[7] ? Variant(world) : Variant(1)), Object::CONNECT_PERSIST);
+		}
+		CHECK(found_at(root) == String("signal 'visibility_changed'"));
+	}
+	{
+		Ref<Animation> animation;
+		animation.instantiate();
+		for (int i = 0; i < 6; ++i) {
+			const int track = animation->add_track(Animation::TYPE_VALUE);
+			animation->track_set_path(track, NodePath(vformat("Node%d:world", i)));
+			animation->track_insert_key(track, 0.0, i == 5 ? Variant(world) : Variant(1));
+		}
+		Node3D *root = root_named("Player");
+		root->set_meta("animation", animation);
+		CHECK(found_at(root) == String("node 'Player', property 'metadata/animation'"));
+	}
+}
+
 // A mesh surface needs a RenderingServer, which the [WorldIO] lane has not.
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] embedded splats: the materials of mesh surfaces are searched") {
 	Ref<StandardMaterial3D> material;
@@ -240,98 +267,48 @@ TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: the search ends on cycl
 	CHECK((in_large.places.size() == 1 && in_large.complete && in_large.values < 200000u));
 }
 
-#ifdef TOOLS_ENABLED
-struct Question {
-	static inline int asked = 0;
-	static inline bool yes = false;
-	static inline String text;
-	static bool ask(const String &p_text) {
-		++asked;
-		text = p_text;
-		return yes;
-	}
-	// What the savers do with the plugin's offer, for a save the editor started.
-	static void offer(const Vector<gs_embedded_splats::Place> &p_places, const String &p_path) { gs_world_file_offer::give_files(p_places, p_path, &ask); }
-	Question() {
-		gs_world_file_offer::uninstall();
-		gs_embedded_splats::set_offer(&offer);
-		asked = 0;
-	}
-	~Question() { gs_world_file_offer::uninstall(); }
-};
-
-TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: a yes writes each world to a file next to the scene and the scene refers to it") {
-	const Question question;
-	Question::yes = true;
-	const String path = temp_path("level.tscn");
-	const String taken = path.get_basename() + "_World0.gsplatworld";
-	const Vector<uint8_t> foreign = { 1, 2, 3 };
-	FileAccess::open(taken, FileAccess::WRITE)->store_buffer(foreign);
-	const Ref<GaussianSplatWorld> worlds[] = { ImportedWorld::build(0.0f), ImportedWorld::build(4.0f) };
-	const Ref<PackedScene> scene = scene_of({ worlds[0], worlds[1] });
-	SilencedErrors errors;
-	CHECK(ResourceSaver::save(scene, path) == OK);
-	CHECK_MESSAGE(errors.take().is_empty(), "nothing was lost, so nothing is reported");
-	CHECK(Question::asked == 1);
-	CHECK_MESSAGE((Question::text.contains("2 splat world") && Question::text.contains("16 splats") && Question::text.contains("World1")), Question::text);
-	CHECK(worlds[0]->get_path() == path.get_basename() + "_World0_2.gsplatworld");
-	CHECK(worlds[1]->get_path() == path.get_basename() + "_World1.gsplatworld");
-	CHECK_MESSAGE(FileAccess::get_file_as_bytes(taken) == foreign, "an existing file was overwritten");
-	CHECK(loaded_splats(path, NodePath("World0")) == 8);
-	CHECK(loaded_splats(path, NodePath("World1")) == 8);
-	gs_world_file_offer::idle();
-	CHECK(ResourceSaver::save(scene, path) == OK);
-	CHECK_MESSAGE(Question::asked == 1, "a world that has a file is not asked about");
-	for (const Ref<GaussianSplatWorld> &world : worlds) {
-		DirAccess::remove_absolute(world->get_path());
-		world->set_path(String());
-	}
-	DirAccess::remove_absolute(taken);
-	DirAccess::remove_absolute(path);
+TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: a node warns before the save about a world that its scene cannot store") {
+	const auto warns = [](const Ref<GaussianSplatWorld> &p_world) {
+		GaussianSplatWorld3D *node = memnew(GaussianSplatWorld3D);
+		node->set_world(p_world);
+		const String warnings = String("\n").join(node->get_configuration_warnings());
+		CHECK(node->has_world_without_file() == warnings.contains("Save World as File"));
+		memdelete(node);
+		return warnings.contains("has no file") && warnings.contains("8 splats");
+	};
+	const Ref<GaussianSplatWorld> world = ImportedWorld::build(0.0f);
+	CHECK(warns(world));
+	world->set_path_cache("res://level.tscn::GaussianSplatWorld_1"); // after its scene was saved
+	CHECK(warns(world));
+	world->set_path_cache("res://level_World.gsplatworld");
+	CHECK_FALSE(warns(world));
+	Ref<GaussianSplatWorld> empty;
+	empty.instantiate();
+	CHECK_FALSE(warns(empty));
+	CHECK_FALSE(warns(Ref<GaussianSplatWorld>()));
 }
 
-TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: one question per save action, none after a no until the world changes, and a write that fails changes nothing") {
-	const Question question;
-	Question::yes = false;
-	const Ref<GaussianSplatWorld> world = ImportedWorld::build(0.0f), other = ImportedWorld::build(4.0f);
-	const Ref<PackedScene> scene = scene_of({ world }), second = scene_of({ other });
-	const String path = temp_path("declined.tscn"), second_path = temp_path("second.tscn");
-	SilencedErrors errors;
-	const auto save = [&](const Ref<PackedScene> &p_scene, const String &p_path) {
-		errors.text = String();
-		CHECK(ResourceSaver::save(p_scene, p_path) == OK);
-		return errors.take().contains("8 splats");
-	};
-	CHECK_MESSAGE(save(scene, path), "after a no the message stays");
-	CHECK(save(second, second_path)); // The same action: "Save All Scenes".
-	CHECK_MESSAGE(Question::asked == 1, "asked again within one save action");
-	CHECK(world->is_built_in());
-	gs_world_file_offer::idle();
-	for (int i = 0; i < 3; ++i) {
-		CHECK(save(scene, path));
-		gs_world_file_offer::idle();
-	}
-	CHECK_MESSAGE(Question::asked == 1, "asked again about a world that did not change");
-	world->set_metadata(Dictionary());
-	CHECK(save(second, second_path));
-	gs_world_file_offer::idle();
-	CHECK_MESSAGE(Question::asked == 1, "another world changed, not this one");
-	CHECK(save(scene, path));
-	gs_world_file_offer::idle();
-	CHECK_MESSAGE(Question::asked == 2, "the world changed, so the answer may be another one");
+#ifdef TOOLS_ENABLED
+TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: 'Save World as File' takes a free name and tells what the file does not store") {
+	const String scene = temp_path("level.tscn");
+	const String first = scene.get_basename() + "_Old_Town.gsplatworld", second = scene.get_basename() + "_Old_Town_2.gsplatworld";
+	CHECK(GaussianWorldFileInspectorPlugin::proposed_path(scene, "Old:Town") == first);
+	const Vector<uint8_t> foreign = { 1, 2, 3 };
+	FileAccess::open(first, FileAccess::WRITE)->store_buffer(foreign);
+	CHECK(GaussianWorldFileInspectorPlugin::proposed_path(scene, "Old:Town") == second);
+	FileAccess::open(second + ".import", FileAccess::WRITE)->store_buffer(foreign); // The source is gone, its import settings are not.
+	CHECK(GaussianWorldFileInspectorPlugin::proposed_path(scene, "Old:Town") == scene.get_basename() + "_Old_Town_3.gsplatworld");
+	DirAccess::remove_absolute(first);
+	DirAccess::remove_absolute(second + ".import");
+	CHECK(GaussianWorldFileInspectorPlugin::proposed_path(String(), "World").begins_with("res://World"));
 
-	// The folder does not exist: no file, the world stays in the scene, and the message says what is lost.
-	world->set_metadata(Dictionary());
-	Question::yes = true;
-	const String nowhere = temp_path("missing_folder").path_join("level.tscn");
-	errors.text = String();
-	const gs_embedded_splats::Search left = gs_embedded_splats::before_save(scene, nowhere, 0);
-	CHECK(Question::asked == 3);
-	CHECK((left.places.size() == 1 && world->is_built_in() && world->get_splat_count() == 8u));
-	CHECK(errors.take().contains("could not be written"));
-	CHECK_FALSE(DirAccess::exists(nowhere.get_base_dir()));
-	DirAccess::remove_absolute(path);
-	DirAccess::remove_absolute(second_path);
+	const Ref<GaussianSplatWorld> world = ImportedWorld::build(0.0f);
+	world->set_metadata(Dictionary()); // The world's own metadata is in the file.
+	CHECK(GaussianWorldFileInspectorPlugin::not_stored(world).is_empty());
+	world->set_name("Harbour");
+	world->set_meta("author", "me");
+	const String lost = GaussianWorldFileInspectorPlugin::not_stored(world);
+	CHECK_MESSAGE((lost.contains("name") && lost.contains("metadata") && !lost.contains("script")), lost);
 }
 #endif // TOOLS_ENABLED
 

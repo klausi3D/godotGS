@@ -70,7 +70,7 @@ public:
 // A scene or resource that holds splats without a file is saved all the same, or its other changes would be lost.
 template <typename EngineSaver>
 Error save_and_report(EngineSaver *p_saver, const Ref<Resource> &p_resource, const String &p_path, uint32_t p_flags) {
-	const gs_embedded_splats::Search lost = gs_embedded_splats::before_save(p_resource, p_path, p_flags);
+	const gs_embedded_splats::Search lost = gs_embedded_splats::find(p_resource, p_flags);
 	const Error error = p_saver->EngineSaver::save(p_resource, p_path, p_flags);
 	if (error == OK) { gs_embedded_splats::report(lost, p_path); }
 	return error;

@@ -558,6 +558,7 @@ void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
     }
     world = p_world;
     _set_world_resource_changed_connection(world, true);
+    update_configuration_warnings();
     bounds_dirty = true;
     if (is_inside_tree()) {
         apply_world();
@@ -1334,6 +1335,12 @@ PackedStringArray GaussianSplatWorld3D::get_configuration_warnings() const {
         warnings.push_back(vformat(RTR("This world does not fit the HLOD route's memory budget (%s), so only its objects are drawn. "
                                        "Bake it as a paged world, raise rendering/gaussian_splatting/hlod/route_vram_budget_mb, or raise max_splats."),
                 reason));
+    }
+    if (has_world_without_file()) {
+        warnings.push_back(vformat(RTR("The world of this node has no file, and a scene cannot store its %d splats: it will be empty after loading the "
+                                       "scene. Use \"Save World as File\" in the inspector, or write it with GaussianSplatWorld.save_to_file() and "
+                                       "assign the loaded file."),
+                world->get_splat_count()));
     }
     return warnings;
 }

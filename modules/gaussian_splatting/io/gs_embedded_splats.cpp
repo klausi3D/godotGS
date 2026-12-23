@@ -8,6 +8,7 @@
 #include "core/io/resource_saver.h"
 #include "core/object/script_language.h"
 #include "core/templates/hash_set.h"
+#include "core/templates/local_vector.h"
 #include "scene/resources/mesh.h"
 #include "scene/resources/packed_scene.h"
 #include "scene/resources/texture.h"
@@ -16,8 +17,6 @@ namespace gs_embedded_splats {
 
 namespace {
 
-Offer offer = nullptr;
-
 bool can_hold_resources(Variant::Type p_type) {
 	return p_type == Variant::OBJECT || p_type == Variant::ARRAY || p_type == Variant::DICTIONARY;
 }
@@ -25,6 +24,9 @@ bool can_hold_resources(Variant::Type p_type) {
 struct Walker {
 	Search found;
 	HashSet<const void *> seen;
+	// Everything in `seen`. A getter may build its value for the call; if that were freed, the next one could get its address and
+	// would be taken for one that was searched already.
+	LocalVector<Variant> held;
 	bool bundle = false;
 	// Where the search is in the saved resource. Written out for a hit only: formatting every property took longer than the rest.
 	Ref<SceneState> main_scene;
@@ -43,7 +45,7 @@ struct Walker {
 									  : vformat("node '%s', property '%s'", node, main_scene->get_node_property_name(main_node, main_node_property));
 	}
 
-	bool enter(const void *p_id, uint64_t p_values, int p_depth) {
+	bool enter(const Variant &p_value, const void *p_id, uint64_t p_values, int p_depth) {
 		if (p_depth > MAX_DEPTH || found.values + p_values > MAX_VALUES) {
 			found.complete = false;
 			return false;
@@ -52,6 +54,7 @@ struct Walker {
 			return false;
 		}
 		seen.insert(p_id);
+		held.push_back(p_value);
 		found.values += p_values;
 		return true;
 	}
@@ -65,14 +68,14 @@ struct Walker {
 				const Array array = p_value;
 				const Variant::Type element = Variant::Type(array.get_typed_builtin());
 				if (array.is_typed() && !can_hold_resources(element)) { return; }
-				if (!enter(array.id(), array.size(), p_depth)) { return; }
+				if (!enter(array, array.id(), array.size(), p_depth)) { return; }
 				for (const Variant &value : array) {
 					if (can_hold_resources(value.get_type())) { visit(value, p_depth + 1); }
 				}
 			} break;
 			case Variant::DICTIONARY: {
 				const Dictionary dictionary = p_value;
-				if (!enter(dictionary.id(), dictionary.size(), p_depth)) { return; }
+				if (!enter(dictionary, dictionary.id(), dictionary.size(), p_depth)) { return; }
 				for (const KeyValue<Variant, Variant> &entry : dictionary) {
 					if (can_hold_resources(entry.key.get_type())) { visit(entry.key, p_depth + 1); }
 					if (can_hold_resources(entry.value.get_type())) { visit(entry.value, p_depth + 1); }
@@ -89,7 +92,7 @@ struct Walker {
 
 	void visit_resource(const Ref<Resource> &p_resource, int p_depth, bool p_main) {
 		if (p_resource.is_null() || (!p_main && !bundle && !p_resource->is_built_in()) ||
-				bool(p_resource->get_meta(SNAME("_skip_save_"), false)) || !enter(p_resource.ptr(), 1, p_depth)) {
+				bool(p_resource->get_meta(SNAME("_skip_save_"), false)) || !enter(p_resource, p_resource.ptr(), 1, p_depth)) {
 			return;
 		}
 		if (const GaussianSplatWorld *world = Object::cast_to<GaussianSplatWorld>(*p_resource)) {
@@ -164,21 +167,6 @@ Search find(const Ref<Resource> &p_resource, uint32_t p_flags) {
 	return walker.found;
 }
 
-void set_offer(Offer p_offer) {
-	offer = p_offer;
-}
-
-Search before_save(const Ref<Resource> &p_resource, const String &p_path, uint32_t p_flags) {
-	Search found = find(p_resource, p_flags);
-	if (offer && !(p_flags & ResourceSaver::FLAG_BUNDLE_RESOURCES) && Object::cast_to<PackedScene>(*p_resource)) {
-		offer(found.places, p_path);
-		for (int i = found.places.size() - 1; i >= 0; --i) {
-			if (!found.places[i].holder->is_built_in()) { found.places.remove_at(i); }
-		}
-	}
-	return found;
-}
-
 void report(const Search &p_search, const String &p_path) {
 	if (p_search.places.is_empty()) {
 		if (!p_search.complete) {
@@ -195,7 +183,8 @@ void report(const Search &p_search, const String &p_path) {
 	if (p_search.places.size() > LISTED) { list += vformat("; and %d more", p_search.places.size() - LISTED); }
 	ERR_PRINT_ED(vformat("'%s' was saved without splats that have no file of their own, and they are lost when it is loaded again: %s. A scene or "
 						 "resource file cannot hold them. Write a GaussianSplatWorld with save_to_file() to a .gsplatworld file, a GaussianData to "
-						 "a .ply file, and use the loaded file instead.%s",
+						 "a .ply file, and use the loaded file instead. In the editor, 'Save World as File' in the inspector of a "
+						 "GaussianSplatWorld3D does that.%s",
 			p_path, list, p_search.complete ? "" : " The search stopped at its limit, so there may be more."));
 }
 

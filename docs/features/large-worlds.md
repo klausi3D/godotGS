@@ -61,9 +61,9 @@ A script can change an imported world while the editor shows it, but the change 
 scene save says so and leaves the file alone. `save_to_file()` writes a world with its splats in memory, or a streamed one, to
 a new file. A paged world cannot be written again; copy its `.gsplatworld` file.
 
-A scene file cannot hold the splats of a world. If you save a scene with a `GaussianSplatWorld` that a script built and that has
-no file yet, the editor asks whether to write it to `<scene>_<node>.gsplatworld` next to the scene. If you refuse, or if a script
-saves the scene, the splats are not in the scene file, and an error names the node.
+A scene file cannot hold the splats of a world. A `GaussianSplatWorld3D` whose world was built by a script and has no file yet
+shows a warning. **Save World as File** in its inspector writes the world to `<scene>_<node>.gsplatworld` next to the scene and
+uses that file. If you save the scene without that, the splats are not in it, and an error names the node.
 
 - The import metadata reads `output_format` `paged_v4` and `payload_mode` `paged_hlod`.
 - If anything fails (the bake, the package write, or the size limit below), the import fails

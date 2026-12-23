@@ -208,6 +208,8 @@ public:
 
     void set_world(const Ref<GaussianSplatWorld> &p_world);
     Ref<GaussianSplatWorld> get_world() const { return world; }
+    // The world has splats, and only this scene refers to it. A scene file cannot store them (#1795).
+    bool has_world_without_file() const { return world.is_valid() && world->is_built_in() && world->get_splat_count() > 0; }
 
     void set_auto_apply_on_ready(bool p_enabled);
     bool is_auto_apply_on_ready() const { return auto_apply_on_ready; }

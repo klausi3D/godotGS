@@ -206,9 +206,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `.gsplatworld` of a paged world. Scenes and resources that refer to a world file are saved as before. A world that has no
   file and is stored inside a scene is covered by the next entry.
 - **Saving a scene no longer loses splats without a word** (#1795). A `GaussianSplatWorld` or `GaussianData` that has no file
-  of its own was stored in the scene without its splats. The editor now asks once whether to save such worlds as
-  `.gsplatworld` files next to the scene, and stores references to them. After a "no", and wherever a script or a game saves
-  scenes or resources, an error names the nodes and what is lost. `GaussianSplatAsset` was never affected.
+  of its own was stored in the scene without its splats. A `GaussianSplatWorld3D` with such a world now shows a configuration
+  warning, and "Save World as File" in its inspector writes it to a `.gsplatworld` file next to the scene. Every save of a scene
+  or resource, by the editor, a script or a game, prints an error that names the nodes and what is lost. `GaussianSplatAsset`
+  was never affected.
 - Changing `rendering/gaussian_splatting/lod/max_distance` (or the quality tier behind it) while the game runs had no effect on renderers without a streaming system. The culler now takes the new value on its next frame. `GaussianSplatWorld3D` and splat nodes set their own draw distance and are not affected.
 - A hidden `GaussianSplatWorld3D` (its own `visible`, or a hidden parent) was still drawn when visible splat nodes shared its renderer. On the HLOD route it now draws and casts nothing while hidden, and shows again without rebuilding its bundle. Render stats `hlod_world_hidden` and `hlod_world_hidden_frames` report it. While hidden, the world keeps its bundle, its atlas pages and its splat reserve in VRAM. A streamed world stops streaming, and staged edits wait until the world is shown again (#1719).
 - Splats vanished when the camera's view angle was below 28 degrees on either axis (zoom, scopes, narrow portrait windows). They are drawn now, and a perspective view that is refused for its focal length says so once (#1745).
