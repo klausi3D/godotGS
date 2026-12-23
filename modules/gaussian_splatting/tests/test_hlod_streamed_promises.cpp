@@ -524,7 +524,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree] streamed promise: a paged
 	const Ref<GaussianSplatWorld> world = wall_paged_world(path);
 	if (world.is_null()) { FAIL("the V4 package could not be baked, written or loaded as a paged world"); return; }
 	GaussianSplatSceneDirector *owned_director = GaussianSplatSceneDirector::get_singleton() ? nullptr : memnew(GaussianSplatSceneDirector);
-	constexpr int WARM_UP = 4, FRAMES = 32;
+	static constexpr int WARM_UP = 4, FRAMES = 32;
 	const auto check_quiet = [](const String &p_what, const std::function<void()> &p_frame) {
 		ScopedLog log;
 		for (int i = 0; i < WARM_UP; ++i) { p_frame(); }
