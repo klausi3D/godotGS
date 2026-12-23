@@ -217,14 +217,9 @@
       "owner": "gaussian-splatting-module",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/595",
       "conversion_slice": "GS-595-B",
-      "count": 6,
+      "count": 1,
       "sites": [
-        "macro|REQUIRE_GPU_DEVICE|62eb67f2ce",
-        "macro|REQUIRE_GPU_DEVICE|7fed33e90f",
-        "macro|REQUIRE_GPU_DEVICE|addae78340",
-        "macro|REQUIRE_GPU_DEVICE|d7021f2d17",
-        "macro|REQUIRE_WORKER_THREAD_POOL|7fed33e90f",
-        "macro|REQUIRE_WORKER_THREAD_POOL|addae78340"
+        "macro|REQUIRE_GPU_DEVICE|62eb67f2ce"
       ]
     },
     "modules/gaussian_splatting/tests/test_renderer_pipeline.h": {
