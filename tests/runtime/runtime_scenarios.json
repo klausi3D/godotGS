@@ -13,7 +13,8 @@
         "Streaming GPU Tier Budget Contract",
         "Streaming Residency API",
         "Monitor Lifecycle Hardening",
-        "GS Combined Occluder Geometry"
+        "GS Combined Occluder Geometry",
+        "Imported Splat Sources Survive Scene Save"
       ],
       "godot_args": [],
       "fail_on_skip": true
@@ -39,7 +40,10 @@
         "Monitor Lifecycle Hardening",
         "Resident HLOD Main View",
         "Streamed HLOD Resize Views",
-        "Moving Nodes On HLOD Route"
+        "Moving Nodes On HLOD Route",
+        "Splats Follow Physics Interpolation",
+        "Wind Pushes Splats Into View",
+        "Splat Objects At Rest"
       ],
       "godot_args": [],
       "fail_on_skip": true,
@@ -68,7 +72,10 @@
         "Resident HLOD Main View",
         "Streamed HLOD Resize Views",
         "Streamed HLOD Live Output",
-        "Moving Nodes On HLOD Route"
+        "Moving Nodes On HLOD Route",
+        "Splats Follow Physics Interpolation",
+        "Wind Pushes Splats Into View",
+        "Splat Objects At Rest"
       ],
       "godot_args": [],
       "gd_timeout": 420,

@@ -11,6 +11,7 @@
 #define GAUSSIAN_SPLAT_NODE_3D_H
 
 #include "scene/3d/node_3d.h"
+#include "gaussian_splat_render_instance.h"
 #include "../resources/gaussian_splat_region_override.h"
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_quality_config.h"
@@ -241,11 +242,15 @@ private:
     // Bounds and visibility
     AABB local_aabb;
     AABB world_aabb;
+    // Where the object is drawn. With physics interpolation SceneTreeFTI decides that once per frame, between two ticks;
+    // without it, it follows get_global_transform(). Read it through _get_drawn_transform().
+    Transform3D drawn_transform;
+    bool drawn_with_interpolation = false; // Whether interpolation was on when drawn_transform was set.
     bool bounds_dirty = true;
 
     // Rendering resources
-    RID render_instance;
-    real_t deformation_visibility_margin = -1.0;
+    GaussianSplatRenderInstance render_instance;
+    static inline std::atomic<uint64_t> frustums_built{ 0 }; // get_global_stats() may read it from any thread.
     real_t deformation_scene_visibility_margin = 0.0;
     RID gaussian_base;
     // Cached on every register so NOTIFICATION_PREDELETE can call
@@ -327,7 +332,10 @@ private:
     void _clear_asset();
 
     void _update_bounds();
-    void _update_visibility();
+    // What one pass over the nodes has worked out for all of them: the camera, its frustum and projection. Without one, a
+    // call works it out for itself.
+    struct FrameView;
+    void _update_visibility(FrameView *p_view = nullptr);
     void _update_quality_settings();
     void _apply_painterly_settings();
     void _log_update_splats_call(int update_call_count, int asset_splat_count, int procedural_splat_count) const;
@@ -335,8 +343,8 @@ private:
             int asset_splat_count, int procedural_splat_count);
     void _sync_renderer_splat_counts(int asset_splat_count, int procedural_splat_count);
     void _update_renderer_gpu_memory();
-    void _update_viewport_render_state(RenderingServer *rs, int update_call_count);
-    void _apply_render_instance_state(RenderingServer *rs);
+    void _update_viewport_render_state(RenderingServer *rs, int update_call_count, FrameView *p_view);
+    void _apply_render_instance_state();
     void _finalize_update_splats(uint64_t start_time);
     bool _ensure_renderer_for_manual_data();
     bool _validate_splat_data_inputs(int splat_count,
@@ -389,8 +397,11 @@ private:
 
     void _ensure_renderer();
     void _apply_renderer_settings();
-    void _update_render_instance();
-    void _update_deformation_visibility_margin();
+    void _update_render_instance(FrameView *p_view = nullptr);
+    void _update_deformation_visibility_margin(FrameView *p_view = nullptr);
+    void _on_frame_pre_draw_without_manager() { _update_deformation_visibility_margin(); }
+    void _update_splats(FrameView *p_view);
+    void _process_gaussian_render(FrameView *p_view);
     void _upload_asset_to_renderer();
     void _mark_render_state_dirty();
     void _register_shared_renderer();
@@ -490,6 +501,8 @@ private:
     // node's grading and clobbering a peer on a shared renderer.
     void _replay_color_grading_if_pending();
     void _on_transform_changed();
+    Transform3D _get_drawn_transform() const;
+    void _push_drawn_transform(const Transform3D &p_transform);
     void _update_parent_visibility_tracking();
     void _clear_parent_visibility_tracking();
     void _update_parent_visibility_state();
@@ -509,6 +522,7 @@ protected:
     void _get_property_list(List<PropertyInfo> *p_list) const;
 
     void _validate_property(PropertyInfo &p_property) const;
+    virtual void fti_update_servers_xform() override;
 
 public:
     GaussianSplatNode3D();
@@ -1037,6 +1051,15 @@ public:
 
     /** @brief Internal method to process Gaussian rendering for the current frame. */
     void process_gaussian_render();
+
+    enum FramePass {
+        FRAME_PASS_PRE_DRAW, // Bounds and visibility for the frame that is about to be drawn.
+        FRAME_PASS_UPDATE, // process_gaussian_render().
+    };
+    // Runs one pass over the nodes. GaussianSplatManager calls it once per frame and pass. IDs without a node are returned.
+    static void run_frame_pass(FramePass p_pass, const LocalVector<ObjectID> &p_nodes, LocalVector<ObjectID> &r_stale);
+    // Work since the start, for tests and diagnostics: it does not depend on the machine.
+    static uint64_t get_frustums_built() { return frustums_built.load(std::memory_order_relaxed); }
 
     /// @}
 

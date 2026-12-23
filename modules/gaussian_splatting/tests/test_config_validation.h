@@ -12,6 +12,8 @@
 #include "tests/test_macros.h"
 #include "core/config/project_settings.h"
 #include "gs_test_setting_guard.h"
+#include "../core/gaussian_splat_config_registry.h"
+#include "../core/gs_retired_settings.h"
 #include "../core/gaussian_splat_manager.h"
 #include "../renderer/gpu_sorting_config.h"
 #include "../renderer/pipeline_feature_set.h"
@@ -25,6 +27,7 @@
 #include "../interfaces/gpu_culler.h"
 #include "../lod/lod_config.h"
 
+#include <iterator>
 #include <limits>
 
 namespace TestConfigValidation {
@@ -915,6 +918,43 @@ struct ScopedPortabilityWarningCapture : public ErrorHandlerList {
 		return false;
 	}
 };
+
+TEST_CASE("[GaussianSplatting][Config] Startup lists every removed project setting that is still set, in one warning") {
+	ProjectSettings *project_settings = ProjectSettings::get_singleton();
+	if (project_settings == nullptr) {
+		FAIL("ProjectSettings unavailable for the retired-settings premise");
+		return;
+	}
+	const String prefix = "rendering/gaussian_splatting/";
+	const String heading = "settings that were removed and have no effect";
+	const String first = prefix + gs_retired_settings::LIST[0].key;
+	const String last = prefix + gs_retired_settings::LIST[std::size(gs_retired_settings::LIST) - 1].key;
+	ProjectSettingGuard first_guard(project_settings, first);
+	ProjectSettingGuard last_guard(project_settings, last);
+
+	// Through the startup entry point, so that a lost call is red as well.
+	{
+		ScopedPortabilityWarningCapture capture;
+		GaussianSplatConfigRegistry::initialize_all();
+		CHECK_FALSE(capture.captured_containing(heading));
+	}
+	project_settings->set_setting(first, true);
+	project_settings->set_setting(last, true);
+	{
+		ScopedPortabilityWarningCapture capture;
+		GaussianSplatConfigRegistry::initialize_all();
+		int warnings = 0;
+		for (const String &message : capture.messages) {
+			if (message.contains(heading)) {
+				warnings++;
+				CHECK(message.contains(first));
+				CHECK(message.contains(last));
+				CHECK_FALSE(message.contains(gs_retired_settings::LIST[1].key)); // not set
+			}
+		}
+		CHECK(warnings == 1);
+	}
+}
 
 TEST_CASE("[GaussianSplatting][Config] initialize_gpu_sorting_config EMITS the nonportable (8,512) warning and stays silent for supported configs (#634)") {
 	ProjectSettings *project_settings = ProjectSettings::get_singleton();

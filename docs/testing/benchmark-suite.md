@@ -250,7 +250,7 @@ at the declared 20M total-splat scale.
 | `proof_support_corridor_churn_smoke` | `streaming_corridor` | Catch corridor-shaped churn regressions before the real chunked corridor lane is promoted. | `lightweight_smoke` |
 | `proof_support_boundary_crossing_smoke` | `city_flyover` | Catch large visibility-shift / boundary-crossing regressions on the existing smoke surface. | `lightweight_smoke` |
 | `proof_support_city_roam_soak_smoke` | `long_soak` | Catch revisit / soak regressions on the current smoke surface before the city-scale chunked lane is validated. | `lightweight_smoke` |
-| `runtime_corridor_return_gate` | `tests/runtime/test_world_streaming_gate.gd` | Fail when forward and return phases never reach real streamed readiness under the streaming route. | Runtime gate |
+| `runtime_corridor_return_gate` | `tests/runtime/test_world_streaming_gate.gd` | Fail when a paged V4 world larger than its page pool shows an empty frame on the walk out and back on the HLOD route, or when its evicted detail does not return as the same image; until the chunk route is deleted, also when a streamed file without an HLOD tree does not load, or its drawn splats do not follow the camera. | Runtime gate |
 | `runtime_large_tier_stress` | `tests/runtime/test_hlod_streaming_stress.gd` | Fail when a paged 1M-splat world three times its pool shows a frame without the world or a drawn node without data, does not evict and read again, or does not settle at a stop. Frame time and first appearance are reported against the `tier_1m` limits. | Runtime stress |
 
 Mixed-residency and multi-asset hub scenarios remain evidence-only and are intentionally outside

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- One startup warning lists the removed `rendering/gaussian_splatting/*` settings that a project still sets. They were ignored silently before.
 - Versioned GitHub Pages docs pipeline with media LFS support
 - Single-process benchmark orchestrator for unified scene benchmarking
 - Visual metrics to synthetic benchmark scenes
@@ -27,9 +28,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Per-phase startup-time trace via `GS_STARTUP_SCOPE` RAII timer and `[StartupTrace]` log lines, gated by `rendering/gaussian_splatting/diagnostics/startup_trace` (default on) (#342)
 - Persistent SPIR-V disk cache (`modules/gaussian_splatting/renderer/spirv_disk_cache.{cpp,h}`) (#343)
 - Pre-created graphics raster pipeline at init to eliminate first-frame stall (#345)
+- **Splat objects follow Godot's physics interpolation**. With `physics/common/physics_interpolation` on, a
+  `GaussianSplatNode3D` on a physics body is drawn at the body's interpolated pose in every frame, like a mesh, with its
+  shadow and its wind. Before, it jumped from tick to tick beside smoothly moving meshes. `reset_physics_interpolation()`
+  works as for meshes. Ray queries keep using the pose of the last physics tick, as Godot's physics queries do. Nothing
+  changes with interpolation off. `GaussianSplatWorld3D` still ignores interpolation.
+- **Many splat objects cost far less CPU time**. Every `GaussianSplatNode3D` repeated its whole set-up in every frame: it read
+  36 project settings, built four camera frustums and registered itself with the RenderingServer again. Without physics
+  interpolation, every object that moved also made the scene director compute the wind margin again from all objects. Nodes
+  now send only what changed, and share the camera's frustum. A frame with 1000 objects took 19 to 29 ms at rest and 159 to
+  188 ms in motion, and takes about 4 and 6 ms now (RTX 3090 workstation).
+  `GaussianSplatManager.get_global_stats()` counts this work in `node_instance_values_sent` and `node_frustums_built`.
 
 ### Changed
 
+- **Deprecated: `GaussianSplatRenderer.set_gaussian_data()` and the property `GaussianSplatRenderer.gaussian_data`**. They
+  still work and log one warning per run; removal follows one release later at the earliest. Use a `GaussianSplatNode3D`
+  (`splat_asset` or `set_splat_data()`) or a `GaussianSplatWorld3D`. `GaussianSplatWorld.set_gaussian_data()` stays.
 - **The out-of-core HLOD builder reads uncompressed v3 worlds**. `GaussianSplatHlodAutoTree.build()` took only plain
   GSQ worlds; the format that `GaussianSplatWorld.save_to_file()` and the exports write was refused with
   `input_requires_plain_v3_gsq`. It now bakes to a V4 paged package without loading the world: the payload is read in runs of
@@ -180,6 +195,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Saving a scene no longer overwrites the source file of an imported world**. After a `.gsplatworld` was imported again
+  while a scene showed it, the next scene save wrote the loaded world over the source file. A world imported as a paged V4
+  package has no splats in memory, so an empty world of about 240 bytes replaced the source; a streamable import replaced it
+  with its own baked copy. A reimported world no longer counts as changed. Saving a changed imported world, PLY or SPZ is
+  refused with a message that says how to keep the change, and leaves the file as it is. A script that builds a new world can
+  still write it over an existing file.
+- **`ResourceSaver.save()` no longer writes an empty world and reports success**. A `.tres` or `.res` of a
+  `GaussianSplatWorld` never held its splats. The save now fails with a message that names what works. The same holds for a
+  `.gsplatworld` of a paged world. Scenes and resources that refer to a world file are saved as before. A world that has no
+  file and is stored inside a scene still loses its splats; save it as a `.gsplatworld` file first.
 - Changing `rendering/gaussian_splatting/lod/max_distance` (or the quality tier behind it) while the game runs had no effect on renderers without a streaming system. The culler now takes the new value on its next frame. `GaussianSplatWorld3D` and splat nodes set their own draw distance and are not affected.
 - A hidden `GaussianSplatWorld3D` (its own `visible`, or a hidden parent) was still drawn when visible splat nodes shared its renderer. On the HLOD route it now draws and casts nothing while hidden, and shows again without rebuilding its bundle. Render stats `hlod_world_hidden` and `hlod_world_hidden_frames` report it. While hidden, the world keeps its bundle, its atlas pages and its splat reserve in VRAM. A streamed world stops streaming, and staged edits wait until the world is shown again (#1719).
 - Splats vanished when the camera's view angle was below 28 degrees on either axis (zoom, scopes, narrow portrait windows). They are drawn now, and a perspective view that is refused for its focal length says so once (#1745).

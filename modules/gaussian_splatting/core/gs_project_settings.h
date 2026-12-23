@@ -56,6 +56,7 @@ namespace settings {
 // Keep the project setting path and the node property names distinct and canonical. Node properties are row-local
 // opt-ins, while get_wind_settings() is the sole reader of the project-wide wind family.
 inline constexpr const char *WIND_ENABLED_PATH = "rendering/gaussian_splatting/animation/wind_enabled";
+inline constexpr const char *WIND_STRENGTH_PATH = "rendering/gaussian_splatting/animation/wind_strength";
 inline constexpr const char *WORLD_WIND_MODE_PROPERTY = "wind_mode";
 inline constexpr const char *WORLD_WIND_INTENSITY_PROPERTY = "wind_intensity";
 inline constexpr const char *REGION_WIND_ENABLED_PROPERTY = "wind_enabled";
@@ -284,7 +285,7 @@ static inline GSWindSettings get_wind_settings(ProjectSettings *p_ps) {
 	settings.direction.x = get_float(p_ps, "rendering/gaussian_splatting/animation/wind_direction_x", settings.direction.x);
 	settings.direction.y = get_float(p_ps, "rendering/gaussian_splatting/animation/wind_direction_y", settings.direction.y);
 	settings.direction.z = get_float(p_ps, "rendering/gaussian_splatting/animation/wind_direction_z", settings.direction.z);
-	settings.strength = get_float(p_ps, "rendering/gaussian_splatting/animation/wind_strength", settings.strength);
+	settings.strength = get_float(p_ps, WIND_STRENGTH_PATH, settings.strength);
 	settings.frequency = get_float(p_ps, "rendering/gaussian_splatting/animation/wind_frequency", settings.frequency);
 	settings.spatial_frequency = get_float(p_ps, "rendering/gaussian_splatting/animation/wind_spatial_frequency", settings.spatial_frequency);
 	settings.time_scale = get_float(p_ps, "rendering/gaussian_splatting/animation/wind_time_scale", settings.time_scale);
