@@ -19,6 +19,7 @@
 #include "gaussian_inspector_plugins.h"
 #include "gaussian_world_export_plugin.h"
 #include "gaussian_world_transform_plugin.h"
+#include "gaussian_world_file_plugin.h"
 
 class Label;
 class GaussianSplatNode3D;
@@ -58,6 +59,7 @@ private:
     Ref<GaussianAssetInspectorPlugin> asset_inspector_plugin;
     Ref<GaussianWorldExportPlugin> world_export_plugin;
     Ref<GaussianWorldTransformInspectorPlugin> world_transform_plugin;
+    Ref<GaussianWorldFileInspectorPlugin> world_file_plugin;
     Ref<GaussianEditorIntegration> editor_integration;
     Ref<GaussianThumbnailGenerator> runtime_thumbnail_generator;
     Ref<GaussianSplatAssetPreviewGenerator> resource_preview_generator;

@@ -123,6 +123,7 @@ static Ref<GaussianSplatWorld> wall_world() {
 	Ref<GaussianSplatWorld> world;
 	world.instantiate();
 	world->set_gaussian_data(data);
+	world->set_path_cache("res://gs_route_budget_wall.gsplatworld"); // The node warns about a world without a file; cases count its warnings.
 	return world;
 }
 
@@ -2206,10 +2207,11 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	}
 }
 
-// #1714, the bound of giving way: a contract that changes between the latch and the publication of EVERY frame. A refused (dark)
-// frame and a frame that gives way take turns: never two dark frames in a row, never two without the light view in a row, and
-// hlod_shadow_rows_gave_way_frames counts the second kind. Before, the light view refused only a change it could see.
-TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a contract that changes after every latch alternates refused and unlatched frames, and the stats count them") {
+// #1714, the bound of giving way: a contract that changes between the latch and the publication of EVERY frame. A frame that draws
+// once more from the bundle its shadows were cast from and a frame that gives way take turns: never a dark frame, never two without
+// the light view in a row, and hlod_shadow_rows_gave_way_frames counts the second kind, which takes the change. The first kind was
+// a refused, dark frame before.
+TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU] route budget: a contract that changes after every latch is taken in every other frame without a dark one, and the stats count them") {
 	GS_ROUTE_BUDGET_PREAMBLE();
 	Scene scene(false);
 	scene.add_world(wall_world());
@@ -2225,25 +2227,25 @@ TEST_CASE("[GaussianSplatting][HLOD][World][RouteBudget][SceneTree][RequiresGPU]
 	if (!active.ready()) { FAIL("world and light view never drew together (reason ", state.hlod_reason, ") ", active.describe()); return; }
 	static constexpr int FRAMES = 40;
 	const uint64_t gave_way = state.hlod_shadow_rows_gave_way_frames;
-	const uint64_t refused = state.hlod_shadow_rows_contract_refusals;
-	int dark = 0, shadowless = 0, longest_dark = 0, longest_shadowless = 0, dark_run = 0, shadowless_run = 0;
+	const uint64_t refused = state.hlod_shadow_rows_contract_refusals, builds = state.hlod_bundle_builds;
+	int dark = 0, shadowless = 0, longest_shadowless = 0, shadowless_run = 0;
 	for (int i = 0; i < FRAMES; ++i) {
 		renderer->prepare_hlod_light_views(sun);
 		const bool light = state.hlod_light_view_stats.ready == 1;
 		state.instance_grading_defaults_generation.fetch_add(1, std::memory_order_relaxed); // After the latch, before the publication.
 		const bool world = render_frame(scene.tree, renderer, target, view).world > 0;
-		dark_run = world ? 0 : dark_run + 1;
 		shadowless_run = light ? 0 : shadowless_run + 1;
 		dark += world ? 0 : 1;
 		shadowless += light ? 0 : 1;
-		longest_dark = MAX(longest_dark, dark_run);
 		longest_shadowless = MAX(longest_shadowless, shadowless_run);
 	}
 	const uint64_t counted = state.hlod_shadow_rows_gave_way_frames - gave_way;
 	MESSAGE("a contract change after every latch, ", FRAMES, " frames: ", dark, " dark, ", shadowless, " without the light view, gave way +", counted,
-			", refusals +", state.hlod_shadow_rows_contract_refusals - refused);
-	REQUIRE_MESSAGE(dark > 0, "forcing premise: no publication was refused over latched rows");
-	CHECK_MESSAGE(longest_dark == 1, longest_dark, " dark frames in a row");
+			", refusals +", state.hlod_shadow_rows_contract_refusals - refused, ", builds +", state.hlod_bundle_builds - builds);
+	REQUIRE_MESSAGE(shadowless > 0, "forcing premise: no change met latched rows");
+	CHECK_MESSAGE(dark == 0, dark, " dark frames");
+	CHECK_MESSAGE(state.hlod_shadow_rows_contract_refusals == refused, "the route was refused over latched rows");
+	CHECK_MESSAGE(state.hlod_bundle_builds - builds >= uint64_t(shadowless), "the frames that gave way took ", state.hlod_bundle_builds - builds, " of ", shadowless, " changes");
 	CHECK_MESSAGE(longest_shadowless == 1, longest_shadowless, " frames in a row without the light view");
 	CHECK_MESSAGE(counted == uint64_t(shadowless), "counted ", counted, " frames that gave way, ", shadowless, " had no light view");
 }

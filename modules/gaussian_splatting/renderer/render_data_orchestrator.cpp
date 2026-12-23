@@ -581,6 +581,12 @@ GaussianStreamingSystem::ConfigOverrides GaussianSplatRenderer::get_streaming_co
 	return data_orchestrator ? data_orchestrator->get_streaming_config_overrides() : GaussianStreamingSystem::ConfigOverrides();
 }
 
+void GaussianSplatRenderer::publish_unsaved_hlod_edits() {
+	const auto &state = get_resource_state();
+	unsaved_hlod_edits.store(state.hlod_committed_edit.is_valid() || (state.hlod_streamer.is_valid() && state.hlod_streamer->is_edit_staged()),
+			std::memory_order_release);
+}
+
 GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot GaussianSplatRenderer::snapshot_world_submission_runtime_state() const {
 	WorldSubmissionRuntimeStateSnapshot snapshot;
 	snapshot.valid = true;
@@ -804,8 +810,8 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
             ++state.hlod_world_admission_refusals;
             const char *key = gs_hlod_budget::world_refusal_reason(admission.refusal);
             state.hlod_world_admission_last_refusal = key ? String(key) : String();
-            WARN_PRINT(vformat("[GaussianSplatRenderer] A world submission was refused: it does not fit the route budget (%s). The "
-                               "installed world keeps drawing.", state.hlod_world_admission_last_refusal));
+            WARN_PRINT(vformat("[GaussianSplatRenderer] A world was refused: it does not fit the route budget beside the installed one (%s), "
+                               "which stays until it is freed or cleared.", state.hlod_world_admission_last_refusal));
             return ERR_OUT_OF_MEMORY;
         }
     }
@@ -907,6 +913,7 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 void GaussianSplatRenderer::clear_world_submission_contract() {
     release_hlod_resources();
     release_hlod_committed_edit(); // The edited snapshot keeps the world, its leaves and a V4 package alive.
+    unsaved_hlod_edits.store(false, std::memory_order_release); // The streamer went with the resources.
     get_resource_state().hlod_snapshot.unref();
     get_resource_state().hlod_owner_key = 0;
     get_resource_state().hlod_world_key = 0;

@@ -2941,6 +2941,11 @@ void GaussianSplatRenderer::_finish_skipped_scene_instance_frame(const StageMetr
 }
 
 void GaussianSplatRenderer::render_scene_instance(RenderDataRD *p_render_data) {
+    publish_unsaved_hlod_edits();
+    struct PublishAfterFrame { // On every return.
+        GaussianSplatRenderer *renderer;
+        ~PublishAfterFrame() { renderer->publish_unsaved_hlod_edits(); }
+    } publish_after_frame{ this };
     // Render flow: render_scene_instance -> (streaming ? render_streaming_frame : render_resident_frame)
     // -> RenderPipelineStages::render_sorted_splats_with_context -> raster/composite.
 

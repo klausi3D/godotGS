@@ -572,6 +572,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a world with a tr
 		CHECK(node->bake_transform(kind == Kind::PAGED ? output.path : String()) == OK);
 		CHECK(node->get_world() != world);
 		CHECK(node->get_world()->has_hlod_paged_source() == (kind == Kind::PAGED));
+		if (kind != Kind::PAGED) { node->get_world()->set_path_cache("res://gs_world_kinds_baked.gsplatworld"); } // The node warns about a world without a file.
 		CHECK(node->get_global_transform().is_equal_approx(Transform3D()));
 		CHECK(child->get_global_transform().is_equal_approx(child_place));
 		submission = GaussianSplatSceneDirector::WorldSubmission();

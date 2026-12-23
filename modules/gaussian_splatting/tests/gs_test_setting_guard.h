@@ -31,7 +31,7 @@ public:
             settings->set_setting(setting_path, previous_value);
             settings->set_order(setting_path, previous_order);
         } else if (settings->has_setting(setting_path)) {
-            settings->clear(setting_path);
+            settings->set_setting(setting_path, Variant()); // Removes it. Unlike clear(), this raises the version that caches go by.
         }
 
         settings->save();

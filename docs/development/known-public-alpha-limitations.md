@@ -33,7 +33,7 @@ fixed them.
 | Splats trail by about 1.5 px under TAA in motion | [#1025](https://github.com/klausi3D/godotGS/issues/1025) | Accepted |
 | The bottom of the frame can go empty when overlap records run out | [#54](https://github.com/klausi3D/godotGS/issues/54) | Accepted |
 | Far views of dense content can show 16 px black tiles | [#1137](https://github.com/klausi3D/godotGS/issues/1137) (closed) | Active |
-| Splats cast no shadows | [#1095](https://github.com/klausi3D/godotGS/issues/1095) | Active |
+| Splat shadows have gaps in some setups | [#1095](https://github.com/klausi3D/godotGS/issues/1095) | Active |
 | Transparent viewports are opaque under TAA or FSR2 | [#989](https://github.com/klausi3D/godotGS/issues/989) | Engine limitation |
 | Painterly is refused: the screen-space pass was removed | [#997](https://github.com/klausi3D/godotGS/issues/997) (closed) | Active (by design) |
 | `get_statistics()` can crash when polled every frame | [#1030](https://github.com/klausi3D/godotGS/issues/1030) | Active |
@@ -351,46 +351,29 @@ walks all records of its tile, so the densest tile sets the length of the raster
 (lamp at 19 m, weg-gartenanlage at 14 m). Near views are unaffected either way. The measurements and images are on
 [#1138](https://github.com/klausi3D/godotGS/pull/1138).
 
-### Splats cast no shadows ([#1095](https://github.com/klausi3D/godotGS/issues/1095))
+### Splat shadows have gaps in some setups ([#1095](https://github.com/klausi3D/godotGS/issues/1095))
 
-**Status: Active.** The dedicated splat shadow caster is #1095 slices 2–5, not yet merged.
+**Status: Active.** Splats cast shadows into directional, spot and omni lights, onto meshes and onto splats. Turn on
+`rendering/cast_shadow` for a `GaussianSplatNode3D` or `cast_shadow` for a `GaussianSplatWorld3D`; both are off by default.
+Splats also receive shadows from meshes.
 
-A `GaussianSplatNode3D` casts no shadow, from any light type (directional, spot, omni),
-onto meshes, onto other splats or onto itself. `rendering/cast_shadow` has no visible
-effect until the caster below lands. Splats still **receive** shadows: a mesh between a
-directional light and the splats darkens them.
+What does not work yet:
 
-**Why.** The splat shadow pass never rasterized a single splat from the light's view. It
-then copied whatever depth image the splat rasterizer still held, which was the main
-camera's, into every shadow-map region it was given. That produced shadows that were wrong
-everywhere: they followed the camera instead of the light, every directional cascade held
-the same footprint, a hidden node kept casting, and the starter template rendered its cloud
-almost black ([#1089](https://github.com/klausi3D/godotGS/issues/1089), now fixed; see
-[Recently resolved](#recently-resolved)). Since #1095 slice 1
-([#1113](https://github.com/klausi3D/godotGS/pull/1113)) the pass is fail-closed: it writes nothing unless it
-rasterized splats from the light's view into a target of the shadow region's size, and
-today it never does. A dedicated depth-only splat caster is designed in #1095 and lands in
-slices: directional first, then spot, then omni.
+- **Only on the HLOD route.** It is the default. A renderer that cannot take it casts no splat shadow and says so in the
+  render stat `shadow_route_not_hlod_reason`.
+- **Faint splats cast nothing.** A splat casts only where its own opacity reaches 0.5.
+- **Omni lights in dual-paraboloid mode** get no splat shadows. Use the cube mode, which is Godot's default.
+- **A splat world casts into spot and omni lights only what the camera sees of it.** Splat objects also cast from outside the
+  view.
+- **Large splats close to an omni light** can darken too much of what the neighbouring sides of the light see, for example
+  with a lamp inside a lantern made of splats ([#1803](https://github.com/klausi3D/godotGS/issues/1803)).
+- **With no splat object in view at all**, the shadows of objects outside the view can vanish
+  ([#1797](https://github.com/klausi3D/godotGS/issues/1797)).
 
-**First slice (HLOD route, directional only).** A world on the HLOD route (`GaussianSplatWorld3D`
-with the runtime cut) and the node instances it draws now cast into a `DirectionalLight3D`'s
-shadow map, so meshes and splats receive their shadows. What still holds: nothing casts on the
-other routes; spot and omni lights refuse (`shadow_caster_light_type_not_directional`); only
-splats the camera's cut drew cast, so a caster just outside the view casts nothing; a quantized
-HLOD payload refuses. See [Lighting system](../architecture/lighting-system.md).
+See [Lighting system](../architecture/lighting-system.md) for how it works.
 
 **Workaround:** for a shadow in the shape of a splat object, add a mesh proxy with
 `cast_shadow = Shadows Only` (for example a `SphereMesh` or a low-poly hull of the scan).
-
-**Evidence:** the starter template, 1280×720, Vulkan Forward+, RTX 3090, dev builds of
-the #1095 slice 1 branch (merged as #1113) and its base `eff00db450c`. Mean splat luma at
-the shipped camera went from 0.31 to 0.88, equal to the same frame with the light's shadows off (0.88); the
-splat-caused floor shadow went from 23,248 px to 0, a hidden node's from 26,566 px to 0, and
-the directional shadow atlas no longer changes when the node's shadow casting is toggled
-(33,507 px to 0). A mesh occluder still darkens the splats (0.88 to 0.85). The GPU case
-`Shadow pass leaves the atlas untouched when no splat is in the light's view` fails on the
-base and passes with the guard. Not verified: other GPU vendors, real scans, and whether
-splats receive spot and omni shadows correctly.
 
 ### Transparent viewports are opaque under TAA or FSR2 ([#989](https://github.com/klausi3D/godotGS/issues/989))
 
