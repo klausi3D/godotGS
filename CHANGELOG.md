@@ -48,6 +48,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The overlap sort uses a block radix sort for 64-bit keys**. One upfront histogram for all eight 8-bit digits,
+  then per digit a count, a parallel scan over 4096-key blocks and a stable scatter (16 keys per thread), in place of
+  sixteen 4-bit passes with a serial workgroup prefix and one key per thread. The sorted keys and values are
+  bit-identical to the previous kernels. Devices without compute subgroup ballots, a subgroup size of at least 16,
+  256-thread workgroups or 16 KiB of shared memory keep the previous kernels.
 - **Deprecated: `GaussianSplatRenderer.set_gaussian_data()` and the property `GaussianSplatRenderer.gaussian_data`**. They
   still work and log one warning per run; removal follows one release later at the earliest. Use a `GaussianSplatNode3D`
   (`splat_asset` or `set_splat_data()`) or a `GaussianSplatWorld3D`. `GaussianSplatWorld.set_gaussian_data()` stays.

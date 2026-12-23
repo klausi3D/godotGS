@@ -1889,4 +1889,256 @@ TEST_CASE("[GaussianSplatting][GPUSortPipeline][RequiresGPU] Instance depth pass
 	rd->free(shader);
 }
 
+// Lane F step 1b: the block path (renderer/gpu_radix_block_sort.h) must sort bit-identically to the legacy kernels:
+// same keys, same values (equal keys in input order), untouched tail, on every input shape and the shipped layouts.
+TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix block path sorts 64-bit keys bit-identically to the legacy kernels") {
+	struct ConfigRestore {
+		GPUSortingConfig previous = g_gpu_sorting_config;
+		~ConfigRestore() { g_gpu_sorting_config = previous; }
+	} config_restore;
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd) {
+		FAIL("block-path oracle requires the GPU harness RenderingDevice");
+		return;
+	}
+	ScopedGpuSortManagerDevice manager_device(rd);
+	g_gpu_sorting_config.reset_to_defaults();
+	// The legacy kernels at the shipped 4-bit digits (16 passes) and at 8-bit digits: the block path replaces both.
+	uint32_t legacy_radix_bits = 4;
+	SUBCASE("legacy 4-bit digits") { legacy_radix_bits = 4; }
+	SUBCASE("legacy 8-bit digits") { legacy_radix_bits = 8; }
+	g_gpu_sorting_config.radix_bits = legacy_radix_bits;
+	INFO("legacy radix bits ", legacy_radix_bits);
+	SortKeyConfig key_config;
+	key_config.key_bits = 64;
+	key_config.tile_bits = 32;
+	key_config.depth_bits = 32;
+	key_config.enable_tie_breaker = false;
+	const uint32_t capacity = (1u << 20) + 4097u; // a partial last block at the maximum size
+	Ref<RadixSort> sorter;
+	sorter.instantiate();
+	sorter->set_key_config(key_config);
+	if (sorter->initialize(rd, capacity) != OK) {
+		FAIL("block-path oracle could not initialize RadixSort");
+		return;
+	}
+	if (!sorter->has_block_path()) {
+		// Not a pass: this device keeps the legacy kernels, so the block path is untested here.
+		FAIL("RadixSort built no block path on this device: ", std::string(sorter->get_block_path_unavailable_reason().utf8().get_data()));
+		sorter->shutdown();
+		return;
+	}
+	RandomPCG rng(0x1b50f7ull);
+	auto random64 = [&]() { return (uint64_t(rng.rand()) << 32) | uint64_t(rng.rand()); };
+	// The overlap key: tile << (32 + tau) | depth << tau | tie, tau = min(16, 32 - tile_bits) (tile_order_contract.h).
+	auto overlap_key = [&](uint32_t p_tile_bits) {
+		const uint32_t tau = MIN(16u, 32u - p_tile_bits);
+		const uint64_t tile = rng.rand() % (1u << p_tile_bits);
+		const uint64_t depth = uint64_t(rng.rand() & 0x7fffffffu); // positive fp32 bits
+		const uint64_t tie = tau ? uint64_t(rng.rand() & ((1u << tau) - 1u)) : 0u;
+		return (tile << (32u + tau)) | (depth << tau) | tie;
+	};
+	struct Shape {
+		const char *name;
+		uint32_t count;
+		int kind; // 0 random, 1 three distinct keys, 2 sorted, 3 reverse sorted, 4..6 1080p/1440p/4K layout
+	};
+	const Shape shapes[] = {
+		{ "empty", 0u, 0 }, { "one", 1u, 0 }, { "block-1", 4095u, 0 }, { "block", 4096u, 0 }, { "block+1", 4097u, 0 },
+		{ "random", 300001u, 0 }, { "equal keys", 300001u, 1 }, { "sorted", 300001u, 2 }, { "reverse", 300001u, 3 },
+		{ "1080p layout", 500000u, 4 }, { "1440p layout", 500000u, 5 }, { "4K layout", 500000u, 6 },
+		{ "maximum random", capacity, 0 }, { "maximum equal keys", capacity, 1 }, { "maximum 4K layout", capacity, 6 },
+	};
+	const uint32_t tail = 37u; // past count: must stay as written
+	for (const Shape &shape : shapes) {
+		INFO(shape.name);
+		const uint32_t n = shape.count;
+		LocalVector<uint64_t> keys;
+		LocalVector<uint32_t> values;
+		for (uint32_t i = 0; i < n + tail; ++i) {
+			uint64_t k = random64();
+			if (i < n) {
+				switch (shape.kind) {
+					case 1: k = (uint64_t(rng.rand() % 3u) << 40) | 0x1234u; break;
+					case 2: k = uint64_t(i) * 2654435761ull; break;
+					case 3: k = uint64_t(n - i) * 2654435761ull; break;
+					case 4: k = overlap_key(13u); break;
+					case 5: k = overlap_key(14u); break;
+					case 6: k = overlap_key(15u); break;
+					default: break;
+				}
+			}
+			keys.push_back(k);
+			values.push_back(i);
+		}
+		// CPU oracle: stable by key.
+		LocalVector<uint32_t> order;
+		for (uint32_t i = 0; i < n; ++i) { order.push_back(i); }
+		std::stable_sort(order.ptr(), order.ptr() + n, [&](uint32_t a, uint32_t b) { return keys[a] < keys[b]; });
+		auto run = [&](bool p_legacy, Vector<uint8_t> &r_keys, Vector<uint8_t> &r_values, bool &r_block) -> bool {
+			GaussianSplatting::IndirectDispatchLayout header = {};
+			header.element_count = n;
+			Vector<uint8_t> header_bytes;
+			header_bytes.resize(sizeof(header));
+			memcpy(header_bytes.ptrw(), &header, sizeof(header));
+			RID kb = create_storage_buffer(rd, keys);
+			RID vb = create_storage_buffer(rd, values);
+			RID cb = rd->storage_buffer_create(header_bytes.size(), header_bytes);
+			bool ok = kb.is_valid() && vb.is_valid() && cb.is_valid();
+			if (ok) {
+				if (p_legacy) {
+					RadixSort::ScopedLegacyKernelsForTesting legacy;
+					ok = sorter->sort_indirect(kb, vb, cb) == OK;
+				} else {
+					ok = sorter->sort_indirect(kb, vb, cb) == OK;
+				}
+				r_block = sorter->get_last_sort_used_block_path();
+				r_keys = rd->buffer_get_data(kb);
+				r_values = rd->buffer_get_data(vb);
+			}
+			const RID owned[] = { kb, vb, cb };
+			for (const RID &rid : owned) {
+				if (rid.is_valid()) { rd->free(rid); }
+			}
+			return ok;
+		};
+		Vector<uint8_t> block_keys, block_values, legacy_keys, legacy_values;
+		bool block_used = false, legacy_used = true;
+		if (!run(false, block_keys, block_values, block_used) || !run(true, legacy_keys, legacy_values, legacy_used)) {
+			FAIL("a sort or a buffer failed");
+			break;
+		}
+		CHECK(block_used);
+		CHECK_FALSE(legacy_used);
+		if (block_keys.size() != int64_t((n + tail) * sizeof(uint64_t)) || block_values.size() != int64_t((n + tail) * sizeof(uint32_t))) {
+			FAIL("readback has the wrong byte count");
+			break;
+		}
+		// Bit-identical to the legacy kernels, tail included.
+		CHECK(block_keys == legacy_keys);
+		CHECK(block_values == legacy_values);
+		// And both equal the stable CPU order (a shared defect would otherwise pass).
+		const uint64_t *sorted_keys = reinterpret_cast<const uint64_t *>(block_keys.ptr());
+		const uint32_t *sorted_values = reinterpret_cast<const uint32_t *>(block_values.ptr());
+		uint32_t wrong = 0;
+		for (uint32_t i = 0; i < n; ++i) {
+			wrong += (sorted_keys[i] != keys[order[i]] || sorted_values[i] != order[i]) ? 1u : 0u;
+		}
+		for (uint32_t i = n; i < n + tail; ++i) {
+			wrong += (sorted_keys[i] != keys[i] || sorted_values[i] != i) ? 1u : 0u;
+		}
+		CHECK(wrong == 0u);
+	}
+	sorter->shutdown();
+}
+
+// The block path runs only where its kernels fit; everywhere else the legacy kernels stay.
+TEST_CASE("[GaussianSplatting][GpuSort] Radix block path refuses devices it cannot run on") {
+	using namespace gs_radix_block_sort;
+	DeviceSupport good;
+	good.workgroup_size_x = 1024;
+	good.workgroup_invocations = 1024;
+	good.shared_memory_bytes = 49152;
+	good.subgroup_ops = RenderingDevice::SUBGROUP_BASIC_BIT | RenderingDevice::SUBGROUP_BALLOT_BIT;
+	good.subgroup_stages = RenderingDevice::SHADER_STAGE_COMPUTE_BIT;
+	good.subgroup_size = 32;
+	good.subgroup_min_size = 32;
+	good.subgroups_allowed = true;
+	CHECK(unsupported_reason(good, true).is_empty());
+	CHECK_FALSE(unsupported_reason(good, false).is_empty()); // 32-bit keys keep the legacy kernels
+	DeviceSupport d = good;
+	d.subgroups_allowed = false; // subgroup_prefix_mode = force_off
+	CHECK_FALSE(unsupported_reason(d, true).is_empty());
+	d = good;
+	d.subgroup_ops = RenderingDevice::SUBGROUP_BASIC_BIT;
+	CHECK_FALSE(unsupported_reason(d, true).is_empty());
+	d = good;
+	d.subgroup_stages = RenderingDevice::SHADER_STAGE_FRAGMENT_BIT;
+	CHECK_FALSE(unsupported_reason(d, true).is_empty());
+	d = good;
+	d.subgroup_size = 8;
+	d.subgroup_min_size = 8;
+	CHECK_FALSE(unsupported_reason(d, true).is_empty());
+	d = good;
+	d.subgroup_min_size = 8; // the driver may pick 8 under a reported size of 32
+	CHECK_FALSE(unsupported_reason(d, true).is_empty());
+	d = good;
+	d.subgroup_min_size = 0; // not reported: the reported size decides
+	CHECK(unsupported_reason(d, true).is_empty());
+	d = good;
+	d.workgroup_invocations = 128;
+	CHECK_FALSE(unsupported_reason(d, true).is_empty());
+	d = good;
+	d.shared_memory_bytes = kSharedBytes - 4;
+	CHECK_FALSE(unsupported_reason(d, true).is_empty());
+}
+
+TEST_CASE("[GaussianSplatting][GpuSort][RequiresGPU] Radix sort without room for the block path sorts with the legacy kernels") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd) {
+		FAIL("block-path fallback oracle requires the GPU harness RenderingDevice");
+		return;
+	}
+	ScopedGpuSortManagerDevice manager_device(rd);
+	// One word below the block path's 16 KiB of shared memory.
+	RadixSort::ScopedDeviceLimitsForTesting limits(UINT64_MAX, UINT64_MAX, gs_radix_block_sort::kSharedBytes - 4u);
+	SortKeyConfig key_config;
+	key_config.key_bits = 64;
+	key_config.tile_bits = 32;
+	key_config.depth_bits = 32;
+	key_config.enable_tie_breaker = false;
+	const uint32_t n = 20000u;
+	Ref<RadixSort> sorter;
+	sorter.instantiate();
+	sorter->set_key_config(key_config);
+	if (sorter->initialize(rd, n) != OK) {
+		FAIL("RadixSort did not initialize under the lowered shared-memory limit");
+		return;
+	}
+	CHECK_FALSE(sorter->has_block_path());
+	CHECK_FALSE(sorter->get_block_path_unavailable_reason().is_empty());
+	RandomPCG rng(0x5f3ull);
+	LocalVector<uint64_t> keys;
+	LocalVector<uint32_t> values;
+	for (uint32_t i = 0; i < n; ++i) {
+		keys.push_back((uint64_t(rng.rand() % 977u) << 40) | uint64_t(rng.rand())); // many equal high digits
+		values.push_back(i);
+	}
+	LocalVector<uint32_t> order;
+	for (uint32_t i = 0; i < n; ++i) { order.push_back(i); }
+	std::stable_sort(order.ptr(), order.ptr() + n, [&](uint32_t a, uint32_t b) { return keys[a] < keys[b]; });
+	GaussianSplatting::IndirectDispatchLayout header = {};
+	header.element_count = n;
+	Vector<uint8_t> header_bytes;
+	header_bytes.resize(sizeof(header));
+	memcpy(header_bytes.ptrw(), &header, sizeof(header));
+	RID kb = create_storage_buffer(rd, keys);
+	RID vb = create_storage_buffer(rd, values);
+	RID cb = rd->storage_buffer_create(header_bytes.size(), header_bytes);
+	if (kb.is_valid() && vb.is_valid() && cb.is_valid()) {
+		CHECK(sorter->sort_indirect(kb, vb, cb) == OK);
+		CHECK_FALSE(sorter->get_last_sort_used_block_path());
+		const Vector<uint8_t> sorted_key_bytes = rd->buffer_get_data(kb);
+		const Vector<uint8_t> sorted_value_bytes = rd->buffer_get_data(vb);
+		if (sorted_key_bytes.size() == int64_t(n * sizeof(uint64_t)) && sorted_value_bytes.size() == int64_t(n * sizeof(uint32_t))) {
+			const uint64_t *sorted_keys = reinterpret_cast<const uint64_t *>(sorted_key_bytes.ptr());
+			const uint32_t *sorted_values = reinterpret_cast<const uint32_t *>(sorted_value_bytes.ptr());
+			uint32_t wrong = 0;
+			for (uint32_t i = 0; i < n; ++i) {
+				wrong += (sorted_keys[i] != keys[order[i]] || sorted_values[i] != order[i]) ? 1u : 0u;
+			}
+			CHECK(wrong == 0u);
+		} else {
+			FAIL("readback has the wrong byte count");
+		}
+	} else {
+		FAIL("buffer allocation failed");
+	}
+	const RID owned[] = { kb, vb, cb };
+	for (const RID &rid : owned) {
+		if (rid.is_valid()) { rd->free(rid); }
+	}
+	sorter->shutdown();
+}
+
 } // namespace TestGaussianSplatting

@@ -35,6 +35,7 @@
 #include "core/templates/local_vector.h"
 #include "servers/rendering/rendering_device.h"
 #include "gpu_pass_timing.h"
+#include "gpu_radix_block_sort.h"
 #include "gpu_sorting_constants.h"
 #include <atomic>
 #include <chrono>
@@ -408,6 +409,22 @@ private:
     RID indirect_dispatch_shader;
     RID indirect_dispatch_pipeline;
 
+    // Block path for 64-bit keys (gpu_radix_block_sort.h); invalid pipelines = legacy kernels only.
+    gs_radix_block_sort::Pipelines block_sort;
+    String block_sort_unavailable_reason;
+    bool last_sort_used_block_path = false;
+    struct BlockSortSets {
+        RID clear;
+        RID digit_histogram;
+        RID digit_scan;
+        RID count_even;
+        RID count_odd;
+        RID block_scan;
+        RID scatter_even;
+        RID scatter_odd;
+    };
+    Error _create_block_sort_sets(RenderingDevice *p_rd, RID p_keys, RID p_values, RID p_count, BlockSortSets &r_sets);
+
     // GPU timestamp range covering the most recent sort_indirect_async dispatch.
     // Captured on the device that ran the sort; stays invalid on early-exit paths.
     LastSortGpuTimestamp last_sort_gpu_timestamp;
@@ -475,7 +492,20 @@ public:
         ScopedDeviceLimitsForTesting &operator=(const ScopedDeviceLimitsForTesting &) = delete;
     };
     uint32_t get_effective_workgroup_size_for_testing() const { return workgroup_size; }
+    // Sorts with the legacy kernels while alive (the block path's bit-identity oracle).
+    class ScopedLegacyKernelsForTesting {
+        bool previous;
+    public:
+        ScopedLegacyKernelsForTesting();
+        ~ScopedLegacyKernelsForTesting();
+        ScopedLegacyKernelsForTesting(const ScopedLegacyKernelsForTesting &) = delete;
+        ScopedLegacyKernelsForTesting &operator=(const ScopedLegacyKernelsForTesting &) = delete;
+    };
 #endif
+    // Whether this sorter built the block path, why not, and whether the last indirect sort used it.
+    bool has_block_path() const { return block_sort.is_valid(); }
+    String get_block_path_unavailable_reason() const { return block_sort_unavailable_reason; }
+    bool get_last_sort_used_block_path() const { return last_sort_used_block_path; }
 
     // Static capability probe - check if algorithm is supported without instantiation
     static bool is_supported(RenderingDevice *p_rd);

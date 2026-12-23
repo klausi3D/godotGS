@@ -78,6 +78,9 @@ using GaussianSplatting::PassColors;
 using GaussianSplatting::ScopedGpuMarker;
 using GaussianSplatting::ScopedGpuMarkerEx;
 #include <algorithm>
+#include <initializer_list>
+#include <iterator>
+#include <utility>
 #include <cstdint>
 
 #ifndef VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT
@@ -394,7 +397,25 @@ RadixSort::ScopedDeviceLimitsForTesting::~ScopedDeviceLimitsForTesting() {
     radix_test_shared_memory.store(previous_shared_memory);
     radix_test_count_x.store(previous_count_x);
 }
+
+static std::atomic<bool> radix_test_force_legacy{ false };
+
+RadixSort::ScopedLegacyKernelsForTesting::ScopedLegacyKernelsForTesting() :
+        previous(radix_test_force_legacy.exchange(true)) {
+}
+
+RadixSort::ScopedLegacyKernelsForTesting::~ScopedLegacyKernelsForTesting() {
+    radix_test_force_legacy.store(previous);
+}
 #endif
+
+static bool _radix_force_legacy_kernels() {
+#ifdef TESTS_ENABLED
+    return radix_test_force_legacy.load();
+#else
+    return false;
+#endif
+}
 
 static ComputeCapabilityProbe _probe_radix_compute_capabilities(RenderingDevice *p_rd) {
     ComputeCapabilityProbe probe = _probe_compute_capabilities(p_rd);
@@ -1365,6 +1386,39 @@ RadixSort::~RadixSort() {
 
 void RadixSort::_bind_methods() {
     // Bind methods for GDScript if needed
+}
+
+Error RadixSort::_create_block_sort_sets(RenderingDevice *p_rd, RID p_keys, RID p_values, RID p_count, BlockSortSets &r_sets) {
+    using namespace gs_radix_block_sort;
+    ERR_FAIL_NULL_V(p_rd, ERR_CANT_CREATE);
+    // Buffers: the block path's own digit histogram and offsets (8 x 256 words each); block counts =
+    // histogram_buffer and block offsets = wg_prefix_buffer (256 x blocks words: at most max_elements / 16, below
+    // their legacy size of max_workgroups x radix x passes words at either legacy digit width).
+    auto make = [&](Kernel p_kernel, std::initializer_list<std::pair<int, RID>> p_bindings, RID &r_set) -> bool {
+        Vector<RD::Uniform> uniforms;
+        for (const std::pair<int, RID> &binding : p_bindings) {
+            uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, binding.first, binding.second));
+        }
+        r_set = p_rd->uniform_set_create(uniforms, block_sort.shader[p_kernel], 0);
+        if (!r_set.is_valid()) {
+            return false;
+        }
+        uniform_sets.push_back(r_set);
+        return true;
+    };
+    const bool ok = make(KERNEL_CLEAR, { { 5, block_sort.digit_histogram } }, r_sets.clear) &&
+            make(KERNEL_DIGIT_HISTOGRAM, { { 0, p_count }, { 1, p_keys }, { 5, block_sort.digit_histogram } }, r_sets.digit_histogram) &&
+            make(KERNEL_DIGIT_SCAN, { { 5, block_sort.digit_histogram }, { 6, block_sort.digit_offsets } }, r_sets.digit_scan) &&
+            make(KERNEL_COUNT, { { 0, p_count }, { 1, p_keys }, { 7, histogram_buffer } }, r_sets.count_even) &&
+            make(KERNEL_COUNT, { { 0, p_count }, { 1, temp_keys_buffer }, { 7, histogram_buffer } }, r_sets.count_odd) &&
+            make(KERNEL_BLOCK_SCAN, { { 0, p_count }, { 6, block_sort.digit_offsets }, { 7, histogram_buffer }, { 8, wg_prefix_buffer } }, r_sets.block_scan) &&
+            make(KERNEL_SCATTER, { { 0, p_count }, { 1, p_keys }, { 2, temp_keys_buffer }, { 3, p_values }, { 4, temp_values_buffer }, { 8, wg_prefix_buffer } }, r_sets.scatter_even) &&
+            make(KERNEL_SCATTER, { { 0, p_count }, { 1, temp_keys_buffer }, { 2, p_keys }, { 3, temp_values_buffer }, { 4, p_values }, { 8, wg_prefix_buffer } }, r_sets.scatter_odd);
+    if (!ok) {
+        WARN_PRINT_ONCE("[RadixSort] Block path uniform sets failed; this sort uses the legacy kernels.");
+        return ERR_CANT_CREATE;
+    }
+    return OK;
 }
 
 void RadixSort::_reset_pass_uniform_sets(PassUniformSets &p_sets) {
@@ -2462,6 +2516,26 @@ void main() {
     uniform_sets.clear();
     uniform_owner = nullptr;
 
+    {
+        gs_radix_block_sort::DeviceSupport device;
+        device.workgroup_size_x = probe.workgroup_size_x;
+        device.workgroup_invocations = probe.workgroup_invocations;
+        device.shared_memory_bytes = probe.shared_memory_bytes;
+        device.subgroup_ops = subgroup_ops;
+        device.subgroup_stages = subgroup_stages;
+        device.subgroup_size = command_rd->limit_get(RenderingDevice::LIMIT_SUBGROUP_SIZE);
+        device.subgroup_min_size = command_rd->limit_get(RenderingDevice::LIMIT_SUBGROUP_MIN_SIZE);
+        device.subgroups_allowed = !_subgroup_prefix_forced_off();
+        block_sort_unavailable_reason = gs_radix_block_sort::unsupported_reason(device, use_64bit_keys);
+        if (block_sort_unavailable_reason.is_empty() && block_sort.create(resource_rd) != OK) {
+            block_sort_unavailable_reason = "block kernels failed to build";
+        }
+        if (use_64bit_keys) {
+            GS_LOG_INFO_DEFAULT(block_sort.is_valid() ? String("RadixSort: block path for 64-bit keys")
+                    : vformat("RadixSort: legacy kernels for 64-bit keys (%s)", block_sort_unavailable_reason));
+        }
+    }
+
     GS_LOG_INFO_DEFAULT(vformat("RadixSort initialized for up to %d elements (primary %d-bit radix)",
             max_elements, primary_radix_bits));
     return OK;
@@ -2498,6 +2572,8 @@ void RadixSort::_cleanup_partial_init(RenderingDevice *p_rd) {
     SAFE_FREE(indirect_dispatch_args_buffer);
 
 #undef SAFE_FREE
+
+    block_sort.free(p_rd);
 
     if (indirect_dispatch_pipeline.is_valid()) {
         if (p_rd->compute_pipeline_is_valid(indirect_dispatch_pipeline)) {
@@ -2613,6 +2689,7 @@ void RadixSort::shutdown() {
         indirect_dispatch_args_buffer = RID();
         indirect_dispatch_shader = RID();
         indirect_dispatch_pipeline = RID();
+        block_sort = gs_radix_block_sort::Pipelines();
         resource_device = nullptr;
         resource_device_generation = 0;
         local_rd = nullptr;
@@ -2761,6 +2838,12 @@ uint64_t RadixSort::_sort_indirect_internal(RID keys_buffer, RID values_buffer, 
         }
     }
 
+    // Step 1b: the block path for the 64-bit layout (gpu_radix_block_sort.h), else the legacy kernels.
+    BlockSortSets block_sets;
+    const bool use_block_path = use_indirect_dispatch && block_sort.is_valid() && use_64bit_keys && !_radix_force_legacy_kernels() &&
+            _create_block_sort_sets(resource_rd, keys_buffer, values_buffer, count_buffer, block_sets) == OK;
+    last_sort_used_block_path = use_block_path;
+
 
     // Capture the sort _Begin timestamp before any dispatches so the resolved
     // gpu_overlap_sort_ms covers both the indirect-args prep pass below and
@@ -2786,7 +2869,7 @@ uint64_t RadixSort::_sort_indirect_internal(RID keys_buffer, RID values_buffer, 
                 uint32_t pad0;
                 uint32_t pad1;
                 uint32_t pad2;
-            } dispatch_params = { workgroup_size, 0u, 0u, 0u };
+            } dispatch_params = { use_block_path ? gs_radix_block_sort::kBlockKeys : workgroup_size, 0u, 0u, 0u };
             compute_rd->compute_list_set_push_constant(dispatch_list, &dispatch_params, sizeof(dispatch_params));
             GaussianSplatting::GpuPassTiming::record_dispatch(compute_rd, dispatch_timing_pass, pending_frame_label_serial);
             compute_rd->compute_list_dispatch(dispatch_list, 1, 1, 1);
@@ -2872,6 +2955,40 @@ uint64_t RadixSort::_sort_indirect_internal(RID keys_buffer, RID values_buffer, 
         return true;
     };
 
+    auto record_block_commands = [this, &block_sets, dispatch_args_buffer](RenderingDevice *command_rd, ComputeListID compute_list) -> bool {
+        using namespace gs_radix_block_sort;
+        PushConstants push;
+        push.capacity = max_elements;
+        auto run = [&](Kernel p_kernel, RID p_set, bool p_indirect, uint32_t p_groups, uint32_t p_pass) {
+            command_rd->compute_list_bind_compute_pipeline(compute_list, block_sort.pipeline[p_kernel]);
+            command_rd->compute_list_bind_uniform_set(compute_list, p_set, 0);
+            push.pass = p_pass;
+            command_rd->compute_list_set_push_constant(compute_list, &push, sizeof(push));
+            if (p_indirect) {
+                command_rd->compute_list_dispatch_indirect(compute_list, dispatch_args_buffer, 0);
+            } else {
+                command_rd->compute_list_dispatch(compute_list, p_groups, 1, 1);
+            }
+            command_rd->compute_list_add_barrier(compute_list);
+        };
+        ScopedGpuMarkerEx block_marker(command_rd, "GS_RadixBlockSort64", PassColors::SORTING);
+        GaussianSplatting::GpuPassTiming::record_dispatch(command_rd, dispatch_timing_pass, pending_frame_label_serial);
+        run(KERNEL_CLEAR, block_sets.clear, false, kDigits, 0u);
+        run(KERNEL_DIGIT_HISTOGRAM, block_sets.digit_histogram, true, 0u, 0u);
+        run(KERNEL_DIGIT_SCAN, block_sets.digit_scan, false, kDigits, 0u);
+        for (uint32_t pass = 0; pass < kDigits; ++pass) {
+            const bool from_primary = (pass & 1u) == 0u;
+            run(KERNEL_COUNT, from_primary ? block_sets.count_even : block_sets.count_odd, true, 0u, pass);
+            run(KERNEL_BLOCK_SCAN, block_sets.block_scan, false, kRadix, pass);
+            run(KERNEL_SCATTER, from_primary ? block_sets.scatter_even : block_sets.scatter_odd, true, 0u, pass);
+        }
+        // kDigits is even: the sorted data is back in the caller's buffers (#1544).
+        if (post_sort_recorder) {
+            post_sort_recorder(command_rd, compute_list);
+        }
+        return true;
+    };
+
     uint64_t submit_start = OS::get_singleton()->get_ticks_usec();
 
     ScopedGpuMarkerEx sort_marker(compute_rd, "GS_RadixSort64", PassColors::SORTING);
@@ -2887,7 +3004,7 @@ uint64_t RadixSort::_sort_indirect_internal(RID keys_buffer, RID values_buffer, 
         is_sorting = false;
         return 0;
     }
-    bool commands_ok = record_commands(compute_rd, compute_list);
+    bool commands_ok = use_block_path ? record_block_commands(compute_rd, compute_list) : record_commands(compute_rd, compute_list);
     compute_rd->compute_list_end();
     if (!commands_ok) {
         // Command recording failed (odd-pass invariant violated). The compute
@@ -3832,12 +3949,16 @@ bool BitonicSort::get_allocated_buffer_bytes(uint64_t &r_bytes) const {
 bool RadixSort::get_allocated_buffer_bytes(uint64_t &r_bytes) const {
     r_bytes = 0;
     const RID ids[] = { histogram_buffer, wg_prefix_buffer, bin_counts_buffer, bin_prefix_buffer,
-        temp_keys_buffer, temp_values_buffer, indirect_count_buffer, indirect_dispatch_args_buffer };
+        temp_keys_buffer, temp_values_buffer, indirect_count_buffer, indirect_dispatch_args_buffer,
+        block_sort.digit_histogram, block_sort.digit_offsets };
+    const uint64_t block_digit_bytes = uint64_t(gs_radix_block_sort::kDigits) * gs_radix_block_sort::kRadix * 4u;
     const uint64_t sizes[] = { uint64_t(histogram_stride) * max_num_passes * 4u,
         uint64_t(histogram_stride) * max_num_passes * 4u, uint64_t(max_num_passes) * max_radix_size * 4u,
         uint64_t(max_num_passes) * max_radix_size * 4u, uint64_t(max_elements) * key_stride_bytes,
-        uint64_t(max_elements) * 4u, GaussianSplatting::kIndirectDispatchHeaderSize, GaussianSplatting::kIndirectDispatchHeaderSize };
-    for (uint32_t i = 0; i < 8; ++i) {
+        uint64_t(max_elements) * 4u, GaussianSplatting::kIndirectDispatchHeaderSize, GaussianSplatting::kIndirectDispatchHeaderSize,
+        block_digit_bytes, block_digit_bytes };
+    static_assert(std::size(ids) == std::size(sizes), "RadixSort ledger: one size per buffer");
+    for (uint32_t i = 0; i < std::size(ids); ++i) {
         if (!ids[i].is_valid()) { continue; }
         if (!_device_is_active(resource_device) || resource_device->get_device_instance_id() != resource_device_generation ||
                 !resource_device->buffer_is_valid(ids[i]) || sizes[i] == 0) { r_bytes = 0; return false; }
