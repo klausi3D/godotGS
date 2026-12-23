@@ -225,6 +225,7 @@ jobs:
       # places the binary in bin/, where the resolver below finds it.
       - name: Download binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 10
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build

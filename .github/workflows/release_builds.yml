@@ -1034,12 +1034,14 @@ jobs:
 
       - name: Download Linux editor built by this run
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        timeout-minutes: 10
         with:
           name: godotgs-linux-${{ needs.release_metadata.outputs.channel }}-${{ github.run_number }}
           path: smoke-input/editor
 
       - name: Download Linux export template built by this run
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        timeout-minutes: 10
         with:
           name: godotgs-export-template-linux-${{ needs.release_metadata.outputs.channel }}-${{ github.run_number }}
           path: smoke-input/template

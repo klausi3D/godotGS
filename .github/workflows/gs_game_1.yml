@@ -129,6 +129,7 @@ jobs:
         run: python3 tests/ci/preflight_runner_gpu_environment.py
       - name: Download binary for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 5
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build

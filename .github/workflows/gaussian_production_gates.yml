@@ -226,6 +226,7 @@ jobs:
       # The binary comes from build-linux-editor, never from a compile here.
       - name: Download binary built for this commit
         uses: actions/download-artifact@v4
+        timeout-minutes: 10
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build

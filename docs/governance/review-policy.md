@@ -136,6 +136,15 @@ spots**. Each finding has a severity:
   `pull_request` trigger; the standard fork guard is carried anyway). Retirement path:
   delete the workflow, or restrict `resolve` to protected branches, in a change that
   updates this record.
+  Recorded change (2026-12-23, takes effect with the maintainer's merge of the pull request
+  that adds this record): **the GS-COMBINED-1 editor is built off the GPU runner.** Code of a
+  non-draft pull request from a branch of this repository now also builds on `ci-cpu-1`; before,
+  this gate built it on the GPU runner. The fork guard and the draft exclusion are the same on
+  both jobs. The binary is accepted only from the same commit and run and with a matching
+  SHA-256. A pull-request build uses the object cache that pull requests already wrote
+  (`godotgs-scons-cache`), never the one the world lanes build from
+  (`godotgs-scons-cache-opt`). No check was dropped. Retirement path: move the SCons step back
+  into `gs-combined-1-gpu`, in a change that updates this record.
 
 ## Repository enforcement
 

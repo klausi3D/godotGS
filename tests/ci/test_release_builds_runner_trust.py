@@ -1666,6 +1666,7 @@ class GuardClassificationTests(unittest.TestCase):
 
 GS_COMBINED_WORKFLOW = WORKFLOW_DIR / "gs_combined_1.yml"
 GS_COMBINED_BUILD_JOB = "build-linux-editor"
+GS_COMBINED_BUILD_COMMAND = "python -m SCons $GS_COMBINED_SCONS_ARGS $GS_COMBINED_SCONS_CACHE"
 GS_COMBINED_EXECUTION_JOB = "gs-combined-1-gpu"
 GS_COMBINED_STATUS_JOB = "gs-combined-1"
 GS_COMBINED_TRUSTED_REASON = "gs_combined_requires_trusted_branch"
@@ -1739,9 +1740,19 @@ def gs_combined_gate_violations(
         problems.append("the execution job must not compile: SCons holds the GPU runner")
     if "continue-on-error" in build_text + execution_text:
         problems.append("neither self-hosted job may use continue-on-error")
+    # Flags reach the build one way only: two workflow variables, each defined once and used
+    # once, in a command with nothing after them. SCons takes the last of two equal flags.
+    code = _code_text(lines)
+    if [line.strip() for line in code.splitlines() if "-m SCons" in line] != [GS_COMBINED_BUILD_COMMAND]:
+        problems.append(f"the only SCons command must be exactly {GS_COMBINED_BUILD_COMMAND!r}")
+    for variable in ("GS_COMBINED_SCONS_ARGS", "GS_COMBINED_SCONS_CACHE"):
+        if code.count(variable) != 2 or len(re.findall(rf"^  {variable}: ", code, re.M)) != 1:
+            problems.append(f"{variable} must be defined once, at workflow level, and used once")
+    if "SCONSFLAGS" in code:
+        problems.append("SCONSFLAGS adds flags the contract does not see")
     artifact = "name: godot-linuxbsd-editor-tests-${{ github.sha }}"
     for text, sequence in (
-        (build_text, ("python -m SCons $GS_COMBINED_SCONS_ARGS",
+        (build_text, (GS_COMBINED_BUILD_COMMAND,
                       "linux_gpu_runner.sh stage-binary bin/godot.linuxbsd.editor.x86_64 ",
                       "uses: actions/upload-artifact@", artifact)),
         (execution_text, ("uses: actions/download-artifact@", artifact,
@@ -1790,6 +1801,9 @@ def gs_combined_gate_violations(
         problems.append("status script must receive event data through env, never inline expressions")
     if "continue-on-error" in text:
         problems.append("status job must not use continue-on-error")
+    status_code = _code_text(block)
+    if len(re.findall(r"^      - ", status_code, re.M)) != 1 or re.search(r"^      (?:- |  )if:", status_code, re.M):
+        problems.append("the status job must be one step without a condition: a skipped step passes")
     return problems
 
 
@@ -1907,19 +1921,43 @@ class GsCombinedGateShapeTests(unittest.TestCase):
                     self.assertIn(f"::error::{reason}:", run.stdout)
 
     def test_the_three_optimized_producers_build_the_same_editor(self) -> None:
-        """GC1 measures performance: its flags must not drift from the other producers', and
-        equal arguments are what lets the three share one object cache."""
+        """GC1 measures performance: its compile flags must not drift from the other producers'."""
         arguments = {}
         for name, variable in (("gs_combined_1.yml", "GS_COMBINED_SCONS_ARGS"), ("gs_game_1.yml", "GS_GAME_SCONS_ARGS"),
                                ("beyond_vram_flythrough.yml", "BVW_SCONS_ARGS")):
             found = re.findall(rf'^  {variable}: "([^"]+)"$', (WORKFLOW_DIR / name).read_text(encoding="utf-8"), re.M)
             self.assertEqual(len(found), 1, name)
-            arguments[name] = found[0]
+            arguments[name] = " ".join(arg for arg in found[0].split() if not arg.startswith("cache_"))
         self.assertEqual(len(set(arguments.values())), 1, arguments)
         flags = arguments["gs_combined_1.yml"].split()
         for flag in ("platform=linuxbsd", "target=editor", "optimize=speed_trace", "dev_build=no", "tests=yes",
                      "gs_native_arch=no"):
             self.assertIn(flag, flags)
+
+    def test_a_pull_request_never_writes_the_world_lanes_object_cache(self) -> None:
+        """A wrong object in that cache would end up in a world cache that stays."""
+        import test_production_readiness_enforcement as actions
+
+        found = re.findall(r'^  GS_COMBINED_SCONS_CACHE: "([^"]+)"$', "\n".join(self.lines), re.M)
+        self.assertEqual(len(found), 1)
+
+        def cache(event: str) -> str:
+            return str(actions.evaluate(found[0], {"github.event_name": event}))
+
+        world = set()
+        for name in ("gs_game_1.yml", "beyond_vram_flythrough.yml"):
+            world |= set(re.findall(r"cache_path=(\S+)", (WORKFLOW_DIR / name).read_text(encoding="utf-8")))
+        self.assertEqual(world, {"/opt/actions-runner/godotgs-scons-cache-opt"})
+        self.assertEqual(cache("pull_request"), "cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50")
+        for event in ("schedule", "workflow_dispatch"):
+            self.assertEqual(cache(event), "cache_path=/opt/actions-runner/godotgs-scons-cache-opt cache_limit=15")
+        # The same for every workflow that a pull request can start on a self-hosted runner.
+        for path in sorted(WORKFLOW_DIR.glob("*.yml")):
+            text = path.read_text(encoding="utf-8")
+            if path == GS_COMBINED_WORKFLOW or not re.search(r"^  pull_request:", text, re.M):
+                continue
+            with self.subTest(workflow=path.name):
+                self.assertFalse(world & set(re.findall(r"cache_path=(\S+)", text)))
 
     def test_the_workflow_has_the_guarded_shape(self) -> None:
         self.assertEqual(gs_combined_gate_violations(self.lines, self.policy), [])
@@ -1972,11 +2010,25 @@ class GsCombinedGateShapeTests(unittest.TestCase):
                 "    runs-on: [self-hosted, Linux, X64]\n", "    runs-on: [self-hosted, Linux, X64, gpu]\n"),
             "GPU job compiles again": (
                 'run: bash tests/ci/linux_gpu_runner.sh install-binary "$RUNNER_TEMP/godot-build"',
-                "run: python -m SCons $GS_COMBINED_SCONS_ARGS"),
+                "run: " + GS_COMBINED_BUILD_COMMAND),
             "binary not verified": (
                 'run: bash tests/ci/linux_gpu_runner.sh install-binary "$RUNNER_TEMP/godot-build"',
                 'run: cp "$RUNNER_TEMP"/godot-build/* bin/'),
             "binary not staged with provenance": ("linux_gpu_runner.sh stage-binary bin/", "linux_gpu_runner.sh copy bin/"),
+            "flag appended to the command": (GS_COMBINED_BUILD_COMMAND, GS_COMBINED_BUILD_COMMAND + " optimize=none"),
+            "flags overridden by a job-level env": (
+                "    timeout-minutes: 120\n", "    timeout-minutes: 120\n    env:\n      GS_COMBINED_SCONS_ARGS: optimize=none\n"),
+            "flags added through SCONSFLAGS": (
+                "    timeout-minutes: 120\n", "    timeout-minutes: 120\n    env:\n      SCONSFLAGS: optimize=none\n"),
+            "second build with other flags": (
+                "          " + GS_COMBINED_BUILD_COMMAND + "\n",
+                "          " + GS_COMBINED_BUILD_COMMAND + "\n          python -m SCons optimize=none\n"),
+            "status step skipped on pull requests": (
+                "      - name: Fail closed on the GPU execution result\n",
+                "      - name: Fail closed on the GPU execution result\n        if: github.event_name != 'pull_request'\n"),
+            "status step condition on the first line": (
+                "      - name: Fail closed on the GPU execution result\n",
+                "      - if: github.event_name != 'pull_request'\n        name: Fail closed on the GPU execution result\n"),
             "GPU job does not wait for the build": ("    needs: build-linux-editor\n", ""),
             "build failure tolerated": (
                 "    timeout-minutes: 120\n", "    timeout-minutes: 120\n    continue-on-error: true\n"),
