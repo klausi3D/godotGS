@@ -1,5 +1,11 @@
 var NAVTREEINDEX52 =
 {
+"structGaussianSplatting_1_1TileRenderTargets.html#a973ea48fac0330787e4804da19c90f79":[1,0,9,57,4],
+"structGaussianSplatting_1_1TileRenderTargets.html#a9d8019ede37cf912d8058f8fe55d425d":[0,0,12,58,29],
+"structGaussianSplatting_1_1TileRenderTargets.html#a9d8019ede37cf912d8058f8fe55d425d":[1,0,9,57,29],
+"structGaussianSplatting_1_1TileRenderTargets.html#a9dd1b80e594f8a95dbab9ecec0f70dfa":[0,0,12,58,34],
+"structGaussianSplatting_1_1TileRenderTargets.html#a9dd1b80e594f8a95dbab9ecec0f70dfa":[1,0,9,57,34],
+"structGaussianSplatting_1_1TileRenderTargets.html#aa3057440aedd9e64bd2bac3329ddaf14":[0,0,12,58,22],
 "structGaussianSplatting_1_1TileRenderTargets.html#aa3057440aedd9e64bd2bac3329ddaf14":[1,0,9,57,22],
 "structGaussianSplatting_1_1TileRenderTargets.html#aae799cea269a97c376d9e5984b02005b":[0,0,12,58,17],
 "structGaussianSplatting_1_1TileRenderTargets.html#aae799cea269a97c376d9e5984b02005b":[1,0,9,57,17],
@@ -243,11 +249,5 @@ var NAVTREEINDEX52 =
 "structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#aa95c29de4bf54b7347c4674ecf13c49f":[1,0,9,65,1],
 "structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#ab07088b487bcdd99074dbca21f83d877":[0,0,12,66,0],
 "structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#ab07088b487bcdd99074dbca21f83d877":[1,0,9,65,0],
-"structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#aba1210819cf1bf51fc862c96c5a4ae2a":[0,0,12,66,7],
-"structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#aba1210819cf1bf51fc862c96c5a4ae2a":[1,0,9,65,7],
-"structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#abbe5dc685e433f53975bcceb31785d32":[0,0,12,66,4],
-"structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#abbe5dc685e433f53975bcceb31785d32":[1,0,9,65,4],
-"structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#afdc6ccde2afae14d9bbc2512cff890ce":[0,0,12,66,8],
-"structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#afdc6ccde2afae14d9bbc2512cff890ce":[1,0,9,65,8],
-"structGaussianSplatting_1_1TileSubpixelVisibilityBuffers.html":[0,0,12,67]
+"structGaussianSplatting_1_1TileSubpixelHistoryBuffers.html#aba1210819cf1bf51fc862c96c5a4ae2a":[0,0,12,66,7]
 };

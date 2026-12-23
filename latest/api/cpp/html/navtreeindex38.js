@@ -1,5 +1,11 @@
 var NAVTREEINDEX38 =
 {
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html":[0,0,4,2,0],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html":[1,0,3,2,0],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a00baeab0bd85022d371326bc94b2942f":[0,0,4,2,0,10],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a00baeab0bd85022d371326bc94b2942f":[1,0,3,2,0,10],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a0e45ea33e5c8eb07b4c6853b5c3ec41f":[0,0,4,2,0,22],
+"structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a0e45ea33e5c8eb07b4c6853b5c3ec41f":[1,0,3,2,0,22],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a1d8eb796f08f80a7366cd4c5370a4328":[0,0,4,2,0,28],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a1d8eb796f08f80a7366cd4c5370a4328":[1,0,3,2,0,28],
 "structGaussianRenderFacadeState_1_1ResourceState_1_1HlodPendingCandidate.html#a1e2216a1d35608019e0dc1b69a728833":[0,0,4,2,0,38],
@@ -243,11 +249,5 @@ var NAVTREEINDEX38 =
 "structGaussianRenderFrame_1_1DiagnosticsState.html#a212f46ad39278b0a9fb7d203414e37cf":[0,0,5,5,10],
 "structGaussianRenderFrame_1_1DiagnosticsState.html#a212f46ad39278b0a9fb7d203414e37cf":[1,0,4,5,10],
 "structGaussianRenderFrame_1_1DiagnosticsState.html#a22675ee07a61ce2820573070744fbfb6":[0,0,5,5,15],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#a22675ee07a61ce2820573070744fbfb6":[1,0,4,5,15],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#a237fa79fd85b8523d3a4fb6fd4b909fd":[0,0,5,5,16],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#a237fa79fd85b8523d3a4fb6fd4b909fd":[1,0,4,5,16],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#a25d95ee8550f6097ba48e9a9e25b485c":[0,0,5,5,17],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#a25d95ee8550f6097ba48e9a9e25b485c":[1,0,4,5,17],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#a32a179219ecec7e150719763bac581cf":[0,0,5,5,14],
-"structGaussianRenderFrame_1_1DiagnosticsState.html#a32a179219ecec7e150719763bac581cf":[1,0,4,5,14]
+"structGaussianRenderFrame_1_1DiagnosticsState.html#a22675ee07a61ce2820573070744fbfb6":[1,0,4,5,15]
 };

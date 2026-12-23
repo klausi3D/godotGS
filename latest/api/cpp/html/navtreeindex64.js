@@ -1,5 +1,11 @@
 var NAVTREEINDEX64 =
 {
+"structgs__gsq_1_1PageBuildStats.html#ac442e5a3feb90292b6f1b625ebb8cea1":[0,0,21,5,3],
+"structgs__gsq_1_1PageBuildStats.html#ac442e5a3feb90292b6f1b625ebb8cea1":[1,0,13,5,3],
+"structgs__gsq_1_1PageBuildStats.html#af32348c40a4047194d26f2beb57d2906":[0,0,21,5,1],
+"structgs__gsq_1_1PageBuildStats.html#af32348c40a4047194d26f2beb57d2906":[1,0,13,5,1],
+"structgs__gsq_1_1PageInfo.html":[0,0,21,1],
+"structgs__gsq_1_1PageInfo.html":[1,0,13,1],
 "structgs__gsq_1_1PageInfo.html#a10eb8e8cddadd900706740ea3b82a3b2":[0,0,21,1,1],
 "structgs__gsq_1_1PageInfo.html#a10eb8e8cddadd900706740ea3b82a3b2":[1,0,13,1,1],
 "structgs__gsq_1_1PageInfo.html#a166ae2dd97751a68a6dba8b1b14757e3":[0,0,21,1,17],
@@ -243,11 +249,5 @@ var NAVTREEINDEX64 =
 "structgs__hlod_1_1OfflineJobScope.html#a077c64d8b18fe8da788681e926e6189d":[0,0,22,8,2],
 "structgs__hlod_1_1OfflineJobScope.html#a077c64d8b18fe8da788681e926e6189d":[1,0,14,8,2],
 "structgs__hlod_1_1OfflineJobScope.html#a5cbae9e5eea0c71b8ebb12aa7fa348a8":[0,0,22,8,0],
-"structgs__hlod_1_1OfflineJobScope.html#a5cbae9e5eea0c71b8ebb12aa7fa348a8":[1,0,14,8,0],
-"structgs__hlod_1_1OfflineJobScope.html#acb2ff70a4b6a71c04fa6a4123a6e7f64":[0,0,22,8,1],
-"structgs__hlod_1_1OfflineJobScope.html#acb2ff70a4b6a71c04fa6a4123a6e7f64":[1,0,14,8,1],
-"structgs__hlod_1_1QualityBandResult.html":[0,0,22,27],
-"structgs__hlod_1_1QualityBandResult.html":[1,0,14,27],
-"structgs__hlod_1_1QualityBandResult.html#a03b8bf753d9e69abbaef66fc4bedb2b7":[0,0,22,27,0],
-"structgs__hlod_1_1QualityBandResult.html#a03b8bf753d9e69abbaef66fc4bedb2b7":[1,0,14,27,0]
+"structgs__hlod_1_1OfflineJobScope.html#a5cbae9e5eea0c71b8ebb12aa7fa348a8":[1,0,14,8,0]
 };

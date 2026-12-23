@@ -1,5 +1,11 @@
 var NAVTREEINDEX46 =
 {
+"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a376bc7301cf9707900de9a219ba862f0":[1,0,9,13,15],
+"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a3addbdd87cb84162f5dde9dddbb966fe":[0,0,12,14,9],
+"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a3addbdd87cb84162f5dde9dddbb966fe":[1,0,9,13,9],
+"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a67a212649dce066879048498c7db67c5":[0,0,12,14,7],
+"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a67a212649dce066879048498c7db67c5":[1,0,9,13,7],
+"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a763b0f56e0753779c200cb61c6fd3ba4":[0,0,12,14,5],
 "structGaussianSplatting_1_1GaussianSplatLODConfig.html#a763b0f56e0753779c200cb61c6fd3ba4":[1,0,9,13,5],
 "structGaussianSplatting_1_1GaussianSplatLODConfig.html#a7d69aed6e384678349b94219761c1b9e":[0,0,12,14,2],
 "structGaussianSplatting_1_1GaussianSplatLODConfig.html#a7d69aed6e384678349b94219761c1b9e":[1,0,9,13,2],
@@ -243,11 +249,5 @@ var NAVTREEINDEX46 =
 "structGaussianSplatting_1_1HlodLevelRecordSample.html#a0f12e80eff698ab5fd6b0497c8047625":[1,0,9,32,0],
 "structGaussianSplatting_1_1HlodLevelRecordSample.html#a2cbc678caeb49338bcd7010a2eced5f3":[0,0,12,33,1],
 "structGaussianSplatting_1_1HlodLevelRecordSample.html#a2cbc678caeb49338bcd7010a2eced5f3":[1,0,9,32,1],
-"structGaussianSplatting_1_1HlodLevelRecordSample.html#a50cc8596bf63823e5d78a99f2bd19e7e":[0,0,12,33,2],
-"structGaussianSplatting_1_1HlodLevelRecordSample.html#a50cc8596bf63823e5d78a99f2bd19e7e":[1,0,9,32,2],
-"structGaussianSplatting_1_1HlodLevelRecordSample.html#acfd9cffb402600319cf0c78e3a5dcb2b":[0,0,12,33,3],
-"structGaussianSplatting_1_1HlodLevelRecordSample.html#acfd9cffb402600319cf0c78e3a5dcb2b":[1,0,9,32,3],
-"structGaussianSplatting_1_1IndirectDispatchLayout.html":[0,0,12,38],
-"structGaussianSplatting_1_1IndirectDispatchLayout.html":[1,0,9,37],
-"structGaussianSplatting_1_1IndirectDispatchLayout.html#a5aeb579b25e9357c3eec1e614921d76e":[0,0,12,38,2]
+"structGaussianSplatting_1_1HlodLevelRecordSample.html#a50cc8596bf63823e5d78a99f2bd19e7e":[0,0,12,33,2]
 };

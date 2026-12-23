@@ -172,6 +172,8 @@ Functions</h2></td></tr>
 <tr class="memitem:a6b9116ec1f2f1e04608a34431089d53e" id="r_a6b9116ec1f2f1e04608a34431089d53e"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6b9116ec1f2f1e04608a34431089d53e">recognize_funded_world_demand</a> (<a class="el" href="structgs__hlod__bundle_1_1OverlapWorldNeed.html">OverlapWorldNeed</a> &amp;r_tracked, double p_demand, double p_objects, uint32_t p_physical, uint32_t p_admitted, uint32_t p_target)</td></tr>
 <tr class="memitem:a7d68317dfb04ed48f83abfde4442dfb4" id="r_a7d68317dfb04ed48f83abfde4442dfb4"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7d68317dfb04ed48f83abfde4442dfb4">streamed_world_record_request</a> (<a class="el" href="structgs__hlod__bundle_1_1OverlapWorldNeed.html">OverlapWorldNeed</a> &amp;r_tracked, double p_demand, double p_objects, uint32_t p_physical, uint32_t p_admitted, uint32_t p_target)</td></tr>
 <tr class="memitem:a15a6c4c205b320df8da4a170a2dc8eee" id="r_a15a6c4c205b320df8da4a170a2dc8eee"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a15a6c4c205b320df8da4a170a2dc8eee">world_demand_overlap_growth</a> (uint32_t p_records)</td></tr>
+<tr class="memitem:a8ac07d18a0ce099265bf321b934e9fe6" id="r_a8ac07d18a0ce099265bf321b934e9fe6"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8ac07d18a0ce099265bf321b934e9fe6">world_overlap_target</a> (uint32_t p_growth)</td></tr>
+<tr class="memitem:ad90ff6937f73549f2fb9c8638710c44e" id="r_ad90ff6937f73549f2fb9c8638710c44e"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad90ff6937f73549f2fb9c8638710c44e">view_overlap_limit</a> (uint32_t p_target, uint64_t p_pixels, uint32_t p_cap)</td></tr>
 <tr class="memitem:ad92628d7c9d827f39f255edf27f3328b" id="r_ad92628d7c9d827f39f255edf27f3328b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad92628d7c9d827f39f255edf27f3328b">admits_before</a> (const <a class="el" href="structgs__hlod__bundle_1_1ObjectDemand.html">ObjectDemand</a> &amp;p_a, const <a class="el" href="structgs__hlod__bundle_1_1ObjectDemand.html">ObjectDemand</a> &amp;p_b)</td></tr>
 <tr class="memitem:a050885f762c72dc642f28e6d3e032984" id="r_a050885f762c72dc642f28e6d3e032984"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a050885f762c72dc642f28e6d3e032984">admit_objects</a> (const <a class="el" href="structgs__hlod__bundle_1_1ObjectDemand.html">ObjectDemand</a> *p_demands, uint32_t p_count, const <a class="el" href="structgs__hlod__bundle_1_1ObjectShare.html">ObjectShare</a> &amp;p_share, <a class="el" href="structgs__hlod__bundle_1_1Admission.html">Admission</a> &amp;r_admission)</td></tr>
 <tr class="memitem:ae72f22de6f4e32708849f9e6f4aa7879" id="r_ae72f22de6f4e32708849f9e6f4aa7879"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae72f22de6f4e32708849f9e6f4aa7879">world_view_caps</a> (uint32_t p_leaf_count, int p_max_splats, uint64_t p_view_cap, bool p_streaming, uint64_t p_stream_records, double p_records, const <a class="el" href="structgs__hlod__bundle_1_1Admission.html">Admission</a> &amp;p_admission, uint64_t &amp;r_splat_budget, double &amp;r_record_budget)</td></tr>
@@ -1414,6 +1416,40 @@ template&lt;typename Upload, typename Commit, typename Discard, typename Teardow
 
 </div>
 </div>
+<a id="ad90ff6937f73549f2fb9c8638710c44e" name="ad90ff6937f73549f2fb9c8638710c44e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad90ff6937f73549f2fb9c8638710c44e">&#9670;&#160;</a></span>view_overlap_limit()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_bundle::view_overlap_limit </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_target</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_pixels</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_cap</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a461196fc677f4afb6399acc8052ef838" name="a461196fc677f4afb6399acc8052ef838"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a461196fc677f4afb6399acc8052ef838">&#9670;&#160;</a></span>visible_chunk_capacity() <span class="overload">[1/2]</span></h2>
 
@@ -1788,6 +1824,31 @@ template&lt;typename Fits&gt; </div>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">const Fits &amp;</td>          <td class="paramname"><span class="paramname"><em>p_fits</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a8ac07d18a0ce099265bf321b934e9fe6" name="a8ac07d18a0ce099265bf321b934e9fe6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8ac07d18a0ce099265bf321b934e9fe6">&#9670;&#160;</a></span>world_overlap_target()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_bundle::world_overlap_target </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_growth</em></span></td><td>)</td>
+          <td></td>
         </tr>
       </table>
   </td>

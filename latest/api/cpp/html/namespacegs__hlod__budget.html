@@ -145,6 +145,8 @@ Functions</h2></td></tr>
 <tr class="memitem:a0c4fdb519ae825118f87dafbef956804" id="r_a0c4fdb519ae825118f87dafbef956804"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0c4fdb519ae825118f87dafbef956804">max_splats_refusal_reason</a> (<a class="el" href="#ace37f5f1e383f565ef446975cc9b783b">MaxSplatsRefusal</a> p_refusal)</td></tr>
 <tr class="memitem:aefb8ed81a0bb63cf3540e5b5db574961" id="r_aefb8ed81a0bb63cf3540e5b5db574961"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aefb8ed81a0bb63cf3540e5b5db574961">overlap_storage_bytes</a> (uint64_t p_records, const <a class="el" href="structgs__hlod__budget_1_1OverlapSort.html">OverlapSort</a> &amp;p_sort)</td></tr>
 <tr class="memitem:ad93f5dc4696956b35d5f160a8e141adc" id="r_ad93f5dc4696956b35d5f160a8e141adc"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad93f5dc4696956b35d5f160a8e141adc">overlap_bytes_per_record</a> (const <a class="el" href="structgs__hlod__budget_1_1OverlapSort.html">OverlapSort</a> &amp;p_sort)</td></tr>
+<tr class="memitem:a44522a2442f34af447a177c6567f689f" id="r_a44522a2442f34af447a177c6567f689f"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a44522a2442f34af447a177c6567f689f">overlap_records_within</a> (uint64_t p_bytes, const <a class="el" href="structgs__hlod__budget_1_1OverlapSort.html">OverlapSort</a> &amp;p_sort)</td></tr>
+<tr class="memitem:a9ba2412963fc2324a006cb407cbacf42" id="r_a9ba2412963fc2324a006cb407cbacf42"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9ba2412963fc2324a006cb407cbacf42">overlap_cap_records</a> (uint64_t p_g, const <a class="el" href="structgs__hlod__budget_1_1OverlapSort.html">OverlapSort</a> &amp;p_sort)</td></tr>
 <tr class="memitem:a9dda2e5ee4d2e83d4a01bdba3b11bea9" id="r_a9dda2e5ee4d2e83d4a01bdba3b11bea9"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9dda2e5ee4d2e83d4a01bdba3b11bea9">sat_add</a> (uint64_t p_a, uint64_t p_b)</td></tr>
 <tr class="memitem:aad33d5274d8d31064896bd5173c487fe" id="r_aad33d5274d8d31064896bd5173c487fe"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aad33d5274d8d31064896bd5173c487fe">sat_mul</a> (uint64_t p_a, uint64_t p_b)</td></tr>
 <tr class="memitem:a0becb27f2b0b16298ff023c7ff326cba" id="r_a0becb27f2b0b16298ff023c7ff326cba"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0becb27f2b0b16298ff023c7ff326cba">budget_source_name</a> (<a class="el" href="#a9effa6aa770fcb4a23fc1ebb41432211">BudgetSource</a> p_source)</td></tr>
@@ -827,6 +829,64 @@ template&lt;typename Fits&gt; </div>
           <td>(</td>
           <td class="paramtype">const <a class="el" href="structgs__hlod__budget_1_1OverlapSort.html">OverlapSort</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_sort</em></span></td><td>)</td>
           <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a9ba2412963fc2324a006cb407cbacf42" name="a9ba2412963fc2324a006cb407cbacf42"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9ba2412963fc2324a006cb407cbacf42">&#9670;&#160;</a></span>overlap_cap_records()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_budget::overlap_cap_records </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_g</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__budget_1_1OverlapSort.html">OverlapSort</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_sort</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a44522a2442f34af447a177c6567f689f" name="a44522a2442f34af447a177c6567f689f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a44522a2442f34af447a177c6567f689f">&#9670;&#160;</a></span>overlap_records_within()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t gs_hlod_budget::overlap_records_within </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_bytes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__budget_1_1OverlapSort.html">OverlapSort</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_sort</em></span>&#160;)</td>
         </tr>
       </table>
   </td>

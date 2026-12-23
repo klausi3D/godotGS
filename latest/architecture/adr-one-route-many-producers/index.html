@@ -7717,6 +7717,32 @@ no owner decision.</p>
     world's overlap storage grows at most to <code>R_F</code>; a larger request is bounded and counted
     (<code>hlod_overlap_rf_bound_frames</code>), and the next admission of the same world prices the measured
     demand (P-m6).
+    - A streamed view's cut refines up to a record limit (<code>gs_hlod_bundle::view_overlap_limit</code>): the target the pool is
+      priced with, from the <code>max_splats</code> of now, times the view's pixels over 1920 x 1080, never below the target and never
+      above the 25 % of <code>G</code> that <code>R_F</code> may take. Nothing a view drew before enters it. It is linear on purpose, without a
+      tuned exponent: at 4K it is about twice the need measured with 1M splats (8.9M of 16.9M records), and the selector
+      uses 80 % of it.
+    - A cut that lacks records asks for its need, at most the limit. The storage grows to the whole limit and the objects
+      where that fits (measured at 4K with 1M splats and six objects: 18.5M to 20.4M records, 494 to 545 MiB), else to
+      the need with the slack that fits, else to the need. A resident
+      pair of blended levels that was refused asks for the whole limit only, because the selector names no need for it.
+      <code>R_F</code> follows such a request only while a pool priced with the rest of <code>W</code> holds the splat reserve.
+    - So a view shows the same after any other view, size or <code>max_splats</code> as in a fresh renderer, <strong>wherever the whole limit
+      fits the budget</strong>. Where it does not, what a view draws depends on what the storage already holds, in both directions:
+      - A view can keep more than a fresh one gets. Measured at 2560 x 1440, the budget lowered to 601 MiB under an unchanged
+        pool: 748,293 splats, fresh 533,474.
+      - <strong>Known gap:</strong> a storage that has to grow again. The new one is allocated beside the old one, so what an earlier view took
+        counts. 1440p first and then 4K under one budget needs 254 + 545 MiB, a fresh 4K view 131 + 545. With about 676 to
+        799 MiB free the used view gets the need with slack instead, and stays coarser than a fresh one if its cut needs
+        more. Derived from the measured sizes, not measured itself.
+      - <strong>Known gap:</strong> the budget is lowered so far that the pool is rebuilt smaller. The storage never shrinks and leaves less for
+        the pages, so a view above 1920 x 1080 ends coarser than a fresh one until the world is loaded again (2560 x 1440 at
+        500 MiB: 382,237 splats, fresh 533,474; at 420 MiB: 52,736, fresh 256,057). At 1920 x 1080 the limit is the target, and
+        the lowered view was never coarser than the fresh one.
+    - Without a limit (a target from the seed's floor, <code>max_splats</code> below about 699,000) the storage grows by halves until no pair
+      is refused, within the same 25 %.
+    - The pool does not give way to the storage yet, although it may hold far more pages than the view uses: at 4K a budget
+      of 1.5 GiB still leaves 99,042 of 846,423 splats, with 131 of 4,739 pages in use.
   - <code>F</code> prices the sort, the scratch, the bundle capacity and the overlap seed at the splat reserve
     <code>K_res</code> (<code>gs_hlod_bundle::splat_reserve</code>), not at <code>max_splats</code> (K-m3). The 48 B/px view estimate
     (<code>gs_hlod_budget::VIEW_BYTES_PER_PIXEL_ESTIMATE</code>) is checked against the route ledger's measured

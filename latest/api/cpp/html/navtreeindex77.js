@@ -1,5 +1,11 @@
 var NAVTREEINDEX77 =
 {
+"structspz_1_1PackedGaussians.html#a8c9ce9873098b664bbfe26f170eb324d":[0,0,64,3,10],
+"structspz_1_1PackedGaussians.html#a8c9ce9873098b664bbfe26f170eb324d":[1,0,45,3,10],
+"structspz_1_1PackedGaussians.html#abe31b4b4ae1f889ba89078d3468e9e52":[0,0,64,3,8],
+"structspz_1_1PackedGaussians.html#abe31b4b4ae1f889ba89078d3468e9e52":[1,0,45,3,8],
+"structspz_1_1PackedGaussians.html#abfdd10f52eb226ec82876de7fa149565":[0,0,64,3,14],
+"structspz_1_1PackedGaussians.html#abfdd10f52eb226ec82876de7fa149565":[1,0,45,3,14],
 "structspz_1_1PackedGaussians.html#ac81ee57371653323b254f001845db109":[0,0,64,3,0],
 "structspz_1_1PackedGaussians.html#ac81ee57371653323b254f001845db109":[1,0,45,3,0],
 "structspz_1_1PackedGaussians.html#ad15564a585bcba6906693036fca8cfa2":[0,0,64,3,15],

@@ -1,5 +1,11 @@
 var NAVTREEINDEX55 =
 {
+"structGaussianStreamingTypes_1_1SchedulerState.html#a714d81ad6da2dcc14523e8193be8ca43":[1,0,10,8,0],
+"structGaussianStreamingTypes_1_1SchedulerState.html#a71a495a93a73aca4b9b55b4f32b2cae4":[0,0,14,8,27],
+"structGaussianStreamingTypes_1_1SchedulerState.html#a71a495a93a73aca4b9b55b4f32b2cae4":[1,0,10,8,27],
+"structGaussianStreamingTypes_1_1SchedulerState.html#a7421ceeda0cee63bb72b860f63a2d971":[0,0,14,8,20],
+"structGaussianStreamingTypes_1_1SchedulerState.html#a7421ceeda0cee63bb72b860f63a2d971":[1,0,10,8,20],
+"structGaussianStreamingTypes_1_1SchedulerState.html#a744781fe9942083e04fabb1e8746d582":[0,0,14,8,16],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a744781fe9942083e04fabb1e8746d582":[1,0,10,8,16],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a74eca47ec98be8e2ffbd15fd559ed45e":[0,0,14,8,37],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a74eca47ec98be8e2ffbd15fd559ed45e":[1,0,10,8,37],
@@ -243,11 +249,5 @@ var NAVTREEINDEX55 =
 "structHlodLevelRecordStatsGPU.html":[1,0,159],
 "structHlodLevelRecordStatsGPU.html#a5a01c1dffc1004b2a526351bad2c92c0":[1,0,159,1],
 "structHlodLevelRecordStatsGPU.html#a9290f8912dda5b87b0d772f059fa1424":[1,0,159,0],
-"structHlodNodeStreamer_1_1Buffers.html":[1,0,160,1],
-"structHlodNodeStreamer_1_1Buffers.html#a039e288d22272e0817c48d0a7a8bab71":[1,0,160,1,4],
-"structHlodNodeStreamer_1_1Buffers.html#a0e59dc1ad4a3c8bd7f84dbc4faa6376e":[1,0,160,1,2],
-"structHlodNodeStreamer_1_1Buffers.html#a4067f22458f19b15205b7c83db3dff4c":[1,0,160,1,3],
-"structHlodNodeStreamer_1_1Buffers.html#a74d63b30142bdc2eafe391fe4b3c8ac4":[1,0,160,1,6],
-"structHlodNodeStreamer_1_1Buffers.html#ab801110ba8117726301fc220c350e28b":[1,0,160,1,0],
-"structHlodNodeStreamer_1_1Buffers.html#ac1687ce68996755e68576268d8af9225":[1,0,160,1,5]
+"structHlodNodeStreamer_1_1Buffers.html":[1,0,160,1]
 };

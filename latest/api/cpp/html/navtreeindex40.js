@@ -1,5 +1,11 @@
 var NAVTREEINDEX40 =
 {
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#ab665525a413171ffe643b864bd387b5f":[0,0,6,2,72],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#ab665525a413171ffe643b864bd387b5f":[1,0,5,2,72],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#ab6e8fe5f3899408d6429abe663e50e45":[0,0,6,2,64],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#ab6e8fe5f3899408d6429abe663e50e45":[1,0,5,2,64],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#ab842f346a93c3c0c9f3b9b2c31922416":[0,0,6,2,51],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#ab842f346a93c3c0c9f3b9b2c31922416":[1,0,5,2,51],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#abe1d24ab3136ba611b4034d394c9a482":[0,0,6,2,77],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#abe1d24ab3136ba611b4034d394c9a482":[1,0,5,2,77],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#abfb3438d941e638ccf7f84c8fd3acff6":[0,0,6,2,22],
@@ -243,11 +249,5 @@ var NAVTREEINDEX40 =
 "structGaussianRenderPipeline_1_1RasterStageOutput.html#aa46f8400c921d1613dc1f824ab416bc1":[0,0,7,9,5],
 "structGaussianRenderPipeline_1_1RasterStageOutput.html#aa46f8400c921d1613dc1f824ab416bc1":[1,0,6,9,5],
 "structGaussianRenderPipeline_1_1RasterStageOutput.html#abf4485c3e8b3b016fb9447ceb1e97962":[0,0,7,9,8],
-"structGaussianRenderPipeline_1_1RasterStageOutput.html#abf4485c3e8b3b016fb9447ceb1e97962":[1,0,6,9,8],
-"structGaussianRenderPipeline_1_1RasterStageOutput.html#ace77d05c6c8957f1cfff587f272ea9a1":[0,0,7,9,4],
-"structGaussianRenderPipeline_1_1RasterStageOutput.html#ace77d05c6c8957f1cfff587f272ea9a1":[1,0,6,9,4],
-"structGaussianRenderPipeline_1_1RenderFramePlan.html":[0,0,7,12],
-"structGaussianRenderPipeline_1_1RenderFramePlan.html":[1,0,6,12],
-"structGaussianRenderPipeline_1_1RenderFramePlan.html#a11fae2374f5029e508c7337a54cef213":[0,0,7,12,6],
-"structGaussianRenderPipeline_1_1RenderFramePlan.html#a11fae2374f5029e508c7337a54cef213":[1,0,6,12,6]
+"structGaussianRenderPipeline_1_1RasterStageOutput.html#abf4485c3e8b3b016fb9447ceb1e97962":[1,0,6,9,8]
 };

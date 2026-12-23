@@ -41,6 +41,8 @@ var hlod__budget__classes_8h =
     [ "gs_hlod_budget::next_view_extent", "namespacegs__hlod__budget.html#a2f6732665b60e3691f8647ae3f63022b", null ],
     [ "gs_hlod_budget::object_admission_refusal_reason", "namespacegs__hlod__budget.html#a89537781159cf31e1229cba4db8789ce", null ],
     [ "gs_hlod_budget::overlap_bytes_per_record", "namespacegs__hlod__budget.html#ad93f5dc4696956b35d5f160a8e141adc", null ],
+    [ "gs_hlod_budget::overlap_cap_records", "namespacegs__hlod__budget.html#a9ba2412963fc2324a006cb407cbacf42", null ],
+    [ "gs_hlod_budget::overlap_records_within", "namespacegs__hlod__budget.html#a44522a2442f34af447a177c6567f689f", null ],
     [ "gs_hlod_budget::overlap_storage_bytes", "namespacegs__hlod__budget.html#aefb8ed81a0bb63cf3540e5b5db574961", null ],
     [ "gs_hlod_budget::pool_bound_moves", "namespacegs__hlod__budget.html#a2c5e917b15557481b8f68f0e4e6909d4", null ],
     [ "gs_hlod_budget::quantize_view_extent", "namespacegs__hlod__budget.html#a35b0bebd033523efb9c8792d99044aa4", null ],

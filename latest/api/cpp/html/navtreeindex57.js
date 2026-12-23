@@ -1,5 +1,11 @@
 var NAVTREEINDEX57 =
 {
+"structNodeResidency_1_1Config.html#af1470558d533db89ef9796071de7ff95":[1,0,196,1,7],
+"structNodeResidency_1_1EditedLeaf.html":[1,0,196,6],
+"structNodeResidency_1_1EditedLeaf.html#a186602a823dbc9e9f7c93b8b7606e1b6":[1,0,196,6,0],
+"structNodeResidency_1_1EditedLeaf.html#afdcea851e52698be0103e488e99fb657":[1,0,196,6,1],
+"structNodeResidency_1_1EvictionEvent.html":[1,0,196,5],
+"structNodeResidency_1_1EvictionEvent.html#ab774356ebbc066ac1c4741c25292ccc0":[1,0,196,5,0],
 "structNodeResidency_1_1EvictionEvent.html#ac98e404f4b2c3281a142adc7f337a54d":[1,0,196,5,1],
 "structNodeResidency_1_1EvictionEvent.html#ad92340ab5c175b8ff8b3f00962aa2e2e":[1,0,196,5,2],
 "structNodeResidency_1_1EvictionEvent.html#af64d8d4a59c0c4837880f23d6709a147":[1,0,196,5,3],
@@ -243,11 +249,5 @@ var NAVTREEINDEX57 =
 "structPayloadPageStore_1_1Identity.html#a360a419d2c6c23ca2eddb78f246fc7c8":[1,0,209,2,1],
 "structPayloadPageStore_1_1Identity.html#a8979c18284bbe5a20c5704490cd967b0":[1,0,209,2,2],
 "structPayloadPageStore_1_1Identity.html#aacdd699c0bdf8fadf4a6c581a170b4a6":[1,0,209,2,3],
-"structPayloadPageStore_1_1Identity.html#aafc4387263da3e1781daf5ede56edca4":[1,0,209,2,0],
-"structPayloadPageStore_1_1PageDescriptor.html":[1,0,209,1],
-"structPayloadPageStore_1_1PageDescriptor.html#a1a5155f9b7312e4590c45abee85525c3":[1,0,209,1,1],
-"structPayloadPageStore_1_1PageDescriptor.html#a1c6a05e34cffcc6c30e495ad1c342ce9":[1,0,209,1,7],
-"structPayloadPageStore_1_1PageDescriptor.html#a323050412c55c2e441557d9e1096e07e":[1,0,209,1,6],
-"structPayloadPageStore_1_1PageDescriptor.html#a4e2430077a031b7d01b5c83143a54f8a":[1,0,209,1,5],
-"structPayloadPageStore_1_1PageDescriptor.html#a5c53f55cc009ec35e23cc176f77508aa":[1,0,209,1,9]
+"structPayloadPageStore_1_1Identity.html#aafc4387263da3e1781daf5ede56edca4":[1,0,209,2,0]
 };

@@ -1,5 +1,9 @@
 var NAVTREEINDEX32 =
 {
+"structDeviceVramLedger_1_1Snapshot.html":[1,0,80,1],
+"structDeviceVramLedger_1_1Snapshot.html#a1d0ab41acc56786e79842909b1413bfd":[1,0,80,1,1],
+"structDeviceVramLedger_1_1Snapshot.html#a33fbe7814fa383ff79bd05c94ec36272":[1,0,80,1,3],
+"structDeviceVramLedger_1_1Snapshot.html#a383d03a7edf0544f0edf1d2f9fd42bdc":[1,0,80,1,7],
 "structDeviceVramLedger_1_1Snapshot.html#a39b4249fd9a029f8fc4dfd3b9690d728":[1,0,80,1,6],
 "structDeviceVramLedger_1_1Snapshot.html#a43fe00455e0b24e1c131bf91c4b6a935":[1,0,80,1,11],
 "structDeviceVramLedger_1_1Snapshot.html#a536ad61d9cf668422aaf4b1fa29da1f9":[1,0,80,1,10],
@@ -245,9 +249,5 @@ var NAVTREEINDEX32 =
 "structGPUSortingConfig.html#ad77471b29008b00c193b978940580995":[1,0,144,2],
 "structGPUSortingConfig.html#ae362ed2e45fb7ce997f5de6a6434b15a":[1,0,144,24],
 "structGPUSortingConfig.html#ae6a2a4d5a0536ed49c73ffc1899f2347":[1,0,144,16],
-"structGPUSortingConfig.html#aece60116f9c7c9eea963f3e99a14b8c4":[1,0,144,34],
-"structGPUSortingConfig.html#aeda733932fa3ed3f2949af6665a2ff27":[1,0,144,35],
-"structGPUSortingConfig.html#af2258dd8d0b9a8bb4f14e557a8f0da65":[1,0,144,15],
-"structGPUSortingConfig.html#af7783b3f1d2f076c5b1a38255b2b25df":[1,0,144,14],
-"structGPUSortingConfig.html#aff4d7b15ff6da1bab8bd4f8575f0509d":[1,0,144,17]
+"structGPUSortingConfig.html#aece60116f9c7c9eea963f3e99a14b8c4":[1,0,144,34]
 };

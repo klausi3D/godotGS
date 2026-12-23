@@ -311,6 +311,7 @@ var structGaussianRenderFacadeState_1_1ResourceState =
     [ "hlod_world_overlap_refinement_limit", "structGaussianRenderFacadeState_1_1ResourceState.html#a028b765718505b57cfcf6517e7559906", null ],
     [ "hlod_world_overlap_seed_records", "structGaussianRenderFacadeState_1_1ResourceState.html#a7eabe86548f46df779e555f8a8ebbe0a", null ],
     [ "hlod_world_overlap_target_records", "structGaussianRenderFacadeState_1_1ResourceState.html#a6d0047c23373397d33099c6c326a4b0c", null ],
+    [ "hlod_world_overlap_wish_records", "structGaussianRenderFacadeState_1_1ResourceState.html#aea378a609fac10e35980bca92d17275c", null ],
     [ "hlod_world_producer_dropped_frames", "structGaussianRenderFacadeState_1_1ResourceState.html#ac283a8f1c16f897d4bddf96235afef57", null ],
     [ "hlod_world_producer_reason", "structGaussianRenderFacadeState_1_1ResourceState.html#aea38c4bb9308aaf3d8277f3a3fc78fe0", null ],
     [ "hlod_world_producer_warned_reason", "structGaussianRenderFacadeState_1_1ResourceState.html#a15f8b479a7c488eaf1b42c91c0c9c8ce", null ],

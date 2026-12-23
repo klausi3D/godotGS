@@ -1,5 +1,11 @@
 var NAVTREEINDEX61 =
 {
+"structStreamingChunkBakeRecord.html#a2f4791aa289a3e5370c67e261f638e52":[1,0,286,0],
+"structStreamingChunkBakeRecord.html#a31b06a47b8b4133925b87b80dc995daa":[1,0,286,2],
+"structStreamingChunkBakeRecord.html#a65636ed7ebc6e6102437abd8b1d4a357":[1,0,286,4],
+"structStreamingChunkBakeRecord.html#a94f84f328cd9dfee330c3c964f1d6b6b":[1,0,286,3],
+"structStreamingChunkBakeRecord.html#ab58cbca42c151f6587952465b6231031":[1,0,286,1],
+"structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html":[1,0,287,0],
 "structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html#a279cf6d52aad4b85991b69ef450c5b0f":[1,0,287,0,2],
 "structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html#a2a48aa81dc1aff14d8374d57e5f70f84":[1,0,287,0,3],
 "structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html#a32932d7b28f669a3def486416e2f7c0b":[1,0,287,0,0],
@@ -243,11 +249,5 @@ var NAVTREEINDEX61 =
 "structTileAdaptiveController_1_1AdaptiveState.html#a6f183d3d0e1d39339d2e652dc7e4579c":[1,0,294,0,0],
 "structTileAdaptiveController_1_1AdaptiveState.html#ab3efc832409eb3e7ae4d402bec85aa71":[1,0,294,0,2],
 "structTileAdaptiveController_1_1AdaptiveState.html#aca2155aa05f1ed964d303610fceb4eed":[1,0,294,0,3],
-"structTileAdaptiveController_1_1AdaptiveState.html#adbdf7bd9ef78959876b8d158adb825e4":[1,0,294,0,1],
-"structTileAdaptiveController_1_1AdaptiveState.html#af0dc97cd31ff71bd8bc844ee13831c39":[1,0,294,0,5],
-"structTileAdaptiveController_1_1AdaptiveState.html#afdce61c57ea4f5fa21aa46c0fa5c2a54":[1,0,294,0,6],
-"structTileAsyncReadback.html":[1,0,295],
-"structTileAsyncReadback.html#a1f5213174c911bec48664695a749b53b":[1,0,295,5],
-"structTileAsyncReadback.html#a694308746fea8deda62b685ae73f3127":[1,0,295,6],
-"structTileAsyncReadback.html#a71d06731a57e8a87f0eefdfeee650bb5":[1,0,295,3]
+"structTileAdaptiveController_1_1AdaptiveState.html#adbdf7bd9ef78959876b8d158adb825e4":[1,0,294,0,1]
 };
