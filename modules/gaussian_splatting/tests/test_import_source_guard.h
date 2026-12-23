@@ -3,6 +3,7 @@
 #include "test_macros.h"
 
 #include "../core/gaussian_data.h"
+#include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_world.h"
 #include "../io/gaussian_import_source_guard.h"
 #include "../core/gaussian_splat_scene_director.h"
@@ -363,17 +364,64 @@ TEST_CASE("[GaussianSplatting][WorldIO] import source guard: a reimport takes th
 		FAIL("the file does not load again");
 		return;
 	}
+	const PackedStringArray paths = { file.path, file.path }; // twice, as a reimport with dependencies can list it
 	for (const bool changed_by_user : { false, true }) {
 		for (const bool reloaded : { false, true }) {
 			file.world->set_edited(changed_by_user);
-			gs_import_source_guard::before_reimport(file.path);
+			gs_import_source_guard::before_reload(paths);
 			if (reloaded) { file.world->copy_from(imported_again); } // Resource::reload_from_file(), which takes res:// paths only
 			CHECK_MESSAGE(file.world->is_edited() == reloaded, "the reload marks the resource; without one nothing does");
-			gs_import_source_guard::after_reimport(file.path);
+			gs_import_source_guard::after_reload(paths);
 			CHECK_MESSAGE(file.world->is_edited() == (changed_by_user && !reloaded), "changed ", changed_by_user, ", reloaded ", reloaded);
 		}
 	}
 	file.world->set_path(String());
+}
+
+// Stands in for EditorNode::_resources_changed(), which is connected before the editor plugin. A null `on_disk` is a file that
+// does not load: Resource::reload_from_file() then returns without copying.
+struct EditorReload {
+	static inline Ref<GaussianSplatAsset> asset, on_disk;
+	static inline int calls = 0;
+	static void run(const PackedStringArray &) {
+		++calls;
+		if (on_disk.is_valid()) { asset->copy_from(on_disk); }
+	}
+};
+
+TEST_CASE("[GaussianSplatting][WorldIO] import source guard: a changed file that does not load leaves the user's change marked for the next save, one that loads replaces it") {
+	const auto metadata = [](const char *p_by) {
+		Dictionary out;
+		out["changed_by"] = p_by;
+		return out;
+	};
+	const String path = "res://godotgs_not_imported.tres"; // only a name in the resource cache; no file is written
+	Ref<GaussianSplatAsset> on_disk;
+	on_disk.instantiate();
+	on_disk->set_import_metadata(metadata("another tool"));
+	EditorReload::asset.instantiate();
+	EditorReload::asset->set_path(path, true);
+	Ref<RefCounted> file_system;
+	file_system.instantiate();
+	file_system->add_user_signal(MethodInfo("resources_reload", PropertyInfo(Variant::PACKED_STRING_ARRAY, "resources")));
+	file_system->connect("resources_reload", callable_mp_static(&EditorReload::run));
+	gs_import_source_guard::connect_first(*file_system, "resources_reload", callable_mp_static(&gs_import_source_guard::before_reload));
+	file_system->connect("resources_reload", callable_mp_static(&gs_import_source_guard::after_reload));
+	for (const bool changed_by_user : { false, true }) {
+		for (const bool loads : { false, true }) {
+			EditorReload::asset->set_import_metadata(metadata("the user"));
+			EditorReload::asset->set_edited(changed_by_user);
+			EditorReload::on_disk = loads ? on_disk : Ref<GaussianSplatAsset>();
+			EditorReload::calls = 0;
+			file_system->emit_signal("resources_reload", PackedStringArray({ path }));
+			CHECK_MESSAGE(EditorReload::calls == 1, "the editor's own handler still runs, once");
+			CHECK_MESSAGE(EditorReload::asset->is_edited() == (changed_by_user && !loads), "changed ", changed_by_user, ", loads ", loads);
+			CHECK_MESSAGE(String(EditorReload::asset->get_import_metadata()["changed_by"]) == String(loads ? "another tool" : "the user"), "changed ", changed_by_user, ", loads ", loads);
+		}
+	}
+	EditorReload::asset->set_path(String());
+	EditorReload::asset.unref();
+	EditorReload::on_disk.unref();
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] import source guard: a node marks an imported world for a change, not for its own checks and loads") {

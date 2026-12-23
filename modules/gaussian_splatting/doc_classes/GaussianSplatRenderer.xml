@@ -15,7 +15,7 @@
 				Initializes the GPU rendering pipeline, creating shader programs, compute pipelines, and GPU buffers. Must be called before the first render frame.
 			</description>
 		</method>
-		<method name="set_gaussian_data">
+		<method name="set_gaussian_data" deprecated="Use [GaussianSplatNode3D] ([member GaussianSplatNode3D.splat_asset] or [method GaussianSplatNode3D.set_splat_data]) or [GaussianSplatWorld3D] instead. Handing data to the renderer directly will be removed in a later release; the first use logs one warning. [member GaussianSplatWorld.gaussian_data] is not affected.">
 			<return type="int" enum="Error" />
 			<param index="0" name="data" type="GaussianData" />
 			<description>
@@ -1047,7 +1047,7 @@
 		</method>
 	</methods>
 	<members>
-		<member name="gaussian_data" type="GaussianData" setter="set_gaussian_data" getter="get_gaussian_data">
+		<member name="gaussian_data" type="GaussianData" setter="set_gaussian_data" getter="get_gaussian_data" deprecated="Use [GaussianSplatNode3D] ([member GaussianSplatNode3D.splat_asset] or [method GaussianSplatNode3D.set_splat_data]) or [GaussianSplatWorld3D] instead. Handing data to the renderer directly will be removed in a later release; the first use logs one warning. [member GaussianSplatWorld.gaussian_data] is not affected.">
 			The GaussianData resource to render. Assigning a new resource triggers GPU buffer reallocation.
 		</member>
 		<member name="painterly_material" type="PainterlyMaterial" setter="set_painterly_material" getter="get_painterly_material" deprecated="Has no effect: the screen-space painterly pass was removed and per-splat stylisation is not ported yet. While painterly is enabled the renderer refuses it with [code]painterly_pending_per_splat_stylisation[/code] (render stats [code]painterly_refusal_reason[/code] and [code]painterly_refused_frames[/code]) and draws the world and the objects without the effect. Kept settable so that existing scenes load.">

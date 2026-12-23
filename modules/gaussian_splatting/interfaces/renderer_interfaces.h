@@ -52,9 +52,8 @@ public:
 	/// Initialize GPU resources. Must be called before rendering.
 	virtual void initialize() = 0;
 
-	/// Bind GaussianData directly through the resident direct-data path.
-	/// Low-level API, not the canonical scene path.
-	virtual Error set_gaussian_data(const Ref<GaussianData> &p_data) = 0;
+	/// Bind the payload of a submission. Internal: called while a world submission is applied, restored or cleared.
+	virtual Error apply_submission_payload(const Ref<GaussianData> &p_data) = 0;
 
 	/// Get the current resident direct-data binding.
 	virtual Ref<GaussianData> get_gaussian_data() const = 0;
@@ -226,16 +225,13 @@ public:
  *   - IRendererDebug     for overlays, stats, diagnostics
  *   - IRendererPipeline  for render_for_view / get_final_texture
  *
- * Direct `set_gaussian_data()` binding is the low-level resident direct-data
- * path used by tests, tools, editor preview, and internal runtime plumbing.
- * Production scene code usually reaches the renderer through nodes, world
- * submissions, and the scene director instead.
+ * Scene code reaches the renderer through nodes, world submissions and the
+ * scene director. `apply_submission_payload()` is internal plumbing.
  *
  * ## Usage
  * @code
  * IRenderer *renderer = get_renderer();
  * renderer->initialize();
- * renderer->set_gaussian_data(my_data); // low-level resident direct-data binding
  * renderer->set_camera_transform(camera_xform);
  * @endcode
  */
