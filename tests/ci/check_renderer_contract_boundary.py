@@ -531,7 +531,7 @@ def check_no_boundary_call_under_lock(source_text: str) -> list[str]:
                 f"    #611: this is the lock-order inversion itself -- the render "
                 f"thread needs world_mutex inside the *_for_renderer builders, so the "
                 f"dispatch stalls for its full timeout and the operation is then "
-                f"dropped (set_max_splats) or rejected (set_gaussian_data).\n"
+                f"dropped (set_max_splats) or rejected (apply_submission_payload).\n"
                 f"    Fix: if the result is discarded, queue it on "
                 f"DeferredRendererWork (declared before the lock). If the result "
                 f"gates a decision, restructure into arbitrate-under-lock -> "
@@ -693,6 +693,10 @@ def run_self_test() -> int:
     expect(
         "the derived set reproduces every method the hand list transcribed",
         historical_hand_list.issubset(set(DISPATCHING_METHODS)),
+    )
+    expect(
+        "the derived set has the renamed payload setter and its deprecated wrapper",
+        {"apply_submission_payload", "set_gaussian_data"}.issubset(set(DISPATCHING_METHODS)),
     )
     expect(
         "the derived set adds force_sort_for_view, which the hand list missed",

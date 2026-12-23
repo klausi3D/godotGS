@@ -6143,6 +6143,83 @@ TEST_CASE("[GaussianSplatting][Pipeline] Streaming system set_chunk_payload_sour
 }
 
 // ---------------------------------------------------------------------------
+// Deprecated direct access: GaussianSplatRenderer.set_gaussian_data / gaussian_data
+// ---------------------------------------------------------------------------
+
+struct DirectDataDeprecationCapture {
+	ErrorHandlerList handler;
+	Vector<String> warnings;
+
+	static void record(void *p_userdata, const char *, const char *, int, const char *p_error, const char *p_message, bool, ErrorHandlerType p_type) {
+		const String text = String::utf8(p_error) + String::utf8(p_message);
+		if (p_type == ERR_HANDLER_WARNING && text.contains("GaussianSplatRenderer.set_gaussian_data()")) {
+			static_cast<DirectDataDeprecationCapture *>(p_userdata)->warnings.push_back(text);
+		}
+	}
+	DirectDataDeprecationCapture() {
+		handler.errfunc = record;
+		handler.userdata = this;
+		add_error_handler(&handler);
+	}
+	~DirectDataDeprecationCapture() { remove_error_handler(&handler); }
+};
+
+TEST_CASE("[GaussianSplatting][Config] Direct renderer data access from scripts warns once; a world submission never does") {
+	LocalVector<Gaussian> gaussians;
+	fill_gaussians(gaussians, 16);
+	Ref<::GaussianData> data;
+	data.instantiate();
+	data->set_gaussians(gaussians);
+	Ref<GaussianSplatRenderer> renderer;
+	renderer.instantiate();
+	if (renderer.is_null()) {
+		FAIL("a GaussianSplatRenderer could not be created");
+		return;
+	}
+
+	GaussianSplatRenderer::test_reset_gaussian_data_deprecation_warning();
+	{
+		DirectDataDeprecationCapture capture;
+		// The resource a world shows keeps its method of the same name.
+		Ref<GaussianSplatWorld> world;
+		world.instantiate();
+		world->call("set_gaussian_data", data);
+		CHECK(world->get_gaussian_data() == data);
+
+		// Without a RenderingDevice the upload fails; the payload path runs either way.
+		GaussianSplatRenderer::WorldSubmissionContract contract;
+		contract.gaussian_data = data;
+		renderer->apply_world_submission_contract(contract);
+		renderer->restore_world_submission_runtime_state(renderer->snapshot_world_submission_runtime_state());
+		renderer->clear_world_submission_contract();
+		CHECK(renderer->apply_submission_payload(Ref<::GaussianData>()) == OK);
+		CHECK(capture.warnings.is_empty());
+	}
+	{
+		DirectDataDeprecationCapture capture;
+		renderer->call("set_gaussian_data", data);
+		CHECK(renderer->get_gaussian_data() == data);
+		renderer->set("gaussian_data", Variant());
+		CHECK(renderer->get_gaussian_data().is_null());
+		renderer->call("set_gaussian_data", data);
+		CHECK(capture.warnings.size() == 1);
+		if (capture.warnings.size() == 1) {
+			const String text = capture.warnings[0];
+			CHECK(text.contains("GaussianSplatRenderer.gaussian_data"));
+			CHECK(text.contains("GaussianSplatNode3D"));
+			CHECK(text.contains("GaussianSplatWorld3D"));
+		}
+	}
+	GaussianSplatRenderer::test_reset_gaussian_data_deprecation_warning();
+	{
+		// The property alone warns too.
+		DirectDataDeprecationCapture capture;
+		renderer->set("gaussian_data", data);
+		CHECK(capture.warnings.size() == 1);
+	}
+}
+
+// ---------------------------------------------------------------------------
 // Render-thread dispatch: argument order of pre-bound callables
 // ---------------------------------------------------------------------------
 

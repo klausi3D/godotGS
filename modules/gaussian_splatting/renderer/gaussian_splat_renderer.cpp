@@ -1611,9 +1611,8 @@ GaussianSplatRenderer::FrameBackendPlan GaussianSplatRenderer::build_frame_backe
 	const bool any_world_submission = world_submission_active || director_has_submission;
 	plan.has_active_world_submission = any_world_submission;
 
-	// Direct-data callers (`set_gaussian_data()` on a standalone renderer
-	// without any SceneDirector / world submission, e.g. tests, tools,
-	// editor preview) have no instance to populate
+	// Direct-data callers (the deprecated `set_gaussian_data()` on a standalone
+	// renderer without any SceneDirector / world submission) have no instance to populate
 	// `instance_pipeline_instance_cache`. Under the default streaming route
 	// policy the streaming backend would then run with an empty instance
 	// cache and emit zero splats — the fallback bootstrap instance that

@@ -1109,7 +1109,7 @@ bool GaussianSplatSceneDirector::_apply_world_submission_contract_unlocked(
 	//                          contract still returns OK -> true -> the caller
 	//                          COMMITS and the max_splats change is silently
 	//                          dropped (renderer/render_quality_orchestrator.cpp).
-	//   set_gaussian_data   -> returns ERR_BUSY on dispatch timeout, so the
+	//   apply_submission_payload -> returns ERR_BUSY on dispatch timeout, so the
 	//                          contract returns non-OK -> false -> the caller
 	//                          ROLLS BACK and REJECTS the submission
 	//                          (renderer/render_data_orchestrator.cpp).
