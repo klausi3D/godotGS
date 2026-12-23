@@ -26,6 +26,9 @@ const FORMATS := {
 	"res://v4_to_v4.gsplatworld": 1,
 }
 
+# Assets that belong to the project itself: the editor saves a change into them.
+const OWN: Array[String] = ["res://own.res", "res://own.tres"]
+
 
 class ErrorLog extends Logger:
 	var lines: PackedStringArray = []
@@ -48,11 +51,13 @@ var _errors := ErrorLog.new()
 var _checks := 0
 var _bytes := {}
 var _reimported: PackedStringArray = []
+var _reloaded: PackedStringArray = []
 
 
 func _enter_tree() -> void:
 	OS.add_logger(_errors)
 	EditorInterface.get_resource_filesystem().resources_reimported.connect(func(paths: PackedStringArray) -> void: _reimported.append_array(paths))
+	EditorInterface.get_resource_filesystem().resources_reload.connect(func(paths: PackedStringArray) -> void: _reloaded.append_array(paths))
 	get_tree().create_timer(WATCHDOG_SEC).timeout.connect(func() -> void:
 		print("%s FAIL the editor scenario did not finish within %d s" % [MARK, int(WATCHDOG_SEC)])
 		get_tree().quit(1))
@@ -143,6 +148,58 @@ func _store(path: String, bytes: PackedByteArray) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_buffer(bytes)
 	file.close()
+
+
+func _asset(changed_by: String) -> GaussianSplatAsset:
+	var asset := GaussianSplatAsset.new()
+	asset.set("import/metadata", {"changed_by": changed_by})
+	return asset
+
+
+func _changed_by(asset: Resource) -> String:
+	return "" if asset == null else str(asset.get("import/metadata").get("changed_by", ""))
+
+
+# Another program writes p_bytes, and the editor looks at its files again, as it does when its window gets the focus back.
+func _change_on_disk(path: String, bytes: PackedByteArray) -> void:
+	OS.delay_msec(1100) # the file system compares whole seconds
+	_store(path, bytes)
+	_reloaded.clear()
+	var file_system := EditorInterface.get_resource_filesystem()
+	file_system.scan_sources()
+	while path not in _reloaded or file_system.is_scanning():
+		await _wait(1)
+	await _wait(5)
+
+
+# The user changes an asset that is not imported, then its file changes on disk. If the new file loads, it replaces the change.
+# If not, nothing was reloaded, and the next scene save has to write what the user changed.
+func _own_files() -> void:
+	for path in OWN:
+		_check(ResourceSaver.save(_asset("nobody"), path) == OK, "%s is saved" % path)
+		EditorInterface.get_resource_filesystem().update_file(path)
+		var asset: GaussianSplatAsset = load(path)
+		var temporary := "user://from_another_tool." + path.get_extension()
+		ResourceSaver.save(_asset("another tool"), temporary)
+		var valid := _read(temporary)
+		DirAccess.remove_absolute(temporary)
+
+		asset.set("import/metadata", {"changed_by": "the user"})
+		await _change_on_disk(path, valid)
+		_check(_changed_by(asset) == "another tool", "%s: a file that loads replaces the change (%s)" % [path, _changed_by(asset)])
+		var stamp := FileAccess.get_modified_time(path)
+		OS.delay_msec(1100)
+		EditorInterface.save_scene()
+		await _wait(5)
+		_check(FileAccess.get_modified_time(path) == stamp and _read(path) == valid, "%s: the scene save does not write an asset that was only reloaded" % path)
+
+		asset.set("import/metadata", {"changed_by": "the user"})
+		await _change_on_disk(path, "not a resource".to_utf8_buffer())
+		_check(_changed_by(asset) == "the user", "%s: a file that does not load leaves the change in memory (%s)" % [path, _changed_by(asset)])
+		EditorInterface.save_scene()
+		await _wait(5)
+		var saved := _changed_by(ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE))
+		_check(saved == "the user", "%s: the scene save writes the user's change after a reload that failed (%s, %d bytes)" % [path, saved, _read(path).size()])
 
 
 func _write(path: String, bytes: PackedByteArray) -> void:
@@ -283,6 +340,7 @@ func _run() -> void:
 	_write(broken, intact)
 	await _import([broken], file_system.reimport_files.bind(PackedStringArray([broken])))
 	await _save("after the reimport works again")
+	await _own_files()
 
 	for path in FILES:
 		var error := ResourceSaver.save(load(path), path)

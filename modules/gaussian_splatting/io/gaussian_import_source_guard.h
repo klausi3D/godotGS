@@ -7,7 +7,7 @@
 // The editor saves every cached resource that is marked as edited to its own path (EditorNode::_save_external_resources()),
 // and for an imported resource that path is the SOURCE file. Two things made that destroy a world:
 //   - a reimport marks the loaded resource as edited: Resource::reload_from_file() copies the new state through
-//     Object::set(). GaussianEditorPlugin takes that mark back (before_reimport(), after_reimport(), after_reload()).
+//     Object::set(). GaussianEditorPlugin takes that mark back (before_reload(), after_reload()).
 //   - when GaussianSplatWorld's own saver fails, as it must for a V4 paged world, which has no splats in memory,
 //     ResourceSaver tries the next one. The engine's binary saver accepts the same extension and wrote an empty world.
 // The engine's text and binary savers do the same to a .tres or .res of any world: GaussianData does not store its splats as
@@ -32,12 +32,14 @@ bool protects(const Ref<Resource> &p_resource, const String &p_path);
 bool loses_splats(const Ref<Resource> &p_resource, const String &p_path);
 
 #ifdef TOOLS_ENABLED
-// Around a reimport: a reload marks the resource as edited, and that is not a change of the user. A reimport that failed
-// reloads nothing; the resource then keeps the mark it had. Main thread.
-void before_reimport(const String &p_path);
-void after_reimport(const String &p_path);
-// After the editor reloaded a file that is not imported.
-void after_reload(const String &p_path);
+// Around everything the editor reloads, after an import or because a file changed on disk: a reload marks the resource as
+// edited, and that is not a change of the user. A reload that failed copies nothing; the resource then keeps the mark it had,
+// or the next scene save would skip what the user changed. Main thread.
+void before_reload(const PackedStringArray &p_paths);
+void after_reload(const PackedStringArray &p_paths);
+// Connects p_callable so that it is called before everything that is connected already. EditorNode reloads in its handler of
+// `resources_reload`, and no signal announces that one.
+void connect_first(Object *p_object, const StringName &p_signal, const Callable &p_callable);
 #endif
 
 } // namespace gs_import_source_guard
