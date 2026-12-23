@@ -135,6 +135,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a2cd7349a37d4d0d1ba69730711352b9a" id="r_a2cd7349a37d4d0d1ba69730711352b9a"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structgs__hlod__runtime_1_1TransitionGroup.html">TransitionGroup</a> &amp;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2cd7349a37d4d0d1ba69730711352b9a">demand_transition</a> (uint32_t p_index) const</td></tr>
 <tr class="memitem:a85030f5726849fb0eb90181d149960c3" id="r_a85030f5726849fb0eb90181d149960c3"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a85030f5726849fb0eb90181d149960c3">partial_frontier_count</a> () const</td></tr>
 <tr class="memitem:a53e6e8f7d8eef22a15c0958cde191bd1" id="r_a53e6e8f7d8eef22a15c0958cde191bd1"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a53e6e8f7d8eef22a15c0958cde191bd1">partial_frontier_node</a> (uint32_t p_index) const</td></tr>
+<tr class="memitem:a4dd3871e2e988480f7505f1cf240c4cd" id="r_a4dd3871e2e988480f7505f1cf240c4cd"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4dd3871e2e988480f7505f1cf240c4cd">booked_count</a> () const</td></tr>
+<tr class="memitem:a9dda30a6370574896fcbc0cdf0d58c42" id="r_a9dda30a6370574896fcbc0cdf0d58c42"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9dda30a6370574896fcbc0cdf0d58c42">booked_node</a> (uint32_t p_index) const</td></tr>
 <tr class="memitem:adfa14203c9acb0ded29c6f77b103ac30" id="r_adfa14203c9acb0ded29c6f77b103ac30"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__hlod__runtime_1_1CutHistory_1_1Result.html">Result</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adfa14203c9acb0ded29c6f77b103ac30">select</a> (const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;p_data, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">CutRequest</a> &amp;p_request, <a class="el" href="classgs__hlod__runtime_1_1SharedPagePlan.html">SharedPagePlan</a> *p_plan=nullptr)</td></tr>
 <tr class="memitem:ae0eacb84d18fce6b73f836eae287ced3" id="r_ae0eacb84d18fce6b73f836eae287ced3"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae0eacb84d18fce6b73f836eae287ced3">selected_node</a> (uint32_t p_index) const</td></tr>
 <tr class="memitem:afc8ef8521db11457ec43cb71452018c2" id="r_afc8ef8521db11457ec43cb71452018c2"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afc8ef8521db11457ec43cb71452018c2">selected_fade</a> (uint32_t p_index) const</td></tr>
@@ -239,6 +241,56 @@ Static Public Member Functions</h2></td></tr>
           <td> const</td>
         </tr>
       </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a4dd3871e2e988480f7505f1cf240c4cd" name="a4dd3871e2e988480f7505f1cf240c4cd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4dd3871e2e988480f7505f1cf240c4cd">&#9670;&#160;</a></span>booked_count()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_runtime::CutHistory::booked_count </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a9dda30a6370574896fcbc0cdf0d58c42" name="a9dda30a6370574896fcbc0cdf0d58c42"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9dda30a6370574896fcbc0cdf0d58c42">&#9670;&#160;</a></span>booked_node()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint32_t gs_hlod_runtime::CutHistory::booked_node </td>
+          <td>(</td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_index</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
 </div><div class="memdoc">
 
 </div>

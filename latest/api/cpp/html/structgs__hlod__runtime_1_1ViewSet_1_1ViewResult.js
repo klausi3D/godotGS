@@ -1,5 +1,6 @@
 var structgs__hlod__runtime_1_1ViewSet_1_1ViewResult =
 [
+    [ "booked_count", "structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html#a2081490e41b8a07c46bdbdbd7b21988a", null ],
     [ "budget_bound", "structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html#ad49a8fadd8f5a2826b1b542ecf3fd456", null ],
     [ "desired_count", "structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html#abc9888acc7e63e9f6f8f36ecef5047e6", null ],
     [ "desired_truncated", "structgs__hlod__runtime_1_1ViewSet_1_1ViewResult.html#aeb907966671329e52469b784d5aadccf", null ],

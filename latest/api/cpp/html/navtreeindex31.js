@@ -1,5 +1,9 @@
 var NAVTREEINDEX31 =
 {
+"structAssetMetadata.html#ab74eef54455d3758252e7817211ba7d6":[1,0,53,2],
+"structAssetMetadata.html#afa6ce90958297613c30fc4a0c02d3dcb":[1,0,53,4],
+"structAttachmentValidationInfo.html":[1,0,55],
+"structAttachmentValidationInfo.html#a0910c15e1e8d99ece719a5712f950a4e":[1,0,55,2],
 "structAttachmentValidationInfo.html#a4f22f0fd76e8209182fb8808382c8689":[1,0,55,1],
 "structAttachmentValidationInfo.html#a538facd340fc17047f2a1ff779d74c54":[1,0,55,0],
 "structAutoTreeSource_1_1Stats.html":[1,0,56,0],
@@ -245,9 +249,5 @@ var NAVTREEINDEX31 =
 "structFrustumCullParamsGPU.html#a9e5918e7197e1e703476f9f5a0ec6449":[1,0,83,3],
 "structFrustumCullParamsGPU.html#ab67b2e396121ad4d8dba471a74b1f77c":[1,0,83,14],
 "structFrustumCullParamsGPU.html#ab87388d26c656bc6ed54b9e27499aea2":[1,0,83,2],
-"structFrustumCullParamsGPU.html#ac050bed4877827b3ea275c5d6a17d314":[1,0,83,1],
-"structFrustumCullParamsGPU.html#ac56640b8b151b5784dfd91ec37c611f4":[1,0,83,13],
-"structFrustumCullParamsGPU.html#acc5729c24dd9e8f59141f6e280566cd3":[1,0,83,12],
-"structFrustumCullParamsGPU.html#acfc68aef0c9a6d4ce9bbb754a0464033":[1,0,83,8],
-"structFrustumCullParamsGPU.html#adf653a22e5fa3a4325437837a436180b":[1,0,83,9]
+"structFrustumCullParamsGPU.html#ac050bed4877827b3ea275c5d6a17d314":[1,0,83,1]
 };

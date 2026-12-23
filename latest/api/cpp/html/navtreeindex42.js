@@ -1,5 +1,9 @@
 var NAVTREEINDEX42 =
 {
+"structGaussianRenderState_1_1StreamingState.html#a517fa19bbca1c3e9f11eec3beb1b2ef1":[1,0,7,3,10],
+"structGaussianRenderState_1_1StreamingState.html#a55809126a5c7cc344bddaa9f9ec67f3b":[0,0,9,3,9],
+"structGaussianRenderState_1_1StreamingState.html#a55809126a5c7cc344bddaa9f9ec67f3b":[1,0,7,3,9],
+"structGaussianRenderState_1_1StreamingState.html#a6131e524ebe8e038d563e67cda5c739e":[0,0,9,3,3],
 "structGaussianRenderState_1_1StreamingState.html#a6131e524ebe8e038d563e67cda5c739e":[1,0,7,3,3],
 "structGaussianRenderState_1_1StreamingState.html#a6ada1e38e3b2cc5155058ac5e5ff5b32":[0,0,9,3,2],
 "structGaussianRenderState_1_1StreamingState.html#a6ada1e38e3b2cc5155058ac5e5ff5b32":[1,0,7,3,2],
@@ -245,9 +249,5 @@ var NAVTREEINDEX42 =
 "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a670094a73109c9eca0d918e8f8857ec4":[1,0,117,1,14],
 "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a6bfc3b3db14924b0bf002facffce0465":[1,0,117,1,13],
 "structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a6ccdadab9b370e3bde7ec41daa3650e1":[1,0,117,1,21],
-"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a78fc1a6165a8f9e5209b8b7b77df3903":[1,0,117,1,9],
-"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a82a73660310b69f9591a904cec93e37f":[1,0,117,1,12],
-"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a913e0ff6c2448a3b1c7567ac955c2632":[1,0,117,1,4],
-"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#aac38dc5593061e252227553a6cc21371":[1,0,117,1,11],
-"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#aad8d4e641b6b1cb7c4cc024b2615ce78":[1,0,117,1,3]
+"structGaussianSplatPerformanceOverlay_1_1ReportInputs.html#a78fc1a6165a8f9e5209b8b7b77df3903":[1,0,117,1,9]
 };

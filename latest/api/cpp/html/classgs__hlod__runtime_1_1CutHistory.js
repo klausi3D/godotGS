@@ -26,6 +26,8 @@ var classgs__hlod__runtime_1_1CutHistory =
       [ "BOOTSTRAP_INFEASIBLE", "classgs__hlod__runtime_1_1CutHistory.html#a4a237ae21eeecf3f5a72bf474936b044a471326e6dea7901dc72143cb4cf547f4", null ]
     ] ],
     [ "allocated_bytes", "classgs__hlod__runtime_1_1CutHistory.html#a329f364c2559dd5ec9f747251a397cf2", null ],
+    [ "booked_count", "classgs__hlod__runtime_1_1CutHistory.html#a4dd3871e2e988480f7505f1cf240c4cd", null ],
+    [ "booked_node", "classgs__hlod__runtime_1_1CutHistory.html#a9dda30a6370574896fcbc0cdf0d58c42", null ],
     [ "demand_count", "classgs__hlod__runtime_1_1CutHistory.html#a1d368a172d18c8a53aeecf141ba0b674", null ],
     [ "demand_node", "classgs__hlod__runtime_1_1CutHistory.html#aa39c00838d5d720381c27a80f01e4350", null ],
     [ "demand_transition", "classgs__hlod__runtime_1_1CutHistory.html#a2cd7349a37d4d0d1ba69730711352b9a", null ],
