@@ -9,6 +9,10 @@
 #endif
 
 #include "scene/3d/node_3d.h"
+#include "scene/resources/atlas_texture.h"
+#include "scene/resources/material.h"
+#include "scene/resources/mesh.h"
+#include "scene/resources/placeholder_textures.h"
 
 // Splats without a file inside a scene or resource (#1795). The editor half is a step of the runtime scenario
 // "Imported Splat Sources Survive Scene Save".
@@ -133,6 +137,54 @@ TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: bundling stores an inst
 	const gs_embedded_splats::Search bundled = gs_embedded_splats::find(outer, ResourceSaver::FLAG_BUNDLE_RESOURCES);
 	CHECK((bundled.places.size() == 1 && bundled.places[0].where == "node 'Harbour', instanced scene" && bundled.places[0].splats == 8u));
 	inner->set_path(String());
+}
+
+TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: resources inside textures, mesh surfaces and signal arguments are searched") {
+	const auto found_at = [](Node3D *p_root) {
+		Ref<PackedScene> scene;
+		scene.instantiate();
+		CHECK(scene->pack(p_root) == OK);
+		memdelete(p_root);
+		const gs_embedded_splats::Search search = gs_embedded_splats::find(scene);
+		return search.places.size() == 1 && search.places[0].splats == 8u ? search.places[0].where : vformat("%d places", search.places.size());
+	};
+	const auto root_named = [](const char *p_name) {
+		Node3D *root = memnew(Node3D);
+		root->set_name(p_name);
+		return root;
+	};
+	const Ref<GaussianSplatWorld> world = ImportedWorld::build(0.0f);
+	{
+		Ref<PlaceholderTexture2D> inner;
+		inner.instantiate();
+		inner->set_meta("world", world);
+		Ref<AtlasTexture> atlas;
+		atlas.instantiate();
+		atlas->set_atlas(inner);
+		Node3D *root = root_named("Picture");
+		root->set_meta("texture", atlas);
+		CHECK(found_at(root) == String("node 'Picture', property 'metadata/texture'"));
+	}
+	{
+		Ref<StandardMaterial3D> material;
+		material.instantiate();
+		material->set_meta("world", world);
+		Array arrays;
+		arrays.resize(Mesh::ARRAY_MAX);
+		arrays[Mesh::ARRAY_VERTEX] = PackedVector3Array({ Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 1, 0) });
+		Ref<ArrayMesh> mesh;
+		mesh.instantiate();
+		mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays);
+		mesh->surface_set_material(0, material);
+		Node3D *root = root_named("Quay");
+		root->set_meta("mesh", mesh);
+		CHECK(found_at(root) == String("node 'Quay', property 'metadata/mesh'"));
+	}
+	{
+		Node3D *root = root_named("Caller");
+		root->connect("ready", Callable(root, "set_meta").bind("world", world), Object::CONNECT_PERSIST);
+		CHECK(found_at(root) == String("signal 'ready'"));
+	}
 }
 
 TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: the search ends on cycles, on deep nesting and on large arrays") {

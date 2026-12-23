@@ -28,7 +28,7 @@ struct Walker {
 	bool bundle = false;
 	// Where the search is in the saved resource. Written out for a hit only: formatting every property took longer than the rest.
 	Ref<SceneState> main_scene;
-	int main_node = 0;
+	int main_node = 0; // -1: a signal connection, main_property is its signal
 	int main_node_property = 0; // -1: the scene that the node instances
 	String main_property;
 
@@ -36,6 +36,7 @@ struct Walker {
 		if (main_scene.is_null()) {
 			return main_property.is_empty() ? String("the resource itself") : vformat("property '%s'", main_property);
 		}
+		if (main_node < 0) { return vformat("signal '%s'", main_property); }
 		const String path = String(main_scene->get_node_path(main_node));
 		const String node = path == "." ? String(main_scene->get_node_name(main_node)) : path.trim_prefix("./");
 		return main_node_property < 0 ? vformat("node '%s', instanced scene", node)
@@ -87,7 +88,8 @@ struct Walker {
 	}
 
 	void visit_resource(const Ref<Resource> &p_resource, int p_depth, bool p_main) {
-		if (p_resource.is_null() || (!p_main && !bundle && !p_resource->is_built_in()) || !enter(p_resource.ptr(), 1, p_depth)) {
+		if (p_resource.is_null() || (!p_main && !bundle && !p_resource->is_built_in()) ||
+				bool(p_resource->get_meta(SNAME("_skip_save_"), false)) || !enter(p_resource.ptr(), 1, p_depth)) {
 			return;
 		}
 		if (const GaussianSplatWorld *world = Object::cast_to<GaussianSplatWorld>(*p_resource)) {
@@ -105,15 +107,17 @@ struct Walker {
 			visit_scene(scene->get_state(), p_depth, p_main);
 			return;
 		}
-		// The payload getters of these copy or read back whole buffers, and nothing in them holds a resource of ours.
+		// The payload getters of these copy or read back whole buffers. Of the payload only the materials of a mesh can hold more.
+		if (const ArrayMesh *mesh = Object::cast_to<ArrayMesh>(*p_resource)) {
+			for (int surface = 0; surface < mesh->get_surface_count(); ++surface) { visit_resource(mesh->surface_get_material(surface), p_depth + 1, false); }
+		}
 		const bool payload = Object::cast_to<Image>(*p_resource) || Object::cast_to<Texture>(*p_resource) || Object::cast_to<Mesh>(*p_resource);
 		List<PropertyInfo> properties;
 		p_resource->get_property_list(&properties);
 		for (const PropertyInfo &property : properties) {
-			if (!(property.usage & PROPERTY_USAGE_STORAGE) || (property.type != Variant::NIL && !can_hold_resources(property.type)) ||
-					(payload && !(property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) && !property.name.begins_with("metadata/"))) {
-				continue;
-			}
+			if (!(property.usage & PROPERTY_USAGE_STORAGE) || (property.type != Variant::NIL && !can_hold_resources(property.type))) { continue; }
+			const bool own = (property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) || property.name.begins_with("metadata/");
+			if (payload && !own && (property.type != Variant::OBJECT || property.hint_string == "Image")) { continue; }
 			if (p_main) { main_property = property.name; }
 			visit(p_resource->get(property.name), p_depth + 1);
 		}
@@ -140,6 +144,13 @@ struct Walker {
 				// The instanced scene, or for the root the inherited one: a reference, but stored as well when bundling.
 				visit_resource(p_state->get_node_instance(node), p_depth + 1, false);
 			}
+		}
+		for (int connection = 0; connection < p_state->get_connection_count(); ++connection) {
+			if (p_main) {
+				main_node = -1;
+				main_property = p_state->get_connection_signal(connection);
+			}
+			visit(p_state->get_connection_binds(connection), p_depth + 1);
 		}
 	}
 };
