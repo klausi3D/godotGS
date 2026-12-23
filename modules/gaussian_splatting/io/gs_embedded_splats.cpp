@@ -26,6 +26,7 @@ struct Walker {
 	// Everything in `seen`. A getter may build its value for the call; if that were freed, the next one could get its address and
 	// would be taken for one that was searched already.
 	LocalVector<Variant> held;
+	HashSet<const GaussianData *> reported_with_world;
 	bool bundle = false;
 	// Where the search is in the saved resource. Written out for a hit only: formatting every property took longer than the rest.
 	Ref<SceneState> main_scene;
@@ -92,11 +93,9 @@ struct Walker {
 		}
 		const GaussianSplatWorld *world = Object::cast_to<GaussianSplatWorld>(*p_resource);
 		const GaussianData *data = Object::cast_to<GaussianData>(*p_resource);
-		const uint64_t splats = world ? uint64_t(world->get_splat_count()) : data ? uint64_t(data->get_count()) : 0u;
-		if (splats > 0) {
-			found.places.push_back({ p_resource, where(), splats });
-			return;
-		}
+		const uint64_t splats = world ? uint64_t(world->get_splat_count()) : data && !reported_with_world.has(data) ? uint64_t(data->get_count()) : 0u;
+		if (splats > 0) { found.places.push_back({ p_resource, where(), splats }); }
+		if (world) { reported_with_world.insert(*world->get_gaussian_data()); } // One loss, not two. The rest of the world is searched like any resource.
 		if (Object::cast_to<Script>(*p_resource)) { return; }
 		const PackedScene *scene = Object::cast_to<PackedScene>(*p_resource);
 		if (scene) { visit_scene(scene->get_state(), p_depth, p_main); } // Its own metadata follows below.

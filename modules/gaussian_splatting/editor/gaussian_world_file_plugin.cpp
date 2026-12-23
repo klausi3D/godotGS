@@ -16,15 +16,22 @@ static GaussianSplatWorld3D *_get_world_node(ObjectID p_node_id) {
 	return Object::cast_to<GaussianSplatWorld3D>(ObjectDB::get_instance(p_node_id));
 }
 
-// The nodes that p_root's scene stores with p_world.
 static void _collect_nodes_with_world(Node *p_node, const Node *p_root, const Ref<GaussianSplatWorld> &p_world, Vector<GaussianSplatWorld3D *> &r_nodes) {
-	GaussianSplatWorld3D *node = Object::cast_to<GaussianSplatWorld3D>(p_node);
-	if (node && node->get_world() == p_world && (node == p_root || node->get_owner() == p_root)) {
-		r_nodes.push_back(node);
+	const Node *owner = p_node->get_owner();
+	if (p_node != p_root && owner != p_root && !(owner && p_root->is_editable_instance(owner))) {
+		return; // As SceneState::pack(): not in this scene, and neither is what is below it.
 	}
+	GaussianSplatWorld3D *node = Object::cast_to<GaussianSplatWorld3D>(p_node);
+	if (node && node->get_world() == p_world) { r_nodes.push_back(node); }
 	for (int i = 0; i < p_node->get_child_count(); ++i) {
 		_collect_nodes_with_world(p_node->get_child(i), p_root, p_world, r_nodes);
 	}
+}
+
+Vector<GaussianSplatWorld3D *> GaussianWorldFileInspectorPlugin::nodes_with_world(Node *p_root, const Ref<GaussianSplatWorld> &p_world) {
+	Vector<GaussianSplatWorld3D *> nodes;
+	_collect_nodes_with_world(p_root, p_root, p_world, nodes);
+	return nodes;
 }
 
 bool GaussianWorldFileInspectorPlugin::can_handle(Object *p_object) {
@@ -75,11 +82,16 @@ bool GaussianWorldFileInspectorPlugin::save_as_file(ObjectID p_node_id) {
 	Ref<GaussianSplatWorld> before;
 	String path;
 	{
-		const GaussianSplatWorld3D *node = _get_world_node(p_node_id);
+		GaussianSplatWorld3D *node = _get_world_node(p_node_id);
 		if (!node || !editor || !editor->get_edited_scene_root() || !file_system || !undo_redo || !node->has_world_without_file()) {
 			return false;
 		}
 		before = node->get_world();
+		if (!nodes_with_world(editor->get_edited_scene_root(), before).has(node)) { // Before the write: every click would leave a file.
+			ERR_PRINT_ED("This node is not stored in the open scene, so its world cannot be saved from here. Open the scene that it belongs to, or enable "
+						 "'Editable Children' on its instance.");
+			return false;
+		}
 		path = proposed_path(editor->get_edited_scene_root()->get_scene_file_path(), node->get_name());
 	}
 	const Error error = before->save_to_file(path);
@@ -96,7 +108,7 @@ bool GaussianWorldFileInspectorPlugin::save_as_file(ObjectID p_node_id) {
 	GaussianSplatWorld3D *node = _get_world_node(p_node_id);
 	Node *root = editor->get_edited_scene_root();
 	Vector<GaussianSplatWorld3D *> nodes;
-	if (node && root) { _collect_nodes_with_world(root, root, before, nodes); }
+	if (node && root) { nodes = nodes_with_world(root, before); }
 	if (after.is_null() || after->get_splat_count() != before->get_splat_count() || nodes.is_empty()) {
 		ERR_PRINT_ED(vformat("The splat world was written to '%s', but %s. The scene is unchanged.", path,
 				nodes.is_empty() ? "its node is gone" : "it could not be imported"));

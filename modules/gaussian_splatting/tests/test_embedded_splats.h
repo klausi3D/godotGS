@@ -191,6 +191,12 @@ TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: what an asset, an empty
 	asset->set_import_metadata(Dictionary());
 	asset->set_meta("world", world);
 	CHECK(where(asset) == String("property 'metadata/world'"));
+	// A world with splats is one loss, its GaussianData is not a second one, and what else it holds is searched, too.
+	const Ref<GaussianSplatWorld> outer = ImportedWorld::build(2.0f);
+	CHECK(gs_embedded_splats::find(outer).places.size() == 1);
+	outer->set_metadata(with_world);
+	const gs_embedded_splats::Search nested = gs_embedded_splats::find(outer);
+	CHECK((nested.places.size() == 2 && nested.places[0].holder == outer && nested.places[1].holder == world));
 	Ref<GaussianSplatWorld> empty_world;
 	empty_world.instantiate();
 	empty_world->set_metadata(with_world);
@@ -232,8 +238,8 @@ TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: values that a getter bu
 			return;
 		}
 		const gs_embedded_splats::Search search = gs_embedded_splats::find(scene);
-		// Also when the one with the world is found by luck: the scene, the world and two arguments for each connection.
-		CHECK_MESSAGE(search.values == 2u + 64u * 2u, "searched ", search.values);
+		// Also when the one with the world is found by luck: the scene, two arguments for each connection, and what the world itself is.
+		CHECK_MESSAGE(search.values == 1u + 64u * 2u + gs_embedded_splats::find(world).values, "searched ", search.values);
 		CHECK((search.places.size() == 1 && search.places[0].where == "signal 'visibility_changed'"));
 	}
 	{
@@ -336,7 +342,49 @@ TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: a node warns before the
 	CHECK_FALSE(warns(Ref<GaussianSplatWorld>()));
 }
 
+TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: a world that a script builds again at every start is marked with _skip_save_ and not reported") {
+	const Ref<GaussianSplatWorld> world = ImportedWorld::build(0.0f);
+	world->set_meta("_skip_save_", true);
+	GaussianSplatWorld3D *node = memnew(GaussianSplatWorld3D);
+	node->set_world(world);
+	CHECK_FALSE(node->has_world_without_file());
+	CHECK_FALSE(String("\n").join(node->get_configuration_warnings()).contains("has no file"));
+	memdelete(node);
+	for (const char *extension : { "tscn", "scn" }) {
+		const String path = temp_path(String("built_by_script.") + extension);
+		SilencedErrors errors;
+		CHECK(ResourceSaver::save(scene_of({ world }), path) == OK);
+		CHECK_MESSAGE(errors.take().is_empty(), "the script says that nothing is lost");
+		CHECK_MESSAGE(loaded_splats(path, NodePath("World0")) == -1, "the scene stores no world at all");
+		DirAccess::remove_absolute(path);
+	}
+}
+
 #ifdef TOOLS_ENABLED
+TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: 'Save World as File' reaches the nodes that the scene stores, also in an instance with editable children") {
+	const Ref<GaussianSplatWorld> world = ImportedWorld::build(0.0f);
+	const auto add = [&](const char *p_name, Node *p_parent, Node *p_owner) {
+		GaussianSplatWorld3D *node = memnew(GaussianSplatWorld3D);
+		node->set_name(p_name);
+		node->set_world(world);
+		p_parent->add_child(node);
+		node->set_owner(p_owner);
+		return node;
+	};
+	Node3D *root = root_named("Level"), *instance = root_named("Harbour");
+	root->add_child(instance);
+	instance->set_owner(root);
+	GaussianSplatWorld3D *own = add("Own", root, root), *inside = add("Inside", instance, instance);
+	add("OfATool", root, nullptr); // Not stored: nobody owns it.
+	Vector<GaussianSplatWorld3D *> nodes = GaussianWorldFileInspectorPlugin::nodes_with_world(root, world);
+	CHECK((nodes.size() == 1 && nodes[0] == own));
+	root->set_editable_instance(instance, true);
+	nodes = GaussianWorldFileInspectorPlugin::nodes_with_world(root, world);
+	CHECK((nodes.size() == 2 && nodes.has(own) && nodes.has(inside)));
+	CHECK(GaussianWorldFileInspectorPlugin::nodes_with_world(root, ImportedWorld::build(1.0f)).is_empty());
+	memdelete(root);
+}
+
 TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: 'Save World as File' takes a free name and tells what the file does not store") {
 	const String scene = temp_path("level.tscn");
 	const String first = scene.get_basename() + "_Old_Town.gsplatworld", second = scene.get_basename() + "_Old_Town_2.gsplatworld";

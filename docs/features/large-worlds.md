@@ -65,6 +65,13 @@ A scene file cannot hold the splats of a world. A `GaussianSplatWorld3D` whose w
 shows a warning. **Save World as File** in its inspector writes the world to `<scene>_<node>.gsplatworld` next to the scene and
 uses that file. If you save the scene without that, the splats are not in it, and an error names the node.
 
+If a tool script builds the world again whenever the scene is opened, nothing is lost. Say so with one line, and neither the
+warning nor the error appears; the scene then stores no world for the node:
+
+```gdscript
+world.set_meta("_skip_save_", true)
+```
+
 - The import metadata reads `output_format` `paged_v4` and `payload_mode` `paged_hlod`.
 - If anything fails (the bake, the package write, or the size limit below), the import fails
   with the cause in the error output. The previous import stays as it was. The importer never
