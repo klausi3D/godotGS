@@ -5,7 +5,8 @@ extends SceneTree
 # The camera sits exactly in the lamp. From there every shadow hides behind the object that casts it, so each of the six
 # views of the walls must look the same whether the object casts a shadow or not, except at the object itself. That is
 # the whole oracle; it needs no model of the light. A second camera beside the lamp must see the shadow, or the object
-# would not cast one and equal pictures would prove nothing.
+# would not cast one and equal pictures would prove nothing. In the corner it must see the shadow on all three walls, just
+# past the edges between them: a shadow that ends at the seam of two cube faces leaves the first oracle content.
 #
 # The object hangs in front of each cube face in turn, and also in a corner where it reaches three faces. The same runs
 # with a splat world (GaussianSplatWorld3D with an HLOD tree) as the caster instead of an object. A world casts into an
@@ -29,6 +30,8 @@ const STARTUP_MSEC := 60_000
 const TIMEOUT_MSEC := 240_000
 const WIDE_FOV := 140.0
 const SEAM := 0.955 # A direction whose two largest components are closer than this meets the room at an edge.
+const OUTLINE := 1.3 # The splat ball in radii: its splats have a sigma of a tenth, and three of them.
+const OUTLINE_MARGIN := deg_to_rad(1.5) # The shadow map's texels and filter.
 const LIT_LIMIT := 3.0 / 255.0 # Two 8-bit steps and a rounding: the shadow map itself is the same in both pictures.
 
 const FACES := {"right": Vector3.RIGHT, "left": Vector3.LEFT, "up": Vector3.UP, "down": Vector3.DOWN, "back": Vector3.BACK, "front": Vector3.FORWARD}
@@ -219,19 +222,16 @@ func _at_seam(x: int, y: int) -> bool:
 
 # The largest and the mean change of brightness between two pictures, outside the caster's own outline and off the seams.
 func _difference(a: Image, b: Image, caster: Vector3) -> Dictionary:
-	var hidden := Vector2.INF
-	var reach := 0.0
-	if not _camera.is_position_behind(caster):
-		hidden = _camera.unproject_position(caster)
-		var depth := -(_camera.global_transform.affine_inverse() * caster).z
-		reach = VIEW.y * 0.5 / tan(deg_to_rad(_camera.fov * 0.5)) * (RADIUS * 1.8) / maxf(depth, 0.2) + 4.0
+	var to_caster := caster - _camera.global_position
+	var outline := cos(asin(OUTLINE * RADIUS / to_caster.length()) + OUTLINE_MARGIN)
+	to_caster = to_caster.normalized()
 	var worst := 0.0
 	var sum := 0.0
 	var count := 0
 	var seam := 0.0
 	for y in range(0, VIEW.y, 2):
 		for x in range(0, VIEW.x, 2):
-			if hidden != Vector2.INF and Vector2(x, y).distance_to(hidden) < reach * 1.6:
+			if _camera.project_ray_normal(Vector2(x + 0.5, y + 0.5)).dot(to_caster) > outline:
 				continue
 			var d := absf(a.get_pixel(x, y).g - b.get_pixel(x, y).g)
 			if _at_seam(x, y):
@@ -292,17 +292,31 @@ func _run_case(label: String, caster: Node3D, at: Vector3) -> bool:
 			if change["worst"] > LIT_LIMIT:
 				dark.append("%s by %.2f (mean %.3f)" % [face, change["worst"], change["mean"]])
 	# From beside the lamp the shadow shows: the wall behind the caster gets darker where the lamp's ray through it ends.
+	# For a caster in a corner also on the other two walls, a little past the edge and well inside the shadow.
 	var from := LAMP + side * 1.2
-	var shadow_at := LAMP + direction * _wall_distance(direction)
-	_look(from, shadow_at - from)
-	var with_shadow := (await _picture()).get_pixel(VIEW.x / 2, VIEW.y / 2).g
-	_set_casting(caster, false)
-	var without := (await _picture()).get_pixel(VIEW.x / 2, VIEW.y / 2).g
-	_metrics["cases"][label] = {"worst_change": worst, "seam_change": seam, "dark": dark, "shadow": [without, with_shadow]}
+	var probes := {"middle": direction}
+	for face in FACES:
+		var normal: Vector3 = FACES[face]
+		if direction.dot(normal) > 0.3 and direction.abs().max_axis_index() != normal.abs().max_axis_index():
+			probes[face] = direction.slerp(normal, 0.6 * asin(RADIUS / AWAY) / direction.angle_to(normal))
+	var shadows := {}
+	for on in [true, false]:
+		_set_casting(caster, on)
+		for probe in probes:
+			var shadow_at := LAMP + (probes[probe] as Vector3) * _wall_distance(probes[probe])
+			_look(from, shadow_at - from)
+			var img := await _picture()
+			if img == null:
+				return false
+			_save(img, "%s_shadow_%s_%s" % [label, probe, "on" if on else "off"])
+			shadows[probe] = (shadows.get(probe, []) as Array) + [img.get_pixel(VIEW.x / 2, VIEW.y / 2).g]
+	_metrics["cases"][label] = {"worst_change": worst, "seam_change": seam, "dark": dark, "shadow_with_and_without": shadows}
 	caster.queue_free()
 	await process_frame
-	return _check(with_shadow < 0.6 * without, "%s: the caster casts no shadow: %f with, %f without" % [label, with_shadow, without]) and \
-			_check(dark.is_empty(), "%s: walls get darker although the shadow is hidden behind the caster: %s" % [label, ", ".join(dark)])
+	for probe in shadows:
+		if not _check(shadows[probe][0] < 0.6 * shadows[probe][1], "%s: no shadow on the wall at '%s': %f with, %f without" % [label, probe, shadows[probe][0], shadows[probe][1]]):
+			return false
+	return _check(dark.is_empty(), "%s: walls get darker although the shadow is hidden behind the caster: %s" % [label, ", ".join(dark)])
 
 
 func _wall_distance(direction: Vector3) -> float:
@@ -320,12 +334,12 @@ func _run() -> void:
 	ProjectSettings.set_setting("rendering/gaussian_splatting/animation/wind_enabled", false)
 	ProjectSettings.emit_signal("settings_changed")
 	_build_room()
-	for place in ["down", "right"]:
-		var at: Vector3 = LAMP + (FACES[place] as Vector3) * AWAY
-		if not await _run_case("mesh_" + place, _mesh(at), at):
-			return
 	var places := FACES.duplicate()
 	places["corner"] = Vector3(1.0, 0.9, -0.95) # Reaches the views of three faces.
+	for place in ["down", "right", "corner"]:
+		var at: Vector3 = LAMP + (places[place] as Vector3).normalized() * AWAY
+		if not await _run_case("mesh_" + place, _mesh(at), at):
+			return
 	for place in places:
 		var at: Vector3 = LAMP + (places[place] as Vector3).normalized() * AWAY
 		if not await _run_case("object_" + place, _object(at), at):
