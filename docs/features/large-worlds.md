@@ -116,9 +116,10 @@ world is refused before anything is written, with the number of bytes it needs. 
 read once per tile, with a warning, and the extra time grows with the square of the splat count.
 
 The sorted copy does not cover the planning before it. Where more than `max_tile_splats` splats share
-a cell of 8 units, the planner reads the file once more for every further division of that cell. A
-real capture of 2 million splats was read 29 times instead of 158; for one of 8 million, 91 instead
-of 590 is computed from the positions. Larger tiles reduce these reads too.
+a cell of 8 units, the planner has to count inside that cell. It reads the file once for all such
+cells of one size, then once for all of half that size, and so on. A real capture of 2 million splats
+was read 8 times instead of 158. For one of 8 million, the same is computed from the positions: 8
+instead of 590.
 
 ### Build a world from many scans out of core
 

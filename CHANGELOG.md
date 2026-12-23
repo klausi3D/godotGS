@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   GSQ input; GSQ input gives the same bytes as before. Inputs that stay refused have their own keys. A file whose
   splats are not in spatial order, which is usual for trained captures, is first written once as a sorted copy into
   the scratch directory instead of being read once per tile; docs/features/large-worlds.md has the disk it needs.
+  Planning reads such a file once per level of dense cells, not once per dense cell.
 - **Removed: `GaussianMemoryStream`, `StreamingPipeline` and `GPUBufferManager`** (#1763). No product code created these
   script classes; chunk uploads go through the streaming system's upload pipeline and the persistent atlas, and sort
   buffers belong to the sorting pipeline. Also removed: `GaussianStreamingSystem.attach_memory_stream()` and

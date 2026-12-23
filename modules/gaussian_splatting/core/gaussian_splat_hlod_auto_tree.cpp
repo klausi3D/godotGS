@@ -1166,6 +1166,9 @@ Error prepare_streaming(const String &input, const String &output, const String 
 	r_report["tiles_baked"] = tiled_report.tiles_baked;
 	r_report["tiles_planned"] = tiled_report.tiles_planned;
 	r_report["stitch_levels"] = tiled_report.stitch_levels;
+	r_report["plan_count_passes"] = int64_t(tiled_report.plan_count_passes);
+	r_report["plan_count_bytes"] = int64_t(tiled_report.plan_count_bytes);
+	r_report["plan_cell_reads"] = int64_t(tiled_report.plan_cell_reads);
 	if (tiled_report.order_skipped) {
 		r_report["order_pass_skipped"] = 1;
 	}
