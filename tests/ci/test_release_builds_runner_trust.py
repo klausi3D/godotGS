@@ -129,8 +129,13 @@ Run directly (``python tests/ci/test_release_builds_runner_trust.py``) or via
 
 from __future__ import annotations
 
+import itertools
+import os
 import re
+import shutil
+import subprocess
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from typing import Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
@@ -1646,21 +1651,26 @@ class GuardClassificationTests(unittest.TestCase):
 # The gate needs a GPU, so its execution job runs on the persistent runner, and it is
 # meant to become a required status. Those two facts pull against each other: a
 # self-hosted job must skip fork PRs, and a skipped job SATISFIES a required check. The
-# ADR's answer is a two-job shape, and these checks make it a tested property rather than
-# a review-time promise:
+# ADR's answer is guarded self-hosted jobs plus one hosted status job, and these checks
+# make it a tested property rather than a review-time promise:
 #
 # * every self-hosted job in the workflow carries the standard per-job fork guard;
-# * exactly one GitHub-hosted status job `needs:` the execution job and has
+# * the editor is compiled in `build-linux-editor`, not on the GPU runner: the execution
+#   job `needs:` it, compiles nothing, and installs its artifact through
+#   linux_gpu_runner.sh (exact commit, run id, sha256) before it runs anything;
+# * exactly one GitHub-hosted status job `needs:` both jobs and has
 #   `if: ${{ always() }}` as its ONLY job-level condition (anything else could skip it);
-# * its step reads `needs.<execution job>.result`, passes only on `success`, and reports
-#   `gs_combined_requires_trusted_branch` for a skipped execution job;
+# * its step reads both results and passes only when both are `success`. Its script is
+#   executed for every combination, so a missing binary can never read as a pass;
 # * README's Runner Trust Boundary section names the execution job.
 
 GS_COMBINED_WORKFLOW = WORKFLOW_DIR / "gs_combined_1.yml"
+GS_COMBINED_BUILD_JOB = "build-linux-editor"
 GS_COMBINED_EXECUTION_JOB = "gs-combined-1-gpu"
 GS_COMBINED_STATUS_JOB = "gs-combined-1"
 GS_COMBINED_TRUSTED_REASON = "gs_combined_requires_trusted_branch"
 GS_COMBINED_DRAFT_REASON = "gs_combined_not_run_draft"
+GS_COMBINED_NO_BINARY_REASON = "gs_combined_not_run_no_binary"
 GS_COMBINED_DRAFT_GUARD = "(github.event_name != 'pull_request' || !github.event.pull_request.draft)"
 NEEDS_LINE = re.compile(r"^    needs:\s*(.*)$")
 
@@ -1701,10 +1711,14 @@ def _job_needs(block: List[str]) -> List[str]:
     return []
 
 
+def _code_text(block: List[str]) -> str:
+    return "\n".join(line for line in block if not line.strip().startswith("#"))
+
+
 def gs_combined_gate_violations(
     lines: List[str], policy: Optional[RunnerLabelPolicy] = None
 ) -> List[str]:
-    """Every way the GS-COMBINED-1 workflow can break the ADR 9.1 two-job shape."""
+    """Every way the GS-COMBINED-1 workflow can break the ADR 9.1 shape."""
     if policy is None:
         policy = runner_label_policy()
     problems: List[str] = []
@@ -1712,8 +1726,30 @@ def gs_combined_gate_violations(
     blocks = _job_blocks(lines)
     hosted = {name for name, data in jobs.items() if classify_runner(data["runs_on"], name, policy) == "github-hosted"}
     self_hosted = set(jobs) - hosted
-    if self_hosted != {GS_COMBINED_EXECUTION_JOB}:
-        problems.append(f"self-hosted jobs are {sorted(self_hosted)}, expected exactly [{GS_COMBINED_EXECUTION_JOB!r}]")
+    expected_self_hosted = {GS_COMBINED_BUILD_JOB, GS_COMBINED_EXECUTION_JOB}
+    if self_hosted != expected_self_hosted:
+        problems.append(f"self-hosted jobs are {sorted(self_hosted)}, expected exactly {sorted(expected_self_hosted)}")
+    if "gpu" in [str(label).lower() for label in jobs.get(GS_COMBINED_BUILD_JOB, {}).get("runs_on") or []]:
+        problems.append("the build job must not demand the `gpu` label")
+    build_text = _code_text(blocks.get(GS_COMBINED_BUILD_JOB, []))
+    execution_text = _code_text(blocks.get(GS_COMBINED_EXECUTION_JOB, []))
+    if _job_needs(blocks.get(GS_COMBINED_EXECUTION_JOB, [])) != [GS_COMBINED_BUILD_JOB]:
+        problems.append(f"the execution job must `needs: {GS_COMBINED_BUILD_JOB}`")
+    if re.search(r"\bscons\b", execution_text, re.IGNORECASE):
+        problems.append("the execution job must not compile: SCons holds the GPU runner")
+    if "continue-on-error" in build_text + execution_text:
+        problems.append("neither self-hosted job may use continue-on-error")
+    artifact = "name: godot-linuxbsd-editor-tests-${{ github.sha }}"
+    for text, sequence in (
+        (build_text, ("python -m SCons $GS_COMBINED_SCONS_ARGS",
+                      "linux_gpu_runner.sh stage-binary bin/godot.linuxbsd.editor.x86_64 ",
+                      "uses: actions/upload-artifact@", artifact)),
+        (execution_text, ("uses: actions/download-artifact@", artifact,
+                          "linux_gpu_runner.sh install-binary ", "run_runtime_validation.py")),
+    ):
+        positions = [text.find(needle) for needle in sequence]
+        if -1 in positions or positions != sorted(positions):
+            problems.append(f"the binary hand-off must contain, in this order: {sequence}")
     for name in sorted(self_hosted):
         expected = f"({STANDARD_FORK_GUARD}) && {GS_COMBINED_DRAFT_GUARD}"
         if _normalize_guard(jobs[name]["if"] or "") != expected:
@@ -1727,11 +1763,13 @@ def gs_combined_gate_violations(
     if raw_if is None or _normalize_guard(raw_if) != "always()":
         problems.append(f"status job condition must be exactly `${{{{ always() }}}}`, got {raw_if!r}")
     block = blocks.get(GS_COMBINED_STATUS_JOB, [])
-    if _job_needs(block) != [GS_COMBINED_EXECUTION_JOB]:
-        problems.append(f"status job must `needs: {GS_COMBINED_EXECUTION_JOB}` and nothing else, got {_job_needs(block)}")
+    if _job_needs(block) != [GS_COMBINED_BUILD_JOB, GS_COMBINED_EXECUTION_JOB]:
+        problems.append(f"status job must `needs:` the build and the execution job and nothing else, got {_job_needs(block)}")
     text = "\n".join(block)
     required = {
-        f"needs.{GS_COMBINED_EXECUTION_JOB}.result": "reads the execution job's result",
+        f"BUILD_RESULT: ${{{{ needs.{GS_COMBINED_BUILD_JOB}.result }}}}": "reads the build job's result",
+        f"GPU_RESULT: ${{{{ needs.{GS_COMBINED_EXECUTION_JOB}.result }}}}": "reads the execution job's result",
+        GS_COMBINED_NO_BINARY_REASON: "names a build that delivered nothing",
         GS_COMBINED_TRUSTED_REASON: "names the fork-PR reason",
         GS_COMBINED_DRAFT_REASON: "names the draft-PR NOT_RUN reason",
         "PR_DRAFT: ${{ github.event.pull_request.draft }}": "passes the draft flag through env",
@@ -1816,6 +1854,20 @@ def gs_combined_trigger_violations(lines: List[str]) -> List[str]:
     return problems
 
 
+def _posix_bash() -> Optional[str]:
+    """A bash that reads a script from stdin. On Windows `bash` can be the WSL launcher."""
+    candidates: List[Path] = []
+    if os.name == "nt":
+        git = shutil.which("git")
+        if git:
+            root = Path(git).resolve().parent.parent
+            candidates += [root / "bin" / "bash.exe", root / "usr" / "bin" / "bash.exe"]
+    found = shutil.which("bash")
+    if found and "system32" not in found.lower():
+        candidates.append(Path(found))
+    return next((str(path) for path in candidates if path.is_file()), None)
+
+
 class GsCombinedGateShapeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.lines = GS_COMBINED_WORKFLOW.read_text(encoding="utf-8").splitlines()
@@ -1826,7 +1878,50 @@ class GsCombinedGateShapeTests(unittest.TestCase):
         self.assertEqual(text.count(old), 1, old)
         return text.replace(old, new).splitlines()
 
-    def test_the_workflow_has_the_two_job_shape(self) -> None:
+    def _status_script(self) -> str:
+        block = "\n".join(_job_blocks(self.lines)[GS_COMBINED_STATUS_JOB])
+        return textwrap.dedent(block.split("        run: |\n", 1)[1])
+
+    def test_the_status_passes_only_when_both_jobs_succeeded(self) -> None:
+        """Runs the status step's own script for every pair of job results."""
+        bash = _posix_bash()
+        if bash is None:
+            self.fail("no usable bash; the status script cannot be executed")
+        results = ("success", "failure", "cancelled", "skipped")
+        script = self._status_script()
+        for build, gpu, (event, draft) in itertools.product(
+            results, results, (("pull_request", "false"), ("pull_request", "true"), ("schedule", ""))
+        ):
+            with self.subTest(build=build, gpu=gpu, event=event, draft=draft):
+                run = subprocess.run(
+                    [bash, "-e", "-o", "pipefail", "-s"], input=script, capture_output=True, text=True, timeout=60,
+                    env=dict(os.environ, BUILD_RESULT=build, GPU_RESULT=gpu, PR_DRAFT=draft, GITHUB_EVENT_NAME=event),
+                )
+                passes = build == "success" and gpu == "success"
+                self.assertEqual(run.returncode, 0 if passes else 1, run.stdout + run.stderr)
+                self.assertEqual("::error::" in run.stdout, not passes, run.stdout)
+                if gpu == "skipped":
+                    reason = (GS_COMBINED_DRAFT_REASON if draft == "true"
+                              else GS_COMBINED_TRUSTED_REASON if build == "skipped"
+                              else GS_COMBINED_NO_BINARY_REASON)
+                    self.assertIn(f"::error::{reason}:", run.stdout)
+
+    def test_the_three_optimized_producers_build_the_same_editor(self) -> None:
+        """GC1 measures performance: its flags must not drift from the other producers', and
+        equal arguments are what lets the three share one object cache."""
+        arguments = {}
+        for name, variable in (("gs_combined_1.yml", "GS_COMBINED_SCONS_ARGS"), ("gs_game_1.yml", "GS_GAME_SCONS_ARGS"),
+                               ("beyond_vram_flythrough.yml", "BVW_SCONS_ARGS")):
+            found = re.findall(rf'^  {variable}: "([^"]+)"$', (WORKFLOW_DIR / name).read_text(encoding="utf-8"), re.M)
+            self.assertEqual(len(found), 1, name)
+            arguments[name] = found[0]
+        self.assertEqual(len(set(arguments.values())), 1, arguments)
+        flags = arguments["gs_combined_1.yml"].split()
+        for flag in ("platform=linuxbsd", "target=editor", "optimize=speed_trace", "dev_build=no", "tests=yes",
+                     "gs_native_arch=no"):
+            self.assertIn(flag, flags)
+
+    def test_the_workflow_has_the_guarded_shape(self) -> None:
         self.assertEqual(gs_combined_gate_violations(self.lines, self.policy), [])
 
     def test_the_trigger_shape(self) -> None:
@@ -1858,19 +1953,42 @@ class GsCombinedGateShapeTests(unittest.TestCase):
         bullets = [line for line in section.splitlines() if line.lstrip().startswith("- ") and "gs_combined_1.yml" in line]
         self.assertEqual(len(bullets), 1, "README Runner Trust Boundary needs exactly one gs_combined_1.yml bullet")
         self.assertIn(f"`{GS_COMBINED_EXECUTION_JOB}`", bullets[0])
+        self.assertIn(f"`{GS_COMBINED_BUILD_JOB}`", bullets[0])
         self.assertIn(GS_COMBINED_TRUSTED_REASON, bullets[0])
 
     def test_mutations_are_caught(self) -> None:
         guard = "if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && " + GS_COMBINED_DRAFT_GUARD + " }}"
+        lookalike = "if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false }}"
+        # Each self-hosted job carries the guard; the line after it makes the text unique.
+        build_guard = guard + "\n    # No `gpu` label"
+        gpu_guard = guard + "\n    runs-on: [self-hosted, Linux, X64, gpu]"
+        for old in (build_guard, gpu_guard):
+            for new in ("if: ${{ true }}", lookalike, guard.replace(" && " + GS_COMBINED_DRAFT_GUARD, "")):
+                with self.subTest(guard=old[-30:], mutation=new):
+                    mutated = self._mutated(old, old.replace(guard, new))
+                    self.assertNotEqual(gs_combined_gate_violations(mutated, self.policy), [])
         mutations = {
-            "fork guard removed": (guard, "if: ${{ true }}"),
-            "fork guard narrowed to a lookalike": (
-                guard, "if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false }}"),
+            "build moved back to the GPU runner": (
+                "    runs-on: [self-hosted, Linux, X64]\n", "    runs-on: [self-hosted, Linux, X64, gpu]\n"),
+            "GPU job compiles again": (
+                'run: bash tests/ci/linux_gpu_runner.sh install-binary "$RUNNER_TEMP/godot-build"',
+                "run: python -m SCons $GS_COMBINED_SCONS_ARGS"),
+            "binary not verified": (
+                'run: bash tests/ci/linux_gpu_runner.sh install-binary "$RUNNER_TEMP/godot-build"',
+                'run: cp "$RUNNER_TEMP"/godot-build/* bin/'),
+            "binary not staged with provenance": ("linux_gpu_runner.sh stage-binary bin/", "linux_gpu_runner.sh copy bin/"),
+            "GPU job does not wait for the build": ("    needs: build-linux-editor\n", ""),
+            "build failure tolerated": (
+                "    timeout-minutes: 120\n", "    timeout-minutes: 120\n    continue-on-error: true\n"),
+            "build result never read": ("${{ needs.build-linux-editor.result }}", "success"),
+            "missing-binary reason dropped": ("::error::" + GS_COMBINED_NO_BINARY_REASON, "::error::no_binary"),
             "status condition gains a clause": (
                 "    if: ${{ always() }}\n", "    if: ${{ always() && github.event_name != 'pull_request' }}\n"),
             "status condition replaced by success()": ("    if: ${{ always() }}\n", "    if: ${{ success() }}\n"),
-            "status loses needs": ("    needs: gs-combined-1-gpu\n", ""),
-            "status needs another job": ("    needs: gs-combined-1-gpu\n", "    needs: [gs-combined-1-gpu, other]\n"),
+            "status loses needs": ("    needs: [build-linux-editor, gs-combined-1-gpu]\n", ""),
+            "status forgets the build": ("    needs: [build-linux-editor, gs-combined-1-gpu]\n", "    needs: gs-combined-1-gpu\n"),
+            "status needs another job": (
+                "    needs: [build-linux-editor, gs-combined-1-gpu]\n", "    needs: [build-linux-editor, gs-combined-1-gpu, other]\n"),
             "status moved to the runner": ("    runs-on: ubuntu-latest\n", "    runs-on: [self-hosted, Linux, X64, gpu]\n"),
             "fork reason dropped": ("::error::" + GS_COMBINED_TRUSTED_REASON, "::error::trusted_branch_needed"),
             "skipped branch passes": ("""              exit 1
@@ -1879,8 +1997,8 @@ class GsCombinedGateShapeTests(unittest.TestCase):
               ;;
             *)"""),
             "result never read": ("needs.gs-combined-1-gpu.result", "github.run_id"),
-            "draft exclusion removed": (" && " + GS_COMBINED_DRAFT_GUARD, ""),
-            "draft skip passes": ("                exit 1\n              fi", "                exit 0\n              fi"),
+            "draft skip passes": (
+                "when the PR is marked ready for review\"\n                exit 1", "when the PR is marked ready for review\"\n                exit 0"),
             "draft reason dropped": ("::error::" + GS_COMBINED_DRAFT_REASON, "::error::draft_skipped"),
             "draft env wiring dropped": ("          PR_DRAFT: ${{ github.event.pull_request.draft }}\n", ""),
         }

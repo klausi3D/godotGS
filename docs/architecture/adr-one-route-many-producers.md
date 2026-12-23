@@ -364,6 +364,9 @@ lane are **R3** (gate machinery and workflow) and land as their own PR; this sec
     fork code never runs on the persistent self-hosted runner (`docs/governance/review-policy.md:59-66`,
     the same guard as `.github/workflows/release_ci_runtime.yml:43`). A fork PR is validated only
     after a maintainer moves it to a same-repository branch.
+    Since 2026-12-23 a second job with the same guard compiles the editor on a runner without the
+    `gpu` label and hands it over pinned to commit, run id and SHA-256. The execution job compiles
+    nothing. The status job needs both and passes only if both succeeded.
   - **The required status job** runs on a hosted runner. It `needs:` the execution job and has
     the job-level condition **`if: ${{ always() }}`** and no other. A job with `needs:` is skipped
     when its dependency is skipped or fails, unless its job-level condition overrides that, and a

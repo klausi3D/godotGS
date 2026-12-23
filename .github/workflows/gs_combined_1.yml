@@ -4,17 +4,24 @@ name: GS-COMBINED-1 Gate
 # a pick target, an animated mesh character, one directional and four omni lights with
 # shadows) in one frame. Spec: docs/architecture/adr-one-route-many-producers.md section 9.
 #
-# Two jobs, so that the runner trust boundary and a required status both hold (ADR 9.1):
-#   - `gs-combined-1-gpu` builds and runs the gate on the persistent self-hosted GPU
-#     runner. It carries the per-job fork guard and skips draft PRs. Marking a PR
-#     ready_for_review and later pushes to that non-draft PR run the GPU job.
-#   - `gs-combined-1` is the status. It runs on a GitHub-hosted runner, `needs:` the GPU
-#     job, and has `if: ${{ always() }}` as its ONLY job-level condition: a job with
+# An execution part and a status, so that the runner trust boundary and a required status
+# both hold (ADR 9.1):
+#   - `build-linux-editor` compiles the editor on a self-hosted runner without the `gpu`
+#     label and hands it over as an artifact pinned to this commit and run
+#     (tests/ci/linux_gpu_runner.sh stage-binary / install-binary), as gs_game_1.yml does.
+#     The build took 9 of the 11 minutes this gate held the GPU runner.
+#   - `gs-combined-1-gpu` downloads, verifies and runs that binary on the persistent
+#     self-hosted GPU runner; it compiles nothing. Both jobs carry the per-job fork guard
+#     and skip draft PRs. Marking a PR ready_for_review and later pushes to that non-draft
+#     PR run them.
+#   - `gs-combined-1` is the status. It runs on a GitHub-hosted runner, `needs:` both
+#     jobs, and has `if: ${{ always() }}` as its ONLY job-level condition: a job with
 #     `needs:` is skipped when its dependency is skipped or fails unless its own
 #     condition overrides that, and a skipped job satisfies a required check. Its step
-#     passes only if the GPU job's result is `success` on this head; a skipped GPU job
-#     fails with `gs_combined_not_run_draft` (NOT_RUN for a draft PR) or
-#     `gs_combined_requires_trusted_branch` (a fork PR). Neither skip passes.
+#     passes only if both results are `success` on this head; a skipped GPU job
+#     fails with `gs_combined_not_run_draft` (NOT_RUN for a draft PR),
+#     `gs_combined_not_run_no_binary` (NOT_RUN because the build did not deliver) or
+#     `gs_combined_requires_trusted_branch` (a fork PR). No skip passes.
 # tests/ci/test_release_builds_runner_trust.py enforces both shapes.
 #
 # Status (2026-11-04): REPORTED, NOT REQUIRED (and path-filtered on pull_request, see `on:`). The gate is red until every assertion is
@@ -60,14 +67,82 @@ concurrency:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  # ADR 9.1: optimized build with tests enabled and without DEV_ENABLED, so the P family
+  # measures the renderer, not the build. The same arguments and object cache as
+  # gs_game_1.yml and beyond_vram_flythrough.yml: a state one of them has built costs the
+  # others about a minute on that runner. A contract test keeps the three equal.
+  GS_COMBINED_SCONS_ARGS: "platform=linuxbsd target=editor optimize=speed_trace dev_build=no tests=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache-opt cache_limit=15 -j16"
 
 jobs:
+  build-linux-editor:
+    name: Build optimized editor for GS-COMBINED-1 (self-hosted CPU)
+    # The same guard as the GPU job: never build untrusted fork code on a persistent runner.
+    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    # No `gpu` label: this job renders nothing.
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: repo
+        shell: bash
+    steps:
+      - name: Configure Git safe.directory for self-hosted workspace
+        working-directory: ${{ github.workspace }}
+        run: |
+          git config --global --get-all safe.directory | grep -qxF '*' || git config --global --add safe.directory '*'
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: repo
+          fetch-depth: 0
+          submodules: recursive
+          set-safe-directory: false
+
+      # Runner disk hygiene: job-owned TMPDIR under RUNNER_TEMP, sweep of stale
+      # /tmp leftovers and superseded world-cache keys, then a red disk preflight
+      # before anything is built. Rationale: tests/ci/runner_disk_hygiene.py.
+      - name: Runner disk hygiene - job TMPDIR, stale sweep, disk preflight
+        run: python3 tests/ci/runner_disk_hygiene.py start
+
+      - name: Check Linux build toolchain
+        run: bash tests/ci/linux_gpu_runner.sh check-tools --build-only
+
+      - name: Install SCons
+        run: bash tests/ci/linux_gpu_runner.sh venv
+
+      # Word splitting is intended: a list of SCons arguments without inner spaces.
+      - name: Build Godot editor (optimized, with tests)
+        run: |
+          # shellcheck disable=SC2086
+          python -m SCons $GS_COMBINED_SCONS_ARGS
+          echo "Built with g++ $(g++ -dumpfullversion)"
+
+      # Only the optimized name: a dev_build binary would be godot.*.dev.x86_64.
+      - name: Stage binary with commit provenance
+        run: bash tests/ci/linux_gpu_runner.sh stage-binary bin/godot.linuxbsd.editor.x86_64 "$RUNNER_TEMP/godot-build"
+
+      - name: Upload pinned binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-linuxbsd-editor-tests-${{ github.sha }}
+          path: ${{ runner.temp }}/godot-build/
+          if-no-files-found: error
+          retention-days: 7
+
+      # Runs on failure too (step-level always(), never job-level).
+      - name: Runner disk hygiene - remove job TMPDIR, sweep stale /tmp
+        if: always()
+        run: python3 tests/ci/runner_disk_hygiene.py finish
+
   gs-combined-1-gpu:
     name: GS-COMBINED-1 GPU execution (self-hosted Linux GPU)
-    # Never build/run untrusted fork PR code on the persistent self-hosted GPU runner.
+    # Never run untrusted fork PR code on the persistent self-hosted GPU runner. Without a
+    # status function here, a failed or skipped build also skips this job.
+    needs: build-linux-editor
     if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: [self-hosted, Linux, X64, gpu]
-    timeout-minutes: 150
+    timeout-minutes: 90
     # #875: keep third-party Vulkan implicit layers out of this job's GPU processes.
     # Same block as release_ci_runtime.yml; the preflight below reads the chain back.
     env:
@@ -117,35 +192,40 @@ jobs:
       - name: Preflight - runner GPU environment (#875)
         run: python3 tests/ci/preflight_runner_gpu_environment.py
 
-      - name: Install SCons
-        run: bash tests/ci/linux_gpu_runner.sh venv
+      # The binary comes from build-linux-editor, never from a compile here.
+      - name: Download binary built for this commit
+        uses: actions/download-artifact@v4
+        with:
+          name: godot-linuxbsd-editor-tests-${{ github.sha }}
+          path: ${{ runner.temp }}/godot-build
 
-      # ADR 9.1: optimized build with tests enabled (not the dev_build=yes -O0 build of
-      # the other GPU lanes), so the P family measures the renderer, not the build.
-      - name: Build Godot editor (optimized, with tests)
-        run: |
-          python -m SCons platform=linuxbsd target=editor optimize=speed_trace tests=yes gs_native_arch=no cache_path=/opt/actions-runner/godotgs-scons-cache cache_limit=50 -j16
+      - name: Verify and install binary (pinned to github.sha)
+        run: bash tests/ci/linux_gpu_runner.sh install-binary "$RUNNER_TEMP/godot-build"
 
       - name: Resolve Godot binary
         id: godot_bin
         run: |
           candidate=bin/godot.linuxbsd.editor.x86_64
           if [ ! -x "$candidate" ]; then
-            echo "::error::Optimized editor binary $candidate was not built."
+            echo "::error::Optimized editor binary $candidate was not installed."
             ls -la bin || true
             exit 1
           fi
           resolved="$(realpath "$candidate")"
           echo "Resolved Godot binary: $resolved"
+          echo "Version: $("$resolved" --version)"
+          # The builder is another machine: a different compiler there would move the P family.
+          echo "g++ on this runner: $(g++ -dumpfullversion)"
           echo "path=$resolved" >> "$GITHUB_OUTPUT"
 
       - name: Run GS-COMBINED-1 (variants A and B)
         env:
           GODOT_BINARY: ${{ steps.godot_bin.outputs.path }}
-          # Declared by the step that built the binary; the harness cannot detect it.
+          # The harness cannot detect it. It follows from GS_COMBINED_SCONS_ARGS, which a
+          # contract test pins, and from the non-`.dev` name resolved above.
           GS_COMBINED_1_BUILD_OPTIMIZED: '1'
         run: |
-          python tests/runtime/run_runtime_validation.py \
+          python3 tests/runtime/run_runtime_validation.py \
             --godot-binary "$GODOT_BINARY" \
             --profile gs-combined-1 \
             --gd-mode gpu-vulkan \
@@ -189,7 +269,7 @@ jobs:
 
   gs-combined-1:
     name: GS-COMBINED-1
-    needs: gs-combined-1-gpu
+    needs: [build-linux-editor, gs-combined-1-gpu]
     # The ONLY job-level condition allowed here: always() can never skip this job, so the
     # status always reports a terminal result (a skipped job would satisfy a required check).
     if: ${{ always() }}
@@ -198,17 +278,27 @@ jobs:
     steps:
       - name: Fail closed on the GPU execution result
         env:
+          BUILD_RESULT: ${{ needs.build-linux-editor.result }}
           GPU_RESULT: ${{ needs.gs-combined-1-gpu.result }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
+          echo "build-linux-editor result: ${BUILD_RESULT}"
           echo "gs-combined-1-gpu result: ${GPU_RESULT}"
           case "${GPU_RESULT}" in
             success)
+              if [ "$BUILD_RESULT" != "success" ]; then
+                echo "::error::GS-COMBINED-1 not met: the GPU job succeeded but the build job ended '${BUILD_RESULT}'."
+                exit 1
+              fi
               echo "GS-COMBINED-1 met on this head."
               ;;
             skipped)
               if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && [ "$PR_DRAFT" = "true" ]; then
                 echo "::error::gs_combined_not_run_draft: NOT_RUN - draft pull request; the GPU execution runs when the PR is marked ready for review"
+                exit 1
+              fi
+              if [ "$BUILD_RESULT" != "skipped" ]; then
+                echo "::error::gs_combined_not_run_no_binary: NOT_RUN - the GPU execution did not start; the build job ended '${BUILD_RESULT}'"
                 exit 1
               fi
               echo "::error::gs_combined_requires_trusted_branch: the GPU execution job did not run (fork pull request). A maintainer must move the change to a same-repository branch."
