@@ -374,17 +374,12 @@ $ErrorActionPreference = "SilentlyContinue"
 & $GodotBinary --version 2>&1 | Tee-Object -FilePath $versionLog | Out-Null
 $ErrorActionPreference = $previousErrorActionPreference
 
-# --skip-guards (CI diet, 2026-11-07): the binary-independent guard phase runs once
-# per PR in agentic-pr-gate and in full nightly; re-running it here only held the
-# GPU runner. The binary-dependent guards and every doctest lane still run.
-$moduleTestCommand = $PythonCommand + @(
-    "tests/ci/run_module_tests.py",
-    "--skip-guards",
-    "--godot-binary",
-    $GodotBinary
-)
-$moduleResult = Invoke-LoggedCommand -Name "module_tests" -Command $moduleTestCommand -WorkingDirectory $Root -LogPath (Join-Path $runDir "module_tests.log")
-$results += $moduleResult
+# The module doctest lanes are NOT run here. They need no GPU, and the hosted jobs of
+# the same workflow (baseline_qa.yml `cpu-tests`, lane sets `rest` and `bakes`) run all of them on
+# the same commit; the second run here held the GPU runner for 31 of 68 minutes
+# (measured 2026-12-22). summary.json therefore carries a status, never a verdict.
+$moduleTestsStatus = "NOT_RUN_HERE"
+$moduleTestsCoveredBy = "baseline_qa.yml cpu-tests, lane sets rest and bakes (GitHub-hosted, same commit)"
 
 $runtimeScripts = @(
     @{ name = "runtime_interactive_state"; script = "tests/runtime/test_interactive_state.gd" },
@@ -686,7 +681,8 @@ if ($null -ne $qaSummary -and $null -ne $qaSummary.summary) {
     $qaFailedCount = [int]$qaSummary.summary.failed
 }
 
-$qaFailuresExcludingStreamingVisualCount = 0
+# $null, not 0: without a result set "no failures" was not observed.
+$qaFailuresExcludingStreamingVisualCount = $null
 if ($null -ne $qaSummary -and $null -ne $qaSummary.results) {
     $qaFailuresExcludingStreamingVisualCount = @($qaSummary.results | Where-Object {
         (-not [bool]$_.passed) -and ($_.scene -ne $qaStreamingVisualScene)
@@ -754,12 +750,10 @@ $issue815Ready = (
 )
 # END painterly-refusal-evidence
 
-# #1164 / N-26: the module tests and the #943 streaming budgets were collected
-# here but read by no readiness boolean, so a failing module-test lane inside
-# this step could not make #902 false.
-$moduleTestsPassed = (Test-ResultPassed -Results $results -Name "module_tests")
+# #1164 / N-26: every readiness boolean this script computes feeds #902, the #943
+# streaming budgets included. The module tests are not a term: they do not run in
+# this job, and their own hosted jobs fail when a lane fails.
 $issue902Ready = (
-    $moduleTestsPassed -and
     $issue897Ready -and
     $issue900Ready -and
     $issue943Ready -and
@@ -787,7 +781,8 @@ $summaryObject = [ordered]@{
     qa_only_streaming_visual_failure = $qaOnlyStreamingVisualFailure
     qa_runner_passed = $qaRunnerPassed
     qa_runner_effective_pass = $qaRunnerEffectivePass
-    module_tests_passed = $moduleTestsPassed
+    module_tests_status = $moduleTestsStatus
+    module_tests_covered_by = $moduleTestsCoveredBy
     qa_preparation_status = $qaPreparationStatus
     qa_preparation_failed = $qaPreparationFailed
     qa_preparation_reason = $qaPreparationReason
@@ -999,8 +994,8 @@ $issue871Lines = @(
     "- Preparation: $qaPreparationStatus $qaPreparationReason",
     "- Log: " + ($(if ($qaInvocationAttempted) { Get-RelativePath -BasePath $Root -ChildPath $qaLogPath } else { "NOT_RUN" })),
     "- QA results JSON: " + ($(if ($qaOutputsCurrent) { Get-RelativePath -BasePath $Root -ChildPath $qaResultsPath } else { "NOT_RUN" })),
-    "- QA summary (passed/failed): $qaPassedCount / $qaFailedCount",
-    "- QA non-streaming failed scene count: $qaFailuresExcludingStreamingVisualCount",
+    "- QA summary (passed/failed): " + ($(if ($null -ne $qaSummary) { "$qaPassedCount / $qaFailedCount" } else { "NOT_RUN" })),
+    "- QA non-streaming failed scene count: " + ($(if ($null -ne $qaFailuresExcludingStreamingVisualCount) { $qaFailuresExcludingStreamingVisualCount } else { "NOT_RUN" })),
     "- Executed streaming QA scenes in runner: $qaStreamingSceneCount",
     "- Streaming visual smoke scene: $qaStreamingVisualScene",
     "- Streaming visual smoke present in results: $qaStreamingVisualPresent",
@@ -1019,8 +1014,8 @@ $issue871Lines = @(
     "- " + (Mark-Check ($qaStreamingSceneCount -gt 0)) + " Streaming QA scenes were executed by qa_test_runner.gd.",
     "- " + (Mark-Check $qaStreamingVisualPresent) + " qa_stream_visual_smoke.tscn appears in QA results.",
     "- " + (Mark-Check ($qaStreamingVisualPassed -or (-not $qaStreamingVisualGateRequired))) + " qa_stream_visual_smoke.tscn pass is " + ($(if ($qaStreamingVisualGateRequired) { "required" } else { "waived temporarily" })) + ".",
-    "- " + (Mark-Check (-not $qaStreamingVisualSkipped)) + " qa_stream_visual_smoke.tscn was not skipped.",
-    "- " + (Mark-Check (-not $qaStreamingVisualInfraFailure)) + " qa_stream_visual_smoke.tscn did not fail due to test infra/setup issues (missing scene/load/instantiate/test node).",
+    "- " + (Mark-Check ($qaStreamingVisualPresent -and (-not $qaStreamingVisualSkipped))) + " qa_stream_visual_smoke.tscn was not skipped.",
+    "- " + (Mark-Check ($qaStreamingVisualPresent -and (-not $qaStreamingVisualInfraFailure))) + " qa_stream_visual_smoke.tscn did not fail due to test infra/setup issues (missing scene/load/instantiate/test node).",
     "",
     "## Suggested Status",
     "",
@@ -1060,7 +1055,7 @@ $issue902Lines = @(
     "",
     "## Lane Status",
     "",
-    "- " + (Mark-Check $moduleTestsPassed) + " Module tests (run_module_tests.py) passed.",
+    "- Module tests (run_module_tests.py): $moduleTestsStatus, covered by $moduleTestsCoveredBy.",
     "- " + (Mark-Check $issue897Ready) + " Runtime gate (#897/#907) ready.",
     "- " + (Mark-Check $issue900Ready) + " RID ownership lifetime gate (#900) ready.",
     "- " + (Mark-Check $issue943Ready) + " Streaming scale budgets (#943) ready.",

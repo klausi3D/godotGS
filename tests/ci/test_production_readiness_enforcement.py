@@ -9,8 +9,9 @@ fire"):
   only on a `workflow_dispatch` with `enforce_gpu_readiness=true`, whose default
   was false. On pull_request, push and merge_group a false readiness boolean
   passed (N-12).
-* `collect_production_evidence.ps1` ran the module tests and the #943 budget
-  check but no readiness boolean read either, and the script ended with
+* `collect_production_evidence.ps1` ran the module tests (they run only in the
+  hosted cpu-tests job now) and the #943 budget check but no readiness boolean
+  read either, and the script ended with
   "Evidence collection completed." whatever its sub-commands returned (N-26).
 * The script judged runtime scenarios by exit code, and its only skip detector
   (`Skipping .*headless mode`) matched none of the scenarios' real
@@ -555,14 +556,14 @@ class CollectProductionEvidenceScriptTests(unittest.TestCase):
         self.assertNotIn("exit_code", match.group(1))
         self.assertIn("$loopFailCount = @($loopResults | Where-Object { -not [bool]$_.passed }).Count", self.script)
 
-    def test_902_ready_reads_module_tests_and_943(self) -> None:
-        self.assertIn('$moduleTestsPassed = (Test-ResultPassed -Results $results -Name "module_tests")', self.script)
+    def test_902_ready_reads_every_boolean_this_job_computes(self) -> None:
+        """The module tests run in the hosted cpu-tests job, not here, so they are no term."""
         match = re.search(r"\$issue902Ready = \((.*?)\n\)", self.script, re.DOTALL)
         self.assertIsNotNone(match, "$issue902Ready assignment not found")
         terms = set(re.findall(r"\$\w+", match.group(1)))
         self.assertEqual(
             terms,
-            {"$moduleTestsPassed", "$issue897Ready", "$issue900Ready", "$issue943Ready", "$issue871Ready", "$issue815Ready"},
+            {"$issue897Ready", "$issue900Ready", "$issue943Ready", "$issue871Ready", "$issue815Ready"},
         )
 
     def test_script_exits_nonzero_when_a_sub_command_failed(self) -> None:
