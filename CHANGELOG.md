@@ -34,6 +34,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `set_emissive()`, `set_hidden()` and `set_region_override()`, which keep working; overrides that a `@tool` script sets
   with those methods are therefore now saved with the scene as well. Existing scenes load unchanged. See
   docs/features/animation.md.
+- **Splat objects follow Godot's physics interpolation**. With `physics/common/physics_interpolation` on, a
+  `GaussianSplatNode3D` on a physics body is drawn at the body's interpolated pose in every frame, like a mesh, with its
+  shadow and its wind. Before, it jumped from tick to tick beside smoothly moving meshes. `reset_physics_interpolation()`
+  works as for meshes. Ray queries keep using the pose of the last physics tick, as Godot's physics queries do. Nothing
+  changes with interpolation off. `GaussianSplatWorld3D` still ignores interpolation.
 
 ### Changed
 

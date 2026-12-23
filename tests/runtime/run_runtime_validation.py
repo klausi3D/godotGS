@@ -224,6 +224,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Streamed HLOD Live Output": RUNTIME_DIR / "test_hlod_resize_live_output.gd",
     "Moving Nodes On HLOD Route": RUNTIME_DIR / "test_hlod_moving_nodes.gd",
     "Animated Splat Regions": RUNTIME_DIR / "test_splat_region_animation.gd",
+    "Splats Follow Physics Interpolation": RUNTIME_DIR / "test_splat_physics_interpolation.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
     "GS-COMBINED-1 Variant B": RUNTIME_DIR / "test_gs_combined_1_variant_b.gd",
@@ -236,6 +237,7 @@ HLOD_RESIZE_VIEWS_SCENARIO = "Streamed HLOD Resize Views"
 HLOD_LIVE_OUTPUT_SCENARIO = "Streamed HLOD Live Output"
 HLOD_MOVING_NODES_SCENARIO = "Moving Nodes On HLOD Route"
 ANIMATED_REGIONS_SCENARIO = "Animated Splat Regions"
+PHYSICS_INTERPOLATION_SCENARIO = "Splats Follow Physics Interpolation"
 HLOD_REQUIRED_PROFILES = ("streaming-gpu-ci", "release-ci")
 HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
 
@@ -318,6 +320,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Animated Splat Regions": ScenarioFixtureContract(
         GDS_TESTS["Animated Splat Regions"], ()
+    ),
+    "GDScript: Splats Follow Physics Interpolation": ScenarioFixtureContract(
+        GDS_TESTS["Splats Follow Physics Interpolation"], ()
     ),
     # Content is generated in-process from a fixed seed (gs_combined_1_content.gd).
     "GDScript: GS-COMBINED-1 Variant A": ScenarioFixtureContract(
@@ -1815,7 +1820,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     project_path = config.project_path
     if script in {GDS_TESTS[name] for name in (
             HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
-            ANIMATED_REGIONS_SCENARIO)}:
+            ANIMATED_REGIONS_SCENARIO, PHYSICS_INTERPOLATION_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
@@ -1838,7 +1843,8 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
             command.extend(["--accessibility", "disabled"])
         if "--audio-driver" not in command:
             command.extend(["--audio-driver", "Dummy"])
-    if script in (GDS_TESTS[HLOD_MOVING_NODES_SCENARIO], GDS_TESTS[ANIMATED_REGIONS_SCENARIO]):
+    if script in (GDS_TESTS[HLOD_MOVING_NODES_SCENARIO], GDS_TESTS[ANIMATED_REGIONS_SCENARIO],
+            GDS_TESTS[PHYSICS_INTERPOLATION_SCENARIO]):
         # One frame is one animation step; the scenarios refuse any other step.
         command.extend(["--fixed-fps", "60"])
     script_arg: Path
@@ -2083,7 +2089,8 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (HLOD_RESIZE_VIEWS_SCENARIO, "test_hlod_streamed_resize_views.gd"),
             (HLOD_LIVE_OUTPUT_SCENARIO, "test_hlod_resize_live_output.gd"),
             (HLOD_MOVING_NODES_SCENARIO, "test_hlod_moving_nodes.gd"),
-            (ANIMATED_REGIONS_SCENARIO, "test_splat_region_animation.gd")):
+            (ANIMATED_REGIONS_SCENARIO, "test_splat_region_animation.gd"),
+            (PHYSICS_INTERPOLATION_SCENARIO, "test_splat_physics_interpolation.gd")):
         source = RUNTIME_DIR / source_name
         if GDS_TESTS.get(scenario) != source or not source.is_file():
             raise ValueError(f"Required {scenario} registry/source is missing.")

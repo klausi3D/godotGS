@@ -456,6 +456,7 @@ void GaussianSplatNode3D::_notification_enter_tree() {
 }
 
 void GaussianSplatNode3D::_notification_enter_world() {
+    drawn_transform = get_global_transform(); // The registration below runs before the first interpolated update.
     _ensure_renderer();
     _update_render_instance();
     _register_shared_renderer();
@@ -627,6 +628,10 @@ void GaussianSplatNode3D::_notification(int p_what) {
         } break;
 
         case NOTIFICATION_VISIBILITY_CHANGED: {
+            if (SceneTree::is_fti_enabled() && is_inside_world() && is_visible_in_tree()) {
+                // Hidden nodes get no interpolated updates. As VisualInstance3D: come back at the current place.
+                _push_drawn_transform(get_global_transform());
+            }
             _update_visibility();
         } break;
 
@@ -1923,7 +1928,7 @@ void GaussianSplatNode3D::_apply_render_instance_state(RenderingServer *rs) {
     if (rs && render_instance.is_valid()) {
         rs->instance_set_visible(render_instance, parent_visible && visible_in_viewport && is_visible_in_tree());
         rs->instance_set_custom_aabb(render_instance, local_aabb);
-        rs->instance_set_transform(render_instance, get_global_transform());
+        rs->instance_set_transform(render_instance, _get_drawn_transform());
     }
 }
 
@@ -2273,8 +2278,7 @@ void GaussianSplatNode3D::_update_bounds() {
         return;
     }
 
-    Transform3D global_transform = get_global_transform();
-    world_aabb = global_transform.xform(local_aabb);
+    world_aabb = _get_drawn_transform().xform(local_aabb);
     bounds_dirty = false;
     _ensure_gaussian_base();
     _sync_gaussian_storage();
@@ -2580,8 +2584,7 @@ void GaussianSplatNode3D::_update_render_instance() {
         Ref<World3D> world = get_world_3d();
         rs->instance_set_scenario(render_instance, world->get_scenario());
 
-        Transform3D xform = get_global_transform();
-        rs->instance_set_transform(render_instance, xform);
+        rs->instance_set_transform(render_instance, _get_drawn_transform());
         rs->instance_set_visible(render_instance, parent_visible && visible_in_viewport && is_visible_in_tree());
 
         // Instance pipeline uses per-instance transforms; no global instance transform is required.
@@ -2610,7 +2613,7 @@ void GaussianSplatNode3D::_update_deformation_visibility_margin() {
     const double scene_margin = GaussianSplatSceneDirector::deformation_visibility_margin_for_renderer(renderer.ptr(), row);
     // Identity converts the scene scalar with outward rounding, without instance-scale conversion.
     deformation_scene_visibility_margin = gs_wind::local_visibility_margin(scene_margin, Basis());
-    const real_t local_margin = gs_wind::local_visibility_margin(scene_margin, get_global_transform().basis);
+    const real_t local_margin = gs_wind::local_visibility_margin(scene_margin, _get_drawn_transform().basis);
     if (deformation_visibility_margin != local_margin) {
         rs->instance_set_extra_visibility_margin(render_instance, local_margin);
         deformation_visibility_margin = local_margin;
@@ -2955,7 +2958,7 @@ void GaussianSplatNode3D::_register_instance_in_director() {
     // publishing its WorldSubmission residency hint. Direct-node instances
     // always pin SUBMISSION_RESIDENCY_HINT_RESIDENT; route_policy is
     // deliberately ignored here to keep backend selection world-scoped.
-    director->register_instance(get_instance_id(), asset, get_global_transform(),
+    director->register_instance(get_instance_id(), asset, _get_drawn_transform(),
             opacity, lod_bias, _get_instance_flags(), cast_shadow,
             _get_instance_wind_intensity(), _get_instance_wind_mode(),
             _get_instance_wind_direction(), _get_instance_wind_frequency(),
@@ -3003,7 +3006,7 @@ void GaussianSplatNode3D::_update_instance_transform_in_director() {
         return;
     }
     if (GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton()) {
-        director->update_instance_transform(get_instance_id(), get_global_transform());
+        director->update_instance_transform(get_instance_id(), _get_drawn_transform());
     }
 }
 
@@ -3363,7 +3366,36 @@ void GaussianSplatNode3D::_on_color_grading_changed() {
     }
 }
 
+// The one pose behind everything drawn from this node: the scene cull, the bounds, and the director record, from which the
+// instance rows (image, shadow, wind) are made. Not the ray query: like Godot's physics queries it uses the tick's pose.
+Transform3D GaussianSplatNode3D::_get_drawn_transform() const {
+    return SceneTree::is_fti_enabled() ? drawn_transform : get_global_transform();
+}
+
+void GaussianSplatNode3D::_push_drawn_transform(const Transform3D &p_transform) {
+    drawn_transform = p_transform;
+    RenderingServer *rs = RS::get_singleton();
+    if (!rs || !render_instance.is_valid()) {
+        return; // Still entering the tree: the registration reads drawn_transform.
+    }
+    bounds_dirty = true;
+    _update_bounds();
+    rs->instance_set_transform(render_instance, p_transform);
+    _update_shared_transform();
+}
+
+// SceneTreeFTI calls this in every frame in which the node or an ancestor moves, once more when it comes to rest, and
+// after a reset (teleport). The visibility and its margin follow in the same frame, on frame_pre_draw.
+void GaussianSplatNode3D::fti_update_servers_xform() {
+    Node3D::fti_update_servers_xform();
+    _push_drawn_transform(_get_cached_global_transform_interpolated());
+}
+
 void GaussianSplatNode3D::_on_transform_changed() {
+    if (SceneTree::is_fti_enabled()) {
+        return; // A tick's pose. fti_update_servers_xform() delivers the one to draw.
+    }
+    drawn_transform = get_global_transform(); // Kept current, so interpolation can be switched on at any time.
     bounds_dirty = true;
     _update_bounds();
     _update_render_instance();
