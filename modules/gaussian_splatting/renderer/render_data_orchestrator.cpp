@@ -6,6 +6,8 @@
 #include "../interfaces/gpu_sorting_pipeline.h"
 #include "../logger/gs_logger.h"
 
+#include <atomic>
+
 static bool _is_data_orchestrator_log_enabled(const GaussianSplatRenderer::DebugConfig *p_debug_config) {
 	if (!p_debug_config) {
 		return false;
@@ -394,7 +396,26 @@ void RenderDataOrchestrator::set_streaming_config_overrides(
 	}
 }
 
+namespace {
+std::atomic<bool> gaussian_data_deprecation_shown{ false };
+} // namespace
+
 Error GaussianSplatRenderer::set_gaussian_data(const Ref<::GaussianData> &p_data) {
+	if (!gaussian_data_deprecation_shown.exchange(true, std::memory_order_acq_rel)) {
+		WARN_PRINT("GaussianSplatRenderer.set_gaussian_data() and the property GaussianSplatRenderer.gaussian_data are deprecated and will be removed in a later release. "
+				   "Use a GaussianSplatNode3D (splat_asset or set_splat_data()) or a GaussianSplatWorld3D instead. "
+				   "GaussianSplatWorld.set_gaussian_data() is not affected. This message appears once.");
+	}
+	return apply_submission_payload(p_data);
+}
+
+#ifdef TESTS_ENABLED
+void GaussianSplatRenderer::test_reset_gaussian_data_deprecation_warning() {
+	gaussian_data_deprecation_shown.store(false, std::memory_order_release);
+}
+#endif
+
+Error GaussianSplatRenderer::apply_submission_payload(const Ref<::GaussianData> &p_data) {
 	const auto &debug_config = get_debug_config();
 	const bool log_enabled = debug_config.enable_data_logging ||
 			debug_config.enable_frame_logging ||
@@ -692,16 +713,16 @@ Error GaussianSplatRenderer::restore_world_submission_runtime_state(const WorldS
 		data_orchestrator->access_scene_state_mutable().payload_source_bounds = p_snapshot.payload_source_bounds;
 	}
 	const Error err = has_resident_data
-			? set_gaussian_data(p_snapshot.gaussian_data)
+			? apply_submission_payload(p_snapshot.gaussian_data)
 			: (has_file_backed_payload
 							? set_file_backed_payload_source(p_snapshot.payload_source)
-							: set_gaussian_data(Ref<GaussianData>()));
+							: apply_submission_payload(Ref<GaussianData>()));
 	if (err != OK) {
         apply_hlod_world_admission(Ref<GaussianSplatHlodRuntimeData>(), gs_hlod_budget::WorldDecision());
         release_hlod_resources();
         get_resource_state().hlod_snapshot.unref();
         release_hlod_committed_edit(); // The world contract is gone: so is the edit that keeps its world and package alive.
-		set_gaussian_data(Ref<GaussianData>());
+		apply_submission_payload(Ref<GaussianData>());
 		clear_static_chunks();
 		world_submission_contract_active = false;
 		world_submission_has_residency_hint = false;
@@ -837,10 +858,10 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
 	set_static_chunks(p_contract.static_chunks);
 
 	const Error err = has_resident_data
-			? set_gaussian_data(p_contract.gaussian_data)
+			? apply_submission_payload(p_contract.gaussian_data)
 			: (has_file_backed_payload
 							? set_file_backed_payload_source(p_contract.payload_source)
-							: set_gaussian_data(Ref<GaussianData>()));
+							: apply_submission_payload(Ref<GaussianData>()));
 	if (err != OK) {
         apply_hlod_world_admission(Ref<GaussianSplatHlodRuntimeData>(), gs_hlod_budget::WorldDecision());
         release_hlod_resources();
@@ -894,6 +915,6 @@ void GaussianSplatRenderer::clear_world_submission_contract() {
 	world_submission_has_residency_hint = false;
 	world_submission_residency_hint = 0;
 	data_orchestrator->access_streaming_state_mutable().pending_payload_source.unref();
-	set_gaussian_data(Ref<GaussianData>());
+	apply_submission_payload(Ref<GaussianData>());
 	clear_static_chunks();
 }

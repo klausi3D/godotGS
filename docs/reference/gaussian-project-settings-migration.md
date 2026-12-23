@@ -69,6 +69,10 @@ never reaching the render path). Removing them changes no behavior. Delete any
 feature is planned carry a tracking issue for a future, deliberate
 re-introduction.
 
+If a project still sets one of the keys recorded in `retired_settings[]`, the engine lists it in
+one warning at startup, in the editor and in the running game. The `data/*` keys at the end of
+the table have no such record and are not listed.
+
 | Removed key (`rendering/gaussian_splatting/…`) | Why it was inert | Future work |
 | --- | --- | --- |
 | `compression/adaptive_chunk_size` | configured feature not implemented; value never consumed | [#482](https://github.com/klausi3D/godotGS/issues/482) |
