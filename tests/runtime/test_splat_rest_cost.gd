@@ -6,6 +6,8 @@ extends SceneTree
 # camera frustums they have built. Phases: 100 objects at rest, the same while the camera turns, ten of them moving.
 # Then one resting object is changed in every way a game changes it. After each change the image must show it, in the
 # next frame that is drawn; a value that is no longer sent because a node wrongly thinks it is known would show here.
+# Last, the shadow of an object outside the image: it stays when all objects in view are hidden, and in low-processor mode
+# it keeps moving in the wind.
 #
 # GODOTGS_REST_COST_HASHES=1 prints a hash of every image, to compare two builds byte for byte.
 # The runner starts this script with --fixed-fps 60 (run_runtime_validation.py).
@@ -17,6 +19,9 @@ const COUNT := 100
 const MOVING := 10
 const FRAMES := 30
 const SHADOW_LUMA := 0.45 # Between the ground in the lamp's light and in ambient light alone.
+const SHOWN_WITHIN := 1 # Frames until a change is in the image. A separate render thread is one frame behind.
+const SHADOW_SHOWN_WITHIN := 2 # A new caster: the caster list is the previous main view's.
+const LOW_PROCESSOR_TURNS := 40 # Of the main loop.
 const STARTUP_MSEC := 60_000
 const TIMEOUT_MSEC := 180_000
 
@@ -131,6 +136,64 @@ func _build_scene() -> void:
 func _frame() -> Image:
 	await RenderingServer.frame_post_draw
 	return get_root().get_texture().get_image()
+
+
+# Turns of the main loop, in how many of them a frame was drawn, and whether the splats' renderer drew a view in one.
+func _turns() -> Dictionary:
+	var view := int(_subject.get_renderer().get_render_stats().get("hlod_instance_view_frame", -1))
+	var drawn := Engine.get_frames_drawn()
+	for i in range(LOW_PROCESSOR_TURNS):
+		await process_frame
+	return {"drawn": Engine.get_frames_drawn() - drawn, "splats_in_view": int(_subject.get_renderer().get_render_stats().get("hlod_instance_view_frame", -1)) != view}
+
+
+# The ball hangs above the image and its shadow lies in it. Hiding every object that is in view must not take the shadow away.
+func _shadow_from_outside() -> bool:
+	_subject.set_wind_strength(0.3)
+	_subject.set_wind_enabled(false)
+	_subject.position = Vector3(0.0, 3.0, 1.5)
+	_camera.fov = 40.0
+	_camera.look_at_from_position(Vector3(0.0, 3.0, 8.0), Vector3(0.0, 0.0, 3.0), Vector3.UP)
+	var alone := func(seen: Dictionary) -> bool: return seen["red"] == 0 and seen["shadow"] > 50
+	if (await _settle("the shadow of a ball outside the image", alone)).is_empty():
+		return false
+	for node in _sheep:
+		node.visible = false
+	for i in range(FRAMES):
+		var seen := _look(await _frame())
+		# The change of the scene itself takes the caster list of one more view, as for a new caster.
+		if i >= 2 * SHADOW_SHOWN_WITHIN and not _check(alone.call(seen), "the objects in view are hidden, and %d frames later the shadow is gone: %s" % [i + 1, seen]):
+			return false
+	return true
+
+
+# In low-processor mode a frame is drawn only when something asks for it. The ball is the only splat object now, outside the
+# image. At rest nothing asks; in the wind its shadow must go on moving.
+func _low_processor() -> bool:
+	for node in _sheep:
+		node.queue_free()
+	_sheep.clear()
+	_subject.position = Vector3(0.0, 1.0, 1.5)
+	if (await _settle("the ball alone", func(seen: Dictionary) -> bool: return seen["red"] > 50)).is_empty():
+		return false
+	_subject.position = Vector3(0.0, 3.0, 1.5)
+	if (await _settle("the ball outside the image, alone", func(seen: Dictionary) -> bool: return seen["red"] == 0 and seen["shadow"] > 50)).is_empty():
+		return false
+	OS.low_processor_usage_mode = true
+	await _turns() # What the changes above still ask for.
+	var still := await _turns()
+	_subject.set_wind_enabled(true)
+	await _turns()
+	var first := get_root().get_texture().get_image()
+	var windy := await _turns()
+	var last := get_root().get_texture().get_image()
+	OS.low_processor_usage_mode = false
+	_metrics["low_processor"] = {"at_rest": still, "in_the_wind": windy}
+	return _check(_look(last)["red"] == 0 and _look(last)["shadow"] > 50, "low-processor mode: not a shadow alone in the image: %s" % _look(last)) and \
+			_check(not still["splats_in_view"] and not windy["splats_in_view"], "low-processor mode: the renderer draws splats and asks for frames itself: %s" % _metrics["low_processor"]) and \
+			_check(still["drawn"] <= 2, "low-processor mode: %d frames drawn in %d turns with everything at rest" % [still["drawn"], LOW_PROCESSOR_TURNS]) and \
+			_check(windy["drawn"] >= LOW_PROCESSOR_TURNS / 2, "low-processor mode: the wind moves the shadow, but only %d frames were drawn in %d turns" % [windy["drawn"], LOW_PROCESSOR_TURNS]) and \
+			_check(first.get_data() != last.get_data(), "low-processor mode: frames are drawn, but the shadow stands still")
 
 
 func _work() -> Dictionary:
@@ -287,6 +350,10 @@ func _run() -> void:
 			if (change[2] as Callable).call(seen):
 				break
 		frames_needed[change[0]] = needed
+		_metrics["frames_until_shown"] = frames_needed
+		var bound := (SHADOW_SHOWN_WITHIN if change[0] == "shadow" else SHOWN_WITHIN) + (0 if RenderingServer.is_on_render_thread() else 1)
+		if not _check(needed <= bound, "%s: in the image after %d frames, not within %d" % [change[0], needed, bound]):
+			return
 		# And the new state is at rest again.
 		for i in range(6):
 			_hash("%s_after_%d" % [change[0], i], await _frame())
@@ -295,7 +362,6 @@ func _run() -> void:
 			await _frame()
 		if not _check(_work()["sent"] == before["sent"], "after '%s' the object keeps sending: %d values in 4 frames" % [change[0], _work()["sent"] - before["sent"]]):
 			return
-	_metrics["frames_until_shown"] = frames_needed
 
 	# A resting caster that the wind moves: the lamp's shadow follows, although nothing is sent for the object.
 	_subject.set_wind_override_enabled(true)
@@ -320,6 +386,10 @@ func _run() -> void:
 	if not _check(right - left > 10.0, "the wind moves the ball, but its lamp shadow moves only %f px" % (right - left)):
 		return
 	if not _check(_metrics["wind"]["sent"] == 0, "wind on a resting object sent %d instance values" % _metrics["wind"]["sent"]):
+		return
+	if not await _shadow_from_outside():
+		return
+	if not await _low_processor():
 		return
 	if not _hashes.is_empty():
 		_metrics["hashes"] = _hashes

@@ -245,11 +245,12 @@ private:
     // Where the object is drawn. With physics interpolation SceneTreeFTI decides that once per frame, between two ticks;
     // without it, it follows get_global_transform(). Read it through _get_drawn_transform().
     Transform3D drawn_transform;
+    bool drawn_with_interpolation = false; // Whether interpolation was on when drawn_transform was set.
     bool bounds_dirty = true;
 
     // Rendering resources
     GaussianSplatRenderInstance render_instance;
-    static inline uint64_t frustums_built = 0;
+    static inline std::atomic<uint64_t> frustums_built{ 0 }; // get_global_stats() may read it from any thread.
     real_t deformation_scene_visibility_margin = 0.0;
     RID gaussian_base;
     // Cached on every register so NOTIFICATION_PREDELETE can call
@@ -1058,7 +1059,7 @@ public:
     // Runs one pass over the nodes. GaussianSplatManager calls it once per frame and pass. IDs without a node are returned.
     static void run_frame_pass(FramePass p_pass, const LocalVector<ObjectID> &p_nodes, LocalVector<ObjectID> &r_stale);
     // Work since the start, for tests and diagnostics: it does not depend on the machine.
-    static uint64_t get_frustums_built() { return frustums_built; }
+    static uint64_t get_frustums_built() { return frustums_built.load(std::memory_order_relaxed); }
 
     /// @}
 

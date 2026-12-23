@@ -3,13 +3,14 @@
 
 #include "core/object/object_id.h"
 #include "servers/rendering_server.h"
+#include <atomic>
 
 // A node's RenderingServer instance that forwards only what differs from the last value sent. The node derives its state
 // from live values in every frame and hands all of it over; there is no dirty flag that a new setter could forget.
 //
 // This matters because the server does not compare: instance_set_scenario() and instance_set_base() take the instance out
-// of the spatial index and build it anew, instance_set_custom_aabb() queues an update, and each of them marks the shadow
-// maps of all lamps in reach as outdated. With a separate render thread every call is a queued command on top.
+// of the spatial index and build it anew, and instance_set_transform() and instance_set_custom_aabb() queue an update of
+// it. With a separate render thread every call is a queued command on top.
 //
 // The RID is private, so that nothing can change the instance behind the record kept here.
 class GaussianSplatRenderInstance {
@@ -31,7 +32,7 @@ class GaussianSplatRenderInstance {
     AABB custom_aabb;
     bool cast_shadow = false;
     real_t extra_margin = 0;
-    static inline uint64_t forwarded = 0;
+    static inline std::atomic<uint64_t> forwarded{ 0 }; // get_global_stats() may read it from any thread.
 
     template <typename T>
     bool _differs(Field p_field, T &r_known, const T &p_value) {
@@ -39,7 +40,7 @@ class GaussianSplatRenderInstance {
         if (!rid.is_valid() || ((sent & p_field) && r_known == p_value)) { return false; }
         r_known = p_value;
         sent |= p_field;
-        ++forwarded;
+        forwarded.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
 
@@ -50,7 +51,7 @@ public:
 
     bool is_valid() const { return rid.is_valid(); }
     // Values sent by all nodes so far. Objects at rest add none.
-    static uint64_t get_forwarded_count() { return forwarded; }
+    static uint64_t get_forwarded_count() { return forwarded.load(std::memory_order_relaxed); }
 
     void create(ObjectID p_owner) {
         RenderingServer *rs = RenderingServer::get_singleton();
@@ -74,7 +75,14 @@ public:
         if (_differs(TRANSFORM, transform, p_transform)) { RenderingServer::get_singleton()->instance_set_transform(rid, transform); }
     }
     void set_visible(bool p_visible) {
-        if (_differs(VISIBLE, visible, p_visible)) { RenderingServer::get_singleton()->instance_set_visible(rid, visible); }
+        if (!_differs(VISIBLE, visible, p_visible)) { return; }
+        RenderingServer::get_singleton()->instance_set_visible(rid, visible);
+        if (!visible) {
+            // Hiding takes the instance out of the server's spatial index, and any later update puts a hidden splat instance
+            // back (rendering/limits/spatial_indexer/hidden_visibility_indexing_policy). The renderer needs it there: its
+            // main view commits what changed, and without one the objects outside the image lose their shadows.
+            RenderingServer::get_singleton()->instance_set_extra_visibility_margin(rid, extra_margin);
+        }
     }
     void set_custom_aabb(const AABB &p_aabb) {
         if (_differs(CUSTOM_AABB, custom_aabb, p_aabb)) { RenderingServer::get_singleton()->instance_set_custom_aabb(rid, custom_aabb); }

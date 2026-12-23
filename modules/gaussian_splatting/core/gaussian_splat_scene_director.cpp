@@ -1983,7 +1983,8 @@ double GaussianSplatSceneDirector::deformation_visibility_margin_for_renderer(co
 				gs::settings::get_sphere_effector_settings(ProjectSettings::get_singleton()), 0);
 	}
 	GaussianSplatting::ThreadOwnedMutexLock lock(director->world_mutex);
-	// Every node asks, and the two structs take 18 lookups by name. Any write to any setting raises the version.
+	// Every node asks, and the two structs take 18 lookups by name. Every ProjectSettings::set_setting()
+	// raises the version, also one that removes a setting with a nil value. ProjectSettings::clear() does not.
 	DeformationSettings &known = director->deformation_settings;
 	if (known.version != settings->get_version()) {
 		known.version = settings->get_version();

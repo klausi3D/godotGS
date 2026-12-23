@@ -7,8 +7,8 @@ extends SceneTree
 # In every judged frame the red ball, the green ball and both shadows must be where the body's interpolated pose puts
 # them. The mesh is the reference: it runs through the same judge, so the judge is known to be right about the pose.
 #
-# Phases: interpolation off, on, wind on the splats, teleport with reset_physics_interpolation(), rest, and a body that
-# moves while the splats are hidden. Control: the pose of the last tick, which is where a node that ignores
+# Phases: interpolation off, on, wind on the splats, teleport with reset_physics_interpolation(), rest, a body that
+# moves while the splats are hidden, and interpolation switched on and off while the scene runs. Control: the pose of the last tick, which is where a node that ignores
 # interpolation draws, must be red in the judge.
 #
 # The runner starts this script with --fixed-fps 60 (run_runtime_validation.py): 6 frames are exactly one tick.
@@ -410,6 +410,45 @@ func _run_hidden() -> bool:
 	return true
 
 
+# Interpolation is switched in the middle of a game. The splats must be at the body's own pose from the next frame on. The
+# mesh is no reference here: Godot leaves it at the pose drawn last until it moves again.
+func _judge_switch(label: String) -> bool:
+	for i in range(2 * FRAMES_PER_TICK):
+		var found := _judge(await _frame(), _body.get_global_transform())
+		var codes := _codes(found).filter(func(code: String) -> bool: return code.begins_with("splats"))
+		if not _check(codes.is_empty(), "%s, frame %d: %s %s" % [label, i, ", ".join(codes), found]):
+			return false
+	return true
+
+
+func _run_switch() -> bool:
+	_moving = false
+	physics_interpolation = false
+	_restart()
+	if not await _settle("before the switch"):
+		return false
+	# On, after a move in the same frame.
+	_body.position += Vector3(1.4, 0.0, 0.4)
+	physics_interpolation = true
+	if not await _judge_switch("switched on after a move"):
+		return false
+	# Off, between two ticks of a moving body.
+	_restart()
+	_moving = true
+	for i in range(3 * FRAMES_PER_TICK):
+		await _frame()
+	await _next_tick()
+	await _frame()
+	var drawn := _camera.unproject_position(_body.get_global_transform_interpolated() * SPLAT_AT)
+	var ahead := _camera.unproject_position(_body.get_global_transform() * SPLAT_AT).distance_to(drawn)
+	_moving = false
+	physics_interpolation = false
+	_metrics["switch_off_ahead_px"] = ahead
+	if not _check(ahead > 4.0 * BODY_LIMIT_PX, "switched off: the drawn pose is only %f px from the body's own, so this proves nothing" % ahead):
+		return false
+	return await _judge_switch("switched off between two ticks")
+
+
 func _run() -> void:
 	_deadline = Time.get_ticks_msec() + TIMEOUT_MSEC
 	if not _check(RenderingServer.get_rendering_device() != null and not OS.has_feature("headless"), "Native RD runtime required"):
@@ -433,6 +472,8 @@ func _run() -> void:
 	if not await _run_rest():
 		return
 	if not await _run_hidden():
+		return
+	if not await _run_switch():
 		return
 	_metrics["physics_interpolation_status"] = "passed"
 	print("%s %s" % [GsRuntimeReport.METRICS_MARKER, JSON.stringify(_metrics)])

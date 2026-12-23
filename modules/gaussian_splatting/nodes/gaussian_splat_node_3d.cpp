@@ -33,6 +33,7 @@
 #include "servers/rendering/renderer_scene_cull.h"
 #include "servers/rendering/renderer_rd/storage_rd/gaussian_splat_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
+#include "servers/rendering/rendering_server_default.h"
 #include "servers/rendering_server.h"
 #include <cstdint>
 
@@ -415,7 +416,7 @@ struct GaussianSplatNode3D::FrameView {
         if (!has_frustum) {
             frustum = RendererSceneCull::Frustum(camera->get_frustum());
             has_frustum = true;
-            ++frustums_built;
+            frustums_built.fetch_add(1, std::memory_order_relaxed);
         }
         return frustum;
     }
@@ -456,6 +457,7 @@ void GaussianSplatNode3D::_notification_enter_tree() {
 
 void GaussianSplatNode3D::_notification_enter_world() {
     drawn_transform = get_global_transform(); // The registration below runs before the first interpolated update.
+    drawn_with_interpolation = SceneTree::is_fti_enabled();
     _ensure_renderer();
     _update_render_instance();
     _register_shared_renderer();
@@ -1936,6 +1938,14 @@ void GaussianSplatNode3D::_process_gaussian_render(FrameView *p_view) {
 
     _update_visibility(p_view);
 
+    // In low-processor mode, and so in the editor, a frame is drawn only on request. A renderer that draws splats asks for
+    // the next one itself. When only the shadow of an object that wind or an effector moves is in view, nobody does, and
+    // the shadow would stop. Not on frame_pre_draw: the request would be cleared by the draw that follows.
+    if (cast_shadow && deformation_scene_visibility_margin > 0.0 && parent_visible && is_visible_in_tree() &&
+            (visible_in_viewport || viewport_frustum_culled)) {
+        RenderingServerDefault::redraw_request();
+    }
+
     // PR #352: skip the per-frame render path when no RenderingDevice is
     // reachable through either the manager OR the RenderingServer
     // (e.g. headless module tests with no engine RenderingServer + failed
@@ -2569,6 +2579,11 @@ void GaussianSplatNode3D::_update_deformation_visibility_margin(FrameView *p_vie
     // frame_pre_draw is emitted synchronously on the main thread before RenderingServer queues its scene cull.
     RenderingServer *rs = RS::get_singleton();
     if (!rs || !is_inside_tree() || !render_instance.is_valid()) { return; }
+    if (drawn_with_interpolation != SceneTree::is_fti_enabled()) {
+        // Switched on: a move made before that in the same frame is in no list of SceneTreeFTI. Switched off: the last
+        // drawn pose lies between two ticks, and no notification says that it no longer counts.
+        _push_drawn_transform(get_global_transform());
+    }
     InstanceDataGPU row = {};
     row.params[2] = _get_instance_wind_intensity();
     row.params[3] = float(_get_instance_wind_mode());
@@ -2994,6 +3009,7 @@ void GaussianSplatNode3D::_update_instance_params_in_director() {
         _collect_scene_tree_ancestor_ids(this, ancestor_ids);
         director->update_instance_scene_effector_filter(get_instance_id(), scene_effectors_enabled,
                 scene_effector_layer_mask, scope_filter_present, scope_filter_valid, scope_root_id, ancestor_ids);
+        RenderingServerDefault::redraw_request(); // The director's records are not the RenderingServer's: it does not see the change.
     }
     if (renderer.is_valid()) {
         renderer->invalidate_cached_render();
@@ -3321,6 +3337,7 @@ Transform3D GaussianSplatNode3D::_get_drawn_transform() const {
 
 void GaussianSplatNode3D::_push_drawn_transform(const Transform3D &p_transform) {
     drawn_transform = p_transform;
+    drawn_with_interpolation = SceneTree::is_fti_enabled();
     if (!render_instance.is_valid()) {
         return; // Still entering the tree: the registration reads drawn_transform.
     }
@@ -3343,7 +3360,7 @@ void GaussianSplatNode3D::_on_transform_changed() {
     if (SceneTree::is_fti_enabled()) {
         return; // A tick's pose. fti_update_servers_xform() delivers the one to draw.
     }
-    // Also keeps drawn_transform current, so interpolation can be switched on at any time.
+    // Also keeps drawn_transform current for a later switch to interpolation.
     _push_drawn_transform(get_global_transform());
 }
 

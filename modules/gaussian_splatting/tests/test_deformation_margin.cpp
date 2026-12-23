@@ -227,12 +227,14 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a changed project
 	if (!scene.init()) { FAIL("the SceneTree root and a RenderingServer are required"); return; }
 	ProjectSettings *settings = ProjectSettings::get_singleton();
 	// Everything the margin reads from the project beside Scene::SETTINGS: other cases may have left other values.
-	const char *names[3] = { gs::settings::WIND_ENABLED_PATH, "rendering/gaussian_splatting/effects/max_effectors",
-		"rendering/gaussian_splatting/effects/sphere_effector_affect_position" };
-	Variant kept[3];
-	for (int i = 0; i < 3; ++i) { kept[i] = settings->get_setting(names[i]); }
+	const char *names[4] = { gs::settings::WIND_ENABLED_PATH, "rendering/gaussian_splatting/effects/max_effectors",
+		"rendering/gaussian_splatting/effects/sphere_effector_affect_position", gs::settings::WIND_STRENGTH_PATH };
+	Variant kept[4];
+	for (int i = 0; i < 4; ++i) { kept[i] = settings->get_setting(names[i]); }
 	settings->set_setting(names[1], 1);
 	settings->set_setting(names[2], true);
+	const double strength = 1.5; // The default, 0, would let every margin below pass as unchanged.
+	settings->set_setting(names[3], strength);
 	// No renderer: the margin of one row that follows the project. The settings are read once per ProjectSettings version.
 	InstanceDataGPU row = {};
 	row.params[2] = 1.0f;
@@ -243,10 +245,18 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a changed project
 	settings->set_setting(names[0], false);
 	CHECK(margin() == 0.0);
 	settings->set_setting(names[0], true);
-	const double strength = gs::settings::get_wind_settings(settings).strength;
 	CHECK(margin() == doctest::Approx(strength));
 	settings->set_setting(names[0], false);
 	CHECK(margin() == 0.0);
+	// Removing the setting counts as a change, too. The module's test guards rely on it: ProjectSettings::clear() does not.
+	const Variant registered = settings->property_get_revert(names[0]); // Goes with the value.
+	settings->set_setting(names[0], true);
+	CHECK(margin() == doctest::Approx(strength));
+	settings->set_setting(names[0], Variant());
+	CHECK_FALSE(settings->has_setting(names[0]));
+	CHECK(margin() == 0.0);
+	settings->set_setting(names[0], false);
+	settings->set_initial_value(names[0], registered);
 	settings->set_setting(Scene::SETTINGS[0], true);
 	settings->set_setting(Scene::SETTINGS[1], 4.0);
 	settings->set_setting(Scene::SETTINGS[2], 1.0);
@@ -254,7 +264,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] a changed project
 	CHECK(margin() == doctest::Approx(MAX(1.0, strength) * 2.0));
 	settings->set_setting(Scene::SETTINGS[2], 0.5);
 	CHECK(margin() == doctest::Approx(MAX(1.0, strength) * 1.5));
-	for (int i = 0; i < 3; ++i) { settings->set_setting(names[i], kept[i]); }
+	for (int i = 0; i < 4; ++i) { settings->set_setting(names[i], kept[i]); }
 }
 
 } // namespace TestDeformationMargin
