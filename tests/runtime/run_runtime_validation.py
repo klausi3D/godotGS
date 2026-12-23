@@ -224,6 +224,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Streamed HLOD Live Output": RUNTIME_DIR / "test_hlod_resize_live_output.gd",
     "Moving Nodes On HLOD Route": RUNTIME_DIR / "test_hlod_moving_nodes.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
+    "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
     "GS-COMBINED-1 Variant B": RUNTIME_DIR / "test_gs_combined_1_variant_b.gd",
 }
@@ -310,6 +311,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: GS Combined Occluder Geometry": ScenarioFixtureContract(
         GDS_TESTS["GS Combined Occluder Geometry"], ()
+    ),
+    "GDScript: Splat Collision": ScenarioFixtureContract(
+        GDS_TESTS["Splat Collision"], ()
     ),
     "GDScript: Moving Nodes On HLOD Route": ScenarioFixtureContract(
         GDS_TESTS["Moving Nodes On HLOD Route"], ()

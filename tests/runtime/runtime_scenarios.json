@@ -13,7 +13,8 @@
         "Streaming GPU Tier Budget Contract",
         "Streaming Residency API",
         "Monitor Lifecycle Hardening",
-        "GS Combined Occluder Geometry"
+        "GS Combined Occluder Geometry",
+        "Splat Collision"
       ],
       "godot_args": [],
       "fail_on_skip": true

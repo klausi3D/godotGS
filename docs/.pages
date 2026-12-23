@@ -21,6 +21,7 @@ nav:
           - Large Worlds (HLOD): features/large-worlds.md
           - Streaming: features/streaming.md
           - Animation: features/animation.md
+          - Collision: features/collision.md
       - Runtime Behavior: user/manual/runtime-behavior.md
       - Lighting Behavior: user/manual/lighting-behavior.md
       - user/manual/performance-presets.md
