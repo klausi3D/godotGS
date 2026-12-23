@@ -270,14 +270,15 @@ struct Watch {
 // Longer than a level cross-fade (kDefaultFadeFrames), so a settled image holds no half-faded node.
 static constexpr int STEADY_FRAMES = int(gs_hlod_runtime::kDefaultFadeFrames) + 8;
 
-// Renders until the view's cut is leaves only and its image has not changed for STEADY_FRAMES frames; every frame before that
-// is watched. False when that never happened before the deadline.
+// Renders until the view's cut is leaves only and its image, which must show something, has not changed for STEADY_FRAMES
+// frames; every frame before that is watched. False when that never happened before the deadline.
 static bool watch_until_detailed(Stage &p_stage, Watch &r_watch, String &r_failure) {
 	int steady = 0;
 	const auto detailed = TestGaussianSplatting::gs_pump_until([&]() {
 		const Vector<uint8_t> now = p_stage.frame();
 		const bool drew = p_stage.drew();
-		if (!drew || lit_pixels(now) <= 0) {
+		const bool shown = drew && lit_pixels(now) > 0; // The counts alone would accept a black target as a settled image.
+		if (!shown) {
 			if (r_watch.dark++ == 0) {
 				r_watch.first_dark = r_watch.frames;
 				r_watch.first_dark_state = p_stage.describe();
@@ -286,7 +287,7 @@ static bool watch_until_detailed(Stage &p_stage, Watch &r_watch, String &r_failu
 		++r_watch.frames;
 		const bool leaves_only = drew && p_stage.state().hlod_selected_parents == 0;
 		r_watch.coarse += drew && !leaves_only ? 1 : 0;
-		steady = leaves_only && differing_pixels(now, r_watch.pixels) == 0 ? steady + 1 : 0;
+		steady = shown && leaves_only && differing_pixels(now, r_watch.pixels) == 0 ? steady + 1 : 0;
 		r_watch.pixels = now;
 		return steady >= STEADY_FRAMES;
 	});
@@ -325,10 +326,13 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] streamed pro
 	if (!watch_until_detailed(stage, start, failure)) { FAIL("the first place never reached its leaves: ", failure); return; }
 	const auto &state = stage.state();
 	if (!state.hlod_streaming || state.hlod_streamer.is_null()) { FAIL("forcing premise: the paged world does not stream"); return; }
-	const HlodNodeStreamer::Telemetry &t = state.hlod_streamer->get_telemetry();
-	const uint64_t epoch = t.pressure_epoch;
+	// A copy, read through the current streamer: a rebuild replaces the streamer, and a kept reference would dangle in exactly
+	// the case the epoch check below is there for. Without a streamer the epoch is 0, which no running one has.
+	const auto telemetry = [&]() { return state.hlod_streamer.is_valid() ? state.hlod_streamer->get_telemetry() : HlodNodeStreamer::Telemetry(); };
+	const uint64_t epoch = telemetry().pressure_epoch;
+	CHECK_MESSAGE(epoch != 0, "forcing premise: the streamer reports no epoch, so a rebuild could not be seen");
 	MESSAGE("world of ", state.hlod_snapshot->nodes.size(), " nodes, ", stage.describe());
-	CHECK_MESSAGE(int64_t(state.hlod_snapshot->nodes.size()) > 2 * int64_t(t.pages_capacity), "forcing premise: the pool holds more than half of the world");
+	CHECK_MESSAGE(int64_t(state.hlod_snapshot->nodes.size()) > 2 * int64_t(telemetry().pages_capacity), "forcing premise: the pool holds more than half of the world");
 	CHECK_MESSAGE(stage.leaves(1, true) == 0, "forcing premise: ", stage.leaves(1, true), " leaves of the unseen place are resident");
 	CHECK_MESSAGE(lit_pixels(start.pixels) > 1000, "the first place lights ", lit_pixels(start.pixels), " pixels");
 	Vector<uint8_t> images[2] = { start.pixels, Vector<uint8_t>() };
@@ -336,7 +340,7 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] streamed pro
 	for (const int place : { 1, 0, 1 }) { // First visit, return, return.
 		const bool known = !images[place].is_empty();
 		const String what = vformat("%s place %d", known ? "return to" : "first visit of", place);
-		const uint64_t evicted = t.evicted_total, reads = t.payload_reads_total;
+		const HlodNodeStreamer::Telemetry before = telemetry();
 		const int absent = stage.leaves(place, false);
 		CHECK_MESSAGE(absent > 0, what, ": forcing premise: every leaf of the target is still resident before the jump");
 		stage.scene_data.cam_transform = camera_at(place);
@@ -346,10 +350,11 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] streamed pro
 		CHECK_MESSAGE(jump.dark == 0, what, ": ", jump.dark, " of ", jump.frames, " frames showed no world; the first was frame ",
 				jump.first_dark, " (", jump.first_dark_state, ")");
 		if (!detailed) { FAIL(what, ": the detail never arrived: ", failure); return; }
+		const HlodNodeStreamer::Telemetry after = telemetry();
+		if (after.pressure_epoch != epoch) { FAIL(what, ": the streamer was rebuilt; the case must evict within one pool"); return; }
 		CHECK_MESSAGE(jump.coarse > 0, what, ": forcing premise: no frame drew a stand-in for the missing detail");
-		CHECK_MESSAGE(t.evicted_total > evicted, what, ": forcing premise: nothing was evicted, the pool is not tight");
-		CHECK_MESSAGE(t.payload_reads_total - reads >= uint64_t(absent), what, ": ", t.payload_reads_total - reads, " reads for ", absent, " missing leaves");
-		CHECK_MESSAGE(t.pressure_epoch == epoch, what, ": the streamer was rebuilt; the case must evict within one pool");
+		CHECK_MESSAGE(after.evicted_total > before.evicted_total, what, ": forcing premise: nothing was evicted, the pool is not tight");
+		CHECK_MESSAGE(after.payload_reads_total - before.payload_reads_total >= uint64_t(absent), what, ": ", after.payload_reads_total - before.payload_reads_total, " reads for ", absent, " missing leaves");
 		CHECK_MESSAGE(state.hlod_stream_nonresident_drawn == 0, what, ": ", int64_t(state.hlod_stream_nonresident_drawn), " nonresident nodes drawn");
 		if (known) {
 			int largest = 0;

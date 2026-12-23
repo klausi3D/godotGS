@@ -1746,8 +1746,10 @@ class RealTreeTests(IsolatedTestCase):
         # BatchedAsyncReadback class, which nothing used; its cases are gone, not converted. No skip was added.
         # 79 -> 74 (deletion plan 2026-12-23, A3): three lifetime scenarios (test_renderer_lifetime_proof.h, 5 sites)
         # draw on the one route and FAIL without a device or worker pool. No skip was added.
-        self.assertEqual(74, sum(len(v) for v in found.values()))
-        self.assertEqual(21, len(found))
+        # 74 -> 73, 21 -> 20: "Initialize without device emits at most one ERR_PRINT" (test_gaussian_streaming_lifecycle.cpp)
+        # runs in the strict [Streaming Pipeline] lane and FAILS where a device exists. No skip was added.
+        self.assertEqual(73, sum(len(v) for v in found.values()))
+        self.assertEqual(20, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
         """The list is derived, not hand-written -- pin what it derives TO."""

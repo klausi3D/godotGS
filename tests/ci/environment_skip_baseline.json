@@ -112,15 +112,6 @@
         "macro|REQUIRE_GPU_DEVICE|423298a006"
       ]
     },
-    "modules/gaussian_splatting/tests/test_gaussian_streaming_lifecycle.cpp": {
-      "owner": "gaussian-splatting-module",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/595",
-      "conversion_slice": "GS-595-B",
-      "count": 1,
-      "sites": [
-        "message|4a856ec0ed|c108b93bc4"
-      ]
-    },
     "modules/gaussian_splatting/tests/test_gpu_sorting.h": {
       "owner": "gaussian-splatting-module",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/595",

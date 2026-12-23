@@ -3,7 +3,9 @@ extends SceneTree
 # Runtime corridor-return gate for the large-world proof ladder: a paged V4 world on the HLOD route, larger than its pool.
 # A camera walks from one end of a corridor to the other and back. Every frame after the first drawn one shows the world, the
 # detail of each end arrives, the pool evicts to make room for it, and the way back reads the evicted nodes again and ends in
-# the image it started from. Until 2026-12-23 this gate drove the chunk streaming route and read its chunk monitors.
+# the image it started from.
+# A short second part checks the chunk streaming route, which a streamed file without an HLOD tree still takes. It is marked
+# "CHUNK ROUTE" and goes with that route (one-route PR-13).
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
 const SKIP_MARKER := GsRuntimeReport.SKIP_MARKER
@@ -33,7 +35,7 @@ var scene_root: Node3D
 var world_node: GaussianSplatWorld3D
 var camera: Camera3D
 var _renderer: GaussianSplatRenderer
-var _paged_path := ""
+var _world_path := ""
 var _previous_settings := {}
 var _deadline := 0
 var _failure := ""
@@ -50,13 +52,13 @@ var metrics: Dictionary = {
 	"selected_splats_start": 0,
 	"selected_splats_far_end": 0,
 	"selected_splats_return": 0,
-	"return_differing_pixels": -1,
+	"return_differing_pixels": -1, # Stays -1 unless the whole walk ran.
 	"renderer_visible_splats_max": 0,
 	"renderer_data_source": "",
 	"status": "",
 	"reason": "",
-	# Read by name in tests/ci/collect_production_evidence.ps1 under strict mode, which fails on a missing key. They
-	# are counters of the chunk streaming route, which this gate no longer drives: null, never 0 (not measured).
+	# CHUNK ROUTE: null until its part ran (not measured, never 0). tests/ci/collect_production_evidence.ps1 reads these keys
+	# by name under strict mode and fails on a missing one, so change it in the same step.
 	"monitor_ready_seen": null,
 	"total_chunks_max": null,
 	"loaded_chunks_max": null,
@@ -105,40 +107,53 @@ func _cleanup() -> void:
 	scene_root = null
 	for path in _previous_settings:
 		ProjectSettings.set_setting(path, _previous_settings[path])
+	_previous_settings.clear()
 	# The streamer may still hold the package open for an outstanding read; frames drain it.
-	while not _paged_path.is_empty():
+	while not _world_path.is_empty():
 		await RenderingServer.frame_post_draw
-		if DirAccess.remove_absolute(ProjectSettings.globalize_path(_paged_path)) == OK:
-			_paged_path = ""
+		if DirAccess.remove_absolute(ProjectSettings.globalize_path(_world_path)) == OK:
+			_world_path = ""
 		elif Time.get_ticks_msec() >= _deadline:
 			push_error("%s The package could not be removed after the scene was freed" % FAIL_MARKER)
 			return
 
 
-# The path a user takes: nodes merged by a container, exported as a world, baked, saved as a V4 package and loaded again.
-func _build_world() -> GaussianSplatWorld:
+# Copies of the fixture at the given places, merged by a container and exported as a world, as a user does it.
+func _export_world(places: Array[Vector3], chunk_size := 0.0) -> GaussianSplatWorld:
 	var asset := GaussianSplatAsset.new()
 	if not _check(asset.load_from_file(ASSET_PATH) == OK, "the fixture %s could not be loaded" % ASSET_PATH):
 		return null
 	var container := GaussianSplatContainer.new()
 	container.set_merge_on_ready(false)
+	if chunk_size > 0.0:
+		container.set_chunk_size(chunk_size)
 	scene_root.add_child(container)
-	for i in range(COPIES):
+	for place in places:
 		var node := GaussianSplatNode3D.new()
 		node.set_splat_asset(asset)
-		node.position = Vector3(i + 0.5, 0.5, 0.5) * CELL
+		node.position = place
 		container.add_child(node)
 	container.merge_children()
-	var source := container.export_world_resource()
+	var world := container.export_world_resource()
 	container.queue_free()
-	if not _check(source != null, "the container exported no world"):
+	_check(world != null, "the container exported no world")
+	return world
+
+
+# The corridor, baked, saved as a V4 package and loaded again.
+func _build_world() -> GaussianSplatWorld:
+	var places: Array[Vector3] = []
+	for i in range(COPIES):
+		places.append(Vector3(i + 0.5, 0.5, 0.5) * CELL)
+	var source := _export_world(places)
+	if source == null:
 		return null
 	if not _check(source.bake_hlod() == OK and source.has_hlod_tree(), "the exported world could not be baked"):
 		return null
-	_paged_path = "user://world_streaming_gate_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
-	if not _check(source.save_hlod_paged(_paged_path) == OK, "the V4 package could not be saved"):
+	_world_path = "user://world_streaming_gate_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
+	if not _check(source.save_hlod_paged(_world_path) == OK, "the V4 package could not be saved"):
 		return null
-	var paged := ResourceLoader.load(_paged_path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE) as GaussianSplatWorld
+	var paged := ResourceLoader.load(_world_path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE) as GaussianSplatWorld
 	if not _check(paged != null and paged.has_hlod_paged_source() and not paged.has_resident_gaussian_data(), "the package did not load as a paged world"):
 		return null
 	return paged
@@ -226,15 +241,19 @@ func _differing_pixels(a: Image, b: Image) -> int:
 	return count
 
 
-func _run_gate() -> void:
+func _new_scene() -> void:
 	get_root().size = VIEW
 	RenderingServer.set_default_clear_color(Color.BLACK) # A lit pixel is a splat.
 	scene_root = Node3D.new()
 	get_root().add_child(scene_root)
 	camera = Camera3D.new()
 	scene_root.add_child(camera)
-	_look_from(WALK_FROM)
 	camera.make_current()
+
+
+func _run_gate() -> void:
+	_new_scene()
+	_look_from(WALK_FROM)
 	var world := _build_world()
 	if world == null:
 		return
@@ -275,6 +294,89 @@ func _run_gate() -> void:
 	_check(int(metrics["return_differing_pixels"]) == 0, "return: %d pixels differ from the start" % metrics["return_differing_pixels"])
 
 
+# --- CHUNK ROUTE, begin: delete up to "end" with the route (one-route PR-13) -------------------------------------------------
+# A streamed file without an HLOD tree still draws through chunks: all of them load, a camera inside the world draws fewer
+# splats than one that sees all of it, and back outside the same splats are drawn again. The number of visible chunks is only
+# required to be above zero: with this fixture's large splats every chunk counts as visible from everywhere.
+var _chunk_route_done := false
+
+
+func _monitor_int(id: String) -> int:
+	return int(Performance.get_custom_monitor(id)) if Performance.has_custom_monitor(id) else 0
+
+
+func _chunk_max(key: String, value: int) -> int:
+	metrics[key] = maxi(int(metrics[key]) if metrics[key] != null else 0, value)
+	return value
+
+
+# Frames until every chunk is loaded, the image shows splats and the number of drawn splats satisfies `wanted` and stays the
+# same for five frames; that number, or -1 at the deadline.
+func _settled_splats(label: String, wanted: Callable) -> int:
+	var steady := 0
+	var last := -1
+	var state := ""
+	while Time.get_ticks_msec() < _deadline:
+		await RenderingServer.frame_post_draw
+		var stats := _renderer.get_render_stats()
+		var total := _chunk_max("total_chunks_max", _monitor_int("gaussian_splatting/streaming_total_chunks"))
+		var loaded := _chunk_max("loaded_chunks_max", _monitor_int("gaussian_splatting/streaming_loaded_chunks"))
+		var visible := _chunk_max("visible_chunks_max", _monitor_int("gaussian_splatting/streaming_visible_chunks"))
+		_chunk_max("streaming_visible_count_max", _monitor_int("gaussian_splatting/streaming_visible_count"))
+		metrics["monitor_ready_seen"] = metrics["monitor_ready_seen"] == true or _monitor_int("gaussian_splatting/streaming_monitor_ready") > 0
+		metrics["streaming_diagnostics_category"] = str(stats.get("streaming_diagnostics_category", ""))
+		metrics["streaming_diagnostics_reason"] = str((stats.get("streaming_diagnostics", {}) as Dictionary).get("reason", ""))
+		var splats := int(stats.get("visible_splats", 0))
+		var lit := _lit(get_root().get_texture().get_image())
+		var source := str(stats.get("data_source", ""))
+		var good: bool = total > 0 and loaded == total and visible > 0 and splats > 0 and lit > 0 and source.containsn("stream") \
+				and not bool(stats.get("hlod_active", false)) and wanted.call(splats)
+		steady = steady + 1 if good and splats == last else 0
+		last = splats
+		state = "chunks loaded %d of %d, visible %d, drawn splats %d, lit %d, source %s" % [loaded, total, visible, splats, lit, source]
+		if steady >= 5:
+			_report.ok()
+			return splats
+	_check(false, "chunk route, %s: not reached before the deadline (%s)" % [label, state])
+	return -1
+
+
+func _run_chunk_route() -> void:
+	_new_scene()
+	camera.position = Vector3(0.0, 4.0, 24.0)
+	camera.look_at(Vector3.ZERO)
+	var source := _export_world([Vector3(-4, 0, -4), Vector3(4, 0, -4), Vector3(-4, 0, 4), Vector3(4, 0, 4)], 3.0)
+	if source == null:
+		return
+	_world_path = "user://world_streaming_gate_chunks_%d_%d.gsplatworld" % [OS.get_process_id(), Time.get_ticks_usec()]
+	if not _check(ResourceSaver.save(source, _world_path) == OK, "chunk route: the world could not be saved"):
+		return
+	var streamed := ResourceLoader.load(_world_path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE) as GaussianSplatWorld
+	if not _check(streamed != null and not streamed.has_hlod_tree() and not streamed.has_resident_gaussian_data(),
+			"chunk route: the saved world is not a streamed file without an HLOD tree"):
+		return
+	world_node = GaussianSplatWorld3D.new()
+	scene_root.add_child(world_node)
+	world_node.set_world(streamed)
+	world_node.apply_world()
+	_renderer = world_node.get_renderer()
+	if not _check(_renderer != null, "chunk route: the world node has no renderer"):
+		return
+	var outside: int = await _settled_splats("outside", func(_splats: int) -> bool: return true)
+	if outside < 0:
+		return
+	camera.position = Vector3.ZERO
+	camera.look_at(Vector3(4, 0, 4))
+	if await _settled_splats("inside", func(splats: int) -> bool: return splats < outside) < 0:
+		return
+	camera.position = Vector3(0.0, 4.0, 24.0)
+	camera.look_at(Vector3.ZERO)
+	if await _settled_splats("outside again", func(splats: int) -> bool: return splats == outside) < 0:
+		return
+	_chunk_route_done = true
+# --- CHUNK ROUTE, end -------------------------------------------------------------------------------------------------------
+
+
 func _run() -> void:
 	if _is_headless_runtime():
 		var skip_reason := "World streaming gate requires non-headless execution."
@@ -287,8 +389,16 @@ func _run() -> void:
 	_set_setting(POOL_SETTING, POOL_MB)
 	await _run_gate()
 	await _cleanup()
+	# A script error ends a function early without a failed check, so the end of the walk has to prove itself.
+	_check(int(metrics["return_differing_pixels"]) == 0, "the walk out and back did not run to its end")
+	if _failure.is_empty(): # CHUNK ROUTE: delete this block with its part above.
+		_set_setting(ROUTE_SETTING, ROUTE_STREAMING)
+		_set_setting("rendering/gaussian_splatting/instance_pipeline/enabled", true)
+		await _run_chunk_route()
+		await _cleanup()
+		_check(_chunk_route_done, "the chunk route part did not run to its end")
 	if _failure.is_empty():
-		_emit_metrics("passed", "The paged world drew in every frame of the walk and its detail returned.")
+		_emit_metrics("passed", "The paged world drew in every frame of the walk and its detail returned; the chunk route streams.")
 		_report.emit_pass()
 		quit(0)
 	else:

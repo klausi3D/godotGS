@@ -912,10 +912,12 @@ struct ScopedStreamingErrorCapture : public ErrorHandlerList {
 // a real device — it constructs the system directly, calls initialize() with
 // no RenderDeviceManager, then ticks update_streaming five times and asserts
 // the diagnostic noise is bounded.
-TEST_CASE("[GaussianSplatting][Streaming] Initialize without device emits at most one ERR_PRINT") {
-    // If a RenderingDevice happens to be available in this lane, the failed-
-    // init path is not exercised and the test is irrelevant — skip rather
-    // than fail. The intent is to validate the *absence* of a cascade when
+// Runs in the strict headless [Streaming Pipeline] lane (until 2026-12-23 only in the advisory [untagged] one). It is the only
+// proof that a streaming system without a device does not call itself streaming capable.
+TEST_CASE("[Streaming Pipeline] Initialize without device emits at most one ERR_PRINT") {
+    // If a RenderingDevice is available, the failed-init path is not exercised:
+    // that is a wrong lane, so it fails instead of passing with nothing
+    // checked. The intent is to validate the *absence* of a cascade when
     // the device is unavailable. GaussianStreamingSystem::initialize() can
     // also obtain a device via GaussianSplatManager::get_primary_rendering_device()
     // (including its local-device fallback), so probe that path too —
@@ -934,8 +936,7 @@ TEST_CASE("[GaussianSplatting][Streaming] Initialize without device emits at mos
         }
     }
     if (has_device) {
-        MESSAGE("Skipping test - this regression targets the no-device path; "
-                "this lane has a RenderingDevice");
+        FAIL("this case needs a run without a RenderingDevice (--headless --test)");
         return;
     }
 
