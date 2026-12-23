@@ -843,7 +843,14 @@ class HlodCoverageRecord(unittest.TestCase):
         self.assertEqual(got["frames_without_world"], 2)
         self.assertEqual(got["drawn_without_data"], {"frames_gt0": 1, "share_gt0": 0.25, "max": 2})
         self.assertEqual(got["waiting_for_detail"]["frames_gt0"], 2)
-        self.assertEqual(got["page_budget"], {"min": 40, "max": 50, "rows": 4})
+        self.assertEqual(got["page_budget"], {"min": 40, "max": 50, "rows": 3})
+
+    def test_a_route_that_drops_out_is_dark_not_unmeasured(self) -> None:
+        # As recorded when the route is switched off in flight: hlod_active is 0 and every other column is empty.
+        got = self.record([(1, 9, 0, 0, 50), (0, -1, -1, -1, -1), (0, -1, -1, -1, -1)])
+        self.assertEqual((got["status"], got["frames_without_world"]), (ps.OK, 2))
+        self.assertEqual(got["page_budget"], {"min": 50, "max": 50, "rows": 1})
+        self.assertIsNone(self.record([(0, -1, -1, -1, -1)])["page_budget"])
 
     def test_a_row_without_a_signal_is_missing_never_zero(self) -> None:
         for column in range(5):

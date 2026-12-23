@@ -786,7 +786,8 @@ HLOD_COVERAGE_COLUMNS = ("hlod_active", "hlod_stream_drawn_nodes", "hlod_stream_
 def hlod_coverage(trace: Trace, moving: Sequence[int], measured: Sequence[int]) -> Dict[str, object]:
     """The HLOD counterpart of `moving_coverage`: did every moving frame show the world, from loaded nodes only?
 
-    * ``frames_without_world``: the route was inactive or drew no node.
+    * ``frames_without_world``: the route was inactive or drew no node. An inactive route publishes nothing else, so a
+      frame without it is dark by ``hlod_active`` alone; the other columns count in the active frames only.
     * ``drawn_without_data``: a drawn node was not resident (a hole).
     * ``waiting_for_detail``: a finer node was still wanted while a coarser one was drawn. Not a defect.
     * ``page_budget``: the smallest and largest budget over the pass's measured rows, holds included.
@@ -797,9 +798,13 @@ def hlod_coverage(trace: Trace, moving: Sequence[int], measured: Sequence[int]) 
     if absent or not moving or not measured:
         return {"status": MISSING, "moving_frames": len(moving),
                 "reason": f"no {absent} column" if absent else "no moving or no measured rows"}
-    column = {c: [trace.get(trace.rows[i], c) for i in moving] for c in HLOD_COVERAGE_COLUMNS}
-    budget = [trace.get(trace.rows[i], "hlod_stream_page_budget") for i in measured]
+    state = [trace.get(trace.rows[i], "hlod_active") for i in moving]
+    active = [i for i, a in zip(moving, state) if a == 1]
+    column = {c: [trace.get(trace.rows[i], c) for i in active] for c in HLOD_COVERAGE_COLUMNS}
+    budget = [trace.get(trace.rows[i], "hlod_stream_page_budget") for i in measured
+              if trace.get(trace.rows[i], "hlod_active") != 0]
     gaps = {c: sum(1 for v in values if v < 0) for c, values in column.items()}
+    gaps["hlod_active"] = sum(1 for a in state if a < 0)
     gaps["hlod_stream_page_budget"] = sum(1 for v in budget if v < 0)
     if any(gaps.values()):
         return {"status": MISSING, "moving_frames": len(moving),
@@ -807,14 +812,13 @@ def hlod_coverage(trace: Trace, moving: Sequence[int], measured: Sequence[int]) 
 
     def frames(values: Sequence[float]) -> Dict[str, object]:
         hit = sum(1 for v in values if v > 0)
-        return {"frames_gt0": hit, "share_gt0": hit / len(values), "max": max(values)}
+        return {"frames_gt0": hit, "share_gt0": hit / len(moving), "max": max(values, default=0)}
 
     return {"status": OK, "moving_frames": len(moving),
-            "frames_without_world": sum(1 for a, d in zip(column["hlod_active"], column["hlod_stream_drawn_nodes"])
-                                        if a != 1 or d <= 0),
+            "frames_without_world": len(moving) - len(active) + sum(1 for d in column["hlod_stream_drawn_nodes"] if d <= 0),
             "drawn_without_data": frames(column["hlod_stream_nonresident_drawn"]),
             "waiting_for_detail": frames(column["hlod_stream_desired_nodes"]),
-            "page_budget": {"min": min(budget), "max": max(budget), "rows": len(budget)}}
+            "page_budget": {"min": min(budget), "max": max(budget), "rows": len(budget)} if budget else None}
 
 
 def hlod_turnover(trace: Trace, measured: Sequence[int]) -> Dict[str, object]:
