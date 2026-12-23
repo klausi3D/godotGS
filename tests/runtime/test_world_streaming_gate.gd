@@ -334,7 +334,7 @@ func _settled_splats(label: String, wanted: Callable) -> int:
 		steady = steady + 1 if good and splats == last else 0
 		last = splats
 		state = "chunks loaded %d of %d, visible %d, drawn splats %d, lit %d, source %s" % [loaded, total, visible, splats, lit, source]
-		if steady >= 5:
+		if steady >= 5 and Time.get_ticks_msec() < _deadline:
 			_report.ok()
 			return splats
 	_check(false, "chunk route, %s: not reached before the deadline (%s)" % [label, state])
