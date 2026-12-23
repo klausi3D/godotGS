@@ -675,7 +675,7 @@ def hlod_summary(result: dict, trace, run: dict) -> dict:
                                                      "hlod_resident_nodes", "hlod_drawn_nodes", "settle")}
                             for cp in checkpoints],
             "reads_per_node": ps.missing("no per-node read count map exported"),
-            "acceptance": {"status": "NOT_RUN", "reason": "physical run, not acceptance; HLOD oracles and registrations incomplete"},
+            "acceptance": {"status": "NOT_RUN", "reason": "the probe measures; flythrough_verdict.py judges"},
             "pressure": ps.hlod_pressure_summary(checkpoints, trace),
             "observations": shared.observations(result, run.get("exit_code"))}
 

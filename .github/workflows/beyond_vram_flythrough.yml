@@ -57,7 +57,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "flythrough (the lane), flythrough_hlod (Tier A physical run, not acceptance), auto_tree (prime HLOD), real_scan (identity/codec), shared_layers_t0 (paired synthetic diagnostic), or watchdog"
+        description: "flythrough (the lane), flythrough_hlod (Tier A on the HLOD route), auto_tree (prime HLOD), real_scan (identity/codec), shared_layers_t0 (paired synthetic diagnostic), or watchdog"
         required: false
         default: "flythrough"
         type: choice
@@ -807,7 +807,7 @@ jobs:
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py cache-check --tier A --auto-tree --publish-hlod-worlds --admission-id "${{ github.run_id }}:${{ github.run_attempt }}" --cache-root "$BVW_CACHE_ROOT" --out "$BVW_OUT"
 
-      - name: HLOD probe (Tier A physical run, not acceptance)
+      - name: HLOD probe (Tier A)
         if: ${{ !cancelled() && steps.build_info.outcome == 'success' && steps.hlod_cache_check.outcome == 'success' && (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') }}
         timeout-minutes: 105
         run: |
@@ -839,7 +839,7 @@ jobs:
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py summarize --out "$BVW_OUT" --tier "$BVW_TIER" --contention-outcome "${{ steps.postflight.outcome }}" --mode "${{ inputs.controls_only && 'controls_only' || 'full' }}"
 
-      - name: HLOD verdict (availability and measured failures)
+      - name: HLOD verdict (gate verdict of the HLOD arm)
         if: ${{ always() && (inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule') }}
         run: |
           python3 tests/runtime/flythrough/dispatch_lane.py summarize --out "$BVW_OUT" --tier A --contention-outcome "${{ steps.postflight.outcome }}" --mode hlod

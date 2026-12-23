@@ -1212,6 +1212,28 @@ informational. Mutation proofs:
 
 Each must turn the guard red.
 
+**Retiring an entry (added 2026-12-23, decision N10).** An entry leaves only with a record in
+`retired_entries`: entry, section, arm, decision, date, maintainer, reason and `replaced_by` (an existing
+entry, or null). `hlod` means the entry stays for the chunk route and is not judged on the HLOD route; `all`
+means it is removed. The guard refuses a removal without a record, an incomplete record, a replacement that
+does not exist and any change to a record already on the base, and prints every new record as an owner decision.
+
+**The entries on the HLOD route.** Each entry of arm `both` is judged there at the same value, unless it is
+retired.
+
+| Entry | On the HLOD route |
+|---|---|
+| V1, V5, V8, G1, G4, G6, G6t, G10 | unchanged. For G6 and G6t "settled" means that the whole cut is loaded |
+| V2, V3 | the tree must be built from the committed plain world; V3 counts the leaf splats |
+| V9-peak-resident | the node pool instead of the chunk pool |
+| G2a | everything the route owns against its admission limit, instead of the pool against the configured budget |
+| V9-evictions → V9h-evictions | evicted nodes instead of chunks, same number |
+| M1-settle → M1h-settle | stricter: no wanted node and no refinement may be missing |
+| V7 → V7h-settings | the node's settings and a constant page budget; the chunk cap does not exist |
+| V10 → V10h-cold | **weaker:** cold pages and a read from the disk are proven, but not how much must be read |
+| G16 → G16h-view | no moving frame without the world or with a drawn node without data. **Weaker:** it does not judge how coarse a frame is; that share is reported |
+| V0h-route | new: the run drew the admitted tree on the HLOD route |
+
 ### 8.5 Controls: one forcing control per gate family
 
 Every control asserts its exact tuple. Every *other* gate in the control process must be

@@ -243,12 +243,11 @@ settings/timeouts. It requires complete current plain GSQ and derived auto-tree 
 verified and bound to this run attempt. It never primes, deletes keys, builds a tree
 or runs the codec probe, even with `prime_world_cache=true`; `controls_only`, tier
 and encoding inputs do not select its workload. Both shared cache locks span
-revalidation, cold preflight and rendering. G2a and G16 remain NOT_RUN; HLOD memory
-peaks (beside the unchanged configured budget and its source) and checkpoint drawn
-splats/nodes are diagnostics. Missing or unregistered acceptance evidence prevents
-PASS. Verdicts say "physical run, not acceptance" and put missed checkpoint settles
-at the top, retaining measured failures as FAIL. No HLOD G6/G6t registration or new
-gate is introduced. The weekly schedule runs this mode. It needs the primed auto tree:
+revalidation, cold preflight and rendering. The run is judged by the entries of
+`flythrough_thresholds.json` with arm `both` or `hlod`; entries that have no counterpart on
+this route are listed in its `retired_entries` with their replacement. All entries are
+report-only, but the lane verdict still shows a violated one as FAIL or INVALID, and a missing
+signal is never a PASS. The weekly schedule runs this mode. It needs the primed auto tree:
 after a change of `TREE_SOURCES` in `world_cache.py` it is NOT_RUN `cache_stale` until
 `mode=auto_tree` has run. The ADR 8.5 forcing controls exist for the chunk route only and
 run with a chunk dispatch, not on the schedule.

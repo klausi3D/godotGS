@@ -149,7 +149,8 @@
         "pos_step_m": 0,
         "sh_bits": [0, 0, 0],
         "zstd_level": 0
-      }
+      },
+      "hlod": {"max_splat_count": 4000000, "max_render_distance": 400.0, "hlod_tau_px": 0.0, "lod_enabled": true, "lod_bias": 1.0}
     }
   },
   "reprime_records": [
@@ -214,6 +215,38 @@
     }
   ],
   "waivers": [],
+  "retired_entries": [
+    {
+      "entry": "V7",
+      "section": "validity",
+      "arm": "hlod",
+      "replaced_by": "V7h-settings",
+      "decision": "N10",
+      "date": "2026-12-23",
+      "maintainer": "pending: owner decision N10",
+      "reason": "the chunk streamer's per-frame chunk cap and budget do not exist on this route"
+    },
+    {
+      "entry": "V10",
+      "section": "validity",
+      "arm": "hlod",
+      "replaced_by": "V10h-cold",
+      "decision": "N10",
+      "date": "2026-12-23",
+      "maintainer": "pending: owner decision N10",
+      "reason": "no oracle states how many stored bytes the flown path must read from the tree. Weaker: only cold pages and a read from the disk are proven, not how much was read"
+    },
+    {
+      "entry": "G16",
+      "section": "gates",
+      "arm": "hlod",
+      "replaced_by": "G16h-view",
+      "decision": "N10",
+      "date": "2026-12-23",
+      "maintainer": "pending: owner decision N10",
+      "reason": "chunk residency and the full-detail splat count do not describe a route that draws coarser nodes. Weaker: a frame may show the whole world coarsely; how often is reported, not judged"
+    }
+  ],
   "validity": {
     "V1": {
       "class": "validity",
@@ -330,6 +363,68 @@
       "window": "the probe process: mincore residency of every world file right before it starts (D-14 item 2, <= residency_max_fraction), block-read bytes of the probe tree while it runs (ru_inblock of the reaped descendants, D-14 item 3); the oracle is summed over every world the probe flew. The repeat pass reads from the page cache and adds no block reads, so the whole process stands for the cold pass",
       "exclusions": "none; host_cache is recorded, never gated (D-14 item 4)",
       "percentile_method": "none (ratio)"
+    },
+    "V0h-route": {
+      "class": "validity",
+      "mode": "report_only",
+      "arm": "hlod",
+      "op": "==",
+      "tiers": {"A": "OK"},
+      "source_field": "probe/summary.json worlds.<gate_world>.hlod.route_evidence.status",
+      "window": "whole path run",
+      "exclusions": "none",
+      "percentile_method": "none",
+      "note": "The run drew the admitted tree on the HLOD route. Was a fixed condition of the availability report before N10."
+    },
+    "V7h-settings": {
+      "class": "validity",
+      "mode": "report_only",
+      "arm": "hlod",
+      "op": "==",
+      "tiers": {"A": "globals.settings.hlod"},
+      "source_field": "probe/summary.json worlds.<gate_world>.{driver.node_readback, flythrough.passes[].hlod_coverage.page_budget}",
+      "window": "node readback at the start; page budget in the measured rows of every repetition",
+      "exclusions": "load rows",
+      "percentile_method": "none",
+      "note": "Replaces V7 on the HLOD arm. V7 reads the chunk streamer's per-frame cap and budget, which this route does not have."
+    },
+    "V9h-evictions": {
+      "class": "validity",
+      "mode": "report_only",
+      "arm": "hlod",
+      "op": ">=",
+      "tiers": {"A": 1000},
+      "unit": "nodes",
+      "source_field": "probe/summary.json worlds.<gate_world>.hlod.counters.hlod_stream_evicted_total",
+      "window": "whole path run",
+      "exclusions": "none",
+      "percentile_method": "none (count)",
+      "note": "Counterpart of V9-evictions at the same number. Measured: 16,077 (run 51250662616), 24,430 (run 49744007910)."
+    },
+    "M1h-settle": {
+      "class": "validity",
+      "mode": "report_only",
+      "arm": "hlod",
+      "op": "==",
+      "tiers": {"A": true},
+      "source_field": "probe/summary.json worlds.<gate_world>.flythrough.passes[].checkpoints[].{settled, hlod_desired_nodes, hlod_cut_residency_missed}",
+      "window": "every checkpoint of every repetition",
+      "exclusions": "none",
+      "percentile_method": "none",
+      "note": "Counterpart of M1-settle. Stricter than 'settled': no wanted node and no refinement may be missing. Run 49744007910 settled 16 of 16 checkpoints but missed refinements at 14 of them; run 51250662616 misses none."
+    },
+    "V10h-cold": {
+      "class": "validity",
+      "mode": "report_only",
+      "arm": "hlod",
+      "op": "<=",
+      "tiers": {"A": 0.01},
+      "unit": "resident fraction before the probe; the first repetition must also read from the disk",
+      "source_field": "steps/probe.json data.cache.{residency.resident_fraction, cold_read_bytes, host_cache}",
+      "window": "the probe process",
+      "exclusions": "none; host_cache is recorded, never gated (D-14 item 4)",
+      "percentile_method": "none (ratio)",
+      "note": "Replaces V10 on the HLOD arm and is WEAKER: V10 also needs 90 % of the bytes an oracle expects, and no oracle exists for the tree. Measured: 0 resident pages, 2.72 GiB read."
     }
   },
   "gates": {
@@ -421,6 +516,19 @@
       "exclusions": "settle, hold, teleport and load rows (the settle gates and M1-settle judge those)",
       "percentile_method": "none (share of frames; any checkpoint below drawn_floor)",
       "note": "Proposed, not calibrated (gate repair before BV-14). 0 % because a frame drawn while a needed chunk is not GPU-resident shows a hole: a correctness defect like G7 and G10, which have no tolerance either. drawn_floor is ADR 8.2 V9's pre-registered 50 % of the manifest's expected count; that count has no LOD, so LOD thinning falls below it too."
+    },
+    "G16h-view": {
+      "class": "correctness",
+      "mode": "report_only",
+      "arm": "hlod",
+      "op": "<=",
+      "tiers": {"A": 0.0},
+      "unit": "% of moving frames (each share separately)",
+      "source_field": "probe/summary.json worlds.<gate_world>.flythrough.passes[].hlod_coverage.{frames_without_world, drawn_without_data}",
+      "window": "moving rows of every repetition",
+      "exclusions": "settle, hold, teleport and load rows (M1h-settle judges those)",
+      "percentile_method": "none (share of frames)",
+      "note": "Replaces G16 on the HLOD arm. A coarser node stands in while a finer one loads, so a missing chunk has no counterpart. WEAKER in one point: G16 also needs half of the full-detail splats drawn, which a level-of-detail route does not aim at. Measured: 0 of 36,523 frames for both shares; 51.6 % of them still waited for a finer node, which is reported only."
     }
   }
 }

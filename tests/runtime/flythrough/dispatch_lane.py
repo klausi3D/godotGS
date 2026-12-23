@@ -1101,7 +1101,7 @@ def probe_hlod(
                 raise LaneError(f"HLOD probe exited {rc}", rc if 0 < rc < 256 else EXIT_FAIL)
             if summary is None:
                 raise LaneError("HLOD probe exited 0 without a summary")
-        code, reason = EXIT_OK, "HLOD physical run, not acceptance; probe summary written"
+        code, reason = EXIT_OK, "HLOD probe summary written"
     except (LaneError, wc.CacheError) as exc:
         code, reason = exc.code, str(exc)
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -2221,7 +2221,7 @@ def gate_verdict(out: Path, tier: Optional[str], sha: Optional[str], arm: str = 
             result = {"verdict": "INVALID", "reason": f"gate verdict crashed: {type(exc).__name__}: {exc}",
                       "enforced_verdict": "INVALID"}
     if arm == "hlod":
-        result.update(arm="hlod", reason="physical run, not acceptance; " + result["reason"])
+        result.update(arm="hlod")
     (out / fv.GATE_VERDICT_FILE).write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return result
 
@@ -2285,7 +2285,7 @@ def summarize(
         "steps": [{"step": s, "status": st, "reason": r} for s, st, r in rows],
     }
     if hlod_gates is not None:
-        summary.update(render_status="OK" if complete else "INCOMPLETE", overall="INCOMPLETE",
+        summary.update(render_status="OK" if complete else "INCOMPLETE",
                        reason=hlod_gates["reason"], diagnostics=hlod_gates.get("diagnostics", {}),
                        availability=hlod_gates.get("availability", {}))
     out.mkdir(parents=True, exist_ok=True)
