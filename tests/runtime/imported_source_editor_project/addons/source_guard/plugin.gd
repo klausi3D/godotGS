@@ -52,6 +52,8 @@ var _checks := 0
 var _bytes := {}
 var _reimported: PackedStringArray = []
 var _reloaded: PackedStringArray = []
+var _press := "" # what the user presses in the question about worlds without a file: "yes", "no", or nothing expected
+var _questions := 0
 
 
 func _enter_tree() -> void:
@@ -61,6 +63,7 @@ func _enter_tree() -> void:
 	get_tree().create_timer(WATCHDOG_SEC).timeout.connect(func() -> void:
 		print("%s FAIL the editor scenario did not finish within %d s" % [MARK, int(WATCHDOG_SEC)])
 		get_tree().quit(1))
+	_answer_questions.call_deferred()
 	_run.call_deferred()
 
 
@@ -202,6 +205,88 @@ func _own_files() -> void:
 		_check(saved == "the user", "%s: the scene save writes the user's change after a reload that failed (%s, %d bytes)" % [path, saved, _read(path).size()])
 
 
+# Presses a button of the question. It blocks the save that opened it, and the editor's frames go on meanwhile.
+func _answer_questions() -> void:
+	while true:
+		await get_tree().process_frame
+		var question := EditorInterface.get_base_control().find_child("GaussianWorldFileQuestion", true, false) as ConfirmationDialog
+		if question == null or not question.visible:
+			continue
+		_questions += 1
+		if _press == "yes":
+			question.get_ok_button().pressed.emit()
+		else:
+			question.get_cancel_button().pressed.emit()
+
+
+# Splat worlds without a file in a scene that the user saves: asked, refused, saved as files, and all scenes at once.
+func _embedded_worlds() -> void:
+	const LOST := "was saved without splats"
+	var lost := func() -> int: return Array(_errors.take()).filter(func(line: String) -> bool: return line.contains(LOST)).size()
+	var scenes: Array[Node] = []
+	for scene_name in ["alpha", "beta"]:
+		var root := Node3D.new()
+		root.name = scene_name
+		var packed := PackedScene.new()
+		packed.pack(root)
+		root.free()
+		ResourceSaver.save(packed, "res://%s.tscn" % scene_name)
+		EditorInterface.open_scene_from_path("res://%s.tscn" % scene_name)
+		await _wait(10)
+		root = EditorInterface.get_edited_scene_root()
+		var node := GaussianSplatWorld3D.new()
+		node.name = "Fresh"
+		node.world = _world(41, false)
+		root.add_child(node)
+		node.owner = root
+		scenes.append(root)
+	var world: GaussianSplatWorld = scenes[1].get_node("Fresh").world
+
+	_errors.take()
+	EditorInterface.save_scene()
+	await _wait(3)
+	_check(lost.call() == 1 and _questions == 0 and world.resource_path.contains("::"), "a headless editor does not ask, it reports the loss once")
+
+	Engine.set_meta("gs_ask_in_headless", true)
+	var by_script := PackedScene.new()
+	by_script.pack(scenes[1])
+	_check(ResourceSaver.save(by_script, "res://by_script.tscn") == OK and lost.call() == 1 and _questions == 0, "a script that saves a scene gets the message and no question")
+
+	_press = "no"
+	EditorInterface.save_scene()
+	await _wait(3)
+	_check(lost.call() == 1 and _questions == 1 and not FileAccess.file_exists("res://beta_Fresh.gsplatworld"), "refused: asked once (%d), reported, no file" % _questions)
+	for i in range(3):
+		EditorInterface.save_scene()
+		await _wait(3)
+	_check(lost.call() == 3 and _questions == 1, "refused: later saves report and do not ask again (%d)" % _questions)
+
+	world.set_metadata({"changed": true})
+	_press = "yes"
+	_questions = 0
+	for scene_name in ["alpha", "beta"]:
+		EditorInterface.open_scene_from_path("res://%s.tscn" % scene_name)
+		await _wait(5)
+		EditorInterface.mark_scene_as_unsaved()
+	EditorInterface.save_all_scenes()
+	_check(_questions == 1, "saving all scenes asks once for both (%d)" % _questions)
+	_check(lost.call() == 0, "nothing is lost after the worlds got files")
+	await _wait(60)
+	for scene_name in ["alpha", "beta"]:
+		var file := "res://%s_Fresh.gsplatworld" % scene_name
+		var again := (ResourceLoader.load("res://%s.tscn" % scene_name, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate()
+		var loaded: GaussianSplatWorld = again.get_node("Fresh").world
+		_check(loaded.resource_path == file and loaded.get_splat_count() == 400, "%s refers to %s with %d splats" % [scene_name, loaded.resource_path, loaded.get_splat_count()])
+		again.free()
+	EditorInterface.mark_scene_as_unsaved()
+	EditorInterface.save_scene()
+	await _wait(3)
+	_check(lost.call() == 0 and _questions == 1, "the next save neither asks nor reports")
+	Engine.remove_meta("gs_ask_in_headless")
+	EditorInterface.open_scene_from_path("res://level.tscn")
+	await _wait(5)
+
+
 func _write(path: String, bytes: PackedByteArray) -> void:
 	_store(path, bytes)
 	_bytes[path] = bytes
@@ -341,6 +426,7 @@ func _run() -> void:
 	await _import([broken], file_system.reimport_files.bind(PackedStringArray([broken])))
 	await _save("after the reimport works again")
 	await _own_files()
+	await _embedded_worlds()
 
 	for path in FILES:
 		var error := ResourceSaver.save(load(path), path)

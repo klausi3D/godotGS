@@ -4,6 +4,7 @@
 #include "gaussian_editor_services.h"
 #include "gaussian_import_settings_dialog.h"
 #include "gaussian_resource_preview_generator.h"
+#include "gaussian_world_file_offer.h"
 #include "editor/editor_node.h"
 #include "editor/editor_interface.h"
 #include "editor/editor_undo_redo_manager.h"
@@ -266,10 +267,12 @@ void GaussianEditorPlugin::_notification(int p_what) {
                 file_system->connect("resources_reload", callable_mp(this, &GaussianEditorPlugin::_on_resources_reloaded));
             }
 
+            gs_world_file_offer::install();
             inspector_stats_frame_accumulator = 0;
             set_process(true);
         } break;
         case NOTIFICATION_EXIT_TREE: {
+            gs_world_file_offer::uninstall();
             if (EditorFileSystem *file_system = EditorFileSystem::get_singleton()) {
                 file_system->disconnect("resources_reimporting", callable_mp(this, &GaussianEditorPlugin::_on_resources_reloading));
                 file_system->disconnect("resources_reimported", callable_mp(this, &GaussianEditorPlugin::_on_resources_reloaded));
@@ -324,6 +327,7 @@ void GaussianEditorPlugin::_notification(int p_what) {
             set_process(false);
         } break;
         case NOTIFICATION_PROCESS: {
+            gs_world_file_offer::idle();
             if (++inspector_stats_frame_accumulator >= 15) {
                 inspector_stats_frame_accumulator = 0;
                 _update_inspector_stats();
@@ -362,6 +366,10 @@ bool GaussianEditorPlugin::handles(Object *p_object) const {
 
 void GaussianEditorPlugin::make_visible(bool p_visible) {
     (void)p_visible;
+}
+
+void GaussianEditorPlugin::apply_changes() {
+    gs_world_file_offer::editor_saves();
 }
 
 void GaussianEditorPlugin::_on_import_file_selected(const String &p_path) {

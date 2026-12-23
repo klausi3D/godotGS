@@ -3,6 +3,7 @@
 #include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_world.h"
 #include "gaussian_splat_world_io.h"
+#include "gs_embedded_splats.h"
 
 #include "core/config/project_settings.h"
 #include "core/io/config_file.h"
@@ -66,8 +67,20 @@ public:
 	}
 };
 
+// A scene or resource that holds splats without a file is saved all the same, or its other changes would be lost.
+template <typename EngineSaver>
+Error save_and_report(EngineSaver *p_saver, const Ref<Resource> &p_resource, const String &p_path, uint32_t p_flags) {
+	const gs_embedded_splats::Search lost = gs_embedded_splats::before_save(p_resource, p_path, p_flags);
+	const Error error = p_saver->EngineSaver::save(p_resource, p_path, p_flags);
+	if (error == OK) { gs_embedded_splats::report(lost, p_path); }
+	return error;
+}
+
 class TextSaver : public ResourceFormatSaverText {
 public:
+	virtual Error save(const Ref<Resource> &p_resource, const String &p_path, uint32_t p_flags = 0) override {
+		return save_and_report<ResourceFormatSaverText>(this, p_resource, p_path, p_flags);
+	}
 	virtual void get_recognized_extensions(const Ref<Resource> &p_resource, List<String> *p_extensions) const override {
 		// The engine's text saver is registered before its shader savers, so theirs come first in this list, and the editor
 		// proposes the first one when a resource is saved under a new name. This one stands in front of them.
@@ -84,6 +97,9 @@ public:
 
 class BinarySaver : public ResourceFormatSaverBinary {
 public:
+	virtual Error save(const Ref<Resource> &p_resource, const String &p_path, uint32_t p_flags = 0) override {
+		return save_and_report<ResourceFormatSaverBinary>(this, p_resource, p_path, p_flags);
+	}
 	virtual bool recognize_path(const Ref<Resource> &p_resource, const String &p_path) const override {
 		return !(is_world(p_resource) && p_path.get_extension().to_lower() == "gsplatworld") && !loses_splats(p_resource, p_path) &&
 				ResourceFormatSaverBinary::recognize_path(p_resource, p_path);

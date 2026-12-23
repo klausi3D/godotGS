@@ -127,6 +127,7 @@ public:
     virtual void edit(Object *p_object) override;
     virtual bool handles(Object *p_object) const override;
     virtual void make_visible(bool p_visible) override;
+    virtual void apply_changes() override;
 
     void register_inspector_stats(ObjectID p_node_id, Label *p_label);
     void unregister_inspector_stats(Label *p_label);
