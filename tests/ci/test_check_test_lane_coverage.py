@@ -830,5 +830,84 @@ class HlodStrictPromotionTests(unittest.TestCase):
         )
 
 
+class WorldIoSplitLaneTests(unittest.TestCase):
+    """The [OrderPass] and [PlanReads] lanes split out of [WorldIO] lose and repeat no case.
+
+    The split exists for run time only: together the cases outlast the lane timeout on
+    the GPU runner. The [WorldIO] lane excludes both tags, so a deleted or advisory lane,
+    or a retagged case, would otherwise drop a proof without a red run.
+    """
+
+    SPLIT = {
+        "GaussianSplatting [OrderPass]": ("*][OrderPass]*", "test_hlod_order_pass.h"),
+        "GaussianSplatting [PlanReads]": ("*][PlanReads]*", "test_hlod_plan_reads.h"),
+    }
+
+    def setUp(self):
+        self.runner = GUARD._load_module("_rmt_worldio", GUARD.CI_DIR / "run_module_tests.py")
+        linkage = GUARD._load_module("_ctl_worldio", GUARD.CI_DIR / "check_test_linkage.py")
+        self.cases, _ = GUARD._collect_corpus(linkage._strip_comments)
+        self.lanes = list(self.runner.MODULE_TEST_FILTERS)
+        self.host_cases = sorted(
+            {
+                name
+                for name, _ in self.cases
+                if GUARD._doctest_wildcmp(name, "*GaussianSplatting*][WorldIO]*")
+                and not GUARD._doctest_wildcmp(name, "*][RequiresGPU]*")
+            }
+        )
+
+    @staticmethod
+    def _without_strict_lane(names, lanes):
+        return [
+            name
+            for name in names
+            if not any(
+                GUARD._lane_matches(name, inc, exc) for _, inc, exc, strict in lanes if strict
+            )
+        ]
+
+    def _split_cases(self):
+        return [
+            name
+            for name in self.host_cases
+            if any(GUARD._doctest_wildcmp(name, tag) for tag, _ in self.SPLIT.values())
+        ]
+
+    def test_every_worldio_host_case_reaches_a_strict_lane(self):
+        self.assertGreaterEqual(len(self.host_cases), 400, len(self.host_cases))
+        self.assertEqual([], self._without_strict_lane(self.host_cases, self.lanes))
+
+    def test_each_split_lane_runs_exactly_the_cases_of_its_file_once(self):
+        for lane, (tag, source) in self.SPLIT.items():
+            with self.subTest(lane=lane):
+                in_file = sorted(name for name, file_name in self.cases if file_name == source)
+                tagged = sorted(
+                    name for name, _ in self.cases if GUARD._doctest_wildcmp(name, tag)
+                )
+                self.assertTrue(in_file)
+                self.assertEqual(in_file, tagged)
+                for name in in_file:
+                    self.assertEqual(
+                        [lane],
+                        [
+                            other
+                            for other, inc, exc, _ in self.lanes
+                            if GUARD._lane_matches(name, inc, exc)
+                        ],
+                    )
+
+    def test_deleting_or_demoting_a_split_lane_is_red(self):
+        expected = self._split_cases()
+        self.assertTrue(expected)
+        deleted = [lane for lane in self.lanes if lane[0] not in self.SPLIT]
+        demoted = [
+            (name, inc, exc, strict and name not in self.SPLIT)
+            for name, inc, exc, strict in self.lanes
+        ]
+        self.assertEqual(expected, self._without_strict_lane(self.host_cases, deleted))
+        self.assertEqual(expected, self._without_strict_lane(self.host_cases, demoted))
+
+
 if __name__ == "__main__":
     unittest.main()
