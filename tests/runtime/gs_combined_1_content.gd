@@ -82,6 +82,7 @@ const SUN_ROI := Vector3(-1.5, 0.0, -3.0)
 # Ball 0 (the pick target) sweeps through the fixed cursor point, below the card probes.
 const PICK_PATH_CENTER := Vector3(0.0, 0.9, -10.0)
 const PICK_TARGET_INDEX := 8
+const STANDING_INDICES := [16, 17]
 
 const ASSET_NAMES := ["card", "ball", "ring", "pillar"]
 const ASSET_COLORS := [CARD_COLOR, Color(0.2, 0.9, 0.3), Color(1.0, 0.75, 0.1), Color(0.5, 0.2, 0.9)]
@@ -93,7 +94,9 @@ const TRACER_SCALE := 0.022
 const TRACER_FOOTPRINT := 0.1
 # Ball 0 has an asset of its own: the balls' body with a higher tracer ring (pick_ring_height).
 const PICK_ASSET := 4
-const ASSET_COUNT := 5
+# Rings 0 and 1, the static casters, have one too: the rings' body with a higher tracer ring (standing_ring_height).
+const STANDING_ASSET := 5
+const ASSET_COUNT := 6
 
 
 static func dc(c: Color) -> PackedFloat32Array:
@@ -266,7 +269,25 @@ static func pick_ring_height() -> float:
 
 # The asset of instance i (see object_transform).
 static func asset_index(i: int) -> int:
-	return PICK_ASSET if i == PICK_TARGET_INDEX else i / 8
+	if i == PICK_TARGET_INDEX:
+		return PICK_ASSET
+	return STANDING_ASSET if i in STANDING_INDICES else i / 8
+
+
+# The ring of the two static casters, S2 and S4, which stand near the ground: high enough that no ray through a tracer
+# meets the fence or the ground, so nothing lies behind it (#1723).
+#
+# A splat pixel is lit once, at its blended depth and normal, so ground, horizon or fence behind a tracer changes the light
+# on the tracer itself, along a line through its picture. A5's centre of brightness then moves although the tracer is
+# where it belongs. The line of sight over the fence's soft top is higher than the horizon, so it covers both. The lowest
+# tracer keeps the same distance from it as ball 0's ring keeps from A4's rays.
+static func standing_ring_height() -> float:
+	var height := 0.0
+	for caster: Vector3 in [S2_CASTER, S4_CASTER]:
+		var along := (CAMERA_BASE.z - caster.z) / (CAMERA_BASE.z - FENCE_Z)
+		var sight := lerpf(CAMERA_BASE.y + CAMERA_SWAY.y, FENCE_Y.y + 3.0 * FENCE_SIGMA, along)
+		height = maxf(height, sight + TRACER_FOOTPRINT + 0.05 + TRACER_RING_RADIUS - caster.y)
+	return height
 
 
 static func _tracer_locals(ring_height: float) -> Array:
@@ -278,7 +299,7 @@ static func _tracer_locals(ring_height: float) -> Array:
 
 
 static func build_asset(index: int) -> Dictionary:
-	var kind := 1 if index == PICK_ASSET else index
+	var kind: int = {PICK_ASSET: 1, STANDING_ASSET: 2}.get(index, index)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED * 31 + kind
 	var p := PackedFloat32Array()
@@ -327,7 +348,11 @@ static func build_asset(index: int) -> Dictionary:
 		r.append_array(PackedFloat32Array([0.0, 0.0, 0.0, 1.0]))
 		d.append_array(body)
 		o.append(6.0)
-	var ring_height := pick_ring_height() if index == PICK_ASSET else tracer_ring_height(hi.y)
+	var ring_height := tracer_ring_height(hi.y)
+	if index == PICK_ASSET:
+		ring_height = pick_ring_height()
+	elif index == STANDING_ASSET:
+		ring_height = standing_ring_height()
 	var tracers := _tracer_locals(ring_height)
 	var white := dc(TRACER_COLOR)
 	for t in tracers:
@@ -345,7 +370,7 @@ static func build_asset(index: int) -> Dictionary:
 	asset.set_sh_dc_coefficients(d)
 	asset.set_opacity_logits(o)
 	var margin := 0.1
-	return {"asset": asset, "name": "pick_ball" if index == PICK_ASSET else ASSET_NAMES[kind], "body_aabb": AABB(lo - Vector3.ONE * margin, hi - lo + Vector3.ONE * 2.0 * margin),
+	return {"asset": asset, "name": {PICK_ASSET: "pick_ball", STANDING_ASSET: "standing_ring"}.get(index, ASSET_NAMES[kind]), "body_aabb": AABB(lo - Vector3.ONE * margin, hi - lo + Vector3.ONE * 2.0 * margin),
 			"body_radius": (hi - lo).length() * 0.5 + margin, "body_center": (lo + hi) * 0.5, "tracers": tracers, "ring_center": Vector3(0.0, ring_height, 0.0),
 			"splats": pts.size() + tracers.size(),
 			# The generated splats themselves, for CPU references (every rotation is the identity).
