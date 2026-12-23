@@ -233,15 +233,20 @@ struct RouteResult {
 	// N1 (#1549): refusals counted by file_backed_tree_refusals() and warnings naming the paged bake, over the case.
 	uint64_t file_backed_refusals = 0;
 	int file_backed_warnings = 0;
+	int tree_less_warnings = 0; // warnings that a streamed world has no tree, over the case
 };
 
 // Counts the engine warnings that name the paged-bake way for a file-backed tree.
 struct ScopedFileBackedWarnings : public ErrorHandlerList {
 	int count = 0;
+	int tree_less = 0;
 	static void capture(void *p_userdata, const char *, const char *, int, const char *p_error, const char *p_message, bool,
 			ErrorHandlerType p_type) {
 		if (p_type != ERR_HANDLER_WARNING) { return; }
 		const String text = String::utf8(p_error ? p_error : "") + String::utf8(p_message ? p_message : "");
+		if (text.contains("streamed from its file and has no HLOD tree") && text.contains("Reimport")) {
+			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->tree_less;
+		}
 		if (text.contains("hlod_file_backed_tree_needs_paged_bake") && text.contains("save_hlod_paged()")) {
 			++static_cast<ScopedFileBackedWarnings *>(p_userdata)->count;
 		}
@@ -358,6 +363,7 @@ static RouteResult run_case(const RouteCase &p_case) {
 	if (had_budget) { ps->set_setting(MATERIALIZE_BUDGET_KEY, prev_budget); } else { ps->clear(MATERIALIZE_BUDGET_KEY); }
 	result.file_backed_refusals = gs_hlod_auto_route::file_backed_tree_refusals().load() - file_backed_before;
 	result.file_backed_warnings = file_backed_warnings.count;
+	result.tree_less_warnings = file_backed_warnings.tree_less;
 	result.has_snapshot = result.submission.hlod_snapshot.is_valid();
 	result.snapshot_paged = result.has_snapshot && result.submission.hlod_snapshot->is_paged();
 	result.submission.hlod_snapshot.unref();
@@ -454,7 +460,7 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 			CHECK_MESSAGE(s.has_desired_residency_hint, what);
 			if (tree == Tree::NONE || tree == Tree::FILE_BACKED) {
 				// A world without a snapshot-capable tree keeps route_policy's streaming hint and takes no snapshot. A
-				// tree-less one reports nothing; a file-backed tree reports why the route cannot read it, counted per
+				// tree-less one reports no reason key, only a warning; a file-backed tree reports why the route cannot read it, counted per
 				// submission and warned once with the way to a paged bake (N1, #1549: it used to keep its route silently).
 				CHECK_MESSAGE(!r.has_snapshot, what);
 				CHECK_MESSAGE(s.desired_residency_hint == STREAMING, what);
@@ -462,7 +468,9 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 					CHECK_MESSAGE(s.hlod_reason.is_empty(), what);
 					CHECK_MESSAGE(r.file_backed_refusals == 0u, what);
 					CHECK_MESSAGE(r.file_backed_warnings == 0, what);
+					CHECK_MESSAGE(r.tree_less_warnings == 1, what, ": the log does not say once that the world has no tree"); // plan 2.8
 				} else {
+					CHECK_MESSAGE(r.tree_less_warnings == 0, what);
 					CHECK_MESSAGE(s.hlod_reason == String("hlod_file_backed_tree_needs_paged_bake"), what);
 					CHECK_MESSAGE(r.file_backed_refusals == 1u, what);
 					CHECK_MESSAGE(r.file_backed_warnings == 1, what, ": the refusal names the paged bake once");

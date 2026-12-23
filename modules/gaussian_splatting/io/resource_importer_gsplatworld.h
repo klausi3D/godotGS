@@ -12,16 +12,21 @@ protected:
 	static void _bind_methods() {}
 
 public:
-	// N1b (#1549): the import option that chooses what the import writes. OUTPUT_FORMAT_STREAMABLE (the default) is the
-	// behaviour of format version 7: a plain source is baked into a streamable v3 HLOD copy, whose tree the HLOD route cannot
-	// read (hlod_file_backed_tree_needs_paged_bake). OUTPUT_FORMAT_PAGED_V4 writes a paged V4 package instead, which takes the
-	// HLOD route. Plain v3 sources, uncompressed or GSQ, are built out of core with bounded memory; the others are built in
-	// memory, up to the route's CPU snapshot limit. A failure is loud and keeps the previous import.
-	static constexpr const char *OPTION_OUTPUT_FORMAT = "hlod/output_format";
+	// What the import writes (plan 2.2b, decision N1).
+	// OUTPUT_FORMAT_PAGED_V4, the default since format version 8, writes a paged V4 package, which the HLOD route draws together
+	// with the scene's objects. Plain v3 sources are built out of core with bounded memory, small uncompressed ones and those the
+	// out-of-core builder cannot read in memory. A failure is loud and keeps the previous import.
+	// OUTPUT_FORMAT_STREAMABLE is the output of format version 7: a streamable v3 copy with a file-backed tree, which the HLOD
+	// route refuses (hlod_file_backed_tree_needs_paged_bake). It draws on the chunk route only, and goes when that route goes.
+	static constexpr const char *OPTION_WORLD_FORMAT = "hlod/world_format";
 	enum OutputFormat {
 		OUTPUT_FORMAT_STREAMABLE = 0,
 		OUTPUT_FORMAT_PAGED_V4 = 1,
 	};
+	// The option's name at format version 7. Its default was "streamable" (0), and Godot stores every option of an import, so a
+	// stored 0 does not say that somebody chose it. The value is therefore ignored: an existing project gets the new default when
+	// version 8 imports it again, with one warning per world, and the reimport drops the key from the .import file.
+	static constexpr const char *LEGACY_OPTION_OUTPUT_FORMAT = "hlod/output_format";
 
 	virtual String get_importer_name() const override;
 	virtual String get_visible_name() const override;
@@ -44,7 +49,9 @@ public:
 	//    unquantized float centres are refused by the route (hlod_center_reconstruction_not_exact), so they re-import.
 	// 7: V4 paged packages import (#1549); before, the importer refused them with ERR_FILE_CORRUPT, so a V4 source whose
 	//    import failed at 6 imports again.
-	int get_format_version() const override { return 7; }
+	// 8: the default output is a paged V4 package (N1); every existing import runs again and moves onto the HLOD route.
+	static constexpr int FORMAT_VERSION = 8;
+	int get_format_version() const override { return FORMAT_VERSION; }
 	virtual int get_preset_count() const override;
 	virtual String get_preset_name(int p_idx) const override;
 	virtual void get_import_options(const String &p_path, List<ImportOption> *r_options, int p_preset) const override;
@@ -58,6 +65,9 @@ public:
 #ifdef TESTS_ENABLED
 	// The private directory the paged V4 output of p_dest_file is built in.
 	static String paged_staging_dir_for_test(const String &p_dest_file);
+	// The payload size up to which an uncompressed source is built in memory: 0 sends every source out of core, a negative
+	// value restores the constant.
+	static void set_in_memory_payload_bytes_for_test(int64_t p_bytes);
 #endif
 };
 

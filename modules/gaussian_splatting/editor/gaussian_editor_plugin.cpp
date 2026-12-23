@@ -248,10 +248,20 @@ void GaussianEditorPlugin::_notification(int p_what) {
                 add_node_3d_gizmo_plugin(gizmo_plugin);
             }
 
+            if (world_export_plugin.is_null()) {
+                world_export_plugin.instantiate();
+                add_export_plugin(world_export_plugin);
+            }
+
             inspector_stats_frame_accumulator = 0;
             set_process(true);
         } break;
         case NOTIFICATION_EXIT_TREE: {
+            if (world_export_plugin.is_valid()) {
+                remove_export_plugin(world_export_plugin);
+                world_export_plugin.unref();
+            }
+
             if (gizmo_plugin.is_valid()) {
                 remove_node_3d_gizmo_plugin(gizmo_plugin);
                 gizmo_plugin.unref();

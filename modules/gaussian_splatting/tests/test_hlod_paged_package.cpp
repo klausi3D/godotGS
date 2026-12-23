@@ -1115,7 +1115,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the world impor
 	}
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
-	CHECK(importer->get_format_version() == 7);
+	CHECK(importer->get_format_version() == 8);
 	const String save_base = temp_path("import_out").get_basename();
 	const String imported_path = save_base + ".gsplatworld";
 	HashMap<StringName, Variant> options;
@@ -1184,15 +1184,15 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the world impor
 	DirAccess::remove_absolute(fx.path);
 }
 
-// N1b (#1549): the importer's paged V4 output option, on the same plain streamable source as the default import. The default
-// is unchanged (a streamable v3 HLOD copy, whose tree is file-backed); the option writes a paged package with the same tree
-// rule, deterministically (a reimport, as after an editor restart, writes the same bytes). An in-place import with the
-// option is refused, and no temp file is left behind.
+// N1b (#1549), N1: the importer's two outputs of the same plain streamable source. The default is a paged package (since format
+// version 8); Streamable Copy is a v3 HLOD copy whose tree is file-backed. Both have the same tree rule, and the package is
+// deterministic (a reimport, as after an editor restart, writes the same bytes). An in-place paged import is refused, and no
+// temp file is left behind.
 static String import_with(const Ref<ResourceImporterGSplatWorld> &p_importer, const String &p_source, const String &p_base, bool p_paged,
 		Error &r_err, Dictionary *r_metadata = nullptr) {
 	HashMap<StringName, Variant> options;
-	if (p_paged) {
-		options[StringName(ResourceImporterGSplatWorld::OPTION_OUTPUT_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4);
+	if (!p_paged) { // paged is the default, with and without the option
+		options[StringName(ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT)] = int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE);
 	}
 	Variant metadata;
 	r_err = p_importer->import(ResourceUID::INVALID_ID, p_source, p_base, options, nullptr, nullptr, &metadata);
@@ -1202,39 +1202,39 @@ static String import_with(const Ref<ResourceImporterGSplatWorld> &p_importer, co
 	return p_base + ".gsplatworld";
 }
 
-TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the paged V4 import option writes a paged package from a plain source; the default import of the same source is unchanged (N1b)") {
+TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the default import writes a paged package from a plain source; Streamable Copy still writes the old output (N1b)") {
 	Ref<GaussianSplatWorld> plain = make_world(20000, 12);
 	const String source = temp_path("option_source");
 	GS_NEED(ResourceSaver::save(plain, source) == OK);
 	const Vector<uint8_t> source_bytes = read_all(source);
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
-	// The option is offered, and its default is the streamable copy.
+	// The option is offered, and its default is the paged package.
 	List<ResourceImporter::ImportOption> import_options;
 	importer->get_import_options(source, &import_options, 0);
 	bool offered = false;
 	for (const ResourceImporter::ImportOption &option : import_options) {
-		if (option.option.name == ResourceImporterGSplatWorld::OPTION_OUTPUT_FORMAT) {
+		if (option.option.name == ResourceImporterGSplatWorld::OPTION_WORLD_FORMAT) {
 			offered = true;
-			CHECK(int(option.default_value) == int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_STREAMABLE));
+			CHECK(int(option.default_value) == int(ResourceImporterGSplatWorld::OUTPUT_FORMAT_PAGED_V4));
 		}
 	}
 	CHECK(offered);
-	CHECK(importer->get_format_version() == 7); // The option needs no format-version bump: its default is version 7's import.
+	CHECK(importer->get_format_version() == 8); // The new default needs the bump: existing imports run again.
 	ResourceFormatLoaderGaussianSplatWorld loader;
 
 	Error err = ERR_BUG;
-	Dictionary default_md;
-	const String default_out = import_with(importer, source, temp_path("option_default").get_basename(), false, err, &default_md);
+	Dictionary old_md;
+	const String old_out = import_with(importer, source, temp_path("option_old").get_basename(), false, err, &old_md);
 	GS_NEED(err == OK);
-	Ref<GaussianSplatWorld> streamable = loader.load(default_out, "", &err);
+	Ref<GaussianSplatWorld> streamable = loader.load(old_out, "", &err);
 	GS_NEED(err == OK && streamable.is_valid());
 	CHECK(streamable->has_hlod_tree());
 	CHECK_FALSE(streamable->has_hlod_paged_source());
 	CHECK_FALSE(streamable->has_resident_gaussian_data()); // the file-backed tree the route refuses
-	CHECK(String(default_md.get("output_format", String())) == String("streamable"));
-	CHECK(String(default_md.get("payload_mode", String())) == String("streamable_uncompressed"));
-	const int64_t default_nodes = int64_t(streamable->get_hlod_tree().nodes.size());
+	CHECK(String(old_md.get("output_format", String())) == String("streamable"));
+	CHECK(String(old_md.get("payload_mode", String())) == String("streamable_uncompressed"));
+	const int64_t old_nodes = int64_t(streamable->get_hlod_tree().nodes.size());
 	streamable.unref();
 
 	const String paged_base = temp_path("option_paged").get_basename();
@@ -1249,7 +1249,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the paged V4 im
 		Ref<GaussianSplatWorld> paged = loader.load(paged_out, "", &err);
 		GS_NEED(err == OK && paged.is_valid());
 		CHECK(paged->has_hlod_paged_source());
-		CHECK(int64_t(paged->get_hlod_tree().nodes.size()) == default_nodes); // the same bake rule as the default import
+		CHECK(int64_t(paged->get_hlod_tree().nodes.size()) == old_nodes); // the same bake rule as the streamable copy
 		Ref<GaussianSplatHlodRuntimeData> snapshot;
 		String reason;
 		CHECK_MESSAGE(paged->capture_hlod_runtime_snapshot(snapshot, reason) == OK, "snapshot: ", reason.utf8().get_data());
@@ -1279,7 +1279,7 @@ TEST_CASE("[GaussianSplatting][HLOD][PagedV4][WorldIO][Importer] the paged V4 im
 	CHECK(err == ERR_INVALID_PARAMETER);
 	CHECK(read_all(source) == source_bytes);
 
-	DirAccess::remove_absolute(default_out);
+	DirAccess::remove_absolute(old_out);
 	DirAccess::remove_absolute(paged_base + ".gsplatworld");
 	DirAccess::remove_absolute(source);
 }

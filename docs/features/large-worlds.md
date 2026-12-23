@@ -1,6 +1,6 @@
 # Large Worlds (HLOD)
 
-_Last verified: 2026-12-22, against `c5baad248b1` with the out-of-core import option (2.2b)._
+_Last verified: 2026-12-23, against `82f040c955b` with the paged import default (importer version 8)._
 
 !!! info "Scope"
     For users who want to render splat worlds that are too large to draw in full every frame,
@@ -39,42 +39,58 @@ snapshot. No project setting needs to change.
 | World | What happens |
 | --- | --- |
 | A world with an HLOD tree over a payload in memory | Takes the HLOD route. Bake the tree with `GaussianSplatWorld.bake_hlod()`. |
-| A **paged** world (version 4 package) | Takes the HLOD route and reads node payloads from the file on demand, so the world does not have to fit in memory. Write one with `GaussianSplatWorld.save_hlod_paged()` (see the example below). The editor imports it unchanged. |
+| A **paged** world (version 4 package) | Takes the HLOD route and reads node payloads from the file on demand, so the world does not have to fit in memory. This is what the editor writes when it imports a `.gsplatworld` (see below). `GaussianSplatWorld.save_hlod_paged()` writes one from a script. |
 | A world in memory **without** a tree | Gets an automatic tree when it is submitted, if it fits a fixed budget (300,000 source splats, 1 GiB of bake memory, 5 s). Over the budget, the world keeps its old route and reports why. Bake larger worlds offline. |
-| A world with an HLOD tree over a **file-backed** payload | Does **not** take the HLOD route. This is what the editor's import of a plain, uncompressed `.gsplatworld` produces: the importer bakes a tree, but the payload stays in the file. The world draws on the older [chunk-streaming route](streaming.md) without HLOD level of detail, and says so: `hlod_reason` is `hlod_file_backed_tree_needs_paged_bake`, the render stat `hlod_file_backed_tree_refusals_total` counts it, and the node warns once. Import it with the paged V4 option, or save it as a paged package, to take the route (see below). |
+| A world with an HLOD tree over a **file-backed** payload | Does **not** take the HLOD route. The importer wrote this up to version 7, and still does with **World Format** set to **Streamable Copy**. `hlod_reason` is `hlod_file_backed_tree_needs_paged_bake`, and the render stat `hlod_file_backed_tree_refusals_total` counts it. |
+| A streamed world **without** a tree (a version 3 file read from disk without the importer) | Does **not** take the HLOD route. |
+| A world whose `GaussianData` has an animation state machine | Does **not** take the HLOD route. |
 
-A streamed world without a tree (an uncompressed `.gsplatworld` read from disk without the
-importer) does not take the HLOD route either: it stays on the chunk-streaming route, which is
-scheduled for removal.
+!!! warning "A world off the route disappears next to splat objects"
+    A world of the last three kinds draws on the older [chunk-streaming route](streaming.md), and only while it is
+    alone. As soon as a `GaussianSplatNode3D` is visible in the same scene, the objects take the HLOD route and the
+    world is not drawn. The chunk-streaming route is scheduled for removal.
+
+    `GaussianSplatWorld3D` shows a warning icon in the scene tree for such a world, with the cause and what to do, and
+    prints the same warning when the world is submitted. An export reports it too (see
+    [Exporting a project](#exporting-a-project-with-a-paged-world)).
 
 The project setting `rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled` (on by default)
 is the opt-out.
 
-### Import a world as a paged package
+### Import a world
 
-Select the `.gsplatworld` in the FileSystem dock, and in the Import dock set **Hlod > Output
-Format** to **Paged V4 Package**, then click **Reimport**. The importer builds the HLOD tree and
-writes a paged package instead of the streamable copy, so the world takes the HLOD route. The
-default, **Streamable Copy**, is unchanged.
+Put the `.gsplatworld` into the project. The importer builds the HLOD tree and writes a paged package, so the world takes
+the HLOD route, alone and next to splat objects. Nothing has to be set.
+
+**Existing projects.** The importer version went from 7 to 8, so the editor imports every `.gsplatworld` again when it
+opens the project. Plan for the times and the disk space below. Earlier versions stored **Hlod > Output Format =
+Streamable Copy** in every `.import` file, whether somebody had chosen it or not. That stored value is ignored, and the
+importer prints one warning per world. Commit the changed `.import` files, and export the game again: a game exported
+before still holds the old files.
+
+**The old format.** In the Import dock, **Hlod > World Format** set to **Streamable Copy (old chunk route)** writes what
+version 7 wrote. Use it only for a world that shows no splat objects, or while the default refuses the source.
 
 | Source | How it is built |
 | --- | --- |
-| Format version 3 without a tree, uncompressed or GSQ | Out of core, with bounded memory at any size. |
+| Format version 3 without a tree, uncompressed or GSQ | Out of core, with bounded memory at any size. An uncompressed payload of up to 96 MiB (349,000 splats of SH degree 3) is built in memory, which is faster and writes the same bytes. |
 | Uncompressed version 3 with world metadata other than `regions`, `islands` and `gs_ply_semantics` | In memory, because the out-of-core builder would drop those keys. |
 | With an HLOD tree, compressed, or version 1 | In memory. |
 | GSQ with such other metadata keys | Refused with `paged_v4_metadata_not_carried` and the keys. |
 | Version 3 without a tree that marks splats as islands | Refused with `paged_v4_islands_unsupported`; islands become separate files, which an import cannot ship. |
+| Without splats | Copied unchanged; there is nothing to draw. |
 | Already a paged package | Copied unchanged. |
 
 - The import metadata reads `output_format` `paged_v4` and `payload_mode` `paged_hlod`.
   `paged_v4_builder` is `out_of_core` or `in_memory`, with `paged_v4_in_memory_reason`.
-- Every splat keeps all its values: opacity, colour, spherical harmonics, region and wind. The
-  package holds them uncompressed, for a GSQ source too: compressing them again would round them a
-  second time. A package from a GSQ world is therefore much larger than its source (1 million
-  splats of SH degree 3: 49 MB source, 335 MB package; 58 MB if it were GSQ).
+- **Values.** An uncompressed source keeps every value of every splat: opacity, colour, spherical harmonics, region and wind.
+  A GSQ source stays GSQ: region and wind are kept exactly, and the other values are rounded once more, within the same
+  step sizes that GSQ used before. The package is about as large as its source (`paged_v4_codec` in the import metadata
+  is `gsq` or `none`).
 - If anything fails, the import fails with the cause and what to do in the error output. The
   previous import stays as it was, also after a crash. The importer never falls back to the
-  streamable copy, and never writes the source.
+  streamable copy, and never writes the source. A source with a splat that is not a finite number is refused; the old
+  format imported it without a tree.
 - **Limits out of core.** `paged_v4_limits` in the import metadata states them: 4 GiB of reserved
   memory, a deadline of 30 minutes plus 400 microseconds per splat, and upper bounds for scratch
   and output that follow from the splat count. The free disk space is what really limits an import;
@@ -82,7 +98,7 @@ default, **Streamable Copy**, is unchanged.
   such a world with `GaussianSplatHlodAutoTree.build()` and your own limits.
 - **Duration.** The editor offers no way to cancel an import and shows no progress inside one file.
   Several worlds in one batch are built one after another.
-- **Size limit in memory.** A source that is built in memory needs its HLOD snapshot to fit the
+- **Size limit in memory.** A source that is built in memory for another reason than its size needs its HLOD snapshot to fit the
   route's CPU limit of 1 GiB. On a dev build, a synthetic world without higher-order SH imported at
   750,000 splats and was refused at 1,000,000 (`hlod_cpu_admission_limit`). Spherical harmonics
   lower the limit. Over it, export the world as version 3, uncompressed or GSQ, without a tree.
@@ -92,29 +108,40 @@ default, **Streamable Copy**, is unchanged.
 | Splats | Source | Built | Time | Heap | Disk |
 | --- | --- | --- | --- | --- | --- |
 | 300,000 | uncompressed | in memory | 1.9 s | 322 MB | not measured |
-| 300,000 | uncompressed | out of core | 10.9 s | 107 MB | 189 MB |
-| 300,000 | GSQ | out of core | 9.4 s | 106 MB | 194 MB |
+| 300,000 | uncompressed, if it were built out of core | out of core | 10.9 s | 107 MB | 189 MB |
 | 1,000,000 | uncompressed, spatial order | out of core | 30.3 s | 272 MB | 349 MB |
 | 1,000,000 | uncompressed, random order | out of core | 33.6 s | 312 MB | 618 MB |
-| 1,000,000 | GSQ, random order | out of core | 30.8 s | 307 MB | 627 MB |
+| 1,000,000 | GSQ, random order, 49 MB (package 58 MB) | out of core | 37 s | 312 MB | 350 MB |
 
-  Both builders write the same bytes for the same source, so the import uses one of them for all sizes.
+### Example: write a paged package with a script
 
-### Example: turn an imported world into a paged world with a script
-
-The same in an `EditorScript`, after importing the plain world with the default option:
+The importer does this for every `.gsplatworld` file. For splats that a script makes:
 
 ```gdscript
 @tool
 extends EditorScript
 
 func _run() -> void:
-	var world: GaussianSplatWorld = load("res://worlds/city.gsplatworld")
-	# The imported copy reads its payload and its tree's coarser levels from the file. Writing a paged
-	# package needs both in memory: load the payload, then bake the tree again in memory.
-	if not world.has_resident_gaussian_data() and world.materialize_resident_gaussian_data() != OK:
-		push_error("The world does not fit in memory; use the offline bake script instead")
-		return
+	var positions := PackedVector3Array()
+	var scales := PackedVector3Array()
+	var rotations: Array[Quaternion] = []
+	var opacities := PackedFloat32Array()
+	var colours := PackedFloat32Array() # Three spherical-harmonics DC values per splat.
+	for i in 1000:
+		positions.append(Vector3(i * 0.1, 0, 0))
+		scales.append(Vector3(0.05, 0.05, 0.05))
+		rotations.append(Quaternion.IDENTITY)
+		opacities.append(0.9)
+		colours.append_array([1.0, 0.2, -0.5])
+	var data := GaussianData.new()
+	data.resize(1000)
+	data.set_positions(positions)
+	data.set_scales(scales)
+	data.set_rotations(rotations)
+	data.set_opacities(opacities)
+	data.set_spherical_harmonics(colours)
+	var world := GaussianSplatWorld.new()
+	world.set_gaussian_data(data)
 	if world.bake_hlod() != OK:
 		push_error("HLOD bake failed")
 		return
@@ -181,6 +208,12 @@ reef).
 The export ships the imported package (`res://.godot/imported/<name>.gsplatworld-<hash>.gsplatworld`)
 in the PCK unchanged, and the exported game streams node payloads from the pack. Nothing has to
 be copied next to the game.
+
+**Preflight.** The export checks every world file it packs. It reports an error for a world in the old format, a streamed
+world without a tree, a world with no valid import, and a paged package that the preset would encrypt, each with what to
+do: usually reimport and export again. Godot offers no way to stop the export at this point, so the files are written
+anyway; the export dialog shows the export as failed, and a command line export prints the errors but still exits with 0.
+Worlds saved inside a scene file are not checked.
 
 Use a plain PCK. It is the supported mode for the first game slice; PCK encryption with the package excluded also works (second row below).
 

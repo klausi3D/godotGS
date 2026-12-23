@@ -30,15 +30,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- **The world importer builds paged V4 packages out of core** (2.2b). With `hlod/output_format` set to Paged V4 Package, plain
-  v3 sources, uncompressed or GSQ, go through `GaussianSplatHlodAutoTree` with bounded memory instead of being loaded whole.
-  The 1 GiB snapshot limit no longer applies to them, and GSQ sources, refused before
-  (`paged_v4_from_paged_gsq_source_unsupported`), import. The package bytes are the same as before; small worlds take
-  longer (300,000 splats of SH degree 3: 11 s instead of 2 s). Sources with a tree, compressed ones, version 1 and
-  uncompressed worlds with world metadata the builder does not forward are still built in memory. Refused instead of losing
-  data: GSQ worlds with such metadata (`paged_v4_metadata_not_carried`) and sources with islands
-  (`paged_v4_islands_unsupported`). The import metadata names the builder, its limits and the codec. The default output and
-  format version 7 are unchanged. See docs/features/large-worlds.md.
+- **A `.gsplatworld` import writes a paged V4 package by default; every world is imported again** (importer version 7 to 8).
+  Up to now a normal import wrote a streamable copy that the HLOD route refuses: the world was visible alone and
+  disappeared as soon as a `GaussianSplatNode3D` was in the scene. The default now draws on the HLOD route next to objects.
+  - *What to do:* open the project once so that the editor imports the worlds again, commit the `.import` files, and export
+    the game again. Imports take longer than before and need temporary disk space; docs/features/large-worlds.md has numbers.
+  - The import option is now `hlod/world_format`. Values stored under `hlod/output_format` are ignored, because version 7
+    stored `Streamable Copy` for every world; the importer prints one warning per world. `Streamable Copy (old chunk route)`
+    can still be chosen.
+  - Plain v3 sources, uncompressed or GSQ, are built out of core with bounded memory, so the 1 GiB snapshot limit does not
+    apply to them. Uncompressed ones of up to 96 MiB of splats are built in memory, which is faster and writes the same bytes.
+    Sources with a tree, compressed ones, version 1 and uncompressed worlds with world metadata that the out-of-core builder
+    does not forward are built in memory, up to that limit. A GSQ source gives a GSQ package.
+  - Refused with the cause, where version 7 imported a copy: GSQ worlds with such metadata
+    (`paged_v4_metadata_not_carried`), sources that mark splats as islands (`paged_v4_islands_unsupported`), instanced HLOD
+    trees, sources with non-finite splats, and in-memory sources over the snapshot limit. The previous import file stays.
+- **Worlds the HLOD route cannot draw are reported in the editor and on export**. `GaussianSplatWorld3D` shows a configuration
+  warning for a world in the old streamable format, a streamed world without a tree, one too large for the automatic tree and
+  one with an animation state machine. The export reports the same worlds, worlds without a valid import, and paged packages
+  that the preset would encrypt, as errors of the export.
 - **The out-of-core HLOD builder reads uncompressed v3 worlds**. `GaussianSplatHlodAutoTree.build()` took only plain
   GSQ worlds; the format that `GaussianSplatWorld.save_to_file()` and the exports write was refused with
   `input_requires_plain_v3_gsq`. It now bakes to a V4 paged package without loading the world: the payload is read in runs of
@@ -61,10 +71,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   which draws as before; `false` and a missing value mean Automatic, **which changes the image of scans seen from far away**.
   Off restores the earlier image. `GaussianSplatNode3D.rendering/antialiasing_compensation` still overrides it per node.
   See docs/features/large-worlds.md.
-- **The world importer can write a paged V4 package** (N1b, #1549). New import option `hlod/output_format`. Its default,
-  Streamable Copy, keeps the import of format version 7 unchanged, so no format-version bump. Paged V4 Package loads the
-  source, bakes its tree and writes a paged package, which takes the HLOD route; the import metadata reads `output_format`
-  `paged_v4`. Any failure (bake, snapshot, write, read-back, replace) fails the import with its cause at error level and keeps
+- **The world importer can write a paged V4 package** (N1b, #1549), the default since importer version 8 (see above). Paged V4
+  Package bakes the source's tree and writes a paged package, which takes the HLOD route; the import metadata reads
+  `output_format` `paged_v4`. Any failure (bake, snapshot, write, read-back, replace) fails the import with its cause at error level and keeps
   the previous import byte-identical; there is no fallback to the streamable copy. Writing a package in the editor needs the
   world's HLOD snapshot to fit the route's 1 GiB CPU limit (a synthetic SH0 world: 750,000 splats imported, 1,000,000
   refused with `hlod_cpu_admission_limit`); larger worlds are built out of core with `GaussianSplatHlodAutoTree`.

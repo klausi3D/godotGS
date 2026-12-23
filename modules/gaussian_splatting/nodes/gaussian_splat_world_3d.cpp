@@ -561,6 +561,7 @@ void GaussianSplatWorld3D::set_world(const Ref<GaussianSplatWorld> &p_world) {
     if (is_inside_tree()) {
         apply_world();
     }
+    update_configuration_warnings(); // The new world's format; a cleared world submits nothing that would update them.
 }
 
 void GaussianSplatWorld3D::_set_world_resource_changed_connection(const Ref<GaussianSplatWorld> &p_world, bool p_connect) {
@@ -1244,19 +1245,27 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             submission.hlod_reason != hlod_auto_route_warned_reason) {
         hlod_auto_route_warned_reason = submission.hlod_reason;
         if (submission.hlod_reason == gs_hlod_auto_route::FILE_BACKED_TREE_REASON) {
-            // N1 (#1549, #1503): a tree over a file-backed payload is what the editor importer writes for a streamable
-            // source, so this is the large world most projects have. Name the way onto the route, not only the refusal.
-            WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' has an HLOD tree over a file-backed payload (%s), which the HLOD route "
-                               "cannot read; it draws on the %s route without HLOD level of detail. Save the world as a paged "
-                               "package (version 4, GaussianSplatWorld.save_hlod_paged()) and assign that file to take the "
-                               "HLOD route; see docs/features/large-worlds.md.",
-                    String(get_path()), submission.hlod_reason, route_policy_streaming ? "chunk-streaming" : "resident"));
+            // N1 (#1549, #1503): a tree over a file-backed payload is what the importer wrote by default up to format version 7,
+            // so a game exported before then has it. Name the way onto the route, not only the refusal.
+            WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' (%s): %s It draws on the %s route until then; see docs/features/large-worlds.md.",
+                    String(get_path()), submission.hlod_reason,
+                    gs_hlod_world_route_check::describe(gs_hlod_world_route_check::Problem::FILE_BACKED_TREE),
+                    route_policy_streaming ? "chunk-streaming" : "resident"));
         } else {
             WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' has an HLOD tree but does not take the HLOD route (%s); it draws on the %s route. "
                                "Set rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled = false to silence this.",
                     String(get_path()), submission.hlod_reason, route_policy_streaming ? "chunk-streaming" : "resident"));
         }
     }
+    // The same for a file-backed world without a tree and an animated payload, which the plan above does not name.
+    const gs_hlod_world_route_check::Problem route_problem = route_inputs.cut_enabled && submission.hlod_snapshot.is_null()
+            ? gs_hlod_world_route_check::find(**world)
+            : gs_hlod_world_route_check::Problem::NONE;
+    if (route_problem != hlod_route_problem_warned && (route_problem == gs_hlod_world_route_check::Problem::FILE_BACKED_NO_TREE ||
+            route_problem == gs_hlod_world_route_check::Problem::ANIMATED_PAYLOAD)) {
+        WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s': %s", String(get_path()), gs_hlod_world_route_check::describe(route_problem)));
+    }
+    hlod_route_problem_warned = route_problem;
     const Ref<GaussianData> low_pass_payload = world->get_gaussian_data();
     submission.has_merged_levels = low_pass_world_answer.resolve(world->get_instance_id(),
             low_pass_payload.is_valid() ? low_pass_payload->get_instance_id() : ObjectID(), route_world->get_hlod_tree());
@@ -1311,6 +1320,18 @@ PackedStringArray GaussianSplatWorld3D::get_configuration_warnings() const {
         warnings.push_back(vformat(RTR("This world does not fit the HLOD route's memory budget (%s), so only its objects are drawn. "
                                        "Bake it as a paged world, raise rendering/gaussian_splatting/hlod/route_vram_budget_mb, or raise max_splats."),
                 reason));
+    }
+    if (world.is_valid() && gs::settings::get_hlod_runtime_cut_enabled(ProjectSettings::get_singleton())) {
+        const gs_hlod_world_route_check::Problem problem = gs_hlod_world_route_check::find(**world);
+        if (problem != gs_hlod_world_route_check::Problem::NONE) {
+            warnings.push_back(gs_hlod_world_route_check::describe(problem));
+        } else if (hlod_auto_tree_refusal != gs_hlod_resident_auto_tree::Refusal::NONE) {
+            // The world has no tree and building one failed for a cause only the attempt shows.
+            warnings.push_back(vformat(RTR("This world has no HLOD tree and building one failed (%s), so the HLOD route cannot draw it: it "
+                                           "disappears as soon as a splat object is visible in the same scene. Save it as a .gsplatworld file "
+                                           "and import it, or bake a tree with GaussianSplatWorld.bake_hlod()."),
+                    gs_hlod_resident_auto_tree::refusal_reason(hlod_auto_tree_refusal)));
+        }
     }
     return warnings;
 }
