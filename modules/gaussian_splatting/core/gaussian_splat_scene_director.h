@@ -751,13 +751,13 @@ private:
 	// #611: THE RENDERER-CONTRACT BOUNDARY (instrumented).
 	//
 	// All three of these reach a blocking render-thread dispatch
-	// (`GaussianSplatRenderer::initialize`, `set_max_splats`, `set_gaussian_data`,
+	// (`GaussianSplatRenderer::initialize`, `set_max_splats`, `apply_submission_payload`,
 	// `set_file_backed_payload_source`). The render thread can simultaneously be
 	// blocked acquiring `world_mutex` inside a `*_for_renderer` builder, so
 	// entering any of these with `world_mutex` held is a lock-order inversion:
 	// the dispatch stalls for its full timeout and the operation is then either
 	// silently dropped (`set_max_splats`) or rolled back and rejected
-	// (`set_gaussian_data` returns ERR_BUSY).
+	// (`apply_submission_payload` returns ERR_BUSY).
 	//
 	// This used to be prose only. It is now checked: every entry point consults
 	// `world_mutex.is_held_by_current_thread()` and counts a violation. Prefer

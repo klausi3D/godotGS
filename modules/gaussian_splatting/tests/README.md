@@ -183,7 +183,8 @@ production Gaussian C++ settings references and keeps
 `modules/gaussian_splatting/config/project_settings_public_api_baseline.json`
 as the removal/deprecation baseline. Add manifest ownership metadata and a
 baseline entry whenever adding a new public `rendering/gaussian_splatting/*`
-key; add a retired-settings record instead of deleting a baseline entry.
+key; add a retired-settings record instead of deleting a baseline entry, and the same key in
+`core/gs_retired_settings.h`, the list behind the startup warning (the guard compares both).
 
 Windows convenience wrapper (run from a Windows command prompt with SCons and the Visual Studio build tools available in `PATH`):
 ```bash

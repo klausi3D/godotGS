@@ -24,6 +24,7 @@ MANIFEST_PATH = MODULE_ROOT / "config" / "project_settings_manifest.json"
 PUBLIC_API_BASELINE_PATH = MODULE_ROOT / "config" / "project_settings_public_api_baseline.json"
 PUBLIC_API_BASELINE_REPO_PATH = PUBLIC_API_BASELINE_PATH.relative_to(REPO_ROOT).as_posix()
 SETTING_PREFIX = "rendering/gaussian_splatting/"
+RETIRED_SETTINGS_HEADER_PATH = MODULE_ROOT / "core" / "gs_retired_settings.h"
 
 SOURCE_SUFFIXES = {".cpp", ".h"}
 SOURCE_EXCLUDE_PARTS = {"tests", "doc_classes"}
@@ -475,6 +476,26 @@ def _validate_retired_settings(retired_settings: list) -> tuple[set[str], list[s
     return retired_keys, failures
 
 
+RETIRED_LIST_RE = re.compile(r"constexpr\s+Entry\s+LIST\[\]\s*=\s*\{(.*?)\n\};", re.DOTALL)
+RETIRED_ENTRY_RE = re.compile(r'\{\s*"([^"]+)"\s*,\s*(?:"([^"]+)"|nullptr)\s*\}')
+
+
+def _validate_compiled_retired_list(header_text: str, retired_settings: list) -> list[str]:
+    """The run-time warning reads a compiled-in list; it must name what the baseline retires."""
+    match = RETIRED_LIST_RE.search(header_text)
+    if match is None:
+        return [f"{RETIRED_SETTINGS_HEADER_PATH}: retired settings list not found"]
+    compiled = [
+        (SETTING_PREFIX + key, SETTING_PREFIX + replacement if replacement else None)
+        for key, replacement in RETIRED_ENTRY_RE.findall(match.group(1))
+    ]
+    recorded = [(record.get("key"), record.get("replacement")) for record in retired_settings if isinstance(record, dict)]
+    if compiled == recorded:
+        return []
+    difference = sorted({str(key) for key, _ in set(compiled) ^ set(recorded)}) or ["order or duplicates"]
+    return [f"{RETIRED_SETTINGS_HEADER_PATH}: differs from retired_settings in the baseline: {', '.join(difference)}"]
+
+
 def _validate_base_baseline_deletions(
     baseline_keys: set[str],
     base_baseline: dict | None,
@@ -622,6 +643,18 @@ def _self_test_public_api_guard() -> list[str]:
                 failures.append(f"{name}: expected pass, got {case_failures}")
         elif not any(expected_fragment in failure for failure in case_failures):
             failures.append(f"{name}: expected failure containing '{expected_fragment}', got {case_failures}")
+
+    header = 'inline constexpr Entry LIST[] = {\n\t{ "example/public_setting", nullptr },\n};\n'
+    if _validate_compiled_retired_list(header, [retired_record]):
+        failures.append("compiled retired list: a matching list was rejected")
+    for name, text, records in (
+        ("missing entry", header, []),
+        ("unrecorded entry", header.replace("public_setting", "other"), [retired_record]),
+        ("wrong replacement", header.replace("nullptr", '"example/new"'), [retired_record]),
+        ("list not found", "", [retired_record]),
+    ):
+        if not _validate_compiled_retired_list(text, records):
+            failures.append(f"compiled retired list: {name} was accepted")
     return failures
 
 
@@ -650,6 +683,12 @@ def main(argv: list[str] | None = None) -> int:
         failures = _validate_schema(manifest)
         failures.extend(base_baseline_failures)
         failures.extend(_validate_public_api_baseline(manifest, baseline, base_baseline))
+        failures.extend(
+            _validate_compiled_retired_list(
+                RETIRED_SETTINGS_HEADER_PATH.read_text(encoding="utf-8") if RETIRED_SETTINGS_HEADER_PATH.is_file() else "",
+                baseline.get("retired_settings", []),
+            )
+        )
         manifest_keys = {
             entry["key"]
             for entry in manifest.get("settings", [])
