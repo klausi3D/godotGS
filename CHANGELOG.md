@@ -30,6 +30,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The out-of-core HLOD builder reads uncompressed v3 worlds**. `GaussianSplatHlodAutoTree.build()` took only plain
+  GSQ worlds; the format that `GaussianSplatWorld.save_to_file()` and the exports write was refused with
+  `input_requires_plain_v3_gsq`. It now bakes to a V4 paged package without loading the world: the payload is read in runs of
+  4096 splats, and every read is checked against the SHA-256 recorded at the start. SH, regions and opacity are kept as for
+  GSQ input; GSQ input gives the same bytes as before. Inputs that stay refused have their own keys. **Limit:** a file whose
+  splats are not in spatial order, which is usual for trained captures, is read once per tile. The builder warns before the
+  long part; docs/features/large-worlds.md has the measured times.
 - **Removed: `GaussianMemoryStream`, `StreamingPipeline` and `GPUBufferManager`** (#1763). No product code created these
   script classes; chunk uploads go through the streaming system's upload pipeline and the persistent atlas, and sort
   buffers belong to the sorting pipeline. Also removed: `GaussianStreamingSystem.attach_memory_stream()` and

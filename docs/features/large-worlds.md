@@ -65,8 +65,8 @@ HLOD route. The default, **Streamable Copy**, is unchanged.
   snapshot to fit the route's CPU limit of 1 GiB. On a dev build, a synthetic world without
   higher-order SH imported at 750,000 splats and was refused at 1,000,000
   (`hlod_cpu_admission_limit`). Spherical harmonics lower the limit. Over the limit, build the
-  package out of core with `GaussianSplatHlodAutoTree.build()`, which reads a plain v3 GSQ world;
-  see its class documentation, and, for a world made of many scans, the tool described under
+  package out of core with `GaussianSplatHlodAutoTree.build()`, which reads a plain v3 world, GSQ or
+  uncompressed; see its class documentation, and, for a world made of many scans, the tool described under
   [Build a world from many scans out of core](#build-a-world-from-many-scans-out-of-core).
 - **Cost.** At 750,000 splats the import took about 10 s. The Godot allocator peaked about
   380 MB above its level before the import. The package was 121 MB. While the import runs, it
@@ -102,9 +102,22 @@ the paged file to the `world` property of a `GaussianSplatWorld3D`;
 
 `save_hlod_paged()` holds the whole world in memory while it writes and has the same size limit
 as the import option. To build a paged package for a world that does not fit, use the
-out-of-core builder for plain GSQ worlds, `GaussianSplatHlodAutoTree`. The offline bake script
+out-of-core builder for plain v3 worlds (GSQ or uncompressed), `GaussianSplatHlodAutoTree`. The offline bake script
 (`scripts/bake_gsplatworld_offline.py`) prepares a resident bake; it does not write a paged
 package. See their class documentation.
+
+**The order of the splats decides how long that takes.** The builder works tile by tile and reads
+every part of the file that touches a tile. A file in spatial order is read a few times; a file in
+random order is read once per tile. Trained captures are usually not in spatial order, and neither
+the PLY import nor the world export reorders them. Three real captures of about 2, 3 and 8 million
+splats would be read 121, 157 and 406 times with tiles of 65,536 splats (computed from their
+positions). Baked with 4 workers on one workstation, a synthetic world of 8 million splats with
+SH degree 3 (2.3 GB) took 6.5 minutes in spatial order and 26 minutes in random order, with the
+file in the operating system's cache. The extra time grows with the square of the splat count:
+from those numbers, about two hours at 18 million splats and five to six hours at 32 million, more
+if the file does not fit into free memory. From 100 reads on, the builder prints a warning with the
+expected reading before it bakes the first tile. Larger tiles (`max_tile_splats`) reduce it, by a
+factor of two to three on the captures above for tiles of 262,144 splats, and need more memory.
 
 ### Build a world from many scans out of core
 

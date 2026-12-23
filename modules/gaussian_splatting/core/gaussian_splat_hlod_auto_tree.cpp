@@ -977,8 +977,13 @@ public:
 Error prepare_streaming(const String &input, const String &output, const String &scratch_root,
 		const String &p_stage_path, const String &p_scratch_path, const Options &p_options,
 		uint64_t base_reserved, PreparedBuild &r_build, Dictionary &r_report, String &r_reason) {
-	GsqAutoTreeSource source;
-	Error error = source.open(input, &r_reason, p_options.limits.max_ram_bytes - base_reserved);
+	Error error = OK;
+	const std::unique_ptr<AutoTreeSource> opened = open_auto_tree_source(input, error, &r_reason,
+			p_options.limits.max_ram_bytes - base_reserved, p_options.deadline);
+	if (!opened) {
+		return error;
+	}
+	const AutoTreeSource &source = *opened;
 	r_report["peak_reserved_bytes"] = int64_t(base_reserved + source.get_open_peak_reserved_bytes());
 	if (error != OK) {
 		if (error == ERR_OUT_OF_MEMORY) {
@@ -1083,6 +1088,7 @@ Error prepare_streaming(const String &input, const String &output, const String 
 	const auto stats = source.get_stats();
 	r_report["pages_decoded"] = int64_t(stats.pages_decoded);
 	r_report["pages_decoded_digest_checked"] = int64_t(stats.pages_decoded_digest_checked);
+	source.add_report_fields(r_report);
 	r_report["peak_reserved_bytes"] = int64_t(MAX(uint64_t(int64_t(r_report["peak_reserved_bytes"])), tiled_report.peak_reserved_bytes));
 	r_report["tiles_baked"] = tiled_report.tiles_baked;
 	r_report["tiles_planned"] = tiled_report.tiles_planned;
@@ -1116,8 +1122,12 @@ Error prepare_retained_reference(const String &input, const String &output, cons
 	gs_hlod::BakeResult result;
 	gs_hlod::TiledBakeReport tiled_report;
 	{
-		GsqAutoTreeSource source;
-		error = source.open(input, &r_reason, p_options.limits.max_ram_bytes - base_reserved);
+		const std::unique_ptr<AutoTreeSource> opened = open_auto_tree_source(input, error, &r_reason,
+				p_options.limits.max_ram_bytes - base_reserved, p_options.deadline);
+		if (!opened) {
+			return error;
+		}
+		const AutoTreeSource &source = *opened;
 		r_report["peak_reserved_bytes"] = int64_t(base_reserved + source.get_open_peak_reserved_bytes());
 		if (error != OK) {
 			if (error == ERR_OUT_OF_MEMORY) {

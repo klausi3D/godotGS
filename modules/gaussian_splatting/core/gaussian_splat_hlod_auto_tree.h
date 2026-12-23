@@ -3,7 +3,8 @@
 #include "core/object/ref_counted.h"
 #include "core/variant/dictionary.h"
 
-// D2-3 driver: GsqAutoTreeSource -> TiledAutoTree -> WriterV4 (NONE or GSQ v1)
+// D2-3 driver: plain v3 input, GSQ pages (GsqAutoTreeSource) or uncompressed
+// (RawV3AutoTreeSource), chosen by open_auto_tree_source() -> TiledAutoTree -> WriterV4 (NONE or GSQ v1)
 // -> reopen every node, recompute metrics and compare pre-finalize digests ->
 // stage output and <stem>.manifest.json, then publish with per-file atomic
 // replacements and rollback on ordinary I/O errors. Native filesystems cannot
