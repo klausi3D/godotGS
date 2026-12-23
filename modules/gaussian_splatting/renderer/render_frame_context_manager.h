@@ -153,6 +153,9 @@ public:
 	// light view idle for HLOD_LIGHT_VIEW_IDLE_FRAMES RS frames. Returns how many; r_retired receives their keys.
 	uint32_t retire_light_views(uint64_t p_viewport, const LocalVector<uint64_t> &p_keep, gs_hlod_route_clock::ServerFrame p_server_frame,
 			LocalVector<uint64_t> *r_retired = nullptr);
+	// The main view still advances even when no shadow pass is submitted.
+	// Only the idle timeout can retire another viewport's bindings here.
+	uint32_t retire_idle_light_views(gs_hlod_route_clock::ServerFrame p_server_frame, LocalVector<uint64_t> &r_retired);
 	uint32_t hlod_bound_light_view_count() const;
 	// Whether the view with this ViewSet key is still bound AND its buffers/epoch are still the live ones. False for an
 	// unknown key. Used to retire per-view registrations kept elsewhere (the node streamer's known views).
@@ -193,6 +196,8 @@ private:
 	};
 	HlodLightBinding hlod_light_bindings[HLOD_MAX_LIGHT_VIEWS];
 	void drop_hlod_light_binding(HlodLightBinding &r_binding);
+	uint32_t retire_light_bindings(uint64_t p_viewport, const LocalVector<uint64_t> *p_keep,
+			gs_hlod_route_clock::ServerFrame p_server_frame, LocalVector<uint64_t> *r_retired);
 	HlodLivenessCheck hlod_liveness = &default_hlod_liveness;
 	gs_hlod_runtime::ViewSet hlod_view_set;
 	gs_hlod_runtime::SelectionSnapshot hlod_snapshot;

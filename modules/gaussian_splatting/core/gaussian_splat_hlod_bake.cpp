@@ -833,9 +833,20 @@ bool bake_world(const BakeInput &p_input, const BakeParams &p_params, BakeResult
 			const Vector3 grid_origin(real_t(-0.5 * edge), real_t(-0.5 * edge), real_t(-0.5 * edge));
 			String error;
 			Error interior_code = ERR_INVALID_DATA;
+			InteriorBakeParams interior = p_params.interior;
+			interior.preserve_layers = !quality_selection;
+			interior.interior_children = 0;
+			for (uint32_t c = 0; c < node.child_count; ++c) {
+				if (!tree.nodes[node.first_child + c].is_leaf()) {
+					interior.interior_children |= uint8_t(1u << c);
+				}
+			}
 			if (!bake_interior_node(child_spans.ptr(), node.child_count, grid_origin, edge, max_child_error,
-						p_params.interior, interior_scratch, interior_result, &error, &interior_code)) {
+						interior, interior_scratch, interior_result, &error, &interior_code)) {
 				return fail(vformat("HLOD node %d: %s", i, error), interior_code == ERR_OUT_OF_MEMORY ? ERR_OUT_OF_MEMORY : ERR_INVALID_DATA);
+			}
+			if (interior_result.used_layer_merge) {
+				tree.bake_rule_version = kLayerBakeRuleVersion;
 			}
 			merge_usec += interior_result.merge_usec;
 			tree.bake_stats.region_keyed_interior_bytes += interior_result.region_keyed_interior_bytes;

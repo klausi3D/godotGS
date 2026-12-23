@@ -803,6 +803,87 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	cleanup();
 }
 
+// 2.2a: the same out-of-core builder from an uncompressed plain v3 world, the format the importer, the exports and
+// GaussianSplatWorld.save() write, with arbitrary float positions (no GSQ lattice). Its V4 package must draw like any other.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: an uncompressed v3 world baked out of core draws through the active HLOD route") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String dir = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_raw_v3_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	const String scratch = dir.path_join("scratch");
+	if (DirAccess::make_dir_recursive_absolute(scratch) != OK) { FAIL("cannot create ", dir); return; }
+	const String tile = dir.path_join("tile.gsplatworld"), raw = dir.path_join("raw.gsplatworld"), v4 = dir.path_join("raw_v4.gsplatworld");
+	auto cleanup = [&]() {
+		for (const String &p : { tile, raw, v4, v4.get_basename() + ".manifest.json" }) {
+			DirAccess::remove_absolute(p);
+		}
+		DirAccess::remove_absolute(scratch);
+		DirAccess::remove_absolute(dir);
+	};
+	// A wall 4 m in front of the camera, above one leaf so the package has interior nodes.
+	constexpr int64_t SPLATS = 20000;
+	String reason;
+	if (!gs_realscan_merge::write_synthetic_tile(tile, 31, Vector3(0.0f, 0.0f, -4.0f), 0.6f, SPLATS, reason, 2)) {
+		FAIL("synthetic tile: ", reason);
+		cleanup();
+		return;
+	}
+	{
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		Error err = ERR_BUG;
+		Ref<GaussianSplatWorld> world = loader.load_resident(tile, &err);
+		const Ref<GaussianData> data = world.is_valid() ? world->get_gaussian_data() : Ref<GaussianData>();
+		LocalVector<Gaussian> gaussians;
+		LocalVector<Vector3> sh;
+		uint32_t first = 0, high = 0;
+		if (data.is_null() || !data->capture_chunk_snapshot(0, SPLATS, gaussians, sh, first, high)) {
+			FAIL("the synthetic tile did not load resident");
+			cleanup();
+			return;
+		}
+		for (uint32_t i = 0; i < gaussians.size(); ++i) {
+			gaussians[i].position += Vector3(1.0f, 1.0f, 1.0f) * (float(i % 97u) * 1.0e-5f);
+		}
+		Ref<GaussianData> moved;
+		moved.instantiate();
+		moved->set_gaussian_payload(gaussians, sh, first, high, false, false);
+		Ref<GaussianSplatWorld> source;
+		source.instantiate();
+		source->set_gaussian_data(moved);
+		source->set_bounds(moved->get_aabb());
+		if (source->save_to_file(raw) != OK) {
+			FAIL("the uncompressed v3 world could not be written");
+			cleanup();
+			return;
+		}
+	}
+	const Dictionary bake = gs_realscan_merge::bake_paged(raw, v4, scratch);
+	if (int(bake.get("error", FAILED)) != OK) {
+		FAIL("auto-tree build: ", String(bake.get("reason", "")));
+		cleanup();
+		return;
+	}
+	CHECK(String(bake.get("source_format", "")) == "plain_v3_uncompressed");
+	CHECK(int64_t(bake.get("node_count", 0)) > 1);
+	Ref<GaussianSplatWorld> paged;
+	{
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		paged = loader.load(v4, "", &err);
+		if (err != OK || paged.is_null() || !paged->has_hlod_paged_source()) {
+			FAIL("the V4 package did not load as a paged world");
+			cleanup();
+			return;
+		}
+	}
+	check_paged_world_draws(target, paged, 1, SPLATS);
+	paged.unref();
+	cleanup();
+}
+
 // Moved here from #1610/#1616: the shifted-origin frame is not verified on a GPU, so the route refuses it
 // (resident_instance_contract_publisher.cpp, prepare_hlod_frame). Like every refusal since #1610 it is loud (key, counter,
 // one warning per world and key), draws no world splat, and, refused before the objects are admitted, no object either.
@@ -2351,14 +2432,14 @@ static Ref<GaussianSplatWorld> big_wall_world() {
 // multi-level tree of 64 leaves whose root holds far fewer.
 static const uint32_t SMALL_LEAF_WALL_SPLATS = 64;
 static const int RESERVE_ADMITTED = 8; // The max_splats the small-leaf world is admitted with (decision 10 case).
-static Ref<GaussianSplatWorld> small_leaf_wall_world() {
+static Ref<GaussianSplatWorld> small_leaf_wall_world(float p_sigma = 0.0625f) {
 	Ref<GaussianData> data;
 	data.instantiate();
 	LocalVector<Gaussian> splats;
 	splats.resize(SMALL_LEAF_WALL_SPLATS);
 	for (uint32_t i = 0; i < splats.size(); ++i) {
 		splats[i].position = Vector3(-0.5f + float(i % 16u) * 0.0625f, 0.08f + float(i / 16u) * 0.03f, -4.0f);
-		splats[i].scale = Vector3(0.0625f, 0.0625f, 0.0625f);
+		splats[i].scale = Vector3(p_sigma, p_sigma, p_sigma);
 		splats[i].rotation = Quaternion();
 		splats[i].opacity = 0.75f;
 	}
@@ -2662,6 +2743,149 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 			return stage.frame(true) && stage.spawned_lit > 0 && stage.world_lit_min > 0 && state.hlod_light_view_stats.ready == 1;
 		});
 		CHECK_MESSAGE(together.ready(), views, " views: world, objects and light never drew together after the commit (reason ", state.hlod_reason, ") ", together.describe());
+	}
+}
+
+// #1450: a patch of the flat ground the beyond-VRAM worlds are made of (gs_world_generator.cpp: sigma 87..175 / 4096 m, a
+// quarter of that in height, about 43 splats per square metre), seen as the centre of the probe's C5 pose sees it: 150 m
+// above the ground, pitched down by 45 degrees, 703.9 px focal length. A splat is then 0.42 to 0.85 px wide.
+static const uint32_t FAR_GROUND_SIDE = 40;
+static const uint32_t FAR_GROUND_SPLATS = FAR_GROUND_SIDE * FAR_GROUND_SIDE;
+static Ref<GaussianSplatWorld> far_ground_world() {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats;
+	splats.resize(FAR_GROUND_SPLATS);
+	for (uint32_t i = 0; i < splats.size(); ++i) {
+		const float sigma = float(87u + (i * 37u) % 89u) / 4096.0f;
+		splats[i].position = Vector3((float(i % FAR_GROUND_SIDE) - 19.5f) * 0.15f, 0.0f, -150.0f + (float(i / FAR_GROUND_SIDE) - 19.5f) * 0.15f);
+		splats[i].scale = Vector3(sigma, sigma * 0.25f, sigma);
+		splats[i].rotation = Quaternion();
+		splats[i].opacity = 0.8f;
+	}
+	LocalVector<Vector3> sh;
+	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(data);
+	return world;
+}
+
+// The depth pass's own count of accepted splats, as the clamp pass after it stored it (IndirectDispatchLayout::unclamped_total).
+static int64_t depth_pass_accepted(const Ref<GaussianSplatRenderer> &p_renderer) {
+	RenderingDevice *rd = p_renderer->get_device_state().rd;
+	const RID count = p_renderer->get_instance_pipeline_buffers().instance_count_buffer;
+	GaussianSplatting::IndirectDispatchLayout layout = {};
+	if (!rd || !count.is_valid()) { return -1; }
+	const Vector<uint8_t> bytes = rd->buffer_get_data(count, 0, sizeof(layout));
+	if (bytes.size() != int(sizeof(layout))) { return -1; }
+	memcpy(&layout, bytes.ptr(), sizeof(layout));
+	return int64_t(layout.unclamped_total);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: the depth pass keeps every splat of a selected world cut, however small it projects, and still drops those of a placed object (#1450)") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true, far_ground_world());
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	// The object: four splats on the ground at the view's centre, sigma 1 mm.
+	static const int64_t OBJECT_SPLATS = 4;
+	scene.object->set_scale(Vector3(0.02f, 0.02f, 0.02f));
+	scene.object->set_position(Vector3(0.0f, 0.0f, -150.0f));
+	View view(target);
+	view.scene.cam_transform = Transform3D(Basis::from_euler(Vector3(-Math::PI / 4.0, 0.0, 0.0)), Vector3(0.0f, 150.0f, 0.0f));
+	view.scene.cam_projection.set_perspective(Math::rad_to_deg(2.0 * Math::atan(0.5 * VIEW_SIZE.y / 703.9)), 1.0f, 0.05f, 400.0f);
+	const auto active = TestGaussianSplatting::gs_pump_until([&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
+		const auto &state = renderer->get_resource_state();
+		return state.hlod_frame_active && state.hlod_reason == String("active") && selected_splats(renderer) == int64_t(FAR_GROUND_SPLATS) &&
+				int64_t(renderer->get_render_stats().get("hlod_instance_visible_objects", 0)) == 1;
+	});
+	if (!active.ready()) { FAIL("the route never selected the ground and the object: ", renderer->get_resource_state().hlod_reason, " ", active.describe()); return; }
+	// Premise: the registered size threshold is on, and above every splat of this patch.
+	CHECK(renderer->get_lod_min_screen_size() == doctest::Approx(1.5f));
+	auto accepted = [&](const String &p_what) -> int64_t {
+		scene.tree->process(0.0);
+		if (!target.clear_to_black()) { return -1; }
+		renderer->render_scene_instance(&view.render);
+		const int64_t count = depth_pass_accepted(renderer);
+		end_frame(renderer);
+		CHECK_MESSAGE(selected_splats(renderer) == int64_t(FAR_GROUND_SPLATS), p_what, ": the cut changed");
+		MESSAGE(p_what, ": selected ", selected_splats(renderer), ", accepted by the depth pass ", count);
+		return count;
+	};
+	const int64_t drawn = accepted("registered thresholds");
+	CHECK_MESSAGE(drawn == int64_t(FAR_GROUND_SPLATS), "the cut selected ", int64_t(FAR_GROUND_SPLATS), " splats, the depth pass kept ", drawn);
+	// Control: with the size tests off the same view also keeps the object's splats, so it was the size tests that dropped
+	// them above, and nothing else in the pass rejects anything here. Each of the two tests drops the object alone.
+	const float tiny = renderer->get_tiny_splat_screen_radius();
+	renderer->set_lod_min_screen_size(0.0f);
+	CHECK(accepted("minimum size off") == int64_t(FAR_GROUND_SPLATS));
+	renderer->set_tiny_splat_screen_radius(0.0f);
+	CHECK(accepted("minimum size and tiny radius off") == int64_t(FAR_GROUND_SPLATS) + OBJECT_SPLATS);
+	renderer->set_lod_min_screen_size(1.5f);
+	CHECK(accepted("tiny radius off") == int64_t(FAR_GROUND_SPLATS));
+	renderer->set_tiny_splat_screen_radius(tiny);
+	// Without frustum culling the cut still selects the ground when the camera faces away from it. Those splats have no size
+	// on the screen, and the depth pass still drops them.
+	const bool culled = renderer->get_frustum_culling();
+	renderer->set_frustum_culling(false);
+	CHECK(accepted("no frustum culling") == int64_t(FAR_GROUND_SPLATS));
+	view.scene.cam_transform.basis = Basis::from_euler(Vector3(Math::PI * 0.75, 0.0, 0.0));
+	CHECK(accepted("no frustum culling, ground behind the camera") == 0);
+	renderer->set_frustum_culling(culled);
+}
+
+// #1450, the wiring: a main view selects with the resolution limit, LOD off without it. The same 64-splat wall in the same
+// view, once with splats the view resolves (14 px wide) and once with splats below one pixel.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a main view does not refine into splats it cannot resolve, and LOD off still draws every leaf (#1450)") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	for (const bool resolved : { true, false }) {
+		const String what = resolved ? "splats of 14 px" : "splats below one pixel";
+		DefaultRouteSettings settings;
+		ScopedSortDevice manager_device(rd);
+		Scene scene(true, false, small_leaf_wall_world(resolved ? 0.0625f : 0.003f));
+		if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+		scene.world_node->set_hlod_tau_px(0.01f); // The geometric error alone would take the leaves in both worlds.
+		View view(target);
+		view.scene.cam_projection.set_perspective(Math::rad_to_deg(2.0 * Math::atan(0.5 * VIEW_SIZE.y / 150.0)), 1.0f, 0.1f, 100.0f);
+		int64_t last = -1;
+		int steady = 0;
+		auto settle = [&]() { // The same cut in 24 frames in a row: longer than a fade.
+			steady = 0;
+			return TestGaussianSplatting::gs_pump_until([&]() {
+				scene.tree->process(0.0);
+				renderer->render_scene_instance(&view.render);
+				end_frame(renderer);
+				const int64_t now = selected_splats(renderer);
+				steady = renderer->get_resource_state().hlod_frame_active && now > 0 && now == last ? steady + 1 : 0;
+				last = now;
+				return steady >= 24;
+			});
+		};
+		const auto on = settle();
+		if (!on.ready()) { FAIL(what, ": no steady cut: ", renderer->get_resource_state().hlod_reason, " ", on.describe()); return; }
+		MESSAGE(what, ": LOD on selects ", last, " of ", int64_t(SMALL_LEAF_WALL_SPLATS), " leaf splats");
+		if (resolved) { CHECK(last == int64_t(SMALL_LEAF_WALL_SPLATS)); } else { CHECK(last < int64_t(SMALL_LEAF_WALL_SPLATS)); }
+		renderer->set_lod_enabled(false);
+		last = -1;
+		const auto off = settle();
+		if (!off.ready()) { FAIL(what, ": no steady cut with LOD off: ", renderer->get_resource_state().hlod_reason, " ", off.describe()); return; }
+		CHECK_MESSAGE(last == int64_t(SMALL_LEAF_WALL_SPLATS), what, ": LOD off selected ", last);
+		CHECK_MESSAGE(depth_pass_accepted(renderer) == int64_t(SMALL_LEAF_WALL_SPLATS), what, ": LOD off drew ", depth_pass_accepted(renderer));
 	}
 }
 

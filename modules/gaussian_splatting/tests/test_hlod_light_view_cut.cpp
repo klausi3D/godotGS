@@ -184,7 +184,7 @@ struct LightRun {
 // One cascade's selection exactly as prepare_hlod_light_views() forms it: the selection volume's planes, the cascade's
 // texel focal length, orthographic, the light's caps reserved and the cascade's share of the splat cap on the instance.
 static HlodViewOutcome select_cascade(LightRun &r_run, const Cascade &p_cascade, uint64_t p_light_splats, uint64_t p_cascade_splats,
-		double p_tau = 1.0) {
+		double p_tau = 1.0, double p_resolvable = 0.0) {
 	Volume volume;
 	if (!selection_volume(p_cascade.projection, p_cascade.transform, p_cascade.texel_world_size, volume)) { return HlodViewOutcome(); }
 	gs_hlod_runtime::ViewSpec spec;
@@ -192,8 +192,9 @@ static HlodViewOutcome select_cascade(LightRun &r_run, const Cascade &p_cascade,
 	spec.frustum_enabled = true;
 	for (int i = 0; i < 6; ++i) { spec.frustum[i] = volume.planes[i]; }
 	spec.focal_pixels = cascade_focal(p_cascade.texel_world_size);
-	spec.orthographic = true;
-	spec.tau_pixels = p_tau;
+	spec.resolvable_pixels = gs_hlod_runtime::kResolvableSplatPixels; // What a main view asks for; the policy must drop it.
+	apply_cascade_policy(spec, p_tau);
+	if (p_resolvable > 0.0) { spec.resolvable_pixels = p_resolvable; } // Control only.
 	spec.caps.splat_budget = p_light_splats;
 	spec.caps.node_budget = uint32_t(r_run.tree->nodes.size());
 	spec.caps.record_budget = 1.0e15;
@@ -220,6 +221,25 @@ static double mean_height(const GaussianSplatHlodRuntimeData &p_tree, const Hlod
 	double sum = 0.0;
 	for (uint32_t i = 0; i < p_out.record_count; ++i) { sum += double(p_tree.nodes[p_out.records[i].node].topology.height); }
 	return p_out.record_count ? sum / p_out.record_count : 0.0;
+}
+
+// #1450: the resolution limit of the main view does not reach a shadow cascade. The caster draws every splat of its cut, so
+// the cascade keeps the geometric cut; the control shows that the limit would coarsen exactly this cascade.
+TEST_CASE("[GaussianSplatting][HLOD][LightView] a shadow cascade keeps its geometric cut, without the main view's resolution limit (#1450)") {
+	LightRun run;
+	run.tree = baked_tree(120000);
+	if (run.tree.is_null() || run.tree->nodes.size() < 8) { FAIL("the baked tree has too few nodes for a cut"); return; }
+	Cascade far = cascade(Vector3(10, 10, 18), Vector3(0.0f, -1.0f, -0.3f).normalized(), 40, 120, 128);
+	const uint64_t unlimited = uint64_t(1) << 40;
+	const double tau = 0.25;
+	const HlodViewOutcome out = select_cascade(run, far, unlimited, unlimited, tau);
+	if (!out.active()) { FAIL("the cascade did not select"); return; }
+	const uint64_t splats = out.view.selected_splats;
+	const double height = mean_height(*run.tree.ptr(), out);
+	const HlodViewOutcome limited = select_cascade(run, far, unlimited, unlimited, tau, gs_hlod_runtime::kResolvableSplatPixels);
+	if (!limited.active()) { FAIL("the control did not select"); return; }
+	CHECK_MESSAGE(limited.view.selected_splats < splats, "the control does not discriminate: ", limited.view.selected_splats, " of ", splats);
+	CHECK(mean_height(*run.tree.ptr(), limited) > height);
 }
 
 // Gate 4 (CPU, the real ViewSet): with the same light and volume, a cascade of larger texels selects coarser nodes; when
@@ -276,6 +296,43 @@ TEST_CASE("[GaussianSplatting][HLOD][LightView] a far cascade selects coarser no
 	} else {
 		CHECK(far_capped.fallback.reason != nullptr);
 	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][LightView] camera frames retire only idle shadow bindings across viewports") {
+	LightRun run;
+	run.tree = baked_tree(32 * 32);
+	REQUIRE(run.tree.is_valid());
+	if (run.tree.is_null()) { return; }
+	const auto c = cascade(Vector3(8, 0, 8), Vector3(0, -1, -0.3f).normalized(), 10, 40, 256);
+	const uint64_t cap = uint64_t(1) << 40;
+	const auto first = select_cascade(run, c, cap, cap);
+	REQUIRE(first.admit == ViewSet::ADMITTED);
+	if (first.admit != ViewSet::ADMITTED) { return; }
+	if (run.snapshot.views.size() != 1) {
+		FAIL("Expected one cascade view, got ", run.snapshot.views.size());
+		return;
+	}
+	const auto spec = run.snapshot.views[0];
+	RenderFrameContextManager::HlodLightViewIdentity second;
+	second.viewport = 0; // A legitimate viewport, not a signal that all its lights are gone.
+	second.light = c.light_id;
+	second.cascade = c.cascade;
+	const auto later = run.manager.select_hlod_light_view(second, uint64_t(run.tree->get_instance_id()),
+			run.frame.after(1), run.snapshot, spec);
+	REQUIRE(later.admit == ViewSet::ADMITTED);
+	const auto expiry = run.frame.after(RenderFrameContextManager::HLOD_LIGHT_VIEW_IDLE_FRAMES);
+	LocalVector<uint64_t> retired;
+	CHECK(run.manager.retire_idle_light_views({}, retired) == 0);
+	CHECK(run.manager.retire_idle_light_views(run.frame.after(RenderFrameContextManager::HLOD_LIGHT_VIEW_IDLE_FRAMES - 1), retired) == 0);
+	CHECK(run.manager.retire_idle_light_views(expiry, retired) == 1);
+	CHECK(retired.size() == 1);
+	CHECK(retired.has(light_view_key(3, c.light_id, c.cascade)));
+	CHECK(run.manager.is_hlod_view_live(second.key()));
+	CHECK(run.manager.get_hlod_view_set().view_count() == 1);
+	CHECK(run.manager.retire_idle_light_views(expiry.after(1), retired) == 1);
+	CHECK(retired.size() == 2);
+	CHECK(retired.has(second.key()));
+	CHECK(run.manager.get_hlod_view_set().view_count() == 0);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD][LightView] light views are bounded apart from render views: one more is refused, a gone one is retired") {

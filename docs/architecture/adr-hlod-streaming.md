@@ -492,7 +492,8 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   merged from several assets carry both, so the encoding is part of the cell key: splats with
   different encodings are never averaged together.
 - **Candidate `merged` (`sat`).** Splats with `2 sigma_max >= eps` pass through unchanged.
-  Every other cell becomes one splat by **moment matching** (H3DGS): weights
+  Every other cell (or its rule-4 subdivisions below) yields one splat per group by
+  **moment matching** (H3DGS) with weights
   `w = alpha x sigma_a x sigma_b`; mean, covariance (`Sigma_i + (mu_i - mu)(mu_i - mu)^T`), DC
   and SH as `w`-weighted means. Opacity: alpha mass `M = sum alpha_i 2 pi sigma_a sigma_b`
   against the merged capacity `C = 2 pi Sigma_a Sigma_b`; if `M > C` the two largest axes are
@@ -501,6 +502,40 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   first version of §5.2 applied the formula to single-child cells too, which maps a lone
   splat's 0.9 to 0.59; that was a bug, and §5.2 was re-measured with it fixed (S1 implementer
   question (d)).
+- **Rule 4 for dense opaque sheets in merge-only bakes.** Repeated aggregation can make
+  a thin solid sheet transparent while widening it across nearby openings. First find the
+  usual `eps` and count limit. Only subdivide within a single original grid cell, semantic
+  region and DC encoding. Preserve pass-throughs and singletons exactly. For opacity at least
+  0.5 and middle sigma at least four times the positive smallest sigma, require the
+  largest sigma to be at most twice the middle one. A longer axis would span too many
+  tangent bins for their pitch to describe compact patches. Derive the unsigned normal
+  from the rotated thinnest axis. Group normals by dominant component and by the
+  other two slopes rounded to multiples of 1/32. Project the next cyclic axis onto that
+  plane for a shared tangent frame relative to the cell-grid origin. Let `P(s)` be the
+  largest power of two no greater than `s`. A sample qualifies only with a neighbour in
+  the same normal class and tangent bin of pitch `P(middle) / 2` whose plane distance is
+  at most their combined thin sigmas. Detect such neighbours across original cell
+  boundaries within one region and DC encoding. Reimpose the complete original cell
+  key before merging. Sparse samples retain the usual SAT fit.
+  - Keep qualifying samples separated in depth at pitch `P(thin) / 2`. Start with tangent
+    pitch `2 P(middle)`. Include pitch in each grid key. If the node would exceed the
+    original count limit, try tangent pitches `eps / (4,2)`, `eps / (2,2)`, `eps / (2,1)`
+    and `eps / (1,1)` in order. If none fits, use the original SAT merge at the same
+    `eps`. Do not enlarge unrelated cells to accommodate sheets.
+  - For a dense group including leaf data, limit SAT inflation to 1.10. For a group made
+    entirely from child proxies, start with the moment covariance without inflation.
+    If `sum w_i |mu_i - mu|² > sum w_i trace(Sigma_i)`, retain that fit. The spread
+    comes mostly from the separation of the centres, so redistributing optical depth
+    would fill gaps. Otherwise, the integrated optical depth of a Gaussian divided by
+    `2 pi` is
+    `sigma_a sigma_b Li2(alpha)`. When the summed input value exceeds the fit, first
+    increase opacity up to 0.99, then widen the larger in-plane sigma by at most 1.25 and
+    the other by at most 1.05. Stop at the input integral or the caps, whichever comes
+    first. Preserve the thin sigma and the ordinary colour, SH and semantic fit.
+  - Record rule 4 if any node used the subdivision, including nodes baked in streamed
+    tiles before stitching. Other merge-only trees retain rule 1. Both use the same
+    payload format and remain readable. Rule 3 retains its original SAT candidate and
+    quality comparison.
 - **Candidate `selected`.** Importance selection **from the full-detail leaves**, which is
   exactly the A-area method §5.2 measured (S1 implementer question (a)): the node keeps as many
   splats as the merged candidate; each descendant leaf contributes a share proportional to its
@@ -546,8 +581,9 @@ independent review of `7fa337d4a41` (13 findings); §13 maps each finding to its
   enforcement must be implemented and validated before route-specific S1b acceptance.
 - **Storage.** Each node record carries a 2-bit representation kind (`leaf`, `merged`,
   `selected`, reserved), the chosen and the rejected candidate's `E` (float32 each), and the
-  file carries `bake_rule_version`. The renderer ignores all of it; it exists for diagnostics,
-  the visual gate, and re-deciding only the nodes whose margin was small.
+  file carries `bake_rule_version`. The runtime cut API checks the supported rules.
+  Representation and error fields support diagnostics, the visual gate and re-deciding
+  only the nodes whose margin was small.
 
 ### 6.4 The cut and the drawn set (findings 2, 4, 10)
 
@@ -562,23 +598,58 @@ refinement loop; a root that does not fit must not short-circuit that search.
   its projected error and `b = h` (1.25) if the node was refined in the previous frame, else 1
   (this damps flapping at the budget frontier). Ties are broken by `(instance key, node id)`
   (§6.9), never by RID or scene order.
-- **A node is refined only if** (1) **`e > h x tau`, or it was refined in the previous frame
+- **For moving and non-streamed views a node is refined only if** (1) **`e > h x tau`, or it was refined in the previous frame
   and `e > tau`** (threshold hysteresis, h = 1.25; with S6 the band `tau < e ≤ h x tau` is a
   fade instead, §6.7); (2) **all its frustum-visible children are resident and complete** (§6.6); and
   (3) the drawn set after the refinement still fits **every cap** in §6.5.
-- **A node that fails (2) is drawn itself and the loop continues.** No ancestor is ever drawn
-  for a missing descendant, so a region is never drawn twice: **the invariant is that no drawn
-  node has a drawn ancestor**, except the two levels of a fade pair (§6.7). Residency requests
-  for the children are still issued (§6.6).
-- **The loop stops at the first cap refusal (3).** The drawn set is then a prefix of a fixed
-  refinement order, so for a fixed residency state **raising a budget never makes any node
-  coarser**. (The first version allowed later, smaller refinements to proceed after a refusal;
-  the review's counterexample showed that is not monotonic per node, so it is withdrawn. The
-  cost is some unused budget, measured in S2a.)
-- **History.** Because of `b`, the drawn set depends on the previous frame's drawn set as well
-  as on camera, tree, residency and budgets. It is deterministic, and for a static camera it
-  reaches a fixed point within two frames from any prior drawn set (test 2); the same pose
-  reached along different paths may show different drawn sets, which is accepted.
+- **Resolution limit (#1450).** In a main view the error is also bounded by the size of the splats the
+  refinement would draw: `e = min(e, tau x D / L)` with `L = 1.5 px`, where `D` is the largest child's mean 3-sigma
+  splat diameter in pixels, `sqrt(F / count) x f_px / max(dist - radius, epsilon)` with the baked
+  footprint `F` of §6.5. So a node is not refined into splats narrower than `L`, and the hysteresis and the
+  fade band work on the bounded error unchanged. `L` is a **measured compromise** over five views, not
+  derived from sampling: two samples per splat would ask for 2 px, but merged levels are darker than the
+  levels they replace (#1741), so at 2 px a far view got worse than without the limit. It is to be
+  measured again after #1741 and #1737. **The depth pass keeps what the cut picks**: its
+  per-splat size tests (`lod_min_screen_size`, `cull/tiny_splat_screen_radius`) do not
+  apply to world nodes. Before, the cut took levels whose splats those tests then dropped one by one,
+  which left holes in far ground. One size test is left for world nodes: the binning pass drops a splat whose
+  *minor* projected radius is below `cull/tiny_splat_screen_radius`, so flat ground at a grazing angle can still
+  have gaps at middle heights (#1450, open). Placed objects have one level only and keep the size tests. Not
+  limited: LOD off (every leaf), shadow cascades (the caster has no size test, so there is no hole to
+  close) and the bake's oracle. Wind inflates `F` for the record estimate only; the limit uses the
+  payload's own footprint. The stationary order below ranks and admits
+  candidates by the same bounded error.
+- **Stationary streamed views (#1758, approved 2026-12-19).** After §14.2 has established
+  a complete frontier, two consecutive selections with the same instance-relative camera,
+  frustum and projection use a fixed refinement order. Set `b = 1` for every candidate.
+  Without S6, use the cold threshold `e > h x tau`. With S6, retain the band in §6.7.
+  Rank ordinary refinements by projected error and the same stable tie breaker. Residency
+  determines when a complete step can be shown and has no influence on this order.
+- **Take the longest affordable prefix.** In this stationary order compute each step on
+  the CPU using the visible child group in place of its parent. Stop at the first page,
+  splat or node limit. A temporary excess of estimated overlap records may disappear
+  further down the tree. Continue the calculation across such a step, remembering the
+  last prefix that fits **all** caps, including the 80% record admission factor. The
+  logical world allowance comes from the current pool price, within the admitted storage
+  remaining after the objects' reserve. Storage retained from another view cannot increase
+  that allowance. For the same complete starting frontier and order a higher cap preserves
+  every previously feasible prefix. No ordinary group is skipped to admit a cheaper one.
+- **Publication and loading.** Draw only the longest affordable prefix whose visible
+  children are all complete and resident. Until the rest of the target is available,
+  retain this complete representation. Request missing children as groups in prefix
+  order and protect resident siblings and complete groups still waiting for a preceding
+  step. Never draw an intermediate over-budget set, even for one frame. Charge every
+  group in the target together with its ancestors and placement reserve (§6.6).
+  Band pairs and temporal transitions remain subject to §§6.7 and 6.7.1. The reference
+  in §14.2 to the refinement stop rule applies to this revised rule. The initial search
+  itself is unchanged.
+- **Moving and non-streamed views.** Keep the priority bonus and threshold hysteresis
+  above. Draw a node itself when visible children are missing, issue the corresponding
+  residency request if admitted and continue. Stop at the first cap refusal of a ready
+  refinement. These views retain their history. In a stationary stream, once the target
+  has loaded and fades have finished, the same view, tree and budgets must give the same
+  drawn set regardless of the path or load order. In every case no drawn node has a
+  drawn ancestor outside the transitions defined by §6.7.
 - The cut replaces `update_chunk_lod_parameters` and the frustum chunk scan for HLOD content;
   cost is O(visited nodes), not O(total chunks) (#320).
 - **`tau` is a setting (decision 3):** `rendering/gaussian_splatting/lod/hlod_tau_px` in the
@@ -594,9 +665,57 @@ or a **declared residual** with an always-on counter that test 1 asserts is zero
 | --- | --- | --- |
 | Visible splats | `max_visible_splats`, `depth_compute.glsl:225-227` (Channel B) | **Bounded.** The effective splat budget is `min(quality/max_splat_count, max_sort_elements, allocated buffer capacity)` (the resident publisher already applies `sort_cap`, `resident_instance_contract_publisher.cpp:865-868`). `max_visible_splats` is sized **once** from it, not per frame. The drawn set's count, including fade pairs and prefixes, is ≤ it. |
 | Visible chunks / nodes | `max_visible_chunks`, `frustum_cull.glsl:143`, `overflowed_chunks`; sized at `render_streaming_orchestrator.cpp:1803-1808` | **Bounded.** The drawn node count, fade pairs included, is a cut cap; the buffer is sized from the configured node cap. For HLOD content the list is written by the CPU in the cut's order (S2b's `DrawnNodeGPU`), not appended by GPU atomics. |
-| Global overlap records | `max_overlap_records`, tile binning (overflow ADR Channel A, #54) | **Admission estimate.** Each node bakes a footprint `F = sum (6 sigma_a)(6 sigma_b)` (m²); the cut keeps `sum (count + F f_px² / (d² x tile_area))` ≤ 80% of the effective record budget. The distance `d` is the distance to the near surface of the node's bounding sphere, floored at 0.25 x the sphere radius. The floor is active whenever the camera is closer than 1.25 x the radius to the node centre: inside the sphere and in the shell just outside it, where it lowers the estimate against the plain near-surface distance (holzbank z = 6.5: 916,997 to 592,368 records, against 458,641 measured). It is continuous in the camera position and does not change the estimate beyond the shell. Without it a camera inside a sphere gets an unbounded estimate and no frontier is ever admitted (1e17 records at 2 m inside the holzbank bench against 5.5e5 measured). This is an admission estimate without a guaranteed upper bound, so `overflow_splats_clamped` stays the tripwire. |
+| Global overlap records | `max_overlap_records`, tile binning (overflow ADR Channel A, #54) | **Admission estimate.** Each node bakes a footprint `F = sum (6 sigma_a)(6 sigma_b)` (m²); the cut keeps `sum (count + 1.25 sqrt(count x q) + q)` ≤ 80% of the effective record budget, with `q = F f_px² w <1/d²> / tile_area`. Derivation, data and limits: "The record estimate" below. It has no guaranteed upper bound, so `overflow_splats_clamped` stays the tripwire. |
 | Per-tile raster records | `GS_MAX_RASTER_SPLATS_PER_TILE` = 24,576 per 16 px tile under the default `gpu_preset="high"` (#1137; 12,288 before #1444, 16,384 before #1461) | **Residual.** It depends on depth complexity per tile, which node-level estimates cannot bound. HLOD lowers it where #1137 bites (far, dense content becomes fewer splats), but merged splats are larger, so S2a's evidence reports peak records per tile at the A/B views. Its drop must be counted and warned (#1137's fix); test 1 asserts it is zero. |
 
+- **The record estimate (#1734).** One function prices every consumer (`estimate_overlap_records()`,
+  `lod/hlod_runtime_selection.h`): the cut, its fades, the wind margin and the objects' view demand.
+  - *Objects take the higher of two estimates.* The estimate spreads a node's splats over its ball. An imported object can
+    be a dense core with a few outliers: a camera near the core then gets far more records than the mean over the ball
+    says. An object's view demand is therefore never below `count + F f_px² / (d² tile_area)`, with `d` the distance to the near
+    surface, at least 0.25 x the radius (the rule before #1734). In 137 measured object views this left one value
+    below 0.8 that held more than 10% of the record capacity instead of six (an extreme wide angle inside the object,
+    #1761), at the price of a higher overestimate near objects, as before #1734.
+  - *Tile coverage.* A splat box of `a x b` pixels touches `(1 + a/s)(1 + b/s)` tiles of side `s` in the mean.
+    Summed over a node: one record per splat, an edge term, and the area term `q`.
+  - *Distance.* `<1/d²>` is the mean of `1/d²` over the node's bounding ball: `3/r²` in its centre, `1.5/r²` on its
+    surface, towards `1/D²` far away. It is finite, continuous and falls with the distance everywhere. Before #1734
+    `d` was the distance to the near surface, floored at 0.25 x the radius. That priced a node the camera stands in
+    at `16/r²`: on a large streamed world at 3840x2160 the cut was estimated at 10 to 17 times its measured records,
+    and the first cap refusal (§6.4) stopped the walk at 7 to 30 nodes.
+  - *View angle.* `f_px²/d²` is the image area per area only in the middle of the image; at the angle `t` from the view
+    axis it is `f_px²/(d² cos³ t)`. `w` is the mean of `1/cos³ t` over the view's solid angle, i.e. the image area on
+    the plane at distance 1 over the solid angle: 1.62 at 60 degrees vertical in 16:9, 3.30 at 100. Without it a
+    view of 100 degrees was estimated at 0.73 times its records and lost some at the budget after a hard cut. An
+    orthographic view has `f_px` pixels per metre, `<1/d²>` = 1 and `w` = 1.
+  - *Edge term.* It needs `sum (a + b)`, which is not baked. For equal square splats it is `2 sqrt(count x q)`; a spread
+    of sizes and the image edge lower it, elongated splats raise it. **The factor 1.25 is empirical.** The condition,
+    set beforehand: no estimate below 0.8 of the measured records (the 80% margin), and none lost at the budget.
+
+    | Form | Data | Values | Min | Median | Below 0.8 |
+    | --- | --- | --- | --- | --- | --- |
+    | factor 0.5 | all data below but the last row | 4895 | 0.73 | 1.76 | 24, rejected |
+    | factor 1 | same | 4895 | 0.796 | 1.97 | 1, rejected |
+    | factor 1.25 | same, the data it was chosen on | 4895 | 0.827 | 2.08 | 0 |
+    | factor 1.25 | new poses and one new capture, after the factor was fixed | 1253 | 0.822 | 1.70 | 0 |
+
+    The data are a dense generated world, real captures, an object and a large streamed world, at 1920x1080,
+    3840x2160, 9:16 and 21:9, vertical fields of view of 40 to 110 degrees, and orthographic.
+  - *Rejected: a minimum size per splat.* The projection adds `low_pass_filter` (0.3 px² by default) to each splat's
+    variance, so a drawn splat is at least 3.65 px wide, about 1.51 records on 16 px tiles. This explains the lowest
+    values: 1.54 records per splat with `q` at 0.04 per splat. Added to every splat (without the edge term), or as a lower bound per node, it
+    kept every value above 0.86, but estimated the high flight over the large world at 1.26 to 1.30 times the cap
+    (factor 1: 1.03) where 0.76 was measured. It is not true of every splat: those whose minor radius before the filter
+    is below the cull threshold cost nothing, and translucent ones get a smaller cut-out. That flight had 0.91 records
+    per splat at a similar `q` (0.05). The baked data cannot tell the two cases apart; a baked distribution of sizes and
+    opacities could.
+  - *Limits.* The estimate does not follow `rendering/gaussian_splatting/rasterization/low_pass_filter`; the data above
+    are for its default. At 2.0, the top of the range the code accepts, it is too low
+    (minimum 0.53 on the dense generated world, 42 of 180 values below 0.8; 0.83 on the large streamed world). No
+    record was lost at the budget in those 222 poses, before or after #1734: where the estimate was lowest, other caps
+    or the detail target ended the cut far below the record budget. That is no guarantee for other content.
+    Against the code before #1734 the per-tile raster cap (a separate residual) dropped 6% more records per
+    frame on the large world at 2.0 and 6% fewer on the generated one.
 - **Historical alpha admission fallback.** Every instance's asset root node is pinned
   (§6.6). If the visible instance roots alone exceed a cap, the original S2a contract drops
   whole instances **farthest first**, ties by instance key, with `WARN_PRINT_ONCE` and a
@@ -625,6 +744,11 @@ or a **declared residual** with an always-on counter that test 1 asserts is zero
   closure `pinned ∪ drawn ∪ ancestors(drawn) ∪ fade pairs ∪ in-flight runs`, not against the
   drawn set alone. Ancestors stay resident because a refined node's parent must be available
   when the camera moves back. Only nodes outside the closure may be evicted.
+  The closure also holds the nodes the cut **refined into nothing** (#1654): visible, but with
+  every child outside the frustum. The cut does not draw them and they are not an ancestor of a
+  drawn node, yet it books their pages and refines their parent only while they are resident.
+  Left evictable, such a node is dropped and requested again for as long as the camera stands.
+  The selection names them per view and per cut, and the protection ends with that cut.
 - **Pinned levels.** The original alpha plan pins every asset's root and the top levels
   down to the first level whose total payload exceeds 5% of the budget. Its partially
   uploaded pinned-node prefix is a loading preview, not proof of a non-empty *complete*
@@ -690,6 +814,33 @@ them. S6b adds a blend in time for every change of the drawn set:
   fade of 6.7 uses the same `c`.
 - **Nesting.** A further change inside a fading region joins its live side; a new region over
   fading ones subsumes them and fades from their old configurations, so coverage never compounds.
+- **Late full detail (approved 2026-12-20).** A streamed proxy can remain visible far beyond
+  the scales evaluated by the bake while a requested child is missing. Merged splats can then
+  lie in front of an object that the source surface is behind, or light a shadow receiver
+  from centres well outside the shadow. Keep both representations during the transition,
+  but shorten this particular exposure. At the start of a new region the preceding selection
+  must have drawn that region as one full-weight proxy (merged or selected), outside a running
+  fade, with a missing group actually requested. Its entire visible replacement in the
+  complete cut must consist of resident, zero-error detail leaves, with no band pairs.
+  A partial load, an intermediate proxy, a pure budget change, a merge or a band transition
+  does not qualify. Nested changes follow the nesting rule above.
+  - Use the **lower bound** on the projected error of the outgoing proxy. In perspective
+    this is `E = eps × focal_pixels / (distance_to_centre + radius)`, even for a camera
+    inside the sphere. In orthographic projection it is `eps × pixels_per_metre`.
+    Only accelerate if `E > L = max(4 px, h × tau)`, beyond both the 1, 2 and 4 px bake
+    comparisons (§6.3) and the upper band limit. Use the projected area ratio
+    `s = min((E / L)², N / 4)` for a nominal `N = fade_frames > 4`. For four or fewer
+    selections use rate 1. Freeze the rate when the group starts. Later camera motion
+    cannot bring the old proxy back.
+  - For rate `s > 1` delay **both** samples by `d = 0.5 × (s - 1) / (N / 4 - 1)`
+    selections. Use `t = min(1, (age - d) × s / N)` for the whole region, including
+    accounting for the old members. This gives the same overlapping cover function
+    as ordinary fades, with at least one representation always at full weight. At the
+    fastest rate (N ≥ 5) the incoming weights are 1/4, 3/4, 1, 1, 1 and the outgoing
+    weights are 1, 1, 3/4, 1/4, 0. A single weight changes by at most 1/2 per selection.
+    Rate 1 keeps the original sample times. The weight bound does not replace the image
+    checks in test 9. Every old node drawn still pays its full cost under the budget
+    rule below.
 - **Budget.** The cut is selected exactly as without the fade, against the full caps. The old
   configuration is drawn only from the headroom the cut leaves (splats, nodes, overlap records); a
   region that does not fit switches at once and is counted (`hlod_fade_snapped`). A fixed reserve

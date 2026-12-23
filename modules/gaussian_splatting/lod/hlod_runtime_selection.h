@@ -5,18 +5,103 @@
 #include "hlod_transition.h"
 #include "core/math/plane.h"
 
+#include <cmath>
+
 namespace gs_hlod_runtime {
 
-// Overlap-record estimate (ADR 6.5): the distance used for a node's footprint term is never smaller than this fraction
-// of the node's bounding radius, so a camera inside a node's sphere (or in the shell up to radius x 1.25 outside it) gets
-// a finite estimate. A heuristic, not a bound (see CutHistory::select()).
-constexpr double kCostInsideDistanceFraction = 0.25;
+// Overlap-record estimate (ADR 6.5), the one rule every cost consumer uses: the cut, its temporal fades, the wind margin
+// of the view set and the objects' view demand (renderer/hlod_world_instances.h).
+//
+// Tile coverage. A splat whose box is a x b pixels, placed at random on a grid of s x s tiles, touches
+// (1 + a / s)(1 + b / s) = 1 + (a + b) / s + a b / s^2 tiles in the mean. Summed over a node of n splats this is
+// n + edge + q, with the area term q = footprint x f^2 x w x <1 / d^2> / s^2 (the footprint is the baked sum of a x b in m^2).
+// The bake stores no sum of a + b. For n equal square splats the edge term is exactly 2 sqrt(n q); a spread of sizes
+// lowers it (Cauchy: sum sqrt(a b) / s <= sqrt(n q)), elongated splats raise it, and a frustum that cuts the node lowers
+// all three terms. The factor is therefore empirical, between 0 and that 2 (#1734): with 1.25 the estimate stayed at 0.8 times
+// the measured records or more; 0.5 and 1 did not. Not covered by any term: the low-pass filter widens each drawn splat to
+// a few pixels, and splats below the cull threshold cost nothing. ADR 6.5 has the data, the rejected forms and the limits.
+//
+// Distance. <1 / d^2> is the mean of 1 / d^2 over the node's bounding ball (splats spread evenly in the ball), not 1 / d^2
+// of its near surface: a camera inside or next to the ball is near a few of the splats, not near all of them. It is
+// finite and continuous everywhere (3 / r^2 in the centre, 1.5 / r^2 on the surface, towards 1 / D^2 far away) and falls
+// strictly with the distance D to the centre. With x = D / r:
+//   r^2 <1 / d^2> = 3/4 (2 + (1 - x^2) / x ln((1 + x) / |1 - x|)), and for large x = 3 sum_k x^-2k / (4 k^2 - 1).
+//
+// View angle. f^2 / d^2 is the image area per area only in the middle of the image; at the angle t from the view axis it is
+// f^2 / (d^2 cos^3 t). w is the mean of 1 / cos^3 t over the view's solid angle, which is the image area on the plane at
+// distance 1 over the solid angle (view_angle_factor): 1.6 at a vertical field of view of 60 degrees in 16:9, 3.3 at 100.
+// It is the same for every node of the view. Without it a wide view got up to 1.36 times the records it was admitted for.
+//
+// This is an estimate, not an upper bound: kRecordAdmissionFactor is the margin and the overflow counters the tripwire.
+constexpr double kRecordEdgeFactor = 1.25;
+constexpr double kRecordMinRadius = 1.0e-6; // Metres; keeps a node of radius 0 finite with the camera on it.
+inline double mean_inverse_square_distance(double p_center_distance, double p_radius) {
+	const double radius = p_radius > kRecordMinRadius ? p_radius : kRecordMinRadius;
+	const double x = p_center_distance / radius;
+	double scaled;
+	if (x < 1.0e-8) {
+		scaled = 3.0;
+	} else if (x > 32.0) { // The closed form cancels; the series is exact to 1e-10 here.
+		const double y = 1.0 / (x * x);
+		scaled = y * (1.0 + y * (1.0 / 5.0 + y * (3.0 / 35.0)));
+	} else if (x == 1.0) {
+		scaled = 1.5;
+	} else {
+		const double log_ratio = x < 1.0 ? std::log1p(2.0 * x / (1.0 - x)) : std::log1p(2.0 / (x - 1.0));
+		scaled = 0.75 * (2.0 + (1.0 - x) * (1.0 + x) / x * log_ratio);
+	}
+	return scaled / (radius * radius);
+}
+// w of a perspective view from its six planes (Projection::Planes order, normals outward), an off-centre one included. 1 for
+// planes that span no angle (a parallel volume, or no planes set).
+inline double view_angle_factor(const Plane *p_frustum) {
+	const Vector3 backward = p_frustum[0].normal;
+	double extent[4]; // Tangents of the angles from the view axis to the left, top, right and bottom plane.
+	for (int i = 0; i < 4; ++i) {
+		const double sine = double(p_frustum[i + 2].normal.dot(backward));
+		if (!(std::fabs(sine) < 1.0)) { return 1.0; }
+		extent[i] = sine / std::sqrt(1.0 - sine * sine);
+	}
+	auto corner = [](double p_a, double p_b) { return std::atan(p_a * p_b / std::sqrt(1.0 + p_a * p_a + p_b * p_b)); };
+	const double area = (extent[0] + extent[2]) * (extent[1] + extent[3]);
+	const double solid_angle = corner(extent[0], extent[1]) + corner(extent[0], extent[3]) + corner(extent[2], extent[1]) + corner(extent[2], extent[3]);
+	return area > 1.0e-12 && solid_angle > 0.0 && area > solid_angle ? area / solid_angle : 1.0;
+}
+inline double tile_coverage_records(double p_splats, double p_area_tiles) {
+	return p_splats + kRecordEdgeFactor * std::sqrt(p_splats * p_area_tiles) + p_area_tiles;
+}
+inline double estimate_overlap_records(double p_splats, double p_footprint, double p_center_distance, double p_radius,
+		double p_focal_pixels, double p_tile_area, double p_view_angle_factor) {
+	return tile_coverage_records(p_splats, p_footprint * p_focal_pixels * p_focal_pixels * p_view_angle_factor / p_tile_area *
+					mean_inverse_square_distance(p_center_distance, p_radius));
+}
+// One-route PR-9: an orthographic view has the same pixels per metre at every distance.
+inline double estimate_overlap_records_orthographic(double p_splats, double p_footprint, double p_pixels_per_metre, double p_tile_area) {
+	return tile_coverage_records(p_splats, p_footprint * p_pixels_per_metre * p_pixels_per_metre / p_tile_area);
+}
+// The factor on the footprint that keeps the estimate from falling when a displacement margin enlarges the ball from
+// p_rest_radius to p_radius: r^2 <1 / d^2> falls with x = D / r, so (p_radius / p_rest_radius)^2 suffices at every distance
+// and is exact in the centre.
+inline double inflated_radius_footprint_scale(double p_rest_radius, double p_radius) {
+	const double ratio = (p_radius > kRecordMinRadius ? p_radius : kRecordMinRadius) /
+			(p_rest_radius > kRecordMinRadius ? p_rest_radius : kRecordMinRadius);
+	return ratio > 1.0 ? ratio * ratio : 1.0;
+}
 // The admission factor of the overlap-record cap (ADR 6.5): a cut is admitted while its record estimate stays within this
 // fraction of the record budget (the allocated overlap storage). The estimate is a heuristic, so the rest is its margin.
 constexpr double kRecordAdmissionFactor = 0.8;
 // Refinement band factor h (ADR 6.4, 6.7): a node with tau < e <= h x tau sits in its band. Without the cross-fade the
 // band is threshold hysteresis; with it (CutRequest::crossfade) the band is the parent -> children blend.
 constexpr double kRefineBandFactor = 1.25;
+// #1450: the finest splat a main view refines into, as the mean 3-sigma diameter in pixels of a node's splats. Without a
+// limit the cut took levels whose splats are far below a pixel, and the per-splat size tests of the depth pass then dropped
+// them one by one, which left holes in far ground.
+// The value is a measured compromise, NOT derived from sampling. Two samples across a splat would ask for 2 px, but merged
+// levels are darker and cover less than the levels they replace (#1741), so at 2 px a far view of a large streamed world is
+// further from its reference than it was without the limit. 1 px is closest there and costs up to twice the GPU time. 1.5 px
+// was closer to the reference than no limit in the five views measured for #1450 (RTX 3090, 1080p). Measure it again once
+// #1741 or #1737 (opacity of sub-pixel splats) changes what a level looks like. Not a setting: it is the route's own rule.
+constexpr double kResolvableSplatPixels = 1.5;
 // An old-configuration node whose remaining weight would fall below this is dropped rather than drawn.
 constexpr float kFadeMinWeight = 1.0f / 64.0f;
 // Bounded fade bookkeeping per history: groups and old-configuration members beyond these snap (hard switch, counted).
@@ -32,7 +117,7 @@ inline float fade_cover(double p_progress) { return float(CLAMP(2.0 * p_progress
 
 struct CutRequest {
 	Vector3 camera;
-	Plane frustum[6];
+	Plane frustum[6]; // Culls only with frustum_enabled; a perspective view's record estimate reads its angles either way.
 	bool frustum_enabled = true;
 	double focal_pixels = 0.0;
 	// One-route PR-9: an orthographic view. focal_pixels is then the view's pixels per metre (in this request's frame),
@@ -40,6 +125,10 @@ struct CutRequest {
 	// the distance the same way. false (every perspective view) leaves selection bit-identical to before.
 	bool orthographic = false;
 	double tau_pixels = 1.0;
+	// #1450: a node is not refined into children whose splats are smaller than this many pixels (kResolvableSplatPixels). It
+	// bounds the refinement error (refinement_error_pixels()), so the band, the cross-fade and the hysteresis work on it
+	// unchanged. 0: no such limit (light views, LOD off, the bake's oracle), and selection is bit-identical to before.
+	double resolvable_pixels = 0.0;
 	double record_budget = 0.0;
 	double tile_area = 256.0;
 	uint64_t splat_budget = 0;
@@ -72,16 +161,63 @@ struct CutRequest {
 	// false keeps the threshold hysteresis of ADR 6.4 (1) and draws every node at fade 1.
 	bool crossfade = false;
 	// S6b temporal fade. 0: off. Otherwise every change of the drawn configuration (a refinement, a merge, a budget or
-	// residency driven switch, the start or end of a band fade) is blended over this many selections: the changed region
+	// residency driven switch, the start or end of a band fade) is blended over this many selections by default.
+	// An out-of-range proxy giving way to delayed full detail can advance faster (ADR 6.7.1). The changed region
 	// (the highest node whose subtree changed) is drawn as fade_cover(t) x (live configuration) + fade_cover(1 - t) x (the
-	// configuration drawn before the change), t = age / fade_frames. A region over fading ones subsumes them; further
+	// configuration drawn before the change), normally t = age / fade_frames. A region over fading ones subsumes them; further
 	// changes inside a fading region join its live configuration. Per leaf the weights cover between once and twice.
 	// The cut is selected exactly as without the fade (full caps); the old configuration is drawn only from the cap
 	// headroom the cut leaves (splats, nodes, records). A region that does not fit is switched at once and counted
 	// (fade_snapped), so fades never feed back into the cut. Depends on the selection sequence, not on wall clock
 	// or atlas placement; a parked camera draws identical frames once fade_frames selections have passed.
 	uint32_t fade_frames = 0;
+	// The same streamed view in successive selections uses its cold priority order.
+	// Keep the fade history, including any movement already in progress.
+	bool stationary_stream = false;
+	// Optional limit on regular refinements and fades. The mandatory
+	// bootstrap still sees the entire admitted record budget. Zero disables.
+	uint32_t refinement_record_limit = 0;
+	// Only ordinary groups may use paid headroom while moving. Band
+	// pairs and temporal fades keep refinement_record_budget().
+	uint32_t ordinary_record_limit = 0;
+	double ordinary_record_budget() const {
+		return ordinary_record_limit ? MIN(record_budget, double(ordinary_record_limit)) : refinement_record_budget();
+	}
+	double refinement_record_budget() const {
+		return refinement_record_limit ? MIN(record_budget, double(refinement_record_limit)) : record_budget;
+	}
 };
+
+// One invocation of the shared world page planner. Entries are node IDs,
+// never atlas addresses. Positive-size claims fit in min(pages,nodes)
+// slots. Other views supply only their accepted targets, in two ranges:
+// a mandatory frontier and the optional prefix after it.
+class SharedPagePlan {
+	friend class CutHistory;
+	friend class ViewSet;
+
+public:
+	static constexpr uint32_t MAX_VIEWS = 20;
+private:
+	struct Peer {
+		const uint32_t *nodes = nullptr;
+		uint32_t mandatory = 0;
+		uint32_t count = 0;
+		bool earlier = false;
+	};
+	Peer peers[MAX_VIEWS];
+	uint32_t peer_count = 0;
+	uint32_t *nodes = nullptr;
+	uint32_t capacity = 0;
+	uint32_t mandatory = 0;
+	uint32_t count = 0;
+	uint64_t total_pages = 0;
+};
+
+// The error in pixels the refinement of p_node would remove, compared with tau_pixels: the node's projected geometric error
+// (ADR 6.4), bounded for a resolution limit (CutRequest::resolvable_pixels) by tau x (child splat diameter / limit). The
+// bound reaches tau exactly where the children's splats reach the limit, and it is continuous in the camera like the error.
+double refinement_error_pixels(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, uint32_t p_node);
 
 // One complete view history. All storage is admitted before rendering; select() never
 // allocates, grows, reads GPU data or scans the complete payload/node table.
@@ -116,6 +252,7 @@ public:
 		// costs the cut; the route grows the storage from it instead of leaving the cut coarse. A refusal by another
 		// cap reports nothing: more records would not admit it.
 		double record_demand = 0.0;
+		double funded_records = 0.0; // A paid ordinary refinement, never an allocation request.
 		bool bootstrapped = false; // Root failed admission and a child frontier was selected instead.
 		bool edit_forced = false; // Package F1: stale ancestors of edited leaves were replaced by their children (ADR 14.5).
 		// Report-only diagnostics of this invocation. A refusal includes a demand-plan/page cap or
@@ -171,9 +308,18 @@ public:
 	// Valid until the next select(); 0 for every other status.
 	uint32_t partial_frontier_count() const { return partial_size; }
 	uint32_t partial_frontier_node(uint32_t p_index) const { return selected[p_index]; }
+	// Nodes the cut refined into nothing (#1654): visible, every child outside the frustum. The walk replaced such a node by
+	// its visible children, of which there are none, so the cut does not draw it, but its pages stay booked in the closure
+	// and its parent is refined only while it is resident. Neither a drawn node nor an ancestor of one names it, so the
+	// residency layer must protect it like the drawn set: evicted, it would be missing again, the cut would fall back to
+	// the parent and it would be requested again, for as long as anything else wants pages. Resident, never stale, not in
+	// the demand, and drawn only while it still fades out of an old configuration. Set by a COMPLETE, EMPTY or BOOTSTRAP_MISSING_RESIDENCY selection, 0 for
+	// every other status. Valid until the next select(): it belongs to this cut only.
+	uint32_t booked_count() const { return booked_size; }
+	uint32_t booked_node(uint32_t p_index) const { return demand[capacity - 1u - p_index]; }
 	// With fade_frames != 0 the published set is the cut plus the old configuration of fading regions; the
 	// selected_*() accessors and selected_count/selected_splats/estimated_records describe that drawn set.
-	Result select(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request);
+	Result select(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, SharedPagePlan *p_plan = nullptr);
 	uint32_t selected_node(uint32_t p_index) const { return selected[p_index]; }
 	// Draw fade of a selected node (ADR 6.7): 1 unless it belongs to a fade pair of this selection.
 	float selected_fade(uint32_t p_index) const {
@@ -186,13 +332,21 @@ public:
 	static uint64_t workspace_bytes(uint32_t p_nodes);
 
 private:
-	Result select_cut(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request);
+	Result select_cut(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, SharedPagePlan *p_plan);
 	void apply_temporal_fade(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, uint64_t p_previous, Result &r_out);
-	struct FadeGroup { uint32_t root = 0; uint32_t start = 0; uint32_t first_member = 0; uint32_t member_count = 0; };
+	static_assert(kMaxFadeMembers <= UINT16_MAX);
+	struct FadeGroup {
+		uint32_t root = 0;
+		uint32_t start = 0;
+		uint16_t first_member = 0;
+		uint16_t member_count = 0;
+		float rate = 1.0f; // Frozen when the group starts, including through later camera motion.
+	};
+	static_assert(sizeof(FadeGroup) == 16);
 	struct FadeMember { uint32_t node = 0; float weight = 0.0f; };
 	Vector<uint32_t> drawn_stamp; // Per node: low 32 bits of the epoch of the last selection that drew it.
 	Vector<float> shown; // Per node: weight drawn by that selection.
-	Vector<uint32_t> group_mark; // Per node: 1 + index of the fade group rooted here, else 0. Clean between selections.
+	Vector<uint32_t> group_mark; // Low bits: 1 + group index, else 0. WAITING marks a fully shown proxy awaiting children.
 	Vector<uint32_t> prev_drawn; // The previous selection's drawn nodes.
 	uint32_t prev_drawn_count = 0;
 	Vector<FadeGroup> groups, next_groups;
@@ -209,11 +363,12 @@ private:
 	Vector<uint32_t> selected;
 	Vector<uint32_t> selected_position;
 	Vector<uint64_t> refined;
-	Vector<uint32_t> demand;
+	Vector<uint32_t> demand; // Front: the demand. Back: the booked_node() list (resident, so disjoint from the demand).
 	Vector<TransitionGroup> demand_groups; // Parallel to demand; admitted before select(), owner-thread only.
 	Vector<uint8_t> diagnostics; // Preallocated; cleared per selection. Only TRANSITION_PLANNED participates in admission.
 	Vector<float> fade; // Per node; valid only where diagnostics has FADING.
 	uint32_t demand_size = 0;
+	uint32_t booked_size = 0;
 	uint32_t partial_size = 0;
 	uint64_t epoch = 0;
 	uint32_t capacity = 0;

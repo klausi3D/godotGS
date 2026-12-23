@@ -91,6 +91,7 @@ const GaussianSplatHlodNode &referenced_record(const Context &p_context, const N
 Error stitch_node(Context &p_context, uint32_t id) {
 	const GaussianSplatHlodTree frame;
 	InteriorBakeParams params;
+	params.preserve_layers = true;
 	params.measure_region_compression = p_context.params.measure_region_compression;
 	if (p_context.check() != OK) {
 		return p_context.check();
@@ -168,6 +169,7 @@ Error stitch_node(Context &p_context, uint32_t id) {
 				shift[a] = -center[a];
 			}
 		} else {
+			params.interior_children |= uint8_t(1u << c);
 			double child_center[3];
 			frame.node_cell_center(child, child_center);
 			for (int a = 0; a < 3; ++a) {
@@ -218,6 +220,7 @@ Error stitch_node(Context &p_context, uint32_t id) {
 		node.geometric_error = MAX(node.geometric_error, children[c]->geometric_error);
 	}
 	node.payload_count = result.payload.size();
+	p_context.used_layer_merge |= result.used_layer_merge;
 	p_context.report.region_keyed_interior_bytes += result.region_keyed_interior_bytes;
 	p_context.report.single_region_interior_bytes += result.single_region_interior_bytes;
 	node.flags = (node.flags & ~kNodeFlagKindMask) | NODE_KIND_MERGED;
@@ -235,6 +238,7 @@ Error stitch_node(Context &p_context, uint32_t id) {
 Error emit_tile(Context &p_context, uint32_t p_plan) {
 	PlanNode &plan = p_context.plan[p_plan];
 	BakeResult &tile = plan.tile;
+	p_context.used_layer_merge |= tile.tree.bake_rule_version == kLayerBakeRuleVersion;
 	if (tile.tree.nodes.is_empty() || uint64_t(p_context.total_nodes) + tile.tree.nodes.size() - 1u > UINT32_MAX) {
 		return p_context.fail(ERR_INVALID_DATA);
 	}
@@ -336,7 +340,7 @@ Error stitch_and_assemble(Context &p_context) {
 	GaussianSplatHlodTree tree;
 	tree.leaf_splat_count = p_context.info.splat_count;
 	tree.sh_high_order_count = p_context.info.sh_high_order_count;
-	tree.bake_rule_version = kBakeRuleVersion;
+	tree.bake_rule_version = p_context.used_layer_merge ? kLayerBakeRuleVersion : kBakeRuleVersion;
 	LocalVector<NodeRef> refs;
 	if (!fallible_resize(refs, total_nodes, "gs_hlod::tiled assembly refs") ||
 			!fallible_resize(tree.nodes, total_nodes, "gs_hlod::tiled assembly nodes")) {

@@ -31,6 +31,14 @@ struct PlanNode {
 	bool selection_has_lower = false;
 	BakeResult tile;
 	uint32_t extra_id_first = 0; // non-root tile records; root uses this plan's ID
+	uint32_t order_first_block = 0; // order pass: this tile's blocks in Context::order_blocks
+};
+
+// One flushed write buffer of one tile. A tile's blocks hold its records {uint32 original
+// index, Gaussian, SH} in ascending index order; all but its last are full.
+struct OrderBlock {
+	uint64_t offset = 0;
+	uint8_t digest[32] = {};
 };
 
 struct Context : public TiledBakeBudget {
@@ -48,6 +56,13 @@ struct Context : public TiledBakeBudget {
 	uint64_t live_reserved = 0; // coordinator only; worker reservations are fixed
 	uint64_t metadata_reserved = 0; // coordinator only; includes sink's fixed/table owners
 	uint32_t total_nodes = 0; // coordinator only; plan IDs plus emitted tile records
+	// Order pass, written by the coordinator before any worker starts.
+	String order_path; // empty: tiles read the source
+	LocalVector<OrderBlock> order_blocks;
+	uint32_t order_block_records = 0;
+	uint64_t order_table_reserved = 0;
+	std::atomic<bool> order_corrupt{ false };
+	bool used_layer_merge = false; // Coordinator only, includes emitted subtrees and stitched ancestors.
 	std::atomic<int> failure{ OK }; // first failure, shared with every worker
 
 	Context(const TiledBakeSource &p_source, const TiledBakeParams &p_params, TiledBakeReport &r_report, TiledBakeSink &p_sink) :
@@ -56,6 +71,7 @@ struct Context : public TiledBakeBudget {
 	Error check();
 	static Error check_job(void *p_context) { return static_cast<Context *>(p_context)->check(); }
 	bool reserve(uint64_t p_bytes) override;
+	void end_order(); // coordinator only, no worker running; later tiles read the source
 	void release(uint64_t p_bytes) override;
 	bool reserve_metadata(uint32_t p_nodes);
 	Error read(uint32_t p_chunk, TiledBakeChunk &r_chunk);

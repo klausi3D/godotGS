@@ -84,6 +84,7 @@ import argparse
 import json
 import math
 import os
+import re
 import shlex
 import subprocess
 import struct
@@ -220,6 +221,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Monitor Lifecycle Hardening": RUNTIME_DIR / "test_monitor_lifecycle_hardening.gd",
     "Resident HLOD Main View": RUNTIME_DIR / "test_hlod_resident_main_view.gd",
     "Streamed HLOD Resize Views": RUNTIME_DIR / "test_hlod_streamed_resize_views.gd",
+    "Streamed HLOD Live Output": RUNTIME_DIR / "test_hlod_resize_live_output.gd",
     "Moving Nodes On HLOD Route": RUNTIME_DIR / "test_hlod_moving_nodes.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
@@ -230,6 +232,7 @@ GDS_TESTS: Dict[str, Path] = {
 # these existing GPU lanes. This does not flip the legacy completion ladder.
 HLOD_MAIN_VIEW_SCENARIO = "Resident HLOD Main View"
 HLOD_RESIZE_VIEWS_SCENARIO = "Streamed HLOD Resize Views"
+HLOD_LIVE_OUTPUT_SCENARIO = "Streamed HLOD Live Output"
 HLOD_MOVING_NODES_SCENARIO = "Moving Nodes On HLOD Route"
 HLOD_REQUIRED_PROFILES = ("streaming-gpu-ci", "release-ci")
 HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
@@ -301,6 +304,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Streamed HLOD Resize Views": ScenarioFixtureContract(
         GDS_TESTS["Streamed HLOD Resize Views"], ()
+    ),
+    "GDScript: Streamed HLOD Live Output": ScenarioFixtureContract(
+        GDS_TESTS["Streamed HLOD Live Output"], ()
     ),
     "GDScript: GS Combined Occluder Geometry": ScenarioFixtureContract(
         GDS_TESTS["GS Combined Occluder Geometry"], ()
@@ -875,8 +881,16 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
         failures.append(f"HLOD transition {label}: {message}.")
 
     def exact(obj: dict, key: str, value: object, label: str) -> None:
-        if type(obj.get(key)) is not type(value) or obj[key] != value:
+        if key not in obj or type(obj[key]) is not type(value) or obj[key] != value:
             fail(label, f"{key} must equal {value!r}")
+
+    def retained_limit(row: dict, required_splats: int, label: str, current_key: str = "max_splats_after") -> None:
+        # set_max_splats accepts a positive signed int. A refusal must preserve the previous
+        # limit, which still has to accommodate the complete cut.
+        before, after = row.get("max_splats_before"), row.get(current_key)
+        if (type(before) is not int or type(after) is not int
+                or not required_splats <= before <= 2**31 - 1 or after != before):
+            fail(label, f"max_splats_before and {current_key} must retain a valid limit for {required_splats} splats")
 
     def sample(value: object, label: str, count: int, mode: int = 0) -> dict:
         if not isinstance(value, dict) or not isinstance(value.get("stats"), dict):
@@ -1128,9 +1142,7 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
                     fail(label, "the capacity object must exceed a positive splat reserve")
                 # Review D2: both values are required (a missing field fails), and the bundle grew past the reserve through
                 # the capacity branch of the contract check while the object was there.
-                ms_now, ms_before = refused.get("max_splats"), refused.get("max_splats_before")
-                if type(ms_now) is not int or type(ms_before) is not int or ms_now != ms_before:
-                    fail(label, "max_splats changed during the capacity transition (or was not recorded)")
+                retained_limit(refused, 2, label, "max_splats")
                 grown = refused.get("capacity_grown")
                 if not isinstance(grown, dict):
                     fail(label, "the grown capacity sample is missing")
@@ -1149,8 +1161,7 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
         fail("max_splats_refusal", "actual below-coarsest-cut refusal row required")
     else:
         exact(refusal_row, "last_refusal", "max_splats_below_coarsest_cut", "max_splats_refusal")
-        if refusal_row.get("max_splats_after") != refusal_row.get("max_splats_before"):
-            fail("max_splats_refusal", "the refused value was set")
+        retained_limit(refusal_row, 2, "max_splats_refusal")
         if (type(refusal_row.get("refusals_after")) is not int or type(refusal_row.get("refusals_before")) is not int
                 or refusal_row["refusals_after"] != refusal_row["refusals_before"] + 1):
             fail("max_splats_refusal", "the refusal was not counted once")
@@ -1200,8 +1211,7 @@ def _hlod_transition_proof_failures(metrics: Dict[str, object]) -> List[str]:
             exact(over, "hlod_active", True, "LOD.off_over_cap")
             exact(over, "hlod_selected_splats", 8, "LOD.off_over_cap")
             exact(over, "hlod_selected_parents", 0, "LOD.off_over_cap")
-            if over.get("max_splats_after") != over.get("max_splats_before"):
-                fail("LOD.off_over_cap", "the refused max_splats was set")
+            retained_limit(over, 8, "LOD.off_over_cap")
             if type(over.get("hlod_world_draw_records")) is not int or over["hlod_world_draw_records"] <= 0:
                 fail("LOD.off_over_cap", "the world drew no record after the refusal")
             if (type(over.get("max_splats_refusals")) is not int or type(over.get("refusals_before")) is not int
@@ -1322,6 +1332,99 @@ def _hlod_main_view_proof_failures(metrics: Dict[str, object]) -> List[str]:
     return failures
 
 
+def _hlod_live_output_failures(metrics: Dict[str, object]) -> List[str]:
+    """Cross-check both shadow arms and both independent starts of the resize producer."""
+    samples = metrics.get("samples")
+    if metrics.get("live_output") != "passed" or not isinstance(samples, dict):
+        return ["Required HLOD live output proof is missing."]
+    for casting, suffix in ((False, "_off"), (True, "_on")):
+        cuts = {}
+        for step in ("small", "large", "grow", "return", "shrink"):
+            key = step + suffix
+            sample = samples.get(key)
+            if not isinstance(sample, dict) or not isinstance(sample.get("cut"), dict):
+                return [f"Missing HLOD live output sample {key}."]
+            cut = sample["cut"]
+            if any(type(sample.get(k)) is not int for k in ("peak", "scaled", "shadow_transfers", "native_idle", "frames")):
+                return [f"Missing HLOD live output counts for {key}."]
+            startup = step in ("small", "large")
+            if not (0 < sample["peak"] <= 128 * 1024**2 and 0 <= sample["scaled"] <= sample["frames"] - sample["native_idle"]
+                    and 10 <= sample["native_idle"] and 0 <= sample["shadow_transfers"] <= sample["frames"]
+                    and (sample["shadow_transfers"] > 0) == (casting and not startup)
+                    and (step != "grow" or sample["scaled"] > 0) and (not startup or sample["scaled"] == 0)):
+                return [f"Invalid HLOD live output transition or memory budget for {key}."]
+            cascades = cut.get("cascades")
+            if (not isinstance(cascades, list) or len(cascades) != (4 if casting else 0)
+                    or any(type(cut.get(k)) is not int or cut[k] <= 0 for k in ("pages", "reserve", "capacity", "records", "splats"))
+                    or cut["reserve"] >= cut["pages"] or cut["records"] > cut["capacity"]
+                    or any(not isinstance(d, str) or re.fullmatch(r"[a-f0-9]{16}", d) is None
+                           for d in [cut.get("digest"), *cascades])):
+                return [f"Invalid HLOD live output cut for {key}."]
+            atlas, targets = sample.get("atlas"), cut.get("targets")
+            if (not isinstance(atlas, dict) or type(atlas.get("resident")) is not int
+                    or type(atlas.get("free")) is not int or atlas["free"] < 0
+                    or atlas["resident"] + atlas["free"] != cut["pages"]
+                    or type(cut.get("closure")) is not int or cut["closure"] <= 0
+                    or not isinstance(targets, list) or len(targets) != len(cascades)
+                    or any(type(n) is not int for n in targets)):
+                return [f"Invalid HLOD live output atlas for {key}."]
+            required = [cut["closure"], *targets]
+            if (required != sorted(required) or required[-1] > atlas["resident"]
+                    or required[-1] + cut["reserve"] > cut["pages"]):
+                return [f"Invalid HLOD live output required union for {key}."]
+            cuts[step] = cut
+        if not (cuts["small"] == cuts["return"] == cuts["shrink"] and cuts["large"] == cuts["grow"]
+                and cuts["small"]["pages"] > cuts["large"]["pages"]):
+            return [f"Inconsistent HLOD live output pool or cut for {suffix}."]
+    for key, steps in (("object", ("grow", "return")), ("object_reverse", ("shrink", "regrow"))):
+        errors = _live_object_failures(metrics.get(key), steps)
+        if errors:
+            return errors
+    for start, other, step in (("object", "object_reverse", "shrink"), ("object_reverse", "object", "grow")):
+        sample = metrics[other]["samples"][step]
+        if metrics[start]["initial_price"] != sample["price"] or metrics[start]["initial_cut"] != sample["cut"]:
+            return [f"Path-dependent live resize moving-object start at {step}."]
+    return []
+
+
+def _live_object_failures(moving, steps: tuple[str, str]) -> list[str]:
+    if (not isinstance(moving, dict) or type(moving.get("uncovered")) is not int
+            or not 0 < moving["uncovered"] <= 25 or not isinstance(moving.get("samples"), dict)):
+        return ["Missing live resize moving-object depth control."]
+    motion = moving["samples"]
+    for step in steps:
+        sample = motion.get(step)
+        fields = ("frames", "peak", "scaled", "transfers", "moving_transfers", "marker_pixels_min", "caster_splats_min", "pages")
+        if (not isinstance(sample, dict) or any(type(sample.get(k)) is not int for k in fields)
+                or not (sample["frames"] >= 23 and 0 < sample["peak"] <= 128 * 1024**2
+                        and 0 <= sample["scaled"] <= sample["frames"] - 10
+                        and (step != "grow" or sample["scaled"] > 0) and 0 < sample["moving_transfers"] <= 12
+                        and sample["moving_transfers"] <= sample["transfers"] <= sample["frames"]
+                        and 0 < sample["marker_pixels_min"] <= 25 and sample["caster_splats_min"] in (1024, 2048, 3072, 4096)
+                        and sample["pages"] > 0)):
+            return [f"Invalid live resize moving-object evidence for {step}."]
+        price = sample.get("price")
+        if (not isinstance(price, dict) or any(type(price.get(k)) is not int or price[k] <= 0
+                                              for k in ("reserve", "object", "capacity"))
+                or any(type(price.get(k)) not in (int, float) or not 0 < price[k] <= price["capacity"]
+                       for k in ("records", "demand"))):
+            return [f"Invalid live resize moving-object price for {step}."]
+        cut = sample.get("cut")
+        if (not isinstance(cut, dict) or cut.get("pages") != sample["pages"]
+                or cut.get("capacity") != price["capacity"] or cut.get("records") != int(price["records"])
+                or type(cut.get("splats")) is not int or cut["splats"] <= 0
+                or not isinstance(cut.get("cascades"), list) or len(cut["cascades"]) != 4
+                or any(not isinstance(d, str) or re.fullmatch(r"[a-f0-9]{16}", d) is None
+                       for d in [cut.get("digest"), *cut["cascades"]])):
+            return [f"Invalid live resize moving-object cut for {step}."]
+    if motion[steps[1]]["price"] != moving.get("initial_price") or motion[steps[1]]["cut"] != moving.get("initial_cut"):
+        return ["Path-dependent live resize moving-object price or cut."]
+    wide, small = steps if steps[0] == "grow" else steps[::-1]
+    if motion[wide]["pages"] >= motion[small]["pages"]:
+        return ["Missing live resize moving-object pool change."]
+    return []
+
+
 def _classify_result(
         result: TestResult,
         *,
@@ -1333,6 +1436,21 @@ def _classify_result(
         allow_skip_tests=allow_skip_tests, zero_assertion_allowlist=zero_assertion_allowlist)
     if result.name in GS_COMBINED_1_SCENARIOS:
         return _classify_gs_combined_1(result)
+    if result.name == HLOD_LIVE_OUTPUT_SCENARIO:
+        lines = (result.stdout + "\n" + result.stderr).splitlines()
+        errors = [line for line in lines if line.lstrip().startswith(("SCRIPT ERROR:", "ERROR:"))]
+        if errors:
+            result.status = "failed"
+            result.reasons.append(f"Native HLOD live output error: {errors[0]}")
+        elif result.status != "passed" or sum(line.lstrip().startswith(METRICS_MARKER) for line in lines) != 1:
+            result.status = "failed"
+            result.reasons.append("Required HLOD live output needs native completion and exactly one metrics record.")
+        else:
+            failures = _hlod_live_output_failures(result.metrics)
+            if failures:
+                result.status = "failed"
+                result.reasons.extend(failures)
+        return result
     if result.name != HLOD_MAIN_VIEW_SCENARIO:
         return result
     if result.status != "passed":
@@ -1691,7 +1809,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     command = [config.binary, *_resolve_mode_args(config.mode)]
     project_path = config.project_path
     if script in {GDS_TESTS[name] for name in (
-            HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_MOVING_NODES_SCENARIO)}:
+            HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_MOVING_NODES_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
@@ -1708,6 +1826,12 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     if project_path is not None:
         command.extend(["--path", str(project_path)])
     command.extend(config.extra_args)
+    if script == GDS_TESTS[HLOD_LIVE_OUTPUT_SCENARIO]:
+        # This offscreen image proof needs neither a screen reader nor an audio device.
+        if "--accessibility" not in command:
+            command.extend(["--accessibility", "disabled"])
+        if "--audio-driver" not in command:
+            command.extend(["--audio-driver", "Dummy"])
     if script == GDS_TESTS[HLOD_MOVING_NODES_SCENARIO]:
         # One frame is one animation step; the scenario refuses any other step.
         command.extend(["--fixed-fps", "60"])
@@ -1951,6 +2075,7 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
     for scenario, source_name in (
             (HLOD_MAIN_VIEW_SCENARIO, "test_hlod_resident_main_view.gd"),
             (HLOD_RESIZE_VIEWS_SCENARIO, "test_hlod_streamed_resize_views.gd"),
+            (HLOD_LIVE_OUTPUT_SCENARIO, "test_hlod_resize_live_output.gd"),
             (HLOD_MOVING_NODES_SCENARIO, "test_hlod_moving_nodes.gd")):
         source = RUNTIME_DIR / source_name
         if GDS_TESTS.get(scenario) != source or not source.is_file():
@@ -1961,7 +2086,8 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
         if contract is None or contract.source != source or contract.fixtures != ():
             raise ValueError(f"Required HLOD scenario {scenario} must declare its in-memory fixture producer.")
         profiles = config.get("profiles", {})
-        for name in HLOD_REQUIRED_PROFILES:
+        required = ("streaming-gpu-ci",) if scenario == HLOD_LIVE_OUTPUT_SCENARIO else HLOD_REQUIRED_PROFILES
+        for name in required:
             profile = profiles.get(name, {}) if isinstance(profiles, dict) else {}
             if profile.get("gd_tests", []).count(scenario) != 1:
                 raise ValueError(f"Required {name} must select {scenario} exactly once.")
@@ -2659,6 +2785,12 @@ def main() -> int:
         if len(matches) != 1:
             reason = "Required HLOD main-view result missing or duplicated in full profile."
             all_results.append(TestResult(name="Required HLOD Main View Execution", command=[],
+                duration=0.0, exit_code=1, stdout="", stderr=reason, reasons=[reason]))
+
+    if profile_name == "streaming-gpu-ci" and not args.gd_test and not args.gd_script:
+        if sum(result.name == HLOD_LIVE_OUTPUT_SCENARIO for result in all_results) != 1:
+            reason = "Required streamed HLOD live output result missing or duplicated in full profile."
+            all_results.append(TestResult(name="Required HLOD Live Output Execution", command=[],
                 duration=0.0, exit_code=1, stdout="", stderr=reason, reasons=[reason]))
 
     if profile_name == GS_COMBINED_1_PROFILE and not args.gd_test and not args.gd_script:
