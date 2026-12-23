@@ -30,6 +30,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Deprecated: `GaussianSplatRenderer.set_gaussian_data()` and the property `GaussianSplatRenderer.gaussian_data`**. They
+  still work and log one warning per run; removal follows one release later at the earliest. Use a `GaussianSplatNode3D`
+  (`splat_asset` or `set_splat_data()`) or a `GaussianSplatWorld3D`. `GaussianSplatWorld.set_gaussian_data()` stays.
 - **The out-of-core HLOD builder reads uncompressed v3 worlds**. `GaussianSplatHlodAutoTree.build()` took only plain
   GSQ worlds; the format that `GaussianSplatWorld.save_to_file()` and the exports write was refused with
   `input_requires_plain_v3_gsq`. It now bakes to a V4 paged package without loading the world: the payload is read in runs of
