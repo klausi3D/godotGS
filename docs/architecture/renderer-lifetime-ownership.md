@@ -406,7 +406,7 @@ GaussianSplatNode3D (per node, scene side)          nodes/gaussian_splat_node_3d
      a `buffer_slot` inside `persistent_buffer` and its `upload_device`.
    - Quantization state is plain members (`quantization_buffer`, `quantization_buffer_size`,
      `quantization_gpu_data`, …). There is no `StreamingQuantization` aggregate.
-     `_release_quantization_buffer()` is defined in `core/streaming_quantization.cpp`.
+     `_release_quantization_buffer()` is defined in `core/gaussian_streaming.cpp`.
    - The `frame_data[RING_BUFFER_FRAMES]` ring (3 frames), `atlas_allocator` (CPU slot
      bookkeeping), `global_atlas_registry`, and `upload_pipeline` (`StreamingUploadPipeline`,
      which owns the pack threads and pending uploads).

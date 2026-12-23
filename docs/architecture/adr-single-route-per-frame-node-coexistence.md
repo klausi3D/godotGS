@@ -288,7 +288,8 @@ ever needed, introduce a narrow per-world-group setting rather than broadening t
 The repo has said in two places that coexistence is unproven
 (`tests/examples/godot/test_project/scripts/qa_test_runner.gd:52-54` at `b68d5ed5a37` — `:53-55`
 at this document's `a04472a82cf` anchor, §2.1 — and
-`tests/runtime/test_mixed_residency_routing.gd:3-5`). What is missing is not correctness —
+`tests/runtime/test_mixed_residency_routing.gd:3-5`, a script that no lane ran and that was
+deleted on 2026-12-23). What is missing is not correctness —
 it is that **nothing stops a user from authoring the scene, and nothing tells them.**
 
 ## 5. Options

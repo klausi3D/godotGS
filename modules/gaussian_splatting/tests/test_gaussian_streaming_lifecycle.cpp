@@ -921,8 +921,7 @@ TEST_CASE("[GaussianSplatting][Streaming] Initialize without device emits at mos
     // (including its local-device fallback), so probe that path too —
     // otherwise initialize() succeeds in lanes where the manager supplies a
     // device and the CHECK_FALSE assertions below fail spuriously. Matches
-    // the 3-probe pattern in 1c447b99e3 and the REQUIRE_STREAMING_CAPABLE
-    // macro fix in f42e803ce9.
+    // the 3-probe pattern in 1c447b99e3.
     bool has_device = RenderingDevice::get_singleton() != nullptr;
     if (!has_device) {
         if (RenderingServer *rs_probe = RenderingServer::get_singleton()) {

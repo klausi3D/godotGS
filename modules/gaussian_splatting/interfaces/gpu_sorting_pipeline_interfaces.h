@@ -89,26 +89,6 @@ struct SortFrameContext {
     }
 };
 
-struct SortPositionInputs {
-    const GaussianData *gaussian_data = nullptr;
-    const LocalVector<Vector3> *test_positions = nullptr;
-    const LocalVector<Vector3> *test_scales = nullptr;
-    bool use_streamed_data = false;
-    const LocalVector<Gaussian> *cached_streamed_gaussians = nullptr;
-    const HashMap<uint32_t, uint32_t> *cached_streamed_index_lookup = nullptr;
-    LocalVector<PackedGaussian> *gpu_gaussian_cache = nullptr;
-    RID *gpu_gaussian_cache_buffer = nullptr;
-    uint32_t *gpu_gaussian_cache_start = nullptr;
-    uint32_t *gpu_gaussian_cache_count = nullptr;
-    uint64_t *gpu_gaussian_cache_frame = nullptr;
-    bool *gpu_gaussian_cache_valid = nullptr;
-    uint64_t frame_counter = 0;
-    RenderingDevice *fallback_device = nullptr;
-    const LocalVector<uint32_t> *culled_indices = nullptr;
-    LocalVector<float> *culled_distances_sq = nullptr;
-    float *sort_input_build_time_ms = nullptr;
-};
-
 // Parameters for a sort operation
 struct SortOperationParams {
     uint32_t element_count = 0;
@@ -212,9 +192,6 @@ public:
     virtual void queue_depth_submission(RenderingDevice *p_device, bool p_requires_wait) = 0;
     virtual RenderingDevice *get_depth_submission_device() const = 0;
     virtual RenderingDevice *get_sort_resource_device() const = 0;
-    virtual bool populate_gpu_positions(RID p_buffer, uint32_t p_total_gaussians, uint32_t p_visible_splats,
-            const Transform3D &p_world_to_camera_transform, float *r_position_ptr, bool p_write_distances,
-            SortPositionInputs &p_inputs) = 0;
 
     // Sort execution
     virtual SortOperationResult sort(const SortOperationParams &p_params) = 0;
