@@ -1497,6 +1497,54 @@ rendering; M3 compares the one route with the frozen chunk-route reference and r
 | ★BV-21b | Lane HLOD arm; oracle cuts (A); G3, G10h, G11h hard; P1, G11q calibrating | R3 | 21a, 15, 17, 25, 26a | 2–3 |
 | **M3** | **First HLOD-at-scale physical run: Tier A rule-1 auto tree, V4 GSQ (201M SH3 leaves) on the 3080**, after D1, D2-5, BV-21b and #1417; also run in GS-COMBINED-1 variant B once that gate exists | | | |
 
+#### M3: the frozen chunk-route reference and the HLOD route (recorded 2026-12-23)
+
+This is the reference that decision N15 asks for ([one-route ADR](adr-one-route-many-producers.md) §14.5:
+at least three runs with spread, the shared-layers T0 arm included). It is frozen: once the chunk route is
+removed it cannot be measured again.
+
+- **Chunk route, Tier A** (201,326,592 splats, 1920x1080, RTX 3080): commit
+  `48be4340fa045484bb27a9308a33764f1ab8d7e5`, runs 49689567850, 49702697305 and 49707995618 (2026-12-16).
+  All validity entries passed in all three. The workflow conclusion is "failure" because G16 failed.
+- **Chunk route, shared-layers T0 arm**, same commit: runs 49661407945, 49669265970 and 49681324013. The
+  chunk arm was clean three times. The paired comparison was unusable three times (the HLOD arm dropped
+  overlap records), so no T0 ratio of the two routes exists.
+- **HLOD route, Tier A**: run 51250662616 on `82f040c955b1e45e7f3912fd49191a5f81506c89` (2026-12-23). **One
+  run, without a spread.** Its workflow conclusion is "failure" because ten entries had no HLOD evaluation yet; the
+  seven that were judged passed.
+- **HLOD route, game lane** (GS-GAME-1, 8 GB ledger cap): run 51250794976 on the same commit: P1 p95 11.9 ms,
+  p99 12.6 ms, worst spawn frame 13.3 ms. The chunk route has no counterpart to this lane.
+
+Moving frames, both repetitions as "first / second". The chunk column gives the median of three runs with the
+lowest and highest run in brackets. Frame times are per frame and without the measuring harness (`game_frame`,
+`p50_frames` and so on), not the time-weighted values of the frame-time gates.
+
+| Value | Chunk route, three runs | HLOD route, one run |
+|---|---|---|
+| Frame p50 | 7.12 (7.11–7.17) / 7.07 ms | 8.54 / 8.83 ms |
+| Frame p95 | 10.10 (10.07–10.15) / 10.16 ms | 11.17 / 12.07 ms |
+| Frame p99 | 12.39 (12.36–12.48) / 12.16 ms | 15.03 / 15.40 ms |
+| GPU p95 | 10.52 / 10.60 ms | 12.31 / 13.35 ms |
+| First checkpoint after a cold start | 10.9 s (10.6–11.1) | 1.34 s |
+| Slowest stop checkpoint (G6) | 0.08 s (0.08–0.09) | 0.27 s |
+| Slowest teleport checkpoint (G6t) | 2.61 s (2.60–2.78) | 3.20 s |
+| Peak process memory (G4) | 5.09 GB (5.08–5.09) | 2.62 GB |
+| Device memory of the streamed payload | 4,092 of 4,096 MiB | 4,145 MiB node pool; route total 5,061 of 6,292 MiB |
+| Dropped overlap records at checkpoints (G10) | 0 | 0 |
+| Moving frames with a visible chunk missing (G16) | 50.5 % / 50.3 % | has no counterpart |
+| Moving frames without the world, or with a drawn node without data | not recorded | 0 of 36,523 |
+| Moving frames still waiting for a finer node | has no counterpart | 48.9 % / 54.5 % |
+
+How to read it:
+
+- **The HLOD route is slower per frame** (p95 +1.1 and +1.9 ms) **and settles later at a teleport**
+  (3.20 against 2.61 s). "Settled" means more on it: the whole cut is loaded. Both stay under the
+  pre-registered limits (G6 3 s, G6t 6 s), which were not changed.
+- **The frame times do not compare equal pictures.** In half of its moving frames the chunk route misses a
+  visible chunk, and it draws a median of 17 % of the expected splats. In the HLOD runs of the reference commit
+  (49736077941, 49740887997, 49744007910) the HLOD route sorted and drew about four times as many overlap
+  records per frame. What the gap would be for the same picture was not measured.
+
 ### P4: frame targets on both devices → **M4**
 
 | # | PR | Class | Deps | Eff. |

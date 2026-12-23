@@ -675,7 +675,8 @@ program on the chunk route with a gate repair and one frozen reference run.
     - a **drawn-fraction / coverage** measure is added. It is report-only, like the other
       beyond-VRAM gates, until it is hardened.
 2. **Frozen chunk-route reference.** One Tier A run on the chunk route with the repaired gates;
-   its run id and gate values are recorded in the BV ADR. This replaces the full M2 program on the
+   its run id and gate values are recorded in the BV ADR ([§10, M3](adr-beyond-vram-worlds.md):
+   three runs, 2026-12-16). This replaces the full M2 program on the
    chunk route: BV-13b, BV-C6 and BV-14 are no longer done in full there, and only their
    route-neutral parts carry over (gates and the settle oracle; the GSQ codec work). After the
    run, only fixes the reference needs land on chunk-only code.
