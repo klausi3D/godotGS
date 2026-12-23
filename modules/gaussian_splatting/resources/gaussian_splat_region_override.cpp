@@ -276,9 +276,10 @@ float GSRegionOverrideState::resolve_opacity(int p_region) const {
 void GSRegionOverrideState::snapshot(LocalVector<RegionOverrideGPU> &r_entries) const {
     MutexLock lock(mutex);
     r_entries.clear();
-    GaussianSplatRegionOverride neutral;
+    // The renderer asks every node in every frame, and most have no override: no Resource is built for them.
+    static const RegionOverrideGPU neutral = GaussianSplatRegionOverride().pack_for_upload();
     const auto *whole = overrides.getptr(0);
-    const RegionOverrideGPU fallback = whole ? whole->value->pack_for_upload() : neutral.pack_for_upload();
+    const RegionOverrideGPU fallback = whole ? whole->value->pack_for_upload() : neutral;
     uint32_t length = segment_len;
     for (const auto &item : overrides) { length = MAX(length, uint32_t(item.key + 1)); }
     r_entries.resize(length);

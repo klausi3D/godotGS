@@ -5159,6 +5159,28 @@ def _build_module_test_runs(run_gpu: bool) -> list[TestRun]:
     return test_runs
 
 
+# The two out-of-core bake lanes take half of the hosted lane time (506 and 517 of
+# 1680 s, run 51170805374), so baseline_qa.yml `cpu-tests` runs them in a matrix
+# job of their own. "rest" is DERIVED as the complement, so a lane
+# added later is in "rest" by default and the two sets together are always every lane.
+BAKE_LANES: tuple[str, ...] = (
+    "GaussianSplatting [OrderPass]",
+    "GaussianSplatting [PlanReads]",
+)
+LANE_SETS: tuple[str, ...] = ("all", "bakes", "rest")
+
+
+def _select_lane_set(test_runs: list[TestRun], lane_set: str) -> list[TestRun]:
+    """The runs of one lane set. Raises when a bake lane no longer exists."""
+    if lane_set == "all":
+        return list(test_runs)
+    stale = sorted(set(BAKE_LANES) - {name for name, _args, _strict in test_runs})
+    if stale:
+        raise ValueError(f"BAKE_LANES names lane(s) that do not exist: {', '.join(stale)}")
+    in_bakes = lane_set == "bakes"
+    return [run for run in test_runs if (run[0] in BAKE_LANES) == in_bakes]
+
+
 def _report_unavailable_lane(
     name: str,
     output: str,
@@ -6134,6 +6156,16 @@ def _parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--lane-set",
+        choices=LANE_SETS,
+        default="all",
+        help=(
+            "'all' (default) runs every lane and the D2-4 producer tests. 'bakes' runs only "
+            "the out-of-core bake lanes (BAKE_LANES); 'rest' runs everything else. The two "
+            "partial sets exist so that CI can run them in two jobs at the same time."
+        ),
+    )
+    parser.add_argument(
         "--lane-timeout",
         metavar="SECONDS",
         type=_positive_seconds,
@@ -6239,6 +6271,25 @@ def main() -> int:
         for message in coverage_errors:
             print(f"[module-tests][lane-ledger][INTEGRITY] {message}")
         return 1
+
+    if cli_args.lane_set != "all":
+        try:
+            selected_runs = _select_lane_set(test_runs, cli_args.lane_set)
+        except ValueError as exc:
+            print(f"[module-tests][lane-ledger][INTEGRITY] {exc}")
+            return 1
+        selected_names = {name for name, _args, _strict in selected_runs}
+        others = [name for name, _args, _strict in test_runs if name not in selected_names]
+        print(
+            f"[module-tests] --lane-set {cli_args.lane_set}: {len(selected_runs)} of {len(test_runs)} "
+            f"lanes selected. NOT RUN by this invocation: {', '.join(others)}."
+        )
+        test_runs = selected_runs
+    if cli_args.lane_set == "bakes":
+        print("[module-tests] D2-4 producer tests NOT_RUN: --lane-set bakes; they run with --lane-set rest.")
+        return _run_doctest_lanes(
+            godot, test_runs, tests_unavailable_mode, allow_tests_unavailable, lane_report_path
+        )
 
     return _run_doctests_and_auto_tree(
         godot,

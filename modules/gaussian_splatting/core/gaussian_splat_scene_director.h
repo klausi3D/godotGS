@@ -469,6 +469,10 @@ public:
             bool p_empty_world_row = false) const;
     double test_deformation_visibility_margin_for_scenario(const RID &p_scenario,
             const gs::settings::GSWindSettings &p_wind) const;
+    // Test-only: the same margin computed from all rows, leaving the cache as it was; and the rows built for it so far.
+    double test_uncached_deformation_visibility_margin_for_scenario(const RID &p_scenario,
+            const gs::settings::GSWindSettings &p_wind) const;
+    uint64_t test_deformation_margin_rows_built_for_scenario(const RID &p_scenario) const;
     // Test-only: the renderer contract SubmissionStore::build_contract builds for this submission against a renderer whose
     // max_splats is `p_renderer_max_splats` (the clamp to the data count and the pre-clamp view cap, PR1b).
     static GaussianSplatWorldSubmissionContract test_build_world_contract(const WorldSubmission &p_submission,
@@ -587,6 +591,12 @@ private:
     mutable GaussianSplatting::ThreadOwnedMutex world_mutex;
     // Cache invalidation sequence, advanced by the main-thread pre-draw signal; protected by world_mutex.
     uint64_t deformation_pre_draw_epoch = 1;
+    // The project settings the margin reads, as of ProjectSettings::get_version(). Protected by world_mutex.
+    struct DeformationSettings {
+        uint32_t version = 0; // The engine starts at 1.
+        gs::settings::GSWindSettings wind;
+        gs::settings::GSSphereEffectorSettings project_effector;
+    } deformation_settings;
     void _on_deformation_frame_pre_draw();
     // Main thread. Connects the pre-draw invalidation to the CURRENT RenderingServer. The constructor alone is not
     // enough: the director can be created before a RenderingServer exists, or outlive one and see a new one (test
@@ -730,7 +740,7 @@ private:
             const LocalVector<SphereEffectorSelection> &p_payload, InstanceDataGPU &r_entry);
     static double _deformation_visibility_margin_locked(const SharedWorld *p_world,
             const InstanceDataGPU &p_fallback_row, const gs::settings::GSWindSettings &p_wind,
-            uint64_t p_pre_draw_epoch);
+            const gs::settings::GSSphereEffectorSettings &p_project, uint64_t p_pre_draw_epoch);
     static void _fill_instance_row(const InstanceRecord &p_record, const LocalVector<SphereEffectorSelection> &p_payload,
             InstanceDataGPU &r_entry);
 
@@ -751,13 +761,13 @@ private:
 	// #611: THE RENDERER-CONTRACT BOUNDARY (instrumented).
 	//
 	// All three of these reach a blocking render-thread dispatch
-	// (`GaussianSplatRenderer::initialize`, `set_max_splats`, `set_gaussian_data`,
+	// (`GaussianSplatRenderer::initialize`, `set_max_splats`, `apply_submission_payload`,
 	// `set_file_backed_payload_source`). The render thread can simultaneously be
 	// blocked acquiring `world_mutex` inside a `*_for_renderer` builder, so
 	// entering any of these with `world_mutex` held is a lock-order inversion:
 	// the dispatch stalls for its full timeout and the operation is then either
 	// silently dropped (`set_max_splats`) or rolled back and rejected
-	// (`set_gaussian_data` returns ERR_BUSY).
+	// (`apply_submission_payload` returns ERR_BUSY).
 	//
 	// This used to be prose only. It is now checked: every entry point consults
 	// `world_mutex.is_held_by_current_thread()` and counts a violation. Prefer

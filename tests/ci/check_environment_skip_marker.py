@@ -55,8 +55,7 @@ limitation below), and they must be changed together.
 
 1. `macro`    — a call site of one of the canonical environment-skip macros:
    `REQUIRE_GPU_DEVICE()`, `REQUIRE_LOCAL_GPU_DEVICE()`,
-   `REQUIRE_STREAMING_CAPABLE()`, `REQUIRE_WORKER_THREAD_POOL()`, or a direct
-   `GS_ENV_SKIP()`.
+   `REQUIRE_WORKER_THREAD_POOL()`, or a direct `GS_ENV_SKIP()`.
 2. `message`  — a `MESSAGE("…")` / `MESSAGE(vformat("…"))` whose first string
    literal **begins** with skip prose (`Skipping…`, `Skipped…`), case-insensitive.
    The **PREFIX FORM**. These are the not-yet-converted legacy sites; #595
@@ -334,14 +333,13 @@ FILE_SCOPE = "<file-scope>"
 # modules/gaussian_splatting/tests/test_macros.h:GS_ENV_SKIP.
 ENV_SKIP_TOKEN = "GS_ENV_SKIP:"
 
-# The four macros that MUST route their skip through GS_ENV_SKIP. This list is
+# The three macros that MUST route their skip through GS_ENV_SKIP. This list is
 # an assertion about macros that exist TODAY -- if one of them disappears or
 # stops routing, that is a regression and the contract check says so. It is NOT
 # the list of macros the scanner recognises; see skip_macro_names() below.
 GUARDED_MACRO_BODIES: tuple[str, ...] = (
     "REQUIRE_GPU_DEVICE",
     "REQUIRE_LOCAL_GPU_DEVICE",
-    "REQUIRE_STREAMING_CAPABLE",
     "REQUIRE_WORKER_THREAD_POOL",
 )
 

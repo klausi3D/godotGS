@@ -208,5 +208,10 @@ extern LODConfig g_lod_config;
 // Configuration management functions
 void initialize_lod_config();
 void register_lod_project_settings();
+// Reloads g_lod_config once after any ProjectSettings settings_changed signal. GPUCuller calls it
+// when it reads g_lod_config, so a runtime lod/ or tier change also reaches renderers that own no
+// streaming system. Values set directly in code survive until the next change. Returns true when it
+// reloaded.
+bool lod_config_reload_if_settings_changed();
 
 #endif // LOD_CONFIG_H

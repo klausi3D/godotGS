@@ -80,6 +80,7 @@
 #include "test_sort_benchmark_metrics.h"
 #include "test_sorter_metrics_metadata.h"
 #include "test_gaussian_splat_world_io.h"
+#include "test_import_source_guard.h"
 #include "test_gs_atomic_file_writer.h"
 #include "test_gs_payload_read_service.h"
 #include "test_gs_atomic_file_transaction.h"
@@ -147,6 +148,10 @@
 	static const volatile int test_hlod_runtime_gpu_identity_cpp_force_link_anchor = test_hlod_runtime_gpu_identity_cpp_force_link();
 	extern "C" int test_hlod_present_target_gpu_cpp_force_link();
 	static const volatile int test_hlod_present_target_gpu_cpp_force_link_anchor = test_hlod_present_target_gpu_cpp_force_link();
+	extern "C" int test_shared_route_contracts_cpp_force_link();
+	static const volatile int test_shared_route_contracts_cpp_force_link_anchor = test_shared_route_contracts_cpp_force_link();
+	extern "C" int test_hlod_streamed_promises_cpp_force_link();
+	static const volatile int test_hlod_streamed_promises_cpp_force_link_anchor = test_hlod_streamed_promises_cpp_force_link();
 	extern "C" int test_hlod_route_budget_gpu_cpp_force_link();
 	static const volatile int test_hlod_route_budget_gpu_cpp_force_link_anchor = test_hlod_route_budget_gpu_cpp_force_link();
 	extern "C" int test_hlod_runtime_publication_cpp_force_link();
@@ -209,6 +214,8 @@
 	static const volatile int test_hlod_shadow_caster_quantized_gpu_cpp_force_link_anchor = test_hlod_shadow_caster_quantized_gpu_cpp_force_link();
 	extern "C" int test_hlod_shadow_caster_ledger_gpu_cpp_force_link();
 	static const volatile int test_hlod_shadow_caster_ledger_gpu_cpp_force_link_anchor = test_hlod_shadow_caster_ledger_gpu_cpp_force_link();
+	extern "C" int test_deformation_margin_cpp_force_link();
+	static const volatile int test_deformation_margin_cpp_force_link_anchor = test_deformation_margin_cpp_force_link();
 	extern "C" int test_node_region_properties_cpp_force_link();
 	static const volatile int test_node_region_properties_cpp_force_link_anchor = test_node_region_properties_cpp_force_link();
 	extern "C" int test_hlod_auto_route_cpp_force_link();

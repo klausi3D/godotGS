@@ -50,6 +50,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import shutil
 import struct
 import sys
 import tempfile
@@ -2914,6 +2915,199 @@ class HarnessVisualBaselineModeTest(unittest.TestCase):
         token = checkout["with"]["token"]
         self.assertNotIn("schedule", token)
         self.assertIn("inputs.baseline_mode == 'update'", token)
+
+
+class BaselineQaJobScopeTests(unittest.TestCase):
+    """The doctest lanes run once per commit, on the hosted runner, and all of them do.
+
+    The GPU job used to repeat every CPU-only lane inside the evidence collector. What
+    must hold now that it does not: the hosted matrix covers every lane exactly once,
+    nothing on the GPU job starts them, and the path filter that keeps hosted-only
+    Python changes off the GPU runner never hides a file the GPU job executes.
+    """
+
+    WORKFLOW = ROOT / ".github" / "workflows" / "baseline_qa.yml"
+
+    @classmethod
+    def setUpClass(cls):
+        import yaml
+
+        cls.workflow = yaml.safe_load(cls.WORKFLOW.read_text(encoding="utf-8"))
+        cls.jobs = cls.workflow["jobs"]
+        spec = importlib.util.spec_from_file_location(
+            "_run_module_tests_scope", ROOT / "tests" / "ci" / "run_module_tests.py"
+        )
+        cls.runner = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = cls.runner
+        spec.loader.exec_module(cls.runner)
+
+    def test_the_hosted_matrix_runs_every_lane_exactly_once(self):
+        job = self.jobs["cpu-tests"]
+        self.assertEqual(job["runs-on"], "ubuntu-latest")
+        self.assertIs(job["strategy"]["fail-fast"], False)
+        matrix = job["strategy"]["matrix"]
+        self.assertEqual(set(matrix), {"lane_set"})
+        runs = [(name, [], strict) for name, _inc, _exc, strict in self.runner.MODULE_TEST_FILTERS]
+        selected = [run for lane_set in matrix["lane_set"] for run in self.runner._select_lane_set(runs, lane_set)]
+        self.assertEqual(sorted(selected), sorted(runs))
+        steps = [s for s in job["steps"] if "run_module_tests.py" in str(s.get("run", ""))]
+        self.assertEqual(len(steps), 1)
+        self.assertIn('--lane-set "$LANE_SET"', steps[0]["run"])
+        self.assertEqual(steps[0]["env"]["LANE_SET"], "${{ matrix.lane_set }}")
+        self.assertNotIn("matrix.", steps[0]["if"], "one lane set would be skipped")
+        self.assertNotIn("continue-on-error", steps[0])
+        self.assertNotIn("continue-on-error", job)
+
+    def test_a_vanished_bake_lane_is_an_error_not_an_empty_job(self):
+        runs = [(name, [], strict) for name, _inc, _exc, strict in self.runner.MODULE_TEST_FILTERS]
+        without = [run for run in runs if run[0] != self.runner.BAKE_LANES[0]]
+        for lane_set in ("bakes", "rest"):
+            with self.subTest(lane_set=lane_set), self.assertRaises(ValueError):
+                self.runner._select_lane_set(without, lane_set)
+
+    def _decide(self, event, files, *, api_error=False, draft=False, payload_draft=None,
+                action="synchronize", pr_error=False):
+        """Run the `changes` job's own JavaScript against a stubbed GitHub API.
+
+        `draft` is what the API says now, `payload_draft` what the event said (default: the same).
+        """
+        step = next(s for s in self.jobs["changes"]["steps"] if s.get("id") == "decide")
+        live = {"number": 1, "labels": []}
+        if draft != "absent":
+            live["draft"] = draft
+        pull_request = dict(live) if payload_draft is None else dict(live, draft=payload_draft)
+        harness = (
+            "const outputs = {}, summary = [];\n"
+            "const core = {info(){}, warning(){}, setOutput(k, v){outputs[k] = v;},\n"
+            "  summary: {addHeading(){return this;}, addList(items){summary.push(...items); return this;}, async write(){}}};\n"
+            f"const files = {json.dumps(files)}, apiError = {json.dumps(api_error)};\n"
+            f"const live = {json.dumps(live)}, prError = {json.dumps(pr_error)};\n"
+            "const github = {rest: {pulls: {listFiles: 0, async get({pull_number}){\n"
+            "    if (prError || pull_number !== 1) throw new Error('stub'); return {data: live}; }}, repos: {async compareCommitsWithBasehead(){\n"
+            "    if (apiError) throw new Error('stub'); return {data: {files}}; }}},\n"
+            "  async paginate(){ if (apiError) throw new Error('stub'); return files; }};\n"
+            f"const context = {{eventName: {json.dumps(event)}, repo: {{owner: 'o', repo: 'r'}},\n"
+            f"  payload: {{action: {json.dumps(action)}, pull_request: {json.dumps(pull_request)}, merge_group: {{head_ref: ''}}, inputs: {{}}}}}};\n"
+            "(async () => {\n" + step["with"]["script"] + "\n})().then(() => console.log(JSON.stringify({outputs, summary})));\n"
+        )
+        import subprocess
+
+        proc = subprocess.run([shutil.which("node"), "-"], input=harness, capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        result = json.loads(proc.stdout)
+        self.reason, self.summary = result["outputs"].pop("reason"), result["summary"]
+        return {key: value == "true" for key, value in result["outputs"].items()}
+
+    @unittest.skipUnless(shutil.which("node"), "executing the changes job's script requires node")
+    def test_path_filter_decisions(self):
+        def pr(*names):
+            out = self._decide("pull_request", [{"filename": name} for name in names])
+            return out["run_code"], out["run_gpu"]
+
+        self.assertEqual(pr("docs/reference/build-test-ci.md", ".agentic/policy.json"), (False, False))
+        for hosted_only in (
+            "tests/ci/test_check_test_lane_coverage.py",
+            "tests/ci/check_unchecked_resize.py",
+            "tests/ci/run_module_tests.py",
+            "tests/agentic/test_condense_output.py",
+        ):
+            with self.subTest(hosted_only):
+                self.assertEqual(pr(hosted_only), (True, False))
+        for gpu in (
+            "tests/ci/run_gpu_harness.py",
+            "tests/ci/collect_production_evidence.ps1",
+            "tests/ci/test_gpu_sorting_ci.gd",
+            "tests/runtime/test_world_streaming_gate.gd",
+            "tests/examples/godot/test_project/scenes/qa/qa_basic.tscn",
+            "modules/gaussian_splatting/tests/test_hlod_plan_reads.h",
+            "modules/gaussian_splatting/renderer/tile_renderer.cpp",
+            ".github/workflows/baseline_qa.yml",
+        ):
+            with self.subTest(gpu):
+                self.assertEqual(pr(gpu, "tests/ci/run_module_tests.py"), (True, True))
+        for event, kwargs in (("schedule", {}), ("pull_request", {"api_error": True})):
+            with self.subTest(event=event, **kwargs):
+                self.assertTrue(all(self._decide(event, [], **kwargs).values()), "must fail open")
+
+    @unittest.skipUnless(shutil.which("node"), "executing the changes job's script requires node")
+    def test_a_draft_pr_starts_no_gpu_job_and_says_so(self):
+        renderer = [{"filename": "modules/gaussian_splatting/renderer/tile_renderer.cpp"}]
+        self.assertEqual(
+            self._decide("pull_request", renderer, draft=True),
+            {"run_code": True, "run_gpu": False, "run_harness": False, "run_evidence": False,
+             "run_streaming_heavy": False},
+        )
+        self.assertIn("GPU CI: not run, draft PR", self.summary)
+        self.assertIn("draft-pr-no-gpu", self.reason)
+        # A failed file list does not hide the draft state.
+        self.assertFalse(self._decide("pull_request", [], draft=True, api_error=True)["run_gpu"])
+        # Counter-check: the same diff runs everything unless the event says draft: true.
+        for draft in (False, None, "absent"):
+            with self.subTest(draft=draft):
+                self.assertTrue(all(self._decide("pull_request", renderer, draft=draft).values()))
+                self.assertIn("GPU CI: runs", self.summary)
+        # Other events never look at a draft flag.
+        for event in ("schedule", "workflow_dispatch", "merge_group"):
+            with self.subTest(event=event):
+                self.assertTrue(self._decide(event, renderer, draft=True)["run_gpu"])
+                self.assertIn("GPU CI: runs", self.summary)
+        self.assertTrue(all(self._decide("schedule", [], draft=True).values()))
+        self.assertFalse(self._decide("pull_request", [{"filename": "docs/index.md"}])["run_gpu"])
+        self.assertIn("GPU CI: not run, no change that it executes", self.summary)
+
+    @unittest.skipUnless(shutil.which("node"), "executing the changes job's script requires node")
+    def test_the_live_draft_state_decides_not_the_event_payload(self):
+        """Run 51287104988: a push and ready_for_review came seconds apart. The push's run
+        cancelled the ready run and skipped the GPU job, because its payload said draft."""
+        renderer = [{"filename": "modules/gaussian_splatting/renderer/tile_renderer.cpp"}]
+
+        def gpu(**kwargs):
+            return self._decide("pull_request", renderer, **kwargs)["run_gpu"]
+
+        self.assertTrue(gpu(action="synchronize", payload_draft=True, draft=False))
+        self.assertIn("GPU CI: runs", self.summary)
+        self.assertNotIn("draft", self.reason)
+        # The other order: converted to draft after the push was made.
+        self.assertFalse(gpu(action="synchronize", payload_draft=False, draft=True))
+        # Not knowing runs the job, whatever the payload says.
+        self.assertTrue(gpu(action="synchronize", payload_draft=True, draft=True, pr_error=True))
+        # "Ready for review" itself never skips, not even on an API answer that lags behind.
+        self.assertTrue(gpu(action="ready_for_review", payload_draft=False, draft=True))
+        for action in ("opened", "synchronize", "reopened"):
+            with self.subTest(action=action):
+                self.assertFalse(gpu(action=action, draft=True))
+
+    def test_the_later_run_of_a_pr_is_the_one_that_survives(self):
+        """The live read is only safe if a newer run cancels an older one, for every action."""
+        concurrency = self.workflow["concurrency"]
+        self.assertTrue(concurrency["group"].startswith("baseline-qa-${{ github.event.pull_request.number ||"))
+        self.assertNotIn("action", concurrency["group"])
+        self.assertIn("github.event_name == 'pull_request'", concurrency["cancel-in-progress"])
+        self.assertNotIn("action", concurrency["cancel-in-progress"])
+        self.assertNotIn("if", self.jobs["changes"])
+
+    def test_marking_a_pr_ready_starts_the_full_run(self):
+        triggers = self.workflow.get("on", self.workflow.get(True))
+        self.assertEqual(set(triggers["pull_request"]["types"]),
+                         {"opened", "synchronize", "reopened", "ready_for_review"})
+        self.assertIsNone(re.search(r"\bdraft\b", self.jobs["gpu-tests"]["if"]),
+                          "the decision belongs in the changes job, where it is reported")
+
+    def test_the_gpu_job_runs_no_hosted_only_script(self):
+        """Every tests/ script the filter keeps off the GPU runner is unused there."""
+        job = self.jobs["gpu-tests"]
+        self.assertIn("needs.changes.outputs.run_gpu == 'true'", job["if"])
+        commands = "\n".join(
+            line for step in job["steps"] for line in str(step.get("run", "")).splitlines()
+            if not line.strip().startswith("#")
+        )
+        self.assertIn("tests/ci/collect_production_evidence.ps1", commands)
+        collector = "\n".join(
+            line for line in (ROOT / "tests/ci/collect_production_evidence.ps1").read_text(encoding="utf-8").splitlines()
+            if '"tests/' in line and not line.strip().startswith("#")
+        )
+        hosted_only = re.compile(r"tests/(?:agentic/|(?:ci|runtime)/(?:test_|check_)[^/\s\"]*\.py\b|ci/run_module_tests\.py)")
+        self.assertEqual(hosted_only.findall(commands + "\n" + collector), [])
 
 
 if __name__ == "__main__":

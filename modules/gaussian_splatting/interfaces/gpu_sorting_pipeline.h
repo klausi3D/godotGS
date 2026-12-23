@@ -153,9 +153,6 @@ public:
     void queue_depth_submission(RenderingDevice *p_device, bool p_requires_wait) override;
     RenderingDevice *get_depth_submission_device() const override { return depth_submission_device; }
     RenderingDevice *get_sort_resource_device() const override { return sort_resource_device ? sort_resource_device : rd; }
-    bool populate_gpu_positions(RID p_buffer, uint32_t p_total_gaussians, uint32_t p_visible_splats,
-            const Transform3D &p_cam_transform, float *r_position_ptr, bool p_write_distances,
-            SortPositionInputs &p_inputs) override;
     bool sort_gaussians_gpu(const Transform3D &p_cam_transform, const SortFrameContext &p_context);
 
     // IGPUSortingPipeline interface - Sort execution
@@ -368,11 +365,6 @@ private:
     } instance_count_readback_state;
     ISortResultSink *sort_result_sink = nullptr;
     ISortBufferHostContext *sort_buffer_host_context = nullptr;
-
-    // PERF (#662): cache camera inverse to avoid redundant affine_inverse() calls.
-    Transform3D cached_camera_transform;
-    Transform3D cached_camera_to_world;
-    bool cached_camera_transform_valid = false;
 
     // Helper methods
     void _track_resource(const RID &p_rid, RenderingDevice *p_device, bool p_owned = true, const char *p_label = nullptr);

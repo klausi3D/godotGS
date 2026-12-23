@@ -144,18 +144,8 @@ struct InstanceAssetRegistration {
  *
  * In production scenes this is typically created and managed by
  * GaussianSplatNode3D, GaussianSplatWorld3D, or the shared scene-director
- * renderer flow. Direct `set_gaussian_data()` calls are the low-level
- * resident direct-data path kept for tests, tools, editor preview, and
- * internal world-submission realization.
- *
- * Low-level usage:
- * @code
- * Ref<GaussianSplatRenderer> renderer;
- * renderer.instantiate();
- * renderer->initialize();
- * renderer->set_gaussian_data(my_data); // low-level resident direct-data binding
- * renderer->render_for_view(camera_transform, projection, render_target, viewport_size);
- * @endcode
+ * renderer flow. Handing data to a renderer with `set_gaussian_data()` is
+ * deprecated.
  *
  * @note This class is RefCounted and should be used with Ref<GaussianSplatRenderer>.
  */
@@ -768,7 +758,6 @@ public:
             const Projection &p_projection, const Projection &p_render_projection,
             RenderSceneBuffersRD *p_render_buffers,
             String *r_reason = nullptr);
-    void _reset_legacy_streaming_data_path_state();
     void _render_resident_frame(RenderDataRD *p_render_data, const Transform3D &p_world_to_camera_transform,
             const Projection &p_projection, const Projection &p_render_projection,
             RenderSceneBuffersRD *p_render_buffers);
@@ -790,7 +779,6 @@ public:
      * render_scene_instance() refuses any value other than 1.
      */
     static uint32_t get_render_view_count(const RenderDataRD *p_render_data);
-    const Gaussian *_get_streamed_gaussian(uint32_t p_index) const;
     SortStageSummary sort_gaussians_for_view(const Transform3D &p_world_to_camera_transform,
             IndexDomain p_input_domain = IndexDomain::UNKNOWN);
     void render_sorted_splats(RenderDataRD *p_render_data, const Transform3D &p_world_to_camera_transform,
@@ -1311,7 +1299,6 @@ public:
     void update_gpu_pass_metrics_from_tile_renderer() { _update_gpu_pass_metrics_from_tile_renderer(); }
     void update_debug_raster_metrics(const RasterPerformance &p_perf, const RasterStats &p_stats);
     void clear_debug_overlay_dirty_flags();
-    const Gaussian *get_streamed_gaussian(uint32_t p_index) const { return _get_streamed_gaussian(p_index); }
     void apply_debug_options_to_render_params(TileRenderer::RenderParams &r_params) const;
     void synchronize_tile_submission(RenderingDevice *p_device, const char *p_context) { _synchronize_tile_submission(p_device, p_context); }
     bool ensure_sort_rendering_device(const char *p_context) override;
@@ -1348,7 +1335,6 @@ public:
     CullStageOutput cull_for_view(const Transform3D &p_world_to_camera_transform, const Projection &p_projection, const Size2i &p_viewport_size) {
         return _cull_for_view(p_world_to_camera_transform, p_projection, p_viewport_size);
     }
-    void reset_legacy_streaming_data_path_state() { _reset_legacy_streaming_data_path_state(); }
     void run_cull_sort_pipeline_frame(RenderDataRD *p_render_data, const Transform3D &p_world_to_camera_transform,
             const Projection &p_projection, const Projection &p_render_projection, RenderSceneBuffersRD *p_render_buffers,
             bool p_has_render_data, const String &p_cull_skip_reason, const String &p_sort_skip_reason,
@@ -1386,16 +1372,24 @@ public:
     /// @{
 
     /**
-     * @brief Binds raw GaussianData directly to the renderer.
-     * @param p_data GaussianData resource containing splat data.
-     * @return OK on success, or an error code if data cannot be loaded.
+     * @brief Deprecated script access: binds raw GaussianData directly to the renderer.
      *
-     * @note Low-level resident direct-data API for tests, tools, editor
-     * preview, and internal world-submission realization. High-level scene
-     * code should prefer node/world submission paths instead of calling this
-     * directly.
+     * Warns once per process and forwards to apply_submission_payload(). Use a
+     * GaussianSplatNode3D or a GaussianSplatWorld3D instead. Engine code must not
+     * call it; world submissions use apply_submission_payload().
      */
-    Error set_gaussian_data(const Ref<::GaussianData> &p_data) override;
+    Error set_gaussian_data(const Ref<::GaussianData> &p_data);
+#ifdef TESTS_ENABLED
+    // Lets a test observe the once-per-process warning whatever ran before it.
+    static void test_reset_gaussian_data_deprecation_warning();
+#endif
+
+    /**
+     * @brief Binds the payload of a submission. Internal.
+     * @param p_data GaussianData resource containing splat data; null clears it.
+     * @return OK on success, or an error code if data cannot be loaded.
+     */
+    Error apply_submission_payload(const Ref<::GaussianData> &p_data) override;
     Error set_file_backed_payload_source(const Ref<ChunkPayloadSource> &p_source);
 
     /** @brief Returns the currently assigned resident direct-data binding. */
