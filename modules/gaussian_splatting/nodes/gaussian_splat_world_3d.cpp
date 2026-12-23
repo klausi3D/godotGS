@@ -12,6 +12,7 @@
 #include "../renderer/hlod_world_placement.h"
 #include "../renderer/quantization_config.h"
 #include "../logger/gs_logger.h"
+#include "../io/gaussian_import_source_guard.h"
 #include "../io/gaussian_splat_world_io.h"
 
 #include "core/config/project_settings.h"
@@ -627,6 +628,15 @@ void GaussianSplatWorld3D::_on_world_resource_changed() {
     // the coalescing latch when there is no queue to clear it later. A later
     // apply_world() captures the resource's current metadata. This callback can
     // run on a loader thread, so leave scene-tree inspection to the flush.
+#ifdef TOOLS_ENABLED
+    // Object::set() marks a resource as edited, a call of set_metadata() or bake_hlod() does not. For an imported world the
+    // mark is what tells the user at the next scene save that the change cannot be saved (io/gaussian_import_source_guard.h).
+    // A reload also ends here; the editor plugin takes the mark back after it.
+    if (Engine::get_singleton()->is_editor_hint() && !materializing_paged_world && world.is_valid() &&
+            gs_import_source_guard::is_import_source(world->get_path())) {
+        world->set_edited(true);
+    }
+#endif
     CallQueue *queue = MessageQueue::get_main_singleton();
     if (!queue) {
         return;
@@ -1136,7 +1146,10 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             // MF-1 (ADR beyond-VRAM I-8): never beyond the explicit RAM budget. Over it the world stays paged and draws no
             // world splats here, with the reason; the HLOD route cannot serve this setup either, so no snapshot is taken.
             const uint64_t budget = gs::settings::get_hlod_paged_materialize_ram_budget_bytes(ps);
-            if (world->materialize_paged_resident(budget, materialize_reason) != OK) {
+            materializing_paged_world = true;
+            const Error materialize_error = world->materialize_paged_resident(budget, materialize_reason);
+            materializing_paged_world = false;
+            if (materialize_error != OK) {
                 const bool over_budget = materialize_reason == "hlod_paged_materialize_over_ram_budget";
                 uint64_t peak = 0;
                 world->get_paged_materialize_peak_bytes(peak);

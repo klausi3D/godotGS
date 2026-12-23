@@ -77,6 +77,8 @@ private:
     int inspector_stats_frame_accumulator = 0;
 
     void _initialize_editor_ui_once();
+    // The editor reloaded these resources from disk; see gs_import_source_guard::clear_reload_mark().
+    void _on_resources_reloaded(const PackedStringArray &p_paths);
     // Resolves current_node_id to a live node, or nullptr if it has been
     // freed since it was set. Call this at the top of any method (including
     // deferred/timer callbacks) that needs to dereference the selection.
