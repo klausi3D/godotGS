@@ -817,6 +817,21 @@ def hlod_coverage(trace: Trace, moving: Sequence[int], measured: Sequence[int]) 
             "page_budget": {"min": min(budget), "max": max(budget), "rows": len(budget)}}
 
 
+def hlod_turnover(trace: Trace, measured: Sequence[int]) -> Dict[str, object]:
+    """Nodes evicted and loaded inside one repetition's measured rows; the cold fill before them does not count.
+
+    Loaded is what the eviction and residency counters imply: resident nodes gained plus nodes evicted."""
+    names = ("hlod_stream_evicted_total", "hlod_stream_resident_nodes")
+    absent = [c for c in names if c not in trace.index]
+    if absent or len(measured) < 2:
+        return {"status": MISSING, "reason": f"no {absent} column" if absent else "fewer than two measured rows"}
+    evicted, resident = ([trace.get(trace.rows[i], c) for i in measured] for c in names)
+    if min(evicted) < 0 or min(resident) < 0 or any(b < a for a, b in zip(evicted, evicted[1:])):
+        return {"status": MISSING, "reason": "a row without a signal, or the eviction counter went backwards"}
+    gone = evicted[-1] - evicted[0]
+    return {"status": OK, "rows": len(measured), "nodes_evicted": gone, "nodes_loaded": gone + resident[-1] - resident[0]}
+
+
 #: #1393: the renderer's cumulative overlap-record drop counters, one trace column each
 #: (probe_world.gd DROP_FIELDS; -1 where the renderer did not publish the key).
 DROP_COUNTERS = (

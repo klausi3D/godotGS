@@ -3022,5 +3022,30 @@ class HlodProbe(unittest.TestCase):
                 run.assert_not_called()
 
 
+class HlodTurnover(unittest.TestCase):
+    """probe_summary.hlod_turnover: nodes evicted and loaded inside the measured rows only."""
+
+    @staticmethod
+    def turnover(rows, first=0):
+        trace = ps.Trace(["hlod_stream_evicted_total", "hlod_stream_resident_nodes"], "qq", rows, 0)
+        return ps.hlod_turnover(trace, range(first, len(rows)))
+
+    def test_counts_only_the_measured_rows(self):
+        rows = [(0, 100), (40, 300), (45, 310), (60, 305)]
+        self.assertEqual(self.turnover(rows, 1), {"status": ps.OK, "rows": 3, "nodes_evicted": 20, "nodes_loaded": 25})
+
+    def test_a_run_without_streaming_counts_zero(self):
+        self.assertEqual(self.turnover([(7, 100)] * 3)["nodes_evicted"], 0)
+        self.assertEqual(self.turnover([(7, 100)] * 3)["nodes_loaded"], 0)
+
+    def test_no_signal_is_missing_never_zero(self):
+        for rows in ([(0, 1)], [(-1, 1), (2, 1)], [(0, 1), (2, -1)], [(5, 1), (2, 1)]):
+            self.assertEqual(self.turnover(rows)["status"], ps.MISSING, rows)
+        self.assertEqual(ps.hlod_turnover(ps.Trace(["row"], "q", [(0,), (1,)], 0), [0, 1])["status"], ps.MISSING)
+
+    def test_the_probe_writes_it(self):
+        self.assertIn('p["hlod_turnover"] = ps.hlod_turnover(', (HERE / "run_probe.py").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

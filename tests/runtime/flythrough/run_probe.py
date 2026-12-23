@@ -1187,6 +1187,7 @@ def main(argv: Sequence[str]) -> int:
                     p["hlod_coverage"] = ps.hlod_coverage(
                         trace, ps.rows_where(trace, phase=0, pass_index=p["pass_index"], state=ps.STATE_MOVING),
                         ps.measured_rows(trace, p["pass_index"]))
+                    p["hlod_turnover"] = ps.hlod_turnover(trace, ps.measured_rows(trace, p["pass_index"]))
                     for cp in p["checkpoints"]:
                         if cp.get("settled") is not True:
                             failed = True
