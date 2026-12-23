@@ -2520,8 +2520,8 @@
     {
       "deletion_commit": null,
       "display_path": "tests/SCsub",
-      "last_touch_commit": "7c9a815f03005f50a92aa5de8cdab03d6122b721",
-      "lines_added": 3,
+      "last_touch_commit": "ebb335eb1b7ba2a3af0da2d8b4fe717cebe27baa",
+      "lines_added": 12,
       "lines_deleted": 0,
       "new_path": "tests/SCsub",
       "old_path": "tests/SCsub",
@@ -2638,7 +2638,7 @@
       ]
     },
     "fork_base_commit": "876b290332ec6f2e6d173d08162a02aa7e6ca46d",
-    "head_commit": "82c5b217eb420bcf77ddcfb17ed33bd46fe22c29",
+    "head_commit": "ebb335eb1b7ba2a3af0da2d8b4fe717cebe27baa",
     "head_ref": "HEAD",
     "label": "Godot 4.5 stable fork-point commit",
     "rename_threshold": "70%",
