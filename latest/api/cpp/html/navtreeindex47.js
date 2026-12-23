@@ -1,5 +1,13 @@
 var NAVTREEINDEX47 =
 {
+"structGaussianSplatting_1_1HierarchicalSplatStructure_1_1TreeStats.html#adda03c60ef3192ae4e5328e012e0c28e":[1,0,9,18,4,2],
+"structGaussianSplatting_1_1HlodLevelRecordSample.html":[0,0,12,33],
+"structGaussianSplatting_1_1HlodLevelRecordSample.html":[1,0,9,32],
+"structGaussianSplatting_1_1HlodLevelRecordSample.html#a0f12e80eff698ab5fd6b0497c8047625":[0,0,12,33,0],
+"structGaussianSplatting_1_1HlodLevelRecordSample.html#a0f12e80eff698ab5fd6b0497c8047625":[1,0,9,32,0],
+"structGaussianSplatting_1_1HlodLevelRecordSample.html#a2cbc678caeb49338bcd7010a2eced5f3":[0,0,12,33,1],
+"structGaussianSplatting_1_1HlodLevelRecordSample.html#a2cbc678caeb49338bcd7010a2eced5f3":[1,0,9,32,1],
+"structGaussianSplatting_1_1HlodLevelRecordSample.html#a50cc8596bf63823e5d78a99f2bd19e7e":[0,0,12,33,2],
 "structGaussianSplatting_1_1HlodLevelRecordSample.html#a50cc8596bf63823e5d78a99f2bd19e7e":[1,0,9,32,2],
 "structGaussianSplatting_1_1HlodLevelRecordSample.html#acfd9cffb402600319cf0c78e3a5dcb2b":[0,0,12,33,3],
 "structGaussianSplatting_1_1HlodLevelRecordSample.html#acfd9cffb402600319cf0c78e3a5dcb2b":[1,0,9,32,3],
@@ -241,13 +249,5 @@ var NAVTREEINDEX47 =
 "structGaussianSplatting_1_1SplatChange.html#a6722a0c74b15020de8db69872f0e9d99":[1,0,9,23,4],
 "structGaussianSplatting_1_1SplatChange.html#a689ec0bde6ae32956bd36c965efbec14":[0,0,12,24,2],
 "structGaussianSplatting_1_1SplatChange.html#a689ec0bde6ae32956bd36c965efbec14":[1,0,9,23,2],
-"structGaussianSplatting_1_1SplatChange.html#aaa86969406e42811910d4ca019d98cd1":[0,0,12,24,1],
-"structGaussianSplatting_1_1SplatChange.html#aaa86969406e42811910d4ca019d98cd1":[1,0,9,23,1],
-"structGaussianSplatting_1_1SplatChange.html#ab170524908d41aaa22bc17d0e2787372":[0,0,12,24,3],
-"structGaussianSplatting_1_1SplatChange.html#ab170524908d41aaa22bc17d0e2787372":[1,0,9,23,3],
-"structGaussianSplatting_1_1SplatChange.html#addbd9d3f6e9c987318bfd77b83900645":[0,0,12,24,5],
-"structGaussianSplatting_1_1SplatChange.html#addbd9d3f6e9c987318bfd77b83900645":[1,0,9,23,5],
-"structGaussianSplatting_1_1SplatChange.html#aeb862e7ac9ecb7265bd1213edc1d6272":[0,0,12,24,6],
-"structGaussianSplatting_1_1SplatChange.html#aeb862e7ac9ecb7265bd1213edc1d6272":[1,0,9,23,6],
-"structGaussianSplatting_1_1TileAdaptiveSettings.html":[0,0,12,69]
+"structGaussianSplatting_1_1SplatChange.html#aaa86969406e42811910d4ca019d98cd1":[0,0,12,24,1]
 };

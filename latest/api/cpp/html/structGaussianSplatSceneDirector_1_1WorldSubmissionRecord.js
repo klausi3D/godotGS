@@ -8,6 +8,7 @@ var structGaussianSplatSceneDirector_1_1WorldSubmissionRecord =
     [ "gaussian_data", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#aed320e52b3f9d34b5b9539a2a1456221", null ],
     [ "has_desired_residency_hint", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a66cb95931e093c790be25d029413b75e", null ],
     [ "has_merged_levels", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ae9e068db7cde412580e801a6fc8b26cd", null ],
+    [ "hidden_msec", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ac19db914bef536ddab8a651e89c7504d", null ],
     [ "hlod_demotion_callback", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a001f28ab5ce3a7c9dd87f1f9392c5888", null ],
     [ "hlod_reason", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a8ffbe7764f061de92775e4a75dbeeb02", null ],
     [ "hlod_snapshot", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a97345d6dfad51e30fb0042e6a101d0c7", null ],
@@ -19,9 +20,12 @@ var structGaussianSplatSceneDirector_1_1WorldSubmissionRecord =
     [ "region_overrides", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#abb34148ece3a57e70dbd0016139edb4f", null ],
     [ "renderer_restore_state", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a4a0042d8e3c7de7474605c168d6e3190", null ],
     [ "scene_effectors_enabled", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#abe3efd8a0255bfa522f6b0c7ae941847", null ],
+    [ "slot_free_callback", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a4fc1dbbe33a7c8f487bca3ad9ccb9745", null ],
+    [ "slot_lost_callback", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a2714e10a6c4fd1b51b29eee2f88dbb41", null ],
     [ "static_chunks", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#ad1bcbaf405344ed7b8591de473d198b7", null ],
     [ "transform", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a58948cd329411c453e3a9ff77308132d", null ],
     [ "visible", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#aa14aa896cd4a94f875a935588650a225", null ],
+    [ "warned_keeps_edits", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#afd0cc765699dcce089d889ccd787590c", null ],
     [ "wind_intensity", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a03f81698820043edd288a9a20a83025c", null ],
     [ "wind_mode", "structGaussianSplatSceneDirector_1_1WorldSubmissionRecord.html#a1e664a90c0c566b8d01cc6ada8f96055", null ]
 ];

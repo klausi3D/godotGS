@@ -1,5 +1,8 @@
 var NAVTREEINDEX40 =
 {
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#ab335c9e875bd81e2f4e5943d2e05f0d7":[1,0,5,2,0],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#ab38d6dcb3e930d47211e73881eea8770":[0,0,6,2,37],
+"structGaussianRenderPerformance_1_1PerformanceMetrics.html#ab38d6dcb3e930d47211e73881eea8770":[1,0,5,2,37],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#ab665525a413171ffe643b864bd387b5f":[0,0,6,2,72],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#ab665525a413171ffe643b864bd387b5f":[1,0,5,2,72],
 "structGaussianRenderPerformance_1_1PerformanceMetrics.html#ab6e8fe5f3899408d6429abe663e50e45":[0,0,6,2,64],
@@ -246,8 +249,5 @@ var NAVTREEINDEX40 =
 "structGaussianRenderPipeline_1_1RasterStageOutput.html#a770189de2d4763189e908a9c481322b7":[1,0,6,9,0],
 "structGaussianRenderPipeline_1_1RasterStageOutput.html#a9171bbb6771f8e1d73345c2759e96a7a":[0,0,7,9,3],
 "structGaussianRenderPipeline_1_1RasterStageOutput.html#a9171bbb6771f8e1d73345c2759e96a7a":[1,0,6,9,3],
-"structGaussianRenderPipeline_1_1RasterStageOutput.html#aa46f8400c921d1613dc1f824ab416bc1":[0,0,7,9,5],
-"structGaussianRenderPipeline_1_1RasterStageOutput.html#aa46f8400c921d1613dc1f824ab416bc1":[1,0,6,9,5],
-"structGaussianRenderPipeline_1_1RasterStageOutput.html#abf4485c3e8b3b016fb9447ceb1e97962":[0,0,7,9,8],
-"structGaussianRenderPipeline_1_1RasterStageOutput.html#abf4485c3e8b3b016fb9447ceb1e97962":[1,0,6,9,8]
+"structGaussianRenderPipeline_1_1RasterStageOutput.html#aa46f8400c921d1613dc1f824ab416bc1":[0,0,7,9,5]
 };

@@ -363,6 +363,7 @@ var classGaussianSplatRenderer =
     [ "has_instance_asset_remap", "classGaussianSplatRenderer.html#a8afd31a682677968980d11093cc23c45", null ],
     [ "has_instance_pipeline_buffers", "classGaussianSplatRenderer.html#a9ed185670c95f75278d9f13f90544f9f", null ],
     [ "has_rendered_content", "classGaussianSplatRenderer.html#a07e2399444ce5416df6a12b36a246657", null ],
+    [ "has_unsaved_hlod_edits", "classGaussianSplatRenderer.html#a16a3e348c4e1b52c8c027d3db001d08a", null ],
     [ "hlod_admission_refusal_active", "classGaussianSplatRenderer.html#a13f2017dd3fa36deb6235c18e230ded7", null ],
     [ "hlod_admit_contract_max_splats", "classGaussianSplatRenderer.html#afaaa9f5358f442ba220f90dc7019e142", null ],
     [ "hlod_admit_max_splats", "classGaussianSplatRenderer.html#abb584d89845615cb031d0b28843a1e5f", null ],
@@ -443,6 +444,7 @@ var classGaussianSplatRenderer =
     [ "publish_instance_pipeline_contract", "classGaussianSplatRenderer.html#ac5ea8855c16187dc15c6502113172128", null ],
     [ "publish_route_skip_stage_metrics", "classGaussianSplatRenderer.html#a8eabc423bbb45a1fbc485648b4d942d9", null ],
     [ "publish_sorted_indices", "classGaussianSplatRenderer.html#aa249eb059adc6334d89881dff4812ca6", null ],
+    [ "publish_unsaved_hlod_edits", "classGaussianSplatRenderer.html#a97e17744ad49afcb4d9d6f319883f76b", null ],
     [ "readmit_hlod_world_for_budget_change", "classGaussianSplatRenderer.html#ad52b8be332593ac46835a0249f1c2389", null ],
     [ "readmit_hlod_world_for_overlap_demand", "classGaussianSplatRenderer.html#a4b847d111a0527a82c23fa11a5a2720e", null ],
     [ "rebuild_gpu_sorter_beside", "classGaussianSplatRenderer.html#ae5c3e788feef3ad4be628eb1365494b8", null ],
@@ -627,6 +629,7 @@ var classGaussianSplatRenderer =
     [ "teardown_resources_started", "classGaussianSplatRenderer.html#a01e965ecf50f0fc4878665d5e14425a2", null ],
     [ "test_data_state", "classGaussianSplatRenderer.html#ab1bca705a606a9783a17f55cbbec6fae", null ],
     [ "tile_renderer_state", "classGaussianSplatRenderer.html#adee6b97a5813fc9f288e8aabbcb78f5e", null ],
+    [ "unsaved_hlod_edits", "classGaussianSplatRenderer.html#ac60434f253f34cea25b420ee82756e97", null ],
     [ "world_submission_contract_active", "classGaussianSplatRenderer.html#abd07d69c3328248e4d3439511472147d", null ],
     [ "world_submission_has_residency_hint", "classGaussianSplatRenderer.html#acae1a7460c846698fa2570410b72a1dc", null ],
     [ "world_submission_residency_hint", "classGaussianSplatRenderer.html#a92ea623019f237c9a909771c5c775d37", null ]

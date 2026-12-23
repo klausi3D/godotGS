@@ -1,5 +1,8 @@
 var NAVTREEINDEX28 =
 {
+"namespacegs__logger.html":[0,0,40],
+"namespacegs__logger.html#a1094e31ceaae8b4e259947b5bb6ed119":[0,0,40,11],
+"namespacegs__logger.html#a31319b1bfb69d966b3308d74bf65978c":[0,0,40,3],
 "namespacegs__logger.html#a3e4a78c076392018a36a99a6541bbd15":[0,0,40,8],
 "namespacegs__logger.html#a522e7b72899ab431a93681ba6f546076":[0,0,40,7],
 "namespacegs__logger.html#a5c03689bd70ca7bcaf021800181480ed":[0,0,40,2],
@@ -246,8 +249,5 @@ var NAVTREEINDEX28 =
 "namespacegs__world__writer.html#aee077a8a89b465678153f6c98812cdb3a0cf54c36daf17b7cd9938db0de5f62b8":[0,0,58,18,1],
 "namespacegs__world__writer.html#aee077a8a89b465678153f6c98812cdb3aecc316988635a087c91e9999d65b1f46":[0,0,58,18,0],
 "namespacegs__world__writer.html#af2f092b0d82a0132fb9ec7afd85671e6":[0,0,58,16],
-"namespacegs__world__writer.html#af2f092b0d82a0132fb9ec7afd85671e6a09d4d696b4e935115b9313e3c412509a":[0,0,58,16,4],
-"namespacegs__world__writer.html#af2f092b0d82a0132fb9ec7afd85671e6a1c372d13f50af5ca9a935ebc78006e82":[0,0,58,16,3],
-"namespacegs__world__writer.html#af2f092b0d82a0132fb9ec7afd85671e6a4766d063d62e2112da80412f36c3ed07":[0,0,58,16,2],
-"namespacegs__world__writer.html#af2f092b0d82a0132fb9ec7afd85671e6aa5daf7f2ebbba4975d61dab1c40188c7":[0,0,58,16,0]
+"namespacegs__world__writer.html#af2f092b0d82a0132fb9ec7afd85671e6a09d4d696b4e935115b9313e3c412509a":[0,0,58,16,4]
 };

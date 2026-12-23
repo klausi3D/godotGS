@@ -19,6 +19,7 @@ var structGaussianSplatSceneDirector_1_1WorldSubmission =
     [ "scenario", "structGaussianSplatSceneDirector_1_1WorldSubmission.html#a4a8c693443b7ea2c9614db5f1faea3bd", null ],
     [ "scene_effectors_enabled", "structGaussianSplatSceneDirector_1_1WorldSubmission.html#a8577fb5d4914d1e429f372bafc45749b", null ],
     [ "slot_free_callback", "structGaussianSplatSceneDirector_1_1WorldSubmission.html#a7ed0e80936ba3307689b0fb9a0bab7fe", null ],
+    [ "slot_lost_callback", "structGaussianSplatSceneDirector_1_1WorldSubmission.html#ad01a4edc4c8873ad6cdaee9fbf4e671a", null ],
     [ "static_chunks", "structGaussianSplatSceneDirector_1_1WorldSubmission.html#a87ed002c7af70349e77689459f193e34", null ],
     [ "transform", "structGaussianSplatSceneDirector_1_1WorldSubmission.html#a2b1a53a7b20578cb38d92ad99a54eb1c", null ],
     [ "visible", "structGaussianSplatSceneDirector_1_1WorldSubmission.html#a9b04ec6d6db94e2797da7128053ccccf", null ],

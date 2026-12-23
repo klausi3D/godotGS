@@ -123,6 +123,10 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:abe3efd8a0255bfa522f6b0c7ae941847" id="r_abe3efd8a0255bfa522f6b0c7ae941847"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abe3efd8a0255bfa522f6b0c7ae941847">scene_effectors_enabled</a> = false</td></tr>
 <tr class="memitem:ae9e068db7cde412580e801a6fc8b26cd" id="r_ae9e068db7cde412580e801a6fc8b26cd"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae9e068db7cde412580e801a6fc8b26cd">has_merged_levels</a> = true</td></tr>
 <tr class="memitem:a001f28ab5ce3a7c9dd87f1f9392c5888" id="r_a001f28ab5ce3a7c9dd87f1f9392c5888"><td class="memItemLeft" align="right" valign="top">Callable&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a001f28ab5ce3a7c9dd87f1f9392c5888">hlod_demotion_callback</a></td></tr>
+<tr class="memitem:a4fc1dbbe33a7c8f487bca3ad9ccb9745" id="r_a4fc1dbbe33a7c8f487bca3ad9ccb9745"><td class="memItemLeft" align="right" valign="top">Callable&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4fc1dbbe33a7c8f487bca3ad9ccb9745">slot_free_callback</a></td></tr>
+<tr class="memitem:a2714e10a6c4fd1b51b29eee2f88dbb41" id="r_a2714e10a6c4fd1b51b29eee2f88dbb41"><td class="memItemLeft" align="right" valign="top">Callable&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2714e10a6c4fd1b51b29eee2f88dbb41">slot_lost_callback</a></td></tr>
+<tr class="memitem:ac19db914bef536ddab8a651e89c7504d" id="r_ac19db914bef536ddab8a651e89c7504d"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac19db914bef536ddab8a651e89c7504d">hidden_msec</a> = 0</td></tr>
+<tr class="memitem:afd0cc765699dcce089d889ccd787590c" id="r_afd0cc765699dcce089d889ccd787590c"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afd0cc765699dcce089d889ccd787590c">warned_keeps_edits</a> = false</td></tr>
 <tr class="memitem:a4a0042d8e3c7de7474605c168d6e3190" id="r_a4a0042d8e3c7de7474605c168d6e3190"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structGaussianSplatWorldSubmissionRuntimeStateSnapshot.html">GaussianSplatWorldSubmissionRuntimeStateSnapshot</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4a0042d8e3c7de7474605c168d6e3190">renderer_restore_state</a></td></tr>
 <tr class="memitem:a1c742eb467d1ea7e1de23831b67f1992" id="r_a1c742eb467d1ea7e1de23831b67f1992"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1c742eb467d1ea7e1de23831b67f1992">active</a> = false</td></tr>
 </table>
@@ -233,6 +237,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">bool GaussianSplatSceneDirector::WorldSubmissionRecord::has_merged_levels = true</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ac19db914bef536ddab8a651e89c7504d" name="ac19db914bef536ddab8a651e89c7504d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac19db914bef536ddab8a651e89c7504d">&#9670;&#160;</a></span>hidden_msec</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatSceneDirector::WorldSubmissionRecord::hidden_msec = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -393,6 +411,34 @@ Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="a4fc1dbbe33a7c8f487bca3ad9ccb9745" name="a4fc1dbbe33a7c8f487bca3ad9ccb9745"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4fc1dbbe33a7c8f487bca3ad9ccb9745">&#9670;&#160;</a></span>slot_free_callback</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">Callable GaussianSplatSceneDirector::WorldSubmissionRecord::slot_free_callback</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a2714e10a6c4fd1b51b29eee2f88dbb41" name="a2714e10a6c4fd1b51b29eee2f88dbb41"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2714e10a6c4fd1b51b29eee2f88dbb41">&#9670;&#160;</a></span>slot_lost_callback</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">Callable GaussianSplatSceneDirector::WorldSubmissionRecord::slot_lost_callback</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ad1bcbaf405344ed7b8591de473d198b7" name="ad1bcbaf405344ed7b8591de473d198b7"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ad1bcbaf405344ed7b8591de473d198b7">&#9670;&#160;</a></span>static_chunks</h2>
 
@@ -429,6 +475,20 @@ Public Attributes</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">bool GaussianSplatSceneDirector::WorldSubmissionRecord::visible = true</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="afd0cc765699dcce089d889ccd787590c" name="afd0cc765699dcce089d889ccd787590c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afd0cc765699dcce089d889ccd787590c">&#9670;&#160;</a></span>warned_keeps_edits</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatSceneDirector::WorldSubmissionRecord::warned_keeps_edits = false</td>
         </tr>
       </table>
 </div><div class="memdoc">

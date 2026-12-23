@@ -1,5 +1,13 @@
 var NAVTREEINDEX45 =
 {
+"structGaussianSplatting_1_1AnimationChange.html":[1,0,9,24],
+"structGaussianSplatting_1_1AnimationChange.html#a0122b03a599cbb25ec2b38d963fc3e98":[0,0,12,25,2],
+"structGaussianSplatting_1_1AnimationChange.html#a0122b03a599cbb25ec2b38d963fc3e98":[1,0,9,24,2],
+"structGaussianSplatting_1_1AnimationChange.html#a77beb451454eee2fc1c74f4cfa11b4b1":[0,0,12,25,3],
+"structGaussianSplatting_1_1AnimationChange.html#a77beb451454eee2fc1c74f4cfa11b4b1":[1,0,9,24,3],
+"structGaussianSplatting_1_1AnimationChange.html#a79afcc2d62933c1727880a93bc9c6133":[0,0,12,25,1],
+"structGaussianSplatting_1_1AnimationChange.html#a79afcc2d62933c1727880a93bc9c6133":[1,0,9,24,1],
+"structGaussianSplatting_1_1AnimationChange.html#aa3a10d39bf771e96001f2e27f22c99a2":[0,0,12,25,0],
 "structGaussianSplatting_1_1AnimationChange.html#aa3a10d39bf771e96001f2e27f22c99a2":[1,0,9,24,0],
 "structGaussianSplatting_1_1AnimationClip.html":[0,0,12,5],
 "structGaussianSplatting_1_1AnimationClip.html":[1,0,9,4],
@@ -241,13 +249,5 @@ var NAVTREEINDEX45 =
 "structGaussianSplatting_1_1GaussianSplatLODConfig.html#a1c8996e2ef37ae5d2cebe77bcaeccbfb":[1,0,9,13,16],
 "structGaussianSplatting_1_1GaussianSplatLODConfig.html#a1eb8cbc3e9f65cadfe10923c5d38db5d":[0,0,12,14,0],
 "structGaussianSplatting_1_1GaussianSplatLODConfig.html#a1eb8cbc3e9f65cadfe10923c5d38db5d":[1,0,9,13,0],
-"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a2245707d9e41cd25ff924b9f31a70e04":[0,0,12,14,11],
-"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a2245707d9e41cd25ff924b9f31a70e04":[1,0,9,13,11],
-"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a230f9eaeca34a9eba54eea16161ac701":[0,0,12,14,14],
-"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a230f9eaeca34a9eba54eea16161ac701":[1,0,9,13,14],
-"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a26673c71349bfdf7db72ab08ee54b46d":[0,0,12,14,4],
-"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a26673c71349bfdf7db72ab08ee54b46d":[1,0,9,13,4],
-"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a281f3fbff7792360373054644c389895":[0,0,12,14,10],
-"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a281f3fbff7792360373054644c389895":[1,0,9,13,10],
-"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a376bc7301cf9707900de9a219ba862f0":[0,0,12,14,15]
+"structGaussianSplatting_1_1GaussianSplatLODConfig.html#a2245707d9e41cd25ff924b9f31a70e04":[0,0,12,14,11]
 };

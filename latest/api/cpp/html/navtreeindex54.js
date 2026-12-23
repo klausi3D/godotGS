@@ -1,5 +1,13 @@
 var NAVTREEINDEX54 =
 {
+"structGaussianStreamingTypes_1_1BudgetState.html#a2b342be6dfd955f2d2896115908bd728":[1,0,10,7,18],
+"structGaussianStreamingTypes_1_1BudgetState.html#a4b847d54e81d9a0cffaf35c3ae2fdc51":[0,0,14,7,10],
+"structGaussianStreamingTypes_1_1BudgetState.html#a4b847d54e81d9a0cffaf35c3ae2fdc51":[1,0,10,7,10],
+"structGaussianStreamingTypes_1_1BudgetState.html#a52045e855f8c92fdeeb1cfae88facc6a":[0,0,14,7,11],
+"structGaussianStreamingTypes_1_1BudgetState.html#a52045e855f8c92fdeeb1cfae88facc6a":[1,0,10,7,11],
+"structGaussianStreamingTypes_1_1BudgetState.html#a6343ea1f7243d03072802851a3bc4b4e":[0,0,14,7,12],
+"structGaussianStreamingTypes_1_1BudgetState.html#a6343ea1f7243d03072802851a3bc4b4e":[1,0,10,7,12],
+"structGaussianStreamingTypes_1_1BudgetState.html#a6c91ee15b8857aa5fd156c4f1290cf5a":[0,0,14,7,19],
 "structGaussianStreamingTypes_1_1BudgetState.html#a6c91ee15b8857aa5fd156c4f1290cf5a":[1,0,10,7,19],
 "structGaussianStreamingTypes_1_1BudgetState.html#a71ce07f906c04d25cfd31125257344bf":[0,0,14,7,16],
 "structGaussianStreamingTypes_1_1BudgetState.html#a71ce07f906c04d25cfd31125257344bf":[1,0,10,7,16],
@@ -241,13 +249,5 @@ var NAVTREEINDEX54 =
 "structGaussianStreamingTypes_1_1SchedulerState.html#a5223980f89c61e17f3bf20265fc798ec":[1,0,10,8,14],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a5744e2383d8d38732e738b2e7b35f808":[0,0,14,8,58],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a5744e2383d8d38732e738b2e7b35f808":[1,0,10,8,58],
-"structGaussianStreamingTypes_1_1SchedulerState.html#a59589925208a89d4abd2b7da5bbdc042":[0,0,14,8,17],
-"structGaussianStreamingTypes_1_1SchedulerState.html#a59589925208a89d4abd2b7da5bbdc042":[1,0,10,8,17],
-"structGaussianStreamingTypes_1_1SchedulerState.html#a5ebaf81b75e76a401035bb3c23e0139f":[0,0,14,8,30],
-"structGaussianStreamingTypes_1_1SchedulerState.html#a5ebaf81b75e76a401035bb3c23e0139f":[1,0,10,8,30],
-"structGaussianStreamingTypes_1_1SchedulerState.html#a61bedc3a4dd06a8015670ea01e23d5ac":[0,0,14,8,53],
-"structGaussianStreamingTypes_1_1SchedulerState.html#a61bedc3a4dd06a8015670ea01e23d5ac":[1,0,10,8,53],
-"structGaussianStreamingTypes_1_1SchedulerState.html#a65c934f37abd6a5abc80975e96905496":[0,0,14,8,49],
-"structGaussianStreamingTypes_1_1SchedulerState.html#a65c934f37abd6a5abc80975e96905496":[1,0,10,8,49],
-"structGaussianStreamingTypes_1_1SchedulerState.html#a714d81ad6da2dcc14523e8193be8ca43":[0,0,14,8,0]
+"structGaussianStreamingTypes_1_1SchedulerState.html#a59589925208a89d4abd2b7da5bbdc042":[0,0,14,8,17]
 };

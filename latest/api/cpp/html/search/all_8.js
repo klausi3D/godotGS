@@ -1199,7 +1199,7 @@ var searchData=
   ['get_5fworld_1196',['get_world',['../classGaussianSplatWorld3D.html#aff12847a9ad58147a08a95756d600a2f',1,'GaussianSplatWorld3D']]],
   ['get_5fworld_5forigin_1197',['get_world_origin',['../classGaussianSplatSceneDirector.html#af4c37dba8c837438f1bc8d86c1b3ce0a',1,'GaussianSplatSceneDirector']]],
   ['get_5fworld_5forigin_5frevision_1198',['get_world_origin_revision',['../classGaussianSplatSceneDirector.html#a2e9b74259fba3d4f1fd424f088d12586',1,'GaussianSplatSceneDirector']]],
-  ['get_5fworld_5fsubmission_1199',['get_world_submission',['../classGaussianSplatSceneDirector.html#afa3edd948b4f484ab58bcccf7033853b',1,'GaussianSplatSceneDirector']]],
+  ['get_5fworld_5fsubmission_1199',['get_world_submission',['../classGaussianSplatSceneDirector.html#a9c4b5e092cdba5843760940b9d7fe742',1,'GaussianSplatSceneDirector']]],
   ['get_5fworld_5fsubmission_5ffor_5fscenario_1200',['get_world_submission_for_scenario',['../classGaussianSplatSceneDirector.html#a4f8530c78df1fcdefe8dd0a8881e6eaa',1,'GaussianSplatSceneDirector']]],
   ['get_5fworld_5fsubmission_5fhlod_5freason_5ffor_5frenderer_1201',['get_world_submission_hlod_reason_for_renderer',['../classGaussianSplatSceneDirector.html#a48c804276a5627b3290b9bca0d01ae39',1,'GaussianSplatSceneDirector']]],
   ['getpackedcoordinatesystem_1202',['getPackedCoordinateSystem',['../namespacespz.html#a2f7f000f83dc88a677783c003b150085',1,'spz']]],

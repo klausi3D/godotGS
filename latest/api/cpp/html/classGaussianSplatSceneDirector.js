@@ -66,7 +66,7 @@ var classGaussianSplatSceneDirector =
     [ "get_submission_residency_hint_for_renderer", "classGaussianSplatSceneDirector.html#a4f80683e3fa4efb9d6bbfd03a7057eb0", null ],
     [ "get_world_origin", "classGaussianSplatSceneDirector.html#af4c37dba8c837438f1bc8d86c1b3ce0a", null ],
     [ "get_world_origin_revision", "classGaussianSplatSceneDirector.html#a2e9b74259fba3d4f1fd424f088d12586", null ],
-    [ "get_world_submission", "classGaussianSplatSceneDirector.html#afa3edd948b4f484ab58bcccf7033853b", null ],
+    [ "get_world_submission", "classGaussianSplatSceneDirector.html#a9c4b5e092cdba5843760940b9d7fe742", null ],
     [ "get_world_submission_for_scenario", "classGaussianSplatSceneDirector.html#a4f8530c78df1fcdefe8dd0a8881e6eaa", null ],
     [ "get_world_submission_hlod_reason_for_renderer", "classGaussianSplatSceneDirector.html#a48c804276a5627b3290b9bca0d01ae39", null ],
     [ "has_hlod_world_submission", "classGaussianSplatSceneDirector.html#abbfc402e3617303c6c9008818c0ee0b2", null ],

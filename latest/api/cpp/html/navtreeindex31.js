@@ -1,5 +1,8 @@
 var NAVTREEINDEX31 =
 {
+"streaming__lod__policy_8cpp.html":[2,0,0,0,3,110],
+"streaming__pool__growth__policy_8h.html":[2,0,0,0,3,111],
+"streaming__pool__growth__policy_8h_source.html":[2,0,0,0,3,111],
 "streaming__quantization_8cpp.html":[2,0,0,0,3,112],
 "streaming__quantization_8h.html":[2,0,0,0,3,113],
 "streaming__quantization_8h_source.html":[2,0,0,0,3,113],
@@ -246,8 +249,5 @@ var NAVTREEINDEX31 =
 "structDependencyNode.html#abaf17a428732b4a7c521b52021a1f7c0":[1,0,78,1],
 "structDependencyNode.html#ae42bd0a59951b4b076dd55a6812acaed":[1,0,78,5],
 "structDependencyNode.html#aefdd380ea93bcabdec549c2ecbefd63a":[1,0,78,2],
-"structDeviceContext.html":[1,0,79],
-"structDeviceContext.html#a690aab610069b1bd7c7527acbe71b65a":[1,0,79,1],
-"structDeviceContext.html#a906a7a6ee92b05ba02d72028cfe07910":[1,0,79,0],
-"structDeviceContext.html#aa8668940ea548345003bc4e4def4c153":[1,0,79,2]
+"structDeviceContext.html":[1,0,79]
 };

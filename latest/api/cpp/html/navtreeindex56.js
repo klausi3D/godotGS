@@ -1,5 +1,13 @@
 var NAVTREEINDEX56 =
 {
+"structHlodFallback.html":[1,0,158],
+"structHlodFallback.html#a137c9f1788a708c3b80fedb95e3204e7":[1,0,158,1],
+"structHlodFallback.html#a5303a3c0b712e5e7b24a2c3cf2c0fa4f":[1,0,158,2],
+"structHlodFallback.html#af402cac2a513ed3b5368f0a6fceb6336":[1,0,158,0],
+"structHlodLevelRecordStatsGPU.html":[1,0,159],
+"structHlodLevelRecordStatsGPU.html#a5a01c1dffc1004b2a526351bad2c92c0":[1,0,159,1],
+"structHlodLevelRecordStatsGPU.html#a9290f8912dda5b87b0d772f059fa1424":[1,0,159,0],
+"structHlodNodeStreamer_1_1Buffers.html":[1,0,160,1],
 "structHlodNodeStreamer_1_1Buffers.html#a039e288d22272e0817c48d0a7a8bab71":[1,0,160,1,4],
 "structHlodNodeStreamer_1_1Buffers.html#a0e59dc1ad4a3c8bd7f84dbc4faa6376e":[1,0,160,1,2],
 "structHlodNodeStreamer_1_1Buffers.html#a4067f22458f19b15205b7c83db3dff4c":[1,0,160,1,3],
@@ -241,13 +249,5 @@ var NAVTREEINDEX56 =
 "structNodeResidency_1_1Config.html#a1c01e4d40f43a3007a7b66f776392bc1":[1,0,196,1,0],
 "structNodeResidency_1_1Config.html#a36b3eb0b91517fd3d3a5a4317374317b":[1,0,196,1,12],
 "structNodeResidency_1_1Config.html#a49231c10786bace3490d885ff32d5470":[1,0,196,1,5],
-"structNodeResidency_1_1Config.html#a50b93f3dba6192171861f7244bc75c44":[1,0,196,1,3],
-"structNodeResidency_1_1Config.html#a7c0846d6aaca8ac24d059cfd5a3cc8d0":[1,0,196,1,8],
-"structNodeResidency_1_1Config.html#a80af57ed451dde2289b160bf2a7384a2":[1,0,196,1,6],
-"structNodeResidency_1_1Config.html#a87db01bc67176bc038e51447bb2ae50f":[1,0,196,1,9],
-"structNodeResidency_1_1Config.html#a90b8bb7a97cb5f072c13a3a244fb25f0":[1,0,196,1,11],
-"structNodeResidency_1_1Config.html#aa768b91f34a497afa05f5cc18098e531":[1,0,196,1,4],
-"structNodeResidency_1_1Config.html#aa8972421c6f173df8216e8b415b2a02c":[1,0,196,1,1],
-"structNodeResidency_1_1Config.html#aba2fff829ba370981e55a8838526990b":[1,0,196,1,2],
-"structNodeResidency_1_1Config.html#ad49608ed99bb80424a363ec3816c4ef8":[1,0,196,1,10]
+"structNodeResidency_1_1Config.html#a50b93f3dba6192171861f7244bc75c44":[1,0,196,1,3]
 };

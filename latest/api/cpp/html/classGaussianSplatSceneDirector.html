@@ -192,7 +192,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a557bbb32e424f3789ec688ec11a3f85a" id="r_a557bbb32e424f3789ec688ec11a3f85a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a557bbb32e424f3789ec688ec11a3f85a">release_all_worlds</a> ()</td></tr>
 <tr class="memitem:a3e9fdfc7442ce4030c1a1cccb4c0c30a" id="r_a3e9fdfc7442ce4030c1a1cccb4c0c30a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3e9fdfc7442ce4030c1a1cccb4c0c30a">try_prune_world_if_unused</a> (const RID &amp;p_scenario)</td></tr>
 <tr class="memitem:a4b7090929d5e91ba7af2d6dcb3fb3d48" id="r_a4b7090929d5e91ba7af2d6dcb3fb3d48"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4b7090929d5e91ba7af2d6dcb3fb3d48">has_shared_world_for_scenario</a> (const RID &amp;p_scenario) const</td></tr>
-<tr class="memitem:afa3edd948b4f484ab58bcccf7033853b" id="r_afa3edd948b4f484ab58bcccf7033853b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afa3edd948b4f484ab58bcccf7033853b">get_world_submission</a> (ObjectID p_owner_id, <a class="el" href="structGaussianSplatSceneDirector_1_1WorldSubmission.html">WorldSubmission</a> *r_submission) const</td></tr>
+<tr class="memitem:a9c4b5e092cdba5843760940b9d7fe742" id="r_a9c4b5e092cdba5843760940b9d7fe742"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9c4b5e092cdba5843760940b9d7fe742">get_world_submission</a> (ObjectID p_owner_id, <a class="el" href="structGaussianSplatSceneDirector_1_1WorldSubmission.html">WorldSubmission</a> *r_submission=nullptr) const</td></tr>
 <tr class="memitem:a4f8530c78df1fcdefe8dd0a8881e6eaa" id="r_a4f8530c78df1fcdefe8dd0a8881e6eaa"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4f8530c78df1fcdefe8dd0a8881e6eaa">get_world_submission_for_scenario</a> (const RID &amp;p_scenario, <a class="el" href="structGaussianSplatSceneDirector_1_1WorldSubmission.html">WorldSubmission</a> *r_submission) const</td></tr>
 <tr class="memitem:abbfc402e3617303c6c9008818c0ee0b2" id="r_abbfc402e3617303c6c9008818c0ee0b2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abbfc402e3617303c6c9008818c0ee0b2">has_hlod_world_submission</a> (const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, uint64_t p_owner) const</td></tr>
 <tr class="memitem:a3574afbefc62843c290317011ffc3ed2" id="r_a3574afbefc62843c290317011ffc3ed2"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3574afbefc62843c290317011ffc3ed2">request_hlod_auto_route_demotion</a> (const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, uint64_t p_owner, const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_refused_snapshot, const String &amp;p_cause)</td></tr>
@@ -1122,8 +1122,8 @@ Static Protected Member Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="afa3edd948b4f484ab58bcccf7033853b" name="afa3edd948b4f484ab58bcccf7033853b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#afa3edd948b4f484ab58bcccf7033853b">&#9670;&#160;</a></span>get_world_submission()</h2>
+<a id="a9c4b5e092cdba5843760940b9d7fe742" name="a9c4b5e092cdba5843760940b9d7fe742"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9c4b5e092cdba5843760940b9d7fe742">&#9670;&#160;</a></span>get_world_submission()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1136,7 +1136,7 @@ Static Protected Member Functions</h2></td></tr>
         <tr>
           <td class="paramkey"></td>
           <td></td>
-          <td class="paramtype"><a class="el" href="structGaussianSplatSceneDirector_1_1WorldSubmission.html">WorldSubmission</a> *</td>          <td class="paramname"><span class="paramname"><em>r_submission</em></span>&#160;) const</td>
+          <td class="paramtype"><a class="el" href="structGaussianSplatSceneDirector_1_1WorldSubmission.html">WorldSubmission</a> *</td>          <td class="paramname"><span class="paramname"><em>r_submission</em></span><span class="paramdefsep"> = </span><span class="paramdefval">nullptr</span>&#160;) const</td>
         </tr>
       </table>
 </div><div class="memdoc">
