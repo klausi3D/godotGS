@@ -40,7 +40,8 @@
         "Streamed HLOD Resize Views",
         "Moving Nodes On HLOD Route",
         "Animated Splat Regions",
-        "Splats Follow Physics Interpolation"
+        "Splats Follow Physics Interpolation",
+        "Wind Pushes Splats Into View"
       ],
       "godot_args": [],
       "fail_on_skip": true,
@@ -70,7 +71,8 @@
         "Streamed HLOD Live Output",
         "Moving Nodes On HLOD Route",
         "Animated Splat Regions",
-        "Splats Follow Physics Interpolation"
+        "Splats Follow Physics Interpolation",
+        "Wind Pushes Splats Into View"
       ],
       "godot_args": [],
       "gd_timeout": 420,

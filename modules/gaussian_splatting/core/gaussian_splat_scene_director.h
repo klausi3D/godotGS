@@ -469,6 +469,10 @@ public:
             bool p_empty_world_row = false) const;
     double test_deformation_visibility_margin_for_scenario(const RID &p_scenario,
             const gs::settings::GSWindSettings &p_wind) const;
+    // Test-only: the same margin computed from all rows, leaving the cache as it was; and the rows built for it so far.
+    double test_uncached_deformation_visibility_margin_for_scenario(const RID &p_scenario,
+            const gs::settings::GSWindSettings &p_wind) const;
+    uint64_t test_deformation_margin_rows_built_for_scenario(const RID &p_scenario) const;
     // Test-only: the renderer contract SubmissionStore::build_contract builds for this submission against a renderer whose
     // max_splats is `p_renderer_max_splats` (the clamp to the data count and the pre-clamp view cap, PR1b).
     static GaussianSplatWorldSubmissionContract test_build_world_contract(const WorldSubmission &p_submission,
