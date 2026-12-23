@@ -2965,25 +2965,31 @@ class BaselineQaJobScopeTests(unittest.TestCase):
             with self.subTest(lane_set=lane_set), self.assertRaises(ValueError):
                 self.runner._select_lane_set(without, lane_set)
 
-    def _decide(self, event, files, *, api_error=False):
+    def _decide(self, event, files, *, api_error=False, draft=False):
         """Run the `changes` job's own JavaScript against a stubbed GitHub API."""
         step = next(s for s in self.jobs["changes"]["steps"] if s.get("id") == "decide")
+        pull_request = {"number": 1, "labels": []}
+        if draft != "absent":
+            pull_request["draft"] = draft
         harness = (
-            "const outputs = {};\n"
+            "const outputs = {}, summary = [];\n"
             "const core = {info(){}, warning(){}, setOutput(k, v){outputs[k] = v;},\n"
-            "  summary: {addHeading(){return this;}, addList(){return this;}, async write(){}}};\n"
+            "  summary: {addHeading(){return this;}, addList(items){summary.push(...items); return this;}, async write(){}}};\n"
             f"const files = {json.dumps(files)}, apiError = {json.dumps(api_error)};\n"
-            "const github = {rest: {pulls: {listFiles: 0}},\n"
+            "const github = {rest: {pulls: {listFiles: 0}, repos: {async compareCommitsWithBasehead(){\n"
+            "    if (apiError) throw new Error('stub'); return {data: {files}}; }}},\n"
             "  async paginate(){ if (apiError) throw new Error('stub'); return files; }};\n"
             f"const context = {{eventName: {json.dumps(event)}, repo: {{owner: 'o', repo: 'r'}},\n"
-            "  payload: {pull_request: {number: 1, labels: []}}};\n"
-            "(async () => {\n" + step["with"]["script"] + "\n})().then(() => console.log(JSON.stringify(outputs)));\n"
+            f"  payload: {{pull_request: {json.dumps(pull_request)}, merge_group: {{head_ref: ''}}, inputs: {{}}}}}};\n"
+            "(async () => {\n" + step["with"]["script"] + "\n})().then(() => console.log(JSON.stringify({outputs, summary})));\n"
         )
         import subprocess
 
         proc = subprocess.run([shutil.which("node"), "-"], input=harness, capture_output=True, text=True, timeout=60)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        return {key: value == "true" for key, value in json.loads(proc.stdout).items() if key != "reason"}
+        result = json.loads(proc.stdout)
+        self.reason, self.summary = result["outputs"].pop("reason"), result["summary"]
+        return {key: value == "true" for key, value in result["outputs"].items()}
 
     @unittest.skipUnless(shutil.which("node"), "executing the changes job's script requires node")
     def test_path_filter_decisions(self):
@@ -3015,6 +3021,39 @@ class BaselineQaJobScopeTests(unittest.TestCase):
         for event, kwargs in (("schedule", {}), ("pull_request", {"api_error": True})):
             with self.subTest(event=event, **kwargs):
                 self.assertTrue(all(self._decide(event, [], **kwargs).values()), "must fail open")
+
+    @unittest.skipUnless(shutil.which("node"), "executing the changes job's script requires node")
+    def test_a_draft_pr_starts_no_gpu_job_and_says_so(self):
+        renderer = [{"filename": "modules/gaussian_splatting/renderer/tile_renderer.cpp"}]
+        self.assertEqual(
+            self._decide("pull_request", renderer, draft=True),
+            {"run_code": True, "run_gpu": False, "run_harness": False, "run_evidence": False,
+             "run_streaming_heavy": False},
+        )
+        self.assertIn("GPU CI: not run, draft PR", self.summary)
+        self.assertIn("draft-pr-no-gpu", self.reason)
+        # The draft state comes from the event, so a failed file list does not hide it.
+        self.assertFalse(self._decide("pull_request", [], draft=True, api_error=True)["run_gpu"])
+        # Counter-check: the same diff runs everything unless the event says draft: true.
+        for draft in (False, None, "absent"):
+            with self.subTest(draft=draft):
+                self.assertTrue(all(self._decide("pull_request", renderer, draft=draft).values()))
+                self.assertIn("GPU CI: runs", self.summary)
+        # Other events never look at a draft flag.
+        for event in ("schedule", "workflow_dispatch", "merge_group"):
+            with self.subTest(event=event):
+                self.assertTrue(self._decide(event, renderer, draft=True)["run_gpu"])
+                self.assertIn("GPU CI: runs", self.summary)
+        self.assertTrue(all(self._decide("schedule", [], draft=True).values()))
+        self.assertFalse(self._decide("pull_request", [{"filename": "docs/index.md"}])["run_gpu"])
+        self.assertIn("GPU CI: not run, no change that it executes", self.summary)
+
+    def test_marking_a_pr_ready_starts_the_full_run(self):
+        triggers = self.workflow.get("on", self.workflow.get(True))
+        self.assertEqual(set(triggers["pull_request"]["types"]),
+                         {"opened", "synchronize", "reopened", "ready_for_review"})
+        self.assertIsNone(re.search(r"\bdraft\b", self.jobs["gpu-tests"]["if"]),
+                          "the decision belongs in the changes job, where it is reported")
 
     def test_the_gpu_job_runs_no_hosted_only_script(self):
         """Every tests/ script the filter keeps off the GPU runner is unused there."""

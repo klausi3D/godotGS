@@ -273,6 +273,7 @@ master push, 26-90 min PR wall time.
 | The evidence collector's own QA scene run, on PRs | the `gpu-tests` step "Run QA scene suite" (same scenes and binary, plus the baseline comparison); the collector's run stays nightly and on dispatch, and a PR's `summary.json` says `qa_preparation_status: SKIPPED` |
 | Repeats 2 and 3 of the evidence collector's runtime scripts, on PRs | one repeat on PRs, three nightly (`runtime_loops` in `summary.json`) |
 | `gpu-tests` on PRs that change only guards, Python unit tests or `run_module_tests.py` | `agentic-pr-gate` and `cpu-tests`, which run those files; `gpu-tests` executes none of them |
+| `gpu-tests` on draft PRs | `gpu-tests` when the PR is marked ready for review (`ready_for_review` starts the full run). `beyond_vram_flythrough.yml` and `gs_game_1.yml` accept a Baseline QA run only if its GPU job succeeded, so a draft's green run is no GPU evidence |
 | Production Gates `module-validation`: pipeline smoke (`--category pipeline`) | `cpu-tests` (`--categories ply,pipeline,runtime`) |
 | Production Gates `module-validation`: headless-ci runtime profile | `cpu-tests` (same command, own report artifact `runtime-validation-report-headless-ci`) |
 | Production Gates `module-validation`: streaming-gpu-ci | `baseline_qa.yml` `gpu-tests`; the two slow scenarios (Resident HLOD Main View, GPU Streaming Stress) only on PRs touching streaming/HLOD/renderer paths, always nightly and in `release_ci_runtime.yml` |

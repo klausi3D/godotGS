@@ -12,7 +12,8 @@ name: Baseline QA Automation
 #                                 jobs side by side: `bakes` runs the out-of-core bake
 #                                 lanes, `rest` everything else. This is the only place
 #                                 the doctest lanes run; the GPU job does not repeat them.
-#     gpu-tests  (self-hosted gpu) the ONLY self-hosted job of a PR. Builds once from
+#     gpu-tests  (self-hosted gpu) the ONLY self-hosted job of a PR; not for draft PRs,
+#                                 it starts when the PR is marked ready. Builds once from
 #                                 the runner's persistent scons cache (no artifact
 #                                 round trip; -O2 with DEV_ENABLED), then the GPU
 #                                 sorting / render-thread
@@ -40,6 +41,9 @@ name: Baseline QA Automation
 on:
   pull_request:
     branches: [ master, develop ]
+    # ready_for_review: a draft PR gets no GPU job (`changes` decides), so marking it
+    # ready has to start the full run.
+    types: [ opened, synchronize, reopened, ready_for_review ]
   merge_group:
     types: [checks_requested]
   schedule:
@@ -141,6 +145,7 @@ jobs:
             // Everything runs unless a PR / merge-queue diff proves otherwise.
             let runCode = true;
             let runGpu = true;
+            let gpuState = "runs";
             let runHarness = true;
             let runEvidence = true;
             let runStreamingHeavy = true;
@@ -301,6 +306,14 @@ jobs:
 
               // No build means no GPU sub-lane either.
               if (!runCode) runGpu = false;
+              if (!runGpu) gpuState = "not run, no change that it executes";
+              // A draft cannot be merged, so it does not occupy the GPU runner. Only an
+              // explicit `true` counts: an unknown draft state runs the job.
+              if (runGpu && eventName === "pull_request" && context.payload.pull_request.draft === true) {
+                runGpu = false;
+                gpuState = "not run, draft PR";
+                reason = `${reason}+draft-pr-no-gpu`;
+              }
               if (!runGpu) {
                 runHarness = false;
                 runEvidence = false;
@@ -321,7 +334,7 @@ jobs:
               .addList([
                 `reason: ${reason}`,
                 `build + CPU lanes: ${runCode}`,
-                `GPU job: ${runGpu}`,
+                `GPU CI: ${gpuState}`,
                 `GPU harness + visual gate: ${runHarness}`,
                 `production evidence collector: ${runEvidence}`,
                 `slow streaming scenarios (Resident HLOD Main View, GPU Streaming Stress): ${runStreamingHeavy}`,

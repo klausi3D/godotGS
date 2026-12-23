@@ -43,7 +43,8 @@ workflow inventory and the runner trust policy.
   once per PR in `agentic-pr-gate` (path-gated self-tests via `--guard-self-tests auto`) and
   in full nightly in `baseline_qa.yml`. Since 2026-12-23 `gpu-tests` also drops work that
   another step of the same commit does (module doctest lanes, second QA scene run, repeats
-  2-3 of the evidence scripts on PRs). Layout and coverage moves: `README.md` ("CI layout");
+  2-3 of the evidence scripts on PRs) and does not run for draft PRs; `ready_for_review`
+  starts it. Layout and coverage moves: `README.md` ("CI layout");
   details and retirement path: `docs/governance/review-policy.md`.
 
 ## Process rules
