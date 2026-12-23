@@ -968,7 +968,8 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] the export preflight names every w
 	}
 }
 
-// The editor imports a batch as one group task of the worker pool. Both tasks enter the importer before either goes on.
+// The editor imports a batch as one group task of the worker pool. Both tasks enter the importer before either goes on:
+// each waits for the other, and a wait that runs out fails the case.
 struct ParallelImport {
 	String source[2], output[2];
 	Error error[2] = { FAILED, FAILED };
@@ -976,7 +977,7 @@ struct ParallelImport {
 	bool overlapped[2] = {};
 	void run(uint32_t p_index, void *) {
 		entered.fetch_add(1);
-		const uint64_t until = OS::get_singleton()->get_ticks_usec() + 20000000;
+		const uint64_t until = OS::get_singleton()->get_ticks_usec() + 60000000;
 		while (entered.load() < 2 && OS::get_singleton()->get_ticks_usec() < until) {
 			OS::get_singleton()->delay_usec(100);
 		}
@@ -1000,7 +1001,9 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] two paged V4 imports in parallel d
 		DirAccess::remove_absolute(job.output[i]);
 	}
 	CHECK(ResourceImporterGSplatWorld::paged_staging_dir_for_test(job.output[0]) != ResourceImporterGSplatWorld::paged_staging_dir_for_test(job.output[1]));
-	const WorkerThreadPool::GroupID group = WorkerThreadPool::get_singleton()->add_template_group_task(&job, &ParallelImport::run, (void *)nullptr, 2, 2);
+	// High priority. The pool runs low priority tasks on at most 0.3 of its threads, which is one on a machine with four cores:
+	// the second import then starts only after the first has ended, however long the first one waits for it.
+	const WorkerThreadPool::GroupID group = WorkerThreadPool::get_singleton()->add_template_group_task(&job, &ParallelImport::run, (void *)nullptr, 2, 2, true);
 	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group);
 	CHECK_MESSAGE((job.overlapped[0] && job.overlapped[1]), "the imports did not run in parallel");
 	for (int i = 0; i < 2; ++i) {
