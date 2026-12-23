@@ -11,6 +11,7 @@
 #define GAUSSIAN_SPLAT_NODE_3D_H
 
 #include "scene/3d/node_3d.h"
+#include "gaussian_splat_drawn_pose.h"
 #include "gaussian_splat_render_instance.h"
 #include "../resources/gaussian_splat_region_override.h"
 #include "../core/gaussian_splat_asset.h"
@@ -242,10 +243,7 @@ private:
     // Bounds and visibility
     AABB local_aabb;
     AABB world_aabb;
-    // Where the object is drawn. With physics interpolation SceneTreeFTI decides that once per frame, between two ticks;
-    // without it, it follows get_global_transform(). Read it through _get_drawn_transform().
-    Transform3D drawn_transform;
-    bool drawn_with_interpolation = false; // Whether interpolation was on when drawn_transform was set.
+    GaussianSplatDrawnPose drawn_pose; // Read it through _get_drawn_transform().
     bool bounds_dirty = true;
 
     // Rendering resources

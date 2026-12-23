@@ -324,6 +324,7 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             // One-route PR-8: the HLOD route places the world by this node's transform, so it follows every change
             // (NOTIFICATION_TRANSFORM_CHANGED below).
             set_notify_transform(true);
+            drawn_pose.set(get_global_transform());
             // PR-11a-3c3 review K-M2: an admission decided at the first RenderingDevice frame (after the submission) updates
             // the editor's configuration warning; only the editor shows them.
             if (Engine::get_singleton()->is_editor_hint()) { set_process_internal(true); }
@@ -490,6 +491,9 @@ void GaussianSplatWorld3D::_notification(int p_what) {
             _on_global_transform_changed();
         } break;
         case NOTIFICATION_VISIBILITY_CHANGED: {
+            if (SceneTree::is_fti_enabled() && is_inside_world() && is_visible_in_tree()) {
+                _push_drawn_transform(get_global_transform()); // Hidden nodes get no interpolated poses.
+            }
             _update_render_instance();
             // #1719: the render instance alone does not hide the world: the renderer it shares with visible node instances
             // still draws. The HLOD route reads the world's own flag from its submission. Updated in place, like
@@ -1111,6 +1115,7 @@ void GaussianSplatWorld3D::_check_hlod_auto_tree_source() {
 }
 
 void GaussianSplatWorld3D::_on_frame_pre_draw() {
+    if (drawn_pose.outdated()) { _push_drawn_transform(get_global_transform()); }
     _check_hlod_auto_tree_source();
     _update_deformation_visibility_margin();
 }
@@ -1227,7 +1232,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             }
         }
     }
-    const Transform3D world_transform = get_global_transform();
+    const Transform3D world_transform = get_global_transform(); // The route follows the node's own pose, never one between two ticks.
     bool rigid_transform = gs_hlod_world_placement::transform_supported(world_transform);
 #ifdef TESTS_ENABLED
     // PR-8 base-behaviour switch (route-neutral red proof): the pre-PR-8 predicate, identity only. A placed world then
@@ -1263,7 +1268,7 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
     route_inputs.resident_payload = route_world->has_resident_gaussian_data();
     route_inputs.paged = route_world->has_hlod_paged_source();
     route_inputs.rigid_transform = rigid_transform;
-    submission.transform = world_transform;
+    submission.transform = _get_drawn_transform();
     route_inputs.route_policy_streaming = route_policy_streaming;
     route_inputs.domain_refusal = _hlod_auto_route_refusal();
     route_inputs.demoted = !hlod_auto_route_demoted_cause.is_empty();
@@ -1401,7 +1406,7 @@ Transform3D GaussianSplatWorld3D::_render_instance_transform() const {
     // PR-8 review (Codex P2 on #1579): only the HLOD route places the world by this node's transform. Every other route
     // draws the payload at its authored world-space positions, so its culling bounds stay there: placing them by the node
     // would let RendererSceneCull cull splats the camera sees.
-    return hlod_world_placed && is_inside_tree() ? get_global_transform() : Transform3D();
+    return hlod_world_placed && is_inside_tree() ? _get_drawn_transform() : Transform3D();
 }
 
 void GaussianSplatWorld3D::_refresh_render_instance_placement() {
@@ -1424,20 +1429,43 @@ void GaussianSplatWorld3D::_on_global_transform_changed() {
     if (!is_inside_tree()) {
         return;
     }
+    if (was_world_submission_active && world.is_valid() && GaussianSplatSceneDirector::get_singleton() &&
+            gs_hlod_world_placement::transform_supported(get_global_transform()) != submitted_transform_supported) {
+        // The route decision changes (a placeable transform became non-rigid, or the reverse): submit again, which
+        // captures a snapshot or refuses with hlod_world_transform_unsupported (counted), and moves the bounds.
+        _resubmit_world_submission_if_registered();
+    }
+    if (!SceneTree::is_fti_enabled()) { _push_drawn_transform(get_global_transform()); }
+    // Otherwise this was a tick's pose, and fti_update_servers_xform() delivers the one to draw.
+}
+
+// The pose of the world's row, its bounds and its margin. Not the ray query: it uses the tick's pose, as for splat objects.
+// Between the rigid poses of two ticks there can be one that the route cannot place (a chain of scaled parents): then the
+// world stays at its own pose, rather than change its route in the middle of a movement.
+Transform3D GaussianSplatWorld3D::_get_drawn_transform() const {
+    const Transform3D drawn = drawn_pose.get(this);
+    return gs_hlod_world_placement::transform_supported(drawn) ? drawn : get_global_transform();
+}
+
+void GaussianSplatWorld3D::_push_drawn_transform(const Transform3D &p_transform) {
+    drawn_pose.set(p_transform);
+    if (!is_inside_tree()) {
+        return;
+    }
     GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
-    if (was_world_submission_active && world.is_valid() && director) {
-        const Transform3D transform = get_global_transform();
-        const bool supported = gs_hlod_world_placement::transform_supported(transform);
-        if (supported != submitted_transform_supported) {
-            // The route decision changes (a placeable transform became non-rigid, or the reverse): submit again, which
-            // captures a snapshot or refuses with hlod_world_transform_unsupported (counted), and moves the bounds.
-            _resubmit_world_submission_if_registered();
-        } else if (hlod_world_placed && !director->update_world_submission_transform(get_instance_id(), transform)) {
-            _resubmit_world_submission_if_registered();
-        }
+    if (was_world_submission_active && world.is_valid() && director && hlod_world_placed &&
+            !director->update_world_submission_transform(get_instance_id(), _get_drawn_transform())) {
+        _resubmit_world_submission_if_registered();
     }
     // The bounds follow the node only while the HLOD route places the world (_render_instance_transform()).
     _refresh_render_instance_placement();
+}
+
+// SceneTreeFTI calls this in every frame in which the node or an ancestor moves, once more when it comes to rest, and
+// after a reset (teleport).
+void GaussianSplatWorld3D::fti_update_servers_xform() {
+    Node3D::fti_update_servers_xform();
+    _push_drawn_transform(_get_cached_global_transform_interpolated());
 }
 
 void GaussianSplatWorld3D::_unregister_shared_renderer() {
