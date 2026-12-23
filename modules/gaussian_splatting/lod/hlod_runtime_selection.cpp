@@ -93,6 +93,33 @@ void CutHistory::invalidate_refinement() {
 	diagnostics.fill(0);
 }
 
+double refinement_error_pixels(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, uint32_t p_node) {
+	const auto &n = p_data.nodes[p_node];
+	double distance = 1.0; // One-route PR-9: an orthographic view's pixels per metre do not depend on the distance.
+	if (!p_request.orthographic) {
+		const double dx = double(n.bounds_center.x) - p_request.camera.x;
+		const double dy = double(n.bounds_center.y) - p_request.camera.y;
+		const double dz = double(n.bounds_center.z) - p_request.camera.z;
+		distance = MAX(std::sqrt(dx * dx + dy * dy + dz * dz) - double(n.topology.radius), 1.0e-6);
+	}
+	const double error = double(n.topology.geometric_error) * p_request.focal_pixels / distance;
+	if (!(p_request.resolvable_pixels > 0.0) || n.topology.child_count == 0 || n.topology.first_child >= uint32_t(p_data.nodes.size()) ||
+			n.topology.child_count > uint32_t(p_data.nodes.size()) - n.topology.first_child) {
+		return error;
+	}
+	// footprint is the sum of 36 x s1 x s2 over the payload, so its mean is the squared 3-sigma diameter. The largest child
+	// decides: a node is refined while any child still has splats the view can resolve.
+	double area = -1.0;
+	for (uint32_t i = 0; i < n.topology.child_count; ++i) {
+		const auto &child = p_data.nodes[n.topology.first_child + i];
+		if (child.topology.payload_count == 0) { continue; }
+		// A displaced copy (wind) inflates the footprint for the record estimate only; the splats do not grow.
+		area = MAX(area, child.footprint / (child.footprint_inflation * double(child.topology.payload_count)));
+	}
+	if (area < 0.0) { return error; }
+	return MIN(error, p_request.tau_pixels * (std::sqrt(area) * p_request.focal_pixels / distance) / p_request.resolvable_pixels);
+}
+
 uint64_t CutHistory::workspace_bytes(uint32_t p_nodes) {
 	uint64_t bytes = 0, one = 0;
 	if (!allocation_bytes(p_nodes, sizeof(Candidate), one)) { return 0; } bytes += one;
@@ -154,6 +181,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 	if (count == 0 || count > capacity || p_request.node_budget == 0 || p_request.node_budget > capacity ||
 			!p_request.camera.is_finite() || !std::isfinite(p_request.focal_pixels) || p_request.focal_pixels <= 0 ||
 			!std::isfinite(p_request.tau_pixels) || p_request.tau_pixels <= 0 ||
+			!std::isfinite(p_request.resolvable_pixels) || p_request.resolvable_pixels < 0 ||
 			!std::isfinite(p_request.record_budget) || p_request.record_budget < 0 ||
 			!std::isfinite(p_request.tile_area) || p_request.tile_area <= 0 ||
 			(p_request.resident && p_request.resident_count != count) ||
@@ -218,13 +246,7 @@ CutHistory::Result CutHistory::select_cut(const GaussianSplatHlodRuntimeData &p_
 		const double dz = double(n.bounds_center.z) - p_request.camera.z;
 		return MAX(std::sqrt(dx * dx + dy * dy + dz * dz) - double(n.topology.radius), 1.0e-6);
 	};
-	auto error = [&](uint32_t p_node) {
-		if (p_request.orthographic) {
-			// One-route PR-9: an orthographic view's pixels per metre do not depend on the distance.
-			return double(p_data.nodes[p_node].topology.geometric_error) * p_request.focal_pixels;
-		}
-		return double(p_data.nodes[p_node].topology.geometric_error) * p_request.focal_pixels / distance(p_node);
-	};
+	auto error = [&](uint32_t p_node) { return refinement_error_pixels(p_data, p_request, p_node); };
 	auto cost = [&](uint32_t p_node) {
 		const auto &n = p_data.nodes[p_node];
 		if (p_request.orthographic) {

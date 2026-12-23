@@ -2410,4 +2410,188 @@ TEST_CASE("[GaussianSplatting][HLOD] orthographic cut: error from pixels per met
 	}
 	CHECK(distinct >= 3);
 }
+
+// #1450: the resolution limit (CutRequest::resolvable_pixels). tree() at 10 m: interior splats 0.6 m wide (3 sigma
+// diameter), leaf splats 0.3 m. Geometric errors are 4 and 2 m, so without the limit every focal length here takes the leaves.
+static void sized_tree(GaussianSplatHlodRuntimeData &r_data) {
+	tree(r_data);
+	for (int i = 0; i < 7; ++i) {
+		const double d = i < 3 ? 0.6 : 0.3;
+		r_data.nodes.write[i].footprint = d * d * double(r_data.nodes[i].topology.payload_count);
+	}
+}
+static double focal_for_leaf_pixels(double p_pixels) { return p_pixels * 10.0 / 0.3; }
+TEST_CASE("[GaussianSplatting][HLOD] the cut does not refine into splats below the resolution limit, and takes them above it (#1450)") {
+	using namespace gs_hlod_runtime;
+	GaussianSplatHlodRuntimeData data;
+	sized_tree(data);
+	auto cut_size = [&](double p_leaf_pixels, double p_limit, bool p_crossfade = false) -> uint32_t {
+		CutHistory history;
+		if (!history.reserve(7)) { return 0; }
+		auto r = request();
+		r.resolvable_pixels = p_limit;
+		r.crossfade = p_crossfade;
+		r.focal_pixels = focal_for_leaf_pixels(p_leaf_pixels);
+		const auto cut = history.select(data, r);
+		return cut.status == CutHistory::COMPLETE && cut.fade_pairs == 0 ? cut.selected_count : 0;
+	};
+	const double limit = kResolvableSplatPixels;
+	for (const bool crossfade : { false, true }) {
+		CHECK(cut_size(0.9 * limit, 0.0, crossfade) == 4); // Without the limit: the leaves.
+		CHECK(cut_size(0.9 * limit, limit, crossfade) == 2); // Leaf splats below it: the interiors, 1.8 limits wide.
+		CHECK(cut_size(0.45 * limit, limit, crossfade) == 1); // Interior splats below it too: the root.
+		CHECK(cut_size(1.3 * limit, limit, crossfade) == 4); // Above the band: the leaves.
+	}
+	// The largest child decides: one child the view can resolve is enough. Interior 2 (leaves 5, 6) keeps its own level.
+	data.nodes.write[4].footprint *= 4.0;
+	CHECK(cut_size(0.9 * limit, limit) == 3);
+	data.nodes.write[4].footprint /= 4.0;
+	// Children without a payload say nothing about a splat size: the geometric error alone decides.
+	for (int i = 3; i < 7; ++i) { data.nodes.write[i].topology.payload_count = 0; }
+	CHECK(cut_size(0.9 * limit, limit) == 4);
+}
+TEST_CASE("[GaussianSplatting][HLOD] a resolution limit the splats stay above leaves the cut, its fades and its demand unchanged (#1450)") {
+	using namespace gs_hlod_runtime;
+	GaussianSplatHlodRuntimeData data;
+	tree(data);
+	for (int i = 0; i < 7; ++i) { data.nodes.write[i].footprint = 1.0e6 * double(data.nodes[i].topology.payload_count); }
+	CutHistory plain, limited;
+	if (!plain.reserve(7) || !limited.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+	auto r = request();
+	r.crossfade = true;
+	r.fade_frames = 4;
+	r.record_budget = 1.0e15;
+	uint32_t fading = 0;
+	for (double f = 1.0; f < 20.0; f *= 1.01) { // Both geometric bands, as dolly_max_step().
+		r.focal_pixels = f;
+		r.resolvable_pixels = 0.0;
+		const auto a = plain.select(data, r);
+		r.resolvable_pixels = kResolvableSplatPixels;
+		const auto b = limited.select(data, r);
+		if (a.status != CutHistory::COMPLETE || a.selected_count != b.selected_count) { FAIL("the cuts differ at focal length ", f); return; }
+		fading += a.fade_pairs;
+		for (uint32_t i = 0; i < a.selected_count; ++i) {
+			CHECK(plain.selected_node(i) == limited.selected_node(i));
+			CHECK(plain.selected_fade(i) == limited.selected_fade(i));
+		}
+	}
+	CHECK(fading != 0);
+}
+TEST_CASE("[GaussianSplatting][HLOD] a parked camera at the resolution limit holds one cut, and a dolly crosses it as a blend (#1450)") {
+	using namespace gs_hlod_runtime;
+	GaussianSplatHlodRuntimeData data;
+	sized_tree(data);
+	const double limit = kResolvableSplatPixels;
+	for (const bool crossfade : { false, true }) {
+		uint32_t band_poses = 0;
+		for (double px = 0.95 * limit; px < 1.35 * limit; px += 0.01 * limit) {
+			float settled[2][7] = {};
+			for (int from_near = 0; from_near < 2; ++from_near) {
+				CutHistory history;
+				if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+				auto r = request();
+				r.resolvable_pixels = limit;
+				r.crossfade = crossfade;
+				r.focal_pixels = focal_for_leaf_pixels(from_near ? 3.0 * limit : 0.8 * limit);
+				CHECK(history.select(data, r).selected_count == (from_near ? 4u : 2u));
+				r.focal_pixels = focal_for_leaf_pixels(px);
+				for (int repeat = 0; repeat < 8; ++repeat) {
+					const auto cut = history.select(data, r);
+					float w[7];
+					cut_weights(history, cut, w);
+					CHECK(covered_once_to_twice(w));
+					for (int i = 0; i < 7; ++i) {
+						if (repeat == 0) { settled[from_near][i] = w[i]; }
+						CHECK_MESSAGE(w[i] == settled[from_near][i], "leaf splats of ", px, " px, node ", i, " changed in frame ", repeat);
+					}
+				}
+			}
+			const bool same = std::equal(settled[0], settled[0] + 7, settled[1]);
+			if (crossfade) { CHECK(same); } // A function of the camera only.
+			band_poses += (crossfade ? settled[0][1] < 1.0f && settled[0][1] > 0.0f : !same) ? 1u : 0u;
+		}
+		CHECK_MESSAGE(band_poses >= 10, "the sweep met the band at ", band_poses, " poses only");
+	}
+	// The dolly: no node's weight jumps while the leaf splats grow through the limit.
+	CutHistory history;
+	if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+	auto r = request();
+	r.resolvable_pixels = limit;
+	r.crossfade = true;
+	float prev[7] = {}, w[7];
+	float step = 0.0f;
+	for (double px = 0.8 * limit; px < 1.5 * limit; px *= 1.002) {
+		r.focal_pixels = focal_for_leaf_pixels(px);
+		cut_weights(history, history.select(data, r), w);
+		for (int i = 0; px > 0.8 * limit && i < 7; ++i) { step = MAX(step, std::abs(w[i] - prev[i])); }
+		std::copy(w, w + 7, prev);
+	}
+	CHECK(w[3] == 1.0f);
+	CHECK(w[1] == 0.0f);
+	CHECK_MESSAGE(step < 0.1f, "largest step of a weight: ", step);
+}
+TEST_CASE("[GaussianSplatting][HLOD] an orthographic view applies the resolution limit in its pixels per metre, and an invalid limit is refused (#1450)") {
+	using namespace gs_hlod_runtime;
+	GaussianSplatHlodRuntimeData data;
+	sized_tree(data);
+	for (const double z : { 0.0, 1000.0 }) { // Distance-free.
+		for (const double px : { 0.9, 1.3 }) {
+			CutHistory history;
+			if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+			auto r = request();
+			r.orthographic = true;
+			r.camera = Vector3(0, 0, z);
+			r.resolvable_pixels = kResolvableSplatPixels;
+			r.focal_pixels = px * kResolvableSplatPixels / 0.3;
+			CHECK(history.select(data, r).selected_count == (px < 1.0 ? 2u : 4u));
+		}
+	}
+	for (const double bad : { -1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity() }) {
+		CutHistory history;
+		if (!history.reserve(7)) { FAIL("cut workspace unavailable"); return; }
+		auto r = request();
+		r.resolvable_pixels = bad;
+		CHECK(history.select(data, r).status == CutHistory::INVALID);
+	}
+}
+// #1450 on the stationary walk (ADR 6.4, #1758): a parked streamed view walks its own fixed order, and it must not refine
+// into, or ask for, splats below the limit either. The same cuts as the first #1450 case; leaves 3 and 4 are missing, so a
+// walk that still wanted them would request them.
+TEST_CASE("[GaussianSplatting][HLOD] a stationary streamed view applies the resolution limit to its walk and to its demand (#1450)") {
+	using namespace gs_hlod_runtime;
+	GaussianSplatHlodRuntimeData data;
+	sized_tree(data);
+	const double limit = kResolvableSplatPixels;
+	for (const bool crossfade : { false, true }) {
+		for (const bool leaves_resident : { true, false }) {
+			uint8_t resident[7] = { 1, 1, 1, uint8_t(leaves_resident), uint8_t(leaves_resident), 1, 1 };
+			auto walk = [&](double p_leaf_pixels, double p_limit, uint32_t &r_demand) -> uint32_t {
+				CutHistory history;
+				if (!history.reserve(7)) { return 0; }
+				auto r = request();
+				r.stationary_stream = true;
+				r.page_splats = 4;
+				r.page_budget = 20;
+				r.resident = resident;
+				r.resident_count = 7;
+				r.crossfade = crossfade;
+				r.resolvable_pixels = p_limit;
+				r.focal_pixels = focal_for_leaf_pixels(p_leaf_pixels);
+				const auto cut = history.select(data, r);
+				r_demand = history.demand_count();
+				return cut.status == CutHistory::COMPLETE && cut.fade_pairs == 0 ? cut.selected_count : 0;
+			};
+			uint32_t demand = 0;
+			// Premise: without the limit the walk wants the leaves, and asks for those it lacks.
+			CHECK(walk(0.9 * limit, 0.0, demand) == (leaves_resident ? 4u : 2u));
+			CHECK((demand != 0) == !leaves_resident);
+			CHECK(walk(0.9 * limit, limit, demand) == 2); // Leaf splats below it: the interiors, and nothing is requested.
+			CHECK(demand == 0);
+			CHECK(walk(0.45 * limit, limit, demand) == 1); // Interior splats below it too: the root.
+			CHECK(demand == 0);
+			CHECK(walk(1.3 * limit, limit, demand) == (leaves_resident ? 4u : 2u)); // Above the band: the leaves again.
+			CHECK((demand != 0) == !leaves_resident);
+		}
+	}
+}
 }

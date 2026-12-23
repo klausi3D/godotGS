@@ -17,6 +17,15 @@ constexpr double kRecordAdmissionFactor = 0.8;
 // Refinement band factor h (ADR 6.4, 6.7): a node with tau < e <= h x tau sits in its band. Without the cross-fade the
 // band is threshold hysteresis; with it (CutRequest::crossfade) the band is the parent -> children blend.
 constexpr double kRefineBandFactor = 1.25;
+// #1450: the finest splat a main view refines into, as the mean 3-sigma diameter in pixels of a node's splats. Without a
+// limit the cut took levels whose splats are far below a pixel, and the per-splat size tests of the depth pass then dropped
+// them one by one, which left holes in far ground.
+// The value is a measured compromise, NOT derived from sampling. Two samples across a splat would ask for 2 px, but merged
+// levels are darker and cover less than the levels they replace (#1741), so at 2 px a far view of a large streamed world is
+// further from its reference than it was without the limit. 1 px is closest there and costs up to twice the GPU time. 1.5 px
+// was closer to the reference than no limit in the five views measured for #1450 (RTX 3090, 1080p). Measure it again once
+// #1741 or #1737 (opacity of sub-pixel splats) changes what a level looks like. Not a setting: it is the route's own rule.
+constexpr double kResolvableSplatPixels = 1.5;
 // An old-configuration node whose remaining weight would fall below this is dropped rather than drawn.
 constexpr float kFadeMinWeight = 1.0f / 64.0f;
 // Bounded fade bookkeeping per history: groups and old-configuration members beyond these snap (hard switch, counted).
@@ -40,6 +49,10 @@ struct CutRequest {
 	// the distance the same way. false (every perspective view) leaves selection bit-identical to before.
 	bool orthographic = false;
 	double tau_pixels = 1.0;
+	// #1450: a node is not refined into children whose splats are smaller than this many pixels (kResolvableSplatPixels). It
+	// bounds the refinement error (refinement_error_pixels()), so the band, the cross-fade and the hysteresis work on it
+	// unchanged. 0: no such limit (light views, LOD off, the bake's oracle), and selection is bit-identical to before.
+	double resolvable_pixels = 0.0;
 	double record_budget = 0.0;
 	double tile_area = 256.0;
 	uint64_t splat_budget = 0;
@@ -124,6 +137,11 @@ private:
 	uint32_t count = 0;
 	uint64_t total_pages = 0;
 };
+
+// The error in pixels the refinement of p_node would remove, compared with tau_pixels: the node's projected geometric error
+// (ADR 6.4), bounded for a resolution limit (CutRequest::resolvable_pixels) by tau x (child splat diameter / limit). The
+// bound reaches tau exactly where the children's splats reach the limit, and it is continuous in the camera like the error.
+double refinement_error_pixels(const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, uint32_t p_node);
 
 // One complete view history. All storage is admitted before rendering; select() never
 // allocates, grows, reads GPU data or scans the complete payload/node table.
