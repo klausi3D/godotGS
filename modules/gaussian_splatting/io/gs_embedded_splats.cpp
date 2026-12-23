@@ -29,7 +29,7 @@ struct Walker {
 	// Where the search is in the saved resource. Written out for a hit only: formatting every property took longer than the rest.
 	Ref<SceneState> main_scene;
 	int main_node = 0;
-	int main_node_property = 0;
+	int main_node_property = 0; // -1: the scene that the node instances
 	String main_property;
 
 	String where() const {
@@ -37,8 +37,9 @@ struct Walker {
 			return main_property.is_empty() ? String("the resource itself") : vformat("property '%s'", main_property);
 		}
 		const String path = String(main_scene->get_node_path(main_node));
-		return vformat("node '%s', property '%s'", path == "." ? String(main_scene->get_node_name(main_node)) : path.trim_prefix("./"),
-				main_scene->get_node_property_name(main_node, main_node_property));
+		const String node = path == "." ? String(main_scene->get_node_name(main_node)) : path.trim_prefix("./");
+		return main_node_property < 0 ? vformat("node '%s', instanced scene", node)
+									  : vformat("node '%s', property '%s'", node, main_scene->get_node_property_name(main_node, main_node_property));
 	}
 
 	bool enter(const void *p_id, uint64_t p_values, int p_depth) {
@@ -130,6 +131,14 @@ struct Walker {
 					main_node_property = property;
 				}
 				visit(value, p_depth + 1);
+			}
+			if (!p_state->is_node_instance_placeholder(node)) {
+				if (p_main) {
+					main_node = node;
+					main_node_property = -1;
+				}
+				// The instanced scene, or for the root the inherited one: a reference, but stored as well when bundling.
+				visit_resource(p_state->get_node_instance(node), p_depth + 1, false);
 			}
 		}
 	}

@@ -112,6 +112,29 @@ TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: saving a scene that los
 	CHECK_MESSAGE(gs_embedded_splats::find(with_file, ResourceSaver::FLAG_BUNDLE_RESOURCES).places.size() == 1, "bundling stores the world itself");
 }
 
+TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: bundling stores an instanced scene as well, so the splats in it are looked for") {
+	const Ref<PackedScene> inner = scene_of({ ImportedWorld::build(0.0f) });
+	inner->set_path("res://godotgs_embedded_inner.tscn", true); // only a name in the resource cache; no file is written
+	Node3D *root = memnew(Node3D);
+	root->set_name("Outer");
+	Node *instance = inner->instantiate();
+	instance->set_name("Harbour");
+	root->add_child(instance);
+	instance->set_owner(root);
+	Ref<PackedScene> outer;
+	outer.instantiate();
+	CHECK(outer->pack(root) == OK);
+	memdelete(root);
+	if (outer->get_state()->get_node_count() != 2 || outer->get_state()->get_node_instance(1) != inner) {
+		FAIL("fixture: the outer scene does not instance the inner one");
+		return;
+	}
+	CHECK_MESSAGE(gs_embedded_splats::find(outer).places.is_empty(), "a reference to a scene file loses nothing here");
+	const gs_embedded_splats::Search bundled = gs_embedded_splats::find(outer, ResourceSaver::FLAG_BUNDLE_RESOURCES);
+	CHECK((bundled.places.size() == 1 && bundled.places[0].where == "node 'Harbour', instanced scene" && bundled.places[0].splats == 8u));
+	inner->set_path(String());
+}
+
 TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: the search ends on cycles, on deep nesting and on large arrays") {
 	const Ref<GaussianSplatWorld> world = ImportedWorld::build(0.0f);
 	Array cyclic;
