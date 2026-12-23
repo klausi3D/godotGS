@@ -170,7 +170,7 @@ Result build_cut(const Ref<GaussianSplatWorld> &p_source, const Request &p_reque
 	if (p_request.allocation_budget_bytes > MAX_ALLOCATION_BYTES || admitted > p_request.allocation_budget_bytes) {
 		return fail(Status::ALLOCATION_FAILED, "Allocation admission budget exceeded");
 	}
-	if (tree.bake_rule_version != kBakeRuleVersion) {
+	if (tree.bake_rule_version != kBakeRuleVersion && tree.bake_rule_version != kLayerBakeRuleVersion) {
 		return fail(Status::UNSUPPORTED, "Unsupported bake generation");
 	}
 	if (!p_source->is_hlod_payload_current() || data->get_content_revision() != p_request.source_revision) {

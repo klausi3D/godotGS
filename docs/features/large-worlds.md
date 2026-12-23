@@ -65,8 +65,8 @@ HLOD route. The default, **Streamable Copy**, is unchanged.
   snapshot to fit the route's CPU limit of 1 GiB. On a dev build, a synthetic world without
   higher-order SH imported at 750,000 splats and was refused at 1,000,000
   (`hlod_cpu_admission_limit`). Spherical harmonics lower the limit. Over the limit, build the
-  package out of core with `GaussianSplatHlodAutoTree.build()`, which reads a plain v3 GSQ world;
-  see its class documentation, and, for a world made of many scans, the tool described under
+  package out of core with `GaussianSplatHlodAutoTree.build()`, which reads a plain v3 world, GSQ or
+  uncompressed; see its class documentation, and, for a world made of many scans, the tool described under
   [Build a world from many scans out of core](#build-a-world-from-many-scans-out-of-core).
 - **Cost.** At 750,000 splats the import took about 10 s. The Godot allocator peaked about
   380 MB above its level before the import. The package was 121 MB. While the import runs, it
@@ -102,9 +102,24 @@ the paged file to the `world` property of a `GaussianSplatWorld3D`;
 
 `save_hlod_paged()` holds the whole world in memory while it writes and has the same size limit
 as the import option. To build a paged package for a world that does not fit, use the
-out-of-core builder for plain GSQ worlds, `GaussianSplatHlodAutoTree`. The offline bake script
+out-of-core builder for plain v3 worlds (GSQ or uncompressed), `GaussianSplatHlodAutoTree`. The offline bake script
 (`scripts/bake_gsplatworld_offline.py`) prepares a resident bake; it does not write a paged
 package. See their class documentation.
+
+**Splats in any order.** The builder works tile by tile. A file in spatial order is read a few
+times. Trained captures are usually not in spatial order, and neither the PLY import nor the world
+export reorders them; such a file would be read once per tile. From 8 reads on, the builder first
+writes a sorted copy into the scratch directory and reads that instead. The result is the same. The
+copy needs the size of the splat data plus 4 bytes per splat (292 bytes per splat with SH degree 3)
+on top of the other scratch, so plan `max_scratch_bytes` for it. If it does not fit, an uncompressed
+world is refused before anything is written, with the number of bytes it needs. A GSQ world is then
+read once per tile, with a warning, and the extra time grows with the square of the splat count.
+
+The sorted copy does not cover the planning before it. Where more than `max_tile_splats` splats share
+a cell of 8 units, the planner has to count inside that cell. It reads the file once for all such
+cells of one size, then once for all of half that size, and so on. A real capture of 2 million splats
+was read 8 times instead of 158. For one of 8 million, the same is computed from the positions: 8
+instead of 590.
 
 ### Build a world from many scans out of core
 

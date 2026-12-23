@@ -274,4 +274,46 @@ TEST_CASE("[GaussianSplatting][HLOD][StreamPriority] the inversion metric is zer
 	}
 }
 
+TEST_CASE("[GaussianSplatting][HLOD][StreamPriority] booked records are protected for one update, per owner, and are not demand (#1654)") {
+	Harness h;
+	if (!h.init()) { return; }
+	using State = gs_hlod_runtime::NodeResidency;
+	LocalVector<gs_hlod_runtime::DesiredRecord> load;
+	for (uint32_t node : { 0u, 1u, 2u, 3u, 4u }) { load.push_back(Harness::want(node)); }
+	const auto loaded = gs_pump_until([&]() {
+		h.frame(load);
+		for (uint32_t node = 0; node < 5; ++node) { if (h.streamer.get_residency().state(node) != State::RESIDENT) { return false; } }
+		return true;
+	});
+	if (!loaded.ready()) { FAIL("the nodes never became resident: ", loaded.describe().utf8().get_data()); return; }
+	LocalVector<gs_hlod_runtime::DesiredRecord> booked;
+	for (uint32_t k = 0; k < 2; ++k) {
+		gs_hlod_runtime::DesiredRecord record;
+		record.instance_key = 1;
+		record.node = 3 + k;
+		record.keep = record.booked = true;
+		booked.push_back(record);
+	}
+	for (int i = 0; i < 3; ++i) {
+		h.frame(booked);
+		CHECK(h.streamer.get_residency().is_protected(3));
+		CHECK(h.streamer.get_residency().is_protected(4));
+		CHECK(h.streamer.get_residency().is_protected(1)); // Their parent: the cut refines it only while they are resident.
+		CHECK(h.streamer.get_telemetry().desired == 0);
+		CHECK(h.streamer.get_telemetry().stall_frames == 0); // Nothing is wanted, so nothing stalls.
+	}
+	const LocalVector<gs_hlod_runtime::DesiredRecord> nothing;
+	h.frame(nothing);
+	CHECK_FALSE(h.streamer.get_residency().is_protected(3));
+	CHECK_FALSE(h.streamer.get_residency().is_protected(4));
+	// Two instances of the tree: each is an owner with its own booking; the pool protects the union.
+	booked[1].instance_key = 2;
+	h.frame(booked);
+	CHECK(h.streamer.get_telemetry().owners >= 2); // The single view served so far counts until it expires.
+	CHECK(h.streamer.get_residency().is_protected(3));
+	CHECK(h.streamer.get_residency().is_protected(4));
+	CHECK(h.streamer.get_residency().stats().requested_total == 5);
+	CHECK(h.streamer.get_residency().stats().evicted_total == 0);
+}
+
 } // namespace TestHlodStreamPriority

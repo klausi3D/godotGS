@@ -95,6 +95,23 @@ TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD off under the caps selects the 
 	}
 }
 
+// #1450: a main view does not refine into splats it cannot resolve. LOD off drops that limit too: every leaf, however small.
+TEST_CASE("[GaussianSplatting][HLOD][LodOff] LOD off reaches the leaves although their splats are below the resolution limit (#1450)") {
+	GaussianSplatHlodRuntimeData data;
+	far_tree(data);
+	for (int i = 0; i < 7; ++i) { data.nodes.write[i].footprint = 1.0e-4 * double(data.nodes[i].topology.payload_count); } // 1 cm splats.
+	gs_hlod_runtime::CutRequest r = lod_on_request();
+	r.resolvable_pixels = gs_hlod_runtime::kResolvableSplatPixels;
+	r.focal_pixels = 100000; // Geometric errors of 400 and 200 px; a splat is 1 px wide.
+	gs_hlod_runtime::CutHistory on_history, off_history;
+	LOD_OFF_NEED(on_history.reserve(7) && off_history.reserve(7));
+	CHECK(on_history.select(data, r).selected_count == 1u); // The premise: LOD on stops at the root.
+	gs_hlod_lod_off::apply_leaves_policy(r);
+	const auto cut = off_history.select(data, r);
+	CHECK(cut.selected_count == 4u);
+	CHECK(verdict(data, off_history, cut, r) == gs_hlod_lod_off::Verdict::LEAVES);
+}
+
 // Codex review of #1583 (P2): the selector sets budget_bound when the ROOT alone is over a cap and keeps it after the
 // bootstrap refined to a frontier that fits. The heavy-root shape of test_hlod_runtime_selection.cpp (root 100 splats,
 // interiors 40, leaves 4) under a 90-splat cap: the final cut is the four leaves (16 splats, far below every cap), so LOD

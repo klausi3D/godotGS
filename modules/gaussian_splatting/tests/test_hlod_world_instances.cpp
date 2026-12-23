@@ -10,6 +10,7 @@ extern "C" int test_hlod_world_instances_cpp_force_link() { return 0; }
 #include "../renderer/hlod_route_exit.h"
 #include "../renderer/gs_wind_bounds.h"
 #include "../renderer/hlod_budget_classes.h"
+#include "../renderer/hlod_pool_resize.h"
 #include "core/math/random_pcg.h"
 #include "core/templates/hash_set.h"
 #include "scene/3d/node_3d.h"
@@ -34,6 +35,274 @@ using namespace gs_hlod_bundle;
 			return; \
 		} \
 	} while (0)
+
+TEST_CASE("[GaussianSplatting][HLOD] streamed resize requires a complete texture measurement of this target") {
+	using namespace gs_hlod_budget;
+	ViewTextureCosts costs;
+	const ViewTextureLayout key{ 11, Vector2i(640, 360), RD::DATA_FORMAT_R8G8B8A8_UNORM, RD::DATA_FORMAT_R16G16B16A16_SFLOAT };
+	const uint64_t grid = 5898240u, scratch = 1966080u;
+	costs.record(key, grid, 0);
+	costs.record(key, 0, scratch);
+	CHECK(costs.outstanding(key, false) == 0u);
+	costs.record(key, grid, scratch);
+	CHECK(costs.outstanding(key, false) == grid + scratch);
+	CHECK(costs.outstanding(key, true) == grid);
+	for (int changed = 0; changed < 6; ++changed) {
+		ViewTextureLayout other = key;
+		switch (changed) {
+			case 0: other.device++; break;
+			case 1: other.extent = Vector2i(360, 640); break; // Same pixel count.
+			case 2: other.output = RD::DATA_FORMAT_R16G16B16A16_SFLOAT; break;
+			case 3: other.destination = RD::DATA_FORMAT_R8G8B8A8_UNORM; break;
+			case 4: other.resolve = true; break;
+			case 5: other.discardable = true; break;
+		}
+		CHECK(costs.outstanding(other, false) == 0u);
+	}
+	costs.record(key, grid + 65536u, scratch / 2);
+	CHECK(costs.outstanding(key, false) == grid + 65536u + scratch);
+	costs.record(key, UINT64_MAX, scratch);
+	CHECK(costs.outstanding(key, false) == UINT64_MAX);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] stream claims charge only the shared atlas and preserve an exact whole fit") {
+	using namespace gs_hlod_budget;
+	ClassInputs in;
+	in.g = 128u * MIB;
+	in.cpu_view_bytes = 4096u;
+	const auto classes = budget_classes(in);
+	const uint64_t claims = 8192u;
+	REQUIRE(classes.w > claims);
+	if (classes.w <= claims) { return; }
+	WorldInputs world;
+	world.stream_min_world_bytes = classes.w - claims;
+	world.whole_world_bytes = claims;
+	const auto admit = [&]() { return admit_with_page_claims(classes, world, WorldAdmission::UNKNOWN, claims); };
+	CHECK(admit().kind == WorldAdmission::WHOLE);
+	CHECK(admit().classes.inputs.cpu_view_bytes == in.cpu_view_bytes);
+	++world.whole_world_bytes;
+	const auto streamed = admit();
+	CHECK(streamed.kind == WorldAdmission::STREAM);
+	CHECK(streamed.classes.inputs.cpu_view_bytes == in.cpu_view_bytes + claims);
+	CHECK(streamed.classes.w == world.stream_min_world_bytes);
+	CHECK(streamed.classes.f == classes.f + claims);
+	++world.stream_min_world_bytes;
+	CHECK(admit().kind == WorldAdmission::REFUSED);
+	CHECK(admit().refusal == WorldRefusal::COARSEST_CUT_EXCEEDS_WORLD_CLASS);
+	const auto over = admit_with_page_claims(classes, world, WorldAdmission::UNKNOWN, classes.w + 1u);
+	CHECK(over.kind == WorldAdmission::REFUSED);
+	CHECK(over.refusal == WorldRefusal::FRAME_EXCEEDS_BUDGET);
+	CHECK(stream_claim_bound(1024u * 176u * 6u - 1u, 176u, 1024u) == 5u);
+	CHECK(stream_claim_bound(1024u * 88u * 6u, 88u, 1024u) == 6u);
+	CHECK(stream_claim_bound(UINT64_MAX, 1u, 1u) == UINT32_MAX);
+	CHECK(stream_claim_bound(in.g, 0u, 1024u) == UINT32_MAX);
+	CHECK(stream_claim_bound(in.g, 88u, 0u) == UINT32_MAX);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a funded world refinement advances without growing shared storage") {
+	// A world step rejected by the logical limit fits next to the 32 visible
+	// objects. Neither the physical allocation nor R_F needs to grow.
+	constexpr uint32_t seed = 1u << 20;
+	constexpr uint32_t prior = 2378468u;
+	constexpr double demand = 1908788.5;
+	constexpr double objects = 59841.5;
+	const uint32_t world = world_demand_overlap_records(demand, 0.0);
+	const uint32_t total = world_demand_overlap_records(demand, objects);
+	CHECK(world == 2385987u);
+	CHECK(total == 2445829u);
+	CHECK(double(prior) * gs_hlod_runtime::kRecordAdmissionFactor < demand);
+	auto share = [&](uint32_t physical, uint32_t admitted, uint32_t target) {
+		OverlapWorldNeed need{ prior, physical };
+		recognize_funded_world_demand(need, demand, objects, physical, admitted, target);
+		CHECK(need.storage_records == physical);
+		return need.world_records;
+	};
+	CHECK(share(total, total, 0u) == world);
+	CHECK(share(total - 1u, total, 0u) == prior);
+	CHECK(share(total, total - 1u, 0u) == prior);
+	CHECK(share(total, total, world - 1u) == prior);
+	CHECK(share(total, total, world) == world);
+	CHECK(share(total, total, world + 1u) == world);
+	OverlapWorldNeed need{ prior, total };
+	recognize_funded_world_demand(need, demand, objects, total + 1u, total, 0u);
+	CHECK(need.world_records == prior); // Stale tracked capacity.
+	for (double current : { objects, objects, objects, 0.0, 1000.25, 0.0, objects }) {
+		recognize_funded_world_demand(need, demand, current, total, total, 0u);
+		CHECK(world_overlap_need(need, total, seed) == world);
+		const uint32_t limit = gs_hlod_budget::current_world_share(seed, total, total, need.world_records,
+				world_plus_objects_overlap_growth(0u, current));
+		CHECK(double(limit) * gs_hlod_runtime::kRecordAdmissionFactor >= demand);
+		CHECK(world_plus_objects_overlap_records(need.world_records, current) <= total);
+	}
+	OverlapWorldNeed huge{ prior, UINT32_MAX };
+	recognize_funded_world_demand(huge, double(UINT32_MAX), 0.0, UINT32_MAX, UINT32_MAX, 0u);
+	recognize_funded_world_demand(huge, demand, double(UINT32_MAX), UINT32_MAX, UINT32_MAX, 0u);
+	CHECK(huge.world_records == prior);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a first joint overlap request can use its own fully funded window") {
+	using namespace gs_hlod_budget;
+	constexpr uint32_t seed = 1u << 20;
+	constexpr uint32_t exact = 1150381u;
+	constexpr uint32_t padded = 1201283u;
+	constexpr uint32_t window = exact + exact / 10u;
+	const auto offer = [](uint32_t p_seed, uint32_t p_held, uint32_t p_rf, uint32_t p_exact, uint32_t p_padded, uint32_t p_room) {
+		return first_combined_offer(p_seed, p_held, p_rf, p_exact, p_padded, [&](uint32_t p_records) {
+			return p_records <= p_room;
+		});
+	};
+	CHECK(window == 1265419u);
+	for (uint32_t held : { 0u, seed }) {
+		CHECK(offer(seed, held, window, exact, padded, window) == window);
+		CHECK(offer(seed, held, UINT32_MAX, exact, padded, UINT32_MAX) == window);
+		CHECK(offer(seed, held, window - 1u, exact, padded, window) == padded);
+		CHECK(offer(seed, held, window, exact, padded, window - 1u) == padded);
+		// The existing smaller first window does not change.
+		const uint32_t small = seed + seed / 10u;
+		CHECK(offer(seed, held, window, seed + 3100u, small, window) == small);
+		// A larger existing allowance is never reduced.
+		CHECK(offer(seed, held, UINT32_MAX, exact, window + 1u, UINT32_MAX) == window + 1u);
+	}
+	for (uint32_t held : { seed - 1u, seed + 1u, padded, window }) {
+		CHECK(offer(seed, held, UINT32_MAX, exact, padded, UINT32_MAX) == padded);
+	}
+	CHECK(offer(0u, 0u, window, exact, padded, window) == padded);
+	CHECK(offer(seed, 0u, window, seed, padded, window) == padded);
+	CHECK(offer(seed, seed, UINT32_MAX, UINT32_MAX - 2u, UINT32_MAX - 1u, UINT32_MAX) == UINT32_MAX - 1u);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a streamed pool prices current objects once across cold admission and resize") {
+	using namespace gs_hlod_budget;
+	ClassInputs in;
+	in.g = 128u * MIB;
+	in.sort_bytes = 12u * MIB;
+	in.scratch_bytes_per_record = 9u;
+	const uint64_t stride = sizeof(PackedGaussian);
+	constexpr uint32_t count = 1024u;
+	constexpr uint32_t seed = 1u << 20;
+	const uint64_t object_bytes = count * (stride + 9u) + 2u * sizeof(InstanceDataGPU);
+	const uint64_t grid = 640u * 360u * VIEW_BYTES_PER_PIXEL_ESTIMATE;
+	uint64_t cold = 0;
+	for (uint32_t previous : { 0u, count }) {
+		price_packed_objects(in, previous, stride, previous ? 2u : 0u, sizeof(InstanceDataGPU));
+		const auto before = budget_classes(in);
+		price_packed_objects(in, count, stride, 2u, sizeof(InstanceDataGPU));
+		const auto priced = pool_classes_for_view(in, grid, 640u * 360u, seed);
+		CHECK(priced.o == object_bytes);
+		CHECK(priced.objects_fit);
+		CHECK(priced.frame_fits);
+		CHECK(priced.w + priced.o + priced.f + priced.margin == in.g);
+		CHECK((priced.o > before.o) == (previous == 0));
+		const uint64_t reserve = frame_class_reserve(priced, count * stride, stride, 1024u, 68u, 0u, 1u);
+		if (!previous) { cold = reserve; }
+		CHECK(reserve == cold);
+	}
+	const uint32_t window = seed + seed / 10u;
+	CHECK(first_object_window(seed, window, seed + 1100, seed + 1650) == window);
+	CHECK(first_object_window(seed, window, seed + 3100, seed + 4650) == window);
+	CHECK(first_object_window(seed, window - 1, seed + 3100, seed + 4650) == seed + 4650);
+	CHECK(first_object_window(seed, window, seed, seed) == seed);
+	CHECK(first_common_storage(seed, seed + 1));
+	CHECK_FALSE(first_common_storage(seed, seed));
+	CHECK_FALSE(first_common_storage(0, 1000));
+	// A genuine world refinement fits the current window without
+	// charging the same visible object's demand on the next frame.
+	const uint32_t world_step = gs_hlod_bundle::world_demand_overlap_records(870000.0, 0.0);
+	CHECK(world_step > seed);
+	gs_hlod_bundle::OverlapWorldNeed tracked{ seed, window };
+	for (double demand : { 0.0, 3000.0, 5000.0, 3000.0, 0.0 }) {
+		const uint32_t object_growth = gs_hlod_bundle::world_plus_objects_overlap_growth(0, demand);
+		const uint32_t share = current_world_share(seed, window, window, tracked.world_records, object_growth);
+		CHECK(share == window - object_growth);
+		CHECK(share >= world_step);
+		CHECK(gs_hlod_bundle::world_overlap_need(tracked, window, seed) == seed);
+		CHECK(share + object_growth <= window);
+	}
+	CHECK(current_world_share(seed, seed, seed, seed, 0) == seed);
+	CHECK(current_world_share(seed, window, window, seed, 0) > current_world_share(seed, window, window, seed, 3000));
+	CHECK(current_world_share(seed, window - 1, window, seed, 3000) == seed);
+	CHECK(current_world_share(seed, window, window - 1, seed, 3000) == seed);
+	CHECK(current_world_share(seed, window, window, seed, window) == seed);
+	CHECK(current_world_share(seed, window, window, world_step, window) == world_step);
+	in.view_bytes = in.g;
+	CHECK(budget_classes(in).objects_fit);
+	CHECK_FALSE(budget_classes(in).frame_fits);
+	CHECK(budget_classes(in).w == 0);
+	price_packed_objects(in, in.g / stride + 1, stride, 2u, sizeof(InstanceDataGPU));
+	CHECK_FALSE(budget_classes(in).objects_fit);
+	CHECK_FALSE(budget_classes(in).frame_fits);
+	CHECK(budget_classes(in).w == 0);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a streamed pool prices the requested view independently of past grids and peaks") {
+	using namespace gs_hlod_budget;
+	ClassInputs in;
+	in.g = 128u * MIB;
+	in.fixed_scratch_bytes = 24u * MIB;
+	in.sort_bytes = 14u * MIB;
+	in.scratch_bytes_per_record = 9u;
+	in.object_region_bytes = 4u * MIB;
+	const uint64_t pixels = 960u * 540u;
+	const uint64_t grid = pixels * VIEW_BYTES_PER_PIXEL_ESTIMATE;
+	const uint32_t seed = world_overlap_seed_records(6000, 524288);
+	const uint64_t margin = in.g * MARGIN_PERCENT / 100u;
+	const uint64_t w = in.g - margin - in.object_region_bytes - in.sort_bytes - in.fixed_scratch_bytes -
+			grid - overlap_storage_bytes(seed, in.overlap_sort);
+	const uint32_t grown = world_demand_overlap_growth(seed + 1u);
+	const uint64_t first_growth = overlap_storage_bytes(grown, in.overlap_sort) - overlap_storage_bytes(seed, in.overlap_sort);
+	const uint64_t pages = (w - first_growth) / (1024u * (176u + 9u) + 68u);
+	const uint64_t expected = in.g - pages * 1024u * 176u - in.object_region_bytes;
+	for (uint64_t previous : { 640u * 360u, 1920u * 1080u }) {
+		in.view_pixels = previous;
+		in.view_bytes = previous * VIEW_BYTES_PER_PIXEL_ESTIMATE;
+		in.overlap_records = previous * 2u;
+		CHECK(budget_classes(in).w != w);
+		const auto priced = pool_classes_for_view(in, grid, pixels, seed);
+		CHECK(priced.w == w);
+		CHECK(pool_growth_target(priced, seed) == 0u);
+		const uint64_t growth = pool_growth_target(priced, grown);
+		CHECK(growth == first_growth);
+		const uint64_t cap = in.g / 100u * OVERLAP_MAX_PERCENT;
+		const uint64_t capped = pool_growth_target(priced, UINT32_MAX);
+		CHECK(capped > growth);
+		CHECK(capped + priced.overlap <= cap);
+		CHECK(frame_class_reserve(priced, in.object_region_bytes, 176u, 1024u, 68u, growth, 1u) == expected);
+		CHECK(frame_class_reserve(priced, in.object_region_bytes, 176u, 1024u, 68u, UINT64_MAX, 3u) ==
+				in.g - in.object_region_bytes - 3u * 1024u * 176u);
+		CHECK(pool_classes_for_view(in, grid * 2u, pixels * 2u, seed).w < w);
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a streamed overlap step protects K and charges the bound grid once") {
+	using namespace gs_hlod_budget;
+	ClassInputs in;
+	in.g = 2048u * MIB;
+	in.splat_reserve = 4000000;
+	in.scratch_bytes_per_record = 9u;
+	in.fixed_scratch_bytes = 200u * MIB;
+	in.sort_bytes = 112u * MIB;
+	const uint64_t pixels = 3840u * 2160u;
+	in.view_bytes = pixels * VIEW_BYTES_PER_PIXEL_ESTIMATE;
+	const uint32_t first = world_demand_overlap_growth(world_overlap_seed_records(8000000, 4000000) + 1u);
+	in.overlap_records = world_demand_overlap_growth(world_demand_overlap_records(first, 0.0));
+	const auto grown = budget_classes(in);
+	GS_NEED(grown.overlap_records == in.overlap_records);
+	const uint64_t extra = grown.overlap - overlap_storage_bytes(first, in.overlap_sort);
+	CHECK(pool_holds_splat_reserve(grown, 176u, 1024u, 68u, 16u, 10u));
+	CHECK_FALSE(pool_holds_splat_reserve(grown, 176u, 1024u, 68u, 16u, 25u));
+	auto boundary = grown;
+	boundary.w = (3907u + 16u) * (185u * 1024u + 68u);
+	CHECK(pool_holds_splat_reserve(boundary, 176u, 1024u, 68u, 16u, 0u));
+	--boundary.w;
+	CHECK_FALSE(pool_holds_splat_reserve(boundary, 176u, 1024u, 68u, 16u, 0u));
+	const uint64_t textures = pixels * 24u;
+	const uint64_t scratch = pixels * 8u;
+	CHECK(pool_growth_credit(pixels, 0u, scratch, extra) == 0u);
+	CHECK(pool_growth_credit(pixels, textures, 0u, extra) == 0u);
+	CHECK(pool_growth_credit(pixels, UINT64_MAX, scratch, extra) == 0u);
+	CHECK(pool_growth_credit(pixels, textures, scratch, 100u) == 100u);
+	CHECK(pool_growth_credit(pixels, textures, scratch, extra) == pixels * 16u - 2u * TEXTURE_ALIGNMENT_SLACK_BYTES);
+}
 
 static Ref<GaussianSplatAsset> blob_asset(uint32_t p_splats) {
 	Ref<GaussianSplatAsset> asset;
@@ -1189,20 +1458,62 @@ TEST_CASE("[GaussianSplatting][HLOD] an object's view demand: outside the frustu
 	CHECK(object_view_demand(asset, Vector3(0, 0, 10), 1.0f, frustum, false, Vector3(), 400.0, 256.0, importance, records)); // Frustum off.
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -10), 1.0f, frustum, true, Vector3(), 400.0, 256.0, importance, records));
 	CHECK(importance == doctest::Approx(0.5 * 400.0 / 10.0));
-	CHECK(records == doctest::Approx(200.0 + 2.0 * 400.0 * 400.0 / (9.5 * 9.5 * 256.0)));
+	CHECK(records == doctest::Approx(293.89430).epsilon(1.0e-4)); // Numeric integration over the sphere and, for the view angle, over the image.
 	double near_importance = 0.0, near_records = 0.0;
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -2), 1.0f, frustum, true, Vector3(), 400.0, 256.0, near_importance, near_records));
 	CHECK(near_importance > importance); // Closer is more important and costs more records.
 	CHECK(near_records > records);
-	// Scale enlarges the object (radius and footprint); inside the sphere the distance is floored like the selector's.
+	CHECK(near_records == doctest::Approx(1043.25569).epsilon(1.0e-4));
+	// Scale enlarges the object (radius and footprint); inside the sphere the estimate stays finite.
 	double scaled_importance = 0.0, scaled_records = 0.0;
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -10), 2.0f, frustum, true, Vector3(), 400.0, 256.0, scaled_importance, scaled_records));
 	CHECK(scaled_importance == doctest::Approx(2.0 * importance));
 	double inside_importance = 0.0, inside_records = 0.0;
 	GS_NEED(object_view_demand(asset, Vector3(0, 0, -0.2f), 1.0f, frustum, false, Vector3(), 400.0, 256.0, inside_importance, inside_records));
-	const double floored = gs_hlod_runtime::kCostInsideDistanceFraction * 0.5;
-	CHECK(inside_records == doctest::Approx(200.0 + 2.0 * 400.0 * 400.0 / (floored * floored * 256.0)));
+	CHECK(inside_records == doctest::Approx(80200.0)); // All splats at a quarter of the radius: 200 + 2 x 400^2 / (0.125^2 x 256).
 	CHECK(std::isfinite(inside_records));
+	// A displacement margin enlarges the ball; that never lowers the object's estimate, inside, on and outside the sphere.
+	for (const float z : { 0.0f, -0.2f, -0.5f, -0.8f, -2.0f, -10.0f }) {
+		INFO("z ", z);
+		double rest_records = 0.0, moved_records = 0.0, unused = 0.0;
+		GS_NEED(object_view_demand(asset, Vector3(0, 0, z), 1.0f, frustum, false, Vector3(), 400.0, 256.0, unused, rest_records));
+		GS_NEED(object_view_demand(asset, Vector3(0, 0, z), 1.0f, frustum, false, Vector3(), 400.0, 256.0, unused, moved_records, 0.3));
+		CHECK(moved_records >= rest_records * (1.0 - 1.0e-9));
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] an object never costs less than its splats at the near surface, and costs the view-wide estimate where that is higher (#1734)") {
+	InstanceAsset asset;
+	asset.asset_id = 5;
+	asset.splat_count = 200;
+	asset.chunk_count = 1;
+	asset.footprint = 2.0;
+	asset.bounds_radius = 0.5f;
+	int near_rule = 0, view_rule = 0;
+	for (const float fov : { 30.0f, 60.0f, 100.0f }) {
+		Projection projection;
+		projection.set_perspective(fov, 16.0f / 9.0f, 0.01f, 1000.0f);
+		const Vector<Plane> planes = projection.get_projection_planes(Transform3D());
+		GS_NEED(planes.size() == 6);
+		const double w = gs_hlod_runtime::view_angle_factor(planes.ptr());
+		for (const float scale : { 0.5f, 1.0f, 3.0f }) {
+			for (int i = 0; i <= 400; ++i) { // Centre, inside, surface, next to it, up to 40 radii away.
+				const double radius = 0.5 * scale, dist = double(float(0.1 * i * radius));
+				const double d = MAX(dist - radius, 0.25 * radius);
+				const double at_surface = 200.0 + 2.0 * scale * scale * 400.0 * 400.0 / (d * d * 256.0);
+				const double over_ball = gs_hlod_runtime::estimate_overlap_records(200.0, 2.0 * scale * scale, dist, radius, 400.0, 256.0, w);
+				double importance = 0.0, records = 0.0;
+				GS_NEED(object_view_demand(asset, Vector3(0, 0, real_t(-dist)), scale, planes.ptr(), false, Vector3(), 400.0, 256.0, importance, records));
+				if (!(records >= at_surface * (1.0 - 1.0e-6)) || records != doctest::Approx(MAX(at_surface, over_ball)).epsilon(1.0e-6)) {
+					FAIL("fov ", fov, " scale ", scale, " step ", i, ": ", records, " surface ", at_surface, " ball ", over_ball);
+					return;
+				}
+				(at_surface > over_ball ? near_rule : view_rule)++;
+			}
+		}
+	}
+	CHECK(near_rule > 100); // Both rules decide somewhere.
+	CHECK(view_rule > 100);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] instance draw records name their row and chunk after the world, with T - camera in double at 1 km and 100 km") {

@@ -25,6 +25,7 @@
 
 #include "../core/gaussian_splat_world_frame.h"
 #include "hlod_runtime_selection.h"
+#include "../renderer/hlod_route_clock.h"
 
 namespace gs_hlod_runtime {
 
@@ -101,7 +102,7 @@ struct SnapshotInstance {
 bool rigid_uniform(const Basis &p_basis);
 
 // A frame-space camera and frustum expressed in an instance frame: `p_frame_transform` maps instance positions to the
-// frame (rigid + uniform scale). Planes are renormalised and only transformed when `p_frustum_enabled`. False for a
+// frame (rigid + uniform scale). Planes are renormalised; without `p_frustum_enabled` unset ones are skipped. False for a
 // degenerate plane (r_frustum is then unspecified). ViewSet::select() forms every instance's cut request with it.
 bool view_in_instance_frame(const Transform3D &p_frame_transform, const Vector3 &p_camera, const Plane *p_frustum,
 		bool p_frustum_enabled, Vector3 &r_camera, Plane *r_frustum);
@@ -120,13 +121,29 @@ struct ViewSpec {
 	double focal_pixels = 0.0; // Perspective: focal length in pixels. Orthographic: pixels per frame metre.
 	bool orthographic = false; // CutRequest::orthographic (one-route PR-9) for every instance of this view.
 	double tau_pixels = 1.0;
+	double resolvable_pixels = 0.0; // CutRequest::resolvable_pixels (#1450) for every instance of this view.
 	double tile_area = 256.0;
 	Caps caps; // Whole-view caps; also what admission reserves.
 	// Residency page plan (see CutRequest::page_splats); 0 disables it.
 	uint32_t page_splats = 0;
 	uint64_t page_budget = 0;
+	// Shared world atlas, after placement of the object tail. Each owner
+	// selects one world instance. A new bundle invalidates old claims.
+	uint64_t page_generation = 0; // 0 for an independent view.
+	gs_hlod_route_clock::ServerFrame page_frame;
+	uint32_t cascade_depth = 0; // Camera 0, light cascades 1 (nearest) and up.
 	bool crossfade = false; // CutRequest::crossfade (ADR 6.7) for every instance of this view.
 	uint32_t fade_frames = 0; // CutRequest::fade_frames (S6b) for every instance of this view.
+	uint32_t refinement_record_limit = 0; // CutRequest::refinement_record_limit per instance. Zero disables.
+	// Only the renderer with a matching STREAM admission supplies these.
+	// A view can share the held allocation across changes in object load,
+	// but every actual selection still uses the caps after that load.
+	uint32_t stream_records = 0;
+	uint32_t stream_target = 0; // Hard world target, zero for demand-driven growth.
+	void set_streamed_overlap(uint32_t p_capacity, uint32_t p_admitted, uint32_t p_target) {
+		stream_records = MIN(p_capacity, p_admitted);
+		stream_target = p_target;
+	}
 };
 
 struct ResidencyBudget {
@@ -174,6 +191,9 @@ struct DesiredRecord {
 	// part of the target the view is building (the resident part of an incomplete bootstrap frontier): keep it,
 	// do not request it.
 	bool keep = false;
+	// With keep: the node is not part of a bundle but of the current cut's page booking, resident and not drawn
+	// (CutHistory::booked_node(), #1654). Protect it like the drawn set, for this selection only.
+	bool booked = false;
 	TransitionGroup transition; // Explicit sibling mask for demand; BOOTSTRAP bundle membership for keeps.
 };
 
@@ -208,7 +228,11 @@ public:
 		uint32_t drawn_count = 0;
 		uint64_t selected_splats = 0;
 		uint64_t visited_nodes = 0; // Summed over the view's instances.
+		int64_t shared_target_pages = -1; // Union through this view, before the one placement reserve.
+		int64_t shared_reserve_pages = -1;
 		double estimated_records = 0.0;
+		double funded_records = 0.0; // Ordinary steps funded above the tracked world share.
+		bool used_funded_limit = false;
 		bool budget_bound = false;
 		double record_demand = 0.0; // Summed CutHistory::Result::record_demand (#1472); 0: the record cap refused nothing.
 		bool edit_forced = false; // Package F1: a stale ancestor of an edited leaf was replaced by its children in this cut.
@@ -224,9 +248,10 @@ public:
 		// storage), or the shared budget no longer holds; nothing was selected or published for this view.
 		// The caller must re-admit the view against the new snapshot.
 		bool reservation_exceeded = false;
-		// Number of Desired(view) records produced by this selection (see desired()), including for a LOADING
-		// view, and whether lowest-priority demand was dropped because the view's reserved storage was full.
+		// Number of Desired(view) records produced by this selection (see desired()) without the booked ones, including for a
+		// LOADING view, and whether lowest-priority demand was dropped because the view's reserved storage was full.
 		uint32_t desired_count = 0;
+		uint32_t booked_count = 0; // The booked records (DesiredRecord::booked) in the same list.
 		bool desired_truncated = false;
 	};
 	enum SnapshotStatus {
@@ -241,6 +266,11 @@ public:
 	};
 
 	AdmitResult admit_view(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec);
+	// Raises an admitted view's record reservation to p_spec's, in place, under admit_view()'s own conditions (#1734). The
+	// overlap storage grows while the camera moves; re-admitting the view for it dropped its histories and running fades
+	// and rebuilt its tables. False, with nothing changed, when that is not the only thing the view lacks or it does not
+	// fit the budget: the caller then re-admits. Call it after a selection reported reservation_exceeded.
+	bool raise_record_reservation(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec);
 	bool remove_view(uint64_t p_view_key);
 	uint32_t view_count() const { return views.size(); }
 
@@ -264,7 +294,8 @@ public:
 	const DrawRecord *drawn(uint64_t p_view_key, uint32_t &r_count) const;
 	// Desired(view) of the last select(): non-resident nodes the quality rule wants. Unlike drawn() it is also
 	// available while the view is LOADING (that is when it matters). Count 0 and null for an unknown view or
-	// when the view was not selected. Valid until the next select/admit/remove.
+	// when the view was not selected. Valid until the next select/admit/remove. Also carries the booked records
+	// (DesiredRecord::booked); the count covers both.
 	const DesiredRecord *desired(uint64_t p_view_key, uint32_t &r_count) const;
 	// Report-only selector diagnostics for one instance, valid until the next select/admit/remove.
 	const CutHistory *cut_diagnostics(uint64_t p_view_key, uint64_t p_instance_key, CutHistory::Result &r_result) const;
@@ -282,6 +313,7 @@ public:
 	// Bytes one instance slot allocates for an asset with `p_nodes` nodes. A displaced slot also owns
 	// one selection-only runtime object and node table; no Gaussian payload is copied or materialised.
 	static uint64_t slot_bytes(uint32_t p_nodes, bool p_displaced = false);
+	static uint64_t page_claim_bytes(uint32_t p_capacity);
 	// Capacity (bytes) of everything this set owns: slots, draw storage, results and scratch.
 	uint64_t allocated_bytes() const;
 	// Number of node-key rank tables computed so far (O(n log n) each); admissions of unchanged content reuse one.
@@ -306,7 +338,8 @@ private:
 		uint32_t node_count = 0;
 		uint64_t content_revision = 0;
 		uint64_t policy = 0; // refinement_policy_hash: a change drops the whole history.
-		uint64_t cap_policy = 0; // cap_policy_hash: a change drops the refinement stamps only (S6b fades continue).
+		uint64_t cap_policy = 0; // cap_policy_hash (splats, nodes): a change drops the refinement stamps only (S6b fades continue).
+		uint64_t last_stream_pose = 0;
 		CutHistory history;
 		CutHistory::Result last_cut;
 		Vector<uint32_t> tie_rank; // Rank of each node's NodeKey: array-order independent tie-break.
@@ -318,7 +351,22 @@ private:
 		uint64_t displacement_edit_revision = 0;
 		double displacement_local_margin = -1.0;
 	};
+	// Latest accepted target per active view. A positive-size member needs
+	// at least one atlas page, irrespective of how large the hierarchy is.
+	struct PageClaims {
+		Vector<uint32_t> nodes;
+		uint32_t count = 0, mandatory = 0;
+		uint64_t source = 0, asset = 0, revision = 0, generation = 0;
+		uint64_t page_budget = 0;
+		uint32_t page_splats = 0;
+		gs_hlod_route_clock::ServerFrame frame;
+		uint32_t depth = 0;
+		double focal = 0.0;
+		uint64_t pose = 0, policy = 0;
+		bool precedes(const PageClaims &p_other) const;
+	};
 	struct View {
+		PageClaims claims;
 		uint64_t view_key = 0;
 		Caps reserved;
 		uint64_t reserved_bytes = 0;
@@ -354,6 +402,8 @@ private:
 	mutable Vector<uint32_t> index_scratch;
 	mutable Vector<uint64_t> key_scratch;
 
+	bool select_world(const SelectionSnapshot &p_snapshot, const ViewSpec &p_spec, View &p_view, InstanceSlot &p_slot,
+			const GaussianSplatHlodRuntimeData &p_data, const CutRequest &p_request, CutHistory::Result &r_cut, ViewResult &r_view);
 	bool cached_tie_rank(const SnapshotAsset &p_asset, Vector<uint32_t> &r_rank) const;
 	void prune_rank_cache();
 	bool prepare_scratch(const SelectionSnapshot &p_snapshot) const;

@@ -425,27 +425,33 @@ protected:
         last_reimport_params = p_params;
         return OK;
     }
+
+    // The real EditorInspector cannot be filled without an EditorNode (see the
+    // base declaration), so record what the dialog hands it instead.
+    void _show_settings_in_inspector(Object *p_settings) override {
+        inspector_show_count += 1;
+        inspector_settings = p_settings;
+    }
+
+public:
+    int inspector_show_count = 0;
+    Object *inspector_settings = nullptr;
 };
 
-EditorProperty *_find_property_editor(Node *p_root, const StringName &p_property_name) {
-    if (!p_root) {
-        return nullptr;
+// True when p_object lists p_name as an inspector-visible property, which is
+// what EditorInspector::update_tree() builds an EditorProperty for.
+bool _settings_expose_editor_property(Object *p_object, const StringName &p_name) {
+    if (!p_object) {
+        return false;
     }
-
-    if (EditorProperty *property = Object::cast_to<EditorProperty>(p_root)) {
-        if (property->get_edited_property() == p_property_name) {
-            return property;
+    List<PropertyInfo> plist;
+    p_object->get_property_list(&plist, true);
+    for (const PropertyInfo &info : plist) {
+        if (info.name == p_name) {
+            return (info.usage & PROPERTY_USAGE_EDITOR) != 0;
         }
     }
-
-    for (int i = 0; i < p_root->get_child_count(); i++) {
-        Node *child = p_root->get_child(i);
-        if (EditorProperty *property = _find_property_editor(child, p_property_name)) {
-            return property;
-        }
-    }
-
-    return nullptr;
+    return false;
 }
 
 PackedByteArray _make_spz_header(uint32_t p_version, uint32_t p_num_points, uint8_t p_sh_degree, uint8_t p_fractional_bits, uint8_t p_flags = 0, uint8_t p_reserved = 0) {
@@ -3251,16 +3257,10 @@ TEST_CASE("[GaussianSplatting][Editor] Import settings dialog ignores missing si
 }
 
 TEST_CASE("[GaussianSplatting][Editor] Advanced import settings reimport refreshes inspector, preview, and stats") {
-    // GaussianImportSettingsDialog::open_settings exercises EditorInspector,
-    // a 3D viewport scene, and popup_centered_ratio — none of which work
-    // without an EditorNode-backed runtime. In --headless --test the dialog's
-    // popup path SIGSEGVs (no symbolicated frames; this was the tail end of
-    // the multi-day [Editor] lane crash). Skip when the editor isn't loaded.
-    if (!EditorNode::get_singleton()) {
-        MESSAGE("Skipping - EditorNode not available; this test requires editor runtime.");
-        return;
-    }
-
+    // This case used to return early whenever EditorNode was absent, so it never
+    // ran in the headless --test lane (#1298). Only the EditorInspector needs
+    // EditorNode, and TestGaussianImportSettingsDialog records what the dialog
+    // hands it instead; everything else here runs for real.
     const String source_path = "user://gaussian_import_settings_reimport_fixture.ply";
 
     Dictionary initial_options;
@@ -3269,7 +3269,8 @@ TEST_CASE("[GaussianSplatting][Editor] Advanced import settings reimport refresh
     initial_options[StringName("custom/preserve")] = String("alpha");
     initial_options[StringName("metadata/include_statistics")] = true;
 
-    Dictionary refreshed_options = initial_options;
+    // Dictionary copies share storage; duplicate so the refresh does not rewrite the initial options.
+    Dictionary refreshed_options = initial_options.duplicate();
     refreshed_options[StringName("quality/preset")] = String("ultra");
     refreshed_options[StringName("quality/max_splats")] = 54321;
     refreshed_options[StringName("custom/preserve")] = String("beta");
@@ -3283,13 +3284,23 @@ TEST_CASE("[GaussianSplatting][Editor] Advanced import settings reimport refresh
 
     CHECK(String(dialog->_test_get_setting_value(StringName("quality/preset"))) == String("desktop"));
     CHECK(int(dialog->_test_get_setting_value(StringName("quality/max_splats"))) == 12345);
-    REQUIRE_MESSAGE(dialog->_test_get_loaded_asset().is_valid(), "Import settings dialog should load the initial asset.");
+    if (dialog->_test_get_loaded_asset().is_null()) {
+        FAIL("Import settings dialog should load the initial asset.");
+        memdelete(dialog);
+        return;
+    }
     CHECK(dialog->_test_get_loaded_asset()->get_splat_count() == 3);
     CHECK(dialog->_test_get_stats_text().contains("Splats: 3"));
     CHECK(dialog->_test_get_stats_text().contains("Est. Memory: 1.0 MB"));
 
-    EditorProperty *max_splats_property = _find_property_editor(dialog, StringName("quality/max_splats"));
-    REQUIRE_MESSAGE(max_splats_property != nullptr, "Import settings inspector should expose quality/max_splats.");
+    CHECK(dialog->inspector_show_count == 1);
+    CHECK_MESSAGE(dialog->inspector_settings == dialog->_test_get_settings_object(),
+            "open_settings should hand the dialog's settings object to the inspector.");
+    CHECK_MESSAGE(_settings_expose_editor_property(dialog->inspector_settings, StringName("quality/max_splats")),
+            "Import settings inspector should expose quality/max_splats.");
+    if (dialog->inspector_settings) {
+        CHECK(int(dialog->inspector_settings->get(StringName("quality/max_splats"))) == 12345);
+    }
     dialog->_test_set_setting_value(StringName("quality/max_splats"), 22222);
 
     dialog->current_import_options = refreshed_options;
@@ -3299,6 +3310,7 @@ TEST_CASE("[GaussianSplatting][Editor] Advanced import settings reimport refresh
     dialog->_test_reimport_now();
 
     CHECK(dialog->reimport_request_count == 1);
+    CHECK_MESSAGE(dialog->inspector_show_count == 2, "Reimport should refresh the inspector.");
     CHECK(dialog->last_importer_name == "gaussian_splat_ply");
     REQUIRE_MESSAGE(dialog->last_reimport_params.has(StringName("quality/max_splats")),
             "Reimport request should preserve the edited inspector value.");
@@ -3308,13 +3320,21 @@ TEST_CASE("[GaussianSplatting][Editor] Advanced import settings reimport refresh
     CHECK(String(dialog->last_reimport_params[StringName("custom/preserve")]) == "alpha");
     CHECK(String(dialog->_test_get_setting_value(StringName("quality/preset"))) == String("ultra"));
     CHECK(int(dialog->_test_get_setting_value(StringName("quality/max_splats"))) == 54321);
-    REQUIRE_MESSAGE(dialog->_test_get_loaded_asset().is_valid(), "Import settings dialog should refresh the loaded asset.");
+    if (dialog->_test_get_loaded_asset().is_null()) {
+        FAIL("Import settings dialog should refresh the loaded asset.");
+        memdelete(dialog);
+        return;
+    }
     CHECK(dialog->_test_get_loaded_asset()->get_splat_count() == 5);
     CHECK(dialog->_test_get_stats_text().contains("Splats: 5"));
     CHECK(dialog->_test_get_stats_text().contains("Est. Memory: 2.0 MB"));
 
     GaussianSplatNode3D *preview_node = Object::cast_to<GaussianSplatNode3D>(dialog->find_child("ImportPreviewSplat", true, false));
-    REQUIRE_MESSAGE(preview_node != nullptr, "Import settings dialog should rebuild its preview splat node.");
+    if (!preview_node) {
+        FAIL("Import settings dialog should rebuild its preview splat node.");
+        memdelete(dialog);
+        return;
+    }
     CHECK(preview_node->get_splat_asset() == dialog->_test_get_loaded_asset());
 
     memdelete(dialog);

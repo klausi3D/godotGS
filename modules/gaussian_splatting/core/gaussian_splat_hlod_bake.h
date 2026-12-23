@@ -42,7 +42,7 @@ struct CandidateCapture {
 
 struct BakeParams {
 	enum Mode { MERGE_ONLY, QUALITY_SELECTION };
-	Mode mode = MERGE_ONLY; // Canonical imports and the public bake retain rule 1.
+	Mode mode = MERGE_ONLY; // Rule 1, or rule 4 when preserving dense layers.
 	uint32_t leaf_max_splats = kMaxNodeSplats; // <= kMaxNodeSplats; tests use smaller leaves
 	InteriorBakeParams interior;
 	// Optional ordinary lattice cell, borrowed for this synchronous call. Every

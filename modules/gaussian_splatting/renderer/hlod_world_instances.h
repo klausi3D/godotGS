@@ -342,6 +342,52 @@ inline uint32_t world_demand_overlap_records(double p_world_demand, double p_obj
 	const double wanted = std::ceil(p_world_demand / gs_hlod_runtime::kRecordAdmissionFactor) + 1.0 + objects;
 	return wanted >= double(UINT32_MAX) ? UINT32_MAX : uint32_t(wanted);
 }
+// A paid step needs no allocation margin. Preserve its world share for
+// the first stationary cut, never the objects or the storage high-water
+// mark. The current view retains its exact fractional cap separately.
+inline bool recognize_used_world_records(OverlapWorldNeed &r_tracked, double p_used, uint32_t p_capacity, double p_paid) {
+	if (r_tracked.storage_records != p_capacity || !std::isfinite(p_used) || !std::isfinite(p_paid) ||
+			p_used <= 0.0 || p_paid > p_capacity || p_used > gs_hlod_runtime::kRecordAdmissionFactor * p_paid) { return false; }
+	const double world = std::ceil(p_used / gs_hlod_runtime::kRecordAdmissionFactor);
+	r_tracked.world_records = MAX(r_tracked.world_records, uint64_t(MIN(p_paid, world)));
+	return true;
+}
+
+// The selector can refuse a refinement even though the shared storage
+// already covers its exact cost. No allocation will then advance the
+// tracked world share. Remember only the world part, so a moving object's
+// reserve is neither lost nor added again on the next frame.
+inline void recognize_funded_world_demand(OverlapWorldNeed &r_tracked, double p_demand, double p_objects,
+		uint32_t p_physical, uint32_t p_admitted, uint32_t p_target) {
+	if (r_tracked.storage_records != p_physical || !std::isfinite(p_objects) || p_objects < 0.0) { return; }
+	const uint32_t world = world_demand_overlap_records(p_demand, 0.0);
+	// A saturated request cannot prove that the entire demand fits.
+	if (world == UINT32_MAX || (p_target && world > p_target)) { return; }
+	if (double(world) + std::ceil(p_objects) <= double(MIN(p_physical, p_admitted))) {
+		r_tracked.world_records = MAX<uint64_t>(r_tracked.world_records, world);
+	}
+}
+
+// Keep the conservative request for growth. At an already paid boundary
+// there is no allocation to pad: rounding up the objects and world
+// separately plus a spare record could otherwise strand a cold view.
+inline uint32_t streamed_world_record_request(OverlapWorldNeed &r_tracked, double p_demand, double p_objects,
+		uint32_t p_physical, uint32_t p_admitted, uint32_t p_target) {
+	const uint32_t need = world_demand_overlap_records(p_demand, p_objects);
+	const uint32_t held = MIN(p_physical, p_admitted);
+	if (need <= held && (!p_target || world_demand_overlap_records(p_demand, 0.0) <= p_target)) {
+		recognize_funded_world_demand(r_tracked, p_demand, p_objects, p_physical, p_admitted, p_target);
+		return need;
+	}
+	if (!std::isfinite(p_objects) || p_objects < 0.0) { return need; }
+	const double room = double(held) - p_objects;
+	const double paid = p_target ? MIN(room, double(p_target)) : room;
+	if (!recognize_used_world_records(r_tracked, p_demand, p_physical, paid)) { return need; }
+	// The same 80% test proved this fits. Round the sum once and guard
+	// against the inverse floating-point division adding a record.
+	return uint32_t(MIN(double(held), std::ceil(p_demand / gs_hlod_runtime::kRecordAdmissionFactor + p_objects)));
+}
+
 // What the route grows the storage to for that requirement: 3/2 of it (the slack grow_hlod_overlap_storage gives a
 // measured overflow), so a camera whose demand rises a little each frame does not reallocate the storage on every rise.
 // The route falls back to the exact requirement when the slack does not fit the headroom.
@@ -423,11 +469,11 @@ inline void world_view_caps(uint32_t p_leaf_count, int p_max_splats, uint64_t p_
 	r_record_budget = p_records - p_admission.records;
 }
 
+constexpr double kObjectNearFraction = 0.25; // Of the object's radius; see object_view_demand().
 // One object's view demand: false when its bounding sphere (asset bounds under R s + T) is outside the frustum (the
 // object is not visible in this view: it reserves nothing and is not refused). Otherwise its importance (projected
-// radius in pixels) and its overlap-record estimate, with the selector's cost rule (lod/hlod_runtime_selection.cpp):
-// splats + footprint * f^2 / (d^2 * tile_area), d the distance to the near surface floored at
-// kCostInsideDistanceFraction of the radius.
+// radius in pixels) and its overlap-record estimate, with the selector's own function (estimate_overlap_records in
+// lod/hlod_runtime_selection.h), raised to the near-surface estimate where that is higher.
 inline bool object_view_demand(const InstanceAsset &p_asset, const Vector3 &p_world_center, float p_uniform_scale,
 		const Plane *p_frustum, bool p_frustum_enabled, const Vector3 &p_camera, double p_focal_pixels, double p_tile_area,
 		double &r_importance, double &r_records, double p_displacement_margin = 0.0, bool p_orthographic = false) {
@@ -444,7 +490,8 @@ inline bool object_view_demand(const InstanceAsset &p_asset, const Vector3 &p_wo
 		// (the selector's orthographic cost rule).
 		const double tile_area = p_tile_area > 0.0 ? p_tile_area : 1.0;
 		r_importance = radius * p_focal_pixels;
-		r_records = double(p_asset.splat_count) + p_asset.footprint * scale * scale * p_focal_pixels * p_focal_pixels / tile_area;
+		r_records = gs_hlod_runtime::estimate_overlap_records_orthographic(double(p_asset.splat_count), p_asset.footprint * scale * scale,
+				p_focal_pixels, tile_area);
 		return true;
 	}
 	const double dx = double(p_world_center.x) - double(p_camera.x);
@@ -452,13 +499,18 @@ inline bool object_view_demand(const InstanceAsset &p_asset, const Vector3 &p_wo
 	const double dz = double(p_world_center.z) - double(p_camera.z);
 	const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
 	r_importance = radius * p_focal_pixels / MAX(dist, 1.0e-6);
-	const double d = MAX(MAX(dist - radius, 1.0e-6), gs_hlod_runtime::kCostInsideDistanceFraction * radius);
 	const double tile_area = p_tile_area > 0.0 ? p_tile_area : 1.0;
-	// Enlarging the cost-floor radius must not reduce an inside-sphere record estimate.
-	const double ratio = MAX(1.0, gs_hlod_runtime::kCostInsideDistanceFraction * radius / MAX(1.0e-6,
-			gs_hlod_runtime::kCostInsideDistanceFraction * rest_radius));
-	r_records = double(p_asset.splat_count) +
-			p_asset.footprint * ratio * ratio * scale * scale * p_focal_pixels * p_focal_pixels / (MAX(d * d, 1.0e-12) * tile_area);
+	// Enlarging the ball by the displacement margin must not reduce the record estimate.
+	r_records = gs_hlod_runtime::estimate_overlap_records(double(p_asset.splat_count),
+			p_asset.footprint * scale * scale * gs_hlod_runtime::inflated_radius_footprint_scale(rest_radius, radius), dist, radius,
+			p_focal_pixels, tile_area, p_frustum ? gs_hlod_runtime::view_angle_factor(p_frustum) : 1.0);
+	// That estimate spreads the splats over the ball. An imported object can be a dense core with a few outliers, far above it
+	// for a camera near the core, so an object never costs less than with all its splats at the near surface of the ball,
+	// at least kObjectNearFraction x radius away (the rule before #1734).
+	const double near_distance = MAX(MAX(dist - radius, 1.0e-6), kObjectNearFraction * radius);
+	const double margin_ratio = MAX(1.0, radius / MAX(1.0e-6, rest_radius)); // Keeps the margin from lowering it inside the ball.
+	r_records = MAX(r_records, double(p_asset.splat_count) + p_asset.footprint * scale * scale * margin_ratio * margin_ratio *
+					p_focal_pixels * p_focal_pixels / (MAX(near_distance * near_distance, 1.0e-12) * tile_area));
 	return true;
 }
 
