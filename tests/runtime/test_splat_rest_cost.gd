@@ -281,10 +281,11 @@ func _run() -> void:
 			needed += 1
 			_hash("%s_%02d" % [change[0], needed], img)
 			seen = _look(img)
+			# The deadline first: an image that is right but late is a failure, too.
+			if not _check(Time.get_ticks_msec() < limit, "%s: the image did not show it in time, last %s" % [change[0], seen]):
+				return
 			if (change[2] as Callable).call(seen):
 				break
-			if not _check(Time.get_ticks_msec() < limit, "%s: the image never showed it, last %s" % [change[0], seen]):
-				return
 		frames_needed[change[0]] = needed
 		# And the new state is at rest again.
 		for i in range(6):

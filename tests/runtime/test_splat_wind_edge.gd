@@ -211,9 +211,13 @@ func _run() -> void:
 	_set_wind(_twin, true)
 	# The renderer has had nothing to draw so far. Wait for its first image of the ball, inside a bound.
 	var started := Time.get_ticks_msec()
-	while _measure(await _frame())["green"] == 0:
-		if not _check(Time.get_ticks_msec() - started < STARTUP_MSEC, "the wind never brought the ball into the image"):
+	while true:
+		var seen := int(_measure(await _frame())["green"]) > 0
+		# The deadline first: a ball that appears late is a failure, too.
+		if not _check(Time.get_ticks_msec() - started < STARTUP_MSEC, "the wind did not bring the ball into the image in time"):
 			return
+		if seen:
+			break
 	_metrics["first_seen_msec"] = Time.get_ticks_msec() - started
 	if not _check(_drawn_view_frame() > drawn_at, "the counter that said the ball was culled does not move when it is drawn"):
 		return
