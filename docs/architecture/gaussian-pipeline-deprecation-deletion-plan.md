@@ -220,6 +220,10 @@ Deletion criteria:
 
 ### 6. `GaussianSplatRenderer::set_gaussian_data()`
 
+> **2026-12-23:** deprecated for scripts, together with the property `gaussian_data` (owner decision N8 in
+> [the one-route ADR](adr-one-route-many-producers.md)). Removal follows one release later at the earliest. World
+> submissions now call `apply_submission_payload()`. The text below describes the state before that.
+
 Canonical files:
 
 - [gaussian_splat_renderer.h](../../modules/gaussian_splatting/renderer/gaussian_splat_renderer.h)

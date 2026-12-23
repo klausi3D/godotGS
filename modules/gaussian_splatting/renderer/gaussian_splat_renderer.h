@@ -144,18 +144,8 @@ struct InstanceAssetRegistration {
  *
  * In production scenes this is typically created and managed by
  * GaussianSplatNode3D, GaussianSplatWorld3D, or the shared scene-director
- * renderer flow. Direct `set_gaussian_data()` calls are the low-level
- * resident direct-data path kept for tests, tools, editor preview, and
- * internal world-submission realization.
- *
- * Low-level usage:
- * @code
- * Ref<GaussianSplatRenderer> renderer;
- * renderer.instantiate();
- * renderer->initialize();
- * renderer->set_gaussian_data(my_data); // low-level resident direct-data binding
- * renderer->render_for_view(camera_transform, projection, render_target, viewport_size);
- * @endcode
+ * renderer flow. Handing data to a renderer with `set_gaussian_data()` is
+ * deprecated.
  *
  * @note This class is RefCounted and should be used with Ref<GaussianSplatRenderer>.
  */
@@ -1382,16 +1372,24 @@ public:
     /// @{
 
     /**
-     * @brief Binds raw GaussianData directly to the renderer.
-     * @param p_data GaussianData resource containing splat data.
-     * @return OK on success, or an error code if data cannot be loaded.
+     * @brief Deprecated script access: binds raw GaussianData directly to the renderer.
      *
-     * @note Low-level resident direct-data API for tests, tools, editor
-     * preview, and internal world-submission realization. High-level scene
-     * code should prefer node/world submission paths instead of calling this
-     * directly.
+     * Warns once per process and forwards to apply_submission_payload(). Use a
+     * GaussianSplatNode3D or a GaussianSplatWorld3D instead. Engine code must not
+     * call it; world submissions use apply_submission_payload().
      */
-    Error set_gaussian_data(const Ref<::GaussianData> &p_data) override;
+    Error set_gaussian_data(const Ref<::GaussianData> &p_data);
+#ifdef TESTS_ENABLED
+    // Lets a test observe the once-per-process warning whatever ran before it.
+    static void test_reset_gaussian_data_deprecation_warning();
+#endif
+
+    /**
+     * @brief Binds the payload of a submission. Internal.
+     * @param p_data GaussianData resource containing splat data; null clears it.
+     * @return OK on success, or an error code if data cannot be loaded.
+     */
+    Error apply_submission_payload(const Ref<::GaussianData> &p_data) override;
     Error set_file_backed_payload_source(const Ref<ChunkPayloadSource> &p_source);
 
     /** @brief Returns the currently assigned resident direct-data binding. */

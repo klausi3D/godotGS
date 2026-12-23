@@ -92,8 +92,8 @@ public:
 
 Ref<ResourceFormatSaver> refusing_saver, world_saver, text_saver, engine_text_saver, binary_saver, engine_binary_saver;
 
-// The resources that were marked as edited when their reimport began. Main thread.
-HashSet<String> &edited_before_reimport() {
+// The resources that were marked as edited when their reload began. Main thread.
+HashSet<String> &edited_before_reload() {
 	static HashSet<String> paths;
 	return paths;
 }
@@ -183,27 +183,45 @@ bool loses_splats(const Ref<Resource> &p_resource, const String &p_path) {
 }
 
 #ifdef TOOLS_ENABLED
-void before_reimport(const String &p_path) {
-	const Ref<Resource> resource = cached_splat_resource(p_path);
-	if (resource.is_valid() && resource->is_edited()) {
-		edited_before_reimport().insert(p_path);
-		resource->set_edited(false); // So that a mark afterwards says that the reload took place.
+void before_reload(const PackedStringArray &p_paths) {
+	for (const String &path : p_paths) {
+		const Ref<Resource> resource = cached_splat_resource(path);
+		if (resource.is_valid() && resource->is_edited()) {
+			edited_before_reload().insert(path);
+			resource->set_edited(false); // So that a mark afterwards says that the reload took place.
+		}
 	}
 }
 
-void after_reimport(const String &p_path) {
-	const bool edited_before = edited_before_reimport().erase(p_path);
-	const Ref<Resource> resource = cached_splat_resource(p_path);
-	if (resource.is_valid()) {
-		resource->set_edited(edited_before && !resource->is_edited());
+void after_reload(const PackedStringArray &p_paths) {
+	HashSet<String> done; // A path can be listed twice: a reimport adds the dependencies of a file.
+	for (const String &path : p_paths) {
+		if (done.has(path)) { continue; }
+		done.insert(path);
+		const bool edited_before = edited_before_reload().erase(path);
+		const Ref<Resource> resource = cached_splat_resource(path);
+		if (resource.is_valid()) {
+			resource->set_edited(edited_before && !resource->is_edited());
+		}
 	}
 }
 
-void after_reload(const String &p_path) {
-	// The editor does not reload an imported resource for this signal (EditorNode::_resources_changed()).
-	const Ref<Resource> resource = cached_splat_resource(p_path);
-	if (resource.is_valid() && resource->get_import_path().is_empty()) {
-		resource->set_edited(false);
+void connect_first(Object *p_object, const StringName &p_signal, const Callable &p_callable) {
+	// Signals call their connections in the order they were made. The others keep their order among themselves.
+	List<Object::Connection> others;
+	p_object->get_signal_connection_list(p_signal, &others);
+	for (List<Object::Connection>::Element *E = others.front(); E;) {
+		List<Object::Connection>::Element *next = E->next();
+		if (E->get().callable.is_valid()) {
+			p_object->disconnect(p_signal, E->get().callable);
+		} else {
+			others.erase(E); // Its object is gone: it is never called, and it could not be connected again.
+		}
+		E = next;
+	}
+	p_object->connect(p_signal, p_callable);
+	for (const Object::Connection &other : others) {
+		p_object->connect(p_signal, other.callable, other.flags);
 	}
 }
 #endif
