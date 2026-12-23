@@ -195,6 +195,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A level change no longer loses the new splat world**. A `GaussianSplatWorld3D` added while another one still existed was
+  never drawn, not even after the other one was gone. That hit the usual `old.queue_free()` and `add_child(new)` in one
+  frame. The new world is drawn at once now if the old one is about to be freed, and otherwise as soon as it is freed, leaves
+  the tree or is cleared. Until then a warning names both nodes. A world that moves to a `SubViewport` with its own World3D is
+  drawn there; before, it kept the renderer of the old one.
 - **Saving a scene no longer overwrites the source file of an imported world**. After a `.gsplatworld` was imported again
   while a scene showed it, the next scene save wrote the loaded world over the source file. A world imported as a paged V4
   package has no splats in memory, so an empty world of about 240 bytes replaced the source; a streamable import replaced it

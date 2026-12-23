@@ -970,7 +970,76 @@ bool GaussianSplatSceneDirector::_is_world_submission_owner_live(ObjectID p_owne
 	if (p_owner_id == ObjectID()) {
 		return false;
 	}
-	return ObjectDB::get_instance(p_owner_id) != nullptr;
+	Object *owner = ObjectDB::get_instance(p_owner_id);
+	if (!owner) {
+		return false;
+	}
+	for (const Node *node = Object::cast_to<Node>(owner); node; node = node->get_parent()) {
+		if (node->is_queued_for_deletion()) {
+			return false;
+		}
+	}
+	return !owner->is_queued_for_deletion();
+}
+
+ObjectID GaussianSplatSceneDirector::_first_waiting_world_locked(const RID &p_scenario) {
+	for (uint32_t i = 0; i < waiting_worlds.size();) {
+		if (waiting_worlds[i].scenario != p_scenario) {
+			++i;
+		} else if (_is_world_submission_owner_live(waiting_worlds[i].owner_id)) {
+			return waiting_worlds[i].owner_id;
+		} else {
+			waiting_worlds.remove_at(i);
+		}
+	}
+	return ObjectID();
+}
+
+void GaussianSplatSceneDirector::_wait_for_world_slot_locked(const WorldSubmission &p_submission) {
+	for (WaitingWorld &waiting : waiting_worlds) {
+		if (waiting.owner_id == p_submission.owner_id && waiting.scenario == p_submission.scenario) {
+			waiting.slot_free_callback = p_submission.slot_free_callback; // Asking again keeps the place.
+			return;
+		}
+	}
+	_stop_waiting_locked(p_submission.owner_id);
+	waiting_worlds.push_back({ p_submission.scenario, p_submission.owner_id, p_submission.slot_free_callback });
+}
+
+RID GaussianSplatSceneDirector::_stop_waiting_locked(ObjectID p_owner_id) {
+	for (uint32_t i = 0; i < waiting_worlds.size(); ++i) {
+		if (waiting_worlds[i].owner_id == p_owner_id) {
+			const RID scenario = waiting_worlds[i].scenario;
+			waiting_worlds.remove_at(i);
+			return scenario;
+		}
+	}
+	return RID();
+}
+
+void GaussianSplatSceneDirector::_offer_world_slot_locked(const RID &p_scenario) {
+	const SharedWorld *world = world_registry.find(p_scenario);
+	if (!p_scenario.is_valid() || (world && world->submission_store.is_active() &&
+			_is_world_submission_owner_live(world->submission_store.owner_id()))) {
+		return;
+	}
+	const ObjectID next = _first_waiting_world_locked(p_scenario);
+	for (const WaitingWorld &waiting : waiting_worlds) {
+		if (next.is_valid() && waiting.owner_id == next && waiting.slot_free_callback.is_valid()) {
+			waiting.slot_free_callback.call_deferred();
+			return;
+		}
+	}
+}
+
+bool GaussianSplatSceneDirector::is_world_waiting(ObjectID p_owner_id) const {
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	for (const WaitingWorld &waiting : waiting_worlds) {
+		if (waiting.owner_id == p_owner_id) {
+			return true;
+		}
+	}
+	return false;
 }
 
 void GaussianSplatSceneDirector::SubmissionStore::store_submission(WorldSubmissionRecord &r_record,
@@ -2928,6 +2997,16 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 				// _get_or_create_world_for_scenario may have queued is still the
 				// correct one (the previous record is still live), so it is
 				// deliberately left to flush.
+				_wait_for_world_slot_locked(p_submission);
+				return false;
+			}
+		}
+		if (!same_owner) {
+			// The place is free, or its world is about to be freed. A world that has waited for it longer goes first.
+			const ObjectID first = _first_waiting_world_locked(scenario);
+			if (first.is_valid() && first != p_submission.owner_id) {
+				_wait_for_world_slot_locked(p_submission);
+				_offer_world_slot_locked(scenario);
 				return false;
 			}
 		}
@@ -3046,7 +3125,9 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 				deferred_renderer_work.queue_restore(previous_world->renderer_owner.ref(),
 						previous_world->submission_store.get_record().renderer_restore_state);
 				previous_world->submission_store.reset();
+				_offer_world_slot_locked(previous_world->scenario);
 			}
+			_stop_waiting_locked(p_submission.owner_id);
 
 			const WorldSubmissionRecord &previous_record = world->submission_store.get_record();
 			if (!previous_record.active || !Math::is_equal_approx(previous_record.wind_intensity, candidate_record.wind_intensity) ||
@@ -3081,6 +3162,12 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 			// we never touched alone.
 			if (target_renderer.is_valid()) {
 				deferred_renderer_work.queue_restore_first(target_renderer, target_previous_renderer_state);
+			}
+			if (!slot_still_available) {
+				_wait_for_world_slot_locked(p_submission);
+			} else {
+				// Refused for another reason: it must not stand in the way of the next one.
+				_offer_world_slot_locked(_stop_waiting_locked(p_submission.owner_id));
 			}
 		}
 	}
@@ -3134,7 +3221,9 @@ void GaussianSplatSceneDirector::release_world_submission(ObjectID p_owner_id) {
 	RendererContractWorkQueue deferred_renderer_work;
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
 	SharedWorld *world = _find_world_for_world_submission(p_owner_id);
+	const RID waited_for = _stop_waiting_locked(p_owner_id);
 	if (!world) {
+		_offer_world_slot_locked(waited_for); // It may have been its turn: the next one's, then.
 		return;
 	}
 	const RID scenario = world->scenario;
@@ -3161,6 +3250,7 @@ void GaussianSplatSceneDirector::release_world_submission(ObjectID p_owner_id) {
 	} else if (SharedWorld *surviving = world_registry.find(scenario)) {
 		deferred_renderer_work.queue_restore(surviving->renderer_owner.ref(), restore_state);
 	}
+	_offer_world_slot_locked(scenario);
 }
 
 void GaussianSplatSceneDirector::try_prune_world_if_unused(const RID &p_scenario) {
@@ -3280,6 +3370,7 @@ void GaussianSplatSceneDirector::teardown_world_for_scenario(const RID &p_scenar
 		// Erase the map entry -- last reference holder for everything above.
 		world_registry.erase(p_scenario);
 		_drop_unused_ray_leaves();
+		_offer_world_slot_locked(p_scenario);
 	}
 
 	// world_mutex is released. Drop the renderer's world-submission contract (so it
