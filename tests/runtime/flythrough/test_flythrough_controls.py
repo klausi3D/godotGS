@@ -537,9 +537,8 @@ def _hlod_run(control: Optional[str]) -> dict:
     passes = world["flythrough"]["passes"] = world["flythrough"]["passes"][:1]
     if control == "H-dark":
         passes[0]["hlod_coverage"]["frames_without_world"] = 400
-        for c in passes[0]["checkpoints"][6:]:  # As measured: the route is off and publishes nothing.
-            c.update(settled=False, evidence_verdict="INVALID", hlod_desired_nodes=None, hlod_cut_residency_missed=None)
-        world["hlod"]["counters"]["hlod_stream_evicted_total"] = {"status": "MISSING", "value": None}
+        for c in passes[0]["checkpoints"][6:]:  # As measured on T0.
+            c.update(settled=False, evidence_verdict="checkpoint_settle_deadline_missed")
     elif control == "H-starve":
         passes[0]["checkpoints"][3]["hlod_cut_residency_missed"].append(9)
     elif control == "H-coarse":
@@ -591,12 +590,11 @@ class HlodControls(unittest.TestCase):
     def test_the_forcing_reaches_the_plan(self) -> None:
         path = {"segments": [{"pose": {}}]}
         plan = {c: rp.path_plan(Path("w"), path, 1, control=c, arm="hlod") for c in fc.HLOD_CONTROLS}
-        self.assertIs(plan["H-dark"]["inject"]["project_settings"][fc.ROUTE_KEY], False)
+        self.assertIs(plan["H-dark"]["inject"]["hide_world"], True)
         self.assertEqual(plan["H-starve"]["project_settings"][fc.POOL_KEY], 256)
         self.assertEqual(plan["H-coarse"]["node"]["hlod_tau_px"], 1000000.0)
         self.assertNotIn("hlod_tau_px", rp.path_plan(Path("w"), path, 1, arm="hlod")["node"])
-        config = (ROOT / "modules" / "gaussian_splatting" / "lod" / "lod_config.h").read_text(encoding="utf-8")
-        self.assertIn('LOD_CONFIG_SECTION "' + fc.ROUTE_KEY.rsplit("/", 1)[1] + '"', config)
+        self.assertIn('if bool(inj.get("hide_world", false)):', (HERE / "probe_world.gd").read_text(encoding="utf-8"))
 
     def test_the_weekly_run_flies_them_on_the_admitted_tree(self) -> None:
         self.assertEqual(lane.RUN_MODES["hlod"], ())  # A lane without its controls record is not complete.

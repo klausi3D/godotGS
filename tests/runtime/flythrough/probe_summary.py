@@ -780,31 +780,36 @@ def moving_coverage(trace: Trace, rows: Sequence[int], expected_at=None, stride:
 
 
 HLOD_COVERAGE_COLUMNS = ("hlod_active", "hlod_stream_drawn_nodes", "hlod_stream_nonresident_drawn",
-                         "hlod_stream_desired_nodes", "hlod_stream_page_budget")
+                         "hlod_stream_desired_nodes", "hlod_stream_page_budget", "hlod_stream_frames")
 
 
 def hlod_coverage(trace: Trace, moving: Sequence[int], measured: Sequence[int]) -> Dict[str, object]:
     """The HLOD counterpart of `moving_coverage`: did every moving frame show the world, from loaded nodes only?
 
-    * ``frames_without_world``: the route was inactive or drew no node. An inactive route publishes nothing else, so a
-      frame without it is dark by ``hlod_active`` alone; the other columns count in the active frames only.
+    * ``frames_without_world``: the route was inactive, drew no node, or did not run at all. The last one needs its own
+      counter: while the world is hidden the stats keep the values of the last frame that drew it, and only
+      ``hlod_stream_frames`` stands still.
     * ``drawn_without_data``: a drawn node was not resident (a hole).
     * ``waiting_for_detail``: a finer node was still wanted while a coarser one was drawn. Not a defect.
-    * ``page_budget``: the smallest and largest budget over the pass's measured rows, holds included.
+    * ``page_budget``: the smallest and largest budget over the pass's measured rows, holds included, that ran the route.
 
-    A column the trace does not have, or one row without a signal, makes the record MISSING.
+    A column the trace does not have, or one row of a running route without a signal, makes the record MISSING.
     """
     absent = [c for c in HLOD_COVERAGE_COLUMNS if c not in trace.index]
     if absent or not moving or not measured:
         return {"status": MISSING, "moving_frames": len(moving),
                 "reason": f"no {absent} column" if absent else "no moving or no measured rows"}
-    state = [trace.get(trace.rows[i], "hlod_active") for i in moving]
-    active = [i for i, a in zip(moving, state) if a == 1]
-    column = {c: [trace.get(trace.rows[i], c) for i in active] for c in HLOD_COVERAGE_COLUMNS}
-    budget = [trace.get(trace.rows[i], "hlod_stream_page_budget") for i in measured
-              if trace.get(trace.rows[i], "hlod_active") != 0]
+
+    def ran(i: int) -> bool:
+        """False only on proof: the route says it is off, or its frame counter did not move."""
+        before = trace.get(trace.rows[i - 1], "hlod_stream_frames") if i > 0 else -1
+        now = trace.get(trace.rows[i], "hlod_stream_frames")
+        return trace.get(trace.rows[i], "hlod_active") != 0 and not (before >= 0 and now == before)
+
+    running = [i for i in moving if ran(i)]
+    column = {c: [trace.get(trace.rows[i], c) for i in running] for c in HLOD_COVERAGE_COLUMNS}
+    budget = [trace.get(trace.rows[i], "hlod_stream_page_budget") for i in measured if ran(i)]
     gaps = {c: sum(1 for v in values if v < 0) for c, values in column.items()}
-    gaps["hlod_active"] = sum(1 for a in state if a < 0)
     gaps["hlod_stream_page_budget"] = sum(1 for v in budget if v < 0)
     if any(gaps.values()):
         return {"status": MISSING, "moving_frames": len(moving),
@@ -815,7 +820,7 @@ def hlod_coverage(trace: Trace, moving: Sequence[int], measured: Sequence[int]) 
         return {"frames_gt0": hit, "share_gt0": hit / len(moving), "max": max(values, default=0)}
 
     return {"status": OK, "moving_frames": len(moving),
-            "frames_without_world": len(moving) - len(active) + sum(1 for d in column["hlod_stream_drawn_nodes"] if d <= 0),
+            "frames_without_world": len(moving) - len(running) + sum(1 for d in column["hlod_stream_drawn_nodes"] if d <= 0),
             "drawn_without_data": frames(column["hlod_stream_nonresident_drawn"]),
             "waiting_for_detail": frames(column["hlod_stream_desired_nodes"]),
             "page_budget": {"min": min(budget), "max": max(budget), "rows": len(budget)} if budget else None}

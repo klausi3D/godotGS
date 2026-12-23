@@ -833,8 +833,9 @@ class HlodCoverageRecord(unittest.TestCase):
     """probe_summary.hlod_coverage: every moving frame shows the world, from loaded nodes only."""
 
     def record(self, rows: list, measured: int = None) -> dict:
-        # (hlod_active, drawn nodes, drawn without data, still wanted, page budget)
-        trace = ps.Trace(["row", *ps.HLOD_COVERAGE_COLUMNS], "q" * 6, [(i, *r) for i, r in enumerate(rows)], 0)
+        # (hlod_active, drawn nodes, drawn without data, still wanted, page budget[, the route's frame counter])
+        rows = [(i, *r, *([i] if len(r) == 5 else [])) for i, r in enumerate(rows)]
+        trace = ps.Trace(["row", *ps.HLOD_COVERAGE_COLUMNS], "q" * 7, rows, 0)
         return ps.hlod_coverage(trace, range(len(rows)), range(len(rows) if measured is None else measured))
 
     def test_counts_each_kind_of_frame(self) -> None:
@@ -847,14 +848,19 @@ class HlodCoverageRecord(unittest.TestCase):
 
     def test_a_route_that_drops_out_is_dark_not_unmeasured(self) -> None:
         # As recorded when the route is switched off in flight: hlod_active is 0 and every other column is empty.
-        got = self.record([(1, 9, 0, 0, 50), (0, -1, -1, -1, -1), (0, -1, -1, -1, -1)])
+        got = self.record([(1, 9, 0, 0, 50), (0, -1, -1, -1, -1, -1), (0, -1, -1, -1, -1, -1)])
         self.assertEqual((got["status"], got["frames_without_world"]), (ps.OK, 2))
         self.assertEqual(got["page_budget"], {"min": 50, "max": 50, "rows": 1})
-        self.assertIsNone(self.record([(0, -1, -1, -1, -1)])["page_budget"])
+        self.assertIsNone(self.record([(0, -1, -1, -1, -1, -1)])["page_budget"])
+
+    def test_stale_stats_of_a_hidden_world_do_not_show_it(self) -> None:
+        # As recorded when the world is hidden: every value of the last drawn frame stays, only the frame counter stops.
+        got = self.record([(1, 9, 0, 0, 50, 7), (1, 9, 0, 0, 50, 8), (1, 9, 0, 0, -1, 8), (1, 9, 0, 0, -1, 8)])
+        self.assertEqual((got["status"], got["frames_without_world"], got["page_budget"]["rows"]), (ps.OK, 2, 2))
 
     def test_a_row_without_a_signal_is_missing_never_zero(self) -> None:
-        for column in range(5):
-            row = [1, 9, 0, 0, 50]
+        for column in range(6):
+            row = [1, 9, 0, 0, 50, 1]
             row[column] = -1
             self.assertEqual(self.record([(1, 9, 0, 0, 50), tuple(row)])["status"], ps.MISSING, column)
 

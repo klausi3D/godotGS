@@ -1264,7 +1264,7 @@ own on the Tier A tree, after the cold probe, one repetition each. A control tha
 
 | Control | How forced | Expected |
 |---|---|---|
-| H-dark | the route is switched off at C5 | `G16h FAIL incomplete_view` |
+| H-dark | the world is hidden at C5 | `G16h FAIL incomplete_view` |
 | H-starve | node pool of 256 MB | `M1h INVALID detail_missing` |
 | H-coarse | an error limit no node reaches, so the coarsest level serves every view | `V9h INVALID not_streaming` |
 

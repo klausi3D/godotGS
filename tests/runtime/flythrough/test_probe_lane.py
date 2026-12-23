@@ -2943,6 +2943,11 @@ class HlodProbe(unittest.TestCase):
              '\t["hlod_stream_owners", "q"], ["hlod_stream_owner_starved_passes_total", "q"], ["hlod_stream_owner_starve_streak_max", "q"],\n'
              '\t["hlod_stream_owner_refused_total", "q"], ["hlod_stream_owners_expired_total", "q"],\n'
              '\t["hlod_stream_evicted_owner_drawn_total", "q"], ["hlod_stream_legacy_shared_owners_forced", "q"],\n'),
+            # N10: the forcing control H-dark hides the world. Only a plan with inject.hide_world, a control's, does so.
+            ('\tProjectSettings.emit_signal("settings_changed")\n\t_result["injected"]',
+             '\tProjectSettings.emit_signal("settings_changed")\n'
+             '\tif bool(inj.get("hide_world", false)): # H-dark (flythrough_controls.py): from here on there is no world to draw.\n'
+             '\t\t_node.visible = false\n\t_result["injected"]'),
         )
         for before, after in additions:
             self.assertEqual(baseline.count(before), 1, "telemetry pin must match exactly one immutable anchor")

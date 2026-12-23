@@ -99,17 +99,13 @@ CONTROLS: Dict[str, Dict[str, Any]] = {
     },
 }
 
-ROUTE_KEY = "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled"
 POOL_KEY = "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb"
 
 #: The HLOD arm's controls. `node` overrides the world node's settings from the first frame.
 HLOD_CONTROLS: Dict[str, Dict[str, Any]] = {
     "H-dark": {
-        "how": "the route is switched off at C5 of the only repetition: a paged world then has no route that draws it, "
-               "and the next moving segment shows nothing",
-        "inject": {"pass_index": 0, "checkpoint": "C5", "hold_s": 0.5, "project_settings": {ROUTE_KEY: False}},
-        # The counter is read at the end of the flight, when the route is off and publishes none.
-        "silent": ("V9h-evictions",),
+        "how": "the world node is hidden at C5 of the only repetition: the next moving segment shows nothing",
+        "inject": {"pass_index": 0, "checkpoint": "C5", "hold_s": 0.5, "project_settings": {}, "hide_world": True},
         "expected": ("G16h-view", fv.FAIL, "incomplete_view"),
     },
     "H-starve": {
@@ -232,7 +228,7 @@ def definition(control_id: str) -> Dict[str, Any]:
 def judge(control_id: str, result: Optional[dict], harness_problem: Optional[str] = None) -> Dict[str, Any]:
     """Compare one control's gate verdict with its expected tuple. Pure."""
     gate, verdict, reason = definition(control_id)["expected"]
-    exempt = (*HLOD_EXEMPT, *definition(control_id).get("silent", ())) if control_id in HLOD_CONTROLS else EXEMPT_FROM_EVALUABLE
+    exempt = HLOD_EXEMPT if control_id in HLOD_CONTROLS else EXEMPT_FROM_EVALUABLE
     record: Dict[str, Any] = {"control": control_id, "how": definition(control_id)["how"],
                               "expected": [gate, verdict, reason], "observed": None, "not_evaluable": []}
     problems: List[str] = []
