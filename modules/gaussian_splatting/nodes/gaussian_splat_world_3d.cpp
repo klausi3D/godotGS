@@ -780,7 +780,10 @@ void GaussianSplatWorld3D::clear_world() {
     // deliberate "stop showing a world" call and must NOT be auto-resumed on
     // the next NOTIFICATION_ENTER_TREE.
     was_world_submission_active = false;
-    waiting_for_world_slot = false;
+    if (waiting_for_world_slot) {
+        waiting_for_world_slot = false;
+        update_configuration_warnings();
+    }
     // One-route PR-6: the auto-tree candidate (a whole baked copy of the payload) is not kept for a world no longer shown.
     hlod_auto_tree_world.unref();
     hlod_auto_tree_key = gs_hlod_resident_auto_tree::SourceKey();
@@ -1341,8 +1344,8 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
                                "'%s' is drawn as soon as that one is freed, leaves the tree or calls clear_world(); several waiting worlds "
                                "take turns in the order they came. To draw two worlds at once, put one into a SubViewport with its own World3D.",
                     String(get_path()), other && other->is_inside_tree() ? String(other->get_path()) : String("another world"), get_name()));
-            update_configuration_warnings();
         }
+        if (waiting_for_world_slot != waited) { update_configuration_warnings(); }
         return;
     }
 

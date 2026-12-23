@@ -804,8 +804,8 @@ Error GaussianSplatRenderer::apply_world_submission_contract(const WorldSubmissi
             ++state.hlod_world_admission_refusals;
             const char *key = gs_hlod_budget::world_refusal_reason(admission.refusal);
             state.hlod_world_admission_last_refusal = key ? String(key) : String();
-            WARN_PRINT(vformat("[GaussianSplatRenderer] A world submission was refused: it does not fit the route budget (%s). The "
-                               "installed world keeps drawing.", state.hlod_world_admission_last_refusal));
+            WARN_PRINT(vformat("[GaussianSplatRenderer] A world was refused: it does not fit the route budget beside the installed one (%s), "
+                               "which stays until it is freed or cleared.", state.hlod_world_admission_last_refusal));
             return ERR_OUT_OF_MEMORY;
         }
     }

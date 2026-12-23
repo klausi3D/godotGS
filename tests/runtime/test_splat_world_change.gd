@@ -11,6 +11,10 @@ extends SceneTree
 # With 30 ticks in 60 frames per second (the runner starts this script with --fixed-fps 60) every second frame has a tick,
 # and both kinds of frame are cases here, with their premise checked.
 #
+# A world that is drawn keeps its place when it is reparented inside its World3D or gets another resource through
+# clear_world(), although another one waits. And a new level that does not fit the memory budget beside the old one comes
+# when the old one is gone.
+#
 # Every case runs with a world in memory and with a paged one, which loads its first splats from a file while it is drawn.
 
 const GsRuntimeReport := preload("gs_runtime_report.gd")
@@ -22,6 +26,9 @@ const TOGETHER_FRAMES := 20
 const STEADY_FRAMES := 5
 const WAIT_MSEC := 20_000
 const TIMEOUT_MSEC := 240_000
+const BUDGET_MB := 144 # Of the full level: the big world fits it alone, but not beside the objects that fit.
+const BIG_WORLD := 400_000 # Splats.
+const OBJECT_SPLATS := 100_000 # About 14 MB each.
 
 var _report := GsRuntimeReport.new(SCENARIO)
 var _metrics := {"world_change_status": "not_started", "frames_until_shown": {}}
@@ -58,13 +65,12 @@ func _check(condition: bool, reason: String) -> bool:
 
 
 # A ball of one colour at the origin, in memory or as a paged file.
-func _resource(color: Color) -> GaussianSplatWorld:
+func _resource(color: Color, count := 1500) -> GaussianSplatWorld:
 	var positions := PackedVector3Array()
 	var scales := PackedVector3Array()
 	var rotations: Array[Quaternion] = []
 	var opacities := PackedFloat32Array()
 	var sh := PackedFloat32Array()
-	var count := 1500
 	for i in range(count):
 		var h := 1.0 - (2.0 * i + 1.0) / count
 		var a := i * PI * (3.0 - sqrt(5.0))
@@ -96,9 +102,9 @@ func _resource(color: Color) -> GaussianSplatWorld:
 	return ResourceLoader.load(path, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_IGNORE)
 
 
-func _world() -> GaussianSplatWorld3D:
+func _world(count := 1500) -> GaussianSplatWorld3D:
 	_next_color = (_next_color + 1) % COLORS.size()
-	var resource := _resource(COLORS[_next_color])
+	var resource := _resource(COLORS[_next_color], count)
 	if not _check(resource != null, "a world could not be built"):
 		return null
 	var node := GaussianSplatWorld3D.new()
@@ -242,6 +248,108 @@ func _move_first(label: String, old: GaussianSplatWorld3D) -> bool:
 	return await _shown(label + ", the moved one", old, view)
 
 
+# The first one gives up its place and takes it again in one go, twice. The waiting one must never come between.
+func _first_comes_back(label: String, old: GaussianSplatWorld3D) -> bool:
+	var third := (_next_color + 1) % COLORS.size() # Neither the first world's nor the waiting one's.
+	var holder := Node3D.new()
+	_stage.add_child(holder)
+	for step in ["reparented", "another resource"]:
+		if step == "reparented":
+			old.reparent(holder)
+		else:
+			var resource := _resource(COLORS[third])
+			old.clear_world()
+			old.world = resource
+			old.set_meta("color", third)
+		for i in range(TOGETHER_FRAMES):
+			await RenderingServer.frame_post_draw
+			var seen := _seen(get_root())
+			if not _check(seen != _next_color, "%s, %s: the waiting world took the place in frame %d" % [label, step, i]):
+				return false
+			if not _check(i < 10 or seen == old.get_meta("color"), "%s, %s: the first world is not in the image in frame %d: %d" % [label, step, i, seen]):
+				return false
+	old.queue_free()
+	return true
+
+
+func _object() -> GaussianSplatNode3D:
+	var floats := PackedFloat32Array()
+	floats.resize(OBJECT_SPLATS * 3)
+	floats.fill(0.01)
+	var rotations := PackedFloat32Array()
+	rotations.resize(OBJECT_SPLATS * 4)
+	rotations.fill(0.5)
+	var opacities := PackedFloat32Array()
+	opacities.resize(OBJECT_SPLATS)
+	opacities.fill(6.0)
+	var asset := GaussianSplatAsset.new()
+	asset.set_splat_count(OBJECT_SPLATS)
+	asset.set_positions(floats)
+	asset.set_scales(floats)
+	asset.set_rotations(rotations)
+	asset.set_sh_dc_coefficients(floats)
+	asset.set_opacity_logits(opacities)
+	var node := GaussianSplatNode3D.new()
+	node.splat_asset = asset
+	node.position = Vector3(0.0, 0.0, 50.0) # Behind the camera: it costs memory, and is never in the image.
+	return node
+
+
+func _set_budget(megabytes: int) -> void:
+	ProjectSettings.set_setting("rendering/gaussian_splatting/hlod/route_vram_budget_mb", megabytes)
+	ProjectSettings.emit_signal("settings_changed")
+
+
+# The old level's objects fill the memory budget. The new world fits alone, but not beside them, and they are still there when
+# it asks for the first time.
+func _run_full_level() -> bool:
+	var label := "a full level freed and a big world added in one frame"
+	_set_budget(BUDGET_MB)
+	var big := _world(BIG_WORLD)
+	if big == null:
+		return false
+	_stage.add_child(big)
+	if not await _shown("a big world alone", big):
+		return false
+	_stage.remove_child(big)
+	var level := Node3D.new()
+	_stage.add_child(level)
+	var small := _world()
+	if small == null:
+		return false
+	level.add_child(small)
+	if not await _shown("", small):
+		return false
+	var objects := 0
+	var refusals := int(small.get_renderer().get_render_stats().get("hlod_object_admission_refusals", 0))
+	while objects < 40:
+		var object := _object()
+		level.add_child(object)
+		for i in range(6):
+			await RenderingServer.frame_post_draw
+		if int(small.get_renderer().get_render_stats().get("hlod_object_admission_refusals", 0)) > refusals:
+			object.free()
+			break
+		objects += 1
+	for i in range(6):
+		await RenderingServer.frame_post_draw
+	_metrics["objects_of_the_full_level"] = objects
+	var before := int(small.get_renderer().get_render_stats().get("hlod_budget_admission_refusals", -1))
+	var renderer: GaussianSplatRenderer = small.get_renderer()
+	level.queue_free()
+	_stage.add_child(big)
+	if not _check(before >= 0 and int(renderer.get_render_stats().get("hlod_budget_admission_refusals", -1)) > before, "%s: the premise is wrong, the budget took the big world beside %d objects" % [label, objects]):
+		return false
+	renderer = null
+	if not await _shown(label, big):
+		return false
+	big.queue_free()
+	_set_budget(0)
+	await process_frame
+	await process_frame
+	return true
+
+
 func _pack(world: GaussianSplatWorld3D) -> PackedScene:
 	var level := Node3D.new()
 	_add_view(level)
@@ -302,11 +410,14 @@ func _run() -> void:
 			"added in the next frame, with a tick": func(l: String, o: Node, n: Node) -> bool: return await _next_frame(true, l, o, n),
 			"both for a while, the first freed": func(l: String, o: GaussianSplatWorld3D, n: GaussianSplatWorld3D) -> bool: return await _together(_free_first, l, o, n),
 			"both for a while, the first cleared": func(l: String, o: GaussianSplatWorld3D, n: GaussianSplatWorld3D) -> bool: return await _together(_clear_first, l, o, n),
+			"both for a while, the first keeps its place, then freed": func(l: String, o: GaussianSplatWorld3D, n: GaussianSplatWorld3D) -> bool: return await _together(_first_comes_back, l, o, n),
 			"both for a while, the first moved away": func(l: String, o: GaussianSplatWorld3D, n: GaussianSplatWorld3D) -> bool: return await _together(_move_first, l, o, n),
 		}
 		for label in cases:
 			if not await _run_case(label + (", paged" if paged else ""), cases[label]):
 				return
+		if paged and not await _run_full_level():
+			return
 		if not await _run_scene_change():
 			return
 		_stage.queue_free()

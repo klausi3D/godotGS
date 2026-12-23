@@ -5824,6 +5824,42 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] a new splat world does not overt
     CHECK(GsWorldTurns::drawn(late));
 }
 
+TEST_CASE("[GaussianSplatting][Node][SceneTree] a splat world that gives up its place and asks again in one go keeps it") {
+    GsWorldTurns turns;
+    if (!turns.root) { FAIL("SceneTree root window required"); return; }
+    GaussianSplatWorld3D *drawn = turns.add(1), *waiting = turns.add(2);
+    Node *folder = memnew(Node);
+    turns.ids.push_back(folder->get_instance_id());
+    turns.root->add_child(folder);
+    turns.frames();
+    drawn->reparent(folder);
+    CHECK_MESSAGE(GsWorldTurns::drawn(drawn), "reparented inside its World3D");
+    turns.frames();
+    CHECK((GsWorldTurns::drawn(drawn) && !GsWorldTurns::drawn(waiting)));
+    drawn->clear_world(); // swap_world() of docs/api/gaussian_splat_world3d.md.
+    const Ref<GaussianSplatWorld> other = GsWorldTurns::resource(5);
+    drawn->set_world(other);
+    turns.frames();
+    GaussianSplatSceneDirector::WorldSubmission submission;
+    if (!gs862_world_submission(drawn, submission)) { FAIL("the world lost its place in swap_world()"); return; }
+    CHECK(drawn->submitted_payload_is_for_testing(submission.gaussian_data, other->get_gaussian_data()));
+    // Removed and added again, as the editor's undo does.
+    folder->remove_child(drawn);
+    turns.root->add_child(drawn);
+    turns.frames();
+    CHECK((GsWorldTurns::drawn(drawn) && !GsWorldTurns::drawn(waiting)));
+    // Not in one go: the waiting world was called in between.
+    drawn->clear_world();
+    turns.frames();
+    drawn->set_world(other);
+    turns.frames();
+    CHECK((GsWorldTurns::drawn(waiting) && !GsWorldTurns::drawn(drawn)));
+    // The editor's warning goes with the wait.
+    CHECK(drawn->get_configuration_warnings().size() == 1);
+    drawn->clear_world();
+    CHECK(drawn->get_configuration_warnings().is_empty());
+}
+
 TEST_CASE("[GaussianSplatting][Node][SceneTree] a splat world that moves to another World3D makes room, and a waiting one can move, too") {
     GsWorldTurns turns;
     if (!turns.root) { FAIL("SceneTree root window required"); return; }
