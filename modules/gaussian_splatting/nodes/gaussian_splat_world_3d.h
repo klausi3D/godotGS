@@ -57,6 +57,7 @@ private:
     bool submitted_transform_supported = true;
     // Refused, because another world is drawn in this World3D; the director calls _on_world_slot_free() when it is our turn.
     bool waiting_for_world_slot = false;
+    bool warned_waiting_for_world_slot = false; // Since it was drawn last.
 
     // Sticky "this node has a live, successfully-registered world submission"
     // flag. Set true when _register_shared_renderer() successfully submits to
@@ -181,6 +182,8 @@ private:
     void _check_hlod_auto_tree_source();
     void _on_frame_pre_draw();
     void _on_world_slot_free();
+    void _on_world_slot_lost();
+    void _warn_waiting_for_world_slot();
     Ref<GaussianSplatWorld> _route_world() const { return hlod_auto_tree_world.is_valid() ? hlod_auto_tree_world : world; }
     void _unregister_shared_renderer();
     void _update_bounds();
