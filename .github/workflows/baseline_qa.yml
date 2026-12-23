@@ -307,12 +307,28 @@ jobs:
               // No build means no GPU sub-lane either.
               if (!runCode) runGpu = false;
               if (!runGpu) gpuState = "not run, no change that it executes";
-              // A draft cannot be merged, so it does not occupy the GPU runner. Only an
-              // explicit `true` counts: an unknown draft state runs the job.
-              if (runGpu && eventName === "pull_request" && context.payload.pull_request.draft === true) {
-                runGpu = false;
-                gpuState = "not run, draft PR";
-                reason = `${reason}+draft-pr-no-gpu`;
+              // A draft cannot be merged, so it does not occupy the GPU runner. The live
+              // state decides, never the event payload: a push and "ready for review"
+              // seconds apart make two runs, the concurrency group keeps the later one, and
+              // that can be the push, whose payload still says draft (run 51287104988).
+              // Reading it here cannot lose a ready PR: the surviving run reads after every
+              // run it cancelled was created, and a later change to ready creates a run
+              // that cancels this one. An API error or an unknown state runs the job.
+              if (runGpu && eventName === "pull_request" && context.payload.action !== "ready_for_review") {
+                let isDraft = false;
+                try {
+                  const { data: pr } = await github.rest.pulls.get({
+                    owner, repo, pull_number: context.payload.pull_request.number,
+                  });
+                  isDraft = pr.draft === true;
+                } catch (e) {
+                  core.warning(`pulls.get failed: ${e.message}; treating the PR as ready.`);
+                }
+                if (isDraft) {
+                  runGpu = false;
+                  gpuState = "not run, draft PR";
+                  reason = `${reason}+draft-pr-no-gpu`;
+                }
               }
               if (!runGpu) {
                 runHarness = false;

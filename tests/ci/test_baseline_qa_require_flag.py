@@ -2965,22 +2965,29 @@ class BaselineQaJobScopeTests(unittest.TestCase):
             with self.subTest(lane_set=lane_set), self.assertRaises(ValueError):
                 self.runner._select_lane_set(without, lane_set)
 
-    def _decide(self, event, files, *, api_error=False, draft=False):
-        """Run the `changes` job's own JavaScript against a stubbed GitHub API."""
+    def _decide(self, event, files, *, api_error=False, draft=False, payload_draft=None,
+                action="synchronize", pr_error=False):
+        """Run the `changes` job's own JavaScript against a stubbed GitHub API.
+
+        `draft` is what the API says now, `payload_draft` what the event said (default: the same).
+        """
         step = next(s for s in self.jobs["changes"]["steps"] if s.get("id") == "decide")
-        pull_request = {"number": 1, "labels": []}
+        live = {"number": 1, "labels": []}
         if draft != "absent":
-            pull_request["draft"] = draft
+            live["draft"] = draft
+        pull_request = dict(live) if payload_draft is None else dict(live, draft=payload_draft)
         harness = (
             "const outputs = {}, summary = [];\n"
             "const core = {info(){}, warning(){}, setOutput(k, v){outputs[k] = v;},\n"
             "  summary: {addHeading(){return this;}, addList(items){summary.push(...items); return this;}, async write(){}}};\n"
             f"const files = {json.dumps(files)}, apiError = {json.dumps(api_error)};\n"
-            "const github = {rest: {pulls: {listFiles: 0}, repos: {async compareCommitsWithBasehead(){\n"
+            f"const live = {json.dumps(live)}, prError = {json.dumps(pr_error)};\n"
+            "const github = {rest: {pulls: {listFiles: 0, async get({pull_number}){\n"
+            "    if (prError || pull_number !== 1) throw new Error('stub'); return {data: live}; }}, repos: {async compareCommitsWithBasehead(){\n"
             "    if (apiError) throw new Error('stub'); return {data: {files}}; }}},\n"
             "  async paginate(){ if (apiError) throw new Error('stub'); return files; }};\n"
             f"const context = {{eventName: {json.dumps(event)}, repo: {{owner: 'o', repo: 'r'}},\n"
-            f"  payload: {{pull_request: {json.dumps(pull_request)}, merge_group: {{head_ref: ''}}, inputs: {{}}}}}};\n"
+            f"  payload: {{action: {json.dumps(action)}, pull_request: {json.dumps(pull_request)}, merge_group: {{head_ref: ''}}, inputs: {{}}}}}};\n"
             "(async () => {\n" + step["with"]["script"] + "\n})().then(() => console.log(JSON.stringify({outputs, summary})));\n"
         )
         import subprocess
@@ -3032,7 +3039,7 @@ class BaselineQaJobScopeTests(unittest.TestCase):
         )
         self.assertIn("GPU CI: not run, draft PR", self.summary)
         self.assertIn("draft-pr-no-gpu", self.reason)
-        # The draft state comes from the event, so a failed file list does not hide it.
+        # A failed file list does not hide the draft state.
         self.assertFalse(self._decide("pull_request", [], draft=True, api_error=True)["run_gpu"])
         # Counter-check: the same diff runs everything unless the event says draft: true.
         for draft in (False, None, "absent"):
@@ -3047,6 +3054,37 @@ class BaselineQaJobScopeTests(unittest.TestCase):
         self.assertTrue(all(self._decide("schedule", [], draft=True).values()))
         self.assertFalse(self._decide("pull_request", [{"filename": "docs/index.md"}])["run_gpu"])
         self.assertIn("GPU CI: not run, no change that it executes", self.summary)
+
+    @unittest.skipUnless(shutil.which("node"), "executing the changes job's script requires node")
+    def test_the_live_draft_state_decides_not_the_event_payload(self):
+        """Run 51287104988: a push and ready_for_review came seconds apart. The push's run
+        cancelled the ready run and skipped the GPU job, because its payload said draft."""
+        renderer = [{"filename": "modules/gaussian_splatting/renderer/tile_renderer.cpp"}]
+
+        def gpu(**kwargs):
+            return self._decide("pull_request", renderer, **kwargs)["run_gpu"]
+
+        self.assertTrue(gpu(action="synchronize", payload_draft=True, draft=False))
+        self.assertIn("GPU CI: runs", self.summary)
+        self.assertNotIn("draft", self.reason)
+        # The other order: converted to draft after the push was made.
+        self.assertFalse(gpu(action="synchronize", payload_draft=False, draft=True))
+        # Not knowing runs the job, whatever the payload says.
+        self.assertTrue(gpu(action="synchronize", payload_draft=True, draft=True, pr_error=True))
+        # "Ready for review" itself never skips, not even on an API answer that lags behind.
+        self.assertTrue(gpu(action="ready_for_review", payload_draft=False, draft=True))
+        for action in ("opened", "synchronize", "reopened"):
+            with self.subTest(action=action):
+                self.assertFalse(gpu(action=action, draft=True))
+
+    def test_the_later_run_of_a_pr_is_the_one_that_survives(self):
+        """The live read is only safe if a newer run cancels an older one, for every action."""
+        concurrency = self.workflow["concurrency"]
+        self.assertTrue(concurrency["group"].startswith("baseline-qa-${{ github.event.pull_request.number ||"))
+        self.assertNotIn("action", concurrency["group"])
+        self.assertIn("github.event_name == 'pull_request'", concurrency["cancel-in-progress"])
+        self.assertNotIn("action", concurrency["cancel-in-progress"])
+        self.assertNotIn("if", self.jobs["changes"])
 
     def test_marking_a_pr_ready_starts_the_full_run(self):
         triggers = self.workflow.get("on", self.workflow.get(True))
