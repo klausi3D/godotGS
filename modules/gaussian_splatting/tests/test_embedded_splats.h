@@ -184,9 +184,20 @@ TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: values that a getter bu
 		Node3D *root = root_named("Caller");
 		const char *signals[] = { "child_entered_tree", "child_exiting_tree", "ready", "renamed", "tree_entered", "tree_exited", "tree_exiting", "visibility_changed" };
 		for (const char *signal : signals) {
-			root->connect(signal, Callable(root, "set_meta").bind("argument", signal == signals[7] ? Variant(world) : Variant(1)), Object::CONNECT_PERSIST);
+			for (int i = 0; i < 8; ++i) {
+				const bool last = signal == signals[7] && i == 7;
+				root->connect(signal, Callable(root, vformat("method_%d", i)).bind("argument", last ? Variant(world) : Variant(1)), Object::CONNECT_PERSIST);
+			}
 		}
-		CHECK(found_at(root) == String("signal 'visibility_changed'"));
+		Ref<PackedScene> scene;
+		scene.instantiate();
+		CHECK(scene->pack(root) == OK);
+		memdelete(root);
+		REQUIRE(scene->get_state()->get_connection_count() == 64);
+		const gs_embedded_splats::Search search = gs_embedded_splats::find(scene);
+		// Also when the one with the world is found by luck: the scene, the world and two arguments for each connection.
+		CHECK_MESSAGE(search.values == 2u + 64u * 2u, "searched ", search.values);
+		CHECK((search.places.size() == 1 && search.places[0].where == "signal 'visibility_changed'"));
 	}
 	{
 		Ref<Animation> animation;
