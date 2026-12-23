@@ -7099,6 +7099,23 @@ refinement loop; a root that does not fit must not short-circuit that search.</p
   and <code>e &gt; tau</code></strong> (threshold hysteresis, h = 1.25; with S6 the band <code>tau &lt; e ≤ h x tau</code> is a
   fade instead, §6.7); (2) <strong>all its frustum-visible children are resident and complete</strong> (§6.6); and
   (3) the drawn set after the refinement still fits <strong>every cap</strong> in §6.5.</li>
+<li><strong>Resolution limit (#1450).</strong> In a main view the error is also bounded by the size of the splats the
+  refinement would draw: <code>e = min(e, tau x D / L)</code> with <code>L = 1.5 px</code>, where <code>D</code> is the largest child's mean 3-sigma
+  splat diameter in pixels, <code>sqrt(F / count) x f_px / max(dist - radius, epsilon)</code> with the baked
+  footprint <code>F</code> of §6.5. So a node is not refined into splats narrower than <code>L</code>, and the hysteresis and the
+  fade band work on the bounded error unchanged. <code>L</code> is a <strong>measured compromise</strong> over five views, not
+  derived from sampling: two samples per splat would ask for 2 px, but merged levels are darker than the
+  levels they replace (#1741), so at 2 px a far view got worse than without the limit. It is to be
+  measured again after #1741 and #1737. <strong>The depth pass keeps what the cut picks</strong>: its
+  per-splat size tests (<code>lod_min_screen_size</code>, <code>cull/tiny_splat_screen_radius</code>) do not
+  apply to world nodes. Before, the cut took levels whose splats those tests then dropped one by one,
+  which left holes in far ground. One size test is left for world nodes: the binning pass drops a splat whose
+  <em>minor</em> projected radius is below <code>cull/tiny_splat_screen_radius</code>, so flat ground at a grazing angle can still
+  have gaps at middle heights (#1450, open). Placed objects have one level only and keep the size tests. Not
+  limited: LOD off (every leaf), shadow cascades (the caster has no size test, so there is no hole to
+  close) and the bake's oracle. Wind inflates <code>F</code> for the record estimate only; the limit uses the
+  payload's own footprint. The stationary order below ranks and admits
+  candidates by the same bounded error.</li>
 <li><strong>Stationary streamed views (#1758, approved 2026-12-19).</strong> After §14.2 has established
   a complete frontier, two consecutive selections with the same instance-relative camera,
   frustum and projection use a fixed refinement order. Set <code>b = 1</code> for every candidate.

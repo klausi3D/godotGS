@@ -1,5 +1,9 @@
 var NAVTREEINDEX59 =
 {
+"structRasterResult.html#ad7275af32d9e0aa3aff911108dbb1aa6":[1,0,223,6],
+"structRasterResult.html#ae8d27f00e515366161202aa8e6816a0f":[1,0,223,4],
+"structRasterResult.html#af95c0342df599076547716c5264b534d":[1,0,223,2],
+"structRasterStats.html":[1,0,224],
 "structRasterStats.html#a0841ae39711a5c7e932f24ba396a5346":[1,0,224,4],
 "structRasterStats.html#a0d6704562b0f9a5b13be87e85f5a0205":[1,0,224,8],
 "structRasterStats.html#a15b38056305375cc1cfce438cb38520c":[1,0,224,10],
@@ -245,9 +249,5 @@ var NAVTREEINDEX59 =
 "structResidencyBudgetController_1_1AdmissionFrameBudget.html#aaaf36d27f0905980a97d9ccc53b3907c":[1,0,245,0,1],
 "structResidencyBudgetController_1_1AdmissionFrameBudget.html#aae4f4216cbe45ca4be1325e080d01575":[1,0,245,0,2],
 "structResidencyBudgetController_1_1AdmissionGate.html":[1,0,245,3],
-"structResidencyBudgetController_1_1AdmissionGate.html#ab9ad93d79180dfcde90211149fcc35aa":[1,0,245,3,0],
-"structResidencyBudgetController_1_1AdmissionGate.html#adb87415a89b27adb9a071fb81e1c958b":[1,0,245,3,1],
-"structResidencyBudgetController_1_1AdmissionPolicy.html":[1,0,245,1],
-"structResidencyBudgetController_1_1AdmissionPolicy.html#a0599a3a1c4fe78aedcf86ea502da621f":[1,0,245,1,4],
-"structResidencyBudgetController_1_1AdmissionPolicy.html#a15192a2a550304b15d569ab9ca7e72c0":[1,0,245,1,3]
+"structResidencyBudgetController_1_1AdmissionGate.html#ab9ad93d79180dfcde90211149fcc35aa":[1,0,245,3,0]
 };

@@ -12,6 +12,7 @@ var namespacegs__light__view__cut =
       [ "NO_ANCHOR", "namespacegs__light__view__cut.html#a0853aa023c751dbd536a0f9c2395773ea782f465bf286812639c53bbbbd7b3885", null ],
       [ "FAILED", "namespacegs__light__view__cut.html#a0853aa023c751dbd536a0f9c2395773eab9e14d9b2886bcff408b85aefa780419", null ]
     ] ],
+    [ "apply_cascade_policy", "namespacegs__light__view__cut.html#a79dc01e26ced85fdc807c51a2257baae", null ],
     [ "cascade_focal", "namespacegs__light__view__cut.html#a6805cf3978839e10240e5ea38f30827f", null ],
     [ "cascade_splat_cap", "namespacegs__light__view__cut.html#a85d6f98bc5a41207eed23adf555c938d", null ],
     [ "coverage_excess", "namespacegs__light__view__cut.html#a978c2bbd488fa580a0627bbac678bdf3", null ],

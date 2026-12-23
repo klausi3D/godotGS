@@ -52,6 +52,7 @@ var namespacegs__hlod__runtime =
     [ "make_node_infos", "namespacegs__hlod__runtime.html#aac6bda8b9962836f0bc125a4b49322ee", null ],
     [ "make_node_key", "namespacegs__hlod__runtime.html#a18ae358510bd7acac4c6f2a8a56200f0", null ],
     [ "rebase_edited_snapshot", "namespacegs__hlod__runtime.html#af5fbea107bc9dd60f16dbba3c3de7787", null ],
+    [ "refinement_error_pixels", "namespacegs__hlod__runtime.html#ae3b93feb581f9c551d5093acbce5610f", null ],
     [ "rigid_uniform", "namespacegs__hlod__runtime.html#af84510772157bd1d3399b33036d6ba9c", null ],
     [ "source_admission_refusal", "namespacegs__hlod__runtime.html#a1e87014962341bef2f3e7bb03881f5cb", null ],
     [ "view_in_instance_frame", "namespacegs__hlod__runtime.html#aaf15c22835a6859788f74bb8f7e67319", null ],
@@ -61,5 +62,6 @@ var namespacegs__hlod__runtime =
     [ "kMaxFadeGroups", "namespacegs__hlod__runtime.html#a386ed286b248cf37581fc6941aa937f7", null ],
     [ "kMaxFadeMembers", "namespacegs__hlod__runtime.html#ae70255d9b2be934075a98f79a9a5018b", null ],
     [ "kRecordAdmissionFactor", "namespacegs__hlod__runtime.html#a3c5b428a2efa22c196a93dd4b24c3aed", null ],
-    [ "kRefineBandFactor", "namespacegs__hlod__runtime.html#a04b541eaeb616d5d5e5b9767c576cafc", null ]
+    [ "kRefineBandFactor", "namespacegs__hlod__runtime.html#a04b541eaeb616d5d5e5b9767c576cafc", null ],
+    [ "kResolvableSplatPixels", "namespacegs__hlod__runtime.html#af48ab4dd9a573ed9c6f598962fb867ff", null ]
 ];

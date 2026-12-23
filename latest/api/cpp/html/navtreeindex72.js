@@ -1,5 +1,13 @@
 var NAVTREEINDEX72 =
 {
+"structgs__shadow__caster_1_1OffscreenPassStats.html":[0,0,41,7],
+"structgs__shadow__caster_1_1OffscreenPassStats.html":[1,0,29,7],
+"structgs__shadow__caster_1_1OffscreenPassStats.html#a023e6840864263deb7ae2b8968e91d00":[0,0,41,7,2],
+"structgs__shadow__caster_1_1OffscreenPassStats.html#a023e6840864263deb7ae2b8968e91d00":[1,0,29,7,2],
+"structgs__shadow__caster_1_1OffscreenPassStats.html#a1fedacd8a7d16128ac28760b52b191ac":[0,0,41,7,8],
+"structgs__shadow__caster_1_1OffscreenPassStats.html#a1fedacd8a7d16128ac28760b52b191ac":[1,0,29,7,8],
+"structgs__shadow__caster_1_1OffscreenPassStats.html#a34b47fca4528dc55a94d217068153b01":[0,0,41,7,6],
+"structgs__shadow__caster_1_1OffscreenPassStats.html#a34b47fca4528dc55a94d217068153b01":[1,0,29,7,6],
 "structgs__shadow__caster_1_1OffscreenPassStats.html#a48e601e4317aab4ddd804af99a24a2ec":[0,0,41,7,3],
 "structgs__shadow__caster_1_1OffscreenPassStats.html#a48e601e4317aab4ddd804af99a24a2ec":[1,0,29,7,3],
 "structgs__shadow__caster_1_1OffscreenPassStats.html#a5dfe00bed1e128bffb27ba3158203f2a":[0,0,41,7,1],
@@ -241,13 +249,5 @@ var NAVTREEINDEX72 =
 "structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html":[0,0,44,3,1],
 "structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html":[1,0,32,3,1],
 "structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a22ce0764ec8acbacf200a39e5936bed5":[0,0,44,3,1,3],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a22ce0764ec8acbacf200a39e5936bed5":[1,0,32,3,1,3],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a3668d25f430441534d4ddf2f84c00536":[0,0,44,3,1,4],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a3668d25f430441534d4ddf2f84c00536":[1,0,32,3,1,4],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a4b245a2227db7e6d623ce2510c139c40":[0,0,44,3,1,2],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a4b245a2227db7e6d623ce2510c139c40":[1,0,32,3,1,2],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a4e79fab5130841fb3c45b070145c49a6":[0,0,44,3,1,5],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a4e79fab5130841fb3c45b070145c49a6":[1,0,32,3,1,5],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a83cff089971833e5fdbed24d8279bc99":[0,0,44,3,1,6],
-"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a83cff089971833e5fdbed24d8279bc99":[1,0,32,3,1,6]
+"structgs__shadow__refresh_1_1ContentIndex_1_1Selection.html#a22ce0764ec8acbacf200a39e5936bed5":[1,0,32,3,1,3]
 };

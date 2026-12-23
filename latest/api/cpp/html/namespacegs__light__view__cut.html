@@ -122,6 +122,8 @@ Functions</h2></td></tr>
 <tr class="memitem:a032303e17c06dea9b2f002122093bb05" id="r_a032303e17c06dea9b2f002122093bb05"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a032303e17c06dea9b2f002122093bb05">covers</a> (const <a class="el" href="structgs__light__view__cut_1_1Volume.html">Volume</a> &amp;p_selected, const <a class="el" href="structgs__light__view__cut_1_1Volume.html">Volume</a> &amp;p_actual)</td></tr>
 <tr class="memitem:a85d6f98bc5a41207eed23adf555c938d" id="r_a85d6f98bc5a41207eed23adf555c938d"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a85d6f98bc5a41207eed23adf555c938d">cascade_splat_cap</a> (uint64_t p_light_splats, const uint64_t *p_used_by_nearer, uint32_t p_index)</td></tr>
 <tr class="memitem:a6805cf3978839e10240e5ea38f30827f" id="r_a6805cf3978839e10240e5ea38f30827f"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6805cf3978839e10240e5ea38f30827f">cascade_focal</a> (double p_texel_world_size)</td></tr>
+<tr class="memitem:a79dc01e26ced85fdc807c51a2257baae" id="r_a79dc01e26ced85fdc807c51a2257baae"><td class="memTemplParams" colspan="2">template&lt;typename Request&gt; </td></tr>
+<tr class="memitem:a79dc01e26ced85fdc807c51a2257baae template"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a79dc01e26ced85fdc807c51a2257baae">apply_cascade_policy</a> (Request &amp;r_request, double p_tau)</td></tr>
 <tr class="memitem:abc6f77015b22c6af7793b300be763e06" id="r_abc6f77015b22c6af7793b300be763e06"><td class="memItemLeft" align="right" valign="top">const char *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#abc6f77015b22c6af7793b300be763e06">world_refusal_name</a> (<a class="el" href="#a0853aa023c751dbd536a0f9c2395773e">WorldRefusal</a> p_refusal)</td></tr>
 </table>
 <a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
@@ -157,6 +159,37 @@ Functions</h2></td></tr>
 </div>
 </div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Function Documentation</h2>
+<a id="a79dc01e26ced85fdc807c51a2257baae" name="a79dc01e26ced85fdc807c51a2257baae"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a79dc01e26ced85fdc807c51a2257baae">&#9670;&#160;</a></span>apply_cascade_policy()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename Request&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void gs_light_view_cut::apply_cascade_policy </td>
+          <td>(</td>
+          <td class="paramtype">Request &amp;</td>          <td class="paramname"><span class="paramname"><em>r_request</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_tau</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a6805cf3978839e10240e5ea38f30827f" name="a6805cf3978839e10240e5ea38f30827f"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a6805cf3978839e10240e5ea38f30827f">&#9670;&#160;</a></span>cascade_focal()</h2>
 

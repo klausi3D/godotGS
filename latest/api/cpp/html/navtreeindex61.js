@@ -1,5 +1,9 @@
 var NAVTREEINDEX61 =
 {
+"structStreamingLatencyHistogram_1_1Snapshot.html":[1,0,288,0],
+"structStreamingLatencyHistogram_1_1Snapshot.html#a2550e9ebd810955b652c54d4d4b9108e":[1,0,288,0,1],
+"structStreamingLatencyHistogram_1_1Snapshot.html#a57bef248ddf3d4f4384e9dc18eeea026":[1,0,288,0,2],
+"structStreamingLatencyHistogram_1_1Snapshot.html#a687cef3c40e439ab827331f79d476385":[1,0,288,0,3],
 "structStreamingLatencyHistogram_1_1Snapshot.html#ab70b0ca913b1be4aaffd983d86c22d2c":[1,0,288,0,0],
 "structStreamingQueuePressureController_1_1NeededSetProgressInput.html":[1,0,289,5],
 "structStreamingQueuePressureController_1_1NeededSetProgressInput.html#a1590fa33fa2af20d67b137c6b6e4e17b":[1,0,289,5,5],
@@ -245,9 +249,5 @@ var NAVTREEINDEX61 =
 "structTileBinningStage.html#a07f5b6525bde06673aa0bdcc05915d8c":[1,0,295,13],
 "structTileBinningStage.html#a0d4ac1d82fba825efde573d9ae6e86b6":[1,0,295,28],
 "structTileBinningStage.html#a0ff30bc8ee4619bdb0e351d3b8dee6c6":[1,0,295,27],
-"structTileBinningStage.html#a212f931e82d4b91aeb0eea5c148599c7":[1,0,295,9],
-"structTileBinningStage.html#a23763dc5d9fa36ddee6b8beedc2a7f46":[1,0,295,18],
-"structTileBinningStage.html#a2ce8d454528d8c0398a48588a60ed905":[1,0,295,1],
-"structTileBinningStage.html#a319e56c8103806932b2113f52e2094c0":[1,0,295,3],
-"structTileBinningStage.html#a36c007bb8940ae5b9cc627c7a8a5741f":[1,0,295,12]
+"structTileBinningStage.html#a212f931e82d4b91aeb0eea5c148599c7":[1,0,295,9]
 };

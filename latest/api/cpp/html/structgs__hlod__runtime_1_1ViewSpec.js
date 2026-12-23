@@ -17,6 +17,7 @@ var structgs__hlod__runtime_1_1ViewSpec =
     [ "page_generation", "structgs__hlod__runtime_1_1ViewSpec.html#ae9bcc178b110b886dda97c6659eac609", null ],
     [ "page_splats", "structgs__hlod__runtime_1_1ViewSpec.html#aaf8603642d33848937508bb846210952", null ],
     [ "refinement_record_limit", "structgs__hlod__runtime_1_1ViewSpec.html#a7986ab719d03a0e38736250a41d0b246", null ],
+    [ "resolvable_pixels", "structgs__hlod__runtime_1_1ViewSpec.html#a81373269e344cb179c24c88aeb27da17", null ],
     [ "stream_records", "structgs__hlod__runtime_1_1ViewSpec.html#a22e426f1928e4c163114c3e914117512", null ],
     [ "stream_target", "structgs__hlod__runtime_1_1ViewSpec.html#a5802dcaad2536a3ac3bc9afca07b084b", null ],
     [ "tau_pixels", "structgs__hlod__runtime_1_1ViewSpec.html#a51a362f4f91f0ca6478434f838de19ef", null ],

@@ -1,5 +1,13 @@
 var NAVTREEINDEX71 =
 {
+"structgs__layout__hint_1_1LayoutHintIndexRange.html#a8a948208dde75222b198132e758b41c7":[0,0,36,3,2],
+"structgs__layout__hint_1_1LayoutHintIndexRange.html#a8a948208dde75222b198132e758b41c7":[1,0,26,3,2],
+"structgs__layout__hint_1_1LayoutHintValidationFailure.html":[0,0,36,0],
+"structgs__layout__hint_1_1LayoutHintValidationFailure.html":[1,0,26,0],
+"structgs__layout__hint_1_1LayoutHintValidationFailure.html#a1adefadfc09f2507b423620e1c2549b7":[0,0,36,0,1],
+"structgs__layout__hint_1_1LayoutHintValidationFailure.html#a1adefadfc09f2507b423620e1c2549b7":[1,0,26,0,1],
+"structgs__layout__hint_1_1LayoutHintValidationFailure.html#a4220a6b7742387d69def5520d8f589ee":[0,0,36,0,0],
+"structgs__layout__hint_1_1LayoutHintValidationFailure.html#a4220a6b7742387d69def5520d8f589ee":[1,0,26,0,0],
 "structgs__layout__hint_1_1LayoutHintValidationFailure.html#ab015966e431b670c3b39e03fd241e681":[0,0,36,0,3],
 "structgs__layout__hint_1_1LayoutHintValidationFailure.html#ab015966e431b670c3b39e03fd241e681":[1,0,26,0,3],
 "structgs__layout__hint_1_1LayoutHintValidationFailure.html#ae7540cd0169d28b8bc84e10ee12c39d3":[0,0,36,0,2],
@@ -241,13 +249,5 @@ var NAVTREEINDEX71 =
 "structgs__shadow__caster_1_1LightPassInfo.html#ab2c0eeb277f56a3432dfe445e27c7c50":[0,0,41,3,5],
 "structgs__shadow__caster_1_1LightPassInfo.html#ab2c0eeb277f56a3432dfe445e27c7c50":[1,0,29,3,5],
 "structgs__shadow__caster_1_1LightPassInfo.html#abfa076106f8c763373ab31ef91a56c0f":[0,0,41,3,3],
-"structgs__shadow__caster_1_1LightPassInfo.html#abfa076106f8c763373ab31ef91a56c0f":[1,0,29,3,3],
-"structgs__shadow__caster_1_1OffscreenPassStats.html":[0,0,41,7],
-"structgs__shadow__caster_1_1OffscreenPassStats.html":[1,0,29,7],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#a023e6840864263deb7ae2b8968e91d00":[0,0,41,7,2],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#a023e6840864263deb7ae2b8968e91d00":[1,0,29,7,2],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#a1fedacd8a7d16128ac28760b52b191ac":[0,0,41,7,8],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#a1fedacd8a7d16128ac28760b52b191ac":[1,0,29,7,8],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#a34b47fca4528dc55a94d217068153b01":[0,0,41,7,6],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#a34b47fca4528dc55a94d217068153b01":[1,0,29,7,6]
+"structgs__shadow__caster_1_1LightPassInfo.html#abfa076106f8c763373ab31ef91a56c0f":[1,0,29,3,3]
 };

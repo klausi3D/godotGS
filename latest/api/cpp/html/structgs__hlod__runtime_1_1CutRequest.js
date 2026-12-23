@@ -17,6 +17,7 @@ var structgs__hlod__runtime_1_1CutRequest =
     [ "refinement_record_limit", "structgs__hlod__runtime_1_1CutRequest.html#a9706e419109c2e6a40820f6cbce28b52", null ],
     [ "resident", "structgs__hlod__runtime_1_1CutRequest.html#a8305fb6ddc4377b750230515ebadae1a", null ],
     [ "resident_count", "structgs__hlod__runtime_1_1CutRequest.html#ae7b5be9cdf2f0fe3140143cabe10218f", null ],
+    [ "resolvable_pixels", "structgs__hlod__runtime_1_1CutRequest.html#ae79718b2ddac063393ae36c5931697ad", null ],
     [ "splat_budget", "structgs__hlod__runtime_1_1CutRequest.html#adb7509558636f6b42a356008a17a2f76", null ],
     [ "stationary_stream", "structgs__hlod__runtime_1_1CutRequest.html#a18f00875f0692e398799ea546bf62af5", null ],
     [ "tau_pixels", "structgs__hlod__runtime_1_1CutRequest.html#a03097f57b317641065078d14eb9897f8", null ],

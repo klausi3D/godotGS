@@ -152,6 +152,7 @@ Functions</h2></td></tr>
 <tr class="memitem:af5fbea107bc9dd60f16dbba3c3de7787" id="r_af5fbea107bc9dd60f16dbba3c3de7787"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af5fbea107bc9dd60f16dbba3c3de7787">rebase_edited_snapshot</a> (const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_edited, const Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;p_target, Ref&lt; <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &gt; &amp;r_snapshot)</td></tr>
 <tr class="memitem:aac6bda8b9962836f0bc125a4b49322ee" id="r_aac6bda8b9962836f0bc125a4b49322ee"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aac6bda8b9962836f0bc125a4b49322ee">make_node_infos</a> (const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;p_data, Vector&lt; <a class="el" href="structNodeResidency_1_1NodeInfo.html">NodeResidency::NodeInfo</a> &gt; &amp;r_infos)</td></tr>
 <tr class="memitem:a951ce7420d909229aea9446e13b651cf" id="r_a951ce7420d909229aea9446e13b651cf"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a13094606ca42a651f039b6be3f925d91">FailureClass</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a951ce7420d909229aea9446e13b651cf">classify_load_error</a> (Error p_error)</td></tr>
+<tr class="memitem:ae3b93feb581f9c551d5093acbce5610f" id="r_ae3b93feb581f9c551d5093acbce5610f"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae3b93feb581f9c551d5093acbce5610f">refinement_error_pixels</a> (const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;p_data, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">CutRequest</a> &amp;p_request, uint32_t p_node)</td></tr>
 <tr class="memitem:ae69119f437dcdbcf45faf16c2d326f58" id="r_ae69119f437dcdbcf45faf16c2d326f58"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae69119f437dcdbcf45faf16c2d326f58">fade_cover</a> (double p_progress)</td></tr>
 <tr class="memitem:af84510772157bd1d3399b33036d6ba9c" id="r_af84510772157bd1d3399b33036d6ba9c"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af84510772157bd1d3399b33036d6ba9c">rigid_uniform</a> (const Basis &amp;p_basis)</td></tr>
 <tr class="memitem:aaf15c22835a6859788f74bb8f7e67319" id="r_aaf15c22835a6859788f74bb8f7e67319"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaf15c22835a6859788f74bb8f7e67319">view_in_instance_frame</a> (const Transform3D &amp;p_frame_transform, const Vector3 &amp;p_camera, const Plane *p_frustum, bool p_frustum_enabled, Vector3 &amp;r_camera, Plane *r_frustum)</td></tr>
@@ -162,6 +163,7 @@ Variables</h2></td></tr>
 <tr class="memitem:adf9500d54376ed2d50f9d5ffe7663888" id="r_adf9500d54376ed2d50f9d5ffe7663888"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adf9500d54376ed2d50f9d5ffe7663888">kCostInsideDistanceFraction</a> = 0.25</td></tr>
 <tr class="memitem:a3c5b428a2efa22c196a93dd4b24c3aed" id="r_a3c5b428a2efa22c196a93dd4b24c3aed"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3c5b428a2efa22c196a93dd4b24c3aed">kRecordAdmissionFactor</a> = 0.8</td></tr>
 <tr class="memitem:a04b541eaeb616d5d5e5b9767c576cafc" id="r_a04b541eaeb616d5d5e5b9767c576cafc"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a04b541eaeb616d5d5e5b9767c576cafc">kRefineBandFactor</a> = 1.25</td></tr>
+<tr class="memitem:af48ab4dd9a573ed9c6f598962fb867ff" id="r_af48ab4dd9a573ed9c6f598962fb867ff"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af48ab4dd9a573ed9c6f598962fb867ff">kResolvableSplatPixels</a> = 1.5</td></tr>
 <tr class="memitem:a31b0ed652e42488c1aff603802597707" id="r_a31b0ed652e42488c1aff603802597707"><td class="memItemLeft" align="right" valign="top">constexpr float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a31b0ed652e42488c1aff603802597707">kFadeMinWeight</a> = 1.0f / 64.0f</td></tr>
 <tr class="memitem:a386ed286b248cf37581fc6941aa937f7" id="r_a386ed286b248cf37581fc6941aa937f7"><td class="memItemLeft" align="right" valign="top">constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a386ed286b248cf37581fc6941aa937f7">kMaxFadeGroups</a> = 4096</td></tr>
 <tr class="memitem:ae70255d9b2be934075a98f79a9a5018b" id="r_ae70255d9b2be934075a98f79a9a5018b"><td class="memItemLeft" align="right" valign="top">constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae70255d9b2be934075a98f79a9a5018b">kMaxFadeMembers</a> = 32768</td></tr>
@@ -525,6 +527,32 @@ Variables</h2></td></tr>
 
 </div>
 </div>
+<a id="ae3b93feb581f9c551d5093acbce5610f" name="ae3b93feb581f9c551d5093acbce5610f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae3b93feb581f9c551d5093acbce5610f">&#9670;&#160;</a></span>refinement_error_pixels()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">double gs_hlod_runtime::refinement_error_pixels </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_data</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">CutRequest</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_request</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_node</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="af84510772157bd1d3399b33036d6ba9c" name="af84510772157bd1d3399b33036d6ba9c"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#af84510772157bd1d3399b33036d6ba9c">&#9670;&#160;</a></span>rigid_uniform()</h2>
 
@@ -753,6 +781,28 @@ Variables</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">double gs_hlod_runtime::kRefineBandFactor = 1.25</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="af48ab4dd9a573ed9c6f598962fb867ff" name="af48ab4dd9a573ed9c6f598962fb867ff"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af48ab4dd9a573ed9c6f598962fb867ff">&#9670;&#160;</a></span>kResolvableSplatPixels</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">double gs_hlod_runtime::kResolvableSplatPixels = 1.5</td>
         </tr>
       </table>
   </td>

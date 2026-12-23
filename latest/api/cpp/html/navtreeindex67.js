@@ -1,5 +1,9 @@
 var NAVTREEINDEX67 =
 {
+"structgs__hlod__budget_1_1ObjectAdmissionInputs.html#ac3926cd1c02e9014b81185d1362d69da":[0,0,23,0,8],
+"structgs__hlod__budget_1_1ObjectAdmissionInputs.html#ac3926cd1c02e9014b81185d1362d69da":[1,0,16,0,8],
+"structgs__hlod__budget_1_1ObjectAdmissionInputs.html#ac7f397ec1ae8ceb3605ae29616b73485":[0,0,23,0,0],
+"structgs__hlod__budget_1_1ObjectAdmissionInputs.html#ac7f397ec1ae8ceb3605ae29616b73485":[1,0,16,0,0],
 "structgs__hlod__budget_1_1ObjectAdmissionInputs.html#acfa6a3342a5ef4c6561aee5d34801459":[0,0,23,0,7],
 "structgs__hlod__budget_1_1ObjectAdmissionInputs.html#acfa6a3342a5ef4c6561aee5d34801459":[1,0,16,0,7],
 "structgs__hlod__budget_1_1OverlapSort.html":[0,0,23,2],
@@ -245,9 +249,5 @@ var NAVTREEINDEX67 =
 "structgs__hlod__pack_1_1Output.html":[0,0,28,1],
 "structgs__hlod__pack_1_1Output.html":[1,0,20,1],
 "structgs__hlod__pack_1_1Output.html#a1ed2ffdf902508a98a87f2620b4a01c0":[0,0,28,1,3],
-"structgs__hlod__pack_1_1Output.html#a1ed2ffdf902508a98a87f2620b4a01c0":[1,0,20,1,3],
-"structgs__hlod__pack_1_1Output.html#a29f12ee32881c3d6784b2593361072f7":[0,0,28,1,4],
-"structgs__hlod__pack_1_1Output.html#a29f12ee32881c3d6784b2593361072f7":[1,0,20,1,4],
-"structgs__hlod__pack_1_1Output.html#a6f61268a8841763cd1da819f67db0859":[0,0,28,1,1],
-"structgs__hlod__pack_1_1Output.html#a6f61268a8841763cd1da819f67db0859":[1,0,20,1,1]
+"structgs__hlod__pack_1_1Output.html#a1ed2ffdf902508a98a87f2620b4a01c0":[1,0,20,1,3]
 };
