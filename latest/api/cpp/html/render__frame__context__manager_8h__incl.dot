@@ -146,11 +146,13 @@ digraph "render_frame_context_manager.h"
   Node47 [id="Node000047",label="hlod_transition.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__transition_8h.html",tooltip=" "];
   Node47 -> Node38 [id="edge94_Node000047_Node000038",color="steelblue1",style="solid",tooltip=" "];
   Node12 -> Node21 [id="edge95_Node000012_Node000021",color="steelblue1",style="solid",tooltip=" "];
-  Node7 -> Node48 [id="edge96_Node000007_Node000048",color="steelblue1",style="solid",tooltip=" "];
-  Node48 [id="Node000048",label="../renderer/hlod_route\l_clock.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__route__clock_8h.html",tooltip="The time domains of the HLOD route, one type each (one-route plan v2, PR 1.1)."];
-  Node48 -> Node38 [id="edge97_Node000048_Node000038",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node48 [id="edge98_Node000001_Node000048",color="steelblue1",style="solid",tooltip=" "];
+  Node12 -> Node48 [id="edge96_Node000012_Node000048",color="steelblue1",style="solid",tooltip=" "];
+  Node48 [id="Node000048",label="cmath",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
+  Node7 -> Node49 [id="edge97_Node000007_Node000049",color="steelblue1",style="solid",tooltip=" "];
+  Node49 [id="Node000049",label="../renderer/hlod_route\l_clock.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$hlod__route__clock_8h.html",tooltip="The time domains of the HLOD route, one type each (one-route plan v2, PR 1.1)."];
+  Node49 -> Node38 [id="edge98_Node000049_Node000038",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node49 [id="edge99_Node000001_Node000049",color="steelblue1",style="solid",tooltip=" "];
-  Node49 [id="Node000049",label="servers/rendering/renderer\l_rd/storage_rd/render_scene\l_buffers_rd.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
-  Node1 -> Node15 [id="edge100_Node000001_Node000015",color="steelblue1",style="solid",tooltip=" "];
+  Node1 -> Node50 [id="edge100_Node000001_Node000050",color="steelblue1",style="solid",tooltip=" "];
+  Node50 [id="Node000050",label="servers/rendering/renderer\l_rd/storage_rd/render_scene\l_buffers_rd.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
+  Node1 -> Node15 [id="edge101_Node000001_Node000015",color="steelblue1",style="solid",tooltip=" "];
 }

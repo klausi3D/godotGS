@@ -1,5 +1,15 @@
 var NAVTREEINDEX71 =
 {
+"structgs__layout__hint_1_1LayoutHintFailureState.html#afc98af609407b9941bb3915ccc969fc2":[0,0,36,2,0],
+"structgs__layout__hint_1_1LayoutHintFailureState.html#afc98af609407b9941bb3915ccc969fc2":[1,0,26,2,0],
+"structgs__layout__hint_1_1LayoutHintFailureState.html#aff7654e2af1934b1aa77b3bcf7e32194":[0,0,36,2,2],
+"structgs__layout__hint_1_1LayoutHintFailureState.html#aff7654e2af1934b1aa77b3bcf7e32194":[1,0,26,2,2],
+"structgs__layout__hint_1_1LayoutHintIndexRange.html":[0,0,36,3],
+"structgs__layout__hint_1_1LayoutHintIndexRange.html":[1,0,26,3],
+"structgs__layout__hint_1_1LayoutHintIndexRange.html#a02d97168f5852a2e2e44153465355e39":[0,0,36,3,1],
+"structgs__layout__hint_1_1LayoutHintIndexRange.html#a02d97168f5852a2e2e44153465355e39":[1,0,26,3,1],
+"structgs__layout__hint_1_1LayoutHintIndexRange.html#a61fc300dc94d87fa44ea6fd6845f3155":[0,0,36,3,0],
+"structgs__layout__hint_1_1LayoutHintIndexRange.html#a61fc300dc94d87fa44ea6fd6845f3155":[1,0,26,3,0],
 "structgs__layout__hint_1_1LayoutHintIndexRange.html#a8a948208dde75222b198132e758b41c7":[0,0,36,3,2],
 "structgs__layout__hint_1_1LayoutHintIndexRange.html#a8a948208dde75222b198132e758b41c7":[1,0,26,3,2],
 "structgs__layout__hint_1_1LayoutHintValidationFailure.html":[0,0,36,0],
@@ -239,15 +249,5 @@ var NAVTREEINDEX71 =
 "structgs__shadow__caster_1_1LightPassInfo.html":[0,0,41,3],
 "structgs__shadow__caster_1_1LightPassInfo.html":[1,0,29,3],
 "structgs__shadow__caster_1_1LightPassInfo.html#a727d4c65fb79dd54656862433eea2785":[0,0,41,3,4],
-"structgs__shadow__caster_1_1LightPassInfo.html#a727d4c65fb79dd54656862433eea2785":[1,0,29,3,4],
-"structgs__shadow__caster_1_1LightPassInfo.html#a73e9e7b3a089111e7e38c87a07de1ae5":[0,0,41,3,2],
-"structgs__shadow__caster_1_1LightPassInfo.html#a73e9e7b3a089111e7e38c87a07de1ae5":[1,0,29,3,2],
-"structgs__shadow__caster_1_1LightPassInfo.html#a77b06d6caf96ba1fd4ca43b2aa0c2030":[0,0,41,3,1],
-"structgs__shadow__caster_1_1LightPassInfo.html#a77b06d6caf96ba1fd4ca43b2aa0c2030":[1,0,29,3,1],
-"structgs__shadow__caster_1_1LightPassInfo.html#a865be2c9b07605fd3983a0ada566c24c":[0,0,41,3,0],
-"structgs__shadow__caster_1_1LightPassInfo.html#a865be2c9b07605fd3983a0ada566c24c":[1,0,29,3,0],
-"structgs__shadow__caster_1_1LightPassInfo.html#ab2c0eeb277f56a3432dfe445e27c7c50":[0,0,41,3,5],
-"structgs__shadow__caster_1_1LightPassInfo.html#ab2c0eeb277f56a3432dfe445e27c7c50":[1,0,29,3,5],
-"structgs__shadow__caster_1_1LightPassInfo.html#abfa076106f8c763373ab31ef91a56c0f":[0,0,41,3,3],
-"structgs__shadow__caster_1_1LightPassInfo.html#abfa076106f8c763373ab31ef91a56c0f":[1,0,29,3,3]
+"structgs__shadow__caster_1_1LightPassInfo.html#a727d4c65fb79dd54656862433eea2785":[1,0,29,3,4]
 };

@@ -1,5 +1,15 @@
 var NAVTREEINDEX31 =
 {
+"structAssetMetaGPU.html#acbb0ee3cac5b7a7be6641c99301d0092":[1,0,54,8],
+"structAssetMetaGPU.html#ae30af43e1d7de28d95fb73c759cc4a11":[1,0,54,7],
+"structAssetMetadata.html":[1,0,53],
+"structAssetMetadata.html#a03bada33d233a5805f0867ab52b408d3":[1,0,53,6],
+"structAssetMetadata.html#a2dc877ee2edd782f3da1ac0dbd270b33":[1,0,53,0],
+"structAssetMetadata.html#a352d9b14488406ab6c181acfced6a9d4":[1,0,53,3],
+"structAssetMetadata.html#a4a9f409960f7077532f0abbf614bf3ad":[1,0,53,7],
+"structAssetMetadata.html#a53af648d369d552ed1ae8c5718e986be":[1,0,53,10],
+"structAssetMetadata.html#a756b75ee89c2360cc9facd9c8922f5b4":[1,0,53,1],
+"structAssetMetadata.html#a8382f9c87f75e2a37abb15239bae85bc":[1,0,53,11],
 "structAssetMetadata.html#a8cfd2aa64aa14cce1abf9804a17aee86":[1,0,53,5],
 "structAssetMetadata.html#a982820f05211ef6420ec213b9bb02fad":[1,0,53,8],
 "structAssetMetadata.html#aae682a94e801019863fb9407c779fdb6":[1,0,53,9],
@@ -239,15 +249,5 @@ var NAVTREEINDEX31 =
 "structFramebufferCopyParams.html#ad647a9f991ce27472f03a4f6c3871cbf":[1,0,81,4],
 "structFramebufferCopyParams.html#af215529a1edac9297abc23dd778cd6e6":[1,0,81,0],
 "structFrustumCullParamsGPU.html":[1,0,83],
-"structFrustumCullParamsGPU.html#a0be88b7d3d30a4e42874b1b67b7d35c3":[1,0,83,7],
-"structFrustumCullParamsGPU.html#a1a284e8a2873374d6f30113b1713c186":[1,0,83,11],
-"structFrustumCullParamsGPU.html#a1bd01525894b711f4c8bf4c4ad7cdf0a":[1,0,83,10],
-"structFrustumCullParamsGPU.html#a37ebbd5ea5853a8459678a06b3c41e2d":[1,0,83,15],
-"structFrustumCullParamsGPU.html#a39db4358cedd2728532b9b5a04c9cd8f":[1,0,83,17],
-"structFrustumCullParamsGPU.html#a495675edc55d232376f771697429e052":[1,0,83,4],
-"structFrustumCullParamsGPU.html#a4d937b8fdd32094fc9e374963d1856d6":[1,0,83,6],
-"structFrustumCullParamsGPU.html#a4f68ca5d392a8d6d28767b27b4b5abeb":[1,0,83,0],
-"structFrustumCullParamsGPU.html#a79f89a8d62f718be76bcdfa4c8020fae":[1,0,83,16],
-"structFrustumCullParamsGPU.html#a8923a5b0d3d78ec2763b174d0835065c":[1,0,83,5],
-"structFrustumCullParamsGPU.html#a9e5918e7197e1e703476f9f5a0ec6449":[1,0,83,3]
+"structFrustumCullParamsGPU.html#a0be88b7d3d30a4e42874b1b67b7d35c3":[1,0,83,7]
 };

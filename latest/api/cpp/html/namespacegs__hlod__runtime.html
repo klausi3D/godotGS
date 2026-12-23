@@ -153,6 +153,12 @@ Functions</h2></td></tr>
 <tr class="memitem:aac6bda8b9962836f0bc125a4b49322ee" id="r_aac6bda8b9962836f0bc125a4b49322ee"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aac6bda8b9962836f0bc125a4b49322ee">make_node_infos</a> (const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;p_data, Vector&lt; <a class="el" href="structNodeResidency_1_1NodeInfo.html">NodeResidency::NodeInfo</a> &gt; &amp;r_infos)</td></tr>
 <tr class="memitem:a951ce7420d909229aea9446e13b651cf" id="r_a951ce7420d909229aea9446e13b651cf"><td class="memItemLeft" align="right" valign="top"><a class="el" href="#a13094606ca42a651f039b6be3f925d91">FailureClass</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a951ce7420d909229aea9446e13b651cf">classify_load_error</a> (Error p_error)</td></tr>
 <tr class="memitem:ae3b93feb581f9c551d5093acbce5610f" id="r_ae3b93feb581f9c551d5093acbce5610f"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae3b93feb581f9c551d5093acbce5610f">refinement_error_pixels</a> (const <a class="el" href="classGaussianSplatHlodRuntimeData.html">GaussianSplatHlodRuntimeData</a> &amp;p_data, const <a class="el" href="structgs__hlod__runtime_1_1CutRequest.html">CutRequest</a> &amp;p_request, uint32_t p_node)</td></tr>
+<tr class="memitem:a9dd66c82ab5bb32a001fec6e10b22196" id="r_a9dd66c82ab5bb32a001fec6e10b22196"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9dd66c82ab5bb32a001fec6e10b22196">mean_inverse_square_distance</a> (double p_center_distance, double p_radius)</td></tr>
+<tr class="memitem:a0795885a1f9d53c5022c912a834d8a26" id="r_a0795885a1f9d53c5022c912a834d8a26"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0795885a1f9d53c5022c912a834d8a26">view_angle_factor</a> (const Plane *p_frustum)</td></tr>
+<tr class="memitem:af830918770c6de210f279597466c4289" id="r_af830918770c6de210f279597466c4289"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af830918770c6de210f279597466c4289">tile_coverage_records</a> (double p_splats, double p_area_tiles)</td></tr>
+<tr class="memitem:ac51741fe5a6a1453f64f029ca618b915" id="r_ac51741fe5a6a1453f64f029ca618b915"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac51741fe5a6a1453f64f029ca618b915">estimate_overlap_records</a> (double p_splats, double p_footprint, double p_center_distance, double p_radius, double p_focal_pixels, double p_tile_area, double p_view_angle_factor)</td></tr>
+<tr class="memitem:ab46a3a24b287d39839d32754f6bb7b66" id="r_ab46a3a24b287d39839d32754f6bb7b66"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab46a3a24b287d39839d32754f6bb7b66">estimate_overlap_records_orthographic</a> (double p_splats, double p_footprint, double p_pixels_per_metre, double p_tile_area)</td></tr>
+<tr class="memitem:aff4c38130529b89224887e4599c1fba0" id="r_aff4c38130529b89224887e4599c1fba0"><td class="memItemLeft" align="right" valign="top">double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aff4c38130529b89224887e4599c1fba0">inflated_radius_footprint_scale</a> (double p_rest_radius, double p_radius)</td></tr>
 <tr class="memitem:ae69119f437dcdbcf45faf16c2d326f58" id="r_ae69119f437dcdbcf45faf16c2d326f58"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae69119f437dcdbcf45faf16c2d326f58">fade_cover</a> (double p_progress)</td></tr>
 <tr class="memitem:af84510772157bd1d3399b33036d6ba9c" id="r_af84510772157bd1d3399b33036d6ba9c"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af84510772157bd1d3399b33036d6ba9c">rigid_uniform</a> (const Basis &amp;p_basis)</td></tr>
 <tr class="memitem:aaf15c22835a6859788f74bb8f7e67319" id="r_aaf15c22835a6859788f74bb8f7e67319"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aaf15c22835a6859788f74bb8f7e67319">view_in_instance_frame</a> (const Transform3D &amp;p_frame_transform, const Vector3 &amp;p_camera, const Plane *p_frustum, bool p_frustum_enabled, Vector3 &amp;r_camera, Plane *r_frustum)</td></tr>
@@ -160,7 +166,8 @@ Functions</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-var-members" class="groupheader"><a id="var-members" name="var-members"></a>
 Variables</h2></td></tr>
-<tr class="memitem:adf9500d54376ed2d50f9d5ffe7663888" id="r_adf9500d54376ed2d50f9d5ffe7663888"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adf9500d54376ed2d50f9d5ffe7663888">kCostInsideDistanceFraction</a> = 0.25</td></tr>
+<tr class="memitem:a2519541ab7c42357d08abe40840f529d" id="r_a2519541ab7c42357d08abe40840f529d"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2519541ab7c42357d08abe40840f529d">kRecordEdgeFactor</a> = 1.25</td></tr>
+<tr class="memitem:a4d0c18b7ac84217bc9fc9b8524e92afa" id="r_a4d0c18b7ac84217bc9fc9b8524e92afa"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4d0c18b7ac84217bc9fc9b8524e92afa">kRecordMinRadius</a> = 1.0e-6</td></tr>
 <tr class="memitem:a3c5b428a2efa22c196a93dd4b24c3aed" id="r_a3c5b428a2efa22c196a93dd4b24c3aed"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3c5b428a2efa22c196a93dd4b24c3aed">kRecordAdmissionFactor</a> = 0.8</td></tr>
 <tr class="memitem:a04b541eaeb616d5d5e5b9767c576cafc" id="r_a04b541eaeb616d5d5e5b9767c576cafc"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a04b541eaeb616d5d5e5b9767c576cafc">kRefineBandFactor</a> = 1.25</td></tr>
 <tr class="memitem:af48ab4dd9a573ed9c6f598962fb867ff" id="r_af48ab4dd9a573ed9c6f598962fb867ff"><td class="memItemLeft" align="right" valign="top">constexpr double&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af48ab4dd9a573ed9c6f598962fb867ff">kResolvableSplatPixels</a> = 1.5</td></tr>
@@ -383,6 +390,99 @@ Variables</h2></td></tr>
 
 </div>
 </div>
+<a id="ac51741fe5a6a1453f64f029ca618b915" name="ac51741fe5a6a1453f64f029ca618b915"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac51741fe5a6a1453f64f029ca618b915">&#9670;&#160;</a></span>estimate_overlap_records()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">double gs_hlod_runtime::estimate_overlap_records </td>
+          <td>(</td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_splats</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_footprint</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_center_distance</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_radius</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_focal_pixels</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_tile_area</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_view_angle_factor</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="ab46a3a24b287d39839d32754f6bb7b66" name="ab46a3a24b287d39839d32754f6bb7b66"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab46a3a24b287d39839d32754f6bb7b66">&#9670;&#160;</a></span>estimate_overlap_records_orthographic()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">double gs_hlod_runtime::estimate_overlap_records_orthographic </td>
+          <td>(</td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_splats</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_footprint</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_pixels_per_metre</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_tile_area</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ae69119f437dcdbcf45faf16c2d326f58" name="ae69119f437dcdbcf45faf16c2d326f58"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ae69119f437dcdbcf45faf16c2d326f58">&#9670;&#160;</a></span>fade_cover()</h2>
 
@@ -397,6 +497,35 @@ Variables</h2></td></tr>
           <td>(</td>
           <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_progress</em></span></td><td>)</td>
           <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="aff4c38130529b89224887e4599c1fba0" name="aff4c38130529b89224887e4599c1fba0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aff4c38130529b89224887e4599c1fba0">&#9670;&#160;</a></span>inflated_radius_footprint_scale()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">double gs_hlod_runtime::inflated_radius_footprint_scale </td>
+          <td>(</td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_rest_radius</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_radius</em></span>&#160;)</td>
         </tr>
       </table>
   </td>
@@ -501,6 +630,35 @@ Variables</h2></td></tr>
 
 </div>
 </div>
+<a id="a9dd66c82ab5bb32a001fec6e10b22196" name="a9dd66c82ab5bb32a001fec6e10b22196"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9dd66c82ab5bb32a001fec6e10b22196">&#9670;&#160;</a></span>mean_inverse_square_distance()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">double gs_hlod_runtime::mean_inverse_square_distance </td>
+          <td>(</td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_center_distance</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_radius</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="af5fbea107bc9dd60f16dbba3c3de7787" name="af5fbea107bc9dd60f16dbba3c3de7787"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#af5fbea107bc9dd60f16dbba3c3de7787">&#9670;&#160;</a></span>rebase_edited_snapshot()</h2>
 
@@ -596,6 +754,60 @@ Variables</h2></td></tr>
 
 </div>
 </div>
+<a id="af830918770c6de210f279597466c4289" name="af830918770c6de210f279597466c4289"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af830918770c6de210f279597466c4289">&#9670;&#160;</a></span>tile_coverage_records()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">double gs_hlod_runtime::tile_coverage_records </td>
+          <td>(</td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_splats</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">double</td>          <td class="paramname"><span class="paramname"><em>p_area_tiles</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0795885a1f9d53c5022c912a834d8a26" name="a0795885a1f9d53c5022c912a834d8a26"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0795885a1f9d53c5022c912a834d8a26">&#9670;&#160;</a></span>view_angle_factor()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">double gs_hlod_runtime::view_angle_factor </td>
+          <td>(</td>
+          <td class="paramtype">const Plane *</td>          <td class="paramname"><span class="paramname"><em>p_frustum</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="aaf15c22835a6859788f74bb8f7e67319" name="aaf15c22835a6859788f74bb8f7e67319"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aaf15c22835a6859788f74bb8f7e67319">&#9670;&#160;</a></span>view_in_instance_frame()</h2>
 
@@ -638,28 +850,6 @@ Variables</h2></td></tr>
 </div>
 </div>
 <a name="doc-var-members" id="doc-var-members"></a><h2 id="header-doc-var-members" class="groupheader">Variable Documentation</h2>
-<a id="adf9500d54376ed2d50f9d5ffe7663888" name="adf9500d54376ed2d50f9d5ffe7663888"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#adf9500d54376ed2d50f9d5ffe7663888">&#9670;&#160;</a></span>kCostInsideDistanceFraction</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">double gs_hlod_runtime::kCostInsideDistanceFraction = 0.25</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="ae7d071134a27014f023b0bcbc5ff4a26" name="ae7d071134a27014f023b0bcbc5ff4a26"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ae7d071134a27014f023b0bcbc5ff4a26">&#9670;&#160;</a></span>kDefaultFadeFrames</h2>
 
@@ -759,6 +949,50 @@ Variables</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">double gs_hlod_runtime::kRecordAdmissionFactor = 0.8</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a2519541ab7c42357d08abe40840f529d" name="a2519541ab7c42357d08abe40840f529d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2519541ab7c42357d08abe40840f529d">&#9670;&#160;</a></span>kRecordEdgeFactor</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">double gs_hlod_runtime::kRecordEdgeFactor = 1.25</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a4d0c18b7ac84217bc9fc9b8524e92afa" name="a4d0c18b7ac84217bc9fc9b8524e92afa"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a4d0c18b7ac84217bc9fc9b8524e92afa">&#9670;&#160;</a></span>kRecordMinRadius</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">double gs_hlod_runtime::kRecordMinRadius = 1.0e-6</td>
         </tr>
       </table>
   </td>

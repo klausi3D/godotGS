@@ -1,5 +1,7 @@
 var NAVTREEINDEX25 =
 {
+"namespaceGaussianSplatting.html#af38952716e555574435dbe8b2c7debb9a68b3434545536be2c3310cd8c714aa6f":[0,0,12,97,1],
+"namespaceGaussianSplatting.html#af38952716e555574435dbe8b2c7debb9ae8febcf6d969e4bd372c3ff45caef9e1":[0,0,12,97,4],
 "namespaceGaussianSplatting.html#af6ee745c57b6fe48f753f607c2f12d17":[0,0,12,136],
 "namespaceGaussianSplatting.html#af7cfdfa1fa1c00bd2d8b6b385e10165d":[0,0,12,141],
 "namespaceGaussianSplatting.html#afc01a00c5315206a7e1dab7ce59941b3":[0,0,12,124],
@@ -247,7 +249,5 @@ var NAVTREEINDEX25 =
 "namespacegs__gsq.html":[0,0,20],
 "namespacegs__gsq.html#a04cbf0f49fa561b812f855ed3a82353d":[0,0,20,23],
 "namespacegs__gsq.html#a050323740d93701ca4044876f2c39280":[0,0,20,8],
-"namespacegs__gsq.html#a056988cddb4d48bfd96b18044b737034":[0,0,20,7],
-"namespacegs__gsq.html#a05b56c5258926352d5ec62a37ead0a23":[0,0,20,27],
-"namespacegs__gsq.html#a0700dee7821f7c4295fac1f7e77b7860":[0,0,20,15]
+"namespacegs__gsq.html#a056988cddb4d48bfd96b18044b737034":[0,0,20,7]
 };

@@ -1,5 +1,7 @@
 var NAVTREEINDEX24 =
 {
+"lod__config_8h.html#a4605320e8481d12923019e2e60b6a687":[2,0,0,0,7,20,7],
+"lod__config_8h.html#a4d10bd508a8f5696d1c0c7ad5f9ccd5d":[2,0,0,0,7,20,4],
 "lod__config_8h.html#a5267e731b1e2a184e49141f0fd879857":[2,0,0,0,7,20,12],
 "lod__config_8h.html#a54e22b16ddf21ee81b53d63b9b835751":[2,0,0,0,7,20,20],
 "lod__config_8h.html#a64c89640b3924e4bcf483ad76ee5f52d":[2,0,0,0,7,20,14],
@@ -247,7 +249,5 @@ var NAVTREEINDEX24 =
 "namespaceGaussianSplatting.html#af38952716e555574435dbe8b2c7debb9":[0,0,12,97],
 "namespaceGaussianSplatting.html#af38952716e555574435dbe8b2c7debb9a44351b1ee085a81f2c6fe6fb26d6e379":[0,0,12,97,0],
 "namespaceGaussianSplatting.html#af38952716e555574435dbe8b2c7debb9a5dd2a9d54d9f6a2c57e38bae9af1ee4a":[0,0,12,97,3],
-"namespaceGaussianSplatting.html#af38952716e555574435dbe8b2c7debb9a66d4a96af07ba30bc58429286a3b25aa":[0,0,12,97,2],
-"namespaceGaussianSplatting.html#af38952716e555574435dbe8b2c7debb9a68b3434545536be2c3310cd8c714aa6f":[0,0,12,97,1],
-"namespaceGaussianSplatting.html#af38952716e555574435dbe8b2c7debb9ae8febcf6d969e4bd372c3ff45caef9e1":[0,0,12,97,4]
+"namespaceGaussianSplatting.html#af38952716e555574435dbe8b2c7debb9a66d4a96af07ba30bc58429286a3b25aa":[0,0,12,97,2]
 };

@@ -180,8 +180,8 @@ digraph "gaussian_splat_scene_director.cpp"
   Node202 [id="Node000202",label="../renderer/splat_identity.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$splat__identity_8h.html",tooltip=" "];
   Node202 -> Node7 [id="edge130_Node000202_Node000007",color="steelblue1",style="solid",tooltip=" "];
   Node1 -> Node75 [id="edge131_Node000001_Node000075",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node143 [id="edge132_Node000001_Node000143",color="steelblue1",style="solid",tooltip=" "];
-  Node143 [id="Node000143",label="algorithm",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
+  Node1 -> Node144 [id="edge132_Node000001_Node000144",color="steelblue1",style="solid",tooltip=" "];
+  Node144 [id="Node000144",label="algorithm",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
   Node1 -> Node203 [id="edge133_Node000001_Node000203",color="steelblue1",style="solid",tooltip=" "];
   Node203 [id="Node000203",label="../renderer/render\l_debug_state_orchestrator.h",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$render__debug__state__orchestrator_8h.html",tooltip=" "];
   Node203 -> Node103 [id="edge134_Node000203_Node000103",color="steelblue1",style="solid",tooltip=" "];

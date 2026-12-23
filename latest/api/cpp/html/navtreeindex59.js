@@ -1,5 +1,15 @@
 var NAVTREEINDEX59 =
 {
+"structRasterPerformance.html#abc91e86c011a98193a3c0e82424dfea5":[1,0,222,7],
+"structRasterPerformance.html#acdead001d76da4ba1e8db902dee10d0a":[1,0,222,27],
+"structRasterPerformance.html#af21a2fe6efba0bec926bf8c3fdad2a97":[1,0,222,1],
+"structRasterPerformance.html#af9e2bd05c47a24cf8f4733f413dc72d0":[1,0,222,13],
+"structRasterPerformance.html#afbaf6f0a0508d9ffedc4af3f22c48b5d":[1,0,222,21],
+"structRasterResult.html":[1,0,223],
+"structRasterResult.html#a09b8dd51333cfbad4eb77c875f0e8472":[1,0,223,0],
+"structRasterResult.html#a0d9274587ed37421a5a8aecb048c01ce":[1,0,223,3],
+"structRasterResult.html#ac94dacee92766e9b7a0e34a351590260":[1,0,223,5],
+"structRasterResult.html#ad15190874467bb781f98ea81b7298a09":[1,0,223,1],
 "structRasterResult.html#ad7275af32d9e0aa3aff911108dbb1aa6":[1,0,223,6],
 "structRasterResult.html#ae8d27f00e515366161202aa8e6816a0f":[1,0,223,4],
 "structRasterResult.html#af95c0342df599076547716c5264b534d":[1,0,223,2],
@@ -239,15 +249,5 @@ var NAVTREEINDEX59 =
 "structResidencyBudgetController_1_1AdmissionContext.html#a1c6ce2f2f3049792b40b52058309188f":[1,0,245,2,2],
 "structResidencyBudgetController_1_1AdmissionContext.html#a3905cf88fafab94cad6822ad036ec2c7":[1,0,245,2,7],
 "structResidencyBudgetController_1_1AdmissionContext.html#a6b332713f74ce466e23ee0caf21e05a4":[1,0,245,2,0],
-"structResidencyBudgetController_1_1AdmissionContext.html#ab27b8eddb1a2223d42059818ab37b1c4":[1,0,245,2,5],
-"structResidencyBudgetController_1_1AdmissionContext.html#ad147458facae0d589097ec5a86e94218":[1,0,245,2,4],
-"structResidencyBudgetController_1_1AdmissionContext.html#ad17e7dbe02c4e04f72b7cb7409ff1e7d":[1,0,245,2,1],
-"structResidencyBudgetController_1_1AdmissionContext.html#af506dec1dad6a0895d786bcf7a034cbc":[1,0,245,2,6],
-"structResidencyBudgetController_1_1AdmissionContext.html#afaf132befb8956c0c29f65c2164992ab":[1,0,245,2,3],
-"structResidencyBudgetController_1_1AdmissionFrameBudget.html":[1,0,245,0],
-"structResidencyBudgetController_1_1AdmissionFrameBudget.html#a515c6d91d9102c68f838123efc994830":[1,0,245,0,0],
-"structResidencyBudgetController_1_1AdmissionFrameBudget.html#aaaf36d27f0905980a97d9ccc53b3907c":[1,0,245,0,1],
-"structResidencyBudgetController_1_1AdmissionFrameBudget.html#aae4f4216cbe45ca4be1325e080d01575":[1,0,245,0,2],
-"structResidencyBudgetController_1_1AdmissionGate.html":[1,0,245,3],
-"structResidencyBudgetController_1_1AdmissionGate.html#ab9ad93d79180dfcde90211149fcc35aa":[1,0,245,3,0]
+"structResidencyBudgetController_1_1AdmissionContext.html#ab27b8eddb1a2223d42059818ab37b1c4":[1,0,245,2,5]
 };

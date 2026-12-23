@@ -173,6 +173,6 @@ digraph "gaussian_splat_node_helpers.cpp"
   Node1 -> Node203 [id="edge119_Node000001_Node000203",color="steelblue1",style="solid",tooltip=" "];
   Node203 [id="Node000203",label="scene/main/viewport.h",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
   Node1 -> Node26 [id="edge120_Node000001_Node000026",color="steelblue1",style="solid",tooltip=" "];
-  Node1 -> Node147 [id="edge121_Node000001_Node000147",color="steelblue1",style="solid",tooltip=" "];
-  Node147 [id="Node000147",label="cmath",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
+  Node1 -> Node142 [id="edge121_Node000001_Node000142",color="steelblue1",style="solid",tooltip=" "];
+  Node142 [id="Node000142",label="cmath",height=0.2,width=0.4,color="grey60", fillcolor="#E0E0E0", style="filled",tooltip=" "];
 }

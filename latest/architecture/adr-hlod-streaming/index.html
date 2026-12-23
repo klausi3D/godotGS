@@ -7178,7 +7178,7 @@ or a <strong>declared residual</strong> with an always-on counter that test 1 as
 <tr>
 <td>Global overlap records</td>
 <td><code>max_overlap_records</code>, tile binning (overflow ADR Channel A, #54)</td>
-<td><strong>Admission estimate.</strong> Each node bakes a footprint <code>F = sum (6 sigma_a)(6 sigma_b)</code> (m²); the cut keeps <code>sum (count + F f_px² / (d² x tile_area))</code> ≤ 80% of the effective record budget. The distance <code>d</code> is the distance to the near surface of the node's bounding sphere, floored at 0.25 x the sphere radius. The floor is active whenever the camera is closer than 1.25 x the radius to the node centre: inside the sphere and in the shell just outside it, where it lowers the estimate against the plain near-surface distance (holzbank z = 6.5: 916,997 to 592,368 records, against 458,641 measured). It is continuous in the camera position and does not change the estimate beyond the shell. Without it a camera inside a sphere gets an unbounded estimate and no frontier is ever admitted (1e17 records at 2 m inside the holzbank bench against 5.5e5 measured). This is an admission estimate without a guaranteed upper bound, so <code>overflow_splats_clamped</code> stays the tripwire.</td>
+<td><strong>Admission estimate.</strong> Each node bakes a footprint <code>F = sum (6 sigma_a)(6 sigma_b)</code> (m²); the cut keeps <code>sum (count + 1.25 sqrt(count x q) + q)</code> ≤ 80% of the effective record budget, with <code>q = F f_px² w &lt;1/d²&gt; / tile_area</code>. Derivation, data and limits: "The record estimate" below. It has no guaranteed upper bound, so <code>overflow_splats_clamped</code> stays the tripwire.</td>
 </tr>
 <tr>
 <td>Per-tile raster records</td>
@@ -7188,22 +7188,110 @@ or a <strong>declared residual</strong> with an always-on counter that test 1 as
 </tbody>
 </table></div>
 <ul>
-<li><strong>Historical alpha admission fallback.</strong> Every instance's asset root node is pinned
+<li><strong>The record estimate (#1734).</strong> One function prices every consumer (<code>estimate_overlap_records()</code>,
+  <code>lod/hlod_runtime_selection.h</code>): the cut, its fades, the wind margin and the objects' view demand.</li>
+<li><em>Objects take the higher of two estimates.</em> The estimate spreads a node's splats over its ball. An imported object can
+    be a dense core with a few outliers: a camera near the core then gets far more records than the mean over the ball
+    says. An object's view demand is therefore never below <code>count + F f_px² / (d² tile_area)</code>, with <code>d</code> the distance to the near
+    surface, at least 0.25 x the radius (the rule before #1734). In 137 measured object views this left one value
+    below 0.8 that held more than 10% of the record capacity instead of six (an extreme wide angle inside the object,
+    #1761), at the price of a higher overestimate near objects, as before #1734.</li>
+<li><em>Tile coverage.</em> A splat box of <code>a x b</code> pixels touches <code>(1 + a/s)(1 + b/s)</code> tiles of side <code>s</code> in the mean.
+    Summed over a node: one record per splat, an edge term, and the area term <code>q</code>.</li>
+<li><em>Distance.</em> <code>&lt;1/d²&gt;</code> is the mean of <code>1/d²</code> over the node's bounding ball: <code>3/r²</code> in its centre, <code>1.5/r²</code> on its
+    surface, towards <code>1/D²</code> far away. It is finite, continuous and falls with the distance everywhere. Before #1734
+    <code>d</code> was the distance to the near surface, floored at 0.25 x the radius. That priced a node the camera stands in
+    at <code>16/r²</code>: on a large streamed world at 3840x2160 the cut was estimated at 10 to 17 times its measured records,
+    and the first cap refusal (§6.4) stopped the walk at 7 to 30 nodes.</li>
+<li><em>View angle.</em> <code>f_px²/d²</code> is the image area per area only in the middle of the image; at the angle <code>t</code> from the view
+    axis it is <code>f_px²/(d² cos³ t)</code>. <code>w</code> is the mean of <code>1/cos³ t</code> over the view's solid angle, i.e. the image area on
+    the plane at distance 1 over the solid angle: 1.62 at 60 degrees vertical in 16:9, 3.30 at 100. Without it a
+    view of 100 degrees was estimated at 0.73 times its records and lost some at the budget after a hard cut. An
+    orthographic view has <code>f_px</code> pixels per metre, <code>&lt;1/d²&gt;</code> = 1 and <code>w</code> = 1.</li>
+<li>
+<p><em>Edge term.</em> It needs <code>sum (a + b)</code>, which is not baked. For equal square splats it is <code>2 sqrt(count x q)</code>; a spread
+    of sizes and the image edge lower it, elongated splats raise it. <strong>The factor 1.25 is empirical.</strong> The condition,
+    set beforehand: no estimate below 0.8 of the measured records (the 80% margin), and none lost at the budget.</p>
+<div class="gs-table-scroll" tabindex="0" role="group" aria-label="Table; scroll horizontally to see all columns"><table>
+<thead>
+<tr>
+<th>Form</th>
+<th>Data</th>
+<th>Values</th>
+<th>Min</th>
+<th>Median</th>
+<th>Below 0.8</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>factor 0.5</td>
+<td>all data below but the last row</td>
+<td>4895</td>
+<td>0.73</td>
+<td>1.76</td>
+<td>24, rejected</td>
+</tr>
+<tr>
+<td>factor 1</td>
+<td>same</td>
+<td>4895</td>
+<td>0.796</td>
+<td>1.97</td>
+<td>1, rejected</td>
+</tr>
+<tr>
+<td>factor 1.25</td>
+<td>same, the data it was chosen on</td>
+<td>4895</td>
+<td>0.827</td>
+<td>2.08</td>
+<td>0</td>
+</tr>
+<tr>
+<td>factor 1.25</td>
+<td>new poses and one new capture, after the factor was fixed</td>
+<td>1253</td>
+<td>0.822</td>
+<td>1.70</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>The data are a dense generated world, real captures, an object and a large streamed world, at 1920x1080,
+3840x2160, 9:16 and 21:9, vertical fields of view of 40 to 110 degrees, and orthographic.
+  - <em>Rejected: a minimum size per splat.</em> The projection adds <code>low_pass_filter</code> (0.3 px² by default) to each splat's
+variance, so a drawn splat is at least 3.65 px wide, about 1.51 records on 16 px tiles. This explains the lowest
+values: 1.54 records per splat with <code>q</code> at 0.04 per splat. Added to every splat (without the edge term), or as a lower bound per node, it
+kept every value above 0.86, but estimated the high flight over the large world at 1.26 to 1.30 times the cap
+(factor 1: 1.03) where 0.76 was measured. It is not true of every splat: those whose minor radius before the filter
+is below the cull threshold cost nothing, and translucent ones get a smaller cut-out. That flight had 0.91 records
+per splat at a similar <code>q</code> (0.05). The baked data cannot tell the two cases apart; a baked distribution of sizes and
+opacities could.
+  - <em>Limits.</em> The estimate does not follow <code>rendering/gaussian_splatting/rasterization/low_pass_filter</code>; the data above
+are for its default. At 2.0, the top of the range the code accepts, it is too low
+(minimum 0.53 on the dense generated world, 42 of 180 values below 0.8; 0.83 on the large streamed world). No
+record was lost at the budget in those 222 poses, before or after #1734: where the estimate was lowest, other caps
+or the detail target ended the cut far below the record budget. That is no guarantee for other content.
+Against the code before #1734 the per-tile raster cap (a separate residual) dropped 6% more records per
+frame on the large world at 2.0 and 6% fewer on the generated one.
+- <strong>Historical alpha admission fallback.</strong> Every instance's asset root node is pinned
   (§6.6). If the visible instance roots alone exceed a cap, the original S2a contract drops
   whole instances <strong>farthest first</strong>, ties by instance key, with <code>WARN_PRINT_ONCE</code> and a
   counter. This counted loss remains an explicit legacy fallback; it is not complete
   coverage. Prepared worlds opting into §14 instead require a complete initial frontier
   and explicit admission failure when none fits. This amendment does not change the
-  existing legacy route or waive its loss counters.</li>
-<li><strong>Content without a tree</strong> (a <code>.gsplatworld</code> v1 not re-imported) has no coarser
+  existing legacy route or waive its loss counters.
+- <strong>Content without a tree</strong> (a <code>.gsplatworld</code> v1 not re-imported) has no coarser
   representation. Its fallback moves into <strong>S2a</strong> (it was S4): whole chunks are dropped
   farthest first, ties by <code>(instance key, chunk id)</code>, with <code>WARN_PRINT_ONCE</code> and a counter.
-  S2a claims #1131 fixed for all content only with this in place.</li>
-<li><strong>Remaining order dependence, fixed in the slice that exposes it:</strong> the sort tie-break is
+  S2a claims #1131 fixed for all content only with this in place.
+- <strong>Remaining order dependence, fixed in the slice that exposes it:</strong> the sort tie-break is
   <code>atlas_index</code> (<code>depth_compute.glsl:234-235</code>), which instances of one asset share, so equal
   depths fall back to atomic order; S5 makes it <code>(instance key, atlas index)</code>. The wind seed is
   <code>atlas_index</code> (<code>:172</code>), which changes when a node is re-admitted elsewhere in the atlas; S3
-  makes it <code>(node id, index in node)</code>.</li>
+  makes it <code>(node id, index in node)</code>.</p>
+</li>
 </ul>
 <h3 id="66-streaming-nodes-into-1134s-pages-finding-5">6.6 Streaming nodes into #1134's pages (finding 5)<a class="headerlink" href="#66-streaming-nodes-into-1134s-pages-finding-5" title="Permanent link">¶</a></h3>
 <ul>

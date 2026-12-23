@@ -1,5 +1,15 @@
 var NAVTREEINDEX69 =
 {
+"structgs__hlod__runtime_1_1NodeKey.html":[0,0,33,7],
+"structgs__hlod__runtime_1_1NodeKey.html":[1,0,24,7],
+"structgs__hlod__runtime_1_1NodeKey.html#a18e4ff7101e40104f6fbec1048a8b96c":[0,0,33,7,3],
+"structgs__hlod__runtime_1_1NodeKey.html#a18e4ff7101e40104f6fbec1048a8b96c":[1,0,24,7,3],
+"structgs__hlod__runtime_1_1NodeKey.html#a22ab40544e235b6f58ba23bcbe18ba87":[0,0,33,7,5],
+"structgs__hlod__runtime_1_1NodeKey.html#a22ab40544e235b6f58ba23bcbe18ba87":[1,0,24,7,5],
+"structgs__hlod__runtime_1_1NodeKey.html#a3c6f6a4b571fe3f15ddaf7dfe0504494":[0,0,33,7,2],
+"structgs__hlod__runtime_1_1NodeKey.html#a3c6f6a4b571fe3f15ddaf7dfe0504494":[1,0,24,7,2],
+"structgs__hlod__runtime_1_1NodeKey.html#a553a85fe3fa026b36a3e1f424ac8d427":[0,0,33,7,8],
+"structgs__hlod__runtime_1_1NodeKey.html#a553a85fe3fa026b36a3e1f424ac8d427":[1,0,24,7,8],
 "structgs__hlod__runtime_1_1NodeKey.html#a6f29b713dee9db6f00e02adfcfaf5fd7":[0,0,33,7,9],
 "structgs__hlod__runtime_1_1NodeKey.html#a6f29b713dee9db6f00e02adfcfaf5fd7":[1,0,24,7,9],
 "structgs__hlod__runtime_1_1NodeKey.html#ab0cdd0583fa7591d479396f4b9b699af":[0,0,33,7,0],
@@ -239,15 +249,5 @@ var NAVTREEINDEX69 =
 "structgs__hlod__runtime_1_1NodeVersion.html":[0,0,33,8],
 "structgs__hlod__runtime_1_1NodeVersion.html":[1,0,24,8],
 "structgs__hlod__runtime_1_1NodeVersion.html#a63398adc13f59630aa59ae84c60a8602":[0,0,33,8,1],
-"structgs__hlod__runtime_1_1NodeVersion.html#a63398adc13f59630aa59ae84c60a8602":[1,0,24,8,1],
-"structgs__hlod__runtime_1_1NodeVersion.html#a71646e0be028b72fd093f4a07d9351cb":[0,0,33,8,2],
-"structgs__hlod__runtime_1_1NodeVersion.html#a71646e0be028b72fd093f4a07d9351cb":[1,0,24,8,2],
-"structgs__hlod__runtime_1_1NodeVersion.html#a74da7237fcc75e346222bdbe66c1472b":[0,0,33,8,0],
-"structgs__hlod__runtime_1_1NodeVersion.html#a74da7237fcc75e346222bdbe66c1472b":[1,0,24,8,0],
-"structgs__hlod__runtime_1_1ResidencyBudget.html":[0,0,33,13],
-"structgs__hlod__runtime_1_1ResidencyBudget.html":[1,0,24,13],
-"structgs__hlod__runtime_1_1ResidencyBudget.html#a3688c389292fe9bdf0a24b9766971886":[0,0,33,13,0],
-"structgs__hlod__runtime_1_1ResidencyBudget.html#a3688c389292fe9bdf0a24b9766971886":[1,0,24,13,0],
-"structgs__hlod__runtime_1_1ResidencyBudget.html#a6d30e98318feef6d2da979e2662b1e1f":[0,0,33,13,2],
-"structgs__hlod__runtime_1_1ResidencyBudget.html#a6d30e98318feef6d2da979e2662b1e1f":[1,0,24,13,2]
+"structgs__hlod__runtime_1_1NodeVersion.html#a63398adc13f59630aa59ae84c60a8602":[1,0,24,8,1]
 };

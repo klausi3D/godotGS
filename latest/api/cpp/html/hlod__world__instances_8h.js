@@ -41,6 +41,7 @@ var hlod__world__instances_8h =
     [ "gs_hlod_bundle::world_plus_objects_overlap_records", "namespacegs__hlod__bundle.html#af49a448e746707c3fdafd1783bd1b188", null ],
     [ "gs_hlod_bundle::world_view_caps", "namespacegs__hlod__bundle.html#ae72f22de6f4e32708849f9e6f4aa7879", null ],
     [ "gs_hlod_bundle::INSTANCE_REFUSAL_REASON", "namespacegs__hlod__bundle.html#ad92285d4724b46921d5f4c82b4303eca", null ],
+    [ "gs_hlod_bundle::kObjectNearFraction", "namespacegs__hlod__bundle.html#a46517ae53c9b79a0b09bfc0e64124c5d", null ],
     [ "gs_hlod_bundle::SPLAT_RESERVE_DENOMINATOR", "namespacegs__hlod__bundle.html#af6f76a7f9527f48a08fc05eb7b23fb99", null ],
     [ "gs_hlod_bundle::SPLAT_RESERVE_NUMERATOR", "namespacegs__hlod__bundle.html#abc876149ccec3f3cdfbe78967b9dfad1", null ],
     [ "gs_hlod_bundle::WORLD_FLOOR_DENOMINATOR", "namespacegs__hlod__bundle.html#a5d07f490c6e2af20a636add3b5f612a6", null ],

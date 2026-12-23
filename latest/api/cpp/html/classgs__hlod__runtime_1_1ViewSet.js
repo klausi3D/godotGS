@@ -30,6 +30,7 @@ var classgs__hlod__runtime_1_1ViewSet =
     [ "drawn", "classgs__hlod__runtime_1_1ViewSet.html#a681908226c42eff83720cf25fa44614d", null ],
     [ "drawn_origin_revision", "classgs__hlod__runtime_1_1ViewSet.html#abe142284bf979410c794ffb55daac8a4", null ],
     [ "ledger", "classgs__hlod__runtime_1_1ViewSet.html#a8381c2075fc26325bc21f9cb7b0566f9", null ],
+    [ "raise_record_reservation", "classgs__hlod__runtime_1_1ViewSet.html#aa4c5b0e06ef1853d1f786cb6e7283992", null ],
     [ "remove_view", "classgs__hlod__runtime_1_1ViewSet.html#af1ac9cd2cfc5c3c7157f7aca34e7b260", null ],
     [ "results", "classgs__hlod__runtime_1_1ViewSet.html#a8fa427739acc55f649725605d6293486", null ],
     [ "select", "classgs__hlod__runtime_1_1ViewSet.html#ab7f31517ea0f48a468b8a5bf312f7de7", null ],

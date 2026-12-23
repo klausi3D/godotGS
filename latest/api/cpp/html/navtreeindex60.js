@@ -1,5 +1,15 @@
 var NAVTREEINDEX60 =
 {
+"structResidencyBudgetController_1_1AdmissionContext.html#ad147458facae0d589097ec5a86e94218":[1,0,245,2,4],
+"structResidencyBudgetController_1_1AdmissionContext.html#ad17e7dbe02c4e04f72b7cb7409ff1e7d":[1,0,245,2,1],
+"structResidencyBudgetController_1_1AdmissionContext.html#af506dec1dad6a0895d786bcf7a034cbc":[1,0,245,2,6],
+"structResidencyBudgetController_1_1AdmissionContext.html#afaf132befb8956c0c29f65c2164992ab":[1,0,245,2,3],
+"structResidencyBudgetController_1_1AdmissionFrameBudget.html":[1,0,245,0],
+"structResidencyBudgetController_1_1AdmissionFrameBudget.html#a515c6d91d9102c68f838123efc994830":[1,0,245,0,0],
+"structResidencyBudgetController_1_1AdmissionFrameBudget.html#aaaf36d27f0905980a97d9ccc53b3907c":[1,0,245,0,1],
+"structResidencyBudgetController_1_1AdmissionFrameBudget.html#aae4f4216cbe45ca4be1325e080d01575":[1,0,245,0,2],
+"structResidencyBudgetController_1_1AdmissionGate.html":[1,0,245,3],
+"structResidencyBudgetController_1_1AdmissionGate.html#ab9ad93d79180dfcde90211149fcc35aa":[1,0,245,3,0],
 "structResidencyBudgetController_1_1AdmissionGate.html#adb87415a89b27adb9a071fb81e1c958b":[1,0,245,3,1],
 "structResidencyBudgetController_1_1AdmissionPolicy.html":[1,0,245,1],
 "structResidencyBudgetController_1_1AdmissionPolicy.html#a0599a3a1c4fe78aedcf86ea502da621f":[1,0,245,1,4],
@@ -239,15 +249,5 @@ var NAVTREEINDEX60 =
 "structStreamingGlobalAtlasRegistry_1_1SyncDiagnostics.html#a29e3e8bdaea142fd8416d7bc4867fd50":[1,0,287,1,6],
 "structStreamingGlobalAtlasRegistry_1_1SyncDiagnostics.html#a434474a9096eec3e802584eb7cc987e8":[1,0,287,1,2],
 "structStreamingGlobalAtlasRegistry_1_1SyncDiagnostics.html#a71263ab0880e127f0471173ecf33e6c1":[1,0,287,1,1],
-"structStreamingGlobalAtlasRegistry_1_1SyncDiagnostics.html#a7781fc60001535cf6f19455a0cd5efe6":[1,0,287,1,7],
-"structStreamingGlobalAtlasRegistry_1_1SyncDiagnostics.html#a9aacae1b0d377c8872ca87535bcb314d":[1,0,287,1,3],
-"structStreamingGlobalAtlasRegistry_1_1SyncDiagnostics.html#aa1c86352caba0d364a0b0ef822712fbd":[1,0,287,1,5],
-"structStreamingGlobalAtlasRegistry_1_1SyncDiagnostics.html#acc027dd52dc9c66468af9ae98623d861":[1,0,287,1,4],
-"structStreamingLatencyHistogram.html":[1,0,288],
-"structStreamingLatencyHistogram.html#a0ded7d4ec5b8adede8ac05f19feeb87c":[1,0,288,5],
-"structStreamingLatencyHistogram.html#a366eb1b665672287c4a1193684a4d4fe":[1,0,288,1],
-"structStreamingLatencyHistogram.html#a44e11cc4348c271b549918352733f7d1":[1,0,288,6],
-"structStreamingLatencyHistogram.html#aacdf4eb8204be10f00e43136a949c81f":[1,0,288,2],
-"structStreamingLatencyHistogram.html#ab2c9b55b37fcd3da94e3783972713785":[1,0,288,4],
-"structStreamingLatencyHistogram.html#afb86cfc102d90cbdfbe7f39ce8566537":[1,0,288,3]
+"structStreamingGlobalAtlasRegistry_1_1SyncDiagnostics.html#a7781fc60001535cf6f19455a0cd5efe6":[1,0,287,1,7]
 };
