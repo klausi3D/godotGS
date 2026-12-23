@@ -1752,7 +1752,9 @@ class RealTreeTests(IsolatedTestCase):
         # the headless [Editor] lane against a recording inspector seam. No skip was added.
         # 81 -> 79, 22 -> 21: test_batched_async_readback.h (2 sites) is deleted with the
         # BatchedAsyncReadback class, which nothing used; its cases are gone, not converted. No skip was added.
-        self.assertEqual(79, sum(len(v) for v in found.values()))
+        # 79 -> 74 (deletion plan 2026-12-23, A3): three lifetime scenarios (test_renderer_lifetime_proof.h, 5 sites)
+        # draw on the one route and FAIL without a device or worker pool. No skip was added.
+        self.assertEqual(74, sum(len(v) for v in found.values()))
         self.assertEqual(21, len(found))
 
     def test_derived_macro_set_matches_the_headers_actual_macros(self) -> None:
