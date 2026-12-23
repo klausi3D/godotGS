@@ -42,7 +42,8 @@
         "Moving Nodes On HLOD Route",
         "Splats Follow Physics Interpolation",
         "Wind Pushes Splats Into View",
-        "Splat Objects At Rest"
+        "Splat Objects At Rest",
+        "Splat Shadows In An Omni Lamp"
       ],
       "godot_args": [],
       "fail_on_skip": true,
@@ -73,7 +74,8 @@
         "Moving Nodes On HLOD Route",
         "Splats Follow Physics Interpolation",
         "Wind Pushes Splats Into View",
-        "Splat Objects At Rest"
+        "Splat Objects At Rest",
+        "Splat Shadows In An Omni Lamp"
       ],
       "godot_args": [],
       "gd_timeout": 420,

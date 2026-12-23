@@ -226,6 +226,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Splats Follow Physics Interpolation": RUNTIME_DIR / "test_splat_physics_interpolation.gd",
     "Wind Pushes Splats Into View": RUNTIME_DIR / "test_splat_wind_edge.gd",
     "Splat Objects At Rest": RUNTIME_DIR / "test_splat_rest_cost.gd",
+    "Splat Shadows In An Omni Lamp": RUNTIME_DIR / "test_splat_omni_shadow_faces.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "Imported Splat Sources Survive Scene Save": RUNTIME_DIR / "test_imported_source_overwrite.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
@@ -241,6 +242,7 @@ HLOD_MOVING_NODES_SCENARIO = "Moving Nodes On HLOD Route"
 PHYSICS_INTERPOLATION_SCENARIO = "Splats Follow Physics Interpolation"
 WIND_EDGE_SCENARIO = "Wind Pushes Splats Into View"
 REST_COST_SCENARIO = "Splat Objects At Rest"
+OMNI_SHADOW_SCENARIO = "Splat Shadows In An Omni Lamp"
 HLOD_REQUIRED_PROFILES = ("streaming-gpu-ci", "release-ci")
 HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
 
@@ -329,6 +331,9 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Splat Objects At Rest": ScenarioFixtureContract(
         GDS_TESTS["Splat Objects At Rest"], ()
+    ),
+    "GDScript: Splat Shadows In An Omni Lamp": ScenarioFixtureContract(
+        GDS_TESTS["Splat Shadows In An Omni Lamp"], ()
     ),
     # Its editor project (imported_source_editor_project/) writes every source file from fixed seeds.
     "GDScript: Imported Splat Sources Survive Scene Save": ScenarioFixtureContract(
@@ -1831,7 +1836,7 @@ def _build_godot_command(config: GodotRunConfig, script: Path) -> List[str]:
     if script in {GDS_TESTS[name] for name in (
             HLOD_MAIN_VIEW_SCENARIO, HLOD_RESIZE_VIEWS_SCENARIO, HLOD_LIVE_OUTPUT_SCENARIO, HLOD_MOVING_NODES_SCENARIO,
             PHYSICS_INTERPOLATION_SCENARIO, WIND_EDGE_SCENARIO,
-            REST_COST_SCENARIO)}:
+            REST_COST_SCENARIO, OMNI_SHADOW_SCENARIO)}:
         # An editor binary with --script but no project silently starts the
         # project manager. Keep this isolated default local to the HLOD proof;
         # an explicit caller project still has precedence.
@@ -2101,7 +2106,8 @@ def _validate_hlod_profile_wiring(config: Dict[str, object]) -> None:
             (HLOD_MOVING_NODES_SCENARIO, "test_hlod_moving_nodes.gd"),
             (PHYSICS_INTERPOLATION_SCENARIO, "test_splat_physics_interpolation.gd"),
             (WIND_EDGE_SCENARIO, "test_splat_wind_edge.gd"),
-            (REST_COST_SCENARIO, "test_splat_rest_cost.gd")):
+            (REST_COST_SCENARIO, "test_splat_rest_cost.gd"),
+            (OMNI_SHADOW_SCENARIO, "test_splat_omni_shadow_faces.gd")):
         source = RUNTIME_DIR / source_name
         if GDS_TESTS.get(scenario) != source or not source.is_file():
             raise ValueError(f"Required {scenario} registry/source is missing.")
