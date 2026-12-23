@@ -131,8 +131,8 @@ digraph "gaussian_gpu_layout.h"
   Node126 [id="Node000126",label="streaming_diagnostics\l_surface.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$streaming__diagnostics__surface_8cpp.html",tooltip=" "];
   Node1 -> Node127 [id="edge86_Node000001_Node000127",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node127 [id="Node000127",label="streaming_global_atlas\l_registry.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$streaming__global__atlas__registry_8h.html",tooltip=" "];
-  Node1 -> Node144 [id="edge87_Node000001_Node000144",dir="back",color="steelblue1",style="solid",tooltip=" "];
-  Node144 [id="Node000144",label="streaming_upload_pipeline.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$streaming__upload__pipeline_8h.html",tooltip=" "];
+  Node1 -> Node143 [id="edge87_Node000001_Node000143",dir="back",color="steelblue1",style="solid",tooltip=" "];
+  Node143 [id="Node000143",label="streaming_upload_pipeline.h",height=0.2,width=0.4,color="red", fillcolor="#FFF0F0", style="filled",URL="$streaming__upload__pipeline_8h.html",tooltip=" "];
   Node1 -> Node81 [id="edge88_Node000001_Node000081",dir="back",color="steelblue1",style="solid",tooltip=" "];
   Node81 [id="Node000081",label="tile_render_binning.cpp",height=0.2,width=0.4,color="grey40", fillcolor="white", style="filled",URL="$tile__render__binning_8cpp.html",tooltip=" "];
   Node1 -> Node82 [id="edge89_Node000001_Node000082",dir="back",color="steelblue1",style="solid",tooltip=" "];

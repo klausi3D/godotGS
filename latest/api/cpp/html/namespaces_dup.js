@@ -38,6 +38,7 @@ var namespaces_dup =
       [ "sort_path_max_buffer_bytes", "namespaceGPUSortingConstants.html#abb04a6e7836b1cee8774df6774487e2a", null ]
     ] ],
     [ "gs", "namespacegs.html", "namespacegs" ],
+    [ "gs_chunk", "namespacegs__chunk.html", null ],
     [ "gs_chunk_invariants", "namespacegs__chunk__invariants.html", [
       [ "_chunk_slot_matches_allocator", "namespacegs__chunk__invariants.html#a2a60ace2440a04e92c3c797755fba7df", null ],
       [ "_record_streaming_invariant", "namespacegs__chunk__invariants.html#a5b224a2d0a2bf1ae01cdf57c060c0d81", null ],

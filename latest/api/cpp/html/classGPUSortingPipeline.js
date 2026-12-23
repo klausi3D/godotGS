@@ -46,7 +46,6 @@ var classGPUSortingPipeline =
     [ "is_ready", "classGPUSortingPipeline.html#a7f8899ccff31537d28fece2c8fdc33b4", null ],
     [ "is_sorting_in_progress", "classGPUSortingPipeline.html#afdbef1e05fd787f524d4c8728ef4236e", null ],
     [ "mark_sorter_dirty", "classGPUSortingPipeline.html#a43cc1595c5b8de784e39938845ccac3a", null ],
-    [ "populate_gpu_positions", "classGPUSortingPipeline.html#a162dad6cd9f34a69d269f016188be45b", null ],
     [ "queue_depth_submission", "classGPUSortingPipeline.html#a7c3dea3b3f949d21a420d8bb1230654a", null ],
     [ "rebuild_sorter", "classGPUSortingPipeline.html#a11ebc32d463743aaa4d520f28ced0626", null ],
     [ "rebuild_sorter_beside", "classGPUSortingPipeline.html#a698b4a58e7a762657504446894d333b3", null ],

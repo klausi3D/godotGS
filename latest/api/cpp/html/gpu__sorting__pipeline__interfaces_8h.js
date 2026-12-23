@@ -5,7 +5,6 @@ var gpu__sorting__pipeline__interfaces_8h =
     [ "SortRuntimeState", "structSortRuntimeState.html", "structSortRuntimeState" ],
     [ "SortViewContext", "structSortViewContext.html", "structSortViewContext" ],
     [ "SortFrameContext", "structSortFrameContext.html", "structSortFrameContext" ],
-    [ "SortPositionInputs", "structSortPositionInputs.html", "structSortPositionInputs" ],
     [ "SortOperationParams", "structSortOperationParams.html", "structSortOperationParams" ],
     [ "SortOperationResult", "structSortOperationResult.html", "structSortOperationResult" ],
     [ "ISortResultSink", "classISortResultSink.html", "classISortResultSink" ],

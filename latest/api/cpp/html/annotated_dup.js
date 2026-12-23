@@ -691,7 +691,6 @@ var annotated_dup =
     [ "SortKeyConfig", "structSortKeyConfig.html", "structSortKeyConfig" ],
     [ "SortOperationParams", "structSortOperationParams.html", "structSortOperationParams" ],
     [ "SortOperationResult", "structSortOperationResult.html", "structSortOperationResult" ],
-    [ "SortPositionInputs", "structSortPositionInputs.html", "structSortPositionInputs" ],
     [ "SortPreflightResult", "structSortPreflightResult.html", "structSortPreflightResult" ],
     [ "SortPublicationPayload", "structSortPublicationPayload.html", "structSortPublicationPayload" ],
     [ "SortRuntimeState", "structSortRuntimeState.html", "structSortRuntimeState" ],

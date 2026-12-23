@@ -1,7 +1,5 @@
 var NAVTREEINDEX32 =
 {
-"structFrustumCullParamsGPU.html#a1a284e8a2873374d6f30113b1713c186":[1,0,83,11],
-"structFrustumCullParamsGPU.html#a1bd01525894b711f4c8bf4c4ad7cdf0a":[1,0,83,10],
 "structFrustumCullParamsGPU.html#a37ebbd5ea5853a8459678a06b3c41e2d":[1,0,83,15],
 "structFrustumCullParamsGPU.html#a39db4358cedd2728532b9b5a04c9cd8f":[1,0,83,17],
 "structFrustumCullParamsGPU.html#a495675edc55d232376f771697429e052":[1,0,83,4],
@@ -233,13 +231,13 @@ var NAVTREEINDEX32 =
 "structGSStartupTraceSnapshot.html#a7b97ad5c2faa77a4e7bec8b09306e250":[1,0,154,0],
 "structGSStartupTraceSnapshot.html#ab448a1eadb8a1f41be799c131714fa3f":[1,0,154,1],
 "structGSStartupTraceSnapshot.html#ae4e74f2c143787f1a9eac5bc75001bae":[1,0,154,2],
-"structGSUploadSizing_1_1Slice.html":[0,0,56,0],
+"structGSUploadSizing_1_1Slice.html":[0,0,57,0],
 "structGSUploadSizing_1_1Slice.html":[1,0,42,0],
-"structGSUploadSizing_1_1Slice.html#a95ab0e28cc30b2717b73e412487510fc":[0,0,56,0,1],
+"structGSUploadSizing_1_1Slice.html#a95ab0e28cc30b2717b73e412487510fc":[0,0,57,0,1],
 "structGSUploadSizing_1_1Slice.html#a95ab0e28cc30b2717b73e412487510fc":[1,0,42,0,1],
-"structGSUploadSizing_1_1Slice.html#aa0c513c0ec3eea3381f21780437fb939":[0,0,56,0,2],
+"structGSUploadSizing_1_1Slice.html#aa0c513c0ec3eea3381f21780437fb939":[0,0,57,0,2],
 "structGSUploadSizing_1_1Slice.html#aa0c513c0ec3eea3381f21780437fb939":[1,0,42,0,2],
-"structGSUploadSizing_1_1Slice.html#afe4ac5107c92c5dc8b70ff18497d6554":[0,0,56,0,0],
+"structGSUploadSizing_1_1Slice.html#afe4ac5107c92c5dc8b70ff18497d6554":[0,0,57,0,0],
 "structGSUploadSizing_1_1Slice.html#afe4ac5107c92c5dc8b70ff18497d6554":[1,0,42,0,0],
 "structGaussian.html":[1,0,84],
 "structGaussian.html#a188ec6841b6fbac05fe7420dbdd33157":[1,0,84,2],
@@ -249,5 +247,7 @@ var NAVTREEINDEX32 =
 "structGaussian.html#a70302f3f7c29a5f27c916f37aa62cfe9":[1,0,84,7],
 "structGaussian.html#a7315428323f8d78b6d3d5b20357a0b65":[1,0,84,13],
 "structGaussian.html#a88c88742b91ed0ceffe9367d76298941":[1,0,84,1],
-"structGaussian.html#aa2ddbacfa449e810c59e9d8baec5b8d2":[1,0,84,9]
+"structGaussian.html#aa2ddbacfa449e810c59e9d8baec5b8d2":[1,0,84,9],
+"structGaussian.html#aa6ab92903873493ed6755a67dbd7ca5a":[1,0,84,11],
+"structGaussian.html#ab201ff5be83cf946b451acf41a33a51a":[1,0,84,0]
 };

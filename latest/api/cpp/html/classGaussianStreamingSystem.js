@@ -90,7 +90,6 @@ var classGaussianStreamingSystem =
     [ "is_runtime_ready", "classGaussianStreamingSystem.html#aecf8c4bcf292567fed2b369d40a415d1", null ],
     [ "is_streaming_capable", "classGaussianStreamingSystem.html#a0e875a0bd06022a9d522f21f896abd57", null ],
     [ "is_vram_budget_warning_active", "classGaussianStreamingSystem.html#a3f1d038dcae9c4fd409092f810900453", null ],
-    [ "map_buffer_index_to_source", "classGaussianStreamingSystem.html#ab73b16005126f249c4cfb8710982d98e", null ],
     [ "publish_drawn_splat_metadata", "classGaussianStreamingSystem.html#afcd3bb422e804021490e6f37e9bb7dcb", null ],
     [ "register_asset", "classGaussianStreamingSystem.html#a3132627ecab9206ecd13e86d4c15ba34", null ],
     [ "reload_config_if_dirty", "classGaussianStreamingSystem.html#a4d4c0682345804805e7d8a7f40394a7f", null ],

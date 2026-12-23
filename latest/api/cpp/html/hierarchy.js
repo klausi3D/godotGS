@@ -719,7 +719,6 @@ var hierarchy =
     [ "SortOperationResult", "structSortOperationResult.html", null ],
     [ "GaussianSplatting::SortOrderContractVerdict", "structGaussianSplatting_1_1SortOrderContractVerdict.html", null ],
     [ "GaussianSplatting::SortPaddingInfo", "structGaussianSplatting_1_1SortPaddingInfo.html", null ],
-    [ "SortPositionInputs", "structSortPositionInputs.html", null ],
     [ "SortPreflightResult", "structSortPreflightResult.html", null ],
     [ "SortPublicationPayload", "structSortPublicationPayload.html", null ],
     [ "SortRuntimeState", "structSortRuntimeState.html", null ],

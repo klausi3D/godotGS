@@ -19,7 +19,6 @@ var classIGPUSortingPipeline =
     [ "is_ready", "classIGPUSortingPipeline.html#aaefb5a5eb914ab3b339ec4bd2e8dfa7c", null ],
     [ "is_sorting_in_progress", "classIGPUSortingPipeline.html#af617423d98380e52412cb91d0ee7bb26", null ],
     [ "mark_sorter_dirty", "classIGPUSortingPipeline.html#a3d728a1432684c18e0ed636c248c0a23", null ],
-    [ "populate_gpu_positions", "classIGPUSortingPipeline.html#a452fadf7da920e7b58ab3a8ded7bd4eb", null ],
     [ "queue_depth_submission", "classIGPUSortingPipeline.html#a7dd3c05f6ef86ab5381f5ac818ef31ec", null ],
     [ "rebuild_sorter", "classIGPUSortingPipeline.html#ac96343516954b5c8cfda805c36f001c5", null ],
     [ "release_buffers", "classIGPUSortingPipeline.html#a2fa502d3eddf878f61016f26eec50358", null ],

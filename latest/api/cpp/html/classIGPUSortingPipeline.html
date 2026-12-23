@@ -119,7 +119,6 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a7dd3c05f6ef86ab5381f5ac818ef31ec" id="r_a7dd3c05f6ef86ab5381f5ac818ef31ec"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7dd3c05f6ef86ab5381f5ac818ef31ec">queue_depth_submission</a> (RenderingDevice *p_device, bool p_requires_wait)=0</td></tr>
 <tr class="memitem:ab46b292ad753f2a29dd109e7be426789" id="r_ab46b292ad753f2a29dd109e7be426789"><td class="memItemLeft" align="right" valign="top">virtual RenderingDevice *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab46b292ad753f2a29dd109e7be426789">get_depth_submission_device</a> () const =0</td></tr>
 <tr class="memitem:aa5343da5c79fdec7995883148a5b9d0f" id="r_aa5343da5c79fdec7995883148a5b9d0f"><td class="memItemLeft" align="right" valign="top">virtual RenderingDevice *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa5343da5c79fdec7995883148a5b9d0f">get_sort_resource_device</a> () const =0</td></tr>
-<tr class="memitem:a452fadf7da920e7b58ab3a8ded7bd4eb" id="r_a452fadf7da920e7b58ab3a8ded7bd4eb"><td class="memItemLeft" align="right" valign="top">virtual bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a452fadf7da920e7b58ab3a8ded7bd4eb">populate_gpu_positions</a> (RID p_buffer, uint32_t p_total_gaussians, uint32_t p_visible_splats, const Transform3D &amp;p_world_to_camera_transform, float *r_position_ptr, bool p_write_distances, <a class="el" href="structSortPositionInputs.html">SortPositionInputs</a> &amp;p_inputs)=0</td></tr>
 <tr class="memitem:ac3d6bc264dce961d75d0b04dd0286723" id="r_ac3d6bc264dce961d75d0b04dd0286723"><td class="memItemLeft" align="right" valign="top">virtual <a class="el" href="structSortOperationResult.html">SortOperationResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac3d6bc264dce961d75d0b04dd0286723">sort</a> (const <a class="el" href="structSortOperationParams.html">SortOperationParams</a> &amp;p_params)=0</td></tr>
 <tr class="memitem:a069a3e2ffc27e3f384584f388586bb2f" id="r_a069a3e2ffc27e3f384584f388586bb2f"><td class="memItemLeft" align="right" valign="top">virtual <a class="el" href="structSortOperationResult.html">SortOperationResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a069a3e2ffc27e3f384584f388586bb2f">sort_async</a> (const <a class="el" href="structSortOperationParams.html">SortOperationParams</a> &amp;p_params)=0</td></tr>
 <tr class="memitem:a76150478c557b652afd1158734aa857a" id="r_a76150478c557b652afd1158734aa857a"><td class="memItemLeft" align="right" valign="top">virtual void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a76150478c557b652afd1158734aa857a">wait_for_completion</a> ()=0</td></tr>
@@ -643,62 +642,6 @@ Public Member Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Implemented in <a class="el" href="classGPUSortingPipeline.html#a43cc1595c5b8de784e39938845ccac3a">GPUSortingPipeline</a>.</p>
-
-</div>
-</div>
-<a id="a452fadf7da920e7b58ab3a8ded7bd4eb" name="a452fadf7da920e7b58ab3a8ded7bd4eb"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a452fadf7da920e7b58ab3a8ded7bd4eb">&#9670;&#160;</a></span>populate_gpu_positions()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">virtual bool IGPUSortingPipeline::populate_gpu_positions </td>
-          <td>(</td>
-          <td class="paramtype">RID</td>          <td class="paramname"><span class="paramname"><em>p_buffer</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_total_gaussians</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_visible_splats</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">const Transform3D &amp;</td>          <td class="paramname"><span class="paramname"><em>p_world_to_camera_transform</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">float *</td>          <td class="paramname"><span class="paramname"><em>r_position_ptr</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_write_distances</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype"><a class="el" href="structSortPositionInputs.html">SortPositionInputs</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_inputs</em></span>&#160;)</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel pure-virtual">pure virtual</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p>Implemented in <a class="el" href="classGPUSortingPipeline.html#a162dad6cd9f34a69d269f016188be45b">GPUSortingPipeline</a>.</p>
 
 </div>
 </div>

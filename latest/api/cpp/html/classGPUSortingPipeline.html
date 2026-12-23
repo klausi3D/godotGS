@@ -149,7 +149,6 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a7c3dea3b3f949d21a420d8bb1230654a" id="r_a7c3dea3b3f949d21a420d8bb1230654a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7c3dea3b3f949d21a420d8bb1230654a">queue_depth_submission</a> (RenderingDevice *p_device, bool p_requires_wait) override</td></tr>
 <tr class="memitem:a4d4d1349eb22815b196615e393575d76" id="r_a4d4d1349eb22815b196615e393575d76"><td class="memItemLeft" align="right" valign="top">RenderingDevice *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4d4d1349eb22815b196615e393575d76">get_depth_submission_device</a> () const override</td></tr>
 <tr class="memitem:a2260be6779a47f21980d24767b3fc586" id="r_a2260be6779a47f21980d24767b3fc586"><td class="memItemLeft" align="right" valign="top">RenderingDevice *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2260be6779a47f21980d24767b3fc586">get_sort_resource_device</a> () const override</td></tr>
-<tr class="memitem:a162dad6cd9f34a69d269f016188be45b" id="r_a162dad6cd9f34a69d269f016188be45b"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a162dad6cd9f34a69d269f016188be45b">populate_gpu_positions</a> (RID p_buffer, uint32_t p_total_gaussians, uint32_t p_visible_splats, const Transform3D &amp;p_cam_transform, float *r_position_ptr, bool p_write_distances, <a class="el" href="structSortPositionInputs.html">SortPositionInputs</a> &amp;p_inputs) override</td></tr>
 <tr class="memitem:aab1be71113cf10cfb465be6bb49cb61f" id="r_aab1be71113cf10cfb465be6bb49cb61f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aab1be71113cf10cfb465be6bb49cb61f">sort_gaussians_gpu</a> (const Transform3D &amp;p_cam_transform, const <a class="el" href="structSortFrameContext.html">SortFrameContext</a> &amp;p_context)</td></tr>
 <tr class="memitem:a3d0ddd0bc86618b86294c67ff6f54c44" id="r_a3d0ddd0bc86618b86294c67ff6f54c44"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structSortOperationResult.html">SortOperationResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3d0ddd0bc86618b86294c67ff6f54c44">sort</a> (const <a class="el" href="structSortOperationParams.html">SortOperationParams</a> &amp;p_params) override</td></tr>
 <tr class="memitem:aa614362a79cc10b1ac498b63a9eaa0d3" id="r_aa614362a79cc10b1ac498b63a9eaa0d3"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structSortOperationResult.html">SortOperationResult</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa614362a79cc10b1ac498b63a9eaa0d3">sort_async</a> (const <a class="el" href="structSortOperationParams.html">SortOperationParams</a> &amp;p_params) override</td></tr>
@@ -1311,62 +1310,6 @@ Static Protected Member Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Implements <a class="el" href="classIGPUSortingPipeline.html#a3d728a1432684c18e0ed636c248c0a23">IGPUSortingPipeline</a>.</p>
-
-</div>
-</div>
-<a id="a162dad6cd9f34a69d269f016188be45b" name="a162dad6cd9f34a69d269f016188be45b"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a162dad6cd9f34a69d269f016188be45b">&#9670;&#160;</a></span>populate_gpu_positions()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool GPUSortingPipeline::populate_gpu_positions </td>
-          <td>(</td>
-          <td class="paramtype">RID</td>          <td class="paramname"><span class="paramname"><em>p_buffer</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_total_gaussians</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>p_visible_splats</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">const Transform3D &amp;</td>          <td class="paramname"><span class="paramname"><em>p_cam_transform</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">float *</td>          <td class="paramname"><span class="paramname"><em>r_position_ptr</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>p_write_distances</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype"><a class="el" href="structSortPositionInputs.html">SortPositionInputs</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>p_inputs</em></span>&#160;)</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel override">override</span><span class="mlabel virtual">virtual</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p>Implements <a class="el" href="classIGPUSortingPipeline.html#a452fadf7da920e7b58ab3a8ded7bd4eb">IGPUSortingPipeline</a>.</p>
 
 </div>
 </div>

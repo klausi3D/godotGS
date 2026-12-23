@@ -20,6 +20,7 @@ var lod__config_8h =
     [ "LOD_CONFIG_SH_REDUCTION_ENABLED_PATH", "lod__config_8h.html#afab55a48724c5469a0acbd0c63b75f63", null ],
     [ "LOD_CONFIG_SPLAT_SKIP_ENABLED_PATH", "lod__config_8h.html#ac781fcd9712a36c9e844f51f4c007c7c", null ],
     [ "initialize_lod_config", "lod__config_8h.html#a1901379cbff25c277f0e796412dc200d", null ],
+    [ "lod_config_reload_if_settings_changed", "lod__config_8h.html#abd70717dd63f814bcf13c108dccbc44e", null ],
     [ "register_lod_project_settings", "lod__config_8h.html#a54e22b16ddf21ee81b53d63b9b835751", null ],
     [ "g_lod_config", "lod__config_8h.html#a80944222400e3e4f8a826e052619f881", null ]
 ];

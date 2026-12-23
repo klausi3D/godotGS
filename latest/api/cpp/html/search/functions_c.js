@@ -45,9 +45,10 @@ var searchData=
   ['local_5fsupport_5fradius_42',['local_support_radius',['../namespacegs__shadow__face__cull.html#ab31828aedd2e445d313fe9ce31b687e2',1,'gs_shadow_face_cull']]],
   ['local_5fvisibility_5fmargin_43',['local_visibility_margin',['../namespacegs__wind.html#a5ac3c318763c31e7ebfedfafaf28eea7',1,'gs_wind']]],
   ['lock_44',['lock',['../classGaussianSplatting_1_1ThreadOwnedMutex.html#afe490ed103a4cc42669d558f07bdca55',1,'GaussianSplatting::ThreadOwnedMutex']]],
-  ['log_45',['log',['../namespacegs__logger.html#adff94b27f1e0dab276953e7026874590',1,'gs_logger']]],
-  ['log_5fmessage_46',['log_message',['../namespacegs__logger.html#ad30704cdcbcb1cd9928fa52c734e33fc',1,'gs_logger']]],
-  ['log_5fperformance_5fdata_47',['log_performance_data',['../structGPUSortingConfig.html#a798cdc67814f64d746094bbbf72a0e89',1,'GPUSortingConfig']]],
-  ['log_5fsorting_5fperformance_48',['log_sorting_performance',['../gpu__sorting__config_8cpp.html#afc1909bf6398a99870722f1cdd4193ab',1,'log_sorting_performance(uint32_t element_count, float sort_time_ms, const String &amp;algorithm):&#160;gpu_sorting_config.cpp'],['../gpu__sorting__config_8h.html#afc1909bf6398a99870722f1cdd4193ab',1,'log_sorting_performance(uint32_t element_count, float sort_time_ms, const String &amp;algorithm):&#160;gpu_sorting_config.cpp']]],
-  ['lose_5fdrawn_49',['lose_drawn',['../structgs__hlod__sources_1_1ViewCounters.html#ad480f7606ea95b80e4c55739c80c04bc',1,'gs_hlod_sources::ViewCounters']]]
+  ['lod_5fconfig_5freload_5fif_5fsettings_5fchanged_45',['lod_config_reload_if_settings_changed',['../lod__config_8cpp.html#abd70717dd63f814bcf13c108dccbc44e',1,'lod_config_reload_if_settings_changed():&#160;lod_config.cpp'],['../lod__config_8h.html#abd70717dd63f814bcf13c108dccbc44e',1,'lod_config_reload_if_settings_changed():&#160;lod_config.cpp']]],
+  ['log_46',['log',['../namespacegs__logger.html#adff94b27f1e0dab276953e7026874590',1,'gs_logger']]],
+  ['log_5fmessage_47',['log_message',['../namespacegs__logger.html#ad30704cdcbcb1cd9928fa52c734e33fc',1,'gs_logger']]],
+  ['log_5fperformance_5fdata_48',['log_performance_data',['../structGPUSortingConfig.html#a798cdc67814f64d746094bbbf72a0e89',1,'GPUSortingConfig']]],
+  ['log_5fsorting_5fperformance_49',['log_sorting_performance',['../gpu__sorting__config_8cpp.html#afc1909bf6398a99870722f1cdd4193ab',1,'log_sorting_performance(uint32_t element_count, float sort_time_ms, const String &amp;algorithm):&#160;gpu_sorting_config.cpp'],['../gpu__sorting__config_8h.html#afc1909bf6398a99870722f1cdd4193ab',1,'log_sorting_performance(uint32_t element_count, float sort_time_ms, const String &amp;algorithm):&#160;gpu_sorting_config.cpp']]],
+  ['lose_5fdrawn_50',['lose_drawn',['../structgs__hlod__sources_1_1ViewCounters.html#ad480f7606ea95b80e4c55739c80c04bc',1,'gs_hlod_sources::ViewCounters']]]
 ];

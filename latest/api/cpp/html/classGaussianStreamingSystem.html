@@ -195,7 +195,6 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a273d6d28cdd262a310d9c752f4f673f7" id="r_a273d6d28cdd262a310d9c752f4f673f7"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a273d6d28cdd262a310d9c752f4f673f7">get_effective_count_change_ratio</a> () const</td></tr>
 <tr class="memitem:ae39f5774be8016599cd4dfe158db6c2b" id="r_ae39f5774be8016599cd4dfe158db6c2b"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae39f5774be8016599cd4dfe158db6c2b">get_buffer_capacity_splats</a> () const</td></tr>
 <tr class="memitem:af95795ec107514677dd123e039d23ce9" id="r_af95795ec107514677dd123e039d23ce9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af95795ec107514677dd123e039d23ce9">build_visible_indices</a> (LocalVector&lt; uint32_t &gt; &amp;out_buffer_indices, LocalVector&lt; uint32_t &gt; &amp;out_source_indices) const</td></tr>
-<tr class="memitem:ab73b16005126f249c4cfb8710982d98e" id="r_ab73b16005126f249c4cfb8710982d98e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab73b16005126f249c4cfb8710982d98e">map_buffer_index_to_source</a> (uint32_t buffer_index, uint32_t &amp;out_source_index) const</td></tr>
 <tr class="memitem:a516a091c7cee06aab7614e2457485c7e" id="r_a516a091c7cee06aab7614e2457485c7e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a516a091c7cee06aab7614e2457485c7e">is_asset_registered</a> (uint32_t asset_id) const</td></tr>
 <tr class="memitem:a7b3001310737dff9642471feea8386eb" id="r_a7b3001310737dff9642471feea8386eb"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7b3001310737dff9642471feea8386eb">is_per_chunk_quantization_enabled</a> () const</td></tr>
 <tr class="memitem:a26e4115125b8aefd33a7bb93987fee6e" id="r_a26e4115125b8aefd33a7bb93987fee6e"><td class="memItemLeft" align="right" valign="top">RID&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a26e4115125b8aefd33a7bb93987fee6e">get_quantization_buffer</a> () const</td></tr>
@@ -228,10 +227,10 @@ Static Public Member Functions</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-attribs" class="groupheader"><a id="pub-static-attribs" name="pub-static-attribs"></a>
 Static Public Attributes</h2></td></tr>
-<tr class="memitem:a492b0d9cac19e73290e1cddea6a9b37f" id="r_a492b0d9cac19e73290e1cddea6a9b37f"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a492b0d9cac19e73290e1cddea6a9b37f">CHUNK_SIZE</a> = 65536</td></tr>
+<tr class="memitem:a492b0d9cac19e73290e1cddea6a9b37f" id="r_a492b0d9cac19e73290e1cddea6a9b37f"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a492b0d9cac19e73290e1cddea6a9b37f">CHUNK_SIZE</a> = gs_chunk::CHUNK_SIZE</td></tr>
 <tr class="memitem:a5e9a0735418454c2829092fb620d3332" id="r_a5e9a0735418454c2829092fb620d3332"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a5e9a0735418454c2829092fb620d3332">MAX_CHUNKS_IN_VRAM</a> = 32</td></tr>
 <tr class="memitem:a4757321b4a3d6ac604248794cff73844" id="r_a4757321b4a3d6ac604248794cff73844"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4757321b4a3d6ac604248794cff73844">RING_BUFFER_FRAMES</a> = 3</td></tr>
-<tr class="memitem:a0813b50305f47eb18fc2209b93a0382f" id="r_a0813b50305f47eb18fc2209b93a0382f"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0813b50305f47eb18fc2209b93a0382f">ATLAS_PAGE_SPLATS</a> = 1024</td></tr>
+<tr class="memitem:a0813b50305f47eb18fc2209b93a0382f" id="r_a0813b50305f47eb18fc2209b93a0382f"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0813b50305f47eb18fc2209b93a0382f">ATLAS_PAGE_SPLATS</a> = gs_chunk::ATLAS_PAGE_SPLATS</td></tr>
 <tr class="memitem:aebd3aaa68cfb737d4cfe9790c7b7fe5a" id="r_aebd3aaa68cfb737d4cfe9790c7b7fe5a"><td class="memItemLeft" align="right" valign="top">static constexpr uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aebd3aaa68cfb737d4cfe9790c7b7fe5a">ATLAS_PAGES_PER_MAX_CHUNK</a> = <a class="el" href="#a492b0d9cac19e73290e1cddea6a9b37f">CHUNK_SIZE</a> / <a class="el" href="#a0813b50305f47eb18fc2209b93a0382f">ATLAS_PAGE_SPLATS</a></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pro-static-methods" class="groupheader"><a id="pro-static-methods" name="pro-static-methods"></a>
@@ -2179,27 +2178,6 @@ Friends</h2></td></tr>
 
 </div>
 </div>
-<a id="ab73b16005126f249c4cfb8710982d98e" name="ab73b16005126f249c4cfb8710982d98e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab73b16005126f249c4cfb8710982d98e">&#9670;&#160;</a></span>map_buffer_index_to_source()</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool GaussianStreamingSystem::map_buffer_index_to_source </td>
-          <td>(</td>
-          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>buffer_index</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">uint32_t &amp;</td>          <td class="paramname"><span class="paramname"><em>out_source_index</em></span>&#160;) const</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-</div>
-</div>
 <a id="afcd3bb422e804021490e6f37e9bb7dcb" name="afcd3bb422e804021490e6f37e9bb7dcb"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#afcd3bb422e804021490e6f37e9bb7dcb">&#9670;&#160;</a></span>publish_drawn_splat_metadata()</h2>
 
@@ -2759,7 +2737,7 @@ Friends</h2></td></tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">uint32_t GaussianStreamingSystem::ATLAS_PAGE_SPLATS = 1024</td>
+          <td class="memname">uint32_t GaussianStreamingSystem::ATLAS_PAGE_SPLATS = gs_chunk::ATLAS_PAGE_SPLATS</td>
         </tr>
       </table>
   </td>
@@ -2803,7 +2781,7 @@ Friends</h2></td></tr>
   <td class="mlabels-left">
       <table class="memname">
         <tr>
-          <td class="memname">uint32_t GaussianStreamingSystem::CHUNK_SIZE = 65536</td>
+          <td class="memname">uint32_t GaussianStreamingSystem::CHUNK_SIZE = gs_chunk::CHUNK_SIZE</td>
         </tr>
       </table>
   </td>
@@ -2865,7 +2843,6 @@ Friends</h2></td></tr>
 <li><a class="el" href="streaming__atlas_8cpp.html">streaming_atlas.cpp</a></li>
 <li><a class="el" href="streaming__diagnostics__surface_8cpp.html">streaming_diagnostics_surface.cpp</a></li>
 <li><a class="el" href="streaming__lod__policy_8cpp.html">streaming_lod_policy.cpp</a></li>
-<li><a class="el" href="streaming__quantization_8cpp.html">streaming_quantization.cpp</a></li>
 </ul>
 </div><!-- contents -->
 </div><!-- doc-content -->
