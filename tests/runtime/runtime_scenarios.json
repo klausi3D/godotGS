@@ -38,7 +38,8 @@
         "Monitor Lifecycle Hardening",
         "Resident HLOD Main View",
         "Streamed HLOD Resize Views",
-        "Moving Nodes On HLOD Route"
+        "Moving Nodes On HLOD Route",
+        "Splats Follow Physics Interpolation"
       ],
       "godot_args": [],
       "fail_on_skip": true,
@@ -66,7 +67,8 @@
         "Resident HLOD Main View",
         "Streamed HLOD Resize Views",
         "Streamed HLOD Live Output",
-        "Moving Nodes On HLOD Route"
+        "Moving Nodes On HLOD Route",
+        "Splats Follow Physics Interpolation"
       ],
       "godot_args": [],
       "gd_timeout": 420,

@@ -27,6 +27,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Per-phase startup-time trace via `GS_STARTUP_SCOPE` RAII timer and `[StartupTrace]` log lines, gated by `rendering/gaussian_splatting/diagnostics/startup_trace` (default on) (#342)
 - Persistent SPIR-V disk cache (`modules/gaussian_splatting/renderer/spirv_disk_cache.{cpp,h}`) (#343)
 - Pre-created graphics raster pipeline at init to eliminate first-frame stall (#345)
+- **Splat objects follow Godot's physics interpolation**. With `physics/common/physics_interpolation` on, a
+  `GaussianSplatNode3D` on a physics body is drawn at the body's interpolated pose in every frame, like a mesh, with its
+  shadow and its wind. Before, it jumped from tick to tick beside smoothly moving meshes. `reset_physics_interpolation()`
+  works as for meshes. Ray queries keep using the pose of the last physics tick, as Godot's physics queries do. Nothing
+  changes with interpolation off. `GaussianSplatWorld3D` still ignores interpolation.
 
 ### Changed
 

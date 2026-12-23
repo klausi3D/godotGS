@@ -241,6 +241,9 @@ private:
     // Bounds and visibility
     AABB local_aabb;
     AABB world_aabb;
+    // Where the object is drawn. With physics interpolation SceneTreeFTI decides that once per frame, between two ticks;
+    // without it, it follows get_global_transform(). Read it through _get_drawn_transform().
+    Transform3D drawn_transform;
     bool bounds_dirty = true;
 
     // Rendering resources
@@ -490,6 +493,8 @@ private:
     // node's grading and clobbering a peer on a shared renderer.
     void _replay_color_grading_if_pending();
     void _on_transform_changed();
+    Transform3D _get_drawn_transform() const;
+    void _push_drawn_transform(const Transform3D &p_transform);
     void _update_parent_visibility_tracking();
     void _clear_parent_visibility_tracking();
     void _update_parent_visibility_state();
@@ -509,6 +514,7 @@ protected:
     void _get_property_list(List<PropertyInfo> *p_list) const;
 
     void _validate_property(PropertyInfo &p_property) const;
+    virtual void fti_update_servers_xform() override;
 
 public:
     GaussianSplatNode3D();
