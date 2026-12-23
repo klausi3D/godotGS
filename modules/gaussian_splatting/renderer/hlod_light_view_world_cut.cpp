@@ -103,6 +103,7 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 	auto &state = get_resource_state();
 	auto &stats = state.hlod_light_view_stats;
 	const gs_hlod_route_clock::ServerFrame server_frame = light_view_server_frame();
+	finish_hlod_resize(server_frame);
 	// This scene render's cuts replace the previous render's (another viewport keeps its own cuts until its next render).
 	for (uint32_t i = state.hlod_light_view_cuts.size(); i-- > 0;) {
 		if (state.hlod_light_view_cuts[i].viewport == p_frame.viewport_id || state.hlod_light_view_cuts[i].server_frame != server_frame) {
@@ -110,11 +111,8 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 		}
 	}
 	if (stats.server_frame != server_frame) {
+		stats.clear_frame();
 		stats.server_frame = server_frame;
-		stats.views = stats.ready = stats.loading = stats.refused = stats.budget_bound = 0;
-		stats.records = stats.record_splats = 0;
-		stats.cascade_selected_splats.clear();
-		stats.cascade_records.clear();
 	}
 	LocalVector<uint64_t> keep;
 	for (const gs_light_view_cut::Cascade &cascade : p_frame.cascades) {
@@ -135,7 +133,9 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 	const gs_shadow_caster::FrameRecord &record = state.hlod_shadow_caster_record;
 	const Ref<GaussianSplatHlodRuntimeData> served = state.hlod_streaming && state.hlod_streamer.is_valid()
 			? state.hlod_streamer->get_data() : state.hlod_prepared_snapshot;
-	const bool world_present = !state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid() && served.is_valid();
+	// #1719: a world hidden in the tree (latched by the last main view, as the caster record is) has nothing to cast either.
+	const bool world_present = !state.hlod_objects_only && state.hlod_prepared_snapshot.is_valid() && served.is_valid() &&
+			!state.hlod_world_hidden;
 	if (!world_present) { return; } // An objects-only bundle has no world to cut; its objects need no admission.
 	WorldRefusal common = WorldRefusal::NONE;
 	const char *common_reason = "";
@@ -219,6 +219,7 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 	uint64_t used_splats[gs_light_view_cut::kMaxCascades] = {};
 	for (const gs_light_view_cut::Cascade &cascade : p_frame.cascades) {
 		Cut cut;
+		GaussianRenderFacadeState::ResourceState::HlodLightViewStats::CascadePlan plan;
 		cut.viewport = p_frame.viewport_id;
 		cut.light = cascade.light_id;
 		cut.cascade = cascade.cascade;
@@ -265,15 +266,15 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 			spec.frustum_enabled = true;
 			for (int i = 0; i < 6; ++i) { spec.frustum[i] = cut.volume.planes[i]; }
 			spec.focal_pixels = gs_light_view_cut::cascade_focal(cascade.texel_world_size);
-			spec.orthographic = true;
-			spec.tau_pixels = tau;
-			spec.crossfade = false; // A depth pass: fade is a binary predicate of the caster, never a blend.
-			spec.fade_frames = 0;
+			gs_light_view_cut::apply_cascade_policy(spec, tau);
 			spec.tile_area = 256.0;
 			spec.caps = light_caps; // The reservation: the light's whole caps.
 			if (state.hlod_streaming) {
 				spec.page_splats = HlodNodeStreamer::Config::DEFAULT_PAGE_SPLATS;
 				spec.page_budget = state.hlod_stream_atlas_records / spec.page_splats;
+				spec.page_generation = state.hlod_bundle_builds;
+				spec.page_frame = server_frame;
+				spec.cascade_depth = index + 1u;
 			}
 			const double camera_delta[3] = { double(spec.camera.x), double(spec.camera.y), double(spec.camera.z) };
 			spec.camera_precise_valid = snapshot.origin.translated(camera_delta, spec.camera_precise);
@@ -286,8 +287,9 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 						known.camera, known.frustum);
 				if (registered) {
 					known.focal_pixels = spec.focal_pixels * double(world_frame_transform.basis.get_column(0).length());
-					known.orthographic = true;
+					known.orthographic = spec.orthographic;
 					known.tau_pixels = spec.tau_pixels;
+					known.resolvable_pixels = spec.resolvable_pixels;
 					known.record_budget = light_caps.record_budget;
 					known.tile_area = spec.tile_area;
 					known.splat_budget = light_caps.splat_budget;
@@ -323,6 +325,9 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 			cut.budget_bound = outcome.view.budget_bound;
 			cut.visited_nodes = outcome.view.visited_nodes;
 			cut.desired = outcome.view.desired_count;
+			plan.target_pages = outcome.view.shared_target_pages;
+			plan.reserve_pages = outcome.view.shared_reserve_pages;
+			if (plan.target_pages >= 0) { plan.desired = cut.desired; }
 			cut.draw_generation = outcome.view.draw_generation;
 			if (state.hlod_streaming && state.hlod_streamer.is_valid() && outcome.admit == gs_hlod_runtime::ViewSet::ADMITTED) {
 				// The light view is its own owner of the world's residency (ADR A7a), never request_legacy.
@@ -367,6 +372,12 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 					cut.known.push_back(known ? 1u : 0u);
 					cut.splats.push_back(geometry.splats);
 					cut.record_splats += geometry.splats;
+					// FNV-1a over the resident world nodes of this committed
+					// caster cut, in ViewSet's stable NodeKey order.
+					for (uint32_t shift = 0; shift < 32; shift += 8) {
+						plan.digest ^= (node >> shift) & 0xffu;
+						plan.digest *= UINT64_C(1099511628211);
+					}
 				}
 				if (cut.refusal != WorldRefusal::NONE) {
 					cut.draws.clear();
@@ -396,6 +407,8 @@ void GaussianSplatRenderer::prepare_hlod_light_views(const gs_light_view_cut::Fr
 		}
 		stats.cascade_selected_splats.push_back(cut.refusal == WorldRefusal::NONE ? cut.selected_splats : 0u);
 		stats.cascade_records.push_back(cut.draws.size());
+		plan.ready = cut.refusal == WorldRefusal::NONE;
+		stats.cascade_plans.push_back(plan);
 		state.hlod_light_view_cuts.push_back(cut);
 	}
 #ifdef TESTS_ENABLED

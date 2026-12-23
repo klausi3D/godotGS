@@ -1,8 +1,11 @@
 extern "C" int test_hlod_view_set_cpp_force_link() { return 0; }
 #include "test_macros.h"
 #include "../lod/hlod_view_set.h"
+#include "../lod/hlod_node_residency.h"
+#include "../renderer/hlod_node_streamer.h"
 #include "../core/gaussian_splat_world.h"
 #include "../renderer/render_frame_context_manager.h"
+#include "../renderer/hlod_world_instances.h"
 #include "../io/gaussian_splat_world_io.h"
 #include "core/io/dir_access.h"
 #include "core/os/os.h"
@@ -275,6 +278,204 @@ TEST_CASE("[GaussianSplatting][HLOD] perspective and box-frustum views get indep
 	CHECK(tight_set.admit_view(tight, perspective(1)).status == ViewSet::ADMITTED);
 	CHECK(tight_set.admit_view(tight, box_view(2)).status == ViewSet::REFUSED_BUDGET);
 	CHECK(tight_set.view_count() == 1);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a streamed atlas admits the shared camera and cascade prefix once") {
+	using Frame = gs_hlod_route_clock::ServerFrame;
+	for (bool second_camera : { false, true }) {
+		for (bool reverse : { false, true }) {
+			auto data = make_tree(IDENT);
+			data->prepare_placement_reserve(4);
+			SelectionSnapshot snap = snapshot(data);
+			auto &resident = snap.assets.write[0].resident;
+			resident.resize(7);
+			resident.fill(1);
+			// Five usable pages. Each frustum needs the same root and two
+			// interior nodes. Each separate pair of visible leaves fits.
+			// Together they would need seven pages plus one placement run.
+			auto camera = box_view(reverse ? 9 : 1);
+			camera.page_splats = 4;
+			camera.page_budget = 6;
+			camera.page_generation = 1;
+			auto right = camera;
+			right.view_key = reverse ? 1 : 9;
+			right.frustum[0] = Plane(Vector3(1, 0, 0), 4);
+			right.frustum[1] = Plane(Vector3(-1, 0, 0), 0);
+			right.cascade_depth = second_camera ? 0u : 1u;
+			right.focal_pixels = second_camera ? 90 : 120;
+			right.orthographic = !second_camera;
+			ViewSet set;
+			auto admit = [&](const ViewSpec &p_spec) {
+				const auto a = set.admit_view(snap, p_spec);
+				CHECK(a.status == ViewSet::ADMITTED);
+				uint64_t bytes = 0;
+				CHECK(allocation_bytes(6, sizeof(uint32_t), bytes));
+				CHECK(a.view_bytes == vb() + bytes);
+				return a.status == ViewSet::ADMITTED;
+			};
+			if (!admit(reverse ? right : camera) || !admit(reverse ? camera : right)) { return; }
+			auto step = [&](ViewSpec p_spec, uint64_t p_frame) {
+				p_spec.page_frame = Frame(p_frame);
+				snap.views.clear();
+				snap.views.push_back(p_spec);
+				CHECK(set.select(snap) == ViewSet::SNAPSHOT_OK);
+				uint32_t n = 0;
+				const auto *results = set.results(n);
+				if (!results || n != 1) { FAIL("missing shared view result"); return ViewSet::ViewResult(); }
+				CHECK(results[0].readiness == ViewSet::READY);
+				CHECK(results[0].shared_reserve_pages == 1);
+				return results[0];
+			};
+			// An already detailed lower-priority cut must release its
+			// exclusive claim even while the camera's children are missing.
+			CHECK(step(right, 1).selected_splats == 8);
+			resident.write[3] = resident.write[4] = 0;
+			const uint64_t allocated = set.allocated_bytes();
+			for (uint64_t frame = 2; frame <= 6; ++frame) {
+				const auto first = step(reverse ? right : camera, frame);
+				const auto last = step(reverse ? camera : right, frame);
+				const auto &main = reverse ? last : first;
+				const auto &peer = reverse ? first : last;
+				CHECK(main.shared_target_pages == 5);
+				CHECK(main.desired_count == (frame < 5 ? 2 : 0));
+				if (frame >= 3) {
+					CHECK(peer.shared_target_pages == 5);
+					CHECK(peer.selected_splats < 8);
+					CHECK(peer.selected_splats > 0);
+					CHECK(peer.desired_count == 0);
+				}
+				if (frame == 4) { resident.write[3] = resident.write[4] = 1; }
+				if (frame >= 5) { CHECK(main.selected_splats == 8); }
+			}
+			CHECK(set.allocated_bytes() == allocated);
+			// A second view of precisely the camera's nodes pays zero
+			// additional pages. The placement run remains free.
+			auto shared = camera;
+			shared.view_key = right.view_key;
+			shared.cascade_depth = 2;
+			const auto same = step(shared, 6);
+			CHECK(same.selected_splats == 8);
+			CHECK(same.shared_target_pages == 5);
+			CHECK(set.remove_view(right.view_key));
+			CHECK(step(camera, 7).selected_splats == 8);
+			if (!admit(right)) { return; }
+			CHECK(step(right, 7).selected_splats < 8);
+			// No camera renewal. Its idle slot no longer withholds pages.
+			CHECK(step(right, 9).selected_splats == 8);
+			CHECK(step(camera, 9).selected_splats == 8);
+			CHECK(step(right, 10).selected_splats < 8);
+			// A replacement atlas must not inherit the previous targets.
+			++right.page_generation;
+			CHECK(step(right, 10).selected_splats == 8);
+		}
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a later mandatory cascade frontier preempts an optional camera group") {
+	for (bool reverse : { false, true }) {
+		auto data = make_tree(IDENT);
+		data->nodes.write[0].topology.payload_count = 6;
+		for (int i = 1; i < 3; ++i) { data->nodes.write[i].topology.radius = 1.75f; }
+		data->prepare_placement_reserve(8);
+		auto snap = snapshot(data);
+		snap.assets.write[0].resident.resize(7);
+		snap.assets.write[0].resident.fill(1);
+		ViewSpec camera = box_view(5);
+		camera.page_generation = 1;
+		camera.page_splats = 8;
+		camera.page_budget = 5; // Four usable pages.
+		ViewSpec cascade = camera;
+		cascade.view_key = 2;
+		cascade.frustum[0] = Plane(Vector3(1, 0, 0), 4);
+		cascade.frustum[1] = Plane(Vector3(-1, 0, 0), 0);
+		cascade.cascade_depth = 1;
+		cascade.orthographic = true;
+		ViewSet set;
+		if (set.admit_view(snap, camera).status != ViewSet::ADMITTED ||
+				set.admit_view(snap, cascade).status != ViewSet::ADMITTED) { FAIL("views did not fit"); return; }
+		auto step = [&](ViewSpec p_spec, uint64_t p_frame) {
+			p_spec.page_frame = gs_hlod_route_clock::ServerFrame(p_frame);
+			// The root alone cannot cover the cascade at its cap. The
+			// right interior is the cheapest complete representation.
+			snap.instances.write[0].caps.splat_budget = p_spec.cascade_depth ? 4 : 100;
+			snap.views.clear();
+			snap.views.push_back(p_spec);
+			CHECK(set.select(snap) == ViewSet::SNAPSHOT_OK);
+			uint32_t n = 0;
+			const auto *results = set.results(n);
+			if (!results || n != 1) { FAIL("missing mandatory view result"); return ViewSet::ViewResult(); }
+			return results[0];
+		};
+		CHECK(step(camera, 1).selected_splats == 8); // root, left interior, two leaves.
+		snap.assets.write[0].resident.write[2] = 0;
+		const auto loading = step(cascade, 1);
+		CHECK(loading.readiness == ViewSet::LOADING);
+		// Pending need is five pages against four usable, never READY.
+		CHECK(loading.shared_target_pages == 5);
+		CHECK(loading.shared_reserve_pages == 1);
+		uint32_t n = 0;
+		const auto *desired = set.desired(cascade.view_key, n);
+		if (!desired || n != 2 || loading.desired_count != 2) { FAIL("expected one bootstrap child and one keep"); return; }
+		CHECK(desired[0].node == 2);
+		CHECK_FALSE(desired[0].keep);
+		CHECK(desired[0].transition.kind == TRANSITION_BOOTSTRAP);
+		CHECK(desired[1].node == 0);
+		CHECK(desired[1].keep);
+		CHECK(step(camera, 2).selected_splats == 2);
+		snap.assets.write[0].resident.write[2] = 1;
+		CHECK(step(cascade, 2).readiness == ViewSet::READY);
+		for (uint64_t frame = 3; frame < 7; ++frame) {
+			const auto first = step(reverse ? cascade : camera, frame);
+			const auto last = step(reverse ? camera : cascade, frame);
+			for (const auto &result : { first, last }) {
+				CHECK(result.readiness == ViewSet::READY);
+				CHECK(result.shared_target_pages == 3);
+				CHECK(result.shared_reserve_pages == 1);
+				CHECK(result.selected_splats == 2);
+				CHECK(result.desired_count == 0);
+			}
+		}
+		CHECK(set.remove_view(cascade.view_key));
+		CHECK(step(camera, 7).selected_splats == 8);
+		// Rejoin after the camera has already committed. The child's
+		// presence alone cannot finance the new frontier in that frame.
+		if (set.admit_view(snap, cascade).status != ViewSet::ADMITTED) { FAIL("rejoin refused"); return; }
+		const auto joining = step(cascade, 7);
+		CHECK(joining.readiness == ViewSet::LOADING);
+		CHECK(joining.shared_target_pages == 5);
+		CHECK(joining.drawn_count == 0);
+		CHECK(nodes_of(set, camera.view_key).size() == 2);
+		CHECK(step(camera, 8).selected_splats == 2);
+		CHECK(step(cascade, 8).readiness == ViewSet::READY);
+		// Two mandatory children plus the root cannot fit in two
+		// usable pages. The later one must refuse instead of loading.
+		auto mandatory_camera = camera;
+		mandatory_camera.page_budget = 3;
+		mandatory_camera.cascade_depth = 1;
+		auto mandatory_light = cascade;
+		mandatory_light.page_budget = 3;
+		mandatory_light.cascade_depth = 2;
+		for (int rep = 0; rep < 2; ++rep) {
+			CHECK(step(mandatory_camera, 9).readiness == ViewSet::READY);
+			const auto refused = step(mandatory_light, 9);
+			CHECK(refused.readiness == ViewSet::NOT_ADMITTED);
+			CHECK(refused.worst_status == CutHistory::BOOTSTRAP_INFEASIBLE);
+			CHECK(refused.desired_count == 0);
+		}
+		CHECK(set.remove_view(cascade.view_key));
+		CHECK(step(camera, 10).selected_splats == 8);
+		// An unrelated topology under the same object cannot reuse page
+		// IDs from the previously admitted, larger world.
+		data->nodes.resize(3);
+		for (int i = 1; i < 3; ++i) { data->nodes.write[i].topology.child_count = 0; }
+		data->prepare_placement_reserve(8);
+		snap.assets.write[0].resident.resize(3);
+		if (set.admit_view(snap, cascade).status != ViewSet::ADMITTED) { FAIL("replacement view refused"); return; }
+		const auto replacement = step(cascade, 10);
+		CHECK(replacement.readiness == ViewSet::READY);
+		CHECK(replacement.shared_target_pages == 2);
+		CHECK(replacement.shared_reserve_pages == 0);
+	}
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] cut diagnostics require a current selection and preserve admission boundaries") {
@@ -848,6 +1049,35 @@ TEST_CASE("[GaussianSplatting][HLOD] equal-priority ties break on the stable key
 	CHECK(b->nodes[history.selected_node(1)].bounds_center.x == 3.0f);
 }
 
+TEST_CASE("[GaussianSplatting][HLOD] a stationary stream retains motion hysteresis only while the camera moves") {
+	auto tree = make_tree(IDENT);
+	auto snap = snapshot(tree);
+	if (snap.assets.size() != 1) { FAIL("test asset missing"); return; }
+	Vector<uint8_t> resident;
+	if (resident.resize(7) != OK) { FAIL("residency allocation failed"); return; }
+	resident.fill(1);
+	snap.assets.write[0].resident = resident;
+	ViewSpec v = perspective(1);
+	v.tau_pixels = 22;
+	v.page_splats = 4;
+	v.page_budget = 20;
+	v.camera.z = 8;
+	ViewSet set;
+	if (set.admit_view(snap, v).status != ViewSet::ADMITTED) { FAIL("view admission failed"); return; }
+	Vector<ViewSet::ViewResult> results;
+	snap.views.push_back(v);
+	if (snap.views.size() != 1) { FAIL("test view missing"); return; }
+	for (int repeat = 0; repeat < 2; ++repeat) {
+		snap.views.write[0].camera.z = 8; // Above the refinement band.
+		run(set, snap, results);
+		CHECK(same(nodes_of(set, 1), { 3, 4, 5, 6 }));
+		snap.views.write[0].camera.z = 10; // Moving into the band preserves the leaves.
+		run(set, snap, results);
+		CHECK(same(nodes_of(set, 1), { 3, 4, 5, 6 }));
+		run(set, snap, results); // Same pose again uses the cold threshold.
+		CHECK(same(nodes_of(set, 1), { 1, 2 }));
+	}
+}
 TEST_CASE("[GaussianSplatting][HLOD] a changed tau invalidates the refinement history") {
 	auto tree = make_tree(IDENT);
 	ViewSpec v = perspective(1);
@@ -937,6 +1167,257 @@ TEST_CASE("[GaussianSplatting][HLOD] a cap-only policy change keeps the temporal
 	CHECK(drawn_fade(set, 1, 1) == 1.0f);
 }
 
+// #1734: the record budget is the allocated overlap storage. It grows in small steps while the camera moves; neither a step up
+// nor a step down may erase what the view remembers.
+TEST_CASE("[GaussianSplatting][HLOD] a changed record budget or refinement record limit keeps the refinement history, a changed splat budget does not (#1734)") {
+	struct Row { uint64_t splats; double records; uint32_t limit; bool kept; };
+	// 80 percent of 13 to 14 holds one refined interior (10 records), not both (16). The refinement record limit is a record
+	// cap as well (CutRequest::refinement_record_budget(): the smaller of the two): changing it keeps the stamps too.
+	for (const Row &row : { Row{ 100, 13.0, 0, true }, Row{ 100, 13.001, 0, true }, Row{ 100, 14.0, 0, true }, Row{ 100, 12.6, 0, true },
+				 Row{ 100, 13.0, 14, true }, Row{ 100, 14.0, 13, true }, Row{ 99, 13.0, 0, false } }) {
+		INFO("splats ", row.splats, " records ", row.records, " refinement limit ", row.limit);
+		auto snap = snapshot(make_tree(IDENT));
+		snap.instances.write[0].caps = caps(100, 8, 13.0);
+		ViewSpec v = perspective(1);
+		v.camera = Vector3(1, 0, 10); // Nearer to interior 2: it is the one refined.
+		ViewSet set;
+		CHECK(set.admit_view(snap, v).status == ViewSet::ADMITTED);
+		snap.views.push_back(v);
+		Vector<ViewSet::ViewResult> results;
+		run(set, snap, results);
+		CHECK(same(sorted_nodes_of(set, 1), { 1, 5, 6 }));
+		// Centred: both interiors have the same error. The history keeps interior 2; without it the key order takes 1.
+		snap.views.write[0].camera = Vector3(0, 0, 10);
+		snap.instances.write[0].caps = caps(row.splats, 8, row.records);
+		snap.views.write[0].refinement_record_limit = row.limit;
+		run(set, snap, results);
+		if (row.kept) {
+			CHECK(same(sorted_nodes_of(set, 1), { 1, 5, 6 }));
+		} else {
+			CHECK(same(sorted_nodes_of(set, 1), { 2, 3, 4 }));
+		}
+	}
+}
+TEST_CASE("[GaussianSplatting][HLOD] a smaller record budget binds in the same selection, fades included, with the history kept (#1734)") {
+	for (const uint32_t fade_frames : { 0u, 12u }) {
+		auto snap = snapshot(make_tree(IDENT));
+		ViewSpec v = perspective(1);
+		v.fade_frames = fade_frames;
+		ViewSet set;
+		CHECK(set.admit_view(snap, v).status == ViewSet::ADMITTED);
+		snap.views.push_back(v);
+		Vector<ViewSet::ViewResult> results;
+		for (int k = 0; k < 3; ++k) { run(set, snap, results); }
+		CHECK(same(sorted_nodes_of(set, 1), { 3, 4, 5, 6 }));
+		// No footprint in this tree: a node costs one record per splat. Each budget is tried right after the full cut's.
+		for (const double budget : { 19.9, 13.0, 12.4, 5.0, 2.5, 13.0, 1000.0, 12.5 }) {
+			INFO("fade frames ", fade_frames, " record budget ", budget);
+			snap.instances.write[0].caps = caps(100, 8, budget);
+			run(set, snap, results);
+			const ViewSet::ViewResult *result = result_of(results, 1);
+			if (!result) { FAIL("view result missing"); return; }
+			CHECK(result->readiness == ViewSet::READY);
+			CHECK(result->estimated_records <= 0.8 * budget);
+			uint64_t drawn = 0;
+			for (const uint32_t node : sorted_nodes_of(set, 1)) { drawn += node == 0 ? 2 : (node < 3 ? 2 : 4); }
+			CHECK(double(drawn) <= 0.8 * budget); // The old configurations of a running fade count against it too.
+		}
+	}
+}
+TEST_CASE("[GaussianSplatting][HLOD] a smaller refinement record limit binds in the same selection, fades included, with the history kept (#1734)") {
+	// The limit is not part of the cap policy (cap_policy_hash): like the record budget it must bind at once, not through
+	// an invalidated history.
+	for (const uint32_t fade_frames : { 0u, 12u }) {
+		auto snap = snapshot(make_tree(IDENT));
+		snap.instances.write[0].caps = caps(100, 8, 1000);
+		ViewSpec v = perspective(1);
+		v.fade_frames = fade_frames;
+		v.caps = caps(100, 8, 1000);
+		ViewSet set;
+		CHECK(set.admit_view(snap, v).status == ViewSet::ADMITTED);
+		snap.views.push_back(v);
+		Vector<ViewSet::ViewResult> results;
+		for (int k = 0; k < 3; ++k) { run(set, snap, results); }
+		CHECK(same(sorted_nodes_of(set, 1), { 3, 4, 5, 6 }));
+		for (const uint32_t limit : { 19u, 13u, 12u, 5u, 2u, 13u, 0u, 12u }) {
+			INFO("fade frames ", fade_frames, " refinement record limit ", limit);
+			snap.views.write[0].refinement_record_limit = limit;
+			run(set, snap, results);
+			const ViewSet::ViewResult *result = result_of(results, 1);
+			if (!result) { FAIL("view result missing"); return; }
+			CHECK(result->readiness == ViewSet::READY);
+			if (!limit) { continue; } // No limit: the record budget (1000) alone, so refinement may resume.
+			uint64_t drawn = 0;
+			for (const uint32_t node : sorted_nodes_of(set, 1)) { drawn += node == 0 ? 2 : (node < 3 ? 2 : 4); }
+			CHECK(double(drawn) <= MAX(0.8 * limit, 2.0)); // The root (2 records) is the floor of a cut.
+		}
+	}
+}
+TEST_CASE("[GaussianSplatting][HLOD] the drawn set of a running fade is priced with the view angle, with culling on or off (#1734)") {
+	for (const bool culling : { true, false }) {
+		INFO("culling ", culling);
+		auto tree = make_tree(IDENT);
+		for (int i = 0; i < 7; ++i) { tree->nodes.write[i].footprint = 1.0; }
+		auto snap = snapshot(tree);
+		snap.instances.write[0].caps = caps(3, 8, 1000);
+		ViewSpec v = perspective(1);
+		v.fade_frames = 12;
+		v.frustum_enabled = culling;
+		Projection p;
+		p.set_perspective(100.0f, 16.0f / 9.0f, 0.05f, 400.0f);
+		const Vector<Plane> planes = p.get_projection_planes(Transform3D(Basis(), v.camera));
+		if (planes.size() != 6) { FAIL("planes missing"); return; }
+		for (int i = 0; i < 6; ++i) { v.frustum[i] = planes[i]; }
+		ViewSet set;
+		CHECK(set.admit_view(snap, v).status == ViewSet::ADMITTED);
+		snap.views.push_back(v);
+		Vector<ViewSet::ViewResult> results;
+		for (int k = 0; k < 3; ++k) { run(set, snap, results); }
+		snap.instances.write[0].caps = caps(100, 8, 1000);
+		run(set, snap, results);
+		CHECK(same(sorted_nodes_of(set, 1), { 0, 3, 4, 5, 6 })); // The old root on top of the leaves.
+		double expected = 0.0;
+		for (const uint32_t node : sorted_nodes_of(set, 1)) {
+			const auto &n = tree->nodes[node];
+			expected += gs_hlod_runtime::estimate_overlap_records(n.topology.payload_count, 1.0, (n.bounds_center - v.camera).length(),
+					n.topology.radius, 100.0, v.tile_area, 3.299262); // The angle factor of 100 degrees in 16:9.
+		}
+		CHECK(results[0].estimated_records == doctest::Approx(expected).epsilon(1.0e-4));
+	}
+}
+TEST_CASE("[GaussianSplatting][HLOD] a record reservation is raised in place: the running fade goes on and the charge is admission's (#1734)") {
+	auto snap = snapshot(make_tree(IDENT));
+	snap.instances.write[0].caps = caps(3, 8, 1000);
+	ViewSpec v = perspective(1);
+	v.fade_frames = 12;
+	ViewSet set;
+	CHECK(set.admit_view(snap, v).status == ViewSet::ADMITTED);
+	snap.views.push_back(v);
+	Vector<ViewSet::ViewResult> results;
+	for (int k = 0; k < 3; ++k) { run(set, snap, results); }
+	snap.instances.write[0].caps = caps(100, 8, 1000); // Root to leaves: a fade starts.
+	run(set, snap, results);
+	const float before = drawn_fade(set, 1, 3);
+	CHECK(before > 0.0f);
+	CHECK(before < 1.0f);
+	const uint64_t builds = set.tie_rank_builds(), bytes = set.allocated_bytes();
+	// The storage grew: the view's and the instance's record budget exceed the reservation.
+	snap.views.write[0].caps = caps(100, 8, 1001);
+	snap.instances.write[0].caps = caps(100, 8, 1001);
+	run(set, snap, results);
+	CHECK(results[0].reservation_exceeded);
+	CHECK(set.raise_record_reservation(snap, snap.views[0]));
+	run(set, snap, results);
+	CHECK(results[0].readiness == ViewSet::READY);
+	CHECK(results[0].fade_groups == 1);
+	CHECK(drawn_fade(set, 1, 3) > before);
+	CHECK(drawn_fade(set, 1, 3) < 1.0f);
+	CHECK(set.tie_rank_builds() == builds);
+	CHECK(set.allocated_bytes() == bytes);
+	// The ledger charges what a fresh admission of the same caps charges.
+	ViewSet fresh;
+	CHECK(fresh.admit_view(snap, snap.views[0]).status == ViewSet::ADMITTED);
+	ViewSet::Ledger raised, admitted;
+	CHECK(set.ledger(snap, raised));
+	CHECK(fresh.ledger(snap, admitted));
+	CHECK(raised.total() == admitted.total());
+	// Refused, with nothing changed: no growth, another cap grew as well, an unknown view, a budget that no longer holds it.
+	CHECK_FALSE(set.raise_record_reservation(snap, snap.views[0]));
+	ViewSpec other = snap.views[0];
+	other.caps = caps(101, 8, 2000);
+	CHECK_FALSE(set.raise_record_reservation(snap, other));
+	other.caps = caps(100, 9, 2000);
+	CHECK_FALSE(set.raise_record_reservation(snap, other));
+	other.caps = caps(100, 8, 2000);
+	other.view_key = 2;
+	CHECK_FALSE(set.raise_record_reservation(snap, other));
+	other.view_key = 1;
+	auto exact = snap;
+	exact.budget.physical_bytes = raised.total() + 998; // 999 more records at 1 byte do not fit; one byte more does.
+	CHECK_FALSE(set.raise_record_reservation(exact, other));
+	ViewSet::Ledger unchanged;
+	CHECK(set.ledger(snap, unchanged));
+	CHECK(unchanged.total() == raised.total());
+	exact.budget.physical_bytes += 1;
+	CHECK(set.raise_record_reservation(exact, other));
+	// Wind on the same instance needs a displacement table the view never reserved, with every cap and the draw storage
+	// unchanged: that stays a re-admission.
+	auto windy = snap;
+	windy.instances.write[0].displacement_margin = 0.1;
+	other.caps = caps(100, 8, 2500);
+	CHECK_FALSE(set.raise_record_reservation(windy, other));
+	CHECK(set.raise_record_reservation(snap, other));
+	// A second instance does too.
+	SnapshotInstance second = snap.instances[0];
+	second.instance_key = 12;
+	snap.instances.write[0].caps = caps(50, 4, 500);
+	second.caps = caps(50, 4, 500);
+	snap.instances.push_back(second);
+	other.caps = caps(100, 8, 3000);
+	CHECK_FALSE(set.raise_record_reservation(snap, other));
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a raised record reservation keeps charging the view's shared page claims, under admission's limits (#1734)") {
+	auto snap = snapshot(make_tree(IDENT));
+	snap.instances.write[0].caps = caps(100, 8, 1000);
+	ViewSpec v = perspective(1);
+	v.page_splats = 4;
+	v.page_budget = 20;
+	v.page_generation = 1; // Shared page claims: admit_view() charges them in the view's reservation.
+	v.caps = caps(100, 8, 1000);
+	ViewSet set;
+	CHECK(set.admit_view(snap, v).status == ViewSet::ADMITTED);
+	v.caps = caps(100, 8, 1001);
+	snap.instances.write[0].caps = v.caps;
+	CHECK(set.raise_record_reservation(snap, v));
+	// The ledger charges what a fresh admission of the same caps charges, page claims included.
+	ViewSet fresh;
+	CHECK(fresh.admit_view(snap, v).status == ViewSet::ADMITTED);
+	ViewSet::Ledger raised, admitted;
+	CHECK(set.ledger(snap, raised));
+	CHECK(fresh.ledger(snap, admitted));
+	CHECK(raised.total() == admitted.total());
+	// A record budget above the streamed ceiling: admission refuses it, so the raise refuses it too, with nothing changed.
+	ViewSpec streamed = v;
+	streamed.set_streamed_overlap(1001, 1001, 0);
+	streamed.caps = caps(100, 8, 1002);
+	snap.instances.write[0].caps = streamed.caps;
+	ViewSet probe;
+	CHECK(probe.admit_view(snap, streamed).status == ViewSet::REFUSED_CAPS);
+	CHECK_FALSE(set.raise_record_reservation(snap, streamed));
+	streamed.set_streamed_overlap(1002, 1002, 0); // Within the ceiling it is raised.
+	ViewSet::Ledger before_raise;
+	CHECK(set.ledger(snap, before_raise));
+	CHECK(before_raise.total() == raised.total());
+	CHECK(set.raise_record_reservation(snap, streamed));
+	// An empty snapshot, which admission refuses, is refused too.
+	auto empty = snap;
+	empty.instances.clear();
+	streamed.caps = caps(100, 8, 1003);
+	streamed.set_streamed_overlap(1003, 1003, 0);
+	CHECK_FALSE(set.raise_record_reservation(empty, streamed));
+	// With no record bytes on the ledger, admission reserves the whole streamed ceiling; a raise does the same, so a budget
+	// that grows up to the new ceiling needs no further raise.
+	auto free_records = snap;
+	free_records.budget.record_bytes_per_record = 0;
+	ViewSpec ceiling = v;
+	ceiling.caps = caps(100, 8, 1000);
+	ceiling.set_streamed_overlap(1001, 1001, 0);
+	free_records.instances.write[0].caps = ceiling.caps;
+	ViewSet zero;
+	CHECK(zero.admit_view(free_records, ceiling).status == ViewSet::ADMITTED);
+	ceiling.caps = caps(100, 8, 1001);
+	free_records.instances.write[0].caps = ceiling.caps;
+	CHECK_FALSE(zero.raise_record_reservation(free_records, ceiling)); // Admission already reserved 1001.
+	ceiling.caps = caps(100, 8, 1002);
+	ceiling.set_streamed_overlap(1010, 1010, 0);
+	free_records.instances.write[0].caps = ceiling.caps;
+	CHECK(zero.raise_record_reservation(free_records, ceiling));
+	ceiling.caps = caps(100, 8, 1010);
+	free_records.instances.write[0].caps = ceiling.caps;
+	CHECK_FALSE(zero.raise_record_reservation(free_records, ceiling)); // The raise reserved the ceiling, 1010.
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] a snapshot that outgrows a view's reservation is reported, not failed, until re-admitted") {
 	auto tree = make_tree(IDENT);
 	auto snap = snapshot(tree, 1000, 1000000);
@@ -1013,6 +1494,242 @@ static HlodViewIdentity identity_of(uint64_t p_buffers, uint64_t p_target, uint6
 	id.target = RID::from_uint64(p_target);
 	id.epoch = p_epoch;
 	return id;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a falling object share keeps the streamed view reservation") {
+	auto snap = snapshot(make_tree(IDENT));
+	if (snap.assets.size() != 1 || snap.instances.size() != 1) { FAIL("missing test snapshot"); return; }
+	snap.budget = ResidencyBudget(); // Same CPU-only reservation as prepare_hlod_frame().
+	snap.budget.physical_bytes = 100000;
+	auto &resident = snap.assets.write[0].resident;
+	if (resident.resize(7) != OK) { FAIL("missing residency mask"); return; }
+	resident.fill(1);
+	RenderFrameContextManager mgr;
+	mgr.set_hlod_liveness_check(&all_live);
+	const HlodViewIdentity id = identity_of(101, 7, 5);
+	ViewSpec spec = perspective(0);
+	spec.page_splats = 4;
+	spec.page_budget = 20;
+	spec.page_generation = 1;
+	spec.set_streamed_overlap(1201283, 1265419, 0);
+	uint64_t bytes = 0;
+	for (int i = 0; i < 5; ++i) {
+		const double objects = 101700.25 - 10.0 * (i <= 2 ? i : 4 - i);
+		spec.camera.z = 10.0f + float(i) * 0.1f;
+		spec.caps.record_budget = 1201283.0 - objects;
+		snap.instances.write[0].caps = spec.caps;
+		const HlodViewOutcome out = mgr.select_hlod_view(id, 1, snap, spec);
+		CHECK(out.active());
+		CHECK(out.admitted_now == (i == 0));
+		const uint64_t allocated = mgr.get_hlod_view_set().allocated_bytes();
+		if (!i) { bytes = allocated; }
+		CHECK(allocated == bytes);
+	}
+}
+
+// The root has one ordinary transition to a pair of visible children.
+static bool motion_snapshot(SelectionSnapshot &r_snap, ViewSpec &r_spec) {
+	auto data = make_tree(IDENT);
+	if (data->nodes.size() != 7) { return false; }
+	for (int i = 1; i < 3; ++i) {
+		data->nodes.write[i].topology.geometric_error = 0;
+		data->nodes.write[i].footprint = 128;
+	}
+	r_snap = snapshot(data);
+	if (r_snap.assets.size() != 1 || r_snap.instances.size() != 1) { return false; }
+	r_snap.budget = ResidencyBudget();
+	r_snap.budget.physical_bytes = 100000;
+	auto &resident = r_snap.assets.write[0].resident;
+	if (resident.resize(7) != OK) { return false; }
+	resident.fill(1);
+	r_spec = perspective(0);
+	r_spec.orthographic = true;
+	r_spec.page_splats = 4;
+	r_spec.page_budget = 20;
+	r_spec.page_generation = 1;
+	return true;
+}
+
+// The unbounded control measures this selector's projected costs. Keep
+// its topology fixed, even when the footprint estimator changes.
+static bool ordinary_cost(const SelectionSnapshot &p_snap, double p_focal, double &r_cost) {
+	CutHistory history;
+	if (!history.reserve(7)) { return false; }
+	CutRequest r;
+	r.frustum_enabled = false;
+	r.orthographic = true;
+	r.focal_pixels = p_focal;
+	r.tile_area = 256;
+	r.tau_pixels = 1;
+	r.record_budget = 2000000;
+	r.splat_budget = 100;
+	r.node_budget = 7;
+	const auto cut = history.select(*p_snap.assets[0].data.ptr(), r);
+	r_cost = cut.estimated_records;
+	return cut.status == CutHistory::COMPLETE && !cut.budget_bound && cut.selected_count == 2 &&
+			history.selected_node(0) == 1 && history.selected_node(1) == 2 && cut.selected_splats == 4 &&
+			std::isfinite(r_cost) && r_cost > 0;
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a moving stream uses funded ordinary groups in the current selection") {
+	SelectionSnapshot snap;
+	ViewSpec spec;
+	if (!motion_snapshot(snap, spec)) { FAIL("missing test snapshot"); return; }
+	RenderFrameContextManager mgr;
+	mgr.set_hlod_liveness_check(&all_live);
+	const HlodViewIdentity id = identity_of(101, 7, 5);
+	constexpr uint32_t capacity = 1201283;
+	constexpr uint32_t admitted = 1265419;
+	gs_hlod_bundle::OverlapWorldNeed tracked{ 1080000, capacity };
+	spec.set_streamed_overlap(capacity, admitted, 0);
+	double previous = 0.0;
+	for (int i = 0; i <= 70; ++i) {
+		const double objects = 101700.25 - i * 1.25;
+		spec.caps.record_budget = double(capacity) - objects;
+		snap.instances.write[0].caps = spec.caps;
+		spec.refinement_record_limit = uint32_t(tracked.world_records);
+		spec.focal_pixels = 932.0 + 0.055 * i;
+		double cost = 0.0;
+		if (!ordinary_cost(snap, spec.focal_pixels, cost)) { FAIL("invalid reference cut"); return; }
+		const HlodViewOutcome out = mgr.select_hlod_view(id, 1, snap, spec);
+		CHECK(out.active());
+		CHECK(out.admitted_now == (i == 0));
+		CHECK(cost > kRecordAdmissionFactor * spec.refinement_record_limit);
+		CHECK(cost <= kRecordAdmissionFactor * spec.caps.record_budget);
+		if (i == 0) {
+			CHECK_FALSE(out.view.used_funded_limit);
+			CHECK(out.record_count == 1);
+			CHECK(out.view.record_demand == doctest::Approx(cost));
+		} else {
+			CHECK(cost - previous >= 98.0);
+			CHECK(cost - previous <= 106.0);
+			CHECK(out.record_count == 2);
+			CHECK(out.view.estimated_records == doctest::Approx(cost));
+			CHECK(out.view.funded_records == doctest::Approx(cost));
+			CHECK(out.view.record_demand == 0.0);
+			CHECK_FALSE(out.view.budget_bound);
+			gs_hlod_bundle::recognize_used_world_records(tracked, out.view.funded_records, capacity, spec.caps.record_budget);
+			CHECK(gs_hlod_bundle::world_plus_objects_overlap_records(tracked.world_records, objects) <= capacity);
+		}
+		previous = cost;
+	}
+	spec.refinement_record_limit = uint32_t(tracked.world_records);
+	for (int i = 0; i < 3; ++i) {
+		const HlodViewOutcome stop = mgr.select_hlod_view(id, 1, snap, spec);
+		CHECK_FALSE(stop.view.used_funded_limit);
+		CHECK(stop.record_count == 2);
+		CHECK(stop.view.record_demand == 0.0);
+	}
+	RenderFrameContextManager cold;
+	cold.set_hlod_liveness_check(&all_live);
+	spec.refinement_record_limit = 1080000;
+	const HlodViewOutcome start = cold.select_hlod_view(id, 1, snap, spec);
+	CHECK(start.record_count == 1);
+	gs_hlod_bundle::OverlapWorldNeed fresh{ 1080000, capacity };
+	gs_hlod_bundle::recognize_funded_world_demand(fresh, start.view.record_demand, double(capacity) - spec.caps.record_budget,
+			capacity, admitted, 0u);
+	spec.refinement_record_limit = uint32_t(fresh.world_records);
+	const HlodViewOutcome rest = cold.select_hlod_view(id, 1, snap, spec);
+	CHECK(rest.record_count == 2);
+	CHECK(rest.view.estimated_records == doctest::Approx(previous));
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a moving stream respects physical admission target and fractional object costs") {
+	for (bool missing : { false, true }) {
+		for (int constraint = 0; constraint < 6; ++constraint) {
+			SelectionSnapshot snap;
+			ViewSpec spec;
+			if (!motion_snapshot(snap, spec)) { FAIL("missing test snapshot"); return; }
+			RenderFrameContextManager mgr;
+			mgr.set_hlod_liveness_check(&all_live);
+			const HlodViewIdentity id = identity_of(101, 7, 5);
+			double cost = 0.0;
+			if (!ordinary_cost(snap, 100.25, cost)) { FAIL("invalid reference cut"); return; }
+			const double exact = cost / kRecordAdmissionFactor;
+			CHECK(exact > 12000.0);
+			CHECK(exact < 14000.0);
+			CHECK(exact != std::floor(exact));
+			const uint32_t capacity = 14000 - (constraint == 1);
+			const uint32_t rf = 14000 - (constraint == 2);
+			const uint32_t target = uint32_t(exact) + (constraint == 3 ? 0u : 1u);
+			const double objects = 14000.0 - exact + (constraint == 4 ? 0.125 : (constraint == 5 ? -0.125 : 0.0));
+			spec.set_streamed_overlap(capacity, rf, target);
+			spec.caps.record_budget = double(spec.stream_records) - objects;
+			snap.instances.write[0].caps = spec.caps;
+			spec.refinement_record_limit = 11000;
+			spec.fade_frames = 4;
+			if (missing) { snap.assets.write[0].resident.write[2] = 0; }
+			CHECK(mgr.select_hlod_view(id, 1, snap, spec).record_count == 1);
+			spec.focal_pixels = 100.25;
+			const HlodViewOutcome moving = mgr.select_hlod_view(id, 1, snap, spec);
+			const bool fits = constraint == 0 || constraint == 5;
+			CHECK(moving.active());
+			CHECK(moving.record_count == (fits && !missing ? 2 : 1));
+			CHECK(moving.view.desired_count == (fits && missing ? 1 : 0));
+			CHECK(moving.view.fade_groups == 0);
+			CHECK(moving.view.record_demand == doctest::Approx(fits ? 0.0 : cost));
+			CHECK(moving.view.funded_records == doctest::Approx(fits ? cost : 0.0));
+			gs_hlod_bundle::OverlapWorldNeed tracked{ 11000, capacity };
+			gs_hlod_bundle::recognize_used_world_records(tracked, moving.view.funded_records, capacity,
+					MIN(double(target), spec.caps.record_budget));
+			CHECK(gs_hlod_bundle::world_plus_objects_overlap_records(tracked.world_records, objects) <= spec.stream_records);
+			spec.refinement_record_limit = uint32_t(tracked.world_records);
+			if (missing) { snap.assets.write[0].resident.write[2] = 1; }
+			const HlodViewOutcome stop = mgr.select_hlod_view(id, 1, snap, spec);
+			CHECK(stop.record_count == (fits ? 2 : 1));
+			CHECK(stop.view.fade_groups == 0);
+
+			// Cold stationary comparison at the same fractional boundary.
+			// No movement exception, readmission or growth is available.
+			RenderFrameContextManager cold;
+			cold.set_hlod_liveness_check(&all_live);
+			spec.refinement_record_limit = 11000;
+			const HlodViewOutcome first = cold.select_hlod_view(id, 1, snap, spec);
+			CHECK(first.record_count == 1);
+			CHECK_FALSE(first.view.used_funded_limit);
+			CHECK(first.view.record_demand == doctest::Approx(cost));
+			gs_hlod_bundle::OverlapWorldNeed fresh{ 11000, capacity };
+			const uint32_t requested = gs_hlod_bundle::streamed_world_record_request(fresh,
+					first.view.record_demand, objects, capacity, rf, target);
+			CHECK((requested <= spec.stream_records) == fits);
+			CHECK(fresh.world_records == tracked.world_records);
+			spec.refinement_record_limit = uint32_t(fresh.world_records);
+			const HlodViewOutcome rest = cold.select_hlod_view(id, 1, snap, spec);
+			CHECK_FALSE(rest.admitted_now);
+			CHECK(rest.record_count == (fits ? 2 : 1));
+			CHECK(rest.view.estimated_records == doctest::Approx(stop.view.estimated_records));
+		}
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a moving stream forgets old poses on origin or content change and keeps band caps") {
+	SelectionSnapshot snap;
+	ViewSpec spec;
+	if (!motion_snapshot(snap, spec)) { FAIL("missing test snapshot"); return; }
+	RenderFrameContextManager mgr;
+	mgr.set_hlod_liveness_check(&all_live);
+	const HlodViewIdentity id = identity_of(101, 7, 5);
+	spec.set_streamed_overlap(20000, 20000, 0);
+	spec.caps.record_budget = 20000;
+	snap.instances.write[0].caps = spec.caps;
+	spec.refinement_record_limit = 11000;
+	CHECK(mgr.select_hlod_view(id, 1, snap, spec).record_count == 1);
+	++snap.origin_revision;
+	spec.focal_pixels += 0.1;
+	CHECK_FALSE(mgr.select_hlod_view(id, 1, snap, spec).view.used_funded_limit);
+	++snap.assets.write[0].data->source_revision;
+	spec.focal_pixels += 0.1;
+	CHECK_FALSE(mgr.select_hlod_view(id, 1, snap, spec).view.used_funded_limit);
+	spec.crossfade = true;
+	spec.tau_pixels = 350;
+	spec.focal_pixels += 0.1;
+	CHECK_FALSE(mgr.select_hlod_view(id, 1, snap, spec).view.used_funded_limit);
+	spec.focal_pixels += 0.1;
+	const HlodViewOutcome moving = mgr.select_hlod_view(id, 1, snap, spec);
+	CHECK(moving.view.used_funded_limit);
+	CHECK(moving.record_count == 1);
+	CHECK(moving.view.fade_refused == 1);
+	CHECK(moving.view.funded_records == 0.0);
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] renderer view is admitted, reused, refused and re-admitted across buffer lifetime and epoch") {
@@ -1233,6 +1950,15 @@ TEST_CASE("[GaussianSplatting][HLOD] every non-ready view state falls back to th
 	out = mgr.select_hlod_view(id, 1, snap, bigger);
 	CHECK(out.active());
 	CHECK(out.admitted_now);
+	// A larger record budget alone (the overlap storage grew) is no re-admission: the view and its history go on (#1734).
+	const uint64_t carried = out.view.draw_generation;
+	bigger.caps = caps(200, 7, 1001);
+	snap.instances.write[0].caps = caps(90, 7, 1001);
+	out = mgr.select_hlod_view(id, 1, snap, bigger);
+	CHECK(out.active());
+	CHECK_FALSE(out.admitted_now);
+	CHECK(out.view.draw_generation == carried + 1);
+	snap.instances.write[0].caps = caps(90, 7, 1000);
 	// ...and when the re-admission is refused the result is the explicit refusal, never an active cut.
 	SelectionSnapshot tiny = snap;
 	tiny.budget.physical_bytes = 10;
@@ -1507,6 +2233,23 @@ TEST_CASE("[GaussianSplatting][HLOD][StreamPriority] Desired(view) carries each 
 		CHECK(g.priority > 0.0f);
 		CHECK(double(g.priority) == doctest::Approx(e).epsilon(1e-5));
 	}
+	// #1450: the same transitions under a resolution limit are worth what the selector thinks of them, the bounded error:
+	// tau x the child splats' pixels / the limit, here 1.5 (splats 1.5 limits wide) and not the geometric error above.
+	for (int i = 0; i < 7; ++i) {
+		auto &n = tree->nodes.write[i];
+		const uint32_t parent = i == 0 ? 0 : n.topology.parent;
+		const auto &p = tree->nodes[parent];
+		const double d = MAX(double((p.bounds_center - view.camera).length()) - double(p.topology.radius), 1.0e-6);
+		const double diameter = 1.5 * kResolvableSplatPixels * d / view.focal_pixels;
+		n.footprint = diameter * diameter * double(n.topology.payload_count);
+	}
+	ViewSpec limited = view;
+	limited.resolvable_pixels = kResolvableSplatPixels;
+	snap.views.write[0] = limited;
+	run(set, snap, results);
+	want = set.desired(1, count);
+	if (!want || count == 0) { FAIL("expected refinement demand under the limit"); return; }
+	for (uint32_t i = 0; i < count; ++i) { CHECK(double(want[i].transition.priority) == doctest::Approx(1.5).epsilon(1e-5)); }
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] Desired(view) separates the nodes to request from the resident frontier to keep") {
@@ -1777,6 +2520,39 @@ TEST_CASE("[GaussianSplatting][HLOD] wind inflation participates in screen error
 	CHECK(tree->nodes[0].topology.radius == 1.0f);
 }
 
+// #1450: wind moves splats, it does not resize them. The displaced copy inflates the footprint for the record estimate; read
+// as a splat size that would lift the resolution limit off every swaying node. Nor may wind hide a level the view resolves.
+TEST_CASE("[GaussianSplatting][HLOD] wind neither lifts the resolution limit nor coarsens a node the view resolves (#1450)") {
+	const double limit = kResolvableSplatPixels;
+	for (const double pixels : { 0.9 * limit, 1.3 * limit }) { // Of the children's splats at rest; refined above 1.25 limits.
+		auto tree = make_tree(IDENT);
+		tree->nodes.resize(3);
+		const double diameter = pixels * 9.0 / 100.0; // Camera 10 m away, root radius 1 m, focal length 100 px.
+		for (uint32_t i = 0; i < 3; ++i) {
+			auto &node = tree->nodes.write[i];
+			node.bounds_center = Vector3();
+			node.topology.radius = i == 0 ? 1.0f : 0.1f; // The margin doubles it, so an inflated footprint reads as 2x the size.
+			node.topology.geometric_error = i == 0 ? 1.0f : 0.0f;
+			node.topology.payload_count = 2;
+			node.topology.child_count = i == 0 ? 2 : 0;
+			node.footprint = 2.0 * diameter * diameter;
+		}
+		for (const double margin : { 0.0, 0.1 }) {
+			auto snap = snapshot(tree);
+			snap.instances.write[0].displacement_margin = margin;
+			ViewSpec spec = perspective(1);
+			spec.resolvable_pixels = kResolvableSplatPixels;
+			snap.views.push_back(spec);
+			ViewSet set;
+			if (set.admit_view(snap, spec).status != ViewSet::ADMITTED) { FAIL("wind view was not admitted"); return; }
+			Vector<ViewSet::ViewResult> results;
+			CHECK(run(set, snap, results) == ViewSet::SNAPSHOT_OK);
+			const Vector<uint32_t> drawn = nodes_of(set, 1);
+			CHECK_MESSAGE((pixels < limit ? same(drawn, { 0 }) : same(drawn, { 1, 2 })), pixels, " px, margin ", margin, ": ", drawn.size(), " nodes drawn");
+		}
+	}
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] wind inflation never decreases record estimates including inside and zero-radius nodes") {
 	for (const float radius : { 0.0f, 0.5f }) {
 		for (const float distance : { 0.0f, 0.5f, 2.0f, 10.0f }) {
@@ -2014,5 +2790,306 @@ TEST_CASE("[GaussianSplatting][HLOD] displaced selection tables are reserved bef
 		CHECK(other.admit_view(bad, perspective(1)).status == ViewSet::REFUSED_INVALID);
 		CHECK(other.select(bad) == ViewSet::SNAPSHOT_INVALID);
 	}
+}
+
+// #1654, the cycle left after one admission rule for band groups: a node refined into nothing. Root 0 -> {1, 2, 3, 4};
+// 1 -> {5, 6}; 2 -> {7, 8}; 5 -> {9, 10}; 7 -> {11, 12}; one atlas page per node. The views look along z; a plane bounds
+// them in x. With the bound at x = 0 the interiors 5 and 7 reach into the view with their own sphere while their children
+// (9..12, x = 3) and the nodes 3 and 4 (x = 6) are outside: the cut is {6, 8} and books {0, 1, 2, 5, 6, 7, 8}.
+static Ref<GaussianSplatHlodRuntimeData> make_booked_tree() {
+	struct Spec { uint32_t parent, first, children, height; float x, radius, error; };
+	static const Spec specs[13] = {
+		{ gs_hlod::kNoParent, 1, 4, 3, 0, 20, 8 },
+		{ 0, 5, 2, 2, -2, 3, 4 }, { 0, 7, 2, 2, -2, 3, 4 }, { 0, 0, 0, 2, 6, 1, 0 }, { 0, 0, 0, 2, 6, 1, 0 },
+		{ 1, 9, 2, 1, 0.5f, 1, 3 }, { 1, 0, 0, 0, -3, 1, 0 }, { 2, 11, 2, 1, 0.5f, 1, 3 }, { 2, 0, 0, 0, -3, 1, 0 },
+		{ 5, 0, 0, 0, 3, 1, 0 }, { 5, 0, 0, 0, 3, 1, 0 }, { 7, 0, 0, 0, 3, 1, 0 }, { 7, 0, 0, 0, 3, 1, 0 },
+	};
+	Ref<GaussianSplatHlodRuntimeData> data;
+	data.instantiate();
+	data->source_revision = 7;
+	data->nodes.resize(13);
+	for (uint32_t i = 0; i < 13; ++i) {
+		auto &n = data->nodes.write[i];
+		n.bounds_center = Vector3(specs[i].x, 0, 0);
+		n.topology.radius = specs[i].radius;
+		n.topology.geometric_error = specs[i].error;
+		n.topology.payload_count = 1000;
+		n.topology.height = specs[i].height;
+		n.topology.parent = specs[i].parent;
+		n.topology.first_child = specs[i].first;
+		n.topology.child_count = specs[i].children;
+		n.topology.cell.e = int(specs[i].height) + 1;
+		n.topology.cell.ix = i; // Distinct node keys.
+	}
+	data->prepare_placement_reserve();
+	return data;
+}
+
+// The production frame on the CPU: ViewSet::select() per view, HlodNodeStreamer's split into protection and demand, and
+// the residency state machine. Payloads arrive within their frame. Views after the first make every view an owner.
+struct BookedSim {
+	Ref<GaussianSplatHlodRuntimeData> data = make_booked_tree();
+	ViewSet set;
+	SelectionSnapshot snap;
+	NodeResidency res;
+	uint64_t frame = 0;
+	uint32_t pages = 0;
+	uint32_t protected_peak = 0; // Pages of protected nodes, highest over the run.
+	uint32_t not_ready = 0, root_missing = 0, drawn_missing = 0;
+	LocalVector<uint32_t> drawn, demand, kept;
+	LocalVector<TransitionGroup> groups;
+
+	static ViewSpec view(uint64_t p_key, uint32_t p_pages, bool p_crossfade, const Plane &p_side) {
+		ViewSpec v = perspective(p_key);
+		v.tau_pixels = 10;
+		v.caps = caps(1u << 20, 13, 1.0e9);
+		v.page_splats = GaussianSplatHlodRuntimeData::DEFAULT_PAGE_SPLATS;
+		v.page_budget = p_pages;
+		v.crossfade = p_crossfade;
+		v.fade_frames = p_crossfade ? kDefaultFadeFrames : 0;
+		v.frustum_enabled = true;
+		v.frustum[0] = p_side;
+		for (int p = 1; p < 6; ++p) { v.frustum[p] = Plane(Vector3(0, 1, 0), 1.0e6); }
+		return v;
+	}
+	bool init(uint32_t p_pages, uint32_t p_retire = 3) {
+		pages = p_pages;
+		snap = snapshot(data, 1000, uint64_t(1) << 50);
+		snap.instances.write[0].caps = caps(1u << 20, 13, 1.0e9);
+		Vector<NodeResidency::NodeInfo> infos;
+		NodeResidency::Config c;
+		c.page_capacity = p_pages;
+		c.retire_delay_frames = p_retire;
+		return make_node_infos(*data.ptr(), infos) && res.reset(infos, c, 1, 1);
+	}
+	bool add_view(const ViewSpec &p_spec) {
+		snap.views.push_back(p_spec);
+		return set.admit_view(snap, p_spec).status == ViewSet::ADMITTED;
+	}
+	bool load(std::initializer_list<uint32_t> p_nodes) {
+		for (uint32_t node : p_nodes) {
+			LocalVector<NodeResidency::Ticket> t;
+			res.begin_frame(++frame);
+			res.request(&node, 1, t);
+			if (t.size() != 1 || !res.begin_upload(t[0]) || !res.finish_upload(t[0], true)) { return false; }
+		}
+		return true;
+	}
+	void step() {
+		res.begin_frame(++frame);
+		snap.assets.write[0].resident = res.resident_mask();
+		CHECK(set.select(snap) == ViewSet::SNAPSHOT_OK);
+		for (int v = 0; v < snap.views.size(); ++v) {
+			const uint64_t key = snap.views[v].view_key;
+			if (snap.views.size() > 1) { CHECK(res.begin_owner(key)); }
+			uint32_t drawn_count = 0, desired_count = 0;
+			const DrawRecord *records = set.drawn(key, drawn_count);
+			const DesiredRecord *desired = set.desired(key, desired_count);
+			not_ready += records ? 0u : 1u;
+			HlodNodeStreamer::split_protection_and_demand(desired, desired_count, records, drawn_count, drawn, demand, &kept, &groups);
+			res.protect_drawn(drawn.ptr(), drawn.size());
+			LocalVector<NodeResidency::Ticket> tickets;
+			res.request(demand.ptr(), demand.size(), tickets, groups.ptr(), kept.ptr(), kept.size());
+			uint32_t held = 0;
+			for (uint32_t i = 0; i < 13; ++i) { held += res.is_protected(i) && res.state(i) == NodeResidency::RESIDENT ? 1u : 0u; }
+			protected_peak = MAX(protected_peak, held);
+			for (uint32_t i = 0; i < drawn_count; ++i) { drawn_missing += res.state(records[i].node) == NodeResidency::RESIDENT ? 0u : 1u; }
+			for (const auto &t : tickets) { if (res.begin_upload(t)) { res.finish_upload(t, true); } }
+		}
+		root_missing += res.state(0) == NodeResidency::RESIDENT ? 0u : 1u;
+	}
+	uint64_t digest() const {
+		uint64_t value = 1469598103934665603ULL;
+		for (int v = 0; v < snap.views.size(); ++v) {
+			uint32_t count = 0;
+			const DrawRecord *records = set.drawn(snap.views[v].view_key, count);
+			for (uint32_t i = 0; i < count; ++i) {
+				uint32_t bits = 0;
+				memcpy(&bits, &records[i].fade, sizeof(bits));
+				value = (value ^ records[i].node) * 1099511628211ULL;
+				value = (value ^ bits) * 1099511628211ULL;
+			}
+		}
+		return value;
+	}
+	// Every leaf inside the frustum of view 0 has a drawn, resident ancestor or is drawn itself.
+	bool covered() const {
+		uint32_t count = 0;
+		const DrawRecord *records = set.drawn(snap.views[0].view_key, count);
+		for (uint32_t leaf = 0; leaf < 13; ++leaf) {
+			const auto &n = data->nodes[leaf];
+			if (n.topology.child_count != 0 || snap.views[0].frustum[0].distance_to(n.bounds_center) > n.topology.radius) { continue; }
+			bool found = false;
+			for (uint32_t a = leaf; !found; a = data->nodes[a].topology.parent) {
+				for (uint32_t i = 0; i < count; ++i) { found = found || (records[i].node == a && res.state(a) == NodeResidency::RESIDENT); }
+				if (a == 0) { break; }
+			}
+			if (!found) { return false; }
+		}
+		return true;
+	}
+};
+static const Plane LEFT_OF_ZERO(Vector3(1, 0, 0), 0);
+
+TEST_CASE("[GaussianSplatting][HLOD][Residency] a parked camera settles when its cut refines nodes into nothing, in either arrival order (#1654)") {
+	for (const bool crossfade : { true, false }) {
+		for (const uint32_t first : { 5u, 7u }) {
+			CAPTURE(crossfade);
+			CAPTURE(first);
+			BookedSim sim;
+			// Eight pages: the booked cut needs seven and fits next to the one-page reserve. The previous camera left 3 and 4
+			// resident, so the pool is full and one of the two interiors is still missing.
+			if (!sim.init(8) || !sim.load({ 0, 1, 2, 3, 4, 6, 8, first }) ||
+					!sim.add_view(BookedSim::view(1, 8, crossfade, LEFT_OF_ZERO))) { FAIL("setup failed"); return; }
+			CHECK(sim.res.stats().pages_free == 0);
+			for (int i = 0; i < 60; ++i) { sim.step(); }
+			const auto settled = sim.res.stats();
+			const uint64_t digest = sim.digest();
+			uint32_t changes = 0;
+			for (int i = 0; i < 120; ++i) {
+				sim.step();
+				changes += sim.digest() != digest ? 1u : 0u;
+			}
+			const auto end = sim.res.stats();
+			CHECK(end.evicted_total == settled.evicted_total);
+			CHECK(end.requested_total == settled.requested_total);
+			CHECK(end.cancelled_total == settled.cancelled_total);
+			CHECK(changes == 0);
+			// Settled on the complete cut, not on a coarser one; only the previous camera's leftovers made room.
+			CHECK(same(nodes_of(sim.set, 1), { 6, 8 }));
+			CHECK(end.evicted_total == 1);
+			for (uint32_t node : { 0u, 1u, 2u, 5u, 6u, 7u, 8u }) { CHECK(sim.res.state(node) == NodeResidency::RESIDENT); }
+			CHECK(sim.protected_peak <= sim.pages);
+			CHECK(sim.not_ready == 0);
+			CHECK(sim.drawn_missing == 0);
+		}
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][Residency] booked protection covers the current cut only and ends with it (#1654)") {
+	BookedSim sim;
+	if (!sim.init(9) || !sim.load({ 0, 1, 2, 5, 6, 7, 8 }) || !sim.add_view(BookedSim::view(1, 9, false, LEFT_OF_ZERO))) { FAIL("setup failed"); return; }
+	sim.step();
+	Vector<ViewSet::ViewResult> results;
+	run(sim.set, sim.snap, results);
+	CHECK(results[0].booked_count == 2);
+	CHECK(results[0].desired_count == 0);
+	CHECK(sim.res.is_protected(5));
+	CHECK(sim.res.is_protected(7));
+	CHECK(sim.protected_peak == 7);
+	// The camera turns to the other side: only 3 and 4 are in view. Nothing of the old cut stays protected, nothing adds up.
+	sim.protected_peak = 0;
+	sim.snap.views.write[0].frustum[0] = Plane(Vector3(-1, 0, 0), -4.5);
+	sim.step();
+	for (uint32_t node : { 1u, 2u, 5u, 6u, 7u, 8u }) { CHECK_FALSE(sim.res.is_protected(node)); }
+	// Back and forth many times: never more than one cut's booking, and the old side's pages are free to go.
+	for (int turn = 0; turn < 20; ++turn) {
+		sim.snap.views.write[0].frustum[0] = turn & 1 ? Plane(Vector3(-1, 0, 0), -4.5) : LEFT_OF_ZERO;
+		for (int i = 0; i < 12; ++i) { sim.step(); }
+		CHECK(sim.protected_peak <= 7);
+	}
+	CHECK(same(nodes_of(sim.set, 1), { 3, 4 }));
+	CHECK(sim.root_missing == 0);
+	CHECK(sim.drawn_missing == 0);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][Residency] a child panned into view appears without a gap from a node refined into nothing (#1654)") {
+	for (const uint32_t pages : { 8u, 12u }) { // 8: the children never fit. 12: they load and replace their parents.
+		CAPTURE(pages);
+		BookedSim sim;
+		if (!sim.init(pages) || !sim.load({ 0, 1, 2, 3, 4, 6, 8, 5 }) || !sim.add_view(BookedSim::view(1, pages, false, LEFT_OF_ZERO))) { FAIL("setup failed"); return; }
+		for (int i = 0; i < 60; ++i) { sim.step(); }
+		CHECK(same(nodes_of(sim.set, 1), { 6, 8 }));
+		uint32_t gaps = 0;
+		bool entered = false;
+		for (int i = 0; i <= 120; ++i) {
+			// The bound moves from x = 0 to x = 3; the children enter at x = 2.
+			const float bound = MIN(3.0f, float(i) * 0.05f);
+			sim.snap.views.write[0].frustum[0] = Plane(Vector3(1, 0, 0), bound);
+			sim.step();
+			gaps += sim.covered() ? 0u : 1u;
+			if (!entered && bound >= 2.0f) {
+				entered = true;
+				// The first frame with a child in view: its parent is still resident and stands in for it at once.
+				CHECK(same(sorted_nodes_of(sim.set, 1), { 5, 6, 7, 8 }));
+			}
+		}
+		CHECK(entered);
+		CHECK(gaps == 0);
+		CHECK(sim.not_ready == 0);
+		CHECK(sim.drawn_missing == 0);
+		if (pages == 12) { CHECK(same(nodes_of(sim.set, 1), { 6, 8, 9, 10, 11, 12 })); }
+		else { CHECK(same(sorted_nodes_of(sim.set, 1), { 5, 6, 7, 8 })); }
+	}
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][Residency] two views protect the union of their cuts within the pool, and the root and every drawn node stay (#1654)") {
+	BookedSim sim;
+	// View 1 books seven pages. View 2 sees only 3 and 4, which do not fit next to them: it keeps drawing the root.
+	if (!sim.init(8) || !sim.load({ 0, 1, 2, 5, 6, 7, 8 }) || !sim.add_view(BookedSim::view(1, 8, false, LEFT_OF_ZERO)) ||
+			!sim.add_view(BookedSim::view(2, 8, false, Plane(Vector3(-1, 0, 0), -4.5)))) { FAIL("setup failed"); return; }
+	for (int i = 0; i < 60; ++i) { sim.step(); }
+	const auto settled = sim.res.stats();
+	const uint64_t digest = sim.digest();
+	uint32_t changes = 0;
+	for (int i = 0; i < 120; ++i) {
+		sim.step();
+		changes += sim.digest() != digest ? 1u : 0u;
+	}
+	CHECK(changes == 0);
+	CHECK(sim.res.stats().evicted_total == settled.evicted_total);
+	CHECK(sim.res.stats().requested_total == settled.requested_total);
+	CHECK(same(nodes_of(sim.set, 1), { 6, 8 }));
+	CHECK(same(nodes_of(sim.set, 2), { 0 }));
+	CHECK(sim.protected_peak <= sim.pages);
+	CHECK(sim.not_ready == 0);
+	CHECK(sim.root_missing == 0);
+	CHECK(sim.drawn_missing == 0);
+	// View 1 goes away: its booking goes with it and view 2 gets the pages.
+	CHECK(sim.set.remove_view(1));
+	sim.snap.views.remove_at(0);
+	sim.res.end_owners(2);
+	for (int i = 0; i < 30; ++i) { sim.step(); }
+	CHECK(same(nodes_of(sim.set, 2), { 3, 4 }));
+	CHECK(sim.root_missing == 0);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD] a bootstrap books the nodes it refines into nothing, also while it waits for residency (#1654)") {
+	auto data = make_booked_tree();
+	data->nodes.write[0].topology.payload_count = 5000;
+	data->nodes.write[1].topology.payload_count = data->nodes.write[2].topology.payload_count = 3000;
+	CutHistory history;
+	if (!history.reserve(13)) { FAIL("cut workspace unavailable"); return; }
+	CutRequest r;
+	r.camera = Vector3(0, 0, 10);
+	r.focal_pixels = 100;
+	r.tau_pixels = 1.0e12; // Only the splat cap refines: the root (5000) and both interiors (6000) exceed it.
+	r.record_budget = 1.0e9;
+	r.splat_budget = 2500;
+	r.node_budget = 13;
+	r.frustum[0] = LEFT_OF_ZERO;
+	for (int p = 1; p < 6; ++p) { r.frustum[p] = Plane(Vector3(0, 1, 0), 1.0e6); }
+	uint8_t resident[13];
+	memset(resident, 1, sizeof(resident));
+	r.resident = resident;
+	r.resident_count = 13;
+	auto cut = history.select(*data.ptr(), r);
+	CHECK(cut.status == CutHistory::COMPLETE);
+	CHECK(cut.selected_count == 2);
+	if (history.booked_count() != 2) { FAIL("expected two booked nodes, got ", history.booked_count()); return; }
+	CHECK(MIN(history.booked_node(0), history.booked_node(1)) == 5);
+	CHECK(MAX(history.booked_node(0), history.booked_node(1)) == 7);
+	resident[8] = 0; // 2 cannot be expanded: the frontier is incomplete, 5 is already refined into nothing.
+	cut = history.select(*data.ptr(), r);
+	CHECK(cut.status == CutHistory::BOOTSTRAP_MISSING_RESIDENCY);
+	if (history.booked_count() != 1) { FAIL("expected one booked node, got ", history.booked_count()); return; }
+	CHECK(history.booked_node(0) == 5);
+	CHECK(history.demand_count() == 1);
+	CHECK(history.demand_node(0) == 8);
+	r.splat_budget = 1; // No frontier fits: nothing is booked by a cut that does not exist.
+	resident[8] = 1;
+	cut = history.select(*data.ptr(), r);
+	CHECK(cut.status == CutHistory::BOOTSTRAP_INFEASIBLE);
+	CHECK(history.booked_count() == 0);
 }
 }

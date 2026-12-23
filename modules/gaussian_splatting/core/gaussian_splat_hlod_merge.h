@@ -135,6 +135,7 @@ struct MergeCellEntry {
 	uint64_t key = 0u;
 	uint32_t index = 0u;
 	uint16_t region_id = 0u;
+	uint16_t layer = 0u; // Temporary normal class during subdivision. Never stored in a splat.
 	bool operator<(const MergeCellEntry &p_other) const {
 		return key < p_other.key || (key == p_other.key &&
 				(region_id < p_other.region_id || (region_id == p_other.region_id && index < p_other.index)));
@@ -177,6 +178,8 @@ struct InteriorBakeParams {
 	uint32_t node_max_splats = 16384u;
 	double eps_growth = 1.25;
 	uint32_t max_eps_steps = 1024u;
+	bool preserve_layers = false; // Enabled by the merge-only baker, never in the rule-3 quality comparison.
+	uint8_t interior_children = 0; // Bit c: child c is a proxy, not a leaf.
 };
 
 struct InteriorBakeScratch {
@@ -187,6 +190,7 @@ struct InteriorBakeScratch {
 };
 
 struct InteriorBakeResult {
+	bool used_layer_merge = false;
 	uint64_t region_keyed_interior_bytes = 0;
 	uint64_t single_region_interior_bytes = 0;
 	SplatList payload; // importance-ordered

@@ -2001,7 +2001,10 @@ struct RenderPipelineStages::RasterCompositeStage {
 		raster_input.world_to_camera_transform = p_context.world_to_camera_transform;
 		raster_input.projection = p_context.projection;
 		raster_input.render_projection = p_context.render_projection;
-		raster_input.viewport_size = p_context.viewport_size;
+		const auto &resource = renderer->get_resource_state();
+		const bool scaled = p_context.pass_kind == GaussianSplatRenderer::RenderPassKind::MAIN_VIEW &&
+				resource.hlod_frame_active && resource.hlod_resize.raster != Vector2i();
+		raster_input.viewport_size = scaled ? resource.hlod_resize.raster : p_context.viewport_size;
 		raster_input.viewport_format = p_context.viewport_format;
 		RenderPipelineStages::resolve_raster_sort_input(p_context, raster_input);
 		raster_input.content_generation = renderer->get_instance_pipeline_content_generation();
@@ -2032,7 +2035,8 @@ struct RenderPipelineStages::RasterCompositeStage {
 			r_raster_output.shader_defines_hash = tile_renderer.is_valid() ? tile_renderer->get_shader_defines_hash() : 0;
 		}
 
-		const bool reused_cached_render = raster_stage->try_reuse_cached_render(raster_input, r_raster_output);
+		const bool resize_anchor = resource.hlod_pending_candidate.resize_frame.is_set();
+		const bool reused_cached_render = !scaled && !resize_anchor && raster_stage->try_reuse_cached_render(raster_input, r_raster_output);
 
 		if (_pipeline_trace_enabled(renderer)) {
 			String raster_probe_uid;
@@ -2096,7 +2100,7 @@ struct RenderPipelineStages::RasterCompositeStage {
 
 		if (!r_raster_output.reused_cached_render && output_compositor) {
 			const bool require_scene_depth = _is_scene_depth_composite_expected(raster_input.render_data);
-			if (require_scene_depth && !r_raster_output.depth.is_valid()) {
+			if (scaled || (require_scene_depth && !r_raster_output.depth.is_valid())) {
 				output_compositor->invalidate_cached_render();
 			} else {
 				output_compositor->update_render_cache_signature(raster_input.world_to_camera_transform,
@@ -2122,8 +2126,15 @@ struct RenderPipelineStages::RasterCompositeStage {
 		uint64_t composite_start_usec = OS::get_singleton()->get_ticks_usec();
 		r_composite_result = composite_stage->execute(composite_input, r_composite_executed);
 		const bool composited = r_composite_executed && r_composite_result.status != StageResult::StageStatus::FAILED;
-		if (composited && p_context.pass_kind == GaussianSplatRenderer::RenderPassKind::MAIN_VIEW) {
-			state_mut.get_resource_state_mut().hlod_view_counters.composited = true;
+		if (p_context.pass_kind == GaussianSplatRenderer::RenderPassKind::MAIN_VIEW) {
+			auto &state = state_mut.get_resource_state_mut();
+			if (composited) { state.hlod_view_counters.composited = true; }
+			// Only the compositor can confirm an actual color AND depth copy.
+			// A skip or degraded fallback cannot authorize an atlas transfer.
+			if (resize_anchor && (!composited || r_composite_result.status != StageResult::StageStatus::SUCCESS ||
+					r_raster_result.status != StageResult::StageStatus::SUCCESS || r_raster_output.reused_cached_render)) {
+				state.hlod_pending_candidate.resize_drawn = false;
+			}
 		}
 		if (composited && p_context.render_buffers) {
 			// #1313 (A2): every splat composite that reached a viewport, whichever renderer issued it; a failed copy is none.

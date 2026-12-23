@@ -52,6 +52,9 @@ struct OutputCopyParams {
     float depth_linearize_mul = 0.0f;
     float depth_linearize_add = 1.0f;
     float depth_epsilon = GS_COMPOSITE_DEPTH_EPSILON_VIEW;
+    // A live GS raster in another resolution. Only the depth-aware compute
+    // path can sample the entire source and preserve target depth.
+    bool scale_to_destination = false;
 };
 
 // Result from output copy operation

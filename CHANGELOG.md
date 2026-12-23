@@ -30,6 +30,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The out-of-core HLOD builder reads uncompressed v3 worlds**. `GaussianSplatHlodAutoTree.build()` took only plain
+  GSQ worlds; the format that `GaussianSplatWorld.save_to_file()` and the exports write was refused with
+  `input_requires_plain_v3_gsq`. It now bakes to a V4 paged package without loading the world: the payload is read in runs of
+  4096 splats, and every read is checked against the SHA-256 recorded at the start. SH, regions and opacity are kept as for
+  GSQ input; GSQ input gives the same bytes as before. Inputs that stay refused have their own keys. A file whose
+  splats are not in spatial order, which is usual for trained captures, is first written once as a sorted copy into
+  the scratch directory instead of being read once per tile; docs/features/large-worlds.md has the disk it needs.
+  Planning reads such a file once per level of dense cells, not once per dense cell.
 - **Removed: `GaussianMemoryStream`, `StreamingPipeline` and `GPUBufferManager`** (#1763). No product code created these
   script classes; chunk uploads go through the streaming system's upload pipeline and the persistent atlas, and sort
   buffers belong to the sorting pipeline. Also removed: `GaussianStreamingSystem.attach_memory_stream()` and
@@ -172,6 +180,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A hidden `GaussianSplatWorld3D` (its own `visible`, or a hidden parent) was still drawn when visible splat nodes shared its renderer. On the HLOD route it now draws and casts nothing while hidden, and shows again without rebuilding its bundle. Render stats `hlod_world_hidden` and `hlod_world_hidden_frames` report it. While hidden, the world keeps its bundle, its atlas pages and its splat reserve in VRAM. A streamed world stops streaming, and staged edits wait until the world is shown again (#1719).
 - Splats vanished when the camera's view angle was below 28 degrees on either axis (zoom, scopes, narrow portrait windows). They are drawn now, and a perspective view that is refused for its focal length says so once (#1745).
 - Duplicated mike version/alias in docs deploy workflow
 - GDScript const compatibility in benchmark scripts

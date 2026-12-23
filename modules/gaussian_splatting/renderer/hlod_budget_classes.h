@@ -221,6 +221,7 @@ struct Classes {
 	bool objects_fit = false; // O + margin <= G
 	bool frame_fits = false; // O + F + margin <= G
 	ClassInputs inputs; // The terms O and F were summed from (render stat hlod_budget_f_terms).
+	uint32_t streamed_world_target = 0; // A complete growth priced for the world alone, independent of a measured peak.
 };
 
 inline Classes budget_classes(const ClassInputs &p_in) {

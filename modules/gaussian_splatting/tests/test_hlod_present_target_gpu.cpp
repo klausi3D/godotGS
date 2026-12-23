@@ -803,6 +803,87 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	cleanup();
 }
 
+// 2.2a: the same out-of-core builder from an uncompressed plain v3 world, the format the importer, the exports and
+// GaussianSplatWorld.save() write, with arbitrary float positions (no GSQ lattice). Its V4 package must draw like any other.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: an uncompressed v3 world baked out of core draws through the active HLOD route") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	const String dir = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_present_raw_v3_%d", int64_t(OS::get_singleton()->get_ticks_usec())));
+	const String scratch = dir.path_join("scratch");
+	if (DirAccess::make_dir_recursive_absolute(scratch) != OK) { FAIL("cannot create ", dir); return; }
+	const String tile = dir.path_join("tile.gsplatworld"), raw = dir.path_join("raw.gsplatworld"), v4 = dir.path_join("raw_v4.gsplatworld");
+	auto cleanup = [&]() {
+		for (const String &p : { tile, raw, v4, v4.get_basename() + ".manifest.json" }) {
+			DirAccess::remove_absolute(p);
+		}
+		DirAccess::remove_absolute(scratch);
+		DirAccess::remove_absolute(dir);
+	};
+	// A wall 4 m in front of the camera, above one leaf so the package has interior nodes.
+	constexpr int64_t SPLATS = 20000;
+	String reason;
+	if (!gs_realscan_merge::write_synthetic_tile(tile, 31, Vector3(0.0f, 0.0f, -4.0f), 0.6f, SPLATS, reason, 2)) {
+		FAIL("synthetic tile: ", reason);
+		cleanup();
+		return;
+	}
+	{
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		Error err = ERR_BUG;
+		Ref<GaussianSplatWorld> world = loader.load_resident(tile, &err);
+		const Ref<GaussianData> data = world.is_valid() ? world->get_gaussian_data() : Ref<GaussianData>();
+		LocalVector<Gaussian> gaussians;
+		LocalVector<Vector3> sh;
+		uint32_t first = 0, high = 0;
+		if (data.is_null() || !data->capture_chunk_snapshot(0, SPLATS, gaussians, sh, first, high)) {
+			FAIL("the synthetic tile did not load resident");
+			cleanup();
+			return;
+		}
+		for (uint32_t i = 0; i < gaussians.size(); ++i) {
+			gaussians[i].position += Vector3(1.0f, 1.0f, 1.0f) * (float(i % 97u) * 1.0e-5f);
+		}
+		Ref<GaussianData> moved;
+		moved.instantiate();
+		moved->set_gaussian_payload(gaussians, sh, first, high, false, false);
+		Ref<GaussianSplatWorld> source;
+		source.instantiate();
+		source->set_gaussian_data(moved);
+		source->set_bounds(moved->get_aabb());
+		if (source->save_to_file(raw) != OK) {
+			FAIL("the uncompressed v3 world could not be written");
+			cleanup();
+			return;
+		}
+	}
+	const Dictionary bake = gs_realscan_merge::bake_paged(raw, v4, scratch);
+	if (int(bake.get("error", FAILED)) != OK) {
+		FAIL("auto-tree build: ", String(bake.get("reason", "")));
+		cleanup();
+		return;
+	}
+	CHECK(String(bake.get("source_format", "")) == "plain_v3_uncompressed");
+	CHECK(int64_t(bake.get("node_count", 0)) > 1);
+	Ref<GaussianSplatWorld> paged;
+	{
+		Error err = ERR_BUG;
+		ResourceFormatLoaderGaussianSplatWorld loader;
+		paged = loader.load(v4, "", &err);
+		if (err != OK || paged.is_null() || !paged->has_hlod_paged_source()) {
+			FAIL("the V4 package did not load as a paged world");
+			cleanup();
+			return;
+		}
+	}
+	check_paged_world_draws(target, paged, 1, SPLATS);
+	paged.unref();
+	cleanup();
+}
+
 // Moved here from #1610/#1616: the shifted-origin frame is not verified on a GPU, so the route refuses it
 // (resident_instance_contract_publisher.cpp, prepare_hlod_frame). Like every refusal since #1610 it is loud (key, counter,
 // one warning per world and key), draws no world splat, and, refused before the objects are admitted, no object either.
@@ -1730,6 +1811,195 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 	DirAccess::remove_absolute(path);
 }
 
+// #1719: a GaussianSplatWorld3D hidden in the tree (its own `visible`, or a hidden Node3D parent) draws and casts no splat while
+// visible node instances share its renderer, and shows again without a rebuild of its bundle. Hiding only the world's render
+// instance did not hide it: the shared renderer is still called for the visible object (here called directly, as Godot does
+// for any visible instance of its base), and the HLOD route drew the world's cut from the snapshot alone. The oracle is the
+// presented image: the world's and the object's rows are disjoint bands (lit_pixels_in_rows), so the world's band must stay
+// dark while the object's stays lit. The route's own counts (world draw records, the shadow caster list the shadow passes
+// draw, render stat hlod_world_hidden_frames) must agree with it.
+// Red before the fix (mutation: the node never passes its visibility to the director, i.e. master): the world's band is lit.
+// p_streamed (review of #1775): a paged world that streams. While it is hidden its views must register no known view with the
+// streamer: the view's HLOD identity is acquired only for a world that draws, and a registration with the default identity
+// was a phantom owner slot (a constant key) that charged admission, edit feasibility and the view limit.
+static void check_hidden_world_case(const Ref<GaussianSplatWorld> &p_world, bool p_streamed) {
+	if (p_world.is_null()) { FAIL("forcing premise: no world to submit"); return; }
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	SceneTree *tree = SceneTree::get_singleton();
+	if (!rd || !tree || !tree->get_root() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	GaussianSplatSceneDirector *owned_director = GaussianSplatSceneDirector::get_singleton() ? nullptr : memnew(GaussianSplatSceneDirector);
+	// The world sits under a Node3D "level", so hiding the level is a hidden parent.
+	Node3D *level = memnew(Node3D);
+	tree->get_root()->add_child(level);
+	GaussianSplatWorld3D *world_node = memnew(GaussianSplatWorld3D);
+	world_node->set_auto_apply_on_ready(false);
+	world_node->set_world(p_world);
+	world_node->set_cast_shadow(true); // Off by default: the world must cast while visible for the caster checks to mean anything.
+	level->add_child(world_node);
+	GaussianSplatNode3D *object = memnew(GaussianSplatNode3D);
+	object->set_splat_asset(object_asset());
+	object->set_position(Vector3(0.0f, -1.5f, -4.0f));
+	tree->get_root()->add_child(object);
+	tree->process(0.0);
+	world_node->apply_world();
+	struct Teardown {
+		SceneTree *tree;
+		Node3D *level;
+		GaussianSplatNode3D *object;
+		GaussianSplatSceneDirector *owned_director;
+		~Teardown() {
+			tree->get_root()->remove_child(object);
+			memdelete(object);
+			tree->get_root()->remove_child(level);
+			memdelete(level); // Frees the world node with it.
+			tree->process(0.0);
+			if (owned_director) { memdelete(owned_director); }
+		}
+	} teardown{ tree, level, object, owned_director };
+	const Ref<GaussianSplatRenderer> renderer = world_node->get_renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	if (object->get_renderer() != renderer) { FAIL("forcing premise: the object does not share the world's renderer"); return; }
+	View view(target);
+	const String failure = pump_until_active(tree, renderer, view);
+	if (!failure.is_empty()) { FAIL(failure); return; }
+	const auto &state = renderer->get_resource_state();
+	if (state.hlod_streaming != p_streamed) { FAIL("forcing premise: the world streams: ", state.hlod_streaming, ", expected ", p_streamed); return; }
+	// The key a registration with the default (never acquired) identity is filed under.
+	const uint64_t phantom_key = RenderFrameContextManager::hlod_view_key(HlodViewIdentity());
+	auto phantom_registered = [&]() {
+		if (!state.hlod_streamer.is_valid()) { return false; }
+		for (uint32_t i = 0; i < state.hlod_streamer->registered_view_count(); ++i) {
+			if (state.hlod_streamer->registered_view_key(i) == phantom_key) { return true; }
+		}
+		return false;
+	};
+	struct Light {
+		int64_t world = -1;
+		int64_t object = -1;
+	};
+	auto render = [&]() {
+		tree->process(0.0);
+		Light light;
+		if (!target.clear_to_black()) { return light; }
+		renderer->render_scene_instance(&view.render);
+		light.world = lit_pixels_in_rows(target, WORLD_ROWS_BEGIN, WORLD_ROWS_END);
+		light.object = lit_pixels_in_rows(target, OBJECT_ROWS_BEGIN, OBJECT_ROWS_END);
+		end_frame(renderer);
+		return light;
+	};
+	// Control: the world and the object both draw, and the world is in the shadow caster list.
+	const auto both = TestGaussianSplatting::gs_pump_until([&]() {
+		const Light light = render();
+		return light.world > 0 && light.object > 0 && state.hlod_world_draw_records > 0;
+	});
+	if (!both.ready()) {
+		FAIL("control: the world and the object never drew together (reason ", state.hlod_reason, ", lit rows ", lit_row_list(target), ") ",
+				both.describe());
+		return;
+	}
+	CHECK_FALSE(state.hlod_world_hidden);
+	const bool visible_world_listed = state.hlod_shadow_caster_record.valid && state.hlod_shadow_caster_record.world_records > 0;
+	CHECK_MESSAGE(visible_world_listed, "control: the shadow caster list holds no world record while the world is visible");
+	const bool visible_world_casts = !state.hlod_shadow_caster_record.row_casts.is_empty() && state.hlod_shadow_caster_record.row_casts[0] == 1u;
+	CHECK_MESSAGE(visible_world_casts,
+			"control: row 0 (the world) does not cast while the world is visible");
+	const uint64_t builds = state.hlod_bundle_builds;
+	const uint64_t absent_before = state.hlod_world_absent_frames;
+	if (p_streamed) {
+		// Control: the visible streamed world's view is a known view of the streamer, under its real key.
+		const bool real_view_known = state.hlod_streamer.is_valid() && state.hlod_streamer->registered_view_count() > 0;
+		CHECK_MESSAGE(real_view_known, "control: the visible streamed world registered no known view");
+		CHECK_FALSE_MESSAGE(phantom_registered(), "control: a known view with the default identity while the world is visible");
+	}
+	// Hidden for 12 frames, then shown; the frames and wall time until the world's band is lit again are reported.
+	auto check_hidden_then_shown = [&](const String &p_how, Node3D *p_hidden) {
+		const uint64_t hidden_before = state.hlod_world_hidden_frames;
+		p_hidden->set_visible(false);
+		CHECK_MESSAGE(!world_node->is_visible_in_tree(), p_how, ": forcing premise: the world is still visible in the tree");
+		int frames = 0, world_lit = 0, object_dark = 0, world_records = 0, world_casts = 0, phantom_frames = 0;
+		const auto hidden = TestGaussianSplatting::gs_pump_until([&]() {
+			const Light light = render();
+			phantom_frames += phantom_registered() ? 1 : 0;
+			world_lit += light.world != 0 ? 1 : 0;
+			object_dark += light.object <= 0 ? 1 : 0;
+			world_records += state.hlod_world_draw_records != 0 ? 1 : 0;
+			const gs_shadow_caster::FrameRecord &casters = state.hlod_shadow_caster_record;
+			world_casts += (casters.world_records != 0 || casters.world_splats != 0 ||
+								   (!casters.row_casts.is_empty() && casters.row_casts[0] != 0u)) ? 1 : 0;
+			return ++frames >= 12;
+		}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 11);
+		CHECK_MESSAGE(hidden.ready(), p_how, ": ", hidden.describe());
+		CHECK_MESSAGE(world_lit == 0, p_how, ": the hidden world drew in ", world_lit, " of ", frames, " frames (lit rows ", lit_row_list(target), ")");
+		CHECK_MESSAGE(object_dark == 0, p_how, ": the visible object did not draw in ", object_dark, " of ", frames, " frames (reason ", state.hlod_reason, ")");
+		CHECK_MESSAGE(world_records == 0, p_how, ": world draw records in ", world_records, " of ", frames, " frames");
+		CHECK_MESSAGE(world_casts == 0, p_how, ": the shadow caster list held the world in ", world_casts, " of ", frames, " frames");
+		CHECK_MESSAGE(phantom_frames == 0, p_how, ": the streamer held a known view with the default identity in ", phantom_frames, " of ",
+				frames, " hidden frames");
+		CHECK_MESSAGE(state.hlod_world_hidden, p_how);
+		CHECK_MESSAGE(state.hlod_world_hidden_frames - hidden_before == uint64_t(frames), p_how, ": hlod_world_hidden_frames rose by ",
+				state.hlod_world_hidden_frames - hidden_before, " in ", frames, " hidden frames");
+		CHECK_MESSAGE(state.hlod_reason == String("active"), p_how, ": a hidden world's view is refused (", state.hlod_reason, ")");
+		p_hidden->set_visible(true);
+		const uint64_t shown_at = OS::get_singleton()->get_ticks_usec();
+		int back_frames = 0;
+		const auto shown = TestGaussianSplatting::gs_pump_until([&]() {
+			const Light light = render();
+			++back_frames;
+			return light.world > 0 && light.object > 0 && state.hlod_world_draw_records > 0;
+		});
+		const uint64_t back_usec = OS::get_singleton()->get_ticks_usec() - shown_at;
+		CHECK_MESSAGE(shown.ready(), p_how, ": the world never drew again after it was shown (reason ", state.hlod_reason, ") ", shown.describe());
+		MESSAGE(p_how, ": the world drew again ", back_frames, " frame(s), ", back_usec, " us after it was shown");
+		CHECK_FALSE(state.hlod_world_hidden);
+		CHECK_MESSAGE(state.hlod_shadow_caster_record.world_records > 0, p_how, ": the shown world is not in the shadow caster list");
+		const bool shown_world_casts = !state.hlod_shadow_caster_record.row_casts.is_empty() && state.hlod_shadow_caster_record.row_casts[0] == 1u;
+		CHECK_MESSAGE(shown_world_casts, p_how, ": row 0 (the shown world) does not cast again");
+		CHECK_MESSAGE(state.hlod_bundle_builds == builds, p_how, ": hiding and showing the world rebuilt the bundle (",
+				state.hlod_bundle_builds - builds, " builds)");
+	};
+	check_hidden_then_shown("own visible", world_node);
+	check_hidden_then_shown("hidden parent", level);
+	// A hidden world is hidden, not absent: hlod_world_absent_frames counts worlds that failed to draw.
+	CHECK_MESSAGE(state.hlod_world_absent_frames == absent_before, "hlod_world_absent_frames rose by ", state.hlod_world_absent_frames - absent_before);
+	// Without a visible node: the world and the object hidden, the route draws nothing at all.
+	world_node->set_visible(false);
+	object->set_visible(false);
+	int dark_frames = 0, lit_frames = 0;
+	const auto nothing = TestGaussianSplatting::gs_pump_until([&]() {
+		const Light light = render();
+		lit_frames += (light.world != 0 || light.object != 0) ? 1 : 0;
+		return ++dark_frames >= 4;
+	}, TestGaussianSplatting::GS_PUMP_DEADLINE_USEC, 3);
+	CHECK_MESSAGE(nothing.ready(), nothing.describe());
+	CHECK_MESSAGE(lit_frames == 0, "with the world and the object hidden, ", lit_frames, " of ", dark_frames, " frames drew (lit rows ",
+			lit_row_list(target), ")");
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a hidden world draws and casts no splat next to visible objects and shows again without a rebuild (#1719)") {
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(wall_data());
+	check_hidden_world_case(world, false);
+}
+
+// Review of #1775: the same for a streamed (paged V4) world, which also must register no phantom known view while hidden.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a hidden streamed world draws and casts no splat, registers no known view, and shows again without a rebuild (#1719)") {
+	const String path = OS::get_singleton()->get_temp_path().path_join(vformat("godotgs_hidden_streamed_%d.gsplatworld", int64_t(OS::get_singleton()->get_ticks_usec())));
+	{
+		Ref<GaussianSplatWorld> paged = paged_wall_world(path);
+		if (paged.is_null()) {
+			FAIL("the V4 package could not be written or loaded as a paged world");
+		} else {
+			check_hidden_world_case(paged, true);
+		}
+	}
+	DirAccess::remove_absolute(path);
+}
+
 // N-c1-2 (PR-11a-3c1, plan section 2.1; ADR section 13.1): an object whose region, sort growth and frame scratch do not fit next
 // to the live bundle is refused at registration with hlod_instance_over_route_budget, and the old bundle stays current: no
 // emergency brake, no rebuild, the world draws in every frame and the object in none. The admission's limit is lowered with
@@ -2162,14 +2432,14 @@ static Ref<GaussianSplatWorld> big_wall_world() {
 // multi-level tree of 64 leaves whose root holds far fewer.
 static const uint32_t SMALL_LEAF_WALL_SPLATS = 64;
 static const int RESERVE_ADMITTED = 8; // The max_splats the small-leaf world is admitted with (decision 10 case).
-static Ref<GaussianSplatWorld> small_leaf_wall_world() {
+static Ref<GaussianSplatWorld> small_leaf_wall_world(float p_sigma = 0.0625f) {
 	Ref<GaussianData> data;
 	data.instantiate();
 	LocalVector<Gaussian> splats;
 	splats.resize(SMALL_LEAF_WALL_SPLATS);
 	for (uint32_t i = 0; i < splats.size(); ++i) {
 		splats[i].position = Vector3(-0.5f + float(i % 16u) * 0.0625f, 0.08f + float(i / 16u) * 0.03f, -4.0f);
-		splats[i].scale = Vector3(0.0625f, 0.0625f, 0.0625f);
+		splats[i].scale = Vector3(p_sigma, p_sigma, p_sigma);
 		splats[i].rotation = Quaternion();
 		splats[i].opacity = 0.75f;
 	}
@@ -2473,6 +2743,149 @@ TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present targ
 			return stage.frame(true) && stage.spawned_lit > 0 && stage.world_lit_min > 0 && state.hlod_light_view_stats.ready == 1;
 		});
 		CHECK_MESSAGE(together.ready(), views, " views: world, objects and light never drew together after the commit (reason ", state.hlod_reason, ") ", together.describe());
+	}
+}
+
+// #1450: a patch of the flat ground the beyond-VRAM worlds are made of (gs_world_generator.cpp: sigma 87..175 / 4096 m, a
+// quarter of that in height, about 43 splats per square metre), seen as the centre of the probe's C5 pose sees it: 150 m
+// above the ground, pitched down by 45 degrees, 703.9 px focal length. A splat is then 0.42 to 0.85 px wide.
+static const uint32_t FAR_GROUND_SIDE = 40;
+static const uint32_t FAR_GROUND_SPLATS = FAR_GROUND_SIDE * FAR_GROUND_SIDE;
+static Ref<GaussianSplatWorld> far_ground_world() {
+	Ref<GaussianData> data;
+	data.instantiate();
+	LocalVector<Gaussian> splats;
+	splats.resize(FAR_GROUND_SPLATS);
+	for (uint32_t i = 0; i < splats.size(); ++i) {
+		const float sigma = float(87u + (i * 37u) % 89u) / 4096.0f;
+		splats[i].position = Vector3((float(i % FAR_GROUND_SIDE) - 19.5f) * 0.15f, 0.0f, -150.0f + (float(i / FAR_GROUND_SIDE) - 19.5f) * 0.15f);
+		splats[i].scale = Vector3(sigma, sigma * 0.25f, sigma);
+		splats[i].rotation = Quaternion();
+		splats[i].opacity = 0.8f;
+	}
+	LocalVector<Vector3> sh;
+	data->set_gaussian_payload(splats, sh, 0u, 0u, false, false);
+	Ref<GaussianSplatWorld> world;
+	world.instantiate();
+	world->set_gaussian_data(data);
+	return world;
+}
+
+// The depth pass's own count of accepted splats, as the clamp pass after it stored it (IndirectDispatchLayout::unclamped_total).
+static int64_t depth_pass_accepted(const Ref<GaussianSplatRenderer> &p_renderer) {
+	RenderingDevice *rd = p_renderer->get_device_state().rd;
+	const RID count = p_renderer->get_instance_pipeline_buffers().instance_count_buffer;
+	GaussianSplatting::IndirectDispatchLayout layout = {};
+	if (!rd || !count.is_valid()) { return -1; }
+	const Vector<uint8_t> bytes = rd->buffer_get_data(count, 0, sizeof(layout));
+	if (bytes.size() != int(sizeof(layout))) { return -1; }
+	memcpy(&layout, bytes.ptr(), sizeof(layout));
+	return int64_t(layout.unclamped_total);
+}
+
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: the depth pass keeps every splat of a selected world cut, however small it projects, and still drops those of a placed object (#1450)") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	DefaultRouteSettings settings;
+	ScopedSortDevice manager_device(rd);
+	Scene scene(true, true, far_ground_world());
+	if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+	const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+	if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+	// The object: four splats on the ground at the view's centre, sigma 1 mm.
+	static const int64_t OBJECT_SPLATS = 4;
+	scene.object->set_scale(Vector3(0.02f, 0.02f, 0.02f));
+	scene.object->set_position(Vector3(0.0f, 0.0f, -150.0f));
+	View view(target);
+	view.scene.cam_transform = Transform3D(Basis::from_euler(Vector3(-Math::PI / 4.0, 0.0, 0.0)), Vector3(0.0f, 150.0f, 0.0f));
+	view.scene.cam_projection.set_perspective(Math::rad_to_deg(2.0 * Math::atan(0.5 * VIEW_SIZE.y / 703.9)), 1.0f, 0.05f, 400.0f);
+	const auto active = TestGaussianSplatting::gs_pump_until([&]() {
+		scene.tree->process(0.0);
+		renderer->render_scene_instance(&view.render);
+		end_frame(renderer);
+		const auto &state = renderer->get_resource_state();
+		return state.hlod_frame_active && state.hlod_reason == String("active") && selected_splats(renderer) == int64_t(FAR_GROUND_SPLATS) &&
+				int64_t(renderer->get_render_stats().get("hlod_instance_visible_objects", 0)) == 1;
+	});
+	if (!active.ready()) { FAIL("the route never selected the ground and the object: ", renderer->get_resource_state().hlod_reason, " ", active.describe()); return; }
+	// Premise: the registered size threshold is on, and above every splat of this patch.
+	CHECK(renderer->get_lod_min_screen_size() == doctest::Approx(1.5f));
+	auto accepted = [&](const String &p_what) -> int64_t {
+		scene.tree->process(0.0);
+		if (!target.clear_to_black()) { return -1; }
+		renderer->render_scene_instance(&view.render);
+		const int64_t count = depth_pass_accepted(renderer);
+		end_frame(renderer);
+		CHECK_MESSAGE(selected_splats(renderer) == int64_t(FAR_GROUND_SPLATS), p_what, ": the cut changed");
+		MESSAGE(p_what, ": selected ", selected_splats(renderer), ", accepted by the depth pass ", count);
+		return count;
+	};
+	const int64_t drawn = accepted("registered thresholds");
+	CHECK_MESSAGE(drawn == int64_t(FAR_GROUND_SPLATS), "the cut selected ", int64_t(FAR_GROUND_SPLATS), " splats, the depth pass kept ", drawn);
+	// Control: with the size tests off the same view also keeps the object's splats, so it was the size tests that dropped
+	// them above, and nothing else in the pass rejects anything here. Each of the two tests drops the object alone.
+	const float tiny = renderer->get_tiny_splat_screen_radius();
+	renderer->set_lod_min_screen_size(0.0f);
+	CHECK(accepted("minimum size off") == int64_t(FAR_GROUND_SPLATS));
+	renderer->set_tiny_splat_screen_radius(0.0f);
+	CHECK(accepted("minimum size and tiny radius off") == int64_t(FAR_GROUND_SPLATS) + OBJECT_SPLATS);
+	renderer->set_lod_min_screen_size(1.5f);
+	CHECK(accepted("tiny radius off") == int64_t(FAR_GROUND_SPLATS));
+	renderer->set_tiny_splat_screen_radius(tiny);
+	// Without frustum culling the cut still selects the ground when the camera faces away from it. Those splats have no size
+	// on the screen, and the depth pass still drops them.
+	const bool culled = renderer->get_frustum_culling();
+	renderer->set_frustum_culling(false);
+	CHECK(accepted("no frustum culling") == int64_t(FAR_GROUND_SPLATS));
+	view.scene.cam_transform.basis = Basis::from_euler(Vector3(Math::PI * 0.75, 0.0, 0.0));
+	CHECK(accepted("no frustum culling, ground behind the camera") == 0);
+	renderer->set_frustum_culling(culled);
+}
+
+// #1450, the wiring: a main view selects with the resolution limit, LOD off without it. The same 64-splat wall in the same
+// view, once with splats the view resolves (14 px wide) and once with splats below one pixel.
+TEST_CASE("[GaussianSplatting][HLOD][World][SceneTree][RequiresGPU] present target: a main view does not refine into splats it cannot resolve, and LOD off still draws every leaf (#1450)") {
+	RenderingDevice *rd = RenderingDevice::get_singleton();
+	if (!rd || !SceneTree::get_singleton() || !ProjectSettings::get_singleton()) { FAIL("WorldSceneTree GPU harness required"); return; }
+	TestGaussianSplatting::GsTestPresentTarget target(VIEW_SIZE);
+	if (!target.is_valid()) { FAIL("present target: ", target.get_failure()); return; }
+	for (const bool resolved : { true, false }) {
+		const String what = resolved ? "splats of 14 px" : "splats below one pixel";
+		DefaultRouteSettings settings;
+		ScopedSortDevice manager_device(rd);
+		Scene scene(true, false, small_leaf_wall_world(resolved ? 0.0625f : 0.003f));
+		if (!scene.failure.is_empty()) { FAIL(scene.failure); return; }
+		const Ref<GaussianSplatRenderer> renderer = scene.renderer();
+		if (renderer.is_null()) { FAIL("World3D did not obtain its shared renderer"); return; }
+		scene.world_node->set_hlod_tau_px(0.01f); // The geometric error alone would take the leaves in both worlds.
+		View view(target);
+		view.scene.cam_projection.set_perspective(Math::rad_to_deg(2.0 * Math::atan(0.5 * VIEW_SIZE.y / 150.0)), 1.0f, 0.1f, 100.0f);
+		int64_t last = -1;
+		int steady = 0;
+		auto settle = [&]() { // The same cut in 24 frames in a row: longer than a fade.
+			steady = 0;
+			return TestGaussianSplatting::gs_pump_until([&]() {
+				scene.tree->process(0.0);
+				renderer->render_scene_instance(&view.render);
+				end_frame(renderer);
+				const int64_t now = selected_splats(renderer);
+				steady = renderer->get_resource_state().hlod_frame_active && now > 0 && now == last ? steady + 1 : 0;
+				last = now;
+				return steady >= 24;
+			});
+		};
+		const auto on = settle();
+		if (!on.ready()) { FAIL(what, ": no steady cut: ", renderer->get_resource_state().hlod_reason, " ", on.describe()); return; }
+		MESSAGE(what, ": LOD on selects ", last, " of ", int64_t(SMALL_LEAF_WALL_SPLATS), " leaf splats");
+		if (resolved) { CHECK(last == int64_t(SMALL_LEAF_WALL_SPLATS)); } else { CHECK(last < int64_t(SMALL_LEAF_WALL_SPLATS)); }
+		renderer->set_lod_enabled(false);
+		last = -1;
+		const auto off = settle();
+		if (!off.ready()) { FAIL(what, ": no steady cut with LOD off: ", renderer->get_resource_state().hlod_reason, " ", off.describe()); return; }
+		CHECK_MESSAGE(last == int64_t(SMALL_LEAF_WALL_SPLATS), what, ": LOD off selected ", last);
+		CHECK_MESSAGE(depth_pass_accepted(renderer) == int64_t(SMALL_LEAF_WALL_SPLATS), what, ": LOD off drew ", depth_pass_accepted(renderer));
 	}
 }
 

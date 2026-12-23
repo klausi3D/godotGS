@@ -548,14 +548,17 @@ uint32_t OutputCompositor::release_unused_hlod_scratch(RenderingDevice *p_device
     return unused.size();
 }
 
-uint64_t OutputCompositor::get_hlod_scratch_bytes_for_extent(RenderingDevice *p_device, const Size2i &p_extent) const {
-    uint64_t bytes = 0;
-    for (const KeyValue<uint64_t, ViewportBlitScratch> &kv : viewport_blit_scratch) {
-        if (kv.value.owner_device != p_device || kv.value.extent != p_extent || !p_device->texture_is_valid(kv.value.texture)) { continue; }
-        const HlodScratchEntry *entry = hlod_scratch_live.getptr(kv.value.texture);
-        bytes += entry ? entry->bytes : 0u;
-    }
-    return bytes;
+uint64_t OutputCompositor::get_hlod_scratch_bytes_for_extent(RenderingDevice *p_device, const Size2i &p_extent,
+        RD::DataFormat p_destination, bool p_resolve, bool p_discardable) const {
+    if (!p_device || !hlod_scratch_ledger_valid || p_device->get_device_instance_id() != hlod_scratch_device) { return 0; }
+    const RD::DataFormat format = _canonical_storage_format(p_destination);
+    const ViewportBlitScratch *scratch = viewport_blit_scratch.getptr(_viewport_blit_scratch_key(p_device, format, p_extent));
+    if (!scratch || scratch->extent != p_extent || scratch->format != format || scratch->owner_device != p_device ||
+            !p_device->texture_is_valid(scratch->texture)) { return 0; }
+    const HlodScratchEntry *entry = hlod_scratch_live.getptr(scratch->texture);
+    if (!entry || entry->device != p_device || entry->device_id != hlod_scratch_device) { return 0; }
+    const RD::TextureFormat actual = p_device->texture_get_format(scratch->texture);
+    return actual.is_resolve_buffer == p_resolve && actual.is_discardable == p_discardable ? entry->bytes : 0u;
 }
 
 bool OutputCompositor::ensure_hlod_scratch(RenderingDevice *p_device, const RD::TextureFormat &p_destination_format, const Size2i &p_extent,
@@ -1509,6 +1512,18 @@ OutputCopyResult OutputCompositor::copy_to_render_target(const OutputCopyParams 
         copy_extent.y = MIN(copy_extent.y, destination_extent.y);
     }
 
+    if (p_params.scale_to_destination) {
+        if (!p_params.composite_with_destination || !p_params.depth_test_enabled ||
+                destination_extent != p_params.viewport_size ||
+                !copy_device->texture_is_valid(p_params.source_depth) || !copy_device->texture_is_valid(p_params.destination_depth) ||
+                copy_device->texture_size(p_params.source_depth) != source_extent ||
+                copy_device->texture_size(p_params.destination_depth) != destination_extent) {
+            result.error = "Scaled HLOD composite needs aligned live color and depth pairs";
+            result.depth_test_honored = false;
+            return result;
+        }
+        copy_extent = destination_extent;
+    }
     output_cache.last_viewport_copy_dest_size = copy_extent;
     result.dest_size = copy_extent;
 
@@ -1586,8 +1601,12 @@ OutputCopyResult OutputCompositor::copy_to_render_target(const OutputCopyParams 
             dst_offset.y = (destination_extent.y - copy_extent.y) / 2;
         }
 
+        // viewport_blit uses source_size as the denominator of its normalized
+        // source UV. In scaled mode every destination pixel maps into [0,1)
+        // for BOTH source color and GS depth. Scene depth is target-relative.
+        const Size2i uv_extent = p_params.scale_to_destination ? destination_extent : source_extent;
         bool ok = _copy_final_output_compute(copy_device, p_params.source_texture, p_params.destination_texture,
-                source_extent, copy_extent, dst_offset, p_params.composite_with_destination,
+                uv_extent, copy_extent, dst_offset, p_params.composite_with_destination,
                 p_params.source_is_premultiplied, _is_srgb_format(destination_format.format),
                 p_params.source_decode_srgb, p_params.destination_has_alpha,
                 destination_format, p_params.source_depth, p_params.destination_depth, p_params.depth_test_enabled,
@@ -1613,7 +1632,12 @@ OutputCopyResult OutputCompositor::copy_to_render_target(const OutputCopyParams 
                     result.error = "depth_test_enabled requested but source_depth or destination_depth was invalid; compute path internally disabled depth comparison";
                 }
             }
-            output_cache.last_viewport_copy_success = (copy_extent == source_extent);
+            output_cache.last_viewport_copy_success = p_params.scale_to_destination || copy_extent == source_extent;
+            return result;
+        }
+        if (p_params.scale_to_destination) {
+            result.depth_test_honored = false;
+            result.error = "Scaled HLOD compute composite failed";
             return result;
         }
     }
@@ -1778,8 +1802,19 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
         const bool allow_scene_blend_fallback = scene_depth_policy == GS_SCENE_COMPOSITE_DEPTH_POLICY_RELAXED;
 
 
+        auto &resource = p_renderer->get_resource_state();
+        auto &resize = resource.hlod_resize;
+        const bool scaled = resource.hlod_frame_active && resize.raster != Vector2i();
         if (render_target_framebuffer.is_valid() || composite_target.is_valid()) {
-            if (missing_required_scene_depth && !allow_scene_blend_fallback) {
+            if (scaled && (!pre_upscale_phase || !depth_test_enabled || !composite_target.is_valid() ||
+                    resize.raster != internal_render_size)) {
+                output_cache.last_output_copy_attempted = true;
+                output_cache.last_output_copy_error = "Scaled HLOD composite missing live internal color or depth";
+                output_cache.last_viewport_copy_success = false;
+                output_cache.last_depth_test_honored = false;
+                output_cache.last_copy_degraded = true;
+                output_cache.last_copy_degradation_reason = output_cache.last_output_copy_error;
+            } else if (missing_required_scene_depth && !allow_scene_blend_fallback) {
                 gs_log_scene_depth_contract_skip_once(!has_source_depth, !has_scene_depth);
                 output_cache.last_output_copy_attempted = true;
                 output_cache.last_output_copy_success = false;
@@ -1879,7 +1914,20 @@ void OutputCompositor::integrate_final_output(GaussianSplatRenderer *p_renderer,
                     params.depth_linearize_mul = lin.mul;
                     params.depth_linearize_add = lin.add;
                 }
+                params.scale_to_destination = scaled;
                 OutputCopyResult copy_result = copy_to_render_target(params);
+                const bool live_copy = pre_upscale_phase && depth_test_enabled && copy_result.success &&
+                        copy_result.depth_test_honored && copy_result.source_decode_honored &&
+                        output_cache.last_viewport_copy_success && copy_result.dest_size == viewport_size;
+                if (scaled && live_copy) {
+                    resize.composite = true;
+                    ++resize.scaled_frames;
+                }
+                if (resource.hlod_pending_candidate.resize_frame.is_set() && resource.hlod_frame_active &&
+                        live_copy && viewport_size == resource.hlod_requested_view_size &&
+                        copy_result.source_size == (scaled ? resize.raster : viewport_size)) {
+                    resource.hlod_pending_candidate.resize_drawn = true;
+                }
                 const bool relaxed_missing_depth_fallback = missing_required_scene_depth && allow_scene_blend_fallback;
                 output_cache.last_output_copy_attempted = true;
                 output_cache.last_output_copy_success = copy_result.success;

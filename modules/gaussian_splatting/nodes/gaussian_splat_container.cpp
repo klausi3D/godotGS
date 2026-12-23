@@ -141,8 +141,11 @@ Ref<GaussianSplatWorld> GaussianSplatContainer::export_world_resource() const {
 
 void GaussianSplatContainer::clear_merged_data() {
     merged_chunks.clear();
+    // Detach, never resize in place: export_world_resource() hands this object to the exported world, which keeps
+    // referencing it after the container clears, merges again or is freed (#1692). A fresh empty object keeps
+    // get_merged_data() non-null after a clear, as before.
     if (merged_data.is_valid()) {
-        merged_data->resize(0);
+        merged_data.instantiate();
     }
     merged_bounds = AABB();
     if (hide_children_after_merge) {

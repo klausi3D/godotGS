@@ -326,6 +326,19 @@ static Error _build_world_save_layout(const GaussianSplatWorld *p_world,
 		WorldSaveLayout &r_layout) {
 	WorldSaveLayout layout;
 	layout.splat_count = p_gaussian_data->get_count();
+	// A chunk list must index the payload it is saved with. Refuse rather than publish a file whose chunks name
+	// splats it does not carry (#1692: a payload emptied under its chunks used to save OK with zero splats).
+	for (int i = 0; i < p_chunks.size(); i++) {
+		const Vector<uint32_t> &indices = p_chunks[i].indices;
+		const uint32_t *ptr = indices.ptr();
+		for (int64_t j = 0; j < indices.size(); j++) {
+			if (ptr[j] >= layout.splat_count) {
+				ERR_PRINT(vformat("[GaussianSplatWorldIO] Chunk %d index %d is outside the %d-splat payload; refusing to save mismatched chunks and payload.",
+						i, int64_t(ptr[j]), int64_t(layout.splat_count)));
+				return ERR_INVALID_DATA;
+			}
+		}
+	}
 	layout.sh_degree = p_gaussian_data->get_sh_degree();
 	layout.sh_first_order = p_gaussian_data->get_sh_first_order_count();
 	layout.sh_high_order = p_gaussian_data->get_sh_high_order_count();

@@ -49,7 +49,6 @@
 #include "test_gpu_streaming.h"
 #include "test_gpu_sorting.h"
 #include "test_asset_dependency_manager.h"
-#include "test_batched_async_readback.h"
 #include "test_render_device_manager_ownership.h"
 #include "test_compute_infrastructure.h"
 #include "test_gpu_sorting_pipeline_readback.h"
