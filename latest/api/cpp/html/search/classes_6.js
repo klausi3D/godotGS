@@ -24,5 +24,6 @@ var searchData=
   ['framestats_21',['FrameStats',['../structgs__shadow__caster_1_1FrameStats.html',1,'gs_shadow_caster']]],
   ['frametimingsample_22',['FrameTimingSample',['../structGaussianRenderFrame_1_1FrameTimingSample.html',1,'GaussianRenderFrame']]],
   ['frametotalgate_23',['FrameTotalGate',['../structGaussianSplatting_1_1GpuPassTiming_1_1FrameTotalGate.html',1,'GaussianSplatting::GpuPassTiming']]],
-  ['frustumcullparamsgpu_24',['FrustumCullParamsGPU',['../structFrustumCullParamsGPU.html',1,'']]]
+  ['frameview_24',['FrameView',['../structGaussianSplatNode3D_1_1FrameView.html',1,'GaussianSplatNode3D']]],
+  ['frustumcullparamsgpu_25',['FrustumCullParamsGPU',['../structFrustumCullParamsGPU.html',1,'']]]
 ];

@@ -1,5 +1,6 @@
 var classGaussianSplatNode3D =
 [
+    [ "FrameView", "structGaussianSplatNode3D_1_1FrameView.html", "structGaussianSplatNode3D_1_1FrameView" ],
     [ "AntialiasingCompensation", "classGaussianSplatNode3D.html#a844e04484eb8b961d433378753991823", [
       [ "ANTIALIASING_COMPENSATION_AUTO", "classGaussianSplatNode3D.html#a844e04484eb8b961d433378753991823a640aa6b7275143b888d26d61b78670ec", null ],
       [ "ANTIALIASING_COMPENSATION_OFF", "classGaussianSplatNode3D.html#a844e04484eb8b961d433378753991823aedb70dce2f7e87b5bf9c0516fa855f26", null ],
@@ -10,6 +11,10 @@ var classGaussianSplatNode3D =
       [ "DEBUG_DRAW_WIREFRAME", "classGaussianSplatNode3D.html#a61a43ff1af027581c8deee88786b06c0ab0ddba315699e1e2bc36595210747990", null ],
       [ "DEBUG_DRAW_POINTS", "classGaussianSplatNode3D.html#a61a43ff1af027581c8deee88786b06c0ac7db38e1ab5294a84c5922dbb54d3b3f", null ],
       [ "DEBUG_DRAW_HEATMAP", "classGaussianSplatNode3D.html#a61a43ff1af027581c8deee88786b06c0a8b81288706aa6b3ef6e118ce9db67742", null ]
+    ] ],
+    [ "FramePass", "classGaussianSplatNode3D.html#aaff59285ef02464fe5e531cb32293e5f", [
+      [ "FRAME_PASS_PRE_DRAW", "classGaussianSplatNode3D.html#aaff59285ef02464fe5e531cb32293e5fa8f48ed2990f9bb845b4a094d0cf34427", null ],
+      [ "FRAME_PASS_UPDATE", "classGaussianSplatNode3D.html#aaff59285ef02464fe5e531cb32293e5fac6647ba69f3cd0aa05893fa13e473dff", null ]
     ] ],
     [ "QualityPreset", "classGaussianSplatNode3D.html#a324efef8204dc33e146c3c457ed614b2", [
       [ "QUALITY_PERFORMANCE", "classGaussianSplatNode3D.html#a324efef8204dc33e146c3c457ed614b2acc89b194411ca3d7b525a5ab7b6e7f42", null ],
@@ -36,6 +41,7 @@ var classGaussianSplatNode3D =
     [ "clear_all_region_overrides", "classGaussianSplatNode3D.html#a5bdd202ac674cfba620a3d7abfcb54e2", null ],
     [ "clear_region_override", "classGaussianSplatNode3D.html#a1c956ae3368bf05ecea88f009d9bb9f9", null ],
     [ "force_update", "classGaussianSplatNode3D.html#a4d3b9ae2e5dca717e7f72f1fe96a4fd3", null ],
+    [ "fti_update_servers_xform", "classGaussianSplatNode3D.html#a57f03377f9dd66c42c4063839f1d141f", null ],
     [ "get_aabb", "classGaussianSplatNode3D.html#a92165143c8a66dbc35fc0eabb93764c3", null ],
     [ "get_antialiasing_compensation", "classGaussianSplatNode3D.html#acfe45c073174f679e3c0de6d1bb076d1", null ],
     [ "get_asset_origin_label", "classGaussianSplatNode3D.html#a25d46e776c082ae849d7b10ae9c52de8", null ],

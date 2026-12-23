@@ -303,6 +303,7 @@ var searchData=
   ['run_300',['run',['../classTileRenderer_1_1RenderFrameExecutor.html#ab580af09cd72c357d7f9e1dec35523f9',1,'TileRenderer::RenderFrameExecutor']]],
   ['run_5fcpu_5fprefix_5ffallback_301',['run_cpu_prefix_fallback',['../structTilePrefixScanStage.html#aea197d25f2da002c1646c091143b3cee',1,'TilePrefixScanStage']]],
   ['run_5fcull_5fsort_5fpipeline_5fframe_302',['run_cull_sort_pipeline_frame',['../classGaussianSplatRenderer.html#aa1b662b3bc08cb921e7ad77034a8ff06',1,'GaussianSplatRenderer']]],
-  ['run_5fsort_5fbenchmark_303',['run_sort_benchmark',['../classGaussianSplatRenderer.html#aa1d25a5fbf73e6aa334c96bce76a8362',1,'GaussianSplatRenderer::run_sort_benchmark()'],['../classRenderSortingOrchestrator.html#ac4fe45c468ad8c3fb5b2de3b8d801f7c',1,'RenderSortingOrchestrator::run_sort_benchmark()']]],
-  ['runtime_5fdiagnostics_5fforced_304',['runtime_diagnostics_forced',['../namespaceRenderingErrorCodes.html#a7ee9457aa356e157bbb6b7b506b330ba',1,'RenderingErrorCodes']]]
+  ['run_5fframe_5fpass_303',['run_frame_pass',['../classGaussianSplatNode3D.html#ad946a7b0d106a1fca2ec61027987f715',1,'GaussianSplatNode3D']]],
+  ['run_5fsort_5fbenchmark_304',['run_sort_benchmark',['../classGaussianSplatRenderer.html#aa1d25a5fbf73e6aa334c96bce76a8362',1,'GaussianSplatRenderer::run_sort_benchmark()'],['../classRenderSortingOrchestrator.html#ac4fe45c468ad8c3fb5b2de3b8d801f7c',1,'RenderSortingOrchestrator::run_sort_benchmark()']]],
+  ['runtime_5fdiagnostics_5fforced_305',['runtime_diagnostics_forced',['../namespaceRenderingErrorCodes.html#a7ee9457aa356e157bbb6b7b506b330ba',1,'RenderingErrorCodes']]]
 ];

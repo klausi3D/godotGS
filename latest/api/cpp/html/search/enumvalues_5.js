@@ -16,5 +16,7 @@ var searchData=
   ['frame_13',['FRAME',['../namespacegs__hlod__auto__route.html#a0aaf9173c339d854241848338cb671c0ac57e921596445b99ab85558984966184',1,'gs_hlod_auto_route']]],
   ['frame_5fexceeds_5fbudget_14',['FRAME_EXCEEDS_BUDGET',['../namespacegs__hlod__budget.html#a488f09844a71a4eb4074de088e0b3132a8e751852d6cd46d14eee37b3b1c2a859',1,'gs_hlod_budget']]],
   ['frame_5fover_5fbudget_15',['FRAME_OVER_BUDGET',['../namespacegs__hlod__route__exit.html#a0269ebc544884b71a170c6d594e63e0aad9bbbb40a93510fc1a43944284b0d339',1,'gs_hlod_route_exit']]],
-  ['full_5frebuild_16',['FULL_REBUILD',['../namespacegs__hlod__bundle.html#aad55d73c0176cdecd261f962d09e0bd1aeb53875742efdfa97535090442db6799',1,'gs_hlod_bundle']]]
+  ['frame_5fpass_5fpre_5fdraw_16',['FRAME_PASS_PRE_DRAW',['../classGaussianSplatNode3D.html#aaff59285ef02464fe5e531cb32293e5fa8f48ed2990f9bb845b4a094d0cf34427',1,'GaussianSplatNode3D']]],
+  ['frame_5fpass_5fupdate_17',['FRAME_PASS_UPDATE',['../classGaussianSplatNode3D.html#aaff59285ef02464fe5e531cb32293e5fac6647ba69f3cd0aa05893fa13e473dff',1,'GaussianSplatNode3D']]],
+  ['full_5frebuild_18',['FULL_REBUILD',['../namespacegs__hlod__bundle.html#aad55d73c0176cdecd261f962d09e0bd1aeb53875742efdfa97535090442db6799',1,'gs_hlod_bundle']]]
 ];

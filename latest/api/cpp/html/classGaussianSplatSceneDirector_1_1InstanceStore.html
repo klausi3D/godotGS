@@ -100,6 +100,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a6796bfc747f63c52dfa43adc8b2138ad" id="r_a6796bfc747f63c52dfa43adc8b2138ad"><td class="memItemLeft" align="right" valign="top">uint32_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6796bfc747f63c52dfa43adc8b2138ad">instance_count</a> () const</td></tr>
 <tr class="memitem:a1b16bde2846fc1fcda7e569c6b3c2a2e" id="r_a1b16bde2846fc1fcda7e569c6b3c2a2e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1b16bde2846fc1fcda7e569c6b3c2a2e">has_instance</a> (ObjectID p_node_id) const</td></tr>
 <tr class="memitem:aad65f6ed67bf09b6f057b20acacf7b2a" id="r_aad65f6ed67bf09b6f057b20acacf7b2a"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aad65f6ed67bf09b6f057b20acacf7b2a">generation</a> () const</td></tr>
+<tr class="memitem:af54c989749775a7634140db75c157995" id="r_af54c989749775a7634140db75c157995"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af54c989749775a7634140db75c157995">margin_generation</a> () const</td></tr>
 <tr class="memitem:a725c040280c871beaef5254a1522064d" id="r_a725c040280c871beaef5254a1522064d"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a725c040280c871beaef5254a1522064d">asset_generation</a> () const</td></tr>
 <tr class="memitem:a7f32367b3f731a59213908539b7933ef" id="r_a7f32367b3f731a59213908539b7933ef"><td class="memItemLeft" align="right" valign="top">uint64_t&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7f32367b3f731a59213908539b7933ef">canonical_asset_generation</a> () const</td></tr>
 <tr class="memitem:a68f43cb35fb4e7a0392d0388c8ddd426" id="r_a68f43cb35fb4e7a0392d0388c8ddd426"><td class="memItemLeft" align="right" valign="top">const <a class="el" href="structGaussianSplatSceneDirector_1_1InstanceRecord.html">InstanceRecord</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a68f43cb35fb4e7a0392d0388c8ddd426">find</a> (ObjectID p_node_id) const</td></tr>
@@ -109,6 +110,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:acae0f00a4c625acb5a3af9d9a1628dfc" id="r_acae0f00a4c625acb5a3af9d9a1628dfc"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acae0f00a4c625acb5a3af9d9a1628dfc">append</a> (const <a class="el" href="structGaussianSplatSceneDirector_1_1InstanceRecord.html">InstanceRecord</a> &amp;p_record)</td></tr>
 <tr class="memitem:a7240f3c9f3fd86fb1a96eb530fd909c7" id="r_a7240f3c9f3fd86fb1a96eb530fd909c7"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7240f3c9f3fd86fb1a96eb530fd909c7">remove</a> (ObjectID p_node_id, uint64_t &amp;r_asset_id)</td></tr>
 <tr class="memitem:a583b738313154551c37e8458f5352f46" id="r_a583b738313154551c37e8458f5352f46"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a583b738313154551c37e8458f5352f46">bump_generation</a> ()</td></tr>
+<tr class="memitem:a0468e1dd70e8e1fa7aef08bfbf4eff24" id="r_a0468e1dd70e8e1fa7aef08bfbf4eff24"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0468e1dd70e8e1fa7aef08bfbf4eff24">bump_generation_same_margin</a> ()</td></tr>
 <tr class="memitem:a2b32a99f60e6b90afe5b7ccab1d85f39" id="r_a2b32a99f60e6b90afe5b7ccab1d85f39"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2b32a99f60e6b90afe5b7ccab1d85f39">bump_asset_generation</a> ()</td></tr>
 <tr class="memitem:add341ee273c06efddecbdb1408f1c8c9" id="r_add341ee273c06efddecbdb1408f1c8c9"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#add341ee273c06efddecbdb1408f1c8c9">bump_canonical_asset_generation</a> ()</td></tr>
 <tr class="memitem:aad0fa197958dcf07421b1f9e5cd09c72" id="r_aad0fa197958dcf07421b1f9e5cd09c72"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aad0fa197958dcf07421b1f9e5cd09c72">rebuild_sort_identity</a> ()</td></tr>
@@ -290,6 +292,23 @@ Public Member Functions</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">void GaussianSplatSceneDirector::InstanceStore::bump_generation </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a0468e1dd70e8e1fa7aef08bfbf4eff24" name="a0468e1dd70e8e1fa7aef08bfbf4eff24"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0468e1dd70e8e1fa7aef08bfbf4eff24">&#9670;&#160;</a></span>bump_generation_same_margin()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void GaussianSplatSceneDirector::InstanceStore::bump_generation_same_margin </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td></td>
@@ -535,6 +554,31 @@ Public Member Functions</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">bool GaussianSplatSceneDirector::InstanceStore::is_empty </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="af54c989749775a7634140db75c157995" name="af54c989749775a7634140db75c157995"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af54c989749775a7634140db75c157995">&#9670;&#160;</a></span>margin_generation()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">uint64_t GaussianSplatSceneDirector::InstanceStore::margin_generation </td>
           <td>(</td>
           <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
           <td> const</td>

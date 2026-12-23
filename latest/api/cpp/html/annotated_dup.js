@@ -552,6 +552,7 @@ var annotated_dup =
     [ "GaussianSplatRegionOverride", "classGaussianSplatRegionOverride.html", "classGaussianSplatRegionOverride" ],
     [ "GaussianSplatRegionVolume3D", "classGaussianSplatRegionVolume3D.html", "classGaussianSplatRegionVolume3D" ],
     [ "GaussianSplatRenderer", "classGaussianSplatRenderer.html", "classGaussianSplatRenderer" ],
+    [ "GaussianSplatRenderInstance", "classGaussianSplatRenderInstance.html", "classGaussianSplatRenderInstance" ],
     [ "GaussianSplatSceneDirector", "classGaussianSplatSceneDirector.html", "classGaussianSplatSceneDirector" ],
     [ "GaussianSplatSettingsManager", "classGaussianSplatSettingsManager.html", "classGaussianSplatSettingsManager" ],
     [ "GaussianSplattingPerformanceMonitors", "classGaussianSplattingPerformanceMonitors.html", "classGaussianSplattingPerformanceMonitors" ],

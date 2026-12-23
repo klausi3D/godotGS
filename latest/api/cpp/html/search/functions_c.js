@@ -50,6 +50,7 @@ var searchData=
   ['log_5fmessage_47',['log_message',['../namespacegs__logger.html#ad30704cdcbcb1cd9928fa52c734e33fc',1,'gs_logger']]],
   ['log_5fperformance_5fdata_48',['log_performance_data',['../structGPUSortingConfig.html#a798cdc67814f64d746094bbbf72a0e89',1,'GPUSortingConfig']]],
   ['log_5fsorting_5fperformance_49',['log_sorting_performance',['../gpu__sorting__config_8cpp.html#afc1909bf6398a99870722f1cdd4193ab',1,'log_sorting_performance(uint32_t element_count, float sort_time_ms, const String &amp;algorithm):&#160;gpu_sorting_config.cpp'],['../gpu__sorting__config_8h.html#afc1909bf6398a99870722f1cdd4193ab',1,'log_sorting_performance(uint32_t element_count, float sort_time_ms, const String &amp;algorithm):&#160;gpu_sorting_config.cpp']]],
-  ['lose_5fdrawn_50',['lose_drawn',['../structgs__hlod__sources_1_1ViewCounters.html#ad480f7606ea95b80e4c55739c80c04bc',1,'gs_hlod_sources::ViewCounters']]],
-  ['loses_5fsplats_51',['loses_splats',['../namespacegs__import__source__guard.html#a969fe4980d3535f3c2d4c2084c993f3e',1,'gs_import_source_guard']]]
+  ['look_5fthrough_50',['look_through',['../structGaussianSplatNode3D_1_1FrameView.html#a97c1b9030e6a5b4dda0ca5c2b3bb6530',1,'GaussianSplatNode3D::FrameView']]],
+  ['lose_5fdrawn_51',['lose_drawn',['../structgs__hlod__sources_1_1ViewCounters.html#ad480f7606ea95b80e4c55739c80c04bc',1,'gs_hlod_sources::ViewCounters']]],
+  ['loses_5fsplats_52',['loses_splats',['../namespacegs__import__source__guard.html#a969fe4980d3535f3c2d4c2084c993f3e',1,'gs_import_source_guard']]]
 ];
