@@ -2739,11 +2739,12 @@ class HlodMainViewRequiredWiringTests(unittest.TestCase):
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Streamed HLOD Resize Views"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Moving Nodes On HLOD Route"), 1)
             self.assertEqual(config["profiles"][profile]["gd_tests"].count("Splats Follow Physics Interpolation"), 1)
+            self.assertEqual(config["profiles"][profile]["gd_tests"].count("Wind Pushes Splats Into View"), 1)
 
     def test_profile_wiring_deletions_fail_through_config_loader(self) -> None:
         original = json.loads(runtime_validation.DEFAULT_SCENARIO_CONFIG.read_text(encoding="utf-8"))
         for scenario in ("Resident HLOD Main View", "Streamed HLOD Resize Views", "Moving Nodes On HLOD Route",
-                "Splats Follow Physics Interpolation"):
+                "Splats Follow Physics Interpolation", "Wind Pushes Splats Into View"):
             for profile in ("streaming-gpu-ci", "release-ci"):
                 with self.subTest(profile=profile, scenario=scenario), tempfile.TemporaryDirectory() as tmp:
                     mutated = copy.deepcopy(original)
@@ -2836,7 +2837,8 @@ class HlodMainViewProjectWiringTests(unittest.TestCase):
 
     def test_animation_scenarios_run_one_animation_step_per_frame(self) -> None:
         # The late controls are as strong as the change per frame, so the step is fixed by the runner.
-        for scenario in ("Moving Nodes On HLOD Route", "Splats Follow Physics Interpolation"):
+        for scenario in ("Moving Nodes On HLOD Route", "Splats Follow Physics Interpolation",
+                "Wind Pushes Splats Into View"):
             with self.subTest(scenario=scenario):
                 _, launch = self._run(scenario=scenario)
                 command = launch.call_args.args[1]

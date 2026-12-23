@@ -32,6 +32,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   shadow and its wind. Before, it jumped from tick to tick beside smoothly moving meshes. `reset_physics_interpolation()`
   works as for meshes. Ray queries keep using the pose of the last physics tick, as Godot's physics queries do. Nothing
   changes with interpolation off. `GaussianSplatWorld3D` still ignores interpolation.
+- **Many moving splat objects no longer cost quadratic CPU time**. Without physics interpolation, every object that moved
+  made the scene director compute the wind and effector margin again from all objects. 1000 moving objects took 159 to
+  188 ms per frame and take 38 to 42 ms now (RTX 3090 workstation). The margin itself is the same.
 
 ### Changed
 
