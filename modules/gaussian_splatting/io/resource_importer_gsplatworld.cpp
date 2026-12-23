@@ -732,6 +732,11 @@ String ResourceImporterGSplatWorld::get_resource_type() const {
 	return "GaussianSplatWorld";
 }
 
+bool ResourceImporterGSplatWorld::are_import_settings_valid(const String &p_path, const Dictionary &p_meta) const {
+	(void)p_path;
+	return int(p_meta.get("importer_format_version", 0)) == FORMAT_VERSION;
+}
+
 int ResourceImporterGSplatWorld::get_preset_count() const {
 	return 0;
 }
@@ -911,6 +916,7 @@ Error ResourceImporterGSplatWorld::import(ResourceUID::ID p_source_id, const Str
 				: header_info.compressed                   ? String("compressed_world_has_no_random_access_chunks")
 														   : String("explicit_resident_payload");
 		Dictionary import_metadata;
+		import_metadata[StringName("importer_format_version")] = FORMAT_VERSION; // are_import_settings_valid()
 		import_metadata[StringName("source_path")] = p_source_file;
 		import_metadata[StringName("resource_path")] = save_path;
 		import_metadata[StringName("compressed")] = header_info.compressed;

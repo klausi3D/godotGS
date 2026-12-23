@@ -818,7 +818,18 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] a project imported by version 7 mo
 	IMPORT_NEED(write_plain(make_splats(3000, true), dir.input, false, regions_only()));
 	Ref<ResourceImporterGSplatWorld> importer;
 	importer.instantiate();
-	CHECK(importer->get_format_version() == 8); // a .import file of version 7 is older, so the editor imports it again
+	CHECK(importer->get_format_version() == 8); // a .import file of version 7 is older, so the editor imports it again,
+	// but only if it looks at the file. In a project it knows it does so when the settings string changed (version 7: empty)
+	// and the import's metadata is not valid (version 7 recorded no version). A new import must be valid, or it would repeat.
+	CHECK(importer->get_import_settings_string() == "format_version=8");
+	CHECK_FALSE(importer->are_import_settings_valid(dir.input, Dictionary()));
+	{
+		Dictionary old_metadata, metadata;
+		old_metadata["output_format"] = "streamable";
+		CHECK_FALSE(importer->are_import_settings_valid(dir.input, old_metadata));
+		IMPORT_NEED(import_paged(dir.input, output, &metadata) == OK);
+		CHECK(importer->are_import_settings_valid(dir.input, metadata));
+	}
 	HashMap<StringName, Variant> options = default_options();
 	// The .import file keeps only offered options, so the old key is gone after one import and the warning with it.
 	CHECK_FALSE(options.has(StringName(ResourceImporterGSplatWorld::LEGACY_OPTION_OUTPUT_FORMAT)));

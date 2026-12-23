@@ -52,6 +52,12 @@ public:
 	// 8: the default output is a paged V4 package (N1); every existing import runs again and moves onto the HLOD route.
 	static constexpr int FORMAT_VERSION = 8;
 	int get_format_version() const override { return FORMAT_VERSION; }
+	// A higher format version alone does not reach a project that the editor has open before: with unchanged file times the
+	// editor trusts its file cache (EditorFileSystem::_is_test_for_reimport_needed) and never compares versions. It does ask
+	// every importer again when the import settings string changes, so the version is part of that string, and an import whose
+	// metadata does not record this version is not valid. The version comparison then imports the file again.
+	virtual String get_import_settings_string() const override { return "format_version=" + itos(FORMAT_VERSION); }
+	virtual bool are_import_settings_valid(const String &p_path, const Dictionary &p_meta) const override;
 	virtual int get_preset_count() const override;
 	virtual String get_preset_name(int p_idx) const override;
 	virtual void get_import_options(const String &p_path, List<ImportOption> *r_options, int p_preset) const override;
