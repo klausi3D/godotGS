@@ -5713,6 +5713,175 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] #862 A payload change does not h
             "the rejected peer must not acquire the slot through the owner's resubmit");
 }
 
+// One World3D draws one splat world. A world that comes second is refused, and used to stay refused for ever: a level change
+// that frees the old world and adds the new one in the same frame showed nothing. These cases check who is registered;
+// tests/runtime/test_splat_world_change.gd judges the image.
+struct GsWorldTurns {
+    SceneTree *tree = SceneTree::get_singleton();
+    Window *root = tree ? tree->get_root() : nullptr;
+    LocalVector<ObjectID> ids;
+
+    // A world of p_splats splats, so a record says which resource it came from.
+    static Ref<GaussianSplatWorld> resource(int p_splats) {
+        Ref<GaussianSplatWorld> world;
+        world.instantiate();
+        world->set_gaussian_data(make_test_gaussian_data(p_splats, 0.0f));
+        return world;
+    }
+    GaussianSplatWorld3D *add(int p_splats, Node *p_parent = nullptr) {
+        GaussianSplatWorld3D *node = memnew(GaussianSplatWorld3D);
+        node->set_world(resource(p_splats));
+        ids.push_back(node->get_instance_id());
+        (p_parent ? p_parent : root)->add_child(node);
+        return node;
+    }
+    void frames(int p_count = 2) {
+        for (int i = 0; i < p_count; ++i) {
+            tree->process(0.0);
+            MessageQueue::get_singleton()->flush();
+        }
+    }
+    static bool drawn(const GaussianSplatWorld3D *p_node) { return gs862_is_registered(const_cast<GaussianSplatWorld3D *>(p_node)); }
+    ~GsWorldTurns() {
+        for (const ObjectID &id : ids) {
+            if (Node *node = ObjectDB::get_instance<Node>(id)) {
+                if (node->get_parent()) { node->get_parent()->remove_child(node); }
+                memdelete(node);
+            }
+        }
+        if (tree) { frames(); }
+    }
+};
+
+TEST_CASE("[GaussianSplatting][Node][SceneTree] a splat world added in the frame that frees the old one is drawn at once") {
+    for (const bool free_parent : { false, true }) {
+        GsWorldTurns turns;
+        if (!turns.root) { FAIL("SceneTree root window required"); return; }
+        Node *level = memnew(Node);
+        turns.ids.push_back(level->get_instance_id());
+        turns.root->add_child(level);
+        GaussianSplatWorld3D *old_world = turns.add(1, level);
+        turns.frames();
+        CHECK(GsWorldTurns::drawn(old_world));
+        const ObjectID old_id = old_world->get_instance_id();
+        // The world itself, or the level it belongs to.
+        if (free_parent) { level->queue_free(); } else { old_world->queue_free(); }
+        GaussianSplatWorld3D *new_world = turns.add(2);
+        CHECK_MESSAGE(GsWorldTurns::drawn(new_world), "a world that is about to be freed still holds the place, free_parent ", free_parent);
+        turns.frames();
+        CHECK(ObjectDB::get_instance(old_id) == nullptr);
+        CHECK_MESSAGE(GsWorldTurns::drawn(new_world), "the old world took the registration with it, free_parent ", free_parent);
+    }
+}
+
+TEST_CASE("[GaussianSplatting][Node][SceneTree] waiting splat worlds are drawn in the order they came, whoever leaves meanwhile") {
+    GsWorldTurns turns;
+    if (!turns.root) { FAIL("SceneTree root window required"); return; }
+    GaussianSplatWorld3D *a = turns.add(1), *b = turns.add(2), *c = turns.add(3), *d = turns.add(4), *e = turns.add(5);
+    turns.frames();
+    CHECK(GsWorldTurns::drawn(a));
+    CHECK_FALSE((GsWorldTurns::drawn(b) || GsWorldTurns::drawn(c) || GsWorldTurns::drawn(d) || GsWorldTurns::drawn(e)));
+    // b leaves the tree, c loses its resource: neither may take a turn or hold up the next one. d changes its resource and
+    // is hidden: it keeps its place, and is drawn as it is then.
+    turns.root->remove_child(b);
+    c->set_world(Ref<GaussianSplatWorld>());
+    const Ref<GaussianSplatWorld> other = GsWorldTurns::resource(7);
+    d->set_world(other);
+    d->set_visible(false);
+    turns.frames();
+    CHECK(GsWorldTurns::drawn(a));
+    a->queue_free();
+    turns.frames();
+    CHECK_FALSE((GsWorldTurns::drawn(b) || GsWorldTurns::drawn(c) || GsWorldTurns::drawn(e)));
+    GaussianSplatSceneDirector::WorldSubmission submission;
+    if (!gs862_world_submission(d, submission)) { FAIL("the next world in the row was not drawn"); return; }
+    CHECK(d->submitted_payload_is_for_testing(submission.gaussian_data, other->get_gaussian_data()));
+    CHECK_FALSE(submission.visible);
+    // b comes back behind e. A cleared world gives up its place like a freed one.
+    turns.root->add_child(b);
+    turns.frames();
+    d->clear_world();
+    turns.frames();
+    CHECK(GsWorldTurns::drawn(e));
+    CHECK_FALSE((GsWorldTurns::drawn(b) || GsWorldTurns::drawn(d)));
+    turns.root->remove_child(e);
+    turns.frames();
+    CHECK(GsWorldTurns::drawn(b));
+}
+
+TEST_CASE("[GaussianSplatting][Node][SceneTree] a new splat world does not overtake one that waits") {
+    GsWorldTurns turns;
+    if (!turns.root) { FAIL("SceneTree root window required"); return; }
+    GaussianSplatWorld3D *first = turns.add(1), *waiting = turns.add(2);
+    turns.frames();
+    first->queue_free();
+    GaussianSplatWorld3D *late = turns.add(3);
+    turns.frames();
+    CHECK(GsWorldTurns::drawn(waiting));
+    CHECK_FALSE(GsWorldTurns::drawn(late));
+    waiting->queue_free();
+    turns.frames();
+    CHECK(GsWorldTurns::drawn(late));
+}
+
+TEST_CASE("[GaussianSplatting][Node][SceneTree] a splat world that gives up its place and asks again in one go keeps it") {
+    GsWorldTurns turns;
+    if (!turns.root) { FAIL("SceneTree root window required"); return; }
+    GaussianSplatWorld3D *drawn = turns.add(1), *waiting = turns.add(2);
+    Node *folder = memnew(Node);
+    turns.ids.push_back(folder->get_instance_id());
+    turns.root->add_child(folder);
+    turns.frames();
+    drawn->reparent(folder);
+    CHECK_MESSAGE(GsWorldTurns::drawn(drawn), "reparented inside its World3D");
+    turns.frames();
+    CHECK((GsWorldTurns::drawn(drawn) && !GsWorldTurns::drawn(waiting)));
+    drawn->clear_world(); // swap_world() of docs/api/gaussian_splat_world3d.md.
+    const Ref<GaussianSplatWorld> other = GsWorldTurns::resource(5);
+    drawn->set_world(other);
+    turns.frames();
+    GaussianSplatSceneDirector::WorldSubmission submission;
+    if (!gs862_world_submission(drawn, submission)) { FAIL("the world lost its place in swap_world()"); return; }
+    CHECK(drawn->submitted_payload_is_for_testing(submission.gaussian_data, other->get_gaussian_data()));
+    // Removed and added again, as the editor's undo does.
+    folder->remove_child(drawn);
+    turns.root->add_child(drawn);
+    turns.frames();
+    CHECK((GsWorldTurns::drawn(drawn) && !GsWorldTurns::drawn(waiting)));
+    // Not in one go: the waiting world was called in between.
+    drawn->clear_world();
+    turns.frames();
+    drawn->set_world(other);
+    turns.frames();
+    CHECK((GsWorldTurns::drawn(waiting) && !GsWorldTurns::drawn(drawn)));
+    // The editor's warning goes with the wait.
+    CHECK(drawn->get_configuration_warnings().size() == 1);
+    drawn->clear_world();
+    CHECK(drawn->get_configuration_warnings().is_empty());
+}
+
+TEST_CASE("[GaussianSplatting][Node][SceneTree] a splat world that moves to another World3D makes room, and a waiting one can move, too") {
+    GsWorldTurns turns;
+    if (!turns.root) { FAIL("SceneTree root window required"); return; }
+    SubViewport *views[2];
+    for (SubViewport *&view : views) {
+        view = memnew(SubViewport);
+        view->set_use_own_world_3d(true);
+        turns.ids.push_back(view->get_instance_id());
+        turns.root->add_child(view);
+    }
+    GaussianSplatWorld3D *a = turns.add(1), *b = turns.add(2), *c = turns.add(3);
+    turns.frames();
+    a->reparent(views[0]);
+    turns.frames();
+    CHECK(GsWorldTurns::drawn(a));
+    CHECK(GsWorldTurns::drawn(b));
+    CHECK_FALSE(GsWorldTurns::drawn(c));
+    c->reparent(views[1]);
+    turns.frames();
+    CHECK((GsWorldTurns::drawn(a) && GsWorldTurns::drawn(b) && GsWorldTurns::drawn(c)));
+}
+
 // Fan-out: one resource, two nodes. `changed` reaches both; each must resubmit only
 // its own submission, and the one that holds none must stay holding none.
 TEST_CASE("[GaussianSplatting][Node][SceneTree] #862 A world resource shared by two nodes resubmits only the owner's submission") {

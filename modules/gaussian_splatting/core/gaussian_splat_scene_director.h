@@ -116,6 +116,9 @@ public:
         // cause when the renderer finds that the route cannot serve this world. Empty: the world is never demoted. The
         // node binds its submission generation to it and drops a call that arrives for an older submission.
         Callable hlod_demotion_callback;
+        // A scenario draws one world. Called deferred, on the main thread, when it is this world's turn after it was refused
+        // because another one is drawn; the owner submits again then (see waiting_worlds).
+        Callable slot_free_callback;
     };
 
     struct SubmissionCounts {
@@ -350,6 +353,8 @@ public:
     // Runtime inverse of submit_world_submission(). Clears renderer-owned world state and
     // releases the active world-backed source for this owner.
     void release_world_submission(ObjectID p_owner_id);
+    // Whether this world was refused for another one of its scenario and waits for its turn.
+    bool is_world_waiting(ObjectID p_owner_id) const;
     // Explicit, idempotent teardown of every SharedWorld entry bound to this scenario.
     //
     // Drops the director's owned Ref<GaussianSplatRenderer> and clears all GPU-resource-bearing
@@ -751,7 +756,28 @@ private:
 		return p_asset_object_id;
 	}
 
+	// False also for a node that is about to be freed, itself or with an ancestor: it is never drawn again.
 	static bool _is_world_submission_owner_live(ObjectID p_owner_id);
+	// The worlds that were refused because another one is drawn in their scenario, all scenarios in order of arrival.
+	// Protected by world_mutex. An entry stays until its world is drawn, leaves the tree, is cleared or freed, so a turn is
+	// never lost and never given twice. Not part of the SharedWorld: a world that waits does not keep one alive.
+	struct WaitingWorld {
+		RID scenario;
+		ObjectID owner_id;
+		Callable slot_free_callback;
+	};
+	LocalVector<WaitingWorld> waiting_worlds;
+	// Who gave up the place of a scenario since the next world was told, by scenario. If it submits again before that world is
+	// called (reparented, clear_world() and set_world(), an undo in the editor), it keeps the place. Protected by world_mutex.
+	HashMap<RID, ObjectID> returning_worlds;
+	LocalVector<RID> busy_world_slots; // The renderer was busy: the next frame asks again. Protected by world_mutex.
+	ObjectID _first_waiting_world_locked(const RID &p_scenario);
+	void _wait_for_world_slot_locked(const WorldSubmission &p_submission);
+	RID _stop_waiting_locked(ObjectID p_owner_id); // The scenario it waited for, or an invalid RID.
+	// Has the first waiting world of the scenario called at the end of this frame's messages, unless a world is drawn there.
+	void _offer_world_slot_locked(const RID &p_scenario, ObjectID p_returning = ObjectID());
+	void _call_waiting_world(const RID &p_scenario);
+	bool _is_world_drawn_locked(const RID &p_scenario) const; // By an owner that stays.
 	// Straddles SharedWorld (reads p_world.scenario) and the record, so it stays a
 	// director-level projection rather than moving into SubmissionStore. The pure
 	// record-only builders (store_submission / record_has_renderable_payload /
@@ -805,7 +831,7 @@ private:
 	// MUST be called with `world_mutex` released. That is not merely documented:
 	// the boundary check inside reports a violation if it is not, exactly as the
 	// two functions above do.
-	bool _apply_world_submission_contract_unlocked(const Ref<GaussianSplatRenderer> &p_renderer,
+	Error _apply_world_submission_contract_unlocked(const Ref<GaussianSplatRenderer> &p_renderer,
 			const GaussianSplatWorldSubmissionContract &p_contract);
 	// #611 PR B1: the single route from this class to
 	// `GaussianSplatRenderer::initialize()`. Applies the
