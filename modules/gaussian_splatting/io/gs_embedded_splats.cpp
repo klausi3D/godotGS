@@ -112,7 +112,7 @@ struct Walker {
 				const Variant value = p_state->get_node_property_value(node, property);
 				if (!can_hold_resources(value.get_type())) { continue; }
 				if (p_main) {
-					const String path = p_state->get_node_path(node);
+					const String path = String(p_state->get_node_path(node));
 					where = vformat("node '%s', property '%s'", path == "." ? String(p_state->get_node_name(node)) : path.trim_prefix("./"),
 							p_state->get_node_property_name(node, property));
 				}
