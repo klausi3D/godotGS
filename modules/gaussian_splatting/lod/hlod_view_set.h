@@ -190,6 +190,9 @@ struct DesiredRecord {
 	// part of the target the view is building (the resident part of an incomplete bootstrap frontier): keep it,
 	// do not request it.
 	bool keep = false;
+	// With keep: the node is not part of a bundle but of the current cut's page booking, resident and not drawn
+	// (CutHistory::booked_node(), #1654). Protect it like the drawn set, for this selection only.
+	bool booked = false;
 	TransitionGroup transition; // Explicit sibling mask for demand; BOOTSTRAP bundle membership for keeps.
 };
 
@@ -244,9 +247,10 @@ public:
 		// storage), or the shared budget no longer holds; nothing was selected or published for this view.
 		// The caller must re-admit the view against the new snapshot.
 		bool reservation_exceeded = false;
-		// Number of Desired(view) records produced by this selection (see desired()), including for a LOADING
-		// view, and whether lowest-priority demand was dropped because the view's reserved storage was full.
+		// Number of Desired(view) records produced by this selection (see desired()) without the booked ones, including for a
+		// LOADING view, and whether lowest-priority demand was dropped because the view's reserved storage was full.
 		uint32_t desired_count = 0;
+		uint32_t booked_count = 0; // The booked records (DesiredRecord::booked) in the same list.
 		bool desired_truncated = false;
 	};
 	enum SnapshotStatus {
@@ -284,7 +288,8 @@ public:
 	const DrawRecord *drawn(uint64_t p_view_key, uint32_t &r_count) const;
 	// Desired(view) of the last select(): non-resident nodes the quality rule wants. Unlike drawn() it is also
 	// available while the view is LOADING (that is when it matters). Count 0 and null for an unknown view or
-	// when the view was not selected. Valid until the next select/admit/remove.
+	// when the view was not selected. Valid until the next select/admit/remove. Also carries the booked records
+	// (DesiredRecord::booked); the count covers both.
 	const DesiredRecord *desired(uint64_t p_view_key, uint32_t &r_count) const;
 	// Report-only selector diagnostics for one instance, valid until the next select/admit/remove.
 	const CutHistory *cut_diagnostics(uint64_t p_view_key, uint64_t p_instance_key, CutHistory::Result &r_result) const;
