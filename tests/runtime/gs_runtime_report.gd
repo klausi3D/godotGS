@@ -41,6 +41,21 @@ func _init(p_scenario_name: String) -> void:
 	scenario_name = p_scenario_name
 
 
+# Wait for this before reading the image of the frame that was just drawn: `await GsRuntimeReport.frame_drawn()`.
+#
+# RenderingServer.frame_post_draw is the first moment for it with the default thread model. With a render thread
+# (--render-thread separate, rendering/driver/threads/thread_model) the engine sends that signal through the message queue,
+# and it depends on timing whether it arrives before or after the next frame was drawn: a script that shows something and
+# then waits for it reads the image from before about every second time, with plain meshes, too. At the next process_frame
+# the last frame is the newest one that was ordered, and reading the image waits for it. So the answer is exact in both.
+static func frame_drawn() -> Signal:
+	return (Engine.get_main_loop() as SceneTree).process_frame if has_render_thread() else RenderingServer.frame_post_draw
+
+
+static func has_render_thread() -> bool: # Ask on the main thread.
+	return not RenderingServer.is_on_render_thread()
+
+
 # Record one verified check. Call after every assertion-shaped condition the
 # scenario evaluated and found healthy (the failing branch reports through the
 # scenario's own [RUNTIME_FAIL] path instead).

@@ -1138,10 +1138,9 @@ public:
     // The world of this renderer has committed edits (they apply to the world currently submitted).
     bool hlod_edit_committed_here() const;
     // An edit that is staged or served, and that nobody but this renderer holds: the next world would discard it. Any thread:
-    // the edits and the streamer themselves belong to the thread that renders. A call that stages an edit outside a frame
-    // must publish it, or it counts from the next frame on only.
+    // the edits and the streamer themselves belong to the thread that renders.
     bool has_unsaved_hlod_edits() const { return unsaved_hlod_edits.load(std::memory_order_acquire); }
-    void publish_unsaved_hlod_edits(); // On that thread, before and after every frame.
+    void publish_unsaved_hlod_edits(); // On that thread, before and after every frame and when an edit is staged.
     // The streamed route is alive AND serves the committed snapshot.
     bool hlod_edit_served() const;
     // The publication boundary of a committed edit, right after the streamer's begin_frame(): returns the snapshot the
