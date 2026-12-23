@@ -70,6 +70,22 @@ static void _collect_scene_tree_ancestor_ids(const Node *p_node, LocalVector<Obj
         cursor = cursor->get_parent();
     }
 }
+
+// "regions/<region>/<field>". A region name may itself contain slashes, so the field is what follows the last one.
+static bool _split_region_property(const StringName &p_name, StringName &r_region, StringName &r_field) {
+    const String name = p_name;
+    if (!name.begins_with("regions/")) {
+        return false;
+    }
+    const int region_start = 8;
+    const int field_slash = name.rfind_char('/');
+    if (field_slash <= region_start) {
+        return false;
+    }
+    r_region = name.substr(region_start, field_slash - region_start);
+    r_field = name.substr(field_slash + 1);
+    return GaussianSplatRegionOverride::field_bit(r_field) != 0;
+}
 } // namespace
 
 void GaussianSplatNode3D::_bind_methods() {
@@ -260,6 +276,18 @@ void GaussianSplatNode3D::_bind_methods() {
     ClassDB::bind_method(D_METHOD("bake_color_grading_snapshot", "grading_snapshot"), &GaussianSplatNode3D::bake_color_grading_snapshot);
     ClassDB::bind_method(D_METHOD("restore_color_grading"), &GaussianSplatNode3D::restore_color_grading);
     ClassDB::bind_method(D_METHOD("is_color_grading_baked"), &GaussianSplatNode3D::is_color_grading_baked);
+
+    ADD_GROUP("Recolor", "");
+    ClassDB::bind_method(D_METHOD("set_tint_color", "color"), &GaussianSplatNode3D::set_tint_color);
+    ClassDB::bind_method(D_METHOD("get_tint_color"), &GaussianSplatNode3D::get_tint_color);
+    ClassDB::bind_method(D_METHOD("set_tint_strength", "strength"), &GaussianSplatNode3D::set_tint_strength);
+    ClassDB::bind_method(D_METHOD("get_tint_strength"), &GaussianSplatNode3D::get_tint_strength);
+    ClassDB::bind_method(D_METHOD("get_emissive"), &GaussianSplatNode3D::get_emissive);
+    ClassDB::bind_method(D_METHOD("is_hidden"), &GaussianSplatNode3D::is_hidden);
+    ADD_PROPERTY(PropertyInfo(Variant::COLOR, "tint", PROPERTY_HINT_COLOR_NO_ALPHA), "set_tint_color", "get_tint_color");
+    ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tint_strength", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_tint_strength", "get_tint_strength");
+    ADD_PROPERTY(PropertyInfo(Variant::COLOR, "emissive", PROPERTY_HINT_COLOR_NO_ALPHA), "set_emissive", "get_emissive");
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "hidden"), "set_hidden", "is_hidden");
 
     ADD_GROUP("Picking", "");
     ClassDB::bind_method(D_METHOD("set_pick_layer", "layer"), &GaussianSplatNode3D::set_pick_layer);
@@ -680,6 +708,10 @@ bool GaussianSplatNode3D::_set(const StringName &p_name, const Variant &p_value)
         set_use_occlusion_culling((bool)p_value);
         return true;
     }
+    StringName region, region_field;
+    if (_split_region_property(p_name, region, region_field)) {
+        return _write_region_field(region, region_field, p_value);
+    }
 #ifndef DISABLE_DEPRECATED
     // One-release compatibility for the removed `ply_file_path` property
     // (commit "remove node raw file path surface"). Old `.tscn` files still
@@ -716,6 +748,21 @@ bool GaussianSplatNode3D::_set(const StringName &p_name, const Variant &p_value)
     return false;
 }
 
+bool GaussianSplatNode3D::_property_can_revert(const StringName &p_name) const {
+    StringName region, region_field;
+    return _split_region_property(p_name, region, region_field) &&
+            (region_overrides->own_fields(region) & GaussianSplatRegionOverride::field_bit(region_field)) != 0;
+}
+
+bool GaussianSplatNode3D::_property_get_revert(const StringName &p_name, Variant &r_property) const {
+    // null, not a colour: reverting makes the region follow the object again instead of freezing today's value.
+    if (!_property_can_revert(p_name)) {
+        return false;
+    }
+    r_property = Variant();
+    return true;
+}
+
 bool GaussianSplatNode3D::_get(const StringName &p_name, Variant &r_ret) const {
     if (p_name == StringName("painterly/color_variation")) {
         r_ret = color_variation;
@@ -724,6 +771,10 @@ bool GaussianSplatNode3D::_get(const StringName &p_name, Variant &r_ret) const {
     if (p_name == StringName("rendering/occlusion_culling")) {
         r_ret = use_occlusion_culling;
         return true;
+    }
+    StringName region, region_field;
+    if (_split_region_property(p_name, region, region_field)) {
+        return region_overrides->get_field(region, region_field, r_ret);
     }
     if (p_name == StringName("stats/visible_splats")) {
         r_ret = (int64_t)visible_splat_count;
@@ -766,6 +817,27 @@ bool GaussianSplatNode3D::_get(const StringName &p_name, Variant &r_ret) const {
 }
 
 void GaussianSplatNode3D::_get_property_list(List<PropertyInfo> *p_list) const {
+    // regions/<name>/<field>. A scene stores only what a region owns: an inherited value keeps following the object, and
+    // a scene without overrides stores nothing.
+    LocalVector<GSRegionOverrideState::RegionProperties> regions;
+    region_overrides->list_regions(regions);
+    if (!regions.is_empty()) {
+        List<PropertyInfo> fields;
+        ClassDB::get_property_list(GaussianSplatRegionOverride::get_class_static(), &fields, true);
+        for (const GSRegionOverrideState::RegionProperties &region : regions) {
+            for (const PropertyInfo &field : fields) {
+                const uint32_t bit = GaussianSplatRegionOverride::field_bit(field.name);
+                if (bit == 0) {
+                    continue;
+                }
+                PropertyInfo property = field;
+                property.name = "regions/" + String(region.region) + "/" + field.name;
+                property.usage = PROPERTY_USAGE_EDITOR | ((region.own_fields & bit) ? PROPERTY_USAGE_STORAGE : PROPERTY_USAGE_NONE);
+                p_list->push_back(property);
+            }
+        }
+    }
+
     // Add performance statistics as read-only properties
     if (show_statistics) {
         p_list->push_back(PropertyInfo(Variant::INT, "stats/visible_splats", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY));
@@ -808,6 +880,8 @@ void GaussianSplatNode3D::set_splat_asset(const Ref<GaussianSplatAsset> &p_asset
         }
         _update_asset();
     }
+    // Outside a world no registration does this, and the names decide which regions/ properties exist.
+    region_overrides->set_manifest(splat_asset.is_valid() ? splat_asset->get_import_metadata() : Dictionary());
 
     notify_property_list_changed();
     // Already notified unconditionally; keep the eligibility cache in step (#1128 review).
@@ -1978,6 +2052,11 @@ PackedStringArray GaussianSplatNode3D::get_configuration_warnings() const {
                 }
             }
         }
+    }
+
+    const PackedStringArray unresolved_regions = region_overrides->unresolved_regions();
+    if (!unresolved_regions.is_empty()) {
+        warnings.push_back(vformat("Values are set for regions this asset does not have, so they have no effect: %s. They are kept and apply as soon as the asset has a region of that name.", String(", ").join(unresolved_regions)));
     }
 
     const Vector3 scale = get_global_transform().basis.get_scale();
@@ -3257,9 +3336,14 @@ void GaussianSplatNode3D::_update_shared_transform() {
 }
 
 void GaussianSplatNode3D::_on_asset_changed() {
+    const PackedStringArray previous_regions = region_overrides->region_property_names();
     _update_asset();
     _register_shared_renderer();
     _mark_render_state_dirty();
+    _sync_region_overrides(); // A re-import can rename regions or give a name another id.
+    if (region_overrides->region_property_names() != previous_regions) {
+        notify_property_list_changed();
+    }
     update_configuration_warnings();
 }
 
@@ -3552,6 +3636,35 @@ void GaussianSplatNode3D::set_region_override(int p_region, const Ref<GaussianSp
 }
 void GaussianSplatNode3D::clear_region_override(int p_region) { region_overrides->clear_override(p_region); _sync_region_overrides(); }
 void GaussianSplatNode3D::clear_all_region_overrides() { region_overrides->clear_all(); _sync_region_overrides(); }
-void GaussianSplatNode3D::set_tint(const Color &p_color, float p_strength) { auto whole = region_overrides->whole_asset(); whole->set_tint(p_color); whole->set_tint_strength(p_strength); _sync_region_overrides(); }
-void GaussianSplatNode3D::set_emissive(const Color &p_color) { region_overrides->whole_asset()->set_emissive(p_color); _sync_region_overrides(); }
-void GaussianSplatNode3D::set_hidden(bool p_hidden) { region_overrides->set_hidden(p_hidden); _sync_region_overrides(); }
+// An AnimationPlayer writes these every frame. The renderer snapshots the values once per frame anyway, so only a new or
+// a removed entry (it can move the table's segments) goes through the director and costs an instance-row rebuild.
+bool GaussianSplatNode3D::_write_region_field(const StringName &p_region, const StringName &p_field, const Variant &p_value) {
+    bool layout_changed = false;
+    if (!region_overrides->set_field(p_region, p_field, p_value, layout_changed)) { return false; }
+    if (!layout_changed) { return true; }
+    _sync_region_overrides();
+    if (p_region != StringName()) {
+        if (splat_asset.is_valid() && p_value.get_type() != Variant::NIL && region_overrides->unresolved_regions().has(p_region)) {
+            WARN_PRINT(vformat("[GaussianSplatNode3D] '%s': the asset has no region named '%s'; the value is kept but has no effect.", get_name(), p_region));
+        }
+        update_configuration_warnings();
+    }
+    return true;
+}
+Variant GaussianSplatNode3D::_read_whole_field(const StringName &p_field) const {
+    Variant value;
+    region_overrides->get_field(StringName(), p_field, value);
+    return value;
+}
+void GaussianSplatNode3D::set_tint(const Color &p_color, float p_strength) { set_tint_color(p_color); set_tint_strength(p_strength); }
+void GaussianSplatNode3D::set_tint_color(const Color &p_color) { _write_region_field(StringName(), SNAME("tint"), p_color); }
+Color GaussianSplatNode3D::get_tint_color() const { return _read_whole_field(SNAME("tint")); }
+void GaussianSplatNode3D::set_tint_strength(float p_strength) { _write_region_field(StringName(), SNAME("tint_strength"), p_strength); }
+float GaussianSplatNode3D::get_tint_strength() const { return _read_whole_field(SNAME("tint_strength")); }
+void GaussianSplatNode3D::set_emissive(const Color &p_color) { _write_region_field(StringName(), SNAME("emissive"), p_color); }
+Color GaussianSplatNode3D::get_emissive() const { return _read_whole_field(SNAME("emissive")); }
+void GaussianSplatNode3D::set_hidden(bool p_hidden) {
+    if (region_overrides->is_hidden() == p_hidden) { return; }
+    region_overrides->set_hidden(p_hidden); _sync_region_overrides();
+}
+bool GaussianSplatNode3D::is_hidden() const { return region_overrides->is_hidden(); }

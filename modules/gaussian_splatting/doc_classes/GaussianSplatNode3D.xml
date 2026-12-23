@@ -5,6 +5,11 @@
 	</brief_description>
 	<description>
 		GaussianSplatNode3D is the primary scene node for integrating Gaussian Splatting into Godot projects. It handles asset-backed loading, quality preset management, level-of-detail control, wind simulation, color grading, and debug visualization. The node participates in the shared scene renderer registry and supports both editor preview and runtime rendering. Use [member splat_asset] for asset-backed workflows or [method set_splat_data] for procedural/runtime data.
+		[b]Regions.[/b] An asset whose splats carry region IDs can be recoloured, lit up and hidden region by region. Every region named in the asset's manifest ([method get_region_names]) appears in the inspector as a set of properties [code]regions/&lt;name&gt;/&lt;value&gt;[/code] with the values of [GaussianSplatRegionOverride]: [code]tint[/code], [code]tint_strength[/code], [code]emissive[/code], [code]opacity[/code], [code]wind_enabled[/code], [code]cast_shadow[/code] and [code]highlight[/code]. They can be set with [method Object.set], keyed in an [AnimationPlayer] and are saved with the scene. A region without a name is addressed by its ID, for example [code]regions/3/tint[/code]. A value that was never set follows the whole object ([member tint], [member tint_strength], [member emissive]); setting it to [code]null[/code], or reverting it in the inspector, makes it follow the object again. Values set for a name that the asset does not have are kept, have no effect and raise a configuration warning.
+		[codeblock]
+		$Lamp.set("regions/red/emissive", Color(4, 0.5, 0))
+		create_tween().tween_property($Lamp, "regions/red/emissive", Color.BLACK, 0.5)
+		[/codeblock]
 	</description>
 	<tutorials>
 	</tutorials>
@@ -22,32 +27,22 @@
             <return type="void" />
             <param index="0" name="region" type="int" />
             <param index="1" name="override" type="GaussianSplatRegionOverride" />
-            <description>Assigns a runtime override to a baked region (0 to 65535). Resolve [param region] by name with [method get_region_id]. Region 0 supplies the whole-asset default; explicit regions replace that default. Updates made before rendering are uploaded before that frame's shadow and main passes and survive HLOD eviction. The override is specific to this node, including when several nodes share an asset.</description>
+            <description>Assigns a runtime override to a baked region (0 to 65535). Resolve [param region] by name with [method get_region_id]. Region 0 supplies the whole-asset default; a region set with this method replaces every value of that default. The [code]regions/&lt;name&gt;/&lt;value&gt;[/code] properties read and write the same override; writing them changes [param override] itself, so do not share one resource between regions that are animated separately. Updates made before rendering are uploaded before that frame's shadow and main passes and survive HLOD eviction. The override is specific to this node, including when several nodes share an asset.</description>
         </method>
         <method name="clear_region_override">
             <return type="void" />
             <param index="0" name="region" type="int" />
-            <description>Clears this region's explicit override. It inherits the whole-asset default again.</description>
+            <description>Clears this region's explicit override, whether this class's methods or its [code]regions/[/code] properties set it. It inherits the whole-asset default again.</description>
         </method>
         <method name="clear_all_region_overrides">
             <return type="void" />
-            <description>Clears all overrides, including the whole-asset default and the state set by [method set_hidden].</description>
+            <description>Clears all overrides, including the whole-asset default and [member hidden].</description>
         </method>
         <method name="set_tint">
             <return type="void" />
             <param index="0" name="color" type="Color" />
             <param index="1" name="strength" type="float" />
-            <description>Sets the whole-asset default tint and strength (clamped to 0 to 1). Strength 1 replaces the SH color with [param color]. Tint is applied after the SH cache and before lighting. Explicit region overrides replace this default.</description>
-        </method>
-        <method name="set_emissive">
-            <return type="void" />
-            <param index="0" name="color" type="Color" />
-            <description>Sets the whole-asset default emission, added after lighting. Components are clamped to 0 to 65504 during GPU upload. Explicit region overrides replace this default.</description>
-        </method>
-        <method name="set_hidden">
-            <return type="void" />
-            <param index="0" name="hidden" type="bool" />
-            <description>Hides every region, including explicit overrides, before sort records are allocated, and suppresses its shadows. This is distinct from [member Node3D.visible]: the instance remains registered. Passing false restores the authored per-region opacity and overrides.</description>
+            <description>Sets [member tint] and [member tint_strength] together: the whole-asset default tint and strength (clamped to 0 to 1). Strength 1 replaces the SH color with [param color]. Tint is applied after the SH cache and before lighting. Explicit region overrides replace this default.</description>
         </method>
 
 		<method name="set_splat_asset">
@@ -637,6 +632,18 @@
 		</member>
 		<member name="pick_layer" type="int" setter="set_pick_layer" getter="get_pick_layer" default="1">
 			The layers on which ray queries find this node. [method GaussianSplatSceneDirector.intersect_ray] only tests nodes that share a layer with its [member GaussianSplatRayQueryParameters3D.pick_mask]. With [code]0[/code] no query finds the node. Does not affect rendering.
+		</member>
+		<member name="tint" type="Color" setter="set_tint_color" getter="get_tint_color" default="Color(1, 1, 1, 1)">
+			The colour the whole object is tinted with, before lighting. Has no effect while [member tint_strength] is [code]0[/code]. Regions follow it unless they have a tint of their own.
+		</member>
+		<member name="tint_strength" type="float" setter="set_tint_strength" getter="get_tint_strength" default="0.0">
+			How far the object's own colour is replaced by [member tint], from [code]0[/code] (not at all) to [code]1[/code] (completely).
+		</member>
+		<member name="emissive" type="Color" setter="set_emissive" getter="get_emissive" default="Color(0, 0, 0, 1)">
+			Light the whole object gives off, added after lighting. Components above [code]1[/code] glow brighter; they are clamped to 0 to 65504 on GPU upload. Regions follow it unless they have an emission of their own.
+		</member>
+		<member name="hidden" type="bool" setter="set_hidden" getter="is_hidden" default="false">
+			If [code]true[/code], every region is hidden, including regions with values of their own, before sort records are allocated, and casts no shadow. This is distinct from [member Node3D.visible]: the instance remains registered. [code]false[/code] restores the authored values.
 		</member>
 		<member name="quality/preset" type="int" setter="set_quality_preset" getter="get_quality_preset" enum="GaussianSplatNode3D.QualityPreset" default="1">
 			The quality preset controlling LOD, distance, and splat count tradeoffs.

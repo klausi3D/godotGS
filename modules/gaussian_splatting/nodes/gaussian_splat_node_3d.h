@@ -83,6 +83,8 @@ class GaussianSplatNode3D : public Node3D {
     GDCLASS(GaussianSplatNode3D, Node3D);
     Ref<GSRegionOverrideState> region_overrides;
     void _sync_region_overrides();
+    bool _write_region_field(const StringName &p_region, const StringName &p_field, const Variant &p_value);
+    Variant _read_whole_field(const StringName &p_field) const;
 
 public:
     /**
@@ -509,6 +511,8 @@ protected:
     void _get_property_list(List<PropertyInfo> *p_list) const;
 
     void _validate_property(PropertyInfo &p_property) const;
+    bool _property_can_revert(const StringName &p_name) const;
+    bool _property_get_revert(const StringName &p_name, Variant &r_property) const;
 
 public:
     GaussianSplatNode3D();
@@ -733,6 +737,16 @@ public:
     void set_tint(const Color &p_color, float p_strength);
     void set_emissive(const Color &p_color);
     void set_hidden(bool p_hidden);
+    // The same values as single properties. Named regions follow as regions/<name>/<field> through _set()/_get().
+    void set_tint_color(const Color &p_color);
+    Color get_tint_color() const;
+    void set_tint_strength(float p_strength);
+    float get_tint_strength() const;
+    Color get_emissive() const;
+    bool is_hidden() const;
+#ifdef TESTS_ENABLED
+    Ref<GSRegionOverrideState> test_region_overrides() const { return region_overrides; }
+#endif
 
     void set_opacity(float p_opacity);
     float get_opacity() const { return opacity; }

@@ -1,13 +1,61 @@
 # Animation
 
-## Purpose
+There are two separate things on this page:
+
+- [Animate colour, glow and regions](#animate-colour-glow-and-regions) of a splat object with Godot's own `AnimationPlayer`. This is drawn, and it is what a game normally wants. Moving, turning and scaling a whole `GaussianSplatNode3D` works with the usual transform tracks.
+- [Per-splat keyframes](#per-splat-keyframes) with `GaussianAnimationStateMachine`, which only returns sampled values to a script and is not drawn.
+
+## Animate colour, glow and regions
+
+`GaussianSplatNode3D` has four properties for the whole object and one set of properties per region. All of them can be keyed in the `AnimationPlayer`, changed by a `Tween`, edited in the inspector (group **Recolor**, section **Regions**) and are saved with the scene.
+
+| Property | Type | Effect |
+| --- | --- | --- |
+| `tint`, `tint_strength` | `Color`, `float` | Replaces the object's colour, `0` not at all, `1` completely. |
+| `emissive` | `Color` | Light added after lighting. Values above `1` are allowed. |
+| `hidden` | `bool` | Hides the object and its shadow without unregistering it. |
+| `regions/<name>/tint`, `/tint_strength`, `/emissive` | as above | The same for one region. |
+| `regions/<name>/opacity` | `float` | `0` removes the region and its shadow. |
+| `regions/<name>/wind_enabled`, `/cast_shadow`, `/highlight` | `bool` | See `GaussianSplatRegionOverride`. |
+
+In the editor, select the node, open the animation and press the key icon next to the value. From a script:
+
+```gdscript
+extends Node3D
+
+# Needs a GaussianSplatNode3D "Lamp" whose asset has a region "red", and an AnimationPlayer.
+func _ready() -> void:
+	var animation := Animation.new()
+	animation.length = 1.0
+	animation.loop_mode = Animation.LOOP_PINGPONG
+	var track := animation.add_track(Animation.TYPE_VALUE)
+	animation.track_set_path(track, ^"Lamp:regions/red/emissive")
+	animation.track_insert_key(track, 0.0, Color.BLACK)
+	animation.track_insert_key(track, 1.0, Color(4, 0.5, 0))
+	var library := AnimationLibrary.new()
+	library.add_animation("glow", animation)
+	$AnimationPlayer.add_animation_library("signals", library)
+	$AnimationPlayer.play("signals/glow")
+```
+
+Rules worth knowing:
+
+- **A region follows the object until you set a value.** After `regions/red/emissive` is set, the region `red` keeps its own glow and still takes `tint` from the object. Reverting the value in the inspector, or `set("regions/red/emissive", null)`, makes it follow the object again.
+- **The methods and the properties are the same values.** `set_tint()` and `set_region_override()` keep working. One difference: `set_region_override()` hands over a whole resource, so that region then follows the object in nothing.
+- **Names, not numbers.** `get_region_names()` lists the names the asset's manifest has. A value keeps its name when a new bake gives the region another ID. If the asset has no region of that name, the value is kept, has no effect, and the node shows a configuration warning.
+- **Regions without a name.** A PLY file can give its splats a `region_id` column, but no names. Such a region is addressed by its number, for example `regions/3/tint`, and appears in the inspector once a value is set.
+- **Colons.** An animation path separates its parts with `:`. A region whose name contains one can be set from a script, but not by a track.
+- **Cost.** A changed value updates 32 bytes per region in an existing table. An object without overrides has no extra work.
+- `GaussianSplatWorld3D` has the methods, but not these properties.
+
+## Per-splat keyframes
 
 Describe per-splat property values (position, color, opacity, scale, rotation) over time with `GaussianAnimationStateMachine`. The class provides clips, keyframe interpolation, and playback control, and returns sampled values to your script.
 
 !!! warning "Scope and limitations"
     - **Opt-in.** `GaussianAnimationStateMachine` is a `Resource` that the engine never creates for you. Animation exists only when your project creates one and attaches it with `GaussianData.set_animation_state_machine()`. By default `GaussianData.get_animation_state_machine()` returns `null` and `GaussianData.has_animation()` returns `false`. (`animation_state_machine` is not a property; use the getter and setter.)
     - **CPU sampling only; nothing renders it.** No part of the renderer, the nodes, or the shaders reads the state machine. Its only consumers are `GaussianData`'s `get_animated_*()` accessors and the scene serializer. Sampling returns values to your script; attaching an animation to the `GaussianData` shown by a `GaussianSplatNode3D` does not make the splats move on screen.
-    - **No `AnimationPlayer` integration.** The state machine exposes no animatable properties and has no tracks in Godot's animation system. Advance it by calling `update(delta)` yourself.
+    - **No `AnimationPlayer` integration.** This is about the state machine, not about the node properties above. It exposes no animatable properties and has no tracks in Godot's animation system. Advance it by calling `update(delta)` yourself.
     - **No cross-fade.** Clip switching is a delayed hard cut (see [Switching between clips](#switching-between-clips)).
 
 ## Animation system overview

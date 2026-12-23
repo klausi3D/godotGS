@@ -276,6 +276,41 @@ A `GaussianSplatNode3D` is always resident (it never streams; see [Streaming](..
       <td><code>GaussianSplatNode3D::set_color_grading</code></td>
     </tr>
     <tr>
+      <td><code>tint</code></td>
+      <td><code>Color</code></td>
+      <td><code>set_tint_color</code>, <code>get_tint_color</code></td>
+      <td>Colour the whole object is tinted with. Default white; no effect while <code>tint_strength</code> is <code>0</code>.</td>
+      <td><code>GaussianSplatNode3D::set_tint_color</code></td>
+    </tr>
+    <tr>
+      <td><code>tint_strength</code></td>
+      <td><code>float</code></td>
+      <td><code>set_tint_strength</code>, <code>get_tint_strength</code></td>
+      <td>How far <code>tint</code> replaces the object's colour, <code>0</code> to <code>1</code>. <code>set_tint(color, strength)</code> sets both.</td>
+      <td><code>GaussianSplatNode3D::set_tint_strength</code></td>
+    </tr>
+    <tr>
+      <td><code>emissive</code></td>
+      <td><code>Color</code></td>
+      <td><code>set_emissive</code>, <code>get_emissive</code></td>
+      <td>Emission of the whole object, added after lighting. Default black.</td>
+      <td><code>GaussianSplatNode3D::set_emissive</code></td>
+    </tr>
+    <tr>
+      <td><code>hidden</code></td>
+      <td><code>bool</code></td>
+      <td><code>set_hidden</code>, <code>is_hidden</code></td>
+      <td>Hides all regions and their shadows while the instance stays registered.</td>
+      <td><code>GaussianSplatNode3D::set_hidden</code></td>
+    </tr>
+    <tr>
+      <td><code>regions/&lt;name&gt;/&lt;value&gt;</code></td>
+      <td><code>Color</code>, <code>float</code> or <code>bool</code></td>
+      <td><code>set()</code>, <code>get()</code></td>
+      <td>One value of one region: <code>tint</code>, <code>tint_strength</code>, <code>emissive</code>, <code>opacity</code>, <code>wind_enabled</code>, <code>cast_shadow</code>, <code>highlight</code>. See <a href="../features/animation.md#animate-colour-glow-and-regions">Animate colour, glow and regions</a>.</td>
+      <td><code>GaussianSplatNode3D::_set</code></td>
+    </tr>
+    <tr>
       <td><code>pick_layer</code></td>
       <td><code>int</code></td>
       <td><code>set_pick_layer</code>, <code>get_pick_layer</code></td>

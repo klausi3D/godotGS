@@ -58,6 +58,38 @@ RegionOverrideGPU GaussianSplatRegionOverride::pack_for_upload() const {
     return entry;
 }
 
+uint32_t GaussianSplatRegionOverride::field_bit(const StringName &p_property) {
+    if (p_property == SNAME("tint")) { return FIELD_TINT; }
+    if (p_property == SNAME("tint_strength")) { return FIELD_TINT_STRENGTH; }
+    if (p_property == SNAME("emissive")) { return FIELD_EMISSIVE; }
+    if (p_property == SNAME("opacity")) { return FIELD_OPACITY; }
+    if (p_property == StringName(gs::settings::REGION_WIND_ENABLED_PROPERTY)) { return FIELD_WIND_ENABLED; }
+    if (p_property == SNAME("cast_shadow")) { return FIELD_CAST_SHADOW; }
+    if (p_property == SNAME("highlight")) { return FIELD_HIGHLIGHT; }
+    return 0;
+}
+
+RegionOverrideGPU GaussianSplatRegionOverride::merge_packed(const RegionOverrideGPU &p_own, const RegionOverrideGPU &p_inherited, uint32_t p_fields) {
+    RegionOverrideGPU entry = p_inherited;
+    if (p_fields & FIELD_TINT) { for (int i = 0; i < 3; ++i) { entry.tint[i] = p_own.tint[i]; } }
+    if (p_fields & FIELD_TINT_STRENGTH) { entry.tint[3] = p_own.tint[3]; }
+    // emissive_opacity[1] holds two halves: emissive blue (low) and opacity (high).
+    if (p_fields & FIELD_EMISSIVE) {
+        entry.emissive_opacity[0] = p_own.emissive_opacity[0];
+        entry.emissive_opacity[1] = (entry.emissive_opacity[1] & 0xffff0000u) | (p_own.emissive_opacity[1] & 0xffffu);
+    }
+    uint32_t own_flags = 0;
+    if (p_fields & FIELD_OPACITY) {
+        entry.emissive_opacity[1] = (entry.emissive_opacity[1] & 0xffffu) | (p_own.emissive_opacity[1] & 0xffff0000u);
+        own_flags |= GS_REGION_HIDE;
+    }
+    if (p_fields & FIELD_WIND_ENABLED) { own_flags |= GS_REGION_NO_WIND; }
+    if (p_fields & FIELD_CAST_SHADOW) { own_flags |= GS_REGION_NO_SHADOW; }
+    if (p_fields & FIELD_HIGHLIGHT) { own_flags |= GS_REGION_HIGHLIGHT; }
+    entry.flags = (entry.flags & ~own_flags) | (p_own.flags & own_flags);
+    return entry;
+}
+
 int GSRegionOverrideState::region_id(const Dictionary &p_metadata, const StringName &p_name) {
     const Array regions = p_metadata.get("regions", Array());
     for (int i = 0; i < regions.size(); ++i) {
@@ -83,25 +115,153 @@ PackedStringArray GSRegionOverrideState::region_names(const Dictionary &p_metada
 void GSRegionOverrideState::set_manifest(const Dictionary &p_metadata) {
     MutexLock lock(mutex);
     segment_len = 1;
+    region_ids.clear();
     const Array regions = p_metadata.get("regions", Array());
     for (int i = 0; i < regions.size(); ++i) {
         if (regions[i].get_type() != Variant::DICTIONARY) { continue; }
         const Dictionary region = regions[i];
         const int id = region.get("id", -1);
         if (id >= 0 && id <= 65535) { segment_len = MAX(segment_len, uint32_t(id + 1)); }
+        // Id 0 is the whole asset, which has its own properties. The first of two equal names wins, as in region_id().
+        const StringName name = String(region.get("name", String()));
+        if (id > 0 && id <= 65535 && name != StringName() && !region_ids.has(name)) { region_ids[name] = id; }
     }
+    _rebind_named();
+}
+int GSRegionOverrideState::_resolve(const StringName &p_region) const {
+    if (const int *id = region_ids.getptr(p_region)) { return *id; }
+    // A region that only the PLY column region_id defines has no name yet: its decimal id addresses it.
+    const String text = p_region;
+    if (!text.is_valid_int()) { return -1; }
+    const int64_t id = text.to_int();
+    return id > 0 && id <= 65535 && itos(id) == text ? int(id) : -1;
+}
+const GSRegionOverrideState::Entry *GSRegionOverrideState::_find(const StringName &p_region) const {
+    if (p_region == StringName()) { return overrides.getptr(0); }
+    const int id = _resolve(p_region);
+    return id > 0 ? overrides.getptr(id) : unresolved.getptr(p_region);
+}
+void GSRegionOverrideState::_rebind_named() {
+    LocalVector<Entry> moved;
+    LocalVector<int> left;
+    for (const auto &item : overrides) {
+        if (item.value.key != StringName() && _resolve(item.value.key) != item.key) { moved.push_back(item.value); left.push_back(item.key); }
+    }
+    for (const auto &item : unresolved) {
+        if (_resolve(item.key) > 0) { moved.push_back(item.value); }
+    }
+    if (moved.is_empty()) { return; }
+    // Take everything out first: two regions may have swapped ids.
+    for (int id : left) { overrides.erase(id); }
+    for (const Entry &entry : moved) {
+        const int id = _resolve(entry.key);
+        if (id > 0) { overrides[id] = entry; unresolved.erase(entry.key); }
+        else { unresolved[entry.key] = entry; }
+    }
+}
+bool GSRegionOverrideState::set_field(const StringName &p_region, const StringName &p_field, const Variant &p_value, bool &r_layout_changed) {
+    r_layout_changed = false;
+    const uint32_t bit = GaussianSplatRegionOverride::field_bit(p_field);
+    if (bit == 0) { return false; }
+    const bool whole = p_region == StringName();
+    Ref<GaussianSplatRegionOverride> value;
+    uint32_t fields = 0;
+    {
+        MutexLock lock(mutex);
+        if (const Entry *entry = _find(p_region)) { value = entry->value; fields = entry->fields; }
+        if (p_value.get_type() == Variant::NIL) {
+            if (whole) { return false; }
+            fields &= ~bit;
+            const int id = _resolve(p_region);
+            if (value.is_null()) { return true; }
+            if (fields == 0) {
+                if (id > 0) { overrides.erase(id); } else { unresolved.erase(p_region); }
+                r_layout_changed = true;
+            } else {
+                (id > 0 ? overrides[id] : unresolved[p_region]).fields = fields;
+            }
+            return true;
+        }
+    }
+    const bool created = value.is_null();
+    if (created) { value.instantiate(); }
+    if ((fields & bit) || (created && whole)) {
+        // Nothing to do: no signal, no entry, and for a node at its defaults no table row beyond the neutral one.
+        if (value->get(p_field) == p_value) { return true; }
+    }
+    // Outside the lock: the Resource has its own, and it emits `changed`. The field counts as own only afterwards.
+    bool valid = false;
+    value->set(p_field, p_value, &valid);
+    if (!valid) { return false; }
+    MutexLock lock(mutex);
+    const int id = whole ? 0 : _resolve(p_region);
+    Entry &entry = id >= 0 ? overrides[id] : unresolved[p_region];
+    entry.value = value;
+    entry.fields = whole ? uint32_t(GaussianSplatRegionOverride::FIELD_ALL) : (fields | bit);
+    entry.key = p_region;
+    r_layout_changed = created;
+    return true;
+}
+bool GSRegionOverrideState::get_field(const StringName &p_region, const StringName &p_field, Variant &r_value) const {
+    const uint32_t bit = GaussianSplatRegionOverride::field_bit(p_field);
+    if (bit == 0) { return false; }
+    Ref<GaussianSplatRegionOverride> value;
+    {
+        MutexLock lock(mutex);
+        const Entry *entry = _find(p_region);
+        if (!entry && p_region != StringName() && _resolve(p_region) < 0) { return false; }
+        if (!entry || !(entry->fields & bit)) { entry = overrides.getptr(0); }
+        if (entry) { value = entry->value; }
+    }
+    if (value.is_null()) { value.instantiate(); }
+    r_value = value->get(p_field);
+    return true;
+}
+uint32_t GSRegionOverrideState::own_fields(const StringName &p_region) const {
+    MutexLock lock(mutex);
+    const Entry *entry = _find(p_region);
+    return entry ? entry->fields : 0u;
+}
+void GSRegionOverrideState::list_regions(LocalVector<RegionProperties> &r_regions) const {
+    MutexLock lock(mutex);
+    r_regions.clear();
+    HashSet<int> listed;
+    for (const auto &item : region_ids) {
+        if (listed.has(item.value)) { continue; }
+        listed.insert(item.value);
+        const Entry *entry = overrides.getptr(item.value);
+        r_regions.push_back({ item.key, entry ? entry->fields : 0u });
+    }
+    for (const auto &item : overrides) {
+        if (item.key > 0 && !listed.has(item.key)) { r_regions.push_back({ StringName(itos(item.key)), item.value.fields }); }
+    }
+    for (const auto &item : unresolved) { r_regions.push_back({ item.key, item.value.fields }); }
+}
+PackedStringArray GSRegionOverrideState::region_property_names() const {
+    LocalVector<RegionProperties> regions;
+    list_regions(regions);
+    PackedStringArray names;
+    for (const RegionProperties &region : regions) { names.push_back(region.region); }
+    return names;
+}
+PackedStringArray GSRegionOverrideState::unresolved_regions() const {
+    MutexLock lock(mutex);
+    PackedStringArray names;
+    for (const auto &item : unresolved) { names.push_back(item.key); }
+    return names;
 }
 void GSRegionOverrideState::set_override(int p_region, const Ref<GaussianSplatRegionOverride> &p_override) {
     ERR_FAIL_COND(p_region < 0 || p_region > 65535 || p_override.is_null());
-    MutexLock lock(mutex); overrides[p_region] = p_override;
+    MutexLock lock(mutex); overrides[p_region] = { p_override, GaussianSplatRegionOverride::FIELD_ALL, StringName() };
 }
 void GSRegionOverrideState::clear_override(int p_region) { MutexLock lock(mutex); overrides.erase(p_region); }
-void GSRegionOverrideState::clear_all() { MutexLock lock(mutex); overrides.clear(); hidden = false; }
+void GSRegionOverrideState::clear_all() { MutexLock lock(mutex); overrides.clear(); unresolved.clear(); hidden = false; }
 void GSRegionOverrideState::set_hidden(bool p_hidden) { MutexLock lock(mutex); hidden = p_hidden; }
 Ref<GaussianSplatRegionOverride> GSRegionOverrideState::whole_asset() {
     MutexLock lock(mutex);
-    if (!overrides.has(0)) { Ref<GaussianSplatRegionOverride> value; value.instantiate(); overrides[0] = value; }
-    return overrides[0];
+    Entry &entry = overrides[0];
+    if (entry.value.is_null()) { entry.value.instantiate(); }
+    return entry.value;
 }
 bool GSRegionOverrideState::is_hidden() const { MutexLock lock(mutex); return hidden; }
 bool GSRegionOverrideState::has_overrides() const { MutexLock lock(mutex); return hidden || !overrides.is_empty(); }
@@ -109,21 +269,22 @@ float GSRegionOverrideState::resolve_opacity(int p_region) const {
     MutexLock lock(mutex);
     if (hidden) { return 0.0f; }
     const auto *value = overrides.getptr(p_region);
-    if (!value) { value = overrides.getptr(0); } // Missing regions inherit the whole-asset default.
-    return value ? CLAMP((*value)->get_opacity(), 0.0f, 1.0f) : 1.0f;
+    // Missing regions, and regions that do not own their opacity, inherit the whole-asset default.
+    if (!value || !(value->fields & GaussianSplatRegionOverride::FIELD_OPACITY)) { value = overrides.getptr(0); }
+    return value ? CLAMP(value->value->get_opacity(), 0.0f, 1.0f) : 1.0f;
 }
 void GSRegionOverrideState::snapshot(LocalVector<RegionOverrideGPU> &r_entries) const {
     MutexLock lock(mutex);
     r_entries.clear();
     GaussianSplatRegionOverride neutral;
     const auto *whole = overrides.getptr(0);
-    const RegionOverrideGPU fallback = whole ? (*whole)->pack_for_upload() : neutral.pack_for_upload();
+    const RegionOverrideGPU fallback = whole ? whole->value->pack_for_upload() : neutral.pack_for_upload();
     uint32_t length = segment_len;
     for (const auto &item : overrides) { length = MAX(length, uint32_t(item.key + 1)); }
     r_entries.resize(length);
     for (uint32_t region = 0; region < length; ++region) {
         const auto *value = overrides.getptr(int(region));
-        r_entries[region] = value ? (*value)->pack_for_upload() : fallback;
+        r_entries[region] = value ? GaussianSplatRegionOverride::merge_packed(value->value->pack_for_upload(), fallback, value->fields) : fallback;
         if (hidden) { r_entries[region].flags |= GS_REGION_HIDE; }
     }
 }
