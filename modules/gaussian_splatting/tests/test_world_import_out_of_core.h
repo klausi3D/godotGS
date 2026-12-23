@@ -723,6 +723,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD] import matrix: a default import of
 		reason = "source_has_tree";
 	}
 	SUBCASE("version 3 with a tree from before the centre snap") {
+		// The file stores centres relative to their node, so they load in the exact form the snapshot asks for (#1582).
 		gs_hlod::set_leaf_centre_snap_enabled_for_test(false);
 		const bool saved = resave(true, Saver::SAVE_PAYLOAD_STREAMABLE_UNCOMPRESSED);
 		gs_hlod::set_leaf_centre_snap_enabled_for_test(true);

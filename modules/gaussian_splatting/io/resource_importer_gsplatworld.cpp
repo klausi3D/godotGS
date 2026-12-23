@@ -621,11 +621,9 @@ static Error _build_paged_in_core(const String &p_source_file, const String &p_s
 		}
 	}
 	err = GaussianSplatHlodPagedSource::write_package(**world, p_staged_file, r_reason);
-	if (err != OK && p_info.has_hlod &&
-			(r_reason.contains("hlod_requires_resident_complete_uninstanced_tree") || r_reason.contains("hlod_center_reconstruction_not_exact"))) {
-		// An HLOD source whose tree the snapshot cannot take as loaded: its interior is not resident (instanced trees were
-		// refused above), or it was baked before the bake snapped leaf centres to the route's exact form (#1582). Bake it
-		// again in memory.
+	if (err != OK && p_info.has_hlod && r_reason.contains("hlod_requires_resident_complete_uninstanced_tree")) {
+		// An HLOD source whose tree the snapshot cannot take as loaded (its interior is not resident; instanced trees were
+		// refused above): bake it in memory.
 		err = world->bake_hlod();
 		if (err != OK) {
 			r_reason = "paged_v4_bake_failed";
