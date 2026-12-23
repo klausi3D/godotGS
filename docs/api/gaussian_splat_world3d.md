@@ -227,7 +227,7 @@ func swap_world(new_resource: GaussianSplatWorld) -> void:
     </tr>
     <tr>
       <td>A second <code>GaussianSplatWorld3D</code> in the same World3D does not render.</td>
-      <td>The scene director accepts one world submission per scenario; a later world node is skipped while another holds it (logged only when world debug logging is enabled). Keep one <code>GaussianSplatWorld3D</code> per World3D.</td>
+      <td>A World3D draws one splat world at a time. A later one waits, with a warning that names both nodes, and is drawn as soon as the first is freed, leaves the tree or calls <code>clear_world()</code>. Several waiting worlds take turns in the order they came. The drawn world keeps its place when it is reparented inside its World3D, or cleared and set again in one go as in <code>swap_world()</code> above. A hidden world keeps its place, too. To draw two at once, put one into a <code>SubViewport</code> with its own World3D.</td>
       <td><code>GaussianSplatWorld3D::_register_shared_renderer</code></td>
     </tr>
     <tr>

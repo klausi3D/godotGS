@@ -41,6 +41,7 @@
         "Streamed HLOD Resize Views",
         "Moving Nodes On HLOD Route",
         "Splats Follow Physics Interpolation",
+        "Splat World Change",
         "Wind Pushes Splats Into View",
         "Splat Objects At Rest",
         "Splat Shadows In An Omni Lamp"
@@ -73,6 +74,7 @@
         "Streamed HLOD Live Output",
         "Moving Nodes On HLOD Route",
         "Splats Follow Physics Interpolation",
+        "Splat World Change",
         "Wind Pushes Splats Into View",
         "Splat Objects At Rest",
         "Splat Shadows In An Omni Lamp"

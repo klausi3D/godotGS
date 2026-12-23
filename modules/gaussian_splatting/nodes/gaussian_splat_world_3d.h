@@ -26,6 +26,7 @@ public:
 private:
     Ref<GaussianSplatWorld> world;
     Ref<GaussianSplatRenderer> renderer;
+    RID renderer_scenario; // Whose renderer it is: one per World3D.
 
     RID render_instance;
     real_t deformation_visibility_margin = -1.0;
@@ -54,6 +55,8 @@ private:
     // transform was rigid with a positive uniform scale; a move that changes it resubmits. Main thread.
     bool hlod_world_placed = false;
     bool submitted_transform_supported = true;
+    // Refused, because another world is drawn in this World3D; the director calls _on_world_slot_free() when it is our turn.
+    bool waiting_for_world_slot = false;
 
     // Sticky "this node has a live, successfully-registered world submission"
     // flag. Set true when _register_shared_renderer() successfully submits to
@@ -177,6 +180,7 @@ private:
     void _refuse_hlod_auto_tree(gs_hlod_resident_auto_tree::Refusal p_refusal, const String &p_detail);
     void _check_hlod_auto_tree_source();
     void _on_frame_pre_draw();
+    void _on_world_slot_free();
     Ref<GaussianSplatWorld> _route_world() const { return hlod_auto_tree_world.is_valid() ? hlod_auto_tree_world : world; }
     void _unregister_shared_renderer();
     void _update_bounds();
