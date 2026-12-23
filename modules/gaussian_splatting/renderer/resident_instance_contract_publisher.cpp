@@ -10,6 +10,7 @@
 #include "hlod_pool_resize.h"
 #include "hlod_bundle_rows.h"
 #include "hlod_drawn_node.h"
+#include "hlod_view_distance_limit.h"
 #include "hlod_world_instances.h"
 #include "hlod_world_placement.h"
 #include "hlod_objects_only.h"
@@ -7212,6 +7213,10 @@ bool GaussianSplatRenderer::prepare_hlod_frame(const RenderFrameContext &p_conte
     for (uint32_t i = 0; i < 6; ++i) {
         spec.frustum[i] = camera_to_world.xform(p_context.cull_projection.get_projection_plane(Projection::Planes(i)));
     }
+    // max_render_distance (lod_max_distance / lod_bias) moves the cut's far plane in (renderer/hlod_view_distance_limit.h).
+    // The selector reads the planes only with frustum culling on; the record estimate never reads the far plane.
+    spec.frustum[Projection::PLANE_FAR] = gs_hlod_view_distance::far_plane_at_limit(spec.frustum[Projection::PLANE_FAR],
+            spec.camera, double(get_streaming_load_distance_limit()));
     // Perspective: the focal length in pixels. Orthographic (PR-9): the same expression is the pixels per metre,
     // columns[1][1] = 2 / (top - bottom), so f = height_px / (top - bottom).
     spec.focal_pixels = std::abs(double(p_context.cull_projection.columns[1][1])) * raster_size.y * 0.5;
