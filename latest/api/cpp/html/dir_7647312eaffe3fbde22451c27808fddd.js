@@ -20,6 +20,8 @@ var dir_7647312eaffe3fbde22451c27808fddd =
     [ "gs_atomic_file_writer.h", "gs__atomic__file__writer_8h.html", "gs__atomic__file__writer_8h" ],
     [ "gs_auto_tree_source.cpp", "gs__auto__tree__source_8cpp.html", "gs__auto__tree__source_8cpp" ],
     [ "gs_auto_tree_source.h", "gs__auto__tree__source_8h.html", "gs__auto__tree__source_8h" ],
+    [ "gs_embedded_splats.cpp", "gs__embedded__splats_8cpp.html", "gs__embedded__splats_8cpp" ],
+    [ "gs_embedded_splats.h", "gs__embedded__splats_8h.html", "gs__embedded__splats_8h" ],
     [ "gs_payload_page_store.cpp", "gs__payload__page__store_8cpp.html", null ],
     [ "gs_payload_page_store.h", "gs__payload__page__store_8h.html", "gs__payload__page__store_8h" ],
     [ "gs_payload_read_service.cpp", "gs__payload__read__service_8cpp.html", null ],

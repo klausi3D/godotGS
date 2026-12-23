@@ -19,5 +19,7 @@ var dir_7aa7c61caa85f7058a40ac01c9d9de7c =
     [ "gaussian_splat_gizmo_plugin.cpp", "gaussian__splat__gizmo__plugin_8cpp.html", null ],
     [ "gaussian_splat_gizmo_plugin.h", "gaussian__splat__gizmo__plugin_8h.html", null ],
     [ "gaussian_thumbnail_generator.cpp", "gaussian__thumbnail__generator_8cpp.html", null ],
-    [ "gaussian_thumbnail_generator.h", "gaussian__thumbnail__generator_8h.html", null ]
+    [ "gaussian_thumbnail_generator.h", "gaussian__thumbnail__generator_8h.html", null ],
+    [ "gaussian_world_file_plugin.cpp", "gaussian__world__file__plugin_8cpp.html", null ],
+    [ "gaussian_world_file_plugin.h", "gaussian__world__file__plugin_8h.html", null ]
 ];

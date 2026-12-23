@@ -5239,6 +5239,13 @@ HLOD route. The default, <strong>Streamable Copy</strong>, is unchanged.</p>
 <p>A script can change an imported world while the editor shows it, but the change cannot be saved into the imported file: the
 scene save says so and leaves the file alone. <code>save_to_file()</code> writes a world with its splats in memory, or a streamed one, to
 a new file. A paged world cannot be written again; copy its <code>.gsplatworld</code> file.</p>
+<p>A scene file cannot hold the splats of a world. A <code>GaussianSplatWorld3D</code> whose world was built by a script and has no file yet
+shows a warning. <strong>Save World as File</strong> in its inspector writes the world to <code>&lt;scene&gt;_&lt;node&gt;.gsplatworld</code> next to the scene and
+uses that file. If you save the scene without that, the splats are not in it, and an error names the node.</p>
+<p>If a tool script builds the world again whenever the scene is opened, nothing is lost. Say so with one line, and neither the
+warning nor the error appears; the scene then stores no world for the node:</p>
+<div class="highlight"><pre><span></span><code><span class="n">world</span><span class="o">.</span><span class="n">set_meta</span><span class="p">(</span><span class="s2">"_skip_save_"</span><span class="p">,</span><span class="w"> </span><span class="bp">true</span><span class="p">)</span>
+</code></pre></div>
 <ul>
 <li>The import metadata reads <code>output_format</code> <code>paged_v4</code> and <code>payload_mode</code> <code>paged_hlod</code>.</li>
 <li>If anything fails (the bake, the package write, or the size limit below), the import fails

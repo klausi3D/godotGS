@@ -17,7 +17,7 @@ var searchData=
   ['finalize_5fmodule_14',['finalize_module',['../classGaussianSplatManager.html#add41591b0e7ab8a62491500c5700f790',1,'GaussianSplatManager']]],
   ['finalize_5fresidency_5frequests_15',['finalize_residency_requests',['../classGaussianStreamingSystem.html#a02a72be5a7366c4ff368a32792adcb1f',1,'GaussianStreamingSystem']]],
   ['finalize_5fstage_5fcontracts_16',['finalize_stage_contracts',['../classRenderPipelineStages.html#a6ebc0d1311b1d476bd1909270290e289',1,'RenderPipelineStages']]],
-  ['find_17',['find',['../classGaussianSplatSceneDirector_1_1InstanceStore.html#a68f43cb35fb4e7a0392d0388c8ddd426',1,'GaussianSplatSceneDirector::InstanceStore::find()'],['../structgs__hlod__bundle_1_1InstanceRegion.html#a58c23517be092e964f2c3fda5f1a5058',1,'gs_hlod_bundle::InstanceRegion::find()']]],
+  ['find_17',['find',['../classGaussianSplatSceneDirector_1_1InstanceStore.html#a68f43cb35fb4e7a0392d0388c8ddd426',1,'GaussianSplatSceneDirector::InstanceStore::find()'],['../structgs__hlod__bundle_1_1InstanceRegion.html#a58c23517be092e964f2c3fda5f1a5058',1,'gs_hlod_bundle::InstanceRegion::find()'],['../namespacegs__embedded__splats.html#a08cf120e5844545fa0871b502712fbe9',1,'gs_embedded_splats::find()']]],
   ['find_5fasset_18',['find_asset',['../classGaussianSplatSceneDirector_1_1InstanceStore.html#a277f4a5b1bd80a73702ab3132d09d2eb',1,'GaussianSplatSceneDirector::InstanceStore']]],
   ['find_5fedited_19',['find_edited',['../classGaussianSplatHlodRuntimeData.html#a143a5f8c379b2d15f9cd864aca03b8e1',1,'GaussianSplatHlodRuntimeData']]],
   ['find_5feditor_5fscene_5fviewport_20',['find_editor_scene_viewport',['../classGaussianSplatNodeViewportHelper.html#a9a4305c01f9019fb87344696a537994d',1,'GaussianSplatNodeViewportHelper']]],

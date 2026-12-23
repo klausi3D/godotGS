@@ -28,6 +28,7 @@ var classGaussianSplatWorld3D =
     [ "get_wind_intensity", "classGaussianSplatWorld3D.html#a2a2c45481d73fc3b525a4e9e21995f0d", null ],
     [ "get_wind_mode", "classGaussianSplatWorld3D.html#ab1ccea16b07d54a4eda1aa5604a75bd1", null ],
     [ "get_world", "classGaussianSplatWorld3D.html#aff12847a9ad58147a08a95756d600a2f", null ],
+    [ "has_world_without_file", "classGaussianSplatWorld3D.html#a9200ba3c3d65c0ee74d587d2644e8bae", null ],
     [ "is_async_upload_enabled", "classGaussianSplatWorld3D.html#acae013dc95502534289610a5747c79e3", null ],
     [ "is_auto_apply_on_ready", "classGaussianSplatWorld3D.html#a536163d48e80dcc6a010e13d37c3d393", null ],
     [ "is_cast_shadow", "classGaussianSplatWorld3D.html#ac0d6753dee1371f3bb92ccf8eab259a8", null ],

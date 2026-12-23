@@ -1,5 +1,6 @@
 var NAVTREEINDEX22 =
 {
+"gaussian__import__preset_8h.html#aa2d5061aa1eb6dcdc76d601d472346d6":[2,0,0,0,6,4,3],
 "gaussian__import__preset_8h.html#af831e09bb971d042b8c1a1c860f180c0":[2,0,0,0,6,4,1],
 "gaussian__import__preset_8h_source.html":[2,0,0,0,6,4],
 "gaussian__import__settings__dialog_8cpp.html":[2,0,0,0,4,10],
@@ -186,6 +187,9 @@ var NAVTREEINDEX22 =
 "gaussian__thumbnail__generator_8cpp.html":[2,0,0,0,4,18],
 "gaussian__thumbnail__generator_8h.html":[2,0,0,0,4,19],
 "gaussian__thumbnail__generator_8h_source.html":[2,0,0,0,4,19],
+"gaussian__world__file__plugin_8cpp.html":[2,0,0,0,4,20],
+"gaussian__world__file__plugin_8h.html":[2,0,0,0,4,21],
+"gaussian__world__file__plugin_8h_source.html":[2,0,0,0,4,21],
 "globals.html":[2,1,0],
 "globals.html":[2,1,0,0],
 "globals_a.html":[2,1,0,1],
@@ -245,9 +249,5 @@ var NAVTREEINDEX22 =
 "gpu__sorter_8cpp.html#acb8109ae62d68f47c0702c9a7217240b":[2,0,0,0,12,18,2],
 "gpu__sorter_8h.html":[2,0,0,0,12,19],
 "gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1":[2,0,0,0,12,19,14],
-"gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1a09374ad61dfb958fc8274577327aa19e":[2,0,0,0,12,19,14,4],
-"gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1a35cc6c86bf5cfc254d8708c9561e97b5":[2,0,0,0,12,19,14,6],
-"gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1a555d75fb308aa9e44cb7ee4332d40f9b":[2,0,0,0,12,19,14,8],
-"gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1a6fea10211453b38c2fbd9fd6b091d47c":[2,0,0,0,12,19,14,3],
-"gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1a9a287329c9598465a3d79d783faf6b66":[2,0,0,0,12,19,14,1]
+"gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1a09374ad61dfb958fc8274577327aa19e":[2,0,0,0,12,19,14,4]
 };

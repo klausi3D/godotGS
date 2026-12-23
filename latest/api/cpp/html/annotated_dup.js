@@ -201,6 +201,10 @@ var annotated_dup =
     [ "gs_count_provenance", "namespacegs__count__provenance.html", [
       [ "Sample", "structgs__count__provenance_1_1Sample.html", "structgs__count__provenance_1_1Sample" ]
     ] ],
+    [ "gs_embedded_splats", "namespacegs__embedded__splats.html", [
+      [ "Place", "structgs__embedded__splats_1_1Place.html", "structgs__embedded__splats_1_1Place" ],
+      [ "Search", "structgs__embedded__splats_1_1Search.html", "structgs__embedded__splats_1_1Search" ]
+    ] ],
     [ "gs_gsq", "namespacegs__gsq.html", [
       [ "EncodeParams", "structgs__gsq_1_1EncodeParams.html", "structgs__gsq_1_1EncodeParams" ],
       [ "PageInfo", "structgs__gsq_1_1PageInfo.html", "structgs__gsq_1_1PageInfo" ],
