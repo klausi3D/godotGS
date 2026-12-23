@@ -116,6 +116,7 @@ jobs:
 
       - name: Upload binary for the GPU job
         uses: actions/upload-artifact@v4
+        timeout-minutes: 10
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build/
@@ -273,6 +274,7 @@ jobs:
       - name: Upload runtime validation report
         if: ${{ always() && steps.godot_bin.outcome == 'success' }}
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: release-ci-runtime-validation-report
           path: repo/tests/runtime/runtime_validation_report.json

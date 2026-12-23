@@ -141,6 +141,7 @@ jobs:
       - name: Upload shader validation artifacts
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 10
         with:
           name: gaussian-shader-validation
           path: |

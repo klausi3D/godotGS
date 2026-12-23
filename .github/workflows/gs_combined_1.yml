@@ -124,6 +124,7 @@ jobs:
 
       - name: Upload pinned binary
         uses: actions/upload-artifact@v4
+        timeout-minutes: 10
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build/
@@ -219,6 +220,7 @@ jobs:
           echo "path=$resolved" >> "$GITHUB_OUTPUT"
 
       - name: Run GS-COMBINED-1 (variants A and B)
+        id: gate
         env:
           GODOT_BINARY: ${{ steps.godot_bin.outputs.path }}
           # The harness cannot detect it. It follows from GS_COMBINED_SCONS_ARGS, which a
@@ -248,14 +250,23 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload GS-COMBINED-1 records, verdicts and screenshots
+        id: upload_records
         if: ${{ always() && steps.godot_bin.outcome == 'success' }}
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: gs-combined-1-evidence
           path: |
             repo/tests/runtime/build/gs_combined_1/
             repo/tests/runtime/runtime_validation_report.json
           if-no-files-found: warn
+
+      # A failed upload keeps the job red; this says that it was not the gate.
+      - name: Name failed artifact uploads
+        if: always()
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+        run: python3 tests/ci/ci_reports.py upload-summary --checks gate
 
       # #875: a contended run is void, not passed. Exits 75 when void.
       - name: Postflight - GPU contention verdict (#875)

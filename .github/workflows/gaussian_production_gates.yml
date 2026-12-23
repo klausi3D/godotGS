@@ -128,6 +128,7 @@ jobs:
 
       - name: Upload binary for the GPU jobs
         uses: actions/upload-artifact@v4
+        timeout-minutes: 10
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build/
@@ -338,6 +339,7 @@ jobs:
       - name: Upload openworld-proof-dev evidence artifact
         if: ${{ always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_openworld_proof_dev == true)) }}
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: openworld-proof-dev-evidence
           path: repo/tests/output/benchmark_evidence/openworld-proof-dev
@@ -391,6 +393,7 @@ jobs:
       - name: Upload openworld-proof-weekly evidence artifact
         if: ${{ always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_openworld_proof_weekly == true)) }}
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: openworld-proof-weekly-evidence
           path: repo/tests/output/benchmark_evidence/openworld-proof-weekly

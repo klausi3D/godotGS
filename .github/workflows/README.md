@@ -847,6 +847,17 @@ shape and every job timeout below the bound, and tests the deletion rules on rea
 directories. Not covered: `~/.local/share/godot/app_userdata` (per-project shader
 and pipeline caches and logs of the runtime lanes), which nothing here deletes.
 
+## Artifact uploads on the self-hosted runners
+
+Every `upload-artifact` step of a self-hosted job has a `timeout-minutes`: 3 on the GPU
+runner, 10 elsewhere. On 2026-12-23 a hanging upload held the GPU runner for 17 minutes.
+Later steps carry a status function (`always()` or `!cancelled()`), so a failed upload
+never skips a check. The failed upload step keeps the job red: an artifact that is
+missing is missing evidence. In the two pull-request GPU jobs the step "Name failed
+artifact uploads" says which upload failed and, separately, what each check did.
+`tests/ci/test_runner_disk_hygiene.py` (`UploadContract`) enforces this for every
+self-hosted Linux job.
+
 ## Build and GPU-test split
 
 **Per PR: one build, in the GPU job (CI diet, 2026-11-07).** `baseline_qa.yml`

@@ -78,6 +78,7 @@ jobs:
         run: bash tests/ci/linux_gpu_runner.sh stage-binary bin/godot.linuxbsd.editor.x86_64 "$RUNNER_TEMP/godot-build"
       - name: Upload pinned binary
         uses: actions/upload-artifact@v4
+        timeout-minutes: 10
         with:
           name: godot-linuxbsd-editor-tests-${{ github.sha }}
           path: ${{ runner.temp }}/godot-build/
@@ -158,6 +159,7 @@ jobs:
       - name: Upload synthetic report allowlist
         if: always()
         uses: actions/upload-artifact@v4
+        timeout-minutes: 3
         with:
           name: gs-game-1-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
