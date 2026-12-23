@@ -1,5 +1,6 @@
 var NAVTREEINDEX25 =
 {
+"namespaceGaussianSplatting.html#abd0ef330a2a4296acc9406ce89e50852":[0,0,12,137],
 "namespaceGaussianSplatting.html#abfc4342ff143e07bfa7fce1240c5d04f":[0,0,12,91],
 "namespaceGaussianSplatting.html#abfc4342ff143e07bfa7fce1240c5d04fa03f37aae759e2b54741fd871307700a1":[0,0,12,91,2],
 "namespaceGaussianSplatting.html#abfc4342ff143e07bfa7fce1240c5d04fa722b75c2419c8f636e45db443d849d9d":[0,0,12,91,0],
@@ -248,6 +249,5 @@ var NAVTREEINDEX25 =
 "namespacegs.html":[0,0,16],
 "namespacegs.html#a147c4abef635062ae7e33c4589146056":[0,0,16,6],
 "namespacegs.html#a4456ceaba1a43debe20b4039e126762b":[0,0,16,5],
-"namespacegs.html#a842388fdd8570c279fca283f7865851d":[0,0,16,4],
-"namespacegs.html#adad8a6dc9a05cb05215df4ae294f7742":[0,0,16,3]
+"namespacegs.html#a842388fdd8570c279fca283f7865851d":[0,0,16,4]
 };

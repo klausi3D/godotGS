@@ -187,6 +187,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:aecc16b5a0f99046ce422f5940b43e0ea" id="r_aecc16b5a0f99046ce422f5940b43e0ea"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aecc16b5a0f99046ce422f5940b43e0ea">collect_registered_assets_for_renderer</a> (const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *p_renderer, LocalVector&lt; <a class="el" href="structInstanceAssetRegistration.html">InstanceAssetRegistration</a> &gt; &amp;out) const</td></tr>
 <tr class="memitem:ab94dbca3a5b1a21ac98fc4dae5d30ed7" id="r_ab94dbca3a5b1a21ac98fc4dae5d30ed7"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab94dbca3a5b1a21ac98fc4dae5d30ed7">submit_world_submission</a> (const <a class="el" href="structGaussianSplatSceneDirector_1_1WorldSubmission.html">WorldSubmission</a> &amp;p_submission)</td></tr>
 <tr class="memitem:a31357804607e3e0a4dd27dfdd629c745" id="r_a31357804607e3e0a4dd27dfdd629c745"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a31357804607e3e0a4dd27dfdd629c745">release_world_submission</a> (ObjectID p_owner_id)</td></tr>
+<tr class="memitem:a23fa97d248f67f25d68d60fbc6b0132f" id="r_a23fa97d248f67f25d68d60fbc6b0132f"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a23fa97d248f67f25d68d60fbc6b0132f">is_world_waiting</a> (ObjectID p_owner_id) const</td></tr>
 <tr class="memitem:a730f5e941783e4a50234cb0d50eeef4d" id="r_a730f5e941783e4a50234cb0d50eeef4d"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a730f5e941783e4a50234cb0d50eeef4d">teardown_world_for_scenario</a> (const RID &amp;p_scenario)</td></tr>
 <tr class="memitem:a557bbb32e424f3789ec688ec11a3f85a" id="r_a557bbb32e424f3789ec688ec11a3f85a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a557bbb32e424f3789ec688ec11a3f85a">release_all_worlds</a> ()</td></tr>
 <tr class="memitem:a3e9fdfc7442ce4030c1a1cccb4c0c30a" id="r_a3e9fdfc7442ce4030c1a1cccb4c0c30a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3e9fdfc7442ce4030c1a1cccb4c0c30a">try_prune_world_if_unused</a> (const RID &amp;p_scenario)</td></tr>
@@ -1297,6 +1298,23 @@ Static Protected Member Functions</h2></td></tr>
           <td class="memname">bool GaussianSplatSceneDirector::is_hlod_world_visible_for_renderer </td>
           <td>(</td>
           <td class="paramtype">const <a class="el" href="classGaussianSplatRenderer.html">GaussianSplatRenderer</a> *</td>          <td class="paramname"><span class="paramname"><em>p_renderer</em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a23fa97d248f67f25d68d60fbc6b0132f" name="a23fa97d248f67f25d68d60fbc6b0132f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a23fa97d248f67f25d68d60fbc6b0132f">&#9670;&#160;</a></span>is_world_waiting()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool GaussianSplatSceneDirector::is_world_waiting </td>
+          <td>(</td>
+          <td class="paramtype">ObjectID</td>          <td class="paramname"><span class="paramname"><em>p_owner_id</em></span></td><td>)</td>
           <td> const</td>
         </tr>
       </table>

@@ -1,5 +1,6 @@
 var NAVTREEINDEX34 =
 {
+"structGaussianRenderDebug_1_1DebugState.html#a44b3f55567be48a61993ea8e7ad5e426":[1,0,2,4,24],
 "structGaussianRenderDebug_1_1DebugState.html#a45c15b59e27cdd7291692cda1c05135a":[0,0,3,4,36],
 "structGaussianRenderDebug_1_1DebugState.html#a45c15b59e27cdd7291692cda1c05135a":[1,0,2,4,36],
 "structGaussianRenderDebug_1_1DebugState.html#a49ba52dafb23c7b05b359e38900ab7cf":[0,0,3,4,17],
@@ -248,6 +249,5 @@ var NAVTREEINDEX34 =
 "structGaussianRenderFacadeState_1_1ResourceState.html#a1c6f1e8f38aedb040f03ceb74a85f338":[1,0,3,2,222],
 "structGaussianRenderFacadeState_1_1ResourceState.html#a1d65629b18c4f89ee417a5312cd12773":[0,0,4,2,190],
 "structGaussianRenderFacadeState_1_1ResourceState.html#a1d65629b18c4f89ee417a5312cd12773":[1,0,3,2,190],
-"structGaussianRenderFacadeState_1_1ResourceState.html#a1d7d059f96bebdf8199ed99b31052ef7":[0,0,4,2,350],
-"structGaussianRenderFacadeState_1_1ResourceState.html#a1d7d059f96bebdf8199ed99b31052ef7":[1,0,3,2,350]
+"structGaussianRenderFacadeState_1_1ResourceState.html#a1d7d059f96bebdf8199ed99b31052ef7":[0,0,4,2,350]
 };

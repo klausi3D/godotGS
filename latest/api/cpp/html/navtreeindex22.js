@@ -1,5 +1,6 @@
 var NAVTREEINDEX22 =
 {
+"gaussian__import__settings__dialog_8h.html":[2,0,0,0,4,11],
 "gaussian__import__settings__dialog_8h_source.html":[2,0,0,0,4,11],
 "gaussian__import__source__guard_8cpp.html":[2,0,0,0,6,5],
 "gaussian__import__source__guard_8h.html":[2,0,0,0,6,6],
@@ -248,6 +249,5 @@ var NAVTREEINDEX22 =
 "gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1a9a287329c9598465a3d79d783faf6b66":[2,0,0,0,12,19,14,1],
 "gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1ab50339a10e1de285ac99d4c3990b8693":[2,0,0,0,12,19,14,0],
 "gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1ad37e92613a3b852e829476831beb2872":[2,0,0,0,12,19,14,2],
-"gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1aeb0b89b81dc9525c531e5cb6fc70d67a":[2,0,0,0,12,19,14,5],
-"gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1af083c7f17a7110a20b865f9e6c6316ca":[2,0,0,0,12,19,14,7]
+"gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1aeb0b89b81dc9525c531e5cb6fc70d67a":[2,0,0,0,12,19,14,5]
 };

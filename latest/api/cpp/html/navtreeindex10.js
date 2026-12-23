@@ -1,5 +1,6 @@
 var NAVTREEINDEX10 =
 {
+"classGaussianSplatting_1_1KeyframeInterpolator.html#a8f9a7bae1c03916ff7e763327080ad38":[1,0,9,7,1],
 "classGaussianSplatting_1_1KeyframeInterpolator.html#ad261806e723ae896fb7bb2c2ac6c5b4a":[0,0,12,8,0],
 "classGaussianSplatting_1_1KeyframeInterpolator.html#ad261806e723ae896fb7bb2c2ac6c5b4a":[1,0,9,7,0],
 "classGaussianSplatting_1_1PainterlyManager.html":[0,0,12,16],
@@ -248,6 +249,5 @@ var NAVTREEINDEX10 =
 "classHlodNodeStreamer.html#a61333f97b509f4ac95cbbf82768e0373":[1,0,160,9],
 "classHlodNodeStreamer.html#a634834966fe947971b548af84674de8f":[1,0,160,3],
 "classHlodNodeStreamer.html#a634834966fe947971b548af84674de8fa027102b11524d8a49082d0fbafd93b9c":[1,0,160,3,2],
-"classHlodNodeStreamer.html#a634834966fe947971b548af84674de8fa0ac81b888f957a14411ffded57b0fe69":[1,0,160,3,1],
-"classHlodNodeStreamer.html#a634834966fe947971b548af84674de8fa1349c07e4ff8299696519579ac5ba911":[1,0,160,3,0]
+"classHlodNodeStreamer.html#a634834966fe947971b548af84674de8fa0ac81b888f957a14411ffded57b0fe69":[1,0,160,3,1]
 };

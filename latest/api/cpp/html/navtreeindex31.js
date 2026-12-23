@@ -1,5 +1,6 @@
 var NAVTREEINDEX31 =
 {
+"streaming__queue__pressure__controller_8h_source.html":[2,0,0,0,3,115],
 "streaming__runtime__state_8h.html":[2,0,0,0,3,116],
 "streaming__runtime__state_8h_source.html":[2,0,0,0,3,116],
 "streaming__telemetry__adapter_8cpp.html":[2,0,0,0,3,117],
@@ -248,6 +249,5 @@ var NAVTREEINDEX31 =
 "structDeviceVramLedger_1_1Snapshot.html#a1d0ab41acc56786e79842909b1413bfd":[1,0,80,1,1],
 "structDeviceVramLedger_1_1Snapshot.html#a33fbe7814fa383ff79bd05c94ec36272":[1,0,80,1,3],
 "structDeviceVramLedger_1_1Snapshot.html#a383d03a7edf0544f0edf1d2f9fd42bdc":[1,0,80,1,7],
-"structDeviceVramLedger_1_1Snapshot.html#a39b4249fd9a029f8fc4dfd3b9690d728":[1,0,80,1,6],
-"structDeviceVramLedger_1_1Snapshot.html#a43fe00455e0b24e1c131bf91c4b6a935":[1,0,80,1,11]
+"structDeviceVramLedger_1_1Snapshot.html#a39b4249fd9a029f8fc4dfd3b9690d728":[1,0,80,1,6]
 };

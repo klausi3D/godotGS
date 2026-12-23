@@ -75,6 +75,7 @@ var classGaussianSplatSceneDirector =
     [ "intersect_ray", "classGaussianSplatSceneDirector.html#a97e74013ce424a6fc462674c8f14662c", null ],
     [ "invalidate_grading_for_renderer", "classGaussianSplatSceneDirector.html#ac83e6134b9753fb5be0d692e1a937340", null ],
     [ "is_hlod_world_visible_for_renderer", "classGaussianSplatSceneDirector.html#ade8251cba1456b7514ba096cb56f208e", null ],
+    [ "is_world_waiting", "classGaussianSplatSceneDirector.html#a23fa97d248f67f25d68d60fbc6b0132f", null ],
     [ "prepare_ray_query", "classGaussianSplatSceneDirector.html#a6de295e46eef918e387702303d35cafe", null ],
     [ "prepare_ray_query_region", "classGaussianSplatSceneDirector.html#ae172327db291884f58b0e77c786c8a1a", null ],
     [ "register_instance", "classGaussianSplatSceneDirector.html#abdb30e54199af0c0072a586045921dff", null ],

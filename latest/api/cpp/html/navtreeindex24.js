@@ -1,5 +1,6 @@
 var NAVTREEINDEX24 =
 {
+"instance__pipeline__contract_8h_source.html":[2,0,0,0,12,53],
 "interactive__state__interfaces_8h.html":[2,0,0,0,5,12],
 "interactive__state__interfaces_8h.html#a60857e28827d566a08d46bf9bbb059ff":[2,0,0,0,5,12,5],
 "interactive__state__interfaces_8h.html#a60857e28827d566a08d46bf9bbb059ffa055c1a591abb0e8cd86dc969727bcc0b":[2,0,0,0,5,12,5,3],
@@ -248,6 +249,5 @@ var NAVTREEINDEX24 =
 "namespaceGaussianSplatting.html#ab80e7305ef25650bb5f303dd8744f703acdc61ea936bd36dc70bf25b83cf95371":[0,0,12,106,2],
 "namespaceGaussianSplatting.html#ab8fef901416d63973e56e1a4f43e75e3":[0,0,12,155],
 "namespaceGaussianSplatting.html#aba1f36c21558f5775a37c994afe678a0":[0,0,12,156],
-"namespaceGaussianSplatting.html#abcb1a8c67d061f28743591cb2ee38286":[0,0,12,127],
-"namespaceGaussianSplatting.html#abd0ef330a2a4296acc9406ce89e50852":[0,0,12,137]
+"namespaceGaussianSplatting.html#abcb1a8c67d061f28743591cb2ee38286":[0,0,12,127]
 };

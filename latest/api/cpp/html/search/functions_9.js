@@ -235,8 +235,9 @@ var searchData=
   ['is_5fwind_5fenabled_232',['is_wind_enabled',['../classGaussianSplatNode3D.html#a05c414543edc23befa395863f492ca93',1,'GaussianSplatNode3D']]],
   ['is_5fwind_5foverride_5fenabled_233',['is_wind_override_enabled',['../classGaussianSplatNode3D.html#aaae89fce3e7d91191b47e65e751b6788',1,'GaussianSplatNode3D']]],
   ['is_5fwithin_5fload_5fdistance_234',['is_within_load_distance',['../classStreamingVisibilityController.html#a20c230e61d980c18ce3d4ccb31a44419',1,'StreamingVisibilityController']]],
-  ['isknownplyextensionelement_235',['isKnownPlyExtensionElement',['../namespacespz.html#a12030ae25b2092477c3938022373bef4',1,'spz']]],
-  ['island_5findex_236',['island_index',['../structgs__hlod_1_1SemanticBakeSource_1_1State.html#a07ac9a3fae4e7023699f9a8806bfb8a8',1,'gs_hlod::SemanticBakeSource::State']]],
-  ['issue_5frender_5fstats_5frequest_5fid_237',['issue_render_stats_request_id',['../classGaussianSplatPerformanceOverlay.html#a3884388bb6b5f3bf6ec80ef34aae5489',1,'GaussianSplatPerformanceOverlay']]],
-  ['issue_5frequest_5fid_238',['issue_request_id',['../classGsOverlayStatsDispatcher.html#ae74208248b974f2845392ddeb0e5506d',1,'GsOverlayStatsDispatcher']]]
+  ['is_5fworld_5fwaiting_235',['is_world_waiting',['../classGaussianSplatSceneDirector.html#a23fa97d248f67f25d68d60fbc6b0132f',1,'GaussianSplatSceneDirector']]],
+  ['isknownplyextensionelement_236',['isKnownPlyExtensionElement',['../namespacespz.html#a12030ae25b2092477c3938022373bef4',1,'spz']]],
+  ['island_5findex_237',['island_index',['../structgs__hlod_1_1SemanticBakeSource_1_1State.html#a07ac9a3fae4e7023699f9a8806bfb8a8',1,'gs_hlod::SemanticBakeSource::State']]],
+  ['issue_5frender_5fstats_5frequest_5fid_238',['issue_render_stats_request_id',['../classGaussianSplatPerformanceOverlay.html#a3884388bb6b5f3bf6ec80ef34aae5489',1,'GaussianSplatPerformanceOverlay']]],
+  ['issue_5frequest_5fid_239',['issue_request_id',['../classGsOverlayStatsDispatcher.html#ae74208248b974f2845392ddeb0e5506d',1,'GsOverlayStatsDispatcher']]]
 ];

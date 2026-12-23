@@ -1,5 +1,7 @@
 var NAVTREEINDEX60 =
 {
+"structRenderStreamingOrchestratorDependencies.html":[1,0,245],
+"structRenderStreamingOrchestratorDependencies.html#a1cc5dbdbd939df5dd415d48d167028bd":[1,0,245,1],
 "structRenderStreamingOrchestratorDependencies.html#a2a847bfd6270d14168966aa5f240db0b":[1,0,245,4],
 "structRenderStreamingOrchestratorDependencies.html#a5c2a4ef34305eabdb1e2bd5d67f0f31e":[1,0,245,2],
 "structRenderStreamingOrchestratorDependencies.html#a5e2302028c6efdb75af5109b9d411b8b":[1,0,245,3],
@@ -247,7 +249,5 @@ var NAVTREEINDEX60 =
 "structStreamingChunkBakeRecord.html#a94f84f328cd9dfee330c3c964f1d6b6b":[1,0,286,3],
 "structStreamingChunkBakeRecord.html#ab58cbca42c151f6587952465b6231031":[1,0,286,1],
 "structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html":[1,0,287,0],
-"structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html#a279cf6d52aad4b85991b69ef450c5b0f":[1,0,287,0,2],
-"structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html#a2a48aa81dc1aff14d8374d57e5f70f84":[1,0,287,0,3],
-"structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html#a32932d7b28f669a3def486416e2f7c0b":[1,0,287,0,0]
+"structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html#a279cf6d52aad4b85991b69ef450c5b0f":[1,0,287,0,2]
 };

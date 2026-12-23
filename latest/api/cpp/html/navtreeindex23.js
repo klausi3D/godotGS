@@ -1,5 +1,6 @@
 var NAVTREEINDEX23 =
 {
+"gpu__sorter_8h.html#a5b136929190f45514ca4ea0aec0351f1af083c7f17a7110a20b865f9e6c6316ca":[2,0,0,0,12,19,14,7],
 "gpu__sorter_8h.html#aa139fd6eaeeff072ac68ab138269f25c":[2,0,0,0,12,19,15],
 "gpu__sorter_8h_source.html":[2,0,0,0,12,19],
 "gpu__sorting__config_8cpp.html":[2,0,0,0,12,20],
@@ -248,6 +249,5 @@ var NAVTREEINDEX23 =
 "incremental__saver_8h.html":[2,0,0,0,11,4],
 "incremental__saver_8h_source.html":[2,0,0,0,11,4],
 "index.html":[],
-"instance__pipeline__contract_8h.html":[2,0,0,0,12,53],
-"instance__pipeline__contract_8h_source.html":[2,0,0,0,12,53]
+"instance__pipeline__contract_8h.html":[2,0,0,0,12,53]
 };
