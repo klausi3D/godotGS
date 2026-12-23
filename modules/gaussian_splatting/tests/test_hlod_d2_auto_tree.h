@@ -229,7 +229,9 @@ struct Fixture {
 		limits["max_ram_bytes"] = int64_t(2) << 30;
 		limits["max_scratch_bytes"] = int64_t(1) << 30;
 		limits["max_output_bytes"] = int64_t(1) << 30;
-		limits["deadline_sec"] = 45;
+		// Only a guard against a hang. The hosted CI runner needs over 45 s for some bakes at
+		// -O0. A case that tests the deadline sets its own value.
+		limits["deadline_sec"] = 180;
 		Dictionary out;
 		out["scratch_dir"] = scratch;
 		out["source_fingerprint"] = String("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
@@ -868,7 +870,7 @@ TEST_CASE("[GaussianSplatting][WorldIO][HLOD][D2] Streaming auto-tree completes 
 	Dictionary options = fixture.options(1);
 	options["max_tile_splats"] = 16385;
 	Dictionary limits = options.get("limits", Dictionary());
-	// Four times the existing 262144-plan fixture: allow four times its 45 s.
+	// Four times the existing 262144-plan fixture: 45 s was enough for that one.
 	limits["deadline_sec"] = 180;
 	options["limits"] = limits;
 	const String reference_path = fixture.dir.path_join("reference.gsplatworld");
