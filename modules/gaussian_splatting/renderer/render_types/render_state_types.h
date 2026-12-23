@@ -78,38 +78,11 @@ struct StreamingState {
 	// Compatibility setting: the production upload pipeline does not use this flag.
 	bool async_upload_enabled = true;
 	Ref<GaussianStreamingSystem> current_streaming_system;
-	uint32_t streaming_gpu_splat_count = 0;
 	ObjectID registered_gaussian_data_id = ObjectID();
 	GaussianSplatManager::SharedDynamicAssetHandle shared_dynamic_asset_handle;
-	RID current_stream_gpu_buffer;
 	RID registered_gaussian_buffer;
-	RID gpu_gaussian_cache_buffer;
-	LocalVector<Gaussian> cached_streamed_gaussians;
-	LocalVector<uint32_t> cached_streamed_indices;
-	LocalVector<uint32_t> cached_streamed_source_indices;
-	LocalVector<uint8_t> cached_streamed_sh_limits;
-	HashMap<uint32_t, uint32_t> cached_streamed_index_lookup;
-	LocalVector<PackedGaussian> gpu_gaussian_cache;
-	uint32_t gpu_gaussian_cache_start = 0;
-	uint32_t gpu_gaussian_cache_count = 0;
-	uint64_t gpu_gaussian_cache_frame = 0;
-	bool gpu_gaussian_cache_valid = false;
-	uint64_t streamed_indices_generation = 0;
-	uint32_t streaming_gpu_total_capacity = 0;
-	bool streamed_indices_are_local = false;
-	bool cached_streamed_indices_valid = false;
-	bool use_streamed_data = false;
 	Ref<ChunkPayloadSource> pending_payload_source;
 	uint64_t last_streaming_init_attempt_frame = 0;
-
-	uint64_t last_rebuild_frame = 0;
-	uint64_t last_throttle_log_frame = 0;
-	uint64_t last_perf_log_frame = 0;
-	uint32_t perf_log_counter = 0;
-
-	static constexpr uint32_t SMALL_CHANGE_THRESHOLD = 8;
-	static constexpr uint64_t MIN_FRAMES_BETWEEN_SMALL_REBUILDS = 30;
-	static constexpr uint64_t LOG_THROTTLE_FRAMES = 300;
 };
 
 struct SortingState {

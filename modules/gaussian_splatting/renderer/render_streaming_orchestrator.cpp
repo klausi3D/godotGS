@@ -1152,12 +1152,6 @@ bool RenderStreamingOrchestrator::ensure_instance_streaming_system(const Gaussia
 	// settings (a settings change can be what recreated this system).
 	streaming_system->reload_config_if_dirty();
 	streaming_system->set_load_distance_limit(renderer->refresh_streaming_load_distance_limit());
-	streaming_state.use_streamed_data = false;
-	streaming_state.cached_streamed_indices_valid = false;
-	streaming_state.current_stream_gpu_buffer = RID();
-	streaming_state.streaming_gpu_splat_count = 0;
-	streaming_state.streaming_gpu_total_capacity = 0;
-	streaming_state.streamed_indices_are_local = false;
 	streaming_bootstrap_retry_after_frame = 0;
 	streaming_bootstrap_last_error = "none";
 	invalidate_instance_pipeline_caches();
@@ -2429,9 +2423,8 @@ bool RenderStreamingOrchestrator::render_streaming_frame(RenderDataRD *p_render_
 		resource_state.instance_pipeline_content_generation = base_content_generation;
 	}
 
-	// Reset legacy streaming buffers, but do not publish a pre-cull visible count.
+	// Do not publish a pre-cull visible count here.
 	// The active cull->sort path is the authoritative source for frame visibility.
-	renderer->reset_legacy_streaming_data_path_state();
 
 	// Legacy instance transforms removed; use the view transform directly.
 	Transform3D effective_view_transform = p_world_to_camera_transform;

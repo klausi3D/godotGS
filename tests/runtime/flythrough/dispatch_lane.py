@@ -283,6 +283,9 @@ def _announce(code: int, reason: str) -> None:
 BASELINE_QA_POLL_S = 60
 BASELINE_QA_GRACE_S = 5 * 60
 BASELINE_QA_TIMEOUT_S = 175 * 60  # Leave five minutes before the job's 180-minute cap.
+# `name:` of the gpu-tests job in baseline_qa.yml (a unit test compares the two). A run
+# concludes "success" with this job skipped, for example on a draft PR.
+BASELINE_QA_GPU_JOB = "GPU CI (build, QA scenes, harness, streaming)"
 
 
 def baseline_qa_gate(
@@ -290,6 +293,9 @@ def baseline_qa_gate(
     clock=time.monotonic, sleep=time.sleep, timeout_s: float = BASELINE_QA_TIMEOUT_S,
 ) -> int:
     """Wait for the newest Baseline QA run on this SHA; absence is labelled ungated.
+
+    Green needs the run's success AND its GPU job's success: a skipped GPU job leaves
+    the run's conclusion at success.
 
     Fetch, monotonic clock and sleep are injected for GPU/network-free tests.
     Like the watchdog, gh api failures are errors, never an empty runs list.
@@ -335,6 +341,12 @@ def baseline_qa_gate(
                 run_id = str(int(newest["id"]))
                 status = newest["status"]
                 conclusion = newest["conclusion"]
+                if status == "completed" and conclusion == "success":
+                    jobs = json.loads(fetch(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100"))["jobs"]
+                    gpu = [job["conclusion"] for job in jobs if job["name"] == BASELINE_QA_GPU_JOB]
+                    if len(gpu) != 1:
+                        raise ValueError(f"run {run_id} has {len(gpu)} jobs named '{BASELINE_QA_GPU_JOB}', expected 1")
+                    gpu_conclusion = gpu[0]
             elif run_id:
                 raise ValueError(f"previously observed run {run_id} disappeared")
         except (lw.WatchdogError, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
@@ -345,6 +357,8 @@ def baseline_qa_gate(
             return timed_out()
         if newest is not None:
             if status == "completed":
+                if conclusion == "success" and gpu_conclusion != "success":
+                    return finish("gpu_not_run", 1, f"::error::baseline_qa_gpu_not_run: Baseline QA run {run_id} on {sha} is green, but its GPU job ended {gpu_conclusion} (a draft PR, or no change that the GPU job executes); the GPU jobs did not run. Mark the PR ready for review, or dispatch baseline_qa.yml on this ref")
                 if conclusion == "success":
                     return finish("green", 0, f"baseline_qa_gate=green run={run_id}")
                 return finish("not_green", 1, f"::error::baseline_qa_not_green: Baseline QA run {run_id} on {sha} ended {conclusion}; the GPU jobs did not run")

@@ -113,6 +113,19 @@ spots**. Each finding has a severity:
   queue (every workflow already wires `merge_group`), or put a lane back on `push`, in a
   change that updates this record. Layout and the coverage-move table:
   `.github/workflows/README.md` ("CI layout") and `docs/reference/build-test-ci.md`.
+  Recorded change (2026-12-23, takes effect with the maintainer's merge of the pull request
+  that adds this record): **`gpu-tests` no longer repeats work that another step of the same
+  commit does.** The module doctest lanes run only in the hosted `cpu-tests` jobs. On PRs the
+  evidence collector skips its second QA scene run and repeats its runtime scripts once
+  instead of three times. `gpu-tests` does not start for a PR that changes only guards, Python
+  unit tests or `run_module_tests.py`, nor for a draft PR; marking the PR ready for review
+  starts it. The world lanes that wait for Baseline QA now also require that run's GPU job to
+  have succeeded. `gpu-tests` builds with `-O2` and `DEV_ENABLED` instead of `-O0`.
+  No threshold, baseline or enforced readiness key changed. What it costs: a nondeterministic
+  failure that needs the third or later repeat, or a defect that shows only in a GPU lane at
+  `-O0`, is no longer sampled on PRs; the nightly keeps the three repeats and the
+  collector's QA run. Retirement path: `RUNTIME_LOOPS`, `SKIP_QA`, `isHostedOnly`,
+  the draft check and `optimize=` in `baseline_qa.yml`.
   Recorded trust-boundary use (user decision 2026-12-10, needs explicit maintainer OK on
   the introducing PR): **`cpu_batch.yml` runs the code of any branch of this repository on
   the persistent CPU runner** (`ci-cpu-1`, label `cpu`) on `workflow_dispatch`, without a

@@ -13,6 +13,7 @@
 #include "scene/main/scene_tree.h"
 #include "../core/gaussian_data.h"
 #include "../core/gaussian_splat_source_path.h"
+#include "../io/gaussian_import_source_guard.h"
 #include "../nodes/gaussian_splat_node_3d.h"
 #include "gaussian_thumbnail_generator.h"
 #include "../logger/gs_logger.h"
@@ -203,6 +204,24 @@ void GaussianEditorPlugin::_bind_methods() {
     // Bind methods if needed for signals
 }
 
+void GaussianEditorPlugin::_on_resources_reimporting(const PackedStringArray &p_paths) {
+    for (const String &path : p_paths) {
+        gs_import_source_guard::before_reimport(path);
+    }
+}
+
+void GaussianEditorPlugin::_on_resources_reimported(const PackedStringArray &p_paths) {
+    for (const String &path : p_paths) {
+        gs_import_source_guard::after_reimport(path);
+    }
+}
+
+void GaussianEditorPlugin::_on_resources_reloaded(const PackedStringArray &p_paths) {
+    for (const String &path : p_paths) {
+        gs_import_source_guard::after_reload(path);
+    }
+}
+
 void GaussianEditorPlugin::_notification(int p_what) {
     switch (p_what) {
         case NOTIFICATION_ENTER_TREE: {
@@ -258,6 +277,13 @@ void GaussianEditorPlugin::_notification(int p_what) {
                 add_export_plugin(world_export_plugin);
             }
 
+            if (EditorFileSystem *file_system = EditorFileSystem::get_singleton()) {
+                // EditorNode connected to these signals in its constructor, so its reload has run when the last two are called.
+                file_system->connect("resources_reimporting", callable_mp(this, &GaussianEditorPlugin::_on_resources_reimporting));
+                file_system->connect("resources_reimported", callable_mp(this, &GaussianEditorPlugin::_on_resources_reimported));
+                file_system->connect("resources_reload", callable_mp(this, &GaussianEditorPlugin::_on_resources_reloaded));
+            }
+
             inspector_stats_frame_accumulator = 0;
             set_process(true);
         } break;
@@ -270,6 +296,12 @@ void GaussianEditorPlugin::_notification(int p_what) {
             if (world_export_plugin.is_valid()) {
                 remove_export_plugin(world_export_plugin);
                 world_export_plugin.unref();
+            }
+
+            if (EditorFileSystem *file_system = EditorFileSystem::get_singleton()) {
+                file_system->disconnect("resources_reimporting", callable_mp(this, &GaussianEditorPlugin::_on_resources_reimporting));
+                file_system->disconnect("resources_reimported", callable_mp(this, &GaussianEditorPlugin::_on_resources_reimported));
+                file_system->disconnect("resources_reload", callable_mp(this, &GaussianEditorPlugin::_on_resources_reloaded));
             }
 
             if (gizmo_plugin.is_valid()) {
@@ -847,6 +879,7 @@ void GaussianEditorPlugin::_process_hot_reload_for_watch(const String &p_path, H
 		Ref<Resource> res = ResourceLoader::load(p_path, String(), ResourceFormatLoader::CACHE_MODE_REPLACE);
 		if (res.is_valid()) {
 			res->reload_from_file();
+			res->set_edited(false); // Reloaded, not changed; see gs_import_source_guard.
 			refreshed_asset = res;
 			if (refreshed_asset.is_valid() && active_asset.is_valid() && active_asset->get_path() == p_path) {
 				active_asset = refreshed_asset;
