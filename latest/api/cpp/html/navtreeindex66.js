@@ -1,5 +1,11 @@
 var NAVTREEINDEX66 =
 {
+"structgs__hlod_1_1bake__bounds_1_1BoundsAccumulator.html#ab333d2353216788fd2cd775a6e859d35":[0,0,21,1,0,2],
+"structgs__hlod_1_1bake__bounds_1_1BoundsAccumulator.html#ab333d2353216788fd2cd775a6e859d35":[1,0,14,1,0,2],
+"structgs__hlod_1_1bake__bounds_1_1BoundsAccumulator.html#ac34965761523b46f11c6dd25f56e17c7":[0,0,21,1,0,0],
+"structgs__hlod_1_1bake__bounds_1_1BoundsAccumulator.html#ac34965761523b46f11c6dd25f56e17c7":[1,0,14,1,0,0],
+"structgs__hlod_1_1tiled__bake_1_1Chunk.html":[0,0,21,2,0],
+"structgs__hlod_1_1tiled__bake_1_1Chunk.html":[1,0,14,2,0],
 "structgs__hlod_1_1tiled__bake_1_1Chunk.html#a27f84d199f3c3dd6c57dc87c5fdd3738":[0,0,21,2,0,1],
 "structgs__hlod_1_1tiled__bake_1_1Chunk.html#a27f84d199f3c3dd6c57dc87c5fdd3738":[1,0,14,2,0,1],
 "structgs__hlod_1_1tiled__bake_1_1Chunk.html#aeb5e1ae4c2b1c3ae986b8d28cf8638bf":[0,0,21,2,0,0],
@@ -243,11 +249,5 @@ var NAVTREEINDEX66 =
 "structgs__hlod__budget_1_1ObjectAdmissionInputs.html#acfa6a3342a5ef4c6561aee5d34801459":[0,0,23,0,7],
 "structgs__hlod__budget_1_1ObjectAdmissionInputs.html#acfa6a3342a5ef4c6561aee5d34801459":[1,0,16,0,7],
 "structgs__hlod__budget_1_1OverlapSort.html":[0,0,23,2],
-"structgs__hlod__budget_1_1OverlapSort.html":[1,0,16,2],
-"structgs__hlod__budget_1_1OverlapSort.html#a4743a74b7165c78548cefa2c4beb0cc2":[0,0,23,2,1],
-"structgs__hlod__budget_1_1OverlapSort.html#a4743a74b7165c78548cefa2c4beb0cc2":[1,0,16,2,1],
-"structgs__hlod__budget_1_1OverlapSort.html#a9c02dc69b5fd9305d086c97480ed3d22":[0,0,23,2,0],
-"structgs__hlod__budget_1_1OverlapSort.html#a9c02dc69b5fd9305d086c97480ed3d22":[1,0,16,2,0],
-"structgs__hlod__budget_1_1OverlapSort.html#ad9952bf0b11fd1386d6e767c6d75e8e3":[0,0,23,2,2],
-"structgs__hlod__budget_1_1OverlapSort.html#ad9952bf0b11fd1386d6e767c6d75e8e3":[1,0,16,2,2]
+"structgs__hlod__budget_1_1OverlapSort.html":[1,0,16,2]
 };

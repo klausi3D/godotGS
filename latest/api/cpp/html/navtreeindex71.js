@@ -1,5 +1,11 @@
 var NAVTREEINDEX71 =
 {
+"structgs__light__view__cut_1_1Cascade.html#a338431c52943de7c1d6b6f0a572803f6":[0,0,37,0,0],
+"structgs__light__view__cut_1_1Cascade.html#a338431c52943de7c1d6b6f0a572803f6":[1,0,27,0,0],
+"structgs__light__view__cut_1_1Cascade.html#a634a3c15c07c5fe618eb19cb490898ce":[0,0,37,0,5],
+"structgs__light__view__cut_1_1Cascade.html#a634a3c15c07c5fe618eb19cb490898ce":[1,0,27,0,5],
+"structgs__light__view__cut_1_1Cascade.html#aa169b459ded2b94268316c94123bf672":[0,0,37,0,2],
+"structgs__light__view__cut_1_1Cascade.html#aa169b459ded2b94268316c94123bf672":[1,0,27,0,2],
 "structgs__light__view__cut_1_1Cascade.html#abade31d803feabe614580b0978078529":[0,0,37,0,4],
 "structgs__light__view__cut_1_1Cascade.html#abade31d803feabe614580b0978078529":[1,0,27,0,4],
 "structgs__light__view__cut_1_1Cascade.html#ad1f299af35a73bac60b3fd288329b7ea":[0,0,37,0,1],
@@ -243,11 +249,5 @@ var NAVTREEINDEX71 =
 "structgs__shadow__caster_1_1OffscreenPassStats.html#a6145f0f097f222a47c7366ae4ec79e51":[0,0,41,7,4],
 "structgs__shadow__caster_1_1OffscreenPassStats.html#a6145f0f097f222a47c7366ae4ec79e51":[1,0,29,7,4],
 "structgs__shadow__caster_1_1OffscreenPassStats.html#a881eecf7a4dafb56e6c8a1136d3b49aa":[0,0,41,7,0],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#a881eecf7a4dafb56e6c8a1136d3b49aa":[1,0,29,7,0],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#ae86191ab3713a1f6419735ceb13e9db6":[0,0,41,7,5],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#ae86191ab3713a1f6419735ceb13e9db6":[1,0,29,7,5],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#aef808b65be3e9306bae330787fb1ded8":[0,0,41,7,9],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#aef808b65be3e9306bae330787fb1ded8":[1,0,29,7,9],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#af85b861212fd929c4cbd42a150804e63":[0,0,41,7,7],
-"structgs__shadow__caster_1_1OffscreenPassStats.html#af85b861212fd929c4cbd42a150804e63":[1,0,29,7,7]
+"structgs__shadow__caster_1_1OffscreenPassStats.html#a881eecf7a4dafb56e6c8a1136d3b49aa":[1,0,29,7,0]
 };
