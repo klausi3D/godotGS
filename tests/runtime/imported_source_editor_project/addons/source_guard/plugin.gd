@@ -247,7 +247,7 @@ func _embedded_worlds() -> void:
 	await _wait(3)
 	_check(lost.call() == 1 and _questions == 0 and world.resource_path.contains("::"), "a headless editor does not ask, it reports the loss once")
 
-	Engine.set_meta("gs_ask_in_headless", true)
+	EditorInterface.get_base_control().set_meta("gs_ask_in_headless", true)
 	var by_script := PackedScene.new()
 	by_script.pack(scenes[1])
 	_check(ResourceSaver.save(by_script, "res://by_script.tscn") == OK and lost.call() == 1 and _questions == 0, "a script that saves a scene gets the message and no question")
@@ -282,7 +282,7 @@ func _embedded_worlds() -> void:
 	EditorInterface.save_scene()
 	await _wait(3)
 	_check(lost.call() == 0 and _questions == 1, "the next save neither asks nor reports")
-	Engine.remove_meta("gs_ask_in_headless")
+	EditorInterface.get_base_control().remove_meta("gs_ask_in_headless")
 	EditorInterface.open_scene_from_path("res://level.tscn")
 	await _wait(5)
 

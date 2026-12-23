@@ -69,7 +69,7 @@ bool ask_user(const String &p_text) {
 bool may_ask() {
 	if (DisplayServer::get_singleton()->get_name() != "headless") { return true; }
 #ifdef TESTS_ENABLED
-	return Engine::get_singleton()->has_meta("gs_ask_in_headless"); // for the editor scenario, which presses the buttons itself
+	return EditorInterface::get_singleton()->get_base_control()->has_meta("gs_ask_in_headless"); // for the editor scenario, which presses the buttons itself
 #else
 	return false;
 #endif
