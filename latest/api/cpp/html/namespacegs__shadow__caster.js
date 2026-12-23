@@ -58,5 +58,6 @@ var namespacegs__shadow__caster =
     [ "quantized_payload_supported", "namespacegs__shadow__caster.html#afbd8914eec9c21a68e26b6e1b16cdb55", null ],
     [ "refusal_reason", "namespacegs__shadow__caster.html#a4d6ba6859aae020258df49fee09a6ca7", null ],
     [ "retained_refusal_frame", "namespacegs__shadow__caster.html#ae1c38d414d99962c624a53134d31d611", null ],
-    [ "rows_frame_latched", "namespacegs__shadow__caster.html#a12f7968aa175b3cf0a31ef97cae6a2c5", null ]
+    [ "rows_frame_latched", "namespacegs__shadow__caster.html#a12f7968aa175b3cf0a31ef97cae6a2c5", null ],
+    [ "support_beyond_side", "namespacegs__shadow__caster.html#a9477537360d83f2ddc2b31d0bd0364d0", null ]
 ];

@@ -1,5 +1,6 @@
 var NAVTREEINDEX60 =
 {
+"structRenderSortingOrchestrator_1_1Dependencies.html#af09a825c03246c434f0fa5ac4c91576f":[1,0,243,0,5],
 "structRenderStreamingOrchestratorDependencies.html":[1,0,245],
 "structRenderStreamingOrchestratorDependencies.html#a1cc5dbdbd939df5dd415d48d167028bd":[1,0,245,1],
 "structRenderStreamingOrchestratorDependencies.html#a2a847bfd6270d14168966aa5f240db0b":[1,0,245,4],
@@ -248,6 +249,5 @@ var NAVTREEINDEX60 =
 "structStreamingChunkBakeRecord.html#a65636ed7ebc6e6102437abd8b1d4a357":[1,0,286,4],
 "structStreamingChunkBakeRecord.html#a94f84f328cd9dfee330c3c964f1d6b6b":[1,0,286,3],
 "structStreamingChunkBakeRecord.html#ab58cbca42c151f6587952465b6231031":[1,0,286,1],
-"structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html":[1,0,287,0],
-"structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html#a279cf6d52aad4b85991b69ef450c5b0f":[1,0,287,0,2]
+"structStreamingEvictionController_1_1NonPrimaryEvictionCandidate.html":[1,0,287,0]
 };

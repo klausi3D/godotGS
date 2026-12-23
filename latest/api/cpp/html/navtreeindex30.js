@@ -1,5 +1,6 @@
 var NAVTREEINDEX30 =
 {
+"render__instancing__orchestrator_8h_source.html":[2,0,0,0,12,75],
 "render__output__orchestrator_8cpp.html":[2,0,0,0,12,76],
 "render__output__orchestrator_8h.html":[2,0,0,0,12,77],
 "render__output__orchestrator_8h_source.html":[2,0,0,0,12,77],
@@ -248,6 +249,5 @@ var NAVTREEINDEX30 =
 "streaming__quantization_8cpp.html":[2,0,0,0,3,112],
 "streaming__quantization_8h.html":[2,0,0,0,3,113],
 "streaming__quantization_8h_source.html":[2,0,0,0,3,113],
-"streaming__queue__pressure__controller_8cpp.html":[2,0,0,0,3,114],
-"streaming__queue__pressure__controller_8h.html":[2,0,0,0,3,115]
+"streaming__queue__pressure__controller_8cpp.html":[2,0,0,0,3,114]
 };

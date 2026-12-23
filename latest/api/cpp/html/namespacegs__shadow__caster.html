@@ -162,6 +162,7 @@ Functions</h2></td></tr>
 <tr class="memitem:ac47dc1db35c8847dfc1c043040fb8ca7" id="r_ac47dc1db35c8847dfc1c043040fb8ca7"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac47dc1db35c8847dfc1c043040fb8ca7">pancake_depth</a> (float p_ndc_z)</td></tr>
 <tr class="memitem:aa753a4ab049fc0e80897f759c4ad9f47" id="r_aa753a4ab049fc0e80897f759c4ad9f47"><td class="memItemLeft" align="right" valign="top">float&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aa753a4ab049fc0e80897f759c4ad9f47">caster_fragment_depth</a> (float p_center, float p_plane_dz, float p_cap, bool p_pancake_pass)</td></tr>
 <tr class="memitem:a7259611851086d3fed95e68f968aa9d6" id="r_a7259611851086d3fed95e68f968aa9d6"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__caster_1_1FootprintEigen.html">FootprintEigen</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7259611851086d3fed95e68f968aa9d6">footprint_eigenvalues</a> (float p_a, float p_b, float p_c, float p_low_pass)</td></tr>
+<tr class="memitem:a9477537360d83f2ddc2b31d0bd0364d0" id="r_a9477537360d83f2ddc2b31d0bd0364d0"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9477537360d83f2ddc2b31d0bd0364d0">support_beyond_side</a> (float p_distance, const float p_plane[3], const float p_cov[6], float p_sigma_extent)</td></tr>
 <tr class="memitem:adf39fceec9aee97a82e768cacd58f41e" id="r_adf39fceec9aee97a82e768cacd58f41e"><td class="memItemLeft" align="right" valign="top"><a class="el" href="structgs__shadow__caster_1_1DepthGradient.html">DepthGradient</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#adf39fceec9aee97a82e768cacd58f41e">caster_depth_gradient</a> (float p_a, float p_b, float p_c, float p_low_pass, float p_cx, float p_cy)</td></tr>
 <tr class="memitem:ab750dcf4962b07274f9f467a3713133e" id="r_ab750dcf4962b07274f9f467a3713133e"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ab750dcf4962b07274f9f467a3713133e">offscreen_pass_out_of_reach</a> (bool p_offscreen_only, bool p_view_list, const <a class="el" href="structgs__shadow__caster_1_1PassPlan.html">PassPlan</a> &amp;p_plan)</td></tr>
 </table>
@@ -1027,6 +1028,45 @@ Functions</h2></td></tr>
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>p_synced_bundle</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a9477537360d83f2ddc2b31d0bd0364d0" name="a9477537360d83f2ddc2b31d0bd0364d0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9477537360d83f2ddc2b31d0bd0364d0">&#9670;&#160;</a></span>support_beyond_side()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool gs_shadow_caster::support_beyond_side </td>
+          <td>(</td>
+          <td class="paramtype">float</td>          <td class="paramname"><span class="paramname"><em>p_distance</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const float</td>          <td class="paramname"><span class="paramname"><em>p_plane</em></span>[3], </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const float</td>          <td class="paramname"><span class="paramname"><em>p_cov</em></span>[6], </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">float</td>          <td class="paramname"><span class="paramname"><em>p_sigma_extent</em></span>&#160;)</td>
         </tr>
       </table>
   </td>

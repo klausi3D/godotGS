@@ -1,5 +1,6 @@
 var NAVTREEINDEX56 =
 {
+"structHlodNodeStreamer_1_1Buffers.html#afadf3aa6c4074346f232715a0565a343":[1,0,160,1,1],
 "structHlodNodeStreamer_1_1Config.html":[1,0,160,0],
 "structHlodNodeStreamer_1_1Config.html#a00469221683e076ca9eb9c7ea31376bd":[1,0,160,0,1],
 "structHlodNodeStreamer_1_1Config.html#a04640933883519d636b204de9b829864":[1,0,160,0,5],
@@ -248,6 +249,5 @@ var NAVTREEINDEX56 =
 "structNodeResidency_1_1EditedLeaf.html#a186602a823dbc9e9f7c93b8b7606e1b6":[1,0,196,6,0],
 "structNodeResidency_1_1EditedLeaf.html#afdcea851e52698be0103e488e99fb657":[1,0,196,6,1],
 "structNodeResidency_1_1EvictionEvent.html":[1,0,196,5],
-"structNodeResidency_1_1EvictionEvent.html#ab774356ebbc066ac1c4741c25292ccc0":[1,0,196,5,0],
-"structNodeResidency_1_1EvictionEvent.html#ac98e404f4b2c3281a142adc7f337a54d":[1,0,196,5,1]
+"structNodeResidency_1_1EvictionEvent.html#ab774356ebbc066ac1c4741c25292ccc0":[1,0,196,5,0]
 };

@@ -1,5 +1,6 @@
 var NAVTREEINDEX55 =
 {
+"structGaussianStreamingTypes_1_1SchedulerState.html#a744781fe9942083e04fabb1e8746d582":[1,0,10,8,16],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a74eca47ec98be8e2ffbd15fd559ed45e":[0,0,14,8,37],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a74eca47ec98be8e2ffbd15fd559ed45e":[1,0,10,8,37],
 "structGaussianStreamingTypes_1_1SchedulerState.html#a75eeef522b7faf48a8827235c09e64c9":[0,0,14,8,48],
@@ -248,6 +249,5 @@ var NAVTREEINDEX55 =
 "structHlodNodeStreamer_1_1Buffers.html#a4067f22458f19b15205b7c83db3dff4c":[1,0,160,1,3],
 "structHlodNodeStreamer_1_1Buffers.html#a74d63b30142bdc2eafe391fe4b3c8ac4":[1,0,160,1,6],
 "structHlodNodeStreamer_1_1Buffers.html#ab801110ba8117726301fc220c350e28b":[1,0,160,1,0],
-"structHlodNodeStreamer_1_1Buffers.html#ac1687ce68996755e68576268d8af9225":[1,0,160,1,5],
-"structHlodNodeStreamer_1_1Buffers.html#afadf3aa6c4074346f232715a0565a343":[1,0,160,1,1]
+"structHlodNodeStreamer_1_1Buffers.html#ac1687ce68996755e68576268d8af9225":[1,0,160,1,5]
 };
