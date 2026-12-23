@@ -139,6 +139,17 @@ func _import(p_paths: Array, p_start: Callable) -> void:
 	await _wait(5)
 
 
+func _store(path: String, bytes: PackedByteArray) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_buffer(bytes)
+	file.close()
+
+
+func _write(path: String, bytes: PackedByteArray) -> void:
+	_store(path, bytes)
+	_bytes[path] = bytes
+
+
 # Saves the scene and compares every source file. `refused`: the paths whose change the user must be told about.
 func _save(what: String, refused: Array = []) -> void:
 	_errors.take()
@@ -149,9 +160,7 @@ func _save(what: String, refused: Array = []) -> void:
 		var now := _read(path)
 		_check(now == _bytes[path], "%s: %s is byte-identical after the scene save (%d bytes before, %d after)" % [what, FILES.get(path, path), _bytes[path].size(), now.size()])
 		if now != _bytes[path]: # Put it back, so that each step is judged on its own.
-			var file := FileAccess.open(path, FileAccess.WRITE)
-			file.store_buffer(_bytes[path])
-			file.close()
+			_store(path, _bytes[path])
 		var told := 0
 		for line in said:
 			if line.contains(REFUSAL) and line.contains(path):
@@ -262,6 +271,18 @@ func _run() -> void:
 	for path in worlds:
 		load(path).set_metadata({"changed_by": "a script again"})
 	await _save("after a script called a setter", worlds)
+
+	# A reimport that fails reloads nothing, so a change made before it is still there and still reported.
+	var broken := "res://plain_to_v4.gsplatworld"
+	var intact: PackedByteArray = _bytes[broken]
+	load(broken).metadata = {"changed_by": "a script before a failed reimport"}
+	_write(broken, "not a world".to_utf8_buffer())
+	await _import([broken], file_system.reimport_files.bind(PackedStringArray([broken])))
+	_check(load(broken).metadata.has("changed_by"), "a failed reimport leaves the loaded world as it was")
+	await _save("after a failed reimport", [broken])
+	_write(broken, intact)
+	await _import([broken], file_system.reimport_files.bind(PackedStringArray([broken])))
+	await _save("after the reimport works again")
 
 	for path in FILES:
 		var error := ResourceSaver.save(load(path), path)

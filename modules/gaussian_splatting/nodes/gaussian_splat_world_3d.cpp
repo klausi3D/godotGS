@@ -582,6 +582,20 @@ void GaussianSplatWorld3D::_set_world_resource_changed_connection(const Ref<Gaus
 }
 
 void GaussianSplatWorld3D::_on_world_resource_changed() {
+#ifdef TOOLS_ENABLED
+    // Object::set() marks a resource as edited, a call of set_metadata() or bake_hlod() does not. For an imported world the
+    // mark is what tells the user at the next scene save that the change cannot be saved (io/gaussian_import_source_guard.h).
+    // Only here, on the signal itself: _check_hlod_auto_tree_source() asks for the same resubmit every frame it needs one.
+    // Whoever emits `changed` without a change of the user takes the mark back: the editor plugin after a reload, and
+    // _register_shared_renderer() after it loaded a paged world into memory.
+    if (Engine::get_singleton()->is_editor_hint() && world.is_valid() && gs_import_source_guard::is_import_source(world->get_path())) {
+        world->set_edited(true);
+    }
+#endif
+    _queue_world_resource_resubmit();
+}
+
+void GaussianSplatWorld3D::_queue_world_resource_resubmit() {
     // DEFERRED AND COALESCED, deliberately. Three reasons, in order of weight:
     //
     // 1. Consecutive content writes in one frame (e.g. set_gaussian_data() then
@@ -628,15 +642,6 @@ void GaussianSplatWorld3D::_on_world_resource_changed() {
     // the coalescing latch when there is no queue to clear it later. A later
     // apply_world() captures the resource's current metadata. This callback can
     // run on a loader thread, so leave scene-tree inspection to the flush.
-#ifdef TOOLS_ENABLED
-    // Object::set() marks a resource as edited, a call of set_metadata() or bake_hlod() does not. For an imported world the
-    // mark is what tells the user at the next scene save that the change cannot be saved (io/gaussian_import_source_guard.h).
-    // A reload also ends here; the editor plugin takes the mark back after it.
-    if (Engine::get_singleton()->is_editor_hint() && !materializing_paged_world && world.is_valid() &&
-            gs_import_source_guard::is_import_source(world->get_path())) {
-        world->set_edited(true);
-    }
-#endif
     CallQueue *queue = MessageQueue::get_main_singleton();
     if (!queue) {
         return;
@@ -1082,7 +1087,7 @@ void GaussianSplatWorld3D::_check_hlod_auto_tree_source() {
     const Ref<GaussianData> data = world->get_gaussian_data();
     const bool unsupported = data.is_null() || data->has_modifications() || data->get_animation_state_machine().is_valid();
     if (unsupported || !gs_hlod_resident_auto_tree::applies(**world) || gs_hlod_resident_auto_tree::source_key(**world) != hlod_auto_tree_key) {
-        _on_world_resource_changed();
+        _queue_world_resource_resubmit();
     }
 }
 
@@ -1146,9 +1151,14 @@ void GaussianSplatWorld3D::_register_shared_renderer() {
             // MF-1 (ADR beyond-VRAM I-8): never beyond the explicit RAM budget. Over it the world stays paged and draws no
             // world splats here, with the reason; the HLOD route cannot serve this setup either, so no snapshot is taken.
             const uint64_t budget = gs::settings::get_hlod_paged_materialize_ram_budget_bytes(ps);
-            materializing_paged_world = true;
+#ifdef TOOLS_ENABLED
+            const bool edited_before = world->is_edited();
+#endif
             const Error materialize_error = world->materialize_paged_resident(budget, materialize_reason);
-            materializing_paged_world = false;
+#ifdef TOOLS_ENABLED
+            // Loading is no change of the user, but every node that shows this world just saw it as one.
+            if (!edited_before) { world->set_edited(false); }
+#endif
             if (materialize_error != OK) {
                 const bool over_budget = materialize_reason == "hlod_paged_materialize_over_ram_budget";
                 uint64_t peak = 0;

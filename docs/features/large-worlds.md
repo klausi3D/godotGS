@@ -58,7 +58,8 @@ its HLOD tree and writes a paged package instead of the streamable copy, so the 
 HLOD route. The default, **Streamable Copy**, is unchanged.
 
 A script can change an imported world while the editor shows it, but the change cannot be saved into the imported file: the
-scene save says so and leaves the file alone. Save a changed world that holds its splats in memory under a new name.
+scene save says so and leaves the file alone. `save_to_file()` writes a world with its splats in memory, or a streamed one, to
+a new file. A paged world cannot be written again; copy its `.gsplatworld` file.
 
 - The import metadata reads `output_format` `paged_v4` and `payload_mode` `paged_hlod`.
 - If anything fails (the bake, the package write, or the size limit below), the import fails

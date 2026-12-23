@@ -204,9 +204,21 @@ void GaussianEditorPlugin::_bind_methods() {
     // Bind methods if needed for signals
 }
 
+void GaussianEditorPlugin::_on_resources_reimporting(const PackedStringArray &p_paths) {
+    for (const String &path : p_paths) {
+        gs_import_source_guard::before_reimport(path);
+    }
+}
+
+void GaussianEditorPlugin::_on_resources_reimported(const PackedStringArray &p_paths) {
+    for (const String &path : p_paths) {
+        gs_import_source_guard::after_reimport(path);
+    }
+}
+
 void GaussianEditorPlugin::_on_resources_reloaded(const PackedStringArray &p_paths) {
     for (const String &path : p_paths) {
-        gs_import_source_guard::clear_reload_mark(path);
+        gs_import_source_guard::after_reload(path);
     }
 }
 
@@ -256,8 +268,9 @@ void GaussianEditorPlugin::_notification(int p_what) {
             }
 
             if (EditorFileSystem *file_system = EditorFileSystem::get_singleton()) {
-                // EditorNode connected to both signals in its constructor, so its reload has run when this is called.
-                file_system->connect("resources_reimported", callable_mp(this, &GaussianEditorPlugin::_on_resources_reloaded));
+                // EditorNode connected to these signals in its constructor, so its reload has run when the last two are called.
+                file_system->connect("resources_reimporting", callable_mp(this, &GaussianEditorPlugin::_on_resources_reimporting));
+                file_system->connect("resources_reimported", callable_mp(this, &GaussianEditorPlugin::_on_resources_reimported));
                 file_system->connect("resources_reload", callable_mp(this, &GaussianEditorPlugin::_on_resources_reloaded));
             }
 
@@ -266,7 +279,8 @@ void GaussianEditorPlugin::_notification(int p_what) {
         } break;
         case NOTIFICATION_EXIT_TREE: {
             if (EditorFileSystem *file_system = EditorFileSystem::get_singleton()) {
-                file_system->disconnect("resources_reimported", callable_mp(this, &GaussianEditorPlugin::_on_resources_reloaded));
+                file_system->disconnect("resources_reimporting", callable_mp(this, &GaussianEditorPlugin::_on_resources_reimporting));
+                file_system->disconnect("resources_reimported", callable_mp(this, &GaussianEditorPlugin::_on_resources_reimported));
                 file_system->disconnect("resources_reload", callable_mp(this, &GaussianEditorPlugin::_on_resources_reloaded));
             }
 

@@ -184,8 +184,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   while a scene showed it, the next scene save wrote the loaded world over the source file. A world imported as a paged V4
   package has no splats in memory, so an empty world of about 240 bytes replaced the source; a streamable import replaced it
   with its own baked copy. A reimported world no longer counts as changed. Saving a changed imported world, PLY or SPZ is
-  refused with a message and leaves the file as it is; save it under a new name instead. A script that builds a new world can
-  still write it over an existing file. `ResourceSaver.save()` of a paged world now fails instead of writing an empty file.
+  refused with a message that says how to keep the change, and leaves the file as it is. A script that builds a new world can
+  still write it over an existing file.
+- **`ResourceSaver.save()` no longer writes an empty world and reports success**. A `.tres` or `.res` of a
+  `GaussianSplatWorld` never held its splats. The save now fails with a message that names what works. The same holds for a
+  `.gsplatworld` of a paged world. Scenes and resources that refer to a world file are saved as before. A world that has no
+  file and is stored inside a scene still loses its splats; save it as a `.gsplatworld` file first.
 
 - A hidden `GaussianSplatWorld3D` (its own `visible`, or a hidden parent) was still drawn when visible splat nodes shared its renderer. On the HLOD route it now draws and casts nothing while hidden, and shows again without rebuilding its bundle. Render stats `hlod_world_hidden` and `hlod_world_hidden_frames` report it. While hidden, the world keeps its bundle, its atlas pages and its splat reserve in VRAM. A streamed world stops streaming, and staged edits wait until the world is shown again (#1719).
 - Splats vanished when the camera's view angle was below 28 degrees on either axis (zoom, scopes, narrow portrait windows). They are drawn now, and a perspective view that is refused for its focal length says so once (#1745).

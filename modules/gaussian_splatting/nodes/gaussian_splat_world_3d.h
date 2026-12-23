@@ -74,7 +74,6 @@ private:
     // MF-1: the last cause for which loading this paged world into memory was refused over the RAM budget and warned
     // about (one warning per cause, not one per resubmission). Main thread.
     String hlod_paged_materialize_refused_warned;
-    bool materializing_paged_world = false; // this node loads the world's payload itself: no change of the user
     // Bumped by every submission this node makes; the demotion callback is bound to the value of the submission that
     // carries it, so a request queued for an older submission (set_world()/apply_world() ran before it was delivered)
     // is dropped instead of demoting its replacement. Main thread.
@@ -168,6 +167,7 @@ private:
     // the queued entry to be honoured when the load completes at :894. See #1005.
     void _set_world_resource_changed_connection(const Ref<GaussianSplatWorld> &p_world, bool p_connect);
     void _on_world_resource_changed();
+    void _queue_world_resource_resubmit();
     void _flush_world_resource_resubmit();
     void _register_shared_renderer();
     // One-route PR-6: whether this submission is case C2b with nothing else keeping it off the HLOD route; and the world
