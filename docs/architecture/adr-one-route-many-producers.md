@@ -1020,15 +1020,45 @@ PR-2. PR-10 follows OD-4. PR-11 comes after PR-1, PR-2 and PR-6 to PR-10. Then P
 - **The world draws in every frame.** A bundle change builds its candidate next to the old bundle,
   and the old bundle is released only when the candidate can draw (c1).
   - A whole-tree candidate is complete when it is built. A streamed candidate starts with an empty
-    atlas. When the rebuild only adds objects, the candidate waits next to the old bundle over
+    atlas and is committed only with a resident root (**ready commit**, whatever the reason of the
+    rebuild: objects, `max_splats`, quantization, grading, budget). It waits next to the old bundle over
     several frames: its root is requested through the streamer's ordinary path and polled once per
-    frame, never waited for on the render thread. Meanwhile the old bundle draws (the added objects
-    are held out of the admitted set). The candidate is committed at the start of the first frame its
-    root is resident. The world is then coarser for the frames its finer nodes take to stream, never
-    absent. Any identity change cancels the waiting candidate; a wait that cannot finish ends after
-    600 frames with the commit as before c1.
-  - Other rebuilds (a changed world source, quantization or resources, a first build) are committed
-    as soon as they are built, and their streamed world loads in place as before c1 (c3/c4).
+    frame, never waited for on the render thread. Meanwhile the old bundle draws by the contract it was
+    accepted with: its capacity, layout, limits and grading, not the new settings (added objects are held
+    out of the admitted set). The candidate is committed at the start of the first frame its root is
+    resident. The world is then coarser for the frames its finer nodes take to stream, never absent. A
+    further change, an edit of the world included, replaces the waiting candidate. Otherwise it waits as
+    long as its root takes. A root that can never be read is counted and warned about once, and the old
+    bundle draws on: building again would read the same data.
+  - In an edited world the root is stale and never loaded. Its place takes the coarsest cut the views need:
+    the fresh nodes right below the stale ones that they see. A pool holds those of the whole world where
+    they fit; that is a wish, never a minimum.
+  - One function decides what becomes of the drawing bundle, `gs_hlod_budget::choose_pool`: a full pool, the
+    coarsest one, wait, or release first. The pool pricing and the check of a lowered `G` both ask it, and the
+    pricing releases the drawing bundle only when nothing else is left. Known limits:
+    - The check prices the layout of the drawing bundle. Quantization switched off in the same frame can pass it
+      and end in a wait, with the old bundle above `G`.
+    - When only `G` as a whole holds the coarsest cut and not the world's share of it, a release can be followed by
+      attempts that find no room, because they price by shares.
+    - A wait with no bytes left to retire has no end of its own. The change stays unapplied with one warning per
+      process, every frame prices it again, and the bundle may stay above `G`.
+    - In an edited world, a camera that turns to a part whose coarsest cut does not fit the bundle shows no world
+      while it looks there.
+  - An object instance that comes or goes meanwhile is taken into the old bundle's own tail. When that
+    bundle has no room for it, the new root is loaded in the frame of the change.
+  - Where no old bundle can draw (a first load, another world, a bundle released first), the root is
+    loaded in the frame of the commit, for at most about 50 ms (`HLOD_REPRICED_ROOT_MAX_USEC`). A root
+    that misses it is counted (`hlod_candidate_root_prime_failures`) and streams in.
+  - When the full new pool only fits after the old one is gone, the root alone goes next to the old
+    bundle, and the full pool follows when the old bytes have retired. If `G` was lowered under the
+    old bundle, that root may take up to 5 % of `G` on top of the bytes already held, one root at a time: while
+    released bytes still retire, the bundle that draws waits. No other change goes over `G`. A pool that got less than
+    its share because the one before it still stood grows as soon as a view lacks pages in it. A root that needs more is built after a release, and the world is absent for the
+    retire window (counted in `hlod_world_absent_frames`).
+  - A light view that already cast this frame's shadows binds the frame to the old bundle. The change
+    waits for the next frame, whose light view leaves the rows unlatched.
+  - A lowered `G` is accepted only if the root fits next to what the route keeps (its overlap storage
+    never shrinks). Otherwise it is refused with a key and the old `G` stays.
   - A beside build needs the old and the new bundle on the device at once, so the ledger prices both.
     When only the two together are refused and the new one alone fits, the old bundle is released
     and the rebuild retried without it, instead of refusing the objects for a double count.
@@ -1253,10 +1283,8 @@ no owner decision.
     path; the crash site is not located yet (no symbols in the optimized build). Owner #1674.
   - Shadow caster coverage is not measured by N-c3-4 (no light casts splat shadows in its scene);
     owner #1613.
-  - Release-first rebuilds still load their streamed world in place. This is a physical limit:
-    old + new do not fit.
-  - The 600-frame end of a candidate that cannot finish still commits as before c1. It is a last
-    resort, counted (`hlod_candidate_root_prime_failures`) and kept.
+  - Release-first rebuilds draw no world until the released bytes have retired. This is a physical
+    limit: not even the new root fits next to the old bundle (13.1).
 
 ### 13.5 Addendum: c4 as built (2026-12-10)
 
@@ -1388,7 +1416,7 @@ convert nor compare.
 | `RendererFrame` (`frame_counter`) | per completed render pass; stands still while a publication draws nothing | diagnostics only, never a wait |
 | `ServerFrame` | per compositor frame | which views share a frame. **Exception, stays:** a light view is retired after 8 server frames without use (`HLOD_LIGHT_VIEW_IDLE_FRAMES`) |
 | `DeviceFrame` | per device frame | when a freed resource is really gone. **Exception, stays:** a re-priced pool is refined once after the old bundle has been freed (`hlod_repriced_refine_frame`), because it waits for exactly that |
-| `WallTime` | always | measured durations. **Exception:** after a re-pricing the root is loaded synchronously for at most about 50 ms (`HLOD_REPRICED_ROOT_MAX_USEC`). PR 1.7 decides whether the floor makes it unnecessary |
+| `WallTime` | always | measured durations. **Exception:** where no accepted bundle can draw, the root is loaded synchronously for at most about 50 ms (`HLOD_REPRICED_ROOT_MAX_USEC`, 13.1). The floor can make it unnecessary |
 
 The streamer keeps a sixth counter of its own, the *streamer tick*. It advances once per `HlodNodeStreamer::begin_frame()`:
 per prepared main view, or per root poll. It drives page retirement, read retries and owner expiry, and keeps that meaning.
@@ -1428,9 +1456,9 @@ in an attempt with a render target: without one it would release the kept bundle
 **Known gap until PR 1.3:** with two views of different size, the size in the brake latch's key alternates. Each change looks
 like a new situation, so the backoff does not take hold.
 
-**Ready commit (PR 1.7).** A candidate commits only with a resident root. A timeout drops the candidate, counts it and backs
-off. Today a candidate also commits after 600 polled frames without a root (`HLOD_PENDING_CANDIDATE_MAX_FRAMES`); that stays
-until PR 1.7, because dropping it without a floor would leave no world.
+**Ready commit (built, 13.1).** A candidate commits only with a resident root. There is no timeout: the
+accepted bundle draws on, so this needs no floor. **Open:** a candidate that cannot be
+built at all (an allocation or sort failure) still releases the accepted bundle and brakes (decision 8).
 
 **Device guard (PR 1.3).** Checked before **every** allocation, mandatory grid and scratch included, against a value read in
 the same frame: `RD(MEMORY_BUFFERS + MEMORY_TEXTURES) + wanted <= 0.60 x heap`. A refused mandatory allocation is a ladder

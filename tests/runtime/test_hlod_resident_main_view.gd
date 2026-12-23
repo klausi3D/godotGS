@@ -4309,7 +4309,7 @@ func _run_resident_refusal_proof() -> bool:
 # and every later frame latched the same stale contract again, so the route never recovered. The gate: after the change
 # no frame refuses the route, the shadow rows refused the latch at least once (the change was pending at the latch), the
 # bundle is rebuilt and the route draws and casts again. The forcing control (GODOTGS_TEST_SHADOW_LATCH_BEFORE_COMMIT=1,
-# the pre-fix order) must then refuse the route on the same trigger, or the gate proved nothing; it names the site.
+# the pre-fix order) must then never take the change over, while the accepted bundle draws and casts on.
 const SL_TIMEOUT_MSEC := 90_000
 const SL_REFUSAL := "hlod_shadow_rows_contract_changed_within_frame"
 const SL_ENV := "GODOTGS_TEST_SHADOW_LATCH_BEFORE_COMMIT"
@@ -4419,26 +4419,31 @@ func _run_shadow_latch_commit_proof_body() -> bool:
 	if not _check(int(after["hlod_shadow_rows_commit_pending_refusals"]) > int(before["hlod_shadow_rows_commit_pending_refusals"]),
 			"shadow latch gate: the rows never refused a latch over the pending rebuild, so the trigger did not reach the latch (%s)" % summary["gate"]):
 		return false
-	# Forcing control: the pre-fix order on the same trigger must refuse the route, at the named publication site.
+	# Forcing control: the pre-fix order on the same trigger latches over the pending rebuild in every frame. The accepted bundle
+	# draws and casts on (it was a refused route before), but the change is never taken over: what the gate above waits for.
 	OS.set_environment(SL_ENV, "1")
 	var control_before := after
 	renderer.test_set_hlod_grading(ClassDB.instantiate("ColorGradingResource"))
-	var refused := {}
-	while refused.is_empty():
+	var cst := {}
+	var not_casting := 0
+	for i in range(30):
 		await RenderingServer.frame_post_draw
-		if not _check(Time.get_ticks_msec() < deadline, "shadow latch control: the pre-fix order never refused the route; the gate is not evidence"):
+		if not _check(Time.get_ticks_msec() < deadline, "shadow latch control: deadline"):
 			return false
-		var cst := _sl_stats(renderer, "shadow latch control")
+		cst = _sl_stats(renderer, "shadow latch control")
 		if cst.is_empty():
 			return false
-		if str(cst["hlod_reason"]) == SL_REFUSAL:
-			refused = cst
-	summary["control"] = {"site": refused["hlod_shadow_rows_contract_refusal_site"],
-			"contract_refusals": [control_before["hlod_shadow_rows_contract_refusals"], refused["hlod_shadow_rows_contract_refusals"]]}
-	if not _check(str(refused["hlod_shadow_rows_contract_refusal_site"]).begins_with("try_publish_rebuild:") and int(refused["hlod_shadow_rows_contract_refusals"]) > int(control_before["hlod_shadow_rows_contract_refusals"]),
-			"shadow latch control: the refusal did not name its publication site and pending change (%s)" % summary["control"]):
+		not_casting += 0 if _sl_casting(cst) else 1
+	summary["control"] = {"not_casting": not_casting, "builds": [control_before["hlod_bundle_builds"], cst["hlod_bundle_builds"]],
+			"commit_pending_refusals": [control_before["hlod_shadow_rows_commit_pending_refusals"], cst["hlod_shadow_rows_commit_pending_refusals"]],
+			"contract_refusals": [control_before["hlod_shadow_rows_contract_refusals"], cst["hlod_shadow_rows_contract_refusals"]]}
+	if not _check(int(cst["hlod_bundle_builds"]) == int(control_before["hlod_bundle_builds"]) and int(cst["hlod_shadow_rows_commit_pending_refusals"]) == int(control_before["hlod_shadow_rows_commit_pending_refusals"]),
+			"shadow latch control: the pre-fix order took the change over; the gate is not evidence (%s)" % summary["control"]):
 		return false
-	# Back to the fixed order: the route recovers from the refused state the control left it in.
+	if not _check(not_casting == 0 and int(cst["hlod_shadow_rows_contract_refusals"]) == int(control_before["hlod_shadow_rows_contract_refusals"]),
+			"shadow latch control: the accepted bundle did not draw and cast on while the change waited (%s)" % summary["control"]):
+		return false
+	# Back to the fixed order: the change that waited is taken over.
 	OS.unset_environment(SL_ENV)
 	var recovered := await _sl_recover(renderer, int(control_before["hlod_bundle_builds"]), deadline, "shadow latch recovery")
 	if recovered.is_empty():
