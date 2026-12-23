@@ -222,8 +222,11 @@ func switch_level(old: GaussianSplatWorld3D, new: GaussianSplatWorld3D) -> void:
 - The hidden level gives back its GPU memory and its streaming state. It keeps its resource, region overrides and changes made
   with `GaussianData.commit_runtime_changes()`, and it starts streaming again when it is shown.
 - If only the drawn level is hidden and no other one is visible, everything stays loaded, and showing it again costs nothing.
-- If both are visible, the first one is drawn, and a warning names both.
-- A level that is shown again within half a second after it was hidden must stay visible for half a second before it takes over.
+- If both are visible, the one that holds the place stays, and a warning names both. That is the one that was drawn last, not
+  the first one in the scene.
+- **Hiding the drawn level gives its place away if another visible one waits**, even if you hide it for a single frame. Showing
+  it again does not take the place back; it waits then.
+- A level that was drawn before and is shown again within half a second after it was hidden must stay visible for half a second before it takes over.
   So two levels shown in turns in every frame do not rebuild their GPU data in every frame: one of them stays, and the frames of
   the other one have no splat world.
 - `prepare_ray_query_region()` prepares the drawn world only. Rays do not hit hidden worlds.

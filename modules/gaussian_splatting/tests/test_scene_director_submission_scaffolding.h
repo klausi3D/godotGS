@@ -2882,6 +2882,9 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 	}
 }
 
+static int stage1a_world_turns = 0;
+static void stage1a_count_world_turn() { ++stage1a_world_turns; }
+
 // A hidden world makes way for a visible one, unless the renderer holds runtime edits of it that nobody else has.
 TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][RequiresGPU] A hidden world with edits in the renderer keeps its place") {
 	GaussianSplatSceneDirector *director = GaussianSplatSceneDirector::get_singleton();
@@ -2907,10 +2910,19 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 		submissions[i].static_chunks.push_back(stage1a_make_submission_test_chunk(0));
 	}
 	CHECK(director->submit_world_submission(submissions[0]));
+	const auto next_frames = [&]() {
+		for (int i = 0; i < 2; ++i) {
+			tree->process(0.0);
+			MessageQueue::get_singleton()->flush();
+		}
+	};
+	stage1a_world_turns = 0;
+	submissions[1].slot_free_callback = callable_mp_static(&stage1a_count_world_turn);
 	Ref<GaussianSplatHlodRuntimeData> edit;
 	edit.instantiate();
 	edit->edit_revision = 1;
 	renderer->get_resource_state().hlod_committed_edit = edit;
+	renderer->publish_unsaved_hlod_edits(); // As every frame does.
 	CHECK(renderer->has_unsaved_hlod_edits());
 	director->set_world_submission_visible(submissions[0].owner_id, false);
 	CHECK_FALSE(director->submit_world_submission(submissions[1]));
@@ -2918,12 +2930,22 @@ TEST_CASE("[GaussianSplatting][SceneDirector][WorldSubmission][SceneTree][Requir
 	CHECK((director->get_world_submission_for_scenario(world->get_scenario(), &drawn) && drawn.owner_id == submissions[0].owner_id));
 	CHECK_MESSAGE(renderer->get_resource_state().hlod_committed_edit == edit, "the edit is lost");
 	CHECK(director->is_world_waiting(submissions[1].owner_id));
+	next_frames();
+	CHECK(stage1a_world_turns == 0);
 
 	renderer->get_resource_state().hlod_committed_edit.unref();
+	renderer->publish_unsaved_hlod_edits();
+	next_frames();
+	CHECK_MESSAGE(stage1a_world_turns > 0, "the edits ended, and nobody asked the waiting world");
 	CHECK(director->submit_world_submission(submissions[1]));
 	CHECK((director->get_world_submission_for_scenario(world->get_scenario(), &drawn) && drawn.owner_id == submissions[1].owner_id));
 	CHECK(renderer->snapshot_world_submission_runtime_state().gaussian_data == submissions[1].gaussian_data);
 	CHECK(director->is_world_waiting(submissions[0].owner_id));
+	// An edit goes with its contract, without a frame in between.
+	renderer->get_resource_state().hlod_committed_edit = edit;
+	renderer->publish_unsaved_hlod_edits();
+	renderer->clear_world_submission_contract();
+	CHECK_FALSE(renderer->has_unsaved_hlod_edits());
 
 	for (int i = 0; i < 2; ++i) {
 		director->release_world_submission(submissions[i].owner_id);

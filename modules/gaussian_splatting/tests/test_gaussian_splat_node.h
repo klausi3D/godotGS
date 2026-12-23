@@ -5929,7 +5929,7 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] two splat worlds shown in turns 
     if (!turns.root) { FAIL("SceneTree root window required"); return; }
     GaussianSplatWorld3D *worlds[2] = { turns.add(1), turns.add(2) };
     turns.frames();
-    const uint64_t start = OS::get_singleton()->get_ticks_msec();
+    uint64_t last = OS::get_singleton()->get_ticks_msec(), longest_frame = 0;
     int changes = 0, drawn = 0;
     for (int i = 0; i < 40; ++i) {
         worlds[i % 2]->hide();
@@ -5938,10 +5938,12 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] two splat worlds shown in turns 
         const int now = GsWorldTurns::drawn(worlds[0]) ? 0 : 1;
         changes += now != drawn ? 1 : 0;
         drawn = now;
+        const uint64_t msec = OS::get_singleton()->get_ticks_msec();
+        longest_frame = MAX(longest_frame, msec - last);
+        last = msec;
     }
-    if (OS::get_singleton()->get_ticks_msec() - start < 500) { // Otherwise the machine was too slow to flicker.
-        CHECK_MESSAGE(changes == 1, "changes in 40 frames: ", changes);
-    }
+    CHECK_MESSAGE(changes == 1, "changes in 40 frames: ", changes, "; the longest frame took ", longest_frame,
+            " ms, and a world hidden for 500 ms does not flicker");
     // The one that stays visible is drawn in the end.
     worlds[drawn]->hide();
     worlds[1 - drawn]->show();
@@ -5950,6 +5952,24 @@ TEST_CASE("[GaussianSplatting][Node][SceneTree] two splat worlds shown in turns 
     OS::get_singleton()->delay_usec(520000);
     turns.frames(3);
     CHECK(GsWorldTurns::drawn(worlds[1 - drawn]));
+}
+
+TEST_CASE("[GaussianSplatting][Node][SceneTree] a splat world that was never drawn takes over at once, however often it was hidden") {
+    GsWorldTurns turns;
+    if (!turns.root) { FAIL("SceneTree root window required"); return; }
+    // All levels are in the scene. The start-up code hides them and shows one.
+    GaussianSplatWorld3D *levels[3] = { turns.add(1), turns.add(2), turns.add(3) };
+    for (GaussianSplatWorld3D *level : levels) { level->hide(); }
+    levels[1]->show();
+    turns.frames();
+    CHECK(GsWorldTurns::drawn(levels[1]));
+    // Loaded ahead, and hidden only after it was added.
+    GaussianSplatWorld3D *next = turns.add(4);
+    next->hide();
+    next->show();
+    levels[1]->hide();
+    turns.frames();
+    CHECK(GsWorldTurns::drawn(next));
 }
 
 TEST_CASE("[GaussianSplatting][Node][SceneTree] a splat world that meets a busy renderer is asked again") {

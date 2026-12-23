@@ -1024,6 +1024,7 @@ bool GaussianSplatSceneDirector::_keeps_renderer_edits_locked(SharedWorld &p_wor
 	if (!p_world.renderer_owner.is_valid() || !p_world.renderer_owner.ptr()->has_unsaved_hlod_edits()) {
 		return false;
 	}
+	_ask_held_worlds_next_frame(); // Nobody tells when the edits end.
 	WorldSubmissionRecord &record = p_world.submission_store.mutable_record();
 	if (!record.warned_keeps_edits) {
 		record.warned_keeps_edits = true;
@@ -1049,7 +1050,7 @@ void GaussianSplatSceneDirector::_on_held_world_frame() {
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
 	LocalVector<RID> scenarios;
 	for (const WaitingWorld &waiting : waiting_worlds) {
-		if (waiting.visible && waiting.hold_until_msec != 0 && scenarios.find(waiting.scenario) < 0) {
+		if (waiting.visible && scenarios.find(waiting.scenario) < 0) {
 			scenarios.push_back(waiting.scenario);
 		}
 	}
@@ -2323,7 +2324,7 @@ void GaussianSplatSceneDirector::set_world_submission_visible(ObjectID p_owner_i
 		}
 		waiting.visible = p_visible;
 		if (!p_visible) {
-			waiting.hidden_msec = now;
+			if (waiting.hidden_msec != 0) { waiting.hidden_msec = now; } // A world that never had the place cannot flicker.
 			break;
 		}
 		waiting.hold_until_msec = waiting.hidden_msec != 0 && now - waiting.hidden_msec < WORLD_HOLD_MSEC ? now + WORLD_HOLD_MSEC : 0;

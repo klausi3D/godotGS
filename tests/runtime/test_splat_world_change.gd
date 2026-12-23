@@ -280,6 +280,56 @@ func _first_comes_back(label: String, old: GaussianSplatWorld3D) -> bool:
 	return true
 
 
+# Levels that were never drawn do not flicker, however often they were hidden: they take over at once. First all levels are in
+# the scene and the start-up code hides them and shows one. Then the next one is added, hidden, and shown again.
+func _run_startup() -> bool:
+	var suffix := ", paged" if _paged else ""
+	var levels: Array[GaussianSplatWorld3D] = []
+	for i in range(2):
+		levels.append(_world())
+		if levels[i] == null:
+			return false
+		_stage.add_child(levels[i])
+	if not await _shown("", levels[0]):
+		return false
+	var builds := _bundle_builds(levels[0])
+	for level in levels:
+		level.hide()
+	levels[1].show()
+	if not await _takes_over("all levels hidden, then one shown" + suffix, levels[1], builds):
+		return false
+	var next := _world()
+	if next == null:
+		return false
+	builds = _bundle_builds(levels[1])
+	_stage.add_child(next)
+	next.hide()
+	next.show()
+	levels[1].hide()
+	if not await _takes_over("added, hidden and shown, then the old one hidden" + suffix, next, builds):
+		return false
+	for level in levels + [next]:
+		level.queue_free()
+	for i in range(4):
+		await RenderingServer.frame_post_draw
+	return _check(_seen(get_root()) == -1, "start%s: a freed world is still in the image" % suffix)
+
+
+func _bundle_builds(node: GaussianSplatWorld3D) -> int:
+	return int(node.get_renderer().get_render_stats().get("hlod_bundle_builds", -1))
+
+
+# It has the place at the end of this frame: the next frames build its GPU data. While a world is held for flickering, nothing
+# is built. How long its first splats take to load is another matter.
+func _takes_over(label: String, node: GaussianSplatWorld3D, builds: int) -> bool:
+	for i in range(3):
+		await RenderingServer.frame_post_draw
+	var after := _bundle_builds(node)
+	if not _check(builds > 0 and after > builds, "%s: it waits although no visible world is drawn, builds %d and %d" % [label, builds, after]):
+		return false
+	return await _shown(label, node)
+
+
 # The next level is loaded hidden. Then only the visibility changes: there, back, and in the end in every frame.
 func _run_switching() -> bool:
 	var suffix := ", paged" if _paged else ""
@@ -494,6 +544,8 @@ func _run() -> void:
 		for label in cases:
 			if not await _run_case(label + (", paged" if paged else ""), cases[label]):
 				return
+		if not await _run_startup():
+			return
 		if not await _run_switching():
 			return
 		if paged and not (await _run_full_level(false) and await _run_full_level(true)):

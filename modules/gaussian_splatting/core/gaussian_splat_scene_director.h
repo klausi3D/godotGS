@@ -771,7 +771,7 @@ private:
 		ObjectID owner_id;
 		Callable slot_free_callback;
 		bool visible = true;
-		uint64_t hidden_msec = 0; // When it was last hidden, 0 for never.
+		uint64_t hidden_msec = 0; // When it was last hidden, 0 if it never had the place.
 		uint64_t hold_until_msec = 0; // Shown again right after it was hidden: until then it takes no place from a hidden world.
 	};
 	// Showing two worlds in turns every few frames must not build their GPU data every time: a world that comes back within
@@ -788,7 +788,9 @@ private:
 	// A hidden world with runtime edits that only the renderer has keeps its place: it would lose them.
 	bool _keeps_renderer_edits_locked(SharedWorld &p_world, ObjectID p_next);
 	void _make_way_for_visible_world(const WorldSubmission &p_submission);
-	void _ask_held_worlds_next_frame(); // Every frame until nobody is held; in real time, also while the game is paused.
+	// Every frame while a visible world waits for a hidden one: for the end of its hold, in real time and also while the game is
+	// paused, or for the end of the edits.
+	void _ask_held_worlds_next_frame();
 	void _on_held_world_frame();
 	void _wait_for_world_slot_locked(const WorldSubmission &p_submission);
 	RID _stop_waiting_locked(ObjectID p_owner_id); // The scenario it waited for, or an invalid RID.
