@@ -1,7 +1,6 @@
 #include "gs_embedded_splats.h"
 
 #include "../core/gaussian_data.h"
-#include "../core/gaussian_splat_asset.h"
 #include "../core/gaussian_splat_world.h"
 
 #include "core/io/image.h"
@@ -86,35 +85,26 @@ struct Walker {
 		}
 	}
 
-	void add(const Ref<Resource> &p_holder, uint64_t p_splats) {
-		if (p_splats > 0) { found.places.push_back({ p_holder, where(), p_splats }); }
-	}
-
 	void visit_resource(const Ref<Resource> &p_resource, int p_depth, bool p_main) {
 		if (p_resource.is_null() || (!p_main && !bundle && !p_resource->is_built_in()) ||
 				bool(p_resource->get_meta(SNAME("_skip_save_"), false)) || !enter(p_resource, p_resource.ptr(), 1, p_depth)) {
 			return;
 		}
-		if (const GaussianSplatWorld *world = Object::cast_to<GaussianSplatWorld>(*p_resource)) {
-			add(p_resource, world->get_splat_count());
+		const GaussianSplatWorld *world = Object::cast_to<GaussianSplatWorld>(*p_resource);
+		const GaussianData *data = Object::cast_to<GaussianData>(*p_resource);
+		const uint64_t splats = world ? uint64_t(world->get_splat_count()) : data ? uint64_t(data->get_count()) : 0u;
+		if (splats > 0) {
+			found.places.push_back({ p_resource, where(), splats });
 			return;
 		}
-		if (const GaussianData *data = Object::cast_to<GaussianData>(*p_resource)) {
-			add(p_resource, data->get_count());
-			return;
-		}
-		if (Object::cast_to<GaussianSplatAsset>(*p_resource) || Object::cast_to<Script>(*p_resource)) {
-			return;
-		}
-		if (const PackedScene *scene = Object::cast_to<PackedScene>(*p_resource)) {
-			visit_scene(scene->get_state(), p_depth, p_main);
-			return;
-		}
+		if (Object::cast_to<Script>(*p_resource)) { return; }
+		const PackedScene *scene = Object::cast_to<PackedScene>(*p_resource);
+		if (scene) { visit_scene(scene->get_state(), p_depth, p_main); } // Its own metadata follows below.
 		// The payload getters of these copy or read back whole buffers. Of the payload only the materials of a mesh can hold more.
 		if (const ArrayMesh *mesh = Object::cast_to<ArrayMesh>(*p_resource)) {
 			for (int surface = 0; surface < mesh->get_surface_count(); ++surface) { visit_resource(mesh->surface_get_material(surface), p_depth + 1, false); }
 		}
-		const bool payload = Object::cast_to<Image>(*p_resource) || Object::cast_to<Texture>(*p_resource) || Object::cast_to<Mesh>(*p_resource);
+		const bool payload = scene || Object::cast_to<Image>(*p_resource) || Object::cast_to<Texture>(*p_resource) || Object::cast_to<Mesh>(*p_resource);
 		List<PropertyInfo> properties;
 		p_resource->get_property_list(&properties);
 		for (const PropertyInfo &property : properties) {
@@ -155,6 +145,7 @@ struct Walker {
 			}
 			visit(p_state->get_connection_binds(connection), p_depth + 1);
 		}
+		if (p_main) { main_scene.unref(); }
 	}
 };
 

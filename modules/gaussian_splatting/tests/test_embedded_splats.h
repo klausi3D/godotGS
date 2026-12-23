@@ -176,6 +176,38 @@ TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: resources inside textur
 	}
 }
 
+TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: what an asset, an empty world and a scene hold besides their own data is searched") {
+	const auto where = [](const Ref<Resource> &p_resource) {
+		const gs_embedded_splats::Search search = gs_embedded_splats::find(p_resource);
+		return search.places.size() == 1 && search.places[0].splats == 8u ? search.places[0].where : vformat("%d places", search.places.size());
+	};
+	const Ref<GaussianSplatWorld> world = ImportedWorld::build(0.0f);
+	Dictionary with_world;
+	with_world["world"] = world;
+	Ref<GaussianSplatAsset> asset;
+	asset.instantiate();
+	asset->set_import_metadata(with_world);
+	CHECK(where(asset) == String("property 'import/metadata'"));
+	asset->set_import_metadata(Dictionary());
+	asset->set_meta("world", world);
+	CHECK(where(asset) == String("property 'metadata/world'"));
+	Ref<GaussianSplatWorld> empty_world;
+	empty_world.instantiate();
+	empty_world->set_metadata(with_world);
+	CHECK(where(empty_world) == String("property 'metadata'"));
+	Ref<GaussianData> empty_data;
+	empty_data.instantiate();
+	empty_data->set_meta("world", world);
+	CHECK(where(empty_data) == String("property 'metadata/world'"));
+	Node3D *root = root_named("Level");
+	Ref<PackedScene> scene;
+	scene.instantiate();
+	CHECK(scene->pack(root) == OK);
+	memdelete(root);
+	scene->set_meta("world", world);
+	CHECK(where(scene) == String("property 'metadata/world'"));
+}
+
 TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: values that a getter builds for the call are all searched") {
 	// The arguments of each connection and the keys of each track are new arrays or dictionaries. Freed between two calls, the
 	// second one may get the address of the first, and an address alone does not tell them apart.
