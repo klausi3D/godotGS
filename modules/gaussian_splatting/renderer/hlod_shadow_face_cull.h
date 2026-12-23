@@ -25,8 +25,9 @@
 // light); the near plane is never used (directional casters in front of it are pancaked, not clipped). Perspective views
 // linearise the footprint at the splat centre, which grows without bound as clip.w -> 0, so a perspective side test needs
 // w > 0 over the whole box and widens its bound by that footprint at the box's smallest w (View::box_outside). That is
-// wider than necessary: the shader rejects a splat whose support does not reach the view before it linearises
-// (gs_shadow_caster::support_beyond_side), so a splat beside the light no longer covers a neighbouring face. The CPU sweep in
+// wider than necessary for most splats: the shader rejects one whose support does not reach the view before it linearises
+// (gs_shadow_caster::support_beyond_side). One that does reach the view is still linearised, so a splat that is large
+// against its distance from the light still covers too much of a neighbouring face, and the bound must stay. The CPU sweep in
 // tests/test_hlod_shadow_face_cull.cpp mirrors the shader's keep test against these rules.
 
 #include "gaussian_gpu_layout.h"

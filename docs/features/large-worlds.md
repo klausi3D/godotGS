@@ -232,8 +232,8 @@ splatted scans would get holes or vanish.
   reports its reason; there is no fallback copy.
 - **Transforms:** a world is placed only by a rigid transform with a positive uniform scale.
   Non-uniform scale, shear and reflections are refused (`hlod_world_transform_unsupported`).
-- **Shadows:** splats cast shadows only for directional lights. Spot and omni lights are
-  refused. Splats still receive shadows from meshes.
+- **Shadows:** splats cast shadows into directional, spot and omni lights and receive them. The limits are in
+  [Known Public Alpha Limitations](../development/known-public-alpha-limitations.md).
 - **XR and other multiview viewports** are refused: no splats are drawn there.
 - **Painterly** is refused everywhere; see
   [Known Public Alpha Limitations](../development/known-public-alpha-limitations.md).
