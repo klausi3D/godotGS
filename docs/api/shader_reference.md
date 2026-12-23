@@ -1,6 +1,6 @@
 # Shader Reference
 
-Coverage summary: `203` documented functions, `43` undocumented functions, `86` documented uniform fields, `104` undocumented uniform fields.
+Coverage summary: `204` documented functions, `43` undocumented functions, `86` documented uniform fields, `104` undocumented uniform fields.
 
 Undocumented entries are omitted by default. Use `--include-undocumented` to list them.
 
@@ -167,6 +167,10 @@ Undocumented entries are omitted by default. Use `--include-undocumented` to lis
     <tr>
       <td><pre><code>gs_caster_perspective_gradient(vec3 row, vec3 w_row, float ndc, float clip_w)</code></pre></td>
       <td>Quotient rule for one row of clip.xyz / clip.w. Kept scalar/vector-only so the host shader evaluator tests the actual GPU expression against finite differences; directional views never enter this branch.</td>
+    </tr>
+    <tr>
+      <td><pre><code>gs_caster_beyond_side(float distance_at_center, vec3 plane, mat3 cov3, float sigma_extent)</code></pre></td>
+      <td>Whether the splat lies wholly beyond one side plane of a perspective view, that is, whether bound * clip.w - side is negative everywhere on its support ellipsoid (the points within sigma_extent). plane is the gradient of that affine form. Mirrors gs_shadow_caster::support_beyond_side (renderer/hlod_shadow_caster_plan.h).</td>
     </tr>
     <tr>
       <td><pre><code>gs_caster_camera_offset(uint row, vec3 drawn_offset, vec3 translation, vec3 frame_camera)</code></pre></td>

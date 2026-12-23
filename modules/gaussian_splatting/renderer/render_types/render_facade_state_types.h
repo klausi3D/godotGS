@@ -644,6 +644,9 @@ struct ResourceState {
     // (gs_hlod_bundle::world_demand_overlap_records; 0: none), the bundle build it belongs to, and how often the route
     // grew the storage for it (cumulative). Consumed at the next frame's safe point. Render thread only.
     uint32_t hlod_world_overlap_demand_records = 0;
+    // The storage a complete cut would like instead: its whole record limit and the objects. 0: none. UINT32_MAX: the
+    // demand above is of a view without a complete cut, and mandatory. Same build.
+    uint32_t hlod_world_overlap_wish_records = 0;
     uint64_t hlod_world_overlap_demand_build = 0;
     uint64_t hlod_world_overlap_growths = 0;
     // Codex F3: overlap growths (world demand or objects' estimate) that were attempted and refused by the allocator

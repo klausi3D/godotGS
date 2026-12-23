@@ -129,6 +129,13 @@ mat3 gs_caster_quat_to_matrix(vec4 q) {
             2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y));
 }
 
+// Whether the splat lies wholly beyond one side plane of a perspective view, that is, whether bound * clip.w - side is
+// negative everywhere on its support ellipsoid (the points within sigma_extent). plane is the gradient of that affine
+// form. Mirrors gs_shadow_caster::support_beyond_side (renderer/hlod_shadow_caster_plan.h).
+bool gs_caster_beyond_side(float distance_at_center, vec3 plane, mat3 cov3, float sigma_extent) {
+    return distance_at_center + sigma_extent * sqrt(max(dot(plane, cov3 * plane), 0.0)) < 0.0;
+}
+
 void gs_caster_reject() {
     // Outside the clip volume and zero-area: every vertex of the quad lands here.
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -304,6 +311,25 @@ void main() {
     mat3 r = gs_caster_quat_to_matrix(rotation * inversesqrt(quat_length_sq));
     mat3 rs = mat3(r[0] * scale.x, r[1] * scale.y, r[2] * scale.z);
     mat3 cov3 = rs * transpose(rs);
+    // Exactly the support where alpha >= threshold: opacity * exp(-r^2/2) >= t  <=>  r <= sqrt(2 ln(opacity / t)).
+    float sigma_extent = sqrt(max(2.0 * log(opacity / threshold), 0.0));
+    if (perspective) {
+        // The footprint below is linearised at the splat's centre and divides by clip.w. For a splat beside the lamp, at
+        // clip.w near 0, it grows without bound: the object in front of one cube face shadowed large parts of the four
+        // neighbouring faces. So a splat first has to reach the view at all, which needs no division. The bound leaves
+        // room for the low-pass dilation (at most 1.3 texels).
+        vec3 plane_x = vec3(params.light_from_frame[0][0], params.light_from_frame[1][0], params.light_from_frame[2][0]);
+        vec3 plane_y = vec3(params.light_from_frame[0][1], params.light_from_frame[1][1], params.light_from_frame[2][1]);
+        vec3 plane_w = vec3(params.light_from_frame[0][3], params.light_from_frame[1][3], params.light_from_frame[2][3]);
+        vec2 bound = vec2(1.0) + 2.6 / params.viewport.xy;
+        if (gs_caster_beyond_side(bound.x * clip.w - clip.x, bound.x * plane_w - plane_x, cov3, sigma_extent) ||
+                gs_caster_beyond_side(bound.x * clip.w + clip.x, bound.x * plane_w + plane_x, cov3, sigma_extent) ||
+                gs_caster_beyond_side(bound.y * clip.w - clip.y, bound.y * plane_w - plane_y, cov3, sigma_extent) ||
+                gs_caster_beyond_side(bound.y * clip.w + clip.y, bound.y * plane_w + plane_y, cov3, sigma_extent)) {
+            gs_caster_reject();
+            return;
+        }
+    }
     vec2 half_size = 0.5 * params.viewport.xy;
     // Rows 0 and 1 of the linear part, in texels per unit.
     vec3 jx = vec3(params.light_from_frame[0][0], params.light_from_frame[1][0], params.light_from_frame[2][0]) * half_size.x;
@@ -338,8 +364,6 @@ void main() {
     vec2 axis0 = abs(b) > 1e-12 ? normalize(a >= c ? vec2(lambda0 - c, b) : vec2(b, lambda0 - a))
                                 : (a >= c ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
     vec2 axis1 = vec2(-axis0.y, axis0.x);
-    // Exactly the support where alpha >= threshold: opacity * exp(-r^2/2) >= t  <=>  r <= sqrt(2 ln(opacity / t)).
-    float sigma_extent = sqrt(max(2.0 * log(opacity / threshold), 0.0));
     vec2 extent0 = axis0 * sqrt(lambda0) * sigma_extent;
     vec2 extent1 = axis1 * sqrt(lambda1) * sigma_extent;
     vec2 extent_ndc = (abs(extent0) + abs(extent1)) / half_size;

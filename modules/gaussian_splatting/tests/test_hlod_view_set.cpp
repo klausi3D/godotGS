@@ -5,6 +5,7 @@ extern "C" int test_hlod_view_set_cpp_force_link() { return 0; }
 #include "../renderer/hlod_node_streamer.h"
 #include "../core/gaussian_splat_world.h"
 #include "../renderer/render_frame_context_manager.h"
+#include "../renderer/hlod_budget_classes.h"
 #include "../renderer/hlod_world_instances.h"
 #include "../io/gaussian_splat_world_io.h"
 #include "core/io/dir_access.h"
@@ -1324,7 +1325,7 @@ TEST_CASE("[GaussianSplatting][HLOD] a record reservation is raised in place: th
 	// Refused, with nothing changed: no growth, another cap grew as well, an unknown view, a budget that no longer holds it.
 	CHECK_FALSE(set.raise_record_reservation(snap, snap.views[0]));
 	ViewSpec other = snap.views[0];
-	other.caps = caps(101, 8, 2000);
+	other.caps = caps(101, 9, 2000);
 	CHECK_FALSE(set.raise_record_reservation(snap, other));
 	other.caps = caps(100, 9, 2000);
 	CHECK_FALSE(set.raise_record_reservation(snap, other));
@@ -1355,6 +1356,49 @@ TEST_CASE("[GaussianSplatting][HLOD] a record reservation is raised in place: th
 	snap.instances.push_back(second);
 	other.caps = caps(100, 8, 3000);
 	CHECK_FALSE(set.raise_record_reservation(snap, other));
+}
+
+// An object that leaves the view returns its splats to the world: the view's splat share grows, its own storage does not.
+TEST_CASE("[GaussianSplatting][HLOD] a splat share that grows is reserved in place: the running fade and the record limit go on") {
+	auto snap = snapshot(make_tree(IDENT));
+	snap.instances.write[0].caps = caps(3, 8, 1000);
+	ViewSpec v = perspective(1);
+	v.fade_frames = 12;
+	v.caps = caps(100, 8, 1000);
+	ViewSet set;
+	CHECK(set.admit_view(snap, v).status == ViewSet::ADMITTED);
+	snap.views.push_back(v);
+	Vector<ViewSet::ViewResult> results;
+	for (int k = 0; k < 3; ++k) { run(set, snap, results); }
+	snap.instances.write[0].caps = caps(100, 8, 1000);
+	run(set, snap, results);
+	const float before = drawn_fade(set, 1, 3);
+	CHECK(before > 0.0f);
+	CHECK(before < 1.0f);
+	snap.views.write[0].caps = caps(150, 8, 1000);
+	snap.instances.write[0].caps = caps(150, 8, 1000);
+	run(set, snap, results);
+	CHECK(results[0].reservation_exceeded);
+	CHECK(set.raise_record_reservation(snap, snap.views[0]));
+	run(set, snap, results);
+	CHECK(results[0].readiness == ViewSet::READY);
+	CHECK(results[0].fade_groups == 1);
+	CHECK(drawn_fade(set, 1, 3) > before);
+	ViewSet fresh; // Charged as a fresh admission of the same caps.
+	CHECK(fresh.admit_view(snap, snap.views[0]).status == ViewSet::ADMITTED);
+	ViewSet::Ledger raised, admitted;
+	CHECK(set.ledger(snap, raised));
+	CHECK(fresh.ledger(snap, admitted));
+	CHECK(raised.total() == admitted.total());
+	auto tight = snap; // And refused, with nothing changed, where that does not fit.
+	ViewSpec more = snap.views[0];
+	more.caps = caps(100000000, 8, 1000);
+	tight.instances.write[0].caps = more.caps;
+	tight.budget.physical_bytes = raised.total();
+	CHECK_FALSE(set.raise_record_reservation(tight, more));
+	ViewSet::Ledger unchanged;
+	CHECK(set.ledger(snap, unchanged));
+	CHECK(unchanged.total() == raised.total());
 }
 
 TEST_CASE("[GaussianSplatting][HLOD] a raised record reservation keeps charging the view's shared page claims, under admission's limits (#1734)") {
@@ -1702,6 +1746,73 @@ TEST_CASE("[GaussianSplatting][HLOD] a moving stream respects physical admission
 	}
 }
 
+// The record limit of a view follows from the target, its size and the most the budget admits. What an earlier view asked for, and
+// the store that was enlarged for it, change nothing for the next one.
+TEST_CASE("[GaussianSplatting][HLOD] a streamed view's record limit follows from its size and leaves no trace in the next view") {
+	using gs_hlod_bundle::view_overlap_limit;
+	static constexpr uint32_t TARGET = 4219000, ANY = UINT32_MAX;
+	CHECK(view_overlap_limit(TARGET, 1920 * 1080, ANY) == TARGET);
+	CHECK(view_overlap_limit(TARGET, 640 * 360, ANY) == TARGET); // Never below the target.
+	CHECK(view_overlap_limit(TARGET, 0, ANY) == TARGET);
+	CHECK(view_overlap_limit(TARGET, 3840 * 2160, ANY) == 4u * TARGET);
+	CHECK(view_overlap_limit(TARGET, 2560 * 1440, ANY) == uint32_t(double(TARGET) * 2560.0 * 1440.0 / (1920.0 * 1080.0)));
+	CHECK(view_overlap_limit(TARGET, 3840 * 2160, 9000000) == 9000000); // Never above what the budget admits.
+	CHECK(view_overlap_limit(TARGET, 640 * 360, 3000000) == 3000000);
+	CHECK(view_overlap_limit(0, 3840 * 2160, ANY) == 0);
+	CHECK(view_overlap_limit(4000000000u, uint64_t(1) << 40, ANY) == ANY);
+	gs_hlod_budget::OverlapSort sort;
+	const uint64_t g = uint64_t(2) << 30, cap = gs_hlod_budget::overlap_cap_records(g, sort);
+	CHECK(gs_hlod_budget::overlap_storage_bytes(cap, sort) <= g / 4u);
+	CHECK(gs_hlod_budget::overlap_storage_bytes(cap + cap / 20u, sort) > g / 4u);
+
+	SelectionSnapshot snap;
+	ViewSpec spec;
+	if (!motion_snapshot(snap, spec)) { FAIL("missing test snapshot"); return; }
+	const HlodViewIdentity id = identity_of(101, 7, 5);
+	static constexpr double LARGE = 100.0, SMALL = 50.0; // Pixels per metre: the larger view is twice as wide and high.
+	double cost = 0.0;
+	if (!ordinary_cost(snap, LARGE, cost)) { FAIL("invalid reference cut"); return; }
+	const uint32_t need = uint32_t(cost / kRecordAdmissionFactor) + 1u;
+	const uint32_t target = view_overlap_limit(need / 4u + 1u, 1000, ANY);
+	const auto aim = [&](double p_focal, uint32_t p_limit, uint32_t p_store) {
+		spec.focal_pixels = p_focal;
+		spec.set_streamed_overlap(p_store, p_store, p_limit);
+		spec.refinement_record_limit = p_limit;
+		spec.caps.record_budget = double(p_store);
+		snap.instances.write[0].caps = spec.caps;
+	};
+	RenderFrameContextManager used;
+	used.set_hlod_liveness_check(&all_live);
+	// The large view with a store below its need: the refused step names it, every frame alike.
+	aim(LARGE, need, need / 2u);
+	for (int i = 0; i < 4; ++i) {
+		const HlodViewOutcome out = used.select_hlod_view(id, 1, snap, spec);
+		CHECK(out.record_count == 1);
+		CHECK(out.view.record_demand == doctest::Approx(cost));
+	}
+	aim(LARGE, need, need);
+	HlodViewOutcome out = used.select_hlod_view(id, 1, snap, spec);
+	CHECK(out.record_count == 2);
+	CHECK(out.view.record_demand == 0.0);
+	// One extreme frame, then the smaller view, beside the store the larger one needed: as in a manager that saw neither.
+	aim(LARGE * 1000.0, need, need);
+	used.select_hlod_view(id, 1, snap, spec);
+	for (const double focal : { SMALL, LARGE }) { // The second does not fit the smaller limit.
+		RenderFrameContextManager fresh;
+		fresh.set_hlod_liveness_check(&all_live);
+		for (int i = 0; i < 4; ++i) {
+			aim(focal, target, need);
+			const HlodViewOutcome after = used.select_hlod_view(id, 1, snap, spec);
+			aim(focal, target, target);
+			const HlodViewOutcome cold = fresh.select_hlod_view(id, 1, snap, spec);
+			CHECK(after.record_count == cold.record_count);
+			CHECK(after.view.selected_splats == cold.view.selected_splats);
+			CHECK(after.view.record_demand == doctest::Approx(cold.view.record_demand));
+			CHECK(after.view.estimated_records == doctest::Approx(cold.view.estimated_records));
+		}
+	}
+}
+
 TEST_CASE("[GaussianSplatting][HLOD] a moving stream forgets old poses on origin or content change and keeps band caps") {
 	SelectionSnapshot snap;
 	ViewSpec spec;
@@ -1946,13 +2057,20 @@ TEST_CASE("[GaussianSplatting][HLOD] every non-ready view state falls back to th
 
 	// Outgrowing the reservation is repaired by one re-admission against the current snapshot.
 	ViewSpec bigger = spec;
-	bigger.caps = caps(200, 7, 1000);
+	bigger.caps = caps(200, 8, 1000);
 	out = mgr.select_hlod_view(id, 1, snap, bigger);
 	CHECK(out.active());
 	CHECK(out.admitted_now);
+	// More splats alone (an object left the view) are none.
+	bigger.caps = caps(300, 8, 1000);
+	snap.instances.write[0].caps = caps(250, 7, 1000);
+	out = mgr.select_hlod_view(id, 1, snap, bigger);
+	CHECK(out.active());
+	CHECK_FALSE(out.admitted_now);
+	snap.instances.write[0].caps = caps(90, 7, 1000);
 	// A larger record budget alone (the overlap storage grew) is no re-admission: the view and its history go on (#1734).
 	const uint64_t carried = out.view.draw_generation;
-	bigger.caps = caps(200, 7, 1001);
+	bigger.caps = caps(300, 8, 1001);
 	snap.instances.write[0].caps = caps(90, 7, 1001);
 	out = mgr.select_hlod_view(id, 1, snap, bigger);
 	CHECK(out.active());
