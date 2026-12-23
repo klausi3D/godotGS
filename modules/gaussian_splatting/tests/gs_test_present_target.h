@@ -182,6 +182,27 @@ public:
 	GsTestPresentTarget(const GsTestPresentTarget &) = delete;
 	GsTestPresentTarget &operator=(const GsTestPresentTarget &) = delete;
 
+	// Gives the same render target and the same buffers another size, as a window resize does (RendererViewport keeps both and
+	// configures them again). False: the target keeps a failure and is no longer valid.
+	bool resize(const Size2i &p_size) {
+		RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
+		if (!is_valid() || !texture_storage || p_size.x <= 0 || p_size.y <= 0) { return false; }
+		texture_storage->render_target_set_size(render_target, p_size.x, p_size.y, 1);
+		Ref<RenderSceneBuffersConfiguration> config;
+		config.instantiate();
+		config->set_render_target(render_target);
+		config->set_internal_size(p_size);
+		config->set_target_size(p_size);
+		config->set_view_count(1);
+		buffers->configure(config.ptr());
+		size = internal_size = p_size;
+		if (!buffers->has_internal_texture() || buffers->get_internal_size() != p_size || !clear_scene_depth()) {
+			failure = "the present target could not be resized";
+			return false;
+		}
+		return true;
+	}
+
 	// Clears the presented target to black (a colour-attachment clear: the target has no copy-to usage), so the pixels of
 	// the next frame are that frame's alone.
 	bool clear_to_black() const {

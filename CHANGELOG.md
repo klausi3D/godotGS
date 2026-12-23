@@ -39,6 +39,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   now send only what changed, and share the camera's frustum. A frame with 1000 objects took 19 to 29 ms at rest and 159 to
   188 ms in motion, and takes about 4 and 6 ms now (RTX 3090 workstation).
   `GaussianSplatManager.get_global_stats()` counts this work in `node_instance_values_sent` and `node_frustums_built`.
+- **Splats no longer darken half a room under an omni lamp**. A splat object or world in front of one face of an omni lamp's
+  shadow cube also cast large black areas onto what the neighbouring faces see. A splat now casts only into the views that
+  its extent reaches. Spot lights use the same test.
 
 ### Changed
 
@@ -195,6 +198,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A level change no longer loses the new splat world**. A `GaussianSplatWorld3D` added while another one still existed was
+  never drawn, not even after the other one was gone. That hit the usual `old.queue_free()` and `add_child(new)` in one
+  frame. The new world is drawn at once now if the old one is about to be freed, and otherwise as soon as it is freed, leaves
+  the tree or is cleared. That also holds if the memory budget has no room for both. Until then a warning names both nodes.
+  The drawn world keeps its place when it is reparented, or cleared and set again in one go. A world that moves to a
+  `SubViewport` with its own World3D is drawn there; before, it kept the renderer of the old one.
 - **Saving a scene no longer overwrites the source file of an imported world**. After a `.gsplatworld` was imported again
   while a scene showed it, the next scene save wrote the loaded world over the source file. A world imported as a paged V4
   package has no splats in memory, so an empty world of about 240 bytes replaced the source; a streamable import replaced it
