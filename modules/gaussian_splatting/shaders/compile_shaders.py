@@ -189,6 +189,12 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
                 ("USE_QUANTIZED_GAUSSIANS=1",) if storage == "quantized" else (),
                 ("GS_RECORD_LOSS_CAPTURE=1",) if capture else ()), ("#1131",))
                 for mode in ("count", "emit") for storage in ("raw", "quantized") for capture in ("", "_capture")),
+            *(Variant(f"hlod_{mode}_{storage}_packed", _merge_defines(
+                TILE_COMMON_DEFINES, TILE_SORT_TIE_DEFINES, TILE_DIAGNOSTICS_OFF,
+                ("GS_DISPATCH_LOCAL_SIZE_X=256", "GS_HLOD_RELATIVE_PAYLOAD=1", "GS_PACKED_STAGE_DATA=1",
+                 f"GS_TILE_GLOBAL_SORT_{mode.upper()}_PASS=1"),
+                ("USE_QUANTIZED_GAUSSIANS=1",) if storage == "quantized" else ()), ("#1752",))
+                for mode in ("count", "emit") for storage in ("raw", "quantized")),
             *(Variant(f"hlod_{mode}_{storage}_address_control", _merge_defines(
                 TILE_COMMON_DEFINES, TILE_SORT_TIE_DEFINES, TILE_DIAGNOSTICS_OFF,
                 ("GS_DISPATCH_LOCAL_SIZE_X=256", "GS_HLOD_RELATIVE_PAYLOAD=1", f"GS_TILE_GLOBAL_SORT_{mode.upper()}_PASS=1",
@@ -493,6 +499,12 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
         stages=("vertex", "fragment"),
         issue_ids=("#1267", "#1318", "#1324"),
         variants=(
+            *(Variant(f"hlod_{layout}", _merge_defines(
+                TILE_COMMON_DEFINES, TILE_DIAGNOSTICS_OFF,
+                ("GS_TILE_GLOBAL_SORT=1", "GS_MAX_RASTER_SPLATS_PER_TILE=4096", "GS_SORT_KEY_BITS=64",
+                 "GS_HLOD_RELATIVE_PAYLOAD=1"),
+                ("GS_PACKED_STAGE_DATA=1",) if layout == "packed" else ()), ("#1752",))
+                for layout in ("full", "packed")),
             Variant(
                 "prod",
                 _merge_defines(
@@ -540,6 +552,12 @@ RUNTIME_SHADER_MATRIX: tuple[ShaderMatrixEntry, ...] = (
         stages=("compute",),
         issue_ids=("#1267", "#1318", "#1324"),
         variants=(
+            *(Variant(f"hlod_{layout}", _merge_defines(
+                TILE_COMMON_DEFINES, TILE_DIAGNOSTICS_OFF,
+                ("GS_TILE_GLOBAL_SORT=1", "GS_MAX_RASTER_SPLATS_PER_TILE=4096", "GS_TILE_RASTER_COMPUTE=1",
+                 "GS_SORT_KEY_BITS=64", "GS_HLOD_RELATIVE_PAYLOAD=1"),
+                ("GS_PACKED_STAGE_DATA=1",) if layout == "packed" else ()), ("#1752",))
+                for layout in ("full", "packed")),
             Variant(
                 "prod",
                 _merge_defines(

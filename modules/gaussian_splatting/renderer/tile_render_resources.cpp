@@ -1609,7 +1609,12 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 						device->get_device_memory_budget());
 			};
 			const uint32_t exact_resize_elements = resize_elements;
-			if (capacity_grow && (p_growth_headroom || p_padded_elements > resize_elements)) {
+			// A streamed HLOD frame may price its first common world/object
+			// storage before there is a sorter. Only its explicit padding is
+			// eligible. Without a verified preflight, build the exact size.
+			const bool initial_padding = !replacing_live_sorter && !capacity && !attempted_fallback &&
+					!wants_shrink && !p_growth_headroom && p_padded_elements > resize_elements;
+			if (initial_padding || (capacity_grow && (p_growth_headroom || p_padded_elements > resize_elements))) {
 				// An explicit padded target (the HLOD route's slack, TileRenderer::ensure_hlod_overlap_capacity) replaces the
 				// BV-10 grow factor. Either way the padding is optional: refused, the same attempt builds the exact size (Codex F3).
 				uint32_t padded = p_padded_elements > resize_elements
@@ -1618,9 +1623,12 @@ void TileGlobalSortResources::ensure_resources(uint32_t p_visible_count, bool p_
 				if (overlap_hard_cap > 0u && padded > overlap_hard_cap) { padded = MAX(overlap_hard_cap, resize_elements); }
 				if (padded > resize_elements &&
 						GPUSortingConstants::sort_path_allocation_fits_device_size(uint64_t(padded),
-								g_gpu_sorting_config.radix_bits, g_gpu_sorting_config.workgroup_size, config_to_use.key_bits) &&
-						preflight_elements(padded) != GaussianSplatting::OverlapResizePreflight::REFUSED) {
-					resize_elements = padded;
+								g_gpu_sorting_config.radix_bits, g_gpu_sorting_config.workgroup_size, config_to_use.key_bits)) {
+					const auto checked = preflight_elements(padded);
+					if (initial_padding ? checked == GaussianSplatting::OverlapResizePreflight::FITS
+										: checked != GaussianSplatting::OverlapResizePreflight::REFUSED) {
+						resize_elements = padded;
+					}
 				}
 			}
 			const GaussianSplatting::OverlapResizePreflight resize_preflight = replacing_live_sorter

@@ -176,7 +176,8 @@ public:
 	// v4_depth_mismatch, v4_cell_center_mismatch, v4_is_leaf_mismatch,
 	// v4_children_not_contiguous, v4_parent_not_before_child. Handle multiplicity
 	// is checked before node/spill matching; parent ordering before child ranges.
-	Error finalize(const LocalVector<V4Node> &p_nodes);
+	// A streamed merge-only bake knows whether it used the layer rule only after stitching.
+	Error finalize(const LocalVector<V4Node> &p_nodes, bool p_used_deferred_layer_merge = false);
 	void abort();
 	void request_cancel();
 	// Reuses Progress: chunks = nodes; pass_count = 1; bytes_written includes scratch.

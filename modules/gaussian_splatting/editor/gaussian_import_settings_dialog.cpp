@@ -193,6 +193,10 @@ void GaussianImportSettingsDialog::_update_theme_item_cache() {
 
 void GaussianImportSettingsDialog::_notification(int p_what) {
 	switch (p_what) {
+		case NOTIFICATION_ENTER_TREE: {
+			_ensure_preview_environment();
+		} break;
+
 		case NOTIFICATION_READY: {
 			connect(SceneStringName(confirmed), callable_mp(this, &GaussianImportSettingsDialog::_re_import));
 		} break;
@@ -299,6 +303,38 @@ GaussianImportSettingsDialog::~GaussianImportSettingsDialog() {
 }
 
 // ---------------------------------------------------------------------------
+// Preview environment
+// ---------------------------------------------------------------------------
+
+// ProceduralSkyMaterial keeps its shader in a static cache that lives on the
+// RenderingServer current at first use and is freed at engine exit. Building
+// the sky when the dialog enters the tree (the only place it can be seen) keeps
+// a dialog that is never shown, as in the headless --test runner, from creating
+// that shader on a RenderingServer that is gone before exit (#1298).
+void GaussianImportSettingsDialog::_ensure_preview_environment() {
+	if (environment.is_valid() || !camera) {
+		return;
+	}
+
+	// Grayscale gradient sky matching the FBX SceneImportSettingsDialog.
+	procedural_sky_material.instantiate();
+	procedural_sky_material->set_sky_top_color(Color(1, 1, 1));
+	procedural_sky_material->set_sky_horizon_color(Color(0.5, 0.5, 0.5));
+	procedural_sky_material->set_ground_horizon_color(Color(0.5, 0.5, 0.5));
+	procedural_sky_material->set_ground_bottom_color(Color(0, 0, 0));
+	procedural_sky_material->set_sky_curve(2.0);
+	procedural_sky_material->set_ground_curve(0.5);
+	procedural_sky_material->set_sun_angle_max(0.0);
+	sky.instantiate();
+	sky->set_material(procedural_sky_material);
+	environment.instantiate();
+	environment->set_background(Environment::BG_SKY);
+	environment->set_sky(sky);
+	environment->set_sky_custom_fov(50.0);
+	camera->set_environment(environment);
+}
+
+// ---------------------------------------------------------------------------
 // UI construction
 // ---------------------------------------------------------------------------
 
@@ -374,22 +410,8 @@ void GaussianImportSettingsDialog::_build_ui() {
 		camera->set_attributes(camera_attributes);
 	}
 
-	// Grayscale gradient sky matching the FBX SceneImportSettingsDialog.
-	procedural_sky_material.instantiate();
-	procedural_sky_material->set_sky_top_color(Color(1, 1, 1));
-	procedural_sky_material->set_sky_horizon_color(Color(0.5, 0.5, 0.5));
-	procedural_sky_material->set_ground_horizon_color(Color(0.5, 0.5, 0.5));
-	procedural_sky_material->set_ground_bottom_color(Color(0, 0, 0));
-	procedural_sky_material->set_sky_curve(2.0);
-	procedural_sky_material->set_ground_curve(0.5);
-	procedural_sky_material->set_sun_angle_max(0.0);
-	sky.instantiate();
-	sky->set_material(procedural_sky_material);
-	environment.instantiate();
-	environment->set_background(Environment::BG_SKY);
-	environment->set_sky(sky);
-	environment->set_sky_custom_fov(50.0);
-	camera->set_environment(environment);
+	// The sky and environment are built in _ensure_preview_environment() when the
+	// dialog enters the tree; see there.
 
 	// Directional lights (identical to FBX dialog).
 	light1 = memnew(DirectionalLight3D);
@@ -483,8 +505,16 @@ void GaussianImportSettingsDialog::_populate_settings_data() {
 		}
 	}
 
-	inspector->edit(settings_data);
+	_show_settings_in_inspector(settings_data);
 	settings_data->notify_property_list_changed();
+}
+
+void GaussianImportSettingsDialog::_show_settings_in_inspector(Object *p_settings) {
+	inspector->edit(p_settings);
+}
+
+Object *GaussianImportSettingsDialog::_test_get_settings_object() const {
+	return settings_data;
 }
 
 // ---------------------------------------------------------------------------

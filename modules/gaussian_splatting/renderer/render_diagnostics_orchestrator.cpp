@@ -1684,6 +1684,7 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
         stats["hlod_stream_frames"] = int64_t(resource_state.hlod_stream_frames);
         // Service order (ADR adr-hlod-streaming.md 6.6), report-only. Null until the first update: absent is not zero.
         stats["hlod_stream_frame"] = int64_t(resource_state.hlod_streamer->get_frame());
+        stats["hlod_stream_registered_views"] = int64_t(resource_state.hlod_streamer->registered_view_count());
         stats["hlod_stream_priority_measured"] = t.priority_measured;
         stats["hlod_stream_priority_service_order"] = t.priority_measured ? Variant(t.priority_fifo_forced ? "fifo_forced" : "priority") : Variant();
         stats["hlod_stream_priority_uploads_total"] = t.priority_measured ? Variant(int64_t(t.priority_uploads_total)) : Variant();
@@ -1828,6 +1829,9 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     // at registration (refusals, the last key, its CPU time); the streamed candidates prepared next to the kept bundle until
     // their root was resident (committed primes, their wait in wall time and frames, cancelled ones, and whether one is pending).
     stats["hlod_world_absent_frames"] = int64_t(resource_state.hlod_world_absent_frames);
+    // #1719: the world node is hidden in the tree (latched by the last main view) and the main views that drew no world for it.
+    stats["hlod_world_hidden"] = resource_state.hlod_world_hidden;
+    stats["hlod_world_hidden_frames"] = int64_t(resource_state.hlod_world_hidden_frames);
     // Owner decision 16: objects-only bundles built beside the retiring bytes of a re-pricing (within the 5 % margin of G), the
     // strict refusals over it, the largest such bundle, and the brakes that left a scene's objects dark.
     stats["hlod_objects_only_margin_builds"] = int64_t(resource_state.hlod_objects_only_margin_builds);
@@ -2130,6 +2134,21 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
             for (uint32_t value : lv.cascade_records) { cascade_records.push_back(int64_t(value)); }
             stats["hlod_light_view_cascade_selected_splats"] = cascade_splats;
             stats["hlod_light_view_cascade_records"] = cascade_records;
+            Array digests, needs, targets, reserves, desired;
+            for (const auto &plan : lv.cascade_plans) {
+                digests.push_back(plan.ready ? Variant(String::num_uint64(plan.digest, 16).lpad(16, "0")) : Variant());
+                // A joining cascade can need pages still held by a submitted
+                // view. Publish the claim separately until the cut is ready.
+                needs.push_back(plan.target_pages >= 0 ? Variant(plan.target_pages) : Variant());
+                targets.push_back(plan.ready && plan.target_pages >= 0 ? Variant(plan.target_pages) : Variant());
+                reserves.push_back(plan.reserve_pages >= 0 ? Variant(plan.reserve_pages) : Variant());
+                desired.push_back(plan.desired >= 0 ? Variant(plan.desired) : Variant());
+            }
+            stats["hlod_light_view_cascade_drawn_digest"] = digests;
+            stats["hlod_light_view_cascade_needed_pages"] = needs;
+            stats["hlod_light_view_cascade_target_pages"] = targets;
+            stats["hlod_light_view_cascade_reserve_pages"] = reserves;
+            stats["hlod_light_view_cascade_desired"] = desired;
         }
         // Off-screen route (owner decision 34): passes handed to this renderer while none of its on-screen instances casts,
         // grouped by RenderingServer frame (shadow_offscreen_frame, -1 before the first): cast, and skipped because no
@@ -2231,12 +2250,28 @@ Dictionary RenderDiagnosticsOrchestrator::build_render_stats() const {
     stats["hlod_auto_route_demotion_cause"] = resource_state.hlod_auto_route_demotion.cause;
     stats["hlod_owned_byte_upper_bound"] = int64_t(ledger_snapshot.admitted_device_bytes);
     stats["hlod_selected_nodes"] = resource_state.hlod_selected_nodes;
+    const auto &resize = resource_state.hlod_resize;
+    stats["hlod_resize_target"] = resource_state.hlod_requested_view_size;
+    stats["hlod_resize_raster"] = resize.raster == Vector2i() ? resource_state.hlod_requested_view_size : resize.raster;
+    stats["hlod_resize_scaled"] = resize.raster != Vector2i();
+    stats["hlod_resize_composited"] = resize.composite;
+    stats["hlod_resize_scaled_frames"] = int64_t(resize.scaled_frames);
+    stats["hlod_resize_root_transfers"] = int64_t(resize.roots);
+    stats["hlod_resize_shadow_transfers"] = int64_t(resize.shadow_transfers);
+    stats["hlod_resize_cancelled"] = int64_t(resize.cancelled);
     {
         const HlodCutTelemetry &cut = resource_state.hlod_cut_telemetry;
         // A failed publication/tile refusal must not label an undrawn selection as drawn.
         const bool drawn_valid = cut.valid && resource_state.hlod_frame_active &&
                 uint32_t(cut.drawn_ids.size()) == resource_state.hlod_selected_nodes;
         cut.append_stats(stats, drawn_valid);
+        stats["hlod_world_overlap_target_records"] = drawn_valid ? resource_state.hlod_world_overlap_target_records : int64_t(-1);
+        stats["hlod_world_overlap_budget_records"] = drawn_valid ? resource_state.hlod_world_overlap_budget_records : -1.0;
+        stats["hlod_world_overlap_refinement_limit"] = drawn_valid ? resource_state.hlod_world_overlap_refinement_limit : int64_t(-1);
+        stats["hlod_world_overlap_seed_records"] = drawn_valid ? resource_state.hlod_world_overlap_seed_records : int64_t(-1);
+        stats["hlod_world_overlap_admitted_records"] = drawn_valid ? resource_state.hlod_world_overlap_admitted_records : int64_t(-1);
+        stats["hlod_world_overlap_demand_records"] = drawn_valid && resource_state.hlod_world_overlap_admitted_records >= 0
+                ? int64_t(resource_state.hlod_world_overlap_demand_records) : int64_t(-1);
     }
     stats["hlod_selected_parents"] = resource_state.hlod_selected_parents;
     stats["hlod_selected_splats"] = int64_t(resource_state.hlod_selected_splats);

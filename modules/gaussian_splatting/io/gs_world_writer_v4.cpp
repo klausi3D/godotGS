@@ -1310,7 +1310,7 @@ Error WriterV4::append_node(const V4BodyDesc &p_desc, const Gaussian *p_gaussian
 	return OK;
 }
 
-Error WriterV4::finalize(const LocalVector<V4Node> &p_nodes) {
+Error WriterV4::finalize(const LocalVector<V4Node> &p_nodes, bool p_used_deferred_layer_merge) {
 	using namespace gs_world_paged;
 	using NodeRecord = GaussianSplatHlodPagedSource::NodeRecord;
 	if (!impl->open) {
@@ -1321,6 +1321,12 @@ Error WriterV4::finalize(const LocalVector<V4Node> &p_nodes) {
 		return err;
 	}
 	impl->phase.set(uint32_t(Phase::FINALIZING));
+	if (p_used_deferred_layer_merge) {
+		if (!impl->spec.deferred_counts || impl->spec.bake_rule_version != gs_hlod::kBakeRuleVersion) {
+			return _fail(ERR_INVALID_DATA, "v4_invalid_deferred_layer_merge");
+		}
+		impl->spec.bake_rule_version = gs_hlod::kLayerBakeRuleVersion;
+	}
 	if (!p_nodes.size() || p_nodes.size() > kMaxNodes) {
 		return _fail(ERR_INVALID_DATA, "v4_node_count_mismatch");
 	}

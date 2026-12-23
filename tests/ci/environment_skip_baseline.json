@@ -22,15 +22,7 @@
     "follow_on_slice": "GS-595-E",
     "warning": "A zero in this inventory is NOT evidence that a lane executes. Do not promote a lane to strict on the strength of this file alone."
   },
-  "runtime_lane_allowance": {
-    "GaussianSplatting [Editor]": {
-      "allowed": 1,
-      "owner": "gaussian-splatting-module",
-      "reason": "test_gaussian_importer.h:3170 skips when EditorNode is unavailable; the --headless --test runner supplies no editor runtime. MEASURED at 1 marker on the built dev binary (2026-08-03). Environment-conditional: the case executes under an editor runtime. Retire by giving the case a lane that provides EditorNode, or by converting the precondition (GS-595-B). Renewed on its 2026-11-01 expiry to 2026-12-31: the residual is unchanged and #595 is closed, so it is now tracked by #1298.",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/1298",
-      "expires_utc": "2026-12-31T00:00:00+00:00"
-    }
-  },
+  "runtime_lane_allowance": {},
   "rename_ledger": [],
   "case_retag_ledger": [
     {
@@ -50,16 +42,6 @@
     }
   ],
   "files": {
-    "modules/gaussian_splatting/tests/test_batched_async_readback.h": {
-      "owner": "gaussian-splatting-module",
-      "issue_url": "https://github.com/klausi3D/godotGS/issues/595",
-      "conversion_slice": "GS-595-B",
-      "count": 2,
-      "sites": [
-        "macro|REQUIRE_GPU_DEVICE|337f4fcc2b",
-        "macro|REQUIRE_GPU_DEVICE|d99e3005e0"
-      ]
-    },
     "modules/gaussian_splatting/tests/test_data_authority_hardening.h": {
       "owner": "gaussian-splatting-module",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/595",
@@ -84,9 +66,8 @@
       "owner": "gaussian-splatting-module",
       "issue_url": "https://github.com/klausi3D/godotGS/issues/595",
       "conversion_slice": "GS-595-B",
-      "count": 4,
+      "count": 3,
       "sites": [
-        "message|34a045a7ed|1260f55cd3",
         "message|ed617c6cc2|48f90d00fe",
         "message|ed617c6cc2|b6764c7b8e",
         "message|ed617c6cc2|edfafa2d3e"

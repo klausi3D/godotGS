@@ -177,6 +177,19 @@ inline double cascade_focal(double p_texel_world_size) {
 	return p_texel_world_size > 0.0 && std::isfinite(p_texel_world_size) ? 1.0 / p_texel_world_size : 0.0;
 }
 
+// How a shadow cascade selects its world cut, applied to its view request (gs_hlod_runtime::ViewSpec or CutRequest). A depth
+// pass: fade is a binary predicate of the caster, never a blend. No resolution limit (#1450, CutRequest::resolvable_pixels):
+// the caster has no per-splat size test, so it draws every splat of its cut and a light view has no hole to close; a
+// coarser caster would only change the shadows.
+template <typename Request>
+inline void apply_cascade_policy(Request &r_request, double p_tau) {
+	r_request.orthographic = true;
+	r_request.tau_pixels = p_tau;
+	r_request.resolvable_pixels = 0.0;
+	r_request.crossfade = false;
+	r_request.fade_frames = 0u;
+}
+
 // Why a cascade's world part did not cast (render stat hlod_light_view_last_refusal and the face's world outcome).
 enum class WorldRefusal : uint8_t {
 	NONE = 0,
