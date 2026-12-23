@@ -581,6 +581,11 @@ GaussianStreamingSystem::ConfigOverrides GaussianSplatRenderer::get_streaming_co
 	return data_orchestrator ? data_orchestrator->get_streaming_config_overrides() : GaussianStreamingSystem::ConfigOverrides();
 }
 
+bool GaussianSplatRenderer::has_unsaved_hlod_edits() const {
+	const auto &state = get_resource_state();
+	return state.hlod_committed_edit.is_valid() || (state.hlod_streamer.is_valid() && state.hlod_streamer->is_edit_staged());
+}
+
 GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot GaussianSplatRenderer::snapshot_world_submission_runtime_state() const {
 	WorldSubmissionRuntimeStateSnapshot snapshot;
 	snapshot.valid = true;

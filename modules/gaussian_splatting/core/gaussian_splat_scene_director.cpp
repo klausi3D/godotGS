@@ -23,6 +23,7 @@
 #include "../resources/color_grading_resource.h"
 #include "scene/3d/node_3d.h"
 #include "scene/main/node.h"
+#include "scene/main/scene_tree.h"
 #include "servers/rendering_server.h"
 #include "core/os/os.h"
 
@@ -487,8 +488,8 @@ void GaussianSplatSceneDirector::_on_deformation_frame_pre_draw() {
     // RenderingServer emits this synchronously on the main thread, before its draw is queued. This is an invalidation
     // sequence owned by the director, not a rendering statistic, and its connection is removed before teardown.
     GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
-    for (const RID &scenario : busy_world_slots) { _offer_world_slot_locked(scenario); }
-    busy_world_slots.clear();
+    for (const Callable &callback : busy_worlds) { callback.call_deferred(); }
+    busy_worlds.clear();
     ++deformation_pre_draw_epoch;
     if (deformation_pre_draw_epoch == 0) { ++deformation_pre_draw_epoch; }
 }
@@ -984,28 +985,116 @@ bool GaussianSplatSceneDirector::_is_world_submission_owner_live(ObjectID p_owne
 	return !owner->is_queued_for_deletion();
 }
 
-ObjectID GaussianSplatSceneDirector::_first_waiting_world_locked(const RID &p_scenario) {
+const GaussianSplatSceneDirector::WaitingWorld *GaussianSplatSceneDirector::_next_waiting_world_locked(const RID &p_scenario) {
+	SharedWorld *world = world_registry.find(p_scenario);
+	const bool drawn = world && world->submission_store.is_active() && _is_world_submission_owner_live(world->submission_store.owner_id());
+	if (drawn && world->submission_store.get_record().visible) {
+		return nullptr;
+	}
+	const uint64_t now = OS::get_singleton()->get_ticks_msec();
+	bool held = false;
+	const WaitingWorld *next = nullptr;
 	for (uint32_t i = 0; i < waiting_worlds.size();) {
-		if (waiting_worlds[i].scenario != p_scenario) {
+		const WaitingWorld &waiting = waiting_worlds[i];
+		if (waiting.scenario != p_scenario) {
 			++i;
-		} else if (_is_world_submission_owner_live(waiting_worlds[i].owner_id)) {
-			return waiting_worlds[i].owner_id;
-		} else {
-			waiting_worlds.remove_at(i);
+			continue;
+		}
+		if (!_is_world_submission_owner_live(waiting.owner_id)) {
+			waiting_worlds.remove_at(i); // Never the one in `next`, which stands before it.
+			continue;
+		}
+		++i;
+		if (drawn && waiting.visible && waiting.hold_until_msec > now) {
+			held = true;
+		} else if (waiting.visible) {
+			next = &waiting;
+			break;
+		} else if (!drawn && !next) {
+			next = &waiting;
 		}
 	}
-	return ObjectID();
+	if (!next && held) {
+		_ask_held_worlds_next_frame();
+	}
+	return next && drawn && _keeps_renderer_edits_locked(*world, next->owner_id) ? nullptr : next;
+}
+
+bool GaussianSplatSceneDirector::_keeps_renderer_edits_locked(SharedWorld &p_world, ObjectID p_next) {
+	if (!p_world.renderer_owner.is_valid() || !p_world.renderer_owner.ptr()->has_unsaved_hlod_edits()) {
+		return false;
+	}
+	WorldSubmissionRecord &record = p_world.submission_store.mutable_record();
+	if (!record.warned_keeps_edits) {
+		record.warned_keeps_edits = true;
+		const Node *kept = ObjectDB::get_instance<Node>(record.owner_id);
+		const Node *next = ObjectDB::get_instance<Node>(p_next);
+		WARN_PRINT(vformat("[GaussianSplatWorld3D] '%s' is hidden but does not make way for '%s': it has runtime edits that exist only "
+						   "while it is drawn and would be lost. '%s' is drawn once the other one is freed, leaves the tree or calls clear_world().",
+				kept ? String(kept->get_name()) : String("a world"), next ? String(next->get_name()) : String("another one"),
+				next ? String(next->get_name()) : String("It")));
+	}
+	return true;
+}
+
+void GaussianSplatSceneDirector::_ask_held_worlds_next_frame() {
+	SceneTree *tree = SceneTree::get_singleton();
+	const Callable callback = callable_mp(this, &GaussianSplatSceneDirector::_on_held_world_frame);
+	if (tree && !tree->is_connected(SNAME("process_frame"), callback)) {
+		tree->connect(SNAME("process_frame"), callback, CONNECT_ONE_SHOT);
+	}
+}
+
+void GaussianSplatSceneDirector::_on_held_world_frame() {
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	LocalVector<RID> scenarios;
+	for (const WaitingWorld &waiting : waiting_worlds) {
+		if (waiting.visible && waiting.hold_until_msec != 0 && scenarios.find(waiting.scenario) < 0) {
+			scenarios.push_back(waiting.scenario);
+		}
+	}
+	for (const RID &scenario : scenarios) {
+		_offer_world_slot_locked(scenario);
+	}
+}
+
+// A scenario draws one world. If that one is hidden, it gives its place, its GPU data and its streaming state to a visible one
+// and waits. It goes BEFORE the new one is applied: the memory budget then never prices both, and a refusal of the new one
+// cannot leave it behind an old one that nobody sees.
+void GaussianSplatSceneDirector::_make_way_for_visible_world(const WorldSubmission &p_submission) {
+	RendererContractWorkQueue deferred_renderer_work; // Runs after world_mutex is released.
+	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
+	SharedWorld *world = p_submission.visible ? world_registry.find(p_submission.scenario) : nullptr;
+	if (!world || !world->submission_store.is_active()) {
+		return;
+	}
+	const WorldSubmissionRecord record = world->submission_store.get_record();
+	if (record.visible || record.owner_id == p_submission.owner_id || !_is_world_submission_owner_live(record.owner_id)) {
+		return;
+	}
+	const WaitingWorld *next = _next_waiting_world_locked(p_submission.scenario);
+	if (next ? next->owner_id != p_submission.owner_id : is_world_waiting(p_submission.owner_id) || _keeps_renderer_edits_locked(*world, p_submission.owner_id)) {
+		return;
+	}
+	world->submission_store.reset();
+	_drop_unused_ray_leaves();
+	deferred_renderer_work.queue_restore(world->renderer_owner.ref(), record.renderer_restore_state);
+	waiting_worlds.push_back({ p_submission.scenario, record.owner_id, record.slot_free_callback, false, record.hidden_msec, 0 });
+	if (record.slot_lost_callback.is_valid()) {
+		record.slot_lost_callback.call_deferred();
+	}
 }
 
 void GaussianSplatSceneDirector::_wait_for_world_slot_locked(const WorldSubmission &p_submission) {
 	for (WaitingWorld &waiting : waiting_worlds) {
 		if (waiting.owner_id == p_submission.owner_id && waiting.scenario == p_submission.scenario) {
 			waiting.slot_free_callback = p_submission.slot_free_callback; // Asking again keeps the place.
+			waiting.visible = p_submission.visible;
 			return;
 		}
 	}
 	_stop_waiting_locked(p_submission.owner_id);
-	waiting_worlds.push_back({ p_submission.scenario, p_submission.owner_id, p_submission.slot_free_callback });
+	waiting_worlds.push_back({ p_submission.scenario, p_submission.owner_id, p_submission.slot_free_callback, p_submission.visible, 0, 0 });
 }
 
 RID GaussianSplatSceneDirector::_stop_waiting_locked(ObjectID p_owner_id) {
@@ -1019,13 +1108,8 @@ RID GaussianSplatSceneDirector::_stop_waiting_locked(ObjectID p_owner_id) {
 	return RID();
 }
 
-bool GaussianSplatSceneDirector::_is_world_drawn_locked(const RID &p_scenario) const {
-	const SharedWorld *world = world_registry.find(p_scenario);
-	return world && world->submission_store.is_active() && _is_world_submission_owner_live(world->submission_store.owner_id());
-}
-
 void GaussianSplatSceneDirector::_offer_world_slot_locked(const RID &p_scenario, ObjectID p_returning) {
-	if (!p_scenario.is_valid() || _is_world_drawn_locked(p_scenario) || !_first_waiting_world_locked(p_scenario).is_valid()) {
+	if (!p_scenario.is_valid() || !_next_waiting_world_locked(p_scenario)) {
 		return;
 	}
 	if (p_returning.is_valid()) {
@@ -1035,23 +1119,16 @@ void GaussianSplatSceneDirector::_offer_world_slot_locked(const RID &p_scenario,
 }
 
 void GaussianSplatSceneDirector::_call_waiting_world(const RID &p_scenario) {
-	Callable next;
+	Callable callback;
 	{
 		GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
 		returning_worlds.erase(p_scenario);
-		if (_is_world_drawn_locked(p_scenario)) {
-			return;
-		}
-		const ObjectID first = _first_waiting_world_locked(p_scenario);
-		for (const WaitingWorld &waiting : waiting_worlds) {
-			if (first.is_valid() && waiting.owner_id == first) {
-				next = waiting.slot_free_callback;
-				break;
-			}
+		if (const WaitingWorld *next = _next_waiting_world_locked(p_scenario)) {
+			callback = next->slot_free_callback;
 		}
 	}
-	if (next.is_valid()) {
-		next.call(); // Submits again, which takes the lock.
+	if (callback.is_valid()) {
+		callback.call(); // Submits again, which takes the lock.
 	}
 }
 
@@ -1089,6 +1166,8 @@ void GaussianSplatSceneDirector::SubmissionStore::store_submission(WorldSubmissi
 	r_record.scene_effectors_enabled = p_submission.scene_effectors_enabled;
 	r_record.has_merged_levels = p_submission.has_merged_levels;
 	r_record.hlod_demotion_callback = p_submission.hlod_demotion_callback;
+	r_record.slot_free_callback = p_submission.slot_free_callback;
+	r_record.slot_lost_callback = p_submission.slot_lost_callback;
 	r_record.renderer_restore_state = GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot();
 	r_record.active = true;
 }
@@ -2229,8 +2308,27 @@ void GaussianSplatSceneDirector::set_world_submission_casts_shadow(ObjectID p_ow
 void GaussianSplatSceneDirector::set_world_submission_visible(ObjectID p_owner_id, bool p_visible) {
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
 	SharedWorld *world = _find_world_for_world_submission(p_owner_id);
-	if (world && world->submission_store.is_active()) {
-		world->submission_store.mutable_record().visible = p_visible;
+	const uint64_t now = OS::get_singleton()->get_ticks_msec();
+	if (world && world->submission_store.is_active() && world->submission_store.get_record().visible != p_visible) {
+		WorldSubmissionRecord &record = world->submission_store.mutable_record();
+		record.visible = p_visible;
+		if (!p_visible) {
+			record.hidden_msec = now;
+			_offer_world_slot_locked(world->scenario);
+		}
+	}
+	for (WaitingWorld &waiting : waiting_worlds) {
+		if (waiting.owner_id != p_owner_id || waiting.visible == p_visible) {
+			continue;
+		}
+		waiting.visible = p_visible;
+		if (!p_visible) {
+			waiting.hidden_msec = now;
+			break;
+		}
+		waiting.hold_until_msec = waiting.hidden_msec != 0 && now - waiting.hidden_msec < WORLD_HOLD_MSEC ? now + WORLD_HOLD_MSEC : 0;
+		_offer_world_slot_locked(waiting.scenario);
+		break; // The offer may have removed entries.
 	}
 }
 
@@ -2984,6 +3082,7 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 	// applied to the renderer. Declared FIRST so it is released LAST — after the
 	// deferred queue below has flushed.
 	MutexLock submission_lock(world_submission_apply_mutex);
+	_make_way_for_visible_world(p_submission);
 
 	// #611: declared before every lock scope below so the apply that
 	// _get_or_create_world_for_scenario may queue (when it lazily creates this
@@ -3024,10 +3123,12 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 			}
 		}
 		if (!same_owner) {
-			// The place is free, or its world is about to be freed. A world that has waited for it longer goes first.
-			const ObjectID first = _first_waiting_world_locked(scenario);
+			// The place is free, or its world is about to be freed. A world that has waited for it longer goes first, but a
+			// visible one before a hidden one.
+			const WaitingWorld *next = _next_waiting_world_locked(scenario);
 			const ObjectID *returning = returning_worlds.getptr(scenario);
-			if (first.is_valid() && first != p_submission.owner_id && !(returning && *returning == p_submission.owner_id)) {
+			if (next && next->owner_id != p_submission.owner_id && (next->visible || !p_submission.visible) &&
+					!(returning && *returning == p_submission.owner_id)) {
 				_wait_for_world_slot_locked(p_submission);
 				_offer_world_slot_locked(scenario);
 				return false;
@@ -3038,6 +3139,10 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 				? world->renderer_owner.ref()->snapshot_world_submission_runtime_state()
 				: GaussianSplatRenderer::WorldSubmissionRuntimeStateSnapshot();
 		SubmissionStore::store_submission(candidate_record, p_submission);
+		if (same_owner) {
+			candidate_record.hidden_msec = target_previous_record.hidden_msec;
+			candidate_record.warned_keeps_edits = target_previous_record.warned_keeps_edits;
+		}
 		candidate_record.renderer_restore_state = target_previous_record.active
 				? (target_previous_record.renderer_restore_state.valid
 						? target_previous_record.renderer_restore_state
@@ -3059,9 +3164,15 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 	// ---------------- Phase 2: apply, with world_mutex RELEASED ----------------
 	// This is the whole point of the restructure: the blocking render-thread
 	// dispatch now happens with the mutex the render thread needs left free.
-	const Error apply_error = needs_apply
+	Error apply_error = needs_apply
 			? _apply_world_submission_contract_unlocked(target_renderer, contract)
 			: OK;
+#if defined(TESTS_ENABLED) || defined(TOOLS_ENABLED)
+	if (test_next_submission_error != OK) {
+		apply_error = test_next_submission_error;
+		test_next_submission_error = OK;
+	}
+#endif
 	const bool applied = apply_error == OK;
 
 	// ---------------- Phase 3: commit, under world_mutex ----------------
@@ -3119,11 +3230,13 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 		// Another world is still registered. It stays, or it is about to be freed: then its level still counts in the
 		// renderer's memory budget, and what was refused beside it may fit once it is gone.
 		bool another_registered = false;
+		bool still_drawn = false; // This world itself, with what it submitted before.
 		if (world_still_valid) {
 			// R3: re-run phase 1's arbitration predicate against the CURRENT record.
 			const SubmissionStore::WorldSubmissionRecord &current = world->submission_store.get_record();
 			const bool same_owner = current.active && current.owner_id == p_submission.owner_id;
 			another_registered = current.active && !same_owner;
+			still_drawn = same_owner;
 			slot_still_available = !another_registered || !_is_world_submission_owner_live(current.owner_id);
 		}
 
@@ -3194,8 +3307,10 @@ bool GaussianSplatSceneDirector::submit_world_submission(const WorldSubmission &
 			if (another_registered) {
 				_wait_for_world_slot_locked(p_submission); // The release of the other one calls it.
 			} else if (apply_error == ERR_BUSY) {
-				_wait_for_world_slot_locked(p_submission);
-				if (busy_world_slots.find(scenario) < 0) { busy_world_slots.push_back(scenario); }
+				if (!still_drawn) { _wait_for_world_slot_locked(p_submission); }
+				if (p_submission.slot_free_callback.is_valid() && busy_worlds.find(p_submission.slot_free_callback) < 0) {
+					busy_worlds.push_back(p_submission.slot_free_callback);
+				}
 			} else {
 				// Refused for another reason: it must not stand in the way of the next one.
 				_offer_world_slot_locked(_stop_waiting_locked(p_submission.owner_id));
@@ -3446,15 +3561,13 @@ void GaussianSplatSceneDirector::release_all_worlds() {
 }
 
 bool GaussianSplatSceneDirector::get_world_submission(ObjectID p_owner_id, WorldSubmission *r_submission) const {
-	ERR_FAIL_NULL_V(r_submission, false);
-
 	GaussianSplatting::ThreadOwnedMutexLock lock(world_mutex);
 	const SharedWorld *world = _find_world_for_world_submission(p_owner_id);
 	if (!world || !world->submission_store.is_active()) {
 		return false;
 	}
 
-	_copy_world_submission_record(*world, world->submission_store.get_record(), r_submission);
+	if (r_submission) { _copy_world_submission_record(*world, world->submission_store.get_record(), r_submission); }
 	return true;
 }
 

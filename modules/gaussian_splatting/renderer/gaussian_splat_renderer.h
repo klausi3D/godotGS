@@ -1136,6 +1136,8 @@ public:
     bool hlod_edit_blanks_frame(String &r_reason) const;
     // The world of this renderer has committed edits (they apply to the world currently submitted).
     bool hlod_edit_committed_here() const;
+    // An edit that is staged or served, and that nobody but this renderer holds: the next world would discard it.
+    bool has_unsaved_hlod_edits() const;
     // The streamed route is alive AND serves the committed snapshot.
     bool hlod_edit_served() const;
     // The publication boundary of a committed edit, right after the streamer's begin_frame(): returns the snapshot the

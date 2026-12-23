@@ -31,6 +31,10 @@ uint64_t hlod_world_key = 0;
     bool scene_effectors_enabled = false;
     bool has_merged_levels = true; // WorldSubmission::has_merged_levels.
     Callable hlod_demotion_callback;
+    Callable slot_free_callback; // WorldSubmission: needed when this world makes way and waits.
+    Callable slot_lost_callback;
+    uint64_t hidden_msec = 0; // When it was last hidden, 0 for never.
+    bool warned_keeps_edits = false;
     GaussianSplatWorldSubmissionRuntimeStateSnapshot renderer_restore_state;
     bool active = false;
 };
