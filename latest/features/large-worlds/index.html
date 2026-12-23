@@ -5236,6 +5236,9 @@ is the opt-out.</p>
 Format</strong> to <strong>Paged V4 Package</strong>, then click <strong>Reimport</strong>. The importer loads the world, bakes
 its HLOD tree and writes a paged package instead of the streamable copy, so the world takes the
 HLOD route. The default, <strong>Streamable Copy</strong>, is unchanged.</p>
+<p>A script can change an imported world while the editor shows it, but the change cannot be saved into the imported file: the
+scene save says so and leaves the file alone. <code>save_to_file()</code> writes a world with its splats in memory, or a streamed one, to
+a new file. A paged world cannot be written again; copy its <code>.gsplatworld</code> file.</p>
 <ul>
 <li>The import metadata reads <code>output_format</code> <code>paged_v4</code> and <code>payload_mode</code> <code>paged_hlod</code>.</li>
 <li>If anything fails (the bake, the package write, or the size limit below), the import fails

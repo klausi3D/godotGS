@@ -1,5 +1,14 @@
 var NAVTREEINDEX46 =
 {
+"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDispatchRecord.html#af94e3b27c58dfc44953f4b7580843155":[1,0,9,1,0,0],
+"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html":[0,0,12,2,6],
+"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html":[1,0,9,1,6],
+"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html#a230d5c6a2897f9b55482d19aba3d8618":[0,0,12,2,6,3],
+"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html#a230d5c6a2897f9b55482d19aba3d8618":[1,0,9,1,6,3],
+"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html#a4983e9845513bcbf275102cbe05ad8b5":[0,0,12,2,6,4],
+"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html#a4983e9845513bcbf275102cbe05ad8b5":[1,0,9,1,6,4],
+"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html#a57f02fb10bed4a8d1666446a8d44ff48":[0,0,12,2,6,2],
+"structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html#a57f02fb10bed4a8d1666446a8d44ff48":[1,0,9,1,6,2],
 "structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html#a69e8bcb321f11a9c16aa79f9dd6f51f2":[0,0,12,2,6,0],
 "structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html#a69e8bcb321f11a9c16aa79f9dd6f51f2":[1,0,9,1,6,0],
 "structGaussianSplatting_1_1GpuPassTiming_1_1FrameDurations.html#ac0f6da509aa70eefc53596c2cf1bb20c":[0,0,12,2,6,5],
@@ -240,14 +249,5 @@ var NAVTREEINDEX46 =
 "structGaussianSplatting_1_1OverlapFrameSizingInput.html#ae17ffd9134f54c225d4550500c674b41":[1,0,9,34,6],
 "structGaussianSplatting_1_1OverlapFrameSizingPlan.html":[0,0,12,36],
 "structGaussianSplatting_1_1OverlapFrameSizingPlan.html":[1,0,9,35],
-"structGaussianSplatting_1_1OverlapFrameSizingPlan.html#a765d07201a7ff7424cc63cf423404bc4":[0,0,12,36,4],
-"structGaussianSplatting_1_1OverlapFrameSizingPlan.html#a765d07201a7ff7424cc63cf423404bc4":[1,0,9,35,4],
-"structGaussianSplatting_1_1OverlapFrameSizingPlan.html#a7a5d901565d5e131d0195a38edc46c7a":[0,0,12,36,2],
-"structGaussianSplatting_1_1OverlapFrameSizingPlan.html#a7a5d901565d5e131d0195a38edc46c7a":[1,0,9,35,2],
-"structGaussianSplatting_1_1OverlapFrameSizingPlan.html#a9c952ce4093ca708246475c3d181fb0c":[0,0,12,36,0],
-"structGaussianSplatting_1_1OverlapFrameSizingPlan.html#a9c952ce4093ca708246475c3d181fb0c":[1,0,9,35,0],
-"structGaussianSplatting_1_1OverlapFrameSizingPlan.html#aac42f933d8089287f5ee1fdd258703cf":[0,0,12,36,3],
-"structGaussianSplatting_1_1OverlapFrameSizingPlan.html#aac42f933d8089287f5ee1fdd258703cf":[1,0,9,35,3],
-"structGaussianSplatting_1_1OverlapFrameSizingPlan.html#ac897ead7a1b7187e1a56a1555d464431":[0,0,12,36,1],
-"structGaussianSplatting_1_1OverlapFrameSizingPlan.html#ac897ead7a1b7187e1a56a1555d464431":[1,0,9,35,1]
+"structGaussianSplatting_1_1OverlapFrameSizingPlan.html#a765d07201a7ff7424cc63cf423404bc4":[0,0,12,36,4]
 };

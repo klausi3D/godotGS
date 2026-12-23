@@ -1,5 +1,14 @@
 var NAVTREEINDEX31 =
 {
+"structAssetIDHasher.html":[1,0,52],
+"structAssetLodRangeGPU.html":[1,0,53],
+"structAssetLodRangeGPU.html#a31d2ab4dcbfaacd4ed405b5659c1be2e":[1,0,53,1],
+"structAssetLodRangeGPU.html#a5d8c261d34f16ee134633e87c05f237c":[1,0,53,0],
+"structAssetMetaGPU.html":[1,0,55],
+"structAssetMetaGPU.html#a4df7ea3a472351608603318badbb8896":[1,0,55,2],
+"structAssetMetaGPU.html#a51753f12796a4744427ff8ce80f581ae":[1,0,55,1],
+"structAssetMetaGPU.html#a52f9e1fb642826283a9b4e6d09d42e9d":[1,0,55,9],
+"structAssetMetaGPU.html#a882ca93e835228615133190467056274":[1,0,55,5],
 "structAssetMetaGPU.html#aa53527215d8e7603a0e6b7ecf9d7e6a4":[1,0,55,10],
 "structAssetMetaGPU.html#ab21d38c6a29830825c8f3abc257babae":[1,0,55,3],
 "structAssetMetaGPU.html#abfe9a33e052fe12cfaa9d5451bf417bd":[1,0,55,6],
@@ -240,14 +249,5 @@ var NAVTREEINDEX31 =
 "structFloat16Utils_1_1QuantizationChunk.html":[1,0,0,0],
 "structFloat16Utils_1_1QuantizationChunk.html#a6fa413ba5ec5c598224d5432b5e359a5":[0,0,0,0,0],
 "structFloat16Utils_1_1QuantizationChunk.html#a6fa413ba5ec5c598224d5432b5e359a5":[1,0,0,0,0],
-"structFloat16Utils_1_1QuantizationChunk.html#a96550803efa5f0119e1fc078231728d6":[0,0,0,0,2],
-"structFloat16Utils_1_1QuantizationChunk.html#a96550803efa5f0119e1fc078231728d6":[1,0,0,0,2],
-"structFloat16Utils_1_1QuantizationChunk.html#aaabb18c195aa41dfb306a0fd0a48cf22":[0,0,0,0,3],
-"structFloat16Utils_1_1QuantizationChunk.html#aaabb18c195aa41dfb306a0fd0a48cf22":[1,0,0,0,3],
-"structFloat16Utils_1_1QuantizationChunk.html#af0567445cc3d13b9762ed7d652a3ff99":[0,0,0,0,1],
-"structFloat16Utils_1_1QuantizationChunk.html#af0567445cc3d13b9762ed7d652a3ff99":[1,0,0,0,1],
-"structFramebufferCopyParams.html":[1,0,82],
-"structFramebufferCopyParams.html#a238b10a2815e836b284dabefe4278a75":[1,0,82,3],
-"structFramebufferCopyParams.html#a3161062bd6b1ba7f2954f487d2fc4dbd":[1,0,82,2],
-"structFramebufferCopyParams.html#a51f42a9882c03dfa2ea282f7f884ecf5":[1,0,82,5]
+"structFloat16Utils_1_1QuantizationChunk.html#a96550803efa5f0119e1fc078231728d6":[0,0,0,0,2]
 };

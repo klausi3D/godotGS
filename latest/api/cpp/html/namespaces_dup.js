@@ -130,6 +130,13 @@ var namespaces_dup =
       [ "transform_refusals", "namespacegs__hlod__world__placement.html#abcad471d2a8011954cae2b9216eee003", null ],
       [ "transform_supported", "namespacegs__hlod__world__placement.html#adc79820c87a6fa890b6fe0ab52743f3e", null ]
     ] ],
+    [ "gs_import_source_guard", "namespacegs__import__source__guard.html", [
+      [ "install", "namespacegs__import__source__guard.html#a9e49e8ff5af730820068b177484a67d8", null ],
+      [ "is_import_source", "namespacegs__import__source__guard.html#a43f286a25c7490c9b2e97af9a1363b5d", null ],
+      [ "loses_splats", "namespacegs__import__source__guard.html#a969fe4980d3535f3c2d4c2084c993f3e", null ],
+      [ "protects", "namespacegs__import__source__guard.html#ab49e70feddfea09d4d83d12acbd4a06f", null ],
+      [ "uninstall", "namespacegs__import__source__guard.html#a273fde88930be67b028b997364c41107", null ]
+    ] ],
     [ "gs_layout_hint", "namespacegs__layout__hint.html", "namespacegs__layout__hint" ],
     [ "gs_light_view_cut", "namespacegs__light__view__cut.html", "namespacegs__light__view__cut" ],
     [ "gs_logger", "namespacegs__logger.html", "namespacegs__logger" ],

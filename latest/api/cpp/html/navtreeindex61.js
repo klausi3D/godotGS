@@ -1,5 +1,14 @@
 var NAVTREEINDEX61 =
 {
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a0131d1101babdc19e09fe84b7200e055":[1,0,289,0,3],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a17bf1bf9e08f7e40790eb2d2ada341bf":[1,0,289,0,0],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a3abec082e0acaae4a66e46fdcb84ccab":[1,0,289,0,2],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a40ec51ffa4bdd96bb2563362ed5e34d3":[1,0,289,0,5],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a4296adcc14a0a8692d615de97343334f":[1,0,289,0,6],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#a83ae4de0981483b14633740089f0f7b8":[1,0,289,0,4],
+"structStreamingQueuePressureController_1_1ScanBudgetInput.html#af764edea42c38a3d6df05a1c65ceee50":[1,0,289,0,1],
+"structStreamingQueuePressureController_1_1ScanBudgetResult.html":[1,0,289,1],
+"structStreamingQueuePressureController_1_1ScanBudgetResult.html#a9f2a9ebcfe165c5f39aa8da22f241aa4":[1,0,289,1,0],
 "structStreamingQueuePressureController_1_1ScanBudgetResult.html#aadaf2d60812abdbc40999cbfe7f438b6":[1,0,289,1,1],
 "structStreamingQueuePressureController_1_1ScanBudgetResult.html#ab11656c7f63b30ca90f90509dc6458e5":[1,0,289,1,2],
 "structStreamingQueuePressureController_1_1VisibleScanStarvationInput.html":[1,0,289,4],
@@ -240,14 +249,5 @@ var NAVTREEINDEX61 =
 "structTilePrefixScanStage.html#a4a3b295bfe844e68f392599cd26db133":[1,0,296,16],
 "structTilePrefixScanStage.html#a4dd4907ade7f3c722fc9147f9e71bfbc":[1,0,296,14],
 "structTilePrefixScanStage.html#a5043990372d0df4f02169ba64c0b8bba":[1,0,296,4],
-"structTilePrefixScanStage.html#a50e6ae7cd36dc620a8cee41fed361ad1":[1,0,296,19],
-"structTilePrefixScanStage.html#a53327882cd260df1b35fa3ac2933abad":[1,0,296,2],
-"structTilePrefixScanStage.html#a53327882cd260df1b35fa3ac2933abada780f594de1b3352f61ad7b4aa535a32e":[1,0,296,2,0],
-"structTilePrefixScanStage.html#a53327882cd260df1b35fa3ac2933abadaa7ff97a766840dc2ab063e3f385215f8":[1,0,296,2,2],
-"structTilePrefixScanStage.html#a53327882cd260df1b35fa3ac2933abadab362fb9f2c317492e7ba67a75be8ab03":[1,0,296,2,1],
-"structTilePrefixScanStage.html#a5f835a81d2bc1f4b3c1885c3c492aabb":[1,0,296,17],
-"structTilePrefixScanStage.html#a6dbdbde9f627e3d18a14e5dfafe90830":[1,0,296,15],
-"structTilePrefixScanStage.html#a74e7b09cefa031dcc61a9d6bcdb3e5ef":[1,0,296,5],
-"structTilePrefixScanStage.html#a751c326a74e550e3b6102fa688cf1b00":[1,0,296,12],
-"structTilePrefixScanStage.html#a7c65859c60e2ba657d575199b57ad169":[1,0,296,8]
+"structTilePrefixScanStage.html#a50e6ae7cd36dc620a8cee41fed361ad1":[1,0,296,19]
 };

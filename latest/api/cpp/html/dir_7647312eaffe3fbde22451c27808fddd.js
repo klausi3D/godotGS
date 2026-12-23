@@ -5,6 +5,8 @@ var dir_7647312eaffe3fbde22451c27808fddd =
     [ "gaussian_data_loader.h", "gaussian__data__loader_8h.html", "gaussian__data__loader_8h" ],
     [ "gaussian_import_preset.cpp", "gaussian__import__preset_8cpp.html", "gaussian__import__preset_8cpp" ],
     [ "gaussian_import_preset.h", "gaussian__import__preset_8h.html", "gaussian__import__preset_8h" ],
+    [ "gaussian_import_source_guard.cpp", "gaussian__import__source__guard_8cpp.html", "gaussian__import__source__guard_8cpp" ],
+    [ "gaussian_import_source_guard.h", "gaussian__import__source__guard_8h.html", "gaussian__import__source__guard_8h" ],
     [ "gaussian_splat_world_format.h", "gaussian__splat__world__format_8h.html", "gaussian__splat__world__format_8h" ],
     [ "gaussian_splat_world_generator.cpp", "gaussian__splat__world__generator_8cpp.html", null ],
     [ "gaussian_splat_world_generator.h", "gaussian__splat__world__generator_8h.html", "gaussian__splat__world__generator_8h" ],

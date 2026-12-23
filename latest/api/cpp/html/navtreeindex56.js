@@ -1,5 +1,14 @@
 var NAVTREEINDEX56 =
 {
+"structHlodNodeStreamer_1_1Telemetry.html#a6bbcd14970c883f520f6eb002bc840b4":[1,0,159,2,15],
+"structHlodNodeStreamer_1_1Telemetry.html#a6e95f95f7a28c0bb046b94ce7140d04e":[1,0,159,2,51],
+"structHlodNodeStreamer_1_1Telemetry.html#a6ff10be820dbf84adaa45fad6b253d73":[1,0,159,2,0],
+"structHlodNodeStreamer_1_1Telemetry.html#a740f0b5005de508873f5cc89729a66c7":[1,0,159,2,62],
+"structHlodNodeStreamer_1_1Telemetry.html#a745631d1d35ff680462bd042cf99c946":[1,0,159,2,41],
+"structHlodNodeStreamer_1_1Telemetry.html#a7ae34cd5e964b7f2458252005d03b0f1":[1,0,159,2,75],
+"structHlodNodeStreamer_1_1Telemetry.html#a8051deab46da447a93fe276eda032d46":[1,0,159,2,61],
+"structHlodNodeStreamer_1_1Telemetry.html#a809555d69852bfbadca03f9a37ae2f2d":[1,0,159,2,69],
+"structHlodNodeStreamer_1_1Telemetry.html#a80ca97f8e32d355972700b61259f60e4":[1,0,159,2,73],
 "structHlodNodeStreamer_1_1Telemetry.html#a81010f272a078754daf3f78fbc959c50":[1,0,159,2,101],
 "structHlodNodeStreamer_1_1Telemetry.html#a828e38c798a7a6fca2615738601e0825":[1,0,159,2,19],
 "structHlodNodeStreamer_1_1Telemetry.html#a88e23cb368dcb260b92b6c29f1d0cb68":[1,0,159,2,97],
@@ -240,14 +249,5 @@ var NAVTREEINDEX56 =
 "structNodeResidency_1_1Stats.html#a89cb2566f4e4f7c88adc6eed538a1c9f":[1,0,195,3,9],
 "structNodeResidency_1_1Stats.html#a8bc376743a7042c69652740c3bcaddf6":[1,0,195,3,12],
 "structNodeResidency_1_1Stats.html#a906965e7dc77337f85a4dca42fe4f4ff":[1,0,195,3,15],
-"structNodeResidency_1_1Stats.html#a90b66a820eaccdfbcbf0d8b429945dc7":[1,0,195,3,2],
-"structNodeResidency_1_1Stats.html#a914d4420d5accafe3c32fe2aaf7c3369":[1,0,195,3,3],
-"structNodeResidency_1_1Stats.html#a96fbdfd68dcb2f66836e8f174129c8fa":[1,0,195,3,51],
-"structNodeResidency_1_1Stats.html#aa7f5b57dfaf57d1184a6ed90b53b0bfc":[1,0,195,3,24],
-"structNodeResidency_1_1Stats.html#aa855f2960e41c69a57796db35e07a089":[1,0,195,3,32],
-"structNodeResidency_1_1Stats.html#aac942cbe3d14dc553dd35533342caa30":[1,0,195,3,21],
-"structNodeResidency_1_1Stats.html#ab243f55fab0b5bb73b55fc91c93f2d90":[1,0,195,3,55],
-"structNodeResidency_1_1Stats.html#ab7d3105aa192a36d5cd70510a6f89d8f":[1,0,195,3,45],
-"structNodeResidency_1_1Stats.html#abd7b7f5e6287b0f98fc2094d9fa82c72":[1,0,195,3,53],
-"structNodeResidency_1_1Stats.html#ac48d23761f7cac36cc23296ce3f3d1b6":[1,0,195,3,36]
+"structNodeResidency_1_1Stats.html#a90b66a820eaccdfbcbf0d8b429945dc7":[1,0,195,3,2]
 };

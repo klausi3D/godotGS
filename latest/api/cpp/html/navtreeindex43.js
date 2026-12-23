@@ -1,5 +1,14 @@
 var NAVTREEINDEX43 =
 {
+"structGaussianSplatRayIndex_1_1Node.html#a7503cb9334bbb4148a9c26e3c2b17f3c":[1,0,119,0,1],
+"structGaussianSplatRayIndex_1_1Node.html#aa355f43afcce0f81c5ec25a9e63a5a19":[1,0,119,0,3],
+"structGaussianSplatRayIndex_1_1Node.html#af2585739d5e1c6a15747e070f080a1d3":[1,0,119,0,2],
+"structGaussianSplatRaySplat.html":[1,0,123],
+"structGaussianSplatRaySplat.html#a0e0c0339098b614cb840ebd2d21ec14b":[1,0,123,2],
+"structGaussianSplatRaySplat.html#a11a04ce9c9b02636c899146483bd9b46":[1,0,123,6],
+"structGaussianSplatRaySplat.html#a790ec85d450ed83154b5958da088f7bc":[1,0,123,1],
+"structGaussianSplatRaySplat.html#a88755e7ffbbad0a48800001ec16cc5af":[1,0,123,4],
+"structGaussianSplatRaySplat.html#aa8579e922215bd97365dd4c0f141c432":[1,0,123,0],
 "structGaussianSplatRaySplat.html#abccab7fbebc3da683ea8dd9be69db14e":[1,0,123,5],
 "structGaussianSplatRaySplat.html#aca691d71cc90a4c7e040b000536635d6":[1,0,123,3],
 "structGaussianSplatRayWorldCache_1_1Leaf.html":[1,0,124,1],
@@ -240,14 +249,5 @@ var NAVTREEINDEX43 =
 "structGaussianSplatSceneDirector_1_1InstanceSubmission.html#ac942ab361d27320cc80fb732e92ece03":[1,0,128,0,11],
 "structGaussianSplatSceneDirector_1_1InstanceSubmission.html#acab7cfd7da4d978fb520d3014e2ff208":[1,0,128,0,3],
 "structGaussianSplatSceneDirector_1_1InstanceSubmission.html#acb82c37ea6959cc659d9f8c64def93e2":[1,0,128,0,16],
-"structGaussianSplatSceneDirector_1_1InstanceSubmission.html#ae017fc95a20311a3a2f2f17424d326f2":[1,0,128,0,6],
-"structGaussianSplatSceneDirector_1_1InstanceSubmission.html#ae3c5e938c84cd3cf7654156ddc55e649":[1,0,128,0,15],
-"structGaussianSplatSceneDirector_1_1InstanceSubmission.html#ae93ae89e5ef80faed16a3a258e9045b9":[1,0,128,0,8],
-"structGaussianSplatSceneDirector_1_1InstanceSubmission.html#aff8da67bae3300834d133dd033be15e4":[1,0,128,0,4],
-"structGaussianSplatSceneDirector_1_1RegionOverrideSource.html":[1,0,128,4],
-"structGaussianSplatSceneDirector_1_1RegionOverrideSource.html#a467c5c4fccb888bdb639819558953861":[1,0,128,4,0],
-"structGaussianSplatSceneDirector_1_1RegionOverrideSource.html#ae69085d027b56d1dd1dc90b244e170f3":[1,0,128,4,1],
-"structGaussianSplatSceneDirector_1_1SharedWorld.html":[1,0,128,16],
-"structGaussianSplatSceneDirector_1_1SharedWorld.html#a220b067da690685fc863af02c7c87c76":[1,0,128,16,1],
-"structGaussianSplatSceneDirector_1_1SharedWorld.html#a357bdc3cd5aac8b746587fa885068671":[1,0,128,16,6]
+"structGaussianSplatSceneDirector_1_1InstanceSubmission.html#ae017fc95a20311a3a2f2f17424d326f2":[1,0,128,0,6]
 };

@@ -434,10 +434,11 @@ var searchData=
   ['longest_5frun_431',['longest_run',['../structGaussianSplatting_1_1TileOrderStatsGPU.html#af8d995c9b790d6268bb536e80880261b',1,'GaussianSplatting::TileOrderStatsGPU']]],
   ['looping_432',['looping',['../structGaussianSplatting_1_1AnimationClip.html#ae068571e82a5ebf9cfadc0d6b20bf2a6',1,'GaussianSplatting::AnimationClip']]],
   ['lose_5fdrawn_433',['lose_drawn',['../structgs__hlod__sources_1_1ViewCounters.html#ad480f7606ea95b80e4c55739c80c04bc',1,'gs_hlod_sources::ViewCounters']]],
-  ['low_5fend_5fmode_434',['low_end_mode',['../structGaussianRenderConfig_1_1PainterlyConfig.html#a32056404258797195761263c266c67ba',1,'GaussianRenderConfig::PainterlyConfig']]],
-  ['low_5fpass_5ffilter_435',['low_pass_filter',['../structRasterParams.html#a76defabf206601e65cf4de6ee4cb32d0',1,'RasterParams::low_pass_filter'],['../structTileRenderParamsGPU.html#a9949b7b64bd54ece12c5bd943d8cd090',1,'TileRenderParamsGPU::low_pass_filter'],['../structGaussianSplatting_1_1TileRenderParams.html#a7a2ad5917b9fb18ba275966cea6486cc',1,'GaussianSplatting::TileRenderParams::low_pass_filter']]],
-  ['low_5futilization_5fframes_436',['low_utilization_frames',['../structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#ada7d2dcbe2ee9961a724626066171334',1,'TileRenderer::AdaptiveOverlapBudgetRuntimeState']]],
-  ['lub_437',['LUB',['../namespacespz.html#a19b51669532d1278d8601657d1097df6a6b7678d7653d110d7c0a9b8c72c2dd4b',1,'spz']]],
-  ['luf_438',['LUF',['../namespacespz.html#a19b51669532d1278d8601657d1097df6ad84ae51df70f21738b169a4a0d26fb8f',1,'spz']]],
-  ['lz4_439',['LZ4',['../namespaceGaussianSplatting.html#a99553b051a5a76e68522bc7a274e8e70aca0c64c0de8f56bc573828ea6d764594',1,'GaussianSplatting']]]
+  ['loses_5fsplats_434',['loses_splats',['../namespacegs__import__source__guard.html#a969fe4980d3535f3c2d4c2084c993f3e',1,'gs_import_source_guard']]],
+  ['low_5fend_5fmode_435',['low_end_mode',['../structGaussianRenderConfig_1_1PainterlyConfig.html#a32056404258797195761263c266c67ba',1,'GaussianRenderConfig::PainterlyConfig']]],
+  ['low_5fpass_5ffilter_436',['low_pass_filter',['../structRasterParams.html#a76defabf206601e65cf4de6ee4cb32d0',1,'RasterParams::low_pass_filter'],['../structTileRenderParamsGPU.html#a9949b7b64bd54ece12c5bd943d8cd090',1,'TileRenderParamsGPU::low_pass_filter'],['../structGaussianSplatting_1_1TileRenderParams.html#a7a2ad5917b9fb18ba275966cea6486cc',1,'GaussianSplatting::TileRenderParams::low_pass_filter']]],
+  ['low_5futilization_5fframes_437',['low_utilization_frames',['../structTileRenderer_1_1AdaptiveOverlapBudgetRuntimeState.html#ada7d2dcbe2ee9961a724626066171334',1,'TileRenderer::AdaptiveOverlapBudgetRuntimeState']]],
+  ['lub_438',['LUB',['../namespacespz.html#a19b51669532d1278d8601657d1097df6a6b7678d7653d110d7c0a9b8c72c2dd4b',1,'spz']]],
+  ['luf_439',['LUF',['../namespacespz.html#a19b51669532d1278d8601657d1097df6ad84ae51df70f21738b169a4a0d26fb8f',1,'spz']]],
+  ['lz4_440',['LZ4',['../namespaceGaussianSplatting.html#a99553b051a5a76e68522bc7a274e8e70aca0c64c0de8f56bc573828ea6d764594',1,'GaussianSplatting']]]
 ];

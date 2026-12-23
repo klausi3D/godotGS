@@ -1,5 +1,14 @@
 var NAVTREEINDEX42 =
 {
+"structGaussianRenderState_1_1SortingState.html#ac1b9b12f84dfe078b67f45149b38aee0":[0,0,9,4,8],
+"structGaussianRenderState_1_1SortingState.html#ac1b9b12f84dfe078b67f45149b38aee0":[1,0,7,4,8],
+"structGaussianRenderState_1_1SortingState.html#ac8ae41053cd37943ff97873746ff0a6e":[0,0,9,4,10],
+"structGaussianRenderState_1_1SortingState.html#ac8ae41053cd37943ff97873746ff0a6e":[1,0,7,4,10],
+"structGaussianRenderState_1_1SortingState.html#ad69f539f05b1ec2d1671861172ef3417":[0,0,9,4,27],
+"structGaussianRenderState_1_1SortingState.html#ad69f539f05b1ec2d1671861172ef3417":[1,0,7,4,27],
+"structGaussianRenderState_1_1SortingState.html#af4afda9b9f89c7a51fbc9737818930f9":[0,0,9,4,16],
+"structGaussianRenderState_1_1SortingState.html#af4afda9b9f89c7a51fbc9737818930f9":[1,0,7,4,16],
+"structGaussianRenderState_1_1SortingState.html#af8e34e7e98ec9e2e67200f69e9f9719f":[0,0,9,4,24],
 "structGaussianRenderState_1_1SortingState.html#af8e34e7e98ec9e2e67200f69e9f9719f":[1,0,7,4,24],
 "structGaussianRenderState_1_1StreamingState.html":[0,0,9,3],
 "structGaussianRenderState_1_1StreamingState.html":[1,0,7,3],
@@ -240,14 +249,5 @@ var NAVTREEINDEX42 =
 "structGaussianSplatRayIndexCache_1_1Bounds.html#a17e49256384d5f93b2146a6dcf8178df":[1,0,120,0,0],
 "structGaussianSplatRayIndexCache_1_1Bounds.html#ace45d8ce9300f8155d1f95b6b6df7d9c":[1,0,120,0,1],
 "structGaussianSplatRayIndex_1_1Node.html":[1,0,119,0],
-"structGaussianSplatRayIndex_1_1Node.html#a4ee82709945f82c306cd276b7e4026e5":[1,0,119,0,0],
-"structGaussianSplatRayIndex_1_1Node.html#a7503cb9334bbb4148a9c26e3c2b17f3c":[1,0,119,0,1],
-"structGaussianSplatRayIndex_1_1Node.html#aa355f43afcce0f81c5ec25a9e63a5a19":[1,0,119,0,3],
-"structGaussianSplatRayIndex_1_1Node.html#af2585739d5e1c6a15747e070f080a1d3":[1,0,119,0,2],
-"structGaussianSplatRaySplat.html":[1,0,123],
-"structGaussianSplatRaySplat.html#a0e0c0339098b614cb840ebd2d21ec14b":[1,0,123,2],
-"structGaussianSplatRaySplat.html#a11a04ce9c9b02636c899146483bd9b46":[1,0,123,6],
-"structGaussianSplatRaySplat.html#a790ec85d450ed83154b5958da088f7bc":[1,0,123,1],
-"structGaussianSplatRaySplat.html#a88755e7ffbbad0a48800001ec16cc5af":[1,0,123,4],
-"structGaussianSplatRaySplat.html#aa8579e922215bd97365dd4c0f141c432":[1,0,123,0]
+"structGaussianSplatRayIndex_1_1Node.html#a4ee82709945f82c306cd276b7e4026e5":[1,0,119,0,0]
 };

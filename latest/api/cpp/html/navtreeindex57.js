@@ -1,5 +1,14 @@
 var NAVTREEINDEX57 =
 {
+"structNodeResidency_1_1Stats.html#a914d4420d5accafe3c32fe2aaf7c3369":[1,0,195,3,3],
+"structNodeResidency_1_1Stats.html#a96fbdfd68dcb2f66836e8f174129c8fa":[1,0,195,3,51],
+"structNodeResidency_1_1Stats.html#aa7f5b57dfaf57d1184a6ed90b53b0bfc":[1,0,195,3,24],
+"structNodeResidency_1_1Stats.html#aa855f2960e41c69a57796db35e07a089":[1,0,195,3,32],
+"structNodeResidency_1_1Stats.html#aac942cbe3d14dc553dd35533342caa30":[1,0,195,3,21],
+"structNodeResidency_1_1Stats.html#ab243f55fab0b5bb73b55fc91c93f2d90":[1,0,195,3,55],
+"structNodeResidency_1_1Stats.html#ab7d3105aa192a36d5cd70510a6f89d8f":[1,0,195,3,45],
+"structNodeResidency_1_1Stats.html#abd7b7f5e6287b0f98fc2094d9fa82c72":[1,0,195,3,53],
+"structNodeResidency_1_1Stats.html#ac48d23761f7cac36cc23296ce3f3d1b6":[1,0,195,3,36],
 "structNodeResidency_1_1Stats.html#ac704d476be0a7bcd5cac9f3097895296":[1,0,195,3,39],
 "structNodeResidency_1_1Stats.html#ac7fbac507d1b25d115d09916fa65b2a3":[1,0,195,3,22],
 "structNodeResidency_1_1Stats.html#acb58b377145f0c9bdbd8511e55a8ba10":[1,0,195,3,17],
@@ -240,14 +249,5 @@ var NAVTREEINDEX57 =
 "structPayloadReadService_1_1Config.html#ac0633bafbdb39a8843770cdfd66596ab":[1,0,209,0,2],
 "structPayloadReadService_1_1Stats.html":[1,0,209,2],
 "structPayloadReadService_1_1Stats.html#a0fef762bdb0e3f023ece6ba7a211d817":[1,0,209,2,0],
-"structPayloadReadService_1_1Stats.html#a2511e88936e46b9df9bb72c74efe3eb8":[1,0,209,2,8],
-"structPayloadReadService_1_1Stats.html#a27295ac0c4695515fcef25e695e55572":[1,0,209,2,19],
-"structPayloadReadService_1_1Stats.html#a3a0878c41a196b984c36e16fd6c12785":[1,0,209,2,13],
-"structPayloadReadService_1_1Stats.html#a3cfd15e090eaed76b74f1f7e0a250305":[1,0,209,2,2],
-"structPayloadReadService_1_1Stats.html#a57ebd76af595fce0b5d1436236eeb0e3":[1,0,209,2,6],
-"structPayloadReadService_1_1Stats.html#a72c616523da9988b6df6d5873a86fd31":[1,0,209,2,14],
-"structPayloadReadService_1_1Stats.html#a73de6f60e3d88d8f93350282456cdae1":[1,0,209,2,23],
-"structPayloadReadService_1_1Stats.html#a75cd1546715ecd5027d8c9f88e79315e":[1,0,209,2,10],
-"structPayloadReadService_1_1Stats.html#a8c4e448e91f38ce8ebc298a4c0e574f5":[1,0,209,2,12],
-"structPayloadReadService_1_1Stats.html#a8de2f70145b95b7a76dbbe14acf11300":[1,0,209,2,18]
+"structPayloadReadService_1_1Stats.html#a2511e88936e46b9df9bb72c74efe3eb8":[1,0,209,2,8]
 };

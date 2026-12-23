@@ -1,5 +1,14 @@
 var NAVTREEINDEX49 =
 {
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a5484c11aea69b74eb064ab03672ced4e":[1,0,9,61,30],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a59fe55ea1123625994568cf93730b7d0":[0,0,12,62,16],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a59fe55ea1123625994568cf93730b7d0":[1,0,9,61,16],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a5ac34572cdcbc047a26a0fa234a675d0":[0,0,12,62,17],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a5ac34572cdcbc047a26a0fa234a675d0":[1,0,9,61,17],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a5e84216df72f24604e5a2a7f15841ec0":[0,0,12,62,15],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a5e84216df72f24604e5a2a7f15841ec0":[1,0,9,61,15],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a6009c4ceb549a0e336167f2da958cd72":[0,0,12,62,37],
+"structGaussianSplatting_1_1TileGlobalSortResources.html#a6009c4ceb549a0e336167f2da958cd72":[1,0,9,61,37],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#a6c77966c9aac4850ecd6db1e25440715":[0,0,12,62,9],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#a6c77966c9aac4850ecd6db1e25440715":[1,0,9,61,9],
 "structGaussianSplatting_1_1TileGlobalSortResources.html#a71c7db464c474cebc3aa66cbfbaebab4":[0,0,12,62,33],
@@ -240,14 +249,5 @@ var NAVTREEINDEX49 =
 "structGaussianSplatting_1_1TilePrefixParamsLayout.html#a26596b5970e4a51842d03412e607801e":[1,0,9,50,3],
 "structGaussianSplatting_1_1TilePrefixParamsLayout.html#a51e2601080c8a21d24a00f7960dfa2bf":[0,0,12,51,1],
 "structGaussianSplatting_1_1TilePrefixParamsLayout.html#a51e2601080c8a21d24a00f7960dfa2bf":[1,0,9,50,1],
-"structGaussianSplatting_1_1TilePrefixParamsLayout.html#af3661363eaa74987c95581a33b31e89d":[0,0,12,51,2],
-"structGaussianSplatting_1_1TilePrefixParamsLayout.html#af3661363eaa74987c95581a33b31e89d":[1,0,9,50,2],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html":[0,0,12,52],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html":[1,0,9,51],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#a4f57af4a6b5c8f2c831d342c0c820e80":[0,0,12,52,2],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#a4f57af4a6b5c8f2c831d342c0c820e80":[1,0,9,51,2],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#a7639f4a17e843ef9a28e1327bafd4cfa":[0,0,12,52,3],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#a7639f4a17e843ef9a28e1327bafd4cfa":[1,0,9,51,3],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#ae28cede56b4e62cb0ae91a02fdd9a229":[0,0,12,52,0],
-"structGaussianSplatting_1_1TilePrefixPass2ControlLayout.html#ae28cede56b4e62cb0ae91a02fdd9a229":[1,0,9,51,0]
+"structGaussianSplatting_1_1TilePrefixParamsLayout.html#af3661363eaa74987c95581a33b31e89d":[0,0,12,51,2]
 };
