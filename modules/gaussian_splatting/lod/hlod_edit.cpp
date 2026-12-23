@@ -182,10 +182,7 @@ EditStatus make_edited_snapshot(const Ref<GaussianSplatHlodRuntimeData> &p_base,
 		node.topology.payload_count = uint32_t(edit.gaussians.size());
 		node.footprint = metrics.footprint;
 		node.dc_encoding = metrics.dc_encoding;
-		node.homogeneous_dc = metrics.homogeneous_dc;
-		if (!metrics.homogeneous_dc) {
-			next->quantized_eligible = false;
-		}
+		node.homogeneous_dc = metrics.homogeneous_dc; // A mixed leaf packs quantized too (gs_hlod_pack::admit_mixed_dc()).
 		next->edit_state.write[edit.node] = GaussianSplatHlodRuntimeData::EDIT_LEAF;
 		// Every ancestor now represents children it no longer matches.
 		for (uint32_t up = node.topology.parent; up != gs_hlod::kNoParent && up < node_total; up = next->nodes[up].topology.parent) {

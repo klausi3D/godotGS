@@ -157,7 +157,7 @@ static Ref<GaussianData> wall_data(uint32_t p_count, bool p_mixed_dc = false) {
 		splats[i].rotation = Quaternion();
 		splats[i].opacity = 0.75f;
 		if (p_mixed_dc) {
-			// Alternating DC encodings in one node: the quantized route refuses the tree (hlod_quantized_mixed_dc_node).
+			// Alternating DC encodings in one node (N5: packed quantized all the same, renderer/hlod_node_pack.h).
 			splats[i].render_meta = gaussian_set_dc_encoding(splats[i].render_meta,
 					(i % 2u) == 0u ? GAUSSIAN_DC_ENCODING_LEGACY_BIAS : GAUSSIAN_DC_ENCODING_LINEAR_RGB);
 		}
@@ -220,6 +220,7 @@ struct RouteResult {
 	// The director's HLOD ownership predicate (an active submission by this owner, PR1b: whatever the nodes). The route
 	// needs it and the snapshot; without a snapshot the publisher never runs, so it is only asserted where one exists.
 	bool hlod_world_submission = false;
+	bool quantized_eligible = false; // of the submitted snapshot: what the publisher asks before it packs quantized
 	bool has_snapshot = false; // read before the snapshot (and the paged file it reads) is released
 	bool snapshot_paged = false;
 	bool still_paged = false;
@@ -366,6 +367,7 @@ static RouteResult run_case(const RouteCase &p_case) {
 	result.tree_less_warnings = file_backed_warnings.tree_less;
 	result.has_snapshot = result.submission.hlod_snapshot.is_valid();
 	result.snapshot_paged = result.has_snapshot && result.submission.hlod_snapshot->is_paged();
+	result.quantized_eligible = result.has_snapshot && result.submission.hlod_snapshot->quantized_eligible;
 	result.submission.hlod_snapshot.unref();
 	result.submission.payload_source.unref();
 	result.submission.hlod_demotion_callback = Callable();
@@ -695,19 +697,20 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		}
 	}
 	{
-		// Quantization over a mixed-DC tree is known at submission: a paged package is loaded into memory right away
-		// (master's route), never submitted to a route that would draw nothing.
+		// Decision N5: a quantized tree that mixes DC encodings takes the route like any other; a paged package stays paged.
+		// Before, it was demoted at submission and loaded into memory for the chunk route.
 		RouteCase c;
 		c.tree = Tree::PAGED;
 		c.mixed_dc = true;
 		c.quantized = true;
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("paged mixed dc: ", r.failure); return; }
-		CHECK_FALSE(r.has_snapshot);
-		CHECK(r.submission.hlod_reason == String("hlod_auto_route_demoted:quantized_mixed_dc_node"));
-		CHECK(r.submission.desired_residency_hint == STREAMING);
-		CHECK_FALSE(r.still_paged);
-		CHECK(r.world_count > 0);
+		CHECK(r.has_snapshot);
+		CHECK(r.quantized_eligible);
+		CHECK(r.submission.hlod_reason.is_empty());
+		CHECK(r.submission.desired_residency_hint == RESIDENT);
+		CHECK(r.still_paged);
+		CHECK(r.world_count == 0);
 	}
 	{
 		// The same tree without quantization takes the route; a uniform tree with quantization takes it too.
@@ -726,21 +729,22 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 		CHECK(rq.has_snapshot);
 	}
 	{
-		// A resident world with a mixed-DC tree under quantization: demoted at submission as well.
+		// A resident world with a mixed-DC tree under quantization: the same.
 		RouteCase c;
 		c.tree = Tree::RESIDENT;
 		c.mixed_dc = true;
 		c.quantized = true;
 		const RouteResult r = run_case(c);
 		if (!r.ok) { FAIL("resident mixed dc: ", r.failure); return; }
-		CHECK_FALSE(r.has_snapshot);
-		CHECK(r.submission.hlod_reason == String("hlod_auto_route_demoted:quantized_mixed_dc_node"));
-		CHECK(r.submission.desired_residency_hint == STREAMING);
+		CHECK(r.has_snapshot);
+		CHECK(r.quantized_eligible);
+		CHECK(r.submission.hlod_reason.is_empty());
+		CHECK(r.submission.desired_residency_hint == RESIDENT);
 	}
 }
 
 // MF-1 (production review 2026-11-25, ADR beyond-VRAM I-8): every route by which the node loads a V4 paged world into
-// memory (a setup the HLOD route never serves, a demotion, quantization over a mixed-DC tree) is held to
+// memory (a setup the HLOD route never serves, a demotion) is held to
 // lod/hlod_paged_materialize_ram_budget_mb. Over the budget the world stays paged and says so; it never loads. On a base
 // without the budget every case below loads the payload (still_paged false): red by assertion.
 TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: a paged world never loads into memory beyond the RAM budget") {
@@ -751,9 +755,10 @@ TEST_CASE("[GaussianSplatting][HLOD][SceneDirector][SceneTree] automatic route: 
 	};
 	LocalVector<Named> cases;
 	{
-		Named n{ "quantized mixed dc", RouteCase() };
-		n.c.mixed_dc = true;
-		n.c.quantized = true;
+		// Known at submission. The mixed-DC case that stood here loads nothing any more (N5, checked above); a transform the
+		// route cannot place is the other setup that is known then and leaves the route.
+		Named n{ "non-rigid transform", RouteCase() };
+		n.c.non_rigid = true;
 		cases.push_back(n);
 	}
 	{

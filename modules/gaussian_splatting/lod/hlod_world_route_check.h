@@ -17,6 +17,7 @@ enum class Problem {
 	ANIMATED_PAYLOAD, // the snapshot refuses a payload with an AnimationStateMachine
 	SEMANTIC_NO_TREE, // no tree, and the automatic one does not take a payload with PLY semantics
 	LARGE_NO_TREE, // no tree, and too many splats for the automatic one (lod/hlod_resident_auto_tree.h)
+	TRANSFORM, // the node's, not the world's: a transform the route cannot place (renderer/hlod_world_placement.h); never from find()
 };
 
 Problem find(const GaussianSplatWorld &p_world);

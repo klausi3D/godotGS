@@ -287,7 +287,12 @@ splatted scans would get holes or vanish.
   not a guaranteed large-world capacity. A view the route refuses draws no world splats and
   reports its reason; there is no fallback copy.
 - **Transforms:** a world is placed only by a rigid transform with a positive uniform scale.
-  Non-uniform scale, shear and reflections are refused (`hlod_world_transform_unsupported`).
+  Non-uniform scale, shear and reflections are refused (`hlod_world_transform_unsupported`), with
+  a warning on the node. Bake such a transform into the world: select the `GaussianSplatWorld3D`,
+  press **Bake Transform Into World...** in the inspector and choose a new `.gsplatworld` file, or
+  call `GaussianSplatWorld3D.bake_transform("res://new_file.gsplatworld")`. The original file is
+  kept. The bake holds the whole world in memory; a world above
+  `rendering/gaussian_splatting/lod/hlod_paged_materialize_ram_budget_mb` is refused.
 - **Shadows:** splats cast shadows only for directional lights. Spot and omni lights are
   refused. Splats still receive shadows from meshes.
 - **XR and other multiview viewports** are refused: no splats are drawn there.

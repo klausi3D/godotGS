@@ -248,6 +248,11 @@ void GaussianEditorPlugin::_notification(int p_what) {
                 add_node_3d_gizmo_plugin(gizmo_plugin);
             }
 
+            if (world_transform_plugin.is_null()) {
+                world_transform_plugin.instantiate();
+                add_inspector_plugin(world_transform_plugin);
+            }
+
             if (world_export_plugin.is_null()) {
                 world_export_plugin.instantiate();
                 add_export_plugin(world_export_plugin);
@@ -257,6 +262,11 @@ void GaussianEditorPlugin::_notification(int p_what) {
             set_process(true);
         } break;
         case NOTIFICATION_EXIT_TREE: {
+            if (world_transform_plugin.is_valid()) {
+                remove_inspector_plugin(world_transform_plugin);
+                world_transform_plugin.unref();
+            }
+
             if (world_export_plugin.is_valid()) {
                 remove_export_plugin(world_export_plugin);
                 world_export_plugin.unref();
