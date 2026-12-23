@@ -14,6 +14,43 @@ inline uint32_t stream_claim_bound(uint64_t p_g, uint64_t p_stride, uint32_t p_p
 	return uint32_t(MIN<uint64_t>(UINT32_MAX, p_g / p_stride / p_page_splats));
 }
 
+// What becomes of the drawing pool when another one is needed (settings, objects, edits, budget, a view that wants pages).
+enum class PoolChoice : uint8_t {
+	FULL, // Build the pool priced beside everything the device still holds.
+	COARSEST, // Build one of the coarsest cut the view needs; it is refined once the bytes before it are gone.
+	WAIT, // Build nothing: the drawing pool draws on.
+	RELEASE_FIRST, // Only without the drawing pool does anything fit: it goes, and the view is dark until its bytes are freed.
+};
+struct PoolChange {
+	uint64_t beside_pages = 0; // The pool that fits beside everything now.
+	uint64_t later_pages = 0; // The pool that fits once the drawing pool and the retiring bytes are gone.
+	uint64_t wanted_pages = 0; // What is loaded now, or asked for: a smaller pool loses detail.
+	uint64_t coarsest_pages = 0; // The coarsest cut the view needs.
+	uint64_t coarsest_bytes = 0; // What a pool of that cut adds to the device.
+	uint64_t drawing_bytes = 0; // The drawing pool; 0: nothing draws.
+	uint64_t used_bytes = 0; // Everything of the route on the device, the drawing pool and the retiring bytes included.
+	uint64_t retiring_bytes = 0;
+	uint64_t limit = 0;
+	bool budget_lowered = false; // Under the drawing pool, by an admitted budget.
+};
+// The drawing pool is released only when no other choice is left, and only for a pool that then fits: a retry after a release that
+// did not help would find the same sizes again. The pool pricing and the budget check both ask here.
+inline PoolChoice choose_pool(const PoolChange &p_in) {
+	const bool draws = p_in.beside_pages >= p_in.coarsest_pages && p_in.beside_pages > 0;
+	if (draws && p_in.beside_pages >= MIN(p_in.wanted_pages, p_in.later_pages)) { return PoolChoice::FULL; }
+	const bool later = p_in.later_pages >= p_in.coarsest_pages && p_in.later_pages > 0;
+	const bool within = p_in.used_bytes <= p_in.limit;
+	if (later) {
+		if (within && p_in.coarsest_bytes <= p_in.limit - p_in.used_bytes) { return PoolChoice::COARSEST; }
+		// Over a budget that was lowered: by one such pool at a time, within the margin, and only if it is the smaller one.
+		if (p_in.budget_lowered && p_in.retiring_bytes == 0 && p_in.coarsest_bytes <= p_in.limit / 100u * MARGIN_PERCENT &&
+				(within || p_in.coarsest_bytes < p_in.drawing_bytes)) { return PoolChoice::COARSEST; }
+	}
+	if (draws) { return PoolChoice::FULL; }
+	if (p_in.retiring_bytes > 0) { return PoolChoice::WAIT; }
+	return later ? PoolChoice::RELEASE_FIRST : PoolChoice::WAIT;
+}
+
 // A whole tree needs no streamed claims. Recheck just the class arithmetic
 // on a stream decision, including when a previously fitting root is lost.
 inline WorldDecision admit_with_page_claims(const Classes &p_base, const WorldInputs &p_world,

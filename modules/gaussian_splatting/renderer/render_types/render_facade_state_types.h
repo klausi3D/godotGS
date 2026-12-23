@@ -190,10 +190,12 @@ struct ResourceState {
         bool active = false;
         gs_hlod_route_clock::ServerFrame resize_frame;
         uint64_t resize_build = 0;
-        bool resize_root = false;
         bool resize_shrink = false;
         bool resize_drawn = false;
-        uint64_t resize_reserve = UINT64_MAX;
+        bool bridge_root = false; // Holds the root only: the pool of full size is priced once the old one is gone.
+        bool refinement = false; // That pool.
+        uint64_t refine_reserve = UINT64_MAX; // hlod_repriced_reserve_bytes from its commit on (UINT64_MAX: left as it is).
+        bool borrows_outputs = false; // Takes the kept bundle's draw outputs over at its commit (HlodDrawHandoff).
         HlodBundle relative;
         bool streaming = false;
         uint32_t stream_records = 0;
@@ -228,8 +230,13 @@ struct ResourceState {
         String rebuild_reason; // hlod_pending_rebuild_reason of the frame that built it (hlod_last_rebuild_reason at its commit).
         gs_hlod_route_clock::RouteAttempt polled_at;
         bool test_held = false; // TESTS_ENABLED: its streamer's workers are held (hlod_test_hold_candidate_workers).
+        // The bundle this one replaces draws meanwhile, by the contract it was accepted with.
+        bool holds_accepted() const { return active && !resize_frame.is_set(); }
+        // Nothing is built yet, because nothing can be in this frame: the accepted bundle draws exactly what it holds.
+        bool waits() const { return active && streamer.is_null(); }
     };
     HlodPendingCandidate hlod_pending_candidate;
+    uint64_t hlod_committed_world = 0; // Snapshot instance id of the last committed world bundle; a release keeps it.
     // During a streamed resize a camera can render into the existing grid
     // while the requested grid and the old atlas cannot coexist. The full
     // destination is always composited anew, never taken from frame history.
