@@ -183,17 +183,22 @@ TEST_CASE("[GaussianSplatting][WorldIO] embedded splats: values that a getter bu
 	{
 		Node3D *root = root_named("Caller");
 		const char *signals[] = { "child_entered_tree", "child_exiting_tree", "ready", "renamed", "tree_entered", "tree_exited", "tree_exiting", "visibility_changed" };
+		// Methods that exist: connect() refuses the others. None of them is called.
+		const char *methods[] = { "add_to_group", "remove_from_group", "set_meta", "set_name", "set_physics_process", "set_process", "set_process_input", "set_visible" };
 		for (const char *signal : signals) {
-			for (int i = 0; i < 8; ++i) {
-				const bool last = signal == signals[7] && i == 7;
-				root->connect(signal, Callable(root, vformat("method_%d", i)).bind("argument", last ? Variant(world) : Variant(1)), Object::CONNECT_PERSIST);
+			for (const char *method : methods) {
+				const bool last = signal == signals[7] && method == methods[7];
+				root->connect(signal, Callable(root, method).bind("argument", last ? Variant(world) : Variant(1)), Object::CONNECT_PERSIST);
 			}
 		}
 		Ref<PackedScene> scene;
 		scene.instantiate();
 		CHECK(scene->pack(root) == OK);
 		memdelete(root);
-		REQUIRE(scene->get_state()->get_connection_count() == 64);
+		if (scene->get_state()->get_connection_count() != 64) {
+			FAIL("fixture: the scene stores ", scene->get_state()->get_connection_count(), " connections");
+			return;
+		}
 		const gs_embedded_splats::Search search = gs_embedded_splats::find(scene);
 		// Also when the one with the world is found by luck: the scene, the world and two arguments for each connection.
 		CHECK_MESSAGE(search.values == 2u + 64u * 2u, "searched ", search.values);
