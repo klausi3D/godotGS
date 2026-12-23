@@ -2916,9 +2916,9 @@ class HlodWorkflow(D25AutoTreeWorkflow):
         weekly = self.selected(self.text, mode="", event="schedule")
         self.assertEqual(weekly, self.selected(self.text, mode="flythrough_hlod", event="workflow_dispatch"))
         runs = "".join(run or "" for _, run, _ in weekly)
-        for needle in ("--publish-hlod-worlds", "probe --tier A --arm hlod", "--mode hlod"):
+        for needle in ("--publish-hlod-worlds", "probe --tier A --arm hlod", "dispatch_lane.py controls --admission-id", "--mode hlod"):
             self.assertEqual(runs.count(needle), 1, needle)
-        for chunk_only in ("dispatch_lane.py controls", '--encoding "$BVW_ENCODING"', '--tier "$BVW_TIER" --godot-binary'):
+        for chunk_only in ("dispatch_lane.py controls --godot-binary", '--encoding "$BVW_ENCODING"', '--tier "$BVW_TIER" --godot-binary'):
             self.assertNotIn(chunk_only, runs)
 
     def test_hlod_job_conditions_exclude_prime_and_codec_even_when_requested(self):
@@ -2939,7 +2939,7 @@ class HlodWorkflow(D25AutoTreeWorkflow):
         self.assertIn("--auto-tree", checks[0]["run"])
         for s in steps:
             run = s.get("run", "")
-            if re.search(r"dispatch_lane.py controls\b", run):
+            if "dispatch_lane.py controls --godot-binary" in run:  # The chunk route's.
                 self.assertIn("inputs.mode != 'flythrough_hlod' && github.event_name != 'schedule'", s.get("if", ""))
             elif re.search(r"dispatch_lane.py cleanup\b", run):
                 self.assertEqual(s.get("if"), "always()")

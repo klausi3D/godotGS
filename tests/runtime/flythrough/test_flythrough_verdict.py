@@ -903,8 +903,9 @@ class HlodArm(unittest.TestCase):
         self.assertEqual({r["id"] for r in result["entries"]}, listed)
         out = {r["id"] for r in result["entries"] if r["status"] == fv.NOT_APPLICABLE}
         self.assertEqual(out, {"V7", "V10", "G16", "V9-evictions", "M1-settle"})
-        self.assertIn("no forcing control", result["reason"])
         self.assertEqual(result["availability"]["controls"], fv.NOT_RUN)
+        self.inputs["steps"]["controls"] = {"status": "OK"}
+        self.assertEqual(self.verdict()["availability"]["controls"], fv.PASS)
         self.assertIn("80.4", str(result["entries"][[r["id"] for r in result["entries"]].index("G2a")]["observed"]))
 
     def test_an_entry_cannot_drop_out_unnoticed(self) -> None:
@@ -976,8 +977,7 @@ class HlodArm(unittest.TestCase):
             (out / "probe").mkdir()
             (out / fv.BUILD_INFO_FILE).write_text(json.dumps(self.inputs["build_info"]))
             for step in lane.STEP_NAMES:
-                if step != "controls":
-                    lane.write_record(out, step, 0, "completed", self.inputs["steps"].get(step, {}).get("data"))
+                lane.write_record(out, step, 0, "completed", self.inputs["steps"].get(step, {}).get("data"))
 
             def summarize() -> dict:
                 (out / "probe" / rp.SUMMARY_NAME).write_text(json.dumps(self.inputs["summary"]))
@@ -987,6 +987,12 @@ class HlodArm(unittest.TestCase):
                 return record
             record = summarize()
             self.assertEqual((record["verdict"], record["measured"]), ("PASS", True), record["reason"])
+            # A control that did not turn red, or controls that did not run: no PASS, whatever the main flight says.
+            lane.write_record(out, "controls", lane.EXIT_INVALID, "H-dark: observed PASS")
+            self.assertEqual(summarize()["verdict"], "INVALID")
+            (out / "steps" / "controls.json").unlink()
+            self.assertNotEqual(summarize()["verdict"], "PASS")
+            lane.write_record(out, "controls", 0, "completed")
             self.a["process"]["exit_code"] = 1
             self.assertEqual(summarize()["verdict"], "FAIL")
             self.a["process"]["exit_code"] = 0

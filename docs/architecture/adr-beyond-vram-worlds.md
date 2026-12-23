@@ -1259,6 +1259,15 @@ evaluable (not INVALID). A harness stub that always exits 2 must yield run INVAL
 | G10h signal (a), renderer overflow on the HLOD arm | the renderer's capacity is forced below an **already-selected** cut, with no change to the selector's budget | release-build doctest mutation proof, as in the next row: `overflowed_splats` increments and the verdict module reports `G10h FAIL overflowed_splats` |
 | G7, G8, G9 (retire/generation/invariant), G3, G2a | not forcible live without hooks in shipping code | **release-build doctest mutation proofs** (`dev_build=no tests=yes`): each counter is shown to increment under its injected fault, and the verdict module is shown to FAIL on a captured report with that counter non-zero. The PR records it. |
 
+**The HLOD route's controls (added 2026-12-23).** The controls above force the chunk route. The weekly run flies three of its
+own on the Tier A tree, after the cold probe, one repetition each. A control that does not end with its tuple makes the run INVALID.
+
+| Control | How forced | Expected |
+|---|---|---|
+| H-dark | the route is switched off at C5 | `G16h FAIL incomplete_view` |
+| H-starve | node pool of 256 MB | `M1h INVALID detail_missing` |
+| H-coarse | an error limit no node reaches, so the coarsest level serves every view | `V9h INVALID not_streaming` |
+
 ---
 
 ## 9. CI and evidence

@@ -869,15 +869,16 @@ def hlod_settle(entry: dict, limit: Any, ctx: Ctx) -> Result:
             seen += 1
             label = f"pass {p.get('pass_index')} {c.get('checkpoint')}"
             missed = c.get("hlod_cut_residency_missed")
-            if not isinstance(missed, list) or c.get("evidence_verdict") is None:
-                raise Missing(f"{label}: no cut residency record")
-            wanted = _int(c.get("hlod_desired_nodes"), f"{label} hlod_desired_nodes")
+            if c.get("evidence_verdict") is None or not isinstance(c.get("settled"), bool):
+                raise Missing(f"{label}: no settle record")
             if c["evidence_verdict"] != "VALID":
-                problems.append(f"{label}: evidence {c['evidence_verdict']}")
+                problems.append(f"evidence_invalid: {label} {c['evidence_verdict']}")
             elif c.get("settled") is not True:
-                problems.append(f"{label}: settle_deadline_missed")
-            elif wanted or missed:
-                problems.append(f"{label}: detail_missing ({wanted} nodes still wanted, {len(missed)} refinements not loaded)")
+                problems.append(f"settle_deadline_missed: {label}")
+            elif not isinstance(missed, list):
+                raise Missing(f"{label}: no cut residency record")
+            elif (wanted := _int(c.get("hlod_desired_nodes"), f"{label} hlod_desired_nodes")) or missed:
+                problems.append(f"detail_missing: {label} ({wanted} nodes still wanted, {len(missed)} refinements not loaded)")
     if seen == 0:
         raise Missing("no checkpoint in any repetition")
     if problems:
@@ -1081,11 +1082,11 @@ def evaluate(thresholds: Any, tier: str, arm: str, inputs: dict) -> dict:
         except Missing:
             hlod = {}
         by_id = {r["id"]: r["status"] for r in rows}
+        controls = ctx.step_status("controls") or NOT_RUN
         out.update(render_status=inputs["summary"].get("status", NOT_RUN), diagnostics=hlod.get("diagnostics", {}),
                    checkpoint_draws=hlod.get("checkpoints", []),
                    availability={"route_proof": by_id.get("V0h-route", NOT_RUN), "checkpoint_settle": by_id.get("M1h-settle", NOT_RUN),
-                                 "controls": NOT_RUN})
-        out["reason"] += "; no forcing control exists for the HLOD arm yet"
+                                 "controls": PASS if controls == OK else controls})
     return out
 
 

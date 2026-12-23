@@ -32,7 +32,7 @@ import flythrough_controls as fc  # noqa: E402
 import flythrough_verdict as fv  # noqa: E402
 import run_probe as rp  # noqa: E402
 import world_cache as wc  # noqa: E402
-from test_flythrough_verdict import _INPUTS, _THRESHOLDS, CONTENTION_OK, coverage, drop_window  # noqa: E402
+from test_flythrough_verdict import _INPUTS, _THRESHOLDS, CONTENTION_OK, _hlod_inputs, coverage, drop_window  # noqa: E402
 
 CHECKPOINTS_G6 = ("C1", "C2", "C3", "C5", "C6")
 
@@ -528,6 +528,92 @@ class Wiring(unittest.TestCase):
     def test_this_test_runs_in_the_guard_lane(self) -> None:
         text = (ROOT / "tests" / "ci" / "run_module_tests.py").read_text(encoding="utf-8")
         self.assertIn('"test_flythrough_controls.py"', text)
+
+
+def _hlod_run(control: Optional[str]) -> dict:
+    """The captured Tier A HLOD run as one control's probe would leave it: one pass, the forced signal moved."""
+    summary = copy.deepcopy(_hlod_inputs()["summary"])
+    world = summary["worlds"]["A"]
+    passes = world["flythrough"]["passes"] = world["flythrough"]["passes"][:1]
+    if control == "H-dark":
+        passes[0]["hlod_coverage"]["frames_without_world"] = 400
+        for c in passes[0]["checkpoints"][6:]:  # As measured: the route is off and publishes nothing.
+            c.update(settled=False, evidence_verdict="INVALID", hlod_desired_nodes=None, hlod_cut_residency_missed=None)
+        world["hlod"]["counters"]["hlod_stream_evicted_total"] = {"status": "MISSING", "value": None}
+    elif control == "H-starve":
+        passes[0]["checkpoints"][3]["hlod_cut_residency_missed"].append(9)
+    elif control == "H-coarse":
+        world["hlod"]["counters"]["hlod_stream_evicted_total"]["value"] = 0
+        world["driver"]["node_readback"]["hlod_tau_px"] = 1000000.0
+    return summary
+
+
+class HlodControls(unittest.TestCase):
+    def run_all(self, summary_for, code: int = 0) -> dict:
+        def runner(cmd, **_kw):
+            cid = cmd[cmd.index("--control") + 1]
+            summary = summary_for(cid)
+            if summary is not None:
+                summary["control"] = {"id": cid}
+                (Path(cmd[cmd.index("--out") + 1]) / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+            return subprocess.CompletedProcess(cmd, code)
+        with tempfile.TemporaryDirectory() as tmp:
+            return fc.run_hlod_controls(["probe"], Path(tmp), _hlod_inputs(), runner=runner)
+
+    def test_each_control_fires_its_tuple(self) -> None:
+        rep = self.run_all(_hlod_run)
+        self.assertEqual(rep["verdict"], "PASS", rep["reason"])
+        self.assertEqual([r["control"] for r in rep["controls"]], ["H-dark", "H-starve", "H-coarse"])
+
+    def test_a_route_that_does_not_react_makes_every_control_invalid(self) -> None:
+        rep = self.run_all(lambda cid: _hlod_run(None))
+        self.assertEqual([r["status"] for r in rep["controls"]], [fv.INVALID] * 3)
+
+    def test_a_crash_a_stub_or_a_foreign_summary_is_invalid(self) -> None:
+        def crashed(cid: str) -> dict:
+            summary = _hlod_run(cid)
+            summary["worlds"]["A"]["process"]["exit_code"] = 1
+            return summary
+        self.assertEqual([r["status"] for r in self.run_all(crashed, code=1)["controls"]], [fv.INVALID] * 3)
+        self.assertEqual([r["status"] for r in self.run_all(_hlod_run, code=3)["controls"]], [fv.INVALID] * 3)
+        self.assertEqual(self.run_all(_hlod_run, code=1)["verdict"], "PASS")  # A missed settle ends the probe with 1.
+        self.assertEqual([r["status"] for r in self.run_all(lambda cid: None, code=2)["controls"]], [fv.INVALID] * 3)
+        rep = self.run_all(lambda cid: dict(_hlod_run(cid), arm="flat"))
+        self.assertTrue(all("does not belong" in r["reason"] for r in rep["controls"]))
+
+    def test_another_missing_signal_is_not_hidden(self) -> None:
+        def blind(cid: str) -> dict:
+            summary = _hlod_run(cid)
+            del summary["worlds"]["A"]["hlod"]["diagnostics"]["hlod_ledger_limit_bytes"]
+            return summary
+        self.assertTrue(all("not evaluable" in r["reason"] for r in self.run_all(blind)["controls"]))
+
+    def test_the_forcing_reaches_the_plan(self) -> None:
+        path = {"segments": [{"pose": {}}]}
+        plan = {c: rp.path_plan(Path("w"), path, 1, control=c, arm="hlod") for c in fc.HLOD_CONTROLS}
+        self.assertIs(plan["H-dark"]["inject"]["project_settings"][fc.ROUTE_KEY], False)
+        self.assertEqual(plan["H-starve"]["project_settings"][fc.POOL_KEY], 256)
+        self.assertEqual(plan["H-coarse"]["node"]["hlod_tau_px"], 1000000.0)
+        self.assertNotIn("hlod_tau_px", rp.path_plan(Path("w"), path, 1, arm="hlod")["node"])
+        config = (ROOT / "modules" / "gaussian_splatting" / "lod" / "lod_config.h").read_text(encoding="utf-8")
+        self.assertIn('LOD_CONFIG_SECTION "' + fc.ROUTE_KEY.rsplit("/", 1)[1] + '"', config)
+
+    def test_the_weekly_run_flies_them_on_the_admitted_tree(self) -> None:
+        self.assertEqual(lane.RUN_MODES["hlod"], ())  # A lane without its controls record is not complete.
+        text = (ROOT / ".github" / "workflows" / "beyond_vram_flythrough.yml").read_text(encoding="utf-8")
+        step = text.split("- name: HLOD controls (after the cold probe)", 1)[1].split("- name:", 1)[0]
+        self.assertIn("(inputs.mode == 'flythrough_hlod' || github.event_name == 'schedule')", step)
+        self.assertIn('controls --admission-id "${{ github.run_id }}:${{ github.run_attempt }}"', step)
+        self.assertNotIn("continue-on-error", step)
+        self.assertLess(text.index("- name: HLOD probe"), text.index("- name: HLOD controls"))
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            out, cw = Path(tmp) / "out", Path(tmp) / "map.json"
+            cw.write_text(json.dumps({"admission": {"id": "1:1", "arm": "hlod"}, "cache_root": tmp, "worlds": {"A": "tree"},
+                                      "source_manifests": {"A": "source"}}), encoding="utf-8")
+            runner, _ = _runner_writing({}, code=2)
+            for admission, code in (("2:1", lane.EXIT_NOT_RUN), ("1:1", lane.EXIT_INVALID)):
+                self.assertEqual(lane.controls(ROOT, Path("godot"), out, cw, runner=runner, admission_id=admission,
+                                               lock=lambda *a: contextlib.nullcontext()), code)
 
 
 if __name__ == "__main__":

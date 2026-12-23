@@ -36,7 +36,11 @@ defines it; `run_probe.py` reads it. Controls whose gate or forcing prerequisite
 has not landed are listed in `ABSENT` with the package that brings them; they
 are never faked (ADR 8.1: a gate without its prerequisite is absent).
 
-Pure except `run_controls()`, which runs the probe per control through an
+**HLOD arm** (`HLOD_CONTROLS`, decision N10): three controls on the admitted Tier A tree, after the cold
+probe, one repetition each. They force what the weekly run has to notice: the route draws nothing, detail
+stays missing, nothing is evicted. T0 is not used, because no HLOD tree of it is admitted in this lane.
+
+Pure except `run_controls()` and `run_hlod_controls()`, which runs the probe per control through an
 injectable runner. Standard library only.
 """
 
@@ -94,6 +98,33 @@ CONTROLS: Dict[str, Dict[str, Any]] = {
         "expected": ("V10", fv.INVALID, fv.CACHE_WARM),
     },
 }
+
+ROUTE_KEY = "rendering/gaussian_splatting/lod/hlod_runtime_cut_enabled"
+POOL_KEY = "rendering/gaussian_splatting/resident/atlas_vram_budget_override_mb"
+
+#: The HLOD arm's controls. `node` overrides the world node's settings from the first frame.
+HLOD_CONTROLS: Dict[str, Dict[str, Any]] = {
+    "H-dark": {
+        "how": "the route is switched off at C5 of the only repetition: a paged world then has no route that draws it, "
+               "and the next moving segment shows nothing",
+        "inject": {"pass_index": 0, "checkpoint": "C5", "hold_s": 0.5, "project_settings": {ROUTE_KEY: False}},
+        # The counter is read at the end of the flight, when the route is off and publishes none.
+        "silent": ("V9h-evictions",),
+        "expected": ("G16h-view", fv.FAIL, "incomplete_view"),
+    },
+    "H-starve": {
+        "how": "node pool of 256 MB: the detail that the checkpoints ask for does not fit",
+        "project_settings": {POOL_KEY: 256},
+        "expected": ("M1h-settle", fv.INVALID, "detail_missing"),
+    },
+    "H-coarse": {
+        "how": "an error limit no node reaches: the coarsest level serves every view, and nothing has to be evicted",
+        "node": {"hlod_tau_px": 1000000.0},
+        "expected": ("V9h-evictions", fv.INVALID, "not_streaming"),
+    },
+}
+#: V10h is judged on the cold main probe only; the controls run on a warm tree.
+HLOD_EXEMPT = (*EXEMPT_FROM_EVALUABLE, "V10h-cold")
 
 #: Controls of ADR 8.5 that do not run here, and why. Never counted as passing.
 ABSENT: Dict[str, str] = {
@@ -194,10 +225,15 @@ def _evaluated(row: dict) -> bool:
     return row.get("evidence") == fv.EVIDENCE_PRESENT
 
 
+def definition(control_id: str) -> Dict[str, Any]:
+    return CONTROLS.get(control_id) or HLOD_CONTROLS[control_id]
+
+
 def judge(control_id: str, result: Optional[dict], harness_problem: Optional[str] = None) -> Dict[str, Any]:
     """Compare one control's gate verdict with its expected tuple. Pure."""
-    gate, verdict, reason = CONTROLS[control_id]["expected"]
-    record: Dict[str, Any] = {"control": control_id, "how": CONTROLS[control_id]["how"],
+    gate, verdict, reason = definition(control_id)["expected"]
+    exempt = (*HLOD_EXEMPT, *definition(control_id).get("silent", ())) if control_id in HLOD_CONTROLS else EXEMPT_FROM_EVALUABLE
+    record: Dict[str, Any] = {"control": control_id, "how": definition(control_id)["how"],
                               "expected": [gate, verdict, reason], "observed": None, "not_evaluable": []}
     problems: List[str] = []
     if harness_problem:
@@ -214,7 +250,7 @@ def judge(control_id: str, result: Optional[dict], harness_problem: Optional[str
         if observed != [gate, verdict, reason]:
             problems.append(f"observed {tuple(observed)}, expected {(gate, verdict, reason)}")
     for row in rows:
-        if row.get("id") in EXEMPT_FROM_EVALUABLE or row.get("id") == gate or row.get("status") == fv.NOT_APPLICABLE:
+        if row.get("id") in exempt or row.get("id") == gate or row.get("status") == fv.NOT_APPLICABLE:
             continue
         if not _evaluated(row):
             record["not_evaluable"].append(f"{row.get('id')}: {row.get('reason')}")
@@ -320,6 +356,40 @@ def run_controls(
         record["cold_cache"] = cold if cold is not None else {"error": cache_error}
         records.append(record)
     rep = report(records)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / CONTROLS_FILE).write_text(json.dumps(rep, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return rep
+
+
+def run_hlod_controls(probe_cmd: Sequence[str], out: Path, base_inputs: dict, runner: Runner = subprocess.run,
+                      only: Optional[Sequence[str]] = None, thresholds: Any = None, timeout_s: float = 1500.0) -> Dict[str, Any]:
+    """Every HLOD control on the admitted tree; `probe_cmd` is the main probe's command without `--out`."""
+    thresholds = fv.load_thresholds() if thresholds is None else thresholds
+    records = []
+    for cid in (only or list(HLOD_CONTROLS)):
+        probe_out = out / cid / "probe"
+        probe_out.mkdir(parents=True, exist_ok=True)
+        cmd = [*probe_cmd, "--passes", str(CONTROL_PASSES), "--control", cid, "--out", str(probe_out)]
+        rc, harness = None, None
+        try:
+            with (out / cid / "probe.log").open("w", encoding="utf-8") as log:
+                rc = runner(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=timeout_s, check=False).returncode
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            harness = f"harness failure: {type(exc).__name__}: {exc}"
+        summary, summary_error = fv._read_json(probe_out / "summary.json")  # noqa: SLF001
+        if rc not in (0, 1, 2) and harness is None:
+            harness = f"harness failure: probe exited {rc}"  # 1 is a missed settle or a crash; G1 below tells them apart.
+        if summary is None and harness is None:
+            harness = f"harness failure: {summary_error}"
+        if harness is None and ((summary.get("control") or {}).get("id") != cid or summary.get("arm") != "hlod"):
+            harness = "harness failure: the summary does not belong to this control"
+        result = fv.evaluate(thresholds, THRESHOLDS_TIER, "hlod", dict(base_inputs, summary=summary, summary_error=summary_error))
+        (out / cid / fv.GATE_VERDICT_FILE).write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        if harness is None and [r.get("status") for r in result["entries"] if r.get("id") == "G1"] != [fv.PASS]:
+            harness = "harness failure: the Godot process did not end cleanly (G1)"
+        records.append(dict(judge(cid, result, harness), probe_exit_code=rc))
+    verdict, reason = combine(records)
+    rep = {"schema": SCHEMA, "verdict": verdict, "reason": reason, "controls": records, "absent": {}, "doctest": {}}
     out.mkdir(parents=True, exist_ok=True)
     (out / CONTROLS_FILE).write_text(json.dumps(rep, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return rep

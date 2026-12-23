@@ -390,7 +390,7 @@ def control_settings(control: Optional[str]) -> Dict[str, object]:
     """The tuned settings with a BV-13a control's overrides (flythrough_controls.CONTROLS)."""
     if control is None:
         return dict(TUNED_SETTINGS)
-    return dict(TUNED_SETTINGS, **fc.CONTROLS[control].get("project_settings", {}))
+    return dict(TUNED_SETTINGS, **fc.definition(control).get("project_settings", {}))
 
 
 def path_plan(world: Path, path: dict, passes: int, max_fps: int = 0, control: Optional[str] = None,
@@ -413,8 +413,10 @@ def path_plan(world: Path, path: dict, passes: int, max_fps: int = 0, control: O
         # Gate repair: a viewport PNG at every checkpoint; every Nth moving frame when
         # moving_every_n > 0 (that readback perturbs the moving frame intervals).
         plan["screenshots"] = screenshots
-    if control is not None and fc.CONTROLS[control].get("inject"):
-        plan["inject"] = fc.CONTROLS[control]["inject"]
+    if control is not None:
+        plan["node"].update(fc.definition(control).get("node", {}))
+        if fc.definition(control).get("inject"):
+            plan["inject"] = fc.definition(control)["inject"]
     if arm == "hlod":
         plan["shared_layers_t0"] = True  # Collection/convergence only; no diagnostic settings overrides.
     return plan
@@ -1039,7 +1041,7 @@ def main(argv: Sequence[str]) -> int:
     ap.add_argument("--measure-s", type=float, default=3.0, help="sweep measurement window per view")
     ap.add_argument("--timeout-s", type=float, default=2400.0, help="per Godot process")
     ap.add_argument("--keep-sweep-worlds", action="store_true")
-    ap.add_argument("--control", choices=sorted(fc.CONTROLS), default=None,
+    ap.add_argument("--control", choices=sorted({**fc.CONTROLS, **fc.HLOD_CONTROLS}), default=None,
                     help="run one BV-13a forcing control (ADR 8.5, flythrough_controls.py) instead of the "
                          "tuned fly-through; the summary records it and the settings it changed")
     ap.add_argument("--max-fps", type=int, default=0,
@@ -1067,9 +1069,10 @@ def main(argv: Sequence[str]) -> int:
     summary["settings"]["max_fps"] = args.max_fps
     summary["settings"]["screenshot_moving_every"] = args.screenshot_moving_every
     if args.control is not None:
-        summary["control"] = {"id": args.control, "how": fc.CONTROLS[args.control]["how"],
-                              "project_settings": fc.CONTROLS[args.control].get("project_settings", {}),
-                              "inject": fc.CONTROLS[args.control].get("inject")}
+        summary["control"] = {"id": args.control, "how": fc.definition(args.control)["how"],
+                              "project_settings": fc.definition(args.control).get("project_settings", {}),
+                              "node": fc.definition(args.control).get("node", {}),
+                              "inject": fc.definition(args.control).get("inject")}
     code = EXIT_OK
     failed = False
     try:
@@ -1077,10 +1080,11 @@ def main(argv: Sequence[str]) -> int:
         source_manifests = parse_worlds(args.world_manifest)
         if args.arm == "hlod":
             summary["arm"] = "hlod"
-            if set(worlds) != {"A"} or set(source_manifests) != {"A"} or not args.no_sweep or args.no_path or args.control:
-                raise ProbeError("NOT_RUN: HLOD requires A-only source/render maps, --no-sweep, path and no control", EXIT_NOT_RUN)
-        elif source_manifests:
-            raise ProbeError("NOT_RUN: --world-manifest requires --arm hlod", EXIT_NOT_RUN)
+            if set(worlds) != {"A"} or set(source_manifests) != {"A"} or not args.no_sweep or args.no_path or (
+                    args.control in fc.CONTROLS):
+                raise ProbeError("NOT_RUN: HLOD requires A-only source/render maps, --no-sweep, path and no chunk control", EXIT_NOT_RUN)
+        elif source_manifests or args.control in fc.HLOD_CONTROLS:
+            raise ProbeError("NOT_RUN: --world-manifest and the HLOD controls require --arm hlod", EXIT_NOT_RUN)
         if not worlds:
             raise ProbeError("NOT_RUN: no --world given; there is nothing to probe", EXIT_NOT_RUN)
         if not args.godot_binary.is_file():

@@ -207,7 +207,7 @@ STEP_NAMES = (
 RUN_MODES: Dict[str, Tuple[str, ...]] = {
     "full": (),
     "controls_only": ("probe",),
-    "hlod": ("controls",),
+    "hlod": (),
 }
 EXCLUDED = "EXCLUDED"
 #: Policy, not coverage: the run modes whose job fails unless the BV-09 gate verdict is
@@ -1121,8 +1121,11 @@ def controls(
     only: Optional[Sequence[str]] = None,
     lock: Callable[..., object] = wc.cache_lock,
     sha: Optional[str] = None,
+    admission_id: Optional[str] = None,
 ) -> int:
     """BV-13a: the ADR 8.5 forcing controls on the cached T0, after the cold probe.
+
+    With `admission_id` the HLOD arm's controls (`fc.HLOD_CONTROLS`) on the Tier A tree this attempt admitted.
 
     They run after the main probe, not before it as ADR 7.3 lists them: a control
     reads T0 and would warm its pages, and D-14 item 2 then refuses the cold pass.
@@ -1133,11 +1136,23 @@ def controls(
     data: Dict[str, object] = {}
     try:
         entry = _entry_point(repo, PROBE_ENTRY, PROBE_PACKAGE, "probe")
-        dirs, cache_root = _cached_worlds(fc.CONTROL_WORLD, cache_worlds)
         base = fv.load_inputs(out, sha)
-        with lock(cache_root, False):  # type: ignore[operator]
-            rep = fc.run_controls(entry, godot_binary, dirs[fc.CONTROL_WORLD], out / "controls", base,
-                                  runner=runner, only=only)
+        if admission_id is not None:
+            mapping = _read_auto_json(cache_worlds)
+            admission = mapping.get("admission") or {}
+            if admission.get("id") != admission_id or admission.get("arm") != "hlod":
+                raise LaneError("NOT_RUN: the HLOD controls need the tree this attempt admitted", EXIT_NOT_RUN)
+            root = Path(mapping["cache_root"])
+            with lock(root, False), lock(root / ".auto-tree-lock", False):  # type: ignore[operator]
+                rep = fc.run_hlod_controls(
+                    [sys.executable, str(entry), "--godot-binary", str(godot_binary), "--arm", "hlod", "--no-sweep",
+                     "--world", f"A={mapping['worlds']['A']}", "--world-manifest", f"A={mapping['source_manifests']['A']}"],
+                    out / "controls", base, runner=runner, only=only)
+        else:
+            dirs, cache_root = _cached_worlds(fc.CONTROL_WORLD, cache_worlds)
+            with lock(cache_root, False):  # type: ignore[operator]
+                rep = fc.run_controls(entry, godot_binary, dirs[fc.CONTROL_WORLD], out / "controls", base,
+                                      runner=runner, only=only)
         data = {
             "verdict": rep["verdict"],
             "controls": [{k: r.get(k) for k in ("control", "expected", "observed", "status", "reason")}
@@ -1151,7 +1166,7 @@ def controls(
         print(fc.markdown(rep))
     except (LaneError, wc.CacheError) as exc:
         reason, code = str(exc), exc.code
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
         reason, code = f"controls could not run: {exc}", EXIT_INVALID
     write_record(out, step, code, reason, data)
     _announce(code, reason)
@@ -2433,7 +2448,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--cache-worlds", type=Path, required=True,
                    help=f"the {CACHE_WORLDS_FILE} cache-check wrote; the controls run on its T0")
     p.add_argument("--repo", type=Path, default=ROOT)
-    p.add_argument("--only", action="append", choices=sorted(fc.CONTROLS), default=None,
+    p.add_argument("--admission-id", default=None, help="run the HLOD arm's controls on the tree this attempt admitted")
+    p.add_argument("--only", action="append", choices=sorted({**fc.CONTROLS, **fc.HLOD_CONTROLS}), default=None,
                    help="run only this control (repeatable; default: every control)")
 
     p = sub.add_parser("doctest-proofs")
@@ -2561,7 +2577,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                      cache_worlds=args.cache_worlds)
     if args.command == "controls":
         return controls(args.repo, args.godot_binary, args.out, args.cache_worlds, only=args.only,
-                        sha=os.environ.get("GITHUB_SHA"))
+                        sha=os.environ.get("GITHUB_SHA"), admission_id=args.admission_id)
     if args.command == "doctest-proofs":
         return doctest_proofs(args.godot_binary, args.out)
     if args.command == "summarize":

@@ -249,8 +249,9 @@ this route are listed in its `retired_entries` with their replacement. All entri
 report-only, but the lane verdict still shows a violated one as FAIL or INVALID, and a missing
 signal is never a PASS. The weekly schedule runs this mode. It needs the primed auto tree:
 after a change of `TREE_SOURCES` in `world_cache.py` it is NOT_RUN `cache_stale` until
-`mode=auto_tree` has run. The ADR 8.5 forcing controls exist for the chunk route only and
-run with a chunk dispatch, not on the schedule.
+`mode=auto_tree` has run. Three forcing controls follow the cold probe on the
+same tree (ADR 8.5): the route draws nothing, detail stays missing, nothing is evicted. Each must turn its
+entry red, or the run is INVALID. The chunk route's controls run with a chunk dispatch only.
 
 Every `flythrough_hlod` run also writes `open_world_proof.json`, the release gate's `open_world_proof` artifact.
 
