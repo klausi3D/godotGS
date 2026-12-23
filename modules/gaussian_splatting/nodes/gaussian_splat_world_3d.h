@@ -77,6 +77,7 @@ private:
     // MF-1: the last cause for which loading this paged world into memory was refused over the RAM budget and warned
     // about (one warning per cause, not one per resubmission). Main thread.
     String hlod_paged_materialize_refused_warned;
+    bool materializing_paged_world = false; // this node loads the world's payload itself: no change of the user
     // Bumped by every submission this node makes; the demotion callback is bound to the value of the submission that
     // carries it, so a request queued for an older submission (set_world()/apply_world() ran before it was delivered)
     // is dropped instead of demoting its replacement. Main thread.

@@ -115,7 +115,11 @@ version 7 wrote. Use it only for a world that shows no splat objects, or while t
 
 ### Example: write a paged package with a script
 
-The importer does this for every `.gsplatworld` file. For splats that a script makes:
+The importer does this for every `.gsplatworld` file. A script can change an imported world while the editor shows it, but the
+change cannot be saved into the imported file: the scene save says so and leaves the file alone. Save a changed world that
+holds its splats in memory under a new name.
+
+For splats that a script makes:
 
 ```gdscript
 @tool

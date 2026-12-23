@@ -224,6 +224,7 @@ GDS_TESTS: Dict[str, Path] = {
     "Streamed HLOD Live Output": RUNTIME_DIR / "test_hlod_resize_live_output.gd",
     "Moving Nodes On HLOD Route": RUNTIME_DIR / "test_hlod_moving_nodes.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
+    "Imported Splat Sources Survive Scene Save": RUNTIME_DIR / "test_imported_source_overwrite.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
     "GS-COMBINED-1 Variant B": RUNTIME_DIR / "test_gs_combined_1_variant_b.gd",
 }
@@ -313,6 +314,10 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Moving Nodes On HLOD Route": ScenarioFixtureContract(
         GDS_TESTS["Moving Nodes On HLOD Route"], ()
+    ),
+    # Its editor project (imported_source_editor_project/) writes every source file from fixed seeds.
+    "GDScript: Imported Splat Sources Survive Scene Save": ScenarioFixtureContract(
+        GDS_TESTS["Imported Splat Sources Survive Scene Save"], ()
     ),
     # Content is generated in-process from a fixed seed (gs_combined_1_content.gd).
     "GDScript: GS-COMBINED-1 Variant A": ScenarioFixtureContract(

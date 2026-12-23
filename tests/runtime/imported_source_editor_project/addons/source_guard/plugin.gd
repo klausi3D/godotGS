@@ -1,0 +1,270 @@
+@tool
+extends EditorPlugin
+
+# The editor half of tests/runtime/test_imported_source_overwrite.gd. A scene shows one splat resource of every imported
+# kind; the plugin reimports, reloads, edits and saves the way a user or a tool script does and compares the bytes of the
+# source files after every scene save. It prints one line per check and a last line with their number.
+
+const MARK := "[SOURCE_GUARD]"
+const REFUSAL := "is imported from this file"
+const WATCHDOG_SEC := 200.0
+
+# res:// path -> what it stands for.
+const FILES := {
+	"res://plain_to_v4.gsplatworld": "world, plain source, imported as V4 (the default)",
+	"res://v4_to_v4.gsplatworld": "world, V4 source, imported as V4",
+	"res://streamable.gsplatworld": "world, imported in the old streamable format",
+	"res://in_memory.gsplatworld": "world, streamable import loaded into memory",
+	"res://cloud.ply": "PLY asset",
+	"res://cloud.spz": "SPZ asset",
+}
+
+
+class ErrorLog extends Logger:
+	var lines: PackedStringArray = []
+	var mutex := Mutex.new()
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String, _editor_notify: bool, _type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		mutex.lock()
+		lines.append(rationale if not rationale.is_empty() else code)
+		mutex.unlock()
+
+	func take() -> PackedStringArray:
+		mutex.lock()
+		var out := lines
+		lines = PackedStringArray()
+		mutex.unlock()
+		return out
+
+
+var _errors := ErrorLog.new()
+var _checks := 0
+var _bytes := {}
+var _reimported: PackedStringArray = []
+
+
+func _enter_tree() -> void:
+	OS.add_logger(_errors)
+	EditorInterface.get_resource_filesystem().resources_reimported.connect(func(paths: PackedStringArray) -> void: _reimported.append_array(paths))
+	get_tree().create_timer(WATCHDOG_SEC).timeout.connect(func() -> void:
+		print("%s FAIL the editor scenario did not finish within %d s" % [MARK, int(WATCHDOG_SEC)])
+		get_tree().quit(1))
+	_run.call_deferred()
+
+
+func _exit_tree() -> void:
+	OS.remove_logger(_errors)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	print("%s %s %s" % [MARK, "ok" if ok else "FAIL", what])
+
+
+func _wait(frames: int) -> void:
+	for i in range(frames):
+		await get_tree().process_frame
+
+
+func _data(seed_value: int) -> GaussianData:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var data := GaussianData.new()
+	data.resize(400)
+	var p := PackedVector3Array()
+	var s := PackedVector3Array()
+	var r: Array[Quaternion] = []
+	var o := PackedFloat32Array()
+	var sh := PackedFloat32Array()
+	for i in range(400):
+		p.append(Vector3(i % 20, i / 20, rng.randi_range(0, 7)) * 0.125)
+		s.append(Vector3(0.05, 0.02, 0.01))
+		r.append(Quaternion(Vector3(0, 0, 1), i * 0.1))
+		o.append(0.9)
+		sh.append_array([rng.randf(), rng.randf(), rng.randf()])
+	data.set_positions(p)
+	data.set_scales(s)
+	data.set_rotations(r)
+	data.set_opacities(o)
+	data.set_spherical_harmonics(sh)
+	return data
+
+
+func _world(seed_value: int, tree: bool) -> GaussianSplatWorld:
+	var world := GaussianSplatWorld.new()
+	world.gaussian_data = _data(seed_value)
+	if tree:
+		world.bake_hlod()
+	return world
+
+
+# The legacy SPZ v2 layout: 16-byte header, then gzip of position (3 x 24 bit), alpha, colour, scale and rotation blocks.
+func _write_spz(path: String, count: int) -> void:
+	var payload := PackedByteArray()
+	for i in range(count):
+		for v in [(i % 10) * 0.1, (i / 10) * 0.1, -1.0]:
+			var fixed := int(round(v * 4096.0)) & 0xFFFFFF
+			payload.append_array([fixed & 0xFF, (fixed >> 8) & 0xFF, (fixed >> 16) & 0xFF])
+	for block in [[230], [200, 100, 50], [112, 112, 112], [128, 128, 128]]:
+		for i in range(count):
+			payload.append_array(block)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_32(0x5053474E)
+	file.store_32(2)
+	file.store_32(count)
+	file.store_buffer(PackedByteArray([0, 12, 0, 0]))
+	file.store_buffer(payload.compress(FileAccess.COMPRESSION_GZIP))
+	file.close()
+
+
+func _read(path: String) -> PackedByteArray:
+	return FileAccess.get_file_as_bytes(path)
+
+
+# Runs p_start and waits until the editor has imported every one of p_paths; the watchdog bounds the wait.
+func _import(p_paths: Array, p_start: Callable) -> void:
+	_reimported.clear()
+	p_start.call()
+	while p_paths.any(func(path: String) -> bool: return path not in _reimported):
+		await _wait(1)
+	while EditorInterface.get_resource_filesystem().is_scanning():
+		await _wait(1)
+	await _wait(5)
+
+
+# Saves the scene and compares every source file. `refused`: the paths whose change the user must be told about.
+func _save(what: String, refused: Array = []) -> void:
+	_errors.take()
+	EditorInterface.save_scene()
+	await _wait(5)
+	var said := _errors.take()
+	for path in _bytes:
+		var now := _read(path)
+		_check(now == _bytes[path], "%s: %s is byte-identical after the scene save (%d bytes before, %d after)" % [what, FILES.get(path, path), _bytes[path].size(), now.size()])
+		if now != _bytes[path]: # Put it back, so that each step is judged on its own.
+			var file := FileAccess.open(path, FileAccess.WRITE)
+			file.store_buffer(_bytes[path])
+			file.close()
+		var told := 0
+		for line in said:
+			if line.contains(REFUSAL) and line.contains(path):
+				told += 1
+		var expected := 1 if path in refused else 0
+		_check(told == expected, "%s: %s: %d message(s) that a change cannot be saved, expected %d" % [what, FILES.get(path, path), told, expected])
+
+
+func _write_sources() -> void:
+	_world(1, false).save_to_file("res://plain_to_v4.gsplatworld")
+	_world(2, true).save_hlod_paged("res://v4_to_v4.gsplatworld")
+	_world(3, false).save_to_file("res://streamable.gsplatworld")
+	_world(4, false).save_to_file("res://in_memory.gsplatworld")
+	_data(5).save_to_file("res://cloud.ply")
+	_write_spz("res://cloud.spz", 100)
+
+
+func _run() -> void:
+	await _wait(20)
+	var file_system := EditorInterface.get_resource_filesystem()
+	while file_system.is_scanning():
+		await _wait(1)
+	_write_sources()
+	await _import(FILES.keys(), file_system.scan)
+	for path in ["res://streamable.gsplatworld", "res://in_memory.gsplatworld"]:
+		var config := ConfigFile.new()
+		config.load(path + ".import")
+		config.set_value("params", "hlod/world_format", 0)
+		config.save(path + ".import")
+		await _import([path], file_system.reimport_files.bind(PackedStringArray([path])))
+
+	var root := Node3D.new()
+	root.name = "Level"
+	for path in FILES:
+		var resource: Resource = load(path)
+		_check(resource != null and FileAccess.file_exists(path + ".import"), "%s is imported" % FILES[path])
+		if resource == null:
+			continue
+		var node: Node3D
+		if resource is GaussianSplatWorld:
+			node = GaussianSplatWorld3D.new()
+			node.world = resource
+		else:
+			node = GaussianSplatNode3D.new()
+			node.splat_asset = resource
+		node.name = path.get_file().get_basename() + "_" + path.get_extension()
+		root.add_child(node)
+		node.owner = root
+	var packed := PackedScene.new()
+	packed.pack(root)
+	ResourceSaver.save(packed, "res://level.tscn")
+	root.free()
+	EditorInterface.open_scene_from_path("res://level.tscn")
+	await _wait(20)
+	_check(EditorInterface.get_edited_scene_root() != null and EditorInterface.get_edited_scene_root().get_child_count() == FILES.size(), "the scene shows every kind")
+	var memory: GaussianSplatWorld = load("res://in_memory.gsplatworld")
+	_check(memory.materialize_resident_gaussian_data() == OK and memory.has_resident_gaussian_data(), "one world is in memory")
+	_check(load("res://plain_to_v4.gsplatworld").has_hlod_paged_source() and load("res://v4_to_v4.gsplatworld").has_hlod_paged_source(), "two worlds are paged")
+	_check(load("res://streamable.gsplatworld").has_chunk_payload_source(), "one world is streamed from its file")
+	for path in FILES:
+		_bytes[path] = _read(path)
+	# Loading a payload into memory by a script counts as a change of that world, so its message is expected here.
+	await _save("the first save", ["res://in_memory.gsplatworld"])
+	await _save("no change")
+
+	await _import(FILES.keys(), file_system.reimport_files.bind(PackedStringArray(FILES.keys())))
+	await _save("after a reimport")
+
+	for path in FILES:
+		ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
+	await _save("after a reload")
+
+	# What a user does: export the world again from another tool while the scene is open.
+	OS.delay_msec(1100) # the file system compares whole seconds
+	_world(11, false).save_to_file("res://plain_to_v4.gsplatworld")
+	_world(13, false).save_to_file("res://streamable.gsplatworld")
+	_data(15).save_to_file("res://cloud.ply")
+	var exported := ["res://plain_to_v4.gsplatworld", "res://streamable.gsplatworld", "res://cloud.ply"]
+	for path in exported:
+		_check(_read(path) != _bytes[path], "%s was exported again" % FILES[path])
+		_bytes[path] = _read(path)
+	await _import(exported, file_system.scan)
+	await _save("after the source changed on disk")
+
+	# A file that was loaded before its first import, as a tool script that writes a world and shows it does.
+	var late := "res://late.gsplatworld"
+	_world(21, true).save_hlod_paged(late)
+	var first := EditorInterface.get_edited_scene_root().get_child(0)
+	var shown: GaussianSplatWorld = first.world
+	first.world = ResourceLoader.load(late, "GaussianSplatWorld", ResourceLoader.CACHE_MODE_REPLACE)
+	_bytes[late] = _read(late)
+	await _import([late], file_system.scan)
+	_check(FileAccess.file_exists(late + ".import"), "the late file is imported")
+	await _save("loaded before its first import")
+	first.world = shown
+
+	# Real changes: the file stays, and the user is told once per change.
+	for path in FILES:
+		var resource: Resource = load(path)
+		if resource is GaussianSplatWorld:
+			resource.metadata = {"changed_by": "a script"}
+		else:
+			resource.set("import/metadata", {"changed_by": "a script"})
+	await _save("after a script set a property", FILES.keys())
+	await _save("the next save")
+	var worlds: Array = FILES.keys().filter(func(path: String) -> bool: return path.ends_with(".gsplatworld"))
+	for path in worlds:
+		load(path).set_metadata({"changed_by": "a script again"})
+	await _save("after a script called a setter", worlds)
+
+	for path in FILES:
+		var error := ResourceSaver.save(load(path), path)
+		_check(error != OK and _read(path) == _bytes[path], "ResourceSaver.save() over the source of %s is refused (error %d)" % [FILES[path], error])
+
+	# Not refused: a world that was built, not imported. scripts/bake_gsplatworld.gd bakes over its last output like this.
+	var rebuilt := ResourceSaver.save(_world(31, false), "res://plain_to_v4.gsplatworld")
+	_check(rebuilt == OK and _read("res://plain_to_v4.gsplatworld") != _bytes["res://plain_to_v4.gsplatworld"], "a newly built world replaces a source file on purpose (error %d)" % rebuilt)
+	# A paged world has no splats in memory to save. That is an error, and no file with an empty world.
+	var copy := ResourceSaver.save(load("res://v4_to_v4.gsplatworld"), "res://copy_of_paged.gsplatworld")
+	_check(copy != OK and not FileAccess.file_exists("res://copy_of_paged.gsplatworld"), "saving a paged world elsewhere fails without writing an empty one (error %d)" % copy)
+
+	print("%s done %d" % [MARK, _checks])
+	get_tree().quit(0)
