@@ -29,8 +29,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Pre-created graphics raster pipeline at init to eliminate first-frame stall (#345)
 - **Collision shapes from splats**. `GaussianSplatCollisionBaker.bake_asset()` turns a `GaussianSplatAsset` into a
   `ConcavePolygonShape3D` for static bodies or a `ConvexPolygonShape3D` for moving ones. The shape lies on the splats to
-  within about half a voxel, and a bake that finds nothing solid returns an error instead of an empty shape. Single objects
-  from script only; streamed worlds and the import dialog are not covered yet. See [Collision](docs/features/collision.md)
+  within about half a voxel, and a bake that finds nothing solid returns an error instead of an empty shape. From script
+  only; there is no import option yet. See [Collision](docs/features/collision.md)
+- **Walking on large splat worlds**. `GaussianSplatCollisionBaker.bake_world()` bakes a paged world into collision tiles, and
+  the new node `GaussianSplatCollision3D` loads them around characters and other bodies on worker threads. Missing tiles and
+  tiles from another version of the world are reported by error and signal
+- **Smaller collision shapes**. Flat areas of baked trimeshes are merged into large triangles, within
+  `GaussianSplatCollisionSettings.max_simplify_error`
 
 ### Changed
 

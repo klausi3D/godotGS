@@ -14,7 +14,9 @@
         "Streaming Residency API",
         "Monitor Lifecycle Hardening",
         "GS Combined Occluder Geometry",
-        "Splat Collision"
+        "Splat Collision",
+        "Splat World Collision",
+        "Splat World Collision Jolt"
       ],
       "godot_args": [],
       "fail_on_skip": true

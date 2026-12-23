@@ -1,24 +1,27 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <class name="GaussianSplatCollisionResult" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
 	<brief_description>
-		Result of [method GaussianSplatCollisionBaker.bake_asset].
+		Result of [GaussianSplatCollisionBaker].
 	</brief_description>
 	<description>
-		Holds either a shape or the reason why there is none. Check [member error] before you use [member shape].
+		Holds either what was baked or the reason why there is nothing. Check [member error] before you use [member shape] or [member collision_world].
 	</description>
 	<tutorials>
 	</tutorials>
 	<methods>
 	</methods>
 	<members>
+		<member name="collision_world" type="GaussianSplatCollisionWorld" setter="" getter="get_collision_world">
+			The result of [method GaussianSplatCollisionBaker.bake_world]. [code]null[/code] after an object bake, or if the bake failed.
+		</member>
 		<member name="error" type="int" setter="" getter="get_error">
-			[constant OK] if the bake succeeded. Otherwise [constant ERR_INVALID_PARAMETER] for a missing argument, [constant ERR_INVALID_DATA] if the splats form nothing solid, [constant ERR_PARAMETER_RANGE_ERROR] if a splat is too many voxels away from the origin, or [constant ERR_OUT_OF_MEMORY] if the splats cover too many voxels. A result that was not returned by the baker has [constant ERR_UNCONFIGURED].
+			[constant OK] if the bake succeeded. Otherwise [constant ERR_INVALID_PARAMETER] for a missing argument, [constant ERR_INVALID_DATA] if the splats form nothing solid, [constant ERR_PARAMETER_RANGE_ERROR] if a splat is too many voxels away from the origin, or [constant ERR_OUT_OF_MEMORY] if the splats cover too many voxels. A world bake can also return [constant ERR_UNAVAILABLE] for a world that is not paged, [constant ERR_SKIP] if it was cancelled, and file errors. A result that was not returned by the baker has [constant ERR_UNCONFIGURED].
 		</member>
 		<member name="error_message" type="String" setter="" getter="get_error_message">
 			What went wrong and which setting to change. Empty if the bake succeeded.
 		</member>
 		<member name="shape" type="Shape3D" setter="" getter="get_shape">
-			A [ConcavePolygonShape3D] or a [ConvexPolygonShape3D], depending on the kind that was asked for. [code]null[/code] if the bake failed; the shape is never empty.
+			A [ConcavePolygonShape3D] or a [ConvexPolygonShape3D], depending on the kind that was asked for. [code]null[/code] after a world bake, or if the bake failed; the shape is never empty.
 		</member>
 	</members>
 </class>

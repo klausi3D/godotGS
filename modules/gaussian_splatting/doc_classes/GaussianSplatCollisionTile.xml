@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GaussianSplatCollisionTile" inherits="Resource" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		One cell of a baked [GaussianSplatCollisionWorld].
+	</brief_description>
+	<description>
+		A triangle mesh for one cell of the collision grid. [method GaussianSplatCollisionBaker.bake_world] writes these files and [GaussianSplatCollision3D] loads them. There is no need to use them directly.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+	</methods>
+	<members>
+		<member name="bake_key" type="int" setter="set_bake_key" getter="get_bake_key" default="0">
+			Marks the bake that wrote the file. Equal to [member GaussianSplatCollisionWorld.bake_key], otherwise the tile is refused.
+		</member>
+		<member name="coordinates" type="Vector3i" setter="set_coordinates" getter="get_coordinates" default="Vector3i(0, 0, 0)">
+			The place of the cell in the grid.
+		</member>
+		<member name="indices" type="PackedInt32Array" setter="set_indices" getter="get_indices" default="PackedInt32Array()">
+			Three entries of [member vertices] per triangle.
+		</member>
+		<member name="vertices" type="PackedVector3Array" setter="set_vertices" getter="get_vertices" default="PackedVector3Array()">
+			The points of the mesh, in meters from the corner of the cell.
+		</member>
+	</members>
+</class>

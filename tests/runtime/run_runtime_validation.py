@@ -225,6 +225,8 @@ GDS_TESTS: Dict[str, Path] = {
     "Moving Nodes On HLOD Route": RUNTIME_DIR / "test_hlod_moving_nodes.gd",
     "GS Combined Occluder Geometry": RUNTIME_DIR / "test_gs_combined_1_occluders.gd",
     "Splat Collision": RUNTIME_DIR / "test_splat_collision.gd",
+    "Splat World Collision": RUNTIME_DIR / "test_splat_world_collision.gd",
+    "Splat World Collision Jolt": RUNTIME_DIR / "test_splat_world_collision_jolt.gd",
     "GS-COMBINED-1 Variant A": RUNTIME_DIR / "test_gs_combined_1_variant_a.gd",
     "GS-COMBINED-1 Variant B": RUNTIME_DIR / "test_gs_combined_1_variant_b.gd",
 }
@@ -242,6 +244,8 @@ HLOD_MAIN_VIEW_PROJECT = RUNTIME_DIR / "hlod_main_view_project"
 # scenarios always use their own, because its settings (the physics engine) are part of what they test.
 PHYSICS_SCENARIO_PROJECTS: Dict[str, Path] = {
     "Splat Collision": RUNTIME_DIR / "splat_collision_project",
+    "Splat World Collision": RUNTIME_DIR / "splat_collision_project",
+    "Splat World Collision Jolt": RUNTIME_DIR / "splat_collision_jolt_project",
 }
 
 # GS-COMBINED-1 hard gate (docs/architecture/adr-one-route-many-producers.md section 9).
@@ -320,6 +324,12 @@ SCENARIO_FIXTURE_CONTRACTS: Dict[str, ScenarioFixtureContract] = {
     ),
     "GDScript: Splat Collision": ScenarioFixtureContract(
         GDS_TESTS["Splat Collision"], ()
+    ),
+    "GDScript: Splat World Collision": ScenarioFixtureContract(
+        GDS_TESTS["Splat World Collision"], ()
+    ),
+    "GDScript: Splat World Collision Jolt": ScenarioFixtureContract(
+        GDS_TESTS["Splat World Collision Jolt"], ()
     ),
     "GDScript: Moving Nodes On HLOD Route": ScenarioFixtureContract(
         GDS_TESTS["Moving Nodes On HLOD Route"], ()

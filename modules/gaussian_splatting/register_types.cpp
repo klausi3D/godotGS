@@ -40,6 +40,7 @@
 #include "nodes/gaussian_splat_dynamic_instance_3d.h"
 #include "nodes/gaussian_splat_world_3d.h"
 #include "nodes/gaussian_splat_bake_volume_3d.h"
+#include "nodes/gaussian_splat_collision_3d.h"
 #include "nodes/sphere_effector_3d.h"
 
 // Animation and Persistence (v0.6.0)
@@ -143,6 +144,9 @@ void initialize_gaussian_splatting_module(ModuleInitializationLevel p_level) {
             GDREGISTER_CLASS(GaussianSplatCollisionSettings);
             GDREGISTER_CLASS(GaussianSplatCollisionResult);
             GDREGISTER_ABSTRACT_CLASS(GaussianSplatCollisionBaker);
+            GDREGISTER_CLASS(GaussianSplatCollisionTile);
+            GDREGISTER_CLASS(GaussianSplatCollisionWorld);
+            GDREGISTER_CLASS(GaussianSplatCollision3D);
             GDREGISTER_CLASS(ColorGradingResource);
             GDREGISTER_CLASS(GaussianSplatRegionOverride);
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <class name="GaussianSplatCollisionBaker" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
 	<brief_description>
-		Turns the splats of a [GaussianSplatAsset] into a physics shape.
+		Turns the splats of an object or a world into physics shapes.
 	</brief_description>
 	<description>
 		Splats have no surface that physics could touch. This class finds the surface they form and returns it as a [Shape3D] for a [CollisionShape3D].
@@ -22,6 +22,7 @@
 		    add_child(collision)
 		[/codeblock]
 		The shape is in the asset's own space, like the splats of a [GaussianSplatNode3D]. Give the [CollisionShape3D] and the splat node the same transform.
+		For a large streamed world, use [method bake_world] and [GaussianSplatCollision3D].
 		The bake runs on the CPU. The same splats and settings give the same shape every time.
 	</description>
 	<tutorials>
@@ -35,6 +36,25 @@
 			<description>
 				Bakes [param asset] and returns when the shape is ready. This can take from milliseconds to several seconds. Bake in the editor or while a level loads, and save the shape with [method ResourceSaver.save] if you need it again.
 				The shape shows the asset as it was imported. Wind, effectors, animation and region overrides are not included.
+			</description>
+		</method>
+		<method name="bake_world" qualifiers="static">
+			<return type="GaussianSplatCollisionResult" />
+			<param index="0" name="world" type="GaussianSplatWorld" />
+			<param index="1" name="directory" type="String" />
+			<param index="2" name="settings" type="GaussianSplatCollisionSettings" />
+			<param index="3" name="progress" type="Callable" default="Callable()" />
+			<description>
+				Bakes the collision of a paged [param world] into the folder [param directory]: one file per 8 m cell that holds a surface, and [code]collision.res[/code], the [GaussianSplatCollisionWorld] that lists them. Load that file into [member GaussianSplatCollision3D.collision_world].
+				The world has to be a paged world with an HLOD tree, as [method GaussianSplatWorld.save_hlod_paged] and [method GaussianSplatHlodAutoTree.build] write it. It is read piece by piece, so it may be larger than the memory. Bake again whenever the world changes.
+				An earlier bake in the folder is removed first. If the bake fails or is cancelled, the folder holds no collision.
+				[param progress] is called on the calling thread with the number of finished cells and the number of all cells. Return [code]false[/code] to cancel; any other value, or none, goes on.
+				[codeblock]
+				var result := GaussianSplatCollisionBaker.bake_world(world, "res://level.collision", GaussianSplatCollisionSettings.new(),
+				        func(done: int, total: int) -&gt; void: print("%d of %d" % [done, total]))
+				if result.error != OK:
+				    push_error(result.error_message)
+				[/codeblock]
 			</description>
 		</method>
 	</methods>

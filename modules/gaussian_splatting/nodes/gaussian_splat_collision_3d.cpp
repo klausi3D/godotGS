@@ -1,0 +1,533 @@
+#include "gaussian_splat_collision_3d.h"
+
+#include "gaussian_splat_world_3d.h"
+
+#include "core/config/engine.h"
+#include "core/io/resource_loader.h"
+#include "core/object/class_db.h"
+#include "core/os/os.h"
+#include "core/templates/hash_set.h"
+#include "core/templates/pair.h"
+#include "scene/main/scene_tree.h"
+#include "scene/resources/3d/concave_polygon_shape_3d.h"
+
+// Halves the triangles along the longest side until each part is small enough.
+void GaussianSplatCollision3D::_split(Vector<Vector3> p_faces, LocalVector<Vector<Vector3>> &r_parts) {
+	const int count = p_faces.size() / 3;
+	if (count <= MAX_PART_TRIANGLES) {
+		r_parts.push_back(p_faces);
+		return;
+	}
+	struct Triangle {
+		real_t position;
+		int index;
+		bool operator<(const Triangle &p_other) const { return position != p_other.position ? position < p_other.position : index < p_other.index; }
+	};
+	AABB box(p_faces[0], Vector3());
+	for (const Vector3 &point : p_faces) {
+		box.expand_to(point);
+	}
+	const int axis = box.get_longest_axis_index();
+	LocalVector<Triangle> order;
+	order.reserve(count);
+	for (int i = 0; i < count; i++) {
+		order.push_back({ p_faces[i * 3][axis] + p_faces[i * 3 + 1][axis] + p_faces[i * 3 + 2][axis], i });
+	}
+	order.sort();
+	for (int half = 0; half < 2; half++) {
+		LocalVector<Vector3> part;
+		for (int i = half ? count / 2 : 0; i < (half ? count : count / 2); i++) {
+			for (int corner = 0; corner < 3; corner++) {
+				part.push_back(p_faces[order[i].index * 3 + corner]);
+			}
+		}
+		_split(Vector<Vector3>(part), r_parts);
+	}
+}
+
+// Runs on a worker thread and touches nothing but the job.
+void GaussianSplatCollision3D::_load_tile(void *p_job) {
+	LoadJob *job = static_cast<LoadJob *>(p_job);
+	Error error = OK;
+	const Ref<GaussianSplatCollisionTile> tile = ResourceLoader::exists(job->path)
+			? ResourceLoader::load(job->path, "GaussianSplatCollisionTile", ResourceFormatLoader::CACHE_MODE_IGNORE, &error)
+			: Ref<Resource>();
+	if (tile.is_null()) {
+		job->message = vformat("The collision tile %s is missing or cannot be read. Bodies fall through the world there. Bake the world's collision again.", job->path);
+	} else if (tile->get_bake_key() != job->bake_key || tile->get_coordinates() != job->coordinates) {
+		job->message = vformat("The collision tile %s comes from another bake. Bake the world's collision again.", job->path);
+	} else {
+		Vector<Vector3> faces;
+		if (tile->make_faces(faces) && !faces.is_empty()) {
+			_split(faces, job->parts);
+		} else {
+			job->message = vformat("The collision tile %s is damaged. Bake the world's collision again.", job->path);
+		}
+	}
+	job->done.set();
+}
+
+Ref<GaussianSplatWorld> GaussianSplatCollision3D::_find_splat_world() const {
+	if (splat_world.is_valid()) {
+		return splat_world;
+	}
+	const GaussianSplatWorld3D *parent = Object::cast_to<GaussianSplatWorld3D>(get_parent());
+	return parent ? parent->get_world() : Ref<GaussianSplatWorld>();
+}
+
+void GaussianSplatCollision3D::_report(Error p_error, const String &p_message) {
+	ERR_PRINT(vformat("%s: %s", is_inside_tree() ? String(get_path()) : String(get_name()), p_message));
+	emit_signal(SNAME("load_failed"), p_error, p_message);
+}
+
+// Whether the tiles belong to the splats on screen. Every kind of failure is reported once, when it appears.
+bool GaussianSplatCollision3D::_check_source() {
+	Error error = OK;
+	String message;
+	const Ref<GaussianSplatWorld> world = _find_splat_world();
+	const Ref<GaussianSplatHlodPagedSource> source = world.is_valid() ? world->get_hlod_paged_source() : Ref<GaussianSplatHlodPagedSource>();
+	if (collision_world.is_null()) {
+		error = ERR_UNCONFIGURED;
+		message = "No collision_world is set, so bodies fall through the splat world.";
+	} else if (collision_world->get_tile_count() == 0 || !(collision_world->get_tile_size() > 0.0)) {
+		error = ERR_FILE_CORRUPT;
+		message = "The collision_world lists no tiles. Bake the world's collision again.";
+	} else if (world.is_null()) {
+		error = ERR_UNCONFIGURED;
+		message = "There is no splat world to compare the collision with. Make this node a child of the GaussianSplatWorld3D, or set splat_world.";
+	} else if (source.is_null()) {
+		// A paged world that was checked before may since have been loaded into memory as a whole. Its content is the same.
+		if (verified_world != world->get_instance_id()) {
+			error = ERR_INVALID_DATA;
+			message = "The splat world is not a paged world, so this collision was not baked from it.";
+		}
+	} else if (verified_source != source->get_instance_id()) {
+		if (collision_world->matches(world)) {
+			verified_source = source->get_instance_id();
+			verified_world = world->get_instance_id();
+		} else {
+			error = ERR_INVALID_DATA;
+			message = "The collision was baked from another version of the splat world. No collision is loaded, and bodies fall through. Bake the world's collision again.";
+		}
+	}
+	if (error != OK && message != source_message) {
+		_clear();
+		source_error = error;
+		source_message = message;
+		_report(error, message);
+	}
+	source_error = error;
+	source_message = message;
+	return error == OK;
+}
+
+void GaussianSplatCollision3D::_update_followers() {
+	LocalVector<Node3D *> nodes;
+	for (int i = 0; i < follower_paths.size(); i++) {
+		if (Node3D *node = Object::cast_to<Node3D>(get_node_or_null(follower_paths[i]))) {
+			nodes.push_back(node);
+		}
+	}
+	for (const ObjectID &id : added_followers) {
+		Node3D *node = ObjectDB::get_instance<Node3D>(id);
+		if (node && !nodes.has(node)) {
+			nodes.push_back(node);
+		}
+	}
+	HashMap<ObjectID, Follower> current;
+	const Transform3D to_local = get_global_transform().affine_inverse();
+	for (Node3D *node : nodes) {
+		if (!node->is_inside_tree()) {
+			continue;
+		}
+		const ObjectID id = node->get_instance_id();
+		const Follower *before = followers.getptr(id);
+		Follower follower = before ? *before : Follower();
+		const Vector3 position = to_local.xform(node->get_global_position());
+		follower.motion = follower.is_new ? Vector3() : position - follower.position;
+		if (follower.motion.length() > load_radius) {
+			follower.motion = Vector3(); // A teleport says nothing about the next tick.
+		}
+		follower.position = position;
+		follower.is_new = false;
+		current.insert(id, follower);
+	}
+	followers = current;
+}
+
+// The listed tiles that touch the box.
+void GaussianSplatCollision3D::_collect_tiles(const AABB &p_box, LocalVector<Vector3i> &r_tiles) const {
+	const Vector3i first = collision_world->tile_at(p_box.position);
+	const Vector3i last = collision_world->tile_at(p_box.get_end());
+	const int64_t cells = int64_t(last.x - first.x + 1) * (last.y - first.y + 1) * (last.z - first.z + 1);
+	if (cells > collision_world->get_tile_count()) {
+		for (const KeyValue<Vector3i, int> &tile : collision_world->get_triangle_counts()) {
+			const Vector3i &c = tile.key;
+			if (c.x >= first.x && c.y >= first.y && c.z >= first.z && c.x <= last.x && c.y <= last.y && c.z <= last.z) {
+				r_tiles.push_back(c);
+			}
+		}
+		return;
+	}
+	for (int z = first.z; z <= last.z; z++) {
+		for (int y = first.y; y <= last.y; y++) {
+			for (int x = first.x; x <= last.x; x++) {
+				if (collision_world->has_tile(Vector3i(x, y, z))) {
+					r_tiles.push_back(Vector3i(x, y, z));
+				}
+			}
+		}
+	}
+}
+
+bool GaussianSplatCollision3D::_is_ready(const AABB &p_box, bool *r_failed) const {
+	LocalVector<Vector3i> needed;
+	_collect_tiles(p_box, needed);
+	bool ready = true;
+	for (const Vector3i &coordinates : needed) {
+		const Tile *tile = tiles.getptr(coordinates);
+		if (!tile || tile->state != TILE_ATTACHED) {
+			ready = false;
+			if (r_failed && tile && tile->state == TILE_FAILED) {
+				*r_failed = true;
+			}
+		}
+	}
+	return ready;
+}
+
+void GaussianSplatCollision3D::_start_loading(const Vector3i &p_coordinates) {
+	LoadJob *job = memnew(LoadJob);
+	job->path = collision_world->get_tile_path(p_coordinates);
+	job->bake_key = collision_world->get_bake_key();
+	job->coordinates = p_coordinates;
+	Tile tile;
+	tile.job = job;
+	tiles.insert(p_coordinates, tile);
+	job->task = WorkerThreadPool::get_singleton()->add_native_task(&GaussianSplatCollision3D::_load_tile, job, false, "GaussianSplatCollisionTile");
+}
+
+int GaussianSplatCollision3D::_attach_part(const Vector3i &p_coordinates, Tile &r_tile) {
+	if (r_tile.attached_parts == 0) {
+		r_tile.shape_owner = create_shape_owner(this);
+		shape_owner_set_transform(r_tile.shape_owner, Transform3D(Basis(), collision_world->tile_origin(p_coordinates)));
+	}
+	const Vector<Vector3> &faces = r_tile.job->parts[r_tile.attached_parts];
+	const int triangles = faces.size() / 3;
+	Ref<ConcavePolygonShape3D> shape;
+	shape.instantiate();
+	shape->set_faces(faces);
+	shape_owner_add_shape(r_tile.shape_owner, shape);
+	r_tile.attached_parts++;
+	if (r_tile.attached_parts == r_tile.job->parts.size()) {
+		memdelete(r_tile.job);
+		r_tile.job = nullptr;
+		r_tile.state = TILE_ATTACHED;
+	}
+	return triangles;
+}
+
+void GaussianSplatCollision3D::_drop(const Vector3i &p_coordinates) {
+	Tile *tile = tiles.getptr(p_coordinates);
+	if (tile->job) {
+		if (tile->job->task != WorkerThreadPool::INVALID_TASK_ID) {
+			WorkerThreadPool::get_singleton()->wait_for_task_completion(tile->job->task);
+		}
+		memdelete(tile->job);
+	}
+	if (tile->attached_parts > 0) {
+		remove_shape_owner(tile->shape_owner);
+	}
+	tiles.erase(p_coordinates);
+}
+
+void GaussianSplatCollision3D::_clear() {
+	LocalVector<Vector3i> all;
+	for (const KeyValue<Vector3i, Tile> &tile : tiles) {
+		all.push_back(tile.key);
+	}
+	for (const Vector3i &coordinates : all) {
+		_drop(coordinates);
+	}
+	verified_source = ObjectID();
+	verified_world = ObjectID();
+}
+
+void GaussianSplatCollision3D::_tick() {
+	_update_followers();
+	LocalVector<String> failures;
+	const bool source_ok = _check_source();
+	if (source_ok) {
+		// What is needed, and how soon: the distance to the nearest follower.
+		HashMap<Vector3i, real_t> wanted;
+		HashSet<Vector3i> kept;
+		const Vector3 half_tile = Vector3(1, 1, 1) * collision_world->get_tile_size() * 0.5;
+		const auto want = [&](const AABB &p_box, const Vector3 &p_center) {
+			LocalVector<Vector3i> found;
+			_collect_tiles(p_box, found);
+			for (const Vector3i &coordinates : found) {
+				const real_t distance = (collision_world->tile_origin(coordinates) + half_tile).distance_to(p_center);
+				real_t *nearest = wanted.getptr(coordinates);
+				if (!nearest) {
+					wanted.insert(coordinates, distance);
+				} else if (distance < *nearest) {
+					*nearest = distance;
+				}
+			}
+			// A tile stays a little longer than it is needed, so that a body on the edge does not load it again and again.
+			found.clear();
+			_collect_tiles(p_box.grow(collision_world->get_tile_size() * 0.5), found);
+			for (const Vector3i &coordinates : found) {
+				kept.insert(coordinates);
+			}
+		};
+		const real_t ticks_ahead = LOOK_AHEAD * Engine::get_singleton()->get_physics_ticks_per_second();
+		for (const KeyValue<ObjectID, Follower> &item : followers) {
+			AABB box(item.value.position, Vector3());
+			box.expand_to(item.value.position + item.value.motion * ticks_ahead);
+			want(box.grow(load_radius), item.value.position);
+		}
+		if (has_region) {
+			want(region, region.get_center());
+		}
+
+		// Collect what the workers finished, and let go of what nobody needs.
+		uint32_t loading = 0;
+		LocalVector<Vector3i> unneeded;
+		const uint64_t now = OS::get_singleton()->get_ticks_msec();
+		for (KeyValue<Vector3i, Tile> &item : tiles) {
+			Tile &tile = item.value;
+			if (tile.state == TILE_LOADING) {
+				if (!tile.job->done.is_set()) {
+					loading++;
+					continue;
+				}
+				WorkerThreadPool::get_singleton()->wait_for_task_completion(tile.job->task); // Already past its last line.
+				tile.job->task = WorkerThreadPool::INVALID_TASK_ID;
+				if (tile.job->message.is_empty()) {
+					tile.state = TILE_LOADED;
+				} else {
+					failures.push_back(tile.job->message);
+					memdelete(tile.job);
+					tile.job = nullptr;
+					tile.state = TILE_FAILED;
+					tile.failed_msec = now;
+				}
+			}
+			if (tile.state == TILE_REMOVING || !kept.has(item.key) || (tile.state == TILE_FAILED && now - tile.failed_msec >= RETRY_MSEC)) {
+				unneeded.push_back(item.key);
+			}
+		}
+		struct Candidate {
+			real_t distance;
+			Vector3i coordinates;
+			bool operator<(const Candidate &p_other) const {
+				return distance != p_other.distance ? distance < p_other.distance : coordinates < p_other.coordinates;
+			}
+		};
+		LocalVector<Candidate> by_distance;
+		for (const KeyValue<Vector3i, real_t> &item : wanted) {
+			by_distance.push_back({ item.value, item.key });
+		}
+		by_distance.sort();
+		int triangles = 0; // Attached in this tick.
+		for (const Candidate &candidate : by_distance) {
+			Tile *tile = tiles.getptr(candidate.coordinates);
+			if (!tile) {
+				if (loading < MAX_LOADING) {
+					_start_loading(candidate.coordinates);
+					loading++;
+				}
+			} else {
+				while (tile->state == TILE_LOADED && triangles < MAX_TRIANGLES_PER_TICK) {
+					triangles += _attach_part(candidate.coordinates, *tile);
+				}
+			}
+		}
+		// Adding goes before removing. A tile that is only partly attached lets go of its job first.
+		int removals = triangles == 0 ? MAX_REMOVALS_PER_TICK : 0;
+		for (const Vector3i &coordinates : unneeded) {
+			Tile &tile = *tiles.getptr(coordinates);
+			if (tile.attached_parts > 0) {
+				tile.state = TILE_REMOVING;
+				if (tile.job) {
+					memdelete(tile.job);
+					tile.job = nullptr;
+				}
+				while (tile.attached_parts > 0 && removals > 0) {
+					tile.attached_parts--;
+					removals--;
+					shape_owner_remove_shape(tile.shape_owner, tile.attached_parts);
+				}
+				if (tile.attached_parts > 0) {
+					continue;
+				}
+				remove_shape_owner(tile.shape_owner);
+			}
+			_drop(coordinates);
+		}
+	}
+
+	// Signals last: a handler may change anything here, even free this node.
+	LocalVector<Pair<ObjectID, bool>> changes;
+	for (KeyValue<ObjectID, Follower> &item : followers) {
+		AABB box(item.value.position, Vector3());
+		box.expand_to(item.value.position + item.value.motion * 2.0);
+		const bool supported = source_ok && _is_ready(box.grow(SUPPORT_MARGIN));
+		if (supported != item.value.supported) {
+			item.value.supported = supported;
+			changes.push_back(Pair<ObjectID, bool>(item.key, supported));
+		}
+	}
+	const ObjectID self = get_instance_id();
+	for (const String &message : failures) {
+		_report(ERR_FILE_CANT_READ, message);
+		if (!ObjectDB::get_instance(self)) {
+			return;
+		}
+	}
+	for (const Pair<ObjectID, bool> &change : changes) {
+		if (Node3D *node = ObjectDB::get_instance<Node3D>(change.first)) {
+			emit_signal(change.second ? SNAME("follower_supported") : SNAME("follower_unsupported"), node);
+			if (!ObjectDB::get_instance(self)) {
+				return;
+			}
+		}
+	}
+}
+
+void GaussianSplatCollision3D::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ENTER_TREE: {
+			set_physics_process_internal(!Engine::get_singleton()->is_editor_hint());
+		} break;
+		case NOTIFICATION_EXIT_TREE: {
+			set_physics_process_internal(false);
+			_clear();
+			followers.clear();
+			source_error = OK;
+			source_message = String();
+		} break;
+		case NOTIFICATION_INTERNAL_PHYSICS_PROCESS: {
+			_tick();
+		} break;
+	}
+}
+
+void GaussianSplatCollision3D::set_collision_world(const Ref<GaussianSplatCollisionWorld> &p_world) {
+	if (collision_world == p_world) {
+		return;
+	}
+	_clear();
+	collision_world = p_world;
+	update_configuration_warnings();
+}
+
+void GaussianSplatCollision3D::set_splat_world(const Ref<GaussianSplatWorld> &p_world) {
+	splat_world = p_world;
+	update_configuration_warnings();
+}
+
+void GaussianSplatCollision3D::set_load_radius(real_t p_radius) {
+	ERR_FAIL_COND_MSG(!Math::is_finite(p_radius), "load_radius must be finite.");
+	load_radius = MAX(p_radius, SUPPORT_MARGIN);
+}
+
+void GaussianSplatCollision3D::set_followers(const TypedArray<NodePath> &p_paths) {
+	follower_paths = p_paths;
+	update_configuration_warnings();
+}
+
+void GaussianSplatCollision3D::add_follower(Node3D *p_node) {
+	ERR_FAIL_NULL(p_node);
+	// Freed nodes leave here, so the list does not grow with every spawned body.
+	for (uint32_t i = 0; i < added_followers.size();) {
+		if (ObjectDB::get_instance(added_followers[i])) {
+			i++;
+		} else {
+			added_followers.remove_at_unordered(i);
+		}
+	}
+	if (!added_followers.has(p_node->get_instance_id())) {
+		added_followers.push_back(p_node->get_instance_id());
+	}
+}
+
+void GaussianSplatCollision3D::remove_follower(Node3D *p_node) {
+	ERR_FAIL_NULL(p_node);
+	added_followers.erase(p_node->get_instance_id());
+}
+
+bool GaussianSplatCollision3D::is_follower_supported(Node3D *p_node) const {
+	ERR_FAIL_NULL_V(p_node, false);
+	const Follower *follower = followers.getptr(p_node->get_instance_id());
+	return follower && follower->supported;
+}
+
+Error GaussianSplatCollision3D::prepare_region(const AABB &p_region) {
+	ERR_FAIL_COND_V_MSG(!is_inside_tree(), ERR_UNCONFIGURED, "prepare_region() needs the node to be inside the tree.");
+	region = get_global_transform().affine_inverse().xform(p_region.abs());
+	has_region = true;
+	if (!_check_source()) {
+		return source_error;
+	}
+	bool failed = false;
+	if (_is_ready(region, &failed)) {
+		return OK;
+	}
+	return failed ? ERR_FILE_CANT_READ : ERR_BUSY;
+}
+
+int GaussianSplatCollision3D::get_loaded_tile_count() const {
+	int count = 0;
+	for (const KeyValue<Vector3i, Tile> &tile : tiles) {
+		count += tile.value.state == TILE_ATTACHED ? 1 : 0;
+	}
+	return count;
+}
+
+PackedStringArray GaussianSplatCollision3D::get_configuration_warnings() const {
+	PackedStringArray warnings = PhysicsBody3D::get_configuration_warnings();
+	// CollisionObject3D asks for a CollisionShape3D child. The shapes come from the tiles.
+	for (int i = warnings.size() - 1; i >= 0; i--) {
+		if (warnings[i] == RTR("This node has no shape, so it can't collide or interact with other objects.\nConsider adding a CollisionShape3D or CollisionPolygon3D as a child to define its shape.")) {
+			warnings.remove_at(i);
+		}
+	}
+	if (collision_world.is_null()) {
+		warnings.push_back("Set collision_world to the collision.res that GaussianSplatCollisionBaker.bake_world() wrote.");
+	}
+	if (splat_world.is_null() && !Object::cast_to<GaussianSplatWorld3D>(get_parent())) {
+		warnings.push_back("Make this node a child of the GaussianSplatWorld3D, or set splat_world. Without it, no collision is loaded.");
+	}
+	return warnings;
+}
+
+void GaussianSplatCollision3D::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("set_collision_world", "collision_world"), &GaussianSplatCollision3D::set_collision_world);
+	ClassDB::bind_method(D_METHOD("get_collision_world"), &GaussianSplatCollision3D::get_collision_world);
+	ClassDB::bind_method(D_METHOD("set_splat_world", "world"), &GaussianSplatCollision3D::set_splat_world);
+	ClassDB::bind_method(D_METHOD("get_splat_world"), &GaussianSplatCollision3D::get_splat_world);
+	ClassDB::bind_method(D_METHOD("set_load_radius", "radius"), &GaussianSplatCollision3D::set_load_radius);
+	ClassDB::bind_method(D_METHOD("get_load_radius"), &GaussianSplatCollision3D::get_load_radius);
+	ClassDB::bind_method(D_METHOD("set_followers", "followers"), &GaussianSplatCollision3D::set_followers);
+	ClassDB::bind_method(D_METHOD("get_followers"), &GaussianSplatCollision3D::get_followers);
+	ClassDB::bind_method(D_METHOD("add_follower", "node"), &GaussianSplatCollision3D::add_follower);
+	ClassDB::bind_method(D_METHOD("remove_follower", "node"), &GaussianSplatCollision3D::remove_follower);
+	ClassDB::bind_method(D_METHOD("is_follower_supported", "node"), &GaussianSplatCollision3D::is_follower_supported);
+	ClassDB::bind_method(D_METHOD("prepare_region", "region"), &GaussianSplatCollision3D::prepare_region);
+	ClassDB::bind_method(D_METHOD("get_loaded_tile_count"), &GaussianSplatCollision3D::get_loaded_tile_count);
+
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "collision_world", PROPERTY_HINT_RESOURCE_TYPE, "GaussianSplatCollisionWorld"), "set_collision_world", "get_collision_world");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "splat_world", PROPERTY_HINT_RESOURCE_TYPE, "GaussianSplatWorld"), "set_splat_world", "get_splat_world");
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "followers", PROPERTY_HINT_ARRAY_TYPE, "NodePath"), "set_followers", "get_followers");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "load_radius", PROPERTY_HINT_RANGE, "1,100,0.5,or_greater,suffix:m"), "set_load_radius", "get_load_radius");
+
+	ADD_SIGNAL(MethodInfo("follower_unsupported", PropertyInfo(Variant::OBJECT, "node", PROPERTY_HINT_RESOURCE_TYPE, "Node3D")));
+	ADD_SIGNAL(MethodInfo("follower_supported", PropertyInfo(Variant::OBJECT, "node", PROPERTY_HINT_RESOURCE_TYPE, "Node3D")));
+	ADD_SIGNAL(MethodInfo("load_failed", PropertyInfo(Variant::INT, "error"), PropertyInfo(Variant::STRING, "message")));
+}
+
+GaussianSplatCollision3D::~GaussianSplatCollision3D() {
+	_clear();
+}

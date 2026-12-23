@@ -73,8 +73,10 @@ inline Ref<GaussianSplatCollisionSettings> make_settings(real_t p_voxel_size = V
 }
 
 // The points of the shape; empty after a failed bake, which is reported here.
-inline Vector<Vector3> bake_points(const Vector<Gaussian> &p_splats, GaussianSplatCollisionBaker::Kind p_kind) {
-	const Ref<GaussianSplatCollisionResult> result = GaussianSplatCollisionBaker::bake_asset(make_asset(p_splats), make_settings(), p_kind);
+inline Vector<Vector3> bake_points(const Vector<Gaussian> &p_splats, GaussianSplatCollisionBaker::Kind p_kind, real_t p_simplify_error = 0.1) {
+	const Ref<GaussianSplatCollisionSettings> settings = make_settings();
+	settings->set_max_simplify_error(p_simplify_error);
+	const Ref<GaussianSplatCollisionResult> result = GaussianSplatCollisionBaker::bake_asset(make_asset(p_splats), settings, p_kind);
 	CHECK_MESSAGE(result->get_error() == OK, result->get_error_message());
 	CHECK(result->get_error_message().is_empty());
 	if (p_kind == GaussianSplatCollisionBaker::TRIMESH) {
@@ -113,11 +115,11 @@ struct RayErrors {
 };
 
 // Rays from both sides of a sheet, at random points at least two voxels away from its rim.
-inline RayErrors cast_at_sheet(const Vector3 &p_center, const Vector3 &p_normal, real_t p_size = 0.03) {
+inline RayErrors cast_at_sheet(const Vector3 &p_center, const Vector3 &p_normal, real_t p_size = 0.03, real_t p_simplify_error = 0.1) {
 	constexpr real_t HALF = 1.0;
 	Vector<Gaussian> splats;
 	add_sheet(splats, p_center, p_normal, HALF, p_size);
-	const Vector<Vector3> faces = bake_points(splats, GaussianSplatCollisionBaker::TRIMESH);
+	const Vector<Vector3> faces = bake_points(splats, GaussianSplatCollisionBaker::TRIMESH, p_simplify_error);
 	const Vector3 u = p_normal.cross(Math::abs(p_normal.y) < 0.9 ? Vector3(0, 1, 0) : Vector3(1, 0, 0)).normalized();
 	const Vector3 v = p_normal.cross(u);
 	RandomPCG random(7);
@@ -136,9 +138,10 @@ inline RayErrors cast_at_sheet(const Vector3 &p_center, const Vector3 &p_normal,
 	return errors;
 }
 
-// The bake promises half a voxel. On a flat surface it is far better, and this limit notices when the corners are no
-// longer pulled back onto the splats: they would then be up to 0.6 voxels off.
-constexpr real_t SHEET_LIMIT = 0.1 * VOXEL;
+// The bake promises half a voxel. On a flat surface it is better: the 0.1 voxels by which the surface stands outside the
+// splats, and a little rounding. This limit notices when the corners are no longer pulled back onto the splats: they would
+// then be up to 0.6 voxels off.
+constexpr real_t SHEET_LIMIT = 0.12 * VOXEL;
 
 TEST_CASE("[GaussianSplatting][Collision][SceneTree] Rays hit a baked plane where the splats are") {
 	// Where the plane lies between two voxel centres must not matter.
@@ -168,6 +171,10 @@ TEST_CASE("[GaussianSplatting][Collision][SceneTree] Rays hit a baked slanted pl
 		CAPTURE(normal);
 		CHECK(errors.missed == 0);
 		CHECK(errors.largest < SHEET_LIMIT);
+		// Within the plane of a thin sheet the simplifier may do as it likes, for all its own error tells. It must not eat
+		// the edge or widen a pinhole, however much error is allowed.
+		const RayErrors coarse = cast_at_sheet(Vector3(0.31, -0.17, 0.43), normal, 0.03, 0.4);
+		CHECK(coarse.missed == 0);
 	}
 }
 

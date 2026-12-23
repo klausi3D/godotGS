@@ -45,13 +45,20 @@ error with a message, never an empty shape.
   doors, are absent from its collision for the same reason they are absent from the world.
 - **Tiles:** a fixed grid of 8 m cells in the world's own space. A tile is computed with a
   margin of neighbouring voxels, so two neighbours place their shared corners at identical
-  coordinates. Corners on a tile border are never moved by simplification. Borders are closed
-  without any stitching at run time.
-- **Simplification:** meshoptimizer, which the engine already ships, with an absolute error
-  limit in the settings.
+  coordinates. The line in which the surface crosses a border is simplified on its own, from
+  numbers both tiles have, and then stays. Borders are closed without any stitching at run
+  time.
+- **Simplification:** meshoptimizer, which the engine already ships, with an error limit in the
+  settings. Its own error does not see everything: the edge of a thin wall can shrink within
+  the wall's plane at no cost. So the result is measured against the full surface, and where a
+  point moved too far, that area stays as it was.
+- **Two layers:** a thin floor has a layer of triangles on each side. Both stand outside the
+  splats by the error limit, 1 cm at the default settings. Without that, simplification lets
+  the underside poke through the top, and on Godot Physics characters get stuck on it.
 - **Loading:** a node keeps the tiles around a list of bodies loaded, not those around the
-  camera. An enemy behind the player needs a floor too. Files are read and decoded on a
-  worker thread.
+  camera. An enemy behind the player needs a floor too. Files are read, decoded and cut into
+  parts on worker threads. The main thread attaches a limited number of triangles per physics
+  tick.
 - **Failure:** a missing tile, or tiles baked from another version of the world, are reported
   as an error and by signal. The node can say whether a region is ready, so a game can wait
   before it spawns something there.
@@ -80,6 +87,20 @@ too much for a world. The K2 budget:
 - no frame longer than 16.7 ms because a tile is attached.
 
 K2 has to report the measured values. Missing one of them reopens this section.
+
+Measured on a generated 64 x 64 m world with 640,000 splats, one Windows desktop, at the default
+settings:
+
+| | Before simplification | After | Budget |
+| --- | --- | --- | --- |
+| Flat floor, 10 cm voxels | 14.6 KB per m2 | 77 bytes per m2 | met |
+| Rough hills (1 cm noise), 10 cm voxels | 18.4 KB per m2 | 2.5 KB per m2 | none set |
+| Room of 8 x 8 x 3 m, 5 cm voxels | 12.3 MB | 0.55 MB | none set |
+| Surface against the splats | - | 0.1 voxels outside, then moved by at most 0.1 | met |
+| Longest physics tick, 10 cm voxels | - | 5 ms (Jolt), 6 ms (Godot Physics) | met |
+| Longest physics tick, rough hills at 5 cm | - | 11 ms (Jolt), 27 ms (Godot Physics) | **missed on Godot Physics** |
+
+Real captures have not been measured.
 
 **`PLY_CACHE_VERSION` (`io/ply_loader.cpp`) is not affected** and stays at 6. K1 and K2 neither
 read nor write the PLY import cache, and K3 saves the shape as its own file, so the content of

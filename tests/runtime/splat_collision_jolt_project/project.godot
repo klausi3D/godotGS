@@ -1,0 +1,10 @@
+; Settings of the "Splat World Collision Jolt" runtime scenario: everything default except the physics engine.
+config_version=5
+
+[application]
+
+config/name="GodotGS splat collision on Jolt"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
